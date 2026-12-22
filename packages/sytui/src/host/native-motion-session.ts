@@ -3,7 +3,6 @@ import type { MotionCompiledTiming } from "../core/motion-authoring.ts";
 import type { NativeSessionHandle } from "./native-public-types.ts";
 import { isRecord } from "../runtime/guards.ts";
 
-/** A compiled property identity accepted by the native motion owner. */
 export interface NativeMotionProperty {
   readonly id: number;
   readonly name: string;
@@ -12,7 +11,6 @@ export interface NativeMotionProperty {
   readonly invalidation: string;
 }
 
-/** A typed value in the native motion wire representation. */
 export interface NativeMotionValue {
   readonly property: NativeMotionProperty;
   readonly kind: string;
@@ -30,14 +28,12 @@ export interface NativeMotionValue {
   readonly enumeration?: string | null;
 }
 
-/** One from/to property pair passed to the Rust playback owner. */
 export interface NativeMotionTransitionTrack {
   readonly property: NativeMotionProperty;
   readonly from: NativeMotionValue;
   readonly to: NativeMotionValue;
 }
 
-/** Request to start one generation-scoped native style transition. */
 export interface NativeMotionStartRequest {
   readonly identity: string;
   readonly tracks: readonly NativeMotionTransitionTrack[];
@@ -45,7 +41,6 @@ export interface NativeMotionStartRequest {
   readonly policy?: "full" | "reduced" | "disabled";
 }
 
-/** Timing input accepted by the native object boundary. */
 export interface NativeMotionTimingInput {
   readonly durationMs: number;
   readonly delayMs: number;
@@ -59,7 +54,6 @@ export interface NativeMotionTimingInput {
   readonly repeat?: MotionCompiledTiming["repeat"];
 }
 
-/** One sampled native frame ready to be encoded into a host mutation. */
 export interface NativeMotionFrame {
   readonly identity: string;
   readonly generation: string;
@@ -72,7 +66,6 @@ export interface NativeMotionFrame {
   readonly values: readonly NativeMotionValue[];
 }
 
-/** Native acknowledgement for one frame's owning mutation transaction. */
 export interface NativeMotionCommitAcknowledgement {
   readonly accepted: boolean;
   readonly active: boolean;
@@ -81,7 +74,6 @@ export interface NativeMotionCommitAcknowledgement {
   readonly nextWakeMicros: string | null;
 }
 
-/** Initial frame and generation returned by native motion admission. */
 export interface NativeMotionStart {
   readonly identity: string;
   readonly generation: string;
@@ -90,7 +82,6 @@ export interface NativeMotionStart {
   readonly nextWakeMicros: string | null;
 }
 
-/** Minimal native-session motion adapter; it contains no interpolation logic. */
 export interface NativeMotionSessionAdapter {
   readonly start: (request: NativeMotionStartRequest) => NativeMotionStart | null;
   readonly poll: (maximum: number) => readonly NativeMotionFrame[];
@@ -107,7 +98,6 @@ export interface NativeMotionSessionAdapter {
 
 type NativeArtifactFailure = (message: string, artifactPath: string) => Error;
 
-/** Return the motion adapter already bound to a loaded native session. */
 export function nativeMotionSession(
   session: NativeSessionHandle,
 ): NativeMotionSessionAdapter | undefined {
@@ -345,15 +335,7 @@ function nativeMotionValue(
   invalidArtifact: NativeArtifactFailure,
 ): NativeMotionValue {
   const record = nativeRecord(value, "native motion value", artifactPath, invalidArtifact);
-  if (
-    typeof record.kind !== "string" ||
-    !isRecord(record.property) ||
-    typeof record.property.id !== "number" ||
-    !Number.isSafeInteger(record.property.id) ||
-    record.property.id < 0 ||
-    typeof record.property.name !== "string" ||
-    typeof record.property.mode !== "string"
-  ) {
+  if (typeof record.kind !== "string" || !isRecord(record.property)) {
     throw invalidArtifact("the artifact returned an invalid native motion value", artifactPath);
   }
   const property = record.property;

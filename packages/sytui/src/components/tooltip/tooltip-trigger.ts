@@ -27,7 +27,6 @@ import { mergeProps, mergeRefs, useHandleRef } from "../shared/utils.ts";
 import { TooltipContext, type TooltipProps } from "./tooltip.ts";
 import { TooltipTriggerStateContext } from "./tooltip-state.ts";
 
-/** Terminal pacing: a tooltip appears after half a second of hover and goes at once. */
 export const DEFAULT_TOOLTIP_DELAY = 500;
 const DEFAULT_TOOLTIP_CLOSE_DELAY = 0;
 
@@ -40,7 +39,6 @@ export interface TooltipTriggerComponentProps extends Omit<TooltipTriggerProps, 
   children?: ReactNode;
 }
 
-/** The props a trigger takes from the tooltip: every trigger component shares these. */
 type TriggerProps = Pick<
   ButtonProps,
   | "id"
@@ -78,10 +76,8 @@ function mergeTrigger<Props extends TriggerProps>(
 }
 
 /**
- * Connects a trigger to the `Tooltip` beside it. Hovering the trigger shows the tooltip after
- * `delay` (after the first one, the next show at once while the warm-up lasts), keyboard focus on
- * it shows it at once, and it hides on leave (after `closeDelay`), blur, a press, or Escape. The
- * trigger reports the open tooltip through `aria-describedby`.
+ * Hover shows the tooltip after `delay`, keyboard focus at once; leave, blur, a press or Escape
+ * hide it. The trigger reports it through `aria-describedby`.
  */
 export function TooltipTrigger(props: TooltipTriggerComponentProps): ReactElement {
   const { isDisabled = false, trigger = "hover", shouldCloseOnPress = true } = props;

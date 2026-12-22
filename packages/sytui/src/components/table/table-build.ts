@@ -24,10 +24,6 @@ export function isTableContext(context: unknown): context is TableBuildContext {
 /** What `Column`, `Row`, `TableHeader` and `TableBody` yield: the node, whose built form comes back (columns register themselves with it). */
 export type TableNodes = Generator<PartialNode, void, readonly Node<unknown>[]>;
 
-/**
- * Makes `component` an element of a `Table`: `nodes` is a generator over the builder's table
- * context, so a table element used outside a `Table` is an actionable error.
- */
 export function defineTableItem<Component extends object, Props extends object>(
   component: Component,
   nodes: (props: Props, context: TableBuildContext) => TableNodes,
@@ -41,16 +37,11 @@ export function defineTableItem<Component extends object, Props extends object>(
   });
 }
 
-/** Whether the dependencies stamped on `props` changed: a node built under older ones is stale. */
 export function isStale(props: object): boolean {
   const invalidation = invalidationOf(props);
   return invalidation !== undefined && invalidation.box.current !== invalidation.deps;
 }
 
-/**
- * The partial nodes of the static elements of `children` (wrappers expanded), or of `items` with
- * a render function `children`.
- */
 export function* tablePartials(
   props: object,
   children: ReactNode | ((item: never) => ReactNode),

@@ -58,7 +58,6 @@ export async function runSytuiTransaction<Value>(
     rollback = options.rollback;
     externalSignal = options.signal;
   } catch {
-    // A throwing accessor makes the options unreadable; fail with the typed result.
     return adapterFailure(
       "SYTUI_TRANSACTION_INPUT_INVALID",
       "sytui transaction options are unreadable",
@@ -96,14 +95,10 @@ export async function runSytuiTransaction<Value>(
       started = true;
       return { ok: true as const, value: await execute(context) };
     })
-    .then(
-      (value) => value,
-      (cause: unknown) => ({ ok: false as const, cause }),
-    );
+    .catch((cause: unknown) => ({ ok: false as const, cause }));
   const result = await raceWithAbort(executePromise, signal);
   if (result === "aborted" || (!result.ok && signal.aborted)) {
-    // A cancellation receipt must not race execution cleanup. Joining the
-    // operation here fences any late completion before rollback is exposed.
+    // Let the action settle first, so it cannot complete behind the rollback.
     await executePromise;
     return await transactionCancelledWithRollback(action, transactionId, rollback, started);
   }

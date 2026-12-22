@@ -1,19 +1,11 @@
 import { createElement, type ReactElement } from "react";
 
-/**
- * The drawn indicators of Checkbox, Radio and Switch (`glyphs="unicode"`, the default). Each is a
- * filled shape the layout sizes, so the pixel route rounds it (a rounded box, a disc, a pill with
- * a round thumb) and the cell route paints whole cells of the same colours: a box of two cells
- * with a check mark in it, a two-cell disc with a dot, a four-cell track with a two-cell thumb.
- */
-
 export interface MarkState {
   isSelected: boolean;
   isDisabled: boolean;
   isInvalid: boolean;
 }
 
-/** Fill of an off track: a ring outlines it. */
 function surface({ isSelected, isDisabled, isInvalid }: MarkState): string {
   if (isDisabled) return "bg-muted text-muted-foreground ring-1 ring-border";
   if (isInvalid) {
@@ -40,7 +32,6 @@ const SHAPE = "flex flex-col items-stretch shrink-0 w-[2ch]";
 const glyph = (mark: string): ReactElement =>
   createElement("span", { className: "text-center" }, mark);
 
-/** A rounded box: a check mark when on, a dash when mixed, blank when off. */
 export function checkboxMark(state: MarkState, isIndeterminate: boolean): ReactElement {
   const mark = isIndeterminate ? "─" : state.isSelected ? "✓" : " ";
   const filled = { ...state, isSelected: state.isSelected || isIndeterminate };
@@ -51,7 +42,6 @@ export function checkboxMark(state: MarkState, isIndeterminate: boolean): ReactE
   );
 }
 
-/** A disc: a dot when selected, blank when not. */
 export function radioMark(state: MarkState): ReactElement {
   return createElement(
     "div",
@@ -60,7 +50,6 @@ export function radioMark(state: MarkState): ReactElement {
   );
 }
 
-/** A pill track with a round thumb at the on (end) or off (start) side. */
 export function switchMark(state: MarkState): ReactElement {
   const thumb = state.isDisabled
     ? "bg-border"

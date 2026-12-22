@@ -17,25 +17,15 @@ export interface InputInteractionRegistries {
   readonly defaultFocusTarget?: () => bigint | null;
 }
 
-/**
- * Application focus intent for one publication. A request is applied when its
- * target is eligible in this publication; the default replaces the generic
- * first-target fallback.
- */
+/** A request applies when eligible; the default replaces the generic first-target fallback. */
 export interface PublicationFocusIntent {
   readonly request: bigint | null;
   readonly defaultTarget: bigint | null;
-  /**
-   * The target an earlier publication focused by generic fallback while the
-   * default was absent. It moves to the default once that appears, unless
-   * focus has moved since.
-   */
+  /** A generic fallback made while the default was absent; it moves to the default once that appears. */
   readonly fallback: bigint | null;
 }
 
-/** What this publication's focus reconciliation chose. */
 export interface PublicationFocusOutcome {
-  /** The target focused by generic first-target fallback, if any. */
   genericFallback: bigint | null;
   /** Whether a pending press or the default-target upgrade moved focus, as opposed to the scopes or targets changing under it. */
   chosen: boolean;
@@ -239,10 +229,7 @@ function sameCollection(
   return above(right).some((ancestor) => ancestor !== null && leftAbove.includes(ancestor));
 }
 
-/**
- * Move focus a generic fallback chose while the default was absent to the
- * default once it is eligible, unless focus has moved since.
- */
+/** Moves a generic fallback to the default once that is eligible, unless focus has moved since. */
 function upgradeFallbackFocus(
   registries: InputInteractionRegistries,
   intent: PublicationFocusIntent,

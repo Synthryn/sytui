@@ -474,9 +474,9 @@ interface NativeRenderLayout {
   readonly prepared: InputInteractionArtifactSnapshot;
   readonly resolve: (artifacts: InputInteractionArtifactSnapshot) => void;
   readonly reject: (cause: unknown) => void;
-  readonly wait: () => Promise<void>;
+  readonly resumed: Promise<void>;
   readonly resume: () => void;
-  readonly settled: () => Promise<void>;
+  readonly completed: Promise<void>;
   readonly settle: () => void;
   claimed: boolean;
   discard: boolean;
@@ -491,9 +491,8 @@ export interface NativeRenderLayoutDecision {
 }
 
 /**
- * Fail the render waiting on the host's layout. With `frame`, only the render of that frame: a
- * refusal of an older commit says nothing about a newer render, and rebuilding that render for it
- * leaves the refused root committed, so its repaint is refused again and every rebuild with it.
+ * With `frame`, fails only that frame's render: rebuilding a newer render because an older commit
+ * was refused leaves the refused root committed, so every repaint and rebuild is refused again.
  */
 export function failNativeRenderLayout(
   host: InputInteractionHost | undefined,
@@ -505,11 +504,7 @@ export function failNativeRenderLayout(
     return;
   layout.discard = true;
   // A commit a newer one overtook was never rendered: the render is rebuilt like one a resize aborted.
-  layout.reject(
-    isStaleCommitRefusal(cause)
-      ? nativeOutputAbortError(layout.attempt.targetFrameId, layout.rootEpoch ?? "superseded")
-      : cause,
-  );
+  layout.reject(isStaleCommitRefusal(cause) ? nativeOutputAbortError() : cause);
   layout.resume();
   layout.settle();
 }
@@ -528,7 +523,7 @@ export function abortNativeRenderLayout(
   )
     return;
   layout.discard = true;
-  layout.reject(nativeOutputAbortError(layout.attempt.targetFrameId, String(rootEpoch)));
+  layout.reject(nativeOutputAbortError());
   layout.resume();
   layout.settle();
 }
@@ -547,32 +542,34 @@ export function beginNativeRenderLayout(
   const bridge = NATIVE_RENDER_BRIDGES.get(host);
   if (bridge === undefined || bridge.closed) return null;
   if (NATIVE_RENDER_LAYOUTS.has(host)) throw new Error("native render layout already pending");
-  const { promise: resumed, resolve: resumeLayout } = Promise.withResolvers<void>();
-  const { promise: completed, resolve: settleLayout } = Promise.withResolvers<void>();
-  const projected = new Promise<InputInteractionArtifactSnapshot>((resolve, reject) => {
-    NATIVE_RENDER_LAYOUTS.set(host, {
-      attempt,
-      prepared,
-      resolve,
-      reject,
-      resume: resumeLayout,
-      settle: settleLayout,
-      claimed: false,
-      discard: false,
-      rootEpoch: null,
-      wait: () => resumed,
-      settled: () => completed,
-    });
-  });
-  const layout = NATIVE_RENDER_LAYOUTS.get(host);
-  if (layout === undefined) throw new Error("native render layout was not initialized");
+  const { promise: resumed, resolve: resume } = Promise.withResolvers<void>();
+  const { promise: completed, resolve: settle } = Promise.withResolvers<void>();
+  const {
+    promise: projected,
+    resolve,
+    reject,
+  } = Promise.withResolvers<InputInteractionArtifactSnapshot>();
+  const layout: NativeRenderLayout = {
+    attempt,
+    prepared,
+    resolve,
+    reject,
+    resumed,
+    resume,
+    completed,
+    settle,
+    claimed: false,
+    discard: false,
+    rootEpoch: null,
+  };
+  NATIVE_RENDER_LAYOUTS.set(host, layout);
   if (attempt.sourceArtifacts !== null) NATIVE_RENDER_LAYOUTS.set(attempt.sourceArtifacts, layout);
   return {
     projected,
     finish: async (discard) => {
       layout.discard ||= discard;
       layout.resume();
-      if (layout.claimed) await layout.settled();
+      if (layout.claimed) await layout.completed;
     },
     retire: () => {
       if (NATIVE_RENDER_LAYOUTS.get(host) === layout) NATIVE_RENDER_LAYOUTS.delete(host);
@@ -633,7 +630,7 @@ export async function stageNativeRenderLayout(
     layout.settle();
     throw cause;
   }
-  await layout.wait();
+  await layout.resumed;
   return { discard: layout.discard, complete: layout.settle };
 }
 

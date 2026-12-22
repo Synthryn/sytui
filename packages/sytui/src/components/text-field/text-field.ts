@@ -34,7 +34,6 @@ export interface TextFieldRenderProps extends RenderValues {
   isRequired: boolean;
 }
 
-/** The props `TextField`, `TextArea` fields and `SearchField` share. */
 export interface TextFieldBaseProps {
   id?: string;
   value?: string;
@@ -72,7 +71,6 @@ export const TextFieldContext = createSlotContext<TextFieldProps, DirectHandle>(
 
 const TEXT_FIELD_CLASS_NAME = FIELD_STACK;
 
-/** What a field passes its input(s): value, naming, focus and validation state. */
 export function fieldInputProps(
   props: TextFieldBaseProps,
   state: TextFieldState,
@@ -109,13 +107,11 @@ export function fieldInputProps(
   });
 }
 
-/** The root element and contexts every field shares; `children` is what `renderProps` resolved. */
 export function useFieldRoot(options: {
   props: TextFieldBaseProps & RenderProps<TextFieldRenderProps>;
   ref: Ref<DirectHandle> | undefined;
   state: TextFieldState;
   field: ReturnType<typeof useField>;
-  /** The field's own contexts: `InputContext`, `TextAreaContext`, `ButtonContext`. */
   contexts: readonly ReturnType<typeof provide>[];
   defaultClassName: string;
 }): ReactElement {
@@ -160,10 +156,7 @@ export function useFieldRoot(options: {
   );
 }
 
-/**
- * A labelled text entry: compose `Label`, `Input`, `Text slot="description"` and `FieldError`
- * inside it. Enter submits the enclosing `Form`.
- */
+/** Enter submits the enclosing `Form`. */
 export function TextField(props: TextFieldProps): ReactElement {
   const [merged, ref] = useContextProps(props, TextFieldContext);
   const field = useField({ ...merged, ref: undefined });

@@ -102,12 +102,10 @@ export function validateTerminalTransaction(value: JsonValue): ValidationIssue |
       );
     }
     modes.add(mode);
-    const leaseIssue = validateModeLease(leases[index] ?? null);
+    const leaseIssue = validateModeLease(lease);
     if (leaseIssue !== null) return leaseIssue;
   }
-  const stateIssue = validateTransactionState(transaction, accepted, byteLength);
-  if (stateIssue !== null) return stateIssue;
-  return null;
+  return validateTransactionState(transaction, accepted, byteLength);
 }
 
 function validateTransactionState(

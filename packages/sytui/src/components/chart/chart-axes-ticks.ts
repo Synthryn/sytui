@@ -1,13 +1,11 @@
 import {
   invertChartValue,
   type ChartNumericDomain,
-  type ChartScale,
   clampUnit,
   canonicalZero,
 } from "./chart-model.ts";
 import {
   applyLabelCollision,
-  boundedCount,
   boundedLabelWidth,
   defaultLabelWidth,
   labelsForTicks,
@@ -15,10 +13,8 @@ import {
 } from "./chart-axes-labels.ts";
 import type { ChartAxis, ChartTick, ChartTickOptions } from "./chart-axes.ts";
 
-/** Keep chart geometry inside the same bounded cell contract as the renderer. */
 const MAX_CHART_GEOMETRY_DIMENSION = 32_768;
-const MAX_CHART_AXIS_TICKS = 32;
-const DEFAULT_CHART_AXIS_TICKS = 5;
+const CHART_AXIS_TICKS = 5;
 export const DEFAULT_CHART_WIDTH = 80;
 export const DEFAULT_CHART_HEIGHT = 24;
 
@@ -28,23 +24,19 @@ export const DEFAULT_CHART_HEIGHT = 24;
  * their terminal-cell spans do not overlap an earlier visible label.
  */
 export function createChartTicks(
-  source: ChartNumericDomain | ChartScale,
+  source: ChartNumericDomain,
   options: ChartTickOptions = {},
 ): readonly ChartTick[] {
   const domain = normalizeDomain(source);
   const orientation = options.orientation ?? "x";
-  const requestedCount = options.tickCount ?? options.count ?? DEFAULT_CHART_AXIS_TICKS;
-  const maxTicks = boundedCount(options.maxTicks ?? MAX_CHART_AXIS_TICKS, MAX_CHART_AXIS_TICKS);
-  const count = Math.min(boundedCount(requestedCount, MAX_CHART_AXIS_TICKS), maxTicks);
-  const length = boundedDimension(options.length ?? Math.max(1, count));
+  const length = boundedDimension(options.length ?? CHART_AXIS_TICKS);
   const labelWidth = Math.min(
     boundedLabelWidth(options.labelWidth ?? defaultLabelWidth(orientation, length)),
     orientation === "x" ? length : MAX_CHART_AXIS_LABEL_LENGTH,
   );
-  const values = tickValues(domain, count, maxTicks);
+  const values = tickValues(domain);
   const step = tickStep(values, domain);
-  const formatter = options.formatter ?? options.labelFormatter;
-  const labels = labelsForTicks(values, step, labelWidth, formatter);
+  const labels = labelsForTicks(values, step, labelWidth);
   const ticks = values.map((value, index) => {
     const ratio = ratioFor(value, domain);
     const position = Math.round((orientation === "y" ? 1 - ratio : ratio) * (length - 1));
@@ -57,13 +49,13 @@ export function createChartTicks(
       visible: true,
     } satisfies ChartTick;
   });
-  const visible = applyLabelCollision(ticks, orientation, length, options.collision ?? "greedy");
+  const visible = applyLabelCollision(ticks, orientation, length);
   return Object.freeze(visible.map((tick) => Object.freeze(tick)));
 }
 
-/** Create one axis from a numeric domain or linear scale. */
+/** Create one axis from a numeric domain. */
 export function createChartAxis(
-  source: ChartNumericDomain | ChartScale,
+  source: ChartNumericDomain,
   options: ChartTickOptions = {},
 ): ChartAxis {
   const orientation = options.orientation ?? "x";
@@ -79,19 +71,16 @@ export function createChartAxis(
     length,
     labelWidth: orientation === "x" ? Math.min(labelWidth, length) : labelWidth,
   });
-  const collision = options.collision ?? "greedy";
   return Object.freeze({
     orientation,
     domain: normalizeDomain(source),
     length,
     labelWidth,
     ticks,
-    collision,
   });
 }
 
-export function normalizeDomain(source: ChartNumericDomain | ChartScale): ChartNumericDomain {
-  const domain = "domain" in source ? source.domain : source;
+function normalizeDomain(domain: ChartNumericDomain): ChartNumericDomain {
   if (!Number.isFinite(domain.min) || !Number.isFinite(domain.max))
     return Object.freeze({ min: 0, max: 1 });
   if (domain.min <= domain.max)
@@ -105,23 +94,11 @@ export function boundedDimension(value: number): number {
     : 1;
 }
 
-function tickValues(
-  domain: ChartNumericDomain,
-  requestedCount: number,
-  maxTicks: number,
-): readonly number[] {
-  if (maxTicks <= 1 || requestedCount <= 1 || domain.min === domain.max) return [domain.min];
-  const count = Math.max(2, Math.min(requestedCount, maxTicks));
+function tickValues(domain: ChartNumericDomain): readonly number[] {
+  if (domain.min === domain.max) return [domain.min];
   const span = domain.max - domain.min;
-  if (!Number.isFinite(span) || span <= 0) return uniformTickValues(domain, count);
-  let step = niceStep(span / (count - 1));
-  for (let attempt = 0; attempt < 12; attempt += 1) {
-    const values = buildNiceTickValues(domain, step);
-    if (values.length <= maxTicks) return values;
-    step *= 2;
-    if (!Number.isFinite(step) || step <= 0) break;
-  }
-  return uniformTickValues(domain, maxTicks);
+  if (!Number.isFinite(span)) return uniformTickValues(domain);
+  return buildNiceTickValues(domain, niceStep(span / (CHART_AXIS_TICKS - 1)));
 }
 
 function buildNiceTickValues(domain: ChartNumericDomain, step: number): readonly number[] {
@@ -129,7 +106,7 @@ function buildNiceTickValues(domain: ChartNumericDomain, step: number): readonly
   const first = Math.ceil(domain.min / step) * step;
   const values: number[] = [];
   if (Number.isFinite(first)) {
-    for (let index = 0; index < MAX_CHART_AXIS_TICKS * 4; index += 1) {
+    for (let index = 0; index < CHART_AXIS_TICKS; index += 1) {
       const raw = canonicalZero(first + index * step);
       const value = Math.abs(raw - domain.max) < step * 1e-9 ? domain.max : raw;
       if (!Number.isFinite(value) || value > domain.max) break;
@@ -141,13 +118,11 @@ function buildNiceTickValues(domain: ChartNumericDomain, step: number): readonly
   return Object.freeze(domain.min === domain.max ? [domain.min] : [domain.min, domain.max]);
 }
 
-function uniformTickValues(domain: ChartNumericDomain, count: number): readonly number[] {
-  if (count <= 1 || domain.min === domain.max) return [domain.min];
-  const scale: ChartScale = { kind: "linear", domain };
+function uniformTickValues(domain: ChartNumericDomain): readonly number[] {
   return Object.freeze(
-    Array.from({ length: count }, (_, index) => {
-      const ratio = index / (count - 1);
-      return canonicalZero(invertChartValue(ratio, scale) ?? domain.min);
+    Array.from({ length: CHART_AXIS_TICKS }, (_, index) => {
+      const ratio = index / (CHART_AXIS_TICKS - 1);
+      return canonicalZero(invertChartValue(ratio, { kind: "linear", domain }) ?? domain.min);
     }),
   );
 }

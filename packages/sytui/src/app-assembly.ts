@@ -135,10 +135,12 @@ function initialViewport<State>(
     advanced?.footerHeight === "auto"
       ? autoFooterCap(advanced.footerMaxHeight, terminalDimensions.rows)
       : screen.footerHeight;
-  const geometry = facadeScreenGeometry(screen.screenMode, footerRows, terminalDimensions);
   return Object.freeze({
-    columns: geometry.renderWidth,
-    rows: geometry.renderHeight,
+    columns: terminalDimensions.columns,
+    rows:
+      screen.screenMode === "split-footer"
+        ? Math.min(footerRows, terminalDimensions.rows)
+        : terminalDimensions.rows,
   });
 }
 
@@ -160,7 +162,6 @@ function initialTerminalViewport<State>(
   );
 }
 
-/** The most rows an auto footer may take. */
 function autoFooterCap(maxHeight: number | undefined, terminalRows: number): number {
   if (maxHeight === undefined) return terminalRows;
   return Math.min(footerHeightRows(maxHeight), terminalRows);
@@ -173,7 +174,6 @@ function resolveFacadeScreenOptions(
 ): Readonly<{
   readonly screenMode: ScreenMode;
   readonly footerHeight: number;
-  readonly externalOutputMode: ExternalOutputMode;
 }> {
   const resolvedScreenMode = screenMode ?? "alternate-screen";
   if (
@@ -200,20 +200,6 @@ function resolveFacadeScreenOptions(
   return Object.freeze({
     screenMode: resolvedScreenMode,
     footerHeight: normalizedFooterHeight,
-    externalOutputMode: resolvedExternalOutputMode,
-  });
-}
-
-function facadeScreenGeometry(
-  screenMode: ScreenMode,
-  footerHeight: number,
-  terminalDimensions: TerminalDimensions,
-): Readonly<{ readonly renderWidth: number; readonly renderHeight: number }> {
-  const effectiveFooterHeight =
-    screenMode === "split-footer" ? Math.min(footerHeight, terminalDimensions.rows) : 0;
-  return Object.freeze({
-    renderWidth: terminalDimensions.columns,
-    renderHeight: screenMode === "split-footer" ? effectiveFooterHeight : terminalDimensions.rows,
   });
 }
 
@@ -365,8 +351,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
   try {
     nativeSession = resolvePublicNativeSession(request.advanced?.nativeSession);
   } catch (cause: unknown) {
-    // Assemble the host before reporting a rejected direct session so the
-    // source and controller lifecycles still receive their normal cleanup.
+    // Assemble first so source and controller cleanup still runs for a rejected session.
     hasDeferredAdmissionFailure = true;
     deferredAdmissionFailure = cause;
     nativeSession = resolvePublicNativeSession(undefined);

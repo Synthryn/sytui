@@ -95,32 +95,8 @@ export type {
   CapabilityRecognition,
   CapabilityState,
 } from "./capability.ts";
-export {
-  createNativeClipboardProvider,
-  createOsc52ClipboardProvider,
-  createRouteScopedClipboardProvider,
-  DEFAULT_OSC52_MAX_BYTES,
-  encodeOsc52ClipboardQuery,
-  encodeOsc52ClipboardWrite,
-  MAX_OSC52_MAX_BYTES,
-  RouteClipboardError,
-} from "./clipboard.ts";
-export type {
-  NativeClipboardProvider,
-  Osc52ClipboardTransport,
-  RouteClipboardErrorCode,
-  RouteClipboardIdentity,
-  RouteClipboardOperation,
-  RouteClipboardOperationContext,
-  RouteClipboardPrivacy,
-  RouteClipboardProviderKind,
-  RouteClipboardReader,
-  RouteClipboardWriter,
-  RouteScopedClipboardPolicy,
-  RouteScopedClipboardProvider,
-  RouteScopedClipboardProviderOptions,
-} from "./clipboard.ts";
-export { ProbeBroker, ProbeBrokerError } from "./probe.ts";
+export { ProbeBroker } from "./probe-broker.ts";
+export { ProbeBrokerError } from "./probe-contracts.ts";
 export type {
   ActiveProbeSnapshot,
   CapabilityProbe,
@@ -142,7 +118,7 @@ export type {
   ProbeStartOutcome,
   ProbeStartReceipt,
   TerminalProbeQuery,
-} from "./probe.ts";
+} from "./probe-contracts.ts";
 export { NodeTerminalHost, NodeTerminalHostError } from "./host-node.ts";
 export type { InputArrivalRange } from "./host-node-contracts.ts";
 export type {
@@ -252,8 +228,12 @@ export type {
   TerminalFrameRenderContext,
 } from "./facade.ts";
 export type { TerminalAppHostEnvironment } from "./facade-style-environment.ts";
-export { createTerminalApp, runTerminalApp } from "./terminal-factory.ts";
-export { createNodeTerminalApp, runNodeTerminalApp } from "./terminal-factory.ts";
+export {
+  createTerminalApp,
+  runTerminalApp,
+  createNodeTerminalApp,
+  runNodeTerminalApp,
+} from "./terminal-factory.ts";
 export type {
   NodeTerminalAppAdvancedAssembly,
   NodeTerminalApp,
@@ -402,9 +382,6 @@ export {
   SemanticEventDecoderError,
 } from "./event-decoder.ts";
 export type {
-  DecodedSemanticEvent,
-  EventBatch,
-  EventKind,
   SemanticEvent,
   SemanticEventBatch,
   SemanticEventCommandOutcome,
@@ -506,43 +483,6 @@ export type {
   PosixTtyRouteConfiguration,
   PosixTtyTeardownPlan,
 } from "./platform-adapter.ts";
-export { AccessibilityNativeHostError } from "./accessibility-host-error.ts";
-export type { AccessibilityNativeHostErrorCode } from "./accessibility-host-error.ts";
-export { AccessibilityNativeHost, createOptionalAccessibilityHost } from "./accessibility-host.ts";
-export type {
-  AccessibilityHostAvailable,
-  AccessibilityHostUnavailable,
-  AccessibilityHostUnavailableReason,
-  AccessibilityNativeHostContractRevision,
-  AccessibilityNativeHostOptions,
-  AccessibilityNativeHostResult,
-  AccessibilityNativeHostTransport,
-  OptionalAccessibilityHostResult,
-} from "./accessibility-host.ts";
-export {
-  ACCESSIBILITY_LINE_PROTOCOL,
-  ACCESSIBILITY_LINE_PROTOCOL_REVISION,
-  DEFAULT_ACCESSIBILITY_LINE_TRANSPORT_LIMITS,
-  createLineAccessibilityHost,
-  createLineAccessibilityTransport,
-  createOptionalLineAccessibilityHost,
-} from "./accessibility-line.ts";
-export type {
-  AccessibilityBridgeActionMessageForLine,
-  AccessibilityBridgeMessageForLine,
-  AccessibilityBridgeResyncMessageForLine,
-  AccessibilityLineHello,
-  AccessibilityLineHelloReceipt,
-  AccessibilityLineHost,
-  AccessibilityLineHostAvailable,
-  AccessibilityLineInput,
-  AccessibilityLineNegotiationState,
-  AccessibilityLineProtocolRevision,
-  AccessibilityLineTransport,
-  AccessibilityLineTransportLimits,
-  AccessibilityLineTransportOptions,
-  OptionalAccessibilityLineHostResult,
-} from "./accessibility-line.ts";
 export {
   StdioTerminalHandle,
   createStdioTerminal,
@@ -602,7 +542,6 @@ export type {
   SshResizeContext,
   SshResizeReceipt,
   SshResizeTransport,
-  SshResizeSource,
   SshRouteIdentity,
   SshStreamEvent,
   SshStreamListener,

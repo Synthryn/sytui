@@ -39,9 +39,7 @@ function nativeKeyEvent(
     key: controlKey ?? event.key,
     modifiers: Object.freeze([
       ...(controlKey === null && !event.modifiers.includes("control") ? [] : ["ctrl" as const]),
-      ...event.modifiers
-        .filter((modifier) => modifier !== "control")
-        .map((modifier) => (modifier === "shift" ? "shift" : modifier)),
+      ...event.modifiers.filter((modifier) => modifier !== "control"),
     ]),
     eventType: event.phase,
     ...(event.text === null ? {} : { text: event.text }),
@@ -135,8 +133,7 @@ export function compareReceiptTarget(
   receipt: InputInteractionReceipt,
   target: SemanticEventTarget | null,
 ): InteractionResult<InputInteractionReceipt> {
-  // Pointer capture intentionally keeps dispatching to the captured target
-  // even when current native geometry reports another target.
+  // Pointer capture keeps dispatching to the captured target whatever current geometry reports.
   if (target === null || receipt.targetId === target.node || receipt.pointer?.captured === true)
     return success(receipt);
   return failure(

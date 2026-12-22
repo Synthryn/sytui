@@ -1,7 +1,4 @@
-/**
- * Official Tailwind v4 compiler -> contract records. The only CSS semantics here are the official
- * `compile()` output; no scanner, no preflight, no terminal resolution.
- */
+/** Official Tailwind v4 `compile()` output to contract records: no scanner, preflight or terminal resolution. */
 import { logEvent, logSuppressedFailure } from "../core/logging.ts";
 import { at } from "../runtime/indexed.ts";
 import { createHash } from "node:crypto";
@@ -29,9 +26,8 @@ import {
   treeOf,
   wireOf,
   walkTree,
-  type TreeAtRule,
-  type TreeBlock,
   type TreeNode,
+  type TreeBlock,
   type TreeRule,
 } from "./rule-tree.ts";
 import { unescapeIdent, type Specificity } from "./selector.ts";
@@ -43,8 +39,6 @@ import {
   type TailwindSnapshot,
 } from "./snapshot.ts";
 import { startTimer, type Timer } from "../runtime/timers.ts";
-
-type TailwindRecord = ProgramRecord;
 
 export interface TailwindCompilerOptions {
   /** Extra CSS appended after the packaged `theme.css`, e.g. `@theme { --color-brand: #09f; }`. */
@@ -80,7 +74,7 @@ interface UnsupportedCandidate {
 
 interface TailwindCompileResult {
   /** Records of every known, representable candidate, in first-appearance order. */
-  readonly records: readonly TailwindRecord[];
+  readonly records: readonly ProgramRecord[];
   /** Candidates the official compiler emitted no CSS for. */
   readonly unknown: readonly string[];
   /** Candidates with official CSS that the contract cannot represent; never partially registered. */
@@ -101,7 +95,7 @@ export interface TailwindCompiler {
   /** Batch form of `compileClasses`: one sheet rebuild covers every new token of `sources`. */
   prime(sources: readonly string[]): void;
   /** Inline declaration data serialized by the direct host; never parsed as a stylesheet. */
-  compileInline(source: string): readonly TailwindRecord[];
+  compileInline(source: string): readonly ProgramRecord[];
   /** Pins the candidates/programs of `source` against eviction; balanced by `release`. */
   retain(source: string): void;
   release(source: string): void;
@@ -124,6 +118,7 @@ const SYTUI_UTILITIES =
   "@utility inverse { text-inverse: inverse; }\n@utility dim { text-intensity: dim; }";
 const UTILITIES = "@layer utilities { @tailwind utilities; }";
 const DEFAULT_MAX_CANDIDATES = 1024;
+const DEFAULT_MAX_STRINGS = 512;
 /** Quiet time after the last uncovered class before the snapshot file is rewritten. */
 const SNAPSHOT_SAVE_DELAY_MS = 1000;
 /** A run that compiled more distinct tokens than this does not save: the file would cost more than it saves. */
@@ -148,10 +143,6 @@ function saveAtExit(save: () => void): void {
   pendingSaves.add(save);
 }
 
-function unsaveAtExit(save: () => void): void {
-  pendingSaves.delete(save);
-}
-const DEFAULT_MAX_STRINGS = 512;
 const CLASS_TOKEN = /\.((?:\\[0-9a-fA-F]{1,6}\s?|\\.|[^\s.#[\]:>+~,()*&\\])+)/gu;
 
 interface Declared {
@@ -165,7 +156,7 @@ interface Branch {
   readonly slot: number;
   readonly selector: string;
   readonly conditions: Condition;
-  readonly subject: TailwindRecord["subject"];
+  readonly subject: ProgramRecord["subject"];
   readonly filter: Condition;
   readonly layer: string;
   readonly specificity: Specificity;
@@ -176,7 +167,7 @@ interface RuleRef {
   readonly selector: string;
   readonly order: number;
 }
-type Default = TailwindRecord["customPropertyDefaults"][number];
+type Default = ProgramRecord["customPropertyDefaults"][number];
 interface Index {
   readonly tree: readonly TreeNode[];
   readonly byClass: Map<string, RuleRef[]>;
@@ -190,7 +181,7 @@ interface Entry {
   /** Resolved selectors of the candidate's rules when `branches` were derived. */
   selectors: string[];
   branches: Branch[];
-  records: TailwindRecord[];
+  records: ProgramRecord[];
   generation: number;
   pins: number;
 }
@@ -204,7 +195,7 @@ interface CachedString {
 
 const VAR_REF = /var\(\s*(--[^\s,)]+)/gu;
 
-/** D-27: only the defaults the declarations reference, directly or through other defaults. */
+/** Only the defaults the declarations reference, directly or through other defaults. */
 function usedDefaults(
   declared: readonly Declared[],
   defaults: ReadonlyMap<string, Default>,
@@ -241,7 +232,7 @@ function resolveSelector(rule: TreeRule): string {
 function buildIndex(tree: readonly TreeNode[]): Index {
   const byClass = new Map<string, RuleRef[]>();
   let order = 0;
-  const defaults = new Map<string, { name: string; value: string; inherits: boolean }>();
+  const defaults = new Map<string, Default>();
   walkTree(tree, (node) => {
     if (node.type !== "rule") return;
     const ref: RuleRef = { rule: node, selector: resolveSelector(node), order: order++ };
@@ -294,16 +285,12 @@ interface Walk {
   readonly layer: string;
 }
 
-function isAtRule(node: TreeBlock): node is TreeAtRule {
-  return node.type === "atrule";
-}
-
 /** Enclosing at-rules of a rule, innermost first, as the cascade reads them outward. */
 function enclosing(rule: TreeRule): Walk {
   const extra: Condition[] = [];
   let layer = "";
   for (let p: TreeBlock | undefined = rule.parent; p !== undefined; p = p.parent) {
-    if (!isAtRule(p)) continue;
+    if (p.type !== "atrule") continue;
     if (p.name === "layer") layer = p.params + (layer === "" ? "" : `.${layer}`);
     else extra.push(...atRuleConditions(p.name, p.params));
   }
@@ -317,9 +304,8 @@ function derive(name: string, refs: RuleRef[], nextId: () => number, reuse: Bran
     if (mapped === undefined) return;
     const outer = enclosing(ref.rule);
     const emit = (node: TreeBlock, walk: Walk): void => {
-      const nodes = node.nodes;
       const declarations: Declared[] = [];
-      for (const child of nodes) {
+      for (const child of node.nodes) {
         if (child.type === "decl") {
           declarations.push({
             property: child.prop,
@@ -341,7 +327,7 @@ function derive(name: string, refs: RuleRef[], nextId: () => number, reuse: Bran
           declarations,
         });
       }
-      for (const child of nodes) {
+      for (const child of node.nodes) {
         if (child.type !== "atrule") continue;
         if (child.name === "layer") {
           const layer = walk.layer === "" ? child.params : `${walk.layer}.${child.params}`;
@@ -568,7 +554,7 @@ class Session implements TailwindCompiler {
   private readonly save = (): void => {
     this.saveTimer?.cancel();
     this.saveTimer = undefined;
-    unsaveAtExit(this.save);
+    pendingSaves.delete(this.save);
     const tokens = new Set([...this.base, ...this.candidates.keys()]);
     if (tokens.size <= SNAPSHOT_MAX_TOKENS) this.store?.([...tokens], this.sheet, this.index.tree);
   };
@@ -710,7 +696,7 @@ class Session implements TailwindCompiler {
     return hit;
   }
 
-  compileInline(source: string): readonly TailwindRecord[] {
+  compileInline(source: string): readonly ProgramRecord[] {
     const declarations: unknown = JSON.parse(source);
     if (!Array.isArray(declarations)) throw new TypeError("inline declarations must be a list");
     if (declarations.length > RECORD_LIMITS.declarations)
@@ -742,7 +728,6 @@ class Session implements TailwindCompiler {
     });
   }
 
-  /** Compiles every class string's new tokens with one sheet rebuild; later `compileClasses` calls then find them known. */
   prime(sources: readonly string[]): void {
     const fresh = new Set<string>();
     for (const source of sources) {
@@ -764,7 +749,7 @@ class Session implements TailwindCompiler {
     const tokens = [...new Set(source.split(/\s+/u).filter((t) => t !== ""))];
     const fresh = tokens.filter((t) => !this.isKnown(t));
     if (fresh.length > 0) this.rebuildSheet(fresh);
-    const records: TailwindRecord[] = [];
+    const records: ProgramRecord[] = [];
     const unknown: string[] = [];
     const unsupported: UnsupportedCandidate[] = [];
     for (const token of tokens) {

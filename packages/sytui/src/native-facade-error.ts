@@ -41,18 +41,8 @@ export function takeNativeFacadeFailureRejection(
   getRejection: () => ((error: unknown) => void) | null,
   clearRejection: () => void,
 ): ((error: unknown) => void) | null {
-  let rejection: ((error: unknown) => void) | null = null;
-  try {
-    rejection = getRejection();
-  } catch {
-    // An unreadable rejection hook means there is nothing to settle.
-    return null;
-  }
-  try {
-    clearRejection();
-  } catch {
-    // A failed clear cannot prevent the caller from settling the waiter.
-  }
+  const rejection = getRejection();
+  clearRejection();
   return rejection;
 }
 
@@ -82,29 +72,13 @@ function isNativeCommitAdmissionObserverError(value: unknown): boolean {
 
 export function recordNativeFacadeError(error: unknown, state: NativeFacadeErrorState): void {
   const failure = nativeFailure(error);
-  let settlementFailure: Error | null = null;
-  try {
-    state.rejectPendingInput(failure);
-  } catch (cause: unknown) {
-    settlementFailure = nativeFailure(cause, "native facade input settlement failed");
+  state.rejectPendingInput(failure);
+  if (state.getFailure() === null) {
+    state.setFailure(failure);
+    state.takeFailureRejection()?.(nativeFailure(failure));
   }
-  if (stateFailureIsEmpty(state)) {
-    setStateFailure(failure, state);
-    try {
-      state.takeFailureRejection()?.(nativeFailure(failure));
-    } catch (cause: unknown) {
-      recordStateFailure(nativeFailure(cause, "native facade failure settlement failed"), state);
-    }
-  }
-  if (settlementFailure !== null) recordStateFailure(settlementFailure, state);
-  setStateLastError(failure, state);
-  let onError: NativeFacadeErrorState["onError"];
-  try {
-    onError = state.onError;
-  } catch (cause: unknown) {
-    recordStateFailure(nativeFailure(cause, "native facade error observer lookup failed"), state);
-    return;
-  }
+  state.setLastError(failure);
+  const onError = state.onError;
   if (onError === undefined) return;
   try {
     const result = onError(failure);
@@ -137,33 +111,8 @@ async function observeRecoverableNativeFacadeReporter(
 }
 
 function recordStateFailure(error: Error, state: NativeFacadeErrorState): void {
-  if (stateFailureIsEmpty(state)) setStateFailure(error, state);
-  setStateLastError(error, state);
-}
-
-function stateFailureIsEmpty(state: NativeFacadeErrorState): boolean {
-  try {
-    return state.getFailure() === null;
-  } catch {
-    // An unreadable failure slot is treated as empty so the new failure replaces it.
-    return true;
-  }
-}
-
-function setStateFailure(error: Error, state: NativeFacadeErrorState): void {
-  try {
-    state.setFailure(error);
-  } catch {
-    // Failure observers cannot prevent the remaining settlement work.
-  }
-}
-
-function setStateLastError(error: Error, state: NativeFacadeErrorState): void {
-  try {
-    state.setLastError(error);
-  } catch {
-    // Failure observers cannot prevent the remaining settlement work.
-  }
+  if (state.getFailure() === null) state.setFailure(error);
+  state.setLastError(error);
 }
 
 function reportSafely(report: (error: unknown) => void, error: unknown): void {

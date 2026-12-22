@@ -36,14 +36,13 @@ import {
   type TeardownDeadline,
 } from "./host-node-teardown.ts";
 import type { PlatformAdapterAccepted } from "./platform-adapter.ts";
-import type { ProbeBrokerSnapshot } from "./probe.ts";
+import type { ProbeBrokerSnapshot } from "./probe-contracts.ts";
 import type { SessionCloseReport } from "./session.ts";
 import { nativeOutputCloseError } from "./native-output.ts";
 
 /** Reads begun ahead of the consumer stop here; the consumer's own reads continue the stream. */
 const MAXIMUM_PRIMED_READS = 8;
 
-/** Owns host open/read/close sequencing and bounded teardown. */
 export class NodeTerminalHostLifecycle {
   readonly #runtime: NodeTerminalHostRuntime;
 
@@ -58,14 +57,7 @@ export class NodeTerminalHostLifecycle {
       return runtime.openOperation;
     }
     if (runtime.state !== "new") {
-      return Promise.reject(
-        new NodeTerminalHostError(
-          "SYTUI_HOST_INVALID_STATE",
-          "a new or active host",
-          runtime.state,
-          "create a new host after closing or resolving the failed route",
-        ),
-      );
+      return Promise.reject(new NodeTerminalHostError("SYTUI_HOST_INVALID_STATE"));
     }
     let accepted: PlatformAdapterAccepted;
     try {
@@ -151,12 +143,8 @@ export class NodeTerminalHostLifecycle {
     const runtime = this.#runtime;
     if (runtime.closeOperation !== null) return runtime.closeOperation;
     runtime.state = "closing";
-    const cancelOpen = runtime.openCancellationResolve;
-    runtime.openCancellationResolve = null;
-    if (cancelOpen !== null) cancelOpen();
-    const cancelReads = runtime.readCancellationResolve;
-    runtime.readCancellationResolve = null;
-    if (cancelReads !== null) cancelReads();
+    runtime.openCancellationResolve();
+    runtime.readCancellationResolve();
     runtime.nativeOutputBarriers.rejectAll(nativeOutputCloseError());
     runtime.reader.beginClose();
     const operation = Promise.resolve().then(() => this.finishClose());
@@ -167,14 +155,7 @@ export class NodeTerminalHostLifecycle {
   private async finishOpen(accepted: PlatformAdapterAccepted): Promise<NodeTerminalHostSnapshot> {
     const runtime = this.#runtime;
     try {
-      if (runtime.state !== "opening") {
-        throw new NodeTerminalHostError(
-          "SYTUI_HOST_OPEN_FAILURE",
-          "an opening host that has not begun teardown",
-          runtime.state,
-          "await close and create a fresh terminal host",
-        );
-      }
+      this.assertStillOpening();
       runtime.handleOwnershipAttempted = true;
       const handleAttempt = observeOperation(() => runtime.handle.open(accepted.open)).then(
         (result) => {
@@ -194,33 +175,14 @@ export class NodeTerminalHostLifecycle {
       if (handleResult.kind === "rejected") throw handleResult.cause;
       const opened = handleResult.value;
       if (opened.outcome !== "opened") {
-        throw new NodeTerminalHostError(
-          "SYTUI_HOST_HANDLE_REFUSED",
-          "an opened injected terminal handle",
-          opened.reason,
-          "correct the route configuration or inject an available terminal handle",
-        );
+        throw new NodeTerminalHostError("SYTUI_HOST_HANDLE_REFUSED");
       }
-      if (runtime.state !== "opening") {
-        throw new NodeTerminalHostError(
-          "SYTUI_HOST_OPEN_FAILURE",
-          "an opening host that has not begun teardown",
-          runtime.state,
-          "await close and create a fresh terminal host",
-        );
-      }
+      this.assertStillOpening();
       const sessionAttempt = observeOperation(() => runtime.session.open());
       runtime.sessionOpenAttempt = sessionAttempt;
       const sessionResult = await this.waitForOpenAttempt(sessionAttempt);
       if (sessionResult.kind === "rejected") throw sessionResult.cause;
-      if (runtime.state !== "opening") {
-        throw new NodeTerminalHostError(
-          "SYTUI_HOST_OPEN_FAILURE",
-          "an opening host that has not begun teardown",
-          runtime.state,
-          "await close and create a fresh terminal host",
-        );
-      }
+      this.assertStillOpening();
       runtime.state = "active";
       return runtime.snapshot;
     } catch (cause: unknown) {
@@ -229,6 +191,12 @@ export class NodeTerminalHostLifecycle {
       await this.close();
       throw error;
     }
+  }
+
+  private assertStillOpening(): void {
+    const { state } = this.#runtime;
+    if (state === "opening") return;
+    throw new NodeTerminalHostError("SYTUI_HOST_OPEN_FAILURE");
   }
 
   private async waitForOpenAttempt<Value>(
@@ -240,12 +208,7 @@ export class NodeTerminalHostLifecycle {
       runtime.openCancellation.then(() => Object.freeze({ kind: "cancelled" as const })),
     ]);
     if (result.kind === "cancelled") {
-      throw new NodeTerminalHostError(
-        "SYTUI_HOST_OPEN_FAILURE",
-        "an opening host that has not begun teardown",
-        "host close invalidated the pending open",
-        "await close and create a fresh terminal host",
-      );
+      throw new NodeTerminalHostError("SYTUI_HOST_OPEN_FAILURE");
     }
     return result.value;
   }
@@ -266,13 +229,7 @@ export class NodeTerminalHostLifecycle {
     const accepted = runtime.accepted;
     if (runtime.handleOwnershipAttempted && accepted !== null) {
       const handle = await this.runBounded("handle", () => this.closeHandle(accepted), deadline);
-      recordHandleStep(
-        handle,
-        steps,
-        issues,
-        runtime.reader.activeHandleRead !== null,
-        runtime.teardownTimeoutMs,
-      );
+      recordHandleStep(handle, steps, issues, runtime.reader.activeHandleRead !== null);
     } else {
       steps.push(Object.freeze({ stage: "handle", outcome: "skipped" }));
     }
@@ -358,7 +315,7 @@ export class NodeTerminalHostLifecycle {
         issues.push(teardownIssue("probes", "failed", snapshot));
         return;
       }
-      const probeIssues = probeCloseIssues(snapshot, false);
+      const probeIssues = probeCloseIssues(snapshot);
       if (probeIssues.length === 0) {
         steps.push(Object.freeze({ stage: "probes", outcome: "completed" }));
         return;
@@ -368,7 +325,7 @@ export class NodeTerminalHostLifecycle {
       issues.push(...probeIssues);
       return;
     }
-    recordRejectedOrTimedOut("probes", result, steps, issues, this.#runtime.teardownTimeoutMs);
+    recordRejectedOrTimedOut("probes", result, steps, issues);
   }
 
   private recordSessionStep(
@@ -377,13 +334,13 @@ export class NodeTerminalHostLifecycle {
     issues: NodeHostTeardownIssue[],
   ): void {
     if (result.kind === "fulfilled") {
-      const sessionIssues = sessionCloseIssues(result.value, false);
+      const sessionIssues = sessionCloseIssues(result.value);
       const outcome = stepOutcome(sessionIssues);
       steps.push(Object.freeze({ stage: "session", outcome }));
       issues.push(...sessionIssues);
       return;
     }
-    recordRejectedOrTimedOut("session", result, steps, issues, this.#runtime.teardownTimeoutMs);
+    recordRejectedOrTimedOut("session", result, steps, issues);
   }
 
   private createTeardownDeadline(): TeardownDeadline {

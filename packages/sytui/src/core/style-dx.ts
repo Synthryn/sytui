@@ -2,7 +2,8 @@ import type { ContractResult } from "../spec/index.ts";
 
 import { resolveTheme, type ResolvedStyleEnvironment } from "./style-theme.ts";
 import type { ResolvedTheme, StyleEnvironment, StyleTheme, ThemeGlyph } from "./style-types.ts";
-import { invalid, validateGlyph, validateIdentifier } from "./style-validation.ts";
+import { validateGlyph } from "./style-validation-environment-theme.ts";
+import { invalid, validateIdentifier } from "./style-validation-primitives.ts";
 
 /** A token reference that remains assignable to the compiler's string fields. */
 declare const THEME_TOKEN: unique symbol;
@@ -16,13 +17,10 @@ export type ThemeGlyphName<Name extends string = string> = Name & {
   readonly [THEME_GLYPH_NAME]?: Name;
 };
 
-/** Token names available from a literal theme definition. */
 export type ThemeTokenName<Theme extends StyleTheme> = keyof Theme["tokens"] & string;
 
-/** Glyph names available from a literal theme definition. */
 export type ThemeGlyphNameOf<Theme extends StyleTheme> = keyof Theme["glyphs"] & string;
 
-/** A typed view of one immutable theme. */
 export interface ThemeProvider<Theme extends StyleTheme = StyleTheme> {
   readonly theme: Theme;
   readonly token: <Name extends ThemeTokenName<Theme>>(name: Name) => ThemeToken<Name>;
@@ -30,22 +28,13 @@ export interface ThemeProvider<Theme extends StyleTheme = StyleTheme> {
   readonly resolve: (environment?: StyleEnvironment) => ContractResult<ResolvedTheme>;
 }
 
-/**
- * Preserve literal token and glyph keys while making a theme immutable.
- * Resolution, validation, aliases, and compilation remain owned by the core
- * semantic compiler; this helper only provides authoring types and a stable
- * value boundary.
- */
+/** Returns a frozen copy of the theme that keeps its literal token and glyph names. */
 export function defineTheme<const Theme extends StyleTheme>(theme: Theme): Theme {
   const cloned = cloneAndFreeze(theme);
   validateThemeGlyphs(cloned);
   return cloned;
 }
 
-/**
- * Mark a token reference without adding a second style engine.  The generic
- * preserves a literal name for provider and component authoring helpers.
- */
 export function token<const Name extends string>(name: Name): ThemeToken<Name> {
   validateIdentifier(name, "theme token name");
   return name;
@@ -69,17 +58,10 @@ export function glyph(value: string | ThemeGlyph, ascii?: string): ThemeGlyphNam
   return Object.freeze({ unicode: value.unicode, ascii: value.ascii });
 }
 
-/**
- * Bind a literal theme.  Provider helpers
- * reject unknown names at runtime while their generic signatures reject them
- * at compile time for themes created with `defineTheme`.
- */
 export function createThemeProvider<const Theme extends StyleTheme>(
   theme: Theme,
 ): ThemeProvider<Theme> {
-  // Providers own their theme boundary.  This protects both the compiler and
-  // provider helpers when a caller passes a mutable object instead of first
-  // using defineTheme.
+  // Copy first: the caller may pass a mutable theme that skipped defineTheme.
   const ownedTheme = defineTheme(theme);
   const providerToken = <Name extends ThemeTokenName<Theme>>(name: Name): ThemeToken<Name> => {
     if (
@@ -106,7 +88,6 @@ export function createThemeProvider<const Theme extends StyleTheme>(
   return Object.freeze(provider);
 }
 
-/** Clone the complete authoring value before exposing it to the renderer. */
 function cloneAndFreeze<const Value>(value: Value): Value {
   const clone = structuredClone(value);
   freezeValue(clone, new WeakSet<object>());
@@ -115,9 +96,8 @@ function cloneAndFreeze<const Value>(value: Value): Value {
 
 function freezeValue(value: unknown, seen: WeakSet<object>): void {
   if (value === null || typeof value !== "object") return;
-  const source = value;
-  if (seen.has(source)) return;
-  seen.add(source);
+  if (seen.has(value)) return;
+  seen.add(value);
   for (const item of Object.values(value)) freezeValue(item, seen);
   Object.freeze(value);
 }

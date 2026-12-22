@@ -21,13 +21,12 @@ import type {
   PlatformAdapterAccepted,
   PlatformRouteConfiguration,
 } from "./platform-adapter.ts";
-import type { ProbeBroker } from "./probe.ts";
+import type { ProbeBroker } from "./probe-broker.ts";
 import type { SessionCloseReport, TerminalSession, TerminalSessionSnapshot } from "./session.ts";
 import type { ObservedOperation } from "./host-node-teardown.ts";
 import { NativeOutputBarrierQueue } from "./native-output.ts";
 import { NativeOutputCorrelationRegistry } from "./native-output-correlation.ts";
 
-/** Owns host dependencies and mutable coordination state shared by facade domains. */
 export class NodeTerminalHostRuntime {
   readonly adapter: PlatformAdapter;
   readonly capabilities: CapabilityLedger;
@@ -47,10 +46,10 @@ export class NodeTerminalHostRuntime {
   lastClockValue: number | null = null;
   readonly reader: NodeHostReader;
   readonly openCancellation: Promise<void>;
-  openCancellationResolve: (() => void) | null = null;
+  readonly openCancellationResolve: () => void;
   openOperation: Promise<NodeTerminalHostSnapshot> | null = null;
   readonly readCancellation: Promise<void>;
-  readCancellationResolve: (() => void) | null = null;
+  readonly readCancellationResolve: () => void;
   readTail: Promise<void> = Promise.resolve();
   /** Reads begun ahead of the first `read()` call, oldest first; later calls consume them in order. */
   readonly primedReads: Promise<NodeHostReadReceipt>[] = [];
@@ -115,12 +114,7 @@ export class NodeTerminalHostRuntime {
       value < 0 ||
       (this.lastClockValue !== null && value < this.lastClockValue)
     ) {
-      throw new NodeTerminalHostError(
-        "SYTUI_HOST_CLOCK_INVALID",
-        "a finite non-negative injected monotonic clock value",
-        `${value}`,
-        "inject a finite monotonic clock",
-      );
+      throw new NodeTerminalHostError("SYTUI_HOST_CLOCK_INVALID");
     }
     this.lastClockValue = value;
     return value;

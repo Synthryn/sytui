@@ -50,11 +50,7 @@ function placementFor(
   return placementsByNode(geometry.placements).get(node.toString(10));
 }
 
-function generationFor(
-  commit: NativeCommitEvidence,
-  node: bigint,
-  geometry: NativeInteractionGeometry | undefined,
-): bigint {
+function generationFor(node: bigint, geometry: NativeInteractionGeometry | undefined): bigint {
   const placement = placementFor(geometry, node);
   if (placement === undefined) {
     if (geometry !== undefined) {
@@ -84,18 +80,16 @@ function target(
   const result: NativeInteractionTarget = Object.freeze({
     session,
     node,
-    generation: generationFor(commit, node, geometry),
+    generation: generationFor(node, geometry),
   });
   if (placement !== undefined) PLACEMENT_TARGETS.set(placement, { session, result });
   return result;
 }
 
 function geometryWitnessMatches(
-  geometry: NativeInteractionGeometry,
+  witness: NonNullable<NativeInteractionGeometry["witness"]>,
   commit: NativeCommitEvidence,
 ): boolean {
-  const witness = geometry.witness;
-  if (witness === undefined) return false;
   return (
     witness.transaction === commit.transaction &&
     witness.sessionGeneration === commit.sessionGeneration.toString(10) &&
@@ -121,10 +115,8 @@ interface EvidenceCore {
   readonly focusCandidates: readonly NativeInteractionFocusCandidate[];
 }
 
-// A commit that moves nothing hands in the placement and hit-region arrays it did before (the
-// assembler shares unchanged arrays), and its targets, scopes and bindings are the previous
-// records, in the same arrays or in new ones. Every array derived from them is then identical too,
-// so the previous commit's derived arrays are returned as they are.
+// The assembler shares unchanged arrays, so a commit that moves nothing reuses the previous
+// commit's derived arrays as they are.
 let lastEvidenceCore: EvidenceCore | undefined;
 
 // Evidence reads only a scope's directional routes.
@@ -171,10 +163,11 @@ export function nativeEvidence(
             placements: reused.boundPlacements ?? geometry.placements,
             ...(reused.boundHitRegions === undefined ? {} : { hitRegions: reused.boundHitRegions }),
           });
-  if (nativeGeometry !== undefined && !geometryWitnessMatches(nativeGeometry, commit)) {
-    if (nativeGeometry.witness !== undefined) {
-      throw new Error("native geometry witness does not match its applied commit");
-    }
+  if (
+    nativeGeometry?.witness !== undefined &&
+    !geometryWitnessMatches(nativeGeometry.witness, commit)
+  ) {
+    throw new Error("native geometry witness does not match its applied commit");
   }
   const core =
     reused ??
@@ -293,10 +286,9 @@ function artifactRegionPositions(
 }
 
 /**
- * The evidence core of the commit that replaced a few placements and hit regions of the last
- * core's geometry, under the same semantic artifacts and bindings. A replaced placement that keeps
- * its node and generation leaves every target and focus candidate as it was; only the hit regions
- * that read a replaced placement or region are built again. `undefined` when anything else moved.
+ * Rebuilds only the hit regions that read a replaced placement or region. A replaced placement
+ * that keeps its node and generation leaves targets and focus candidates as they were.
+ * `undefined` when anything else moved.
  */
 function patchEvidenceCore(
   core: EvidenceCore | undefined,
@@ -320,8 +312,7 @@ function patchEvidenceCore(
   ) {
     return undefined;
   }
-  // Native hit regions carry their own rectangles: a placement that only moved changes none of
-  // the regions built from it.
+  // Native hit regions carry their own rectangles, so a placement that only moved changes none.
   const placementPositions = replacedBy(
     nativeGeometry.placements,
     core.boundPlacements,
@@ -514,9 +505,8 @@ interface GeometryHitRegionMemo {
 
 const GEOMETRY_HIT_REGIONS = new WeakMap<NativeGeometryHitRegion, GeometryHitRegionMemo>();
 
-// The region, the generations of its two placements and the semantic facts it reads fix the
-// output: a placement that moved or was bound again yields the same targets, so the memo holds
-// the generations, not the placement records.
+// Memoized on the placements' generations, not their records: a moved or rebound placement
+// yields the same targets.
 function nativeHitRegionForGeometry(
   commit: NativeCommitEvidence,
   artifacts: InputInteractionArtifactSnapshot,
@@ -602,5 +592,5 @@ function hasNativePlacement(
   geometry: NativeInteractionGeometry | undefined,
   node: bigint,
 ): boolean {
-  return geometry === undefined ? true : placementFor(geometry, node) !== undefined;
+  return geometry === undefined || placementFor(geometry, node) !== undefined;
 }

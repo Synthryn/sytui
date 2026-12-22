@@ -1,5 +1,5 @@
 import { PlatformAdapterError } from "./platform-adapter.ts";
-import type { ProbeBrokerSnapshot } from "./probe.ts";
+import type { ProbeBrokerSnapshot } from "./probe-contracts.ts";
 import type { SessionCloseReport } from "./session.ts";
 import {
   NodeTerminalHostError,
@@ -42,12 +42,12 @@ export function lateResultIssues(
     if (snapshot instanceof NodeTerminalHostError) {
       return Object.freeze([teardownIssue("probes", "failed", snapshot)]);
     }
-    return probeCloseIssues(snapshot, true);
+    return probeCloseIssues(snapshot);
   }
   if (stage === "session") {
     try {
       const report = requireSessionCloseReport(value);
-      return sessionCloseIssues(report, true);
+      return sessionCloseIssues(report);
     } catch (cause: unknown) {
       return Object.freeze([
         teardownIssue(
@@ -65,12 +65,7 @@ export function lateResultIssues(
       teardownIssue(
         "handle",
         "uncertain",
-        new NodeTerminalHostError(
-          "SYTUI_HOST_TEARDOWN_UNCERTAIN",
-          "a confirmed late terminal handle close",
-          result.reason,
-          "discard the route and verify the declared platform teardown externally",
-        ),
+        new NodeTerminalHostError("SYTUI_HOST_TEARDOWN_UNCERTAIN"),
       ),
     ]);
   } catch (cause: unknown) {
@@ -92,10 +87,7 @@ export function teardownIssue(
   return Object.freeze({ stage, outcome, error });
 }
 
-export function probeCloseIssues(
-  snapshot: ProbeBrokerSnapshot,
-  late: boolean,
-): readonly NodeHostTeardownIssue[] {
+export function probeCloseIssues(snapshot: ProbeBrokerSnapshot): readonly NodeHostTeardownIssue[] {
   const terminallyClosed = snapshot.closed && snapshot.active === null && !snapshot.cleanupPending;
   if (!terminallyClosed) {
     const outcome = snapshot.cleanupState === "failed" ? "failed" : "uncertain";
@@ -105,9 +97,6 @@ export function probeCloseIssues(
         outcome,
         new NodeTerminalHostError(
           outcome === "uncertain" ? "SYTUI_HOST_TEARDOWN_UNCERTAIN" : "SYTUI_HOST_TEARDOWN_FAILURE",
-          `a terminally closed ${late ? "late " : ""}probe broker with no active or pending cleanup`,
-          "probe broker closure was not confirmed",
-          "discard the route and finish probe cleanup before reopening it",
         ),
       ),
     ]);
@@ -120,45 +109,25 @@ export function probeCloseIssues(
       outcome,
       new NodeTerminalHostError(
         outcome === "uncertain" ? "SYTUI_HOST_TEARDOWN_UNCERTAIN" : "SYTUI_HOST_TEARDOWN_FAILURE",
-        `a clean ${late ? "late " : ""}probe broker teardown`,
-        `probe cleanup ${snapshot.cleanupState}`,
-        `inspect the ${late ? "late " : ""}probe cleanup state before reopening the route`,
       ),
     ),
   ]);
 }
 
-export function sessionCloseIssues(
-  report: SessionCloseReport,
-  late: boolean,
-): readonly NodeHostTeardownIssue[] {
-  const issues = report.errors.map((error) =>
-    teardownIssue(
-      "session",
-      "failed",
-      new NodeTerminalHostError(
-        "SYTUI_HOST_TEARDOWN_FAILURE",
-        `successful ${late ? "late " : ""}terminal state restoration`,
-        error.code,
-        error.remedy,
-      ),
-    ),
+export function sessionCloseIssues(report: SessionCloseReport): readonly NodeHostTeardownIssue[] {
+  const issues = report.errors.map(() =>
+    teardownIssue("session", "failed", new NodeTerminalHostError("SYTUI_HOST_TEARDOWN_FAILURE")),
   );
   const modeFailureReported = report.errors.some(
     (error) => error.code === "SYTUI_SESSION_RESTORE_FAILURE",
   );
   if (report.modeReport.errors.length > 0 && !modeFailureReported) {
     issues.push(
-      ...report.modeReport.errors.map((error) =>
+      ...report.modeReport.errors.map(() =>
         teardownIssue(
           "session",
           "failed",
-          new NodeTerminalHostError(
-            "SYTUI_HOST_TEARDOWN_FAILURE",
-            `a reported ${late ? "late " : ""}terminal mode restoration failure`,
-            error.code,
-            "discard the route and verify terminal mode restoration before reopening it",
-          ),
+          new NodeTerminalHostError("SYTUI_HOST_TEARDOWN_FAILURE"),
         ),
       ),
     );
@@ -168,12 +137,7 @@ export function sessionCloseIssues(
       teardownIssue(
         "session",
         "uncertain",
-        new NodeTerminalHostError(
-          "SYTUI_HOST_TEARDOWN_UNCERTAIN",
-          `a terminally closed ${late ? "late " : ""}writer with no queued or active output`,
-          "terminal writer closure was not confirmed",
-          "discard the route and settle all writer output before reopening it",
-        ),
+        new NodeTerminalHostError("SYTUI_HOST_TEARDOWN_UNCERTAIN"),
       ),
     );
   }
@@ -202,7 +166,6 @@ export function recordHandleStep(
   steps: NodeHostTeardownStep[],
   issues: NodeHostTeardownIssue[],
   activeHandleRead: boolean,
-  teardownTimeoutMs: number,
 ): void {
   if (result.kind === "fulfilled") {
     if (result.value.outcome === "closed" && !activeHandleRead) {
@@ -214,12 +177,7 @@ export function recordHandleStep(
       teardownIssue(
         "handle",
         "uncertain",
-        new NodeTerminalHostError(
-          "SYTUI_HOST_TEARDOWN_UNCERTAIN",
-          "a confirmed terminal handle close",
-          "terminal handle close or active read cleanup was not confirmed",
-          "discard the route and verify the declared platform teardown externally",
-        ),
+        new NodeTerminalHostError("SYTUI_HOST_TEARDOWN_UNCERTAIN"),
       ),
     );
     return;
@@ -230,12 +188,7 @@ export function recordHandleStep(
       teardownIssue(
         "handle",
         "uncertain",
-        new NodeTerminalHostError(
-          "SYTUI_HOST_TEARDOWN_TIMEOUT",
-          `a terminal handle teardown within ${teardownTimeoutMs}ms`,
-          "teardown deadline elapsed",
-          "discard the route and complete restoration before reopening it",
-        ),
+        new NodeTerminalHostError("SYTUI_HOST_TEARDOWN_TIMEOUT"),
       ),
     );
     return;
@@ -258,21 +211,11 @@ export function recordRejectedOrTimedOut<Value>(
   >,
   steps: NodeHostTeardownStep[],
   issues: NodeHostTeardownIssue[],
-  teardownTimeoutMs: number,
 ): void {
   if (result.kind === "timed-out") {
     steps.push(Object.freeze({ stage, outcome: "uncertain" }));
     issues.push(
-      teardownIssue(
-        stage,
-        "uncertain",
-        new NodeTerminalHostError(
-          "SYTUI_HOST_TEARDOWN_TIMEOUT",
-          `a terminal ${stage} teardown within ${teardownTimeoutMs}ms`,
-          "teardown deadline elapsed",
-          "discard the route and complete restoration before reopening it",
-        ),
-      ),
+      teardownIssue(stage, "uncertain", new NodeTerminalHostError("SYTUI_HOST_TEARDOWN_TIMEOUT")),
     );
     return;
   }

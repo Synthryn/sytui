@@ -2,17 +2,10 @@ import type { StyleInitialValue, StylePropertyReference } from "./style-registry
 
 type MotionPolicy = "full" | "reduced" | "disabled";
 
-/** Maximum duration admitted by the Rust motion timeline contract. */
 export const MAX_MOTION_DURATION_MS = 32_768;
-/** Maximum delay admitted by the Rust motion timeline contract. */
 export const MAX_MOTION_DELAY_MS = 32_768;
-/** Maximum finite repeat count admitted by the Rust motion timeline contract. */
 export const MAX_MOTION_REPEAT = 32_768;
 
-/** The canonical StyleIR property reference accepted by native admission. */
-type MotionPropertyReference = StylePropertyReference;
-
-/** The canonical StyleIR value shape accepted by native motion admission. */
 export type MotionStyleValue = Exclude<StyleInitialValue, { readonly kind: "gradient" | "shadow" }>;
 
 type MotionEasing =
@@ -32,7 +25,6 @@ type MotionEasing =
     }>
   | Readonly<{ readonly kind: "steps"; readonly count: number; readonly start: boolean }>;
 
-/** Timing metadata retained by the Rust motion compiler. */
 interface MotionTimingInput {
   readonly durationMs?: number;
   readonly delayMs?: number;
@@ -44,12 +36,12 @@ interface MotionTimingInput {
 }
 
 interface MotionTransitionInput {
-  readonly properties: readonly MotionPropertyReference[];
+  readonly properties: readonly StylePropertyReference[];
   readonly timing?: MotionTimingInput;
 }
 
 interface MotionValueInput {
-  readonly property: MotionPropertyReference;
+  readonly property: StylePropertyReference;
   readonly value: MotionStyleValue;
 }
 
@@ -68,7 +60,6 @@ interface MotionAnimationInput {
   readonly timing?: MotionTimingInput;
 }
 
-/** Bounded declaration record forwarded as authored. */
 export interface MotionAuthoringInput {
   readonly policy?: MotionPolicy;
   readonly transitions?: readonly MotionTransitionInput[];
@@ -187,7 +178,6 @@ export interface MotionCompilation {
   readonly diagnostics: readonly MotionCompiledDiagnostic[];
 }
 
-/** Narrow adapter implemented by the Node-API host. */
 export interface MotionAuthoringNativeAdapter {
   readonly compile: (input: MotionAuthoringInput) => MotionCompilation;
 }
@@ -196,7 +186,6 @@ export interface MotionAuthoring {
   readonly compile: (input?: MotionAuthoringInput) => MotionCompilation;
 }
 
-/** Forward bounded declarations to the Rust-owned motion admission boundary. */
 export function createMotionAuthoring(adapter: MotionAuthoringNativeAdapter): MotionAuthoring {
   if (adapter === null || typeof adapter !== "object" || typeof adapter.compile !== "function") {
     throw new TypeError("motion authoring adapter has an invalid shape");

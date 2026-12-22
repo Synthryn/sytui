@@ -45,9 +45,7 @@ export interface SshRemoteSessionOptions {
   readonly stream: SshDuplexStream;
   /** Route identity and generation that fence all input and resize operations. */
   readonly route: RouteEvidence;
-  /** Optional remote PTY/model resize callback. */
   readonly resize?: SshResizeTransport;
-  /** Explicit terminal environment forwarded by the caller-owned boundary. */
   readonly environment?: Readonly<Record<string, string | undefined>>;
   /** Alias for environment used by SSH channel APIs. */
   readonly env?: Readonly<Record<string, string | undefined>>;

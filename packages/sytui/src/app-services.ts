@@ -5,7 +5,7 @@ import type { AppServices } from "./react/index.ts";
 import { acceptClipboardReply } from "./terminal-services/clipboard-read.ts";
 import { detectEnvironment, stableReader } from "./terminal-services/environment.ts";
 
-/** What the hooks of a running application reach: the app is read lazily, once it exists. */
+/** `started` is read lazily: the app does not exist yet when this is built. */
 export function createAppServices(request: {
   readonly exit: () => void;
   readonly started: () => SytuiApp<null>;

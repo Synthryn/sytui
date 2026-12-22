@@ -12,7 +12,7 @@ export function resizeDimensions(
   outputIsTTY: boolean,
   inputIsTTY: boolean,
   lastValid: TerminalDimensions,
-): TerminalDimensions | null {
+): TerminalDimensions {
   if (arguments_.length > 0) {
     const eventDimensions = parseTerminalDimensions(arguments_[0]);
     if (eventDimensions !== null) return eventDimensions;

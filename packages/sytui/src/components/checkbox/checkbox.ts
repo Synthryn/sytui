@@ -60,7 +60,6 @@ export const CheckboxContext = createSlotContext<CheckboxProps, DirectHandle>();
 /** The state of the enclosing `CheckboxGroup`, which owns the selection of its checkboxes. */
 export const CheckboxGroupStateContext = createContext<CheckboxGroupState | null>(null);
 
-/** Default utilities (theme tokens only). */
 const CHECKBOX_CLASS_NAME =
   "flex flex-row gap-1 text-foreground data-[focus-visible]:underline data-[invalid]:text-destructive data-[disabled]:text-muted-foreground";
 
@@ -81,7 +80,7 @@ export function Checkbox(props: CheckboxProps): ReactElement {
       isReadOnly,
       isSelected:
         group !== null && value !== undefined ? group.isSelected(value) : merged.isSelected,
-      ...(merged.defaultSelected === undefined ? {} : { defaultSelected: merged.defaultSelected }),
+      defaultSelected: merged.defaultSelected,
       onChange: (selected: boolean) => {
         if (group !== null && value !== undefined) {
           if (selected) group.addValue(value);

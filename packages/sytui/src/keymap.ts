@@ -2,7 +2,6 @@ import {
   compileKeymap as compileCoreKeymap,
   formatKeySequence as formatCoreKeySequence,
   parseKeySequence as parseCoreKeySequence,
-  type CompiledKeymap as CoreCompiledKeymap,
   type KeymapCommandSpec as CoreKeymapCommandSpec,
   type KeymapCompileOptions as CoreKeymapCompileOptions,
   type KeymapInput as CoreKeymapInput,
@@ -26,7 +25,6 @@ const MAX_KEYMAP_TIMEOUT_MS = 60_000;
 
 type PublicResult<Value> = PublicTypes.SytuiInteractionResult<Value>;
 
-/** A running app's application keymap: read at each commit and by `app.keymap`, replaced by `app.setKeymap`. */
 export interface LiveKeymap<Input = PublicTypes.SytuiCompiledKeymap | null> {
   readonly current: () => PublicTypes.SytuiCompiledKeymap | null;
   readonly replace: (next: Input) => void;
@@ -69,7 +67,6 @@ function keymapTiming(keymap: PublicTypes.SytuiCompiledKeymap | null): string {
     : `${keymap.timeoutMs}/${keymap.transportTimeoutMs} ms`;
 }
 
-/** Map a compiled keymap's transport profile to host parser limits. */
 export function transportParserLimits(
   keymap: PublicTypes.SytuiCompiledKeymap | null,
 ): Readonly<{ readonly sequenceTimeoutMs: number }> | undefined {
@@ -78,10 +75,6 @@ export function transportParserLimits(
     : { sequenceTimeoutMs: keymap.transportTimeoutMs ?? keymap.timeoutMs };
 }
 
-type CoreCompiledKeymapWithInspection = CoreCompiledKeymap &
-  Readonly<{ readonly timeoutMs?: number }>;
-
-/** Parse a human key sequence using the core interaction grammar. */
 export function parseKeySequence(
   source: string,
 ): PublicResult<readonly PublicTypes.SytuiKeyStroke[]> {
@@ -94,7 +87,6 @@ export function parseKeySequence(
   }
 }
 
-/** Format normalized strokes identically for keyboard legends and palettes. */
 export function formatKeySequence(
   sequence: readonly PublicTypes.SytuiKeyStroke[],
 ): PublicResult<string> {
@@ -105,12 +97,10 @@ export function formatKeySequence(
   }
 }
 
-/** Format a core wire signature without exposing its internal representation. */
 export function formatKeySignature(signature: string): string {
   return formatCoreKeySignature(signature);
 }
 
-/** Format one conflict for a help surface while preserving redacted IDs. */
 export function formatCommandConflict(
   diagnostic: PublicTypes.SytuiKeymapConflictDiagnostic,
 ): string {
@@ -128,7 +118,6 @@ export function formatCommandConflict(
   return `${route} is claimed by ${diagnostic.winner}; ${diagnostic.loser} is shadowed`;
 }
 
-/** Explicit-name alias for callers that prefer definitions over compilation. */
 export function defineKeymap(
   input: PublicTypes.SytuiKeymapInput,
   options: PublicTypes.SytuiKeymapCompileOptions = {},
@@ -136,7 +125,6 @@ export function defineKeymap(
   return compileKeymap(input, options);
 }
 
-/** Normalize one route for storage, diagnostics, legends, and palettes. */
 export function formatCanonicalKeySequence(
   input: PublicTypes.SytuiKeySequenceInput,
 ): PublicResult<PublicTypes.SytuiCanonicalKeySequence> {
@@ -162,25 +150,23 @@ export function formatCanonicalKeySequence(
   });
 }
 
-/** Compile application commands through the same registry used by dispatch. */
 export function compileKeymap(
   input: PublicTypes.SytuiKeymapInput,
   options: PublicTypes.SytuiKeymapCompileOptions = {},
 ): PublicResult<PublicTypes.SytuiCompiledKeymap> {
   try {
-    const coreOptions: CoreKeymapCompileOptions & Readonly<{ readonly timeoutMs?: number }> = {
+    const coreOptions: CoreKeymapCompileOptions = {
       ...(options.maxCommands === undefined ? {} : { maxCommands: options.maxCommands }),
       ...(options.maxBindings === undefined ? {} : { maxBindings: options.maxBindings }),
       ...(options.maxLayers === undefined ? {} : { maxLayers: options.maxLayers }),
       ...(options.prefixConflicts === undefined
         ? {}
         : { prefixConflicts: options.prefixConflicts }),
-      ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
     };
     const compiled = compileCoreKeymap(toCoreInput(input), coreOptions);
     if (!compiled.ok) return failureFromCore(compiled.error);
-    const coreValue = compiled.value as CoreCompiledKeymapWithInspection;
-    const timeoutMs = normalizedTimeout(coreValue.timeoutMs ?? options.timeoutMs);
+    const coreValue = compiled.value;
+    const timeoutMs = normalizedTimeout(options.timeoutMs);
     const transportTimeoutMs = normalizedTransportTimeout(options.transportTimeoutMs ?? timeoutMs);
     const timeoutProfile = Object.freeze({
       applicationMs: timeoutMs,
@@ -294,22 +280,13 @@ function toPublicInspection(
   timeoutProfile: PublicTypes.SytuiKeymapTimeoutProfile,
   commands: readonly CommandDefinition[],
 ): PublicTypes.SytuiKeymapInspection {
-  const commandsById = new Map<string, CommandDefinition>();
-  for (const command of commands) commandsById.set(command.id, command);
-  for (const layer of inspection.layers) {
-    for (const command of readLayerCommands(layer)) commandsById.set(command.id, command);
-  }
+  const commandsById = new Map(commands.map((command) => [command.id, command]));
   const legend = Object.freeze(inspection.legend.map(toPublicLegendEntry));
-  const paletteSource =
-    "palette" in inspection && Array.isArray(inspection.palette)
-      ? inspection.palette
-      : inspection.legend;
-  const palette = Object.freeze(paletteSource.map(toPublicLegendEntry));
   return Object.freeze({
     revision: inspection.revision,
     layers: Object.freeze(inspection.layers.map((layer) => toPublicLayer(layer, commandsById))),
     legend,
-    palette,
+    palette: legend,
     diagnostics: Object.freeze(
       inspection.diagnostics.map((diagnostic) => Object.freeze({ ...diagnostic })),
     ),
@@ -324,14 +301,10 @@ function toPublicLayer(
   layer: CommandKeymapInspection["layers"][number],
   commandsById: ReadonlyMap<string, CommandDefinition>,
 ): PublicTypes.SytuiKeymapLayer {
-  const layerCommands = readLayerCommands(layer);
-  const commands =
-    layerCommands.length > 0
-      ? layerCommands.map(toPublicCommand)
-      : layer.commandIds.flatMap((commandId) => {
-          const command = commandsById.get(commandId);
-          return command === undefined ? [] : [toPublicCommand(command)];
-        });
+  const commands = layer.commandIds.flatMap((commandId) => {
+    const command = commandsById.get(commandId);
+    return command === undefined ? [] : [toPublicCommand(command)];
+  });
   return Object.freeze({
     id: layer.id,
     source: layer.source,
@@ -341,28 +314,6 @@ function toPublicLayer(
     commands: Object.freeze(commands),
     bindings: Object.freeze(layer.bindings.map(toPublicBinding)),
   });
-}
-
-function readLayerCommands(
-  layer: CommandKeymapInspection["layers"][number],
-): readonly CommandDefinition[] {
-  if (layer === null || typeof layer !== "object" || !("commands" in layer)) return [];
-  const commands: unknown = layer.commands;
-  if (!Array.isArray(commands)) return [];
-  return commands.filter(isCommandDefinition);
-}
-
-function isCommandDefinition(value: unknown): value is CommandDefinition {
-  return (
-    value !== null &&
-    typeof value === "object" &&
-    "id" in value &&
-    typeof value.id === "string" &&
-    "title" in value &&
-    typeof value.title === "string" &&
-    "source" in value &&
-    typeof value.source === "string"
-  );
 }
 
 function toPublicBinding(

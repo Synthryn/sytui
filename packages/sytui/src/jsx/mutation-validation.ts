@@ -1,7 +1,6 @@
 import { validateProgramOperation } from "./program-slice.ts";
 import { validateAuthoringPacket, validateAuthoringPreferences } from "./style-authoring-slice.ts";
 import { validateCustomPaintNode } from "./custom-paint-slice.ts";
-import { validatePropertyValue } from "./mutation-value-slice.ts";
 import { validateStyleParameterId, validateStyleParameterValue } from "./style-parameter-slice.ts";
 import type { SliceHandle, SliceMutation } from "./mutation-slice.ts";
 import { assertU64, assertU32 } from "./slice-io.ts";
@@ -46,10 +45,6 @@ export function validateMutationOperation(operation: SliceMutation): void {
       break;
     case "set-property":
     case "set-style":
-      validateHandle(operation.handle);
-      validateText(operation.name);
-      validatePropertyValue(operation.value);
-      break;
     case "remove-property":
     case "remove-style":
       validateHandle(operation.handle);

@@ -186,15 +186,14 @@ export function validProvenanceGlibc(
   const configured = typeof target === "string" ? configurations[target] : undefined;
   if (configured === undefined) return value === null;
   if (!isRecord(configured)) return false;
-  const configuration = configured;
-  const producer = isRecord(configuration.producer) ? configuration.producer : null;
+  const producer = isRecord(configured.producer) ? configured.producer : null;
   const baseline = isRecord(value) ? versionParts(value.baseline) : null;
   const maximumRequired = isRecord(value) ? versionParts(value.maximumRequired) : null;
   return (
     isRecord(value) &&
-    JSON.stringify(Object.keys(value).toSorted()) === JSON.stringify([...fields].toSorted()) &&
-    value.family === "glibc" &&
+    hasExactKeys(value, fields) &&
     producer !== null &&
+    value.family === "glibc" &&
     value.baseline === producer.glibcBaseline &&
     baseline !== null &&
     maximumRequired !== null &&
@@ -205,7 +204,7 @@ export function validProvenanceGlibc(
 export function validProvenanceToolchain(value: unknown, fields: readonly string[]): boolean {
   return (
     isRecord(value) &&
-    JSON.stringify(Object.keys(value).toSorted()) === JSON.stringify([...fields].toSorted()) &&
+    hasExactKeys(value, fields) &&
     (value.rustc === null || (typeof value.rustc === "string" && value.rustc.length > 0))
   );
 }
@@ -213,7 +212,7 @@ export function validProvenanceToolchain(value: unknown, fields: readonly string
 export function validProvenanceLoad(value: unknown, fields: readonly string[]): boolean {
   return (
     isRecord(value) &&
-    JSON.stringify(Object.keys(value).toSorted()) === JSON.stringify([...fields].toSorted()) &&
+    hasExactKeys(value, fields) &&
     typeof value.performed === "boolean" &&
     typeof value.reason === "string" &&
     value.reason.length > 0
@@ -227,7 +226,7 @@ export function validProvenanceSymbol(
 ): boolean {
   return (
     isRecord(value) &&
-    JSON.stringify(Object.keys(value).toSorted()) === JSON.stringify([...fields].toSorted()) &&
+    hasExactKeys(value, fields) &&
     value.symbol === nativeSymbol &&
     typeof value.tool === "string" &&
     value.tool.length > 0
@@ -241,7 +240,7 @@ export function validProvenanceInstall(
 ): boolean {
   return (
     isRecord(value) &&
-    JSON.stringify(Object.keys(value).toSorted()) === JSON.stringify([...fields].toSorted()) &&
+    hasExactKeys(value, fields) &&
     value.downloads === policy.downloads &&
     value.fallback === policy.fallback &&
     value.mode === policy.mode
@@ -255,7 +254,7 @@ export function validProvenanceArtifact(
 ): value is JsonRecord {
   return (
     isRecord(value) &&
-    JSON.stringify(Object.keys(value).toSorted()) === JSON.stringify([...fields].toSorted()) &&
+    hasExactKeys(value, fields) &&
     typeof value.path === "string" &&
     value.path.length > 0 &&
     validDigest(value.sha256) &&
@@ -273,14 +272,13 @@ export function validProvenanceReproducibility(
 ): boolean {
   if (
     !isRecord(value) ||
-    JSON.stringify(Object.keys(value).toSorted()) !== JSON.stringify([...fields].toSorted()) ||
+    !hasExactKeys(value, fields) ||
     typeof value.sourceDateEpoch !== "string" ||
     value.sourceDateEpoch.length === 0 ||
     value.incremental !== false ||
     value.pathRemapPrefix !== "/sytui" ||
     !isRecord(value.rebuild) ||
-    JSON.stringify(Object.keys(value.rebuild).toSorted()) !==
-      JSON.stringify([...rebuildFields].toSorted()) ||
+    !hasExactKeys(value.rebuild, rebuildFields) ||
     typeof value.rebuild.checked !== "boolean"
   ) {
     return false;

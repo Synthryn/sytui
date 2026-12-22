@@ -57,6 +57,8 @@ const UINT64 = /^(0|[1-9][0-9]*)$/u;
 const MAX_UINT64 = (1n << 64n) - 1n;
 const MAX_UINT32 = 0xffff_ffff;
 
+const UTF8 = new TextEncoder();
+
 /** Caller-input failure: the query was malformed, so the binding was never called. */
 export class NativeStyleInspectionInputError extends Error {
   readonly code = "SYTUI_NATIVE_STYLE_INSPECTION_INPUT";
@@ -78,35 +80,31 @@ function canonicalId(value: unknown, label: string, allowZero: boolean): string 
   return value;
 }
 
-/** Validate a selection target before it reaches the binding. */
 export function nativeStyleInspectionTarget(target: unknown): NativeInputTarget {
   if (!isRecord(target)) {
     throw new NativeStyleInspectionInputError("style inspection target must be an object");
   }
-  const record = target;
   return Object.freeze({
-    session: canonicalId(record.session, "style inspection target session", false),
-    node: canonicalId(record.node, "style inspection target node", false),
-    generation: canonicalId(record.generation, "style inspection target generation", false),
+    session: canonicalId(target.session, "style inspection target session", false),
+    node: canonicalId(target.node, "style inspection target node", false),
+    generation: canonicalId(target.generation, "style inspection target generation", false),
   });
 }
 
-/** Validate and freeze a read query before it reaches the binding. */
 export function nativeStyleInspectionQuery(query: unknown): NativeStyleInspectionQuery {
   if (!isRecord(query)) {
     throw new NativeStyleInspectionInputError("style inspection query must be an object");
   }
-  const record = query;
   return Object.freeze({
-    target: nativeStyleInspectionTarget(record.target),
-    transaction: canonicalId(record.transaction, "style inspection transaction", false),
+    target: nativeStyleInspectionTarget(query.target),
+    transaction: canonicalId(query.transaction, "style inspection transaction", false),
     sessionGeneration: canonicalId(
-      record.sessionGeneration,
+      query.sessionGeneration,
       "style inspection session generation",
       true,
     ),
-    sceneRevision: canonicalId(record.sceneRevision, "style inspection scene revision", true),
-    rootEpoch: canonicalId(record.rootEpoch, "style inspection root epoch", true),
+    sceneRevision: canonicalId(query.sceneRevision, "style inspection scene revision", true),
+    rootEpoch: canonicalId(query.rootEpoch, "style inspection root epoch", true),
   });
 }
 
@@ -137,7 +135,7 @@ class Reader {
 
   string(record: Rec, key: string, what: string): string {
     const value = record[key];
-    if (typeof value !== "string" || new TextEncoder().encode(value).length > 1024) {
+    if (typeof value !== "string" || UTF8.encode(value).length > 1024) {
       return this.fail(`an invalid native style inspection ${what} ${key}`);
     }
     return value;
@@ -145,7 +143,7 @@ class Reader {
 
   shortString(record: Rec, key: string, what: string): string {
     const value = this.string(record, key, what);
-    if (new TextEncoder().encode(value).length > NATIVE_STYLE_INSPECTION_LIMITS.stringBytes) {
+    if (UTF8.encode(value).length > NATIVE_STYLE_INSPECTION_LIMITS.stringBytes) {
       return this.fail(`an oversized native style inspection ${what} ${key}`);
     }
     return value;

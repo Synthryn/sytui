@@ -66,7 +66,6 @@ import type { ColumnProps } from "./column.ts";
 import type { RowProps } from "./row.ts";
 
 export interface TableRenderProps extends RenderValues {
-  /** The table has no rows. */
   isEmpty: boolean;
   /** A drag would drop on the table itself. */
   isDropTarget: boolean;
@@ -78,7 +77,6 @@ export interface TableRenderProps extends RenderValues {
 export interface TableProps
   extends Omit<ListCollectionProps<never>, "children" | "items">, ListBehaviorProps {
   id?: string;
-  /** A `TableHeader` and a `TableBody`. */
   children?: ReactNode;
   /** The column the rows are sorted by, and the direction. The table does not sort: sort the rows. */
   sortDescriptor?: SortDescriptor;
@@ -86,7 +84,6 @@ export interface TableProps
   onSortChange?: (descriptor: SortDescriptor) => void;
   /** Runs with the key of a row that is pressed (or Enter) when it has an action rather than a selection. */
   onRowAction?: (key: Key) => void;
-  /** Drag and drop of the rows from `useDragAndDrop`. */
   dragAndDropHooks?: DragAndDropHooks;
   className?: ClassNameProp<TableRenderProps>;
   style?: StyleProp<TableRenderProps>;
@@ -97,7 +94,6 @@ export interface TableProps
   ref?: Ref<DirectHandle>;
 }
 
-/** Slot context of `Table`: a parent supplies the props of its table. */
 export const TableContext = createSlotContext<TableProps, DirectHandle>();
 
 const TABLE_CLASS_NAME =
@@ -105,7 +101,6 @@ const TABLE_CLASS_NAME =
 
 type TableChildren = NonNullable<TableStateProps<object>["children"]>;
 
-/** The header and the body among the children of a table (wrappers expanded, other nodes ignored). */
 function tableChildren(children: unknown): TableChildren {
   const elements = flattenChildren(children);
   const header = elements.find(
@@ -118,7 +113,6 @@ function tableChildren(children: unknown): TableChildren {
   return [header, body];
 }
 
-/** The sizing of every leaf column of the table, selection column included. */
 function sizingsOf(collection: TableCollectionOf<object>): readonly Sizing[] {
   return collection.columns.map((column) =>
     propsOf<{ isSelectionCell?: boolean }>(column).isSelectionCell === true
@@ -127,7 +121,6 @@ function sizingsOf(collection: TableCollectionOf<object>): readonly Sizing[] {
   );
 }
 
-/** Everything a row reads from the manager that can change without its node changing. */
 function rowSignature(manager: CollectionSelectionManager, key: Key, hasFocus: boolean): string {
   return [
     hasFocus ? manager.childFocusStrategy : "",
@@ -147,7 +140,6 @@ interface TableViewProps {
   forwardedRef: Ref<DirectHandle> | undefined;
 }
 
-/** Drag and drop of the table's rows; inert without `dragAndDropHooks`. */
 function useTableDnd(
   state: TableState<object>,
   behavior: ReturnType<typeof useTableBehavior>,
@@ -176,7 +168,6 @@ function useTableDnd(
   });
 }
 
-/** The keyboard-behavior options a table view passes down, with absent ones left out. */
 function behaviorOptions(props: TableViewProps & { virtual?: VirtualCollection<object> }) {
   const { props: merged, virtual } = props;
   return omitUndefined({
@@ -304,14 +295,13 @@ function TableContent(
   );
 }
 
-/** The layout of a table under a `Virtualizer`: the enclosing one when it is a `TableLayout`, else `TableLayout` (a list layout would drop the header). */
+/** A list layout would drop the header, so anything but a `TableLayout` becomes one. */
 function layoutOf(layout: VirtualizerLayoutClass | undefined): VirtualizerLayoutClass {
   return layout !== undefined && (layout === TableLayout || layout.prototype instanceof TableLayout)
     ? layout
     : TableLayout;
 }
 
-/** A table below a `Virtualizer`: it scrolls and mounts only the header and the rows near its viewport. */
 function WindowedTable(props: TableViewProps): ReactElement {
   const { state, forwardedRef } = props;
   const { collection, selectionManager: manager } = state;
@@ -377,12 +367,8 @@ function OwnedTable(props: {
 }
 
 /**
- * A grid of rows and columns. Tab reaches one stop; the arrow keys move between rows, cells and
- * column headers (Right enters a row, Left leaves it; Up from the first row reaches the header),
- * Home, End, PageUp and PageDown move along the row or the rows, with Ctrl to the table's corners,
- * and typing jumps to a row. Space or a press selects a row per `selectionMode`; Enter on a
- * sortable header sorts. Below a `Virtualizer` with a `TableLayout` only the rows near the
- * viewport are mounted and the header stays at the top.
+ * Tab reaches one stop and the arrow keys move between rows, cells and column headers. Below a
+ * `Virtualizer` only the rows near the viewport are mounted and the header stays at the top.
  */
 export function Table(props: TableProps): ReactElement {
   const [merged, ref] = useContextProps(props, TableContext);

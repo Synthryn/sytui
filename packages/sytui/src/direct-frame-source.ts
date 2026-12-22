@@ -9,7 +9,6 @@ import { directOverlayRequest } from "./direct-overlay-followup.ts";
 import { predictedFocus } from "./direct-style-states.ts";
 import type { DirectInputHooks } from "./direct-events.ts";
 import type { SytuiRenderRoot } from "./facade-types.ts";
-
 import type { DirectHostBindings, FrameSource } from "./host-source.ts";
 import type * as PublicTypes from "./public-types.ts";
 import type { FrameProfiler } from "./profile/index.ts";
@@ -52,9 +51,7 @@ export interface DirectFrameSourceOptions {
   readonly signals: DirectFrameSignals;
   readonly publisher: DirectFramePublisher;
   readonly events: DirectInputHooks;
-
   readonly transactionAllocator: NativeMutationTransactionAllocator;
-
   readonly focusedNode: () => bigint | null;
   readonly defaultFocusTarget: () => bigint | null;
   /** The node a refused `ref.focus()` waits to focus once publication creates it. */
@@ -166,7 +163,6 @@ export function createDirectFrameSource(options: DirectFrameSourceOptions): Fram
     },
     direct: Object.freeze({
       transactionAllocator: options.transactionAllocator,
-
       emptyCommit: () => publisher.emptyCommit(),
       generationOf: () => 1n,
       defaultFocusTarget: options.defaultFocusTarget,

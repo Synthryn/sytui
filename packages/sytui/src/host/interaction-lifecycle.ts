@@ -33,7 +33,6 @@ import {
   dispatchTextEvent,
   dispatchTextEventAsync,
   isKeyRelease,
-  keyTextReceipt,
 } from "./interaction-keyboard.ts";
 import { createCommandContext } from "./interaction-dispatch-support.ts";
 import type {
@@ -68,11 +67,7 @@ interface CompositionOwnership {
   readonly focusedNodeId: bigint | null;
 }
 
-/**
- * Keep composition identity beside the host's stable focus manager. The
- * lifecycle context is intentionally short-lived, so storing only a boolean
- * there cannot distinguish a stale IME update after focus or route changes.
- */
+// Kept per focus manager, not on the short-lived context, to detect stale IME updates.
 const compositionOwnership = new WeakMap<FocusManager, CompositionOwnership>();
 const rejectedCompositionOwnership = new WeakMap<FocusManager, CompositionOwnership>();
 
@@ -233,28 +228,22 @@ async function rejectStaleCompositionAsync(
   return success(false);
 }
 
-/** Cancel composition before another host-owned focus transition. */
 export function cancelInteractionComposition(
   context: LifecycleContext,
 ): InteractionResult<boolean> {
   const owner = currentCompositionOwner(context);
   if (owner === null) return success(true);
-  try {
-    const cancelled = invokeInputSync(
-      "text",
-      context.onComposition ?? context.onText,
-      compositionCancel(owner.routeGeneration),
-      context.onCompositionAsync !== undefined || context.onTextAsync !== undefined,
-    );
-    if (!cancelled.ok) return cancelled;
-    clearCompositionOwner(context, owner);
-  } catch (cause: unknown) {
-    return failure(handlerError("composition", cause));
-  }
+  const cancelled = invokeInputSync(
+    "text",
+    context.onComposition ?? context.onText,
+    compositionCancel(owner.routeGeneration),
+    context.onCompositionAsync !== undefined || context.onTextAsync !== undefined,
+  );
+  if (!cancelled.ok) return cancelled;
+  clearCompositionOwner(context, owner);
   return success(true);
 }
 
-/** Await composition cancellation before an asynchronous focus transition. */
 export async function cancelInteractionCompositionAsync(
   context: LifecycleContext,
 ): Promise<InteractionResult<boolean>> {
@@ -582,7 +571,7 @@ export function dispatchInteractionKey(
     );
     if (text !== null) {
       if (!text.ok) return text;
-      return keyTextReceipt(event, outcome.value, text.value, focusedNodeId, context.receipt);
+      return context.receipt(event, "text", text.value, focusedNodeId, null, outcome.value);
     }
     return context.receipt(
       event,
@@ -678,7 +667,7 @@ export async function dispatchInteractionKeyAsync(
     );
     if (text !== null) {
       if (!text.ok) return text;
-      return keyTextReceipt(event, outcome.value, text.value, focusedNodeId, context.receipt);
+      return context.receipt(event, "text", text.value, focusedNodeId, null, outcome.value);
     }
     return context.receipt(
       event,

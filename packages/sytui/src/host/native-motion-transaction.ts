@@ -21,7 +21,6 @@ const MAX_U64 = (1n << 64n) - 1n;
 const MIN_I64 = -(1n << 63n);
 const MAX_I64 = (1n << 63n) - 1n;
 
-/** Synchronous transaction allocator owned by one native host session. */
 export class NativeMutationTransactionAllocator implements MutationTransactionAllocator {
   #next: bigint;
 
@@ -42,7 +41,6 @@ export class NativeMutationTransactionAllocator implements MutationTransactionAl
   }
 }
 
-/** Build the typed native admission request for one retained start intent. */
 export function createNativeMotionStartRequest(
   intent: NativeMotionStartIntent,
 ): NativeMotionStartRequest {
@@ -120,7 +118,6 @@ export interface NativeMotionFrameTransactionInput {
   readonly revision: SliceMutationBatch["revision"];
 }
 
-/** Encode one Rust-sampled frame without sampling or easing in TypeScript. */
 export function createNativeMotionFrameTransaction(
   input: NativeMotionFrameTransactionInput,
 ): NativeMotionFrameTransaction {
@@ -442,8 +439,6 @@ function motionPropertyValue(value: NativeMotionValue): SlicePropertyValue {
       return semanticColorValue(value);
     case "length":
       return lengthValue(value);
-    case "fraction":
-      return invalidValue(value);
     default:
       return invalidValue(value);
   }

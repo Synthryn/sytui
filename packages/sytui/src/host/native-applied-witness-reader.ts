@@ -7,14 +7,9 @@ import { isFunction } from "../runtime/guards.ts";
 type NativeArtifactFailure = (message: string, artifactPath: string) => Error;
 type NativeSessionReceiverGuard = (receiver: unknown) => void;
 
-/**
- * The newest drained commit witness per session. Native installs the retained witness after the
- * event drain, so a later read with the same transaction reuses this copy instead of marshalling
- * the whole frame a second time.
- */
+// Lets a later read with the drained transaction skip marshalling the whole frame again.
 export const drainedWitnesses = new WeakMap<object, NativeAppliedCommit>();
 
-/** Retained witness per native session, keyed by the native epoch that produced it. */
 const appliedWitnessCache = new WeakMap<
   object,
   { readonly epoch: number; readonly value: NativeAppliedCommit | null }

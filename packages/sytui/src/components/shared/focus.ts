@@ -12,10 +12,7 @@ import type { KeyboardEvent, StateEvent } from "./events.ts";
 import { useKeyboard } from "./keyboard.ts";
 import { useMergedRefs, useEvent } from "./utils.ts";
 
-/**
- * Provided by a modal: a descendant with `autoFocus` calls it when it takes focus on mount,
- * so the modal leaves focus there instead of moving it to its `initialFocus` or first control.
- */
+/** A modal provides it: a child that takes focus on mount calls it so the modal does not move focus. */
 export const AutoFocusClaimContext = createContext<(() => void) | null>(null);
 
 export interface UseFocusRingProps {
@@ -27,21 +24,15 @@ export interface UseFocusRingProps {
 }
 
 export interface FocusRingResult {
-  /** Spread on the host element. */
   focusProps: {
     onFocus?: (event: StateEvent) => void;
     onBlur?: (event: StateEvent) => void;
   };
   isFocused: boolean;
-  /** Focused by keyboard modality: the host reports it on the focus event. */
   isFocusVisible: boolean;
 }
 
-/**
- * Focus state over the host's `onFocus`/`onBlur`. `isFocusVisible` is the host's own modality
- * (set by any key, cleared by a pointer press), never re-derived here. A disabled element
- * reports no focus.
- */
+/** `isFocusVisible` is the host's modality (any key sets it, a pointer press clears it). */
 export function useFocusRing(props: UseFocusRingProps = {}): FocusRingResult {
   const { isDisabled = false } = props;
   const [state, setState] = useState({ focused: false, visible: false });
@@ -64,29 +55,21 @@ export function useFocusRing(props: UseFocusRingProps = {}): FocusRingResult {
 }
 
 export interface UseFocusableProps extends UseFocusRingProps {
-  /** Focus the element when it mounts. */
   autoFocus?: boolean;
   /** Keeps the element focusable by `ref.focus()` but off the Tab walk (roving focus). */
   excludeFromTabOrder?: boolean;
   onKeyDown?: (event: KeyboardEvent) => void;
   onKeyUp?: (event: KeyboardEvent) => void;
-  /** The caller's own ref, merged with the one returned. */
   ref?: Ref<DirectHandle> | undefined;
 }
 
 export interface FocusableProps extends FocusRingResult {
-  /** Spread on the host element; focus handlers, key handlers, `focusable`, `excludeFromTabOrder`, `isDisabled`. */
   focusableProps: Record<string, unknown>;
-  /** Attach to the host element: it fills the caller's ref as well. */
   ref: Ref<DirectHandle> | undefined;
-  /** The handle once mounted, for `focus()`. */
   handle: { readonly current: DirectHandle | null };
 }
 
-/**
- * Makes the host element focusable and reports its focus: `focusableProps` is the whole
- * surface (it carries `focusable`, so it also works on elements that are not pressable).
- */
+/** `focusableProps` carries `focusable`, so it works on elements that are not pressable. */
 export function useFocusable(props: UseFocusableProps = {}): FocusableProps {
   const { isDisabled = false, autoFocus = false, excludeFromTabOrder = false } = props;
   const handle = useRef<DirectHandle | null>(null);

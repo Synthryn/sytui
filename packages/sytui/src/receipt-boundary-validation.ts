@@ -73,7 +73,7 @@ export function adaptCommandModifiers(
 }
 
 export function readRecord(value: unknown, label: string): Record<string, unknown> {
-  if (!isRecord(value) || Array.isArray(value)) throw new TypeError(`invalid ${label}`);
+  if (!isRecord(value)) throw new TypeError(`invalid ${label}`);
   return value;
 }
 

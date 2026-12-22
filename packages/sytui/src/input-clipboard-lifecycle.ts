@@ -32,38 +32,24 @@ export function clipboardOperationOptions(
   if (defaults !== undefined && defaults !== null && !isRecord(defaults)) {
     throw malformedClipboardCapabilityFailure();
   }
-  const configuredRouteValue = defaults?.route ?? capability.route ?? undefined;
-  const configuredRoute =
-    configuredRouteValue === undefined || configuredRouteValue === null
-      ? undefined
-      : normalizePublicClipboardRoute(configuredRouteValue);
-  if (configuredRouteValue !== undefined && configuredRouteValue !== null) {
-    if (configuredRoute === undefined || configuredRoute === null) {
-      throw malformedClipboardCapabilityFailure();
-    }
-    if (configuredRoute.routeGeneration !== routeGeneration) return null;
-  }
+  const routeValue = defaults?.route ?? capability.route;
+  const route = routeValue === undefined ? undefined : normalizePublicClipboardRoute(routeValue);
+  if (route === null) throw malformedClipboardCapabilityFailure();
+  if (route !== undefined && route.routeGeneration !== routeGeneration) return null;
   const externalSignal = defaults?.signal;
   if (externalSignal !== undefined && !isAbortSignal(externalSignal)) {
     throw malformedClipboardCapabilityFailure();
   }
-  const signal = compositeClipboardSignal(pending, externalSignal);
+  const signal =
+    externalSignal === undefined
+      ? pending.controller.signal
+      : AbortSignal.any([pending.controller.signal, externalSignal]);
   return Object.freeze({
     ...defaults,
-    ...(configuredRoute === undefined || configuredRoute === null
-      ? {}
-      : { route: configuredRoute }),
+    ...(route === undefined ? {} : { route }),
     signal,
     userGesture: true,
   });
-}
-
-function compositeClipboardSignal(
-  pending: PendingClipboardOperation,
-  external: AbortSignal | undefined,
-): AbortSignal {
-  if (external === undefined) return pending.controller.signal;
-  return AbortSignal.any([pending.controller.signal, external]);
 }
 
 export function createClipboardBindingLifecycle(
@@ -155,11 +141,7 @@ export function createClipboardBindingLifecycle(
       if (!disposed) {
         disposed = true;
         for (const operation of pending.values()) {
-          try {
-            operation.controller.abort();
-          } catch (cause: unknown) {
-            if (failures.length < MAX_CLIPBOARD_CLEANUP_FAILURES) failures.push(cause);
-          }
+          operation.controller.abort();
         }
         pending.clear();
         currentFocused = undefined;
@@ -188,10 +170,7 @@ export function registerClipboardBindingLifecycle(
   if (lifecycle.hasAsyncCapability) CLIPBOARD_LIFECYCLES.set(interactionOptions, lifecycle);
 }
 
-/**
- * Makes wrapping options own the cleanup of the lifecycle registered on the
- * options they were derived from, so cleanup is never dropped by a re-wrap.
- */
+// Re-wrapped options take over cleanup of the lifecycle registered on the options they came from.
 export function inheritClipboardBindingLifecycle(
   interactionOptions: object,
   inheritedFrom: object | undefined,

@@ -1,6 +1,5 @@
 import { compareOrdinal } from "../../runtime/text.ts";
 
-/** What the hosted child turns on for the input it receives. */
 export interface ChildInputModes {
   readonly applicationCursor: boolean;
   readonly bracketedPaste: boolean;
@@ -8,7 +7,6 @@ export interface ChildInputModes {
   readonly mouseSgr: boolean;
 }
 
-/** The parts of a key event the encoder reads. */
 export interface ChildKey {
   readonly key: string;
   readonly text: string | null;
@@ -69,10 +67,7 @@ function controlByte(character: string): number | undefined {
   return CONTROL_PUNCTUATION[character];
 }
 
-/**
- * The bytes a terminal sends for one key, or null for a key with no terminal encoding. Cursor keys
- * follow the child's application-cursor mode.
- */
+/** Null for a key with no terminal encoding. */
 export function encodeChildKey(event: ChildKey, modes: ChildInputModes): Uint8Array | null {
   const mod = modifierParameter(event.modifiers);
   const { key } = event;
@@ -111,7 +106,6 @@ export function encodeChildKey(event: ChildKey, modes: ChildInputModes): Uint8Ar
   return UTF8.encode(`${alt}${event.text ?? character}`);
 }
 
-/** Pasted text, wrapped in the bracketed-paste markers when the child asked for them. */
 export function encodeChildPaste(text: string, modes: ChildInputModes): Uint8Array {
   return UTF8.encode(modes.bracketedPaste ? `${ESC}[200~${text}${ESC}[201~` : text);
 }
@@ -131,7 +125,6 @@ export interface ChildPointer {
   readonly modifiers: readonly string[];
 }
 
-/** The mouse report for one pointer event under the child's mouse mode, or null when it is not wanted. */
 export function encodeChildPointer(event: ChildPointer, modes: ChildInputModes): Uint8Array | null {
   if (modes.mouse === 0) return null;
   if (
@@ -193,7 +186,6 @@ export function parseChord(chord: string): ChildChord {
   return { key, modifiers: modifiers.toSorted((left, right) => compareOrdinal(left, right)) };
 }
 
-/** Whether a key event is exactly the chord: the same modifiers, the same key (letters ignore case). */
 export function matchesChord(event: ChildKey, chord: ChildChord): boolean {
   const held = event.modifiers.toSorted((left, right) => compareOrdinal(left, right));
   return (

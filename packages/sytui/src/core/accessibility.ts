@@ -13,7 +13,6 @@ import {
 } from "../spec/index.ts";
 
 const UINT64_MAX = 18_446_744_073_709_551_615n;
-const ACCESSIBILITY_CONTRACT_REVISION = ACCESSIBILITY_REVISION;
 const MAX_NODES = 4096;
 const MAX_TEXT = 65_536;
 const MAX_LINES = 4096;
@@ -34,7 +33,6 @@ interface AccessibilitySourceTextRange {
   readonly end: number;
 }
 
-/** Framework-neutral semantic input for the sibling accessibility projection. */
 export interface AccessibilitySourceNode {
   readonly id: bigint;
   readonly parentId: bigint | null;
@@ -57,13 +55,7 @@ export interface AccessibilityProjectionInput {
   readonly revision: bigint;
   readonly focusedNodeId: bigint | null;
   readonly nodes: readonly AccessibilitySourceNode[];
-  /**
-   * The last admitted projection, when this render is an incremental update.
-   * It is deliberately an input rather than retained mutable state so callers
-   * can keep projection ownership with their render/session lifecycle.
-   */
   readonly previousSnapshot?: AccessibilitySnapshot | null;
-  /** A recovery boundary always requires a complete semantic projection. */
   readonly recovery?: boolean;
   readonly fullResync?: boolean;
 }
@@ -103,9 +95,7 @@ export function createAccessibilitySnapshot(
     }
     const sessionGeneration = uint64(input.sessionGeneration, "session generation");
     const revision = uint64(input.revision, "revision");
-    const generationChanged =
-      previousSnapshot !== null && previousSnapshot.sessionGeneration !== sessionGeneration;
-    const fullResync = requiresFullResync(input, previousSnapshot, generationChanged);
+    const fullResync = requiresFullResync(input, previousSnapshot, sessionGeneration);
     const ids = new Set<string>();
     const nodes: AccessibilityNode[] = [];
     const textualProjection: AccessibilityTextLine[] = [];
@@ -167,7 +157,7 @@ export function createAccessibilitySnapshot(
     const snapshot: AccessibilitySnapshot = Object.freeze({
       spec: Object.freeze({
         contractId: "accessibility" as const,
-        revision: ACCESSIBILITY_CONTRACT_REVISION,
+        revision: ACCESSIBILITY_REVISION,
       }),
       sessionGeneration,
       revision,
@@ -225,6 +215,19 @@ function reuseEqual<Item extends object>(
   return identical ? previous : Object.freeze(shared);
 }
 
+function requiresFullResync(
+  input: AccessibilityProjectionInput,
+  previous: AccessibilitySnapshot | null,
+  sessionGeneration: string,
+): boolean {
+  return (
+    previous === null ||
+    input.fullResync === true ||
+    input.recovery === true ||
+    previous.sessionGeneration !== sessionGeneration
+  );
+}
+
 function sameJson(left: unknown, right: unknown): boolean {
   if (Object.is(left, right)) return true;
   if (typeof left !== "object" || typeof right !== "object" || left === null || right === null) {
@@ -237,19 +240,6 @@ function sameJson(left: unknown, right: unknown): boolean {
     (key) =>
       Object.hasOwn(right, key) &&
       sameJson(Reflect.get(left, key) as unknown, Reflect.get(right, key) as unknown),
-  );
-}
-
-function requiresFullResync(
-  input: AccessibilityProjectionInput,
-  previousSnapshot: AccessibilitySnapshot | null,
-  generationChanged: boolean,
-): boolean {
-  return (
-    previousSnapshot === null ||
-    input.fullResync === true ||
-    input.recovery === true ||
-    generationChanged
   );
 }
 
@@ -287,8 +277,7 @@ function hasChangedLiveUpdate(
   if (previousUpdate !== undefined) {
     return previousUpdate.politeness !== update.politeness;
   }
-  // A previous incremental frame may intentionally omit a live update. Its
-  // complete textual projection still proves that the announcement is not new.
+  // An incremental frame may omit a live update; its textual projection still shows the text is not new.
   return currentTextByNodeId.get(update.nodeId) !== previousText;
 }
 
@@ -343,7 +332,6 @@ export function openAccessibilityView(
   }
 }
 
-/** Keep the plain-text accessibility view line-oriented without terminal escapes. */
 function splitAccessibilityLines(value: string): readonly string[] {
   return value.split(/\r\n|\r|\n/u);
 }
@@ -517,7 +505,7 @@ function accessibilityFailure(cause: unknown): ContractResult<never> {
     remedy: "repair the semantic projection and retry",
     context: contractErrorContext({
       contractId: "accessibility",
-      contractRevision: ACCESSIBILITY_CONTRACT_REVISION,
+      contractRevision: ACCESSIBILITY_REVISION,
     }),
   });
 }

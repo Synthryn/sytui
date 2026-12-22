@@ -42,7 +42,6 @@ export interface InputProps extends RenderProps<InputRenderProps> {
   value?: string;
   defaultValue?: string;
   onChange?: (value: string) => void;
-  /** The height and side padding of the default styling. */
   size?: FieldSize;
   placeholder?: string;
   isDisabled?: boolean;
@@ -74,7 +73,6 @@ export interface InputProps extends RenderProps<InputRenderProps> {
   ref?: Ref<DirectHandle>;
 }
 
-/** Slot context of `Input`: a field provides the value, `onChange` and the aria wiring. */
 export const InputContext = createSlotContext<InputProps, DirectHandle>();
 
 const inputSurface = (size: FieldSize): string =>
@@ -83,9 +81,6 @@ const inputSurface = (size: FieldSize): string =>
 /** Inside a `Group` that draws the surface: only the text, as wide as the group leaves. */
 const GROUPED_INPUT = "flex-1 min-w-[8ch] text-foreground data-[disabled]:text-muted-foreground";
 
-/** Default utilities at the default size (theme tokens only). */
-
-/** The host `input` props that are not `aria-*`/handlers (`toIntrinsicProps` allow-list extras). */
 const INPUT_EXTRA = [
   "value",
   "defaultValue",
@@ -95,10 +90,7 @@ const INPUT_EXTRA = [
   "readOnly",
 ] as const;
 
-/**
- * A text input does not own the keys its caller's handler ignores: Escape, shortcuts and Tab must
- * still reach ancestors. The handler can still `stopPropagation()` or `preventDefault()` explicitly.
- */
+/** Keys the handler ignores must still reach ancestors (Escape, shortcuts, Tab). */
 export function continuingKeys<P extends { onKeyDown?: (event: KeyboardEvent) => void }>(
   props: P,
 ): P {
@@ -113,10 +105,6 @@ export function continuingKeys<P extends { onKeyDown?: (event: KeyboardEvent) =>
   };
 }
 
-/**
- * The one implementation of a native text input element, shared by `Input` and `TextArea`.
- * The caller merges its context first; `multiline` selects the host's multi-line editing.
- */
 export function useInputElement(
   props: InputProps,
   ref: Ref<DirectHandle> | undefined,
@@ -195,7 +183,6 @@ export function useInputElement(
   );
 }
 
-/** A single-line text input. Inside a `TextField` or `SearchField` it takes its value, validation and naming from the field. */
 export function Input(props: InputProps): ReactElement {
   const [merged, ref] = useContextProps(continuingKeys(props), InputContext);
   const size = useFieldSize(merged.size);

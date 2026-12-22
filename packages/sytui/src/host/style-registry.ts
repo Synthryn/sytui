@@ -11,8 +11,6 @@ import type {
   NativeStyleRegistryRegistrationInput,
 } from "./native-style-registry-private.ts";
 
-const freeze = Object.freeze;
-
 export type NativeStyleRegistryOptions = NativeLoaderOptions & StyleRegistryOptions;
 
 /** Create a typed StyleIR registry backed by the loaded native engine. */
@@ -46,7 +44,7 @@ export function nativeStyleRegistry(value: unknown): StyleRegistryNativeRegistry
     );
   }
   const handle = value;
-  return freeze({
+  return Object.freeze({
     register: (registration: NativeStyleRegistryRegistrationInput) => handle.register(registration),
   });
 }

@@ -9,15 +9,9 @@ import {
 } from "./interaction-handlers.ts";
 import { failure } from "../runtime/result.ts";
 
-/**
- * A burst the native route dispatches as its first event. The host dispatches the summed delta
- * once and leaves one receipt per member here.
- */
+/** A burst the native route dispatches as its first event, leaving one receipt per member here. */
 export interface RoutedWheelBurst {
-  /**
-   * The run to dispatch, asked for once when the host is about to dispatch it: a member may
-   * have lost its authority while the run was queued, and the run then ends before it.
-   */
+  /** Asked at dispatch time: a member may have lost authority while queued, ending the run there. */
   readonly admit: () => WheelBurst;
   receipts: readonly InteractionResult<InputInteractionReceipt>[] | null;
 }
@@ -30,7 +24,6 @@ export function routeWheelBurst(event: InputMouseEvent, admit: () => WheelBurst)
   return routed;
 }
 
-/** The first `count` members of `burst` with their summed delta. */
 export function wheelBurstPrefix(burst: WheelBurst, count: number): WheelBurst {
   if (count >= burst.events.length) return burst;
   const events = burst.events.slice(0, count);
@@ -38,7 +31,6 @@ export function wheelBurstPrefix(burst: WheelBurst, count: number): WheelBurst {
   return Object.freeze({
     ...burst,
     events: Object.freeze(events),
-    deltaRow: delta,
     delta,
     deltaColumn: events.reduce((sum, event) => sum + (event.deltaColumn ?? 0), 0),
   });

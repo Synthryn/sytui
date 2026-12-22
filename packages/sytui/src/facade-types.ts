@@ -13,13 +13,11 @@ import type { TextSelectionController } from "./controllers/index.ts";
 
 declare const SYTUI_APP_STATE: unique symbol;
 
-/** Positive terminal dimensions accepted by the high-level facade. */
 export interface SytuiTerminalDimensions {
   readonly columns: number;
   readonly rows: number;
 }
 
-/** Input stream contract accepted by the high-level terminal facade. */
 export interface SytuiInputStream {
   readonly columns?: number;
   readonly isRaw?: boolean;
@@ -34,7 +32,6 @@ export interface SytuiInputStream {
   setRawMode?(enabled: boolean): unknown;
 }
 
-/** Output stream contract accepted by the high-level terminal facade. */
 export interface SytuiOutputStream {
   readonly columns?: number;
   readonly isTTY?: boolean;
@@ -66,7 +63,6 @@ export interface SytuiResourceProfile {
   readonly writeBoundaries: number;
 }
 
-/** Conservative bounded defaults for small and medium terminal applications. */
 export const DEFAULT_RESOURCE_PROFILE: SytuiResourceProfile = Object.freeze({
   profileId: "sytui.default",
   revision: "0.1",
@@ -85,7 +81,6 @@ export type SytuiProcessSignal =
   | "SIGQUIT"
   | "SIGTERM";
 
-/** POSIX job-control signals handled by a distinct, explicitly typed hook. */
 export type SytuiJobControlSignal = "SIGCONT" | "SIGTSTP";
 
 /** Process failures that require terminal restoration before default handling. */
@@ -103,31 +98,23 @@ export type StdioInputOwnership = "borrowed" | "owned";
  */
 export type SytuiMouseCapturePolicy = "auto" | "capture" | "passthrough";
 
-/** Terminal region owned by a high-level SyTUI application. */
 export type ScreenMode = "alternate-screen" | "main-screen" | "split-footer";
 
-/** Routing for writes through the configured output stream. */
 export type ExternalOutputMode = "capture-stdout" | "passthrough";
 
-/** Default footer size used by split-footer screen ownership. */
 export const DEFAULT_FOOTER_HEIGHT = 12;
 
-/** Signal source recorded on a completed public run receipt. */
 export type SytuiRunSignal = SytuiProcessSignal | "interrupt" | "terminate";
 
-/** Stable public outcome for one high-level terminal run. */
 export type SytuiRunOutcome = "closed" | "eof" | "terminated" | "unavailable";
 
-/** Process-signal ownership for a high-level run. */
 export type SytuiSignalPolicy = "owned" | "caller";
 
-/** Explicit job-control boundary used by the owned high-level runner. */
 export interface SytuiJobControlHooks {
   on(signal: SytuiJobControlSignal, listener: () => void): unknown;
   removeListener(signal: SytuiJobControlSignal, listener: () => void): unknown;
 }
 
-/** The process boundary used by the owned high-level runner. */
 export interface SytuiProcessHooks {
   on(signal: SytuiProcessSignal, listener: () => void): unknown;
   removeListener(signal: SytuiProcessSignal, listener: () => void): unknown;
@@ -183,7 +170,6 @@ export interface SytuiInterruptOptions {
   readonly process?: SytuiProcessHooks;
 }
 
-/** Immutable interaction snapshot exposed by a high-level application. */
 export interface SytuiInteractionSnapshot {
   readonly focusedNodeId: bigint | null;
   readonly terminalFocused: boolean;
@@ -201,7 +187,6 @@ export type SytuiInteractionRoute =
   | "resize"
   | "text";
 
-/** Result of one semantic interaction route. */
 export interface SytuiInteractionReceipt {
   readonly command: PublicTypes.SytuiCommandInvocation | null;
   readonly event: PublicTypes.SytuiInputEvent;
@@ -214,7 +199,6 @@ export interface SytuiInteractionReceipt {
   readonly viewport: SytuiTerminalDimensions | null;
 }
 
-/** Complete interaction metadata committed with a rendered frame. */
 export interface SytuiInteractionArtifacts {
   readonly accessibility: PublicTypes.SytuiAccessibilitySnapshot;
   readonly bindings: readonly PublicTypes.SytuiCommandDefinition[];
@@ -317,7 +301,6 @@ export interface SytuiConptyBuild {
   readonly build: number;
 }
 
-/** Terminal environment hints accepted by the high-level Node facade. */
 export interface SytuiTerminalEnvironment {
   /**
    * A caller-provided Windows build witness. The host validates this tuple
@@ -365,7 +348,6 @@ export interface SytuiTerminalEnvironment {
   readonly term?: string;
 }
 
-/** A native retained session supplied at the high-level facade boundary. */
 export type SytuiNativeSession = NativeSessionHandle;
 
 /**
@@ -381,13 +363,7 @@ export type SytuiNativeSession = NativeSessionHandle;
  */
 export type SytuiNativeSessionInjection = SytuiNativeSession | (() => SytuiNativeSession);
 
-/**
- * Private-incubation host integration controls for deterministic embeddings.
- *
- * These options are deliberately nested so the default application contract
- * remains semantic. They are available for injected streams, lifecycle
- * ownership, and route evidence while the package is not a public release.
- */
+/** Host integration for embedders and tests, nested so the default options stay semantic. */
 export interface SytuiAdvancedAppOptions {
   readonly environment?: SytuiTerminalEnvironment;
   readonly input?: SytuiInputStream;
@@ -436,10 +412,8 @@ export interface SytuiAdvancedAppOptions {
   readonly resourceProfile?: SytuiResourceProfile;
 }
 
-/** Public lifecycle state for one high-level terminal application. */
 export type SytuiAppState = "active" | "closed" | "closing" | "failed" | "new" | "opening";
 
-/** Snapshot of application lifecycle and frame progress. */
 export interface SytuiAppSnapshot {
   readonly frameId: string | null;
   readonly framesWritten: number;
@@ -447,7 +421,6 @@ export interface SytuiAppSnapshot {
   readonly state: SytuiAppState;
 }
 
-/** Read result delivered to the optional high-level input observer. */
 export interface SytuiInputReadReceipt {
   readonly error: unknown;
   readonly events: readonly PublicTypes.SytuiInputEvent[];
@@ -460,20 +433,17 @@ export interface SytuiWriteReceipt {
   readonly probeReadiness: "failed" | "not-requested" | "quarantined" | "ready";
 }
 
-/** A teardown issue reported by a high-level close. */
 export interface SytuiCloseIssue {
   readonly error: unknown;
   readonly outcome: "failed" | "uncertain";
   readonly stage: "handle" | "probes" | "session";
 }
 
-/** One teardown step reported by a high-level close. */
 export interface SytuiCloseStep {
   readonly outcome: "completed" | "failed" | "skipped" | "uncertain";
   readonly stage: "handle" | "probes" | "session";
 }
 
-/** Public close report; terminal implementation details stay private. */
 export interface SytuiCloseReport {
   readonly finishedAtMs: number | null;
   readonly issues: readonly SytuiCloseIssue[];
@@ -482,7 +452,6 @@ export interface SytuiCloseReport {
   readonly steps: readonly SytuiCloseStep[];
 }
 
-/** One bounded step through the high-level input and render lifecycle. */
 export interface SytuiStepReceipt {
   readonly events: readonly SytuiInteractionReceipt[];
   readonly input: SytuiInputReadReceipt;
@@ -490,7 +459,6 @@ export interface SytuiStepReceipt {
   readonly outcome: "eof" | "events" | "unavailable";
 }
 
-/** Completion receipt returned by the high-level application runner. */
 export interface SytuiRunReceipt {
   readonly close: SytuiCloseReport;
   readonly error: unknown;
@@ -502,10 +470,8 @@ export interface SytuiRunReceipt {
   readonly steps: number;
 }
 
-/** Render lifecycle phase visible to a high-level render root. */
 export type SytuiRenderReason = "initial" | "input" | "refresh";
 
-/** Context supplied to a high-level render root. */
 export interface SytuiRenderContext {
   readonly events: readonly SytuiInteractionReceipt[];
   readonly interaction: SytuiInteractionSnapshot;
@@ -521,7 +487,6 @@ export interface SytuiRenderContext {
   readonly terminalHeight?: number;
 }
 
-/** Common lifecycle callbacks shared by framed and native-only output. */
 interface SytuiRenderOutputLifecycle {
   readonly artifacts?: SytuiInteractionArtifacts;
   readonly reuseArtifacts?: true;
@@ -534,7 +499,6 @@ interface SytuiRenderOutputLifecycle {
   readonly onCommit?: () => void;
 }
 
-/** Output accepted from a high-level render root when a frame is available. */
 export type SytuiFramedRenderOutput = SytuiRenderOutputLifecycle &
   Readonly<{
     readonly frame: PublicTypes.SytuiCellFrame;
@@ -591,7 +555,6 @@ export interface SytuiFrameAccessibility {
   readonly nodes: readonly SytuiFrameNode[];
 }
 
-/** Explicit high-level options for the standard SyTUI application facade. */
 export interface SytuiAppOptions {
   /**
    * Called after every committed frame with its accessibility snapshot and the placed elements
@@ -603,7 +566,6 @@ export interface SytuiAppOptions {
   readonly keymap?: PublicTypes.SytuiKeymapInput | PublicTypes.SytuiCompiledKeymap;
   /** Bounded compiler controls used when `keymap` is an authored definition. */
   readonly keymapOptions?: PublicTypes.SytuiKeymapCompileOptions;
-  /** Optional semantic host integration controls for private incubation use. */
   readonly advanced?: SytuiAdvancedAppOptions;
   /** Callback-only interaction customization; registry construction stays internal. */
   readonly interactionOptions?: SytuiInteractionOptions;

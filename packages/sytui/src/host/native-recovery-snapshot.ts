@@ -120,7 +120,6 @@ const VALID_COMMIT_CONTEXTS = new WEAK_SET_CONSTRUCTOR<object>();
 // Frozen style-state arrays that passed validation; the elements of a frozen clone cannot change.
 const VALID_STYLE_STATE_COLLECTIONS = new WEAK_SET_CONSTRUCTOR<object>();
 const FROZEN_SNAPSHOT_ROOTS = new WEAK_MAP_CONSTRUCTOR<object, number>();
-const NATIVE_COMMIT_SUBMISSION_SNAPSHOTS = new WEAK_SET_CONSTRUCTOR<object>();
 const NATIVE_COMMIT_SUBMISSION_METADATA = new WEAK_MAP_CONSTRUCTOR<
   object,
   NativeCommitSubmissionMetadata
@@ -137,7 +136,7 @@ export interface NativeCommitRecoverySnapshot {
   readonly recoveryFor: string;
 }
 
-/** Return the intrinsic byte length without trusting an overridden property. */
+// Reads the typed array's own length slot, so an overridden `byteLength` is ignored.
 export function nativeCommitSubmissionByteLength(
   submission: NativeCommitSubmission | Uint8Array,
 ): number | null {
@@ -145,7 +144,6 @@ export function nativeCommitSubmissionByteLength(
   return parts === null ? null : intrinsicByteLength(parts.bytes);
 }
 
-/** Canonicalize a recovery envelope before it can reach native admission. */
 export function snapshotNativeCommitRecovery(
   recovery: unknown,
   failedTransaction: string,
@@ -180,14 +178,11 @@ export function snapshotNativeCommitRecovery(
   });
 }
 
-/** Return one detached submission snapshot and its bounded metadata cost. */
 export function snapshotNativeCommitSubmission(
   submission: NativeCommitSubmission | Uint8Array,
 ): NativeCommitSubmissionSnapshot {
-  if (isNativeCommitSubmissionSnapshot(submission)) {
-    const metadata = NATIVE_COMMIT_SUBMISSION_METADATA.get(submission);
-    if (metadata !== undefined) return metadata;
-  }
+  const known = NATIVE_COMMIT_SUBMISSION_METADATA.get(submission);
+  if (known !== undefined) return known;
   const parts = readNativeRecoverySubmission(submission);
   if (parts === null) throw new TypeError("native recovery submission is malformed");
   const byteLength = intrinsicByteLength(parts.bytes);
@@ -219,27 +214,16 @@ export function snapshotNativeCommitSubmission(
     pristineSubmission: pristine.value,
     pristineGraphBytes: pristine.graphBytes,
   });
-  const object = canonical as object;
-  NATIVE_COMMIT_SUBMISSION_SNAPSHOTS.add(object);
-  NATIVE_COMMIT_SUBMISSION_METADATA.set(object, metadata);
+  NATIVE_COMMIT_SUBMISSION_METADATA.set(canonical, metadata);
   return metadata;
 }
 
-/** Test whether a submission was detached by this module. */
-function isNativeCommitSubmissionSnapshot(value: unknown): boolean {
-  return (
-    typeof value === "object" && value !== null && NATIVE_COMMIT_SUBMISSION_SNAPSHOTS.has(value)
-  );
-}
-
-/** Clone a queued submission before it can cross an asynchronous recovery turn. */
 export function cloneNativeCommitSubmission(
   submission: NativeCommitSubmission | Uint8Array,
 ): NativeCommitSubmission | Uint8Array {
   return cloneNativeCommitSubmissionWithSize(submission).submission;
 }
 
-/** Clone a pristine submission and report the cost of that detached copy. */
 function cloneNativeCommitSubmissionWithSize(
   submission: NativeCommitSubmission | Uint8Array,
 ): NativeCommitSubmissionSnapshot {
@@ -281,7 +265,6 @@ function cloneCanonicalSubmissionWithSize(
   };
 }
 
-/** Deeply clone the native context, rejecting accessors, proxies, and cycles. */
 export function cloneNativeCommitContext(context: unknown): NativeCommitContext {
   return cloneNativeCommitContextWithSize(context).value;
 }
@@ -304,14 +287,12 @@ function isValidatedCommitContext(value: unknown): value is NativeCommitContext 
   return typeof value === "object" && value !== null && VALID_COMMIT_CONTEXTS.has(value);
 }
 
-/** Deeply clone immutable host evidence with bounded traversal. */
 export function cloneNativeSnapshot<Value>(value: Value): Value;
 export function cloneNativeSnapshot(value: unknown): unknown;
 export function cloneNativeSnapshot(value: unknown): unknown {
   return cloneNativeSnapshotWithSize(value).value;
 }
 
-/** Deeply clone recovery evidence while reporting its bounded graph cost. */
 export function cloneNativeSnapshotWithSize<Value>(
   value: Value,
 ): NativeRecoverySnapshotResult<Value>;
@@ -388,13 +369,8 @@ function isIntrinsicUint8Array(value: unknown): value is Uint8Array {
 
 function intrinsicByteLength(value: Uint8Array): number | null {
   if (!isIntrinsicUint8Array(value) || TYPED_ARRAY_BYTE_LENGTH_GETTER === undefined) return null;
-  try {
-    const byteLength = REFLECT_APPLY(TYPED_ARRAY_BYTE_LENGTH_GETTER, value, []);
-    return typeof byteLength === "number" && NUMBER_IS_SAFE_INTEGER(byteLength) ? byteLength : null;
-  } catch {
-    // A throwing intrinsic getter means the length is unreadable.
-    return null;
-  }
+  const byteLength = REFLECT_APPLY(TYPED_ARRAY_BYTE_LENGTH_GETTER, value, []);
+  return typeof byteLength === "number" && NUMBER_IS_SAFE_INTEGER(byteLength) ? byteLength : null;
 }
 
 function isPlainRecord(value: unknown): value is object {
@@ -705,7 +681,8 @@ function isValidContextOptionalFields(value: object): boolean {
       unicodeProfile === "sytui-unicode-17-narrow-v1" ||
       unicodeProfile === "sytui-unicode-17-cjk-wide-v1") &&
     (capabilitySnapshot === undefined || isPlainRecord(capabilitySnapshot)) &&
-    isValidContextStateFields(styleStates, selection) &&
+    isValidStyleStateCollection(styleStates) &&
+    isValidTextSelection(selection) &&
     isValidScrollInput(optionalDataProperty(value, "scroll")) &&
     (modes === undefined || isPlainRecord(modes)) &&
     (fullFrame === undefined || typeof fullFrame === "boolean") &&
@@ -729,10 +706,6 @@ function areOptionalBooleans(value: object, names: readonly string[]): boolean {
     const flag = optionalDataProperty(value, name);
     return flag === undefined || typeof flag === "boolean";
   });
-}
-
-function isValidContextStateFields(styleStates: unknown, selection: unknown): boolean {
-  return isValidStyleStateCollection(styleStates) && isValidTextSelection(selection);
 }
 
 function isValidTextSelection(value: unknown): boolean {
@@ -838,10 +811,13 @@ function isBoundedArray(value: unknown): value is readonly unknown[] {
   );
 }
 
-function isBoundedInteger(value: unknown, minimum: number, maximum: number): value is number {
+export function isBoundedInteger(
+  value: unknown,
+  minimum: number,
+  maximum: number,
+): value is number {
   return (
     typeof value === "number" &&
-    NUMBER_IS_FINITE(value) &&
     NUMBER_IS_SAFE_INTEGER(value) &&
     value >= minimum &&
     value <= maximum

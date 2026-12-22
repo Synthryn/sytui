@@ -1,22 +1,16 @@
-/**
- * The only module of the package that reads `process.env`. Every variable the runtime honours is
- * listed here; `docs/reference/environment-notes.json` documents the user-facing ones and `pnpm run docs:reference:check` fails when a read variable has no entry.
- */
+// The only module that reads `process.env`: `pnpm run docs:reference:check` fails when a variable
+// read here has no entry in docs/reference/environment-notes.json.
 
-/** A snapshot-shaped view of an environment, as a config layer or a child process receives it. */
 export type Environment = Readonly<Record<string, string | undefined>>;
 
-/** The live process environment. */
 export function processEnvironment(): Environment {
   return process.env;
 }
 
-/** The value of one variable, or `undefined` when it is unset. */
 export function environmentValue(name: string): string | undefined {
   return process.env[name];
 }
 
-/** Whether a variable is set to a non-empty value. */
 export function environmentSet(name: string): boolean {
   return (process.env[name] ?? "") !== "";
 }
@@ -40,9 +34,8 @@ export function readEnvironmentValue(key: string): unknown {
   }
 }
 
-// The log setting each running app's configuration chose, by app id. Logging is process-wide
-// (one native logger, one file per process), so the earliest running app's setting decides,
-// as it does natively; an app leaving removes only its own entry.
+// Logging is process-wide (one logger and file), so the earliest running app's setting decides,
+// as it does natively.
 const appLogSettings = new Map<string, string>();
 
 /** `SYTUI_LOG` (`<level>[,file=<path>]`), unless a running app's configuration chose one. */

@@ -46,6 +46,10 @@ function all(children: Condition[]): Condition {
   return children.length === 1 ? at(children, 0) : { kind: "and", children };
 }
 
+function any(children: Condition[]): Condition {
+  return children.length === 1 ? at(children, 0) : { kind: "or", children };
+}
+
 interface RelationMarker {
   relation: "group" | "peer";
   name: string;
@@ -84,7 +88,7 @@ function argConditions(args: Complex[], owner: string): Condition {
       const key = JSON.stringify(condition);
       return !seen.has(key) && seen.add(key);
     });
-  return all(alternatives.length === 1 ? alternatives : [{ kind: "or", children: alternatives }]);
+  return any(alternatives);
 }
 
 /** `:has(compound)` / `:has(> compound)`: some descendant / child satisfies the compound. */
@@ -99,7 +103,7 @@ function hasConditions(args: Complex[], owner: string): Condition {
       inner: all(compoundConditions(at(arg.parts, 0), owner)),
     };
   });
-  return all(alternatives.length === 1 ? alternatives : [{ kind: "or", children: alternatives }]);
+  return any(alternatives);
 }
 
 /** `:dir(ltr)` / `:dir(rtl)` as the whole argument: the nearest `dir` attribute, `ltr` when none. */

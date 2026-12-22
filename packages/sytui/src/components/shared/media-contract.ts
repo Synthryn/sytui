@@ -1,36 +1,23 @@
 import { NATIVE_WIRE_LIMITS } from "../../spec/index.ts";
 
-/**
- * Maximum decoded payload: the engine decodes at most 1 MiB and one binary
- * media property carries at most `NATIVE_WIRE_LIMITS.maxMediaBytes`.
- */
+/** The engine decodes at most 1 MiB; one media property carries at most `maxMediaBytes`. */
 export const MAX_MEDIA_PAYLOAD_BYTES = Math.min(1024 * 1024, NATIVE_WIRE_LIMITS.maxMediaBytes);
 const MAX_MEDIA_ENCODED_LENGTH = Math.ceil((MAX_MEDIA_PAYLOAD_BYTES * 4) / 3) + 4;
 const MEDIA_MIME_TYPES = Object.freeze(["image/jpeg", "image/png"] as const);
 
-/** Maximum decoded pixel count a host decoder may be asked to materialize. */
-const MAX_MEDIA_DECODE_PIXELS = 4 * 1024 * 1024;
-/** Maximum intrinsic width or height retained in a media resource descriptor. */
 const MAX_MEDIA_RESOURCE_DIMENSION = 4_096;
-/** Maximum intrinsic pixel area retained in a media resource descriptor. */
-const MAX_MEDIA_RESOURCE_PIXELS = MAX_MEDIA_DECODE_PIXELS;
-/** Maximum UTF-16 code units retained for media alternative text. */
+const MAX_MEDIA_RESOURCE_PIXELS = 4 * 1024 * 1024;
 export const MAX_MEDIA_ALT_LENGTH = 16_384;
-/** Maximum terminal-cell bound for one media surface edge. */
 export const MAX_MEDIA_DIMENSION = 512;
-/** Maximum terminal-cell area for one media surface. */
 export const MAX_MEDIA_SURFACE_CELLS = 512 * 512;
 
 type MediaMimeType = (typeof MEDIA_MIME_TYPES)[number];
 
-/** A bounded, transport-neutral image payload. It is never an ANSI string. */
 export interface MediaSource {
   readonly mimeType: MediaMimeType;
   /** Standard base64 without whitespace or data-URI prefixes. */
   readonly data: string;
-  /** Optional intrinsic width in pixels, bounded before host decoding. */
   readonly width?: number;
-  /** Optional intrinsic height in pixels, bounded before host decoding. */
   readonly height?: number;
 }
 
@@ -64,7 +51,6 @@ class MediaInputError extends Error {
   }
 }
 
-/** Normalizes and validates a source before handing it to a decoder. */
 export function createMediaSource(input: MediaSource): MediaSource {
   let mimeType: unknown;
   let data: unknown;
@@ -122,15 +108,10 @@ export function createMediaSource(input: MediaSource): MediaSource {
       "provide bounded width and height metadata or omit both fields",
     );
   }
-  const normalizedWidth = typeof width === "number" ? width : undefined;
-  const normalizedHeight = typeof height === "number" ? height : undefined;
-  if (normalizedWidth !== undefined && normalizedHeight !== undefined) {
-    return Object.freeze({ data, height: normalizedHeight, mimeType, width: normalizedWidth });
+  if (typeof width === "number" && typeof height === "number") {
+    return Object.freeze({ data, height, mimeType, width });
   }
-  return Object.freeze({
-    data,
-    mimeType,
-  });
+  return Object.freeze({ data, mimeType });
 }
 
 function validResourceDimensions(width: unknown, height: unknown): boolean {

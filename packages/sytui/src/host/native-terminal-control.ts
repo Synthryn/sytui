@@ -1,4 +1,3 @@
-/** Validate a native terminal-control completion: a promise resolving to nothing. */
 export function nativeTerminalControlPromise(
   value: unknown,
   operation: string,

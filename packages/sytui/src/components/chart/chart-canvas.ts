@@ -4,6 +4,7 @@ import {
   type CanvasCommand,
   type CanvasShape,
 } from "../shared/canvas-codec.ts";
+import { at } from "../../runtime/indexed.ts";
 import {
   createChartGeometry,
   type ChartGeometry,
@@ -23,16 +24,6 @@ import {
 const CHART_CELL_WIDTH_PX = 8;
 const CHART_CELL_HEIGHT_PX = 16;
 
-/** Resolved RGBA overrides for the vector chart layers. */
-interface ChartPaintPalette {
-  readonly plot?: CanvasColorObject;
-  readonly axes?: CanvasColorObject;
-  readonly ticks?: CanvasColorObject;
-  readonly line?: CanvasColorObject;
-  readonly bar?: CanvasColorObject;
-  readonly area?: CanvasColorObject;
-}
-
 const FREEZE = Object.freeze;
 const rgb = (red: number, green: number, blue: number): CanvasColorObject =>
   FREEZE({ alpha: 255, blue, green, red });
@@ -41,14 +32,11 @@ const translucent = (color: CanvasColorObject, alpha: number): CanvasColorObject
   FREEZE({ ...color, alpha });
 
 /** Mid greys that read on a dark and on a light surface; the plot itself is left transparent. */
-const DEFAULT_CHART_PAINT_PALETTE: Pick<Required<ChartPaintPalette>, "axes" | "ticks"> = FREEZE({
-  axes: rgb(140, 140, 150),
-  ticks: rgb(128, 128, 138),
-});
+const AXIS_COLOR = rgb(140, 140, 150);
+const TICK_COLOR = rgb(128, 128, 138);
 const GRID_ALPHA = 48;
 const AREA_ALPHA = 72;
 
-/** One colour per series, in order, then again from the start. */
 const SERIES_COLORS: readonly CanvasColorObject[] = FREEZE([
   rgb(99, 102, 241),
   rgb(45, 212, 191),
@@ -58,7 +46,7 @@ const SERIES_COLORS: readonly CanvasColorObject[] = FREEZE([
 ]);
 
 function seriesColor(index: number): CanvasColorObject {
-  return SERIES_COLORS[index % SERIES_COLORS.length] ?? rgb(99, 102, 241);
+  return at(SERIES_COLORS, index % SERIES_COLORS.length);
 }
 
 /** One chart may spend at most this many path commands; the canvas payload cap is the binding limit. */
@@ -66,10 +54,8 @@ const MAX_CHART_CANVAS_COMMANDS = Math.min(MAX_CANVAS_COMMANDS, 3_000);
 const COMMANDS_PER_BAR = 5;
 const DOT_LENGTH_PX = 0.01;
 
-export interface ChartCanvasOptions extends ChartGeometryOptions {
-  readonly palette?: ChartPaintPalette;
+export interface ChartCanvasOptions extends Pick<ChartGeometryOptions, "marginTop"> {
   readonly showAxes?: boolean;
-  readonly showTicks?: boolean;
   /** One swatch and label per series on the row above the plot; needs a top margin of one row. */
   readonly showLegend?: boolean;
 }
@@ -118,18 +104,11 @@ export function chartCanvas(
 ): ChartCanvas {
   const model = boundedSeriesPoints(source);
   const geometry = createChartGeometry(model, { ...options, height, width });
-  const palette = { ...DEFAULT_CHART_PAINT_PALETTE, ...options.palette };
   const plot = plotPixels(geometry);
   const shapes: CanvasShape[] = [];
-  if (palette.plot !== undefined) {
-    shapes.push({
-      fill: palette.plot,
-      path: rectangle(plot.left, plot.top, plot.right, plot.bottom),
-    });
-  }
-  const grid = options.showTicks === false ? [] : gridCommands(geometry, plot);
+  const grid = gridCommands(geometry, plot);
   if (grid.length > 0) {
-    shapes.push({ path: grid, stroke: translucent(palette.ticks, GRID_ALPHA), strokeWidth: 1 });
+    shapes.push({ path: grid, stroke: translucent(TICK_COLOR, GRID_ALPHA), strokeWidth: 1 });
   }
   if (options.showAxes !== false) {
     shapes.push({
@@ -139,16 +118,14 @@ export function chartCanvas(
         ["M", plot.left, plot.top],
         ["L", plot.left, plot.bottom],
       ],
-      stroke: palette.axes,
+      stroke: AXIS_COLOR,
       strokeWidth: 1,
     });
   }
-  if (options.showTicks !== false) {
-    const ticks = tickCommands(geometry, plot);
-    if (ticks.length > 0) shapes.push({ path: ticks, stroke: palette.ticks, strokeWidth: 1 });
-  }
+  const ticks = tickCommands(geometry, plot);
+  if (ticks.length > 0) shapes.push({ path: ticks, stroke: TICK_COLOR, strokeWidth: 1 });
   for (const [index, series] of model.series.entries()) {
-    shapes.push(...seriesShapes(series, index, model, geometry, plot, palette));
+    shapes.push(...seriesShapes(series, index, model, geometry, plot));
   }
   const labels = [
     ...(options.showLegend === true ? legendLabels(model, geometry) : []),
@@ -289,7 +266,6 @@ function tickCommands(geometry: ChartGeometry, plot: Plot): CanvasCommand[] {
   return commands;
 }
 
-/** Horizontal rules at the value ticks, across the plot. */
 function gridCommands(geometry: ChartGeometry, plot: Plot): CanvasCommand[] {
   const commands: CanvasCommand[] = [];
   for (const tick of geometry.yAxis.ticks) {
@@ -307,7 +283,6 @@ function seriesShapes(
   model: ChartModel,
   geometry: ChartGeometry,
   plot: Plot,
-  palette: ChartPaintPalette,
 ): CanvasShape[] {
   const sequence = series.points.map((point) => samplePoint(point, model, geometry));
   const color = seriesColor(index);
@@ -319,17 +294,14 @@ function seriesShapes(
     stroke: line,
     strokeWidth: 2,
   });
-  if (series.kind === "line") return outline.length === 0 ? [] : [stroke(palette.line ?? color)];
+  if (series.kind === "line") return outline.length === 0 ? [] : [stroke(color)];
   if (series.kind === "bar") {
     const bars = barCommands(sequence, plot, model, geometry);
-    return bars.length === 0 ? [] : [{ fill: palette.bar ?? color, path: bars }];
+    return bars.length === 0 ? [] : [{ fill: color, path: bars }];
   }
   const area = areaCommands(sequence, plot);
   if (area.length === 0) return [];
-  return [
-    { fill: palette.area ?? translucent(color, AREA_ALPHA), path: area },
-    stroke(palette.area ?? color),
-  ];
+  return [{ fill: translucent(color, AREA_ALPHA), path: area }, stroke(color)];
 }
 
 /**

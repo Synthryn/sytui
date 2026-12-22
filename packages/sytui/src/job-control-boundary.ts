@@ -61,7 +61,7 @@ function defaultJobControlStop(): void {
   process.kill(process.pid, "SIGSTOP");
 }
 
-/** Behind `SytuiApp.suspend`: stop the process as SIGTSTP would, through the job-control boundary. */
+/** Backs `SytuiApp.suspend`: stops the process the way SIGTSTP would. */
 export function requestSuspend(options: JobControlOptions, platform: string): void {
   if (platform === "win32" || options.suspend === undefined) {
     throw new SytuiAppError({
@@ -100,10 +100,8 @@ export function resolveJobControlOptions(
     (runOwnedJobControl && !hasExplicitProcessBoundary && interrupts?.jobControlSource === undefined
       ? (): void => {
           defaultJobControlStop();
-          // SIGSTOP returns only once the process is continued. Resume now:
-          // Node dispatches SIGCONT later, after queued work such as the frame
-          // for the key that suspended, which would write to a released terminal.
-          // The SIGCONT that follows finds the session active and does nothing.
+          // SIGSTOP returns once the process is continued, but Node delivers SIGCONT after queued
+          // work, such as a frame that would hit the released terminal. Resume first.
           signals.resume();
         }
       : undefined);

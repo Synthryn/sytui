@@ -28,22 +28,6 @@ export function compareStoredCommandPriority(left: StoredCommand, right: StoredC
   return rank === 0 ? compareOrdinal(left.definition.id, right.definition.id) : rank;
 }
 
-export function keyboardRouteMatches(
-  routes: readonly string[],
-  signatures: readonly string[],
-  allowPrefixes: boolean,
-): boolean {
-  if (signatures.length === 0) return true;
-  for (const route of routes) {
-    for (const signature of signatures) {
-      if (route === signature || (allowPrefixes && route.startsWith(`${signature}>`))) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
 export function invalidCommandDefinition(
   definition: CommandDefinition,
 ): ReturnType<typeof errorRecord> | null {

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { digestIdentity, verifiedDigest } from "./native-digest-memo.ts";
-import { NativeLoaderError } from "./native-loader-error.ts";
+import { invalidNativeArtifact, NativeLoaderError } from "./native-loader-error.ts";
 import { validDigest, type ProvenanceRecord as JsonRecord } from "./native-provenance.ts";
 
 export function requiredString(value: JsonRecord, field: string): string | null {
@@ -31,8 +31,7 @@ export function verifyAttestedFile(
     !Number.isSafeInteger(bytes) ||
     bytes < 1
   ) {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
+    throw invalidNativeArtifact(
       `native artifact attestation ${label} record is malformed`,
       attestationPath,
     );
@@ -43,8 +42,7 @@ export function verifyAttestedFile(
   try {
     actualBytes = readFileSync(absolutePath);
   } catch (cause: unknown) {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
+    throw invalidNativeArtifact(
       `native artifact attestation ${label} is missing (${cause instanceof Error ? cause.message : "read failed"})`,
       absolutePath,
     );

@@ -24,11 +24,7 @@ export interface ChildSessionOptions {
   readonly onExit: (exit: { readonly code: number | null; readonly signal: number | null }) => void;
 }
 
-/**
- * One child process behind a surface, as an external store: `start` spawns it and polls its output
- * until it ends, `dispose` ends its process group. The snapshot changes only when the screen or
- * the lifecycle does.
- */
+/** One child process as an external store; `dispose` ends its process group. */
 export class ChildSession {
   readonly #options: ChildSessionOptions;
   readonly #listeners = new Set<() => void>();
@@ -102,7 +98,6 @@ export class ChildSession {
     if (!failed) this.#options.onExit({ code: status.exitCode, signal: status.signal });
   }
 
-  /** Resizes the child's PTY and screen; true when a live child took the new size. */
   resize(columns: number, rows: number): void {
     const child = this.#child;
     if (child === undefined || this.#snapshot.state !== "running") return;
@@ -125,9 +120,8 @@ export class ChildSession {
   }
 
   /**
-   * Runs a call against the child; false when the child turned out to have ended. The snapshot
-   * learns of an exit only on the next poll, so a call can reach a child that has just ended: a
-   * fresh poll decides, and any failure of a child still running is rethrown.
+   * False when the child had already ended: the snapshot learns of an exit only on the next poll,
+   * so a fresh poll decides, and a failure of a child still running is rethrown.
    */
   #reach(call: () => void): boolean {
     try {

@@ -63,7 +63,7 @@ import { nativeOutputCommitCall } from "./native-cell-opacity-error.ts";
 import { cloneNativeCommitContext } from "./native-recovery-snapshot.ts";
 import { NativeContextDeltaTracker } from "./native-context-delta.ts";
 import { nativeTerminalObservation } from "./native-terminal-observation-adapter.ts";
-import { isRecord, isSafeCount, isFunction } from "../runtime/guards.ts";
+import { isRecord, isSafeCount, isFunction, isStringArray } from "../runtime/guards.ts";
 
 export type NativeArtifactFailure = (message: string, artifactPath: string) => Error;
 
@@ -261,7 +261,6 @@ function nativeOptionalInputMethods(
   const feedInputWithAdmission = value.feedInputWithAdmission;
   const { eof, signal, composition } = value;
   return {
-    ...nativeOptionalContextCommit(value, artifactPath, receiverGuard, invalidArtifact),
     ...(isFunction(drainInputEventsWithProvenance)
       ? {
           drainInputEventsWithProvenance: guardedNativeMethod<[number], NativeInputDrain>(
@@ -288,14 +287,7 @@ function nativeOptionalInputMethods(
           ),
         }
       : {}),
-    ...nativeOptionalInputDeadlineMethods(
-      value.pendingInputDeadline,
-      value.advanceInput,
-      value,
-      artifactPath,
-      receiverGuard,
-      invalidArtifact,
-    ),
+    ...nativeOptionalInputDeadlineMethods(value, artifactPath, receiverGuard, invalidArtifact),
     ...(isFunction(eof)
       ? {
           eof: guardedNativeMethod<[], NativeInputFeedAcknowledgement>(receiverGuard, () =>
@@ -330,8 +322,6 @@ function nativeOptionalInputMethods(
           ),
         }
       : {}),
-    ...nativeOptionalHitTestMethod(value, artifactPath, receiverGuard, invalidArtifact),
-    ...nativeOptionalMotionMethods(value, artifactPath, receiverGuard, invalidArtifact),
   };
 }
 
@@ -473,7 +463,7 @@ function nativeOptionalMotionMethods(
     ...(isFunction(pending)
       ? {
           pendingMotion: guardedNativeMethod<[], number>(receiverGuard, () =>
-            nativeMotionCount(pending.call(value), artifactPath, invalidArtifact),
+            nativeCount(pending.call(value), "pending motion count", artifactPath, invalidArtifact),
           ),
         }
       : {}),
@@ -518,25 +508,13 @@ function nativeOptionalMotionMethods(
   };
 }
 
-function nativeMotionCount(
-  candidate: unknown,
-  artifactPath: string,
-  invalidArtifact: NativeArtifactFailure,
-): number {
-  if (typeof candidate !== "number" || !Number.isSafeInteger(candidate) || candidate < 0) {
-    throw invalidArtifact("the artifact returned an invalid pending motion count", artifactPath);
-  }
-  return candidate;
-}
-
 function nativeOptionalInputDeadlineMethods(
-  pendingInputDeadline: unknown,
-  advanceInput: unknown,
   value: NativeSessionValue,
   artifactPath: string,
   receiverGuard: NativeSessionReceiverGuard,
   invalidArtifact: NativeArtifactFailure,
 ): Pick<NativeSessionHandle, "pendingInputDeadline" | "advanceInput"> {
+  const { pendingInputDeadline, advanceInput } = value;
   return {
     ...(isFunction(pendingInputDeadline)
       ? {
@@ -577,7 +555,8 @@ export function nativeOptionalSessionMethods(
   const setMouseModeLease = value.setMouseModeLease;
   const mouseModeRestoreStatus = value.mouseModeRestoreStatus;
   return {
-    ...nativeOptionalFailedCommitMethods(value, artifactPath, receiverGuard, invalidArtifact),
+    ...nativeOptionalFailedCommitTransaction(value, artifactPath, invalidArtifact, receiverGuard),
+    ...nativeOptionalFailedCommitRecovery(value, artifactPath, invalidArtifact, receiverGuard),
     ...nativeOptionalOutputRecoveryTransaction(value, artifactPath, invalidArtifact, receiverGuard),
     ...(isFunction(pendingReadyEvents)
       ? {
@@ -603,7 +582,10 @@ export function nativeOptionalSessionMethods(
           ),
         }
       : {}),
+    ...nativeOptionalContextCommit(value, artifactPath, receiverGuard, invalidArtifact),
     ...nativeOptionalInputMethods(value, artifactPath, receiverGuard, invalidArtifact),
+    ...nativeOptionalHitTestMethod(value, artifactPath, receiverGuard, invalidArtifact),
+    ...nativeOptionalMotionMethods(value, artifactPath, receiverGuard, invalidArtifact),
     ...nativeOptionalInputCaretMethod(value, artifactPath, receiverGuard, invalidArtifact),
     ...nativeOptionalPaintDetachedMethod(value, artifactPath, receiverGuard, invalidArtifact),
     ...nativeOptionalSplitFooterMethods(value, artifactPath, invalidArtifact, receiverGuard),
@@ -756,40 +738,6 @@ function nativeOptionalSplitFooterMethods(
   };
 }
 
-function nativeOptionalFailedCommitMethods(
-  value: NativeSessionValue,
-  artifactPath: string,
-  receiverGuard: NativeSessionReceiverGuard,
-  invalidArtifact: NativeArtifactFailure,
-): Pick<NativeSessionHandle, "failedCommitTransaction" | "failedCommitRequiresRecovery"> {
-  const failedCommitTransaction = nativeOptionalFailedCommitTransaction(
-    value,
-    artifactPath,
-    invalidArtifact,
-  ).failedCommitTransaction;
-  const failedCommitRequiresRecovery = nativeOptionalFailedCommitRecovery(
-    value,
-    artifactPath,
-    invalidArtifact,
-  ).failedCommitRequiresRecovery;
-  return {
-    ...(failedCommitTransaction === undefined
-      ? {}
-      : {
-          failedCommitTransaction: guardedNativeMethod<[], string | null>(receiverGuard, () =>
-            failedCommitTransaction(),
-          ),
-        }),
-    ...(failedCommitRequiresRecovery === undefined
-      ? {}
-      : {
-          failedCommitRequiresRecovery: guardedNativeMethod<[], boolean>(receiverGuard, () =>
-            failedCommitRequiresRecovery(),
-          ),
-        }),
-  };
-}
-
 export function guardedNativeMethod<Arguments extends readonly unknown[], Result>(
   receiverGuard: NativeSessionReceiverGuard,
   operation: (...args: Arguments) => Result,
@@ -798,8 +746,4 @@ export function guardedNativeMethod<Arguments extends readonly unknown[], Result
     receiverGuard(this);
     return operation(...args);
   };
-}
-
-function isStringArray(value: unknown): value is readonly string[] {
-  return Array.isArray(value) && value.every((row) => typeof row === "string");
 }

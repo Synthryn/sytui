@@ -1,12 +1,3 @@
-/**
- * Collections: the pieces every collection component (ListBox, Menu, Select, Tabs, Tree, ...) is
- * built from. Items are elements with a static `getCollectionNode` that react-stately's builder
- * reads without rendering them (`defineCollectionItem`, `Section`/`Header`/`Collection`);
- * `useCollectionSource` feeds a state hook (`useListState`, ...) the collection props.
- * `useSelectableCollection`/`useSelectableItem` wire the state's `selectionManager` to
- * keys and presses over a `ListKeyboardDelegate`; `useTypeSelect`, `useFilter` and
- * `useCollator` are the locale-aware text matching.
- */
 export { Header, HeaderContext } from "./header.ts";
 export type { HeaderProps, HeaderRenderProps } from "./header.ts";
 export {

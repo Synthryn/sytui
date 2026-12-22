@@ -31,8 +31,7 @@ export function fuzzyMatch(query: string, text: string): FuzzyMatch | null {
     if (at < 0) return null;
     at += 1;
   }
-  // The backward scan finds the tightest start; a forward scan from it then takes the earliest
-  // letters, which favours word starts over late repeats inside the same window.
+  // Scanning forward again takes the earliest letters, favouring word starts over late repeats.
   let start = at - 1;
   for (let index = needle.length - 1; index > 0; index -= 1) {
     start = hay.lastIndexOf(needle.charAt(index), start) - 1;

@@ -72,7 +72,6 @@ export interface TerminalAppRenderOutput extends TerminalAppRenderOutputLifecycl
   readonly nativeOnly?: false;
 }
 
-/** Semantic output accepted while the native bridge owns visual rendering. */
 export interface TerminalAppNativeOnlyRenderOutput extends TerminalAppRenderOutputLifecycle {
   readonly frame?: never;
   /** Numeric frame identity used to correlate native output with this render. */
@@ -99,25 +98,12 @@ export function registerTerminalAppRenderWait(app: object, wait: () => Promise<v
   SCHEDULED_RENDER_WAITS.set(app, wait);
 }
 
-export interface DeferredInputRender {
-  readonly promise: Promise<NodeHostWriteReceipt | null>;
-  readonly resolve: (
-    receipt: NodeHostWriteReceipt | null | PromiseLike<NodeHostWriteReceipt | null>,
-  ) => void;
-  readonly reject: (cause?: unknown) => void;
-}
-
 /**
  * How many times one publication renders again because a pointer press had to be cancelled
  * under it. Presses can keep arriving while a slow frame is prepared, so the bound is generous;
  * past it the render fails instead of spinning.
  */
 const POINTER_CANCEL_REPLACEMENTS = 16;
-
-export function createDeferredInputRender(): DeferredInputRender {
-  return Promise.withResolvers<NodeHostWriteReceipt | null>();
-}
-
 interface TerminalRenderCandidate {
   readonly renderOutput: TerminalAppRenderOutput | TerminalAppNativeOnlyRenderOutput | null;
   readonly context: TerminalAppRenderContext;
@@ -232,7 +218,6 @@ interface LeasedTerminalRenderExecutionOptions extends TerminalRenderExecutionOp
   readonly lease: InputInteractionPublicationLease;
 }
 
-/** Execute one render without coupling the app lifecycle to a visual frame. */
 export async function executeTerminalRender(
   options: TerminalRenderExecutionOptions,
 ): Promise<NodeHostWriteReceipt | null> {
@@ -681,7 +666,7 @@ function prepareTerminalRender(
   }
 }
 
-/** Required finalization precedes the irreversible private accepted fact. */
+/** `notifyAccepted` cannot be taken back, so everything that can fail runs before it. */
 async function publishTerminalRender(
   options: TerminalRenderExecutionOptions,
   candidate: TerminalRenderCandidate,

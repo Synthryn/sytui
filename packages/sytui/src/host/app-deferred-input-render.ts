@@ -1,9 +1,8 @@
-import { createDeferredInputRender, type DeferredInputRender } from "./app-render-publication.ts";
 import type { NodeHostWriteReceipt } from "./host-node.ts";
 
 /** The render an input step owes callers that asked for a refresh while it dispatched. */
 export class DeferredInputRenderSlot {
-  #deferred: DeferredInputRender | null = null;
+  #deferred: PromiseWithResolvers<NodeHostWriteReceipt | null> | null = null;
 
   get pending(): Promise<NodeHostWriteReceipt | null> | undefined {
     return this.#deferred?.promise;
@@ -11,7 +10,7 @@ export class DeferredInputRenderSlot {
 
   /** The promise for the owed render, created on first use. */
   defer(): Promise<NodeHostWriteReceipt | null> {
-    this.#deferred ??= createDeferredInputRender();
+    this.#deferred ??= Promise.withResolvers<NodeHostWriteReceipt | null>();
     return this.#deferred.promise;
   }
 

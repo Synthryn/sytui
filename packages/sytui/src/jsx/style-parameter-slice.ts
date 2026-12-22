@@ -1,9 +1,13 @@
 import { unreachable } from "../runtime/unreachable.ts";
 import { SliceMutationError } from "./mutation-slice-error.ts";
+import { NATIVE_WIRE_MUTATION_TAGS } from "../spec/index.ts";
 import { assertU64, assertU32, writeU64 } from "./slice-io.ts";
 
 export const SLICE_MAX_STYLE_PARAMETER_SLOTS = 64;
 export const SLICE_MAX_STYLE_PARAMETER_VALUE_BYTES = 4_096;
+const STYLE_PARAMETER_MAX_FIXED_LENGTH = 32_768;
+const STYLE_PARAMETER_MAX_PERCENT_LENGTH = 100_000;
+const STYLE_PARAMETER_MAX_FLEX_WEIGHT = 1_000_000;
 export const SLICE_STYLE_PARAMETER_VALUE_TAGS = Object.freeze({
   bool: 0,
   integer: 1,
@@ -35,7 +39,7 @@ export type SliceStyleParameterLength =
   | Readonly<{ readonly kind: "percent"; readonly value: number }>
   | Readonly<{ readonly kind: "flex"; readonly grow: number; readonly shrink: number }>;
 
-export type SliceStyleParameterSemanticColor =
+type SliceStyleParameterSemanticColor =
   | string
   | Readonly<{ readonly kind: "token"; readonly name: "terminal-default" }>
   | Readonly<{ readonly kind: "ansi16" | "ansi256"; readonly index: number }>;
@@ -148,7 +152,7 @@ export function encodeStyleParameterOperation(operation: SliceStyleParameterOper
   validateStyleParameterId(operation.parameter);
   const value = encodeStyleParameterValue(operation.value);
   const bytes = new Uint8Array(1 + U64_BYTES + U64_BYTES + 4 + 4 + value.byteLength);
-  bytes[0] = 17;
+  bytes[0] = NATIVE_WIRE_MUTATION_TAGS.setStyleParameter;
   writeU64(bytes, 1, operation.parameter.program);
   writeU64(bytes, 1 + U64_BYTES, operation.parameter.slotOwner);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -316,14 +320,18 @@ function validateStyleParameterLength(value: SliceStyleParameterLength): void {
     case "auto":
       return;
     case "fixed":
-      assertStyleParameterLength(value.value, 32_768, "fixed length");
+      assertStyleParameterLength(value.value, STYLE_PARAMETER_MAX_FIXED_LENGTH, "fixed length");
       return;
     case "percent":
-      assertStyleParameterLength(value.value, 100_000, "percentage length");
+      assertStyleParameterLength(
+        value.value,
+        STYLE_PARAMETER_MAX_PERCENT_LENGTH,
+        "percentage length",
+      );
       return;
     case "flex":
-      assertStyleParameterLength(value.grow, 1_000_000, "flex grow");
-      assertStyleParameterLength(value.shrink, 1_000_000, "flex shrink");
+      assertStyleParameterLength(value.grow, STYLE_PARAMETER_MAX_FLEX_WEIGHT, "flex grow");
+      assertStyleParameterLength(value.shrink, STYLE_PARAMETER_MAX_FLEX_WEIGHT, "flex shrink");
       return;
     default:
       throw new SliceMutationError("invalid-value", "style parameter length kind is unknown");
@@ -485,7 +493,7 @@ function ownColorField(value: object, key: string): unknown {
   return descriptor.value as unknown;
 }
 
-export function snapshotSemanticColor(value: unknown): SliceStyleParameterSemanticColor {
+function snapshotSemanticColor(value: unknown): SliceStyleParameterSemanticColor {
   if (typeof value === "string") {
     if (value !== "terminal-default") encodeStyleParameterText(value);
     return value;

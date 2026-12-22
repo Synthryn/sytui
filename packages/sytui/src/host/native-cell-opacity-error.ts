@@ -19,10 +19,10 @@ class OwnedNativeCellOpacityError extends Error implements NativeCellOpacityErro
   readonly remedy =
     "use opacity-100 for ANSI cells or select a renderer that composites PaintIR opacity";
 
-  constructor(origin: symbol) {
+  constructor() {
     super("opacity below 100% cannot be represented by ANSI cells");
     this.name = "NativeCellOpacityError";
-    OWNED_NATIVE_CELL_OPACITY_ERRORS.set(this, origin);
+    OWNED_NATIVE_CELL_OPACITY_ERRORS.set(this, Symbol());
   }
 }
 
@@ -37,15 +37,13 @@ class OwnedNativeCursorCapabilityError extends Error implements NativeCursorCapa
   }
 }
 
-/** Map the stable engine marker only at the loaded Node-API call boundary. */
 function nativeCellOpacityError(value: unknown): NativeCellOpacityError | null {
   const message = ownMessage(value);
   return message?.includes(NATIVE_CELL_OPACITY_MARKER) === true
-    ? new OwnedNativeCellOpacityError(Symbol())
+    ? new OwnedNativeCellOpacityError()
     : null;
 }
 
-/** Map the stable cursor-admission marker only at a loaded native commit call. */
 function nativeCursorCapabilityError(value: unknown): NativeCursorCapabilityError | null {
   const message = ownMessage(value);
   return message?.startsWith(NATIVE_CURSOR_CAPABILITY_MARKER) === true
@@ -53,12 +51,10 @@ function nativeCursorCapabilityError(value: unknown): NativeCursorCapabilityErro
     : null;
 }
 
-/** Identify diagnostics created by the loaded Node-API boundary. */
 export function isOwnedNativeCellOpacityError(value: unknown): value is NativeCellOpacityError {
   return typeof value === "object" && value !== null && OWNED_NATIVE_CELL_OPACITY_ERRORS.has(value);
 }
 
-/** Identify cursor-admission errors created by the loaded Node-API boundary. */
 export function isOwnedNativeCursorCapabilityError(
   value: unknown,
 ): value is NativeCursorCapabilityError {
@@ -67,14 +63,13 @@ export function isOwnedNativeCursorCapabilityError(
   );
 }
 
-/** Return an opaque identity shared only by repeated references to one native error. */
+/** An identity shared only by repeated references to one native error. */
 export function nativeCellOpacityOrigin(value: unknown): symbol | null {
   return typeof value === "object" && value !== null
     ? (OWNED_NATIVE_CELL_OPACITY_ERRORS.get(value) ?? null)
     : null;
 }
 
-/** Convert only failures raised by a trusted native operation. */
 export function nativeCellOpacityCall<Value>(operation: () => Value): Value {
   try {
     return operation();
@@ -83,7 +78,6 @@ export function nativeCellOpacityCall<Value>(operation: () => Value): Value {
   }
 }
 
-/** Convert only stable opacity and cursor-admission failures from native commits. */
 export function nativeOutputCommitCall<Value>(operation: () => Value): Value {
   try {
     return operation();

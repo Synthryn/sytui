@@ -42,7 +42,6 @@ export function escalateProcessSignal(
   return PROCESS_SIGNAL_PRIORITY[next] > PROCESS_SIGNAL_PRIORITY[current] ? next : current;
 }
 
-/** Validate the capabilities that the owned runner must use after cleanup. */
 export function requireOwnedProcessHooks(processHooks: SytuiProcessHooks): SytuiOwnedProcessHooks {
   if (isOwnedProcessHooks(processHooks)) return processHooks;
   throw new TerminalAppError(
@@ -82,7 +81,6 @@ function isOwnedProcessHooks(value: SytuiProcessHooks): value is SytuiOwnedProce
       typeof value.rethrow === "function"
     );
   } catch {
-    // A hostile hooks object that throws on read is not a valid hooks object.
     return false;
   }
 }

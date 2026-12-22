@@ -4,7 +4,7 @@ import { type InteractionError, type InteractionResult } from "../core/interacti
 import { type PointerRouter } from "../core/interaction-pointer.ts";
 import type { InputInteractionArtifactSnapshot } from "./interaction-artifacts.ts";
 import type { InputInteractionReceipt } from "./interaction-host.ts";
-import { hoverOwnerFor } from "./interaction-mouse.ts";
+import { hoverOwnerFor } from "./interaction-mouse-model.ts";
 import type { InputInteractionElementLifecycle } from "./interaction-element-lifecycle.ts";
 import type { LifecycleContext } from "./interaction-lifecycle.ts";
 import { success, failure } from "../runtime/result.ts";

@@ -20,10 +20,7 @@ function* bodyNodes(props: TableBodyProps<never>): TableNodes {
   };
 }
 
-/**
- * The rows of a `Table`: `Row`s, or a function of each of `items`. The `Table` renders them, so
- * this element only describes the body and is never mounted.
- */
+/** Describes the body for the `Table` to render; never mounted. */
 export const TableBody = defineTableItem(function TableBody<Item = object>(
   _props: TableBodyProps<Item>,
 ): ReactElement | null {

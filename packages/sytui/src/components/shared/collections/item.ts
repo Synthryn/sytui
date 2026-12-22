@@ -171,6 +171,7 @@ function staticElements(props: DynamicChildrenProps): ReactElement[] {
     ? []
     : flattenChildren(resolveCollectionChildren(props.children, invalidationOf(props)));
 }
+
 export interface SectionNodeProps extends DynamicChildrenProps {
   id?: Key | undefined;
   "aria-label"?: string | undefined;

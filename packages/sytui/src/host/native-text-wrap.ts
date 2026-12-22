@@ -19,7 +19,6 @@ const LONE_SURROGATE = /\p{Surrogate}/u;
 
 type NativeCall = (...args: readonly unknown[]) => unknown;
 
-/** Native wrap functions as exported by the loaded artifact, before shim validation. */
 export interface NativeTextWrapExports {
   readonly wrapWindow: NativeCall;
   readonly wrapRowCount: NativeCall;
@@ -32,12 +31,7 @@ interface CheckedText {
   readonly initialColumn: number;
 }
 
-/**
- * Thin validated shim over the native wrap exports: it admits a request before
- * any string crosses the boundary and re-validates every result against that
- * request, so a malformed or stale artifact fails closed instead of reaching a
- * renderer.
- */
+// Admits each request before it crosses the boundary and checks every result against it.
 export function nativeTextWrapProvider(
   exports: NativeTextWrapExports,
   artifactPath: string,

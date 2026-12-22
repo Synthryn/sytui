@@ -59,7 +59,6 @@ export interface ColorThumbHost {
 
 export const ColorThumbHostContext = createContext<ColorThumbHost | null>(null);
 
-/** A cell filled with the colour it picks, in the glyph that reads on that colour. */
 function thumbStyle(color: Color): CSSProperties {
   return { backgroundColor: hexOf(color), color: contrastOf(color) };
 }

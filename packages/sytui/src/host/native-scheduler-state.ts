@@ -11,7 +11,8 @@ export type NativeSliceRecoveryLineage = Readonly<{
   readonly cause: unknown;
 }>;
 
-/** Mutable coordination state shared by the scheduler's queue and lifecycle domains. */
+const MAX_LATE_FAILURES = 32;
+
 export class NativeSliceSchedulerState {
   readonly session: NativeSessionHandle;
   readonly sessionOwnership: NativeSessionOwnership;
@@ -83,6 +84,6 @@ export class NativeSliceSchedulerState {
   }
 
   recordLateFailure(error: unknown): void {
-    if (this.lateFailures.length < 32) this.lateFailures.push(error);
+    if (this.lateFailures.length < MAX_LATE_FAILURES) this.lateFailures.push(error);
   }
 }

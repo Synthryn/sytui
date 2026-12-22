@@ -4,6 +4,7 @@ import { isRecord, isStringArray } from "../runtime/guards.ts";
 
 export const HELPER_PROTOCOL_REVISION = Object.freeze({ major: 0, minor: 3 });
 export const SHA256 = /^[a-f0-9]{64}$/u;
+export const MAX_REQUEST_BYTES = 1024 * 1024;
 
 export interface NativeTestHelperResponse {
   readonly requestId?: string;
@@ -115,10 +116,9 @@ export function validateHandshake(
     build.target !== provenance.target ||
     build.profile !== provenance.profile ||
     !isRecord(revision) ||
-    revision.major !== HELPER_PROTOCOL_REVISION.major ||
-    revision.minor !== HELPER_PROTOCOL_REVISION.minor ||
+    !isProtocolRevision(revision) ||
     !isRecord(limits) ||
-    limits.maxRequestBytes !== 1024 * 1024 ||
+    limits.maxRequestBytes !== MAX_REQUEST_BYTES ||
     limits.maxResponseBytes !== maxResponseBytes
   ) {
     throw new NativeTestHelperError("helper handshake does not match build provenance");

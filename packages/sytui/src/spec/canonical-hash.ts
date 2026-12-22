@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { isProxy } from "node:util/types";
 
+import { compareOrdinal } from "../runtime/text.ts";
+
 const ORIGINAL_GET_OWN_PROPERTY_DESCRIPTOR = Object.getOwnPropertyDescriptor;
 const CANONICAL_HASH_CHUNK_SIZE = 8_192;
 const MAX_JSON_DEPTH = 512;
@@ -105,23 +107,18 @@ function writeCanonicalJson(
     return;
   }
   if (typeof value === "number") {
-    const serialized = JSON.stringify(value);
-    if (
-      !Number.isFinite(value) ||
-      (Number.isInteger(value) && !Number.isSafeInteger(value)) ||
-      serialized === undefined
-    ) {
+    if (!isCanonicalNumber(value)) {
       throw canonicalHashValidationError("JSON number is not canonical");
     }
-    writer.write(serialized);
+    writer.write(JSON.stringify(value));
     return;
   }
   if (typeof value === "string") {
-    assertCanonicalHashUnicode(value);
+    assertCanonicalUnicode(value);
     writeCanonicalString(value, writer, stringCache);
     return;
   }
-  if (typeof value !== "object" || value === null || isProxy(value)) {
+  if (typeof value !== "object" || isProxy(value)) {
     throw canonicalHashValidationError("JSON value is not a plain, acyclic value");
   }
   if (active.has(value)) throw canonicalHashValidationError("JSON value is cyclic");
@@ -263,7 +260,7 @@ function writeUncachedCanonicalObject(
     if (typeof key !== "string") {
       throw canonicalHashValidationError("JSON object contains a symbol");
     }
-    assertCanonicalHashUnicode(key);
+    assertCanonicalUnicode(key);
     const descriptor = Object.getOwnPropertyDescriptor(value, key);
     if (
       descriptor === undefined ||
@@ -284,7 +281,7 @@ function writeUncachedCanonicalObject(
     if (previous === undefined || current === undefined) {
       throw new Error("canonical JSON key missing");
     }
-    if (compareUtf16(previous, current) >= 0) {
+    if (compareOrdinal(previous, current) >= 0) {
       sorted = false;
       break;
     }
@@ -296,9 +293,7 @@ function writeUncachedCanonicalObject(
     }
     budget.remainingNodes -= nativeNodeCount;
     const nativeValue = sorted ? value : nativeCanonicalObject(sortedKeys, values);
-    const encoded = JSON.stringify(nativeValue);
-    if (encoded === undefined) throw new Error("canonical JSON object did not serialize");
-    writer.write(encoded);
+    writer.write(JSON.stringify(nativeValue));
     return;
   }
   if (sorted && values.every(isCanonicalPrimitive)) {
@@ -329,7 +324,7 @@ function writeUncachedCanonicalObject(
       key,
       value: values[index],
     }));
-    entries.sort((left, right) => compareUtf16(left.key, right.key));
+    entries.sort((left, right) => compareOrdinal(left.key, right.key));
     for (let index = 0; index < entries.length; index += 1) {
       if (index > 0) writer.write(",");
       const entry = entries[index];
@@ -383,7 +378,7 @@ function nativeCanonicalObject(
     key,
     value: values[index],
   }));
-  entries.sort((left, right) => compareUtf16(left.key, right.key));
+  entries.sort((left, right) => compareOrdinal(left.key, right.key));
   for (const entry of entries) {
     output[entry.key] = entry.value;
   }
@@ -414,16 +409,16 @@ function nativeCanonicalChildNodeCount(value: unknown): number | undefined {
   return nativeCanonicalArrayNodeCount(value);
 }
 
+function isCanonicalNumber(value: number): boolean {
+  return Number.isFinite(value) && (!Number.isInteger(value) || Number.isSafeInteger(value));
+}
+
 function nativeCanonicalPrimitiveNodeCount(value: unknown): number | undefined {
   if (value === null || typeof value === "boolean") return 1;
-  if (typeof value === "number") {
-    return Number.isFinite(value) && (!Number.isInteger(value) || Number.isSafeInteger(value))
-      ? 1
-      : undefined;
-  }
+  if (typeof value === "number") return isCanonicalNumber(value) ? 1 : undefined;
   if (typeof value !== "string") return undefined;
   if (value.length > MAX_NATIVE_CANONICAL_STRING_LENGTH) return undefined;
-  assertCanonicalHashUnicode(value);
+  assertCanonicalUnicode(value);
   return 1;
 }
 
@@ -450,18 +445,7 @@ function nativeCanonicalArrayNodeCount(value: object): number | undefined {
   for (let index = 0; index < length; index += 1) {
     const descriptor = ORIGINAL_GET_OWN_PROPERTY_DESCRIPTOR(value, String(index));
     if (!isNativeCanonicalDataDescriptor(descriptor)) return undefined;
-    if (!isCanonicalPrimitive(descriptor.value)) return undefined;
-    if (typeof descriptor.value === "string") {
-      if (descriptor.value.length > MAX_NATIVE_CANONICAL_STRING_LENGTH) return undefined;
-      assertCanonicalHashUnicode(descriptor.value);
-    }
-    if (
-      typeof descriptor.value === "number" &&
-      (!Number.isFinite(descriptor.value) ||
-        (Number.isInteger(descriptor.value) && !Number.isSafeInteger(descriptor.value)))
-    ) {
-      return undefined;
-    }
+    if (nativeCanonicalPrimitiveNodeCount(descriptor.value) === undefined) return undefined;
   }
   return length + 1;
 }
@@ -493,14 +477,14 @@ function writeCanonicalPrimitive(
     return;
   }
   if (typeof value === "number") {
-    if (!Number.isFinite(value) || (Number.isInteger(value) && !Number.isSafeInteger(value))) {
+    if (!isCanonicalNumber(value)) {
       throw canonicalHashValidationError("JSON number is not canonical");
     }
     writer.write(JSON.stringify(value));
     return;
   }
   if (typeof value === "string") {
-    assertCanonicalHashUnicode(value);
+    assertCanonicalUnicode(value);
     writeCanonicalString(value, writer, stringCache);
     return;
   }
@@ -519,7 +503,6 @@ function writeCanonicalString(
       return;
     }
     const encoded = JSON.stringify(value);
-    if (encoded === undefined) throw new Error("canonical JSON string did not serialize");
     if (stringCache.size < MAX_CANONICAL_STRING_CACHE_ENTRIES) stringCache.set(value, encoded);
     writer.write(encoded);
     return;
@@ -534,49 +517,26 @@ function writeCanonicalString(
     ) {
       end -= 1;
     }
-    if (end === start) {
-      end += 1;
-      if (isHighSurrogate(value.charCodeAt(start)) && isLowSurrogate(value.charCodeAt(start + 1))) {
-        end += 1;
-      }
-    }
-    const encoded = JSON.stringify(value.slice(start, end));
-    if (encoded === undefined) throw new Error("canonical JSON string did not serialize");
-    writer.write(encoded.slice(1, -1));
+    writer.write(JSON.stringify(value.slice(start, end)).slice(1, -1));
     start = end;
   }
   writer.write('"');
 }
 
-function assertCanonicalHashUnicode(value: string): void {
-  try {
-    assertValidUnicode(value);
-  } catch (cause: unknown) {
-    throw canonicalHashValidationError("JSON string contains an unpaired surrogate", cause);
-  }
-}
-
-function assertValidUnicode(value: string): void {
+function assertCanonicalUnicode(value: string): void {
   if (!/[\ud800-\udfff]/u.test(value)) return;
   for (let index = 0; index < value.length; index += 1) {
     const codeUnit = value.charCodeAt(index);
-    if (isHighSurrogate(codeUnit)) {
-      if (!isLowSurrogate(value.charCodeAt(index + 1))) throw new TypeError("invalid Unicode");
+    if (isHighSurrogate(codeUnit) && isLowSurrogate(value.charCodeAt(index + 1))) {
       index += 1;
-    } else if (isLowSurrogate(codeUnit)) {
-      throw new TypeError("invalid Unicode");
+    } else if (isHighSurrogate(codeUnit) || isLowSurrogate(codeUnit)) {
+      throw canonicalHashValidationError("JSON string contains an unpaired surrogate");
     }
   }
 }
 
-function canonicalHashValidationError(message: string, cause?: unknown): TypeError {
-  return new TypeError(message, { cause });
-}
-
-export function compareUtf16(left: string, right: string): number {
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
+function canonicalHashValidationError(message: string): TypeError {
+  return new TypeError(message);
 }
 
 export function isCanonicalArrayIndex(key: string, length: number): boolean {

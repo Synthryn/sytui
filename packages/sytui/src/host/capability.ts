@@ -1,9 +1,9 @@
+import { compareOrdinal } from "../runtime/text.ts";
 import { unreachable } from "../runtime/unreachable.ts";
 import {
   isContractIdentifier,
   type CapabilityEvidenceRecord,
   type CapabilitySnapshot,
-  type ContractCauseMetadata,
 } from "../spec/index.ts";
 
 const UINT64_MAX = 18_446_744_073_709_551_615n;
@@ -106,15 +106,8 @@ export class CapabilityLedgerError extends Error {
   readonly expected: string;
   readonly received: string;
   readonly remedy: string;
-  readonly causeMetadata: ContractCauseMetadata | null;
 
-  constructor(
-    code: CapabilityLedgerErrorCode,
-    expected: string,
-    received: string,
-    remedy: string,
-    causeMetadata: ContractCauseMetadata | null = null,
-  ) {
+  constructor(code: CapabilityLedgerErrorCode, expected: string, received: string, remedy: string) {
     const safe = safeReceived(received);
     super(`${code}: ${safe}`);
     this.name = "CapabilityLedgerError";
@@ -122,7 +115,6 @@ export class CapabilityLedgerError extends Error {
     this.expected = expected;
     this.received = safe;
     this.remedy = remedy;
-    this.causeMetadata = causeMetadata;
   }
 }
 
@@ -176,7 +168,9 @@ export class CapabilityLedger {
   }
 
   get snapshot(): CapabilityLedgerSnapshot {
-    const records = sortedStrings(this.#evidence.keys()).map((feature) => this.resolve(feature));
+    const records = [...this.#evidence.keys()]
+      .toSorted(compareOrdinal)
+      .map((feature) => this.resolve(feature));
     const evidence: CapabilityEvidenceRecord[] = records.map((record) =>
       Object.freeze({
         feature: record.feature,
@@ -504,16 +498,6 @@ function latest(observations: readonly StoredObservation[]): StoredObservation |
     if (selected === undefined || observation.sequence > selected.sequence) selected = observation;
   }
   return selected;
-}
-
-function sortedStrings(values: Iterable<string>): readonly string[] {
-  const sorted: string[] = [];
-  for (const value of values) {
-    const insertion = sorted.findIndex((candidate) => value < candidate);
-    if (insertion < 0) sorted.push(value);
-    else sorted.splice(insertion, 0, value);
-  }
-  return sorted;
 }
 
 function fallbackRecord(

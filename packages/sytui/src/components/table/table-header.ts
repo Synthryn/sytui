@@ -8,7 +8,6 @@ export interface TableHeaderProps<Column = object> {
   children?: ReactNode | ((column: Column) => ReactNode);
 }
 
-/** Default utilities of a header row. */
 export const TABLE_HEADER_CLASS_NAME =
   "flex flex-row min-h-[48px] border-b border-border bg-background text-muted-foreground";
 
@@ -18,10 +17,7 @@ function* headerNodes(props: TableHeaderProps<never>, context: { columns: unknow
   yield* tablePartials(props, props.children, props.columns, "column", "columns");
 }
 
-/**
- * The header of a `Table`: its `Column`s. The `Table` renders the header rows, so this element only
- * describes them and is never mounted.
- */
+/** Describes the columns for the `Table` to render; never mounted. */
 export const TableHeader = defineTableItem(function TableHeader<Column = object>(
   _props: TableHeaderProps<Column>,
 ): ReactElement | null {

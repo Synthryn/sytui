@@ -134,11 +134,10 @@ export function bindRootPublication(
 ): RootPublicationJoin {
   if (!attemptMatchesRoot(attempt, root))
     throw new Error("render publication does not match its prepared native root");
-  const current = currentJoin;
-  if (current?.attempt.attempt === attempt.attempt) {
-    if (current.prepared !== root)
+  if (currentJoin?.attempt.attempt === attempt.attempt) {
+    if (currentJoin.prepared !== root)
       throw new Error("render publication is already bound to another native root");
-    return current;
+    return currentJoin;
   }
   return {
     attempt,
@@ -259,7 +258,7 @@ export function isRootPublicationReady(
 ): boolean {
   if (!active) return false;
   if (join === null || !samePublicationRoot(root, join.prepared)) return true;
-  return join.hostAccepted && join.nativeApplied !== null && active;
+  return join.hostAccepted && join.nativeApplied !== null;
 }
 
 export function publicationOwnerActive(owner: {

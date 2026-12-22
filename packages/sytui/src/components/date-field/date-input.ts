@@ -61,8 +61,6 @@ export const DateInputContext = createSlotContext<DateInputProps, DirectHandle>(
 const dateInputSurface = (size: FieldSize): string =>
   `flex flex-row ${fieldSurface("focus-within", size)} ${FIELD_SIZE_CLASS_NAMES[size]}`;
 
-/** Default utilities at the default size (theme tokens only). */
-
 const defaultSegment = (segment: DateSegmentData): ReactNode =>
   createElement(DateSegment, { segment });
 

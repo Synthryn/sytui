@@ -44,24 +44,12 @@ type ReadRace =
       readonly result: ObservedOperation<NodeTerminalHandleReadResult>;
     }>;
 
-interface PendingHandleRead {
-  readonly operation: Promise<ObservedOperation<NodeTerminalHandleReadResult>>;
-  readonly nativeInputIngress: NodeTerminalNativeInputIngress | null;
-  readonly nativeInputIngressEpoch: number;
-  readonly nativeInputIngressToken: object | null;
-}
-
 interface HandleReadContext {
   readonly operation: Promise<ObservedOperation<NodeTerminalHandleReadResult>>;
   readonly nativeInputIngress: NodeTerminalNativeInputIngress | null;
   readonly nativeInputIngressEpoch: number;
   readonly nativeInputIngressToken: object | null;
 }
-
-type NativeInputPreparation = Readonly<{
-  readonly kind: "native";
-  readonly input: Uint8Array;
-}>;
 
 export interface NodeHostReaderOptions {
   readonly handle: NodeTerminalHandle;
@@ -85,7 +73,7 @@ export class NodeHostReader {
   readonly #onLateIssue: (issue: NodeHostTeardownIssue) => void;
   #activeHandleRead: Promise<ObservedOperation<NodeTerminalHandleReadResult>> | null = null;
   #eofReceipt: NodeHostReadReceipt | null = null;
-  #pendingHandleRead: PendingHandleRead | null = null;
+  #pendingHandleRead: HandleReadContext | null = null;
   #pendingInput: InputRemainder[] = [];
   #parserDrainPending = false;
   #nativeInputIngress: NodeTerminalNativeInputIngress | null = null;
@@ -234,9 +222,8 @@ export class NodeHostReader {
   }
 
   private async beginHandleRead(): Promise<HandleReadContext | null> {
-    const fenceChanged = this.nativeInputFenceChanged.bind(this);
     if (
-      fenceChanged(
+      this.nativeInputFenceChanged(
         this.#nativeInputIngress,
         this.#nativeInputIngressEpoch,
         this.#nativeInputIngressToken,
@@ -260,7 +247,11 @@ export class NodeHostReader {
       pending === null ? this.#nativeInputIngressToken : pending.nativeInputIngressToken;
     if (
       pending !== null &&
-      fenceChanged(nativeInputIngress, nativeInputIngressEpoch, nativeInputIngressToken)
+      this.nativeInputFenceChanged(
+        nativeInputIngress,
+        nativeInputIngressEpoch,
+        nativeInputIngressToken,
+      )
     ) {
       return null;
     }
@@ -272,7 +263,13 @@ export class NodeHostReader {
         return undefined;
       });
     }
-    if (fenceChanged(nativeInputIngress, nativeInputIngressEpoch, nativeInputIngressToken)) {
+    if (
+      this.nativeInputFenceChanged(
+        nativeInputIngress,
+        nativeInputIngressEpoch,
+        nativeInputIngressToken,
+      )
+    ) {
       if (this.#closing) this.trackLateRead(operation);
       return null;
     }
@@ -322,9 +319,8 @@ export class NodeHostReader {
       if (this.handleReadFenceChanged(context)) {
         return this.inactiveHandleRead(context);
       }
-      const now = deadlineAtMs === null ? this.#readClock() : deadlineAtMs;
+      const timestamp = deadlineAtMs ?? this.#readClock();
       try {
-        const timestamp = deadlineAtMs ?? now;
         const nativeInputIngress = context.nativeInputIngress;
         if (nativeInputIngress === null)
           return eventsReceipt(this.#session.advanceInput(timestamp));
@@ -354,14 +350,7 @@ export class NodeHostReader {
     }
     if (observed.kind === "closed") {
       this.trackLateRead(context.operation);
-      return unavailableReceipt(
-        new NodeTerminalHostError(
-          "SYTUI_HOST_INVALID_STATE",
-          "an active terminal host",
-          this.#state(),
-          "discard the late read result and create a fresh route after close",
-        ),
-      );
+      return unavailableReceipt(new NodeTerminalHostError("SYTUI_HOST_INVALID_STATE"));
     }
     if (observed.result.kind === "rejected") {
       if (this.#closing) this.trackLateRead(context.operation);
@@ -378,14 +367,7 @@ export class NodeHostReader {
       return unavailableReceipt(toHostError("read terminal input", cause));
     }
     if (result.outcome === "unavailable") {
-      return unavailableReceipt(
-        new NodeTerminalHostError(
-          "SYTUI_HOST_HANDLE_FAILURE",
-          "an available injected terminal handle",
-          result.reason,
-          "repair or replace the injected terminal handle",
-        ),
-      );
+      return unavailableReceipt(new NodeTerminalHostError("SYTUI_HOST_HANDLE_FAILURE"));
     }
     let timestamp: number;
     try {
@@ -423,12 +405,7 @@ export class NodeHostReader {
     } catch (cause: unknown) {
       return toHostError("verify parser deadline", cause, "SYTUI_HOST_TEARDOWN_FAILURE");
     }
-    return new NodeTerminalHostError(
-      "SYTUI_HOST_TEARDOWN_FAILURE",
-      "a parser deadline timer that expires no earlier than its deadline",
-      "the parser deadline timer expired early",
-      "repair or replace the injected teardown scheduler",
-    );
+    return new NodeTerminalHostError("SYTUI_HOST_TEARDOWN_FAILURE");
   }
 
   private nativeInputFenceChanged(
@@ -479,9 +456,9 @@ export class NodeHostReader {
         if (!canContinue()) return this.inactiveInputReceipt();
         const arrivalRanges =
           result.input instanceof Uint8Array ? inputArrivalRanges(result.input) : undefined;
-        const prepared = this.prepareNativeInput(result.input);
+        const input = nativeInputBytes(result.input);
         try {
-          const merged = await feedEscapeWindowSegments(prepared.input, arrivalRanges, timestamp, {
+          const merged = await feedEscapeWindowSegments(input, arrivalRanges, timestamp, {
             admit: (feed) => this.trackNativeInputAdmission(feed),
             advance: (atMs) =>
               this.advanceNativeInput(nativeInputIngress, ingressEpoch, ingressToken, atMs),
@@ -526,14 +503,7 @@ export class NodeHostReader {
     const nativeInputIngress = this.#nativeInputIngress;
     if (nativeInputIngress !== null) {
       if (nativeInputIngress.eof === undefined) {
-        return unavailableReceipt(
-          new NodeTerminalHostError(
-            "SYTUI_HOST_HANDLE_FAILURE",
-            "a native input ingress with EOF ownership",
-            "native EOF ingress is unavailable",
-            "provide an EOF-capable native input ingress before reading terminal EOF",
-          ),
-        );
+        return unavailableReceipt(new NodeTerminalHostError("SYTUI_HOST_HANDLE_FAILURE"));
       }
       const ingressEpoch = this.#nativeInputIngressEpoch;
       const ingressToken = this.#nativeInputIngressToken;
@@ -561,13 +531,6 @@ export class NodeHostReader {
     });
     this.#eofReceipt = receipt;
     return receipt;
-  }
-
-  private prepareNativeInput(input: Uint8Array | string): NativeInputPreparation {
-    return Object.freeze({
-      kind: "native" as const,
-      input: nativeInputBytes(input),
-    });
   }
 
   private enqueueInput(input: Uint8Array | string): void {
@@ -635,7 +598,7 @@ export class NodeHostReader {
         try {
           timer.cancel();
         } catch {
-          // Cancelling is best effort; the timer has either fired or been released already.
+          // Best effort: the timer has already fired or been released.
           return;
         }
       },
@@ -656,9 +619,6 @@ export class NodeHostReader {
               outcome === "failed"
                 ? "SYTUI_HOST_TEARDOWN_FAILURE"
                 : "SYTUI_HOST_TEARDOWN_UNCERTAIN",
-              "a terminal handle with no active read after close",
-              "a terminal handle read settled after close",
-              "discard the route and verify terminal input cleanup before reopening it",
             ),
           ),
         );
@@ -780,12 +740,7 @@ export class NodeHostReader {
       );
     }
     if (cancellationError !== null) throw cancellationError;
-    throw new NodeTerminalHostError(
-      "SYTUI_HOST_TEARDOWN_TIMEOUT",
-      `native input admissions within ${this.#teardownTimeoutMs}ms`,
-      "native input admission teardown deadline elapsed",
-      "discard the route and wait for native input callbacks before reopening it",
-    );
+    throw new NodeTerminalHostError("SYTUI_HOST_TEARDOWN_TIMEOUT");
   }
 
   private inactiveInputReceipt(): NodeHostReadReceipt {
@@ -793,12 +748,7 @@ export class NodeHostReader {
   }
 
   private inactiveInputError(): NodeTerminalHostError {
-    return new NodeTerminalHostError(
-      "SYTUI_HOST_INVALID_STATE",
-      "an active terminal host",
-      this.#state(),
-      "discard the late read result and create a fresh route after close",
-    );
+    return new NodeTerminalHostError("SYTUI_HOST_INVALID_STATE");
   }
 
   private trackNativeInputAdmission<Value>(

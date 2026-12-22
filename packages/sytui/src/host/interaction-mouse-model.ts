@@ -91,21 +91,10 @@ export interface HoverFallbackOperation {
   readonly release: () => void;
 }
 
-/**
- * Bare motion is not a pointer lifecycle transition, so keep its committed
- * hover owner beside the host's pointer router rather than arming a drag in
- * the core router. The weak key makes the state host-scoped without retaining
- * closed interaction hosts. HoverOwnerTracker bounds every transition to the
- * old and new owner, which keeps an idle motion from invalidating a frame when
- * the pointer remains over the same owner.
- */
+// Bare motion is not a pointer lifecycle transition, so its hover owner lives beside the router
+// instead of arming a drag in it.
 export const hoverOwners = new WeakMap<PointerRouter, HoverOwnerTracker>();
-/**
- * Async fallback handlers are application code and may wait on I/O. Keep one
- * in flight per pointer and retain only its newest uncaptured motion. This
- * makes a terminal motion flood finite without changing the lossless press,
- * release, wheel, or captured-drag paths.
- */
+// One async fallback runs per pointer and only the newest motion waits, so a motion flood stays finite.
 export const hoverMotionQueues = new WeakMap<PointerRouter, HoverMotionQueue>();
 
 export function retireHoverMotionQueue(pointer: PointerRouter, queue: HoverMotionQueue): void {

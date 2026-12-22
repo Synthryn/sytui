@@ -73,17 +73,18 @@ export function collectUniqueIds(
   return { ids, issue: null };
 }
 
+const PROPS_KIND_BY_NODE_KIND: Record<string, string> = {
+  CustomSurface: "custom-surface",
+  Input: "input",
+  Overlay: "overlay",
+  Portal: "portal",
+  ScrollArea: "scroll-area",
+  Text: "text",
+  View: "view",
+};
+
 export function primitiveKindsAgree(kind: string, propsKind: string): boolean {
-  const expected = new Map<string, string>([
-    ["CustomSurface", "custom-surface"],
-    ["Input", "input"],
-    ["Overlay", "overlay"],
-    ["Portal", "portal"],
-    ["ScrollArea", "scroll-area"],
-    ["Text", "text"],
-    ["View", "view"],
-  ]);
-  return expected.get(kind) === propsKind;
+  return PROPS_KIND_BY_NODE_KIND[kind] === propsKind;
 }
 
 export function base64ByteLength(value: string): number | null {
@@ -217,11 +218,6 @@ export function rangeIssue(
     `${direction} numeric value ${limit}`,
     "use a value within the declared safe numeric range",
   );
-}
-
-export function appendValidationPath(path: string, key: string): string {
-  if (/^[A-Za-z_][A-Za-z0-9_-]{0,63}$/u.test(key)) return `${path}.${key}`;
-  return `${path}[<key:length=${key.length}>]`;
 }
 
 export function appendUnknownValidationPath(path: string, key: string): string {

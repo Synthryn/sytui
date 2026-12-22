@@ -75,11 +75,9 @@ export function ColorSlider(props: ColorSliderProps): ReactElement {
     omitUndefined({
       channel,
       locale,
-      ...(merged.value === undefined ? {} : { value: merged.value }),
-      ...(merged.defaultValue === undefined && fallback === undefined
-        ? {}
-        : { defaultValue: merged.defaultValue ?? fallback }),
-      ...(colorSpace === undefined ? {} : { colorSpace }),
+      value: merged.value,
+      defaultValue: merged.defaultValue ?? fallback,
+      colorSpace,
       onChange: (next: Color) => merged.onChange?.(next),
       onChangeEnd: (next: Color) => merged.onChangeEnd?.(next),
       isDisabled,

@@ -8,18 +8,12 @@ import {
   type InteractionResult,
 } from "../core/interaction-shared.ts";
 import type { AccessibilitySnapshot, Uint64String } from "../spec/index.ts";
-import { DEEP_FROZEN } from "./interaction-artifact-sharing.ts";
+import { DEEP_FROZEN } from "../core/interaction-prepared-private.ts";
 import { success, failure } from "../runtime/result.ts";
 import { isCanonicalUint64 } from "../runtime/guards.ts";
 import { patchedPositions } from "../runtime/array-patch.ts";
 
-/**
- * Host-neutral interaction metadata supplied with one native commit.
- *
- * Keeping this boundary structural is intentional: the host validates and
- * publishes semantic metadata, but it must not depend on a framework's scene
- * or visual-rendering representation.
- */
+/** Metadata of one native commit, deliberately independent of any scene or rendering representation. */
 export interface InputInteractionArtifactSource {
   readonly accessibility: AccessibilitySnapshot;
   readonly bindings: readonly CommandDefinition[];
@@ -56,11 +50,7 @@ export interface InputInteractionArtifactLimits {
   readonly rootScopeId: string;
 }
 
-/**
- * A complete renderer interaction publication. The registries remain owned by
- * the host, while this immutable snapshot keeps one render's metadata tied to
- * its hit map and lets adapters publish a replacement in one operation.
- */
+/** One render's metadata tied to its hit map, so adapters publish a replacement in one operation. */
 export interface InputInteractionArtifactSnapshot extends InputInteractionArtifacts {
   readonly accessibility: AccessibilitySnapshot;
   readonly bindings: readonly CommandDefinition[];
@@ -68,28 +58,19 @@ export interface InputInteractionArtifactSnapshot extends InputInteractionArtifa
   readonly commandTargets?: readonly InputInteractionCommandTarget[];
   readonly focusOrder: readonly bigint[];
   readonly focusScopes: readonly FocusScopeDefinition[];
-  /** Opaque per-element hooks retained outside serialized scene props. */
   readonly lifecycleTargets?: readonly InputInteractionLifecycleTarget[];
   readonly parents: readonly InputInteractionParent[];
-  /** The scene revision rendered by the frame published with these artifacts. */
   readonly sceneRevision: Uint64String;
-  /** The terminal UI session generation that owns this publication. */
   readonly sessionGeneration: Uint64String;
   readonly targets: readonly InteractionTarget[];
   /**
-   * Internal: this publication changes nothing but the revision. It names the scene revision
-   * of the snapshot it restamps; when the host committed exactly that snapshot it re-stamps it
-   * instead of freezing, validating and reapplying a copy, and otherwise applies the full
-   * snapshot. Only `sceneRevision` and `accessibility.revision` are read from it.
+   * Internal: only the revision changed. Names the scene revision this publication restamps; if the
+   * host committed exactly that snapshot, only `sceneRevision` and `accessibility.revision` are read.
    */
   readonly unchanged?: Uint64String;
 }
 
-/**
- * A validated, not-yet-published render publication. Applications prepare a
- * complete interaction snapshot before writing its frame, then commit it only
- * after the terminal accepts that frame. The host rejects stale preparations.
- */
+/** Prepared before the frame is written, committed only once the terminal accepts it. */
 export interface InputInteractionArtifactPreparation {
   readonly artifacts: InputInteractionArtifactSnapshot;
   readonly generation: number;
@@ -101,7 +82,6 @@ export interface InputInteractionParent {
   readonly parentId: bigint | null;
 }
 
-/** Host-facing structural lifecycle hooks for one admitted interaction target. */
 export interface InputInteractionLifecycleMetadata {
   readonly onFocus?: () => void;
   readonly onBlur?: () => void;
@@ -116,7 +96,6 @@ export interface InputInteractionLifecycleTarget {
   readonly metadata: InputInteractionLifecycleMetadata;
 }
 
-/** Adapt one semantic publication without rebuilding its interaction graph. */
 export function createInputInteractionArtifactSnapshot(
   source: InputInteractionArtifactSource,
 ): InputInteractionArtifactSnapshot {
@@ -161,10 +140,8 @@ export function isCompleteArtifactSnapshot(
 }
 
 /**
- * What one host already knows to be valid, so a later snapshot is only checked where it differs.
- * Everything is keyed by the identity of deeply frozen arrays and records, which can never change
- * once validated; an array or record not seen before is validated in full. A memo belongs to one
- * set of limits.
+ * What one host already validated, keyed by the identity of deeply frozen (so immutable) arrays and
+ * records. A memo belongs to one set of limits.
  */
 export class ArtifactValidationMemo {
   readonly bindings = new WeakSet<object>();
@@ -178,7 +155,6 @@ export class ArtifactValidationMemo {
   readonly bindingTargets = new WeakMap<object, object>();
 }
 
-/** Target and parent lookups of one validated `targets`/`parents` pair, plus the hit regions checked against them. */
 interface Topology {
   readonly parentRecords: readonly InputInteractionParent[];
   readonly targets: ReadonlyMap<string, InteractionTarget>;
@@ -186,10 +162,7 @@ interface Topology {
   readonly checkedRegions: WeakSet<object>;
 }
 
-/**
- * Validate a complete snapshot. With a `memo`, arrays and hit regions the memo already holds are
- * skipped; the verdict is the same as without one.
- */
+/** A `memo` only skips work: the verdict is the same as without one. */
 export function validateArtifactSnapshot(
   artifacts: InputInteractionArtifactSnapshot,
   limits: InputInteractionArtifactLimits,
@@ -207,7 +180,7 @@ export function validateArtifactSnapshot(
       new EventDispatcher({ maxTargets: limits.maxTargets }).replaceTargets(artifacts.targets),
     );
     if (!targets.ok) return targets;
-    const rootScopeId = limits.rootScopeId ?? rootScopeIdFor(artifacts.focusScopes);
+    const rootScopeId = limits.rootScopeId;
     const scopes =
       memo?.scopes.get(artifacts.focusScopes) === rootScopeId
         ? success(true)
@@ -237,7 +210,6 @@ export function validateArtifactSnapshot(
   }
 }
 
-/** `validate()` unless `array` already passed it; a passing frozen array is remembered. */
 function validatedOnce(
   known: WeakSet<object> | undefined,
   array: readonly unknown[],
@@ -253,9 +225,8 @@ function validatedOnce(
 const COVERED_REGIONS = new WeakMap<WeakSet<object>, readonly HitRegion[]>();
 
 /**
- * Hit regions are independent of each other, so only those not validated before need the tester.
- * An array that replaced a few regions of the one the set last covered is told apart by position
- * instead of by a lookup per region.
+ * Regions are independent, so only unvalidated ones reach the tester. An array patched from the last
+ * covered one is diffed by position instead of by a lookup per region.
  */
 function validateHitRegions(
   regions: readonly HitRegion[],
@@ -293,10 +264,7 @@ const SHARED_ARTIFACT_ARRAYS = [
   "targets",
 ] as const;
 
-/**
- * Whether `next` carries exactly the (deeply frozen, immutable) arrays `base` already passed
- * validation with, so only its revision and accessibility scalars need checking again.
- */
+/** `base` already passed with these exact arrays, so only revision and accessibility need checking. */
 export function sharesValidatedArtifactArrays(
   next: InputInteractionArtifactSnapshot,
   base: InputInteractionArtifactSnapshot,
@@ -433,7 +401,7 @@ function validateArtifactReferences(
   return validateHitReferences(artifacts.hitRegions, topology.value, memo !== undefined);
 }
 
-/** Hit regions must name admitted targets and owners; with `memoize`, regions that already passed against `topology` are skipped. */
+/** With `memoize`, regions that already passed against `topology` are skipped. */
 function validateHitReferences(
   allRegions: readonly HitRegion[],
   topology: Topology,
@@ -461,7 +429,6 @@ function validateHitReferences(
   return owned;
 }
 
-/** Remember that a frozen `array` was checked against this snapshot's frozen `targets`. */
 function rememberAgainstTargets(
   known: WeakMap<object, object> | undefined,
   array: object,
@@ -472,7 +439,6 @@ function rememberAgainstTargets(
   }
 }
 
-/** Lookups for `targets` and `parents`, checked as a pair once per frozen array pair. */
 function topologyOf(
   artifacts: InputInteractionArtifactSnapshot,
   memo: ArtifactValidationMemo | undefined,

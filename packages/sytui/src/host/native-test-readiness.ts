@@ -99,16 +99,6 @@ export type ReadinessRequest = (
   payload: Readonly<Record<string, unknown>>,
 ) => Promise<NativeTestHelperResponse>;
 
-/** Testing-only page collector for deterministic protocol fault campaigns. */
-export function collectNativeTestReadinessReceipts(
-  request: ReadinessRequest,
-  expectedBuildDigest: string,
-  expectedArtifactHash: string,
-  options?: NativeTestReadinessOptions,
-): Promise<NativeTestReadinessStream> {
-  return collectReadinessReceipts(request, expectedBuildDigest, expectedArtifactHash, options);
-}
-
 interface ReadinessAccumulator {
   readonly receipts: NativeTestReadinessReceipt[];
   readonly seenTransactions: Set<string>;
@@ -116,15 +106,14 @@ interface ReadinessAccumulator {
   total: number | undefined;
   streamHash: string | undefined;
   streamCounters: NativeTestReadinessCounters | undefined;
-  counters: NativeTestReadinessCounters | undefined;
   pageCount: number;
 }
 
-async function collectReadinessReceipts(
+export async function collectNativeTestReadinessReceipts(
   request: ReadinessRequest,
   expectedBuildDigest: string,
   expectedArtifactHash: string,
-  options: NativeTestReadinessOptions | undefined,
+  options?: NativeTestReadinessOptions,
 ): Promise<NativeTestReadinessStream> {
   const pageSize = options?.pageSize ?? MAX_READINESS_PAGE;
   if (!Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > MAX_READINESS_PAGE) {
@@ -139,12 +128,10 @@ async function collectReadinessReceipts(
     total: undefined,
     streamHash: undefined,
     streamCounters: undefined,
-    counters: undefined,
     pageCount: 0,
   };
   let cursor = "0";
-  const acknowledge = options?.acknowledge ?? true;
-  if (acknowledge) {
+  if (options?.acknowledge ?? true) {
     return collectRetiredReadinessReceipts(
       request,
       pageSize,
@@ -159,7 +146,6 @@ async function collectReadinessReceipts(
       request,
       pageSize,
       cursor,
-      false,
       expectedBuildDigest,
       expectedArtifactHash,
     );
@@ -174,23 +160,14 @@ async function collectReadinessReceipts(
       `readiness receipt stream ended after ${String(state.receipts.length)} of ${String(expectedTotal)} receipts`,
     );
   }
-  assertFinalizedWorkerPhases(state.receipts);
-  const aggregateHash = hashReadinessStructure(state.receipts);
-  if (state.streamHash === undefined || state.streamHash !== aggregateHash) {
+  const stream = finalizeReadinessReceipts(state, expectedBuildDigest, expectedArtifactHash);
+  if (state.streamHash !== stream.streamHash) {
     throw new NativeTestHelperError("readiness receipt stream hash does not match its receipts");
   }
-  const aggregateCounters = sumReadinessCounters(state.receipts);
-  if (state.counters === undefined) state.counters = aggregateCounters;
-  assertReadinessCountersEqual(state.counters, aggregateCounters);
-  return Object.freeze({
-    schema: NATIVE_TEST_READINESS_SCHEMA,
-    artifactHash: expectedArtifactHash,
-    buildDigest: expectedBuildDigest,
-    receipts: Object.freeze(state.receipts),
-    pageCount: state.pageCount,
-    streamHash: state.streamHash,
-    counters: Object.freeze(state.counters),
-  });
+  if (state.streamCounters !== undefined) {
+    assertReadinessCountersEqual(state.streamCounters, stream.counters);
+  }
+  return stream;
 }
 
 async function collectRetiredReadinessReceipts(
@@ -206,7 +183,6 @@ async function collectRetiredReadinessReceipts(
       request,
       pageSize,
       "0",
-      false,
       expectedBuildDigest,
       expectedArtifactHash,
     );
@@ -362,17 +338,12 @@ async function requestReadinessReceiptPage(
   request: ReadinessRequest,
   pageSize: number,
   cursor: string,
-  acknowledge: boolean,
   expectedBuildDigest: string,
   expectedArtifactHash: string,
 ): Promise<NativeTestReadinessReceiptPage> {
   let response: NativeTestHelperResponse;
   try {
-    response = await request("evidence.receipt", {
-      maximum: pageSize,
-      cursor,
-      ...(acknowledge ? { acknowledge: true } : {}),
-    });
+    response = await request("evidence.receipt", { maximum: pageSize, cursor });
   } catch (cause: unknown) {
     throw new NativeTestHelperError(
       `readiness receipt stream interrupted at cursor ${cursor} (${errorMessage(cause)})`,
@@ -420,7 +391,6 @@ function consumeReadinessReceiptPage(
   else assertReadinessCountersEqual(state.streamCounters, page.counters);
   state.total = page.total;
   state.streamHash = page.streamHash;
-  state.counters = state.streamCounters;
   appendReadinessReceipts(page.receipts, state);
   state.pageCount += 1;
   if (!page.hasMore && page.nextCursor !== null) {

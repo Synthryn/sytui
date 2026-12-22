@@ -20,16 +20,18 @@ import {
   type NativeArtifactErrorCode,
   type NativeArtifactManifest,
 } from "./native-artifact.ts";
+import { nativeBindingCacheKey } from "./native-cache-key.ts";
+import { loadVerifiedNativeArtifact } from "./native-artifact-load-loading.ts";
+import { nativeBindingManifestAdmissionSnapshot as nativeManifestAdmission } from "./native-artifact-load-manifest.ts";
 import {
   createNativeBindingCache,
-  loadVerifiedNativeArtifact,
-  NativeArtifactLoadError,
   nativeBindingAdmissionSnapshot as nativeAdmission,
-  nativeBindingCacheKey,
-  nativeBindingManifestAdmissionSnapshot as nativeManifestAdmission,
-  nativeBindingRequestPath as nativePath,
+} from "./native-artifact-load-provenance.ts";
+import { nativeBindingRequestPath as nativePath } from "./native-artifact-load-resolution.ts";
+import {
+  NativeArtifactLoadError,
   readVerifiedNativeArtifact,
-} from "./native-artifact-load.ts";
+} from "./native-artifact-load-validation.ts";
 import { assertGlibcRuntimeSupported } from "./native-glibc.ts";
 import {
   assertNativeAttestationShape,
@@ -70,18 +72,6 @@ const NATIVE_TARGETS: Readonly<Record<string, string>> = Object.freeze({
   "win32-x64": "x86_64-pc-windows-msvc",
 });
 const nativeBindingCache = createNativeBindingCache<NativeBinding>(16);
-
-function fileDigest(path: string): string {
-  try {
-    return sha256Hex(readFileSync(path));
-  } catch (cause: unknown) {
-    throw nativeArtifactFailure(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
-      `could not read a native artifact attestation input (${cause instanceof Error ? cause.message : "read failed"})`,
-      path,
-    );
-  }
-}
 
 function assertAttestationDigest(attestation: JsonRecord, field: string, path: string): string {
   const digest = attestation[field];
@@ -213,10 +203,7 @@ function verifyAttestationHeader(
   assertNativeAttestationShape(attestation, attestationPath, (message, failurePath) =>
     nativeArtifactFailure("SYTUI_NATIVE_ARTIFACT_INVALID", message, failurePath),
   );
-  if (
-    attestation.artifact !== descriptor.path ||
-    !/^[a-f0-9]{40}$/u.test(requiredString(attestation, "sourceRevision") ?? "")
-  ) {
+  if (attestation.artifact !== descriptor.path) {
     throw nativeArtifactFailure(
       "SYTUI_NATIVE_ARTIFACT_INVALID",
       "native artifact attestation identity is invalid",
@@ -227,17 +214,6 @@ function verifyAttestationHeader(
   verifyAttestationCell(cell, descriptor, selection, attestationPath);
   verifyAttestationTarget(attestation, cell, attestationPath);
   verifyAttestationBindingDigests(attestation, attestationPath);
-  const nodeApi = assertAttestationRecord(attestation, "nodeApi", attestationPath);
-  if (
-    nodeApi.abi !== NATIVE_PROVENANCE_SCHEMA.runtimeAbi ||
-    nodeApi.version !== NATIVE_PROVENANCE_SCHEMA.nativeApiVersion
-  ) {
-    throw nativeArtifactFailure(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
-      "native artifact attestation Node-API identity is invalid",
-      attestationPath,
-    );
-  }
   const artifactDigest = assertAttestationDigest(attestation, "sha256", attestationPath);
   const artifactSize = attestation.size;
   if (
@@ -401,7 +377,7 @@ function inputRecordsMatchAttestation(
       const bytes = readFileSync(path);
       return (
         artifactChecksum.bytes === bytes.byteLength &&
-        artifactChecksum.sha256 === fileDigest(path) &&
+        artifactChecksum.sha256 === sha256Hex(bytes) &&
         bytes.toString("utf8") === `${descriptor.sha256}  ${descriptor.path}\n`
       );
     } catch {
@@ -646,7 +622,7 @@ function nativeArtifactManifest(root: string): NativeArtifactManifest {
     PACKAGE_MANIFEST_PATH,
     root,
     NATIVE_BUILD_CONFIGURATION,
-    (code, message, artifactPath) => new NativeLoaderError(code, message, artifactPath),
+    nativeArtifactFailure,
   );
 }
 
@@ -732,12 +708,7 @@ function loadVerifiedBinding(options: NativeLoaderOptions): NativeBinding {
   nativeManifestAdmission(root, nativeArtifactFailure, manifestAdmission.fingerprints);
   const admission = nativeAdmission(root, artifactPath, selected, nativeArtifactFailure);
   nativeManifestAdmission(root, nativeArtifactFailure, manifestAdmission.fingerprints);
-  readVerifiedNativeArtifact(
-    artifactPath,
-    nativeCell(selection),
-    selected,
-    (code, message, path) => new NativeLoaderError(code, message, path),
-  );
+  readVerifiedNativeArtifact(artifactPath, nativeCell(selection), selected, nativeArtifactFailure);
   verifyArtifactChecksumSidecar(root, selected, nativeArtifactFailure);
   const attestation = verifyNativeArtifactAttestation(root, selected, selection, manifest);
   assertGlibcRuntimeSupported(

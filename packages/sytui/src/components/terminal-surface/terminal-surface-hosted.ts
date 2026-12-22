@@ -17,10 +17,8 @@ import {
 import { ChildSession } from "./terminal-surface-session.ts";
 import type { TerminalSurfaceState } from "./terminal-surface-types.ts";
 
-/** The chord that hands focus back to the app. */
 const DEFAULT_ESCAPE_CHORD = "ctrl+\\";
 
-/** The props of `TerminalSurface` that run a child process in the surface. */
 export interface TerminalSurfaceProcessProps {
   /** Executable to run on its own PTY, for example `lazygit` or `nvim`; never passed through a shell. */
   command?: string;
@@ -28,12 +26,10 @@ export interface TerminalSurfaceProcessProps {
   /** Working directory of the child. Default: the app's. */
   cwd?: string;
   /**
-   * While the surface has focus every key, pointer report and paste goes to the child except this
-   * chord, which returns focus to the app and calls `onEscape`. Default `"ctrl+\"`; a terminal
-   * without the Kitty keyboard protocol delivers it as the legacy control byte 0x1c.
+   * The one chord a focused surface does not send to the child. Default `"ctrl+\"`, which a
+   * terminal without the Kitty keyboard protocol delivers as the control byte 0x1c.
    */
   escapeChord?: string;
-  /** Called after the escape chord moved focus out of the surface. */
   onEscape?: () => void;
   /** Called once when the child ends by itself, with its exit code or the signal that ended it. */
   onExit?: (exit: { readonly code: number | null; readonly signal: number | null }) => void;
@@ -43,7 +39,6 @@ export interface HostedChild {
   readonly state: TerminalSurfaceState;
   readonly screen: ChildScreen | undefined;
   readonly error: string | undefined;
-  /** Focus, keyboard and pointer handlers for the surface element. */
   readonly handlers: Readonly<Record<string, unknown>>;
 }
 
@@ -52,10 +47,7 @@ const IDLE = { state: "loading", screen: undefined, error: undefined } as const;
 const subscribeNothing = (): (() => void) => () => undefined;
 const idleSnapshot = (): typeof IDLE => IDLE;
 
-/**
- * Runs the child process of `props.command` for as long as the surface is mounted and reads its
- * screen. Returns null without a command; hooks run in every case so a surface keeps one hook order.
- */
+/** Null without a command; the hooks still run so a surface keeps one hook order. */
 export function useHostedChild(
   props: TerminalSurfaceProcessProps,
   columns: number,
@@ -185,7 +177,6 @@ function styleOf(style: ChildScreenStyle | undefined): CSSProperties | undefined
   return out;
 }
 
-/** The child's screen as one row element per line, each run a styled span. */
 export function screenRows(screen: ChildScreen): ReactElement[] {
   return screen.lines.map((line, row) =>
     createElement(

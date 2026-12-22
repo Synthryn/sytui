@@ -5,12 +5,11 @@ import type {
   InputInteractionReceipt,
 } from "./interaction-host.ts";
 import type { InputPasteEvent } from "./input-types.ts";
-import type { InputInteractionLifecycle } from "./interaction-handlers.ts";
 import {
-  dispatchPaste as dispatchPasteInput,
-  dispatchPasteAsync as dispatchPasteInputAsync,
-  pasteReceipt,
-} from "./interaction-keyboard.ts";
+  invokeInputAsync,
+  invokeInputSync,
+  type InputInteractionLifecycle,
+} from "./interaction-handlers.ts";
 
 type PasteReceipt = (
   event: InputPasteEvent,
@@ -28,9 +27,9 @@ export function dispatchHostPaste(
   focusedNodeId: bigint | null,
   receipt: PasteReceipt,
 ): InteractionResult<InputInteractionReceipt> {
-  const handled = dispatchPasteInput(event, onPaste, asyncConfigured);
+  const handled = invokeInputSync("paste", onPaste, event, asyncConfigured);
   if (!handled.ok) return handled;
-  return pasteReceipt(event, handled.value, focusedNodeId, receipt);
+  return receipt(event, "paste", handled.value, focusedNodeId, null, null);
 }
 
 export async function dispatchHostPasteAsync(
@@ -40,7 +39,7 @@ export async function dispatchHostPasteAsync(
   focusedNodeId: bigint | null,
   receipt: PasteReceipt,
 ): Promise<InteractionResult<InputInteractionReceipt>> {
-  const handled = await dispatchPasteInputAsync(event, onPaste, lifecycle);
+  const handled = await invokeInputAsync("paste", onPaste, event, lifecycle);
   if (!handled.ok) return handled;
-  return pasteReceipt(event, handled.value, focusedNodeId, receipt);
+  return receipt(event, "paste", handled.value, focusedNodeId, null, null);
 }

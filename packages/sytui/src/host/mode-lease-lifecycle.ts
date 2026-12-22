@@ -10,6 +10,7 @@ import {
   entriesFor,
   hasSuspendedLeases,
   hasUnsuspendedLeases,
+  type LeaseEntry,
   type ModeEntry,
   type ModeLeaseOwnership,
   pruneReleased,
@@ -17,6 +18,63 @@ import {
 } from "./mode-lease-ownership.ts";
 import { assertOpen, assertSynchronous, toModeError } from "./mode-lease-validation.ts";
 import { isPromiseLike } from "../runtime/guards.ts";
+
+function report(
+  restored: readonly ModeLeaseRecord[],
+  errors: readonly ModeLeaseError[],
+): ModeRestoreReport {
+  return Object.freeze({ restored: Object.freeze(restored), errors: Object.freeze(errors) });
+}
+
+function beginRestoring(entries: readonly LeaseEntry[]): void {
+  for (const entry of entries) {
+    if (entry.count > 0) entry.state = "restoring";
+  }
+}
+
+function markSuspended(entries: readonly LeaseEntry[], suspended: ModeLeaseRecord[]): void {
+  for (const entry of entries.toReversed()) {
+    if (entry.count === 0) continue;
+    entry.suspended = true;
+    entry.state = "released";
+    suspended.push(record(entry));
+  }
+}
+
+function markResumed(entries: readonly LeaseEntry[], resumed: ModeLeaseRecord[]): void {
+  for (const entry of entries) {
+    if (entry.count === 0) continue;
+    entry.suspended = false;
+    entry.state = "acquired";
+    resumed.push(record(entry));
+  }
+}
+
+/** A failed restore leaves its entries "restoring" so that the next restore retries them. */
+function beginFullRestore(entries: readonly LeaseEntry[]): void {
+  for (const entry of entries) {
+    if (entry.count > 0 || entry.state === "restoring") entry.state = "restoring";
+  }
+}
+
+function needsRestore(modeEntry: ModeEntry, entries: readonly LeaseEntry[]): boolean {
+  return modeEntry.count > 0 || entries.some((entry) => entry.state === "restoring");
+}
+
+function markRestored(
+  modeEntry: ModeEntry,
+  entries: readonly LeaseEntry[],
+  restored: ModeLeaseRecord[],
+): void {
+  modeEntry.count = 0;
+  modeEntry.suspended = false;
+  for (const entry of entries.toReversed()) {
+    entry.count = 0;
+    entry.suspended = false;
+    entry.state = "released";
+    restored.push(record(entry));
+  }
+}
 
 export function suspend(owner: ModeLeaseOwnership): Promise<ModeRestoreReport> {
   return enqueue(owner, async () => {
@@ -32,27 +90,17 @@ export function suspendSync(owner: ModeLeaseOwnership): ModeRestoreReport {
 }
 
 async function suspendExclusive(owner: ModeLeaseOwnership): Promise<ModeRestoreReport> {
-  if (!hasUnsuspendedLeases(owner)) return Object.freeze({ restored: [], errors: [] });
+  if (!hasUnsuspendedLeases(owner)) return report([], []);
   const restored: ModeLeaseRecord[] = [];
   const errors: ModeLeaseError[] = [];
-  const modes = [...owner.modes.values()];
-  for (let index = modes.length - 1; index >= 0; index -= 1) {
-    const modeEntry = modes[index];
-    if (modeEntry === undefined || modeEntry.count === 0 || modeEntry.suspended) continue;
+  for (const modeEntry of [...owner.modes.values()].toReversed()) {
+    if (modeEntry.count === 0 || modeEntry.suspended) continue;
     const entries = entriesFor(owner, modeEntry);
-    for (const entry of entries) {
-      if (entry.count > 0) entry.state = "restoring";
-    }
+    beginRestoring(entries);
     try {
-      if (!modeEntry.suspended) await restoreMode(owner, modeEntry);
+      await restoreMode(owner, modeEntry);
       modeEntry.suspended = true;
-      for (let entryIndex = entries.length - 1; entryIndex >= 0; entryIndex -= 1) {
-        const entry = entries[entryIndex];
-        if (entry === undefined || entry.count === 0) continue;
-        entry.suspended = true;
-        entry.state = "released";
-        restored.push(record(entry));
-      }
+      markSuspended(entries, restored);
     } catch (cause: unknown) {
       for (const entry of entries) {
         if (entry.count > 0) entry.state = "acquired";
@@ -62,31 +110,21 @@ async function suspendExclusive(owner: ModeLeaseOwnership): Promise<ModeRestoreR
   }
   owner.suspended = hasSuspendedLeases(owner);
   owner.epoch += 1n;
-  return Object.freeze({ restored: Object.freeze(restored), errors: Object.freeze(errors) });
+  return report(restored, errors);
 }
 
 function suspendExclusiveSync(owner: ModeLeaseOwnership): ModeRestoreReport {
-  if (!hasUnsuspendedLeases(owner)) return Object.freeze({ restored: [], errors: [] });
+  if (!hasUnsuspendedLeases(owner)) return report([], []);
   const restored: ModeLeaseRecord[] = [];
   const errors: ModeLeaseError[] = [];
-  const modes = [...owner.modes.values()];
-  for (let index = modes.length - 1; index >= 0; index -= 1) {
-    const modeEntry = modes[index];
-    if (modeEntry === undefined || modeEntry.count === 0 || modeEntry.suspended) continue;
+  for (const modeEntry of [...owner.modes.values()].toReversed()) {
+    if (modeEntry.count === 0 || modeEntry.suspended) continue;
     const entries = entriesFor(owner, modeEntry);
-    for (const entry of entries) {
-      if (entry.count > 0) entry.state = "restoring";
-    }
+    beginRestoring(entries);
     try {
-      restoreModeSyncPhysical(owner, modeEntry);
+      setModeSync(owner, modeEntry.mode, modeEntry.priorState === "enabled");
       modeEntry.suspended = true;
-      for (let entryIndex = entries.length - 1; entryIndex >= 0; entryIndex -= 1) {
-        const entry = entries[entryIndex];
-        if (entry === undefined || entry.count === 0) continue;
-        entry.suspended = true;
-        entry.state = "released";
-        restored.push(record(entry));
-      }
+      markSuspended(entries, restored);
     } catch (cause: unknown) {
       for (const entry of entries) {
         if (entry.count > 0) entry.state = "acquired";
@@ -96,7 +134,7 @@ function suspendExclusiveSync(owner: ModeLeaseOwnership): ModeRestoreReport {
   }
   owner.suspended = hasSuspendedLeases(owner);
   owner.epoch += 1n;
-  return Object.freeze({ restored: Object.freeze(restored), errors: Object.freeze(errors) });
+  return report(restored, errors);
 }
 
 export function resume(owner: ModeLeaseOwnership): Promise<ModeRestoreReport> {
@@ -113,24 +151,17 @@ export function resumeSync(owner: ModeLeaseOwnership): ModeRestoreReport {
 }
 
 export async function resumeExclusive(owner: ModeLeaseOwnership): Promise<ModeRestoreReport> {
-  if (!hasSuspendedLeases(owner)) return Object.freeze({ restored: [], errors: [] });
+  if (!hasSuspendedLeases(owner)) return report([], []);
   const restored: ModeLeaseRecord[] = [];
   const errors: ModeLeaseError[] = [];
   for (const modeEntry of owner.modes.values()) {
     if (modeEntry.count === 0 || !modeEntry.suspended) continue;
     const entries = entriesFor(owner, modeEntry);
-    for (const entry of entries) {
-      if (entry.count > 0) entry.state = "restoring";
-    }
+    beginRestoring(entries);
     try {
       await setMode(owner, modeEntry.mode, true);
       modeEntry.suspended = false;
-      for (const entry of entries) {
-        if (entry.count === 0) continue;
-        entry.suspended = false;
-        entry.state = "acquired";
-        restored.push(record(entry));
-      }
+      markResumed(entries, restored);
     } catch (cause: unknown) {
       for (const entry of entries) {
         if (entry.count > 0) {
@@ -143,28 +174,21 @@ export async function resumeExclusive(owner: ModeLeaseOwnership): Promise<ModeRe
   }
   owner.suspended = hasSuspendedLeases(owner);
   owner.epoch += 1n;
-  return Object.freeze({ restored: Object.freeze(restored), errors: Object.freeze(errors) });
+  return report(restored, errors);
 }
 
 export function resumeExclusiveSync(owner: ModeLeaseOwnership): ModeRestoreReport {
-  if (!hasSuspendedLeases(owner)) return Object.freeze({ restored: [], errors: [] });
+  if (!hasSuspendedLeases(owner)) return report([], []);
   const restored: ModeLeaseRecord[] = [];
   const errors: ModeLeaseError[] = [];
   for (const modeEntry of owner.modes.values()) {
     if (modeEntry.count === 0 || !modeEntry.suspended) continue;
     const entries = entriesFor(owner, modeEntry);
-    for (const entry of entries) {
-      if (entry.count > 0) entry.state = "restoring";
-    }
+    beginRestoring(entries);
     try {
       setModeSync(owner, modeEntry.mode, true);
       modeEntry.suspended = false;
-      for (const entry of entries) {
-        if (entry.count === 0) continue;
-        entry.suspended = false;
-        entry.state = "acquired";
-        restored.push(record(entry));
-      }
+      markResumed(entries, restored);
     } catch (cause: unknown) {
       for (const entry of entries) {
         if (entry.count > 0) {
@@ -177,7 +201,7 @@ export function resumeExclusiveSync(owner: ModeLeaseOwnership): ModeRestoreRepor
   }
   owner.suspended = hasSuspendedLeases(owner);
   owner.epoch += 1n;
-  return Object.freeze({ restored: Object.freeze(restored), errors: Object.freeze(errors) });
+  return report(restored, errors);
 }
 
 export function restoreAll(owner: ModeLeaseOwnership): Promise<ModeRestoreReport> {
@@ -185,138 +209,90 @@ export function restoreAll(owner: ModeLeaseOwnership): Promise<ModeRestoreReport
 }
 
 export function restoreModeSync(owner: ModeLeaseOwnership, mode: TerminalMode): ModeRestoreReport {
-  if (owner.closed) return Object.freeze({ restored: [], errors: [] });
+  if (owner.closed) return report([], []);
   assertSynchronous(owner);
-  return restoreModeExclusiveSync(owner, mode);
+  const modeEntry = owner.modes.get(mode);
+  if (modeEntry === undefined) return report([], []);
+  const result = restoreModeEntrySync(owner, modeEntry);
+  owner.suspended = hasSuspendedLeases(owner);
+  if (result.restored.length > 0) owner.epoch += 1n;
+  pruneReleased(owner);
+  return result;
 }
 
 export function closeSync(owner: ModeLeaseOwnership): ModeRestoreReport {
-  if (owner.closed) return Object.freeze({ restored: [], errors: [] });
+  if (owner.closed) return report([], []);
   assertSynchronous(owner);
   owner.closing = true;
-  const report = restoreAllSync(owner);
-  if (report.errors.length === 0) owner.closed = true;
-  return report;
+  const result = restoreAllSync(owner);
+  if (result.errors.length === 0) owner.closed = true;
+  return result;
 }
 
 function restoreAllSync(owner: ModeLeaseOwnership): ModeRestoreReport {
   const restored: ModeLeaseRecord[] = [];
   const errors: ModeLeaseError[] = [];
-  const modes = [...owner.modes.values()];
-  for (let index = modes.length - 1; index >= 0; index -= 1) {
-    const modeEntry = modes[index];
-    if (modeEntry === undefined) continue;
-    const report = restoreModeEntrySync(owner, modeEntry, "restore");
-    restored.push(...report.restored);
-    errors.push(...report.errors);
+  for (const modeEntry of [...owner.modes.values()].toReversed()) {
+    const result = restoreModeEntrySync(owner, modeEntry);
+    restored.push(...result.restored);
+    errors.push(...result.errors);
   }
   owner.suspended = hasSuspendedLeases(owner);
   if (restored.length > 0) owner.epoch += 1n;
   pruneReleased(owner);
-  return Object.freeze({ restored: Object.freeze(restored), errors: Object.freeze(errors) });
+  return report(restored, errors);
 }
 
-function restoreModeExclusiveSync(
-  owner: ModeLeaseOwnership,
-  mode: TerminalMode,
-): ModeRestoreReport {
-  const modeEntry = owner.modes.get(mode);
-  if (modeEntry === undefined) return Object.freeze({ restored: [], errors: [] });
-  const report = restoreModeEntrySync(owner, modeEntry, "restore");
-  owner.suspended = hasSuspendedLeases(owner);
-  if (report.restored.length > 0) owner.epoch += 1n;
-  pruneReleased(owner);
-  return report;
-}
-
-function restoreModeEntrySync(
-  owner: ModeLeaseOwnership,
-  modeEntry: ModeEntry,
-  operation: "restore",
-): ModeRestoreReport {
+function restoreModeEntrySync(owner: ModeLeaseOwnership, modeEntry: ModeEntry): ModeRestoreReport {
   const entries = entriesFor(owner, modeEntry);
-  const needsRestore = modeEntry.count > 0 || entries.some((entry) => entry.state === "restoring");
-  if (!needsRestore) return Object.freeze({ restored: [], errors: [] });
-  for (const entry of entries) {
-    if (entry.count > 0 || entry.state === "restoring") entry.state = "restoring";
-  }
+  if (!needsRestore(modeEntry, entries)) return report([], []);
+  beginFullRestore(entries);
   try {
-    if (!modeEntry.suspended) restoreModeSyncPhysical(owner, modeEntry);
-    modeEntry.count = 0;
-    modeEntry.suspended = false;
+    if (!modeEntry.suspended)
+      setModeSync(owner, modeEntry.mode, modeEntry.priorState === "enabled");
     const restored: ModeLeaseRecord[] = [];
-    for (let index = entries.length - 1; index >= 0; index -= 1) {
-      const entry = entries[index];
-      if (entry === undefined) continue;
-      entry.count = 0;
-      entry.suspended = false;
-      entry.state = "released";
-      restored.push(record(entry));
-    }
-    return Object.freeze({ restored: Object.freeze(restored), errors: [] });
+    markRestored(modeEntry, entries, restored);
+    return report(restored, []);
   } catch (cause: unknown) {
-    for (const entry of entries) {
-      if (entry.count > 0 || entry.state === "restoring") entry.state = "restoring";
-    }
-    return Object.freeze({
-      restored: [],
-      errors: Object.freeze([toModeError(cause, operation, modeEntry.mode)]),
-    });
+    beginFullRestore(entries);
+    return report([], [toModeError(cause, "restore", modeEntry.mode)]);
   }
 }
 
 async function restoreAllExclusive(owner: ModeLeaseOwnership): Promise<ModeRestoreReport> {
   const restored: ModeLeaseRecord[] = [];
   const errors: ModeLeaseError[] = [];
-  const modes = [...owner.modes.values()];
-  for (let index = modes.length - 1; index >= 0; index -= 1) {
-    const modeEntry = modes[index];
-    if (modeEntry === undefined) continue;
+  for (const modeEntry of [...owner.modes.values()].toReversed()) {
     const entries = entriesFor(owner, modeEntry);
-    const needsRestore =
-      modeEntry.count > 0 || entries.some((entry) => entry.state === "restoring");
-    if (!needsRestore) continue;
-    for (const entry of entries) {
-      if (entry.count > 0 || entry.state === "restoring") entry.state = "restoring";
-    }
+    if (!needsRestore(modeEntry, entries)) continue;
+    beginFullRestore(entries);
     try {
       await restoreMode(owner, modeEntry);
-      modeEntry.count = 0;
-      modeEntry.suspended = false;
-      for (let entryIndex = entries.length - 1; entryIndex >= 0; entryIndex -= 1) {
-        const entry = entries[entryIndex];
-        if (entry === undefined) continue;
-        entry.count = 0;
-        entry.suspended = false;
-        entry.state = "released";
-        restored.push(record(entry));
-      }
+      markRestored(modeEntry, entries, restored);
     } catch (cause: unknown) {
-      for (const entry of entries) {
-        if (entry.count > 0 || entry.state === "restoring") entry.state = "restoring";
-      }
+      beginFullRestore(entries);
       errors.push(toModeError(cause, "restore", modeEntry.mode));
     }
   }
   owner.suspended = hasSuspendedLeases(owner);
   if (restored.length > 0) owner.epoch += 1n;
   pruneReleased(owner);
-  return Object.freeze({ restored: Object.freeze(restored), errors: Object.freeze(errors) });
+  return report(restored, errors);
 }
 
 export function close(owner: ModeLeaseOwnership): Promise<ModeRestoreReport> {
   if (owner.closeOperation !== null) return owner.closeOperation;
   owner.closing = true;
   const operation = enqueue(owner, async () => {
-    if (owner.closed) return Object.freeze({ restored: [], errors: [] });
-    const report = await restoreAllExclusive(owner);
-    if (report.errors.length === 0) owner.closed = true;
-    return report;
+    if (owner.closed) return report([], []);
+    const result = await restoreAllExclusive(owner);
+    if (result.errors.length === 0) owner.closed = true;
+    return result;
   });
   owner.closeOperation = operation;
   void operation.then(
-    (report) => {
-      if (owner.closeOperation === operation && report.errors.length > 0) {
+    (result) => {
+      if (owner.closeOperation === operation && result.errors.length > 0) {
         owner.closeOperation = null;
       }
       return undefined;
@@ -329,12 +305,27 @@ export function close(owner: ModeLeaseOwnership): Promise<ModeRestoreReport> {
   return operation;
 }
 
-export async function restoreMode(owner: ModeLeaseOwnership, modeEntry: ModeEntry): Promise<void> {
-  if (modeEntry.priorState === "enabled") {
-    await setMode(owner, modeEntry.mode, true);
-    return;
-  }
-  await setMode(owner, modeEntry.mode, false);
+export function restoreMode(owner: ModeLeaseOwnership, modeEntry: ModeEntry): Promise<void> {
+  return setMode(owner, modeEntry.mode, modeEntry.priorState === "enabled");
+}
+
+function normalizedModeState(state: unknown): ModePriorState {
+  if (state === "disabled" || state === "enabled" || state === "unknown") return state;
+  throw new ModeLeaseError(
+    "SYTUI_MODE_CONTROLLER_FAILURE",
+    "disabled, enabled, or unknown mode state",
+    String(state),
+    "return a normalized mode state",
+  );
+}
+
+function asyncControllerError(mode: TerminalMode): ModeLeaseError {
+  return new ModeLeaseError(
+    "SYTUI_MODE_CONTROLLER_FAILURE",
+    "a synchronous mode controller",
+    `${mode} controller returned a promise`,
+    "use acquire() for asynchronous mode controllers",
+  );
 }
 
 export async function readMode(
@@ -342,14 +333,7 @@ export async function readMode(
   mode: TerminalMode,
 ): Promise<ModePriorState> {
   try {
-    const state = await owner.controller.read(mode);
-    if (state === "disabled" || state === "enabled" || state === "unknown") return state;
-    throw new ModeLeaseError(
-      "SYTUI_MODE_CONTROLLER_FAILURE",
-      "disabled, enabled, or unknown mode state",
-      String(state),
-      "return a normalized mode state",
-    );
+    return normalizedModeState(await owner.controller.read(mode));
   } catch (cause: unknown) {
     throw toModeError(cause, "read", mode);
   }
@@ -358,21 +342,8 @@ export async function readMode(
 export function readModeSync(owner: ModeLeaseOwnership, mode: TerminalMode): ModePriorState {
   try {
     const state = owner.controller.read(mode);
-    if (isPromiseLike(state)) {
-      throw new ModeLeaseError(
-        "SYTUI_MODE_CONTROLLER_FAILURE",
-        "a synchronous mode controller",
-        `${mode} controller returned a promise`,
-        "use acquire() for asynchronous mode controllers",
-      );
-    }
-    if (state === "disabled" || state === "enabled" || state === "unknown") return state;
-    throw new ModeLeaseError(
-      "SYTUI_MODE_CONTROLLER_FAILURE",
-      "disabled, enabled, or unknown mode state",
-      String(state),
-      "return a normalized mode state",
-    );
+    if (isPromiseLike(state)) throw asyncControllerError(mode);
+    return normalizedModeState(state);
   } catch (cause: unknown) {
     throw toModeError(cause, "read", mode);
   }
@@ -392,24 +363,8 @@ export async function setMode(
 
 export function setModeSync(owner: ModeLeaseOwnership, mode: TerminalMode, enabled: boolean): void {
   try {
-    const result = owner.controller.set(mode, enabled);
-    if (isPromiseLike(result)) {
-      throw new ModeLeaseError(
-        "SYTUI_MODE_CONTROLLER_FAILURE",
-        "a synchronous mode controller",
-        `${mode} controller returned a promise`,
-        "use acquire() for asynchronous mode controllers",
-      );
-    }
+    if (isPromiseLike(owner.controller.set(mode, enabled))) throw asyncControllerError(mode);
   } catch (cause: unknown) {
     throw toModeError(cause, enabled ? "acquire" : "restore", mode);
   }
-}
-
-function restoreModeSyncPhysical(owner: ModeLeaseOwnership, modeEntry: ModeEntry): void {
-  if (modeEntry.priorState === "enabled") {
-    setModeSync(owner, modeEntry.mode, true);
-    return;
-  }
-  setModeSync(owner, modeEntry.mode, false);
 }

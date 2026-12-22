@@ -73,10 +73,8 @@ export function queueNativeFacadeRootCommit(
     return;
   }
 
-  // Prepared roots must become visible to the native reconciler before the
-  // source listener's already-queued scheduler microtask can run. The
-  // corresponding committed phase still updates the public viewport and
-  // retries evidence publication after the renderer releases its lease.
+  // A prepared root must reach the reconciler before the source listener's already-queued
+  // microtask runs; the committed phase then updates the viewport and retries publication.
   if (commit.phase === "prepared") {
     if (commit.epoch <= options.getRootEpoch()) return;
     options.setRootEpoch(commit.epoch);

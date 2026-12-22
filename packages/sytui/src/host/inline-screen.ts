@@ -11,7 +11,6 @@ type NativeInlineSession = Pick<
 /** Screens whose terminal is owned by a native session, which prints on their behalf. */
 const nativeBindings = new WeakMap<InlineScreen, (session: NativeInlineSession) => void>();
 
-/** Route an inline screen's terminal output through the native session that now owns the terminal. */
 export function bindNativeInlineScreen(inline: InlineScreen, session: NativeInlineSession): void {
   nativeBindings.get(inline)?.(session);
 }

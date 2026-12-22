@@ -28,7 +28,7 @@ export type ComposedClassName = string & {
   readonly __sytuiComposedClassName: true;
 };
 
-/** Keep the optional strict utility-token contract finite. */
+/** Only two-variant pairs are enumerated, to keep the union finite. */
 type StyleStateVariantPrefix =
   | "focus"
   | "focus-within"
@@ -63,19 +63,10 @@ export type StyleClassName<
 
 type ThemeRecipeNames<Theme extends StyleTheme> = keyof NonNullable<Theme["recipes"]> & string;
 
-/**
- * Compatibility alias for class-name strings on a literal theme.
- * Runtime compilation remains authoritative for utility and alias validation.
- */
+/** Compatibility alias: runtime compilation, not this type, validates utilities and aliases. */
 export type StyleClassNameForTheme<_Theme extends StyleTheme> = string;
 
-/**
- * Style metadata specialized to a literal theme's vocabulary.
- *
- * Recipe names remain checked at the authoring boundary while utility values
- * stay open for dynamic callers. Runtime compilation remains authoritative for
- * values assembled at runtime.
- */
+/** Checks recipe names against the theme; utility values stay open for dynamic callers. */
 export type UIStyleForTheme<Theme extends StyleTheme> = Omit<UIStyle, "recipe" | "utilities"> & {
   readonly recipe?: ThemeRecipeNames<Theme>;
   readonly utilities?: StyleClassNameForTheme<Theme> | readonly StyleClassNameForTheme<Theme>[];
@@ -140,7 +131,6 @@ export interface UIInteractionStyle {
   readonly pointerEvents?: "auto" | "none";
 }
 
-/** A closed typed patch consumed by the canonical core style compiler. */
 export interface UIStylePatch {
   readonly layout?: UILayoutStyle;
   readonly paint?: UIPaintStyle;
@@ -154,11 +144,7 @@ export type UIStyleErrorCode =
   | "style-unknown-key"
   | "style-unknown-utility";
 
-/**
- * Identifies a rejected style authoring value without widening the style
- * contract.  The fields are safe to show in a development error boundary and
- * retain the core compiler code when the failure came from a utility.
- */
+/** The fields are safe to show in a development error boundary. */
 export class UIStyleInputError extends Error {
   readonly code: UIStyleErrorCode;
   readonly path: string;
@@ -188,11 +174,6 @@ export class UIStyleInputError extends Error {
   }
 }
 
-/**
- * Per-node style authoring. Utility strings are deliberately bounded at the
- * element boundary and are lowered with recipes, variants, and conditions by
- * the core compiler; arbitrary style keys are not part of this contract.
- */
 export interface UIStyle extends UIStylePatch {
   readonly utilities?: string | readonly string[];
   readonly recipe?: string;
@@ -200,11 +181,9 @@ export interface UIStyle extends UIStylePatch {
   readonly conditions?: readonly string[];
 }
 
-/** Optional native-backed styles used while an element enters or exits. */
 export type UILifecycleMotionPhase =
   | UIStyle
   | Readonly<{
-      /** Optional wrapper for callers that keep lifecycle phase styles nested. */
       readonly style: UIStyle;
     }>;
 

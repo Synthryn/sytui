@@ -47,7 +47,6 @@ export interface DateFieldFrameProps extends RenderProps<DateFieldRenderProps> {
   "aria-describedby"?: string | undefined;
 }
 
-/** The behaviour of a field: its own prop, else its `Form`'s, else `"native"` (as every field). */
 export function useValidationBehavior(prop: ValidationBehavior | undefined): ValidationBehavior {
   const form = useContext(FormStateContext);
   return prop ?? form?.validationBehavior ?? "native";

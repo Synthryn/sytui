@@ -23,7 +23,7 @@ export const HeadingContext = createSlotContext<HeadingProps, DirectHandle>();
 
 export const HEADING_CLASS_NAME = "text-foreground font-bold";
 
-/** Type scale by level (F-TYPO-1): level 1 `text-3xl` down to level 6 `text-sm`. */
+/** Type scale by level: level 1 `text-3xl` down to level 6 `text-sm`. */
 const HEADING_SIZE_CLASS = ["text-3xl", "text-2xl", "text-xl", "text-lg", "text-base", "text-sm"];
 
 /** A `heading` role text. */

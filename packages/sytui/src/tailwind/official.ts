@@ -1,10 +1,9 @@
 /**
  * The official Tailwind compiler behind the contract records, in-process or on a worker thread.
- * `tailwindcss` is imported on first use, so loading the package stays cheap (D-16) and a
- * precompiled snapshot never pays for it on the main thread.
+ * `tailwindcss` is imported on first use, so loading the package stays cheap and a precompiled
+ * snapshot never pays for it on the main thread.
  */
 import { MessageChannel, Worker, type MessagePort } from "node:worker_threads";
-import { isRecord } from "../runtime/guards.ts";
 import { startImmediate, type Timer } from "../runtime/timers.ts";
 
 /** The in-process compiler: `build` blocks until the sheet is ready. */
@@ -34,7 +33,6 @@ export function isAsync(official: Official): official is AsyncOfficial {
 }
 
 export async function officialCompiler(source: string): Promise<SyncOfficial> {
-  // Runtime-lazy on purpose: a precompiled snapshot never loads tailwindcss on the main thread.
   const { compile } = await import("tailwindcss");
   return compile(source);
 }
@@ -84,10 +82,6 @@ interface Reply {
   readonly error?: string;
 }
 
-function isReply(value: unknown): value is Reply {
-  return isRecord(value);
-}
-
 interface Waiting {
   readonly resolve: (sheet: BuiltSheet) => void;
   readonly reject: (error: Error) => void;
@@ -118,7 +112,7 @@ class WorkerOfficial implements AsyncOfficial {
       },
       transferList: [port2],
     });
-    this.port.on("message", (message: unknown) => this.onReply(message));
+    this.port.on("message", (reply: Reply) => this.onReply(reply));
     // After the listener: adding it refs the port again, which would keep the process alive.
     this.port.unref();
     this.worker.unref();
@@ -131,8 +125,7 @@ class WorkerOfficial implements AsyncOfficial {
     for (const { reject } of this.waiting.splice(0)) reject(error);
   }
 
-  private onReply(message: unknown): void {
-    if (!isReply(message)) return;
+  private onReply(message: Reply): void {
     if (message.boot === true) {
       this.fail(new Error(`the Tailwind worker failed: ${message.error ?? "unknown"}`));
       return;

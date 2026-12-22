@@ -1,5 +1,4 @@
 import {
-  MAX_CLIPBOARD_BYTES,
   type ClipboardErrorCode,
   type ClipboardOperationOptions,
   type ClipboardReadReceipt,
@@ -10,6 +9,7 @@ import { SytuiAppError as SytuiAppErrorClass, type SytuiAppError } from "./error
 import { safeErrorName } from "./runtime/text.ts";
 import { isRecord } from "./runtime/guards.ts";
 
+const MAX_CLIPBOARD_BYTES = 4_194_304;
 const MAX_PUBLIC_CLIPBOARD_TEXT_LENGTH = 65_536;
 const MAX_PUBLIC_CLIPBOARD_ERROR_TEXT_LENGTH = 256;
 const MAX_PUBLIC_CLIPBOARD_ERROR_ITEMS = 16;
@@ -64,22 +64,15 @@ export function validatePublicClipboardCapability(
     const writeText = candidate.writeText;
     if (readText !== undefined && !isPublicClipboardReadMethod(readText)) return null;
     if (writeText !== undefined && !isPublicClipboardWriteMethod(writeText)) return null;
-    const routeValue = candidate.route;
-    if (routeValue === undefined || routeValue === null) {
-      return {
-        owner: value,
-        ...(readText === undefined ? {} : { readText }),
-        ...(writeText === undefined ? {} : { writeText }),
-      };
-    }
-    const route = normalizePublicClipboardRoute(routeValue);
-    if (route === null) return null;
-    return {
+    const capability = {
       owner: value,
       ...(readText === undefined ? {} : { readText }),
       ...(writeText === undefined ? {} : { writeText }),
-      route,
     };
+    const routeValue = candidate.route;
+    if (routeValue === undefined || routeValue === null) return capability;
+    const route = normalizePublicClipboardRoute(routeValue);
+    return route === null ? null : { ...capability, route };
   } catch {
     // A throwing accessor means the clipboard adapter is not usable.
     return null;

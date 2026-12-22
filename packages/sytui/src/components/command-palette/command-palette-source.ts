@@ -20,7 +20,6 @@ export interface CommandPaletteItem {
   readonly isDisabled?: boolean;
 }
 
-/** What an asynchronous source returns for one query. */
 export type CommandPaletteItems = readonly CommandPaletteItem[];
 
 /** A set of results: a list the palette ranks, or a function the palette asks on each query. */
@@ -61,6 +60,8 @@ export type Loaded =
 const keyOf = (source: CommandPaletteSource, item: CommandPaletteItem): string =>
   `${String(source.id.length)}:${source.id}:${item.id}`;
 
+const HIDDEN_MATCH_PENALTY = 1000;
+
 /** Static items matching `query`, best first; every item in its own order for an empty query. */
 function rankStatic(
   source: CommandPaletteSource,
@@ -82,10 +83,9 @@ function rankStatic(
         positions: label === null ? [] : label.positions,
       },
       // A match only in the hidden words ranks below any match in the label.
-      score: label === null ? hit.score - 1000 : hit.score,
+      score: label === null ? hit.score - HIDDEN_MATCH_PENALTY : hit.score,
     });
   }
-  // `Array.prototype.sort` is stable, so equal scores keep the source's order.
   if (query !== "") ranked.sort((a, b) => b.score - a.score);
   return ranked.map((entry) => entry.result);
 }

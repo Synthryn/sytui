@@ -48,7 +48,6 @@ const TAB_LIST_CLASS_NAMES = {
   vertical: "flex flex-col",
 } as const;
 
-/** The manager as a disabled `TabList` sees it: every tab is disabled and none can be selected. */
 function disabledManager(manager: CollectionSelectionManager): CollectionSelectionManager {
   return new Proxy(manager, {
     get: (target, name) => {
@@ -174,11 +173,7 @@ function TabListView<T extends object>(props: {
   );
 }
 
-/**
- * The tabs of a `Tabs`: static `Tab`s, or `items` with a function child. Tab reaches the
- * selected tab; the arrow keys of the orientation (mirrored in right-to-left) move between tabs
- * and wrap, Home and End jump to the ends. With automatic activation focus selects.
- */
+/** Arrow keys move between tabs and wrap; with automatic activation, focus selects. */
 export function TabList<T extends object = object>(props: TabListProps<T>): ReactElement {
   const tabs = useContext(TabsContext);
   if (tabs === null) throw new Error("A TabList belongs inside Tabs");

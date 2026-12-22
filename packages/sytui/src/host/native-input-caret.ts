@@ -24,59 +24,20 @@ export function nativeInputCaretCandidate(
   const target = optionalTarget(value.target, artifactPath, invalid);
   if (target === null)
     throw invalid("the artifact returned a native caret candidate without a target", artifactPath);
-  const session = canonicalUint64(
-    target.session,
-    "target session",
-    artifactPath,
-    invalid,
-    "native caret",
-  );
-  const node = canonicalUint64(target.node, "target node", artifactPath, invalid, "native caret");
-  const generation = canonicalUint64(
-    target.generation,
-    "target generation",
-    artifactPath,
-    invalid,
-    "native caret",
-  );
+  const canonical = (raw: string, label: string): string =>
+    canonicalUint64(raw, label, artifactPath, invalid, "native caret");
+  const session = canonical(target.session, "target session");
+  const node = canonical(target.node, "target node");
+  const generation = canonical(target.generation, "target generation");
   if (session === "0" || node === "0" || generation === "0")
     throw invalid("the artifact returned an invalid native caret target", artifactPath);
-  const transaction = canonicalUint64(
-    requiredField("transaction"),
-    "transaction",
-    artifactPath,
-    invalid,
-    "native caret",
-  );
+  const transaction = canonical(requiredField("transaction"), "transaction");
   if (transaction === "0")
     throw invalid("the artifact returned an invalid native caret transaction", artifactPath);
-  const sessionGeneration = canonicalUint64(
-    requiredField("sessionGeneration"),
-    "session generation",
-    artifactPath,
-    invalid,
-    "native caret",
-  );
-  const sceneRevision = canonicalUint64(
-    requiredField("sceneRevision"),
-    "scene revision",
-    artifactPath,
-    invalid,
-    "native caret",
-  );
-  const rootEpoch = canonicalUint64(
-    requiredField("rootEpoch"),
-    "root epoch",
-    artifactPath,
-    invalid,
-    "native caret",
-  );
-  const sourceOffsetUtf16 = requiredNumber(
-    { sourceOffsetUtf16: value.sourceOffsetUtf16 },
-    "sourceOffsetUtf16",
-    artifactPath,
-    invalid,
-  );
+  const sessionGeneration = canonical(requiredField("sessionGeneration"), "session generation");
+  const sceneRevision = canonical(requiredField("sceneRevision"), "scene revision");
+  const rootEpoch = canonical(requiredField("rootEpoch"), "root epoch");
+  const sourceOffsetUtf16 = requiredNumber(value, "sourceOffsetUtf16", artifactPath, invalid);
   if (sourceOffsetUtf16 < 0 || sourceOffsetUtf16 > 0xffff_ffff)
     throw invalid("the artifact returned an out-of-range native caret source offset", artifactPath);
   const affinity = value.affinity;

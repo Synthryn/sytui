@@ -23,14 +23,16 @@ import {
   finishDirectInteractionLifecycle,
   finishInteractionLifecycle,
 } from "./interaction-host-lifecycle.ts";
+import { dispatchMouseEvent, dispatchMouseEventAsync } from "./interaction-mouse-dispatch.ts";
 import {
-  dispatchMouseEvent,
-  dispatchMouseEventAsync,
   dispatchPointerCancellation,
   dispatchPointerCancellationAsync,
+} from "./interaction-mouse-capture.ts";
+import {
   hoverOwnerFor,
+  LEGACY_POINTER_ID,
   type MouseDispatchOptions,
-} from "./interaction-mouse.ts";
+} from "./interaction-mouse-model.ts";
 import {
   cancelInteractionComposition,
   synchronizeInteractionRoute,
@@ -55,8 +57,6 @@ import {
 } from "./interaction-wheel.ts";
 import { success, failure } from "../runtime/result.ts";
 
-const LEGACY_POINTER_ID = 0;
-
 export interface InteractionHostOperationsOptions {
   readonly activePointer: () => ActivePointerState | null;
   readonly dispatcher: EventDispatcher;
@@ -74,7 +74,6 @@ export interface InteractionHostOperationsOptions {
   readonly publication: InputInteractionPublicationState;
 }
 
-/** Mutable host operations kept out of the large dispatch coordinator. */
 export class InputInteractionHostOperations {
   readonly #options: InteractionHostOperationsOptions;
   #pendingPointerCancellation: Promise<InteractionResult<PointerOutcome>> | null = null;
@@ -117,7 +116,7 @@ export class InputInteractionHostOperations {
     );
   }
 
-  /** `keepReachablePress`: an application request that leaves a press alone while its target stays reachable. */
+  /** `keepReachablePress` leaves a press alone while its target stays reachable. */
   focusNode(
     nodeId: bigint | null,
     scope?: NativeDispatchScope,

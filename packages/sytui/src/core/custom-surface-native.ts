@@ -7,7 +7,7 @@ import type {
   CustomSurfaceRun,
   CustomSurfaceSemanticContent,
 } from "./custom-surface.ts";
-import { STYLE_ATTRIBUTES } from "./style-validation.ts";
+import { STYLE_ATTRIBUTES } from "./style-validation-constants.ts";
 import type { StyleAttribute } from "./style-types.ts";
 
 interface NativeRecord {
@@ -25,10 +25,6 @@ interface TextBudget {
   textUnits: number;
 }
 
-/**
- * Validate only the semantic descriptor before handing it to the native
- * renderer. Text measurement and visual expansion stay native.
- */
 export function normalizeCustomSurfaceContent(
   content: CustomSurfaceContent,
   limits: Readonly<Required<CustomSurfaceLimits>>,
@@ -204,7 +200,7 @@ function normalizeNativeEntries<Value extends CustomSurfaceCell | CustomSurfaceR
 function forEachNativeArray(
   value: unknown,
   label: string,
-  maximum: number | undefined,
+  maximum: number,
   callback: (value: unknown) => void,
 ): void {
   if (value === undefined) return;
@@ -220,7 +216,7 @@ function forEachNativeArray(
   if (!Number.isSafeInteger(descriptor.value) || descriptor.value < 0) {
     unsafe(`${label} length`, descriptor.value);
   }
-  if (maximum !== undefined && descriptor.value > maximum) {
+  if (descriptor.value > maximum) {
     limit(label, descriptor.value);
   }
   for (let index = 0; index < descriptor.value; index += 1) {

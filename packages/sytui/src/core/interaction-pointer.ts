@@ -33,10 +33,6 @@ const LAYER_RANK: Readonly<Record<VisualLayer, number>> = Object.freeze({
   system: 4,
 });
 
-function visualLayerRank(layer: VisualLayer): number {
-  return LAYER_RANK[layer];
-}
-
 export interface InteractionRect {
   readonly column: number;
   readonly row: number;
@@ -74,21 +70,16 @@ export interface HitTestResult {
   readonly layer: VisualLayer;
 }
 
-/** Optional authoritative hit resolver supplied by a native host. */
 export type HitTestResolver = (
   input: Extract<InteractionInput, { readonly kind: "pointer" | "wheel" }>,
 ) => InteractionResult<HitTestResult | null> | undefined;
 
-function finiteInteger(value: number): boolean {
-  return Number.isFinite(value) && Number.isInteger(value);
-}
-
 function quantizeInteractionRect(rect: InteractionRect): InteractionResult<InteractionRect> {
   if (
-    !finiteInteger(rect.column) ||
-    !finiteInteger(rect.row) ||
-    !finiteInteger(rect.width) ||
-    !finiteInteger(rect.height) ||
+    !Number.isInteger(rect.column) ||
+    !Number.isInteger(rect.row) ||
+    !Number.isInteger(rect.width) ||
+    !Number.isInteger(rect.height) ||
     rect.width < 0 ||
     rect.height < 0
   ) {
@@ -192,11 +183,25 @@ function contains(rect: InteractionRect, column: number, row: number): boolean {
   );
 }
 
+function visibleRegionRect(region: HitRegion): InteractionRect {
+  let rect =
+    region.scrollOffset === undefined
+      ? region.rect
+      : translateRect(region.rect, region.scrollOffset);
+  if (region.clipRect !== null && region.clipRect !== undefined) {
+    rect = intersectRect(rect, region.clipRect);
+  }
+  if (region.ownerSpan !== null && region.ownerSpan !== undefined) {
+    rect = intersectRect(rect, region.ownerSpan);
+  }
+  return rect;
+}
+
 function isHigherHit(
   candidate: { readonly region: HitRegion; readonly visibleRect: InteractionRect },
   current: { readonly region: HitRegion; readonly visibleRect: InteractionRect },
 ): boolean {
-  const layer = visualLayerRank(candidate.region.layer) - visualLayerRank(current.region.layer);
+  const layer = LAYER_RANK[candidate.region.layer] - LAYER_RANK[current.region.layer];
   if (layer !== 0) return layer > 0;
   const order = candidate.region.paintOrder - current.region.paintOrder;
   if (order !== 0) return order > 0;
@@ -251,7 +256,7 @@ function checkHitRegion(region: HitRegion): InteractionResult<HitRegion> {
   }
   if (
     region.scrollOffset !== undefined &&
-    (!finiteInteger(region.scrollOffset.column) || !finiteInteger(region.scrollOffset.row))
+    (!Number.isInteger(region.scrollOffset.column) || !Number.isInteger(region.scrollOffset.row))
   ) {
     return failure(
       errorRecord(
@@ -332,7 +337,7 @@ export class HitTester {
   }
 
   hitTest(column: number, row: number): InteractionResult<HitTestResult | null> {
-    if (!finiteInteger(column) || !finiteInteger(row) || column < 0 || row < 0) {
+    if (!Number.isInteger(column) || !Number.isInteger(row) || column < 0 || row < 0) {
       return failure(
         errorRecord(
           "interaction-hit-test-invalid",
@@ -343,20 +348,10 @@ export class HitTester {
         ),
       );
     }
-    const matches: Array<{ readonly region: HitRegion; readonly visibleRect: InteractionRect }> =
-      [];
+    let selected: { readonly region: HitRegion; readonly visibleRect: InteractionRect } | undefined;
     for (const region of this.#regions) {
       if (!region.visible || region.pointerEvents === "none" || region.disabled === true) continue;
-      const translated =
-        region.scrollOffset === undefined
-          ? region.rect
-          : translateRect(region.rect, region.scrollOffset);
-      let visibleRect =
-        region.clipRect === null || region.clipRect === undefined
-          ? translated
-          : intersectRect(translated, region.clipRect);
-      if (region.ownerSpan !== null && region.ownerSpan !== undefined)
-        visibleRect = intersectRect(visibleRect, region.ownerSpan);
+      const visibleRect = visibleRegionRect(region);
       if (visibleRect.width > 0 && visibleRect.height > 0 && contains(visibleRect, column, row)) {
         if (
           region.roundedMask !== null &&
@@ -365,12 +360,9 @@ export class HitTester {
         ) {
           continue;
         }
-        matches.push({ region, visibleRect });
+        const candidate = { region, visibleRect };
+        if (selected === undefined || isHigherHit(candidate, selected)) selected = candidate;
       }
-    }
-    let selected: { readonly region: HitRegion; readonly visibleRect: InteractionRect } | undefined;
-    for (const candidate of matches) {
-      if (selected === undefined || isHigherHit(candidate, selected)) selected = candidate;
     }
     return success(
       selected === undefined
@@ -397,17 +389,7 @@ export class HitTester {
       ) {
         return false;
       }
-      const translated =
-        region.scrollOffset === undefined
-          ? region.rect
-          : translateRect(region.rect, region.scrollOffset);
-      let visibleRect =
-        region.clipRect === null || region.clipRect === undefined
-          ? translated
-          : intersectRect(translated, region.clipRect);
-      if (region.ownerSpan !== null && region.ownerSpan !== undefined) {
-        visibleRect = intersectRect(visibleRect, region.ownerSpan);
-      }
+      const visibleRect = visibleRegionRect(region);
       return (
         visibleRect.width > 0 &&
         visibleRect.height > 0 &&

@@ -25,5 +25,5 @@ export function omitUndefined(value: object): object {
  */
 export function omitUndefinedFor<T extends object>(value: OmittableUndefined<NoInfer<T>>): T;
 export function omitUndefinedFor(value: object): object {
-  return Object.fromEntries(Object.entries(value).filter(([, entry]) => entry !== undefined));
+  return omitUndefined(value);
 }

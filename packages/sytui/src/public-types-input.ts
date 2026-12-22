@@ -3,22 +3,16 @@ export interface SytuiKeyStroke {
   readonly modifiers?: readonly ("alt" | "control" | "meta" | "shift" | "super")[];
 }
 
-/** A bounded phase carried by a semantic pointer command. */
 export type SytuiPointerPhase = "cancel" | "move" | "press" | "release" | "wheel";
 
-/** Physical source for a normalized pointer sample. */
 export type SytuiPointerDevice = "mouse" | "pen" | "touch" | "trackpad" | "unknown";
 
-/** Contact admission policy carried by a pointer sample. */
 export type SytuiPointerContactPolicy = "multi-contact" | "single-primary";
 
-/** Direction of a terminal wheel sample after host normalization. */
 export type SytuiPointerWheelDirection = "down" | "left" | "right" | "up";
 
-/** Axis or axes represented by a wheel sample. */
 export type SytuiPointerAxis = "both" | "horizontal" | "none" | "vertical";
 
-/** Terminal-native pointer metadata preserved on command invocations. */
 export interface SytuiPointerMetadata {
   readonly phase: SytuiPointerPhase;
   readonly column: number;
@@ -34,13 +28,11 @@ export interface SytuiPointerMetadata {
   readonly isPrimary?: boolean;
   /** Number of simultaneously observed contacts, when known. */
   readonly contactCount?: number;
-  /** Explicit policy for simultaneous contacts. */
   readonly contactPolicy?: SytuiPointerContactPolicy;
   /** Present for wheel commands after facade normalization. */
   readonly axis?: SytuiPointerAxis;
 }
 
-/** Pointer metadata exposed to application action handlers. */
 export interface SytuiActionPointerMetadata {
   readonly phase: SytuiPointerPhase;
   readonly x: number;
@@ -71,7 +63,6 @@ export interface SytuiActionLinkMetadata {
   readonly display: string;
 }
 
-/** Action context delivered by facade-managed semantic action handlers. */
 export interface UIActionContext {
   readonly nodeId: string;
   readonly actionId: string;
@@ -90,7 +81,6 @@ export interface UIActionContext {
   readonly pointer?: SytuiActionPointerMetadata;
 }
 
-/** Lifecycle context supplied to asynchronous interaction and action callbacks. */
 export interface SytuiInteractionContext {
   readonly signal: AbortSignal;
 }
@@ -170,13 +160,10 @@ export interface SytuiInputMouseEvent extends SytuiInputEventBase {
   readonly pointerId?: number;
   /** Whether this is the primary contact in the source stream. */
   readonly isPrimary?: boolean;
-  /** Number of simultaneous contacts observed by the host. */
   readonly contactCount?: number;
-  /** Explicit admission policy for simultaneous contacts. */
   readonly contactPolicy?: SytuiPointerContactPolicy;
 }
 
-/** Fully normalized pointer event delivered by a host bridge. */
 export type SytuiInputPointerEvent = SytuiInputMouseEvent &
   Readonly<{
     readonly device: SytuiPointerDevice;
@@ -224,7 +211,6 @@ export interface SytuiInputErrorEvent extends SytuiInputEventBase {
   readonly remedy: string;
 }
 
-/** Lossless, discriminated input events accepted by the facade. */
 export type SytuiInputEvent =
   | SytuiInputKeyEvent
   | SytuiInputTextEvent

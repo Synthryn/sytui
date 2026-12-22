@@ -26,11 +26,7 @@ export class StdioInputLifecycle {
 
   release(): void {
     if (this.#released) return;
-    if (!this.#started && (this.#ownership !== "owned" || this.#wasPaused !== true)) {
-      this.#released = true;
-      return;
-    }
-    this.#input.pause();
+    if (this.#started) this.#input.pause();
     this.#released = true;
   }
 }
@@ -38,10 +34,8 @@ export class StdioInputLifecycle {
 function readInputPaused(input: StdioInputStream): boolean | null {
   try {
     return typeof input.isPaused === "function" ? input.isPaused() : null;
-  } catch (cause: unknown) {
-    // An embedding stream may expose a throwing accessor; keep borrowed flow
-    // untouched when its initial state cannot be observed.
-    if (cause instanceof Error) return null;
+  } catch {
+    // A throwing accessor leaves a borrowed stream's flow untouched.
     return null;
   }
 }

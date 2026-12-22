@@ -61,7 +61,6 @@ export interface TerminalFrameRenderContext {
 /** The minimal source contract needed to connect a state store to a terminal app. */
 export interface TerminalFrameSource<State, Root> {
   getSnapshot(): State;
-  /** Existing one-argument sources remain valid; hosts supply the context. */
   render(state: State, context?: TerminalFrameRenderContext): Root;
   subscribe(listener: () => void): () => void;
   /** Wait for deferred source invalidations to notify the facade. */
@@ -92,21 +91,13 @@ export interface TerminalAppFacadeOptions<State, Root> extends Omit<TerminalAppO
   readonly beforeSourceCleanup?: () => void | Promise<void>;
 }
 
-/**
- * Build the default interaction graph while allowing a facade to install
- * application callbacks without exposing registry construction to consumers.
- * The optional viewport is seeded before the first render; resize events still
- * come from the owning terminal host afterward.
- */
+/** Default interaction graph, with the viewport seeded before the first render. */
 export function createFacadeInteractionHost(
   /** `undefined` clears an inherited callback. */
   options: {
     [K in keyof InputInteractionHostOptions]?: InputInteractionHostOptions[K] | undefined;
   } = {},
-  viewport: Readonly<{ readonly columns: number; readonly rows: number }> = {
-    columns: 80,
-    rows: 24,
-  },
+  viewport: Readonly<{ readonly columns: number; readonly rows: number }> = DEFAULT_SOURCE_VIEWPORT,
   routeGeneration = "1",
 ): InputInteractionHost {
   const interaction = new InputInteractionHost({
@@ -157,11 +148,7 @@ export function createFacadeInteractionHost(
   return interaction;
 }
 
-/**
- * Owns the bridge between an application source and a TerminalApp. The source
- * remains owned by the caller; facade cleanup removes its listener and invokes
- * the optional source disposer exactly once.
- */
+/** Connects an application source to a TerminalApp; cleanup unsubscribes and disposes it once. */
 export class TerminalAppFacade<State, Root> {
   readonly #app: TerminalApp;
   readonly #source: TerminalFrameSource<State, Root>;
@@ -213,12 +200,10 @@ export class TerminalAppFacade<State, Root> {
     this.#app.setBeforeHostClose(callback);
   }
 
-  /** @internal */
   get layout(): LayoutHeight {
     return this.#app.layout;
   }
 
-  /** @internal */
   setBeforeFirstRender(callback: () => void): void {
     if (this.#app.snapshot.state !== "new" || this.#beforeFirstRender !== undefined) {
       throw new TerminalAppError(
@@ -231,14 +216,12 @@ export class TerminalAppFacade<State, Root> {
     this.#beforeFirstRender = callback;
   }
 
-  /** @internal */
   runBeforeFirstRender(): void {
     const callback = this.#beforeFirstRender;
     this.#beforeFirstRender = undefined;
     callback?.();
   }
 
-  /** @internal */
   setBeforeRender(callback: () => void): void {
     if (this.#app.snapshot.state !== "new" || this.#beforeRender !== undefined) {
       throw new TerminalAppError(
@@ -251,7 +234,6 @@ export class TerminalAppFacade<State, Root> {
     this.#beforeRender = callback;
   }
 
-  /** @internal */
   runBeforeRender(): void {
     this.#pending = false;
     this.#beforeRender?.();
@@ -458,11 +440,10 @@ export class TerminalAppFacade<State, Root> {
   private async combineWithCleanup(cause: unknown): Promise<unknown> {
     const cleanup = await this.cleanupSource();
     if (cleanup.kind === "success") return cause;
-    const combined = new AggregateError(
+    return new AggregateError(
       [cause, cleanup.cause],
       "SyTUI terminal app and source cleanup failed",
     );
-    return combined;
   }
 
   private cleanupSource(): Promise<CleanupOutcome> {
@@ -525,8 +506,6 @@ export function createTerminalAppFacade<State, Root>(
   const { source, renderRoot, ...appOptions } = options;
   const styleEnvironment = resolveStyleEnvironment(options);
   const styleEnvironmentState = { value: styleEnvironment };
-  const beforeFirstRender = { callback: (): void => undefined };
-  const beforeRender = { callback: (): void => undefined };
   let textWrap: TextWrapProvider | undefined;
   let textWrapLoaded = false;
   let markup: MarkupProvider | undefined;
@@ -534,8 +513,9 @@ export function createTerminalAppFacade<State, Root>(
   const app = createTerminalApp({
     ...appOptions,
     render: (context) => {
-      beforeFirstRender.callback();
-      beforeRender.callback();
+      // The first render happens after `start`, when `facade` is assigned.
+      facade.runBeforeFirstRender();
+      facade.runBeforeRender();
       if (!textWrapLoaded) {
         textWrap = loadNativeTextWrap();
         markup = loadNativeMarkup();
@@ -564,7 +544,7 @@ export function createTerminalAppFacade<State, Root>(
       return renderRoot(source.render(source.getSnapshot(), sourceContext), context);
     },
   });
-  const facade = new TerminalAppFacade(
+  const facade: TerminalAppFacade<State, Root> = new TerminalAppFacade(
     app,
     source,
     styleEnvironment,
@@ -579,8 +559,6 @@ export function createTerminalAppFacade<State, Root>(
         witness,
       ),
   );
-  beforeFirstRender.callback = () => facade.runBeforeFirstRender();
-  beforeRender.callback = () => facade.runBeforeRender();
   return facade;
 }
 

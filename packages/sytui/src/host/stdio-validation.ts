@@ -23,7 +23,6 @@ import type {
 } from "./stdio.ts";
 import type { StdioTerminalMode } from "./stdio-mode.ts";
 
-/** Values derived once from the caller-owned stdio boundary. */
 export interface StdioTerminalConfiguration {
   readonly clock: NodeHostClock | undefined;
   readonly dimensions: TerminalDimensions;

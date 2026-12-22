@@ -38,9 +38,7 @@ import { TagGroupContext, type TagGroupValue } from "./tag-group.ts";
 import { TAG_CLASS_NAME, type TagProps } from "./tag.ts";
 
 export interface TagListRenderProps extends RenderValues {
-  /** The list has no tags. */
   isEmpty: boolean;
-  /** Focus is on one of the tags. */
   isFocused: boolean;
   isFocusWithin: boolean;
 }
@@ -52,10 +50,8 @@ export interface TagListProps<T = object> extends CollectionSourceProps<T> {
   style?: StyleProp<TagListRenderProps>;
 }
 
-/** The tags wrap onto further lines; right-to-left mirrors each line. */
 const TAG_LIST_CLASS_NAME = "flex flex-row flex-wrap gap-1";
 
-/** The cell holding a tag's content. */
 const TAG_CELL_CLASS_NAME = "flex flex-row items-center self-stretch gap-1";
 
 const tagString = defineStrings<"remove">({
@@ -244,11 +240,7 @@ function OwnedTagList<T>(props: { props: TagListProps<T>; group: TagGroupValue }
   return createElement(TagListView<T>, { props: props.props, state, group: props.group });
 }
 
-/**
- * The tags of a `TagGroup`: static `Tag`s, or `items` with a function child. Tab reaches one
- * tag; the arrow keys move between tags (Up and Down by visual line), Backspace and Delete
- * remove the focused (or every selected) tag when the group has `onRemove`.
- */
+/** Arrow keys move between tags; Backspace and Delete remove them when the group has `onRemove`. */
 export function TagList<T = object>(props: TagListProps<T>): ReactElement {
   const group = useContext(TagGroupContext);
   if (group === null) throw new Error("A TagList belongs inside a TagGroup");

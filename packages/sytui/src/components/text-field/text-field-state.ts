@@ -39,7 +39,6 @@ export interface TextFieldState {
   readonly isInvalid: boolean;
   readonly validationErrors: readonly string[];
   readonly form: FormStateValue | null;
-  /** Commits a pending (edited) value's validation when the user leaves or confirms the field. */
   readonly commit: () => void;
   readonly onBlur: (event: StateEvent) => void;
   /** Submits the enclosing form on a plain Enter; true when it handled the key. */
@@ -47,10 +46,8 @@ export interface TextFieldState {
 }
 
 /**
- * Value, validation and form registration of one text field. The value is controlled or
- * uncontrolled (`useControlledState`); validation is React Stately's `useFormValidationState`.
- * `"native"` validation (the default) keeps an error back until the edited value is committed
- * (blur, Enter) or the form submits; `"aria"` shows it as the value changes.
+ * `"native"` validation (the default) holds an error back until the edited value is committed
+ * (blur, Enter) or submitted; `"aria"` shows it as the value changes.
  */
 export function useTextFieldState(props: TextFieldStateProps): TextFieldState {
   const form = useContext(FormStateContext);
@@ -78,7 +75,6 @@ export function useTextFieldState(props: TextFieldStateProps): TextFieldState {
     dirty.current = true;
     setValue(next);
   });
-  const onBlur = useEvent((): void => commit());
   const submitOnEnter = useEvent((event: KeyboardEvent): boolean => {
     if (event.key !== "Enter" || event.modifiers.length > 0 || event.defaultPrevented) return false;
     if (props.isDisabled === true) return false;
@@ -109,7 +105,7 @@ export function useTextFieldState(props: TextFieldStateProps): TextFieldState {
     validationErrors: validation.displayValidation.validationErrors,
     form,
     commit,
-    onBlur,
-    submitOnEnter: (event) => submitOnEnter(event),
+    onBlur: commit,
+    submitOnEnter,
   };
 }

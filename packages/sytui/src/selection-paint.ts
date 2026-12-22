@@ -1,3 +1,4 @@
+import { isCanonicalUint64 } from "./runtime/guards.ts";
 import { observeRejection } from "./runtime/promise-observation.ts";
 import { NativeInputIdleError } from "./host/native-input-publication-private.ts";
 import { SelectionPaintCustody, type PaintOwner } from "./native-facade-paint-custody.ts";
@@ -69,7 +70,7 @@ export class NativeSelectionPaintTicket {
   readonly #baseline: NativeCommitEvidence;
   readonly #host: NonNullable<NativeFacadeRuntime<unknown>["selectionPaintHost"]>;
   readonly #retireNative: (cause: unknown) => Promise<void>;
-  readonly #job = createSelectionPaintJob();
+  readonly #job = Promise.withResolvers<void>();
   #attempt: RenderPublicationAttempt | null = null;
   #lease: InputInteractionPublicationLease | null = null;
   #reservation: Reservation | null = null;
@@ -505,8 +506,7 @@ export class SelectionPaintCoordinator<State> {
       const baseline = runtime.lastNativeCommit;
       if (baseline?.nativeFrame === undefined)
         throw new Error("native selection paint baseline is unavailable");
-      // The paint is compared against the baseline tables. Read here they stay readable for
-      // the comparison; already dropped, this paint has nothing to compare against.
+      // The paint is compared against the baseline tables; once dropped there is nothing to compare.
       if (retainedNativeFrame(baseline.nativeFrame) === null) continue;
       const ticket = new NativeSelectionPaintTicket(
         requested.owner.accepted.fact.context,
@@ -629,20 +629,7 @@ export function createSelectionInputRelay(): Readonly<{
 }
 
 function paintTransaction(value: string): bigint {
-  if (
-    value.length > 20 ||
-    !/^[1-9][0-9]*$/u.test(value) ||
-    BigInt(value) > 18_446_744_073_709_551_615n
-  )
+  if (value === "0" || !isCanonicalUint64(value))
     throw new Error("native paint transaction must be a canonical positive uint64");
   return BigInt(value);
-}
-
-function createSelectionPaintJob(): Readonly<{
-  readonly promise: Promise<void>;
-  readonly resolve: () => void;
-  readonly reject: (cause: unknown) => void;
-}> {
-  const { promise, resolve, reject } = Promise.withResolvers<void>();
-  return Object.freeze({ promise, resolve, reject });
 }

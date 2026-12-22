@@ -9,7 +9,7 @@ import {
   NativeInputRouteCancellation,
   nativeRecordHitTest,
 } from "./native-input-private.ts";
-import { cloneNativeSnapshotWithSize } from "./native-recovery-snapshot.ts";
+import { cloneNativeSnapshotWithSize, isBoundedInteger } from "./native-recovery-snapshot.ts";
 import { isRecord, isNonEmptyString } from "../runtime/guards.ts";
 
 export interface NativeInputPublicationWatermark {
@@ -44,7 +44,7 @@ export interface NativeRecoveryInputBatchSegment {
   readonly cancellation: NativeInputRouteCancellation;
 }
 
-// Bound cancellation-token and segment-group bookkeeping outside snapshots.
+// Cancellation token and group bookkeeping that the snapshot sizes do not count.
 export const NATIVE_INPUT_ROUTE_TOKEN_BYTES = 64;
 
 const MAX_NATIVE_INPUT_WATERMARK = (1n << 64n) - 1n;
@@ -102,13 +102,7 @@ export function nativeInputBatchSegments(
     let end = start + 1;
     while (end < batch.events.length) {
       const admission = admissions[end];
-      if (
-        admission === undefined ||
-        admission.transaction !== first.transaction ||
-        admission.sceneRevision !== first.sceneRevision ||
-        admission.rootEpoch !== first.rootEpoch
-      )
-        break;
+      if (admission === undefined || !samePublication(admission, first)) break;
       end += 1;
     }
     segments.push(
@@ -199,13 +193,7 @@ export function nativeInputRecordSegments(
     let end = start + 1;
     while (end < records.length) {
       const admission = admissions[end];
-      if (
-        admission === undefined ||
-        admission.transaction !== first.transaction ||
-        admission.sceneRevision !== first.sceneRevision ||
-        admission.rootEpoch !== first.rootEpoch
-      )
-        break;
+      if (admission === undefined || !samePublication(admission, first)) break;
       end += 1;
     }
     segments.push(
@@ -242,15 +230,16 @@ function nativeInputPublicationWatermark(
   const sceneRevision = parseNativeInputWatermark(first.sceneRevision);
   const rootEpoch = parseNativeInputWatermark(first.rootEpoch);
   if (transaction === null || sceneRevision === null || rootEpoch === null) return null;
-  for (const admission of admissions ?? []) {
-    if (
-      admission.transaction !== first.transaction ||
-      admission.sceneRevision !== first.sceneRevision ||
-      admission.rootEpoch !== first.rootEpoch
-    )
-      return null;
-  }
+  if (admissions?.some((admission) => !samePublication(admission, first))) return null;
   return Object.freeze({ transaction, sceneRevision, rootEpoch });
+}
+
+function samePublication(left: NativeInputAdmission, right: NativeInputAdmission): boolean {
+  return (
+    left.transaction === right.transaction &&
+    left.sceneRevision === right.sceneRevision &&
+    left.rootEpoch === right.rootEpoch
+  );
 }
 
 export function nativeInputPublicationPending(
@@ -289,7 +278,7 @@ function isSemanticEventBatch(value: unknown): value is SemanticEventBatch {
 function isSemanticEvent(value: unknown): boolean {
   return (
     isRecord(value) &&
-    isBigInt(value.sequence) &&
+    typeof value.sequence === "bigint" &&
     (value.kind === "key" ||
       value.kind === "pointer" ||
       value.kind === "resize" ||
@@ -336,14 +325,4 @@ function isNativeInputAdmission(value: unknown): value is NativeInputAdmission {
 function isInputEvent(value: unknown): boolean {
   if (!isRecord(value) || typeof value.type !== "string") return false;
   return isNonEmptyString(value.routeGeneration);
-}
-
-function isBigInt(value: unknown): value is bigint {
-  return typeof value === "bigint";
-}
-
-function isBoundedInteger(value: unknown, minimum: number, maximum: number): value is number {
-  return (
-    typeof value === "number" && Number.isSafeInteger(value) && value >= minimum && value <= maximum
-  );
 }

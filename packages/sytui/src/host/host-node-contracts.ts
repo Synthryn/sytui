@@ -8,7 +8,8 @@ import type {
   PlatformRouteConfiguration,
   PlatformTeardownPlan,
 } from "./platform-adapter.ts";
-import type { ProbeBroker, ProbeBrokerSnapshot } from "./probe.ts";
+import type { ProbeBroker } from "./probe-broker.ts";
+import type { ProbeBrokerSnapshot } from "./probe-contracts.ts";
 import type { SessionOutputReceipt, TerminalSession, TerminalSessionSnapshot } from "./session.ts";
 
 export const MAX_TEARDOWN_TIMEOUT_MS = 5_000;
@@ -207,13 +208,7 @@ export class NodeTerminalHostError extends Error {
   readonly received: string;
   readonly remedy: string;
 
-  constructor(
-    code: NodeTerminalHostErrorCode,
-    _expected: string,
-    _received: string,
-    _remedy: string,
-    options?: ErrorOptions,
-  ) {
+  constructor(code: NodeTerminalHostErrorCode, options?: ErrorOptions) {
     const summary = HOST_ERROR_SUMMARIES[code];
     super(`${code}: ${summary.received}`, options);
     this.name = "NodeTerminalHostError";

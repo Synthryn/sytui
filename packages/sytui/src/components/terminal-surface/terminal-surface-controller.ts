@@ -22,21 +22,7 @@ import {
 const DEFAULT_COLUMNS = 80;
 const DEFAULT_ROWS = 24;
 
-export type {
-  TerminalSurfaceControllerOptions,
-  TerminalSurfaceFrame,
-  TerminalSurfaceSelection,
-  TerminalSurfaceSize,
-  TerminalSurfaceSnapshot,
-  TerminalSurfaceState,
-  TerminalSurfaceViewport,
-} from "./terminal-surface-types.ts";
-
-/**
- * Headless state for a child terminal presentation. It delegates input,
- * resize, copy, and cleanup to caller-owned boundaries; it never parses ANSI,
- * starts a process, owns a PTY, or emits parent-terminal protocol bytes.
- */
+/** Headless state for a child terminal. Input, resize, copy and cleanup are the caller's callbacks. */
 export class TerminalSurfaceController {
   readonly #onInput: ((bytes: Uint8Array) => void) | undefined;
   readonly #onResize: ((size: TerminalSurfaceSize) => void) | undefined;
@@ -96,7 +82,6 @@ export class TerminalSurfaceController {
     });
   }
 
-  /** Replace the current child frame without changing child-owned semantics. */
   replaceFrame(frame: TerminalSurfaceFrame | null): TerminalSurfaceSnapshot {
     this.assertOpen();
     if (this.#state !== "running" && this.#state !== "loading") {
@@ -190,7 +175,6 @@ export class TerminalSurfaceController {
     );
   }
 
-  /** Forward opaque child input only while this surface owns focus. */
   input(input: string | Uint8Array): number {
     this.assertOpen();
     if (this.#state !== "running")
@@ -207,7 +191,6 @@ export class TerminalSurfaceController {
     return bytes.byteLength;
   }
 
-  /** Delegate the authoritative dimensions to the child PTY/model owner. */
   resize(columns: number, rows: number): TerminalSurfaceSnapshot {
     this.assertOpen();
     if (this.#state !== "running") {
@@ -229,7 +212,6 @@ export class TerminalSurfaceController {
     return this.snapshot;
   }
 
-  /** Return bounded selected text; the child owner may provide exact copy semantics. */
   copy(): string {
     this.assertOpen();
     const selection = this.#selection;
@@ -274,7 +256,7 @@ export class TerminalSurfaceController {
     return this.snapshot;
   }
 
-  /** Release focus/capture and all child presentation state, retaining failures for retry. */
+  /** A failed cleanup stays pending, so a later call retries it. */
   unmount(): TerminalSurfaceSnapshot {
     if (this.#cleaned) return this.snapshot;
     this.#cleaned = true;

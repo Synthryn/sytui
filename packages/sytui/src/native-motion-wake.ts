@@ -2,20 +2,14 @@ import { startTimer, type Timer } from "./runtime/timers.ts";
 import type { NativeAppliedCommit } from "./host/index.ts";
 
 /**
- * Native evaluates transitions and animations; the next frame is scheduled only while the last
- * applied commit reports a wake delay, so an idle session schedules nothing. A timer that fires
- * after disposal does nothing and is unref'd, so it never keeps the process alive.
- *
- * The reported delay is relative to the previous frame, but the commit that reports it lands after
- * the wake, the render, and the native apply. Counting it from the commit would add that work to
- * every interval, so a wake-driven frame is scheduled from the intended time of the wake that
- * produced it. A frame already late is rebased to now (no catch-up burst).
+ * Schedules the next transition or animation frame only while the last applied commit reports a
+ * wake delay. The delay counts from the intended time of the wake that produced that commit, so
+ * render and apply time is not added to every interval; a late frame rebases to now.
  */
 export class NativeMotionWake {
   readonly #live: () => boolean;
   readonly #wake: () => void;
   #timer: Timer | null = null;
-  /** Intended time (ms) of the last wake that fired; consumed by the next schedule. */
   #anchor: number | null = null;
 
   constructor(live: () => boolean, wake: () => void) {

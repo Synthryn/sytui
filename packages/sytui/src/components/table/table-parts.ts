@@ -42,12 +42,10 @@ const tableString = defineStrings<"select" | "selectAll">({
   he: { select: "בחר", selectAll: "בחר הכול" },
 });
 
-/** The selection column's cells: the table adds them for a selectable table. */
 function isSelectionCell(node: Node<unknown>): boolean {
   return propsOf<{ isSelectionCell?: boolean }>(node).isSelectionCell === true;
 }
 
-/** The style of a cell or header cell: the share of the row of the columns it spans. */
 function spanStyle(sizings: readonly Sizing[], node: Node<unknown>): CSSProperties {
   const start = columnStart(node);
   return cellStyle(sizings.slice(start, start + columnSpan(node)));
@@ -62,11 +60,9 @@ interface CellViewProps {
   isTabStop: boolean;
   sizings: readonly Sizing[];
   onAction: ((key: Key) => void) | undefined;
-  /** The props of the row's `Button slot="drag"`, when the table has drag and drop. */
   drag: Record<string, unknown> | undefined;
 }
 
-/** One cell of a body row: a focus stop that selects and acts for its row. */
 function TableCell(props: CellViewProps): ReactElement {
   const { node, row, manager } = props;
   const { locale } = useLocale();
@@ -161,9 +157,7 @@ export interface RowViewProps {
   manager: CollectionSelectionManager;
   /** What a row reads from the manager besides its node; an unchanged signature skips the render. */
   signature: string;
-  /** The key of the focused cell or row, when it is in this row. */
   focusedKey: Key | null;
-  /** The row or cell Tab reaches, when it is in this row. */
   tabStopKey: Key | null;
   rowText: string;
   sizings: readonly Sizing[];
@@ -174,10 +168,7 @@ export interface RowViewProps {
   dnd: CollectionDnd | undefined;
 }
 
-/**
- * One body row: a focus stop and a grid of cells. Memoised: a keypress changes the signature of
- * the rows whose focus or selection changed, so only those render.
- */
+/** Memoised: only rows whose signature changed render on a keypress. */
 export const TableRow = memo(function TableRow(props: RowViewProps): ReactElement {
   const { node, manager, dnd } = props;
   const { direction } = useLocale();
@@ -240,7 +231,6 @@ interface HeaderCellProps {
   sort: (column: Key) => void;
 }
 
-/** A header cell: a focus stop that sorts its column; a group title or a gap is plain. */
 function HeaderCell(props: HeaderCellProps): ReactElement {
   const { node, manager } = props;
   const { locale } = useLocale();
@@ -292,7 +282,7 @@ function HeaderCell(props: HeaderCellProps): ReactElement {
     style: columnProps.style,
     children: node.rendered,
     values,
-    defaultClassName: selection ? "flex flex-row items-center pl-2 pr-1" : COLUMN_CLASS_NAME,
+    defaultClassName: selection ? SELECTION_CELL_CLASS_NAME : COLUMN_CLASS_NAME,
   });
   const { className, style, children, ...data } = resolved;
   // A sorted text header shows its direction; a render-function header draws its own from `sortDirection`.
@@ -350,7 +340,6 @@ export interface HeaderRowProps extends Omit<HeaderCellProps, "node" | "isTabSto
   top: number;
 }
 
-/** One row of column headers; it stays at the top of a scrolling table. */
 export function HeaderRow(props: HeaderRowProps): ReactElement {
   const { direction } = useLocale();
   const { node, height, top, tabStopKey, ...rest } = props;

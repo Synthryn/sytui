@@ -15,12 +15,8 @@ export interface DetectEnvironmentOptions {
   readonly capabilities?: Pick<SytuiCapabilityInspection, "get">;
 }
 
-function isSet(environment: Environment, name: string): boolean {
-  return (environment[name] ?? "") !== "";
-}
-
 function firstSet(environment: Environment, names: readonly string[]): string | undefined {
-  return names.find((name) => isSet(environment, name));
+  return names.find((name) => (environment[name] ?? "") !== "");
 }
 
 const undetermined = <Value>(value: Value, source: string): SytuiDetection<Value> =>

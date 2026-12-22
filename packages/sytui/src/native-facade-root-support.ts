@@ -28,7 +28,7 @@ export function discardPendingNativeCommit(
   }
 }
 
-/** Drops a never-admitted queued entry; its mutations were not applied and are owed to a later frame. */
+// A queued entry was never admitted, so its mutations are still owed to a later frame.
 export function removeQueuedNativeCommit(
   pendingCommitQueue: NativeFacadePendingCommit[],
   index: number,
@@ -37,7 +37,6 @@ export function removeQueuedNativeCommit(
   pending?.direct?.restore();
 }
 
-/** Drops every queued entry; all are unadmitted, so each restores its mutations. */
 export function clearQueuedNativeCommits(pendingCommitQueue: NativeFacadePendingCommit[]): void {
   for (let index = pendingCommitQueue.length - 1; index >= 0; index -= 1)
     removeQueuedNativeCommit(pendingCommitQueue, index);
@@ -54,26 +53,17 @@ export function clearNativeTracking(
 }
 
 export function rememberAbortedRootEpoch(abortedRootEpochs: Set<string>, epoch: bigint): void {
-  const rootEpoch = String(epoch);
-  abortedRootEpochs.delete(rootEpoch);
-  abortedRootEpochs.add(rootEpoch);
-  while (abortedRootEpochs.size > 256) {
-    const oldest = abortedRootEpochs.values().next().value;
-    if (oldest === undefined) return;
-    abortedRootEpochs.delete(oldest);
-  }
+  rememberNewest(abortedRootEpochs, String(epoch));
 }
 
-export function rememberAbortedRecoveryTransaction(
-  transactions: Set<string>,
-  transaction: string,
-): void {
-  transactions.delete(transaction);
-  transactions.add(transaction);
-  while (transactions.size > 256) {
-    const oldest = transactions.values().next().value;
-    if (oldest === undefined) return;
-    transactions.delete(oldest);
+export const rememberAbortedRecoveryTransaction = rememberNewest;
+
+function rememberNewest(values: Set<string>, value: string): void {
+  values.delete(value);
+  values.add(value);
+  for (const oldest of values) {
+    if (values.size <= 256) return;
+    values.delete(oldest);
   }
 }
 

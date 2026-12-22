@@ -8,14 +8,11 @@ export interface WheelAuthorization {
   readonly ownerId: bigint;
 }
 
-/** Axis represented by the normalized terminal wheel reports we can coalesce. */
 type WheelAxis = "both" | "horizontal" | "vertical";
 
 export interface WheelBurst {
   readonly events: readonly InputMouseEvent[];
   readonly axis: WheelAxis;
-  /** Aggregate vertical delta; mirrors `delta`. */
-  readonly deltaRow: number;
   readonly delta: number;
   readonly deltaColumn: number;
 }
@@ -95,7 +92,6 @@ export function createWheelBurst(
     ? Object.freeze({
         events: Object.freeze(burst),
         axis,
-        deltaRow: delta,
         delta,
         deltaColumn,
       })

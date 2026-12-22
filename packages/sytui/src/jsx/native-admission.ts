@@ -49,7 +49,6 @@ function attach(value: object, admission: NativeSurfaceAdmission | undefined): v
   if (existing === undefined) ADMISSIONS.set(value, admission);
 }
 
-/** The same renderer authority with `columns` as the viewport width a nested factory lays out into. */
 export function narrowRenderContext(context: RenderContext, columns: number): RenderContext {
   const narrowed = Object.freeze({
     ...context,

@@ -7,11 +7,7 @@ import type { NativeSessionHandle } from "./native-public-types.ts";
 const REMEDY =
   "rebuild or reinstall the native artifact so it exports enableFrameInspection and readFrameInspection";
 
-/**
- * The loaded native artifact predates frame inspection. Rebuilding or
- * reinstalling the native artifact is the only remedy; nothing is observed in
- * TypeScript instead.
- */
+/** The loaded artifact predates frame inspection; there is no TypeScript fallback. */
 export class NativeFrameInspectionUnavailableError extends Error {
   readonly code = "SYTUI_NATIVE_FRAME_INSPECTION_UNAVAILABLE";
   readonly remedy = REMEDY;

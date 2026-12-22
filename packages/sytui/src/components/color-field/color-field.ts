@@ -77,31 +77,20 @@ export const ColorFieldContext = createSlotContext<ColorFieldProps, DirectHandle
 
 const COLOR_FIELD_CLASS_NAME = `${FIELD_STACK} w-full`;
 
-/** The Stately options both modes share; unset props stay absent. */
-function sharedOptions(merged: ColorFieldProps): {
-  value?: ColorValue | null;
-  defaultValue?: ColorValue | null;
-  onChange?: (color: Color | null) => void;
-  validate?: ColorFieldProps["validate"];
-  isDisabled: boolean;
-  isReadOnly: boolean;
-  isRequired: boolean;
-  isInvalid?: boolean;
-} {
+function sharedOptions(merged: ColorFieldProps) {
   return {
-    ...(merged.value === undefined ? {} : { value: merged.value }),
-    ...(merged.defaultValue === undefined ? {} : { defaultValue: merged.defaultValue }),
-    ...(merged.onChange === undefined ? {} : { onChange: merged.onChange }),
-    ...(merged.validate === undefined ? {} : { validate: merged.validate }),
+    value: merged.value,
+    defaultValue: merged.defaultValue,
+    onChange: merged.onChange,
+    validate: merged.validate,
     isDisabled: merged.isDisabled ?? false,
     isReadOnly: merged.isReadOnly ?? false,
     isRequired: merged.isRequired ?? false,
     // A defined `isInvalid` (even false) takes over from `validate`.
-    ...(merged.isInvalid === undefined ? {} : { isInvalid: merged.isInvalid }),
+    isInvalid: merged.isInvalid,
   };
 }
 
-/** What a mode hands the frame: the input's text and behaviour, and the validity. */
 interface Mode {
   input: InputProps;
   isEmpty: boolean;
@@ -123,7 +112,6 @@ export function ColorField(props: ColorFieldProps): ReactElement {
     : createElement(ChannelField, { merged, frameRef: ref, locale, channel: merged.channel });
 }
 
-/** Whether `text` is the start of a CSS colour name (or all of one). */
 function isNamePrefix(text: string): boolean {
   const lower = text.toLowerCase();
   return (
@@ -225,7 +213,6 @@ function ChannelField(options: {
   return createElement(ColorFieldFrame, { merged, frameRef, mode });
 }
 
-/** The root element, naming and slot contexts around the input a mode describes. */
 function ColorFieldFrame(options: {
   merged: ColorFieldProps;
   frameRef: Ref<DirectHandle> | undefined;

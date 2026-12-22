@@ -10,7 +10,6 @@ import {
 } from "./react/index.ts";
 import { isFocusable, isTabStop } from "./direct-interaction-props.ts";
 
-/** What the tree-walkers take beside the root. */
 export interface DirectFocusMoveOptions {
   /** Continue from the other end when the walk runs off the tree; default false. */
   readonly wrap?: boolean;
@@ -48,7 +47,6 @@ function collect(
   for (const child of instance.children) collect(child, skipModals, out, modals);
 }
 
-/** The focusable elements of a subtree in tree order. */
 function focusables(roots: readonly DirectInstance[], skipModals: boolean): DirectInstance[] {
   const out: DirectInstance[] = [];
   const modals: DirectInstance[] = [];

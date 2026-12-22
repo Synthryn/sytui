@@ -20,6 +20,7 @@ import {
 import { focusFirst } from "../../direct-focus.ts";
 import type { StateEvent } from "../shared/events.ts";
 import { useLocale } from "../shared/i18n.ts";
+import { isWithin } from "../shared/list-collection.ts";
 import {
   useRenderProps,
   toIntrinsicProps,
@@ -51,7 +52,6 @@ export interface ToastRegionProps<Content> extends Omit<
   "children"
 > {
   id?: string;
-  /** The queue the region shows. */
   queue: ToastQueue<Content>;
   /** Where the stack sits in the container, one cell in. Default `"bottom end"`; start and end follow the text direction. */
   placement?: ToastPlacement;
@@ -63,13 +63,9 @@ export interface ToastRegionProps<Content> extends Omit<
   ref?: Ref<DirectHandle>;
 }
 
-/** Slot context of `ToastRegion`. */
 export const ToastRegionContext = createSlotContext<ToastRegionProps<never>, DirectHandle>();
 
-/**
- * A centred stack spans the container's width so that its toasts can be centred; the region lets
- * presses through and only the stack takes them. The others hug their corner.
- */
+/** A centred stack spans the width, so the region lets presses through and only the stack takes them. */
 const TOAST_REGION_CLASS_NAMES = {
   corner: "flex flex-col",
   center: "flex flex-col w-full items-center pointer-events-none",
@@ -85,10 +81,7 @@ const regionString = defineStrings<"label">({
 });
 
 /**
- * The stack of a queue's visible toasts, on the system layer above any modal and pinned to the
- * `placement` (default the bottom-end corner) of the container it is rendered in (render it directly
- * in the application root). While the pointer is over it or focus is inside it, every toast's timeout is paused.
- * It renders nothing while the queue is empty.
+ * Render it directly in the application root. Hover or focus inside pauses every toast's timeout.
  */
 export function ToastRegion<Content>(props: ToastRegionProps<Content>): ReactElement | null {
   const [merged, contextRef] = useContextProps(props, ToastRegionContext);
@@ -98,6 +91,7 @@ export function ToastRegion<Content>(props: ToastRegionProps<Content>): ReactEle
   const state = useToastQueue(queue);
   const { locale, direction } = useLocale();
   const [vertical, horizontal] = (props.placement ?? "bottom end").split(" ");
+  const centred = horizontal === "center";
   const trailing = (horizontal === "end") !== (direction === "rtl");
   const [hovered, setHovered] = useState(false);
   const [within, setWithin] = useState(false);
@@ -127,16 +121,7 @@ export function ToastRegion<Content>(props: ToastRegionProps<Content>): ReactEle
       const own = region.current;
       if (own === null || event.phase === "release" || event.key.toLowerCase() !== "f6") return;
       if (event.modifiers.some((modifier) => modifier !== "shift")) return;
-      const ownInstance = instanceOfHandle(own);
-      let inside = false;
-      for (
-        let at = event.target === null ? undefined : instanceOfHandle(event.target);
-        at;
-        at = at.parent ?? undefined
-      ) {
-        if (at === ownInstance) inside = true;
-      }
-      if (inside) {
+      if (isWithin(event.target, own)) {
         if (origin === null || instanceOfHandle(origin) === undefined) return;
         origin.focus();
       } else {
@@ -169,10 +154,9 @@ export function ToastRegion<Content>(props: ToastRegionProps<Content>): ReactEle
     ...merged,
     children: undefined,
     values,
-    defaultClassName: TOAST_REGION_CLASS_NAMES[horizontal === "center" ? "center" : "corner"],
+    defaultClassName: TOAST_REGION_CLASS_NAMES[centred ? "center" : "corner"],
   });
   if (state.visibleToasts.length === 0) return null;
-  const centred = horizontal === "center";
   const pointerProps = { onHoverStart, onHoverEnd, onFocusWithin, onBlurWithin };
   const toasts = state.visibleToasts.map((toast) =>
     createElement(Fragment, { key: toast.key }, props.children({ toast })),
@@ -188,11 +172,7 @@ export function ToastRegion<Content>(props: ToastRegionProps<Content>): ReactEle
         ...(centred ? {} : pointerProps),
         layer: "system",
         ...(vertical === "top" ? { placementRow: 1 } : { placementBottom: 1 }),
-        ...(horizontal === "center"
-          ? {}
-          : trailing
-            ? { placementRight: 1 }
-            : { placementColumn: 1 }),
+        ...(centred ? {} : trailing ? { placementRight: 1 } : { placementColumn: 1 }),
         role: "region",
         "aria-label": merged["aria-label"] ?? regionString(locale, "label"),
         ref,

@@ -1,17 +1,9 @@
 import { patchStep } from "../runtime/array-patch.ts";
 
 /**
- * A `Map` index of an immutable array that is derived from the index of the array it replaces.
- *
- * Commits hand in new arrays whose records are mostly the previous commit's records, so the
- * index of the new array is the previous index with the records between the shared head and the
- * shared tail swapped. The previous map moves to the new array and is edited in place: asking
- * for the previous array again derives it back the same way. Cost is the pointer comparisons of
- * the shared ends plus the changed records, not a map insert per record.
- *
- * An array recorded as a patch of the one the index holds is derived from its replaced and moved
- * positions alone, however many records moved. Keys follow `Array.prototype.find` order when `firstWins` and `Map.set` order otherwise. A
- * repeated key has no single record to delete, so an array that holds one is indexed from scratch.
+ * A `Map` index of an immutable array, derived from the index of the array it replaces at the cost
+ * of the changed records. The previous map is edited in place and moves to the new array. Keys
+ * follow `Array.prototype.find` order when `firstWins`, else `Map.set` order.
  */
 export type IncrementalIndex<Item, Key, Value> = (
   items: readonly Item[],

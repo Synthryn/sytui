@@ -1,14 +1,7 @@
 import { CapturedOutput, createOutputWriter } from "./captured-output.ts";
 import { ModeLeaseManager, type ModeController, type ModeLeaseError } from "./mode-lease.ts";
-import type { StdioTerminalMode } from "./stdio-mode.ts";
-import {
-  concatBytes,
-  describeCause,
-  fromTerminalMode,
-  modeReportError,
-  streamIsRaw,
-  toTerminalMode,
-} from "./stdio-utils.ts";
+import { fromTerminalMode, toTerminalMode, type StdioTerminalMode } from "./stdio-mode.ts";
+import { concatBytes, describeCause, modeReportError, streamIsRaw } from "./stdio-utils.ts";
 import type { StdioInputStream, StdioOutputStream } from "./stdio.ts";
 import type { TerminalScreenGeometry, TerminalScreenOptions } from "./screen.ts";
 import { createStdioWriter } from "./stdio-writer.ts";

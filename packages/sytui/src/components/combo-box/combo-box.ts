@@ -129,7 +129,6 @@ export interface ComboBoxProps {
   ref?: Ref<DirectHandle>;
 }
 
-/** Slot context of `ComboBox`. */
 export const ComboBoxContext = createSlotContext<ComboBoxProps, DirectHandle>();
 
 const COMBO_BOX_CLASS_NAME = FIELD_STACK;
@@ -147,7 +146,7 @@ const VALUE_MISSING = {
   validationErrors: ["Please fill out this field."],
 } as const;
 
-interface InputInput {
+interface ComboBoxInputOptions {
   merged: ComboBoxProps;
   state: ComboBoxState<unknown>;
   validation: FormValidationState;
@@ -164,8 +163,7 @@ interface InputInput {
   openOnBlur: { current: boolean };
 }
 
-/** The props of the `Input`: the text, the combobox wiring and the keys that drive the popup. */
-function useComboBoxInputProps(input: InputInput): InputProps {
+function useComboBoxInputProps(input: ComboBoxInputOptions): InputProps {
   const { merged, state, validation, virtual, markDirty, takeDirty, openOnBlur } = input;
   const editable = merged.isDisabled !== true && merged.isReadOnly !== true;
   const focusedKey = state.selectionManager.focusedKey;
@@ -241,7 +239,6 @@ function useComboBoxInputProps(input: InputInput): InputProps {
   });
 }
 
-/** The render-prop values a combo box hands to its `className` and `style` functions. */
 function renderValues(
   merged: ComboBoxProps,
   state: ComboBoxState<unknown>,
@@ -257,7 +254,6 @@ function renderValues(
   };
 }
 
-/** Validation of the value and its registration with the enclosing `Form`. */
 function useComboBoxValidation(
   merged: ComboBoxProps,
   state: ComboBoxState<unknown>,
@@ -312,7 +308,6 @@ interface ToggleInput {
   isUnavailable: boolean;
 }
 
-/** The props of the `Button` that opens and closes the popup. */
 function useToggleButtonProps(input: ToggleInput): ButtonProps {
   const { state, inputRef, openOnBlur } = input;
   return {

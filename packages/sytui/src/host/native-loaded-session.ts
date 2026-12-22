@@ -97,7 +97,6 @@ function installNativeLoadedPresentationMethods(
   }
 }
 
-/** Installs optional methods only when the loaded artifact exposes them. */
 export function installNativeLoadedSessionMethods(
   target: NativeSessionHandle,
   handle: NativeSessionHandle,
@@ -618,7 +617,7 @@ function installNativeLoadedSessionRecoveryMethods(
   receiverGuard: NativeSessionReceiverGuard,
 ): void {
   if (handle.failedCommitTransaction !== undefined) {
-    Object.defineProperty(target, "failedCommitTransaction", {
+    defineProperty(target, "failedCommitTransaction", {
       value: function (this: unknown) {
         receiverGuard(this);
         return handle.failedCommitTransaction?.() ?? null;
@@ -626,7 +625,7 @@ function installNativeLoadedSessionRecoveryMethods(
     });
   }
   if (handle.failedCommitRequiresRecovery !== undefined) {
-    Object.defineProperty(target, "failedCommitRequiresRecovery", {
+    defineProperty(target, "failedCommitRequiresRecovery", {
       value: function (this: unknown) {
         receiverGuard(this);
         return handle.failedCommitRequiresRecovery?.() ?? false;
@@ -634,7 +633,7 @@ function installNativeLoadedSessionRecoveryMethods(
     });
   }
   if (handle.outputRecoveryTransaction !== undefined) {
-    Object.defineProperty(target, "outputRecoveryTransaction", {
+    defineProperty(target, "outputRecoveryTransaction", {
       value: function (this: unknown) {
         receiverGuard(this);
         return handle.outputRecoveryTransaction?.() ?? null;

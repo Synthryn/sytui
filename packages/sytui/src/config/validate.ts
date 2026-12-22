@@ -31,9 +31,6 @@ const CONFIG_KEYS = [
   "hyperlinks",
 ] as const;
 
-type Record_ = Readonly<Record<string, unknown>>;
-
-/** A validation failure naming the offending key path, e.g. `config.profile.budgetMs: expected a positive number`. */
 export function configError(path: string, expected: string, cause?: unknown): SytuiAppError {
   return new SytuiAppError({
     code: "SYTUI_CONFIG_INVALID",
@@ -48,7 +45,11 @@ function isTheme(value: unknown): value is SytuiTheme {
   return isRecord(value);
 }
 
-function object(value: unknown, path: string, keys: readonly string[]): Record_ {
+function object(
+  value: unknown,
+  path: string,
+  keys: readonly string[],
+): Readonly<Record<string, unknown>> {
   if (!isRecord(value)) throw configError(path, "expected an object");
   for (const key of Object.keys(value)) {
     if (!keys.includes(key)) {

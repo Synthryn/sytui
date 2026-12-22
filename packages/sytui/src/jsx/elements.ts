@@ -1,8 +1,4 @@
 import { UIInputError, MAX_CHILDREN, MAX_PROP_DEPTH, MAX_PROPS } from "./shared.ts";
-import { copyElementActionResolver } from "./element-actions.ts";
-import { copyElementLifecycleMetadata, copyElementUnmountMetadata } from "./element-lifecycle.ts";
-import { copyInputControllerMetadata } from "./input-controller.ts";
-import { copyOverlayInvokerMetadata } from "./overlay-invoker-metadata.ts";
 import { narrowRenderContext } from "./native-admission.ts";
 import type {
   UIChild,
@@ -30,24 +26,20 @@ type RawProps = Readonly<object>;
 export type UIComponentIdentity = (props: RawProps) => UIElement;
 
 const MAX_VIEWPORT_RESOLUTION = 8;
-const MAX_INTERNAL_SYMBOL_PROPS = 1;
-const INPUT_ATTACHMENT_PROVENANCE = Symbol.for("sytui.inputAttachment.provenance");
 const viewportFactories = new WeakMap<UIElement, ViewportElementFactory>();
 const componentIdentities = new WeakMap<UIElement, UIComponentIdentity>();
-const normalizedElementProps = new WeakSet<object>();
-const hostBoundaries = new WeakSet<UIElement>();
 
-/** Returns the TS-only component identity associated with a produced element. */
+const MAX_INTERNAL_SYMBOL_PROPS = 1;
+
 export function componentIdentityFor(element: UIElement): UIComponentIdentity | null {
   return componentIdentities.get(element) ?? null;
 }
-/** Preserve native side-table contracts when a binding restyles an element. */
+
 export function copyElementMetadata(
   source: UIElement,
   target: UIElement,
   transform?: (resolved: UIElement) => UIElement,
 ): UIElement {
-  if (hostBoundaries.has(source)) hostBoundaries.add(target);
   const component = componentIdentities.get(source);
   if (component !== undefined) componentIdentities.set(target, component);
   const viewport = viewportFactories.get(source);
@@ -59,14 +51,9 @@ export function copyElementMetadata(
         : (context) => transform(resolveViewportElement(source, context)),
     );
   }
-  copyElementActionResolver(source, target);
-  copyInputControllerMetadata(source, target);
-  copyOverlayInvokerMetadata(source, target);
-  copyElementLifecycleMetadata(source, target);
-  return copyElementUnmountMetadata(source, target);
+  return target;
 }
 
-/** Builds a tree only after the renderer has supplied its live viewport. */
 export type ViewportElementFactory = (context: RenderContext) => UIElement;
 
 /** Return whether an element must be resolved again for each live viewport render. */
@@ -88,7 +75,6 @@ export function createViewportElement(
   return element;
 }
 
-/** Resolve nested viewport factories with a bounded renderer-owned context. */
 export function resolveViewportElement(element: UIElement, context: RenderContext): UIElement {
   let current = element;
   for (let depth = 0; depth < MAX_VIEWPORT_RESOLUTION; depth += 1) {
@@ -104,10 +90,8 @@ export function resolveViewportElement(element: UIElement, context: RenderContex
 }
 
 /**
- * Resolve every viewport factory so discovery and projection share one live tree. With
- * `context.measureLayout`, the renderer's layout places the result and each factory resolves
- * again at the width layout gave its element, until widths stop changing or the pass cap is
- * reached. Layout stays with the renderer; this only feeds its answer back.
+ * With `context.measureLayout`, each factory is resolved again at the width layout gave its
+ * element until widths stop changing or the pass cap is reached.
  */
 export function resolveViewportTree(element: UIElement, context: RenderContext): UIElement {
   const measure = context.measureLayout;
@@ -117,26 +101,21 @@ export function resolveViewportTree(element: UIElement, context: RenderContext):
   return settleViewportTree(element, context, measure);
 }
 
-/** Re-resolutions after the first: widths of nested factories settle one container level per pass. */
+// Widths of nested factories settle one container level per pass.
 const MAX_LAYOUT_SETTLE_PASSES = 2;
 
 interface ViewportPass {
-  /** Placed width by tree path; factories at that path resolve at it instead of the frame width. */
+  /** Placed width by tree path; a factory there resolves at it instead of the frame width. */
   readonly widths: ReadonlyMap<string, number>;
   /** Where each factory's element went; null when the walk only resolves. */
   readonly records: { path: string; columns: number; element: UIElement }[] | null;
-  /** Stand an empty box with the factory's own layout props in for its output. */
+  /** Replace each factory's output with an empty box carrying its layout props. */
   readonly box: boolean;
-  /** Resolution of each factory source by width: a factory runs once per width, not once per walk. */
+  /** By path and width, so a factory runs once per width rather than once per walk. */
   readonly resolved: Map<string, { source: UIElement; element: UIElement }>;
 }
 
-/**
- * Last settled widths per measure owner and viewport size. A seed that no longer fits only costs
- * a pass: every pass still compares each placed width with the one the factory resolved at. A seed
- * whose settle hits the pass cap is dropped and the tree settles again without it, so a stale seed
- * never decides the layout.
- */
+// Last settled widths by measure owner and viewport size. A stale seed only costs a pass.
 const settledWidths = new WeakMap<
   ViewportLayoutMeasure,
   Map<string, ReadonlyMap<string, number>>
@@ -144,13 +123,10 @@ const settledWidths = new WeakMap<
 const MAX_SEEDED_VIEWPORTS = 4;
 
 /**
- * Settling asks layout up to twice per pass: with each factory's output replaced by an empty box
- * that keeps only its own `style` and `className`, and (only when some box got a width) with each
- * factory's real output. Content can only
- * widen a placement, never narrow it, so the larger answer is the width the factory's container
- * really gives it: the box answer frees a factory from the width its own text asks for, the
- * content answer keeps a content-sized container from collapsing around an empty box. A box
- * that gets no width at all is sized by its content alone, so it falls back to its enclosing width.
+ * Each pass measures twice: with every factory replaced by an empty box carrying its `style` and
+ * `className`, then with its real output. Content only widens a placement, so the larger width
+ * wins: the box frees a factory from its own text's width, the content keeps a content-sized
+ * container from collapsing. A box with no width falls back to the enclosing width.
  */
 function settleViewportTree(
   element: UIElement,
@@ -165,7 +141,7 @@ function settleViewportTree(
   }
   const seed = seeds.get(seedKey);
   let settled = settlePasses(element, context, measure, seed);
-  // A seed that does not settle inside the pass cap must not decide the layout: history would.
+  // A seed that does not settle must not decide the layout, or render history would.
   if (!settled.converged && seed !== undefined) {
     settled = settlePasses(element, context, measure, undefined);
   }
@@ -209,8 +185,7 @@ function settlePasses(
         boxed.map((record) => record.element),
         "box",
       );
-      // Content only matters where the box got a width, so a tree whose boxes all get none
-      // skips the (larger) content probe.
+      // Content only matters where a box got a width; otherwise skip the larger content probe.
       const boxedAt = new Map(boxed.map((record) => [record.path, record.element]));
       const boxWidths = full.map((record) => {
         const boxElement = boxedAt.get(record.path);
@@ -226,7 +201,7 @@ function settlePasses(
       let changed = false;
       full.forEach((record, index) => {
         const emptyWidth = boxWidths[index] ?? 0;
-        // A content-sized box cannot confirm a cached placement; fall back to its enclosing width.
+        // A content-sized box cannot confirm a cached placement.
         const placed =
           emptyWidth < 1 ? 0 : Math.max(withContent.get(record.element) ?? 0, emptyWidth);
         const columns = Math.min(placed, context.viewport.columns);
@@ -245,7 +220,7 @@ function settlePasses(
   }
 }
 
-/** The empty-box walk only reads a factory's own layout props, so it reuses the content walk's resolution. */
+// The empty-box walk reads only a factory's own layout props, so it reuses the content walk's result.
 function resolveOnce(
   source: UIElement,
   own: RenderContext,
@@ -299,14 +274,9 @@ function resolveViewportTreeAt(
         ...resolved,
         children: Object.freeze(children),
       });
-      if (hostBoundaries.has(resolved)) hostBoundaries.add(projected);
       const component = componentIdentities.get(resolved);
       if (component !== undefined) componentIdentities.set(projected, component);
-      copyElementActionResolver(resolved, projected);
-      copyInputControllerMetadata(resolved, projected);
-      copyOverlayInvokerMetadata(resolved, projected);
-      copyElementLifecycleMetadata(resolved, projected);
-      result = copyElementUnmountMetadata(resolved, projected);
+      result = projected;
     }
     if (pass?.box === false && viewportFactories.has(source)) {
       pass.records?.push({
@@ -332,14 +302,9 @@ function layoutBox(resolved: UIElement): UIElement {
 
 function resolveViewportResult(source: UIElement, result: UIElement): UIElement {
   const resolved = withKey(result, source.key);
-  if (hostBoundaries.has(source) || hostBoundaries.has(result)) hostBoundaries.add(resolved);
   const component = componentIdentities.get(source);
   if (component !== undefined) componentIdentities.set(resolved, component);
-  copyElementActionResolver(result, resolved, source);
-  copyInputControllerMetadata(source, resolved);
-  // Viewport factories resolve controller-backed overlay invokers afresh; absence is meaningful.
-  copyElementLifecycleMetadata(source, resolved);
-  return copyElementUnmountMetadata(source, resolved);
+  return resolved;
 }
 
 function keyValue(value: UIKey | null | undefined): string | null {
@@ -493,7 +458,7 @@ function normalizeProps(props: RawProps): Readonly<{ readonly [key: string]: UIP
     throw new UIInputError("props contain too many internal symbol properties");
   }
   const symbol = symbols[0];
-  if (symbol !== undefined && symbol !== INPUT_ATTACHMENT_PROVENANCE) {
+  if (symbol !== undefined) {
     throw new UIInputError("props contain an unsupported symbol property");
   }
   const normalized: { [key: string]: UIPropValue } = {};
@@ -503,12 +468,6 @@ function normalizeProps(props: RawProps): Readonly<{ readonly [key: string]: UIP
     propCount += 1;
     if (propCount > MAX_PROPS) throw new UIInputError("prop count exceeds the supported limit");
     normalized[key] = normalizePropValue(value);
-  }
-  if (
-    symbol === INPUT_ATTACHMENT_PROVENANCE &&
-    Object.prototype.propertyIsEnumerable.call(props, symbol)
-  ) {
-    Reflect.set(normalized, symbol, Reflect.get(props, symbol));
   }
   return Object.freeze(normalized);
 }
@@ -520,7 +479,6 @@ export function createElement(
   key?: UIKey | null,
 ): UIElement {
   const normalizedProps = normalizeProps(props);
-  normalizedElementProps.add(normalizedProps);
   if (kind === "text") {
     const childText = normalizeTextChild(children);
     const textProps =
@@ -528,7 +486,6 @@ export function createElement(
       (typeof normalizedProps.text === "string" && normalizedProps.text !== "")
         ? normalizedProps
         : Object.freeze({ ...normalizedProps, text: childText });
-    if (textProps !== normalizedProps) normalizedElementProps.add(textProps);
     return Object.freeze({
       kind,
       key: keyValue(key),
@@ -536,13 +493,12 @@ export function createElement(
       children: Object.freeze([]),
     });
   }
-  const element = Object.freeze({
+  return Object.freeze({
     kind,
     key: keyValue(key),
     props: normalizedProps,
     children: normalizeChildren(children),
   });
-  return element;
 }
 
 function withKey(element: UIElement, key: UIKey | null | undefined): UIElement {
@@ -553,9 +509,6 @@ function withKey(element: UIElement, key: UIKey | null | undefined): UIElement {
   if (component !== undefined) componentIdentities.set(keyed, component);
   const viewportFactory = viewportFactories.get(element);
   if (viewportFactory !== undefined) viewportFactories.set(keyed, viewportFactory);
-  copyElementLifecycleMetadata(element, keyed);
-  copyOverlayInvokerMetadata(element, keyed);
-  copyElementUnmountMetadata(element, keyed);
   return keyed;
 }
 

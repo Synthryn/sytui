@@ -68,7 +68,6 @@ interface PickerState {
 
 const PickerStateContext = createContext<PickerState | null>(null);
 
-/** The identity of a swatch: its colour and alpha in one spelling. */
 const keyOf = (color: Color): string => color.toString("hexa");
 
 /**

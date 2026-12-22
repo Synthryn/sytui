@@ -23,15 +23,8 @@ export function ensureSshResourceLease(resource: object): SshResourceLease {
 }
 
 /** Claim one resource for one session owner; the returned lease is idempotent. */
-export function claimSshResourceLease(
-  resource: object,
-  owner: object,
-  suppliedLease?: SshResourceLease,
-): SshResourceLease {
+export function claimSshResourceLease(resource: object, owner: object): SshResourceLease {
   const lease = ensureSshResourceLease(resource);
-  if (suppliedLease !== undefined && suppliedLease !== lease) {
-    throw new Error("SSH resource leases are host-owned");
-  }
   lease.claim(owner);
   return lease;
 }
@@ -43,6 +36,7 @@ function ensureResourceMarker(resource: object): void {
     throw new Error("SSH resource has a foreign lease marker");
   }
   try {
+    // Inside the try: `in` can throw on a proxy.
     if (SSH_RESOURCE_LEASE in resource) {
       throw new Error("SSH resource has a foreign lease marker");
     }

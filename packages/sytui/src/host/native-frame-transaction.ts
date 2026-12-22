@@ -24,9 +24,8 @@ interface NativeOutputTransactionInput {
 }
 
 /**
- * Build the zero-byte host transaction used to correlate a public frame with
- * the native renderer. Native output is admitted separately by the native
- * facade; this record must never manufacture terminal bytes in TypeScript.
+ * A zero-byte host transaction correlating a public frame with the native renderer, which admits
+ * the output itself: TypeScript must never manufacture terminal bytes here.
  */
 export function createNativeFrameTransaction(
   input: NativeFrameTransactionInput,
@@ -41,7 +40,6 @@ export function createNativeFrameTransaction(
   });
 }
 
-/** Build the zero-byte host transaction that waits for one applied native frame. */
 export function createNativeOutputTransaction(
   input: NativeOutputTransactionInput,
 ): TerminalTransaction {

@@ -5,7 +5,7 @@ import { type KeyboardRouter, type KeyboardOutcome } from "../core/interaction-k
 import { type PointerOutcome } from "../core/interaction-pointer.ts";
 import type { InputInteractionReceipt, InputInteractionRoute } from "./interaction-host.ts";
 import type { InputEvent } from "./input-types.ts";
-import type { InputKeyEvent, InputPasteEvent, InputTextEvent } from "./index.ts";
+import type { InputKeyEvent, InputTextEvent } from "./index.ts";
 import { createCommandContext } from "./interaction-dispatch-support.ts";
 import {
   dispatchKeyboardWithBaseLayout,
@@ -25,27 +25,6 @@ type AsyncTextHandler = (
   event: InputTextEvent,
   context?: { readonly signal: AbortSignal },
 ) => boolean | void | Promise<boolean | void>;
-type PasteHandler = (event: InputPasteEvent) => boolean | void;
-type AsyncPasteHandler = (
-  event: InputPasteEvent,
-  context?: { readonly signal: AbortSignal },
-) => boolean | void | Promise<boolean | void>;
-type TextReceipt<Value> = (
-  event: InputKeyEvent,
-  route: "text",
-  handled: boolean,
-  targetId: bigint | null,
-  command: null,
-  keyboard: KeyboardOutcome,
-) => InteractionResult<Value>;
-type PasteReceipt<Value> = (
-  event: InputPasteEvent,
-  route: "paste",
-  handled: boolean,
-  targetId: bigint | null,
-  command: null,
-  keyboard: null,
-) => InteractionResult<Value>;
 type InteractionReceipt<Value> = (
   event: InputEvent,
   route: InputInteractionRoute,
@@ -98,41 +77,6 @@ export async function dispatchKeyTextAsync(
 ): Promise<InteractionResult<boolean> | null> {
   if (!focusedTextInput || event.text === undefined) return null;
   return invokeInputAsync("text", onText, associatedTextEvent(event), lifecycle);
-}
-
-export function dispatchPaste(
-  event: InputPasteEvent,
-  onPaste: PasteHandler | undefined,
-  asyncHandlerConfigured: boolean,
-): InteractionResult<boolean> {
-  return invokeInputSync("paste", onPaste, event, asyncHandlerConfigured);
-}
-
-export async function dispatchPasteAsync(
-  event: InputPasteEvent,
-  onPaste: AsyncPasteHandler | undefined,
-  lifecycle?: InputInteractionLifecycle,
-): Promise<InteractionResult<boolean>> {
-  return invokeInputAsync("paste", onPaste, event, lifecycle);
-}
-
-export function pasteReceipt<Value>(
-  event: InputPasteEvent,
-  handled: boolean,
-  targetId: bigint | null,
-  receipt: PasteReceipt<Value>,
-): InteractionResult<Value> {
-  return receipt(event, "paste", handled, targetId, null, null);
-}
-
-export function keyTextReceipt<Value>(
-  event: InputKeyEvent,
-  keyboard: KeyboardOutcome,
-  handled: boolean,
-  targetId: bigint | null,
-  receipt: TextReceipt<Value>,
-): InteractionResult<Value> {
-  return receipt(event, "text", handled, targetId, null, keyboard);
 }
 
 export function dispatchTextEvent(

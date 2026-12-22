@@ -1,4 +1,4 @@
-import { startTimer, type Timer } from "./runtime/timers.ts";
+import { startTimer } from "./runtime/timers.ts";
 import { SytuiAppError, type SytuiError } from "./errors.ts";
 import {
   adapterFailure,
@@ -23,7 +23,6 @@ export {
   type SytuiTransactionRollbackOutcome,
 } from "./adapters-transaction.ts";
 
-/** Result returned by the public, side-effect-free adapter contracts. */
 export type SytuiAdapterResult<Value> =
   | Readonly<{ ok: true; value: Value }>
   | Readonly<{ ok: false; error: SytuiError }>;
@@ -84,33 +83,20 @@ export interface SytuiExternalEditorAdapterOptions {
 
 function linkEditorSignal(
   signal: AbortSignal,
-  reason: EditorAbortReason,
   controller: AbortController,
   abortReason: { value: EditorAbortReason | null },
   detachSignals: Array<() => void>,
 ): void {
-  if (signal.aborted) {
-    abortReason.value ??= reason;
-    controller.abort();
-    return;
-  }
   const abort = (): void => {
-    abortReason.value ??= reason;
+    abortReason.value ??= "cancelled";
     controller.abort();
   };
+  if (signal.aborted) {
+    abort();
+    return;
+  }
   signal.addEventListener("abort", abort, { once: true });
   detachSignals.push(() => signal.removeEventListener("abort", abort));
-}
-
-function scheduleEditorTimeout(
-  controller: AbortController,
-  abortReason: { value: EditorAbortReason | null },
-  timeoutMs: number,
-): Timer {
-  return startTimer(() => {
-    abortReason.value ??= "timeout";
-    controller.abort();
-  }, timeoutMs);
 }
 
 function createEditorAbortState(
@@ -125,17 +111,17 @@ function createEditorAbortState(
   const abortReason: { value: EditorAbortReason | null } = { value: null };
   const detachSignals: Array<() => void> = [];
   if (adapterSignal !== undefined) {
-    linkEditorSignal(adapterSignal, "cancelled", controller, abortReason, detachSignals);
+    linkEditorSignal(adapterSignal, controller, abortReason, detachSignals);
   }
   if (handoffSignal !== undefined) {
-    linkEditorSignal(handoffSignal, "cancelled", controller, abortReason, detachSignals);
+    linkEditorSignal(handoffSignal, controller, abortReason, detachSignals);
   }
   return { abortReason, controller, detachSignals };
 }
 
 /**
- * Create a bounded editor handoff. The callback is caller-owned: SyTUI never
- * spawns a process, opens a path, touches the network, or mutates a file.
+ * The handoff callback is caller-owned: SyTUI never spawns a process, opens a path, touches the
+ * network or mutates a file.
  */
 export function createSytuiExternalEditorAdapter(
   handoff: SytuiExternalEditorHandoff,
@@ -180,11 +166,10 @@ export function createSytuiExternalEditorAdapter(
         options.signal,
         checkedOptions.value.signal,
       );
-      const timeoutHandle = scheduleEditorTimeout(
-        controller,
-        abortReason,
-        checkedOptions.value.timeoutMs,
-      );
+      const timeoutHandle = startTimer(() => {
+        abortReason.value ??= "timeout";
+        controller.abort();
+      }, checkedOptions.value.timeoutMs);
       const completionPromise = Promise.resolve()
         .then(() => handoff(checked.value, { signal: controller.signal }))
         .then(
@@ -197,11 +182,8 @@ export function createSytuiExternalEditorAdapter(
         completion: completionPromise,
       };
       active = current;
-      // The raced await below reports a rejection; the lock is released either way.
-      void completionPromise.then(
-        () => release(current),
-        () => release(current),
-      );
+      // A timed-out callback may still be running: stay busy until it settles.
+      void completionPromise.then(() => release(current));
       try {
         const result = await raceWithAbort(completionPromise, controller.signal);
         if (result === "aborted") {

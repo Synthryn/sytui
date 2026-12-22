@@ -20,7 +20,6 @@ export interface TextProps extends RenderProps<TextRenderProps> {
   ref?: Ref<DirectHandle>;
 }
 
-/** Slot context of `Text`; fields provide `description` and `errorMessage`. */
 export const TextContext = createSlotContext<TextProps, DirectHandle>();
 
 const SLOT_CLASS_NAMES: Readonly<Record<string, string>> = {
@@ -28,10 +27,8 @@ const SLOT_CLASS_NAMES: Readonly<Record<string, string>> = {
   errorMessage: "text-destructive",
 };
 
-/** Default utilities (theme tokens only); a description or error message is tinted. */
 export const TEXT_CLASS_NAME = "text-foreground";
 
-/** Styled text. In a field, `slot="description"` describes the control (`aria-describedby`). */
 export function Text(props: TextProps): ReactElement {
   const [merged, ref] = useContextProps(props, TextContext);
   const slot = merged.slot === "description" || merged.slot === "errorMessage" ? merged.slot : null;

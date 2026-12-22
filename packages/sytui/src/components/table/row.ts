@@ -26,7 +26,6 @@ export interface RowProps<Column = object> extends Omit<ListItemProps, "children
   children?: ReactNode | ((column: Column) => ReactNode);
 }
 
-/** Default utilities of a row (theme tokens only; hover, focus and selection shades come from `data-*`). */
 export const ROW_CLASS_NAME =
   "flex flex-row min-h-[48px] border-b border-border last:border-transparent text-foreground data-[hovered]:bg-muted data-[focus-visible]:underline data-[selected]:bg-accent data-[selected]:text-accent-foreground data-[disabled]:text-muted-foreground data-[dragging]:text-muted-foreground data-[drop-target]:bg-muted data-[drop-target]:underline";
 
@@ -36,7 +35,6 @@ function keyOf(column: unknown): Key | undefined {
   return typeof key === "string" || typeof key === "number" ? key : undefined;
 }
 
-/** `colSpan` of a `Cell` element. */
 function spanOf(element: ReactElement): number {
   const props: unknown = element.props;
   const span: unknown =
@@ -44,7 +42,6 @@ function spanOf(element: ReactElement): number {
   return typeof span === "number" ? span : 1;
 }
 
-/** The cells of a row: the selection cell, then one per column (a function of `columns`) or the static `Cell` elements. */
 function* cellPartials(props: RowProps<never>, context: TableBuildContext): Generator<PartialNode> {
   if (context.showSelectionCheckboxes && context.selectionMode !== "none") {
     yield { type: "cell", key: "header", props: { isSelectionCell: true } };
@@ -86,7 +83,6 @@ function* rowNodes(props: RowProps<never>, context: TableBuildContext): TableNod
     "aria-label": props["aria-label"],
     hasChildNodes: true,
     childNodes: () => cellPartials(props, context),
-    // A row is rebuilt when the columns, or what they are shown with, changed since it was built.
     shouldInvalidate: (next) =>
       isStale(props) ||
       !isTableContext(next) ||
@@ -97,10 +93,7 @@ function* rowNodes(props: RowProps<never>, context: TableBuildContext): TableNod
   };
 }
 
-/**
- * A row of a `Table`: one `Cell` per column, or a function of `columns`. The `Table` renders it,
- * so this element only describes the row (its `id` is the key) and is never mounted.
- */
+/** Describes a row (its `id` is the key) for the `Table` to render; never mounted. */
 export const Row = defineTableItem(function Row<Column = object>(
   _props: RowProps<Column>,
 ): ReactElement | null {

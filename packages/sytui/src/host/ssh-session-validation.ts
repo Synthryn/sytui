@@ -245,8 +245,7 @@ export function normalizeStreamWrite(
 ): WriterWriteResult {
   if (value === undefined || typeof value === "boolean") {
     return Object.freeze({
-      // Node's `write()` false means the supplied chunk was accepted; it is a
-      // future-drain hint, not a partial-write signal.
+      // Node's `write()` returning false still accepted the chunk; it only asks to wait for drain.
       status: "accepted",
       acceptedBytes: remaining,
     });
@@ -271,9 +270,7 @@ export function normalizeStreamWrite(
 }
 
 export function describeCause(cause: unknown): string {
-  if (cause instanceof Error) return boundReason(cause.message);
-  if (typeof cause === "string") return boundReason(cause);
-  return boundReason(String(cause));
+  return boundReason(cause instanceof Error ? cause.message : String(cause));
 }
 
 function boundReason(value: string): string {

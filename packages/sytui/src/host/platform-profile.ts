@@ -1,4 +1,3 @@
-/** Terminal output preferences selected from validated platform evidence. */
 export type PlatformEncoderColorDepth = "monochrome" | "ansi16" | "ansi256" | "truecolor";
 
 export type EncoderProfile =
@@ -19,5 +18,4 @@ export type EncoderProfile =
       readonly textSizing?: boolean;
     }>;
 
-/** Encoder metadata selected from validated platform evidence. */
 export type PlatformEncoderProfile = EncoderProfile & Readonly<{ readonly noColor?: boolean }>;

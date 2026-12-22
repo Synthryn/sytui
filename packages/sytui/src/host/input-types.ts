@@ -1,7 +1,6 @@
 export type InputModifier = "shift" | "alt" | "ctrl" | "meta" | "super" | "hyper";
 type InputKeyEventType = "press" | "repeat" | "release";
 export type InputStringKind = "osc" | "dcs" | "apc";
-/** Native IME phases carried without guessing terminal key sequences. */
 export type InputCompositionPhase = "start" | "update" | "end" | "cancel";
 
 export type InputSignal =
@@ -57,12 +56,7 @@ export interface InputKeyEvent extends InputEventBase {
 export interface InputTextEvent extends InputEventBase {
   readonly type: "text";
   readonly text: string;
-  /**
-   * Marks text supplied by a host-native IME rather than ordinary terminal
-   * text. The composition payload remains on the text route so existing
-   * interaction handlers can opt into it without guessing from keyboard
-   * bytes.
-   */
+  /** Set for host-native IME text, which stays on the text route. */
   readonly composition?: InputCompositionPhase;
   /** Preedit text, when the host supplies explicit composition metadata. */
   readonly preedit?: string;

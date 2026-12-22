@@ -13,7 +13,7 @@ import {
   installNativeLoadedSessionMethods,
   type NativeSessionReceiverGuard,
 } from "./native-loaded-session.ts";
-import { invalidNativeArtifact, NativeLoaderError } from "./native-loader-error.ts";
+import { invalidNativeArtifact } from "./native-loader-error.ts";
 import {
   nativeSessionHandle,
   registerLoadedNativeSession,
@@ -164,9 +164,7 @@ export function loadedNativeSession(
   const LoadedNativeSession = class LoadedNativeSession implements NativeSessionHandle {
     readonly #handle: NativeSessionHandle;
 
-    // The immutable own properties installed below are the runtime adapter.
-    // Keep only declarations here so the class does not carry a second,
-    // shadowed implementation of every session operation.
+    // The constructor installs these as immutable own properties; methods here would only be shadowed.
     declare readonly artifactIdentity?: NativeArtifactIdentity;
     declare readonly headless: boolean;
     declare readonly dispose: NativeSessionHandle["dispose"];
@@ -274,7 +272,6 @@ export function loadedNativeSession(
   return LoadedNativeSession;
 }
 
-/** Guard and isolate the mutable native declarative style registry instance. */
 function loadedNativeStyleRegistry(
   nativeRegistryConstructor: new () => unknown,
   artifactPath: string,
@@ -285,8 +282,7 @@ function loadedNativeStyleRegistry(
     constructor() {
       const value: unknown = new nativeRegistryConstructor();
       if (!isNativeStyleRegistry(value)) {
-        throw new NativeLoaderError(
-          "SYTUI_NATIVE_ARTIFACT_INVALID",
+        throw invalidNativeArtifact(
           "the native StyleIR registry has an invalid shape",
           artifactPath,
         );
@@ -326,7 +322,6 @@ function loadedNativeStyleRegistryBinding(
     : {};
 }
 
-/** Guard and isolate the stateless native motion authoring handle. */
 function loadedNativeMotionAuthoring(
   nativeConstructor: new () => unknown,
   artifactPath: string,
@@ -338,8 +333,7 @@ function loadedNativeMotionAuthoring(
     constructor() {
       const value: unknown = new nativeConstructor();
       if (!isNativeMotionAuthoring(value)) {
-        throw new NativeLoaderError(
-          "SYTUI_NATIVE_ARTIFACT_INVALID",
+        throw invalidNativeArtifact(
           "the native motion authoring handle has an invalid shape",
           artifactPath,
         );
@@ -390,8 +384,7 @@ export function asNativeBinding(
 ): NativeBinding {
   const candidate = bindingCandidate(value);
   if (candidate === null) {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
+    throw invalidNativeArtifact(
       "the artifact did not expose create and NativeSession Node-API exports",
       artifactPath,
     );

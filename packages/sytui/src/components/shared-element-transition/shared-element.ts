@@ -55,20 +55,21 @@ export function offsetStyle(from: DirectRect, to: DirectRect): CSSProperties {
   return { translate: `${dx}ch ${dy}ch`, scale: `${sx} ${sy}` };
 }
 
-/**
- * An element that glides from where a same-named one just was. It is committed three times so the
- * motion engine, which never transitions an element's first evaluation, sees each step: hidden at
- * its new place (already on its first commit when a same-named element is placed; no transition, and by `visibility`, since a translucent box makes the engine
- * draw everything behind it as one image); once the host reports where that is, shown at the old place
- * (a 1 ms transition); then back at no offset over `duration`. Cell terminals ignore translate and
- * scale, so there it simply appears in its place.
- */
 const transition = (ms: number): CSSProperties => ({
   transitionProperty: MOVED,
   transitionDuration: `${ms}ms`,
   transitionTimingFunction: "ease-in-out",
 });
 
+/**
+ * An element that glides from where a same-named one just was. It is committed three times so the
+ * motion engine, which never transitions an element's first evaluation, sees each step: hidden at
+ * its new place (already on its first commit when a same-named element is placed; no transition,
+ * and by `visibility`, since a translucent box makes the engine draw everything behind it as one
+ * image); once the host reports where that is, shown at the old place (a 1 ms transition); then
+ * back at no offset over `duration`. Cell terminals ignore translate and scale, so there it simply
+ * appears in its place.
+ */
 export function SharedElement(props: SharedElementProps): ReactElement {
   const refProp = useRefProp(props);
   const { name } = props;

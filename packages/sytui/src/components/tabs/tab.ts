@@ -20,13 +20,9 @@ export interface TabProps extends RenderProps<TabRenderProps> {
   onHoverChange?: (isHovering: boolean) => void;
 }
 
-/** Default utilities (theme tokens only; hover, focus and selection shades come from `data-*`). */
 export const TAB_CLASS_NAME = `relative flex w-fit px-4 ${HIT_TARGET_HEIGHT} rounded-md text-foreground data-[hovered]:bg-muted data-[focus-visible]:underline data-[selected]:bg-primary data-[selected]:text-primary-foreground data-[disabled]:text-muted-foreground`;
 
-/**
- * One tab of a `TabList`. The `TabList` renders it: this element only describes the tab (its
- * `id` is the key of its `TabPanel`, its `children` the label), so it is never mounted itself.
- */
+/** Describes a tab for the `TabList` to render; never mounted. */
 export const Tab = defineCollectionItem(function Tab(_props: TabProps): ReactElement | null {
   return null;
 }, itemNode);

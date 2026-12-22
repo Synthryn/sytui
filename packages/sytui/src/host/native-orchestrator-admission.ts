@@ -449,9 +449,9 @@ export class NativeOrchestratorAdmission<TReason> {
 
   #notifyAdmission(
     acknowledgement: NativeCommitAcknowledgement,
-    submission?: NativeSliceCommitSubmission,
-    recoveryFor?: string,
-    kind: NativeCommitAdmissionKind = "reconciliation",
+    submission: NativeSliceCommitSubmission | undefined,
+    recoveryFor: string | undefined,
+    kind: NativeCommitAdmissionKind,
   ): void {
     try {
       const exposedSubmission =
@@ -494,8 +494,7 @@ export class NativeOrchestratorAdmission<TReason> {
   }
 
   #releaseAdmissionGraph(graphBytes: number): void {
-    if (this.#retainedGraphBytes >= graphBytes) this.#retainedGraphBytes -= graphBytes;
-    else this.#retainedGraphBytes = 0;
+    this.#retainedGraphBytes = Math.max(0, this.#retainedGraphBytes - graphBytes);
   }
 
   #beginRecoveryPause(transaction: string, cause: unknown): NativeRecoveryFenceToken | null {

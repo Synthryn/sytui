@@ -14,9 +14,8 @@ export function resolveCanonicalRenderOptions(
   options: SytuiRenderOptions,
   theme: PublicTypes.SytuiTheme | undefined,
 ): SytuiRenderOptions {
-  if (options.theme === undefined && theme === undefined) return options;
   const resolved = options.theme ?? theme;
-  return Object.freeze({ ...options, ...(resolved === undefined ? {} : { theme: resolved }) });
+  return resolved === undefined ? options : Object.freeze({ ...options, theme: resolved });
 }
 
 export function applyMouseCaptureStyle(

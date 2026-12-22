@@ -13,15 +13,8 @@ import { NativeFacadeRuntime } from "./native-facade-construction.ts";
 import { attachNativeFacade } from "./native-facade-lifecycle.ts";
 
 /**
- * Maintains a bounded native projection of a public source without exposing
- * the host package or mutation protocol in the public facade types. The
- * terminal host remains the injected stream and lifecycle authority: it reads
- * input, observes resize, manages listeners and signals, and closes the host
- * boundary. The native session owns admitted input parsing, terminal modes,
- * and native frame output. Public source invalidations, committed roots, and
- * viewport changes mirror into the native projection. Semantic input routes
- * through the interaction host while native output either reaches the host's
- * sole physical writer or stays native-owned.
+ * Mirrors a public source into a native session: the terminal host keeps input, resize, signals
+ * and teardown; the native session owns input parsing, terminal modes and frame output.
  */
 export class NativeFacadeBridge<State> {
   readonly #runtime: NativeFacadeRuntime<State>;

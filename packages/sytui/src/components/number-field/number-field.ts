@@ -123,23 +123,23 @@ function stateOptions(
   locale: string,
 ): Parameters<typeof useNumberFieldState>[0] {
   const { formatOptions, step, validate } = merged;
-  return {
-    ...(merged.value === undefined ? {} : { value: merged.value }),
-    ...(merged.defaultValue === undefined ? {} : { defaultValue: merged.defaultValue }),
-    ...(merged.onChange === undefined ? {} : { onChange: merged.onChange }),
-    ...(merged.minValue === undefined ? {} : { minValue: merged.minValue }),
-    ...(merged.maxValue === undefined ? {} : { maxValue: merged.maxValue }),
-    ...(step === undefined ? {} : { step }),
-    ...(formatOptions === undefined ? {} : { formatOptions }),
-    ...(merged.commitBehavior === undefined ? {} : { commitBehavior: merged.commitBehavior }),
-    ...(validate === undefined ? {} : { validate }),
+  return omitUndefined({
+    value: merged.value,
+    defaultValue: merged.defaultValue,
+    onChange: merged.onChange,
+    minValue: merged.minValue,
+    maxValue: merged.maxValue,
+    step,
+    formatOptions,
+    commitBehavior: merged.commitBehavior,
+    validate,
     isDisabled: merged.isDisabled ?? false,
     isReadOnly: merged.isReadOnly ?? false,
     isRequired: merged.isRequired ?? false,
     // A defined `isInvalid` (even false) takes over from `validate`.
-    ...(merged.isInvalid === undefined ? {} : { isInvalid: merged.isInvalid }),
+    isInvalid: merged.isInvalid,
     locale,
-  };
+  });
 }
 
 /**

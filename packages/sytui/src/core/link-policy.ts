@@ -1,58 +1,32 @@
-/**
- * Terminal-safe hyperlink policy shared by frame producers and hosts.
- * CellFrame keeps link metadata terminal-neutral, but hosts must apply this
- * policy before turning it into OSC 8 bytes.
- */
-
 const URI_SCHEME_PATTERN = /^([A-Za-z][A-Za-z0-9+.-]*):/u;
 const SAFE_URI_SCHEMES: ReadonlySet<string> = new Set<string>(["http", "https", "mailto", "file"]);
 
-/** CellLink URIs use the same bounded length as the CellFrame contract. */
+/** Same bound as CellLink URIs in the CellFrame contract. */
 const MAX_HYPERLINK_URI_LENGTH = 16_384;
 
-type HyperlinkUriRejection =
-  | "empty"
-  | "too-long"
-  | "terminal-control"
-  | "unpaired-surrogate"
-  | "unsupported-scheme";
-
-type HyperlinkUriSafety =
-  | Readonly<{ readonly ok: true }>
-  | Readonly<{ readonly ok: false; readonly reason: HyperlinkUriRejection }>;
-
-/**
- * Classifies a URI for terminal hyperlink emission without resolving or
- * fetching it. Only conservative web, email and file schemes are linkable.
- */
-function classifyHyperlinkUri(uri: string, appSchemes: readonly string[] = []): HyperlinkUriSafety {
-  if (typeof uri !== "string") {
-    return Object.freeze({ ok: false, reason: "unsupported-scheme" });
+function isLinkableUri(uri: string, appSchemes: readonly string[]): boolean {
+  if (
+    typeof uri !== "string" ||
+    uri.length === 0 ||
+    uri.length > MAX_HYPERLINK_URI_LENGTH ||
+    hasUnpairedSurrogate(uri) ||
+    hasTerminalControl(uri)
+  ) {
+    return false;
   }
-  if (uri.length === 0) return Object.freeze({ ok: false, reason: "empty" });
-  if (uri.length > MAX_HYPERLINK_URI_LENGTH) {
-    return Object.freeze({ ok: false, reason: "too-long" });
+  const scheme = URI_SCHEME_PATTERN.exec(uri)?.[1]?.toLowerCase();
+  if (scheme === undefined || !(SAFE_URI_SCHEMES.has(scheme) || appSchemes.includes(scheme))) {
+    return false;
   }
-  if (hasUnpairedSurrogate(uri)) {
-    return Object.freeze({ ok: false, reason: "unpaired-surrogate" });
-  }
-  if (hasTerminalControl(uri)) {
-    return Object.freeze({ ok: false, reason: "terminal-control" });
-  }
-  const scheme = URI_SCHEME_PATTERN.exec(uri)?.[1];
-  const lower = scheme?.toLowerCase();
-  if (lower === undefined || !(SAFE_URI_SCHEMES.has(lower) || appSchemes.includes(lower))) {
-    return Object.freeze({ ok: false, reason: "unsupported-scheme" });
-  }
-  if (!hasSafeUriShape(uri, lower)) {
-    return Object.freeze({ ok: false, reason: "unsupported-scheme" });
-  }
-  return Object.freeze({ ok: true });
+  return hasSafeUriShape(uri, scheme);
 }
 
-/** Returns whether a CellLink URI may be emitted as an OSC 8 hyperlink. */
+/**
+ * Whether a CellLink URI may be emitted as an OSC 8 hyperlink. Frames carry link metadata
+ * unchecked, so hosts must apply this before writing the escape sequence.
+ */
 export function isSafeHyperlinkUri(uri: string): boolean {
-  return classifyHyperlinkUri(uri).ok;
+  return isLinkableUri(uri, []);
 }
 
 /**
@@ -61,7 +35,7 @@ export function isSafeHyperlinkUri(uri: string): boolean {
  * is pressable in-app and is never a terminal hyperlink, so `isSafeHyperlinkUri` stays false.
  */
 export function isSafeAppLinkUri(uri: string, appSchemes: readonly string[]): boolean {
-  return appSchemes.length > 0 && classifyHyperlinkUri(uri, appSchemes).ok;
+  return appSchemes.length > 0 && isLinkableUri(uri, appSchemes);
 }
 
 const APP_SCHEME_PATTERN = /^[a-z][a-z0-9+.-]{0,63}$/u;

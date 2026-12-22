@@ -37,21 +37,11 @@ export function nativeTerminalObservation(
   if (!hasExactOwnDataProperties(value, keys)) {
     throw invalidArtifact("the artifact returned an invalid terminal observation", artifactPath);
   }
-  const route = value.route;
-  const columns = value.columns;
-  const rows = value.rows;
+  const { route, columns, rows, inputIsTerminal, outputIsTerminal, headless } = value;
+  const { hostRoute, hostRouteGeneration, hostRouteEpoch, renderBackend } = value;
+  const { nativeSessionGeneration, nativeRouteGeneration } = value;
+  const { resizeGeneration, graphicsReuploadGeneration } = value;
   const colorDepth = value.colorDepth ?? null;
-  const inputIsTerminal = value.inputIsTerminal;
-  const outputIsTerminal = value.outputIsTerminal;
-  const headless = value.headless;
-  const hostRoute = value.hostRoute;
-  const hostRouteGeneration = value.hostRouteGeneration;
-  const hostRouteEpoch = value.hostRouteEpoch;
-  const nativeSessionGeneration = value.nativeSessionGeneration;
-  const nativeRouteGeneration = value.nativeRouteGeneration;
-  const resizeGeneration = value.resizeGeneration;
-  const graphicsReuploadGeneration = value.graphicsReuploadGeneration;
-  const renderBackend = value.renderBackend;
   const hostRouteStamp = normalizeHostRouteStamp([hostRoute, hostRouteGeneration, hostRouteEpoch]);
   if (
     typeof route !== "string" ||
@@ -97,7 +87,7 @@ export function nativeTerminalObservation(
   });
 }
 
-function isNativeField(value: unknown): value is string {
+export function isNativeField(value: unknown): value is string {
   if (
     typeof value !== "string" ||
     value.length === 0 ||

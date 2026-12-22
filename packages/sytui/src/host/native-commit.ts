@@ -1,6 +1,5 @@
 import type { NativeCommitAcknowledgement } from "./native-public-types.ts";
 import { isRecord } from "../runtime/guards.ts";
-export { nativeAppliedCommit } from "./native-applied-commit.ts";
 
 type NativeArtifactFailure = (message: string, artifactPath: string) => Error;
 

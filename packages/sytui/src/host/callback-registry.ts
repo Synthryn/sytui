@@ -117,9 +117,8 @@ function observeReporter(report: Promise<void>, onError: (error: unknown) => voi
 }
 
 /**
- * Owns callback tokens and keeps native input queues independent from user
- * callback promises. Native events are copied into a bounded FIFO and invoked
- * only by scheduled JavaScript work after the native drain returns.
+ * Native events are queued in a bounded FIFO and their callbacks run from a scheduled task, so a
+ * slow callback never holds up the native drain.
  */
 export class NativeCallbackRegistry {
   readonly #entries = new Map<bigint, CallbackEntry>();
@@ -221,6 +220,8 @@ export class NativeCallbackRegistry {
     };
     this.#entries.set(token, entry);
     this.#nodes.set(targetKey(target), token);
+    // Unregistering the replaced callback runs abort listeners, which can abort this signal before
+    // its own listener was added.
     if (sourceSignal?.aborted) this.unregister(token);
     return {
       token,
@@ -318,11 +319,7 @@ export class NativeCallbackRegistry {
     try {
       this.#scheduleMacrotask(() => {
         this.#scheduled = false;
-        try {
-          this.#pump();
-        } catch (error: unknown) {
-          this.#lastError = error;
-        }
+        this.#pump();
       });
     } catch (error: unknown) {
       this.#scheduled = false;

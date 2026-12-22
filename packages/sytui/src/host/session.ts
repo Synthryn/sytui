@@ -19,10 +19,9 @@ import {
   type SessionCloseReport,
   type SessionOutput,
   type SessionOutputReceipt,
-  type SessionRuntime,
+  SessionRuntime,
   type TerminalSessionOptions,
   type TerminalSessionSnapshot,
-  SessionRuntime as Runtime,
 } from "./session-receipt.ts";
 
 export type {
@@ -42,7 +41,7 @@ export class TerminalSession {
   readonly #runtime: SessionRuntime;
 
   constructor(options: TerminalSessionOptions) {
-    this.#runtime = new Runtime(options);
+    this.#runtime = new SessionRuntime(options);
   }
 
   /** The writer owned by this session, used to validate assembled host roots. */
@@ -67,11 +66,7 @@ export class TerminalSession {
     return this.#runtime.limits;
   }
 
-  /**
-   * The parser's per-feed byte budget. Hosts use this to drain a large
-   * terminal read in bounded chunks without asking the parser to retain the
-   * entire read at once.
-   */
+  /** Feeding in chunks of this size keeps the parser from retaining a large read at once. */
   get inputChunkBytes(): number {
     return this.#runtime.inputChunkBytes;
   }
@@ -153,12 +148,8 @@ export class TerminalSession {
   }
 
   /**
-   * Transition to the suspended state without yielding to the event loop.
-   *
-   * Job-control signal handlers use this narrow path after the physical mode
-   * manager has restored the terminal. Keeping the session and writer state in
-   * lockstep prevents a repaint from submitting output between SIGTSTP and the
-   * process stop.
+   * Job-control signal handlers need this: suspending without yielding to the event loop keeps a
+   * repaint from submitting output between SIGTSTP and the process stop.
    */
   suspendSync(): ModeRestoreReport {
     return lifecycle.suspendSync(this.#runtime);
@@ -168,7 +159,6 @@ export class TerminalSession {
     return lifecycle.resume(this.#runtime);
   }
 
-  /** Re-enable a suspended session without yielding to the event loop. */
   resumeSync(): ModeRestoreReport {
     return lifecycle.resumeSync(this.#runtime);
   }

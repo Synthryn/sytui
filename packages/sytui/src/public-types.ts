@@ -1,4 +1,3 @@
-/* Public facade contracts keep implementation types behind type-only seams. */
 import type {
   SytuiKeymapConflictDiagnostic,
   SytuiKeymapLayer,

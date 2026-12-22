@@ -90,12 +90,6 @@ function markers(evidence: DirectStyleEvidence): Partial<NativeStyleStateEvidenc
   };
 }
 
-/**
- * Class-variant evidence for direct nodes: the Rust style runtime resolves `focus:`, `hover:`,
- * `active:`, `selected:`, `disabled:`, `aria-*:`, `data-*:`, `group-*:`, `peer-*:` and `@container`
- * conditions from it. Only set states are sent; a node with attributes or markers but no
- * interaction target still gets its entry.
- */
 /** `aria-checked`/`aria-expanded` of "true" also drive the `checked`/`expanded` states. */
 function ariaTrue(evidence: DirectStyleEvidence | undefined, key: string): boolean {
   return evidence?.aria.some((entry) => entry.key === key && entry.value === "true") === true;
@@ -149,7 +143,7 @@ function styleBuild(
   };
 }
 
-/** The style state of one bound node. */
+/** Only set states are sent. */
 function boundState(
   build: StyleBuild,
   binding: NativeTargetBinding,

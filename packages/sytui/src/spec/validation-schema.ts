@@ -1,10 +1,14 @@
-import { serializeCanonicalJson, type JsonValue, isJsonArray } from "./json.ts";
+import {
+  appendValidationPath,
+  isJsonArray,
+  serializeCanonicalJson,
+  type JsonValue,
+} from "./json.ts";
 import { isStableJson } from "./json-stable.ts";
 import { UINT64_CANONICAL_PATTERN } from "./schema-builders.ts";
 import type { JsonSchemaDocument, JsonSchemaNode } from "./schema-documents.ts";
 import {
   appendUnknownValidationPath,
-  appendValidationPath,
   asJsonObject,
   codePointLength,
   MAX_SCHEMA_DEPTH,
@@ -108,16 +112,6 @@ function discriminatorRejects(candidate: JsonSchemaNode, value: JsonValue): bool
   return false;
 }
 
-export function validateSchemaNode(
-  schema: JsonSchemaNode,
-  value: JsonValue,
-  documentValue: JsonSchemaDocument,
-  path: string,
-  depth: number,
-): ValidationIssue | null {
-  return validateNode(schema, value, documentValue, path, depth);
-}
-
 interface ValidatedAgainst {
   readonly documentValue: JsonSchemaDocument;
   depth: number;
@@ -130,7 +124,7 @@ interface ValidatedAgainst {
 // never recorded, so every rejection is still computed with its own issue path.
 const validatedGraphs = new WeakMap<object, Map<JsonSchemaNode, ValidatedAgainst>>();
 
-function validateNode(
+export function validateSchemaNode(
   schema: JsonSchemaNode,
   value: JsonValue,
   documentValue: JsonSchemaDocument,
@@ -206,15 +200,14 @@ function validateNodeUncached(
     }
     const outOfRangeIssue = uint64RangeIssue(name, value, path);
     if (outOfRangeIssue !== null) return outOfRangeIssue;
-    const referencedIssue = validateNode(referenced, value, documentValue, path, depth + 1);
-    if (referencedIssue !== null) return referencedIssue;
-    return null;
+    return validateSchemaNode(referenced, value, documentValue, path, depth + 1);
   }
   if (schema.oneOf !== undefined) {
     let matches = 0;
     for (const candidate of schema.oneOf) {
       if (discriminatorRejects(candidate, value)) continue;
-      if (validateNode(candidate, value, documentValue, path, depth + 1) === null) matches += 1;
+      if (validateSchemaNode(candidate, value, documentValue, path, depth + 1) === null)
+        matches += 1;
     }
     if (matches !== 1) {
       return pathIssue(
@@ -297,7 +290,7 @@ function validateNodeUncached(
       for (let index = 0; index < value.length; index += 1) {
         const candidate = value[index];
         if (candidate === undefined) continue;
-        const candidateIssue = validateNode(
+        const candidateIssue = validateSchemaNode(
           schema.items,
           candidate,
           documentValue,
@@ -337,7 +330,7 @@ function validateNodeUncached(
       }
       const propertyValue = objectValue[key];
       if (propertyValue === undefined) continue;
-      const propertyIssue = validateNode(
+      const propertyIssue = validateSchemaNode(
         propertySchema,
         propertyValue,
         documentValue,

@@ -14,6 +14,7 @@ import {
   type CompositeKeyInspection,
   type CompositeKeyRouter,
 } from "./interaction-composite.ts";
+import { allowedInCommandContext } from "./interaction-commands-validation.ts";
 import {
   errorRecord,
   describeUnknown,
@@ -24,7 +25,7 @@ import {
   type CommandDefinition,
   type CommandInvocation,
   type InteractionResult,
-  type KeyBinding,
+  bindingKeys,
   type KeyStroke,
   type KeyboardUnhandledReason,
   type NodeId,
@@ -54,13 +55,9 @@ function unhandledReason(sequence: readonly KeyStroke[]): KeyboardUnhandledReaso
   return key === undefined || !isKnownKeyName(key) ? "unknown-key" : "unmatched-route";
 }
 
-function bindingSequence(binding: KeyBinding): readonly KeyStroke[] {
-  return binding.sequence ?? binding.keys ?? [];
-}
-
 function compareCommandPriority(left: CommandDefinition, right: CommandDefinition): number {
   const rank = sourceRank(right.source) - sourceRank(left.source);
-  return rank === 0 ? (left.id < right.id ? -1 : left.id > right.id ? 1 : 0) : rank;
+  return rank === 0 ? compareOrdinal(left.id, right.id) : rank;
 }
 
 function keyboardCommandAllowed(
@@ -68,26 +65,14 @@ function keyboardCommandAllowed(
   context: CommandContext,
   targetId: NodeId | null = context.focusedNodeId,
 ): boolean {
-  if (definition.disabled === true || (definition.keyboardRoutes?.length ?? 0) === 0) {
-    return false;
-  }
-  if (definition.focusScopeId !== undefined) {
-    const activeScope = context.focusScopeId ?? context.modalScopeId;
-    if (activeScope !== definition.focusScopeId) return false;
-  }
-  if (context.modalScopeId !== null) {
-    if (definition.source !== "host-safety" && definition.source !== "modal-scope") {
-      const targetMatches =
-        definition.targetId !== undefined &&
-        definition.targetId !== null &&
-        definition.targetId === context.focusedNodeId;
-      if (!targetMatches) return false;
-    }
-  }
-  return definition.targetId === undefined || definition.targetId === targetId;
+  return (
+    definition.disabled !== true &&
+    (definition.keyboardRoutes?.length ?? 0) > 0 &&
+    allowedInCommandContext(definition, context) &&
+    (definition.targetId === undefined || definition.targetId === targetId)
+  );
 }
 
-/** Routes a normalized key sequence through the shared command and event paths. */
 export class KeyboardRouter {
   readonly #commands: CommandRegistry;
   readonly #dispatcher: EventDispatcher;
@@ -108,7 +93,6 @@ export class KeyboardRouter {
     );
   }
 
-  /** Whether the current context has a modifier-free composite route for a burst. */
   canConsumePrintableBurst(sequence: readonly KeyStroke[], context: CommandContext): boolean {
     const result = this.canConsumePrintableBurstAdmitted(sequence, context);
     return result.ok && result.value;
@@ -134,7 +118,7 @@ export class KeyboardRouter {
     for (const definition of this.#commands.list()) {
       if (!keyboardCommandAllowed(definition, keyboardContext, context.focusedNodeId)) continue;
       for (const binding of definition.keyboardRoutes ?? []) {
-        const route = bindingSequence(binding);
+        const route = bindingKeys(binding);
         if (route.length <= 1) continue;
         if (route.some((stroke) => (stroke.modifiers?.length ?? 0) > 0)) continue;
         const signature = keySignature(route);
@@ -181,9 +165,7 @@ export class KeyboardRouter {
     context: CommandContext,
     admission?: InteractionAdmission,
   ): InteractionResult<KeyboardOutcome> {
-    // The caller's context can be retained from a previous pointer or
-    // programmatic dispatch. Predicate eligibility must observe the same
-    // keyboard route that the final command dispatch receives.
+    // The caller's context may come from a pointer dispatch; predicates must see the keyboard route.
     const keyboardContext: CommandContext = { ...context, inputRoute: "keyboard" };
     const composite = this.synchronizeCompositeRoutes();
     if (!composite.ok) return composite;
@@ -398,10 +380,7 @@ export class KeyboardRouter {
       const stroke = normalized[0];
       if (stroke === undefined) return success(Object.freeze([]));
 
-      // Prefer the pending sequence as a whole. A standalone retry route is
-      // only relevant after the pending route has no eligible command; this
-      // prevents a predicate for an unrelated retry key from poisoning a
-      // valid multi-stroke command.
+      // Try the pending sequence first so a predicate on the standalone retry key cannot poison it.
       const pendingResult = this.resolveKeyboardEligibility(
         context,
         [[...pending, stroke]],
@@ -413,23 +392,20 @@ export class KeyboardRouter {
       return this.resolveKeyboardEligibility(context, [normalized], true, targetId, admission);
     }
 
-    // Prefix eligibility only applies while a single stroke is being routed
-    // through the composite state machine. An atomic multi-stroke input must
-    // match its complete route; considering longer prefixes here can evaluate
-    // an unrelated command predicate and poison dispatch.
+    // Longer prefixes only matter while one stroke feeds the chord router; evaluating them for an
+    // atomic multi-stroke input would run unrelated predicates.
     return this.resolveKeyboardEligibility(
       context,
       [normalized],
-      this.prefixRoutingEnabled(normalized.length),
+      hasPendingStroke,
       targetId,
       admission,
     );
   }
 
   /**
-   * Resolve only routes that can consume the current sequence before running
-   * untrusted context predicates. Exact routes win over longer prefixes, so
-   * an unavailable prefix cannot poison an otherwise actionable key.
+   * Predicates are untrusted, so only routes that can consume the sequence run them, and exact
+   * routes are tried before longer prefixes.
    */
   private resolveKeyboardEligibility(
     context: CommandContext,
@@ -452,7 +428,7 @@ export class KeyboardRouter {
       let exactMatch = false;
       let prefixMatch = false;
       for (const binding of definition.keyboardRoutes ?? []) {
-        const route = bindingSequence(binding);
+        const route = bindingKeys(binding);
         const signature = keySignature(route);
         if (!signature.ok) return signature;
         for (const requested of signatures) {
@@ -465,10 +441,7 @@ export class KeyboardRouter {
           }
         }
       }
-      // Collect route matches before invoking any context predicate. A
-      // command may expose both an exact and a longer route; exact precedence
-      // is resolved below, while the same command's predicate is evaluated at
-      // most once.
+      // Collect every match first so each command's predicate runs at most once.
       if (exactMatch) exact.set(definition.id, definition);
       if (prefixMatch) prefixes.set(definition.id, definition);
     }
@@ -522,9 +495,7 @@ export class KeyboardRouter {
       const current = checkInteractionAdmission(admission);
       if (!current.ok) return current;
       if (eligible) {
-        // Dispatch selects one command by source precedence and stable ID.
-        // Do not evaluate lower-precedence predicates after a match: a
-        // broken command that cannot win this route must not poison it.
+        // Stop at the first match: a broken lower-precedence predicate must not poison the winner.
         ids.push(definition.id);
         break;
       }
@@ -545,7 +516,7 @@ export class KeyboardRouter {
     for (const definition of this.#commands.list()) {
       let routeIndex = 0;
       for (const route of definition.keyboardRoutes ?? []) {
-        const sequence = route.sequence ?? route.keys ?? [];
+        const sequence = bindingKeys(route);
         if (sequence.length === 0) continue;
         if (sequence.length > 1) {
           contracts.push({
@@ -567,14 +538,8 @@ export class KeyboardRouter {
     return this.#composite?.diagnostics() ?? null;
   }
 
-  /** Return the immutable leader-key contract snapshot for help and diagnostics UIs. */
   get compositeInspection(): CompositeKeyInspection | null {
     return this.#composite?.inspect() ?? null;
-  }
-
-  private prefixRoutingEnabled(sequenceLength: number): boolean {
-    if (this.#composite === null) return false;
-    return sequenceLength === 1;
   }
 
   private focusedTargetAvailable(nodeId: NodeId | null): boolean {

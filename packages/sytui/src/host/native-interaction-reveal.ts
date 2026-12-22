@@ -1,11 +1,8 @@
 import type { NativeGeometryPlacement } from "./native-geometry.ts";
 
 /**
- * Nodes that are out of view only because a scroll owner clipped them. They stay
- * focusable, because the native commit that follows a focus change scrolls the
- * owner to reveal the focused node. A node qualifies when it is not visible and
- * an ancestor placement is visible and scrollable (its content extends past its
- * box).
+ * Nodes out of view only because a scroll owner clipped them. They stay focusable: the native
+ * commit that follows a focus change scrolls the owner to reveal the focused node.
  */
 export function scrollRevealableNodeIds(
   placements: ReadonlyMap<string, NativeGeometryPlacement>,
@@ -24,7 +21,6 @@ export function scrollRevealableNodeIds(
   return revealable;
 }
 
-/** Whether `placement` is out of view only because a scroll owner above it clipped it. */
 export function isScrollRevealable(
   placement: NativeGeometryPlacement,
   placements: ReadonlyMap<string, NativeGeometryPlacement>,
@@ -58,7 +54,7 @@ function hasVisibleScrollableAncestor(
     chain.push(id);
     const owner = placements.get(id);
     if (owner === undefined) break;
-    if (owner.visible && isScrollable(owner)) {
+    if (revealsClipped(owner)) {
       answer = true;
       break;
     }
@@ -68,9 +64,11 @@ function hasVisibleScrollableAncestor(
   return answer;
 }
 
-function isScrollable(placement: NativeGeometryPlacement): boolean {
+/** Whether `placement` is a visible scroll owner, whose clipped content can be revealed. */
+export function revealsClipped(placement: NativeGeometryPlacement): boolean {
   return (
-    placement.scrollExtent.height > placement.rect.height ||
-    placement.scrollExtent.width > placement.rect.width
+    placement.visible &&
+    (placement.scrollExtent.height > placement.rect.height ||
+      placement.scrollExtent.width > placement.rect.width)
   );
 }

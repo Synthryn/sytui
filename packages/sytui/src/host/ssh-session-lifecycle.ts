@@ -114,7 +114,6 @@ function attachSshStream(context: SshRemoteSessionContext): void {
     }
   } catch (cause: unknown) {
     removeAttachedSshStreamListeners(context, attached);
-    if (context.streamBindings === bindings) context.streamBindings = null;
     throw createSshRemoteSessionError("SYTUI_SSH_INVALID_STREAM", cause);
   }
 }
@@ -122,7 +121,7 @@ function attachSshStream(context: SshRemoteSessionContext): void {
 export function detachSshStream(context: SshRemoteSessionContext): Error[] {
   const bindings = context.streamBindings;
   context.streamBindings = null;
-  invalidateSshBinding(context);
+  context.bindingToken += 1;
   if (bindings === null) return [];
   return removeSshStreamListeners(context.stream, bindings).map((cause) =>
     createSshRemoteSessionError("SYTUI_SSH_TRANSPORT_FAILURE", cause),
@@ -140,11 +139,7 @@ function removeAttachedSshStreamListeners(
       // Preserve the original attach failure; the caller still owns cleanup.
     }
   }
-  if (context.streamBindings !== null) context.streamBindings = null;
-}
-
-function invalidateSshBinding(context: SshRemoteSessionContext): void {
-  context.bindingToken += 1;
+  context.streamBindings = null;
 }
 
 function handleSshData(context: SshRemoteSessionContext, token: number, value: unknown): void {

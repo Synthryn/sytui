@@ -61,7 +61,6 @@ export class NativeRenderFeedbackDetector {
     }
   }
 
-  /** Called for every source change notification. */
   sourceChanged(): void {
     if (!this.#reconciling) {
       this.#streak = 0;

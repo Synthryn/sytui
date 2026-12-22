@@ -209,7 +209,7 @@ export function createSshSessionServer(options: SshSessionServerOptions = {}): S
 
 function validateChannel(channel: SshAcceptedChannel): void {
   channelStream(channel);
-  if (channel === null || typeof channel !== "object" || channel.route === undefined) {
+  if (typeof channel !== "object" || channel.route === undefined) {
     throw new SshSessionServerError("SYTUI_SSH_SERVER_INVALID_CHANNEL");
   }
 }
@@ -228,7 +228,7 @@ function validateChannelId(value: string): void {
   }
 }
 
-function isEnvironmentAllowlist(value: readonly string[]): value is readonly string[] {
+function isEnvironmentAllowlist(value: readonly string[]): boolean {
   if (!Array.isArray(value) || value.length > 32) return false;
   const allowed = new Set<string>(SSH_SESSION_ENVIRONMENT_ALLOWLIST);
   return value.every((name) => typeof name === "string" && allowed.has(name));

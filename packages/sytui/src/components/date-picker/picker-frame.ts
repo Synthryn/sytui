@@ -248,9 +248,7 @@ export function PickerFrame(input: PickerFrameInput): ReactElement {
     ref: groupRef,
     ...(ariaLabel === undefined ? {} : { "aria-label": ariaLabel }),
     ...(labelledby === undefined ? {} : { "aria-labelledby": labelledby }),
-    ...(fieldProps["aria-describedby"] === undefined
-      ? {}
-      : { "aria-describedby": fieldProps["aria-describedby"] }),
+    ...(describedby === undefined ? {} : { "aria-describedby": describedby }),
   };
 
   const { keyboardProps } = usePickerKeys(state, isDisabled || isReadOnly);

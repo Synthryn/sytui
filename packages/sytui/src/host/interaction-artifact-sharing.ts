@@ -5,7 +5,6 @@ import { normalizeJsonValue } from "../spec/index.ts";
 import type { InputInteractionArtifactSnapshot } from "./interaction-artifacts.ts";
 import { isUnknownArray } from "../runtime/guards.ts";
 
-/** Arrays of the snapshot and the field whose value identifies an item across publications. */
 const ARTIFACT_FIELDS: Readonly<Record<string, SharedField>> = {
   accessibility: shareObject(
     Object.freeze({
@@ -28,9 +27,8 @@ const ARTIFACT_FIELDS: Readonly<Record<string, SharedField>> = {
 };
 
 /**
- * An immutable copy of `artifacts` that reuses `base` (the previously frozen publication) by
- * identity wherever the data is equal, so unchanged items, arrays and accessibility records are
- * neither copied nor re-validated. Everything else is validated and frozen as before.
+ * An immutable copy of `artifacts` that reuses `base`, the previously frozen publication, by
+ * identity wherever the data is equal, so unchanged items are not copied or re-validated.
  */
 export function freezeArtifactSnapshot(
   artifacts: InputInteractionArtifactSnapshot,
@@ -92,11 +90,7 @@ function shareObject(fields: Readonly<Record<string, SharedField>>): SharedField
       : freezeShared(value, previous, fields, seen);
 }
 
-/**
- * `value` itself when it is already deeply frozen JSON, as the accessibility projection of
- * the core layer produces it (the schema normalizer vouches for that by returning its input), else
- * a frozen deep copy. Anything that is not such JSON, including untrusted input, is copied.
- */
+/** Keeps `value` when the schema normalizer vouches it is deeply frozen JSON, else copies it. */
 function adoptFrozenJson<Value>(value: Value, seen: WeakMap<object, object>): Value {
   if (
     typeof value === "object" &&
@@ -118,11 +112,7 @@ function adoptFrozenJson<Value>(value: Value, seen: WeakMap<object, object>): Va
 const EMPTY: readonly unknown[] = Object.freeze([]);
 DEEP_FROZEN.add(EMPTY);
 
-/**
- * An array whose items equal to the previous array's (matched by `key`, else by position) are
- * reused. An array that was published before is immutable and is taken as is: the snapshot
- * projected from a frame's producer snapshot hands most of its arrays back.
- */
+/** Reuses the previous array's items that equal these, matched by `key`, else by position. */
 function keyedArray(
   key: string | null,
   copy: (value: unknown, seen: WeakMap<object, object>) => unknown = deepCloneAndFreeze,
@@ -161,7 +151,6 @@ function keyedArray(
   };
 }
 
-/** Frozen hit regions for `next`: the already frozen `previous` when nothing moved, else a fresh deep copy. */
 export function freezeHitRegions<Regions extends readonly unknown[]>(
   next: Regions,
   previous: Regions,
@@ -190,10 +179,7 @@ export function sameArtifactData(left: unknown, right: unknown): boolean {
   return true;
 }
 
-/**
- * `sameArtifactData` for two vouched values, which are dense arrays and plain data records: no
- * key list is built, so comparing a long array of records allocates nothing.
- */
+/** Both sides are vouched plain data, so no key list is built and long arrays compare allocation-free. */
 function sameVouchedData(left: object, right: object): boolean {
   if (Array.isArray(left) && Array.isArray(right)) {
     if (left.length !== right.length) return false;
@@ -225,16 +211,10 @@ function ownData(object: object, vouched: boolean, key: string): unknown {
   return descriptor !== undefined && "value" in descriptor ? (descriptor.value as unknown) : ABSENT;
 }
 
-export { DEEP_FROZEN };
-
 /** Deeper data is copied instead: the copy handles cycles, the adoption check does not. */
 const MAX_ADOPTED_DEPTH = 8;
 
-/**
- * Whether `value` already is what a copy of it would be: a frozen plain object or dense array of
- * enumerable own data properties holding primitives or more such data. Nothing can change it any
- * more, so it is published as is; a producer that hands it over again is then matched by identity.
- */
+/** Publishes `value` as is when a copy could not differ: deeply frozen plain data, not a proxy. */
 function adoptFrozenData(value: object, depth = 0): boolean {
   if (DEEP_FROZEN.has(value)) return true;
   if (depth > MAX_ADOPTED_DEPTH || !Object.isFrozen(value) || nodeTypes.isProxy(value)) {
@@ -264,7 +244,6 @@ function adoptFrozenData(value: object, depth = 0): boolean {
 function deepCloneAndFreeze<Value>(value: Value, seen: WeakMap<object, object>): Value;
 function deepCloneAndFreeze(value: unknown, seen: WeakMap<object, object>): unknown {
   if (typeof value !== "object" || value === null) return value;
-  // Deeply frozen data never changes again: reuse, don't re-copy.
   if (adoptFrozenData(value)) return value;
   const existing = seen.get(value);
   if (existing !== undefined) return existing;

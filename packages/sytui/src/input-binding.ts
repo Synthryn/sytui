@@ -1,4 +1,4 @@
-import { UIActionRegistry } from "./jsx/index.ts";
+import { actionPointerForInvocation, UIActionRegistry } from "./jsx/index.ts";
 import type { SytuiAppOptions } from "./facade-types.ts";
 import type {
   SytuiCommandInvocation,
@@ -15,7 +15,7 @@ import type {
 } from "./public-types.ts";
 import {
   handleInputPointer,
-  actionPointerForInvocation,
+  isTextInputTarget,
   pointerBindingForEvent,
   pointerEventForInvocation,
   type PointerSelectionState,
@@ -59,13 +59,12 @@ export type {
 } from "./input-clipboard.ts";
 export { cleanupInputBindingOperations } from "./input-clipboard.ts";
 
-/** A command handler keyed by the semantic command ID authored in TSX. */
+/** Command handlers keyed by the command ID authored in TSX. */
 export type SytuiActionHandlers = Readonly<Record<string, UIActionHandler>>;
 
-/** Policy for commands that do not have an entry in the public action map. */
+/** Policy for commands that have no entry in the action map. */
 export type SytuiActionPolicy = "strict" | "allow-unmanaged";
 
-/** The bounded controller input subset used by the facade's text bridge. */
 export type SytuiControllerInput =
   | Readonly<{
       readonly kind: "keyboard";
@@ -89,7 +88,7 @@ export type SytuiControllerInput =
       readonly delta?: number;
     }>;
 
-interface SytuiControllerError {
+export interface SytuiControllerError {
   readonly code: string;
   readonly operation: string;
   readonly expected: readonly string[];
@@ -106,7 +105,7 @@ type SytuiControllerCopyResult =
   | Readonly<{ readonly ok: true; readonly value: string }>
   | Readonly<{ readonly ok: false; readonly error: SytuiControllerError }>;
 
-/** Structural controller contract that keeps the concrete controller package private. */
+/** Structural, so the concrete controller type stays private. */
 export interface SytuiTextInputController {
   readonly snapshot: Readonly<{
     readonly focused: boolean;
@@ -123,9 +122,8 @@ export interface SytuiTextInputController {
     readonly selectionEnd?: number;
   }>;
   dispatch(input: SytuiControllerInput): SytuiControllerDispatchResult;
-  /** Optional notification seam used to cancel async clipboard work on blur. */
+  /** Lets pending clipboard work be cancelled on blur. */
   readonly subscribe?: (listener: () => void) => () => void;
-  /** Optional grapheme-safe selection setter used by pointer editing. */
   readonly setSelection?: (start: number, end: number) => SytuiControllerDispatchResult;
   readonly copy?: () => SytuiControllerCopyResult;
   readonly cut?: (writer: SytuiInputClipboardWriter) => SytuiControllerDispatchResult;
@@ -136,7 +134,6 @@ type SytuiInputBindingsSource = readonly SytuiInputBinding[] | (() => readonly S
 type SytuiCommandInvocationWithPointer = SytuiCommandInvocation &
   Readonly<{ readonly pointer?: SytuiInputPointerMetadata }>;
 
-/** Callback contracts accepted by the internal host adapter. */
 type SytuiInputAsyncHandler<Event, Result> = (
   event: Event,
   context?: SytuiInteractionContext,
@@ -163,11 +160,8 @@ export interface SytuiInputInteractionOptions {
 }
 
 /**
- * Connects one public text controller to the focused `<Input>` surface.
- *
- * The controller remains application-owned. The facade forwards terminal
- * events through its typed dispatch contract without serializing controller
- * state into a scene.
+ * Connects a text controller to the `<Input>` with the same node ID. The application keeps
+ * ownership of the controller.
  */
 export interface SytuiInputBinding {
   /** Numeric scene node ID shared with the bound `<Input id={...}>`. */
@@ -175,7 +169,7 @@ export interface SytuiInputBinding {
   readonly controller: SytuiTextInputController;
   /** Set when the bound `<Input>` or `<Editor>` accepts newline insertion. */
   readonly multiline?: boolean;
-  /** Optional synchronous clipboard bridge; cut stays disabled when absent. */
+  /** Cut stays disabled when absent. */
   readonly clipboard?: SytuiInputClipboard;
 }
 
@@ -219,11 +213,9 @@ export function createActionInteractionOptions(
             : (actions[context.commandId] ?? actions[invocation.commandId]);
       const pointer = (invocation as SytuiCommandInvocationWithPointer).pointer;
       const binding =
-        pointer !== undefined
+        pointer !== undefined || context.commandId === "input.focus"
           ? inputBindingForNode(bindings, context.nodeId)
-          : context.commandId === "input.focus"
-            ? inputBindingForNode(bindings, context.nodeId)
-            : undefined;
+          : undefined;
       const canFocusBinding =
         pointer === undefined &&
         binding !== undefined &&
@@ -243,8 +235,7 @@ export function createActionInteractionOptions(
       if (invalidLinkTarget) return;
       if (typeof handler === "function") {
         await handler(context, interactionContext ?? getInteractionContext?.());
-      } else if (bindings.length > 0 && canFocusBinding) {
-        if (binding === undefined) return;
+      } else if (canFocusBinding) {
         dispatchInputController(binding.controller, {
           kind: "command",
           commandId: "input.focus",
@@ -667,16 +658,6 @@ function isIgnorableTextLimitFailure(commandId: string, expected: readonly strin
   return expected.some(
     (value) =>
       value === "text within maxLength" || value.startsWith("well-formed text no longer than "),
-  );
-}
-
-function isTextInputTarget(
-  artifacts: SytuiInputInteractionArtifactSnapshot | null,
-  nodeId: string,
-): boolean {
-  return (
-    artifacts !== null &&
-    artifacts.accessibility.nodes.find((node) => node.id === nodeId)?.role === "textbox"
   );
 }
 

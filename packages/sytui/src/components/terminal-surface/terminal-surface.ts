@@ -36,7 +36,6 @@ const TERMINAL_SURFACE_CLASS_NAME = "flex-col overflow-hidden";
 export interface TerminalSurfaceRenderProps extends RenderValues {
   /** The surface shows no frame: loading, failed, closed or unsupported. */
   isDisabled: boolean;
-  /** Lifecycle state of the child terminal. */
   state: TerminalSurfaceState;
 }
 
@@ -169,7 +168,6 @@ function statusLine(
 
 type Snapshot = NonNullable<TerminalSurfaceProps["controller"]>["snapshot"];
 
-/** The scrollback window and frame rows of a shown frame, or the one status line otherwise. */
 function bodyRows(
   props: TerminalSurfaceProps,
   snapshot: Snapshot | undefined,
@@ -204,7 +202,6 @@ function valueText(
   return `${state} ${size}${history > 0 ? ` with ${String(history)} scrollback rows` : ""}`;
 }
 
-/** The snapshot, surface and frame the caller supplied, in the order the props rank them. */
 function suppliedSource(props: TerminalSurfaceProps): {
   readonly snapshot: Snapshot | undefined;
   readonly surface: CellSurface | undefined;
@@ -218,12 +215,8 @@ function suppliedSource(props: TerminalSurfaceProps): {
 }
 
 /**
- * Presents a child terminal: its cells and styles are laid out as text rows inside a native
- * `custom-surface` node, so the surface renders on the cell route and takes part in layout,
- * selection and accessibility like any other element. The frame comes from the caller (`frame`,
- * `surface`, `controller`) or from a child process the surface runs itself (`command`), which lives
- * exactly as long as the surface is mounted. The child keeps ownership of its rendering; nothing is
- * restyled.
+ * Lays a child terminal's cells out as text rows. The frame comes from the caller or from `command`,
+ * whose process lives exactly as long as the surface is mounted.
  */
 export function TerminalSurface(props: TerminalSurfaceProps): ReactElement {
   const { snapshot, surface, frame } = suppliedSource(props);

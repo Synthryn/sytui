@@ -31,7 +31,6 @@ function validateUtilityAliasName(name: string): void {
   validateUtilityToken(name);
 }
 
-/** Validate the lexical shape and size of an alias before it enters expansion. */
 function validateUtilityAliasValue(name: string, value: string): void {
   const parts = value.split(/\s+/u).filter((part) => part !== "");
   if (parts.length === 0) invalid("a non-empty utility alias expansion", name);

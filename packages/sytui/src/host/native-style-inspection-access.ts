@@ -4,23 +4,18 @@ import type {
   NativeStyleInspectionRead,
 } from "./native-style-inspection-types.ts";
 
-/**
- * The loaded native artifact predates style inspection. Rebuilding or
- * reinstalling the native artifact is the only remedy; no fallback computes
- * styles in TypeScript.
- */
+const NATIVE_REMEDY =
+  "rebuild or reinstall the native artifact so it exports selectStyleInspection and readStyleInspection";
+
+/** Thrown when the loaded artifact predates style inspection; styles are never computed in TypeScript. */
 export class NativeStyleInspectionUnavailableError extends Error {
   readonly code = "SYTUI_NATIVE_STYLE_INSPECTION_UNAVAILABLE";
-  readonly remedy =
-    "rebuild or reinstall the native artifact so it exports selectStyleInspection and readStyleInspection";
+  readonly remedy = NATIVE_REMEDY;
   constructor(method: "selectStyleInspection" | "readStyleInspection") {
     super(`the loaded native artifact does not export ${method}; ${NATIVE_REMEDY}`);
     this.name = "NativeStyleInspectionUnavailableError";
   }
 }
-
-const NATIVE_REMEDY =
-  "rebuild or reinstall the native artifact so it exports selectStyleInspection and readStyleInspection";
 
 /**
  * Select the one node whose style producers Rust captures from its next class

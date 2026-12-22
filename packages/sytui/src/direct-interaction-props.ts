@@ -21,7 +21,6 @@ export function isDisabled(instance: DirectInstance): boolean {
   return instance.props.isDisabled === true;
 }
 
-/** An enabled element that authored any press callback. */
 export function isPressable(instance: DirectInstance): boolean {
   return (
     !isDisabled(instance) &&
@@ -92,7 +91,6 @@ const CURRENT_TOKENS = ["page", "step", "location", "date", "time"] as const;
 const ORIENTATIONS = ["horizontal", "vertical"] as const;
 const SORT_DIRECTIONS = ["ascending", "descending", "other"] as const;
 
-/** `aria-checked`/`aria-pressed` style value: true, false or "mixed". */
 function ariaTristate(props: DirectInstance["props"], name: string): boolean | "mixed" | null {
   return props[name] === "mixed" ? "mixed" : ariaBoolean(props, name);
 }
@@ -283,7 +281,6 @@ export function accessibilitySource(
   };
 }
 
-/** The element's `data-testid`, undefined when it has none. */
 export function testIdOf(instance: DirectInstance | undefined): string | undefined {
   const id = instance?.props["data-testid"];
   return typeof id === "string" && id.length > 0 ? id : undefined;

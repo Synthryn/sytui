@@ -1,7 +1,7 @@
 import {
   registerCustomSurfaceNativeReceipt,
   type CustomSurfaceNativeSessionCapability,
-} from "../core/custom-surface-private.ts";
+} from "../core/custom-surface-authority.ts";
 
 import {
   bindNativeCustomSurfaceSession,

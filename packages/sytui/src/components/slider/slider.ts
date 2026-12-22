@@ -49,7 +49,6 @@ export interface SliderProps extends RenderProps<SliderRenderProps> {
   step?: number;
   orientation?: SliderOrientation;
   formatOptions?: Intl.NumberFormatOptions;
-  /** The locale that formats the value text. */
   locale?: string;
   isDisabled?: boolean;
   "aria-label"?: string;
@@ -62,22 +61,17 @@ export interface SliderProps extends RenderProps<SliderRenderProps> {
 export const SliderContext = createSlotContext<SliderProps, DirectHandle>();
 
 const SLIDER_CLASS_NAME = "flex-col w-full";
-/** A vertical slider centres its track in the width it is given. */
 const SLIDER_VERTICAL_CLASS_NAME = "flex flex-col w-full items-center";
-/** A horizontal track: the full width, one row. */
 const SLIDER_TRACK_CLASS_NAME = "w-full h-[16px] bg-muted";
-/** A vertical track: two columns, eight rows; `border` keeps the unfilled part visible on a card in both themes. */
+/** `border` keeps the unfilled part visible on a card in both themes. */
 const SLIDER_VERTICAL_TRACK_CLASS_NAME = "w-[16px] h-[128px] bg-border";
 const SLIDER_THUMB_CLASS_NAME =
   "text-foreground data-[focus-visible]:text-ring data-[disabled]:text-muted-foreground";
 const SLIDER_OUTPUT_CLASS_NAME = "text-foreground";
 
 /**
- * The Kitty route draws the rail thin and the thumb round with paint-time scaling: layout is in
- * whole cells on both routes, so a length of a few pixels would snap to a row, while a scale
- * moves nothing and the cell route never sees it. A rail is one row squashed to a quarter, a thumb
- * is two cells by one row (square on a cell's shape) shrunk to three quarters, and the filled
- * range is the accent colour. The cell route keeps the whole-cell bar and the glyph.
+ * On the Kitty route paint-time scaling makes the rail thin and the thumb round: layout is in whole
+ * cells on both routes, so a few pixels would snap to a row.
  */
 const PIXEL_TRACK_CLASS_NAME = "w-full h-[16px]";
 const PIXEL_VERTICAL_TRACK_CLASS_NAME = "w-[16px] h-[128px]";
@@ -86,9 +80,7 @@ const PIXEL_VERTICAL_RAIL_CLASS_NAME = "absolute top-0 left-0 right-0 bottom-0 s
 const PIXEL_THUMB_CLASS_NAME =
   "w-[16px] h-[16px] rounded-full bg-foreground scale-75 data-[hovered]:bg-primary-foreground data-[focus-visible]:ring-4 data-[focus-visible]:ring-ring data-[disabled]:bg-muted-foreground";
 
-/** The glyph a thumb draws on a horizontal track: one full cell. */
 const THUMB_GLYPH = "█";
-/** The thumb of a vertical track, which is two cells wide. */
 const VERTICAL_THUMB_GLYPH = "██";
 
 interface SliderParts {
@@ -113,7 +105,6 @@ function useParts(part: string): SliderParts {
   return parts;
 }
 
-/** A value or a range chosen by dragging or stepping thumbs along a track. */
 export function Slider(props: SliderProps): ReactElement {
   const [merged, ref] = useContextProps(props, SliderContext);
   const { isDisabled = false, orientation = "horizontal" } = merged;
@@ -140,7 +131,6 @@ export function Slider(props: SliderProps): ReactElement {
   return createElement(SliderFrame, { merged, frameRef: ref, state, orientation, isDisabled });
 }
 
-/** What a frame needs from the props of the slider that renders it. */
 export interface SliderFrameProps extends RenderProps<SliderRenderProps> {
   id?: string;
   "aria-label"?: string;
@@ -148,11 +138,7 @@ export interface SliderFrameProps extends RenderProps<SliderRenderProps> {
   "aria-describedby"?: string;
 }
 
-/**
- * The group element, field naming and parts context around a slider state. `Slider` renders one
- * over `useSliderState`; `ColorSlider` renders one over a colour state, with `paint` for the
- * track and `valueText` for the thumb.
- */
+/** Shared by `Slider` and `ColorSlider`, which drives it from a colour state. */
 export function SliderFrame(options: {
   merged: SliderFrameProps;
   frameRef: Ref<DirectHandle> | undefined;
@@ -220,7 +206,6 @@ export interface SliderOutputProps extends RenderProps<SliderOutputRenderProps> 
   ref?: Ref<DirectHandle>;
 }
 
-/** The current value as text, formatted for the locale; a range reads `"20 – 80"`. */
 export function SliderOutput(props: SliderOutputProps): ReactElement {
   const { state, orientation, isDisabled } = useParts("SliderOutput");
   const valueText = state.values.map((_, index) => state.getThumbValueLabel(index)).join(" – ");
@@ -250,10 +235,7 @@ export interface SliderTrackProps extends RenderProps<SliderTrackRenderProps> {
   ref?: Ref<DirectHandle>;
 }
 
-/**
- * The rail the thumbs move along, and the surface that is pressed and dragged. A press moves the
- * nearest thumb under the pointer and the thumb follows the pointer until release, wherever it is.
- */
+/** A press moves the nearest thumb, which then follows the pointer until release, wherever it is. */
 export function SliderTrack(props: SliderTrackProps): ReactElement {
   const { state, orientation, isDisabled, mirrored, thumbs, paint } = useParts("SliderTrack");
   const pixel = usePixelRoute() && paint === undefined;
@@ -311,7 +293,6 @@ export function SliderTrack(props: SliderTrackProps): ReactElement {
     dragging.current = null;
     state.setThumbDragging(index, false);
   });
-  // A track that becomes disabled mid-drag ends the drag.
   useLayoutEffect(() => {
     if (isDisabled) release();
   }, [isDisabled, release]);
@@ -393,7 +374,6 @@ export interface SliderThumbProps extends RenderProps<SliderThumbRenderProps> {
   ref?: Ref<DirectHandle>;
 }
 
-/** One draggable value: a focusable `slider` that Arrow, Page, Home and End keys move. */
 export function SliderThumb(props: SliderThumbProps): ReactElement {
   const {
     state,

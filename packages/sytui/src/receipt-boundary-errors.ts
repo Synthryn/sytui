@@ -30,10 +30,12 @@ type PublicInteractionError = Extract<
   { readonly ok: false }
 >["error"];
 
+// A caller's `redacted` marker is never trusted: this adapter sets its own.
 export function adaptInteractionError(value: unknown): PublicInteractionError {
   const error = readRecord(value, "interaction error");
+  const code = requiredField(error, "code");
   return Object.freeze({
-    code: canonicalErrorCode(requiredField(error, "code")),
+    code: isAllowed(code, INTERACTION_ERROR_CODES) ? code : PUBLIC_ERROR_CODE_FALLBACK,
     operation: canonicalErrorText(
       requiredField(error, "operation"),
       PUBLIC_ERROR_TEXT_FALLBACK,
@@ -56,21 +58,6 @@ export function adaptErrorTextArray(value: unknown, label: string): readonly str
     label,
     MAX_PUBLIC_ERROR_ITEMS,
   );
-}
-
-/**
- * Reuse SytuiAppError's bounded diagnostic sanitizer for nested host errors.
- * The input's redacted marker is deliberately ignored: this adapter owns the
- * marker on the returned snapshot and never treats caller data as trusted.
- */
-function canonicalErrorCode(value: unknown): string {
-  return isAllowed(value, INTERACTION_ERROR_CODES)
-    ? value
-    : new SytuiAppError({
-        code: "",
-        message: PUBLIC_ERROR_TEXT_FALLBACK,
-        remedy: PUBLIC_ERROR_REMEDY_FALLBACK,
-      }).code;
 }
 
 function canonicalErrorText(value: unknown, fallback: string, label: string): string {

@@ -12,7 +12,6 @@ export interface FeedWindow {
   readonly count: number;
 }
 
-/** The window over the last `size` items (the tail), or the first `size` (the head). */
 export function edgeWindow<T>(
   items: readonly T[],
   getKey: (item: T, index: number) => Key,
@@ -25,7 +24,6 @@ export function edgeWindow<T>(
   return windowOf(items, getKey, start, end);
 }
 
-/** The window of `size` items around `index`, clamped to the list. */
 export function windowAround<T>(
   items: readonly T[],
   getKey: (item: T, index: number) => Key,
@@ -89,7 +87,6 @@ function findKey<T>(
   getKey: (item: T, index: number) => Key,
   key: Key | undefined,
 ): number {
-  if (key === undefined) return -1;
   for (let index = 0; index < items.length; index += 1) {
     const item = items[index];
     if (item !== undefined && getKey(item, index) === key) return index;
@@ -99,7 +96,6 @@ function findKey<T>(
 
 /** What the host last reported about the scroll container and the mounted items, in rows. */
 export interface FeedMeasure {
-  /** Rows of the viewport. */
   readonly viewport: number;
   /** Rows scrolled past the top of the mounted content. */
   readonly offset: number;

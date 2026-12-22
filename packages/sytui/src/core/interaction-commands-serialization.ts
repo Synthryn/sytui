@@ -1,6 +1,7 @@
 import {
   actionIdValue,
   errorRecord,
+  isCommandSource,
   type CommandArgumentField,
   type CommandArgumentValue,
   type CommandArgumentSchema,
@@ -26,23 +27,8 @@ export interface CommandLegendEntry {
   readonly disabled: boolean;
 }
 
-function isCommandSource(value: unknown): value is CommandDefinition["source"] {
-  return (
-    value === "host-safety" ||
-    value === "modal-scope" ||
-    value === "explicit-user" ||
-    value === "focused-component" ||
-    value === "ancestor" ||
-    value === "application" ||
-    value === "library"
-  );
-}
-
 function hasValidCommandHeader(definition: CommandDefinition): boolean {
   return (
-    typeof definition.id === "string" &&
-    typeof definition.title === "string" &&
-    isCommandSource(definition.source) &&
     (definition.actionId === undefined || typeof definition.actionId === "bigint") &&
     (definition.layer === undefined || typeof definition.layer === "string") &&
     (definition.focusScopeId === undefined ||

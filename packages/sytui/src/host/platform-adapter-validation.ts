@@ -19,7 +19,7 @@ const VERSION_PATTERN = /^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$/u;
 
 export function parseRouteEvidence(
   value: unknown,
-  failure: (expected: string, received: string) => PlatformAdapterError,
+  failure: () => PlatformAdapterError,
 ): RouteEvidence | PlatformAdapterError {
   if (
     !isNonProxyRecord(value) ||
@@ -27,11 +27,11 @@ export function parseRouteEvidence(
     !isBoundedText(value.routeId) ||
     !isUint64String(value.routeGeneration)
   ) {
-    return failure("a bounded route ID and uint64 route generation", "an invalid route");
+    return failure();
   }
   const topologyValues = readClosedArray(value.topology, MAX_ROUTE_HOPS);
   if (!isUint64String(value.observedAt) || topologyValues === null) {
-    return failure("a versioned route evidence record", "an invalid route evidence record");
+    return failure();
   }
   const topology: RouteHop[] = [];
   for (const hop of topologyValues) {
@@ -46,19 +46,19 @@ export function parseRouteEvidence(
     topology: Object.freeze(topology),
   });
   const validation = validateContractValue("RouteEvidence", parsed);
-  return validation.ok ? parsed : failure("valid closed route evidence", validation.error.code);
+  return validation.ok ? parsed : failure();
 }
 
 function parseRouteHop(
   value: unknown,
-  failure: (expected: string, received: string) => PlatformAdapterError,
+  failure: () => PlatformAdapterError,
 ): RouteHop | PlatformAdapterError {
   if (
     !isNonProxyRecord(value) ||
     !hasExactOwnDataProperties(value, ["configurationHash", "kind", "name", "version"]) ||
     !isBoundedText(value.name)
   ) {
-    return failure("a bounded route hop", "an invalid route hop");
+    return failure();
   }
   if (
     value.kind !== "conpty" &&
@@ -68,13 +68,13 @@ function parseRouteHop(
     value.kind !== "tmux" &&
     value.kind !== "zellij"
   ) {
-    return failure("a known route hop kind", "an unknown route hop kind");
+    return failure();
   }
   if (value.version !== null && !isBoundedText(value.version)) {
-    return failure("a bounded route hop version or null", "an invalid route hop version");
+    return failure();
   }
   if (value.configurationHash !== null && !isSha256(value.configurationHash)) {
-    return failure("a SHA-256 configuration hash or null", "an invalid route configuration hash");
+    return failure();
   }
   return Object.freeze({
     kind: value.kind,
@@ -96,13 +96,8 @@ export function isSupportedConptyBuild(value: unknown): value is ConptyBuildConf
   }
   return (
     value.major > 10 ||
-    (value.major === 10 &&
-      (value.minor > 0 || (value.minor === 0 && value.build >= MINIMUM_CONPTY_BUILD)))
+    (value.major === 10 && (value.minor > 0 || value.build >= MINIMUM_CONPTY_BUILD))
   );
-}
-
-export function formatBuild(build: ConptyBuildConfiguration): string {
-  return `${build.major}.${build.minor}.${build.build}`;
 }
 
 function readClosedArray(value: unknown, maximumLength: number): readonly unknown[] | null {
@@ -122,11 +117,10 @@ function readClosedArray(value: unknown, maximumLength: number): readonly unknow
     ) {
       return null;
     }
-    const length = rawLength;
     const keys = Reflect.ownKeys(value);
-    if (keys.length !== length + 1) return null;
+    if (keys.length !== rawLength + 1) return null;
     const entries: unknown[] = [];
-    for (let index = 0; index < length; index += 1) {
+    for (let index = 0; index < rawLength; index += 1) {
       const descriptor = Object.getOwnPropertyDescriptor(value, `${index}`);
       if (descriptor === undefined || !("value" in descriptor) || !descriptor.enumerable) {
         return null;

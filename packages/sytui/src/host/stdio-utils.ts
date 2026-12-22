@@ -8,11 +8,9 @@ import type {
 } from "./stdio.ts";
 import type { InputArrivalRange, NodeTerminalHandleReadResult } from "./host-node-contracts.ts";
 import { resolveStdioProcessSignals } from "./stdio-signals.ts";
-import { fromTerminalMode, toTerminalMode, type StdioTerminalMode } from "./stdio-mode.ts";
+import type { StdioTerminalMode } from "./stdio-mode.ts";
 import {
   inputRemainderByteLength,
-  inputRemainderByteLengthWithOverflow,
-  isInputRemainderEmpty,
   takeInputBytes,
   toInputRemainder,
   type InputRemainder,
@@ -237,12 +235,3 @@ export function describeModeReport(prefix: string, report: ModeRestoreReport): s
   const details = report.errors.map((error: ModeLeaseError) => error.message).join("; ");
   return details.length > 0 ? `${prefix}: ${details}` : prefix;
 }
-
-export type { InputRemainder } from "./input-remainder.ts";
-export {
-  fromTerminalMode,
-  inputRemainderByteLengthWithOverflow,
-  isInputRemainderEmpty,
-  toInputRemainder,
-  toTerminalMode,
-};

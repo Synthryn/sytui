@@ -214,10 +214,10 @@ export class NativeMotionOrchestrator {
       this.#ownerTransactions.set(ownerTransaction, owners);
     }
     owners.add(intent.identity);
-    this.#submit(start.frame, owner, ownerTransaction);
+    this.#submit(start.frame, owner);
   }
 
-  #submit(frame: NativeMotionFrame, owner: MotionOwner, _ownerTransaction: string): void {
+  #submit(frame: NativeMotionFrame, owner: MotionOwner): void {
     if (this.#adapter === undefined) return;
     if (this.#isClosed()) {
       this.#cancelNative(frame.identity, frame.generation);
@@ -314,20 +314,18 @@ export class NativeMotionOrchestrator {
     const settled = transaction.accepted();
     if (settled.kind !== "accepted")
       throw new Error("native motion frame did not settle as accepted");
-    if (settled.acknowledgement.active) this.#armWake(this.#adapter.nextWakeDelay());
-    else {
-      this.#removeOwner(owner);
-      this.#armWake(this.#adapter.nextWakeDelay());
-      if (owner.lifecycle !== null) {
-        try {
-          this.#onSettled?.({
-            identity: owner.identity,
-            handle: owner.handle,
-            lifecycle: owner.lifecycle,
-          });
-        } catch (error: unknown) {
-          this.#onError(error);
-        }
+    const { active } = settled.acknowledgement;
+    if (!active) this.#removeOwner(owner);
+    this.#armWake(this.#adapter.nextWakeDelay());
+    if (!active && owner.lifecycle !== null) {
+      try {
+        this.#onSettled?.({
+          identity: owner.identity,
+          handle: owner.handle,
+          lifecycle: owner.lifecycle,
+        });
+      } catch (error: unknown) {
+        this.#onError(error);
       }
     }
   }
@@ -338,7 +336,7 @@ export class NativeMotionOrchestrator {
       for (const frame of this.#adapter.poll(this.#maxDrain)) {
         const owner = this.#ownerFor(frame.identity);
         if (owner === null) this.#cancelNative(frame.identity, frame.generation);
-        else this.#submit(frame, owner, owner.ownerTransaction);
+        else this.#submit(frame, owner);
       }
       this.#armWake(this.#adapter.nextWakeDelay());
     } catch (error: unknown) {

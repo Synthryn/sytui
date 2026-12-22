@@ -49,7 +49,7 @@ export function dispatchMouseEvent<Receipt>(
   const validation = validateMouseEvent(options.activePointer, event, wheelDelta, wheelDeltaColumn);
   if (validation.kind === "error") return failure(validation.error);
   if (validation.kind === "receipt") return options.receipt(event, false, null, null, null);
-  if (validation.kind === "hover") return dispatchBareHover(options, event);
+  if (validation.kind === "hover") return dispatchBareHover(options, event, false);
   const prepared = prepareMouseEvent(options, event, wheelDelta, wheelDeltaColumn);
   if (!prepared.ok) return prepared;
   const command = dispatchMouseCommand(options, prepared.value);
@@ -74,7 +74,7 @@ export async function dispatchMouseEventAsync<Receipt>(
     return Promise.resolve(options.receipt(event, false, null, null, null));
   }
   if (validation.kind === "hover") {
-    return Promise.resolve(dispatchBareHoverAsync(options, event));
+    return Promise.resolve(dispatchBareHover(options, event, true));
   }
   const prepared = await prepareMouseEventAsync(options, event, wheelDelta, wheelDeltaColumn);
   if (!prepared.ok) {
@@ -93,9 +93,11 @@ export async function dispatchMouseEventAsync<Receipt>(
   return completeMouseReceipt(options, prepared.value, command.value, mouseHandled.value);
 }
 
+/** `deferred` runs the async fallback in the background instead of refusing it. */
 function dispatchBareHover<Receipt>(
   options: MouseDispatchOptions<Receipt>,
   event: InputMouseEvent,
+  deferred: boolean,
 ): InteractionResult<Receipt> {
   const hit = options.hitTester.hitTest(event.column, event.row);
   if (!hit.ok) return failure(hit.error);
@@ -110,34 +112,9 @@ function dispatchBareHover<Receipt>(
     ownerId: nextOwnerId,
     targetId: target?.targetId ?? null,
   });
-  const fallback = invokeInputSync(
-    "mouse",
-    options.onMouse,
-    event,
-    options.onMouseAsync !== undefined,
-  );
-  if (!fallback.ok) return fallback;
-  return options.receipt(event, changed || fallback.value, target?.targetId ?? null, null, pointer);
-}
-
-function dispatchBareHoverAsync<Receipt>(
-  options: MouseDispatchOptions<Receipt>,
-  event: InputMouseEvent,
-): InteractionResult<Receipt> {
-  const hit = options.hitTester.hitTest(event.column, event.row);
-  if (!hit.ok) return failure(hit.error);
-  const target = hoverTarget(options, hit.value);
-  const nextOwnerId = target?.ownerId ?? null;
-  const changed = commitHoverOwner(options.pointer, nextOwnerId).invalidatedNodeIds.length > 0;
-  const pointer: PointerOutcome = Object.freeze({
-    activated: false,
-    cancelled: false,
-    captured: false,
-    event: null,
-    ownerId: nextOwnerId,
-    targetId: target?.targetId ?? null,
-  });
-  const fallback = dispatchHoverFallbackAsync(options, event);
+  const fallback = deferred
+    ? dispatchHoverFallbackAsync(options, event)
+    : invokeInputSync("mouse", options.onMouse, event, options.onMouseAsync !== undefined);
   if (!fallback.ok) return fallback;
   return options.receipt(event, changed || fallback.value, target?.targetId ?? null, null, pointer);
 }
@@ -196,7 +173,7 @@ function dispatchHoverFallbackAsync<Receipt>(
     return success(fallback.value !== false);
   }
   queue.currentRelease = fallback.release;
-  void fallback.value.then(normalizeHoverResult).then(
+  void fallback.value.then(success).then(
     (result) => settleHoverFallback(options.pointer, queue, result),
     (cause: unknown) =>
       settleHoverFallback(options.pointer, queue, failure(handlerError("mouse", cause))),
@@ -280,7 +257,7 @@ function settleHoverFallback(
     return;
   }
   queue.currentRelease = fallback.release;
-  void fallback.value.then(normalizeHoverResult).then(
+  void fallback.value.then(success).then(
     (next) => settleHoverFallback(pointer, queue, next),
     (cause: unknown) => settleHoverFallback(pointer, queue, failure(handlerError("mouse", cause))),
   );
@@ -312,12 +289,6 @@ function createHoverMotionQueue(
   queue.removeAbortListener = () => signal.removeEventListener("abort", abort);
   if (signal.aborted) abort();
   return queue;
-}
-
-function normalizeHoverResult(
-  result: InputMouseHandlerResult,
-): InteractionResult<InputMouseHandlerResult> {
-  return success(result);
 }
 
 function isPromiseLike(
@@ -416,5 +387,3 @@ function pointerCommandGesture<Receipt>(
   if (!needsPointerCommand(event, outcome)) return null;
   return normalizedPointerCommandGesture(event, inputMouseButton(button));
 }
-
-/** Cancel one active drag and emit its final semantic command when registered. */

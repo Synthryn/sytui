@@ -1,5 +1,6 @@
 import { displayKeySequence } from "./interaction-keymap.ts";
 import { keySignature, normalizeKeyStroke } from "./interaction-commands.ts";
+import { shorterPrefix } from "./interaction-commands-validation.ts";
 import {
   errorRecord,
   DEFAULT_COMPOSITE_TIMEOUT_MS,
@@ -14,7 +15,6 @@ import { compareOrdinal } from "../runtime/text.ts";
 
 export interface CompositeKeyProgress {
   readonly resolution: CompositeKeyResolution;
-  /** The normalized sequence considered for this step. */
   readonly sequence: readonly KeyStroke[];
 }
 
@@ -22,18 +22,13 @@ export type CompositeKeyClock = () => number;
 
 export interface CompositeKeyRouterOptions {
   readonly maxContracts?: number;
-  /** Milliseconds before an incomplete sequence is discarded. */
   readonly timeoutMs?: number;
-  /** Inject a monotonic clock for deterministic hosts and tests. */
+  /** Monotonic clock. */
   readonly now?: CompositeKeyClock;
-  /** Permit routes that overlap by exact sequence or prefix. */
   readonly allowOverlapping?: boolean;
 }
 
-/**
- * `conflicts` is a lazy accessor: the overlap list is quadratic in the number
- * of contracts and is built on first read, then cached per contract set.
- */
+/** `conflicts` is a lazy accessor: the overlap list is quadratic, so it is built on first read. */
 export interface CompositeKeyDiagnostics {
   readonly contractCount: number;
   readonly pending: readonly KeyStroke[];
@@ -44,10 +39,7 @@ export interface CompositeKeyDiagnostics {
   readonly conflicts: readonly CompositeKeyConflictDiagnostic[];
 }
 
-/**
- * Stable inspection data for leader and multi-stroke routes. `contracts` is
- * a lazy accessor like `conflicts`.
- */
+/** `contracts` is a lazy accessor like `conflicts`. */
 export interface CompositeKeyInspection extends CompositeKeyDiagnostics {
   readonly contracts: readonly CompositeKeyContractInspection[];
   readonly pendingDisplay: string | null;
@@ -83,7 +75,6 @@ type CompositeKeyEntry = Readonly<{
   readonly signature: string;
 }>;
 
-/** Values derived on demand from one contract set that no longer changes. */
 interface CompositeKeyDerived {
   readonly entries: ReadonlyMap<string, CompositeKeyEntry>;
   conflicts: readonly CompositeKeyConflictDiagnostic[] | null;
@@ -187,13 +178,7 @@ export class CompositeKeyRouter {
     return success(true);
   }
 
-  /**
-   * Atomically replace the bounded contract set used by a live host.
-   *
-   * A rendered scene can change its command routes between frames. Building a
-   * candidate router first keeps the previous keymap usable when a new scene
-   * contains an invalid or conflicting sequence.
-   */
+  /** All or nothing: a bad contract keeps the previous keymap. */
   replace(contracts: readonly CompositeKeyContract[]): InteractionResult<boolean> {
     const candidate = new CompositeKeyRouter({
       maxContracts: this.#maxContracts,
@@ -217,15 +202,11 @@ export class CompositeKeyRouter {
   ): CompositeKeyResolution {
     const signature = keySignature(sequence);
     if (!signature.ok) return Object.freeze({ status: "none" });
-    const eligible = (entry: Readonly<{ readonly contract: CompositeKeyContract }>): boolean =>
+    const eligible = (entry: CompositeKeyEntry): boolean =>
       eligibleCommandIds === undefined || eligibleCommandIds.has(entry.contract.commandId);
     const prefixSignature = `${signature.value}>`;
-    let exact:
-      | Readonly<{ readonly contract: CompositeKeyContract; readonly signature: string }>
-      | undefined;
-    let prefix:
-      | Readonly<{ readonly contract: CompositeKeyContract; readonly signature: string }>
-      | undefined;
+    let exact: CompositeKeyEntry | undefined;
+    let prefix: CompositeKeyEntry | undefined;
     for (const entry of this.#contracts.values()) {
       if (!eligible(entry)) continue;
       if (entry.signature === signature.value) {
@@ -253,10 +234,7 @@ export class CompositeKeyRouter {
       : Object.freeze({ status: "prefix", contractId: prefix.contract.id });
   }
 
-  /**
-   * Consume one normalized key stroke while retaining only a bounded prefix.
-   * A mismatch clears the old prefix and retries the stroke as a new sequence.
-   */
+  /** A mismatch drops the pending prefix and retries the stroke as a new sequence. */
   advance(stroke: KeyStroke, eligibleCommandIds?: ReadonlySet<string>): CompositeKeyProgress {
     const checked = normalizeKeyStroke(stroke);
     if (!checked.ok) {
@@ -314,12 +292,6 @@ export class CompositeKeyRouter {
     });
   }
 
-  /**
-   * Return one immutable snapshot for keymap UIs and diagnostics consumers.
-   *
-   * Contracts are copied in stable ID order and retain normalized strokes, so
-   * callers never observe mutable router state or caller-owned key arrays.
-   */
   inspect(): CompositeKeyInspection {
     this.expirePending(this.readNow());
     const derived = this.derived();
@@ -340,16 +312,11 @@ export class CompositeKeyRouter {
     });
   }
 
-  /** Return the current contracts for keymap inspection and legend generation. */
   contracts(): readonly CompositeKeyContract[] {
     return Object.freeze(sortedEntries(this.#contracts).map(cloneContract));
   }
 
-  /**
-   * Report exact and leader-prefix overlaps even when the router is configured
-   * to permit them. Hosts can surface these diagnostics without changing the
-   * deterministic exact-match-first dispatch policy.
-   */
+  /** Reports exact and prefix overlaps, including ones `allowOverlapping` permits. */
   conflicts(): readonly CompositeKeyConflictDiagnostic[] {
     return derivedConflicts(this.derived());
   }
@@ -443,7 +410,7 @@ function derivedConflicts(derived: CompositeKeyDerived): readonly CompositeKeyCo
         );
         continue;
       }
-      const shorter = compositeShorterPrefix(left.signature, right.signature);
+      const shorter = shorterPrefix(left.signature, right.signature);
       if (shorter === null) continue;
       const shortEntry = shorter === left.signature ? left : right;
       const longEntry = shorter === left.signature ? right : left;
@@ -469,12 +436,6 @@ function derivedConflicts(derived: CompositeKeyDerived): readonly CompositeKeyCo
       compareOrdinal(left.conflictingContractId, right.conflictingContractId),
   );
   return (derived.conflicts = Object.freeze(conflicts));
-}
-
-function compositeShorterPrefix(left: string, right: string): string | null {
-  if (right.startsWith(`${left}>`)) return left;
-  if (left.startsWith(`${right}>`)) return right;
-  return null;
 }
 
 function cloneKeyStroke(stroke: KeyStroke): KeyStroke {

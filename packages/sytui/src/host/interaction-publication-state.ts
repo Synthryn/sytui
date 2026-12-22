@@ -54,13 +54,8 @@ export class InputInteractionPublicationState {
   }
 
   /**
-   * Focus `nodeId` when the next publication commits, if it is eligible there
-   * (an active modal scope excludes targets outside it) and focus has not moved
-   * since this call: a request made against a stale focus never overrides the
-   * user. The request is consumed by that commit, honoured or not, except that
-   * a request for a control an open modal bars stays pending for a few
-   * publications while focus has not moved; a rolled-back publication leaves it
-   * pending.
+   * Applied at the next commit only if eligible there and focus has not moved since this call. A
+   * target an open modal bars stays pending for a few publications.
    */
   requestFocusOnPublication(nodeId: bigint): void {
     this.#focusRequest = {
@@ -71,10 +66,8 @@ export class InputInteractionPublicationState {
   }
 
   /**
-   * Whether the native commit that carries `focusedNodeId` should scroll it into
-   * view: true once per focus move, whichever input (request, keyboard, pointer)
-   * moved focus. Focus a publication re-seated after its node went away is no move. Scrolling the viewport afterwards is never undone, because the
-   * same focused node is not revealed again.
+   * Whether the commit carrying `focusedNodeId` should scroll it into view: once per focus move, so
+   * a later manual scroll is never undone.
    */
   takeFocusReveal(focusedNodeId: bigint | null): boolean {
     if (focusedNodeId === null || this.#revealedFocus === focusedNodeId) return false;
@@ -154,7 +147,6 @@ export class InputInteractionPublicationState {
     return success(preparation);
   }
 
-  /** The committed snapshot at the revision an `unchanged` publication names, or null when it cannot stand in. */
   #restamped(artifacts: InputInteractionArtifactSnapshot): InputInteractionArtifactSnapshot | null {
     const base = this.#snapshot;
     if (base === null || artifacts.unchanged !== base.sceneRevision) return null;
@@ -188,7 +180,6 @@ export class InputInteractionPublicationState {
   commitArtifacts(preparation: InputInteractionArtifactPreparation): InteractionResult<boolean> {
     const preparationCheck = this.checkArtifactPreparation(preparation);
     if (!preparationCheck.ok) return preparationCheck;
-    // A barred request cannot be honoured by registries that hold exactly these arrays.
     if (
       this.#unchanged.has(preparation) &&
       (this.#focusRequest === null || this.#focusRequest.barredPublicationsLeft !== null)

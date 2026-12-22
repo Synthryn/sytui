@@ -78,8 +78,8 @@ export class NativeOutputBarrierQueue {
   readonly #pendingWatermarks = new Map<string, NativeOutputWatermark>();
 
   reserveOwned(frame: string, rootEpoch: string): OwnedNativeOutputReservation {
-    assertNonEmptyNativeOutputField(frame, "frame");
-    assertNonEmptyNativeOutputField(rootEpoch, "root epoch");
+    assertNonEmptyNativeOutputField(frame);
+    assertNonEmptyNativeOutputField(rootEpoch);
     if (this.#rejection !== null) throw this.#rejection.cause;
     if (this.#owned.size + this.#barriers.length >= MAX_NATIVE_OUTPUT_BARRIERS)
       throw new Error("native owned output barrier queue is full");
@@ -153,16 +153,11 @@ export class NativeOutputBarrierQueue {
     expected: NativeOutputWatermark | null,
     forceWaitForOutput = false,
   ): void {
-    assertNonEmptyNativeOutputField(transactionId, "transaction");
-    assertNonEmptyNativeOutputField(targetFrameId, "frame");
-    assertNonEmptyNativeOutputField(rootEpoch, "root epoch");
+    assertNonEmptyNativeOutputField(transactionId);
+    assertNonEmptyNativeOutputField(targetFrameId);
+    assertNonEmptyNativeOutputField(rootEpoch);
     if (this.#barriers.length >= MAX_NATIVE_OUTPUT_BARRIERS) {
-      const error = new NodeTerminalHostError(
-        "SYTUI_HOST_TRANSACTION_INVALID",
-        "a bounded native output barrier queue",
-        "native output barrier queue is full",
-        "wait for native output completion before submitting another frame",
-      );
+      const error = new NodeTerminalHostError("SYTUI_HOST_TRANSACTION_INVALID");
       this.rejectAll(error);
       throw error;
     }
@@ -242,12 +237,7 @@ export class NativeOutputBarrierQueue {
       return;
     }
     if (this.#pendingWatermarks.size >= MAX_NATIVE_OUTPUT_PENDING) {
-      const error = new NodeTerminalHostError(
-        "SYTUI_HOST_TRANSACTION_INVALID",
-        "bounded native output watermark reordering",
-        "native output watermark reorder queue is full",
-        "settle native output watermarks in frame order before retrying",
-      );
+      const error = new NodeTerminalHostError("SYTUI_HOST_TRANSACTION_INVALID");
       this.rejectAll(error);
       return;
     }
@@ -268,7 +258,7 @@ export class NativeOutputBarrierQueue {
         continue;
       }
       this.#barriers.splice(index, 1);
-      const error = nativeOutputAbortError(targetFrameId, rootEpoch);
+      const error = nativeOutputAbortError();
       this.#cancelledTransactions.set(barrier.transactionId, error);
       barrier.waiter?.reject(error);
       cancelled = true;
@@ -295,22 +285,14 @@ export class NativeOutputBarrierQueue {
     while (this.#barriers.length > 0) {
       const first = this.#barriers[0];
       if (first === undefined) return;
-      if (!first.waitForOutput) {
-        const match = findWatermarkForBarrier(this.#pendingWatermarks, first);
-        if (match !== null) {
-          const key = nativeOutputWatermarkKey(match);
-          this.#pendingWatermarks.delete(key);
-          this.#acceptedWatermarks.add(key);
-          trimCompletions(this.#acceptedWatermarks);
-        }
-        this.shiftAcceptedBarrier();
-        continue;
-      }
       const match = findWatermarkForBarrier(this.#pendingWatermarks, first);
-      if (match === null) return;
-      this.#pendingWatermarks.delete(nativeOutputWatermarkKey(match));
-      this.#acceptedWatermarks.add(nativeOutputWatermarkKey(match));
-      trimCompletions(this.#acceptedWatermarks);
+      if (match === null && first.waitForOutput) return;
+      if (match !== null) {
+        const key = nativeOutputWatermarkKey(match);
+        this.#pendingWatermarks.delete(key);
+        this.#acceptedWatermarks.add(key);
+        trimCompletions(this.#acceptedWatermarks);
+      }
       this.shiftAcceptedBarrier();
     }
     trimCompletions(this.#completions);
@@ -376,14 +358,9 @@ function nativeOutputWatermarkKey(watermark: NativeOutputWatermark): string {
   return `${watermark.transaction}\u0000${watermark.frame}\u0000${watermark.rootEpoch}`;
 }
 
-function assertNonEmptyNativeOutputField(value: string, field: string): void {
+function assertNonEmptyNativeOutputField(value: string): void {
   if (typeof value !== "string" || value.length === 0) {
-    throw new NodeTerminalHostError(
-      "SYTUI_HOST_TRANSACTION_INVALID",
-      `a non-empty native output ${field}`,
-      `native output ${field} was empty`,
-      "report the applied native transaction, target frame, and root epoch together",
-    );
+    throw new NodeTerminalHostError("SYTUI_HOST_TRANSACTION_INVALID");
   }
 }
 
@@ -400,14 +377,7 @@ export function normalizeNativeOutputWatermark(
     optionalString(value, "frameId") ??
     optionalString(value, "targetFrameId");
   const rootEpoch = optionalString(value, "rootEpoch");
-  if (
-    typeof transaction !== "string" ||
-    transaction.length === 0 ||
-    typeof frame !== "string" ||
-    frame.length === 0 ||
-    typeof rootEpoch !== "string" ||
-    rootEpoch.length === 0
-  ) {
+  if (!transaction || !frame || !rootEpoch) {
     throw invalidNativeOutputWatermark();
   }
   return Object.freeze({ transaction, frame, rootEpoch });
@@ -443,12 +413,7 @@ function nativeOutputWatermarkMatches(key: string, frame: string, rootEpoch: str
 }
 
 function invalidNativeOutputWatermark(): NodeTerminalHostError {
-  return new NodeTerminalHostError(
-    "SYTUI_HOST_TRANSACTION_INVALID",
-    "a native output watermark with transaction, frame, and root epoch",
-    "native output completion carried an incomplete watermark",
-    "report the applied native transaction, target frame, and root epoch together",
-  );
+  return new NodeTerminalHostError("SYTUI_HOST_TRANSACTION_INVALID");
 }
 
 function createNativeOutputWaiter(): NativeOutputWaiter {
@@ -501,22 +466,12 @@ export function nativeSuppressedWriteReceipt(
   return Object.freeze({ probeError: null, probeReadiness: "not-requested" as const, session });
 }
 
-export function invalidNativeOutputReceipt(targetFrameId: string): NodeTerminalHostError {
-  return new NodeTerminalHostError(
-    "SYTUI_HOST_TRANSACTION_INVALID",
-    "a completed native output receipt with a unique accepted baseline",
-    `native output ${targetFrameId} was not fully accepted`,
-    "close the failed route and create a fresh terminal host",
-  );
+export function invalidNativeOutputReceipt(): NodeTerminalHostError {
+  return new NodeTerminalHostError("SYTUI_HOST_TRANSACTION_INVALID");
 }
 
 export function nativeOutputCloseError(): NodeTerminalHostError {
-  return new NodeTerminalHostError(
-    "SYTUI_HOST_INVALID_STATE",
-    "a native frame that can still be accepted",
-    "host close interrupted native frame output",
-    "discard the frame and create a fresh terminal host",
-  );
+  return new NodeTerminalHostError("SYTUI_HOST_INVALID_STATE");
 }
 
 const NATIVE_OUTPUT_ABORT_ERRORS = new WeakSet<object>();
@@ -534,16 +489,8 @@ export function isNativeOutputAbortCancellation(cause: unknown): boolean {
   return false;
 }
 
-export function nativeOutputAbortError(
-  targetFrameId: string,
-  rootEpoch: string,
-): NodeTerminalHostError {
-  const error = new NodeTerminalHostError(
-    "SYTUI_HOST_TRANSACTION_INVALID",
-    "output from a committed native root",
-    `native output frame ${targetFrameId} at root epoch ${rootEpoch} was aborted`,
-    "discard the aborted render and retry from the last committed root",
-  );
+export function nativeOutputAbortError(): NodeTerminalHostError {
+  const error = new NodeTerminalHostError("SYTUI_HOST_TRANSACTION_INVALID");
   NATIVE_OUTPUT_ABORT_ERRORS.add(error);
   return error;
 }

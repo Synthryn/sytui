@@ -56,7 +56,7 @@ export interface DirectAppAssemblyOptions {
   readonly tailwind?: TailwindCompilerOptions;
   readonly sessionGeneration?: bigint;
   readonly onCommitted?: ReactRootCommittedObserver;
-  /** Developer profiling settings (D-23); omitted, no profiler, `Profiler` or timer exists. */
+  /** When omitted, no profiler, `Profiler` or timer exists. */
   readonly profile?: ResolvedProfile;
   /** Wheel acceleration and gliding; the defaults suit a terminal, tests inject a clock. */
   readonly scrollFeel?: ScrollFeel;
@@ -237,7 +237,7 @@ function createCompilerSlot(tailwind: TailwindCompilerOptions | undefined) {
 
 /**
  * One direct React root wired for a running application: shared node and transaction
- * ids, the D-10 class policy, the interaction graph and events, and
+ * ids, the unsupported-class policy, the interaction graph and events, and
  * the frame source and render root that carry its commits to the native session.
  */
 /** Node handles never repeat within one application. */

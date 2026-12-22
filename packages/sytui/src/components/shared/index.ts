@@ -1,15 +1,3 @@
-/**
- * The contract every component is built on. Components compose these and never reach into the
- * host directly:
- *
- * - render props: `useRenderProps` resolves `className`/`style`/`children` functions and adds the
- *   `data-*` attribute of every set render value (`dataAttrs`); `toIntrinsicProps` is the one
- *   allow-list between component props and host props.
- * - interaction: `usePress`, `useHover`, `useFocusable`/`useFocusRing`, `useKeyboard`.
- * - focus: `FocusScope`, `useFocusManager` over the host focus walkers.
- * - fields: `useField`/`useLabel`, `FieldContext`; slots: `createSlotContext`, `useContextProps`, `Provider`.
- * - theme: the token vocabulary of default class names (`tokens.ts`).
- */
 export { chain, mergeProps, mergeRefs, useEvent } from "./utils.ts";
 export type {
   DirectHandle,

@@ -15,7 +15,6 @@ export const DateInputFocusContext = createContext<FocusManager | null>(null);
  */
 export const DateInputPeersContext = createContext<FocusManager | null>(null);
 
-/** The state of the field around `part`; throws a readable error outside one. */
 export function useDateFieldStateOf(part: string): DateFieldState {
   const state = useContext(DateFieldStateContext);
   if (state === null) throw new Error(`${part} must be rendered inside a DateField or TimeField`);

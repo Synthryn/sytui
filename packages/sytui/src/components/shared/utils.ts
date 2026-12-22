@@ -9,6 +9,7 @@ import {
   type RefCallback,
   type RefObject,
 } from "react";
+import type { Key } from "react-stately";
 
 type Handler = (...args: never[]) => unknown;
 
@@ -60,7 +61,6 @@ export function useContentStable<Value>(value: Value): Value {
   return useStableBy(value, JSON.stringify(value));
 }
 
-/** Runs every defined function with the same arguments, in order. */
 export function chain<Args extends unknown[]>(
   ...callbacks: readonly (((...args: Args) => unknown) | undefined)[]
 ): (...args: Args) => void {
@@ -74,7 +74,6 @@ function setRef<Value>(ref: Ref<Value> | undefined, value: Value | null): void {
   else if (ref !== undefined && ref !== null) ref.current = value;
 }
 
-/** One ref callback that fills every given ref. */
 export function mergeRefs<Value>(
   ...refs: readonly (Ref<Value> | undefined)[]
 ): RefCallback<Value> | undefined {
@@ -87,7 +86,7 @@ export function mergeRefs<Value>(
   };
 }
 
-/** `mergeRefs` for two refs, stable while neither changes; a hook so render code only hands refs to a hook. */
+/** `mergeRefs` as a hook, so render code only hands refs to a hook. */
 export function useMergedRefs<Value>(
   first: Ref<Value> | undefined,
   second: Ref<Value> | undefined,
@@ -95,15 +94,36 @@ export function useMergedRefs<Value>(
   return useMemo(() => mergeRefs(first, second), [first, second]);
 }
 
-/**
- * A ref a host element's handle fills. A hook so the ref object can sit in a context value or a
- * props object without the render-purity rules reading that as a read of `current` during render.
- */
+/** A hook so the ref can sit in a props object without render-purity lint reading `current`. */
 export function useHandleRef(): RefObject<DirectHandle | null> {
   return useRef<DirectHandle | null>(null);
 }
 
-/** `useMergedRefs` of `first` and the `ref` prop of `props`, which render code must not read as `props.ref`. */
+/** The mounted handles by key, and one callback ref per key that keeps the map current. */
+export function useKeyedHandles() {
+  const [keyed] = useState(() => {
+    const handles = new Map<Key, DirectHandle>();
+    const callbacks = new Map<Key, Ref<DirectHandle>>();
+    const refOf = (key: Key): Ref<DirectHandle> => {
+      const known = callbacks.get(key);
+      if (known !== undefined) return known;
+      const callback = (handle: DirectHandle | null): void => {
+        if (handle === null) {
+          handles.delete(key);
+          callbacks.delete(key);
+        } else {
+          handles.set(key, handle);
+        }
+      };
+      callbacks.set(key, callback);
+      return callback;
+    };
+    return { handles, refOf };
+  });
+  return keyed;
+}
+
+/** `useMergedRefs` with the `ref` prop, which render code must not read as `props.ref`. */
 export function useMergedRefProp<Value>(
   first: Ref<Value> | undefined,
   props: { ref?: Ref<Value> | undefined },
@@ -112,10 +132,7 @@ export function useMergedRefProp<Value>(
   return useMergedRefs(first, ref);
 }
 
-/**
- * The `ref` prop as `{ ref }` to spread on a host element. A hook so render code never writes a
- * literal `ref:` key holding a prop, which the render-purity rules read as a render-time ref access.
- */
+/** `{ ref }` to spread: a literal `ref:` key holding a prop reads as a render-time ref access. */
 export function useRefProp<Value>(props: { ref?: Ref<Value> | undefined }): {
   ref: Ref<Value> | undefined;
 } {

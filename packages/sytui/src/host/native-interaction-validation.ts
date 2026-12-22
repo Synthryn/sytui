@@ -144,7 +144,7 @@ export function parseSession(value: string): bigint | null {
   return parsed <= MAX_UINT64 ? parsed : null;
 }
 
-export function nativeEventTarget(event: SemanticEvent): SemanticEventTarget | null {
+function nativeEventTarget(event: SemanticEvent): SemanticEventTarget | null {
   switch (event.kind) {
     case "key":
     case "pointer":

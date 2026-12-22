@@ -6,7 +6,6 @@ import { leadsWithLimitId, limitReason } from "./class-limits.ts";
 /** Event name logged once per (token, component) for a candidate the direct path cannot apply. */
 const UNSUPPORTED_CLASS_EVENT = "sytui.style.unsupported";
 
-/** Stable codes of the D-10 diagnostics. */
 const UNKNOWN_CLASS_CODE = "SYTUI_STYLE_UNKNOWN_CLASS";
 const UNREPRESENTABLE_CLASS_CODE = "SYTUI_STYLE_UNSUPPORTED_CLASS";
 

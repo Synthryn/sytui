@@ -14,6 +14,7 @@ import {
   assertRegularFile,
   digest,
   HELPER_PROTOCOL_REVISION,
+  MAX_REQUEST_BYTES,
   isResponse,
   NativeTestHelperError,
   readProvenance,
@@ -82,24 +83,24 @@ export interface NativeTestHelperLocation {
   readonly targetDirectory?: string;
 }
 
-/** Start the one canonical, build-attested helper without loading a test addon. */
+/** Starts the helper only after its artifact matches its build provenance. */
 export async function createNativeTestHelper(
   location: NativeTestHelperLocation = {},
 ): Promise<NativeTestHelper> {
-  const PROFILE = location.profile ?? "debug";
-  const TARGET = location.target;
-  const DEFAULT_ARTIFACT = join(
+  const profile = location.profile ?? "debug";
+  const { target } = location;
+  const builtPath = join(
     resolvePath(REPOSITORY_ROOT, location.targetDirectory ?? "target"),
-    ...(TARGET === undefined ? [] : [TARGET]),
-    PROFILE,
+    ...(target === undefined ? [] : [target]),
+    profile,
     EXECUTABLE,
   );
-  assertRegularFile(DEFAULT_ARTIFACT, "native test helper", MAX_ARTIFACT_BYTES);
-  const artifact = realpath(DEFAULT_ARTIFACT, "native test helper");
+  assertRegularFile(builtPath, "native test helper", MAX_ARTIFACT_BYTES);
+  const artifact = realpath(builtPath, "native test helper");
   const provenancePath = `${artifact}.provenance.json`;
   assertRegularFile(provenancePath, "native test helper provenance", MAX_PROVENANCE_BYTES);
-  const provenance = readProvenance(provenancePath, TARGET, PROFILE);
-  if (provenance.artifact !== artifact || provenance.profile !== PROFILE) {
+  const provenance = readProvenance(provenancePath, target, profile);
+  if (provenance.artifact !== artifact || provenance.profile !== profile) {
     throw new NativeTestHelperError("helper provenance does not name the canonical artifact");
   }
   const metadata = statSync(artifact);
@@ -218,7 +219,7 @@ class HelperTransport {
         `helper request is not JSON (${cause instanceof Error ? cause.message : "encode failed"})`,
       );
     }
-    if (Buffer.byteLength(line) > 1024 * 1024) {
+    if (Buffer.byteLength(line) > MAX_REQUEST_BYTES) {
       throw new NativeTestHelperError("helper request exceeds its byte limit");
     }
     this.#busy = true;

@@ -7,7 +7,6 @@ export interface UsePressProps {
   onPress?: (event: PressEvent) => void;
   onPressStart?: (event: PressEvent) => void;
   onPressEnd?: (event: PressEvent) => void;
-  /** Called with `true` on press start and `false` on press end. */
   onPressChange?: (isPressed: boolean) => void;
 }
 
@@ -24,11 +23,8 @@ export interface PressResult {
 }
 
 /**
- * Press state over the host's `onPressStart`/`onPressEnd`/`onPress`. A mouse press is pressed
- * from button down to release; a keyboard press (Enter/Space) is instant, so it fires
- * `onPressChange(true)` then `(false)` without a pressed render. A release away from the
- * element ends the press without `onPress`. A disabled element is not pressable: disabling
- * it mid-press ends the press (`onPressEnd`, `onPressChange(false)`) and the release no longer presses.
+ * Only a mouse press renders as pressed; a key press fires `onPressChange(true)` then `(false)`
+ * at once. Disabling mid-press ends the press, and the release no longer presses.
  */
 export function usePress(props: UsePressProps): PressResult {
   const { isDisabled = false } = props;

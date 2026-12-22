@@ -4,15 +4,9 @@ import { logSuppressedFailure } from "../core/logging.ts";
 import { nativeFileFingerprint } from "./native-artifact-load-manifest.ts";
 import { mapDelete, mapGet, mapKeys, mapSet, nativeMap, stringKeys } from "./native-map.ts";
 
-/**
- * Hashes the native binary on a worker thread while the rest of the package loads, so the loader
- * does not read and hash tens of megabytes on the main thread before the first paint. The loader
- * still compares the digest with the attested one on every start, before any native code runs.
- *
- * The worker only vouches for a file whose identity (device, inode, mode, size, mtime, ctime)
- * was exactly `identity` before the worker opened it, while it read it, and when the loader asks.
- * Nothing unprivileged can set a ctime, so a file that changed in between is hashed again.
- */
+// Hashes the binary off the main thread before first paint. The loader still compares the digest
+// with the attested one before any native code runs. The worker vouches only for a file whose
+// identity (including ctime, which unprivileged processes cannot set) matched throughout.
 const SOURCE = `
 const { workerData } = require("node:worker_threads");
 const { path, identity, shared } = workerData;
@@ -66,7 +60,6 @@ class Prefetch {
 
 const prefetches = nativeMap<string, Prefetch>();
 
-/** Start hashing `path` off the main thread; a failure to start only means no head start. */
 export function prefetchArtifactDigest(path: string): void {
   if (mapGet(prefetches, path) instanceof Prefetch) return;
   const identity = nativeFileFingerprint(path);
@@ -87,10 +80,7 @@ export function prefetchArtifactDigest(path: string): void {
   }
 }
 
-/**
- * The sha256 of `path` computed by the prefetch, once, or undefined when there is none for this
- * path, it did not finish, or the file is not exactly the one it hashed. The caller hashes then.
- */
+/** Single use. Undefined when unfinished or the file changed; the caller hashes then. */
 export function claimPrefetchedDigest(path: string): string | undefined {
   const claimed = mapGet(prefetches, path);
   if (!(claimed instanceof Prefetch)) return undefined;
@@ -101,11 +91,7 @@ export function claimPrefetchedDigest(path: string): string | undefined {
   return String.fromCharCode(...claimed.digest);
 }
 
-/**
- * Stops the hash of `path` when a persistent memo already vouches for it, so a cached start does
- * not read the binary in the background. Only the head start is lost: the loader hashes whenever
- * the memo does not match the attested digest.
- */
+// For files the memo already vouches for, so a cached start does not read the binary.
 export function cancelPrefetchedDigest(path: string): void {
   const claimed = mapGet(prefetches, path);
   if (!(claimed instanceof Prefetch)) return;
@@ -113,7 +99,6 @@ export function cancelPrefetchedDigest(path: string): void {
   void claimed.worker.terminate();
 }
 
-/** Paths with a prefetch in flight and the identity each started from. */
 export function prefetchedIdentities(): [string, string][] {
   const out: [string, string][] = [];
   for (const path of stringKeys(mapKeys(prefetches))) {

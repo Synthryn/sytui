@@ -64,7 +64,6 @@ import type { NativeFacadeRuntime } from "./native-facade-construction.ts";
 import type { NativeFacadeCapabilities } from "./native-facade-capabilities.ts";
 import { nativeFailure } from "./runtime/native-safe.ts";
 
-/** Owns native facade startup, scheduling, root commits, and disposal. */
 export class NativeFacadeOperations<State> {
   readonly #runtime: NativeFacadeRuntime<State>;
   readonly #capabilities: NativeFacadeCapabilities<State>;
@@ -121,8 +120,6 @@ export class NativeFacadeOperations<State> {
         this.#removeAppliedPublication,
       );
     }
-    runtime.requestBackgroundDrain = () => this.requestBackgroundDrain();
-    runtime.queueRootCommit = (commit) => this.queueRootCommit(commit);
     runtime.disposeNow = () => this.disposeNow();
   }
 
@@ -213,15 +210,12 @@ export class NativeFacadeOperations<State> {
             () => this.disposeNow(),
           );
     runtime.disposeOperation = operation;
-    void operation.then(
-      () => undefined,
-      () => {
-        if (runtime.disposeOperation !== operation) return;
-        if (nativeFacadeDisposalStatus(this.#owner) === "uncertain") return;
-        runtime.disposeOperation = null;
-        runtime.disposeResourcesOperation = null;
-      },
-    );
+    void operation.catch(() => {
+      if (runtime.disposeOperation !== operation) return;
+      if (nativeFacadeDisposalStatus(this.#owner) === "uncertain") return;
+      runtime.disposeOperation = null;
+      runtime.disposeResourcesOperation = null;
+    });
     return operation;
   }
 
@@ -233,20 +227,12 @@ export class NativeFacadeOperations<State> {
     if (releaseMouseMode === null) return routeOperation;
     const operation = releaseMouseMode().then(() => routeOperation);
     this.#uncertainMouseModeRetryOperation = operation;
-    void operation.then(
-      () => {
-        if (this.#uncertainMouseModeRetryOperation === operation) {
-          this.#uncertainMouseModeRetryOperation = null;
-        }
-        return undefined;
-      },
-      () => {
-        if (this.#uncertainMouseModeRetryOperation === operation) {
-          this.#uncertainMouseModeRetryOperation = null;
-        }
-        return undefined;
-      },
-    );
+    const clear = (): undefined => {
+      if (this.#uncertainMouseModeRetryOperation === operation) {
+        this.#uncertainMouseModeRetryOperation = null;
+      }
+    };
+    void operation.then(clear, clear);
     return operation;
   }
 

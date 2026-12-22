@@ -1,7 +1,4 @@
-import {
-  NativeOrchestratorAdmission,
-  type NativeOrchestratorAdmissionOptions,
-} from "./native-orchestrator-admission.ts";
+import { NativeOrchestratorAdmission } from "./native-orchestrator-admission.ts";
 import type {
   NativeOrchestratorOptions,
   NativeOrchestratorReconcileReason,
@@ -37,8 +34,7 @@ export function createNativeOrchestratorSchedulers(
   factory: NativeOrchestratorSchedulerFactoryOptions,
 ): NativeOrchestratorSchedulerFactoryResult {
   const { options } = factory;
-  let admission!: NativeOrchestratorAdmission<NativeOrchestratorReconcileReason>;
-  admission = new NativeOrchestratorAdmission({
+  const admission = new NativeOrchestratorAdmission<NativeOrchestratorReconcileReason>({
     maxPending: factory.maxPending,
     recoveryFence: factory.recoveryFence,
     snapshotReason: cloneNativeReconcileReason,
@@ -62,7 +58,7 @@ export function createNativeOrchestratorSchedulers(
           },
     scheduleFatalDisposal: factory.scheduleFatalDisposal,
     recordError: factory.recordError,
-  } satisfies NativeOrchestratorAdmissionOptions<NativeOrchestratorReconcileReason>);
+  });
   const slice = new NativeSliceScheduler(
     omitUndefinedFor({
       session: options.session,
@@ -70,7 +66,6 @@ export function createNativeOrchestratorSchedulers(
       maxDrain: options.maxDrain,
       signal: options.signal,
       scheduleMacrotask: options.scheduleMacrotask,
-      callbackRegistry: undefined,
       priority: options.priority,
       onEvents: async (events) => {
         if (factory.isClosed()) return;

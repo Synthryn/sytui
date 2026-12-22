@@ -16,13 +16,10 @@ import {
   type CustomSurfaceRenderOptions,
 } from "./custom-surface.ts";
 
-/** The canonical frame accepted by the native cell renderer. */
 export type CellSurfaceFrame = CellFrame;
 
-/** Bounds carried by a CellFrame, in terminal cells. */
 export type CellSurfaceBounds = Readonly<Pick<CellFrame, "columns" | "rows">>;
 
-/** Cursor metadata carried by a CellFrame. */
 export type CellSurfaceCursor = NonNullable<CellFrame["cursor"]>;
 
 export interface CellSurfaceOptions {
@@ -33,28 +30,17 @@ export interface CellSurfaceOptions {
   readonly onDispose?: () => void;
 }
 
-/**
- * A frame-backed cell surface. Rendering, Unicode measurement, clipping, and
- * visual continuation cells remain owned by the existing custom-surface
- * native admission path.
- */
 export interface CellSurface extends CustomSurface<null> {
   readonly frame: CellSurfaceFrame;
   readonly bounds: CellSurfaceBounds;
   readonly cursor: CellSurfaceFrame["cursor"];
-  /** Replace the complete frame as one semantic update. */
   replace(frame: CellSurfaceFrame): ContractResult<CellSurfaceFrame>;
 }
 
-/** Create a public CellSurface over the existing checked custom-surface path. */
 export function createCellSurface(options: CellSurfaceOptions): ContractResult<CellSurface> {
   try {
-    const frame = validateFrame(options.frame);
+    const frame = admitFrame(options.frame);
     if (!frame.ok) return frame;
-    if (frame.value.cursor !== null) return unsupportedCellFrameFailure("cursor metadata");
-    if (frame.value.links.length > 0) return unsupportedCellFrameFailure("link metadata");
-    if (hasSourceOffsets(frame.value)) return unsupportedCellFrameFailure("source offsets");
-
     let currentFrame = frame.value;
     const custom = createCustomSurface<null>({
       alt: options.alt,
@@ -94,15 +80,17 @@ export function createCellSurface(options: CellSurfaceOptions): ContractResult<C
           rows: currentFrame.rows,
         }),
       replace: (nextFrame: CellSurfaceFrame): ContractResult<CellSurfaceFrame> => {
-        if (custom.value.disposed) return disposedReplacementFailure();
+        if (custom.value.disposed) {
+          return malformed(
+            "an active CellSurface",
+            "disposed CellSurface",
+            "create a new CellSurface and retry",
+          );
+        }
         try {
-          const next = validateFrame(nextFrame);
-          if (!next.ok) return next;
-          if (next.value.cursor !== null) return unsupportedCellFrameFailure("cursor metadata");
-          if (next.value.links.length > 0) return unsupportedCellFrameFailure("link metadata");
-          if (hasSourceOffsets(next.value)) return unsupportedCellFrameFailure("source offsets");
-          currentFrame = next.value;
-          return contractSuccess(currentFrame);
+          const next = admitFrame(nextFrame);
+          if (next.ok) currentFrame = next.value;
+          return next;
         } catch (cause: unknown) {
           return cellSurfaceFailure(cause);
         }
@@ -114,10 +102,16 @@ export function createCellSurface(options: CellSurfaceOptions): ContractResult<C
   }
 }
 
-function validateFrame(value: CellSurfaceFrame): ContractResult<CellSurfaceFrame> {
+function admitFrame(value: CellSurfaceFrame): ContractResult<CellSurfaceFrame> {
   const result = validateContractValue("CellFrame", value);
   if (!result.ok) return Object.freeze({ ok: false, error: result.error });
-  return contractSuccess(freezeFrame(structuredClone(value)));
+  const frame = freezeFrame(structuredClone(value));
+  if (frame.cursor !== null) return unsupportedCellFrameFailure("cursor metadata");
+  if (frame.links.length > 0) return unsupportedCellFrameFailure("link metadata");
+  if (frame.spans.some((span) => span.sourceStart !== null || span.sourceEnd !== null)) {
+    return unsupportedCellFrameFailure("source offsets");
+  }
+  return contractSuccess(frame);
 }
 
 function freezeFrame(frame: CellSurfaceFrame): CellSurfaceFrame {
@@ -181,10 +175,6 @@ function frameContent(frame: CellSurfaceFrame): CustomSurfaceContent {
   return { cells, runs };
 }
 
-function hasSourceOffsets(frame: CellSurfaceFrame): boolean {
-  return frame.spans.some((span) => span.sourceStart !== null || span.sourceEnd !== null);
-}
-
 function representableCell(
   frame: CellSurfaceFrame,
   span: CellSurfaceFrame["spans"][number],
@@ -211,37 +201,23 @@ function isDefaultStyle(style: CellSurfaceFrame["styles"][number]): boolean {
   );
 }
 
-function disposedReplacementFailure(): ContractResult<never> {
-  return contractFailure({
-    class: "invalid-input",
-    code: "SYTUI_BOUNDARY_MALFORMED_VALUE",
-    context: contractErrorContext({
-      contractId: "sytui.core",
-      contractRevision: SYTUI_CORE_REVISION,
-    }),
-    expected: ["an active CellSurface"],
-    operation: "boundary.parse",
-    received: ["disposed CellSurface"],
-    remedy: "create a new CellSurface and retry",
-  });
-}
-
 function cellSurfaceFailure(cause: unknown): ContractResult<never> {
-  return contractFailure({
-    class: "invalid-input",
-    code: "SYTUI_BOUNDARY_MALFORMED_VALUE",
-    context: contractErrorContext({
-      contractId: "sytui.core",
-      contractRevision: SYTUI_CORE_REVISION,
-    }),
-    expected: ["a valid CellSurface options record"],
-    operation: "boundary.parse",
-    received: [cause instanceof Error ? `<${cause.name}>` : "<unknown>"],
-    remedy: "repair the CellSurface options and retry",
-  });
+  return malformed(
+    "a valid CellSurface options record",
+    cause instanceof Error ? `<${cause.name}>` : "<unknown>",
+    "repair the CellSurface options and retry",
+  );
 }
 
 function unsupportedCellFrameFailure(field: string): ContractResult<never> {
+  return malformed(
+    "a CellFrame representable by the native custom-surface contract",
+    `unsupported ${field}`,
+    "remove the unsupported CellFrame metadata and retry",
+  );
+}
+
+function malformed(expected: string, received: string, remedy: string): ContractResult<never> {
   return contractFailure({
     class: "invalid-input",
     code: "SYTUI_BOUNDARY_MALFORMED_VALUE",
@@ -249,9 +225,9 @@ function unsupportedCellFrameFailure(field: string): ContractResult<never> {
       contractId: "sytui.core",
       contractRevision: SYTUI_CORE_REVISION,
     }),
-    expected: ["a CellFrame representable by the native custom-surface contract"],
+    expected: [expected],
     operation: "boundary.parse",
-    received: [`unsupported ${field}`],
-    remedy: "remove the unsupported CellFrame metadata and retry",
+    received: [received],
+    remedy,
   });
 }

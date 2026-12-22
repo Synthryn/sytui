@@ -95,7 +95,7 @@ export interface SelectProps {
   validationBehavior?: ValidationBehavior;
   /** Items that cannot be focused or selected; defaults to the `ListBox`'s `disabledKeys`. */
   disabledKeys?: Iterable<Key>;
-  /** The key of the selected key in `Form`'s submitted data. */
+  /** The field name of the selected key in `Form`'s submitted data. */
   name?: string;
   autoFocus?: boolean;
   onFocus?: (event: StateEvent) => void;

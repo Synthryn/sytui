@@ -10,7 +10,6 @@ import type {
   NativeSessionOwnership,
   NodeTerminalNativeInputIngress,
 } from "./host/index.ts";
-import type { MotionAuthoringNativeAdapter } from "./core/motion-authoring.ts";
 import type { StyleEnvironment, StyleTheme } from "./core/style-types.ts";
 import type { NativeRootCommitSource } from "./native-root.ts";
 import type { UIViewport } from "./public-types.ts";
@@ -40,17 +39,14 @@ export interface NativeFacadeBridgeOptions<State> extends NativeFacadeOutputCont
   readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit | null) => void;
   /** Invalidates measured geometry after a newer applied motion frame. */
   readonly onAcceptedMotionCommit?: (commit: NativeAppliedCommit) => void;
-  /** Called after native session lease ownership is established. */
   readonly onSessionLease?: (session: NativeSessionHandle) => void;
   /** Releases an acquired session when lease ownership cannot be established. */
   readonly onSessionLeaseFailure?: () => void;
-  /** Gates pointer dispatch at the owning SyTUI interaction boundary. */
   readonly setNativePointerInputAdmission?: (
     admitted: boolean,
     suppressHostParsedPointers?: boolean,
   ) => void;
   readonly inputIngressHost?: NativeInputIngressHost;
-  /** Optional renderer-wide text selection supplied by the owning host. */
   readonly selection?: () => NativeTextSelection | undefined;
   readonly selectionFrame?: (
     frame: NativeFrameSnapshot | null,
@@ -65,11 +61,8 @@ export interface NativeFacadeBridgeOptions<State> extends NativeFacadeOutputCont
   readonly suppressNativeResize?: (operation: () => Promise<void>) => Promise<void>;
   /** Maps complete terminal dimensions to the selected renderer region. */
   readonly renderDimensions?: () => { readonly columns: number; readonly rows: number };
-  /** Theme and terminal preferences used by the native retained projection. */
   readonly theme?: StyleTheme;
   readonly styleEnvironment?: StyleEnvironment;
-  /** Rust-owned motion compiler used to retain JSX transition intents. */
-  readonly motionAuthoring?: MotionAuthoringNativeAdapter;
   /** Require the framed output and applied-witness API used by the sole writer. */
   readonly nativeOutputAuthority?: boolean;
   readonly onOutput?: NativeOutputHandler;

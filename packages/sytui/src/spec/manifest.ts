@@ -20,7 +20,9 @@ export const SYTUI_CORE_CONTRACT_ID = NATIVE_WIRE_CORE_CONTRACT_ID;
 export const SYTUI_CORE_REVISION = NATIVE_WIRE_CORE_REVISION;
 const EVENTS_REVISION = "0.9";
 export const ACCESSIBILITY_REVISION = "0.8";
-export const SUPPORTED_SYTUI_CORE_REVISIONS = Object.freeze([SYTUI_CORE_REVISION] as const);
+/** CellFrame, TerminalTransaction, scenarios and traces share one revision. */
+const SHARED_CONTRACT_REVISION = "0.6";
+const SUPPORTED_SYTUI_CORE_REVISIONS = Object.freeze([SYTUI_CORE_REVISION] as const);
 export const CONTRACT_IDS = Object.freeze([
   "sytui.core",
   "events",
@@ -71,7 +73,6 @@ interface SchemaHashes {
   readonly traces: string;
 }
 
-/** Digests for the checked-in fixture artifacts that exercise this contract. */
 interface ContractArtifactDigests {
   readonly canonicalValues: string;
   readonly compatibilityMatrix: string;
@@ -286,32 +287,24 @@ export function verifyManifest(value: unknown): ContractResult<ContractManifest>
 
 function parseSchemaHashes(value: unknown): SchemaHashes | null {
   if (!isRecord(value) || !hasExactKeys(value, CONTRACT_IDS)) return null;
-  for (const contractId of CONTRACT_IDS) {
-    if (!isSha256Digest(value[contractId])) return null;
-  }
   const core = value["sytui.core"];
-  const events = value.events;
-  const cellFrame = value.CellFrame;
-  const transaction = value.TerminalTransaction;
-  const accessibility = value.accessibility;
-  const scenarios = value.scenarios;
-  const traces = value.traces;
+  const { events, CellFrame, TerminalTransaction, accessibility, scenarios, traces } = value;
   if (
-    typeof core !== "string" ||
-    typeof events !== "string" ||
-    typeof cellFrame !== "string" ||
-    typeof transaction !== "string" ||
-    typeof accessibility !== "string" ||
-    typeof scenarios !== "string" ||
-    typeof traces !== "string"
+    !isSha256Digest(core) ||
+    !isSha256Digest(events) ||
+    !isSha256Digest(CellFrame) ||
+    !isSha256Digest(TerminalTransaction) ||
+    !isSha256Digest(accessibility) ||
+    !isSha256Digest(scenarios) ||
+    !isSha256Digest(traces)
   ) {
     return null;
   }
   return Object.freeze({
     "sytui.core": core,
     events,
-    CellFrame: cellFrame,
-    TerminalTransaction: transaction,
+    CellFrame,
+    TerminalTransaction,
     accessibility,
     scenarios,
     traces,
@@ -367,7 +360,7 @@ function parseRevisionRecords(
       !hasExactKeys(candidate, REVISION_KEYS) ||
       candidate.contractId !== expectedId ||
       !isExactV0Revision(candidate.revision) ||
-      candidate.revision !== expectedContractRevision(expectedId, coreRevision) ||
+      candidate.revision !== contractRevisionFor(expectedId, coreRevision) ||
       !isSha256Digest(candidate.semanticHash) ||
       !isSha256Digest(candidate.schemaHash) ||
       candidate.vectorSetDigest !== vectorSetDigest
@@ -387,11 +380,14 @@ function parseRevisionRecords(
   return Object.freeze(revisions);
 }
 
-function expectedContractRevision(contractId: ContractId, coreRevision: string): string {
+export function contractRevisionFor(
+  contractId: ContractId,
+  coreRevision: string = SYTUI_CORE_REVISION,
+): string {
   if (contractId === SYTUI_CORE_CONTRACT_ID) return coreRevision;
   if (contractId === "events") return EVENTS_REVISION;
   if (contractId === "accessibility") return ACCESSIBILITY_REVISION;
-  return "0.6";
+  return SHARED_CONTRACT_REVISION;
 }
 
 function parseCompatibilityAxes(value: unknown): CompatibilityAxisPolicy | null {
@@ -431,7 +427,7 @@ function revisionHashesAgree(
   return true;
 }
 
-function hasFeatureOverlap(
+export function hasFeatureOverlap(
   required: readonly FeatureRevision[],
   optional: readonly FeatureRevision[],
 ): boolean {
@@ -472,9 +468,9 @@ function canonicalJson(value: unknown): string {
   }
   if (isUnknownArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
   if (isRecord(value)) {
-    const entries = sortedKeys(value).map(
-      (key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`,
-    );
+    const entries = Object.keys(value)
+      .toSorted()
+      .map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`);
     return `{${entries.join(",")}}`;
   }
   throw new TypeError("manifest digest input must contain only JSON values");
@@ -485,16 +481,6 @@ export function hasExactKeys(value: UnknownObject, expected: readonly string[]):
     Object.keys(value).length === expected.length &&
     expected.every((key) => Object.hasOwn(value, key))
   );
-}
-
-function sortedKeys(value: UnknownObject): readonly string[] {
-  const sorted: string[] = [];
-  for (const key of Object.keys(value)) {
-    let index = 0;
-    while (index < sorted.length && (sorted[index] ?? "") < key) index += 1;
-    sorted.splice(index, 0, key);
-  }
-  return sorted;
 }
 
 function malformedManifest(

@@ -51,7 +51,6 @@ function mergedDelta(
 export class DirectFramePublisher {
   readonly #options: DirectFramePublisherOptions;
   #staged: DirectCommit | null = null;
-  /** The commit the next published frame carries, if any. */
   get staged(): DirectCommit | null {
     return this.#staged;
   }
@@ -72,7 +71,6 @@ export class DirectFramePublisher {
     this.#options = options;
   }
 
-  /** The commit the next published frame carries. */
   stage(commit: DirectCommit | null): void {
     this.#staged = commit;
     this.#peeked = null;

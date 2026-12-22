@@ -24,7 +24,7 @@ import {
   type ModeLeaseOwnership,
 } from "./mode-lease-ownership.ts";
 import {
-  assertAcceptingAcquire,
+  assertOpen,
   assertSynchronous,
   validateOptions,
   validateRequest,
@@ -66,21 +66,14 @@ export class ModeLeaseManager {
   }
 
   async acquire(mode: TerminalMode, request: ModeLeaseRequest): Promise<ModeLeaseToken> {
-    assertAcceptingAcquire(this.#owner);
+    assertOpen(this.#owner);
     validateRequest(mode, request);
     return acquire(this.#owner, mode, request);
   }
 
-  /**
-   * Acquire a lease without yielding to the microtask queue.
-   *
-   * Node's stdio boundary has synchronous open/close methods for compatibility
-   * with stream handles.  Its controller is synchronous, so keeping this
-   * narrow path here lets that boundary use the same physical lease manager as
-   * the asynchronous session without opening a second mode owner.
-   */
+  /** For Node's stdio streams, which open and close synchronously; needs a synchronous controller. */
   acquireSync(mode: TerminalMode, request: ModeLeaseRequest): ModeLeaseToken {
-    assertAcceptingAcquire(this.#owner);
+    assertOpen(this.#owner);
     validateRequest(mode, request);
     assertSynchronous(this.#owner);
     return acquireSync(this.#owner, mode, request);
@@ -90,7 +83,6 @@ export class ModeLeaseManager {
     return suspend(this.#owner);
   }
 
-  /** Restore all active physical modes synchronously for a signal boundary. */
   suspendSync(): ModeRestoreReport {
     return suspendSync(this.#owner);
   }
@@ -99,7 +91,6 @@ export class ModeLeaseManager {
     return resume(this.#owner);
   }
 
-  /** Re-enable suspended physical modes synchronously for a signal boundary. */
   resumeSync(): ModeRestoreReport {
     return resumeSync(this.#owner);
   }
@@ -108,18 +99,12 @@ export class ModeLeaseManager {
     return restoreAll(this.#owner);
   }
 
-  /**
-   * Restore one physical mode and release every logical lease for it.
-   *
-   * This is intentionally separate from `restoreAll`: a synchronous stream
-   * close needs to keep raw-mode failures distinguishable from output-mode
-   * failures while still using this manager as the sole owner.
-   */
+  /** Releases every lease on one mode, so a caller can tell its failure apart from the others. */
   restoreModeSync(mode: TerminalMode): ModeRestoreReport {
     return restoreModeSync(this.#owner, mode);
   }
 
-  /** Complete a manager close without yielding for synchronous stream APIs. */
+  /** For stream APIs that must close synchronously. */
   closeSync(): ModeRestoreReport {
     return closeSync(this.#owner);
   }

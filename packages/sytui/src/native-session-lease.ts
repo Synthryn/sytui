@@ -3,12 +3,13 @@ import { SytuiAppError } from "./errors.ts";
 
 const ACTIVE_SESSION_LEASES = new WeakMap<object, object>();
 const DEFERRED_SESSION_OWNERS = new WeakMap<object, object>();
+const HOST_CLOSED = new WeakSet<object>();
 const LEASE_RUNTIMES = new WeakMap<
   object,
   Readonly<{
     readonly release: () => void;
     readonly waitForHostClose: boolean;
-    readonly waitForSessionDispose: boolean;
+    /** Non-null when the lease is held until this session is disposed. */
     readonly session: Pick<NativeSessionHandle, "isDisposed"> | null;
   }>
 >();
@@ -18,35 +19,31 @@ function isSessionDisposed(session: Pick<NativeSessionHandle, "isDisposed"> | nu
   try {
     return session.isDisposed();
   } catch {
-    // An unreadable session state is treated as not disposed so teardown still runs.
+    // An unreadable state counts as not disposed, so teardown still runs.
     return false;
   }
 }
 
-/** Atomically reserve one native session for one live facade. */
 export function acquireNativeSessionLease(session: NativeSessionHandle): () => void {
-  const currentOwner = ACTIVE_SESSION_LEASES.get(session);
-  if (currentOwner !== undefined) {
+  if (ACTIVE_SESSION_LEASES.has(session)) {
     const deferredOwner = DEFERRED_SESSION_OWNERS.get(session);
     const runtime = deferredOwner === undefined ? undefined : LEASE_RUNTIMES.get(deferredOwner);
     const retired =
       deferredOwner !== undefined &&
       runtime !== undefined &&
-      runtime.waitForSessionDispose &&
       isSessionDisposed(runtime.session) &&
       (!runtime.waitForHostClose || HOST_CLOSED.has(deferredOwner));
-    if (retired && runtime !== undefined && deferredOwner !== undefined) {
-      ACTIVE_SESSION_LEASES.delete(session);
-      DEFERRED_SESSION_OWNERS.delete(session);
-      LEASE_RUNTIMES.delete(deferredOwner);
-      runtime.release();
-    } else {
+    if (!retired) {
       throw new SytuiAppError({
         code: "SYTUI_APP_INVALID_STATE",
         message: "native session is already attached to another application",
         remedy: "close the existing application before reusing its native session",
       });
     }
+    ACTIVE_SESSION_LEASES.delete(session);
+    DEFERRED_SESSION_OWNERS.delete(session);
+    LEASE_RUNTIMES.delete(deferredOwner);
+    runtime.release();
   }
   const owner = Object.freeze({});
   ACTIVE_SESSION_LEASES.set(session, owner);
@@ -66,9 +63,8 @@ export function establishNativeSessionLease(
 ): void {
   let release: (() => void) | null = null;
   try {
-    const acquired = acquireNativeSessionLease(session);
-    release = acquired;
-    setLease(acquired, session);
+    release = acquireNativeSessionLease(session);
+    setLease(release, session);
     onLease?.(session);
   } catch (cause: unknown) {
     release?.();
@@ -89,33 +85,17 @@ export function registerNativeSessionLease(
   waitForHostClose: boolean,
   session: Pick<NativeSessionHandle, "isDisposed"> | null = null,
 ): void {
-  LEASE_RUNTIMES.set(
-    owner,
-    Object.freeze({
-      release,
-      session,
-      waitForHostClose,
-      waitForSessionDispose: session !== null,
-    }),
-  );
+  LEASE_RUNTIMES.set(owner, Object.freeze({ release, session, waitForHostClose }));
   if (session !== null) DEFERRED_SESSION_OWNERS.set(session, owner);
 }
 
-/** Defer a detached lease until its native session has actually disposed. */
 export function deferNativeSessionLeaseUntilDisposed(
   owner: object,
   session: Pick<NativeSessionHandle, "isDisposed"> | null,
 ): void {
   const runtime = LEASE_RUNTIMES.get(owner);
   if (runtime === undefined || session === null) return;
-  LEASE_RUNTIMES.set(
-    owner,
-    Object.freeze({
-      ...runtime,
-      session,
-      waitForSessionDispose: true,
-    }),
-  );
+  LEASE_RUNTIMES.set(owner, Object.freeze({ ...runtime, session }));
   DEFERRED_SESSION_OWNERS.set(session, owner);
 }
 
@@ -127,7 +107,7 @@ export function releaseNativeSessionLease(owner: object): void {
   const runtime = LEASE_RUNTIMES.get(owner);
   if (runtime === undefined) return;
   if (runtime.waitForHostClose && !HOST_CLOSED.has(owner)) return;
-  if (runtime.waitForSessionDispose && !isSessionDisposed(runtime.session)) return;
+  if (runtime.session !== null && !isSessionDisposed(runtime.session)) return;
   LEASE_RUNTIMES.delete(owner);
   if (runtime.session !== null && DEFERRED_SESSION_OWNERS.get(runtime.session) === owner) {
     DEFERRED_SESSION_OWNERS.delete(runtime.session);
@@ -135,18 +115,15 @@ export function releaseNativeSessionLease(owner: object): void {
   runtime.release();
 }
 
-const HOST_CLOSED = new WeakSet<object>();
-
 export function markNativeSessionHostClosed(owner: object): void {
   HOST_CLOSED.add(owner);
   releaseNativeSessionLease(owner);
 }
 
-/** Whether the native session reports its mouse mode as confirmed restored; an unreadable status is "not confirmed". */
 export function nativeMouseModeRestoreConfirmed(session: NativeSessionHandle | null): boolean {
   if (session === null) return false;
   try {
-    return session.mouseModeRestoreStatus?.call(session) === "ConfirmedRestored";
+    return session.mouseModeRestoreStatus?.() === "ConfirmedRestored";
   } catch {
     // An unreadable status is "not confirmed".
     return false;

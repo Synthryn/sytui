@@ -1,4 +1,5 @@
 import { unreachable } from "./runtime/unreachable.ts";
+
 /** A rectangle in terminal cells. */
 export interface PlacementRect {
   readonly column: number;

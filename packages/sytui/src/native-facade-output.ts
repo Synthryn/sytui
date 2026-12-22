@@ -85,7 +85,7 @@ export async function drainNativeFacadeOutput(options: {
   const session = options.session;
   if (session === null) return Object.freeze({ watermarkSettled: true });
   if (hasFramedOutput(session)) {
-    return drainFramedNativeOutput({ ...options, session }, session);
+    return drainFramedNativeOutput(options, session);
   }
   if (options.requireFramedOutput === true) {
     assertNativeOutputAuthority(session, options.onOutput);
@@ -110,7 +110,6 @@ async function drainFramedNativeOutput(
   options: {
     readonly onOutput: NativeOutputHandler | undefined;
     readonly outputSequence: number;
-    readonly session: NativeSessionHandle;
     readonly setOutputSequence: (sequence: number) => void;
     readonly watermark?: NativeOutputWatermark;
   },

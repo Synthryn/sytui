@@ -20,9 +20,7 @@ export function pointerMetadata(
   wheelDeltaColumn: number = event.deltaColumn ?? 0,
   previousPosition?: PointerPosition,
 ): PointerEventMetadata {
-  const modifiers: KeyModifier[] = event.modifiers
-    .filter(isSupportedInputModifier)
-    .map((modifier) => (modifier === "ctrl" ? "control" : modifier));
+  const modifiers = keyModifiers(event.modifiers);
   return Object.freeze({
     phase: event.action,
     column: event.column,
@@ -124,17 +122,7 @@ export function keyboardInput(
   key: string,
   modifiers: InputKeyEvent["modifiers"],
 ): Extract<InteractionInput, { readonly kind: "keyboard" }> {
-  return {
-    kind: "keyboard",
-    sequence: [
-      {
-        key,
-        modifiers: modifiers
-          .filter(isSupportedInputModifier)
-          .map((modifier) => (modifier === "ctrl" ? "control" : modifier)),
-      },
-    ],
-  };
+  return { kind: "keyboard", sequence: [{ key, modifiers: keyModifiers(modifiers) }] };
 }
 
 /** Normalize host key aliases for lifecycle routes without changing receipts. */
@@ -143,17 +131,14 @@ export function normalizedInputKey(event: InputKeyEvent): InteractionResult<KeyS
   if (unsupported.length > 0) {
     return rejectUnsupportedKittyModifiers(unsupported);
   }
-  const modifiers = event.modifiers.filter(isSupportedInputModifier);
-  return normalizeKeyStroke({
-    key: event.key,
-    modifiers: modifiers.map((modifier) => (modifier === "ctrl" ? "control" : modifier)),
-  });
+  return normalizeKeyStroke({ key: event.key, modifiers: keyModifiers(event.modifiers) });
 }
 
-function isSupportedInputModifier(
-  modifier: InputModifier,
-): modifier is Exclude<InputModifier, "hyper"> {
-  return modifier !== "hyper";
+/** The terminal's modifier names in core spelling; `hyper` has no core equivalent. */
+function keyModifiers(modifiers: readonly InputModifier[]): KeyModifier[] {
+  return modifiers
+    .filter((modifier) => modifier !== "hyper")
+    .map((modifier) => (modifier === "ctrl" ? "control" : modifier));
 }
 
 export function rejectUnsupportedKittyModifiers<Value>(

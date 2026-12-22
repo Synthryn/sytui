@@ -20,7 +20,6 @@ type SytuiStyleTokenName =
   | "warning"
   | "danger";
 
-/** One statically discoverable utility accepted by facade-owned components. */
 type SytuiStyleStateVariantPrefix =
   | "focus"
   | "focus-within"
@@ -41,6 +40,7 @@ type SytuiStyleUtilityVariantPair =
   | `${SytuiStyleStateVariantPrefix}:${SytuiStyleCapabilityVariantPrefix}`
   | `${SytuiStyleCapabilityVariantPrefix}:${SytuiStyleStateVariantPrefix}`;
 
+/** One statically discoverable utility accepted by facade-owned components. */
 export type SytuiStyleUtilityToken<TokenName extends string = SytuiStyleTokenName> =
   | StyleUtilityLeaf<TokenName>
   | `${StyleUtilityVariantPrefix}:${StyleUtilityLeaf<TokenName>}`

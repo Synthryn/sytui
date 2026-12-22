@@ -144,7 +144,7 @@ export function validateSemanticSnapshot(value: JsonValue): ValidationIssue | nu
   if (snapshot === null || nodes === null || trace === null) return internalShapeIssue("$");
   const nodeIds = collectUniqueIds(nodes, "$.nodes");
   if (nodeIds.issue !== null) return nodeIds.issue;
-  const childrenByNode = new Map<string, readonly JsonValue[]>();
+  const childrenByNode = new Map<string, string[]>();
   const actionsByNode = new Map<string, Set<string>>();
   for (let index = 0; index < nodes.length; index += 1) {
     const node = asJsonObject(nodes[index]);
@@ -169,7 +169,7 @@ export function validateSemanticSnapshot(value: JsonValue): ValidationIssue | nu
     if (id === null || typeof parentId !== "string") continue;
     const children = childrenByNode.get(parentId);
     if (children === undefined) return internalShapeIssue("$.nodes");
-    childrenByNode.set(parentId, [...children, id]);
+    children.push(id);
   }
   const cycleIssue = detectGraphCycle(childrenByNode, "$.nodes");
   if (cycleIssue !== null) return cycleIssue;
@@ -240,8 +240,7 @@ export function validateCellFrame(value: JsonValue): ValidationIssue | null {
   if (linkIds.issue !== null) return linkIds.issue;
   const spanIds = collectUniqueIds(spans, "$.spans");
   if (spanIds.issue !== null) return spanIds.issue;
-  const occupiedBy: (string | null)[] = [];
-  for (let index = 0; index < cells.length; index += 1) occupiedBy.push(null);
+  const occupiedBy: (string | null)[] = Array.from({ length: cells.length }, () => null);
   for (let index = 0; index < spans.length; index += 1) {
     const span = asJsonObject(spans[index]);
     const id = stringField(span, "id");
@@ -283,13 +282,10 @@ export function validateCellFrame(value: JsonValue): ValidationIssue | null {
           return crossReferenceIssue(`$.cells[${cellIndex}]`, "the owner span head cell");
         }
       } else {
-        const headOffset = numberField(cell, "headOffset");
         if (
           cell?.kind !== "continuation" ||
           cell.spanId !== id ||
-          headOffset !== offset ||
-          headOffset < 1 ||
-          headOffset >= width
+          numberField(cell, "headOffset") !== offset
         ) {
           return crossReferenceIssue(
             `$.cells[${cellIndex}]`,
@@ -320,7 +316,7 @@ export function validateCellFrame(value: JsonValue): ValidationIssue | null {
       }
     } else {
       const spanId = stringField(cell, "spanId");
-      if (cell.kind === "empty" || spanId !== owner || !spanIds.ids.has(owner)) {
+      if (cell.kind === "empty" || spanId !== owner) {
         return crossReferenceIssue(
           `$.cells[${index}]`,
           "the exact head or continuation declared by its owner span",

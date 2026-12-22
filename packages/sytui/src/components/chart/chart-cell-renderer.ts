@@ -1,16 +1,15 @@
 import { omitUndefined } from "../../runtime/optional.ts";
-import { DEFAULT_UNICODE_PROFILE, type UnicodeProfileId } from "../../core/unicode-profile.ts";
+import type { UnicodeProfileId } from "../../core/unicode-profile.ts";
 import { graphemeMetrics } from "../../controllers/index.ts";
+import { textWidth } from "./chart-axes-labels.ts";
 import {
   createChartGeometry,
-  createChartLegend,
   DEFAULT_CHART_HEIGHT,
   DEFAULT_CHART_WIDTH,
   type ChartGeometry,
   type ChartGeometryOptions,
 } from "./chart-axes.ts";
 import {
-  chartTabularFallback,
   chartTabularRows,
   decimateChartModel,
   MAX_CHART_POINTS,
@@ -28,12 +27,7 @@ export type ChartUnicodeProfile = "unicode" | "ascii" | UnicodeProfileId;
 export interface ChartCellRenderOptions extends ChartGeometryOptions {
   readonly mode?: ChartCellMode;
   readonly profile?: ChartUnicodeProfile;
-  readonly unicodeProfile?: ChartUnicodeProfile;
-  readonly showLegend?: boolean;
   readonly showAxes?: boolean;
-  readonly showTicks?: boolean;
-  readonly hiddenSeries?: readonly (string | number | bigint)[];
-  readonly legendMaxEntries?: number;
   readonly valueSuffix?: string;
   readonly emptyLabel?: string;
   readonly invalidLabel?: string;
@@ -41,44 +35,19 @@ export interface ChartCellRenderOptions extends ChartGeometryOptions {
   readonly maxRows?: number;
 }
 
-export interface ChartCellFrame {
-  readonly kind: "chart-cell-frame";
-  readonly mode: ChartCellMode;
-  readonly profile: ChartUnicodeProfile;
-  readonly width: number;
-  readonly height: number;
-  readonly rows: readonly string[];
-  readonly text: string;
-  readonly fallback: string;
-  readonly geometry: ChartGeometry;
-  readonly legend: ReturnType<typeof createChartLegend>;
-}
-
 /** Bound an already-normalized model before geometry or glyph work begins. */
 export function boundChartModel(model: ChartModel): ChartModel {
-  if (model.series.length > MAX_CHART_SERIES) {
-    return decimateChartModel(model, {
-      maxInputPoints: MAX_CHART_POINTS_PER_SERIES,
-      maxOutputPoints: MAX_CHART_POINTS_PER_SERIES,
-    });
-  }
-  let total = 0;
-  for (const series of model.series) {
-    if (series.points.length > MAX_CHART_POINTS_PER_SERIES) {
-      return decimateChartModel(model, {
+  const total = model.series.reduce((sum, series) => sum + series.points.length, 0);
+  const withinLimits =
+    model.series.length <= MAX_CHART_SERIES &&
+    total <= MAX_CHART_POINTS &&
+    model.series.every((series) => series.points.length <= MAX_CHART_POINTS_PER_SERIES);
+  return withinLimits
+    ? model
+    : decimateChartModel(model, {
         maxInputPoints: MAX_CHART_POINTS_PER_SERIES,
         maxOutputPoints: MAX_CHART_POINTS_PER_SERIES,
       });
-    }
-    total += series.points.length;
-    if (total > MAX_CHART_POINTS) {
-      return decimateChartModel(model, {
-        maxInputPoints: MAX_CHART_POINTS_PER_SERIES,
-        maxOutputPoints: MAX_CHART_POINTS_PER_SERIES,
-      });
-    }
-  }
-  return model;
 }
 
 const BRAILLE_DOTS = FREEZE([
@@ -94,7 +63,6 @@ const BRAILLE_DOTS = FREEZE([
 
 const MAX_RENDER_DIMENSION = 32_768;
 const MAX_RENDER_CELLS = 1_000_000;
-const MAX_BRAILLE_DOT_ENTRIES = MAX_RENDER_CELLS * 8;
 
 interface Point {
   readonly x: number;
@@ -126,70 +94,27 @@ function boundedDimension(value: number | undefined): number {
     : 1;
 }
 
-function assertBoundedRenderArea(width: number, height: number, mode: ChartCellMode): void {
-  const cellCount = width * height;
-  if (!Number.isSafeInteger(cellCount) || cellCount > MAX_RENDER_CELLS) {
-    throw new RangeError("chart render exceeds the bounded cell materialization limit");
-  }
-  if (mode !== "braille") return;
-
-  const dotWidth = width * 2;
-  const dotHeight = height * 4;
-  const dotCount = dotWidth * dotHeight;
-  if (
-    !Number.isSafeInteger(dotWidth) ||
-    !Number.isSafeInteger(dotHeight) ||
-    !Number.isSafeInteger(dotCount) ||
-    dotCount > MAX_BRAILLE_DOT_ENTRIES
-  ) {
+function assertBoundedRenderArea(width: number, height: number): void {
+  if (width * height > MAX_RENDER_CELLS) {
     throw new RangeError("chart render exceeds the bounded cell materialization limit");
   }
 }
 
-function normalizeProfile(value: ChartUnicodeProfile | undefined): ChartUnicodeProfile {
-  return value === "ascii" ||
-    value === "unicode" ||
-    value === "sytui-unicode-17-narrow-v1" ||
-    value === "sytui-unicode-17-cjk-wide-v1"
-    ? value
-    : DEFAULT_UNICODE_PROFILE;
-}
-
-/** Render a normalized chart to deterministic terminal cells. */
+/** Render a normalized chart to deterministic terminal cell rows. */
 export function renderChartCells(
   model: ChartModel,
   options: ChartCellRenderOptions = {},
-): ChartCellFrame {
+): readonly string[] {
   const boundedModel = boundChartModel(model);
-  const width = boundedDimension(options.width ?? options.columns ?? DEFAULT_CHART_WIDTH);
-  const height = boundedDimension(options.height ?? options.rows ?? DEFAULT_CHART_HEIGHT);
-  const requestedProfile = options.profile ?? options.unicodeProfile;
-  const profile = normalizeProfile(requestedProfile);
-  const ascii = profile === "ascii";
+  const width = boundedDimension(options.width ?? DEFAULT_CHART_WIDTH);
+  const height = boundedDimension(options.height ?? DEFAULT_CHART_HEIGHT);
+  const ascii = options.profile === "ascii";
   const requestedMode = options.mode ?? "blocks";
   const mode: ChartCellMode =
     ascii && (requestedMode === "blocks" || requestedMode === "braille") ? "text" : requestedMode;
-  assertBoundedRenderArea(width, height, mode);
-  const geometry = createChartGeometry(boundedModel, { ...options, height, width });
-  const legend = createChartLegend(
-    boundedModel,
-    omitUndefined({
-      hiddenSeries: options.hiddenSeries,
-      maxEntries: options.legendMaxEntries,
-    }),
-  );
-  const fallback = chartTabularFallback(
-    boundedModel,
-    omitUndefined({
-      emptyLabel: options.emptyLabel,
-      filteredLabel: options.filteredLabel,
-      invalidLabel: options.invalidLabel,
-      maxRows: options.maxRows ?? height,
-      valueSuffix: options.valueSuffix,
-    }),
-  );
+  assertBoundedRenderArea(width, height);
   if (mode === "table" || !boundedModel.series.some((series) => series.validPointCount > 0)) {
-    const rows = chartTabularRows(
+    const tabular = chartTabularRows(
       boundedModel,
       omitUndefined({
         emptyLabel: options.emptyLabel,
@@ -198,101 +123,38 @@ export function renderChartCells(
         maxRows: options.maxRows ?? height,
         valueSuffix: options.valueSuffix,
       }),
-    ).slice(0, height);
-    return FREEZE({
-      fallback,
-      geometry,
-      height,
-      kind: "chart-cell-frame",
-      legend,
-      mode,
-      profile,
-      rows: FREEZE(padRows(rows, width, height, profile)),
-      text: padRows(rows, width, height, profile).join("\n"),
-      width,
-    });
+    );
+    return padRows(tabular, width, height);
   }
+  const geometry = createChartGeometry(boundedModel, { ...options, height, width });
+  const showAxes = options.showAxes !== false;
   const rows =
     mode === "braille"
-      ? renderBraille(
-          boundedModel,
-          geometry,
-          width,
-          height,
-          options.showAxes !== false,
-          options.showTicks !== false,
-        )
-      : renderBlocks(
-          boundedModel,
-          geometry,
-          width,
-          height,
-          options.showAxes !== false,
-          options.showTicks !== false,
-          ascii || mode === "text",
-        );
-  if (options.showLegend === true && legend.entries.length > 0) {
-    const legendText = legend.entries
-      .map((entry) => `${entry.hidden ? "~" : ""}${entry.label}`)
-      .join("  ");
-    rows[0] = placeText(rows[0] ?? "", legendText, 0, width, profile);
-  }
-  const padded = padRows(rows, width, height, profile);
-  return FREEZE({
-    fallback,
-    geometry,
-    height,
-    kind: "chart-cell-frame",
-    legend,
-    mode,
-    profile,
-    rows: FREEZE(padded),
-    text: padded.join("\n"),
-    width,
-  });
+      ? renderBraille(boundedModel, geometry, width, height, showAxes)
+      : renderBlocks(boundedModel, geometry, width, height, showAxes, ascii || mode === "text");
+  return padRows(rows, width, height);
 }
 
 /** Truncate a string at a complete grapheme and terminal-cell boundary. */
-export function truncateChartText(
-  value: string,
-  maximum: number,
-  profile: ChartUnicodeProfile = DEFAULT_UNICODE_PROFILE,
-): string {
-  void profile;
+export function truncateChartText(value: string, maximum: number): string {
   value = value.toWellFormed();
   if (!Number.isSafeInteger(maximum) || maximum <= 0 || value.length === 0) return "";
-  try {
-    const metrics = graphemeMetrics(value);
-    let width = 0;
-    let end = 0;
-    for (let index = 0; index < metrics.widths.length; index += 1) {
-      const clusterWidth = metrics.widths[index] ?? 1;
-      if (width + clusterWidth > maximum) break;
-      width += clusterWidth;
-      end = metrics.boundaries[index + 1] ?? end;
-    }
-    return value.slice(0, end);
-  } catch {
-    // Measurement is a refinement; code-unit truncation is the safe bound without it.
-    return value.slice(0, maximum);
+  const metrics = graphemeMetrics(value);
+  let width = 0;
+  let end = 0;
+  for (let index = 0; index < metrics.widths.length; index += 1) {
+    const clusterWidth = metrics.widths[index] ?? 1;
+    if (width + clusterWidth > maximum) break;
+    width += clusterWidth;
+    end = metrics.boundaries[index + 1] ?? end;
   }
+  return value.slice(0, end);
 }
 
 /** Pad a bounded string by terminal cells, never UTF-16 code units. */
-export function padChartText(
-  value: string,
-  width: number,
-  profile: ChartUnicodeProfile = DEFAULT_UNICODE_PROFILE,
-): string {
-  const text = truncateChartText(value, width, profile);
-  let used = 0;
-  try {
-    used = graphemeMetrics(text).widths.reduce((sum, current) => sum + current, 0);
-  } catch {
-    // Same bound as truncation when cells cannot be measured.
-    used = text.length;
-  }
-  return `${text}${" ".repeat(Math.max(0, width - used))}`;
+export function padChartText(value: string, width: number): string {
+  const text = truncateChartText(value, width);
+  return `${text}${" ".repeat(Math.max(0, width - textWidth(text)))}`;
 }
 
 function renderBlocks(
@@ -301,13 +163,12 @@ function renderBlocks(
   width: number,
   height: number,
   showAxes: boolean,
-  showTicks: boolean,
   ascii: boolean,
 ): string[] {
   const grid = blankGrid(width, height);
   const plot = geometry.plot;
   if (showAxes) drawGridAxes(grid, plot, "-", "|", "+");
-  if (showTicks) drawGridTicks(grid, geometry);
+  drawGridTicks(grid, geometry);
   for (const series of model.series) {
     const sequence = chartPointSequence(series, model, geometry);
     const points = sequence.flatMap((point) => (point === null ? [] : [point]));
@@ -324,7 +185,6 @@ function renderBraille(
   width: number,
   height: number,
   showAxes: boolean,
-  showTicks = true,
 ): string[] {
   const pixelWidth = width * 2;
   const pixelHeight = height * 4;
@@ -336,7 +196,7 @@ function renderBraille(
     height: geometry.plot.height * 4,
   };
   if (showAxes) drawPixelAxes(pixels, plot);
-  if (showTicks) drawPixelTicks(pixels, geometry, plot);
+  drawPixelTicks(pixels, geometry, plot);
   for (const series of model.series) {
     const points = chartPointSequence(series, model, geometry).map((point) =>
       point === null
@@ -348,12 +208,13 @@ function renderBraille(
           },
     );
     if (series.kind === "bar") {
-      drawPixelBars(
+      drawBars(
         pixels,
         points.flatMap((point) => (point === null ? [] : [point])),
-        plot,
+        { top: plot.y, bottom: plot.y + plot.height - 1 },
+        true,
       );
-    } else drawPixelLines(pixels, points);
+    } else drawLines(pixels, points, true);
   }
   return Array.from({ length: height }, (_row, row) =>
     Array.from({ length: width }, (_column, column) => {
@@ -416,7 +277,7 @@ function drawGridTicks(grid: string[][], geometry: ChartGeometry): void {
   }
 }
 
-function drawLines(grid: string[][], points: readonly (Point | null)[], glyph: string): void {
+function drawLines<T>(grid: T[][], points: readonly (Point | null)[], glyph: T): void {
   let previous: Point | null = null;
   for (const current of points) {
     if (current === null) {
@@ -435,11 +296,11 @@ function drawLines(grid: string[][], points: readonly (Point | null)[], glyph: s
   }
 }
 
-function drawBars(
-  grid: string[][],
+function drawBars<T>(
+  grid: T[][],
   points: readonly Point[],
-  plot: ChartGeometry["plot"],
-  glyph: string,
+  plot: Pick<ChartGeometry["plot"], "top" | "bottom">,
+  glyph: T,
 ): void {
   const baseline = plot.bottom;
   for (const point of points) {
@@ -524,60 +385,6 @@ function drawPixelTicks(
   }
 }
 
-function drawPixelLines(pixels: boolean[][], points: readonly (Point | null)[]): void {
-  let previous: Point | null = null;
-  for (const current of points) {
-    if (current === null) {
-      previous = null;
-      continue;
-    }
-    if (previous === null) {
-      paintCell(pixels, current.y, current.x, true);
-      previous = current;
-      continue;
-    }
-    for (const [x, y] of rasterLine(previous.x, previous.y, current.x, current.y)) {
-      paintCell(pixels, y, x, true);
-    }
-    previous = current;
-  }
-}
-
-function drawPixelBars(
-  pixels: boolean[][],
-  points: readonly Point[],
-  plot: { readonly y: number; readonly height: number },
-): void {
-  const baseline = plot.y + plot.height - 1;
-  for (const point of points) {
-    const top = Math.max(plot.y, Math.min(baseline, point.y));
-    for (let y = top; y <= baseline; y += 1) paintCell(pixels, y, point.x, true);
-  }
-}
-
-function padRows(
-  rows: readonly string[],
-  width: number,
-  height: number,
-  profile: ChartUnicodeProfile,
-): string[] {
-  return Array.from({ length: height }, (_row, index) =>
-    padChartText(rows[index] ?? "", width, profile),
-  );
-}
-
-function placeText(
-  row: string,
-  text: string,
-  offset: number,
-  width: number,
-  profile: ChartUnicodeProfile,
-): string {
-  const prefix = padChartText(row, offset, profile);
-  const value = truncateChartText(
-    text.replace(/[\r\n]+/gu, " "),
-    Math.max(0, width - offset),
-    profile,
-  );
-  return padChartText(`${prefix}${value}`, width, profile);
+function padRows(rows: readonly string[], width: number, height: number): string[] {
+  return Array.from({ length: height }, (_row, index) => padChartText(rows[index] ?? "", width));
 }

@@ -40,8 +40,6 @@ export type NativeRecoveryFenceInput =
       readonly cancellation: NativeInputRouteCancellation;
       readonly admissionCount: number;
       readonly retainedGraphBytes: number;
-      /** Cost charged to the shared queued/replaying work-byte budget. */
-      readonly retainedBytes?: number;
     }>
   | Readonly<{
       readonly kind: "records";
@@ -53,8 +51,6 @@ export type NativeRecoveryFenceInput =
       readonly cancellation: NativeInputRouteCancellation;
       readonly admissionCount: number;
       readonly retainedGraphBytes: number;
-      /** Cost charged to the shared queued/replaying work-byte budget. */
-      readonly retainedBytes?: number;
     }>;
 
 interface NativeRecoveryInputGroup {
@@ -135,9 +131,8 @@ export class NativeRecoveryFence<TReason> {
 
   begin(failedTransaction: string, _cause?: unknown): NativeRecoveryFenceToken | null {
     if (this.paused) {
-      // A native failure can be observed by a synchronous admission before
-      // the scheduler drains its wake. Let the later failure drain reuse that
-      // same fence instead of treating the duplicate witness as a collision.
+      // A synchronous admission can see the native failure before the scheduler drains
+      // its wake; the later drain reuses that fence.
       const barrier = this.#barrier;
       return barrier !== null && barrier.failedTransaction === failedTransaction ? barrier : null;
     }
@@ -204,7 +199,7 @@ export class NativeRecoveryFence<TReason> {
     try {
       const snapshot = snapshotNativeRecoveryBatch(batch, admissions);
       const segments = nativeInputBatchSegments(snapshot.batch, snapshot.admissions);
-      if (!this.#reserveInputCapacity(snapshot.batch.events.length)) return false;
+      if (!this.#hasInputCapacity(snapshot.batch.events.length)) return false;
       const segmentBytes = segments.map((segment) =>
         nativeInputBatchSegmentGraphBytes(segment.batch, segment.admissions),
       );
@@ -231,7 +226,6 @@ export class NativeRecoveryFence<TReason> {
             cancellation: segment.cancellation,
             admissionCount: segment.batch.events.length,
             retainedGraphBytes,
-            retainedBytes: retainedGraphBytes,
           }),
         );
         this.#queuedSubmissionBytes += retainedGraphBytes;
@@ -243,7 +237,7 @@ export class NativeRecoveryFence<TReason> {
       // An input group that cannot be snapshotted within bounds is rejected rather than queued.
       return false;
     }
-    this.#markInputsPending();
+    void this.#ensureInputIdle();
     this.#options.onInputsReady?.();
     return;
   }
@@ -257,7 +251,7 @@ export class NativeRecoveryFence<TReason> {
     try {
       const snapshot = snapshotNativeRecoveryRecords(records, admissions);
       const segments = nativeInputRecordSegments(snapshot.records, snapshot.admissions);
-      if (!this.#reserveInputCapacity(snapshot.records.length)) return false;
+      if (!this.#hasInputCapacity(snapshot.records.length)) return false;
       const segmentBytes = segments.map((segment) =>
         nativeInputSegmentGraphBytes(segment.records, segment.admissions),
       );
@@ -285,7 +279,6 @@ export class NativeRecoveryFence<TReason> {
             cancellation: segment.cancellation,
             admissionCount: segment.records.length,
             retainedGraphBytes,
-            retainedBytes: retainedGraphBytes,
           }),
         );
         this.#queuedSubmissionBytes += retainedGraphBytes;
@@ -296,7 +289,7 @@ export class NativeRecoveryFence<TReason> {
       // Input records that cannot be snapshotted within bounds are rejected rather than queued.
       return false;
     }
-    this.#markInputsPending();
+    void this.#ensureInputIdle();
     this.#options.onInputsReady?.();
     return;
   }
@@ -374,7 +367,7 @@ export class NativeRecoveryFence<TReason> {
     }
   }
 
-  #reserveInputCapacity(admissionCount: number): boolean {
+  #hasInputCapacity(admissionCount: number): boolean {
     return (
       this.#barrierWorkCount() < this.#options.maxPending &&
       admissionCount <= MAX_NATIVE_INPUT_ADMISSIONS - this.#inputAdmissionCount
@@ -388,10 +381,6 @@ export class NativeRecoveryFence<TReason> {
       retainedGraphBytes <=
         MAX_NATIVE_RECOVERY_GRAPH_BYTES - this.#queuedGraphBytes - this.#replayingGraphBytes
     );
-  }
-
-  #markInputsPending(): void {
-    void this.#ensureInputIdle();
   }
 
   #ensureInputIdle(): Promise<void> {
@@ -459,8 +448,7 @@ export class NativeRecoveryFence<TReason> {
     const index = this.#inputs.indexOf(input);
     if (index < 0) return;
     this.#inputs.splice(index, 1);
-    const retainedBytes = input.retainedBytes ?? input.retainedGraphBytes;
-    this.#queuedSubmissionBytes -= retainedBytes;
+    this.#queuedSubmissionBytes -= input.retainedGraphBytes;
     this.#queuedGraphBytes -= input.retainedGraphBytes;
     this.#inputAdmissionCount -= input.admissionCount;
     this.#completeInputSegment(input.group);
@@ -469,10 +457,9 @@ export class NativeRecoveryFence<TReason> {
   #takeInput(): NativeRecoveryFenceInput | undefined {
     const input = this.#inputs.shift();
     if (input === undefined) return undefined;
-    const retainedBytes = input.retainedBytes ?? input.retainedGraphBytes;
-    this.#queuedSubmissionBytes -= retainedBytes;
+    this.#queuedSubmissionBytes -= input.retainedGraphBytes;
     this.#queuedGraphBytes -= input.retainedGraphBytes;
-    this.#replayingSubmissionBytes += retainedBytes;
+    this.#replayingSubmissionBytes += input.retainedGraphBytes;
     this.#replayingGraphBytes += input.retainedGraphBytes;
     this.#replayingWorkCount += 1;
     return input;
@@ -480,8 +467,10 @@ export class NativeRecoveryFence<TReason> {
 
   #releaseActiveInput(input: NativeRecoveryFenceInput): void {
     if (this.#activeInput !== input) return;
-    const retainedBytes = input.retainedBytes ?? input.retainedGraphBytes;
-    this.#replayingSubmissionBytes = Math.max(0, this.#replayingSubmissionBytes - retainedBytes);
+    this.#replayingSubmissionBytes = Math.max(
+      0,
+      this.#replayingSubmissionBytes - input.retainedGraphBytes,
+    );
     this.#replayingGraphBytes = Math.max(0, this.#replayingGraphBytes - input.retainedGraphBytes);
     this.#replayingWorkCount = Math.max(0, this.#replayingWorkCount - 1);
     this.#inputAdmissionCount -= input.admissionCount;
@@ -566,7 +555,7 @@ export class NativeRecoveryFence<TReason> {
     this.#queuedSubmissions.length = 0;
     this.#queuedSubmissionBytes = 0;
     this.#queuedGraphBytes = 0;
-    this.#replayingSubmissionBytes = this.#activeInput?.retainedBytes ?? 0;
+    this.#replayingSubmissionBytes = this.#activeInput?.retainedGraphBytes ?? 0;
     this.#replayingGraphBytes = this.#activeInput?.retainedGraphBytes ?? 0;
     this.#replayingWorkCount = this.#activeInput === null ? 0 : 1;
     this.#inputAdmissionCount = this.#activeInput?.admissionCount ?? 0;
@@ -605,23 +594,9 @@ export class NativeRecoveryFence<TReason> {
     this.#queuedSubmissionBytes += submission.retainedBytes;
     this.#queuedGraphBytes += submission.retainedGraphBytes;
     if (releaseActive) {
-      this.#releaseReplaySubmission(token, submission.retainedBytes, submission.retainedGraphBytes);
+      this.#releaseReplayBytes(token, submission.retainedBytes, submission.retainedGraphBytes);
     }
     this.#releaseReplayWork(token);
-  }
-
-  #releaseReplaySubmission(
-    token: NativeRecoveryFenceToken,
-    retainedBytes: number,
-    retainedGraphBytes: number,
-  ): void {
-    if (this.#barrier !== token) return;
-    this.#releaseReplayBytes(token, retainedBytes);
-    if (this.#replayingGraphBytes >= retainedGraphBytes) {
-      this.#replayingGraphBytes -= retainedGraphBytes;
-    } else {
-      this.#replayingGraphBytes = 0;
-    }
   }
 
   #retainReplayCopy(
@@ -634,27 +609,14 @@ export class NativeRecoveryFence<TReason> {
     this.#replayingGraphBytes += retainedGraphBytes;
   }
 
-  #releaseReplayCopy(
+  #releaseReplayBytes(
     token: NativeRecoveryFenceToken,
     retainedBytes: number,
     retainedGraphBytes: number,
   ): void {
     if (this.#barrier !== token) return;
-    this.#releaseReplayBytes(token, retainedBytes);
-    if (this.#replayingGraphBytes >= retainedGraphBytes) {
-      this.#replayingGraphBytes -= retainedGraphBytes;
-    } else {
-      this.#replayingGraphBytes = 0;
-    }
-  }
-
-  #releaseReplayBytes(token: NativeRecoveryFenceToken, retainedBytes: number): void {
-    if (this.#barrier !== token) return;
-    if (this.#replayingSubmissionBytes >= retainedBytes) {
-      this.#replayingSubmissionBytes -= retainedBytes;
-    } else {
-      this.#replayingSubmissionBytes = 0;
-    }
+    this.#replayingSubmissionBytes = Math.max(0, this.#replayingSubmissionBytes - retainedBytes);
+    this.#replayingGraphBytes = Math.max(0, this.#replayingGraphBytes - retainedGraphBytes);
   }
 
   #releaseReplayWork(token: NativeRecoveryFenceToken): void {
@@ -687,7 +649,7 @@ export class NativeRecoveryFence<TReason> {
           // remains pristine if admission mutates or detaches its bytes.
           const replaySource = cloneNativeCommitSubmission(queued.submission);
           replay = snapshotNativeCommitSubmission(replaySource);
-          this.#releaseReplaySubmission(token, queued.retainedBytes, queued.retainedGraphBytes);
+          this.#releaseReplayBytes(token, queued.retainedBytes, queued.retainedGraphBytes);
           queuedReleased = true;
           // Keep the reason graph charged while admission can enqueue more
           // work reentrantly; it remains live for the duration of this call.
@@ -703,10 +665,10 @@ export class NativeRecoveryFence<TReason> {
           throw error;
         } finally {
           if (!queuedReleased && !restored) {
-            this.#releaseReplaySubmission(token, queued.retainedBytes, queued.retainedGraphBytes);
+            this.#releaseReplayBytes(token, queued.retainedBytes, queued.retainedGraphBytes);
           }
           if (replay !== null)
-            this.#releaseReplayCopy(token, replay.byteLength, queued.retainedGraphBytes);
+            this.#releaseReplayBytes(token, replay.byteLength, queued.retainedGraphBytes);
           if (!restored) this.#releaseReplayWork(token);
         }
         continue;

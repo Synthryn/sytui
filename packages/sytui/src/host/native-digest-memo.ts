@@ -6,14 +6,8 @@ import { mapGet, mapKeys, mapSet, nativeMap, stringKeys } from "./native-map.ts"
 import { cancelPrefetchedDigest, prefetchedIdentities } from "./native-digest-prefetch.ts";
 import { sha256Hex } from "./native-hash.ts";
 
-/**
- * A persistent memo of verified file digests: `path -> "<identity> <sha256>"`. The loader may skip
- * hashing a file whose identity (device, inode, mode, size, mtime, ctime) is exactly the one it
- * was verified under and whose attested digest equals the remembered one. A file that changes in
- * any way changes its ctime, which no unprivileged process can set, so the memo never vouches for
- * different bytes; the identity is also taken before and after the read, so a file that changes
- * while it is read is hashed.
- */
+// `path -> "<identity> <sha256>"`. Any change to a file changes its ctime, which unprivileged
+// processes cannot set, so a matching identity (checked around the read too) means the same bytes.
 interface Memo {
   readonly file: string;
   readonly entries: Map<string, string>;
@@ -25,9 +19,8 @@ let active: Memo | undefined;
 let processMemoFile: string | undefined;
 
 /**
- * Names the memo file for every native load of this process that does not name its own (none
- * when undefined). Several parts of the host load the binding on their own, and the first load of
- * a start is not the one that carries the app's settings, so the file has to be known process-wide.
+ * Sets the memo file for loads that name none. Parts of the host load the binding on their own,
+ * often before the app's settings arrive, so the file has to be process-wide.
  */
 export function rememberDigestsIn(file: string | undefined): void {
   processMemoFile = file;
@@ -73,7 +66,6 @@ function saveEntries(memo: Memo): void {
   }
 }
 
-/** Runs `run` with the memo at `file` (else the process memo, else none) consulted by `verifiedDigest`. */
 export function withDigestMemo<T>(file: string | undefined, run: () => T): T {
   const target = file ?? processMemoFile;
   if (target === undefined || active !== undefined) return run();

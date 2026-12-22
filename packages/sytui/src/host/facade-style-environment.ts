@@ -47,7 +47,6 @@ export interface TerminalAppHostEnvironment {
   readonly term?: string;
 }
 
-/** The options `resolveStyleEnvironment` reads; `TerminalAppFacadeOptions` satisfies it. */
 export interface StyleEnvironmentOptions {
   readonly environment?: TerminalAppHostEnvironment;
   readonly styleEnvironment?: StyleEnvironment;
@@ -89,11 +88,7 @@ export function resolveStyleEnvironment(
       physicalColorDepth,
     ),
   };
-  if (merged.noColor === true || merged.colorDepth === "monochrome") {
-    merged.noColor = true;
-    merged.colorDepth = "monochrome";
-  }
-  if (noColorAbsolute) {
+  if (noColorAbsolute || merged.noColor === true || merged.colorDepth === "monochrome") {
     merged.noColor = true;
     merged.colorDepth = "monochrome";
   }

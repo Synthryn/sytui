@@ -8,17 +8,10 @@ export function bindInputBindingLifecycle<State>(
   app: SytuiApp<State>,
   interactionOptions: object | undefined,
 ): SytuiApp<State> {
-  return withInputBindingCleanup(app, () => cleanupInputBindingOperations(interactionOptions));
-}
-
-function withInputBindingCleanup<State>(
-  app: SytuiApp<State>,
-  cleanup: () => void,
-): SytuiApp<State> {
   let cleaned = false;
   const release = (): void => {
     if (cleaned) return;
-    cleanup();
+    cleanupInputBindingOperations(interactionOptions);
     cleaned = true;
   };
   return Object.freeze({

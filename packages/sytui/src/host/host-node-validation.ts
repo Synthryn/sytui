@@ -15,7 +15,7 @@ import {
   MAX_PROBE_TIMEOUT_MS,
   type ActiveProbeSnapshot,
   type ProbeBrokerSnapshot,
-} from "./probe.ts";
+} from "./probe-contracts.ts";
 import {
   PlatformAdapterError,
   type PlatformAdapter,
@@ -53,12 +53,7 @@ import {
 
 export function assertActiveHost(state: NodeTerminalHostState): void {
   if (state !== "active") {
-    throw new NodeTerminalHostError(
-      "SYTUI_HOST_INVALID_STATE",
-      "an active terminal host",
-      state,
-      "open the host before terminal I/O or create a fresh route after close",
-    );
+    throw new NodeTerminalHostError("SYTUI_HOST_INVALID_STATE");
   }
 }
 
@@ -126,12 +121,7 @@ function invalidHandleResult(
   operation: "close" | "open" | "read",
   code: NodeTerminalHostErrorCode = "SYTUI_HOST_HANDLE_FAILURE",
 ): NodeTerminalHostError {
-  return new NodeTerminalHostError(
-    code,
-    `a closed valid injected terminal handle ${operation} result`,
-    `an invalid injected terminal handle ${operation} result`,
-    "repair or replace the injected terminal handle",
-  );
+  return new NodeTerminalHostError(code);
 }
 
 export function requireTeardownTimer(value: unknown): NodeHostTeardownTimer {
@@ -140,12 +130,7 @@ export function requireTeardownTimer(value: unknown): NodeHostTeardownTimer {
     !isPromiseLike(value.expired) ||
     typeof value.cancel !== "function"
   ) {
-    throw new NodeTerminalHostError(
-      "SYTUI_HOST_TEARDOWN_FAILURE",
-      "an injected teardown timer with one expiration promise and cancel operation",
-      "an invalid injected teardown timer",
-      "repair or replace the injected teardown scheduler",
-    );
+    throw new NodeTerminalHostError("SYTUI_HOST_TEARDOWN_FAILURE");
   }
   const timer = value;
   const cancel = value.cancel;
@@ -160,14 +145,7 @@ export function requireTeardownTimer(value: unknown): NodeHostTeardownTimer {
 export function requireSessionCloseReport(value: unknown): SessionCloseReport {
   const validation = validateSessionCloseReport(value);
   if (validation.kind !== "accepted") {
-    throw new NodeTerminalHostError(
-      "SYTUI_HOST_TEARDOWN_FAILURE",
-      "a closed valid terminal session report",
-      validation.kind === "overflow"
-        ? "an oversized injected terminal session close result"
-        : "an invalid injected terminal session close result",
-      "repair or replace the injected terminal session",
-    );
+    throw new NodeTerminalHostError("SYTUI_HOST_TEARDOWN_FAILURE");
   }
   return validation.value;
 }
@@ -176,12 +154,7 @@ export function parseProbeBrokerSnapshot(
   value: unknown,
 ): ProbeBrokerSnapshot | NodeTerminalHostError {
   if (isProbeBrokerSnapshot(value)) return value;
-  return new NodeTerminalHostError(
-    "SYTUI_HOST_TEARDOWN_FAILURE",
-    "a closed valid probe broker snapshot",
-    "an invalid injected probe broker close result",
-    "repair or replace the injected probe broker",
-  );
+  return new NodeTerminalHostError("SYTUI_HOST_TEARDOWN_FAILURE");
 }
 
 type SessionCloseReportValidation =
@@ -223,9 +196,9 @@ function validateSessionCloseReport(value: unknown): SessionCloseReportValidatio
   ) {
     return Object.freeze({ kind: "invalid" });
   }
-  const acceptedSessionErrors = readTerminalSessionErrors(sessionErrors.values);
-  const acceptedModeErrors = readModeLeaseErrors(modeErrors.values);
-  const acceptedRestoreRecords = readTerminalModeRestoreRecords(restored.values);
+  const acceptedSessionErrors = readEvery(sessionErrors.values, isTerminalSessionError);
+  const acceptedModeErrors = readEvery(modeErrors.values, isModeLeaseError);
+  const acceptedRestoreRecords = readEvery(restored.values, isTerminalModeRestoreRecord);
   if (
     acceptedSessionErrors === null ||
     acceptedModeErrors === null ||
@@ -344,35 +317,11 @@ function isModeLeaseError(value: unknown): value is ModeLeaseError {
   return !nodeTypes.isProxy(value) && value instanceof ModeLeaseError;
 }
 
-function readTerminalSessionErrors(
+function readEvery<Item>(
   values: readonly unknown[],
-): readonly TerminalSessionError[] | null {
-  const accepted: TerminalSessionError[] = [];
-  for (const value of values) {
-    if (!isTerminalSessionError(value)) return null;
-    accepted.push(value);
-  }
-  return Object.freeze(accepted);
-}
-
-function readModeLeaseErrors(values: readonly unknown[]): readonly ModeLeaseError[] | null {
-  const accepted: ModeLeaseError[] = [];
-  for (const value of values) {
-    if (!isModeLeaseError(value)) return null;
-    accepted.push(value);
-  }
-  return Object.freeze(accepted);
-}
-
-function readTerminalModeRestoreRecords(
-  values: readonly unknown[],
-): SessionCloseReport["modeReport"]["restored"] | null {
-  const accepted: SessionCloseReport["modeReport"]["restored"][number][] = [];
-  for (const value of values) {
-    if (!isTerminalModeRestoreRecord(value)) return null;
-    accepted.push(value);
-  }
-  return Object.freeze(accepted);
+  isItem: (value: unknown) => value is Item,
+): readonly Item[] | null {
+  return values.every(isItem) ? Object.freeze([...values]) : null;
 }
 
 function isTerminalModeRestoreRecord(
@@ -464,12 +413,7 @@ export function validateHostRoute(
     probes.route !== accepted.route.routeId ||
     probes.routeGeneration !== accepted.route.routeGeneration
   ) {
-    throw new NodeTerminalHostError(
-      "SYTUI_HOST_ROUTE_MISMATCH",
-      "matching session, capability, probe, and platform route values",
-      "one or more host primitives target a different route",
-      "construct every host primitive with the declared route ID and generation",
-    );
+    throw new NodeTerminalHostError("SYTUI_HOST_ROUTE_MISMATCH");
   }
   return accepted;
 }
@@ -521,47 +465,22 @@ export function assertValidTerminalTransaction(
     transaction.acceptedByteOffset !== 0 ||
     transaction.recoveryState !== "none"
   ) {
-    throw new NodeTerminalHostError(
-      "SYTUI_HOST_TRANSACTION_INVALID",
-      "a fresh pending idle terminal transaction with no accepted bytes",
-      "an invalid, active, or already-settled terminal transaction",
-      "encode a fresh terminal transaction before writing it",
-    );
+    throw new NodeTerminalHostError("SYTUI_HOST_TRANSACTION_INVALID");
   }
   if (
     context.accepted === null ||
     !hostRouteIsCurrent(context.accepted, context.session, context.capabilities, context.probes)
   ) {
-    throw new NodeTerminalHostError(
-      "SYTUI_HOST_ROUTE_MISMATCH",
-      "matching current session, capability, probe, and platform route values",
-      "one or more host primitives changed route",
-      "close the stale route and construct a new host from current route evidence",
-    );
+    throw new NodeTerminalHostError("SYTUI_HOST_ROUTE_MISMATCH");
   }
   if (!sameRouteEvidence(transaction.routeEvidence, context.accepted.route)) {
-    throw new NodeTerminalHostError(
-      "SYTUI_HOST_ROUTE_MISMATCH",
-      "the complete current platform route evidence",
-      "stale or incomplete terminal transaction route evidence",
-      "re-encode after the route or capability generation changes",
-    );
+    throw new NodeTerminalHostError("SYTUI_HOST_ROUTE_MISMATCH");
   }
   if (!sameCapabilitySnapshot(transaction.capabilitySnapshot, context.capabilities.capabilities)) {
-    throw new NodeTerminalHostError(
-      "SYTUI_HOST_TRANSACTION_INVALID",
-      "the complete current capability evidence snapshot",
-      "stale or incomplete capability evidence",
-      "re-encode after capability evidence changes",
-    );
+    throw new NodeTerminalHostError("SYTUI_HOST_TRANSACTION_INVALID");
   }
   if (transaction.modeEpoch !== context.session.mode.epoch) {
-    throw new NodeTerminalHostError(
-      "SYTUI_HOST_TRANSACTION_INVALID",
-      "the current terminal mode epoch",
-      "a stale terminal mode epoch",
-      "re-encode after terminal mode leases change",
-    );
+    throw new NodeTerminalHostError("SYTUI_HOST_TRANSACTION_INVALID");
   }
   if (
     !allowBaselineMismatch &&
@@ -570,12 +489,7 @@ export function assertValidTerminalTransaction(
       (transaction.baselineFrameId !== null &&
         transaction.baselineFrameId !== context.session.baselineFrameId))
   ) {
-    throw new NodeTerminalHostError(
-      "SYTUI_HOST_TRANSACTION_INVALID",
-      "a full frame or the current writer-accepted baseline",
-      "a stale terminal transaction baseline",
-      "rebuild from the current writer-accepted frame or submit a complete frame",
-    );
+    throw new NodeTerminalHostError("SYTUI_HOST_TRANSACTION_INVALID");
   }
 }
 
@@ -595,12 +509,7 @@ function sameCapabilityEvidence(
 
 export function validateTeardownTimeout(value: number): number {
   if (!Number.isSafeInteger(value) || value <= 0 || value > MAX_TEARDOWN_TIMEOUT_MS) {
-    throw new NodeTerminalHostError(
-      "SYTUI_HOST_INVALID_STATE",
-      `a positive safe teardown timeout at most ${MAX_TEARDOWN_TIMEOUT_MS}ms`,
-      `${value}`,
-      "configure a bounded public teardown timeout",
-    );
+    throw new NodeTerminalHostError("SYTUI_HOST_INVALID_STATE");
   }
   return value;
 }
@@ -616,18 +525,12 @@ export function toHostError(
 ): NodeTerminalHostError {
   if (cause instanceof NodeTerminalHostError) return cause;
   if (cause instanceof TerminalSessionError) {
-    return new NodeTerminalHostError(code, cause.expected, cause.code, cause.remedy, { cause });
+    return new NodeTerminalHostError(code, { cause });
   }
   if (cause instanceof PlatformAdapterError) {
-    return new NodeTerminalHostError(code, cause.expected, cause.code, cause.remedy, { cause });
+    return new NodeTerminalHostError(code, { cause });
   }
-  return new NodeTerminalHostError(
-    code,
-    `a successful ${operation}`,
-    "the injected operation failed",
-    "inspect the typed host boundary and create a fresh route",
-    { cause },
-  );
+  return new NodeTerminalHostError(code, { cause });
 }
 
 type ClosedArrayRead =
@@ -638,36 +541,19 @@ function readClosedArray(value: unknown, maximumLength: number): ClosedArrayRead
   if (nodeTypes.isProxy(value) || !Array.isArray(value)) {
     return Object.freeze({ kind: "invalid" });
   }
-  try {
-    const prototype: unknown = Object.getPrototypeOf(value);
-    if (prototype !== Array.prototype) return Object.freeze({ kind: "invalid" });
-    const lengthDescriptor = Object.getOwnPropertyDescriptor(value, "length");
-    const rawLength: unknown = lengthDescriptor?.value;
-    if (
-      lengthDescriptor === undefined ||
-      !("value" in lengthDescriptor) ||
-      typeof rawLength !== "number" ||
-      !Number.isSafeInteger(rawLength) ||
-      rawLength < 0
-    ) {
+  if (Object.getPrototypeOf(value) !== Array.prototype) return Object.freeze({ kind: "invalid" });
+  const { length } = value;
+  if (length > maximumLength) return Object.freeze({ kind: "overflow" });
+  if (Reflect.ownKeys(value).length !== length + 1) return Object.freeze({ kind: "invalid" });
+  const values: unknown[] = [];
+  for (let index = 0; index < length; index += 1) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, `${index}`);
+    if (descriptor === undefined || !("value" in descriptor) || !descriptor.enumerable) {
       return Object.freeze({ kind: "invalid" });
     }
-    if (rawLength > maximumLength) return Object.freeze({ kind: "overflow" });
-    const keys = Reflect.ownKeys(value);
-    if (keys.length !== rawLength + 1) return Object.freeze({ kind: "invalid" });
-    const values: unknown[] = [];
-    for (let index = 0; index < rawLength; index += 1) {
-      const descriptor = Object.getOwnPropertyDescriptor(value, `${index}`);
-      if (descriptor === undefined || !("value" in descriptor) || !descriptor.enumerable) {
-        return Object.freeze({ kind: "invalid" });
-      }
-      values.push(descriptor.value);
-    }
-    return Object.freeze({ kind: "accepted", values: Object.freeze(values) });
-  } catch {
-    // A throwing accessor or trap marks the input invalid.
-    return Object.freeze({ kind: "invalid" });
+    values.push(descriptor.value);
   }
+  return Object.freeze({ kind: "accepted", values: Object.freeze(values) });
 }
 
 function isPositiveSafeInteger(value: unknown): value is number {

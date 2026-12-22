@@ -12,8 +12,8 @@ import { OverlayStore } from "./overlay-store.ts";
 
 export type FrameTrigger = "key" | "pointer" | "resize" | "state";
 
-/** The native completion receipt session methods the profiler arms and reads. */
-export interface ProfiledSession {
+/** The native completion receipt methods of a session. */
+interface ProfiledSession {
   readonly enableCompletionReceipts?: () => void;
   readonly completionReceipt?: (transaction: string) => NativePhases | null;
 }
@@ -97,10 +97,8 @@ function describeOperations(operations: readonly SliceMutation[]): {
 }
 
 /**
- * Developer profiling of one running app (D-23). It only ever exists when profiling is on:
- * with it off nothing constructs it, no `Profiler` wraps the tree and no timer runs.
- * Every frame leaves one `sytui.profile.frame` JSONL record, slow frames a
- * `sytui.profile.slow` warning, and `finish` the exit summary.
+ * Only constructed when profiling is on. Each frame leaves one `sytui.profile.frame` JSONL
+ * record, slow frames a `sytui.profile.slow` warning, and `finish` the exit summary.
  */
 export class FrameProfiler {
   readonly options: ResolvedProfile;
@@ -237,7 +235,6 @@ export class FrameProfiler {
       receipt = this.#session?.completionReceipt?.(transaction) ?? null;
     } catch (error: unknown) {
       logSuppressedFailure("sytui.profile.receipt-failed", error);
-      receipt = null;
     }
     // Older transactions never reached the native session (an aborted frame); report them without it.
     for (const [key, stale] of this.#pending) {
@@ -350,7 +347,6 @@ export class FrameProfiler {
   }
 
   #write(level: LogLevel, event: string, fields: Readonly<Record<string, LogValue>>): void {
-    // Profiling is diagnostic: a failed write never interrupts the session.
     appendLogRecord(this.#file, level, event, fields);
   }
 }

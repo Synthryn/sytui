@@ -137,8 +137,8 @@ function resolveNodeEnvironment<State, Root>(
   );
   const hostEnvironment = resolveHostEnvironment(options.environment, input, output, !remote);
   const inputSupportsRawMode = hasRawMode(input);
-  const requestedRawMode = options.environment?.rawModeAvailable;
-  const route = readRouteHint(hostEnvironment);
+  const requestedRawMode: unknown = options.environment?.rawModeAvailable;
+  const route = hostEnvironment.route;
   const inputIsTTY = hostEnvironment.inputIsTTY ?? false;
   const outputIsTTY = hostEnvironment.outputIsTTY ?? false;
   const mouseCapture = options.mouseCapture ?? options.environment?.mouseCapture;
@@ -159,10 +159,9 @@ function resolveNodeEnvironment<State, Root>(
     // An injected hint can only narrow the stream's real capability. Treating
     // an explicit `true` as proof without a setter would make the session claim
     // a raw-mode lease that the Node stream cannot restore.
+    // Untyped callers may pass any value: only `true` or nothing keeps the stream's capability.
     rawModeAvailable:
-      requestedRawMode === undefined
-        ? inputSupportsRawMode
-        : isBooleanTrue(requestedRawMode) && inputSupportsRawMode,
+      (requestedRawMode === undefined || requestedRawMode === true) && inputSupportsRawMode,
     remote,
     ...(resizeSource === undefined ? {} : { resizeSource }),
     ...(hostEnvironment.capabilities === undefined
@@ -198,10 +197,6 @@ function hasRawMode(input: StdioInputStream): boolean {
     // A throwing getter on a hostile stream means raw mode is unavailable.
     return false;
   }
-}
-
-function isBooleanTrue(value: unknown): value is true {
-  return value === true;
 }
 
 function resolveRemote(option: unknown, environment: unknown, customStreams: boolean): boolean {
@@ -402,7 +397,7 @@ function readAmbientEnvironment(): Readonly<{
   });
 }
 
-export function readAmbientRoute(): PlatformRouteHint | undefined {
+function readAmbientRoute(): PlatformRouteHint | undefined {
   if (hasAmbientValue("TMUX")) return "tmux";
   if (hasAmbientValue("ZELLIJ")) return "zellij";
   if (hasAmbientValue("STY")) return "screen";
@@ -415,17 +410,4 @@ export function readAmbientRoute(): PlatformRouteHint | undefined {
 function hasAmbientValue(key: "SSH_TTY" | "STY" | "TMUX" | "ZELLIJ"): boolean {
   const value = readEnvironmentValue(key);
   return typeof value === "string" && value.length > 0;
-}
-
-function readRouteHint(value: unknown): PlatformRouteHint | undefined {
-  if (value === null || typeof value !== "object") return undefined;
-  try {
-    const descriptor = Object.getOwnPropertyDescriptor(value, "route");
-    const route =
-      descriptor !== undefined && "value" in descriptor ? (descriptor.value as unknown) : undefined;
-    return isPlatformRouteHint(route) ? route : undefined;
-  } catch {
-    // A throwing descriptor trap means there is no route hint.
-    return undefined;
-  }
 }

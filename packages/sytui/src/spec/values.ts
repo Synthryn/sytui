@@ -40,13 +40,11 @@ export type LengthValue =
   | Readonly<{ readonly basisPoints: number; readonly kind: "percent" }>
   | Readonly<{ readonly kind: "fraction"; readonly weight: number }>;
 
-/** A bounded renderer-neutral point used by rich style paint effects. */
 interface StylePoint {
   readonly x: number;
   readonly y: number;
 }
 
-/** One normalized stop in a linear style gradient. */
 export interface StyleGradientStop {
   readonly position: number;
   readonly color: string;
@@ -79,7 +77,6 @@ export interface StyleGradient {
   readonly shape?: "linear" | "radial";
 }
 
-/** A bounded drop-shadow intent retained by the rich paint lowerer. */
 export interface StyleShadow {
   readonly offset: StylePoint;
   readonly blurRadius: number;
@@ -101,7 +98,7 @@ interface LayoutStyle {
   readonly scrollbarWidth: number;
 }
 
-export interface PaintStyle {
+interface PaintStyle {
   readonly foreground: string;
   readonly background: string;
   readonly emphasis: readonly ("bold" | "dim" | "inverse" | "italic" | "underline")[];
@@ -122,7 +119,6 @@ interface DeclaredStyle {
 export interface SemanticState {
   /** Canonical state for checkbox, radio, and switch roles; `"mixed"` is an indeterminate checkbox. */
   readonly checked: boolean | "mixed" | null;
-  /** Whether the semantic node is unavailable for interaction. */
   readonly disabled: boolean;
   /** Canonical state for expandable controls and tree or grid rows. */
   readonly expanded: boolean | null;
@@ -426,71 +422,3 @@ export interface AccessibilitySnapshot {
   }>[];
   readonly fullResync: boolean;
 }
-
-export interface BridgeAction {
-  readonly spec: Readonly<{ readonly contractId: "accessibility"; readonly revision: "0.8" }>;
-  readonly sessionGeneration: Uint64String;
-  readonly revision: Uint64String;
-  readonly nodeId: Uint64String;
-  readonly action: "activate" | "decrement" | "focus" | "increment" | "set-value";
-  readonly value: string | null;
-}
-
-export interface Scenario {
-  readonly spec: Readonly<{ readonly contractId: "scenarios"; readonly revision: "0.6" }>;
-  readonly scenarioId: string;
-  readonly contractHash: Sha256Digest;
-  readonly seed: Uint64String;
-  readonly initialViewport: Readonly<{ readonly columns: number; readonly rows: number }>;
-  readonly unicodeProfileHash: Sha256Digest;
-  readonly themeHash: Sha256Digest;
-  readonly routeEvidence: RouteEvidence;
-  readonly capabilitySnapshot: CapabilitySnapshot;
-  readonly events: readonly ScenarioEvent[];
-  readonly expectedOutcome: "closed" | "completed" | "desynchronized" | "failed" | "unavailable";
-}
-
-export type ScenarioEvent =
-  | Readonly<{
-      readonly kind: "input";
-      readonly sequence: Uint64String;
-      readonly virtualTimeMicros: Uint64String;
-      readonly inputId: string;
-      readonly route: "keyboard" | "pointer";
-      readonly commandId: string;
-    }>
-  | Readonly<{
-      readonly kind: "resize";
-      readonly sequence: Uint64String;
-      readonly virtualTimeMicros: Uint64String;
-      readonly columns: number;
-      readonly rows: number;
-      readonly routeGeneration: Uint64String;
-    }>
-  | Readonly<{
-      readonly kind: "output-capacity";
-      readonly sequence: Uint64String;
-      readonly virtualTimeMicros: Uint64String;
-      readonly bytes: number;
-    }>
-  | Readonly<{
-      readonly kind: "external-result";
-      readonly sequence: Uint64String;
-      readonly virtualTimeMicros: Uint64String;
-      readonly resultId: string;
-      readonly outcome: "cancelled" | "completed" | "failed" | "unavailable";
-    }>
-  | Readonly<{
-      readonly kind: "fault";
-      readonly sequence: Uint64String;
-      readonly virtualTimeMicros: Uint64String;
-      readonly faultId: string;
-      readonly boundary: string;
-      readonly atOffset: number | null;
-    }>
-  | Readonly<{
-      readonly kind: "close";
-      readonly sequence: Uint64String;
-      readonly virtualTimeMicros: Uint64String;
-      readonly reason: "cancelled" | "failure" | "normal";
-    }>;

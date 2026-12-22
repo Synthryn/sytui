@@ -5,13 +5,11 @@ import type { CalendarState } from "react-stately/useCalendarState";
 import type { RangeCalendarState } from "react-stately/useRangeCalendarState";
 import type { Direction } from "../shared/i18n.ts";
 
-/** The state a calendar grid reads: a single-date calendar's or a range calendar's. */
 export type AnyCalendarState = CalendarState | RangeCalendarState;
 
 export type FirstDayOfWeek = "sun" | "mon" | "tue" | "wed" | "thu" | "fri" | "sat";
 export type { RangeCalendarState };
 
-/** What `CalendarGrid`, its header and its cells read from the calendar around them. */
 export interface CalendarParts {
   readonly state: AnyCalendarState;
   readonly locale: string;
@@ -31,12 +29,10 @@ export function useCalendarParts(part: string): CalendarParts {
   return parts;
 }
 
-/** Whether `state` selects a range (it has an anchor date). */
 export function isRangeState(state: AnyCalendarState): state is RangeCalendarState {
   return "anchorDate" in state;
 }
 
-/** The grid a `CalendarGridHeader`, `CalendarGridBody` and `CalendarCell` belong to. */
 export interface GridParts {
   /** The first day of the month this grid shows. */
   readonly startDate: CalendarDate;
@@ -53,7 +49,6 @@ export function useGridParts(part: string): GridParts {
 
 const formatters = new Map<string, DateFormatter>();
 
-/** A cached `DateFormatter`; the key is every input that changes its output. */
 export function formatterFor(
   locale: string,
   options: Intl.DateTimeFormatOptions,
@@ -70,7 +65,6 @@ export function formatterFor(
 
 const numberFormatters = new Map<string, Intl.NumberFormat>();
 
-/** The day number of `date` in the digits of `locale`. */
 export function formatDay(locale: string, day: number): string {
   let formatter = numberFormatters.get(locale);
   if (formatter === undefined) {
@@ -127,7 +121,6 @@ export function describeDate(date: CalendarDate, locale: string, timeZone: strin
   ).format(date.toDate(timeZone));
 }
 
-/** `"true"` for a set flag and absent for an unset one: the `data-*` convention of `dataAttrs`. */
 export function flag(on: boolean): "true" | undefined {
   return on ? "true" : undefined;
 }

@@ -64,7 +64,7 @@ export type NativeOrchestratorReconcileOutput =
   | NativeOrchestratorReconcileSubmission
   | null;
 
-/** Dependencies shared by ordinary reconciliation and future motion paths. */
+/** Dependencies handed to each reconciliation. */
 export interface NativeOrchestratorReconcileContext {
   readonly transactionAllocator: MutationTransactionAllocator;
 }
@@ -140,8 +140,10 @@ export interface NativeOrchestratorOptions {
     recoveryRequired?: boolean,
     error?: unknown,
   ) => NativeSliceCommitRecovery | null | undefined | void;
-  /** Rejects a reconciled submission invalidated before native admission. */
-  /** `admitted` is the context of the last submission handed to the engine, if it had one. */
+  /**
+   * Rejects a reconciled submission invalidated before native admission. `admitted` is the context
+   * of the last submission handed to the engine, if it had one.
+   */
   readonly shouldAdmitCommit?: (
     submission: NativeCommitSubmission | Uint8Array,
     admitted?: NativeCommitContext,

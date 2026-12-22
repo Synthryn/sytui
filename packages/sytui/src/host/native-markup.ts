@@ -53,18 +53,14 @@ function isHighlightClass(value: unknown): value is HighlightClass {
 
 type NativeCall = (...args: readonly unknown[]) => unknown;
 
-/** Native markup functions as exported by the loaded artifact, before shim validation. */
+/** Unvalidated: results are checked before they reach a renderer. */
 export interface NativeMarkupExports {
   readonly markdownParse: NativeCall;
   readonly highlightCode: NativeCall;
   readonly diffText: NativeCall;
 }
 
-/**
- * Thin validated shim over the native Markdown and highlight exports: it admits a request
- * before any string crosses the boundary and re-validates every result against that request,
- * so a malformed or stale artifact fails closed instead of reaching a renderer.
- */
+/** Admits each request before it crosses the boundary and re-validates the result against it. */
 export function nativeMarkupProvider(
   exports: NativeMarkupExports,
   artifactPath: string,

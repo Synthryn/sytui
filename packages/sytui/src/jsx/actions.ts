@@ -13,10 +13,8 @@ import { success, failure } from "../runtime/result.ts";
 import { pointerAxis } from "../core/interaction-pointer-metadata.ts";
 
 const MAX_HANDLERS = 4_096;
-/** Keep layered action ownership bounded per registry. */
 export const MAX_ACTION_LEASES = 4_096;
 const COMMAND_PATTERN = /^[A-Za-z0-9@][A-Za-z0-9@._:+/-]{0,127}$/u;
-/** Keep link labels bounded before they enter an app-owned opener. */
 export const MAX_ACTION_LINK_DISPLAY_LENGTH = 4_096;
 
 export interface UIActionContext {
@@ -31,17 +29,14 @@ export interface UIActionContext {
   readonly button?: "auxiliary" | "primary" | "secondary" | null;
   /** Validated link facts from the committed semantic node; opening stays app-owned. */
   readonly link?: UIActionLinkMetadata;
-  /** Pointer geometry preserved for controller adapters and custom actions. */
   readonly pointer?: UIPointerActionMetadata;
 }
 
-/** Immutable, terminal-safe link facts carried to an application action handler. */
 export interface UIActionLinkMetadata {
   readonly uri: string;
   readonly display: string;
 }
 
-/** Bounded pointer facts attached to a semantic action invocation. */
 export interface UIPointerActionMetadata {
   readonly phase: "cancel" | "move" | "press" | "release" | "wheel";
   readonly x: number;
@@ -54,13 +49,9 @@ export interface UIPointerActionMetadata {
   readonly modifiers: readonly ("alt" | "control" | "meta" | "shift" | "super")[];
   /** Stable host-assigned identity for the active contact. */
   readonly pointerId?: number;
-  /** Physical source of the pointer sample. */
   readonly device?: "mouse" | "pen" | "touch" | "trackpad" | "unknown";
-  /** Whether this sample belongs to the primary contact. */
   readonly isPrimary?: boolean;
-  /** Number of simultaneously observed contacts, when known. */
   readonly contactCount?: number;
-  /** Explicit policy for simultaneous contacts. */
   readonly contactPolicy?: "multi-contact" | "single-primary";
   readonly wheel?: Readonly<{
     readonly axis: "both" | "horizontal" | "none" | "vertical";
@@ -71,7 +62,6 @@ export interface UIPointerActionMetadata {
   }>;
 }
 
-/** Convert one normalized host pointer sample to immutable action metadata. */
 export function actionPointerForInvocation(
   pointer: PointerEventMetadata | undefined,
 ): UIPointerActionMetadata | undefined {
@@ -176,7 +166,7 @@ interface ActionCommandState {
   readonly leases: Set<ActionLeaseEntry>;
 }
 
-/** Keeps executable callbacks outside immutable scene props while sharing routes. */
+/** Holds callbacks outside the immutable scene props. */
 export class UIActionRegistry {
   readonly #handlers = new Map<string, UIActionHandler>();
   readonly #commandStates = new Map<string, ActionCommandState>();
@@ -198,7 +188,6 @@ export class UIActionRegistry {
     this.#maxLeases = maxLeases;
   }
 
-  /** Resolve once at host dispatch admission; ownership stays with the registration lease. */
   getHandler(commandId: string): UIActionHandler | undefined {
     return this.#handlers.get(commandId);
   }
@@ -207,17 +196,7 @@ export class UIActionRegistry {
     if (!isValidActionRegistration(commandId, handler)) {
       return invalidActionRegistration(commandId, handler);
     }
-    if (!this.#handlers.has(commandId) && this.#handlers.size >= this.#maxHandlers) {
-      return failure(
-        error(
-          "action-limit-exceeded",
-          "action.register",
-          [`at most ${this.#maxHandlers} handlers`],
-          [String(this.#handlers.size + 1)],
-          "remove an unused handler before registering another command",
-        ),
-      );
-    }
+    if (this.exceedsHandlerLimit(commandId)) return this.handlerLimitFailure();
     const state = this.#commandStates.get(commandId);
     if (state !== undefined) {
       state.external = { handler, order: this.nextOrder() };
@@ -226,7 +205,7 @@ export class UIActionRegistry {
     return success(null);
   }
 
-  /** Register a temporary handler whose exact token can release only itself. */
+  /** Releasing the lease restores whatever handler it shadowed. */
   registerLease(
     commandId: string,
     handler: UIActionHandler,
@@ -234,17 +213,7 @@ export class UIActionRegistry {
     if (!isValidActionRegistration(commandId, handler)) {
       return invalidActionRegistration(commandId, handler);
     }
-    if (!this.#handlers.has(commandId) && this.#handlers.size >= this.#maxHandlers) {
-      return failure(
-        error(
-          "action-limit-exceeded",
-          "action.register",
-          [`at most ${this.#maxHandlers} handlers`],
-          [String(this.#handlers.size + 1)],
-          "remove an unused handler before registering another command",
-        ),
-      );
-    }
+    if (this.exceedsHandlerLimit(commandId)) return this.handlerLimitFailure();
     if (this.#activeLeases >= this.#maxLeases) {
       return failure(
         error(
@@ -295,6 +264,22 @@ export class UIActionRegistry {
     state.external = { handler: undefined, order: this.nextOrder() };
     this.applyEffectiveHandler(commandId, state);
     return success(null);
+  }
+
+  private exceedsHandlerLimit(commandId: string): boolean {
+    return !this.#handlers.has(commandId) && this.#handlers.size >= this.#maxHandlers;
+  }
+
+  private handlerLimitFailure<Value>(): UIActionResult<Value> {
+    return failure(
+      error(
+        "action-limit-exceeded",
+        "action.register",
+        [`at most ${this.#maxHandlers} handlers`],
+        [String(this.#handlers.size + 1)],
+        "remove an unused handler before registering another command",
+      ),
+    );
   }
 
   private releaseLease(entry: ActionLeaseEntry): boolean {
@@ -443,13 +428,7 @@ export class UIActionRegistry {
   }
 }
 
-/**
- * Derive link metadata only from the scene node selected by the binding.
- * This deliberately does not resolve, open, or emit a terminal hyperlink.
- */
-export function actionLinkForNode(
-  node: SceneSnapshot["nodes"][number],
-): UIActionLinkMetadata | undefined {
+function actionLinkForNode(node: SceneSnapshot["nodes"][number]): UIActionLinkMetadata | undefined {
   const semantics = node.semantics;
   if (semantics?.role !== "link") return undefined;
   const uri = semantics.value;
@@ -458,7 +437,6 @@ export function actionLinkForNode(
   return Object.freeze({ uri, display: semantics.name });
 }
 
-/** Shared display boundary for Markdown and app-authored semantic links. */
 export function isSafeLinkDisplay(value: unknown): value is string {
   if (typeof value !== "string" || value.length === 0) return false;
   if (value.length > MAX_ACTION_LINK_DISPLAY_LENGTH || value.trim().length === 0) return false;
@@ -539,7 +517,7 @@ function matchingBinding(
     if (input.kind === "programmatic" && binding.commandId === input.commandId) return { binding };
     if (input.kind === "keyboard" && inputSignature !== null) {
       for (const route of binding.keyboardRoutes) {
-        const routeSignature = keyboardRouteSignature(route.keys);
+        const routeSignature = keyboardSequenceSignature(route.keys);
         if (routeSignature !== null && routeSignature.signature === inputSignature.signature) {
           return { binding, sequence: inputSignature.sequence };
         }
@@ -587,10 +565,6 @@ function keyboardInputSignature(
   return keyboardSequenceSignature([
     { key: input.key, ...(input.modifiers === undefined ? {} : { modifiers: input.modifiers }) },
   ]);
-}
-
-function keyboardRouteSignature(keys: readonly string[]): KeyboardSignature | null {
-  return keyboardSequenceSignature(keys);
 }
 
 function keyboardSequenceSignature(keys: readonly UIActionKey[]): KeyboardSignature | null {

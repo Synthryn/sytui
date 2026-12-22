@@ -41,16 +41,11 @@ export interface TimeFieldProps<T extends TimeValue>
   ref?: Ref<DirectHandle>;
 }
 
-/** Slot context of `TimeField`: a date picker with a time provides the props of its field. */
 export const TimeFieldContext = createSlotContext<TimeFieldProps<TimeValue>, DirectHandle>();
 
-/** The state of the nearest `TimeField`; `DateInput` and `DateSegment` read it through `DateFieldStateContext`. */
 export const TimeFieldStateContext = createContext<TimeFieldState | null>(null);
 
-/**
- * A time typed in segments: `TimeField` > `Label`, `DateInput`, `Text slot="description"` and
- * `FieldError`. The segments are the hour, minute (and second) and, in a 12-hour locale, AM/PM.
- */
+/** A time typed in segments, with AM/PM in a 12-hour locale. */
 export function TimeField<T extends TimeValue = TimeValue>(props: TimeFieldProps<T>): ReactElement {
   const [merged, ref] = useContextProps(props, TimeFieldContext);
   const { locale } = useLocale();

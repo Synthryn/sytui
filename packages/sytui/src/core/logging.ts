@@ -85,8 +85,7 @@ function preparedLogDirectory(): string {
         mkdirSync(directory, { recursive: true, mode: 0o700 });
         preparedDirectory = directory;
       } catch {
-        // A home that cannot hold the directory (a read-only container) falls back to the temp directory.
-        preparedDirectory = null;
+        // A read-only home (containers) falls back to the temp directory.
       }
     }
   }

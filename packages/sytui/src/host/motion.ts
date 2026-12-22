@@ -14,7 +14,6 @@ const freeze = Object.freeze;
 
 export type NativeMotionAuthoringOptions = NativeLoaderOptions;
 
-/** Create a typed motion authoring facade backed by Rust admission. */
 export function createNativeMotionAuthoring(
   options: NativeMotionAuthoringOptions = {},
 ): MotionAuthoring {
@@ -29,7 +28,6 @@ export function createNativeMotionAuthoring(
   return createMotionAuthoring(nativeMotionAuthoring(new constructor()));
 }
 
-/** Adapt a loaded native motion handle without adding semantic compilation. */
 export function nativeMotionAuthoring(value: unknown): MotionAuthoringNativeAdapter {
   if (!isNativeMotionAuthoring(value)) {
     throw new NativeLoaderError(

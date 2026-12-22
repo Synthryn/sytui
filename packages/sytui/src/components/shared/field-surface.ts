@@ -16,11 +16,11 @@ export function useFieldSize(own: FieldSize | undefined): FieldSize {
 }
 
 /**
- * How a field shows its state, through the `data-*` attributes React Aria publishes. A field is an
- * transparent outline: it takes the surface of its parent on both routes (the engine's ring
- * is an outline only, with or without a fill). Read-only and disabled fade the outline, and
- * disabled also dims the text; invalid outlines in the error colour. The required marker is on
- * the field's label, not the box.
+ * How a field shows its state, through the `data-*` attributes React Aria publishes. A field is a
+ * transparent outline: it takes the surface of its parent on both routes (the engine's ring is an
+ * outline only, with or without a fill). Read-only and disabled fade the outline, and disabled also
+ * dims the text; invalid outlines in the error colour. The required marker is on the field's label,
+ * not the box.
  */
 const FIELD_STATE_CLASS_NAMES =
   "data-[readonly]:ring-border/50 data-[disabled]:ring-border/50 data-[disabled]:text-muted-foreground data-[invalid]:ring-destructive";

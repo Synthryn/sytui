@@ -45,7 +45,7 @@ export class SytuiAppError extends Error implements SytuiError {
     optionsOrCode: SytuiAppErrorOptions | string,
     message?: string,
     remedy?: string,
-    _cause?: unknown,
+    cause?: unknown,
   ) {
     let code: unknown;
     let rawMessage: unknown;
@@ -55,7 +55,7 @@ export class SytuiAppError extends Error implements SytuiError {
       code = optionsOrCode;
       rawMessage = message ?? "";
       rawRemedy = remedy;
-      rawCause = _cause;
+      rawCause = cause;
     } else {
       try {
         code = optionsOrCode.code;

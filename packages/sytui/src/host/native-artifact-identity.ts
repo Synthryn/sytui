@@ -5,6 +5,7 @@ import {
   type ProvenanceRecord,
 } from "./native-provenance.ts";
 import { sha256Hex } from "./native-hash.ts";
+import { requiredString } from "./native-attested-file.ts";
 import { isRecord } from "../runtime/guards.ts";
 
 const SOURCE_REVISION_PATTERN = /^[a-f0-9]{40}$/u;
@@ -65,11 +66,6 @@ export interface VerifiedNativeArtifactInput {
   readonly attestation: ProvenanceRecord;
   readonly attestationPath: string;
   readonly provenance: ProvenanceRecord;
-}
-
-function requiredString(value: ProvenanceRecord, field: string): string | null {
-  const fieldValue = value[field];
-  return typeof fieldValue === "string" && fieldValue.length > 0 ? fieldValue : null;
 }
 
 export function selectAttestedProvenanceCell(

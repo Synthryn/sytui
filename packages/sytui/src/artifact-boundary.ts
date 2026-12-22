@@ -10,13 +10,7 @@ import type {
 } from "./public-types.ts";
 import type { SytuiInteractionArtifacts } from "./facade-types.ts";
 
-/**
- * Detach host-owned interaction data before exposing it through the facade.
- *
- * The renderer already publishes immutable records, but those records are
- * assembled by implementation packages. A structural copy keeps the public
- * graph independent of host-owned arrays and nested records.
- */
+/** Copies host-owned records so the public snapshot shares no arrays or nested objects with them. */
 export function adaptInteractionArtifacts(
   value: SytuiInteractionArtifacts,
 ): SytuiInteractionArtifacts {

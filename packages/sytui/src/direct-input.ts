@@ -19,14 +19,6 @@ interface DirectInputKey {
   readonly phase: "press" | "repeat" | "release";
 }
 
-/** Caret and selection of a focused input, in the units of the native `input*` properties. */
-interface DirectInputState {
-  readonly focused: boolean;
-  readonly cursor: number;
-  readonly selectionStart: number;
-  readonly selectionEnd: number;
-}
-
 export interface DirectInputOptions {
   readonly graph: DirectInteractionGraph;
   /** Wraps `onChange`, so React applies the state update before the edit is judged. */
@@ -64,8 +56,6 @@ export interface DirectInput {
    * takes its caret to the end of the new text, as a DOM value assignment does. True when it moved.
    */
   sync(): boolean;
-  /** The caret state of an input, or null when it was never edited or focused through here. */
-  state(node: bigint): DirectInputState | null;
   /** Ends any IME composition and drops the focus of the input that lost native focus. */
   blur(node: bigint): void;
 }
@@ -137,18 +127,6 @@ class Input implements DirectInput {
       target !== null &&
       this.#edit(target, { kind: "command", commandId: "input.paste", text: event.text })
     );
-  }
-
-  state(node: bigint): DirectInputState | null {
-    const snapshot = this.#known(node)?.snapshot;
-    return snapshot === undefined
-      ? null
-      : {
-          focused: snapshot.focused,
-          cursor: snapshot.cursor,
-          selectionStart: snapshot.selectionStart,
-          selectionEnd: snapshot.selectionEnd,
-        };
   }
 
   focus(node: bigint): void {

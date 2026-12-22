@@ -22,11 +22,10 @@ export function validateVariantText(value: unknown, label: string, allowWhitespa
   if (typeof value !== "string" || value.length === 0 || value.length > MAX_VARIANT_TEXT_LENGTH) {
     invalid(`a bounded ${label}`, String(value));
   }
-  const text = value;
-  for (let index = 0; index < text.length; index += 1) {
-    const code = text.charCodeAt(index);
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
     if ((code <= 0x20 && (!allowWhitespace || code !== 0x20)) || (code >= 0x7f && code <= 0x9f)) {
-      invalid(`a ${label} without controls`, text);
+      invalid(`a ${label} without controls`, value);
     }
   }
 }
@@ -123,9 +122,8 @@ function validateGradient(value: StyleGradient, label: string): void {
   if (value.direction !== undefined && !isStyleGradientDirection(value.direction)) {
     invalid("`to <side>`, `to <corner>`, or whole degrees such as `45deg`", `${label}.direction`);
   }
-  const stopsValue: unknown = value.stops;
-  if (!isGradientStopArray(stopsValue)) invalid("a gradient stop array", `${label}.stops`);
-  const stops = stopsValue;
+  const stops: unknown = value.stops;
+  if (!isGradientStopArray(stops)) invalid("a gradient stop array", `${label}.stops`);
   if (stops.length === 0) invalid("at least one gradient stop", `${label}.stops`);
   if (stops.length > 256) limit("gradient stop count", stops.length);
   let previous = 0;

@@ -25,7 +25,6 @@ import {
   type VirtualView,
 } from "./layouts.ts";
 
-/** The log event of a collection taller than {@link MAX_VIRTUAL_ROWS}. */
 export const VIRTUAL_ROW_LIMIT_EVENT = "sytui.virtualizer.row-limit";
 
 /** Rows mounted before the host has reported how tall the viewport is. */
@@ -50,10 +49,7 @@ interface VirtualizerSettings {
 /** What `Virtualizer` provides to the collection components below it; null renders every row. */
 export const VirtualizerContext = createContext<VirtualizerSettings | null>(null);
 
-/**
- * Turns the collections below into windowed ones: only the rows near the viewport are mounted,
- * the rest is spacer. Like React Aria's `Virtualizer` it renders nothing of its own.
- */
+/** Windows the collections below. Like React Aria's `Virtualizer` it renders nothing of its own. */
 export function Virtualizer(props: VirtualizerProps): ReactElement {
   const { layout = ListLayout, layoutOptions, children } = props;
   const { rowHeight, headingHeight, padding } = layoutOptions ?? {};
@@ -67,7 +63,6 @@ export function Virtualizer(props: VirtualizerProps): ReactElement {
   return createElement(VirtualizerContext.Provider, { value: settings }, children);
 }
 
-/** The settings of the enclosing `Virtualizer`, or null when rows are not windowed. */
 export function useVirtualizerContext(): VirtualizerSettings | null {
   return useContext(VirtualizerContext);
 }
@@ -77,7 +72,6 @@ export interface VirtualCollectionOptions<T> {
   /** The layout class and options; default the enclosing `Virtualizer`'s, else `ListLayout`. */
   layout?: VirtualizerLayoutClass;
   layoutOptions?: ListLayoutOptions;
-  /** Keys that stay mounted outside the window: the focused row, a drag target. */
   persistedKeys?: Iterable<Key | null | undefined>;
 }
 
@@ -89,11 +83,8 @@ interface VirtualScrollProps {
 }
 
 export interface VirtualCollection<T> {
-  /** The views to render, in row order; give them to `VirtualRows`. */
   readonly views: readonly VirtualView<T>[];
-  /** The geometry: `positionOf(key)`, `contentHeight`; also an `ItemLayout` for `ListKeyboardDelegate`. */
   readonly model: VirtualModel<T>;
-  /** The same geometry as the keyboard delegate wants it (`getItemRect`, visible rect, content size). */
   readonly itemLayout: ItemLayout;
   readonly scrollProps: VirtualScrollProps;
   /** The first row of the viewport and its height, as React knows them (an optimistic scroll counts at once). */
@@ -110,14 +101,9 @@ interface Range {
   readonly rows: number;
 }
 
-/** The models that already warned about the row limit. */
 const warned = new WeakSet<object>();
 
-/**
- * The windowed view of one collection. The window follows the host (`onLayoutChange`) and is
- * widened by {@link OVERSCAN_PAGES} (half a page) each way, so React renders about once per half
- * page of scrolling, not once per row. Every mounted row costs the host a frame's tree work.
- */
+/** The window has half a page of overscan each way, so React renders about once per half page. */
 export function useVirtualCollection<T>(
   options: VirtualCollectionOptions<T>,
 ): VirtualCollection<T> {
@@ -201,10 +187,7 @@ export function useVirtualCollection<T>(
   return { views, model, itemLayout: model, scrollProps, viewport, scrollToRow, scrollToKey };
 }
 
-/**
- * A windowed list's resolved host props: the author's `className` replaces the defaults, but the
- * host must scroll or the offset the window follows never moves and the rows around it stay blank.
- */
+/** An author's `className` must not stop the host scrolling, or rows around the window stay blank. */
 export function scrollable<P extends { className?: string | undefined }>(resolved: P): P {
   const { className } = resolved;
   if (className !== undefined && /(^|\s)overflow(-y)?-/.test(className)) return resolved;
@@ -212,9 +195,8 @@ export function scrollable<P extends { className?: string | undefined }>(resolve
 }
 
 /**
- * An in-flow gap of exactly `rows` cells; `ch` is one cell at every cell size, `px`/`em` are not.
- * The size is part of the key: the engine scrolls before React moves the window, so a spacer that
- * shrinks under the viewport would anchor it and clamp the offset it holds. A resized spacer is a new node and anchors nothing.
+ * `ch` is one cell at every cell size. The size is in the key because a spacer that shrinks under
+ * the viewport would anchor the scroll and clamp the offset; a new node anchors nothing.
  */
 export function spacer(key: string, rows: number): ReactElement {
   return createElement("div", {
@@ -223,26 +205,17 @@ export function spacer(key: string, rows: number): ReactElement {
   });
 }
 
-/** A style that makes an element exactly `rows` cells high inside a windowed list. */
 export function cellHeight(rows: number): { readonly height: string; readonly flexShrink: 0 } {
   return { height: `${rows}ch`, flexShrink: 0 };
 }
 
 export interface VirtualRowsProps<T> {
   readonly virtual: VirtualCollection<T>;
-  /**
-   * Renders one mounted view. `children` is what a section contains (its mounted rows between
-   * exact spacers; render it after the heading), else null. A view should be
-   * `cellHeight(view.height)` high.
-   */
+  /** `children` is a section's mounted rows, else null. Make the view `cellHeight(view.height)` high. */
   readonly renderItem: (view: VirtualView<T>, children: ReactNode) => ReactNode;
 }
 
-/**
- * The mounted views in flow, with a spacer of the exact cell height between views that are not
- * adjacent (before the first, around a persisted row, after the last), so the container scrolls
- * over the whole collection.
- */
+/** Spacers stand in for unmounted rows, so the container scrolls over the whole collection. */
 export function VirtualRows<T>(props: VirtualRowsProps<T>): ReactElement {
   const { virtual, renderItem } = props;
   return createElement(
@@ -252,11 +225,7 @@ export function VirtualRows<T>(props: VirtualRowsProps<T>): ReactElement {
   );
 }
 
-/**
- * A spacer is keyed by the row it starts at: the native layout keeps the first visible child of a
- * scroll container fixed across commits, and a spacer under the viewport that moves its top would
- * drag the scroll offset with it. A moved spacer is a new node and anchors nothing.
- */
+/** Spacers are keyed by start row: one that moved under the viewport would drag the scroll offset. */
 function flow<T>(
   views: readonly VirtualView<T>[],
   start: number,

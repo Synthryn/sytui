@@ -42,11 +42,7 @@ const ARROWS = {
   vertical: { next: "arrowdown", previous: "arrowup" },
 } as const;
 
-/**
- * A `toolbar` whose controls share one Tab stop's worth of travel: the arrow keys of its
- * orientation move focus between them (wrapping), and Tab leaves the toolbar from either end;
- * Tab back in returns to the control that was focused.
- */
+/** Arrow keys move between the controls; Tab leaves the toolbar and returns to the last one. */
 export function Toolbar(props: ToolbarProps): ReactElement {
   const [merged, ref] = useContextProps(props, ToolbarContext);
   const orientation = merged.orientation ?? "horizontal";

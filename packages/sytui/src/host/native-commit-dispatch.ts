@@ -25,7 +25,6 @@ export function isNativePreAdmissionDesyncRejection(
   }
 }
 
-/** Routes a bytes-only or context-bearing submission to the matching native commit entry point. */
 export function commitNativeSubmission(
   session: NativeSessionHandle,
   submission: NativeCommitSubmission | Uint8Array,

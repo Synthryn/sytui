@@ -113,7 +113,6 @@ export function validDarwinProducer(
   return (
     JSON.stringify(records.map((file) => file.path)) ===
       JSON.stringify(configuration.requiredFiles) &&
-    typeof producer.sha256 === "string" &&
     validDigest(producer.sha256) &&
     producer.sha256 === digest
   );

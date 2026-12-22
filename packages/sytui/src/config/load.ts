@@ -48,7 +48,6 @@ export function findProjectRoot(entry: string | undefined, cwd: string): string 
   return cwd;
 }
 
-/** Absolute path of the project's config file, or `null` when it has none. */
 export function discoverConfigFile(
   options: { readonly entry?: string | undefined; readonly cwd?: string } = {},
 ): string | null {
@@ -60,7 +59,6 @@ export function discoverConfigFile(
   return null;
 }
 
-/** Import and validate one config file's default export. */
 export async function loadConfigFile(file: string): Promise<SytuiConfig> {
   let imported: unknown;
   try {

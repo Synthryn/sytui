@@ -25,7 +25,6 @@ const UINT64 = /^(0|[1-9][0-9]*)$/u;
 const MAX_UINT64 = (1n << 64n) - 1n;
 const MAX_UINT32 = 0xffff_ffff;
 
-/** Caller-input failure: the query was malformed, so the binding was never called. */
 export class NativeFrameInspectionInputError extends Error {
   readonly code = "SYTUI_NATIVE_FRAME_INSPECTION_INPUT";
   constructor(message: string) {
@@ -52,7 +51,6 @@ function canonicalId(value: unknown, label: string, allowZero: boolean): string 
   return value;
 }
 
-/** Validate and freeze a read query before it reaches the binding. */
 export function nativeFrameInspectionQuery(query: unknown): NativeFrameInspectionQuery {
   if (!isRecord(query)) {
     throw new NativeFrameInspectionInputError("frame inspection query must be an object");
@@ -69,7 +67,6 @@ export function nativeFrameInspectionQuery(query: unknown): NativeFrameInspectio
   });
 }
 
-/** Validate a boolean arming flag before it reaches the binding. */
 export function nativeFrameInspectionEnabled(enabled: unknown): boolean {
   if (typeof enabled !== "boolean") {
     throw new NativeFrameInspectionInputError("frame inspection enabled must be a boolean");
@@ -201,10 +198,6 @@ function absent(value: unknown): boolean {
   return value === null || value === undefined;
 }
 
-/**
- * Validate one raw binding result against the query that produced it. Pure
- * structural validation: nothing is recomputed from the counts.
- */
 export function nativeFrameInspectionRead(
   value: unknown,
   query: NativeFrameInspectionQuery,

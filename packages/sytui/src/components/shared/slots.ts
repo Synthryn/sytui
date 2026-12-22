@@ -11,28 +11,21 @@ import { mergeProps, useMergedRefs } from "./utils.ts";
 /** The `slot` value a component without a `slot` prop reads; a context that names slots adds `[DEFAULT_SLOT]` to allow the bare component. */
 export const DEFAULT_SLOT: unique symbol = Symbol("default slot");
 
-/** A context value that lets a parent address its children by `slot` name. */
 export interface SlottedValue<Value> {
   slots?: Readonly<Record<string | symbol, Value>>;
 }
 
-/** The value a slot context carries: the props themselves, or props per slot, or nothing. */
 export type SlottedContextValue<Value> = SlottedValue<Value> | Value | null | undefined;
 
-/** RAC-shaped context value: the props of one component plus its `ref`. */
 export type ContextValue<Props, RefValue> = SlottedContextValue<
   Props & { ref?: Ref<RefValue> | undefined }
 >;
 
-/** Creates the context a family of components reads its props from. */
 export function createSlotContext<Props, RefValue>(): Context<ContextValue<Props, RefValue>> {
   return createContext<ContextValue<Props, RefValue>>(null);
 }
 
-/**
- * The value for `slot` in `context`. `slot={null}` opts out of the context. A context that
- * names slots throws for an unknown one, listing the valid names.
- */
+/** `slot={null}` opts out of the context; an unknown slot name throws. */
 export function useSlottedContext<Value>(
   context: Context<SlottedContextValue<Value>>,
   slot?: string | null,
@@ -79,7 +72,6 @@ export function useContextProps<
   return [merged, mergedRef];
 }
 
-/** One context value ready to nest in a `Provider`; `provide` checks it against its own context. */
 export interface ProvidedValue {
   readonly wrap: (children: ReactNode) => ReactNode;
 }

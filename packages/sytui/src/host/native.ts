@@ -1,5 +1,3 @@
-import type { NativeSessionHandle } from "./native-public-types.ts";
-
 export type {
   NativeBinding,
   NativeSealedExecutable,
@@ -47,10 +45,7 @@ export type {
   NativeTextSelection,
   NativeTextSelectionPoint,
 } from "./native-public-types.ts";
-export type NativeSessionOptionalInputCapabilities = Pick<
-  NativeSessionHandle,
-  "pendingInputDeadline" | "advanceInput" | "eof" | "signal" | "composition"
->;
+export type { NativeSessionOptionalInputCapabilities } from "./native-session-runtime-private.ts";
 export {
   isLoadedNativeSession,
   nativeSessionHandle,

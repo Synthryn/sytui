@@ -77,7 +77,7 @@ export async function feedNativeInputInParts(
 }
 
 /** Bytes fed to the native parser together, and when the first of them arrived. */
-export interface NativeInputSegment {
+interface NativeInputSegment {
   readonly input: Uint8Array;
   readonly ranges: readonly InputArrivalRange[] | undefined;
   readonly arrivedAtMs: number;
@@ -109,7 +109,7 @@ function segmentAt(
  * Alt+Ctrl+C: the bytes after the Escape must be timed by when they arrived, so they are fed
  * apart. A read holding no such boundary stays one feed; unstamped bytes count as read at `readAtMs`.
  */
-export function escapeWindowSegments(
+function escapeWindowSegments(
   input: Uint8Array,
   ranges: readonly InputArrivalRange[] | undefined,
   readAtMs: number,

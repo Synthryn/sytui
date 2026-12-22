@@ -1,4 +1,4 @@
-import type { CapabilityLedger } from "./capability.ts";
+import type { CapabilityLedgerSnapshot } from "./capability.ts";
 import {
   ProbeBrokerError,
   validateIdentifier,
@@ -10,7 +10,7 @@ import {
 export function nextProbeContext(
   sequence: number,
   definition: NormalizedProbe,
-  ledger: ReturnType<CapabilityLedger["beginEpoch"]>,
+  ledger: CapabilityLedgerSnapshot,
 ): ProbeLeaseContext {
   return Object.freeze({
     leaseId: validateIdentifier(
@@ -27,7 +27,7 @@ export function nextProbeContext(
 
 export function staleProbeReason(
   active: ActiveProbe,
-  ledger: CapabilityLedger["snapshot"],
+  ledger: CapabilityLedgerSnapshot,
 ): "stale-epoch" | "stale-route" {
   if (
     ledger.route !== active.context.route ||

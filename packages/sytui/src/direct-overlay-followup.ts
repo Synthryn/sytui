@@ -55,10 +55,6 @@ export function reusableDirectOverlay(
 }
 
 /**
- * Phase two of the native overlay plan, as the host path queues it: once the natural commit
- * reports its geometry, an empty commit carries the overlays planned from it. Runs once.
- */
-/**
  * The follow-up with a transaction allocated now. One is built when its natural commit applies but
  * submitted later; a commit of the same scene submitted in between holds a newer transaction, and
  * native orders commits of one scene by transaction, so the follow-up would be refused as stale.
@@ -70,6 +66,7 @@ export function withSubmissionTransaction(
   return Object.freeze({ ...followup, bytes: emptyCommit() });
 }
 
+/** Once the natural commit reports its geometry, an empty commit carries the overlays planned from it. Runs once. */
 export function directOverlayFollowup(options: {
   readonly overlays: readonly DirectOverlayRequest[];
   readonly emptyCommit: () => Uint8Array;

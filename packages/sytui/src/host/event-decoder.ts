@@ -6,12 +6,6 @@ import {
   NATIVE_WIRE_PROTOCOL_REVISION,
 } from "../spec/index.ts";
 
-/**
- * Decoder for the revisioned semantic event batch emitted by the protocol
- * boundary. The first pass validates every length and scalar before the
- * second pass materializes any event text.
- */
-
 export const EVENT_MAGIC = NATIVE_WIRE_EVENT_MAGIC;
 export const EVENT_HEADER_BYTES = 10;
 export const EVENT_TAG_KEY = NATIVE_WIRE_EVENT_TAGS.key;
@@ -192,7 +186,6 @@ interface ScanResult {
 }
 
 const TEXT_DECODER = new TextDecoder("utf-8", { fatal: true });
-const EVENT_TAGS = new Set([1, 2, 3, 4, 5, 6, 7]);
 const KEY_PHASES = ["press", "repeat", "release"] as const;
 const POINTER_PHASES = ["cancel", "move", "press", "release", "wheel"] as const;
 const POINTER_BUTTONS = ["none", "primary", "middle", "secondary"] as const;
@@ -267,9 +260,7 @@ function u8(bytes: Uint8Array, cursor: Cursor): number {
 
 function u16(bytes: Uint8Array, cursor: Cursor): number {
   const value = take(bytes, cursor, 2);
-  return value[0] === undefined || value[1] === undefined
-    ? failTruncated(bytes, cursor.offset - value.length, 2)
-    : value[0] | (value[1] << 8);
+  return (value[0] ?? 0) | ((value[1] ?? 0) << 8);
 }
 
 function u32(bytes: Uint8Array, cursor: Cursor): number {
@@ -322,22 +313,13 @@ function enumValue<Value extends string>(
   values: readonly Value[],
   tag: number,
   offset: number,
-  name: string,
 ): Value {
   const value = values[tag];
   if (value === undefined) throw unknownEvent(tag, offset);
-  if (name.length === 0) throw invalidValue("enum name must not be empty", offset, tag);
   return value;
 }
 
-function bool(bytes: Uint8Array, cursor: Cursor, tag: number): boolean {
-  const value = u8(bytes, cursor);
-  if (value === 0) return false;
-  if (value === 1) return true;
-  throw unknownEvent(value, cursor.offset - 1 || tag);
-}
-
-function optionalMarker(bytes: Uint8Array, cursor: Cursor, tag: number): boolean {
+function flag(bytes: Uint8Array, cursor: Cursor, tag: number): boolean {
   const value = u8(bytes, cursor);
   if (value === 0) return false;
   if (value === 1) return true;
@@ -407,7 +389,7 @@ function utf8Continuation(
 function invalidUtf8(offset: number, tag: number): SemanticEventDecoderError {
   return new SemanticEventDecoderError("SYTUI_EVENT_INVALID_UTF8", "text is not valid UTF-8", {
     offset,
-    ...(tag === undefined ? {} : { tag }),
+    tag,
   });
 }
 
@@ -417,7 +399,7 @@ function optionalTextLength(
   limits: NormalizedLimits,
   tag: number,
 ): number {
-  return optionalMarker(bytes, cursor, tag) ? textLength(bytes, cursor, limits, false, tag) : 0;
+  return flag(bytes, cursor, tag) ? textLength(bytes, cursor, limits, false, tag) : 0;
 }
 
 function optionalHandle(
@@ -425,7 +407,7 @@ function optionalHandle(
   cursor: Cursor,
   tag: number,
 ): SemanticEventTarget | null {
-  if (!optionalMarker(bytes, cursor, tag)) return null;
+  if (!flag(bytes, cursor, tag)) return null;
   return {
     session: nonZero(u64(bytes, cursor), "session id", cursor),
     node: nonZero(u64(bytes, cursor), "node id", cursor),
@@ -434,14 +416,14 @@ function optionalHandle(
 }
 
 function scanOptionalHandle(bytes: Uint8Array, cursor: Cursor, tag: number): void {
-  if (!optionalMarker(bytes, cursor, tag)) return;
+  if (!flag(bytes, cursor, tag)) return;
   nonZero(u64(bytes, cursor), "session id", cursor);
   nonZero(u64(bytes, cursor), "node id", cursor);
   nonZero(u64(bytes, cursor), "node generation", cursor);
 }
 
 function optionalToken(bytes: Uint8Array, cursor: Cursor, tag: number): bigint | null {
-  if (!optionalMarker(bytes, cursor, tag)) return null;
+  if (!flag(bytes, cursor, tag)) return null;
   return nonZero(u64(bytes, cursor), "callback token", cursor);
 }
 
@@ -490,7 +472,6 @@ function scanEvent(
   const tagOffset = cursor.offset;
   const tag = u8(bytes, cursor);
   nonZero(u64(bytes, cursor), "event sequence", cursor);
-  if (!EVENT_TAGS.has(tag)) throw unknownEvent(tag, tagOffset);
   switch (tag) {
     case EVENT_TAG_KEY: {
       scanOptionalHandle(bytes, cursor, tag);
@@ -500,14 +481,14 @@ function scanEvent(
       const modifierOffset = cursor.offset;
       const modifierBits = u16(bytes, cursor);
       validateModifierBits(modifierBits, modifierOffset, revision);
-      enumValue(KEY_PHASES, u8(bytes, cursor), cursor.offset - 1, "key phase");
+      enumValue(KEY_PHASES, u8(bytes, cursor), cursor.offset - 1);
       return { textBytes: key + optionalTextBytes, diagnosticBytes: 0 };
     }
     case EVENT_TAG_POINTER: {
       scanOptionalHandle(bytes, cursor, tag);
       nonZero(u64(bytes, cursor), "pointer id", cursor);
-      enumValue(POINTER_PHASES, u8(bytes, cursor), cursor.offset - 1, "pointer phase");
-      enumValue(POINTER_BUTTONS, u8(bytes, cursor), cursor.offset - 1, "pointer button");
+      enumValue(POINTER_PHASES, u8(bytes, cursor), cursor.offset - 1);
+      enumValue(POINTER_BUTTONS, u8(bytes, cursor), cursor.offset - 1);
       coordinate(i32(bytes, cursor), cursor.offset - 4);
       coordinate(i32(bytes, cursor), cursor.offset - 4);
       delta(i32(bytes, cursor), cursor.offset - 4);
@@ -519,30 +500,25 @@ function scanEvent(
     case EVENT_TAG_RESIZE: {
       const columns = u16(bytes, cursor);
       const rows = u16(bytes, cursor);
-      if (
-        columns === 0 ||
-        rows === 0 ||
-        columns > MAX_VIEWPORT_DIMENSION ||
-        rows > MAX_VIEWPORT_DIMENSION
-      ) {
+      if (columns === 0 || rows === 0) {
         throw invalidValue("viewport dimensions must be non-zero", tagOffset, tag);
       }
       return { textBytes: 0, diagnosticBytes: 0 };
     }
     case EVENT_TAG_FOCUS:
       scanOptionalHandle(bytes, cursor, tag);
-      bool(bytes, cursor, tag);
+      flag(bytes, cursor, tag);
       return { textBytes: 0, diagnosticBytes: 0 };
     case EVENT_TAG_COMMAND: {
       scanOptionalHandle(bytes, cursor, tag);
       nonZero(u64(bytes, cursor), "callback token", cursor);
       const command = textLength(bytes, cursor, limits, true, tag);
-      enumValue(COMMAND_OUTCOMES, u8(bytes, cursor), cursor.offset - 1, "command outcome");
+      enumValue(COMMAND_OUTCOMES, u8(bytes, cursor), cursor.offset - 1);
       return { textBytes: command, diagnosticBytes: 0 };
     }
     case EVENT_TAG_DIAGNOSTIC: {
       scanOptionalHandle(bytes, cursor, tag);
-      enumValue(DIAGNOSTIC_SEVERITIES, u8(bytes, cursor), cursor.offset - 1, "diagnostic severity");
+      enumValue(DIAGNOSTIC_SEVERITIES, u8(bytes, cursor), cursor.offset - 1);
       const code = textLength(bytes, cursor, limits, true, tag);
       const detail = textLength(bytes, cursor, limits, false, tag);
       const total = code + detail;
@@ -557,7 +533,7 @@ function scanEvent(
     }
     case EVENT_TAG_LIFECYCLE:
       nonZero(u64(bytes, cursor), "session id", cursor);
-      enumValue(LIFECYCLE_OUTCOMES, u8(bytes, cursor), cursor.offset - 1, "lifecycle outcome");
+      enumValue(LIFECYCLE_OUTCOMES, u8(bytes, cursor), cursor.offset - 1);
       return {
         textBytes: optionalTextLength(bytes, cursor, limits, tag),
         diagnosticBytes: 0,
@@ -609,9 +585,7 @@ function readEvent(
       const target = optionalHandle(bytes, cursor, tag);
       const token = optionalToken(bytes, cursor, tag);
       const key = text(bytes, cursor, limits, true, tag);
-      const textValue = optionalMarker(bytes, cursor, tag)
-        ? text(bytes, cursor, limits, false, tag)
-        : null;
+      const textValue = flag(bytes, cursor, tag) ? text(bytes, cursor, limits, false, tag) : null;
       const modifierBits = u16(bytes, cursor);
       return Object.freeze({
         kind: "key" as const,
@@ -622,7 +596,7 @@ function readEvent(
         text: textValue,
         modifiers: modifiers(modifierBits, cursor.offset - 2, revision),
         modifierBits,
-        phase: enumValue(KEY_PHASES, u8(bytes, cursor), cursor.offset - 1, "key phase"),
+        phase: enumValue(KEY_PHASES, u8(bytes, cursor), cursor.offset - 1),
       });
     }
     case EVENT_TAG_POINTER:
@@ -639,7 +613,7 @@ function readEvent(
         kind: "focus" as const,
         sequence,
         target: optionalHandle(bytes, cursor, tag),
-        focused: bool(bytes, cursor, tag),
+        focused: flag(bytes, cursor, tag),
       });
     case EVENT_TAG_COMMAND:
       return Object.freeze({
@@ -648,24 +622,14 @@ function readEvent(
         target: optionalHandle(bytes, cursor, tag),
         token: nonZero(u64(bytes, cursor), "callback token", cursor),
         command: text(bytes, cursor, limits, true, tag),
-        outcome: enumValue(
-          COMMAND_OUTCOMES,
-          u8(bytes, cursor),
-          cursor.offset - 1,
-          "command outcome",
-        ),
+        outcome: enumValue(COMMAND_OUTCOMES, u8(bytes, cursor), cursor.offset - 1),
       });
     case EVENT_TAG_DIAGNOSTIC:
       return Object.freeze({
         kind: "diagnostic" as const,
         sequence,
         target: optionalHandle(bytes, cursor, tag),
-        severity: enumValue(
-          DIAGNOSTIC_SEVERITIES,
-          u8(bytes, cursor),
-          cursor.offset - 1,
-          "diagnostic severity",
-        ),
+        severity: enumValue(DIAGNOSTIC_SEVERITIES, u8(bytes, cursor), cursor.offset - 1),
         code: text(bytes, cursor, limits, true, tag),
         detail: text(bytes, cursor, limits, false, tag),
       });
@@ -674,13 +638,8 @@ function readEvent(
         kind: "lifecycle" as const,
         sequence,
         session: nonZero(u64(bytes, cursor), "session id", cursor),
-        outcome: enumValue(
-          LIFECYCLE_OUTCOMES,
-          u8(bytes, cursor),
-          cursor.offset - 1,
-          "lifecycle outcome",
-        ),
-        detail: optionalMarker(bytes, cursor, tag) ? text(bytes, cursor, limits, false, tag) : null,
+        outcome: enumValue(LIFECYCLE_OUTCOMES, u8(bytes, cursor), cursor.offset - 1),
+        detail: flag(bytes, cursor, tag) ? text(bytes, cursor, limits, false, tag) : null,
       });
     default:
       throw unknownEvent(tag, tagOffset);
@@ -696,8 +655,8 @@ function readPointerEvent(
 ): SemanticEvent {
   const target = optionalHandle(bytes, cursor, EVENT_TAG_POINTER);
   const pointer = nonZero(u64(bytes, cursor), "pointer id", cursor);
-  const phase = enumValue(POINTER_PHASES, u8(bytes, cursor), cursor.offset - 1, "pointer phase");
-  const button = enumValue(POINTER_BUTTONS, u8(bytes, cursor), cursor.offset - 1, "pointer button");
+  const phase = enumValue(POINTER_PHASES, u8(bytes, cursor), cursor.offset - 1);
+  const button = enumValue(POINTER_BUTTONS, u8(bytes, cursor), cursor.offset - 1);
   const column = i32(bytes, cursor);
   const row = i32(bytes, cursor);
   const deltaColumn = i32(bytes, cursor);
@@ -719,7 +678,7 @@ function readPointerEvent(
   });
 }
 
-/** Decode one complete little-endian semantic event batch. */
+/** Validates every length and scalar of the batch before materializing any event text. */
 export function decodeSemanticEventBatch(
   bytes: Uint8Array,
   options: SemanticEventDecoderLimits = {},
@@ -759,7 +718,7 @@ export function decodeSemanticEventBatch(
     );
   }
   const count = u16(bytes, header);
-  if (count > limits.maxRecords || count > MAX_EVENT_RECORDS) {
+  if (count > limits.maxRecords) {
     throw new SemanticEventDecoderError(
       "SYTUI_EVENT_LIMIT_EXCEEDED",
       `event records limit exceeded: ${count} > ${limits.maxRecords}`,
@@ -807,7 +766,3 @@ export function decodeSemanticEventBatch(
   }
   return Object.freeze({ revision, events: Object.freeze(events) });
 }
-
-export type DecodedSemanticEvent = SemanticEvent;
-export type EventBatch = SemanticEventBatch;
-export type EventKind = SemanticEvent["kind"];

@@ -46,8 +46,6 @@ export interface SshResizeTransport {
   resize(columns: number, rows: number, context: SshResizeContext): void | PromiseLike<void>;
 }
 
-export type SshResizeSource = SshResizeTransport;
-
 /** Reasons a remote stream stopped delivering bytes. */
 export type SshDisconnectReason = "close" | "end" | "error" | "explicit";
 
@@ -77,7 +75,6 @@ export interface SshDisconnectEvent {
   readonly route: SshRouteIdentity;
 }
 
-/** Internal helper shared by the public session module. */
 export function sshRouteIdentity(route: RouteEvidence): SshRouteIdentity {
   return Object.freeze({
     routeId: route.routeId,

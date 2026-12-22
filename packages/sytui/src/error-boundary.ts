@@ -1,11 +1,11 @@
 import { isOwnedNativeLoaderError } from "./host/native-loader-error.ts";
 import { isOwnedTerminalAppError } from "./host/app-error.ts";
-import type { NativeLoaderError, NativeLoaderErrorCode, TerminalAppError } from "./host/index.ts";
+import type { NativeLoaderErrorCode } from "./host/index.ts";
 import {
   isOwnedNativeCellOpacityError,
   isOwnedNativeCursorCapabilityError,
   nativeCellOpacityOrigin,
-} from "./host/native-cell-opacity-error-private.ts";
+} from "./host/native-cell-opacity-error.ts";
 import { isOwnedSytuiAppError, SytuiAppError } from "./errors.ts";
 import { readMissingThemeTokensError } from "./theme-diagnostics.ts";
 import { logEvent } from "./core/logging.ts";
@@ -22,6 +22,7 @@ const MAX_PUBLIC_AGGREGATE_ERRORS = 16;
 const MAX_PUBLIC_ERROR_DEPTH = 8;
 const MAX_PUBLIC_AGGREGATE_NODES = 128;
 const PUBLIC_AGGREGATE_OMISSION_MESSAGE = "additional aggregate failures omitted";
+
 interface FailureTraversalState {
   readonly aggregates: WeakSet<object>;
   /** One currency shared by aggregate nodes and their members. */
@@ -363,7 +364,8 @@ function adaptSerializedPublicError(value: unknown): SytuiAppError | null {
 }
 
 function readInternalTerminalError(value: unknown): InternalTerminalError | null {
-  if (!isTrustedTerminalAppError(value) || !isRecord(value)) return null;
+  // Only the host's private WeakSet is trusted: a structural lookalike is forgeable.
+  if (!isOwnedTerminalAppError(value) || !isRecord(value)) return null;
   const code = readOwnString(value, "code");
   if (code === null) return null;
   const summary = TERMINAL_ERROR_SUMMARIES[code];
@@ -372,7 +374,7 @@ function readInternalTerminalError(value: unknown): InternalTerminalError | null
 }
 
 function readNativeLoaderError(value: unknown): InternalTerminalError | null {
-  if (!isTrustedNativeLoaderError(value) || !isRecord(value)) return null;
+  if (!isOwnedNativeLoaderError(value) || !isRecord(value)) return null;
   const code = readOwnString(value, "code");
   if (code === null || !isNativeLoaderErrorCode(code)) return null;
   return { code, ...NATIVE_LOADER_ERROR_SUMMARIES[code], received: value.message };
@@ -397,27 +399,6 @@ export function unknownPublicFailure(): SytuiAppError {
     message: "unexpected application failure",
     remedy: PUBLIC_FAILURE_REMEDY,
   });
-}
-
-function isTrustedTerminalAppError(value: unknown): value is TerminalAppError {
-  try {
-    // Prototype and own-field checks are forgeable. The host owns this
-    // module-private WeakSet and records errors at construction time, so a
-    // caller cannot promote a structural lookalike into a trusted summary.
-    return isOwnedTerminalAppError(value);
-  } catch {
-    // A hostile proxy that throws is not a trusted app error.
-    return false;
-  }
-}
-
-function isTrustedNativeLoaderError(value: unknown): value is NativeLoaderError {
-  try {
-    return isOwnedNativeLoaderError(value);
-  } catch {
-    // A hostile proxy that throws is not a trusted loader error.
-    return false;
-  }
 }
 
 function isNativeLoaderErrorCode(value: string): value is NativeLoaderErrorCode {

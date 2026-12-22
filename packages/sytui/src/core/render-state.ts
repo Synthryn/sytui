@@ -4,10 +4,8 @@ import type { SceneRenderInteraction } from "./render-artifacts.ts";
 const UINT64_MAX = 18_446_744_073_709_551_615n;
 const NODE_ID_PATTERN = /^(?:0|[1-9][0-9]*)$/u;
 
-/** The interaction artifacts needed to derive stateful recipe predicates. */
 type StyleStateInteraction = Pick<SceneRenderInteraction, "parents" | "targets">;
 
-/** Inputs that describe the committed interaction state for one frame. */
 export interface StyleStateSnapshotInput {
   readonly interaction: StyleStateInteraction;
   readonly disabledNodeIds?: readonly (bigint | string)[];
@@ -18,15 +16,9 @@ export interface StyleStateSnapshotInput {
   readonly activeNodeIds?: readonly (bigint | string)[];
 }
 
-/**
- * Immutable per-node state used while compiling recipes for a projected frame.
- * The record is keyed by canonical decimal node ID so it remains safe to pass
- * across the core/authoring boundary without retaining mutable interaction
- * registries or a second scene traversal.
- */
+/** `states` is keyed by decimal node ID. */
 export interface StyleStateSnapshot {
   readonly focusedNodeId: bigint | null;
-  /** The committed hit owner carrying the hover pseudo-class. */
   readonly hoveredNodeId: bigint | null;
   readonly selectedNodeIds: readonly bigint[];
   readonly activeNodeIds: readonly bigint[];
@@ -35,12 +27,7 @@ export interface StyleStateSnapshot {
 
 type HoverOwnerInvalidationReason = "enter" | "leave" | "move" | "reset" | "unchanged";
 
-/**
- * The bounded state transition emitted when a hit owner changes. A hover
- * transition can only repaint the previous and next owners, never the whole
- * scene. Hosts should commit the owner returned by their final hit test and
- * pass this projection into the next style snapshot.
- */
+/** A hover change repaints only the previous and next owners, so the invalidation list holds at most two IDs. */
 export interface HoverOwnerCommit {
   readonly previousOwnerId: bigint | null;
   readonly ownerId: bigint | null;
@@ -49,12 +36,6 @@ export interface HoverOwnerCommit {
   readonly reason: HoverOwnerInvalidationReason;
 }
 
-/**
- * Tracks one committed pointer hover owner without retaining pointer
- * coordinates or hit regions. Its invalidation list is always bounded to two
- * node IDs, which lets a host repaint hover transitions without invalidating
- * an entire frame.
- */
 export class HoverOwnerTracker {
   #ownerId: bigint | null = null;
   #invalidationEpoch = 0n;
@@ -71,12 +52,10 @@ export class HoverOwnerTracker {
     return this.transition(optionalNodeId(ownerId, "hover owner ID"), false);
   }
 
-  /** Commit a pointer leave; unlike reset this records a normal leave. */
   leave(): HoverOwnerCommit {
     return this.transition(null, false);
   }
 
-  /** Clear hover after resize, route loss, or an interaction publication reset. */
   reset(): HoverOwnerCommit {
     return this.transition(null, true);
   }
@@ -92,14 +71,7 @@ export class HoverOwnerTracker {
         reset ? "reset" : "unchanged",
       );
     }
-    const invalidatedNodeIds =
-      previousOwnerId === null || nextOwnerId === null || previousOwnerId === nextOwnerId
-        ? previousOwnerId === null
-          ? nextOwnerId === null
-            ? []
-            : [nextOwnerId]
-          : [previousOwnerId]
-        : [previousOwnerId, nextOwnerId];
+    const invalidatedNodeIds = [previousOwnerId, nextOwnerId].filter((id) => id !== null);
     this.#invalidationEpoch = boundedIncrement(this.#invalidationEpoch, "hover invalidation epoch");
     this.#ownerId = nextOwnerId;
     const reason: HoverOwnerInvalidationReason = reset
@@ -119,10 +91,6 @@ export class HoverOwnerTracker {
   }
 }
 
-/**
- * Derive focus, focus-within, selection, active, and disabled state from the
- * committed interaction artifacts that already belong to the frame.
- */
 export function createStyleStateSnapshot(input: StyleStateSnapshotInput): StyleStateSnapshot {
   const targets = new Map<string, boolean>();
   for (const target of input.interaction.targets) {
@@ -229,7 +197,6 @@ function boundedIncrement(value: bigint, label: string): bigint {
   return value + 1n;
 }
 
-/** Read one node's state without exposing a mutable map to authoring code. */
 export function styleStateForNode(
   snapshot: StyleStateSnapshot | undefined,
   nodeId: string | bigint,

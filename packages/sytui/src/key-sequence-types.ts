@@ -1,4 +1,3 @@
-/** Bounded deadlines shared by application prefixes and terminal transport. */
 export interface SytuiKeymapTimeoutProfile {
   readonly applicationMs: number;
   readonly transportMs: number;
@@ -16,7 +15,6 @@ export interface SytuiKeySequenceContract {
   }[];
 }
 
-/** Stable overlap metadata suitable for an actionable help surface. */
 export interface SytuiKeySequenceConflict {
   readonly kind: "exact" | "prefix";
   readonly signature: string;
@@ -28,10 +26,8 @@ export interface SytuiKeySequenceConflict {
 }
 
 /**
- * Live progress and ambiguity metadata for multi-stroke keyboard routes.
- *
- * `contracts` and `conflicts` are computed on first read. `conflicts` holds at
- * most the first 512 overlaps in stable order; `conflictCount` is the total.
+ * `contracts` and `conflicts` are computed on first read. `conflicts` holds at most the first 512
+ * overlaps in stable order; `conflictCount` is the total.
  */
 export interface SytuiKeySequenceProgress {
   readonly pending: readonly SytuiKeySequenceContract["sequence"][number][];

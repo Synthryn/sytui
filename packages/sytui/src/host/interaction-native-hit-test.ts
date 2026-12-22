@@ -35,7 +35,6 @@ export function detachNativeHitTest(event: InputMouseEvent): void {
   nativeHitTests.delete(event);
 }
 
-/** Makes `to` carry exactly the receipt `from` carries, or none. */
 export function copyNativeHitTest(from: InputMouseEvent, to: InputMouseEvent): void {
   if (from === to) return;
   const receipt = nativeHitTests.get(from);
@@ -49,10 +48,7 @@ export function nativeHitTestFor(
   return nativeHitTests.get(event);
 }
 
-/**
- * Forwards the Rust selection policy for one pointer event. Events without a
- * native hit receipt (no native authority) never block selection.
- */
+/** The Rust selection policy. Events without a native hit receipt never block selection. */
 export function nativeSelectionStartAllowed(event: InputMouseEvent): boolean {
   return nativeHitTests.get(event)?.selectionStartAllowed ?? true;
 }

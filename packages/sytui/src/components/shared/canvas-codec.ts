@@ -1,10 +1,9 @@
 import { MAX_MEDIA_PAYLOAD_BYTES } from "./media-contract.ts";
 
 /**
- * Writer for the engine's `canvas.paths` version 1 payload; the byte layout is
- * documented in `crates/sytui-engine-paint/src/paint/canvas_path.rs` and pinned by a
- * shared hex vector in `test/canvas-codec.test.ts` and
- * `crates/sytui-engine/tests/canvas_icon_contract.rs`.
+ * Writer for the engine's `canvas.paths` version 1 payload; the byte layout is documented in
+ * `crates/sytui-engine-paint/src/paint/canvas_path.rs` and pinned by a shared hex vector in
+ * `test/components/canvas-codec.test.ts` and `crates/sytui-engine/tests/canvas_icon_contract.rs`.
  */
 
 export type CanvasColorObject = Readonly<{
@@ -204,11 +203,9 @@ function writeShape(out: Writer, shape: CanvasShape): void {
     out.byte("MLQCZ".indexOf(letter));
     for (const value of coordinates) out.i32(tick(value, "coordinate"));
   }
-  if (out.bytes.length > MAX_CANVAS_PAYLOAD_BYTES) throw payloadTooLarge();
-}
-
-function payloadTooLarge(): RangeError {
-  return new RangeError(`canvas payload exceeds ${MAX_CANVAS_PAYLOAD_BYTES.toString()} bytes`);
+  if (out.bytes.length > MAX_CANVAS_PAYLOAD_BYTES) {
+    throw new RangeError(`canvas payload exceeds ${MAX_CANVAS_PAYLOAD_BYTES.toString()} bytes`);
+  }
 }
 
 /** Encode shapes as a `canvas.paths` v1 payload. */

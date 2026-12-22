@@ -20,7 +20,7 @@ export function validateAccessibilitySnapshot(value: JsonValue): ValidationIssue
     return internalShapeIssue("$");
   const nodeIds = collectUniqueIds(nodes, "$.nodes");
   if (nodeIds.issue !== null) return nodeIds.issue;
-  const childrenByNode = new Map<string, readonly JsonValue[]>();
+  const childrenByNode = new Map<string, string[]>();
   for (const nodeValue of nodes) {
     const node = asJsonObject(nodeValue);
     const id = stringField(node, "id");
@@ -44,7 +44,7 @@ export function validateAccessibilitySnapshot(value: JsonValue): ValidationIssue
       }
       const children = childrenByNode.get(parentId);
       if (children === undefined) return internalShapeIssue(`$.nodes[${index}]`);
-      childrenByNode.set(parentId, [...children, id]);
+      children.push(id);
     }
     const referenceIssue = validateNodeReferences(node, relationships, index, nodeIds.ids);
     if (referenceIssue !== null) return referenceIssue;

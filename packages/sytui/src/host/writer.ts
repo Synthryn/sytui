@@ -316,37 +316,25 @@ export class SerializedWriter {
         try {
           result = await this.#sink.write(job.submission.bytes, job.offset);
         } catch (cause: unknown) {
-          const error = new WriterError(
-            "SYTUI_WRITER_SINK_FAILURE",
-            "a successful writer result",
-            cause instanceof Error ? cause.message : "unknown sink failure",
-            "close the session and create a new terminal route",
+          await this.failPump(
+            new WriterError(
+              "SYTUI_WRITER_SINK_FAILURE",
+              "a successful writer result",
+              cause instanceof Error ? cause.message : "unknown sink failure",
+              "close the session and create a new terminal route",
+            ),
           );
-          if (this.isClosed() || this.isSuspended()) {
-            await this.failActiveAfterLifecycleChange(error);
-            return;
-          }
-          await this.fail(error);
           return;
         }
         let validated: WriterWriteResult | WriterError;
         try {
           validated = validateWriteResult(result, job.submission.bytes.byteLength - job.offset);
         } catch (cause: unknown) {
-          const error = invalidWriteResultError(cause);
-          if (this.isClosed() || this.isSuspended()) {
-            await this.failActiveAfterLifecycleChange(error);
-          } else {
-            await this.fail(error);
-          }
+          await this.failPump(invalidWriteResultError(cause));
           return;
         }
         if (validated instanceof WriterError) {
-          if (this.isClosed() || this.isSuspended()) {
-            await this.failActiveAfterLifecycleChange(validated);
-            return;
-          }
-          await this.fail(validated);
+          await this.failPump(validated);
           return;
         }
         job.offset += validated.acceptedBytes;
@@ -368,29 +356,18 @@ export class SerializedWriter {
         if (validated.status === "uncertain") {
           await this.closeActiveSynchronizedOutput();
           this.#state = "desynchronized";
-          this.resolveActive(
-            "desynchronized",
-            job.offset,
-            new WriterError(
-              "SYTUI_WRITER_DESYNCHRONIZED",
-              "a known accepted offset",
-              "uncertain writer progress",
-              "discard queued diffs and submit a complete recovery frame",
-            ),
+          const error = new WriterError(
+            "SYTUI_WRITER_DESYNCHRONIZED",
+            "a known accepted offset",
+            "uncertain writer progress",
+            "discard queued diffs and submit a complete recovery frame",
           );
-          this.rejectQueued(
-            new WriterError(
-              "SYTUI_WRITER_DESYNCHRONIZED",
-              "a known accepted offset",
-              "uncertain writer progress",
-              "discard queued diffs and submit a complete recovery frame",
-            ),
-          );
+          this.resolveActive("desynchronized", job.offset, error);
+          this.rejectQueued(error);
           return;
         }
         if (validated.status === "blocked") {
-          if (this.isSuspended()) return;
-          this.#state = "backpressure";
+          if (!this.isSuspended()) this.#state = "backpressure";
           return;
         }
         if (this.isSuspended()) {
@@ -475,9 +452,7 @@ export class SerializedWriter {
   }
 
   private rejectQueued(error: WriterError): void {
-    while (this.#queue.length > 0) {
-      const job = this.#queue.shift();
-      if (job === undefined) continue;
+    for (const job of this.#queue.splice(0)) {
       this.#queuedBytes -= queuedJobBytes(job);
       job.resolve(
         Object.freeze({
@@ -505,16 +480,15 @@ export class SerializedWriter {
     this.rejectQueued(error);
   }
 
+  // A sink failure does not override an earlier close or suspend.
+  private async failPump(error: WriterError): Promise<void> {
+    if (this.isClosed() || this.isSuspended()) await this.failActiveAfterLifecycleChange(error);
+    else await this.fail(error);
+  }
+
   private async closeActiveSynchronizedOutput(): Promise<void> {
-    const active = this.#active;
-    if (
-      active === undefined ||
-      active.recoveryBytes === null ||
-      active.recoveryBytes === undefined
-    ) {
-      return;
-    }
-    const recoveryBytes = active.recoveryBytes;
+    const recoveryBytes = this.#active?.recoveryBytes;
+    if (recoveryBytes === undefined || recoveryBytes === null) return;
     let offset = 0;
     while (offset < recoveryBytes.byteLength) {
       try {
@@ -522,8 +496,8 @@ export class SerializedWriter {
         const validated = validateWriteResult(result, recoveryBytes.byteLength - offset);
         if (validated instanceof WriterError || validated.status !== "accepted") return;
         offset += validated.acceptedBytes;
-      } catch (cause: unknown) {
-        void cause;
+      } catch {
+        // Best effort: the caller is already reporting the failure that got us here.
         return;
       }
     }

@@ -19,7 +19,6 @@ import {
 } from "./native-session-lease.ts";
 import type { NativeFacadeRuntime } from "./native-facade-construction.ts";
 
-/** Wires native session, output, source, and render capability state. */
 export class NativeFacadeCapabilities<State> {
   readonly #runtime: NativeFacadeRuntime<State>;
   readonly #owner: object;

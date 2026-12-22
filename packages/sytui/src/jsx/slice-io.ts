@@ -1,8 +1,9 @@
 import type { SliceHandle } from "./mutation-slice.ts";
 import { SliceMutationError } from "./mutation-slice-error.ts";
 
+export const HANDLE_BYTES = 24;
+export const U64_BYTES = 8;
 const MAX_U64 = (1n << 64n) - 1n;
-const U64_BYTES = 8;
 const textDecoder = new TextDecoder("utf-8", { fatal: true });
 
 export function readU8(view: DataView, offset: number): number {
@@ -28,7 +29,7 @@ export function readI32(view: DataView, offset: number): number {
 export function readU64(view: DataView, offset: number): bigint {
   ensureAvailable(view, offset, U64_BYTES);
   const value = view.getBigUint64(offset, true);
-  if (value <= 0n || value > MAX_U64) {
+  if (value === 0n) {
     throw new SliceMutationError("invalid-identifier", "identifier must be a non-zero uint64");
   }
   return value;

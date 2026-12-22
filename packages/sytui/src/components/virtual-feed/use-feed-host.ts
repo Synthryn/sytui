@@ -34,21 +34,17 @@ interface Placed {
   readonly height: number;
 }
 
-/** What the feed's scroll container and its items need from the host logic. */
 export interface FeedHost {
-  /** Spread on the scroll container. */
   readonly rootProps: {
     readonly ref: (handle: DirectHandle | null) => void;
     readonly onLayoutChange: (event: LayoutEvent) => void;
     readonly onKeyDown: (event: { key: string; preventDefault(): void }) => void;
   };
-  /** Called with an item's key and handle as it mounts (handle) and unmounts (null). */
   readonly register: (key: Key, handle: DirectHandle | null) => void;
   /** An item was laid out. */
   readonly request: () => void;
 }
 
-/** A scroll target that does not move when the item is already in view (`nearest`) or aligns it. */
 function targetOffset(
   align: VirtualFeedAlign,
   offset: number,
@@ -97,7 +93,6 @@ interface ReportState {
   last: number;
 }
 
-/** Raises the callbacks for what the viewport now shows, once per change. */
 function report<T>(
   props: VirtualFeedProps<T>,
   state: ReportState,
@@ -171,7 +166,6 @@ function scrollToTail(handle: DirectHandle, view: Geometry): Geometry {
   return { ...view, offset: end };
 }
 
-/** The first visible item as the last settled pass saw it: where it sat at which scroll offset. */
 interface Held {
   readonly key: Key;
   readonly top: number;
@@ -236,7 +230,6 @@ function lostTail(
   return true;
 }
 
-/** Where item `index` sits in the viewport, from the host's last accepted frame; null before it is placed. */
 /**
  * Whether the frame laid out every item of the window. A frame that predates the window lacks some,
  * and its rect for a jump target would aim the jump where the item no longer sits.
@@ -262,7 +255,6 @@ function placementOf<T>(
   return { top: rect.row - containerRow, height: rect.height };
 }
 
-/** The handles of the mounted items by key, and the ref callback that fills it. */
 function useHandleRegistry(): readonly [
   ReadonlyMap<Key, DirectHandle>,
   (key: Key, handle: DirectHandle | null) => void,
@@ -278,7 +270,6 @@ function useHandleRegistry(): readonly [
   return [handles, register];
 }
 
-/** Relative scroll for the imperative handle, by rows or by whole viewports. */
 function useScrollBy(
   root: RefObject<DirectHandle | null>,
   last: RefObject<{ viewport: number }>,
@@ -297,7 +288,6 @@ function useScrollBy(
 
 type Jump = (target: Pending) => void;
 
-/** The imperative handle of a feed and the Home/End keys of its container. */
 function useFeedControls(
   ref: Ref<VirtualFeedHandle> | undefined,
   jump: Jump,
@@ -358,7 +348,6 @@ function useLayoutEvents(
   );
 }
 
-/** The mounted items' heights (null for one not laid out yet) and which of them the viewport shows. */
 function scanWindow(
   window: FeedWindow,
   viewport: number,
@@ -412,10 +401,6 @@ interface FeedTuning {
   readonly startAtTail: boolean;
 }
 
-/**
- * The host side of a `VirtualFeed`: reads the geometry the host reports for the container and the
- * mounted items, moves the mounted window, runs jumps and raises the tail and range callbacks.
- */
 export function useFeedHost<T>(
   props: VirtualFeedProps<T>,
   tuning: FeedTuning,
@@ -462,7 +447,6 @@ export function useFeedHost<T>(
     return true;
   };
 
-  /** Re-reads the host's geometry of the viewport and the mounted items and acts on it. */
   const process = useEvent((): void => {
     scheduled.current = false;
     const scroll = root.current?.getScroll();

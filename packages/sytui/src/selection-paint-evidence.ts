@@ -2,6 +2,7 @@ import type { NativeCommitEvidence } from "./host/index.ts";
 import type { NativeSelectionPaintTicket } from "./selection-paint.ts";
 
 const PAINT_EVIDENCE = new WeakMap<NativeCommitEvidence, NativeSelectionPaintTicket>();
+
 export function withSelectionPaintEvidence(
   commit: NativeCommitEvidence,
   ticket: NativeSelectionPaintTicket,
@@ -15,6 +16,7 @@ export function withSelectionPaintEvidence(
     PAINT_EVIDENCE.delete(commit);
   }
 }
+
 export function takeSelectionPaintEvidence(
   commit: NativeCommitEvidence | null,
 ): NativeSelectionPaintTicket | undefined {

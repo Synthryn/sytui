@@ -1,5 +1,7 @@
 import type { FocusScopeDefinition } from "./interaction-focus.ts";
 import {
+  decimalId,
+  errorRecord,
   validIdentifier,
   type InteractionError,
   type InteractionResult,
@@ -7,30 +9,6 @@ import {
 import type { InteractionTarget } from "./interaction-events.ts";
 import { DEEP_FROZEN, replacementValidations } from "./interaction-prepared-private.ts";
 import { success, failure } from "../runtime/result.ts";
-
-type NodeId = bigint;
-
-function decimalId(value: NodeId): string {
-  return value.toString(10);
-}
-
-function errorRecord(
-  code: InteractionError["code"],
-  operation: string,
-  expected: readonly string[],
-  received: readonly string[],
-  remedy: string,
-): InteractionError {
-  return Object.freeze({
-    code,
-    operation,
-    expected: Object.freeze([...expected]),
-    received: Object.freeze([...received]),
-    remedy,
-    severity: "error" as const,
-    redacted: true as const,
-  });
-}
 
 const PREPARED_TARGETS = new WeakMap<
   readonly InteractionTarget[],
@@ -226,9 +204,6 @@ function normalizeFocusScope(
     Object.freeze({
       ...scope,
       nodeIds: Object.freeze([...scope.nodeIds]),
-      ...(scope.inert === undefined ? {} : { inert: scope.inert }),
-      ...(scope.parentId === undefined ? {} : { parentId: scope.parentId }),
-      ...(scope.invokerId === undefined ? {} : { invokerId: scope.invokerId }),
       ...(scope.directional === undefined
         ? {}
         : { directional: Object.freeze({ ...scope.directional }) }),
@@ -272,18 +247,7 @@ export function validateFocusScopeReplacement(
       ),
     );
   }
-  const root = checked.get(rootScopeId);
-  if (root === undefined) {
-    return failure(
-      errorRecord(
-        "interaction-focus-invalid",
-        "interaction.focus.scope.replace",
-        ["a registered root scope"],
-        [rootScopeId],
-        "include the configured root scope in the replacement",
-      ),
-    );
-  }
+  const root = checked.get(rootScopeId) ?? currentRoot;
   if (root.parentId !== undefined && root.parentId !== null) {
     return failure(
       errorRecord(

@@ -19,7 +19,7 @@ export interface TreeRule {
   readonly nodes: readonly TreeNode[];
   readonly parent: TreeBlock | undefined;
 }
-export interface TreeAtRule {
+interface TreeAtRule {
   readonly type: "atrule";
   readonly name: string;
   readonly params: string;

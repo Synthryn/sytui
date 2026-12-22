@@ -216,10 +216,7 @@ export class EventDispatcher {
     return success(true);
   }
 
-  /**
-   * Validate and atomically replace the target parent graph. Listener buckets
-   * for stable node IDs survive the replacement; removed targets lose theirs.
-   */
+  /** All or nothing. Listeners on surviving node IDs are kept. */
   replaceTargets(targets: readonly InteractionTarget[]): InteractionResult<boolean> {
     if (targets === this.#source) return success(true);
     const checked = validateTargetReplacement(targets, this.#maxTargets);
@@ -311,12 +308,7 @@ export class EventDispatcher {
       current = target.parentId;
     }
     const event = new SyntheticInteractionEvent(input.kind, targetId, input);
-    const capturePath: NodeId[] = [];
-    for (let index = path.length - 1; index >= 0; index -= 1) {
-      const nodeId = path[index];
-      if (nodeId !== undefined) capturePath.push(nodeId);
-    }
-    for (const nodeId of capturePath) {
+    for (const nodeId of path.toReversed()) {
       if (nodeId === targetId) break;
       const invoked = this.invoke(nodeId, "capture", event, admission);
       if (!invoked.ok) return invoked;

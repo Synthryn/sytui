@@ -2,10 +2,8 @@ import type { CSSProperties, ReactNode } from "react";
 import { useNoColor } from "../../react/root-context.ts";
 
 /**
- * The render props every component exposes, and the `data-*` attribute each one publishes
- * on the root element (`isHovered` -> `data-hovered`). A flag is `"true"` when set and
- * absent when not, so `data-[hovered]:` (presence) selects it. `orientation` and `state`
- * carry their value (`data-[state=open]:`).
+ * Each value publishes a `data-*` attribute (`isHovered` -> `data-hovered`). A flag is `"true"`
+ * or absent; `orientation` and `state` carry their value.
  */
 export interface RenderValues {
   isHovered?: boolean;
@@ -47,7 +45,6 @@ const FLAG_ATTRIBUTES = [
 
 export type DataAttributes = Partial<Record<`data-${string}`, string>>;
 
-/** The `data-*` attributes of render values: only the set ones, flags as `"true"`. */
 export function dataAttrs(values: RenderValues): DataAttributes {
   const attributes: DataAttributes = {};
   for (const [name, attribute] of FLAG_ATTRIBUTES) {
@@ -58,32 +55,24 @@ export function dataAttrs(values: RenderValues): DataAttributes {
   return attributes;
 }
 
-/** `className` of a component: a string replaces the defaults, a function computes the class. */
 export type ClassNameProp<Values> =
   | string
   | ((values: Values & { defaultClassName: string | undefined }) => string);
 
-/** `style` of a component: flat declarations, or a function of the render props. */
 export type StyleProp<Values> =
   | CSSProperties
   | ((values: Values & { defaultStyle: CSSProperties | undefined }) => CSSProperties);
 
-/** `children` of a component: nodes, or a function of the render props. */
 export type ChildrenProp<Values> =
   | ReactNode
   | ((values: Values & { defaultChildren: ReactNode | undefined }) => ReactNode);
 
-/** The props every styled component accepts. Extend with the component's own. */
 export interface RenderProps<Values> {
   className?: ClassNameProp<Values>;
   style?: StyleProp<Values>;
   children?: ChildrenProp<Values>;
 }
 
-/**
- * `className`/`style`/`children` accept `undefined` because callers forward the author's optional
- * props as they are; `undefined` means "not authored" and falls back to the defaults below.
- */
 export interface UseRenderPropsInput<Values extends RenderValues> {
   className?: ClassNameProp<Values> | undefined;
   style?: StyleProp<Values> | undefined;
@@ -97,11 +86,7 @@ export interface UseRenderPropsInput<Values extends RenderValues> {
   values: Values;
 }
 
-/**
- * The `data-*` scalars the author set (a `data-testid` for a frame observer or a test to find the
- * element by). Not `aria-*`: a label belongs to the control a component names, and each component
- * places its own.
- */
+/** The author's `data-*` scalars. Not `aria-*`: each component places its own label. */
 export function forwardedAttributes(props: object): Record<string, string | boolean> {
   const out: Record<string, string | boolean> = {};
   for (const [name, value] of Object.entries(props)) {
@@ -118,10 +103,6 @@ export interface ResolvedRenderProps extends DataAttributes {
   children: ReactNode;
 }
 
-/**
- * The one place `className`/`style`/`children` functions are resolved. Spread the result on
- * the root host element; it includes the `data-*` attributes of `values`.
- */
 export function useRenderProps<Values extends RenderValues>(
   input: UseRenderPropsInput<Values>,
 ): ResolvedRenderProps {
@@ -145,10 +126,7 @@ export function useRenderProps<Values extends RenderValues>(
   };
 }
 
-/**
- * Without colour a selected, focused or disabled element would paint like an idle one, so the
- * state is carried by emphasis: selected or mixed inverts, keyboard focus underlines, disabled dims.
- */
+/** Without colour, state is carried by emphasis: inverse, underline, dim. */
 function monochromeCue(values: RenderValues, noColor: boolean, hasCaret: boolean): string {
   if (!noColor) return "";
   const cues: string[] = [];
@@ -184,11 +162,8 @@ function attributeValue(value: unknown): string | boolean | undefined {
 }
 
 /**
- * The props that may reach a native element. Every non-reserved intrinsic prop is committed
- * as a native property, and a fractional number, array or object throws there, so components
- * never spread their props: they pass them through this allow-list (plus `extra` names).
- * Kept: `id`, `role`, `className`, `style`, `children` (not a function), `ref`, focus and
- * `isDisabled`/`isInvalid`, `on*` functions, and `aria-*`/`data-*` scalars (numbers as text).
+ * The allow-list of props that may reach a native element: any other prop is committed as a native
+ * property, and a fractional number, array or object throws there.
  */
 export function toIntrinsicProps(
   props: Readonly<Record<string, unknown>>,

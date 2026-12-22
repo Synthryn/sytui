@@ -1,19 +1,12 @@
 import type { ReactNode, Ref } from "react";
 import type { Key } from "react-stately";
 
-/** The defaults of `VirtualFeed`'s tuning props; every one is a prop, none is fixed by the view. */
 export const VIRTUAL_FEED_DEFAULTS = {
-  /** Pages of content kept mounted above and below the viewport. */
   overscan: 1,
-  /** Rows assumed for an item that has not been measured yet. */
   estimatedItemHeight: 4,
-  /** Items mounted before the host has measured the viewport. */
   initialItems: 24,
-  /** Whether the feed opens at its newest item. */
   initialPosition: "tail",
-  /** Whether a feed at its tail keeps following it as items grow or arrive. */
   followTail: true,
-  /** The class of the scroll container; a `className` replaces it. */
   className: "flex flex-col h-full w-full",
 } as const;
 
@@ -26,7 +19,6 @@ export interface VirtualFeedVisibleRange {
   readonly last: number;
 }
 
-/** What `ref` of a `VirtualFeed` holds. */
 export interface VirtualFeedHandle {
   /** Mounts the newest items and scrolls to the end of the feed, wherever it is now. */
   jumpToTail(): void;

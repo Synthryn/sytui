@@ -1,16 +1,13 @@
 import { createContext, createElement, useContext, useMemo, type ReactNode } from "react";
 
-/** Text direction of a locale. */
 export type Direction = "ltr" | "rtl";
 
-/** What `useLocale` returns. */
 export interface Locale {
   /** BCP 47 tag, such as `"de-DE"`. */
   locale: string;
   direction: Direction;
 }
 
-/** The locale used when neither an `I18nProvider` nor the host supplies one. */
 export const DEFAULT_LOCALE = "en-US";
 
 // Scripts and languages written right to left; used when `Intl.Locale` cannot say.
@@ -82,7 +79,6 @@ export function I18nProvider(props: I18nProviderProps): ReactNode {
   return createElement(LocaleContext.Provider, { value }, children);
 }
 
-/** The current locale and its text direction. */
 export function useLocale(): Locale {
   return useContext(LocaleContext);
 }

@@ -81,23 +81,7 @@ function canonicalizeValidated(
   }
 }
 
-function schemaRevision(
-  schemaId: ContractSchemaId,
-):
-  | "0.2"
-  | "0.3"
-  | "0.4"
-  | "0.5"
-  | "0.6"
-  | "0.7"
-  | "0.8"
-  | "0.9"
-  | "0.10"
-  | "0.11"
-  | "0.12"
-  | "0.13"
-  | "0.14"
-  | "0.15" {
+function schemaRevision(schemaId: ContractSchemaId) {
   if (
     [
       "CapabilityRequest",
@@ -110,13 +94,11 @@ function schemaRevision(
       "ResourceProfile",
       "SceneSnapshot",
       "TaskOutcome",
-    ].some((coreId) => coreId === schemaId)
+    ].includes(schemaId)
   ) {
     return "0.15";
   }
-  if (schemaId === "SemanticSnapshot") {
-    return "0.9";
-  }
+  if (schemaId === "SemanticSnapshot") return "0.9";
   if (schemaId === "AccessibilitySnapshot" || schemaId === "BridgeAction") return "0.8";
   return "0.6";
 }

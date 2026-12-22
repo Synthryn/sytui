@@ -92,7 +92,6 @@ export interface ButtonProps extends RenderProps<ButtonRenderProps> {
 /** Slot context of `Button`: a parent (a dialog, a field) provides props to the buttons below it. */
 export const ButtonContext = createSlotContext<ButtonProps, DirectHandle>();
 
-/** Shared by every variant: as wide as its label, rounded where pixels allow, a ring on keyboard focus. */
 const BUTTON_BASE =
   "flex w-fit shrink-0 data-[focus-visible]:ring-2 data-[focus-visible]:ring-ring data-[disabled]:bg-muted data-[disabled]:text-muted-foreground data-[pending]:bg-muted data-[pending]:text-muted-foreground";
 

@@ -37,24 +37,7 @@ export interface RoleQueryOptions {
   readonly activeDescendant?: TextMatcher;
 }
 
-type StateOption =
-  | "checked"
-  | "pressed"
-  | "expanded"
-  | "selected"
-  | "disabled"
-  | "invalid"
-  | "readOnly"
-  | "required"
-  | "current"
-  | "level"
-  | "posInSet"
-  | "setSize"
-  | "modal"
-  | "multiselectable"
-  | "orientation"
-  | "sort";
-const STATE_OPTIONS: readonly StateOption[] = [
+const STATE_OPTIONS = [
   "checked",
   "pressed",
   "expanded",
@@ -71,7 +54,7 @@ const STATE_OPTIONS: readonly StateOption[] = [
   "multiselectable",
   "orientation",
   "sort",
-];
+] as const satisfies readonly (keyof RoleQueryOptions)[];
 
 function stateMatches(
   node: SytuiAccessibilityNode,
@@ -97,7 +80,7 @@ function stateMatches(
  * match was seen at in the current frame, or null when it is not visible.
  */
 export interface TestHandle {
-  /** The native node the match resolved to: the accessibility node, or the text's node. */
+  /** The matched accessibility node's id; null for a text match. */
   readonly nodeId: string | null;
   readonly role: SytuiAccessibilityNode["role"] | null;
   readonly name: string | null;
@@ -130,30 +113,18 @@ interface Span {
 
 const FIND_ATTEMPTS = 20;
 
-function spansOf(app: SytuiApp<null>): readonly Span[] {
-  const frame = app.textSelection?.snapshot.frame;
-  if (frame === null || frame === undefined) return [];
-  return frame.spans.map((span) => ({
-    row: span.row,
-    column: span.column,
-    width: span.width,
-    text: span.text,
-  }));
-}
-
 /** Cells of text more than this far apart are separate items, not one phrase. */
 const MAX_PHRASE_GAP = 1;
 
 /**
- * The side line of a border or of a cell-route focus ring, and the cell route's rounded edges (half
- * blocks and powerline caps): they stand beside a label and are never part of its phrase. Box-drawing
- * horizontals stay: components draw tracks with them.
+ * Borders, focus-ring sides and rounded caps sit beside a label and are not part of it. Box-drawing
+ * horizontals are kept: components draw tracks with them.
  */
 const LINE_GLYPHS = /^[│┃┆┇┊┋║▐▌▄▀\u{E0B4}\u{E0B6}]+$/u;
 
-/** The frame's graphemes joined into the phrases a user reads: one per run of near-adjacent cells. */
+/** Graphemes joined into the phrases a user reads. */
 function runsOf(app: SytuiApp<null>): readonly Span[] {
-  const ordered = spansOf(app)
+  const ordered = (app.textSelection?.snapshot.frame?.spans ?? [])
     .filter((span) => !LINE_GLYPHS.test(span.text))
     .toSorted((a, b) => a.row - b.row || a.column - b.column);
   const runs: Span[] = [];
@@ -172,12 +143,12 @@ function runsOf(app: SytuiApp<null>): readonly Span[] {
   return runs;
 }
 
-/** The visible text rows of the current frame, without trailing blanks. */
 export function frameText(app: SytuiApp<null>): string {
-  const rows = app.textSelection?.snapshot.frame?.rows ?? 0;
+  const frame = app.textSelection?.snapshot.frame;
+  const rows = frame?.rows ?? 0;
   const lines = Array.from({ length: rows }, () => "");
   const used = Array.from({ length: rows }, () => 0);
-  const ordered = spansOf(app).toSorted((a, b) => a.row - b.row || a.column - b.column);
+  const ordered = (frame?.spans ?? []).toSorted((a, b) => a.row - b.row || a.column - b.column);
   for (const span of ordered) {
     const line = lines[span.row];
     const column = used[span.row];
@@ -250,7 +221,7 @@ function queryRole(
       (options.name === undefined || matches(node.name, options.name, true)) &&
       stateMatches(node, options, nodes),
   );
-  const label = `${role}${options.name === undefined ? "" : ` named ${describe(options.name)}`}`;
+  const label = roleLabel(role, options);
   if (found.length > 1) {
     throw new Error(`screen: ${String(found.length)} ${label} accessibility nodes found`);
   }
@@ -259,13 +230,12 @@ function queryRole(
   const rect = app.interaction.artifacts?.hitRegions.find(
     (region) => region.visible && String(region.targetId) === node.id,
   )?.rect;
-  // The node's own text names where it sits, but only inside its own rectangle: another element
-  // may show the same words (a column header "Team" beside a Select labelled "Team").
+  // Search only inside the node's rectangle: another element may show the same words.
   const span = runsOf(app).find(
     (candidate) =>
       candidate.text.trim() === node.name.trim() && (rect === undefined || within(rect, candidate)),
   );
-  // An `aria-label` that differs from the visible text names no span: the node's own rectangle places it.
+  // An `aria-label` that differs from the visible text matches no span, so the rectangle places it.
   const at =
     span !== undefined
       ? center(span)
@@ -282,7 +252,10 @@ function queryRole(
   });
 }
 
-/** Queries over the running app's current frame and accessibility snapshot. */
+function roleLabel(role: SytuiAccessibilityNode["role"], options: RoleQueryOptions = {}): string {
+  return `${role}${options.name === undefined ? "" : ` named ${describe(options.name)}`}`;
+}
+
 const get =
   <Args extends unknown[]>(
     query: (...args: Args) => TestHandle | null,
@@ -314,11 +287,7 @@ export function createScreen(app: SytuiApp<null>, settle: () => Promise<void>): 
     getByText: get(text, (matcher) => `text ${describe(matcher)}`),
     findByText: find(text, "text"),
     queryByRole: role,
-    getByRole: get(
-      role,
-      (name, options) =>
-        `${name}${options?.name === undefined ? "" : ` named ${describe(options.name)}`}`,
-    ),
+    getByRole: get(role, roleLabel),
     findByRole: find(role, "role"),
   });
 }

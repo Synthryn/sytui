@@ -1,8 +1,5 @@
-/**
- * The `SYTUI_LIMIT_*` limitations (`docs/limitations.md`) that the Tailwind compiler's own
- * refusals belong to. Declaration-level limits are named by the engine; these are conditions
- * the compiler cannot lower, so only the reason text identifies them.
- */
+// Compiler refusals that map to a `SYTUI_LIMIT_*` row of docs/limitations.md. The engine names
+// declaration-level limits itself; these conditions are only identifiable by their reason text.
 
 // Composed, so the prefix is not read as an error code of its own by the code reference scan.
 const LIMIT_PREFIX = ["SYTUI", "LIMIT", ""].join("_");

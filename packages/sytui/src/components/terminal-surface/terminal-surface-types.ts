@@ -1,13 +1,10 @@
 import type { CellSurface, CellSurfaceFrame } from "../../core/cell-surface.ts";
 
-/** Child content is retained as a cell surface; it is not SyTUI migration. */
 export const TERMINAL_SURFACE_DISCLOSURE =
   "embedded child terminal; rendering remains child-owned and is not migrated or restyled";
 
-/** Neutral protocol label used by the presentation adapter. */
 export const TERMINAL_SURFACE_PROTOCOL = "sytui.child-vt/0.1";
 
-/** Child model dimensions are bounded by the Rust child VT contract. */
 export const MAX_TERMINAL_SURFACE_COLUMNS = 512;
 export const MAX_TERMINAL_SURFACE_ROWS = 512;
 export const MAX_TERMINAL_SURFACE_SCROLLBACK_ROWS = 16_384;
@@ -47,7 +44,6 @@ export interface TerminalSurfaceViewport extends TerminalSurfaceSize {
 
 export interface TerminalSurfaceSnapshot {
   readonly state: TerminalSurfaceState;
-  /** Alias for callers that use status terminology. */
   readonly status: TerminalSurfaceState;
   readonly frame: TerminalSurfaceFrame | null;
   readonly surface: CellSurface | undefined;
@@ -63,10 +59,8 @@ export interface TerminalSurfaceSnapshot {
 
 export interface TerminalSurfaceControllerOptions {
   readonly frame?: TerminalSurfaceFrame | null;
-  /** An already-admitted canonical cell surface. */
   readonly surface?: CellSurface;
   readonly state?: TerminalSurfaceState;
-  /** Alias for state. */
   readonly status?: TerminalSurfaceState;
   readonly scrollback?: readonly string[];
   readonly columns?: number;
@@ -76,17 +70,12 @@ export interface TerminalSurfaceControllerOptions {
   readonly selection?: TerminalSurfaceSelection | null;
   readonly focused?: boolean;
   readonly maxInputBytes?: number;
-  /** Caller-owned child PTY/input boundary; this adapter never owns it. */
   readonly onInput?: (bytes: Uint8Array) => void;
-  /** Caller-owned child PTY/model resize boundary. */
   readonly onResize?: (size: TerminalSurfaceSize) => void;
-  /** Optional caller-owned copy boundary. */
   readonly onCopy?: (selection: TerminalSurfaceSelection | null) => string;
-  /** Releases caller-owned child placement/process resources, retaining failures for retry. */
   readonly onCleanup?: () => void;
 }
 
-/** Structural controller seam keeps the view independent of process ownership. */
 export interface TerminalSurfaceControllerLike {
   readonly snapshot: TerminalSurfaceSnapshot;
   readonly unmount?: () => TerminalSurfaceSnapshot;

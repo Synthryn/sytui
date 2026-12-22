@@ -5,7 +5,12 @@ import {
   contractSuccess,
   type ContractResult,
 } from "./errors.ts";
-import { verifyManifest } from "./manifest.ts";
+import {
+  contractRevisionFor,
+  SYTUI_CORE_CONTRACT_ID,
+  verifyManifest,
+  type ContractId,
+} from "./manifest.ts";
 import { normalizeJsonValue, type JsonValue } from "./json.ts";
 import {
   getContractSchemaDocument,
@@ -46,7 +51,7 @@ export function validateContractValue(
   if (schemaIssue !== null) return issueFailure(schemaId, normalized.value, schemaIssue);
   if (schemaId === "ContractManifest") {
     const verified = verifyManifest(normalized.value);
-    if (!verified.ok) return Object.freeze({ ok: false, error: verified.error });
+    if (!verified.ok) return verified;
   }
   const crossIssue = validateCrossReferences(schemaId, normalized.value);
   if (crossIssue !== null) return issueFailure(schemaId, normalized.value, crossIssue);
@@ -119,9 +124,10 @@ function issueFailure(
 function validationContext(schemaId: ContractSchemaId, candidate: JsonValue) {
   const value = asJsonObject(candidate);
   const generation = stringField(value, "sessionGeneration") ?? stringField(value, "generation");
+  const contractId = schemaContractId(schemaId);
   return contractErrorContext({
-    contractId: schemaContractId(schemaId),
-    contractRevision: schemaRevision(schemaId),
+    contractId,
+    contractRevision: contractRevisionFor(contractId),
     generation,
     correlationId: stringField(value, "correlationId"),
     traceId: schemaId === "TraceRecord" ? stringField(value, "runId") : null,
@@ -129,36 +135,7 @@ function validationContext(schemaId: ContractSchemaId, candidate: JsonValue) {
   });
 }
 
-function schemaRevision(
-  schemaId: ContractSchemaId,
-):
-  | "0.2"
-  | "0.3"
-  | "0.4"
-  | "0.5"
-  | "0.6"
-  | "0.7"
-  | "0.8"
-  | "0.9"
-  | "0.10"
-  | "0.11"
-  | "0.12"
-  | "0.13"
-  | "0.14"
-  | "0.15" {
-  switch (schemaContractId(schemaId)) {
-    case "sytui.core":
-      return "0.15";
-    case "events":
-      return "0.9";
-    case "accessibility":
-      return "0.8";
-    default:
-      return "0.6";
-  }
-}
-
-function schemaContractId(schemaId: ContractSchemaId): string {
+function schemaContractId(schemaId: ContractSchemaId): ContractId {
   switch (schemaId) {
     case "AccessibilitySnapshot":
     case "BridgeAction":
@@ -189,7 +166,7 @@ function schemaContractId(schemaId: ContractSchemaId): string {
     case "ResourceProfile":
     case "SceneSnapshot":
     case "TaskOutcome":
-      return "sytui.core";
+      return SYTUI_CORE_CONTRACT_ID;
     default:
       return unreachable(schemaId);
   }

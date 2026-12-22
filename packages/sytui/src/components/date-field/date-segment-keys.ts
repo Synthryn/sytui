@@ -8,7 +8,6 @@ import type { KeyboardEvent } from "../shared/events.ts";
 import type { FocusManager } from "../shared/focus-scope.ts";
 import { formatterFor } from "../calendar/calendar-shared.ts";
 
-/** The segments that hold a number; the others hold text (an era, AM/PM). */
 const NUMERIC: ReadonlySet<DateSegmentType> = new Set([
   "year",
   "month",
@@ -83,7 +82,6 @@ export const clearEntered = (editing: SegmentEditing): void => {
   editing.entered.current = "";
 };
 
-/** A digit: fills the segment, and moves on once no further digit could be typed. */
 function typeDigit(editing: SegmentEditing, digit: string): void {
   const { segment, state, focus, entered } = editing;
   const { type } = segment;
@@ -145,7 +143,6 @@ function typeLetter(editing: SegmentEditing, letter: string): void {
   }
 }
 
-/** Backspace: drops the last digit of a number, clears a word. */
 function backspace(editing: SegmentEditing): void {
   const { segment, state, locale, entered } = editing;
   const { type } = segment;
@@ -165,7 +162,6 @@ function backspace(editing: SegmentEditing): void {
   }
 }
 
-/** Edits that start over the digits typed so far. */
 function step(editing: SegmentEditing, run: () => void): void {
   clearEntered(editing);
   run();

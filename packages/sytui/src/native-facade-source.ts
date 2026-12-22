@@ -1,22 +1,14 @@
 import type { NativeOrchestratorSource, NativeOrchestratorSourceCommit } from "./host/index.ts";
 import type { FrameSource } from "./host-source.ts";
 
-interface SourceWithIdle<State> extends FrameSource<State> {
-  readonly whenIdle?: () => Promise<void>;
-}
-
-interface NativeFacadeSourceBoundaryOptions<State> {
-  readonly source: SourceWithIdle<State>;
-}
-
 interface NativeFacadeSourceBoundary {
   readonly source: NativeOrchestratorSource;
   readonly notifySourceCommit: (source: string) => void;
 }
 
-export function createNativeFacadeSourceBoundary<State>(
-  options: NativeFacadeSourceBoundaryOptions<State>,
-): NativeFacadeSourceBoundary {
+export function createNativeFacadeSourceBoundary<State>(options: {
+  readonly source: FrameSource<State>;
+}): NativeFacadeSourceBoundary {
   let notify: ((commit: NativeOrchestratorSourceCommit) => void) | null = null;
   let unsubscribe: (() => void) | null = null;
   let revision = 0n;
@@ -30,7 +22,7 @@ export function createNativeFacadeSourceBoundary<State>(
   const source: NativeOrchestratorSource = {
     subscribe: (listener) => {
       notify = listener;
-      // Frames reach the facade as root commits; the subscription only keeps the source live for its observers.
+      // Frames arrive as root commits; subscribing only keeps the source live for its observers.
       const upstreamUnsubscribe = options.source.subscribe(() => undefined);
       let active = true;
       const remove = (): void => {

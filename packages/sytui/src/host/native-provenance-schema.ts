@@ -91,10 +91,6 @@ function isCargoJobsPolicy(
   return (
     isRecord(value) &&
     Object.keys(value).toSorted().join(",") === "maximum,minimum" &&
-    typeof value.minimum === "number" &&
-    Number.isSafeInteger(value.minimum) &&
-    typeof value.maximum === "number" &&
-    Number.isSafeInteger(value.maximum) &&
     value.minimum === 1 &&
     value.maximum === 4
   );

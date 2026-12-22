@@ -25,7 +25,6 @@ export const UNAVAILABLE_NOTIFY: SytuiNotify = () =>
 
 let notificationCounter = 0;
 
-/** The validation failure of a notification, or `null` when its fields are acceptable. */
 function invalidFields(options: SytuiNotifyOptions): string | null {
   if (typeof options.title !== "string" || options.title.trim() === "") {
     return "a notification needs a non-empty title";

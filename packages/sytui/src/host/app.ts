@@ -73,7 +73,7 @@ export interface TerminalAppOptions {
     context: TerminalAppRenderContext,
   ) => TerminalAppRenderResult | Promise<TerminalAppRenderResult>;
   readonly resourceProfile: TerminalResourceProfile;
-  /** @internal Standard-assembly hook before the first frame is composed. */
+  /** Runs before the first frame is composed. */
   readonly beforeInitialRender?: () => void | Promise<void>;
   readonly beforeHostClose?: () => void | Promise<void>;
 }
@@ -190,7 +190,6 @@ export class TerminalApp {
     this.#beforeHostClose = callback;
   }
 
-  /** @internal Install one route-fenced host input admission policy before startup. */
   setInputAdmissionPolicy(policy: TerminalAppInputAdmissionPolicy): void {
     if (this.#state !== "new" || this.#inputAdmissionPolicy !== null) {
       throw this.invalidState("setInputAdmissionPolicy", this.#state);
@@ -299,8 +298,6 @@ export class TerminalApp {
     return operation;
   }
 
-  requestRender(): Promise<NodeHostWriteReceipt | null>;
-  requestRender(options: TerminalAppRequestRenderOptions): Promise<NodeHostWriteReceipt | null>;
   requestRender(options?: TerminalAppRequestRenderOptions): Promise<NodeHostWriteReceipt | null> {
     if (this.#state !== "active") {
       return Promise.reject(this.invalidState("requestRender", this.#state));
@@ -332,10 +329,7 @@ export class TerminalApp {
       this.#requestRenderRerun = true;
       return acknowledge ? Promise.resolve(null) : this.#requestRenderOperation;
     }
-    const operation = this.requestRenderSeries();
-    let tracked: Promise<NodeHostWriteReceipt | null>;
-    tracked = operation.then(
-      (output) => output,
+    const tracked: Promise<NodeHostWriteReceipt | null> = this.requestRenderSeries().catch(
       async (cause: unknown) => {
         this.#requestRenderRerun = false;
         const wasActive = this.#state === "active";
@@ -396,11 +390,8 @@ export class TerminalApp {
       reason === "requested"
         ? this.#interaction.close()
         : this.#interaction.cancelPendingDispatches();
-    // Close the host immediately so pending reads can be cancelled, then wait
-    // for the app and interaction queues to settle before reporting teardown
-    // complete. Without these joins, a source-triggered repaint or queued
-    // input dispatch can outlive the terminal handle and commit after callers
-    // have already observed a closed app.
+    // Close the host first so pending reads are cancelled, then join the app and interaction
+    // queues: otherwise a queued repaint or dispatch can commit after the app reports closed.
     const actualWork = Promise.allSettled([joinInteractionWork(this), interactionClose]);
     const beforeHostClose = actualWork.then(() => this.#beforeHostClose?.());
     const beforeHostCloseResult = beforeHostClose.then(

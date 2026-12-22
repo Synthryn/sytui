@@ -57,7 +57,7 @@ export function normalizeKeyStroke(input: KeyStroke): InteractionResult<KeyStrok
   return success(Object.freeze({ key: canonical, modifiers: normalizeModifiers(modifiers) }));
 }
 
-function normalizeModifierAlias(modifier: unknown): KeyModifier | undefined {
+export function normalizeModifierAlias(modifier: unknown): KeyModifier | undefined {
   const name = typeof modifier === "string" ? modifier.toLowerCase() : "";
   switch (name) {
     case "alt":

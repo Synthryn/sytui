@@ -196,6 +196,7 @@ function nativeGeometryStringBytes(
 ): readonly string[] {
   const encoder = new TextEncoder();
   const scratch = new Uint8Array(MAX_NATIVE_GEOMETRY_ACTIVE_CONDITION_BYTES + 1);
+  const strings: string[] = [];
   let bytes = 0;
   for (const value of values) {
     if (typeof value !== "string") {
@@ -209,12 +210,9 @@ function nativeGeometryStringBytes(
       throw fail(`the artifact returned too many ${label} bytes`, artifactPath);
     }
     bytes += encoded.written;
+    strings.push(value);
   }
-  return values.map((value) => {
-    if (typeof value !== "string")
-      throw fail(`the artifact returned invalid ${label}`, artifactPath);
-    return value;
-  });
+  return strings;
 }
 
 function nativeUint64(
@@ -744,7 +742,7 @@ export function nativeGeometryEnvelope(
     ...(witness === undefined ? {} : { witness }),
     ...(activeConditions === undefined
       ? {}
-      : { activeConditions: Object.freeze([...activeConditions]) }),
+      : { activeConditions: Object.freeze(activeConditions) }),
   };
 }
 

@@ -1,4 +1,4 @@
-import { lstatSync } from "node:fs";
+import { lstatSync, type BigIntStats } from "node:fs";
 import { resolve } from "node:path";
 
 import { type NativeArtifactErrorCode } from "./native-artifact.ts";
@@ -13,14 +13,18 @@ export interface NativeBindingAdmissionSnapshot {
 
 const OPTIONAL_FILE_MISSING = "missing";
 
+function statsFingerprint(stats: BigIntStats): string {
+  return [stats.dev, stats.ino, stats.mode, stats.size, stats.mtimeNs, stats.ctimeNs]
+    .map(String)
+    .join(":");
+}
+
 export function nativeFileFingerprint(path: string, optional = false): string | null {
   try {
     const stats = lstatSync(path, { bigint: true, throwIfNoEntry: false });
     if (stats === undefined) return optional ? OPTIONAL_FILE_MISSING : null;
     if (stats.isSymbolicLink()) return null;
-    return [stats.dev, stats.ino, stats.mode, stats.size, stats.mtimeNs, stats.ctimeNs]
-      .map(String)
-      .join(":");
+    return statsFingerprint(stats);
   } catch {
     // An unreadable artifact has no fingerprint; the loader treats null as "do not trust".
     return null;
@@ -54,13 +58,7 @@ function nativeBindingAdmissionFingerprints(
         continue;
       }
       if (stats.isSymbolicLink()) return { fingerprints: null, symlinkPath: path };
-      mapSet(
-        fingerprints,
-        path,
-        [stats.dev, stats.ino, stats.mode, stats.size, stats.mtimeNs, stats.ctimeNs]
-          .map(String)
-          .join(":"),
-      );
+      mapSet(fingerprints, path, statsFingerprint(stats));
     } catch {
       // An unreadable artifact leaves the manifest without fingerprints; the loader re-verifies.
       return { fingerprints: null, symlinkPath: null };

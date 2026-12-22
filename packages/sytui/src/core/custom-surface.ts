@@ -1,4 +1,4 @@
-import type { ContractResult } from "../spec/index.ts";
+import { contractSuccess, type ContractResult } from "../spec/index.ts";
 
 import { registerCustomSurfaceDescriptor } from "./custom-surface-authority.ts";
 import { customSurfaceFailure, invalid, unsafe } from "./custom-surface-errors.ts";
@@ -8,22 +8,17 @@ import type { StyleAttribute } from "./style-types.ts";
 import { DEFAULT_UNICODE_PROFILE, type UnicodeProfileId } from "./unicode-profile.ts";
 
 const MAX_ALT_LENGTH = 16_384;
-const MAX_DEFAULT_RUNS = 4_096;
-const MAX_DEFAULT_CELLS = 65_536;
-const MAX_DEFAULT_TEXT_UNITS = 1_000_000;
-const MAX_DEFAULT_TEXT_BYTES = 4_194_304;
-const MAX_DEFAULT_OUTPUT_SPANS = 65_536;
 const I32_MIN = -2_147_483_648;
 const I32_MAX = 2_147_483_647;
 const U32_MAX = 4_294_967_295;
 const IDENTIFIER_PATTERN = /^[A-Za-z0-9@][A-Za-z0-9@._:+/-]{0,127}$/u;
 
 const CUSTOM_SURFACE_DEFAULT_LIMITS = Object.freeze({
-  maxCells: MAX_DEFAULT_CELLS,
-  maxOutputSpans: MAX_DEFAULT_OUTPUT_SPANS,
-  maxRuns: MAX_DEFAULT_RUNS,
-  maxTextBytes: MAX_DEFAULT_TEXT_BYTES,
-  maxTextUnits: MAX_DEFAULT_TEXT_UNITS,
+  maxCells: 65_536,
+  maxOutputSpans: 65_536,
+  maxRuns: 4_096,
+  maxTextBytes: 4_194_304,
+  maxTextUnits: 1_000_000,
 });
 
 export interface CustomSurfaceLimits {
@@ -59,7 +54,6 @@ export interface CustomSurfaceRun {
   readonly hitOwner?: string | null;
 }
 
-/** Native viewport and visual witness for one custom-surface render. */
 export interface CustomSurfaceNativeEvidence {
   readonly frameHash: string;
   readonly profile: UnicodeProfileId;
@@ -68,7 +62,6 @@ export interface CustomSurfaceNativeEvidence {
   readonly spans: readonly CustomSurfaceNativeSpan[];
 }
 
-/** A visual span measured and clipped by the native text pipeline. */
 export interface CustomSurfaceNativeSpan {
   readonly column: number;
   readonly row: number;
@@ -114,11 +107,6 @@ export interface CustomSurfaceRenderContext {
   readonly fallbackText: string;
 }
 
-/**
- * Immutable semantic work item handed to a host-owned native renderer.
- * Coordinates, text, style, and ownership remain semantic input; native code
- * is responsible for measurement, wrapping, clipping, and visual spans.
- */
 export interface CustomSurfaceRenderDescriptor {
   readonly kind: "custom-surface-render";
   readonly protocol: string;
@@ -173,7 +161,6 @@ export interface CustomSurfaceSnapshot {
   readonly nativeEvidence: CustomSurfaceNativeEvidence | null;
 }
 
-/** Scene-node IDs are the only lookup key; registration remains app-local. */
 export type CustomSurfaceSnapshotMap =
   | ReadonlyMap<string, CustomSurfaceSnapshot>
   | Readonly<Record<string, CustomSurfaceSnapshot>>;
@@ -253,7 +240,7 @@ export function createCustomSurface<Slot>(
             }),
           });
           const content = capturedOptions.render(slot, context);
-          return customSurfaceSuccess(
+          return contractSuccess(
             normalizeRenderDescriptor(protocol, alt, content, context, limits),
           );
         } catch (cause: unknown) {
@@ -274,7 +261,7 @@ export function createCustomSurface<Slot>(
         try {
           callbackInvoked = capturedOptions.onDispose !== undefined;
           capturedOptions.onDispose?.();
-          disposalResult = customSurfaceSuccess(
+          disposalResult = contractSuccess(
             Object.freeze({ disposed: true, callbackInvoked }) as CustomSurfaceDisposalReceipt,
           );
         } catch (cause: unknown) {
@@ -283,7 +270,7 @@ export function createCustomSurface<Slot>(
         return disposalResult;
       },
     };
-    return customSurfaceSuccess(Object.freeze(surface));
+    return contractSuccess(Object.freeze(surface));
   } catch (cause: unknown) {
     return customSurfaceFailure(cause);
   }
@@ -334,15 +321,7 @@ function captureDataDescriptors(value: unknown, label: string): DataDescriptorRe
   const descriptors = Object.getOwnPropertyDescriptors(value);
   for (const key of Reflect.ownKeys(descriptors)) {
     const descriptor = Object.getOwnPropertyDescriptor(descriptors, key);
-    if (!isDataPropertyDescriptor(descriptor)) {
-      invalid(`data properties for ${label}`, "accessor");
-    }
-    const sourceDescriptor = descriptor.value;
-    if (
-      !isDataPropertyDescriptor(sourceDescriptor) ||
-      sourceDescriptor.get !== undefined ||
-      sourceDescriptor.set !== undefined
-    ) {
+    if (!isDataPropertyDescriptor(descriptor) || !isDataPropertyDescriptor(descriptor.value)) {
       invalid(`data properties for ${label}`, "accessor");
     }
   }
@@ -382,11 +361,11 @@ function normalizeLimits(input: unknown): Readonly<Required<CustomSurfaceLimits>
       ? null
       : captureDataDescriptors(input, "custom surface limits");
   const limits = {
-    maxCells: capturedLimit(descriptors, "maxCells", MAX_DEFAULT_CELLS),
-    maxOutputSpans: capturedLimit(descriptors, "maxOutputSpans", MAX_DEFAULT_OUTPUT_SPANS),
-    maxRuns: capturedLimit(descriptors, "maxRuns", MAX_DEFAULT_RUNS),
-    maxTextBytes: capturedLimit(descriptors, "maxTextBytes", MAX_DEFAULT_TEXT_BYTES),
-    maxTextUnits: capturedLimit(descriptors, "maxTextUnits", MAX_DEFAULT_TEXT_UNITS),
+    maxCells: capturedLimit(descriptors, "maxCells"),
+    maxOutputSpans: capturedLimit(descriptors, "maxOutputSpans"),
+    maxRuns: capturedLimit(descriptors, "maxRuns"),
+    maxTextBytes: capturedLimit(descriptors, "maxTextBytes"),
+    maxTextUnits: capturedLimit(descriptors, "maxTextUnits"),
   };
   for (const label of [
     "maxCells",
@@ -406,17 +385,12 @@ function normalizeLimits(input: unknown): Readonly<Required<CustomSurfaceLimits>
 
 function capturedLimit(
   descriptors: DataDescriptorRecord | null,
-  key: string,
-  defaultValue: number,
+  key: keyof CustomSurfaceLimits,
 ): number {
   const value = descriptors === null ? undefined : optionalCapturedValue(descriptors, key);
-  if (value === undefined || value === null) return defaultValue;
+  if (value === undefined || value === null) return CUSTOM_SURFACE_DEFAULT_LIMITS[key];
   if (typeof value !== "number") unsafe(key, Number.NaN);
   return value;
-}
-
-function customSurfaceSuccess<Value>(value: Value): ContractResult<Value> {
-  return Object.freeze({ ok: true, value });
 }
 
 function isDataPropertyDescriptor(value: unknown): value is DataPropertyDescriptor {
@@ -484,14 +458,14 @@ function normalizeRenderDescriptor(
     content: normalizedContent,
     context,
     kind: "custom-surface-render",
-    limits: Object.freeze(limits),
+    limits,
     protocol,
   });
   registerCustomSurfaceDescriptor(descriptor, {
     alt,
     content: normalizedContent,
     context,
-    limits: descriptor.limits,
+    limits,
     protocol,
   });
   return descriptor;
@@ -504,19 +478,17 @@ function normalizeProfile(value: UnicodeProfileId | undefined): UnicodeProfileId
 }
 
 function validateIdentifier(value: string, label: string): void {
-  if (typeof value !== "string" || !IDENTIFIER_PATTERN.test(value)) {
+  if (!IDENTIFIER_PATTERN.test(value)) {
     invalid(`a safe ${label}`, value);
   }
 }
 
 function validateDimension(value: number, label: string): void {
-  if (!Number.isSafeInteger(value) || value < 0) unsafe(label, value);
-  if (value > U32_MAX) unsafe(label, value);
+  if (!Number.isSafeInteger(value) || value < 0 || value > U32_MAX) unsafe(label, value);
 }
 
 function validateCoordinate(value: number, label: string): void {
-  if (!Number.isSafeInteger(value)) unsafe(label, value);
-  if (value < I32_MIN || value > I32_MAX) unsafe(label, value);
+  if (!Number.isSafeInteger(value) || value < I32_MIN || value > I32_MAX) unsafe(label, value);
 }
 
 function normalizePoint(value: CustomSurfacePoint, label: string): CustomSurfacePoint {
@@ -561,15 +533,7 @@ function intersectRect(left: CustomSurfaceRect, right: CustomSurfaceRect): Custo
 function fallbackSnapshot(
   protocol: string,
   alt: string,
-  options:
-    | CustomSurfaceRenderOptions
-    | Readonly<{
-        readonly clip: CustomSurfaceRect;
-        readonly columns: number;
-        readonly origin: CustomSurfacePoint;
-        readonly profile: UnicodeProfileId;
-        readonly rows: number;
-      }>,
+  options: CustomSurfaceRenderOptions | NormalizedRenderOptions,
   limits: Required<CustomSurfaceLimits>,
   reason: "disposed" | "explicit",
 ): ContractResult<CustomSurfaceSnapshot> {
@@ -595,7 +559,7 @@ function fallbackSnapshot(
       runs: Object.freeze([]),
       status: "fallback",
     });
-    return customSurfaceSuccess(snapshot);
+    return contractSuccess(snapshot);
   } catch (cause: unknown) {
     return customSurfaceFailure(cause);
   }

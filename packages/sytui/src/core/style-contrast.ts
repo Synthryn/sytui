@@ -1,8 +1,4 @@
-import {
-  parseTerminalColor,
-  type Ansi16ColorName,
-  type ParsedTerminalColor,
-} from "./style-validation.ts";
+import { parseTerminalColor, type Ansi16ColorName } from "./style-validation-primitives.ts";
 
 const COLOR_LITERAL_PREFIXES = [
   "ansi16:",
@@ -15,10 +11,10 @@ const COLOR_LITERAL_PREFIXES = [
   "rgb-",
 ] as const;
 
-/** The minimum WCAG-like ratio used by the public readability check. */
+type Rgb = Readonly<{ readonly red: number; readonly green: number; readonly blue: number }>;
+
 export const DEFAULT_STYLE_CONTRAST_RATIO = 4.5;
 
-/** A terminal paint pair and its deterministic readability result. */
 export interface StyleContrastResult {
   readonly foreground: string;
   readonly background: string;
@@ -27,14 +23,7 @@ export interface StyleContrastResult {
   readonly readable: boolean;
 }
 
-/**
- * Measure two explicit terminal color literals.
- *
- * Terminal-default and unresolved semantic values intentionally report no
- * numeric ratio: the host owns the actual palette in those cases. Callers can
- * still use `readable` as a conservative signal for authored truecolor and
- * ANSI values.
- */
+/** `ratio` is null for terminal-default and semantic colors, whose palette only the host knows. */
 export function assessStyleContrast(
   foreground: string,
   background: string,
@@ -58,17 +47,15 @@ export function assessStyleContrast(
   });
 }
 
-/** Return the contrast ratio for two explicit terminal color literals. */
 export function styleContrastRatio(foreground: string, background: string): number | null {
   return assessStyleContrast(foreground, background).ratio;
 }
 
-function colorForContrast(
-  value: string,
-): Readonly<{ readonly red: number; readonly green: number; readonly blue: number }> | null {
+function colorForContrast(value: string): Rgb | null {
   const parsed = parseTerminalColor(value);
   if (parsed === null || parsed.kind === "default") return null;
-  return parsed.kind === "ansi16" ? ANSI16_PALETTE[parsed.name] : expandColor(parsed);
+  if (parsed.kind === "ansi16") return ANSI16_PALETTE[parsed.name];
+  return parsed.kind === "truecolor" ? parsed : xtermColor(parsed.index);
 }
 
 function isMalformedColorLiteral(value: string): boolean {
@@ -80,17 +67,7 @@ function isMalformedColorLiteral(value: string): boolean {
   );
 }
 
-function expandColor(
-  value: Exclude<ParsedTerminalColor, { readonly kind: "default" | "ansi16" }>,
-): Readonly<{ readonly red: number; readonly green: number; readonly blue: number }> {
-  if (value.kind === "truecolor") return value;
-  return xtermColor(value.index);
-}
-
-function contrastRatio(
-  foreground: Readonly<{ readonly red: number; readonly green: number; readonly blue: number }>,
-  background: Readonly<{ readonly red: number; readonly green: number; readonly blue: number }>,
-): number {
+function contrastRatio(foreground: Rgb, background: Rgb): number {
   const foregroundLuminance = relativeLuminance(foreground);
   const backgroundLuminance = relativeLuminance(background);
   const lighter = Math.max(foregroundLuminance, backgroundLuminance);
@@ -98,9 +75,7 @@ function contrastRatio(
   return (lighter + 0.05) / (darker + 0.05);
 }
 
-function relativeLuminance(
-  value: Readonly<{ readonly red: number; readonly green: number; readonly blue: number }>,
-): number {
+function relativeLuminance(value: Rgb): number {
   const red = linearChannel(value.red);
   const green = linearChannel(value.green);
   const blue = linearChannel(value.blue);
@@ -112,12 +87,10 @@ function linearChannel(value: number): number {
   return channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
 }
 
-export function xtermColor(
-  index: number,
-): Readonly<{ readonly red: number; readonly green: number; readonly blue: number }> {
+function xtermColor(index: number): Rgb {
   if (index < 16) {
-    const name = ANSI16_NAMES[index];
-    if (name !== undefined) return ANSI16_PALETTE[name];
+    const color = ANSI16_COLORS[index];
+    if (color !== undefined) return color;
   }
   if (index < 232) {
     const cubeIndex = index - 16;
@@ -133,12 +106,7 @@ export function xtermColor(
   return Object.freeze({ red: gray, green: gray, blue: gray });
 }
 
-const ANSI16_PALETTE: Readonly<
-  Record<
-    Ansi16ColorName,
-    Readonly<{ readonly red: number; readonly green: number; readonly blue: number }>
-  >
-> = Object.freeze({
+const ANSI16_PALETTE: Readonly<Record<Ansi16ColorName, Rgb>> = Object.freeze({
   black: Object.freeze({ red: 0, green: 0, blue: 0 }),
   red: Object.freeze({ red: 128, green: 0, blue: 0 }),
   green: Object.freeze({ red: 0, green: 128, blue: 0 }),
@@ -157,9 +125,8 @@ const ANSI16_PALETTE: Readonly<
   "bright-white": Object.freeze({ red: 255, green: 255, blue: 255 }),
 });
 
-const ANSI16_NAMES: readonly Ansi16ColorName[] = Object.freeze(
-  Object.keys(ANSI16_PALETTE).filter((name): name is Ansi16ColorName => name in ANSI16_PALETTE),
-);
+/** The palette in xterm index order. */
+const ANSI16_COLORS: readonly Rgb[] = Object.values(ANSI16_PALETTE);
 const XTERM_CUBE_LEVELS = [0, 95, 135, 175, 215, 255] as const;
 const XTERM_GRAYSCALE_START = 8;
 const XTERM_GRAYSCALE_STEP = 10;

@@ -8,7 +8,6 @@ export const REPEAT_DELAY_MS = 400;
 export const REPEAT_INTERVAL_MS = 60;
 
 export interface UseStepperRepeatProps {
-  /** Takes one step. */
   step: () => void;
   /** A held press ends when this turns true: a disabled button gets no press-end. */
   isDisabled: boolean;
@@ -17,15 +16,10 @@ export interface UseStepperRepeatProps {
 export interface StepperRepeat {
   /** Steps once; a mouse press that is held keeps stepping. Give it to the button's `onPressStart`. */
   onPressStart: (event: PressEvent) => void;
-  /** Ends the repeat. Give it to the button's `onPressEnd`. */
   onPressEnd: () => void;
 }
 
-/**
- * Hold-to-repeat for a stepper button (a number field's increment, a spin control): a press
- * steps at once, and a held mouse press repeats after a delay. A key press is instant and
- * never repeats; the keyboard's own key repeat does that.
- */
+/** A held mouse press repeats; a key press steps once and leaves repeating to the keyboard. */
 export function useStepperRepeat(props: UseStepperRepeatProps): StepperRepeat {
   const timer = useRef<Timer | null>(null);
   const stop = useEvent((): void => {

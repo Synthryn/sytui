@@ -1,7 +1,7 @@
 import { isNativeUint8Array } from "../runtime/native-safe.ts";
 import type { NativeSessionReceiverGuard } from "./native-loaded-session.ts";
 import type { NativeBindingCandidate, NativeSealedExecutable } from "./native-session-types.ts";
-import { isRecord } from "../runtime/guards.ts";
+import { isRecord, isSafeCount } from "../runtime/guards.ts";
 
 const REQUIRED_LINUX_SEALS = 0x0f;
 
@@ -25,21 +25,12 @@ export function sealedExecutableFactory(
       if (!isRecord(result)) {
         throw invalidArtifact("sealed executable creation returned no metadata", artifactPath);
       }
-      const fd = result.fd;
-      const size = result.size;
-      const sha256 = result.sha256;
-      const seals = result.seals;
+      const { fd, size, sha256, seals } = result;
       if (
-        typeof fd !== "number" ||
-        !Number.isSafeInteger(fd) ||
-        fd < 0 ||
-        typeof size !== "number" ||
-        !Number.isSafeInteger(size) ||
-        size < 0 ||
+        !isSafeCount(fd) ||
+        !isSafeCount(size) ||
         typeof sha256 !== "string" ||
         !/^[a-f0-9]{64}$/u.test(sha256) ||
-        typeof seals !== "number" ||
-        !Number.isSafeInteger(seals) ||
         seals !== REQUIRED_LINUX_SEALS
       ) {
         throw invalidArtifact(

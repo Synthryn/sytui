@@ -42,7 +42,6 @@ function replacedPositions(
   return replaced;
 }
 
-/** Whether two decoded geometry values hold the same data. */
 function sameGeometryData(left: unknown, right: unknown): boolean {
   if (left === right) return true;
   if (typeof left !== "object" || typeof right !== "object" || left === null || right === null) {
@@ -95,11 +94,8 @@ function retainEqual<Entry>(
 }
 
 /**
- * Rebuilds the full applied geometry from the native event drain, which sends
- * its entries packed: either only those that changed since the previous
- * drained witness (`delta`) or a complete snapshot. Every drained witness must
- * pass through `apply` in order; after a throw the native side must also drop
- * its baseline.
+ * Rebuilds full geometry from the event drain's packed entries (a delta or a snapshot). Every
+ * drained witness must pass through `apply` in order; after a throw native must drop its baseline.
  */
 export class NativeGeometryAssembler {
   readonly #placements = new Map<string, NativeGeometryPlacement>();
@@ -143,11 +139,10 @@ export class NativeGeometryAssembler {
   ): NativeInteractionGeometry | null {
     if (value === null || value === undefined) return null;
     if (!isRecord(value) || value.packed === undefined || value.packed === null) {
-      // Object-form deltas predate native slice 0.20; read as a snapshot one would drop entries.
+      // Read as a snapshot, an object-form delta would drop entries.
       if (isRecord(value) && value.delta === true) {
         throw fail("the artifact returned a geometry delta without packed entries", artifactPath);
       }
-      // A snapshot with one object per entry, as every read but the event drain returns it.
       const full = parseNativeGeometry(value, artifactPath, fail);
       return full === null ? null : this.#load(full);
     }
@@ -206,7 +201,6 @@ export class NativeGeometryAssembler {
     });
   }
 
-  /** Takes `full` as the baseline; the result is `full` holding the retained records it repeats. */
   #load(full: NativeInteractionGeometry): NativeInteractionGeometry {
     const placements = retainEqual(full.placements, this.#placementList, (placement) =>
       this.#placements.get(placement.nativeNode),

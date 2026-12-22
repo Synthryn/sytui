@@ -1,12 +1,3 @@
-/**
- * Host-neutral contract for a child process on its own pseudo-terminal.
- *
- * Spawning, the PTY, the VT parser and the screen model are owned by the native engine. The child's
- * bytes never reach the parent terminal; TypeScript only reads the drawable screen and writes input
- * bytes. A handle must be closed: closing ends the child's whole process group.
- */
-
-/** Most cells wide or high a child terminal admits. */
 export const CHILD_PROCESS_MAX_DIMENSION = 512;
 
 export interface ChildProcessOptions {
@@ -27,7 +18,6 @@ export interface ChildProcessStatus {
   readonly changed: boolean;
   /** Exit code of a child that exited by itself. */
   readonly exitCode: number | null;
-  /** Signal that ended the child. */
   readonly signal: number | null;
   readonly error: string | null;
 }
@@ -50,11 +40,9 @@ export interface ChildScreenRun {
   readonly style: number;
 }
 
-/** The child's drawable screen and the input modes it asked for. */
 export interface ChildScreen {
   readonly columns: number;
   readonly rows: number;
-  /** Visible cursor cell, or null. */
   readonly cursor: Readonly<{ row: number; column: number }> | null;
   readonly alternate: boolean;
   readonly applicationCursor: boolean;
@@ -70,9 +58,7 @@ export interface ChildProcessHandle {
   /** Consumes pending child output without blocking. */
   poll(): ChildProcessStatus;
   screen(): ChildScreen;
-  /** Writes encoded input bytes to the child. */
   write(bytes: Uint8Array): void;
-  /** Resizes the PTY and the screen together. */
   resize(columns: number, rows: number): void;
   /** Ends the child's process group (SIGHUP, then SIGKILL after a grace period). Idempotent. */
   close(): void;
@@ -82,7 +68,6 @@ export interface ChildProcessProvider {
   spawn(options: ChildProcessOptions): ChildProcessHandle;
 }
 
-/** Raised when a child process is requested but the host supplied no provider. */
 export class ChildProcessUnavailableError extends Error {
   constructor() {
     super(

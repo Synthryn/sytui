@@ -1,6 +1,11 @@
 import { at } from "../../../runtime/indexed.ts";
-import * as React from "react";
-import { createElement, useLayoutEffect, useState, type ReactNode } from "react";
+import {
+  createElement,
+  useLayoutEffect,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import type { Key } from "react-stately";
 import {
   focusHostOf,
@@ -302,8 +307,8 @@ export class CollectionDnd {
 
   /** The drop indicator of the collection itself, shown while the drag would drop on it. */
   rootIndicator(): ReactNode {
-    if (this.target?.type !== "root") return null;
     const target = this.target;
+    if (target?.type !== "root") return null;
     return createElement(
       CollectionDndContext.Provider,
       { key: "drop-root", value: this },
@@ -372,15 +377,11 @@ export class CollectionDnd {
     const find = (key: Key, dropPosition: ItemDropTarget["dropPosition"]): DropTarget | null =>
       list.find((t) => t.type === "item" && t.key === key && t.dropPosition === dropPosition) ??
       null;
-    const rects = this.adapter.keys().map((key) => ({
-      key,
-      rect: this.adapter.handleOf(key)?.getRect() ?? null,
-    }));
+    const keys = this.adapter.keys();
     // The shown indicator pushes the rows after it down: measure as if it were not there, so the target does not flicker.
     const shown = this.indicatorRef.current?.getRect() ?? null;
     const shift = shown === null ? 0 : vertical ? shown.height : shown.width;
     const shownAt = shown === null ? Infinity : vertical ? shown.row : shown.column;
-    const keys = this.adapter.keys();
     const after = (index: number): DropTarget | null => {
       const next = keys[index + 1];
       const key = at(keys, index);
@@ -389,7 +390,8 @@ export class CollectionDnd {
         (index === keys.length - 1 ? find(key, "after") : null)
       );
     };
-    for (const [index, { key, rect: item }] of rects.entries()) {
+    for (const [index, key] of keys.entries()) {
+      const item = this.adapter.handleOf(key)?.getRect() ?? null;
       if (item === null) continue;
       const begin = vertical ? item.row : item.column;
       const extent = vertical ? item.height : item.width;
@@ -521,13 +523,12 @@ function pick(s: Session): void {
   setOver(best?.dnd ?? s.source, best?.target ?? null, false);
 }
 
-function finish(isDropped: boolean): Session | null {
+function finish(isDropped: boolean): void {
   const s = session;
-  if (s === null) return null;
+  if (s === null) return;
   session = null;
   s.unsubscribe();
   s.source.options.onDragEnd?.({ keys: s.keys, isDropped });
-  return s;
 }
 
 function drop(s: Session): void {
@@ -570,7 +571,8 @@ function step(s: Session, delta: number): void {
   const dnd = s.over?.dnd ?? s.source;
   const list = dnd.targets(s);
   if (list.length === 0) return;
-  const position = s.over === null ? -1 : list.findIndex((t) => sameTarget(t, s.over?.target ?? t));
+  const over = s.over;
+  const position = over === null ? -1 : list.findIndex((t) => sameTarget(t, over.target));
   const index =
     position === -1
       ? delta > 0
@@ -625,9 +627,7 @@ export function useCollectionDnd(adapter: DndAdapter): CollectionDnd {
   dnd.adapter = adapter;
   const enabled = dnd.enabled;
   useLayoutEffect(() => (enabled ? dnd.register() : undefined), [dnd, enabled]);
-  React.useSyncExternalStore(enabled ? subscribe : noopSubscribe, () =>
-    enabled ? dnd.signature() : "",
-  );
+  useSyncExternalStore(enabled ? subscribe : noopSubscribe, () => (enabled ? dnd.signature() : ""));
   return dnd;
 }
 

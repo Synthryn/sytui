@@ -54,7 +54,6 @@ function frameAccessibility(
 /**
  * The accepted-commit hook that delivers each frame to `observer`, after `accepted` (the app's own
  * handling of the commit). Without an observer there is no hook, so an unobserved app does no work.
- * An observer's exception is dropped: it must not take the application down.
  *
  * A publication can change the accessibility snapshot without an applied commit after it: a press
  * that focuses a control which paints no differently, or a publication adopted after the commit
@@ -80,7 +79,7 @@ export function frameObservation(
     try {
       observer(frameAccessibility(current, commit, direct.styleNodes().hovered, direct.testIdOf));
     } catch {
-      // See above.
+      // An observer's exception must not take the application down.
     }
   };
   if (interaction !== undefined) {

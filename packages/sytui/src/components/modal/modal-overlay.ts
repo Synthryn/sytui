@@ -19,7 +19,7 @@ import { ButtonContext } from "../button/button.ts";
 import type { LayoutEvent } from "../shared/events.ts";
 import { AutoFocusClaimContext } from "../shared/focus.ts";
 import { tabStop, useFocusManagerRef, useFocusScope } from "../shared/focus-scope.ts";
-import { useOverlay } from "../shared/overlay/index.ts";
+import { useOverlay } from "../shared/overlay/use-overlay.ts";
 import {
   useRenderProps,
   toIntrinsicProps,

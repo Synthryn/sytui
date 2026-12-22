@@ -5,8 +5,8 @@ import {
   safeContractValue,
   type ContractResult,
 } from "./errors.ts";
-import { normalizeJsonValue, serializeCanonicalJson, type JsonValue } from "./json.ts";
-import { isSha256Digest, sha256Text } from "./manifest.ts";
+import { isJsonArray, normalizeJsonValue, serializeCanonicalJson, type JsonValue } from "./json.ts";
+import { hasExactKeys, isSha256Digest, sha256Text } from "./manifest.ts";
 import {
   NATIVE_WIRE_COMPATIBILITY_VECTORS,
   NATIVE_WIRE_CONTRACT_ID,
@@ -400,7 +400,6 @@ const EXPECTED_LIMITS: NativeSliceLimits = NATIVE_WIRE_LIMITS;
 const EXPECTED_VECTORS: readonly NativeSliceVector[] = NATIVE_WIRE_COMPATIBILITY_VECTORS;
 const EXPECTED_FUZZ_SEEDS: NativeSliceManifest["fuzzSeeds"] = NATIVE_WIRE_FUZZ_SEEDS;
 
-/** Verify the checked-in native boundary manifest against its trusted revision. */
 export function verifyNativeSliceManifest(value: unknown): ContractResult<NativeSliceManifest> {
   const normalized = normalizeJsonValue(value);
   if (!normalized.ok) return normalized;
@@ -467,7 +466,6 @@ export function verifyNativeSliceManifest(value: unknown): ContractResult<Native
   return checkTrustedManifest(manifest, context);
 }
 
-/** Checks the manifest's digest and revision against the trusted native slice ledger. */
 function checkTrustedManifest(
   manifest: NativeSliceManifest,
   context: ReturnType<typeof nativeManifestErrorContext>,
@@ -613,18 +611,4 @@ function isJsonObject(
   value: JsonValue | undefined,
 ): value is Readonly<{ readonly [key: string]: JsonValue }> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function isJsonArray(value: JsonValue | undefined): value is readonly JsonValue[] {
-  return Array.isArray(value);
-}
-
-function hasExactKeys(
-  value: Readonly<{ readonly [key: string]: JsonValue }>,
-  expected: readonly string[],
-): boolean {
-  return (
-    Object.keys(value).length === expected.length &&
-    expected.every((key) => Object.hasOwn(value, key))
-  );
 }

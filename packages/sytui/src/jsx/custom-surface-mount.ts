@@ -33,45 +33,26 @@ const OWNER_PATTERN = /^[A-Za-z0-9@][A-Za-z0-9@._:+/-]{0,127}$/u;
 /** An action binding (or bindings) selected for one custom-surface hit owner. */
 export type CustomSurfaceHitBinding = UIActionBinding | readonly UIActionBinding[];
 
-/**
- * Props for a custom surface mounted in the normal semantic tree.
- *
- * The core surface and its slot stay in a closure rather than entering
- * serializable element props. Visual entries are projected to bounded semantic
- * rows and text nodes, so the native retained host and action registry can
- * consume the result without an unsafe cell escape hatch.
- */
 export interface CustomSurfaceMountOptions extends UICommonProps {
-  /** Clip requested from the core surface before entries are mounted. */
   readonly clip?: CustomSurfaceRect;
-  /** Offset applied by the core surface before its entries reach the mount. */
   readonly origin?: CustomSurfacePoint;
-  /** Unicode profile supplied to the surface render callback. */
   readonly profile?: UnicodeProfileId;
-  /** Content shown when the surface has no visual entries or falls back. */
+  /** Shown when the surface has no visual entries or falls back. */
   readonly fallback?: UIChild;
-  /** Opt in to renderer-wide text selection for mounted entries. */
   readonly selectable?: boolean;
-  /** Admit semantic descriptors through the native renderer before projection. */
   readonly nativeAdmission?: NativeSurfaceAdmission;
-  /** Optional per-owner bindings; an absent owner uses its owner as command ID. */
+  /** An owner without an entry here uses its own name as the command ID. */
   readonly hitBindings?:
     | ReadonlyMap<string, CustomSurfaceHitBinding>
     | Readonly<Record<string, CustomSurfaceHitBinding>>;
-  /** Disable the default Enter/primary-pointer binding for unconfigured owners. */
+  /** Default Enter and primary-pointer binding for owners missing from `hitBindings`. */
   readonly autoBindHitOwners?: boolean;
-  /** Stable key for the generated custom-surface node. */
   readonly key?: UIKey;
 }
 
 /**
- * Mount a core custom surface as a regular immutable UI element.
- *
- * `surface.render` runs once for every viewport projection. Its validated
- * Native-admitted snapshots remain represented by the custom-surface node while
- * generated rows expose measured visual text, semantic owners, and hit-owner
- * actions to the existing semantic/native pipeline. Descriptors without an
- * admission callback render their fallback instead of being projected.
+ * `surface.render` runs once per viewport projection. A render descriptor shows the fallback
+ * unless a native admission callback admits it.
  */
 export function mountCustomSurface<Slot>(
   surface: CustomSurface<Slot>,
@@ -202,7 +183,6 @@ function captureHitBindings(
 
 type SurfaceViewport = Readonly<{ readonly columns: number; readonly rows: number }>;
 
-/** What every mounted-surface builder shares: the surface, its captured options and fallback. */
 interface MountContext<Slot> {
   readonly surface: CustomSurface<Slot>;
   readonly options: CapturedOptions;
@@ -210,7 +190,6 @@ interface MountContext<Slot> {
   readonly viewport: SurfaceViewport;
 }
 
-/** The text identity of a mounted surface element. */
 interface SurfaceLabel {
   readonly alt: string;
   readonly protocol: string;
@@ -278,10 +257,7 @@ function mountedSnapshot<Slot>(
   mount: MountContext<Slot>,
   snapshot: CustomSurfaceSnapshot,
 ): UIElement {
-  const entries = [
-    ...snapshot.cells.map((entry) => ({ ...entry, absolute: true })),
-    ...snapshot.runs.map((entry) => ({ ...entry, absolute: true })),
-  ];
+  const entries = [...snapshot.cells, ...snapshot.runs];
   const surfaceViewport = { columns: snapshot.columns, rows: snapshot.rows };
   return snapshot.status === "rendered"
     ? mountedEntries(mount, snapshot, entries, surfaceViewport)
@@ -289,7 +265,6 @@ function mountedSnapshot<Slot>(
 }
 
 type MountEntry = Readonly<{
-  readonly absolute: boolean;
   readonly column: number;
   readonly row: number;
   readonly text: string;
@@ -297,22 +272,19 @@ type MountEntry = Readonly<{
   readonly style?: CustomSurfaceStyle;
   readonly semanticOwner?: string;
   readonly hitOwner?: string | null;
-  readonly wrap?: boolean;
 }>;
 
 function mountedEntries(
   { options, viewport }: Pick<MountContext<unknown>, "options" | "viewport">,
-  snapshot: Pick<CustomSurfaceSnapshot, "alt" | "protocol" | "accessibleText" | "origin" | "clip">,
+  snapshot: Pick<CustomSurfaceSnapshot, "alt" | "protocol" | "accessibleText" | "clip">,
   entries: readonly MountEntry[],
   surfaceViewport: SurfaceViewport,
 ): UIElement {
   if (entries.length > MAX_MOUNT_ENTRIES) {
     throw new UIInputError("custom surface entries exceed the mount limit");
   }
-  const { origin, clip } = snapshot;
-  const visible = entries.filter((entry) => visibleEntry(entry, origin, clip, viewport));
-  const children =
-    visible.length === 0 ? [] : rowElements(visible, origin, options, surfaceViewport);
+  const visible = entries.filter((entry) => visibleEntry(entry, snapshot.clip, viewport));
+  const children = visible.length === 0 ? [] : rowElements(visible, options, surfaceViewport);
   return customSurfaceElement(options, snapshot, children, surfaceViewport);
 }
 
@@ -400,37 +372,18 @@ function surfaceStyle(
   };
 }
 
+// `semantics` is the copy made by `copySemantics`, so spreading it carries no unknown keys.
 function customSemantics(
   semantics: UICommonProps["semantics"] | undefined,
   alt: string,
   accessibleText: string,
 ): UICommonProps["semantics"] {
   return {
+    ...semantics,
     role: semantics?.role ?? "chart",
     name: semantics?.name ?? alt,
     description: semantics?.description ?? accessibleText,
     value: semantics?.value ?? accessibleText,
-    ...(semantics?.state === undefined
-      ? {}
-      : {
-          state: {
-            ...(semantics.state.checked === undefined ? {} : { checked: semantics.state.checked }),
-            ...(semantics.state.disabled === undefined
-              ? {}
-              : { disabled: semantics.state.disabled }),
-            ...(semantics.state.expanded === undefined
-              ? {}
-              : { expanded: semantics.state.expanded }),
-            ...(semantics.state.selected === undefined
-              ? {}
-              : { selected: semantics.state.selected }),
-          },
-        }),
-    ...(semantics?.relationships === undefined
-      ? {}
-      : { relationships: Object.freeze([...semantics.relationships]) }),
-    ...(semantics?.live === undefined ? {} : { live: semantics.live }),
-    ...(semantics?.sensitive === undefined ? {} : { sensitive: semantics.sensitive }),
   };
 }
 
@@ -468,40 +421,34 @@ function copySemantics(
 }
 
 function visibleEntry(
-  entry: MountEntry,
-  origin: CustomSurfacePoint,
+  { column, row }: MountEntry,
   clip: CustomSurfaceRect,
   viewport: Readonly<{ readonly columns: number; readonly rows: number }>,
 ): boolean {
-  const column = entry.absolute ? entry.column : origin.column + entry.column;
-  const row = entry.absolute ? entry.row : origin.row + entry.row;
-  if (!Number.isSafeInteger(column) || !Number.isSafeInteger(row)) return false;
-  if (
-    row < 0 ||
-    row >= viewport.rows ||
-    column < 0 ||
-    column >= viewport.columns ||
-    row < clip.row ||
-    row >= clip.row + clip.height ||
-    column < clip.column ||
-    column >= clip.column + clip.width
-  )
-    return false;
-  return true;
+  return (
+    Number.isSafeInteger(column) &&
+    Number.isSafeInteger(row) &&
+    row >= 0 &&
+    row < viewport.rows &&
+    column >= 0 &&
+    column < viewport.columns &&
+    row >= clip.row &&
+    row < clip.row + clip.height &&
+    column >= clip.column &&
+    column < clip.column + clip.width
+  );
 }
 
 function rowElements(
   entries: readonly MountEntry[],
-  origin: CustomSurfacePoint,
   options: CapturedOptions,
   viewport: Readonly<{ readonly columns: number; readonly rows: number }>,
 ): readonly UIElement[] {
   const rows = new Map<number, MountEntry[]>();
   for (const entry of entries) {
-    const row = entry.absolute ? entry.row : origin.row + entry.row;
-    const list = rows.get(row) ?? [];
+    const list = rows.get(entry.row) ?? [];
     list.push(entry);
-    rows.set(row, list);
+    rows.set(entry.row, list);
   }
   if (rows.size > MAX_MOUNT_ROWS)
     throw new UIInputError("custom surface rows exceed the mount limit");
@@ -513,7 +460,7 @@ function rowElements(
       result.push(spacerRow(row - previous - 1, viewport.columns, previous + 1));
     }
     const rowEntries = rows.get(row) ?? [];
-    result.push(rowElement(rowEntries, row, origin, options, viewport));
+    result.push(rowElement(rowEntries, row, options, viewport));
     previous = row;
   }
   return Object.freeze(result);
@@ -540,21 +487,17 @@ function spacerRow(rows: number, columns: number, startRow: number): UIElement {
 function rowElement(
   entries: readonly MountEntry[],
   row: number,
-  origin: CustomSurfacePoint,
   options: CapturedOptions,
   viewport: Readonly<{ readonly columns: number; readonly rows: number }>,
 ): UIElement {
-  const sorted = [...entries].toSorted(
-    (left, right) => entryColumn(left, origin) - entryColumn(right, origin),
-  );
+  const sorted = [...entries].toSorted((left, right) => left.column - right.column);
   const children: UIElement[] = [];
   let cursor = 0;
   for (const [index, entry] of sorted.entries()) {
-    const column = Math.max(0, entryColumn(entry, origin));
+    const column = Math.max(0, entry.column);
     if (column > cursor)
       children.push(createElement("text", { text: " ".repeat(column - cursor) }));
-    const entryElement = entryElementFor(entry, row, origin, options, index);
-    children.push(entryElement);
+    children.push(entryElementFor(entry, row, options, index));
     cursor = Math.max(cursor, column + entry.width);
   }
   return createElement(
@@ -577,7 +520,6 @@ function rowElement(
 function entryElementFor(
   entry: MountEntry,
   row: number,
-  origin: CustomSurfacePoint,
   options: CapturedOptions,
   index: number,
 ): UIElement {
@@ -602,12 +544,7 @@ function entryElementFor(
         }),
     ...(bindings === undefined || bindings.length === 0 ? {} : { bindings }),
   };
-  return createElement(
-    "text",
-    props,
-    undefined,
-    `surface-entry-${row}-${entryColumn(entry, origin)}-${index}`,
-  );
+  return createElement("text", props, undefined, `surface-entry-${row}-${entry.column}-${index}`);
 }
 
 function bindingsForOwner(
@@ -615,8 +552,8 @@ function bindingsForOwner(
   options: CapturedOptions,
 ): readonly UIActionBinding[] | undefined {
   validateOwner(owner);
-  const configured = lookupBinding(options.hitBindings, owner);
-  if (configured !== undefined) return normalizeBindings(configured);
+  const configured = options.hitBindings;
+  if (configured !== undefined && Object.hasOwn(configured, owner)) return configured[owner];
   if (!options.autoBindHitOwners) return undefined;
   const binding: UIActionBinding = {
     commandId: owner,
@@ -632,17 +569,6 @@ function validateOwner(owner: string): void {
   if (owner.length === 0 || owner.length > MAX_OWNER_LENGTH || !OWNER_PATTERN.test(owner)) {
     throw new UIInputError("custom surface hit owners require stable identifiers");
   }
-}
-
-function lookupBinding(
-  bindings: CapturedOptions["hitBindings"],
-  owner: string,
-): CustomSurfaceHitBinding | undefined {
-  if (bindings === undefined) return undefined;
-  for (const [key, value] of Object.entries(bindings)) {
-    if (key === owner) return value;
-  }
-  return undefined;
 }
 
 function isReadonlyMap(
@@ -802,10 +728,6 @@ function styleForEntry(
         }),
     ...(interactive ? { interaction: { disabled, focusable: true } } : {}),
   };
-}
-
-function entryColumn(entry: MountEntry, origin: CustomSurfacePoint): number {
-  return entry.absolute ? entry.column : origin.column + entry.column;
 }
 
 function fallbackChildren(value: UIChild | undefined): readonly UIElement[] {

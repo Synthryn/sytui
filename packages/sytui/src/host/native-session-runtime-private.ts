@@ -1,4 +1,4 @@
-import { registerCustomSurfaceNativeSession } from "../core/custom-surface-private.ts";
+import { registerCustomSurfaceNativeSession } from "../core/custom-surface-authority.ts";
 import { nativeSurfaceAdapter } from "./native-custom-surface-session.ts";
 import { invalidNativeArtifact, NativeLoaderError } from "./native-loader-error.ts";
 import {
@@ -33,12 +33,7 @@ export const isLoadedNativeSession = (value: unknown): value is NativeSessionHan
 export function registerLoadedNativeSession(value: object): void {
   if (LOADED_NATIVE_SESSION_IDENTITIES.has(value)) return;
   LOADED_NATIVE_SESSION_IDENTITIES.add(value);
-  if (!LOADED_NATIVE_SESSION_OPTIONAL_INPUT_CAPABILITIES.has(value)) {
-    LOADED_NATIVE_SESSION_OPTIONAL_INPUT_CAPABILITIES.set(
-      value,
-      snapshotNativeSessionOptionalInputCapabilities(value),
-    );
-  }
+  nativeSessionOptionalInputCapabilities(value);
 }
 
 export function nativeSessionOptionalInputCapabilities(
@@ -80,15 +75,11 @@ function ownCallableMethod(
     const descriptor = getOwnPropertyDescriptor(value, name);
     if (descriptor === undefined || !("value" in descriptor)) return undefined;
     const candidate: unknown = descriptor.value;
-    return isCallable(candidate) ? candidate : undefined;
+    return isFunction(candidate) ? candidate : undefined;
   } catch {
     // A throwing descriptor trap means there is no usable method.
     return undefined;
   }
-}
-
-function isCallable(value: unknown): value is (...args: readonly unknown[]) => unknown {
-  return typeof value === "function";
 }
 
 const nativeCustomSurfaceDisposedError = (): NativeLoaderError =>

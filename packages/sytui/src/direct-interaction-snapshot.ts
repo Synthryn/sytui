@@ -29,13 +29,11 @@ const PRESS_POINTER = Object.freeze([
   Object.freeze({ gesture: "activate" as const, button: "primary" as const }),
 ]);
 
-/** What the snapshot needs to know about the graph's live state. */
 export interface SnapshotSource {
   /** Children of the tree's container, in tree order. */
   readonly top: readonly DirectInstance[];
   /** True for instances the graph mounted. */
   readonly mounted: (instance: DirectInstance) => boolean;
-
   readonly focused: bigint | null;
 }
 

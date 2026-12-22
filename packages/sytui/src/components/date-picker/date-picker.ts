@@ -49,7 +49,6 @@ export interface DatePickerProps<T extends DateValue>
   ref?: Ref<DirectHandle>;
 }
 
-/** Slot context of `DatePicker`. */
 export const DatePickerContext = createSlotContext<DatePickerProps<DateValue>, DirectHandle>();
 
 /** The state of the nearest `DatePicker`, for parts that read more than the contexts give. */

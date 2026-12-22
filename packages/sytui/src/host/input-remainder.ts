@@ -152,7 +152,7 @@ function boundedRemainderByteLength(input: InputRemainder, maxBytes: number): nu
   for (const part of input.parts) {
     const remaining = maxBytes - total;
     if (remaining <= 0) return maxBytes;
-    total = boundedAdd(total, boundedRemainderByteLength(part, remaining));
+    total += boundedRemainderByteLength(part, remaining);
     if (total >= maxBytes) return maxBytes;
   }
   return total;
@@ -276,8 +276,4 @@ function validateMaxBytes(maxBytes: number): void {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 0 || maxBytes > MAX_REMAINDER_BYTES) {
     throw new RangeError(`maxBytes must be between 0 and ${MAX_REMAINDER_BYTES}`);
   }
-}
-
-function boundedAdd(current: number, increment: number): number {
-  return Math.min(Number.MAX_SAFE_INTEGER, current + increment);
 }

@@ -33,7 +33,6 @@ const DEFAULT_MAX_BYTES = 8 * 1024 * 1024;
 const DEFAULT_MAX_ITEMS = 16;
 const DEFAULT_TIMEOUT_MS = 15_000;
 const DEFAULT_PROBE_TIMEOUT_MS = 750;
-const DEFAULT_MAX_FILES = 32;
 
 /** A terminal reply the input parser decoded; the same fields `InputReplyEvent` has. */
 export interface TerminalReply {
@@ -84,7 +83,8 @@ export class ClipboardReader {
   }
 
   async receivePaste(text: string, options: SytuiPasteOptions = {}): Promise<SytuiPasteReceipt> {
-    const paths = parsePastedPaths(text, options.maxFiles ?? DEFAULT_MAX_FILES);
+    // `?? undefined` sends an untyped caller's `null` to the default limit.
+    const paths = parsePastedPaths(text, options.maxFiles ?? undefined);
     const files = await Promise.all(paths.map(pathFile));
     // Ordinary text never asks the terminal, which may prompt the user.
     if (files.length === 0 && text.trim() !== "") {
@@ -149,7 +149,13 @@ export class ClipboardReader {
     }
     const wrap = passthroughFor(environment);
     const supported = await this.#support(wrap, options.probeTimeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS);
-    if (supported !== true) return supported === false ? unsupported() : supported;
+    if (supported !== true) {
+      if (supported !== false) return supported;
+      return failure(
+        "SYTUI_CLIPBOARD_UNSUPPORTED",
+        CLIPBOARD_FAILURES.SYTUI_CLIPBOARD_UNSUPPORTED.message,
+      );
+    }
     const id = `sytui-${(this.#counter += 1).toString(36)}`;
     let request: Uint8Array;
     try {
@@ -225,9 +231,6 @@ export class ClipboardReader {
     return outcome;
   }
 }
-
-const unsupported = (): Failure =>
-  failure("SYTUI_CLIPBOARD_UNSUPPORTED", CLIPBOARD_FAILURES.SYTUI_CLIPBOARD_UNSUPPORTED.message);
 
 async function pathFile(path: string): Promise<SytuiReceivedFile> {
   const local = await stat(path).then(

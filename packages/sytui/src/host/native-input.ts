@@ -90,30 +90,26 @@ export function nativeInputFeedAcknowledgement(
     throw invalid("the artifact returned an invalid input feed acknowledgement", artifactPath);
   }
   const count = value.count;
-  const rawAdmissionId = value.admissionId;
+  const rawAdmissionId = value.admissionId ?? null;
   const admissionId = rawAdmissionId === "" ? null : rawAdmissionId;
   if (
     typeof count !== "number" ||
     !Number.isSafeInteger(count) ||
     count < 0 ||
-    (admissionId !== null && admissionId !== undefined && typeof admissionId !== "string")
+    (admissionId !== null && typeof admissionId !== "string")
   ) {
     throw invalid(
       "the artifact returned malformed input feed acknowledgement fields",
       artifactPath,
     );
   }
-  const normalizedAdmission = Object.freeze({
-    count,
-    admissionId: admissionId === undefined ? null : admissionId,
-  });
-  if (normalizedAdmission.count > 0 && normalizedAdmission.admissionId === null) {
+  if (count > 0 && admissionId === null) {
     throw invalid(
       "the artifact returned an input feed acknowledgement without an admission identifier",
       artifactPath,
     );
   }
-  return normalizedAdmission;
+  return Object.freeze({ count, admissionId });
 }
 
 export function nativeInputDrain(
@@ -315,25 +311,16 @@ export function optionalTarget(
   });
 }
 
-function hitTestTarget(
-  value: unknown,
+function requireNonZeroTarget(
+  target: NativeInputTarget,
   label: string,
   artifactPath: string,
   invalid: NativeInputInvalid,
-): Readonly<{ readonly session: bigint; readonly node: bigint; readonly generation: bigint }> {
-  const target = optionalTarget(value, artifactPath, invalid);
-  if (target === null)
-    throw invalid(`the artifact returned a native hit receipt without ${label}`, artifactPath);
-  const parse = (candidate: string, field: string): bigint => {
-    if (!/^[1-9][0-9]*$/u.test(candidate))
+): void {
+  for (const field of ["session", "node", "generation"] as const) {
+    if (!/^[1-9][0-9]*$/u.test(target[field]))
       throw invalid(`the artifact returned an invalid native hit ${label} ${field}`, artifactPath);
-    return BigInt(candidate);
-  };
-  return {
-    session: parse(target.session, "session"),
-    node: parse(target.node, "node"),
-    generation: parse(target.generation, "generation"),
-  };
+  }
 }
 
 export function canonicalUint64(
@@ -369,48 +356,20 @@ export function nativeHitTestReceipt(
       throw invalid(`the artifact returned an invalid native hit ${key}`, artifactPath);
     return candidate;
   };
-  const sequence = canonicalUint64(requiredField("sequence"), "sequence", artifactPath, invalid);
-  const rawAdmission = value.admissionId;
-  const admissionId =
-    rawAdmission === null || rawAdmission === undefined
-      ? null
-      : typeof rawAdmission === "string"
-        ? canonicalUint64(rawAdmission, "admission id", artifactPath, invalid)
-        : (() => {
-            throw invalid("the artifact returned an invalid native hit admission id", artifactPath);
-          })();
-  const transaction = canonicalUint64(
-    requiredField("transaction"),
-    "transaction",
-    artifactPath,
-    invalid,
-  );
-  const sessionGeneration = canonicalUint64(
-    requiredField("sessionGeneration"),
-    "session generation",
-    artifactPath,
-    invalid,
-  );
-  const sceneRevision = canonicalUint64(
-    requiredField("sceneRevision"),
-    "scene revision",
-    artifactPath,
-    invalid,
-  );
-  const rootEpoch = canonicalUint64(
-    requiredField("rootEpoch"),
-    "root epoch",
-    artifactPath,
-    invalid,
-  );
-  const pointerId = canonicalUint64(
-    requiredField("pointerId"),
-    "pointer id",
-    artifactPath,
-    invalid,
-  );
-  hitTestTarget(target, "target", artifactPath, invalid);
-  hitTestTarget(owner, "owner", artifactPath, invalid);
+  const canonical = (raw: string, label: string): string =>
+    canonicalUint64(raw, label, artifactPath, invalid);
+  const sequence = canonical(requiredField("sequence"), "sequence");
+  const rawAdmission = value.admissionId ?? null;
+  if (rawAdmission !== null && typeof rawAdmission !== "string")
+    throw invalid("the artifact returned an invalid native hit admission id", artifactPath);
+  const admissionId = rawAdmission === null ? null : canonical(rawAdmission, "admission id");
+  const transaction = canonical(requiredField("transaction"), "transaction");
+  const sessionGeneration = canonical(requiredField("sessionGeneration"), "session generation");
+  const sceneRevision = canonical(requiredField("sceneRevision"), "scene revision");
+  const rootEpoch = canonical(requiredField("rootEpoch"), "root epoch");
+  const pointerId = canonical(requiredField("pointerId"), "pointer id");
+  requireNonZeroTarget(target, "target", artifactPath, invalid);
+  requireNonZeroTarget(owner, "owner", artifactPath, invalid);
   const visibleValue = value.visibleRect;
   if (!isRecord(visibleValue))
     throw invalid("the artifact returned an invalid native hit visible rectangle", artifactPath);
@@ -429,12 +388,7 @@ export function nativeHitTestReceipt(
     artifactPath,
     invalid,
   );
-  const paintOrder = requiredNumber(
-    { paintOrder: value.paintOrder },
-    "paintOrder",
-    artifactPath,
-    invalid,
-  );
+  const paintOrder = requiredNumber(value, "paintOrder", artifactPath, invalid);
   const { captured, selectionStartAllowed } = value;
   if (typeof captured !== "boolean" || typeof selectionStartAllowed !== "boolean")
     throw invalid("the artifact returned invalid native hit capture flags", artifactPath);
@@ -446,8 +400,8 @@ export function nativeHitTestReceipt(
     sceneRevision,
     rootEpoch,
     pointerId,
-    target: Object.freeze(target),
-    owner: Object.freeze(owner),
+    target,
+    owner,
     column,
     row,
     visibleRect: Object.freeze(visibleRect),
@@ -477,9 +431,8 @@ export function nativeInputRecord(
   if (hitTestPresence !== undefined && typeof hitTestPresence !== "boolean")
     throw invalid("the artifact returned an invalid native hit-test presence flag", artifactPath);
   const hasHitTestField = Object.hasOwn(raw, "hitTest");
-  // Preserve an explicit native miss. `null` is an authoritative Rust
-  // hit-test result; collapsing it with `undefined` would silently fall back
-  // to the TypeScript hit map and can dispatch through a disabled overlay.
+  // `null` is a native miss. As `undefined` it would fall back to the TypeScript hit map and could
+  // dispatch through a disabled overlay.
   const hitTestValue = raw.hitTest;
   const hitTest = hasHitTestField
     ? nativeHitTestReceipt(hitTestValue, artifactPath, invalid)

@@ -14,7 +14,6 @@ import type { ListItemProps, ListItemRenderValues } from "../shared/list-collect
 import type { ClassNameProp, StyleProp } from "../shared/props-render.ts";
 import { TreeItemContent } from "./tree-item-content.ts";
 
-/** What a tree item's `className`, `style` and content functions receive. */
 export interface TreeItemRenderProps extends ListItemRenderValues {
   /** The item has nested items. */
   hasChildItems: boolean;
@@ -32,7 +31,6 @@ export interface TreeItemProps extends Omit<ListItemProps, "className" | "style"
   hasChildItems?: boolean;
 }
 
-/** Default utilities of the row (theme tokens only; hover, focus and selection shades come from `data-*`). */
 export const TREE_ITEM_CLASS_NAME =
   "flex flex-row items-center gap-2 px-2 rounded-md text-foreground data-[hovered]:bg-muted data-[focus-visible]:underline data-[selected]:bg-accent data-[selected]:text-accent-foreground data-[disabled]:text-muted-foreground data-[dragging]:text-muted-foreground data-[drop-target]:bg-muted data-[drop-target]:underline";
 
@@ -45,7 +43,6 @@ function propOf(element: ReactElement, name: string): unknown {
   return typeof props === "object" && props !== null ? Reflect.get(props, name) : undefined;
 }
 
-/** Whether `element`, a child of a `TreeItem`, brings at least one nested item. */
 function bringsItems(element: ReactElement): boolean {
   if (element.type !== Collection) return true;
   const items = propOf(element, "items");
@@ -84,10 +81,7 @@ function treeItemNode(props: TreeItemProps, context: CollectionContext): Partial
   };
 }
 
-/**
- * One row of a `Tree`: a `TreeItemContent` first, then the items nested below it. The `Tree`
- * renders it, so this element only describes the row (its `id` is the key) and is never mounted.
- */
+/** Describes a row (its `id` is the key) for the `Tree` to render; never mounted. */
 export const TreeItem = defineCollectionItem(function TreeItem(
   _props: TreeItemProps,
 ): ReactElement | null {

@@ -39,10 +39,8 @@ const DIRECT_MODES = Object.freeze({
   mouse: true,
 });
 
-// A multiplexer or SSH session is an active route peer. Mouse (SGR) and bracketed
-// paste are requested by default: a terminal that lacks a private mode ignores
-// its DECSET, so an unanswered or unsupported request is inert. Negative
-// evidence (`capabilities`, `mouseCapture: "passthrough"`) still turns them off.
+// SGR mouse and bracketed paste are requested even through a mux or SSH: a terminal without a
+// private mode ignores its DECSET. `capabilities` or `mouseCapture: "passthrough"` turn them off.
 const MUX_MODES = Object.freeze({
   alternateScreen: true,
   bracketedPaste: true,
@@ -109,15 +107,8 @@ const POSIX_PLATFORMS = new Set<string>([
 ]);
 
 /**
- * Selects the least capable safe profile from injected terminal evidence.
- *
- * A caller must provide a known terminal family and raw-mode capability before
- * a POSIX route is selected. Windows likewise requires an observed ConPTY
- * build. Missing or unsafe evidence falls back to control-free output. A
- * `NO_COLOR` request only annotates the encoder profile; it does not discard a
- * usable interactive route. Multiplexer and SSH hints deliberately select a
- * smaller mode floor: `$TERM` and identity strings do not prove that an
- * intermediate route forwards optional controls.
+ * Selects the least capable safe profile: missing or unsafe evidence means control-free output.
+ * `NO_COLOR` only annotates the encoder profile; it does not discard an interactive route.
  */
 export function selectPlatformProfileFromAdapters(
   input: unknown,
@@ -379,7 +370,6 @@ function parseProfileSelectionInput(value: unknown): ProfileSelectionEvidence | 
       conptyBuild: properties.get("conptyBuild"),
     };
   } catch {
-    // A throwing accessor makes the selection unreadable.
     return null;
   }
 }
@@ -467,7 +457,6 @@ function parseModeCapabilities(value: unknown): PlatformModeCapabilities | null 
     }
     return Object.freeze(parsed);
   } catch {
-    // A throwing accessor makes the capabilities unreadable.
     return null;
   }
 }
@@ -596,9 +585,8 @@ function posixProfile(
   ) {
     return { modes: DIRECT_MODES };
   }
-  // TERM names can provide a conservative mode floor, but they are identity
-  // hints rather than route witnesses. Only an explicit route hint may appear
-  // in the selected topology; this also keeps route:"direct" authoritative.
+  // TERM names give a conservative mode floor but are not route witnesses: only an explicit
+  // route hint appears in the topology, which also keeps route:"direct" authoritative.
   if (inferredRoute === "tmux") return { modes: INFERRED_MUX_MODES };
   if (inferredRoute === "screen") return { modes: SCREEN_MODES };
   if (inferredRoute === "zellij") return { modes: INFERRED_MUX_MODES };

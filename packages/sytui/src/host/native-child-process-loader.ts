@@ -4,10 +4,8 @@ import { loadNativeBinding } from "./native-loader.ts";
 import { NativeLoaderError } from "./native-loader-error.ts";
 
 /**
- * The loaded native artifact's child-process host, or `undefined` when no usable artifact exists
- * for this platform or the artifact predates it. Hosts put the result in
- * `RenderContext.childProcess`; a hosted `TerminalSurface` then fails closed with
- * `ChildProcessUnavailableError` instead of running the child anywhere else.
+ * The native child-process host, or `undefined` without a usable artifact for this platform.
+ * A `TerminalSurface` without one fails with `ChildProcessUnavailableError`.
  */
 export function loadNativeChildProcess(): ChildProcessProvider | undefined {
   try {

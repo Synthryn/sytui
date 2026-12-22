@@ -26,18 +26,15 @@ export interface SytuiSourceSchedulerOptions {
   readonly onDeferredError?: (cause: unknown) => void;
 }
 
-/** Short internal spelling for source transaction consumers. */
 export type SourceTransactionScheduler = SytuiSourceScheduler;
 export type SourceTransaction = SytuiSourceTransaction;
 
-/** Create the one bounded invalidation authority used by source bridges. */
 export function createSourceScheduler(
   options: SytuiSourceSchedulerOptions = {},
 ): SytuiSourceScheduler {
   return new SourceSchedulerRuntime(options);
 }
 
-/** Explicit factory spelling for callers that own a source transaction loop. */
 export const createSourceTransactionScheduler = createSourceScheduler;
 
 class SourceSchedulerRuntime implements SytuiSourceScheduler {

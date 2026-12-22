@@ -46,7 +46,6 @@ interface SourceWithIdle<State> extends FrameSource<State> {
   readonly whenIdle?: () => Promise<void>;
 }
 
-/** Mutable coordination state shared by the native facade domains. */
 export class NativeFacadeRuntime<State> {
   readonly source: SourceWithIdle<State>;
   readonly viewport: { columns: number; rows: number };
@@ -147,8 +146,6 @@ export class NativeFacadeRuntime<State> {
   ) => Promise<NodeTerminalNativeInputResult | void>;
   readonly failureSignal: Promise<never>;
   rejectFailure: ((error: unknown) => void) | null = null;
-  requestBackgroundDrain: () => void = () => undefined;
-  queueRootCommit: (commit: NativeRootCommit) => void = () => undefined;
   disposeNow: () => Promise<void> = () => Promise.resolve();
 
   constructor(options: NativeFacadeBridgeOptions<State>) {

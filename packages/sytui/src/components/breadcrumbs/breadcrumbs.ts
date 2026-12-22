@@ -40,7 +40,6 @@ export interface BreadcrumbsProps<T = object> extends CollectionSourceProps<T> {
   ref?: Ref<DirectHandle>;
 }
 
-/** A trail of steps, wrapping onto further lines; right-to-left mirrors each line. */
 const BREADCRUMBS_CLASS_NAME = "flex flex-row flex-wrap gap-1";
 
 const BREADCRUMB_SEPARATOR_CLASS_NAME = "text-muted-foreground";
@@ -63,7 +62,6 @@ function BreadcrumbItem(props: {
     values,
     defaultClassName: mirrorRow(BREADCRUMB_CLASS_NAME, direction),
   });
-  // The current step is where the user is: its link is marked and cannot be pressed.
   const link = provide(
     LinkContext,
     omitUndefined({
@@ -83,7 +81,12 @@ function BreadcrumbItem(props: {
   );
 }
 
-function BreadcrumbsView<T>(props: BreadcrumbsProps<T>): ReactElement {
+/**
+ * The trail to the current page: static `Breadcrumb`s, or `items` with a function child. The last
+ * step is the current one (`aria-current="page"`, its `Link` cannot be pressed); the others'
+ * links are Tab stops that run `onAction` with the step's key.
+ */
+export function Breadcrumbs<T = object>(props: BreadcrumbsProps<T>): ReactElement {
   const refProp = useRefProp(props);
   const { direction } = useLocale();
   const state = useListCollectionState<T>(props);
@@ -132,13 +135,4 @@ function BreadcrumbsView<T>(props: BreadcrumbsProps<T>): ReactElement {
     }),
     ...steps,
   );
-}
-
-/**
- * The trail to the current page: static `Breadcrumb`s, or `items` with a function child. The last
- * step is the current one (`aria-current="page"`, its `Link` cannot be pressed); the others'
- * links are Tab stops that run `onAction` with the step's key.
- */
-export function Breadcrumbs<T = object>(props: BreadcrumbsProps<T>): ReactElement {
-  return createElement(BreadcrumbsView<T>, props);
 }

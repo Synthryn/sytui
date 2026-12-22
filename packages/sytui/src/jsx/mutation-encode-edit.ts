@@ -1,11 +1,9 @@
 import { NATIVE_WIRE_LIMITS, NATIVE_WIRE_MUTATION_TAGS } from "../spec/index.ts";
 import { SliceMutationError } from "./mutation-slice-error.ts";
 import { encodePropertyValue } from "./mutation-value-slice.ts";
-import { writeHandle } from "./slice-io.ts";
+import { HANDLE_BYTES, writeHandle } from "./slice-io.ts";
 import type { SliceRevision } from "./custom-paint-slice.ts";
 import type { SliceMutation } from "./mutation-slice.ts";
-
-export const HANDLE_BYTES = 24;
 
 const textEncoder = new TextEncoder();
 

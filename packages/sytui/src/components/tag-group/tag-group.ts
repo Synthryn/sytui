@@ -29,10 +29,8 @@ export interface TagGroupProps
   ref?: Ref<DirectHandle>;
 }
 
-/** What a `TagList` reads from its `TagGroup`. */
 export interface TagGroupValue {
   props: TagGroupProps;
-  /** `aria-label`, `aria-labelledby` and `aria-describedby` for the list, from the group's field. */
   naming: Record<string, unknown>;
 }
 
@@ -40,10 +38,6 @@ export const TagGroupContext = createContext<TagGroupValue | null>(null);
 
 const TAG_GROUP_CLASS_NAME = FIELD_STACK;
 
-/**
- * A labelled group of tags: a `Label`, a `TagList` of `Tag`s and an optional description `Text`.
- * It owns the selection and removal settings of its list; the list owns the keyboard.
- */
 export function TagGroup(props: TagGroupProps): ReactElement {
   const refProp = useRefProp(props);
   const group = useFieldGroup({

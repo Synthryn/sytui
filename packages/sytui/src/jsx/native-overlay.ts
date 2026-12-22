@@ -8,7 +8,6 @@ const MAX_NATIVE_OVERLAYS = 65_536;
 const NATIVE_SYNTHETIC_ROOT = (1n << 64n) - 1n;
 const OVERLAY_GAP = 1;
 
-/** Host-neutral explicit overlay placement admitted with a native commit. */
 export interface NativeOverlayDescriptor {
   readonly kind: "retained";
   readonly id: string;
@@ -64,7 +63,6 @@ export interface NativeOverlayGeometryPlacement {
   readonly zIndex: number;
   readonly sourceOrder: number;
   readonly backdrop?: boolean;
-  /** Generation-bound modal scope emitted by the native commit. */
   readonly modalScope?: NativeOverlayGeometryTarget | null;
   readonly visibleChildAnchor?: Readonly<{
     readonly child: NativeOverlayGeometryTarget;
@@ -140,7 +138,7 @@ export interface NativeOverlayPlan {
   readonly retainedNativeNodes: ReadonlySet<string>;
 }
 
-export function resolveNativeElement(request: NativeOverlayRequest): UIElement {
+function resolveNativeElement(request: NativeOverlayRequest): UIElement {
   const element = request.nativeRoot ?? request.element ?? request.rendered?.element;
   if (element === undefined) {
     throw new Error("native overlay planning requires a semantic element and scene");
@@ -253,19 +251,14 @@ function paintOrderedOverlayEntries(
   entries: readonly NativeOverlayEntry[],
   parentBySemantic: ReadonlyMap<string, string | null>,
 ): readonly NativeOverlayEntry[] {
-  const backdrops = entries.filter((entry) => isOverlayBackdrop(entry, root, parentBySemantic));
-  if (backdrops.length === 0) return entries;
-  if (backdrops.length > 1) {
+  const [backdrop, extra] = entries.filter((entry) =>
+    isOverlayBackdrop(entry, root, parentBySemantic),
+  );
+  if (backdrop === undefined) return entries;
+  if (extra !== undefined) {
     throw new Error(`native overlay ${root.node.id} has multiple backdrop entries`);
   }
-  const backdropIdentities = new Set(backdrops.map((entry) => entry.identity));
-  return [
-    ...entries.filter((entry) => entry.identity === root.identity),
-    ...backdrops,
-    ...entries.filter(
-      (entry) => entry.identity !== root.identity && !backdropIdentities.has(entry.identity),
-    ),
-  ];
+  return [root, backdrop, ...entries.filter((entry) => entry !== root && entry !== backdrop)];
 }
 
 function validateStackingEvidence(entries: readonly NativeOverlayEntry[]): void {
@@ -285,11 +278,7 @@ function isOverlayBackdrop(
   root: NativeOverlayEntry,
   parentBySemantic: ReadonlyMap<string, string | null>,
 ): boolean {
-  const stacking = entry.element.props.stacking;
-  if (stacking === undefined || stacking === "content") return false;
-  if (stacking !== "backdrop") {
-    throw new Error(`native overlay ${entry.node.id} has invalid stacking evidence`);
-  }
+  if (entry.element.props.stacking !== "backdrop") return false;
   if (
     entry.identity === root.identity ||
     entry.element.kind === "overlay" ||
@@ -487,6 +476,7 @@ function overlayAnchorPlacement(
   return placement;
 }
 
+// Prefer below the anchor, then flip above, then clamp.
 function overlayOrigin(
   anchor: OverlayOriginPlacement | undefined,
   width: number,
@@ -506,7 +496,7 @@ function overlayOrigin(
         ? below
         : fitsOverlayCoordinate(above, height, rows)
           ? above
-          : below; // Oversized surfaces clamp to the nearest visible origin.
+          : below;
   return Object.freeze({
     x: clampOverlayCoordinate(x, width, columns),
     y: clampOverlayCoordinate(preferredY, height, rows),
@@ -589,7 +579,6 @@ function trailingOverlayOrigin(
     : ownerOrigin + ownerSize - overlaySize - trailing;
 }
 
-/** Prefer the side below the anchor, then flip above before clamping. */
 function fitsOverlayCoordinate(origin: number, size: number, viewport: number): boolean {
   return origin >= 0 && size >= 0 && viewport >= size && origin <= viewport - size;
 }
@@ -603,8 +592,6 @@ function overlayLayer(layer: string): number {
   switch (layer) {
     case "chrome":
       return 0;
-    case "popover":
-      return 1;
     case "modal":
       return 2;
     case "system":
@@ -629,7 +616,7 @@ function boundedCoordinate(value: number): number {
   return value;
 }
 
-/** Replace natural overlay-source placements with the explicit solved entries. */
+/** Swaps the natural placements of overlay sources for the solved ones. */
 export function normalizeNativeOverlayGeometry<T extends NativeOverlayGeometry>(
   source: T,
   plan: NativeOverlayPlan,

@@ -21,19 +21,16 @@ export interface TabsProps extends RenderProps<TabsRenderProps> {
   orientation?: "horizontal" | "vertical";
   /** `"automatic"` (default) selects a tab when it takes focus; `"manual"` selects on Enter, Space or a press. */
   keyboardActivation?: "automatic" | "manual";
-  /** The key of the selected tab (controlled). */
   selectedKey?: Key;
   /** The key of the initially selected tab (uncontrolled); default the first enabled tab. */
   defaultSelectedKey?: Key;
   onSelectionChange?: (key: Key) => void;
-  /** Tabs that cannot be focused or selected. */
   disabledKeys?: Iterable<Key>;
   /** Every tab is disabled: the selection shows but nothing can be chosen. */
   isDisabled?: boolean;
   ref?: Ref<DirectHandle>;
 }
 
-/** What a `TabList` and its `TabPanel`s read from their `Tabs`. */
 export interface TabsValue {
   props: TabsProps;
   orientation: "horizontal" | "vertical";
@@ -51,10 +48,6 @@ const TABS_CLASS_NAMES = {
   vertical: "flex flex-row gap-1",
 } as const;
 
-/**
- * A set of tabs and their panels: a `TabList` of `Tab`s and a `TabPanel` per tab, of which the
- * selected one shows. It owns the selection; the list owns the keyboard.
- */
 export function Tabs(props: TabsProps): ReactElement {
   const refProp = useRefProp(props);
   const orientation = props.orientation ?? "horizontal";

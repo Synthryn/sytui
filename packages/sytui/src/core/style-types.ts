@@ -1,6 +1,5 @@
 import type { LengthValue, OverflowValue, StyleGradient, StyleShadow } from "../spec/index.ts";
-
-const STYLE_ATTRIBUTES = ["bold", "dim", "inverse", "italic", "underline"] as const;
+import type { STYLE_ATTRIBUTES } from "./style-validation-constants.ts";
 
 /** Corner keys in clockwise order from the top-left. */
 export const STYLE_CORNERS = ["topLeft", "topRight", "bottomRight", "bottomLeft"] as const;
@@ -17,27 +16,17 @@ type StyleCornerRadii = Readonly<{
 export type StyleAttribute = (typeof STYLE_ATTRIBUTES)[number];
 type ThemeMode = "adaptive" | "dark" | "light";
 export type ColorDepth = "monochrome" | "ansi16" | "ansi256" | "truecolor";
-/** Bounded values carried by ARIA/data and relationship variant evidence. */
 type StyleVariantAttribute = string | boolean | number;
 type StyleVariantAttributes = Readonly<Record<string, StyleVariantAttribute>>;
 
-/** State and attributes observed on a related group or peer node. */
 interface StyleVariantRelationship {
   readonly state?: Readonly<Record<string, boolean>>;
   readonly aria?: StyleVariantAttributes;
   readonly data?: StyleVariantAttributes;
-  /** Selector witnesses retained by the relationship index. */
   readonly selectors?: readonly string[];
 }
 
-/**
- * The closed, structural part of the Tailwind-like utility vocabulary.
- *
- * Token names and numeric values remain template literals because themes own
- * their names and the runtime boundary enforces the terminal-cell bounds.
- * Keeping the shape here gives editor completion without pretending that a
- * type can validate a caller's custom theme or numeric range.
- */
+// Themes own token names and the runtime bounds numbers, so both stay template literals.
 type StyleBorderUtility =
   | "border"
   | `border-${0 | 1 | 2 | 4 | 8}`
@@ -110,7 +99,6 @@ export type StyleUtilityLeaf<TokenName extends string = string> =
   | "disabled"
   | StyleBorderUtility
   | `fg-${StyleUtilityName<TokenName>}`
-  /** Tailwind-compatible semantic text colour alias. */
   | `text-${StyleUtilityName<TokenName>}`
   | `bg-${StyleUtilityName<TokenName>}`
   | `border-${StyleUtilityName<TokenName>}`;
@@ -239,9 +227,7 @@ interface StylePaintPatch {
   readonly background?: string;
   readonly emphasis?: readonly StyleAttribute[];
   readonly border?: string;
-  /** Uniform terminal-cell border width. */
   readonly borderWidth?: number;
-  /** Physical terminal-cell border widths. */
   readonly borderTopWidth?: number;
   readonly borderRightWidth?: number;
   readonly borderBottomWidth?: number;
@@ -251,11 +237,9 @@ interface StylePaintPatch {
   readonly radius?: number;
   /** Per-corner radius overrides in logical pixels; absent corners keep `radius`. */
   readonly cornerRadii?: StyleCornerRadii;
-  /** Placement-independent linear gradient intent. */
   readonly gradient?: StyleGradient;
-  /** Bounded drop-shadow intent. */
   readonly shadow?: StyleShadow;
-  /** Normalized local opacity in the inclusive range 0..1. */
+  /** 0 through 1. */
   readonly opacity?: number;
 }
 

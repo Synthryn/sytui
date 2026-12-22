@@ -100,8 +100,6 @@ export function spaceFor(color: Color, channel: ColorChannel): ColorSpace | unde
 export const THUMB_GLYPH = "◆";
 export const THUMB_FOCUS_GLYPH = "◈";
 
-/** Cells are 8 px wide and 16 px tall; sizes in `px` utilities and `style` count that way. */
-
 /**
  * `props` for a component whose render props lack the colour: the function forms of `className`,
  * `style` and `children` receive `color` beside the values the component itself computes.

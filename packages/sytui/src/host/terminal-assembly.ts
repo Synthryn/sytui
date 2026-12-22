@@ -36,7 +36,7 @@ import {
   type TerminalDimensions,
   selectPlatformProfile,
 } from "./platform-adapter.ts";
-import { ProbeBroker } from "./probe.ts";
+import { ProbeBroker } from "./probe-broker.ts";
 import { SerializedWriter } from "./writer.ts";
 import { isRecognizedTerminalFamily } from "./platform-selection.ts";
 import { terminfoAddressesCursor } from "./terminfo-cursor.ts";
@@ -63,7 +63,6 @@ import type { ExternalOutputMode, ScreenMode, TerminalScreenOptions } from "./sc
 import type { NativeTerminalObservation } from "./native-public-types.ts";
 import { isRecord } from "../runtime/guards.ts";
 
-/** Public source/facade options retain one explicit session witness. */
 export interface TerminalAppFactoryOptions<State, Root> extends TerminalAppFacadeOptions<
   State,
   Root
@@ -131,7 +130,6 @@ export interface NodeTerminalAppAdvancedAssembly {
   readonly writer: SerializedWriter;
 }
 
-/** Options for the high-level Node entry point. */
 export interface NodeTerminalAppFactoryOptions<State, Root> extends Omit<
   TerminalAppFacadeOptions<State, Root>,
   "host" | "interaction" | "profile"
@@ -551,8 +549,8 @@ function createStandardTerminalBoundary<State, Root>(
 
 function defaultInitialModes(
   selection: PlatformProfileSelection,
-  rawModeEnabled = selection.rawMode,
-  ownedModes = selection.modes,
+  rawModeEnabled: boolean,
+  ownedModes: PlatformProfileSelection["modes"],
 ): readonly TerminalMode[] {
   if (selection.kind === "plain") return [];
   const initialModes: TerminalMode[] = [];
@@ -583,32 +581,22 @@ function seedExplicitCapabilities(
   environment: NodeTerminalEnvironment,
   terminalOwnership: NodeTerminalOutputOwnership,
 ): void {
-  const declared = environment.capabilities;
   if (selection.kind === "plain") return;
-  if (environment.hyperlinks === true) {
+  const observe = (feature: string): void => {
     capabilities.observe({
-      feature: "osc-8",
+      feature,
       state: "observed",
       route: route.routeId,
       routeGeneration: route.routeGeneration,
       source: "environment",
       observedAt: "0",
     });
-  }
-  if (environment.textSizing === true) {
-    capabilities.observe({
-      feature: "text-sizing",
-      state: "observed",
-      route: route.routeId,
-      routeGeneration: route.routeGeneration,
-      source: "environment",
-      observedAt: "0",
-    });
-  }
-  // Native-owned output repaints with the cursor controls the host writer
-  // would use for this same interactive selection; record that basis for
-  // the native route instead of refusing to paint. Declared capabilities
-  // without `cursor` withhold that authority.
+  };
+  if (environment.hyperlinks === true) observe("osc-8");
+  if (environment.textSizing === true) observe("text-sizing");
+  const declared = environment.capabilities;
+  // Native-owned output repaints with the same cursor controls as the host writer, so it gets the
+  // same basis. Declared capabilities without `cursor` withhold it.
   if (
     declared === undefined &&
     terminalOwnership === "native" &&
@@ -616,59 +604,15 @@ function seedExplicitCapabilities(
     environment.outputIsTTY === true &&
     termProvesCursor(environment.term)
   ) {
-    capabilities.observe({
-      feature: "cursor",
-      state: "observed",
-      route: route.routeId,
-      routeGeneration: route.routeGeneration,
-      source: "environment",
-      observedAt: "0",
-    });
+    observe("cursor");
   }
   if (declared === undefined || !capabilityRouteMatches(declared.route, selection.route)) {
     return;
   }
-  if (declared.cursor === true) {
-    // This is explicit, route-scoped environment configuration, not probe evidence.
-    capabilities.observe({
-      feature: "cursor",
-      state: "observed",
-      route: route.routeId,
-      routeGeneration: route.routeGeneration,
-      source: "environment",
-      observedAt: "0",
-    });
-  }
-  if (declared.osc8 === true) {
-    capabilities.observe({
-      feature: "osc-8",
-      state: "observed",
-      route: route.routeId,
-      routeGeneration: route.routeGeneration,
-      source: "environment",
-      observedAt: "0",
-    });
-  }
-  if (declared.textSizing === true) {
-    capabilities.observe({
-      feature: "text-sizing",
-      state: "observed",
-      route: route.routeId,
-      routeGeneration: route.routeGeneration,
-      source: "environment",
-      observedAt: "0",
-    });
-  }
-  if (declared.synchronizedOutput === true) {
-    capabilities.observe({
-      feature: "sync-output",
-      state: "observed",
-      route: route.routeId,
-      routeGeneration: route.routeGeneration,
-      source: "environment",
-      observedAt: "0",
-    });
-  }
+  if (declared.cursor === true) observe("cursor");
+  if (declared.osc8 === true) observe("osc-8");
+  if (declared.textSizing === true) observe("text-sizing");
+  if (declared.synchronizedOutput === true) observe("sync-output");
 }
 
 // An unrecognized TERM is admitted to the interactive route, but only a terminfo entry with

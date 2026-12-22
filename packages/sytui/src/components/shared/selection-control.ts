@@ -16,10 +16,7 @@ import {
 import { selectionScope } from "./selection-scope.ts";
 import { HIT_SLOP } from "./sizing.ts";
 
-/**
- * The default indicator of every selection control. `unicode` is the default; pass
- * `glyphs="ascii"` to a control for terminals whose font lacks the geometric shapes.
- */
+/** `glyphs="ascii"` is for terminals whose font lacks the geometric shapes. */
 export const SELECTION_GLYPHS = Object.freeze({
   unicode: Object.freeze({
     checkboxOff: "□",
@@ -43,7 +40,6 @@ export const SELECTION_GLYPHS = Object.freeze({
 
 export type SelectionGlyphSet = keyof typeof SELECTION_GLYPHS;
 
-/** The handlers and focus options every selection control (Checkbox, Switch, Radio) accepts. */
 export interface SelectionInteractionProps {
   autoFocus?: boolean;
   excludeFromTabOrder?: boolean;
@@ -62,7 +58,6 @@ export interface SelectionInteractionProps {
 }
 
 export interface SelectionControl {
-  /** Focus, press, hover and key props for the host element. */
   hostProps: Record<string, unknown>;
   ref: Ref<DirectHandle> | undefined;
   handle: { readonly current: DirectHandle | null };
@@ -133,7 +128,6 @@ export function useSelectionControl(input: UseSelectionControlInput): SelectionC
   };
 }
 
-/** The props of the root element a selection control renders. */
 interface SelectionRootProps<Values extends RenderValues> extends RenderProps<Values> {
   id?: string | undefined;
   "aria-label"?: string | undefined;
@@ -149,7 +143,6 @@ export interface UseSelectionRootInput<Values extends RenderValues> {
   /** The default glyph element; a `children` function receives it as `defaultChildren`. */
   indicator: ReactNode;
   control: SelectionControl;
-  /** `aria-checked` and other state props of the root. */
   state: Record<string, unknown>;
   /** Tells a `SelectionIndicator` among the children whether the control is selected. */
   isSelected?: boolean;
@@ -163,9 +156,8 @@ function labelContent(children: ReactNode, id: string): ReactElement {
 }
 
 /**
- * Renders the root element: indicator, then the plain `children` as the label (the control is
- * named by it through `aria-labelledby`, so the glyph never joins the accessible name). A
- * `children` function draws everything itself and names the control with `aria-label`.
+ * The control is named by its label through `aria-labelledby`, so the glyph stays out of the name.
+ * A `children` function draws everything and names the control with `aria-label`.
  */
 export function useSelectionRoot<Values extends RenderValues>(
   input: UseSelectionRootInput<Values>,

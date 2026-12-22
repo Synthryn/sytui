@@ -14,20 +14,13 @@ import {
   type SliceCustomPaintSemanticRole,
   validateCustomPaintNode,
 } from "./custom-paint-slice.ts";
-import {
-  ensureAvailable,
-  readI32,
-  readText as readBoundedText,
-  readU8,
-  readU16,
-  readU32,
-} from "./slice-io.ts";
+import { ensureAvailable, readI32, readText, readU8, readU16, readU32 } from "./slice-io.ts";
 
 export function readCustomPaintNode(
   view: DataView,
   offset: number,
 ): { readonly value: SliceCustomPaintNodeValue; readonly offset: number } {
-  const id = readCustomText(view, offset, SLICE_MAX_CUSTOM_PAINT_ID_BYTES);
+  const id = readText(view, offset, SLICE_MAX_CUSTOM_PAINT_ID_BYTES);
   const revision = {
     major: readU16(view, id.offset),
     minor: readU16(view, id.offset + 2),
@@ -41,7 +34,7 @@ export function readCustomPaintNode(
     payload = { kind: "solid", color: color.value };
     cursor = color.offset;
   } else if (payloadTag === 1) {
-    const text = readCustomText(view, cursor, SLICE_MAX_CUSTOM_PAINT_TEXT_BYTES);
+    const text = readText(view, cursor, SLICE_MAX_CUSTOM_PAINT_TEXT_BYTES);
     payload = { kind: "text", text: text.value };
     cursor = text.offset;
   } else if (payloadTag === 2) {
@@ -80,7 +73,7 @@ export function readCustomPaintNode(
   cursor = damage.offset;
   const role = readCustomPaintSemanticRole(view, cursor);
   cursor = role.offset;
-  const label = readCustomText(view, cursor, SLICE_MAX_CUSTOM_PAINT_TEXT_BYTES);
+  const label = readText(view, cursor, SLICE_MAX_CUSTOM_PAINT_TEXT_BYTES);
   cursor = label.offset;
   const semanticValue = readCustomOptionalText(view, cursor, SLICE_MAX_CUSTOM_PAINT_TEXT_BYTES);
   cursor = semanticValue.offset;
@@ -177,7 +170,7 @@ function readCustomFallback(
     };
   }
   if (cellTag === 1) {
-    const text = readCustomText(view, cursor, SLICE_MAX_CUSTOM_PAINT_TEXT_BYTES);
+    const text = readText(view, cursor, SLICE_MAX_CUSTOM_PAINT_TEXT_BYTES);
     const foreground = readCustomColor(view, text.offset);
     const background = readCustomColor(view, foreground.offset);
     return {
@@ -203,16 +196,8 @@ function readCustomOptionalText(
 ): { readonly value: string | null; readonly offset: number } {
   const present = readU8(view, offset);
   if (present === 0) return { value: null, offset: offset + 1 };
-  if (present === 1) return readCustomText(view, offset + 1, maximum);
+  if (present === 1) return readText(view, offset + 1, maximum);
   throw new SliceMutationError("invalid-operation", "custom paint text presence is invalid");
-}
-
-function readCustomText(
-  view: DataView,
-  offset: number,
-  maximum: number,
-): { readonly value: string; readonly offset: number } {
-  return readBoundedText(view, offset, maximum);
 }
 
 function readCustomColor(

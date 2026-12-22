@@ -131,7 +131,6 @@ export class NativeSliceScheduler {
     return this.#lifecycle.waitForIdle();
   }
 
-  /** Dispose the native session and cancel future wake work. */
   dispose(): void {
     this.#lifecycle.dispose();
   }

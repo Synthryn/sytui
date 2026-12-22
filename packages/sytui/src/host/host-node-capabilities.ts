@@ -27,11 +27,10 @@ import {
 import type { TerminalPresentationWriter } from "./render-publication-private.ts";
 import type { CapabilityLedgerSnapshot } from "./capability.ts";
 import type { PlatformAdapterAccepted } from "./platform-adapter.ts";
-import type { ProbeBrokerSnapshot } from "./probe.ts";
+import type { ProbeBrokerSnapshot } from "./probe-contracts.ts";
 import type { SessionOutputReceipt, TerminalSessionSnapshot } from "./session.ts";
 import { teardownIssue } from "./host-node-teardown.ts";
 
-/** Owns native input/output capability wiring for the host facade. */
 export class NodeTerminalHostCapabilities {
   readonly #runtime: NodeTerminalHostRuntime;
 
@@ -120,20 +119,10 @@ export class NodeTerminalHostCapabilities {
   attachNativeInputIngress(ingress: NodeTerminalNativeInputIngress): () => void {
     const runtime = this.#runtime;
     if (runtime.state !== "new" && runtime.state !== "opening" && runtime.state !== "active") {
-      throw new NodeTerminalHostError(
-        "SYTUI_HOST_INVALID_STATE",
-        "a host before terminal teardown",
-        runtime.state,
-        "attach native input before closing the terminal host",
-      );
+      throw new NodeTerminalHostError("SYTUI_HOST_INVALID_STATE");
     }
     if (runtime.nativeInputIngress !== null) {
-      throw new NodeTerminalHostError(
-        "SYTUI_HOST_INVALID_STATE",
-        "a host without another native input ingress",
-        "native input ingress is already attached",
-        "release the existing native input ingress before attaching another",
-      );
+      throw new NodeTerminalHostError("SYTUI_HOST_INVALID_STATE");
     }
     runtime.nativeInputIngress = ingress;
     const token = Object.freeze({});
@@ -191,12 +180,7 @@ export class NodeTerminalHostCapabilities {
   enableNativeOutputAuthority(): void {
     const runtime = this.#runtime;
     if (runtime.state !== "new") {
-      throw new NodeTerminalHostError(
-        "SYTUI_HOST_INVALID_STATE",
-        "a new host before native output authority is enabled",
-        runtime.state,
-        "enable native output authority before opening the terminal host",
-      );
+      throw new NodeTerminalHostError("SYTUI_HOST_INVALID_STATE");
     }
     runtime.nativeOutputAuthoritative = true;
   }
@@ -204,28 +188,13 @@ export class NodeTerminalHostCapabilities {
   attachNativeOutputAuthority(starter: () => void | Promise<void>): () => void {
     const runtime = this.#runtime;
     if (runtime.state !== "new") {
-      throw new NodeTerminalHostError(
-        "SYTUI_HOST_INVALID_STATE",
-        "a new host before native output authority is attached",
-        runtime.state,
-        "attach native output authority before opening the terminal host",
-      );
+      throw new NodeTerminalHostError("SYTUI_HOST_INVALID_STATE");
     }
     if (!runtime.nativeOutputAuthoritative) {
-      throw new NodeTerminalHostError(
-        "SYTUI_HOST_INVALID_STATE",
-        "a host with native output authority enabled",
-        "native output authority is not enabled",
-        "enable native output authority before attaching its native bridge",
-      );
+      throw new NodeTerminalHostError("SYTUI_HOST_INVALID_STATE");
     }
     if (runtime.nativeOutputAuthorityStarter !== null) {
-      throw new NodeTerminalHostError(
-        "SYTUI_HOST_INVALID_STATE",
-        "a host without another native output authority",
-        "native output authority is already attached",
-        "release the existing native output authority before attaching another",
-      );
+      throw new NodeTerminalHostError("SYTUI_HOST_INVALID_STATE");
     }
     runtime.nativeOutputAuthorityStarter = starter;
     let active = true;
@@ -287,12 +256,7 @@ export class NodeTerminalHostCapabilities {
     const runtime = this.#runtime;
     assertActiveHost(runtime.state);
     if (!this.nativeOutputAuthorityAttached) {
-      throw new NodeTerminalHostError(
-        "SYTUI_HOST_TRANSACTION_INVALID",
-        "an attached native output authority",
-        "native-only render has no attached native output authority",
-        "attach a native output bridge before writing a native-only render",
-      );
+      throw new NodeTerminalHostError("SYTUI_HOST_TRANSACTION_INVALID");
     }
     const operation = runtime.writeTail.then(() =>
       this.finishNativeSuppressedWrite(transaction, true),
@@ -313,12 +277,7 @@ export class NodeTerminalHostCapabilities {
     const runtime = this.#runtime;
     assertActiveHost(runtime.state);
     if (runtime.nativeOutputAuthoritative && watermark === undefined) {
-      const error = new NodeTerminalHostError(
-        "SYTUI_HOST_TRANSACTION_INVALID",
-        "native output with an applied frame and root epoch watermark",
-        "native output was submitted without its frame/root receipt",
-        "drain a commit-framed native output record and forward its complete watermark",
-      );
+      const error = new NodeTerminalHostError("SYTUI_HOST_TRANSACTION_INVALID");
       runtime.nativeOutputBarriers.rejectAll(error);
       throw error;
     }

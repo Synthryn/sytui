@@ -8,6 +8,7 @@ import {
   requiredNonEmptyString,
   requiredWidth,
   validateNativeMetadata,
+  type NativeCustomSurfaceRecord,
 } from "./native-custom-surface-validation.ts";
 
 const MAX_CUSTOM_SURFACE_DIMENSION = 32_768;
@@ -17,10 +18,6 @@ interface TextBudget {
   metadataBytes: number;
   textBytes: number;
   textUnits: number;
-}
-
-interface NativeCustomSurfaceRecord {
-  readonly [key: string]: unknown;
 }
 
 interface NativeVisualSpan {
@@ -131,19 +128,11 @@ function validateNativeOutputMetadata(
   if (typeof frameHash !== "string" || !/^(0|[1-9][0-9]*)$/u.test(frameHash)) {
     throw invalidArtifact("native custom surface frame hash is not canonical", artifactPath);
   }
-  try {
-    if (BigInt(frameHash) > (1n << 64n) - 1n)
-      throw invalidArtifact("native custom surface frame hash is out of range", artifactPath);
-  } catch (cause: unknown) {
-    if (cause instanceof Error && cause.message.includes("SYTUI_NATIVE_ARTIFACT_INVALID"))
-      throw cause;
-    throw invalidArtifact("native custom surface frame hash is not canonical", artifactPath);
-  }
-  if (typeof profile !== "string")
-    throw invalidArtifact("native custom surface profile is not a string", artifactPath);
-  addMetadataBudget(budget, profile);
+  if (BigInt(frameHash) > (1n << 64n) - 1n)
+    throw invalidArtifact("native custom surface frame hash is out of range", artifactPath);
+  addMetadataBudget(budget, request.profile);
   addMetadataBudget(budget, frameHash);
-  return { frameHash, profile };
+  return { frameHash, profile: request.profile };
 }
 
 function validateNativeOutputEvidence(
@@ -229,18 +218,9 @@ function validateNativeOutputEvidence(
       );
     }
   }
-  addTextBudget(
-    validatedOutput.budget,
-    metadata.profile,
-    TEXT_ENCODER.encode(metadata.profile).byteLength,
-  );
-  addTextBudget(
-    validatedOutput.budget,
-    metadata.frameHash,
-    TEXT_ENCODER.encode(metadata.frameHash).byteLength,
-  );
-  for (const span of evidence)
-    addTextBudget(validatedOutput.budget, span.text, TEXT_ENCODER.encode(span.text).byteLength);
+  addText(validatedOutput.budget, metadata.profile);
+  addText(validatedOutput.budget, metadata.frameHash);
+  for (const span of evidence) addText(validatedOutput.budget, span.text);
   if (
     validatedOutput.budget.textUnits > request.limits.maxTextUnits ||
     validatedOutput.budget.textBytes > request.limits.maxTextBytes
@@ -277,7 +257,7 @@ function validateNativeOutputEntries(
     invalidArtifact,
   );
   validateNativeOutputEntryList(runs, true, request, budget, visual, artifactPath, invalidArtifact);
-  validateVisualSpans(visual, request, artifactPath, invalidArtifact);
+  validateVisualSpans(visual, artifactPath, invalidArtifact);
   if (
     budget.textUnits > request.limits.maxTextUnits ||
     budget.textBytes > request.limits.maxTextBytes
@@ -306,18 +286,9 @@ function validateNativeOutputEntryList(
       artifactPath,
       invalidArtifact,
     );
-    const visual = validateNativeOutputEntry(
-      entry,
-      isRun,
-      request,
-      artifactPath,
-      invalidArtifact,
-      (units, bytes) => {
-        addTextBudgetValues(budget, units, bytes);
-      },
-      (value) => addMetadataBudget(budget, value),
+    output.push(
+      validateNativeOutputEntry(entry, isRun, request, budget, artifactPath, invalidArtifact),
     );
-    output.push(visual);
   }
 }
 
@@ -325,10 +296,9 @@ function validateNativeOutputEntry(
   entry: NativeCustomSurfaceRecord,
   isRun: boolean,
   request: NativeCustomSurfaceRenderRequest,
+  budget: TextBudget,
   artifactPath: string,
   invalidArtifact: (message: string, artifactPath: string) => Error,
-  addText: (units: number, bytes: number) => void,
-  addMetadata: (value: string) => void,
 ): NativeVisualSpan {
   const text = requiredNonEmptyString(
     nativeDataProperty(entry, "text", artifactPath, invalidArtifact),
@@ -363,37 +333,24 @@ function validateNativeOutputEntry(
     artifactPath,
     invalidArtifact,
   );
-  addText(text.length, TEXT_ENCODER.encode(text).byteLength);
-  validateNativeMetadata(entry, artifactPath, invalidArtifact, addMetadata);
+  addText(budget, text);
+  validateNativeMetadata(entry, artifactPath, invalidArtifact, (value) =>
+    addMetadataBudget(budget, value),
+  );
   return { column, row, text, width };
 }
 
-function addTextBudget(budget: TextBudget, text: string, bytes: number): void {
-  addTextBudgetValues(budget, text.length, bytes);
-}
-
-function addTextBudgetValues(budget: TextBudget, units: number, bytes: number): void {
-  budget.textUnits =
-    budget.textUnits > Number.MAX_SAFE_INTEGER - units
-      ? Number.MAX_SAFE_INTEGER
-      : budget.textUnits + units;
-  budget.textBytes =
-    budget.textBytes > Number.MAX_SAFE_INTEGER - bytes
-      ? Number.MAX_SAFE_INTEGER
-      : budget.textBytes + bytes;
+function addText(budget: TextBudget, text: string): void {
+  budget.textUnits += text.length;
+  budget.textBytes += TEXT_ENCODER.encode(text).byteLength;
 }
 
 function addMetadataBudget(budget: TextBudget, value: string): void {
-  const bytes = TEXT_ENCODER.encode(value).byteLength;
-  budget.metadataBytes =
-    budget.metadataBytes > Number.MAX_SAFE_INTEGER - bytes
-      ? Number.MAX_SAFE_INTEGER
-      : budget.metadataBytes + bytes;
+  budget.metadataBytes += TEXT_ENCODER.encode(value).byteLength;
 }
 
 function validateVisualSpans(
   spans: readonly NativeVisualSpan[],
-  request: NativeCustomSurfaceRenderRequest,
   artifactPath: string,
   invalidArtifact: (message: string, artifactPath: string) => Error,
 ): void {
@@ -402,7 +359,6 @@ function validateVisualSpans(
   );
   let previous: NativeVisualSpan | undefined;
   for (const span of ordered) {
-    validateVisible(span, request, "native custom surface output", artifactPath, invalidArtifact);
     if (previous !== undefined && previous.row === span.row) {
       const previousEnd = previous.column + previous.width;
       if (span.column < previousEnd) {

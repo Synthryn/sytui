@@ -23,8 +23,7 @@ export interface ThemeScopeContextValue {
   /** Native scope identity; stable for the lifetime of the provider instance. */
   readonly scopeId: number;
   /**
-   * Replace the provider's imperative override layer (`null` clears it). The
-   * override wins over the `variables` prop and updates values in place.
+   * Set values that win over the `theme` prop, applied to the same scope. `null` clears them.
    */
   readonly setTheme: (variables: ThemeVariables | null) => void;
 }
@@ -38,7 +37,6 @@ const ROOT_CONTEXT: ThemeScopeContextValue = Object.freeze({
 
 const ThemeScopeContext = createContext<ThemeScopeContextValue>(ROOT_CONTEXT);
 
-/** The native session's scope host, supplied once near the root by the integrator. */
 export const ThemeScopeHostContext = createContext<ThemeScopeHost | null>(null);
 
 /** The nearest provider's scope identity and update path (root scope 0 outside any provider). */
@@ -92,9 +90,8 @@ function ScopeRelease({ host, scopeId }: Pick<ScopeEffectProps, "host" | "scopeI
 }
 
 /**
- * Declares a native theme scope. The scope identity is allocated once per
- * mounted provider; changing `theme` (or calling `setTheme`) re-applies the
- * values to the same scope and never remounts children.
+ * Declares a native theme scope. Changing `theme` or calling `setTheme` updates the same scope
+ * without remounting children.
  */
 export function ThemeProvider({
   theme,

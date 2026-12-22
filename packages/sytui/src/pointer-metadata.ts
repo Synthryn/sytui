@@ -2,19 +2,14 @@ import type {
   SytuiCommandInvocation,
   SytuiInputMouseEvent,
   SytuiInputPointerEvent,
-  SytuiPointerMetadata,
 } from "./public-types.ts";
 import { pointerAxis } from "./core/interaction-pointer-metadata.ts";
 
-/** Reduce an aggregated command delta for the controller's one-step mouse shape. */
 export function pointerSign(value: number): -1 | 0 | 1 {
   return value < 0 ? -1 : value > 0 ? 1 : 0;
 }
 
-/**
- * Fill the lossless wheel fields before a public mouse callback sees a host
- * event. Legacy host events only carry `delta`; it is the vertical delta.
- */
+/** Legacy host wheel events only carry `delta`, which is the vertical delta. */
 export function normalizePublicMouseEvent(event: SytuiInputMouseEvent): SytuiInputPointerEvent {
   const pointer = {
     ...event,
@@ -35,21 +30,16 @@ export function normalizePublicMouseEvent(event: SytuiInputMouseEvent): SytuiInp
   });
 }
 
-/** Add the derived wheel axis to an internal command before public callbacks. */
 export function normalizePublicCommandInvocation(
   invocation: SytuiCommandInvocation,
 ): SytuiCommandInvocation {
   const pointer = invocation.pointer;
-  if (pointer === undefined || pointer.phase !== "wheel") return invocation;
-  const normalized = normalizePointer(pointer);
-  return Object.freeze({ ...invocation, pointer: normalized });
-}
-
-function normalizePointer(pointer: SytuiPointerMetadata): SytuiPointerMetadata {
+  if (pointer?.phase !== "wheel") return invocation;
   return Object.freeze({
-    ...pointer,
-    ...(pointer.phase === "wheel"
-      ? { axis: pointerAxis(pointer.deltaColumn, pointer.deltaRow) }
-      : {}),
+    ...invocation,
+    pointer: Object.freeze({
+      ...pointer,
+      axis: pointerAxis(pointer.deltaColumn, pointer.deltaRow),
+    }),
   });
 }

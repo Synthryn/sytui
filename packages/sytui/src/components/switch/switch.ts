@@ -46,11 +46,9 @@ export interface SwitchProps extends SelectionInteractionProps, RenderProps<Swit
 
 export const SwitchContext = createSlotContext<SwitchProps, DirectHandle>();
 
-/** Default utilities (theme tokens only). */
 const SWITCH_CLASS_NAME =
   "flex flex-row gap-1 text-foreground data-[focus-visible]:underline data-[disabled]:text-muted-foreground";
 
-/** A setting that is on or off and takes effect at once; Space or a click flips it. */
 export function Switch(props: SwitchProps): ReactElement {
   const [merged, ref] = useContextProps(props, SwitchContext);
   const isDisabled = merged.isDisabled === true;

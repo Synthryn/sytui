@@ -193,7 +193,6 @@ type StylePropertySupport =
   | Readonly<{ readonly kind: "accepted" }>
   | Readonly<{ readonly kind: "unsupported"; readonly reason: string }>;
 
-/** One extension-owned property declaration. */
 interface StylePropertyRegistration {
   readonly id: number;
   readonly namespace?: string;
@@ -217,20 +216,13 @@ export interface StyleExtensionRange {
   readonly end: number;
 }
 
-/**
- * A property identity accepted by native admission.
- *
- * The object forms reject two defined identities while preserving JavaScript's
- * optional-field semantics: an explicit `undefined` field is absent at the
- * native boundary, just like an omitted field.
- */
+/** An explicit `undefined` id or name counts as absent at the native boundary. */
 export type StylePropertyReference =
   | number
   | string
   | Readonly<{ readonly id: number; readonly name?: undefined }>
   | Readonly<{ readonly id?: undefined; readonly name: string }>;
 
-/** One utility name/pattern admitted by the native extension registry. */
 interface StyleUtilityRegistration {
   readonly name: string;
   readonly property?: StylePropertyReference;
@@ -250,14 +242,12 @@ export type StyleVariantSource =
   | Readonly<{ readonly kind: "capability"; readonly capability: StyleRegistryCapability }>
   | Readonly<{ readonly kind: "selector"; readonly selector: string }>;
 
-/** One declarative predicate prefix admitted by the native registry. */
 interface StyleVariantRegistration {
   readonly name?: string;
   readonly prefix?: string;
   readonly source: StyleVariantSource;
 }
 
-/** A complete or incremental native registry admission request. */
 export interface StyleRegistryRegistrationInput {
   readonly namespace?: string;
   readonly revision?: string;
@@ -291,7 +281,6 @@ export interface StylePropertyMetadata {
   readonly supportReason: string | null;
 }
 
-/** Normalized property metadata retains the same one-defined-identity shape. */
 export type StylePropertyReferenceMetadata =
   | Readonly<{ readonly id: number; readonly name?: undefined }>
   | Readonly<{ readonly id?: undefined; readonly name: string }>;
@@ -348,7 +337,6 @@ export interface StyleRegistryOptions {
   readonly extensionRevision?: string;
 }
 
-/** Narrow adapter implemented by the private Node-API host bridge. */
 export interface StyleRegistryNativeRegistryAdapter {
   readonly register: (registration: StyleRegistryRegistrationInput) => unknown;
 }
@@ -359,7 +347,6 @@ export interface StyleRegistry {
   ) => ContractResult<StyleRegistrySnapshot>;
 }
 
-/** Adapt the private native registry into an immutable typed core facade. */
 export function createStyleRegistry(
   adapter: StyleRegistryNativeRegistryAdapter,
   options: StyleRegistryOptions = {},
@@ -396,47 +383,31 @@ function nativeRegistrationInput(
     readonly extensionRevision: string;
   }>,
 ): StyleRegistryRegistrationInput {
-  if (input === null || typeof input !== "object" || Array.isArray(input)) {
-    throw new TypeError("style registry registration must be an object");
-  }
-  const registration: StyleRegistryRegistrationInput = input;
-  const namespace = registration.namespace ?? defaults.namespace;
-  const properties = registration.properties ?? registration.entries;
+  const namespace = input.namespace ?? defaults.namespace;
+  const properties = input.properties ?? input.entries;
   const normalizedProperties = properties?.map((property) =>
     nativePropertyInput(property, namespace),
   );
   const singularProperty =
-    registration.property === undefined || registration.property === null
-      ? undefined
-      : nativePropertyInput(registration.property, namespace);
-  const ranges = registration.extensionRanges ?? registration.ranges;
+    input.property === undefined ? undefined : nativePropertyInput(input.property, namespace);
+  const ranges = input.extensionRanges ?? input.ranges;
   const normalizedRanges = ranges?.map((range) => ({
     ...range,
     ...(range.namespace === undefined ? { namespace } : {}),
   }));
   return freeze({
-    ...(registration.namespace === undefined
-      ? { namespace }
-      : { namespace: registration.namespace }),
-    ...(registration.revision === undefined
-      ? { revision: defaults.revision }
-      : { revision: registration.revision }),
-    ...(registration.extensionRevision === undefined
-      ? { extensionRevision: defaults.extensionRevision }
-      : { extensionRevision: registration.extensionRevision }),
+    namespace,
+    revision: input.revision ?? defaults.revision,
+    extensionRevision: input.extensionRevision ?? defaults.extensionRevision,
     ...(normalizedRanges === undefined ? {} : { extensionRanges: freeze(normalizedRanges) }),
     ...(normalizedProperties === undefined ? {} : { properties: freeze(normalizedProperties) }),
-    ...(registration.utilities === undefined
+    ...(input.utilities === undefined
       ? {}
-      : { utilities: freeze(registration.utilities.map(cloneUtility)) }),
-    ...(registration.variants === undefined ? {} : { variants: registration.variants }),
+      : { utilities: freeze(input.utilities.map(cloneUtility)) }),
+    ...(input.variants === undefined ? {} : { variants: input.variants }),
     ...(singularProperty === undefined ? {} : { property: singularProperty }),
-    ...(registration.utility === undefined || registration.utility === null
-      ? {}
-      : { utility: cloneUtility(registration.utility) }),
-    ...(registration.variant === undefined || registration.variant === null
-      ? {}
-      : { variant: registration.variant }),
+    ...(input.utility === undefined ? {} : { utility: cloneUtility(input.utility) }),
+    ...(input.variant === undefined ? {} : { variant: input.variant }),
   });
 }
 
@@ -444,7 +415,7 @@ function nativePropertyInput(
   property: StylePropertyRegistration,
   namespace: string,
 ): StylePropertyRegistration {
-  if (!isRecord(property) || Array.isArray(property)) {
+  if (!isRecord(property)) {
     throw new TypeError("style registry property must be an object");
   }
   if (!isRecord(property.valueType) || !isRecord(property.initialValue)) {
@@ -453,22 +424,13 @@ function nativePropertyInput(
   if (property.valueType.kind === "enum" && !Array.isArray(property.valueType.values)) {
     throw new TypeError("style registry enum vocabulary must be an array");
   }
-  return freeze({
-    ...property,
-    ...(property.namespace === undefined ? { namespace } : {}),
-    valueType: property.valueType,
-    initialValue: property.initialValue,
-  });
+  return freeze({ ...property, ...(property.namespace === undefined ? { namespace } : {}) });
 }
 
 function cloneUtility(utility: StyleUtilityRegistration): StyleUtilityRegistration {
-  if (!isRecord(utility) || Array.isArray(utility)) {
+  if (!isRecord(utility)) {
     throw new TypeError("style registry utility must be an object");
   }
   const value = utility.value ?? utility.fixedValue;
-  return freeze({
-    ...utility,
-    ...(value === undefined ? {} : { value }),
-    ...(utility.values === undefined ? {} : { values: utility.values }),
-  });
+  return freeze({ ...utility, ...(value === undefined ? {} : { value }) });
 }

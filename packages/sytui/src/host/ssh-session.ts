@@ -9,14 +9,7 @@ import {
   snapshotSshRemoteSession,
   type SshRemoteSessionContext,
 } from "./ssh-session-construction.ts";
-import {
-  feedSshInput,
-  flushSshWriter,
-  observeSshCapability,
-  resizeSshSession,
-  sendSshOutput,
-  writeSshStream,
-} from "./ssh-session-io.ts";
+import { feedSshInput, resizeSshSession, sendSshOutput, writeSshStream } from "./ssh-session-io.ts";
 import { openSshSession, subscribeToSshSession } from "./ssh-session-lifecycle.ts";
 import { closeSshSession, recordSshFailure, whenSshSessionClosed } from "./ssh-session-shutdown.ts";
 import type {
@@ -38,16 +31,14 @@ import type { SerializedWriter, WriterSnapshot } from "./writer.ts";
 export { SshRemoteSessionError } from "./ssh-session-validation.ts";
 
 /**
- * Bridges a caller-owned SSH-like duplex channel to the existing terminal
- * parser/session. It is deliberately not an SSH client: authentication,
- * process launch, channel ownership, and PTY creation remain with the caller.
+ * Bridges a caller-owned SSH-like duplex channel to a terminal session. It is not an SSH client:
+ * authentication, process launch, channel ownership and PTY creation stay with the caller.
  */
 export class SshRemoteSession {
   readonly #context: SshRemoteSessionContext;
 
   constructor(options: SshRemoteSessionOptions) {
-    let context!: SshRemoteSessionContext;
-    context = createSshRemoteSessionContext(
+    const context: SshRemoteSessionContext = createSshRemoteSessionContext(
       options,
       {
         write: (bytes, offset) => writeSshStream(context, bytes, offset),
@@ -98,10 +89,7 @@ export class SshRemoteSession {
     return openSshSession(this.#context);
   }
 
-  /**
-   * Feed a deterministic chunk directly. A mismatched generation is consumed
-   * as quarantine metadata and never reaches the parser.
-   */
+  /** A mismatched generation is counted as quarantined and never reaches the parser. */
   feedInput(
     input: Uint8Array | string,
     options: SshRemoteSessionFeedOptions = {},
@@ -109,13 +97,12 @@ export class SshRemoteSession {
     return feedSshInput(this.#context, input, options);
   }
 
-  /** Forward an output transaction through this session's caller-owned stream. */
   send(output: SshRemoteSessionOutput): Promise<SessionOutputReceipt> {
     return sendSshOutput(this.#context, output);
   }
 
   flushWriter(): Promise<WriterSnapshot> {
-    return flushSshWriter(this.#context);
+    return this.#context.session.flushWriter();
   }
 
   resize(
@@ -127,7 +114,7 @@ export class SshRemoteSession {
   }
 
   observeCapability(observation: CapabilityObservation): CapabilityObservationReceipt {
-    return observeSshCapability(this.#context, observation);
+    return this.#context.capabilityView.observe(observation);
   }
 
   disconnect(

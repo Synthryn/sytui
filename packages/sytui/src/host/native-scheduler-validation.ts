@@ -12,6 +12,7 @@ import type { SemanticEventBatch } from "./event-decoder.ts";
 import { isNativeUint8Array } from "../runtime/native-safe.ts";
 import type {
   NativeSliceCommitRecovery,
+  NativeSliceCommitRecoveryEnvelope,
   NativeSliceCommitSubmission,
 } from "./native-scheduler-types.ts";
 
@@ -136,10 +137,9 @@ function isNativeSliceCommitSubmission(value: unknown): value is NativeSliceComm
   }
 }
 
-function isNativeSliceRecoveryEnvelope(value: NativeSliceCommitRecovery): value is Readonly<{
-  readonly submission: NativeSliceCommitSubmission;
-  readonly recoveryFor: string;
-}> {
+function isNativeSliceRecoveryEnvelope(
+  value: NativeSliceCommitRecovery,
+): value is NativeSliceCommitRecoveryEnvelope {
   try {
     return (
       typeof value === "object" &&
@@ -168,7 +168,7 @@ export function isFullFrameSubmission(submission: NativeSliceCommitSubmission): 
 export function normalizeNativeSliceRecovery(
   recovery: NativeSliceCommitRecovery,
   transaction: string | null,
-): Readonly<{ readonly submission: NativeSliceCommitSubmission; readonly recoveryFor: string }> {
+): NativeSliceCommitRecoveryEnvelope {
   if (isNativeSliceRecoveryEnvelope(recovery)) {
     if (transaction === null || recovery.recoveryFor !== transaction) {
       throw new Error("native recovery submission is linked to a different transaction");

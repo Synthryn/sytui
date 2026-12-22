@@ -14,11 +14,6 @@ interface LifecycleRegistration {
   readonly nodes: Set<string>;
 }
 
-/**
- * Retains opaque element hooks at the host boundary. Scene props remain
- * terminal-safe; this registry owns subscription retirement and dispatch
- * admission for the current artifact publication.
- */
 export class InputInteractionElementLifecycle {
   readonly #onInvalidate: (() => void) | undefined;
   readonly #registrations = new Map<InputInteractionLifecycleMetadata, LifecycleRegistration>();
@@ -80,7 +75,7 @@ export class InputInteractionElementLifecycle {
     const failures: unknown[] = [];
     for (const registration of removed) {
       this.#registrations.delete(registration.metadata);
-      this.#releaseRegistration(registration, true, failures);
+      this.#releaseRegistration(registration, failures);
     }
     if (failures.length > 0) return failure(lifecycleError("dispose", String(failures.length)));
     return success(true);
@@ -122,14 +117,13 @@ export class InputInteractionElementLifecycle {
     return this.#transition(previous, next, "onPointerLeave", "onPointerEnter", authorize);
   }
 
-  /** Retire all current subscriptions and callbacks before host teardown. */
   dispose(): unknown[] {
     if (this.#disposed) return [];
     this.#disposed = true;
     this.#metadataByNode.clear();
     const failures: unknown[] = [];
     for (const registration of this.#registrations.values()) {
-      this.#releaseRegistration(registration, true, failures);
+      this.#releaseRegistration(registration, failures);
     }
     this.#registrations.clear();
     return failures;
@@ -168,17 +162,12 @@ export class InputInteractionElementLifecycle {
     return { metadata, nodes: new Set<string>(), unsubscribe };
   }
 
-  #releaseRegistration(
-    registration: LifecycleRegistration,
-    dispose: boolean,
-    failures: unknown[] = [],
-  ): void {
+  #releaseRegistration(registration: LifecycleRegistration, failures: unknown[]): void {
     try {
       registration.unsubscribe?.call(registration.metadata);
     } catch (cause: unknown) {
       failures.push(cause);
     }
-    if (!dispose) return;
     try {
       registration.metadata.dispose?.call(registration.metadata);
     } catch (cause: unknown) {
@@ -186,15 +175,13 @@ export class InputInteractionElementLifecycle {
     }
   }
 
-  #retireAll(): readonly unknown[] {
+  #retireAll(): void {
     this.#metadataByNode.clear();
     const registrations = [...this.#registrations.values()];
     this.#registrations.clear();
-    const failures: unknown[] = [];
     for (const registration of registrations) {
-      this.#releaseRegistration(registration, true, failures);
+      this.#releaseRegistration(registration, []);
     }
-    return Object.freeze(failures);
   }
 
   #transition(

@@ -1,7 +1,6 @@
 import type { Collection, Key, Node } from "react-stately";
 import { ListLayout } from "../shared/virtualizer/index.ts";
 
-/** The rows of a tree collection in order: every node whose ancestors are all expanded. */
 export function visibleNodes<T>(collection: Collection<Node<T>>): Node<T>[] {
   const out: Node<T>[] = [];
   for (let key = collection.getFirstKey(); key !== null; key = collection.getKeyAfter(key)) {
@@ -11,26 +10,19 @@ export function visibleNodes<T>(collection: Collection<Node<T>>): Node<T>[] {
   return out;
 }
 
-/**
- * The layout of a tree under a `Virtualizer`: one row per visible node. A tree collection's own
- * iteration yields only the roots, so `ListLayout` alone would window just those.
- */
+/** A tree collection's own iteration yields only the roots, so `ListLayout` would window just those. */
 export class TreeLayout extends ListLayout {
   protected override rows<T>(collection: Collection<Node<T>>): readonly Node<T>[] {
     return visibleNodes(collection);
   }
 }
 
-/** What `aria-posinset` and `aria-setsize` say of a visible node. */
 export interface TreePosition {
   readonly posInSet: number;
   readonly setSize: number;
 }
 
-/**
- * The position of every visible node among its siblings, in one pass over the rows. A tree
- * collection overwrites `node.index` with the row index, so the position cannot be read from it.
- */
+/** A tree collection overwrites `node.index` with the row index, so positions are counted here. */
 export function treePositions<T>(rows: readonly Node<T>[]): ReadonlyMap<Key, TreePosition> {
   const counts = new Map<Key | null, number>();
   const at = new Map<Key, number>();
@@ -50,10 +42,7 @@ export function treePositions<T>(rows: readonly Node<T>[]): ReadonlyMap<Key, Tre
   return out;
 }
 
-/**
- * Throws when two nodes of the tree share a key, collapsed branches included. Nested items are
- * built lazily, and a duplicate would silently replace the node in the collection's key map.
- */
+/** Nested items are built lazily, and a duplicate key would silently replace a node. */
 export function assertUniqueTreeKeys<T>(collection: Collection<Node<T>>): void {
   const seen = new Set<Key>();
   const visit = (nodes: Iterable<Node<T>>): void => {
@@ -70,7 +59,6 @@ export function assertUniqueTreeKeys<T>(collection: Collection<Node<T>>): void {
   visit(collection);
 }
 
-/** Whether `key` lies below `ancestor`. */
 export function isBelow<T>(collection: Collection<Node<T>>, key: Key, ancestor: Key): boolean {
   let at = collection.getItem(key)?.parentKey ?? null;
   while (at !== null) {

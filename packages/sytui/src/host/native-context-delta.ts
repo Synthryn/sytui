@@ -1,7 +1,6 @@
 import type { NativeCommitContext, NativeStyleStateEvidence } from "./native-context.ts";
 import type { NativeTargetBinding } from "./native-public-types.ts";
 
-/** The `delta` argument of the native commit call: native merges the carried entries into its base. */
 interface NativeCommitContextDeltaWire {
   readonly serial: string;
   readonly baseSerial?: string;
@@ -9,7 +8,6 @@ interface NativeCommitContextDeltaWire {
   readonly removedStyleStates?: readonly string[];
 }
 
-/** The target-binding and style-state arguments plus `delta` for one native commit call. */
 export interface NativeContextTransport {
   readonly targetBindings: readonly NativeTargetBinding[] | undefined;
   readonly styleStates: readonly NativeStyleStateEvidence[] | undefined;
@@ -36,7 +34,6 @@ interface Diff<Entry> {
 
 const EMPTY: readonly never[] = Object.freeze([]);
 
-/** Structural equality of plain transport data: scalars, arrays and plain records. */
 export function sameNativeData(left: unknown, right: unknown): boolean {
   if (left === right) return true;
   if (typeof left !== "object" || typeof right !== "object" || left === null || right === null) {
@@ -51,10 +48,7 @@ export function sameNativeData(left: unknown, right: unknown): boolean {
   );
 }
 
-/**
- * Entries of `next` against the retained ones. `null` means the diff cannot be trusted (an entry
- * lacks its key or two entries share one), so the caller sends the set in full and native judges it.
- */
+// Null when an entry lacks a key or two share one: the set is then sent in full for native to judge.
 function diff<Entry extends object>(
   previous: Retained<Entry>,
   next: readonly Entry[],
@@ -94,9 +88,8 @@ const targetKey = (binding: NativeTargetBinding): unknown => binding.publicNode;
 const styleKey = (state: NativeStyleStateEvidence): unknown => state.node;
 
 /**
- * Remembers what native holds of the target bindings and style states the last admitted context
- * carried, so each later context travels as the changes since. Any doubt (a failed call, another
- * generation, a recovery frame, a call that bypassed the tracker) sends the sets in full again.
+ * Sends each context as changes since the last admitted one. Any doubt (failed or bypassed call,
+ * new generation, recovery frame) sends the sets in full.
  */
 export class NativeContextDeltaTracker {
   #admitted: Admitted | null = null;

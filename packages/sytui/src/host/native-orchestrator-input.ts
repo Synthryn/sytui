@@ -36,15 +36,20 @@ export function createNativeOrchestratorInputTransport<TReason>(
     onError,
   });
   registerNativeInputPublicationTransport(orchestrator, fence);
+  // `false` is the fence refusing input it has no capacity to hold.
+  const failClosedWhenFull = (routed: false | void | Promise<void>): void | Promise<void> => {
+    if (routed !== false) return routed;
+    onError(new NativeCommitAdmissionCapacityError(maxPending));
+  };
   return Object.freeze({
     routeBatch: (
       batch: SemanticEventBatch,
       admissions: readonly NativeInputAdmission[] | undefined,
-    ) => routeNativeOrchestratorBatch(fence, maxPending, batch, admissions, onError),
+    ) => failClosedWhenFull(fence.routeBatch(batch, admissions)),
     routeRecords: (
       records: readonly NativeInputRecord[],
       admissions: readonly NativeInputAdmission[] | undefined,
-    ) => routeNativeOrchestratorRecords(fence, maxPending, records, admissions, onError),
+    ) => failClosedWhenFull(fence.routeRecords(records, admissions)),
     schedule: () => pump.schedule(),
   });
 }
@@ -84,34 +89,4 @@ class NativeInputPump {
         this.#scheduled = false;
       });
   }
-}
-
-function routeNativeOrchestratorBatch<TReason>(
-  fence: NativeRecoveryFence<TReason>,
-  maxPending: number,
-  batch: SemanticEventBatch,
-  admissions: readonly NativeInputAdmission[] | undefined,
-  scheduleFatalDisposal: (error: unknown) => void,
-): void | Promise<void> {
-  const routed = fence.routeBatch(batch, admissions);
-  if (routed === false) {
-    scheduleFatalDisposal(new NativeCommitAdmissionCapacityError(maxPending));
-    return;
-  }
-  return routed;
-}
-
-function routeNativeOrchestratorRecords<TReason>(
-  fence: NativeRecoveryFence<TReason>,
-  maxPending: number,
-  records: readonly NativeInputRecord[],
-  admissions: readonly NativeInputAdmission[] | undefined,
-  scheduleFatalDisposal: (error: unknown) => void,
-): void | Promise<void> {
-  const routed = fence.routeRecords(records, admissions);
-  if (routed === false) {
-    scheduleFatalDisposal(new NativeCommitAdmissionCapacityError(maxPending));
-    return;
-  }
-  return routed;
 }

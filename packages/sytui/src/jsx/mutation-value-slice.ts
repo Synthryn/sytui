@@ -10,6 +10,7 @@ import {
 import { SliceMutationError } from "./mutation-slice-error.ts";
 import { NATIVE_WIRE_LIMITS } from "../spec/index.ts";
 import { textByteLength } from "./text-bytes.ts";
+import { ensureAvailable, readText, readU32, readU8 } from "./slice-io.ts";
 
 const SLICE_MAX_PROPERTY_BYTES = NATIVE_WIRE_LIMITS.maxTextBytes;
 /** Maximum bytes in one binary media property value, budgeted apart from text. */
@@ -24,7 +25,6 @@ export type SlicePropertyValue =
   | Readonly<{ readonly kind: "shadow"; readonly value: SliceShadow | null }>;
 
 const textEncoder = new TextEncoder();
-const textDecoder = new TextDecoder("utf-8", { fatal: true });
 
 function propertyEnvelope(input: unknown): { readonly kind: unknown; readonly value: unknown } {
   if (input === null || typeof input !== "object" || Array.isArray(input))
@@ -140,7 +140,7 @@ export function readPropertyValue(
         offset: offset + 1 + 8,
       };
     case 2: {
-      const text = readText(view, offset + 1);
+      const text = readText(view, offset + 1, SLICE_MAX_PROPERTY_BYTES);
       return { value: { kind: "text", value: text.value }, offset: text.offset };
     }
     case 3: {
@@ -170,44 +170,6 @@ function encodeText(value: string): Uint8Array {
     throw new SliceMutationError("batch-limit", "text exceeds its byte limit");
   }
   return bytes;
-}
-
-function readText(
-  view: DataView,
-  offset: number,
-): { readonly value: string; readonly offset: number } {
-  const length = readU32(view, offset);
-  if (length > SLICE_MAX_PROPERTY_BYTES) {
-    throw new SliceMutationError("batch-limit", "text exceeds its byte limit");
-  }
-  const payloadOffset = offset + 4;
-  ensureAvailable(view, payloadOffset, length);
-  try {
-    return {
-      value: textDecoder.decode(
-        new Uint8Array(view.buffer, view.byteOffset + payloadOffset, length),
-      ),
-      offset: payloadOffset + length,
-    };
-  } catch (cause: unknown) {
-    throw new SliceMutationError("invalid-text", "text is not valid UTF-8", { cause });
-  }
-}
-
-function ensureAvailable(view: DataView, offset: number, length: number): void {
-  if (offset < 0 || length < 0 || offset > view.byteLength - length) {
-    throw new SliceMutationError("truncated", "property value payload is truncated");
-  }
-}
-
-function readU8(view: DataView, offset: number): number {
-  ensureAvailable(view, offset, 1);
-  return view.getUint8(offset);
-}
-
-function readU32(view: DataView, offset: number): number {
-  ensureAvailable(view, offset, 4);
-  return view.getUint32(offset, true);
 }
 
 function readI64(view: DataView, offset: number): bigint {

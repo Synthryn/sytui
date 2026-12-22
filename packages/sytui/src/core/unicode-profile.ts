@@ -7,7 +7,6 @@ import {
   type UnicodeWidthRange,
 } from "./unicode-profile-widths.ts";
 
-/** Stable profile identifiers understood by the native text pipeline. */
 export type UnicodeProfileId = "sytui-unicode-17-narrow-v1" | "sytui-unicode-17-cjk-wide-v1";
 
 const UNICODE_PROFILE_IDS = Object.freeze([
@@ -44,7 +43,6 @@ interface UnicodeWidthState {
   pendingRegionalPair: boolean;
 }
 
-/** Return the native cell width for one already-segmented grapheme. */
 export function unicodeProfileCellWidth(value: string, profile: UnicodeProfileId): number {
   if (!isUnicodeProfileId(profile) || value.length === 0) return 0;
   for (const character of value) {
@@ -160,28 +158,6 @@ function updateEmojiVariationState(state: UnicodeWidthState): void {
     state.width += Math.max(0, 2 - state.previousBaseWidth);
     state.emojiPresentation = true;
   }
-}
-
-let cachedGraphemeSegmenter: Intl.Segmenter | undefined;
-
-// Constructing an Intl.Segmenter loads locale data; the segmenter is stateless
-// across segment() calls, so one instance serves every measurement.
-function graphemeSegmenter(): Intl.Segmenter {
-  cachedGraphemeSegmenter ??= new Intl.Segmenter("en", { granularity: "grapheme" });
-  return cachedGraphemeSegmenter;
-}
-
-/** Return profile-aware widths for each runtime grapheme in a string. */
-export function unicodeProfileGraphemeWidths(
-  value: string,
-  profile: UnicodeProfileId,
-): readonly number[] {
-  if (!isUnicodeProfileId(profile)) return Object.freeze([]);
-  return Object.freeze(
-    [...graphemeSegmenter().segment(value)].map(({ segment }) =>
-      unicodeProfileCellWidth(segment, profile),
-    ),
-  );
 }
 
 function unicodeProfileCharacterWidth(codePoint: number, profile: UnicodeProfileId): number {

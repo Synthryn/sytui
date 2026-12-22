@@ -1,4 +1,4 @@
-/** A bounded pair of Unicode and ASCII terminal representations for one glyph. */
+/** Both forms of one glyph, for terminals with and without Unicode. */
 export interface SytuiThemeGlyph {
   readonly unicode: string;
   readonly ascii: string;
@@ -79,7 +79,6 @@ export interface SytuiThemeBranch {
   readonly glyphs?: Readonly<Record<string, SytuiThemeGlyph>>;
 }
 
-/** Declarative theme data accepted by the public facade. */
 export interface SytuiTheme {
   readonly id: string;
   readonly mode: SytuiThemeMode;
@@ -129,7 +128,6 @@ export type SytuiStyleTokenName =
   | "success"
   | "warning"
   | "danger";
-/** Style capabilities and terminal preferences applied to rendered frames. */
 export interface StyleEnvironment {
   readonly colorScheme?: "dark" | "light";
   readonly colorDepth?: SytuiColorDepth;

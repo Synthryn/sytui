@@ -192,35 +192,14 @@ export function validateNativeModalGeometry(
     validatePlacementScopes(geometry.placements, artifacts, index, scopeNodes);
     validateHitScopes(geometry.hitRegions ?? [], artifacts, index, scopeNodes);
     if (scopeNodes.size === 0) {
-      if (
-        geometry.placements.some(
-          (placement) =>
-            artifactTarget(artifacts, placement.node)?.layer === "modal" &&
-            nativePlacementVisible(placement),
-        ) ||
-        (geometry.hitRegions ?? []).some(
-          (region) =>
-            artifactTarget(artifacts, region.target.node)?.layer === "modal" &&
-            nativeRegionVisible(region),
-        )
-      ) {
-        throw new TypeError("visible native modal geometry has no current modal scope");
-      }
+      assertNoVisibleModal(geometry.placements, geometry.hitRegions ?? [], artifacts);
       return success(true);
     }
     validatePlacementAssignments(geometry.placements, artifacts, scopeNodes);
     validateHitAssignments(geometry.hitRegions ?? [], artifacts, scopeNodes);
     return success(false);
   } catch (cause: unknown) {
-    return failure(
-      routeError(
-        "interaction-hit-test-invalid",
-        "interaction.native.evidence.modal-scope",
-        "generation-bound modal scopes owned by the current committed scene",
-        cause instanceof Error ? cause.message : "malformed native modal scope",
-        "rebuild modal hit and focus geometry from the acknowledged native commit",
-      ),
-    );
+    return modalScopeError(cause);
   }
 }
 
@@ -244,31 +223,32 @@ export function validateNativeModalGeometryDelta(
     validatePlacementScopes(placements, artifacts, index, scopeNodes);
     validateHitScopes(regions, artifacts, index, scopeNodes);
     if (scopeNodes.size > 0) return undefined;
-    if (
-      placements.some(
-        (placement) =>
-          artifactTarget(artifacts, placement.node)?.layer === "modal" &&
-          nativePlacementVisible(placement),
-      ) ||
-      regions.some(
-        (region) =>
-          artifactTarget(artifacts, region.target.node)?.layer === "modal" &&
-          nativeRegionVisible(region),
-      )
-    ) {
-      throw new TypeError("visible native modal geometry has no current modal scope");
-    }
+    assertNoVisibleModal(placements, regions, artifacts);
     return success(true);
   } catch (cause: unknown) {
-    return failure(
-      routeError(
-        "interaction-hit-test-invalid",
-        "interaction.native.evidence.modal-scope",
-        "generation-bound modal scopes owned by the current committed scene",
-        cause instanceof Error ? cause.message : "malformed native modal scope",
-        "rebuild modal hit and focus geometry from the acknowledged native commit",
-      ),
-    );
+    return modalScopeError(cause);
+  }
+}
+
+/** Visible modal content is only routable when some modal scope claims it. */
+function assertNoVisibleModal(
+  placements: readonly NativeGeometryPlacement[],
+  regions: readonly NativeGeometryHitRegion[],
+  artifacts: InputInteractionArtifactSnapshot,
+): void {
+  if (
+    placements.some(
+      (placement) =>
+        artifactTarget(artifacts, placement.node)?.layer === "modal" &&
+        nativePlacementVisible(placement),
+    ) ||
+    regions.some(
+      (region) =>
+        artifactTarget(artifacts, region.target.node)?.layer === "modal" &&
+        nativeRegionVisible(region),
+    )
+  ) {
+    throw new TypeError("visible native modal geometry has no current modal scope");
   }
 }
 
@@ -482,20 +462,17 @@ function compareScopeNodes(
   );
 }
 
-function routeError(
-  code: "interaction-hit-test-invalid",
-  operation: string,
-  expected: string,
-  received: string,
-  remedy: string,
-): InteractionError {
-  return Object.freeze({
-    code,
-    operation,
-    expected: Object.freeze([expected]),
-    received: Object.freeze([received]),
-    remedy,
-    severity: "error" as const,
-    redacted: true as const,
+function modalScopeError(cause: unknown): InteractionResult<never> {
+  const error: InteractionError = Object.freeze({
+    code: "interaction-hit-test-invalid",
+    operation: "interaction.native.evidence.modal-scope",
+    expected: Object.freeze(["generation-bound modal scopes owned by the current committed scene"]),
+    received: Object.freeze([
+      cause instanceof Error ? cause.message : "malformed native modal scope",
+    ]),
+    remedy: "rebuild modal hit and focus geometry from the acknowledged native commit",
+    severity: "error",
+    redacted: true,
   });
+  return failure(error);
 }

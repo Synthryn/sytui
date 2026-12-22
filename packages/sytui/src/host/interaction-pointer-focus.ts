@@ -1,37 +1,32 @@
 import { type EventDispatcher } from "../core/interaction-events.ts";
 import { pointerTargetEnabled } from "./interaction-wheel.ts";
 
-/**
- * Find the focusable surface that owns a pointer hit, including nested content. A control
- * that opts out of pointer focus is skipped, so its ancestors decide or focus stays put.
- */
+/** The focusable surface that owns a pointer hit; controls with `pointerFocus: false` are skipped. */
 export function pointerFocusTarget(
   dispatcher: EventDispatcher,
   targetId: bigint,
   ownerId: bigint,
 ): bigint | null {
-  let candidateId: bigint | null = targetId;
-  let candidate = dispatcher.getTarget(candidateId);
-  while (candidate !== undefined && candidateId !== null) {
-    if (pointerTargetEnabled(candidate) && candidate.focusable && candidate.pointerFocus !== false)
-      return candidateId;
-    candidateId = candidate.parentId;
-    candidate = candidateId === null ? undefined : dispatcher.getTarget(candidateId);
-  }
-  candidateId = ownerId;
-  candidate = dispatcher.getTarget(candidateId);
-  while (candidate !== undefined && candidateId !== null) {
-    if (pointerTargetEnabled(candidate) && candidate.focusable && candidate.pointerFocus !== false)
-      return candidateId;
-    candidateId = candidate.parentId;
-    candidate = candidateId === null ? undefined : dispatcher.getTarget(candidateId);
+  for (const startId of [targetId, ownerId]) {
+    let candidateId: bigint | null = startId;
+    let candidate = dispatcher.getTarget(candidateId);
+    while (candidate !== undefined && candidateId !== null) {
+      if (
+        pointerTargetEnabled(candidate) &&
+        candidate.focusable &&
+        candidate.pointerFocus !== false
+      )
+        return candidateId;
+      candidateId = candidate.parentId;
+      candidate = candidateId === null ? undefined : dispatcher.getTarget(candidateId);
+    }
   }
   return null;
 }
 
 /**
- * True when the press lands on a focusable control that opts out of pointer focus and no
- * pointer-focusable surface above it answers instead: the press must leave focus alone.
+ * Whether the press lands on a focusable control that opts out of pointer focus, so focus must stay
+ * put. Only meaningful when `pointerFocusTarget` found nothing.
  */
 export function pointerFocusDeclined(
   dispatcher: EventDispatcher,

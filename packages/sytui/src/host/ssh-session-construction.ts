@@ -59,7 +59,7 @@ export interface SshRemoteSessionContext {
   readonly owner: object;
   readonly stream: SshDuplexStream;
   readonly capabilities: CapabilityLedger;
-  capabilityView: SshRemoteSessionCapabilities;
+  readonly capabilityView: SshRemoteSessionCapabilities;
   readonly parserLease: SshResourceLease;
   readonly session: TerminalSession;
   readonly streamLease: SshResourceLease;
@@ -158,8 +158,7 @@ export function createSshRemoteSessionContext(
     }
     throw cause;
   }
-  let context!: SshRemoteSessionContext;
-  context = {
+  const context: SshRemoteSessionContext = {
     owner,
     stream,
     capabilities,

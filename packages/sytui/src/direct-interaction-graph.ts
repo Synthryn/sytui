@@ -43,8 +43,6 @@ export interface DirectInteractionGraphOptions {
   readonly onFocusRequest?: () => void;
   /** Clears native focus (`host.focusNode(null)`); `ref.blur()` only calls it while the element is focused. */
   readonly releaseFocus?: () => void;
-  /** Elements the tree may hold; defaults to the engine's retained-node limit. */
-  readonly maxTargets?: number;
 }
 
 export interface DirectInteractionGraph
@@ -100,7 +98,7 @@ const FOCUS_FLUSH_ATTEMPTS = 8;
 
 class Graph implements DirectInteractionGraph {
   readonly #options: DirectInteractionGraphOptions;
-  /** Propagation engine over the instance tree; its listeners read props at call time. */
+  /** Its listeners read props at call time. */
   readonly #dispatcher: EventDispatcher;
   readonly #mounted = new Map<bigint, DirectInstance>();
   /** Key-handler listener removers per instance that has handlers. */
@@ -128,9 +126,7 @@ class Graph implements DirectInteractionGraph {
 
   constructor(options: DirectInteractionGraphOptions) {
     this.#options = options;
-    this.#dispatcher = new EventDispatcher(
-      options.maxTargets === undefined ? {} : { maxTargets: options.maxTargets },
-    );
+    this.#dispatcher = new EventDispatcher();
   }
 
   body(): DirectInstance | undefined {

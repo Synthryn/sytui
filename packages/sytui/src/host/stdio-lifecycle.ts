@@ -130,9 +130,8 @@ export class StdioLifecycle {
       if (report.errors.length > 0)
         return this.#failAndClose(describeModeReport("stdio suspend failed", report));
       this.#input.pause();
-      // Mark the physical boundary suspended before invoking the owner. The
-      // owner may synchronously deliver another signal while it stops the
-      // process; that signal must not replay session restoration.
+      // Mark suspended before calling the owner, which may deliver another signal while it stops
+      // the process; that signal must not replay restoration.
       this.#jobControlPhase = "suspended";
       this.#jobControlStop?.();
     } catch (cause: unknown) {

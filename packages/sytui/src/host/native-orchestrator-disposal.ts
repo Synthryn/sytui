@@ -6,7 +6,7 @@ export interface NativeOrchestratorRemainingDisposalContext {
   readonly callbackRegistryClosed: boolean;
   readonly disposeSource: () => void;
   readonly disposeReconciler: () => void;
-  readonly closeCallbackRegistry: (() => void) | undefined;
+  readonly closeCallbackRegistry: () => void;
   readonly markSourceDisposed: () => void;
   readonly markReconcilerDisposed: () => void;
   readonly markCallbackRegistryClosed: () => void;
@@ -56,7 +56,7 @@ export function disposeNativeOrchestratorRemaining(
     },
   ];
   for (const disposal of disposals) {
-    if (disposal.done || disposal.dispose === undefined) continue;
+    if (disposal.done) continue;
     try {
       disposal.dispose();
       disposal.mark();
@@ -91,9 +91,7 @@ export async function finishNativeOrchestratorDispose(
     context.recordError(error);
   }
   failures.push(...disposeNativeOrchestratorRemaining(context));
-  if (failures.length === 1) throw failures[0];
-  if (failures.length > 1)
-    throw new AggregateError(failures, "native orchestrator disposal failed");
+  throwDisposeFailures(failures);
 }
 
 export async function finishImmediateNativeOrchestratorDispose(
@@ -108,6 +106,11 @@ export async function finishImmediateNativeOrchestratorDispose(
     failures.push(error);
     recordError(error);
   }
+  throwDisposeFailures(failures);
+}
+
+/** A lone failure is rethrown as it is. */
+function throwDisposeFailures(failures: readonly unknown[]): void {
   if (failures.length === 1) throw failures[0];
   if (failures.length > 1)
     throw new AggregateError(failures, "native orchestrator disposal failed");
@@ -117,14 +120,10 @@ export function observeNativeOrchestratorDispose(
   operation: Promise<void>,
   context: NativeOrchestratorDisposalContext,
 ): void {
-  void operation.then(
-    () => undefined,
-    (error: unknown) => {
-      context.recordError(error);
-      if (context.getDisposeOperation() === operation) context.setDisposeOperation(null);
-      return undefined;
-    },
-  );
+  void operation.catch((error: unknown) => {
+    context.recordError(error);
+    if (context.getDisposeOperation() === operation) context.setDisposeOperation(null);
+  });
 }
 
 /** Runs every release a failed constructor owes, then returns the error to throw: all failures, aggregated. */

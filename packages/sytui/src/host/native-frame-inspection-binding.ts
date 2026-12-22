@@ -14,10 +14,6 @@ import { isFunction } from "../runtime/guards.ts";
 
 type NativeArtifactFailure = (message: string, artifactPath: string) => Error;
 
-/**
- * Adapt the optional arm/read exports. Callers are validated before the
- * binding is reached and results are validated structurally after it.
- */
 export function nativeOptionalFrameInspectionMethods(
   value: NativeSessionValue,
   artifactPath: string,

@@ -7,7 +7,6 @@ import {
   type NativeCustomSurfaceStyle,
 } from "./native-custom-surface-private.ts";
 
-/** Freeze a semantic request before it crosses into a loaded native binding. */
 export function freezeNativeCustomSurfaceRequest(
   request: NativeCustomSurfaceRenderRequest,
 ): NativeCustomSurfaceRenderRequest {
@@ -39,7 +38,6 @@ export function freezeNativeCustomSurfaceRequest(
   return frozen;
 }
 
-/** Canonical request identity used to bind a receipt to one descriptor. */
 export function nativeCustomSurfaceRequestFingerprint(
   request: NativeCustomSurfaceRenderRequest,
 ): string {

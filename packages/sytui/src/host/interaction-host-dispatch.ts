@@ -45,7 +45,7 @@ import {
   repeatWheelReceiptAsync,
   routedWheelBurst,
 } from "./interaction-wheel-receipts.ts";
-import { hoverOwnerFor } from "./interaction-mouse.ts";
+import { hoverOwnerFor } from "./interaction-mouse-model.ts";
 import { continuePointerDispatch } from "./interaction-pointer-continuation.ts";
 import { ignoredInteractionReceipt } from "./interaction-host-validation.ts";
 import type { ValidatedNativeHitTest } from "./interaction-native-hit-test.ts";

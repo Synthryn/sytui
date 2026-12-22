@@ -82,8 +82,7 @@ function nativeAnsiSpans(
   artifactPath: string,
   invalidArtifact: NativeArtifactFailure,
 ): readonly NativeAnsiSpan[] {
-  // Display ranges may be denser than one range per cell. The output byte
-  // budget is authoritative; viewport-derived bounds reject valid evidence.
+  // Spans can outnumber cells, so only the output byte budget bounds them.
   if (!Array.isArray(value) || value.length > MAX_NATIVE_ANSI_SPANS) {
     throw invalidArtifact("the artifact returned an invalid native ANSI span list", artifactPath);
   }

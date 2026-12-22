@@ -14,7 +14,6 @@ interface NativeFacadeOutputQueueOptions {
   readonly session: () => NativeSessionHandle | null;
 }
 
-/** Serializes native output drains and settles applied witnesses in order. */
 export class NativeFacadeOutputQueue {
   readonly #nativeOutputAuthority: boolean;
   readonly #onComplete: ((watermark: NativeOutputWatermark) => void) | undefined;

@@ -75,7 +75,7 @@ export function createNativeRootLifecycleOutput(
       } catch (abortCause: unknown) {
         failures.push(abortCause);
       }
-      failures.push(...notifyNativeRootAbort(listeners, createCommit, commit.epoch));
+      failures.push(...notifyNativeRoot(listeners, createCommit("aborted", commit.epoch)));
       throwFailures("native root preparation aborted", failures);
     },
     onAbort: (): void => {
@@ -90,7 +90,7 @@ export function createNativeRootLifecycleOutput(
         failures.push(cause);
       }
       if (aborted !== null) {
-        failures.push(...notifyNativeRootAbort(listeners, createCommit, aborted.epoch));
+        failures.push(...notifyNativeRoot(listeners, createCommit("aborted", aborted.epoch)));
       }
       if (failures.length > 0) throwFailures("native root abort failed", failures);
     },
@@ -110,7 +110,7 @@ export function createNativeRootLifecycleOutput(
           failures.push(abortCause);
         }
         if (prepared !== null) {
-          failures.push(...notifyNativeRootAbort(listeners, createCommit, prepared.epoch));
+          failures.push(...notifyNativeRoot(listeners, createCommit("aborted", prepared.epoch)));
         }
         throwFailures("native root commit failed", failures);
       }
@@ -119,15 +119,11 @@ export function createNativeRootLifecycleOutput(
       lifecycle = "committed";
       if (sequence <= options.committedSequence()) return;
       options.setCommittedSequence(sequence);
-      const commit =
-        prepared === null
-          ? createCommit("committed", options.commitEpoch() + 1n)
-          : createCommit("committed", prepared.epoch);
+      const commit = createCommit("committed", prepared?.epoch ?? options.commitEpoch() + 1n);
       if (prepared === null) options.setCommitEpoch(commit.epoch);
       const failures = notifyNativeRoot(listeners, commit);
       if (failures.length > 0) {
-        // The wrapped render has already committed. A listener failure is
-        // fatal to the observer, but must not roll back the published root.
+        // The render has already committed, so a listener failure must not roll it back.
         throwFailures("native root commit notification failed", failures);
       }
     },
@@ -147,14 +143,6 @@ function notifyNativeRoot(
     }
   }
   return failures;
-}
-
-function notifyNativeRootAbort(
-  listeners: ReadonlySet<NativeRootListener>,
-  createCommit: (phase: NativeRootCommit["phase"], epoch: bigint) => NativeRootCommit,
-  epoch: bigint,
-): unknown[] {
-  return notifyNativeRoot(listeners, createCommit("aborted", epoch));
 }
 
 function throwFailures(message: string, failures: readonly unknown[]): never {

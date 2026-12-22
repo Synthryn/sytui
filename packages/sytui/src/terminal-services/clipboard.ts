@@ -16,7 +16,7 @@ import { writeSequence, type SequenceSessionSource } from "./send.ts";
 const NO_TERMINAL = "clipboard access needs a native physical terminal";
 const detached = new ClipboardReader({
   send: () => Promise.resolve({ written: false, available: false, message: NO_TERMINAL }),
-  environment: () => detectEnvironment(),
+  environment: detectEnvironment,
 });
 
 /** Clipboard for an app without a physical native terminal; pasted file paths still resolve. */

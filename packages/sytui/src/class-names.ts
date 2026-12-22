@@ -43,7 +43,7 @@ type NonEmptyClassNameLiteral<Value extends string> = string extends Value
       : Value
     : never;
 
-/** Compose bounded Tailwind-like class values through the facade. */
+/** Joins class values. A non-blank first literal makes the result non-optional. */
 export function cx<First extends string>(
   first: First & NonEmptyClassNameLiteral<First>,
   ...values: readonly PublicTypes.SytuiClassNameValue[]

@@ -75,11 +75,6 @@ export function toModeError(cause: unknown, operation: string, mode: TerminalMod
   );
 }
 
-export function assertAcceptingAcquire(owner: ModeLeaseOwnership): void {
-  if (owner.closed || owner.closing)
-    throw closedModeError(owner.closed ? "closed mode manager" : "closing mode manager");
-}
-
 export function assertNotClosed(owner: ModeLeaseOwnership): void {
   if (owner.closed) throw closedModeError("closed mode manager");
 }

@@ -105,7 +105,6 @@ function barRows(
   props: ChartProps,
   width: number,
   suffix: string,
-  profile: ChartUnicodeProfile | undefined,
 ): readonly string[] {
   const points = model.series.flatMap((series) => series.points);
   const values = points.map((point) =>
@@ -118,12 +117,12 @@ function barRows(
   return points.map((point, index) => {
     const value = point.state === "valid" ? `${String(values[index])}${suffix}` : point.state;
     if (width < NARROW_COLUMNS) {
-      return truncateChartText(`${point.label}${showValues ? `: ${value}` : ""}`, width, profile);
+      return truncateChartText(`${point.label}${showValues ? `: ${value}` : ""}`, width);
     }
     const filled = Math.round(Math.max(0, Math.min(1, (values[index] ?? 0) / scale)) * barWidth);
     const bar = "#".repeat(filled).padEnd(barWidth, ".");
-    const label = padChartText(truncateChartText(point.label, 16, profile), 16, profile);
-    return truncateChartText(`${label} ${bar}${showValues ? ` ${value}` : ""}`, width, profile);
+    const label = padChartText(truncateChartText(point.label, 16), 16);
+    return truncateChartText(`${label} ${bar}${showValues ? ` ${value}` : ""}`, width);
   });
 }
 
@@ -235,7 +234,6 @@ export function Chart(props: ChartProps): ReactElement {
             mode,
             profile: glyphs,
             showAxes: props.showAxes,
-            showLegend: labelled ? false : props.showLegend,
             valueSuffix: suffix,
             width,
             maxRows: props.maxRows,
@@ -245,8 +243,8 @@ export function Chart(props: ChartProps): ReactElement {
   const rows =
     status !== undefined
       ? [status]
-      : (plot?.rows ?? [
-          ...barRows(model, props, width, suffix, glyphs),
+      : (plot ?? [
+          ...barRows(model, props, width, suffix),
           ...(state === "filtered" ? [filteredLabel] : []),
         ]);
   const fallback =
@@ -278,17 +276,15 @@ export function Chart(props: ChartProps): ReactElement {
   });
   return createElement(
     "div",
-    {
-      ...toIntrinsicProps({
-        ...props,
-        ...resolved,
-        role: "chart",
-        "aria-label": label,
-        "aria-valuetext": summary,
-        children: undefined,
-        style: { ...resolved.style, width: `${String(width)}ch` },
-      }),
-    },
+    toIntrinsicProps({
+      ...props,
+      ...resolved,
+      role: "chart",
+      "aria-label": label,
+      "aria-valuetext": summary,
+      children: undefined,
+      style: { ...resolved.style, width: `${String(width)}ch` },
+    }),
     painted
       ? paintedPlot(model, props, { label, width, height, marginTop }, fallback, labelled)
       : (props.cellFallback ??

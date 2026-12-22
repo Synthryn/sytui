@@ -45,14 +45,7 @@ export function compositionEnd(
 ): readonly InputEvent[] {
   assertInteractive(runtime);
   const parser = runtime.parser;
-  if (parser.compositionEnd === undefined) {
-    throw new TerminalSessionError(
-      "SYTUI_SESSION_INVALID_STATE",
-      "a parser with native IME composition support",
-      "configured parser does not expose compositionEnd",
-      "configure a parser that supports composition",
-    );
-  }
+  if (parser.compositionEnd === undefined) throw missingComposition("compositionEnd");
   return parser.compositionEnd(text, cursor, atMs);
 }
 
@@ -64,14 +57,7 @@ export function compositionStart(
 ): readonly InputEvent[] {
   assertInteractive(runtime);
   const parser = runtime.parser;
-  if (parser.compositionStart === undefined) {
-    throw new TerminalSessionError(
-      "SYTUI_SESSION_INVALID_STATE",
-      "a parser with native IME composition support",
-      "configured parser does not expose compositionStart",
-      "configure a parser that supports composition",
-    );
-  }
+  if (parser.compositionStart === undefined) throw missingComposition("compositionStart");
   return parser.compositionStart(preedit, cursor, atMs);
 }
 
@@ -83,28 +69,14 @@ export function compositionUpdate(
 ): readonly InputEvent[] {
   assertInteractive(runtime);
   const parser = runtime.parser;
-  if (parser.compositionUpdate === undefined) {
-    throw new TerminalSessionError(
-      "SYTUI_SESSION_INVALID_STATE",
-      "a parser with native IME composition support",
-      "configured parser does not expose compositionUpdate",
-      "configure a parser that supports composition",
-    );
-  }
+  if (parser.compositionUpdate === undefined) throw missingComposition("compositionUpdate");
   return parser.compositionUpdate(preedit, cursor, atMs);
 }
 
 export function compositionCancel(runtime: SessionRuntime, atMs?: number): readonly InputEvent[] {
   assertInteractive(runtime);
   const parser = runtime.parser;
-  if (parser.compositionCancel === undefined) {
-    throw new TerminalSessionError(
-      "SYTUI_SESSION_INVALID_STATE",
-      "a parser with native IME composition support",
-      "configured parser does not expose compositionCancel",
-      "configure a parser that supports composition",
-    );
-  }
+  if (parser.compositionCancel === undefined) throw missingComposition("compositionCancel");
   return parser.compositionCancel(atMs);
 }
 
@@ -217,4 +189,13 @@ export async function send(
 export async function flushWriter(runtime: SessionRuntime): Promise<WriterSnapshot> {
   assertOutputState(runtime);
   return runtime.writer.flush().then((snapshot) => Object.freeze(snapshot));
+}
+
+function missingComposition(method: string): TerminalSessionError {
+  return new TerminalSessionError(
+    "SYTUI_SESSION_INVALID_STATE",
+    "a parser with native IME composition support",
+    `configured parser does not expose ${method}`,
+    "configure a parser that supports composition",
+  );
 }

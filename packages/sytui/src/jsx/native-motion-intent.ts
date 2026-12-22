@@ -2,7 +2,7 @@ import type { MotionCompilation } from "../core/motion-authoring.ts";
 
 import type { SliceHandle, SlicePropertyValue } from "./mutation-slice.ts";
 
-/** A host-owned allocator shared by ordinary and motion mutation batches. */
+/** Shared by ordinary and motion mutation batches. */
 export interface MutationTransactionAllocator {
   readonly allocate: () => bigint;
 }
@@ -26,5 +26,4 @@ export interface NativeMotionCancelIntent {
   readonly handle: SliceHandle;
 }
 
-/** Deferred native motion work attached to one atomic JSX mutation result. */
 export type NativeMotionIntent = NativeMotionStartIntent | NativeMotionCancelIntent;

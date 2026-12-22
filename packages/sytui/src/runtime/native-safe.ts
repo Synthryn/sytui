@@ -3,7 +3,6 @@ export function isNativeUint8Array(value: unknown): value is Uint8Array {
   try {
     return value instanceof Uint8Array;
   } catch {
-    // A hostile proxy trap that throws is not a Uint8Array.
     return false;
   }
 }
@@ -13,7 +12,6 @@ export function isNativeError(value: unknown): value is Error {
   try {
     return value instanceof Error;
   } catch {
-    // A hostile proxy trap that throws is not an Error.
     return false;
   }
 }
@@ -27,7 +25,6 @@ export function nativeFailureMessage(value: unknown, fallback: string): string {
   try {
     return typeof value.message === "string" && value.message.length > 0 ? value.message : fallback;
   } catch {
-    // A throwing message getter yields the fallback text.
     return fallback;
   }
 }

@@ -13,7 +13,10 @@ import type { DirectHandle } from "../../react/index.ts";
 import type { PlacementSide } from "../../overlay-placement.ts";
 import { ButtonContext } from "../button/button.ts";
 import { ArrowContext } from "../popover/popover.ts";
-import { useOverlayPosition, type OverlayPosition } from "../shared/overlay/index.ts";
+import {
+  useOverlayPosition,
+  type OverlayPosition,
+} from "../shared/overlay/use-overlay-position.ts";
 import {
   useRenderProps,
   toIntrinsicProps,
@@ -48,7 +51,6 @@ export interface TooltipProps extends RenderProps<TooltipRenderProps>, OverlayTr
   ref?: Ref<DirectHandle>;
 }
 
-/** Slot context of `Tooltip`: `TooltipTrigger` provides `id` and `triggerRef`. */
 export const TooltipContext = createSlotContext<TooltipProps, DirectHandle>();
 
 const TOOLTIP_CLASS_NAME = "flex px-2 rounded-md bg-muted text-foreground";
@@ -115,11 +117,7 @@ function TooltipInner(props: TooltipProps): ReactElement | null {
   return position.isAnchored ? createElement(TooltipOverlay, { ...props, position }) : null;
 }
 
-/**
- * A short description anchored to its trigger, shown while the trigger is hovered or keyboard
- * focused. It never takes pointer input. Opened by the enclosing `TooltipTrigger`, or controlled
- * by `isOpen`.
- */
+/** Never takes pointer input. Opened by the enclosing `TooltipTrigger`, or controlled by `isOpen`. */
 export function Tooltip(props: TooltipProps): ReactElement | null {
   const [merged, ref] = useContextProps(props, TooltipContext);
   const contextState = useContext(TooltipTriggerStateContext);

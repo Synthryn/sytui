@@ -1,9 +1,5 @@
 import { at } from "../../runtime/indexed.ts";
 import { terminalEscapeEnd } from "../../core/diagnostic-text.ts";
-/// <reference lib="es2024.string" />
-
-/** Renderer-neutral, bounded data model for line, bar, and area charts. */
-
 export const MAX_CHART_SERIES = 32;
 export const MAX_CHART_POINTS_PER_SERIES = 4_096;
 export const MAX_CHART_POINTS = 16_384;
@@ -17,9 +13,9 @@ export const DEFAULT_CHART_DECIMATION_OUTPUT_POINTS = 512;
 const MAX_CHART_ID_LENGTH = 256;
 const MAX_CHART_LABEL_LENGTH = 256;
 
-export type ChartSeriesKind = "line" | "bar" | "area";
+type ChartSeriesKind = "line" | "bar" | "area";
 
-export type ChartIdentity = string | number | bigint;
+type ChartIdentity = string | number | bigint;
 type ChartPointValue = number | null | undefined;
 type ChartPointState = "valid" | "missing" | "invalid";
 type ChartPointInvalidReason = "x-non-finite" | "value-non-finite";
@@ -117,15 +113,6 @@ export interface ChartTabularOptions {
   readonly maxRows?: number;
 }
 
-/** Keep caller text printable before it enters a chart cell or semantic value. */
-export function sanitizeChartText(
-  value: string | undefined,
-  maximum = MAX_CHART_LABEL_LENGTH,
-  fallback = "",
-): string {
-  return boundedText(value, maximum, fallback);
-}
-
 export interface ChartModelLimits {
   readonly maxSeries?: number;
   readonly maxPointsPerSeries?: number;
@@ -203,15 +190,13 @@ export function normalizeChart(
   });
 }
 
-/** Alias that reads naturally at call sites constructing a chart snapshot. */
-
 /**
  * Reduce an already-normalized series without inventing points. The first and
  * last identities, plus the first global valid minimum and maximum, are kept
  * whenever the output budget can represent them. All selections are made by
  * source index, so duplicate IDs and equal extrema remain deterministic.
  */
-export function decimateChartPoints(
+function decimateChartPoints(
   points: readonly ChartPoint[],
   requestedLimits: ChartDecimationLimits | number = {},
 ): readonly ChartPoint[] {
@@ -224,7 +209,7 @@ export function decimateChartPointsDetailed(
   requestedLimits: ChartDecimationLimits | number = {},
 ): ChartDecimationResult {
   const limits = normalizeDecimationLimits(requestedLimits);
-  const inputCount = safeLength(points.length);
+  const inputCount = points.length;
   const admittedInputCount = Math.min(inputCount, limits.maxInputPoints);
   const admitted = points.slice(0, admittedInputCount);
   const droppedInputPoints = inputCount - admittedInputCount;
@@ -233,7 +218,7 @@ export function decimateChartPointsDetailed(
     return Object.freeze({
       points: retained,
       inputCount,
-      admittedInputCount: admitted.length,
+      admittedInputCount,
       outputCount: retained.length,
       droppedInputPoints,
       droppedOutputPoints: 0,
@@ -246,7 +231,7 @@ export function decimateChartPointsDetailed(
   return Object.freeze({
     points: retained,
     inputCount,
-    admittedInputCount: admitted.length,
+    admittedInputCount,
     outputCount: retained.length,
     droppedInputPoints,
     droppedOutputPoints: admitted.length - retained.length,
@@ -314,10 +299,18 @@ export function chartTabularRows(
   model: ChartModel,
   options: ChartTabularOptions = {},
 ): readonly string[] {
-  const valueSuffix = boundedText(options.valueSuffix, MAX_CHART_LABEL_LENGTH, "");
-  const emptyLabel = boundedText(options.emptyLabel, MAX_CHART_LABEL_LENGTH, "no data");
-  const invalidLabel = boundedText(options.invalidLabel, MAX_CHART_LABEL_LENGTH, "invalid data");
-  const filteredLabel = boundedText(options.filteredLabel, MAX_CHART_LABEL_LENGTH, "filtered data");
+  const valueSuffix = sanitizeChartText(options.valueSuffix, MAX_CHART_LABEL_LENGTH, "");
+  const emptyLabel = sanitizeChartText(options.emptyLabel, MAX_CHART_LABEL_LENGTH, "no data");
+  const invalidLabel = sanitizeChartText(
+    options.invalidLabel,
+    MAX_CHART_LABEL_LENGTH,
+    "invalid data",
+  );
+  const filteredLabel = sanitizeChartText(
+    options.filteredLabel,
+    MAX_CHART_LABEL_LENGTH,
+    "filtered data",
+  );
   const maxRows = boundedRows(options.maxRows);
   if (model.state === "empty") return Object.freeze([emptyLabel]);
   if (model.state === "invalid") return Object.freeze([invalidLabel]);
@@ -327,8 +320,8 @@ export function chartTabularRows(
   for (const current of series) {
     for (const point of current.points) {
       if (rows.length >= maxRows) break;
-      const seriesLabel = boundedText(current.label, MAX_CHART_LABEL_LENGTH, "series");
-      const pointLabel = boundedText(point.label, MAX_CHART_LABEL_LENGTH, "point");
+      const seriesLabel = sanitizeChartText(current.label, MAX_CHART_LABEL_LENGTH, "series");
+      const pointLabel = sanitizeChartText(point.label, MAX_CHART_LABEL_LENGTH, "point");
       const label = seriesCount > 1 ? `${seriesLabel}/${pointLabel}` : pointLabel;
       rows.push(`${label}: ${tabularPointText(point, valueSuffix)}`);
     }
@@ -337,11 +330,6 @@ export function chartTabularRows(
   if (model.state === "filtered" && rows.length < maxRows) rows.push(filteredLabel);
   if (rows.length > 0) return Object.freeze(rows);
   return Object.freeze([model.state === "filtered" ? filteredLabel : emptyLabel]);
-}
-
-/** Join the cell fallback with newlines without introducing terminal escapes. */
-export function chartTabularFallback(model: ChartModel, options: ChartTabularOptions = {}): string {
-  return chartTabularRows(model, options).join("\n");
 }
 
 export function deriveChartDomain(series: readonly ChartSeries[]): ChartDomain {
@@ -414,8 +402,8 @@ function normalizeSeries(
   const requestedKind = source.kind ?? source.type;
   const validKind = isChartSeriesKind(requestedKind);
   const kind = validKind ? requestedKind : "line";
-  const id = boundedText(String(source.id), limits.maxIdLength, `series-${String(index)}`);
-  const label = boundedText(source.label, limits.maxLabelLength, id);
+  const id = sanitizeChartText(String(source.id), limits.maxIdLength, `series-${String(index)}`);
+  const label = sanitizeChartText(source.label, limits.maxLabelLength, id);
   const validPointCount = points.filter((point) => point.state === "valid").length;
   const missingPointCount = points.filter((point) => point.state === "missing").length;
   const invalidPointCount = points.length - validPointCount - missingPointCount;
@@ -437,24 +425,24 @@ function normalizePoint(
   seriesId: ChartIdentity,
   limits: Required<ChartModelLimits>,
 ): ChartPoint {
-  const id = boundedText(
+  const id = sanitizeChartText(
     String(source.id ?? `${String(seriesId)}-${String(index)}`),
     limits.maxIdLength,
     `point-${String(index)}`,
   );
-  const label = boundedText(source.label, limits.maxLabelLength, id);
-  const description =
-    source.description === undefined
-      ? undefined
-      : boundedText(source.description, limits.maxLabelLength, "");
+  const identity = {
+    id,
+    label: sanitizeChartText(source.label, limits.maxLabelLength, id),
+    ...(source.description === undefined
+      ? {}
+      : { description: sanitizeChartText(source.description, limits.maxLabelLength, "") }),
+    ...(source.disabled === true ? { disabled: true } : {}),
+  };
   const x = source.x ?? index;
   const value = source.value !== undefined ? source.value : source.y;
   if (typeof x !== "number" || !Number.isFinite(x)) {
     return Object.freeze({
-      id,
-      label,
-      ...(description === undefined ? {} : { description }),
-      ...(source.disabled === true ? { disabled: true } : {}),
+      ...identity,
       x: null,
       value: finiteValue(value),
       state: "invalid",
@@ -462,37 +450,18 @@ function normalizePoint(
     });
   }
   if (value === null || value === undefined) {
-    return Object.freeze({
-      id,
-      label,
-      ...(description === undefined ? {} : { description }),
-      ...(source.disabled === true ? { disabled: true } : {}),
-      x,
-      value: null,
-      state: "missing",
-    });
+    return Object.freeze({ ...identity, x, value: null, state: "missing" });
   }
   if (typeof value !== "number" || !Number.isFinite(value)) {
     return Object.freeze({
-      id,
-      label,
-      ...(description === undefined ? {} : { description }),
-      ...(source.disabled === true ? { disabled: true } : {}),
+      ...identity,
       x,
       value: null,
       state: "invalid",
       reason: "value-non-finite",
     });
   }
-  return Object.freeze({
-    id,
-    label,
-    ...(description === undefined ? {} : { description }),
-    ...(source.disabled === true ? { disabled: true } : {}),
-    x,
-    value,
-    state: "valid",
-  });
+  return Object.freeze({ ...identity, x, value, state: "valid" });
 }
 
 function normalizeLimits(requested: ChartModelLimits): Required<ChartModelLimits> {
@@ -595,10 +564,6 @@ function extremaIndex(points: readonly ChartPoint[], direction: "min" | "max"): 
   return selected;
 }
 
-function safeLength(value: number): number {
-  return Number.isSafeInteger(value) && value > 0 ? value : 0;
-}
-
 function boundedRows(value: number | undefined): number {
   if (value === undefined || !Number.isSafeInteger(value)) return MAX_CHART_POINTS;
   return Math.max(1, Math.min(MAX_CHART_POINTS, value));
@@ -615,7 +580,12 @@ function boundedLimit(value: number | undefined, fallback: number, maximum: numb
   return Math.max(1, Math.min(maximum, value));
 }
 
-function boundedText(value: string | undefined, maximum: number, fallback: string): string {
+/** Keeps caller text printable before it enters a chart cell or semantic value. */
+export function sanitizeChartText(
+  value: string | undefined,
+  maximum = MAX_CHART_LABEL_LENGTH,
+  fallback = "",
+): string {
   const source = sanitizeTerminalText(value ?? fallback);
   const safe = source.length === 0 && value !== undefined ? sanitizeTerminalText(fallback) : source;
   if (safe.length <= maximum) return safe;

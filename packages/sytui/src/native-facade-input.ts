@@ -38,7 +38,7 @@ export interface PendingNativeInput {
   readonly reject: (error: unknown) => void;
   /** Prevents a late drain from settling a physical read twice. */
   settled: boolean;
-  /** Number of events from the current native admission id. */
+  /** Events matched to this read's admission id. */
   matched: number;
   received: number;
   readonly queued: PendingNativeInputEntry[];
@@ -117,7 +117,6 @@ export async function routeNativeInput(
   }
 }
 
-/** Route lossless parser records emitted by the native session worker. */
 export async function routeNativeInputRecords(
   state: NativeInputRouteState,
   records: readonly NativeInputRecord[],
@@ -159,11 +158,6 @@ export async function routeNativeInputRecords(
       );
       recordBelongsToRead.push(belongsToRead);
     }
-    const work = {
-      consumed: Object.freeze(consumed),
-      belongsToRead: Object.freeze(recordBelongsToRead),
-      pendingEntries,
-    };
     let start = 0;
     while (start < records.length) {
       const first = resolvedAdmissions[start];
@@ -187,8 +181,8 @@ export async function routeNativeInputRecords(
         .slice(start, end)
         .map((entry, index) => ({ ...entry, sourceIndex: index }));
       const segmentWork: NativeInputRouteWork = {
-        consumed: work.consumed.slice(start, end),
-        belongsToRead: work.belongsToRead.slice(start, end),
+        consumed: consumed.slice(start, end),
+        belongsToRead: recordBelongsToRead.slice(start, end),
         pendingEntries: segmentEntries,
       };
       await routeNativeInputRecordsInOrder(
@@ -314,11 +308,7 @@ async function routeNativeInputInOrder(
     });
     const routeAdmissions =
       routableAdmissions.length === routeBatch.events.length ? routableAdmissions : [];
-    let results: NativeRouteResults = Object.freeze([]);
-    const route = async (): Promise<void> => {
-      results = await routeBridge.dispatchBatchAsync(routeBatch, routeAdmissions);
-    };
-    await route();
+    const results = await routeBridge.dispatchBatchAsync(routeBatch, routeAdmissions);
     recordNativeRouteReceipts(
       routeBatch.events,
       routableIndexes,
@@ -437,7 +427,6 @@ export function admitNativeInput(
     const eventCount =
       typeof acknowledgement === "number" ? acknowledgement : acknowledgement.count;
     validateNativeAdmissionCount(eventCount, state.maxAdmissions);
-    if (eventCount === 0) return;
     return;
   }
   const nativeCommit = state.session.lastAppliedCommit?.() ?? state.lastNativeCommit;
@@ -479,34 +468,22 @@ export function admitNativeInput(
       eventCount = acknowledgement.count;
       admissionId = acknowledgement.admissionId;
     }
-  } catch (error: unknown) {
-    pending.settled = true;
-    state.rejectPending(error);
-    throw error;
-  }
-  try {
     validateNativeAdmissionCount(eventCount, state.maxAdmissions);
+    if (eventCount === 0 && admissionId !== null) {
+      throw new Error("native input admission returned an identifier for an empty feed");
+    }
+    if (eventCount !== 0 && (admissionId === null || admissionId.length === 0)) {
+      throw new Error("native input admission returned no admission identifier");
+    }
   } catch (error: unknown) {
     pending.settled = true;
     state.rejectPending(error);
     throw error;
   }
   if (eventCount === 0) {
-    if (admissionId !== null) {
-      const error = new Error("native input admission returned an identifier for an empty feed");
-      pending.settled = true;
-      state.rejectPending(error);
-      throw error;
-    }
     pending.settled = true;
     state.setPending(null);
     return;
-  }
-  if (admissionId === null || admissionId.length === 0) {
-    const error = new Error("native input admission returned no admission identifier");
-    pending.settled = true;
-    state.rejectPending(error);
-    throw error;
   }
   pending.admissionId = admissionId;
   pending.expected = eventCount;
@@ -607,8 +584,7 @@ function pendingEntryBelongsToRead(
   pending: PendingNativeInput,
   entry: PendingNativeInputEntry,
 ): boolean {
-  if (pending.admissionId === null) return entry.contextMatch;
-  if (entry.admissionId === null) return entry.contextMatch;
+  if (pending.admissionId === null || entry.admissionId === null) return entry.contextMatch;
   return entry.admissionId === pending.admissionId;
 }
 
@@ -716,9 +692,7 @@ function nativeKeyParts(event: Extract<SemanticEvent, { readonly kind: "key" }>)
     key: controlKey ?? event.key,
     modifiers: Object.freeze([
       ...(controlKey === null && !event.modifiers.includes("control") ? [] : ["ctrl" as const]),
-      ...event.modifiers
-        .filter((modifier) => modifier !== "control")
-        .map((modifier) => (modifier === "shift" ? "shift" : modifier)),
+      ...event.modifiers.filter((modifier) => modifier !== "control"),
     ]),
   });
 }

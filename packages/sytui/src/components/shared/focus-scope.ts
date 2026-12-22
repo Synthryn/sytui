@@ -28,28 +28,22 @@ import { useMergedRefProp } from "./utils.ts";
 
 export type FocusManagerOptions = DirectFocusMoveOptions;
 
-/** Moves focus between the focusable elements of a scope; each returns the element it focused. */
 export interface FocusManager {
   focusNext(options?: FocusManagerOptions): DirectHandle | null;
   focusPrevious(options?: FocusManagerOptions): DirectHandle | null;
   focusFirst(options?: FocusManagerOptions): DirectHandle | null;
   focusLast(options?: FocusManagerOptions): DirectHandle | null;
-  /**
-   * The element that holds focus now, null when none does. Read it before a sheet opens to give
-   * focus back to the opener when it closes: `getFocused()?.focus()`.
-   */
+  /** Read it before a sheet opens to give focus back on close: `getFocused()?.focus()`. */
   getFocused(): DirectHandle | null;
 }
 
 const FocusManagerContext = createContext<FocusManager | null>(null);
 
-/** Whether Tab walks onto the element; the `accept` filter of a contained scope. */
 export function tabStop(handle: DirectHandle): boolean {
   const instance = instanceOfHandle(handle);
   return instance !== undefined && isTabStop(instance);
 }
 
-/** Whether the subtree of `root` holds an element Tab walks onto. */
 export function hasTabStop(root: DirectHandle | null): boolean {
   const start = root === null ? undefined : instanceOfHandle(root);
   const visit = (node: DirectInstance): boolean =>
@@ -59,25 +53,7 @@ export function hasTabStop(root: DirectHandle | null): boolean {
   return start !== undefined && visit(start);
 }
 
-/** Whether the element holding focus is `root` or inside it. */
-export function holdsFocus(root: DirectHandle | null): boolean {
-  const focused = getFocused();
-  const start = root === null ? undefined : instanceOfHandle(root);
-  for (
-    let node: DirectInstance | null | undefined =
-      focused === null ? undefined : instanceOfHandle(focused);
-    node !== undefined && node !== null;
-    node = node.parent
-  ) {
-    if (node === start) return true;
-  }
-  return false;
-}
-
-/**
- * The focus manager of the nearest `FocusScope`; outside one, it walks the whole application
- * (the `DirectFocusContext` walkers).
- */
+/** The nearest `FocusScope`'s manager, else one over the whole application. */
 export function useFocusManager(): FocusManager {
   const scoped = useContext(FocusManagerContext);
   const app = useContext(DirectFocusContext);
@@ -94,10 +70,7 @@ export function useFocusManager(): FocusManager {
   );
 }
 
-/**
- * A focus manager over the subtree of the element `root` holds, for a component that owns its
- * own host element (a toolbar). Each walker returns null until `root` is attached.
- */
+/** A manager over the subtree of `root`; every walker returns null until it is attached. */
 export function useFocusManagerRef(root: { readonly current: DirectHandle | null }): FocusManager {
   return useMemo<FocusManager>(() => {
     const within = <Result>(walk: (handle: DirectHandle) => Result | null): Result | null =>
@@ -131,11 +104,7 @@ export interface UseFocusScopeProps {
   autoFocus?: boolean | undefined;
 }
 
-/**
- * `FocusScope` for a component that owns its host element: scopes focus to the subtree of `root`
- * and returns the props to spread on that element. A nested overlay inside `root` keeps its own
- * Tab handling.
- */
+/** `FocusScope` for a component that owns its host element; spread the result on it. */
 export function useFocusScope(
   root: { readonly current: DirectHandle | null },
   options: UseFocusScopeProps,
@@ -183,10 +152,7 @@ export function inNestedOverlay(root: DirectHandle | null, target: DirectHandle)
   return false;
 }
 
-/**
- * Scopes focus movement to a subtree. It renders one `view` (the walkers need a host element
- * to start from); give it layout through `className`/`style`.
- */
+/** Renders one host element for the walkers to start from; lay it out with `className`/`style`. */
 export function FocusScope(props: FocusScopeProps): ReactElement {
   const root = useRef<DirectHandle | null>(null);
   const ref = useMergedRefProp<DirectHandle>(root, props);

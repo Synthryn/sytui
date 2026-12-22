@@ -5,7 +5,6 @@ export {
 } from "./canonical.ts";
 export {
   negotiateCompatibility,
-  type CapabilityEvidence,
   type CompatibilityRequest,
   type CompatibilitySupport,
 } from "./compatibility.ts";
@@ -24,7 +23,6 @@ export {
   parseJsonStrict,
   sha256CanonicalJson,
   serializeCanonicalJson,
-  type JsonObject,
   type JsonValue,
 } from "./json.ts";
 export { TRUSTED_REVISION_LEDGER } from "./ledger.ts";
@@ -61,7 +59,6 @@ export {
 export { isContractIdentifier, parseRevision } from "./revision.ts";
 export {
   getContractSchemaDocument,
-  SCENARIOS_SCHEMA,
   SCHEMA_DOCUMENTS,
   SCHEMA_ENTRYPOINTS,
   type ContractSchemaId,
@@ -75,25 +72,20 @@ export {
   SEMANTIC_ROLE_VALUES,
   semanticRoleSemantics,
   type SemanticRole,
-  type SemanticRoleSemantics,
 } from "./semantic-roles.ts";
 export { validateContractValue } from "./validation.ts";
 export type {
   AccessibilityNode,
   AccessibilitySnapshot,
   ActionBinding,
-  BridgeAction,
   CapabilityEvidenceRecord,
   CapabilitySnapshot,
   CellFrame,
   LengthValue,
   OverflowValue,
-  PaintStyle,
   ResourceProfile,
   RouteEvidence,
   RouteHop,
-  Scenario,
-  ScenarioEvent,
   SceneSnapshot,
   SemanticState,
   StyleGradient,

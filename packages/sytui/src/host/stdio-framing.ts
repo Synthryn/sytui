@@ -4,15 +4,17 @@ import type {
   NodeTerminalHandleReadResult,
 } from "./host-node-contracts.ts";
 import {
-  admittedInput,
-  mergeAdmittedInputs,
-  inputArrivalRange,
   inputRemainderByteLengthWithOverflow,
   isInputRemainderEmpty,
   toInputRemainder,
+  type InputRemainder,
+} from "./input-remainder.ts";
+import {
+  admittedInput,
+  mergeAdmittedInputs,
+  inputArrivalRange,
   toInputRemainderValue,
   MAX_QUEUED_INPUT_BYTES,
-  type InputRemainder,
   type QueuedInput,
   type QueuedRead,
 } from "./stdio-utils.ts";
@@ -37,7 +39,7 @@ export class StdioInputFraming {
   #queuedLosslessReads = 0;
   #queuedResizeIndex = -1;
   #queuedInputBytes = 0;
-  #resizeGeneration = 0;
+  #startupResizeConsumed = false;
   #nextSequenceStartArrival = 1n;
   readonly #clock: NodeHostClock | undefined;
 
@@ -167,20 +169,15 @@ export class StdioInputFraming {
     this.#enqueueInput(input, state, sequenceStartArrival, arrivedAtMs);
   }
 
-  noteResize(): void {
-    if (this.#resizeGeneration >= 0) this.#resizeGeneration += 1;
-  }
-
   consumeStartupResizeEvidence(state: StdioHandleState): void {
-    if (state !== "open" || this.#resizeGeneration < 0) return;
-    this.#resizeGeneration = -this.#resizeGeneration - 1;
+    if (state !== "open" || this.#startupResizeConsumed) return;
+    this.#startupResizeConsumed = true;
     const queued = this.#queuedReads[this.#queuedResizeIndex];
     if (queued?.outcome !== "resize") return;
     this.#queuedReads.splice(this.#queuedResizeIndex, 1);
     this.#queuedResizeIndex = -1;
   }
 
-  /** Resolve waiters and discard buffered events after a terminal closes. */
   close(): void {
     this.resolvePending({ outcome: "unavailable", reason: "stdio terminal handle is closed" });
     this.#queuedReads.length = 0;

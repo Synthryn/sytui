@@ -13,7 +13,6 @@ export interface CustomSurfaceDescriptorData {
   readonly protocol: string;
 }
 
-/** Opaque identity used only by the loaded native session adapter. */
 export type CustomSurfaceNativeSessionCapability = object;
 
 export interface CustomSurfaceNativeReceiptRecord {
@@ -28,7 +27,6 @@ const NATIVE_SESSION_CAPABILITIES = new WeakSet<object>();
 const NATIVE_SURFACE_RECEIPTS = new WeakMap<object, CustomSurfaceNativeReceiptRecord>();
 const ISSUED_NATIVE_CAPABILITIES = new WeakSet<object>();
 
-/** Retain normalized descriptor data without attaching authority to the descriptor. */
 export function registerCustomSurfaceDescriptor(
   descriptor: object,
   data: CustomSurfaceDescriptorData,
@@ -39,7 +37,6 @@ export function registerCustomSurfaceDescriptor(
   CUSTOM_SURFACE_DESCRIPTORS.set(descriptor, Object.freeze(data));
 }
 
-/** Read normalized descriptor data for the private native adapter. */
 export function customSurfaceDescriptorData(
   value: unknown,
 ): CustomSurfaceDescriptorData | undefined {
@@ -47,7 +44,6 @@ export function customSurfaceDescriptorData(
   return CUSTOM_SURFACE_DESCRIPTORS.get(value);
 }
 
-/** Register one loaded native-session identity without exposing it publicly. */
 export function registerCustomSurfaceNativeSession(
   capability: CustomSurfaceNativeSessionCapability,
 ): void {
@@ -67,7 +63,6 @@ export function isIssuedCustomSurfaceNativeCapability(value: unknown): value is 
   return isObjectLike(value) && ISSUED_NATIVE_CAPABILITIES.has(value);
 }
 
-/** Bind one native-issued receipt to its exact descriptor and session. */
 export function registerCustomSurfaceNativeReceipt(
   descriptor: unknown,
   receipt: unknown,

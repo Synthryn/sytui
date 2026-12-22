@@ -36,11 +36,13 @@ export function nativeOptionalFailedCommitRecovery(
   value: NativeSessionRecoveryValue,
   artifactPath: string,
   invalidArtifact: NativeArtifactFailure,
+  receiverGuard: (receiver: unknown) => void,
 ): Pick<NativeSessionHandle, "failedCommitRequiresRecovery"> {
   const failedCommitRequiresRecovery = value.failedCommitRequiresRecovery;
   if (typeof failedCommitRequiresRecovery !== "function") return {};
   return {
-    failedCommitRequiresRecovery(): boolean {
+    failedCommitRequiresRecovery(this: unknown): boolean {
+      receiverGuard(this);
       const result: unknown = failedCommitRequiresRecovery.call(value);
       if (typeof result !== "boolean") {
         throw invalidArtifact(
@@ -57,11 +59,13 @@ export function nativeOptionalFailedCommitTransaction(
   value: NativeSessionRecoveryValue,
   artifactPath: string,
   invalidArtifact: NativeArtifactFailure,
+  receiverGuard: (receiver: unknown) => void,
 ): Pick<NativeSessionHandle, "failedCommitTransaction"> {
   const failedCommitTransaction = value.failedCommitTransaction;
   if (typeof failedCommitTransaction !== "function") return {};
   return {
-    failedCommitTransaction(): string | null {
+    failedCommitTransaction(this: unknown): string | null {
+      receiverGuard(this);
       const result: unknown = failedCommitTransaction.call(value);
       if (result !== null && typeof result !== "string") {
         throw invalidArtifact(

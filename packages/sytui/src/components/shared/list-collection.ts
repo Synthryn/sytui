@@ -43,9 +43,8 @@ import {
   type VirtualCollection,
   type VirtualizerLayoutClass,
 } from "./virtualizer/virtualizer.ts";
-import { useEvent, useHandleRef, useMergedRefs } from "./utils.ts";
+import { useEvent, useHandleRef, useKeyedHandles, useMergedRefs } from "./utils.ts";
 
-/** What the state of a list-like collection (ListBox, GridList, TagList) is built from. */
 export interface ListCollectionProps<Item> extends CollectionSourceProps<Item> {
   /** Default `"none"`. */
   selectionMode?: "none" | "single" | "multiple";
@@ -62,7 +61,6 @@ export interface ListCollectionProps<Item> extends CollectionSourceProps<Item> {
   disallowEmptySelection?: boolean;
 }
 
-/** The keyboard options of a list-like collection. */
 export interface ListBehaviorProps {
   /** Focus an item when the collection mounts: `true` the first (or first selected), `"last"` the last. */
   autoFocus?: boolean | "first" | "last";
@@ -76,7 +74,6 @@ export interface ListBehaviorProps {
   disallowSelectAll?: boolean;
 }
 
-/** The state of a list-like collection built from its props (children, `items`, selection). */
 export function useListCollectionState<Item>(props: ListCollectionProps<Item>): ListState<Item> {
   const source = useCollectionSource<Item>(props);
   const matches = useContext(CollectionFilterContext);
@@ -111,20 +108,15 @@ export interface ListBehaviorOptions extends ListBehaviorProps {
   /** `"grid"`: items fill rows of several columns, so Up/Down move by visual row. */
   layout?: "stack" | "grid";
   disabledBehavior?: "all" | "selection" | undefined;
-  /** The caller's ref to the root element. */
   ref?: Ref<DirectHandle> | undefined;
   /** The item geometry when rows are not all mounted (a windowed list); default measured from the mounted items. */
   itemLayout?: ItemLayout | undefined;
 }
 
 export interface ListBehavior {
-  /** Spread on the root element. */
   collectionProps: SelectableCollectionResult["collectionProps"];
-  /** The one item Tab reaches. */
   tabStopKey: Key | null;
-  /** Attach to the root element. */
   rootRef: Ref<DirectHandle> | undefined;
-  /** The root's handle once mounted. */
   root: { readonly current: DirectHandle | null };
   /** The handles of the mounted items by key: attach `itemRef(key)` to each item element. */
   items: ReadonlyMap<Key, DirectHandle>;
@@ -133,7 +125,6 @@ export interface ListBehavior {
   onFocusedLayout: () => void;
 }
 
-/** Keyboard navigation, focus and item geometry of a list-like collection over its `state`. */
 export function useListBehavior<Item>(
   state: ListState<Item>,
   options: ListBehaviorOptions = {},
@@ -142,8 +133,7 @@ export function useListBehavior<Item>(
   const { direction } = useLocale();
   const collator = useCollator();
   const root = useHandleRef();
-  const [handles] = useState(() => new Map<Key, DirectHandle>());
-  const [callbacks] = useState(() => new Map<Key, Ref<DirectHandle>>());
+  const { handles, refOf: itemRef } = useKeyedHandles();
   const external = options.ref;
   const pageSize = useEvent(() => Math.max(1, root.current?.getRect()?.height ?? 1));
   const rootRef = useMergedRefs<DirectHandle>(root, external);
@@ -220,20 +210,6 @@ export function useListBehavior<Item>(
     unplaced.current = false;
     reveal();
   });
-  const itemRef = (key: Key): Ref<DirectHandle> => {
-    const known = callbacks.get(key);
-    if (known !== undefined) return known;
-    const callback = (handle: DirectHandle | null): void => {
-      if (handle === null) {
-        handles.delete(key);
-        callbacks.delete(key);
-      } else {
-        handles.set(key, handle);
-      }
-    };
-    callbacks.set(key, callback);
-    return callback;
-  };
   return {
     collectionProps,
     tabStopKey,
@@ -245,7 +221,6 @@ export function useListBehavior<Item>(
   };
 }
 
-/** What a list item's `className`, `style` and `children` functions receive. */
 export interface ListItemRenderValues extends RenderValues {
   isHovered: boolean;
   isPressed: boolean;
@@ -261,7 +236,6 @@ export interface ListItemRenderValues extends RenderValues {
   hasAction: boolean;
 }
 
-/** The props every list item (`ListBoxItem`, `GridListItem`, `Tag`) accepts. */
 export interface ListItemProps extends RenderProps<ListItemRenderValues> {
   /** The item's key; unique in the collection. */
   id?: Key;
@@ -279,19 +253,15 @@ export interface ListItemProps extends RenderProps<ListItemRenderValues> {
 export interface ListItemInput {
   manager: CollectionSelectionManager;
   node: Node<unknown>;
-  /** The element props of the item (`node.props`). */
   props: ListItemProps;
   isTabStop: boolean;
-  /** The collection's own `onAction`. */
   onAction?: ((key: Key) => void) | undefined;
   /** Hovering the item moves the collection's focus to it, as the arrow keys do. */
   focusOnHover?: boolean | undefined;
   ref?: Ref<DirectHandle> | undefined;
-  /** {@link ListBehavior.onFocusedLayout}, attached while the item is focused. */
   onFocusedLayout?: (() => void) | undefined;
   /** Moves native focus to the item; rows with focusable content override it. */
   focus?: (() => void) | undefined;
-  /** Drag and drop of the item: the host props that start a drag, and whether it is dragged or the drop would land on it. */
   dnd?:
     | { hostProps: Record<string, unknown>; isDragging: boolean; isDropTarget: boolean }
     | undefined;
@@ -299,15 +269,12 @@ export interface ListItemInput {
 }
 
 export interface ListItem {
-  /** Press, focus and hover props for the item's host element. */
   hostProps: Record<string, unknown>;
   ref: Ref<DirectHandle> | undefined;
   values: ListItemRenderValues;
-  /** `className`, `style`, `children` and the `data-*` attributes of `values`. */
   resolved: ResolvedRenderProps;
 }
 
-/** Selection, press, hover and render props of one item of a list-like collection. */
 export function useListItem(input: ListItemInput): ListItem {
   const { manager, node, props } = input;
   const own = props.onAction;
@@ -376,9 +343,8 @@ export function useListItem(input: ListItemInput): ListItem {
 }
 
 /**
- * A selection manager of constant identity that always answers from the latest one. A memoised
- * item holds it, so its press handlers act on the current selection although the item did not
- * re-render; pair it with {@link itemSignature}, which says when the item must.
+ * A manager of constant identity that reads the latest one, so a memoised item's handlers see the
+ * current selection. {@link itemSignature} says when the item must re-render.
  */
 export function useLiveManager(manager: CollectionSelectionManager): CollectionSelectionManager {
   const latest = useRef(manager);
@@ -398,11 +364,7 @@ export function useLiveManager(manager: CollectionSelectionManager): CollectionS
   return live;
 }
 
-/**
- * Everything {@link useListItem} reads from the manager for `key` that can change without the
- * item's node changing: an item whose signature is unchanged renders the same, so a list
- * re-renders only the rows a keypress touched.
- */
+/** Covers everything {@link useListItem} reads for `key` that can change while its node does not. */
 export function itemSignature(manager: CollectionSelectionManager, key: Key): string {
   const focused = manager.isFocused && manager.focusedKey === key;
   return [
@@ -416,11 +378,7 @@ export function itemSignature(manager: CollectionSelectionManager, key: Key): st
   ].join("|");
 }
 
-/**
- * The windowed view of a list under a `Virtualizer`: only the rows near the viewport are
- * mounted, plus the focused row, the selected row Tab reaches and the first row. Focus moving
- * to a row outside the viewport scrolls to it.
- */
+/** Mounts only the rows near the viewport, plus the focused, first selected and first rows. */
 export function useWindowedList<Item>(
   state: ListState<Item>,
   /** The layout when the rows are not the collection's top-level nodes (a tree's visible rows); default the enclosing `Virtualizer`'s. */
@@ -447,7 +405,6 @@ export function content(children: ReactNode): ReactNode {
     : children;
 }
 
-/** Whether `inner` is `outer` or inside it. */
 export function isWithin(
   inner: DirectHandle | null,
   outer: DirectHandle | null | undefined,
@@ -462,7 +419,6 @@ export function isWithin(
   return false;
 }
 
-/** The element props of an item or section node, as the props type its component declares. */
 // oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- the caller names the props type its component declares
 export function propsOf<Props extends object>(node: Node<unknown>): Props {
   const props: unknown = node.props;
@@ -470,7 +426,6 @@ export function propsOf<Props extends object>(node: Node<unknown>): Props {
   return (typeof props === "object" && props !== null ? props : {}) as Props;
 }
 
-/** The keys of a collection's items in order, those inside sections included. */
 function itemKeys<Item>(collection: ListState<Item>["collection"]): Key[] {
   const keys: Key[] = [];
   for (const node of collection) {
@@ -480,7 +435,6 @@ function itemKeys<Item>(collection: ListState<Item>["collection"]): Key[] {
   return keys;
 }
 
-/** Drag and drop of a list-like collection over its `state` and `behavior`; inert without `hooks`. */
 export function useListDnd<Item>(
   state: ListState<Item>,
   behavior: ListBehavior,
@@ -488,7 +442,6 @@ export function useListDnd<Item>(
     hooks: DragAndDropHooks | undefined;
     orientation?: "horizontal" | "vertical";
     label: string | undefined;
-    /** The collection has an `onAction`. */
     hasAction: boolean;
     /** The keys of the rendered items in order, when they are not the collection's items (a tree's visible rows). */
     keys?: () => readonly Key[];

@@ -4,7 +4,8 @@ import type {
   NativeInteractionHitRegion,
   NativeInteractionTarget,
 } from "./native-interaction-evidence.ts";
-import { DEEP_FROZEN, sameArtifactData } from "./interaction-artifact-sharing.ts";
+import { DEEP_FROZEN } from "../core/interaction-prepared-private.ts";
+import { sameArtifactData } from "./interaction-artifact-sharing.ts";
 
 type ArtifactRegion = InputInteractionArtifactSnapshot["hitRegions"][number];
 type ArtifactTarget = InputInteractionArtifactSnapshot["targets"][number];

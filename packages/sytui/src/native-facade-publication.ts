@@ -110,9 +110,8 @@ export function publishAcknowledgedNativeCommit(options: {
     throw new Error("native applied commit witness does not match its acknowledgement");
   }
   const evidence = acknowledgedNativeEvidence(pending, pending.artifacts, applied);
-  const witness = applied;
   const overlayFollowup =
-    options.skipNativeOverlayFollowup === true ? null : pending.nativeOverlayFollowup?.(witness);
+    options.skipNativeOverlayFollowup === true ? null : pending.nativeOverlayFollowup?.(applied);
   if (overlayFollowup !== null && overlayFollowup !== undefined) {
     if (options.onNativeOverlayFollowup === undefined) {
       throw new Error("native overlay follow-up has no admission queue");
@@ -128,7 +127,7 @@ export function publishAcknowledgedNativeCommit(options: {
     }),
   );
   if (shouldDeferNativePublication(options, currentArtifacts, pending.artifacts)) {
-    queuePendingNativePublication(options, evidence, witness.rootEpoch);
+    queuePendingNativePublication(options, evidence, applied.rootEpoch);
     return;
   }
   const publication = publishNativeEvidence(
@@ -142,8 +141,8 @@ export function publishAcknowledgedNativeCommit(options: {
     }),
   );
   if (publication !== "busy" && publication !== "deferred") return;
-  queuePendingNativePublication(options, evidence, witness.rootEpoch);
-  if (publication === "busy") retryAfterRenderFinalization(options, witness.rootEpoch);
+  queuePendingNativePublication(options, evidence, applied.rootEpoch);
+  if (publication === "busy") retryAfterRenderFinalization(options, applied.rootEpoch);
 }
 
 function acknowledgedNativeEvidence(

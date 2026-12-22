@@ -210,9 +210,7 @@ export interface ActiveProbe {
   readonly deadlineMs: number;
   replyCount: number;
   phase: "sending" | "waiting";
-  retiring: boolean;
   lateCleanupTracked: boolean;
-  releaseStarted: boolean;
   releaseTimedOut: boolean;
   releaseOperation: Promise<ObservedResult<void>> | null;
   cleanupOperation: Promise<void> | null;
@@ -226,11 +224,6 @@ export type ObservedResult<Value> =
 export type LifecycleResult<Value> =
   | ObservedResult<Value>
   | Readonly<{ readonly kind: "timed-out" }>;
-
-export interface DeferredOperation<Value> {
-  readonly promise: Promise<Value>;
-  resolve(value: Value): void;
-}
 
 export function activeSnapshot(active: ActiveProbe): ActiveProbeSnapshot {
   return Object.freeze({
@@ -258,11 +251,6 @@ export function observeOperation<Value>(
   } catch (cause: unknown) {
     return Promise.resolve(Object.freeze({ kind: "rejected" as const, cause }));
   }
-}
-
-export function deferredOperation<Value>(): DeferredOperation<Value> {
-  const { promise, resolve } = Promise.withResolvers<Value>();
-  return { promise, resolve };
 }
 
 export const defaultLifecycleScheduler: ProbeLifecycleScheduler = Object.freeze({

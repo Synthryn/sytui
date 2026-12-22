@@ -5,20 +5,12 @@ const BACKPRESSURE_WAIT_LIMIT_MS = 10_000;
 const BACKPRESSURE_FIRST_DELAY_MS = 1;
 const BACKPRESSURE_MAX_DELAY_MS = 25;
 
-/**
- * The native admission queue is full; the worker frees room as it drains. The permanent
- * resident-limit refusal is deliberately not backpressure: no wait can admit that work.
- */
+// A full queue drains. The permanent resident-limit refusal is not backpressure: no wait admits it.
 export function isNativeBackpressure(error: unknown): boolean {
   return isNativeQueueFull(error);
 }
 
-/**
- * Runs a native admission, and while the native queue refuses it for want of
- * room yields to the event loop (where the slice drains the worker) and tries
- * again. A refusal that outlasts the wait limit, or a stopped caller, surfaces
- * the original error.
- */
+/** Retries while the queue is full; past the wait limit or once stopped, rethrows the refusal. */
 export function retryWhileNativeBackpressured<Value>(
   operation: () => Value,
   canContinue: () => boolean = () => true,
@@ -31,7 +23,6 @@ export function retryWhileNativeBackpressured<Value>(
   }
 }
 
-/** Yields to the event loop with growing delays until the wait limit passes. */
 export function nativeBackpressureWait(): {
   readonly expired: () => boolean;
   readonly wait: () => Promise<void>;
@@ -65,12 +56,11 @@ async function retryAfterYield<Value>(
   throw refusal;
 }
 
-/** Thrown by an admission attempt to ask `admitWithBackpressure` for another try. */
 export class NativeBackpressureRetry extends Error {}
 
 /**
- * Runs `attempt` until it stops asking for a retry. `attempt` receives whether
- * a refusal may still be deferred and throws `NativeBackpressureRetry` to defer.
+ * Runs `attempt` until it stops asking for a retry. `attempt` receives whether a refusal may
+ * still be deferred, and throws `NativeBackpressureRetry` to defer.
  */
 export async function admitWithBackpressure(
   attempt: (deferOnBackpressure: boolean) => void,

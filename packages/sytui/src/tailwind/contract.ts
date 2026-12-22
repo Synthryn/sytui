@@ -1,4 +1,5 @@
 /** Official CSS records; values remain CSS, never terminal-resolved values. */
+import { isUnknownArray } from "../runtime/guards.ts";
 
 export const RECORD_LIMITS = {
   packetBytes: 262144,
@@ -143,10 +144,10 @@ function bool(value: unknown): boolean {
   if (typeof value !== "boolean") fail("tailwind_record.value");
   return value;
 }
-function list(value: unknown, max: number): unknown[] {
-  if (!Array.isArray(value)) fail("tailwind_record.value");
+function list(value: unknown, max: number): readonly unknown[] {
+  if (!isUnknownArray(value)) fail("tailwind_record.value");
   if (value.length > max) fail("tailwind_record.limit");
-  return value as unknown[];
+  return value;
 }
 function choice<T extends string>(value: unknown, choices: readonly T[]): T {
   const result = text(value);
@@ -283,10 +284,12 @@ const KINDS = [
   "container",
   "supports",
 ] as const;
+/** "SYTP", then the packet revision. */
+const PACKET_HEADER = [83, 89, 84, 80, 0, 0, 4, 0];
 /** Fixed-field little-endian packet; no JSON parser or serde in the native hot path. */
 export function encodeProgramRecord(input: unknown): Uint8Array {
   const v = validateProgramRecord(input),
-    bytes: number[] = [83, 89, 84, 80, 0, 0, 4, 0];
+    bytes = [...PACKET_HEADER];
   const u32 = (n: number): void => {
     for (let i = 0; i < 4; i++) bytes.push((n >>> (i * 8)) & 255);
   };
@@ -431,7 +434,8 @@ export function decodeProgramRecord(bytes: Uint8Array): ProgramRecord {
         return fail("tailwind_record.value");
     }
   };
-  if (Array.from(take(8)).join(",") !== "83,89,84,80,0,0,4,0") fail("tailwind_record.revision");
+  if (!take(PACKET_HEADER.length).every((b, i) => b === PACKET_HEADER[i]))
+    fail("tailwind_record.revision");
   const programId = u32(),
     origin = str(),
     candidate = str();

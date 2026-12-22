@@ -42,8 +42,7 @@ interface BoundMemo {
   readonly bound: NativeInteractionGeometry;
 }
 
-// The bound form of the last geometry, so the next commit that replaced a few of its entries
-// binds only those.
+// The next commit that replaced only a few entries of this binds only those.
 let lastBound: BoundMemo | undefined;
 
 /**
@@ -97,8 +96,8 @@ function patchBoundGeometry(
   const last = lastBound;
   if (last === undefined || !sameRecords(last.bindings, bindings, Object.isFrozen))
     return undefined;
-  // Bound again from the last bound entry, a moved placement keeps its binding: its bound form
-  // is that entry moved. Only a patch of exactly the last list names its moves.
+  // A placement that only moved keeps its binding, and only a patch of exactly the last list
+  // names its moves.
   const moves = patchShifts(geometry.placements, last.placements) ?? [];
   const replacedPlacements = replacedBy(
     geometry.placements,
@@ -213,8 +212,7 @@ function bindGeometryFully(
   });
 }
 
-// The assembler keeps unchanged geometry objects identical across commits, so a bound entry is
-// reused while the bindings it resolved stay the same.
+// The assembler keeps unchanged geometry objects identical across commits.
 interface BoundPlacementMemo {
   readonly node: string;
   readonly owner: string | null;
@@ -293,7 +291,6 @@ interface BoundHitRegionMemo {
 
 const BOUND_HIT_REGIONS = new WeakMap<NativeGeometryHitRegion, BoundHitRegionMemo>();
 
-// A binding contributes its public node and generation; both are part of the reuse key.
 const sameBinding = (
   left: NativeTargetBinding | undefined,
   right: NativeTargetBinding | undefined,
@@ -402,7 +399,11 @@ function boundOptionalGeometryScope(
   label: string,
 ): NativeGeometryTarget | null | undefined {
   if (scope === undefined || scope === null) return scope;
-  return boundGeometryScope(scope, bindings, label);
+  const binding = bindings.get(scope.nativeNode);
+  if (binding !== undefined && binding.generation !== scope.generation) {
+    throw new Error(`native target binding generation mismatch for ${label}`);
+  }
+  return renamedTarget(scope, binding?.publicNode ?? scope.node);
 }
 
 function boundGeometryTarget(
@@ -432,18 +433,6 @@ function renamedTarget(
   return node === record.node && Object.isFrozen(record)
     ? record
     : Object.freeze({ ...record, node });
-}
-
-function boundGeometryScope(
-  geometryTarget: NativeGeometryHitRegion["target"],
-  bindings: ReadonlyMap<string, NativeTargetBinding>,
-  label: string,
-): NativeGeometryHitRegion["target"] {
-  const binding = bindings.get(geometryTarget.nativeNode);
-  if (binding !== undefined && binding.generation !== geometryTarget.generation) {
-    throw new Error(`native target binding generation mismatch for ${label}`);
-  }
-  return renamedTarget(geometryTarget, binding?.publicNode ?? geometryTarget.node);
 }
 
 /**

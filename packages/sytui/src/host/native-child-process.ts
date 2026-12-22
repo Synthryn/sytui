@@ -15,7 +15,6 @@ import { isRecord } from "../runtime/guards.ts";
 
 type NativeCall = (...args: readonly unknown[]) => unknown;
 
-/** The native `NativeChildPty` class as exported by the loaded artifact, before shim validation. */
 export type NativeChildPtyConstructor = new (
   options: Readonly<Record<string, unknown>>,
 ) => Readonly<Record<"poll" | "screen" | "write" | "resize" | "close", NativeCall>>;
@@ -38,10 +37,7 @@ const isMouse = (value: unknown): value is ChildScreen["mouse"] =>
 const isCount = (value: unknown): value is number =>
   Number.isSafeInteger(value) && Number(value) >= 0;
 
-/**
- * Thin validated shim over the native child PTY: it admits a request before it crosses the
- * boundary and re-validates every result, so a malformed or stale artifact fails closed.
- */
+// Every native result is re-validated, so a malformed or stale artifact fails closed.
 export function nativeChildProcessProvider(
   Native: NativeChildPtyConstructor,
   artifactPath: string,

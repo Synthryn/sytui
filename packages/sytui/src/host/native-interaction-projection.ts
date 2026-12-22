@@ -6,12 +6,17 @@ import type { InputInteractionArtifactSnapshot } from "./interaction-host.ts";
 import {
   matchingArtifactRegion,
   nodeKey,
+  replacedOrSame,
   type NativeIdentityIndex,
   type NativeInteractionEvidence,
 } from "./native-interaction-evidence.ts";
 import { projectedHitRegion } from "./native-interaction-hit-projection.ts";
 import { carryRegionPairs, regionsReadingArtifacts } from "./native-region-pairs.ts";
-import { isScrollRevealable, scrollRevealableNodeIds } from "./native-interaction-reveal.ts";
+import {
+  isScrollRevealable,
+  revealsClipped,
+  scrollRevealableNodeIds,
+} from "./native-interaction-reveal.ts";
 import { artifactTarget, projectNativeModalFocusScopes } from "./native-modal-scope.ts";
 import type { NativeInteractionGeometry } from "./native.ts";
 
@@ -44,7 +49,6 @@ interface Projected {
 
 const recentProjections = new RecentMemo<NativeProjection>(4);
 
-/** Project only native geometry into a TS artifact; semantic policy stays intact. */
 export function projectNativeEvidence(
   artifacts: InputInteractionArtifactSnapshot,
   evidence: NativeInteractionEvidence,
@@ -109,12 +113,6 @@ function projectRegion(
   return projectedHitRegion(region, targetWitness, ownerWitness, original, targetArtifact);
 }
 
-/** Whether a placement is a scroll owner that shows: the owner whose clipped content may be revealed. */
-const liftsRevealing = (placement: NativeInteractionGeometry["placements"][number]): boolean =>
-  placement.visible &&
-  (placement.scrollExtent.height > placement.rect.height ||
-    placement.scrollExtent.width > placement.rect.width);
-
 /**
  * The nodes whose placement at `positions` shows differently than `before` did, which is all the
  * projection of targets reads of a replaced placement that kept its place in the tree and the scroll
@@ -135,7 +133,7 @@ function changedVisibility(
       was.node !== now.node ||
       was.owner !== now.owner ||
       (now.modalScope !== undefined && now.modalScope !== null) ||
-      liftsRevealing(was) !== liftsRevealing(now)
+      revealsClipped(was) !== revealsClipped(now)
     ) {
       return undefined;
     }
@@ -200,12 +198,7 @@ function patchProjection(
       base.artifactHitRegions,
       artifacts.hitRegions,
     );
-    const geometryRegions =
-      geometryHitRegions === undefined || base.geometryHitRegions === undefined
-        ? geometryHitRegions === base.geometryHitRegions
-          ? []
-          : undefined
-        : patchedPositions(geometryHitRegions, base.geometryHitRegions);
+    const geometryRegions = replacedOrSame(geometryHitRegions, base.geometryHitRegions);
     if (
       placementPositions === undefined ||
       regionPositions === undefined ||

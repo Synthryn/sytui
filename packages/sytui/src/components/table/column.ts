@@ -7,10 +7,8 @@ import { defineTableItem, isStale, isTableContext, type TableNodes } from "./tab
 
 /** A width in terminal cells (a number, or its text), a percentage of the table (`"25%"`), or a share of the free space (`"2fr"`). */
 export type ColumnSize = number | `${number}` | `${number}%` | `${number}fr`;
-/** A bound in terminal cells or a percentage of the table. */
 export type ColumnStaticSize = number | `${number}` | `${number}%`;
 
-/** What a column's `className`, `style` and `children` function receive. */
 export interface ColumnRenderProps extends RenderValues {
   isHovered: boolean;
   isPressed: boolean;
@@ -41,7 +39,6 @@ export interface ColumnProps extends RenderProps<ColumnRenderProps> {
   maxWidth?: ColumnStaticSize;
 }
 
-/** Default utilities of a header cell (theme tokens only; hover and focus shades come from `data-*`). */
 export const COLUMN_CLASS_NAME =
   "flex flex-row items-center px-2 overflow-hidden text-muted-foreground data-[hovered]:text-foreground data-[focus-visible]:underline";
 
@@ -84,11 +81,7 @@ function* columnNodes(props: ColumnProps, context: object): TableNodes {
   register(context);
 }
 
-/**
- * A column of a `Table`: its `children` are the header's content (text, or a function of the
- * column's state), the cells below it share its width. With `title`, a group of columns.
- * The `Table` renders it, so this element only describes the column and is never mounted.
- */
+/** Describes a column (with `title`, a group of columns) for the `Table` to render; never mounted. */
 export const Column = defineTableItem(function Column(_props: ColumnProps): ReactElement | null {
   return null;
 }, columnNodes);

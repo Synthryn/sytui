@@ -8,9 +8,9 @@ import {
 } from "./errors.ts";
 import {
   SYTUI_CORE_CONTRACT_ID,
+  hasFeatureOverlap,
   isCanonicalGeneration,
   isSha256Digest,
-  SUPPORTED_SYTUI_CORE_REVISIONS,
   verifyManifest,
   type ContractManifest,
   type FeatureRevision,
@@ -67,7 +67,7 @@ interface PackageAxis {
 
 type CapabilityUnknownReason = "not-reported" | "stale-route-generation";
 
-export type CapabilityEvidence =
+type CapabilityEvidence =
   | Readonly<{
       capabilityId: string;
       routeGeneration: string;
@@ -138,15 +138,7 @@ export function negotiateCompatibility(
     generation: request.generation,
   });
 
-  const expectedSpec = {
-    contractId: trustedManifest.contractId,
-    revision: trustedManifest.revision,
-  };
-  if (
-    !isExactV0Revision(request.spec.revision) ||
-    !SUPPORTED_SYTUI_CORE_REVISIONS.some((revision) => revision === request.spec.revision) ||
-    !revisionsMatch(expectedSpec, request.spec)
-  ) {
+  if (!revisionsMatch(trustedManifest, request.spec)) {
     return contractFailure({
       code: "SYTUI_CONTRACT_REVISION_UNSUPPORTED",
       class: "contract-mismatch",
@@ -182,7 +174,10 @@ export function negotiateCompatibility(
       context,
     });
   }
-  if (!packagesMatch(support.package, request.package)) {
+  if (
+    support.package.packageId !== request.package.packageId ||
+    support.package.version !== request.package.version
+  ) {
     return contractFailure({
       code: "SYTUI_PACKAGE_VERSION_UNSUPPORTED",
       class: "contract-mismatch",
@@ -196,7 +191,7 @@ export function negotiateCompatibility(
   }
 
   for (const adapter of request.adapters) {
-    if (!hasRevision(support.adapters, adapter)) {
+    if (!support.adapters.some((supported) => revisionsMatch(supported, adapter))) {
       return contractFailure({
         code: "SYTUI_ADAPTER_REVISION_UNSUPPORTED",
         class: "contract-mismatch",
@@ -224,12 +219,7 @@ export function negotiateCompatibility(
   }
 
   const selectedRequired: FeatureRevision[] = [];
-  for (const feature of trustedManifest.requiredFeatures) {
-    const failure = requireFeature(trustedManifest, support, feature);
-    if (failure !== null) return failure;
-    appendFeature(selectedRequired, feature);
-  }
-  for (const feature of request.requiredFeatures) {
+  for (const feature of [...trustedManifest.requiredFeatures, ...request.requiredFeatures]) {
     const failure = requireFeature(trustedManifest, support, feature);
     if (failure !== null) return failure;
     appendFeature(selectedRequired, feature);
@@ -257,19 +247,19 @@ export function negotiateCompatibility(
   return contractSuccess(
     Object.freeze({
       generation: request.generation,
-      package: Object.freeze({ ...request.package }),
+      package: request.package,
       spec: Object.freeze({
         contractId: SYTUI_CORE_CONTRACT_ID,
         revision: trustedManifest.revision,
         semanticHash: trustedManifest.semanticHash,
       }),
-      adapters: freezeRevisions(request.adapters),
+      adapters: request.adapters,
       features: Object.freeze({
-        required: freezeFeatures(selectedRequired),
-        optional: freezeFeatures(selectedOptional),
-        unavailableOptional: freezeFeatures(unavailableOptional),
+        required: Object.freeze(selectedRequired),
+        optional: Object.freeze(selectedOptional),
+        unavailableOptional: Object.freeze(unavailableOptional),
       }),
-      profiles: Object.freeze([...request.profiles]),
+      profiles: request.profiles,
       capabilities: Object.freeze(capabilities),
     }),
   );
@@ -380,7 +370,7 @@ function parseRequest(
     optionalFeatures === null ||
     profiles === null ||
     capabilities === null ||
-    featuresOverlap(requiredFeatures, optionalFeatures)
+    hasFeatureOverlap(requiredFeatures, optionalFeatures)
   ) {
     return malformedNegotiation("bounded valid request identities and records", value, context);
   }
@@ -561,7 +551,7 @@ function selectCapabilityEvidence(
       reason: "stale-route-generation",
     });
   }
-  return Object.freeze({ ...evidence });
+  return evidence;
 }
 
 function requireFeature(
@@ -612,17 +602,6 @@ function requireFeature(
   return null;
 }
 
-function packagesMatch(expected: PackageAxis, received: PackageAxis): boolean {
-  return expected.packageId === received.packageId && expected.version === received.version;
-}
-
-function hasRevision(
-  supported: readonly RevisionReference[],
-  requested: RevisionReference,
-): boolean {
-  return supported.some((candidate) => revisionsMatch(candidate, requested));
-}
-
 function hasFeature(supported: readonly FeatureRevision[], requested: FeatureRevision): boolean {
   return supported.some(
     (candidate) =>
@@ -645,21 +624,6 @@ function appendFeature(target: FeatureRevision[], feature: FeatureRevision): voi
   if (!target.some((candidate) => candidate.featureId === feature.featureId)) {
     target.push(Object.freeze({ ...feature }));
   }
-}
-
-function freezeFeatures(features: readonly FeatureRevision[]): readonly FeatureRevision[] {
-  return Object.freeze(features.map((feature) => Object.freeze({ ...feature })));
-}
-
-function freezeRevisions(revisions: readonly RevisionReference[]): readonly RevisionReference[] {
-  return Object.freeze(revisions.map((revision) => Object.freeze({ ...revision })));
-}
-
-function featuresOverlap(
-  required: readonly FeatureRevision[],
-  optional: readonly FeatureRevision[],
-): boolean {
-  return required.some((left) => optional.some((right) => left.featureId === right.featureId));
 }
 
 function formatRevision(revision: RevisionReference): string {

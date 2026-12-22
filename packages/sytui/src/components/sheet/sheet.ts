@@ -28,7 +28,6 @@ import { useMergedRefProp } from "../shared/utils.ts";
 export type SheetSide = "left" | "right" | "top" | "bottom";
 
 export interface SheetRenderProps extends RenderValues {
-  /** The edge the sheet is docked to. */
   side: SheetSide;
   /** The panel is still off its edge, about to slide in. */
   isEntering: boolean;
@@ -45,7 +44,6 @@ export interface SheetProps
   ref?: Ref<DirectHandle>;
 }
 
-/** The overlay root docks the panel along its main axis; the panel spans the cross axis itself. */
 const OVERLAY_CLASS_NAMES: Readonly<Record<SheetSide, string>> = {
   left: "w-full h-full flex flex-row justify-start",
   right: "w-full h-full flex flex-row justify-end",
@@ -53,7 +51,6 @@ const OVERLAY_CLASS_NAMES: Readonly<Record<SheetSide, string>> = {
   bottom: "w-full h-full flex flex-col justify-end",
 };
 
-/** What the panel needs to span its edge, whatever its `className`. */
 const SPAN_CLASS_NAMES: Readonly<Record<SheetSide, string>> = {
   left: "h-full",
   right: "h-full",
@@ -68,7 +65,6 @@ const SIZE_CLASS_NAMES: Readonly<Record<SheetSide, string>> = {
   bottom: "h-1/2",
 };
 
-/** Where the panel waits before it slides in: one panel length beyond its edge. */
 const OFFSCREEN: Readonly<Record<SheetSide, CSSProperties>> = {
   left: { translate: "-100% 0px" },
   right: { translate: "100% 0px" },
@@ -77,9 +73,8 @@ const OFFSCREEN: Readonly<Record<SheetSide, CSSProperties>> = {
 };
 
 /**
- * The slide, in and back out: the motion engine never transitions an element's first evaluation, so the panel is
- * committed off its edge first and released on the next turn. The engine honours reduced motion, and
- * a cell terminal ignores translate, so the panel simply appears there.
+ * The motion engine never transitions a first evaluation, so the panel is committed off its edge
+ * and released a turn later. A cell terminal ignores translate: the panel just appears.
  */
 const SLIDE_MS = 200;
 
@@ -122,11 +117,7 @@ function SheetPanel(props: SheetProps): ReactElement {
   );
 }
 
-/**
- * A modal panel docked to one edge of the viewport, spanning it and half as deep by default. It is
- * a `ModalOverlay` with its own surface, so it opens from a `DialogTrigger`, keeps focus inside,
- * makes the page inert, and closes on Escape or (with `isDismissable`) a press beside it.
- */
+/** A `ModalOverlay` with a panel of its own, docked to one edge and half as deep by default. */
 export function Sheet(props: SheetProps): ReactElement | null {
   const { isOpen, defaultOpen, onOpenChange, isDismissable, isKeyboardDismissDisabled } = props;
   return createElement(

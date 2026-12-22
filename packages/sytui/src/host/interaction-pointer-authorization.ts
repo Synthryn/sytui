@@ -16,10 +16,7 @@ interface ActiveModalTree {
   readonly inertBoundaries: ReadonlySet<bigint>;
 }
 
-/**
- * Permit a hit target only when it belongs to the currently active modal tree.
- * Modal focus roots also authorize their non-focusable backdrop descendants.
- */
+/** Modal focus roots also authorize their non-focusable backdrop descendants. */
 export function isPointerTargetAllowed(
   focus: FocusLookup,
   dispatcher: TargetLookup,

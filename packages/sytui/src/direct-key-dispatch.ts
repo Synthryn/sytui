@@ -4,10 +4,8 @@ import type { DirectInputHooks } from "./direct-events.ts";
 type Dispatched = ReturnType<InputInteractionHost["dispatch"]>;
 
 /**
- * A key stroke given to `interaction.dispatch` or `dispatchAsync` meets the application the way
- * terminal input does: raw key handlers (`onKeyDown`) run before routing and press callbacks after
- * it. Without that the host moves focus for Escape while the dialog that handler closes stays rendered.
- * This is the receipt for a stroke a handler consumed: nothing was routed.
+ * The receipt for a dispatched stroke a raw key handler consumed. Dispatched keys must reach
+ * `onKeyDown` before routing, or Escape moves focus while the dialog its handler closes stays open.
  */
 export function consumedKeyResult(host: InputInteractionHost, event: InputKeyEvent): Dispatched {
   const { focusedNodeId, terminalFocused, viewport } = host.snapshot;

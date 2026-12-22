@@ -4,7 +4,6 @@ import type { DirectInstance, DirectKind, NodeAllocator } from "./contract.ts";
 /** The transparent host element a `ThemeProvider` renders: it names a theme scope and has no native node. */
 const SCOPE_TYPE = "theme-scope";
 
-/** Host types the direct path renders itself. */
 const NATIVE_KINDS: ReadonlyMap<string, DirectKind> = new Map<string, DirectKind>([
   ["input", "input"],
   ["scroll-area", "scroll-area"],
@@ -20,7 +19,6 @@ const NO_PROGRAMS: readonly number[] = Object.freeze([]);
 export function kindOfType(type: string): DirectKind {
   const native = NATIVE_KINDS.get(type);
   if (native !== undefined) return native;
-
   throw new ReactHostError(
     `unsupported React host element ${type}. SyTUI has no DOM: write HTML tags such as <div>, <span>, <p>, <button> and <input>.`,
   );

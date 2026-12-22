@@ -29,7 +29,7 @@ export function hasExactOwnDataProperties(
       return descriptor !== undefined && "value" in descriptor && descriptor.enumerable === true;
     });
   } catch {
-    // A throwing descriptor trap means the value does not have the expected own data fields.
+    // A value that cannot be inspected does not have the expected data fields.
     return false;
   }
 }
@@ -42,10 +42,5 @@ export function isUint64String(value: unknown): value is string {
   if (typeof value !== "string" || value.length > 20 || !/^(?:0|[1-9][0-9]*)$/u.test(value)) {
     return false;
   }
-  try {
-    return BigInt(value) <= UINT64_MAX;
-  } catch {
-    // Defensive: BigInt rejects anything the digit pattern above did not already exclude.
-    return false;
-  }
+  return BigInt(value) <= UINT64_MAX;
 }

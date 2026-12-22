@@ -1,10 +1,11 @@
 import { unreachable } from "../runtime/unreachable.ts";
 import { NATIVE_WIRE_MUTATION_TAGS } from "../spec/index.ts";
 import { SliceMutationError } from "./mutation-slice-error.ts";
-import type { SliceHandle, SliceMutation } from "./mutation-slice.ts";
+import type { SliceMutation } from "./mutation-slice.ts";
 import {
   assertU64,
   ensureAvailable,
+  HANDLE_BYTES,
   readHandle,
   readText,
   readU32,
@@ -19,7 +20,6 @@ const PROGRAM_LIMITS = Object.freeze({
   textBytes: 8192,
 } as const);
 
-const HANDLE_BYTES = 24;
 const U32_MAX = 0xffff_ffff;
 const encoder = new TextEncoder();
 
@@ -234,7 +234,7 @@ export function readProgramOperation(
       return { operation: { kind: "register-programs", programs }, offset };
     }
     case NATIVE_WIRE_MUTATION_TAGS.attachPrograms: {
-      const handle: SliceHandle = readHandle(view, payloadOffset);
+      const handle = readHandle(view, payloadOffset);
       const list = readIds(view, payloadOffset + HANDLE_BYTES);
       return {
         operation: {

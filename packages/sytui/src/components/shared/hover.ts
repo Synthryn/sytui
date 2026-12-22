@@ -17,11 +17,7 @@ export interface HoverResult {
   isHovered: boolean;
 }
 
-/**
- * Pointer hover over `onHoverStart`/`onHoverEnd`. The host reports hover only for the element
- * under the pointer and its ancestors that listen; a disabled element never reports it.
- * A hover handler alone does not make an element focusable or pressable.
- */
+/** A hover handler alone makes an element neither focusable nor pressable. */
 export function useHover(props: UseHoverProps): HoverResult {
   const { isDisabled = false } = props;
   const [hovered, setHovered] = useState(false);

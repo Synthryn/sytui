@@ -23,12 +23,10 @@ function numberProp(node: object, name: string): number | undefined {
   return typeof value === "number" ? value : undefined;
 }
 
-/** The first column a cell or header cell sits in. */
 export function columnStart(node: Node<unknown>): number {
   return numberProp(node, "colIndex") ?? node.index;
 }
 
-/** The columns a cell or header cell spans. */
 export function columnSpan(node: Node<unknown>): number {
   return numberProp(node, "colSpan") ?? 1;
 }
@@ -44,11 +42,8 @@ export interface TableKeyboardDelegateOptions<Item> {
 }
 
 /**
- * Keyboard navigation over a table whose focus is a row, one of its cells, or a column header.
- * Up and Down keep the column (a header sits above the first row); Right enters a row's first cell
- * and steps along its cells, Left steps back and ends at the row (both mirrored in right-to-left);
- * Home and End go to the first and last cell of the row (the first and last row from a row),
- * with Ctrl to the first and last cell of the table; a page moves by rows.
+ * Up and Down keep the column; Right enters a row and Left leaves it (mirrored in right-to-left);
+ * Home and End stay in the row, with Ctrl they go to the table's corners.
  */
 export class TableKeyboardDelegate<Item> implements KeyboardDelegate {
   readonly #collection: TableCollectionOf<Item>;
@@ -84,7 +79,6 @@ export class TableKeyboardDelegate<Item> implements KeyboardDelegate {
     return (last ? cells.at(-1) : cells[0])?.key ?? null;
   }
 
-  /** The leaf column header above column `index`. */
   #header(index: number): Key | null {
     return this.#collection.columns[index]?.key ?? null;
   }
@@ -207,10 +201,7 @@ const SELECTING = new Set<PropertyKey>([
   "toggleSelection",
 ]);
 
-/**
- * `manager` that never selects a column header: moving focus onto one with Shift held, or with
- * `selectionBehavior: "replace"`, would otherwise put the column's key in the selection.
- */
+/** Keeps Shift or `selectionBehavior: "replace"` from selecting a focused column header. */
 export function rowsOnly<Item>(
   manager: CollectionSelectionManager,
   collection: TableCollectionOf<Item>,
@@ -231,12 +222,9 @@ export function rowsOnly<Item>(
   });
 }
 
-/** How a column takes its share of a row: a cell is a flex item whose basis, growth and bounds come from the column. */
 export interface Sizing {
   readonly cells: number;
-  /** Percent of the row. */
   readonly percent: number;
-  /** Shares of the free space. */
   readonly fr: number;
   readonly minWidth: string | undefined;
   readonly maxWidth: string | undefined;
@@ -253,7 +241,6 @@ function lengthOf(size: ColumnStaticSize | undefined): string | undefined {
   return `${String(Number(size))}ch`;
 }
 
-/** The sizing a column's `width`, `minWidth` and `maxWidth` ask for; a bad width throws. */
 export function sizingOf(props: ColumnProps): Sizing {
   const { width } = props;
   const minWidth = lengthOf(props.minWidth);
@@ -269,7 +256,6 @@ export function sizingOf(props: ColumnProps): Sizing {
   return { cells: amount, percent: 0, fr: 0, minWidth, maxWidth };
 }
 
-/** `sizing` of the selection column. */
 export const SELECTION_SIZING: Sizing = {
   cells: SELECTION_COLUMN_CELLS,
   percent: 0,
@@ -278,7 +264,6 @@ export const SELECTION_SIZING: Sizing = {
   maxWidth: undefined,
 };
 
-/** The style of a cell (or header cell) that spans `sizings` columns of a row. */
 export function cellStyle(sizings: readonly Sizing[]): CSSProperties {
   let cells = 0;
   let percent = 0;

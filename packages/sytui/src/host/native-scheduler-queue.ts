@@ -26,7 +26,6 @@ export interface NativeSliceSchedulerQueueHandlers {
   readonly failTerminal: (error: unknown) => void;
 }
 
-/** Owns bounded source selection, admission tracking, and semantic routing. */
 export class NativeSliceSchedulerQueue {
   readonly #state: NativeSliceSchedulerState;
   readonly #handlers: NativeSliceSchedulerQueueHandlers;
@@ -57,8 +56,7 @@ export class NativeSliceSchedulerQueue {
 
     let pending = this.pendingCounts();
     if (pending.commits === 0 && pending.input === 0 && this.#state.wakePending) {
-      // A native wake can race the first queue-count read. Confirm the edge
-      // once before declaring an idle turn; no timer-driven polling occurs.
+      // A native wake can race the queue-count read; confirm the edge once.
       pending = this.pendingCounts();
     }
     if (pending.commits === 0 && pending.input === 0) {
@@ -108,8 +106,7 @@ export class NativeSliceSchedulerQueue {
     }
     let remaining = this.pendingCounts();
     let more = remaining.commits > 0 || remaining.input > 0;
-    // A native wake can race the queue-count read. Confirm one additional
-    // time only when that edge was observed; idle drains never poll.
+    // Same race as above.
     if (!more && this.#state.wakePending) {
       remaining = this.pendingCounts();
       more = remaining.commits > 0 || remaining.input > 0;
@@ -190,9 +187,8 @@ export class NativeSliceSchedulerQueue {
 
     let acknowledgement: NativeCommitAcknowledgement | null = null;
     if (!this.#state.closed && !(this.#state.signal?.aborted ?? false)) {
-      const reconciliation = events;
       try {
-        const nextBatch = await this.#state.reconcile(reconciliation);
+        const nextBatch = await this.#state.reconcile(events);
         if (!this.#state.closed && !(this.#state.signal?.aborted ?? false) && nextBatch !== null) {
           acknowledgement = admitNativeReconciliation(
             nextBatch,
@@ -210,7 +206,7 @@ export class NativeSliceSchedulerQueue {
           throw error;
         }
         failures += 1;
-        await this.#handlers.reportEventError(error, reconciliation[0] ?? firstEvent);
+        await this.#handlers.reportEventError(error, firstEvent);
       }
     }
     return {

@@ -136,20 +136,10 @@ function preflightSnapshot(source: Readonly<Record<string, unknown>>): void {
   const extensionBytes = sourceValue(source, "extensionBytes");
   preflightBytes(registryBytes, MAX_STYLE_REGISTRY_BYTES, "native style registry bytes");
   preflightBytes(extensionBytes, MAX_STYLE_EXTENSION_BYTES, "native style extension bytes");
-  preflightArray(source, "extensionRanges", MAX_STYLE_EXTENSION_RANGES);
-  preflightArray(source, "properties", MAX_STYLE_REGISTRY_ENTRIES);
-  preflightArray(source, "utilities", MAX_STYLE_EXTENSION_UTILITIES);
-  preflightArray(source, "variants", MAX_STYLE_EXTENSION_VARIANTS);
-}
-
-function preflightArray(
-  source: Readonly<Record<string, unknown>>,
-  key: string,
-  maximum: number,
-): void {
-  const value = sourceValue(source, key);
-  if (!Array.isArray(value)) throw new TypeError(`native style ${key} was not an array`);
-  if (value.length > maximum) throw new RangeError(`native style ${key} exceeds its limit`);
+  arrayField(source, "extensionRanges", MAX_STYLE_EXTENSION_RANGES);
+  arrayField(source, "properties", MAX_STYLE_REGISTRY_ENTRIES);
+  arrayField(source, "utilities", MAX_STYLE_EXTENSION_UTILITIES);
+  arrayField(source, "variants", MAX_STYLE_EXTENSION_VARIANTS);
 }
 
 function preflightBytes(value: unknown, maximum: number, label: string): void {
@@ -521,15 +511,8 @@ function sourceValue(
   key: string,
   alternate?: string,
 ): unknown {
-  for (const [entryKey, entryValue] of Object.entries(source)) {
-    if (entryKey === key) return entryValue;
-  }
-  if (alternate !== undefined) {
-    for (const [entryKey, entryValue] of Object.entries(source)) {
-      if (entryKey === alternate) return entryValue;
-    }
-  }
-  return undefined;
+  const found = Object.hasOwn(source, key) || alternate === undefined ? key : alternate;
+  return Object.hasOwn(source, found) ? source[found] : undefined;
 }
 
 function stringField(
@@ -619,7 +602,7 @@ function enumField<Value extends string>(
 function arrayField(
   source: Readonly<Record<string, unknown>>,
   key: string,
-  maximum = Number.MAX_SAFE_INTEGER,
+  maximum: number,
 ): readonly unknown[] {
   const value = sourceValue(source, key);
   if (!Array.isArray(value)) throw new TypeError(`native style ${key} was not an array`);
@@ -642,7 +625,7 @@ function stringArray(value: unknown): readonly string[] {
 }
 
 function byteArray(value: unknown): number[] {
-  const values = value instanceof Uint8Array ? [...value] : stringArrayOrNumbers(value);
+  const values = value instanceof Uint8Array ? [...value] : numberArray(value);
   if (values.length > MAX_BYTE_COUNT)
     throw new RangeError("native style byte value exceeds its limit");
   return values.map((item) => {
@@ -653,7 +636,7 @@ function byteArray(value: unknown): number[] {
   });
 }
 
-function stringArrayOrNumbers(value: unknown): number[] {
+function numberArray(value: unknown): number[] {
   if (!Array.isArray(value)) throw new TypeError("native style byte value was malformed");
   return value.map((item) => {
     if (typeof item !== "number") throw new TypeError("native style byte value was malformed");
@@ -692,7 +675,7 @@ export function styleRegistryFailure(cause: unknown): ContractResult<never> {
               : lower.includes("cycle")
                 ? "SYTUI_STYLE_CYCLE"
                 : "SYTUI_STYLE_INVALID_VALUE";
-  const result = contractFailure({
+  return contractFailure({
     class: revision ? "contract-mismatch" : limit ? "resource-limit" : "invalid-input",
     code,
     context: contractErrorContext({
@@ -708,6 +691,4 @@ export function styleRegistryFailure(cause: unknown): ContractResult<never> {
         ? "reduce the style registry declaration or value collection and retry"
         : "repair the typed style registry declaration and retry",
   });
-  if (result.ok) throw new Error("style registry failure unexpectedly succeeded");
-  return result;
 }

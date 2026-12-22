@@ -203,7 +203,7 @@ export function publicInstanceOf(instance: DirectInstance): DirectHandle {
         : "view";
   const handle: DirectHandle = Object.freeze({
     kind: kind as ReactPrimitiveType | "text",
-    // The id is read when the handle is made; handles are per-instance and ids rarely change.
+    // Read once, when the handle is made.
     id: idKey(instance.props.id),
     focus: (): void => focusTargets.get(instance)?.focus(),
     blur: (): void => focusTargets.get(instance)?.blur(),

@@ -75,7 +75,6 @@ interface OrdinaryProjection<State> {
   notified: boolean;
 }
 
-/** Joins semantic acceptance to its one genuine ordinary native projection. */
 export class SelectionPaintCustody<State> implements RootPublisher {
   readonly #runtime: NativeFacadeRuntime<State>;
   readonly #accepted: () => RootPublicationContext | null;
@@ -287,7 +286,7 @@ export class SelectionPaintCustody<State> implements RootPublisher {
         baseline !== null &&
         this.unchanged(projection.baseline, baseline.focus)
       ) {
-        // Only genuine semantic acceptance can bind A after the earlier applied ACK.
+        // Only semantic acceptance may rebase the baseline captured at the earlier applied ack.
         projection.baseline = {
           ...projection.baseline,
           artifacts: baseline.artifacts,

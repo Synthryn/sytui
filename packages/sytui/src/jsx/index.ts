@@ -1,11 +1,9 @@
-export { CellFallback } from "./cell-fallback.ts";
 export { SLICE_MAX_MEDIA_BYTES, validatePropertyValue } from "./mutation-value-slice.ts";
 export * from "./child-process.ts";
 export * from "./markup.ts";
 export * from "./text-wrap.ts";
 export * from "./types.ts";
 export { sameSelectionPresentationFrame } from "./selection-presentation.ts";
-export { retainElementActionResolver } from "./element-actions.ts";
 
 export {
   CustomSurface,
@@ -26,14 +24,6 @@ export type { ViewportElementFactory } from "./elements.ts";
 export { mountCustomSurface } from "./custom-surface-mount.ts";
 export type { CustomSurfaceHitBinding, CustomSurfaceMountOptions } from "./custom-surface-mount.ts";
 export { mountCellSurface } from "./cell-surface.ts";
-export {
-  copyElementLifecycleMetadata,
-  disposeElementLifecycle,
-  elementLifecycleMetadataFor,
-  retainElementLifecycle,
-  retainElementUnmount,
-} from "./element-lifecycle.ts";
-export type { UIElementLifecycleMetadata } from "./element-lifecycle.ts";
 export type {
   CellSurface,
   CellSurfaceBounds,
@@ -64,11 +54,7 @@ export type {
   CustomSurfaceSnapshotMap,
   CustomSurfaceStyle,
 } from "../core/custom-surface.ts";
-export {
-  buildNativeOverlayPlan,
-  normalizeNativeOverlayGeometry,
-  resolveNativeElement,
-} from "./native-overlay.ts";
+export { buildNativeOverlayPlan, normalizeNativeOverlayGeometry } from "./native-overlay.ts";
 export type {
   NativeOverlayAdmission,
   NativeOverlayDescriptor,
@@ -85,13 +71,6 @@ export type {
   NativeOverlayRequest,
 } from "./native-overlay.ts";
 export type { InputSelection, InputSelectionViewport } from "./input-selection.ts";
-export {
-  copyInputControllerMetadata,
-  inputControllerMetadataFor,
-  retainInputController,
-  retainInputControllerMetadata,
-} from "./input-controller.ts";
-export type { UIInputControllerMetadata } from "./input-controller.ts";
 export { decodeSliceMutationCommit, encodeSliceMutationCommit } from "./host-identity-commit.ts";
 export {
   decodeSliceMutationBatch,
@@ -135,21 +114,6 @@ export type {
   SliceStyleParameterLength,
   SliceStyleParameterValue,
 } from "./mutation-slice.ts";
-export {
-  createStyleParameterHandle,
-  setStyleParameters,
-  styleParameterMutation,
-} from "./style-variables.ts";
-export type {
-  StyleParameterBatchResult,
-  StyleParameterDescriptor,
-  StyleParameterHandle,
-  StyleParameterKind,
-  StyleParameterMutation,
-  StyleParameterSchema,
-  StyleParameterValue,
-  StyleParameterValueForSchema,
-} from "./style-variables.ts";
 export type {
   MutationTransactionAllocator,
   NativeMotionCancelIntent,
@@ -173,7 +137,6 @@ export type {
   UIPointerActionMetadata,
 } from "./actions.ts";
 export {
-  actionLinkForNode,
   actionPointerForInvocation,
   isSafeLinkDisplay,
   MAX_ACTION_LINK_DISPLAY_LENGTH,

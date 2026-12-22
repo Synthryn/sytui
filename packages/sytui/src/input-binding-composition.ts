@@ -10,7 +10,7 @@ import type {
   SytuiInputInteractionOptions,
 } from "./input-binding.ts";
 
-export interface InputBindingCompositionBridge {
+interface InputBindingCompositionBridge {
   readonly getFocusedBinding: () => SytuiInputBinding | undefined;
   readonly getInputBindings: () => readonly SytuiInputBinding[];
   readonly dispatchComposition: (binding: SytuiInputBinding, event: SytuiInputTextEvent) => boolean;

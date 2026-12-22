@@ -9,8 +9,6 @@ const ST = `${ESC}\\`;
 const ENCODER = new TextEncoder();
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/u;
 
-const b64 = (text: string): string => Buffer.from(text, "utf8").toString("base64");
-
 /** The Kitty id alphabet; anything else is stripped by the terminal, so it never goes out. */
 const ID = /^[A-Za-z0-9_+.-]+$/u;
 
@@ -25,9 +23,8 @@ export function encodeClipboardRead(
     throw new RangeError("clipboard MIME types are non-empty words without spaces");
   }
   const location = target === "primary" ? ":loc=primary" : "";
-  return ENCODER.encode(
-    `${ESC}]5522;type=read${location}:id=${id};${b64(mimeTypes.join(" "))}${ST}`,
-  );
+  const list = Buffer.from(mimeTypes.join(" "), "utf8").toString("base64");
+  return ENCODER.encode(`${ESC}]5522;type=read${location}:id=${id};${list}${ST}`);
 }
 
 /** The DECRQM query for the paste-events mode, which a terminal answers only when it speaks OSC 5522. */
@@ -138,10 +135,12 @@ export const CLIPBOARD_FAILURES = Object.freeze({
   },
 } satisfies Record<string, { readonly message: string; readonly remedy: string }>);
 
-const ERRORS: Readonly<Record<string, readonly [SytuiClipboardReadFailure, string]>> = {
-  EPERM: ["SYTUI_CLIPBOARD_DENIED", CLIPBOARD_FAILURES.SYTUI_CLIPBOARD_DENIED.message],
-  EBUSY: ["SYTUI_CLIPBOARD_BUSY", CLIPBOARD_FAILURES.SYTUI_CLIPBOARD_BUSY.message],
-  ENOSYS: ["SYTUI_CLIPBOARD_EMPTY", CLIPBOARD_FAILURES.SYTUI_CLIPBOARD_EMPTY.message],
+const STATUS_FAILURES: Readonly<
+  Record<string, Extract<keyof typeof CLIPBOARD_FAILURES, SytuiClipboardReadFailure>>
+> = {
+  EPERM: "SYTUI_CLIPBOARD_DENIED",
+  EBUSY: "SYTUI_CLIPBOARD_BUSY",
+  ENOSYS: "SYTUI_CLIPBOARD_EMPTY",
 };
 
 /**
@@ -160,8 +159,11 @@ export class ClipboardAssembler {
 
   push(packet: ClipboardPacket): ClipboardOutcome | null {
     if (packet.type !== "read") return null;
-    const failure = ERRORS[packet.status];
-    if (failure !== undefined) return { ok: false, code: failure[0], message: failure[1] };
+    // The status comes from the terminal and may name an `Object.prototype` member.
+    const code = Object.hasOwn(STATUS_FAILURES, packet.status)
+      ? STATUS_FAILURES[packet.status]
+      : undefined;
+    if (code !== undefined) return { ok: false, code, message: CLIPBOARD_FAILURES[code].message };
     if (packet.status === "OK") {
       this.#started = true;
       return null;
@@ -204,7 +206,7 @@ export class ClipboardAssembler {
       return {
         ok: false,
         code: "SYTUI_CLIPBOARD_EMPTY",
-        message: "the clipboard has none of the requested types",
+        message: CLIPBOARD_FAILURES.SYTUI_CLIPBOARD_EMPTY.message,
       };
     }
     return {

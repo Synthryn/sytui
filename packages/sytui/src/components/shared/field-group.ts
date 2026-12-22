@@ -1,4 +1,5 @@
 import { useRef, useState, type Ref } from "react";
+import { omitUndefined } from "../../runtime/optional.ts";
 import type { DirectHandle } from "../../react/index.ts";
 import { focusFirst } from "../../direct-focus.ts";
 import { FieldErrorContext } from "../field-error/field-error.ts";
@@ -38,16 +39,14 @@ export interface FieldGroup {
 export function useFieldGroup(input: UseFieldGroupInput): FieldGroup {
   const root = useRef<DirectHandle | null>(null);
   const ref = useMergedRefProp<DirectHandle>(root, input);
-  const field = useField({
-    ref,
-    ...(input["aria-label"] === undefined ? {} : { "aria-label": input["aria-label"] }),
-    ...(input["aria-labelledby"] === undefined
-      ? {}
-      : { "aria-labelledby": input["aria-labelledby"] }),
-    ...(input["aria-describedby"] === undefined
-      ? {}
-      : { "aria-describedby": input["aria-describedby"] }),
-  });
+  const field = useField(
+    omitUndefined({
+      ref,
+      "aria-label": input["aria-label"],
+      "aria-labelledby": input["aria-labelledby"],
+      "aria-describedby": input["aria-describedby"],
+    }),
+  );
   const [within, setWithin] = useState(false);
   const onFocusWithin = useEvent(() => setWithin(true));
   const onBlurWithin = useEvent(() => setWithin(false));

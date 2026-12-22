@@ -111,18 +111,12 @@ export class FocusManager {
     });
   }
 
-  /** Whether a node may receive input while the top modal scope is active. */
   allowsNode(nodeId: NodeId): boolean {
     const activeModalId = this.#modalStack.at(-1);
     return activeModalId === undefined || this.scopeForNode(nodeId)?.id === activeModalId;
   }
 
-  /**
-   * Validate and atomically replace the focus scopes emitted by a scene.
-   * Stable scope IDs retain modal, selection, and focus state when their node
-   * remains available; replaced nodes retain their position when possible and
-   * otherwise fall back to the first node in the active scope.
-   */
+  /** Stable scope IDs keep modal, selection and focus state across scene replacements. */
   replaceScopes(scopes: readonly FocusScopeDefinition[]): InteractionResult<boolean> {
     const currentRoot = this.#scopes.get(this.#rootScopeId);
     if (currentRoot === undefined) {
@@ -257,8 +251,6 @@ export class FocusManager {
       Object.freeze({
         ...scope,
         nodeIds: Object.freeze([...scope.nodeIds]),
-        ...(scope.parentId === undefined ? {} : { parentId: scope.parentId }),
-        ...(scope.invokerId === undefined ? {} : { invokerId: scope.invokerId }),
       }),
     );
     return success(true);

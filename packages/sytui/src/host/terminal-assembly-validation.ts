@@ -11,7 +11,7 @@ import {
   type PlatformAdapter,
   type PlatformProfileSelection,
 } from "./platform-adapter.ts";
-import { ProbeBroker } from "./probe.ts";
+import { ProbeBroker } from "./probe-broker.ts";
 import { SerializedWriter } from "./writer.ts";
 import {
   normalizeTerminalResourceProfile,
@@ -124,7 +124,6 @@ export function validateAdvancedAssembly<State, Root>(
   validateAdvancedSelection(advanced);
   if (
     advanced.adapter.kind !== advanced.selection.kind ||
-    advanced.selection.adapter.kind !== advanced.adapter.kind ||
     advanced.selection.adapter !== advanced.adapter
   ) {
     throw factoryError(
@@ -384,9 +383,7 @@ export function resolveProfile(
 }
 
 function definedOption(options: object, key: string): boolean {
-  return (
-    Object.prototype.hasOwnProperty.call(options, key) && Reflect.get(options, key) !== undefined
-  );
+  return Object.hasOwn(options, key) && Reflect.get(options, key) !== undefined;
 }
 
 export function validateFactoryOptions<State, Root>(

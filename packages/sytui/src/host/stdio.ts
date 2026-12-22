@@ -158,11 +158,9 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
   readonly #outputIsTTY: boolean;
   readonly #outputIo: StdioOutputIo;
   #screen: TerminalScreenOptions;
-  readonly #signalSource: StdioSignalSource | null;
   readonly #jobControl: boolean;
   readonly #jobControlStop: (() => void) | null;
   readonly #resizeSource: StdioResizeSource | null;
-  readonly #sink: WriterSink;
   #dimensions: TerminalDimensions;
   /** A stream resize was handled in the current turn: its SIGWINCH is not a second one. */
   #resizedThisTurn = false;
@@ -176,7 +174,6 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
     this.#output = configuration.output;
     this.#outputIsTTY = configuration.outputIsTTY;
     this.#screen = configuration.screen;
-    this.#signalSource = configuration.signalSource;
     this.#jobControl = configuration.jobControl;
     this.#jobControlStop = configuration.jobControlStop;
     this.#resizeSource = configuration.resizeSource;
@@ -189,7 +186,6 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
       output: this.#output,
       screen: this.#screen,
     });
-    this.#sink = this.#outputIo.sink;
     this.#lifecycle = new StdioLifecycle({
       framing: this.#framing,
       input: this.#input,
@@ -207,13 +203,13 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
       rawMode: configuration.rawMode,
       resizeSource: this.#resizeSource,
       screenMode: this.#screen.screenMode,
-      signalSource: this.#signalSource,
+      signalSource: configuration.signalSource,
       surfaceId: configuration.surfaceId,
     });
   }
 
   get sink(): WriterSink {
-    return this.#sink;
+    return this.#outputIo.sink;
   }
 
   get inputOwnership(): StdioInputOwnership {
@@ -290,7 +286,6 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
       this.#inputIsTTY,
       this.#dimensions,
     );
-    if (dimensions === null) return false;
     const changed = !sameDimensions(this.#dimensions, dimensions);
     this.#dimensions = dimensions;
     this.#geometry = screenGeometry(this.#screen, dimensions);
@@ -334,7 +329,6 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
       this.#inputIsTTY,
       this.#dimensions,
     );
-    if (dimensions === null) return;
     if (sameDimensions(this.#dimensions, dimensions)) {
       // A resize and its reverse inside one turn leave the size unchanged, yet the terminal has
       // reflowed or cleared its screen: the signal alone, with no stream resize beside it, asks for a repaint.
@@ -349,7 +343,6 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
     });
     this.#dimensions = dimensions;
     this.#geometry = screenGeometry(this.#screen, dimensions);
-    this.#framing.noteResize();
     this.#framing.enqueue({ outcome: "resize", ...dimensions }, this.#lifecycle.state);
   }
 }

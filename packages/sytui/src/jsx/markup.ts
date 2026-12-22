@@ -1,19 +1,7 @@
-/**
- * Host-neutral contract for Rust-canonical Markdown parsing and syntax highlighting.
- *
- * Parsing, grammars and token classification are owned by the native engine; TypeScript only
- * asks a provider for a block tree or a window of token-class lines and maps them to elements.
- * Queries are pure data: a result is never an accepted-frame, selection or input authority.
- */
-
-/** Most UTF-8 bytes of Markdown one parse admits. */
 export const MARKDOWN_MAX_BYTES = 8 * 1024 * 1024;
-/** Most UTF-8 bytes of code one highlight admits. */
 export const HIGHLIGHT_MAX_BYTES = 16 * 1024 * 1024;
-/** Most lines one highlight window materializes. */
 export const HIGHLIGHT_MAX_WINDOW_LINES = 4096;
 
-/** What a parsed Markdown node is. */
 export type MarkdownNodeKind =
   | "text"
   | "inlineCode"
@@ -35,7 +23,6 @@ export type MarkdownNodeKind =
   | "tableRow"
   | "tableCell";
 
-/** One node of a parsed Markdown document. */
 export interface MarkdownNode {
   readonly kind: MarkdownNodeKind;
   /** Literal text, code or destination, by kind. */
@@ -57,7 +44,6 @@ export interface MarkdownNode {
   readonly children: readonly MarkdownNode[];
 }
 
-/** The theme-facing class of one highlighted token. */
 export type HighlightClass =
   | "plain"
   | "comment"
@@ -79,7 +65,6 @@ export type HighlightClass =
   | "heading"
   | "invalid";
 
-/** Every class a highlighter can return, in the order the theme documents them. */
 export const HIGHLIGHT_CLASSES: readonly HighlightClass[] = Object.freeze([
   "plain",
   "comment",
@@ -102,7 +87,6 @@ export const HIGHLIGHT_CLASSES: readonly HighlightClass[] = Object.freeze([
   "invalid",
 ]);
 
-/** One window of lines to highlight. */
 export interface HighlightRequest {
   /** A language name or alias (`ts`, `python`, `sh`); empty or unknown means plain text. */
   readonly language: string;
@@ -119,13 +103,11 @@ export interface HighlightRequest {
   readonly parseBudget: number;
 }
 
-/** One run of text with a class. */
 export interface HighlightToken {
   readonly text: string;
   readonly class: HighlightClass;
 }
 
-/** The requested window and the size of the whole input. */
 export interface HighlightResult {
   /** The grammar used, or `""` when the text is plain. */
   readonly language: string;
@@ -137,7 +119,7 @@ export interface HighlightResult {
   readonly lines: readonly (readonly HighlightToken[])[];
 }
 
-/** Host-supplied, native-backed Markdown, highlighting and diffing. Every method is synchronous and pure. */
+/** Every method is synchronous and pure. */
 export interface MarkupProvider {
   /** The top-level blocks of `source`, with `start` and `end` offsets into it. */
   parseMarkdown(source: string): readonly MarkdownNode[];
@@ -149,7 +131,6 @@ export interface MarkupProvider {
   diff(oldText: string, newText: string): string;
 }
 
-/** Raised when Markdown or code is rendered but the host supplied no provider. */
 export class MarkupUnavailableError extends Error {
   constructor() {
     super(

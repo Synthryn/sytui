@@ -31,29 +31,19 @@ export interface SessionScreenSnapshot {
   readonly geometry: TerminalScreenGeometry;
 }
 
-function createSessionScreen(
-  screenMode: unknown,
-  footerHeight: unknown,
-  externalOutputMode: unknown,
-  dimensions: TerminalDimensions | undefined,
-): SessionScreenState {
-  const options = resolveScreenOptions(screenMode, footerHeight, externalOutputMode);
-  const terminal = dimensions ?? { columns: 80, rows: 24 };
-  if (!positiveDimensions(terminal)) {
-    throw new TypeError("terminal dimensions must be positive integers");
-  }
-  return { options, geometry: screenGeometry(options, terminal) };
-}
-
 export function createSessionScreenFromOptions(
   options: SessionScreenOptionsInput,
 ): SessionScreenState {
-  return createSessionScreen(
+  const screen = resolveScreenOptions(
     options.screenMode,
     options.footerHeight,
     options.externalOutputMode,
-    options.terminalDimensions,
   );
+  const terminal = options.terminalDimensions ?? { columns: 80, rows: 24 };
+  if (!positiveDimensions(terminal)) {
+    throw new TypeError("terminal dimensions must be positive integers");
+  }
+  return { options: screen, geometry: screenGeometry(screen, terminal) };
 }
 
 export function sessionScreenSnapshot(
@@ -78,19 +68,6 @@ export function assertInitialScreenMode(
   }
 }
 
-function mapScreenResizeEvents(
-  events: readonly InputEvent[],
-  screen: ScreenMode,
-  geometry: TerminalScreenGeometry,
-): readonly InputEvent[] {
-  if (screen !== "split-footer" || !events.some((event) => event.type === "resize")) return events;
-  return events.map((event) =>
-    event.type === "resize"
-      ? Object.freeze({ ...event, columns: geometry.renderWidth, rows: geometry.renderHeight })
-      : event,
-  );
-}
-
 export function resizeSessionScreen(
   screen: SessionScreenState,
   events: readonly InputEvent[],
@@ -98,7 +75,11 @@ export function resizeSessionScreen(
 ): readonly InputEvent[] {
   if (!events.some((event) => event.type === "resize")) return events;
   screen.geometry = screenGeometry(screen.options, dimensions);
-  return mapScreenResizeEvents(events, screen.options.screenMode, screen.geometry);
+  if (screen.options.screenMode !== "split-footer") return events;
+  const { renderWidth: columns, renderHeight: rows } = screen.geometry;
+  return events.map((event) =>
+    event.type === "resize" ? Object.freeze({ ...event, columns, rows }) : event,
+  );
 }
 
 /** Change the split-footer height at runtime; the geometry re-clamps to the current terminal. */
@@ -113,8 +94,6 @@ export function setSessionFooterHeight(screen: SessionScreenState, rows: unknown
     rows: terminalHeight,
   });
 }
-
-export type { TerminalScreenGeometry, TerminalScreenOptions };
 
 function positiveDimensions(value: TerminalDimensions): boolean {
   return (

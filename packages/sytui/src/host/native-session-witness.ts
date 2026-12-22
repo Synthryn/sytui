@@ -8,7 +8,6 @@ import type {
   NativeStyleDiagnostic,
 } from "./native-public-types.ts";
 import { isRecord, isSafeCount } from "../runtime/guards.ts";
-export { nativeAppliedCommit };
 
 type InvalidArtifact = (message: string, artifactPath: string) => Error;
 

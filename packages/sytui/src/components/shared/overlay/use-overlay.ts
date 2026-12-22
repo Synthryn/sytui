@@ -4,7 +4,6 @@ import type { DirectKeyEvent } from "../../../direct-events.ts";
 import { useInteractOutside } from "./interact-outside.ts";
 
 export interface UseOverlayProps {
-  /** The overlay's root element. */
   ref: RefObject<DirectHandle | null>;
   onClose: () => void;
   /** A press outside closes the overlay and is consumed. Default true. */
@@ -19,7 +18,6 @@ export interface OverlayResult {
   overlayProps: { onKeyDown: (event: DirectKeyEvent) => void };
 }
 
-/** Light dismiss for an open overlay: Escape from inside it, and a press outside it. */
 export function useOverlay(props: UseOverlayProps): OverlayResult {
   const { onClose, isDismissable = true, isKeyboardDismissDisabled = false } = props;
   useInteractOutside({

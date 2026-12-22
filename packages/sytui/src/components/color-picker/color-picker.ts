@@ -19,7 +19,6 @@ export interface ColorPickerProps {
   children?: ReactNode | ((values: { color: Color }) => ReactNode);
 }
 
-/** The state of the nearest `ColorPicker`: its `color` and `setColor`. */
 export const ColorPickerStateContext = createContext<ColorPickerState | null>(null);
 
 /**

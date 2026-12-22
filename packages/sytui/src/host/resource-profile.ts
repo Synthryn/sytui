@@ -1,11 +1,7 @@
 import { type ResourceProfile, validateContractValue } from "../spec/index.ts";
 
 /**
- * Resource limits that the terminal application can enforce at this boundary.
- *
- * Runtime, extension, and persistence budgets belong to their owning hosts;
- * accepting them here would make a profile look stronger than the terminal
- * runner can prove. The terminal runner owns only encoded output budgets.
+ * Only the output budgets: the terminal runner cannot enforce runtime or persistence limits.
  */
 export interface TerminalResourceProfile {
   readonly profileId: string;
@@ -34,7 +30,6 @@ const DEFAULT_TERMINAL_RESOURCE_PROFILE: ResourceProfile = Object.freeze({
   restartsPerMinute: 10,
 });
 
-/** Add host-owned defaults before a transaction is assembled or validated. */
 export function normalizeTerminalResourceProfile(
   profile: TerminalResourceProfile,
 ): ResourceProfile {
@@ -48,7 +43,6 @@ export function normalizeTerminalResourceProfile(
   });
 }
 
-/** Validate a normalized profile at the host boundary. */
 export function isValidTerminalResourceProfile(profile: TerminalResourceProfile): boolean {
   return validateContractValue("ResourceProfile", normalizeTerminalResourceProfile(profile)).ok;
 }

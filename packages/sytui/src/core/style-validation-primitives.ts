@@ -19,8 +19,6 @@ import {
   STYLE_CONDITION_NAME_PATTERN,
 } from "./style-validation-constants.ts";
 
-export { STYLE_ATTRIBUTES };
-
 export type Ansi16ColorName = (typeof ANSI16_COLOR_NAMES)[number];
 
 export type ParsedTerminalColor =
@@ -83,7 +81,6 @@ export function validateLength(value: LengthValue, label: string): void {
   invalid("a supported style length", label);
 }
 
-/** A flex basis is any style length except a fraction token. */
 export function validateFlexBasis(value: LengthValue, label: string): void {
   if (value.kind === "fraction") invalid("a flex basis without a fraction token", label);
   validateLength(value, label);
@@ -102,7 +99,7 @@ export function validateUtilityToken(token: string): void {
   }
 }
 
-/** Theme names are utility bodies, so `:` must remain reserved for variants. */
+/** Theme names are utility bodies, so `:` stays reserved for variants. */
 export function validateThemeTokenName(value: string, label: string): void {
   validateIdentifier(value, label);
   if (value.includes(":")) {
@@ -110,7 +107,6 @@ export function validateThemeTokenName(value: string, label: string): void {
   }
 }
 
-/** Alias targets may be semantic names or the same terminal literals as tokens. */
 export function validateThemeTokenReference(value: string, label: string): void {
   if (isSupportedTerminalColor(value)) return;
   validateThemeTokenName(value, label);
@@ -120,12 +116,10 @@ export function validateIdentifier(value: string, label: string): void {
   if (!IDENTIFIER_PATTERN.test(value)) invalid(`a safe ${label}`, value);
 }
 
-/** Named utility conditions reserve `@` and `:` for the utility grammar. */
 export function validateStyleConditionName(value: string, label: string): void {
   if (!STYLE_CONDITION_NAME_PATTERN.test(value)) invalid(`a safe ${label}`, value);
 }
 
-/** Validate a literal terminal colour or a semantic token reference. */
 export function validateColorReference(value: string, label: string): void {
   if (typeof value !== "string") invalid("a string theme color value", `${label}=${String(value)}`);
   if (isSupportedTerminalColor(value)) return;
@@ -138,11 +132,10 @@ export function validateColorReference(value: string, label: string): void {
   validateIdentifier(value, label);
 }
 
-export function isSupportedTerminalColor(value: string): boolean {
+function isSupportedTerminalColor(value: string): boolean {
   return parseTerminalColor(value) !== null;
 }
 
-/** Parse the identifier-safe terminal color literals used by CellFrame. */
 export function parseTerminalColor(value: string): ParsedTerminalColor | null {
   if (value === "default") return Object.freeze({ kind: "default" });
   const normalized = value.toLowerCase();
@@ -169,7 +162,7 @@ export function parseTerminalColor(value: string): ParsedTerminalColor | null {
   return null;
 }
 
-/** Parse `rrggbb` or `rrggbbaa`; an `ff` alpha is opaque and omitted. */
+/** An `ff` alpha is opaque and omitted. */
 function parseHexColor(hex: string): ParsedTerminalColor | null {
   if (!/^[0-9a-f]{6}(?:[0-9a-f]{2})?$/u.test(hex)) return null;
   const channel = (offset: number): number => Number.parseInt(hex.slice(offset, offset + 2), 16);
@@ -211,7 +204,7 @@ export function validateBound(value: number, label: string): void {
   if (value > MAX_STYLE_VALUE) limit(label, value);
 }
 
-export type StyleFailureCode =
+type StyleFailureCode =
   | "SYTUI_BOUNDARY_CYCLE"
   | "SYTUI_BOUNDARY_LIMIT_EXCEEDED"
   | "SYTUI_BOUNDARY_MALFORMED_VALUE"
@@ -219,7 +212,7 @@ export type StyleFailureCode =
   | "SYTUI_STYLE_UNSUPPORTED_PROPERTY"
   | "SYTUI_REQUIRED_FEATURE_UNAVAILABLE";
 
-export class StyleInputError extends Error {
+class StyleInputError extends Error {
   readonly code: StyleFailureCode;
   readonly expected: string;
   readonly received: string;
@@ -235,7 +228,6 @@ export class StyleInputError extends Error {
   }
 }
 
-/** Return the canonical ContractError code for one style boundary failure. */
 function canonicalStyleFailureCode(error: StyleInputError): ContractErrorCode {
   if (error.code === "SYTUI_BOUNDARY_CYCLE") return "SYTUI_STYLE_CYCLE";
   if (error.code === "SYTUI_BOUNDARY_LIMIT_EXCEEDED") return "SYTUI_STYLE_LIMIT_EXCEEDED";
@@ -245,7 +237,7 @@ function canonicalStyleFailureCode(error: StyleInputError): ContractErrorCode {
   if (error.code === "SYTUI_STYLE_UNSUPPORTED_PROPERTY") {
     return "SYTUI_STYLE_UNSUPPORTED_PROPERTY";
   }
-  const expected = typeof error.expected === "string" ? error.expected.toLowerCase() : "";
+  const expected = error.expected.toLowerCase();
   if (expected.includes("recognized sytui utility")) return "SYTUI_STYLE_UNKNOWN_UTILITY";
   if (expected.includes("theme") || expected.includes("token")) {
     return "SYTUI_THEME_UNRESOLVED";

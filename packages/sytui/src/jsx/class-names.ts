@@ -1,16 +1,10 @@
 import { UIStyleInputError, type ComposedClassName } from "./types.ts";
 
-/** Maximum number of utility tokens one composition may admit. */
 export const MAX_CLASS_NAME_TOKENS = 256;
-/** Maximum UTF-16 units retained by one composed class list. */
 export const MAX_CLASS_NAME_LENGTH = 16_384;
 const MAX_CLASS_NAME_DEPTH = 32;
 
-/**
- * A conditional class value accepted by {@link cx}. Strings intentionally
- * remain open here because theme utility aliases are runtime-defined; the
- * canonical style compiler validates every token when the element is built.
- */
+// Strings stay open because theme utility aliases are runtime-defined; tokens are validated later.
 export type ClassNameValue = string | false | null | undefined | readonly ClassNameValue[];
 
 type ClassNameWhitespace =
@@ -54,11 +48,7 @@ type NonEmptyClassNameLiteral<Value extends string> = string extends Value
       : Value
     : never;
 
-/**
- * Compose Tailwind-like utility text without introducing a second style
- * engine. Falsy branches and nested arrays are ignored, whitespace is
- * normalized, and the same bounded compiler boundary is used at render time.
- */
+/** Falsy branches and nested arrays are ignored and whitespace is normalized. */
 export function cx<First extends string>(
   first: First & NonEmptyClassNameLiteral<First>,
   ...values: readonly ClassNameValue[]

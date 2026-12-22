@@ -19,7 +19,6 @@ export type MouseEventValidation =
   | { readonly kind: "receipt" }
   | { readonly error: InteractionError; readonly kind: "error" };
 
-/** Keep malformed, duplicate, stale, and empty wheel input out of dispatch. */
 export function validateMouseEvent(
   activePointer: ActivePointerState | null,
   event: InputMouseEvent,

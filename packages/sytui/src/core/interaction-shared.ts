@@ -10,9 +10,7 @@ export const MAX_FOCUS_SCOPES = 256;
 export const MAX_ESCAPE_ENTRIES = 256;
 export const MAX_COMPOSITE_KEYS = 512;
 export const MAX_COMPOSITE_KEY_LENGTH = 8;
-/** Upper bound for a pending multi-key sequence timeout in milliseconds. */
 export const MAX_COMPOSITE_TIMEOUT_MS = 60_000;
-/** Default time before an incomplete multi-key sequence is discarded. */
 export const DEFAULT_COMPOSITE_TIMEOUT_MS = 1_000;
 
 export type InteractionErrorCode =
@@ -43,7 +41,6 @@ export type InteractionResult<Value> =
 
 export type KeyModifier = "alt" | "control" | "meta" | "shift" | "super";
 
-/** Explains why a keyboard stroke did not match a command route. */
 export type KeyboardUnhandledReason = "no-focused-target" | "unknown-key" | "unmatched-route";
 
 export interface KeyStroke {
@@ -59,16 +56,9 @@ export interface KeyBinding {
 export type PointerGesture = "activate" | "context" | "drag" | "scroll";
 export type PointerButton = "auxiliary" | "primary" | "secondary" | null;
 
-/** Physical source for a normalized pointer sample. */
 type PointerDevice = "mouse" | "pen" | "touch" | "trackpad" | "unknown";
 
-/**
- * Contact admission policy carried by a pointer sample.
- *
- * SyTUI currently dispatches one primary contact at a time. Hosts that can
- * observe more contacts must label them `multi-contact` instead of silently
- * collapsing them into the primary stream.
- */
+/** One primary contact is dispatched at a time; hosts that see more label them `multi-contact`. */
 type PointerContactPolicy = "multi-contact" | "single-primary";
 
 export interface PointerBinding {
@@ -76,10 +66,8 @@ export interface PointerBinding {
   readonly button?: PointerButton;
 }
 
-/** Bounded terminal pointer phases carried with a semantic command invocation. */
 export type PointerPhase = "cancel" | "move" | "press" | "release" | "wheel";
 
-/** Coordinates, motion, and modifier state for one pointer command dispatch. */
 export interface PointerEventMetadata {
   readonly phase: PointerPhase;
   readonly column: number;
@@ -87,15 +75,11 @@ export interface PointerEventMetadata {
   readonly deltaColumn: number;
   readonly deltaRow: number;
   readonly modifiers: readonly KeyModifier[];
-  /** Stable host-assigned identity for the active contact. */
   readonly pointerId?: number;
-  /** Physical source of the sample; legacy callers default to `mouse`. */
+  /** Defaults to `mouse`. */
   readonly device?: PointerDevice;
-  /** Whether this contact is the primary contact in its source stream. */
   readonly isPrimary?: boolean;
-  /** Number of simultaneously observed contacts, when the host knows it. */
   readonly contactCount?: number;
-  /** Explicit policy used when more than one contact is observed. */
   readonly contactPolicy?: PointerContactPolicy;
 }
 
@@ -111,7 +95,6 @@ export type CommandSource =
 export interface CommandContext {
   readonly focusedNodeId: NodeId | null;
   readonly modalScopeId: string | null;
-  /** Optional semantic scope owning the current focused interaction layer. */
   readonly focusScopeId?: string | null;
   readonly selectedNodeIds: readonly NodeId[];
   readonly inputRoute: "keyboard" | "pointer" | "programmatic";
@@ -138,7 +121,6 @@ export interface CommandDefinition {
   readonly source: CommandSource;
   /** Optional inspectable layer name; defaults to the command source. */
   readonly layer?: string;
-  /** Restrict the command to a semantic focus scope when one is supplied. */
   readonly focusScopeId?: string | null;
   readonly targetId?: NodeId | null;
   readonly contextDomain?: string;
@@ -172,17 +154,12 @@ export interface CommandInvocation {
   readonly inputRoute: "keyboard" | "pointer" | "programmatic";
   readonly targetId: NodeId | null;
   readonly arguments: Readonly<Record<string, CommandArgumentValue>>;
-  /** The normalized key for a single/composite keyboard route's final stroke. */
   readonly key?: string;
-  /** Modifiers carried by the matched keyboard route's final stroke. */
   readonly modifiers?: readonly KeyModifier[];
-  /** The complete normalized keyboard sequence that matched the command. */
   readonly sequence?: readonly KeyStroke[];
-  /** The pointer gesture that matched the command. */
   readonly gesture?: PointerGesture;
   /** The pointer button that matched the command, or null for any button. */
   readonly button?: PointerButton;
-  /** The terminal pointer sample that produced this command, when applicable. */
   readonly pointer?: PointerEventMetadata;
 }
 
@@ -299,11 +276,6 @@ export function normalizeModifiers(
   return Object.freeze(MODIFIER_ORDER.filter((modifier) => source.has(modifier)));
 }
 
-/**
- * Classify the bounded key names emitted by terminal hosts and keymap
- * adapters. Arbitrary printable keys remain valid; opaque names are retained
- * for custom command routes but can be reported when no route consumes them.
- */
 export function isKnownKeyName(key: string): boolean {
   const normalized = key.toLowerCase();
   if (Object.hasOwn(KEY_ALIASES, normalized)) return true;
@@ -406,6 +378,10 @@ export function pointerSignature(binding: PointerBinding): string {
 
 export function sourceRank(source: CommandSource): number {
   return SOURCE_RANK[source];
+}
+
+export function isCommandSource(value: unknown): value is CommandSource {
+  return typeof value === "string" && Object.hasOwn(SOURCE_RANK, value);
 }
 
 export function actionIdValue(actionId: ActionId | undefined): string | null {

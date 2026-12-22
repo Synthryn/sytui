@@ -16,46 +16,31 @@ export function nativeCustomSurfaceOutputValue(
   artifactPath: string,
   invalidArtifact: InvalidArtifact,
 ): unknown {
-  validateNativeCustomSurfaceOutput(value, request, artifactPath, (message, _path) =>
-    invalidArtifact(message),
-  );
+  validateNativeCustomSurfaceOutput(value, request, artifactPath, invalidArtifact);
+  const field = (key: string): unknown =>
+    nativeDataProperty(value, key, artifactPath, invalidArtifact);
   const cells = detachNativeEntries(
-    nativeDataProperty(value, "cells", artifactPath, (message, _path) => invalidArtifact(message)),
+    field("cells"),
     false,
     request.limits.maxOutputSpans,
     artifactPath,
     invalidArtifact,
   );
   const runs = detachNativeEntries(
-    nativeDataProperty(value, "runs", artifactPath, (message, _path) => invalidArtifact(message)),
+    field("runs"),
     true,
     request.limits.maxOutputSpans,
     artifactPath,
     invalidArtifact,
   );
-  const clipped = nativeDataProperty(value, "clipped", artifactPath, (message, _path) =>
-    invalidArtifact(message),
-  );
-  const malformedTextClusters = nativeDataProperty(
-    value,
-    "malformedTextClusters",
-    artifactPath,
-    (message, _path) => invalidArtifact(message),
-  );
-  const frameHash = nativeDataProperty(value, "frameHash", artifactPath, (message, _path) =>
-    invalidArtifact(message),
-  );
-  const profile = nativeDataProperty(value, "profile", artifactPath, (message, _path) =>
-    invalidArtifact(message),
-  );
-  const columns = nativeDataProperty(value, "columns", artifactPath, (message, _path) =>
-    invalidArtifact(message),
-  );
-  const rows = nativeDataProperty(value, "rows", artifactPath, (message, _path) =>
-    invalidArtifact(message),
-  );
+  const clipped = field("clipped");
+  const malformedTextClusters = field("malformedTextClusters");
+  const frameHash = field("frameHash");
+  const profile = field("profile");
+  const columns = field("columns");
+  const rows = field("rows");
   const spans = detachNativeSpans(
-    nativeDataProperty(value, "spans", artifactPath, (message, _path) => invalidArtifact(message)),
+    field("spans"),
     request.limits.maxOutputSpans,
     artifactPath,
     invalidArtifact,
@@ -76,7 +61,7 @@ function detachNativeEntries(
     isRun ? "native custom surface runs" : "native custom surface cells",
     maximum,
     artifactPath,
-    (message, _path) => invalidArtifact(message),
+    invalidArtifact,
   );
   return Object.freeze(
     entries.map((entry, index) =>
@@ -98,36 +83,22 @@ function detachNativeEntry(
   artifactPath: string,
   invalidArtifact: InvalidArtifact,
 ): Readonly<Record<string, unknown>> {
-  const entry = nativeRecord(value, label, artifactPath, (message, _path) =>
-    invalidArtifact(message),
-  );
-  const style = nativeDataProperty(entry, "style", artifactPath, (message, _path) =>
-    invalidArtifact(message),
-  );
-  const semanticOwner = nativeDataProperty(entry, "semanticOwner", artifactPath, (message, _path) =>
-    invalidArtifact(message),
-  );
-  const hitOwner = nativeDataProperty(entry, "hitOwner", artifactPath, (message, _path) =>
-    invalidArtifact(message),
-  );
+  const entry = nativeRecord(value, label, artifactPath, invalidArtifact);
+  const field = (key: string): unknown =>
+    nativeDataProperty(entry, key, artifactPath, invalidArtifact);
+  const style = field("style");
+  const semanticOwner = field("semanticOwner");
+  const hitOwner = field("hitOwner");
   return {
-    column: nativeDataProperty(entry, "column", artifactPath, (message, _path) =>
-      invalidArtifact(message),
-    ),
+    column: field("column"),
     ...(hitOwner === undefined ? {} : { hitOwner }),
-    row: nativeDataProperty(entry, "row", artifactPath, (message, _path) =>
-      invalidArtifact(message),
-    ),
+    row: field("row"),
     ...(semanticOwner === undefined || semanticOwner === null ? {} : { semanticOwner }),
     ...(style === undefined || style === null
       ? {}
       : { style: detachNativeStyle(style, artifactPath, invalidArtifact) }),
-    text: nativeDataProperty(entry, "text", artifactPath, (message, _path) =>
-      invalidArtifact(message),
-    ),
-    width: nativeDataProperty(entry, "width", artifactPath, (message, _path) =>
-      invalidArtifact(message),
-    ),
+    text: field("text"),
+    width: field("width"),
   };
 }
 
@@ -136,12 +107,10 @@ function detachNativeStyle(
   artifactPath: string,
   invalidArtifact: InvalidArtifact,
 ): Readonly<Record<string, unknown>> {
-  const style = nativeRecord(value, "native custom surface style", artifactPath, (message, _path) =>
-    invalidArtifact(message),
-  );
-  const rawAttributes = nativeDataProperty(style, "attributes", artifactPath, (message, _path) =>
-    invalidArtifact(message),
-  );
+  const style = nativeRecord(value, "native custom surface style", artifactPath, invalidArtifact);
+  const field = (key: string): unknown =>
+    nativeDataProperty(style, key, artifactPath, invalidArtifact);
+  const rawAttributes = field("attributes");
   const attributes =
     rawAttributes === undefined || rawAttributes === null
       ? Object.freeze([])
@@ -151,15 +120,11 @@ function detachNativeStyle(
             "native custom surface style attributes",
             5,
             artifactPath,
-            (message, _path) => invalidArtifact(message),
+            invalidArtifact,
           ),
         ]);
-  const background = nativeDataProperty(style, "background", artifactPath, (message, _path) =>
-    invalidArtifact(message),
-  );
-  const foreground = nativeDataProperty(style, "foreground", artifactPath, (message, _path) =>
-    invalidArtifact(message),
-  );
+  const background = field("background");
+  const foreground = field("foreground");
   return Object.freeze({
     attributes,
     ...(background === undefined || background === null ? {} : { background }),
@@ -178,7 +143,7 @@ function detachNativeSpans(
     "native custom surface spans",
     maximum,
     artifactPath,
-    (message, _path) => invalidArtifact(message),
+    invalidArtifact,
   );
   return Object.freeze(
     spans.map((spanValue, index) => {
@@ -186,21 +151,15 @@ function detachNativeSpans(
         spanValue,
         "native custom surface span " + index,
         artifactPath,
-        (message, _path) => invalidArtifact(message),
+        invalidArtifact,
       );
+      const field = (key: string): unknown =>
+        nativeDataProperty(span, key, artifactPath, invalidArtifact);
       return Object.freeze({
-        column: nativeDataProperty(span, "column", artifactPath, (message, _path) =>
-          invalidArtifact(message),
-        ),
-        row: nativeDataProperty(span, "row", artifactPath, (message, _path) =>
-          invalidArtifact(message),
-        ),
-        text: nativeDataProperty(span, "text", artifactPath, (message, _path) =>
-          invalidArtifact(message),
-        ),
-        width: nativeDataProperty(span, "width", artifactPath, (message, _path) =>
-          invalidArtifact(message),
-        ),
+        column: field("column"),
+        row: field("row"),
+        text: field("text"),
+        width: field("width"),
       });
     }),
   );

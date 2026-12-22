@@ -41,7 +41,6 @@ export function captureDragPointer<Receipt>(
   return captured.ok ? captured : success(false);
 }
 
-/** Cancel one active drag and emit its final semantic command when registered. */
 export function dispatchPointerCancellation<Receipt>(
   options: MouseDispatchOptions<Receipt>,
   lastPointerMetadata: PointerEventMetadata | null,

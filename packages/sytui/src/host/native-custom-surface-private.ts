@@ -61,7 +61,6 @@ export interface NativeCustomSurfaceRenderRequest {
   readonly limits: NativeCustomSurfaceLimits;
 }
 
-/** Opaque session-local operation used to consume a native receipt exactly once. */
 type NativeCustomSurfaceReceiptOperation = object;
 
 export type NativeCustomSurfaceRequest =
@@ -83,7 +82,6 @@ const NATIVE_CUSTOM_SURFACE_RECEIPT_OPERATIONS = new WeakMap<
   Readonly<{ readonly receipt: unknown; readonly request: NativeCustomSurfaceRenderRequest }>
 >();
 
-/** Bind a semantic request to the exact core descriptor that created it. */
 export function bindNativeCustomSurfaceRequestDescriptor(
   request: NativeCustomSurfaceRenderRequest,
   descriptor: object,
@@ -91,20 +89,17 @@ export function bindNativeCustomSurfaceRequestDescriptor(
   NATIVE_CUSTOM_SURFACE_REQUEST_DESCRIPTORS.set(request, descriptor);
 }
 
-/** Read the descriptor only through the private request identity map. */
 export function nativeCustomSurfaceRequestDescriptor(request: unknown): object | undefined {
   if (!isObjectLike(request)) return undefined;
   return NATIVE_CUSTOM_SURFACE_REQUEST_DESCRIPTORS.get(request);
 }
 
-/** Return true only for semantic requests issued by this host adapter. */
 export function isNativeCustomSurfaceRenderRequest(
   value: NativeCustomSurfaceRequest,
 ): value is NativeCustomSurfaceRenderRequest {
   return nativeCustomSurfaceRequestDescriptor(value) !== undefined;
 }
 
-/** Bind a loaded native session adapter without adding a method to its handle. */
 export function bindNativeCustomSurfaceSession(
   session: object,
   adapter: NativeCustomSurfaceSessionAdapter,
@@ -112,7 +107,6 @@ export function bindNativeCustomSurfaceSession(
   NATIVE_CUSTOM_SURFACE_SESSION_ADAPTERS.set(session, adapter);
 }
 
-/** Read a loaded native session adapter by exact handle identity. */
 export function nativeCustomSurfaceSession(
   session: unknown,
 ): NativeCustomSurfaceSessionAdapter | undefined {
@@ -120,7 +114,6 @@ export function nativeCustomSurfaceSession(
   return NATIVE_CUSTOM_SURFACE_SESSION_ADAPTERS.get(session);
 }
 
-/** Resolve an internal receipt operation without trusting public fields. */
 export function nativeCustomSurfaceReceiptOperation(
   value: unknown,
 ):

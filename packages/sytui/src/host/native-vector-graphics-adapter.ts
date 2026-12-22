@@ -1,7 +1,8 @@
 import type { NativeSessionHandle } from "./native-public-types.ts";
 import type { NativeSessionValue } from "./native-session-types.ts";
 import type { NativeSessionReceiverGuard } from "./native-loaded-session.ts";
-import { isFunction } from "../runtime/guards.ts";
+import { isNativeField } from "./native-terminal-observation-adapter.ts";
+import { isCanonicalUint64, isFunction } from "../runtime/guards.ts";
 
 type NativeArtifactFailure = (message: string, artifactPath: string) => Error;
 type NativeHostRouteWitness = NonNullable<
@@ -11,9 +12,6 @@ type NativeVectorGraphicsEvidence = NonNullable<
   ReturnType<NonNullable<NativeSessionHandle["nativeVectorGraphicsEvidence"]>>
 >;
 
-const MAX_FIELD_BYTES = 128;
-const UINT64_MAX = 18_446_744_073_709_551_615n;
-const UTF8 = new TextEncoder();
 type NativeMethod = (...args: readonly unknown[]) => unknown;
 type NativeMethodLookup =
   | Readonly<{ readonly kind: "absent" }>
@@ -104,7 +102,7 @@ function hostRouteWitness(
   const route = ownValue(value, "route");
   const routeGeneration = ownValue(value, "routeGeneration");
   const epoch = ownValue(value, "epoch");
-  if (!isField(route) || !isField(routeGeneration) || !isField(epoch)) {
+  if (!isNativeField(route) || !isNativeField(routeGeneration) || !isNativeField(epoch)) {
     throw invalidArtifact("the host route witness had invalid fields", artifactPath);
   }
   return Object.freeze({ route, routeGeneration, epoch });
@@ -134,12 +132,12 @@ function vectorGraphicsEvidence(
   const nativeRouteGeneration = ownValue(value, "nativeRouteGeneration");
   const resizeGeneration = ownValue(value, "resizeGeneration");
   if (
-    !isField(route) ||
-    !isField(routeGeneration) ||
-    !isField(epoch) ||
+    !isNativeField(route) ||
+    !isNativeField(routeGeneration) ||
+    !isNativeField(epoch) ||
     !isPositiveUint64(nativeSessionGeneration) ||
-    !isField(nativeRouteGeneration) ||
-    !isUint64(resizeGeneration)
+    !isNativeField(nativeRouteGeneration) ||
+    !isCanonicalUint64(resizeGeneration)
   ) {
     throw invalidArtifact(
       "the artifact returned invalid native graphics evidence fields",
@@ -187,28 +185,6 @@ function ownValue(value: object, key: string): unknown {
   }
 }
 
-function isField(value: unknown): value is string {
-  return (
-    typeof value === "string" &&
-    value.length > 0 &&
-    UTF8.encode(value).byteLength <= MAX_FIELD_BYTES &&
-    !hasAsciiControl(value)
-  );
-}
-
 function isPositiveUint64(value: unknown): value is string {
-  return isUint64(value) && value !== "0";
-}
-
-function isUint64(value: unknown): value is string {
-  if (typeof value !== "string" || !/^(0|[1-9]\d{0,19})$/u.test(value)) return false;
-  return BigInt(value) <= UINT64_MAX;
-}
-
-function hasAsciiControl(value: string): boolean {
-  for (const character of value) {
-    const code = character.codePointAt(0);
-    if (code === undefined || code <= 0x1f || code === 0x7f) return true;
-  }
-  return false;
+  return isCanonicalUint64(value) && value !== "0";
 }

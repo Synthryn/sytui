@@ -95,14 +95,7 @@ export function hasEvent(events: readonly InputEvent[], type: InputEvent["type"]
 }
 
 export function assertInteractive(runtime: SessionRuntime): void {
-  if (runtime.state === "closed") {
-    throw new TerminalSessionError(
-      "SYTUI_SESSION_CLOSED",
-      "an open terminal session",
-      "closed session",
-      "create a new terminal session",
-    );
-  }
+  assertNotClosed(runtime);
   if (runtime.state !== "active") {
     throw new TerminalSessionError(
       "SYTUI_SESSION_INVALID_STATE",
@@ -114,14 +107,7 @@ export function assertInteractive(runtime: SessionRuntime): void {
 }
 
 export function assertOutputState(runtime: SessionRuntime): void {
-  if (runtime.state === "closed") {
-    throw new TerminalSessionError(
-      "SYTUI_SESSION_CLOSED",
-      "an open terminal session",
-      "closed session",
-      "create a new terminal session",
-    );
-  }
+  assertNotClosed(runtime);
   if (
     runtime.state === "failed" ||
     runtime.state === "closing" ||
@@ -146,6 +132,16 @@ export function assertRoute(runtime: SessionRuntime, routeGeneration: string): v
       "drop stale bytes and relabel input for the current route",
     );
   }
+}
+
+function assertNotClosed(runtime: SessionRuntime): void {
+  if (runtime.state !== "closed") return;
+  throw new TerminalSessionError(
+    "SYTUI_SESSION_CLOSED",
+    "an open terminal session",
+    "closed session",
+    "create a new terminal session",
+  );
 }
 
 export function toSessionError(cause: unknown, operation: string): TerminalSessionError {

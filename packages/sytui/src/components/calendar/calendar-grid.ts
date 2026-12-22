@@ -56,7 +56,6 @@ const CALENDAR_CELL_CLASS_NAME =
 /** A day's text spans its block and centres inside it, down to the part of a cell its width leaves over. */
 const centred = (children: ReactNode): ReactElement =>
   createElement("span", { className: "text-center" }, children);
-/** The size of a day, for the blank cells of a short week. */
 const BLANK_CELL_CLASS_NAME = "w-[5ch] h-12";
 
 export interface CalendarGridProps extends RenderProps<RenderValues> {
@@ -117,7 +116,6 @@ export function CalendarGrid(props: CalendarGridProps): ReactElement {
         event.preventDefault();
         state.setAnchorDate(null);
       } else {
-        // Every other key (Tab, a dialog's Escape) belongs to the ancestors.
         event.continuePropagation();
       }
     },

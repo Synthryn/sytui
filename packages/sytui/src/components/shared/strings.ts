@@ -1,8 +1,4 @@
-/**
- * A table of fixed UI strings per language. The returned lookup reads the language of a BCP 47
- * tag (`"de-DE"` -> `de`) and falls back to English, so a locale without a translation still
- * shows words instead of a key.
- */
+/** Looks strings up by the language of a BCP 47 tag, falling back to English. */
 export function defineStrings<Key extends string>(
   table: { readonly en: Readonly<Record<Key, string>> } & Readonly<
     Record<string, Readonly<Record<Key, string>>>

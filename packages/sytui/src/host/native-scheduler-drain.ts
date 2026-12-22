@@ -10,6 +10,7 @@ import type {
   NativeSlicePendingAdmission,
   NativeSliceCommitSubmission,
 } from "./native-scheduler-types.ts";
+import type { NativeSliceRecoveryLineage } from "./native-scheduler-state.ts";
 import {
   isFullFrameSubmission,
   normalizeNativeSliceRecovery,
@@ -50,17 +51,9 @@ export interface NativeSliceCommitDrainOptions {
     submission: NativeSliceCommitSubmission,
   ) => void;
   readonly retireAdmission: (transaction: string) => void;
-  readonly recoveryLineage: Map<
-    string,
-    Readonly<{ readonly recoveryFor: string; readonly cause: unknown }>
-  >;
+  readonly recoveryLineage: Map<string, NativeSliceRecoveryLineage>;
   readonly failTerminal: (error: unknown) => void;
 }
-
-type NativeSliceRecoveryLineage = Readonly<{
-  readonly recoveryFor: string;
-  readonly cause: unknown;
-}>;
 
 type NativeSliceAdmissionHandler = (
   acknowledgement: NativeCommitAcknowledgement,
@@ -246,12 +239,8 @@ function submitRecovery(
   transaction: string | null,
   error: unknown,
 ): void {
-  let normalized: Readonly<{
-    readonly submission: NativeSliceCommitSubmission;
-    readonly recoveryFor: string;
-  }>;
   try {
-    normalized = normalizeNativeSliceRecovery(recovery, transaction);
+    const normalized = normalizeNativeSliceRecovery(recovery, transaction);
     const acknowledgement = options.commit(normalized.submission);
     if (!acknowledgement.accepted) {
       throw new Error("native session rejected the recovery commit", { cause: error });
@@ -281,8 +270,7 @@ function submitRecovery(
     // a publication witness, even when an older session did not expose its
     // recovery-required flag. Fail closed rather than allowing an orphaned
     // recovery or a re-keyed admission to remain live.
-    const terminal = failTerminal(options, failure, "native recovery admission failed");
-    throw terminal;
+    throw failTerminal(options, failure, "native recovery admission failed");
   }
 }
 
@@ -384,7 +372,6 @@ function failTerminal(
       options.failTerminal(normalized);
     } catch {
       // The terminal handler failing must not mask the failure being reported.
-      return normalized;
     }
     return normalized;
   }

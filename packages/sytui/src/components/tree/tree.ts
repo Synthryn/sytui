@@ -71,7 +71,6 @@ import { TREE_ITEM_CLASS_NAME, type TreeItemProps, type TreeItemRenderProps } fr
 import type { TreeItemContentProps } from "./tree-item-content.ts";
 
 export interface TreeRenderProps extends RenderValues {
-  /** The tree has no items. */
   isEmpty: boolean;
   /** A drag would drop on the tree itself. */
   isDropTarget: boolean;
@@ -82,16 +81,12 @@ export interface TreeRenderProps extends RenderValues {
 
 export interface TreeProps<T = object> extends ListCollectionProps<T>, ListBehaviorProps {
   id?: string;
-  /** The expanded items (controlled). */
   expandedKeys?: Iterable<Key>;
-  /** The items expanded at first (uncontrolled). */
   defaultExpandedKeys?: Iterable<Key>;
   onExpandedChange?: (keys: Set<Key>) => void;
   /** Runs with the key of a row that is pressed (or Enter) when it has an action rather than a selection. */
   onAction?: (key: Key) => void;
-  /** Drag and drop of the rows from `useDragAndDrop`. */
   dragAndDropHooks?: DragAndDropHooks;
-  /** What to show while there are no items. */
   renderEmptyState?: (values: TreeRenderProps) => ReactNode;
   className?: ClassNameProp<TreeRenderProps>;
   style?: StyleProp<TreeRenderProps>;
@@ -102,12 +97,10 @@ export interface TreeProps<T = object> extends ListCollectionProps<T>, ListBehav
   ref?: Ref<DirectHandle>;
 }
 
-/** Slot context of `Tree`: a parent supplies the props of its tree. */
 export const TreeContext = createSlotContext<TreeProps<never>, DirectHandle>();
 
 const TREE_CLASS_NAME = "flex flex-col";
 
-/** Cells a nested row is indented by, per level. */
 const INDENT_CELLS = 2;
 
 const treeString = defineStrings<"expand" | "collapse">({
@@ -122,10 +115,7 @@ function contentOf(node: Node<unknown>): TreeItemContentProps {
   return isValidElement<TreeItemContentProps>(rendered) ? rendered.props : {};
 }
 
-/**
- * Memoised: a keypress changes the signature of the rows whose focus or selection changed, so
- * only those render. `manager` is the live manager, so it never forces a render itself.
- */
+/** Memoised: only rows whose signature changed render on a keypress. */
 const TreeRow = memo(function TreeRow(props: {
   node: Node<unknown>;
   manager: CollectionSelectionManager;
@@ -302,7 +292,6 @@ function handleSideKey<T>(
   return true;
 }
 
-/** The keyboard-behavior options a tree view passes down, with absent ones left out. */
 function behaviorOptions<T>(props: TreeViewProps<T> & { virtual?: VirtualCollection<T> }) {
   const { props: merged, virtual } = props;
   return omitUndefined({
@@ -433,7 +422,6 @@ function TreeBody<T>(props: TreeViewProps<T> & { virtual?: VirtualCollection<T> 
   );
 }
 
-/** A tree below a `Virtualizer`: it scrolls and mounts only the rows near its viewport. */
 function WindowedTree<T>(props: TreeViewProps<T>): ReactElement {
   const virtual = useWindowedList(props.state, TreeLayout);
   const { forwardedRef } = props;
@@ -479,12 +467,7 @@ function OwnedTree<T>(props: {
   });
 }
 
-/**
- * A hierarchy of rows: static `TreeItem`s with nested `TreeItem`s, or `items` with a function
- * child. Tab reaches one row; Up, Down, Home, End, PageUp, PageDown and typing move focus,
- * Right expands or steps into the item and Left collapses or steps to its parent (mirrored in
- * right-to-left locales). Space or a press selects per `selectionMode`.
- */
+/** Right expands or steps into an item; Left collapses or steps to its parent (mirrored in RTL). */
 export function Tree<T = object>(props: TreeProps<T>): ReactElement {
   const [merged, ref] = useContextProps(props, TreeContext);
   return createElement(OwnedTree<T>, { props: merged, forwardedRef: ref });

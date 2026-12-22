@@ -94,7 +94,7 @@ interface HtmlProps extends Omit<UICommonProps, "children" | "style">, UIRespons
   readonly onSubmit?: (event: HtmlSubmitEvent) => void;
   readonly onMouseEnter?: (event: DirectStateEvent) => void;
   readonly onMouseLeave?: (event: DirectStateEvent) => void;
-  /** Hover reported as a state event (the same events `onMouseEnter`/`onMouseLeave` carry). */
+  /** The same events as `onMouseEnter` and `onMouseLeave`. */
   readonly onHoverStart?: (event: DirectStateEvent) => void;
   readonly onHoverEnd?: (event: DirectStateEvent) => void;
   /** A pointer press goes to the nearest element at or above the hit one with any pointer handler, which captures the pointer until release. */

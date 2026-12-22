@@ -1,12 +1,10 @@
 import {
-  describeUnknown,
   MAX_INTERACTION_BINDINGS,
   MAX_INTERACTION_COMMANDS,
   sourceRank,
   type CommandConflictDiagnostic,
   type CommandContext,
   type CommandDefinition,
-  type KeyModifier,
   type KeyStroke,
   type NodeId,
   type StoredCommand,
@@ -21,7 +19,6 @@ interface CommandLegendRoute {
   readonly multiStroke: boolean;
 }
 
-/** Immutable metadata generated from the registered keyboard routes. */
 export interface CommandLegendMetadata {
   readonly commandId: string;
   readonly label: string;
@@ -42,7 +39,6 @@ interface CommandKeymapBinding {
   readonly disabled: boolean;
 }
 
-/** A precedence layer in the inspectable command keymap. */
 export interface CommandKeymapLayer {
   readonly id: string;
   readonly source: CommandDefinition["source"];
@@ -61,23 +57,18 @@ export interface CommandKeymapInspection {
   readonly truncated: boolean;
 }
 
-/**
- * Convert the stable wire signature used by diagnostics into the same compact
- * labels shown by shortcut legends. Invalid or oversized input is rendered as
- * a bounded placeholder instead of escaping into a help surface.
- */
+/** Turns a wire signature into legend labels; malformed or oversized input renders as `?`. */
 export function formatKeySignature(signature: string): string {
   if (typeof signature !== "string" || signature.length === 0 || signature.length > 256) {
     return "?";
   }
   const tokens = signature.split(">");
-  if (tokens.length === 0 || tokens.length > 8 || tokens.some((token) => token.length === 0)) {
+  if (tokens.length > 8 || tokens.some((token) => token.length === 0)) {
     return "?";
   }
   return tokens.map(formatKeySignatureToken).join(" ");
 }
 
-/** Produce a concise actionable description for a route conflict. */
 export function formatCommandConflict(diagnostic: CommandConflictDiagnostic): string {
   if (diagnostic === null || typeof diagnostic !== "object") return "invalid keymap conflict";
   const route =
@@ -94,26 +85,21 @@ export function formatCommandConflict(diagnostic: CommandConflictDiagnostic): st
   return `${route} is claimed by ${diagnostic.winner}; ${diagnostic.loser} is shadowed`;
 }
 
+const MODIFIER_LABELS: Readonly<Record<string, string>> = {
+  control: "Ctrl",
+  alt: "Alt",
+  shift: "Shift",
+  meta: "Meta",
+  super: "Super",
+};
+
 function formatKeySignatureToken(token: string): string {
   const parts = token.split("+");
   const key = parts.pop();
   if (key === undefined || key.length === 0 || parts.length > 5) return "?";
-  const modifiers = parts.map((modifier) => {
-    switch (modifier) {
-      case "control":
-        return "Ctrl";
-      case "alt":
-        return "Alt";
-      case "shift":
-        return "Shift";
-      case "meta":
-        return "Meta";
-      case "super":
-        return "Super";
-      default:
-        return "?";
-    }
-  });
+  const modifiers = parts.map((modifier) =>
+    Object.hasOwn(MODIFIER_LABELS, modifier) ? MODIFIER_LABELS[modifier] : "?",
+  );
   if (modifiers.includes("?")) return "?";
   const label =
     key.length === 1 ? key.toUpperCase() : `${key.charAt(0).toUpperCase()}${key.slice(1)}`;
@@ -132,18 +118,11 @@ export function displayKeySequence(sequence: readonly KeyStroke[]): string {
 }
 
 function displayKeyStroke(stroke: KeyStroke): string {
-  const modifierLabels: Readonly<Record<KeyModifier, string>> = {
-    control: "Ctrl",
-    alt: "Alt",
-    shift: "Shift",
-    meta: "Meta",
-    super: "Super",
-  };
   const key =
     stroke.key.length === 1
       ? stroke.key.toUpperCase()
       : stroke.key.charAt(0).toUpperCase() + stroke.key.slice(1);
-  return [...(stroke.modifiers ?? []).map((modifier) => modifierLabels[modifier]), key].join("+");
+  return [...(stroke.modifiers ?? []).map((modifier) => MODIFIER_LABELS[modifier]), key].join("+");
 }
 
 export function createLegendMetadata(
@@ -320,14 +299,11 @@ function commandIsActive(definition: CommandDefinition, context: CommandContext)
   if (definition.targetId !== undefined && definition.targetId !== context.focusedNodeId) {
     return false;
   }
-  // Keymap metadata is consumed by shortcut legends and focus help. Keep it
-  // aligned with dispatch without allowing a faulty application predicate to
-  // make an unavailable command appear actionable.
   if (definition.contextPredicate !== undefined) {
     try {
       if (!definition.contextPredicate(context)) return false;
-    } catch (cause: unknown) {
-      describeUnknown(cause);
+    } catch {
+      // A throwing predicate must not show the command as actionable in legends.
       return false;
     }
   }

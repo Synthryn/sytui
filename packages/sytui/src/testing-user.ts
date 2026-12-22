@@ -1,7 +1,8 @@
 import type { TestHandle } from "./testing-screen.ts";
 
-/** Characters `user.type` sends before it lets the app catch up. */
+/** The app bounds its pending input reads, so long text is typed in bursts of this many. */
 const TYPE_BURST = 128;
+const MAX_U32 = 4_294_967_295;
 
 export type PointerAction = "move" | "down" | "up" | "click";
 
@@ -32,7 +33,6 @@ export interface User {
   /** Send keys: plain characters and `{Enter}`, `{Tab}`, `{Escape}`, `{ArrowUp}`, `{Ctrl+c}`, `{Shift+Tab}`, or held modifiers (`{Shift>}{Tab}{/Shift}`)... (`{{` is a brace). */
   keyboard: (keys: string) => Promise<void>;
   pointer: (input: PointerInput) => Promise<void>;
-  /** Move the pointer onto the target. */
   hover: (target: TestHandle) => Promise<void>;
   /** Wheel over the target: one notch per row, positive scrolls down and negative scrolls up. */
   scroll: (target: TestHandle, rows: number) => Promise<void>;
@@ -75,17 +75,21 @@ const CSI_KEYS: Readonly<Record<string, { final: string; code?: number }>> = {
   f12: { final: "~", code: 24 },
 };
 
-const MODIFIER_BITS: Readonly<Record<string, number>> = { shift: 1, alt: 2, ctrl: 4, control: 4 };
+const SHIFT = 1;
+const ALT = 2;
+const CTRL = 4;
+const MODIFIER_BITS: Readonly<Record<string, number>> = {
+  shift: SHIFT,
+  alt: ALT,
+  ctrl: CTRL,
+  control: CTRL,
+};
 const KEY_TOKEN = /\{([^{}]+)\}/gu;
 
-function modifierBits(names: readonly string[]): number {
-  return names.reduce((bits, name) => bits | (MODIFIER_BITS[name] ?? 0), 0);
-}
-
-/** Terminal bytes of one key with modifier names (lower case) held. */
+/** Terminal bytes of one key with the `held` modifiers. */
 function keyBytes(name: string, held: readonly string[]): string {
   const key = name.toLowerCase();
-  const bits = modifierBits(held);
+  const bits = held.reduce((mask, modifier) => mask | (MODIFIER_BITS[modifier] ?? 0), 0);
   const csi = CSI_KEYS[key];
   if (csi !== undefined) {
     if (bits === 0) return `\u001b[${csi.code === undefined ? "" : String(csi.code)}${csi.final}`;
@@ -94,7 +98,7 @@ function keyBytes(name: string, held: readonly string[]): string {
       ? `\u001b[1;${mod}${csi.final}`
       : `\u001b[${String(csi.code)};${mod}${csi.final}`;
   }
-  if (key === "tab" && bits === 1) return "\u001b[Z";
+  if (key === "tab" && bits === SHIFT) return "\u001b[Z";
   const named = KEYS[key];
   const base = named ?? (name.length === 1 ? name : undefined);
   if (base === undefined) throw new Error(`user.keyboard: unknown key {${name}}`);
@@ -102,14 +106,14 @@ function keyBytes(name: string, held: readonly string[]): string {
   if (named === undefined || key === "space") {
     // A printable character: Ctrl makes a control code, Shift upper-cases, Alt prefixes ESC.
     let character = base;
-    if (bits & 4) {
+    if (bits & CTRL) {
       if (!/^[a-z]$/u.test(key))
         throw new Error(`user.keyboard: unsupported key combination {${name}}`);
       character = String.fromCharCode(key.charCodeAt(0) - 96);
-    } else if (bits & 1) character = base.toUpperCase();
-    return bits & 2 ? `\u001b${character}` : character;
+    } else if (bits & SHIFT) character = base.toUpperCase();
+    return bits & ALT ? `\u001b${character}` : character;
   }
-  if (bits === 2) return `\u001b${named}`;
+  if (bits === ALT) return `\u001b${named}`;
   throw new Error(`user.keyboard: unsupported key combination {${name}}`);
 }
 
@@ -119,7 +123,6 @@ interface KeyChunk {
   readonly alone: boolean;
 }
 
-/** A `{Name}` token with `+`-joined modifiers (`{Shift+Tab}`), or a hold (`{Shift>}`) / release (`{/Shift}`). */
 function tokenChunk(token: string, held: Set<string>): KeyChunk | null {
   if (token.endsWith(">") && token.length > 1) {
     held.add(modifierName(token.slice(0, -1)));
@@ -143,7 +146,6 @@ function modifierName(name: string): string {
   return lower;
 }
 
-/** Terminal chunks for a key string: `{Name}` tokens become sequences, the rest is text. */
 function encodeKeys(keys: string): readonly string[] {
   const chunks: KeyChunk[] = [];
   const held = new Set<string>();
@@ -165,11 +167,11 @@ function encodeKeys(keys: string): readonly string[] {
   }
   text(source.slice(last).replaceAll("\u0000", "{"));
   const out: string[] = [];
-  let open = false;
+  let mergeable = false;
   for (const chunk of chunks) {
-    if (open && !chunk.alone) out[out.length - 1] += chunk.bytes;
+    if (mergeable && !chunk.alone) out[out.length - 1] += chunk.bytes;
     else out.push(chunk.bytes);
-    open = !chunk.alone;
+    mergeable = !chunk.alone;
   }
   return out;
 }
@@ -224,14 +226,11 @@ export function createUser(
     type: async (first: string | TestHandle, second?: string) => {
       const target = typeof first === "string" ? null : first;
       const text = target === null ? first : second;
-      const shape =
-        target === null ? second === undefined : typeof target === "object" && target !== null;
+      const shape = target === null ? second === undefined : typeof target === "object";
       if (!shape || typeof text !== "string") {
         throw new TypeError("user.type: expected (text) or (target, text)");
       }
       if (target !== null) await pointer({ target });
-      // Each character is its own read. The app takes a bounded number of pending reads, so a
-      // long text is typed in bursts with the app catching up between them.
       let pending = 0;
       for (const character of text) {
         input.feed(character);
@@ -254,7 +253,7 @@ export function createUser(
       await send(wheel(rows > 0, column, row).repeat(Math.abs(rows)));
     },
     advanceTime: async (milliseconds: number) => {
-      if (!Number.isSafeInteger(milliseconds) || milliseconds < 0 || milliseconds > 4_294_967_295) {
+      if (!Number.isSafeInteger(milliseconds) || milliseconds < 0 || milliseconds > MAX_U32) {
         throw new Error("user.advanceTime: milliseconds must be a non-negative integer");
       }
       clock.advanceClock(milliseconds);

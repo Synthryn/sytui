@@ -19,17 +19,14 @@ export interface ListLayoutOptions {
 
 type ResolvedLayoutOptions = { [K in keyof ListLayoutOptions]-?: number };
 
-/** A mounted node: an item, a section with the rows of it that are mounted, or a table header row. */
 export interface VirtualView<T = unknown> {
   readonly key: Key;
   readonly node: Node<T>;
-  /** First row of the view in the whole content. */
   readonly y: number;
   /** Rows of the view (a section: heading plus all its items), cut at `MAX_VIRTUAL_ROWS`. */
   readonly height: number;
   /** Rows a section's heading takes before its items; 0 for everything else. */
   readonly headingRows: number;
-  /** A section's mounted items in order; empty for everything else. */
   readonly children: readonly VirtualView<T>[];
 }
 
@@ -49,7 +46,7 @@ export class Viewport {
 
 /** The geometry of a collection under a layout: row positions in O(log n), the mounted window in O(window). */
 export class VirtualModel<T = unknown> implements ItemLayout {
-  /** First row past the last item, before the bottom padding. */
+  /** The start row of each top entry, then the end of the last. */
   readonly #starts: number[];
   readonly #top: readonly Node<T>[];
   readonly #kids: readonly (readonly Node<T>[] | null)[];
@@ -58,7 +55,6 @@ export class VirtualModel<T = unknown> implements ItemLayout {
   readonly #headingHeight: number;
   readonly #padding: number;
   readonly #collection: Collection<Node<T>>;
-  /** The viewport as the owner knows it; `getVisibleRect` reports it. */
   visible = new Viewport();
   /** Rows of content, whatever the cap. */
   readonly contentHeight: number;
@@ -93,7 +89,6 @@ export class VirtualModel<T = unknown> implements ItemLayout {
     this.reachable = Math.min(this.contentHeight, MAX_VIRTUAL_ROWS);
   }
 
-  /** Rows of the heading of top entry `index` before its items. */
   #headingRows(index: number): number {
     const node = this.#top[index];
     if (index < this.#leading) return 0;
@@ -110,7 +105,6 @@ export class VirtualModel<T = unknown> implements ItemLayout {
       : this.#headingRows(index) + kids.length * this.#rowHeight;
   }
 
-  /** The top entry that holds `row` (clamped to the first and last). */
   #entryAt(row: number): number {
     let low = 0;
     let high = this.#top.length - 1;
@@ -131,7 +125,6 @@ export class VirtualModel<T = unknown> implements ItemLayout {
     return -1;
   }
 
-  /** Where `key` sits: the top entry and, for an item of a section, its index in the section. */
   #locate(key: Key): { top: number; child: number | null } | null {
     const node = this.#collection.getItem(key);
     if (node === null) return null;
@@ -247,10 +240,7 @@ export class VirtualModel<T = unknown> implements ItemLayout {
   }
 }
 
-/**
- * Fixed-height rows in cells: lists, menus, grid lists with one column, sections with a `Header`.
- * Like React Aria's `ListLayout` it is given to `Virtualizer` as `layout` with `layoutOptions`.
- */
+/** Fixed-height rows in cells; pass it to `Virtualizer` as `layout`, as with React Aria. */
 export class ListLayout {
   protected readonly options: ResolvedLayoutOptions;
 
@@ -262,12 +252,10 @@ export class ListLayout {
     };
   }
 
-  /** The top-level nodes that are always mounted, before the rows. */
   protected leading<T>(_collection: Collection<Node<T>>): readonly Node<T>[] {
     return [];
   }
 
-  /** The top-level nodes that are windowed. */
   protected rows<T>(collection: Collection<Node<T>>): readonly Node<T>[] {
     return [...collection];
   }
@@ -283,7 +271,6 @@ export class ListLayout {
   }
 }
 
-/** What `TableLayout` reads: react-stately's table collection. */
 interface TableShape<T> extends Collection<Node<T>> {
   readonly headerRows: readonly Node<T>[];
   readonly body: Node<T>;
@@ -299,10 +286,7 @@ function tableOf<T>(collection: Collection<Node<T>>): TableShape<T> {
   return collection;
 }
 
-/**
- * `ListLayout` for a table: the header rows (`headingHeight` each) stay mounted and the body rows
- * (`rowHeight`) are windowed below them, all in one scroll container.
- */
+/** Keeps the header rows mounted and windows the body rows below them. */
 export class TableLayout extends ListLayout {
   protected override leading<T>(collection: Collection<Node<T>>): readonly Node<T>[] {
     return tableOf(collection).headerRows;

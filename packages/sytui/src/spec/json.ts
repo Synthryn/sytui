@@ -6,12 +6,7 @@ import {
   type ContractErrorCode,
   type ContractResult,
 } from "./errors.ts";
-import {
-  compareUtf16,
-  isCanonicalArrayIndex,
-  isHighSurrogate,
-  isLowSurrogate,
-} from "./canonical-hash.ts";
+import { isCanonicalArrayIndex, isHighSurrogate, isLowSurrogate } from "./canonical-hash.ts";
 import { markStableJson, stableJsonStats } from "./json-stable.ts";
 
 export type JsonValue = null | boolean | number | string | readonly JsonValue[] | JsonObject;
@@ -60,7 +55,7 @@ function renderPath(path: JsonPath): string {
   if (typeof path.segment === "number") return `${parent}[${path.segment}]`;
   return path.literal === true
     ? `${parent}${path.segment}`
-    : appendObjectPath(parent, path.segment);
+    : appendValidationPath(parent, path.segment);
 }
 
 const JSON_BOUNDARY_FAULTS: WeakSet<object> = new WeakSet();
@@ -386,17 +381,7 @@ export function normalizeJsonValue(
 }
 
 export function serializeCanonicalJson(value: JsonValue): string {
-  if (value === null || typeof value === "boolean") return JSON.stringify(value);
-  if (typeof value === "number") {
-    const serialized = JSON.stringify(value);
-    if (serialized === undefined) throw new Error("normalized JSON number did not serialize");
-    return serialized;
-  }
-  if (typeof value === "string") {
-    const serialized = JSON.stringify(value);
-    if (serialized === undefined) throw new Error("normalized JSON string did not serialize");
-    return serialized;
-  }
+  if (value === null || typeof value !== "object") return JSON.stringify(value);
   if (isJsonArray(value)) {
     const entries: string[] = [];
     for (let index = 0; index < value.length; index += 1) {
@@ -407,7 +392,7 @@ export function serializeCanonicalJson(value: JsonValue): string {
     return `[${entries.join(",")}]`;
   }
   const entries: string[] = [];
-  for (const key of sortedUtf16Keys(value)) {
+  for (const key of Object.keys(value).toSorted()) {
     const child = value[key];
     if (child === undefined) throw new Error("normalized JSON object field is missing");
     entries.push(`${serializeCanonicalJson(key)}:${serializeCanonicalJson(child)}`);
@@ -457,9 +442,7 @@ function normalizeValue(
       );
     }
     if (budget.remainingSerializedBytes !== null) {
-      const serialized = JSON.stringify(value);
-      if (serialized === undefined) return malformedValue(path);
-      consumeSerializedBytes(serialized.length, budget, path);
+      consumeSerializedBytes(JSON.stringify(value).length, budget, path);
     }
     return value;
   }
@@ -512,7 +495,6 @@ function normalizeValue(
   }
 }
 
-/** An array or plain object: the only containers a normal form may hold. */
 function isJsonContainer(value: object): value is JsonObject | readonly JsonValue[] {
   return Array.isArray(value) || Object.getPrototypeOf(value) === Object.prototype;
 }
@@ -525,7 +507,6 @@ interface ContainerShape {
   readonly lazy: boolean;
 }
 
-/** Reuse the verdict for a registered immutable graph when it fits this call's limits. */
 function reuseStableGraph(value: object, depth: number, budget: TraversalBudget): boolean {
   const known = stableJsonStats(value);
   if (
@@ -574,7 +555,6 @@ function normalizeObject(
   let output: { [key: string]: JsonValue } | undefined = shape.lazy ? undefined : {};
   for (let at = 0; at < keys.length; at += 1) {
     const key = keys[at];
-    if (key === undefined) return malformedValue(path);
     if (typeof key !== "string") return malformedValue(path);
     consumeJsonStringBytes(key, budget, path);
     assertValidUnicode(key, { parent: path, segment: ".<key>", literal: true });
@@ -743,7 +723,7 @@ function serializedSizeLimit(path: JsonPath, maximum: number | null): never {
   );
 }
 
-function appendObjectPath(path: string, key: string): string {
+export function appendValidationPath(path: string, key: string): string {
   if (/^[A-Za-z_][A-Za-z0-9_-]{0,63}$/u.test(key)) return `${path}.${key}`;
   return `${path}[<key:length=${key.length}>]`;
 }
@@ -797,21 +777,7 @@ function boundaryFailure(
 }
 
 function isJsonBoundaryFault(value: unknown): value is JsonBoundaryFault {
-  return isWeakKey(value) && JSON_BOUNDARY_FAULTS.has(value);
-}
-
-function isWeakKey(value: unknown): value is object {
-  return (typeof value === "object" && value !== null) || typeof value === "function";
-}
-
-function sortedUtf16Keys(value: JsonObject): readonly string[] {
-  const sorted: string[] = [];
-  for (const key of Object.keys(value)) {
-    let index = 0;
-    while (index < sorted.length && compareUtf16(sorted[index] ?? "", key) < 0) index += 1;
-    sorted.splice(index, 0, key);
-  }
-  return sorted;
+  return typeof value === "object" && value !== null && JSON_BOUNDARY_FAULTS.has(value);
 }
 
 function isDigit(value: string): boolean {
@@ -822,6 +788,6 @@ function isNonZeroDigit(value: string): boolean {
   return value >= "1" && value <= "9";
 }
 
-export function isJsonArray(value: JsonValue): value is readonly JsonValue[] {
+export function isJsonArray(value: JsonValue | undefined): value is readonly JsonValue[] {
   return Array.isArray(value);
 }

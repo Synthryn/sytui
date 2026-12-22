@@ -7,7 +7,6 @@ export interface SelectionIndicatorValue {
 
 export const SelectionIndicatorContext = createContext<SelectionIndicatorValue | null>(null);
 
-/** `children` of an item, told whether the item is selected. */
 export function selectionScope(isSelected: boolean, children: ReactNode): ReactElement {
   return createElement(SelectionIndicatorContext.Provider, { value: { isSelected } }, children);
 }

@@ -334,8 +334,7 @@ function freezeMotionSnapshot<Value>(value: Value, seen: WeakSet<object>): Value
       freezeMotionSnapshot(entry, seen);
     }
   } else {
-    const record = unknownRecord(value);
-    for (const key of Reflect.ownKeys(record)) freezeMotionSnapshot(record[key], seen);
+    for (const key of Reflect.ownKeys(value)) freezeMotionSnapshot(Reflect.get(value, key), seen);
   }
   return freeze(value);
 }
@@ -349,11 +348,6 @@ function recordValue(value: unknown, label: string): Readonly<Record<string, unk
   ) {
     throw invalidMotionIntent(`${label} is not an object`);
   }
-  return value;
-}
-
-function unknownRecord(value: object): Readonly<Record<PropertyKey, unknown>> {
-  if (!isUnknownRecord(value)) throw invalidMotionIntent("contains a non-record object");
   return value;
 }
 

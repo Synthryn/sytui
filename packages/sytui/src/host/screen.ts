@@ -6,36 +6,27 @@ export type ScreenMode = "alternate-screen" | "main-screen" | "split-footer";
 /** Routing for writes made through the configured output stream. */
 export type ExternalOutputMode = "capture-stdout" | "passthrough";
 
-/** Default footer size used by split-footer sessions. */
 export const DEFAULT_FOOTER_HEIGHT = 12;
 
-/** Resolved, validated screen ownership options. */
 export interface TerminalScreenOptions {
   readonly screenMode: ScreenMode;
   readonly footerHeight: number;
   readonly externalOutputMode: ExternalOutputMode;
 }
 
-/** Render and terminal dimensions for one screen ownership policy. */
 export interface TerminalScreenGeometry extends TerminalDimensions {
-  /** Full terminal width. */
   readonly terminalWidth: number;
-  /** Full terminal height. */
   readonly terminalHeight: number;
-  /** Width exposed to the renderer. */
   readonly renderWidth: number;
-  /** Height exposed to the renderer. */
   readonly renderHeight: number;
   /** Zero-based row offset of the renderer region. */
   readonly renderOffset: number;
-  /** Requested footer height after integer normalization. */
   readonly footerHeight: number;
   /** Footer height capped to the current terminal. */
   readonly effectiveFooterHeight: number;
   readonly screenMode: ScreenMode;
 }
 
-/** Resolve screen defaults and reject combinations that cannot be safe. */
 export function resolveScreenOptions(
   screenMode: unknown = "alternate-screen",
   footerHeight: unknown,
@@ -73,7 +64,6 @@ export function resolveScreenOptions(
   });
 }
 
-/** Calculate the legal render region for a terminal size. */
 export function screenGeometry(
   options: TerminalScreenOptions,
   dimensions: TerminalDimensions,

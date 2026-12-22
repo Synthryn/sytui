@@ -8,5 +8,4 @@ export {
   SEMANTIC_ROLE_VALUES,
   semanticRoleSemantics,
   type SemanticRole,
-  type SemanticRoleSemantics,
 } from "./generated/semantic-contract.ts";

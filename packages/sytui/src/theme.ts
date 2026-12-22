@@ -20,34 +20,30 @@ export {
 } from "./core/style-contrast.ts";
 export type { StyleContrastResult } from "./core/style-contrast.ts";
 
-/** A token reference that remains assignable to public style string fields. */
 declare const THEME_TOKEN: unique symbol;
+/** A token reference that remains assignable to public style string fields. */
 export type ThemeToken<Name extends string = string> = Name & {
   readonly [THEME_TOKEN]?: Name;
 };
 
-/** A semantic glyph identity that remains assignable to public text props. */
 declare const THEME_GLYPH_NAME: unique symbol;
+/** A semantic glyph identity that remains assignable to public text props. */
 export type ThemeGlyphName<Name extends string = string> = Name & {
   readonly [THEME_GLYPH_NAME]?: Name;
 };
 
-/** Token names and semantic aliases available from a literal theme definition. */
 export type ThemeTokenName<Theme extends SytuiTheme> =
   | (keyof Theme["tokens"] & string)
   | (keyof NonNullable<Theme["tokenAliases"]> & string);
 
-/** Utility aliases available from a literal theme definition. */
 export type ThemeUtilityAliasName<Theme extends SytuiTheme> = keyof NonNullable<
   Theme["utilityAliases"]
 > &
   string;
 
-/** Recipe names available from a literal theme definition. */
 export type ThemeRecipeName<Theme extends SytuiTheme> = keyof NonNullable<Theme["recipes"]> &
   string;
 
-/** Glyph names available from a literal theme definition. */
 export type ThemeGlyphNameOf<Theme extends SytuiTheme> = keyof Theme["glyphs"] & string;
 
 export type ThemeColorDepth = SytuiColorDepth;
@@ -77,7 +73,6 @@ export type ThemeResult<Value> =
   | Readonly<{ readonly ok: true; readonly value: Value }>
   | Readonly<{ readonly ok: false; readonly error: ThemeContractError }>;
 
-/** Typed view of one immutable public theme. */
 export interface ThemeCompiler<Theme extends SytuiTheme = SytuiTheme> {
   readonly theme: Theme;
   readonly token: <Name extends ThemeTokenName<Theme>>(name: Name) => ThemeToken<Name>;
@@ -85,15 +80,12 @@ export interface ThemeCompiler<Theme extends SytuiTheme = SytuiTheme> {
   readonly resolve: (environment?: ThemeCompilerEnvironment) => ThemeResult<ThemeResolved>;
 }
 
-/**
- * Preserve literal token and glyph keys while delegating validation and
- * immutable ownership to the canonical core theme boundary.
- */
+/** Returns a validated, frozen copy of the theme that keeps its literal token and glyph names. */
 export function defineTheme<const Theme extends SytuiTheme>(theme: Theme): Theme {
   return defineCoreTheme(theme);
 }
 
-/** Mark a token reference without creating another style compiler. */
+/** Type a name as a theme token reference. Throws on a malformed name. */
 export function token<const Name extends string>(name: Name): ThemeToken<Name> {
   return coreToken(name);
 }
@@ -106,11 +98,8 @@ export function glyph(
   value: string | SytuiThemeGlyph,
   ascii?: string,
 ): ThemeGlyphName | SytuiThemeGlyph {
-  if (typeof value === "string") {
-    if (ascii !== undefined) return coreGlyph(value, ascii);
-    return coreGlyph(value);
-  }
-  return coreGlyph(value);
+  if (typeof value !== "string") return coreGlyph(value);
+  return ascii === undefined ? coreGlyph(value) : coreGlyph(value, ascii);
 }
 
 /** Bind a frozen public theme to typed token and glyph helpers and `resolve`. */

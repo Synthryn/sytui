@@ -25,15 +25,15 @@ export interface SytuiProfileConfig {
 
 export type SytuiRendererPreference = "auto" | "kitty" | "cell";
 
+/** The font that draws text over Kitty graphics: SyTUI's own or the terminal's. */
+export type SytuiTextFont = "pixel" | "terminal";
+
 /**
  * Project configuration: `sytui.config.ts|mts|js|mjs` default-exports this,
  * and `run(app, config)` accepts the same keys. Precedence per setting is the
  * `run()` argument, then the `SYTUI_*` environment, then the file, then defaults.
  * Terminal standards (`NO_COLOR`, `TERM`, `COLORTERM`) are always respected.
  */
-/** The font that draws text over Kitty graphics: SyTUI's own or the terminal's. */
-export type SytuiTextFont = "pixel" | "terminal";
-
 export interface SytuiConfig {
   readonly theme?: SytuiTheme;
   readonly logging?: SytuiLoggingConfig;

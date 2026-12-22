@@ -170,6 +170,7 @@ export function installProcessFailureHandlers<State>(
 export function resolveRunProcessBoundary(
   options: SytuiInterruptOptions | undefined,
 ): SytuiRunProcessBoundary {
+  // Read once: a getter may return a different boundary the second time.
   const configured = options?.process;
   const explicit = configured !== undefined;
   if (options?.enabled === false || options?.signalPolicy === "caller") {
@@ -270,7 +271,7 @@ function removeProcessFailureHandlers(
 
 export function combineInterruptCleanupFailure(primary: unknown, cleanup: unknown): AggregateError {
   return new AggregateError(
-    [primary, cleanup].slice(0, MAX_INTERRUPT_CLEANUP_FAILURES),
+    [primary, cleanup],
     "SyTUI application and interrupt handler cleanup failed",
   );
 }

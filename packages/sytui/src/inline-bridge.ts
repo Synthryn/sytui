@@ -10,9 +10,6 @@ export interface InlineHostLink {
   readonly session: () => Pick<NativeSessionHandle, "paintDetached"> | null;
 }
 
-/** What a split footer does with the scrollback it already wrote when the terminal width changes. */
-export type ResizeScrollback = "preserve" | "rebuild";
-
 /** Items a rebuild keeps and replays when `resizeScrollbackLimit` is not given. */
 export const DEFAULT_RESIZE_SCROLLBACK_LIMIT = 500;
 

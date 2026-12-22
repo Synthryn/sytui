@@ -24,36 +24,34 @@ export interface ImageCrop {
   readonly height: number;
 }
 
-function normalizeImageFit(value: unknown): ImageFit | undefined {
-  return value === "contain" ||
-    value === "cover" ||
-    value === "fill" ||
-    value === "none" ||
-    value === "scale-down"
-    ? value
-    : undefined;
-}
+const IMAGE_FITS: Readonly<Record<ImageFit, true>> = {
+  contain: true,
+  cover: true,
+  fill: true,
+  none: true,
+  "scale-down": true,
+};
 
-function normalizeImageCrop(value: unknown, source?: MediaSource): ImageCrop | undefined {
-  if (typeof value !== "object" || value === null) return undefined;
-  const x: unknown = Reflect.get(value, "x");
-  const y: unknown = Reflect.get(value, "y");
-  const width: unknown = Reflect.get(value, "width");
-  const height: unknown = Reflect.get(value, "height");
+// Reads each field once: a getter must not change what was validated before it is encoded.
+function checkedCrop(input: ImageCrop | null, source?: MediaSource): ImageCrop {
+  const { x, y, width, height }: Partial<ImageCrop> = input ?? {};
   if (
-    typeof x !== "number" ||
-    typeof y !== "number" ||
-    typeof width !== "number" ||
-    typeof height !== "number" ||
-    ![x, y, width, height].every(Number.isSafeInteger) ||
-    x < 0 ||
-    y < 0 ||
-    width < 1 ||
-    height < 1 ||
-    x + width > (source?.width ?? 4096) ||
-    y + height > (source?.height ?? 4096)
-  )
-    return undefined;
+    x === undefined ||
+    y === undefined ||
+    width === undefined ||
+    height === undefined ||
+    !(
+      [x, y, width, height].every(Number.isSafeInteger) &&
+      x >= 0 &&
+      y >= 0 &&
+      width >= 1 &&
+      height >= 1 &&
+      x + width <= (source?.width ?? 4096) &&
+      y + height <= (source?.height ?? 4096)
+    )
+  ) {
+    throw new TypeError("Image crop must be a bounded source rectangle");
+  }
   return { x, y, width, height };
 }
 
@@ -145,13 +143,11 @@ export function Image(props: ImageProps): ReactElement {
   const alt = safeText(props.alt, "image", MAX_MEDIA_ALT_LENGTH);
   const bounds = checkedBounds(props.bounds);
   const source = props.source === undefined ? undefined : createMediaSource(props.source);
-  if (normalizeImageFit(fit) === undefined) {
+  // `includes` compares identity; a key lookup would coerce `["cover"]` to "cover".
+  if (!Object.keys(IMAGE_FITS).includes(fit)) {
     throw new TypeError("Image fit must be contain, cover, fill, none, or scale-down");
   }
-  const crop = normalizeImageCrop(props.crop, source);
-  if (props.crop !== undefined && crop === undefined) {
-    throw new TypeError("Image crop must be a bounded source rectangle");
-  }
+  const crop = props.crop === undefined ? undefined : checkedCrop(props.crop, source);
   const failed = typeof props.error === "string" && props.error.trim().length > 0;
   const placeholder = failed
     ? safeText(props.errorLabel, `error: ${safeText(props.error, "")}`)

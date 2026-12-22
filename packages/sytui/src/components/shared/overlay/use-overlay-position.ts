@@ -19,15 +19,13 @@ export interface UseOverlayPositionProps {
   containerPadding?: number | undefined;
 }
 
-/** What `useOverlayPosition` returns. */
 export interface OverlayPosition {
   /** The side of the trigger the overlay is on: the requested one until the layout reports a flip. */
   placement: PlacementSide;
   /** False until the trigger is mounted and its `id` known (read after commit); render the overlay only once true. */
   isAnchored: boolean;
-  /** Spread on the `overlay` element. */
   overlayProps: Record<string, unknown>;
-  /** Put on the `overlay` element's `onLayoutChange` (chain your own after it): it reads where the host placed the overlay. */
+  /** Put on the `overlay` element: it reads where the host placed it. */
   onLayoutChange: (event: LayoutEvent) => void;
 }
 
@@ -38,7 +36,7 @@ const LOGICAL_SIDES: Readonly<Record<string, readonly [string, string]>> = {
 };
 const MIRRORED_ALIGN: Readonly<Record<string, string>> = { start: "end", end: "start" };
 
-/** The physical placement string for `placement` in `direction`: logical sides become left/right, and `start`/`end` alignment mirrors above and below. */
+/** Logical sides become left/right; in right-to-left, `start`/`end` alignment also mirrors above and below. */
 export function resolvePlacement(placement: string, direction: Direction): string {
   const [side = "bottom", align] = placement.split(" ");
   const rtl = direction === "rtl";
@@ -49,10 +47,8 @@ export function resolvePlacement(placement: string, direction: Direction): strin
 }
 
 /**
- * Anchors an overlay to a trigger and reports where it ended up. The host places it (preferred side,
- * flip, shift, clamp); this hook turns the requested placement into the props the host reads, and
- * derives the resulting side (a flip) from the trigger and overlay rectangles that `onLayoutChange`
- * reports after every placement; an `OverlayArrow` is placed by the overlay plan, not from them.
+ * The host places the overlay; a flip is derived from the rects `onLayoutChange` reports.
+ * An `OverlayArrow` is placed by the overlay plan, not from them.
  */
 export function useOverlayPosition(props: UseOverlayPositionProps): OverlayPosition {
   const { triggerRef, offset, crossOffset, shouldFlip, containerPadding } = props;

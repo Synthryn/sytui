@@ -60,7 +60,6 @@ export interface ColorAreaProps extends RenderProps<ColorAreaRenderProps> {
 
 export const ColorAreaContext = createSlotContext<ColorAreaProps, DirectHandle>();
 
-/** The state of the nearest `ColorArea`. */
 export const ColorAreaStateContext = createContext<ColorAreaState | null>(null);
 
 /** Up to thirty-two cells wide (less where the parent is narrower) and twelve tall. */
@@ -104,7 +103,6 @@ function useGradientSurface(
   );
 }
 
-/** The keys of the thumb: arrows step, Shift makes an arrow a page, Page, Home and End jump. */
 function areaKeys(
   state: ColorAreaState,
   mirrored: boolean,
@@ -141,7 +139,6 @@ function areaKeys(
   };
 }
 
-/** One gradient per row: the x channel swept at the y channel's value of that row, brightest at the top. */
 function gradientRows(
   color: Color,
   { xChannel, yChannel }: ColorAreaState["channels"],
@@ -167,7 +164,6 @@ const rgbOf = (hex: string): [number, number, number] => [
   Number.parseInt(hex.slice(5, 7), 16),
 ];
 
-/** The area as one PNG: every pixel row sweeps the x channel at its own y value, blended between stops. */
 function gradientImage(
   color: Color,
   { xChannel, yChannel }: ColorAreaState["channels"],
@@ -195,7 +191,6 @@ function gradientImage(
   return encodePng(IMAGE_WIDTH, IMAGE_HEIGHT, rgb);
 }
 
-/** The pointer in an area: 0 to 1 along each axis, and the cell it is over. */
 interface AreaPoint {
   x: number;
   y: number;
@@ -225,7 +220,6 @@ function pointOf(
   };
 }
 
-/** A cell index as 0 to 1 along an axis of `length` cells. */
 const along = (cell: number, length: number): number =>
   length > 1 ? Math.min(1, Math.max(0, cell / (length - 1))) : 0;
 

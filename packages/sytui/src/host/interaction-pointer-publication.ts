@@ -12,7 +12,7 @@ import type { InputInteractionPublicationState } from "./interaction-publication
 import { isPointerTargetAllowed } from "./interaction-pointer-authorization.ts";
 import type { ActivePointerState } from "./interaction-pointer-state.ts";
 import { pointerTargetEnabled } from "./interaction-wheel.ts";
-import { success } from "../runtime/result.ts";
+import { success, failure } from "../runtime/result.ts";
 
 export interface PointerPublicationOptions {
   readonly activePointer: ActivePointerState | null;
@@ -62,9 +62,9 @@ export function replacePointerArtifacts(
 export function cancelPointerBeforePublication(
   options: PointerPublicationOptions,
 ): InteractionResult<boolean> {
-  return pointerPublicationRequiresCancellation(options)
-    ? finishCancellation(options.cancel)
-    : success(true);
+  if (!pointerPublicationRequiresCancellation(options)) return success(true);
+  const result = options.cancel();
+  return result.ok ? success(true) : failure(result.error);
 }
 
 export function pointerPublicationRequiresCancellation(
@@ -72,13 +72,12 @@ export function pointerPublicationRequiresCancellation(
 ): boolean {
   const { activePointer: active, artifacts } = options;
   if (active === null) return false;
-  const complete = isComplete(artifacts);
-  if (complete) {
+  if (isCompleteArtifactSnapshot(artifacts)) {
     const target = artifacts.targets.find((candidate) => candidate.nodeId === active.targetId);
     const owner = artifacts.targets.find((candidate) => candidate.nodeId === active.ownerId);
     if (!pointerTargetEnabled(target) || !pointerTargetEnabled(owner)) return true;
+    if (!publicationAllowsPointer(options, artifacts, active)) return true;
   }
-  if (complete && !publicationAllowsPointer(options, artifacts, active)) return true;
   const candidate = new HitTester({ maxRegions: options.hitTester.limits.maxRegions });
   if (!candidate.replace(artifacts.hitRegions).ok) return false;
   if (!candidate.isCaptureEligible(active.targetId)) return true;
@@ -92,12 +91,6 @@ export function pointerPublicationRequiresCancellation(
     hit.value.targetId !== previous.value.targetId ||
     hit.value.ownerId !== previous.value.ownerId
   );
-}
-
-function isComplete(
-  artifacts: InputInteractionArtifacts | InputInteractionArtifactSnapshot,
-): artifacts is InputInteractionArtifactSnapshot {
-  return "targets" in artifacts;
 }
 
 function publicationAllowsPointer(
@@ -120,11 +113,4 @@ function publicationAllowsPointer(
     focusScopes: artifacts.focusScopes,
     targets: artifacts.targets,
   });
-}
-
-function finishCancellation(
-  cancel: () => InteractionResult<PointerOutcome>,
-): InteractionResult<boolean> {
-  const result = cancel();
-  return result.ok ? success(true) : Object.freeze({ ok: false as const, error: result.error });
 }

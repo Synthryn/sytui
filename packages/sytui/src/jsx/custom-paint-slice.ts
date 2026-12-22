@@ -1,12 +1,11 @@
+import { encodeText } from "./mutation-encode-edit.ts";
 import { SliceMutationError } from "./mutation-slice-error.ts";
-import { NATIVE_WIRE_LIMITS } from "../spec/index.ts";
 
 export const SLICE_MAX_CUSTOM_PAINT_ID_BYTES = 128;
 export const SLICE_MAX_CUSTOM_PAINT_TEXT_BYTES = 4_096;
 export const SLICE_MAX_CUSTOM_PAINT_PATH_COMMANDS = 4_096;
 export const SLICE_MAX_CUSTOM_PAINT_SEMANTIC_BYTES = 16_384;
 export const SLICE_MAX_CUSTOM_PAINT_DIMENSION = 32_768;
-const SLICE_MAX_TEXT_BYTES = NATIVE_WIRE_LIMITS.maxTextBytes;
 const textEncoder = new TextEncoder();
 
 export type SliceRevision = Readonly<{ readonly major: number; readonly minor: number }>;
@@ -88,22 +87,11 @@ export interface SliceCustomPaintNodeValue {
   readonly fallback: SliceCustomPaintFallback | null;
 }
 
-function encodeText(text: string): Uint8Array {
-  if (typeof text !== "string") {
-    throw new SliceMutationError("invalid-text", "text must be a string");
-  }
-  const bytes = textEncoder.encode(text);
-  if (bytes.byteLength > SLICE_MAX_TEXT_BYTES) {
-    throw new SliceMutationError("batch-limit", "text exceeds its byte limit");
-  }
-  return bytes;
-}
-
 export function validateCustomPaintNode(value: SliceCustomPaintNodeValue): void {
   if (value === null || typeof value !== "object") {
     throw new SliceMutationError("invalid-operation", "custom paint value is malformed");
   }
-  validateCustomText(value.id, SLICE_MAX_CUSTOM_PAINT_ID_BYTES, "custom paint identity", false);
+  validateCustomText(value.id, SLICE_MAX_CUSTOM_PAINT_ID_BYTES, "custom paint identity");
   if (!/^[A-Za-z0-9._:/-]+$/u.test(value.id)) {
     throw new SliceMutationError(
       "invalid-operation",
@@ -160,7 +148,6 @@ function validateCustomPaintPayload(
       payload.text,
       SLICE_MAX_CUSTOM_PAINT_TEXT_BYTES,
       "custom paint payload text",
-      false,
     );
     return;
   }
@@ -176,11 +163,10 @@ function validateCustomPaintPayload(
   }
   let hasCursor = false;
   let hasSegment = false;
-  for (const candidate of payload.commands) {
-    if (!isCustomPaintPathCommand(candidate)) {
+  for (const command of payload.commands) {
+    if (!isCustomPaintPathCommand(command)) {
       throw new SliceMutationError("invalid-operation", "custom paint path command is malformed");
     }
-    const command = candidate;
     switch (command.kind) {
       case "move-to":
         validateCustomPaintPoint(command.point);
@@ -324,14 +310,12 @@ function validateCustomPaintSemantics(semantics: SliceCustomPaintSemantics): voi
     semantics.label,
     SLICE_MAX_CUSTOM_PAINT_TEXT_BYTES,
     "custom paint semantic label",
-    false,
   );
   if (semantics.value !== null) {
     validateCustomText(
       semantics.value,
       SLICE_MAX_CUSTOM_PAINT_TEXT_BYTES,
       "custom paint semantic value",
-      false,
     );
   }
   if (semantics.description !== null) {
@@ -339,7 +323,6 @@ function validateCustomPaintSemantics(semantics: SliceCustomPaintSemantics): voi
       semantics.description,
       SLICE_MAX_CUSTOM_PAINT_TEXT_BYTES,
       "custom paint semantic description",
-      false,
     );
   }
   const bytes =
@@ -375,23 +358,17 @@ function validateCustomPaintFallback(fallback: SliceCustomPaintFallback): void {
     fallback.cell.text,
     SLICE_MAX_CUSTOM_PAINT_TEXT_BYTES,
     "custom paint fallback text",
-    false,
   );
   validateCustomPaintColor(fallback.cell.foreground);
   validateCustomPaintColor(fallback.cell.background);
 }
 
-function validateCustomText(
-  value: string,
-  maximum: number,
-  label: string,
-  allowEmpty: boolean,
-): void {
+function validateCustomText(value: string, maximum: number, label: string): void {
   if (typeof value !== "string") {
     throw new SliceMutationError("invalid-text", `${label} is not a string`);
   }
-  const bytes = textEncoder.encode(value).byteLength;
-  if ((!allowEmpty && bytes === 0) || bytes > maximum) {
+  const bytes = customTextByteLength(value);
+  if (bytes === 0 || bytes > maximum) {
     throw new SliceMutationError(
       bytes > maximum ? "batch-limit" : "invalid-operation",
       `${label} is outside its bounds`,

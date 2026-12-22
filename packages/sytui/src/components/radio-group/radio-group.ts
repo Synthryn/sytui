@@ -1,4 +1,5 @@
 import { createElement, useMemo, type ReactElement, type Ref } from "react";
+import { omitUndefined } from "../../runtime/optional.ts";
 import { useRadioGroupState } from "../shared/lazy-stately.ts";
 import type { DirectHandle } from "../../react/index.ts";
 import { focusNext, focusPrevious } from "../../direct-focus.ts";
@@ -61,16 +62,18 @@ export function RadioGroup(props: RadioGroupProps): ReactElement {
   const orientation = merged.orientation ?? "vertical";
   const { direction } = useLocale();
   const isDisabled = merged.isDisabled === true;
-  const state = useRadioGroupState({
-    isDisabled,
-    orientation,
-    ...(merged.isReadOnly === undefined ? {} : { isReadOnly: merged.isReadOnly }),
-    ...(merged.isRequired === undefined ? {} : { isRequired: merged.isRequired }),
-    ...(merged.isInvalid === undefined ? {} : { isInvalid: merged.isInvalid }),
-    ...(merged.value === undefined ? {} : { value: merged.value }),
-    ...(merged.defaultValue === undefined ? {} : { defaultValue: merged.defaultValue }),
-    ...(merged.onChange === undefined ? {} : { onChange: merged.onChange }),
-  });
+  const state = useRadioGroupState(
+    omitUndefined({
+      isDisabled,
+      orientation,
+      isReadOnly: merged.isReadOnly,
+      isRequired: merged.isRequired,
+      isInvalid: merged.isInvalid,
+      value: merged.value,
+      defaultValue: merged.defaultValue,
+      onChange: merged.onChange,
+    }),
+  );
   const group = useFieldGroup({ ...merged, isDisabled, isInvalid: state.isInvalid, ref });
   const members = useMemo(() => new WeakMap<DirectHandle, string>(), []);
   const move = useEvent((forward: boolean): DirectHandle | null => {

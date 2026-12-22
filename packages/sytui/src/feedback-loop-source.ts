@@ -1,12 +1,8 @@
 import { NativeRenderFeedbackDetector } from "./host/native-render-feedback.ts";
 import type { FrameSource, SourceAppOptions } from "./host-source.ts";
 
-/**
- * Report a render feedback loop for an app source. The facade renders the root
- * from the terminal host, outside the native orchestrator's reconcile, so the
- * orchestrator's detector never sees those renders; this wraps the source's
- * `render` and `subscribe` with the same detector instead.
- */
+// The facade renders the root outside the native orchestrator's reconcile, so the orchestrator's
+// feedback detector never sees these renders.
 export function observeRenderFeedback<State>(
   options: SourceAppOptions<State>,
 ): SourceAppOptions<State> {

@@ -1,4 +1,4 @@
-import { NativeLoaderError } from "./native-loader-error.ts";
+import { invalidNativeArtifact } from "./native-loader-error.ts";
 import { isUnicodeProfileId, type UnicodeProfileId } from "../core/unicode-profile.ts";
 import { isRecord, isSafeCount } from "../runtime/guards.ts";
 import { utf8ByteLength } from "../runtime/text.ts";
@@ -69,27 +69,21 @@ function nativeFrameUint64(
   allowZero = true,
 ): string {
   if (typeof value !== "string" || !/^(0|[1-9][0-9]*)$/u.test(value)) {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
+    throw invalidNativeArtifact(
       `${label} must be a canonical unsigned 64-bit integer`,
       artifactPath,
     );
   }
   const parsed = BigInt(value);
   if (parsed > MAX_NATIVE_UINT64 || (!allowZero && parsed === 0n)) {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
-      `${label} is out of range`,
-      artifactPath,
-    );
+    throw invalidNativeArtifact(`${label} is out of range`, artifactPath);
   }
   return parsed.toString(10);
 }
 
 function nativeFrameDimension(value: unknown, label: string, artifactPath: string): number {
   if (!isSafeCount(value) || value < 1 || value > MAX_NATIVE_FRAME_DIMENSION) {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
+    throw invalidNativeArtifact(
       `${label} is outside the native frame dimension limit`,
       artifactPath,
     );
@@ -107,37 +101,32 @@ export function nativeFrameSnapshot(
 ): NativeFrameSnapshot | null {
   if (value === null || value === undefined) return null;
   if (!isRecord(value)) {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
+    throw invalidNativeArtifact(
       "the artifact returned an invalid native frame snapshot",
       artifactPath,
     );
   }
   const frameHash = nativeFrameUint64(value.frameHash, "native frame hash", artifactPath);
-  const unicodeProfileValue = value.unicodeProfile;
-  if (!isUnicodeProfileId(unicodeProfileValue)) {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
+  const unicodeProfile = value.unicodeProfile;
+  if (!isUnicodeProfileId(unicodeProfile)) {
+    throw invalidNativeArtifact(
       "native frame Unicode profile is unsupported or missing",
       artifactPath,
     );
   }
-  const unicodeProfile = unicodeProfileValue;
   const columns = nativeFrameDimension(value.columns, "native frame columns", artifactPath);
   const rows = nativeFrameDimension(value.rows, "native frame rows", artifactPath);
   const spansValue = value.spans;
   const runsValue = value.emptyRuns;
   if (columns * rows > MAX_NATIVE_FRAME_CELLS) {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
+    throw invalidNativeArtifact(
       "the artifact returned an invalid native frame cell count",
       artifactPath,
     );
   }
   if (spansValue === undefined && runsValue === undefined) {
     if (fetchFrame === undefined) {
-      throw new NativeLoaderError(
-        "SYTUI_NATIVE_ARTIFACT_INVALID",
+      throw invalidNativeArtifact(
         "the artifact returned incomplete native frame tables",
         artifactPath,
       );
@@ -150,23 +139,18 @@ export function nativeFrameSnapshot(
     );
   }
   if (!Array.isArray(spansValue) || !Array.isArray(runsValue)) {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
+    throw invalidNativeArtifact(
       "the artifact returned incomplete native frame tables",
       artifactPath,
     );
   }
   if (spansValue.length > MAX_NATIVE_FRAME_SPANS) {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
-      "the artifact returned too many native frame spans",
-      artifactPath,
-    );
+    throw invalidNativeArtifact("the artifact returned too many native frame spans", artifactPath);
   }
   const budget: NativeFrameBudget = { textBytes: 0, textUnits: 0, spanCells: 0 };
   const spanIds = new Set<string>();
   const spans = spansValue.map((entry: unknown, index: number) =>
-    nativeFrameSpan(entry, index, columns, rows, spanIds, unicodeProfile, budget, artifactPath),
+    nativeFrameSpan(entry, index, columns, rows, spanIds, budget, artifactPath),
   );
   const cells = nativeFrameCells(spans, runsValue, columns, rows, artifactPath);
   const cursor = nativeFrameCursor(value.cursor, columns, rows, artifactPath);
@@ -229,8 +213,7 @@ function lazyNativeFrame(
       full.columns !== header.columns ||
       full.rows !== header.rows
     ) {
-      throw new NativeLoaderError(
-        "SYTUI_NATIVE_ARTIFACT_INVALID",
+      throw invalidNativeArtifact(
         "the native frame was replaced before its tables were read",
         artifactPath,
       );
@@ -280,8 +263,7 @@ function nativeFrameCells(
     for (let offset = 0; offset < span.width; offset += 1) {
       const index = span.row * columns + span.column + offset;
       if (cells[index] !== undefined) {
-        throw new NativeLoaderError(
-          "SYTUI_NATIVE_ARTIFACT_INVALID",
+        throw invalidNativeArtifact(
           `native frame span ${span.id} overlaps another span`,
           artifactPath,
         );
@@ -299,16 +281,14 @@ function nativeFrameCells(
   }
   runs.forEach((run: unknown, runIndex: number) => {
     if (!isRecord(run)) {
-      throw new NativeLoaderError(
-        "SYTUI_NATIVE_ARTIFACT_INVALID",
+      throw invalidNativeArtifact(
         `native frame empty run ${runIndex} is not an object`,
         artifactPath,
       );
     }
     const { start, count } = run;
     if (!isSafeCount(start) || !isSafeCount(count) || count < 1 || start + count > cellCount) {
-      throw new NativeLoaderError(
-        "SYTUI_NATIVE_ARTIFACT_INVALID",
+      throw invalidNativeArtifact(
         `native frame empty run ${runIndex} is outside the frame viewport`,
         artifactPath,
       );
@@ -328,8 +308,7 @@ function nativeFrameCells(
     });
     for (let index = start; index < start + count; index += 1) {
       if (cells[index] !== undefined) {
-        throw new NativeLoaderError(
-          "SYTUI_NATIVE_ARTIFACT_INVALID",
+        throw invalidNativeArtifact(
           `native frame cell ${index} claims a used span position`,
           artifactPath,
         );
@@ -341,11 +320,7 @@ function nativeFrameCells(
   for (let index = 0; index < cellCount; index += 1) {
     const cell = cells[index];
     if (cell === undefined) {
-      throw new NativeLoaderError(
-        "SYTUI_NATIVE_ARTIFACT_INVALID",
-        `native frame cell ${index} is missing`,
-        artifactPath,
-      );
+      throw invalidNativeArtifact(`native frame cell ${index} is missing`, artifactPath);
     }
     complete.push(cell);
   }
@@ -358,16 +333,11 @@ function nativeFrameSpan(
   columns: number,
   rows: number,
   spanIds: Set<string>,
-  unicodeProfile: UnicodeProfileId,
   budget: NativeFrameBudget,
   artifactPath: string,
 ): NativeFrameSpan {
   if (!isRecord(value)) {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
-      `native frame span ${index} is not an object`,
-      artifactPath,
-    );
+    throw invalidNativeArtifact(`native frame span ${index} is not an object`, artifactPath);
   }
   const id = nativeFrameUint64(value.id, `native frame span ${index} ID`, artifactPath);
   const row = nativeFrameCoordinate(
@@ -401,7 +371,7 @@ function nativeFrameSpan(
   );
   const sourceNodeValue = value.sourceNode ?? null;
   const sourceNode =
-    sourceNodeValue === null || sourceNodeValue === undefined
+    sourceNodeValue === null
       ? null
       : nativeFrameUint64(
           sourceNodeValue,
@@ -425,13 +395,12 @@ function nativeFrameSpan(
     (sourceStart === null) !== (sourceEnd === null) ||
     (sourceStart !== null && sourceEnd !== null && sourceEnd <= sourceStart)
   ) {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
+    throw invalidNativeArtifact(
       `native frame span ${index} has invalid bounded text or identity`,
       artifactPath,
     );
   }
-  validateNativeFrameSpanText(text, width, index, unicodeProfile, budget, artifactPath);
+  validateNativeFrameSpanText(text, width, index, budget, artifactPath);
   spanIds.add(id);
   return Object.freeze({
     id,
@@ -453,47 +422,28 @@ function validateNativeFrameSpanText(
   text: string,
   width: number,
   index: number,
-  unicodeProfile: UnicodeProfileId,
   budget: NativeFrameBudget,
   artifactPath: string,
 ): void {
   const textUnits = text.length;
-  if (textUnits > MAX_NATIVE_FRAME_SPAN_TEXT) {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
-      `native frame span ${index} text exceeds its bounded text limit`,
-      artifactPath,
-    );
-  }
-  const facts = nativeSpanTextFacts(text, unicodeProfile);
-  if (facts === null) {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
+  const textBytes = spanTextUtf8Bytes(text);
+  if (textBytes === null) {
+    throw invalidNativeArtifact(
       `native frame span ${index} text contains malformed UTF-16`,
       artifactPath,
     );
   }
-  const textBytes = facts.bytes;
   if (budget.textUnits > MAX_NATIVE_FRAME_TEXT_UNITS - textUnits) {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
-      "native frame exceeds its aggregate text-unit limit",
-      artifactPath,
-    );
+    throw invalidNativeArtifact("native frame exceeds its aggregate text-unit limit", artifactPath);
   }
   if (budget.textBytes > MAX_NATIVE_FRAME_TEXT_BYTES - textBytes) {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
+    throw invalidNativeArtifact(
       "native frame exceeds its aggregate UTF-8 text limit",
       artifactPath,
     );
   }
   if (budget.spanCells > MAX_NATIVE_FRAME_CELLS - width) {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
-      "native frame exceeds its aggregate span-cell limit",
-      artifactPath,
-    );
+    throw invalidNativeArtifact("native frame exceeds its aggregate span-cell limit", artifactPath);
   }
   budget.textUnits += textUnits;
   budget.textBytes += textBytes;
@@ -507,11 +457,7 @@ function nativeFrameNullableOffset(
 ): number | null {
   if (value === null || value === undefined) return null;
   if (!isSafeCount(value) || value > MAX_NATIVE_FRAME_SOURCE_OFFSET) {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
-      `${label} is outside the native source offset limit`,
-      artifactPath,
-    );
+    throw invalidNativeArtifact(`${label} is outside the native source offset limit`, artifactPath);
   }
   return value;
 }
@@ -530,11 +476,7 @@ function nativeFrameSelectionMetadata(
     typeof rendererSelected !== "boolean" ||
     (rendererSelected && (!selectable || !selected))
   ) {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
-      `${label} selection metadata is invalid`,
-      artifactPath,
-    );
+    throw invalidNativeArtifact(`${label} selection metadata is invalid`, artifactPath);
   }
   return Object.freeze({ selectable, selected, rendererSelected });
 }
@@ -547,26 +489,14 @@ function nativeFrameCursor(
 ): NativeFrameCursor | null {
   if (value === null || value === undefined) return null;
   if (!isRecord(value)) {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
-      "native frame cursor is not an object",
-      artifactPath,
-    );
+    throw invalidNativeArtifact("native frame cursor is not an object", artifactPath);
   }
   const shape = value.shape;
   if (shape !== "bar" && shape !== "block" && shape !== "underline") {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
-      "native frame cursor shape is invalid",
-      artifactPath,
-    );
+    throw invalidNativeArtifact("native frame cursor shape is invalid", artifactPath);
   }
   if (typeof value.visible !== "boolean") {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
-      "native frame cursor visibility is invalid",
-      artifactPath,
-    );
+    throw invalidNativeArtifact("native frame cursor visibility is invalid", artifactPath);
   }
   return Object.freeze({
     column: nativeFrameCoordinate(
@@ -588,44 +518,29 @@ function nativeFrameCoordinate(
   artifactPath: string,
 ): number {
   if (!isSafeCount(value) || value >= dimension) {
-    throw new NativeLoaderError(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
-      `${label} is outside the frame viewport`,
-      artifactPath,
-    );
+    throw invalidNativeArtifact(`${label} is outside the frame viewport`, artifactPath);
   }
   return value;
 }
 
-interface NativeSpanTextFacts {
-  readonly bytes: number;
-}
+// Identical span text recurs across frames, so it is measured once.
+const MAX_SPAN_TEXT_MEMO_CODE_UNITS = 262_144;
+const spanTextBytes = new Map<string, number>();
+let spanTextMemoCodeUnits = 0;
 
-// Well-formedness and UTF-8 size are pure functions of
-// (profile, text), so identical span text from consecutive frames is measured
-// once. Only well-formed text is recorded; the budget checks stay per span.
-const MAX_SPAN_TEXT_FACT_CODE_UNITS = 262_144;
-const spanTextFacts = new Map<UnicodeProfileId, Map<string, NativeSpanTextFacts>>();
-let spanTextFactCodeUnits = 0;
-
-function nativeSpanTextFacts(text: string, profile: UnicodeProfileId): NativeSpanTextFacts | null {
-  let byText = spanTextFacts.get(profile);
-  const known = byText?.get(text);
+/** The UTF-8 size of `text`, or null when it is not well-formed UTF-16. */
+function spanTextUtf8Bytes(text: string): number | null {
+  const known = spanTextBytes.get(text);
   if (known !== undefined) return known;
   if (!text.isWellFormed()) return null;
-  // The engine decides how wide a span is. Measuring it again here with the runtime's own
-  // grapheme rules disagreed on unusual sequences and turned a valid frame into a fatal error.
-  const facts = Object.freeze({ bytes: utf8ByteLength(text) });
-  if (spanTextFactCodeUnits + text.length > MAX_SPAN_TEXT_FACT_CODE_UNITS) {
-    spanTextFacts.clear();
-    spanTextFactCodeUnits = 0;
-    byText = undefined;
+  // The engine alone decides how wide a span is: the runtime's grapheme rules disagree on unusual
+  // sequences and would reject a valid frame.
+  const bytes = utf8ByteLength(text);
+  if (spanTextMemoCodeUnits + text.length > MAX_SPAN_TEXT_MEMO_CODE_UNITS) {
+    spanTextBytes.clear();
+    spanTextMemoCodeUnits = 0;
   }
-  if (byText === undefined) {
-    byText = new Map<string, NativeSpanTextFacts>();
-    spanTextFacts.set(profile, byText);
-  }
-  byText.set(text, facts);
-  spanTextFactCodeUnits += text.length;
-  return facts;
+  spanTextBytes.set(text, bytes);
+  spanTextMemoCodeUnits += text.length;
+  return bytes;
 }

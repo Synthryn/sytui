@@ -36,10 +36,11 @@ import {
   readU32,
   readU64,
   readU8,
+  HANDLE_BYTES,
+  U64_BYTES,
 } from "./slice-io.ts";
 
 import {
-  HANDLE_BYTES,
   encodePropertyOperation,
   encodeRelationshipOperation,
   encodeText,
@@ -104,8 +105,6 @@ export const SLICE_MAX_RECORDS = NATIVE_WIRE_LIMITS.maxRecords;
 export const SLICE_MAX_TEXT_BYTES = NATIVE_WIRE_LIMITS.maxTextBytes;
 export const SLICE_MAX_MEDIA_BATCH_BYTES = NATIVE_WIRE_LIMITS.maxMediaBatchBytes;
 export const SLICE_MUTATION_TAGS = NATIVE_WIRE_MUTATION_TAG_VALUES;
-
-const U64_BYTES = 8;
 
 export interface SliceHandle {
   readonly session: bigint;

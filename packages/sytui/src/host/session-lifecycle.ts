@@ -10,12 +10,7 @@ import {
   type SessionRuntime,
   type TerminalSessionSnapshot,
 } from "./session-receipt.ts";
-import {
-  assertInteractive,
-  TerminalSessionError,
-  type TerminalSessionError as SessionError,
-  toSessionError,
-} from "./session-validation.ts";
+import { assertInteractive, TerminalSessionError, toSessionError } from "./session-validation.ts";
 
 export function open(runtime: SessionRuntime): Promise<TerminalSessionSnapshot> {
   if (runtime.state === "active") return Promise.resolve(runtime.snapshot);
@@ -33,18 +28,9 @@ export function open(runtime: SessionRuntime): Promise<TerminalSessionSnapshot> 
     );
   }
   runtime.state = "opening";
-  const operation = openExclusive(runtime);
-  let tracked: Promise<TerminalSessionSnapshot>;
-  tracked = operation.then(
-    (snapshot) => {
-      if (runtime.openOperation === tracked) runtime.openOperation = null;
-      return snapshot;
-    },
-    (cause: unknown) => {
-      if (runtime.openOperation === tracked) runtime.openOperation = null;
-      throw cause;
-    },
-  );
+  const tracked: Promise<TerminalSessionSnapshot> = openExclusive(runtime).finally(() => {
+    if (runtime.openOperation === tracked) runtime.openOperation = null;
+  });
   runtime.openOperation = tracked;
   return tracked;
 }
@@ -133,14 +119,7 @@ export function suspendSync(runtime: SessionRuntime): ModeRestoreReport {
 }
 
 export async function resume(runtime: SessionRuntime): Promise<ModeRestoreReport> {
-  if (runtime.state !== "suspended") {
-    throw new TerminalSessionError(
-      "SYTUI_SESSION_INVALID_STATE",
-      "a suspended session",
-      runtime.state,
-      "resume only after suspend or detach",
-    );
-  }
+  assertSuspended(runtime);
   const lifecycleGeneration = runtime.lifecycleGeneration;
   return runtime.enqueueLifecycle(async () => {
     try {
@@ -164,14 +143,7 @@ export async function resume(runtime: SessionRuntime): Promise<ModeRestoreReport
 }
 
 export function resumeSync(runtime: SessionRuntime): ModeRestoreReport {
-  if (runtime.state !== "suspended") {
-    throw new TerminalSessionError(
-      "SYTUI_SESSION_INVALID_STATE",
-      "a suspended session",
-      runtime.state,
-      "resume only after suspend or detach",
-    );
-  }
+  assertSuspended(runtime);
   const lifecycleGeneration = runtime.lifecycleGeneration;
   try {
     const report = runtime.modes.resumeSync();
@@ -193,9 +165,9 @@ export function resumeSync(runtime: SessionRuntime): ModeRestoreReport {
 }
 
 export async function fail(runtime: SessionRuntime, cause: unknown): Promise<SessionCloseReport> {
+  let report: SessionCloseReport;
   if (runtime.state === "closed") {
-    const report = runtime.closeReport;
-    if (report === null) {
+    if (runtime.closeReport === null) {
       throw new TerminalSessionError(
         "SYTUI_SESSION_CLOSED",
         "a closed session with a close report",
@@ -203,20 +175,26 @@ export async function fail(runtime: SessionRuntime, cause: unknown): Promise<Ses
         "create a fresh terminal session",
       );
     }
-    const error = toSessionError(cause, "failure");
-    return Object.freeze({
-      ...report,
-      errors: Object.freeze([...report.errors, error]),
-    });
+    report = runtime.closeReport;
+  } else {
+    runtime.state = "failed";
+    runtime.invalidateBaseline();
+    report = await close(runtime);
   }
-  runtime.state = "failed";
-  runtime.invalidateBaseline();
-  const report = await close(runtime);
-  const error = toSessionError(cause, "failure");
   return Object.freeze({
     ...report,
-    errors: Object.freeze([...report.errors, error]),
+    errors: Object.freeze([...report.errors, toSessionError(cause, "failure")]),
   });
+}
+
+function assertSuspended(runtime: SessionRuntime): void {
+  if (runtime.state === "suspended") return;
+  throw new TerminalSessionError(
+    "SYTUI_SESSION_INVALID_STATE",
+    "a suspended session",
+    runtime.state,
+    "resume only after suspend or detach",
+  );
 }
 
 export function close(runtime: SessionRuntime): Promise<SessionCloseReport> {
@@ -230,7 +208,7 @@ export function close(runtime: SessionRuntime): Promise<SessionCloseReport> {
 }
 
 async function closeExclusive(runtime: SessionRuntime): Promise<SessionCloseReport> {
-  const errors: SessionError[] = [];
+  const errors: TerminalSessionError[] = [];
   for (let index = runtime.modeTokens.length - 1; index >= 0; index -= 1) {
     const token = runtime.modeTokens[index];
     if (token === undefined) continue;

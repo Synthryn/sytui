@@ -1,13 +1,8 @@
 import { graphemeMetrics, lineRanges } from "./controllers/index.ts";
-import { actionPointerForInvocation as createActionPointer } from "./jsx/index.ts";
 
 import { SytuiAppError } from "./errors.ts";
 import type { SytuiInputBinding, SytuiTextInputController } from "./input-binding.ts";
-import type {
-  SytuiActionPointerMetadata,
-  SytuiInputMouseEvent,
-  SytuiPointerMetadata,
-} from "./public-types.ts";
+import type { SytuiInputMouseEvent, SytuiPointerMetadata } from "./public-types.ts";
 import { pointerSign } from "./pointer-metadata.ts";
 import { pointerAxis } from "./core/interaction-pointer-metadata.ts";
 
@@ -38,14 +33,7 @@ export interface SytuiInputPointerArtifacts {
   readonly hitRegions?: readonly SytuiInputHitRegion[];
 }
 
-/** Internal spelling retained for the text-input bridge's command adapter. */
 export type SytuiInputPointerMetadata = SytuiPointerMetadata;
-
-export function actionPointerForInvocation(
-  pointer: SytuiPointerMetadata | undefined,
-): SytuiActionPointerMetadata | undefined {
-  return createActionPointer(pointer);
-}
 
 export interface PointerSelectionState {
   anchor: number;
@@ -59,9 +47,6 @@ export interface PointerSelectionState {
       }>
     | undefined;
 }
-
-type InputMouseEventWithClickCount = SytuiInputMouseEvent &
-  Readonly<{ readonly clickCount?: number }>;
 
 export function pointerEventForInvocation(
   pointer: SytuiInputPointerMetadata | undefined,
@@ -158,13 +143,10 @@ function handlePointerPress(
     moved: false,
     lastClick: undefined,
   };
-  const clickCount = clickCountFor(event);
   const isDoubleClick =
-    (clickCount !== undefined && clickCount >= 2) ||
-    (clickCount === undefined &&
-      state.lastClick?.nodeId === binding.nodeId &&
-      state.lastClick.column === event.column &&
-      state.lastClick.row === event.row);
+    state.lastClick?.nodeId === binding.nodeId &&
+    state.lastClick.column === event.column &&
+    state.lastClick.row === event.row;
   if (isDoubleClick && !event.modifiers.includes("shift")) {
     const value = binding.controller.snapshot.value;
     const word = value === undefined ? undefined : wordSelection(value, offset);
@@ -238,13 +220,6 @@ function handleActivePointer(
         nodeId: binding.nodeId,
       });
   return true;
-}
-
-function clickCountFor(event: SytuiInputMouseEvent): number | undefined {
-  const candidate = (event as InputMouseEventWithClickCount).clickCount;
-  return candidate !== undefined && Number.isSafeInteger(candidate) && candidate > 0
-    ? candidate
-    : undefined;
 }
 
 function pointerHit(
@@ -328,19 +303,18 @@ function pointerOffset(
     if (error instanceof Error) return undefined;
     throw error;
   }
-  const startIndex = Math.min(Math.max(0, leftColumn), metrics.widths.length);
-  const targetCell = relativeColumn;
   let cell = 0;
+  const startIndex = Math.min(Math.max(0, leftColumn), metrics.widths.length);
   for (let index = startIndex; index < metrics.widths.length; index += 1) {
     const start = metrics.boundaries[index];
     const end = metrics.boundaries[index + 1];
     if (start === undefined || end === undefined) break;
     const width = Math.max(1, metrics.widths[index] ?? 1);
-    if (targetCell < cell + Math.ceil(width / 2)) {
+    if (relativeColumn < cell + Math.ceil(width / 2)) {
       return line.start + start;
     }
     cell += width;
-    if (targetCell < cell) return line.start + end;
+    if (relativeColumn < cell) return line.start + end;
   }
   return line.start + text.length;
 }
@@ -404,6 +378,9 @@ function dispatchInputSelection(
   });
 }
 
-function isTextInputTarget(artifacts: SytuiInputPointerArtifacts, nodeId: string): boolean {
-  return artifacts.accessibility.nodes.find((node) => node.id === nodeId)?.role === "textbox";
+export function isTextInputTarget(
+  artifacts: SytuiInputPointerArtifacts | null,
+  nodeId: string,
+): boolean {
+  return artifacts?.accessibility.nodes.find((node) => node.id === nodeId)?.role === "textbox";
 }

@@ -21,7 +21,6 @@ import { success, failure } from "../runtime/result.ts";
 const MAX_UINT64 = (1n << 64n) - 1n;
 const MAX_NATIVE_EVIDENCE_RECORDS = 65_536;
 
-/** A generation-checked node identity emitted by the native geometry layer. */
 export type NativeInteractionTarget = SemanticEventTarget;
 
 /** Native geometry for one semantic target. TS still supplies interaction state. */
@@ -45,18 +44,13 @@ export interface NativeInteractionHitRegion {
   } | null;
 }
 
-/** One directional candidate reported by native focus geometry. */
 export interface NativeInteractionFocusCandidate {
   readonly source: NativeInteractionTarget;
   readonly direction: FocusDirection;
   readonly target: NativeInteractionTarget;
 }
 
-/**
- * Commit witness emitted only after the native session accepts a frame.
- * Geometry is kept separate from semantic target identity so input events
- * cannot manufacture the evidence used to authorize a route.
- */
+/** Emitted only after the native session accepts a frame, so input events cannot manufacture it. */
 export interface NativeCommitEvidence {
   readonly acknowledged: true;
   readonly transaction: string;
@@ -78,11 +72,7 @@ export interface NativeInputAdmission {
   readonly rootEpoch: string;
 }
 
-/**
- * Evidence returned by native layout and hit-test code for one TS scene.
- * Native data supplies geometry and generation witnesses only; semantic
- * targets, modal policy, command bindings, and event routing remain TS-owned.
- */
+/** Native supplies geometry and generation witnesses only; routing and modal policy stay in TS. */
 export interface NativeInteractionEvidence {
   readonly sessionGeneration: bigint | string;
   readonly sceneRevision: bigint | string;
@@ -328,7 +318,6 @@ function evidenceLimit(operation: string, label: string, value: number): Interac
   );
 }
 
-/** Validate one native identity against the current evidence and TS scene. */
 export function validateNativeTarget(
   target: NativeInteractionTarget | null,
   expectedSession: string,
@@ -790,7 +779,7 @@ function validatePatchedEvidence(
 }
 
 /** The positions `next` replaced in `base`, `[]` when both are absent or the same array. */
-function replacedOrSame(
+export function replacedOrSame(
   next: readonly object[] | undefined,
   base: readonly object[] | undefined,
 ): readonly number[] | undefined {
@@ -798,7 +787,6 @@ function replacedOrSame(
   return patchedPositions(next, base);
 }
 
-/** Validate target witnesses and native geometry for one committed TS frame. */
 export function validateNativeEvidence(
   artifacts: InputInteractionArtifactSnapshot,
   evidence: NativeInteractionEvidence,

@@ -92,9 +92,11 @@ function extensionOf(name: string): string {
 
 function filesOf(
   markup: MarkupProvider,
-  props: Pick<DiffViewProps, "patch" | "oldText" | "newText" | "fileName">,
+  patch: string | undefined,
+  oldText: string | undefined,
+  newText: string | undefined,
+  fileName = "",
 ): readonly DiffFile[] {
-  const { patch, oldText, newText, fileName = "" } = props;
   if (patch !== undefined) return parsePatch(patch);
   if (oldText === undefined || newText === undefined) {
     throw new TypeError("DiffView needs a patch, or both oldText and newText");
@@ -162,13 +164,7 @@ export function DiffView(props: DiffViewProps): ReactElement {
   const classes = mergedClasses(merged.classes);
   const { patch, oldText, newText, fileName } = merged;
   const files = useMemo(
-    () =>
-      filesOf(markup, {
-        ...(patch === undefined ? {} : { patch }),
-        ...(oldText === undefined ? {} : { oldText }),
-        ...(newText === undefined ? {} : { newText }),
-        ...(fileName === undefined ? {} : { fileName }),
-      }),
+    () => filesOf(markup, patch, oldText, newText, fileName),
     [markup, patch, oldText, newText, fileName],
   );
   const split = mode === "split" && (width === null || width >= splitMinWidth);

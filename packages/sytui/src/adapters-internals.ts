@@ -47,28 +47,19 @@ export async function raceWithAbort<Value>(
 }
 
 export function readEditorTimeout(value: unknown): SytuiAdapterResult<number> {
-  try {
-    if (
-      typeof value !== "number" ||
-      !Number.isSafeInteger(value) ||
-      value <= 0 ||
-      value > MAX_EDITOR_TIMEOUT_MS
-    ) {
-      return adapterFailure(
-        "SYTUI_EDITOR_TIMEOUT_INVALID",
-        "sytui external editor timeout is invalid",
-        `use a whole number of milliseconds between 1 and ${MAX_EDITOR_TIMEOUT_MS}`,
-      );
-    }
-    return success(value);
-  } catch {
-    // Hostile or non-numeric input; the typed failure below carries the remedy.
+  if (
+    typeof value !== "number" ||
+    !Number.isSafeInteger(value) ||
+    value <= 0 ||
+    value > MAX_EDITOR_TIMEOUT_MS
+  ) {
     return adapterFailure(
       "SYTUI_EDITOR_TIMEOUT_INVALID",
       "sytui external editor timeout is invalid",
       `use a whole number of milliseconds between 1 and ${MAX_EDITOR_TIMEOUT_MS}`,
     );
   }
+  return success(value);
 }
 
 export function readEditorHandoffOptions(
@@ -87,7 +78,6 @@ export function readEditorHandoffOptions(
       Object.freeze({ ...(signal === undefined ? {} : { signal }), timeoutMs: timeout.value }),
     );
   } catch {
-    // A throwing accessor means the options object is malformed.
     return malformed("editor handoff options");
   }
 }
@@ -155,7 +145,6 @@ export function readAbortSignalOption(
     if (signal !== undefined && !isAbortSignal(signal)) return malformed(`${subject} signal`);
     return success(signal);
   } catch {
-    // A throwing accessor means the options object is malformed.
     return malformed(subject);
   }
 }
@@ -166,7 +155,7 @@ export function readEditorRequest(value: unknown): SytuiAdapterResult<SytuiExter
     const maxBytes = value.maxBytes === undefined ? DEFAULT_EDITOR_CONTENT_BYTES : value.maxBytes;
     if (
       !isSafeIdentifier(value.requestId) ||
-      !isBoundedText(value.filePath, MAX_ADAPTER_LABEL_LENGTH, false) ||
+      !isBoundedText(value.filePath, MAX_ADAPTER_LABEL_LENGTH) ||
       (value.mode !== "open" && value.mode !== "save") ||
       typeof maxBytes !== "number" ||
       !Number.isSafeInteger(maxBytes) ||
@@ -186,7 +175,6 @@ export function readEditorRequest(value: unknown): SytuiAdapterResult<SytuiExter
       }),
     );
   } catch {
-    // A throwing accessor or getter means the request is malformed.
     return invalidEditorRequest();
   }
 }
@@ -224,7 +212,6 @@ function readEditorCompletion(
     });
     return success(completion);
   } catch {
-    // A throwing accessor means the completion is malformed.
     return malformed("editor completion");
   }
 }
@@ -261,24 +248,15 @@ function malformed<Value>(subject: string): SytuiAdapterResult<Value> {
 }
 
 export function isSafeIdentifier(value: unknown): value is string {
-  return (
-    typeof value === "string" &&
-    value.length > 0 &&
-    value.length <= MAX_ADAPTER_ID_LENGTH &&
-    isSafeText(value, false)
-  );
+  return isBoundedText(value, MAX_ADAPTER_ID_LENGTH);
 }
 
-function isBoundedText(
-  value: unknown,
-  maxLength: number,
-  allowWhitespace: boolean,
-): value is string {
+function isBoundedText(value: unknown, maxLength: number): value is string {
   return (
     typeof value === "string" &&
     value.length > 0 &&
     value.length <= maxLength &&
-    isSafeText(value, allowWhitespace)
+    isSafeText(value, false)
   );
 }
 
@@ -287,27 +265,12 @@ function isSafeContent(value: unknown, maxBytes: number): value is string {
 }
 
 function isSafeText(value: string, allowWhitespace: boolean): boolean {
-  if (!isWellFormedText(value)) return false;
+  if (!value.isWellFormed()) return false;
   for (let index = 0; index < value.length; index += 1) {
     const code = value.charCodeAt(index);
     if (code === 0x1b || code === 0x7f || (code >= 0x80 && code <= 0x9f)) return false;
-    if (!allowWhitespace && code <= 0x1f) return false;
-    if (allowWhitespace && code <= 0x1f && code !== 0x09 && code !== 0x0a && code !== 0x0d)
-      return false;
-  }
-  return true;
-}
-
-function isWellFormedText(value: string): boolean {
-  for (let index = 0; index < value.length; index += 1) {
-    const code = value.charCodeAt(index);
-    if (code >= 0xd800 && code <= 0xdbff) {
-      const next = value.charCodeAt(index + 1);
-      if (next < 0xdc00 || next > 0xdfff) return false;
-      index += 1;
-    } else if (code >= 0xdc00 && code <= 0xdfff) {
-      return false;
-    }
+    const whitespace = code === 0x09 || code === 0x0a || code === 0x0d;
+    if (code <= 0x1f && !(allowWhitespace && whitespace)) return false;
   }
   return true;
 }

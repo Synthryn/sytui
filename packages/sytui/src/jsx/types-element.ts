@@ -1,4 +1,4 @@
-import type { SemanticRole, SemanticRoleSemantics } from "../spec/index.ts";
+import type { SemanticRole } from "../spec/index.ts";
 import type { StyleTheme } from "../core/style-types.ts";
 import type { UIStyle, UIStyleForTheme, UILifecycleMotion } from "./types-style.ts";
 import type { ChildProcessProvider } from "./child-process.ts";
@@ -15,24 +15,18 @@ export type UIThemeGlyphName =
   | "selection"
   | (string & Record<never, never>);
 
-/** Terminal cell dimensions supplied to an application source render. */
 export interface UIViewport {
   readonly columns: number;
   readonly rows: number;
 }
 
-/** Generation-bound owner of one measured scroll placement. */
 export interface UIMeasuredScrollTarget {
   readonly node: string;
   readonly generation: string;
   readonly nativeNode: string;
 }
 
-/**
- * Applied-commit fields a source needs to consume host-measured scroll geometry.
- * A host's richer commit type is assignable to it, and it is accepted by
- * `ScrollArea.measuredScroll` and `VirtualizationController.syncMeasuredCommit`.
- */
+/** A host's richer commit type is assignable to this. */
 export interface UIMeasuredScrollCommit {
   readonly transaction: string;
   readonly sessionGeneration: string;
@@ -70,13 +64,12 @@ export interface UIMeasuredScrollCommit {
   }>;
 }
 
-/** One accepted scroll witness and its generation-bound owner target. */
 export interface UIMeasuredScroll {
   readonly commit: UIMeasuredScrollCommit;
   readonly target: UIMeasuredScrollTarget;
 }
 
-/** Resolve measured scroll geometry for one canonical public decimal node id. */
+/** `publicNodeId` is the public node id in decimal. */
 export type UIMeasuredScrollLookup = (publicNodeId: string) => UIMeasuredScroll | null;
 
 /**
@@ -91,7 +84,6 @@ export type ViewportLayoutMeasure = (
   role?: "content" | "box",
 ) => ReadonlyMap<UIElement, number>;
 
-/** Context for source renders: the viewport plus fields the host supplies per frame. */
 export interface RenderContext {
   readonly viewport: UIViewport;
   /**
@@ -127,13 +119,8 @@ export interface RenderContext {
   readonly measureLayout?: ViewportLayoutMeasure;
 }
 
-/** Familiar alias for callers that prefer an app-specific name. */
 export type AppRenderContext = RenderContext;
-/** Public role vocabulary kept in lockstep with the framework-neutral spec. */
 export type UISemanticRole = SemanticRole;
-
-/** Role-specific state and live-region guidance for component authors. */
-export type UISemanticRoleSemantics = SemanticRoleSemantics;
 
 export interface UISemanticState {
   readonly checked?: boolean | null;
@@ -203,19 +190,15 @@ export interface UIElement {
 
 export interface UICommonProps {
   readonly children?: UIChild;
-  /** Tailwind-like utility shorthand lowered by the canonical style compiler. */
   readonly className?: string;
-  /** Opt-in native lifecycle motion; omission keeps ordinary immediate reconciliation. */
   readonly lifecycleMotion?: UILifecycleMotion;
   readonly id?: UIKey;
-  /** Explicit native overlay stacking evidence for a passive backdrop. */
   readonly stacking?: "content" | "backdrop";
   readonly style?: UIStyle;
   readonly semantics?: UISemantics;
   readonly bindings?: readonly UIActionBinding[];
 }
 
-/** Common props specialized for a literal theme's style metadata. */
 export type UICommonPropsForTheme<Theme extends StyleTheme> = Omit<
   UICommonProps,
   "className" | "style"
@@ -224,14 +207,12 @@ export type UICommonPropsForTheme<Theme extends StyleTheme> = Omit<
   readonly style?: UIStyleForTheme<Theme>;
 };
 
-/** Replace the common style surface of a catalogue props shape with a theme vocabulary. */
 export type UIPropsForTheme<Props extends UICommonProps, Theme extends StyleTheme> = Omit<
   Props,
   keyof UICommonProps
 > &
   UICommonPropsForTheme<Theme>;
 
-/** Optional narrow and wide labels/text values selected by the active viewport. */
 export interface UIResponsiveProps {
   readonly responsive?: Readonly<{
     readonly narrowLabel?: string;
@@ -250,13 +231,11 @@ export interface ViewProps extends UICommonProps, UIResponsiveProps {
 export interface TextProps extends UICommonProps, UIResponsiveProps {
   readonly text?: string;
   readonly selectable?: boolean;
-  /** Name of a theme glyph when the text is semantic UI decoration. */
   readonly glyph?: UIThemeGlyphName;
 }
 
 export interface InputProps extends UICommonProps, UIResponsiveProps {
   readonly value?: string;
-  /** Mark the text as read-only in the native projection. */
   readonly readOnly?: boolean;
   readonly placeholder?: string;
   readonly multiline?: boolean;
@@ -313,13 +292,8 @@ export interface CustomSurfaceProps extends UICommonProps {
 }
 
 /**
- * Add an exactness check to a component's inferred props.
- *
- * TypeScript's excess-property checking only applies to object literals. A
- * typo on a caller-owned variable can otherwise slip through a component
- * whose props are all optional. The generic input retains inference for
- * valid extensions while assigning every unknown key to `never`; components
- * backed by an open record (the low-level normalizer) remain open.
+ * Excess-property checks only apply to object literals, so a typo on a variable would slip past
+ * all-optional props. Unknown keys become `never`; open-record components stay open.
  */
 export type UIComponentProps<Shape extends object, Input extends Shape = Shape> = Input &
   ([keyof Shape] extends [never]
@@ -328,13 +302,11 @@ export type UIComponentProps<Shape extends object, Input extends Shape = Shape> 
       ? Readonly<Record<string, unknown>>
       : { readonly [Key in Exclude<keyof Input, keyof Shape>]: never });
 
-/** A typed, exact component authoring function. Define a props object first. */
 export type UIComponent<Props extends object = Readonly<Record<string, unknown>>> = <
   Input extends Props,
 >(
   props: UIComponentProps<Props, Input>,
 ) => UIElement;
-/** Recover a component's declared shape for JSX factory calls. */
 export type UIComponentShape<Component extends (...args: never[]) => UIElement> =
   Component extends (props: infer Props) => UIElement
     ? Props extends object
@@ -342,11 +314,7 @@ export type UIComponentShape<Component extends (...args: never[]) => UIElement> 
       : never
     : never;
 
-/**
- * Explicitly bind a catalogue component to a literal theme's style contract.
- * The runtime component is unchanged; this type only supplies the authoring
- * vocabulary for custom tokens and utility aliases.
- */
+/** Binds a component to a theme's tokens and aliases; the runtime component is unchanged. */
 export type UIComponentForTheme<
   Component extends (...args: never[]) => UIElement,
   Theme extends StyleTheme,

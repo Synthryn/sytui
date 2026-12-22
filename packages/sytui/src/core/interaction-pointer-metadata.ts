@@ -107,7 +107,7 @@ export function normalizePointerMetadata(
       row: metadata.row,
       deltaColumn: metadata.deltaColumn,
       deltaRow: metadata.deltaRow,
-      modifiers: Object.freeze([...normalizeModifiers(modifiers)]),
+      modifiers: normalizeModifiers(modifiers),
       ...(metadata.pointerId === undefined ? {} : { pointerId }),
       ...(metadata.device === undefined ? {} : { device }),
       ...(metadata.isPrimary === undefined ? {} : { isPrimary }),

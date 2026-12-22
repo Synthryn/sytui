@@ -38,12 +38,8 @@ interface OutputOperation {
   reject: ((error: Error) => void) | undefined;
 }
 
-interface CaptureLease {
-  readonly owner: symbol;
-}
-
 type OutputWriteMethod = (...arguments_: unknown[]) => unknown;
-const CAPTURE_LEASES = new WeakMap<object, CaptureLease>();
+const CAPTURE_LEASES = new WeakMap<object, symbol>();
 
 export function createOutputWriter(output: object): OutputWrite {
   const value = Reflect.get(output, "write") as unknown;
@@ -147,8 +143,8 @@ export class CapturedOutput {
 
   patch(output: object): void {
     if (this.#patched || this.#screen.externalOutputMode !== "capture-stdout") return;
-    const currentLease = CAPTURE_LEASES.get(output);
-    if (currentLease !== undefined && currentLease.owner !== this.#owner) {
+    const lease = CAPTURE_LEASES.get(output);
+    if (lease !== undefined && lease !== this.#owner) {
       throw new Error("stdio output is already owned by another capture session");
     }
     this.#assertWriteProvenance(output);
@@ -161,22 +157,17 @@ export class CapturedOutput {
       throw new Error("stdio output write cannot be captured");
     }
     this.#descriptor = descriptor;
-    try {
-      if (descriptor?.configurable === false) {
-        Object.defineProperty(output, "write", { value: this.#write });
-      } else {
-        Object.defineProperty(output, "write", {
-          configurable: descriptor?.configurable ?? true,
-          enumerable: descriptor?.enumerable ?? true,
-          value: this.#write,
-          writable: descriptor?.writable ?? true,
-        });
-      }
-    } catch (cause: unknown) {
-      this.#descriptor = undefined;
-      throw cause;
+    if (descriptor?.configurable === false) {
+      Object.defineProperty(output, "write", { value: this.#write });
+    } else {
+      Object.defineProperty(output, "write", {
+        configurable: descriptor?.configurable ?? true,
+        enumerable: descriptor?.enumerable ?? true,
+        value: this.#write,
+        writable: descriptor?.writable ?? true,
+      });
     }
-    CAPTURE_LEASES.set(output, { owner: this.#owner });
+    CAPTURE_LEASES.set(output, this.#owner);
     this.#patched = true;
   }
 
@@ -299,8 +290,7 @@ export class CapturedOutput {
 
   restore(output: object): void {
     if (!this.#patched) return;
-    const lease = CAPTURE_LEASES.get(output);
-    if (lease === undefined || lease.owner !== this.#owner) {
+    if (CAPTURE_LEASES.get(output) !== this.#owner) {
       throw new Error("stdio output capture lease is stale");
     }
     if (Reflect.get(output, "write") !== this.#write) {
@@ -510,7 +500,7 @@ export class CapturedOutput {
       MAX_CAPTURED_OUTPUT_BYTES,
     );
     return operation.kind === "frame"
-      ? frameEnvelope(bytes, geometry, this.#screen)
+      ? frameEnvelope(bytes, geometry)
       : capturedEnvelope(bytes, geometry, this.#screen);
   }
 
@@ -750,8 +740,7 @@ function toCapturedBytes(value: unknown, encoding: unknown): Uint8Array {
     return new TextEncoder().encode(value);
   }
   if (encoding === "base64" || encoding === "hex") {
-    const decoded = globalThis.Buffer?.from(value, encoding);
-    if (decoded !== undefined) return Uint8Array.from(decoded);
+    return Uint8Array.from(Buffer.from(value, encoding));
   }
   throw new TypeError("stdio captured output encoding is unsupported");
 }
@@ -770,13 +759,8 @@ function capturedEnvelope(
   ]);
 }
 
-function frameEnvelope(
-  bytes: Uint8Array,
-  geometry: TerminalScreenGeometry,
-  screen: TerminalScreenOptions,
-): Uint8Array {
+function frameEnvelope(bytes: Uint8Array, geometry: TerminalScreenGeometry): Uint8Array {
   const { renderOffset, terminalHeight } = geometry;
-  if (screen.screenMode !== "split-footer") return bytes;
   const footerTop = renderOffset + 1;
   return concatBytes([
     encode(`\u001b[${footerTop};${terminalHeight}r\u001b[?6h\u001b[H`),

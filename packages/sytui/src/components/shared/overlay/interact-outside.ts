@@ -10,7 +10,6 @@ import {
 } from "../../../react/index.ts";
 import { useEvent } from "../utils.ts";
 
-/** One open overlay that reacts to presses outside itself. */
 interface Layer {
   readonly ref: RefObject<DirectHandle | null>;
 }
@@ -22,7 +21,6 @@ function instanceOf(layer: Layer): DirectInstance | undefined {
   return layer.ref.current === null ? undefined : instanceOfHandle(layer.ref.current);
 }
 
-/** Whether `node` is `ancestor` or inside it. */
 function within(node: DirectInstance | null, ancestor: DirectInstance): boolean {
   for (let current = node; current !== null; current = current.parent) {
     if (current === ancestor) return true;
@@ -51,20 +49,12 @@ function isTopmost(layers: readonly Layer[], layer: Layer): boolean {
 export interface UseInteractOutsideProps {
   /** The overlay's root element; a press inside it (or inside an overlay rendered in it) is not outside. */
   ref: RefObject<DirectHandle | null>;
-  /** Stops listening and leaves the overlay stack. */
   isDisabled?: boolean | undefined;
-  /**
-   * A press landed outside the topmost enabled overlay: on its trigger, on the page, or on nothing.
-   * `event.consume()` keeps it from reaching what is underneath.
-   */
+  /** A press outside the topmost enabled overlay; `event.consume()` keeps it from what is underneath. */
   onInteractOutside?: ((event: DirectPointerObservation) => void) | undefined;
 }
 
-/**
- * Calls `onInteractOutside` for a press outside `ref`, through the host's global pointer observer.
- * Enabled hooks form a stack: only the topmost reports, so a press outside two nested overlays
- * dismisses the inner one first. A press on the overlay's own trigger is outside it like any other.
- */
+/** Only the topmost enabled overlay reports, so a press outside two nested ones dismisses the inner first. */
 export function useInteractOutside(props: UseInteractOutsideProps): void {
   const { ref, isDisabled = false } = props;
   const onInteractOutside = useEvent(props.onInteractOutside);

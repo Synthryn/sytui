@@ -25,24 +25,18 @@ export interface ToastRenderProps<Content> extends RenderValues {
 
 export interface ToastProps<Content> extends RenderProps<ToastRenderProps<Content>> {
   id?: string;
-  /** The queued toast this renders; the region's render function hands it over. */
   toast: QueuedToast<Content>;
   "aria-label"?: string;
   slot?: string | null;
   ref?: Ref<DirectHandle>;
 }
 
-/** Slot context of `Toast`. */
 export const ToastContext = createSlotContext<ToastProps<never>, DirectHandle>();
 
 const TOAST_CLASS_NAME =
   "flex flex-row items-center gap-4 px-4 py-[8px] min-w-[32ch] border border-border rounded-lg bg-card text-foreground";
 
-/**
- * One notification: an `alert` named by its `Text slot="title"` and described by
- * `Text slot="description"`. A `Button slot="close"` inside dismisses it. Render inside a
- * `ToastRegion`.
- */
+/** An `alert` named by `Text slot="title"`; a `Button slot="close"` inside dismisses it. */
 export function Toast<Content>(props: ToastProps<Content>): ReactElement {
   const [merged, ref] = useContextProps(props, ToastContext);
   const state = useContext(ToastStateContext);
@@ -98,7 +92,6 @@ export interface ToastContentProps extends RenderProps<RenderValues> {
 
 const TOAST_CONTENT_CLASS_NAME = "flex flex-col grow";
 
-/** The text column of a `Toast`: holds the title and description, beside the close button. */
 export function ToastContent(props: ToastContentProps): ReactElement {
   const refProp = useRefProp(props);
   const resolved = useRenderProps({

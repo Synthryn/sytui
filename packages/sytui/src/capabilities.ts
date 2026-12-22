@@ -51,13 +51,6 @@ export type {
 } from "./react/index.ts";
 export type { DetectEnvironmentOptions } from "./terminal-services/environment.ts";
 
-/**
- * Public, route-scoped terminal capability evidence.
- *
- * The host keeps mutable evidence and probe details private. This boundary
- * copies only the bounded values applications need to choose a fallback.
- */
-
 interface CapabilityLedgerRecordLike {
   readonly feature: string;
   readonly state: SytuiCapabilityState;
@@ -106,11 +99,7 @@ type NativeGraphicsEvidenceSession = Pick<
   NativeSessionHandle,
   "bindHostRouteWitness" | "nativeVectorGraphicsEvidence"
 >;
-/**
- * Read current vector-graphics proof from the native output owner. The host
- * ledger supplies the witness; neither a terminal hint nor cached proof can
- * promote image support.
- */
+/** Image support comes only from the native output owner's current proof for the ledger's route. */
 export function createNativeVectorGraphicsEvidenceSource(ledger: CapabilityLedgerLike): {
   readonly bindSession: (session: NativeGraphicsEvidenceSession | null) => void;
   readonly syncRoute: () => boolean;
@@ -255,10 +244,6 @@ function matchesWitness(left: HostRouteWitness | null, right: HostRouteWitness):
   );
 }
 
-/**
- * Build the public projection over a host ledger without retaining a host
- * class in the generated public declarations.
- */
 const projectRecord = (record: CapabilityLedgerRecordLike): SytuiCapabilityRecord =>
   Object.freeze({
     feature: record.feature,
@@ -296,17 +281,16 @@ export function createCapabilityInspection(
       epoch: snapshot.epoch,
       records: immutableRecords,
       evidence: Object.freeze(
-        immutableRecords.map((record) => {
-          const projected = record;
-          return Object.freeze({
-            feature: projected.feature,
-            state: projected.state,
-            source: projected.source,
-            routeGeneration: projected.routeGeneration,
-            recognition: projected.recognition,
-            conflict: projected.conflict,
-          });
-        }),
+        immutableRecords.map((record) =>
+          Object.freeze({
+            feature: record.feature,
+            state: record.state,
+            source: record.source,
+            routeGeneration: record.routeGeneration,
+            recognition: record.recognition,
+            conflict: record.conflict,
+          }),
+        ),
       ),
       quarantinedObservations: snapshot.quarantinedObservations,
     });

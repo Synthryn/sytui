@@ -27,29 +27,31 @@ export type NativeFacadeCurrentArtifacts =
   | undefined
   | (() => InputInteractionArtifactSnapshot | null | undefined);
 
-function resolveCurrentArtifacts(
-  current: NativeFacadeCurrentArtifacts,
-): InputInteractionArtifactSnapshot | null | undefined {
-  return typeof current === "function" ? current() : current;
-}
-
-/** Return false when a commit no longer describes the live native scene. */
 export function isNativeFacadeCommitCurrent(
   pending: Pick<NativeFacadePendingCommit, "context">,
   authority: NativeFacadeCommitAuthority,
 ): boolean {
-  const context = pending.context;
+  return isSceneCurrent(pending.context, authority);
+}
+
+function isSceneCurrent(
+  scene: Pick<
+    NativeAppliedCommit,
+    "sessionGeneration" | "sceneRevision" | "rootEpoch" | "columns" | "rows"
+  >,
+  authority: NativeFacadeCommitAuthority,
+): boolean {
   if (
-    context.rootEpoch !== authority.rootEpoch ||
-    context.columns !== authority.columns ||
-    context.rows !== authority.rows
+    scene.rootEpoch !== authority.rootEpoch ||
+    scene.columns !== authority.columns ||
+    scene.rows !== authority.rows
   )
     return false;
   const artifacts = authority.artifacts;
   if (artifacts === undefined || artifacts === null) return true;
-  if (artifacts.sessionGeneration !== context.sessionGeneration) return false;
+  if (artifacts.sessionGeneration !== scene.sessionGeneration) return false;
   try {
-    return BigInt(artifacts.sceneRevision) <= BigInt(context.sceneRevision);
+    return BigInt(artifacts.sceneRevision) <= BigInt(scene.sceneRevision);
   } catch (cause: unknown) {
     throw new Error("native applied commit has a non-numeric scene revision", { cause });
   }
@@ -65,7 +67,10 @@ export function nativeFacadeCommitAuthorityForApplied(
   const authority = options.currentAuthority?.();
   if (authority !== undefined) return authority;
   return Object.freeze({
-    artifacts: resolveCurrentArtifacts(options.currentArtifacts),
+    artifacts:
+      typeof options.currentArtifacts === "function"
+        ? options.currentArtifacts()
+        : options.currentArtifacts,
     rootEpoch: applied.rootEpoch,
     columns: applied.columns,
     rows: applied.rows,
@@ -101,30 +106,10 @@ export function nativeCommitInvalidation(options: {
   if (
     options.pending !== undefined
       ? !isNativeFacadeCommitCurrent(options.pending, options.authority)
-      : !isNativeAppliedCommitCurrent(options.applied, options.authority)
+      : !isSceneCurrent(options.applied, options.authority)
   )
     return "stale";
   return null;
-}
-
-function isNativeAppliedCommitCurrent(
-  applied: NativeAppliedCommit,
-  authority: NativeFacadeCommitAuthority,
-): boolean {
-  if (
-    applied.rootEpoch !== authority.rootEpoch ||
-    applied.columns !== authority.columns ||
-    applied.rows !== authority.rows
-  )
-    return false;
-  const artifacts = authority.artifacts;
-  if (artifacts === undefined || artifacts === null) return true;
-  if (artifacts.sessionGeneration !== applied.sessionGeneration) return false;
-  try {
-    return BigInt(artifacts.sceneRevision) <= BigInt(applied.sceneRevision);
-  } catch (cause: unknown) {
-    throw new Error("native applied commit has a non-numeric scene revision", { cause });
-  }
 }
 
 export function nativeFacadeCommitAuthority(options: {
@@ -145,9 +130,8 @@ export function nativeFacadeCommitAuthority(options: {
 
 /**
  * Whether a submission was built for a root older than the one the engine was last given. The
- * reconciler can produce a follow-up for the previous root after the next root is admitted; its
- * context names nodes that root removed, so applying it would fail the commit and end the
- * application. Recovery resubmits an earlier root on purpose and is never overtaken.
+ * reconciler can produce a follow-up for the previous root after the next one is admitted; it names
+ * removed nodes, so applying it would end the application. Recovery resubmits on purpose.
  */
 export function isNativeCommitOvertaken(
   next: NativeCommitContext,
@@ -166,50 +150,23 @@ export function isNativeCommitOvertaken(
   );
 }
 
-function shouldAdmitNativeFacadeCommit(options: {
-  readonly submission: NativeCommitSubmission | Uint8Array;
-  readonly abortedRootEpochs: ReadonlySet<string>;
-  readonly pendingCommitQueue: NativeFacadePendingCommit[];
-  readonly authority: NativeFacadeCommitAuthority;
-  readonly onStale: (rootEpoch: string) => void;
-  readonly admitted?: NativeCommitContext | undefined;
-}): boolean {
-  if (
-    !shouldAdmitNativeCommit(
-      options.submission,
-      options.abortedRootEpochs,
-      options.pendingCommitQueue,
-    )
-  )
-    return false;
-  if (isNativeUint8Array(options.submission) || options.submission.context === undefined)
-    return true;
-  if (
-    isNativeCommitOvertaken(options.submission.context, options.admitted, options.abortedRootEpochs)
-  ) {
-    discardPendingNativeCommit(options.pendingCommitQueue, options.submission.context.rootEpoch);
-    return false;
-  }
-  if (isNativeFacadeCommitCurrent({ context: options.submission.context }, options.authority))
-    return true;
-  discardPendingNativeCommit(options.pendingCommitQueue, options.submission.context.rootEpoch);
-  options.onStale(options.submission.context.rootEpoch);
-  return false;
-}
-
 export function createNativeFacadeCommitAdmission(
   abortedRootEpochs: ReadonlySet<string>,
   pendingCommitQueue: NativeFacadePendingCommit[],
   authority: () => NativeFacadeCommitAuthority,
   onStale: (rootEpoch: string) => void,
 ): (submission: NativeCommitSubmission | Uint8Array, admitted?: NativeCommitContext) => boolean {
-  return (submission, admitted) =>
-    shouldAdmitNativeFacadeCommit({
-      abortedRootEpochs,
-      admitted,
-      authority: authority(),
-      onStale,
-      pendingCommitQueue,
-      submission,
-    });
+  return (submission, admitted) => {
+    if (!shouldAdmitNativeCommit(submission, abortedRootEpochs, pendingCommitQueue)) return false;
+    if (isNativeUint8Array(submission) || submission.context === undefined) return true;
+    const { context } = submission;
+    if (isNativeCommitOvertaken(context, admitted, abortedRootEpochs)) {
+      discardPendingNativeCommit(pendingCommitQueue, context.rootEpoch);
+      return false;
+    }
+    if (isNativeFacadeCommitCurrent({ context }, authority())) return true;
+    discardPendingNativeCommit(pendingCommitQueue, context.rootEpoch);
+    onStale(context.rootEpoch);
+    return false;
+  };
 }

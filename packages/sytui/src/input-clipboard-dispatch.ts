@@ -1,6 +1,11 @@
 import { supportedControllerInputModifiers } from "./input-text-utils.ts";
 import type { SytuiInputKeyEvent } from "./public-types.ts";
-import type { SytuiInputBinding, SytuiTextInputController } from "./input-binding.ts";
+import type {
+  SytuiControllerError,
+  SytuiControllerInput,
+  SytuiInputBinding,
+  SytuiTextInputController,
+} from "./input-binding.ts";
 import {
   clipboardInputFailure,
   clipboardOperationFailure,
@@ -12,23 +17,6 @@ import {
 } from "./input-clipboard-boundary.ts";
 import { clipboardOperationOptions } from "./input-clipboard-lifecycle.ts";
 import type { ClipboardBindingLifecycle } from "./input-clipboard.ts";
-
-type ControllerInputModifier = "alt" | "control" | "meta" | "shift";
-
-type SytuiControllerInput = Readonly<{
-  readonly kind: "command";
-  readonly commandId: string;
-  readonly text?: string;
-}>;
-
-interface SytuiControllerError {
-  readonly code: string;
-  readonly operation: string;
-  readonly expected: readonly string[];
-  readonly received: readonly string[];
-  readonly remedy: string;
-  readonly redacted?: true;
-}
 
 interface SytuiControllerDispatchResult {
   readonly ok: boolean;
@@ -98,9 +86,10 @@ export async function dispatchClipboardKeyAsync(
   const operation = clipboardOperation(event);
   if (operation === undefined) return undefined;
   const clipboard = binding.clipboard;
-  const rawCapability = clipboard?.capability;
-  if (rawCapability === undefined) return dispatchClipboardKey(binding, event);
-  if (clipboard === undefined) return undefined;
+  const rawCapability = clipboard?.capability; // a getter may change between reads
+  if (clipboard === undefined || rawCapability === undefined) {
+    return dispatchClipboardKey(binding, event);
+  }
   const capability = validatePublicClipboardCapability(rawCapability);
   if (capability === null) throw malformedClipboardCapabilityFailure();
   const readText = capability.readText;
@@ -171,7 +160,7 @@ function clipboardOperation(event: SytuiInputKeyEvent): "copy" | "cut" | "paste"
     modifiers.includes("shift") ||
     modifiers.includes("alt") ||
     hasControl === hasMeta ||
-    new Set<ControllerInputModifier>(modifiers).size !== modifiers.length
+    new Set(modifiers).size !== modifiers.length
   ) {
     return undefined;
   }

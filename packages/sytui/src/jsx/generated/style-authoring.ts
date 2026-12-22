@@ -19,30 +19,3 @@ export const STYLE_AUTHORING_VALUE_TAGS = Object.freeze({
   list: 5,
   record: 6,
 } as const);
-export const STYLE_AUTHORING_NODE_FIELDS = Object.freeze({
-  recipe: "text",
-  componentVariant: "record",
-  classUtilities: "text",
-  utilities: "text-or-text-list",
-  conditions: "text-list",
-  style: "record",
-} as const);
-export const STYLE_AUTHORING_NODE_REQUIRED = Object.freeze([] as const);
-export const STYLE_AUTHORING_THEME_FIELDS = Object.freeze({
-  id: "text",
-  mode: "text",
-  colorDepth: "text",
-  tokens: "record",
-  tokenAliases: "record",
-  utilityAliases: "record",
-  glyphs: "record",
-  branches: "record",
-  recipes: "record",
-} as const);
-export const STYLE_AUTHORING_THEME_REQUIRED = Object.freeze([
-  "id",
-  "mode",
-  "colorDepth",
-  "tokens",
-  "glyphs",
-] as const);

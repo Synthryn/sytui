@@ -28,7 +28,6 @@ function listHasModalScope<Entry extends object>(
   return result;
 }
 
-// The assembler reuses unchanged placement and hit-region arrays, so each is scanned once.
 export function geometryHasModalScope(geometry: NativeInteractionGeometry | undefined): boolean {
   if (geometry === undefined) return false;
   const placements = listHasModalScope(

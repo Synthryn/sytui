@@ -1,10 +1,12 @@
 import { CommandRegistry, normalizeKeyStroke } from "./interaction-commands.ts";
+import { normalizeModifierAlias } from "./interaction-commands-normalization.ts";
 import {
   errorRecord,
   MAX_COMPOSITE_KEY_LENGTH,
   MAX_INTERACTION_BINDINGS,
   MAX_INTERACTION_COMMANDS,
   validIdentifier,
+  isCommandSource,
   type CommandContext,
   type CommandDefinition,
   type InteractionResult,
@@ -16,25 +18,19 @@ import { success, failure } from "../runtime/result.ts";
 import { hasControlCharacter } from "../runtime/text.ts";
 import { isUnknownArray } from "../runtime/guards.ts";
 
-/** Maximum characters accepted by the human keymap syntax. */
 const MAX_KEYMAP_SOURCE_LENGTH = 256;
-/** Maximum characters accepted by one human key token. */
 const MAX_KEYMAP_TOKEN_LENGTH = 64;
-/** Maximum number of named layers accepted by the keymap document form. */
 export const MAX_KEYMAP_LAYERS = 256;
 
-/** A command definition with human-readable key strings instead of wire strokes. */
 export type KeymapCommandSpec = Omit<CommandDefinition, "keyboardRoutes"> & {
   readonly keys: string | readonly string[];
 };
 
-/** A named group of commands for editor, modal, or application keymaps. */
 interface KeymapLayerSpec {
   readonly id: string;
   readonly commands: readonly KeymapCommandSpec[];
 }
 
-/** Object form for keymaps that want explicit, stable layer boundaries. */
 interface KeymapDocument {
   readonly layers: readonly KeymapLayerSpec[];
 }
@@ -47,22 +43,16 @@ export interface KeymapCompileOptions {
   readonly maxCommands?: number;
   readonly maxBindings?: number;
   readonly maxLayers?: number;
-  /** Prefix conflicts are useful for chords, but can be rejected at admission. */
   readonly prefixConflicts?: "allow" | "diagnose" | "reject";
 }
 
 export interface CompiledKeymap {
   readonly commands: readonly CommandDefinition[];
   readonly inspection: CommandKeymapInspection;
-  /** Recompute the inspection against the caller's current focus context. */
   readonly inspect: (context?: CommandContext) => CommandKeymapInspection;
 }
 
-/**
- * Parse a bounded human key sequence such as `ctrl+x ctrl+s` or `g g`.
- * Modifier aliases intentionally stay small and map to the normalized host
- * vocabulary so every adapter dispatches the same sequence.
- */
+/** Parses a key sequence such as `ctrl+x ctrl+s` or `g g`; `mod` means `meta`. */
 export function parseKeySequence(source: string): InteractionResult<readonly KeyStroke[]> {
   if (typeof source !== "string" || source.trim().length === 0) {
     return invalidKeymap("a non-empty key sequence", source);
@@ -87,7 +77,7 @@ export function parseKeySequence(source: string): InteractionResult<readonly Key
     }
     const modifiers: KeyModifier[] = [];
     for (const part of parts) {
-      const modifier = parseModifier(part);
+      const modifier = part.toLowerCase() === "mod" ? "meta" : normalizeModifierAlias(part);
       if (modifier === undefined) {
         return invalidKeymap("ctrl, alt, meta, super, cmd, mod, or shift modifiers", part);
       }
@@ -99,14 +89,15 @@ export function parseKeySequence(source: string): InteractionResult<readonly Key
     if (hasControlCharacter(sourceKey)) {
       return invalidKeymap("printable key names", token);
     }
-    const normalized = normalizeKeyStroke({ key: parseKeyAlias(sourceKey), modifiers });
+    const name = sourceKey.toLowerCase();
+    const key = name === "leader" || name === "<leader>" ? "space" : sourceKey;
+    const normalized = normalizeKeyStroke({ key, modifiers });
     if (!normalized.ok) return normalized;
     sequence.push(normalized.value);
   }
   return success(Object.freeze(sequence));
 }
 
-/** Format a parsed sequence for legends, menus, and command-palette rows. */
 export function formatKeySequence(sequence: readonly KeyStroke[]): InteractionResult<string> {
   if (!isKeyStrokeArray(sequence)) {
     return invalidKeymap("an array of key strokes", typeof sequence);
@@ -126,10 +117,7 @@ export function formatKeySequence(sequence: readonly KeyStroke[]): InteractionRe
   return success(displayKeySequence(parsed));
 }
 
-/**
- * Compile application keymaps atomically. The returned commands are already
- * validated against the same conflict and resource limits used by dispatch.
- */
+/** All or nothing, under the same conflict and resource limits dispatch uses. */
 export function compileKeymap(
   input: KeymapInput,
   options: KeymapCompileOptions = {},
@@ -307,7 +295,6 @@ function isKeymapCommandSpec(value: unknown): value is KeymapCommandSpec {
   if (
     typeof candidate.id !== "string" ||
     typeof candidate.title !== "string" ||
-    typeof candidate.source !== "string" ||
     !validIdentifier(candidate.id) ||
     candidate.title.length === 0 ||
     candidate.title.length > 256 ||
@@ -373,18 +360,6 @@ function isKeyStrokeValue(value: unknown): value is KeyStroke {
   return typeof Reflect.get(value, "key") === "string";
 }
 
-function isCommandSource(value: string): value is CommandDefinition["source"] {
-  return (
-    value === "host-safety" ||
-    value === "modal-scope" ||
-    value === "explicit-user" ||
-    value === "focused-component" ||
-    value === "ancestor" ||
-    value === "application" ||
-    value === "library"
-  );
-}
-
 function commandFromSpec(
   spec: KeymapCommandSpec,
   keyboardRoutes: readonly { readonly sequence: readonly KeyStroke[] }[],
@@ -404,35 +379,6 @@ function commandFromSpec(
     ...(spec.pointerRoutes === undefined ? {} : { pointerRoutes: spec.pointerRoutes }),
     ...(spec.disabled === undefined ? {} : { disabled: spec.disabled }),
   };
-}
-
-function parseModifier(source: string): KeyModifier | undefined {
-  switch (source.toLowerCase()) {
-    case "alt":
-    case "option":
-      return "alt";
-    case "control":
-    case "ctrl":
-      return "control";
-    case "meta":
-    case "mod":
-      return "meta";
-    case "cmd":
-    case "command":
-    case "super":
-      return "super";
-    case "shift":
-      return "shift";
-    default:
-      return undefined;
-  }
-}
-
-function parseKeyAlias(source: string): string {
-  const normalized = source.toLowerCase();
-  if (normalized === "<leader>") return "space";
-  if (normalized === "leader") return "space";
-  return source;
 }
 
 function invalidKeymap(expected: string, received: unknown): InteractionResult<never> {

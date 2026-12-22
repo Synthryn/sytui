@@ -18,7 +18,7 @@ import type {
   NativeTerminalModes,
   NativeTextSelection,
 } from "./host/index.ts";
-import { type NativeOverlayPlan, type NativeMotionIntent } from "./jsx/index.ts";
+import { type NativeOverlayPlan } from "./jsx/index.ts";
 import type { StyleEnvironment, StyleTheme } from "./core/style-types.ts";
 import type { UnicodeProfileId } from "./core/unicode-profile.ts";
 
@@ -184,13 +184,12 @@ function reconcileNativeFacade<State>(
   );
 }
 
-/**
- * The direct React root already produced the frame's SYC1 mutations and complete interaction
- * artifacts, so nothing is lowered or diffed here: the commit context is synthesized from the
- * artifacts, with the identity binding between public and native node ids.
- */
 const directContextCaches = new WeakMap<DirectFrameHost, DirectContextCache>();
 
+/**
+ * The direct React root already produced the frame's SYC1 mutations and interaction artifacts, so
+ * nothing is lowered or diffed here: the commit context is synthesized from the artifacts.
+ */
 function reconcileDirectFrame<State>(
   options: NativeFacadeReconcilerOptions<State>,
   host: DirectFrameHost,
@@ -268,7 +267,6 @@ function reconcileDirectFrame<State>(
       nativeFacadePendingCommit(
         bytes,
         submitted,
-        undefined,
         artifacts,
         followup,
         reused,
@@ -299,7 +297,6 @@ function takeFocusReveal(
 function nativeFacadePendingCommit(
   bytes: Uint8Array,
   context: NativeFacadePendingCommit["context"],
-  motionIntents: readonly NativeMotionIntent[] | undefined,
   artifacts: InputInteractionArtifactSnapshot | null | undefined,
   nativeOverlayFollowup:
     | ((applied: NativeAppliedCommit) => NativeFacadePendingCommit | null)
@@ -310,7 +307,6 @@ function nativeFacadePendingCommit(
   return Object.freeze({
     bytes: new Uint8Array(bytes),
     context,
-    ...(motionIntents === undefined ? {} : { motionIntents }),
     ...(artifacts === undefined || artifacts === null ? {} : { artifacts }),
     ...(nativeOverlayFollowup === undefined ? {} : { nativeOverlayFollowup }),
     ...(nativeOverlayPlan === null ? {} : { nativeOverlayPlan }),
@@ -363,13 +359,6 @@ function nativeContextWithBaseline(
   });
 }
 
-function nativeContextWithOverlay(
-  context: NativeFacadePendingCommit["context"],
-  plan: NativeOverlayPlan,
-): NativeFacadePendingCommit["context"] {
-  return Object.freeze({ ...context, overlays: plan.overlays });
-}
-
 function skipNativeSelectionReconciliation<State>(
   options: NativeFacadeReconcilerOptions<State>,
   paint: NativeSelectionPaintTicket | undefined,
@@ -383,7 +372,10 @@ function selectionPaintContext(
   context: NativeFacadePendingCommit["context"],
   plan: NativeOverlayPlan | null,
 ): NativeFacadePendingCommit["context"] {
-  return paint?.context ?? (plan === null ? context : nativeContextWithOverlay(context, plan));
+  return (
+    paint?.context ??
+    (plan === null ? context : Object.freeze({ ...context, overlays: plan.overlays }))
+  );
 }
 function withSelectionPaintTicket(
   pending: NativeFacadePendingCommit,

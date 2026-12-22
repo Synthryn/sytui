@@ -2,12 +2,7 @@ import type { InputInteractionHost } from "./host/index.ts";
 import { synchronizeBoundInputFocus, type SytuiInputBinding } from "./input-binding.ts";
 import type { SytuiInputInteractionArtifactSnapshot } from "./input-link.ts";
 
-/**
- * Mirrors the host's committed focus into bound input controllers after every
- * admitted input or focus operation, so a controller reads the focused target
- * without waiting for another render commit. Render commits keep calling the
- * same synchronizer.
- */
+/** Syncs bound controllers after each input or focus operation, ahead of the next render commit. */
 export function mirrorBoundInputFocusAfterInput(
   interaction: InputInteractionHost,
   bindings: () => readonly SytuiInputBinding[],

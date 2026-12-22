@@ -20,7 +20,6 @@ export interface ActivePointerState {
   readonly ownerId: bigint;
 }
 
-/** A second contact cannot replace the one currently owned by the host. */
 export const ACTIVE_POINTER_ERROR = Object.freeze({
   code: "interaction-pointer-invalid",
   operation: "interaction.pointer.press",

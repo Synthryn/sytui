@@ -5,7 +5,7 @@ export interface NodeAllocator {
   next(): SliceHandle;
 }
 
-/** Hands out native mutation transaction ids (`NativeMutationTransactionAllocator` in host-node). */
+/** Hands out native mutation transaction ids. */
 export interface TransactionAllocator {
   allocate(): bigint;
 }
@@ -147,10 +147,7 @@ export interface DirectCommitSource {
   dispose(): DirectCommit;
 }
 
-/**
- * Implemented by the event slice; the host config calls it for every attached instance.
- * `Snapshot` is host-node's `InputInteractionArtifactSnapshot`, which this package cannot import.
- */
+/** `Snapshot` is the host's `InputInteractionArtifactSnapshot`, left generic to avoid importing it. */
 export interface InteractionGraph<Snapshot = unknown> {
   mount(instance: DirectInstance): void;
   update(instance: DirectInstance, previous: Readonly<Record<string, unknown>>): void;

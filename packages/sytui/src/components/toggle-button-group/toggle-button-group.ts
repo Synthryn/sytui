@@ -21,9 +21,7 @@ export interface ToggleButtonGroupProps extends RenderProps<ToggleButtonGroupRen
   id?: string;
   /** `"single"` selects at most one button, `"multiple"` any number. Default `"single"`. */
   selectionMode?: "single" | "multiple";
-  /** The `id`s of the selected buttons (controlled). */
   selectedKeys?: Iterable<string>;
-  /** The `id`s of the initially selected buttons (uncontrolled). */
   defaultSelectedKeys?: Iterable<string>;
   onSelectionChange?: (keys: Set<string>) => void;
   /** The last selected button cannot be toggled off. */
@@ -52,7 +50,6 @@ function strings(keys: Set<string | number>): Set<string> {
   return new Set([...keys].map(String));
 }
 
-/** Groups `ToggleButton`s and owns their selection (React Stately `useToggleGroupState`). */
 export function ToggleButtonGroup(props: ToggleButtonGroupProps): ReactElement {
   const [merged, ref] = useContextProps(props, ToggleButtonGroupContext);
   const orientation = merged.orientation ?? "horizontal";

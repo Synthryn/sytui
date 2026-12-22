@@ -21,10 +21,7 @@ export interface TabPanelProps extends RenderProps<TabPanelRenderProps> {
 
 const TAB_PANEL_CLASS_NAME = "flex flex-col";
 
-/**
- * The content of a tab: a `tabpanel` named by its tab that shows while the tab is selected and
- * is not mounted otherwise.
- */
+/** Mounted only while its tab is selected. */
 export function TabPanel(props: TabPanelProps): ReactElement | null {
   const refProp = useRefProp(props);
   const tabs = useContext(TabsContext);

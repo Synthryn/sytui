@@ -13,10 +13,16 @@ import { useOverlayTriggerState } from "../shared/lazy-stately.ts";
 import type { OverlayTriggerState } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
 import type { PlacementSide } from "../../overlay-placement.ts";
+import { getFocused } from "../../direct-focus.ts";
 import { ButtonContext } from "../button/button.ts";
 import type { LayoutEvent } from "../shared/events.ts";
-import { holdsFocus, tabStop, useFocusManagerRef, useFocusScope } from "../shared/focus-scope.ts";
-import { useOverlay, useOverlayPosition, type OverlayPosition } from "../shared/overlay/index.ts";
+import { tabStop, useFocusManagerRef, useFocusScope } from "../shared/focus-scope.ts";
+import { isWithin } from "../shared/list-collection.ts";
+import { useOverlay } from "../shared/overlay/use-overlay.ts";
+import {
+  useOverlayPosition,
+  type OverlayPosition,
+} from "../shared/overlay/use-overlay-position.ts";
 import {
   useRenderProps,
   toIntrinsicProps,
@@ -126,7 +132,7 @@ function PopoverOverlay(props: PopoverOverlayProps): ReactElement {
     position.onLayoutChange(event);
     if (!focused.current) {
       focused.current = true;
-      if (!holdsFocus(root.current)) manager.focusFirst({ accept: tabStop });
+      if (!isWithin(getFocused(), root.current)) manager.focusFirst({ accept: tabStop });
     }
   });
   const values: PopoverRenderProps = {
