@@ -1,7 +1,8 @@
 name: CI
 
 # The hosted-runner port of .forgejo/workflows/ci.yml. Each branch runs its own gate tier, the same
-# `pnpm run check:<tier>` a person runs locally (docs/development.md).
+# `pnpm run check:<tier>` a person runs locally (docs/development.md). A pull request to dev also
+# runs the Vitest and Rust tests.
 on:
   push:
     branches: [dev, staging, master]
@@ -31,6 +32,25 @@ jobs:
           gnu-closure: "false"
           install-args: --ignore-scripts
       - run: pnpm run check:light
+
+  # A contributor pull request targets dev, where the light tier runs no Vitest or Rust tests.
+  # Forks get no secrets, and this job needs none.
+  dev-pr-tests:
+    name: Vitest and Rust tests
+    if: github.event_name == 'pull_request' && github.base_ref == 'dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      SYTUI_VITEST_MAX_WORKERS: "2"
+      SYTUI_TEST_REQUIRE_PTY: "1"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: bash scripts/ci/hermetic.sh pnpm run build
+      - run: bash scripts/ci/hermetic.sh node scripts/check/check-rust.mjs --tests
+      - run: bash scripts/ci/hermetic.sh pnpm run test:prepared:unit
 
   # The oldest release of each supported line and the newest of each; "engines" allows no others.
   # 22.22.1 is what the tiers run on.
@@ -94,6 +114,7 @@ jobs:
           npm install --global bun@1.3.14
           rustup toolchain install nightly-2026-09-21 --profile minimal --component rust-src
           cargo install cargo-audit --locked --version 0.23.0
+          pnpm --dir web install --frozen-lockfile # docs:build
       - name: Run the tier
         run: bash scripts/ci/hermetic.sh pnpm run "check:$TIER"
 
