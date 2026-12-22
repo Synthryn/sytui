@@ -64,24 +64,21 @@ describe("Markdown code span longer than the line", () => {
 
   const paragraph = `See \`${PATH}\` then \`ok\` and \`a_long_snake_case_name.method\` too.`;
 
-  it("breaks inside the span at every width and keeps every character", async () => {
-    for (let columns = 20; columns <= 60; columns += 1) {
+  it.each(Array.from({ length: 41 }, (_, index) => 20 + index))(
+    "breaks inside the span and keeps every character at %i columns",
+    async (columns) => {
       const view = await mount(h(Markdown, { source: paragraph }), {
         painted: true,
         columns,
         rows: 14,
       });
       const rows = view.frame().split("\n");
-      expect(
-        rows.filter((row) => row.length > columns),
-        `at ${columns}`,
-      ).toEqual([]);
+      expect(rows.filter((row) => row.length > columns)).toEqual([]);
       const text = rows.join("").replace(/\s+/gu, "");
-      expect(text, `at ${columns}`).toContain(PATH);
-      expect(text, `at ${columns}`).toContain("a_long_snake_case_name.method");
-      await view.unmount();
-    }
-  });
+      expect(text).toContain(PATH);
+      expect(text).toContain("a_long_snake_case_name.method");
+    },
+  );
 
   it("prefers a break after a separator and cuts a grapheme only when none is in reach", async () => {
     for (const columns of [20, 30, 45]) {
