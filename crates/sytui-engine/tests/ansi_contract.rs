@@ -572,3 +572,20 @@ fn caret_color_is_ignored_unless_the_route_honours_it() {
     let ansi = encode_colored(&before, &after, (Some([1, 2, 3]), None), false);
     assert!(!ansi.contains("\x1b]12;") && !ansi.contains("\x1b]112"), "{ansi:?}");
 }
+
+#[test]
+fn concealed_text_that_changes_or_shrinks_writes_nothing() {
+    let concealed = |value: &str| {
+        let surface = PaintSurface::new(frame(value, 3, 0), VisualLayer::Content, 0);
+        compose(3, 1, &[surface.with_concealed()]).expect("composed").screen().clone()
+    };
+    for (before, after) in [("69", "20"), ("100", "99"), ("99", "100")] {
+        let diff = diff_frames(Some(&concealed(before)), &concealed(after)).expect("diff");
+        assert!(encode_frame_diff(&diff).expect("ANSI").bytes().is_empty(), "{before}->{after}");
+    }
+
+    let full = AnsiEncodeOptions { full_frame: true, ..AnsiEncodeOptions::default() };
+    let diff = diff_frames(None, &concealed("69")).expect("diff");
+    let frame = encode_frame_diff_with_options(&diff, &full).expect("ANSI");
+    assert!(frame.spans().is_empty(), "the clear already shows the blanks");
+}

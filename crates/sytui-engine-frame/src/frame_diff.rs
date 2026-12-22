@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use crate::{CellRole, GlyphId, ScreenBuffer, ScreenBufferError, TextStyle};
+use crate::{AnsiColor, CellRole, GlyphId, ScreenBuffer, ScreenBufferError, TextStyle};
 
 /// Maximum number of operations admitted in one frame diff.
 pub const MAX_FRAME_DIFF_OPERATIONS: usize = crate::MAX_SCREEN_CELLS.saturating_mul(2);
@@ -269,6 +269,12 @@ pub fn diff_frames(
         if old.as_ref() == new.as_ref() {
             continue;
         }
+        if previous
+            .filter(|_| !resized)
+            .is_some_and(|previous| same_blanks(previous, next, row, column, [&old, &new]))
+        {
+            continue;
+        }
         // A cleared span that becomes a styled fill is repainted by the style run, so
         // clearing it first would only draw every cell twice.
         if let (Some(old), None) = (old.as_ref(), new.as_ref())
@@ -330,6 +336,37 @@ pub fn diff_frames(
         cursor_color: None,
         previous_cursor_color: None,
     })
+}
+
+/// Whether the cells under the old and new span at `column` show the same blanks in both screens. A concealed glyph is
+/// written as a blank, so changing, moving or clearing text that a pixel surface draws would
+/// repaint what the terminal already shows.
+fn same_blanks(
+    previous: &ScreenBuffer,
+    next: &ScreenBuffer,
+    row: usize,
+    column: usize,
+    patches: [&Option<SpanPatch>; 2],
+) -> bool {
+    let width = patches.into_iter().flatten().map(|patch| patch.width).max().unwrap_or(1);
+    (column..column.saturating_add(width)).all(|column| {
+        blank_background(previous, row, column)
+            .is_some_and(|before| blank_background(next, row, column) == Some(before))
+    })
+}
+
+/// The background of a cell the terminal shows as blank: an empty cell or a concealed glyph.
+fn blank_background(screen: &ScreenBuffer, row: usize, column: usize) -> Option<AnsiColor> {
+    let cell = screen.cell(row, column)?;
+    let cell = match cell.role() {
+        CellRole::Continuation { head_column } => screen.cell(row, head_column)?,
+        CellRole::Head | CellRole::Empty => cell,
+    };
+    if cell.cursor() || cell.selected() {
+        return None;
+    }
+    let (background, concealed) = crate::render::blank_look(cell.style())?;
+    (concealed || cell.role() == CellRole::Empty).then_some(background)
 }
 
 /// Join style fills that touch on one row with one style; old glyph heads split them

@@ -65,12 +65,16 @@ pub fn encode_frame_diff_with_options(
             replacement_context.output.output.push_str(BEGIN_SYNCHRONIZED_OUTPUT);
         }
         // The clear belongs inside the synchronized block so the blank frame is never shown.
-        if full_frame && !options.plain_output && options.capabilities.cursor {
+        let cleared = full_frame && !options.plain_output && options.capabilities.cursor;
+        if cleared {
             replacement_context.output.output.push_str(CLEAR_AND_HOME);
         }
         for operation in diff.operations() {
             match operation {
                 DiffOperation::Resize { .. } => {}
+                // The clear already left the blanks a concealed span would write.
+                DiffOperation::ReplaceSpan(replacement)
+                    if cleared && replacement.new.as_ref().is_some_and(clear_shows) => {}
                 DiffOperation::ReplaceSpan(replacement) => {
                     encode_replacement(&mut replacement_context, replacement)?;
                 }
@@ -115,6 +119,13 @@ pub fn encode_frame_diff_with_options(
         check_output_limit(replacement_context.output.output.len(), options.maximum_bytes)?;
     }
     Ok(AnsiFrame { ansi: output, columns: columns_u16, rows: rows_u16, spans })
+}
+
+/// Whether a cleared screen already shows what writing `patch` would.
+fn clear_shows(patch: &SpanPatch) -> bool {
+    !patch.selected
+        && !patch.cursor
+        && super::blank_look(patch.style) == Some((crate::AnsiColor::Default, true))
 }
 
 fn encode_style_replacement(
@@ -279,7 +290,10 @@ fn encode_replacement(
             carry.pen = Some(AnsiStyle::plain());
             push_blanks(context.output.output, old_width - patch.width);
         }
-        if cursor_is_predictable(&patch.text, patch.width / text_scale(patch.style)) {
+        // A concealed patch wrote exactly its width in blanks, whatever its text holds.
+        if style.conceal
+            || cursor_is_predictable(&patch.text, patch.width / text_scale(patch.style))
+        {
             // Leave the style active; the next patch continues it, or the frame trailer resets.
             carry.cursor = Some((row, column.saturating_add(patch.width.max(old_width))));
         }

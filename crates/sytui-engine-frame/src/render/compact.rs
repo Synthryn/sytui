@@ -487,6 +487,17 @@ pub(crate) fn compact_style_class(style: TextStyle) -> CompactStyleClass {
     }
 }
 
+/// What a cell of `style` shows when it prints a blank: its background and whether its glyph is
+/// concealed. `None` when a blank shows more than that, or the style is defined by a host table.
+pub(crate) fn blank_look(style: TextStyle) -> Option<(AnsiColor, bool)> {
+    if style.id() == 0 {
+        return Some((AnsiColor::Default, false));
+    }
+    let decoded = compact_style(style.id())?;
+    (!decoded.reverse && !decoded.underline && !decoded.strikethrough)
+        .then_some((decoded.background, decoded.conceal))
+}
+
 pub(super) fn compact_style(id: u64) -> Option<AnsiStyle> {
     if id & COMPACT_STYLE_MARKER == 0 {
         return None;
