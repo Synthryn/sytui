@@ -1,5 +1,13 @@
 import { once } from "node:events";
-import { appendFileSync, chmodSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  chmodSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Worker } from "node:worker_threads";
@@ -14,6 +22,8 @@ import { createNativeManifestFixture, testArtifactFailure } from "./native-suppo
 import type * as NativeLoader from "../../src/host/native-loader.ts";
 
 const GENUINE = "genuine native bytes";
+// Another size: on Linux two writes within one clock tick carry the same timestamps.
+const CHANGED = `${GENUINE}, changed`;
 
 describe("native digest prefetch", () => {
   let root = "";
@@ -67,7 +77,7 @@ describe("native digest prefetch", () => {
 
   it("does not vouch for a file that changed after the prefetch started", () => {
     prefetchArtifactDigest(artifact);
-    writeFileSync(artifact, "Y".repeat(GENUINE.length));
+    writeFileSync(artifact, CHANGED);
     expect(claimPrefetchedDigest(artifact)).toBeUndefined();
   });
 
@@ -77,7 +87,7 @@ describe("native digest prefetch", () => {
     const worker = await spawned;
     worker.ref();
     await once(worker, "exit");
-    writeFileSync(artifact, GENUINE);
+    writeFileSync(artifact, CHANGED);
     expect(claimPrefetchedDigest(artifact)).toBeUndefined();
   });
 
@@ -102,12 +112,13 @@ describe("native digest prefetch", () => {
   it("loads an untouched package and refuses a tampered binary at the first load", async () => {
     const fixture = createNativeManifestFixture();
     try {
-      const binary = join(fixture.root, "dist/native/sytui-napi.node");
       const genuine = await vi.importActual<typeof NativeLoader>(fixture.loaderUrl);
       expect(() => genuine.loadNativeBinding()).not.toThrow();
 
       const tampered = await vi.importActual<typeof NativeLoader>(`${fixture.loaderUrl}?tampered`);
-      appendFileSync(binary, "x");
+      const native = join(fixture.root, "dist/native");
+      for (const name of readdirSync(native).filter((file) => file.endsWith(".node")))
+        appendFileSync(join(native, name), "x");
       expect(() => tampered.loadNativeBinding()).toThrowError(
         expect.objectContaining({ code: "SYTUI_NATIVE_ARTIFACT_INTEGRITY_FAILED" }),
       );
