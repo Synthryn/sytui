@@ -7,6 +7,11 @@ import {
 } from "../../packages/sytui/scripts/pack-registry.mjs";
 import { packageEntries } from "../../packages/sytui/scripts/pack-smoke-support.mjs";
 
+/** The tarball name in `npm pack --json`: npm 10 prints an array, npm 12 an object keyed by name. */
+export function packedFilename(output) {
+  return Object.values(JSON.parse(output))[0]?.filename;
+}
+
 /**
  * Packs every third-party package the given SyTUI packages need from this checkout's installed
  * dependencies, so an offline consumer installs them as `file:` tarballs: no registry, no npm cache.
@@ -36,7 +41,7 @@ export function packExternalDependencies(packageNames, destination) {
         },
       ),
     );
-    const filename = JSON.parse(output)[0]?.filename;
+    const filename = packedFilename(output);
     if (typeof filename !== "string") throw new Error(`npm pack did not archive ${name}`);
     dependencies[name] = `file:${join(destination, filename)}`;
   }
