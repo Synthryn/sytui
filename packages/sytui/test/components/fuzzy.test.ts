@@ -11,6 +11,11 @@ describe("fuzzyMatch", () => {
     expect(fuzzyMatch("", "anything")).toEqual({ score: 0, positions: [] });
   });
 
+  it("reports offsets into the text as written when lowercasing lengthens it", () => {
+    expect(fuzzyMatch("stan", "İstanbul")?.positions).toEqual([1, 2, 3, 4]);
+    expect(fuzzyMatch("İs", "İstanbul")?.positions).toEqual([0, 1]);
+  });
+
   it("picks the tightest window, not the first letters it meets", () => {
     expect(fuzzyMatch("abc", "a-x-a-b-c")?.positions).toEqual([4, 6, 8]);
   });
