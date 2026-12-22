@@ -1,4 +1,4 @@
-import { createElement, useState, type ReactElement } from "react";
+import { createElement, useEffect, useState, type ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Scrollback, useApp } from "../src/index.ts";
 import { render, type RenderResult } from "../src/testing.ts";
@@ -15,26 +15,6 @@ function Log({ lines }: { lines: readonly string[] }): ReactElement {
       items: lines,
       children: (line: string) => createElement("text", null, line),
     }),
-    createElement("text", null, "live footer"),
-  );
-}
-
-function wideItem(line: string): ReactElement {
-  return createElement(
-    "view",
-    null,
-    createElement("text", null, line),
-    ...Array.from({ length: 29 }, (_, index) =>
-      createElement("view", { key: index, className: "h-0" }),
-    ),
-  );
-}
-
-function Wide({ lines }: { lines: readonly string[] }): ReactElement {
-  return createElement(
-    "view",
-    null,
-    createElement(Scrollback<string>, { items: lines, children: wideItem }),
     createElement("text", null, "live footer"),
   );
 }
@@ -64,18 +44,30 @@ describe("inline public surface", () => {
     expect(view.footerRows()).toBe(1);
   });
 
-  it("writes a backlog larger than the interaction target limit without mounting it at once", async () => {
-    // 2 400 items of 30 elements: mounted together they pass the 65 536 target limit of one tree.
-    const lines = Array.from({ length: 2_400 }, (_, index) => `line ${index}`);
-    const view = await render(createElement(Wide, { lines }), inline);
+  it("writes a long backlog in batches without mounting it at once", async () => {
+    let live = 0;
+    let peak = 0;
+    function Counted({ line }: { line: string }): ReactElement {
+      useEffect(() => {
+        live += 1;
+        peak = Math.max(peak, live);
+        return () => {
+          live -= 1;
+        };
+      }, []);
+      return createElement("text", null, line);
+    }
+    // One tree has a fixed element limit, so a history of any length must be mounted in parts.
+    const lines = Array.from({ length: 320 }, (_, index) => `line ${index}`);
+    const counted = (line: string): ReactElement => createElement(Counted, { line });
+    const view = await render(
+      createElement(Scrollback<string>, { items: lines, children: counted }),
+      inline,
+    );
     mounted.push(view);
-    await vi.waitFor(() => expect(view.scrollback()).toHaveLength(lines.length), {
-      timeout: 20_000,
-    });
-    expect(view.scrollback()[0]).toBe("line 0");
-    expect(view.scrollback().at(-1)).toBe("line 2399");
-    expect(view.frame()).toBe("live footer");
-  }, 30_000);
+    await vi.waitFor(() => expect(view.scrollback()).toEqual(lines));
+    expect(peak).toBeLessThanOrEqual(lines.length / 4);
+  });
 
   it("follows content height in both directions", async () => {
     const view = await render(createElement(Tall, { rows: 3 }), inline);

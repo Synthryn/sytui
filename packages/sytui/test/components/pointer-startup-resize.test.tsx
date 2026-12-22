@@ -1,6 +1,6 @@
 import { createElement as h } from "react";
 import { setImmediate } from "node:timers/promises";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Button } from "../../src/components/button/index.ts";
 import { componentThemeCss } from "../../src/components/shared/tokens.ts";
 import { mount, unmountAll } from "./support.ts";
@@ -36,7 +36,7 @@ describe("pointer input around startup relayout", () => {
           },
         },
       );
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await vi.waitFor(() => expect(view.frame().split("\n")[9]).toContain("Go"));
       await view.user.pointer({ column: 37, row: 9, action: "click" });
       expect(presses).toBe(1);
     },

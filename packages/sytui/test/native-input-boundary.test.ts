@@ -1,4 +1,3 @@
-import { at } from "../src/runtime/indexed.ts";
 import { describe, expect, it } from "vitest";
 import { createAccessibilitySnapshot } from "../src/core/accessibility.ts";
 import type {
@@ -10,7 +9,6 @@ import type {
   NativeTargetBinding,
 } from "../src/host/index.ts";
 import { nativeEvidence } from "../src/native-input-boundary.ts";
-import { omitUndefined } from "../src/runtime/optional.ts";
 
 function artifactTarget(nodeId: bigint): InputInteractionArtifactSnapshot["targets"][number] {
   return {
@@ -157,72 +155,6 @@ describe("native input evidence", () => {
       paintOrder: 11,
     });
     expect(evidence.commit.geometry?.geometryHash).toBe("71");
-  });
-
-  it("does not reapply a native placement scroll offset to absolute geometry", () => {
-    const source = geometry();
-    const target = at(source.placements, 0);
-    const evidence = nativeEvidence(
-      {
-        acknowledged: true,
-        transaction: "5",
-        sessionGeneration: "9",
-        sceneRevision: "4",
-        rootEpoch: "2",
-        viewport: { columns: 80, rows: 24 },
-      },
-      artifacts(),
-      omitUndefined({
-        ...source,
-        hitRegions: undefined,
-        placements: [
-          {
-            ...target,
-            clippedRect: { column: 0, row: 2, width: 4, height: 3 },
-            rect: { column: -2, row: 2, width: 5, height: 3 },
-            scrollOffset: { columns: 2, rows: 0 },
-          },
-          at(source.placements, 1),
-        ],
-      }),
-    );
-
-    expect(evidence.hitRegions?.[0]).toMatchObject({
-      rect: { column: -2, row: 2, width: 5, height: 3 },
-    });
-    expect(evidence.hitRegions?.[0]?.scrollOffset).toBeUndefined();
-  });
-
-  it("keeps the published paint order of a z-index reorder when native sends no hit regions", () => {
-    const source = artifacts();
-    // Target 11 is first in layout order and painted on top; 22 overlaps it underneath.
-    const evidence = nativeEvidence(
-      {
-        acknowledged: true,
-        transaction: "5",
-        sessionGeneration: "9",
-        sceneRevision: "4",
-        rootEpoch: "2",
-        viewport: { columns: 80, rows: 24 },
-      },
-      {
-        ...source,
-        hitRegions: source.hitRegions.flatMap((region) => [
-          { ...region, paintOrder: 1 },
-          { ...region, targetId: 22n, ownerId: 22n, paintOrder: 0 },
-        ]),
-      },
-      omitUndefined({
-        ...geometry(),
-        hitRegions: undefined,
-        placements: [geometryPlacement("11", "3", 4), geometryPlacement("22", "7", 4)],
-      }),
-    );
-
-    expect(evidence.hitRegions?.map((entry) => [entry.target.node, entry.paintOrder])).toEqual([
-      [11n, 1],
-      [22n, 0],
-    ]);
   });
 
   it("binds native handles to public targets for pointer and focus evidence", () => {

@@ -5,7 +5,10 @@ import type {
   InputInteractionArtifactSnapshot,
   NativeInteractionEvidence,
 } from "../../src/host/index.ts";
-import type { NativeGeometryPlacement } from "../../src/host/native-geometry.ts";
+import type {
+  NativeGeometryHitRegion,
+  NativeGeometryPlacement,
+} from "../../src/host/native-geometry.ts";
 import { projectNativeEvidence } from "../../src/host/native-interaction-projection.ts";
 import { scrollRevealableNodeIds } from "../../src/host/native-interaction-reveal.ts";
 import {
@@ -79,6 +82,15 @@ const byNode = (placements: readonly NativeGeometryPlacement[]) =>
   new Map(placements.map((item) => [item.node, item]));
 
 const hitRegions: NonNullable<NativeInteractionEvidence["hitRegions"]> = [];
+const geometryHitRegions: NativeGeometryHitRegion[] = [];
+const witness = {
+  transaction: "1",
+  sessionGeneration: "1",
+  sceneRevision: "1",
+  rootEpoch: "1",
+  columns: 80,
+  rows: 24,
+};
 const focusCandidates: NonNullable<NativeInteractionEvidence["focusCandidates"]> = [];
 
 function evidenceOf(placements: readonly NativeGeometryPlacement[]): NativeInteractionEvidence {
@@ -88,7 +100,10 @@ function evidenceOf(placements: readonly NativeGeometryPlacement[]): NativeInter
     targets: [],
     hitRegions,
     focusCandidates,
-    commit: { ...base.commit, geometry: { geometryHash: "test", placements } },
+    commit: {
+      ...base.commit,
+      geometry: { geometryHash: "test", witness, placements, hitRegions: geometryHitRegions },
+    },
   };
 }
 

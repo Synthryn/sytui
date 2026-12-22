@@ -5,13 +5,21 @@ import { describe, expect, it, vi } from "vitest";
 import { NATIVE_WIRE_LIMITS } from "../../src/spec/index.ts";
 import { parseNativeGeometry } from "../../src/host/native-geometry.ts";
 
+const WITNESS = {
+  transaction: "1",
+  sessionGeneration: "1",
+  sceneRevision: "1",
+  rootEpoch: "1",
+  columns: 80,
+  rows: 24,
+};
 const fail = (message: string, artifactPath: string): Error =>
   new Error(`${message} (${artifactPath})`);
 
 function geometry(
   extra: Readonly<Record<string, unknown>> = {},
 ): Readonly<Record<string, unknown>> {
-  return { geometryHash: "1", placements: [], ...extra };
+  return { geometryHash: "1", witness: WITNESS, placements: [], hitRegions: [], ...extra };
 }
 
 describe("native geometry validation", () => {

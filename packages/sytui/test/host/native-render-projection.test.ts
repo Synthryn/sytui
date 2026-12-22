@@ -615,6 +615,11 @@ describe("projecting a frame's committed snapshot a second time", () => {
           zIndex: 1,
         }),
       ]),
+      hitRegions: Object.freeze([
+        measured(1n, at(1, 1)),
+        { ...measured(2n, at(10, 1)), modalScope: dialog },
+        { ...measured(3n, at(10, 1), false), modalScope: dialog },
+      ]),
     };
 
     const frame = await renderedFrame((source) => assembled(source, layout), modalScene);
