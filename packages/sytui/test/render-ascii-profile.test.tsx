@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { render } from "../src/testing.ts";
 
-const BOX = "border border-border rounded w-12 h-5";
+const BOX = "border border-border rounded w-12 h-20";
 const RULE = "border-t border-border w-12";
 const UNICODE_BOX = /[┌┐└┘─│]/u;
 

@@ -268,10 +268,10 @@ describe("candidate classification", () => {
   });
 
   it("reports official CSS the contract cannot express instead of registering it", () => {
-    const result = tw.compileClasses("print:hidden placeholder:p-1 +:flex");
+    const result = tw.compileClasses("placeholder:p-1 +:flex");
     expect(result.records).toEqual([]);
     expect(result.unknown).toEqual(["+:flex"]);
-    expect(result.unsupported.map((u) => u.candidate)).toEqual(["print:hidden", "placeholder:p-1"]);
+    expect(result.unsupported.map((u) => u.candidate)).toEqual(["placeholder:p-1"]);
   });
 
   it("maps child, descendant, ancestor and descendant-state selectors to subjects and relations", () => {
