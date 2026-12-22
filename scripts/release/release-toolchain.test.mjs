@@ -19,6 +19,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
+import { tierSteps } from "../check/check-tiers.mjs";
 import { assertNativeArtifactHasNoProducerPaths } from "../../packages/sytui/scripts/build-native.mjs";
 import {
   assertNativeProducerRuntime,
@@ -59,11 +60,7 @@ function collectActionReferences(source) {
 function assertPinnedActionReferences(references) {
   for (const reference of references) {
     if (reference.startsWith("./")) continue;
-    assert.match(
-      reference,
-      /^(?:https:\/\/[A-Za-z0-9.-]+\/)?[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+@[0-9a-f]{40}$/u,
-      reference,
-    );
+    assert.match(reference, /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+@[0-9a-f]{40}$/u, reference);
   }
 }
 
@@ -527,32 +524,13 @@ void test("authenticates a clean runner toolchain independently of process local
   }
 });
 
-void test("authenticates the preinstalled Linux producer in native-building Forgejo jobs", () => {
-  const workflow = readFileSync(join(ROOT, ".forgejo/workflows/ci.yml"), "utf8");
-  for (const job of ["check", "pty", "native-artifacts", "native-artifact-aggregate"]) {
-    const block = new RegExp(`\\n  ${job}:\\n([\\s\\S]*?)(?=\\n  [a-z][a-z-]+:\\n|$)`, "u").exec(
-      workflow,
-    )?.[1];
-    assert.ok(block, job);
-    assert.match(block, /run: bash scripts\/ci\/ci-authenticate-gnu-producer\.sh/u, job);
-    assert.match(block, /rustc --version/u, job);
-    assert.match(block, /1\.100\.1/u, job);
-  }
-  const nativeArtifactJob = /\n  native-artifacts:\n([\s\S]*?)(?=\n  [a-z][a-z-]+:\n|$)/u.exec(
-    workflow,
+void test("installs the pinned Rust toolchain for CI native builds", () => {
+  const channel = /^channel = "(.+)"$/mu.exec(
+    readFileSync(join(ROOT, "rust-toolchain.toml"), "utf8"),
   )?.[1];
-  assert.ok(nativeArtifactJob);
-  const jobEnvironment = nativeArtifactJob.slice(0, nativeArtifactJob.indexOf("    strategy:"));
-  assert.match(jobEnvironment, /    env:\n      NODE_OPTIONS: ""\n      NODE_PATH: ""\n/u);
-  assert.doesNotMatch(jobEnvironment, /CARGO_NET_OFFLINE/u);
-  assert.equal(nativeArtifactJob.match(/NODE_(?:OPTIONS|PATH):/gu)?.length, 2);
-  assert.match(nativeArtifactJob, /run: bash scripts\/ci\/ci-reject-ambient-gnu-tools\.sh/u);
-  const shadow = readFileSync(join(ROOT, "scripts/ci/ci-reject-ambient-gnu-tools.sh"), "utf8");
-  assert.match(shadow, /for TOOL in gcc ld ld\.bfd readelf objcopy/u);
-  assert.match(shadow, /PATH="\$SHADOW_DIR:\$PATH" pnpm/u);
-  assert.match(shadow, /test ! -e "\$SHADOW_DIR\/\$TOOL\.invoked"/u);
-  assert.match(nativeArtifactJob, /node packages\/sytui\/test\/host\/glibc-load-rejection\.mjs/u);
-  assert.doesNotMatch(workflow, /--force-non-host/u);
+  assert.ok(channel);
+  const setup = readFileSync(join(ROOT, ".github/actions/setup/action.yml"), "utf8");
+  assert.ok(setup.includes(`rustup toolchain install ${channel} `));
 });
 
 void test("ships every pinned producer identity in the native provenance schema", () => {
@@ -568,11 +546,19 @@ void test("ships every pinned producer identity in the native provenance schema"
 });
 
 void test("pins CI producer actions and the sanitizer toolchain", () => {
-  const workflowDirectory = join(ROOT, ".forgejo/workflows");
-  const workflowFiles = readdirSync(workflowDirectory).filter((file) => /\.ya?ml$/u.test(file));
+  const workflowDirectory = join(ROOT, ".github/workflows");
+  const workflowFiles = readdirSync(workflowDirectory)
+    .filter((file) => /\.ya?ml$/u.test(file))
+    .map((file) => join(workflowDirectory, file));
   assert.ok(workflowFiles.length > 0);
-  const actionReferences = workflowFiles.flatMap((file) => {
-    const source = readFileSync(join(workflowDirectory, file), "utf8");
+  const actionDirectory = join(ROOT, ".github/actions");
+  const actionFiles = readdirSync(actionDirectory).map((name) =>
+    join(actionDirectory, name, "action.yml"),
+  );
+  assert.ok(actionFiles.length > 0);
+  const actionReferences = [...workflowFiles, ...actionFiles].flatMap((file) => {
+    const source = readFileSync(file, "utf8");
+    assert.doesNotMatch(source, /--force-non-host/u, file);
     const declarations = source.match(/^[ \t]*(?:-[ \t]*)?uses[ \t]*:/gmu) ?? [];
     const references = collectActionReferences(source);
     assert.equal(references.length, declarations.length, file);
@@ -585,27 +571,15 @@ void test("pins CI producer actions and the sanitizer toolchain", () => {
   const shorthandReferences = collectActionReferences(shorthandFixture);
   assert.deepEqual(shorthandReferences, ["actions/checkout@v4"]);
   assert.throws(() => assertPinnedActionReferences(shorthandReferences));
-  assertPinnedActionReferences([
-    `https://github.com/actions/checkout@${"a".repeat(40)}`,
-    `https://code.forgejo.org/forgejo/download-artifact@${"b".repeat(40)}`,
-  ]);
-  for (const reference of [
-    "https://github.com/actions/checkout@v4",
-    "https://code.forgejo.org/forgejo/download-artifact@main",
-    `https://github.com/actions/checkout@${"a".repeat(39)}`,
-  ])
+  assertPinnedActionReferences([`actions/checkout@${"a".repeat(40)}`]);
+  for (const reference of ["actions/checkout@main", `actions/checkout@${"a".repeat(39)}`])
     assert.throws(() => assertPinnedActionReferences([reference]));
 
-  const workflow = readFileSync(join(ROOT, ".forgejo/workflows/ci.yml"), "utf8");
-
-  const sanitizerStart = workflow.indexOf("\n  rust-sanitizer:\n");
-  assert.notEqual(sanitizerStart, -1);
-  const nextJob = /\n {2}[a-z][a-z0-9-]*:\n/u.exec(workflow.slice(sanitizerStart + 1));
-  const sanitizerEnd = nextJob === null ? workflow.length : sanitizerStart + 1 + nextJob.index;
-  const sanitizerJob = workflow.slice(sanitizerStart, sanitizerEnd);
-  const nightly = sanitizerJob.match(/rustc \+(nightly-\d{4}-\d{2}-\d{2}) --version/u)?.[1];
+  const sanitizer = tierSteps("heavy").find(({ id }) => id === "rust-sanitizer");
+  const nightly = sanitizer?.argv.find((argument) => argument.startsWith("+nightly-"))?.slice(1);
   assert.ok(nightly);
-  assert.match(sanitizerJob, new RegExp(`cargo-dev\\.mjs \\+${nightly} test`, "u"));
+  const workflow = readFileSync(join(workflowDirectory, "ci.yml"), "utf8");
+  assert.ok(workflow.includes(`rustup toolchain install ${nightly} `));
 });
 
 const readelf = (libraries) =>

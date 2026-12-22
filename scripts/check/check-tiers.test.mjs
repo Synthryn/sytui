@@ -7,7 +7,7 @@ import { TIER_NAMES, runTier, tierSteps } from "./check-tiers.mjs";
 
 const ROOT = join(import.meta.dirname, "../..");
 const manifest = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
-const ci = readFileSync(join(ROOT, ".forgejo/workflows/ci.yml"), "utf8");
+const ci = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
 
 /** A spawn that fails the call at `failIndex` (argv repeats across steps) and records every call. */
 function fakeSpawn(failIndex) {
@@ -41,57 +41,19 @@ void test("every tier includes the tier below it", () => {
   assert.equal(new Set(heavy).size, heavy.length, "step ids are unique");
 });
 
-void test("every step is part of the CI gate it claims", () => {
-  const gate = `${manifest.scripts["check:serial"]}\n${ci}`;
-  for (const entry of tierSteps("heavy")) {
-    assert.ok(gate.includes(entry.covers), `${entry.id}: CI never runs "${entry.covers}"`);
-  }
-});
-
-void test("CI runs the light tier alone on dev and the audits only on master", () => {
+// The heavy tier holds every step, so running the branch's tier runner covers them all.
+void test("CI runs the branch's tier, and never cancels a master run", () => {
   const light = job("light");
-  assert.ok(light);
-  assert.match(light, /run: \|\n(?: +.*\n)*? +pnpm run check:light\n/u);
-  // Staging and master prove the same steps in `check` (check:serial) and `rust` (fmt, Clippy, tests).
-  assert.match(light, /^    if: needs\.tier\.outputs\.tier == 'dev'$/mu);
-  assert.match(job("rust"), /ci-stage-receipt\.mjs rust\n/u);
-  assert.match(job("audit"), /^    if: needs\.tier\.outputs\.tier == 'master'$/mu);
-});
-
-void test("the longest jobs queue first and every job still waits on the tier", () => {
-  const order = [...ci.slice(ci.indexOf("\njobs:\n")).matchAll(/^  ([a-z][a-z-]*):$/gmu)].map(
-    (match) => match[1],
+  assert.match(light, /^    if: \(github\.base_ref \|\| github\.ref_name\) == 'dev'$/mu);
+  assert.match(light, /^      - run: pnpm run check:light$/mu);
+  const full = job("full");
+  assert.match(full, /^    if: \(github\.base_ref \|\| github\.ref_name\) != 'dev'$/mu);
+  assert.match(
+    full,
+    /^      TIER: \$\{\{ \(github\.base_ref \|\| github\.ref_name\) == 'master' && 'heavy' \|\| 'medium' \}\}$/mu,
   );
-  const at = (name) => order.indexOf(name);
-  // Forgejo starts waiting jobs oldest first: the two homelab slots go to the native build and the
-  // sanitizer; check, the candidate, pty and docs follow the native build (they compile no Rust), and
-  // rust follows the sanitizer so no two Rust workspaces share the host's disk.
-  assert.deepEqual(
-    [
-      "native-artifacts",
-      "rust-sanitizer",
-      "check",
-      "native-artifact-aggregate",
-      "pty",
-      "rust",
-      "docs",
-    ].map(at),
-    [...Array(7).keys()].map((index) => at("native-artifacts") + index),
-  );
-  for (const name of order.filter((entry) => entry !== "tier")) {
-    assert.match(job(name), /^    needs: (?:tier|\[tier(?:, [a-z-]+)*\])$/mu, name);
-  }
-  for (const name of ["docs", "native-artifact-aggregate", "check", "pty"]) {
-    assert.match(job(name), /^    needs: \[tier, native-artifacts\]$/mu, name);
-  }
-  assert.match(job("rust"), /^    needs: \[tier, native-artifacts, rust-sanitizer\]$/mu);
-  for (const name of ["check", "pty", "rust"]) {
-    assert.match(
-      job(name),
-      /^    if: always\(\) && .*needs\['native-artifacts'\]\.result == 'success'$/mu,
-      name,
-    );
-  }
+  assert.match(full, /^        run: bash scripts\/ci\/hermetic\.sh pnpm run "check:\$TIER"$/mu);
+  assert.match(ci, /^  cancel-in-progress: \$\{\{ github\.ref != 'refs\/heads\/master' \}\}$/mu);
 });
 
 void test("each warn-only check blocks the tier it belongs to", () => {

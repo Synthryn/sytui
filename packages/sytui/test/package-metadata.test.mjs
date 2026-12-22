@@ -23,11 +23,15 @@ import {
   readPackedArchiveEntries,
 } from "../scripts/pack-smoke-support.mjs";
 import { assertPackageLock } from "../../../scripts/release/release-package-contract.mjs";
+import { tierSteps } from "../../../scripts/check/check-tiers.mjs";
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PACKAGES_ROOT = resolve(PACKAGE_ROOT, "..");
 const REPOSITORY_ROOT = resolve(PACKAGE_ROOT, "../..");
-const CI_WORKFLOW = join(REPOSITORY_ROOT, ".forgejo/workflows/ci.yml");
+const CI_WORKFLOW = join(REPOSITORY_ROOT, ".github/workflows/ci.yml");
+const PUBLISH_WORKFLOWS = ["release.yml", "nightly.yml"].map((file) =>
+  join(REPOSITORY_ROOT, ".github/workflows", file),
+);
 const ROOT_MANIFEST = join(REPOSITORY_ROOT, "package.json");
 const NATIVE_CONFIG = join(REPOSITORY_ROOT, "packages/sytui/native-artifacts.json");
 const SPEC_MANIFEST = join(REPOSITORY_ROOT, "spec/sytui/manifest.json");
@@ -260,16 +264,16 @@ test("documents the current prod contract", () => {
 
   assert.deepEqual(metadata.runtimeEvidence, {
     node: {
-      versions: ["22.22.1", "22.23.2"],
+      versions: ["22.22.1"],
       required: true,
-      workflow: ".forgejo/workflows/ci.yml",
-      job: "docs",
+      workflow: ".github/workflows/ci.yml",
+      job: "full",
     },
     bun: {
       versions: ["1.3.x"],
       required: true,
-      workflow: ".forgejo/workflows/ci.yml",
-      job: "cross-platform-runtime",
+      workflow: ".github/workflows/ci.yml",
+      job: "full",
     },
   });
   assert.deepEqual(metadata.contract, {
@@ -312,161 +316,77 @@ test("documents the current prod contract", () => {
 });
 
 test("requires the declared Node evidence cell in standalone CI", () => {
-  const workflow = readFileSync(CI_WORKFLOW, "utf8");
-  const checkJob = workflowSection(workflow, "check", "native-artifact-aggregate");
-  assert.match(checkJob, /node-version: "22\.22\.1"\s*$/mu);
-  assert.match(checkJob, /unset CARGO_INCREMENTAL CARGO_NET_OFFLINE CARGO_TERM_COLOR/u);
-  assert.match(checkJob, /node scripts\/ci\/ci-check-unprivileged\.mjs/u);
-  assert.doesNotMatch(checkJob, /CARGO_(?:INCREMENTAL|TERM_COLOR):/u);
-
-  const unicodeJob = workflowSection(workflow, "docs", "private-release");
-  assert.match(unicodeJob, /node-version: "22\.22\.1"/u);
-  assert.match(unicodeJob, /node-version: "22\.23\.2"/u);
-  const grapheme =
-    /pnpm --filter=@synthryn\/sytui exec vitest run --config vitest\.config\.ts --project controllers test\/controllers\/unicode-grapheme-contract\.test\.ts/gu;
-  assert.equal(unicodeJob.match(grapheme)?.length, 2);
-  assert.doesNotMatch(unicodeJob, /pnpm run build/u);
+  const full = workflowSection(readFileSync(CI_WORKFLOW, "utf8"), "full", "docs-site");
+  assert.match(full, /uses: \.\/\.github\/actions\/setup\n      - name:/u, "default Node version");
+  assert.match(
+    readFileSync(join(REPOSITORY_ROOT, ".github/actions/setup/action.yml"), "utf8"),
+    /node-version:\n    description: .*\n    default: "22\.22\.1"/u,
+  );
+  assert.match(full, /pnpm run "check:\$TIER"/u);
 });
 
-test("requires both runtimes to consume the verified Linux package closure", () => {
-  const workflow = readFileSync(CI_WORKFLOW, "utf8");
-  const runtime = workflowSection(workflow, "runtime-partitions", "cross-platform-runtime");
-  assert.match(runtime, /cell: \[linux-x64-gnu\]/u);
-  assert.match(runtime, /runtime: \[node, bun\]/u);
-  assert.match(runtime, /SYTUI_TEST_PACKAGED_CLOSURE_DIR: dist\/packaged-closure/u);
-  assert.match(runtime, /SYTUI_NATIVE_EXPECTED_CELL: \$\{\{ matrix\.cell \}\}/u);
-  assert.match(runtime, /needs: \[tier, native-artifact-aggregate\]/u);
-  const commands = workflowRunCommands(runtime).join("\n");
-  for (const command of [
-    "runtime:smoke:${{ matrix.runtime }}",
-    "runtime:smoke:packed-slice:${{ matrix.runtime }}",
-    "showcase run pack:install:${{ matrix.runtime }}",
-  ])
-    assert.ok(commands.includes(command), `missing packed consumer: ${command}`);
-  assert.match(
-    commands,
-    /ci-runtime-authority\.sh \\\n\s+\$\{\{ matrix\.runtime \}\} \$\{\{ needs\.tier\.outputs\.tier \}\}/u,
-  );
-  assert.match(
-    readFileSync(join(REPOSITORY_ROOT, "scripts/ci/ci-runtime-authority.sh"), "utf8"),
-    /"\$runtime" packages\/sytui\/scripts\/pack-check\.mjs --aggregate-candidate/u,
-  );
-});
-
-test("keeps native artifact selection and uploads safe across job reruns", () => {
-  const workflow = readFileSync(CI_WORKFLOW, "utf8");
-  const nativeJob = workflowSection(workflow, "native-artifacts", "native-artifact-aggregate");
-  const aggregateJob = workflowSection(workflow, "native-artifact-aggregate", "private-release");
-  const pattern = aggregateJob.match(/pattern: (sytui-native-\*)/u)?.[1];
-  const aggregateName = aggregateJob.match(/name: (sytui-linux-native)/u)?.[1];
-  assert.equal(pattern, "sytui-native-*");
-  assert.equal(aggregateName, "sytui-linux-native");
-  assert.equal(aggregateName.startsWith(pattern.slice(0, -1)), false);
-  assert.match(
-    nativeJob,
-    /name: sytui-native-\$\{\{ matrix\.cell \}\}[\s\S]*?if-no-files-found: error\s+overwrite: true/u,
-  );
-  assert.match(
-    aggregateJob,
-    /name: sytui-linux-native\s+path: packages\/sytui\/dist\/native\s+if-no-files-found: error\s+overwrite: true/u,
-  );
-  assert.match(
-    aggregateJob,
-    /name: sytui-packaged-closure\s+path: dist\/packaged-closure\s+if-no-files-found: error\s+overwrite: true/u,
-  );
-});
-
-test("keeps required release availability separate from the complete native catalog", () => {
-  const config = readJson(NATIVE_CONFIG);
-  const workflow = readFileSync(CI_WORKFLOW, "utf8");
-  const nativeJob = workflowSection(workflow, "native-artifacts", "native-artifact-aggregate");
-  assert.deepEqual(config.requiredReleaseCells, ["linux-x64-gnu"]);
-  assert.deepEqual(workflowMatrixEntries(nativeJob).map(workflowNativeMatrixEntry), [
-    {
-      cell: "linux-x64-gnu",
-      target: "x86_64-unknown-linux-gnu",
-      libc: "gnu",
-    },
-  ]);
-  assert.match(nativeJob, /runs-on: homelab/u);
-  assert.match(nativeJob, /SYTUI_NATIVE_CELL: \$\{\{ matrix\.cell \}\}/u);
-  assert.match(nativeJob, /CARGO_BUILD_TARGET: \$\{\{ matrix\.target \}\}/u);
-});
-
-test("unsets Cargo variables before the native reproducible build", () => {
-  const workflow = readFileSync(CI_WORKFLOW, "utf8");
-  const nativeJob = workflowSection(workflow, "native-artifacts", "native-artifact-aggregate");
-  const buildStart = nativeJob.indexOf(
-    "\n      - name: Build native artifact and package closure\n",
-  );
-  assert.notEqual(buildStart, -1);
-  const buildEnd = nativeJob.indexOf(
-    "\n      - name: Run GNU producer and GLIBC regressions\n",
-    buildStart,
-  );
-  assert.notEqual(buildEnd, -1);
-  const buildStep = nativeJob.slice(buildStart, buildEnd);
-  assert.match(buildStep, /\n        shell: bash\n/u);
-  const runStart = buildStep.indexOf("\n        run: |\n");
-  assert.notEqual(runStart, -1);
-  const runScript = buildStep
-    .slice(runStart + "\n        run: |\n".length)
-    .split("\n")
-    .map((line) => {
-      assert.match(line, /^ {10}/u);
-      return line.slice(10);
-    })
-    .join("\n");
-
-  assert.match(runScript, /^unset CARGO_INCREMENTAL CARGO_TERM_COLOR\npnpm run build$/u);
-  assert.doesNotMatch(buildStep, /^\s+CARGO_(?:INCREMENTAL|TERM_COLOR):/mu);
-
-  const emptyEnvironment = {
-    ...process.env,
-    CARGO_INCREMENTAL: "",
-    CARGO_TERM_COLOR: "",
-  };
-  const presenceProbe = 'printf \'%s\\n\' "${CARGO_INCREMENTAL+x}" "${CARGO_TERM_COLOR+x}"';
-  const beforeUnset = execFileSync("sh", ["-eu", "-c", presenceProbe], {
-    env: emptyEnvironment,
-    encoding: "utf8",
-  });
-  assert.equal(beforeUnset, "x\nx\n");
-
-  const afterUnset = execFileSync(
-    "sh",
-    ["-eu", "-c", runScript.replace("pnpm run build", presenceProbe)],
-    { env: emptyEnvironment, encoding: "utf8" },
-  );
-  assert.equal(afterUnset, "\n\n");
-});
-
-test("does not rebuild or repack the downloaded closure in runtime jobs", () => {
-  const workflow = readFileSync(CI_WORKFLOW, "utf8");
-  const section = workflowSection(workflow, "runtime-partitions", "cross-platform-runtime");
-  assert.match(section, /^    needs: \[tier, native-artifact-aggregate\]$/mu);
-  assert.match(section, /name: sytui-linux-native/u);
-  assert.match(section, /name: sytui-packaged-closure/u);
-  assert.match(section, /SYTUI_SOURCE_REVISION: \$\{\{ github\.sha \}\}/u);
-  assert.match(
-    section,
-    /assertPackagedClosure\("dist\/packaged-closure", \{ expectedSourceRevision: process\.env\.SYTUI_SOURCE_REVISION \}\)/u,
-  );
-  for (const command of workflowRunCommands(section)) {
-    assert.doesNotMatch(
-      command,
-      /\bpnpm(?:\s+--dir\s+\S+)?\s+(?:run\s+(?:build\S*|pack:closure)|pack\b)|\bnpm\s+pack\b/u,
-    );
+test("runs both runtimes' packed consumers in the declared CI job", () => {
+  const full = workflowSection(readFileSync(CI_WORKFLOW, "utf8"), "full", "docs-site");
+  assert.match(full, /if: env\.TIER == 'heavy'[\s\S]*npm install --global bun@1\.3\.\d+\n/u);
+  const heavy = tierSteps("heavy").map(({ id }) => id);
+  for (const runtime of ["node", "bun"]) {
+    for (const consumer of ["host", "slice", "showcase"]) {
+      assert.ok(heavy.includes(`runtime-${consumer}-${runtime}`), `${consumer} ${runtime}`);
+    }
   }
 });
 
-test("disables persisted checkout credentials for the aggregate release gate", () => {
-  const workflow = readFileSync(CI_WORKFLOW, "utf8");
-  const aggregateJob = workflowSection(workflow, "native-artifact-aggregate", "private-release");
+test("builds every required release cell before publishing downloaded packages", () => {
+  const config = readJson(NATIVE_CONFIG);
+  assert.deepEqual(config.requiredReleaseCells, ["linux-x64-gnu"]);
+  for (const path of PUBLISH_WORKFLOWS) {
+    const workflow = readFileSync(path, "utf8");
+    const native = workflowSection(workflow, "native", "publish");
+    for (const cell of config.requiredReleaseCells) {
+      assert.ok(native.includes(`- { cell: ${cell}, `), `${path}: ${cell}`);
+    }
+    assert.match(native, /name: npm-\$\{\{ matrix\.cell \}\}[\s\S]*?if-no-files-found: error/u);
+    const publish = workflowSection(
+      workflow,
+      "publish",
+      path.endsWith("release.yml") ? "release" : undefined,
+    );
+    assert.match(publish, /pattern: npm-\*\n +path: dist\/npm\n +merge-multiple: true/u);
+    assert.doesNotMatch(workflowRunCommands(publish).join("\n"), /pnpm run build(?!:typescript)/u);
+  }
+});
+
+test("builds release natives reproducibly without inherited Cargo variables", () => {
+  const [release] = PUBLISH_WORKFLOWS;
+  const native = workflowSection(readFileSync(release, "utf8"), "native", "publish");
   assert.match(
-    aggregateJob,
-    /- name: Check out source\s+uses: https:\/\/github\.com\/actions\/checkout@[0-9a-f]{40}\s+with:\s+persist-credentials: false/u,
+    native,
+    /SOURCE_DATE_EPOCH: "0"\n +SYTUI_NATIVE_VERIFY_REPRODUCIBLE: "1"\n +run: bash scripts\/ci\/hermetic\.sh pnpm run build\n/u,
   );
+  const scrubbed = execFileSync(
+    "bash",
+    [
+      join(REPOSITORY_ROOT, "scripts/ci/hermetic.sh"),
+      "sh",
+      "-c",
+      'printf \'%s\\n\' "${CARGO_INCREMENTAL+x}" "${CARGO_TERM_COLOR+x}" "$SOURCE_DATE_EPOCH"',
+    ],
+    {
+      env: { ...process.env, CARGO_INCREMENTAL: "", CARGO_TERM_COLOR: "", SOURCE_DATE_EPOCH: "0" },
+      encoding: "utf8",
+    },
+  );
+  assert.equal(scrubbed, "\n\n0\n");
+});
+
+test("never persists checkout credentials in a workflow", () => {
+  const directory = join(REPOSITORY_ROOT, ".github/workflows");
+  for (const file of readdirSync(directory)) {
+    const source = readFileSync(join(directory, file), "utf8");
+    const checkouts = source.match(/uses: actions\/checkout@/gu)?.length ?? 0;
+    assert.ok(checkouts > 0, file);
+    assert.equal(source.match(/persist-credentials: false/gu)?.length, checkouts, file);
+  }
 });
 
 test("scans executable imports without matching generated source text", () => {
@@ -682,28 +602,4 @@ function workflowRunCommands(section) {
     commands.push(block.join("\n"));
   }
   return commands;
-}
-
-function workflowMatrixEntries(section) {
-  const matrix = section.match(/      matrix:\n        include:\n([\s\S]*?)    steps:/u)?.[1];
-  assert.ok(matrix, "workflow matrix is missing");
-  return matrix.split(/(?=^          - cell:)/mu).filter((entry) => entry.trim().length > 0);
-}
-
-function workflowMatrixField(entry, field) {
-  const value = entry.match(new RegExp(`^\\s+(?:-\\s+)?${field}: (.+)$`, "mu"))?.[1];
-  assert.equal(typeof value, "string", `matrix field is missing: ${field}`);
-  return value;
-}
-
-function workflowOptionalMatrixField(entry, field) {
-  return entry.match(new RegExp(`^\\s+(?:-\\s+)?${field}: (.+)$`, "mu"))?.[1];
-}
-
-function workflowNativeMatrixEntry(entry) {
-  return {
-    cell: workflowMatrixField(entry, "cell"),
-    target: workflowMatrixField(entry, "target"),
-    libc: workflowOptionalMatrixField(entry, "libc") ?? null,
-  };
 }
