@@ -78,7 +78,7 @@ function Export(props: { block: string; clipboard?: Clipboard | undefined }): Re
   };
   return (
     <Section title="Tailwind v4 export">
-      <div className="flex flex-row gap-2 mb-1">
+      <div className="flex flex-row items-center gap-2 mb-1">
         <TooltipTrigger>
           <Button onPress={copy} aria-label="Copy @theme">
             <IconLabel icon={ICON.copy} label="Copy @theme" />
