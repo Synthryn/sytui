@@ -119,6 +119,9 @@ interface Part {
   readonly wraps: readonly Wrap[];
 }
 
+// Each style is one element level of the adapter's depth limit; deeper ones repeat a style anyway.
+const MAX_STYLE_WRAPS = 3;
+
 // `min-w-0`: a flex item never shrinks below its longest word, so without it a word wider than
 // the line (a long code span, with `break-words` below) overflows instead of breaking.
 const WORD = "flex flex-row min-w-0";
@@ -201,11 +204,13 @@ function flatten(
         return link(node, 0, options, [child], first ? undefined : -1);
       };
       flatten(node.children, [...wraps, wrap], options, pressed, out);
-    } else if (style !== null) {
+    } else if (style !== null && wraps.length < MAX_STYLE_WRAPS) {
       const [tag, className] = style;
       const wrap: Wrap = (child) =>
         createElement(tag, { className, "data-markdown": node.kind }, child);
       flatten(node.children, [...wraps, wrap], options, pressed, out);
+    } else if (style !== null) {
+      flatten(node.children, wraps, options, pressed, out);
     } else {
       // A block node cannot occur inside inline content; its text still shows.
       out.push({

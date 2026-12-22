@@ -1,4 +1,4 @@
-import { createElement, type ReactElement, type ReactNode } from "react";
+import { Fragment, createElement, type ReactElement, type ReactNode } from "react";
 import { CodeBlock, type CodeBlockProps } from "../code-block/index.ts";
 import type { MarkdownNode } from "../../jsx/index.ts";
 import { graphemeMetrics } from "../../controllers/text-input-graphemes.ts";
@@ -142,12 +142,49 @@ function markerCells(list: MarkdownNode, depth: number, markers: MarkdownMarkers
   );
 }
 
+// The adapter limits element depth from the app root; past this, quotes and lists draw flat.
+const MAX_NEST_LEVELS = 12;
+const QUOTE_LEVELS = 1;
+/** `ul`, `li` and the item body. */
+const LIST_LEVELS = 3;
+
+/** A list past the nesting limit: each item's marker leads its first line, nothing is wrapped. */
+function flatList(
+  node: MarkdownNode,
+  key: number,
+  depth: number,
+  levels: number,
+  options: MarkdownRenderOptions,
+): ReactElement {
+  const items = node.children.flatMap((item, index) => {
+    const [head, ...tail] = item.children;
+    const lead = head?.kind === "paragraph" ? head : null;
+    const text = `${marker(node, item, index, depth, options.markers)} `;
+    const line = createElement(
+      "p",
+      { key: `${String(index)}-line`, className: options.classes.paragraph },
+      ...inline(
+        [{ ...node, kind: "text", text, children: [] }, ...(lead?.children ?? [])],
+        options,
+      ),
+    );
+    const rest = lead === null ? item.children : tail;
+    return [
+      line,
+      createElement(Fragment, { key: index }, ...blocks(rest, options, depth + 1, levels)),
+    ];
+  });
+  return createElement(Fragment, { key }, ...items);
+}
+
 function listElement(
   node: MarkdownNode,
   key: number,
   depth: number,
+  levels: number,
   options: MarkdownRenderOptions,
 ): ReactElement {
+  if (levels + LIST_LEVELS > MAX_NEST_LEVELS) return flatList(node, key, depth, levels, options);
   const { classes } = options;
   // One marker column per list, as wide as its widest marker with the markers against the body:
   // proportional digits differ in width, so without it the bodies of items 9 and 10 start apart.
@@ -172,7 +209,7 @@ function listElement(
       createElement(
         "div",
         { key: "body", className: classes.itemBody },
-        ...blocks(item.children, options, depth + 1),
+        ...blocks(item.children, options, depth + 1, levels + LIST_LEVELS),
       ),
     ),
   );
@@ -192,10 +229,22 @@ function blockQuoteElement(
   node: MarkdownNode,
   key: number,
   depth: number,
+  levels: number,
   options: MarkdownRenderOptions,
 ): ReactElement {
   const { classes } = options;
   const alert = node.info;
+  const flat = levels + QUOTE_LEVELS > MAX_NEST_LEVELS;
+  const title =
+    alert === ""
+      ? null
+      : createElement(
+          "span",
+          { key: "title", className: classes.alertTitle },
+          options.alertTitle(alert),
+        );
+  const body = blocks(node.children, options, depth, flat ? levels : levels + QUOTE_LEVELS);
+  if (flat) return createElement(Fragment, { key }, title, ...body);
   return createElement(
     "div",
     {
@@ -204,14 +253,8 @@ function blockQuoteElement(
       "data-markdown": "blockQuote",
       ...(alert === "" ? {} : { "data-alert": alert }),
     },
-    alert === ""
-      ? null
-      : createElement(
-          "span",
-          { key: "title", className: classes.alertTitle },
-          options.alertTitle(alert),
-        ),
-    ...blocks(node.children, options, depth),
+    title,
+    ...body,
   );
 }
 
@@ -219,6 +262,7 @@ function block(
   node: MarkdownNode,
   key: number,
   depth: number,
+  levels: number,
   options: MarkdownRenderOptions,
 ): ReactElement {
   const { classes } = options;
@@ -235,7 +279,7 @@ function block(
         ...inline(node.children, options),
       );
     case "blockQuote":
-      return blockQuoteElement(node, key, depth, options);
+      return blockQuoteElement(node, key, depth, levels, options);
     case "codeBlock":
       return createElement(CodeBlock, {
         ...options.codeBlock,
@@ -245,7 +289,7 @@ function block(
         className: joined(options.codeBlock.className, classes.codeBlock),
       });
     case "list":
-      return listElement(node, key, depth, options);
+      return listElement(node, key, depth, levels, options);
     case "thematicBreak":
       return createElement("hr", {
         key,
@@ -283,16 +327,20 @@ export function renderBlock(
   key: number,
   options: MarkdownRenderOptions,
 ): ReactElement {
-  return block(node, key, 0, options);
+  return block(node, key, 0, 0, options);
 }
 
-/** The blocks of a document as elements; `depth` is the list nesting that picks a bullet. */
+/**
+ * The blocks of a document as elements; `depth` is the list nesting that picks a bullet and
+ * `levels` the element levels the enclosing quotes and lists take.
+ */
 function blocks(
   nodes: readonly MarkdownNode[],
   options: MarkdownRenderOptions,
   depth: number,
+  levels: number,
 ): ReactElement[] {
-  return nodes.map((node, index) => block(node, index, depth, options));
+  return nodes.map((node, index) => block(node, index, depth, levels, options));
 }
 
 /** The text of blocks as drawn: no markup characters, list markers and table rows kept. */
