@@ -37,6 +37,9 @@ interface Mounted {
 
 let mounted: Mounted | null = null;
 let sentinels = 0;
+/** Terminal reads that carried scripted input, and how many of them a `routed` command has seen. */
+let reads = 0;
+let readsSeen = 0;
 
 function sceneElement(scene: Scene): ReactElement {
   if (scene.motion) return motionScene(scene.classes);
@@ -95,6 +98,17 @@ async function mount(scene: Scene, environment: Environment | null): Promise<Mou
         if (event.key !== SENTINEL_KEY) return false;
         sentinels += 1;
         return true;
+      },
+    },
+    advanced: {
+      onRead: ({ events }) => {
+        const scripted = events.some(
+          (event) =>
+            event.type === "mouse" ||
+            event.type === "text" ||
+            (event.type === "key" && event.key !== SENTINEL_KEY),
+        );
+        if (scripted) reads += 1;
       },
     },
     actions: assembly.actionRegistry,
@@ -167,6 +181,11 @@ async function execute(command: Readonly<Record<string, unknown>>): Promise<void
     const { app, show } = active();
     show(sceneOf(command));
     await present(app);
+  } else if (command.op === "routed") {
+    // A key read before the input's focus move is committed is refused: present the move first.
+    await until(() => reads > readsSeen, "the scripted input");
+    readsSeen = reads;
+    await present(active().app);
   } else if (command.op === "input") {
     // The peer counts the sentinels it typed: one may arrive before or after this command.
     const expected = command.sentinels;
