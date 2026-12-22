@@ -52,6 +52,19 @@ function runPackageBuild({ pnpm, root, directory, script }) {
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
 
+function realPathInPackage(packageRoot, path, label) {
+  let realPath;
+  try {
+    realPath = realpathSync(path);
+  } catch (error) {
+    throw new Error(`${label} cannot be resolved: ${path}`, { cause: error });
+  }
+  if (realPath !== packageRoot && !realPath.startsWith(`${packageRoot}${sep}`)) {
+    throw new Error(`${label} is outside its package: ${path}`);
+  }
+  return realPath;
+}
+
 function cleanTypeScriptOutput({ directory, name }) {
   const outputDirectory = join(directory, "dist");
   let outputMetadata;
@@ -67,22 +80,12 @@ function cleanTypeScriptOutput({ directory, name }) {
     throw new Error(`package output directory must be a real directory: ${outputDirectory}`);
   }
 
-  let packageRoot;
-  let realOutputDirectory;
-  try {
-    packageRoot = realpathSync(directory);
-    realOutputDirectory = realpathSync(outputDirectory);
-  } catch (error) {
-    throw new Error(`package output directory cannot be resolved: ${outputDirectory}`, {
-      cause: error,
-    });
-  }
-  if (
-    realOutputDirectory !== packageRoot &&
-    !realOutputDirectory.startsWith(`${packageRoot}${sep}`)
-  ) {
-    throw new Error(`package output directory is outside its package: ${outputDirectory}`);
-  }
+  const packageRoot = realpathSync(directory);
+  const realOutputDirectory = realPathInPackage(
+    packageRoot,
+    outputDirectory,
+    "package output directory",
+  );
 
   if (name !== "@synthryn/sytui") {
     rmSync(realOutputDirectory, { force: true, recursive: true });
@@ -96,20 +99,7 @@ function cleanTypeScriptOutput({ directory, name }) {
       if (entry.isSymbolicLink() || !entry.isDirectory()) {
         throw new Error(`package native output must be a real directory: ${entryPath}`);
       }
-      let realNativeDirectory;
-      try {
-        realNativeDirectory = realpathSync(entryPath);
-      } catch (error) {
-        throw new Error(`package native output cannot be resolved: ${entryPath}`, {
-          cause: error,
-        });
-      }
-      if (
-        realNativeDirectory !== packageRoot &&
-        !realNativeDirectory.startsWith(`${packageRoot}${sep}`)
-      ) {
-        throw new Error(`package native output is outside its package: ${entryPath}`);
-      }
+      realPathInPackage(packageRoot, entryPath, "package native output");
       continue;
     }
     if (entry.isSymbolicLink()) {
@@ -119,18 +109,8 @@ function cleanTypeScriptOutput({ directory, name }) {
       throw new Error(`package output entry is not a file or directory: ${entryPath}`);
     }
     if (entry.isDirectory()) {
-      let realEntryPath;
-      try {
-        realEntryPath = realpathSync(entryPath);
-      } catch (error) {
-        throw new Error(`package output entry cannot be resolved: ${entryPath}`, {
-          cause: error,
-        });
-      }
-      if (realEntryPath !== packageRoot && !realEntryPath.startsWith(`${packageRoot}${sep}`)) {
-        throw new Error(`package output entry is outside its package: ${entryPath}`);
-      }
-      removals.push({ path: realEntryPath, recursive: true });
+      const path = realPathInPackage(packageRoot, entryPath, "package output entry");
+      removals.push({ path, recursive: true });
       continue;
     }
     removals.push({ path: entryPath, recursive: false });
@@ -162,22 +142,21 @@ export function buildPackages({
   const plan = Object.freeze(
     [...packages.values()].map((packageInfo) => {
       const { name } = packageInfo;
-      const packageScript = script;
-      const command = packageInfo.scripts?.[packageScript];
+      const command = packageInfo.scripts[script];
       if (typeof command !== "string" || command.trim().length === 0) {
-        throw new Error(`package ${name} has an invalid script ${packageScript}`);
+        throw new Error(`package ${name} has an invalid script ${script}`);
       }
       return Object.freeze({
         pnpm,
         root,
         directory: packageInfo.directory,
         name,
-        script: packageScript,
+        script,
         command,
       });
     }),
   );
-  // Admission rejects by throwing; synchronous return values are ignored.
+  // Admission rejects by throwing; a promise would let cleanup run before the verdict.
   const admission = admit(plan);
   if (
     admission !== null &&
@@ -201,13 +180,13 @@ export function buildPackages({
   process.stdout.write("build: all packages complete\n");
 }
 
-/** Fingerprints inputs before the build and records outputs after it, so edits during a build fail. */
+// Inputs are fingerprinted before the build and compared after it, so edits during a build fail.
 export function buildAndRecordPackages({
   root = ROOT,
   execute = runPackageBuild,
   stage = stageNativePackages,
 } = {}) {
-  // The notice copies are build inputs: make them before fingerprinting, or a fresh checkout's first build changes its own inputs.
+  // Notice copies are build inputs: without them first, a fresh checkout's build changes its inputs.
   syncPackageNotices(root);
   const preparedInputs = capturePreparedInputs(root);
   buildPackages({ root, execute });

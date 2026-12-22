@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * `pnpm run check:perf`: PTY scenarios and the frame bench against the plan's performance budgets
+ * `pnpm run check:perf`: PTY scenarios and the frame bench against the performance budgets
  * (`scripts/bench/budgets.json`) and the committed frame-bench baseline (`scripts/bench/baseline.json`).
  *
  *   node scripts/bench/check-budgets.mjs [--runs N] [--build] [--only SCENARIO] [--skip-frame-bench] [--write-baseline] [--quick] [--warm]
@@ -57,7 +57,7 @@ function isStale(output) {
 const isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 const isPositive = (value) => typeof value === "number" && Number.isFinite(value) && value > 0;
 
-/** Validates the budgets file; returns it or throws a message naming the bad entry. */
+/** Returns the validated budgets or throws a message naming the bad entry. */
 export function parseBudgets(text) {
   const config = JSON.parse(text);
   if (!isRecord(config) || !isRecord(config.scenarios) || !Array.isArray(config.budgets))

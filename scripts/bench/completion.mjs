@@ -10,7 +10,7 @@
 // sessions with alternating order, so slow host drift lands on both sides:
 //   disarmed  completion receipts never enabled (the production default)
 //   armed     enableCompletionReceipts() before the scene is built
-//   baseline  optional artifact built from the pre-receipt commit, never armed
+//   baseline  optional artifact built without completion receipts, never armed
 // The machine is shared, so every sample records process CPU time (all threads,
 // so the Rust worker is included) beside wall time, and the report carries the
 // load average at start and end. Node-side submit/wait/drain shares come from
@@ -315,7 +315,7 @@ function assertSameOutput(reference, other, label) {
   }
 }
 
-export function runCampaign({ artifact, baseline, encode, options, load = os.loadavg }) {
+function runCampaign({ artifact, baseline, encode, options }) {
   const require = createRequire(import.meta.url);
   const bindings = {
     disarmed: require(resolve(artifact)),
@@ -323,7 +323,7 @@ export function runCampaign({ artifact, baseline, encode, options, load = os.loa
   };
   if (baseline !== undefined) bindings.baseline = require(resolve(baseline));
   const modes = Object.keys(bindings);
-  const report = { loadAverageStart: load(), sizes: {} };
+  const report = { loadAverageStart: os.loadavg(), sizes: {} };
   for (const size of options.sizes) {
     const runs = [];
     for (let repeat = 0; repeat < options.repeats; repeat += 1) {
@@ -359,7 +359,7 @@ export function runCampaign({ artifact, baseline, encode, options, load = os.loa
             },
     };
   }
-  report.loadAverageEnd = load();
+  report.loadAverageEnd = os.loadavg();
   report.gate = gate(report, baseline !== undefined);
   return report;
 }

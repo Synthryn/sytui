@@ -108,6 +108,10 @@ export function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+export function attestationTarget(cell) {
+  return { triple: cell.target, platform: cell.os, arch: cell.arch, libc: cell.libc ?? null };
+}
+
 export function assertExactKeys(value, expected, label) {
   if (!isRecord(value)) throw new Error(`release native aggregate ${label} is malformed`);
   const actual = Object.keys(value).toSorted((left, right) => left.localeCompare(right));

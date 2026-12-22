@@ -218,20 +218,11 @@ function formatGenerated(...paths) {
     dirname(resolve(repositoryRoot, "node_modules/oxfmt/package.json")),
     formatterBin,
   );
-  const formatterPaths = paths;
-  if (formatterPaths.length > 0) {
-    execFileSync(
-      process.execPath,
-      [
-        formatterCli,
-        "--config",
-        resolve(repositoryRoot, ".oxfmtrc.json"),
-        "--write",
-        ...formatterPaths,
-      ],
-      { cwd: repositoryRoot, stdio: "inherit" },
-    );
-  }
+  execFileSync(
+    process.execPath,
+    [formatterCli, "--config", resolve(repositoryRoot, ".oxfmtrc.json"), "--write", ...paths],
+    { cwd: repositoryRoot, stdio: "inherit" },
+  );
 }
 
 function assertFresh(generatedPath, checkedPath, label) {

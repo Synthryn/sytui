@@ -10,7 +10,6 @@
  * against the previous frame. Exits 1 when a gesture's offsets reverse against its direction or a
  * frame is written after the limit was reached.
  */
-// The patterns match terminal control sequences on purpose.
 /* oxlint-disable no-control-regex -- the probes match raw terminal escape sequences */
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -24,8 +23,7 @@ const PAGE = { column: 90, row: 25, left: 42, right: 166 };
 const SIDEBAR = { column: 8, row: 25, left: 1, right: 28 };
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** The text grid of a Kitty-route frame stream: cursor moves, erase display and printed text. */
-export function createScreen(cols, rows) {
+function createScreen(cols, rows) {
   const grid = Array.from({ length: rows }, () => Array.from({ length: cols }, () => " "));
   let row = 0;
   let column = 0;
@@ -37,13 +35,12 @@ export function createScreen(cols, rows) {
   const csi = (prefix, params, final, onFrame) => {
     const values = params.split(";").map((value) => (value === "" ? 0 : Number(value)));
     if (final === "H")
-      [row, column] = [Math.max(1, values[0] ?? 1) - 1, Math.max(1, values[1] ?? 1) - 1];
-    else if (final === "C") column += Math.max(1, values[0] ?? 1);
+      [row, column] = [Math.max(1, values[0]) - 1, Math.max(1, values[1] ?? 1) - 1];
+    else if (final === "C") column += Math.max(1, values[0]);
     else if (final === "J") for (const line of grid) line.fill(" ");
     else if (final === "l" && prefix === "?" && values.includes(2026)) onFrame();
   };
   return {
-    /** Replays `text`; `onFrame` runs at the end of each synchronized update. */
     feed(text, onFrame) {
       const data = pending + text;
       // Keep an unfinished escape sequence for the next chunk.
@@ -89,7 +86,7 @@ function once(lines) {
 }
 
 /** Rows the content moved up between two frames, voted by the lines that occur once in both. */
-export function shiftBetween(before, after) {
+function shiftBetween(before, after) {
   const from = once(before);
   const votes = new Map();
   for (const [line, row] of once(after)) {
@@ -109,7 +106,7 @@ const wheel = (button, at) => `\x1b[<${button};${at.column};${at.row}M`;
 const UP = 64;
 const DOWN = 65;
 
-/** Deterministic noise so two runs send the same gesture. */
+// Seeded, so two runs send the same gesture.
 function random(seed) {
   let state = seed;
   return () => {
@@ -119,24 +116,15 @@ function random(seed) {
 }
 
 /**
- * A macOS-like fling: reports of `button` start `firstGapMs` apart and thin out to `lastGapMs`
- * while momentum decays. `noise` mixes in horizontal reports (66/67) and, with `reverse`, single
- * opposite-direction reports, as a finger leaving the pad produces.
+ * A macOS-like fling: reports start `firstGapMs` apart and thin out to 40 ms as momentum decays.
+ * `noise` and `reverse` are the rates of horizontal (66/67) and opposite-direction reports, as a
+ * finger leaving the pad produces.
  */
-export function momentum({
-  button,
-  at,
-  count,
-  firstGapMs = 8,
-  lastGapMs = 40,
-  noise = 0,
-  reverse = 0,
-  seed = 7,
-}) {
-  const next = random(seed);
+function momentum({ button, at, count, firstGapMs = 8, noise = 0, reverse = 0 }) {
+  const next = random(7);
   const events = [];
   for (let index = 0; index < count; index += 1) {
-    const gapMs = firstGapMs + (lastGapMs - firstGapMs) * (index / Math.max(1, count - 1)) ** 2;
+    const gapMs = firstGapMs + (40 - firstGapMs) * (index / Math.max(1, count - 1)) ** 2;
     events.push({ send: wheel(button, at), gapMs });
     const roll = next();
     if (roll < noise) events.push({ send: wheel(roll < noise / 2 ? 66 : 67, at), gapMs: 1 });
@@ -225,11 +213,10 @@ async function gesture(session, { label, events, direction, region = "page" }) {
   let offset = 0;
   let previous = before;
   for (const frame of frames) {
-    const shift =
-      frame.screen === null ? null : shiftBetween(previous[region], frame.screen[region]);
+    const shift = shiftBetween(previous[region], frame.screen[region]);
     offset = shift === null ? Number.NaN : offset + shift;
     offsets.push(offset);
-    previous = frame.screen ?? previous;
+    previous = frame.screen;
   }
   const reversals = offsets.filter(
     (value, index) => (value - (offsets[index - 1] ?? 0)) * direction < 0,

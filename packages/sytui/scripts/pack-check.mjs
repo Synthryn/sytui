@@ -21,6 +21,7 @@ import {
   assertPackedEntryMetadata,
   assertNativePackageProvenance,
   publicExportSubpaths,
+  readPackedMetadata,
 } from "./pack-smoke-support.mjs";
 import { assertPackedNativeProvenance } from "./pack-native-extraction.mjs";
 import {
@@ -114,7 +115,6 @@ function hostUsesGlibc() {
   return process.report?.getReport().header.glibcVersionRuntime !== undefined;
 }
 
-/** A staged per-platform native package that npm installs on this host (os, cpu and libc match). */
 function nativePackageInstallsHere({ directory, manifest }) {
   const libc = hostUsesGlibc() ? "glibc" : "musl";
   return (
@@ -152,19 +152,6 @@ function packageClosure(target, entries) {
 
   visit(target.manifest.name);
   return order;
-}
-
-function packedMetadata(tarball, name, environment) {
-  const output = runCommand(TAR_COMMAND, ["-xOf", tarball, "package/package.json"], {
-    cwd: REPOSITORY_ROOT,
-    env: environment,
-    label: `reading packed metadata for ${name}`,
-  });
-  try {
-    return JSON.parse(output);
-  } catch (error) {
-    throw new Error(`packed ${name} metadata is not valid JSON`, { cause: error });
-  }
 }
 
 function packedNativeAvailableFiles(tarball, environment) {
@@ -260,7 +247,7 @@ export function assertPackedLegalAssets(name, tarball, environment) {
 }
 
 function assertPackedNativePackage(name, files, tarball, environment) {
-  const manifest = packedMetadata(tarball, name, environment);
+  const manifest = readPackedMetadata(tarball, name, environment, runCommand);
   const cell = name.replace(NATIVE_PACKAGE_PATTERN, "");
   const config = JSON.parse(
     runCommand(TAR_COMMAND, ["-xOf", tarball, "package/native-artifacts.json"], {
@@ -351,7 +338,7 @@ export function assertPackedArchive(
   if ([...files].some((file) => /(?:^|\/)native-test/u.test(file))) {
     throw new Error(`packed ${name} includes the private native test helper`);
   }
-  const manifest = packedMetadata(tarball, name, environment);
+  const manifest = readPackedMetadata(tarball, name, environment, runCommand);
   assertPackedEntryMetadata(name, sourceManifest, manifest);
   assertPackedExportTargets(name, manifest, files);
   assertPackedLegalAssets(name, tarball, environment);
@@ -748,7 +735,7 @@ export function runPackCheck(packageDirectory, { requireAggregate = false } = {}
         });
       }
       tarballs.set(name, tarball);
-      packedManifests.set(name, packedMetadata(tarball, name, environment));
+      packedManifests.set(name, readPackedMetadata(tarball, name, environment, runCommand));
     }
     // The consumer installs offline from packed tarballs only: the pinned third-party packages
     // come from this checkout's node_modules, never from a registry.
@@ -785,7 +772,7 @@ export function runPackCheck(packageDirectory, { requireAggregate = false } = {}
     );
     const consumerEnvironment = {
       ...installEnvironment,
-      // The packed consumer must not inherit the coordinator's terminal hints:
+      // The packed consumer must not inherit this shell's terminal hints:
       // COLORTERM adds an unsupported field to the closed platform witness and
       // NO_COLOR changes the style witness used by this explicit TTY fixture.
       COLORTERM: "",
@@ -804,16 +791,12 @@ export function runPackCheck(packageDirectory, { requireAggregate = false } = {}
   }
 }
 
-export function runAggregateCandidateCheck() {
-  return runPackCheck(PACKAGE_ROOT, { requireAggregate: true });
-}
-
 const invokedPath =
   process.argv[1] === undefined ? undefined : pathToFileURL(resolve(process.argv[1])).href;
 if (invokedPath === import.meta.url) {
   try {
     if (process.argv.includes("--aggregate-candidate")) {
-      runAggregateCandidateCheck();
+      runPackCheck(PACKAGE_ROOT, { requireAggregate: true });
     } else {
       runPackCheck(process.argv[2]);
     }

@@ -1,30 +1,14 @@
 import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { assertReleaseSpecContracts } from "./release-contract.mjs";
-import { assertReleaseContract, createReleaseEnvironment } from "./release-check.mjs";
+import { assertReleaseContract } from "./release-check.mjs";
 import { editFixtureLockfile, writeMinimalReleaseFixture } from "./release-check-fixture.mjs";
+import { withRustExecution } from "./release-check-test-support.mjs";
 import { assertReleaseScriptComposition } from "./release-package-contract.mjs";
 import { canonicalJson } from "../lib/canonical-json.mjs";
-
-function withRustExecution(fixture, callback) {
-  const temporaryRoot = mkdtempSync(join(tmpdir(), "sytui-release-contract-rust-"));
-  try {
-    const execution = createReleaseEnvironment({ HOME: join(fixture, "home") }, fixture, {
-      temporaryRoot,
-    });
-    try {
-      return callback(execution);
-    } finally {
-      execution.cleanup();
-    }
-  } finally {
-    rmSync(temporaryRoot, { force: true, recursive: true });
-  }
-}
 
 function metadata(fixture) {
   return JSON.parse(readFileSync(join(fixture, "packages/sytui/release-metadata.json"), "utf8"));
@@ -68,10 +52,6 @@ function rehashPropertyOrderArtifact(artifact) {
   };
 }
 
-function findMarginEntry(entries) {
-  return entries.find((entry) => entry.root === "m" && entry.pattern);
-}
-
 function releaseWorkspaceEntries(root) {
   const directories = [
     ...readdirSync(join(root, "packages"), { withFileTypes: true })
@@ -93,13 +73,9 @@ void test("keeps checkout bootstrap regressions in the canonical root test chain
   const withoutBootstrap = original.replace(" scripts/build/checkout-bootstrap.test.mjs", "");
   assert.notEqual(withoutBootstrap, original);
   rootManifest.scripts["test:release"] = withoutBootstrap;
-  try {
-    assert.throws(() => assertReleaseScriptComposition(rootManifest, workspaceEntries), {
-      message: "release root script test:release is not the canonical validator",
-    });
-  } finally {
-    rootManifest.scripts["test:release"] = original;
-  }
+  assert.throws(() => assertReleaseScriptComposition(rootManifest, workspaceEntries), {
+    message: "release root script test:release is not the canonical validator",
+  });
 });
 
 void test("keeps scheduler and benchmark regressions in the canonical release script", () => {
@@ -165,13 +141,9 @@ void test("keeps the native import-cycle test in the canonical release script", 
   const withoutCycle = original.replace("test/host/native-import-cycle.test.mjs ", "");
   assert.notEqual(withoutCycle, original);
   facade.manifest.scripts["test:unit"] = withoutCycle;
-  try {
-    assert.throws(() => assertReleaseScriptComposition(rootManifest, workspaceEntries), {
-      message: "release @synthryn/sytui script test:unit is not the canonical validator",
-    });
-  } finally {
-    facade.manifest.scripts["test:unit"] = original;
-  }
+  assert.throws(() => assertReleaseScriptComposition(rootManifest, workspaceEntries), {
+    message: "release @synthryn/sytui script test:unit is not the canonical validator",
+  });
 });
 
 void test("accepts canonical spec release contracts", () => {
@@ -211,7 +183,7 @@ void test("rejects a rehashed Tailwind property-order revision", () => {
   try {
     const path = join(fixture, "spec/tailwind-property-order.json");
     const artifact = JSON.parse(readFileSync(path, "utf8"));
-    const margin = findMarginEntry(artifact.entries);
+    const margin = artifact.entries.find((entry) => entry.root === "m" && entry.pattern);
     assert.ok(margin);
     margin.unsupportedReason = "forged reason";
     const mutated = rehashPropertyOrderArtifact(artifact);
@@ -422,7 +394,7 @@ void test("rejects every manifest alias beside the single current manifest", () 
   });
 
   const cases = manifestAliasCases();
-  assert.notEqual(cases.length, 0);
+  assert.ok(cases.length > 0);
   for (const testCase of cases) {
     const fixture = writeMinimalReleaseFixture();
     try {
@@ -624,9 +596,9 @@ void test("binds the private package set to its channel and lockfile", () => {
       label: "channel version",
       mutate: (fixture) => {
         const path = join(fixture, "packages/sytui/release-metadata.json");
-        const metadataValueValue = JSON.parse(readFileSync(path, "utf8"));
-        metadataValueValue.channels[metadataValueValue.currentChannel].version = "0.0.1";
-        writeFileSync(path, `${JSON.stringify(metadataValueValue)}\n`);
+        const releaseMetadata = JSON.parse(readFileSync(path, "utf8"));
+        releaseMetadata.channels[releaseMetadata.currentChannel].version = "0.0.1";
+        writeFileSync(path, `${JSON.stringify(releaseMetadata)}\n`);
       },
       expected: /package set version does not match current channel/u,
     },
@@ -658,31 +630,19 @@ void test("binds the private package set to its channel and lockfile", () => {
 });
 
 void test("requires the exact native engine key set", () => {
-  const cases = [
-    {
-      label: "native extra engine",
-      directory: "packages/sytui",
-      mutate: (engines) => {
-        engines.deno = ">=2";
-      },
-    },
-  ];
-  for (const testCase of cases) {
-    const fixture = writeMinimalReleaseFixture();
-    try {
-      const path = join(fixture, testCase.directory, "package.json");
-      const manifest = JSON.parse(readFileSync(path, "utf8"));
-      testCase.mutate(manifest.engines);
-      writeFileSync(path, `${JSON.stringify(manifest)}\n`);
-      withRustExecution(fixture, (execution) => {
-        assert.throws(
-          () => assertReleaseContract(fixture, { rustExecution: execution }),
-          /non-canonical engine set/u,
-          testCase.label,
-        );
-      });
-    } finally {
-      rmSync(fixture, { force: true, recursive: true });
-    }
+  const fixture = writeMinimalReleaseFixture();
+  try {
+    const path = join(fixture, "packages/sytui/package.json");
+    const manifest = JSON.parse(readFileSync(path, "utf8"));
+    manifest.engines.deno = ">=2";
+    writeFileSync(path, `${JSON.stringify(manifest)}\n`);
+    withRustExecution(fixture, (execution) => {
+      assert.throws(
+        () => assertReleaseContract(fixture, { rustExecution: execution }),
+        /non-canonical engine set/u,
+      );
+    });
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
   }
 });

@@ -6,7 +6,6 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const SOURCE_REVISION_PATTERN = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
-const SOURCE_OBJECT_PATTERN = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u;
 const GENERATED_OUTPUT_PATHS = Object.freeze([
   "node_modules/",
   "target/",
@@ -104,8 +103,7 @@ function trustedGitExecutable() {
   throw new Error("release trusted Git executable is missing");
 }
 
-function readGit(args, root, label, { allowMissing = false, executable } = {}) {
-  const git = executable ?? trustedGitExecutable();
+function readGit(args, root, label, { allowMissing = false, executable: git }) {
   if (!isAbsolute(git)) {
     throw new Error(`release ${label} requires an absolute Git executable`);
   }
@@ -148,10 +146,6 @@ function generatedOutputPath(path) {
   });
 }
 
-function privateLocalPath(path) {
-  return PRIVATE_LOCAL_PATHS.includes(path);
-}
-
 function releaseTreeEntries(output) {
   const entries = [];
   for (const record of output.split("\0")) {
@@ -182,7 +176,7 @@ function gitBlobDigest(contents, objectFormat) {
   return hash.digest("hex");
 }
 
-function trackedWorktreeMismatches(root, revision, entries, executable) {
+function trackedWorktreeMismatches(root, revision, tree, executable) {
   const objectFormat = readGit(
     ["rev-parse", "--show-object-format"],
     root,
@@ -193,17 +187,10 @@ function trackedWorktreeMismatches(root, revision, entries, executable) {
     throw new Error("release source object format is unsupported");
   }
   const objectLength = objectFormat === "sha256" ? 64 : 40;
-  const tree =
-    entries ??
-    releaseTreeEntries(
-      readGit(["ls-tree", "--full-tree", "-r", "-z", revision], root, "source tree entries", {
-        executable,
-      }),
-    );
   const repositoryRoot = resolve(root);
   const mismatches = [];
   for (const entry of tree) {
-    if (!SOURCE_OBJECT_PATTERN.test(entry.object) || entry.object.length !== objectLength) {
+    if (!SOURCE_REVISION_PATTERN.test(entry.object) || entry.object.length !== objectLength) {
       throw new Error("release source tree contains an invalid object id");
     }
     const path = resolve(repositoryRoot, entry.path);
@@ -359,7 +346,7 @@ export function assertCleanReleaseSource(root = ROOT, expected) {
   const dirty = releaseStatusEntries(output).filter(
     ({ status, path }) =>
       !(
-        (generatedOutputPath(path) || privateLocalPath(path)) &&
+        (generatedOutputPath(path) || PRIVATE_LOCAL_PATHS.includes(path)) &&
         !trackedPaths.has(path) &&
         (status === "??" || status === "!!")
       ),

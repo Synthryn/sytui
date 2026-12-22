@@ -49,14 +49,10 @@ function assertPrerequisites(root) {
     throw new Error(`checkout bootstrap package manifest is missing: ${manifest}`);
 }
 
-function runCommand(
-  command,
-  args,
-  { cwd, environment = { ...process.env, COREPACK_ENABLE_STRICT: "0" }, label },
-) {
+function runCommand(command, args, { cwd, label }) {
   const result = spawnSync(command, args, {
     cwd,
-    env: environment,
+    env: { ...process.env, COREPACK_ENABLE_STRICT: "0" },
     encoding: "utf8",
     shell: command === "pnpm.cmd",
     stdio: "inherit",
@@ -101,16 +97,12 @@ export function parseArguments(argumentsList = process.argv.slice(2)) {
   return Object.freeze({ appDirectory: args[0] });
 }
 
-export function resolveCheckoutNpmInvocation(options = {}) {
-  return resolveNpmInvocation(options);
-}
-
 export function runCheckoutBootstrap({
   root = ROOT,
   appDirectory = join(process.cwd(), DEFAULT_APP_DIRECTORY),
   node = process.execPath,
   nodeVersion = process.versions.node,
-  npm = resolveCheckoutNpmInvocation({ execPath: node }),
+  npm = resolveNpmInvocation({ execPath: node }),
   execute = runCommand,
   makeTemporaryDirectory = () => mkdtempSync(join(tmpdir(), "sytui-bootstrap-")),
 } = {}) {
@@ -177,9 +169,7 @@ if (invokedPath === import.meta.url) {
     if (options.help === true) {
       process.stdout.write(HELP);
     } else {
-      const appRoot = runCheckoutBootstrap({
-        appDirectory: options.appDirectory ?? join(process.cwd(), DEFAULT_APP_DIRECTORY),
-      });
+      const appRoot = runCheckoutBootstrap({ appDirectory: options.appDirectory });
       process.stdout.write(`sytui: checkout bootstrap passed (${appRoot})\n`);
     }
   } catch (error) {

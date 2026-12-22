@@ -34,12 +34,10 @@ if (!serial.endsWith(` && ${preparedTests}`)) {
   throw new Error("CI requires the canonical check gate to end with prepared tests and pack");
 }
 run("bash", ["-euc", `${serial.slice(0, -preparedTests.length)}pnpm run test:prepared:unit`]);
-// These contracts run once per runtime with memory delegation on homelab-isolation.
-// The Alpha pack list (root `pack` script) already omits the Beta-deferred extension packages.
-const isolationConsumers = new Set(["@synthryn/sytui"]);
+// `@synthryn/sytui` is pack-checked by the runtime jobs, which have cgroup memory delegation.
 const selected = [...scripts.pack.matchAll(/--filter=(\S+)/gu)]
   .map((match) => match[1])
-  .filter((name) => !isolationConsumers.has(name));
+  .filter((name) => name !== "@synthryn/sytui");
 const result = spawnSync(
   "pnpm",
   [...selected.map((workspace) => `--filter=${workspace}`), "run", "--if-present", "pack:check"],

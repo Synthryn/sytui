@@ -15,9 +15,18 @@ import { runFixtureGit, writeMinimalReleaseFixture } from "./release-check-fixtu
 import { writeAggregateCandidate } from "./release-check-fixture-aggregate.mjs";
 
 const ROOT = resolve(import.meta.dirname, "../..");
+const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
 
-function tarCommand() {
-  return process.platform === "win32" ? "tar.exe" : "tar";
+function removeFixture(fixture) {
+  rmSync(fixture, { force: true, recursive: true, maxRetries: 5, retryDelay: 100 });
+}
+
+function packStaging(staging, tarball) {
+  const packed = spawnSync(TAR_COMMAND, ["-czf", tarball, "-C", staging, "package"], {
+    encoding: "utf8",
+    env: process.env,
+  });
+  assert.equal(packed.status, 0, packed.stderr);
 }
 
 function writeAuthenticatedAggregateInputs(availableCellIds) {
@@ -67,14 +76,10 @@ for (const availableCellIds of [["linux-x64-gnu"], ["darwin-x64", "linux-x64-gnu
       mkdirSync(staging);
       cpSync(packageRoot, join(staging, "package"), { recursive: true });
       const tarball = join(fixture, "native-package.tgz");
-      const packed = spawnSync(tarCommand(), ["-czf", tarball, "-C", staging, "package"], {
-        encoding: "utf8",
-        env: process.env,
-      });
-      assert.equal(packed.status, 0, packed.stderr);
+      packStaging(staging, tarball);
       assertPackedNativeProvenance(tarball, process.env, { requireAggregate: true });
     } finally {
-      rmSync(fixture, { force: true, recursive: true, maxRetries: 5, retryDelay: 100 });
+      removeFixture(fixture);
     }
   });
 }
@@ -91,7 +96,7 @@ void test("rejects an aggregate missing required Linux even when optional Darwin
     assert.equal(aggregate.status, 1);
     assert.match(aggregate.stderr, /missing native cell artifact linux-x64-gnu/u);
   } finally {
-    rmSync(fixture, { force: true, recursive: true, maxRetries: 5, retryDelay: 100 });
+    removeFixture(fixture);
   }
 });
 
@@ -108,15 +113,13 @@ void test("rejects stale aggregate checksum records and checksum files", () => {
     const config = JSON.parse(
       readFileSync(join(ROOT, "packages/sytui/native-artifacts.json"), "utf8"),
     );
-    assert.equal(config.cells.length > 0, true);
     writeAggregateCandidate(fixture);
     const cell = config.cells[0];
-    assert.ok(cell);
     const checksumPath = join(fixture, "packages/sytui", cell.artifact) + ".sha256";
     writeFileSync(checksumPath, "stale\n");
     assert.throws(() => assertNativeAggregateCandidate(fixture), /checksum file is stale/u);
   } finally {
-    rmSync(fixture, { force: true, recursive: true, maxRetries: 5, retryDelay: 100 });
+    removeFixture(fixture);
   }
 });
 
@@ -131,8 +134,6 @@ void test("rejects duplicate canonical artifact digests", () => {
     const checksums = JSON.parse(readFileSync(checksumsPath, "utf8"));
     const first = manifest.artifacts[0];
     const second = manifest.artifacts[1];
-    assert.ok(first);
-    assert.ok(second);
     const firstBytes = readFileSync(join(packageRoot, first.artifact));
     const digest = createHash("sha256").update(firstBytes).digest("hex");
     writeFileSync(join(packageRoot, second.artifact), firstBytes);
@@ -144,8 +145,6 @@ void test("rejects duplicate canonical artifact digests", () => {
     second.bytes = firstBytes.byteLength;
     const checksum = checksums.cells[1];
     const checksumArtifact = checksums.artifacts[1];
-    assert.ok(checksum);
-    assert.ok(checksumArtifact);
     checksum.sha256 = digest;
     checksum.bytes = firstBytes.byteLength;
     checksumArtifact.sha256 = digest;
@@ -154,7 +153,7 @@ void test("rejects duplicate canonical artifact digests", () => {
     writeFileSync(checksumsPath, `${JSON.stringify(checksums)}\n`);
     assert.throws(() => assertNativeAggregateCandidate(fixture), /reuse an artifact digest/u);
   } finally {
-    rmSync(fixture, { force: true, recursive: true, maxRetries: 5, retryDelay: 100 });
+    removeFixture(fixture);
   }
 });
 
@@ -165,7 +164,6 @@ void test("binds cell attestations and compatibility attestation bytes", () => {
     const outputDirectory = join(packageRoot, "dist/native");
     const firstCell = JSON.parse(readFileSync(join(outputDirectory, "manifest.json"), "utf8"))
       .cells[0];
-    assert.ok(firstCell);
     const attestationPath = join(packageRoot, firstCell.attestation);
     const attestation = JSON.parse(readFileSync(attestationPath, "utf8"));
     attestation.target.arch = "x64";
@@ -188,7 +186,7 @@ void test("binds cell attestations and compatibility attestation bytes", () => {
       /compatibility attestation is not equal/u,
     );
   } finally {
-    rmSync(fixture, { force: true, recursive: true, maxRetries: 5, retryDelay: 100 });
+    removeFixture(fixture);
   }
 });
 
@@ -203,8 +201,6 @@ void test("rejects simultaneous forged cell provenance and attestation", () => {
     const provenance = JSON.parse(readFileSync(provenancePath, "utf8"));
     const first = manifest.artifacts[0];
     const firstProvenance = provenance.cells[0];
-    assert.ok(first);
-    assert.ok(firstProvenance);
     first.sha256 = "c".repeat(64);
     firstProvenance.input.artifact.sha256 = first.sha256;
     writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`);
@@ -214,7 +210,7 @@ void test("rejects simultaneous forged cell provenance and attestation", () => {
       /checksum is stale|artifact bytes are not preserved/u,
     );
   } finally {
-    rmSync(fixture, { force: true, recursive: true, maxRetries: 5, retryDelay: 100 });
+    removeFixture(fixture);
   }
 });
 
@@ -226,7 +222,6 @@ void test("rejects a consistent substituted attestation and provenance producer 
       readFileSync(join(packageRoot, "dist/native/manifest.json"), "utf8"),
     );
     const cell = manifest.cells[0];
-    assert.ok(cell);
     const attestationPath = join(packageRoot, cell.attestation);
     const attestation = JSON.parse(readFileSync(attestationPath, "utf8"));
     attestation.build.toolchain.cargoSha256 = "d".repeat(64);
@@ -237,7 +232,7 @@ void test("rejects a consistent substituted attestation and provenance producer 
     writeFileSync(provenancePath, `${JSON.stringify(provenance)}\n`);
     assert.throws(() => assertNativeAggregateCandidate(fixture), /producer toolchain is invalid/u);
   } finally {
-    rmSync(fixture, { force: true, recursive: true, maxRetries: 5, retryDelay: 100 });
+    removeFixture(fixture);
   }
 });
 
@@ -249,7 +244,6 @@ void test("rejects a substituted Windows producer input identity", () => {
       readFileSync(join(packageRoot, "dist/native/manifest.json"), "utf8"),
     );
     const cell = manifest.cells.find((candidate) => candidate.id === "win32-x64");
-    assert.ok(cell);
     for (const attestationPath of [
       join(packageRoot, cell.attestation),
       join(packageRoot, ".native-cells", `sytui-native-${cell.id}`, cell.attestation),
@@ -263,7 +257,7 @@ void test("rejects a substituted Windows producer input identity", () => {
       /Windows producer files are invalid/u,
     );
   } finally {
-    rmSync(fixture, { force: true, recursive: true, maxRetries: 5, retryDelay: 100 });
+    removeFixture(fixture);
   }
 });
 
@@ -287,11 +281,7 @@ void test("produces distinct build provenance and attestation revisions accepted
     mkdirSync(staging);
     cpSync(packageRoot, join(staging, "package"), { recursive: true });
     const tarball = join(fixture, "native-package.tgz");
-    const packed = spawnSync(tarCommand(), ["-czf", tarball, "-C", staging, "package"], {
-      encoding: "utf8",
-      env: process.env,
-    });
-    assert.equal(packed.status, 0, packed.stderr);
+    packStaging(staging, tarball);
     assert.doesNotThrow(() =>
       assertPackedNativeProvenance(tarball, process.env, { requireAggregate: true }),
     );
@@ -308,11 +298,7 @@ void test("produces distinct build provenance and attestation revisions accepted
       const schema = JSON.parse(readFileSync(schemaPath, "utf8"));
       mutate(schema.build.darwinApple);
       writeFileSync(schemaPath, `${JSON.stringify(schema)}\n`);
-      const tampered = spawnSync(tarCommand(), ["-czf", tarball, "-C", staging, "package"], {
-        encoding: "utf8",
-        env: process.env,
-      });
-      assert.equal(tampered.status, 0, tampered.stderr);
+      packStaging(staging, tarball);
       assert.throws(
         () => assertPackedNativeProvenance(tarball, process.env, { requireAggregate: true }),
         /Darwin Apple policy (?:has unexpected fields|is invalid)/u,
@@ -359,11 +345,7 @@ void test("produces distinct build provenance and attestation revisions accepted
       const value = JSON.parse(canonicalBytes.toString("utf8"));
       mutate(value);
       writeFileSync(pathInPackage, `${JSON.stringify(value)}\n`);
-      const tampered = spawnSync(tarCommand(), ["-czf", tarball, "-C", staging, "package"], {
-        encoding: "utf8",
-        env: process.env,
-      });
-      assert.equal(tampered.status, 0, tampered.stderr);
+      packStaging(staging, tarball);
       assert.throws(
         () => assertPackedNativeProvenance(tarball, process.env, { requireAggregate: true }),
         error,
@@ -371,7 +353,7 @@ void test("produces distinct build provenance and attestation revisions accepted
       writeFileSync(pathInPackage, canonicalBytes);
     }
   } finally {
-    rmSync(fixture, { force: true, recursive: true, maxRetries: 5, retryDelay: 100 });
+    removeFixture(fixture);
   }
 });
 
@@ -383,13 +365,12 @@ void test("cleans a failed aggregate output directory", () => {
     rmSync(outputDirectory, { force: true, recursive: true });
     const config = JSON.parse(readFileSync(join(packageRoot, "native-artifacts.json"), "utf8"));
     const lastCell = config.cells.at(-1);
-    assert.ok(lastCell);
     rmSync(join(packageRoot, ".native-cells", `sytui-native-${lastCell.id}`, lastCell.attestation));
     const aggregate = runFixtureAggregate(fixture);
     assert.equal(aggregate.status, 1);
     assert.match(aggregate.stderr, /must have exactly one packed path/u);
     assert.equal(existsSync(outputDirectory), false);
   } finally {
-    rmSync(fixture, { force: true, recursive: true, maxRetries: 5, retryDelay: 100 });
+    removeFixture(fixture);
   }
 });

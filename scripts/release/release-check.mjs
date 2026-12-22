@@ -2,8 +2,8 @@
 
 import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { pathToFileURL } from "node:url";
 import { assertCleanReleaseSource } from "./release-check-git.mjs";
 import {
   assertSupportedReleaseHost,
@@ -25,6 +25,13 @@ import {
   aggregateFileSnapshot,
 } from "./release-native-aggregate.mjs";
 import { nativeConfig } from "./release-native-aggregate-preserved.mjs";
+import {
+  ROOT,
+  NATIVE_PACKAGE_NAME,
+  LEGAL_FILES,
+  isRecord,
+  assertExact,
+} from "./release-native-aggregate-support.mjs";
 import { assertRustLegalAssets } from "./release-rust-legal.mjs";
 import { assertSpecHashes } from "../spec/spec-hashes.mjs";
 import { canonicalJson } from "../lib/canonical-json.mjs";
@@ -32,9 +39,6 @@ import { readWorkspacePatterns } from "../check/workspace-patterns.mjs";
 
 export { assertSupportedReleaseHost, createReleaseEnvironment };
 export { assertNativeAggregateCandidate };
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const NATIVE_PACKAGE_NAME = "@synthryn/sytui";
-const LEGAL_FILES = Object.freeze(["LICENSE", "THIRD-PARTY-NOTICES"]);
 const FORBIDDEN_RELEASE_SWITCHES = Object.freeze([
   "--legacy",
   "--migration",
@@ -42,10 +46,6 @@ const FORBIDDEN_RELEASE_SWITCHES = Object.freeze([
   "SYTUI_MIGRATION",
 ]);
 const PNPM_COMMAND = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
-function isRecord(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
 function readJson(path, label, root = ROOT) {
   let metadata;
   try {
@@ -67,12 +67,6 @@ function readJson(path, label, root = ROOT) {
     throw new Error(`release ${label} is not valid JSON: ${relative(root, path)}`, {
       cause: error,
     });
-  }
-}
-
-function assertExact(value, expected, label) {
-  if (JSON.stringify(value) !== JSON.stringify(expected)) {
-    throw new Error(`release ${label} is not ${JSON.stringify(expected)}`);
   }
 }
 
@@ -149,44 +143,45 @@ function workspacePackageDirectories(root) {
     }
   }
 
-  for (const workspaceRoot of ["packages"]) {
-    const parent = join(root, workspaceRoot);
-    let parentMetadata;
-    try {
-      parentMetadata = lstatSync(parent);
-    } catch (error) {
-      if (error?.code === "ENOENT") continue;
-      throw new Error(`release workspace root cannot be inspected: ${relative(root, parent)}`, {
-        cause: error,
-      });
-    }
-    if (parentMetadata.isSymbolicLink()) {
-      throw new Error(`release workspace root must not be a symlink: ${relative(root, parent)}`);
-    }
-    for (const entry of readdirSync(parent, { withFileTypes: true })) {
-      if (entry.isSymbolicLink()) {
-        throw new Error(
-          `release workspace directory must not be a symlink: ${relative(root, join(parent, entry.name))}`,
-        );
-      }
-      if (!entry.isDirectory()) continue;
-      const directory = join(parent, entry.name);
-      const manifestPath = join(directory, "package.json");
-      if (!existsSync(manifestPath)) {
-        throw new Error(
-          `release workspace package directory is missing a manifest: ${relative(root, directory)}`,
-        );
-      }
-      if (!directories.has(resolve(directory))) {
-        throw new Error(
-          `release workspace package directory is not listed by root workspaces: ${relative(root, directory)}`,
-        );
-      }
-    }
-  }
+  assertPackageDirectoriesListed(root, directories);
   return [...directories.values()].toSorted((left, right) =>
     relative(root, left).localeCompare(relative(root, right)),
   );
+}
+
+function assertPackageDirectoriesListed(root, directories) {
+  const parent = join(root, "packages");
+  let parentMetadata;
+  try {
+    parentMetadata = lstatSync(parent);
+  } catch (error) {
+    if (error?.code === "ENOENT") return;
+    throw new Error(`release workspace root cannot be inspected: ${relative(root, parent)}`, {
+      cause: error,
+    });
+  }
+  if (parentMetadata.isSymbolicLink()) {
+    throw new Error(`release workspace root must not be a symlink: ${relative(root, parent)}`);
+  }
+  for (const entry of readdirSync(parent, { withFileTypes: true })) {
+    if (entry.isSymbolicLink()) {
+      throw new Error(
+        `release workspace directory must not be a symlink: ${relative(root, join(parent, entry.name))}`,
+      );
+    }
+    if (!entry.isDirectory()) continue;
+    const directory = join(parent, entry.name);
+    if (!existsSync(join(directory, "package.json"))) {
+      throw new Error(
+        `release workspace package directory is missing a manifest: ${relative(root, directory)}`,
+      );
+    }
+    if (!directories.has(resolve(directory))) {
+      throw new Error(
+        `release workspace package directory is not listed by root workspaces: ${relative(root, directory)}`,
+      );
+    }
+  }
 }
 
 function workspacePackageManifests(root) {
@@ -207,10 +202,10 @@ function workspacePackageManifests(root) {
   });
 }
 
-function packageManifests(root, packageNames) {
+function releasePackageEntries(root, workspaceEntries) {
   const packageRoot = resolve(join(root, "packages"));
-  const releaseNames = new Set(packageNames);
-  const entries = workspacePackageManifests(root)
+  const releaseNames = new Set(CANONICAL_RELEASE_PACKAGE_NAMES);
+  const entries = workspaceEntries
     .filter(({ directory }) => {
       const child = relative(packageRoot, resolve(directory));
       return (
@@ -435,8 +430,8 @@ export function assertReleaseContract(root = ROOT, { rustExecution } = {}) {
   const rootManifest = assertReleaseRootManifest(root);
   const { metadata, packageSet } = assertReleaseMetadata(root, rootManifest.version);
 
-  const entries = packageManifests(root, CANONICAL_RELEASE_PACKAGE_NAMES);
   const workspaceEntries = workspacePackageManifests(root);
+  const entries = releasePackageEntries(root, workspaceEntries);
   assertReleasePackages(root, entries, workspaceEntries, packageSet);
   assertReleaseScriptComposition(rootManifest, workspaceEntries);
   assertPackageLock(root, rootManifest, workspaceEntries, entries);
@@ -444,15 +439,13 @@ export function assertReleaseContract(root = ROOT, { rustExecution } = {}) {
   assertLegalAssets(root, entries);
   assertRustLegalAssets(root, rustExecution);
   assertNoMigrationSwitches(root, entries);
-  assertNativeConfig(nativeConfig(root));
+  const native = assertNativeConfig(nativeConfig(root));
 
   return Object.freeze({
     packageNames: Object.freeze([...packageSet.packageNames]),
     version: packageSet.version,
     channel: metadata.currentChannel,
-    nativeCells: packageSet.packageNames.includes(NATIVE_PACKAGE_NAME)
-      ? nativeConfig(root).cells.length
-      : 0,
+    nativeCells: packageSet.packageNames.includes(NATIVE_PACKAGE_NAME) ? native.cells.length : 0,
   });
 }
 
@@ -509,11 +502,8 @@ function runCommand(command, args, root, label, environment) {
     throw new Error(`release ${label} failed with code ${String(result.status)}`);
 }
 
-// The repository gate (lint, typecheck, tests, Rust) runs in its own CI jobs on the same commit, which
-// release validation waits for; this check proves only the candidate: clean source, contract, spec
-// hashes, dependency policy, aggregate provenance and the packed closure built from it. The closure
-// step is the one the CI aggregate job runs: `pack:check` also validates the staged per-platform
-// `native/*` packages, which hold the pre-merge cell records and never match a merged aggregate.
+// Lint, typecheck, tests and Rust run in the CI gate on the same commit. The closure step is
+// `pack:closure`, not `pack:check`: staged `native/*` packages never match a merged aggregate.
 const gateSteps = (execution) =>
   Object.freeze([
     Object.freeze({ label: "check:dependencies", args: ["run", "check:dependencies"] }),

@@ -36,16 +36,6 @@ const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
 const SOURCE_PACKAGE_ROOT = join(import.meta.dirname, "..");
 const REPOSITORY_ROOT = join(SOURCE_PACKAGE_ROOT, "..", "..");
 
-function legalFixtureManifest(name, files = ["LICENSE", "THIRD-PARTY-NOTICES"]) {
-  return { name, files };
-}
-
-function writeLegalFixture(directory, notice, files = ["LICENSE", "THIRD-PARTY-NOTICES"]) {
-  writeFileSync(join(directory, "LICENSE"), readFileSync(join(REPOSITORY_ROOT, "LICENSE")));
-  if (notice !== null) writeFileSync(join(directory, "THIRD-PARTY-NOTICES"), notice);
-  return legalFixtureManifest("@synthryn/sytui", files);
-}
-
 function packedSourceManifest() {
   return {
     name: "@synthryn/sytui",
@@ -84,14 +74,18 @@ function writePackedSourceFixture(directory, notice) {
   writeFileSync(join(packageDirectory, "THIRD-PARTY-NOTICES"), notice);
 }
 
-function packFixture(directory) {
-  const tarball = join(directory, "package.tgz");
-  const result = spawnSync(TAR_COMMAND, ["-czf", tarball, "-C", directory, "package"], {
+function runTar(...args) {
+  const result = spawnSync(TAR_COMMAND, args, {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
   });
   assert.equal(result.error, undefined, result.error?.message);
   assert.equal(result.status, 0, result.stderr);
+}
+
+function packFixture(directory) {
+  const tarball = join(directory, "package.tgz");
+  runTar("-czf", tarball, "-C", directory, "package");
   return tarball;
 }
 
@@ -134,7 +128,7 @@ function runDirectChildTest({
   return { child, outputPath, markerPath, payload };
 }
 
-test("checks the sytui package notice against its canonical file", () => {
+test("rejects a missing, altered or unlisted package notice", () => {
   const sourceDirectory = join(import.meta.dirname, "..");
   const manifest = JSON.parse(readFileSync(join(sourceDirectory, "package.json"), "utf8"));
   const directory = mkdtempSync(join(tmpdir(), "sytui-package-notice-"));
@@ -144,16 +138,18 @@ test("checks the sytui package notice against its canonical file", () => {
       () => assertLegalAssets({ directory, manifest }),
       /sytui is missing THIRD-PARTY-NOTICES/u,
     );
-    writeFileSync(join(directory, "THIRD-PARTY-NOTICES"), "stale notice\n");
+    const notice = readFileSync(join(REPOSITORY_ROOT, "THIRD-PARTY-NOTICES"), "utf8");
+    writeFileSync(join(directory, "THIRD-PARTY-NOTICES"), `${notice}tampered\n`);
     assert.throws(
       () => assertLegalAssets({ directory, manifest }),
       /THIRD-PARTY-NOTICES differs from canonical attribution/u,
     );
-    copyFileSync(
-      join(REPOSITORY_ROOT, "THIRD-PARTY-NOTICES"),
-      join(directory, "THIRD-PARTY-NOTICES"),
-    );
+    writeFileSync(join(directory, "THIRD-PARTY-NOTICES"), notice);
     assert.doesNotThrow(() => assertLegalAssets({ directory, manifest }));
+    assert.throws(
+      () => assertLegalAssets({ directory, manifest: { ...manifest, files: ["LICENSE"] } }),
+      /files allowlist omits THIRD-PARTY-NOTICES/u,
+    );
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -265,47 +261,6 @@ test("accepts an absolute Bun worker path on every host platform", () => {
   assert.match(digest, /^[a-f0-9]{64}$/u);
 });
 
-test("rejects missing, altered, and omitted package notices", () => {
-  const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-pack-legal-fixture-"));
-  const sourceNotice = readFileSync(join(REPOSITORY_ROOT, "THIRD-PARTY-NOTICES"));
-  const nativeNotice = readFileSync(join(REPOSITORY_ROOT, "THIRD-PARTY-NOTICES"));
-  try {
-    const missingDirectory = join(temporaryDirectory, "missing");
-    mkdirSync(missingDirectory);
-    const missingManifest = writeLegalFixture(missingDirectory, null);
-    assert.throws(
-      () => assertLegalAssets({ directory: missingDirectory, manifest: missingManifest }),
-      /sytui is missing THIRD-PARTY-NOTICES/u,
-    );
-
-    const alteredDirectory = join(temporaryDirectory, "altered");
-    mkdirSync(alteredDirectory);
-    const alteredManifest = writeLegalFixture(
-      alteredDirectory,
-      Buffer.concat([sourceNotice, Buffer.from("tampered\n")]),
-    );
-    assert.throws(
-      () => assertLegalAssets({ directory: alteredDirectory, manifest: alteredManifest }),
-      /sytui THIRD-PARTY-NOTICES differs from canonical attribution/u,
-    );
-
-    assert.ok(
-      sourceNotice.equals(nativeNotice),
-      "the sytui package notice is the canonical repository notice",
-    );
-
-    const omittedDirectory = join(temporaryDirectory, "omitted");
-    mkdirSync(omittedDirectory);
-    const omittedManifest = writeLegalFixture(omittedDirectory, sourceNotice, ["LICENSE"]);
-    assert.throws(
-      () => assertLegalAssets({ directory: omittedDirectory, manifest: omittedManifest }),
-      /sytui files allowlist omits THIRD-PARTY-NOTICES/u,
-    );
-  } finally {
-    rmSync(temporaryDirectory, { recursive: true, force: true });
-  }
-});
-
 test("rejects altered packed source notices", () => {
   const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-packed-legal-fixture-"));
   const sourceNotice = readFileSync(join(REPOSITORY_ROOT, "THIRD-PARTY-NOTICES"));
@@ -370,12 +325,7 @@ test("extracts a large packed member without buffering its bytes", () => {
     const artifact = Buffer.alloc(2 * 1024 * 1024 + 17);
     for (let index = 0; index < artifact.length; index += 1) artifact[index] = index % 251;
     writeFileSync(artifactPath, artifact);
-    const packed = spawnSync(TAR_COMMAND, ["-czf", tarball, "-C", sourceDirectory, "package"], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    assert.equal(packed.error, undefined, packed.error?.message);
-    assert.equal(packed.status, 0, packed.stderr);
+    runTar("-czf", tarball, "-C", sourceDirectory, "package");
 
     extractPackedFile(tarball, "package/dist/native/large.node", extractedPath, process.env);
     const extracted = readFileSync(extractedPath);
@@ -409,12 +359,7 @@ test(
       mkdirSync(packageDirectory, { recursive: true });
       writeFileSync(join(packageDirectory, "target.json"), "{}");
       symlinkSync("target.json", join(packageDirectory, "manifest.json"));
-      const packed = spawnSync(TAR_COMMAND, ["-czf", tarball, "-C", sourceDirectory, "package"], {
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "pipe"],
-      });
-      assert.equal(packed.error, undefined, packed.error?.message);
-      assert.equal(packed.status, 0, packed.stderr);
+      runTar("-czf", tarball, "-C", sourceDirectory, "package");
       assert.throws(
         () => extractPackedFile(tarball, "package/manifest.json", extractedPath, process.env),
         /archive entry is a link/u,
@@ -438,12 +383,7 @@ test(
       const extractedPath = join(temporaryDirectory, "extracted.json");
       mkdirSync(packageDirectory, { recursive: true });
       writeFileSync(join(packageDirectory, "manifest.json"), "{}");
-      const packed = spawnSync(TAR_COMMAND, ["-czf", tarball, "-C", sourceDirectory, "package"], {
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "pipe"],
-      });
-      assert.equal(packed.error, undefined, packed.error?.message);
-      assert.equal(packed.status, 0, packed.stderr);
+      runTar("-czf", tarball, "-C", sourceDirectory, "package");
       writeFileSync(targetPath, "outside");
       symlinkSync(targetPath, extractedPath);
       assert.throws(
@@ -531,19 +471,8 @@ test("rejects duplicate packed member headers", { skip: process.platform === "wi
     const extractedPath = join(temporaryDirectory, "extracted.json");
     mkdirSync(packageDirectory, { recursive: true });
     writeFileSync(join(packageDirectory, "manifest.json"), "{}");
-    const packed = spawnSync(TAR_COMMAND, ["-cf", rawArchive, "-C", sourceDirectory, "package"], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    assert.equal(packed.error, undefined, packed.error?.message);
-    assert.equal(packed.status, 0, packed.stderr);
-    const duplicate = spawnSync(
-      TAR_COMMAND,
-      ["-rf", rawArchive, "-C", sourceDirectory, "package/manifest.json"],
-      { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
-    );
-    assert.equal(duplicate.error, undefined, duplicate.error?.message);
-    assert.equal(duplicate.status, 0, duplicate.stderr);
+    runTar("-cf", rawArchive, "-C", sourceDirectory, "package");
+    runTar("-rf", rawArchive, "-C", sourceDirectory, "package/manifest.json");
     writeFileSync(tarball, gzipSync(readFileSync(rawArchive)));
     assert.throws(
       () => extractPackedFile(tarball, "package/manifest.json", extractedPath, process.env),

@@ -325,7 +325,7 @@ void test("the Rust gate runs in the graph: its test shards wait for the test bu
   }
 });
 
-void test("previously orphaned suites are gated with terminal resource isolation", () => {
+void test("the repository gate plans the terminal suites on pty lanes and the script suites", () => {
   const { named } = graphOf(ROOT);
   for (const file of [
     "cursor-probe-pty",

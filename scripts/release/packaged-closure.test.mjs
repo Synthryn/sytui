@@ -145,7 +145,6 @@ process.exit(result.status ?? 1);
 void test("resolves a trusted Windows npm CLI with path spaces on non-Windows hosts", () => {
   const seen = [];
   const invocation = windowsInvocation({
-    environment: { npm_execpath: "npm-cli.js" },
     lstat: (path) => {
       seen.push(path);
       return windowsFixture().lstat(path);
@@ -154,14 +153,13 @@ void test("resolves a trusted Windows npm CLI with path spaces on non-Windows ho
 
   assert.deepEqual(invocation, { command: execPath, args: [npmCli] });
   assert.equal(seen.at(-1), npmCli);
-  assert.equal(seen.includes("npm-cli.js"), false);
 });
 
 void test("canonicalizes a symlinked Windows Node installation before locating npm", () => {
   const linkedExecPath = "C:\\nvm4w\\nodejs\\node.exe";
-  const canonicalExecPath = "C:\\Users\\schup\\AppData\\Local\\nvm\\v22.23.2\\node.exe";
+  const canonicalExecPath = "C:\\Users\\dev\\AppData\\Local\\nvm\\v22.23.2\\node.exe";
   const canonicalNpmCli =
-    "C:\\Users\\schup\\AppData\\Local\\nvm\\v22.23.2\\node_modules\\npm\\bin\\npm-cli.js";
+    "C:\\Users\\dev\\AppData\\Local\\nvm\\v22.23.2\\node_modules\\npm\\bin\\npm-cli.js";
   const invocation = windowsInvocation({
     execPath: linkedExecPath,
     fixture: {

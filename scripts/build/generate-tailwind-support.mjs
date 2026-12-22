@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Writes docs/tailwind-support.md from the probe matrix: the inventory of representative class
-// strings and, per route, the baseline of verdicts the probe recorded. `--check` fails on drift.
+// Writes docs/tailwind-support.md from the probe's class inventory and recorded verdicts.
+// `--check` fails on drift.
 //
 //   tsx scripts/build/generate-tailwind-support.mjs [--check]
 import { readFileSync, writeFileSync } from "node:fs";
@@ -15,14 +15,12 @@ const OUTPUT = join(ROOT, "docs/tailwind-support.md");
 
 const MEASURED = ["works", "approximate", "partial", "no effect", "rejected"];
 
-/** The state and note of a row a route leaves out, from the reason the inventory records. */
 function excludedState(reason) {
-  const note = reason.replace(/^D-\d+ [^:]+: /u, "");
+  const note = reason.replace(/^cell [^:]+: /u, "");
   if (/cell (?:no-op|route-limited)/u.test(reason)) return ["no effect", note];
   return ["n/a", note];
 }
 
-/** A measured `works` that the fidelity table says a route only approximates is `approximate`. */
 function routeState(className, exclusion, verdicts, approximation) {
   if (exclusion !== null) return excludedState(exclusion);
   const verdict = verdicts[className];
@@ -34,9 +32,8 @@ function routeState(className, exclusion, verdicts, approximation) {
     : ["approximate", approximation];
 }
 
-// Cause of a row that is not `works`: [cause, id] from the cause names in docs/limitations.md.
-// The first matching rule wins; a row no rule explains fails the generator, so a new status
-// never ships without a cause.
+// Why a row is not `works`, as [predicate, cause, id] with the cause names of docs/limitations.md.
+// The first match wins, and an unmatched row fails the generator.
 /** @type {readonly (readonly [(c: string, r: string, note: string, state: string) => boolean, string, string])[]} */
 const CAUSES = [
   [
@@ -75,7 +72,6 @@ const CAUSES = [
   [(c, r, note, state) => state === "approximate", "DESIGN", "SYTUI_LIMIT_CELL_QUANTIZATION"],
 ];
 
-/** Cause name of a `SYTUI_LIMIT_*` id, from the section of docs/limitations.md that lists it. */
 /** @param {string} id */
 function limitCause(id) {
   const family = id.slice("SYTUI_LIMIT_".length).split("_")[0];
@@ -83,8 +79,6 @@ function limitCause(id) {
 }
 
 /**
- * `Cause id` of a non-`works` row on one route, or "" for `works`. An inventory row that names
- * its limitation id uses it; the rules cover the rest.
  * @param {string} className
  * @param {string} route
  * @param {string} state
@@ -101,7 +95,6 @@ export function causeOf(className, route, state, note, limit = null) {
   return `${rule[1]} \`${rule[2]}\``;
 }
 
-/** One row per inventory entry: the state on each route and what the notes say about it. */
 export function supportRows(rows, cellVerdicts, kittyVerdicts, fidelityRows = []) {
   const approximation = (className, route) => {
     const row = fidelityRows.find((candidate) => candidate.className === className);

@@ -24,55 +24,46 @@ void test(
     const config = JSON.parse(
       readFileSync(join(ROOT, "packages/sytui/native-artifacts.json"), "utf8"),
     );
-    for (const provider of [".forgejo"]) {
-      const workflow = readFileSync(join(ROOT, provider, "workflows/ci.yml"), "utf8");
-      assert.match(workflow, /run: bash scripts\/ci\/ci-verify-native-outputs\.sh\n/u);
-      const shell = readFileSync(
-        join(ROOT, "scripts/ci/ci-verify-native-outputs.sh"),
-        "utf8",
-      ).split("node packages/sytui/scripts/native-provenance.mjs --verify-cell")[0];
-      const cells =
-        provider === ".forgejo"
-          ? config.cells.filter(({ id }) => id === "linux-x64-gnu")
-          : config.cells;
-      assert.ok(cells.length > 0, `${provider} must verify at least one supported native cell`);
-      for (const cell of cells) {
-        const fixture = mkdtempSync(join(tmpdir(), "sytui-native-outputs-"));
-        const packageRoot = join(fixture, "packages/sytui");
-        const output = join(packageRoot, "dist/native");
-        mkdirSync(output, { recursive: true });
-        writeFileSync(join(packageRoot, "native-artifacts.json"), JSON.stringify(config));
-        const artifact = join(packageRoot, cell.artifact);
-        for (const path of [
-          artifact,
-          `${artifact}.provenance.json`,
-          `${artifact}.sha256`,
-          join(output, "checksums.json"),
-          join(output, "provenance.json"),
-          ...(cell.id === "darwin-arm64" ? [join(output, "provenance-attestation.json")] : []),
-        ]) {
-          writeFileSync(path, "fixture\n");
-        }
-        writeFileSync(join(output, "manifest.json"), JSON.stringify({ cell: cell.id }, null, 2));
-        const verify = () =>
-          spawnSync("/bin/bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", shell], {
-            cwd: fixture,
-            encoding: "utf8",
-            env: { ...process.env, CELL: cell.id },
-          });
-        try {
-          const accepted = verify();
-          assert.equal(accepted.status, 0, `${provider}/${cell.id}: ${accepted.stderr}`);
-          const unexpected = join(output, "sytui-napi-unexpected.node");
-          writeFileSync(unexpected, "unexpected\n");
-          assert.notEqual(verify().status, 0, "an extra native artifact must fail");
-          rmSync(unexpected);
-          rmSync(artifact);
-          assert.notEqual(verify().status, 0, "a missing canonical artifact must fail");
-        } finally {
-          rmSync(fixture, { recursive: true, force: true });
-        }
-      }
+    const workflow = readFileSync(join(ROOT, ".forgejo/workflows/ci.yml"), "utf8");
+    assert.match(workflow, /run: bash scripts\/ci\/ci-verify-native-outputs\.sh\n/u);
+    const shell = readFileSync(join(ROOT, "scripts/ci/ci-verify-native-outputs.sh"), "utf8").split(
+      "node packages/sytui/scripts/native-provenance.mjs --verify-cell",
+    )[0];
+    const cell = config.cells.find(({ id }) => id === "linux-x64-gnu");
+    assert.ok(cell);
+    const fixture = mkdtempSync(join(tmpdir(), "sytui-native-outputs-"));
+    const packageRoot = join(fixture, "packages/sytui");
+    const output = join(packageRoot, "dist/native");
+    mkdirSync(output, { recursive: true });
+    writeFileSync(join(packageRoot, "native-artifacts.json"), JSON.stringify(config));
+    const artifact = join(packageRoot, cell.artifact);
+    for (const path of [
+      artifact,
+      `${artifact}.provenance.json`,
+      `${artifact}.sha256`,
+      join(output, "checksums.json"),
+      join(output, "provenance.json"),
+    ]) {
+      writeFileSync(path, "fixture\n");
+    }
+    writeFileSync(join(output, "manifest.json"), JSON.stringify({ cell: cell.id }, null, 2));
+    const verify = () =>
+      spawnSync("/bin/bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", shell], {
+        cwd: fixture,
+        encoding: "utf8",
+        env: { ...process.env, CELL: cell.id },
+      });
+    try {
+      const accepted = verify();
+      assert.equal(accepted.status, 0, accepted.stderr);
+      const unexpected = join(output, "sytui-napi-unexpected.node");
+      writeFileSync(unexpected, "unexpected\n");
+      assert.notEqual(verify().status, 0, "an extra native artifact must fail");
+      rmSync(unexpected);
+      rmSync(artifact);
+      assert.notEqual(verify().status, 0, "a missing canonical artifact must fail");
+    } finally {
+      rmSync(fixture, { recursive: true, force: true });
     }
   },
 );

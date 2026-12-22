@@ -3,8 +3,8 @@ import { join, relative, sep } from "node:path";
 import { parseAllDocuments } from "yaml";
 import { canonicalJson } from "../lib/canonical-json.mjs";
 
-const CANONICAL_NODE_ENGINE = ">=22.22.1 <23 || >=24.15.0 <25 || >=26.0.0 <27";
-const CANONICAL_BUN_ENGINE = ">=1.3 <2";
+export const CANONICAL_NODE_ENGINE = ">=22.22.1 <23 || >=24.15.0 <25 || >=26.0.0 <27";
+export const CANONICAL_BUN_ENGINE = ">=1.3 <2";
 
 export function supportsCanonicalNodeVersion(version) {
   const match = /^(\d+)\.(\d+)\.(\d+)$/u.exec(version);
@@ -81,7 +81,7 @@ const REQUIRED_PACKAGE_RELEASE_SCRIPTS = Object.freeze({
     "pack:check": "pnpm run metadata:check && node scripts/pack-check.mjs",
   }),
 });
-const CANONICAL_RELEASE_PACKAGE_NAMES = Object.freeze(
+export const CANONICAL_RELEASE_PACKAGE_NAMES = Object.freeze(
   Object.keys(REQUIRED_PACKAGE_RELEASE_SCRIPTS),
 );
 const REQUIRED_SHOWCASE_RELEASE_SCRIPTS = Object.freeze({
@@ -110,7 +110,7 @@ function workspaceLockPath(root, directory) {
   return relative(root, directory).replaceAll(sep, "/") || ".";
 }
 
-/** The project lock document: pnpm 12 prepends a separate document for its own toolchain. */
+// pnpm 12 prepends a separate document for its own toolchain.
 function readLockfile(root) {
   const path = join(root, "pnpm-lock.yaml");
   let documents;
@@ -128,8 +128,8 @@ function readLockfile(root) {
   return lockfile;
 }
 
-// pnpm's frozen install already rejects manifest/lockfile drift; this repeats the part a release
-// depends on so the check also holds for a checkout that never ran an install.
+// Repeats the release-relevant part of pnpm's frozen-install drift check, for checkouts that never
+// ran an install.
 export function assertPackageLock(root, rootManifest, workspaceEntries, entries) {
   const lockfile = readLockfile(root);
   const projects = [
@@ -214,27 +214,18 @@ export function assertReleaseScriptComposition(rootManifest, workspaceEntries) {
     }
   }
   const byName = new Map(workspaceEntries.map(({ manifest }) => [manifest.name, manifest]));
-  for (const [name, requiredScripts] of Object.entries(REQUIRED_PACKAGE_RELEASE_SCRIPTS)) {
+  assertPackageScripts(byName, REQUIRED_PACKAGE_RELEASE_SCRIPTS, "package");
+  assertPackageScripts(byName, REQUIRED_SHOWCASE_RELEASE_SCRIPTS, "showcase");
+}
+
+function assertPackageScripts(byName, required, kind) {
+  for (const [name, requiredScripts] of Object.entries(required)) {
     const manifest = byName.get(name);
     if (manifest === undefined) {
-      throw new Error(`release package script manifest is missing: ${name}`);
+      throw new Error(`release ${kind} script manifest is missing: ${name}`);
     }
     if (!isRecord(manifest.scripts)) {
-      throw new Error(`release package scripts are missing: ${name}`);
-    }
-    for (const [scriptName, expected] of Object.entries(requiredScripts)) {
-      if (manifest.scripts[scriptName] !== expected) {
-        throw new Error(`release ${name} script ${scriptName} is not the canonical validator`);
-      }
-    }
-  }
-  for (const [name, requiredScripts] of Object.entries(REQUIRED_SHOWCASE_RELEASE_SCRIPTS)) {
-    const manifest = byName.get(name);
-    if (manifest === undefined) {
-      throw new Error(`release showcase script manifest is missing: ${name}`);
-    }
-    if (!isRecord(manifest.scripts)) {
-      throw new Error(`release showcase scripts are missing: ${name}`);
+      throw new Error(`release ${kind} scripts are missing: ${name}`);
     }
     for (const [scriptName, expected] of Object.entries(requiredScripts)) {
       if (manifest.scripts[scriptName] !== expected) {
@@ -243,5 +234,3 @@ export function assertReleaseScriptComposition(rootManifest, workspaceEntries) {
     }
   }
 }
-
-export { CANONICAL_BUN_ENGINE, CANONICAL_NODE_ENGINE, CANONICAL_RELEASE_PACKAGE_NAMES };

@@ -5,7 +5,12 @@ import nativeProvenanceSchema from "../../packages/sytui/native-provenance-schem
 import { createNativeProvenanceSchema } from "../../packages/sytui/scripts/native-provenance-schema.mjs";
 import { assertPinnedReleaseToolchainIdentity } from "./release-toolchain.mjs";
 import { canonicalJson } from "../lib/canonical-json.mjs";
-import { isRecord, assertExactKeys, readJson } from "./release-native-aggregate-support.mjs";
+import {
+  isRecord,
+  assertExactKeys,
+  readJson,
+  attestationTarget,
+} from "./release-native-aggregate-support.mjs";
 import {
   regularFile,
   aggregateInputDirectory,
@@ -82,12 +87,7 @@ function strictCellIdentity(cell) {
 }
 
 function strictDigestRecordFromFile(path, root) {
-  const bytes = readFileSync(path);
-  return {
-    path: relative(root, path).replaceAll("\\", "/"),
-    sha256: createHash("sha256").update(bytes).digest("hex"),
-    bytes: bytes.byteLength,
-  };
+  return digestRecordFromBytes(relative(root, path).replaceAll("\\", "/"), readFileSync(path));
 }
 
 function digestRecordFromBytes(path, bytes) {
@@ -116,7 +116,7 @@ function assertFileRecord(record, path, logicalPath, root, label) {
   return bytes;
 }
 
-function strictNativeSchema(root) {
+export function strictNativeSchema(root) {
   const schema = readJson(
     join(root, "packages/sytui/native-provenance-schema.json"),
     "native provenance schema",
@@ -147,7 +147,7 @@ function strictNativeSchema(root) {
   });
 }
 
-function assertSourceRecords(value, root, label, paths) {
+export function assertSourceRecords(value, root, label, paths) {
   const source = value?.source;
   if (!isRecord(source)) throw new Error(`release native aggregate ${label} source is missing`);
   for (const [field, path] of Object.entries(paths)) {
@@ -155,17 +155,11 @@ function assertSourceRecords(value, root, label, paths) {
   }
 }
 
-function assertAttestationNoticeRecords(value, root, label) {
-  if (!Array.isArray(value?.noticeFiles)) {
-    throw new Error(`release native aggregate ${label} notice records are missing`);
-  }
-  const expectedPaths = nativeProvenanceSchema.paths.attestationNoticeFiles;
-  if (
-    canonicalJson(value.noticeFiles.map((record) => record?.path)) !== canonicalJson(expectedPaths)
-  ) {
+function assertNoticeFiles(files, expectedPaths, root, label) {
+  if (canonicalJson(files.map((record) => record?.path)) !== canonicalJson(expectedPaths)) {
     throw new Error(`release native aggregate ${label} notice paths are stale`);
   }
-  for (const record of value.noticeFiles) {
+  for (const record of files) {
     if (typeof record?.path !== "string") {
       throw new Error(`release native aggregate ${label} notice record is malformed`);
     }
@@ -173,24 +167,24 @@ function assertAttestationNoticeRecords(value, root, label) {
   }
 }
 
-function assertRootNoticeRecords(value, root, label) {
+export function assertAttestationNoticeRecords(value, root, label) {
+  if (!Array.isArray(value?.noticeFiles)) {
+    throw new Error(`release native aggregate ${label} notice records are missing`);
+  }
+  const expectedPaths = nativeProvenanceSchema.paths.attestationNoticeFiles;
+  assertNoticeFiles(value.noticeFiles, expectedPaths, root, label);
+}
+
+export function assertRootNoticeRecords(value, root, label) {
   const notices = value?.notices;
   if (!isRecord(notices) || !Array.isArray(notices.files)) {
     throw new Error(`release native aggregate ${label} notices are missing`);
   }
   const expectedPaths = nativeProvenanceSchema.paths.provenanceNoticeFiles;
-  if (canonicalJson(notices.files.map((record) => record?.path)) !== canonicalJson(expectedPaths)) {
-    throw new Error(`release native aggregate ${label} notice paths are stale`);
-  }
-  for (const record of notices.files) {
-    if (typeof record?.path !== "string") {
-      throw new Error(`release native aggregate ${label} notice record is malformed`);
-    }
-    assertFileRecord(record, join(root, record.path), record.path, root, `${label} notice`);
-  }
+  assertNoticeFiles(notices.files, expectedPaths, root, label);
 }
 
-function assertNativeInputRecords(value, root, label) {
+export function assertNativeInputRecords(value, root, label) {
   if (!Array.isArray(value)) {
     throw new Error(`release native aggregate ${label} are missing`);
   }
@@ -202,7 +196,7 @@ function assertNativeInputRecords(value, root, label) {
   }
 }
 
-function assertBuildRecordFiles(value, root, resolvePath, label) {
+export function assertBuildRecordFiles(value, root, resolvePath, label) {
   const buildRecords = value?.buildRecords;
   if (!isRecord(buildRecords)) {
     throw new Error(`release native aggregate ${label} build records are missing`);
@@ -360,15 +354,9 @@ function assertSourceAttestation({
     sourceAttestation.build.target,
     sourceAttestation.build.toolchain,
   );
-  const expectedTarget = {
-    triple: cell.target,
-    platform: cell.os,
-    arch: cell.arch,
-    libc: cell.libc ?? null,
-  };
   if (
     canonicalJson(sourceAttestation.cell) !== canonicalJson(cell) ||
-    canonicalJson(sourceAttestation.target) !== canonicalJson(expectedTarget) ||
+    canonicalJson(sourceAttestation.target) !== canonicalJson(attestationTarget(cell)) ||
     sourceAttestation.artifact !== cell.artifact ||
     sourceAttestation.sha256 !== input.artifact.sha256 ||
     sourceAttestation.size !== input.artifact.bytes ||
@@ -487,12 +475,3 @@ export function assertPreservedCellInput({
     attestationBytes: bytes.attestation,
   });
 }
-
-export {
-  assertAttestationNoticeRecords,
-  assertBuildRecordFiles,
-  assertNativeInputRecords,
-  assertRootNoticeRecords,
-  assertSourceRecords,
-  strictNativeSchema,
-};

@@ -23,16 +23,11 @@ import { gunzipSync } from "node:zlib";
 import { isTrustedWindowsNpmCli } from "./windows-npm-trust.mjs";
 
 const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
-const CLOSURE_SCHEMA_VERSION = "0.1";
-export const PACKAGED_CLOSURE_SCHEMA_VERSION = CLOSURE_SCHEMA_VERSION;
-const MANIFEST_NAME = "manifest.json";
-const MANIFEST_DIGEST_NAME = `${MANIFEST_NAME}.sha256`;
-const PACKAGE_DIRECTORY = "packages";
-const SHOWCASE_DIRECTORY = "showcase";
-export const PACKAGED_CLOSURE_MANIFEST_NAME = MANIFEST_NAME;
-export const PACKAGED_CLOSURE_MANIFEST_DIGEST_NAME = MANIFEST_DIGEST_NAME;
-export const PACKAGED_CLOSURE_PACKAGE_DIRECTORY = PACKAGE_DIRECTORY;
-export const PACKAGED_CLOSURE_SHOWCASE_DIRECTORY = SHOWCASE_DIRECTORY;
+export const PACKAGED_CLOSURE_SCHEMA_VERSION = "0.1";
+export const PACKAGED_CLOSURE_MANIFEST_NAME = "manifest.json";
+export const PACKAGED_CLOSURE_MANIFEST_DIGEST_NAME = `${PACKAGED_CLOSURE_MANIFEST_NAME}.sha256`;
+export const PACKAGED_CLOSURE_PACKAGE_DIRECTORY = "packages";
+export const PACKAGED_CLOSURE_SHOWCASE_DIRECTORY = "showcase";
 const RECORD_FIELDS = ["name", "version", "archive", "sha256", "bytes", "packageJsonSha256"];
 const MANIFEST_FIELDS = ["schemaVersion", "sourceRevision", "packages", "showcase"];
 const SOURCE_REVISION_PATTERN = /^[0-9a-f]{40}$/u;
@@ -193,14 +188,9 @@ function openSemanticSnapshot(root, inventory) {
         expected.kind === "directory" ? SEMANTIC_DIRECTORY_FLAGS : ARCHIVE_READ_FLAGS,
       );
       descriptors.push({ descriptor, expected, path });
-      if (expected.kind === "file") {
-        const bytes = readDescriptor(descriptor);
-        assertDescriptorIdentity(descriptor, expected, expected.path, bytes);
-        files.set(expected.path, { bytes, descriptor, expected, path });
-      } else {
-        assertDescriptorIdentity(descriptor, expected, expected.path, Buffer.alloc(0));
-        files.set(expected.path, { bytes: undefined, descriptor, expected, path });
-      }
+      const bytes = expected.kind === "file" ? readDescriptor(descriptor) : undefined;
+      assertDescriptorIdentity(descriptor, expected, expected.path, bytes);
+      files.set(expected.path, { bytes, descriptor, expected, path });
     }
   } catch (error) {
     for (const { descriptor } of descriptors) closeSync(descriptor);
@@ -234,7 +224,7 @@ function openSemanticSnapshot(root, inventory) {
       let failure;
       for (const { descriptor, expected } of descriptors) {
         try {
-          const bytes = expected.kind === "file" ? readDescriptor(descriptor) : Buffer.alloc(0);
+          const bytes = expected.kind === "file" ? readDescriptor(descriptor) : undefined;
           assertDescriptorIdentity(descriptor, expected, expected.path, bytes);
         } catch (error) {
           failure ??= error;
@@ -253,16 +243,16 @@ export function sha256(bytes) {
 
 export function writePackagedClosureManifest(directory, manifest) {
   const manifestBytes = Buffer.from(`${JSON.stringify(sortedKeys(manifest), null, 2)}\n`);
-  writeFileSync(join(directory, MANIFEST_NAME), manifestBytes);
+  writeFileSync(join(directory, PACKAGED_CLOSURE_MANIFEST_NAME), manifestBytes);
   writeFileSync(
-    join(directory, MANIFEST_DIGEST_NAME),
-    `${sha256(manifestBytes)}  ${MANIFEST_NAME}\n`,
+    join(directory, PACKAGED_CLOSURE_MANIFEST_DIGEST_NAME),
+    `${sha256(manifestBytes)}  ${PACKAGED_CLOSURE_MANIFEST_NAME}\n`,
   );
   return manifestBytes;
 }
 
 function run(command, args, options) {
-  const result = execFileSync(command, args, {
+  return execFileSync(command, args, {
     cwd: options.cwd,
     env: options.env,
     encoding: options.binary === true ? "buffer" : "utf8",
@@ -270,7 +260,6 @@ function run(command, args, options) {
     input: options.input,
     stdio: [options.input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
   });
-  return result;
 }
 
 export function sourceRevision(root) {
@@ -314,7 +303,7 @@ function entries(root, directoryName) {
   }
   // The showcase is one package at its directory root; the packages directory holds many.
   const directories =
-    directoryName === SHOWCASE_DIRECTORY
+    directoryName === PACKAGED_CLOSURE_SHOWCASE_DIRECTORY
       ? [rootDirectory]
       : readdirSync(rootDirectory, { withFileTypes: true })
           .filter((entry) => entry.isDirectory())
@@ -413,7 +402,7 @@ export function archiveTextContents(compressed, files) {
     }
     seen.add(path);
     if (ARCHIVE_TEXT_FILE.test(path)) {
-      // Preserve the existing per-member tar output bound.
+      // Matches the output bound of reading one member through tar.
       if (type === 53 || size > 1024 * 1024) return undefined;
       contents.set(path, bytes.subarray(offset + 512, offset + 512 + size));
     }
@@ -485,7 +474,7 @@ export function parseNpmPackOutput(output, entry) {
   return filename;
 }
 
-export function resolvePackedArchive(destination, filename, label) {
+function resolvePackedArchive(destination, filename, label) {
   const archive = resolve(destination, filename);
   const archiveRelativePath = relative(destination, archive);
   if (
@@ -502,7 +491,7 @@ export function resolvePackedArchive(destination, filename, label) {
 }
 
 export function packEntry(entry, destination, environment) {
-  const npm = resolveNpmInvocation({ environment });
+  const npm = resolveNpmInvocation();
   const output = run(
     npm.command,
     [
@@ -555,7 +544,7 @@ function assertDigestRecord(record, label) {
 }
 
 function readManifestFile(semantic) {
-  const bytes = semantic.file(MANIFEST_NAME).bytes;
+  const bytes = semantic.file(PACKAGED_CLOSURE_MANIFEST_NAME).bytes;
   let manifest;
   try {
     manifest = JSON.parse(bytes.toString("utf8"));
@@ -566,7 +555,7 @@ function readManifestFile(semantic) {
     !isRecord(manifest) ||
     JSON.stringify(Object.keys(manifest).toSorted()) !==
       JSON.stringify(MANIFEST_FIELDS.toSorted()) ||
-    manifest.schemaVersion !== CLOSURE_SCHEMA_VERSION ||
+    manifest.schemaVersion !== PACKAGED_CLOSURE_SCHEMA_VERSION ||
     !SOURCE_REVISION_PATTERN.test(manifest.sourceRevision) ||
     !Array.isArray(manifest.packages) ||
     !Array.isArray(manifest.showcase)
@@ -644,21 +633,6 @@ function readPackagedClosureSnapshot(directory, inventory) {
   }
 }
 
-export function readPackagedClosure(directory, { inventory } = {}) {
-  const resolved = resolve(DEFAULT_ROOT, directory);
-  const snapshotInventory = inventory ?? packagedClosureInventory(resolved);
-  const closure = readPackagedClosureSnapshot(resolved, snapshotInventory);
-  try {
-    return Object.freeze({
-      directory: closure.directory,
-      manifest: closure.manifest,
-      inventory: closure.inventory,
-    });
-  } finally {
-    closure.semantic.close();
-  }
-}
-
 export function assertPackagedClosure(
   directory,
   { expectedSourceRevision, repositoryRoot, expectedInventory } = {},
@@ -681,8 +655,8 @@ export function assertPackagedClosure(
       ...closure.manifest.showcase.map((record) => record.archive),
     ]);
     for (const [directoryName, expected] of [
-      [PACKAGE_DIRECTORY, closure.manifest.packages],
-      [SHOWCASE_DIRECTORY, closure.manifest.showcase],
+      [PACKAGED_CLOSURE_PACKAGE_DIRECTORY, closure.manifest.packages],
+      [PACKAGED_CLOSURE_SHOWCASE_DIRECTORY, closure.manifest.showcase],
     ]) {
       closure.semantic.directory(directoryName);
       const actual = closure.semantic.directChildren(directoryName);
@@ -701,8 +675,8 @@ export function assertPackagedClosure(
         throw new Error("packaged closure source revision is stale");
       }
       for (const [directoryName, records] of [
-        [PACKAGE_DIRECTORY, closure.manifest.packages],
-        [SHOWCASE_DIRECTORY, closure.manifest.showcase],
+        [PACKAGED_CLOSURE_PACKAGE_DIRECTORY, closure.manifest.packages],
+        [PACKAGED_CLOSURE_SHOWCASE_DIRECTORY, closure.manifest.showcase],
       ]) {
         const sourceEntries = new Map(
           entries(root, directoryName).map((entry) => [entry.manifest.name, entry]),
@@ -726,9 +700,12 @@ export function assertPackagedClosure(
         }
       }
     }
-    const manifestBytes = closure.semantic.file(MANIFEST_NAME).bytes;
-    const digestBytes = closure.semantic.file(MANIFEST_DIGEST_NAME).bytes;
-    if (digestBytes.toString("utf8") !== `${sha256(manifestBytes)}  ${MANIFEST_NAME}\n`) {
+    const manifestBytes = closure.semantic.file(PACKAGED_CLOSURE_MANIFEST_NAME).bytes;
+    const digestBytes = closure.semantic.file(PACKAGED_CLOSURE_MANIFEST_DIGEST_NAME).bytes;
+    if (
+      digestBytes.toString("utf8") !==
+      `${sha256(manifestBytes)}  ${PACKAGED_CLOSURE_MANIFEST_NAME}\n`
+    ) {
       throw new Error("packaged closure manifest digest is stale");
     }
     return Object.freeze({
@@ -774,8 +751,8 @@ export function createPackagedClosure({
   } else {
     mkdirSync(output, { recursive: true });
   }
-  const packageOutput = join(output, PACKAGE_DIRECTORY);
-  const showcaseOutput = join(output, SHOWCASE_DIRECTORY);
+  const packageOutput = join(output, PACKAGED_CLOSURE_PACKAGE_DIRECTORY);
+  const showcaseOutput = join(output, PACKAGED_CLOSURE_SHOWCASE_DIRECTORY);
   mkdirSync(packageOutput, { recursive: true });
   mkdirSync(showcaseOutput, { recursive: true });
   const environment = {
@@ -787,8 +764,8 @@ export function createPackagedClosure({
     npm_config_progress: "false",
     npm_config_update_notifier: "false",
   };
-  const packageEntries = entries(root, PACKAGE_DIRECTORY);
-  const showcaseEntries = entries(root, SHOWCASE_DIRECTORY);
+  const packageEntries = entries(root, PACKAGED_CLOSURE_PACKAGE_DIRECTORY);
+  const showcaseEntries = entries(root, PACKAGED_CLOSURE_SHOWCASE_DIRECTORY);
   const packageRecords = packageEntries.map((entry) =>
     archiveRecord(entry, packEntry(entry, packageOutput, environment), environment, output),
   );
@@ -796,7 +773,7 @@ export function createPackagedClosure({
     archiveRecord(entry, packEntry(entry, showcaseOutput, environment), environment, output),
   );
   const manifest = {
-    schemaVersion: CLOSURE_SCHEMA_VERSION,
+    schemaVersion: PACKAGED_CLOSURE_SCHEMA_VERSION,
     sourceRevision: sourceRevision(root),
     packages: packageRecords,
     showcase: showcaseRecords,

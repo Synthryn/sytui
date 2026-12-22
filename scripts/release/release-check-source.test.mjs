@@ -15,7 +15,11 @@ import test from "node:test";
 import { pathToFileURL } from "node:url";
 import { parseArguments, releaseHelp, runReleaseCheck } from "./release-check.mjs";
 import { assertCleanReleaseSource } from "./release-check-git.mjs";
-import { runFixtureGit, writeMinimalReleaseFixture } from "./release-check-fixture.mjs";
+import {
+  commitFixtureGit,
+  runFixtureGit,
+  writeMinimalReleaseFixture,
+} from "./release-check-fixture.mjs";
 import { ROOT } from "./release-check-test-support.mjs";
 
 void test("parses only the documented command modes", () => {
@@ -56,16 +60,7 @@ void test("requires a clean source worktree and permits only declared generated 
       "native-artifacts.json\nLICENSE\nTHIRD-PARTY-NOTICES\n",
     );
     runFixtureGit(fixture, ["add", "native/darwin-arm64/.gitignore"]);
-    runFixtureGit(fixture, [
-      "-c",
-      "user.name=SyTUI release fixture",
-      "-c",
-      "user.email=release-fixture@example.invalid",
-      "commit",
-      "--quiet",
-      "-m",
-      "native package",
-    ]);
+    commitFixtureGit(fixture, "native package");
     candidate = assertCleanReleaseSource(fixture);
     for (const file of [
       "dist/sytui-napi.node",
@@ -118,16 +113,7 @@ void test("compares tracked generated files with HEAD despite index visibility f
     mkdirSync(join(trackedFile, ".."), { recursive: true });
     writeFileSync(trackedFile, "committed\n");
     runFixtureGit(fixture, ["add", "--force", trackedPath]);
-    runFixtureGit(fixture, [
-      "-c",
-      "user.name=SyTUI release fixture",
-      "-c",
-      "user.email=release-fixture@example.invalid",
-      "commit",
-      "--quiet",
-      "-m",
-      "tracked generated output",
-    ]);
+    commitFixtureGit(fixture, "tracked generated output");
     const candidate = assertCleanReleaseSource(fixture);
 
     writeFileSync(trackedFile, "modified\n");

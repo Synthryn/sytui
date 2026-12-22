@@ -3,7 +3,6 @@
 
 export const NATIVE_DEPENDENT_PACKAGES = Object.freeze(["@synthryn/sytui"]);
 
-/** Returns `manifest` with every native platform package pinned to `version`. */
 export function withNativeOptionalDependencies(manifest, nativeNames, version) {
   if (!NATIVE_DEPENDENT_PACKAGES.includes(manifest.name)) return manifest;
   return {

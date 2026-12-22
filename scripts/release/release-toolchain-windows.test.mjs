@@ -29,10 +29,6 @@ const NATIVE_PROVENANCE_SCHEMA = JSON.parse(
   readFileSync(join(ROOT, "packages/sytui/native-provenance-schema.json"), "utf8"),
 );
 
-function symlinkDirectoryType() {
-  return process.platform === "win32" ? "junction" : "dir";
-}
-
 function writeWindowsProducerFixture(root) {
   const configuration = NATIVE_PROVENANCE_SCHEMA.build.windowsMsvc;
   const target = configuration.targets["x86_64-pc-windows-msvc"];
@@ -115,7 +111,6 @@ void test("snapshots Windows linker, SDK, and CRT inputs and rejects later repla
       ...options,
       authenticateFile: () => trustedSignature(configuration),
     });
-    assert.ok(snapshot);
     assert.deepEqual(
       cargoTargetLinkerEnvironment({ target: "x86_64-pc-windows-msvc" }, null, snapshot),
       {
@@ -202,7 +197,7 @@ void test("Windows linker discovery rejects missing material inputs and reparse 
 
     const backing = `${toolset}-backing`;
     renameSync(toolset, backing);
-    symlinkSync(backing, toolset, symlinkDirectoryType());
+    symlinkSync(backing, toolset, process.platform === "win32" ? "junction" : "dir");
     assert.throws(() => snapshotWindowsMsvcProducer(options), /no complete MSVC toolset/u);
   } finally {
     rmSync(fixture, { force: true, recursive: true });
@@ -240,8 +235,8 @@ void test(
   { skip: process.platform !== "win32" },
   () => {
     const fixture = realpathSync(mkdtempSync(join(tmpdir(), "sytui-windows-temp-test-")));
-    const marker = join(process.cwd(), "sytui-315-temp-injected");
-    const hostileTemp = join(fixture, "temp-$(New-Item sytui-315-temp-injected)");
+    const marker = join(process.cwd(), "sytui-temp-injected");
+    const hostileTemp = join(fixture, "temp-$(New-Item sytui-temp-injected)");
     const path = join(hostileTemp, "producer.bin");
     let guard;
     try {
@@ -260,9 +255,16 @@ void test(
 );
 
 void test("Windows producer rejects inherited SDK, CRT, and toolchain redirects", () => {
-  for (const name of "INCLUDE LIB LIBPATH VCINSTALLDIR VCToolsInstallDir VSINSTALLDIR WindowsSdkDir WindowsSDKVersion".split(
-    " ",
-  )) {
+  for (const name of [
+    "INCLUDE",
+    "LIB",
+    "LIBPATH",
+    "VCINSTALLDIR",
+    "VCToolsInstallDir",
+    "VSINSTALLDIR",
+    "WindowsSdkDir",
+    "WindowsSDKVersion",
+  ]) {
     assert.throws(
       () => assertHermeticBuildEnvironment({ HOME: tmpdir(), PATH: "", [name]: "C:\\attacker" }),
       new RegExp(`${name} must be unset`, "u"),

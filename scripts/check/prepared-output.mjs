@@ -119,12 +119,8 @@ function workspaceSource(directory, declaration) {
   return null;
 }
 
-/**
- * Workspace package specifiers mapped to the authored source behind the
- * declaration each export publishes. Input enumeration resolves workspace
- * imports through these, never through emitted declarations, so the certified
- * input graph cannot depend on whether (or where) declarations exist.
- */
+// Input enumeration resolves workspace imports to authored source, never to emitted declarations,
+// so the certified inputs cannot depend on whether (or where) declarations exist.
 function workspaceSourceMappings(directories) {
   const mappings = new Map();
   for (const directory of directories) {
@@ -148,7 +144,6 @@ function workspaceSourceMappings(directories) {
   return mappings;
 }
 
-/** A path target that is a workspace package's own source file, or below its dist (as its source). */
 function existingPathSource(directories, target) {
   if (
     existsSync(target) &&
@@ -172,11 +167,7 @@ function existingPathSource(directories, target) {
   return source;
 }
 
-/**
- * A temporary configuration next to the package build configuration that only
- * redirects workspace imports to source for input enumeration. The package
- * build recipe and its emitted semantics are untouched.
- */
+// A temporary config beside the build config, so the redirect never touches what the build emits.
 function withWorkspaceSourceConfig(directories, project, configuration, enumerate) {
   const authored = JSON.parse(readFileSync(project, "utf8"));
   const paths = configuration.compilerOptions?.paths ?? {};
@@ -253,17 +244,16 @@ function compilerInputs(root, compilerPath) {
       files.add(file);
     }
   }
-  return {
-    files: [...files].toSorted((left, right) => (left < right ? -1 : left > right ? 1 : 0)),
-    configurations,
-  };
+  return { files: [...files].toSorted((a, b) => (a < b ? -1 : 1)), configurations };
 }
+
+const byCodeUnit = (left, right) => (left < right ? -1 : left > right ? 1 : 0);
 
 function inputDigest(root, compilerPath) {
   const entries = [];
   function visit(directory) {
     for (const entry of readdirSync(directory, { withFileTypes: true }).toSorted((left, right) =>
-      left.name < right.name ? -1 : left.name > right.name ? 1 : 0,
+      byCodeUnit(left.name, right.name),
     )) {
       if (IGNORED_DIRECTORIES.has(entry.name)) continue;
       if (entry.isSymbolicLink()) {
@@ -318,11 +308,7 @@ function inputDigest(root, compilerPath) {
     ]);
   }
   hash.update(JSON.stringify(compiler.configurations));
-  for (const entry of entries.toSorted((left, right) => {
-    const leftPath = left[1];
-    const rightPath = right[1];
-    return leftPath < rightPath ? -1 : leftPath > rightPath ? 1 : 0;
-  })) {
+  for (const entry of entries.toSorted((left, right) => byCodeUnit(left[1], right[1]))) {
     hash.update(JSON.stringify(entry));
     hash.update("\0");
   }
@@ -359,7 +345,7 @@ function toolchain(root) {
     ["@types", dirname(nodeTypesRoot)],
     ["csstype", packageRoot(createRequire(join(reactTypesRoot, "package.json")), "csstype")],
     ["undici-types", packageRoot(nodeTypesRequire, "undici-types")],
-  ].toSorted(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
+  ].toSorted(([left], [right]) => byCodeUnit(left, right));
   const pnpm = process.env.npm_execpath;
   const nodePath = realpathSync(process.execPath);
   return {
@@ -387,7 +373,7 @@ function toolchain(root) {
   };
 }
 
-function inputState(root = ROOT, identity = toolchain(root)) {
+export function capturePreparedInputs(root = ROOT, identity = toolchain(root)) {
   const canonicalRoot = realpathSync(root);
   return {
     schemaVersion: SCHEMA_VERSION,
@@ -395,10 +381,6 @@ function inputState(root = ROOT, identity = toolchain(root)) {
     inputsSha256: inputDigest(canonicalRoot, identity.compiler.path),
     toolchain: identity,
   };
-}
-
-export function capturePreparedInputs(root = ROOT) {
-  return inputState(root);
 }
 
 function rootId(root) {
@@ -488,10 +470,9 @@ export function recordPreparedOutputs(root = ROOT, beforeBuild) {
   }
   const identity = toolchain(root);
   assertSameInputs(beforeBuild.toolchain, identity, "build");
-  const beforeOutputHash = inputState(root, identity);
-  assertSameInputs(beforeBuild, beforeOutputHash, "build");
+  assertSameInputs(beforeBuild, capturePreparedInputs(root, identity), "build");
   const outputsSha256 = outputDigest(realpathSync(root));
-  assertSameInputs(beforeBuild, inputState(root), "build");
+  assertSameInputs(beforeBuild, capturePreparedInputs(root), "build");
 
   const path = ensureMarkerDirectory(root);
   const metadata = (() => {
@@ -510,7 +491,6 @@ export function recordPreparedOutputs(root = ROOT, beforeBuild) {
   return recorded;
 }
 
-/** Names the top-level fields that differ, so a stale report says what moved. */
 function changedKeys(before, after) {
   const keys = new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})]);
   const changed = [...keys].filter(
@@ -543,10 +523,10 @@ export function assertPreparedOutputs(root = ROOT) {
       `prepared package outputs are stale (toolchain: ${changedKeys(recorded?.toolchain, identity)}); run pnpm run build`,
     );
   }
-  const beforeOutputHash = inputState(root, identity);
+  const inputs = capturePreparedInputs(root, identity);
   const outputsSha256 = outputDigest(realpathSync(root));
-  assertSameInputs(beforeOutputHash, inputState(root), "verification");
-  const current = { ...beforeOutputHash, outputsSha256 };
+  assertSameInputs(inputs, capturePreparedInputs(root), "verification");
+  const current = { ...inputs, outputsSha256 };
   if (JSON.stringify(recorded) !== JSON.stringify(current)) {
     throw new Error(
       `prepared package outputs are stale (${changedKeys(recorded, current)}); run pnpm run build`,

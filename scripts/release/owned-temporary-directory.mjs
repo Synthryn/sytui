@@ -18,14 +18,10 @@ for (const signal of ["SIGHUP", "SIGINT", "SIGTERM"]) {
   });
 }
 
-/** Adopts a directory so it is removed with the process even when a signal or error ends it. */
-export function ownDirectory(directory) {
+export function createOwnedDirectory(prefix, root = tmpdir()) {
+  const directory = mkdtempSync(join(root, prefix));
   owned.add(directory);
   return directory;
-}
-
-export function createOwnedDirectory(prefix, root = tmpdir()) {
-  return ownDirectory(mkdtempSync(join(root, prefix)));
 }
 
 export function removeOwnedDirectory(directory) {

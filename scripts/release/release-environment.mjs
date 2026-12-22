@@ -1,5 +1,3 @@
-#!/usr/bin/env node
-
 import { lstatSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
@@ -11,13 +9,10 @@ import {
   verifyPinnedReleaseToolchain,
 } from "./release-toolchain.mjs";
 import { createOwnedDirectory, removeOwnedDirectory } from "./owned-temporary-directory.mjs";
+import { NATIVE_REPRODUCIBILITY } from "./release-native-aggregate-support.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const NPM_RELEASE_REGISTRY = "http://127.0.0.1:9/";
-const NATIVE_REPRODUCIBILITY = Object.freeze({
-  SOURCE_DATE_EPOCH: "0",
-  SYTUI_NATIVE_VERIFY_REPRODUCIBLE: "1",
-});
 const TRUSTED_SYSTEM_PATHS = Object.freeze([
   "/usr/local/bin",
   "/usr/bin",
@@ -27,13 +22,9 @@ const TRUSTED_SYSTEM_PATHS = Object.freeze([
   "/sbin",
 ]);
 const RELEASE_ENVIRONMENT_NAMES = Object.freeze([
-  "PATH",
   "SystemRoot",
   "ComSpec",
   "PATHEXT",
-  "TMP",
-  "TEMP",
-  "TMPDIR",
   "CI",
   "GITHUB_ACTIONS",
   "HTTP_PROXY",
@@ -110,7 +101,7 @@ export function createReleaseEnvironment(
 ) {
   assertSupportedReleaseHost();
   const installedToolchain = resolvePinnedReleaseToolchain(root);
-  const toolchainChannel = installedToolchain.channel;
+  const noProxy = releaseNoProxy(inherited);
   const temporaryDirectory = createOwnedDirectory("sytui-release-check-", temporaryRoot);
   const homeDirectory = join(temporaryDirectory, "home");
   const cargoHomeDirectory = join(temporaryDirectory, "cargo-home");
@@ -135,7 +126,6 @@ export function createReleaseEnvironment(
     writeFileSync(emptyGitConfig, "");
     const environment = {};
     for (const name of RELEASE_ENVIRONMENT_NAMES) {
-      if (name === "PATH") continue;
       const value = inherited[name];
       if (typeof value === "string" && value.length > 0) environment[name] = value;
     }
@@ -153,12 +143,12 @@ export function createReleaseEnvironment(
       GIT_CONFIG_VALUE_1: "",
       HOME: homeDirectory,
       USERPROFILE: homeDirectory,
-      // Test helpers run Python; bytecode beside them would dirty the source the gate keeps clean.
+      // Python bytecode written by test helpers would dirty the source the gate keeps clean.
       PYTHONDONTWRITEBYTECODE: "1",
       LC_ALL: "C",
       LANG: "C",
       TZ: "UTC",
-      // The gate steps run through pnpm; the replaced HOME must not hide the corepack-cached binary.
+      // The replaced HOME must not hide the corepack-cached pnpm.
       COREPACK_HOME:
         inherited.COREPACK_HOME ?? join(inherited.HOME ?? homedir(), ".cache", "node", "corepack"),
       npm_config_audit: "false",
@@ -171,11 +161,11 @@ export function createReleaseEnvironment(
       npm_config_registry: NPM_RELEASE_REGISTRY,
       npm_config_update_notifier: "false",
       npm_config_userconfig: emptyUserNpmrc,
-      NO_PROXY: releaseNoProxy(inherited),
-      no_proxy: releaseNoProxy(inherited),
+      NO_PROXY: noProxy,
+      no_proxy: noProxy,
       PATH: trustedCommandPath(toolchain.binDirectory),
       RUSTUP_HOME: toolchain.rustupHome,
-      RUSTUP_TOOLCHAIN: toolchainChannel,
+      RUSTUP_TOOLCHAIN: installedToolchain.channel,
       TEMP: childTempDirectory,
       TMP: childTempDirectory,
       TMPDIR: childTempDirectory,

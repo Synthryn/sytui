@@ -40,15 +40,13 @@ function canonicalRoot(root) {
   if (!metadata.isDirectory()) {
     throw new Error(`release Rust workspace root is not a directory: ${lexical}`);
   }
-  let canonical;
   try {
-    canonical = realpathSync(lexical);
+    return realpathSync(lexical);
   } catch (error) {
     throw new Error(`release Rust workspace root cannot be canonicalized: ${lexical}`, {
       cause: error,
     });
   }
-  return Object.freeze({ lexical: canonical, canonical });
 }
 
 function canonicalPath(root, candidate, label, kind, allowRoot = false) {
@@ -56,11 +54,11 @@ function canonicalPath(root, candidate, label, kind, allowRoot = false) {
     throw new Error(`${label} must be an absolute path`);
   }
   const lexical = resolve(candidate);
-  if (!isContained(root.lexical, lexical, allowRoot)) {
+  if (!isContained(root, lexical, allowRoot)) {
     throw new Error(`${label} is outside the workspace: ${candidate}`);
   }
-  const child = relative(root.lexical, lexical);
-  let current = root.lexical;
+  const child = relative(root, lexical);
+  let current = root;
   let metadata = inspectedPath(current, label);
   if (metadata.isSymbolicLink()) {
     throw new Error(`${label} contains a symlink: ${current}`);
@@ -91,7 +89,7 @@ function canonicalPath(root, candidate, label, kind, allowRoot = false) {
   } catch (error) {
     throw new Error(`${label} cannot be canonicalized: ${lexical}`, { cause: error });
   }
-  if (!isContained(root.canonical, canonical, allowRoot)) {
+  if (!isContained(root, canonical, allowRoot)) {
     throw new Error(`${label} resolves outside the workspace: ${candidate}`);
   }
   return canonical;
@@ -127,7 +125,7 @@ function metadataRoot(root, metadata, label, requireRoot) {
     "directory",
     true,
   );
-  if (requireRoot && !samePath(workspaceRoot, root.canonical)) {
+  if (requireRoot && !samePath(workspaceRoot, root)) {
     throw new Error(`${label} workspace root is outside the workspace`);
   }
 }
@@ -159,7 +157,7 @@ function runCargoMetadata(root, execution, manifestPath, label) {
       "--offline",
     ],
     {
-      cwd: root.lexical,
+      cwd: root,
       encoding: "utf8",
       env: { ...execution.environment, CARGO_NET_OFFLINE: "true" },
       shell: false,
@@ -276,11 +274,10 @@ function collectCargoMetadata(root, execution, workspaceManifest) {
   const pending = [{ metadata: rootMetadata, requireRoot: true }];
   const packages = new Map();
   const manifests = new Map();
-  const metadataRoots = new Set();
+  const walked = new Set();
   while (pending.length > 0) {
-    const pendingEntry = pending.shift();
-    const metadata = pendingEntry.metadata;
-    metadataRoot(root, metadata, "release Rust workspace metadata", pendingEntry.requireRoot);
+    const { metadata, requireRoot } = pending.shift();
+    metadataRoot(root, metadata, "release Rust workspace metadata", requireRoot);
     if (!Array.isArray(metadata.packages) || metadata.packages.length === 0) {
       throw new Error("release Rust workspace metadata has no packages");
     }
@@ -301,8 +298,8 @@ function collectCargoMetadata(root, execution, workspaceManifest) {
         packages.set(value.id, entry);
         manifests.set(entry.manifestPath, value.id);
       }
-      if (metadataRoots.has(value.id)) continue;
-      metadataRoots.add(value.id);
+      if (walked.has(value.id)) continue;
+      walked.add(value.id);
       for (const dependency of value.dependencies) {
         const pathDependency = dependencyPath(root, value.name, dependency);
         if (pathDependency === undefined || manifests.has(pathDependency.manifestPath)) continue;
@@ -349,7 +346,7 @@ function lockPackages(root, lockPath) {
 function assertLockedClosure(root, closure) {
   const lockPath = canonicalPath(
     root,
-    join(root.lexical, RUST_LOCKFILE),
+    join(root, RUST_LOCKFILE),
     "release Rust Cargo.lock",
     "file",
   );
@@ -376,18 +373,13 @@ function effectiveWorkspaceMembers(root, collected) {
   ) {
     throw new Error("release Rust workspace member metadata is malformed or duplicated");
   }
-  const members = [];
-  const memberIds = new Set();
   for (const id of metadata.workspace_members) {
-    if (typeof id !== "string" || id.length === 0 || memberIds.has(id)) {
+    if (typeof id !== "string" || id.length === 0) {
       throw new Error("release Rust workspace member metadata is malformed or duplicated");
     }
-    memberIds.add(id);
-    const entry = collected.packages.get(id);
-    if (entry === undefined) {
+    if (!collected.packages.has(id)) {
       throw new Error(`release Rust workspace member metadata is missing package: ${id}`);
     }
-    members.push({ id, ...entry });
   }
 
   const visited = new Set();
@@ -399,7 +391,7 @@ function effectiveWorkspaceMembers(root, collected) {
       throw new Error(`release Rust local Cargo dependency is missing from metadata: ${id}`);
     }
     visited.add(id);
-    closure.push({ id, ...entry });
+    closure.push(entry);
     for (const dependency of entry.package.dependencies) {
       const pathDependency = dependencyPath(root, entry.package.name, dependency);
       if (pathDependency === undefined) continue;
@@ -412,8 +404,8 @@ function effectiveWorkspaceMembers(root, collected) {
       visit(dependencyId);
     }
   }
-  for (const member of members) visit(member.id);
-  return Object.freeze({ closure });
+  for (const id of metadata.workspace_members) visit(id);
+  return closure;
 }
 
 export function assertRustLegalAssets(root, execution) {
@@ -425,7 +417,7 @@ export function assertRustLegalAssets(root, execution) {
   const workspace = canonicalRoot(root);
   const workspacePath = canonicalPath(
     workspace,
-    join(workspace.lexical, RUST_WORKSPACE_MANIFEST),
+    join(workspace, RUST_WORKSPACE_MANIFEST),
     "release Rust workspace manifest",
     "file",
   );
@@ -438,7 +430,7 @@ export function assertRustLegalAssets(root, execution) {
     throw new Error("release Rust workspace is publishable");
   }
   const collected = collectCargoMetadata(workspace, execution, workspacePath);
-  const { closure } = effectiveWorkspaceMembers(workspace, collected);
+  const closure = effectiveWorkspaceMembers(workspace, collected);
   for (const { package: value } of closure) {
     if (value.license !== "MIT") {
       throw new Error(`release Rust package ${value.name} license is not MIT`);

@@ -3,7 +3,7 @@
 //
 //   node scripts/bench/commit.mjs [--iterations N] [--warmup N] [--transcript N] [--out FILE]
 //
-// Scenarios (each iteration is one state change followed by `user.idle()`, i.e. one commit):
+// Scenarios (each iteration is one state change, i.e. one commit):
 //   dashboard      the showcase component docs at 140x44; the theme switches every iteration
 //   dashboard-nav  the same app, but every iteration navigates to another component page
 //   transcript  N wrapped text entries (default 40) in a column; each iteration streams one
@@ -34,17 +34,13 @@ const WORDS =
 const sentence = (seed, words) =>
   Array.from({ length: words }, (_, i) => WORDS[(seed + i) % WORDS.length]).join(" ");
 
-async function run(name, renderer, step) {
+async function run(name, step) {
   const times = [];
   let cpu = 0;
   for (let i = 0; i < WARMUP + ITERATIONS; i += 1) {
     const cpuBefore = process.cpuUsage();
     const start = performance.now();
     await step(i);
-    if (renderer.user.idle !== undefined) {
-      const idle = await renderer.user.idle();
-      if (!idle.ok) throw new Error(`${name}: idle failed`);
-    }
     if (i >= WARMUP) {
       times.push(performance.now() - start);
       const used = process.cpuUsage(cpuBefore);
@@ -72,7 +68,7 @@ async function dashboard(nav) {
     tailwind: { theme: componentThemeCss() },
   });
   try {
-    return await run(nav ? "dashboard-nav" : "dashboard", view, (i) =>
+    return await run(nav ? "dashboard-nav" : "dashboard", (i) =>
       nav
         ? view.rerender(showcase(NAV_PAGES[i % NAV_PAGES.length]))
         : view.user.press(view.getByRole("button", { name: i % 2 === 0 ? "light" : "dark" })),
@@ -109,7 +105,7 @@ async function transcript() {
     tailwind: { theme: componentThemeCss() },
   });
   try {
-    return await run("transcript", view, (i) => {
+    return await run("transcript", (i) => {
       entries =
         i % 10 === 9
           ? [...entries, sentence(i, 12)]

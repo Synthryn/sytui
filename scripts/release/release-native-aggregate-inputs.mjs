@@ -78,11 +78,6 @@ function aggregateInputFiles(directory, root) {
     for (const entry of entries) {
       const entryPath = join(path, entry.name);
       if (entry.isDirectory()) {
-        if (entry.isSymbolicLink()) {
-          throw new Error(
-            `release native aggregate input contains a symlink: ${relative(root, entryPath)}`,
-          );
-        }
         visit(entryPath);
       } else if (entry.isFile()) {
         files.push(entryPath);

@@ -1,11 +1,8 @@
 #!/usr/bin/env node
-// Bundles one workspace package's tsc output into a few files beside it in `dist/`.
-// Each public entry is emitted as `dist/<name>.bundle.js`, shared code as flat `dist/chunk-*.js`
-// files. Every bare import (`@sytui/*`, react, tailwindcss, ...) stays external, so each package
-// keeps one runtime identity, and bundled code sits at the same depth as the tsc modules, so
-// `new URL("../", import.meta.url)` package-root lookups stay valid. The per-module tsc output
-// remains for in-repo deep imports; the package manifest publishes only the bundle files.
-// The `@synthryn/sytui` facade additionally gets a compile-cache bootstrap in front of each public entry.
+// Bundles the package's tsc output into `dist/<name>.bundle.js` entries and flat `dist/chunk-*.js`
+// files. Bare imports stay external so each package keeps one runtime identity, and the bundles sit
+// at the same depth as the tsc modules so `new URL("../", import.meta.url)` still finds the package
+// root. The per-module tsc output remains for in-repo deep imports; only the bundles are published.
 
 import { build } from "esbuild";
 import { execFileSync } from "node:child_process";

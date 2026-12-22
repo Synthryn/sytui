@@ -29,8 +29,8 @@ import { withNativeOptionalDependencies } from "../../packages/sytui/scripts/nat
 
 const ROOT = resolve(import.meta.dirname, "../..");
 const HOST = join(ROOT, "packages/sytui");
-export const MAIN_NAME = "@synthryn/sytui";
-export const PUBLISHED_CELLS = Object.freeze([
+const MAIN_NAME = "@synthryn/sytui";
+const PUBLISHED_CELLS = Object.freeze([
   "darwin-arm64",
   "darwin-x64",
   "linux-x64-gnu",
@@ -42,7 +42,7 @@ const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
 const nativeName = (cell) => `${MAIN_NAME}-${cell}`;
 const tarballName = (name, version) => `${name.slice(1).replace("/", "-")}-${version}.tgz`;
 
-export function hostCell() {
+function hostCell() {
   if (process.platform !== "linux") return `${process.platform}-${process.arch}`;
   const libc = process.report.getReport().header.glibcVersionRuntime ? "gnu" : "musl";
   return `linux-${process.arch}-${libc}`;
@@ -65,7 +65,7 @@ function npm(args, options) {
   });
 }
 
-export function stagedManifest(manifest, { registry, source, natives = [] }) {
+function stagedManifest(manifest, { registry, source, natives = [] }) {
   const staged = {
     ...manifest,
     publishConfig: registry === undefined ? { access: "public" } : { registry },
@@ -179,7 +179,7 @@ function verify(out) {
 const isNative = (file) => PUBLISHED_CELLS.some((cell) => file.includes(`sytui-${cell}-`));
 
 /** Platform packages first: the main package must never point at a version that is not there. */
-export function publishOrder(files) {
+function publishOrder(files) {
   return files.toSorted((left, right) => Number(isNative(right)) - Number(isNative(left)));
 }
 

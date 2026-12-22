@@ -4,17 +4,13 @@ import {
   assertNativeAggregateRecords,
   assertNativeArtifactAttestation,
   assertNativeDependencyInventory,
-  PACKED_ATTESTATION_RELATIVE_PATH,
 } from "./native-provenance.mjs";
-import { assertPackedNativeProvenance as assertPackedNativeProvenanceFromExtraction } from "./pack-native-extraction.mjs";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const PACKAGE_ROOT = join(ROOT, "packages", "sytui");
 const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
 const PACKED_ARCHIVE_PATH_PATTERN =
   /^(?!.*(?:^|\/)\.{1,2}(?:\/|$))(?!.*[\\])(?!.*\/\/)package(?:\/|$)/u;
-
-export { PACKED_ATTESTATION_RELATIVE_PATH };
 
 const PACKED_MANIFEST_FIELDS = Object.freeze([
   "name",
@@ -180,7 +176,6 @@ export function publicExportTargets(exportsField) {
       collectExportTargets(exportsField, subpath, targets);
       continue;
     }
-    if (exportsField === null || typeof exportsField !== "object") continue;
     const value =
       publicExportSubpaths(exportsField).length === 1 && !("." in exportsField)
         ? exportsField
@@ -253,10 +248,6 @@ export function assertPackedEntryMetadata(name, sourceManifest, packedManifest) 
   }
 }
 
-export function assertPackedNativeProvenance(tarball, environment, options) {
-  return assertPackedNativeProvenanceFromExtraction(tarball, environment, options);
-}
-
 export function assertNativePackageProvenance(packageDirectory, { requireAggregate = false } = {}) {
   const nativeDirectory = join(packageDirectory, "dist/native");
   const manifest = JSON.parse(readFileSync(join(nativeDirectory, "manifest.json"), "utf8"));
@@ -325,5 +316,3 @@ export function assertNativePackageProvenance(packageDirectory, { requireAggrega
   }
   if (available === 0) throw new Error("native package provenance has no available cells");
 }
-
-export const prepareNativeArtifactProvenance = assertNativePackageProvenance;

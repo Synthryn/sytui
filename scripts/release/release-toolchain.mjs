@@ -21,7 +21,7 @@ import {
 import { tmpdir, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
-const CARGO_NOFOLLOW_FLAG = typeof fsConstants.O_NOFOLLOW === "number" ? fsConstants.O_NOFOLLOW : 0;
+const NOFOLLOW_FLAG = fsConstants.O_NOFOLLOW ?? 0;
 const RELEASE_TOOLCHAIN_FILE = "release-toolchain.json";
 const RELEASE_TOOLCHAIN_SCHEMA = "0.2";
 const RELEASE_HOST_COMPONENTS = Object.freeze([
@@ -178,13 +178,18 @@ function repositoryToolchain(root) {
   return Object.freeze({ channel, provenance });
 }
 
-export function pinnedReleaseToolchainIdentity(root, target) {
-  const { channel, provenance } = repositoryToolchain(root);
+function pinnedTarget(provenance, target) {
   const targetPin = provenance.targets[target];
   const hostPin = isRecord(targetPin) ? provenance.hosts[targetPin.host] : undefined;
   if (!isRecord(targetPin) || !isRecord(hostPin)) {
     throw new Error(`release repository Rust toolchain has no pinned target: ${target}`);
   }
+  return { targetPin, hostPin };
+}
+
+export function pinnedReleaseToolchainIdentity(root, target) {
+  const { channel, provenance } = repositoryToolchain(root);
+  const { targetPin, hostPin } = pinnedTarget(provenance, target);
   return Object.freeze({
     channel,
     host: targetPin.host,
@@ -265,7 +270,7 @@ function trustedRustupHome(root, provenance) {
 export function sha256File(path, label) {
   let descriptor;
   try {
-    descriptor = openSync(path, fsConstants.O_RDONLY | CARGO_NOFOLLOW_FLAG);
+    descriptor = openSync(path, fsConstants.O_RDONLY | NOFOLLOW_FLAG);
     const initial = fstatSync(descriptor);
     if (!initial.isFile()) throw new Error(`release ${label} is not a regular file: ${path}`);
     const hash = createHash("sha256");
@@ -542,11 +547,7 @@ function assertPinnedToolchainFiles(toolchain) {
 export function resolvePinnedReleaseToolchain(root, target = rustHostTarget()) {
   const { channel, provenance } = repositoryToolchain(root);
   const host = rustHostTarget();
-  const targetPin = provenance.targets[target];
-  const hostPin = isRecord(targetPin) ? provenance.hosts[targetPin.host] : undefined;
-  if (!isRecord(targetPin) || !isRecord(hostPin)) {
-    throw new Error(`release repository Rust toolchain has no pinned target: ${target}`);
-  }
+  const { targetPin, hostPin } = pinnedTarget(provenance, target);
   if (targetPin.host !== host) {
     throw new Error(`release Rust target ${target} requires executable host ${targetPin.host}`);
   }
@@ -727,12 +728,8 @@ function retainedSnapshotKey(toolchain) {
     .digest("hex");
 }
 
-/**
- * Materialise the authenticated toolchain at a path that depends only on its
- * authenticated identity, so Cargo fingerprints (which include the remapped
- * physical path) stay valid across builds. A foreign, symlinked, partial or
- * modified entry fails closed and is never removed or repaired here.
- */
+// The retained path depends only on the authenticated identity, so Cargo fingerprints (which include
+// the remapped physical path) stay valid. A foreign or modified entry fails closed and is kept.
 function retainedPinnedReleaseToolchain(toolchain, temporaryRoot) {
   const cacheRoot = join(
     temporaryRoot,

@@ -99,7 +99,7 @@ function assertBuiltPackage(entry) {
   }
 }
 
-function assertVerifiedNativeArtifact(entry, verify = assertNativePackageProvenance) {
+function assertVerifiedNativeArtifact(entry, verify) {
   try {
     verify(entry.directory);
   } catch (error) {
@@ -269,7 +269,7 @@ export function parseArguments(argumentsList = process.argv.slice(2)) {
   return Object.freeze({ outputDirectory: args[0] });
 }
 
-function runLocalPackageBundleUnchecked({
+export function runLocalPackageBundle({
   root = ROOT,
   outputDirectory,
   nodeVersion = process.versions.node,
@@ -314,19 +314,11 @@ function runLocalPackageBundleUnchecked({
     assertPackageInventory(names, entries);
     assertRuntimeDependencyGraph(names, entries);
     assertVersionConsistency(names, entries);
-    const nativeEntry = entries.get("@synthryn/sytui");
-    if (nativeEntry === undefined) throw new Error("local package bundle is missing sytui");
-    assertVerifiedNativeArtifact(nativeEntry, verifyNative);
-    for (const name of names) {
-      const entry = entries.get(name);
-      if (entry === undefined) throw new Error(`local package bundle is missing ${name}`);
-      assertBuilt(entry);
-    }
-    const npmInvocation = npm;
+    assertVerifiedNativeArtifact(entries.get("@synthryn/sytui"), verifyNative);
+    for (const name of names) assertBuilt(entries.get(name));
     const records = names.map((name) => {
       const entry = entries.get(name);
-      if (entry === undefined) throw new Error(`local package bundle is missing ${name}`);
-      const archive = pack(entry, packageOutput, environment, npmInvocation);
+      const archive = pack(entry, packageOutput, environment, npm);
       validateArchive(name, entry.manifest, archive, environment);
       return archiveDigestRecord(entry, archive, staging);
     });
@@ -337,7 +329,7 @@ function runLocalPackageBundleUnchecked({
       packages: records,
       showcase: [],
     };
-    smoke(staging, records, { npm: npmInvocation, environment });
+    smoke(staging, records, { npm, environment });
     writePackagedClosureManifest(staging, manifest);
     const expected = new Set([
       PACKAGED_CLOSURE_MANIFEST_NAME,
@@ -362,20 +354,6 @@ function runLocalPackageBundleUnchecked({
     if (cacheDirectory !== undefined) {
       rmSync(cacheDirectory, { force: true, recursive: true });
     }
-  }
-}
-
-let activeBundle = false;
-
-export function runLocalPackageBundle(options = {}) {
-  if (activeBundle) {
-    throw new Error("local package bundle is already running in this process");
-  }
-  activeBundle = true;
-  try {
-    return runLocalPackageBundleUnchecked(options);
-  } finally {
-    activeBundle = false;
   }
 }
 

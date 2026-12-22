@@ -13,7 +13,6 @@ export const DOCUMENTS = Object.freeze([
   "packages/sytui/README.md",
   "docs/getting-started.md",
   "docs/guides/api.md",
-  "docs/guides/migration-guide.md",
   "docs/guides/product-guide.md",
 ]);
 

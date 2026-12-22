@@ -1,12 +1,7 @@
-/** Pure statistics, burst measurement and budget parsing for the PTY latency harness. */
-
-/** Nearest-rank-by-interpolated-index percentile over an ascending array. */
-export function percentile(sorted, fraction) {
-  if (sorted.length === 0) return null;
-  return sorted[Math.min(sorted.length - 1, Math.round(fraction * (sorted.length - 1)))];
+function percentile(sorted, fraction) {
+  return sorted[Math.round(fraction * (sorted.length - 1))];
 }
 
-/** `{n, p50, p95, max}` of the numbers, or `null` when there are none. */
 export function summarize(values) {
   if (values.length === 0) return null;
   const sorted = values.toSorted((left, right) => left - right);
@@ -19,9 +14,8 @@ export function summarize(values) {
 }
 
 /**
- * Per-send latency. `chunks` are `{ms, bytes}` in arrival order; `sends` are the
- * send times in ms. A send owns the chunks up to the next send. First-byte is the
- * first owned chunk; burst end is the last chunk before a gap of `gapMs` or more.
+ * A send owns the chunks up to the next send. Its burst ends at the last chunk before a gap of
+ * `gapMs` or more.
  */
 export function measureBursts(chunks, sends, gapMs = 50) {
   return sends.map((sentMs, index) => {
@@ -39,12 +33,6 @@ export function measureBursts(chunks, sends, gapMs = 50) {
   });
 }
 
-/**
- * Frame time of each key- or pointer-triggered `sytui.profile.frame` record in a `SYTUI_PROFILE` JSONL
- * file: `total_ms` is state change (input, React render and commit, JS lowering) to the applied
- * native commit (apply, style, layout, composition, damage, output). Frames whose native commit
- * never reported (`total_ms: null`) and malformed lines are skipped.
- */
 export function inputFrameTotals(jsonl) {
   const totals = [];
   for (const line of jsonl.split("\n")) {
@@ -67,10 +55,7 @@ export function inputFrameTotals(jsonl) {
 const METRICS = new Set(["firstByte", "burstEnd", "frame", "frameInterval"]);
 const LIMITS = new Set(["p50", "p95", "max"]);
 
-/**
- * `p50=33,p95=50` limits first-byte latency; `burstEnd.p95=80` or `frame.p95=16` limits
- * another metric. Returns `[{metric, limit, max}]` and throws on anything else.
- */
+// A bare `p50=33` limits first-byte latency; `frame.p95=16` names another metric.
 export function parseBudget(text) {
   return text.split(",").map((entry) => {
     const match = /^(?:([A-Za-z]+)\.)?([a-z0-9]+)=(\d+(?:\.\d+)?)$/u.exec(entry.trim());
@@ -82,7 +67,7 @@ export function parseBudget(text) {
   });
 }
 
-/** Human-readable violations; an unmeasured metric (no responses) violates every limit on it. */
+// An unmeasured metric violates every limit on it.
 export function checkBudget(report, budget) {
   const violations = [];
   for (const { metric, limit, max } of budget) {

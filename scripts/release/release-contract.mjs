@@ -413,15 +413,13 @@ function assertCoreManifestShape(manifest) {
       `core manifest schema hash ${contractId}`,
     );
   }
-  for (const field of ["artifactDigests"]) {
-    assertExactKeys(
-      manifest[field],
-      ["canonicalValues", "compatibilityMatrix", "invalidFixtures"],
-      `core manifest ${field}`,
-    );
-    for (const digest of Object.values(manifest[field])) {
-      assertSha256Digest(digest, `core manifest ${field}`);
-    }
+  assertExactKeys(
+    manifest.artifactDigests,
+    ["canonicalValues", "compatibilityMatrix", "invalidFixtures"],
+    "core manifest artifactDigests",
+  );
+  for (const digest of Object.values(manifest.artifactDigests)) {
+    assertSha256Digest(digest, "core manifest artifactDigests");
   }
   assertExactKeys(
     manifest.compatibilityAxes,

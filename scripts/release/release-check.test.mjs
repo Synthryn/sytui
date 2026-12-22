@@ -162,12 +162,8 @@ void test("rejects altered legal assets and native fallback metadata", () => {
 
 void test("rejects publishable or unlicensed Rust workspace members", () => {
   const fixture = writeMinimalReleaseFixture();
-  const temporaryRoot = mkdtempSync(join(tmpdir(), "sytui-release-rust-legal-"));
   try {
-    const execution = createReleaseEnvironment({ HOME: join(fixture, "home") }, fixture, {
-      temporaryRoot,
-    });
-    try {
+    withRustExecution(fixture, (execution) => {
       const workspacePath = join(fixture, "Cargo.toml");
       const workspaceSource = readFileSync(workspacePath, "utf8");
       writeFileSync(workspacePath, workspaceSource.replace('license = "MIT"', 'license = "ISC"'));
@@ -184,12 +180,9 @@ void test("rejects publishable or unlicensed Rust workspace members", () => {
         () => assertReleaseContract(fixture, { rustExecution: execution }),
         /sytui-napi is publishable/u,
       );
-    } finally {
-      execution.cleanup();
-    }
+    });
   } finally {
     rmSync(fixture, { force: true, recursive: true });
-    rmSync(temporaryRoot, { force: true, recursive: true });
   }
 });
 
@@ -212,12 +205,8 @@ void test("rejects a fixture missing a Rust workspace member", () => {
 
 void test("derives effective Rust members from Cargo metadata", () => {
   const fixture = writeMinimalReleaseFixture();
-  const temporaryRoot = mkdtempSync(join(tmpdir(), "sytui-release-rust-legal-"));
   try {
-    const execution = createReleaseEnvironment({ HOME: join(fixture, "home") }, fixture, {
-      temporaryRoot,
-    });
-    try {
+    withRustExecution(fixture, (execution) => {
       const workspacePath = join(fixture, "Cargo.toml");
       const workspaceSource = readFileSync(workspacePath, "utf8");
       writeFileSync(
@@ -269,12 +258,9 @@ void test("derives effective Rust members from Cargo metadata", () => {
         () => assertReleaseContract(fixture, { rustExecution: execution }),
         /sytui-implicit is publishable/u,
       );
-    } finally {
-      execution.cleanup();
-    }
+    });
   } finally {
     rmSync(fixture, { force: true, recursive: true });
-    rmSync(temporaryRoot, { force: true, recursive: true });
   }
 });
 

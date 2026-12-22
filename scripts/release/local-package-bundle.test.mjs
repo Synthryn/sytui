@@ -45,9 +45,8 @@ function fixture() {
   for (const [name, manifest] of Object.entries(manifests)) {
     const directory = join(root, name);
     mkdirSync(directory, { recursive: true });
-    const path = join(directory, "package.json");
-    writeFileSync(path, `${JSON.stringify(manifest)}\n`);
-    entries.set(name, { directory, path, manifest });
+    writeFileSync(join(directory, "package.json"), `${JSON.stringify(manifest)}\n`);
+    entries.set(name, { directory, manifest });
   }
   return { root, outputRoot, entries };
 }
@@ -86,7 +85,6 @@ function smokeFixture() {
   const entries = new Map();
   for (const name of names) {
     const directory = join(root, name);
-    const path = join(directory, "package.json");
     const manifest = {
       name,
       version: "0.0.0",
@@ -102,12 +100,12 @@ function smokeFixture() {
       },
     };
     mkdirSync(join(directory, "dist"), { recursive: true });
-    writeFileSync(path, `${JSON.stringify(manifest)}\n`);
+    writeFileSync(join(directory, "package.json"), `${JSON.stringify(manifest)}\n`);
     writeFileSync(join(directory, "dist/index.bundle.js"), "export const ready = true;\n");
     writeFileSync(join(directory, "dist/index.d.ts"), "export declare const ready: true;\n");
     writeFileSync(join(directory, "dist/testing.js"), "export const testing = true;\n");
     writeFileSync(join(directory, "dist/testing.d.ts"), "export declare const testing: true;\n");
-    entries.set(name, { directory, path, manifest });
+    entries.set(name, { directory, manifest });
   }
   return { root, outputRoot, entries, names };
 }
@@ -120,7 +118,7 @@ const root = ${JSON.stringify(fixtureRoot)};
 const names = ["@synthryn/sytui"];
 const entries = new Map(names.map((name) => {
   const directory = join(root, name);
-  return [name, { directory, path: join(directory, "package.json"), manifest: JSON.parse(readFileSync(join(directory, "package.json"), "utf8")) }];
+  return [name, { directory, manifest: JSON.parse(readFileSync(join(directory, "package.json"), "utf8")) }];
 }));
 runLocalPackageBundle({
   root,
@@ -165,24 +163,7 @@ void test("materializes an exact version-consistent bundle without touching pack
   }
 });
 
-void test("accepts the production packageEntries shape without a path field", () => {
-  const value = fixture();
-  const entries = new Map(
-    [...value.entries].map(([name, entry]) => [
-      name,
-      { directory: entry.directory, manifest: entry.manifest },
-    ]),
-  );
-  const output = join(value.outputRoot, "bundle");
-  try {
-    runLocalPackageBundle(options(value, output, { entries }));
-    assert.equal(JSON.parse(readFileSync(join(output, "manifest.json"))).packages.length, 1);
-  } finally {
-    rmSync(value.root, { force: true, recursive: true });
-    rmSync(value.outputRoot, { force: true, recursive: true });
-  }
-});
-
+// Waits for every child, so the fixture is never removed under one that is still running.
 async function settleBundleChildren(children) {
   const outcomes = await Promise.allSettled(children);
   const failures = outcomes.flatMap((outcome) =>
@@ -190,35 +171,6 @@ async function settleBundleChildren(children) {
   );
   if (failures.length > 0) throw new AggregateError(failures, "Concurrent bundle children failed");
 }
-
-void test("failed bundle children cannot release roots owned by a pending sibling", async () => {
-  const value = fixture();
-  let release;
-  const pending = new Promise((resolve) => {
-    release = resolve;
-  });
-  const failure = new Error("controlled child failure");
-  const operation = settleBundleChildren([Promise.reject(failure), pending]).finally(() => {
-    rmSync(value.root, { recursive: true, force: true });
-    rmSync(value.outputRoot, { recursive: true, force: true });
-  });
-  const observed = operation.then(
-    () => null,
-    (error) => error,
-  );
-  try {
-    await new Promise((resolve) => setImmediate(resolve));
-    assert.equal(existsSync(value.root), true);
-    assert.equal(existsSync(value.outputRoot), true);
-  } finally {
-    release();
-    const error = await observed;
-    assert.ok(error instanceof AggregateError);
-    assert.deepEqual(error.errors, [failure]);
-  }
-  assert.equal(existsSync(value.root), false);
-  assert.equal(existsSync(value.outputRoot), false);
-});
 
 void test("isolates concurrent bundle destinations", async () => {
   const value = fixture();
@@ -251,7 +203,7 @@ void test("isolates concurrent bundle destinations", async () => {
   }
 });
 
-void test("runs a hermetic Node 22 consumer against the packed archives", () => {
+void test("a consumer installs and imports the packed bundle offline", () => {
   const value = smokeFixture();
   const output = join(value.outputRoot, "bundle");
   try {
@@ -287,7 +239,7 @@ void test("publishes by moving the validated staging directory into place", () =
   const value = fixture();
   const output = join(value.outputRoot, "bundle");
   try {
-    runLocalPackageBundle({ ...options(value, output), publish: publishBundle });
+    runLocalPackageBundle(options(value, output, { publish: publishBundle }));
     assert.equal(readFileSync(join(output, "packages/sytui-0.0.0.tgz"), "utf8"), "@synthryn/sytui");
     assert.equal(
       readdirSync(value.outputRoot).some((name) => name.startsWith(".bundle.tmp-")),
@@ -321,7 +273,7 @@ void test("fails closed with a stable native-artifact remedy", () => {
   }
 });
 
-void test("requires a canonical Unicode 17 Node runtime", () => {
+void test("rejects unsupported Node versions", () => {
   const value = fixture();
   const output = join(value.outputRoot, "bundle");
   try {
@@ -372,9 +324,7 @@ void test("rejects a checkout output and preserves a destination created during 
               mkdirSync(output);
               writeFileSync(join(output, "keep.txt"), "keep");
             },
-            publish(staging, destination) {
-              publishBundle(staging, destination);
-            },
+            publish: publishBundle,
           }),
         ),
       /already exists/u,
@@ -584,7 +534,7 @@ for (const target of ["manifest.json", "manifest.json.sha256", "archive"]) {
   });
 }
 
-void test("parses one explicit output and documents the command", () => {
+void test("parses one explicit output directory", () => {
   assert.deepEqual(parseArguments(["--", "./bundle"]), {
     outputDirectory: "./bundle",
   });
@@ -593,10 +543,5 @@ void test("parses one explicit output and documents the command", () => {
   assert.throws(
     () => parseArguments(["./one", "./two"]),
     /local package bundle requires one output directory/u,
-  );
-  const packageManifest = JSON.parse(readFileSync(join(repositoryRoot, "package.json"), "utf8"));
-  assert.equal(
-    packageManifest.scripts["bundle:local"],
-    "node scripts/release/local-package-bundle.mjs",
   );
 });

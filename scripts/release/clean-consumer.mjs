@@ -1,15 +1,13 @@
 #!/usr/bin/env node
-// C9 clean-consumer check. Installs the packed `@synthryn/sytui` (plus the platform native package) into an
-// empty temp project, writes the quickstart Counter app, runs it under a PTY (presses Enter,
-// asserts the count changes and the terminal is restored) and runs its `@synthryn/sytui/testing` tests.
-// The doc samples are extracted from the docs at run time, so the check fails when they rot.
+// Installs the packed `@synthryn/sytui` and platform native package into an empty project, then
+// runs the getting-started app under a PTY and its `@synthryn/sytui/testing` tests. The samples are
+// read from the docs, so the check fails when they rot.
 //
 //   node scripts/release/clean-consumer.mjs              pack the checkout and check this host
 //   node scripts/release/clean-consumer.mjs pack <dir>   write tarballs + clean-consumer.json
 //   node scripts/release/clean-consumer.mjs check <dir>  install <dir> into a clean project and check
 //
-// Third-party dependencies (react, tailwind, ...) come from the public npm registry; every
-// @sytui/* package and `@synthryn/sytui` come only from the packed tarballs. Nothing is published.
+// Third-party dependencies come from the public npm registry. Nothing is published.
 
 import { spawnSync } from "node:child_process";
 import {
@@ -276,10 +274,6 @@ const LINUX_PRODUCER_IMAGE =
   "quay.io/pypa/manylinux_2_28_aarch64@sha256:ad74e53b713f3b07d8c889c526dc0c6500da9827b45e38739570875fef52e28f";
 const LINUX_CONSUMER_IMAGE = "node:22.22.1-bookworm";
 
-function docker(args, options) {
-  return run("docker", args, options);
-}
-
 /** Packs on this host, builds linux-arm64-gnu in the pinned producer image, checks in a Node container. */
 export function checkLinux(archives) {
   const stage = join(archives, "linux-native");
@@ -327,7 +321,8 @@ export function checkLinux(archives) {
     libc: manifest.libc,
   });
   writeFileSync(join(archives, RECORD), `${JSON.stringify(record, null, 2)}\n`);
-  docker(
+  run(
+    "docker",
     [
       "run",
       "--rm",

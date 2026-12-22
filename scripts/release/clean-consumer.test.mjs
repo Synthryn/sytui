@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
@@ -31,23 +32,25 @@ void test("the getting-started sample still splits into an importable App and it
   assert.throws(() => appModule("function App() {}\n"), /no longer defines App/u);
 });
 
-void test("the closure is leaves-first, ends with sytui and only names local packages", () => {
-  const names = closureDirectories(ROOT).map((directory) =>
-    JSON.parse(readFileSync(join(directory, "package.json"), "utf8")),
-  );
-  assert.equal(names.at(-1).name, "@synthryn/sytui");
-  const seen = new Set();
-  for (const { name, dependencies = {} } of names) {
-    const local = Object.keys(dependencies).filter((dependency) =>
-      dependency.startsWith("@sytui/"),
+void test("the closure holds the local dependencies of sytui, leaves first", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "sytui-closure-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const [directory, name, dependencies] of [
+    ["sytui", "@synthryn/sytui", { "@fixture/middle": "1", react: "19" }],
+    ["middle", "@fixture/middle", { "@fixture/leaf": "1" }],
+    ["leaf", "@fixture/leaf", {}],
+    ["unrelated", "@fixture/unrelated", {}],
+  ]) {
+    mkdirSync(join(root, "packages", directory), { recursive: true });
+    writeFileSync(
+      join(root, "packages", directory, "package.json"),
+      JSON.stringify({ name, dependencies }),
     );
-    assert.deepEqual(
-      local.filter((dependency) => !seen.has(dependency)),
-      [],
-      name,
-    );
-    seen.add(name);
   }
+  assert.deepEqual(
+    closureDirectories(root).map((directory) => basename(directory)),
+    ["leaf", "middle", "sytui"],
+  );
 });
 
 void test("native packages match only the host they install on", () => {

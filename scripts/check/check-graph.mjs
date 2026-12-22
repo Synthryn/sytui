@@ -3,25 +3,20 @@ import { delimiter, dirname, join } from "node:path";
 import { PREPARED_OUTPUTS_ENV } from "./prepared-output.mjs";
 import { readWorkspacePatterns } from "./workspace-patterns.mjs";
 
-// Builds the parallel check graph from the canonical serial gate
-// (`check:serial` in package.json), so both runners enforce the same commands.
+// Builds the parallel check graph from `check:serial` in package.json, so both runners enforce the
+// same commands.
 //
-// Rules the expansion relies on:
-// - `a && b` chains are split into independent tasks. The only ordering
-//   barrier inside a chain is `pnpm run build` (example packages compile into
-//   dist before their tests and pack checks read it).
-// - `pnpm run <script>` (optionally `--filter=<name>` or `-r --if-present`)
-//   is expanded recursively.
-// - `node --test a b c` becomes one task per file; `--test-concurrency=1`
-//   keeps those files mutually exclusive through a shared lock.
-// - The root `pnpm run build` is replaced by build:typescript and
-//   build:native running concurrently, then prepared-output recording.
+// - `a && b` chains split into independent tasks. The only ordering barrier inside a chain is
+//   `pnpm run build`: packages compile into dist before their tests and pack checks read it.
+// - `pnpm run <script>` (also with `--filter=<name>` or `-r --if-present`) expands recursively.
+// - `node --test a b c` becomes one task per file; `--test-concurrency=1` files share a lock.
+// - The root build becomes build:typescript and build:native side by side, then output recording.
 
-export const NATIVE_CARGO_JOBS_MAX = 4;
+const NATIVE_CARGO_JOBS_MAX = 4;
 const COMPOUND_SHELL = /\|\||[;|`]|\$\(/u;
 const PREPARED_RUNNER = /^node (?:\.\.\/)*scripts\/check\/run-prepared-package-tests\.mjs$/u;
 const NODE_TEST = /^node --test((?: --\S+)*) (\S.*)$/u;
-// Pseudo-terminal suites, run in at most PTY_LANES lanes at a time.
+// Pseudo-terminal suites assert on wall-clock readiness, which limits how many can overlap.
 export const PTY_LANES = 3;
 export const LOCK_PERMITS = Object.freeze({ pty: PTY_LANES });
 const PTY_TEST = /pty/iu;
@@ -29,14 +24,13 @@ const PTY_TEST = /pty/iu;
 // build-directory lock, so a step that waits there burns its own wall-clock timeout.
 const CARGO_STEP =
   /build-native\.mjs|check-protocol-spec\.mjs|local-package-bundle\.test\.mjs|check-rust\.mjs --(?:static|build)/u;
-// The Rust gate (`pnpm run check:rust`) runs in this graph too, as three steps: fmt and clippy, the
-// test build, and the test binaries.
-export const RUST_CARGO_JOBS_MAX = 3;
+const RUST_CARGO_JOBS_MAX = 3;
 const RUST_COMPILE = /check-rust\.mjs --(?:static|build)/u;
 const RUST_RUN = /check-rust\.mjs --run/u;
 const RUST_TEST_SHARDS = 3;
 const PACKED_INSTALL_TEST = /starter-import\.test\.mjs/u;
 const TEST_FILE = /\.test\.m?[jt]s$/u;
+const VITEST = /(?:^|\s)vitest run\b/u;
 
 function readJson(path) {
   return JSON.parse(readFileSync(path, "utf8"));
@@ -64,12 +58,11 @@ function discoverWorkspaces(root) {
   }));
 }
 
-/** Resource estimates (CPU slots, memory MB) keyed by command shape. */
 function classify(command, { vitestWorkers, nativeJobs, rustJobs, cpus }) {
   if (/build-native\.mjs/u.test(command)) return { cpu: nativeJobs, memoryMb: 3000 };
   if (RUST_COMPILE.test(command)) return { cpu: rustJobs, memoryMb: 3000 };
   if (RUST_RUN.test(command)) return { cpu: 1, memoryMb: 1000 };
-  if (/(?:^|\s)vitest run\b/u.test(command)) {
+  if (VITEST.test(command)) {
     return { cpu: vitestWorkers, workers: vitestWorkers, memoryMb: 1500 };
   }
   if (/(?:^|\s)tsc\b|build:typescript/u.test(command)) {
@@ -79,8 +72,7 @@ function classify(command, { vitestWorkers, nativeJobs, rustJobs, cpus }) {
   if (PACKED_INSTALL_TEST.test(command)) return { cpu: cpus, memoryMb: 1000 };
   if (/pack-check|packed-install|packaged-closure/u.test(command))
     return { cpu: 2, memoryMb: 1000 };
-  // Terminal suites mostly wait on the app under test, so a lane costs one CPU slot. Each lane
-  // still asserts on wall-clock readiness windows, which is why the lane count is capped.
+  // Terminal suites mostly wait on the app under test, so a lane costs one CPU slot.
   if (PTY_TEST.test(command)) return { cpu: 1, memoryMb: 600 };
   if (/--test-concurrency=1/u.test(command)) return { cpu: 2, memoryMb: 600 };
   return { cpu: 1, memoryMb: 400 };
@@ -108,7 +100,6 @@ class Graph {
   }
 
   leaf(location, command, { deps, env, locks: requestedLocks = [] }) {
-    let locks = requestedLocks;
     const key = `${location.rel}\0${command}`;
     const existing = this.keys.get(key);
     if (existing !== undefined) {
@@ -130,17 +121,13 @@ class Graph {
       PATH: [...binPath, this.options.env.PATH ?? ""].join(delimiter),
     };
     const resources = classify(command, this.options);
-    if (
-      /(?:^|\s)vitest run\b/u.test(command) &&
-      this.options.env.SYTUI_VITEST_MAX_WORKERS === undefined
-    ) {
+    if (VITEST.test(command) && this.options.env.SYTUI_VITEST_MAX_WORKERS === undefined) {
       taskEnv.SYTUI_VITEST_MAX_WORKERS = String(resources.workers);
     }
     this.keys.set(key, id);
-    // Terminal-driving suites are timing sensitive (resize and job-control races), so
-    // only PTY_LANES of them overlap.
-    if (PTY_TEST.test(command)) locks = [...locks, "pty"];
-    if (CARGO_STEP.test(command)) locks = [...locks, "cargo"];
+    const locks = [...requestedLocks];
+    if (PTY_TEST.test(command)) locks.push("pty");
+    if (CARGO_STEP.test(command)) locks.push("cargo");
     return this.add({
       id,
       command,

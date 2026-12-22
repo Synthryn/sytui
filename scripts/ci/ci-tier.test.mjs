@@ -11,111 +11,103 @@ const byName = (a, b) => a.localeCompare(b);
 
 const ROOT = resolve(import.meta.dirname, "../..");
 
-for (const workflow of [".forgejo/workflows/ci.yml"]) {
-  const source = readFileSync(join(ROOT, workflow), "utf8");
-  void test(`${workflow}: concurrency separates retargeted pull requests`, () => {
-    const group = source.match(/^  group: (.+)$/mu)?.[1];
-    assert.ok(group);
-    const identity = (workflowName, ref, base, event = "pull_request") =>
-      group
-        .replaceAll("${{ github.workflow }}", workflowName)
-        .replaceAll("${{ github.event_name }}", event)
-        .replaceAll("${{ github.ref }}", ref)
-        .replaceAll("${{ github.base_ref }}", base);
-    const prRef = workflow.startsWith(".forgejo") ? "refs/pull/7/head" : "refs/pull/7/merge";
-    const dev = identity("CI", prRef, "dev");
-    for (const base of ["staging", "master"]) {
-      assert.notEqual(
-        identity("CI", prRef, base),
-        dev,
-        "a dev run must not cancel qualification admitted before retargeting",
-      );
-    }
-    assert.equal(
-      identity("CI", prRef, "dev"),
+const WORKFLOW = ".forgejo/workflows/ci.yml";
+const ciWorkflow = readFileSync(join(ROOT, WORKFLOW), "utf8");
+
+void test(`${WORKFLOW}: concurrency separates retargeted pull requests`, () => {
+  const group = ciWorkflow.match(/^  group: (.+)$/mu)?.[1];
+  assert.ok(group);
+  const identity = (workflowName, ref, base, event = "pull_request") =>
+    group
+      .replaceAll("${{ github.workflow }}", workflowName)
+      .replaceAll("${{ github.event_name }}", event)
+      .replaceAll("${{ github.ref }}", ref)
+      .replaceAll("${{ github.base_ref }}", base);
+  const prRef = "refs/pull/7/head";
+  const dev = identity("CI", prRef, "dev");
+  for (const base of ["staging", "master"]) {
+    assert.notEqual(
+      identity("CI", prRef, base),
       dev,
-      "obsolete runs for the same dev target still share a group",
+      "a dev run must not cancel qualification admitted before retargeting",
     );
-    assert.notEqual(identity("CI", "refs/heads/dev", ""), identity("CI", "refs/heads/staging", ""));
-    assert.notEqual(identity("Other", prRef, "dev"), dev);
-    assert.doesNotMatch(dev, /\$\{\{/u);
-  });
-
-  const tierJob = source.match(/^  tier:\n([\s\S]*?)(?=^  light:)/mu)?.[1];
-  assert.ok(tierJob, `${workflow} must select a tier before feedback`);
-  assert.match(
-    tierJob,
-    /run: node scripts\/ci\/ci-select-tier\.mjs\n/u,
-    `${workflow} must route with the checked-in script`,
+  }
+  assert.equal(
+    identity("CI", prRef, "dev"),
+    dev,
+    "obsolete runs for the same dev target still share a group",
   );
+  assert.notEqual(identity("CI", "refs/heads/dev", ""), identity("CI", "refs/heads/staging", ""));
+  assert.notEqual(identity("Other", prRef, "dev"), dev);
+  assert.doesNotMatch(dev, /\$\{\{/u);
+});
 
-  void test(`${workflow}: actual routing ignores candidate code and PR head`, () => {
-    const fixture = mkdtempSync(join(tmpdir(), "sytui-ci-routing-"));
-    try {
-      const output = join(fixture, "output");
-      const run = (context) => {
-        writeFileSync(output, "");
-        const result = spawnSync(process.execPath, [join(ROOT, "scripts/ci/ci-select-tier.mjs")], {
-          cwd: fixture,
-          encoding: "utf8",
-          timeout: 3000,
-          env: {
-            PATH: process.env.PATH,
-            GITHUB_OUTPUT: output,
-            EVENT_NAME: "",
-            BASE_REF: "",
-            SELECTED_REF: "",
-            REQUESTED_TIER: "",
-            REQUESTED_QUALIFICATION: "",
-            ...context,
-          },
+void test(`${WORKFLOW}: the checked-in router ignores candidate code and PR head`, () => {
+  const tierJob = ciWorkflow.match(/^  tier:\n([\s\S]*?)(?=^  light:)/mu)?.[1];
+  assert.ok(tierJob, "a tier must be selected before feedback");
+  assert.match(tierJob, /run: node scripts\/ci\/ci-select-tier\.mjs\n/u);
+  const fixture = mkdtempSync(join(tmpdir(), "sytui-ci-routing-"));
+  try {
+    const output = join(fixture, "output");
+    const run = (context) => {
+      writeFileSync(output, "");
+      const result = spawnSync(process.execPath, [join(ROOT, "scripts/ci/ci-select-tier.mjs")], {
+        cwd: fixture,
+        encoding: "utf8",
+        timeout: 3000,
+        env: {
+          PATH: process.env.PATH,
+          GITHUB_OUTPUT: output,
+          EVENT_NAME: "",
+          BASE_REF: "",
+          SELECTED_REF: "",
+          REQUESTED_TIER: "",
+          REQUESTED_QUALIFICATION: "",
+          ...context,
+        },
+      });
+      return { ...result, output: readFileSync(output, "utf8") };
+    };
+    for (const tier of ["dev", "staging", "master"]) {
+      for (const event of ["push", "workflow_dispatch", "pull_request"]) {
+        const result = run({
+          EVENT_NAME: event,
+          BASE_REF: tier,
+          SELECTED_REF: event === "pull_request" ? "refs/heads/dev" : `refs/heads/${tier}`,
         });
-        return { ...result, output: readFileSync(output, "utf8") };
-      };
-      for (const tier of ["dev", "staging", "master"]) {
-        for (const event of ["push", "workflow_dispatch", "pull_request"]) {
-          const result = run({
-            EVENT_NAME: event,
-            BASE_REF: tier,
-            SELECTED_REF: event === "pull_request" ? "refs/heads/dev" : `refs/heads/${tier}`,
-          });
-          assert.equal(result.status, 0, result.stderr);
-          assert.equal(
-            result.output,
-            `tier=${tier}\n${workflow.startsWith(".forgejo") ? "qualification=full\n" : ""}`,
-          );
-        }
+        assert.equal(result.status, 0, result.stderr);
+        assert.equal(result.output, `tier=${tier}\nqualification=full\n`);
       }
-      for (const context of [
-        { EVENT_NAME: "schedule", SELECTED_REF: "refs/heads/dev" },
-        { EVENT_NAME: "push", SELECTED_REF: "refs/tags/dev" },
-        { EVENT_NAME: "push", SELECTED_REF: "refs/heads/topic" },
-        { EVENT_NAME: "pull_request", SELECTED_REF: "refs/heads/dev" },
-        { EVENT_NAME: "pull_request", BASE_REF: "master; exit 0" },
-        {
-          EVENT_NAME: "workflow_dispatch",
-          SELECTED_REF: "refs/heads/master",
-          REQUESTED_TIER: "dev",
-        },
-        {
-          EVENT_NAME: "workflow_dispatch",
-          SELECTED_REF: "refs/heads/staging",
-          REQUESTED_QUALIFICATION: "dev",
-        },
-      ]) {
-        const result = run(context);
-        assert.notEqual(result.status, 0, JSON.stringify(context));
-        assert.equal(result.output, "");
-      }
-      const checkout = tierJob.match(/uses: .*checkout@[\s\S]*?(?=      - name:)/u)?.[0];
-      assert.ok(checkout?.includes("ref: ${{ github.event.pull_request.base.sha || github.sha }}"));
-      assert.ok(!/head\.(?:sha|ref)/u.test(checkout), "routing scripts come from the trusted ref");
-      assert.equal(tierJob.match(/uses:/gu)?.length, 1);
-    } finally {
-      rmSync(fixture, { recursive: true, force: true });
     }
-  });
-}
+    for (const context of [
+      { EVENT_NAME: "schedule", SELECTED_REF: "refs/heads/dev" },
+      { EVENT_NAME: "push", SELECTED_REF: "refs/tags/dev" },
+      { EVENT_NAME: "push", SELECTED_REF: "refs/heads/topic" },
+      { EVENT_NAME: "pull_request", SELECTED_REF: "refs/heads/dev" },
+      { EVENT_NAME: "pull_request", BASE_REF: "master; exit 0" },
+      {
+        EVENT_NAME: "workflow_dispatch",
+        SELECTED_REF: "refs/heads/master",
+        REQUESTED_TIER: "dev",
+      },
+      {
+        EVENT_NAME: "workflow_dispatch",
+        SELECTED_REF: "refs/heads/staging",
+        REQUESTED_QUALIFICATION: "dev",
+      },
+    ]) {
+      const result = run(context);
+      assert.notEqual(result.status, 0, JSON.stringify(context));
+      assert.equal(result.output, "");
+    }
+    const checkout = tierJob.match(/uses: .*checkout@[\s\S]*?(?=      - name:)/u)?.[0];
+    assert.ok(checkout?.includes("ref: ${{ github.event.pull_request.base.sha || github.sha }}"));
+    assert.ok(!/head\.(?:sha|ref)/u.test(checkout), "routing scripts come from the trusted ref");
+    assert.equal(tierJob.match(/uses:/gu)?.length, 1);
+  } finally {
+    rmSync(fixture, { recursive: true, force: true });
+  }
+});
 
 const PROOF_JOBS = [
   "check",
@@ -359,10 +351,9 @@ void test("Forgejo reuses exact pre-merge proof and refuses incomplete execution
 });
 
 void test("Forgejo keeps staging qualification and master/native protections while reusing exact proof", () => {
-  const source = readFileSync(join(ROOT, ".forgejo/workflows/ci.yml"), "utf8");
-  const cancellation = source.match(/^  cancel-in-progress: \$\{\{ (.+) \}\}$/mu)?.[1];
+  const cancellation = ciWorkflow.match(/^  cancel-in-progress: \$\{\{ (.+) \}\}$/mu)?.[1];
   assert.ok(cancellation);
-  const group = source.match(/^  group: (.+)$/mu)?.[1];
+  const group = ciWorkflow.match(/^  group: (.+)$/mu)?.[1];
   assert.ok(group);
   const groupFor = (event, branch) =>
     group
@@ -395,7 +386,7 @@ void test("Forgejo keeps staging qualification and master/native protections whi
     }
   }
   for (const job of ["check", "pty", "docs", "rust", "rust-sanitizer"]) {
-    const block = source.match(
+    const block = ciWorkflow.match(
       new RegExp(`^  ${job}:\\n([\\s\\S]*?)(?=^  [a-z][a-z-]+:|(?![\\s\\S]))`, "mu"),
     )?.[1];
     const condition = block?.match(/^    if: (.+)$/mu)?.[1];
@@ -433,7 +424,7 @@ void test("Forgejo keeps staging qualification and master/native protections whi
     "runtime-partitions",
     "cross-platform-runtime",
   ]) {
-    const block = source.match(
+    const block = ciWorkflow.match(
       new RegExp(`^  ${job}:\\n([\\s\\S]*?)(?=^  [a-z][a-z-]+:|(?![\\s\\S]))`, "mu"),
     )?.[1];
     const condition = block?.match(/^    if: (.+)$/mu)?.[1];
@@ -452,10 +443,9 @@ void test("Forgejo keeps staging qualification and master/native protections whi
 });
 
 void test("Forgejo confines namespace and cgroup admissions to isolation consumers", () => {
-  const source = readFileSync(join(ROOT, ".forgejo/workflows/ci.yml"), "utf8");
-  const jobs = [...source.matchAll(/^  ([\w-]+):\n([\s\S]*?)(?=^  [\w-]+:|(?![\s\S]))/gmu)].filter(
-    (match) => match[2].includes("    container:"),
-  );
+  const jobs = [
+    ...ciWorkflow.matchAll(/^  ([\w-]+):\n([\s\S]*?)(?=^  [\w-]+:|(?![\s\S]))/gmu),
+  ].filter((match) => match[2].includes("    container:"));
   assert.ok(jobs.length > 0);
   for (const [, name, job] of jobs) {
     const timeout = Number(job.match(/^    timeout-minutes: (\d+)$/mu)?.[1]);
@@ -547,13 +537,12 @@ void test("delegation drains PID races and restores in controller/process/mount 
 });
 
 void test("Forgejo partitions every packed workspace without changing the local gate", () => {
-  const source = readFileSync(join(ROOT, ".forgejo/workflows/ci.yml"), "utf8");
-  const check = source.match(/^  check:\n([\s\S]*?)(?=^  native-artifact-aggregate:)/mu)?.[1];
+  const check = ciWorkflow.match(/^  check:\n([\s\S]*?)(?=^  native-artifact-aggregate:)/mu)?.[1];
   assert.ok(check);
   assert.match(check, /runs-on: homelab\n/u);
   assert.match(check, /node scripts\/ci\/ci-check-unprivileged\.mjs/u);
   assert.match(check, /^ {6}SYTUI_VITEST_MAX_WORKERS: "2"$/mu);
-  const pty = source.match(/^  pty:\n([\s\S]*?)(?=^  rust:)/mu)?.[1];
+  const pty = ciWorkflow.match(/^  pty:\n([\s\S]*?)(?=^  rust:)/mu)?.[1];
   assert.ok(pty);
   assert.match(
     pty,
@@ -637,7 +626,7 @@ void test("Forgejo partitions every packed workspace without changing the local 
     const args = commands.at(-1);
     assert.deepEqual(args.slice(-3), ["run", "--if-present", "pack:check"]);
     const selected = args.slice(0, -3).map((arg) => arg.replace(/^--filter=/u, ""));
-    // The Alpha pack list omits the Beta-deferred extension packages; only `@synthryn/sytui` is delegated.
+    // Only `@synthryn/sytui` is delegated to the runtime jobs.
     const packed = [...manifest.scripts.pack.matchAll(/--filter=(\S+)/gu)].map((m) => m[1]);
     assert.ok(packed.includes("@synthryn/sytui"));
     assert.deepEqual(

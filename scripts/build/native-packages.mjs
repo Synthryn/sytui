@@ -1,18 +1,15 @@
 #!/usr/bin/env node
-// Stages the per-platform native packages (`native/<cell>`, `@synthryn/sytui-<cell>`) from the
-// host's own native build output. Each package receives the same trust-root layout the host
-// loader verifies in the workspace (`dist/native/**`, `native-artifacts.json`, notices), minus
-// the other cells' binaries. A cell that was not built on this machine is left empty, so the
-// loader falls back to the in-repo build.
+// Stages the per-platform native packages (`native/<cell>`) from this machine's build output. Each
+// gets the layout the loader verifies in the workspace, minus the other cells' binaries. A cell
+// not built here is left empty, so the loader falls back to the in-repo build.
 
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const ROOT_FILES = Object.freeze(["native-artifacts.json", "LICENSE", "THIRD-PARTY-NOTICES"]);
-
 const NOTICE = "THIRD-PARTY-NOTICES";
+const ROOT_FILES = Object.freeze(["native-artifacts.json", "LICENSE", NOTICE]);
 
 /** The repository root legal files are canonical; packages that list them receive an untracked copy. */
 export function syncPackageNotices(root = ROOT) {
@@ -30,7 +27,6 @@ export function syncPackageNotices(root = ROOT) {
   }
 }
 
-/** Returns the ids of the cells whose package now carries an artifact. */
 export function stageNativePackages(root = ROOT) {
   const hostRoot = join(root, "packages/sytui");
   const config = JSON.parse(readFileSync(join(hostRoot, "native-artifacts.json"), "utf8"));
@@ -57,7 +53,6 @@ export function stageNativePackages(root = ROOT) {
   process.stdout.write(
     `native packages: ${staged.length > 0 ? staged.join(", ") : "none staged"}\n`,
   );
-  return staged;
 }
 
 const invokedPath =

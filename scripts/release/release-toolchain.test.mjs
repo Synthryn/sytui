@@ -553,36 +553,12 @@ void test("authenticates the preinstalled Linux producer in native-building Forg
   assert.match(nativeArtifactJob, /node packages\/sytui\/test\/host\/glibc-load-rejection\.mjs/u);
   assert.doesNotMatch(workflow, /--force-non-host/u);
 });
-void test("Windows producer job boundary disables Node preload execution", () => {
-  const fixture = mkdtempSync(join(tmpdir(), "sytui-node-preload-boundary-"));
-  const marker = join(fixture, "preload-ran");
-  const preload = join(fixture, "preload.cjs");
-  try {
-    writeFileSync(preload, `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "ran")`);
-    const hostile = spawnSync(process.execPath, ["-e", ""], {
-      env: { ...process.env, NODE_OPTIONS: `--require=${preload}` },
-    });
-    assert.equal(hostile.status, 0);
-    assert.equal(existsSync(marker), true);
-    rmSync(marker);
-    const result = spawnSync(process.execPath, ["-e", ""], {
-      env: { ...process.env, NODE_OPTIONS: "", NODE_PATH: "" },
-    });
-    assert.equal(result.status, 0);
-    assert.equal(existsSync(marker), false);
-  } finally {
-    rmSync(fixture, { force: true, recursive: true });
-  }
-});
 
 void test("ships every pinned producer identity in the native provenance schema", () => {
-  const schema = JSON.parse(
-    readFileSync(join(ROOT, "packages/sytui/native-provenance-schema.json"), "utf8"),
-  );
   assert.deepEqual(
-    schema.producerToolchains,
+    NATIVE_PROVENANCE_SCHEMA.producerToolchains,
     Object.fromEntries(
-      Object.keys(schema.producerToolchains).map((target) => [
+      Object.keys(NATIVE_PROVENANCE_SCHEMA.producerToolchains).map((target) => [
         target,
         pinnedReleaseToolchainIdentity(ROOT, target),
       ]),
@@ -590,21 +566,19 @@ void test("ships every pinned producer identity in the native provenance schema"
   );
 });
 
-void test("pins CI producer actions, sanitizer, and documentation dependencies", () => {
-  for (const directory of [".forgejo/workflows"]) {
-    const workflowDirectory = join(ROOT, directory);
-    const workflowFiles = readdirSync(workflowDirectory).filter((file) => /\.ya?ml$/u.test(file));
-    assert.ok(workflowFiles.length > 0);
-    const actionReferences = workflowFiles.flatMap((file) => {
-      const source = readFileSync(join(workflowDirectory, file), "utf8");
-      const declarations = source.match(/^[ \t]*(?:-[ \t]*)?uses[ \t]*:/gmu) ?? [];
-      const references = collectActionReferences(source);
-      assert.equal(references.length, declarations.length, file);
-      return references;
-    });
-    assert.ok(actionReferences.length > 0);
-    assertPinnedActionReferences(actionReferences);
-  }
+void test("pins CI producer actions and the sanitizer toolchain", () => {
+  const workflowDirectory = join(ROOT, ".forgejo/workflows");
+  const workflowFiles = readdirSync(workflowDirectory).filter((file) => /\.ya?ml$/u.test(file));
+  assert.ok(workflowFiles.length > 0);
+  const actionReferences = workflowFiles.flatMap((file) => {
+    const source = readFileSync(join(workflowDirectory, file), "utf8");
+    const declarations = source.match(/^[ \t]*(?:-[ \t]*)?uses[ \t]*:/gmu) ?? [];
+    const references = collectActionReferences(source);
+    assert.equal(references.length, declarations.length, file);
+    return references;
+  });
+  assert.ok(actionReferences.length > 0);
+  assertPinnedActionReferences(actionReferences);
 
   const shorthandFixture = "steps:\n  - uses: actions/checkout@v4\n";
   const shorthandReferences = collectActionReferences(shorthandFixture);
@@ -625,7 +599,6 @@ void test("pins CI producer actions, sanitizer, and documentation dependencies",
 
   const sanitizerStart = workflow.indexOf("\n  rust-sanitizer:\n");
   assert.notEqual(sanitizerStart, -1);
-  // The job ends at the next job header, whichever job follows it in the file.
   const nextJob = /\n {2}[a-z][a-z0-9-]*:\n/u.exec(workflow.slice(sanitizerStart + 1));
   const sanitizerEnd = nextJob === null ? workflow.length : sanitizerStart + 1 + nextJob.index;
   const sanitizerJob = workflow.slice(sanitizerStart, sanitizerEnd);

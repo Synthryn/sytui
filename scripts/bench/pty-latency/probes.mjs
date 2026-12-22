@@ -1,6 +1,5 @@
-/** Terminal-probe replies for the PTY latency harness, ported from pty-run-timed.py. */
+/** Terminal-probe replies for the PTY latency harness. */
 
-// The patterns match terminal control sequences on purpose.
 const CSI = new RegExp(String.raw`\x1b\[([?>=]?)([0-9;]*)(\$?)([a-zA-Z])`, "gu");
 const KITTY = new RegExp(String.raw`\x1b_G([^\x1b]*)\x1b\\`, "gu");
 const OSC = new RegExp(String.raw`\x1b\](\d+);([^\x07\x1b]*)(\x07|\x1b\\)`, "gu");

@@ -4,11 +4,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import test from "node:test";
 import { supportsCanonicalNodeVersion } from "../release/release-package-contract.mjs";
-import {
-  parseArguments,
-  resolveCheckoutNpmInvocation,
-  runCheckoutBootstrap,
-} from "./checkout-bootstrap.mjs";
+import { parseArguments, runCheckoutBootstrap } from "./checkout-bootstrap.mjs";
 
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), "sytui-checkout-bootstrap-test-"));
@@ -86,28 +82,6 @@ void test("rejects unsupported Node versions before touching the checkout", () =
       /checkout bootstrap requires Node\.js >=22.22.1 <23/u,
     );
   }
-});
-
-void test("resolves the bundled npm CLI directly on Windows", () => {
-  const execPath = "C:\\Program Files\\nodejs\\node.exe";
-  const npmCli = "C:\\Program Files\\nodejs\\node_modules\\npm\\bin\\npm-cli.js";
-  const invocation = resolveCheckoutNpmInvocation({
-    platform: "win32",
-    execPath,
-    lstat(path) {
-      if (path === npmCli) {
-        return { isDirectory: () => false, isFile: () => true, isSymbolicLink: () => false };
-      }
-      if (path.startsWith("C:\\Program Files") || path === "C:\\") {
-        return { isDirectory: () => true, isFile: () => false, isSymbolicLink: () => false };
-      }
-      throw new Error("ENOENT");
-    },
-    realpath(path) {
-      return path;
-    },
-  });
-  assert.deepEqual(invocation, { command: execPath, args: [npmCli] });
 });
 
 void test("parses one destination and rejects extra options", () => {

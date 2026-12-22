@@ -13,6 +13,7 @@ import {
   isRecord,
   readJson,
   assertExact,
+  attestationTarget,
 } from "./release-native-aggregate-support.mjs";
 import { assertAggregateInputRoot } from "./release-native-aggregate-inputs.mjs";
 import {
@@ -248,14 +249,8 @@ function assertCompatibilityAttestation(packageRoot, outputDirectory, config, ce
   const compatibilityAttestationPath = join(outputDirectory, "provenance-attestation.json");
   assertRegularFile(compatibilityAttestationPath, "packed attestation", root);
   readJson(compatibilityAttestationPath, "packed attestation", root);
-  const firstCell = compatibilityCell;
-  const firstAttestationPath =
-    firstCell === undefined ? undefined : join(packageRoot, firstCell.attestation);
-  if (
-    firstCell === undefined ||
-    firstAttestationPath === undefined ||
-    !readFileSync(compatibilityAttestationPath).equals(readFileSync(firstAttestationPath))
-  ) {
+  const cellAttestationPath = join(packageRoot, compatibilityCell.attestation);
+  if (!readFileSync(compatibilityAttestationPath).equals(readFileSync(cellAttestationPath))) {
     throw new Error(
       "release native compatibility attestation is not equal to its cell attestation",
     );
@@ -352,15 +347,9 @@ function assertCellChecksums(cell, records, artifactBytes, artifactSha256, check
 }
 
 function assertCellAttestationIdentity(cell, attestation, artifactBytes, artifactSha256) {
-  const expectedTarget = {
-    triple: cell.target,
-    platform: cell.os,
-    arch: cell.arch,
-    libc: cell.libc ?? null,
-  };
   if (
     canonicalJson(attestation.cell) !== canonicalJson(cell) ||
-    canonicalJson(attestation.target) !== canonicalJson(expectedTarget) ||
+    canonicalJson(attestation.target) !== canonicalJson(attestationTarget(cell)) ||
     attestation.artifact !== cell.artifact ||
     attestation.sha256 !== artifactSha256 ||
     attestation.size !== artifactBytes.byteLength ||
@@ -370,7 +359,6 @@ function assertCellAttestationIdentity(cell, attestation, artifactBytes, artifac
   }
 }
 
-/** Checks one included cell against every aggregate document; returns its source revision. */
 function assertAggregateCell(cell, context) {
   const { root, packageRoot, config, provenance, strictSchema } = context;
   const records = {
@@ -467,7 +455,7 @@ function assertOutputDirectoryEntries(
 export function assertNativeAggregateCandidate(root = ROOT) {
   const { config, cells, cellIds, requiredCellIds } = assertNativeConfig(nativeConfig(root));
   const packageRoot = join(root, "packages/sytui");
-  const outputDirectory = join(packageRoot, config.artifactDirectory ?? "dist/native");
+  const outputDirectory = join(packageRoot, config.artifactDirectory);
   const manifestPath = join(outputDirectory, "manifest.json");
   const checksumsPath = join(outputDirectory, "checksums.json");
   const provenancePath = join(outputDirectory, "provenance.json");

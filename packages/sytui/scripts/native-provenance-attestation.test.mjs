@@ -318,9 +318,8 @@ test("native artifact attestation binds Cargo jobs and rejects altered bytes and
   try {
     const inventory = JSON.parse(readFileSync(INVENTORY_PATH, "utf8"));
     const target = targetDescriptor();
-    const configuredCell = CONFIG.cells.find((candidate) => candidate.target === target.triple);
-    assert.ok(configuredCell);
-    const cell = configuredCell;
+    const cell = CONFIG.cells.find((candidate) => candidate.target === target.triple);
+    assert.ok(cell);
     const artifactPath = join(fixtureHostRoot, cell.artifact);
     const metadataPath = join(fixtureHostRoot, cell.attestation);
     const manifestPath = join(nativeDistRoot, "manifest.json");
@@ -330,11 +329,10 @@ test("native artifact attestation binds Cargo jobs and rejects altered bytes and
     const artifactBytes = Buffer.from("native artifact");
     const artifactRecord = {
       path: cell.artifact,
-      sha256: "".padStart(64, "a"),
+      sha256: createHash("sha256").update(artifactBytes).digest("hex"),
       bytes: artifactBytes.byteLength,
     };
     writeFileSync(artifactPath, artifactBytes);
-    artifactRecord.sha256 = createHash("sha256").update(artifactBytes).digest("hex");
     writeFileSync(noticePath, readFileSync(NOTICE_PATH));
     const provenanceBuild = {
       producer: "packages/sytui/scripts/build-native.mjs",

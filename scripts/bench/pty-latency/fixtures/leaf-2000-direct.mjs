@@ -1,4 +1,4 @@
-// Same 2,000-leaf fixture as leaf-2000, using only direct intrinsic nodes.
+// The leaf-2000 fixture without any class names.
 import { createElement as h, useSyncExternalStore } from "react";
 import { run } from "@synthryn/sytui";
 

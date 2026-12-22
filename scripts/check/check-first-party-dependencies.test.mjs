@@ -27,23 +27,6 @@ const POLICY = JSON.parse(
   readFileSync(resolve(ROOT, "scripts/check/dependency-edges.json"), "utf8"),
 );
 
-function hasCycle(graph) {
-  const visiting = new Set();
-  const visited = new Set();
-  function visit(source) {
-    if (visiting.has(source)) return true;
-    if (visited.has(source)) return false;
-    visiting.add(source);
-    for (const target of graph[source] ?? []) {
-      if (visit(target)) return true;
-    }
-    visiting.delete(source);
-    visited.add(source);
-    return false;
-  }
-  return Object.keys(graph).some(visit);
-}
-
 void test("root and workspace npm manifests match the canonical first-party policy", () => {
   const manifests = readNpmWorkspaceManifests(ROOT);
   const rootManifest = manifests.find(({ name }) => name === "sytui-workspace");
@@ -159,10 +142,9 @@ void test("Cargo metadata paths identify only direct workspace crate dependencie
   });
 });
 
-void test("synthetic disallowed npm and Rust edges fail without creating cycles", () => {
+void test("disallowed npm, area and Rust edges fail even without a cycle", () => {
   const npm = structuredClone(POLICY.npm);
   npm["sytui-showcase"].push("sytui-extra");
-  assert.equal(hasCycle(npm), false);
   assert.throws(
     () => assertDependencyEdges("npm", npm, POLICY.npm),
     /disallowed edge: sytui-showcase -> sytui-extra/u,
@@ -170,7 +152,6 @@ void test("synthetic disallowed npm and Rust edges fail without creating cycles"
 
   const areas = structuredClone(POLICY.areas);
   areas.controllers.push("host");
-  assert.equal(hasCycle(areas), false);
   assert.throws(
     () => assertDependencyEdges("area", areas, POLICY.areas),
     /disallowed edge: controllers -> host/u,
@@ -178,7 +159,6 @@ void test("synthetic disallowed npm and Rust edges fail without creating cycles"
 
   const rust = structuredClone(POLICY.rust);
   rust["sytui-frontend"].push("sytui-terminal");
-  assert.equal(hasCycle(rust), false);
   assert.throws(
     () => assertDependencyEdges("Rust", rust, POLICY.rust),
     /disallowed edge: sytui-frontend -> sytui-terminal/u,

@@ -1,24 +1,15 @@
 #!/usr/bin/env node
 /**
- * Input-to-output latency of a terminal app in a real PTY (design C2 5.1).
+ * Input-to-output latency of a terminal app in a real PTY. Measures the app and PTY boundary only,
+ * not a terminal emulator's parse and render time.
  *
- * usage: node scripts/bench/pty-latency/run.mjs --scenario showcase-tab|showcase-page|showcase-idle|showcase-wheel|showcase-trackpad|showcase-hover|showcase-arrow|leaf-2000|leaf-2000-direct
- *          |list-10k|feed-10k|document-2000|document-5000|counter|startup|select-spam|colorarea-drag|shared-element-swap|keyrepeat-text-field|animation-spin|animation-transition|animation-transition-slow-link [--route cell|kitty] [--keys N] [--budget p50=33,p95=50] [--cols N --rows N]
- *          [--idle SECONDS] [--profile] [--reply-delay-ms N]
+ * usage: node scripts/bench/pty-latency/run.mjs [--scenario NAME] [--route cell|kitty] [--keys N]
+ *          [--budget p50=33,p95=50] [--cols N] [--rows N] [--idle SECONDS] [--profile] [--warm]
+ *          [--reply-delay-ms N]
  *
- * Besides latency it reports the first complete frame (the end of the output burst holding
- * the ready marker), RSS (MB after startup, after the scenario, and the maximum) and, with
- * `--idle`, the app's CPU use over that many idle seconds after startup. With `--profile` the
- * app runs under `SYTUI_PROFILE` and `frame` summarises the `total_ms` of its keypress frames:
- * state change -> applied native commit (JS render/commit/lowering plus native apply, style,
- * layout, composition and output), unlike `firstByte`, which stops at the first output byte.
- *
- * The route is chosen by the terminal, not by env: `kitty` answers DA1, CSI 14t/16t,
- * DECRQM, CPR, OSC colour and Kitty `a=q` probes, `cell` never answers.
- * Steps are `{at, when, send|resize|signal, quiet, wait, measure}` (seconds); `at` counts from
- * the previous step, `when` is a regex over the output so far, `output` requires output since the previous
- * step, `quiet` is output silence required before the step, `wait` bounds those conditions.
- * Measures the app + PTY boundary only, not a terminal emulator's parse/render time.
+ * NAME is a key of `SCENARIOS`. The route is chosen by the terminal, not by env: `kitty` answers the
+ * capability probes, `cell` never does. `frame` (with `--profile`) runs from state change to the
+ * applied native commit, unlike `firstByte`, which stops at the first output byte.
  */
 import { spawn, spawnSync } from "node:child_process";
 import { copyFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -41,38 +32,34 @@ const CARET_BLINK_EDGE = new RegExp(
   "u",
 );
 const clickAt = (column, row) => `\x1b[<0;${column};${row}M\x1b[<0;${column};${row}m`;
-const click = (row) => clickAt(5, row);
-/** The showcase title is shaped pixel text on the Kitty route, so its first frame is also marked by its first graphics command. */
+// The showcase title is shaped pixel text on the Kitty route, so its first frame is also marked by
+// its first graphics command.
 const SHOWCASE_READY = `SyTUI showcase|${ESC}_G`;
 
-/** Each scenario: app command, a regex that marks the first frame, and a per-key `send` generator. */
+// Click targets are 1-based cells on the Kitty route at 150x45.
 const SCENARIOS = {
   "showcase-tab": {
     command: ["showcase/dist/main.js"],
     ready: SHOWCASE_READY,
     key: () => "\t",
   },
-  // Alternate the "Button" and "Link" sidebar rows (7 and 8, under the top bar and the "Actions"
-  // heading) at 150x45. The Button page shows a pending button, whose spinner keeps turning.
+  // Alternates the "Button" and "Link" sidebar rows. The Button page has a spinner that keeps turning.
   "showcase-page": {
     command: ["showcase/dist/main.js"],
     ready: SHOWCASE_READY,
-    key: (index) => click(index % 2 === 0 ? 7 : 8),
+    key: (index) => clickAt(5, index % 2 === 0 ? 7 : 8),
   },
-  // A page with nothing animated: what the showcase costs standing still. Tab moves focus.
+  // A page with nothing animated: what the showcase costs standing still.
   "showcase-idle": {
     command: ["showcase/dist/main.js", "link"],
     ready: SHOWCASE_READY,
     key: () => "\t",
   },
-  // Pointer parity with the keyboard scenarios: the wheel over the page (down, then back up),
-  // and the pointer moving down the sidebar one row at a time (hover restyles a row).
   "showcase-wheel": {
     command: ["showcase/dist/main.js"],
     ready: SHOWCASE_READY,
     key: (index) => `\x1b[<${index % 8 < 4 ? 65 : 64};60;20M`,
   },
-  // A trackpad flick: forty wheel reports per step, down then back up.
   "showcase-trackpad": {
     command: ["showcase/dist/main.js"],
     ready: SHOWCASE_READY,
@@ -83,22 +70,18 @@ const SCENARIOS = {
     ready: SHOWCASE_READY,
     key: (index) => `\x1b[<35;5;${7 + (index % 10)}M`,
   },
-  // Key repeat: a held key arrives as bursts of one byte per repeat in a
-  // single read, so each step types ten characters at once into the demo text field (focused by a click at 150x45).
+  // A held key arrives as several repeats in one read, so each step types ten characters at once.
   "keyrepeat-text-field": {
     command: ["showcase/dist/main.js", "text-field"],
     ready: SHOWCASE_READY,
     key: (index) => (index === 0 ? clickAt(80, 15) : "a".repeat(10)),
   },
-  // Select spam: click the select button open (column 80, row 18 at 150x45 on the Kitty route), then move through the list back and
-  // forth over the three options, one arrow press a step (two down, two up).
   "select-spam": {
     command: ["showcase/dist/main.js", "select"],
     ready: SHOWCASE_READY,
     key: (index) => (index === 0 ? clickAt(80, 18) : (index - 1) % 4 < 2 ? "\x1b[B" : "\x1b[A"),
   },
-  // Colour area drag: press on the plane, then motion reports of a pointer sweeping across it
-  // in one read (a fast drag), alternating direction over the plane (columns 72-98, row 18 at 150x45). Column/row are 1-based cells.
+  // Press on the plane (columns 72-98, row 18), then each step sweeps across it in one read.
   "colorarea-drag": {
     command: ["showcase/dist/main.js", "color-area"],
     ready: SHOWCASE_READY,
@@ -110,19 +93,18 @@ const SCENARIOS = {
       return index === 0 ? `\x1b[<0;72;18M${sweep}` : sweep;
     },
   },
-  // Arrow keys inside the sidebar, two Tabs from the search field.
+  // Two Tabs move focus from the search field into the sidebar.
   "showcase-arrow": {
     command: ["showcase/dist/main.js"],
     ready: SHOWCASE_READY,
     key: (index) => (index === 0 ? "\t\t" : index % 12 < 6 ? "\x1b[B" : "\x1b[A"),
   },
-  // Smallest reference app, run through the bundled `@synthryn/sytui` entry (cold start, idle, RSS).
   counter: {
     command: ["scripts/bench/pty-latency/fixtures/counter.mjs"],
     ready: "count: ",
     key: () => "j",
   },
-  // A styled app on a snapshot file, the way a packed client starts: first-frame cost with the Tailwind snapshot warm.
+  // First-frame cost with the Tailwind snapshot warm, the way a packed client starts.
   startup: {
     command: ["scripts/bench/pty-latency/fixtures/startup.mjs"],
     ready: "startup: ready",
@@ -138,7 +120,7 @@ const SCENARIOS = {
     ready: "keys: ",
     key: () => "j",
   },
-  // Frame pacing: a running animation is held for `animate` seconds and its frame intervals measured.
+  // `animate` holds a running animation for that many seconds and measures its frame intervals.
   "animation-spin": {
     command: ["scripts/bench/pty-latency/fixtures/animation.mjs"],
     ready: "animation: ready",
@@ -151,26 +133,23 @@ const SCENARIOS = {
     env: { SYTUI_BENCH_ANIMATION: "transition" },
     animate: 6,
   },
-  // The same transition on an ssh route: the engine paces its frames at the slow-link interval.
+  // SSH_TTY makes the engine pace frames at the slow-link interval.
   "animation-transition-slow-link": {
     command: ["scripts/bench/pty-latency/fixtures/animation.mjs"],
     ready: "animation: ready",
     env: { SYTUI_BENCH_ANIMATION: "transition", SSH_TTY: "/dev/pts/0" },
     animate: 6,
   },
-  // Shared element transition: click Swap (row 17, column 73 at 150x45 on the Kitty route), which glides the square over 400 ms.
   "shared-element-swap": {
     command: ["showcase/dist/main.js", "shared-element-transition"],
     ready: SHOWCASE_READY,
     key: () => clickAt(73, 17),
   },
-  // 10,000-message transcript opened at its tail: wheel up through the history and back, twelve reports a step.
   "feed-10k": {
     command: ["scripts/bench/pty-latency/fixtures/feed-10k.mjs"],
     ready: "msg 9999",
     key: (index) => `\x1b[<${index % 40 < 20 ? 64 : 65};60;20M`.repeat(12),
   },
-  // 5,000-line document mounted whole and followed to its end: each key appends to the last line.
   "document-5000": {
     command: ["scripts/bench/pty-latency/fixtures/document-5000.mjs"],
     ready: "tail",
@@ -182,7 +161,6 @@ const SCENARIOS = {
     env: { SYTUI_BENCH_LINES: "2000" },
     key: () => "j",
   },
-  // 10,000-row windowed list: ArrowDown x30, PageDown x30, then End/Home jumps.
   "list-10k": {
     command: ["scripts/bench/pty-latency/fixtures/list-10k.mjs"],
     ready: "Item 0",
@@ -241,10 +219,7 @@ export function parseCpuTime(text) {
   return ((Number(days) * 24 + Number(hours)) * 60 + Number(minutes)) * 60 + Number(seconds);
 }
 
-/**
- * Time of the first complete frame: the end of the output burst (no gap of `gapMs` or more)
- * that contains the ready marker, at chunk index `readyChunk`. `null` when it never appeared.
- */
+/** End of the output burst (no gap of `gapMs` or more) that holds the ready marker, or `null`. */
 export function frameEnd(chunks, readyChunk, gapMs) {
   if (readyChunk < 0) return null;
   let last = chunks[readyChunk];
@@ -255,28 +230,27 @@ export function frameEnd(chunks, readyChunk, gapMs) {
   return last.ms;
 }
 
-/**
- * Milliseconds between successive frames inside `[start, end]`: a frame is a run of output chunks
- * with less than `FRAME_SPLIT_MS` between them (one frame arrives in back-to-back PTY reads).
- */
-export function frameIntervals(chunks, start, end, splitMs = FRAME_SPLIT_MS) {
+// One frame arrives in back-to-back PTY reads, so chunks closer than FRAME_SPLIT_MS are one frame.
+function frameIntervals(chunks, start, end) {
   const starts = [];
   let previous = -Infinity;
   for (const chunk of chunks) {
-    if (chunk.ms >= start && chunk.ms <= end && chunk.ms - previous >= splitMs)
+    if (chunk.ms >= start && chunk.ms <= end && chunk.ms - previous >= FRAME_SPLIT_MS)
       starts.push(chunk.ms);
     previous = chunk.ms;
   }
   return starts.slice(1).map((ms, index) => ms - starts[index]);
 }
 
-export function buildSteps(scenario, keys, idleSeconds = 0) {
+// Times are in seconds. `at` counts from the previous step, `quiet` is the output silence required
+// before a step, and `wait` bounds how long its conditions are awaited.
+function buildSteps(scenario, keys, idleSeconds) {
   return [
     // Probes may time out before the first frame (cell route), so wait for the frame itself.
     // A running animation never goes quiet, so its first step waits for the marker alone.
     {
       at: 0,
-      when: scenario.ready,
+      untilReady: true,
       quiet: scenario.animate === undefined ? 1 : 0,
       wait: 15,
     },
@@ -288,7 +262,6 @@ export function buildSteps(scenario, keys, idleSeconds = 0) {
       quiet: KEY_QUIET_S,
       wait: 3,
       send: scenario.key(index),
-      measure: true,
     })),
     { at: 0.05, quiet: 0.5, wait: 5, signal: "SIGINT" },
   ];
@@ -302,7 +275,6 @@ async function runSteps({ terminal, steps, silent, geometry, readyMarker, replyD
   let seen = "";
   let lastOutput = 0;
   let exited = false;
-  let readySeen = false;
   let readyChunk = -1;
   const readyPattern = new RegExp(readyMarker, "u");
   terminal.onData((data) => {
@@ -311,10 +283,7 @@ async function runSteps({ terminal, steps, silent, geometry, readyMarker, replyD
     lastOutput = now();
     nodePtyChunks.push({ ms: lastOutput, bytes: Buffer.byteLength(data) });
     seen = (seen + data).slice(-4096);
-    if (!readySeen && readyPattern.test(seen)) {
-      readySeen = true;
-      readyChunk = nodePtyChunks.length - 1;
-    }
+    if (readyChunk < 0 && readyPattern.test(seen)) readyChunk = nodePtyChunks.length - 1;
     if (!silent) {
       const reply = responder.feed(data);
       if (reply !== "") setTimeout(() => terminal.write(reply), replyDelayMs);
@@ -337,8 +306,9 @@ async function runSteps({ terminal, steps, silent, geometry, readyMarker, replyD
   let lastStep = 0;
   let holdStart = null;
   let holdEnd = null;
+  const animated = steps.some((step) => step.hold !== undefined);
   for (const step of steps) {
-    const earliest = lastStep + (step.at ?? 0) * 1000;
+    const earliest = lastStep + step.at * 1000;
     const latest = earliest + (step.wait ?? Infinity) * 1000;
     for (;;) {
       if (exited) break;
@@ -346,8 +316,7 @@ async function runSteps({ terminal, steps, silent, geometry, readyMarker, replyD
       const ready =
         elapsed >= earliest &&
         (!step.output || lastOutput > lastStep) &&
-        (step.when === undefined ||
-          (step.when === readyMarker ? readySeen : new RegExp(step.when, "u").test(seen))) &&
+        (!step.untilReady || readyChunk >= 0) &&
         elapsed - Math.max(lastOutput, lastStep) >= (step.quiet ?? 0) * 1000;
       if (ready || elapsed >= latest) break;
       await new Promise((resolve) => setTimeout(resolve, 2));
@@ -356,8 +325,7 @@ async function runSteps({ terminal, steps, silent, geometry, readyMarker, replyD
     lastStep = now();
     // The first step waits for the first frame, so this is the post-startup sample. A running
     // animation scenario skips it: sampling the child right at its first frame ended it (macOS).
-    if (!steps.some((candidate) => candidate.hold !== undefined))
-      processSamples.startup ??= record(sampleProcess(terminal.pid));
+    if (!animated) processSamples.startup ??= record(sampleProcess(terminal.pid));
     if (step.hold !== undefined) {
       holdStart = now();
       await new Promise((resolve) => setTimeout(resolve, step.hold * 1000));
@@ -377,9 +345,9 @@ async function runSteps({ terminal, steps, silent, geometry, readyMarker, replyD
       processSamples.end = record(sampleProcess(terminal.pid));
       terminal.kill(step.signal);
     } else if (step.send !== undefined) {
-      if (step.measure) sends.push(lastStep);
+      sends.push(lastStep);
       terminal.write(step.send);
-    } else if (step.resize !== undefined) terminal.resize(...step.resize);
+    }
   }
   const deadline = now() + 5000;
   await new Promise((resolve) => {

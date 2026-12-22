@@ -14,11 +14,9 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 import { parseAllDocuments } from "yaml";
 import { createOwnedDirectory } from "./owned-temporary-directory.mjs";
 import { writeAggregateCandidate } from "./release-check-fixture-aggregate.mjs";
+import { compareOrdinal } from "./release-check-fixture-digests.mjs";
+import { rustHostTarget } from "./release-toolchain.mjs";
 const ROOT = resolve(import.meta.dirname, "../..");
-
-function compareOrdinal(left, right) {
-  return left < right ? -1 : left > right ? 1 : 0;
-}
 
 function hostCargoExecutable() {
   const rustup = spawnSync("rustup", ["which", "cargo"], {
@@ -36,24 +34,6 @@ function hostCargoExecutable() {
     typeof result.stdout === "string" ? result.stdout.split(/\r?\n/u)[0]?.trim() : undefined;
   if (result.status === 0 && typeof cargo === "string" && isAbsolute(cargo)) return cargo;
   throw new Error("Rust fixture requires a host Cargo executable");
-}
-
-function hostTarget() {
-  if (process.platform === "darwin") {
-    return process.arch === "arm64" ? "aarch64-apple-darwin" : "x86_64-apple-darwin";
-  }
-  if (process.platform === "linux") {
-    const libc =
-      typeof process.report?.getReport === "function" &&
-      typeof process.report.getReport().header?.glibcVersionRuntime !== "string"
-        ? "musl"
-        : "gnu";
-    return `${process.arch === "arm64" ? "aarch64" : "x86_64"}-unknown-linux-${libc}`;
-  }
-  if (process.platform === "win32") {
-    return process.arch === "arm64" ? "aarch64-pc-windows-msvc" : "x86_64-pc-windows-msvc";
-  }
-  throw new Error(`unsupported test host: ${process.platform}/${process.arch}`);
 }
 
 function rustWorkspaceMembers() {
@@ -121,7 +101,6 @@ function fixtureToolchainTreeSha256(directory, components, target) {
   return hash.digest("hex");
 }
 
-/** Applies `edit` to the project lock document (importers) of the fixture's pnpm-lock.yaml. */
 export function editFixtureLockfile(fixture, edit) {
   const path = join(fixture, "pnpm-lock.yaml");
   const documents = parseAllDocuments(readFileSync(path, "utf8"));
@@ -219,10 +198,10 @@ export function writeMinimalReleaseFixture({ availableNativeCellIds } = {}) {
     };
   }
   writeFileSync(fixtureProvenanceSchemaPath, `${JSON.stringify(fixtureProvenanceSchema)}\n`);
-  for (const entry of Object.values(readPackageDirectories())) {
-    const target = join(fixture, "packages", entry.directoryName);
+  for (const { directoryName, manifest } of releasePackageManifests()) {
+    const target = join(fixture, "packages", directoryName);
     mkdirSync(target, { recursive: true });
-    writeFileSync(join(target, "package.json"), `${JSON.stringify(entry.manifest)}\n`);
+    writeFileSync(join(target, "package.json"), `${JSON.stringify(manifest)}\n`);
     cpSync(join(ROOT, "LICENSE"), join(target, "LICENSE"));
     cpSync(join(ROOT, "THIRD-PARTY-NOTICES"), join(target, "THIRD-PARTY-NOTICES"));
   }
@@ -234,22 +213,22 @@ export function writeMinimalReleaseFixture({ availableNativeCellIds } = {}) {
 }
 
 function initializeGitFixture(fixture) {
-  for (const args of [
-    ["init", "--quiet"],
-    ["add", "--all"],
-    [
-      "-c",
-      "user.name=SyTUI release fixture",
-      "-c",
-      "user.email=release-fixture@example.invalid",
-      "commit",
-      "--quiet",
-      "-m",
-      "fixture",
-    ],
-  ]) {
-    runFixtureGit(fixture, args);
-  }
+  runFixtureGit(fixture, ["init", "--quiet"]);
+  runFixtureGit(fixture, ["add", "--all"]);
+  commitFixtureGit(fixture, "fixture");
+}
+
+export function commitFixtureGit(fixture, message) {
+  runFixtureGit(fixture, [
+    "-c",
+    "user.name=SyTUI release fixture",
+    "-c",
+    "user.email=release-fixture@example.invalid",
+    "commit",
+    "--quiet",
+    "-m",
+    message,
+  ]);
 }
 
 export function runFixtureGit(fixture, args, environment = process.env) {
@@ -313,7 +292,7 @@ function writeFixtureComponentManifests({
 }
 
 export function writeTrustedRustupFixture(fixture, cargoOutput = "cargo 1.100.1 (fixture)\n") {
-  const target = hostTarget();
+  const target = rustHostTarget();
   const channel = "1.100.1";
   const rustupHome = join(fixture, ".rustup");
   const toolchainDirectory = join(rustupHome, "toolchains", `${channel}-${target}`);
@@ -419,22 +398,15 @@ process.stdout.write(args[0] === "--print" && args[1] === "sysroot" ? resolve(im
   };
 }
 
-function readPackageDirectories() {
+function releasePackageManifests() {
   const metadata = JSON.parse(
     readFileSync(join(ROOT, "packages/sytui/release-metadata.json"), "utf8"),
   );
-  return Object.fromEntries(
-    metadata.packageSet.packageNames.map((name) => {
-      const directoryName = name.replace("@synthryn/", "");
-      return [
-        name,
-        {
-          directoryName,
-          manifest: JSON.parse(
-            readFileSync(join(ROOT, `packages/${directoryName}/package.json`), "utf8"),
-          ),
-        },
-      ];
-    }),
-  );
+  return metadata.packageSet.packageNames.map((name) => {
+    const directoryName = name.replace("@synthryn/", "");
+    const manifest = JSON.parse(
+      readFileSync(join(ROOT, `packages/${directoryName}/package.json`), "utf8"),
+    );
+    return { directoryName, manifest };
+  });
 }

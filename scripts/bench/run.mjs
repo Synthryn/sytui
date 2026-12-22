@@ -1,10 +1,8 @@
 #!/usr/bin/env node
-// Repeatable frame-time and byte benchmark: engine frames on the cell and Kitty
-// routes plus the real Kitty wire replay through the native session.
+// Frame-time and byte benchmark: engine frames on the cell and Kitty routes, plus the Kitty wire
+// replay through the native session.
 //
 //   node scripts/bench/run.mjs [--frames N] [--only NAME] [--out FILE] [--compare BASELINE.json] [--skip-wire]
-//
-// Requires CARGO_TARGET_DIR to be set by the caller when a shared target is wanted.
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -29,11 +27,11 @@ export function parseArgs(argv) {
   return options;
 }
 
-function cargo(args, env = {}) {
+function cargo(args) {
   const result = spawnSync("cargo", args, {
     cwd: ROOT,
     encoding: "utf8",
-    env: { ...process.env, CARGO_INCREMENTAL: "0", ...env },
+    env: { ...process.env, CARGO_INCREMENTAL: "0" },
     maxBuffer: 64 * 1024 * 1024,
   });
   if (result.status !== 0) throw new Error(`cargo ${args.join(" ")} failed:\n${result.stderr}`);

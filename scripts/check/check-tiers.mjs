@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 
-// The three gate tiers: `pnpm run check:light` (dev), `check:medium` (staging), `check:heavy`
-// (master). Each tier runs its own steps after every step of the tier below, so a person can run
-// exactly what CI runs for a branch. Steps stop at the first failure unless `--keep-going`.
+// The gate tiers: `check:light` (dev), `check:medium` (staging), `check:heavy` (master). Each runs
+// the tiers below it first, so a person can run exactly what CI runs for a branch.
 //
 //   node scripts/check/check-tiers.mjs <light|medium|heavy> [--list] [--keep-going]
 //
@@ -21,7 +20,6 @@ const step = (id, argv, covers, extra = {}) => ({ id, argv, covers, ...extra });
 export const TIER_NAMES = Object.freeze(["light", "medium", "heavy"]);
 
 const OWN_STEPS = {
-  // dev: proves the code runs and typechecks, in minutes.
   light: [
     step(
       "tier-contract",
@@ -62,7 +60,6 @@ const OWN_STEPS = {
     step("rust-docs", pnpm("check:rust-docs"), "pnpm run check:rust-docs"),
     step("unit-fast", pnpm("test:release"), "pnpm run check:light"),
   ],
-  // staging: everything that needs a build, the full unit suites and the pseudo-terminal suites.
   medium: [
     step("knip", pnpm("knip"), "pnpm run knip"),
     step("lint-tests", pnpm("lint:tests"), "pnpm run lint:tests"),
@@ -113,7 +110,6 @@ const OWN_STEPS = {
       "unicode-grapheme-contract",
     ),
   ],
-  // master: reproducible native artifacts, both runtimes, sanitizer and dependency audits.
   heavy: [
     step("native-artifact", pnpm("build"), "SYTUI_NATIVE_VERIFY_REPRODUCIBLE", {
       env: { SYTUI_NATIVE_VERIFY_REPRODUCIBLE: "1", SOURCE_DATE_EPOCH: "0" },

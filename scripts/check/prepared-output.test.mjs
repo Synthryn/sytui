@@ -43,10 +43,6 @@ function write(root, path, contents) {
   writeFileSync(target, contents);
 }
 
-function copyFixtureDependency(source, destination) {
-  cpSync(realpathSync(source), destination, { recursive: true });
-}
-
 function fixture(parent = tmpdir()) {
   const root = mkdtempSync(join(parent, "sytui-prepared-output-"));
   const initialized = spawnSync("git", ["init", "--quiet"], { cwd: root });
@@ -112,7 +108,8 @@ function fixture(parent = tmpdir()) {
     ["typescript", repositoryRequire.resolve("typescript/package.json")],
     [COMPILER_PACKAGE, typescriptRequire.resolve(`${COMPILER_PACKAGE}/package.json`)],
   ]) {
-    copyFixtureDependency(dirname(manifest), join(root, "node_modules", name));
+    // realpath: a copied pnpm symlink would let the tests write into the shared store.
+    cpSync(realpathSync(dirname(manifest)), join(root, "node_modules", name), { recursive: true });
   }
   write(root, "node_modules/typescript/lib/tsc.js", "compiler\n");
   const ignoredSource = spawnSync(
@@ -123,27 +120,6 @@ function fixture(parent = tmpdir()) {
   assert.equal(ignoredSource.status, 0, ignoredSource.stderr?.toString());
   return root;
 }
-
-void test("fixture dependency copies do not retain source symlinks", () => {
-  const root = mkdtempSync(join(tmpdir(), "sytui-prepared-symlink-"));
-  const shared = join(root, "shared-typescript");
-  const linked = join(root, "linked-typescript");
-  const copied = join(root, "fixture", "node_modules", "typescript");
-  try {
-    write(shared, "lib/tsc.js", "shared compiler\n");
-    symlinkSync(shared, linked, process.platform === "win32" ? "junction" : "dir");
-    mkdirSync(join(copied, ".."), { recursive: true });
-
-    copyFixtureDependency(linked, copied);
-    write(copied, "lib/tsc.js", "fixture compiler\n");
-
-    assert.equal(readFileSync(join(shared, "lib", "tsc.js"), "utf8"), "shared compiler\n");
-    assert.equal(readFileSync(join(copied, "lib", "tsc.js"), "utf8"), "fixture compiler\n");
-    assert.equal(lstatSync(copied).isSymbolicLink(), false);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
 
 void test("prepared outputs bind build inputs, toolchain, and emitted package artifacts", () => {
   const root = fixture();

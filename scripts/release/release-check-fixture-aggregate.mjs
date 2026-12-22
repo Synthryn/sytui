@@ -4,15 +4,12 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import nativeProvenanceSchema from "../../packages/sytui/native-provenance-schema.json" with { type: "json" };
 import {
+  compareOrdinal,
   fixtureDigestBytes,
   fixtureFileRecord,
   writeFixtureSourceFile,
   fixtureSourceManifest,
 } from "./release-check-fixture-digests.mjs";
-
-function compareOrdinal(left, right) {
-  return left < right ? -1 : left > right ? 1 : 0;
-}
 
 function fixtureSourceChecksums(config, cell, artifact) {
   return {
@@ -128,59 +125,24 @@ function fixtureSourceAttestation({
   };
 }
 
-function writeFixtureInputFiles(inputDirectory, config, bytes) {
-  writeFixtureSourceFile(inputDirectory, config.cell.artifact, config.bytes);
+function writeFixtureInputFiles(inputDirectory, cell, artifact, artifactBytes, records) {
+  writeFixtureSourceFile(inputDirectory, cell.artifact, artifactBytes);
   writeFixtureSourceFile(
     inputDirectory,
-    `${config.cell.artifact}.sha256`,
-    Buffer.from(`${config.artifact.sha256}  ${config.cell.artifact}\n`),
+    `${cell.artifact}.sha256`,
+    Buffer.from(`${artifact.sha256}  ${cell.artifact}\n`),
   );
-  writeFixtureSourceFile(inputDirectory, config.cell.attestation, bytes.attestation);
+  writeFixtureSourceFile(inputDirectory, cell.attestation, records.attestation);
   const { manifest, checksums, provenance } = nativeProvenanceSchema.paths.buildRecords;
-  writeFixtureSourceFile(inputDirectory, manifest, bytes.manifest);
-  writeFixtureSourceFile(inputDirectory, checksums, bytes.checksums);
-  writeFixtureSourceFile(inputDirectory, provenance, bytes.provenance);
-}
-
-function fixtureProvenanceCell({
-  fixture,
-  config,
-  sourceNotices,
-  symbol,
-  load,
-  cellBuild,
-  reproducibility,
-  input,
-}) {
-  return {
-    schemaVersion: nativeProvenanceSchema.buildProvenanceSchemaVersion,
-    packageName: nativeProvenanceSchema.packageName,
-    crate: nativeProvenanceSchema.crate,
-    runtimeAbi: nativeProvenanceSchema.runtimeAbi,
-    cell: config.cell.id,
-    target: config.cell.target,
-    profile: "release",
-    attestation: config.cell.attestation,
-    artifact: config.artifact,
-    source: {
-      config: fixtureFileRecord(fixture, "packages/sytui/native-artifacts.json"),
-      cargoLock: fixtureFileRecord(fixture, "Cargo.lock"),
-    },
-    toolchain: { rustc: null },
-    reproducibility,
-    notices: sourceNotices,
-    glibc: fixtureGlibc(config.cell.target),
-    symbol,
-    load,
-    build: cellBuild,
-    install: config.config.install,
-    input,
-  };
+  writeFixtureSourceFile(inputDirectory, manifest, records.manifest);
+  writeFixtureSourceFile(inputDirectory, checksums, records.checksums);
+  writeFixtureSourceFile(inputDirectory, provenance, records.provenance);
 }
 
 function writeFixtureCellInput({
   fixture,
   config,
+  cell,
   sourceRoot,
   sourceRevision,
   source,
@@ -190,12 +152,14 @@ function writeFixtureCellInput({
   sourceTreeSha256,
   nativeBuildInputs,
 }) {
-  const cellBuild = fixtureBuild(fixture, config.cell.target);
-  const reproducibility = fixtureReproducibility(config.sha256);
+  const bytes = Buffer.from(`fixture-${cell.id}`);
+  const artifact = fixtureDigestBytes(cell.artifact, bytes);
+  const cellBuild = fixtureBuild(fixture, cell.target);
+  const reproducibility = fixtureReproducibility(artifact.sha256);
   const sourceManifest = fixtureSourceManifest(
-    config.config,
-    config.cell,
-    config.artifact,
+    config,
+    cell,
+    artifact,
     symbol,
     load,
     reproducibility,
@@ -205,7 +169,7 @@ function writeFixtureCellInput({
     nativeProvenanceSchema.paths.buildRecords.manifest,
     sourceManifestBytes,
   );
-  const sourceChecksums = fixtureSourceChecksums(config.config, config.cell, config.artifact);
+  const sourceChecksums = fixtureSourceChecksums(config, cell, artifact);
   const sourceChecksumsBytes = Buffer.from(`${JSON.stringify(sourceChecksums)}\n`);
   const sourceChecksumsRecord = fixtureDigestBytes(
     nativeProvenanceSchema.paths.buildRecords.checksums,
@@ -213,9 +177,9 @@ function writeFixtureCellInput({
   );
   const sourceProvenance = fixtureSourceProvenance({
     fixture,
-    config: config.config,
-    cell: config.cell,
-    artifact: config.artifact,
+    config,
+    cell,
+    artifact,
     sourceNotices,
     symbol,
     load,
@@ -229,9 +193,9 @@ function writeFixtureCellInput({
   );
   const sourceAttestation = fixtureSourceAttestation({
     fixture,
-    cell: config.cell,
-    bytes: config.bytes,
-    artifact: config.artifact,
+    cell,
+    bytes,
+    artifact,
     source,
     sourceManifestRecord,
     sourceChecksumsRecord,
@@ -242,15 +206,15 @@ function writeFixtureCellInput({
     nativeBuildInputs,
   });
   const sourceAttestationBytes = Buffer.from(`${JSON.stringify(sourceAttestation)}\n`);
-  const inputDirectory = join(sourceRoot, `sytui-native-${config.cell.id}`);
-  writeFixtureInputFiles(inputDirectory, config, {
+  const inputDirectory = join(sourceRoot, `sytui-native-${cell.id}`);
+  writeFixtureInputFiles(inputDirectory, cell, artifact, bytes, {
     attestation: sourceAttestationBytes,
     manifest: sourceManifestBytes,
     checksums: sourceChecksumsBytes,
     provenance: sourceProvenanceBytes,
   });
   const compatibilityAttestation =
-    config.cell.artifact === config.config.compatibilityArtifact
+    cell.artifact === config.compatibilityArtifact
       ? fixtureDigestBytes(
           nativeProvenanceSchema.paths.compatibilityAttestation,
           sourceAttestationBytes,
@@ -264,11 +228,11 @@ function writeFixtureCellInput({
     );
   }
   const input = {
-    artifact: fixtureDigestBytes(config.cell.artifact, config.bytes),
-    attestation: fixtureDigestBytes(config.cell.attestation, sourceAttestationBytes),
+    artifact: fixtureDigestBytes(cell.artifact, bytes),
+    attestation: fixtureDigestBytes(cell.attestation, sourceAttestationBytes),
     artifactChecksum: fixtureDigestBytes(
-      `${config.cell.artifact}.sha256`,
-      Buffer.from(`${config.artifact.sha256}  ${config.cell.artifact}\n`),
+      `${cell.artifact}.sha256`,
+      Buffer.from(`${artifact.sha256}  ${cell.artifact}\n`),
     ),
     manifest: sourceManifestRecord,
     checksums: sourceChecksumsRecord,
@@ -276,25 +240,15 @@ function writeFixtureCellInput({
     compatibilityAttestation,
   };
   const finalRecord = {
-    cell: config.cell.id,
-    target: config.cell.target,
-    artifact: config.cell.artifact,
-    attestation: config.cell.attestation,
-    sha256: config.artifact.sha256,
-    bytes: config.artifact.bytes,
+    cell: cell.id,
+    target: cell.target,
+    artifact: cell.artifact,
+    attestation: cell.attestation,
+    sha256: artifact.sha256,
+    bytes: artifact.bytes,
     available: true,
   };
-  const provenanceCell = fixtureProvenanceCell({
-    fixture,
-    config,
-    sourceNotices,
-    symbol,
-    load,
-    cellBuild,
-    reproducibility,
-    input,
-  });
-  return { artifact: config.artifact, finalRecord, input, provenanceCell };
+  return { finalRecord, provenanceCell: { ...sourceProvenance, input } };
 }
 
 function writeFixtureAggregateOutput({
@@ -303,13 +257,11 @@ function writeFixtureAggregateOutput({
   outputDirectory,
   sourceRoot,
   artifacts,
-  checksums,
   provenanceCells,
   source,
   sourceNotices,
   symbol,
   load,
-  install,
 }) {
   const includedCells = config.cells.filter((cell) =>
     artifacts.some((record) => record.cell === cell.id && record.available),
@@ -338,7 +290,7 @@ function writeFixtureAggregateOutput({
     artifacts: artifacts
       .filter((record) => record.available)
       .map(({ artifact, sha256, bytes }) => ({ path: artifact, sha256, bytes })),
-    cells: checksums,
+    cells: artifacts,
   };
   const checksumsBytes = Buffer.from(`${JSON.stringify(checksumsDocument)}\n`);
   const aggregateProvenance = {
@@ -363,7 +315,7 @@ function writeFixtureAggregateOutput({
     cells: provenanceCells,
     symbol,
     load,
-    install,
+    install: config.install,
   };
   const provenanceBytes = Buffer.from(`${JSON.stringify(aggregateProvenance)}\n`);
   for (const cell of includedCells) {
@@ -456,13 +408,11 @@ export function writeAggregateCandidate(
   };
   const symbol = { tool: "fixture", symbol: nativeProvenanceSchema.nativeSymbol };
   const load = { performed: false, reason: "fixture" };
-  const install = { ...config.install };
-  const cellResults = includedCells.map((cell) => {
-    const bytes = Buffer.from(`fixture-${cell.id}`);
-    const artifact = fixtureDigestBytes(cell.artifact, bytes);
-    return writeFixtureCellInput({
+  const cellResults = includedCells.map((cell) =>
+    writeFixtureCellInput({
       fixture,
-      config: { config, cell, artifact, bytes, sha256: artifact.sha256 },
+      config,
+      cell,
       sourceRoot,
       sourceRevision,
       sourceTreeSha256,
@@ -471,8 +421,8 @@ export function writeAggregateCandidate(
       sourceNotices,
       symbol,
       load,
-    });
-  });
+    }),
+  );
   const includedRecords = new Map(
     cellResults.map(({ finalRecord }) => [finalRecord.cell, finalRecord]),
   );
@@ -488,7 +438,6 @@ export function writeAggregateCandidate(
         available: false,
       },
   );
-  const checksums = artifacts.map((record) => ({ ...record }));
   const provenanceCells = cellResults.map(({ provenanceCell }) => provenanceCell);
   writeFixtureAggregateOutput({
     config,
@@ -496,7 +445,6 @@ export function writeAggregateCandidate(
     outputDirectory,
     sourceRoot,
     artifacts,
-    checksums,
     provenanceCells,
     source: {
       config: fixtureFileRecord(fixture, "packages/sytui/native-artifacts.json"),
@@ -505,7 +453,6 @@ export function writeAggregateCandidate(
     sourceNotices,
     symbol,
     load,
-    install,
   });
 }
 

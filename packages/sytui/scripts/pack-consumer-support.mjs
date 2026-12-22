@@ -111,12 +111,7 @@ function assertInstalledCompatibilityError(directory, environment) {
   }
 }
 
-export function writeConsumerPackageManifest(
-  directory,
-  directNames,
-  tarballs,
-  { devDependencies = {} } = {},
-) {
+export function writeConsumerPackageManifest(directory, directNames, tarballs) {
   const dependencies = Object.fromEntries(
     directNames.map((name) => {
       const tarball = tarballs.get(name);
@@ -133,7 +128,6 @@ export function writeConsumerPackageManifest(
         private: true,
         type: "module",
         dependencies,
-        ...(Object.keys(devDependencies).length === 0 ? {} : { devDependencies }),
       },
       null,
       2,
