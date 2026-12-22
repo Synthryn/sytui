@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { fireAndReport } from "./runtime/promise-observation.ts";
-import { resolve } from "node:path";
+import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseDevArguments, runDev, SytuiDevError } from "./dev.ts";
 import { generateSytuiStarter, SytuiStarterError, type SytuiStarterOptions } from "./starter.ts";
@@ -100,6 +100,10 @@ function run(arguments_: readonly string[]): void {
 }
 
 const invokedPath = process.argv[1];
-if (invokedPath !== undefined && resolve(invokedPath) === fileURLToPath(import.meta.url)) {
+// Package managers install the bin as a symlink, which argv keeps and import.meta.url resolves.
+if (
+  invokedPath !== undefined &&
+  realpathSync(invokedPath) === realpathSync(fileURLToPath(import.meta.url))
+) {
   run(process.argv.slice(2));
 }
