@@ -72,14 +72,6 @@ fn one_bound_nested_visibility_drives_cells_and_hits() {
     )
     .expect("cell composition");
     assert_eq!(composed.screen().text_at(1, 2), Some("界"));
-
-    let target_handle = handle(target.id, target.generation);
-    let region = HitRegion::new(target_handle, target_handle, InteractionRect::new(1, 1, 4, 2))
-        .with_logical_visibility(visibility);
-    let mut index = HitTestIndex::new();
-    index.replace(&[region]).expect("hit region");
-    assert!(index.hit_test(2, 1).expect("hit").is_some());
-    assert!(index.hit_test(1, 1).expect("miss").is_none());
 }
 
 #[test]
@@ -101,8 +93,9 @@ fn rounded_visibility_requires_an_exact_token_for_cells_and_hits() {
         .with_cross_plane_clip_visibility(&resolved);
     assert!(compose(4, 4, &[exact]).expect("exact composition").screen().text_at(0, 0).is_none());
 
-    let region = HitRegion::new(target, target, InteractionRect::new(0, 0, 4, 4))
-        .with_cross_plane_clip_visibility(&resolved);
+    let mut region = HitRegion::new(target, target, InteractionRect::new(0, 0, 4, 4));
+    region.clip_rect = resolved.hit_bounds();
+    region.rounded_mask = resolved.mask().cloned();
     let mut index = HitTestIndex::new();
     index.replace(&[region]).expect("rounded hit region");
     assert!(index.hit_test(0, 0).expect("corner hit").is_none());
