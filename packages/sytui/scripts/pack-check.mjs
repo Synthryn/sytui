@@ -281,13 +281,17 @@ function assertPackedNativePackage(name, files, tarball, environment) {
     throw new Error(`packed ${name} carries another cell's binary ${foreign}`);
 }
 
-/** The single package is self-contained: only its native platform packages may be `@sytui/*`. */
+/** The single package is self-contained: only its native platform packages may be referenced. */
 function assertNoInternalSpecifiers(name, packedText) {
+  const { cells } = JSON.parse(readFileSync(join(PACKAGE_ROOT, "native-artifacts.json"), "utf8"));
+  const platformPackages = new Set(cells.map(({ id }) => `@synthryn/sytui-${id}`));
   for (const [path, text] of packedText) {
     if (!/\.(?:[cm]?js|d\.[cm]?ts|json)$/u.test(path)) continue;
-    const specifier = /@sytui\/[\w.-]+/u.exec(text);
-    if (specifier !== null) {
-      throw new Error(`packed ${name} ${path} references internal package ${specifier[0]}`);
+    const specifier = text
+      .match(/@(?:sytui\/|synthryn\/sytui-)[\w.-]+/gu)
+      ?.find((match) => !platformPackages.has(match));
+    if (specifier !== undefined) {
+      throw new Error(`packed ${name} ${path} references internal package ${specifier}`);
     }
   }
 }

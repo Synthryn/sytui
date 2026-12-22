@@ -4,7 +4,8 @@
 // owner and a date: `TODO(name, YYYY-MM-DD): text`. Vendored Tailwind compatibility files are exempt.
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 const SOURCE_FILE = /\.(?:[cm]?[jt]sx?|rs|mjs)$/u;
 const EXEMPT = [/(?:^|\/)tailwind-compat[^/]*$/u, /(?:^|\/)check-todo-markers\.(?:test\.)?mjs$/u];
@@ -30,7 +31,9 @@ export function trackedSourceFiles(root) {
     .filter((path) => SOURCE_FILE.test(path) && !EXEMPT.some((pattern) => pattern.test(path)));
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+const invokedPath =
+  process.argv[1] === undefined ? undefined : pathToFileURL(resolve(process.argv[1])).href;
+if (invokedPath === import.meta.url) {
   const root = join(import.meta.dirname, "../..");
   const bare = trackedSourceFiles(root).flatMap((path) =>
     findBareMarkers(path, readFileSync(join(root, path), "utf8")),

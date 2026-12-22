@@ -4,7 +4,8 @@
 // narrates history or cites a task or decision code, because comments describe the code as it is.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 const ROOTS = [
   "packages/sytui/src",
@@ -13,10 +14,12 @@ const ROOTS = [
   "scripts",
   "crates",
 ];
-const SOURCE_FILE = /\.(?:[cm]?[jt]sx?|rs)$/u;
+const SOURCE_FILE = /\.(?:[cm]?[jt]sx?|rs|toml)$/u;
 // This checker's test spells the rejected comments out as data.
 const SELF_TEST = "scripts/check/check-comments.test.mjs";
 const HISTORY = /\b(?:formerly|used to be|since removed|was renamed|[TRCPD]-\d{2})\b/u;
+const CODE_COMMENT = /(?:\/\/|\/\*+|^\s*\*)\s?(.*)$/u;
+const TOML_COMMENT = /(?:^|\s)#\s?(.*)$/u;
 const DECLARATION =
   /^\s*(?:export\s+)?(?:default\s+)?(?:declare\s+)?(?:abstract\s+)?(?:async\s+)?(?:(?:function\*?|class|interface|type|enum|const|let)\s+)?(?:(?:public|private|protected|static|readonly|get|set|async)\s+)*#?([A-Za-z_$][\w$]*)/u;
 const STOP = new Set([
@@ -76,7 +79,8 @@ export function findFlaggedComments(path, text) {
       if (name !== undefined && restatesName(single.replace(/\.$/u, ""), name))
         found.push({ path, line: index + 1, reason: `doc only restates \`${name}\`` });
     }
-    const comment = /(?:\/\/|\/\*+|^\s*\*)\s?(.*)$/u.exec(line)?.[1];
+    const marker = path.endsWith(".toml") ? TOML_COMMENT : CODE_COMMENT;
+    const comment = marker.exec(line)?.[1];
     if (comment !== undefined && HISTORY.test(comment))
       found.push({ path, line: index + 1, reason: "history comment" });
   });
@@ -84,12 +88,17 @@ export function findFlaggedComments(path, text) {
 }
 
 export function sourceFiles(root) {
-  return execFileSync("git", ["ls-files", "-z", "--", ...ROOTS], { cwd: root, encoding: "utf8" })
+  return execFileSync("git", ["ls-files", "-z", "--", ...ROOTS, "*.toml"], {
+    cwd: root,
+    encoding: "utf8",
+  })
     .split("\0")
     .filter((path) => SOURCE_FILE.test(path) && path !== SELF_TEST && existsSync(join(root, path)));
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+const invokedPath =
+  process.argv[1] === undefined ? undefined : pathToFileURL(resolve(process.argv[1])).href;
+if (invokedPath === import.meta.url) {
   const root = join(import.meta.dirname, "../..");
   const flagged = sourceFiles(root).flatMap((path) =>
     findFlaggedComments(path, readFileSync(join(root, path), "utf8")),

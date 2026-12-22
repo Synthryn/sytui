@@ -27,8 +27,17 @@ void test("flags history and task-id comments, not ordinary prose", () => {
   );
 });
 
+void test("flags task ids in TOML comments, not in values", () => {
+  const text = '# every value is justified (R-21).\nid = "R-21" # plain note\n';
+  assert.deepEqual(
+    findFlaggedComments("Cargo.toml", text).map(({ line }) => line),
+    [1],
+  );
+});
+
 void test("scans the package, the repository scripts and the crates", () => {
   const files = sourceFiles(join(import.meta.dirname, "../.."));
+  assert.ok(files.includes("Cargo.toml"));
   for (const directory of [
     "packages/sytui/src/",
     "packages/sytui/test/",

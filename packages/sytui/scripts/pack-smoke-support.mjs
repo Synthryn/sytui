@@ -221,7 +221,7 @@ export function assertPackedExportTargets(name, packedManifest, archiveEntries) 
   }
 }
 
-function sameJson(left, right) {
+export function sameJson(left, right) {
   return JSON.stringify(left) === JSON.stringify(right);
 }
 

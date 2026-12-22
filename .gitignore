@@ -1,6 +1,6 @@
 node_modules/
 dist/
-.venv/
+target/
 .cache/
 coverage/
 *.log
@@ -8,31 +8,16 @@ coverage/
 *.tgz
 .DS_Store
 .env*
-
-**/*.rs.bk
-debug
-target
-**/mutants.out*/
-rustc-ice-*.txt
-.vscode
-.agents/
-AGENTS.md
-skills-lock.json
-.codegraph/
-
-PLAN.md
 __pycache__/
 
 # Copied from the root LICENSE and THIRD-PARTY-NOTICES at build and pack time.
 packages/sytui/LICENSE
-packages/sytui/.native-cells/
 packages/sytui/THIRD-PARTY-NOTICES
-/undefined
+packages/sytui/.native-cells/
 
 # Temporary tsconfig written while enumerating prepared build inputs.
 .prepared-inputs-*
 
 # Staged site sources, VitePress cache and Wrangler state.
 web/.content/
-web/dist/
 .wrangler/

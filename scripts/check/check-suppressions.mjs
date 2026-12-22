@@ -4,7 +4,8 @@
 // count rises above scripts/check/suppression-baseline.json. The baseline only decreases:
 // `--write` refuses to raise a number. Targets are zero everywhere.
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 export const BASELINE_PATH = "scripts/check/suppression-baseline.json";
 const SKIP_DIRECTORIES = new Set([".git", "node_modules", "target", "dist", ".plan"]);
@@ -80,7 +81,9 @@ export function risenCategories(counts, baseline) {
   return CATEGORIES.filter((name) => counts[name] > (baseline[name] ?? 0));
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+const invokedPath =
+  process.argv[1] === undefined ? undefined : pathToFileURL(resolve(process.argv[1])).href;
+if (invokedPath === import.meta.url) {
   const root = join(import.meta.dirname, "../..");
   const baseline = JSON.parse(readFileSync(join(root, BASELINE_PATH), "utf8"));
   const counts = countSuppressions(root);

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { findFlaggedRustDocs, rustDocFindings } from "./check-rust-docs.mjs";
 
 const reasons = (path, text) => findFlaggedRustDocs(path, text).map(({ reason }) => reason);
@@ -29,5 +30,5 @@ void test("history and task ids in doc comments are flagged, in plain comments t
 });
 
 void test("the repository has no flagged Rust doc", () => {
-  assert.deepEqual(rustDocFindings(new URL("../..", import.meta.url).pathname), []);
+  assert.deepEqual(rustDocFindings(fileURLToPath(new URL("../..", import.meta.url))), []);
 });

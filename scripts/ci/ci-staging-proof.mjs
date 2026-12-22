@@ -156,6 +156,6 @@ try {
     throw new Error("workflow changed");
   if (!current(await get(`/pulls/${env.PR_NUMBER}`))) throw new Error("retargeted PR");
   appendFileSync(env.GITHUB_OUTPUT, "qualification=reuse\n");
-} catch {
-  console.error("Staging proof unavailable or incompatible; running full qualification");
+} catch (error) {
+  console.error(`Staging proof failed (${error.message}); running full qualification`);
 }

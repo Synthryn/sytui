@@ -3,13 +3,9 @@ import { cpSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } f
 import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 
-import { packageEntries } from "./pack-smoke-support.mjs";
+import { packageEntries, sameJson } from "./pack-smoke-support.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
-
-function sameJson(left, right) {
-  return JSON.stringify(left) === JSON.stringify(right);
-}
 
 function packageManifest(directory) {
   return JSON.parse(readFileSync(join(directory, "package.json"), "utf8"));

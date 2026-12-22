@@ -185,14 +185,14 @@ void test("rejects a rehashed Tailwind property-order revision", () => {
     const artifact = JSON.parse(readFileSync(path, "utf8"));
     const margin = artifact.entries.find((entry) => entry.root === "m" && entry.pattern);
     assert.ok(margin);
-    margin.unsupportedReason = "forged reason";
+    margin.registration = "forged";
     const mutated = rehashPropertyOrderArtifact(artifact);
     assert.equal(mutated.revision, artifact.revision);
     assert.notEqual(mutated.digest, artifact.digest);
     writeFileSync(path, `${JSON.stringify(mutated)}\n`);
     assert.throws(
       () => assertReleaseSpecContracts(fixture, metadata(fixture)),
-      /entries differs from pinned source|revision artifact is not in the trusted revision ledger/u,
+      /entries differs from pinned source/u,
     );
   } finally {
     rmSync(fixture, { force: true, recursive: true });

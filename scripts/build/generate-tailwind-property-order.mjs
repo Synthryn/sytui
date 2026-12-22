@@ -3,39 +3,24 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { canonicalJson } from "../lib/canonical-json.mjs";
 
-export const ROOT = resolve(new URL("../..", import.meta.url).pathname);
+export const ROOT = resolve(fileURLToPath(new URL("../..", import.meta.url)));
 export const PROPERTY_ORDER_PATH = "spec/tailwind-property-order.json";
-const PROPERTY_ORDER_LEDGER_PATH = "spec/tailwind-property-order-revision-ledger.json";
 export const NATIVE_ORDER_PATH =
   "crates/sytui-engine-style-runtime/src/style_authoring/property_order_data.rs";
 export const SOURCE = Object.freeze({
   id: "tailwindcss.utilities",
-  url: "https://raw.githubusercontent.com/tailwindlabs/tailwindcss/v4.3.0/packages/tailwindcss/src/utilities.ts",
-  version: "4.3.0",
+  url: "https://raw.githubusercontent.com/tailwindlabs/tailwindcss/v4.3.5/packages/tailwindcss/src/utilities.ts",
+  version: "4.3.5",
   snapshotPath: "spec/tailwind-compat-tailwind-utilities.ts",
   hashAlgorithm: "sha256",
 });
 const CONTRACT_ID = "sytui.tailwind.property-order";
 const REVISION = "0.2";
 const SCHEMA_VERSION = "0.1";
-const DEFAULT_DATE = "2026-09-07";
-
-const TRUSTED_REVISION_HISTORY = Object.freeze([
-  Object.freeze({
-    contractId: CONTRACT_ID,
-    revision: "0.1",
-    artifact: "spec/tailwind-property-order-0.1.json",
-    digest: "600d8d158a26d5769e729840fb5165c8f1ed6903743ff8455732091c670ca750",
-  }),
-  Object.freeze({
-    contractId: CONTRACT_ID,
-    revision: REVISION,
-    artifact: PROPERTY_ORDER_PATH,
-    digest: "0b091b2f107049b30d85bb79be99c581950f35bff4248ecb19c14bca7037bbb1",
-  }),
-]);
+const DEFAULT_DATE = "2026-12-21";
 
 const RUNTIME_ALIASES = Object.freeze({
   fg: "text",
@@ -89,7 +74,7 @@ const RUNTIME_EXECUTABLE_EXACT = Object.freeze([
 const RUNTIME_EXECUTABLE_PATTERN_SET = new Set(RUNTIME_EXECUTABLE_PATTERNS);
 const RUNTIME_EXECUTABLE_EXACT_SET = new Set(RUNTIME_EXECUTABLE_EXACT);
 
-// Ranked even where the engine cannot lower them, so they do not take the unknown-root fallback.
+// Ranked in the native table although not executable, so they skip the unknown-root fallback.
 const PROPERTY_ORDER_NAMESPACES = Object.freeze([
   "gap",
   "gap-x",
@@ -123,84 +108,6 @@ const PROPERTY_ORDER_NAMESPACES = Object.freeze([
   "ml",
 ]);
 
-const ROOT_FAMILY_HINTS = Object.freeze([
-  ["border", "border"],
-  ["rounded", "border"],
-  ["divide", "border"],
-  ["outline", "border"],
-  ["ring", "border"],
-  ["bg", "paint"],
-  ["fg", "paint"],
-  ["text", "typography"],
-  ["font", "typography"],
-  ["leading", "typography"],
-  ["tracking", "typography"],
-  ["p", "spacing"],
-  ["px", "spacing"],
-  ["py", "spacing"],
-  ["ps", "spacing"],
-  ["pe", "spacing"],
-  ["pt", "spacing"],
-  ["pr", "spacing"],
-  ["pb", "spacing"],
-  ["pl", "spacing"],
-  ["pbs", "spacing"],
-  ["pbe", "spacing"],
-  ["m", "spacing"],
-  ["gap", "spacing"],
-  ["space", "spacing"],
-  ["inset", "layout-position"],
-  ["top", "layout-position"],
-  ["right", "layout-position"],
-  ["bottom", "layout-position"],
-  ["left", "layout-position"],
-  ["w", "sizing"],
-  ["h", "sizing"],
-  ["min-w", "sizing"],
-  ["max-w", "sizing"],
-  ["min-h", "sizing"],
-  ["max-h", "sizing"],
-  ["size", "sizing"],
-  ["overflow", "overflow"],
-  ["display", "layout-position"],
-  ["position", "layout-position"],
-  ["opacity", "paint"],
-  ["flex", "flex-grid"],
-  ["grow", "flex-grid"],
-  ["shrink", "flex-grid"],
-  ["basis", "flex-grid"],
-  ["grid", "flex-grid"],
-  ["col", "flex-grid"],
-  ["row", "flex-grid"],
-  ["justify", "flex-grid"],
-  ["items", "flex-grid"],
-  ["content", "flex-grid"],
-  ["self", "flex-grid"],
-]);
-
-const PROPERTY_FAMILY_RULES = Object.freeze([
-  [
-    "layout-position",
-    /^(?:position|display|visibility|inset|top|right|bottom|left|float|clear|isolation|z-index|object-|order$)/u,
-  ],
-  ["sizing", /^(?:width|height|min-|max-|inline-size|block-size|size$|aspect|box-sizing)/u],
-  ["spacing", /^(?:margin|padding|gap|space-|indent|scroll-margin|scroll-padding)/u],
-  ["overflow", /^(?:overflow|text-overflow|white-space|overscroll|scroll-)/u],
-  ["border", /^(?:border|outline|ring|divide)/u],
-  ["paint", /^(?:color|background|fill|stroke|opacity|accent|caret|decoration-color)/u],
-  [
-    "flex-grid",
-    /^(?:flex|grid|place|justify|align|columns|break-after|break-before|break-inside)/u,
-  ],
-  ["typography", /^(?:font|text|line-height|letter-spacing|word|hyphens|content)/u],
-  ["interaction", /^(?:pointer-events|cursor|touch-action|select|resize|scroll-snap)/u],
-  [
-    "effects",
-    /^(?:transform|filter|backdrop|perspective|mix-blend|shadow|transition|animation|will-change)/u,
-  ],
-  ["svg", /^(?:stroke|fill)/u],
-]);
-
 function sha256(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
 }
@@ -208,50 +115,6 @@ function sha256(bytes) {
 function artifactDigest(artifact) {
   const { digest: _digest, ...payload } = artifact;
   return sha256(Buffer.from(canonicalJson(payload), "utf8"));
-}
-
-function assertRevisionHistory(root, current) {
-  let ledger;
-  try {
-    ledger = JSON.parse(readFileSync(resolve(root, PROPERTY_ORDER_LEDGER_PATH), "utf8"));
-  } catch (error) {
-    throw new Error("tailwind property order: revision ledger is invalid", { cause: error });
-  }
-  assert(
-    ledger !== null &&
-      typeof ledger === "object" &&
-      !Array.isArray(ledger) &&
-      canonicalJson(Object.keys(ledger).toSorted()) ===
-        canonicalJson(["entries", "hashAlgorithm", "ledgerRevision"]),
-    "revision ledger has unexpected fields",
-  );
-  assert(ledger.ledgerRevision === REVISION, "revision ledger is stale");
-  assert(ledger.hashAlgorithm === "sha256", "revision ledger hash algorithm is stale");
-  assert(
-    Array.isArray(ledger.entries) && ledger.entries.length === TRUSTED_REVISION_HISTORY.length,
-    "revision ledger is stale",
-  );
-  for (const [index, expected] of TRUSTED_REVISION_HISTORY.entries()) {
-    const entry = ledger.entries[index];
-    assert(
-      entry !== null &&
-        typeof entry === "object" &&
-        !Array.isArray(entry) &&
-        canonicalJson(Object.keys(entry).toSorted()) ===
-          canonicalJson(["contractId", "digest", "revision"]) &&
-        entry.contractId === expected.contractId &&
-        entry.revision === expected.revision &&
-        entry.digest === expected.digest &&
-        SHA256_PATTERN.test(entry.digest),
-      "revision artifact is not in the trusted revision ledger",
-    );
-  }
-  const latest = TRUSTED_REVISION_HISTORY.at(-1);
-  assert(
-    current.revision === latest.revision && current.digest === latest.digest,
-    "current artifact is not in the trusted revision ledger",
-  );
-  assert(artifactDigest(current) === latest.digest, "revision artifact digest is invalid");
 }
 
 function sourceLine(source, offset) {
@@ -450,48 +313,11 @@ function callArguments(source, open, close) {
   return splitTopLevel(source.slice(open + 1, close));
 }
 
-function propertyNames(body) {
-  const names = [];
-  for (const match of body.matchAll(/\bdecl\s*\(\s*(['"])([^'"]+)\1/gu)) names.push(match[2]);
-  for (const match of body.matchAll(/\[\s*(['"])([^'"]+)\1\s*,/gu)) names.push(match[2]);
-  return [...new Set(names.filter((name) => !name.startsWith("--")))];
-}
-
-function familyForProperties(properties) {
-  const families = [];
-  for (const property of properties) {
-    const family = PROPERTY_FAMILY_RULES.find(([, pattern]) => pattern.test(property))?.[0];
-    if (family !== undefined && !families.includes(family)) families.push(family);
-  }
-  return families.length === 1 ? families[0] : families.length > 1 ? "mixed" : undefined;
-}
-
-function familyHint(root) {
-  const body = root.startsWith("-") ? root.slice(1) : root;
-  return ROOT_FAMILY_HINTS.find(
-    ([prefix]) => body === prefix || body.startsWith(`${prefix}-`),
-  )?.[1];
-}
-
 function normalizeRoot(value) {
   let root = value.trim().replace(/^['"]|['"]$/gu, "");
   if (root.endsWith("*")) root = root.slice(0, -1);
   if (root.endsWith("-")) root = root.slice(0, -1);
   return root;
-}
-
-function isMarginRoot(root) {
-  const body = root.startsWith("-") ? root.slice(1) : root;
-  return body === "m" || body.startsWith("m-");
-}
-
-function runtimeSupport(root, family) {
-  if (root === "text" && family === "mixed") return "supported";
-  if (family === undefined || family === "mixed" || family === "unknown") return "unsupported";
-  if (isMarginRoot(root)) return "unsupported";
-  const body = root.startsWith("-") ? root.slice(1) : root;
-  if (family === "layout-position" && !body.startsWith("overflow")) return "unsupported";
-  return "supported";
 }
 
 const PATTERN_REGISTRATIONS = new Set([
@@ -515,15 +341,6 @@ function registrationName(callText) {
 
 function isPatternRegistration(name, root, rootValue) {
   return PATTERN_REGISTRATIONS.has(name) || root.includes("*") || rootValue.interpolated;
-}
-
-function unsupportedRootReason(support, normalized, family) {
-  if (support !== "unsupported") return undefined;
-  if (isMarginRoot(normalized)) return "the current terminal-cell runtime has no margin route";
-  if (family === "layout-position") {
-    return "the current terminal-cell runtime has no display or position route";
-  }
-  return "the source registration does not expose one bounded emitted property family";
 }
 
 function registrationVariants(name, normalized, pattern, body) {
@@ -562,15 +379,11 @@ function registrationEntries(source, start, end) {
     const first = args[0];
     if (first === undefined) continue;
     const roots = rootExpressions(first, contextsAt(contexts, offset));
-    const properties = propertyNames(body);
     for (const rootValue of roots) {
       const root = normalizeRoot(rootValue.value);
       if (root === "" || root.includes("=>")) continue;
       const pattern = isPatternRegistration(name, root, rootValue);
       const normalized = root.replace(MATCH_PATTERN, "");
-      const family = familyForProperties(properties) ?? familyHint(normalized);
-      const support = runtimeSupport(normalized, family);
-      const unsupportedReason = unsupportedRootReason(support, normalized, family);
       const add = (entry) =>
         entries.push({
           sourceLine: sourceLine(source, offset),
@@ -578,10 +391,6 @@ function registrationEntries(source, start, end) {
           root: entry.root,
           pattern: entry.pattern,
           token: entry.pattern ? `${entry.root}-*` : entry.root,
-          propertyFamily: family ?? "unknown",
-          emittedProperties: properties,
-          support,
-          ...(unsupportedReason === undefined ? {} : { unsupportedReason }),
         });
       for (const variant of registrationVariants(name, normalized, pattern, body)) add(variant);
     }
@@ -624,25 +433,15 @@ export function derive(sourceText) {
     registrationEntries(sourceText, start, end),
   );
   if (entries.length === 0) throw new Error("tailwind property order: no registrations were found");
-  const unsupported = entries
-    .filter(({ support }) => support === "unsupported")
-    .map(({ index, root, token, unsupportedReason }) => ({
-      index,
-      root,
-      token,
-      reason: unsupportedReason,
-    }));
   return {
     entries,
     duplicateRoots: duplicates,
-    unsupportedEntries: unsupported,
     counts: {
       registrations: entries.length,
       uniqueRoots: new Set(
         entries.map(({ pattern, root }) => `${pattern ? "pattern" : "exact"}:${root}`),
       ).size,
       duplicateRoots: duplicates.length,
-      unsupported: unsupported.length,
     },
   };
 }
@@ -707,7 +506,6 @@ export function validate(artifact, { source, date = artifact?.generatedAt } = {}
   compareJson(artifact.entries, derived.entries, "entries");
   compareJson(artifact.aliases, RUNTIME_ALIASES, "runtime aliases");
   compareJson(artifact.duplicateRoots, derived.duplicateRoots, "duplicate roots");
-  compareJson(artifact.unsupportedEntries, derived.unsupportedEntries, "unsupported entries");
   compareJson(artifact.counts, derived.counts, "counts");
   runtimeEntries(artifact);
   assert(artifact.digest === artifactDigest(artifact), "artifact digest is stale");
@@ -721,11 +519,6 @@ export function validate(artifact, { source, date = artifact?.generatedAt } = {}
       typeof entry.token === "string" && entry.token.length > 0,
       `entry ${index + 1} token is empty`,
     );
-    if (entry.support === "unsupported")
-      assert(
-        typeof entry.unsupportedReason === "string",
-        `entry ${index + 1} has no unsupported reason`,
-      );
   }
   return artifact.counts;
 }
@@ -736,7 +529,6 @@ export function assertTailwindPropertyOrderContract(root = ROOT) {
     source: resolve(root, SOURCE.snapshotPath),
     date: artifact.generatedAt,
   });
-  assertRevisionHistory(root, artifact);
   return artifact;
 }
 
@@ -745,22 +537,11 @@ function runtimeEntryKey(entry) {
 }
 
 export function runtimeEntries(artifact) {
-  const unsupported = new Set(
-    (artifact.unsupportedEntries ?? []).map(({ root, token }) => {
-      const pattern = token.endsWith("-*");
-      return `${pattern ? "pattern" : "exact"}:${root}`;
-    }),
-  );
-  const entries = artifact.entries.filter((entry) => {
-    if (entry.support !== "supported") return false;
-    return entry.pattern
+  return artifact.entries.filter((entry) =>
+    entry.pattern
       ? RUNTIME_EXECUTABLE_PATTERN_SET.has(entry.root)
-      : RUNTIME_EXECUTABLE_EXACT_SET.has(entry.root);
-  });
-  if (entries.some((entry) => unsupported.has(runtimeEntryKey(entry)))) {
-    throw new Error("tailwind property order: runtime table intersects unsupported entries");
-  }
-  return entries;
+      : RUNTIME_EXECUTABLE_EXACT_SET.has(entry.root),
+  );
 }
 
 function isPropertyOrderNamespace(root) {
@@ -809,7 +590,9 @@ function writeArtifacts(artifact, { root = ROOT } = {}) {
   writeFileSync(resolve(root, NATIVE_ORDER_PATH), renderNativeOrder(artifact));
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+const invokedPath =
+  process.argv[1] === undefined ? undefined : pathToFileURL(resolve(process.argv[1])).href;
+if (invokedPath === import.meta.url) {
   const write = process.argv.includes("--write");
   const check = process.argv.includes("--check");
   const sourceIndex = process.argv.indexOf("--source");

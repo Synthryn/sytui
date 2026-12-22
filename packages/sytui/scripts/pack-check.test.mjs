@@ -306,6 +306,16 @@ test("rejects an internal @sytui specifier in the packed archive", () => {
   );
 });
 
+test("rejects an unknown platform package in the packed archive", () => {
+  assertPackedFixtureRejected(
+    {
+      "dist/index.d.ts":
+        'import "@synthryn/sytui-darwin-arm64";\nimport "@synthryn/sytui-react";\nexport {};\n',
+    },
+    /references internal package @synthryn\/sytui-react/u,
+  );
+});
+
 test("rejects a private native test helper in the packed archive", () => {
   assertPackedFixtureRejected(
     { "dist/native/native-test-helper.node": "binary\n" },

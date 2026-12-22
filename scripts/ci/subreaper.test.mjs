@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
-const subreaper = new URL("./subreaper.py", import.meta.url).pathname;
+const subreaper = fileURLToPath(new URL("./subreaper.py", import.meta.url));
 const run = (script) => spawnSync("python3", [subreaper, "sh", "-c", script], { encoding: "utf8" });
 
 void test("passes the command's exit status through", () => {
