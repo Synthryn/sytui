@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::process::Command;
 
 #[derive(Default)]
@@ -178,12 +179,13 @@ fn dependency<'a>(package: &'a PackageMetadata, name: &str) -> Option<&'a Depend
     package.dependencies.iter().find(|dependency| dependency.name == name)
 }
 
-const ENGINE_CRATES: [&str; 12] = [
+const ENGINE_CRATES: [&str; 13] = [
     "sytui-engine",
     "sytui-engine-core",
     "sytui-engine-css",
     "sytui-engine-text",
     "sytui-engine-layout",
+    "sytui-engine-markup",
     "sytui-engine-paint",
     "sytui-engine-graphics",
     "sytui-engine-style",
@@ -230,6 +232,7 @@ fn manifests_have_no_host_or_framework_dependencies() {
         let allowed: &[&str] = match name {
             "sytui-engine-text" => &["sha2", "proptest"],
             "sytui-engine" => &["png"],
+            "sytui-engine-style" => &["sha2"],
             _ => &[],
         };
         let unexpected: Vec<&str> = package
@@ -266,9 +269,30 @@ fn only_the_layout_crate_owns_taffy() {
 
 #[test]
 fn layout_adapter_keeps_external_handles_and_types_private() {
-    let source = include_str!("../../sytui-engine-layout/src/layout.rs");
-
-    assert!(!source.contains("taffy"));
-    assert!(!source.contains("HostHandle"));
-    assert!(!source.contains("PropertyValue"));
+    let root = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../sytui-engine-layout/src"));
+    let mut pending = vec![root.to_path_buf()];
+    let mut solver_names_taffy = false;
+    while let Some(directory) = pending.pop() {
+        for entry in std::fs::read_dir(directory).expect("layout sources") {
+            let path = entry.expect("layout source entry").path();
+            if path.is_dir() {
+                pending.push(path);
+                continue;
+            }
+            let source = std::fs::read_to_string(&path).expect("layout source");
+            assert!(!source.contains("HostHandle"), "{}", path.display());
+            assert!(!source.contains("PropertyValue"), "{}", path.display());
+            if source.contains("taffy") {
+                let relative = path.strip_prefix(root).expect("below the source root");
+                assert!(
+                    relative.starts_with("layout/solver")
+                        || relative == Path::new("layout/solver.rs"),
+                    "taffy outside the solver: {}",
+                    path.display()
+                );
+                solver_names_taffy = true;
+            }
+        }
+    }
+    assert!(solver_names_taffy, "the scan missed the solver");
 }
