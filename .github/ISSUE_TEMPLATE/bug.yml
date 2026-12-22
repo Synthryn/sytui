@@ -1,0 +1,51 @@
+name: Bug report
+description: Something in SyTUI is broken
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: SyTUI version
+      description: The `@synthryn/sytui` version, or the commit SHA if built from source.
+    validations:
+      required: true
+  - type: input
+    id: terminal
+    attributes:
+      label: Terminal emulator and version
+      description: Also name any multiplexer (tmux, screen) or SSH session in between.
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      description: Name, version and CPU architecture.
+    validations:
+      required: true
+  - type: input
+    id: node
+    attributes:
+      label: Node.js version
+      description: Output of `node --version`.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: A minimal component and the input that triggers it. Never include credentials, tokens or other secrets.
+    validations:
+      required: true
