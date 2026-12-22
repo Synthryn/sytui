@@ -3,7 +3,7 @@
   "packageName": "@synthryn/sytui",
   "crate": "sytui-napi",
   "lockfile": "Cargo.lock",
-  "lockfileSha256": "1a0b19f318575ebfb41842e270e0f649fb68d75c43841a0d7ed5e3227dfb0724",
+  "lockfileSha256": "94eafa0e52ccf059f0747d016786546338e52e657d0877d39862f610cb4a5ae1",
   "licenseSourceManifest": {
     "path": "packages/sytui/native-license-sources.json",
     "sha256": "27f118f4f05056cc6957229f0a6256585c96603aeac02ed27b0c86e6dfcea601",
@@ -3360,5 +3360,5 @@
       "copyrightFiles": []
     }
   ],
-  "inventorySha256": "14a0fa46d4d734495bad26584a76a3604bc0db9abef362128a26b38cdb250a21"
+  "inventorySha256": "0d7847c45efe511943dac61a3e1a706d59342bf2eb51c3b9ff51345becaea041"
 }
