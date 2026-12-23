@@ -22,7 +22,6 @@ const CHILD = fileURLToPath(new URL("./kitty-child.ts", import.meta.url));
 const CELL = Object.freeze({ cellPixelWidth: 8, cellPixelHeight: 16 });
 const SENTINEL = "\u001b[24~";
 const ESCAPE_GAP_MS = 250;
-const COMMAND_TIMEOUT_MS = 20_000;
 const POLL_MS = 10;
 // Every frame ends with the synchronized-output end marker; bytes after the last one are a frame
 // still being written.
@@ -229,7 +228,20 @@ export async function openKittyTerminal({ env = {} } = {}) {
   server.listen(socketPath);
   let size = { columns: 80, rows: 24 };
   // NO_COLOR selects the cell route: the probe must not inherit it from the invoking shell.
-  const { NO_COLOR: _inherited, ...inherited } = process.env;
+  // A multiplexer marker inherited from the developer's terminal keeps the app on cells.
+  const {
+    NO_COLOR: _noColor,
+    TMUX: _tmux,
+    ZELLIJ: _zellij,
+    STY: _sty,
+    MOSH_CONNECTION: _moshConnection,
+    MOSH_IP: _moshIp,
+    MOSH_PORT: _moshPort,
+    REX_BLOCK: _rexBlock,
+    REX_SERVER: _rexServer,
+    REX_SESSION: _rexSession,
+    ...inherited
+  } = process.env;
   const terminal = nodePty.spawn(process.execPath, ["--import", "tsx", CHILD], {
     cols: size.columns,
     rows: size.rows,
@@ -281,20 +293,13 @@ export async function openKittyTerminal({ env = {} } = {}) {
     removeOwnedDirectory(directory);
     throw error;
   });
+  // No private deadline: a dead server rejects through onExit, a silent one ends with the test.
   const command = async (fields) => {
     if (exited) throw new Error("the scene server exited");
     const { promise, resolve, reject } = Promise.withResolvers();
     waiting = { resolve, reject };
-    const timer = setTimeout(
-      () => fail(`no reply to ${JSON.stringify(fields)}`),
-      COMMAND_TIMEOUT_MS,
-    );
     socket.write(`${JSON.stringify(fields)}\n`);
-    try {
-      await promise;
-    } finally {
-      clearTimeout(timer);
-    }
+    await promise;
   };
   return {
     async mount({ row, classes, on, environment, columns, rows, motion = false }) {
@@ -327,7 +332,7 @@ export async function openKittyTerminal({ env = {} } = {}) {
     },
     mark: () => segment.length,
     framesSince: (mark) => segment.slice(mark).split(FRAME_END).length - 1,
-    async until(done, what, deadlineMs = COMMAND_TIMEOUT_MS) {
+    async until(done, what, deadlineMs = Number.POSITIVE_INFINITY) {
       const start = performance.now();
       let seen = -1;
       for (;;) {

@@ -52,7 +52,7 @@ export interface KittyTerminal {
   framesSince(mark: number): number;
   /**
    * Poll the live evidence until `done` holds (no fixed sleep). Resolves with the milliseconds
-   * waited; rejects once `deadlineMs` have passed.
+   * waited; rejects once `deadlineMs`, when given, have passed.
    */
   until(done: (live: KittyEvidence) => boolean, what: string, deadlineMs?: number): Promise<number>;
   close(): Promise<void>;

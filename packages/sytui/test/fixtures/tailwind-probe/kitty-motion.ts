@@ -1,6 +1,7 @@
 // Motion rows on the Kitty route. A real session runs on wall time, so there is no frozen clock to
-// sample: every verifier polls the terminal until a condition holds (or a deadline passes), never
-// sleeps for a fixed time, and states only what wall time cannot falsify:
+// sample: every verifier polls the terminal until a condition holds, never sleeps for a fixed time
+// (only the test's limit ends a wait that must succeed), and states only what wall time cannot
+// falsify:
 // - a transition spans several frames, ends on the frame the same change without a transition
 //   shows, and a `delay`/`duration` is never shorter than it says (a late observation only adds);
 // - an animation keeps writing frames that differ from the first, and writes nothing under
@@ -17,7 +18,10 @@ export interface KittyMotionContext {
 }
 export type KittyMotionVerifier = (context: KittyMotionContext) => Promise<void>;
 
-/** How long something that must happen may take. */
+/**
+ * How long an animation may stay still before the row counts as "no effect". A still row is a
+ * recorded verdict, so this wait cannot be left to the test's limit.
+ */
 const DEADLINE_MS = 10_000;
 /** How long a frame stream that must stay silent is watched. */
 const SILENCE_MS = 600;
@@ -78,14 +82,10 @@ function hovered(
     const sent = performance.now();
     await user.pointer({ column: 1, row: 1, action: "move" });
     const since = (): number => performance.now() - sent;
-    await terminal.until((live) => live.shape !== rest, "the hover change to begin", DEADLINE_MS);
+    await terminal.until((live) => live.shape !== rest, "the hover change to begin");
     const began = since();
     const target = final ?? terminal.live().shape;
-    await terminal.until(
-      (live) => live.shape === target,
-      "the hover change to settle",
-      DEADLINE_MS,
-    );
+    await terminal.until((live) => live.shape === target, "the hover change to settle");
     return {
       rest,
       final: target,
