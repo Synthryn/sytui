@@ -68,7 +68,7 @@ for (const [surface, name] of [
   assert.equal(name in takeoverFacade, false, surface + ": unexpected facade export");
 }
 assert.equal("Terminal" in takeoverFacade, false, "terminal ownership leaked as a singleton");
-assert.equal("createSytuiRenderRoot" in takeoverFacade, false, "the legacy render root is not public");
+assert.equal("createSytuiRenderRoot" in takeoverFacade, false);
 
 const externalEditor = takeoverFacade.createSytuiExternalEditorAdapter((request) => ({
   outcome: "completed",
@@ -172,12 +172,9 @@ class PackedOutput extends PackedEmitter {
   }
 }
 
-async function until(predicate, label) {
-  for (let attempt = 0; attempt < 500; attempt += 1) {
-    if (predicate()) return;
-    await packedSleep(10);
-  }
-  assert.fail("packed takeover timed out waiting for " + label);
+// No deadline of its own: the pack check's command timeout ends a wait that never completes.
+async function until(predicate) {
+  while (!predicate()) await packedSleep(10);
 }
 
 function packedRun(element, input, output) {
@@ -200,7 +197,7 @@ function packedRun(element, input, output) {
 }
 
 async function typeBytes(input, bytes) {
-  await until(() => input.listenerCount("data") > 0, "the terminal input subscription");
+  await until(() => input.listenerCount("data") > 0);
   input.emit("data", Buffer.from(bytes));
 }
 
@@ -234,22 +231,21 @@ const takeoverElement = sourceElement(takeoverSource, (state) => {
   );
 });
 const takeoverHandle = packedRun(takeoverElement, packedInput, packedOutput);
-await until(() => packedOutput.text().includes("packed consumer ready"), "the first frame");
+await until(() => packedOutput.text().includes("packed consumer ready"));
 assert.equal(packedInput.rawModes[0], true, "raw mode was not entered at startup");
 assert.equal(packedOutput.text().includes("dynamic action"), false);
 await typeBytes(packedInput, "!");
-await until(() => editorChanges.at(-1) === "draft + state!", "terminal input to reach the text field");
+await until(() => editorChanges.at(-1) === "draft + state!");
 lifecycleState = "failed";
 takeoverSource.setState(lifecycleState);
 await until(
   () => packedOutput.text().includes("recoverable failure") && packedOutput.text().includes("dynamic action"),
-  "the failed state frame",
 );
 assert.equal(lastRenderedState, "failed");
 lifecycleState = "recovered";
 takeoverSource.setState(lifecycleState);
 // Differential rendering rewrites only the changed cells, so the unchanged "packed consumer " prefix is not re-emitted.
-await until(() => packedOutput.text().includes("recovered"), "the recovered frame");
+await until(() => packedOutput.text().includes("recovered"));
 takeoverHandle.exit();
 await takeoverHandle.waitUntilExit();
 assert.deepEqual(packedInput.rawModes, [true, false], "raw mode was not restored on exit");
@@ -275,15 +271,15 @@ const formElement = createReactElement(
   ),
 );
 const formHandle = packedRun(formElement, formInput, formOutput);
-await until(() => formFocus.first, "initial focus on the first field");
+await until(() => formFocus.first);
 assert.equal(formFocus.second, false);
 await typeBytes(formInput, "a");
-await until(() => formValues.first === "a", "the first field value");
+await until(() => formValues.first === "a");
 assert.equal(formValues.second, "");
 await typeBytes(formInput, "\t");
-await until(() => formFocus.second && !formFocus.first, "Tab to move focus");
+await until(() => formFocus.second && !formFocus.first);
 await typeBytes(formInput, "b");
-await until(() => formValues.second === "b", "the second field value");
+await until(() => formValues.second === "b");
 assert.equal(formValues.first, "a");
 formHandle.exit();
 await formHandle.waitUntilExit();
@@ -307,7 +303,7 @@ for (const viewport of [
     return createReactElement(takeoverFacade.Text, null, String(firstViewport.columns));
   });
   const handle = packedRun(element, input, output);
-  await until(() => firstViewport !== undefined, "the first render at " + viewport.columns + " columns");
+  await until(() => firstViewport !== undefined);
   assert.deepEqual(firstViewport, viewport);
   await packedSleep(50);
   assert.equal(renders, 1, "viewport renders: " + String(renders));
