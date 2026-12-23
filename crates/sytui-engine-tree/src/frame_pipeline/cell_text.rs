@@ -134,9 +134,13 @@ pub(crate) fn build_cell_sidecar(
                 (crate::PaintRect::new(bounds.x, bounds.y, bounds.width, bounds.height), glyph),
             );
         }
-        let frame = if placement.is_overlay {
-            let layer = overlay_visual_layer(placement.z_index);
-            sidecar.overlay_layers.insert(order, layer);
+        if placement.is_overlay {
+            sidecar.overlay_layers.insert(order, overlay_visual_layer(placement.z_index));
+        }
+        // An edited input needs its caret, selection and scroll offset, which the shared overlay
+        // frames leave out.
+        let is_shared = placement.is_overlay && !node.properties.contains_key("inputFocused");
+        let frame = if is_shared {
             let text = visibility.and_then(|_| {
                 text_for_node(node).filter(|text| {
                     !text.is_empty()
