@@ -1,3 +1,4 @@
+import { setImmediate as drainMicrotasks } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
 
 import { createTerminalAppFacade, type TerminalFrameSource } from "../../src/host/index.ts";
@@ -83,7 +84,7 @@ describe("terminal app source repaint and routed input", () => {
     value = "after";
     for (const listener of listeners) listener();
     const idle = app.whenIdle();
-    for (let index = 0; index < 32; index += 1) await Promise.resolve();
+    await drainMicrotasks();
 
     expect(stepSettled).toBe(false);
     expect(repaintStarted).toBe(true);

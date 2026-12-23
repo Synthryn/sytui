@@ -1,3 +1,4 @@
+import { setImmediate as drainMicrotasks } from "node:timers/promises";
 import { describe, expect, it } from "vitest";
 import {
   NEVER,
@@ -179,7 +180,7 @@ describe("SyTUI Node host", () => {
       closeSettled = true;
       return undefined;
     });
-    await Promise.resolve();
+    await drainMicrotasks();
     expect(closeSettled).toBe(false);
 
     nativeFeed.reject(new Error("terminal key escape sequence is unsupported"));
