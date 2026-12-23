@@ -15,8 +15,7 @@ import {
 import { publicInstanceOf, type DirectInstance, type DirectRect } from "../../src/react/index.ts";
 import { focusedText } from "./list-support.ts";
 import { mountedInstances } from "./media-support.ts";
-import { mount, unmountAll, type Mounted } from "./support.ts";
-import { FAKE_CLOCK } from "../support/fake-clock.ts";
+import { FROZEN_CLOCK, mount, unmountAll, type Mounted } from "./support.ts";
 
 interface Content {
   title: string;
@@ -144,7 +143,7 @@ describe("Toast", () => {
   it("closes after its timeout", async () => {
     const queue = new ToastQueue<Content>();
     const view = await mount(app(queue), SIZE);
-    vi.useFakeTimers(FAKE_CLOCK);
+    vi.useFakeTimers(FROZEN_CLOCK);
     queue.add({ title: "Saved" }, { timeout: 1000 });
     await view.rerender(app(queue));
     await tick(view, queue, 800);
@@ -156,7 +155,7 @@ describe("Toast", () => {
   it("pauses the timeout while the pointer is over the region", async () => {
     const queue = new ToastQueue<Content>();
     const view = await mount(app(queue), SIZE);
-    vi.useFakeTimers(FAKE_CLOCK);
+    vi.useFakeTimers(FROZEN_CLOCK);
     queue.add({ title: "Saved" }, { timeout: 1000 });
     await view.rerender(app(queue));
     await view.user.hover(view.getByText("Saved", { exact: false }));
@@ -182,7 +181,7 @@ describe("Toast", () => {
   it("shows at most maxVisibleToasts, newest first, and brings the older one back when it closes", async () => {
     const queue = new ToastQueue<Content>({ maxVisibleToasts: 1 });
     const view = await mount(app(queue), SIZE);
-    vi.useFakeTimers(FAKE_CLOCK);
+    vi.useFakeTimers(FROZEN_CLOCK);
     queue.add({ title: "First" });
     const second = queue.add({ title: "Second" });
     await view.rerender(app(queue));

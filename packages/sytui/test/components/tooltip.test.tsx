@@ -3,8 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Button } from "../../src/components/button/index.ts";
 import { Tooltip, TooltipTrigger } from "../../src/components/tooltip/index.ts";
 import { getFocused } from "../../src/direct-focus.ts";
-import { mount, unmountAll, type Mounted } from "./support.ts";
-import { FAKE_CLOCK } from "../support/fake-clock.ts";
+import { FROZEN_CLOCK, mount, unmountAll, type Mounted } from "./support.ts";
 
 const SIZE = { columns: 40, rows: 10 };
 
@@ -42,7 +41,7 @@ describe("Tooltip", () => {
   it("shows after the hover delay and hides when the pointer leaves", async () => {
     const element = page();
     const view = await mount(element, SIZE);
-    vi.useFakeTimers(FAKE_CLOCK);
+    vi.useFakeTimers(FROZEN_CLOCK);
     await view.user.hover(view.getByText("alpha"));
     await tick(view, element, 400);
     expect(view.queryByText("tip-a")).toBeNull();
@@ -56,7 +55,7 @@ describe("Tooltip", () => {
   it("honours delay and closeDelay", async () => {
     const element = page({ delay: 100, closeDelay: 300 });
     const view = await mount(element, SIZE);
-    vi.useFakeTimers(FAKE_CLOCK);
+    vi.useFakeTimers(FROZEN_CLOCK);
     await view.user.hover(view.getByText("alpha"));
     await tick(view, element, 150);
     view.getByText("tip-a");
@@ -100,10 +99,11 @@ describe("Tooltip", () => {
   it("with trigger focus ignores hover; isDisabled shows nothing", async () => {
     const element = page({ trigger: "focus" });
     const view = await mount(element, SIZE);
-    vi.useFakeTimers(FAKE_CLOCK);
+    vi.useFakeTimers(FROZEN_CLOCK);
     await view.user.hover(view.getByText("alpha"));
     await tick(view, element, 2000);
     expect(view.queryByText("tip-a")).toBeNull();
+    vi.useRealTimers();
     await view.unmount();
     const disabled = await mount(page({ isDisabled: true }), SIZE);
     await disabled.user.keyboard("{Tab}");
@@ -113,7 +113,7 @@ describe("Tooltip", () => {
   it("opens the next tooltip at once while warmed up", async () => {
     const element = page();
     const view = await mount(element, SIZE);
-    vi.useFakeTimers(FAKE_CLOCK);
+    vi.useFakeTimers(FROZEN_CLOCK);
     await view.user.hover(view.getByText("alpha"));
     await tick(view, element, 600);
     await view.user.hover(view.getByText("beta"));
