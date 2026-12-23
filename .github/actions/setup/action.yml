@@ -50,6 +50,8 @@ runs:
         sudo install -d -o "$(id -u)" -g "$(id -g)" /opt/sytui-gnu-toolchain
         docker export "$container" | tar -x -C /opt/sytui-gnu-toolchain -T "$RUNNER_TEMP/gnu-closure-paths"
         docker rm "$container" > /dev/null
+        # The image is several GB; the Rust test links need that disk.
+        docker rmi "$(cat "$RUNNER_TEMP/gnu-closure-image")" > /dev/null
         echo "SYTUI_GNU_TOOLCHAIN_ROOT=/opt/sytui-gnu-toolchain" >> "$GITHUB_ENV"
         echo "SYTUI_GNU_MACHINE=$arch-redhat-linux" >> "$GITHUB_ENV"
     - shell: bash
