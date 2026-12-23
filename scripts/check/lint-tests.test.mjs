@@ -536,3 +536,67 @@ void test("CLI fails when the built-in rule configuration is invalid or missing"
     assert.match(optionResult.stderr, /unsupported option: --deny-warnings/u);
   });
 });
+
+void test("no-real-sleep reports timer waits, including through helpers and imports", () => {
+  assertFixture(`import { it } from "vitest";
+import { setTimeout as pause } from "node:timers/promises";
+import { delay } from "./support.ts";
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+it("waits", async () => {
+  await new Promise((resolve) => setTimeout(resolve, 50)); // flag:no-real-sleep
+  await sleep(100); // flag:no-real-sleep
+  await pause(10); // flag:no-real-sleep
+  await delay(5); // flag:no-real-sleep
+  await sleep(0);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await new Promise((resolve, reject) => setTimeout(() => reject(new Error("stuck")), 50));
+});
+`);
+});
+
+void test("no-real-sleep leaves files under fake timers alone", () => {
+  assertClean(`import { it, vi } from "vitest";
+it("advances", async () => {
+  vi.useFakeTimers();
+  const later = new Promise((resolve) => setTimeout(resolve, 50));
+  await vi.advanceTimersByTimeAsync(50);
+  await later;
+});
+`);
+});
+
+void test("no-timeout-override reports limits on tests, suites, hooks, and config", () => {
+  assertFixture(`import { beforeAll, describe, it, vi } from "vitest";
+const options = Object.freeze({ timeout: 5 });
+const maybe = skip ? it.skip : it;
+vi.setConfig({ testTimeout: 1 }); // flag:no-timeout-override
+beforeAll(async () => {}, 30_000); // flag:no-timeout-override
+describe("suite", { timeout: 5 }, () => {}); // flag:no-timeout-override
+it("number", () => {}, LIMIT); // flag:no-timeout-override
+it("options", options, () => {}); // flag:no-timeout-override
+maybe("alias", () => {}, 5); // flag:no-timeout-override
+it.each([1])("row %s", () => {}, 5); // flag:no-timeout-override
+it("plain", { skip }, () => {});
+it.each([[1, 2]])("row %s", (a, b) => {});
+`);
+});
+
+void test("no-wall-clock-assertion reports assertions on elapsed time only", () => {
+  assertFixture(`import { expect, it } from "vitest";
+import assert from "node:assert/strict";
+it("times", () => {
+  const before = Date.now();
+  const elapsed = performance.now() - started;
+  const run = {};
+  run.first = performance.now();
+  const taken = [];
+  taken.push(Date.now() - before);
+  expect(elapsed).toBeLessThan(500); // flag:no-wall-clock-assertion
+  expect(Date.now() - before).toBeLessThan(500); // flag:no-wall-clock-assertion
+  assert.ok(run.first - before < 500); // flag:no-wall-clock-assertion
+  expect(Math.max(...taken)).toBeLessThan(5); // flag:no-wall-clock-assertion
+  expect(record.at).toBeGreaterThanOrEqual(before);
+  expect(format(Date.now() - 60_000)).toBe("1m");
+});
+`);
+});

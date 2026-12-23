@@ -8,7 +8,7 @@ import doc from "../../../../showcase/src/docs/tabs/tabs.doc.tsx";
 import listDoc from "../../../../showcase/src/docs/tabs/tab-list.doc.tsx";
 import tabDoc from "../../../../showcase/src/docs/tabs/tab.doc.tsx";
 import panelDoc from "../../../../showcase/src/docs/tabs/tab-panel.doc.tsx";
-import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
+import { checkDoc } from "./check-doc.ts";
 import { focusAfter, mountList, selectedNames } from "./list-support.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { unmountAll, type Mounted } from "./support.ts";
@@ -65,15 +65,11 @@ describe("Tabs", () => {
     long: tabsOf({}, {}, [h(Tab, { id: "a", key: "a" }, "x".repeat(1000))]),
   });
 
-  it(
-    "documents TabList, Tab and TabPanel",
-    async () => {
-      expect((await checkDoc(listDoc, docPath("tab-list"))).size).toBeGreaterThan(0);
-      expect((await checkDoc(tabDoc, docPath("tab"))).size).toBeGreaterThan(0);
-      expect((await checkDoc(panelDoc, docPath("tab-panel"))).size).toBeGreaterThan(0);
-    },
-    DOC_TIMEOUT,
-  );
+  it("documents TabList, Tab and TabPanel", async () => {
+    expect((await checkDoc(listDoc, docPath("tab-list"))).size).toBeGreaterThan(0);
+    expect((await checkDoc(tabDoc, docPath("tab"))).size).toBeGreaterThan(0);
+    expect((await checkDoc(panelDoc, docPath("tab-panel"))).size).toBeGreaterThan(0);
+  });
 
   it("publishes a tablist, tabs with the selected one, and the panel named by its tab", async () => {
     const view = await mountList(tabsOf());

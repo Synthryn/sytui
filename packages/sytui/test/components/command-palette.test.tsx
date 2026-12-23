@@ -8,7 +8,7 @@ import {
 import { Button } from "../../src/components/button/index.ts";
 import { getFocused } from "../../src/direct-focus.ts";
 import doc from "../../../../showcase/src/docs/command-palette/command-palette.doc.tsx";
-import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
+import { checkDoc } from "./check-doc.ts";
 import { names } from "./list-support.ts";
 import { eventually } from "../support/eventually.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
@@ -72,23 +72,19 @@ function Page({ opened = [] }: { opened?: boolean[] }): ReactElement {
 describe("CommandPalette", () => {
   afterEach(unmountAll);
 
-  it(
-    "matches its doc module",
-    async () => {
-      expect(
-        (
-          await checkDoc(
-            doc,
-            new URL(
-              "../../../../showcase/src/docs/command-palette/command-palette.doc.tsx",
-              import.meta.url,
-            ).pathname,
-          )
-        ).size,
-      ).toBeGreaterThan(0);
-    },
-    DOC_TIMEOUT,
-  );
+  it("matches its doc module", async () => {
+    expect(
+      (
+        await checkDoc(
+          doc,
+          new URL(
+            "../../../../showcase/src/docs/command-palette/command-palette.doc.tsx",
+            import.meta.url,
+          ).pathname,
+        )
+      ).size,
+    ).toBeGreaterThan(0);
+  });
 
   it("opens with the input focused and every item grouped under its source's title", async () => {
     const view = await mount(palette(), SIZE);

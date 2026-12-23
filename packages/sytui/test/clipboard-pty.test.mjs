@@ -6,7 +6,6 @@ import { fileURLToPath } from "node:url";
 import { ptySupport } from "./pty/node-pty-test-helper.mjs";
 import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-package-contract.mjs";
 
-const TIMEOUT_MS = 60_000;
 const CHILD = fileURLToPath(new URL("./clipboard-pty-child.mjs", import.meta.url));
 const OSC52 = "\u001b]52;c;Y29waWVk\u0007";
 const RECEIPT = "\u001b]9;sytui-clipboard:";
@@ -14,7 +13,6 @@ const RECEIPT = "\u001b]9;sytui-clipboard:";
 const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
 
 const testOptions = Object.freeze({
-  timeout: TIMEOUT_MS,
   skip,
 });
 // A test that hits its limit leaves its child running; nothing else would end it.

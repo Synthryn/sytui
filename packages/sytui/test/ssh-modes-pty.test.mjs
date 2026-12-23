@@ -14,8 +14,7 @@ const PASTE = "\u001b[?2004h";
 const DEVICE_ATTRIBUTES = "\u001b[?62;4c";
 
 const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
-const testOptions = Object.freeze({ timeout: 60_000, skip });
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const testOptions = Object.freeze({ skip });
 
 // `answers` replies to DA1 like a capable terminal; otherwise the terminal stays silent.
 function start({ ssh, answers, extraEnv = {} }) {
@@ -86,7 +85,6 @@ async function clickAndPaste(t, session) {
   );
   const clicked = session.output.length;
   session.terminal.write("\u001b[<0;2;1M");
-  await sleep(50);
   session.terminal.write("\u001b[<0;2;1m");
   await waitFor(
     t,

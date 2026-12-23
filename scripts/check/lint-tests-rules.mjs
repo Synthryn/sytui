@@ -5,6 +5,7 @@ import { createContext, assertionCalls } from "./lint-tests-context.mjs";
 import { weakPresenceRule, constantAssertionRule } from "./lint-tests-constants.mjs";
 import { sourceSpellingRule } from "./lint-tests-source-rule.mjs";
 import { vacuousCollectionRule } from "./lint-tests-vacuous-rule.mjs";
+import { realSleepRule, timeoutOverrideRule, wallClockRule } from "./lint-tests-timing-rule.mjs";
 
 function lineStarts(source) {
   const starts = [0];
@@ -96,6 +97,9 @@ export function lintTestSource(filename, source, { root = process.cwd() } = {}) 
   weakPresenceRule(calls, report);
   sourceSpellingRule(context, calls, report);
   vacuousCollectionRule(context, calls, report);
+  realSleepRule(program, context, report);
+  timeoutOverrideRule(context, report);
+  wallClockRule(context, calls, report);
   diagnostics.sort((left, right) => left.line - right.line || left.column - right.column);
   return { diagnostics, parseErrors: [], allowed };
 }

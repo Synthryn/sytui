@@ -16,7 +16,7 @@ import {
 import { Tab, TabList, TabPanel, Tabs } from "../../src/components/tabs/index.ts";
 import { ToggleButtonGroup } from "../../src/components/toggle-button-group/index.ts";
 import { ToggleButton } from "../../src/components/toggle-button/index.ts";
-import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
+import { checkDoc } from "./check-doc.ts";
 import { eventually } from "../support/eventually.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 import { omitUndefined } from "../../src/runtime/optional.ts";
@@ -119,36 +119,32 @@ describe("SharedElement and SelectionIndicator", () => {
     expect(selected).not.toEqual(other);
   });
 
-  it(
-    "documents the three components",
-    async () => {
-      expect(
-        (
-          await checkDoc(
-            selectionIndicatorDoc,
-            docPath("selection-indicator", "selection-indicator.doc.tsx"),
-          )
-        ).size,
-      ).toBeGreaterThan(0);
-      expect(
-        (
-          await checkDoc(
-            sharedElementDoc,
-            docPath("shared-element-transition", "shared-element.doc.tsx"),
-          )
-        ).size,
-      ).toBeGreaterThan(0);
-      expect(
-        (
-          await checkDoc(
-            transitionDoc,
-            docPath("shared-element-transition", "shared-element-transition.doc.tsx"),
-          )
-        ).size,
-      ).toBeGreaterThan(0);
-    },
-    DOC_TIMEOUT,
-  );
+  it("documents the three components", async () => {
+    expect(
+      (
+        await checkDoc(
+          selectionIndicatorDoc,
+          docPath("selection-indicator", "selection-indicator.doc.tsx"),
+        )
+      ).size,
+    ).toBeGreaterThan(0);
+    expect(
+      (
+        await checkDoc(
+          sharedElementDoc,
+          docPath("shared-element-transition", "shared-element.doc.tsx"),
+        )
+      ).size,
+    ).toBeGreaterThan(0);
+    expect(
+      (
+        await checkDoc(
+          transitionDoc,
+          docPath("shared-element-transition", "shared-element-transition.doc.tsx"),
+        )
+      ).size,
+    ).toBeGreaterThan(0);
+  });
 
   it("offsets a box back to where another was: centre to centre, size ratio", () => {
     const from = { column: 2, row: 1, width: 8, height: 1 };

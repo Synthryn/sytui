@@ -1,6 +1,6 @@
 // Grades the cell grid and image placements a Kitty terminal would show, each class against a
 // contrasting control.
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fidelity } from "./fixtures/tailwind-probe/fidelity.ts";
 import { inventory } from "./fixtures/tailwind-probe/inventory.ts";
 import {
@@ -40,43 +40,41 @@ describe("Kitty route fidelity of the twenty most used classes", () => {
     expect(PIXEL_DRAWN.toSorted()).toEqual(["ring-2", "rounded", "rounded-full", "shadow-lg"]);
   });
 
-  it.skipIf(skip)(
-    "differs from the control, keeps every placement on screen and grades Kitty from its image placements",
-    async () => {
-      const terminal = await openKittyTerminal();
-      const observe = async (row: (typeof rows)[number], classes: string) => {
-        await terminal.mount({
-          row: row.id,
-          classes,
-          on: false,
-          environment: null,
-          columns: COLUMNS,
-          rows: ROWS,
-        });
-        const evidence = terminal.evidence();
-        await terminal.unmount();
-        return evidence;
-      };
-      const found: Record<string, { differs: boolean; outside: number; images: number }> = {};
-      try {
-        for (const row of rows) {
-          const candidate = await observe(row, row.className);
-          const control = await observe(row, recipe(row).control);
-          found[row.className] = {
-            differs: candidate.shape !== control.shape,
-            outside: candidate.summary.images.filter(offScreen).length,
-            images: candidate.summary.images.length,
-          };
-        }
-      } finally {
-        await terminal.close();
-      }
-      const entries = Object.entries(found);
-      expect(entries.filter(([, result]) => !result.differs).map(([name]) => name)).toEqual([]);
-      expect(entries.filter(([, result]) => result.outside > 0).map(([name]) => name)).toEqual([]);
-      expect(entries.filter(missingPixels).map(([name]) => name)).toEqual([]);
-      expect(entries.filter(strayPixels).map(([name]) => name)).toEqual([]);
-    },
-    180_000,
-  );
+  describe.skipIf(skip)("drawn in one Kitty terminal", () => {
+    let terminal: Awaited<ReturnType<typeof openKittyTerminal>>;
+    beforeAll(async () => {
+      terminal = await openKittyTerminal();
+    });
+    afterAll(async () => {
+      await terminal.close();
+    });
+
+    const observe = async (row: (typeof rows)[number], classes: string) => {
+      await terminal.mount({
+        row: row.id,
+        classes,
+        on: false,
+        environment: null,
+        columns: COLUMNS,
+        rows: ROWS,
+      });
+      const evidence = terminal.evidence();
+      await terminal.unmount();
+      return evidence;
+    };
+
+    it.each(rows)(
+      "$className differs from the control, keeps every placement on screen and grades Kitty from its image placements",
+      async (row) => {
+        const candidate = await observe(row, row.className);
+        const control = await observe(row, recipe(row).control);
+        const { images } = candidate.summary;
+        const entry = [row.className, { images: images.length }] as const;
+        expect(candidate.shape).not.toBe(control.shape);
+        expect(images.filter(offScreen)).toEqual([]);
+        expect(missingPixels(entry)).toBe(false);
+        expect(strayPixels(entry)).toBe(false);
+      },
+    );
+  });
 });

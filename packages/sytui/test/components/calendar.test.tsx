@@ -26,7 +26,7 @@ import { find, must } from "./centering-support.ts";
 import { boxes } from "./layout-support.ts";
 import { inLocale } from "./picker-support.ts";
 import { defineLeafCells } from "./matrix.ts";
-import { mount, STRESS_TIMEOUT_MS, unmountAll, type Mounted } from "./support.ts";
+import { mount, unmountAll, type Mounted } from "./support.ts";
 
 /** The focused cell shows in brackets: `isFocused` is the host's focus, so this reads real focus. */
 const marked: CalendarCellProps["children"] = ({ isFocused, formattedDate }) =>
@@ -464,18 +464,14 @@ describe("Calendar", () => {
     expect(outside.length).toBeGreaterThan(0);
   });
 
-  it(
-    "survives 200 arrow presses in one go and lands on the right day",
-    async () => {
-      const view = await open();
-      await intoGrid(view);
-      await view.user.keyboard("{ArrowRight}".repeat(200));
-      // 200 days after June 10, 2026 is December 27, 2026.
-      view.getByRole("heading", { name: "December 2026" });
-      expect(focusedDay(view)).toBe("27");
-    },
-    STRESS_TIMEOUT_MS,
-  );
+  it("survives 200 arrow presses in one go and lands on the right day", async () => {
+    const view = await open();
+    await intoGrid(view);
+    await view.user.keyboard("{ArrowRight}".repeat(200));
+    // 200 days after June 10, 2026 is December 27, 2026.
+    view.getByRole("heading", { name: "December 2026" });
+    expect(focusedDay(view)).toBe("27");
+  });
 
   it("fits a 10-column terminal without throwing", async () => {
     const view = await open();

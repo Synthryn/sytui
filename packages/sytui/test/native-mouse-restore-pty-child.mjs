@@ -5,6 +5,7 @@ import { CapabilityLedger, createNativeSession } from "../dist/host/index.js";
 import { createHostedApp } from "../dist/host-internal.js";
 import { createElement as h, useState } from "react";
 import { installInterruptHandlers } from "../dist/app-process-boundary.js";
+import { until } from "./support/until.mjs";
 
 // Markers travel in the terminal stream so the parent can order them against the DEC mouse modes;
 // the sidecar carries what a stalled terminal cannot.
@@ -18,7 +19,8 @@ const marker = (name) => {
   record(name);
   process.stdout.write(`\u001b]9;sytui-mouse-restore:${name}\u0007`);
 };
-const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+// The parent owns the time limit and kills this child.
+const { signal } = new AbortController();
 
 let publish = () => undefined;
 function Screen() {
@@ -85,7 +87,7 @@ try {
     await app.start();
     marker("ready");
     // The parent sends one SGR press/release; wait until the app has read it.
-    while (!readEvents().includes("pointer-read")) await sleep(20);
+    await until(signal, () => readEvents().includes("pointer-read"));
     marker("pointer");
     await app.close();
   } else if (mode === "handoff") {
@@ -109,7 +111,7 @@ try {
     // The peer answers geometry but withholds Kitty proof, so startup probes stay unsettled.
     if (mode === "hold-resize") {
       await app.start();
-      while (session.lastAppliedCommit()?.columns !== 100) await sleep(20);
+      await until(signal, () => session.lastAppliedCommit()?.columns === 100);
       const commit = session.lastAppliedCommit();
       record("resized-frame", {
         observation: session.terminalObservation(),
@@ -123,7 +125,7 @@ try {
     // on its own and `running` carries the failure.
     void (async () => {
       for (let tick = 1; ; tick += 1) {
-        await sleep(20);
+        await new Promise(setImmediate);
         publish(tick);
         await app.whenIdle();
         record("progress", { tick });

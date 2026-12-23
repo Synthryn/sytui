@@ -11,7 +11,7 @@ const nodePty = await loadGuardedNodePty();
 
 void test(
   "a streaming feed that follows its tail keeps following it while the terminal narrows",
-  { timeout: 60_000, skip: nodePty === null ? "node-pty unavailable" : false },
+  { skip: nodePty === null ? "node-pty unavailable" : false },
   async (t) => {
     const size = { columns: 120, rows: 30 };
     const terminal = nodePty.spawn(process.execPath, [join(PTY_ROOT, "stream-feed-app.mjs")], {

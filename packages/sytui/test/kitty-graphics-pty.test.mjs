@@ -18,7 +18,6 @@ const ROWS = 14;
 const CELL = Object.freeze({ width: 10, height: 20 });
 // Later probes follow the first frame, so a "no graphics" verdict waits for output to stop.
 const QUIET_MS = 500;
-const TIMEOUT_MS = 60_000;
 const CHILD = fileURLToPath(new URL("./kitty-graphics-pty-child.mjs", import.meta.url));
 const MEDIA_CHILD = fileURLToPath(new URL("./kitty-graphics-media-child.mjs", import.meta.url));
 const DIRECT_CHILD = fileURLToPath(new URL("./kitty-graphics-direct-child.mjs", import.meta.url));
@@ -28,7 +27,6 @@ const PHASE_PREFIX = "\u001b]9;sytui-phase:";
 
 const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
 const testOptions = Object.freeze({
-  timeout: TIMEOUT_MS,
   skip,
 });
 // A test that hits its limit leaves its child running; nothing else would end it.

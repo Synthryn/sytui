@@ -13,7 +13,6 @@ const COLUMNS = 80;
 const ROWS = 8;
 const RESIZED_COLUMNS = 90;
 const RESIZED_ROWS = 10;
-const TIMEOUT_MS = 60_000;
 const RECEIPT_PREFIX = "\u001b]9;sytui-native-selection:";
 const RECEIPT_SUFFIX = "\u0007";
 const CHILD = join(import.meta.dirname, "native-selection-pty-child.mjs");
@@ -26,12 +25,10 @@ if (supportedRuntime && supportedPlatform && nodePty === null) {
 }
 const testOptions = Object.freeze({
   skip: skipReason() ?? undefined,
-  timeout: TIMEOUT_MS,
 });
 const noAddonsTestOptions = Object.freeze({ skip: skipReason() ?? undefined });
 const failureTestOptions = Object.freeze({
   skip: skipReason() ?? undefined,
-  timeout: TIMEOUT_MS,
 });
 
 test("proves published native frame to physical PTY selection and copy", testOptions, async (t) => {

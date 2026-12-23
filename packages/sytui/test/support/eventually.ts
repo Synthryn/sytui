@@ -14,6 +14,7 @@ export async function eventually<T>(check: () => T | Promise<T>): Promise<T> {
     } catch (error) {
       if (over) throw error;
     }
+    // lint-tests-allow no-real-sleep: the poll interval of the shared state wait; only the test's limit ends it
     await pause(10);
   }
 }

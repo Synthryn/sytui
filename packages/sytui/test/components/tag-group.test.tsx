@@ -10,7 +10,7 @@ import { focusAfter, focusedText, FRUIT, mountList, selectedNames } from "./list
 import doc from "../../../../showcase/src/docs/tag-group/tag-group.doc.tsx";
 import listDoc from "../../../../showcase/src/docs/tag-group/tag-list.doc.tsx";
 import tagDoc from "../../../../showcase/src/docs/tag-group/tag.doc.tsx";
-import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
+import { checkDoc } from "./check-doc.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { cellOf, lineOf } from "./grid-support.ts";
 import { unmountAll } from "./support.ts";
@@ -66,14 +66,10 @@ describe("TagGroup", () => {
     ),
   });
 
-  it(
-    "documents TagList and Tag",
-    async () => {
-      expect((await checkDoc(listDoc, docPath("tag-list"))).size).toBeGreaterThan(0);
-      expect((await checkDoc(tagDoc, docPath("tag"))).size).toBeGreaterThan(0);
-    },
-    DOC_TIMEOUT,
-  );
+  it("documents TagList and Tag", async () => {
+    expect((await checkDoc(listDoc, docPath("tag-list"))).size).toBeGreaterThan(0);
+    expect((await checkDoc(tagDoc, docPath("tag"))).size).toBeGreaterThan(0);
+  });
 
   it("names the grid from its Label and describes it; tags are rows", async () => {
     const view = await mountList(

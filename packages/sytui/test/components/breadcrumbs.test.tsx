@@ -7,7 +7,7 @@ import { Link } from "../../src/components/link/index.ts";
 import { I18nProvider } from "../../src/components/shared/i18n.ts";
 import doc from "../../../../showcase/src/docs/breadcrumbs/breadcrumbs.doc.tsx";
 import crumbDoc from "../../../../showcase/src/docs/breadcrumbs/breadcrumb.doc.tsx";
-import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
+import { checkDoc } from "./check-doc.ts";
 import { cellOf } from "./grid-support.ts";
 import { focusAfter, mountList } from "./list-support.ts";
 import { defineLeafCells } from "./matrix.ts";
@@ -61,13 +61,9 @@ describe("Breadcrumbs", () => {
     ),
   });
 
-  it(
-    "documents Breadcrumb",
-    async () => {
-      expect((await checkDoc(crumbDoc, docPath("breadcrumb"))).size).toBeGreaterThan(0);
-    },
-    DOC_TIMEOUT,
-  );
+  it("documents Breadcrumb", async () => {
+    expect((await checkDoc(crumbDoc, docPath("breadcrumb"))).size).toBeGreaterThan(0);
+  });
 
   it("publishes a navigation of items with links; the last is current and disabled", async () => {
     const view = await mountList(trail());
