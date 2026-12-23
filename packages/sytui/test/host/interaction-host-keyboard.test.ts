@@ -1,3 +1,4 @@
+import { setImmediate } from "node:timers/promises";
 import { describe, expect, it } from "vitest";
 
 import { CommandRegistry } from "../../src/core/interaction-commands.ts";
@@ -177,16 +178,26 @@ describe("SyTUI input interaction host keyboard dispatch", () => {
   });
 
   it("awaits async command handlers before completing dispatch", async () => {
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
     const calls: string[] = [];
     const { focus, host } = keyboardHostFixture({
       onCommandAsync: async (invocation) => {
-        await Promise.resolve();
+        entered.resolve();
+        await release.promise;
         calls.push(invocation.inputRoute);
       },
     });
     expect(focus.focus(2n)).toEqual({ ok: true, value: 2n });
-    const result = await host.dispatchAsync(firstEvent(parse("\r")));
-    expect(result).toMatchObject({ ok: true, value: { handled: true } });
+    let settled = false;
+    const dispatched = host.dispatchAsync(firstEvent(parse("\r"))).finally(() => {
+      settled = true;
+    });
+    await entered.promise;
+    await setImmediate();
+    expect(settled).toBe(false);
+    release.resolve();
+    await expect(dispatched).resolves.toMatchObject({ ok: true, value: { handled: true } });
     expect(calls).toEqual(["keyboard"]);
   });
 });
