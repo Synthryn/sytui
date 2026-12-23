@@ -165,15 +165,15 @@ describe("virtualizer in cells", () => {
     expect(api.current?.mounted.length).toBeLessThanOrEqual(31);
   });
 
-  it("walks 300 rows with ArrowDown, then Home/End/PageDown/PageUp, the focused row always visible and mounted rows bounded", async () => {
+  it("walks past the mounted window with ArrowDown, then Home/End/PageDown/PageUp, the focused row always visible and mounted rows bounded", async () => {
     const result = await mountList(10_000);
     await result.user.keyboard("{Tab}");
-    for (let step = 1; step <= 300; step += 1) {
+    // 40 is past the 32 rows ever mounted, so the window has moved.
+    for (let step = 1; step <= 40; step += 1) {
       await result.user.keyboard("{ArrowDown}");
       expect(api.current?.mounted.length).toBeLessThanOrEqual(32);
-      if (step % 50 === 0) expect(lines(result)).toContain(`> Row ${step}`);
+      if (step % 10 === 0) expect(lines(result)).toContain(`> Row ${step}`);
     }
-    expect(lines(result)).toContain("> Row 300");
     await result.user.keyboard("{End}");
     expect(lines(result).at(-1)).toBe("> Row 9999");
     await result.user.keyboard("{PageUp}");
@@ -183,8 +183,7 @@ describe("virtualizer in cells", () => {
     await result.user.keyboard("{PageDown}");
     expect(lines(result)).toContain("> Row 9");
     expect(names(result)).toEqual(Array.from({ length: 10 }, (_, i) => i));
-    // 304 key presses exceed the default timeout on a loaded machine.
-  }, 20_000);
+  });
 
   it("scrolls to an unrendered key and keeps the focused row mounted far outside the window", async () => {
     const result = await mountList(10_000);

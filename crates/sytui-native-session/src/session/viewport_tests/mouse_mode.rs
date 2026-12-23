@@ -41,13 +41,11 @@ fn mouse_mode_completion_waits_across_queued_timeout_until_worker_settles() {
     hook.release.wait();
     let completion_result = match first_result {
         Ok(completion_result) => completion_result,
-        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-            result.recv_timeout(std::time::Duration::from_secs(5)).unwrap_or_else(|_| {
-                Err(crate::BindingError::internal(
-                    "mouse mode worker did not settle after backlog release",
-                ))
-            })
-        }
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => result.recv().unwrap_or_else(|_| {
+            Err(crate::BindingError::internal(
+                "mouse mode worker did not settle after backlog release",
+            ))
+        }),
         Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
             Err(crate::BindingError::internal("mouse mode completion waiter disconnected"))
         }
@@ -137,7 +135,7 @@ fn mouse_mode_write_serializes_route_change_after_generation_check() {
         }));
         completed.send(result).expect("test remains open");
     });
-    started_rx.recv_timeout(std::time::Duration::from_secs(5)).expect("route update started");
+    started_rx.recv().expect("route update started");
     assert!(matches!(completed_rx.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty)));
     assert_eq!(
         session.state.lock().expect("session state").input_parser.route_generation(),
@@ -146,12 +144,7 @@ fn mouse_mode_write_serializes_route_change_after_generation_check() {
 
     hook.release.wait();
     assert_eq!(completion.wait_handle(), Ok(()));
-    assert!(
-        completed_rx
-            .recv_timeout(std::time::Duration::from_secs(5))
-            .expect("route update completion")
-            .expect("route update accepted")
-    );
+    assert!(completed_rx.recv().expect("route update completion").expect("route update accepted"));
     route_update.join().expect("route update thread joins");
 }
 
@@ -175,16 +168,13 @@ fn in_flight_mouse_mode_completion_precedes_overlapping_dispose() {
         started.send(()).expect("test remains open");
         closed.send(close_session.dispose_handle()).expect("test remains open");
     });
-    started_rx.recv_timeout(std::time::Duration::from_secs(5)).expect("close started");
+    started_rx.recv().expect("close started");
     assert!(!session.state.lock().expect("session state").disposed);
     assert!(matches!(session.wake_dispatch.try_lock(), Err(std::sync::TryLockError::WouldBlock)));
 
     hook.release.wait();
     assert_eq!(completion.wait_handle(), Ok(()));
-    closed_rx
-        .recv_timeout(std::time::Duration::from_secs(5))
-        .expect("close completion")
-        .expect("close succeeds");
+    closed_rx.recv().expect("close completion").expect("close succeeds");
     close_thread.join().expect("close thread joins");
     assert!(session.state.lock().expect("session state").disposed);
 }
@@ -208,15 +198,12 @@ fn dispose_winning_while_mouse_mode_is_queued_returns_explicit_error() {
         started.send(()).expect("test remains open");
         closed.send(close_session.dispose_handle()).expect("test remains open");
     });
-    started_rx.recv_timeout(std::time::Duration::from_secs(5)).expect("close started");
+    started_rx.recv().expect("close started");
     let disposed =
         crate::test_wait::wait_until(|| session.state.lock().expect("session state").disposed);
     assert!(disposed, "dispose should cancel queued mouse work before joining");
     render.release.wait();
-    closed_rx
-        .recv_timeout(std::time::Duration::from_secs(5))
-        .expect("close completion")
-        .expect("close succeeds");
+    closed_rx.recv().expect("close completion").expect("close succeeds");
     close_thread.join().expect("close thread joins");
 
     let error = completion.wait_handle().expect_err("closed session rejects queued command");
@@ -327,34 +314,21 @@ pub(super) fn spawn_stderr_reader(
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-/// `false` on a child error line or timeout.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "The PTY subprocess test needs bounded wall-clock deadlines for real OS IO."
-)]
+/// `false` on a child error line, or when the child ends without the marker.
 fn wait_for_ready_marker(
     stderr_receiver: &std::sync::mpsc::Receiver<String>,
     stderr_text: &mut String,
 ) -> bool {
-    let startup_deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    loop {
-        let remaining = startup_deadline.saturating_duration_since(std::time::Instant::now());
-        if remaining.is_zero() {
+    for line in stderr_receiver {
+        stderr_text.push_str(&line);
+        if line.trim() == READY_MARKER {
+            return true;
+        }
+        if line.starts_with("SYTUI_TEST_MOUSE_PTY_ERROR:") {
             return false;
         }
-        match stderr_receiver.recv_timeout(remaining) {
-            Ok(line) => {
-                stderr_text.push_str(&line);
-                if line.trim() == READY_MARKER {
-                    return true;
-                }
-                if line.starts_with("SYTUI_TEST_MOUSE_PTY_ERROR:") {
-                    return false;
-                }
-            }
-            Err(_) => return false,
-        }
     }
+    false
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect } from "vitest";
+import { expect, vi } from "vitest";
 import { latestFocusHost, type DirectInstance } from "../../src/react/index.ts";
 import {
   DEMO_REGION,
@@ -86,8 +86,14 @@ async function interact(view: Mounted, into: Set<string>, hoverDelay: number): P
   // Controls laid out in a row share a line: then the text of the first one is the target.
   const target = first === undefined ? null : (textOnce(view, first) ?? firstInRow(view, first));
   if (target === null) return;
+  // The tooltip's open delay is fired on a fake clock instead of waited out.
+  if (hoverDelay > 0) vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   await view.user.hover(target);
-  if (hoverDelay > 0) await new Promise((resolve) => setTimeout(resolve, hoverDelay));
+  if (hoverDelay > 0) {
+    await vi.advanceTimersByTimeAsync(hoverDelay);
+    vi.useRealTimers();
+    await view.user.type("");
+  }
   for (const name of emitted()) into.add(name);
   await view.user.pointer({ target, action: "down" });
   for (const name of emitted()) into.add(name);

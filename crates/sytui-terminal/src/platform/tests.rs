@@ -152,7 +152,7 @@ fn terminfo_rapid_reopen_keeps_new_slot_when_old_reaper_exits() {
         },
         |_| completed_shell_child("exit 0"),
     ));
-    ready_receiver.recv_timeout(Duration::from_secs(2)).expect("old reaper waiting");
+    ready_receiver.recv().expect("old reaper waiting");
 
     assert!(fake_clock_query("xterm-kitty", 20_000, |_| completed_shell_child("exit 0")).0);
     let current = prepare_terminfo_reaper().expect("new slot after synchronous reap");
@@ -249,7 +249,7 @@ fn terminfo_timeout_hands_delayed_child_to_background_reaper() {
     );
     assert!(!result);
     assert_eq!(clock.now_micros(), 20_000 + TERMINFO_QUERY_REAP_TIMEOUT_MICROS);
-    received_receiver.recv_timeout(Duration::from_secs(2)).expect("background child ownership");
+    received_receiver.recv().expect("background child ownership");
     let mut second_child_spawned = false;
     assert!(!terminfo_query_with(
         "xterm-kitty",

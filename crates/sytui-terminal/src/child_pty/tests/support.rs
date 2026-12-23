@@ -301,7 +301,7 @@ impl ChildPtySpawner for ReentrantSpawner {
             )]
             let _ = sender.send(result);
         });
-        match receiver.recv_timeout(Duration::from_millis(500)) {
+        match receiver.recv() {
             Ok(Ok(())) => {}
             Ok(Err(error)) => return Err(error),
             Err(_) => return Err(ChildPtyError::Cleanup("reentrant-spawner")),
@@ -322,7 +322,7 @@ impl Read for WouldBlockReader {
     }
 }
 
-pub(crate) fn blocked_child() -> (ChildPty, Arc<Barrier>, Arc<Barrier>, FakeProcess) {
+pub(crate) fn blocked_child() -> (ChildPty, Arc<Barrier>, FakeProcess) {
     let options = ChildPtyOptions::new("fake", TerminalSize::new(12, 3));
     let entered = Arc::new(Barrier::new(2));
     let release = Arc::new(Barrier::new(2));
@@ -335,7 +335,7 @@ pub(crate) fn blocked_child() -> (ChildPty, Arc<Barrier>, Arc<Barrier>, FakeProc
         process: process.clone(),
     };
     let child = ChildPty::spawn_with(options, &spawner).expect("blocked PTY spawn");
-    (child, entered, release, process)
+    (child, entered, process)
 }
 
 #[expect(
@@ -372,61 +372,16 @@ pub(crate) fn spawn_with_injected_task_failure(
     options: ChildPtyOptions,
     spawner: WouldBlockSpawner,
     failures: usize,
-    process: &FakeProcess,
 ) -> ChildPtyError {
-    let (sender, receiver) = mpsc::channel();
+    // A thread of its own: the injected failure count is thread-local.
     let task = thread::spawn(move || {
         TEST_CONSTRUCTION_SERIAL_HELD.with(|held| held.set(true));
         fail_task_spawns_after(failures);
-        let result = ChildPty::spawn_with(options, &spawner).map(|_| ());
-        #[expect(
-            clippy::let_underscore_must_use,
-            reason = "the peer may already have exited; the outcome is asserted elsewhere"
-        )]
-        let _ = sender.send(result);
+        ChildPty::spawn_with(options, &spawner).map(|_| ())
     });
-    let result = receiver.recv_timeout(Duration::from_secs(5));
-    if result.is_err() {
-        process.release.store(true, Ordering::Release);
-    }
-    #[expect(
-        clippy::let_underscore_must_use,
-        reason = "the peer may already have exited; the outcome is asserted elsewhere"
-    )]
-    let _ = task.join();
-    match result {
-        Ok(Ok(())) => panic!("injected task spawn must fail"),
-        Ok(Err(error)) => error,
-        Err(error) => panic!("injected task spawn did not return: {error}"),
-    }
-}
-
-pub(crate) fn bounded_cleanup<T: Send + 'static>(
-    release: &Barrier,
-    operation: impl FnOnce() -> T + Send + 'static,
-) -> T {
-    let (sender, receiver) = mpsc::channel();
-    let task = thread::spawn(move || {
-        #[expect(
-            clippy::let_underscore_must_use,
-            reason = "the peer may already have exited; the outcome is asserted elsewhere"
-        )]
-        let _ = sender.send(operation());
-    });
-    match receiver.recv_timeout(Duration::from_secs(1)) {
-        Ok(result) => {
-            task.join().expect("bounded child operation task");
-            result
-        }
-        Err(error) => {
-            release.wait();
-            #[expect(
-                clippy::let_underscore_must_use,
-                reason = "the peer may already have exited; the outcome is asserted elsewhere"
-            )]
-            let _ = task.join();
-            panic!("child cleanup did not complete within its bound: {error}");
-        }
+    match task.join().expect("injected task spawn thread") {
+        Ok(()) => panic!("injected task spawn must fail"),
+        Err(error) => error,
     }
 }
 

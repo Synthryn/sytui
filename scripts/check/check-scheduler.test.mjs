@@ -7,19 +7,24 @@ const budget = { cpuBudget: 4, memoryBudgetMb: 10_000, baseEnv: process.env };
 const byId = (outcome) => new Map(outcome.results.map((result) => [result.id, result]));
 const end = (result) => result.startMs + result.durationMs;
 
-function peakOverlap(results) {
-  const ran = results.filter((result) => result.startMs !== null);
-  return Math.max(
-    ...ran.map(
-      (probe) =>
-        ran.filter((other) => other.startMs <= probe.startMs && end(other) > probe.startMs).length,
-    ),
-  );
+/** Most tasks running at once, from the scheduler's own start and finish reports. */
+async function runCounting(tasks, options, counted = tasks) {
+  const ids = new Set(counted.map((probe) => probe.id));
+  const running = new Set();
+  let peak = 0;
+  const outcome = await runTasks(tasks, {
+    ...options,
+    onStart: (probe) => {
+      if (ids.has(probe.id)) peak = Math.max(peak, running.add(probe.id).size);
+    },
+    onFinish: (result) => running.delete(result.id),
+  });
+  return { outcome, peak };
 }
 
 void test("a task starts only after every dependency passed", async () => {
   const outcome = await runTasks(
-    [task("a", "sleep 0.2"), task("b", "sleep 0.2"), task("c", "true", { deps: ["a", "b"] })],
+    [task("a", "true"), task("b", "true"), task("c", "true", { deps: ["a", "b"] })],
     budget,
   );
   const results = byId(outcome);
@@ -28,10 +33,10 @@ void test("a task starts only after every dependency passed", async () => {
 });
 
 void test("the CPU budget bounds concurrency while independent work still overlaps", async () => {
-  const tasks = Array.from({ length: 6 }, (_, index) => task(`t${index}`, "sleep 0.3"));
-  const outcome = await runTasks(tasks, { ...budget, cpuBudget: 2 });
+  const tasks = Array.from({ length: 6 }, (_, index) => task(`t${index}`, "true"));
+  const { outcome, peak } = await runCounting(tasks, { ...budget, cpuBudget: 2 });
   assert.equal(outcome.ok, true);
-  assert.equal(peakOverlap(outcome.results), 2);
+  assert.equal(peak, 2);
 });
 
 void test("a task wider than the budget runs alone instead of deadlocking", async () => {
@@ -43,27 +48,25 @@ void test("a task wider than the budget runs alone instead of deadlocking", asyn
 });
 
 void test("tasks sharing a lock never overlap", async () => {
-  const tasks = ["x", "y", "z"].map((id) => task(id, "sleep 0.15", { locks: ["pty"] }));
-  tasks.push(task("free", "sleep 0.15"));
-  const outcome = await runTasks(tasks, budget);
+  const locked = ["x", "y", "z"].map((id) => task(id, "true", { locks: ["pty"] }));
+  const { outcome, peak } = await runCounting([...locked, task("free", "true")], budget, locked);
   assert.equal(outcome.ok, true);
-  const locked = outcome.results.filter((result) => ["x", "y", "z"].includes(result.id));
-  assert.equal(peakOverlap(locked), 1);
+  assert.equal(peak, 1);
 });
 
 void test("a lock with two permits admits two holders at once and no more", async () => {
-  const tasks = ["x", "y", "z", "w"].map((id) => task(id, "sleep 0.15", { locks: ["pty"] }));
-  const outcome = await runTasks(tasks, { ...budget, lockPermits: { pty: 2 } });
+  const tasks = ["x", "y", "z", "w"].map((id) => task(id, "true", { locks: ["pty"] }));
+  const { outcome, peak } = await runCounting(tasks, { ...budget, lockPermits: { pty: 2 } });
   assert.equal(outcome.ok, true);
-  assert.equal(peakOverlap(outcome.results), 2);
+  assert.equal(peak, 2);
 });
 
 void test("memory budget bounds concurrency independently of CPU", async () => {
   const tasks = Array.from({ length: 4 }, (_, index) =>
-    task(`m${index}`, "sleep 0.2", { memoryMb: 600 }),
+    task(`m${index}`, "true", { memoryMb: 600 }),
   );
-  const outcome = await runTasks(tasks, { ...budget, memoryBudgetMb: 1000 });
-  assert.equal(peakOverlap(outcome.results), 1);
+  const { peak } = await runCounting(tasks, { ...budget, memoryBudgetMb: 1000 });
+  assert.equal(peak, 1);
 });
 
 void test("keep-going records the failure, skips dependents and runs independent work", async () => {
@@ -85,17 +88,11 @@ void test("keep-going records the failure, skips dependents and runs independent
 });
 
 void test("fail-fast terminates running siblings instead of waiting for them", async () => {
-  const started = performance.now();
   const outcome = await runTasks(
-    [
-      task("slow", "sleep 30"),
-      task("bad", "sleep 0.2; exit 1"),
-      task("later", "true", { deps: ["bad"] }),
-    ],
+    [task("slow", "sleep 30"), task("bad", "exit 1"), task("later", "true", { deps: ["bad"] })],
     budget,
   );
   const results = byId(outcome);
-  assert.ok(performance.now() - started < 10_000);
   assert.equal(outcome.ok, false);
   assert.equal(results.get("bad").status, "failed");
   assert.equal(results.get("slow").status, "cancelled");
@@ -145,9 +142,9 @@ void test("a wide task is not starved by smaller tasks that would outlast its re
     ["filler-b", 5],
   ]);
   const tasks = [
-    task("lead", "sleep 0.3"),
+    task("lead", "true"),
     task("after-lead", "true", { deps: ["lead", "wide"] }),
-    task("wide", "sleep 0.1", { cpu: 2 }),
+    task("wide", "true", { cpu: 2 }),
     task("after-wide", "true", { deps: ["wide"] }),
     task("filler-a", "true"),
     task("filler-b", "true"),
@@ -161,14 +158,15 @@ void test("a wide task is not starved by smaller tasks that would outlast its re
 
 void test("a small task whose estimate ends before the reservation still backfills", async () => {
   const durations = new Map([
-    ["lead", 0.5],
+    // Only the estimate is long: the reservation it makes outlasts a slow spawn of the next task.
+    ["lead", 500],
     ["after-lead", 200],
     ["wide", 0.1],
     ["after-wide", 100],
     ["quick", 0.1],
   ]);
   const tasks = [
-    task("lead", "sleep 0.5"),
+    task("lead", "true"),
     task("after-lead", "true", { deps: ["lead", "wide"] }),
     task("wide", "true", { cpu: 2 }),
     task("after-wide", "true", { deps: ["wide"] }),

@@ -1,9 +1,10 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { render, type RenderResult } from "@synthryn/sytui/testing";
 import { componentThemeCss, detectEnvironment } from "@synthryn/sytui";
 import { APP_PAGES, Showcase, THEMES, type ShowcaseProps } from "../src/index.tsx";
 import { ALL_COMPONENT_DOCS } from "../src/docs/docs-registry.ts";
 import { DocPage } from "../src/page.tsx";
+import { eventually } from "../../packages/sytui/test/support/eventually.ts";
 
 const SIZES = [40, 80, 150] as const;
 const before = (view: RenderResult, first: string, second: string): boolean =>
@@ -215,7 +216,7 @@ describe("directory", () => {
     expect(view.queryByRole("dialog", { name: "Person details" })).not.toBeNull();
     expect(view.queryByText("Role: Admiral", { exact: false })).not.toBeNull();
     await view.user.keyboard("{Escape}");
-    await vi.waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+    await eventually(() => expect(view.queryByRole("dialog")).toBeNull());
   });
 });
 

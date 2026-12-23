@@ -1,8 +1,9 @@
 import { createElement as h } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { CodeBlock, CODE_BLOCK_CLASSES } from "../../src/components/code-block/index.ts";
 import doc from "../../../../showcase/src/docs/code-block/code-block.doc.tsx";
 import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
+import { eventually } from "../support/eventually.ts";
 import { mount, unmountAll } from "./support.ts";
 
 const SIZE = { painted: true, columns: 60, rows: 14 } as const;
@@ -183,10 +184,7 @@ describe("CodeBlock", () => {
     );
     // The first render could not reach line 1000 on a 300 line budget, so it showed plain text; the
     // timers the block sets continue the parse until the window is coloured.
-    await vi.waitFor(() => expect(view.cell("const").bold).toBe(true), {
-      timeout: 15_000,
-      interval: 20,
-    });
+    await eventually(() => expect(view.cell("const").bold).toBe(true));
     expect(rowsOf(view)[0]).toBe("const v1000 = 1000;");
   }, 30_000);
 });

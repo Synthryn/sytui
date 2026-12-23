@@ -28,12 +28,6 @@ const search = (props: Props = {}): ReactElement =>
     ],
   });
 
-/** A lone Escape byte is held back by the key parser until nothing follows it. */
-const escape = async (view: Awaited<ReturnType<typeof mount>>): Promise<void> => {
-  await view.user.keyboard("{Escape}");
-  await new Promise((resolve) => setTimeout(resolve, 150));
-};
-
 describe("SearchField", () => {
   defineLeafCells({
     doc,
@@ -77,11 +71,11 @@ describe("SearchField", () => {
       ),
     );
     await view.user.keyboard("{Tab}");
-    await escape(view);
+    await view.user.keyboard("{Escape}");
     expect(log).toEqual(["change:", "clear"]);
     expect(inputProps().value).toBe("");
     expect(getFocused()?.kind).toBe("input");
-    await escape(view);
+    await view.user.keyboard("{Escape}");
     expect(log.at(-1)).toBe("outer:Escape");
   });
 
@@ -150,7 +144,7 @@ describe("SearchField", () => {
       }),
     );
     await disabled.user.keyboard("{Tab}");
-    await escape(disabled);
+    await disabled.user.keyboard("{Escape}");
     await disabled.user.keyboard("{Enter}");
     await disabled.user.press(disabled.getByText("✕"));
     expect(log).toEqual([]);
@@ -159,7 +153,7 @@ describe("SearchField", () => {
       search({ isReadOnly: true, defaultValue: "kitty", onClear: () => log.push("clear") }),
     );
     await readonly.user.keyboard("{Tab}");
-    await escape(readonly);
+    await readonly.user.keyboard("{Escape}");
     await readonly.user.press(readonly.getByText("✕"));
     expect(log).toEqual([]);
     expect(inputProps().value).toBe("kitty");
@@ -169,7 +163,7 @@ describe("SearchField", () => {
     const changes: string[] = [];
     const view = await mount(search({ value: "fixed", onChange: (value) => changes.push(value) }));
     await view.user.keyboard("{Tab}");
-    await escape(view);
+    await view.user.keyboard("{Escape}");
     expect(changes).toEqual([""]);
     expect(inputProps().value).toBe("fixed");
   });
@@ -204,7 +198,7 @@ describe("SearchField", () => {
     const view = await mount(search(), { columns: 40 });
     await view.user.type("a".repeat(200));
     await view.user.resize(10, 24);
-    await escape(view);
+    await view.user.keyboard("{Escape}");
     expect(inputProps().value).toBe("");
   });
 });

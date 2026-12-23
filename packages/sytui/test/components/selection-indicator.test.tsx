@@ -1,5 +1,5 @@
 import { createElement as h, type CSSProperties, type ReactElement } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { Radio, RadioGroup } from "../../src/components/radio-group/index.ts";
 import {
   SELECTION_INDICATOR_CLASS_NAME,
@@ -17,6 +17,7 @@ import { Tab, TabList, TabPanel, Tabs } from "../../src/components/tabs/index.ts
 import { ToggleButtonGroup } from "../../src/components/toggle-button-group/index.ts";
 import { ToggleButton } from "../../src/components/toggle-button/index.ts";
 import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
+import { eventually } from "../support/eventually.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 import { omitUndefined } from "../../src/runtime/optional.ts";
 
@@ -162,7 +163,7 @@ describe("SharedElement and SelectionIndicator", () => {
     const bravo = view.getByRole("tab", { name: "Bravo" });
     expect(styles.some(isStyled)).toBe(false);
     await view.user.press(bravo);
-    await vi.waitFor(() => expect(settled()?.transitionDuration).toBe("200ms"));
+    await eventually(() => expect(settled()?.transitionDuration).toBe("200ms"));
     // React may render a commit twice before it bails out, so a repeat is not a step.
     const moved = styles
       .filter(isStyled)
@@ -204,7 +205,7 @@ describe("SharedElement and SelectionIndicator", () => {
       { columns: 30, rows: 4 },
     );
     await view.user.press(view.getByRole("tab", { name: "Bravo" }));
-    await vi.waitFor(() =>
+    await eventually(() =>
       expect(log.filter((entry) => entry === "detached:false")).toHaveLength(2),
     );
     const renders = log.filter((entry) => entry !== "detached:true");
@@ -215,7 +216,7 @@ describe("SharedElement and SelectionIndicator", () => {
   it("releases over the duration it is given", async () => {
     const view = await mount(tabs({ ...watched, duration: 500 }), { columns: 30, rows: 4 });
     await view.user.press(view.getByRole("tab", { name: "Bravo" }));
-    await vi.waitFor(() => expect(settled()?.transitionDuration).toBe("500ms"));
+    await eventually(() => expect(settled()?.transitionDuration).toBe("500ms"));
   });
 
   it("shows on the selected tab only and does not move on first render", async () => {
@@ -227,7 +228,7 @@ describe("SharedElement and SelectionIndicator", () => {
   it("moves at once on the cell route, whatever time passes", async () => {
     const view = await mount(tabs(), { columns: 30, rows: 4, painted: true });
     await view.user.press(view.getByRole("tab", { name: "Bravo" }));
-    await vi.waitFor(() => expect(settled()?.transitionDuration).toBe("200ms"));
+    await eventually(() => expect(settled()?.transitionDuration).toBe("200ms"));
     const arrived = painted(view);
     expect(arrived).toBe(bar(8, 7));
     for (const step of [1, 100, 200]) {
@@ -244,7 +245,7 @@ describe("SharedElement and SelectionIndicator", () => {
       styleEnvironment: { reducedMotion: true },
     });
     await view.user.press(view.getByRole("tab", { name: "Bravo" }));
-    await vi.waitFor(() => expect(settled()?.transitionDuration).toBe("200ms"));
+    await eventually(() => expect(settled()?.transitionDuration).toBe("200ms"));
     const arrived = painted(view);
     expect(arrived).toBe(bar(8, 7));
     await view.user.advanceTime(1);
@@ -255,7 +256,7 @@ describe("SharedElement and SelectionIndicator", () => {
     const view = await mount(tabs(), { columns: 30, rows: 4 });
     await view.user.keyboard("{Tab}{ArrowRight}");
     expect(view.queryByText("Panel b")).not.toBeNull();
-    await vi.waitFor(() => expect(settled()?.transitionDuration).toBe("200ms"));
+    await eventually(() => expect(settled()?.transitionDuration).toBe("200ms"));
     expect(view.accessibility().nodes.filter((node) => node.role === "tab")).toHaveLength(2);
   });
 
@@ -273,7 +274,7 @@ describe("SharedElement and SelectionIndicator", () => {
       view.cellAt(0, columnOf(view.getByRole("button", { name }))).background !== null;
     expect([at("left"), at("right")]).toEqual([true, false]);
     await view.user.press(view.getByRole("button", { name: "right" }));
-    await vi.waitFor(() => expect([at("left"), at("right")]).toEqual([false, true]));
+    await eventually(() => expect([at("left"), at("right")]).toEqual([false, true]));
   });
 
   it("marks the selected radio of a RadioGroup", async () => {
@@ -289,7 +290,7 @@ describe("SharedElement and SelectionIndicator", () => {
     expect(painted(view, 0).includes("#")).toBe(true);
     expect(painted(view, 2).includes("#")).toBe(false);
     await view.user.press(view.getByRole("radio", { name: "large" }));
-    await vi.waitFor(() => expect(painted(view, 2).includes("#")).toBe(true));
+    await eventually(() => expect(painted(view, 2).includes("#")).toBe(true));
     expect(painted(view, 0).includes("#")).toBe(false);
   });
 

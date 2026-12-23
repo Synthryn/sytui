@@ -14,7 +14,9 @@ const nodePty = await loadGuardedNodePty();
 export const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 export const skip = nodePty === null ? "node-pty unavailable" : false;
 
+/** The test's own limit (`signal`, the test context's) is the only deadline: it also ends the app. */
 export function launch(
+  signal,
   env = {},
   responder = null,
   size = { columns: COLUMNS, rows: ROWS },
@@ -48,58 +50,69 @@ export function launch(
     const reply = responder?.feed(chunk) ?? "";
     if (reply !== "") terminal.write(reply);
   });
-  const exited = new Promise((resolve) => terminal.onExit(resolve));
+  let ended = false;
+  const exited = new Promise((resolve) =>
+    terminal.onExit((event) => {
+      ended = true;
+      resolve(event);
+    }),
+  );
+  signal.addEventListener("abort", () => terminal.kill(), { once: true });
   const snapshot = () => {
     replayPending();
     return model.snapshot();
   };
   const screen = () => snapshot().join("\n");
-  const until = async (text) => {
-    for (let i = 0; i < 1200; i += 1) {
-      if (screen().includes(text)) return;
+  /** Retries until `check` passes. Only the app ending or the test's own limit gives up. */
+  const eventually = async (check) => {
+    for (;;) {
+      // Read before the check: output that arrived with the exit is still checked once.
+      const over = ended || signal.aborted;
+      try {
+        return check();
+      } catch (error) {
+        if (over) throw error;
+      }
       await wait(25);
     }
-    throw new Error(`never showed ${text}: ${screen()}`);
   };
+  const until = (text) =>
+    eventually(() => {
+      if (!screen().includes(text)) throw new Error(`never showed ${text}: ${screen()}`);
+    });
   /** `written(output)` is true: a wait on output the screen model cannot read. */
-  const wrote = async (written, timeoutMs = 30_000) => {
-    const started = performance.now();
-    while (performance.now() - started < timeoutMs) {
-      if (written(output)) return;
-      await wait(25);
-    }
-    throw new Error(`the awaited output never came: ${output.slice(-400)}`);
-  };
+  const wrote = (written) =>
+    eventually(() => {
+      if (!written(output)) throw new Error(`the awaited output never came: ${output.slice(-400)}`);
+    });
   /** Output beyond `since` bytes has stopped for `quietMs`: a wait on what the screen model cannot read (Kitty images). */
-  const settled = async (since = 0, quietMs = 400, timeoutMs = 20_000) => {
-    const started = performance.now();
+  const settled = (since = 0, quietMs = 400) => {
     let length = -1;
-    let changed = started;
-    while (performance.now() - started < timeoutMs) {
+    let changed = 0;
+    return eventually(() => {
+      // An exited app writes nothing more.
+      if (ended) return;
       const now = performance.now();
       if (output.length !== length) {
         length = output.length;
         changed = now;
       } else if (length > since && now - changed >= quietMs) return;
-      await wait(50);
-    }
-    throw new Error(`output never settled: ${output.slice(-400)}`);
+      throw new Error(`output never settled: ${output.slice(-400)}`);
+    });
   };
   /** `read()` has returned the same value for `quietMs`: for screens with an animation that keeps the output from going quiet. */
-  const stable = async (read, quietMs = 400, timeoutMs = 20_000) => {
-    const started = performance.now();
+  const stable = (read, quietMs = 400) => {
     let value = read();
-    let changed = started;
-    while (performance.now() - started < timeoutMs) {
+    let changed = performance.now();
+    return eventually(() => {
       const now = performance.now();
       const next = read();
       if (next !== value) {
         value = next;
         changed = now;
       } else if (now - changed >= quietMs) return;
-      await wait(50);
-    }
-    throw new Error(`value never stabilised: ${screen()}`);
+      throw new Error(`value never stabilised: ${screen()}`);
+    });
   };
   /** Spaces input: resolves when the app answers with output, or after `maxMs` at the latest. */
   const pace = async (maxMs) => {
@@ -140,6 +153,7 @@ export function launch(
       return output;
     },
     screen,
+    eventually,
     until,
     settled,
     wrote,

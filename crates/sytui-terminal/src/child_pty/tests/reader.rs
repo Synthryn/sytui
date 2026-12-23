@@ -2,20 +2,18 @@ use super::*;
 
 #[test]
 fn reader_control_interrupts_a_read_blocked_inside_the_reader() {
-    let (mut cancelled, entered, release, cancelled_process) = blocked_child();
+    let (mut cancelled, entered, cancelled_process) = blocked_child();
     entered.wait();
-    let cancelled_snapshot =
-        bounded_cleanup(&release, move || cancelled.cancel()).expect("cancel blocked child");
+    let cancelled_snapshot = cancelled.cancel().expect("cancel blocked child");
     assert!(!cancelled_snapshot.cleanup_pending);
     assert!(!cancelled_snapshot.reader_active);
     assert!(!cancelled_snapshot.child_active);
     assert_eq!(cancelled_process.kill_count(), 1);
     assert!(cancelled_process.reaped());
 
-    let (mut closed, entered, release, closed_process) = blocked_child();
+    let (mut closed, entered, closed_process) = blocked_child();
     entered.wait();
-    let closed_snapshot =
-        bounded_cleanup(&release, move || closed.close()).expect("close blocked child");
+    let closed_snapshot = closed.close().expect("close blocked child");
     assert_eq!(closed_snapshot.state, ChildPtyState::Closed);
     assert!(!closed_snapshot.cleanup_pending);
     assert!(!closed_snapshot.reader_active);
@@ -23,9 +21,9 @@ fn reader_control_interrupts_a_read_blocked_inside_the_reader() {
     assert_eq!(closed_process.kill_count(), 1);
     assert!(closed_process.reaped());
 
-    let (dropped, entered, release, dropped_process) = blocked_child();
+    let (dropped, entered, dropped_process) = blocked_child();
     entered.wait();
-    bounded_cleanup(&release, move || drop(dropped));
+    drop(dropped);
     assert_eq!(dropped_process.kill_count(), 1);
     assert!(dropped_process.reaped());
 }

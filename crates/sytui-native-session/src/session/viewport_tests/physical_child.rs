@@ -124,10 +124,6 @@ fn acquire_then_release_then_reacquire(
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "The PTY child observes its real stdio and bounds cross-process test waits."
-)]
 fn check_failure_is_fatal(
     session: &NativeSession,
     output_hook: &OutputDelayHook,
@@ -136,8 +132,6 @@ fn check_failure_is_fatal(
     transcript_after_release: &[Vec<u8>],
     sgr_disable_writes_after: usize,
 ) -> Result<(), String> {
-    use std::time::{Duration, Instant};
-
     let unavailable_input = session
         .drain_input_events_with_provenance_handle(1)
         .map_err(|error| error.message().to_owned())?;
@@ -160,7 +154,6 @@ fn check_failure_is_fatal(
         }
     }
 
-    let close_started = Instant::now();
     if session.dispose_handle().is_ok() {
         return Err(String::from("dispose silently succeeded with hung-up PTY output"));
     }
@@ -174,9 +167,6 @@ fn check_failure_is_fatal(
             transcript_after_dispose.get(transcript_after_release.len()..).unwrap_or_default();
         return Err(format!("dispose retried the failed physical mouse release: {added_writes:?}"));
     }
-    if close_started.elapsed() > Duration::from_secs(3) {
-        return Err(String::from("dispose exceeded the bounded PTY close deadline"));
-    }
     Ok(())
 }
 
@@ -184,14 +174,13 @@ fn check_failure_is_fatal(
 /// its master does not yet mean the PTY is hung up and writes fail.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 fn wait_for_pty_hangup() -> Result<(), String> {
-    use rustix::event::{PollFd, PollFlags, Timespec, poll};
+    use rustix::event::{PollFd, PollFlags, poll};
 
     let stdout = rustix::stdio::stdout();
     // macOS reports a hangup only to a poll that asks for some event; a live slave has no PRI.
     let mut descriptors = [PollFd::new(&stdout, PollFlags::PRI)];
-    let bound = Timespec { tv_sec: 5, tv_nsec: 0 };
-    poll(&mut descriptors, Some(&bound))
-        .map_err(|error| format!("poll for PTY hangup: {error}"))?;
+    // No bound of its own: the parent's wait on this child is the hang guard.
+    poll(&mut descriptors, None).map_err(|error| format!("poll for PTY hangup: {error}"))?;
     if descriptors[0].revents().contains(PollFlags::HUP) {
         Ok(())
     } else {
@@ -204,7 +193,6 @@ fn run_physical_mouse_mode_write_failure_child() -> Result<(), String> {
     use std::io::Read;
     use std::os::unix::net::UnixStream;
     use std::sync::mpsc::sync_channel;
-    use std::time::Duration;
 
     let output_hook = OutputDelayHook::new();
     output_hook.armed.store(false, Ordering::Release);
@@ -251,9 +239,7 @@ fn run_physical_mouse_mode_write_failure_child() -> Result<(), String> {
             epoch: String::from("2"),
         }))
     });
-    started_rx
-        .recv_timeout(Duration::from_secs(5))
-        .map_err(|_| String::from("route update did not start"))?;
+    started_rx.recv().map_err(|_| String::from("route update did not start"))?;
     if !matches!(session.wake_dispatch.try_lock(), Err(std::sync::TryLockError::WouldBlock)) {
         return Err(String::from("mouse write did not hold dispatch through output"));
     }

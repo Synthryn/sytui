@@ -33,29 +33,29 @@ function earlyBreaks(rows: readonly string[], columns: number): number[] {
 describe("Markdown inline flow", () => {
   afterEach(unmountAll);
 
-  it("keeps the text after an inline code span on its line while it fits", async () => {
-    for (const columns of WIDTHS) {
+  it.each(WIDTHS)(
+    "keeps the text after an inline code span on its line while it fits, at %i columns",
+    async (columns) => {
       const rows = await rowsOf(CODE, columns);
-      expect(afterOnRow(rows, "rustup").trim(), `at ${columns}`).toMatch(/^, a\b/u);
-    }
-  });
+      expect(afterOnRow(rows, "rustup").trim()).toMatch(/^, a\b/u);
+    },
+  );
 
-  it("fills a line after a link and after emphasis as far as the width allows", async () => {
-    for (const columns of WIDTHS) {
+  it.each(WIDTHS)(
+    "fills a line after a link and after emphasis as far as %i columns allow",
+    async (columns) => {
       const rows = await rowsOf(LINK, columns);
       const tail = rows.slice(rows.findIndex((row) => row.includes("page"))).join(" ");
-      expect(tail.replace(/\s+/gu, " "), `at ${columns}`).toContain("page for more options");
-      expect(earlyBreaks(rows, columns), `at ${columns}`).toEqual([]);
-    }
-  });
+      expect(tail.replace(/\s+/gu, " ")).toContain("page for more options");
+      expect(earlyBreaks(rows, columns)).toEqual([]);
+    },
+  );
 
-  it("keeps every word of the sentence, in order, at every width", async () => {
-    for (const columns of WIDTHS) {
-      const text = (await rowsOf(CODE, columns)).join(" ").replace(/\s+/gu, " ");
-      expect(text.replace(" ,", ","), `at ${columns}`).toContain(
-        "We’ll download Rust through rustup, a command line tool for managing Rust versions.",
-      );
-    }
+  it.each(WIDTHS)("keeps every word of the sentence, in order, at %i columns", async (columns) => {
+    const text = (await rowsOf(CODE, columns)).join(" ").replace(/\s+/gu, " ");
+    expect(text.replace(" ,", ",")).toContain(
+      "We’ll download Rust through rustup, a command line tool for managing Rust versions.",
+    );
   });
 });
 
@@ -80,18 +80,20 @@ describe("Markdown code span longer than the line", () => {
     },
   );
 
-  it("prefers a break after a separator and cuts a grapheme only when none is in reach", async () => {
-    for (const columns of [20, 30, 45]) {
+  it.each([20, 30, 45])(
+    "prefers a break after a separator and cuts a grapheme only when none is in reach, at %i columns",
+    async (columns) => {
       const rows = await rowsOf(`\`${PATH}\``, columns);
       for (const row of rows.slice(0, -1)) {
         // After its first character a row either ends at a separator or holds none.
-        expect(row.trim(), `at ${columns}: ${row}`).toMatch(/^(?:.[^/\-_.]*|.*[/\-_.])$/u);
+        expect(row.trim(), row).toMatch(/^(?:.[^/\-_.]*|.*[/\-_.])$/u);
       }
-    }
-  });
+    },
+  );
 
-  it("paints the chip background on every line of a wrapped span and keeps a short span whole", async () => {
-    for (const columns of [20, 33, 45, 60]) {
+  it.each([20, 33, 45, 60])(
+    "paints the chip background on every line of a wrapped span and keeps a short span whole, at %i columns",
+    async (columns) => {
       const view = await mount(h(Markdown, { source: `a \`${PATH}\` b \`short\`` }), {
         painted: true,
         columns,
@@ -100,23 +102,16 @@ describe("Markdown code span longer than the line", () => {
       const rows = view.frame().split("\n");
       const first = rows.findIndex((row) => row.includes("/Users"));
       const last = rows.findIndex((row) => row.includes("tsx"));
-      expect(last, `at ${columns}`).toBeGreaterThan(first);
+      expect(last).toBeGreaterThan(first);
       const chip = view.cell("/Users").background;
-      expect(chip, `at ${columns}`).not.toBeNull();
+      expect(chip).not.toBeNull();
       const lines = rows.slice(first, last + 1);
       const backgrounds = lines.map(
         (line, at) => view.cellAt(first + at, line.search(/\S/u) + 1).background,
       );
-      expect(backgrounds, `at ${columns}`).toEqual(lines.map(() => chip));
-      expect(
-        rows.filter((row) => row.includes("short")),
-        `at ${columns}`,
-      ).toHaveLength(1);
-      expect(
-        rows.some((row) => /sh\s*$/u.test(row)),
-        `at ${columns}`,
-      ).toBe(false);
-      await view.unmount();
-    }
-  });
+      expect(backgrounds).toEqual(lines.map(() => chip));
+      expect(rows.filter((row) => row.includes("short"))).toHaveLength(1);
+      expect(rows.some((row) => /sh\s*$/u.test(row))).toBe(false);
+    },
+  );
 });
