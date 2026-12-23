@@ -24,10 +24,7 @@ const truecolorBackgrounds = (cells) => [
 
 void test(
   "the Text page replays through the terminal model with truecolor text",
-  {
-    timeout: 60_000,
-    skip,
-  },
+  { skip },
   async (t) => {
     const { app, rows, rowCells } = await openPage(t.signal, "text", "text-base");
     // The words can be on screen before their colours: retry until the frame is whole.
@@ -44,10 +41,7 @@ void test(
 
 void test(
   "the ColorArea page replays through the terminal model with a gradient of cells",
-  {
-    timeout: 60_000,
-    skip,
-  },
+  { skip },
   async (t) => {
     const { app, cells } = await openPage(t.signal, "colorarea", "Changes two channels");
     await app.eventually(() =>
@@ -62,10 +56,7 @@ void test(
 
 void test(
   "the ColorSlider page replays through the terminal model with a gradient track",
-  {
-    timeout: 60_000,
-    skip,
-  },
+  { skip },
   async (t) => {
     const { app, rows, rowCells } = await openPage(t.signal, "colorslider", "Hue");
     await app.eventually(() => {

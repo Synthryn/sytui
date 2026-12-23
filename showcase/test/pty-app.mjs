@@ -11,7 +11,10 @@ export const COLUMNS = 100;
 export const ROWS = 32;
 const nodePty = await loadGuardedNodePty();
 
-export const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+/** Written once by every terminal session the app starts. */
+export const ALT_ON = "\u001b[?1049h";
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 export const skip = nodePty === null ? "node-pty unavailable" : false;
 
 /** The test's own limit (`signal`, the test context's) is the only deadline: it also ends the app. */
@@ -69,11 +72,12 @@ export function launch(
     }),
   );
   // `node:test` reports a timed-out test before a wait here could throw, so say what was missing.
-  let missing = "nothing";
+  let missing = null;
   signal.addEventListener(
     "abort",
     () => {
-      process.stderr.write(`timed out, still waiting: ${missing}\n`);
+      // The signal also fires when a test simply ends.
+      if (missing !== null) process.stderr.write(`timed out, still waiting: ${missing}\n`);
       terminal.kill();
     },
     { once: true },
@@ -89,11 +93,14 @@ export function launch(
       // Read before the check: output that arrived with the exit is still checked once.
       const over = ended || signal.aborted;
       try {
-        return check();
+        const value = check();
+        missing = null;
+        return value;
       } catch (error) {
         if (over) throw error;
         missing = String(error);
       }
+      // lint-tests-allow no-real-sleep: the poll interval of every wait here; only the test's limit ends it
       await wait(25);
     }
   };
@@ -136,11 +143,16 @@ export function launch(
     });
   };
   /** Spaces input: resolves when the app answers with output, or after `maxMs` at the latest. */
-  const pace = async (maxMs) => {
-    const length = output.length;
-    const deadline = performance.now() + maxMs;
-    while (output.length === length && performance.now() < deadline) await wait(1);
-  };
+  const pace = (maxMs) =>
+    new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        answer.dispose();
+        resolve();
+      };
+      const timer = setTimeout(done, maxMs);
+      const answer = terminal.onData(done);
+    });
   const keys = async (sequence) => {
     for (const key of sequence) {
       terminal.write(key);
@@ -164,10 +176,24 @@ export function launch(
     await settled();
     clickShown(text);
   };
+  /**
+   * Ctrl+C, and the app's end. A session that ends discards unread input, so when the renderer
+   * switch was restarting the app the key went with the old session: press it in the new one.
+   */
   const quit = async () => {
+    const press = () => terminal.write("\u0003");
+    let sessions = output.split(ALT_ON).length;
+    const watch = terminal.onData(() => {
+      const now = output.split(ALT_ON).length;
+      if (now > sessions) press();
+      sessions = now;
+    });
     missing = `the app to end after Ctrl+C: ${output.slice(-400)}`;
-    terminal.write("\u0003");
-    return exited;
+    press();
+    const exit = await exited;
+    watch.dispose();
+    missing = null;
+    return exit;
   };
   return {
     terminal,

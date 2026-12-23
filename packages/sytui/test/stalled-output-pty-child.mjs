@@ -9,9 +9,11 @@ import {
 } from "node:fs";
 import { spawnSync } from "node:child_process";
 import process from "node:process";
+import { setImmediate } from "node:timers/promises";
 
 import { createHostedApp } from "../dist/host-internal.js";
 import { createElement as h, useState } from "react";
+import { until } from "./support/until.mjs";
 
 // Progress goes to a test-owned sidecar file because the terminal itself is
 // the stalled channel. `live` repaints every tick; `idle` paints once and fills
@@ -23,7 +25,8 @@ if (sidecar === undefined) throw new Error("SYTUI_TEST_STALL_SIDECAR is required
 writeFileSync(sidecar, `${JSON.stringify({ event: "pid", pid: process.pid })}\n`);
 const record = (event, detail = {}) =>
   appendFileSync(sidecar, `${JSON.stringify({ event, at: Date.now(), ...detail })}\n`);
-const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+const asked = (request) =>
+  until(new AbortController().signal, () => existsSync(`${sidecar}.${request}`));
 
 const ROWS = 18;
 let tick = 0;
@@ -63,8 +66,7 @@ const loop = (async () => {
     await app.start();
     await app.whenIdle();
     record("ready");
-    const fillRequest = `${sidecar}.fill`;
-    while (!existsSync(fillRequest)) await sleep(20);
+    await asked("fill");
     fillTerminal();
     return;
   }
@@ -72,14 +74,14 @@ const loop = (async () => {
     await app.start();
     await app.whenIdle();
     record("ready");
-    while (!existsSync(`${sidecar}.fill`)) await sleep(20);
+    await asked("fill");
     fillTerminal(true);
-    while (!existsSync(`${sidecar}.quit`)) await sleep(20);
+    await asked("quit");
     await app.close();
     return;
   }
   while (!stopped()) {
-    await sleep(20);
+    await setImmediate();
     tick += 1;
     publish(tick);
     await app.whenIdle();

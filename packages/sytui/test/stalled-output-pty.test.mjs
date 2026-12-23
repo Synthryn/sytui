@@ -21,16 +21,11 @@ const MOUSE_OFF = "\u001b[?1003l";
 const SHOW_CURSOR = "\u001b[?25h";
 /** How long the reader stays away at startup; shorter than the writers' bounded wait. */
 const STARTUP_STALL_MS = 400;
-const TIMEOUT_MS = 60_000;
 const CHILD = fileURLToPath(new URL("./stalled-output-pty-child.mjs", import.meta.url));
 
 const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
-const testOptions = Object.freeze({
-  timeout: TIMEOUT_MS,
-  skip,
-});
 
-test("a run whose terminal stops draining fails closed", testOptions, async (t) => {
+test("a run whose terminal stops draining fails closed", { skip }, async (t) => {
   const run = await startChild(t, "live");
   await run.until(() => run.progress() >= 5, "the live view never made progress");
   run.pause();
@@ -46,7 +41,7 @@ test("a run whose terminal stops draining fails closed", testOptions, async (t) 
 
 test(
   "Ctrl+C ends an idle run whose terminal stopped draining and restores termios",
-  testOptions,
+  { skip },
   async (t) => {
     const run = await startChild(t, "idle");
     await run.until(() => run.lastEvent("ready") !== null, "the idle view never became ready");
@@ -71,7 +66,7 @@ test(
 
 test(
   "an app that closes while its terminal drains only in slow bursts restores every mode",
-  testOptions,
+  { skip },
   async (t) => {
     const run = await startChild(t, "quit");
     await run.until(() => run.lastEvent("ready") !== null, "the view never became ready");
@@ -82,9 +77,11 @@ test(
     // The reader returns for a moment, then leaves for longer than one bounded control write
     // waits: the terminal is slow, never stopped, so every restoring write must outwait it.
     while (run.alive() && !t.signal.aborted) {
+      // lint-tests-allow no-real-sleep: outlasts the bounded control write, a deadline that reports nothing
       await sleep(400);
+      const read = run.output().length;
       run.resume();
-      await sleep(30);
+      await run.until(() => run.output().length > read || !run.alive(), "nothing was drained");
       run.pause();
     }
     run.resume();
@@ -99,7 +96,7 @@ test(
   },
 );
 
-test("Ctrl+C during a stalled write ends the run and restores termios", testOptions, async (t) => {
+test("Ctrl+C during a stalled write ends the run and restores termios", { skip }, async (t) => {
   const run = await startChild(t, "live");
   await run.until(() => run.progress() >= 5, "the live view never made progress");
   run.pause();
@@ -110,32 +107,27 @@ test("Ctrl+C during a stalled write ends the run and restores termios", testOpti
   assert.ok(run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:yes"), "termios was not restored");
 });
 
-test(
-  "a slow reader recovers and the run keeps repainting without Ctrl+C",
-  testOptions,
-  async (t) => {
-    const run = await startChild(t, "live");
-    await run.until(() => run.progress() >= 5, "the live view never made progress");
-    run.pause();
-    await sleep(100);
-    run.resume();
-    const resumed = run.progress();
-    await run.until(
-      () => run.progress() >= resumed + 10,
-      "progress did not resume after the stall",
-    );
-    assert.ok(run.alive());
-  },
-);
+test("a slow reader recovers and the run keeps repainting without Ctrl+C", { skip }, async (t) => {
+  const run = await startChild(t, "live");
+  await run.until(() => run.progress() >= 5, "the live view never made progress");
+  run.pause();
+  // lint-tests-allow no-real-sleep: how long the reader stays away is what is tested
+  await sleep(100);
+  run.resume();
+  const resumed = run.progress();
+  await run.until(() => run.progress() >= resumed + 10, "progress did not resume after the stall");
+  assert.ok(run.alive());
+});
 
 test(
   "a reader that stalls through startup delays the run and never fails it",
-  testOptions,
+  { skip },
   async (t) => {
     const run = await startChild(t, "prefilled");
     // Paused at once: the child fills the terminal's queue, then starts against a full terminal.
     run.pause();
     await run.until(() => run.lastEvent("filled") !== null, "the output queue never filled");
+    // lint-tests-allow no-real-sleep: how long the reader stays away is what is tested
     await sleep(STARTUP_STALL_MS);
     run.resume();
     await run.until(

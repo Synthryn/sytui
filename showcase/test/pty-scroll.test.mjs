@@ -25,7 +25,7 @@ function placements(bytes, action) {
 
 void test(
   "a wheel step moves the images that stay on screen instead of deleting and placing them anew",
-  { timeout: 60_000, skip },
+  { skip },
   async (t) => {
     const app = launch(t.signal, KITTY_ENV, kittyTerminal());
     try {
@@ -69,7 +69,7 @@ const wheel = (button, reverseEvery) =>
 
 void test(
   "a trackpad fling on a 169x54 terminal with 17x37 px cells never jumps back to the top, across a page switch",
-  { timeout: 120_000, skip },
+  { skip },
   async (t) => {
     const size = { columns: 169, rows: 54 };
     const app = launch(
