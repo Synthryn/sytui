@@ -39,6 +39,7 @@ MAX_COMMAND_BYTES = 32
 JOB_CONTROL = {"stop": signal.SIGTSTP, "continue": signal.SIGCONT}
 READ_BYTES = 65536
 DRAIN_SECONDS = 0.25
+DRAIN_BYTES = 1 << 20
 
 
 def cancel_on_hangup(signum, _frame):
@@ -165,9 +166,17 @@ def proxy(child, master, listener, winch):
 
 
 def drain(master, master_open):
+    """Forward what the leader left behind, however slowly this process runs.
+
+    The time limit ends the wait for more output, never the reading of output
+    already there; the byte limit stops a descendant that never stops writing.
+    """
     deadline = time.monotonic() + DRAIN_SECONDS
-    while master_open and time.monotonic() < deadline:
+    drained = 0
+    while master_open and (drained < DRAIN_BYTES or time.monotonic() < deadline):
         if not select.select([master], [], [], 0.02)[0]:
+            if time.monotonic() >= deadline:
+                return
             continue
         try:
             data = os.read(master, READ_BYTES)
@@ -176,6 +185,7 @@ def drain(master, master_open):
         if not data:
             return
         write_all(1, data)
+        drained += len(data)
 
 
 def run(control_path, command):
