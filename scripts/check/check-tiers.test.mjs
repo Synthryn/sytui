@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { TIER_NAMES, runTier, tierSteps } from "./check-tiers.mjs";
+import { SHARDS, TIER_NAMES, runTier, shardSteps, tierSteps } from "./check-tiers.mjs";
 
 const ROOT = join(import.meta.dirname, "../..");
 const manifest = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
@@ -50,10 +50,96 @@ void test("CI runs the branch's tier, and never cancels a master run", () => {
   assert.match(full, /^    if: \(github\.base_ref \|\| github\.ref_name\) != 'dev'$/mu);
   assert.match(
     full,
-    /^      TIER: \$\{\{ \(github\.base_ref \|\| github\.ref_name\) == 'master' && 'heavy' \|\| 'medium' \}\}$/mu,
+    /^        run: bash scripts\/ci\/hermetic\.sh pnpm run "check:\$TIER" --shard "\$SHARD"$/mu,
   );
-  assert.match(full, /^        run: bash scripts\/ci\/hermetic\.sh pnpm run "check:\$TIER"$/mu);
+  const heavy = job("heavy");
+  assert.match(heavy, /^    if: \(github\.base_ref \|\| github\.ref_name\) == 'master'$/mu);
+  assert.match(heavy, /^    steps: \*tier-steps$/mu);
   assert.match(ci, /^  cancel-in-progress: \$\{\{ github\.ref != 'refs\/heads\/master' \}\}$/mu);
+});
+
+const matrix = (name) =>
+  [...job(name).matchAll(/^          - \{ tier: (\w+), shard: ([\w-]+), timeout: \d+ \}$/gmu)].map(
+    ([, tier, shard]) => ({ tier, shard }),
+  );
+
+const byName = (left, right) => left.localeCompare(right);
+const sanitizerStepArgv = (shard) =>
+  shardSteps("heavy", shard).find(({ id }) => id === "rust-sanitizer").argv;
+
+function assertShardsCover(tier, entries) {
+  const owned = entries.flatMap((entry) => {
+    // Each job asks its own tier runner for the shard; that call must accept it.
+    shardSteps(entry.tier, entry.shard);
+    const { steps, targets = [] } = SHARDS[entry.shard];
+    return steps.map((id) => ({ id, run: [id, ...targets].join(" ") }));
+  });
+  const runs = owned.map(({ run }) => run);
+  assert.equal(new Set(runs).size, runs.length, `${tier}: a step runs in two shards`);
+  assert.deepEqual(
+    [...new Set(owned.map(({ id }) => id))].toSorted(byName),
+    tierSteps(tier)
+      .map(({ id }) => id)
+      .toSorted(byName),
+  );
+}
+
+// staging runs the `full` matrix; master runs it and the `heavy` matrix.
+void test("the CI shards of each branch run every step of its tier exactly once", () => {
+  const all = [...matrix("full"), ...matrix("heavy")];
+  assertShardsCover("medium", matrix("full"));
+  assertShardsCover("heavy", all);
+  assert.deepEqual(
+    all.map(({ shard }) => shard),
+    Object.keys(SHARDS),
+  );
+});
+
+void test("a shard runs its prerequisites first and nothing else", () => {
+  const order = tierSteps("heavy").map(({ id }) => id);
+  for (const [shard, { needs = [], steps }] of Object.entries(SHARDS)) {
+    const { calls, spawn } = fakeSpawn(-1);
+    const ids = runTier("heavy", { ...quiet, spawn, shard }).results.map(({ id }) => id);
+    const wanted = new Set([...needs, ...steps]);
+    assert.deepEqual(
+      ids,
+      order.filter((id) => wanted.has(id)),
+      shard,
+    );
+    assert.equal(calls.length, ids.length);
+  }
+});
+
+void test("a sanitizer shard changes only the cargo targets of the full run", () => {
+  const full = sanitizerStepArgv(undefined);
+  const at = full.indexOf("--workspace");
+  for (const [shard, { targets }] of Object.entries(SHARDS)) {
+    if (!targets) continue;
+    assert.deepEqual(sanitizerStepArgv(shard), [
+      ...full.slice(0, at),
+      ...targets,
+      ...full.slice(at + 3),
+    ]);
+  }
+});
+
+void test("an unknown shard or argument runs nothing", () => {
+  for (const args of [
+    ["heavy", "--shard", "bogus"],
+    ["heavy", "--shard", "toString"],
+    ["heavy", "--shard"],
+    ["heavy", "--shard=rust"],
+    ["medium", "--shard", "docs-audit"],
+  ]) {
+    // `--list` keeps a wrongly accepted argument from running the tier.
+    const run = spawnSync(
+      process.execPath,
+      [join(ROOT, "scripts/check/check-tiers.mjs"), ...args, "--list"],
+      { encoding: "utf8" },
+    );
+    assert.equal(run.status, 2, args.join(" "));
+    assert.equal(run.stdout, "");
+  }
 });
 
 void test("each warn-only check blocks the tier it belongs to", () => {
