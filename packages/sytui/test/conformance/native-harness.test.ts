@@ -376,6 +376,8 @@ describe("SyTUI native testing harness", () => {
       await harness.flush();
       harness.commit(childBatch(3));
       await expect(harness.capture()).rejects.toThrow(/SYTUI_NATIVE_TEST_CAPTURE_LIMIT/u);
+      // The refusal repeats: the drained commit is not forgotten, so this cannot wait forever.
+      await expect(harness.capture()).rejects.toThrow(/SYTUI_NATIVE_TEST_CAPTURE_LIMIT/u);
     } finally {
       harness.dispose();
     }

@@ -433,12 +433,13 @@ class NativeTestHarnessImpl implements NativeTestHarness {
       ),
     );
     const input = this.drainInput();
-    const knownTransactions = new Set(this.#commits.map((event) => event.transaction));
-    for (const commit of commits) knownTransactions.add(commit.transaction);
-    const output = this.drainOutput(initialOutput, knownTransactions, readyCommitCount > 0);
+    // Recorded before the output: a refused output drain must not forget what was already consumed,
+    // or the next drain cannot match the pending output and never finishes.
     this.#commits.push(...commits);
     this.#inputEvents.push(...(input.batch?.events ?? []));
     this.#inputAdmissions.push(...input.admissions);
+    const knownTransactions = new Set(this.#commits.map((event) => event.transaction));
+    const output = this.drainOutput(initialOutput, knownTransactions, readyCommitCount > 0);
     for (const byte of output) this.#output.push(byte);
     return Object.freeze({
       atMicros: this.clock.nowMicros,
