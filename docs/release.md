@@ -8,7 +8,8 @@ SyTUI, SyPi and the SyPi plugins share one version. SyTUI publishes first; SyPi 
 | prod    | `master`  | `0.1.0-alpha.N`, tag `vX.Y.Z` | `latest` | `.github/workflows/release.yml` |
 | nightly | `staging` | `version.mjs next`, no tag    | `next`   | `.github/workflows/nightly.yml` |
 
-`dev` publishes nothing. Both workflows need the repository secret `NPM_TOKEN`.
+Changes move `dev` → `staging` → `master` through pull requests that rebase-merge, so the branches
+stay linear. `staging` and `master` take no direct pushes and need the `green gate` check. `dev` publishes nothing. Both workflows need the repository secret `NPM_TOKEN`.
 
 The source manifests stay `private`, so nothing can be published from the tree.
 `scripts/release/npm-stage.mjs` removes that in a throwaway copy and adds the platform packages as
@@ -19,7 +20,8 @@ exact-version `optionalDependencies`.
 1. `node scripts/version.mjs set <version>`. It also updates `Cargo.lock`, the dependency inventory
    and `THIRD-PARTY-NOTICES`.
 2. `pnpm run changelog` (git-cliff, from the commits since the last `v*` tag).
-3. Commit, merge to `master`, and tag that commit `v<version>`.
+3. Commit to `dev`. Open a pull request from `dev` to `staging`, then one from `staging` to
+   `master`, and tag the `master` commit `v<version>`.
 
 A v* tag must be on `master`, or the release fails before building. After publishing, the release
 workflow creates the GitHub release with git-cliff notes.
