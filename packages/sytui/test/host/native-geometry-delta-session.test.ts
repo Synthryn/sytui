@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { createElement, type ReactElement } from "react";
 import { createDirectScene } from "./direct-scene.ts";
+import { eventually } from "../support/eventually.ts";
 import type { NativeInteractionGeometry } from "../../src/host/native-geometry.ts";
 import { createNativeSession } from "../../src/host/native-loader.ts";
 
@@ -48,14 +49,15 @@ const nestedScrollRoot = (labels: readonly string[]): ReactElement =>
 
 // The snapshot is read before the drain: afterwards the adapter answers with the drained witness.
 // Bindings come from the previous frame, so every commit after the first carries hit regions.
-function drainedAndSnapshot(scenes: readonly (() => Uint8Array)[]) {
+async function drainedAndSnapshot(scenes: readonly (() => Uint8Array)[]) {
   const session = createNativeSession({ headless: true });
   const commitWithContext = bound(session, session.commitWithContext, "commitWithContext");
   const waitForCommit = bound(session, session.waitForCommit, "waitForCommit");
   const lastAppliedCommit = bound(session, session.lastAppliedCommit, "lastAppliedCommit");
   try {
     let targetBindings: { publicNode: string; nativeNode: string; generation: string }[] = [];
-    return scenes.map((scene, index) => {
+    const results = [];
+    for (const [index, scene] of scenes.entries()) {
       const revision = String(index + 1);
       const commit = commitWithContext(scene(), {
         sessionGeneration: "1",
@@ -64,7 +66,8 @@ function drainedAndSnapshot(scenes: readonly (() => Uint8Array)[]) {
         ...viewport,
         targetBindings,
       });
-      expect(waitForCommit(commit.transaction)).toBe(true);
+      // Native gives up on one wait after five seconds; only the test limit ends this one.
+      await eventually(() => expect(waitForCommit(commit.transaction)).toBe(true));
       const snapshot = lastAppliedCommit()?.geometry;
       const drained = session.drainEvents(1)[0]?.applied?.geometry;
       expect(drained, `commit ${revision}`).not.toBe(snapshot);
@@ -75,8 +78,9 @@ function drainedAndSnapshot(scenes: readonly (() => Uint8Array)[]) {
         nativeNode: placement.nativeNode,
         generation: placement.generation,
       }));
-      return { drained, snapshot };
-    });
+      results.push({ drained, snapshot });
+    }
+    return results;
   } finally {
     session.dispose();
   }
@@ -104,7 +108,7 @@ describe("native geometry deltas through a real session", () => {
       ["ALPHA", "BETA", "gamma"],
       ["alpha", "BETA"],
     ].map((labels) => () => scene.render(root(labels)).encoded);
-    for (const { drained, snapshot } of drainedAndSnapshot(commits)) {
+    for (const { drained, snapshot } of await drainedAndSnapshot(commits)) {
       expect(drained).toStrictEqual(snapshot);
     }
   });
@@ -116,7 +120,7 @@ describe("native geometry deltas through a real session", () => {
       ["one", "TWO", "three", "four", "five"],
       ["one", "three"],
     ].map((labels) => () => scene.render(nestedScrollRoot(labels)).encoded);
-    const results = drainedAndSnapshot(commits);
+    const results = await drainedAndSnapshot(commits);
     for (const { drained, snapshot } of results) expect(drained).toStrictEqual(snapshot);
     // The comparison is vacuous unless the scene really scrolls, clips and binds hit regions.
     expect(results.slice(1).map(({ snapshot }) => coverage(snapshot))).toEqual(

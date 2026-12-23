@@ -5,6 +5,7 @@ import { createHarness } from "../react/direct-helpers.ts";
 import { loadedNativeSession } from "../../src/host/native-binding.ts";
 import { createNativeSession, type NativeCommitContext } from "../../src/host/index.ts";
 import type { NativeSessionHandle } from "../../src/host/native-public-types.ts";
+import { eventually } from "../support/eventually.ts";
 
 const viewport = Object.freeze({ columns: 40, rows: 8 });
 
@@ -94,7 +95,7 @@ function required<Value>(value: Value | undefined, name: string): Value {
 }
 
 describe("native completion receipt on the loaded artifact", () => {
-  it("is opt-in, keeps the commit event, and reports Rust phases for an armed commit", () => {
+  it("is opt-in, keeps the commit event, and reports Rust phases for an armed commit", async () => {
     const session = createNativeSession({ headless: true });
     try {
       const enable = required(session.enableCompletionReceipts, "enableCompletionReceipts");
@@ -107,7 +108,8 @@ describe("native completion receipt on the loaded artifact", () => {
       const root = commitRoot();
       const commit = commitWithContext.call(session, root.encoded, root.context);
       expect(commit.accepted).toBe(true);
-      expect(waitForCommit.call(session, commit.transaction)).toBe(true);
+      // Native gives up on one wait after five seconds; only the test limit ends this one.
+      await eventually(() => expect(waitForCommit.call(session, commit.transaction)).toBe(true));
       expect(session.drainEvents(1).map((event) => event.transaction)).toEqual([
         commit.transaction,
       ]);

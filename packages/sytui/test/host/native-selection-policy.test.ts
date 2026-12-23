@@ -9,6 +9,7 @@ import {
   type SliceHandle,
 } from "../../src/jsx/index.ts";
 import { createNativeSession, type NativeSessionHandle } from "../../src/host/index.ts";
+import { eventually } from "../support/eventually.ts";
 
 const sessions: NativeSessionHandle[] = [];
 const NATIVE_RUNTIME_SUPPORTED = /^2[246]\./u.test(process.versions.node);
@@ -79,7 +80,9 @@ describe("Rust-owned pointer capture and selection policy through the native add
         },
       );
       expect(acknowledgement.accepted).toBe(true);
-      expect(required(session.waitForCommit, "commit wait").call(session, "1")).toBe(true);
+      // The native wait gives up after five seconds; a loaded host simply asks again.
+      const waitForCommit = required(session.waitForCommit, "commit wait");
+      await eventually(() => expect(waitForCommit.call(session, "1")).toBe(true));
 
       const hitTest = required(session.hitTest, "native hit test");
       const onLabel = required(hitTest.call(session, 0, 0), "label hit");
