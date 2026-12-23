@@ -1,5 +1,6 @@
 import { createElement, useEffect } from "react";
-import { run, useApp } from "@synthryn/sytui";
+import { useApp } from "@synthryn/sytui";
+import { runPainted } from "./support/run-painted.mjs";
 
 let painted;
 const firstPaint = new Promise((resolve) => (painted = resolve));
@@ -26,8 +27,7 @@ function Screen() {
   );
 }
 
-const handle = run(createElement(Screen));
-await handle.whenIdle();
+const handle = await runPainted(createElement(Screen));
 painted();
 const receipt = await handle.waitUntilExit();
 process.stdout.write(`\nSYTUI_RUN_EXIT:${receipt.outcome}\n`);
