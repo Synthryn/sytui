@@ -32,6 +32,8 @@ const regularFile = Object.freeze({ isFile: () => true, isSymbolicLink: () => fa
 function runGit(root, args) {
   return execFileSync("git", args, {
     cwd: root,
+    // A developer's signing or hook settings must not reach the fixture commit.
+    env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" },
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
   }).trim();
