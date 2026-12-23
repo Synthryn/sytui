@@ -67,9 +67,12 @@ describe("TerminalSurface running a child process", () => {
   it("reports the exit once and keeps the final screen", async () => {
     const onExit = vi.fn<(exit: { code: number | null; signal: number | null }) => void>();
     const view = await mount(surface("echo bye; exit 3", { onExit }));
-    await eventually(() => expect(onExit).toHaveBeenCalledTimes(1));
+    // The exit is reported as the last screen is published, which is before it is painted.
+    await eventually(() => {
+      expect(onExit).toHaveBeenCalledTimes(1);
+      expect(view.frame()).toContain("bye");
+    });
     expect(onExit).toHaveBeenCalledWith({ code: 3, signal: null });
-    expect(view.frame()).toContain("bye");
   });
 
   it("ends the whole process group on unmount: no descendant survives", async () => {

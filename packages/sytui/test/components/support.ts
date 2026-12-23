@@ -15,6 +15,14 @@ import { render, type RenderOptions, type RenderResult } from "../../src/testing
 /** Loop tests check for leaks, not speed: a loaded machine runs them several times slower. */
 export const STRESS_TIMEOUT_MS = 30_000;
 
+/**
+ * Timers and `Date` that move only when the test advances them, so a slow machine cannot use up a
+ * delay. The host shutdown waits on timers: go back to the real clock before unmounting.
+ */
+export const FROZEN_CLOCK: Parameters<typeof vi.useFakeTimers>[0] = {
+  toFake: ["setTimeout", "clearTimeout", "Date"],
+};
+
 /** The scripted terminal output of a mounted app: set its size, then emit `resize`. */
 export interface ScriptedOutput {
   columns?: number;
