@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { createElement } from "react";
 import { createDirectScene } from "./direct-scene.ts";
+import { eventually } from "../support/eventually.ts";
 import { createNativeSession } from "../../src/host/native-loader.ts";
 
 const viewport = Object.freeze({ columns: 40, rows: 40 });
@@ -45,7 +46,8 @@ describe("inline footer through the native session", () => {
         }),
         "commitWithContext",
       );
-      expect(session.waitForCommit?.(commit.transaction)).toBe(true);
+      // Native gives up on one wait after five seconds; only the test limit ends this one.
+      await eventually(() => expect(session.waitForCommit?.(commit.transaction)).toBe(true));
       const applied = session.lastAppliedCommit?.();
       expect(applied?.rows).toBe(40);
       expect(applied?.contentRows).toBe(2);

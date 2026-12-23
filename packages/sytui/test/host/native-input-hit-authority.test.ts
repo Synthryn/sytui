@@ -175,9 +175,12 @@ function commitContext(
   });
 }
 
-function waitForCommit(session: ReturnType<typeof createNativeSession>, transaction: string): void {
-  if (session.waitForCommit?.(transaction) !== true)
-    throw new Error(`native commit ${transaction} did not become ready`);
+async function waitForCommit(
+  session: ReturnType<typeof createNativeSession>,
+  transaction: string,
+): Promise<void> {
+  // Native gives up on one wait after five seconds; only the test limit ends this one.
+  await eventually(() => expect(session.waitForCommit?.(transaction)).toBe(true));
   session.drainEvents(1);
 }
 
@@ -254,7 +257,7 @@ describe("native pointer hit authority", () => {
         commitContext("1", "1", first.targetBindings),
         "first",
       );
-      waitForCommit(session, firstTransaction);
+      await waitForCommit(session, firstTransaction);
 
       admitPointer(session, "\u001b[<0;2;1M", "press");
       await waitForReadyInput(session);
@@ -275,7 +278,7 @@ describe("native pointer hit authority", () => {
         commitContext("2", "2", second.targetBindings),
         "second",
       );
-      waitForCommit(session, secondTransaction);
+      await waitForCommit(session, secondTransaction);
       expect(host.replaceArtifacts(secondArtifacts)).toEqual({ ok: true, value: true });
       expect(bridge.publish(evidence("2", "2", "2", second.targetBindings))).toEqual({
         ok: true,
