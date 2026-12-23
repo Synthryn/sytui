@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseDevArguments, runDev, SytuiDevError, type SytuiDevSession } from "../src/dev.ts";
 import { eventually } from "./support/eventually.ts";
 
@@ -25,6 +25,9 @@ describe("sytui dev arguments", () => {
 });
 
 // Each case launches Node apps; a loaded machine can take seconds per launch.
+// Windows has no signal delivery: kill() ends the process there before any handler runs.
+const RESTART_OUTPUT = process.platform === "win32" ? ["v1", "v2"] : ["v1", "term", "v2"];
+
 describe("sytui dev session", { timeout: 30_000 }, () => {
   const directories: string[] = [];
   const sessions: SytuiDevSession[] = [];
@@ -49,6 +52,7 @@ describe("sytui dev session", { timeout: 30_000 }, () => {
         `console.log("v1"); setInterval(() => {}, 1000);\n`,
     );
     let output = "";
+    const kills: Array<{ readonly mock: { readonly calls: readonly unknown[] } }> = [];
     sessions.push(
       runDev({
         entry,
@@ -59,13 +63,14 @@ describe("sytui dev session", { timeout: 30_000 }, () => {
         onOutput: (_stream, chunk) => {
           output += chunk;
         },
+        onStart: (child) => void kills.push(vi.spyOn(child, "kill")),
       }),
     );
     await eventually(() => expect(output).toContain("v1"));
     writeFileSync(entry, `console.log("v2"); setInterval(() => {}, 1000);\n`);
     await eventually(() => expect(output).toContain("v2"));
-    expect(output.indexOf("term")).toBeGreaterThan(output.indexOf("v1"));
-    expect(output.indexOf("term")).toBeLessThan(output.indexOf("v2"));
+    expect(kills[0]?.mock.calls).toEqual([["SIGTERM"]]);
+    expect(output.match(/v1|term|v2/gu)).toEqual(RESTART_OUTPUT);
   });
 
   it("ends the session when the app exits successfully", async () => {
