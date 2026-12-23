@@ -1,7 +1,6 @@
 import { createElement as h, useState, type ReactElement } from "react";
 import { useListState, type Key, type Selection } from "react-stately";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FAKE_CLOCK } from "../support/fake-clock.ts";
 import {
   Collection,
   Header,
@@ -51,10 +50,7 @@ const focusAfter = async (
 };
 
 describe("collections: builder", () => {
-  afterEach(async () => {
-    vi.useRealTimers();
-    await unmountAll();
-  });
+  afterEach(unmountAll);
 
   it("renders static items as options with names", async () => {
     const view = await mount(h(HarnessListBox, { "aria-label": "Fruit" }, ...staticItems()));
@@ -185,7 +181,10 @@ describe("collections: builder", () => {
 });
 
 describe("collections: keyboard, typeahead and selection", () => {
-  afterEach(unmountAll);
+  afterEach(() => {
+    vi.useRealTimers();
+    return unmountAll();
+  });
 
   it("Tab reaches one stop; arrows, Home, End, wrap and paging move focus; disabled keys are skipped", async () => {
     const view = await mount(
@@ -234,7 +233,8 @@ describe("collections: keyboard, typeahead and selection", () => {
   it("typeahead matches prefixes, ignores case and accents, and resets after a pause", async () => {
     const view = await mount(h(HarnessListBox, null, ...staticItems()));
     await view.user.keyboard("{Tab}");
-    vi.useFakeTimers(FAKE_CLOCK);
+    // Frozen clock: the typed prefix expires only when the test advances time.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     expect(await focusAfter(view, "c")).toBe("opt-cherry");
     expect(await focusAfter(view, "e")).toBe("opt-cherry");
     await vi.advanceTimersByTimeAsync(1100);

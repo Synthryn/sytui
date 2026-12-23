@@ -1,6 +1,6 @@
 import { createElement as h, useState, type ReactElement } from "react";
 import { useListState, type Key, type Selection } from "react-stately";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ListBox,
   ListBoxItem,
@@ -536,7 +536,10 @@ const lines = (view: Mounted): string[] =>
     .split("\n")
     .map((line) => line.trim());
 describe("ListBox in a Virtualizer", () => {
-  afterEach(unmountAll);
+  afterEach(() => {
+    vi.useRealTimers();
+    return unmountAll();
+  });
   const rowItems = Array.from({ length: 10_000 }, (_, index) => ({
     id: `n${index}`,
     name: `n${index}`,
@@ -610,7 +613,10 @@ describe("ListBox in a Virtualizer", () => {
     await view.user.keyboard("{End}");
     await view.user.keyboard(" ");
     expect(selectedNames(view, "option")).toEqual(["n2", "n9999"]);
+    // Frozen clock: a slow keystroke must not expire the typed prefix.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     for (const character of "n5000") await view.user.keyboard(character);
+    vi.useRealTimers();
     expect(focusedText()).toBe("n5000");
     expect(lines(view)).toContain("n5000");
     await view.user.keyboard("{Control>}a{/Control}");
