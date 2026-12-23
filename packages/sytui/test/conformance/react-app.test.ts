@@ -166,9 +166,12 @@ describe("React application ownership", () => {
     function harness() {
       const { input, output, rawCalls } = fakeTty();
       const process = new ProcessBoundary();
-      const counters = { cleanups: 0 };
+      const counters = { mounts: 0, cleanups: 0 };
       function Screen(): ReactElement {
-        useEffect(() => () => void (counters.cleanups += 1), []);
+        useEffect(() => {
+          counters.mounts += 1;
+          return () => void (counters.cleanups += 1);
+        }, []);
         return createElement(Text, null, "ready");
       }
       const exited = run(createElement(Screen), {
@@ -184,7 +187,9 @@ describe("React application ownership", () => {
 
     it("restores the terminal, unmounts React and re-raises a fatal signal", async () => {
       const { input, process, rawCalls, counters, exited } = harness();
-      await eventually(() => expect(input.listenerCount("data")).toBe(1));
+      // Input attaches before the first frame renders; only a mounted tree can be unmounted.
+      await eventually(() => expect(counters.mounts).toBe(1));
+      expect(input.listenerCount("data")).toBe(1);
       expect(process.count("SIGTERM")).toBe(1);
       process.emit("SIGTERM");
 
@@ -203,7 +208,9 @@ describe("React application ownership", () => {
     it("restores the terminal before re-raising an uncaught failure", async () => {
       const { input, process, rawCalls, counters, exited } = harness();
       const failure = new Error("fatal react app failure");
-      await eventually(() => expect(input.listenerCount("data")).toBe(1));
+      // Input attaches before the first frame renders; only a mounted tree can be unmounted.
+      await eventually(() => expect(counters.mounts).toBe(1));
+      expect(input.listenerCount("data")).toBe(1);
       expect(process.failureCount("uncaughtException")).toBe(1);
       process.emitFailure("uncaughtException", failure);
 
