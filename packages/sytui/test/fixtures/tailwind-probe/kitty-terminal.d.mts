@@ -26,6 +26,9 @@ export interface KittyPlacement {
   readonly pixels: string;
 }
 
+/** The scene server's failure when its application gave up on the terminal's graphics replies. */
+export const GRAPHICS_UNPROVEN: string;
+
 export interface KittyTerminal {
   /** Start a fresh application showing `scene` in a terminal of the given size. */
   mount(

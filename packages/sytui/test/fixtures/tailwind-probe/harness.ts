@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { vi } from "vitest";
 import type { NativeFrameSnapshot } from "../../../src/host/index.ts";
+import { rememberDigestsIn } from "../../../src/host/native-digest-memo.ts";
 import * as nativeFacadeModule from "../../../src/native-facade.ts";
 import { createTailwindCompiler, type TailwindCompiler } from "../../../src/tailwind/compiler.ts";
 import { createUser } from "../../../src/testing-user.ts";
@@ -22,7 +23,8 @@ export type RouteName = "cell" | "kitty";
  * from the control or a live switch does not come back. `rejected`: the compiler or the engine
  * refuses the class.
  */
-export type Verdict = "works" | "partial" | "no effect" | "rejected";
+export const VERDICTS = ["works", "partial", "no effect", "rejected"] as const;
+export type Verdict = (typeof VERDICTS)[number];
 
 class Finding extends Error {
   readonly verdict: Exclude<Verdict, "works">;
@@ -50,8 +52,6 @@ interface Session {
   close(): Promise<void>;
 }
 interface Route {
-  /** Why the route leaves the row out of its measurement, or null when it probes it. */
-  exclusion(row: Row): string | null;
   /** Runs a row the route verifies another way than candidate versus control, else null. */
   ownCheck(row: Row): Promise<void> | null;
   open(row: Row, spec: Recipe, classes: string, on: boolean): Promise<Session>;
@@ -64,23 +64,23 @@ interface Counts {
   pass: number;
   fail: number;
 }
-export interface Measurement {
-  readonly totals: Readonly<Record<string, number>>;
-  readonly families: Readonly<Record<string, Counts>>;
-  readonly passing: readonly string[];
-  /** The verdict of every probed row, in inventory order. */
-  readonly verdicts: Readonly<Record<string, Verdict>>;
-  readonly failing: readonly {
-    readonly className: string;
-    readonly failure: string;
-  }[];
-  readonly reportPath: string;
+export interface Finished {
+  readonly verdict: Verdict;
+  /** Why the verdict is not `works`, else empty. */
+  readonly failure: string;
+}
+export interface Matrix {
+  /** Measure one row. `signal` ends a measurement that hangs, and the route's session with it. */
+  probe(row: Row, signal: AbortSignal): Promise<Finished>;
+  /** Write the report, and the baseline when asked to and every row was measured. */
+  close(): Promise<void>;
 }
 
 const root = new URL("../../../../../", import.meta.url);
 const suffix = (route: RouteName): string => (route === "cell" ? "" : `-${route}`);
 // Unique per run: the matrix and Kitty tests may measure in parallel.
 const logPath = fileURLToPath(new URL(`.cache/tailwind-probe-${randomUUID()}.jsonl`, root));
+const digestsPath = `${logPath}.digests`;
 const SGR = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "gu");
 // OSC 12 sets the terminal's cursor colour, OSC 112 resets it: the caret colour is only written there.
 const CURSOR_COLOR = new RegExp(`${String.fromCharCode(27)}\\](?:12;#[0-9a-f]{6}|112)`, "gu");
@@ -90,6 +90,8 @@ const DEFAULT_SIZE: readonly [number, number] = [80, 24];
 function cellRoute(): Route {
   let outputBytes = "";
   vi.stubEnv("SYTUI_LOG", `trace,file=${logPath}`);
+  // Every scene starts a session: verify the native binary once, not for each of them.
+  rememberDigestsIn(digestsPath);
   const spy = vi.spyOn(nativeFacadeModule, "createNativeFacadeBridge");
   const outputSpy = vi
     .spyOn(TestOutputStream.prototype, "write")
@@ -141,7 +143,6 @@ function cellRoute(): Route {
     };
   };
   return {
-    exclusion: (row) => row.exclusion,
     ownCheck: (row) => {
       const motion = motionVerifiers[row.className];
       if (motion !== undefined) {
@@ -212,7 +213,6 @@ async function kittyRoute(): Promise<Route> {
     },
   );
   return {
-    exclusion: (row) => row.kittyExclusion,
     ownCheck: (row) => {
       const motion = kittyMotionVerifiers[row.className];
       if (motion !== undefined) {
@@ -271,8 +271,9 @@ function differs(left: Evidence, right: Evidence, channel: Channel): boolean {
 
 function unsupportedSince(offset: number): string[] {
   return (
-    readFileSync(logPath, "utf8")
-      .slice(offset)
+    readFileSync(logPath)
+      .subarray(offset)
+      .toString()
       .split("\n")
       // A `SYTUI_LIMIT_*` code is advice about a kept declaration (a drop shadow that follows the
       // box); only a refusal counts against the row.
@@ -293,7 +294,7 @@ async function observe(
   on: boolean,
   diagnostics: string[] | null,
 ): Promise<Evidence> {
-  const logStart = readFileSync(logPath, "utf8").length;
+  const logStart = statSync(logPath).size;
   const session = await route.open(row, spec, classes, on);
   try {
     await spec.variant?.act?.(session.actor, on);
@@ -398,7 +399,7 @@ async function probeRow(
   route: Route,
   row: Row,
   compiler: TailwindCompiler,
-): Promise<{ failure: string | null; verdict: Verdict; entry: object }> {
+): Promise<Finished & { readonly entry: object }> {
   const compiled = compiler.compileClasses(row.className);
   const records = compiled.records.filter((record) => record.candidate === row.className);
   const spec = recipe(row);
@@ -426,7 +427,7 @@ async function probeRow(
     verdict = "rejected";
   }
   return {
-    failure,
+    failure: failure ?? "",
     verdict,
     entry: {
       ...row,
@@ -453,88 +454,120 @@ async function probeRow(
 const baselinePath = (route: RouteName): string =>
   fileURLToPath(new URL(`./baseline${suffix(route)}.json`, import.meta.url));
 
-/** Rows that passed when the route's baseline was last recorded (`SYTUI_TEST_PROBE_UPDATE_BASELINE=1`). */
-export function readBaseline(route: RouteName = "cell"): readonly string[] {
+/** Every row's verdict when the route's baseline was last recorded (`SYTUI_TEST_PROBE_UPDATE_BASELINE=1`). */
+export function readBaseline(route: RouteName): ReadonlyMap<string, unknown> {
   const parsed: unknown = JSON.parse(readFileSync(baselinePath(route), "utf8"));
   assert.ok(typeof parsed === "object" && parsed !== null);
-  return Object.entries(parsed)
-    .filter(([, verdict]) => verdict === "works")
-    .map(([name]) => name);
+  return new Map(Object.entries(parsed));
 }
 
-export async function measure(routeName: RouteName = "cell"): Promise<Measurement> {
+/** Why the route leaves the row out of its measurement, or null when it probes it. */
+const exclusionOf = (route: RouteName, row: Row): string | null =>
+  route === "cell" ? row.exclusion : row.kittyExclusion;
+
+/** The rows the route measures. */
+export function probedRows(route: RouteName): readonly Row[] {
   assert.equal(inventory.length, 209);
   assert.equal(new Set(inventory.map((row) => row.className)).size, 209);
+  return inventory.filter((row) => exclusionOf(route, row) === null);
+}
+
+function writeReport(
+  routeName: RouteName,
+  officialCSS: string,
+  measured: ReadonlyMap<string, Finished & { readonly entry: object }>,
+): void {
+  const families: Record<string, Counts> = {};
+  const results: object[] = [];
+  let pass = 0;
+  for (const row of inventory) {
+    const exclusion = exclusionOf(routeName, row);
+    const finished = measured.get(row.className);
+    if (exclusion === null && finished === undefined) continue;
+    const family = (families[row.category] ??= {
+      total: 0,
+      excluded: 0,
+      eligible: 0,
+      pass: 0,
+      fail: 0,
+    });
+    family.total += 1;
+    if (finished === undefined) {
+      family.excluded += 1;
+      results.push({ ...row, result: "excluded", evidence: exclusion });
+      continue;
+    }
+    family.eligible += 1;
+    if (finished.failure === "") {
+      family.pass += 1;
+      pass += 1;
+    } else family.fail += 1;
+    results.push(finished.entry);
+  }
+  const eligible = measured.size;
+  const totals = {
+    total: results.length,
+    excluded: results.length - eligible,
+    eligible,
+    pass,
+    fail: eligible - pass,
+    fullRatio: pass / eligible,
+  };
+  writeFileSync(
+    fileURLToPath(new URL(`.cache/tailwind-probe-matrix${suffix(routeName)}.json`, root)),
+    `${JSON.stringify({ route: routeName, totals, families, officialCSS, results }, null, 2)}\n`,
+  );
+}
+
+/**
+ * The rows of one route. The Kitty route's scene server serves them all; the cell route spies on
+ * this process, and Vitest undoes that after every test, so each row installs it anew.
+ */
+export async function openMatrix(routeName: RouteName): Promise<Matrix> {
   mkdirSync(new URL(".cache/", root), { recursive: true });
   writeFileSync(logPath, "");
-  const reportPath = fileURLToPath(
-    new URL(`.cache/tailwind-probe-matrix${suffix(routeName)}.json`, root),
-  );
-  const route = routeName === "cell" ? cellRoute() : await kittyRoute();
   const compiler = await createTailwindCompiler();
-  const results: object[] = [];
-  const families = new Map<string, Counts>();
-  const passing: string[] = [];
-  const verdicts: Record<string, Verdict> = {};
-  const failing: { className: string; failure: string }[] = [];
-  let excluded = 0;
-  try {
-    for (const row of inventory) {
-      const family = families.get(row.category) ?? {
-        total: 0,
-        excluded: 0,
-        eligible: 0,
-        pass: 0,
-        fail: 0,
-      };
-      families.set(row.category, family);
-      family.total += 1;
-      const exclusion = route.exclusion(row);
-      if (exclusion !== null) {
-        excluded += 1;
-        family.excluded += 1;
-        results.push({ ...row, result: "excluded", evidence: exclusion });
-        continue;
-      }
-      family.eligible += 1;
-      const { failure, verdict, entry } = await probeRow(route, row, compiler);
-      results.push(entry);
-      verdicts[row.className] = verdict;
-      if (failure === null) {
-        family.pass += 1;
-        passing.push(row.className);
-      } else {
-        family.fail += 1;
-        failing.push({ className: row.className, failure });
-      }
-    }
-  } finally {
-    await route.close();
-    rmSync(logPath, { force: true });
-  }
-  const eligible = inventory.length - excluded;
-  const totals = {
-    total: inventory.length,
-    excluded,
-    eligible,
-    pass: passing.length,
-    fail: eligible - passing.length,
-    fullRatio: passing.length / eligible,
-  };
-  const familyTotals = Object.fromEntries(families);
-  writeFileSync(
-    reportPath,
-    `${JSON.stringify({ route: routeName, totals, families: familyTotals, officialCSS: compiler.css, results }, null, 2)}\n`,
-  );
-  if (process.env.SYTUI_TEST_PROBE_UPDATE_BASELINE === "1") {
-    writeFileSync(baselinePath(routeName), `${JSON.stringify(verdicts, null, 2)}\n`);
-  }
+  const openRoute = async (): Promise<Route> => (routeName === "cell" ? cellRoute() : kittyRoute());
+  let route: Route | null = null;
+  const measured = new Map<string, Finished & { readonly entry: object }>();
   return {
-    totals,
-    families: familyTotals,
-    passing,
-    verdicts,
-    failing,
-    reportPath,
+    probe: async (row, signal) => {
+      const current = (route ??= await openRoute());
+      // After a hang or a harness failure the session is in an unknown state: the next row opens
+      // its own, so one bad row fails alone.
+      const discard = (): Promise<void> => {
+        if (route === current) route = null;
+        return current.close();
+      };
+      const abandon = (): void => void discard();
+      signal.addEventListener("abort", abandon, { once: true });
+      try {
+        const finished = await probeRow(current, row, compiler);
+        measured.set(row.className, finished);
+        if (routeName === "cell") await discard();
+        return finished;
+      } catch (cause: unknown) {
+        await discard();
+        throw cause;
+      } finally {
+        signal.removeEventListener("abort", abandon);
+      }
+    },
+    close: async () => {
+      await route?.close();
+      rememberDigestsIn(undefined);
+      rmSync(logPath, { force: true });
+      rmSync(digestsPath, { force: true });
+      writeReport(routeName, compiler.css, measured);
+      if (
+        process.env.SYTUI_TEST_PROBE_UPDATE_BASELINE === "1" &&
+        measured.size === probedRows(routeName).length
+      ) {
+        const verdicts = Object.fromEntries(
+          probedRows(routeName).map((row) => [row.className, measured.get(row.className)?.verdict]),
+        );
+        writeFileSync(baselinePath(routeName), `${JSON.stringify(verdicts, null, 2)}\n`);
+      }
+    },
   };
 }
