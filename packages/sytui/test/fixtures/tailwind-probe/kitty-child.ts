@@ -11,7 +11,9 @@ import { createElement as h, useSyncExternalStore, type ReactElement } from "rea
 import { createDirectAppAssembly } from "../../../src/direct-app-assembly.ts";
 import type { SytuiApp } from "../../../src/facade-types.ts";
 import { createSourceApp } from "../../../src/host-app.ts";
+import { rememberDigestsIn } from "../../../src/host/native-digest-memo.ts";
 import { inventory } from "./inventory.ts";
+import { GRAPHICS_UNPROVEN } from "./kitty-terminal.mjs";
 import { motionScene, WIGGLE_THEME } from "./motion-scene.ts";
 import { recipe, type Environment } from "./recipes.ts";
 
@@ -19,6 +21,8 @@ import { recipe, type Environment } from "./recipes.ts";
 const SENTINEL_KEY = "F12";
 const SETTLE_TURNS = 3;
 const SETTLE_LIMIT = 64;
+/** Far longer than the application waits for all graphics replies together, which takes milliseconds. */
+const PROOF_MS = 10_000;
 
 interface Scene {
   readonly row: number;
@@ -129,13 +133,26 @@ async function mount(scene: Scene, environment: Environment | null): Promise<Mou
     }
   };
   void watch();
+  const alive = (): void => assert.equal(ended, null, "the application stopped while starting");
   await until(() => {
-    assert.equal(ended, null, "the application stopped before its first frame");
+    alive();
     return app.snapshot.framesWritten > 0;
   });
   // The first frame is painted on cells; graphics follow the proof, and the scene is measured then.
   // NO_COLOR keeps the cell route, which no proof upgrades.
-  await until(() => app.styleEnvironment.noColor === true || app.capabilities.supports("images"));
+  const drawn = performance.now();
+  const proven = (): boolean =>
+    app.styleEnvironment.noColor === true || app.capabilities.supports("images");
+  await until(() => {
+    alive();
+    return proven() || performance.now() - drawn > PROOF_MS;
+  });
+  if (!proven()) {
+    assembly.unmount();
+    await app.close();
+    await running;
+    throw new Error(GRAPHICS_UNPROVEN);
+  }
   await present(app);
   return {
     app,
@@ -194,6 +211,8 @@ async function execute(command: Readonly<Record<string, unknown>>): Promise<void
 
 const socketPath = process.env.SYTUI_TEST_PROBE_SOCKET;
 assert.ok(socketPath !== undefined, "SYTUI_TEST_PROBE_SOCKET is required");
+// Every scene starts an application: verify the native binary once, not for each of them.
+rememberDigestsIn(`${socketPath}.digests`);
 const socket = createConnection(socketPath);
 socket.on("close", () => process.exit(0));
 let sequence = 0;

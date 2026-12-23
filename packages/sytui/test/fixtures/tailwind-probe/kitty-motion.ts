@@ -27,12 +27,10 @@ const DEADLINE_MS = 10_000;
 const SILENCE_MS = 600;
 /** Frames an animation writes before the check. */
 const EXTRA_FRAMES = 4;
-/**
- * Frames a transition writes beyond the one a change without a transition writes. Idle, a 150 ms
- * transition writes 9-10 frames against one; a loaded machine drops frames on wall time (4 against
- * 1 seen under parallel load), so the bound only demands that the change is spread out.
- */
+/** Frames a transition writes beyond the one a change without a transition writes. */
 const TRANSITION_EXTRA_FRAMES = 2;
+/** Long enough that a machine which draws a few frames per second still draws those. */
+const SLOW = "duration-[1500ms]";
 const TIMER_SLACK_MS = 5;
 
 async function mounted<Result>(
@@ -108,7 +106,7 @@ const transitions =
   (row: string, hoverClasses: string): KittyMotionVerifier =>
   async (context) => {
     const control = await instant(context, hoverClasses);
-    const run = await hovered(context, `${hoverClasses} ${row}`, null, control.final);
+    const run = await hovered(context, `${hoverClasses} ${row} ${SLOW}`, null, control.final);
     assert.equal(run.rest, control.rest, "the transition starts at the same frame");
     assert.ok(
       run.frames >= control.frames + TRANSITION_EXTRA_FRAMES,
@@ -179,7 +177,7 @@ const discreteTransition: KittyMotionVerifier = async (context) => {
 
 /** `motion-reduce:transition-none`: runs normally, and is instant under reduced motion. */
 const reducedTransition: KittyMotionVerifier = async (context) => {
-  const classes = `${HOVER_COLOR} transition-colors duration-200 ease-linear motion-reduce:transition-none`;
+  const classes = `${HOVER_COLOR} transition-colors ${SLOW} ease-linear motion-reduce:transition-none`;
   const control = await instant(context, HOVER_COLOR);
   const normal = await hovered(context, classes, { reducedMotion: false }, control.final);
   assert.ok(

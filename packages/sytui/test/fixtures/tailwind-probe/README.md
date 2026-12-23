@@ -2,7 +2,9 @@
 
 `inventory.ts` lists Tailwind classes. The probe tests render each one against a control class on the
 cell route (`baseline.json`) and on the Kitty route (`baseline-kitty.json`) and record a verdict:
-`works`, `partial`, `no effect` or `rejected`. A row a baseline records as `works` must keep working.
+`works`, `partial`, `no effect` or `rejected`. Every row is a test of its own. On the
+cell route it must keep the verdict its baseline records; on the Kitty route, which runs on wall
+time, a row recorded as `works` must keep working.
 `recipes.ts` holds the scene that makes each row observable, and `kitty-terminal.mjs` stands in for a
 Kitty terminal.
 

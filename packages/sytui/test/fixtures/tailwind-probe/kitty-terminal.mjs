@@ -23,6 +23,8 @@ const CELL = Object.freeze({ cellPixelWidth: 8, cellPixelHeight: 16 });
 const SENTINEL = "\u001b[24~";
 const ESCAPE_GAP_MS = 250;
 const POLL_MS = 10;
+/** The scene server's failure when its application gave up on the terminal's graphics replies. */
+export const GRAPHICS_UNPROVEN = "the graphics replies were not proven";
 // Every frame ends with the synchronized-output end marker; bytes after the last one are a frame
 // still being written.
 const FRAME_END = "\u001b[?2026l";
@@ -302,7 +304,8 @@ export async function openKittyTerminal({ env = {} } = {}) {
     await promise;
   };
   return {
-    async mount({ row, classes, on, environment, columns, rows, motion = false }) {
+    async mount(scene) {
+      const { row, classes, on, environment, columns, rows, motion = false } = scene;
       segment = "";
       scanned = 0;
       acknowledged = 0;
@@ -312,7 +315,14 @@ export async function openKittyTerminal({ env = {} } = {}) {
         terminal.resize(columns, rows);
       }
       responder = newResponder();
-      await command({ op: "mount", row, classes, on, environment, motion });
+      try {
+        await command({ op: "mount", row, classes, on, environment, motion });
+      } catch (error) {
+        if (!String(error).includes(GRAPHICS_UNPROVEN)) throw error;
+        // A stalled machine answered later than the application waits, which leaves any terminal on
+        // cells. The scene is not measured there: start it on an application that has the proof.
+        await this.mount(scene);
+      }
     },
     show: ({ row, classes, on }) => command({ op: "show", row, classes, on }),
     async input(bytes) {
