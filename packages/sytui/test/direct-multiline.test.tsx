@@ -35,6 +35,12 @@ async function mount(multiline: boolean, initial?: string): Promise<RenderResult
   return mounted;
 }
 
+/** Focus the input and let that be drawn: a key that arrives earlier is refused, not sent to it. */
+async function focusInput(user: RenderResult["user"]): Promise<void> {
+  handle?.focus();
+  await user.pointer({ column: 0, row: 0, action: "move" });
+}
+
 describe("multiline input", () => {
   afterEach(async () => {
     await mounted?.unmount();
@@ -62,7 +68,7 @@ describe("multiline input", () => {
 
   it("moves the caret between lines with Up and Down, clamping to a short line", async () => {
     const { user } = await mount(true, "abcd\nef\nghij");
-    handle?.focus();
+    await focusInput(user);
     await user.keyboard("{ArrowUp}");
     await user.type("X");
     expect(changes.at(-1)).toBe("abcd\nefX\nghij");
@@ -70,7 +76,7 @@ describe("multiline input", () => {
 
   it("remembers the column it started from across a short line", async () => {
     const { user } = await mount(true, "abcd\nef\nghij");
-    handle?.focus();
+    await focusInput(user);
     await user.keyboard("{ArrowUp}{ArrowUp}");
     await user.type("X");
     expect(changes.at(-1)).toBe("abcdX\nef\nghij");
@@ -78,7 +84,7 @@ describe("multiline input", () => {
 
   it("moves down again to the last line", async () => {
     const { user } = await mount(true, "abcd\nef\nghij");
-    handle?.focus();
+    await focusInput(user);
     await user.keyboard("{ArrowUp}{ArrowUp}{ArrowDown}{ArrowDown}");
     await user.type("X");
     expect(changes.at(-1)).toBe("abcd\nef\nghijX");
@@ -87,7 +93,7 @@ describe("multiline input", () => {
   it("moves by wrapped lines of the width the element has", async () => {
     const text = "0123456789".repeat(3); // 30 cells in a 20 cell wide input: two visual lines
     const { user } = await mount(true, text);
-    handle?.focus();
+    await focusInput(user);
     await user.keyboard("{ArrowUp}"); // from the end of line two (column 10) to column 10 of line one
     await user.type("X");
     expect(changes.at(-1)).toBe(`${text.slice(0, 10)}X${text.slice(10)}`);

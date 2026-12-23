@@ -34,7 +34,10 @@ const handle = (id: string): DirectHandle => {
 };
 const focusedId = (): string | null => getFocused()?.id ?? null;
 
-/** Lets the host deliver the focus callbacks a `ref.focus()` queued: any routed input does. */
+/**
+ * Lets the host deliver the focus callbacks a `ref.focus()` queued: any routed input does. A key
+ * needs it too: one that arrives before the new focus is drawn is refused, not sent to it.
+ */
 async function flush(): Promise<void> {
   await mounted?.user.pointer({ column: 29, row: 9, action: "move" });
 }
@@ -130,6 +133,7 @@ describe("focus model", () => {
       ),
     );
     handle("a").focus();
+    await flush();
     expect(focusedId()).toBe("a");
     await result.user.keyboard("{Tab}");
     expect(focusedId()).toBe("c");
@@ -150,6 +154,7 @@ describe("focus model", () => {
     await result.user.keyboard("{Tab}");
     expect(focusedId()).toBe("c");
     handle("x").focus();
+    await flush();
     await result.user.keyboard("\u001b[Z");
     expect(focusedId()).toBe("a");
   });
@@ -159,6 +164,7 @@ describe("focus model", () => {
       createElement("view", { className: "flex-col" }, stop("a"), stop("b")),
     );
     handle("a").focus();
+    await flush();
     await result.user.keyboard("{Tab}");
     expect(focusedId()).toBe("b");
     await result.user.keyboard("{Tab}");
@@ -278,6 +284,7 @@ describe("focus model", () => {
       ),
     );
     handle("a").focus();
+    await flush();
     await result.user.keyboard("{Tab}");
     expect(seen).toEqual([true]);
   });

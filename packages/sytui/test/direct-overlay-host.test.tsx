@@ -357,6 +357,7 @@ describe("direct overlay layers and scopes", () => {
     expect(lines.filter((line) => line.includes("dialog body line two"))).toHaveLength(1);
     // The modal scope holds: focus stays inside it.
     refs.inner?.focus();
+    await mounted.user.pointer({ column: 0, row: 0, action: "move" });
     await mounted.user.keyboard("{Tab}{Tab}");
     expect(getFocused()).toBe(refs.inner);
   });
@@ -366,8 +367,10 @@ describe("direct overlay layers and scopes", () => {
     mounted = await render(h(InvokerPage, { refs }), SIZE);
     refs.other?.focus();
     refs.opener?.focus();
+    await mounted.user.pointer({ column: 0, row: 0, action: "move" });
     await mounted.user.keyboard("o");
     refs.close?.focus();
+    await mounted.user.pointer({ column: 0, row: 0, action: "move" });
     expect(getFocused()).toBe(refs.close);
     // Focus cannot leave the modal.
     await mounted.user.keyboard("{Tab}{Tab}");
