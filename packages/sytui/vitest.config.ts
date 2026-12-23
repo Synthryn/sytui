@@ -92,9 +92,9 @@ export default defineConfig(({ command }) => ({
           name,
           ...area(name),
           ...(name === "host" ? { fileParallelism: false } : {}),
-          ...(name === "host" || name === "react" || name === "conformance"
-            ? { testTimeout: 30_000 }
-            : {}),
+          // Only a stuck test should reach these limits, however slow the machine.
+          testTimeout: 60_000,
+          hookTimeout: 60_000,
         },
       })),
     ],
