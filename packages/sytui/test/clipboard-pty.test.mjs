@@ -25,12 +25,13 @@ afterEach(() => {
 });
 
 function runUntilReceipt(extraEnv = {}) {
+  const { TMUX: _tmux, SSH_CONNECTION: _ssh, ...inherited } = process.env;
   const terminal = nodePty.spawn(process.execPath, [CHILD], {
     cols: 40,
     rows: 6,
     cwd: fileURLToPath(new URL("../../..", import.meta.url)),
     env: {
-      ...process.env,
+      ...inherited,
       COLORTERM: "truecolor",
       TERM: "xterm-256color",
       SYTUI_RENDERER: "cell",

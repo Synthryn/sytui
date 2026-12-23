@@ -32,13 +32,15 @@ test(
       name: "xterm-256color",
     });
     let output = "";
+    let answered = 0;
     let lastWrite = Date.now();
     terminal.onData((chunk) => {
       output += chunk;
       lastWrite = Date.now();
       // Startup probes follow the first frame, and each ends when the terminal answers the DA1
       // trailing its query, so the idle window must not start before those answers.
-      for (let query = 1; query < chunk.split("\u001b[c").length; query += 1) {
+      // Counted over all output: a query can be split across two chunks.
+      for (; answered < output.split("\u001b[c").length - 1; answered += 1) {
         terminal.write("\u001b[?62;22c");
       }
     });

@@ -16,6 +16,8 @@ import {
 const COLUMNS = 40;
 const ROWS = 14;
 const CELL = Object.freeze({ width: 10, height: 20 });
+// Later probes follow the first frame, so a "no graphics" verdict waits for output to stop.
+const QUIET_MS = 500;
 const TIMEOUT_MS = 15_000;
 const CHILD = fileURLToPath(new URL("./kitty-graphics-pty-child.mjs", import.meta.url));
 const MEDIA_CHILD = fileURLToPath(new URL("./kitty-graphics-media-child.mjs", import.meta.url));
@@ -246,9 +248,20 @@ async function runAgainstKitty(
   } = {},
 ) {
   assert.ok(nodePty, "node-pty is required");
-  // NO_COLOR deliberately selects the cell route; the qualification must not
-  // inherit it from the invoking shell.
-  const { NO_COLOR: _inheritedNoColor, ...inherited } = process.env;
+  // NO_COLOR, a multiplexer or a forced renderer select the cell route; the qualification must not
+  // inherit them from the invoking shell.
+  const {
+    NO_COLOR: _noColor,
+    TMUX: _tmux,
+    ZELLIJ: _zellij,
+    STY: _sty,
+    REX_BLOCK: _rexBlock,
+    REX_SERVER: _rexServer,
+    REX_SESSION: _rexSession,
+    SSH_CONNECTION: _ssh,
+    SYTUI_RENDERER: _renderer,
+    ...inherited
+  } = process.env;
   const directory = createOwnedDirectory("sytui-kitty-phases-");
   const gate = join(directory, "painted");
   const terminal = nodePty.spawn(process.execPath, [child], {
@@ -289,6 +302,8 @@ async function runAgainstKitty(
   const images = new Map();
   let pending = null;
   let buffer = "";
+  const cellRoute = environment.SYTUI_RENDERER === "cell" || environment.TMUX !== undefined;
+  let quietTimer;
 
   let replyTail = Promise.resolve();
   const reply = (text) => {
@@ -320,7 +335,9 @@ async function runAgainstKitty(
     const action = keys.a ?? "t";
     const quiet = Number(keys.q ?? "0");
     if (action === "q") {
-      reply(`\u001b_Gi=${keys.i};OK\u001b\\`);
+      // Uploads are only read in band. Accepting a file medium would switch them to raw files.
+      const inBand = (keys.t ?? "d") === "d";
+      reply(`\u001b_Gi=${keys.i};${inBand ? "OK" : "EINVAL:unsupported medium"}\u001b\\`);
       return;
     }
     if (action === "t" || action === "T") {
@@ -438,7 +455,10 @@ async function runAgainstKitty(
       }
       // Card and banner: the phases start once both are on screen, not part-way through the repaint.
       if (child === PHASES_CHILD && placedSurfaces(run) >= 2) writeFileSync(gate, "");
-      if (run.phases.has(until) && shows(run)) finish();
+      if (!run.phases.has(until) || !shows(run)) return;
+      if (!cellRoute) return finish();
+      clearTimeout(quietTimer);
+      quietTimer = setTimeout(finish, QUIET_MS);
     });
     terminal.onExit(() => {
       reject(new Error(`child exited before ${until}: ${run.summary()}`));
