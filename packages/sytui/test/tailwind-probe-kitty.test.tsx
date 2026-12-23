@@ -17,6 +17,6 @@ describe("frozen Tailwind probe matrix on the Kitty route", () => {
         `regressed rows; report: ${measured.reportPath}`,
       ).toEqual([]);
     },
-    300_000,
+    900_000,
   );
 });

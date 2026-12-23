@@ -58,6 +58,9 @@ export default defineConfig(({ command }) => ({
   test: {
     // Each project owns its `include`: a root-level list would merge into every project.
     ...rootDefaults,
+    // Only a stuck test should reach these limits, however slow the machine.
+    testTimeout: 60_000,
+    hookTimeout: 60_000,
     globalSetup: ["./test/support/native-dist-guard.ts"],
     projects: [
       {
@@ -92,9 +95,6 @@ export default defineConfig(({ command }) => ({
           name,
           ...area(name),
           ...(name === "host" ? { fileParallelism: false } : {}),
-          // Only a stuck test should reach these limits, however slow the machine.
-          testTimeout: 60_000,
-          hookTimeout: 60_000,
         },
       })),
     ],
