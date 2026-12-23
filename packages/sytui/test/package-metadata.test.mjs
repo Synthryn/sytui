@@ -327,7 +327,11 @@ test("requires the declared Node evidence cell in standalone CI", () => {
 
 test("runs both runtimes' packed consumers in the declared CI job", () => {
   const full = workflowSection(readFileSync(CI_WORKFLOW, "utf8"), "full", "docs-site");
-  assert.match(full, /if: env\.TIER == 'heavy'[\s\S]*npm install --global bun@1\.3\.\d+\n/u);
+  assert.match(
+    full,
+    /if: matrix\.shard == 'runtime-bun'\n +run: npm install --global bun@1\.3\.\d+\n/u,
+  );
+  assert.match(full, /- \{ tier: heavy, shard: runtime-bun, /u);
   const heavy = tierSteps("heavy").map(({ id }) => id);
   for (const runtime of ["node", "bun"]) {
     for (const consumer of ["host", "slice", "showcase"]) {
