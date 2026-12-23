@@ -56,7 +56,7 @@ describe("TextInputController long-value editing budget", () => {
     expect(controller.snapshot.value).toBe(value);
     expect(controller.snapshot.cursor).toBe(0);
     expect(segmentation.calls).toBe(0);
-  }, 15_000);
+  });
 
   it("keeps stable grapheme edits to one local segmentation per operation", () => {
     const controller = new TextInputController({
@@ -76,7 +76,7 @@ describe("TextInputController long-value editing budget", () => {
     expect(controller.snapshot.cursor).toBe(0);
     expect(segmentation.calls).toBe(edits + 1);
     expect(segmentation.maximumInputLength).toBeLessThanOrEqual(8);
-  }, 15_000);
+  });
 
   it("keeps grapheme-aware backspace edits local after a long prefix", () => {
     const controller = new TextInputController({
@@ -94,5 +94,5 @@ describe("TextInputController long-value editing budget", () => {
     expect(controller.snapshot.cursor).toBe(0);
     expect(segmentation.calls).toBe(128);
     expect(segmentation.maximumInputLength).toBeLessThanOrEqual(16);
-  }, 15_000);
+  });
 });

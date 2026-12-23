@@ -553,7 +553,7 @@ describe("SyTUI interaction kernel", () => {
   });
 
   it("advances bounded composite prefixes and retries a mismatched stroke", () => {
-    const composites = new CompositeKeyRouter();
+    const composites = new CompositeKeyRouter({ now: () => 0 });
     expect(
       composites.register({
         id: "leader.palette",
