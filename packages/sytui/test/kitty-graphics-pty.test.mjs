@@ -436,7 +436,8 @@ async function runAgainstKitty(
         graphics(buffer.slice(start + 3, end));
         buffer = buffer.slice(end + 2);
       }
-      if (child === PHASES_CHILD && frameUploads(run).length > 0) writeFileSync(gate, "");
+      // Card and banner: the phases start once both are on screen, not part-way through the repaint.
+      if (child === PHASES_CHILD && placedSurfaces(run) >= 2) writeFileSync(gate, "");
       if (run.phases.has(until) && shows(run)) finish();
     });
     terminal.onExit(() => {
@@ -447,10 +448,11 @@ async function runAgainstKitty(
 }
 
 const hasUpload = (run) => frameUploads(run).length > 0;
-const hasPlacement = (run) => {
-  const ids = new Set(frameUploads(run).map((image) => image.id));
-  return run.placements.some((placement) => ids.has(placement.id));
+const placedSurfaces = (run) => {
+  const ids = new Set(run.placements.map((placement) => placement.id));
+  return frameUploads(run).filter((image) => ids.has(image.id)).length;
 };
+const hasPlacement = (run) => placedSurfaces(run) > 0;
 const allColours = (run, ...colours) =>
   colours.every((matches) => hasPixel(frameUploads(run), matches));
 
