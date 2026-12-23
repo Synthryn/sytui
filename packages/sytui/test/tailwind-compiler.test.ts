@@ -2,6 +2,7 @@ import { at } from "../src/runtime/indexed.ts";
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createTailwindCompiler, type TailwindCompiler } from "../src/tailwind/compiler.js";
+import { eventually } from "./support/eventually.ts";
 import {
   decodeProgramRecord,
   encodeProgramRecord,
@@ -427,12 +428,15 @@ describe("caches", () => {
     const compiler = await createTailwindCompiler({ maxCandidates: 8, maxStrings: 8 });
     const liveId = firstRecord(compiler, "flex").programId;
     compiler.retain("flex");
-    for (let i = 1; i <= 80; i++) {
-      compiler.compileClasses(`w-[${i}px]`);
-      // The spare official compiler is prepared asynchronously, off the commit path.
-      await new Promise((resolve) => setTimeout(resolve, 1));
-    }
-    expect(compiler.css.match(/\.w-\\\[/gu)?.length).toBeLessThan(40);
+    let width = 0;
+    while (width < 79) compiler.compileClasses(`w-[${++width}px]`);
+    compiler.compileClasses("w-[80px]");
+    // The spare official compiler is prepared off the commit path and swapped in by a later build.
+    let next = 80;
+    await eventually(() => {
+      compiler.compileClasses(`w-[${++next}px]`);
+      expect(compiler.css.match(/\.w-\\\[/gu)?.length).toBeLessThan(40);
+    });
     const again = compiler.compileClasses("flex w-[80px]");
     expect(at(again.records, 0).programId).toBe(liveId);
     expect(at(at(again.records, 0).declarations, 0).ruleOrder).not.toBe(

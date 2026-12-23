@@ -66,7 +66,7 @@ try {
     await Promise.race([commit, running]);
     if (runFailure !== null) throw runFailure;
     // The commit observer runs before the frame is written; let the write finish.
-    await sleep(100);
+    await handle.whenIdle();
     marker(`updated-${line.at(0)}`);
   }
 } catch (cause) {

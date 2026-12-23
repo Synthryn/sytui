@@ -1,11 +1,14 @@
 import { createElement, useEffect } from "react";
 import { run, useApp } from "@synthryn/sytui";
 
+let painted;
+const firstPaint = new Promise((resolve) => (painted = resolve));
+
 function Screen() {
   const app = useApp();
   useEffect(() => {
-    const timer = setTimeout(() => app.exit(), 400);
-    return () => clearTimeout(timer);
+    // The signal scenarios keep the app up until the parent kills it.
+    if (process.env.SYTUI_TEST_RUN_STAY !== "1") void firstPaint.then(() => app.exit());
   }, [app]);
   const rows = Number(process.env.SYTUI_TEST_RUN_ROWS ?? "0");
   if (rows === 0) return createElement("text", null, "run-exit-ready");
@@ -23,5 +26,8 @@ function Screen() {
   );
 }
 
-const receipt = await run(createElement(Screen)).waitUntilExit();
+const handle = run(createElement(Screen));
+await handle.whenIdle();
+painted();
+const receipt = await handle.waitUntilExit();
 process.stdout.write(`\nSYTUI_RUN_EXIT:${receipt.outcome}\n`);

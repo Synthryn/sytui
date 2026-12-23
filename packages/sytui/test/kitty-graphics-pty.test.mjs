@@ -1,11 +1,17 @@
 import assert from "node:assert/strict";
 import process from "node:process";
-import test from "node:test";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import test, { afterEach } from "node:test";
 import { fileURLToPath } from "node:url";
 import { inflateSync } from "node:zlib";
 
 import { ptySupport } from "./pty/node-pty-test-helper.mjs";
 import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-package-contract.mjs";
+import {
+  createOwnedDirectory,
+  removeOwnedDirectory,
+} from "../../../scripts/release/owned-temporary-directory.mjs";
 
 const COLUMNS = 40;
 const ROWS = 14;
@@ -23,12 +29,18 @@ const testOptions = Object.freeze({
   timeout: TIMEOUT_MS + 5_000,
   skip,
 });
+// A test that hits its limit leaves its child running; nothing else would end it.
+const live = new Set();
+afterEach(() => {
+  for (const terminal of live) terminal.kill();
+  live.clear();
+});
 
 test(
   "a Kitty terminal receives zlib uploads and placements for rich paint",
   testOptions,
   async () => {
-    const run = await runAgainstKitty({});
+    const run = await runAgainstKitty({}, { shows: hasPlacement });
     const frameImages = frameUploads(run);
     assert.ok(frameImages.length > 0, `no frame image was uploaded: ${run.summary()}`);
     for (const image of frameImages) {
@@ -88,7 +100,7 @@ test(
   "an unanswered cursor challenge only delays graphics until its deadline",
   testOptions,
   async () => {
-    const run = await runAgainstKitty({}, { answerCursor: false, waitForGraphics: true });
+    const run = await runAgainstKitty({}, { answerCursor: false, shows: hasUpload });
     assert.ok(frameUploads(run).length > 0, `graphics never started: ${run.summary()}`);
   },
 );
@@ -97,7 +109,7 @@ test(
   "separately read startup replies prove graphics after a first cell frame, which repaints once",
   testOptions,
   async () => {
-    const run = await runAgainstKitty({}, { splitReplies: true, waitForGraphics: true });
+    const run = await runAgainstKitty({}, { splitReplies: true, shows: hasUpload });
     assert.ok(frameUploads(run).length > 0, run.summary());
     const frames = run.output.split("kitty-qualification").length - 1;
     assert.ok(frames >= 1 && frames <= 2, `first frame, then at most one repaint: ${frames}`);
@@ -118,7 +130,13 @@ test(
   "Image, Canvas and Icon upload as Kitty APC graphics with clean escapes",
   testOptions,
   async () => {
-    const run = await runAgainstKitty({}, { child: MEDIA_CHILD });
+    const run = await runAgainstKitty(
+      {},
+      {
+        child: MEDIA_CHILD,
+        shows: (seen) => hasPlacement(seen) && allColours(seen, isRed, isBlue, isGreen),
+      },
+    );
     const surfaces = frameUploads(run);
     assert.ok(surfaces.length > 0, `no media surface was uploaded: ${run.summary()}`);
     assert.ok(run.output.includes("\u001b_G"), "the media scene emits Kitty APC sequences");
@@ -155,7 +173,14 @@ test(
   "the direct run() path uploads Image, Canvas and Chart as Kitty graphics",
   testOptions,
   async () => {
-    const run = await runAgainstKitty({}, { child: DIRECT_CHILD, waitForGraphics: true });
+    const run = await runAgainstKitty(
+      {},
+      {
+        child: DIRECT_CHILD,
+        shows: (seen) =>
+          hasPlacement(seen) && allColours(seen, isRed, isBlue, isGreen, isFirstSeries),
+      },
+    );
     const surfaces = frameUploads(run);
     assert.ok(surfaces.length > 0, `no media surface was uploaded: ${run.summary()}`);
     assert.ok(
@@ -186,7 +211,10 @@ test(
 );
 
 test("Chart and Sparkline upload vector layers as Kitty graphics", testOptions, async () => {
-  const run = await runAgainstKitty({}, { child: CHARTS_CHILD });
+  const run = await runAgainstKitty(
+    {},
+    { child: CHARTS_CHILD, shows: (seen) => allColours(seen, isFirstSeries, isSecondSeries) },
+  );
   const surfaces = frameUploads(run);
   assert.ok(surfaces.length > 0, `no chart surface was uploaded: ${run.summary()}`);
   assert.ok(hasPixel(surfaces, isFirstSeries), "chart bar pixels");
@@ -213,7 +241,7 @@ async function runAgainstKitty(
     child = CHILD,
     until = "ready",
     answerCursor = true,
-    waitForGraphics = false,
+    shows = () => true,
     splitReplies = false,
   } = {},
 ) {
@@ -221,6 +249,8 @@ async function runAgainstKitty(
   // NO_COLOR deliberately selects the cell route; the qualification must not
   // inherit it from the invoking shell.
   const { NO_COLOR: _inheritedNoColor, ...inherited } = process.env;
+  const directory = createOwnedDirectory("sytui-kitty-phases-");
+  const gate = join(directory, "painted");
   const terminal = nodePty.spawn(process.execPath, [child], {
     cols: COLUMNS,
     rows: ROWS,
@@ -230,9 +260,11 @@ async function runAgainstKitty(
       ...environment,
       COLORTERM: "truecolor",
       TERM: "xterm-kitty",
+      SYTUI_TEST_PHASE_GATE: gate,
     },
     name: "xterm-kitty",
   });
+  live.add(terminal);
   // Graphics observed since each phase marker; "start" precedes the first.
   let current = { uploads: [], placements: [], edits: 0 };
   const run = {
@@ -379,14 +411,10 @@ async function runAgainstKitty(
 
   await new Promise((resolve, reject) => {
     const finish = () => {
-      clearTimeout(deadline);
       terminal.kill();
+      removeOwnedDirectory(directory);
       resolve();
     };
-    const deadline = setTimeout(() => {
-      terminal.kill();
-      reject(new Error(`no frame within ${TIMEOUT_MS}ms: ${run.summary()}`));
-    }, TIMEOUT_MS);
     terminal.onData((chunk) => {
       run.output += chunk;
       buffer += chunk;
@@ -408,17 +436,23 @@ async function runAgainstKitty(
         graphics(buffer.slice(start + 3, end));
         buffer = buffer.slice(end + 2);
       }
-      if (run.phases.has(until) && (!waitForGraphics || frameUploads(run).length > 0)) {
-        finish();
-      }
+      if (child === PHASES_CHILD && frameUploads(run).length > 0) writeFileSync(gate, "");
+      if (run.phases.has(until) && shows(run)) finish();
     });
     terminal.onExit(() => {
-      clearTimeout(deadline);
       reject(new Error(`child exited before ${until}: ${run.summary()}`));
     });
   });
   return run;
 }
+
+const hasUpload = (run) => frameUploads(run).length > 0;
+const hasPlacement = (run) => {
+  const ids = new Set(frameUploads(run).map((image) => image.id));
+  return run.placements.some((placement) => ids.has(placement.id));
+};
+const allColours = (run, ...colours) =>
+  colours.every((matches) => hasPixel(frameUploads(run), matches));
 
 function phaseOf(run, name) {
   const phase = run.phases.get(name);

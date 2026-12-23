@@ -4,12 +4,12 @@ import { fileURLToPath } from "node:url";
 import { ptySupport } from "./pty/node-pty-test-helper.mjs";
 import { createTerminalModel } from "../../../showcase/test/terminal-model.mjs";
 import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-package-contract.mjs";
+import { until } from "./support/until.mjs";
 
 const COLUMNS = 40;
 const ROWS = 8;
 const INPUTS = 12;
 const INPUT_GAP_MS = 40;
-const DELIVERY_BUDGET_MS = 3000;
 // Child startup (module load, native init) takes ~7s under machine load; wait on the
 // observable readiness signals below with a generous cap instead of a short fixed budget.
 const STARTUP_BUDGET_MS = 60000;
@@ -56,12 +56,12 @@ for (const { description, args } of [
     args: ["--import", "tsx", SPIN_CHILD],
   },
 ]) {
-  test(`clicks and keys all land while the app streams ${description}`, testOptions, () =>
-    assertInputLands(args),
+  test(`clicks and keys all land while the app streams ${description}`, testOptions, (t) =>
+    assertInputLands(t, args),
   );
 }
 
-async function assertInputLands(args) {
+async function assertInputLands(t, args) {
   assert.ok(nodePty, "node-pty is required");
   const terminal = nodePty.spawn(process.execPath, args, {
     cols: COLUMNS,
@@ -79,24 +79,11 @@ async function assertInputLands(args) {
   terminal.onExit((event) => {
     exit = event;
   });
-  const until = async (condition, what, budgetMs = DELIVERY_BUDGET_MS * 2) => {
-    const deadline = Date.now() + budgetMs;
-    while (!condition()) {
-      assert.ok(Date.now() < deadline, `${what}: ${JSON.stringify(latestReceipt(output))}`);
-      await pause(10);
-    }
-  };
+  const landed = (condition, what) =>
+    until(t.signal, condition, () => `${what}: ${JSON.stringify(latestReceipt(output))}`);
   try {
-    await until(
-      () => latestReceipt(output) !== null,
-      "child never became ready",
-      STARTUP_BUDGET_MS,
-    );
-    await until(
-      () => locate(screen.snapshot(), "press me") !== null,
-      "button never painted",
-      STARTUP_BUDGET_MS,
-    );
+    await landed(() => latestReceipt(output) !== null, "child never became ready");
+    await landed(() => locate(screen.snapshot(), "press me") !== null, "button never painted");
     const button = locate(screen.snapshot(), "press me");
     const started = latestReceipt(output).ticks;
     const click =
@@ -108,7 +95,7 @@ async function assertInputLands(args) {
       terminal.write("k");
       await pause(INPUT_GAP_MS);
     }
-    await until(() => {
+    await landed(() => {
       const receipt = latestReceipt(output);
       return receipt.clicks === INPUTS && receipt.keys === INPUTS;
     }, `not every input landed (wanted ${INPUTS} clicks and ${INPUTS} keys)`);
@@ -119,7 +106,7 @@ async function assertInputLands(args) {
       `stream stalled: ${started} -> ${finished.ticks}`,
     );
     terminal.write("q");
-    await until(() => exit !== null, "child did not exit after q");
+    await landed(() => exit !== null, "child did not exit after q");
     assert.deepEqual({ code: exit.exitCode, signal: exit.signal }, { code: 0, signal: 0 }, output);
   } finally {
     if (exit === null) terminal.kill();

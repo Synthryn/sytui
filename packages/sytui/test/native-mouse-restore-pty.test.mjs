@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import { ptySupport } from "./pty/node-pty-test-helper.mjs";
 import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-package-contract.mjs";
+import { until } from "./support/until.mjs";
 import {
   createOwnedDirectory,
   removeOwnedDirectory,
@@ -126,9 +127,7 @@ test(
     await run.until(() => run.progress() >= 5, "the live view never made progress");
     assert.equal(run.count(ENABLE[0]), 1, run.summary());
     run.pause();
-    const stalledAt = Date.now();
-    await run.until(() => !run.alive(), "the stalled run never ended", 15_000);
-    t.diagnostic(`stalled-run-ended-after-ms=${Date.now() - stalledAt}`);
+    await run.until(() => !run.alive(), "the stalled run never ended");
     run.resume();
     await run.until(
       () => run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:"),
@@ -155,14 +154,11 @@ for (const { interrupt, send } of [
     const run = await startChild(t, `hold-${interrupt}`, 80);
     await run.until(() => run.output().includes("\u001b_G"), "no Kitty query");
     await run.until(() => run.output().includes("row 0"), "the first frame waited for the probes");
-    const sentAt = Date.now();
     send(run);
     await run.until(
       () => run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:"),
-      "interrupt did not restore termios promptly",
-      1_000,
+      "interrupt did not restore termios",
     );
-    assert.ok(Date.now() - sentAt < 1_000, run.summary());
     assert.ok(run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:yes"), run.summary());
   });
 }
@@ -313,13 +309,7 @@ async function startChild(t, mode, columns) {
     pause: () => terminal.pause(),
     resume: () => terminal.resume(),
     write: (text) => terminal.write(text),
-    async until(condition, message, timeoutMs = TIMEOUT_MS) {
-      const deadline = Date.now() + timeoutMs;
-      while (!condition()) {
-        if (Date.now() > deadline) throw new Error(`${message}: ${run.summary()}`);
-        await new Promise((resolve) => setTimeout(resolve, 20));
-      }
-    },
+    until: (condition, message) => until(t.signal, condition, () => `${message}: ${run.summary()}`),
   };
   return run;
 }

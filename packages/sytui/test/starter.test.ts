@@ -114,7 +114,7 @@ describe("sytui starter", () => {
       const compiler = spawnSync(
         process.execPath,
         [join(typescriptDirectory, "bin/tsc"), "-p", join(first, "tsconfig.json"), "--noCheck"],
-        { encoding: "utf8", timeout: 15_000 },
+        { encoding: "utf8" },
       );
       expect(compiler.error).toBeUndefined();
       expect(compiler.status, compiler.stdout + compiler.stderr).toBe(0);

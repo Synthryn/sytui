@@ -43,7 +43,7 @@ function emitWithTypeScript(projectConfig: string): string {
     const result = spawnSync(
       process.execPath,
       [typescriptCli, "--project", configPath, "--pretty", "false", "--listEmittedFiles"],
-      { encoding: "utf8", timeout: 15_000 },
+      { encoding: "utf8" },
     );
     if (result.error !== undefined) throw result.error;
     if (result.status !== 0) {

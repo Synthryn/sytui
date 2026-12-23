@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { ptySupport } from "./pty/node-pty-test-helper.mjs";
 import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-package-contract.mjs";
+import { until } from "./support/until.mjs";
 
 const CHILD = fileURLToPath(new URL("./idle-caret-pty-child.mjs", import.meta.url));
 const STARTUP_MS = 30_000;
@@ -21,7 +22,7 @@ test(
     timeout: STARTUP_MS + IDLE_MS + 10_000,
     skip,
   },
-  async () => {
+  async (t) => {
     const { NO_COLOR: _noColor, TMUX: _tmux, SSH_CONNECTION: _ssh, ...inherited } = process.env;
     const terminal = nodePty.spawn(process.execPath, [CHILD], {
       cols: 80,
@@ -42,14 +43,11 @@ test(
       }
     });
     try {
-      const deadline = Date.now() + STARTUP_MS;
-      while (!(output.includes("caret-ready") && Date.now() - lastWrite > SETTLE_MS)) {
-        assert.ok(
-          Date.now() < deadline,
-          `no settled first frame: ${JSON.stringify(output.slice(-300))}`,
-        );
-        await pause(50);
-      }
+      await until(
+        t.signal,
+        () => output.includes("caret-ready") && Date.now() - lastWrite > SETTLE_MS,
+        () => `no settled first frame: ${JSON.stringify(output.slice(-300))}`,
+      );
       const settled = output.length;
       await pause(IDLE_MS);
       assert.equal(JSON.stringify(output.slice(settled)), '""', "bytes written while idle");

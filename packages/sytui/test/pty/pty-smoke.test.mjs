@@ -60,7 +60,6 @@ import {
   runWithScript,
   once,
   completePtyPromise,
-  clearPtyTimers,
   stripTerminalBytes,
   writeScenarioInput,
   shellWord,
@@ -180,8 +179,12 @@ const skipReason = supportedRuntime
 const physicalPtyGuardSkipReason =
   supportedRuntime && POSIX_PLATFORMS.has(process.platform) ? undefined : skipReason;
 const fallbackPtyRunners = [
-  ...(expectPtyAvailable() ? [runWithExpect] : []),
-  ...(scriptPtyAvailable() ? [runWithScript] : []),
+  ...(expectPtyAvailable()
+    ? [(scenario, signal) => runWithExpect(scenario, undefined, signal)]
+    : []),
+  ...(scriptPtyAvailable()
+    ? [(scenario, signal) => runWithScript(scenario, undefined, signal)]
+    : []),
 ];
 const fallbackPtySkipReason =
   physicalPtyGuardSkipReason ??
@@ -214,8 +217,8 @@ void test("requires node-pty for job-control PTY coverage", { skip: nodePtySkipR
 void test(
   "asserts keyboard and primary SGR pointer input in a real PTY",
   { skip: nodePtySkipReason, timeout: TIMEOUT_MS + 2_000 },
-  async () => {
-    const result = await runPointerInteractionSmoke(nodePty);
+  async (t) => {
+    const result = await runPointerInteractionSmoke(nodePty, t.signal);
     assert.equal(result.error, undefined, errorMessage(result));
     assert.equal(result.status, 0, result.stdout);
     assert.equal(result.keyboardAcknowledged, true, "keyboard Enter did not activate pty.ack");
@@ -279,8 +282,8 @@ for (const scenario of SCENARIOS) {
       skip: scenarioSkipReason(scenario),
       timeout: TIMEOUT_MS + 2_000,
     },
-    async () => {
-      assertPtyResult(scenario, await runSelectedPrimitive(scenario));
+    async (t) => {
+      assertPtyResult(scenario, await runSelectedPrimitive(scenario, t.signal));
     },
   );
 }
@@ -291,12 +294,12 @@ void test(
     skip: fallbackPtySkipReason,
     timeout: TIMEOUT_MS * 3 * fallbackPtyRunners.length + 2_000,
   },
-  async () => {
+  async (t) => {
     const scenario = SCENARIOS[0];
     assert.notEqual(scenario, undefined);
     for (const fallback of fallbackPtyRunners) {
       for (let attempt = 0; attempt < 3; attempt += 1) {
-        const result = await fallback(scenario);
+        const result = await fallback(scenario, t.signal);
         assertPtyResult(scenario, result);
       }
     }
@@ -311,14 +314,13 @@ void test("Expect text matching stops at synchronized frame boundaries", () => {
   if (!expectPtyAvailable()) return;
 
   const expectProbeScript = [
-    "set timeout 1",
+    "set timeout -1",
     "log_user 0",
     "spawn sh -c {printf 'view\\033[?2026lport'}",
-    `expect { -re {${pattern}} { exit 1 } eof { exit 0 } timeout { exit 2 } }`,
+    `expect { -re {${pattern}} { exit 1 } eof { exit 0 } }`,
   ].join("\n");
   const result = spawnSync("expect", ["-c", expectProbeScript], {
     encoding: "utf8",
-    timeout: 2_000,
   });
   assert.equal(result.error, undefined, result.error?.message);
   assert.equal(result.status, 0, result.stderr);
@@ -344,14 +346,14 @@ void test(
         : undefined),
     timeout: TIMEOUT_MS + 2_000,
   },
-  () => {
+  async (t) => {
     const directory = mkdtempSync(join(tmpdir(), "sytui-pty-fifo-"));
     const resizePipe = createPtyResizePipe(directory);
     const resizeWriter = createPtyResizeWriter(resizePipe);
     try {
       const scenario = SCENARIOS[0];
       assert.notEqual(scenario, undefined);
-      assertPtyResult(scenario, runWithExpect(scenario, resizePipe));
+      assertPtyResult(scenario, await runWithExpect(scenario, resizePipe, t.signal));
     } finally {
       resizeWriter.destroy();
       rmSync(directory, { force: true, recursive: true });
@@ -362,14 +364,14 @@ void test(
 void test(
   "script PTY startup failure closes its nonblocking resize FIFO without killing the child",
   { skip: physicalPtyGuardSkipReason, timeout: 2_000 },
-  async () => {
+  async (t) => {
     const directory = mkdtempSync(join(tmpdir(), "sytui-pty-startup-failure-"));
     const scriptExecutable = join(directory, "exit-before-reader");
     writeFileSync(scriptExecutable, "#!/bin/sh\nexit 23\n", { mode: 0o755 });
     try {
       const scenario = SCENARIOS[0];
       assert.notEqual(scenario, undefined);
-      const result = await runWithScript(scenario, scriptExecutable, 1_000);
+      const result = await runWithScript(scenario, scriptExecutable, t.signal);
       assert.equal(result.status, 23);
       assert.equal(result.signal, null);
       assert.match(result.error?.message ?? "", /stopped during first-frame/u);
@@ -382,8 +384,8 @@ void test(
 void test(
   "renders the first public PTY frame at its non-default dimensions",
   { skip: nodePtySkipReason, timeout: TIMEOUT_MS + 2_000 },
-  async () => {
-    const result = await runInitialDimensionSmoke(nodePty);
+  async (t) => {
+    const result = await runInitialDimensionSmoke(nodePty, t.signal);
     assert.equal(result.error, undefined, errorMessage(result));
     assert.equal(result.status, 0, result.stdout);
 
@@ -405,13 +407,13 @@ void test(
   },
 );
 
-function runSelectedPrimitive(scenario) {
-  if (primitive === "node-pty") return runWithNodePty(nodePty, scenario);
-  if (primitive === "expect") return Promise.resolve(runWithExpect(scenario));
-  return runWithScript(scenario);
+function runSelectedPrimitive(scenario, signal) {
+  if (primitive === "node-pty") return runWithNodePty(nodePty, scenario, signal);
+  if (primitive === "expect") return runWithExpect(scenario, undefined, signal);
+  return runWithScript(scenario, undefined, signal);
 }
 
-function runInitialDimensionSmoke(module) {
+function runInitialDimensionSmoke(module, abort) {
   return new Promise((resolve) => {
     const command = [
       "before=$(stty -g)",
@@ -448,16 +450,10 @@ function runInitialDimensionSmoke(module) {
     renderViewport = actualInitialViewport;
     let settled = false;
     let resizeTimer;
-    const timeout = setTimeout(() => {
-      terminal.kill();
-      settle({
-        error: new Error(`initial-dimension PTY exceeded ${TIMEOUT_MS}ms during ${phase}`),
-      });
-    }, TIMEOUT_MS);
+    abort.addEventListener("abort", () => terminal.kill());
     const settle = (result) => {
       if (settled) return;
       settled = true;
-      clearTimeout(timeout);
       if (resizeTimer !== undefined) clearImmediate(resizeTimer);
       resolve({
         ...result,
@@ -560,7 +556,7 @@ function runInitialDimensionSmoke(module) {
   });
 }
 
-function runPointerInteractionSmoke(module) {
+function runPointerInteractionSmoke(module, abort) {
   return new Promise((resolve) => {
     const command = [
       "stty cols 20 rows 24",
@@ -592,14 +588,10 @@ function runPointerInteractionSmoke(module) {
     let settled = false;
     let keyboardAcknowledged = false;
     const screen = createTerminalModel(20, 24);
-    const timeout = setTimeout(() => {
-      terminal.kill();
-      settle({ error: new Error(`pointer PTY exceeded ${TIMEOUT_MS}ms during ${phase}`) });
-    }, TIMEOUT_MS);
+    abort.addEventListener("abort", () => terminal.kill());
     const settle = (result) => {
       if (settled) return;
       settled = true;
-      clearTimeout(timeout);
       completePtyPromise(resolve, { ...result, keyboardAcknowledged, stderr: "", stdout: output });
     };
     terminal.onData((chunk) => {
@@ -791,7 +783,7 @@ async function loadNodePty() {
   }
 }
 
-function runWithNodePty(module, scenario) {
+function runWithNodePty(module, scenario, abort) {
   return new Promise((resolve) => {
     const terminal = module.spawn(
       process.execPath,
@@ -813,13 +805,12 @@ function runWithNodePty(module, scenario) {
     let finished = false;
     const settle = once((result) => {
       finished = true;
-      clearPtyTimers([timeout]);
       completePtyPromise(resolve, { ...result, stderr: "", stdout: output });
     });
-    const timeout = setTimeout(() => {
+    abort.addEventListener("abort", () => {
+      finished = true;
       terminal.kill();
-      settle({ error: new Error(`node-pty exceeded ${TIMEOUT_MS}ms`) });
-    }, TIMEOUT_MS);
+    });
     terminal.onData((chunk) => {
       output += chunk;
       screen.replay(chunk);
