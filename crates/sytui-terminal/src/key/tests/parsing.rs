@@ -308,6 +308,23 @@ fn escape_o_alone_is_alt_shift_o_once_the_escape_window_passes() {
 }
 
 #[test]
+fn ctrl_c_right_after_escape_is_both_keys_in_one_read_or_two() {
+    for reads in [vec![b"\x1b\x03".as_slice()], vec![b"\x1b".as_slice(), b"\x03".as_slice()]] {
+        let mut parser = InputParser::new();
+        let keys = reads
+            .into_iter()
+            .flat_map(|read| parser.feed(read, 1).events)
+            .filter_map(|record| match record.event {
+                InputEvent::Key(key) => Some(key.key),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(keys, [Key::Escape, Key::Control('c')]);
+        assert!(parser.is_empty());
+    }
+}
+
+#[test]
 fn escape_continuations_keep_sequence_alt_and_paste_contracts() {
     let mut parser = InputParser::new();
     assert!(parser.feed(b"\x1b", 100).events.is_empty(), "nothing is emitted");

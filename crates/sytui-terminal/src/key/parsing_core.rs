@@ -258,6 +258,14 @@ impl InputParser {
                 self.emit_key(events, Self::alt_character(char::from(byte)));
                 true
             }
+            // A busy app reads Escape and the Ctrl+C after it as one: the interrupt must not be lost.
+            0x03 => {
+                self.emit_key(events, KeyEvent::plain(Key::Escape));
+                self.abort_pending();
+                self.sequence_start_offset = Some(self.current_byte_offset);
+                self.emit_key(events, KeyEvent::plain(Key::Control('c')));
+                true
+            }
             _ => {
                 self.emit_control(
                     events,
