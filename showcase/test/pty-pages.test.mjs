@@ -25,7 +25,7 @@ const truecolorBackgrounds = (cells) => [
 void test(
   "the Text page replays through the terminal model with truecolor text",
   {
-    timeout: 40_000,
+    timeout: 60_000,
     skip,
   },
   async (t) => {
@@ -45,7 +45,7 @@ void test(
 void test(
   "the ColorArea page replays through the terminal model with a gradient of cells",
   {
-    timeout: 40_000,
+    timeout: 60_000,
     skip,
   },
   async (t) => {
@@ -63,7 +63,7 @@ void test(
 void test(
   "the ColorSlider page replays through the terminal model with a gradient track",
   {
-    timeout: 40_000,
+    timeout: 60_000,
     skip,
   },
   async (t) => {

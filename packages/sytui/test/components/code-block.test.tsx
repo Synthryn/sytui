@@ -186,5 +186,5 @@ describe("CodeBlock", () => {
     // timers the block sets continue the parse until the window is coloured.
     await eventually(() => expect(view.cell("const").bold).toBe(true));
     expect(rowsOf(view)[0]).toBe("const v1000 = 1000;");
-  }, 30_000);
+  });
 });

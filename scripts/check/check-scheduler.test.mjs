@@ -89,7 +89,7 @@ void test("keep-going records the failure, skips dependents and runs independent
 
 void test("fail-fast terminates running siblings instead of waiting for them", async () => {
   const outcome = await runTasks(
-    [task("slow", "sleep 30"), task("bad", "exit 1"), task("later", "true", { deps: ["bad"] })],
+    [task("slow", "sleep 60"), task("bad", "exit 1"), task("later", "true", { deps: ["bad"] })],
     budget,
   );
   const results = byId(outcome);

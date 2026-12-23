@@ -431,7 +431,7 @@ describe("ListBox", () => {
     expect(focusedText()).toBe("Cherry");
   });
 
-  it("walks 1,000 items with the keyboard", { timeout: 60_000 }, async () => {
+  it("walks 1,000 items with the keyboard", async () => {
     const rows = Array.from({ length: 1000 }, (_, index) => ({ id: `r${String(index)}` }));
     const view = await mountList(
       h(ListBox<{ id: string }>, {

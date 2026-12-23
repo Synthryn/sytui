@@ -33,20 +33,16 @@ describe("render under fake setTimeout", () => {
     view = undefined;
   });
 
-  it(
-    "mounts, updates and unmounts without advancing the fake clock",
-    { timeout: 5_000 },
-    async () => {
-      vi.useFakeTimers(FAKE_TIMEOUTS);
-      view = await render(h(Counter));
-      await view.user.press(view.getByRole("button", { name: "Pressed 0" }));
-      expect(view.frame()).toContain("Pressed 1");
-      await view.unmount();
-      view = undefined;
-    },
-  );
+  it("mounts, updates and unmounts without advancing the fake clock", async () => {
+    vi.useFakeTimers(FAKE_TIMEOUTS);
+    view = await render(h(Counter));
+    await view.user.press(view.getByRole("button", { name: "Pressed 0" }));
+    expect(view.frame()).toContain("Pressed 1");
+    await view.unmount();
+    view = undefined;
+  });
 
-  it("leaves component timers on the fake clock", { timeout: 5_000 }, async () => {
+  it("leaves component timers on the fake clock", async () => {
     vi.useFakeTimers(FAKE_TIMEOUTS);
     view = await render(leaving(true), { columns: 40, rows: 12 });
     await view.rerender(leaving(false));

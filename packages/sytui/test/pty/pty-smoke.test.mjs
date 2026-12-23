@@ -216,7 +216,7 @@ void test("requires node-pty for job-control PTY coverage", { skip: nodePtySkipR
 
 void test(
   "asserts keyboard and primary SGR pointer input in a real PTY",
-  { skip: nodePtySkipReason, timeout: TIMEOUT_MS + 2_000 },
+  { skip: nodePtySkipReason, timeout: TIMEOUT_MS },
   async (t) => {
     const result = await runPointerInteractionSmoke(nodePty, t.signal);
     assert.equal(result.error, undefined, errorMessage(result));
@@ -234,13 +234,13 @@ void test(
 
 void test(
   "public drag/drop reports invalid and valid targets, keyboard parity, public resize-route cancel, and restoration",
-  { skip: dragPtySkipReason, timeout: 30_000 },
+  { skip: dragPtySkipReason, timeout: TIMEOUT_MS },
   () => {
     for (const columns of [20, 80]) {
       const result = spawnSync(
         DRAG_PYTHON,
         [DRAG_PTY_SCRIPT, process.execPath, DRAG_APP, String(columns), DRAG_PUBLIC_CONSUMER],
-        { cwd: PTY_ROOT, encoding: "utf8", timeout: 20_000 },
+        { cwd: PTY_ROOT, encoding: "utf8", timeout: TIMEOUT_MS },
       );
       assert.equal(
         result.error,
@@ -255,7 +255,7 @@ void test(
 
 void test(
   "physical PTY resize cancels async drag, publishes the viewport, and remains usable",
-  { skip: dragPtySkipReason, timeout: TIMEOUT_MS + 2_000 },
+  { skip: dragPtySkipReason, timeout: TIMEOUT_MS },
   () => {
     const result = spawnSync(
       DRAG_PYTHON,
@@ -267,7 +267,7 @@ void test(
         DRAG_PUBLIC_CONSUMER,
         "physical",
       ],
-      { cwd: PTY_ROOT, encoding: "utf8", timeout: 20_000 },
+      { cwd: PTY_ROOT, encoding: "utf8", timeout: TIMEOUT_MS },
     );
     assert.equal(result.error, undefined, result.error?.message);
     assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
@@ -280,7 +280,7 @@ for (const scenario of SCENARIOS) {
     `public SyTUI facade survives ${scenario.name}, resize, first frame, and restoration`,
     {
       skip: scenarioSkipReason(scenario),
-      timeout: TIMEOUT_MS + 2_000,
+      timeout: TIMEOUT_MS,
     },
     async (t) => {
       assertPtyResult(scenario, await runSelectedPrimitive(scenario, t.signal));
@@ -292,7 +292,7 @@ void test(
   "isolated PTY fallback synchronizes repeated viewport changes with completed frames",
   {
     skip: fallbackPtySkipReason,
-    timeout: TIMEOUT_MS * 3 * fallbackPtyRunners.length + 2_000,
+    timeout: TIMEOUT_MS,
   },
   async (t) => {
     const scenario = SCENARIOS[0];
@@ -344,7 +344,7 @@ void test(
       (!expectPtyAvailable()
         ? "skipped: Expect is unavailable for FIFO PTY verification"
         : undefined),
-    timeout: TIMEOUT_MS + 2_000,
+    timeout: TIMEOUT_MS,
   },
   async (t) => {
     const directory = mkdtempSync(join(tmpdir(), "sytui-pty-fifo-"));
@@ -363,7 +363,7 @@ void test(
 
 void test(
   "script PTY startup failure closes its nonblocking resize FIFO without killing the child",
-  { skip: physicalPtyGuardSkipReason, timeout: 2_000 },
+  { skip: physicalPtyGuardSkipReason, timeout: TIMEOUT_MS },
   async (t) => {
     const directory = mkdtempSync(join(tmpdir(), "sytui-pty-startup-failure-"));
     const scriptExecutable = join(directory, "exit-before-reader");
@@ -383,7 +383,7 @@ void test(
 
 void test(
   "renders the first public PTY frame at its non-default dimensions",
-  { skip: nodePtySkipReason, timeout: TIMEOUT_MS + 2_000 },
+  { skip: nodePtySkipReason, timeout: TIMEOUT_MS },
   async (t) => {
     const result = await runInitialDimensionSmoke(nodePty, t.signal);
     assert.equal(result.error, undefined, errorMessage(result));

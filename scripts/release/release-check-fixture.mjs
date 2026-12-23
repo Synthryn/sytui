@@ -234,7 +234,8 @@ export function commitFixtureGit(fixture, message) {
 export function runFixtureGit(fixture, args, environment = process.env) {
   const result = spawnSync("git", ["-c", "maintenance.auto=false", ...args], {
     cwd: fixture,
-    env: environment,
+    // A developer's signing or hook settings must not reach the fixture commit.
+    env: { ...environment, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" },
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
   });

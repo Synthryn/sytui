@@ -24,7 +24,6 @@ import socket
 import struct
 import sys
 import termios
-import time
 import tty
 from pathlib import Path
 
@@ -38,7 +37,6 @@ CANCEL_SIGNALS = (signal.SIGHUP, *owner.OWNER_CANCEL_SIGNALS)
 MAX_COMMAND_BYTES = 32
 JOB_CONTROL = {"stop": signal.SIGTSTP, "continue": signal.SIGCONT}
 READ_BYTES = 65536
-DRAIN_SECONDS = 0.25
 DRAIN_BYTES = 1 << 20
 
 
@@ -149,7 +147,7 @@ def proxy(child, master, listener, winch):
                     master_open = False
             elif source is listener:
                 connection, _ = listener.accept()
-                connection.settimeout(1)
+                connection.setblocking(True)
                 connections.append(connection)
             else:
                 connections.remove(source)
@@ -166,18 +164,13 @@ def proxy(child, master, listener, winch):
 
 
 def drain(master, master_open):
-    """Forward what the leader left behind, however slowly this process runs.
+    """Forward everything already written to the terminal, however slowly this process runs.
 
-    The time limit ends the wait for more output, never the reading of output
-    already there; the byte limit stops a descendant that never stops writing.
+    The master is non-blocking, so a read that would block means nothing is left; the
+    byte limit stops a descendant that never stops writing.
     """
-    deadline = time.monotonic() + DRAIN_SECONDS
     drained = 0
-    while master_open and (drained < DRAIN_BYTES or time.monotonic() < deadline):
-        if not select.select([master], [], [], 0.02)[0]:
-            if time.monotonic() >= deadline:
-                return
-            continue
+    while master_open and drained < DRAIN_BYTES:
         try:
             data = os.read(master, READ_BYTES)
         except OSError:
