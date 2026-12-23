@@ -27,17 +27,24 @@ import { createElement, useEffect, useState } from "react";
 import { Text } from "@synthryn/sytui";
 import { render } from "@synthryn/sytui/testing";
 
+const ticked = Promise.withResolvers();
+
 function Ticker() {
   const [ticks, setTicks] = useState(0);
   useEffect(() => {
     const timer = setInterval(() => setTicks((value) => value + 1), 10);
     return () => clearInterval(timer);
   }, []);
+  useEffect(() => {
+    if (ticks >= 3) ticked.resolve();
+  }, [ticks]);
   return createElement(Text, null, "native wake tick " + (ticks >= 3 ? "settled" : "pending"));
 }
 
 const result = await render(createElement(Ticker));
 assert.match(result.frame(), /native wake tick/u);
+// findByText is bounded by event-loop turns, so first wait for the timer-driven ticks themselves.
+await ticked.promise;
 await result.findByText("native wake tick settled");
 await result.unmount();
 process.exit(0);

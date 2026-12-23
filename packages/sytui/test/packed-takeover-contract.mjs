@@ -68,7 +68,7 @@ for (const [surface, name] of [
   assert.equal(name in takeoverFacade, false, surface + ": unexpected facade export");
 }
 assert.equal("Terminal" in takeoverFacade, false, "terminal ownership leaked as a singleton");
-assert.equal("createSytuiRenderRoot" in takeoverFacade, false);
+assert.equal("createSytuiRenderRoot" in takeoverFacade, false, "the legacy render root is not public");
 
 const externalEditor = takeoverFacade.createSytuiExternalEditorAdapter((request) => ({
   outcome: "completed",
