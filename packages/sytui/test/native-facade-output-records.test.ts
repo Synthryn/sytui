@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import {
   InputInteractionHost,
   type NodeHostWriteReceipt,
@@ -51,6 +51,9 @@ import {
 } from "./native-facade-fake-session.ts";
 
 describe("native public facade bridge", () => {
+  // Every app here shares one compiler. A cold build would mount the first test's tree late.
+  beforeAll(() => directSource({ current: null }).ready);
+
   it("does not resolve public idle before a delayed native commit completes", async () => {
     const listener = { current: null as (() => void) | null };
     const output: number[] = [];
