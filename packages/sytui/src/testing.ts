@@ -205,7 +205,11 @@ export async function render(
     advanceClock?.(0);
   } catch (cause: unknown) {
     await unmount().catch(() => undefined);
-    throw cause;
+    // When the run itself failed, `cause` may only say that the app was closing: report the reason.
+    throw await running.then(
+      () => cause,
+      (failure: unknown) => failure,
+    );
   }
   const screen = createScreen(app, settled);
   return Object.freeze({
