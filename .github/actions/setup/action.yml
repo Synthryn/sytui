@@ -39,10 +39,16 @@ runs:
       run: |
         set -euo pipefail
         arch="$(uname -m)"
-        image="$(node -p "require('./packages/sytui/native-provenance-schema.json').build.cargo.gnuTargetConfigurations['$arch-unknown-linux-gnu'].producer.image")"
-        container="$(docker create "$image" true)"
-        sudo mkdir -p /opt/sytui-gnu-toolchain
-        docker export "$container" | sudo tar -x -C /opt/sytui-gnu-toolchain
+        # The closure digest covers exactly the schema's archivePaths, so extract only those.
+        node -e '
+          const p = require("./packages/sytui/native-provenance-schema.json").build.cargo
+            .gnuTargetConfigurations[process.argv[1] + "-unknown-linux-gnu"].producer;
+          require("fs").writeFileSync(process.argv[2], p.archivePaths.join("\n") + "\n");
+          console.log(p.image);
+        ' "$arch" "$RUNNER_TEMP/gnu-closure-paths" > "$RUNNER_TEMP/gnu-closure-image"
+        container="$(docker create "$(cat "$RUNNER_TEMP/gnu-closure-image")" true)"
+        sudo install -d -o "$(id -u)" -g "$(id -g)" /opt/sytui-gnu-toolchain
+        docker export "$container" | tar -x -C /opt/sytui-gnu-toolchain -T "$RUNNER_TEMP/gnu-closure-paths"
         docker rm "$container" > /dev/null
         echo "SYTUI_GNU_TOOLCHAIN_ROOT=/opt/sytui-gnu-toolchain" >> "$GITHUB_ENV"
         echo "SYTUI_GNU_MACHINE=$arch-redhat-linux" >> "$GITHUB_ENV"
