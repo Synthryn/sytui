@@ -9,6 +9,7 @@ import {
 } from "../support/conformance/native-harness.ts";
 import type { NativeAppliedCommit, NativeCommitContext } from "../../src/host/index.ts";
 import { NATIVE_WIRE_PROTOCOL_REVISION } from "../../src/spec/generated/native-wire.ts";
+import { eventually } from "../support/eventually.ts";
 
 function u64(value: number): number[] {
   const bytes: number[] = [];
@@ -64,24 +65,16 @@ function denseContext(sceneRevision: string, rows: number): NativeCommitContext 
   };
 }
 
-const MAX_DENSE_READY_TURNS = 16_384;
-
 async function flushDense(
   harness: NativeTestHarness,
 ): Promise<ReturnType<NativeTestHarness["drain"]>> {
   let latest = harness.drain();
-  for (let turn = 0; turn < MAX_DENSE_READY_TURNS; turn += 1) {
-    if (
-      latest.diagnostics.pendingEvents === 0 &&
-      latest.diagnostics.pendingInputEvents === 0 &&
-      latest.diagnostics.pendingOutputBytes === 0
-    ) {
-      return latest;
-    }
-    await new Promise<void>((resolve) => setImmediate(resolve));
+  return eventually(() => {
+    const { pendingEvents, pendingInputEvents, pendingOutputBytes } = latest.diagnostics;
+    if (pendingEvents === 0 && pendingInputEvents === 0 && pendingOutputBytes === 0) return latest;
     latest = harness.drain();
-  }
-  throw new Error("dense native commit did not become ready within the bounded test budget");
+    throw new Error("dense native commit is not ready");
+  });
 }
 
 function rootBatch(transaction: number): Uint8Array {

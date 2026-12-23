@@ -11,6 +11,7 @@ import {
 } from "./public-facade-fixtures.ts";
 import { createSourceApp } from "../src/host-app.ts";
 import { runSourceApp } from "../src/host-run.ts";
+import { eventually } from "./support/eventually.ts";
 
 describe("native terminal ownership", () => {
   it("leaves borrowed native mode restoration to the caller", async () => {
@@ -66,9 +67,9 @@ describe("native terminal ownership", () => {
     output.columns = 31;
     output.rows = 5;
     output.emit("resize");
-    await expect.poll(() => session.resizes).toContainEqual([31, 5]);
+    await eventually(() => expect(session.resizes).toContainEqual([31, 5]));
     input.emit("data", Uint8Array.from([0x61]));
-    await expect.poll(() => session.fedInput.length).toBeGreaterThan(0);
+    await eventually(() => expect(session.fedInput.length).toBeGreaterThan(0));
 
     expect(session.fedInput).toContainEqual(Uint8Array.from([0x61]));
     expect(session.resizes).toContainEqual([31, 5]);

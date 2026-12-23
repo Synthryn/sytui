@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createTerminalApp, type TerminalApp } from "../../src/host/app.ts";
-import { fixture, resource, awaitWithTimeout } from "./app-fixture.ts";
+import { fixture, resource } from "./app-fixture.ts";
 import { frame } from "./frame-fixture.ts";
 
 async function rendererClose(wait: boolean): Promise<unknown> {
@@ -20,7 +20,7 @@ async function rendererClose(wait: boolean): Promise<unknown> {
         if (closing === undefined) throw new Error("app missing");
         if (wait) {
           try {
-            await awaitWithTimeout(closing, () => undefined);
+            await closing;
           } catch (cause: unknown) {
             waitFailure = cause;
           }

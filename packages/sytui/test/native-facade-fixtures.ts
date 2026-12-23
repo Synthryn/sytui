@@ -636,18 +636,6 @@ function appFixture(
   };
 }
 
-async function withTimeout<Value>(operation: Promise<Value>): Promise<Value> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error("native run did not fail")), 100);
-  });
-  try {
-    return await Promise.race([operation, timeout]);
-  } finally {
-    if (timer !== undefined) clearTimeout(timer);
-  }
-}
-
 export {
   appFixture,
   createNativeOutputHost,
@@ -668,5 +656,4 @@ export {
   sourceFixture,
   sourceWithSubscribeFailure,
   throwForCommitPhase,
-  withTimeout,
 };

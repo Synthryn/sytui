@@ -1,8 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { createTerminalApp } from "../../src/host/index.ts";
 import { fixture, resource } from "./app-fixture.ts";
 import { frame } from "./frame-fixture.ts";
+import { eventually } from "../support/eventually.ts";
 
 function selfInvalidatingApp(invalidations: number) {
   const fixtureState = fixture();
@@ -38,11 +39,11 @@ describe("terminal app render request series", () => {
       settled = true;
       return output;
     });
-    await vi.waitFor(() => expect(settled).toBe(true), { timeout: 2000 });
+    await eventually(() => expect(settled).toBe(true));
     await request;
     // The invalidation did not end the event loop's turns: a timer still fires between frames.
     const before = renders();
-    await vi.waitFor(() => expect(renders()).toBeGreaterThan(before), { timeout: 2000 });
+    await eventually(() => expect(renders()).toBeGreaterThan(before));
     await app.close();
   });
 
@@ -52,9 +53,7 @@ describe("terminal app render request series", () => {
     await app.start();
     await app.requestRender();
     // One frame per invalidation plus the last render: none are dropped by yielding.
-    await vi.waitFor(() => expect(app.snapshot.frameId).toBe(String(invalidations + 2)), {
-      timeout: 2000,
-    });
+    await eventually(() => expect(app.snapshot.frameId).toBe(String(invalidations + 2)));
     expect(renders()).toBe(invalidations + 2);
     await app.close();
   });

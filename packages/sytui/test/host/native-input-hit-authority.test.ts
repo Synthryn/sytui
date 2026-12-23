@@ -17,6 +17,7 @@ import {
   type NativeInputRecord,
 } from "../../src/host/index.ts";
 import { omitUndefined } from "../../src/runtime/optional.ts";
+import { eventually } from "../support/eventually.ts";
 
 const viewport = Object.freeze({ columns: 80, rows: 24 });
 
@@ -202,11 +203,7 @@ function admitPointer(
 }
 
 async function waitForReadyInput(session: ReturnType<typeof createNativeSession>): Promise<void> {
-  for (let attempt = 0; attempt < 100; attempt += 1) {
-    if ((session.pendingReadyInputEvents?.() ?? 0) > 0) return;
-    await new Promise<void>((resolve) => setImmediate(resolve));
-  }
-  throw new Error("native input event did not become ready");
+  await eventually(() => expect(session.pendingReadyInputEvents?.() ?? 0).toBeGreaterThan(0));
 }
 
 function drainOne(

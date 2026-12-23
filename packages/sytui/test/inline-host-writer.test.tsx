@@ -1,13 +1,8 @@
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
 import { run, Scrollback } from "../src/index.ts";
-import {
-  appOptions,
-  settles,
-  stripAnsiCsi,
-  TestInput,
-  TestOutput,
-} from "./public-facade-fixtures.ts";
+import { appOptions, stripAnsiCsi, TestInput, TestOutput } from "./public-facade-fixtures.ts";
+import { eventually } from "./support/eventually.ts";
 
 /** A terminal stream that acknowledges each write, as a real one does once it is flushed. */
 class AckedOutput extends TestOutput {
@@ -46,7 +41,7 @@ describe("inline footer on the host writer", () => {
     const written = (): string =>
       stripAnsiCsi(new TextDecoder().decode(Uint8Array.from(output.bytes)));
     try {
-      expect(await settles(() => written().includes("finished turn"))).toBe(true);
+      await eventually(() => expect(written()).toContain("finished turn"));
       expect(written()).toContain("\r\nfinished turn");
       expect(written()).toContain("live footer");
     } finally {

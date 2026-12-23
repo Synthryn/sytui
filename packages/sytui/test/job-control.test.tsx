@@ -14,6 +14,7 @@ import { createTestFrameSource } from "./support/host-source.ts";
 import type { SourceAppOptions } from "../src/host-source.ts";
 import { omitUndefined } from "../src/runtime/optional.ts";
 import { stripAnsiCsi, TestInput, TestOutput, waitForInput } from "./public-facade-fixtures.ts";
+import { eventually } from "./support/eventually.ts";
 
 type TestProcessSignal = SytuiProcessSignal | "SIGCONT" | "SIGTSTP";
 
@@ -116,7 +117,7 @@ describe("sytui job-control lifecycle", () => {
     processHooks.emit("SIGCONT");
     await new Promise<void>((resolve) => setImmediate(resolve));
     expect(input.rawCalls).toEqual([true, false, true]);
-    await vi.waitFor(() =>
+    await eventually(() =>
       expect(visibleText(output.bytes.slice(outputBeforeResume))).toContain("job-control"),
     );
 

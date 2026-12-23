@@ -18,6 +18,7 @@ import type { StdioInputStream, StdioOutputStream } from "../src/host/index.ts";
 import { runSourceApp } from "../src/host-run.ts";
 import { staticSource } from "./support/host-source.ts";
 import { omitUndefined } from "../src/runtime/optional.ts";
+import { eventually } from "./support/eventually.ts";
 
 class TestInput extends EventEmitter implements StdioInputStream {
   readonly columns = 40;
@@ -166,7 +167,7 @@ function incompleteProcessBoundary(capability: OwnedCapability): ProcessBoundary
 }
 
 async function waitForInput(input: TestInput): Promise<void> {
-  await vi.waitFor(() => expect(input.listenerCount("data")).toBe(1), { timeout: 500 });
+  await eventually(() => expect(input.listenerCount("data")).toBe(1));
 }
 
 describe("sytui process boundary", () => {

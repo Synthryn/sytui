@@ -27,6 +27,7 @@ import type { UIElement } from "../src/jsx/index.ts";
 import { completeOwnedProcessHooks } from "./process-hook-fixtures.ts";
 import type { SourceAppOptions } from "../src/host-source.ts";
 import { staticSource } from "./support/host-source.ts";
+import { eventually } from "./support/eventually.ts";
 
 const resourceProfile = {
   profileId: "facade-test",
@@ -299,27 +300,20 @@ type PublicLifecycleAssemblyLeak = Extract<
   "session" | "writer"
 >;
 
-/** Polls once per event-loop turn; the bound is wall time so a loaded machine does not fail it. */
-async function settles(done: () => boolean, limitMs = 2000): Promise<boolean> {
-  const deadline = Date.now() + limitMs;
-  while (Date.now() < deadline) {
-    if (done()) return true;
-    await new Promise<void>((resolve) => setImmediate(resolve));
-  }
-  return done();
-}
-
 async function waitForInput(input: TestInput): Promise<void> {
-  if (await settles(() => input.listenerCount("data") === 1)) return;
-  throw new Error("stdio input listener did not attach");
+  await eventually(() => {
+    if (input.listenerCount("data") !== 1) throw new Error("stdio input listener did not attach");
+  });
 }
 
 async function waitForFrames(
   app: { readonly snapshot: Readonly<{ readonly framesWritten: number }> },
   expected: number,
 ): Promise<void> {
-  if (await settles(() => app.snapshot.framesWritten >= expected)) return;
-  throw new Error(`expected at least ${expected} frames`);
+  await eventually(() => {
+    if (app.snapshot.framesWritten < expected)
+      throw new Error(`expected at least ${expected} frames`);
+  });
 }
 
 function requireAggregateFailure(value: unknown): AggregateError {
@@ -347,7 +341,6 @@ export {
   renderContext,
   required,
   requireAggregateFailure,
-  settles,
   requirePublicError,
   resourceProfile,
   stripAnsiCsi,
