@@ -145,6 +145,27 @@ fn committed_visible_child_anchor_tracks_reflow_and_rejects_stale_geometry() {
 }
 
 #[test]
+fn a_child_showing_only_in_the_padding_is_no_scroll_anchor() {
+    let (mut engine, root, children) = measured_scroll_engine();
+    // Four rows with two of padding on each side leave no row that scrolls.
+    engine
+        .apply_batch(&batch(
+            2,
+            vec![Mutation::SetStyle {
+                handle: root,
+                name: text("padding"),
+                value: PropertyValue::Integer(2),
+            }],
+        ))
+        .expect("padded scroll owner");
+    let layout = engine.layout(LayoutViewport { columns: 20, rows: 4 }).expect("padded layout");
+
+    let shows = |id: u64| layout.placements.iter().any(|item| item.id == id && item.visible);
+    assert!(children.iter().any(|child| shows(child.node().get())), "a child shows in the padding");
+    assert_eq!(engine.visible_scroll_anchors(&layout), Some(&[][..]));
+}
+
+#[test]
 fn committed_visible_child_anchor_uses_surviving_child_after_clamp() {
     let (mut engine, root, children) = measured_scroll_engine();
     let removals = children
