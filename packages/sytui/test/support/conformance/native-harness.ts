@@ -24,7 +24,6 @@ export const DEFAULT_NATIVE_TEST_VIEWPORT = Object.freeze({ columns: 80, rows: 2
 export const DEFAULT_NATIVE_TEST_MAX_DRAIN = 128;
 export const DEFAULT_NATIVE_TEST_MAX_CAPTURE_BYTES = 4_194_304;
 export const MAX_NATIVE_TEST_INPUT_BYTES = 262_144;
-/** A bound for a worker that never answers; event-loop turns pass too quickly to count on. */
 
 export type NativeTestModifier = "shift" | "alt" | "ctrl" | "meta";
 
@@ -453,11 +452,18 @@ class NativeTestHarnessImpl implements NativeTestHarness {
   async flush(): Promise<NativeTestDrain> {
     ensureActive(this.session);
     let latest = this.drain();
-    return eventually(() => {
-      if (!this.hasPendingWork()) return latest;
-      latest = this.drain();
+    // A refused drain, such as one over the capture limit, ends the wait instead of being retried.
+    const settled = await eventually((): { readonly refused?: unknown } => {
+      if (!this.hasPendingWork()) return {};
+      try {
+        latest = this.drain();
+      } catch (refused: unknown) {
+        return { refused };
+      }
       throw nativeReadinessTimeout(this.session);
     });
+    if ("refused" in settled) throw settled.refused;
+    return latest;
   }
 
   async capture(): Promise<NativeTestCapture> {

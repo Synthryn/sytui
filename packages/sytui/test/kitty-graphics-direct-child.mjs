@@ -1,5 +1,6 @@
 import { createElement as h } from "react";
-import { run, Canvas, Chart, Image } from "@synthryn/sytui";
+import { Canvas, Chart, Image } from "@synthryn/sytui";
+import { runPainted } from "./support/run-painted.mjs";
 import { redBluePng } from "./support/kitty-png.mjs";
 
 // Graphics terminals show pixels; the cell route shows each cellFallback.
@@ -31,7 +32,6 @@ const screen = h(
   }),
 );
 
-const handle = run(screen);
-await handle.whenIdle();
+const handle = await runPainted(screen);
 process.stdout.write("\u001b]9;sytui-phase:ready\u0007");
 await handle.waitUntilExit();
