@@ -105,7 +105,7 @@ try {
 /**
  * Fill the terminal's output queue through an independent nonblocking descriptor. A terminal that
  * refuses a large write still takes a short control sequence, so `toTheByte` ends with single
- * bytes: nothing fits afterwards, and the terminal also stops taking input.
+ * bytes: nothing fits afterwards.
  */
 function fillTerminal(toTheByte = false) {
   const name = spawnSync("tty", {
