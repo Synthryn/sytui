@@ -192,3 +192,34 @@ jobs:
           else
             pnpm --dir web run deploy:dry-run
           fi
+
+  # The one check branch protection requires. Each tier skips on the branches it does not gate, so
+  # this names the tier the target branch needs and accepts a skip only from the others.
+  gate:
+    name: green gate
+    needs: [light, dev-pr-tests, node-compat, full, heavy, docs-site]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require the branch's tier and every job that ran
+        env:
+          TARGET: ${{ github.base_ref || github.ref_name }}
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+          LIGHT: ${{ needs.light.result }}
+          FULL: ${{ needs.full.result }}
+          HEAVY: ${{ needs.heavy.result }}
+        run: |
+          set -euo pipefail
+          for result in $RESULTS; do
+            case "$result" in
+              success | skipped) ;;
+              *) echo "a job ended with $result" >&2; exit 1 ;;
+            esac
+          done
+          case "$TARGET" in
+            dev) test "$LIGHT" = success ;;
+            staging) test "$FULL" = success ;;
+            master) test "$FULL" = success && test "$HEAVY" = success ;;
+            *) echo "no tier gates $TARGET" >&2; exit 1 ;;
+          esac
