@@ -5,20 +5,12 @@ import { join } from "node:path";
 import process from "node:process";
 import { test } from "node:test";
 import { createTerminalModel } from "../../../../showcase/test/terminal-model.mjs";
+import { until } from "../support/until.mjs";
 import { loadGuardedNodePty } from "./node-pty-test-helper.mjs";
 import { procStatState } from "./process-liveness.mjs";
 import { PTY_ROOT } from "./pty-constants.mjs";
 
 const nodePty = await loadGuardedNodePty();
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-async function until(check) {
-  for (let attempt = 0; attempt < 400; attempt += 1) {
-    if (check()) return true;
-    await wait(25);
-  }
-  return false;
-}
 
 function stopped(pid) {
   try {
@@ -46,7 +38,7 @@ for (const mode of ["full-screen", "split-footer"]) {
             ? "no job control"
             : false,
     },
-    async () => {
+    async (t) => {
       const size = { columns: 100, rows: 30 };
       const args = [join(PTY_ROOT, "suspend-key-app.mjs")];
       if (mode === "split-footer") args.push("--split-footer");
@@ -68,17 +60,21 @@ for (const mode of ["full-screen", "split-footer"]) {
       });
       const screen = () => model.snapshot().join("\n");
       try {
-        assert.ok(await until(() => screen().includes("presses 0")), screen());
+        await until(t.signal, () => screen().includes("presses 0"), screen);
         const pid = Number(/pid (\d+)/.exec(screen())[1]);
         terminal.write("z");
-        await until(() => exit !== null || stopped(pid));
+        await until(
+          t.signal,
+          () => exit !== null || stopped(pid),
+          () => `the app never stopped:\n${screen()}`,
+        );
         assert.equal(exit, null, `the app exited instead of stopping:\n${screen()}`);
-        assert.ok(stopped(pid), "the app never stopped");
         process.kill(pid, "SIGCONT");
         // The frame queued by the suspending key lands after the terminal is taken back.
-        assert.ok(
-          await until(() => exit !== null || screen().includes("presses 1")),
-          `the resumed app never repainted:\n${screen()}`,
+        await until(
+          t.signal,
+          () => exit !== null || screen().includes("presses 1"),
+          () => `the resumed app never repainted:\n${screen()}`,
         );
         assert.equal(exit, null, `the app exited on resume:\n${screen()}`);
         terminal.write("q");

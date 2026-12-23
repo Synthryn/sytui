@@ -202,16 +202,15 @@ def is_termination(status, child):
     )
 
 
-def wait_until(master, child, screen, output, predicate, description, timeout=6):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
+def wait_until(master, child, screen, output, predicate, description):
+    # No deadline of its own: the caller's process timeout bounds the run.
+    while True:
         pump(master, screen, output)
         if predicate():
             return
         status = child_exit_status(child)
         if status is not None:
             raise AssertionError(f"PTY app exited before {description}: {status}")
-    raise AssertionError(f"PTY timed out waiting for {description}; visible screen:\n{screen.text()}")
 
 
 def remember_sgr_input(value, label, written, started_ns, error=None):
@@ -244,7 +243,7 @@ def send(master, value, label=None):
         raise AssertionError("PTY input was not fully written")
 
 
-def wait_action(master, child, screen, output, trace_path, start, predicate, description, timeout=6):
+def wait_action(master, child, screen, output, trace_path, start, predicate, description):
     events = []
     observed = start
 
@@ -260,7 +259,7 @@ def wait_action(master, child, screen, output, trace_path, start, predicate, des
         return any(predicate(event) for event in events[start:])
 
     try:
-        wait_until(master, child, screen, output, matched, description, timeout)
+        wait_until(master, child, screen, output, matched, description)
     except AssertionError as error:
         raise AssertionError(f"{error}\nAction trace: {events}") from error
     return next(event for event in events[start:] if predicate(event))
@@ -303,9 +302,8 @@ def wait_event(master, child, screen, output, trace_path, start, kind):
     )
 
 
-def wait_for_process_exit(master, child, screen, output, trace_path, timeout=6):
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
+def wait_for_process_exit(master, child, screen, output, trace_path):
+    while True:
         pump(master, screen, output)
         status = os.waitid(os.P_PID, child, os.WEXITED | os.WNOHANG | os.WNOWAIT)
         if status is not None and status.si_pid == child:
@@ -316,7 +314,6 @@ def wait_for_process_exit(master, child, screen, output, trace_path, timeout=6):
             if restoration is None or restoration.get("equal") is not True:
                 raise AssertionError(f"terminal mode restoration failed: {restoration}")
             return status
-    raise AssertionError(f"PTY app did not exit; visible screen:\n{screen.text()}")
 
 
 def terminal_readiness(master, output):
@@ -788,11 +785,8 @@ def owner_cancellation_fixture(ready_path):
     child, master, signal_mask = fork_owned_pty(hold)
     try:
         signal.pthread_sigmask(signal.SIG_SETMASK, signal_mask)
-        deadline = time.monotonic() + 5
         ready = b""
         while not ready.startswith(b"ready"):
-            if time.monotonic() >= deadline:
-                raise TimeoutError("owner cancellation fixture child did not start")
             if select.select([master], [], [], 0.05)[0]:
                 ready += os.read(master, 64)
         Path(ready_path).write_text(str(child), encoding="utf-8")
@@ -820,9 +814,8 @@ def test_owner_cancellation():
         )
         child = None
         try:
-            deadline = time.monotonic() + 5
             while child is None:
-                if time.monotonic() >= deadline or owner.poll() is not None:
+                if owner.poll() is not None:
                     raise AssertionError("owner cancellation fixture did not publish its child")
                 try:
                     child = int(Path(ready_path).read_text(encoding="utf-8"))

@@ -127,11 +127,9 @@ async function runWithEof(command, arguments_, options) {
     stderr += chunk;
   });
   child.stdin.end();
-  const timeout = setTimeout(() => child.kill("SIGTERM"), 10_000);
   const result = await new Promise((_resolve, reject) => {
     child.on("error", reject);
     child.on("close", (code, signal) => {
-      clearTimeout(timeout);
       _resolve({ code, signal });
     });
   });
@@ -417,12 +415,12 @@ test(
         runWithEof(
           npmCommand,
           ["--offline", "--cache", cacheDirectory, "run", "start", "--silent"],
-          { cwd: destination },
+          { cwd: destination, signal: context.signal },
         ),
       );
       assert.match(stripTerminalBytes(started.stdout), /sytui \/ starter/u);
       await assertPackedNativeArtifactFailure(destination, process.execPath, "Node");
-      await assertPackedCounter(destination);
+      await assertPackedCounter(destination, context.signal);
       assert.equal(existsSync(join(destination, "dist", "app.js")), true);
       assert.equal(existsSync(join(destination, "dist", "main.js")), true);
     } finally {
@@ -431,7 +429,7 @@ test(
   },
 );
 
-async function assertPackedCounter(destination) {
+async function assertPackedCounter(destination, signal) {
   const script = join(destination, "counter.mjs");
   await writeFile(
     script,
@@ -462,11 +460,7 @@ const handle = run(createElement(Counter), {
   },
 });
 async function waitForText(text) {
-  for (let turn = 0; turn < 200; turn += 1) {
-    if (painted.includes(text)) return;
-    await setImmediate();
-  }
-  assert.fail("packed Counter did not paint " + text + ": " + painted);
+  while (!painted.includes(text)) await setImmediate();
 }
 try {
   await waitForText("count 0");
@@ -484,7 +478,7 @@ try {
   );
   await execFileAsync(process.execPath, [script], {
     cwd: destination,
-    timeout: 10_000,
+    signal,
     maxBuffer: 1_000_000,
   });
 }

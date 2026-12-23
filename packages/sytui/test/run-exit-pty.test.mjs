@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { ptySupport } from "./pty/node-pty-test-helper.mjs";
 import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-package-contract.mjs";
+import { until } from "./support/until.mjs";
 
 const TIMEOUT_MS = 20_000;
 const CHILD = fileURLToPath(new URL("./run-exit-pty-child.mjs", import.meta.url));
@@ -17,14 +18,6 @@ const testOptions = Object.freeze({
   timeout: TIMEOUT_MS + 5_000,
   skip,
 });
-
-async function until(condition, message) {
-  const deadline = Date.now() + TIMEOUT_MS;
-  while (!condition() && Date.now() <= deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
-  assert.ok(condition(), message());
-}
 
 test(
   "run() renders a tiny app and useApp().exit() ends it with the terminal restored",
@@ -60,6 +53,7 @@ test(
     });
     t.after(() => terminal.kill("SIGKILL"));
     await until(
+      t.signal,
       () => output.includes("SYTUI_PTY_TERMIOS_RESTORED:"),
       () => `the app never exited: ${JSON.stringify(output.slice(-400))}`,
     );
@@ -102,6 +96,7 @@ test("run() renders a 5,000-row list and exits cleanly", testOptions, async (t) 
   });
   t.after(() => terminal.kill("SIGKILL"));
   await until(
+    t.signal,
     () => exitCode !== undefined,
     () => `large list did not exit: ${JSON.stringify(output.slice(-400))}`,
   );
@@ -133,6 +128,7 @@ for (const [signal, status] of [
         TERM: "xterm-256color",
         SYTUI_TEST_RUN_NODE: process.execPath,
         SYTUI_TEST_RUN_CHILD: CHILD,
+        SYTUI_TEST_RUN_STAY: "1",
       },
       name: "xterm-256color",
     });
@@ -148,6 +144,7 @@ for (const [signal, status] of [
     });
     t.after(() => terminal.kill("SIGKILL"));
     await until(
+      t.signal,
       () => /SYTUI_TERMIOS:\w+/u.test(output),
       () => `the app never exited: ${JSON.stringify(output.slice(-400))}`,
     );

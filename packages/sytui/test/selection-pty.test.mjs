@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { ptySupport } from "./pty/node-pty-test-helper.mjs";
 import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-package-contract.mjs";
+import { until } from "./support/until.mjs";
 
 const CHILD = fileURLToPath(new URL("./selection-pty-child.mjs", import.meta.url));
 const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
@@ -13,15 +14,16 @@ const testOptions = Object.freeze({
   skip,
 });
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const WAIT_MS = 15_000;
 
-async function waitFor(session, predicate, describe) {
-  const deadline = Date.now() + WAIT_MS;
-  while (!predicate()) {
-    assert.equal(session.exited, null, `the app exited: ${session.output.slice(-300)}`);
-    assert.ok(Date.now() <= deadline, describe());
-    await sleep(10);
-  }
+async function waitFor(t, session, predicate, describe) {
+  await until(
+    t.signal,
+    () => {
+      assert.equal(session.exited, null, `the app exited: ${session.output.slice(-300)}`);
+      return predicate();
+    },
+    describe,
+  );
 }
 
 function sgrParameters(text) {
@@ -36,7 +38,7 @@ function sgrParameters(text) {
   return parameters;
 }
 
-test("a mouse text selection repaints through native-owned output", testOptions, async () => {
+test("a mouse text selection repaints through native-owned output", testOptions, async (t) => {
   assert.ok(nodePty, "node-pty is required");
   const terminal = nodePty.spawn(process.execPath, [CHILD], {
     cols: 40,
@@ -55,6 +57,7 @@ test("a mouse text selection repaints through native-owned output", testOptions,
   try {
     // The frame is painted cell by cell, then mouse reporting is enabled.
     await waitFor(
+      t,
       session,
       () => session.output.includes("\u001b[?1006h"),
       () => `the first frame was not written: ${JSON.stringify(session.output.slice(-300))}`,
@@ -68,6 +71,7 @@ test("a mouse text selection repaints through native-owned output", testOptions,
     terminal.write("\u001b[<0;16;1m");
     // The selected cells are repainted with the selection style (reverse video).
     await waitFor(
+      t,
       session,
       () => sgrParameters(session.output.slice(before)).includes("7"),
       () => `no selection repaint: ${JSON.stringify(session.output.slice(before, before + 400))}`,

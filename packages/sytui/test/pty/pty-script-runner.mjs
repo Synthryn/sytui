@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { join } from "node:path";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -10,7 +10,7 @@ import {
   expectAnsiVisibleText,
   ptyResizeCommand,
 } from "./pty-resize-sync.mjs";
-import { PTY_ROOT, DEMO, ANSI_CSI, FRAME_END, TIMEOUT_MS } from "./pty-constants.mjs";
+import { PTY_ROOT, DEMO, ANSI_CSI, FRAME_END } from "./pty-constants.mjs";
 
 export function countOccurrences(value, needle) {
   let count = 0;
@@ -23,24 +23,33 @@ export function countOccurrences(value, needle) {
   }
 }
 
-export function runWithExpect(scenario, resizePipe) {
-  const result = spawnSync("expect", ["-c", expectScript(scenario, resizePipe)], {
-    cwd: PTY_ROOT,
-    encoding: "utf8",
-    env: { ...process.env, COLORTERM: "", NO_COLOR: "", TERM: "xterm-256color" },
-    maxBuffer: 256 * 1024,
-    timeout: TIMEOUT_MS,
-    killSignal: "SIGKILL",
+export function runWithExpect(scenario, resizePipe, signal) {
+  return new Promise((resolve) => {
+    execFile(
+      "expect",
+      ["-c", expectScript(scenario, resizePipe)],
+      {
+        cwd: PTY_ROOT,
+        encoding: "utf8",
+        env: { ...process.env, COLORTERM: "", NO_COLOR: "", TERM: "xterm-256color" },
+        maxBuffer: 256 * 1024,
+        killSignal: "SIGKILL",
+        signal,
+      },
+      (error, stdout, stderr) => {
+        const exited = typeof error?.code === "number";
+        resolve({
+          error: exited ? undefined : (error ?? undefined),
+          status: exited ? error.code : 0,
+          stderr,
+          stdout,
+        });
+      },
+    );
   });
-  return {
-    error: result.error,
-    status: result.status,
-    stderr: result.stderr ?? "",
-    stdout: result.stdout ?? "",
-  };
 }
 
-export function runWithScript(scenario, scriptExecutable = "script", timeoutMs = TIMEOUT_MS) {
+export function runWithScript(scenario, scriptExecutable = "script", abort) {
   const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-pty-smoke-"));
   let resizePipe;
   let resizeWriter;
@@ -58,6 +67,8 @@ export function runWithScript(scenario, scriptExecutable = "script", timeoutMs =
         cwd: PTY_ROOT,
         env: { ...process.env, COLORTERM: "", NO_COLOR: "", TERM: "xterm-256color" },
         stdio: ["pipe", "pipe", "pipe"],
+        killSignal: "SIGKILL",
+        signal: abort,
       });
     } catch (error) {
       try {
@@ -74,7 +85,6 @@ export function runWithScript(scenario, scriptExecutable = "script", timeoutMs =
     let resizeError;
     const screen = createTerminalModel(80, 24);
     const settle = once((result) => {
-      clearTimeout(timeout);
       resizeWriter.destroy();
       rmSync(temporaryDirectory, { force: true, recursive: true });
       completePtyPromise(resolve, { ...result, stderr, stdout });
@@ -88,10 +98,6 @@ export function runWithScript(scenario, scriptExecutable = "script", timeoutMs =
         child.kill("SIGTERM");
       }
     };
-    const timeout = setTimeout(() => {
-      child.kill("SIGKILL");
-      settle({ error: new Error(`script PTY exceeded ${timeoutMs}ms`) });
-    }, timeoutMs);
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
     child.stdout.on("data", (chunk) => {
@@ -145,10 +151,6 @@ export function completePtyPromise(resolve, result) {
   resolve(result);
 }
 
-export function clearPtyTimers(timers) {
-  for (const timer of timers) clearTimeout(timer);
-}
-
 export function scriptArguments(scenario, resizePipe) {
   const command = ptyShellCommand(scenario.mode, resizePipe);
   if (process.platform === "linux") return ["-qefc", command, "/dev/null"];
@@ -170,7 +172,7 @@ export function expectScript(scenario, resizePipe) {
       ? [`exec stty rows ${rows} columns ${columns} < $spawn_tty`, "exec kill -WINCH $app_pid"]
       : [`exec sh -c ${tclWord(`printf '%s\\n' '${columns} ${rows}' > ${shellWord(resizePipe)}`)}`];
   return [
-    "set timeout 7",
+    "set timeout -1",
     "log_user 1",
     `spawn sh -c ${tclWord(appCommand)}`,
     "set spawn_tty $spawn_out(slave,name)",

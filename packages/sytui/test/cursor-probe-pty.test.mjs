@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import process from "node:process";
-import test from "node:test";
+import test, { afterEach } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { ptySupport } from "./pty/node-pty-test-helper.mjs";
@@ -20,6 +20,12 @@ const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.
 const testOptions = Object.freeze({
   timeout: TIMEOUT_MS + 5_000,
   skip,
+});
+// A test that hits its limit leaves its child running; nothing else would end it.
+const live = new Set();
+afterEach(() => {
+  for (const terminal of live) terminal.kill();
+  live.clear();
 });
 
 test(
@@ -94,8 +100,8 @@ test(
 );
 
 test("a real size change while the startup probes wait restarts them", testOptions, async () => {
-  const unchanged = await runChild({ answer: "held" });
-  const resized = await runChild({ answer: "held", resizeAfterMs: 300 });
+  const unchanged = await runChild({ answer: "silent" });
+  const resized = await runChild({ answer: "silent", resize: true });
   assert.ok(resized.probes.length > unchanged.probes.length, resized.summary());
   assert.deepEqual(resized.markerNames(), ["settled", "updated-a", "updated-b", "closed"]);
 });
@@ -158,12 +164,7 @@ for (const { route, environment } of [
  * `tracked-late` reports after 400 ms, `ignores-cup` reports home, `silent` stays quiet, and
  * `held` answers CPR and DA1 only after HELD_REPLY_MS.
  */
-async function runChild({
-  answer,
-  authority = "configured",
-  environment = {},
-  resizeAfterMs = null,
-}) {
+async function runChild({ answer, authority = "configured", environment = {}, resize = false }) {
   assert.ok(nodePty, "node-pty is required");
   // A multiplexer marker inherited from the developer's terminal turns the probes off.
   const {
@@ -191,9 +192,7 @@ async function runChild({
     },
     name: term,
   });
-  if (resizeAfterMs !== null) {
-    setTimeout(() => terminal.resize(COLUMNS + 10, ROWS + 2), resizeAfterMs);
-  }
+  live.add(terminal);
   const run = {
     output: "",
     probes: [],
@@ -264,6 +263,8 @@ async function runChild({
           challenge: { ...cursor },
           restored: null,
         });
+        // The second challenge is the one the host sends when it binds its route.
+        if (resize && run.probes.length === 2) terminal.resize(COLUMNS + 10, ROWS + 2);
         if (answer === "tracked" || answer === "tracked-da1") {
           terminal.write(`\u001b[${cursor.row};${cursor.column}R`);
         } else if (answer === "held") {
@@ -291,11 +292,7 @@ async function runChild({
     }
   };
 
-  await new Promise((resolve, reject) => {
-    const deadline = setTimeout(() => {
-      terminal.kill();
-      reject(new Error(`child did not close within ${TIMEOUT_MS}ms: ${run.summary()}`));
-    }, TIMEOUT_MS);
+  await new Promise((resolve) => {
     terminal.onData((chunk) => {
       run.firstByteAt ??= performance.now();
       run.output += chunk;
@@ -305,13 +302,11 @@ async function runChild({
       consume();
       scanMarkers();
       if (run.markers.some((marker) => marker.name === "closed")) {
-        clearTimeout(deadline);
         terminal.kill();
         resolve();
       }
     });
     terminal.onExit(() => {
-      clearTimeout(deadline);
       resolve();
     });
   });

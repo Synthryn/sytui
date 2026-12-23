@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { AsyncLocalStorage } from "node:async_hooks";
 import process from "node:process";
 import { createElement, useState } from "react";
 import { Button, Dialog, Heading, Modal, Text, run } from "@synthryn/sytui";
@@ -14,6 +15,8 @@ const initialListeners = process.stdin.listenerCount("data");
 
 let handle;
 let setState;
+// `onCommitted` runs before the frame is written, and `whenIdle` must be awaited from outside it.
+const outside = AsyncLocalStorage.snapshot();
 function Screen() {
   const [state, update] = useState({ open: false, cancelled: false });
   setState = update;
@@ -58,7 +61,7 @@ try {
       const name = pending;
       if (name === null) return;
       pending = null;
-      setTimeout(() => marker(name), 100);
+      outside(() => setImmediate(() => void handle.whenIdle().then(() => marker(name))));
     },
     advanced: {
       environment: {

@@ -24,6 +24,6 @@ const handle = run(
     h("text", { className: "text-accent" }, "OK"),
   ),
 );
-// `run()` starts asynchronously; give the first frames time to reach the terminal before the marker.
-setTimeout(() => process.stdout.write("\u001b]9;sytui-phase:ready\u0007"), 1500);
+await handle.whenIdle();
+process.stdout.write("\u001b]9;sytui-phase:ready\u0007");
 await handle.waitUntilExit();

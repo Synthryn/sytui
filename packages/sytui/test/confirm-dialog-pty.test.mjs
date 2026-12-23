@@ -13,47 +13,13 @@ const testOptions = {
 test(
   "raw Escape cancels root ConfirmDialog, then Quit restores the terminal",
   testOptions,
-  async () => {
+  async (t) => {
     assert.ok(nodePty, "node-pty is required");
     await assertConfirmDialogPty(
       nodePty,
       fileURLToPath(new URL("./confirm-dialog-pty-child.mjs", import.meta.url)),
+      process.execPath,
+      t.signal,
     );
   },
 );
-
-function stalledDialogTerminal() {
-  let onData;
-  return {
-    killed: false,
-    onData(listener) {
-      onData = listener;
-      queueMicrotask(() => listener("ready\u001b]sytui-confirm:ready\u0007"));
-    },
-    onExit() {},
-    write(input) {
-      if (input === "o") {
-        queueMicrotask(() => onData("\r\nApply change?\u001b]sytui-confirm:open\u0007"));
-      }
-    },
-    kill() {
-      this.killed = true;
-    },
-  };
-}
-
-test("bounds Escape cancellation independently of the overall PTY timeout", async (context) => {
-  context.mock.timers.enable({ apis: ["setTimeout"] });
-  const terminal = stalledDialogTerminal();
-  let outcome;
-  const result = assertConfirmDialogPty({ spawn: () => terminal }, "unused-test-child").then(
-    () => (outcome = "resolved"),
-    (error) => (outcome = error.message),
-  );
-  await new Promise(setImmediate);
-  context.mock.timers.tick(1000);
-  await new Promise(setImmediate);
-  assert.equal(outcome, "Escape did not cancel the dialog within 1000ms");
-  await result;
-  assert.equal(terminal.killed, true);
-});

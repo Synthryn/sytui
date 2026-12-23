@@ -143,7 +143,13 @@ async function main() {
         join(repositoryDirectory, "packages/sytui/test/confirm-dialog-pty-child.mjs"),
         dialogChild,
       );
-      await assertConfirmDialogPty(nodePty, dialogChild, runtime.command);
+      // This smoke is a script with no test timeout around it, so it keeps its own hang guard.
+      await assertConfirmDialogPty(
+        nodePty,
+        dialogChild,
+        runtime.command,
+        AbortSignal.timeout(12_000),
+      );
     }
 
     const probe = `

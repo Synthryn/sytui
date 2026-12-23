@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import process from "node:process";
-import test from "node:test";
+import test, { afterEach } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { ptySupport } from "./pty/node-pty-test-helper.mjs";
@@ -17,6 +17,12 @@ const testOptions = Object.freeze({
   timeout: TIMEOUT_MS + 5_000,
   skip,
 });
+// A test that hits its limit leaves its child running; nothing else would end it.
+const live = new Set();
+afterEach(() => {
+  for (const terminal of live) terminal.kill();
+  live.clear();
+});
 
 function runUntilReceipt(extraEnv = {}) {
   const terminal = nodePty.spawn(process.execPath, [CHILD], {
@@ -32,17 +38,13 @@ function runUntilReceipt(extraEnv = {}) {
     },
     name: "xterm-256color",
   });
-  return new Promise((resolve, reject) => {
+  live.add(terminal);
+  return new Promise((resolve) => {
     let text = "";
-    const deadline = setTimeout(() => {
-      terminal.kill();
-      reject(new Error(`no clipboard receipt: ${JSON.stringify(text.slice(-400))}`));
-    }, TIMEOUT_MS);
     terminal.onData((chunk) => {
       text += chunk;
       const start = text.indexOf(RECEIPT);
       if (start < 0 || text.indexOf("\u0007", start) < 0) return;
-      clearTimeout(deadline);
       terminal.kill();
       resolve(text);
     });

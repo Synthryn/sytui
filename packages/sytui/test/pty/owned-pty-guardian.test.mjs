@@ -9,6 +9,7 @@ import {
   createOwnedDirectory,
   removeOwnedDirectory,
 } from "../../../../scripts/release/owned-temporary-directory.mjs";
+import { until } from "../support/until.mjs";
 import { loadGuardedNodePty } from "./node-pty-test-helper.mjs";
 import { isAlive, procStatState } from "./process-liveness.mjs";
 import { POSIX_PLATFORMS } from "./python-owner.mjs";
@@ -43,16 +44,6 @@ function launch(script, options = {}) {
   return session;
 }
 
-async function until(predicate, label, timeoutMs = 8000) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    const value = predicate();
-    if (value) return value;
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
-  throw new Error(`timed out waiting for ${label}`);
-}
-
 const alive = isAlive;
 
 function pids(output) {
@@ -62,12 +53,20 @@ function pids(output) {
 
 const REPORT = "sleep 600 & echo APP:$$ CHILD:$!";
 
-void test("proxies bytes, size and the original exit status", { skip }, async () => {
+void test("proxies bytes, size and the original exit status", { skip }, async (t) => {
   const session = launch('stty size; read line; echo "got:$line"; exit 7', { cols: 100, rows: 30 });
-  await until(() => session.output.includes("30 100"), "initial window size");
+  await until(
+    t.signal,
+    () => session.output.includes("30 100"),
+    () => "timed out waiting for initial window size",
+  );
   session.terminal.resize(60, 20);
   session.terminal.write("hello\r");
-  await until(() => session.output.includes("got:hello"), "echoed input");
+  await until(
+    t.signal,
+    () => session.output.includes("got:hello"),
+    () => "timed out waiting for echoed input",
+  );
   const exit = await session.exited;
   assert.equal(exit.exitCode, 7);
 });
@@ -78,43 +77,71 @@ void test("mirrors a signal death of the app", { skip }, async () => {
   assert.equal(exit.signal, 15);
 });
 
-void test("terminate reaps the app group, including an ignored TERM", { skip }, async () => {
+void test("terminate reaps the app group, including an ignored TERM", { skip }, async (t) => {
   const session = launch(`trap '' TERM; ${REPORT}; while :; do sleep 1; done`);
-  const found = await until(() => pids(session.output), "app pids");
+  const found = await until(
+    t.signal,
+    () => pids(session.output),
+    () => "timed out waiting for app pids",
+  );
   assert.equal(await session.terminal.cleanup(), "ok");
   await session.exited;
   assert.equal(alive(found.app), false);
   assert.equal(alive(found.child), false);
 });
 
-void test("an exited leader does not leave a live same-group child", { skip }, async () => {
+void test("an exited leader does not leave a live same-group child", { skip }, async (t) => {
   const session = launch(REPORT);
-  const found = await until(() => pids(session.output), "app pids");
+  const found = await until(
+    t.signal,
+    () => pids(session.output),
+    () => "timed out waiting for app pids",
+  );
   await session.exited;
-  await until(() => !alive(found.child), "straggler cleanup");
+  await until(
+    t.signal,
+    () => !alive(found.child),
+    () => "timed out waiting for straggler cleanup",
+  );
 });
 
-void test("stop and continue go through the control socket", { skip }, async () => {
+void test("stop and continue go through the control socket", { skip }, async (t) => {
   // A session leader's group is orphaned, so the kernel drops a real SIGTSTP stop;
   // the app traps the delivered signals instead.
   const session = launch(
     `${REPORT}; trap 'echo GOT-TSTP' TSTP; trap 'echo GOT-CONT' CONT; while :; do wait; done`,
   );
   try {
-    await until(() => pids(session.output), "app pids");
+    await until(
+      t.signal,
+      () => pids(session.output),
+      () => "timed out waiting for app pids",
+    );
     assert.equal(await session.terminal.stopApp(), "ok");
-    await until(() => session.output.includes("GOT-TSTP"), "stop delivery");
+    await until(
+      t.signal,
+      () => session.output.includes("GOT-TSTP"),
+      () => "timed out waiting for stop delivery",
+    );
     assert.equal(await session.terminal.continueApp(), "ok");
-    await until(() => session.output.includes("GOT-CONT"), "continue delivery");
+    await until(
+      t.signal,
+      () => session.output.includes("GOT-CONT"),
+      () => "timed out waiting for continue delivery",
+    );
   } finally {
     await session.terminal.cleanup();
     await session.exited;
   }
 });
 
-void test("rejects malformed control commands and reports a gone guardian", { skip }, async () => {
+void test("rejects malformed control commands and reports a gone guardian", { skip }, async (t) => {
   const session = launch(`${REPORT}; wait`);
-  await until(() => pids(session.output), "app pids");
+  await until(
+    t.signal,
+    () => pids(session.output),
+    () => "timed out waiting for app pids",
+  );
   const reply = await new Promise((resolve, reject) => {
     const socket = createConnection(session.terminal.controlPath);
     let data = "";
@@ -130,7 +157,7 @@ void test("rejects malformed control commands and reports a gone guardian", { sk
   assert.equal(await session.terminal.stopApp(), "gone");
 });
 
-void test("killing the test process leaves no orphan app or guardian", { skip }, async () => {
+void test("killing the test process leaves no orphan app or guardian", { skip }, async (t) => {
   const victimSource = `
     import { loadGuardedNodePty } from ${JSON.stringify(HELPER_URL.href)};
     const nodePty = await loadGuardedNodePty();
@@ -152,12 +179,17 @@ void test("killing the test process leaves no orphan app or guardian", { skip },
     let report = "";
     victim.stdout.on("data", (chunk) => (report += chunk));
     const found = await until(
+      t.signal,
       () => /APP:(\d+) CHILD:(\d+).*GUARDIAN:(\d+)/u.exec(report),
-      "victim report",
+      () => "timed out waiting for victim report",
     );
     const [app, child, guardian] = [found[1], found[2], found[3]].map(Number);
     victim.kill("SIGKILL");
-    await until(() => !alive(app) && !alive(child) && !alive(guardian), "orphan cleanup");
+    await until(
+      t.signal,
+      () => !alive(app) && !alive(child) && !alive(guardian),
+      () => "timed out waiting for orphan cleanup",
+    );
   } finally {
     // A victim left alive keeps the test process from ever exiting.
     victim?.kill("SIGKILL");
