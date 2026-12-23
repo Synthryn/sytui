@@ -315,8 +315,10 @@ describe("native facade disposal", () => {
         disposeAction();
       };
       const fixture = appFixture("closed");
+      const source = directSource({ current: null });
+      await source.ready;
       const bridge = createNativeFacadeBridge({
-        ...directSource({ current: null }),
+        ...source,
         viewport: { columns: 80, rows: 24 },
         sessionFactory: () => session,
         nativeOutputOwnership: "native",

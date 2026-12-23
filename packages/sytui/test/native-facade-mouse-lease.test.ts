@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import {
   InputInteractionHost,
@@ -304,6 +304,9 @@ function sessionWithDeferredMouseRelease(
 }
 
 describe("native facade mouse mode lease", () => {
+  // Every app here shares one compiler. A cold build would mount the first test's tree late.
+  beforeAll(() => directSource({ current: null }).ready);
+
   it("rejects queued pre-ACK SGR and X10 while preserving mixed key and focus input", async () => {
     const acquired = Promise.withResolvers<void>();
     const acknowledge = Promise.withResolvers<void>();
