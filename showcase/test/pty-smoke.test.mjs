@@ -5,6 +5,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import {
+  ALT_ON,
   COLUMNS,
   drewImage,
   KITTY_ENV,
@@ -12,14 +13,12 @@ import {
   launch,
   ROWS,
   skip,
-  wait,
 } from "./pty-app.mjs";
 
 const { COMPONENT_DOCS, THEMES } = await import("sytui-showcase");
 const { componentThemeCss } = await import("@synthryn/sytui");
 
 const count = (text, part) => text.split(part).length - 1;
-const ALT_ON = "\u001b[?1049h";
 const ALT_OFF = "\u001b[?1049l";
 
 const sgr = (code, column, row, release = false) =>
@@ -148,7 +147,7 @@ const seedOr = (fallback) => Number(process.env.SYTUI_TEST_STORM_SEED ?? fallbac
 void describe("showcase terminal smoke", { concurrency: 3 }, () => {
   void test(
     "renders the docs, opens a page from the filter and exits cleanly",
-    { timeout: 60_000, skip },
+    { skip },
     async (t) => {
       const app = launch(t.signal);
       await app.until("SyTUI showcase");
@@ -169,7 +168,7 @@ void describe("showcase terminal smoke", { concurrency: 3 }, () => {
 
   void test(
     "stays up when a second mouse button goes down before the first is released",
-    { timeout: 60_000, skip },
+    { skip },
     async (t) => {
       // The cell route shows where the button is; the screen model cannot read the Kitty route.
       const plain = launch(t.signal);
@@ -204,27 +203,23 @@ void describe("showcase terminal smoke", { concurrency: 3 }, () => {
     },
   );
 
-  void test(
-    "the token editor exports the @theme block over OSC 52",
-    { timeout: 60_000, skip },
-    async (t) => {
-      const app = launch(t.signal);
-      await app.until("Actions");
-      await app.keys(["t", "o", "k", "e", "n", "\r"]);
-      await app.until("Pick a token and change its colour");
-      await app.scrollAndClick("Copy @theme");
-      await app.until("Copied the @theme block");
-      assert.ok(
-        app.output.includes(osc52(componentThemeCss(THEMES.dark))),
-        "Copy @theme emits the dark theme block",
-      );
-      assert.equal((await app.quit()).exitCode, 0);
-    },
-  );
+  void test("the token editor exports the @theme block over OSC 52", { skip }, async (t) => {
+    const app = launch(t.signal);
+    await app.until("Actions");
+    await app.keys(["t", "o", "k", "e", "n", "\r"]);
+    await app.until("Pick a token and change its colour");
+    await app.scrollAndClick("Copy @theme");
+    await app.until("Copied the @theme block");
+    assert.ok(
+      app.output.includes(osc52(componentThemeCss(THEMES.dark))),
+      "Copy @theme emits the dark theme block",
+    );
+    assert.equal((await app.quit()).exitCode, 0);
+  });
 
   void test(
     "the renderer switch restarts on the cell route and keeps the page",
-    { timeout: 60_000, skip },
+    { skip },
     async (t) => {
       const app = launch(t.signal);
       await app.until("Actions");
@@ -268,7 +263,7 @@ void describe("showcase terminal smoke", { concurrency: 3 }, () => {
   for (const { route, env, seed, responder, graphics } of STORMS) {
     void test(
       `survives a seeded storm of clicks, wheel, keys, typing and resizes on the ${route} route`,
-      { timeout: 90_000, skip },
+      { skip },
       async (t) => {
         const app = launch(t.signal, env, responder());
         // Sans text is pixels on the Kitty route, so the screen model has no words to wait for.
@@ -278,7 +273,11 @@ void describe("showcase terminal smoke", { concurrency: 3 }, () => {
           // an image is drawn, a click on the renderer switch restarts the app on cells and
           // the route is never proven in this run.
           await app.wrote(drewImage);
-        } else await app.until("Actions");
+        } else {
+          await app.until("Actions");
+          // Before the storm, which may switch the renderer itself.
+          assert.ok(!app.output.includes("\u001b_G"), "no Kitty image commands on the cell route");
+        }
         const ended = { event: null };
         app.terminal.onExit((event) => {
           ended.event = event;
@@ -296,7 +295,6 @@ void describe("showcase terminal smoke", { concurrency: 3 }, () => {
           null,
           "the app ended during the storm: " + app.output.slice(-2000),
         );
-        assert.equal(app.output.includes("\u001b_G"), graphics, "Kitty image commands on the wire");
         assert.equal((await app.quit()).exitCode, 0);
       },
     );
@@ -304,14 +302,14 @@ void describe("showcase terminal smoke", { concurrency: 3 }, () => {
 
   void test(
     "keeps its colours when the terminal is resized while it starts",
-    { timeout: 60_000, skip },
+    { skip },
     async (t) => {
       const app = launch(t.signal, { COLORTERM: "truecolor", NO_COLOR: "" });
       // The colour depth is settled as the first frame is drawn. A resize every millisecond,
       // each to a size not used just before, leaves the terminal changing right at that moment.
       for (let i = 0; !app.screen().includes("SyTUI showcase") && !t.signal.aborted; i += 1) {
         app.terminal.resize(COLUMNS + (i % 40), ROWS + (i % 10));
-        await wait(1);
+        await app.pace(1);
       }
       app.terminal.resize(COLUMNS, ROWS);
       await app.until("Actions");
@@ -323,24 +321,17 @@ void describe("showcase terminal smoke", { concurrency: 3 }, () => {
   );
 
   for (const signal of ["SIGTERM", "SIGHUP"]) {
-    void test(
-      `restores the terminal and ends on ${signal}`,
-      { timeout: 60_000, skip },
-      async (t) => {
-        const app = launch(t.signal);
-        await app.until("Actions");
-        const pid = appPid(app.terminal.pid);
-        const before = app.output.length;
-        // Sent to the app itself, so nothing but its own handler can end it.
-        process.kill(pid, signal);
-        await app.eventually(() => assert.ok(!alive(pid), `the app handles ${signal} and exits`));
-        await app.exited;
-        assert.ok(
-          app.output.slice(before).includes(ALT_OFF),
-          "it leaves the alternate screen first",
-        );
-      },
-    );
+    void test(`restores the terminal and ends on ${signal}`, { skip }, async (t) => {
+      const app = launch(t.signal);
+      await app.until("Actions");
+      const pid = appPid(app.terminal.pid);
+      const before = app.output.length;
+      // Sent to the app itself, so nothing but its own handler can end it.
+      process.kill(pid, signal);
+      await app.eventually(() => assert.ok(!alive(pid), `the app handles ${signal} and exits`));
+      await app.exited;
+      assert.ok(app.output.slice(before).includes(ALT_OFF), "it leaves the alternate screen first");
+    });
   }
 });
 
@@ -359,7 +350,7 @@ void describe("showcase terminal under a stalled reader", { concurrency: 1 }, ()
   for (const { route, env, responder, graphics } of ROUTES) {
     void test(
       `waits out a terminal that stops reading while frames pile up on the ${route} route`,
-      { timeout: 60_000, skip },
+      { skip },
       async (t) => {
         const app = launch(t.signal, env, responder());
         if (graphics) {
@@ -375,10 +366,12 @@ void describe("showcase terminal under a stalled reader", { concurrency: 1 }, ()
           for (let step = 0; step < 20; step += 1) {
             app.terminal.write(sgr(65, 50, 15).repeat(3));
             app.terminal.resize(COLUMNS + (step % 7), ROWS + (step % 5));
-            await wait(20);
+            await app.pace(20);
           }
           stallReader(1000);
-          await wait(50);
+          const before = app.output.length;
+          app.terminal.resize(COLUMNS + 10, ROWS + round);
+          await app.wrote((bytes) => bytes.length > before);
           assert.equal(
             ended.event,
             null,

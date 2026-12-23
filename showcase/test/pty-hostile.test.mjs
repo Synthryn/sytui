@@ -101,7 +101,7 @@ function exitReason(logFile) {
 for (const seed of [2, 3, 5]) {
   void test(
     `survives hostile terminal input on the kitty route (seed ${String(seed)})`,
-    { timeout: 90_000, skip },
+    { skip },
     async (t) => {
       const directory = createOwnedDirectory("sytui-hostile-");
       const logFile = join(directory, "app.jsonl");
@@ -140,7 +140,7 @@ for (const seed of [2, 3, 5]) {
 
 void test(
   "stays up when the mouse is pressed on a screen showing Unicode the runtime measures differently",
-  { timeout: 60_000, skip },
+  { skip },
   async (t) => {
     const app = launch(t.signal, KITTY_ENV, kittyTerminal());
     const ended = { event: null };

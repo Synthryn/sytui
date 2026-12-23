@@ -71,13 +71,13 @@ const REQUIRED_PACKAGE_RELEASE_SCRIPTS = Object.freeze({
     "metadata:check": "node --test test/package-metadata.test.mjs",
     test: "pnpm run test:unit && pnpm run test:pty",
     "test:unit":
-      "node ../../scripts/check/run-prepared-package-tests.mjs && vitest run --config vitest.config.ts && node --test scripts/native-provenance.test.mjs scripts/native-provenance-git-trust.test.mjs scripts/native-provenance-attestation.test.mjs scripts/pack-check.test.mjs test/host/native-import-cycle.test.mjs test/host/host-barrel.test.mjs test/native-provenance-drift.test.mjs test/public-contract-types.test.mjs test/public-import.test.mjs && node --test --test-concurrency=2 test/starter-import.test.mjs",
+      "node ../../scripts/check/run-prepared-package-tests.mjs && vitest run --config vitest.config.ts && node --test --test-timeout=300000 scripts/native-provenance.test.mjs scripts/native-provenance-git-trust.test.mjs scripts/native-provenance-attestation.test.mjs scripts/pack-check.test.mjs test/host/native-import-cycle.test.mjs test/host/host-barrel.test.mjs test/native-provenance-drift.test.mjs test/public-contract-types.test.mjs test/public-import.test.mjs && node --test --test-concurrency=2 --test-timeout=300000 test/starter-import.test.mjs",
     "test:pty":
       "pnpm run test:native-selection:pty && pnpm run test:terminal:pty && pnpm run test:lifecycle:pty && pnpm run test:pty-harness",
     "test:pty-harness":
-      "node --test --test-concurrency=1 test/pty/pty-smoke.test.mjs test/pty/owned-pty-guardian.test.mjs test/pty/feed-tail.test.mjs test/pty/suspend-key.test.mjs test/pty/feed-follow-resize.test.mjs",
+      "node --test --test-concurrency=1 --test-timeout=300000 test/pty/pty-smoke.test.mjs test/pty/owned-pty-guardian.test.mjs test/pty/feed-tail.test.mjs test/pty/suspend-key.test.mjs test/pty/feed-follow-resize.test.mjs",
     "test:lifecycle:pty":
-      "node --test --test-concurrency=1 test/cursor-probe-pty.test.mjs test/run-exit-pty.test.mjs test/native-mouse-restore-pty.test.mjs test/stalled-output-pty.test.mjs test/idle-caret-pty.test.mjs test/ssh-modes-pty.test.mjs test/modal-caret-repaint-pty.test.mjs test/native-split-footer-pty.test.mjs",
+      "node --test --test-concurrency=1 --test-timeout=300000 test/cursor-probe-pty.test.mjs test/run-exit-pty.test.mjs test/native-mouse-restore-pty.test.mjs test/stalled-output-pty.test.mjs test/idle-caret-pty.test.mjs test/ssh-modes-pty.test.mjs test/modal-caret-repaint-pty.test.mjs test/native-split-footer-pty.test.mjs",
     "pack:check": "pnpm run metadata:check && node scripts/pack-check.mjs",
   }),
 });
@@ -91,7 +91,7 @@ const REQUIRED_SHOWCASE_RELEASE_SCRIPTS = Object.freeze({
     "format:check": "oxfmt --check src test",
     test: "pnpm run build && pnpm run test:unit && pnpm run test:pty",
     "test:unit":
-      "vitest run --config vitest.config.ts && node --test test/packed-pipeline-adversarial.test.mjs test/packed-consumer-contract.test.mjs",
+      "vitest run --config vitest.config.ts && node --test --test-timeout=300000 test/packed-pipeline-adversarial.test.mjs test/packed-consumer-contract.test.mjs",
     "test:pty": "pnpm run pty",
   }),
 });

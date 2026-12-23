@@ -34,6 +34,8 @@ presence-only matchers and loops that pass on an empty collection. Allow a revie
 
 - Fix a timing-sensitive test with an injected clock or by polling for observable output. Do not
   skip or retry it.
+- `node --test --test-timeout` only stops a hung run: on Node 22 it limits a whole file, so its
+  value covers the largest file on a busy machine.
 - Clippy denies functions over 100 lines, tests included. Split them.
 - Public changes: run a packed-consumer check and the showcase (`pnpm run showcase`), which uses
   only the public package.
