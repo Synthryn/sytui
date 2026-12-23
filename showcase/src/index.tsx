@@ -543,7 +543,8 @@ export async function runShowcase(
         />,
         { tailwind: { theme: componentThemeCss() } },
       ).waitUntilExit();
-      if (restart === undefined) return receipt;
+      // Ctrl+C read while the session was closing for the restart still means quit.
+      if (restart === undefined || receipt.signal !== null) return receipt;
       current = {
         renderer: restart.renderer,
         initialSlug: restart.state.slug,
