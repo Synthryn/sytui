@@ -1,3 +1,4 @@
+import { setImmediate } from "node:timers/promises";
 import { describe, expect, it } from "vitest";
 import { type CommandInvocation } from "../../src/core/interaction-shared.ts";
 import { type InputMouseEvent } from "../../src/host/index.ts";
@@ -87,30 +88,35 @@ describe("SyTUI input interaction host", () => {
     expect(started).toBe(false);
   });
 
-  it("awaits async text and paste handlers before completing dispatch", async () => {
-    const calls: string[] = [];
-    const { host } = hostFixture({
-      onTextAsync: async (value) => {
-        await Promise.resolve();
-        calls.push(`text:${value}`);
-      },
-      onPasteAsync: async (value) => {
-        await Promise.resolve();
-        calls.push(`paste:${value}`);
-      },
-    });
-    const text = { type: "text" as const, text: "typed", routeGeneration: "0" };
-    const paste = { type: "paste" as const, text: "pasted", routeGeneration: "0" };
-    await expect(host.dispatchAsync(text)).resolves.toMatchObject({
-      ok: true,
-      value: { route: "text", handled: true },
-    });
-    await expect(host.dispatchAsync(paste)).resolves.toMatchObject({
-      ok: true,
-      value: { route: "paste", handled: true },
-    });
-    expect(calls).toEqual(["text:typed", "paste:pasted"]);
-  });
+  it.each(["text", "paste"] as const)(
+    "awaits the async %s handler before completing dispatch",
+    async (type) => {
+      const entered = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      const calls: string[] = [];
+      const held = async (value: string) => {
+        entered.resolve();
+        await release.promise;
+        calls.push(value);
+      };
+      const { host } = hostFixture({ onTextAsync: held, onPasteAsync: held });
+      let settled = false;
+      const dispatched = host
+        .dispatchAsync({ type, text: "typed", routeGeneration: "0" })
+        .finally(() => {
+          settled = true;
+        });
+      await entered.promise;
+      await setImmediate();
+      expect(settled).toBe(false);
+      release.resolve();
+      await expect(dispatched).resolves.toMatchObject({
+        ok: true,
+        value: { route: type, handled: true },
+      });
+      expect(calls).toEqual(["typed"]);
+    },
+  );
 
   it("returns sanitized failures from rejected async handlers", async () => {
     const { focus, host } = hostFixture({
