@@ -47,7 +47,8 @@ function launch(script, options = {}) {
 const alive = isAlive;
 
 function pids(output) {
-  const match = /APP:(\d+) CHILD:(\d+)/u.exec(output);
+  // The line end proves the last number arrived whole.
+  const match = /APP:(\d+) CHILD:(\d+)\r?\n/u.exec(output);
   return match === null ? null : { app: Number(match[1]), child: Number(match[2]) };
 }
 
@@ -108,8 +109,9 @@ void test("an exited leader does not leave a live same-group child", { skip }, a
 void test("stop and continue go through the control socket", { skip }, async (t) => {
   // A session leader's group is orphaned, so the kernel drops a real SIGTSTP stop;
   // the app traps the delivered signals instead.
+  // The traps go first: the report tells the test it may send the signals.
   const session = launch(
-    `${REPORT}; trap 'echo GOT-TSTP' TSTP; trap 'echo GOT-CONT' CONT; while :; do wait; done`,
+    `trap 'echo GOT-TSTP' TSTP; trap 'echo GOT-CONT' CONT; ${REPORT}; while :; do wait; done`,
   );
   try {
     await until(
@@ -162,8 +164,13 @@ void test("killing the test process leaves no orphan app or guardian", { skip },
     import { loadGuardedNodePty } from ${JSON.stringify(HELPER_URL.href)};
     const nodePty = await loadGuardedNodePty();
     const terminal = nodePty.spawn("sh", ["-c", ${JSON.stringify(`${REPORT}; wait`)}], { cols: 80, rows: 24 });
+    let seen = "";
     terminal.onData((chunk) => {
-      if (/APP:\\d+ CHILD:\\d+/u.test(chunk)) process.stdout.write(chunk.replace(/\\r?\\n/gu, " ") + " GUARDIAN:" + terminal.pid + "\\n");
+      seen += chunk;
+      const report = /APP:\\d+ CHILD:\\d+(?=\\r?\\n)/u.exec(seen);
+      if (report === null) return;
+      seen = "";
+      process.stdout.write(report[0] + " GUARDIAN:" + terminal.pid + "\\n");
     });
     setInterval(() => {}, 1000);
   `;
@@ -180,7 +187,7 @@ void test("killing the test process leaves no orphan app or guardian", { skip },
     victim.stdout.on("data", (chunk) => (report += chunk));
     const found = await until(
       t.signal,
-      () => /APP:(\d+) CHILD:(\d+).*GUARDIAN:(\d+)/u.exec(report),
+      () => /APP:(\d+) CHILD:(\d+) GUARDIAN:(\d+)\n/u.exec(report),
       () => "timed out waiting for victim report",
     );
     const [app, child, guardian] = [found[1], found[2], found[3]].map(Number);

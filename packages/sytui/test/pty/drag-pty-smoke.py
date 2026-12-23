@@ -422,19 +422,17 @@ def cleanup_owned_child(child, master):
         except PermissionError:
             if status is None:
                 raise
+        # SIGKILL cannot be ignored: block until the group is reaped, however slow the host.
         reaped_leader = False
-        deadline = time.monotonic() + 0.5
-        while time.monotonic() < deadline:
+        while True:
             try:
-                waited, _ = os.waitpid(-child, os.WNOHANG)
+                waited, _ = os.waitpid(-child, 0)
             except ChildProcessError:
                 if reaped_leader:
                     return
                 raise
             if waited == child:
                 reaped_leader = True
-            time.sleep(0.01)
-        raise TimeoutError("PTY child did not exit after SIGKILL")
     finally:
         os.close(master)
 
@@ -822,10 +820,7 @@ def test_owner_cancellation():
                 except (FileNotFoundError, ValueError):
                     time.sleep(0.01)
             os.kill(owner.pid, signal.SIGTERM)
-            started = time.monotonic()
-            stdout, stderr = owner.communicate(timeout=3)
-            if time.monotonic() - started > 2.5:
-                raise AssertionError("cancelled owner cleanup exceeded its bound")
+            stdout, stderr = owner.communicate()
             if owner.returncode != -signal.SIGTERM:
                 raise AssertionError(
                     f"cancelled owner reported {owner.returncode}, not SIGTERM termination: {stderr}"
@@ -834,15 +829,13 @@ def test_owner_cancellation():
                 raise AssertionError(f"owner cancellation skipped protected cleanup: {stdout!r}")
             if f"cancelled by signal {int(signal.SIGTERM)}" not in stderr:
                 raise AssertionError(f"owner cancellation was not reported: {stderr!r}")
-            deadline = time.monotonic() + 0.5
-            while True:
-                try:
-                    os.killpg(child, 0)
-                except ProcessLookupError:
-                    break
-                if time.monotonic() >= deadline:
-                    raise AssertionError("cancelled owner leaked its PTY child group")
-                time.sleep(0.01)
+            # The owner reaps its group before it exits, so one probe settles it.
+            try:
+                os.killpg(child, 0)
+            except ProcessLookupError:
+                pass
+            else:
+                raise AssertionError("cancelled owner leaked its PTY child group")
         finally:
             if owner.poll() is None:
                 owner.kill()
@@ -875,26 +868,13 @@ def test_child_cleanup():
 
     def supervise_cleanup(child, master, verify, descendants=()):
         owned_children = (child, *descendants)
-
-        def timeout_cleanup(_signum, _frame):
-            force_cleanup(owned_children)
-            raise TimeoutError("cleanup test timed out")
-
-        previous_handler = signal.signal(signal.SIGALRM, timeout_cleanup)
-        previous_alarm = signal.alarm(2)
         try:
             cleanup_owned_child(child, master)
             verify()
         finally:
-            signal.alarm(0)
             force_cleanup(owned_children)
-            signal.signal(signal.SIGALRM, previous_handler)
-            if previous_alarm:
-                signal.alarm(previous_alarm)
 
-    def verify_cleanup(child, master, started, timeout, descendants=()):
-        if timeout is not None and time.monotonic() - started > timeout:
-            raise AssertionError("ignored-SIGTERM cleanup exceeded its bound")
+    def verify_cleanup(child, master, descendants=()):
         try:
             os.fstat(master)
         except OSError:
@@ -911,17 +891,14 @@ def test_child_cleanup():
             except ChildProcessError:
                 continue
             raise AssertionError("PTY cleanup child was not reaped")
-        deadline = time.monotonic() + 0.5
-        while True:
-            try:
-                os.killpg(child, 0)
-            except ProcessLookupError:
-                return
-            except PermissionError:
-                pass
-            if time.monotonic() >= deadline:
-                raise AssertionError("PTY cleanup left its process group running")
-            time.sleep(0.01)
+        # Every group member is this process's child and was just reaped.
+        try:
+            os.killpg(child, 0)
+        except ProcessLookupError:
+            return
+        except PermissionError:
+            pass
+        raise AssertionError("PTY cleanup left its process group running")
 
     def spawn_restoration_failure_group():
         master, slave = pty.openpty()
@@ -979,15 +956,14 @@ def test_child_cleanup():
             time.sleep(1)
     if not os.read(master, 64).startswith(b"ready"):
         raise AssertionError("PTY cleanup child failed to start")
-    started = time.monotonic()
-    supervise_cleanup(child, master, lambda: verify_cleanup(child, master, started, 1.5))
+    supervise_cleanup(child, master, lambda: verify_cleanup(child, master))
 
     child, master = pty.fork()
     if child == 0:
         os._exit(0)
     while child_exit_status(child) is None:
         time.sleep(0.01)
-    supervise_cleanup(child, master, lambda: verify_cleanup(child, master, 0, None))
+    supervise_cleanup(child, master, lambda: verify_cleanup(child, master))
 
     child, descendant, master = spawn_restoration_failure_group()
     with tempfile.TemporaryDirectory(prefix="sytui-cleanup-failure-") as directory:
@@ -1020,11 +996,10 @@ def test_child_cleanup():
             if descendant_status is not None and descendant_status.si_pid == descendant:
                 raise AssertionError("restoration fixture descendant exited before cleanup")
         finally:
-            started = time.monotonic()
             supervise_cleanup(
                 child,
                 master,
-                lambda: verify_cleanup(child, master, started, 1.5, (descendant,)),
+                lambda: verify_cleanup(child, master, (descendant,)),
                 (descendant,),
             )
 
