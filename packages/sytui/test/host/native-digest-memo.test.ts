@@ -8,8 +8,10 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
+import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Worker } from "node:worker_threads";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   digestIdentity,
@@ -25,6 +27,17 @@ import {
   prefetchArtifactDigest,
 } from "../../src/host/native-digest-prefetch.js";
 
+const STAMP = new Date(1_000_000_000_000);
+
+/** Same length and mtime as before: only the ctime can tell, so rewrite until its clock moved. */
+function swapKeepingStat(path: string): void {
+  const { ctimeNs } = statSync(path, { bigint: true });
+  do {
+    writeFileSync(path, "swapped"); // same length as "genuine"
+    utimesSync(path, STAMP, STAMP);
+  } while (statSync(path, { bigint: true }).ctimeNs === ctimeNs);
+}
+
 describe("verified digest memo", () => {
   let root = "";
   let artifact = "";
@@ -36,6 +49,7 @@ describe("verified digest memo", () => {
     artifact = join(root, "artifact.node");
     memoFile = join(root, "cache", "digests.json");
     writeFileSync(artifact, "genuine");
+    utimesSync(artifact, STAMP, STAMP);
   });
 
   afterEach(() => {
@@ -66,17 +80,13 @@ describe("verified digest memo", () => {
     withDigestMemo(memoFile, () => verify("genuine"));
     expect(remembered()).toBe(false); // no memo is active outside a load
     expect(withDigestMemo(memoFile, remembered)).toBe(true);
-    const before = statSync(artifact);
-    writeFileSync(artifact, "swapped"); // same length as "genuine"
-    utimesSync(artifact, before.atime, before.mtime);
+    swapKeepingStat(artifact);
     expect(withDigestMemo(memoFile, remembered)).toBe(false);
   });
 
   it("hashes a file that changed in place even when size and mtime are restored", () => {
     withDigestMemo(memoFile, () => verify("genuine"));
-    const before = statSync(artifact);
-    writeFileSync(artifact, "swapped"); // same length as "genuine"
-    utimesSync(artifact, before.atime, before.mtime);
+    swapKeepingStat(artifact);
     expect(withDigestMemo(memoFile, () => verify("swapped"))).toBe(
       sha256Hex(Buffer.from("swapped")),
     );
@@ -112,7 +122,7 @@ describe("verified digest memo", () => {
     );
   });
 
-  it("stops the background hash of a file the memo vouches for, and keeps it for others", () => {
+  it("stops the background hash of a file the memo vouches for, and keeps it for others", async () => {
     rememberDigestsIn(memoFile);
     withDigestMemo(undefined, () => verify("genuine"));
     prefetchArtifactDigest(artifact);
@@ -120,7 +130,11 @@ describe("verified digest memo", () => {
     expect(claimPrefetchedDigest(artifact)).toBeUndefined();
     const other = join(root, "other.node");
     writeFileSync(other, "other");
+    const spawned = new Promise<Worker>((resolve) => process.once("worker", resolve));
     prefetchArtifactDigest(other);
+    const worker = await spawned;
+    worker.ref();
+    await once(worker, "exit");
     rememberDigestsIn(memoFile);
     expect(claimPrefetchedDigest(other)).toBe(sha256Hex(Buffer.from("other")));
   });
