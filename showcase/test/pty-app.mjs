@@ -68,7 +68,16 @@ export function launch(
       resolve(event);
     }),
   );
-  signal.addEventListener("abort", () => terminal.kill(), { once: true });
+  // `node:test` reports a timed-out test before a wait here could throw, so say what was missing.
+  let missing = "nothing";
+  signal.addEventListener(
+    "abort",
+    () => {
+      process.stderr.write(`timed out, still waiting: ${missing}\n`);
+      terminal.kill();
+    },
+    { once: true },
+  );
   const snapshot = () => {
     replayPending();
     return model.snapshot();
@@ -83,6 +92,7 @@ export function launch(
         return check();
       } catch (error) {
         if (over) throw error;
+        missing = String(error);
       }
       await wait(25);
     }
@@ -155,6 +165,7 @@ export function launch(
     clickShown(text);
   };
   const quit = async () => {
+    missing = `the app to end after Ctrl+C: ${output.slice(-400)}`;
     terminal.write("\u0003");
     return exited;
   };
