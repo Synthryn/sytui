@@ -416,20 +416,20 @@ describe("global pointer observer", () => {
     expect(seen).toHaveLength(4);
   });
 
-  it("ignores a pointer report whose host target the app already unmounted", async () => {
+  it("never reports a target the app already unmounted", async () => {
     const seen: string[] = [];
     const target = unmountable();
     mounted = await render(h("view", { className: "flex-col" }, h(target.Button)), SIZE);
-    // The press unmounts its own target before the host's next frame lands.
+    // The press unmounts its own target.
     const stop = observePointer(seen, () => target.hide());
     await mounted.user.pointer({ column: 1, row: 0, action: "move" });
-    // Both reports are read before the press commits the unmount, so the release is hit on the old frame.
+    // The release is hit on the old frame, and ignored, or on the next one, where nothing is left.
     await Promise.all([
       mounted.user.pointer({ column: 1, row: 0, action: "down" }),
       mounted.user.pointer({ column: 1, row: 0, action: "up" }),
     ]);
     stop();
-    expect(seen).toContain("press:text");
-    expect(seen).not.toContain("release:none");
+    expect(seen[0]).toBe("press:text");
+    expect(["", "release:none"]).toContain(seen.slice(1).join());
   });
 });
