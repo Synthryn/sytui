@@ -440,7 +440,7 @@ pub(super) fn committed_scroll_anchors(
             if owner.scroll_axes.rows
                 && let Some(anchor) = visible_child_anchor(
                     node,
-                    owner.content_rect.y,
+                    owner.content_rect,
                     node.children.iter().filter_map(|child| {
                         if !child.is_in_flow() {
                             return None;
@@ -461,7 +461,7 @@ pub(super) fn committed_scroll_anchors(
 
 fn visible_child_anchor<'a>(
     owner: &LayoutNode,
-    viewport_top: i32,
+    viewport: LayoutRect,
     children: impl Iterator<Item = (&'a LayoutNode, LayoutPlacement)>,
 ) -> Option<LayoutVisibleChildAnchor> {
     children
@@ -476,7 +476,7 @@ fn visible_child_anchor<'a>(
             {
                 return None;
             }
-            let screen_top = i64::from(placement.rect.y).checked_sub(i64::from(viewport_top))?;
+            let screen_top = i64::from(placement.rect.y).checked_sub(i64::from(viewport.y))?;
             let visible_bottom = screen_top.checked_add(i64::from(placement.rect.height))?;
             let (priority, distance) = if screen_top <= 0 && visible_bottom > 0 {
                 (0, screen_top.saturating_abs())
@@ -490,6 +490,10 @@ fn visible_child_anchor<'a>(
             } else {
                 (0, u32::try_from(screen_top).ok()?)
             };
+            // A child can show in the owner's padding alone, below the rows that scroll.
+            if viewport_row >= viewport.height {
+                return None;
+            }
             Some((
                 priority,
                 distance,
