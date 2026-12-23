@@ -1,3 +1,4 @@
+import process from "node:process";
 import { setTimeout as pause } from "node:timers/promises";
 
 /**
@@ -6,10 +7,17 @@ import { setTimeout as pause } from "node:timers/promises";
  * private deadline would.
  */
 export async function until(signal, condition, describe = () => "the condition never held") {
-  let value;
-  while (!(value = condition())) {
-    if (signal.aborted) throw new Error(describe());
-    await pause(10);
+  // `node:test` reports a timed-out test before this could throw, so say here what was missing.
+  const report = () => process.stderr.write(`${describe()}\n`);
+  signal.addEventListener("abort", report, { once: true });
+  try {
+    let value;
+    while (!(value = condition())) {
+      if (signal.aborted) throw new Error(describe());
+      await pause(10);
+    }
+    return value;
+  } finally {
+    signal.removeEventListener("abort", report);
   }
-  return value;
 }

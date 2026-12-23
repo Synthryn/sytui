@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { createConnection } from "node:net";
+import { join } from "node:path";
 import process from "node:process";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -70,6 +72,52 @@ void test("proxies bytes, size and the original exit status", { skip }, async (t
   );
   const exit = await session.exited;
   assert.equal(exit.exitCode, 7);
+});
+
+void test("passes a key on while its reader has stopped draining", { skip }, async (t) => {
+  const directory = createOwnedDirectory("sytui-guardian-stall-");
+  const [full, key] = [join(directory, "full"), join(directory, "key")];
+  // Nothing fits for 300 ms in a row: both terminals are full and the guardian holds the rest.
+  const app = `
+    const fs = require("node:fs");
+    const { O_WRONLY, O_NONBLOCK, O_NOCTTY } = fs.constants;
+    const terminal = fs.openSync("/dev/tty", O_WRONLY | O_NONBLOCK | O_NOCTTY);
+    for (let taken = Date.now(); Date.now() - taken < 300; ) {
+      try {
+        fs.writeSync(terminal, "x".repeat(4096));
+        taken = Date.now();
+      } catch (error) {
+        if (error.code !== "EAGAIN") throw error;
+      }
+    }
+    fs.writeFileSync(${JSON.stringify(full)}, "");
+    process.stdin.once("data", (data) => {
+      fs.writeFileSync(${JSON.stringify(key)}, data);
+      process.exit(0);
+    });
+  `;
+  const session = launch('stty raw -echo; exec "$NODE" -e "$APP"', {
+    env: { ...process.env, NODE: process.execPath, APP: app },
+  });
+  try {
+    session.terminal.pause();
+    await until(
+      t.signal,
+      () => existsSync(full),
+      () => "the terminal never filled",
+    );
+    session.terminal.write("k");
+    await until(
+      t.signal,
+      () => existsSync(key) && readFileSync(key, "utf8") === "k",
+      () => "the key never reached the app",
+    );
+  } finally {
+    session.terminal.resume();
+    await session.terminal.cleanup();
+    await session.exited;
+    removeOwnedDirectory(directory);
+  }
 });
 
 void test("mirrors a signal death of the app", { skip }, async () => {

@@ -110,18 +110,28 @@ def handle_command(connection, child, terminate_acks):
 
 
 def proxy(child, master, listener, winch):
-    """Pump bytes and control until the app leader exits or a terminate arrives."""
+    """Pump bytes and control until the app leader exits or a terminate arrives.
+
+    Output the outer reader is not taking waits here, and the app's terminal fills behind it.
+    Input, sizes and commands keep flowing meanwhile, as they do on a terminal of its own.
+    """
     pending_input = bytearray()
+    pending_output = b""
     terminate_acks = []
     connections = []
     os.set_blocking(master, False)
+    os.set_blocking(1, False)
     master_open = True
     while owner.child_exit_status(child) is None and not terminate_acks:
         if winch[0]:
             winch[0] = False
             copy_window_size(0, master)
-        readers = [0, listener, *connections, *([master] if master_open else [])]
-        writers = [master] if pending_input and master_open else []
+        readers = [0, listener, *connections]
+        if master_open and not pending_output:
+            readers.append(master)
+        writers = [1] if pending_output else []
+        if pending_input and master_open:
+            writers.append(master)
         ready_read, ready_write, _ = select.select(readers, writers, [], 0.05)
         for source in ready_read:
             if source == 0:
@@ -141,10 +151,8 @@ def proxy(child, master, listener, winch):
                     if error.errno != errno.EIO:
                         raise
                     data = b""
-                if data:
-                    write_all(1, data)
-                else:
-                    master_open = False
+                pending_output = data
+                master_open = bool(data)
             elif source is listener:
                 connection, _ = listener.accept()
                 connection.setblocking(True)
@@ -157,6 +165,13 @@ def proxy(child, master, listener, winch):
                 del pending_input[: os.write(master, pending_input)]
             except BlockingIOError:
                 pass
+        if 1 in ready_write:
+            try:
+                pending_output = pending_output[os.write(1, pending_output) :]
+            except BlockingIOError:
+                pass
+    os.set_blocking(1, True)
+    write_all(1, pending_output)
     drain(master, master_open)
     for connection in connections:
         connection.close()
