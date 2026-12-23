@@ -472,7 +472,7 @@ describe("SyTUI interaction kernel", () => {
         keyboardRoutes: [{ keys: [stroke("k", ["control"]), stroke("p")] }],
       }).ok,
     ).toBe(true);
-    const composites = new CompositeKeyRouter();
+    const composites = new CompositeKeyRouter({ now: () => 0 });
     expect(
       composites.register({
         id: "leader.palette",
