@@ -70,7 +70,7 @@ fn first_task_spawn_failure_keeps_ineffectively_killed_process_owned() {
     let process =
         FakeProcess::waiting_without_release(ChildPtyExit { code: None, signal: Some(9) }, true);
     let spawner = WouldBlockSpawner { process: process.clone() };
-    let error = spawn_with_injected_task_failure(options, spawner, 1, &process);
+    let error = spawn_with_injected_task_failure(options, spawner, 1);
     assert_eq!(error, ChildPtyError::Cleanup("waiter-task"));
     assert_eq!(process.kill_count(), 1);
     assert!(!process.reaped());
@@ -86,7 +86,7 @@ fn second_task_spawn_failure_bounds_cleanup_without_dropping_the_waiter() {
     let process =
         FakeProcess::waiting_without_release(ChildPtyExit { code: None, signal: Some(9) }, true);
     let spawner = WouldBlockSpawner { process: process.clone() };
-    let error = spawn_with_injected_task_failure(options, spawner, 2, &process);
+    let error = spawn_with_injected_task_failure(options, spawner, 2);
     assert_eq!(error, ChildPtyError::Cleanup("reader-task"));
     assert_eq!(process.kill_count(), 1);
     assert!(!process.reaped());
@@ -213,12 +213,13 @@ fn concurrent_construction_does_not_wait_on_a_slow_spawner() {
         )]
         let _ = second_sender.send(result);
     });
-    let second_result = second_receiver
-        .recv_timeout(Duration::from_millis(250))
-        .expect("a slow spawner must not block another construction");
+    // The first construction stays blocked until the release below, so this returns only if it
+    // does not wait on it.
+    let second_result =
+        second_receiver.recv().expect("a slow spawner must not block another construction");
     second_result.unwrap();
     release.wait();
-    first_receiver.recv_timeout(Duration::from_secs(1)).expect("slow construction result").unwrap();
+    first_receiver.recv().expect("slow construction result").unwrap();
     first.join().expect("slow construction thread");
     second.join().expect("concurrent construction thread");
 }

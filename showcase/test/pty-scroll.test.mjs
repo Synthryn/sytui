@@ -6,7 +6,7 @@ import {
   createRgbaDecoder,
   replayGraphics,
 } from "../../packages/sytui/test/support/kitty-model.mjs";
-import { KITTY_ENV, kittyTerminal, launch, skip, wait } from "./pty-app.mjs";
+import { KITTY_ENV, kittyTerminal, launch, skip } from "./pty-app.mjs";
 
 /** The `i=…,p=…` pairs of every image command of one action in `bytes`. */
 function placements(bytes, action) {
@@ -26,8 +26,8 @@ function placements(bytes, action) {
 void test(
   "a wheel step moves the images that stay on screen instead of deleting and placing them anew",
   { timeout: 30_000, skip },
-  async () => {
-    const app = launch(KITTY_ENV, kittyTerminal());
+  async (t) => {
+    const app = launch(t.signal, KITTY_ENV, kittyTerminal());
     try {
       // Quiet alone proves nothing here: a loaded machine pauses between the probe replies and the first page.
       await app.wrote((bytes) => new Set(placements(bytes, "p")).size >= 10);
@@ -70,9 +70,10 @@ const wheel = (button, reverseEvery) =>
 void test(
   "a trackpad fling on a 169x54 terminal with 17x37 px cells never jumps back to the top, across a page switch",
   { timeout: 120_000, skip },
-  async () => {
+  async (t) => {
     const size = { columns: 169, rows: 54 };
     const app = launch(
+      t.signal,
       KITTY_ENV,
       createProbeResponder({
         cols: size.columns,
@@ -145,10 +146,9 @@ void test(
         return current;
       };
       // The spinner on this page keeps the output from ever going quiet.
-      for (let tries = 0; page() === "" && tries < 400; tries += 1) await wait(25);
+      await app.eventually(() => assert.notEqual(page(), "", "no page images on the first screen"));
       await app.stable(page);
       const top = page();
-      assert.notEqual(top, "", "no page images on the first screen");
       let left = false;
       let returned = 0;
       const watch = () => {
@@ -159,12 +159,11 @@ void test(
       await fling(wheel(65, 40), watch);
       // A loaded machine can still be reading the fling long after the last report is sent, and
       // its frames then arrive late: wait for the page to leave the top, then for it to settle.
-      for (let tries = 0; tries < 1200; tries += 1) {
+      await app.eventually(() => {
         alive();
         watch();
-        if (left) break;
-        await wait(25);
-      }
+        assert.ok(left, "the page never scrolled");
+      });
       await app.stable(page);
       watch();
       assert.ok(left, "the page never scrolled");

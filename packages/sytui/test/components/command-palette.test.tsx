@@ -1,5 +1,5 @@
 import { createElement as h, useState, type ReactElement } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   CommandPalette,
   type CommandPaletteProps,
@@ -10,6 +10,7 @@ import { getFocused } from "../../src/direct-focus.ts";
 import doc from "../../../../showcase/src/docs/command-palette/command-palette.doc.tsx";
 import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
 import { names } from "./list-support.ts";
+import { eventually } from "../support/eventually.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 
 const SIZE = { columns: 80, rows: 24 };
@@ -50,12 +51,6 @@ const highlighted = (view: Mounted, option: string) =>
   view.queryByRole("textbox", { name: "Command palette", activeDescendant: option });
 
 const options = (view: Mounted): string[] => names(view, "option");
-
-/** A lone Escape byte is held back by the key parser until nothing follows it. */
-const escape = async (view: Mounted): Promise<void> => {
-  await view.user.keyboard("{Escape}");
-  await new Promise((resolve) => setTimeout(resolve, 150));
-};
 
 function Page({ opened = [] }: { opened?: boolean[] }): ReactElement {
   const [open, setOpen] = useState(false);
@@ -214,7 +209,7 @@ describe("CommandPalette", () => {
     const view = await mount(palette({ sources: [ranked] }, ran), SIZE);
     expect(highlighted(view, "Alpha")).not.toBeNull();
     await view.user.type("z");
-    await vi.waitFor(() => expect(options(view)[0]).toBe("Zebra"));
+    await eventually(() => expect(options(view)[0]).toBe("Zebra"));
     expect(highlighted(view, "Zebra")).not.toBeNull();
     await view.user.keyboard("{Enter}");
     expect(ran).toEqual([["zebra", "ranked"]]);
@@ -236,7 +231,7 @@ describe("CommandPalette", () => {
     expect(view.frame()).not.toContain("Type a command");
     await view.user.press(view.getByText("open palette"));
     expect(view.frame()).toContain("Type a command");
-    await escape(view);
+    await view.user.keyboard("{Escape}");
     expect(view.frame()).not.toContain("Type a command");
     expect(opened).toEqual([false]);
     expect(getFocused()?.id).toBe("opener");
@@ -247,7 +242,7 @@ describe("CommandPalette", () => {
     await view.user.press(view.getByText("open palette"));
     await view.user.type("zzz");
     expect(options(view)).toEqual([]);
-    await escape(view);
+    await view.user.keyboard("{Escape}");
     await view.user.press(view.getByText("open palette"));
     expect(options(view)).toContain("New session");
   });
@@ -267,9 +262,9 @@ describe("CommandPalette", () => {
       },
     };
     const view = await mount(palette({ sources: [files] }), SIZE);
-    await vi.waitFor(() => expect(options(view)).toEqual(["main.ts", "palette.ts"]));
+    await eventually(() => expect(options(view)).toEqual(["main.ts", "palette.ts"]));
     await view.user.type("pal");
-    await vi.waitFor(() => expect(options(view)).toEqual(["palette.ts"]));
+    await eventually(() => expect(options(view)).toEqual(["palette.ts"]));
     expect(asked[0]).toBe("");
     expect(asked.at(-1)).toBe("pal");
   });
@@ -287,7 +282,7 @@ describe("CommandPalette", () => {
     await view.user.type("a");
     resolvers.get("a")?.();
     resolvers.get("")?.();
-    await vi.waitFor(() => expect(options(view)).not.toHaveLength(0));
+    await eventually(() => expect(options(view)).not.toHaveLength(0));
     expect(options(view)).toEqual(["for a"]);
   });
 
@@ -298,7 +293,7 @@ describe("CommandPalette", () => {
       items: () => Promise.reject(new Error("offline")),
     };
     const view = await mount(palette({ sources: [broken, COMMANDS] }), SIZE);
-    await vi.waitFor(() => expect(view.frame()).toContain("Broken could not load"));
+    await eventually(() => expect(view.frame()).toContain("Broken could not load"));
     expect(options(view)).toContain("New session");
   });
 

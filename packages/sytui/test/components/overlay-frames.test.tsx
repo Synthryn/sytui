@@ -117,6 +117,7 @@ describe("overlay presentation", () => {
   it.each(surfaces)(
     "%s opens and closes in the expected number of presented frames",
     async (_name, key, page, closeFrames) => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       const view = await mount(h("view", { className: "flex-col" }, page), {
         ...SIZE,
         painted: true,
@@ -125,7 +126,9 @@ describe("overlay presentation", () => {
       expect(await frames(view, () => view.user.keyboard(key))).toBe(1);
       const closed = await frames(view, async () => {
         await view.user.keyboard("{Escape}");
-        await new Promise((resolve) => setTimeout(resolve, SHEET_EXIT_MS * 2));
+        await vi.advanceTimersByTimeAsync(SHEET_EXIT_MS * 2);
+        // Types nothing: only waits for the frame the fired timers asked for.
+        await view.user.type("");
       });
       expect(closed).toBe(closeFrames);
     },

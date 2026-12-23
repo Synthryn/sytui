@@ -65,7 +65,6 @@ fn a_mouse_lease_waits_out_a_reader_that_stalled_and_is_delivered() -> std::io::
     assert_eq!(outcome_rx.recv_timeout(Duration::from_millis(200)), Err(RecvTimeoutError::Timeout));
 
     // The reader returns and drains everything, filler first.
-    reader.set_read_timeout(Some(Duration::from_secs(10)))?;
     let mut received = Vec::new();
     let mut chunk = [0_u8; 8192];
     while !received.ends_with(LEASE) {
@@ -74,7 +73,7 @@ fn a_mouse_lease_waits_out_a_reader_that_stalled_and_is_delivered() -> std::io::
         received.extend_from_slice(&chunk[..count]);
     }
 
-    assert_eq!(outcome_rx.recv_timeout(Duration::from_secs(10)), Ok(Ok(())));
+    assert_eq!(outcome_rx.recv(), Ok(Ok(())));
     assert_eq!(received.len(), filled + LEASE.len());
     let session = worker.join().expect("the lease worker does not panic");
     drop(session);

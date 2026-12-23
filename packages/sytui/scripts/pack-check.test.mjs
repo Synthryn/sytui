@@ -515,7 +515,6 @@ test("command failures retain native exit and signal evidence", () => {
   const reference = spawnSync(process.execPath, args, {
     cwd: REPOSITORY_ROOT,
     encoding: "utf8",
-    timeout: 3000,
   });
   assert.equal(reference.error, undefined);
   assert.notEqual(reference.status, 0);

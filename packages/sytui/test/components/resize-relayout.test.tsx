@@ -2,30 +2,20 @@ import { setImmediate } from "node:timers/promises";
 import { afterEach, describe, expect, it } from "vitest";
 import type { SytuiFrameAccessibility } from "../../src/facade-types.ts";
 import { componentThemeCss } from "../../src/components/shared/tokens.ts";
-import {
-  cornerButton,
-  mount,
-  onlyOutput,
-  unmountAll,
-  type Mounted,
-  type ScriptedOutput,
-} from "./support.ts";
+import { eventually } from "../support/eventually.ts";
+import { cornerButton, mount, unmountAll, type Mounted } from "./support.ts";
 
-const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 100));
 const signal = (): void => void process.emit("SIGWINCH", "SIGWINCH");
 
 async function resizeWrites(
   view: Mounted,
-  output: ScriptedOutput,
   size: { readonly columns: number; readonly rows: number },
   also: () => void,
 ): Promise<number> {
   const before = view.writes();
-  output.columns = size.columns;
-  output.rows = size.rows;
-  output.emit("resize");
+  const settled = view.user.resize(size.columns, size.rows);
   also();
-  await settle();
+  await settled;
   return view.writes() - before;
 }
 
@@ -84,12 +74,13 @@ describe("first resize of a fresh session", () => {
         },
       });
       await view.user.keyboard("{Tab}");
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      const last = frames.at(-1);
-      expect(last).toMatchObject({ columns: 40, rows: 10 });
-      expect(last?.nodes.find((node) => node.testId === "corner")?.bounds).toMatchObject({
-        column: 36,
-        row: 9,
+      await eventually(() => {
+        const last = frames.at(-1);
+        expect(last).toMatchObject({ columns: 40, rows: 10 });
+        expect(last?.nodes.find((node) => node.testId === "corner")?.bounds).toMatchObject({
+          column: 36,
+          row: 9,
+        });
       });
     },
   );
@@ -104,23 +95,19 @@ describe("first resize of a fresh session", () => {
       });
       const before = view.writes();
       signal();
-      await settle();
-      expect(view.writes()).toBeGreaterThan(before);
+      await eventually(() => expect(view.writes()).toBeGreaterThan(before));
       expect(view.cell("Go").foreground).not.toBeNull();
     });
 
     it("does not repaint twice for a size change that also arrives as a signal", async () => {
-      const outputs: ScriptedOutput[] = [];
       const view = await mount(cornerButton, {
         columns: 60,
         rows: 20,
         painted: true,
         tailwind: { theme: componentThemeCss() },
-        onOutput: (scripted) => outputs.push(scripted),
       });
-      const output = onlyOutput(outputs);
-      const alone = await resizeWrites(view, output, { columns: 40, rows: 12 }, () => undefined);
-      const withSignal = await resizeWrites(view, output, { columns: 50, rows: 15 }, signal);
+      const alone = await resizeWrites(view, { columns: 40, rows: 12 }, () => undefined);
+      const withSignal = await resizeWrites(view, { columns: 50, rows: 15 }, signal);
       expect(withSignal).toBe(alone);
     });
   });

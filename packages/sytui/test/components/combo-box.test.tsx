@@ -61,12 +61,6 @@ async function pressKeys(view: Mounted, ...sequence: string[]): Promise<void> {
   for (const key of sequence) await view.user.keyboard(key);
 }
 
-/** A lone Escape byte is held back by the key parser until nothing follows it. */
-const escape = async (view: Mounted): Promise<void> => {
-  await view.user.keyboard("{Escape}");
-  await new Promise((resolve) => setTimeout(resolve, 150));
-};
-
 /** The id suffix of the focused option: the virtual focus ids end with the option's key. */
 const activeKey = (): string | undefined => String(active()).split("-").at(-1);
 
@@ -200,7 +194,7 @@ describe("ComboBox", () => {
     expect(nodeOf(view, "combobox")?.state?.expanded).toBe(false);
     await view.user.type("{Backspace}");
     await pressKeys(view, "{ArrowDown}");
-    await escape(view);
+    await view.user.keyboard("{Escape}");
     expect(names(view, "option")).toEqual([]);
     expect(text()).toBe("Banana");
   });
@@ -208,7 +202,7 @@ describe("ComboBox", () => {
   it("Escape with nothing chosen clears the typed text", async () => {
     const view = await mount(page(), SIZE);
     await view.user.type("ap");
-    await escape(view);
+    await view.user.keyboard("{Escape}");
     expect(text()).toBe("");
     expect(names(view, "option")).toEqual([]);
   });
@@ -261,7 +255,7 @@ describe("ComboBox", () => {
       );
       await view.user.type("a");
       await pressKeys(view, "{ArrowDown}");
-      await escape(view);
+      await view.user.keyboard("{Escape}");
       await pressKeys(view, "{ArrowDown}");
       expect(opened[0]).toEqual([true, "input"]);
       expect(opened.at(-1)).toEqual([true, "manual"]);

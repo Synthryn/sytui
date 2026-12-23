@@ -1,8 +1,9 @@
 import { createElement as h } from "react";
 import { setImmediate } from "node:timers/promises";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { Button } from "../../src/components/button/index.ts";
 import { componentThemeCss } from "../../src/components/shared/tokens.ts";
+import { eventually } from "../support/eventually.ts";
 import { mount, unmountAll } from "./support.ts";
 
 /** A button pinned to the bottom-right corner, so a resize moves it under the pointer. */
@@ -36,7 +37,7 @@ describe("pointer input around startup relayout", () => {
           },
         },
       );
-      await vi.waitFor(() => expect(view.frame().split("\n")[9]).toContain("Go"));
+      await eventually(() => expect(view.frame().split("\n")[9]).toContain("Go"));
       await view.user.pointer({ column: 37, row: 9, action: "click" });
       expect(presses).toBe(1);
     },
@@ -51,7 +52,6 @@ describe("pointer input around startup relayout", () => {
     const resized = view.user.resize(40, 10);
     const clicked = view.user.pointer({ column: 37, row: 9, action: "click" });
     await Promise.all([resized, clicked]);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(presses).toBe(1);
+    await eventually(() => expect(presses).toBe(1));
   });
 });

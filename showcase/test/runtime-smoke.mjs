@@ -13,7 +13,6 @@ const child = spawn(process.execPath, childArguments, {
 const output = [];
 child.stdout.on("data", (chunk) => output.push(chunk));
 child.stderr.on("data", (chunk) => output.push(chunk));
-const timeout = setTimeout(() => child.kill("SIGTERM"), 10_000);
 try {
   child.stdin.write("q");
   child.stdin.end();
@@ -22,6 +21,5 @@ try {
   assert.equal(code, 0, Buffer.concat(output).toString("utf8"));
   assert.doesNotMatch(Buffer.concat(output).toString("utf8"), /SYTUI_[A-Z_]+/u);
 } finally {
-  clearTimeout(timeout);
   if (!child.killed) child.kill("SIGTERM");
 }

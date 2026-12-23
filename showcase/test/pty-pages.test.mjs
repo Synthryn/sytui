@@ -2,19 +2,17 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { launch, skip } from "./pty-app.mjs";
 
-async function openPage(name, ready) {
+async function openPage(signal, name, ready) {
   const cells = new Map();
-  const app = launch({ COLORTERM: "truecolor" }, null, undefined, {
+  const app = launch(signal, { COLORTERM: "truecolor" }, null, undefined, {
     onCell: (cell) => cells.set(`${cell.row}:${cell.column}`, cell),
   });
   await app.until("Actions");
   await app.keys([...name, "\r"]);
   await app.until(ready);
-  // Give the page its settled frame before the cells are read.
-  await new Promise((resolve) => setTimeout(resolve, 1500));
-  const rows = app.screen().split("\n");
-  const rowCells = (row) =>
-    Array.from({ length: rows[row].length }, (_, column) => cells.get(`${row}:${column}`)).filter(
+  const rows = () => app.screen().split("\n");
+  const rowCells = (row, columns) =>
+    Array.from({ length: columns }, (_, column) => cells.get(`${row}:${column}`)).filter(
       (cell) => cell !== undefined,
     );
   return { app, rows, rowCells, cells };
@@ -30,12 +28,16 @@ void test(
     timeout: 40_000,
     skip,
   },
-  async () => {
-    const { app, rows, rowCells } = await openPage("text", "text-base");
-    const row = rows.findIndex((line) => line.includes("text-base"));
-    const letter = rowCells(row).find((cell) => cell.character === "t");
-    assert.ok(letter?.style.foreground.startsWith("truecolor:"), "the text has a 24-bit colour");
-    assert.ok(!letter.style.attributes.includes("strikethrough"));
+  async (t) => {
+    const { app, rows, rowCells } = await openPage(t.signal, "text", "text-base");
+    // The words can be on screen before their colours: retry until the frame is whole.
+    await app.eventually(() => {
+      const lines = rows();
+      const row = lines.findIndex((line) => line.includes("text-base"));
+      const letter = rowCells(row, lines[row].length).find((cell) => cell.character === "t");
+      assert.ok(letter?.style.foreground.startsWith("truecolor:"), "the text has a 24-bit colour");
+      assert.ok(!letter.style.attributes.includes("strikethrough"));
+    });
     assert.equal((await app.quit()).exitCode, 0);
   },
 );
@@ -46,11 +48,13 @@ void test(
     timeout: 40_000,
     skip,
   },
-  async () => {
-    const { app, cells } = await openPage("colorarea", "Changes two channels");
-    assert.ok(
-      truecolorBackgrounds([...cells.values()]).length >= 20,
-      "the plane paints many distinct 24-bit cells",
+  async (t) => {
+    const { app, cells } = await openPage(t.signal, "colorarea", "Changes two channels");
+    await app.eventually(() =>
+      assert.ok(
+        truecolorBackgrounds([...cells.values()]).length >= 20,
+        "the plane paints many distinct 24-bit cells",
+      ),
     );
     assert.equal((await app.quit()).exitCode, 0);
   },
@@ -62,14 +66,17 @@ void test(
     timeout: 40_000,
     skip,
   },
-  async () => {
-    const { app, rows, rowCells } = await openPage("colorslider", "Hue");
-    const row = rows.findIndex((line) => line.includes("\u25c6"));
-    assert.ok(row >= 0, "the thumb is on screen");
-    assert.ok(
-      truecolorBackgrounds(rowCells(row)).length >= 8,
-      "the track row paints a 24-bit gradient",
-    );
+  async (t) => {
+    const { app, rows, rowCells } = await openPage(t.signal, "colorslider", "Hue");
+    await app.eventually(() => {
+      const lines = rows();
+      const row = lines.findIndex((line) => line.includes("\u25c6"));
+      assert.ok(row >= 0, "the thumb is on screen");
+      assert.ok(
+        truecolorBackgrounds(rowCells(row, lines[row].length)).length >= 8,
+        "the track row paints a 24-bit gradient",
+      );
+    });
     assert.equal((await app.quit()).exitCode, 0);
   },
 );

@@ -132,14 +132,20 @@ describe("sidebar", () => {
 });
 
 describe("filter field", () => {
-  it("opens every component with its shortest query and Enter, keeping focus in the filter", async () => {
-    const view = await mount(80);
-    for (const doc of ENTRIES) {
-      const query = twoLetterQuery(doc) ?? doc.name;
-      await submit(view, query);
-      expect(page(view, doc.name), `${doc.name} via "${query}"`).toBe(true);
-    }
-  });
+  // The second query, typed into the same mount, proves the field kept focus and was cleared.
+  it.each(
+    ENTRIES.map((doc, at) => [doc.name, doc, ENTRIES[(at + 1) % ENTRIES.length] ?? doc] as const),
+  )(
+    "opens %s with its shortest query and Enter, then the next component from the same field",
+    async (_name, first, next) => {
+      const view = await mount(80);
+      for (const doc of [first, next]) {
+        const query = twoLetterQuery(doc) ?? doc.name;
+        await submit(view, query);
+        expect(page(view, doc.name), `${doc.name} via "${query}"`).toBe(true);
+      }
+    },
+  );
 
   it("lists the matches while typing and clears with Escape", async () => {
     const view = await mount(100);
