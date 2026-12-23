@@ -9,7 +9,6 @@ import { until } from "./support/until.mjs";
 
 const CHILD = fileURLToPath(new URL("./modal-caret-repaint-pty-child.mjs", import.meta.url));
 const STARTUP_MS = 30_000;
-const SETTLE_MS = 800;
 
 const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
 
@@ -25,36 +24,37 @@ test(
       env: { ...inherited, COLORTERM: "truecolor", TERM: "xterm-256color" },
       name: "xterm-256color",
     });
+    // The terminal supports synchronized output (DECRQM 2026 answers "reset", i.e. available).
+    const replies = [
+      ["\u001b[?2026$p", "\u001b[?2026;2$y"],
+      ["\u001b[6n", "\u001b[3;4R"],
+      ["\u001b[c", "\u001b[?62;22c"],
+    ].map(([query, reply]) => ({ query, reply, answered: 0 }));
     let output = "";
-    let lastWrite = Date.now();
     terminal.onData((chunk) => {
       output += chunk;
-      lastWrite = Date.now();
-      // The terminal supports synchronized output (DECRQM 2026 answers "reset", i.e. available).
-      if (chunk.includes("\u001b[?2026$p")) terminal.write("\u001b[?2026;2$y");
-      for (let query = 1; query < chunk.split("\u001b[6n").length; query += 1) {
-        terminal.write("\u001b[3;4R");
-      }
-      for (let query = 1; query < chunk.split("\u001b[c").length; query += 1) {
-        terminal.write("\u001b[?62;22c");
+      // Counted over all output: a query can be split across two chunks.
+      for (const entry of replies) {
+        for (; entry.answered < output.split(entry.query).length - 1; entry.answered += 1) {
+          terminal.write(entry.reply);
+        }
       }
     });
-    const settle = (what) =>
-      until(
-        t.signal,
-        () => output.includes("background") && Date.now() - lastWrite > SETTLE_MS,
-        () => `${what}: ${JSON.stringify(output.slice(-3000))}`,
-      );
+    const wait = (condition, what) =>
+      until(t.signal, condition, () => `${what}: ${JSON.stringify(output.slice(-3000))}`);
     try {
-      await settle("no settled first frame");
+      await wait(() => output.includes("\u001b]9;sytui-phase:ready\u0007"), "no first frame");
+      assert.ok(output.includes("\u001b[?25h"), "the focused field in the modal shows no caret");
       const settled = output.length;
       terminal.write("\u001b[D");
-      await until(
-        t.signal,
-        () => output.length > settled,
-        () => "the caret move wrote nothing",
+      await wait(() => output.length > settled, "the caret move wrote nothing");
+      // The edit reports after its frame, so everything the caret move wrote is in by then.
+      terminal.write("Z");
+      const edit = await wait(
+        () => /\]9;sytui-value:(\w*)\W/u.exec(output),
+        "no frame after the edit",
       );
-      await settle("no settled frame after the caret move");
+      assert.equal(edit[1], "abZc", "the caret did not move left");
       const moved = output.slice(settled);
       assert.ok(
         !moved.includes("\u001b[2J"),
