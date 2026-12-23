@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readdirSync,
   rmSync,
+  statSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -24,6 +25,16 @@ import type * as NativeLoader from "../../src/host/native-loader.ts";
 const GENUINE = "genuine native bytes";
 // Another size: on Linux two writes within one clock tick carry the same timestamps.
 const CHANGED = `${GENUINE}, changed`;
+const STAMP = new Date(1_000_000_000_000);
+
+/** Resolves once the worker has exited, so claiming never depends on the production wait limit. */
+async function prefetchFinished(path: string): Promise<void> {
+  const spawned = new Promise<Worker>((resolve) => process.once("worker", resolve));
+  prefetchArtifactDigest(path);
+  const worker = await spawned;
+  worker.ref();
+  await once(worker, "exit");
+}
 
 describe("native digest prefetch", () => {
   let root = "";
@@ -47,16 +58,16 @@ describe("native digest prefetch", () => {
       testArtifactFailure,
     );
 
-  it("hands the loader the digest of an unchanged file, once", () => {
-    prefetchArtifactDigest(artifact);
+  it("hands the loader the digest of an unchanged file, once", async () => {
+    await prefetchFinished(artifact);
     expect(claimPrefetchedDigest(artifact)).toBe(sha256Hex(Buffer.from(GENUINE)));
     expect(claimPrefetchedDigest(artifact)).toBeUndefined();
   });
 
-  it("still compares the prefetched digest with the attested one", () => {
-    prefetchArtifactDigest(artifact);
+  it("still compares the prefetched digest with the attested one", async () => {
+    await prefetchFinished(artifact);
     expect(verify(sha256Hex(Buffer.from(GENUINE)))).toBeNull();
-    prefetchArtifactDigest(artifact);
+    await prefetchFinished(artifact);
     expect(() => verify("0".repeat(64))).toThrowError(/INTEGRITY_FAILED.*does not match/u);
   });
 
@@ -69,9 +80,14 @@ describe("native digest prefetch", () => {
 
   it("refuses a binary rewritten after the prefetch started, even with the size and mtime restored", () => {
     const attested = sha256Hex(Buffer.from(GENUINE));
+    utimesSync(artifact, STAMP, STAMP);
+    const { ctimeNs } = statSync(artifact, { bigint: true });
     prefetchArtifactDigest(artifact);
-    writeFileSync(artifact, "X".repeat(GENUINE.length));
-    utimesSync(artifact, new Date(0), new Date(0));
+    // Same size and mtime: only the ctime can tell, so rewrite until the filesystem clock moved.
+    do {
+      writeFileSync(artifact, "X".repeat(GENUINE.length));
+      utimesSync(artifact, STAMP, STAMP);
+    } while (statSync(artifact, { bigint: true }).ctimeNs === ctimeNs);
     expect(() => verify(attested)).toThrowError(/INTEGRITY_FAILED/u);
   });
 
@@ -82,11 +98,7 @@ describe("native digest prefetch", () => {
   });
 
   it("does not vouch for a file changed after the worker finished hashing it", async () => {
-    const spawned = new Promise<Worker>((resolve) => process.once("worker", resolve));
-    prefetchArtifactDigest(artifact);
-    const worker = await spawned;
-    worker.ref();
-    await once(worker, "exit");
+    await prefetchFinished(artifact);
     writeFileSync(artifact, CHANGED);
     expect(claimPrefetchedDigest(artifact)).toBeUndefined();
   });
@@ -97,8 +109,8 @@ describe("native digest prefetch", () => {
     expect(claimPrefetchedDigest(artifact)).toBeUndefined();
   });
 
-  it("answers only for the path it hashed", () => {
-    prefetchArtifactDigest(artifact);
+  it("answers only for the path it hashed", async () => {
+    await prefetchFinished(artifact);
     expect(claimPrefetchedDigest(join(root, "other.node"))).toBeUndefined();
     expect(claimPrefetchedDigest(artifact)).toBe(sha256Hex(Buffer.from(GENUINE)));
   });
