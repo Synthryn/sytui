@@ -180,8 +180,10 @@ describe("drag and drop in Tree, Table and windowed lists", () => {
     expect(rowNames(tree, "treeitem")).toEqual(ORDER);
     await unmountAll();
     const table = await mount(h(TableDemo, { log }), { columns: 30, rows: 24 });
-    await table.user.pointer({ column: 8, row: 1, action: "down" });
-    await table.user.pointer({ column: 8, row: 5, action: "move" });
+    await table.user.pointer({ column: 8, row: 5, action: "down" });
+    await table.user.pointer({ column: 8, row: 8, action: "move" });
+    await table.user.pointer({ column: 8, row: 10, action: "move" });
+    expect(labels(table)).toContain("Insert before Cherry");
     await table.user.pointer({ column: 8, row: 22, action: "move" });
     await table.user.pointer({ column: 8, row: 22, action: "up" });
     expect(rowNames(table, "row").slice(1)).toEqual(ORDER);
