@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   createNativeOrchestrator,
@@ -190,6 +190,8 @@ function retryWakeScheduler(
 }
 
 describe("native orchestrator motion commit context", () => {
+  afterEach(() => vi.useRealTimers());
+
   it("refreshes semantic context after reconciliation and strips one-shot flags", async () => {
     const initialContext: NativeCommitContext = {
       sessionGeneration: "1",
@@ -275,14 +277,17 @@ describe("native orchestrator motion commit context", () => {
 
     await orchestrator.flush();
     expect(commitLog).toEqual(["10", "refused"]);
+    // The reconcile backpressure wait is a platform timer and nothing signals "deferred again",
+    // so a fake clock drives it through several retry rounds.
+    vi.useFakeTimers({ toFake: ["setTimeout", "performance"] });
     source.emit(1n);
-    // Real timers: the reconcile backpressure wait is a platform timer, and no event
-    // signals "deferred again"; a fixed wait spans several of its retry rounds.
-    await new Promise((resolve) => setTimeout(resolve, 60));
+    await vi.advanceTimersByTimeAsync(60);
     expect(commitLog).toEqual(["10", "refused"]);
 
     required(retries.shift(), "motion retry")();
-    await orchestrator.flush();
+    const settled = orchestrator.flush();
+    await vi.advanceTimersByTimeAsync(25);
+    await settled;
     expect(commitLog).toEqual(["10", "refused", "1", "11"]);
     await orchestrator.disposeAsync();
   });
