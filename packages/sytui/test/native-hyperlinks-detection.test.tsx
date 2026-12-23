@@ -56,7 +56,8 @@ async function linkOutput(
       },
     };
     expect(native.commit({ bytes: commit.encoded, context }).accepted).toBe(true);
-    return new TextDecoder().decode((await native.flush()).output);
+    // Every drained byte: flush() alone returns only the last drain's output.
+    return (await native.capture()).outputText;
   } finally {
     h.root.unmount();
     native.dispose();
@@ -85,13 +86,15 @@ describe("hyperlinks by terminal", () => {
     const plain = await linkOutput({ TERM: "xterm-256color" });
     expect(plain).toContain("docs");
     expect(plain).not.toContain("\u001b]8;");
-    expect(await linkOutput({})).not.toContain("\u001b]8;");
+    const unknown = await linkOutput({});
+    expect(unknown).toContain("docs");
+    expect(unknown).not.toContain("\u001b]8;");
   });
 
   it("obeys the force setting in both directions", async () => {
     expect(await linkOutput({ TERM: "xterm-256color" }, true)).toContain(OPEN);
-    expect(await linkOutput({ KITTY_WINDOW_ID: "1", TERM: "xterm-kitty" }, false)).not.toContain(
-      "\u001b]8;",
-    );
+    const forcedOff = await linkOutput({ KITTY_WINDOW_ID: "1", TERM: "xterm-kitty" }, false);
+    expect(forcedOff).toContain("docs");
+    expect(forcedOff).not.toContain("\u001b]8;");
   });
 });

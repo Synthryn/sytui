@@ -78,6 +78,7 @@ async function outputs(elements: readonly ReactElement[], osc8 = true): Promise<
   const native = createNativeTestHarness({ viewport: { columns: 40, rows: 4 } });
   const decoder = new TextDecoder();
   const out: string[] = [];
+  let seen = 0;
   try {
     for (const [index, element] of elements.entries()) {
       h.root.render(element);
@@ -88,7 +89,10 @@ async function outputs(elements: readonly ReactElement[], osc8 = true): Promise<
         context: context(`link-${String(index)}`, commit.revision, osc8),
       });
       expect(receipt.accepted).toBe(true);
-      out.push(decoder.decode((await native.flush()).output));
+      // Every drained byte since the last commit: flush() alone returns only the last drain's output.
+      const { output } = await native.capture();
+      out.push(decoder.decode(output.subarray(seen)));
+      seen = output.length;
     }
     expect(h.errors).toEqual([]);
   } finally {
@@ -155,6 +159,7 @@ describe("OSC 8 hyperlinks", () => {
     const other = "mailto:docs@example.test";
     const list = await outputs([labelled("docs", URL), labelled("docs", other), labelled("docs")]);
     expect(pick(list, 1)).toContain(`${OPEN(other)}docs${CLOSE}`);
+    expect(pick(list, 2)).toContain("docs");
     expect(pick(list, 2)).not.toContain("\u001b]8;;http");
     expect(pick(list, 2)).not.toContain(OPEN(other));
   });
