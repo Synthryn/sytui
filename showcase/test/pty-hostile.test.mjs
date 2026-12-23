@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { COLUMNS, KITTY_ENV, kittyTerminal, launch, ROWS, skip } from "./pty-app.mjs";
+import { COLUMNS, drewImage, KITTY_ENV, kittyTerminal, launch, ROWS, skip } from "./pty-app.mjs";
 import {
   createOwnedDirectory,
   removeOwnedDirectory,
@@ -112,6 +112,8 @@ for (const seed of [2, 3, 5]) {
         app.terminal.onExit((event) => {
           ended.event = event;
         });
+        // Quiet alone can end between the probe replies and the first page.
+        await app.wrote(drewImage);
         await app.settled();
         const input = hostileInput(seed, app.terminal);
         for (let step = 0; step < 300 && ended.event === null; step += 1) {
@@ -149,6 +151,7 @@ void test(
     app.terminal.onExit((event) => {
       ended.event = event;
     });
+    await app.wrote(drewImage);
     await app.settled();
     // Typed into the sidebar filter: a digit, a combining accent and an emoji variation selector.
     // The engine lays that out in one cell; the runtime's own rules call it two.

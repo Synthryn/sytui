@@ -4,7 +4,16 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
-import { COLUMNS, KITTY_ENV, kittyTerminal, launch, ROWS, skip, wait } from "./pty-app.mjs";
+import {
+  COLUMNS,
+  drewImage,
+  KITTY_ENV,
+  kittyTerminal,
+  launch,
+  ROWS,
+  skip,
+  wait,
+} from "./pty-app.mjs";
 
 const { COMPONENT_DOCS, THEMES } = await import("sytui-showcase");
 const { componentThemeCss } = await import("@synthryn/sytui");
@@ -66,17 +75,6 @@ function storm(seed, terminal) {
     pause: () => 10 + pick(60),
   };
 }
-
-// A transmit or display command: the graphics route drew an image, not just asked about one.
-const drewImage = (output) =>
-  output
-    .split("\u001b_G")
-    .slice(1)
-    .some((command) => {
-      const ends = [command.indexOf(";"), command.indexOf("\u001b")].filter((end) => end >= 0);
-      const control = command.slice(0, ends.length === 0 ? command.length : Math.min(...ends));
-      return control.split(",").some((pair) => ["a=t", "a=T", "a=p"].includes(pair));
-    });
 
 const osc52 = (text) => `\u001b]52;c;${Buffer.from(text).toString("base64")}\u0007`;
 
@@ -186,6 +184,8 @@ void describe("showcase terminal smoke", { concurrency: 3 }, () => {
       app.terminal.onExit((event) => {
         ended.event = event;
       });
+      // Probe replies can go quiet before the first page: a click sent then presses nothing.
+      await app.wrote(drewImage);
       await app.settled();
       // Left down, right down, right up, left up on the button: the second press arrives while
       // the first contact is still down and is dropped.
@@ -362,8 +362,10 @@ void describe("showcase terminal under a stalled reader", { concurrency: 1 }, ()
       { timeout: 60_000, skip },
       async (t) => {
         const app = launch(t.signal, env, responder());
-        if (graphics) await app.settled();
-        else await app.until("Actions");
+        if (graphics) {
+          await app.wrote(drewImage);
+          await app.settled();
+        } else await app.until("Actions");
         const ended = { event: null };
         app.terminal.onExit((event) => {
           ended.event = event;

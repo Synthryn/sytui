@@ -22,8 +22,19 @@ export function launch(
   size = { columns: COLUMNS, rows: ROWS },
   observer,
 ) {
-  // The caller's colour switches would turn the app monochrome; a test opts into them through `env`.
-  const { NO_COLOR: _noColor, FORCE_COLOR: _forceColor, ...inherited } = process.env;
+  // The caller's colour switches would turn the app monochrome and its multiplexer would keep the
+  // app on cells; a test opts into them through `env`.
+  const {
+    NO_COLOR: _noColor,
+    FORCE_COLOR: _forceColor,
+    TMUX: _tmux,
+    ZELLIJ: _zellij,
+    STY: _sty,
+    REX_BLOCK: _rexBlock,
+    REX_SERVER: _rexServer,
+    REX_SESSION: _rexSession,
+    ...inherited
+  } = process.env;
   const terminal = nodePty.spawn(process.execPath, [join("dist", "main.js")], {
     cols: size.columns,
     rows: size.rows,
@@ -170,3 +181,14 @@ export function launch(
 export const kittyTerminal = () =>
   createProbeResponder({ cols: COLUMNS, rows: ROWS, cellPixelWidth: 9, cellPixelHeight: 19 });
 export const KITTY_ENV = { TERM: "xterm-kitty", COLORTERM: "truecolor" };
+
+// A transmit or display command: the graphics route drew an image, not just asked about one.
+export const drewImage = (output) =>
+  output
+    .split("\u001b_G")
+    .slice(1)
+    .some((command) => {
+      const ends = [command.indexOf(";"), command.indexOf("\u001b")].filter((end) => end >= 0);
+      const control = command.slice(0, ends.length === 0 ? command.length : Math.min(...ends));
+      return control.split(",").some((pair) => ["a=t", "a=T", "a=p"].includes(pair));
+    });
