@@ -121,20 +121,16 @@ for (const seed of [2, 3, 5]) {
           if (data !== "") app.terminal.write(data);
           await app.pace(input.pause());
         }
-        await app.settled();
-        // Random reports can spell Ctrl-C in several keyboard encodings. That is the user
-        // quitting, not a failure; anything else that ends the app is.
-        const quitByKey = ended.event !== null && exitReason(logFile) === "interrupt";
-        assert.ok(
-          ended.event === null || quitByKey,
-          "the app ended: " + String(exitReason(logFile)) + " " + app.output.slice(-1500),
+        // No quiet wait: the stream can leave a spinner turning or a stepper held, which never stop
+        // drawing. End a control string and a paste it may have left open, so the quit key is read
+        // as a key. Random reports can spell Ctrl-C too: that is the user quitting, just as clean.
+        app.terminal.write("\u001b\\\u001b[201~");
+        if (ended.event === null) app.terminal.resize(COLUMNS, ROWS);
+        assert.deepEqual(
+          { exitCode: (await app.quit()).exitCode, reason: exitReason(logFile) },
+          { exitCode: 0, reason: "interrupt" },
+          app.output.slice(-1500),
         );
-        if (ended.event !== null) return;
-        // End a paste the stream may have left open, so the quit key is read as a key.
-        app.terminal.write("\u001b[201~");
-        app.terminal.resize(COLUMNS, ROWS);
-        await app.settled(0, 200);
-        assert.equal((await app.quit()).exitCode, 0);
       } finally {
         removeOwnedDirectory(directory);
       }
