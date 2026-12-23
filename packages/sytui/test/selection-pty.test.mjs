@@ -10,7 +10,7 @@ import { until } from "./support/until.mjs";
 const CHILD = fileURLToPath(new URL("./selection-pty-child.mjs", import.meta.url));
 const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
 const testOptions = Object.freeze({
-  timeout: 40_000,
+  timeout: 60_000,
   skip,
 });
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

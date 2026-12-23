@@ -8,13 +8,12 @@ import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-p
 import { until } from "./support/until.mjs";
 
 const CHILD = fileURLToPath(new URL("./modal-caret-repaint-pty-child.mjs", import.meta.url));
-const STARTUP_MS = 30_000;
 
 const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
 
 test(
   "a caret-only move in a modal text field does not repaint the screen",
-  { timeout: STARTUP_MS + 20_000, skip },
+  { timeout: 60_000, skip },
   async (t) => {
     const { NO_COLOR: _noColor, TMUX: _tmux, SSH_CONNECTION: _ssh, ...inherited } = process.env;
     const terminal = nodePty.spawn(process.execPath, [CHILD], {

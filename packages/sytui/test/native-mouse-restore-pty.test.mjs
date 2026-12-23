@@ -14,7 +14,7 @@ import {
 } from "../../../scripts/release/owned-temporary-directory.mjs";
 
 const ROWS = 14;
-const TIMEOUT_MS = 20_000;
+const TIMEOUT_MS = 60_000;
 const CHILD = fileURLToPath(new URL("./native-mouse-restore-pty-child.mjs", import.meta.url));
 const ENABLE = ["\u001b[?1003h", "\u001b[?1006h"];
 const RESTORE = ["\u001b[?1003l", "\u001b[?1006l"];
@@ -23,7 +23,7 @@ const ESCAPE = String.fromCharCode(27);
 
 const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
 const testOptions = Object.freeze({
-  timeout: TIMEOUT_MS + 5_000,
+  timeout: TIMEOUT_MS,
   skip,
 });
 

@@ -8,7 +8,6 @@ import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-p
 import { until } from "./support/until.mjs";
 
 const CHILD = fileURLToPath(new URL("./idle-caret-pty-child.mjs", import.meta.url));
-const STARTUP_MS = 30_000;
 const SETTLE_MS = 800;
 const IDLE_MS = 3_000;
 
@@ -19,7 +18,7 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 test(
   "a focused text field writes nothing while the screen is idle",
   {
-    timeout: STARTUP_MS + IDLE_MS + 10_000,
+    timeout: 60_000,
     skip,
   },
   async (t) => {

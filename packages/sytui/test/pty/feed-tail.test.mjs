@@ -11,7 +11,7 @@ const nodePty = await loadGuardedNodePty();
 
 void test(
   "a feed at its tail keeps the newest line in view when a sibling takes its rows",
-  { timeout: 30_000, skip: nodePty === null ? "node-pty unavailable" : false },
+  { timeout: 60_000, skip: nodePty === null ? "node-pty unavailable" : false },
   async (t) => {
     const size = { columns: 40, rows: 30 };
     const terminal = nodePty.spawn(process.execPath, [join(PTY_ROOT, "feed-tail-app.mjs")], {

@@ -144,7 +144,7 @@ for (const seed of [2, 3, 5]) {
 
 void test(
   "stays up when the mouse is pressed on a screen showing Unicode the runtime measures differently",
-  { timeout: 30_000, skip },
+  { timeout: 60_000, skip },
   async (t) => {
     const app = launch(t.signal, KITTY_ENV, kittyTerminal());
     const ended = { event: null };

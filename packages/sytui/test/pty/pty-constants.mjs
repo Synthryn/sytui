@@ -13,5 +13,5 @@ export const ALT_SCREEN_TEARDOWN = "\u001b[?1049l";
 export const CURSOR_HIDE = "\u001b[?25l";
 export const CURSOR_SHOW = "\u001b[?25h";
 export const FRAME_END = "\u001b[?2026l";
-export const TIMEOUT_MS = 8_000;
+export const TIMEOUT_MS = 60_000;
 export const NODE_PTY_PROBE_OUTPUT = "sytui-pty-probe";

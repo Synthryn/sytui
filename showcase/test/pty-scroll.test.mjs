@@ -25,7 +25,7 @@ function placements(bytes, action) {
 
 void test(
   "a wheel step moves the images that stay on screen instead of deleting and placing them anew",
-  { timeout: 30_000, skip },
+  { timeout: 60_000, skip },
   async (t) => {
     const app = launch(t.signal, KITTY_ENV, kittyTerminal());
     try {

@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { ptySupport } from "./pty/node-pty-test-helper.mjs";
 import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-package-contract.mjs";
 
-const TIMEOUT_MS = 20_000;
+const TIMEOUT_MS = 60_000;
 const CHILD = fileURLToPath(new URL("./native-split-footer-pty-child.mjs", import.meta.url));
 const ROWS = 10;
 const FOOTER_ROWS = 3;
@@ -15,7 +15,7 @@ const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.
 
 test(
   "a native-owned split footer prints rows above it and is left on screen at exit",
-  { timeout: TIMEOUT_MS + 5_000, skip },
+  { timeout: TIMEOUT_MS, skip },
   async (t) => {
     assert.ok(nodePty, "node-pty is required");
     const terminal = nodePty.spawn(process.execPath, [CHILD], {

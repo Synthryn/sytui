@@ -55,33 +55,29 @@ describe("scrollIntoView", () => {
     mounted = null;
   });
 
-  it(
-    "keeps the selected row of a 200-row list in a 10-row box visible, moving by nearest",
-    { timeout: 60_000 },
-    async () => {
-      const box: { list: DirectHandle | null } = { list: null };
-      const element = (selected: number): ReactElement =>
-        createElement(List, {
-          count: 200,
-          selected,
-          onList: (handle) => (box.list = handle),
-        });
-      const result = await mount(element(0));
-      const offset = (): number => offsetOf(box.list);
-      expect(shown(result)).toHaveLength(10);
-      const down = [...Array.from({ length: 24 }, (_, i) => i + 1), 190, 191, 192, 193, 199];
-      const up = [198, 192, 191, 190, 189, 188, 150, 149];
-      // The window trails the selection going down, and holds still going up until the selection leaves its top.
-      for (const [selected, expected] of [
-        ...down.map((n) => [n, Math.max(0, n - 9)] as const),
-        ...up.map((n) => [n, Math.min(190, n)] as const),
-      ]) {
-        await result.rerender(element(selected));
-        expect(shown(result)).toContain(label(selected));
-        expect(offset()).toBe(expected);
-      }
-    },
-  );
+  it("keeps the selected row of a 200-row list in a 10-row box visible, moving by nearest", async () => {
+    const box: { list: DirectHandle | null } = { list: null };
+    const element = (selected: number): ReactElement =>
+      createElement(List, {
+        count: 200,
+        selected,
+        onList: (handle) => (box.list = handle),
+      });
+    const result = await mount(element(0));
+    const offset = (): number => offsetOf(box.list);
+    expect(shown(result)).toHaveLength(10);
+    const down = [...Array.from({ length: 24 }, (_, i) => i + 1), 190, 191, 192, 193, 199];
+    const up = [198, 192, 191, 190, 189, 188, 150, 149];
+    // The window trails the selection going down, and holds still going up until the selection leaves its top.
+    for (const [selected, expected] of [
+      ...down.map((n) => [n, Math.max(0, n - 9)] as const),
+      ...up.map((n) => [n, Math.min(190, n)] as const),
+    ]) {
+      await result.rerender(element(selected));
+      expect(shown(result)).toContain(label(selected));
+      expect(offset()).toBe(expected);
+    }
+  });
 
   it("jumps a far selection into view and leaves a visible one alone", async () => {
     const box: { list: DirectHandle | null } = { list: null };

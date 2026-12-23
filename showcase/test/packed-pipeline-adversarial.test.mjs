@@ -73,6 +73,9 @@ async function runSmoke(args, mutation) {
   const environment = { ...process.env };
   if (mutation === undefined) delete environment.SYTUI_TEST_PACKED_MUTATION;
   else environment.SYTUI_TEST_PACKED_MUTATION = mutation;
+  // The packed check demands a clean loader environment; the runner's own must not reach it.
+  delete environment.NODE_OPTIONS;
+  delete environment.NODE_PATH;
   try {
     const result = await execFileAsync(process.execPath, [smokePath, "node", ...args], {
       cwd: showcaseRoot,

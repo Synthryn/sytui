@@ -28,7 +28,7 @@ describe("sytui dev arguments", () => {
 // Windows has no signal delivery: kill() ends the process there before any handler runs.
 const RESTART_OUTPUT = process.platform === "win32" ? ["v1", "v2"] : ["v1", "term", "v2"];
 
-describe("sytui dev session", { timeout: 30_000 }, () => {
+describe("sytui dev session", () => {
   const directories: string[] = [];
   const sessions: SytuiDevSession[] = [];
   afterEach(async () => {

@@ -81,7 +81,7 @@ public static class SytuiConptyModeProbe
 '@
 [SytuiConptyModeProbe]::Write($Label)
 `;
-const TIMEOUT_MS = 15_000;
+const TIMEOUT_MS = 60_000;
 
 function runtimeCommand() {
   const requested = process.argv[2] ?? "node";

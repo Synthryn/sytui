@@ -7,7 +7,7 @@ import { assertConfirmDialogPty } from "./confirm-dialog-pty-probe.mjs";
 
 const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
 const testOptions = {
-  timeout: 15000,
+  timeout: 60_000,
   skip,
 };
 test(

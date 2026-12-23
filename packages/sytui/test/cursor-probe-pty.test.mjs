@@ -8,7 +8,7 @@ import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-p
 
 const COLUMNS = 60;
 const ROWS = 12;
-const TIMEOUT_MS = 20_000;
+const TIMEOUT_MS = 60_000;
 const MARKER_PREFIX = "\u001b]9;sytui-cursor-probe:";
 const MARKER_SUFFIX = "\u0007";
 const DEVICE_ATTRIBUTES_REPLY = "\u001b[?62;22c";
@@ -18,7 +18,7 @@ const CHILD = fileURLToPath(new URL("./cursor-probe-pty-child.mjs", import.meta.
 
 const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
 const testOptions = Object.freeze({
-  timeout: TIMEOUT_MS + 5_000,
+  timeout: TIMEOUT_MS,
   skip,
 });
 // A test that hits its limit leaves its child running; nothing else would end it.

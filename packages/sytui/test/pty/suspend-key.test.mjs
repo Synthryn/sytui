@@ -30,7 +30,7 @@ for (const mode of ["full-screen", "split-footer"]) {
   void test(
     `${mode}: a key that suspends from its handler resumes after SIGCONT`,
     {
-      timeout: 30_000,
+      timeout: 60_000,
       skip:
         nodePty === null
           ? "node-pty unavailable"

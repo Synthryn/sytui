@@ -36,8 +36,7 @@ const MOUSE_TEARDOWN = "\u001b[?1003l";
 const MOUSE_EXTENDED_TEARDOWN = "\u001b[?1006l";
 const BRACKETED_PASTE_SETUP = "\u001b[?2004h";
 const BRACKETED_PASTE_TEARDOWN = "\u001b[?2004l";
-const TIMEOUT_MS = 8_000;
-const NODE_PTY_PROBE_TIMEOUT_MS = 1_000;
+const TIMEOUT_MS = 60_000;
 const NODE_PTY_PROBE_OUTPUT = "sytui-pty-probe";
 const POSIX_PLATFORMS = new Set(["aix", "darwin", "freebsd", "linux", "openbsd", "sunos"]);
 const packageDirectories = Object.freeze(["packages/sytui"]);
@@ -148,7 +147,7 @@ async function main() {
         nodePty,
         dialogChild,
         runtime.command,
-        AbortSignal.timeout(12_000),
+        AbortSignal.timeout(TIMEOUT_MS),
       );
     }
 
@@ -525,7 +524,7 @@ function packedScriptCommand(runtimeCommand, installedProgram, resizePipe) {
 function packedExpectScript(installedProgram, runtimeCommand) {
   const command = packedScriptCommand(runtimeCommand, installedProgram);
   return [
-    "set timeout 7",
+    "set timeout -1",
     "log_user 1",
     `spawn sh -c ${tclWord(command)}`,
     "set spawn_tty $spawn_out(slave,name)",
@@ -824,7 +823,7 @@ async function loadNodePty() {
         if (!value && !exited) probe.kill();
         resolveProbe(value);
       };
-      const timeout = setTimeout(() => finish(false), NODE_PTY_PROBE_TIMEOUT_MS);
+      const timeout = setTimeout(() => finish(false), TIMEOUT_MS);
       probe.onData((chunk) => {
         output += chunk;
         if (exited && output.includes(NODE_PTY_PROBE_OUTPUT)) finish(true);

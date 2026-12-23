@@ -95,7 +95,7 @@ describe("precompiled Tailwind snapshot", () => {
       { signal },
     );
     expect(child.stdout).toBe("true");
-  }, 20_000);
+  });
 
   it("starts no worker thread while the snapshot covers every class", async () => {
     const snapshot = await compileTailwindSnapshot(options, covered);

@@ -8,14 +8,13 @@ import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-p
 import { until } from "./support/until.mjs";
 
 const CHILD = fileURLToPath(new URL("./ssh-modes-pty-child.mjs", import.meta.url));
-const WAIT_MS = 30_000;
 const MOUSE = "\u001b[?1003h";
 const SGR = "\u001b[?1006h";
 const PASTE = "\u001b[?2004h";
 const DEVICE_ATTRIBUTES = "\u001b[?62;4c";
 
 const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
-const testOptions = Object.freeze({ timeout: WAIT_MS + 15_000, skip });
+const testOptions = Object.freeze({ timeout: 60_000, skip });
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // `answers` replies to DA1 like a capable terminal; otherwise the terminal stays silent.

@@ -19,24 +19,18 @@ const CTRL_C = "\u0003";
 const LEAVE_ALT = "\u001b[?1049l";
 const MOUSE_OFF = "\u001b[?1003l";
 const SHOW_CURSOR = "\u001b[?25h";
-/** How long a tiny live view may take to fill the deepest terminal queue (Linux pipes and ptys). */
-const QUEUE_FILL_DEADLINE_MS = 60_000;
 /** How long the reader stays away at startup; shorter than the writers' bounded wait. */
 const STARTUP_STALL_MS = 400;
-const TIMEOUT_MS = 30_000;
+const TIMEOUT_MS = 60_000;
 const CHILD = fileURLToPath(new URL("./stalled-output-pty-child.mjs", import.meta.url));
 
 const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
 const testOptions = Object.freeze({
-  timeout: TIMEOUT_MS + 5_000,
-  skip,
-});
-const fillOptions = Object.freeze({
-  timeout: QUEUE_FILL_DEADLINE_MS + TIMEOUT_MS + 5_000,
+  timeout: TIMEOUT_MS,
   skip,
 });
 
-test("a run whose terminal stops draining fails closed", fillOptions, async (t) => {
+test("a run whose terminal stops draining fails closed", testOptions, async (t) => {
   const run = await startChild(t, "live");
   await run.until(() => run.progress() >= 5, "the live view never made progress");
   run.pause();

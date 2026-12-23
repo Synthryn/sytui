@@ -127,5 +127,5 @@ describe("streaming a 5,000-line answer", () => {
     expect(mounted.frame()).toContain("more words");
     // Twelve blocks, not the 1,400 the answer holds.
     expect(mountedHosts()).toBeLessThan(400);
-  }, 60_000);
+  });
 });

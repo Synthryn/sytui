@@ -455,7 +455,7 @@ describe("Tree at scale", () => {
     expect(names(view, "treeitem")).toHaveLength(10);
     await view.user.keyboard("{Tab}{ArrowRight}");
     expect(names(view, "treeitem")).toHaveLength(109);
-  }, 60_000);
+  });
 
   const WINDOW = 10 * (1 + 2 * OVERSCAN_PAGES) + 3;
 
@@ -480,7 +480,7 @@ describe("Tree at scale", () => {
     expect(lines()[1]).toBe("b1");
     expect(rowProps().get("b1")?.["aria-posinset"]).toBe("2");
     expect(rowProps().get("b1")?.["aria-setsize"]).toBe("100");
-  }, 60_000);
+  });
 
   it("keeps scrolling when the author's className replaces the defaults", async () => {
     const view = await mount(
@@ -496,5 +496,5 @@ describe("Tree at scale", () => {
         .split("\n")
         .map((line) => line.trim()),
     ).toContain("b0.24");
-  }, 60_000);
+  });
 });

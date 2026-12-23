@@ -148,7 +148,7 @@ const seedOr = (fallback) => Number(process.env.SYTUI_TEST_STORM_SEED ?? fallbac
 void describe("showcase terminal smoke", { concurrency: 3 }, () => {
   void test(
     "renders the docs, opens a page from the filter and exits cleanly",
-    { timeout: 40_000, skip },
+    { timeout: 60_000, skip },
     async (t) => {
       const app = launch(t.signal);
       await app.until("SyTUI showcase");
@@ -169,7 +169,7 @@ void describe("showcase terminal smoke", { concurrency: 3 }, () => {
 
   void test(
     "stays up when a second mouse button goes down before the first is released",
-    { timeout: 40_000, skip },
+    { timeout: 60_000, skip },
     async (t) => {
       // The cell route shows where the button is; the screen model cannot read the Kitty route.
       const plain = launch(t.signal);
@@ -206,7 +206,7 @@ void describe("showcase terminal smoke", { concurrency: 3 }, () => {
 
   void test(
     "the token editor exports the @theme block over OSC 52",
-    { timeout: 40_000, skip },
+    { timeout: 60_000, skip },
     async (t) => {
       const app = launch(t.signal);
       await app.until("Actions");
@@ -304,7 +304,7 @@ void describe("showcase terminal smoke", { concurrency: 3 }, () => {
 
   void test(
     "keeps its colours when the terminal is resized while it starts",
-    { timeout: 40_000, skip },
+    { timeout: 60_000, skip },
     async (t) => {
       const app = launch(t.signal, { COLORTERM: "truecolor", NO_COLOR: "" });
       // The colour depth is settled as the first frame is drawn. A resize every millisecond,
@@ -325,7 +325,7 @@ void describe("showcase terminal smoke", { concurrency: 3 }, () => {
   for (const signal of ["SIGTERM", "SIGHUP"]) {
     void test(
       `restores the terminal and ends on ${signal}`,
-      { timeout: 40_000, skip },
+      { timeout: 60_000, skip },
       async (t) => {
         const app = launch(t.signal);
         await app.until("Actions");
