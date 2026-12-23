@@ -75,28 +75,41 @@ jobs:
           pnpm --filter=sytui exec vitest run --config vitest.config.ts
           test/native-facade test/host/native-loader test/controllers/unicode-grapheme-contract
 
+  # The staging and master gate, split into the shards of `scripts/check/check-tiers.mjs` so every
+  # job stays under half its time limit. master runs these shards and the `heavy` ones.
   full:
-    name: ${{ (github.base_ref || github.ref_name) == 'master' && 'Heavy' || 'Medium' }} tier
+    name: ${{ (github.base_ref || github.ref_name) == 'master' && 'Heavy' || 'Medium' }} tier (${{ matrix.shard }})
     if: (github.base_ref || github.ref_name) != 'dev'
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    env:
-      TIER: ${{ (github.base_ref || github.ref_name) == 'master' && 'heavy' || 'medium' }}
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { tier: medium, shard: checks, timeout: 25 }
+          - { tier: medium, shard: rust, timeout: 30 }
+          - { tier: medium, shard: unit, timeout: 75 }
+          - { tier: medium, shard: pty, timeout: 40 }
+    env: &tier-env
+      TIER: ${{ matrix.tier }}
+      SHARD: ${{ matrix.shard }}
       SYTUI_VITEST_MAX_WORKERS: "2"
       SYTUI_TEST_REQUIRE_PTY: "1"
       CARGO_DENY_VERSION: 0.21.0
       CARGO_DENY_SHA256: a2170b854ff697e79e39c4c538981c9c1bdd803addbae6719a4cb66b4585a903
       CARGO_MACHETE_VERSION: 0.9.1
       CARGO_MACHETE_SHA256: 640b0814480b401e4e72201e52a13e1311b8eb8d7c27faa08bbe9886f252f26d
-    steps:
+    steps: &tier-steps
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      # The tier's Rust test binaries outgrow the runner's free disk; drop preinstalled SDKs it never uses.
+      # The Rust builds outgrow the runner's free disk; drop preinstalled SDKs they never use.
       - name: Free disk space
+        if: matrix.shard != 'docs-audit'
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
       - uses: ./.github/actions/setup
       - name: Install cargo-deny and cargo-machete
+        if: matrix.shard == 'checks'
         run: |
           set -euo pipefail
           install_tool() {
@@ -109,16 +122,47 @@ jobs:
           install_tool "https://github.com/EmbarkStudios/cargo-deny/releases/download/${CARGO_DENY_VERSION}/$deny.tar.gz" "$CARGO_DENY_SHA256" "$deny/cargo-deny"
           machete="cargo-machete-v${CARGO_MACHETE_VERSION}-x86_64-unknown-linux-musl"
           install_tool "https://github.com/bnjbvr/cargo-machete/releases/download/v${CARGO_MACHETE_VERSION}/$machete.tar.gz" "$CARGO_MACHETE_SHA256" "$machete/cargo-machete"
-      - name: Install heavy tier tools
-        if: env.TIER == 'heavy'
+      - name: Install Bun
+        if: matrix.shard == 'runtime-bun'
+        run: npm install --global bun@1.3.14
+      - name: Install the sanitizer toolchain
+        if: startsWith(matrix.shard, 'asan-')
+        run: rustup toolchain install nightly-2026-09-21 --profile minimal --component rust-src
+      - name: Install audit and documentation tools
+        if: matrix.shard == 'docs-audit'
         run: |
           set -euo pipefail
-          npm install --global bun@1.3.14
-          rustup toolchain install nightly-2026-09-21 --profile minimal --component rust-src
           cargo install cargo-audit --locked --version 0.23.0
           pnpm --dir web install --frozen-lockfile # docs:build
-      - name: Run the tier
-        run: bash scripts/ci/hermetic.sh pnpm run "check:$TIER"
+      # The package closure packs the showcase as built; the unit shard, not this one, tests it.
+      - name: Build the showcase for the package closure
+        if: matrix.shard == 'artifact' || startsWith(matrix.shard, 'runtime-')
+        run: |
+          bash scripts/ci/hermetic.sh pnpm run build:typescript
+          bash scripts/ci/hermetic.sh pnpm --dir showcase run build
+      - name: Run the tier shard
+        run: bash scripts/ci/hermetic.sh pnpm run "check:$TIER" --shard "$SHARD"
+
+  heavy:
+    name: Heavy tier (${{ matrix.shard }})
+    if: (github.base_ref || github.ref_name) == 'master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { tier: heavy, shard: artifact, timeout: 40 }
+          - { tier: heavy, shard: runtime-node, timeout: 45 }
+          - { tier: heavy, shard: runtime-bun, timeout: 45 }
+          - { tier: heavy, shard: asan-integration-a-l, timeout: 30 }
+          - { tier: heavy, shard: asan-integration-m-z, timeout: 30 }
+          - { tier: heavy, shard: asan-engine-units, timeout: 30 }
+          - { tier: heavy, shard: asan-other-units, timeout: 30 }
+          - { tier: heavy, shard: asan-doc-tests, timeout: 30 }
+          - { tier: heavy, shard: docs-audit, timeout: 20 }
+    env: *tier-env
+    steps: *tier-steps
 
   # Site build with dead-link checks. A push to master deploys it once the Cloudflare secrets
   # exist; everything else is a Worker dry run.

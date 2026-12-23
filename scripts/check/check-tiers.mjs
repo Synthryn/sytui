@@ -3,7 +3,10 @@
 // The gate tiers: `check:light` (dev), `check:medium` (staging), `check:heavy` (master). Each runs
 // the tiers below it first, so a person can run exactly what CI runs for a branch.
 //
-//   node scripts/check/check-tiers.mjs <light|medium|heavy> [--list] [--keep-going]
+//
+//   node scripts/check/check-tiers.mjs <light|medium|heavy> [--shard <name>] [--list] [--keep-going]
+//
+// `--shard` runs one of the parallel CI jobs' parts of a tier (see SHARDS).
 
 import { spawnSync } from "node:child_process";
 import { dirname, resolve } from "node:path";
@@ -16,6 +19,25 @@ const pnpm = (...args) => ["pnpm", "run", ...args];
 const step = (id, argv, extra = {}) => ({ id, argv, ...extra });
 
 export const TIER_NAMES = Object.freeze(["light", "medium", "heavy"]);
+
+// The workspace as `cargo test` selects it, and the same corpus cut into shards.
+const ASAN_WORKSPACE = ["--workspace", "--exclude", "sytui-napi"];
+const sanitizerArgv = (targets) => [
+  "node",
+  "scripts/build/cargo-dev.mjs",
+  "+nightly-2026-09-21",
+  "test",
+  "--profile",
+  "asan",
+  "--jobs",
+  "1",
+  ...targets,
+  "--all-features",
+  "--locked",
+  "--target",
+  "x86_64-unknown-linux-gnu",
+  "-Zbuild-std",
+];
 
 const OWN_STEPS = {
   light: [
@@ -96,36 +118,14 @@ const OWN_STEPS = {
         `pack:install:${runtime}`,
       ]),
     ]),
-    step(
-      "rust-sanitizer",
-      [
-        "node",
-        "scripts/build/cargo-dev.mjs",
-        "+nightly-2026-09-21",
-        "test",
-        "--profile",
-        "asan",
-        "--jobs",
-        "1",
-        "--workspace",
-        "--exclude",
-        "sytui-napi",
-        "--all-features",
-        "--locked",
-        "--target",
-        "x86_64-unknown-linux-gnu",
-        "-Zbuild-std",
-      ],
-      {
-        env: {
-          ASAN_OPTIONS: "detect_leaks=1:halt_on_error=1:abort_on_error=1",
-          RUSTFLAGS:
-            "-Zsanitizer=address -Zunstable-options --jobs-backend=1 -Zfewer-names=yes -Cllvm-args=-asan-instrumentation-with-call-threshold=0",
-          RUSTDOCFLAGS:
-            "-Zsanitizer=address -Cllvm-args=-asan-instrumentation-with-call-threshold=0",
-        },
+    step("rust-sanitizer", sanitizerArgv(ASAN_WORKSPACE), {
+      env: {
+        ASAN_OPTIONS: "detect_leaks=1:halt_on_error=1:abort_on_error=1",
+        RUSTFLAGS:
+          "-Zsanitizer=address -Zunstable-options --jobs-backend=1 -Zfewer-names=yes -Cllvm-args=-asan-instrumentation-with-call-threshold=0",
+        RUSTDOCFLAGS: "-Zsanitizer=address -Cllvm-args=-asan-instrumentation-with-call-threshold=0",
       },
-    ),
+    }),
     step("docs-build", pnpm("docs:build")),
     step("audit-npm", pnpm("audit:npm")),
     step("audit-cargo", pnpm("audit:cargo")),
@@ -140,9 +140,83 @@ export function tierSteps(tier) {
   );
 }
 
+const runtimeShard = (runtime) => ({
+  needs: ["build", "package-closure"],
+  steps: [`runtime-host-${runtime}`, `runtime-slice-${runtime}`, `runtime-showcase-${runtime}`],
+});
+const asanShard = (...targets) => ({ steps: ["rust-sanitizer"], targets });
+
+// CI runs a tier as parallel jobs. Every step belongs to one shard (the sanitizer is split by
+// cargo target); `needs` names steps of other shards whose outputs a fresh job must make first.
+export const SHARDS = Object.freeze({
+  checks: {
+    steps: [
+      ...OWN_STEPS.light.map(({ id }) => id),
+      "knip",
+      "lint-tests",
+      "cargo-deny",
+      "cargo-machete",
+      "native-authoring-data",
+      "tailwind-order",
+      "tailwind-order-validate",
+      "tailwind-support",
+      "docs-examples",
+      "docs-reference",
+      "spec-hashes",
+    ],
+  },
+  rust: { steps: ["rust-tests"] },
+  unit: { needs: ["build"], steps: ["unit-tests"] },
+  pty: { steps: ["build", "pack", "pty", "unicode-contract"] },
+  artifact: { steps: ["native-artifact", "package-closure"] },
+  "runtime-node": runtimeShard("node"),
+  "runtime-bun": runtimeShard("bun"),
+  "asan-integration-a-l": asanShard(...ASAN_WORKSPACE, "--test", "[a-l]*"),
+  "asan-integration-m-z": asanShard(...ASAN_WORKSPACE, "--test", "[!a-l]*"),
+  "asan-engine-units": asanShard(
+    "-p",
+    "sytui-engine*",
+    "-p",
+    "sytui-terminal",
+    "--lib",
+    "--bins",
+    "--examples",
+  ),
+  "asan-other-units": asanShard(
+    ...ASAN_WORKSPACE,
+    "--exclude",
+    "sytui-engine*",
+    "--exclude",
+    "sytui-terminal",
+    "--lib",
+    "--bins",
+    "--examples",
+  ),
+  "asan-doc-tests": asanShard(...ASAN_WORKSPACE, "--doc"),
+  "docs-audit": { steps: ["docs-build", "audit-npm", "audit-cargo"] },
+});
+
+/** The tier's steps, or those one shard runs, in tier order. */
+export function shardSteps(tier, shard) {
+  const steps = tierSteps(tier);
+  if (shard === undefined) return steps;
+  if (!Object.hasOwn(SHARDS, shard)) throw new Error(`unknown shard: ${shard}`);
+  const { needs = [], steps: own, targets } = SHARDS[shard];
+  if (!own.every((id) => steps.some((entry) => entry.id === id))) {
+    throw new Error(`shard ${shard} is not part of tier ${tier}`);
+  }
+  const wanted = new Set([...needs, ...own]);
+  return steps
+    .filter(({ id }) => wanted.has(id))
+    .map((entry) =>
+      targets && entry.id === "rust-sanitizer" ? { ...entry, argv: sanitizerArgv(targets) } : entry,
+    );
+}
+
 export function runTier(
   tier,
   {
+    shard,
     root = ROOT,
     spawn = spawnSync,
     env = process.env,
@@ -152,7 +226,7 @@ export function runTier(
   } = {},
 ) {
   const results = [];
-  for (const entry of tierSteps(tier)) {
+  for (const entry of shardSteps(tier, shard)) {
     const [command, ...args] = entry.argv;
     const started = now();
     const result = spawn(command, args, {
@@ -185,12 +259,21 @@ export function runTier(
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [tier, ...flags] = process.argv.slice(2);
   try {
-    if (flags.includes("--list")) {
-      for (const entry of tierSteps(tier)) {
+    let shard;
+    let list = false;
+    let keepGoing = false;
+    for (let index = 0; index < flags.length; index += 1) {
+      if (flags[index] === "--list") list = true;
+      else if (flags[index] === "--keep-going") keepGoing = true;
+      else if (flags[index] === "--shard") shard = flags[++index] ?? "";
+      else throw new Error(`unknown argument: ${flags[index]}`);
+    }
+    if (list) {
+      for (const entry of shardSteps(tier, shard)) {
         console.log(`${entry.tier}\t${entry.id}`);
       }
     } else {
-      process.exitCode = runTier(tier, { keepGoing: flags.includes("--keep-going") }).status;
+      process.exitCode = runTier(tier, { shard, keepGoing }).status;
     }
   } catch (error) {
     console.error(error.message);

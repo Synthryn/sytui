@@ -10,6 +10,7 @@ import { promisify } from "node:util";
 import {
   packagedClosureArchives,
   resolveNpmInvocation,
+  sourceRevision,
 } from "../../../../scripts/release/packaged-closure.mjs";
 import { packExternalDependencies } from "../../../../scripts/release/offline-consumer-packages.mjs";
 
@@ -59,13 +60,13 @@ function runtimeCommand() {
 }
 
 function packedArchive() {
-  const closureDirectory = process.env.SYTUI_TEST_PACKAGED_CLOSURE_DIR;
-  if (closureDirectory === undefined) {
-    throw new Error("SYTUI_TEST_PACKAGED_CLOSURE_DIR is required for packed native slice smoke");
-  }
-  const archive = packagedClosureArchives(closureDirectory, ["@synthryn/sytui"]).get(
-    "@synthryn/sytui",
-  );
+  // CI may point at a downloaded closure; a tier run uses the one its package-closure step wrote.
+  const root = join(import.meta.dirname, "../../../..");
+  const closureDirectory =
+    process.env.SYTUI_TEST_PACKAGED_CLOSURE_DIR ?? join(root, "dist/packaged-closure");
+  const archive = packagedClosureArchives(closureDirectory, ["@synthryn/sytui"], {
+    expectedSourceRevision: process.env.SYTUI_SOURCE_REVISION ?? sourceRevision(root),
+  }).get("@synthryn/sytui");
   if (archive === undefined) throw new Error("missing packed archive for sytui");
   return archive;
 }
