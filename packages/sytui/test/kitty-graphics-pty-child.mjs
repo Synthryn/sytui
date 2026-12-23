@@ -1,9 +1,9 @@
 import { createElement as h } from "react";
-import { run } from "@synthryn/sytui";
+import { runPainted } from "./support/run-painted.mjs";
 
 // A rounded, shadowed card and a gradient banner: rich paint that only the
 // Kitty backend can show, and that cells render as solid surfaces.
-const handle = run(
+const handle = await runPainted(
   h(
     "view",
     { className: "flex-col gap-1 p-1" },
@@ -23,6 +23,5 @@ const handle = run(
     ),
   ),
 );
-await handle.whenIdle();
 process.stdout.write("\u001b]9;sytui-phase:ready\u0007");
 await handle.waitUntilExit();

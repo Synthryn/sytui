@@ -1,9 +1,10 @@
 import { createElement as h } from "react";
-import { Chart, run } from "@synthryn/sytui";
+import { Chart } from "@synthryn/sytui";
+import { runPainted } from "./support/run-painted.mjs";
 
 // Graphics terminals draw a chart's vector layers; the cell route shows its cellFallback.
 const points = [1, 4, 2, 6, 3, 8, 5, 9].map((value, index) => ({ x: index, value }));
-const handle = run(
+const handle = await runPainted(
   h(
     "view",
     { className: "flex-col p-1" },
@@ -40,6 +41,5 @@ const handle = run(
     }),
   ),
 );
-await handle.whenIdle();
 process.stdout.write("\u001b]9;sytui-phase:ready\u0007");
 await handle.waitUntilExit();

@@ -1,9 +1,10 @@
 import { createElement as h } from "react";
-import { Canvas, Image, run } from "@synthryn/sytui";
+import { Canvas, Image } from "@synthryn/sytui";
+import { runPainted } from "./support/run-painted.mjs";
 import { redBluePng } from "./support/kitty-png.mjs";
 
 // Graphics terminals show pixels; the cell route shows each cellFallback.
-const handle = run(
+const handle = await runPainted(
   h(
     "view",
     { className: "flex-col p-1" },
@@ -24,6 +25,5 @@ const handle = run(
     h("text", { className: "text-accent" }, "OK"),
   ),
 );
-await handle.whenIdle();
 process.stdout.write("\u001b]9;sytui-phase:ready\u0007");
 await handle.waitUntilExit();
