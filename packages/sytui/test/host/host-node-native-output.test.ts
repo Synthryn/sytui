@@ -1,3 +1,5 @@
+import { setImmediate as drainMicrotasks } from "node:timers/promises";
+
 import { describe, expect, it } from "vitest";
 
 import {
@@ -66,8 +68,7 @@ describe("SyTUI Node host native output", () => {
 
     const pending = harness.host.writeNativeOnly(nativeTransaction(harness, "1"));
     const settled = settlement(pending);
-    await Promise.resolve();
-    await Promise.resolve();
+    await drainMicrotasks();
     expect(settled()).toBe(false);
     expect(starts).toBe(1);
 
@@ -85,7 +86,7 @@ describe("SyTUI Node host native output", () => {
     const second = harness.host.write(nativeTransaction(harness, "2"));
     await expect(first).resolves.toMatchObject({ session: { outcome: "completed" } });
     const secondSettled = settlement(second);
-    await Promise.resolve();
+    await drainMicrotasks();
     expect(secondSettled()).toBe(false);
 
     await harness.host.writeNativeOutput(Uint8Array.of(0x41), watermark("1"));
@@ -105,8 +106,7 @@ describe("SyTUI Node host native output", () => {
     const third = harness.host.write(nativeTransaction(harness, "3"));
     const secondSettled = settlement(second);
     const thirdSettled = settlement(third);
-    await Promise.resolve();
-    await Promise.resolve();
+    await drainMicrotasks();
     expect(secondSettled()).toBe(false);
     expect(thirdSettled()).toBe(false);
 
@@ -127,12 +127,11 @@ describe("SyTUI Node host native output", () => {
 
     const later = harness.host.write(nativeTransaction(harness, "20", "2"));
     const settled = settlement(later);
-    await Promise.resolve();
-    await Promise.resolve();
+    await drainMicrotasks();
     expect(settled()).toBe(false);
 
     harness.host.acknowledgeNativeOutput(watermark("native-a", "1"));
-    await Promise.resolve();
+    await drainMicrotasks();
     expect(settled()).toBe(false);
 
     harness.host.acknowledgeNativeOutput(watermark("20", "2"));
@@ -147,18 +146,16 @@ describe("SyTUI Node host native output", () => {
 
     await harness.host.write(nativeTransaction(harness, "1"));
     const second = harness.host.write(nativeTransaction(harness, "2"));
-    await Promise.resolve();
-    await Promise.resolve();
+    await drainMicrotasks();
     await harness.host.writeNativeOutput(Uint8Array.of(0x41), watermark("1"));
     await harness.host.writeNativeOutput(Uint8Array.of(0x42), watermark("2"));
     await expect(second).resolves.toMatchObject({ session: { outcome: "completed" } });
 
     const third = harness.host.write(nativeTransaction(harness, "3"));
     const thirdSettled = settlement(third);
-    await Promise.resolve();
-    await Promise.resolve();
+    await drainMicrotasks();
     harness.host.acknowledgeNativeOutput(watermark("1"));
-    await Promise.resolve();
+    await drainMicrotasks();
     expect(thirdSettled()).toBe(false);
     harness.host.acknowledgeNativeOutput(watermark("3"));
     await expect(third).resolves.toMatchObject({ session: { outcome: "completed" } });
@@ -172,15 +169,15 @@ describe("SyTUI Node host native output", () => {
 
     await harness.host.write(nativeTransaction(harness, "10", "1"));
     const pending = harness.host.write(nativeTransaction(harness, "20", "2"));
-    await Promise.resolve();
+    await drainMicrotasks();
 
     const settled = settlement(pending);
     await harness.host.writeNativeOutput(Uint8Array.of(0x41), watermark("native-10", "1"));
-    await Promise.resolve();
+    await drainMicrotasks();
     expect(settled()).toBe(false);
 
     await harness.host.writeNativeOutput(Uint8Array.of(0x42), watermark("native-20", "1"));
-    await Promise.resolve();
+    await drainMicrotasks();
     expect(settled()).toBe(false);
 
     const close = harness.host.close();
@@ -195,8 +192,7 @@ describe("SyTUI Node host native output", () => {
 
     await harness.host.write(nativeTransaction(harness, "1"));
     const refresh = harness.host.write(nativeTransaction(harness, "2"));
-    await Promise.resolve();
-    await Promise.resolve();
+    await drainMicrotasks();
 
     const repeated = watermark("2");
     const first = await harness.host.writeNativeOutput(Uint8Array.of(0x41), repeated);
@@ -216,8 +212,7 @@ describe("SyTUI Node host native output", () => {
     await harness.host.write(nativeTransaction(harness, "1"));
     const second = harness.host.write(nativeTransaction(harness, "2", "2", "1"));
     const third = harness.host.write(nativeTransaction(harness, "3", "3", "1"));
-    await Promise.resolve();
-    await Promise.resolve();
+    await drainMicrotasks();
 
     harness.host.acknowledgeNativeOutput({
       transaction: "2",
@@ -226,7 +221,7 @@ describe("SyTUI Node host native output", () => {
     });
     await expect(second).resolves.toMatchObject({ session: { outcome: "completed" } });
     const thirdSettled = settlement(third);
-    await Promise.resolve();
+    await drainMicrotasks();
     expect(thirdSettled()).toBe(false);
 
     harness.host.acknowledgeNativeOutput({
@@ -247,7 +242,7 @@ describe("SyTUI Node host native output", () => {
     const settled = settlement(pending);
 
     queue.complete({ transaction: "native-tx", frame: "native-frame", rootEpoch: "0" });
-    await Promise.resolve();
+    await drainMicrotasks();
     expect(settled()).toBe(false);
 
     queue.complete({ transaction: "native-tx", frame: "native-frame", rootEpoch: "1" });
@@ -267,7 +262,7 @@ describe("SyTUI Node host native output", () => {
     const secondSettled = settlement(second);
 
     queue.complete({ transaction: "second", frame: "native-second", rootEpoch: "1" });
-    await Promise.resolve();
+    await drainMicrotasks();
     expect(firstSettled()).toBe(false);
     expect(secondSettled()).toBe(false);
 
@@ -311,7 +306,7 @@ describe("SyTUI Node host native output", () => {
 
     await harness.host.write(nativeTransaction(harness, "1"));
     const refresh = harness.host.write(nativeTransaction(harness, "2"));
-    await Promise.resolve();
+    await drainMicrotasks();
     await expect(harness.host.writeNativeOutput(Uint8Array.of(0x41))).rejects.toMatchObject({
       code: "SYTUI_HOST_TRANSACTION_INVALID",
     });
@@ -328,7 +323,7 @@ describe("SyTUI Node host native output", () => {
 
     await harness.host.write(nativeTransaction(harness, "1"));
     const refresh = harness.host.write(nativeTransaction(harness, "2"));
-    await Promise.resolve();
+    await drainMicrotasks();
     const close = harness.host.close();
     await expect(refresh).rejects.toMatchObject({ code: "SYTUI_HOST_INVALID_STATE" });
     await expect(close).resolves.toMatchObject({ outcome: "closed" });

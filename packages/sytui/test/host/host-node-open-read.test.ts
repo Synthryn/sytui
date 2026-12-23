@@ -1,3 +1,4 @@
+import { setImmediate as drainMicrotasks } from "node:timers/promises";
 import { describe, expect, it } from "vitest";
 import {
   ESC,
@@ -301,7 +302,7 @@ describe("SyTUI Node host", () => {
 
     const first = harness.host.read();
     const second = harness.host.read();
-    await Promise.resolve();
+    await drainMicrotasks();
     expect(harness.calls.filter((call) => call === "handle:read")).toHaveLength(1);
 
     firstRead.resolve({ outcome: "input", input: "a" });
@@ -585,7 +586,7 @@ describe("SyTUI Node host", () => {
     expect(closeReport.steps).toContainEqual({ stage: "handle", outcome: "uncertain" });
 
     delayedRead.resolve({ outcome: "input", input: "late" });
-    for (let index = 0; index < 4; index += 1) await Promise.resolve();
+    await drainMicrotasks();
     expect(parser.feedCalls).toBe(0);
     expect(harness.host.snapshot.lateTeardownIssues).toMatchObject([
       { stage: "handle", outcome: "uncertain" },

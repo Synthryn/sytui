@@ -1,3 +1,4 @@
+import { setImmediate as drainMicrotasks } from "node:timers/promises";
 import { omitUndefined } from "../../src/runtime/optional.ts";
 import { type InputEvent } from "../../src/host/index.ts";
 import {
@@ -49,7 +50,7 @@ describe("owned native presentation output", () => {
     barriers.complete(watermark("11"));
     next.bind(watermark("12"));
     barriers.complete(watermark("11"));
-    await Promise.resolve();
+    await drainMicrotasks();
     expect(settled).toBe(false);
     barriers.complete(watermark("12"));
     await next.completion;

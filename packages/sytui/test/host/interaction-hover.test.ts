@@ -366,6 +366,7 @@ describe("SyTUI pointer hover host bridge", () => {
       ok: true,
       value: { handled: false },
     });
+    await setImmediate();
     expect({
       closed,
       active: source.state.active,

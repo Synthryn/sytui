@@ -1,4 +1,5 @@
 import { getEventListeners } from "node:events";
+import { setImmediate as drainMicrotasks } from "node:timers/promises";
 import { attachNativeDispatchGuard } from "../../src/host/interaction-native-dispatch.ts";
 import type { InputInteractionLifecycle } from "../../src/host/interaction-handlers.ts";
 import { describe, expect, it } from "vitest";
@@ -232,7 +233,7 @@ describe("SyTUI async interaction serialization", () => {
     const pointer = host.dispatchAsync(pointerPress());
     let pointerSettled = false;
     void pointer.then(() => (pointerSettled = true));
-    await Promise.resolve();
+    await drainMicrotasks();
     expect(pointerSettled).toBe(false);
     expect(phases).toEqual(["start"]);
 
@@ -264,6 +265,7 @@ describe("SyTUI async interaction serialization", () => {
     expect(phases).toEqual(["start"]);
 
     await expect(first).resolves.toMatchObject({ ok: false });
+    await drainMicrotasks();
     expect(closed).toBe(false);
     release.resolve(undefined);
     await expect(close).resolves.toBeUndefined();
@@ -300,7 +302,7 @@ describe("SyTUI async interaction serialization", () => {
     });
     let followupSettled = false;
     void followup.then(() => (followupSettled = true));
-    await Promise.resolve();
+    await drainMicrotasks();
     expect(followupSettled).toBe(false);
 
     release.resolve(undefined);
@@ -335,6 +337,7 @@ describe("SyTUI async interaction serialization", () => {
       ok: true,
       value: { route: "pointer", handled: false },
     });
+    await drainMicrotasks();
     expect(closed).toBe(false);
     compositionRelease.resolve(undefined);
     await expect(closing).resolves.toBeUndefined();
@@ -426,7 +429,7 @@ describe("SyTUI async interaction serialization", () => {
 
     let pointerSettled = false;
     void pointer.then(() => (pointerSettled = true));
-    await Promise.resolve();
+    await drainMicrotasks();
     expect(pointerSettled).toBe(false);
     expect(focus.state.focusedNodeId).toBe(1n);
 
@@ -446,7 +449,7 @@ describe("SyTUI async interaction serialization", () => {
     const composition = host.dispatchAsync(text("start"));
     await started.promise;
     const replacement = host.dispatchAsync(control("next"));
-    await Promise.resolve();
+    await drainMicrotasks();
     expect(phases).toEqual(["start"]);
 
     release.resolve(undefined);
@@ -474,7 +477,7 @@ describe("SyTUI async interaction serialization", () => {
       signal: "suspend",
       routeGeneration: "0",
     });
-    await Promise.resolve();
+    await drainMicrotasks();
     expect(phases).toEqual(["start"]);
 
     release.resolve(undefined);
@@ -539,6 +542,7 @@ describe("SyTUI async interaction serialization", () => {
       },
     );
     await expect(dispatch).resolves.toMatchObject({ ok: false });
+    await drainMicrotasks();
     expect({ leases, releases, closed }).toEqual({ leases: 1, releases: 0, closed: false });
     release.resolve(undefined);
     await expect(observedClose).rejects.toMatchObject({ errors: [lateFailure] });
@@ -554,6 +558,7 @@ describe("SyTUI async interaction serialization", () => {
     await started.promise;
     await host.cancelPendingDispatches();
     const current = host.dispatchAsync({ type: "text", text: "new", routeGeneration: "0" });
+    await drainMicrotasks();
     expect(calls).toEqual(["old"]);
     release.resolve(undefined);
     await old;
@@ -573,6 +578,7 @@ describe("SyTUI async interaction serialization", () => {
     const single = host.dispatchAsync(event);
     const batch = host.dispatchBatchAsync([{ ...event, text: "batch" }]);
     expect(host.dispatch(event)).toMatchObject({ ok: false });
+    await drainMicrotasks();
     expect(calls).toEqual([]);
     publication.setFinalizing(false);
     await expect(single).resolves.toMatchObject({ ok: true, value: { handled: true } });
@@ -626,6 +632,7 @@ describe("SyTUI async interaction serialization", () => {
     await entered.promise;
     const close = host.close().finally(() => (closed = true));
     await expect(response).resolves.toMatchObject({ ok: false });
+    await drainMicrotasks();
     expect({ active, closed, publicAborted: source.signal.aborted }).toEqual({
       active: 1,
       closed: false,

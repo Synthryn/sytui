@@ -1,3 +1,4 @@
+import { setImmediate as drainMicrotasks } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -45,8 +46,15 @@ describe("SyTUI terminal app runner", () => {
       return gate.promise.then(() => originalClose());
     });
     await fixtureState.app.start();
+    let settled = false;
     const closing = fixtureState.app.close();
+    void closing.then(
+      () => (settled = true),
+      () => (settled = true),
+    );
     await started.promise;
+    await drainMicrotasks();
+    expect(settled).toBe(false);
     gate.resolve();
     await expect(closing).rejects.toThrow("native output cleanup failed");
   });
@@ -97,8 +105,9 @@ describe("SyTUI terminal app runner", () => {
         return undefined;
       },
     );
-    await Promise.resolve();
+    await drainMicrotasks();
     expect(settled).toBe(false);
+    expect(fixtureState.closeCalls).toHaveLength(0);
 
     hookGate.resolve();
     await expect(run).resolves.toMatchObject({
@@ -491,6 +500,7 @@ describe("SyTUI terminal app runner", () => {
         routeGeneration: "1",
       }),
     ).resolves.toMatchObject({ ok: true, value: { handled: false } });
+    await drainMicrotasks();
     expect(closed).toBe(false);
     release.resolve();
     await expect(close).resolves.toMatchObject({ outcome: "closed" });
@@ -721,9 +731,8 @@ async function standaloneEdits(failHandler: boolean): Promise<void> {
       return undefined;
     });
     pending.push(Promise.allSettled([idle]));
-    // Drain already-admitted promise continuations while the callback gate stays held.
-    await Promise.resolve();
-    await Promise.resolve();
+    // One macrotask turn drains every admitted continuation while the callback gate stays held.
+    await drainMicrotasks();
     expect(idleSettled).toBe(false);
     expect(rendered).toEqual(["init"]);
     release.resolve();
@@ -881,6 +890,7 @@ async function activeSeriesCallbackRepaint(): Promise<void> {
     });
     pending.push(Promise.allSettled([idle]));
     firstWrite.resolve();
+    await drainMicrotasks();
     expect(state.frames).toHaveLength(2);
     expect(idleSettled).toBe(false);
     releaseCallback.resolve();

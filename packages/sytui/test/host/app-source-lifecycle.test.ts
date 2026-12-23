@@ -1,3 +1,4 @@
+import { setImmediate as drainMicrotasks } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
 import { type CommandInvocation } from "../../src/core/interaction-shared.ts";
 import {
@@ -355,8 +356,10 @@ describe("SyTUI terminal app runner", () => {
         throw cause;
       },
     );
-    await Promise.resolve();
+    // One macrotask turn drains every microtask, so a close that does not wait has settled by now.
+    await drainMicrotasks();
     expect(teardownSettled).toBe(false);
+    expect(fixtureState.closeCalls).toHaveLength(0);
 
     renderGate.resolve();
     await expect(teardown).resolves.toMatchObject({ outcome: "closed" });
@@ -448,12 +451,12 @@ describe("SyTUI terminal app runner", () => {
     await fixtureState.app.start();
     const first = fixtureState.app.step();
     const second = fixtureState.app.step();
-    await Promise.resolve();
+    await drainMicrotasks();
     expect(fixtureState.frames).toEqual(["initial:0:none"]);
 
     readGate.resolve();
     await firstStepWriteStarted.promise;
-    await Promise.resolve();
+    await drainMicrotasks();
     expect(fixtureState.frames).toEqual(["initial:0:none", "input:2:1"]);
 
     writeGate.resolve();
