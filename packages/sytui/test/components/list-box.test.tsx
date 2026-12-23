@@ -12,7 +12,7 @@ import { Header, useCollectionSource } from "../../src/components/shared/collect
 import doc from "../../../../showcase/src/docs/list-box/list-box.doc.tsx";
 import itemDoc from "../../../../showcase/src/docs/list-box/list-box-item.doc.tsx";
 import sectionDoc from "../../../../showcase/src/docs/list-box/list-box-section.doc.tsx";
-import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
+import { checkDoc } from "./check-doc.ts";
 import { defineLeafCells } from "./matrix.ts";
 import {
   between,
@@ -112,14 +112,10 @@ describe("ListBox", () => {
     long: h(ListBox, { "aria-label": "L" }, h(ListBoxItem, { id: "a" }, "x".repeat(1000))),
   });
 
-  it(
-    "documents ListBoxItem and ListBoxSection",
-    async () => {
-      expect((await checkDoc(itemDoc, docPath("list-box-item"))).size).toBeGreaterThan(0);
-      await checkDoc(sectionDoc, docPath("list-box-section"));
-    },
-    DOC_TIMEOUT,
-  );
+  it("documents ListBoxItem and ListBoxSection", async () => {
+    expect((await checkDoc(itemDoc, docPath("list-box-item"))).size).toBeGreaterThan(0);
+    await checkDoc(sectionDoc, docPath("list-box-section"));
+  });
 
   it("publishes multiselectable only for multiple selection", async () => {
     const single = await mountList(

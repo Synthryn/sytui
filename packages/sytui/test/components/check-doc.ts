@@ -12,9 +12,6 @@ import { mount, withoutCaps, type Mounted } from "./support.ts";
 const COLUMNS = [40, 80, 150] as const;
 const ROWS = 12;
 
-/** Every demo renders at three widths; the 3-CPU CI runner needs more than vitest's 5 s. */
-export const DOC_TIMEOUT = 60_000;
-
 function paintsSomething(view: Mounted, columns: number): boolean {
   for (let row = 0; row < ROWS; row += 1) {
     for (let column = 0; column < columns; column += 1) {

@@ -2,7 +2,7 @@ import { createElement as h } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { CodeBlock, CODE_BLOCK_CLASSES } from "../../src/components/code-block/index.ts";
 import doc from "../../../../showcase/src/docs/code-block/code-block.doc.tsx";
-import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
+import { checkDoc } from "./check-doc.ts";
 import { eventually } from "../support/eventually.ts";
 import { mount, unmountAll } from "./support.ts";
 
@@ -20,21 +20,17 @@ const SNIPPET = "// note\nconst x: number = 42;\nfunction f(a: string) { return 
 describe("CodeBlock", () => {
   afterEach(unmountAll);
 
-  it(
-    "matches its doc module",
-    async () => {
-      expect(
-        (
-          await checkDoc(
-            doc,
-            new URL("../../../../showcase/src/docs/code-block/code-block.doc.tsx", import.meta.url)
-              .pathname,
-          )
-        ).size,
-      ).toBeGreaterThan(0);
-    },
-    DOC_TIMEOUT,
-  );
+  it("matches its doc module", async () => {
+    expect(
+      (
+        await checkDoc(
+          doc,
+          new URL("../../../../showcase/src/docs/code-block/code-block.doc.tsx", import.meta.url)
+            .pathname,
+        )
+      ).size,
+    ).toBeGreaterThan(0);
+  });
 
   it("draws the code one row per line with its indentation kept", async () => {
     const view = await mount(h(CodeBlock, { language: "ts", code: "if (a) {\n  b();\n}\n" }), SIZE);

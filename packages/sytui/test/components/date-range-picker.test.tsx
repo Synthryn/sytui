@@ -23,7 +23,7 @@ import {
   pressText,
 } from "./picker-support.ts";
 import doc from "../../../../showcase/src/docs/date-range-picker/date-range-picker.doc.tsx";
-import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
+import { checkDoc } from "./check-doc.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 
 const picker = (props: Partial<DateRangePickerProps<DateValue>> = {}): ReactElement =>
@@ -48,20 +48,16 @@ const SIZE = { columns: 60, rows: 30 };
 describe("DateRangePicker", () => {
   afterEach(unmountAll);
 
-  it(
-    "matches its doc module",
-    async () => {
-      const checked = await checkDoc(
-        doc,
-        new URL(
-          "../../../../showcase/src/docs/date-range-picker/date-range-picker.doc.tsx",
-          import.meta.url,
-        ).pathname,
-      );
-      expect(checked.size).toBeGreaterThan(0);
-    },
-    DOC_TIMEOUT,
-  );
+  it("matches its doc module", async () => {
+    const checked = await checkDoc(
+      doc,
+      new URL(
+        "../../../../showcase/src/docs/date-range-picker/date-range-picker.doc.tsx",
+        import.meta.url,
+      ).pathname,
+    );
+    expect(checked.size).toBeGreaterThan(0);
+  });
 
   it("opens on Alt+ArrowDown and commits the second date chosen", async () => {
     const seen: string[] = [];

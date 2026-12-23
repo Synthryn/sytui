@@ -13,7 +13,7 @@ import {
 export function registerPythonOwnerTests() {
   void test(
     "drag PTY Python preflight reports unsupported cleanup capabilities with a remedy",
-    { skip: cleanupCapabilityGuardSkipReason, timeout: 60_000 },
+    { skip: cleanupCapabilityGuardSkipReason },
     () => {
       const check = DRAG_PYTHON_CAPABILITY_CHECK;
       assert.notEqual(check, null);
@@ -33,7 +33,7 @@ export function registerPythonOwnerTests() {
 
   void test(
     "drag PTY entry paths reject missing waitid before creating processes or descriptors",
-    { skip: cleanupCapabilityGuardSkipReason, timeout: 60_000 },
+    { skip: cleanupCapabilityGuardSkipReason },
     () => {
       const result = spawnSync(DRAG_PYTHON, [DRAG_PTY_SCRIPT, "--test-capability-guard"], {
         cwd: PTY_ROOT,
@@ -48,7 +48,7 @@ export function registerPythonOwnerTests() {
 
   void test(
     "drag PTY cleanup escalates, reaps its owned process group, and closes its descriptor",
-    { skip: cleanupPtySkipReason, timeout: 60_000 },
+    { skip: cleanupPtySkipReason },
     () => {
       const result = spawnSync(DRAG_PYTHON, [DRAG_PTY_SCRIPT, "--test-cleanup"], {
         cwd: PTY_ROOT,
@@ -63,7 +63,7 @@ export function registerPythonOwnerTests() {
 
   void test(
     "drag PTY owner cancellation reaches pinned cleanup and terminates through the signal",
-    { skip: cleanupPtySkipReason, timeout: 60_000 },
+    { skip: cleanupPtySkipReason },
     () => {
       const result = spawnSync(DRAG_PYTHON, [DRAG_PTY_SCRIPT, "--test-owner-cancellation"], {
         cwd: PTY_ROOT,

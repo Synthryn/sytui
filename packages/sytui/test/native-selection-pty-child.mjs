@@ -213,7 +213,7 @@ function selectedReceipt() {
 }
 
 async function closeAfterSelection() {
-  await new Promise((resolve) => setTimeout(resolve, 25));
+  await app.whenIdle();
   try {
     const close = await teardown();
     emit("done", {

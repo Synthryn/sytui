@@ -12,9 +12,6 @@ import * as host from "../../src/host-app.ts";
 import type { SytuiApp, SytuiAppOptions } from "../../src/facade-types.ts";
 import { render, type RenderOptions, type RenderResult } from "../../src/testing.ts";
 
-/** Loop tests check for leaks, not speed: a loaded machine runs them several times slower. */
-export const STRESS_TIMEOUT_MS = 30_000;
-
 /**
  * Timers and `Date` that move only when the test advances them, so a slow machine cannot use up a
  * delay. The host shutdown waits on timers: go back to the real clock before unmounting.

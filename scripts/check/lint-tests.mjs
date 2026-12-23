@@ -32,6 +32,12 @@
 //   (which already throws when nothing matches). Assert the value or structure.
 //   `not.toBeNull()` on other nullable values is not reported.
 //
+// - no-real-sleep: a real timer used as a wait (`setTimeout` promises, sleep
+//   helpers, `node:timers/promises`, `scheduler.wait`) with a nonzero delay.
+//   Files using fake timers are exempt from this and the wall-clock rule.
+// - no-timeout-override: a per-test, suite, or hook time limit.
+// - no-wall-clock-assertion: an assertion on elapsed real time.
+//
 // Assertions count from Vitest `expect`, node:assert (default, namespace,
 // `strict`, named imports, `t.assert`), Vitest `assert`, and helpers whose names
 // match `expect*`/`assert*` followed by an uppercase letter, digit, or `_`.

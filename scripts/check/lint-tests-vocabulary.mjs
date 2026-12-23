@@ -1,6 +1,9 @@
 export const RULE_IDS = new Set([
   "constant-assertion",
+  "no-real-sleep",
   "no-self-compare",
+  "no-timeout-override",
+  "no-wall-clock-assertion",
   "source-spelling-assertion",
   "vacuous-collection-assertion",
   "weak-presence-assertion",

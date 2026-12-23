@@ -33,7 +33,6 @@ const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
 const pnpmCommand = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
 const packedTestOptions = Object.freeze({
   concurrency: true,
-  timeout: 120_000,
 });
 const bunTestOptions = bunAvailable
   ? packedTestOptions

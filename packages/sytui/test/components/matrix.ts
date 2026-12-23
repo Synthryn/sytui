@@ -2,8 +2,8 @@ import { createElement as h, type ReactElement } from "react";
 import { afterEach, expect, it } from "vitest";
 import { ThemeProvider } from "../../src/index.ts";
 import type { ComponentDoc } from "../../../../showcase/src/docs/shared/doc.ts";
-import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
-import { mount, STRESS_TIMEOUT_MS, unmountAll } from "./support.ts";
+import { checkDoc } from "./check-doc.ts";
+import { mount, unmountAll } from "./support.ts";
 
 /** Cells every leaf primitive shares. Call inside the primitive's `describe`. */
 export interface LeafCells {
@@ -27,16 +27,12 @@ export function defineLeafCells(cells: LeafCells): void {
   const variable = `--color-${cells.token ?? ""}`;
   afterEach(unmountAll);
 
-  it(
-    "matches its doc module",
-    async () => {
-      const emitted = await checkDoc(cells.doc, cells.docFile);
-      expect([...emitted]).toEqual(
-        expect.arrayContaining(cells.doc.dataAttributes.map((entry) => entry.name)),
-      );
-    },
-    DOC_TIMEOUT,
-  );
+  it("matches its doc module", async () => {
+    const emitted = await checkDoc(cells.doc, cells.docFile);
+    expect([...emitted]).toEqual(
+      expect.arrayContaining(cells.doc.dataAttributes.map((entry) => entry.name)),
+    );
+  });
 
   it.runIf(cells.token !== null)(
     "is coloured by its theme token: swapping the value repaints the same tree",
@@ -54,18 +50,14 @@ export function defineLeafCells(cells: LeafCells): void {
     },
   );
 
-  it(
-    "survives 100 mount/unmount cycles",
-    async () => {
-      const view = await mount(h("view", null, cells.element));
-      for (let index = 0; index < 100; index += 1) {
-        await view.rerender(h("view", null, alternate[index % 2]));
-      }
-      await view.rerender(h("view", null, cells.element));
-      expect(view.getByText(cells.text, { exact: false }).text).toContain(cells.text);
-    },
-    STRESS_TIMEOUT_MS,
-  );
+  it("survives 100 mount/unmount cycles", async () => {
+    const view = await mount(h("view", null, cells.element));
+    for (let index = 0; index < 100; index += 1) {
+      await view.rerender(h("view", null, alternate[index % 2]));
+    }
+    await view.rerender(h("view", null, cells.element));
+    expect(view.getByText(cells.text, { exact: false }).text).toContain(cells.text);
+  });
 
   it.runIf(cells.long !== undefined)(
     "survives long content and a 10-column terminal without overflowing",

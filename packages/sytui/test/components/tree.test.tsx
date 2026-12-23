@@ -20,7 +20,7 @@ import {
 import doc from "../../../../showcase/src/docs/tree/tree.doc.tsx";
 import itemDoc from "../../../../showcase/src/docs/tree/tree-item.doc.tsx";
 import contentDoc from "../../../../showcase/src/docs/tree/tree-item-content.doc.tsx";
-import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
+import { checkDoc } from "./check-doc.ts";
 import { defineLeafCells } from "./matrix.ts";
 import {
   between,
@@ -117,14 +117,10 @@ describe("Tree", () => {
     ),
   });
 
-  it(
-    "documents TreeItem and TreeItemContent",
-    async () => {
-      expect((await checkDoc(itemDoc, docPath("tree-item"))).size).toBeGreaterThan(0);
-      await checkDoc(contentDoc, docPath("tree-item-content"));
-    },
-    DOC_TIMEOUT,
-  );
+  it("documents TreeItem and TreeItemContent", async () => {
+    expect((await checkDoc(itemDoc, docPath("tree-item"))).size).toBeGreaterThan(0);
+    await checkDoc(contentDoc, docPath("tree-item-content"));
+  });
 
   it("publishes a named tree of flat treeitems with level, position, size and expansion", async () => {
     const view = await mountList(tree({ defaultExpandedKeys: ["docs", "plan"] }));
@@ -445,7 +441,7 @@ describe("Tree at scale", () => {
     expect(focusedLabel()).toBe("b0.39");
     expect(await afterKeys(view, "{End}")).toBe("b9.98");
     expect(await afterKeys(view, "{Home}")).toBe("b0");
-  }, 120_000);
+  });
 
   it("expands a collapsed branch of a 1,000-node tree", async () => {
     const view = await mount(dynamic(10, 99, { defaultExpandedKeys: [] }), {

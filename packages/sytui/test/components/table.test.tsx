@@ -16,7 +16,7 @@ import rowDoc from "../../../../showcase/src/docs/table/row.doc.tsx";
 import tableBodyDoc from "../../../../showcase/src/docs/table/table-body.doc.tsx";
 import tableDoc from "../../../../showcase/src/docs/table/table.doc.tsx";
 import tableHeaderDoc from "../../../../showcase/src/docs/table/table-header.doc.tsx";
-import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
+import { checkDoc } from "./check-doc.ts";
 import { latestFocusHost, publicInstanceOf, type DirectInstance } from "../../src/react/index.ts";
 import { keysOf } from "./grid-support.ts";
 import { focusAfter, focusedText, mountList } from "./list-support.ts";
@@ -111,13 +111,9 @@ describe("Table", () => {
     ["table-body", tableBodyDoc],
     ["row", rowDoc],
     ["cell", cellDoc],
-  ] as const)(
-    "documents %s",
-    async (name, doc) => {
-      expect((await checkDoc(doc, docPath(name))).size).toBeGreaterThan(0);
-    },
-    DOC_TIMEOUT,
-  );
+  ] as const)("documents %s", async (name, doc) => {
+    expect((await checkDoc(doc, docPath(name))).size).toBeGreaterThan(0);
+  });
 
   it("documents the unsupported features", () => {
     const text = JSON.stringify([

@@ -56,6 +56,7 @@ const running = handle.waitUntilExit().then(
     return cause;
   },
 );
+// lint-tests-allow no-real-sleep: the startup probes end on host deadlines that expose no event
 await Promise.race([sleep(2_000), running]);
 try {
   if (runFailure !== null) throw runFailure;

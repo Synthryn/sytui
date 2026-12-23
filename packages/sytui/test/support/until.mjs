@@ -14,6 +14,7 @@ export async function until(signal, condition, describe = () => "the condition n
     let value;
     while (!(value = condition())) {
       if (signal.aborted) throw new Error(describe());
+      // lint-tests-allow no-real-sleep: the poll interval of the shared state wait; only the test's limit ends it
       await pause(10);
     }
     return value;

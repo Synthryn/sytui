@@ -8,7 +8,6 @@ import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-p
 
 const COLUMNS = 60;
 const ROWS = 12;
-const TIMEOUT_MS = 60_000;
 const MARKER_PREFIX = "\u001b]9;sytui-cursor-probe:";
 const MARKER_SUFFIX = "\u0007";
 const DEVICE_ATTRIBUTES_REPLY = "\u001b[?62;22c";
@@ -18,7 +17,6 @@ const CHILD = fileURLToPath(new URL("./cursor-probe-pty-child.mjs", import.meta.
 
 const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
 const testOptions = Object.freeze({
-  timeout: TIMEOUT_MS,
   skip,
 });
 // A test that hits its limit leaves its child running; nothing else would end it.
@@ -68,19 +66,6 @@ test(
     const afterReplies = run.output.slice(run.firstReplyOffset);
     assert.ok(!/62;22c|\d+;\d+R/u.test(afterReplies), `a reply leaked: ${run.summary()}`);
     assert.ok(run.between("updated-a", "updated-b").includes("bbbbbb"), run.summary());
-  },
-);
-
-test(
-  "a terminal that answers DA1 but never 14t or 16t paints its first frame without waiting out the probes",
-  testOptions,
-  async () => {
-    const run = await runChild({ answer: "tracked-da1" });
-    assert.deepEqual(run.markerNames(), ["settled", "updated-a", "updated-b", "closed"]);
-    assert.ok(run.headerAt !== null, "the first frame is painted");
-    // DA1 after each unanswered query settles every probe at once.
-    const waited = run.headerAt - run.firstByteAt;
-    assert.ok(waited < 500, `first frame ${waited} ms after the first byte: ${run.summary()}`);
   },
 );
 
@@ -198,7 +183,6 @@ async function runChild({ answer, authority = "configured", environment = {}, re
     probes: [],
     rejected: null,
     markers: [],
-    firstByteAt: null,
     firstReplyAt: null,
     firstReplyOffset: null,
     headerAt: null,
@@ -294,7 +278,6 @@ async function runChild({ answer, authority = "configured", environment = {}, re
 
   await new Promise((resolve) => {
     terminal.onData((chunk) => {
-      run.firstByteAt ??= performance.now();
       run.output += chunk;
       if (run.headerAt === null && run.output.includes("stable-header")) {
         run.headerAt = performance.now();

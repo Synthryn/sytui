@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { createHostedApp } from "../dist/host-internal.js";
 import { createElement as h, useEffect, useState } from "react";
+import { until } from "./support/until.mjs";
 
 // Drives one rich scene through phases the parent counts graphics for:
 // unchanged repaints, a move, and one changed surface. Markers are written
@@ -32,7 +33,6 @@ function Screen() {
 }
 const app = createHostedApp({ element: h(Screen) });
 const running = app.run();
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const marker = (name) => process.stdout.write(`\u001b]9;sytui-phase:${name}\u0007`);
 const update = async (next) => {
   const commit = new Promise((resolve) => (committed = resolve));
@@ -45,7 +45,8 @@ await app.start();
 await app.whenIdle();
 // The first frame paints before the graphics probes answer. The parent creates the gate file once
 // it has received the upload of the repaint they cause.
-while (!existsSync(process.env.SYTUI_TEST_PHASE_GATE)) await sleep(10);
+// The parent owns the time limit and kills this child.
+await until(new AbortController().signal, () => existsSync(process.env.SYTUI_TEST_PHASE_GATE));
 await app.whenIdle();
 marker("unchanged");
 await app.invalidate();

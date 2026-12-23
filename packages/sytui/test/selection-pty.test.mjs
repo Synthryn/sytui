@@ -10,10 +10,8 @@ import { until } from "./support/until.mjs";
 const CHILD = fileURLToPath(new URL("./selection-pty-child.mjs", import.meta.url));
 const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
 const testOptions = Object.freeze({
-  timeout: 60_000,
   skip,
 });
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function waitFor(t, session, predicate, describe) {
   await until(
@@ -65,10 +63,7 @@ test("a mouse text selection repaints through native-owned output", testOptions,
     const before = session.output.length;
     // Press on "selectable", drag across "words", release.
     terminal.write("\u001b[<0;1;1M");
-    await sleep(100);
     terminal.write("\u001b[<32;16;1M");
-    await sleep(100);
-    terminal.write("\u001b[<0;16;1m");
     // The selected cells are repainted with the selection style (reverse video).
     await waitFor(
       t,
@@ -76,6 +71,7 @@ test("a mouse text selection repaints through native-owned output", testOptions,
       () => sgrParameters(session.output.slice(before)).includes("7"),
       () => `no selection repaint: ${JSON.stringify(session.output.slice(before, before + 400))}`,
     );
+    terminal.write("\u001b[<0;16;1m");
   } finally {
     terminal.kill();
   }

@@ -9,7 +9,7 @@ import {
 } from "../../src/components/virtual-feed/index.ts";
 import doc from "../../../../showcase/src/docs/virtual-feed/virtual-feed.doc.tsx";
 import { render, type RenderResult } from "../../src/testing.ts";
-import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
+import { checkDoc } from "./check-doc.ts";
 
 interface Message {
   readonly id: number;
@@ -408,15 +408,11 @@ describe("VirtualFeed", () => {
     expect(firstId(result)).toBe(0);
   });
 
-  it(
-    "documents itself",
-    async () => {
-      const file = new URL(
-        "../../../../showcase/src/docs/virtual-feed/virtual-feed.doc.tsx",
-        import.meta.url,
-      ).pathname;
-      expect(await checkDoc(doc, file)).toBeInstanceOf(Set);
-    },
-    DOC_TIMEOUT,
-  );
+  it("documents itself", async () => {
+    const file = new URL(
+      "../../../../showcase/src/docs/virtual-feed/virtual-feed.doc.tsx",
+      import.meta.url,
+    ).pathname;
+    expect(await checkDoc(doc, file)).toBeInstanceOf(Set);
+  });
 });

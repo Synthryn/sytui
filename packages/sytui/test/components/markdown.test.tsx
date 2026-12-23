@@ -2,7 +2,7 @@ import { createElement as h } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Markdown } from "../../src/components/markdown/index.ts";
 import doc from "../../../../showcase/src/docs/markdown/markdown.doc.tsx";
-import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
+import { checkDoc } from "./check-doc.ts";
 import { mount, unmountAll } from "./support.ts";
 
 const SIZE = { painted: true, columns: 60, rows: 30 } as const;
@@ -34,21 +34,17 @@ const ANSWER = [
 describe("Markdown", () => {
   afterEach(unmountAll);
 
-  it(
-    "matches its doc module",
-    async () => {
-      expect(
-        (
-          await checkDoc(
-            doc,
-            new URL("../../../../showcase/src/docs/markdown/markdown.doc.tsx", import.meta.url)
-              .pathname,
-          )
-        ).size,
-      ).toBeGreaterThan(0);
-    },
-    DOC_TIMEOUT,
-  );
+  it("matches its doc module", async () => {
+    expect(
+      (
+        await checkDoc(
+          doc,
+          new URL("../../../../showcase/src/docs/markdown/markdown.doc.tsx", import.meta.url)
+            .pathname,
+        )
+      ).size,
+    ).toBeGreaterThan(0);
+  });
 
   it("draws every construct of the answer as text in document order", async () => {
     const view = await mount(h(Markdown, { source: ANSWER }), SIZE);

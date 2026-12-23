@@ -11,7 +11,7 @@ import {
 import doc from "../../../../showcase/src/docs/disclosure/disclosure.doc.tsx";
 import panelDoc from "../../../../showcase/src/docs/disclosure/disclosure-panel.doc.tsx";
 import groupDoc from "../../../../showcase/src/docs/disclosure/disclosure-group.doc.tsx";
-import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
+import { checkDoc } from "./check-doc.ts";
 import { focusAfter, mountList } from "./list-support.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { unmountAll } from "./support.ts";
@@ -68,14 +68,10 @@ describe("Disclosure", () => {
     long: one({ defaultExpanded: true }, "x".repeat(1000), "y".repeat(1000)),
   });
 
-  it(
-    "documents DisclosurePanel and DisclosureGroup",
-    async () => {
-      expect((await checkDoc(panelDoc, docPath("disclosure-panel"))).size).toBeGreaterThan(0);
-      expect((await checkDoc(groupDoc, docPath("disclosure-group"))).size).toBeGreaterThan(0);
-    },
-    DOC_TIMEOUT,
-  );
+  it("documents DisclosurePanel and DisclosureGroup", async () => {
+    expect((await checkDoc(panelDoc, docPath("disclosure-panel"))).size).toBeGreaterThan(0);
+    expect((await checkDoc(groupDoc, docPath("disclosure-group"))).size).toBeGreaterThan(0);
+  });
 
   it("starts collapsed: a button with expanded=false and no panel", async () => {
     const view = await mountList(one());

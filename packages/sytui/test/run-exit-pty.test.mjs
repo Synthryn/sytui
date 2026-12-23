@@ -7,7 +7,6 @@ import { ptySupport } from "./pty/node-pty-test-helper.mjs";
 import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-package-contract.mjs";
 import { until } from "./support/until.mjs";
 
-const TIMEOUT_MS = 60_000;
 const CHILD = fileURLToPath(new URL("./run-exit-pty-child.mjs", import.meta.url));
 const ENTER_ALT = "\u001b[?1049h";
 const LEAVE_ALT = "\u001b[?1049l";
@@ -15,7 +14,6 @@ const LEAVE_ALT = "\u001b[?1049l";
 const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
 
 const testOptions = Object.freeze({
-  timeout: TIMEOUT_MS,
   skip,
 });
 

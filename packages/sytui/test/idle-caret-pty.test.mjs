@@ -18,7 +18,6 @@ const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 test(
   "a focused text field writes nothing while the screen is idle",
   {
-    timeout: 60_000,
     skip,
   },
   async (t) => {
@@ -50,6 +49,7 @@ test(
         () => `no settled first frame: ${JSON.stringify(output.slice(-300))}`,
       );
       const settled = output.length;
+      // lint-tests-allow no-real-sleep: silence can only be observed over a window; load never adds idle writes
       await pause(IDLE_MS);
       assert.equal(JSON.stringify(output.slice(settled)), '""', "bytes written while idle");
     } finally {

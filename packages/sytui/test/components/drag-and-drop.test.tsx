@@ -11,7 +11,7 @@ import {
   type DropTarget,
 } from "../../src/components/shared/dnd/index.ts";
 import dropIndicatorDoc from "../../../../showcase/src/docs/shared/dnd/drop-indicator.doc.tsx";
-import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
+import { checkDoc } from "./check-doc.ts";
 import { FRUIT, names } from "./list-support.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 
@@ -144,23 +144,19 @@ function Zone(): ReactElement {
 describe("drag and drop", () => {
   afterEach(unmountAll);
 
-  it(
-    "documents DropIndicator",
-    async () => {
-      expect(
-        (
-          await checkDoc(
-            dropIndicatorDoc,
-            new URL(
-              "../../../../showcase/src/docs/shared/dnd/drop-indicator.doc.tsx",
-              import.meta.url,
-            ).pathname,
-          )
-        ).has("data-drop-target"),
-      ).toBe(true);
-    },
-    DOC_TIMEOUT,
-  );
+  it("documents DropIndicator", async () => {
+    expect(
+      (
+        await checkDoc(
+          dropIndicatorDoc,
+          new URL(
+            "../../../../showcase/src/docs/shared/dnd/drop-indicator.doc.tsx",
+            import.meta.url,
+          ).pathname,
+        )
+      ).has("data-drop-target"),
+    ).toBe(true);
+  });
 
   it("reorders a list by dragging with the pointer, with a preview and an indicator", async () => {
     const log: Log = { ends: [] };

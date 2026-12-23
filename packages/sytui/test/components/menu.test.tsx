@@ -18,7 +18,7 @@ import itemDoc from "../../../../showcase/src/docs/menu/menu-item.doc.tsx";
 import sectionDoc from "../../../../showcase/src/docs/menu/menu-section.doc.tsx";
 import triggerDoc from "../../../../showcase/src/docs/menu/menu-trigger.doc.tsx";
 import submenuDoc from "../../../../showcase/src/docs/menu/submenu-trigger.doc.tsx";
-import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
+import { checkDoc } from "./check-doc.ts";
 import { focusedText, names } from "./list-support.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
@@ -139,16 +139,12 @@ describe("Menu", () => {
     long: h(Menu, { "aria-label": "L" }, h(MenuItem, { id: "a" }, "x".repeat(1000))),
   });
 
-  it(
-    "documents its parts",
-    async () => {
-      expect((await checkDoc(itemDoc, docPath("menu-item.doc.tsx"))).size).toBeGreaterThan(0);
-      await checkDoc(sectionDoc, docPath("menu-section.doc.tsx"));
-      await checkDoc(triggerDoc, docPath("menu-trigger.doc.tsx"));
-      await checkDoc(submenuDoc, docPath("submenu-trigger.doc.tsx"));
-    },
-    DOC_TIMEOUT,
-  );
+  it("documents its parts", async () => {
+    expect((await checkDoc(itemDoc, docPath("menu-item.doc.tsx"))).size).toBeGreaterThan(0);
+    await checkDoc(sectionDoc, docPath("menu-section.doc.tsx"));
+    await checkDoc(triggerDoc, docPath("menu-trigger.doc.tsx"));
+    await checkDoc(submenuDoc, docPath("submenu-trigger.doc.tsx"));
+  });
 
   it("opens from the trigger, publishing menu, menuitem and the trigger's expanded state", async () => {
     const view = await mount(page(), SIZE);

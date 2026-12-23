@@ -5,7 +5,7 @@ import { TextSelectionController } from "../../src/controllers/index.ts";
 import { createHostedApp } from "../../src/react-app.ts";
 import doc from "../../../../showcase/src/docs/diff-view/diff-view.doc.tsx";
 import { appOptions, TestInput, TestOutput } from "../public-facade-fixtures.ts";
-import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
+import { checkDoc } from "./check-doc.ts";
 import { mount, unmountAll } from "./support.ts";
 
 const SIZE = { painted: true, columns: 60, rows: 24 } as const;
@@ -38,21 +38,17 @@ const lines = (count: number, changed?: number): string =>
 describe("DiffView", () => {
   afterEach(unmountAll);
 
-  it(
-    "matches its doc module",
-    async () => {
-      expect(
-        (
-          await checkDoc(
-            doc,
-            new URL("../../../../showcase/src/docs/diff-view/diff-view.doc.tsx", import.meta.url)
-              .pathname,
-          )
-        ).size,
-      ).toBeGreaterThan(0);
-    },
-    DOC_TIMEOUT,
-  );
+  it("matches its doc module", async () => {
+    expect(
+      (
+        await checkDoc(
+          doc,
+          new URL("../../../../showcase/src/docs/diff-view/diff-view.doc.tsx", import.meta.url)
+            .pathname,
+        )
+      ).size,
+    ).toBeGreaterThan(0);
+  });
 
   it("draws a unified patch with a file row, hunk header, numbers, markers and code", async () => {
     const view = await mount(h(DiffView, { patch: PATCH }), SIZE);

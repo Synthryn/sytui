@@ -16,7 +16,7 @@ import {
 } from "./list-support.ts";
 import doc from "../../../../showcase/src/docs/grid-list/grid-list.doc.tsx";
 import itemDoc from "../../../../showcase/src/docs/grid-list/grid-list-item.doc.tsx";
-import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
+import { checkDoc } from "./check-doc.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { cellOf, keysOf } from "./grid-support.ts";
 import { mount, unmountAll } from "./support.ts";
@@ -51,13 +51,9 @@ describe("GridList", () => {
     long: h(GridList, { "aria-label": "L" }, h(GridListItem, { id: "a" }, "x".repeat(1000))),
   });
 
-  it(
-    "documents GridListItem",
-    async () => {
-      expect((await checkDoc(itemDoc, docPath("grid-list-item"))).size).toBeGreaterThan(0);
-    },
-    DOC_TIMEOUT,
-  );
+  it("documents GridListItem", async () => {
+    expect((await checkDoc(itemDoc, docPath("grid-list-item"))).size).toBeGreaterThan(0);
+  });
 
   it("publishes multiselectable only for multiple selection", async () => {
     const single = await mountList(

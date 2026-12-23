@@ -12,7 +12,7 @@ import { I18nProvider } from "../../src/components/shared/i18n.ts";
 import { getFocused } from "../../src/direct-focus.ts";
 import doc from "../../../../showcase/src/docs/select/select.doc.tsx";
 import valueDoc from "../../../../showcase/src/docs/select/select-value.doc.tsx";
-import { checkDoc, DOC_TIMEOUT } from "./check-doc.ts";
+import { checkDoc } from "./check-doc.ts";
 import { focusedText, FRUIT, names, selectedNames } from "./list-support.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
@@ -92,13 +92,9 @@ describe("Select", () => {
     ),
   });
 
-  it(
-    "documents SelectValue",
-    async () => {
-      expect((await checkDoc(valueDoc, docPath("select-value"))).size).toBeGreaterThanOrEqual(0);
-    },
-    DOC_TIMEOUT,
-  );
+  it("documents SelectValue", async () => {
+    expect((await checkDoc(valueDoc, docPath("select-value"))).size).toBeGreaterThanOrEqual(0);
+  });
 
   it("publishes a combobox named by its value and label, then a listbox when open", async () => {
     const view = await mount(page(), SIZE);
