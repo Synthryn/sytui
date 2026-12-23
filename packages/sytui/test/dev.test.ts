@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parseDevArguments, runDev, SytuiDevError, type SytuiDevSession } from "../src/dev.ts";
+import { eventually } from "./support/eventually.ts";
 
 describe("sytui dev arguments", () => {
   it("parses entry, repeated --watch and passthrough arguments", () => {
@@ -22,14 +23,6 @@ describe("sytui dev arguments", () => {
     expect(() => parseDevArguments(["a.js", "b.js"])).toThrow(/unexpected argument/u);
   });
 });
-
-async function until(predicate: () => boolean): Promise<void> {
-  const deadline = Date.now() + 15_000;
-  while (!predicate()) {
-    if (Date.now() > deadline) throw new Error("timed out waiting for dev output");
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-}
 
 // Each case launches Node apps; a loaded machine can take seconds per launch.
 describe("sytui dev session", { timeout: 30_000 }, () => {
@@ -68,9 +61,9 @@ describe("sytui dev session", { timeout: 30_000 }, () => {
         },
       }),
     );
-    await until(() => output.includes("v1"));
+    await eventually(() => expect(output).toContain("v1"));
     writeFileSync(entry, `console.log("v2"); setInterval(() => {}, 1000);\n`);
-    await until(() => output.includes("v2"));
+    await eventually(() => expect(output).toContain("v2"));
     expect(output.indexOf("term")).toBeGreaterThan(output.indexOf("v1"));
     expect(output.indexOf("term")).toBeLessThan(output.indexOf("v2"));
   });
@@ -120,7 +113,7 @@ describe("sytui dev session", { timeout: 30_000 }, () => {
         },
       }),
     );
-    await until(() => stderr.includes("boom 1"));
+    await eventually(() => expect(stderr.includes("boom 1")).toBe(true));
     expect(stderr).toMatch(/boom\.ts:4:/u);
   });
 
@@ -141,8 +134,8 @@ describe("sytui dev session", { timeout: 30_000 }, () => {
         },
       }),
     );
-    await until(() => output.includes("s1"));
+    await eventually(() => expect(output).toContain("s1"));
     writeFileSync(entry, `console.log("s2"); setInterval(() => {}, 1000);\n`);
-    await expect(until(() => output.includes("s2"))).resolves.toBeUndefined();
+    await eventually(() => expect(output).toContain("s2"));
   });
 });

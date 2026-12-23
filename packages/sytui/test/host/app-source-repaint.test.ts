@@ -2,13 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { createTerminalAppFacade, type TerminalFrameSource } from "../../src/host/index.ts";
 import { frame } from "./frame-fixture.ts";
-import {
-  awaitWithTimeout,
-  failRefreshRender,
-  fixture,
-  resource,
-  signalSecondWrite,
-} from "./app-fixture.ts";
+import { failRefreshRender, fixture, resource, signalSecondWrite } from "./app-fixture.ts";
 
 describe("terminal app source repaint and routed input", () => {
   it("presents one frame for the renders handlers request while a read routes native input", async () => {
@@ -144,12 +138,9 @@ describe("terminal app source repaint and routed input", () => {
     });
     expect(listeners).toHaveLength(0);
 
-    const runFailure = await awaitWithTimeout(
-      run.then(
-        () => null,
-        (cause: unknown) => cause,
-      ),
-      readGate.resolve,
+    const runFailure = await run.then(
+      () => null,
+      (cause: unknown) => cause,
     );
     expect(runFailure).toMatchObject({
       code: "SYTUI_APP_RENDER_FAILURE",

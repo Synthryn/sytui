@@ -9,6 +9,7 @@ import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.ts";
 import { createSourceApp } from "../src/host-app.ts";
 import { staticSource } from "./support/host-source.ts";
 import { omitUndefined } from "../src/runtime/optional.ts";
+import { eventually } from "./support/eventually.ts";
 
 function physicalNativeSession(
   columns = 20,
@@ -126,11 +127,7 @@ async function waitForColorDepth(
   app: Readonly<{ readonly styleEnvironment: Readonly<{ readonly colorDepth?: string }> }>,
   expected: string,
 ): Promise<void> {
-  for (let attempt = 0; attempt < 32; attempt += 1) {
-    if (app.styleEnvironment.colorDepth === expected) return;
-    await new Promise<void>((resolve) => setImmediate(resolve));
-  }
-  throw new Error(`color depth did not become ${expected}`);
+  await eventually(() => expect(app.styleEnvironment.colorDepth).toBe(expected));
 }
 
 describe("public native session injection", () => {

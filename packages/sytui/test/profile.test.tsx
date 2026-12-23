@@ -2,7 +2,6 @@
 import { mkdtempSync, readFileSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { setImmediate } from "node:timers/promises";
 import { createElement, useState, type ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDirectAppAssembly } from "../src/direct-app-assembly.ts";
@@ -135,10 +134,6 @@ function screen(output: TestOutput): string {
   return stripAnsiCsi(new TextDecoder().decode(Uint8Array.from(output.bytes)));
 }
 
-async function settle(): Promise<void> {
-  for (let turn = 0; turn < 8; turn += 1) await setImmediate();
-}
-
 async function run(
   element: ReactElement,
   profile: Parameters<typeof createHostedApp>[0]["profile"],
@@ -154,7 +149,7 @@ async function run(
       const frames = app.snapshot.framesWritten;
       input.emit("data", key);
       await waitForFrames(app, frames + 1);
-      await settle();
+      await app.whenIdle();
     }
   } finally {
     await app.close();
@@ -224,14 +219,14 @@ describe("developer profiling", () => {
       let frames = app.snapshot.framesWritten;
       input.emit("data", "\u001b[112;6u");
       await waitForFrames(app, frames + 1);
-      await settle();
+      await app.whenIdle();
       expect(screen(output)).toContain("fps");
       expect(screen(output)).toContain("count 0");
       frames = app.snapshot.framesWritten;
       const shown = output.bytes.length;
       input.emit("data", "\u001b[112;6u");
       await waitForFrames(app, frames + 1);
-      await settle();
+      await app.whenIdle();
       expect(output.bytes.length).toBeGreaterThan(shown);
       const hiding = stripAnsiCsi(
         new TextDecoder().decode(Uint8Array.from(output.bytes.slice(shown))),

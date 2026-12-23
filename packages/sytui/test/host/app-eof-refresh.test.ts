@@ -1,8 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { createTerminalAppFacade } from "../../src/host/index.ts";
 import { fixture, resource } from "./app-fixture.ts";
 import { frame } from "./frame-fixture.ts";
+import { eventually } from "../support/eventually.ts";
 
 function consumeDelay(queue: Promise<void>[]): Promise<void> {
   return queue.shift() ?? Promise.resolve();
@@ -38,13 +39,13 @@ describe("SyTUI terminal app facade EOF", () => {
     });
 
     const run = facade.run();
-    await vi.waitFor(() => expect(facade.snapshot.state).toBe("active"));
+    await eventually(() => expect(facade.snapshot.state).toBe("active"));
     value = "changed";
     for (const listener of listeners) listener();
     // The refresh's frame write is now held open.
-    await vi.waitFor(() => expect(writeDelays).toHaveLength(0));
+    await eventually(() => expect(writeDelays).toHaveLength(0));
     eofGate.resolve();
-    await vi.waitFor(() => expect(facade.snapshot.state).toBe("closing"));
+    await eventually(() => expect(facade.snapshot.state).toBe("closing"));
     refreshWriteGate.resolve();
 
     await expect(run).resolves.toMatchObject({ outcome: "eof" });

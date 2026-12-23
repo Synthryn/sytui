@@ -1,9 +1,10 @@
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTailwindCompiler } from "../src/tailwind/compiler.js";
 import { compileTailwindSnapshot, tailwindSnapshotKey } from "../src/tailwind/snapshot-compile.js";
@@ -64,7 +65,6 @@ async function workersDuring<T>(run: () => Promise<T>): Promise<{ result: T; wor
   try {
     const result = await run();
     for (let turn = 0; turn < 3; turn += 1) await new Promise((resolve) => setImmediate(resolve));
-    await new Promise((resolve) => setTimeout(resolve, 20));
     return { result, workers };
   } finally {
     unsubscribe("worker_threads", count);
@@ -72,7 +72,9 @@ async function workersDuring<T>(run: () => Promise<T>): Promise<{ result: T; wor
 }
 
 describe("precompiled Tailwind snapshot", () => {
-  it("lets a process with nothing left to do exit after the worker built a missed class", () => {
+  it("lets a process with nothing left to do exit after the worker built a missed class", async ({
+    signal,
+  }) => {
     const script = `
       const { createTailwindCompiler } = await import(${module("compiler")});
       const { compileTailwindSnapshot } = await import(${module("snapshot-compile")});
@@ -87,16 +89,12 @@ describe("precompiled Tailwind snapshot", () => {
       clearInterval(waiting);
       process.stdout.write(String(compiler.compileClasses("mt-3").records.length > 0));
     `;
-    const child = spawnSync(
+    const child = await promisify(execFile)(
       process.execPath,
       ["--no-warnings", "--input-type=module", "-e", script],
-      {
-        encoding: "utf8",
-        timeout: 15_000,
-      },
+      { signal },
     );
-    expect(child.error).toBeUndefined();
-    expect({ status: child.status, stdout: child.stdout }).toEqual({ status: 0, stdout: "true" });
+    expect(child.stdout).toBe("true");
   }, 20_000);
 
   it("starts no worker thread while the snapshot covers every class", async () => {
@@ -124,15 +122,10 @@ describe("precompiled Tailwind snapshot", () => {
     const { result, workers } = await workersDuring(async () => {
       const build = official.buildAsync(["mt-3"]);
       official.close();
-      return Promise.race([
-        build.then(
-          () => "built",
-          (error: unknown) => String(error),
-        ),
-        new Promise<string>((resolve) => {
-          setTimeout(() => resolve("still waiting"), 2_000);
-        }),
-      ]);
+      return build.then(
+        () => "built",
+        (error: unknown) => String(error),
+      );
     });
     expect({ result, workers }).toEqual({
       result: "Error: the Tailwind compiler was closed",

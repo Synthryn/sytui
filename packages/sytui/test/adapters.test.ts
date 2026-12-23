@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import {
   createSytuiExternalEditorAdapter,
@@ -6,6 +6,7 @@ import {
   type SytuiAdapterResult,
   type SytuiExternalEditorCompletion,
 } from "../src/index.ts";
+import { eventually } from "./support/eventually.ts";
 
 function valueOf<Value>(result: SytuiAdapterResult<Value>): Value {
   if (!result.ok) throw new Error(result.error.code);
@@ -103,7 +104,7 @@ describe("public takeover adapters", () => {
       { requestId: "request-1", filePath: "/tmp/draft.md", content: "draft", mode: "save" },
       { signal: controller.signal },
     );
-    await vi.waitFor(() => expect(contextSignal).toBeInstanceOf(AbortSignal));
+    await eventually(() => expect(contextSignal).toBeInstanceOf(AbortSignal));
     expect(
       failureCode(
         await adapter.handoff({
@@ -185,7 +186,7 @@ describe("public takeover adapters", () => {
       content: "draft",
       mode: "save",
     });
-    await vi.waitFor(() => expect(contextSignal).toBeInstanceOf(AbortSignal));
+    await eventually(() => expect(contextSignal).toBeInstanceOf(AbortSignal));
     adapter.dispose();
     expect(contextSignal?.aborted).toBe(true);
     gate.resolve();

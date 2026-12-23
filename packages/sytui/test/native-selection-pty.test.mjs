@@ -34,12 +34,12 @@ const failureTestOptions = Object.freeze({
   timeout: TIMEOUT_MS + 5_000,
 });
 
-test("proves published native frame to physical PTY selection and copy", testOptions, async () => {
+test("proves published native frame to physical PTY selection and copy", testOptions, async (t) => {
   const host = await import("../dist/host/index.js");
   const artifactPath = host.resolveNativeArtifactPath();
   assert.equal(existsSync(artifactPath), true, `native artifact is missing: ${artifactPath}`);
 
-  const capture = await runProbe();
+  const capture = await runProbe({ abort: t.signal });
   const ready = requireStage(capture.receipts, "ready");
   const resized = requireStage(capture.receipts, "resized");
   const selected = requireStage(capture.receipts, "selected");
@@ -135,15 +135,18 @@ test(
   },
 );
 
-test("cleans up the PTY when output parsing fails", failureTestOptions, async () => {
+test("cleans up the PTY when output parsing fails", failureTestOptions, async (t) => {
   await assert.rejects(
-    runProbe({ failOutput: true }),
+    runProbe({ failOutput: true, abort: t.signal }),
     /forced native selection output parse failure/u,
   );
 });
 
-test("cleans up the PTY when a mouse write fails", failureTestOptions, async () => {
-  await assert.rejects(runProbe({ failWrite: true }), /forced native selection PTY write failure/u);
+test("cleans up the PTY when a mouse write fails", failureTestOptions, async (t) => {
+  await assert.rejects(
+    runProbe({ failWrite: true, abort: t.signal }),
+    /forced native selection PTY write failure/u,
+  );
 });
 
 function appendNodeOption(existing, option) {
@@ -156,7 +159,7 @@ function requireStage(receipts, stage) {
   return receipt;
 }
 
-async function runProbe({ failOutput = false, failWrite = false } = {}) {
+async function runProbe({ failOutput = false, failWrite = false, abort } = {}) {
   const terminal = nodePty.spawn(process.execPath, [CHILD], {
     cols: COLUMNS,
     cwd: join(import.meta.dirname, "../.."),
@@ -185,18 +188,15 @@ async function runProbe({ failOutput = false, failWrite = false } = {}) {
 
   const result = await new Promise((resolve, reject) => {
     let settled = false;
-    const timeout = setTimeout(
-      () =>
-        rejectOnce(
-          new Error(
-            `native selection PTY exceeded ${TIMEOUT_MS}ms after stages ${JSON.stringify(receipts.map(({ stage }) => stage))}: ${JSON.stringify(rawAnsi.slice(-4_000))}`,
-          ),
+    abort.addEventListener("abort", () =>
+      rejectOnce(
+        new Error(
+          `native selection PTY stalled after stages ${JSON.stringify(receipts.map(({ stage }) => stage))}: ${JSON.stringify(rawAnsi.slice(-4_000))}`,
         ),
-      TIMEOUT_MS,
+      ),
     );
 
     function cleanup() {
-      clearTimeout(timeout);
       if (!exited) {
         try {
           terminal.kill();

@@ -16,6 +16,7 @@ import {
   type SemanticEventBatch,
 } from "../../../src/host/index.ts";
 import { serializeCanonicalJson, sha256Text, type JsonValue } from "../../../src/spec/index.ts";
+import { eventually } from "../eventually.ts";
 
 export const NATIVE_TEST_HARNESS_REVISION = "0.1" as const;
 export const NATIVE_TEST_CAPTURE_SCHEMA = "sytui.native-test-capture:0.1" as const;
@@ -24,7 +25,6 @@ export const DEFAULT_NATIVE_TEST_MAX_DRAIN = 128;
 export const DEFAULT_NATIVE_TEST_MAX_CAPTURE_BYTES = 4_194_304;
 export const MAX_NATIVE_TEST_INPUT_BYTES = 262_144;
 /** A bound for a worker that never answers; event-loop turns pass too quickly to count on. */
-const NATIVE_READY_MS = 2_000;
 
 export type NativeTestModifier = "shift" | "alt" | "ctrl" | "meta";
 
@@ -453,13 +453,11 @@ class NativeTestHarnessImpl implements NativeTestHarness {
   async flush(): Promise<NativeTestDrain> {
     ensureActive(this.session);
     let latest = this.drain();
-    const deadline = performance.now() + NATIVE_READY_MS;
-    while (performance.now() < deadline) {
+    return eventually(() => {
       if (!this.hasPendingWork()) return latest;
-      await nextNativeTurn();
       latest = this.drain();
-    }
-    throw nativeReadinessTimeout(this.session);
+      throw nativeReadinessTimeout(this.session);
+    });
   }
 
   async capture(): Promise<NativeTestCapture> {
@@ -581,14 +579,10 @@ class NativeTestHarnessImpl implements NativeTestHarness {
 function nativeReadinessTimeout(session: NativeSessionHandle): NativeTestHarnessError {
   return new NativeTestHarnessError(
     "SYTUI_NATIVE_TEST_READINESS_TIMEOUT",
-    `native worker completion within ${NATIVE_READY_MS} ms`,
+    "native worker completion",
     `commits=${session.pendingEvents()}, input=${session.pendingInputEvents()}, output=${session.pendingOutput()}`,
     `inspect native diagnostics and resolve the worker failure before retrying`,
   );
-}
-
-function nextNativeTurn(): Promise<void> {
-  return new Promise((resolve) => setImmediate(resolve));
 }
 
 function freezeCommit(event: NativeSemanticEvent): NativeSemanticEvent {

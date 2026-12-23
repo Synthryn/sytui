@@ -1,5 +1,5 @@
 import { createElement as h, useEffect, type ReactElement } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createDirectRoot, type DirectRoot } from "../src/react/index.ts";
 
 import {
@@ -13,6 +13,7 @@ import {
   type ThemeScopeHost,
   type ThemeScopeUpdate,
 } from "../src/theme-provider/index.ts";
+import { eventually } from "./support/eventually.ts";
 
 const failures: unknown[] = [];
 
@@ -157,9 +158,9 @@ describe("ThemeProvider", () => {
         ),
       );
       child.scope?.setTheme({ "--accent": "teal" });
-      await vi.waitFor(() => expect(applied).toHaveLength(2));
+      await eventually(() => expect(applied).toHaveLength(2));
       child.scope?.setTheme(null);
-      await vi.waitFor(() => expect(applied).toHaveLength(3));
+      await eventually(() => expect(applied).toHaveLength(3));
       expect(applied.map((update) => update.variables["--accent"])).toEqual(["red", "teal", "red"]);
       expect(applied.every((update) => update.scopeId === 1)).toBe(true);
       expect(applied[1]?.variables["--keep"]).toBe("k");

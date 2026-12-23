@@ -11,6 +11,7 @@ import {
   getFocused,
 } from "../src/direct-focus.ts";
 import { render, type RenderResult } from "../src/testing.ts";
+import { eventually } from "./support/eventually.ts";
 
 let mounted: RenderResult | null = null;
 const handles = new Map<string, DirectHandle>();
@@ -289,10 +290,8 @@ describe("focus model", () => {
     expect(result.frame()).toContain("outside");
     // A timer, not an input event, drives the move (F6 region cycling).
     setTimeout(() => handle("in").focus(), 0);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(result.frame()).toContain("within");
+    await eventually(() => expect(result.frame()).toContain("within"));
     handle("out").focus();
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(result.frame()).toContain("outside");
+    await eventually(() => expect(result.frame()).toContain("outside"));
   });
 });

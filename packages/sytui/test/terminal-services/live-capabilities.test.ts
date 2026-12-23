@@ -1,5 +1,5 @@
 import { createElement, type ReactElement } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { createCapabilityInspection } from "../../src/capabilities.ts";
 import { createDirectAppAssembly } from "../../src/direct-app-assembly.ts";
 import { CapabilityLedger } from "../../src/host/capability.ts";
@@ -10,6 +10,7 @@ import type { AppServices } from "../../src/react/index.ts";
 import { UNAVAILABLE_CLIPBOARD } from "../../src/terminal-services/clipboard.ts";
 import { detectEnvironment, stableReader } from "../../src/terminal-services/environment.ts";
 import { appOptions, stripAnsiCsi, TestInput, TestOutput } from "../public-facade-fixtures.ts";
+import { eventually } from "../support/eventually.ts";
 
 const text = (output: TestOutput): string =>
   stripAnsiCsi(new TextDecoder().decode(Uint8Array.from(output.bytes)));
@@ -62,7 +63,7 @@ describe("capability hooks follow evidence that lands after the first render", (
     apps.push(app);
     assembly.render(createElement(Consumer));
     await app.start();
-    await vi.waitFor(() => expect(renders.latest).toBe("unknown/unknown"));
+    await eventually(() => expect(renders.latest).toBe("unknown/unknown"));
     const first = renders.count;
 
     ledger.observe({
@@ -74,13 +75,13 @@ describe("capability hooks follow evidence that lands after the first render", (
       source: "probe-reply",
       observedAt: "1",
     });
-    await vi.waitFor(() => expect(renders.latest).toBe("observed/osc52"));
-    await vi.waitFor(() => expect(text(output)).toContain("osc52"));
+    await eventually(() => expect(renders.latest).toBe("observed/osc52"));
+    await eventually(() => expect(text(output)).toContain("osc52"));
     expect(renders.count).toBeGreaterThan(first);
     expect(renders.objects.size).toBe(2);
 
     ledger.beginRoute("direct", "2", "1");
-    await vi.waitFor(() => expect(renders.latest).toBe("unknown/unknown"));
+    await eventually(() => expect(renders.latest).toBe("unknown/unknown"));
   });
 });
 

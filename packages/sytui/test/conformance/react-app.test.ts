@@ -11,6 +11,7 @@ import {
 } from "@synthryn/sytui";
 import { createHostedApp } from "../../src/host-internal.ts";
 import { useApp, useCapabilities, useClipboard } from "../../src/react/index.ts";
+import { eventually } from "../support/eventually.ts";
 
 const TTY_ENVIRONMENT = {
   inputIsTTY: true,
@@ -183,7 +184,7 @@ describe("React application ownership", () => {
 
     it("restores the terminal, unmounts React and re-raises a fatal signal", async () => {
       const { input, process, rawCalls, counters, exited } = harness();
-      await vi.waitFor(() => expect(input.listenerCount("data")).toBe(1), { timeout: 1000 });
+      await eventually(() => expect(input.listenerCount("data")).toBe(1));
       expect(process.count("SIGTERM")).toBe(1);
       process.emit("SIGTERM");
 
@@ -202,7 +203,7 @@ describe("React application ownership", () => {
     it("restores the terminal before re-raising an uncaught failure", async () => {
       const { input, process, rawCalls, counters, exited } = harness();
       const failure = new Error("fatal react app failure");
-      await vi.waitFor(() => expect(input.listenerCount("data")).toBe(1), { timeout: 1000 });
+      await eventually(() => expect(input.listenerCount("data")).toBe(1));
       expect(process.failureCount("uncaughtException")).toBe(1);
       process.emitFailure("uncaughtException", failure);
 
@@ -284,7 +285,7 @@ describe("React application ownership", () => {
           },
         },
       });
-      await vi.waitFor(() => expect(controls.suspend).toBeTypeOf("function"), { timeout: 1000 });
+      await eventually(() => expect(controls.suspend).toBeTypeOf("function"));
       await handle.whenIdle();
       controls.suspend?.();
       expect(stop).toHaveBeenCalledTimes(1);

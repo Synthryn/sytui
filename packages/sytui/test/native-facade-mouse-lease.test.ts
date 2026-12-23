@@ -16,6 +16,7 @@ import type * as NativeFacadeRouting from "../src/native-facade-routing.ts";
 import { createNativeFacadeBridge } from "../src/native-facade.ts";
 import { nativeInteractionArtifacts, directSource } from "./native-facade-fixtures.ts";
 import { FakeNativeSession, requireNativeIngress } from "./native-facade-fake-session.ts";
+import { eventually } from "./support/eventually.ts";
 
 const routeSettlementControl = vi.hoisted(() => ({
   settlement: null as Promise<void> | null,
@@ -502,7 +503,7 @@ describe("native facade mouse mode lease", () => {
       () => null,
       (error: unknown) => error,
     );
-    await vi.waitFor(() => expect(listener.current).not.toBeNull());
+    await eventually(() => expect(listener.current).not.toBeNull());
     session.throwOnCommit = true;
     listener.current?.();
     await Promise.resolve();

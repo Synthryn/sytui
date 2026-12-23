@@ -20,6 +20,7 @@ import {
 import { packageRoot as PACKAGE_ROOT, repoRoot } from "../support/paths.ts";
 
 import { NATIVE_PROVENANCE_SCHEMA } from "../../src/host/native-provenance.ts";
+import { eventually } from "../support/eventually.ts";
 
 export function testArtifactFailure(code: string, message: string, path?: string): Error {
   const location = path === undefined ? "" : ` (${path})`;
@@ -822,12 +823,10 @@ export async function waitForReadyInputEvents(
   if (pendingReadyInputEvents === undefined) {
     throw new Error("native artifact does not expose pending ready input events");
   }
-  const deadline = Date.now() + 10_000;
-  while (Date.now() < deadline) {
-    if (pendingReadyInputEvents.call(session) >= expected) return;
-    await new Promise<void>((resolve) => setTimeout(resolve, 1));
-  }
-  throw new Error(`native input events did not become ready: expected ${expected}`);
+  await eventually(() => {
+    if (pendingReadyInputEvents.call(session) < expected)
+      throw new Error(`native input events did not become ready: expected ${expected}`);
+  });
 }
 
 export function disposeNativeManifestFixture(): void {

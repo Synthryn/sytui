@@ -2,7 +2,6 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { setImmediate } from "node:timers/promises";
 import { createElement, useState, useSyncExternalStore, type ReactElement } from "react";
 import { decodeSliceMutationCommit, type SliceMutation } from "../src/jsx/index.ts";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -19,6 +18,7 @@ import {
   waitForFrames,
   waitForInput,
 } from "./public-facade-fixtures.ts";
+import { eventually } from "./support/eventually.ts";
 
 const directories: string[] = [];
 
@@ -50,10 +50,6 @@ function Field(): ReactElement {
 
 function screen(output: TestOutput): string {
   return stripAnsiCsi(new TextDecoder().decode(Uint8Array.from(output.bytes)));
-}
-
-async function settle(): Promise<void> {
-  for (let turn = 0; turn < 8; turn += 1) await setImmediate();
 }
 
 /** A hosted app on the direct path whose every frame's native mutations are recorded. */
@@ -97,7 +93,7 @@ describe("direct run", () => {
       const before = batches.length;
       input.emit("data", "\r");
       await waitForFrames(app, frames + 1);
-      await settle();
+      await app.whenIdle();
       const updates = batches
         .slice(before)
         .map((batch) => batch.filter((op) => op.kind !== "commit"))
@@ -154,7 +150,7 @@ describe("direct run", () => {
       await app.whenIdle();
       input.emit("data", "\r");
       // Input reaches the handler through the native read loop: wait for it instead of counting turns.
-      await vi.waitFor(() => expect(actions).toEqual(["save"]));
+      await eventually(() => expect(actions).toEqual(["save"]));
     } finally {
       await app.close();
     }

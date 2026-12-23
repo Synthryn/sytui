@@ -1,7 +1,8 @@
 import { createElement, useEffect, useState, type ReactElement } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { Scrollback, useApp } from "../src/index.ts";
 import { render, type RenderResult } from "../src/testing.ts";
+import { eventually } from "./support/eventually.ts";
 
 const mounted: RenderResult[] = [];
 
@@ -65,7 +66,7 @@ describe("inline public surface", () => {
       inline,
     );
     mounted.push(view);
-    await vi.waitFor(() => expect(view.scrollback()).toEqual(lines));
+    await eventually(() => expect(view.scrollback()).toEqual(lines));
     expect(peak).toBeLessThanOrEqual(lines.length / 4);
   });
 

@@ -19,7 +19,6 @@ import { recipe, type Environment } from "./recipes.ts";
 const SENTINEL_KEY = "F12";
 const SETTLE_TURNS = 3;
 const SETTLE_LIMIT = 64;
-const WAIT_LIMIT = 10_000;
 
 interface Scene {
   readonly row: number;
@@ -71,12 +70,9 @@ async function present(app: SytuiApp<null>): Promise<void> {
   await settle(app);
 }
 
-async function until(condition: () => boolean, what: string): Promise<void> {
-  const deadline = Date.now() + WAIT_LIMIT;
-  while (!condition()) {
-    assert.ok(Date.now() < deadline, `timed out waiting for ${what}`);
-    await nextTurn();
-  }
+/** No deadline of its own: the peer that sent the command bounds the wait. */
+async function until(condition: () => boolean): Promise<void> {
+  while (!condition()) await nextTurn();
 }
 
 async function mount(scene: Scene, environment: Environment | null): Promise<Mounted> {
@@ -133,19 +129,13 @@ async function mount(scene: Scene, environment: Environment | null): Promise<Mou
     }
   };
   void watch();
-  await until(
-    () => {
-      assert.equal(ended, null, "the application stopped before its first frame");
-      return app.snapshot.framesWritten > 0;
-    },
-    `the first frame (${JSON.stringify(app.snapshot)})`,
-  );
+  await until(() => {
+    assert.equal(ended, null, "the application stopped before its first frame");
+    return app.snapshot.framesWritten > 0;
+  });
   // The first frame is painted on cells; graphics follow the proof, and the scene is measured then.
   // NO_COLOR keeps the cell route, which no proof upgrades.
-  await until(
-    () => app.styleEnvironment.noColor === true || app.capabilities.supports("images"),
-    "the graphics proof",
-  );
+  await until(() => app.styleEnvironment.noColor === true || app.capabilities.supports("images"));
   await present(app);
   return {
     app,
@@ -183,14 +173,14 @@ async function execute(command: Readonly<Record<string, unknown>>): Promise<void
     await present(app);
   } else if (command.op === "routed") {
     // A key read before the input's focus move is committed is refused: present the move first.
-    await until(() => reads > readsSeen, "the scripted input");
+    await until(() => reads > readsSeen);
     readsSeen = reads;
     await present(active().app);
   } else if (command.op === "input") {
     // The peer counts the sentinels it typed: one may arrive before or after this command.
     const expected = command.sentinels;
     assert.ok(typeof expected === "number");
-    await until(() => sentinels >= expected, "the input sentinel");
+    await until(() => sentinels >= expected);
     await present(active().app);
   } else {
     assert.equal(command.op, "unmount");

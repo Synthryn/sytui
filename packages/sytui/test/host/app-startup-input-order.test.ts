@@ -14,7 +14,6 @@ import {
   fixture,
   resource,
   acceptedPlatformRoute,
-  awaitWithTimeout,
   settlementTailCallbackRepaint,
   type AppFixture,
 } from "./app-fixture.ts";
@@ -334,8 +333,8 @@ describe("SyTUI terminal app runner", () => {
 
     await facade.start();
     const run = facade.run();
-    await awaitWithTimeout(handlerStarted.promise, () => void facade?.close());
-    await expect(awaitWithTimeout(run, () => void facade?.close())).resolves.toMatchObject({
+    await handlerStarted.promise;
+    await expect(run).resolves.toMatchObject({
       outcome: "eof",
       framesWritten: 2,
     });

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { registerLoadedNativeSession } from "../src/host/native.ts";
 import { type SytuiApp } from "../src/index.ts";
-import { withTimeout } from "./native-facade-fixtures.ts";
 import { FramedFakeNativeSession } from "./native-facade-fake-session.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.ts";
 import { createSourceApp } from "../src/host-app.ts";
@@ -53,10 +52,10 @@ describe("facade native publication failure", () => {
       try {
         await app.start();
         fail(session);
-        await expect(withTimeout(app.invalidate())).rejects.toMatchObject({
+        await expect(app.invalidate()).rejects.toMatchObject({
           code: "SYTUI_APP_FAILURE",
         });
-        await withTimeout(app.close());
+        await app.close();
         expect(app.snapshot.state).toBe("closed");
         expect(session.disposeCalls()).toBe(1);
         expect(input.listenerCount("data")).toBe(0);
@@ -95,18 +94,16 @@ describe("facade callback close ownership", () => {
       await app.start();
       // The callback starts the close, so the dispatch that ran it settles into a closed lifecycle.
       await expect(
-        withTimeout(
-          app.interaction.dispatchAsync({
-            type: "key",
-            key: "F2",
-            modifiers: [],
-            routeGeneration: "1",
-          }),
-        ),
+        app.interaction.dispatchAsync({
+          type: "key",
+          key: "F2",
+          modifiers: [],
+          routeGeneration: "1",
+        }),
       ).rejects.toMatchObject({ code: "SYTUI_APP_INVALID_STATE" });
       expect(called).toBe(true);
       expect(waitFailure).toEqual(expected);
-      await expect(withTimeout(app.close())).resolves.toMatchObject({ outcome: "closed" });
+      await expect(app.close()).resolves.toMatchObject({ outcome: "closed" });
       expect(app.snapshot.state).toBe("closed");
       expect(input.listenerCount("data")).toBe(0);
     } finally {

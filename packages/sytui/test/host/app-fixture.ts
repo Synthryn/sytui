@@ -266,25 +266,6 @@ export function fixture(options: FixtureOptions = {}): AppFixture {
   return { app, closeCalls, focus, frames, host, interaction, writes };
 }
 
-export async function awaitWithTimeout<Value>(
-  operation: Promise<Value>,
-  release: () => void,
-): Promise<Value> {
-  const timeout = Symbol("operation-timeout");
-  const timeoutGate = Promise.withResolvers<typeof timeout>();
-  const timer = setTimeout(() => timeoutGate.resolve(timeout), 100);
-  try {
-    const result = await Promise.race([operation, timeoutGate.promise]);
-    if (result === timeout) {
-      release();
-      throw new Error("operation did not settle before timeout");
-    }
-    return result;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 export async function settlementTailCallbackRepaint(): Promise<{
   readonly rendered: readonly string[];
   readonly snapshot: ReturnType<typeof createTerminalApp>["snapshot"];
@@ -362,7 +343,7 @@ export async function settlementTailCallbackRepaint(): Promise<{
     series = parents.get(refresh);
     pending.push(Promise.allSettled([refresh]));
     expect(series).toBeInstanceOf(Promise);
-    await awaitWithTimeout(firstWriteStarted.promise, release);
+    await firstWriteStarted.promise;
     const dispatch = state.interaction.dispatchAsync({
       type: "key",
       key: "enter",
@@ -370,9 +351,9 @@ export async function settlementTailCallbackRepaint(): Promise<{
       routeGeneration: "1",
     });
     pending.push(Promise.allSettled([dispatch]));
-    await awaitWithTimeout(callbackEntered.promise, release);
+    await callbackEntered.promise;
     firstWrite.resolve();
-    await awaitWithTimeout(acknowledged.promise, release);
+    await acknowledged.promise;
     expect(released).toBe(true);
     expect(callbackOwned).toBe(true);
     expect(acknowledgement).toBeNull();
@@ -384,10 +365,10 @@ export async function settlementTailCallbackRepaint(): Promise<{
     pending.push(Promise.allSettled([idle]));
     expect(rendered).toEqual(["init", "base"]);
     releaseCallback.resolve();
-    const next = await awaitWithTimeout(
-      Promise.race([repaintWriteStarted.promise.then(() => "write"), idle.then(() => "idle")]),
-      release,
-    );
+    const next = await Promise.race([
+      repaintWriteStarted.promise.then(() => "write"),
+      idle.then(() => "idle"),
+    ]);
     expect(next).toBe("write");
     expect(idleSettled).toBe(false);
     repaintWrite.resolve();
@@ -447,6 +428,6 @@ export async function runWithWriteHeldUntilNextRead(): Promise<{ readonly outcom
     },
     writeDelay: () => writeDelays.shift() ?? Promise.resolve(),
   });
-  const receipt = await awaitWithTimeout(state.app.run(), () => readAgain.resolve());
+  const receipt = await state.app.run();
   return { outcome: receipt.outcome };
 }
