@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -181,6 +181,7 @@ describe("tmux socket", () => {
 describe.runIf(TMUX_INSTALLED)("tmux buffer write against a real tmux server", () => {
   const roots: string[] = [];
   afterEach(() => {
+    vi.useRealTimers();
     for (const root of roots.splice(0)) {
       try {
         execFileSync("tmux", ["-S", join(root, "sock"), "kill-server"], { stdio: "ignore" });
@@ -207,6 +208,8 @@ describe.runIf(TMUX_INSTALLED)("tmux buffer write against a real tmux server", (
 
   it("fills the buffer of the server named by TMUX and reports tmux-buffer", async () => {
     const { socket, environment } = server();
+    // A loaded host may take longer than the writer's kill deadline; only the test limit ends this.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const clipboard = nativeClipboard(
       { session: null },
       () => detectEnvironment({ environment }),

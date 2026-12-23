@@ -872,6 +872,8 @@ describe("SyTUI stdio terminal boundary", () => {
     const rendered = output.writes.map((bytes) => new TextDecoder().decode(bytes)).join("");
     expect(rendered).toContain("safe");
     expect(rendered).toContain("after");
+    // The half after a flush must not print as text.
+    expect(rendered).not.toContain("2Jafter");
     expect(rendered).toContain("tail");
     expect(rendered).toContain("c1");
     expect(rendered.split("\u001b[?6h")).toHaveLength(5);
@@ -911,6 +913,8 @@ describe("SyTUI stdio terminal boundary", () => {
     expect(rendered).toContain("split-before");
     expect(rendered).toContain("split-after");
     expect(rendered).not.toContain("\u001b[1;2;3;4;5T");
+    expect(rendered).not.toContain("\u001b[1;2;");
+    expect(rendered).not.toContain("3;4;5T");
     expect(terminal.handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
   });
 

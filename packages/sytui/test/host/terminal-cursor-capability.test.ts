@@ -156,6 +156,8 @@ describe("physical cursor capability configuration", () => {
       mkdirSync(join(home, ".terminfo", "77"), { recursive: true });
       writeFileSync(join(home, ".terminfo", "77", "wezterm-fixture"), compiledTerminfo(true));
       vi.stubEnv("HOME", home);
+      // homedir() reads USERPROFILE, not HOME, on Windows.
+      vi.stubEnv("USERPROFILE", home);
       vi.stubEnv("TERMINFO", "");
       vi.stubEnv("TERMINFO_DIRS", "");
       const runtime = app(undefined, "native", "wezterm-fixture");
@@ -167,6 +169,8 @@ describe("physical cursor capability configuration", () => {
 
     it("leaves cursor evidence to the position probe without a terminfo entry", () => {
       vi.stubEnv("HOME", home);
+      // homedir() reads USERPROFILE, not HOME, on Windows.
+      vi.stubEnv("USERPROFILE", home);
       vi.stubEnv("TERMINFO", "");
       vi.stubEnv("TERMINFO_DIRS", "");
       const runtime = app(undefined, "native", "no-such-terminal");
