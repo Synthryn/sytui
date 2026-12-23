@@ -8,7 +8,7 @@ mod frame_pipeline_common;
 mod handle_fixture;
 use frame_pipeline_common::*;
 
-use sytui_engine::{Engine, FramePipelineOptions, LayoutViewport};
+use sytui_engine::{Engine, FramePipelineOptions, LayoutOverlay, LayoutRect, LayoutViewport};
 use sytui_protocol::{
     CURRENT_PROTOCOL_REVISION, Mutation, MutationBatch, PropertyValue, TransactionId,
 };
@@ -88,4 +88,34 @@ fn the_cursor_is_parked_after_a_wide_character_and_hidden_when_focus_leaves() {
     let blurred = engine.commit_frame(20).expect("blurred frame");
     let ansi = blurred.ansi().as_str();
     assert!(ansi.contains("\x1b[?25l") && !ansi.contains("\x1b[?25h"), "{ansi:?}");
+}
+
+#[test]
+fn an_input_in_an_overlay_shows_its_caret_and_scrolls_like_any_other() {
+    let mut engine = focused_input("0123456789", 10);
+    apply(
+        &mut engine,
+        2,
+        vec![
+            property(handle(2), "inputViewportTopLine", PropertyValue::Integer(0)),
+            property(handle(2), "inputViewportLeftColumn", PropertyValue::Integer(3)),
+        ],
+    );
+    engine
+        .layout_with_overlays(
+            LayoutViewport { columns: 20, rows: 4 },
+            vec![LayoutOverlay::rectangle(
+                90,
+                2,
+                LayoutRect { x: 5, y: 2, width: 8, height: 1 },
+                2,
+                false,
+            )],
+        )
+        .expect("overlay layout");
+
+    let frame = engine.commit_frame(20).expect("frame");
+    let ansi = frame.ansi().as_str();
+    assert!(ansi.contains("3456789") && !ansi.contains("0123"), "{ansi:?}");
+    assert!(ansi.ends_with("\x1b[3;13H\x1b[?25h\x1b[?2026l"), "{ansi:?}");
 }
