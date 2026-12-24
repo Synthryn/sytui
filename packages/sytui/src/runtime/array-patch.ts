@@ -41,6 +41,12 @@ export function recordArrayPatch(
   shifts: readonly PositionShift[] = [],
 ): void {
   PATCHES.set(next, { base, changed, shifts });
+  // Each patch holds its base, so without a cut every array ever patched stays alive.
+  let oldest: readonly unknown[] | undefined = base;
+  for (let step = 1; step < MAX_CHAIN && oldest !== undefined; step += 1) {
+    oldest = PATCHES.get(oldest)?.base;
+  }
+  if (oldest !== undefined) PATCHES.delete(oldest);
 }
 
 /**
