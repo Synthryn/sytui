@@ -592,3 +592,26 @@ fn a_missing_image_reported_for_an_upload_is_sent_again_once() {
     terminal.observe_probe_record(&kitty_reply(7, "kitty", "Gi=2", missing)).unwrap_err();
     assert!(terminal.trusted_graphics.is_none());
 }
+
+#[test]
+fn recovery_deletes_travel_in_the_synchronized_update_that_replaces_the_images() {
+    let mut terminal = trusted_terminal();
+    let generation = terminal.probe_generation();
+    terminal.prove_synchronized_output(generation);
+    let plan = committed_graphics_fixture(0);
+    graphics_frame(&mut terminal, &plan);
+    terminal
+        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1,p=1", "ENOENT: non-existent image"))
+        .expect("the refusal is retried");
+    assert!(terminal.take_output(usize::MAX).expect("output").is_empty(), "no delete on its own");
+
+    let output = graphics_frame(&mut terminal, &plan);
+    let start = String::from_utf8_lossy(sytui_terminal::SYNCHRONIZED_OUTPUT_START).into_owned();
+    let end = String::from_utf8_lossy(sytui_terminal::SYNCHRONIZED_OUTPUT_END).into_owned();
+    let (before, update) = output.split_once(&start).expect("an update starts");
+    let (update, after) = update.split_once(&end).expect("the update ends");
+    assert!(!before.contains("\x1b_G") && !after.contains("\x1b_G"), "{output:?}");
+    for command in ["a=d,", "a=t,", "a=p,"] {
+        assert!(update.contains(command), "{command} is missing from {update:?}");
+    }
+}
