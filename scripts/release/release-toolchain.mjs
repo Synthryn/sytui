@@ -665,13 +665,17 @@ export function verifyPinnedReleaseToolchain(toolchain, environment) {
     stdio: ["ignore", "pipe", "pipe"],
     windowsHide: true,
   });
-  if (
-    sysroot.error !== undefined ||
-    sysroot.status !== 0 ||
-    typeof sysroot.stdout !== "string" ||
-    realpathSync(resolve(sysroot.stdout.trim())) !== realpathSync(toolchain.toolchainDirectory)
-  ) {
-    throw new Error(`release pinned rustc sysroot is not trusted: ${toolchain.name}`);
+  if (sysroot.error !== undefined || sysroot.status !== 0 || typeof sysroot.stdout !== "string") {
+    const reason = sysroot.error?.message ?? `exit code ${String(sysroot.status)}`;
+    throw new Error(`release pinned rustc sysroot is not trusted: ${toolchain.name} (${reason})`);
+  }
+  // Only the native call resolves Windows short names, letter case and verbatim prefixes.
+  const reported = realpathSync.native(resolve(sysroot.stdout.trim()));
+  const expected = realpathSync.native(toolchain.toolchainDirectory);
+  if (reported !== expected) {
+    throw new Error(
+      `release pinned rustc sysroot is not trusted: ${toolchain.name} (${reported} is not ${expected})`,
+    );
   }
   return toolchain.identity;
 }
