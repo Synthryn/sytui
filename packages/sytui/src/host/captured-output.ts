@@ -177,6 +177,11 @@ export class CapturedOutput {
     if (operation?.error !== undefined) throw operation.error;
   }
 
+  /** Write past the capture, for bytes printed while the session closes. */
+  writeFinal(bytes: Uint8Array, callback: WriteCallback): void {
+    this.#writeOutput(bytes, callback);
+  }
+
   writeFrame(bytes: Uint8Array): boolean | Promise<void> {
     if (this.#screen.screenMode !== "split-footer") return this.#writeOutput(bytes);
     if (this.#failure !== null) throw this.#failure;

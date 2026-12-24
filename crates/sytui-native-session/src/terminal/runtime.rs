@@ -252,7 +252,7 @@ impl NativeTerminal {
 
     /// Whether an overdue reply may have been sent but not read: bytes wait on the terminal, or
     /// did so less than a grace period ago. A terminal that stopped answering sends none.
-    fn reply_may_be_unread(&mut self) -> bool {
+    pub(super) fn reply_may_be_unread(&mut self) -> bool {
         let now = self.runtime_kitty_clock.now_ms();
         if self.input_waiting() || self.limit_passed_unwatched(now) {
             self.reply_grace_until_ms = now.saturating_add(REPLY_READ_GRACE_MS);

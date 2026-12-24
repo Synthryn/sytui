@@ -51,6 +51,21 @@ export interface StdioLifecycleOptions {
   readonly surfaceId: string;
 }
 
+const IDLE_CHECK_MS = 50;
+
+// The native wake handle keeps Node alive, so "beforeExit" never comes: look at what the process
+// holds. Pipe and terminal handles are the standard streams, which never finish by themselves.
+function endWhenIdle(end: () => void): ReturnType<typeof setInterval> {
+  let quiet = 0;
+  return setInterval(() => {
+    const busy = process
+      .getActiveResourcesInfo()
+      .some((resource) => resource !== "PipeWrap" && resource !== "TTYWrap");
+    quiet = busy ? 0 : quiet + 1;
+    if (quiet === 2) end();
+  }, IDLE_CHECK_MS).unref();
+}
+
 /** Owns stream listeners, terminal mode transitions, and close restoration. */
 export class StdioLifecycle {
   readonly #input: StdioInputStream;
@@ -76,6 +91,7 @@ export class StdioLifecycle {
   #activeModes: readonly StdioTerminalMode[] = [];
   #closeResult: NodeTerminalHandleCloseResult | null = null;
   #closing: Promise<NodeTerminalHandleCloseResult> | null = null;
+  #idleEnd: ReturnType<typeof setInterval> | undefined;
   #jobControlAttached = false;
   #jobControlPhase: "active" | "suspended" | "suspending" | "resuming" = "active";
   #openRawMode = false;
@@ -89,7 +105,11 @@ export class StdioLifecycle {
   };
 
   readonly #onEnd = (): void => {
-    this.#framing.enqueue({ outcome: "eof" }, this.#state);
+    // Only a terminal hangs up. A redirected input (docker run, cron, CI) that ends leaves the
+    // app working, and the run ends once nothing is left that could change the screen.
+    if (this.#inputIsTTY) this.#framing.enqueue({ outcome: "eof" }, this.#state);
+    else
+      this.#idleEnd ??= endWhenIdle(() => this.#framing.enqueue({ outcome: "eof" }, this.#state));
   };
 
   readonly #onError = (): void => {
@@ -101,9 +121,7 @@ export class StdioLifecycle {
   };
 
   readonly #onClose = (): void => {
-    if (this.#state === "open" && !this.#framing.eof) {
-      this.#framing.enqueue({ outcome: "eof" }, this.#state);
-    }
+    if (this.#state === "open" && !this.#framing.eof) this.#onEnd();
   };
 
   readonly #onOutputError = (): void => {
@@ -208,6 +226,7 @@ export class StdioLifecycle {
           ? this.#modes
           : this.#modes.filter((mode) => mode !== "alternateScreen");
     this.#openRawMode = plan.kind !== "open-plain" && this.#rawMode;
+    if (plan.kind === "open-plain") this.#outputIo.holdFrames();
     this.#outputIo.beginModeOpen(this.#activeModes);
     try {
       if (this.#signalSource !== null) {
@@ -275,12 +294,20 @@ export class StdioLifecycle {
 
   #closeInternal(): NodeTerminalHandleCloseResult | Promise<NodeTerminalHandleCloseResult> {
     this.#state = "closing";
+    clearInterval(this.#idleEnd);
     const failures: CleanupFailure[] = [];
     this.#detachSignal(failures);
     this.#detachStreams(failures, this.#screenMode === "split-footer");
     recordCleanupFailure(failures, "output", () => this.#outputIo.flush());
     recordCleanupFailure(failures, "pause", () => this.#inputFlow.release());
     this.#restoreAfterOutput(failures);
+    const printed = this.#outputIo.printHeldFrame();
+    if (printed !== null) {
+      this.#closing = printed
+        .catch((cause: unknown) => void failures.push({ cause, stage: "output" }))
+        .then(() => this.#settleClose(failures));
+      return this.#closing;
+    }
     // Split-footer restoration rides behind in-flight writes, including its own
     // exit bytes; the close is confirmed once those writes settle.
     if (this.#screenMode === "split-footer" && this.#outputIo.pending) {

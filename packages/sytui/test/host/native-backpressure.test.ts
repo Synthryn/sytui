@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   isNativeBackpressure,
+  noteNativeProgress,
   retryWhileNativeBackpressured,
 } from "../../src/host/native-backpressure.ts";
 import { loadNativeBinding } from "../../src/host/native-loader.ts";
@@ -40,5 +41,31 @@ describe("native backpressure classification", () => {
       }),
     ).toThrow(RESIDENT_LIMIT);
     expect(attempts).toBe(1);
+  });
+});
+
+describe("native backpressure limit", () => {
+  it("waits past the limit while work completes, then fails once the worker stalls", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "performance"] });
+    try {
+      let outcome: unknown = "waiting";
+      const waiting = Promise.resolve(
+        retryWhileNativeBackpressured(() => {
+          throw QUEUE_FULL;
+        }),
+      ).catch((error: unknown) => {
+        outcome = error;
+      });
+      for (let second = 0; second < 30; second += 5) {
+        await vi.advanceTimersByTimeAsync(5_000);
+        noteNativeProgress();
+      }
+      expect(outcome).toBe("waiting");
+      await vi.advanceTimersByTimeAsync(11_000);
+      await waiting;
+      expect(outcome).toBe(QUEUE_FULL);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -16,7 +16,8 @@ impl NativeTerminal {
     fn cursor_probe_route_allowed(&self) -> bool {
         self.runs_probe_chain()
             && self.vt_controls_allowed
-            && self.graphics_route.allows_graphics_probe()
+            && (self.graphics_route.allows_graphics_probe()
+                || self.graphics_route == super::NativeGraphicsRoute::CellOverride)
     }
 
     /// Probe the route under `generation` unless it already holds proof.
@@ -86,13 +87,28 @@ impl NativeTerminal {
     /// sends none, so the worker waits on this deadline to let the probe chain move on.
     pub(crate) fn next_probe_deadline(&self) -> Option<Duration> {
         let due = self.probe_due_ms?;
+        let due = due.max(self.reply_grace_until_ms);
         Some(Duration::from_millis(due.saturating_sub(self.runtime_kitty_clock.now_ms())))
+    }
+
+    /// Whether the overdue probe's answer may already have arrived and not been read, because the
+    /// host was too busy to read it. It is matched before the deadline is judged.
+    fn probe_answer_may_wait(&mut self) -> bool {
+        let now = self.runtime_kitty_clock.now_ms();
+        self.probe_due_ms.is_some_and(|due| now >= due) && self.reply_may_be_unread()
+    }
+
+    /// Whether the terminal was asked for its cursor position and gave no usable answer.
+    pub(crate) fn cursor_probe_unanswered(&self) -> bool {
+        self.cursor_probe
+            .as_ref()
+            .is_some_and(|probe| !probe.is_active() && !probe.is_pending() && !probe.is_proven())
     }
 
     /// Expire an overdue startup probe so the next probe can start.
     pub(crate) fn poll_overdue_probe_deadline(&mut self) {
         let overdue = self.probe_due_ms.is_some_and(|due| self.runtime_kitty_clock.now_ms() >= due);
-        if !overdue {
+        if !overdue || self.probe_answer_may_wait() {
             return;
         }
         // The next admitted probe re-arms the deadline; never leave an expired one behind.
@@ -104,6 +120,9 @@ impl NativeTerminal {
 
     /// Expire probe deadlines without an input record.
     pub(crate) fn poll_probe_deadlines(&mut self) -> BindingResult<()> {
+        if self.probe_answer_may_wait() {
+            return Ok(());
+        }
         let at_ms = self.probe_now_ms();
         let events = match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => {

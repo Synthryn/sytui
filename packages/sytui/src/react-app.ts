@@ -23,7 +23,7 @@ import { detectEnvironment } from "./terminal-services/environment.ts";
 import { hyperlinksEnabled, withHyperlinks } from "./terminal-services/hyperlinks.ts";
 import { textSizingEnabled, withTextSizing } from "./terminal-services/text-sizing.ts";
 import { reportRunFailure } from "./run-failure.ts";
-import { SytuiAppError } from "./errors.ts";
+import { SytuiAppError, type SytuiAppErrorOptions } from "./errors.ts";
 
 /** Options for `run`: the application options plus every `SytuiConfig` setting. */
 export interface RunOptions extends SytuiAppOptions, SytuiConfig {
@@ -195,6 +195,10 @@ function createReactRoot(
   };
 }
 
+function isTerminal(output: object): boolean {
+  return Reflect.get(output, "isTTY") === true;
+}
+
 const runningIds = new Set<string>();
 /** The outputs a run holds: two apps cannot draw on one terminal. */
 const runningOutputs = new Map<object, string>();
@@ -230,7 +234,11 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
     if (running === null) return;
     // The first effects run before the app does: a turn later the close finds it running.
     // A failed close surfaces through the run that `waitUntilExit` returns.
-    queueMicrotask(() => observeRejection(running.close()));
+    queueMicrotask(() => {
+      // Without a terminal the last frame is all there is: draw the state being exited from.
+      const drawn = isTerminal(output) ? Promise.resolve() : running.whenIdle();
+      observeRejection(drawn.finally(() => running.close()));
+    });
   };
   const started = (): SytuiApp<null> => {
     if (app === null) throw new TypeError("the application has not started");
@@ -272,12 +280,20 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
       // Render once the app exists: the first effects may already use the hooks.
       root.render(pending);
       if (exitRequested) exit();
-    }).finally(() => {
-      stopCopyOnSelect?.();
-      root.unmount();
-      root.finishProfile();
-      restoreLog();
-    });
+    })
+      .then((receipt) => {
+        // Without a terminal the printed frame is the result: a run that lost it failed.
+        const [issue] = receipt.close.issues;
+        if (issue !== undefined && !isTerminal(output))
+          throw new SytuiAppError(issue.error as SytuiAppErrorOptions);
+        return receipt;
+      })
+      .finally(() => {
+        stopCopyOnSelect?.();
+        root.unmount();
+        root.finishProfile();
+        restoreLog();
+      });
   };
   // Without a config file the app starts synchronously; with one it starts after the import.
   const file = discoverConfigFile({ entry: process.argv[1] });
