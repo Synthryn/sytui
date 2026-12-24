@@ -107,7 +107,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - run: cargo check --workspace --locked --all-targets
-      - run: pnpm run build:native
+      - run: pnpm --filter=@synthryn/sytui run build:native
       - run: node packages/sytui/test/host/windows-native-smoke.mjs
       - run: pnpm run build:typescript
       - run: pnpm --dir showcase run build
