@@ -42,7 +42,13 @@ pub(super) const DEFAULT_COLUMNS: u16 = 80;
 pub(super) const DEFAULT_ROWS: u16 = 24;
 /// Maximum bytes retained by a headless native output boundary by default.
 pub(super) const DEFAULT_OUTPUT_BYTES: usize = 4 * 1024 * 1024;
+/// A terminal that has answered nothing for this long is behind: it gets no new uploads.
 const RUNTIME_KITTY_REPLY_DEADLINE_MS: u64 = 5_000;
+/// A terminal that has answered nothing for this long, plus the time its unanswered bytes may
+/// take, has stopped answering.
+const RUNTIME_KITTY_GIVE_UP_MS: u64 = 30_000;
+/// The slowest rate at which a working terminal is expected to take in graphics: 1 MB/s.
+const SLOWEST_KITTY_BYTES_PER_MS: u64 = 1_000;
 /// How long the input must have been seen empty before an overdue reply counts as missing. The
 /// host takes bytes off the terminal before it hands them to the session, and a process that was
 /// stopped or starved wakes the worker and the host at the same moment.
@@ -284,6 +290,8 @@ pub(super) struct NativeTerminal {
     cancel: Arc<AtomicBool>,
     runtime_kitty_frames: VecDeque<RuntimeKittyFrame>,
     runtime_kitty_clock: RuntimeKittyClock,
+    /// When the terminal last accepted a graphics command.
+    last_kitty_answer_ms: u64,
     /// Until when an overdue reply may still be on its way through the host.
     reply_grace_until_ms: u64,
     /// When the record being observed reached the session; `None` outside an observation.

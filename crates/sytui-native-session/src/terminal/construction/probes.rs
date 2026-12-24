@@ -71,7 +71,7 @@ impl NativeTerminal {
         self.kitty_probe = None;
         self.clear_cursor_probe();
         self.release_static_probe();
-        self.runtime_kitty_frames.clear();
+        self.clear_runtime_kitty_frames();
         if self.graphics_evidence_closed {
             return Ok(());
         }

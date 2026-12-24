@@ -206,6 +206,7 @@ impl NativeTerminal {
             kitty_enoent_retried: false,
             cancel,
             runtime_kitty_frames: VecDeque::new(),
+            last_kitty_answer_ms: 0,
             runtime_kitty_clock,
             reply_grace_until_ms: 0,
             observed_at_ms: None,

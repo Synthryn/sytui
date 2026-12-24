@@ -21,10 +21,12 @@ pub(in crate::kitty::placement::frame_plan) struct KittyResourceBudget {
     clock: u64,
     /// Decoded image bytes the terminal may hold.
     pub(in crate::kitty::placement::frame_plan) quota: usize,
+    /// Set while the terminal is behind with its answers: no image is admitted that it lacks.
+    uploads_held: bool,
 }
 
 impl KittyResourceBudget {
-    /// An empty record under the same quota.
+    /// An empty record under the same quota, holding nothing back.
     pub(super) fn cleared(&self) -> Self {
         Self { quota: self.quota, ..Self::default() }
     }
@@ -32,11 +34,28 @@ impl KittyResourceBudget {
 
 impl Default for KittyResourceBudget {
     fn default() -> Self {
-        Self { last_used: BTreeMap::new(), clock: 0, quota: MAX_RESIDENT_BYTES }
+        Self {
+            last_used: BTreeMap::new(),
+            clock: 0,
+            quota: MAX_RESIDENT_BYTES,
+            uploads_held: false,
+        }
     }
 }
 
 impl KittyFrameBridge {
+    /// Hold back or resume image uploads. While held, frames keep showing resident images and
+    /// leave every other surface to cells.
+    pub fn hold_uploads(&mut self, held: bool) {
+        self.resource_budget.uploads_held = held;
+    }
+
+    /// Whether image uploads are held back.
+    #[must_use]
+    pub const fn uploads_held(&self) -> bool {
+        self.resource_budget.uploads_held
+    }
+
     /// Choose the resources this frame uploads or keeps resident under the
     /// byte and residency budgets, without recording the choice.
     pub(in crate::kitty::placement::frame_plan) fn select_frame_resources(
@@ -71,7 +90,8 @@ impl KittyFrameBridge {
             let key = (resource.id, resource.generation);
             let upload =
                 if self.resource_keys.contains_key(&key) { 0 } else { resource.rgba.len() };
-            if upload > MAX_FRAME_UPLOAD_BYTES.saturating_sub(upload_bytes)
+            if (upload > 0 && self.resource_budget.uploads_held)
+                || upload > MAX_FRAME_UPLOAD_BYTES.saturating_sub(upload_bytes)
                 || resource.rgba.len() > self.resource_budget.quota.saturating_sub(resident_bytes)
                 || admitted.len() >= self.images.limits().max_residencies
             {

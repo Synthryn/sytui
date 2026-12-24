@@ -15,7 +15,7 @@ use sytui_terminal::TerminalIoError;
 use super::super::runtime_protocol::runtime_kitty_reply_expectations;
 use super::super::{
     CommittedFrameError, MAX_RUNTIME_KITTY_REPLIES, NativeGraphicsRoute, NativeTerminal,
-    NativeTerminalBackend, RUNTIME_KITTY_REPLY_DEADLINE_MS,
+    NativeTerminalBackend, RUNTIME_KITTY_GIVE_UP_MS, RUNTIME_KITTY_REPLY_DEADLINE_MS,
 };
 use super::support::*;
 use crate::NativeHostRouteWitness;
