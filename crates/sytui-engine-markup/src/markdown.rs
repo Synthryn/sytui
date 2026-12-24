@@ -479,3 +479,15 @@ const fn alignment_name(alignment: Alignment) -> &'static str {
         Alignment::Right => "right",
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Wiki links open a link from text the author never marked as one, so model output must not
+    /// get them. `Options::all()` would turn them on as well.
+    #[test]
+    fn wiki_links_stay_off() {
+        assert!(!options().contains(Options::ENABLE_WIKILINKS));
+    }
+}
