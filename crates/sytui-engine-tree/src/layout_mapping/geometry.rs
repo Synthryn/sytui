@@ -1,9 +1,9 @@
 use crate::{
-    LayoutInsets, LayoutLength, LayoutNode, LayoutOverflow, LayoutSize,
-    PERCENT_BASIS_POINTS_PER_HUNDRED,
+    LayoutAlign, LayoutInsets, LayoutLength, LayoutNode, LayoutOverflow, LayoutPosition,
+    LayoutSize, PERCENT_BASIS_POINTS_PER_HUNDRED,
 };
 
-use super::model::LayoutMappingError;
+use super::model::{AutoWidth, Containing, LayoutMappingError};
 
 #[derive(Clone, Copy)]
 enum ContainingDimension {
@@ -11,31 +11,53 @@ enum ContainingDimension {
     ContentBox(u32),
 }
 
+/// The content box `node` gives its children, each axis on its own: a width is enough for the
+/// widths and paddings inside it, whether or not the height is known.
 pub(super) fn node_containing_size(
     node: &LayoutNode,
-    fallback: Option<LayoutSize>,
-) -> Result<Option<LayoutSize>, LayoutMappingError> {
-    let Some(width) = containing_dimension(
-        node.width,
-        fallback.map(|size| size.width),
-        node.intrinsic.map(|size| size.width),
-    )?
-    else {
-        return Ok(None);
+    fallback: Containing,
+    auto_width: AutoWidth,
+) -> Result<Containing, LayoutMappingError> {
+    let width = match filled_width(node, fallback.width, auto_width) {
+        Some(width) => Some(ContainingDimension::BorderBox(width)),
+        None => {
+            containing_dimension(node.width, fallback.width, node.intrinsic.map(|size| size.width))?
+        }
     };
-    let Some(height) = containing_dimension(
-        node.height,
-        fallback.map(|size| size.height),
-        node.intrinsic.map(|size| size.height),
-    )?
-    else {
-        return Ok(None);
-    };
+    let height =
+        containing_dimension(node.height, fallback.height, node.intrinsic.map(|size| size.height))?;
     let (horizontal, vertical) = content_box_insets(node)?;
-    Ok(Some(LayoutSize {
-        width: containing_content_dimension(width, horizontal),
-        height: containing_content_dimension(height, vertical),
-    }))
+    Ok(Containing {
+        width: width.map(|width| containing_content_dimension(width, horizontal)),
+        height: height.map(|height| containing_content_dimension(height, vertical)),
+    })
+}
+
+/// The border-box width of an `auto`-width child that fills its container, within its own bounds.
+fn filled_width(node: &LayoutNode, container: Option<u32>, auto_width: AutoWidth) -> Option<u32> {
+    let in_flow =
+        !node.overlay && !matches!(node.position, LayoutPosition::Absolute | LayoutPosition::Fixed);
+    let fills = match auto_width {
+        AutoWidth::Block => node.align_self != Some(LayoutAlign::Start),
+        AutoWidth::Column(align) => {
+            node.align_self.unwrap_or(align) == LayoutAlign::Stretch
+                && !node.margin_auto.left
+                && !node.margin_auto.right
+        }
+        AutoWidth::Content => false,
+    };
+    if node.width != LayoutLength::Auto || node.aspect_ratio.is_some() || !in_flow || !fills {
+        return None;
+    }
+    let container = container?;
+    let bound = |cells: Option<u32>, points: Option<u32>| {
+        points.and_then(|points| percent_of(container, points)).or(cells)
+    };
+    let margins = i64::from(node.margin.left) + i64::from(node.margin.right);
+    let width = u32::try_from((i64::from(container) - margins).max(0)).ok()?;
+    let maximum = bound(node.max_width, node.percent_bounds.max_width).unwrap_or(u32::MAX);
+    let minimum = bound(node.min_width, node.percent_bounds.min_width).unwrap_or(0);
+    Some(width.min(maximum).max(minimum))
 }
 
 pub(super) fn declared_content_size(

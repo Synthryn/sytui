@@ -24,7 +24,10 @@ use crate::{StyleResolutionContext, StyleUnitAxis};
 
 use super::geometry::{declared_content_size, node_containing_size, uniform_insets};
 use super::lowered::{self, Basis};
-use super::model::{LayoutMapper, MappingContext, MappingReuse, MeasuredIntrinsic, PriorMapping};
+use super::model::{
+    AutoWidth, Containing, KnownAxes, LayoutMapper, MappingContext, MappingReuse,
+    MeasuredIntrinsic, PriorMapping,
+};
 use super::validation::{
     MarginSide, parse_align, parse_align_content, parse_align_self, parse_bool, parse_direction,
     parse_flex_direction, parse_flex_wrap, parse_justify, parse_overflow, parse_position,
@@ -108,7 +111,8 @@ impl LayoutMapper {
             MappingContext {
                 depth: 0,
                 parent_axis: root.direction,
-                containing: Some(LayoutSize { width: viewport.columns, height: viewport.rows }),
+                containing: Containing::viewport(viewport),
+                auto_width: AutoWidth::Content,
                 container: None,
                 viewport,
             },
@@ -208,7 +212,7 @@ impl LayoutMapper {
             Some(PropertyValue::Text(position)) if position.as_str() == "fixed"
         );
         let containing = if is_overlay || is_fixed {
-            Some(LayoutSize { width: context.viewport.columns, height: context.viewport.rows })
+            Containing::viewport(context.viewport)
         } else {
             context.containing
         };
@@ -224,27 +228,31 @@ impl LayoutMapper {
         };
         // The initial containing block is the viewport: an auto-height root still gives its
         // children a definite basis, so `w-[50%]` and `h-[50%]` resolve against the screen.
-        let child_containing = match node_containing_size(&node, containing)? {
-            None if context.depth == 0 && retained.kind == NodeKind::Root => containing,
-            known => known,
+        let is_root = context.depth == 0 && retained.kind == NodeKind::Root;
+        let containing_of = |node: &LayoutNode, containing: Containing| {
+            node_containing_size(node, containing, context.auto_width).map(|own| Containing {
+                width: own.width.or(containing.width.filter(|_| is_root)),
+                height: own.height.or(containing.height.filter(|_| is_root)),
+            })
         };
-        let child_container = declared_content_size(&node, containing)?.or(context.container);
+        let child_containing = containing_of(&node, containing)?;
+        let child_container =
+            declared_content_size(&node, containing.known())?.or(context.container);
         // Children keep their mappings while the context this node hands them is unchanged.
         let children_same_context = match (&previous, unchanged) {
             (Some(previous), None) if previous.same_context => {
                 let earlier = previous.node;
                 let earlier_containing =
                     if earlier.overlay || earlier.position == LayoutPosition::Fixed {
-                        Some(LayoutSize {
-                            width: context.viewport.columns,
-                            height: context.viewport.rows,
-                        })
+                        Containing::viewport(context.viewport)
                     } else {
                         context.containing
                     };
                 earlier.direction == node.direction
-                    && node_containing_size(earlier, earlier_containing)? == child_containing
-                    && declared_content_size(earlier, earlier_containing)?.or(context.container)
+                    && AutoWidth::of(earlier) == AutoWidth::of(&node)
+                    && containing_of(earlier, earlier_containing)? == child_containing
+                    && declared_content_size(earlier, earlier_containing.known())?
+                        .or(context.container)
                         == child_container
             }
             (Some(_), Some(_)) => true,
@@ -258,6 +266,7 @@ impl LayoutMapper {
                 depth: context.depth + 1,
                 parent_axis: node.direction,
                 containing: child_containing,
+                auto_width: AutoWidth::of(&node),
                 container: child_container,
                 viewport: context.viewport,
             },
@@ -281,7 +290,7 @@ impl LayoutMapper {
         id: NodeId,
         measurements: &BTreeMap<NodeId, LayoutSize>,
         context: MappingContext,
-        containing: Option<LayoutSize>,
+        containing: Containing,
         is_overlay: bool,
     ) -> Result<LayoutNode, LayoutMappingError> {
         let mut node = LayoutNode::new(id.get());
@@ -295,7 +304,7 @@ impl LayoutMapper {
             node.align = LayoutAlign::Start;
         }
         let mut style_context =
-            StyleResolutionContext::with_sizes(containing.unwrap_or_default(), context.viewport);
+            StyleResolutionContext::with_sizes(containing.size(), context.viewport);
         if let Some(metrics) = self.pixel_metrics {
             style_context = style_context.with_pixel_metrics(metrics);
         }
@@ -310,7 +319,7 @@ impl LayoutMapper {
             &mut node,
             context.parent_axis,
             &style_context,
-            containing.is_some(),
+            containing.axes(),
         )?;
         if context.depth == 0
             && !is_overlay
@@ -399,7 +408,7 @@ impl LayoutMapper {
             node,
             parent_axis,
             &StyleResolutionContext::default(),
-            true,
+            KnownAxes::BOTH,
         )
     }
 
@@ -409,7 +418,7 @@ impl LayoutMapper {
         node: &mut LayoutNode,
         parent_axis: LayoutAxis,
         context: &StyleResolutionContext,
-        containing_available: bool,
+        containing_available: KnownAxes,
     ) -> Result<(), LayoutMappingError> {
         let mut low = StyleLowering::new(context, parent_axis, containing_available);
         for (key, value) in styles {
@@ -425,6 +434,7 @@ impl LayoutMapper {
                 )));
             }
         }
-        self.finish_styles(styles, node, &low)
+        self.finish_styles(styles, node, &low);
+        Ok(())
     }
 }

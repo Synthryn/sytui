@@ -2,7 +2,9 @@ use std::collections::HashSet;
 use std::rc::Rc;
 
 use crate::tree::EngineState;
-use crate::{LayoutAxis, LayoutLimits, LayoutNode, LayoutSize, LayoutViewport};
+use crate::{
+    LayoutAlign, LayoutAxis, LayoutDisplay, LayoutLimits, LayoutNode, LayoutSize, LayoutViewport,
+};
 
 /// The reserved identity used when several retained roots share one viewport.
 pub(crate) const SYNTHETIC_LAYOUT_ROOT_ID: u64 = u64::MAX;
@@ -70,9 +72,79 @@ pub(super) struct MeasuredIntrinsic {
 pub(super) struct MappingContext {
     pub(super) depth: usize,
     pub(super) parent_axis: LayoutAxis,
-    pub(super) containing: Option<LayoutSize>,
+    pub(super) containing: Containing,
+    /// How the parent sizes a child whose width is `auto`.
+    pub(super) auto_width: AutoWidth,
     pub(super) container: Option<LayoutSize>,
     pub(super) viewport: LayoutViewport,
+}
+
+/// The containing content box while mapping. An axis is `None` where its size follows from
+/// siblings or content and is known only after the solve.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) struct Containing {
+    pub(super) width: Option<u32>,
+    pub(super) height: Option<u32>,
+}
+
+impl Containing {
+    pub(super) const fn viewport(viewport: LayoutViewport) -> Self {
+        Self { width: Some(viewport.columns), height: Some(viewport.rows) }
+    }
+
+    /// The size when both axes are known.
+    pub(super) fn known(self) -> Option<LayoutSize> {
+        Some(LayoutSize { width: self.width?, height: self.height? })
+    }
+
+    /// The size with unknown axes at zero; `axes` says which of them may be read.
+    pub(super) fn size(self) -> LayoutSize {
+        LayoutSize { width: self.width.unwrap_or(0), height: self.height.unwrap_or(0) }
+    }
+
+    pub(super) const fn axes(self) -> KnownAxes {
+        KnownAxes { width: self.width.is_some(), height: self.height.is_some() }
+    }
+}
+
+/// Which axes of the containing content box percentages can resolve against.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) struct KnownAxes {
+    pub(super) width: bool,
+    pub(super) height: bool,
+}
+
+impl KnownAxes {
+    pub(super) const BOTH: Self = Self { width: true, height: true };
+
+    pub(super) const fn on(self, axis: crate::StyleUnitAxis) -> bool {
+        match axis {
+            crate::StyleUnitAxis::Width => self.width,
+            crate::StyleUnitAxis::Height => self.height,
+        }
+    }
+}
+
+/// How a container sizes an in-flow child whose width is `auto`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum AutoWidth {
+    /// A block: the child fills the content width.
+    Block,
+    /// A single-line flex column: a stretched child fills it, and that width is definite
+    /// (CSS Flexbox 9.8).
+    Column(LayoutAlign),
+    /// A flex row or a grid: the width depends on siblings and tracks.
+    Content,
+}
+
+impl AutoWidth {
+    pub(super) fn of(node: &LayoutNode) -> Self {
+        match (node.display, node.direction) {
+            (LayoutDisplay::Block, _) => Self::Block,
+            (LayoutDisplay::Flex, LayoutAxis::Column) if !node.wrap => Self::Column(node.align),
+            _ => Self::Content,
+        }
+    }
 }
 
 impl LayoutMapper {

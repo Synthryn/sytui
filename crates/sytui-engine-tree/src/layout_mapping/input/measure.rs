@@ -1,10 +1,10 @@
 //! Intrinsic measurement of text and other leaf content for layout.
 
 use super::{
-    BTreeMap, Basis, LayoutMapper, LayoutMappingError, LayoutNode, LayoutSize, MEASURE_HEIGHT,
-    MEASURE_WIDTH, MeasuredIntrinsic, NodeId, NodeKind, PropertyValue, RetainedNode,
-    StyleResolutionContext, StyleUnitAxis, display_size, glyph_scale, lowered, measurement_token,
-    proportional_request, text_cells, text_of,
+    BTreeMap, Basis, KnownAxes, LayoutMapper, LayoutMappingError, LayoutNode, LayoutSize,
+    MEASURE_HEIGHT, MEASURE_WIDTH, MeasuredIntrinsic, NodeId, NodeKind, PropertyValue,
+    RetainedNode, StyleResolutionContext, StyleUnitAxis, display_size, glyph_scale, lowered,
+    measurement_token, proportional_request, text_cells, text_of,
 };
 
 impl LayoutMapper {
@@ -149,7 +149,7 @@ impl LayoutMapper {
         key: &str,
         context: &StyleResolutionContext,
         axis: StyleUnitAxis,
-        containing_available: bool,
+        containing_available: KnownAxes,
         implicit: bool,
     ) -> Result<Vec<crate::LayoutGridTrack>, LayoutMappingError> {
         let text = text_of(value, key)?;
