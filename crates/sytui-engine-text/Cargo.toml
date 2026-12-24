@@ -11,6 +11,8 @@ publish.workspace = true
 default = []
 
 [dependencies]
+# memmap: installed fonts are searched through a map instead of being read whole. A font file
+# rewritten during that search can end the process.
 fontdb = { version = "0.24.0", default-features = false, features = ["std", "fs", "memmap"] }
 harfrust = "0.16.0"
 png = { version = "0.18.0", default-features = false }

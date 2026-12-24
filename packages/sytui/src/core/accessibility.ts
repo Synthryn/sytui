@@ -341,8 +341,15 @@ export const accessibility = Object.freeze({ openView: openAccessibilityView });
 function validateProjectionInput(input: AccessibilityProjectionInput): void {
   if (input === null || typeof input !== "object")
     invalid("an accessibility projection input", "non-object");
-  if (!Array.isArray(input.nodes) || input.nodes.length > MAX_NODES) {
-    invalid(`at most ${MAX_NODES} accessibility nodes`, String(input.nodes?.length ?? "non-array"));
+  const { nodes } = input;
+  if (!Array.isArray(input.nodes)) invalid(`at most ${MAX_NODES} accessibility nodes`, "non-array");
+  const over = nodes[MAX_NODES];
+  if (over !== undefined) {
+    const named = over.sensitive === true || over.name === "" ? "" : ` "${over.name}"`;
+    invalid(
+      `at most ${MAX_NODES} accessibility nodes`,
+      `${nodes.length} accessibility nodes, over the limit of ${MAX_NODES}; the first one over is a ${over.role}${named}`,
+    );
   }
   uint64(input.sessionGeneration, "session generation");
   uint64(input.revision, "revision");

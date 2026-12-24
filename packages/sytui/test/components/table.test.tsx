@@ -458,3 +458,32 @@ describe("Table in a Virtualizer", () => {
     expect(mountedRows(view)).toBeLessThanOrEqual(WINDOW);
   });
 });
+
+describe("a long table", () => {
+  it("mounts 450 rows, whose pressable rows and cells outnumber the binding limit", async () => {
+    const columns = ["a", "b", "c", "d", "e", "f"];
+    const view = await mount(
+      h(
+        Table,
+        { "aria-label": "Long", selectionMode: "single" },
+        h(
+          TableHeader,
+          null,
+          ...columns.map((id) => h(Column, { id, key: id, isRowHeader: id === "a" }, id)),
+        ),
+        h(
+          TableBody,
+          null,
+          ...Array.from({ length: 450 }, (_, row) =>
+            h(
+              Row,
+              { id: row, key: row },
+              ...columns.map((id) => h(Cell, { key: id }, `${id}${row}`)),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(view.frame()).toContain("a0");
+  }, 60_000);
+});
