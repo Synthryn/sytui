@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  aaSpread,
   chunkBatches,
   deltaPercent,
   gate,
@@ -114,4 +115,12 @@ void test("the gate fails above one percent and is explicit when no baseline exi
   assert.equal(gate({ sizes: sizes(1.1) }, true).status, "fail");
   assert.equal(gate({ sizes: sizes(-5) }, true).status, "pass", "faster than baseline passes");
   assert.equal(gate({ sizes: {} }, false).status, "not-evaluated");
+});
+
+void test("the gate judges above twice the spread of the artifact against itself", () => {
+  const noisy = aaSpread({ sizes: { ...sizes(-3), 1000: sizes(2)[100] } });
+  assert.equal(noisy, 3);
+  assert.equal(gate({ sizes: sizes(5.9) }, true, noisy).status, "pass");
+  assert.equal(gate({ sizes: sizes(6.1) }, true, noisy).status, "fail");
+  assert.equal(parseArgs(["--aa", "--aa-spread", "3"]).aaSpread, 3);
 });

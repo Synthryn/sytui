@@ -32,7 +32,7 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   "test:ci-unit:packages":
     "pnpm --filter=sytui-showcase run build && pnpm --filter=@synthryn/sytui --filter=sytui-showcase run --if-present test:unit",
   "test:release:slow":
-    "node --test scripts/check/prepared-output.test.mjs scripts/release/local-package-bundle.test.mjs",
+    "node --test scripts/check/prepared-output.test.mjs scripts/release/local-package-bundle.test.mjs scripts/bench/completion-smoke.test.mjs",
   "test:ci-pty":
     "pnpm --filter=sytui-showcase run build && pnpm --filter=@synthryn/sytui --filter=sytui-showcase run --if-present test:pty",
   "test:prepared:unit":

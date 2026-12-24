@@ -3,6 +3,10 @@
 //
 //   node scripts/bench/completion.mjs [--artifact sytui-napi.node] [--baseline other.node]
 //        [--repeats N] [--samples N] [--warmup N] [--sizes 100,1000,5000] [--out FILE]
+//        [--aa] [--aa-spread PERCENT]
+//
+// `--aa` compares the artifact with a byte-identical copy of itself and reports the spread of the
+// gate statistic; pass that figure back as `--aa-spread` so the gate judges above this machine's noise.
 //
 // Repeats default to SYTUI_BENCH_COMPLETION_REPEATS (20). One sample is one
 // completed one-leaf text commit: submit, waitForCommit, then event and output
@@ -53,16 +57,23 @@ export function parseArgs(argv, environment = process.env) {
     warmup: 5,
     sizes: DEFAULT_SIZES,
     out: undefined,
+    aa: false,
+    aaSpread: 0,
   };
   const numeric = new Set(["--repeats", "--samples", "--warmup"]);
   for (let index = 0; index < argv.length; index += 1) {
     const flag = argv[index];
-    if (!["--artifact", "--baseline", "--sizes", "--out", ...numeric].includes(flag))
+    if (flag === "--aa") {
+      options.aa = true;
+      continue;
+    }
+    if (!["--artifact", "--baseline", "--sizes", "--out", "--aa-spread", ...numeric].includes(flag))
       throw new Error(`unknown argument ${flag}`);
     const value = argv[(index += 1)];
     if (value === undefined) throw new Error(`${flag} needs a value`);
     if (numeric.has(flag)) options[flag.slice(2)] = Number(value);
     else if (flag === "--sizes") options.sizes = value.split(",").map(Number);
+    else if (flag === "--aa-spread") options.aaSpread = Number(value);
     else options[flag.slice(2)] = value;
   }
   for (const key of ["repeats", "samples", "warmup"]) {
@@ -70,6 +81,7 @@ export function parseArgs(argv, environment = process.env) {
     if (!Number.isInteger(options[key]) || options[key] < minimum)
       throw new Error(`--${key} must be an integer of at least ${minimum}`);
   }
+  if (!(options.aaSpread >= 0)) throw new Error("--aa-spread must be a percentage");
   if (options.sizes.some((size) => !Number.isInteger(size) || size < 3 || size > 20000))
     throw new Error("--sizes must be integers between 3 and 20000");
   return options;
@@ -232,9 +244,7 @@ function elapsedNs(start) {
 }
 
 function settle(native, encode, batch, armed) {
-  const bytes = Buffer.from(
-    encode({ revision: { major: 0, minor: 1 }, operations: batch.operations }),
-  );
+  const bytes = Buffer.from(encode({ operations: batch.operations }));
   const transaction = batch.transaction.toString();
   const cpuStart = process.cpuUsage();
   const wallStart = process.hrtime();
@@ -360,25 +370,36 @@ function runCampaign({ artifact, baseline, encode, options }) {
     };
   }
   report.loadAverageEnd = os.loadavg();
-  report.gate = gate(report, baseline !== undefined);
+  if (options.aa) report.aaSpreadPercent = aaSpread(report);
+  else report.gate = gate(report, baseline !== undefined, options.aaSpread);
   return report;
 }
 
+/** The largest movement of the gate statistic between two copies of one binary. */
+export function aaSpread(report) {
+  return Math.max(
+    ...Object.values(report.sizes).map((entry) =>
+      Math.abs(entry.disarmedVersusBaseline.cpu.medianP95DeltaPercent),
+    ),
+  );
+}
+
 /** The disabled-versus-baseline p95 gate, on CPU time (wall time on a shared host is advisory). */
-export function gate(report, hasBaseline) {
+export function gate(report, hasBaseline, spreadPercent = 0) {
+  const percent = Math.max(GATE_PERCENT, 2 * spreadPercent);
   if (!hasBaseline)
     return {
       status: "not-evaluated",
       reason: "no --baseline artifact was supplied",
-      percent: GATE_PERCENT,
+      percent,
     };
   const deltas = Object.entries(report.sizes).map(([size, entry]) => [
     size,
     entry.disarmedVersusBaseline.cpu.medianP95DeltaPercent,
   ]);
   return {
-    status: deltas.every(([, delta]) => delta <= GATE_PERCENT) ? "pass" : "fail",
-    percent: GATE_PERCENT,
+    status: deltas.every(([, delta]) => delta <= percent) ? "pass" : "fail",
+    percent,
     medianP95CpuDeltaPercentBySize: Object.fromEntries(deltas),
   };
 }
@@ -387,7 +408,15 @@ function buildArtifact() {
   const target = process.env.CARGO_TARGET_DIR ?? join(ROOT, "target");
   const result = spawnSync(
     "cargo",
-    ["build", "--locked", "--release", "-p", "sytui-napi", "--jobs", "4"],
+    [
+      "build",
+      "--locked",
+      "--release",
+      "-p",
+      "sytui-napi",
+      "--jobs",
+      process.env.CARGO_BUILD_JOBS ?? "4",
+    ],
     {
       cwd: ROOT,
       encoding: "utf8",
@@ -396,17 +425,26 @@ function buildArtifact() {
   );
   if (result.status !== 0) throw new Error(`cargo build failed:\n${result.stderr}`);
   const name = process.platform === "darwin" ? "libsytui_napi.dylib" : "libsytui_napi.so";
+  return privateCopy(join(target, "release", name));
+}
+
+/** A copy under its own path loads as a second module instance. */
+function privateCopy(artifact) {
   const copy = join(mkdtempSync(join(os.tmpdir(), "sytui-completion-")), "sytui-napi.node");
-  copyFileSync(join(target, "release", name), copy);
+  copyFileSync(artifact, copy);
   return copy;
 }
 
 async function main() {
   const options = parseArgs(process.argv.slice(2));
-  const { encodeSliceMutationBatch } = await import(
+  const { encodeSliceMutationBatch, SLICE_PROTOCOL_REVISION } = await import(
     new URL("packages/sytui/dist/jsx/mutation-slice.js", `file://${ROOT}/`).href
   );
   const artifact = options.artifact ?? buildArtifact();
+  if (options.aa) {
+    if (options.baseline !== undefined) throw new Error("--aa takes no --baseline");
+    options.baseline = privateCopy(artifact);
+  }
   const report = {
     machine: {
       cpu: os.cpus()[0]?.model,
@@ -428,7 +466,8 @@ async function main() {
     ...runCampaign({
       artifact,
       baseline: options.baseline,
-      encode: encodeSliceMutationBatch,
+      encode: (batch) =>
+        encodeSliceMutationBatch({ revision: SLICE_PROTOCOL_REVISION, ...batch }),
       options,
     }),
   };
