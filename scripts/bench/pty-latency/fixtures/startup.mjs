@@ -29,4 +29,4 @@ function App() {
   );
 }
 
-run(h(App), { tailwind: { snapshotFile }, interactionOptions: { onKey: () => true } });
+await run(h(App), { tailwind: { snapshotFile }, interactionOptions: { onKey: () => true } });

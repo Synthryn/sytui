@@ -19,6 +19,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { loadNodePty } from "../../../packages/sytui/test/pty/node-pty-test-helper.mjs";
 import { createProbeResponder } from "./probes.mjs";
+import { appEnv, createScreen } from "./screen.mjs";
 import { checkBudget, inputFrameTotals, measureBursts, parseBudget, summarize } from "./stats.mjs";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
@@ -36,7 +37,11 @@ const clickAt = (column, row) => `\x1b[<0;${column};${row}M\x1b[<0;${column};${r
 // its first graphics command.
 const SHOWCASE_READY = `SyTUI showcase|${ESC}_G`;
 
-// Click targets are 1-based cells on the Kitty route at 150x45.
+// The command-graphics transmissions and placements that put a picture on screen (not the probe queries).
+const PICTURE = new RegExp(`${ESC}_G[^;${ESC}]*a=[Tp]`, "u");
+
+// `at(text, fixed)` is the 1-based cell where `text` stands on screen. On the Kitty route words are
+// pictures, so a target named by a word also gives its cell at 150x45; a glyph is a cell on both routes.
 const SCENARIOS = {
   "showcase-tab": {
     command: ["showcase/dist/main.js"],
@@ -47,7 +52,7 @@ const SCENARIOS = {
   "showcase-page": {
     command: ["showcase/dist/main.js"],
     ready: SHOWCASE_READY,
-    key: (index) => clickAt(5, index % 2 === 0 ? 7 : 8),
+    key: (index, at) => clickAt(...(index % 2 === 0 ? at("Button", [5, 7]) : at("Link", [5, 8]))),
   },
   // A page with nothing animated: what the showcase costs standing still.
   "showcase-idle": {
@@ -74,23 +79,27 @@ const SCENARIOS = {
   "keyrepeat-text-field": {
     command: ["showcase/dist/main.js", "text-field"],
     ready: SHOWCASE_READY,
-    key: (index) => (index === 0 ? clickAt(80, 15) : "a".repeat(10)),
+    key: (index, at) =>
+      index === 0 ? clickAt(...at("you@example.com", [80, 15])) : "a".repeat(10),
   },
   "select-spam": {
     command: ["showcase/dist/main.js", "select"],
     ready: SHOWCASE_READY,
-    key: (index) => (index === 0 ? clickAt(80, 18) : (index - 1) % 4 < 2 ? "\x1b[B" : "\x1b[A"),
+    // The first press opens the list at its chevron (nf-fa-chevron_down).
+    key: (index, at) =>
+      index === 0 ? clickAt(...at("\uf078")) : (index - 1) % 4 < 2 ? "\x1b[B" : "\x1b[A",
   },
-  // Press on the plane (columns 72-98, row 18), then each step sweeps across it in one read.
+  // Press on the plane left of its thumb, then each step sweeps across it in one read.
   "colorarea-drag": {
     command: ["showcase/dist/main.js", "color-area"],
     ready: SHOWCASE_READY,
-    key: (index) => {
+    key: (index, at) => {
+      const [thumb, row] = at("◆");
       const sweep = Array.from({ length: 27 }, (_, step) => {
-        const column = (index % 2 === 0 ? step : 26 - step) + 72;
-        return `\x1b[<32;${column};18M`;
+        const column = thumb - 22 + (index % 2 === 0 ? step : 26 - step);
+        return `\x1b[<32;${column};${row}M`;
       }).join("");
-      return index === 0 ? `\x1b[<0;72;18M${sweep}` : sweep;
+      return index === 0 ? `\x1b[<0;${thumb - 22};${row}M${sweep}` : sweep;
     },
   },
   // Two Tabs move focus from the search field into the sidebar.
@@ -108,6 +117,8 @@ const SCENARIOS = {
   startup: {
     command: ["scripts/bench/pty-latency/fixtures/startup.mjs"],
     ready: "startup: ready",
+    // The keys change nothing: this scenario is about the first frame.
+    inert: true,
     key: () => "j",
   },
   "leaf-2000": {
@@ -143,7 +154,7 @@ const SCENARIOS = {
   "shared-element-swap": {
     command: ["showcase/dist/main.js", "shared-element-transition"],
     ready: SHOWCASE_READY,
-    key: () => clickAt(73, 17),
+    key: (_, at) => clickAt(...at("Swap", [76, 18])),
   },
   "feed-10k": {
     command: ["scripts/bench/pty-latency/fixtures/feed-10k.mjs"],
@@ -185,6 +196,7 @@ export function sampleProcess(pid) {
 
 // The CI image has no `ps`, so Linux reads VmRSS from /proc.
 function residentKb(pid) {
+  if (process.platform === "win32") return windowsSample(pid, "WorkingSet64") / 1024;
   if (process.platform !== "linux")
     return Number.parseInt(
       spawnSync("ps", ["-o", "rss=", "-p", String(pid)], { encoding: "utf8" }).stdout,
@@ -197,7 +209,17 @@ function residentKb(pid) {
   }
 }
 
+function windowsSample(pid, expression) {
+  const { stdout } = spawnSync(
+    "powershell.exe",
+    ["-NoProfile", "-Command", `(Get-Process -Id ${pid}).${expression}`],
+    { encoding: "utf8" },
+  );
+  return Number.parseFloat(stdout);
+}
+
 function cpuSeconds(pid) {
+  if (process.platform === "win32") return windowsSample(pid, "TotalProcessorTime.TotalSeconds");
   if (process.platform === "linux") {
     // Fields after the parenthesised comm: utime and stime are the 12th and 13th (clock ticks of 10 ms).
     const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
@@ -261,7 +283,7 @@ function buildSteps(scenario, keys, idleSeconds) {
       output: true,
       quiet: KEY_QUIET_S,
       wait: 3,
-      send: scenario.key(index),
+      send: (at) => scenario.key(index, at),
     })),
     { at: 0.05, quiet: 0.5, wait: 5, signal: "SIGINT" },
   ];
@@ -269,15 +291,32 @@ function buildSteps(scenario, keys, idleSeconds) {
 
 async function runSteps({ terminal, steps, silent, geometry, readyMarker, replyDelayMs }) {
   const nodePtyChunks = [];
+  const screen = createScreen(geometry.cols, geometry.rows);
+  const found = new Map();
+  const at = (text, fixed) => {
+    if (!silent && fixed !== undefined) return fixed;
+    if (!found.has(text)) {
+      const lines = screen.lines(0, geometry.cols);
+      const row = lines.findIndex((line) => line.includes(text));
+      if (row < 0) throw new Error(`no click target ${JSON.stringify(text)} on screen`);
+      found.set(text, [lines[row].indexOf(text) + 1, row + 1]);
+    }
+    return found.get(text);
+  };
   const responder = createProbeResponder(geometry);
   const start = performance.now();
   const now = () => performance.now() - start;
   let seen = "";
   let lastOutput = 0;
-  let exited = false;
+  let exit = null;
+  let signalled = false;
+  let early = null;
+  let pictured = false;
   let readyChunk = -1;
   const readyPattern = new RegExp(readyMarker, "u");
   terminal.onData((data) => {
+    screen.feed(data, () => {});
+    pictured ||= PICTURE.test(seen.slice(-64) + data);
     // A focused text caret blinks on its own twice a second; that is not an answer to input.
     if (CARET_BLINK_EDGE.test(data)) return;
     lastOutput = now();
@@ -289,8 +328,8 @@ async function runSteps({ terminal, steps, silent, geometry, readyMarker, replyD
       if (reply !== "") setTimeout(() => terminal.write(reply), replyDelayMs);
     }
   });
-  terminal.onExit(() => {
-    exited = true;
+  terminal.onExit((status) => {
+    exit = status;
   });
   const sends = [];
   const processSamples = {
@@ -311,7 +350,7 @@ async function runSteps({ terminal, steps, silent, geometry, readyMarker, replyD
     const earliest = lastStep + step.at * 1000;
     const latest = earliest + (step.wait ?? Infinity) * 1000;
     for (;;) {
-      if (exited) break;
+      if (exit !== null) break;
       const elapsed = now();
       const ready =
         elapsed >= earliest &&
@@ -321,7 +360,7 @@ async function runSteps({ terminal, steps, silent, geometry, readyMarker, replyD
       if (ready || elapsed >= latest) break;
       await new Promise((resolve) => setTimeout(resolve, 2));
     }
-    if (exited) break;
+    if (exit !== null) break;
     lastStep = now();
     // The first step waits for the first frame, so this is the post-startup sample. A running
     // animation scenario skips it: sampling the child right at its first frame ended it (macOS).
@@ -343,25 +382,32 @@ async function runSteps({ terminal, steps, silent, geometry, readyMarker, replyD
     } else if (step.signal !== undefined) {
       // Sample before the signal: an exited child reads as 0 KB.
       processSamples.end = record(sampleProcess(terminal.pid));
+      early = exit;
+      signalled = true;
       terminal.kill(step.signal);
     } else if (step.send !== undefined) {
       sends.push(lastStep);
-      terminal.write(step.send);
+      terminal.write(step.send(at));
     }
   }
   const deadline = now() + 5000;
   await new Promise((resolve) => {
     const poll = setInterval(() => {
-      if (!exited && now() < deadline) return;
+      if (exit === null && now() < deadline) return;
       clearInterval(poll);
       resolve();
     }, 10);
   });
-  if (!exited) terminal.kill("SIGKILL");
+  const stopped = exit;
+  if (stopped === null) terminal.kill("SIGKILL");
+  // An exit before the signal step, including one that skipped the step.
+  if (!signalled) early = stopped;
   return {
     chunks: nodePtyChunks,
     sends,
-    cleanExit: exited,
+    drawnRoute: pictured ? "kitty" : "cell",
+    early,
+    exit: stopped,
     readyChunk,
     processSamples,
     hold: holdStart === null ? null : { start: holdStart, end: holdEnd },
@@ -372,6 +418,39 @@ function spawnSpinners(count) {
   return Array.from({ length: count }, () =>
     spawn(process.execPath, ["-e", "for(;;);"], { stdio: "ignore" }),
   );
+}
+
+/** Per-frame totals of the app's own profile records; removes the directory that held them. */
+function readFrameTotals(dir, file) {
+  try {
+    // `SYTUI_BENCH_KEEP_PROFILE=path` keeps the per-frame records for stage-by-stage reading.
+    if (process.env.SYTUI_BENCH_KEEP_PROFILE)
+      copyFileSync(file, process.env.SYTUI_BENCH_KEEP_PROFILE);
+    return round(summarize(inputFrameTotals(readFileSync(file, "utf8"))));
+  } catch {
+    return null;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const tenth = (value) => (value === null ? null : Math.round(value * 10) / 10);
+
+/** Memory and processor time of the app, as far as this platform's sampler reads them. */
+function processFigures({ startup, end, max, idleCpuPercent }, keys) {
+  return {
+    idleCpuPercent: idleCpuPercent === null ? null : Math.round(idleCpuPercent * 100) / 100,
+    startupCpuMs: startup === null ? null : Math.round(startup.cpuSeconds * 1000),
+    rssMb: {
+      startup: startup && tenth(startup.rssMb),
+      end: end && tenth(end.rssMb),
+      max: max === 0 ? null : tenth(max),
+    },
+    cpuMsPerKey:
+      startup === null || end === null || keys === 0
+        ? null
+        : tenth(((end.cpuSeconds - startup.cpuSeconds) * 1000) / keys),
+  };
 }
 
 export async function measure({
@@ -399,16 +478,11 @@ export async function measure({
     cols,
     rows,
     cwd: ROOT,
-    env: {
-      ...process.env,
-      // Measure the React production build, as releases run.
-      NODE_ENV: "production",
+    env: appEnv({
       TERM: "xterm-kitty",
-      COLORTERM: "truecolor",
-      NO_COLOR: "",
       ...scenario.env,
       ...(profileFile === null ? {} : { SYTUI_PROFILE: `file=${profileFile}` }),
-    },
+    }),
   });
   // After an idle gap the cores are asleep and the first work runs several times slower; spinning
   // helpers keep them awake, so a warm run times the app and a cold run times the wake-up too.
@@ -423,49 +497,26 @@ export async function measure({
       replyDelayMs,
       geometry: { cols, rows, cellPixelWidth, cellPixelHeight },
     });
+  } catch (error) {
+    terminal.kill("SIGKILL");
+    throw error;
   } finally {
     for (const helper of helpers) helper.kill("SIGKILL");
   }
-  const { chunks, sends, cleanExit, readyChunk, processSamples, hold } = measured;
-  let frame = null;
-  if (profileDir !== null) {
-    try {
-      // `SYTUI_BENCH_KEEP_PROFILE=path` keeps the per-frame records for stage-by-stage reading.
-      if (process.env.SYTUI_BENCH_KEEP_PROFILE)
-        copyFileSync(profileFile, process.env.SYTUI_BENCH_KEEP_PROFILE);
-      frame = round(summarize(inputFrameTotals(readFileSync(profileFile, "utf8"))));
-    } catch {
-      frame = null;
-    } finally {
-      rmSync(profileDir, { recursive: true, force: true });
-    }
-  }
+  const { chunks, sends, drawnRoute, early, exit, readyChunk, processSamples, hold } = measured;
+  const frame = profileDir === null ? null : readFrameTotals(profileDir, profileFile);
   const firstFrameMs = frameEnd(chunks, readyChunk, BURST_GAP_MS);
   const samples = measureBursts(chunks, sends, BURST_GAP_MS);
   const column = (name) => samples.map((sample) => sample[name]).filter((value) => value !== null);
-  return {
+  const report = {
     scenario: scenarioName,
-    route,
+    route: drawnRoute,
+    requestedRoute: route,
     warm,
-    startupFirstByteMs: chunks[0] === undefined ? null : Math.round(chunks[0].ms * 10) / 10,
-    firstFrameMs: firstFrameMs === null ? null : Math.round(firstFrameMs * 10) / 10,
-    idleCpuPercent:
-      processSamples.idleCpuPercent === null
-        ? null
-        : Math.round(processSamples.idleCpuPercent * 100) / 100,
-    rssMb: {
-      startup: processSamples.startup && Math.round(processSamples.startup.rssMb * 10) / 10,
-      end: processSamples.end && Math.round(processSamples.end.rssMb * 10) / 10,
-      max: processSamples.max === 0 ? null : Math.round(processSamples.max * 10) / 10,
-    },
+    startupFirstByteMs: chunks[0] === undefined ? null : tenth(chunks[0].ms),
+    firstFrameMs: tenth(firstFrameMs),
+    ...processFigures(processSamples, sends.length),
     frame,
-    cpuMsPerKey:
-      processSamples.startup === null || processSamples.end === null || sends.length === 0
-        ? null
-        : Math.round(
-            ((processSamples.end.cpuSeconds - processSamples.startup.cpuSeconds) * 1e4) /
-              sends.length,
-          ) / 10,
     frameInterval:
       hold === null ? null : round(summarize(frameIntervals(chunks, hold.start, hold.end))),
     firstByte: round(summarize(column("firstMs"))),
@@ -473,8 +524,28 @@ export async function measure({
     bytes: chunks.reduce((total, chunk) => total + chunk.bytes, 0),
     keysSent: sends.length,
     keysAnswered: column("firstMs").length,
-    cleanExit,
+    exit: exit === null ? null : { code: exit.exitCode, signal: exit.signal ?? 0 },
+    cleanExit: early === null && exit !== null && exit.exitCode === 0,
   };
+  const expected = scenario.animate === undefined && !scenario.inert ? keys : 0;
+  return { ...report, failures: runFailures(report, { expected, early, ready: readyChunk >= 0 }) };
+}
+
+const ended = (status) => `code ${status.exitCode}, signal ${status.signal ?? 0}`;
+
+/** Why a run says nothing about the app's speed; empty when it can be judged. */
+export function runFailures(report, { expected, early, ready }) {
+  const failures = [];
+  if (early !== null) failures.push(`the app exited during the run (${ended(early)})`);
+  else if (report.exit === null) failures.push("the app did not exit on SIGINT");
+  else if (report.exit.code !== 0)
+    failures.push(`the app exited with code ${report.exit.code}, signal ${report.exit.signal}`);
+  if (!ready) failures.push("the ready marker never appeared");
+  else if (report.route !== report.requestedRoute)
+    failures.push(`asked for the ${report.requestedRoute} route, the app drew ${report.route}`);
+  if (report.keysAnswered < 0.9 * expected)
+    failures.push(`${report.keysAnswered} of ${expected} keys were answered`);
+  return failures;
 }
 
 async function main() {
@@ -510,7 +581,8 @@ async function main() {
   process.stdout.write(
     `${JSON.stringify(violations.length > 0 ? { ...report, violations } : report)}\n`,
   );
-  process.exitCode = violations.length > 0 ? 1 : 0;
+  for (const failure of report.failures) process.stderr.write(`${values.scenario}: ${failure}\n`);
+  process.exitCode = violations.length > 0 || report.failures.length > 0 ? 1 : 0;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await main();

@@ -25,8 +25,9 @@ use std::{
     time::Instant,
 };
 use sytui_engine::{
-    Engine, FramePipelineOptions, LayoutViewport, PixelDimensions, PixelGeometry,
-    PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness, SaturatingFrom,
+    Engine, EngineResult, FramePipelineOptions, LayoutViewport, PixelDimensions, PixelGeometry,
+    PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness, RichStyleBudget,
+    SaturatingFrom,
     perf_spans::{self, STAGES},
 };
 
@@ -86,6 +87,18 @@ impl Route {
             Self::Cell => "cell",
             Self::Kitty => "kitty",
         }
+    }
+}
+
+struct Unlimited;
+
+impl RichStyleBudget for Unlimited {
+    fn reserve(&mut self, _additional: usize) -> EngineResult<()> {
+        Ok(())
+    }
+
+    fn release_after_drop(&mut self, _bytes: usize) -> EngineResult<()> {
+        Ok(())
     }
 }
 
@@ -162,7 +175,10 @@ impl Session {
         let allocated_before = allocated();
         let started = Instant::now();
         if let Some(batch) = batch {
-            self.engine.apply_batch(batch).expect("apply");
+            // As the host commits: edit a fork in place, then replace the committed engine.
+            let mut candidate = self.engine.fork_for_commit();
+            candidate.apply_batch_in_place_with_rich_budget(batch, &mut Unlimited).expect("apply");
+            self.engine = candidate;
         }
         sample.apply_ns = nanos(started);
         let viewport =
@@ -323,17 +339,8 @@ fn measure(
     mut step: impl FnMut(usize, &mut Session) -> Option<Sample>,
 ) -> Report {
     let mut samples = Vec::with_capacity(frames);
-    // The runtime commit edits a fork of the committed engine, which it keeps until the commit
-    // lands; `SYTUI_BENCH_HOLD_CLONE` reproduces that fork per frame.
-    let hold_clone = config::hold_clone();
     for index in 0..frames + WARMUP_FRAMES {
-        let held = hold_clone.then(|| {
-            let mut fork = session.engine.fork_for_commit();
-            std::mem::swap(&mut session.engine, &mut fork);
-            fork
-        });
         let sample = step(index, session);
-        drop(std::hint::black_box(held));
         if index >= WARMUP_FRAMES {
             samples.extend(sample);
         }

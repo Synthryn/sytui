@@ -15,7 +15,7 @@ function Counter() {
 const rows = Array.from({ length: LEAVES }, (_, index) =>
   h("text", { key: index }, `leaf ${index}`),
 );
-run(h("view", null, h(Counter), ...rows), {
+await run(h("view", null, h(Counter), ...rows), {
   interactionOptions: {
     onKey: () => {
       count += 1;

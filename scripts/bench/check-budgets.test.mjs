@@ -12,11 +12,12 @@ import {
   renderTable,
   hostMismatch,
   rowFails,
-  unansweredScenarios,
+  loadRefusal,
 } from "./check-budgets.mjs";
 
 const valid = {
   runs: 3,
+  machine: { platform: "darwin-arm64", cpu: "Apple M1 Pro" },
   scenarios: { a: { keys: 5 } },
   budgets: [{ scenario: "a", metric: "firstByte.p50", max: 33, unit: "ms", label: "keypress" }],
   frameBench: { tolerance: 0.25, floorUs: 50, bytesTolerance: 0.05 },
@@ -96,23 +97,33 @@ void test("frameRegressions allows tolerance plus floor and flags bytes growth",
     bad.map((entry) => entry.what),
     ["median µs", "bytes p95"],
   );
-  assert.deepEqual(frameRegressions([{ name: "new", medianUs: 1e9 }], options), []);
 });
 
-const keys = (sent, answered) =>
-  new Map([
-    ["keysSent", sent],
-    ["keysAnswered", answered],
-  ]);
+void test("frame rows without a baseline fail; a foreign host skips times but still checks bytes", () => {
+  const options = { tolerance: 0.25, floorUs: 50, bytesTolerance: 0.05 };
+  assert.deepEqual(
+    frameRegressions([{ name: "new", medianUs: 1 }], options).map((entry) => entry.what),
+    ["no baseline"],
+  );
+  assert.deepEqual(
+    frameRegressions([row(9999, 2000)], options, false).map((entry) => entry.what),
+    ["bytes p95"],
+  );
+});
 
-void test("a scenario fails when fewer than nine in ten keys drew anything", () => {
-  const silent = unansweredScenarios({
-    quiet: keys(30, 16),
-    edge: keys(30, 27),
-    idle: keys(0, 0),
-    unmeasured: new Map(),
-  });
-  assert.deepEqual(silent, [{ scenario: "quiet", sent: 30, answered: 16 }]);
+void test("times are refused above a load of 1.0", () => {
+  assert.equal(loadRefusal(1), null);
+  assert.match(loadRefusal(1.2), /load 1.20 is above 1.0/);
+});
+
+void test("memory takes the highest run, other metrics the median", () => {
+  const merged = medianReport([
+    { rssMb: { max: 90 }, ms: 1 },
+    { rssMb: { max: 170 }, ms: 9 },
+    { rssMb: { max: 100 }, ms: 2 },
+  ]);
+  assert.equal(merged.get("rssMb.max"), 170);
+  assert.equal(merged.get("ms"), 2);
 });
 
 void test("the quick tier names scenarios the budgets file defines", () => {

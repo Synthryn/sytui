@@ -8,13 +8,15 @@
  * A frame is one synchronized update (`CSI ? 2026 h` .. `CSI ? 2026 l`). The offset of a frame is
  * how far the text under the pointer moved since the gesture began, found by matching screen lines
  * against the previous frame. Exits 1 when a gesture's offsets reverse against its direction or a
- * frame is written after the limit was reached.
+ * frame is written after the limit was reached, a lone notch does not move three rows, a gesture away
+ * from a limit draws nothing, or the page asked for is not on screen.
  */
 /* oxlint-disable no-control-regex -- the probes match raw terminal escape sequences */
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { loadNodePty } from "../../../packages/sytui/test/pty/node-pty-test-helper.mjs";
 import { createProbeResponder } from "./probes.mjs";
+import { appEnv, createScreen } from "./screen.mjs";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const COLS = 169;
@@ -22,58 +24,21 @@ const ROWS = 54;
 const PAGE = { column: 90, row: 25, left: 42, right: 166 };
 const SIDEBAR = { column: 8, row: 25, left: 1, right: 28 };
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// Rows one notch of a wheel moves; the engine default.
+const NOTCH_ROWS = 3;
 
-function createScreen(cols, rows) {
-  const grid = Array.from({ length: rows }, () => Array.from({ length: cols }, () => " "));
-  let row = 0;
-  let column = 0;
-  let saved = [0, 0];
-  let pending = "";
-  // One token per match: APC/OSC strings, CSI sequences, DECSC/DECRC, or one printed character.
-  const token =
-    /\x1b[_\]][^\x1b\x07]*(?:\x1b\\|\x07)|\x1b\[([?>=]?)([0-9;:]*)([ -/]*[@-~])|\x1b([78])|[^\x1b]/gsu;
-  const csi = (prefix, params, final, onFrame) => {
-    const values = params.split(";").map((value) => (value === "" ? 0 : Number(value)));
-    if (final === "H")
-      [row, column] = [Math.max(1, values[0]) - 1, Math.max(1, values[1] ?? 1) - 1];
-    else if (final === "C") column += Math.max(1, values[0]);
-    else if (final === "J") for (const line of grid) line.fill(" ");
-    else if (final === "l" && prefix === "?" && values.includes(2026)) onFrame();
-  };
-  return {
-    feed(text, onFrame) {
-      const data = pending + text;
-      // Keep an unfinished escape sequence for the next chunk.
-      const cut = data.lastIndexOf("\x1b");
-      const complete =
-        cut >= 0 &&
-        !/^(?:\x1b[_\]][^\x1b\x07]*(?:\x1b\\|\x07)|\x1b\[[?>=]?[0-9;:]*[ -/]*[@-~]|\x1b[78])/su.test(
-          data.slice(cut),
-        ) &&
-        !data.slice(cut).startsWith("\x1b\\");
-      const usable = complete ? data.slice(0, apcStart(data, cut)) : data;
-      pending = data.slice(usable.length);
-      for (const match of usable.matchAll(token)) {
-        if (match[3] !== undefined) csi(match[1], match[2], match[3], onFrame);
-        else if (match[4] === "7") saved = [row, column];
-        else if (match[4] === "8") [row, column] = saved;
-        else if (match[0].length <= 2 && match[0] >= " ") {
-          const line = grid[row];
-          if (line !== undefined && column < cols) line[column] = match[0];
-          column += 1;
-        }
-      }
-    },
-    lines: (left, right) => grid.map((line) => line.slice(left, right).join("").trimEnd()),
-  };
-}
-
-/** Where the unfinished sequence that ends `data` begins: an open APC/OSC string, else the last ESC. */
-function apcStart(data, lastEscape) {
-  const open = Math.max(data.lastIndexOf("\x1b_"), data.lastIndexOf("\x1b]"));
-  if (open < 0) return lastEscape;
-  const closed = data.indexOf("\x1b\\", open + 2);
-  return closed < 0 ? open : lastEscape;
+// Waits until the app has written nothing for `ms`, so late frames stay with their own gesture.
+// A page that animates never goes quiet, so the wait ends after `maxMs`.
+async function quiet(session, ms, maxMs = 10_000) {
+  const start = performance.now();
+  while (performance.now() - Math.max(session.lastData, start) < ms) {
+    if (session.exit !== null)
+      throw new Error(
+        `the showcase exited (code ${session.exit.exitCode}, signal ${session.exit.signal})`,
+      );
+    if (performance.now() - start >= maxMs) return;
+    await sleep(20);
+  }
 }
 
 /** Where each line that occurs once sits; -1 for a repeated line. */
@@ -149,18 +114,13 @@ async function launch(page) {
     cols: COLS,
     rows: ROWS,
     cwd: ROOT,
-    env: {
-      ...process.env,
-      NODE_ENV: "production",
-      TERM: "xterm-256color",
-      COLORTERM: "truecolor",
-      NO_COLOR: "",
-      CI: "",
-    },
+    env: appEnv({ TERM: "xterm-256color", CI: "" }),
   });
   const screen = createScreen(COLS, ROWS);
-  const session = { terminal, screen, frames: [], bytes: 0, graphics: 0 };
+  const session = { terminal, screen, frames: [], bytes: 0, graphics: 0, lastData: 0, exit: null };
+  terminal.onExit((exit) => (session.exit = exit));
   terminal.onData((data) => {
+    session.lastData = performance.now();
     session.bytes += data.length;
     session.graphics += (data.match(/\x1b_G/gu) ?? []).length;
     screen.feed(data, () => {
@@ -182,9 +142,14 @@ async function launch(page) {
     const reply = responder.feed(data);
     if (reply !== "") terminal.write(reply);
   });
-  await sleep(2500);
+  // A loaded machine paints late, and a page name typed before the first paint is lost.
+  await quiet(session, 1500);
   terminal.write(`${page}\r`);
-  await sleep(1500);
+  await quiet(session, 1500);
+  // Headings are drawn as pictures; the demo source below them is cell text and names the component.
+  const demo = new RegExp(`<${page.replaceAll("-", "")}\\b`, "iu");
+  if (!screen.lines(PAGE.left, PAGE.right).some((line) => demo.test(line)))
+    throw new Error(`the ${page} page is not on screen`);
   return session;
 }
 
@@ -193,7 +158,7 @@ async function launch(page) {
  * keep (-1 up, 1 down); `region` names the columns whose text follows the gesture.
  */
 async function gesture(session, { label, events, direction, region = "page" }) {
-  await sleep(700);
+  await quiet(session, 700);
   const before = {
     page: session.screen.lines(PAGE.left, PAGE.right),
     sidebar: session.screen.lines(SIDEBAR.left, SIDEBAR.right),
@@ -207,7 +172,7 @@ async function gesture(session, { label, events, direction, region = "page" }) {
     if (event.gapMs > 0) await sleep(event.gapMs);
   }
   const sentMs = performance.now() - start;
-  await sleep(900);
+  await quiet(session, 900);
   const frames = session.frames;
   const offsets = [];
   let offset = 0;
@@ -351,8 +316,26 @@ async function main() {
     direction: -1,
   });
 
+  // A notched wheel: ten notches from the top, at several speeds.
+  const notched = [];
+  for (const gapMs of [200, 100, 50, 40, 33, 30, 16, 8]) {
+    await top(PAGE);
+    const result = await run({
+      label: `notched wheel: 10 notches down, ${gapMs} ms apart`,
+      events: steady(DOWN, PAGE, 10, gapMs),
+      direction: 1,
+    });
+    notched.push({ gapMs, rows: result.offsets.at(-1) ?? 0, frames: result.frames });
+  }
+
   session.terminal.kill("SIGINT");
   await sleep(300);
+  const failures = judge({ results, steps, burstsDown, limits, atLimit, notched });
+  process.exit(failures.length > 0 ? 1 : 0);
+}
+
+/** Prints the summary line and every failed expectation. */
+function judge({ results, steps, burstsDown, limits, atLimit, notched }) {
   // Opposite-direction reports are real input: the page follows them, so they do not fail the run.
   const reversals = results
     .filter((result) => !result.label.includes("reverse reports"))
@@ -368,9 +351,28 @@ async function main() {
     limitBytes: results[0].bytes + atLimit.bytes,
     reversals,
     stillFramesInFlings: limits.reduce((sum, result) => sum + result.still, 0),
+    notched,
   };
   console.log(JSON.stringify(summary));
-  process.exit(reversals > 0 || summary.limitBytes > 0 ? 1 : 0);
+  const failures = [
+    ...steps
+      .filter((step) => Math.abs(step.offsets.at(-1) ?? 0) !== NOTCH_ROWS)
+      .map((step) => `${step.label} moved ${step.offsets.at(-1) ?? 0} rows, not ${NOTCH_ROWS}`),
+    ...results
+      .filter(
+        (result) =>
+          result.frames === 0 && !result.label.includes("limit") && !result.label.startsWith("("),
+      )
+      .map((result) => `${result.label} drew no frame`),
+    // Notches this far apart are never merged, so each one counts.
+    ...notched
+      .filter(({ gapMs, rows }) => gapMs >= 100 && rows !== 10 * NOTCH_ROWS)
+      .map(({ gapMs, rows }) => `10 notches ${gapMs} ms apart moved ${rows} rows`),
+    ...(reversals > 0 ? [`${reversals} reversals`] : []),
+    ...(summary.limitBytes > 0 ? [`${summary.limitBytes} bytes written at a limit`] : []),
+  ];
+  for (const failure of failures) console.error(`trackpad: ${failure}`);
+  return failures;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) await main();

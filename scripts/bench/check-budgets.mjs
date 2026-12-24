@@ -2,6 +2,8 @@
 /**
  * `pnpm run check:perf`: PTY scenarios and the frame bench against the performance budgets
  * (`scripts/bench/budgets.json`) and the committed frame-bench baseline (`scripts/bench/baseline.json`).
+ * Times are judged only on the machine budgets.json names and at a load of 1.0 or less; memory, CPU
+ * share and encoded bytes everywhere.
  *
  *   node scripts/bench/check-budgets.mjs [--runs N] [--build] [--only SCENARIO] [--skip-frame-bench] [--write-baseline] [--quick] [--warm]
  *
@@ -83,6 +85,8 @@ export function parseBudgets(text) {
     ![frame.tolerance, frame.floorUs, frame.bytesTolerance].every((v) => v >= 0)
   )
     throw new Error("budgets: frameBench needs tolerance, floorUs and bytesTolerance");
+  if (typeof config.machine?.platform !== "string" || typeof config.machine.cpu !== "string")
+    throw new Error("budgets: machine.platform and machine.cpu name the calibration host");
   return config;
 }
 
@@ -101,14 +105,18 @@ export function flatten(value, prefix = "", into = new Map()) {
   return into;
 }
 
-/** Per-metric median over runs; unmeasured runs are skipped unless they are half or more of them. */
+/**
+ * Per-metric median over runs; unmeasured runs are skipped unless they are half or more of them.
+ * Memory takes the highest run: one start in several lands far above the rest.
+ */
 export function medianReport(reports) {
   const flat = reports.map((report) => flatten(report));
   return new Map(
     [...flat[0].keys()].map((path) => {
       const values = flat.map((report) => report.get(path));
       const measured = values.filter((v) => typeof v === "number");
-      return [path, measured.length * 2 > values.length ? median(measured) : null];
+      const judge = path.startsWith("rssMb.") ? (all) => Math.max(...all) : median;
+      return [path, measured.length * 2 > values.length ? judge(measured) : null];
     }),
   );
 }
@@ -121,6 +129,16 @@ export const currentHost = () => ({
   platform: `${process.platform}-${process.arch}`,
   cpu: os.cpus()[0]?.model ?? "unknown",
 });
+
+/** The highest one-minute load at which a time says something about the code. */
+const MAX_LOAD = 1;
+
+/** Null when times can be judged under this load, else why not. */
+export function loadRefusal(load) {
+  return load > MAX_LOAD
+    ? `timing rows are not judged: load ${load.toFixed(2)} is above ${MAX_LOAD.toFixed(1)}`
+    : null;
+}
 
 /** Null when `host` is the baseline machine, else why timing rows are not gated there. */
 export function hostMismatch(host, machine) {
@@ -156,22 +174,11 @@ export const QUICK_SCENARIOS = Object.freeze([
   "shared-element-swap",
 ]);
 
-const ANSWERED_SHARE = 0.9;
-
 /**
- * Scenarios whose keys mostly drew nothing: `{scenario, sent, answered}`. Latency is taken only
- * from answered keys, so a scenario that stopped responding would otherwise report good numbers.
+ * Frame-bench rows beyond baseline * (1 + tolerance) + floor (times; only with `gateTiming`); bytes
+ * use their own tolerance. A row with no baseline fails.
  */
-export function unansweredScenarios(medians) {
-  return Object.entries(medians).flatMap(([scenario, report]) => {
-    const sent = report.get("keysSent") ?? 0;
-    const answered = report.get("keysAnswered") ?? 0;
-    return sent > 0 && answered < ANSWERED_SHARE * sent ? [{ scenario, sent, answered }] : [];
-  });
-}
-
-/** Frame-bench rows beyond baseline * (1 + tolerance) + floor (times); bytes use their own tolerance. */
-export function frameRegressions(rows, { tolerance, floorUs, bytesTolerance }) {
+export function frameRegressions(rows, { tolerance, floorUs, bytesTolerance }, gateTiming = true) {
   const regressions = [];
   const check = (name, what, now, before, tol, floor) => {
     if (now === undefined || before === undefined) return;
@@ -179,8 +186,14 @@ export function frameRegressions(rows, { tolerance, floorUs, bytesTolerance }) {
     if (now > limit) regressions.push({ name, what, now, before, limit });
   };
   for (const row of rows) {
-    check(row.name, "median µs", row.medianUs, row.beforeMedianUs, tolerance, floorUs);
-    check(row.name, "p95 µs", row.p95Us, row.beforeP95Us, tolerance, floorUs);
+    if (row.beforeMedianUs === undefined) {
+      regressions.push({ name: row.name, what: "no baseline", now: row.medianUs });
+      continue;
+    }
+    if (gateTiming) {
+      check(row.name, "median µs", row.medianUs, row.beforeMedianUs, tolerance, floorUs);
+      check(row.name, "p95 µs", row.p95Us, row.beforeP95Us, tolerance, floorUs);
+    }
     check(row.name, "bytes p95", row.bytesP95, row.beforeBytesP95, bytesTolerance, 0);
   }
   return regressions;
@@ -194,8 +207,9 @@ export function renderTable(rows) {
     row.label,
     `${cell(row.value)} ${row.unit ?? ""}`.trim(),
     `<= ${row.max} ${row.unit ?? ""}`.trim(),
+    row.overRuns === undefined ? "" : `runs over ${row.overRuns}`,
   ]);
-  const widths = [0, 1, 2, 3].map((column) =>
+  const widths = [0, 1, 2, 3, 4].map((column) =>
     Math.max(...lines.map((line) => line[column].length)),
   );
   return lines
@@ -210,9 +224,10 @@ export function renderTable(rows) {
 
 export function renderRegressions(regressions) {
   return regressions
-    .map(
-      (r) =>
-        `FAIL  frame bench ${r.name} ${r.what}: ${cell(r.now)} > ${cell(r.limit)} (baseline ${cell(r.before)})`,
+    .map((r) =>
+      r.limit === undefined
+        ? `FAIL  frame bench ${r.name}: no baseline row (record it with --write-baseline)`
+        : `FAIL  frame bench ${r.name} ${r.what}: ${cell(r.now)} > ${cell(r.limit)} (baseline ${cell(r.before)})`,
     )
     .join("\n");
 }
@@ -226,26 +241,26 @@ function run(command, args, options = {}) {
   return result.stdout;
 }
 
-async function measureScenario(name, options, runs, measure, warm) {
+async function measureScenario(name, options, runs, measure, warm, failures) {
   const reports = [];
   for (let index = 0; index < runs; index += 1) {
     process.stderr.write(`perf: ${name} ${index + 1}/${runs}\n`);
-    reports.push(
-      await measure({
-        scenarioName: options.fixture ?? name,
-        route: "kitty",
-        keys: options.keys,
-        cols: 150,
-        rows: 45,
-        cellPixelWidth: 9,
-        cellPixelHeight: 19,
-        idleSeconds: options.idle ?? 0,
-        profile: options.profile === true,
-        warm,
-      }),
-    );
+    const report = await measure({
+      scenarioName: options.fixture ?? name,
+      route: "kitty",
+      keys: options.keys,
+      cols: 150,
+      rows: 45,
+      cellPixelWidth: 9,
+      cellPixelHeight: 19,
+      idleSeconds: options.idle ?? 0,
+      profile: options.profile === true,
+      warm,
+    });
+    for (const failure of report.failures) failures.add(`${name}: ${failure}`);
+    reports.push(report);
   }
-  return medianReport(reports);
+  return reports;
 }
 
 function medianFrameBench(config, runs) {
@@ -310,19 +325,35 @@ async function main() {
       (values.only === undefined || name === values.only) &&
       (!values.quick || QUICK_SCENARIOS.includes(name)),
   );
-  for (const [name, options] of selected)
-    medians[name] = await measureScenario(name, options, runs, measure, values.warm);
+  // Read before measuring: the runs themselves raise the load.
+  const busy = loadRefusal(os.loadavg()[0]);
+  const mismatch = hostMismatch(currentHost(), config.machine);
+  const gateTiming = busy === null && mismatch === null;
+  process.stdout.write(`${busy ?? `load ${os.loadavg()[0].toFixed(2)}`}\n`);
+  const failures = new Set();
+  const overRuns = new Map();
+  for (const [name, options] of selected) {
+    const limits = config.budgets.filter((budget) => budget.scenario === name);
+    // A memory limit is judged on at least five starts.
+    const count = limits.some((budget) => budget.unit === "MB") ? Math.max(runs, 5) : runs;
+    const reports = await measureScenario(name, options, count, measure, values.warm, failures);
+    medians[name] = medianReport(reports);
+    const flat = reports.map((report) => flatten(report));
+    for (const { metric, max } of limits) {
+      const over = flat.filter((entry) => entry.get(metric) > max).length;
+      overRuns.set(`${name} ${metric}`, `${over}/${count}`);
+    }
+  }
   const baseline = JSON.parse(readFileSync(BASELINE, "utf8"));
-  const mismatch = hostMismatch(currentHost(), baseline.machine);
   const rows = evaluate(
     medians,
     config.budgets.filter((budget) => budget.scenario in medians),
-    mismatch === null,
-  );
+    gateTiming,
+  ).map((row) => ({ ...row, overRuns: overRuns.get(`${row.scenario} ${row.metric}`) }));
   let regressions = [];
   if (!values["skip-frame-bench"] && !values.quick) {
     const frames = compare(medianFrameBench(config.frameBench, runs), baseline);
-    regressions = frameRegressions(frames, config.frameBench);
+    regressions = frameRegressions(frames, config.frameBench, gateTiming);
     process.stdout.write(
       `frame bench: ${frames.length} scenarios vs baseline (${baseline.machine?.cpu})\n`,
     );
@@ -333,10 +364,8 @@ async function main() {
   process.stdout.write(`${renderTable(rows)}\n`);
   if (mismatch !== null) process.stdout.write(`${mismatch} (timing rows are measured only)\n`);
   if (regressions.length > 0) process.stdout.write(`${renderRegressions(regressions)}\n`);
-  const silent = unansweredScenarios(medians);
-  for (const { scenario, sent, answered } of silent)
-    process.stdout.write(`perf: ${scenario} answered ${answered} of ${sent} keys\n`);
-  const failed = rows.filter(rowFails).length + regressions.length + silent.length;
+  for (const failure of failures) process.stdout.write(`perf: ${failure}\n`);
+  const failed = rows.filter(rowFails).length + regressions.length + failures.size;
   process.stdout.write(
     failed === 0 ? "perf: all budgets met\n" : `perf: ${failed} budget failure(s)\n`,
   );

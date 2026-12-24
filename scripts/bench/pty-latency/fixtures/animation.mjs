@@ -21,7 +21,7 @@ function Transition() {
   );
 }
 
-run(
+await run(
   h(
     "view",
     { className: "w-full h-full bg-zinc-900 p-[16px]" },

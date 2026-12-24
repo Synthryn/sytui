@@ -1,5 +1,6 @@
 {
   "runs": 3,
+  "machine": { "platform": "darwin-arm64", "cpu": "Apple M1 Pro" },
   "scenarios": {
     "leaf-2000-direct": { "keys": 30 },
     "leaf-2000-direct-frame": {

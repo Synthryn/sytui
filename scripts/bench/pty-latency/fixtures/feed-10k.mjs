@@ -12,7 +12,7 @@ const renderMessage = (message) =>
     `msg ${message.id}: ${"lorem ipsum dolor ".repeat(Math.ceil(message.words / 3))}`,
   );
 
-run(
+await run(
   h(VirtualFeed, {
     "aria-label": "Transcript",
     items: messages,
