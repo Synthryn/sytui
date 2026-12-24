@@ -123,12 +123,16 @@ impl LayoutMapper {
         axis: StyleUnitAxis,
         containing_available: KnownAxes,
     ) -> Result<Resolved, LayoutMappingError> {
+        Self::lowered_on(value, key, &Basis::new(context, axis, containing_available))
+    }
+
+    fn lowered_on(value: &str, key: &str, basis: &Basis) -> Result<Resolved, LayoutMappingError> {
         let parsed = lowered::parse(value).ok_or_else(|| {
             LayoutMappingError::invalid(format!(
                 "style {key:?} has an unsupported length {value:?}"
             ))
         })?;
-        Ok(lowered::resolve(&parsed, &Basis::new(context, axis, containing_available)))
+        Ok(lowered::resolve(&parsed, basis))
     }
 
     /// Whole cells of a lowered or authored length on `axis`; `None` for `auto` and sizing keywords,
@@ -143,16 +147,8 @@ impl LayoutMapper {
         let cells = match value {
             PropertyValue::Integer(value) => Some(*value),
             PropertyValue::Text(text) if lowered::is_lowered(text.as_str()) => {
-                let resolved =
-                    Self::lowered(text.as_str(), key, context, axis, containing_available)?;
-                match resolved {
-                    Resolved::Auto | Resolved::Content => None,
-                    Resolved::Cells(cells) => Some(cells),
-                    Resolved::Percent(_) | Resolved::Unknown => {
-                        let basis = Basis::new(context, axis, containing_available);
-                        Some(lowered::cells_of(resolved, &basis).unwrap_or(0))
-                    }
-                }
+                let basis = Basis::new(context, axis, containing_available).or_zero();
+                lowered::cells_of(Self::lowered_on(text.as_str(), key, &basis)?, &basis)
             }
             PropertyValue::Text(text) if text.as_str() == "auto" => None,
             _ => {
@@ -187,29 +183,9 @@ impl LayoutMapper {
         self.bound_dimension(cells, key)
     }
 
-    /// Optional minimum or maximum size; `auto`/`none` leave it unbounded.
-    fn optional_cells(
-        &self,
-        value: &PropertyValue,
-        key: &str,
-        context: &StyleResolutionContext,
-        axis: StyleUnitAxis,
-        containing_available: KnownAxes,
-    ) -> Result<Option<u32>, LayoutMappingError> {
-        if let PropertyValue::Integer(_) = value {
-            return self.dimension(value, key).map(Some);
-        }
-        match Self::signed_cells(value, key, context, axis, containing_available)? {
-            None => Ok(None),
-            Some(cells) => {
-                let cells = u32::try_from(cells.max(0)).unwrap_or(u32::MAX);
-                self.bound_dimension(cells, key).map(Some)
-            }
-        }
-    }
-
     /// Minimum or maximum size as `(cells, basis points)`. A pure percentage is left to the
-    /// solver, which resolves it against the containing block even where mapping has none.
+    /// solver, which resolves it against the containing block even where mapping has none;
+    /// `auto` and `none` leave the size unbounded.
     pub(super) fn bound(
         &self,
         value: &PropertyValue,
@@ -218,22 +194,26 @@ impl LayoutMapper {
         axis: StyleUnitAxis,
         containing_available: KnownAxes,
     ) -> Result<(Option<u32>, Option<u32>), LayoutMappingError> {
-        if let PropertyValue::Text(text) = value
-            && lowered::is_lowered(text.as_str())
-        {
-            match Self::lowered(text.as_str(), key, context, axis, containing_available)? {
-                Resolved::Percent(points) if points <= 100_000 => return Ok((None, Some(points))),
-                Resolved::Percent(_) => {
-                    return Err(LayoutMappingError::limit(format!(
+        match value {
+            PropertyValue::Integer(_) => Ok((Some(self.dimension(value, key)?), None)),
+            PropertyValue::Text(text) if lowered::is_lowered(text.as_str()) => {
+                match Self::lowered(text.as_str(), key, context, axis, containing_available)? {
+                    Resolved::Percent(points) if points <= 100_000 => Ok((None, Some(points))),
+                    Resolved::Percent(_) => Err(LayoutMappingError::limit(format!(
                         "style {key:?} percentage exceeds 100000 basis points"
-                    )));
+                    ))),
+                    Resolved::Auto | Resolved::Content | Resolved::Unknown => Ok((None, None)),
+                    Resolved::Cells(cells) => {
+                        let cells = u32::try_from(cells.max(0)).unwrap_or(u32::MAX);
+                        Ok((Some(self.bound_dimension(cells, key)?), None))
+                    }
                 }
-                Resolved::Unknown => return Ok((None, None)),
-                Resolved::Auto | Resolved::Content | Resolved::Cells(_) => {}
             }
+            PropertyValue::Text(text) if text.as_str() == "auto" => Ok((None, None)),
+            _ => Err(LayoutMappingError::invalid(format!(
+                "style {key:?} expects an integer or lowered length"
+            ))),
         }
-        self.optional_cells(value, key, context, axis, containing_available)
-            .map(|cells| (cells, None))
     }
 
     pub(super) fn margin_side(

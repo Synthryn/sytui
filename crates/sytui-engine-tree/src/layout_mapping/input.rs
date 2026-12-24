@@ -434,6 +434,7 @@ impl LayoutMapper {
                 )));
             }
         }
-        self.finish_styles(styles, node, &low)
+        self.finish_styles(styles, node, &low);
+        Ok(())
     }
 }

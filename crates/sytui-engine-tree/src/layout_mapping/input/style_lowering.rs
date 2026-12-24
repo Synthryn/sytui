@@ -431,7 +431,7 @@ impl LayoutMapper {
         styles: &BTreeMap<String, PropertyValue>,
         node: &mut LayoutNode,
         pending: &StyleLowering<'_>,
-    ) -> Result<(), LayoutMappingError> {
+    ) {
         let StyleLowering {
             inset,
             inset_inline,
@@ -525,6 +525,5 @@ impl LayoutMapper {
         if let (Some(minimum), Some(maximum)) = (node.min_height, node.max_height) {
             node.max_height = Some(maximum.max(minimum));
         }
-        Ok(())
     }
 }

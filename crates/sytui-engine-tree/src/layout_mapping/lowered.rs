@@ -180,6 +180,12 @@ impl Basis {
             rows: i128::from(context.viewport.rows),
         }
     }
+
+    /// The basis for padding, margins and gaps: a percentage of an unknown size counts as zero,
+    /// alone or inside a math function.
+    pub(super) fn or_zero(self) -> Self {
+        Self { percent_of: self.percent_of.or(Some(0)), ..self }
+    }
 }
 
 /// `None` where the value needs a percentage basis that is not known yet. `min()` and `max()` go by
@@ -460,5 +466,17 @@ mod tests {
         assert_eq!(cells("sum(0,50,0,0,0,0)", 8), Resolved::Percent(5_000));
         assert_eq!(cells("sum(8,50,0,0,0,0)", 8), Resolved::Cells(21));
         assert_eq!(cells("min(sum(160,0,0,0,0,0),sum(0,25,0,0,0,0))", 8), Resolved::Cells(10));
+    }
+
+    #[test]
+    fn an_unknown_percentage_leaves_a_bound_alone_and_is_zero_for_padding() {
+        let text = "min(sum(160,0,0,0,0,0),sum(0,5,0,0,0,0))";
+        let parsed = parse(text).expect("lowered length");
+        let unknown = || Basis { metric: 8, percent_of: None, columns: 80, rows: 24 };
+        assert_eq!(resolve(&parsed, &unknown()), Resolved::Cells(20));
+        assert_eq!(resolve(&parsed, &unknown().or_zero()), Resolved::Cells(0));
+        let sum = parse("sum(8,5,0,0,0,0)").expect("lowered length");
+        assert_eq!(resolve(&sum, &unknown()), Resolved::Unknown);
+        assert_eq!(resolve(&sum, &unknown().or_zero()), Resolved::Cells(1));
     }
 }
