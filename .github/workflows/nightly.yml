@@ -78,6 +78,8 @@ jobs:
           cache: "false"
       - name: Build
         env:
+          # Hosted runners are not shared. Three cold builds at one job each took 41 min on Intel.
+          SYTUI_NATIVE_CARGO_JOBS: "4"
           SOURCE_DATE_EPOCH: "0"
         run: bash scripts/ci/hermetic.sh pnpm run build
       - run: node scripts/release/npm-stage.mjs natives --out=dist/npm --source="${{ needs.plan.outputs.sha }}"

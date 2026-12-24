@@ -55,6 +55,8 @@ jobs:
           cache: "false"
       - name: Build
         env:
+          # Hosted runners are not shared. Three cold builds at one job each took 41 min on Intel.
+          SYTUI_NATIVE_CARGO_JOBS: "4"
           SOURCE_DATE_EPOCH: "0"
           SYTUI_NATIVE_VERIFY_REPRODUCIBLE: "1"
         run: bash scripts/ci/hermetic.sh pnpm run build

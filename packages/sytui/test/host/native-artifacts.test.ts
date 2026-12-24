@@ -387,6 +387,18 @@ process.stdout.write(JSON.stringify({
     },
   );
 
+  it("lets SYTUI_NATIVE_CARGO_JOBS replace the script count, within the same bounds", () => {
+    const result = spawnSync(process.execPath, [BUILD_SCRIPT, "--cargo-jobs", "1"], {
+      cwd: PACKAGE_ROOT,
+      env: { ...producerEnvironment, SYTUI_NATIVE_CARGO_JOBS: "5" },
+      encoding: "utf8",
+    });
+    expect(result.status).toBe(1);
+    expect(`${result.stdout}\n${result.stderr}`).toContain(
+      "SYTUI_NATIVE_BUILD_INPUT_INVALID: SYTUI_NATIVE_CARGO_JOBS must be an integer from 1 through 4",
+    );
+  });
+
   it("keeps the reproducibility flag compatible with Cargo job validation", () => {
     const result = spawnSync(
       process.execPath,

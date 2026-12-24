@@ -27,26 +27,32 @@ function fail(code, message) {
   throw new Error(`${code}: ${message}`);
 }
 
-export function parseCargoJobs(arguments_) {
+export function parseCargoJobs(arguments_, environment = process.env) {
   let cargoJobs = null;
   for (let index = 0; index < arguments_.length; index += 1) {
     if (arguments_[index] === "--verify-reproducible") continue;
     if (arguments_[index] !== "--cargo-jobs" || cargoJobs !== null) {
       fail("SYTUI_NATIVE_BUILD_INPUT_INVALID", "unknown or duplicate native producer arguments");
     }
-    const value = arguments_[index + 1];
-    const policy = provenanceSchema.build.cargoJobs;
-    const parsed = typeof value === "string" && /^[1-9][0-9]*$/u.test(value) ? Number(value) : NaN;
-    if (!Number.isSafeInteger(parsed) || parsed < policy.minimum || parsed > policy.maximum) {
-      fail(
-        "SYTUI_NATIVE_BUILD_INPUT_INVALID",
-        `--cargo-jobs must be an integer from ${policy.minimum} through ${policy.maximum}`,
-      );
-    }
-    cargoJobs = parsed;
+    cargoJobs = cargoJobCount(arguments_[index + 1], "--cargo-jobs");
     index += 1;
   }
-  return cargoJobs;
+  // Release jobs raise the count that `build:native` keeps low for shared machines. Output bytes do
+  // not depend on it, and provenance records the count used.
+  const override = environment.SYTUI_NATIVE_CARGO_JOBS;
+  return override ? cargoJobCount(override, "SYTUI_NATIVE_CARGO_JOBS") : cargoJobs;
+}
+
+function cargoJobCount(value, name) {
+  const policy = provenanceSchema.build.cargoJobs;
+  const parsed = typeof value === "string" && /^[1-9][0-9]*$/u.test(value) ? Number(value) : NaN;
+  if (!Number.isSafeInteger(parsed) || parsed < policy.minimum || parsed > policy.maximum) {
+    fail(
+      "SYTUI_NATIVE_BUILD_INPUT_INVALID",
+      `${name} must be an integer from ${policy.minimum} through ${policy.maximum}`,
+    );
+  }
+  return parsed;
 }
 
 export function nativeCargoBuildArguments(target, cargoJobs) {
