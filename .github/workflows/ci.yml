@@ -107,6 +107,8 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
       - run: cargo check --workspace --locked --all-targets
+      # The native build hashes the package's copies of the legal files, which are not tracked.
+      - run: node scripts/build/native-packages.mjs notices
       - run: pnpm --filter=@synthryn/sytui run build:native
       - run: node packages/sytui/test/host/windows-native-smoke.mjs
       - run: pnpm run build:typescript
