@@ -9,6 +9,7 @@ use unicode_bidi::BidiInfo;
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::fonts::{FaceKey, FontError, FontRequest, FontSystem, LoadedFace};
+use crate::SYTUI_TAB_SIZE;
 
 /// Maximum source bytes shaped as one string.
 pub(super) const MAX_SHAPED_BYTES: usize = 1 << 16;
@@ -243,7 +244,9 @@ impl FontSystem {
         chain: &[Arc<LoadedFace>],
         request: &FontRequest,
     ) -> Arc<LoadedFace> {
-        let probe: Vec<char> = grapheme.chars().filter(|c| !is_default_ignorable(*c)).collect();
+        // Neither needs a glyph, so neither may start the search through the installed fonts.
+        let probe: Vec<char> =
+            grapheme.chars().filter(|c| !c.is_control() && !is_default_ignorable(*c)).collect();
         let emoji = prefers_emoji(grapheme);
         if emoji
             && let Some(face) =
@@ -290,7 +293,7 @@ fn prefers_emoji(grapheme: &str) -> bool {
 }
 
 pub(super) fn is_default_ignorable(c: char) -> bool {
-    matches!(c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{2069}' | '\u{FE00}'..='\u{FE0F}' | '\u{FEFF}')
+    matches!(c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{2069}' | '\u{FE00}'..='\u{FE0F}' | '\u{FEFF}' | '\u{AD}' | '\u{61C}' | '\u{E0000}'..='\u{E007F}' | '\u{E0100}'..='\u{E01EF}')
 }
 
 impl ShapedText {
@@ -305,8 +308,9 @@ impl ShapedText {
     ) -> Result<(), ShapeError> {
         let mut buffer = Buffer::new();
         for (offset, ch) in text[range.clone()].char_indices() {
+            // A tab is shaped as a space and widened to the next tab stop below.
             buffer.push(
-                u32::from(ch),
+                u32::from(if ch == '\t' { ' ' } else { ch }),
                 u32::try_from(range.start + offset).map_err(|_| ShapeError::Shaper)?,
             );
         }
@@ -348,7 +352,14 @@ impl ShapedText {
                 y: -(f32::saturating_from(pos.y_offset)) * k,
                 cluster: cluster_index,
             });
-            pen += f32::saturating_from(pos.x_advance) * k;
+            let mut step = f32::saturating_from(pos.x_advance) * k;
+            if text.as_bytes().get(start) == Some(&b'\t') {
+                let tab_stop = step * f32::saturating_from(SYTUI_TAB_SIZE);
+                if tab_stop > 0.0 {
+                    step = tab_stop - pen.rem_euclid(tab_stop);
+                }
+            }
+            pen += step;
             if let Some(cluster) = run_clusters.last_mut() {
                 cluster.glyphs.end = glyph_index + 1;
                 cluster.x1 = pen;

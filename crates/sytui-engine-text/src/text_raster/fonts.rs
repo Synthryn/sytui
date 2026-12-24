@@ -1,12 +1,14 @@
 //! Font database: bundled OFL faces, user fonts, system fonts, fallback.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use fontdb::{Database, Family, ID, Query, Source, Stretch, Style, Weight};
 use harfrust::Tag;
-use skrifa::Font;
+use skrifa::{Font, FontRef, MetadataProvider};
+
+type FileBytes = Arc<dyn AsRef<[u8]> + Send + Sync>;
 
 const INTER: &[u8] = include_bytes!("../../assets/fonts/Inter-Variable.ttf");
 const INTER_ITALIC: &[u8] = include_bytes!("../../assets/fonts/Inter-Variable-Italic.ttf");
@@ -157,6 +159,8 @@ pub struct FontSystem {
     bundled: BundledFamilies,
     emoji_id: Option<ID>,
     faces: HashMap<FaceKey, Arc<LoadedFace>>,
+    /// Bytes of every font file a face was loaded from, shared by the faces of one collection.
+    files: HashMap<PathBuf, FileBytes>,
     system_fallback: HashMap<(char, bool), Option<ID>>,
     system_loaded: bool,
     system_on_demand: bool,
@@ -229,6 +233,7 @@ impl FontSystem {
             bundled: BundledFamilies { sans, mono, cjk, arabic, emoji },
             emoji_id,
             faces: HashMap::new(),
+            files: HashMap::new(),
             system_fallback: HashMap::new(),
             system_loaded: false,
             system_on_demand: false,
@@ -364,26 +369,40 @@ impl FontSystem {
         let found = if let Some(found) = self.system_fallback.get(&(ch, color)) {
             *found
         } else {
-            let ids: Vec<ID> = self.db.faces().map(|face| face.id).collect();
             let wanted_style = if italic { Style::Italic } else { Style::Normal };
-            let mut best: Option<(u32, ID)> = None;
-            for id in ids {
-                let Some(face) = self.load(id, 400) else { continue };
-                if !face.covers(ch) || (color && !face.has_color()) {
-                    continue;
-                }
-                let info = self.db.face(id)?;
-                let rank = u32::from(info.style != wanted_style) * 1000
-                    + u32::from(info.weight.0).abs_diff(u32::from(weight)) / 10;
-                if best.is_none_or(|(r, _)| rank < r) {
-                    best = Some((rank, id));
-                }
-            }
-            let found = best.map(|(_, id)| id);
+            let mut covering: Vec<(u32, ID)> = self
+                .db
+                .faces()
+                .filter(|info| self.file_covers(info.id, ch, color))
+                .map(|info| {
+                    let rank = u32::from(info.style != wanted_style) * 1000
+                        + u32::from(info.weight.0).abs_diff(u32::from(weight)) / 10;
+                    (rank, info.id)
+                })
+                .collect();
+            covering.sort_by_key(|(rank, _)| *rank);
+            // Only the winner is read and kept; the next one stands in if it cannot be loaded.
+            let found =
+                covering.into_iter().map(|(_, id)| id).find(|id| self.load(*id, weight).is_some());
             self.system_fallback.insert((ch, color), found);
             found
         };
         self.load(found?, weight)
+    }
+
+    /// Whether the face maps `ch` (and, with `color`, carries color glyphs), read through a
+    /// memory map that is dropped again, so scanning every installed font keeps none of them.
+    fn file_covers(&self, id: ID, ch: char, color: bool) -> bool {
+        self.db
+            .with_face_data(id, |data, index| {
+                FontRef::from_index(data, index).is_ok_and(|font| {
+                    font.charmap().map(ch).is_some_and(|glyph| glyph.to_u32() != 0)
+                        && (!color
+                            || !font.bitmap_strikes().is_empty()
+                            || font.table_data(Tag::new(b"COLR")).is_some())
+                })
+            })
+            .unwrap_or(false)
     }
 
     /// Loads a face instance; variable weight axes are set for `weight`.
@@ -395,7 +414,16 @@ impl FontSystem {
         let (source, index) = self.db.face_source(id)?;
         let base = match source {
             Source::SharedFile(_, data) | Source::Binary(data) => Font::new(data, index),
-            Source::File(path) => Font::new(std::fs::read(path).ok()?, index),
+            Source::File(path) => {
+                let data = if let Some(data) = self.files.get(&path) {
+                    Arc::clone(data)
+                } else {
+                    let data: FileBytes = Arc::new(std::fs::read(&path).ok()?);
+                    self.files.insert(path, Arc::clone(&data));
+                    data
+                };
+                Font::new(data, index)
+            }
         }?;
         let font = match base.axes().get_by_tag(Tag::new(b"wght")) {
             Some(axis) => {
@@ -416,5 +444,41 @@ impl FontSystem {
         });
         self.faces.insert(key, Arc::clone(&face));
         Some(face)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_character_from_an_installed_font_keeps_only_the_face_that_draws_it() {
+        // Stands in for the installed fonts: every face here is covered by the search.
+        let mut fonts = FontSystem::new();
+        fonts.system_loaded = true;
+        assert!(fonts.system_face_for('a', 400, false, false).is_some());
+        assert_eq!(fonts.faces.len(), 1);
+    }
+
+    #[test]
+    fn controls_and_invisible_scalars_search_no_installed_font() {
+        let mut fonts = FontSystem::new();
+        fonts.load_system_fonts_on_demand();
+        let text = "a\tb\u{1}\u{9b}\u{ad}\u{61c}\u{e0001}\u{e0100}";
+        fonts.shape(text, &FontRequest::sans(), 16.0, &[]).expect("shape");
+        assert!(!fonts.system_loaded);
+    }
+
+    #[test]
+    fn a_tab_advances_to_the_next_stop_of_four_spaces() {
+        let mut fonts = FontSystem::new();
+        let mut advance = |text| {
+            let shaped = fonts.shape(text, &FontRequest::sans(), 16.0, &[]);
+            shaped.map_or(0.0, |shaped| shaped.advance())
+        };
+        let space = advance(" ");
+        for text in ["\t", "a\t", "a \t"] {
+            assert!((advance(text) - 4.0 * space).abs() < 0.01, "{text:?}");
+        }
     }
 }
