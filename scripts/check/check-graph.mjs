@@ -209,10 +209,10 @@ const stateCommand = (action) => `node scripts/check/check-prepared.mjs ${action
 function nativeCommand(graph, cargoJobs) {
   const host = graph.workspaceNamed("@synthryn/sytui");
   const script = host.manifest.scripts?.["build:native"];
-  if (typeof script !== "string" || !script.endsWith(" --cargo-jobs 1")) {
-    throw new Error("check graph: sytui build:native must end with `--cargo-jobs 1`");
+  if (typeof script !== "string" || !script.endsWith(" --cargo-jobs auto")) {
+    throw new Error("check graph: sytui build:native must end with `--cargo-jobs auto`");
   }
-  return { host, command: script.replace(/ --cargo-jobs 1$/u, ` --cargo-jobs ${cargoJobs}`) };
+  return { host, command: script.replace(/ --cargo-jobs auto$/u, ` --cargo-jobs ${cargoJobs}`) };
 }
 
 /**
@@ -257,8 +257,8 @@ export function buildCheckGraph({ root, env = process.env, cpus }) {
   });
   const native = nativeCommand(graph, nativeJobs);
   const nativeId = graph.leaf(native.host, native.command, { ...plain, deps: [] });
-  // The serial build stages the per-platform native packages after both builds; a different
-  // `--cargo-jobs` changes provenance.json, so stale staged copies must be rewritten here too.
+  // The serial build stages the per-platform native packages after both builds; the native build
+  // rewrites provenance.json, so stale staged copies must be rewritten here too.
   const staged = graph.leaf(rootLocation, "node scripts/build/native-packages.mjs", {
     ...plain,
     deps: [typescript, nativeId],

@@ -301,7 +301,7 @@ export function assertPackedArchive(
   sourceManifest,
   tarball,
   environment,
-  { requireAggregate = false } = {},
+  { requireAggregate = false, allowDevelopment = false } = {},
 ) {
   const archive = runCommand(TAR_COMMAND, ["-tf", tarball], {
     cwd: REPOSITORY_ROOT,
@@ -346,7 +346,7 @@ export function assertPackedArchive(
   assertPackedEntryMetadata(name, sourceManifest, manifest);
   assertPackedExportTargets(name, manifest, files);
   assertPackedLegalAssets(name, tarball, environment);
-  assertPackedNativeProvenance(tarball, environment, { requireAggregate });
+  assertPackedNativeProvenance(tarball, environment, { requireAggregate, allowDevelopment });
 }
 
 // `npm pack` reads the on-disk manifest, and the native platform pins exist only in the staged

@@ -10,6 +10,7 @@
 // `natives` and `main` accept `--registry=URL` to pin `publishConfig` to a private registry.
 
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   cpSync,
   existsSync,
@@ -21,7 +22,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve, sep } from "node:path";
+import { basename, join, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { resolveNpmInvocation } from "./packaged-closure.mjs";
 import { syncPackageNotices } from "../build/native-packages.mjs";
@@ -102,12 +103,41 @@ function pack(directory, out, options, { exclude } = {}) {
   }
 }
 
-function stageNatives(out, options) {
+function refuseDevelopment(text, label) {
+  if (JSON.parse(text).development !== undefined) {
+    throw new Error(
+      `${label} is from a development build (development: true); it is never staged or published`,
+    );
+  }
+}
+
+// A module without its own matching attestation could be a development build that failed midway.
+function assertReleaseModules(packageDirectory) {
+  const nativeDirectory = join(packageDirectory, "dist/native");
+  const files = readdirSync(nativeDirectory);
+  for (const file of files.filter((name) => name.endsWith(".json"))) {
+    const path = join(nativeDirectory, file);
+    refuseDevelopment(readFileSync(path, "utf8"), path);
+  }
+  const { cells } = readJson(join(packageDirectory, "native-artifacts.json"));
+  const cell = cells.find(({ id }) => id === basename(packageDirectory));
+  for (const file of files.filter((name) => name.endsWith(".node"))) {
+    const path = join(nativeDirectory, file);
+    const attestation = join(packageDirectory, cell.attestation);
+    const digest = createHash("sha256").update(readFileSync(path)).digest("hex");
+    if (!existsSync(attestation) || readJson(attestation).sha256 !== digest) {
+      throw new Error(`${path} has no matching attestation; rebuild it before staging`);
+    }
+  }
+}
+
+export function stageNatives(out, options, root = ROOT) {
   const cells = PUBLISHED_CELLS.filter((cell) =>
-    existsSync(join(ROOT, "native", cell, "dist/native")),
+    existsSync(join(root, "native", cell, "dist/native")),
   );
   if (cells.length === 0) throw new Error("no native package is built; run `pnpm run build` first");
-  for (const cell of cells) pack(join(ROOT, "native", cell), out, options);
+  for (const cell of cells) assertReleaseModules(join(root, "native", cell));
+  for (const cell of cells) pack(join(root, "native", cell), out, options);
 }
 
 function stageMain(out, { requireAll, ...options }) {
@@ -183,10 +213,21 @@ function publishOrder(files) {
   return files.toSorted((left, right) => Number(isNative(right)) - Number(isNative(left)));
 }
 
-function publish(out, { tag, registry, dryRun, provenance }) {
+function assertReleaseTarball(path) {
+  const records = run("tar", ["-tzf", path])
+    .split("\n")
+    .filter((entry) => /^package\/dist\/native\/.+\.json$/u.test(entry));
+  for (const entry of records) {
+    refuseDevelopment(run("tar", ["-xOzf", path, entry]), `${path} ${entry}`);
+  }
+}
+
+export function publish(out, { tag, registry, dryRun, provenance }) {
   if (tag === undefined) throw new Error("publish needs --tag");
   const target = registry === undefined ? [] : ["--registry", registry];
-  for (const file of publishOrder(readdirSync(out).filter((name) => name.endsWith(".tgz")))) {
+  const files = publishOrder(readdirSync(out).filter((name) => name.endsWith(".tgz")));
+  for (const file of files) assertReleaseTarball(join(out, file));
+  for (const file of files) {
     const { name, version } = JSON.parse(
       run("tar", ["-xOzf", join(out, file), "package/package.json"]),
     );

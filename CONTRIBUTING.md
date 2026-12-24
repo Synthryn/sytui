@@ -15,7 +15,11 @@
 - Linux: the pinned manylinux 2.28 toolchain, extracted to a directory and named by
   `SYTUI_GNU_TOOLCHAIN_ROOT` and `SYTUI_GNU_MACHINE` (`x86_64-redhat-linux` or
   `aarch64-redhat-linux`). [`.github/actions/setup`](.github/actions/setup/action.yml) shows how to
-  extract it with Docker.
+  extract it with Docker. Without Docker, `pnpm run toolchain:gnu <empty directory>` downloads the
+  same files (1 to 2 GB of traffic) and prints the two variables.
+- Linux: also `python3`, `make` and `g++`.
+
+`pnpm run build` reports everything that is missing at once, before it compiles.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -45,6 +49,25 @@ The toolchain is always read from your account's home folder, even when `HOME` p
 
 On macOS the terminal tests need Python 3.13 or newer: run them with `PYTHON=python3.14` (or
 another 3.13+ interpreter) if `python3` is older.
+
+## Building uncommitted native code
+
+The native build refuses uncommitted changes in what it compiles. To try such changes, set
+`SYTUI_NATIVE_DEVELOPMENT=1`:
+
+```sh
+SYTUI_NATIVE_DEVELOPMENT=1 pnpm run build
+pnpm run showcase
+pnpm run test:ci-unit   # uses the module as built; rebuild it after Rust changes
+```
+
+Every other check still applies. The module is marked `development: true` and is never staged or
+published. To try it in a SyPi checkout, bundle it and hand the directory to SyPi's setup:
+
+```sh
+pnpm run bundle:local /path/to/new-directory
+node scripts/setup.mjs --sytui-bundle /path/to/new-directory   # in the SyPi checkout
+```
 
 ## Checks
 

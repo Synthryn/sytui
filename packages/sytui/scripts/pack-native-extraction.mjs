@@ -250,7 +250,9 @@ function verifyPackedAttestation(attestation, artifactPath, cell, packed) {
     validators,
     schema,
   } = packed;
-  validators.assertAttestationShape(attestation);
+  validators.assertAttestationShape(attestation, undefined, {
+    allowDevelopment: packed.allowDevelopment,
+  });
   if (attestation.artifact !== cell.artifact) {
     throw new Error(`packed native provenance cell ${cell.id} artifact path is stale`);
   }
@@ -386,6 +388,7 @@ function verifyPackedNativeCells({
   schema,
   validators,
   provenance,
+  allowDevelopment,
 }) {
   const noticeBinding = [
     {
@@ -445,6 +448,7 @@ function verifyPackedNativeCells({
       noticePath,
       validators,
       schema,
+      allowDevelopment,
     });
     availableMetadata.set(cell.id, metadataPath);
     const provenanceCell =
@@ -469,7 +473,7 @@ function verifyPackedNativeCells({
 export function assertPackedNativeProvenance(
   tarball,
   environment,
-  { requireAggregate = false } = {},
+  { requireAggregate = false, allowDevelopment = false } = {},
 ) {
   const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-packed-native-provenance-"));
   try {
@@ -549,6 +553,7 @@ export function assertPackedNativeProvenance(
       schema,
       validators,
       provenance,
+      allowDevelopment,
     });
     const compatibilityCell = config.cells.find(
       (cell) => cell.artifact === config.compatibilityArtifact,

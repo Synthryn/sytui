@@ -52,6 +52,7 @@ import {
   CONFIG,
   PROFILE,
   VERIFY_REPRODUCIBLE,
+  DEVELOPMENT,
   LOAD_CHECK,
   NAPI_REGISTER_SYMBOL,
   BUILD_RECORD_PATHS,
@@ -471,8 +472,10 @@ function runAuthenticatedBuild(cell, toolchain, cargoJobs) {
     );
     const producerIdentity = verifyPinnedReleaseToolchain(toolchain, environment);
     assertProducerIdentityIsShipped(cell, producerIdentity);
-    assertNativeBuildInputsClean();
+    if (!DEVELOPMENT) assertNativeBuildInputsClean();
     const inventory = assertNativeDependencyInventory({ cargo: toolchain.cargo, environment });
+    // Fails on a missing licence or notice file now, not after the compile.
+    noticeRecords();
     const destination = cell.absoluteArtifact;
     const compatibilityPath = join(PACKAGE_ROOT, CONFIG.compatibilityArtifact);
     cleanSingleCellNativeOutputs(destination, compatibilityPath);
@@ -533,6 +536,7 @@ function runAuthenticatedBuild(cell, toolchain, cargoJobs) {
       target: cellTargetDescriptor(cell),
       cell,
       buildInputs,
+      development: DEVELOPMENT,
     });
     if (destination === join(PACKAGE_ROOT, CONFIG.compatibilityArtifact)) {
       copyFileSync(attestationPath, join(PACKAGE_ROOT, PACKED_ATTESTATION_RELATIVE_PATH));
@@ -549,7 +553,7 @@ function runAuthenticatedBuild(cell, toolchain, cargoJobs) {
 
 // CI compiles each cell once; later jobs verify that download against this source tree instead.
 function verifyPrebuilt(cell) {
-  const attestation = verifyCell(cell.id);
+  const attestation = verifyCell(cell.id, undefined, { allowDevelopment: DEVELOPMENT });
   process.stdout.write(`native: prebuilt ${attestation.cell.id} verified, not rebuilt\n`);
   return Object.freeze({ cell: cell.id, artifact: cell.absoluteArtifact, prebuilt: true });
 }

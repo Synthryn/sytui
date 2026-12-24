@@ -399,8 +399,9 @@ export function createNativeArtifactAttestation({
   noticePath = ROOT_NOTICE_PATH,
   buildInputRoot = REPOSITORY_ROOT,
   buildInputs,
+  development = false,
 }) {
-  assertNativeBuildInputsClean({ root: buildInputRoot });
+  if (!development) assertNativeBuildInputsClean({ root: buildInputRoot });
   const buildHostRoot = join(buildInputRoot, "packages/sytui");
   const artifactBytes = readFileSync(artifactPath);
   const artifact = relativePackagePath(artifactPath, buildHostRoot);
@@ -459,8 +460,9 @@ export function createNativeArtifactAttestation({
     nativeBuildProvenanceSha256: sha256(readFileSync(provenancePath)),
     build: buildInputs,
     buildRecords: Object.freeze({ manifest, checksums, provenance }),
+    ...(development ? { development: true } : {}),
   };
-  assertAttestationShape(payload, buildInputRoot);
+  assertAttestationShape(payload, buildInputRoot, { allowDevelopment: development });
   assertPinnedBuildToolchain(payload.build, buildInputRoot);
   writeFileSync(metadataPath, provenanceFormat.prettyJson(payload));
   return Object.freeze(payload);
@@ -573,15 +575,17 @@ export function assertNativeArtifactAttestation({
   noticeRoot,
   expectedSourceRevision = gitRevision(buildInputRoot),
   expectedSourceTreeSha256 = sourceTreeSha256(buildInputRoot),
+  allowDevelopment = false,
 } = {}) {
-  assertNativeBuildInputsClean({ root: buildInputRoot });
   const buildHostRoot = join(buildInputRoot, "packages/sytui");
   if (!existsSync(artifactPath))
     throw new Error(
       `native provenance artifact is missing: ${relative(REPOSITORY_ROOT, artifactPath)}`,
     );
   const attestation = readMetadata(metadataPath, "artifact attestation");
-  assertAttestationShape(attestation, buildInputRoot);
+  assertAttestationShape(attestation, buildInputRoot, { allowDevelopment });
+  // A development build may hold uncommitted sources; the source tree digest still binds them.
+  if (attestation.development !== true) assertNativeBuildInputsClean({ root: buildInputRoot });
   assertPinnedBuildToolchain(attestation.build, buildInputRoot);
   const artifactBytes = readFileSync(artifactPath);
   const selectedArtifactPath = artifactRelativePath ?? relativePackagePath(artifactPath);
@@ -641,7 +645,7 @@ function writeNativeDependencyInventory(inventory = generateNativeDependencyInve
   return inventory;
 }
 
-function verifyCell(cellId, inventory = assertNativeDependencyInventory()) {
+function verifyCell(cellId, inventory = assertNativeDependencyInventory(), options = {}) {
   const cell = configCell(cellId);
   const artifactPath = join(HOST_ROOT, cell.artifact);
   const metadataPath = join(HOST_ROOT, cell.attestation);
@@ -652,6 +656,7 @@ function verifyCell(cellId, inventory = assertNativeDependencyInventory()) {
     expectedCell: cell,
     expectedTarget: cellTargetDescriptor(cell),
     expectedSourceTreeSha256: sourceTreeSha256(),
+    allowDevelopment: options.allowDevelopment,
   });
 }
 

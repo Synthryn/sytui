@@ -1,12 +1,30 @@
 #!/usr/bin/env node
 
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { assertPreparedOutputs, PREPARED_OUTPUTS_ENV } from "./prepared-output.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+
+/** Reports, once per run, that the tests are about to load a development native module. */
+function announceDevelopmentModule(packageDirectory) {
+  const natives = resolve(packageDirectory, "dist/native");
+  const marked =
+    existsSync(natives) &&
+    readdirSync(natives).some(
+      (name) =>
+        name.endsWith(".json") &&
+        JSON.parse(readFileSync(resolve(natives, name), "utf8")).development === true,
+    );
+  if (marked) {
+    process.stdout.write(
+      "prepared package tests: using the development native module as built; rebuild it after Rust changes\n",
+    );
+  }
+  return marked;
+}
 
 function runPnpm(args, cwd, env = process.env) {
   const result = spawnSync(process.platform === "win32" ? "pnpm.cmd" : "pnpm", args, {
@@ -38,6 +56,7 @@ function rootScriptCommands(root, script) {
 /** Verifies prepared outputs before and after the root test script runs. */
 export function runRootTests(script = "test", { root = ROOT, run = runPnpm } = {}) {
   assertPreparedOutputs(root);
+  announceDevelopmentModule(resolve(root, "packages/sytui"));
   const env = { ...process.env, [PREPARED_OUTPUTS_ENV]: "1" };
   for (const args of rootScriptCommands(root, script)) run(args, root, env);
   assertPreparedOutputs(root);
@@ -58,7 +77,9 @@ function preparePackageTest() {
   if (typeof manifest.scripts?.build !== "string") {
     throw new Error(`package test build is missing for ${String(manifest.name)}`);
   }
-  runPnpm(["run", "build"], packageDirectory);
+  // A full build would replace a development module, or refuse the uncommitted edits behind it.
+  const script = announceDevelopmentModule(packageDirectory) ? "build:typescript" : "build";
+  runPnpm(["run", script], packageDirectory);
 }
 
 const invokedPath =

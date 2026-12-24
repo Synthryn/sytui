@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { assertBuildRequirements } from "./build-requirements.mjs";
 import { stageNativePackages, syncPackageNotices } from "./native-packages.mjs";
 import { capturePreparedInputs, recordPreparedOutputs } from "../check/prepared-output.mjs";
 
@@ -199,6 +200,7 @@ const invokedPath =
 if (invokedPath === import.meta.url) {
   try {
     if (process.argv.length > 2) throw new Error("package build script does not accept options");
+    assertBuildRequirements({ root: ROOT });
     buildAndRecordPackages();
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

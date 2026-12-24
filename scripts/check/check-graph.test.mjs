@@ -42,7 +42,7 @@ function fixture(overrides = {}) {
   writeManifest(root, "packages/sytui", {
     name: "@synthryn/sytui",
     scripts: {
-      "build:native": "node scripts/build-native.mjs --cargo-jobs 1",
+      "build:native": "node scripts/build-native.mjs --cargo-jobs auto",
       test: "node ../../scripts/check/run-prepared-package-tests.mjs && vitest run --config vitest.config.ts && pnpm run test:pty",
       "test:pty": "node --test --test-concurrency=1 test/one-pty.test.mjs test/two-pty.test.mjs",
       "pack:check": "node ../sytui/scripts/pack-check.mjs",
@@ -229,7 +229,7 @@ void test("a changed native build script or gate shape is rejected instead of si
       name: "@synthryn/sytui",
       scripts: { "build:native": "node scripts/build-native.mjs" },
     });
-    assert.throws(() => graphOf(root), /--cargo-jobs 1/u);
+    assert.throws(() => graphOf(root), /--cargo-jobs auto/u);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

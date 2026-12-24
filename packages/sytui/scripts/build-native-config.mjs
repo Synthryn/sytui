@@ -12,6 +12,7 @@ export const PROFILE = process.env.SYTUI_NATIVE_PROFILE === "debug" ? "debug" : 
 export const VERIFY_REPRODUCIBLE =
   process.env.SYTUI_NATIVE_VERIFY_REPRODUCIBLE === "1" ||
   process.argv.includes("--verify-reproducible");
+export const DEVELOPMENT = process.env.SYTUI_NATIVE_DEVELOPMENT === "1";
 export const LOAD_CHECK = process.env.SYTUI_NATIVE_LOAD_CHECK !== "0";
 export const NAPI_REGISTER_SYMBOL = provenanceSchema.nativeSymbol;
 export const BUILD_RECORD_PATHS = provenanceSchema.paths.buildRecords;

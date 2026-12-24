@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 
 import provenanceSchema from "../native-provenance-schema.json" with { type: "json" };
@@ -34,7 +35,11 @@ export function parseCargoJobs(arguments_, environment = process.env) {
     if (arguments_[index] !== "--cargo-jobs" || cargoJobs !== null) {
       fail("SYTUI_NATIVE_BUILD_INPUT_INVALID", "unknown or duplicate native producer arguments");
     }
-    cargoJobs = cargoJobCount(arguments_[index + 1], "--cargo-jobs");
+    const value = arguments_[index + 1];
+    cargoJobs =
+      value === "auto"
+        ? Math.min(availableParallelism(), provenanceSchema.build.cargoJobs.maximum)
+        : cargoJobCount(value, "--cargo-jobs");
     index += 1;
   }
   // Release jobs raise the count that `build:native` keeps low for shared machines. Output bytes do

@@ -110,9 +110,33 @@ export function assertActivatedFeatures(value, label) {
   return sorted;
 }
 
-function assertAttestationHeader(context, schema, attestation, assertNativeBuildInputsShape) {
+/** Only a development build carries the mark, and every consumer refuses it unless it opts in. */
+function attestationFields(schema, attestation, allowDevelopment) {
+  if (attestation?.development === undefined) return schema.fields.attestation;
+  if (attestation.development !== true) {
+    throw new Error("native provenance artifact development mark is invalid");
+  }
+  if (!allowDevelopment) {
+    throw new Error(
+      "native provenance artifact is from a development build (development: true); it is never staged or published",
+    );
+  }
+  return [...schema.fields.attestation, "development"];
+}
+
+function assertAttestationHeader(
+  context,
+  schema,
+  attestation,
+  assertNativeBuildInputsShape,
+  allowDevelopment,
+) {
   const { assertExactKeys, assertSha256 } = context;
-  assertExactKeys(attestation, schema.fields.attestation, "artifact attestation");
+  assertExactKeys(
+    attestation,
+    attestationFields(schema, attestation, allowDevelopment),
+    "artifact attestation",
+  );
   if (
     attestation.schemaVersion !== schema.schemaVersion ||
     attestation.packageName !== schema.packageName ||
@@ -245,8 +269,18 @@ function assertAttestationRecords(context, schema, attestation) {
 
 function createAttestationShapeValidator(context, assertNativeBuildInputsShape) {
   const schema = context.provenanceSchema ?? DEFAULT_SCHEMA;
-  function assertAttestationShape(attestation, root = context.repositoryRoot) {
-    assertAttestationHeader(context, schema, attestation, assertNativeBuildInputsShape);
+  function assertAttestationShape(
+    attestation,
+    root = context.repositoryRoot,
+    { allowDevelopment = false } = {},
+  ) {
+    assertAttestationHeader(
+      context,
+      schema,
+      attestation,
+      assertNativeBuildInputsShape,
+      allowDevelopment,
+    );
     assertAttestationCellAndTarget(context, schema, attestation, root);
     assertAttestationSourceAndSpec(context, schema, attestation);
     assertAttestationRecords(context, schema, attestation);

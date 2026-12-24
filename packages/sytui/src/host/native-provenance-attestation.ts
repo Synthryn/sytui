@@ -116,7 +116,14 @@ function assertAttestationRecords(
 
 function validAttestationIdentity(attestation: ProvenanceRecord): boolean {
   return (
-    hasExactKeys(attestation, NATIVE_PROVENANCE_SCHEMA.fields.attestation) &&
+    // A local development build marks its attestation; release tooling refuses that mark.
+    (attestation.development === undefined
+      ? hasExactKeys(attestation, NATIVE_PROVENANCE_SCHEMA.fields.attestation)
+      : attestation.development === true &&
+        hasExactKeys(attestation, [
+          ...NATIVE_PROVENANCE_SCHEMA.fields.attestation,
+          "development",
+        ])) &&
     attestation.schemaVersion === NATIVE_PROVENANCE_SCHEMA.schemaVersion &&
     attestation.packageName === NATIVE_PROVENANCE_SCHEMA.packageName &&
     attestation.packageName === NATIVE_BUILD_CONFIGURATION.packageName &&

@@ -101,7 +101,8 @@ function assertBuiltPackage(entry) {
 
 function assertVerifiedNativeArtifact(entry, verify) {
   try {
-    verify(entry.directory);
+    // The bundle stays private on this machine, so a development module may go into it.
+    verify(entry.directory, { allowDevelopment: true });
   } catch (error) {
     throw new Error(
       "local package bundle requires a verified native artifact; run pnpm run build and retry",
@@ -319,7 +320,7 @@ export function runLocalPackageBundle({
     const records = names.map((name) => {
       const entry = entries.get(name);
       const archive = pack(entry, packageOutput, environment, npm);
-      validateArchive(name, entry.manifest, archive, environment);
+      validateArchive(name, entry.manifest, archive, environment, { allowDevelopment: true });
       return archiveDigestRecord(entry, archive, staging);
     });
     const revision = sourceRevisionReader(root);

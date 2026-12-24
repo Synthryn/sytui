@@ -248,7 +248,10 @@ export function assertPackedEntryMetadata(name, sourceManifest, packedManifest) 
   }
 }
 
-export function assertNativePackageProvenance(packageDirectory, { requireAggregate = false } = {}) {
+export function assertNativePackageProvenance(
+  packageDirectory,
+  { requireAggregate = false, allowDevelopment = false } = {},
+) {
   const nativeDirectory = join(packageDirectory, "dist/native");
   const manifest = JSON.parse(readFileSync(join(nativeDirectory, "manifest.json"), "utf8"));
   const provenance = JSON.parse(readFileSync(join(nativeDirectory, "provenance.json"), "utf8"));
@@ -305,6 +308,7 @@ export function assertNativePackageProvenance(packageDirectory, { requireAggrega
       provenancePath: join(nativeDirectory, "provenance.json"),
       inventory,
       noticeRoot: packageDirectory,
+      allowDevelopment,
       expectedCell: cell,
       expectedTarget: {
         triple: cell.target,
