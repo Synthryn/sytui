@@ -309,9 +309,12 @@ pub(super) struct NativeTerminal {
     sync_late: Option<sytui_terminal::SynchronizedOutputProbe>,
     sync_proof: Option<sytui_terminal::ProbeGeneration>,
     probe_due_ms: Option<u64>,
-    /// Probes whose query was followed by a DA1, oldest first: terminals answer in order,
-    /// so a DA1 reply for one of these proves its probe will get no answer.
-    unanswered_da1_probes: VecDeque<sytui_terminal::ProbeToken>,
+    /// One entry for each DA1 request written, oldest first. Terminals answer in order, so a DA1
+    /// reply for a probe proves that it will get no answer. `None` stands for a graphics query, whose
+    /// own DA1 is judged by the Kitty probe itself.
+    unanswered_da1_probes: VecDeque<Option<sytui_terminal::ProbeToken>>,
+    /// How many of those requests, from the oldest on, were written before the last resize.
+    da1_requests_before_resize: usize,
     kitty_probe: Option<KittyGraphicsProbe>,
     kitty_static_probe: Option<sytui_terminal::KittyStaticProbe>,
     /// Quiet static proofs already started over in this resize generation.

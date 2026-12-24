@@ -226,6 +226,7 @@ impl NativeTerminal {
             sync_proof: None,
             probe_due_ms: None,
             unanswered_da1_probes: VecDeque::new(),
+            da1_requests_before_resize: 0,
             kitty_probe: None,
             kitty_static_probe: None,
             static_probe_retries: 0,
