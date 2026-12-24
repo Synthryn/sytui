@@ -26,7 +26,7 @@ function Document() {
   });
 }
 
-await run(h(Document), {
+run(h(Document), {
   interactionOptions: {
     onKey: () => {
       tokens += 1;

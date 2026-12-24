@@ -34,13 +34,13 @@ function fixture(context, attestation) {
   return { root, cell, out };
 }
 
-test("natives refuses a development build and names the mark", (context) => {
+void test("natives refuses a development build and names the mark", (context) => {
   const { root, out } = fixture(context, { sha256: SHA256, development: true });
   assert.throws(() => stageNatives(out, {}, root), /development: true/u);
   assert.deepEqual(readdirSync(out), []);
 });
 
-test("natives refuses a module that its attestation does not describe", (context) => {
+void test("natives refuses a module that its attestation does not describe", (context) => {
   for (const attestation of [undefined, { sha256: "0".repeat(64) }]) {
     const { root, out } = fixture(context, attestation);
     assert.throws(() => stageNatives(out, {}, root), /attestation/u);
@@ -48,7 +48,7 @@ test("natives refuses a module that its attestation does not describe", (context
   }
 });
 
-test("publish refuses a tarball holding a development build before publishing anything", (context) => {
+void test("publish refuses a tarball holding a development build before publishing anything", (context) => {
   const { cell, out } = fixture(context, { sha256: SHA256, development: true });
   const work = mkdtempSync(join(tmpdir(), "sytui-npm-stage-test-"));
   context.after(() => rmSync(work, { force: true, recursive: true }));

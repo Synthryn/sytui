@@ -11,7 +11,7 @@ function Counter() {
   return h("text", null, `count: ${value}`);
 }
 
-await run(h(Counter), {
+run(h(Counter), {
   interactionOptions: {
     onKey: () => {
       count += 1;

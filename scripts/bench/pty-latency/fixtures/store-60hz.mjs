@@ -20,7 +20,7 @@ function tick(left) {
 }
 
 const rows = values.map((_, index) => h(Row, { key: index, index }));
-await run(h("view", { className: "flex-col" }, h("text", null, "store: ready"), ...rows), {
+run(h("view", { className: "flex-col" }, h("text", null, "store: ready"), ...rows), {
   interactionOptions: {
     onKey: () => {
       tick(6);

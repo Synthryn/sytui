@@ -37,7 +37,7 @@ function registry(context) {
   };
 }
 
-test("only the listed paths are unpacked", async (context) => {
+void test("only the listed paths are unpacked", async (context) => {
   const { root, producer, fetch } = registry(context);
   const destination = join(root, "closure");
   await fetchGnuToolchain({ destination, producer, fetch, log: () => {} });
@@ -45,7 +45,7 @@ test("only the listed paths are unpacked", async (context) => {
   assert.equal(existsSync(join(destination, "usr/bin/curl")), false);
 });
 
-test("a layer that does not match its digest is refused before unpacking", async (context) => {
+void test("a layer that does not match its digest is refused before unpacking", async (context) => {
   const { root, served, producer, fetch } = registry(context);
   served.layer = Buffer.from(served.layer);
   served.layer[served.layer.length - 1] ^= 1;

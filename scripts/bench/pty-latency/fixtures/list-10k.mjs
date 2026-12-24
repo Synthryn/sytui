@@ -10,7 +10,7 @@ const items = Array.from({ length: ROWS }, (_, index) => ({
 }));
 const renderItem = (item) => h(ListBoxItem, { id: item.id }, item.name);
 
-await run(
+run(
   h(
     Virtualizer,
     null,

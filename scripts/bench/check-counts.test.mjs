@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { countDifferences, profileCounts } from "./check-counts.mjs";
 
-test("a second paint per key is a difference; output bytes get two percent", () => {
+void test("a second paint per key is a difference; output bytes get two percent", () => {
   const accepted = { counter: { frames: 11, outputBytes: 1000 } };
   const host = { sameHost: true };
   assert.deepEqual(
@@ -16,7 +16,7 @@ test("a second paint per key is a difference; output bytes get two percent", () 
   );
 });
 
-test("a row or count missing on either side fails", () => {
+void test("a row or count missing on either side fails", () => {
   const differences = countDifferences(
     { added: { ops: 1 } },
     { gone: { ops: 2 } },
@@ -25,7 +25,7 @@ test("a row or count missing on either side fails", () => {
   assert.deepEqual(differences, ["added ops: none -> 1", "gone ops: 2 -> none"]);
 });
 
-test("allocations are compared on the recording host only", () => {
+void test("allocations are compared on the recording host only", () => {
   const accepted = { "frame stream": { frameAllocBytesP95: 10 } };
   const measured = { "frame stream": { frameAllocBytesP95: 20 } };
   assert.equal(countDifferences(measured, accepted, { sameHost: false }).length, 0);
@@ -42,7 +42,7 @@ const record = (ops) =>
     components_rendered: 2,
   });
 
-test("profile records add up per frame", () => {
+void test("profile records add up per frame", () => {
   assert.deepEqual(profileCounts(`${record(2)}\nnot json\n${record(3)}\n`), {
     frames: 2,
     ops: 5,

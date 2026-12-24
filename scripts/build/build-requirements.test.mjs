@@ -24,7 +24,7 @@ function executable(path) {
   chmodSync(path, 0o755);
 }
 
-test("one message names every missing requirement and where to read about it", (context) => {
+void test("one message names every missing requirement and where to read about it", (context) => {
   assert.throws(
     () => assertBuildRequirements(machine(context)),
     ({ message }) => {
@@ -44,7 +44,7 @@ test("one message names every missing requirement and where to read about it", (
   );
 });
 
-test("a machine with everything reports nothing", (context) => {
+void test("a machine with everything reports nothing", (context) => {
   const options = machine(context);
   const { root, env } = options;
   for (const name of ["g++", "python3", "make"]) executable(join(root, "bin", name));

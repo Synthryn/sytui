@@ -15,7 +15,7 @@ function App() {
   );
 }
 
-await run(h(App), {
+run(h(App), {
   interactionOptions: {
     onKey: () => {
       on = !on;
