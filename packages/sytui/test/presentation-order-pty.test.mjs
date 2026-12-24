@@ -12,7 +12,7 @@ const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.
 
 test(
   "a write queued behind an undecided frame does not hold back the frame before it",
-  { skip, timeout: 30_000 },
+  { skip },
   async (t) => {
     assert.ok(nodePty, "node-pty is required");
     const terminal = nodePty.spawn(process.execPath, [CHILD], {
