@@ -913,6 +913,9 @@ dependencies = [
 [[package]]
 name = "sytui-engine-css"
 version = "0.1.0-alpha.1"
+dependencies = [
+ "proptest",
+]
 
 [[package]]
 name = "sytui-engine-frame"
@@ -1089,6 +1092,7 @@ dependencies = [
 name = "sytui-protocol"
 version = "0.1.0-alpha.1"
 dependencies = [
+ "proptest",
  "serde_json",
 ]
 
