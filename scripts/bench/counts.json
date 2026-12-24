@@ -1,0 +1,193 @@
+{
+  "machine": {
+    "platform": "darwin-arm64"
+  },
+  "counts": {
+    "frame leaf-same-width/cell": {
+      "bytesP95": 37,
+      "frameAllocBytesP95": 1114101,
+      "layoutAllocBytesP95": 49504,
+      "graphicsDamageRectsP95": 0
+    },
+    "frame leaf-same-width/kitty": {
+      "bytesP95": 37,
+      "frameAllocBytesP95": 1933013,
+      "layoutAllocBytesP95": 49504,
+      "graphicsDamageRectsP95": 1
+    },
+    "frame leaf-width-change/cell": {
+      "bytesP95": 42,
+      "frameAllocBytesP95": 1776542,
+      "layoutAllocBytesP95": 711544,
+      "graphicsDamageRectsP95": 0
+    },
+    "frame leaf-width-change/kitty": {
+      "bytesP95": 42,
+      "frameAllocBytesP95": 2595454,
+      "layoutAllocBytesP95": 711544,
+      "graphicsDamageRectsP95": 1
+    },
+    "frame stream/cell": {
+      "bytesP95": 4061,
+      "frameAllocBytesP95": 4258898,
+      "layoutAllocBytesP95": 1670318,
+      "graphicsDamageRectsP95": 0
+    },
+    "frame stream/kitty": {
+      "bytesP95": 3238,
+      "frameAllocBytesP95": 5499681,
+      "layoutAllocBytesP95": 1670318,
+      "graphicsDamageRectsP95": 1
+    },
+    "frame append-5000/cell": {
+      "bytesP95": 5523,
+      "frameAllocBytesP95": 37328807,
+      "layoutAllocBytesP95": 27230491,
+      "graphicsDamageRectsP95": 0
+    },
+    "frame append-5000/kitty": {
+      "bytesP95": 4133,
+      "frameAllocBytesP95": 47575911,
+      "layoutAllocBytesP95": 27230491,
+      "graphicsDamageRectsP95": 1
+    },
+    "frame typing-while-streaming/cell": {
+      "bytesP95": 53,
+      "frameAllocBytesP95": 2565756,
+      "layoutAllocBytesP95": 57808,
+      "graphicsDamageRectsP95": 0
+    },
+    "frame typing-while-streaming/kitty": {
+      "bytesP95": 53,
+      "frameAllocBytesP95": 3796776,
+      "layoutAllocBytesP95": 57808,
+      "graphicsDamageRectsP95": 0
+    },
+    "frame dashboard-idle/cell": {
+      "bytesP95": 0,
+      "frameAllocBytesP95": 982000,
+      "layoutAllocBytesP95": 0,
+      "graphicsDamageRectsP95": 0
+    },
+    "frame dashboard-idle/kitty": {
+      "bytesP95": 0,
+      "frameAllocBytesP95": 2284441,
+      "layoutAllocBytesP95": 0,
+      "graphicsDamageRectsP95": 0
+    },
+    "frame dashboard-hover/cell": {
+      "bytesP95": 1510,
+      "frameAllocBytesP95": 10769893,
+      "layoutAllocBytesP95": 3168,
+      "graphicsDamageRectsP95": 0
+    },
+    "frame dashboard-hover/kitty": {
+      "bytesP95": 0,
+      "frameAllocBytesP95": 4383252,
+      "layoutAllocBytesP95": 3168,
+      "graphicsDamageRectsP95": 1
+    },
+    "frame dashboard-metrics/cell": {
+      "bytesP95": 201,
+      "frameAllocBytesP95": 10741857,
+      "layoutAllocBytesP95": 8104,
+      "graphicsDamageRectsP95": 0
+    },
+    "frame dashboard-metrics/kitty": {
+      "bytesP95": 44,
+      "frameAllocBytesP95": 4718436,
+      "layoutAllocBytesP95": 8104,
+      "graphicsDamageRectsP95": 1
+    },
+    "frame dashboard-scroll/cell": {
+      "bytesP95": 94474,
+      "frameAllocBytesP95": 16036928,
+      "layoutAllocBytesP95": 33596,
+      "graphicsDamageRectsP95": 0
+    },
+    "frame dashboard-scroll/kitty": {
+      "bytesP95": 3085,
+      "frameAllocBytesP95": 5879778,
+      "layoutAllocBytesP95": 33596,
+      "graphicsDamageRectsP95": 1
+    },
+    "frame resize-storm/cell": {
+      "bytesP95": 7340,
+      "frameAllocBytesP95": 42035657,
+      "layoutAllocBytesP95": 37864768,
+      "graphicsDamageRectsP95": 0
+    },
+    "frame resize-storm/kitty": {
+      "bytesP95": 6598,
+      "frameAllocBytesP95": 44376827,
+      "layoutAllocBytesP95": 37864768,
+      "graphicsDamageRectsP95": 1
+    },
+    "counter": {
+      "frames": 11,
+      "ops": 12,
+      "nodes": 12,
+      "encodedBytes": 666,
+      "reactCommits": 11,
+      "rendered": 14,
+      "outputBytes": 401,
+      "keysAnswered": 10,
+      "exitCode": 0
+    },
+    "leaf-2000": {
+      "frames": 11,
+      "ops": 2016,
+      "nodes": 2013,
+      "encodedBytes": 124177,
+      "reactCommits": 11,
+      "rendered": 14,
+      "outputBytes": 1146,
+      "keysAnswered": 10,
+      "exitCode": 0
+    },
+    "leaf-2000-direct": {
+      "frames": 11,
+      "ops": 2013,
+      "nodes": 2013,
+      "encodedBytes": 123594,
+      "reactCommits": 11,
+      "rendered": 14,
+      "outputBytes": 998,
+      "keysAnswered": 10,
+      "exitCode": 0
+    },
+    "keyrepeat-text-field": {
+      "frames": 12,
+      "ops": 4137,
+      "nodes": 1787,
+      "encodedBytes": 246642,
+      "reactCommits": 16,
+      "rendered": 964,
+      "outputBytes": 19247,
+      "keysAnswered": 10,
+      "exitCode": 0
+    },
+    "list-10k": {
+      "frames": 12,
+      "ops": 620,
+      "nodes": 161,
+      "encodedBytes": 38976,
+      "reactCommits": 24,
+      "rendered": 178,
+      "outputBytes": 4921,
+      "keysAnswered": 10,
+      "exitCode": 0
+    },
+    "feed-10k": {
+      "frames": 22,
+      "ops": 340,
+      "nodes": 181,
+      "encodedBytes": 40739,
+      "reactCommits": 11,
+      "rendered": 69,
+      "outputBytes": 138740,
+      "keysAnswered": 10,
+      "exitCode": 0
+    }
+  }
+}

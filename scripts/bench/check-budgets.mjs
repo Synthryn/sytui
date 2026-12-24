@@ -263,7 +263,7 @@ async function measureScenario(name, options, runs, measure, warm, failures) {
   return reports;
 }
 
-function medianFrameBench(config, runs) {
+export function medianFrameBench(config, runs) {
   const dir = mkdtempSync(join(os.tmpdir(), "sytui-perf-"));
   try {
     const reports = [];

@@ -1,0 +1,54 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { countDifferences, profileCounts } from "./check-counts.mjs";
+
+test("a second paint per key is a difference; output bytes get two percent", () => {
+  const accepted = { counter: { frames: 11, outputBytes: 1000 } };
+  const host = { sameHost: true };
+  assert.deepEqual(
+    countDifferences({ counter: { frames: 11, outputBytes: 1019 } }, accepted, host),
+    [],
+  );
+  assert.deepEqual(
+    countDifferences({ counter: { frames: 21, outputBytes: 1100 } }, accepted, host),
+    ["counter frames: 11 -> 21", "counter outputBytes: 1000 -> 1100"],
+  );
+});
+
+test("a row or count missing on either side fails", () => {
+  const differences = countDifferences(
+    { added: { ops: 1 } },
+    { gone: { ops: 2 } },
+    { sameHost: true },
+  );
+  assert.deepEqual(differences, ["added ops: none -> 1", "gone ops: 2 -> none"]);
+});
+
+test("allocations are compared on the recording host only", () => {
+  const accepted = { "frame stream": { frameAllocBytesP95: 10 } };
+  const measured = { "frame stream": { frameAllocBytesP95: 20 } };
+  assert.equal(countDifferences(measured, accepted, { sameHost: false }).length, 0);
+  assert.equal(countDifferences(measured, accepted, { sameHost: true }).length, 1);
+});
+
+const record = (ops) =>
+  JSON.stringify({
+    event: "sytui.profile.frame",
+    ops,
+    nodes: 1,
+    encoded_bytes: 5,
+    react_commits: 1,
+    components_rendered: 2,
+  });
+
+test("profile records add up per frame", () => {
+  assert.deepEqual(profileCounts(`${record(2)}\nnot json\n${record(3)}\n`), {
+    frames: 2,
+    ops: 5,
+    nodes: 2,
+    encodedBytes: 10,
+    reactCommits: 2,
+    rendered: 4,
+  });
+});

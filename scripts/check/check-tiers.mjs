@@ -79,6 +79,8 @@ const OWN_STEPS = {
     step("unit-slow", pnpm("test:release:slow")),
     step("unit-tests", pnpm("test:prepared:unit")),
     step("pack", pnpm("pack")),
+    // Reported only: a changed count warns until the numbers have proved stable.
+    step("counts", pnpm("check:counts"), { advisory: true }),
     step("pty", pnpm("test:prepared:pty")),
     step("unicode-contract", [
       "pnpm",
@@ -170,7 +172,7 @@ export const SHARDS = Object.freeze({
   },
   rust: { steps: ["rust-tests"] },
   unit: { needs: ["build"], steps: ["unit-slow", "unit-tests"] },
-  pty: { steps: ["build", "pack", "pty", "unicode-contract"] },
+  pty: { steps: ["build", "pack", "counts", "pty", "unicode-contract"] },
   artifact: { steps: ["native-artifact", "package-closure"] },
   "runtime-node": runtimeShard("node"),
   "runtime-bun": runtimeShard("bun"),
@@ -254,23 +256,20 @@ export function runTier(
     });
     const seconds = (now() - started) / 1000;
     const ok = result.error === undefined && result.status === 0;
-    results.push({
-      id: entry.id,
-      tier: entry.tier,
-      ok,
-      seconds,
-    });
+    const advisory = entry.advisory === true;
+    results.push({ id: entry.id, tier: entry.tier, ok, advisory, seconds });
     if (ok) continue;
-    log(`check:${tier}: ${entry.id} failed`);
-    if (!keepGoing) break;
+    log(`check:${tier}: ${entry.id} failed${advisory ? " (not blocking)" : ""}`);
+    if (!advisory && !keepGoing) break;
   }
   const table = results.map(
-    ({ id, ok, seconds }) => `${ok ? "ok  " : "FAIL"} ${seconds.toFixed(1).padStart(7)}s  ${id}`,
+    ({ id, ok, advisory, seconds }) =>
+      `${ok ? "ok  " : advisory ? "warn" : "FAIL"} ${seconds.toFixed(1).padStart(7)}s  ${id}`,
   );
   log(`check:${tier}\n${table.join("\n")}`);
   const total = results.reduce((sum, { seconds }) => sum + seconds, 0);
   log(`check:${tier}: ${total.toFixed(1)}s total`);
-  const failed = results.some(({ ok }) => !ok);
+  const failed = results.some(({ ok, advisory }) => !ok && !advisory);
   return { status: failed ? 1 : 0, results };
 }
 

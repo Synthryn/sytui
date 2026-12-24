@@ -465,6 +465,7 @@ export async function measure({
   profile = false,
   warm = false,
   replyDelayMs = 0,
+  env = {},
 }) {
   const scenario = SCENARIOS[scenarioName];
   if (scenario === undefined) throw new Error(`unknown scenario: ${scenarioName}`);
@@ -481,6 +482,7 @@ export async function measure({
     env: appEnv({
       TERM: "xterm-kitty",
       ...scenario.env,
+      ...env,
       ...(profileFile === null ? {} : { SYTUI_PROFILE: `file=${profileFile}` }),
     }),
   });

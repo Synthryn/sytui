@@ -212,6 +212,12 @@ void test("a failing step fails its tier and every tier above it", () => {
     for (const [index, entry] of steps.entries()) {
       const { calls, spawn } = fakeSpawn(index);
       const { status, results } = runTier(tier, { ...quiet, spawn });
+      if (entry.advisory) {
+        assert.equal(status, 0, `${tier}: ${entry.id} must not fail the tier`);
+        assert.equal(calls.length, steps.length);
+        assert.equal(results[index].ok, false);
+        continue;
+      }
       assert.equal(status, 1, `${tier}: ${entry.id} must fail the tier`);
       assert.equal(calls.length, index + 1, `${tier}: ${entry.id} stops the run`);
       assert.equal(results.at(-1).ok, false);
