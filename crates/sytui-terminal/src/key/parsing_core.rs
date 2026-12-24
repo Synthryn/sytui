@@ -36,6 +36,9 @@ impl InputParser {
         if self.consume_timeout_recovery(byte) {
             return true;
         }
+        if self.consume_late_graphics_byte(byte, timestamp) {
+            return true;
+        }
         if self.state == InputParserState::Paste {
             // Paste limits are idle limits: a slow link must not turn pasted text into keys.
             self.sequence_started_at = Some(timestamp);
@@ -228,6 +231,10 @@ impl InputParser {
     ) -> bool {
         if !self.record_sequence_byte(events) {
             return false;
+        }
+        if core::mem::take(&mut self.terminator_owed) && byte == b'\\' {
+            self.abort_pending();
+            return true;
         }
         match byte {
             b'[' => {

@@ -19,11 +19,12 @@ use crate::kitty_geometry::assemble_kitty_geometry;
 use crate::kitty_placeholder::{PlaceholderRect, encode_placeholder_cells};
 use crate::{
     GraphicsContentHash, GraphicsDimensions, GraphicsEncoding, GraphicsResourceId,
-    GraphicsResourceInput, GraphicsResourceKey, GraphicsResourceKind, KittyCommand,
-    KittyCursorMovement, KittyField, KittyFormat, KittyFrameEnvelope, KittyProbeCapabilities,
-    KittyStackingBounds, KittyStackingEntry, KittyStackingKey, KittyStackingKind,
-    KittyStackingPlan, KittyTransferFrame, TerminalImageResidency, TerminalPlacementGeometry,
-    TerminalPlacementSpec, TerminalTextGeometryCapabilities, TransferLimits,
+    GraphicsResourceInput, GraphicsResourceKey, GraphicsResourceKind, KITTY_SIGN_OF_LIFE_QUERY,
+    KittyAction, KittyCommand, KittyCursorMovement, KittyField, KittyFormat, KittyFrameEnvelope,
+    KittyProbeCapabilities, KittyQuiet, KittyStackingBounds, KittyStackingEntry, KittyStackingKey,
+    KittyStackingKind, KittyStackingPlan, KittyTransferFrame, TerminalImageResidency,
+    TerminalPlacementGeometry, TerminalPlacementSpec, TerminalTextGeometryCapabilities,
+    TransferLimits,
 };
 use crate::{KittyQueryId, KittyTempFile, TransferMedia};
 
@@ -31,6 +32,7 @@ mod frame_edit;
 mod placements;
 
 use frame_edit::Region;
+pub(super) use placements::push_frees;
 
 /// Per-frame inputs and decisions shared by the steps that build a supported frame.
 struct SupportedFrame<'a> {
@@ -44,6 +46,7 @@ struct SupportedFrame<'a> {
 
 /// Resources admitted for one frame, keyed by application id and generation.
 struct StagedResources<'p> {
+    retired: Vec<crate::KittyCommand>,
     resident: BTreeSet<(u64, u64)>,
     desired: BTreeMap<(u64, u64), &'p KittyFrameResource>,
     images: BTreeMap<(u64, u64), TerminalImageResidency>,
@@ -112,10 +115,10 @@ impl KittyFrameBridge {
         let allow_in_place_update =
             supports_in_place_update(plan, graphics) && !self.placement_mode.is_placeholder();
         let cells_changed = self.last_cell_bytes.as_deref() != Some(cell_bytes);
-        // Kitty frees every uploaded image and drops every placement when the
-        // screen is erased, so a clearing repaint goes first, the terminal
-        // state is forgotten without delete commands, and every image is
-        // uploaded again after the clear and before its placement.
+        // Kitty and Ghostty drop every placement and free its image data when the screen is
+        // erased (Konsole keeps the data), so a clearing repaint goes first, the terminal state
+        // is forgotten without delete commands, and every image is uploaded again after the clear
+        // and before its placement.
         let clears_screen = cells_changed && clears_screen(cell_bytes);
         let mut envelope =
             self.envelope(if clears_screen { cell_bytes.to_vec() } else { Vec::new() });
@@ -138,17 +141,29 @@ impl KittyFrameBridge {
         // images it holds are still there to edit.
         let allow_frame_edit = graphics.supports_frame_edit() && !placeholder && !clears_screen;
 
-        let staged = self.stage_resources(plan, uploads, allow_frame_edit, &mut envelope)?;
-        let (desired, stacking) = self.plan_placements(&frame, &staged, &mut envelope)?;
-        let mut placed = self.place_images(&frame, &desired, &stacking, &mut envelope)?;
+        // The bytes go out as uploads, cells, new placements, then deletes, so what is on screen
+        // stays until its replacement is there. Placement ids are never reused, which keeps a
+        // late delete from hitting a new put.
+        let mut deletes = Vec::new();
+        let staged = self.stage_resources(plan, uploads, allow_frame_edit, &mut deletes)?;
+        let (desired, stacking) = self.plan_placements(&frame, &staged, &mut deletes)?;
+        let mut placed = self.place_images(&frame, &desired, &stacking, &mut deletes)?;
         envelope =
             self.upload_transfers(&frame, &staged, uploads, maximum_encoded_bytes, envelope)?;
 
-        placed.commands.sort_by_key(|(key, _, _)| *key);
-        let has_placements = !placed.commands.is_empty() && !placeholder;
-        if clears_screen {
+        let (untint, tint) =
+            self.retint(placed.tint_sources, &staged.desired, cells_changed, clears_screen);
+        envelope.push_cells_after_graphics(untint);
+        if cells_changed && !clears_screen {
+            envelope.push_cells_after_graphics(cell_bytes);
+        }
+        if cells_changed || clears_screen {
             self.last_cell_bytes = Some(cell_bytes.to_vec());
         }
+
+        placed.commands.sort_by_key(|(key, _, _)| *key);
+        let has_puts = !placed.commands.is_empty();
+        let has_placements = has_puts && !placeholder;
         if has_placements {
             // Absolute CSI positioning changes the cursor.  DECSC/DECRC
             // brackets the batch while C=1 suppresses Kitty's own movement.
@@ -163,20 +178,21 @@ impl KittyFrameBridge {
         if has_placements {
             envelope.push_graphics(KITTY_CURSOR_RESTORE);
         }
+        self.push_placeholder_cells(&mut envelope, &rects_before, placed.placeholder_cells, tint);
+        // Answered after every command before it. Nothing comes back through tmux.
+        if has_puts && !self.tmux_passthrough {
+            envelope.push_graphics(KITTY_SIGN_OF_LIFE_QUERY);
+        }
+
         let desired_resource_keys = staged
             .images
             .values()
             .map(|image| resource_identity(image.resource()))
             .collect::<BTreeSet<_>>();
+        push_frees(&deletes, &mut envelope)?;
+        // Kitty before 0.38.1 frees every unplaced image on any `d=I`, so frees follow the puts.
+        push_frees(&staged.retired, &mut envelope)?;
         self.cleanup_unreferenced_images(&desired_resource_keys, &mut envelope)?;
-        let (untint, tint) =
-            self.retint(placed.tint_sources, &staged.desired, cells_changed, clears_screen);
-        envelope.push_cells_after_graphics(untint);
-        if cells_changed && !clears_screen {
-            envelope.push_cells_after_graphics(cell_bytes);
-            self.last_cell_bytes = Some(cell_bytes.to_vec());
-        }
-        self.push_placeholder_cells(&mut envelope, &rects_before, placed.placeholder_cells, tint);
         Ok(envelope)
     }
 
@@ -186,7 +202,7 @@ impl KittyFrameBridge {
         plan: &'p KittyFramePlan,
         uploads: Option<&KittyPreparedUploads>,
         allow_frame_edit: bool,
-        envelope: &mut KittyFrameEnvelope,
+        deletes: &mut Vec<crate::KittyCommand>,
     ) -> Result<StagedResources<'p>, KittyFramePlanError> {
         let mut desired = BTreeMap::<(u64, u64), &KittyFrameResource>::new();
         let mut desired_resource_ids = BTreeSet::new();
@@ -209,7 +225,7 @@ impl KittyFrameBridge {
             .values()
             .map(|edit| resource_identity(edit.old.resource()))
             .collect::<BTreeSet<_>>();
-        self.retire_missing_resources(&desired, &adopted, envelope)?;
+        let retired = self.retire_missing_resources(&desired, &adopted, deletes)?;
         let mut images = BTreeMap::<(u64, u64), TerminalImageResidency>::new();
         let mut edits = BTreeMap::new();
         let mut planned = planned;
@@ -228,7 +244,7 @@ impl KittyFrameBridge {
             })?;
             images.insert((*id, *generation), image);
         }
-        Ok(StagedResources { resident, desired, images, edits })
+        Ok(StagedResources { retired, resident, desired, images, edits })
     }
 
     /// Lower the visible placements, then rebind or delete the placements that changed.
@@ -236,7 +252,7 @@ impl KittyFrameBridge {
         &mut self,
         frame: &SupportedFrame<'_>,
         staged: &StagedResources<'_>,
-        envelope: &mut KittyFrameEnvelope,
+        deletes: &mut Vec<crate::KittyCommand>,
     ) -> Result<(DesiredPlacements, KittyStackingPlan), KittyFramePlanError> {
         let mut desired = DesiredPlacements::new();
         let mut stack_entries = Vec::new();
@@ -303,12 +319,12 @@ impl KittyFrameBridge {
         })?;
 
         if frame.allow_in_place_update {
-            self.rebind_placements(&desired, envelope)?;
+            self.rebind_placements(&desired, deletes)?;
         }
         let existing_ids = self.placement_tokens.keys().copied().collect::<Vec<_>>();
         for id in existing_ids {
             if !desired.contains_key(&id) {
-                self.delete_current(id, envelope)?;
+                self.delete_current(id, deletes)?;
             }
         }
         Ok((desired, stacking))
@@ -320,7 +336,7 @@ impl KittyFrameBridge {
         frame: &SupportedFrame<'_>,
         desired: &DesiredPlacements,
         stacking: &KittyStackingPlan,
-        envelope: &mut KittyFrameEnvelope,
+        deletes: &mut Vec<crate::KittyCommand>,
     ) -> Result<PlacedImages, KittyFramePlanError> {
         let placeholder = self.placement_mode.is_placeholder();
         let mut placed = PlacedImages::default();
@@ -336,7 +352,7 @@ impl KittyFrameBridge {
                 result,
                 entry.effective_z_index(),
                 frame.allow_in_place_update,
-                envelope,
+                deletes,
             )?;
             let mut command = assemble_kitty_geometry(
                 token,
@@ -354,7 +370,10 @@ impl KittyFrameBridge {
                     "Kitty geometry proof was not usable for a supported frame",
                 )
             })?
-            .with_field(KittyField::CursorMovement(KittyCursorMovement::Stay));
+            .with_field(KittyField::CursorMovement(KittyCursorMovement::Stay))
+            // No answer for each success: one per frame shows the terminal is working, and
+            // refusals still arrive.
+            .with_field(KittyField::Quiet(KittyQuiet::SuppressSuccess));
             if placeholder {
                 // A virtual placement has no screen position, offset or layer:
                 // the placeholder cells carry them.
@@ -484,6 +503,11 @@ impl KittyFrameBridge {
             upload_slots.release();
             let transfer = transfer?;
             envelope = envelope.with_transfer(&transfer);
+            if self.virtual_placements_on_upload {
+                envelope.push_command(&keepalive_placement(image.image_id())).map_err(|error| {
+                    KittyFramePlanError::new(KittyFramePlanErrorKind::Framing, error.to_string())
+                })?;
+            }
             self.images.confirm(image).map_err(|error| {
                 KittyFramePlanError::new(
                     KittyFramePlanErrorKind::StaleGeneration,
@@ -567,6 +591,17 @@ impl KittyFrameBridge {
         self.resource_ids.insert(id);
         Ok(key)
     }
+}
+
+/// A virtual placement shows nothing by itself. It has no placement id, so no delete of a real
+/// placement takes it and only the image free does.
+fn keepalive_placement(image_id: KittyQueryId) -> KittyCommand {
+    KittyCommand::new(KittyAction::Put)
+        .with_field(KittyField::ImageId(image_id))
+        .with_field(KittyField::Columns(1))
+        .with_field(KittyField::Rows(1))
+        .with_field(KittyField::VirtualPlacement)
+        .with_field(KittyField::Quiet(KittyQuiet::SuppressSuccess))
 }
 
 /// Whether cell bytes erase the whole screen (ED 2 or ED 3), which removes Kitty placements.

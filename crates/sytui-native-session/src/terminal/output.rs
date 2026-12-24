@@ -268,7 +268,7 @@ impl NativeTerminal {
         };
         if result.is_ok() {
             self.trusted_graphics = None;
-            self.runtime_kitty_frames.clear();
+            self.clear_runtime_kitty_frames();
             self.graphics.invalidate_cell_cache();
             self.resize_generation = self.resize_generation.saturating_add(1);
             self.install_declared_graphics();
@@ -313,7 +313,7 @@ impl NativeTerminal {
         self.geometry_probe = None;
         self.kitty_probe = None;
         self.clear_cursor_probe();
-        self.runtime_kitty_frames.clear();
+        self.clear_runtime_kitty_frames();
         let cancel = AtomicBool::new(false);
         self.release_static_probe_unless(&cancel);
         let maximum_writes = self.maximum_output()?.max(1);

@@ -300,33 +300,35 @@ fn pointer_target(session: &NativeSession, column: u32, row: u32) -> String {
         .map_or_else(|| panic!("pointer target missing: {event:?}"), |target| target.node.clone())
 }
 
-fn apc_frames(bytes: &[u8]) -> Vec<Vec<u8>> {
-    let mut frames = Vec::new();
-    let mut start = 0;
-    while start < bytes.len() {
-        if bytes[start..].starts_with(b"\x1b7") || bytes[start..].starts_with(b"\x1b8") {
-            start += 2;
-            continue;
-        }
-        let offset = bytes[start..]
-            .windows(sytui_terminal::KITTY_APC_TERMINATOR.len())
-            .position(|window| window == sytui_terminal::KITTY_APC_TERMINATOR)
-            .expect("APC terminator");
-        let end = start + offset + sytui_terminal::KITTY_APC_TERMINATOR.len();
-        frames.push(bytes[start..end].to_vec());
-        start = end;
-    }
-    frames
+/// Drop what closes a placement batch: the cursor restore and the query after it.
+fn strip_batch_end(bytes: &[u8]) -> &[u8] {
+    let bytes = bytes.strip_prefix(b"\x1b8").unwrap_or(bytes);
+    bytes.strip_prefix(sytui_terminal::KITTY_SIGN_OF_LIFE_QUERY).unwrap_or(bytes)
 }
 
-fn split_output(output: &[u8]) -> (Vec<Vec<u8>>, &[u8]) {
-    let split = output
-        .windows(sytui_terminal::KITTY_APC_TERMINATOR.len())
-        .rposition(|window| window == b"\x1b\\")
-        .map_or(output.len(), |offset| offset + 2);
-    let (graphics, cells) = output.split_at(split);
-    let cells = cells.strip_prefix(b"\x1b8").unwrap_or(cells);
-    (apc_frames(graphics), cells)
+/// The APC commands of `output`, each with the cursor position it is sent at, and the cell
+/// bytes that sit between them.
+fn split_output(output: &[u8]) -> (Vec<Vec<u8>>, Vec<u8>) {
+    let find = |bytes: &[u8], needle: &[u8]| bytes.windows(needle.len()).position(|w| w == needle);
+    let (mut graphics, mut cells, mut rest) = (Vec::new(), Vec::new(), output);
+    while let Some(start) = find(rest, sytui_terminal::KITTY_APC_PREFIX) {
+        let end = start
+            + find(&rest[start..], sytui_terminal::KITTY_APC_TERMINATOR).expect("APC terminator")
+            + sytui_terminal::KITTY_APC_TERMINATOR.len();
+        let mut text = &rest[..start];
+        let mut command = rest[start..end].to_vec();
+        if text.ends_with(b"H") {
+            let cursor = text.windows(2).rposition(|w| w == b"\x1b[").expect("cursor position");
+            command.splice(0..0, text[cursor..].iter().copied());
+            text = &text[..cursor];
+        }
+        let text = strip_batch_end(text);
+        cells.extend_from_slice(text.strip_suffix(b"\x1b7").unwrap_or(text));
+        graphics.push(command);
+        rest = &rest[end..];
+    }
+    cells.extend_from_slice(strip_batch_end(rest));
+    (graphics, cells)
 }
 
 fn expected_transfer_chunks(plan: &GraphicsFramePlan, image_ids: &[u32]) -> Vec<Vec<u8>> {
@@ -350,15 +352,17 @@ fn expected_transfer_chunks(plan: &GraphicsFramePlan, image_ids: &[u32]) -> Vec<
 
 fn expected_initial_graphics(plan: &GraphicsFramePlan) -> Vec<Vec<u8>> {
     let mut frames = expected_transfer_chunks(plan, &[1]);
-    frames.push(b"\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=80,h=80,c=10,r=5,C=1,z=-1\x1b\\".to_vec());
+    frames
+        .push(b"\x1b[1;1H\x1b_Ga=p,q=1,i=1,p=1,x=0,y=0,w=80,h=80,c=10,r=5,C=1,z=-1\x1b\\".to_vec());
     frames
 }
 
 fn expected_replacement_graphics(plan: &GraphicsFramePlan) -> Vec<Vec<u8>> {
-    let mut frames =
-        vec![b"\x1b_Ga=d,i=1,p=1,d=i\x1b\\".to_vec(), b"\x1b_Ga=d,i=1,d=I\x1b\\".to_vec()];
-    frames.extend(expected_transfer_chunks(plan, &[2]));
-    frames.push(b"\x1b[1;1H\x1b_Ga=p,i=2,p=2,x=0,y=0,w=80,h=80,c=10,r=5,C=1,z=-1\x1b\\".to_vec());
+    let mut frames = expected_transfer_chunks(plan, &[2]);
+    frames
+        .push(b"\x1b[1;1H\x1b_Ga=p,q=1,i=2,p=2,x=0,y=0,w=80,h=80,c=10,r=5,C=1,z=-1\x1b\\".to_vec());
+    frames.push(b"\x1b_Ga=d,i=1,p=1,d=i\x1b\\".to_vec());
+    frames.push(b"\x1b_Ga=d,i=1,d=I\x1b\\".to_vec());
     frames
 }
 
@@ -629,7 +633,8 @@ fn assert_hybrid_scene_modal_dismissal(session: &NativeSession) -> u32 {
     // shadow only grazes the panel's text, so the two are not merged into one screen surface.
     assert_eq!(dismissed_plan.resources().len(), 2);
     assert_eq!(dismissed_plan.damage(), &[sytui_engine::PaintRect::new(0, 0, 80, 80)]);
-    let deletes = [b"\x1b_Ga=d,i=2,p=2,d=i\x1b\\".to_vec(), b"\x1b_Ga=d,i=2,d=I\x1b\\".to_vec()];
+    let unplaced = b"\x1b_Ga=d,i=2,p=2,d=i\x1b\\".to_vec();
+    let freed = b"\x1b_Ga=d,i=2,d=I\x1b\\".to_vec();
     // Placement ids follow screen order (panel 3 at the top, modal 4 two rows lower). Image ids
     // 3 and 4 go to the two resources in an order the uploads decide; each placement must name
     // the image that holds its own resource.
@@ -643,10 +648,8 @@ fn assert_hybrid_scene_modal_dismissal(session: &NativeSession) -> u32 {
             .position(|resource| resource.resource() == placement.resource())
             .expect("placed resource")
     };
-    let delete_count = deletes.len();
-    let upload_end = dismissed_graphics.len() - 2;
-    assert_eq!(dismissed_graphics[..delete_count], deletes);
-    let mut sent = dismissed_graphics[delete_count..upload_end].to_vec();
+    let upload_end = dismissed_graphics.len() - 4;
+    let mut sent = dismissed_graphics[..upload_end].to_vec();
     sent.sort();
     let image_ids = [[3, 4], [4, 3]]
         .into_iter()
@@ -659,13 +662,14 @@ fn assert_hybrid_scene_modal_dismissal(session: &NativeSession) -> u32 {
     let [panel, modal] =
         [placed[0], placed[1]].map(|placement| image_ids[resource_index(placement)]);
     let placements = [
-        format!("\x1b[1;1H\x1b_Ga=p,i={panel},p=3,x=0,y=0,w=80,h=48,c=10,r=3,C=1,z=-2\x1b\\")
+        format!("\x1b[1;1H\x1b_Ga=p,q=1,i={panel},p=3,x=0,y=0,w=80,h=48,c=10,r=3,C=1,z=-2\x1b\\")
             .into_bytes(),
-        format!("\x1b[3;1H\x1b_Ga=p,i={modal},p=4,x=0,y=0,w=80,h=48,c=10,r=3,C=1,z=-1\x1b\\")
+        format!("\x1b[3;1H\x1b_Ga=p,q=1,i={modal},p=4,x=0,y=0,w=80,h=48,c=10,r=3,C=1,z=-1\x1b\\")
             .into_bytes(),
     ];
-    // Old image out first, both uploads next, placements last.
-    assert_eq!(dismissed_graphics[upload_end..], placements);
+    // Both uploads first, then the placements. The old placement and its image go last.
+    assert_eq!(dismissed_graphics[upload_end..upload_end + 2], placements);
+    assert_eq!(dismissed_graphics[upload_end + 2..], [unplaced, freed]);
     assert_eq!(pointer_target(session, 1, 1), "4");
     panel
 }
@@ -700,7 +704,7 @@ fn assert_hybrid_scene_reflow_and_forced_cells(session: &NativeSession, panel: u
     ];
     expected_reflow.extend(expected_transfer_chunks(&reflow_plan, &[1]));
     expected_reflow
-        .push(b"\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=96,h=96,c=12,r=6,C=1,z=-1\x1b\\".to_vec());
+        .push(b"\x1b[1;1H\x1b_Ga=p,q=1,i=1,p=1,x=0,y=0,w=96,h=96,c=12,r=6,C=1,z=-1\x1b\\".to_vec());
     assert_eq!(reflow_graphics, expected_reflow);
 
     session

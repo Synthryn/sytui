@@ -109,16 +109,14 @@ pub(super) fn runtime_kitty_reply_expectations(
                 Some(b'p') if image.is_some() && placement.is_some() => {
                     Some(RuntimeKittyOperation::Placement)
                 }
-                Some(b'd') if image.is_some() => Some(RuntimeKittyOperation::Delete),
+                // Deletes are not waited for: no terminal answers them, and a cleanup names the
+                // same ids as the placements before it, so it would take their late replies.
                 _ => None,
             };
             if let (Some(operation), Some(image)) = (operation, image) {
-                let reply = match placement.filter(|_| {
-                    matches!(
-                        operation,
-                        RuntimeKittyOperation::Placement | RuntimeKittyOperation::Delete
-                    )
-                }) {
+                let reply = match placement
+                    .filter(|_| matches!(operation, RuntimeKittyOperation::Placement))
+                {
                     Some(placement) => format!("Gi={image},p={placement}"),
                     None => format!("Gi={image}"),
                 };
@@ -126,8 +124,7 @@ pub(super) fn runtime_kitty_reply_expectations(
                     expectations.push(RuntimeKittyReplyExpectation {
                         command: reply,
                         operation,
-                        requires_success: !matches!(operation, RuntimeKittyOperation::Delete)
-                            && !quiet.is_some_and(KittyQuiet::suppresses_success),
+                        requires_success: !quiet.is_some_and(KittyQuiet::suppresses_success),
                     });
                     if expectations.len() > MAX_RUNTIME_KITTY_REPLIES {
                         return Err(BindingError::invalid_state(
@@ -138,6 +135,14 @@ pub(super) fn runtime_kitty_reply_expectations(
             }
         }
         offset = start + terminator + sytui_terminal::KITTY_APC_TERMINATOR.len();
+    }
+    let query = sytui_terminal::KITTY_SIGN_OF_LIFE_QUERY;
+    if bytes.windows(query.len()).any(|window| window == query) {
+        expectations.push(RuntimeKittyReplyExpectation {
+            command: String::new(),
+            operation: RuntimeKittyOperation::SignOfLife,
+            requires_success: true,
+        });
     }
     Ok(expectations)
 }

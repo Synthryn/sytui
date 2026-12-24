@@ -256,7 +256,9 @@ fn placement_frame_carries_crop_offset_and_signed_z() {
         .prepare(b"cells", &plan, Some(&geometry), Some(&graphics))
         .expect("supported Kitty frame");
     assert!(frame.has_graphics());
-    assert!(frame.as_bytes().ends_with(b"cells"));
+    let at =
+        |needle: &[u8]| frame.as_bytes().windows(needle.len()).position(|window| window == needle);
+    assert!(at(b"cells").is_some() && at(b"cells") < at(b"a=p,"));
     assert!(contains(frame.as_bytes(), b"i=1"));
     assert!(contains(frame.as_bytes(), b"p=1"));
     assert!(contains(frame.as_bytes(), b"p=2"));

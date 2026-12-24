@@ -516,7 +516,10 @@ fn raster_hover_envelope(
         .prepare(raster_output.ansi().bytes(), &old_kitty, Some(&text_proof), Some(&graphics_proof))
         .expect("initial raster envelope");
     let (initial_prefix, initial_frames) = local_apc_frames(initial_envelope.as_bytes());
-    assert_eq!(initial_prefix, raster_output.ansi().bytes());
+    assert_eq!(
+        initial_prefix,
+        [raster_output.ansi().bytes(), crate::KITTY_SIGN_OF_LIFE_QUERY].concat()
+    );
     assert_eq!(initial_frames.len(), 2);
     let initial_payload =
         KittyTransferPayload::rgba(old_surface.width(), old_surface.height(), old_surface.data())
@@ -529,7 +532,7 @@ fn raster_hover_envelope(
     .with_image_id(crate::KittyQueryId::new(1).expect("initial image"))
     .expect("initial image id");
     assert_eq!(initial_frames[0], initial_transfer.as_bytes());
-    assert_eq!(initial_frames[1], b"\x1b_Ga=p,i=1,p=1,x=0,y=0,w=10,h=4,c=5,r=2,C=1,z=-1\x1b\\");
+    assert_eq!(initial_frames[1], b"\x1b_Ga=p,q=1,i=1,p=1,x=0,y=0,w=10,h=4,c=5,r=2,C=1,z=-1\x1b\\");
 
     raster.apply_batch(&local_update(2, LOCAL_RASTER, "blue")).expect("raster hover");
     let raster_revision = raster.revision();
@@ -556,12 +559,15 @@ fn raster_hover_envelope(
         .prepare(raster_output.ansi().bytes(), &new_kitty, Some(&text_proof), Some(&graphics_proof))
         .expect("hover raster envelope");
     let (hover_prefix, hover_frames) = local_apc_frames(hover_envelope.as_bytes());
-    assert_eq!(hover_prefix, raster_output.ansi().bytes());
+    assert_eq!(
+        hover_prefix,
+        [raster_output.ansi().bytes(), crate::KITTY_SIGN_OF_LIFE_QUERY].concat()
+    );
     assert_eq!(hover_frames.len(), 4);
-    assert!(hover_frames[0].windows(4).any(|window| window == b"a=d,"));
-    assert!(hover_frames[1].windows(4).any(|window| window == b"a=d,"));
-    assert!(hover_frames[2].windows(4).any(|window| window == b"a=t,"));
-    assert!(hover_frames[3].windows(4).any(|window| window == b"a=p,"));
+    assert!(hover_frames[0].windows(4).any(|window| window == b"a=t,"));
+    assert!(hover_frames[1].windows(4).any(|window| window == b"a=p,"));
+    assert!(hover_frames[2].windows(4).any(|window| window == b"a=d,"));
+    assert!(hover_frames[3].windows(4).any(|window| window == b"a=d,"));
     assert!(hover_frames.iter().all(|frame| frame.windows(3).any(|window| window == b"\x1b_G")));
     let hover_payload =
         KittyTransferPayload::rgba(new_surface.width(), new_surface.height(), new_surface.data())
@@ -573,8 +579,8 @@ fn raster_hover_envelope(
     .expect("hover transfer")
     .with_image_id(crate::KittyQueryId::new(2).expect("hover image"))
     .expect("hover image id");
-    assert_eq!(hover_frames[2], hover_transfer.as_bytes());
-    assert_eq!(hover_frames[3], b"\x1b_Ga=p,i=2,p=2,x=0,y=0,w=14,h=4,c=7,r=2,C=1,z=-1\x1b\\");
+    assert_eq!(hover_frames[0], hover_transfer.as_bytes());
+    assert_eq!(hover_frames[1], b"\x1b_Ga=p,q=1,i=2,p=2,x=0,y=0,w=14,h=4,c=7,r=2,C=1,z=-1\x1b\\");
     let (_, repeat_envelope) = next_bridge
         .prepare(&[], &new_kitty, Some(&text_proof), Some(&graphics_proof))
         .expect("unchanged hover envelope");

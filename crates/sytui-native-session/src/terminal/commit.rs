@@ -3,11 +3,12 @@
 use std::sync::{Arc, atomic::AtomicBool};
 
 use sytui_terminal::{
-    KittyFrameGeometry, KittyFramePlacement, KittyFramePlan, KittyFrameResource, WriteReceipt,
+    KittyFrameEnvelope, KittyFrameGeometry, KittyFramePlacement, KittyFramePlan,
+    KittyFrameResource, WriteReceipt,
 };
 
 use super::{CommittedFrameError, KittyGraphicsCleanup, NativeTerminal};
-use crate::BindingError;
+use crate::{BindingError, BindingResult};
 
 /// The Kitty bridge defers uploads past its per-frame budget; the engine then
 /// paints those surfaces as cells so no region stays blank until they land.
@@ -197,21 +198,66 @@ impl NativeTerminal {
 
     /// Settle the terminal before a frame write: pending replies, interrupted graphics cleanup and
     /// the cursor proof. Returns the output limit of the frame.
+    ///
+    /// A cleanup of the current route stays pending: its deletes go out inside the frame that
+    /// replaces the images, so they are never seen as a step of their own.
     fn begin_graphics_frame(
         &mut self,
         maximum_writes: usize,
         cancel: &AtomicBool,
         cursor_requires_physical_proof: bool,
     ) -> Result<usize, CommittedFrameError> {
-        self.poll_runtime_kitty_replies().map_err(CommittedFrameError::Output)?;
-        self.recover_graphics_cleanup(maximum_writes, cancel)
-            .map_err(CommittedFrameError::Output)?;
+        // Only the idle worker gives up on a missing reply. Checked here, a frame that was queued
+        // ahead of the replies would fail for them.
+        self.forget_settled_kitty_replies();
+        let route = self.probe_generation();
+        match self
+            .graphics_cleanup
+            .as_ref()
+            .filter(|cleanup| cleanup.source_route_generation == route.route())
+            .map(|cleanup| cleanup.candidate.clone())
+        {
+            Some(candidate) => {
+                self.clear_output_fence_after_cleanup().map_err(CommittedFrameError::Output)?;
+                self.graphics = candidate;
+            }
+            None => self
+                .recover_graphics_cleanup(maximum_writes, cancel)
+                .map_err(CommittedFrameError::Output)?,
+        }
         if cursor_requires_physical_proof && !self.has_current_physical_cursor_proof() {
             return Err(CommittedFrameError::Preparation(BindingError::invalid_state(
                 "physical cursor proof changed before the frame write",
             )));
         }
-        self.maximum_output().map_err(CommittedFrameError::Preparation)
+        let maximum_output = self.maximum_output().map_err(CommittedFrameError::Preparation)?;
+        let carried = self.graphics_cleanup.as_ref().map_or(0, |cleanup| cleanup.envelope.len());
+        Ok(maximum_output.saturating_sub(carried))
+    }
+
+    /// Write a frame, led by the deletes of a pending cleanup.
+    fn write_frame_after_cleanup(
+        &mut self,
+        envelope: &mut KittyFrameEnvelope,
+        maximum_writes: usize,
+        cancel: &AtomicBool,
+    ) -> BindingResult<WriteReceipt> {
+        if let Some(cleanup) = self.graphics_cleanup.as_ref() {
+            envelope.prepend_graphics(cleanup.envelope.as_bytes());
+        }
+        let synchronized = self.synchronized_output_capability();
+        let receipt = self.write_envelope(envelope, synchronized, maximum_writes, cancel)?;
+        self.graphics_cleanup = None;
+        Ok(receipt)
+    }
+
+    /// Keep the deletes a failed frame owes, along with those it was already carrying.
+    fn retain_failed_frame_cleanup(&mut self, mut cleanup: KittyGraphicsCleanup) {
+        // Deleting twice is harmless, so the two lists are simply joined.
+        if let Some(pending) = self.graphics_cleanup.take() {
+            cleanup.envelope.prepend_graphics(pending.envelope.as_bytes());
+        }
+        self.graphics_cleanup = Some(cleanup);
     }
 
     /// Choose how this frame's images are placed and align the encoder with it.
@@ -301,7 +347,7 @@ impl NativeTerminal {
                 maximum_encoded_bytes,
             ),
         };
-        let (candidate, envelope) = match prepared {
+        let (candidate, mut envelope) = match prepared {
             Ok(prepared) => prepared,
             // A frame whose uploads exceed the output limit retires earlier
             // graphics instead of failing the commit. Its cells were composed to
@@ -331,21 +377,20 @@ impl NativeTerminal {
             let failure_cleanup = self
                 .prepare_graphics_failure_cleanup(&candidate, maximum_output)
                 .map_err(CommittedFrameError::Preparation)?;
-            let synchronized = self.synchronized_output_capability();
-            let receipt = match self.write_envelope(&envelope, synchronized, maximum_writes, cancel)
-            {
-                Ok(receipt) => receipt,
-                Err(error) => {
-                    // A one-chunk transfer can fail without setting the session
-                    // fence even though the terminal may retain its image id.
-                    // Retain a bounded delete candidate for every failed frame;
-                    // the next write clears it only after cleanup succeeds.
-                    if let Some(cleanup) = failure_cleanup {
-                        self.graphics_cleanup = Some(cleanup);
+            let receipt =
+                match self.write_frame_after_cleanup(&mut envelope, maximum_writes, cancel) {
+                    Ok(receipt) => receipt,
+                    Err(error) => {
+                        // A one-chunk transfer can fail without setting the session
+                        // fence even though the terminal may retain its image id.
+                        // Retain a bounded delete candidate for every failed frame;
+                        // the next write clears it only after cleanup succeeds.
+                        if let Some(cleanup) = failure_cleanup {
+                            self.retain_failed_frame_cleanup(cleanup);
+                        }
+                        return Err(CommittedFrameError::Output(error));
                     }
-                    return Err(CommittedFrameError::Output(error));
-                }
-            };
+                };
             self.graphics = candidate;
             self.retain_runtime_kitty_frame(&envelope, source, self.graphics.clone())
                 .map_err(CommittedFrameError::Output)?;
@@ -365,7 +410,7 @@ impl NativeTerminal {
     ) -> Result<WriteReceipt, CommittedFrameError> {
         let source = self.graphics.clone();
         let generation = self.probe_generation();
-        let (candidate, envelope) = self
+        let (candidate, mut envelope) = self
             .graphics
             .prepare_cleanup_for_generation(cell_bytes, maximum_output, &generation)
             .map_err(|error| {
@@ -384,12 +429,11 @@ impl NativeTerminal {
                     "native graphics failure cleanup failed: {error}"
                 )))
             })?;
-        let synchronized = self.synchronized_output_capability();
-        let receipt = match self.write_envelope(&envelope, synchronized, maximum_writes, cancel) {
+        let receipt = match self.write_frame_after_cleanup(&mut envelope, maximum_writes, cancel) {
             Ok(receipt) => receipt,
             Err(error) => {
                 let generation = self.probe_generation();
-                self.graphics_cleanup = Some(KittyGraphicsCleanup {
+                self.retain_failed_frame_cleanup(KittyGraphicsCleanup {
                     source_route_generation: generation.route().to_owned(),
                     candidate: failure_candidate,
                     envelope: failure_envelope,

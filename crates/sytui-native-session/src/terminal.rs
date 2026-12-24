@@ -42,7 +42,19 @@ pub(super) const DEFAULT_COLUMNS: u16 = 80;
 pub(super) const DEFAULT_ROWS: u16 = 24;
 /// Maximum bytes retained by a headless native output boundary by default.
 pub(super) const DEFAULT_OUTPUT_BYTES: usize = 4 * 1024 * 1024;
+/// A terminal that has answered nothing for this long is behind: it gets no new uploads.
 const RUNTIME_KITTY_REPLY_DEADLINE_MS: u64 = 5_000;
+/// A terminal that has answered nothing for this long, plus the time its unanswered bytes may
+/// take, has stopped answering.
+const RUNTIME_KITTY_GIVE_UP_MS: u64 = 30_000;
+/// The slowest rate at which a working terminal is expected to take in graphics: 1 MB/s.
+const SLOWEST_KITTY_BYTES_PER_MS: u64 = 1_000;
+/// How long the input must have been seen empty before an overdue reply counts as missing. The
+/// host takes bytes off the terminal before it hands them to the session, and a process that was
+/// stopped or starved wakes the worker and the host at the same moment.
+const REPLY_READ_GRACE_MS: u64 = 1_000;
+/// A worker that wakes this much later than it asked to was not running, so no time was given.
+const LATE_WAKE_MS: u64 = 250;
 const MAX_RUNTIME_KITTY_REPLIES: usize = 4_096;
 /// Maximum bytes retained while parsing one runtime Kitty reply command.
 const MAX_RUNTIME_KITTY_COMMAND_BYTES: usize = 256;
@@ -274,10 +286,16 @@ pub(super) struct NativeTerminal {
     positioned_output_committed: Option<(sytui_terminal::ProbeGeneration, u64)>,
     graphics_cleanup: Option<KittyGraphicsCleanup>,
     kitty_enoent_retried: bool,
+    /// Queries sent before a re-upload whose answers are still on the way.
+    superseded_kitty_queries: usize,
     /// Raised when the session is disposed: ends writes that wait for a stalled terminal.
     cancel: Arc<AtomicBool>,
     runtime_kitty_frames: VecDeque<RuntimeKittyFrame>,
     runtime_kitty_clock: RuntimeKittyClock,
+    /// When the terminal last accepted a graphics command.
+    last_kitty_answer_ms: u64,
+    /// Until when an overdue reply may still be on its way through the host.
+    reply_grace_until_ms: u64,
     /// When the record being observed reached the session; `None` outside an observation.
     observed_at_ms: Option<u64>,
     /// The latest instant given to the probe coordinator, which refuses time that moves back.
@@ -324,6 +342,9 @@ pub(super) struct NativeTerminal {
     /// Lets the injected route run the startup probe chain.
     #[cfg(test)]
     test_probe_session: bool,
+    /// Stands in for bytes waiting on the terminal of an injected route.
+    #[cfg(test)]
+    test_input_waiting: bool,
 }
 
 /// Failure while assembling or publishing one committed cell/graphics frame.

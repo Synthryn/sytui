@@ -79,7 +79,12 @@ impl NativeTerminal {
                 terminal.behind_tmux = super::process_behind_tmux();
                 terminal.terminal_text = terminal_text;
                 terminal.graphics = std::mem::take(&mut terminal.graphics)
-                    .with_image_color_space(super::process_image_color_space());
+                    .with_image_color_space(super::process_image_color_space())
+                    // Behind tmux images already show through virtual placements.
+                    .with_virtual_placements_on_upload(
+                        terminal.behind_tmux
+                            || crate::config::term().as_deref() == Some("xterm-kitty"),
+                    );
                 Ok(terminal)
             }
             Err(sytui_terminal::TerminalAdapterError::NotTerminal) => {
@@ -204,9 +209,12 @@ impl NativeTerminal {
             positioned_output_committed: None,
             graphics_cleanup: None,
             kitty_enoent_retried: false,
+            superseded_kitty_queries: 0,
             cancel,
             runtime_kitty_frames: VecDeque::new(),
+            last_kitty_answer_ms: 0,
             runtime_kitty_clock,
+            reply_grace_until_ms: 0,
             observed_at_ms: None,
             probe_time_floor_ms: 0,
             graphics_uploads_in_flight: 0,
@@ -240,6 +248,8 @@ impl NativeTerminal {
             fail_mouse_mode_release_once: false,
             #[cfg(test)]
             test_probe_session: false,
+            #[cfg(test)]
+            test_input_waiting: false,
         }
     }
 

@@ -71,7 +71,7 @@ impl NativeTerminal {
         self.kitty_probe = None;
         self.clear_cursor_probe();
         self.release_static_probe();
-        self.runtime_kitty_frames.clear();
+        self.clear_runtime_kitty_frames();
         if self.graphics_evidence_closed {
             return Ok(());
         }
@@ -447,15 +447,14 @@ impl NativeTerminal {
 
     fn observe_probe_record_now(&mut self, record: &TerminalInputEvent) -> BindingResult<()> {
         let at_ms = self.probe_now_ms();
-        let timeout_error = self.poll_runtime_kitty_replies()?;
-        let reply_error = self.observe_runtime_kitty_reply(record)?;
+        // No deadline check here: later replies of the same read are still queued behind this one.
+        let runtime_error = self.observe_runtime_kitty_reply(record)?;
         // A DA1 reply to a cursor or geometry query is not the Kitty query's DA1.
         let da1_for = if is_device_attributes(record) {
             self.unanswered_da1_probes.pop_front()
         } else {
             None
         };
-        let runtime_error = reply_error.or(timeout_error);
         if self.geometry_probe.is_none()
             && self.cursor_probe.is_none()
             && self.sync_probe.is_none()

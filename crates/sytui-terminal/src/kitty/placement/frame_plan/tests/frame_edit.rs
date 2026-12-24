@@ -68,7 +68,7 @@ fn changing_one_word_edits_only_its_rectangle_of_the_resident_image() {
     assert_eq!(image_id(&bridge), resident, "the new surface lives in the same terminal image");
     assert_eq!(bridge.residency_count(), 1);
     assert_eq!(bridge.resource_count(), 1);
-    let placement = format!("a=p,i={resident},p=");
+    let placement = format!("a=p,q=1,i={resident},p=");
     assert_eq!(commands(bytes, placement.as_bytes()), 1, "the surface is placed again");
     assert_eq!(commands(bytes, b"d=I"), 0, "the image is not freed");
 }
@@ -194,6 +194,33 @@ fn each_new_surface_edits_the_retiring_one_it_resembles() {
     let after = ids(&bridge);
     assert_eq!(after.get(&3), before.get(&1));
     assert_eq!(after.get(&4), before.get(&2));
+}
+
+// Kitty before 0.38.1 frees every unplaced image on any `d=I`, and an adopted image has no
+// placement between the delete of its old one and its next put.
+#[test]
+fn an_adopted_image_is_put_before_another_image_is_freed() {
+    let (text, graphics) = editing_proof();
+    let mut first = surface(1, 4, 8);
+    let mut other = surface(2, 30, 8);
+    other.resources[0].height = HEIGHT / 2;
+    other.resources[0].rgba.truncate((WIDTH * HEIGHT * 2) as usize);
+    other.placements[0].id = 2;
+    other.placements[0].source_order = 1;
+    first.resources.append(&mut other.resources);
+    first.placements.append(&mut other.placements);
+    let (bridge, _) = KittyFrameBridge::new()
+        .prepare(b"cells", &first, Some(&text), Some(&graphics))
+        .expect("first frame");
+
+    let (bridge, second) = bridge
+        .prepare(b"cells", &surface(3, 4, 12), Some(&text), Some(&graphics))
+        .expect("second frame");
+    let frame = String::from_utf8_lossy(second.as_bytes()).into_owned();
+    let put =
+        frame.find(&format!("a=p,q=1,i={},", image_id(&bridge))).expect("put of the adopted image");
+    assert!(frame.contains("a=f,"), "the image is adopted");
+    assert!(frame.find("d=I").expect("the other image is freed") > put, "{frame:?}");
 }
 
 #[test]

@@ -306,7 +306,7 @@ fn proven_interactive_movement_reuses_resource_and_placement() {
         .expect("movement frame");
     assert_eq!(
         terminal.take_output(usize::MAX).expect("movement output"),
-        b"\x1b7\x1b[1;2H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=64,h=64,c=1,r=1,C=1,z=-1\x1b\\\x1b8"
+        b"\x1b7\x1b[1;2H\x1b_Ga=p,q=1,i=1,p=1,x=0,y=0,w=64,h=64,c=1,r=1,C=1,z=-1\x1b\\\x1b8\x1b[5n"
     );
     assert_eq!(terminal.graphics.resource_count(), 1);
     assert_eq!(terminal.graphics.residency_count(), 1);
@@ -343,7 +343,7 @@ fn changed_cells_update_the_idle_cache_before_later_graphics_movement() {
         .expect("movement frame");
     assert_eq!(
         terminal.take_output(usize::MAX).expect("movement output"),
-        b"\x1b7\x1b[1;2H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=64,h=64,c=1,r=1,C=1,z=-1\x1b\\\x1b8"
+        b"\x1b7\x1b[1;2H\x1b_Ga=p,q=1,i=1,p=1,x=0,y=0,w=64,h=64,c=1,r=1,C=1,z=-1\x1b\\\x1b8\x1b[5n"
     );
 }
 
@@ -361,19 +361,18 @@ fn committed_reference_scene_has_exact_initial_reconnect_and_cleanup_frames() {
     assert_eq!(initial.resources()[0].byte_len(), 16 * 8 * 4);
     let transfer = expected_transfer();
     let placements = [
-        b"\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=4,y=2,w=7,h=4,X=3,Y=2,c=2,r=1,C=1,z=-2\x1b\\".as_slice(),
-        b"\x1b[2;3H\x1b_Ga=p,i=1,p=2,x=4,y=2,w=7,h=4,X=3,Y=2,c=2,r=1,C=1,z=-1\x1b\\".as_slice(),
+        b"\x1b[1;1H\x1b_Ga=p,q=1,i=1,p=1,x=4,y=2,w=7,h=4,X=3,Y=2,c=2,r=1,C=1,z=-2\x1b\\".as_slice(),
+        b"\x1b[2;3H\x1b_Ga=p,q=1,i=1,p=2,x=4,y=2,w=7,h=4,X=3,Y=2,c=2,r=1,C=1,z=-1\x1b\\".as_slice(),
     ];
     terminal
         .write_committed_graphics_frame(b"cells", Some(&initial), 8, &AtomicBool::new(false))
         .expect("initial graphics frame");
     let initial_output = terminal.take_output(usize::MAX).expect("initial output");
-    assert!(initial_output.ends_with(b"cells"));
-    let initial_frames = apc_frames(&initial_output[..initial_output.len() - 5]);
-    assert_eq!(initial_frames.len(), 3);
-    assert_eq!(initial_frames[0], transfer.as_slice());
-    assert_eq!(initial_frames[1], placements[0]);
-    assert_eq!(initial_frames[2], placements[1]);
+    assert_eq!(
+        initial_output,
+        [transfer.as_slice(), b"cells\x1b7", placements[0], placements[1], b"\x1b8\x1b[5n"]
+            .concat()
+    );
     assert_eq!(terminal.graphics.resource_count(), 1);
     assert_eq!(terminal.graphics.residency_count(), 1);
     assert_eq!(terminal.graphics.placement_count(), 2);
@@ -387,15 +386,17 @@ fn committed_reference_scene_has_exact_initial_reconnect_and_cleanup_frames() {
         .write_committed_graphics_frame(b"cells", Some(&reconnect), 8, &AtomicBool::new(false))
         .expect("reconnect graphics frame");
     let reconnect_output = terminal.take_output(usize::MAX).expect("reconnect output");
-    assert!(reconnect_output.ends_with(b"cells"));
-    let reconnect_frames = apc_frames(&reconnect_output[..reconnect_output.len() - 5]);
-    assert_eq!(reconnect_frames.len(), 6);
-    assert_eq!(reconnect_frames[0], b"\x1b_Ga=d,i=1,p=1,d=i\x1b\\");
-    assert_eq!(reconnect_frames[1], b"\x1b_Ga=d,i=1,p=2,d=i\x1b\\");
-    assert_eq!(reconnect_frames[2], b"\x1b_Ga=d,i=1,d=I\x1b\\");
-    assert_eq!(reconnect_frames[3], transfer.as_slice());
-    assert_eq!(reconnect_frames[4], placements[0]);
-    assert_eq!(reconnect_frames[5], placements[1]);
+    let stale = [
+        b"\x1b_Ga=d,i=1,p=1,d=i\x1b\\".as_slice(),
+        b"\x1b_Ga=d,i=1,p=2,d=i\x1b\\",
+        b"\x1b_Ga=d,i=1,d=I\x1b\\",
+    ]
+    .concat();
+    assert_eq!(
+        reconnect_output,
+        [&stale, transfer.as_slice(), b"cells\x1b7", placements[0], placements[1], b"\x1b8\x1b[5n"]
+            .concat()
+    );
     assert_eq!(terminal.graphics.residency_count(), 1);
     assert_eq!(terminal.graphics.placement_count(), 2);
 
@@ -439,14 +440,18 @@ fn committed_below_text_threshold_z_values_emit_safe_ordered_bytes() {
         .expect("initial graphics frame");
     let output = terminal.take_output(usize::MAX).expect("initial output");
     let transfer = expected_transfer();
-    assert!(output.ends_with(b"cells"));
     assert_eq!(
-        apc_frames(&output[..output.len() - 5]),
-        vec![
+        output,
+        [
             transfer.as_slice(),
-            b"\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=4,y=2,w=7,h=4,X=3,Y=2,c=2,r=1,C=1,z=-2\x1b\\".as_slice(),
-            b"\x1b[2;3H\x1b_Ga=p,i=1,p=2,x=4,y=2,w=7,h=4,X=3,Y=2,c=2,r=1,C=1,z=-1\x1b\\".as_slice(),
+            b"cells\x1b7",
+            b"\x1b[1;1H\x1b_Ga=p,q=1,i=1,p=1,x=4,y=2,w=7,h=4,X=3,Y=2,c=2,r=1,C=1,z=-2\x1b\\"
+                .as_slice(),
+            b"\x1b[2;3H\x1b_Ga=p,q=1,i=1,p=2,x=4,y=2,w=7,h=4,X=3,Y=2,c=2,r=1,C=1,z=-1\x1b\\"
+                .as_slice(),
+            b"\x1b8\x1b[5n",
         ]
+        .concat()
     );
 }
 
@@ -475,7 +480,7 @@ fn resize_invalidates_cell_cache_before_replaying_same_graphics_frame() {
         .write_committed_graphics_frame(b"cells", Some(&resized), 8, &AtomicBool::new(false))
         .expect("resized graphics frame");
     let output = terminal.take_output(usize::MAX).expect("resized output");
-    assert!(output.ends_with(b"cells"));
+    assert!(output.windows(5).any(|window| window == b"cells"));
     assert!(output.windows(4).any(|window| window == b"a=d,"));
     assert!(output.windows(4).any(|window| window == b"a=t,"));
     assert_eq!(terminal.graphics.resource_count(), 1);
@@ -501,7 +506,7 @@ fn committed_graphics_scroll_uses_translated_origin_once_and_retires_exactly() {
         .expect("nested graphics frame");
     let initial = terminal.take_output(usize::MAX).expect("initial output");
     assert!(initial.ends_with(
-        b"\x1b7\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=48,y=32,w=16,h=32,c=1,r=1,C=1,z=-1\x1b\\\x1b8"
+        b"\x1b7\x1b[1;1H\x1b_Ga=p,q=1,i=1,p=1,x=48,y=32,w=16,h=32,c=1,r=1,C=1,z=-1\x1b\\\x1b8\x1b[5n"
     ));
 
     let moved = committed_graphics_fixture_at(
@@ -514,7 +519,7 @@ fn committed_graphics_scroll_uses_translated_origin_once_and_retires_exactly() {
         .expect("moved graphics frame");
     assert_eq!(
         terminal.take_output(usize::MAX).expect("movement output"),
-        b"\x1b_Ga=d,i=1,p=1,d=i\x1b\\\x1b7\x1b[1;2H\x1b_Ga=p,i=1,p=2,x=0,y=0,w=64,h=64,c=1,r=1,C=1,z=-1\x1b\\\x1b8"
+        b"\x1b7\x1b[1;2H\x1b_Ga=p,q=1,i=1,p=2,x=0,y=0,w=64,h=64,c=1,r=1,C=1,z=-1\x1b\\\x1b8\x1b[5n\x1b_Ga=d,i=1,p=1,d=i\x1b\\"
     );
 
     let retired = committed_graphics_fixture_at(0, sytui_engine::PaintRect::new(8, 0, 8, 16), None);

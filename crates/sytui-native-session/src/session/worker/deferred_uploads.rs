@@ -85,7 +85,7 @@ impl DeferredUploads {
 enum Step {
     /// The session is gone or the frame cannot ever be sent: the follow-up ends.
     End,
-    /// The host has not drained the previous frame: look again a frame later.
+    /// The host has not drained the previous frame, or uploads are held: look again later.
     Wait,
     /// A transient condition wrote nothing: try again a frame later, bounded.
     Retry,
@@ -144,7 +144,8 @@ fn follow_up_frame(
         if guard.output_desynchronized || guard.disposed {
             return Step::End;
         }
-        if !guard.output.is_empty() {
+        // A held terminal admits no upload, so a frame now would only look like no progress.
+        if !guard.output.is_empty() || runtime.terminal.graphics_uploads_held() {
             return Step::Wait;
         }
         guard.maximum_output

@@ -12,8 +12,8 @@ impl KittyFrameBridge {
         &mut self,
         desired: &BTreeMap<(u64, u64), &KittyFrameResource>,
         kept_images: &BTreeSet<(u64, u64)>,
-        envelope: &mut KittyFrameEnvelope,
-    ) -> Result<(), KittyFramePlanError> {
+        deletes: &mut Vec<crate::KittyCommand>,
+    ) -> Result<Vec<crate::KittyCommand>, KittyFramePlanError> {
         let stale = self
             .resource_keys
             .keys()
@@ -26,7 +26,7 @@ impl KittyFrameBridge {
             let Some(old_resource) = self.resource_keys.get(&key).copied() else { continue };
             let old_identity = resource_identity(old_resource);
             for id in placement_ids_by_resource.get(&old_identity).into_iter().flatten().copied() {
-                self.delete_current(id, envelope)?;
+                self.delete_current(id, deletes)?;
             }
             if !kept_images.contains(&old_identity) {
                 retired_resources.push(old_resource);
@@ -40,8 +40,7 @@ impl KittyFrameBridge {
             }
             self.resource_ids.remove(&key.0);
         }
-        self.retire_resource_images_grouped(&retired_resources, envelope)?;
-        Ok(())
+        self.retire_resource_images_grouped(&retired_resources)
     }
 
     pub(super) fn upsert_placement(
@@ -51,7 +50,7 @@ impl KittyFrameBridge {
         result: KittyCropResult,
         z_index: i32,
         allow_in_place_update: bool,
-        envelope: &mut KittyFrameEnvelope,
+        deletes: &mut Vec<crate::KittyCommand>,
     ) -> Result<crate::TerminalPlacement, KittyFramePlanError> {
         let geometry = TerminalPlacementGeometry::new(
             result.footprint.x,
@@ -92,7 +91,7 @@ impl KittyFrameBridge {
             }
             // A virtualized list may recycle a placement id for another image, so the old
             // terminal placement is retired before the id is bound again.
-            self.delete_current(placement.id, envelope)?;
+            self.delete_current(placement.id, deletes)?;
         }
         let token = self
             .placements
@@ -119,7 +118,7 @@ impl KittyFrameBridge {
     pub(super) fn rebind_placements(
         &mut self,
         desired: &BTreeMap<u64, (KittyFramePlacement, TerminalImageResidency, KittyCropResult)>,
-        envelope: &mut KittyFrameEnvelope,
+        deletes: &mut Vec<crate::KittyCommand>,
     ) -> Result<(), KittyFramePlanError> {
         let shows = |tokens: &BTreeMap<u64, crate::TerminalPlacement>, id: &u64| {
             let token = tokens.get(id)?;
@@ -157,7 +156,7 @@ impl KittyFrameBridge {
         }
         for (to, token, geometry) in taken {
             // What the target id still holds is a placement of another image nobody took.
-            self.delete_current(to, envelope)?;
+            self.delete_current(to, deletes)?;
             self.placement_tokens.insert(to, token);
             if let Some(geometry) = geometry {
                 self.placement_geometry.insert(to, geometry);
@@ -202,7 +201,7 @@ impl KittyFrameBridge {
     pub(super) fn delete_current(
         &mut self,
         id: u64,
-        envelope: &mut KittyFrameEnvelope,
+        deletes: &mut Vec<crate::KittyCommand>,
     ) -> Result<(), KittyFramePlanError> {
         let Some(token) = self.placement_tokens.remove(&id) else {
             self.placement_geometry.remove(&id);
@@ -212,11 +211,7 @@ impl KittyFrameBridge {
         let plan = KittyDeletePlan::for_placement(token).map_err(|error| {
             KittyFramePlanError::new(KittyFramePlanErrorKind::Geometry, error.to_string())
         })?;
-        for command in plan.commands() {
-            envelope.push_command(command).map_err(|error| {
-                KittyFramePlanError::new(KittyFramePlanErrorKind::Geometry, error.to_string())
-            })?;
-        }
+        deletes.extend(plan.commands().cloned());
         self.placements.delete(token).map_err(|error| {
             KittyFramePlanError::new(KittyFramePlanErrorKind::Geometry, error.to_string())
         })?;
@@ -266,11 +261,13 @@ impl KittyFrameBridge {
         Ok(())
     }
 
-    pub(super) fn retire_resource_images_grouped(
+    /// Forget the images of `resources` now and return the commands that free them, for the caller
+    /// to send after the frame's placements: Kitty before 0.38.1 frees every unplaced image on any
+    /// `d=I`. Building them here matters: the residency is gone once a newer generation is staged.
+    fn retire_resource_images_grouped(
         &mut self,
         resources: &[GraphicsResourceKey],
-        envelope: &mut KittyFrameEnvelope,
-    ) -> Result<(), KittyFramePlanError> {
+    ) -> Result<Vec<crate::KittyCommand>, KittyFramePlanError> {
         let resource_ids =
             resources.iter().map(|resource| resource_identity(*resource)).collect::<BTreeSet<_>>();
         let images = self
@@ -278,10 +275,11 @@ impl KittyFrameBridge {
             .residencies()
             .filter(|image| resource_ids.contains(&resource_identity(image.resource())))
             .collect::<Vec<_>>();
+        let mut frees = Vec::new();
         for image in images {
-            self.retire_image(image, envelope)?;
+            frees.extend(self.forget_image(image)?);
         }
-        Ok(())
+        Ok(frees)
     }
 
     /// Free one image on the terminal and forget it.
@@ -290,14 +288,18 @@ impl KittyFrameBridge {
         image: TerminalImageResidency,
         envelope: &mut KittyFrameEnvelope,
     ) -> Result<(), KittyFramePlanError> {
+        push_frees(&self.forget_image(image)?, envelope)
+    }
+
+    /// Forget one image and return the commands that free it on the terminal.
+    fn forget_image(
+        &mut self,
+        image: TerminalImageResidency,
+    ) -> Result<Vec<crate::KittyCommand>, KittyFramePlanError> {
         let plan = KittyDeletePlan::for_image(image, []).map_err(|error| {
             KittyFramePlanError::new(KittyFramePlanErrorKind::Geometry, error.to_string())
         })?;
-        for command in plan.commands() {
-            envelope.push_command(command).map_err(|error| {
-                KittyFramePlanError::new(KittyFramePlanErrorKind::Geometry, error.to_string())
-            })?;
-        }
+        let frees = plan.commands().cloned().collect::<Vec<_>>();
         let lost = if image.is_lost() {
             image
         } else {
@@ -313,6 +315,19 @@ impl KittyFrameBridge {
             reason = "best-effort cleanup; the entry may already be gone and no caller can act on a failure"
         )]
         let _ = self.images.remove(lost);
-        Ok(())
+        Ok(frees)
     }
+}
+
+/// Append image frees to a frame.
+pub(in super::super) fn push_frees(
+    frees: &[crate::KittyCommand],
+    envelope: &mut KittyFrameEnvelope,
+) -> Result<(), KittyFramePlanError> {
+    for command in frees {
+        envelope.push_command(command).map_err(|error| {
+            KittyFramePlanError::new(KittyFramePlanErrorKind::Geometry, error.to_string())
+        })?;
+    }
+    Ok(())
 }

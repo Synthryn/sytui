@@ -5,10 +5,21 @@ use super::model::{
     InputStringKind, Key, KeyEvent, RELEASED_ESCAPE_STRING_GATE_MS, TerminalInputEvent,
 };
 use super::parsing::{
-    InputParser, PasteRecovery, ProvisionalString, ReleasedEscape, TimeoutRecovery,
+    InputParser, LateGraphicsTail, PasteRecovery, ProvisionalString, ReleasedEscape,
+    TimeoutRecovery,
 };
 use super::{PASTE_END_BYTES, completes_escape_sequence, is_prefix};
 use sytui_protocol::{KeyPhase, Modifiers};
+
+/// More than a terminal writes in one graphics answer.
+const MAX_LATE_GRAPHICS_BYTES: usize = 256;
+/// How long the rest of an answer is waited for, so a cut one never eats typing for good.
+const LATE_GRAPHICS_MS: u64 = 10_000;
+
+/// Whether a string body names an image, as every graphics answer does and typing does not.
+fn is_graphics_answer(body: &[u8]) -> bool {
+    body.starts_with(b"Gi=") || body.starts_with(b"GI=")
+}
 
 impl InputParser {
     pub(super) fn start_sequence(&mut self, state: InputParserState, timestamp: u64) {
@@ -129,6 +140,7 @@ impl InputParser {
         self.utf8_bytes.clear();
         self.utf8_expected = 0;
         self.provisional = None;
+        self.terminator_owed = false;
     }
 
     pub(super) fn released_escape_here(&self) -> Option<ReleasedEscape> {
@@ -163,9 +175,11 @@ impl InputParser {
         if !complete {
             let string_ends_at = escape_at
                 .saturating_add(self.limits.sequence_timeout_ms.min(CONTROL_STRING_TIMEOUT_MS));
-            if !gate_open
+            // No one types this, so a late graphics answer needs no gate.
+            let answer = bytes.strip_prefix(b"_").is_some_and(is_graphics_answer);
+            if !(gate_open || answer)
                 || !matches!(bytes.first(), Some(b'_' | b'P' | b']'))
-                || at_ms >= string_ends_at
+                || (at_ms >= string_ends_at && !answer)
                 || self.paste_recovery.is_some()
                 || self.timeout_recovery.is_some()
             {
@@ -220,7 +234,9 @@ impl InputParser {
             }
             return;
         }
-        if let Some(held) = self.provisional.take() {
+        if let Some(held) = self.provisional.take()
+            && !is_graphics_answer(&self.string_bytes)
+        {
             self.reread_provisional(held, timestamp, events);
             return;
         }
@@ -247,7 +263,21 @@ impl InputParser {
             "discard the stale sequence and retry the input",
         );
         let paste = matches!(self.state, InputParserState::Paste | InputParserState::PasteDiscard);
+        // A cut answer may have got no further than `G`.
+        let late_graphics = (self.sequence_kind == Some(InputStringKind::Apc)
+            && (is_graphics_answer(&self.string_bytes)
+                || (self.string_bytes.starts_with(b"G")
+                    && b"Gi=".starts_with(&self.string_bytes))))
+        .then(|| LateGraphicsTail {
+            remaining: MAX_LATE_GRAPHICS_BYTES,
+            expires_at: timestamp.saturating_add(LATE_GRAPHICS_MS),
+            after_escape: matches!(
+                self.state,
+                InputParserState::StringEscape | InputParserState::DiscardEscape
+            ),
+        });
         self.abort_pending();
+        self.late_graphics = late_graphics;
         if paste {
             self.paste_recovery = Some(PasteRecovery {
                 remaining_bytes: self.limits.max_paste_bytes.saturating_add(PASTE_END_BYTES.len()),
@@ -262,6 +292,33 @@ impl InputParser {
                 x10_remaining_bytes: 0,
             });
         }
+    }
+
+    /// Drop what is left of a graphics answer that outlived its string deadline. It ends at its
+    /// terminator, at a control byte, which is input again, or after `MAX_LATE_GRAPHICS_BYTES`.
+    pub(super) fn consume_late_graphics_byte(&mut self, byte: u8, timestamp: u64) -> bool {
+        let Some(mut tail) = self.late_graphics.take() else { return false };
+        if timestamp >= tail.expires_at {
+            return false;
+        }
+        if tail.after_escape {
+            return byte == b'\\';
+        }
+        match byte {
+            0x07 => return true,
+            0x1b => {
+                self.sequence_start_offset = Some(self.current_byte_offset);
+                self.start_sequence(InputParserState::Escape, timestamp);
+                self.terminator_owed = true;
+                return true;
+            }
+            0x20..=0x7e => {}
+            _ => return false,
+        }
+        tail.remaining -= 1;
+        self.quarantined_bytes = self.quarantined_bytes.saturating_add(1);
+        self.late_graphics = (tail.remaining > 0).then_some(tail);
+        true
     }
 
     pub(super) fn consume_timeout_recovery(&mut self, byte: u8) -> bool {
@@ -334,9 +391,11 @@ impl InputParser {
         let (kind, started_at, bytes) =
             (self.sequence_kind, self.sequence_started_at, self.sequence_bytes);
         let provisional = self.provisional.take();
+        let body = core::mem::take(&mut self.string_bytes);
         self.abort_pending_with_recovery(at_ms);
         if let Some(state) = string_tail {
             self.state = state;
+            self.string_bytes = body;
             self.sequence_kind = kind;
             self.sequence_started_at = started_at;
             self.sequence_bytes = bytes;

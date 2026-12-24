@@ -161,10 +161,10 @@ pub use key::{
     KeyParseError, MAX_INPUT_BUFFER_BYTES, TerminalInputEvent, parse_key,
 };
 pub use kitty_command::{
-    KITTY_APC_PREFIX, KITTY_APC_TERMINATOR, KittyAction, KittyCommand, KittyCommandError,
-    KittyCursorMovement, KittyDeleteTarget, KittyField, KittyFormat, KittyQuiet, KittyReplyPolicy,
-    KittyTransmission, MAX_KITTY_COMMAND_FIELDS, MAX_KITTY_CONTROL_BYTES, MAX_KITTY_ENVELOPE_BYTES,
-    MAX_KITTY_FIELD_BYTES, MAX_KITTY_PAYLOAD_BYTES,
+    KITTY_APC_PREFIX, KITTY_APC_TERMINATOR, KITTY_SIGN_OF_LIFE_QUERY, KittyAction, KittyCommand,
+    KittyCommandError, KittyCursorMovement, KittyDeleteTarget, KittyField, KittyFormat, KittyQuiet,
+    KittyReplyPolicy, KittyTransmission, MAX_KITTY_COMMAND_FIELDS, MAX_KITTY_CONTROL_BYTES,
+    MAX_KITTY_ENVELOPE_BYTES, MAX_KITTY_FIELD_BYTES, MAX_KITTY_PAYLOAD_BYTES,
 };
 pub use kitty_frame::{KittyFrameEnvelope, SYNCHRONIZED_OUTPUT_END, SYNCHRONIZED_OUTPUT_START};
 pub use kitty_frame_plan::{

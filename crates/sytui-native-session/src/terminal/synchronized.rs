@@ -86,7 +86,7 @@ impl NativeTerminal {
         }
     }
 
-    fn prove_synchronized_output(&mut self, generation: ProbeGeneration) {
+    pub(super) fn prove_synchronized_output(&mut self, generation: ProbeGeneration) {
         self.sync_proof = Some(generation);
         match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => {

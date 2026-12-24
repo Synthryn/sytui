@@ -109,7 +109,7 @@ impl KittyFrameEnvelope {
     }
 
     /// Prepend already framed graphics while preserving transfer boundaries.
-    pub(crate) fn prepend_graphics(&mut self, bytes: impl AsRef<[u8]>) {
+    pub fn prepend_graphics(&mut self, bytes: impl AsRef<[u8]>) {
         let bytes = bytes.as_ref();
         if bytes.is_empty() {
             return;

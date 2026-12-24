@@ -26,6 +26,7 @@ mod budget;
 mod supported;
 mod tint;
 mod uploads;
+use supported::push_frees;
 
 pub use uploads::KittyPreparedUploads;
 #[cfg(test)]
@@ -57,6 +58,7 @@ pub struct KittyFrameBridge {
     pub(in crate::kitty::placement::frame_plan) resource_budget: budget::KittyResourceBudget,
     placement_mode: KittyPlacementMode,
     tmux_passthrough: bool,
+    virtual_placements_on_upload: bool,
     /// Cells of the frame being prepared, for the placeholder cells drawn over them.
     pub(super) placeholder_backdrop: Option<Arc<crate::KittyPlaceholderBackdrop>>,
     /// Text cells written again over the colour of the image under them, by row and column.
@@ -122,6 +124,7 @@ impl KittyFrameBridge {
             resource_budget: budget::KittyResourceBudget::default(),
             placement_mode: KittyPlacementMode::Direct,
             tmux_passthrough: false,
+            virtual_placements_on_upload: false,
             placeholder_backdrop: None,
             placeholder_tints: BTreeMap::new(),
             image_color_space: crate::KittyImageColorSpace::Srgb,
@@ -160,6 +163,15 @@ impl KittyFrameBridge {
     ) -> Self {
         self.placement_mode = mode;
         self.tmux_passthrough = behind_tmux;
+        self
+    }
+
+    /// Give every uploaded image a virtual placement (`a=p,U=1`). Kitty before 0.38.1 frees an
+    /// image without any placement on the next image free. Only for a terminal that reads `U`:
+    /// others would draw the image at the cursor.
+    #[must_use]
+    pub const fn with_virtual_placements_on_upload(mut self, enabled: bool) -> Self {
+        self.virtual_placements_on_upload = enabled;
         self
     }
 
@@ -403,7 +415,11 @@ impl KittyFrameBridge {
         let mut candidate = self.clone();
         let cells_changed = candidate.last_cell_bytes.as_deref() != Some(cell_bytes);
         let mut envelope = candidate.envelope(Vec::new());
-        candidate.retire_missing_resources(&BTreeMap::new(), &BTreeSet::new(), &mut envelope)?;
+        let mut deletes = Vec::new();
+        let retired =
+            candidate.retire_missing_resources(&BTreeMap::new(), &BTreeSet::new(), &mut deletes)?;
+        push_frees(&deletes, &mut envelope)?;
+        push_frees(&retired, &mut envelope)?;
         candidate.cleanup_all_images(&mut envelope)?;
         envelope.push_cells_after_graphics(candidate.untint());
         if cells_changed {
@@ -660,6 +676,7 @@ impl KittyFrameBridge {
             resource_budget: self.resource_budget.cleared(),
             placement_mode: self.placement_mode,
             tmux_passthrough: self.tmux_passthrough,
+            virtual_placements_on_upload: self.virtual_placements_on_upload,
             placeholder_backdrop: self.placeholder_backdrop.clone(),
             placeholder_tints: BTreeMap::new(),
             image_color_space: self.image_color_space,
