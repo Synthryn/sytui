@@ -466,8 +466,7 @@ async function main() {
     ...runCampaign({
       artifact,
       baseline: options.baseline,
-      encode: (batch) =>
-        encodeSliceMutationBatch({ revision: SLICE_PROTOCOL_REVISION, ...batch }),
+      encode: (batch) => encodeSliceMutationBatch({ revision: SLICE_PROTOCOL_REVISION, ...batch }),
       options,
     }),
   };
