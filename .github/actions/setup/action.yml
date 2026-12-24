@@ -11,6 +11,9 @@ inputs:
   gnu-closure:
     description: On Linux, extract the pinned manylinux producer closure that native builds require
     default: "true"
+  cache:
+    description: Restore and save the pnpm store cache. Release and nightly jobs turn it off so nothing a branch wrote can reach a published package.
+    default: "true"
   install-args:
     description: Extra pnpm install arguments
     default: ""
@@ -26,7 +29,8 @@ runs:
       run: |
         corepack enable
         echo "PNPM_STORE=$(pnpm store path)" >> "$GITHUB_ENV"
-    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    - if: inputs.cache == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ env.PNPM_STORE }}
         key: pnpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}

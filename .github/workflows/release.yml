@@ -51,6 +51,8 @@ jobs:
         env:
           TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
       - uses: ./.github/actions/setup
+        with:
+          cache: "false"
       - name: Build
         env:
           SOURCE_DATE_EPOCH: "0"
@@ -77,6 +79,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
+          cache: "false"
           rust: "false"
           gnu-closure: "false"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
