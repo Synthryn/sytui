@@ -15,6 +15,7 @@ use crate::{
 use crate::{StyleResolutionContext, StyleUnitAxis};
 
 use super::LayoutMappingError;
+use super::model::KnownAxes;
 
 /// Fixed-point scale of decoded components (five decimals, like the lowered encoding).
 const SCALE: i128 = 100_000;
@@ -50,6 +51,9 @@ pub(super) enum Resolved {
     Percent(u32),
     /// Signed whole cells.
     Cells(i64),
+    /// A percentage inside `calc()`, `min()` or `max()` whose basis is known only after the solve.
+    /// It counts as `auto`, as no bound, or as zero, whichever the property takes.
+    Unknown,
 }
 
 /// Whether `text` is in the lowered length encoding rather than an authored token.
@@ -162,50 +166,37 @@ impl Basis {
     pub(super) fn new(
         context: &StyleResolutionContext,
         axis: StyleUnitAxis,
-        containing_available: bool,
+        containing_available: KnownAxes,
     ) -> Self {
         let metric = context
             .pixel_metrics
             .map_or_else(|| axis.fallback_pixel_metric(), |metrics| axis.pixel_metric(metrics));
         Self {
             metric: i128::from(metric.max(1)),
-            percent_of: containing_available.then(|| i128::from(axis.select(context.containing))),
+            percent_of: containing_available
+                .on(axis)
+                .then(|| i128::from(axis.select(context.containing))),
             columns: i128::from(context.viewport.columns),
             rows: i128::from(context.viewport.rows),
         }
     }
 }
 
-fn evaluate(expr: &Expr, basis: &Basis) -> Result<i128, LayoutMappingError> {
-    Ok(match expr {
+/// `None` where the value needs a percentage basis that is not known yet. `min()` and `max()` go by
+/// the parts that are known, so `min(100%, 40rem)` still bounds a box at 40rem.
+fn evaluate(expr: &Expr, basis: &Basis) -> Option<i128> {
+    match expr {
         Expr::Sum([px, percent, vw, vh, em, ch]) => {
             let mut total = (px + em * 16) / basis.metric + ch;
             total += vw * basis.columns / 100 + vh * basis.rows / 100;
             if *percent != 0 {
-                let of = basis.percent_of.ok_or_else(|| {
-                    LayoutMappingError::invalid("containing content-box context is unavailable")
-                })?;
-                total += percent * of / 100;
+                total += percent * basis.percent_of? / 100;
             }
-            total
+            Some(total)
         }
-        Expr::Min(parts) => {
-            let mut best: Option<i128> = None;
-            for part in parts {
-                let value = evaluate(part, basis)?;
-                best = Some(best.map_or(value, |current| current.min(value)));
-            }
-            best.unwrap_or(0)
-        }
-        Expr::Max(parts) => {
-            let mut best: Option<i128> = None;
-            for part in parts {
-                let value = evaluate(part, basis)?;
-                best = Some(best.map_or(value, |current| current.max(value)));
-            }
-            best.unwrap_or(0)
-        }
-    })
+        Expr::Min(parts) => parts.iter().filter_map(|part| evaluate(part, basis)).min(),
+        Expr::Max(parts) => parts.iter().filter_map(|part| evaluate(part, basis)).max(),
+    }
 }
 
 /// Resolve a fixed-point cell value with the layout length resolution.
@@ -219,20 +210,21 @@ pub(super) fn quantize(scaled: i128) -> i64 {
 }
 
 /// Resolve one decoded length for a property on `axis`.
-pub(super) fn resolve(parsed: &Parsed, basis: &Basis) -> Result<Resolved, LayoutMappingError> {
+pub(super) fn resolve(parsed: &Parsed, basis: &Basis) -> Resolved {
     match parsed {
-        Parsed::Auto => Ok(Resolved::Auto),
+        Parsed::Auto => Resolved::Auto,
         Parsed::MinContent | Parsed::MaxContent | Parsed::FitContent | Parsed::None => {
-            Ok(Resolved::Content)
+            Resolved::Content
         }
-        Parsed::Full => Ok(Resolved::Percent(10_000)),
+        Parsed::Full => Resolved::Percent(10_000),
         Parsed::Expr(Expr::Sum([px, percent, vw, vh, em, ch]))
             if *percent != 0 && *px == 0 && *vw == 0 && *vh == 0 && *em == 0 && *ch == 0 =>
         {
             let basis_points = (percent + 500) / 1000;
-            Ok(Resolved::Percent(u32::try_from(basis_points.max(0)).unwrap_or(u32::MAX)))
+            Resolved::Percent(u32::try_from(basis_points.max(0)).unwrap_or(u32::MAX))
         }
-        Parsed::Expr(expr) => Ok(Resolved::Cells(quantize(evaluate(expr, basis)?))),
+        Parsed::Expr(expr) => evaluate(expr, basis)
+            .map_or(Resolved::Unknown, |cells| Resolved::Cells(quantize(cells))),
     }
 }
 
@@ -243,7 +235,7 @@ pub(super) fn cells_of(resolved: Resolved, basis: &Basis) -> Option<i64> {
         Resolved::Percent(points) => {
             basis.percent_of.map(|of| quantize(i128::from(points) * of * SCALE / 10_000))
         }
-        Resolved::Auto | Resolved::Content => None,
+        Resolved::Auto | Resolved::Content | Resolved::Unknown => None,
     }
 }
 
@@ -430,7 +422,7 @@ mod tests {
 
     fn cells(text: &str, metric: i128) -> Resolved {
         let basis = Basis { metric, percent_of: Some(40), columns: 80, rows: 24 };
-        resolve(&parse(text).expect("lowered length"), &basis).expect("resolves")
+        resolve(&parse(text).expect("lowered length"), &basis)
     }
 
     #[test]

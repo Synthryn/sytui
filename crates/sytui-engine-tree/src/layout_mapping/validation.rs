@@ -13,7 +13,7 @@ use crate::{
 };
 
 use super::lowered::{self, Basis, Resolved};
-use super::model::LayoutMapper;
+use super::model::{KnownAxes, LayoutMapper};
 use super::{LayoutMappingError, LayoutMappingErrorKind};
 
 /// One margin side: signed cells, or `auto`.
@@ -30,7 +30,7 @@ impl LayoutMapper {
         key: &str,
         main_axis: bool,
         context: &StyleResolutionContext,
-        containing_available: bool,
+        containing_available: KnownAxes,
         axis: StyleUnitAxis,
     ) -> Result<LayoutLength, LayoutMappingError> {
         match value {
@@ -43,7 +43,9 @@ impl LayoutMapper {
                 if lowered::is_lowered(value) {
                     let resolved = Self::lowered(value, key, context, axis, containing_available)?;
                     return match resolved {
-                        Resolved::Auto | Resolved::Content => Ok(LayoutLength::auto()),
+                        Resolved::Auto | Resolved::Content | Resolved::Unknown => {
+                            Ok(LayoutLength::auto())
+                        }
                         Resolved::Percent(points) if points <= 100_000 => {
                             Ok(LayoutLength::percent(points))
                         }
@@ -119,24 +121,24 @@ impl LayoutMapper {
         key: &str,
         context: &StyleResolutionContext,
         axis: StyleUnitAxis,
-        containing_available: bool,
+        containing_available: KnownAxes,
     ) -> Result<Resolved, LayoutMappingError> {
         let parsed = lowered::parse(value).ok_or_else(|| {
             LayoutMappingError::invalid(format!(
                 "style {key:?} has an unsupported length {value:?}"
             ))
         })?;
-        lowered::resolve(&parsed, &Basis::new(context, axis, containing_available))
-            .map_err(|error| LayoutMappingError::invalid(format!("style {key:?}: {error}")))
+        Ok(lowered::resolve(&parsed, &Basis::new(context, axis, containing_available)))
     }
 
-    /// Whole cells of a lowered or authored length on `axis`; `None` for `auto` and sizing keywords.
+    /// Whole cells of a lowered or authored length on `axis`; `None` for `auto` and sizing keywords,
+    /// zero where a percentage has no basis yet.
     fn signed_cells(
         value: &PropertyValue,
         key: &str,
         context: &StyleResolutionContext,
         axis: StyleUnitAxis,
-        containing_available: bool,
+        containing_available: KnownAxes,
     ) -> Result<Option<i64>, LayoutMappingError> {
         let cells = match value {
             PropertyValue::Integer(value) => Some(*value),
@@ -146,17 +148,10 @@ impl LayoutMapper {
                 match resolved {
                     Resolved::Auto | Resolved::Content => None,
                     Resolved::Cells(cells) => Some(cells),
-                    Resolved::Percent(_) => Some(
-                        lowered::cells_of(
-                            resolved,
-                            &Basis::new(context, axis, containing_available),
-                        )
-                        .ok_or_else(|| {
-                            LayoutMappingError::invalid(format!(
-                                "style {key:?} containing content-box context is unavailable"
-                            ))
-                        })?,
-                    ),
+                    Resolved::Percent(_) | Resolved::Unknown => {
+                        let basis = Basis::new(context, axis, containing_available);
+                        Some(lowered::cells_of(resolved, &basis).unwrap_or(0))
+                    }
                 }
             }
             PropertyValue::Text(text) if text.as_str() == "auto" => None,
@@ -176,7 +171,7 @@ impl LayoutMapper {
         key: &str,
         context: &StyleResolutionContext,
         axis: StyleUnitAxis,
-        containing_available: bool,
+        containing_available: KnownAxes,
     ) -> Result<u32, LayoutMappingError> {
         if let PropertyValue::Integer(_) = value {
             return self.dimension(value, key);
@@ -185,8 +180,9 @@ impl LayoutMapper {
             .ok_or_else(|| {
                 LayoutMappingError::invalid(format!("style {key:?} expects a non-negative length"))
             })?;
-        let cells = u32::try_from(cells).map_err(|_| {
-            LayoutMappingError::invalid(format!("style {key:?} expects a non-negative length"))
+        // CSS clamps a computed length to the range the property accepts.
+        let cells = u32::try_from(cells.max(0)).map_err(|_| {
+            LayoutMappingError::limit(format!("style {key:?} length is out of range"))
         })?;
         self.bound_dimension(cells, key)
     }
@@ -198,7 +194,7 @@ impl LayoutMapper {
         key: &str,
         context: &StyleResolutionContext,
         axis: StyleUnitAxis,
-        containing_available: bool,
+        containing_available: KnownAxes,
     ) -> Result<Option<u32>, LayoutMappingError> {
         if let PropertyValue::Integer(_) = value {
             return self.dimension(value, key).map(Some);
@@ -220,19 +216,21 @@ impl LayoutMapper {
         key: &str,
         context: &StyleResolutionContext,
         axis: StyleUnitAxis,
-        containing_available: bool,
+        containing_available: KnownAxes,
     ) -> Result<(Option<u32>, Option<u32>), LayoutMappingError> {
         if let PropertyValue::Text(text) = value
             && lowered::is_lowered(text.as_str())
-            && let Resolved::Percent(points) =
-                Self::lowered(text.as_str(), key, context, axis, containing_available)?
         {
-            if points > 100_000 {
-                return Err(LayoutMappingError::limit(format!(
-                    "style {key:?} percentage exceeds 100000 basis points"
-                )));
+            match Self::lowered(text.as_str(), key, context, axis, containing_available)? {
+                Resolved::Percent(points) if points <= 100_000 => return Ok((None, Some(points))),
+                Resolved::Percent(_) => {
+                    return Err(LayoutMappingError::limit(format!(
+                        "style {key:?} percentage exceeds 100000 basis points"
+                    )));
+                }
+                Resolved::Unknown => return Ok((None, None)),
+                Resolved::Auto | Resolved::Content | Resolved::Cells(_) => {}
             }
-            return Ok((None, Some(points)));
         }
         self.optional_cells(value, key, context, axis, containing_available)
             .map(|cells| (cells, None))
@@ -244,7 +242,7 @@ impl LayoutMapper {
         key: &str,
         context: &StyleResolutionContext,
         axis: StyleUnitAxis,
-        containing_available: bool,
+        containing_available: KnownAxes,
     ) -> Result<MarginSide, LayoutMappingError> {
         match Self::signed_cells(value, key, context, axis, containing_available)? {
             None => Ok(MarginSide::Auto),
@@ -264,7 +262,7 @@ impl LayoutMapper {
         key: &str,
         context: &StyleResolutionContext,
         axis: StyleUnitAxis,
-        containing_available: bool,
+        containing_available: KnownAxes,
     ) -> Result<LayoutInset, LayoutMappingError> {
         match value {
             PropertyValue::Integer(value) if *value < 0 => {
@@ -282,7 +280,9 @@ impl LayoutMapper {
                 }
                 if lowered::is_lowered(value) {
                     return match Self::lowered(value, key, context, axis, containing_available)? {
-                        Resolved::Auto | Resolved::Content => Ok(LayoutInset::Auto),
+                        Resolved::Auto | Resolved::Content | Resolved::Unknown => {
+                            Ok(LayoutInset::Auto)
+                        }
                         Resolved::Percent(points) if points <= 100_000 => {
                             Ok(LayoutInset::Percent(points))
                         }
@@ -373,7 +373,7 @@ impl LayoutMapper {
         value: &PropertyValue,
         key: &str,
         context: &StyleResolutionContext,
-        containing_available: bool,
+        containing_available: KnownAxes,
         axis: StyleUnitAxis,
     ) -> Result<LayoutLength, LayoutMappingError> {
         let length = self.length(value, key, true, context, containing_available, axis)?;
@@ -390,11 +390,11 @@ impl LayoutMapper {
         value: &str,
         key: &str,
         context: &StyleResolutionContext,
-        containing_available: bool,
+        containing_available: KnownAxes,
         axis: StyleUnitAxis,
     ) -> Result<LayoutLength, LayoutMappingError> {
         let length = parse_retained_style_length(value, key, 0)?;
-        if !containing_available && style_length_requires_containing(&length) {
+        if !containing_available.on(axis) && style_length_requires_containing(&length) {
             return Err(LayoutMappingError::invalid(format!(
                 "style {key:?} containing content-box context is unavailable"
             )));
@@ -716,7 +716,7 @@ impl From<LayoutMappingError> for LayoutError {
 pub(crate) struct PaintLengths {
     mapper: LayoutMapper,
     context: StyleResolutionContext,
-    containing_available: bool,
+    containing_available: KnownAxes,
     /// Border widths are logical pixels (a pixel witness exists) rather than cells.
     border_in_pixels: bool,
 }
@@ -733,7 +733,9 @@ impl PaintLengths {
         let mut context =
             StyleResolutionContext::with_sizes(containing.unwrap_or_default(), viewport);
         context.pixel_metrics = mapper.pixel_metrics;
-        Self { mapper, context, containing_available: containing.is_some(), border_in_pixels }
+        let containing_available =
+            if containing.is_some() { KnownAxes::BOTH } else { KnownAxes::default() };
+        Self { mapper, context, containing_available, border_in_pixels }
     }
 
     /// Non-negative whole cells of a padding or border width on `axis`.

@@ -377,11 +377,12 @@ fn intrinsic_parent_content_box_is_not_reduced_by_padding() {
         .layout_request(LayoutViewport { columns: 40, rows: 8 })
         .expect("intrinsic parent content box resolves");
     assert_eq!(request.root.children[0].children[0].intrinsic.unwrap().width, 5);
-    assert_eq!(request.root.children[0].children[0].children[0].width, LayoutLength::fixed(5));
+    // The parent has no width of its own, so it fills the 40 columns less its padding.
+    assert_eq!(request.root.children[0].children[0].children[0].width, LayoutLength::fixed(36));
 }
 
 #[test]
-fn unresolved_auto_parent_does_not_inherit_parent_content_for_minmax() {
+fn an_auto_parent_gives_minmax_the_width_it_fills() {
     let root = handle(1);
     let parent = handle(2);
     let child = handle(3);
@@ -410,10 +411,10 @@ fn unresolved_auto_parent_does_not_inherit_parent_content_for_minmax() {
         ]))
         .expect("unresolved auto parent styles apply");
 
-    let error = engine
+    let request = engine
         .layout_request(LayoutViewport { columns: 40, rows: 8 })
-        .expect_err("missing auto parent context must fail closed");
-    assert_eq!(error.kind(), LayoutErrorKind::InvalidInput);
+        .expect("a percentage never stops the frame");
+    assert_eq!(request.root.children[0].children[0].children[0].width, LayoutLength::fixed(10));
 }
 
 #[test]

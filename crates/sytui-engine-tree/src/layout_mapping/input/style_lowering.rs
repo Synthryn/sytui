@@ -1,7 +1,7 @@
 //! Lowers a node's style map into layout properties, one key group at a time.
 
 use super::{
-    Arc, BTreeMap, LayoutAlign, LayoutAxis, LayoutInset, LayoutLength, LayoutMapper,
+    Arc, BTreeMap, KnownAxes, LayoutAlign, LayoutAxis, LayoutInset, LayoutLength, LayoutMapper,
     LayoutMappingError, LayoutNode, LayoutOverflow, LayoutPositionInsets, LayoutText,
     LayoutTextPolicy, PropertyValue, STYLE_ALIGN, STYLE_ALIGN_CONTENT, STYLE_ALIGN_ITEMS,
     STYLE_ALIGN_SELF, STYLE_BORDER_BOTTOM_WIDTH, STYLE_BORDER_BOTTOM_WIDTH_CLASS,
@@ -26,7 +26,7 @@ use super::{
 pub(super) struct StyleLowering<'a> {
     context: &'a StyleResolutionContext,
     parent_axis: LayoutAxis,
-    containing_available: bool,
+    containing_available: KnownAxes,
     inset: Option<LayoutInset>,
     inset_inline: Option<LayoutInset>,
     inset_block: Option<LayoutInset>,
@@ -53,7 +53,7 @@ impl<'a> StyleLowering<'a> {
     pub(super) fn new(
         context: &'a StyleResolutionContext,
         parent_axis: LayoutAxis,
-        containing_available: bool,
+        containing_available: KnownAxes,
     ) -> Self {
         Self {
             context,
@@ -518,15 +518,12 @@ impl LayoutMapper {
             size: self.layout_size(styles),
             measure: None,
         });
-        if let (Some(minimum), Some(maximum)) = (node.min_width, node.max_width)
-            && minimum > maximum
-        {
-            return Err(LayoutMappingError::invalid("minimum width cannot exceed maximum width"));
+        // CSS 2.2, 10.4: a minimum above the maximum wins.
+        if let (Some(minimum), Some(maximum)) = (node.min_width, node.max_width) {
+            node.max_width = Some(maximum.max(minimum));
         }
-        if let (Some(minimum), Some(maximum)) = (node.min_height, node.max_height)
-            && minimum > maximum
-        {
-            return Err(LayoutMappingError::invalid("minimum height cannot exceed maximum height"));
+        if let (Some(minimum), Some(maximum)) = (node.min_height, node.max_height) {
+            node.max_height = Some(maximum.max(minimum));
         }
         Ok(())
     }
