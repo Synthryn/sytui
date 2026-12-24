@@ -11,7 +11,8 @@
 //!   -o target/unicode-cache/LineBreakTest-17.0.0.txt
 //! ```
 //!
-//! With a cold cache and no network the corpus test says so and checks nothing.
+//! With a cold cache and no network the corpus test says so and checks nothing, except when
+//! `CI` is set, where it fails.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -40,12 +41,16 @@ fn full_unicode_17_line_break_corpus_matches_the_adapter() {
     let cache = cache_dir();
     match load_corpus(&cache) {
         Ok(corpus) => assert_line_break_fixture(&corpus, CORPUS_VECTORS),
-        Err(CorpusError::Unavailable(reason)) => report(&format!(
-            "SKIPPED full line-break corpus: {reason}. Populate the cache with the command in \
-             the module doc of crates/sytui-engine-text/src/line_layout/conformance.rs \
-             (target file {})",
-            cache.join(CORPUS_FILE).display()
-        )),
+        Err(CorpusError::Unavailable(reason)) => {
+            let notice = format!(
+                "SKIPPED full line-break corpus: {reason}. Populate the cache with the command in \
+                 the module doc of crates/sytui-engine-text/src/line_layout/conformance.rs \
+                 (target file {})",
+                cache.join(CORPUS_FILE).display()
+            );
+            assert!(!crate::config::running_in_ci(), "{notice}");
+            report(&notice);
+        }
         Err(CorpusError::Changed(reason)) => panic!("{reason}"),
     }
 }

@@ -13,7 +13,11 @@ pnpm run check:rust            # fmt, Clippy, Rust tests, locked metadata
 ```
 
 `node scripts/check/check-tiers.mjs <tier> --list` prints a tier's steps; CI runs the tier that
-matches the branch. The medium tier also needs `cargo-deny` and `cargo-machete`.
+matches the branch.
+
+The medium tier also needs `cargo-deny` 0.21.0 and `cargo-machete` 0.9.1, and the heavy tier
+`cargo-audit` 0.23.0 (`cargo install <name> --locked --version <version>`). A tier stops before
+its first step when one is missing.
 
 `pnpm run check` takes `--keep-going`, `--only REGEX`, `--skip REGEX`, `--list` and `--jobs N`.
 

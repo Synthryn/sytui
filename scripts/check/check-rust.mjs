@@ -144,17 +144,7 @@ function runBoundedTests(run, environment, shard) {
   for (const [label, select] of selections) {
     if ((pinned.has(label) ? 0 : spread++) % shard.count !== shard.index) continue;
     const result = run(
-      [
-        "test",
-        "--workspace",
-        "--all-features",
-        "--locked",
-        ...select,
-        // The terminal crate's child PTY tests need a real terminal; the PTY suites cover them.
-        "--",
-        "--skip",
-        "child_pty::",
-      ],
+      ["test", "--workspace", "--all-features", "--locked", ...select],
       environment,
       { timeout: TEST_BINARY_TIMEOUT_MS, killSignal: "SIGKILL" },
     );

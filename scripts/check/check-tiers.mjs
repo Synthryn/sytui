@@ -17,6 +17,8 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
 const pnpm = (...args) => ["pnpm", "run", ...args];
 const step = (id, argv, extra = {}) => ({ id, argv, ...extra });
+// The versions CI installs (.github/workflows/ci.yml).
+const cargoTool = (name, version) => ({ tool: { name, version } });
 
 export const TIER_NAMES = Object.freeze(["light", "medium", "heavy"]);
 
@@ -63,8 +65,8 @@ const OWN_STEPS = {
   medium: [
     step("knip", pnpm("knip")),
     step("lint-tests", pnpm("lint:tests")),
-    step("cargo-deny", pnpm("check:deny")),
-    step("cargo-machete", pnpm("check:machete")),
+    step("cargo-deny", pnpm("check:deny"), cargoTool("cargo-deny", "0.21.0")),
+    step("cargo-machete", pnpm("check:machete"), cargoTool("cargo-machete", "0.9.1")),
     step("native-authoring-data", pnpm("native:authoring-data:check")),
     step("tailwind-order", pnpm("tailwind:property-order:check")),
     step("tailwind-order-validate", pnpm("tailwind:property-order:validate")),
@@ -74,6 +76,7 @@ const OWN_STEPS = {
     step("spec-hashes", pnpm("spec:hashes")),
     step("build", pnpm("build")),
     step("rust-tests", ["node", "scripts/check/check-rust.mjs", "--tests"]),
+    step("unit-slow", pnpm("test:release:slow")),
     step("unit-tests", pnpm("test:prepared:unit")),
     step("pack", pnpm("pack")),
     step("pty", pnpm("test:prepared:pty")),
@@ -128,7 +131,7 @@ const OWN_STEPS = {
     }),
     step("docs-build", pnpm("docs:build")),
     step("audit-npm", pnpm("audit:npm")),
-    step("audit-cargo", pnpm("audit:cargo")),
+    step("audit-cargo", pnpm("audit:cargo"), cargoTool("cargo-audit", "0.23.0")),
   ],
 };
 
@@ -166,7 +169,7 @@ export const SHARDS = Object.freeze({
     ],
   },
   rust: { steps: ["rust-tests"] },
-  unit: { needs: ["build"], steps: ["unit-tests"] },
+  unit: { needs: ["build"], steps: ["unit-slow", "unit-tests"] },
   pty: { steps: ["build", "pack", "pty", "unicode-contract"] },
   artifact: { steps: ["native-artifact", "package-closure"] },
   "runtime-node": runtimeShard("node"),
@@ -213,6 +216,9 @@ export function shardSteps(tier, shard) {
     );
 }
 
+const cargoHas = ({ name }) =>
+  spawnSync("cargo", [name.slice("cargo-".length), "--version"], { stdio: "ignore" }).status === 0;
+
 export function runTier(
   tier,
   {
@@ -223,10 +229,22 @@ export function runTier(
     keepGoing = false,
     log = console.log,
     now = performance.now.bind(performance),
+    installed = cargoHas,
   } = {},
 ) {
   const results = [];
-  for (const entry of shardSteps(tier, shard)) {
+  const steps = shardSteps(tier, shard);
+  // A missing tool would otherwise fail its step only after the builds ahead of it.
+  const missing = steps.flatMap(({ tool }) => (tool && !installed(tool) ? [tool] : []));
+  if (missing.length > 0) {
+    for (const { name, version } of missing) {
+      log(
+        `check:${tier} needs ${name} ${version}: cargo install ${name} --locked --version ${version}`,
+      );
+    }
+    return { status: 1, results };
+  }
+  for (const entry of steps) {
     const [command, ...args] = entry.argv;
     const started = now();
     const result = spawn(command, args, {

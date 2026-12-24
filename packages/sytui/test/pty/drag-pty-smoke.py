@@ -530,6 +530,8 @@ def test_width(node, program, columns, consumer=None):
             pointer_step(master, "press:first", 0, first, "M")
             pointer_step(master, "move:first", 32, {"column": first["column"], "row": first["row"] + 1}, "M")
             wait_event(master, child, screen, output, trace_path, start, "drag-start")
+            # Without this the "Cancelled" of the keyboard drag above satisfies the wait below.
+            wait_screen(master, child, screen, output, "Dragging beta")
             pointer_step(master, "move:outside", 32, {"column": 1, "row": 1}, "M")
             pointer_step(master, "release:outside", 0, {"column": 1, "row": 1}, "m")
             ended = wait_event(master, child, screen, output, trace_path, start, "drag-end")

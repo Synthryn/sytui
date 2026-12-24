@@ -12,7 +12,6 @@ const MARKER_PREFIX = "\u001b]9;sytui-cursor-probe:";
 const MARKER_SUFFIX = "\u0007";
 const DEVICE_ATTRIBUTES_REPLY = "\u001b[?62;22c";
 const ESCAPE = "\u001b";
-const HELD_REPLY_MS = 700;
 const CHILD = fileURLToPath(new URL("./cursor-probe-pty-child.mjs", import.meta.url));
 
 const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
@@ -140,6 +139,8 @@ for (const { route, environment } of [
   test(`a ${route} route never receives the cursor challenge`, testOptions, async () => {
     const run = await runChild({ answer: "tracked", environment });
     assert.equal(run.probes.length, 0, run.summary());
+    // A child that died early would have sent no challenge either.
+    assert.ok(run.markerNames().includes("closed"), run.summary());
   });
 }
 
@@ -147,7 +148,7 @@ for (const { route, environment } of [
  * Run the child in a PTY that tracks the cursor through DECSC, DECRC and CUP. `answer` picks its
  * replies: `tracked` answers `CSI 6n` with that position, `tracked-da1` also answers DA1,
  * `tracked-late` reports after 400 ms, `ignores-cup` reports home, `silent` stays quiet, and
- * `held` answers CPR and DA1 only after HELD_REPLY_MS.
+ * `held` answers CPR and DA1 only once the first frame is on screen.
  */
 async function runChild({ answer, authority = "configured", environment = {}, resize = false }) {
   assert.ok(nodePty, "node-pty is required");
@@ -213,14 +214,19 @@ async function runChild({ answer, authority = "configured", environment = {}, re
   let scanned = 0;
   let markerScan = 0;
 
-  // `held`: every reply is written only after HELD_REPLY_MS, so the first frame cannot have
-  // waited for one.
+  // `held`: replies wait for the first frame. An app that waits for a reply never paints and the
+  // test times out, whatever the machine's speed.
+  const held = [];
   const holdReply = (reply) => {
-    setTimeout(() => {
+    held.push(reply);
+    if (run.headerAt !== null) releaseReplies();
+  };
+  const releaseReplies = () => {
+    for (const reply of held.splice(0)) {
       run.firstReplyAt ??= performance.now();
       run.firstReplyOffset ??= run.output.length;
       terminal.write(reply);
-    }, HELD_REPLY_MS);
+    }
   };
   const consume = () => {
     const pattern = new RegExp(
@@ -283,6 +289,7 @@ async function runChild({ answer, authority = "configured", environment = {}, re
         run.headerAt = performance.now();
       }
       consume();
+      if (run.headerAt !== null) releaseReplies();
       scanMarkers();
       if (run.markers.some((marker) => marker.name === "closed")) {
         terminal.kill();

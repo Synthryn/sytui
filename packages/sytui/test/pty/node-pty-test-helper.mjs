@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { chmod, cp } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { createConnection } from "node:net";
@@ -30,6 +31,10 @@ export function loadNodePty() {
  * running them.
  */
 export async function ptySupport(canonicalNode) {
+  // Without the build every test of a suite fails on its own, each for the same reason.
+  if (!existsSync(new URL("../../dist/index.js", import.meta.url))) {
+    throw new Error("run the build first: pnpm --filter=@synthryn/sytui run build");
+  }
   const nodePty = canonicalNode ? await loadGuardedNodePty() : null;
   if (nodePty !== null) return { nodePty, skip: false };
   const reason = canonicalNode ? "node-pty is unavailable" : "requires the supported Node 22 line";

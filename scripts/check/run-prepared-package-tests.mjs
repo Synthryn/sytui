@@ -86,7 +86,9 @@ const invokedPath =
   process.argv[1] === undefined ? undefined : pathToFileURL(resolve(process.argv[1])).href;
 if (invokedPath === import.meta.url) {
   try {
-    const rootScript = /^--root(?:=(test:ci-unit|test:ci-pty))?$/u.exec(process.argv[2] ?? "");
+    const rootScript = /^--root(?:=(test:ci-unit:packages|test:ci-pty))?$/u.exec(
+      process.argv[2] ?? "",
+    );
     if (process.argv.length === 3 && rootScript !== null) {
       runRootTests(rootScript[1]);
     } else if (process.argv.length === 2) {

@@ -798,6 +798,8 @@ function runWithNodePty(module, scenario, abort) {
     let resumeAltBaseline = 0;
     let resumeFrameBaseline = 0;
     let resumeSent = false;
+    let stopSent = false;
+    let teardownBaseline = 0;
     const screen = createTerminalModel(80, 24);
     let finished = false;
     const settle = once((result) => {
@@ -808,6 +810,14 @@ function runWithNodePty(module, scenario, abort) {
       finished = true;
       terminal.kill();
     });
+    // "ok" from stopApp only says the signal was sent. A SIGCONT discards a SIGTSTP that is still
+    // pending (POSIX 2.4.1), so also wait until the app has handed the terminal back.
+    const resumeWhenHandedBack = () => {
+      if (finished || phase !== "suspended" || !stopSent || resumeSent) return;
+      if (countOccurrences(output, ALT_SCREEN_TEARDOWN) === teardownBaseline) return;
+      resumeSent = true;
+      void terminal.continueApp();
+    };
     terminal.onData((chunk) => {
       output += chunk;
       screen.replay(chunk);
@@ -824,11 +834,11 @@ function runWithNodePty(module, scenario, abort) {
           resumeAltBaseline = countOccurrences(output, ALT_SCREEN_SETUP);
           resumeFrameBaseline = countOccurrences(output, FRAME_END);
           phase = "suspended";
+          teardownBaseline = countOccurrences(output, ALT_SCREEN_TEARDOWN);
           void (async () => {
             await terminal.stopApp();
-            if (phase !== "suspended") return;
-            resumeSent = true;
-            await terminal.continueApp();
+            stopSent = true;
+            resumeWhenHandedBack();
           })();
         } else {
           phase = "second-resize";
@@ -839,6 +849,7 @@ function runWithNodePty(module, scenario, abort) {
         phase = "exit";
         writeScenarioInput(terminal, scenario);
       }
+      resumeWhenHandedBack();
       if (
         scenario.mode === "job-control" &&
         phase === "suspended" &&

@@ -7,7 +7,6 @@ import * as lineBreakTableTests from "../spec/generate-linebreak-tables.test.mjs
 void lineBreakTableTests;
 
 const TEST_WORKSPACE = ["test", "--workspace", "--all-features", "--locked"];
-const SKIP = ["--", "--skip", "child_pty::"];
 
 const METADATA = {
   packages: [
@@ -68,9 +67,9 @@ void test("runs the locked Rust gate without shell quoting on Windows and POSIX"
         ],
         [command, ["test", "--workspace", "--all-features", "--locked", "--no-run"]],
         [command, ["metadata", "--no-deps", "--format-version", "1", "--locked"]],
-        [command, [...TEST_WORKSPACE, "--lib", ...SKIP]],
-        [command, [...TEST_WORKSPACE, "--doc", ...SKIP]],
-        [command, [...TEST_WORKSPACE, "--test", "contract", ...SKIP]],
+        [command, [...TEST_WORKSPACE, "--lib"]],
+        [command, [...TEST_WORKSPACE, "--doc"]],
+        [command, [...TEST_WORKSPACE, "--test", "contract"]],
         [command, ["metadata", "--no-deps", "--format-version", "1", "--locked"]],
       ],
     );
@@ -226,7 +225,7 @@ void test("scope selects the static checks or the test checks", () => {
 const selected = (shard) => {
   const calls = [];
   assert.equal(runRustChecks({ scope: "run", shard, spawn: fakeCargo(calls) }), 0);
-  return calls.slice(1).map(({ args }) => args.slice(4, -3).join(" "));
+  return calls.slice(1).map(({ args }) => args.slice(4).join(" "));
 };
 void test("a shard runs every Nth test binary and together the shards run them all", () => {
   assert.deepEqual(selected(parseShard("1/2")), ["--lib", "--test contract"]);

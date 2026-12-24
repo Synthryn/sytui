@@ -23,7 +23,7 @@ const job = (name) =>
   ci.match(new RegExp(`^  ${name}:\\n([\\s\\S]*?)(?=^  [a-z][a-z-]*:|(?![\\s\\S]))`, "mu"))?.[1];
 const tierOf = (id) => tierSteps("heavy").find((entry) => entry.id === id)?.tier;
 
-const quiet = { log: () => {}, now: () => 0 };
+const quiet = { log: () => {}, now: () => 0, installed: () => true };
 
 void test("the npm scripts run the tier runner", () => {
   for (const tier of TIER_NAMES) {
@@ -139,6 +139,55 @@ void test("an unknown shard or argument runs nothing", () => {
     );
     assert.equal(run.status, 2, args.join(" "));
     assert.equal(run.stdout, "");
+  }
+});
+
+void test("the medium tier runs each script test once", () => {
+  const files = (script) =>
+    manifest.scripts[script].split(" && ").flatMap((command) => {
+      const nested = /^pnpm run (\S+)$/u.exec(command)?.[1];
+      if (nested !== undefined) return files(nested);
+      return command.match(/\S+\.test\.mjs/gu) ?? [];
+    });
+  const run = tierSteps("medium").flatMap(({ argv: [command, ...args] }) => {
+    if (command !== "pnpm" || args[0] !== "run") return [];
+    const prepared = /--root=(\S+)$/u.exec(manifest.scripts[args[1]])?.[1];
+    return files(prepared ?? args[1]);
+  });
+  const scripted = new Set([...files("test:release"), ...files("test:release:slow")]);
+  assert.ok(files("test:release:slow").length > 0);
+  for (const file of scripted) {
+    assert.equal(run.filter((entry) => entry === file).length, 1, file);
+  }
+});
+
+void test("a missing cargo tool stops the tier before its first step", () => {
+  const { calls, spawn } = fakeSpawn(-1);
+  const lines = [];
+  const { status } = runTier("medium", {
+    ...quiet,
+    spawn,
+    log: (line) => lines.push(line),
+    installed: ({ name }) => name !== "cargo-deny",
+  });
+  assert.equal(status, 1);
+  assert.equal(calls.length, 0);
+  assert.match(lines.join("\n"), /cargo install cargo-deny --locked --version/u);
+  // A shard without the step does not need the tool.
+  assert.equal(
+    runTier("medium", { ...quiet, spawn, shard: "rust", installed: () => false }).status,
+    0,
+  );
+});
+
+void test("the tool versions are the ones CI installs", () => {
+  for (const { tool } of tierSteps("heavy")) {
+    if (!tool) continue;
+    const variable = `${tool.name.slice("cargo-".length).toUpperCase()}_VERSION: ${tool.version}`;
+    assert.ok(
+      ci.includes(variable) || ci.includes(`${tool.name} --locked --version ${tool.version}`),
+      tool.name,
+    );
   }
 });
 

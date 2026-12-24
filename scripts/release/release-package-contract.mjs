@@ -25,13 +25,18 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   "toolchain:gnu": "node scripts/build/fetch-gnu-toolchain.mjs",
   "build:typescript": "node scripts/build/build-typescript-packages.mjs",
   typecheck: "tsc -p tsconfig.json --noEmit && tsc -p showcase/tsconfig.json --noEmit",
-  test: "pnpm run test:release && pnpm --filter=@synthryn/sytui --filter=sytui-showcase run --if-present test",
+  test: "pnpm run test:release && pnpm run test:release:slow && pnpm --filter=@synthryn/sytui --filter=sytui-showcase run --if-present test",
   "test:prepared": "node scripts/check/run-prepared-package-tests.mjs --root",
   "test:ci-unit":
-    "pnpm run test:release && pnpm --filter=sytui-showcase run build && pnpm --filter=@synthryn/sytui --filter=sytui-showcase run --if-present test:unit",
+    "pnpm run test:release && pnpm run test:release:slow && pnpm run test:ci-unit:packages",
+  "test:ci-unit:packages":
+    "pnpm --filter=sytui-showcase run build && pnpm --filter=@synthryn/sytui --filter=sytui-showcase run --if-present test:unit",
+  "test:release:slow":
+    "node --test scripts/check/prepared-output.test.mjs scripts/release/local-package-bundle.test.mjs",
   "test:ci-pty":
     "pnpm --filter=sytui-showcase run build && pnpm --filter=@synthryn/sytui --filter=sytui-showcase run --if-present test:pty",
-  "test:prepared:unit": "node scripts/check/run-prepared-package-tests.mjs --root=test:ci-unit",
+  "test:prepared:unit":
+    "node scripts/check/run-prepared-package-tests.mjs --root=test:ci-unit:packages",
   "test:prepared:pty": "node scripts/check/run-prepared-package-tests.mjs --root=test:ci-pty",
   "native:authoring-data:check": "node scripts/spec/generate-native-authoring-data.mjs --check",
   "tailwind:property-order:check":
@@ -40,7 +45,7 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   "tailwind:support:check": "tsx scripts/build/generate-tailwind-support.mjs --check",
   "docs:examples:check": "node scripts/check/docs-examples.mjs",
   "test:release":
-    "node --test scripts/version.test.mjs scripts/check/check-graph.test.mjs scripts/check/check-parallel.test.mjs scripts/check/check-scheduler.test.mjs scripts/check/docs-examples.test.mjs scripts/docs/build.test.mjs scripts/docs/components.test.mjs scripts/bench/run.test.mjs scripts/bench/completion.test.mjs scripts/bench/check-budgets.test.mjs scripts/bench/pty-latency/stats.test.mjs scripts/check/check-tiers.test.mjs scripts/release/npm-stage.test.mjs scripts/release/release-check.test.mjs scripts/release/release-check-source.test.mjs scripts/release/release-contract.test.mjs scripts/build/build-requirements.test.mjs scripts/build/fetch-gnu-toolchain.test.mjs scripts/build/tailwind-property-order.test.mjs scripts/build/generate-tailwind-support.test.mjs scripts/release/release-native-aggregate.test.mjs scripts/release/release-toolchain.test.mjs scripts/check/prepared-output.test.mjs scripts/release/packaged-closure.test.mjs scripts/release/clean-consumer.test.mjs scripts/build/clean.test.mjs scripts/release/local-package-bundle.test.mjs scripts/build/checkout-bootstrap.test.mjs scripts/check/check-rust.test.mjs scripts/check/lint-tests.test.mjs scripts/spec/spec-hashes.test.mjs scripts/lib/canonical-json.test.mjs",
+    "node --test scripts/version.test.mjs scripts/check/check-graph.test.mjs scripts/check/check-parallel.test.mjs scripts/check/check-scheduler.test.mjs scripts/check/docs-examples.test.mjs scripts/docs/build.test.mjs scripts/docs/components.test.mjs scripts/bench/run.test.mjs scripts/bench/completion.test.mjs scripts/bench/check-budgets.test.mjs scripts/bench/pty-latency/stats.test.mjs scripts/check/check-tiers.test.mjs scripts/release/npm-stage.test.mjs scripts/release/release-check.test.mjs scripts/release/release-check-source.test.mjs scripts/release/release-contract.test.mjs scripts/build/build-requirements.test.mjs scripts/build/fetch-gnu-toolchain.test.mjs scripts/build/tailwind-property-order.test.mjs scripts/build/generate-tailwind-support.test.mjs scripts/release/release-native-aggregate.test.mjs scripts/release/release-toolchain.test.mjs scripts/release/packaged-closure.test.mjs scripts/release/clean-consumer.test.mjs scripts/build/clean.test.mjs scripts/build/checkout-bootstrap.test.mjs scripts/check/check-rust.test.mjs scripts/check/lint-tests.test.mjs scripts/spec/spec-hashes.test.mjs scripts/lib/canonical-json.test.mjs",
   lint: "oxlint --type-aware --deny-warnings .",
   "lint:tests": "node scripts/check/lint-tests.mjs",
   "check:rust-lines":
