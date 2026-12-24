@@ -68,5 +68,4 @@ covers faster tiers and focused commands.
   rejects them), and no skipped tests. A Rust lint that must stay quiet takes
   `#[expect(lint, reason = "...")]`.
 - Update the docs when public behavior changes.
-- Follow the [Code of Conduct](CODE_OF_CONDUCT.md). Report vulnerabilities as described in
-  [SECURITY.md](SECURITY.md), not in a public issue.
+- Report vulnerabilities as described in [SECURITY.md](SECURITY.md), not in a public issue.
