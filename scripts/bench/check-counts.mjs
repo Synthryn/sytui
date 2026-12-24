@@ -23,7 +23,12 @@ export const SCENARIOS = [
   "keyrepeat-text-field",
   "list-10k",
   "feed-10k",
+  "feed-100k",
+  "store-60hz",
+  "transition",
 ];
+// These draw on timers, so how many frames they take varies; only what React did is fixed.
+const TIMED = new Set(["store-60hz", "transition"]);
 const KEYS = 10;
 const FRAMES = 200;
 // Terminal output is split by read timing, which moves the byte total a little between runs.
@@ -85,9 +90,12 @@ async function scenarioCounts(name) {
       env: { NODE_ENV: "development" },
     });
     if (report.failures.length > 0) throw new Error(`${name}: ${report.failures.join("; ")}`);
+    const counts = profileCounts(readFileSync(profile, "utf8"));
+    const { reactCommits, rendered, ops } = counts;
     return {
-      ...profileCounts(readFileSync(profile, "utf8")),
-      outputBytes: report.bytes,
+      ...(TIMED.has(name)
+        ? { reactCommits, rendered, ops }
+        : { ...counts, outputBytes: report.bytes }),
       keysAnswered: report.keysAnswered,
       exitCode: report.exit.code,
     };

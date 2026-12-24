@@ -141,7 +141,7 @@
       "encodedBytes": 124177,
       "reactCommits": 11,
       "rendered": 14,
-      "outputBytes": 1146,
+      "outputBytes": 1140,
       "keysAnswered": 10,
       "exitCode": 0
     },
@@ -163,7 +163,7 @@
       "encodedBytes": 246642,
       "reactCommits": 16,
       "rendered": 964,
-      "outputBytes": 19247,
+      "outputBytes": 19239,
       "keysAnswered": 10,
       "exitCode": 0
     },
@@ -186,6 +186,31 @@
       "reactCommits": 11,
       "rendered": 69,
       "outputBytes": 138740,
+      "keysAnswered": 10,
+      "exitCode": 0
+    },
+    "feed-100k": {
+      "frames": 22,
+      "ops": 340,
+      "nodes": 181,
+      "encodedBytes": 40794,
+      "reactCommits": 11,
+      "rendered": 69,
+      "outputBytes": 138698,
+      "keysAnswered": 10,
+      "exitCode": 0
+    },
+    "store-60hz": {
+      "reactCommits": 61,
+      "rendered": 163,
+      "ops": 165,
+      "keysAnswered": 10,
+      "exitCode": 0
+    },
+    "transition": {
+      "reactCommits": 11,
+      "rendered": 14,
+      "ops": 25,
       "keysAnswered": 10,
       "exitCode": 0
     }

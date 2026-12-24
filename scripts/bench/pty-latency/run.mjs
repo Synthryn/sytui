@@ -37,6 +37,17 @@ const clickAt = (column, row) => `\x1b[<0;${column};${row}M\x1b[<0;${column};${r
 // its first graphics command.
 const SHOWCASE_READY = `SyTUI showcase|${ESC}_G`;
 
+// Sidebar rows of seven pages, each with a tag only that page's demo source shows.
+const BURST_PAGES = [
+  [8, "<Link"],
+  [9, "<MenuTrigger"],
+  [10, "<ToggleButton"],
+  [11, "<Toolbar"],
+  [14, "<Checkbox"],
+  [15, "<GridList"],
+  [16, "<ListBox "],
+];
+
 // The command-graphics transmissions and placements that put a picture on screen (not the probe queries).
 const PICTURE = new RegExp(`${ESC}_G[^;${ESC}]*a=[Tp]`, "u");
 
@@ -103,6 +114,14 @@ const SCENARIOS = {
     },
   },
   // Two Tabs move focus from the search field into the sidebar.
+  // Seven page clicks in one second: how long until the screen settles, and how many of the pages
+  // it drew on the way. No budget yet.
+  "showcase-page-burst": {
+    command: ["showcase/dist/main.js"],
+    ready: SHOWCASE_READY,
+    pages: BURST_PAGES,
+    key: (index) => clickAt(5, BURST_PAGES[index][0]),
+  },
   "showcase-arrow": {
     command: ["showcase/dist/main.js"],
     ready: SHOWCASE_READY,
@@ -160,6 +179,22 @@ const SCENARIOS = {
     command: ["scripts/bench/pty-latency/fixtures/feed-10k.mjs"],
     ready: "msg 9999",
     key: (index) => `\x1b[<${index % 40 < 20 ? 64 : 65};60;20M`.repeat(12),
+  },
+  "feed-100k": {
+    command: ["scripts/bench/pty-latency/fixtures/feed-10k.mjs"],
+    ready: "msg 99999",
+    env: { SYTUI_BENCH_ITEMS: "100000" },
+    key: (index) => `\x1b[<${index % 40 < 20 ? 64 : 65};60;20M`.repeat(12),
+  },
+  "store-60hz": {
+    command: ["scripts/bench/pty-latency/fixtures/store-60hz.mjs"],
+    ready: "store: ready",
+    key: () => "j",
+  },
+  transition: {
+    command: ["scripts/bench/pty-latency/fixtures/transition.mjs"],
+    ready: "transition: ",
+    key: () => "j",
   },
   "document-5000": {
     command: ["scripts/bench/pty-latency/fixtures/document-5000.mjs"],
@@ -278,18 +313,43 @@ function buildSteps(scenario, keys, idleSeconds) {
     },
     ...(idleSeconds > 0 ? [{ at: 0, idle: idleSeconds }] : []),
     ...(scenario.animate === undefined ? [] : [{ at: 0, hold: scenario.animate }]),
-    ...Array.from({ length: scenario.animate === undefined ? keys : 0 }, (_, index) => ({
-      at: 0.05,
-      output: true,
-      quiet: KEY_QUIET_S,
-      wait: 3,
-      send: (at) => scenario.key(index, at),
-    })),
+    ...(scenario.pages === undefined
+      ? Array.from({ length: scenario.animate === undefined ? keys : 0 }, (_, index) => ({
+          at: 0.05,
+          output: true,
+          quiet: KEY_QUIET_S,
+          wait: 3,
+          send: (at) => scenario.key(index, at),
+        }))
+      : scenario.pages.map((_, index) => ({
+          at: index === 0 ? 0.05 : 1 / scenario.pages.length,
+          send: (at) => scenario.key(index, at),
+        }))),
     { at: 0.05, quiet: 0.5, wait: 5, signal: "SIGINT" },
   ];
 }
 
-async function runSteps({ terminal, steps, silent, geometry, readyMarker, replyDelayMs }) {
+/** Add the tag of every page now on screen to `drawn`. */
+function notePages(screen, cols, pages, drawn) {
+  if (pages === undefined) return;
+  const text = screen.lines(0, cols).join("\n");
+  for (const [, tag] of pages) if (text.includes(tag)) drawn.add(tag);
+}
+
+/** Resolve once `done` holds, or after `timeoutMs`. */
+function waitFor(done, timeoutMs) {
+  const deadline = performance.now() + timeoutMs;
+  return new Promise((resolve) => {
+    const poll = setInterval(() => {
+      if (!done() && performance.now() < deadline) return;
+      clearInterval(poll);
+      resolve();
+    }, 10);
+  });
+}
+
+async function runSteps({ terminal, steps, silent, geometry, readyMarker, pages, replyDelayMs }) {
+  const drawn = new Set();
   const nodePtyChunks = [];
   const screen = createScreen(geometry.cols, geometry.rows);
   const found = new Map();
@@ -310,12 +370,14 @@ async function runSteps({ terminal, steps, silent, geometry, readyMarker, replyD
   let lastOutput = 0;
   let exit = null;
   let signalled = false;
+  let signalledAt = Infinity;
   let early = null;
   let pictured = false;
   let readyChunk = -1;
   const readyPattern = new RegExp(readyMarker, "u");
   terminal.onData((data) => {
     screen.feed(data, () => {});
+    notePages(screen, geometry.cols, pages, drawn);
     pictured ||= PICTURE.test(seen.slice(-64) + data);
     // A focused text caret blinks on its own twice a second; that is not an answer to input.
     if (CARET_BLINK_EDGE.test(data)) return;
@@ -384,20 +446,14 @@ async function runSteps({ terminal, steps, silent, geometry, readyMarker, replyD
       processSamples.end = record(sampleProcess(terminal.pid));
       early = exit;
       signalled = true;
+      signalledAt = lastStep;
       terminal.kill(step.signal);
     } else if (step.send !== undefined) {
       sends.push(lastStep);
       terminal.write(step.send(at));
     }
   }
-  const deadline = now() + 5000;
-  await new Promise((resolve) => {
-    const poll = setInterval(() => {
-      if (exit === null && now() < deadline) return;
-      clearInterval(poll);
-      resolve();
-    }, 10);
-  });
+  await waitFor(() => exit !== null, 5000);
   const stopped = exit;
   if (stopped === null) terminal.kill("SIGKILL");
   // An exit before the signal step, including one that skipped the step.
@@ -411,6 +467,8 @@ async function runSteps({ terminal, steps, silent, geometry, readyMarker, replyD
     readyChunk,
     processSamples,
     hold: holdStart === null ? null : { start: holdStart, end: holdEnd },
+    drawn,
+    signalledAt,
   };
 }
 
@@ -475,6 +533,7 @@ export async function measure({
   // Profiled runs time whole frames (state change to applied commit) from the app's own records.
   const profileDir = profile ? mkdtempSync(join(os.tmpdir(), "sytui-pty-profile-")) : null;
   const profileFile = profileDir === null ? null : join(profileDir, "profile.jsonl");
+  if (scenario.pages !== undefined) keys = scenario.pages.length;
   const terminal = nodePty.spawn(process.execPath, scenario.command, {
     cols,
     rows,
@@ -494,6 +553,7 @@ export async function measure({
     measured = await runSteps({
       terminal,
       readyMarker: scenario.ready,
+      pages: scenario.pages,
       steps: buildSteps(scenario, keys, idleSeconds),
       silent: route === "cell",
       replyDelayMs,
@@ -505,7 +565,8 @@ export async function measure({
   } finally {
     for (const helper of helpers) helper.kill("SIGKILL");
   }
-  const { chunks, sends, drawnRoute, early, exit, readyChunk, processSamples, hold } = measured;
+  const { chunks, sends, drawnRoute, early, exit, readyChunk, processSamples, hold, drawn } =
+    measured;
   const frame = profileDir === null ? null : readFrameTotals(profileDir, profileFile);
   const firstFrameMs = frameEnd(chunks, readyChunk, BURST_GAP_MS);
   const samples = measureBursts(chunks, sends, BURST_GAP_MS);
@@ -529,8 +590,19 @@ export async function measure({
     exit: exit === null ? null : { code: exit.exitCode, signal: exit.signal ?? 0 },
     cleanExit: early === null && exit !== null && exit.exitCode === 0,
   };
-  const expected = scenario.animate === undefined && !scenario.inert ? keys : 0;
-  return { ...report, failures: runFailures(report, { expected, early, ready: readyChunk >= 0 }) };
+  const overlapping = scenario.inert || scenario.pages !== undefined;
+  const expected = scenario.animate === undefined && !overlapping ? keys : 0;
+  const failures = runFailures(report, { expected, early, ready: readyChunk >= 0 });
+  if (scenario.pages === undefined) return { ...report, failures };
+  // The exit's own output follows the SIGINT, which is sent after half a second of silence.
+  const settled = chunks.findLast((chunk) => chunk.ms < measured.signalledAt);
+  if (!drawn.has(scenario.pages.at(-1)[1])) failures.push("the last page clicked was not drawn");
+  return {
+    ...report,
+    pagesDrawn: drawn.size,
+    lastClickToLastByteMs: tenth(settled.ms - sends.at(-1)),
+    failures,
+  };
 }
 
 const ended = (status) => `code ${status.exitCode}, signal ${status.signal ?? 0}`;
