@@ -143,3 +143,15 @@ fn the_child_sees_an_xterm_terminal_and_gets_its_questions_answered() {
     wait_for_text(&mut child, "REPLY=[2;3R");
     child.close().expect("close");
 }
+
+#[test]
+fn a_child_sees_the_terminal_on_its_standard_streams_only() {
+    let mut child = shell(
+        "for fd in 0 1 2 3 4 5 6 7 8 9; do if [ -t $fd ]; then printf 'T%s ' $fd; fi; done; \
+         echo END; sleep 5",
+    );
+    wait_for_text(&mut child, "END");
+    let text = screen_text(&child);
+    child.close().expect("close");
+    assert!(text.contains("T0 T1 T2 END"), "stray terminal descriptor in the child: {text:?}");
+}

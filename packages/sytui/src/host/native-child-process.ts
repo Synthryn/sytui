@@ -11,7 +11,7 @@ import {
 } from "../jsx/index.ts";
 
 import { invalidNativeArtifact } from "./native-loader-error.ts";
-import { isRecord } from "../runtime/guards.ts";
+import { isRecord, ownedBytes } from "../runtime/guards.ts";
 
 type NativeCall = (...args: readonly unknown[]) => unknown;
 
@@ -76,7 +76,7 @@ export function nativeChildProcessProvider(
           return checkedScreen(native.screen(), invalid);
         },
         write(bytes: Uint8Array): void {
-          native.write(bytes);
+          native.write(ownedBytes(bytes));
         },
         resize(columns: number, rows: number): void {
           dimension(columns, "columns");

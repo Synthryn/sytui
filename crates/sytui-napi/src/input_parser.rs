@@ -6,6 +6,9 @@ use napi_derive::napi;
 use super::{NativeInputEvent, NativeInputParserBatch, NativeInputParserOptions, core};
 
 /// Parses terminal bytes supplied by the host into semantic input records.
+///
+/// Its `&mut self` methods are sound only because napi registers every receiver borrow at run time
+/// and none of them calls back into JavaScript. Keep both true.
 #[napi]
 #[derive(Debug)]
 pub struct NativeInputParser {

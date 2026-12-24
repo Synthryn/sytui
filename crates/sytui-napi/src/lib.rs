@@ -220,7 +220,7 @@ pub use child_pty::{
 };
 pub use input_parser::NativeInputParser;
 pub use session::{
-    NativeHostRouteWitness, NativeMouseModeRestoreStatus, NativeSession, NativeTerminalControlTask,
+    NativeHostRouteWitness, NativeMouseModeRestoreStatus, NativeSession,
     NativeVectorGraphicsEvidence,
 };
 
@@ -274,5 +274,5 @@ pub fn create(options: Option<NativeSessionOptions>) -> napi::Result<NativeSessi
     if let Some(timeout_ms) = timeout_ms {
         inner.set_standalone_escape_timeout_handle(timeout_ms)?;
     }
-    Ok(NativeSession { inner })
+    Ok(NativeSession::wrap(inner))
 }

@@ -86,14 +86,31 @@ fn spawn_posix(
     use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
     use rustix::termios::{Winsize, tcsetwinsize};
 
-    let master = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY)
-        .map_err(|error| ChildPtyError::Spawn(error.kind()))?;
+    // Close-on-exec is requested at open time where the platform allows it, so no other thread's
+    // fork can inherit the master in the gap before `mark_cloexec`.
+    #[cfg(any(
+        target_os = "linux",
+        target_os = "android",
+        target_os = "freebsd",
+        target_os = "netbsd"
+    ))]
+    let master_flags = OpenptFlags::RDWR | OpenptFlags::NOCTTY | OpenptFlags::CLOEXEC;
+    #[cfg(not(any(
+        target_os = "linux",
+        target_os = "android",
+        target_os = "freebsd",
+        target_os = "netbsd"
+    )))]
+    let master_flags = OpenptFlags::RDWR | OpenptFlags::NOCTTY;
+    let master = openpt(master_flags).map_err(|error| ChildPtyError::Spawn(error.kind()))?;
     mark_cloexec(&master).map_err(|error| ChildPtyError::Spawn(error.kind()))?;
     grantpt(&master).map_err(|error| ChildPtyError::Spawn(error.kind()))?;
     unlockpt(&master).map_err(|error| ChildPtyError::Spawn(error.kind()))?;
     let slave_name =
         ptsname(&master, Vec::new()).map_err(|error| ChildPtyError::Spawn(error.kind()))?;
-    let slave = open(&slave_name, OFlags::RDWR | OFlags::NOCTTY, Mode::empty())
+    // The slave is close-on-exec too: the child reaches it only through its standard streams
+    // (`dup2` clears the flag on descriptors 0 to 2), never through this original descriptor.
+    let slave = open(&slave_name, OFlags::RDWR | OFlags::NOCTTY | OFlags::CLOEXEC, Mode::empty())
         .map_err(|error| ChildPtyError::Spawn(error.kind()))?;
     let window = Winsize { ws_row: size.rows, ws_col: size.columns, ws_xpixel: 0, ws_ypixel: 0 };
     tcsetwinsize(&master, window)
@@ -283,6 +300,13 @@ impl ChildPtyKiller for PosixChildKiller {
 
 /// Ends every process of the child's group: SIGHUP, then SIGKILL once the grace period lapses.
 ///
+/// The caller is the thread that closes or collects a terminal, so it waits a moment only; a group
+/// that is still there is left to a detached shell. Unlike a thread of this process, that shell
+/// still kills a stubborn group when the process ends right after the close.
+///
+/// shortcut: the delayed kill names the group by number, so a group that empties and whose number
+/// is reused within the grace period would be hit; a supervisor that holds the group would end that.
+///
 /// The group id is the leader's pid, which the kernel does not reuse while any member lives, so a
 /// sweep right after the leader is reaped cannot reach a stranger. An empty group is success.
 #[cfg(unix)]
@@ -298,6 +322,11 @@ fn terminate_group(pid: rustix::process::Pid) -> Result<(), rustix::io::Errno> {
     if gone(kill_process_group(pid, Signal::HUP))? {
         return Ok(());
     }
+    thread::park_timeout(CHILD_PTY_POLL_INTERVAL);
+    if gone(test_kill_process_group(pid))? || kill_group_later(pid).is_ok() {
+        return Ok(());
+    }
+    // No shell to hand over to: wait out the grace period here.
     for _ in 0..CHILD_PTY_HANGUP_CHECKS {
         thread::park_timeout(CHILD_PTY_POLL_INTERVAL);
         if gone(test_kill_process_group(pid))? {
@@ -305,4 +334,28 @@ fn terminate_group(pid: rustix::process::Pid) -> Result<(), rustix::io::Errno> {
         }
     }
     gone(kill_process_group(pid, Signal::KILL)).map(|_| ())
+}
+
+/// Starts the delayed SIGKILL of group `pid`. The outer shell returns at once and is reaped here;
+/// its background job belongs to the system from then on.
+#[cfg(unix)]
+fn kill_group_later(pid: rustix::process::Pid) -> io::Result<()> {
+    use std::os::unix::process::CommandExt;
+
+    let grace = CHILD_PTY_POLL_INTERVAL.saturating_mul(CHILD_PTY_HANGUP_CHECKS);
+    let status = std::process::Command::new("/bin/sh")
+        .arg("-c")
+        .arg(format!(
+            "(sleep {}; kill -9 -{}) >/dev/null 2>&1 &",
+            grace.as_secs_f32(),
+            pid.as_raw_nonzero()
+        ))
+        .current_dir("/")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        // Signals sent to this process's group must not cancel the kill.
+        .process_group(0)
+        .status()?;
+    if status.success() { Ok(()) } else { Err(io::Error::other("delayed kill not started")) }
 }

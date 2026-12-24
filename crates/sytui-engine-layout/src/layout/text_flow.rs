@@ -462,7 +462,7 @@ mod tests {
                     for overflow_wrap in [LayoutOverflowWrap::Normal, LayoutOverflowWrap::Anywhere]
                     {
                         let policy =
-                            LayoutTextPolicy { truncate, overflow_wrap, ..Default::default() };
+                            LayoutTextPolicy { overflow_wrap, truncate, ..Default::default() };
                         let lines = flow_lines(text, &policy, columns, None);
                         assert!(!lines.is_empty(), "{text:?} at {columns}");
                     }

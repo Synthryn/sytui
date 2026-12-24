@@ -3,6 +3,8 @@
 //! The child's bytes go through the Rust VT parser into a cell model and never reach the parent
 //! terminal; the host reads only the drawable projection of that model.
 
+use std::time::{Duration, Instant};
+
 use napi::bindgen_prelude::Buffer;
 use napi_derive::napi;
 use sytui_native_session::terminal::{
@@ -101,7 +103,14 @@ pub struct NativeChildScreen {
     pub lines: Vec<Vec<NativeChildRun>>,
 }
 
+/// How long a finished child whose output is still open keeps reporting `running`. A background
+/// process can hold the terminal open for ever.
+const EXIT_DRAIN_LIMIT: Duration = Duration::from_millis(250);
+
 /// One child process and its screen. Dropping or closing it ends the child's whole process group.
+///
+/// Its `&mut self` methods are sound only because napi registers every receiver borrow at run time
+/// and none of them calls back into JavaScript. Keep both true.
 #[napi]
 #[expect(
     missing_debug_implementations,
@@ -109,6 +118,15 @@ pub struct NativeChildScreen {
 )]
 pub struct NativeChildPty {
     inner: ChildPty,
+    exit_seen: Option<Instant>,
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "The drain limit bounds real time that a real child's output may take."
+)]
+fn exit_drain_over(exit_seen: &mut Option<Instant>) -> bool {
+    exit_seen.get_or_insert_with(Instant::now).elapsed() >= EXIT_DRAIN_LIMIT
 }
 
 fn dimension(value: u32) -> napi::Result<u16> {
@@ -156,7 +174,7 @@ impl NativeChildPty {
             ChildPtyOptions::new(options.executable, size(options.columns, options.rows)?);
         spawn.command.args = options.args;
         spawn.command.cwd = options.cwd.map(Into::into);
-        Ok(Self { inner: ChildPty::spawn(spawn).map_err(fail)? })
+        Ok(Self { inner: ChildPty::spawn(spawn).map_err(fail)?, exit_seen: None })
     }
 
     /// Consumes the child's pending output without blocking.
@@ -164,16 +182,28 @@ impl NativeChildPty {
     pub fn poll(&mut self) -> napi::Result<NativeChildPtyStatus> {
         let progress = self.inner.poll().map_err(fail)?;
         let snapshot = self.inner.snapshot();
+        let finished = matches!(
+            snapshot.state,
+            ChildPtyState::Exited | ChildPtyState::Failed | ChildPtyState::Closed
+        );
+        // The exit code can arrive before the last output, so the exit is reported once that is read.
+        let exited = snapshot.exit.is_some() && (finished || exit_drain_over(&mut self.exit_seen));
         // A non-zero exit is reported as a failure by the owner; the host sees an exit and its code.
         let state = match snapshot.state {
-            _ if snapshot.exit.is_some() => "exited",
+            _ if exited => "exited",
+            _ if snapshot.exit.is_some() => "running",
             ChildPtyState::Failed => "failed",
             ChildPtyState::Exited => "exited",
             ChildPtyState::Closed => "closed",
             _ => "running",
         };
         if snapshot.input_pending_bytes > 0 {
-            queued(self.inner.drain_input())?;
+            match self.inner.drain_input() {
+                // Replies queued for a child that has just gone are dropped: a later poll reports
+                // the exit, and failing here would turn it into an error.
+                Err(ChildPtyError::Closed) => {}
+                result => queued(result)?,
+            }
         }
         Ok(NativeChildPtyStatus {
             state: state.to_owned(),

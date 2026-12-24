@@ -2,6 +2,11 @@
 //!
 //! Bytes 0 and 1 of an input choose the grid size, byte 2 the chunk size and whether to resize;
 //! the rest is child output.
+#![expect(
+    clippy::expect_used,
+    clippy::panic,
+    reason = "A replay fails at once when a saved input or its surface is unusable."
+)]
 
 use std::fs;
 use std::path::Path;
