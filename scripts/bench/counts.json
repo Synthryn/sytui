@@ -41,7 +41,7 @@
     },
     "frame append-5000/cell": {
       "bytesP95": 5523,
-      "frameAllocBytesP95": 37328807,
+      "frameAllocBytesP95": 37328079,
       "layoutAllocBytesP95": 27230491,
       "graphicsDamageRectsP95": 0
     },
@@ -77,7 +77,7 @@
     },
     "frame dashboard-hover/cell": {
       "bytesP95": 1510,
-      "frameAllocBytesP95": 10769893,
+      "frameAllocBytesP95": 10734341,
       "layoutAllocBytesP95": 3168,
       "graphicsDamageRectsP95": 0
     },
@@ -89,7 +89,7 @@
     },
     "frame dashboard-metrics/cell": {
       "bytesP95": 201,
-      "frameAllocBytesP95": 10741857,
+      "frameAllocBytesP95": 10706305,
       "layoutAllocBytesP95": 8104,
       "graphicsDamageRectsP95": 0
     },
@@ -100,8 +100,8 @@
       "graphicsDamageRectsP95": 1
     },
     "frame dashboard-scroll/cell": {
-      "bytesP95": 94474,
-      "frameAllocBytesP95": 16036928,
+      "bytesP95": 94454,
+      "frameAllocBytesP95": 15909252,
       "layoutAllocBytesP95": 33596,
       "graphicsDamageRectsP95": 0
     },
@@ -130,7 +130,7 @@
       "encodedBytes": 666,
       "reactCommits": 11,
       "rendered": 14,
-      "outputBytes": 401,
+      "outputBytes": 411,
       "keysAnswered": 10,
       "exitCode": 0
     },
@@ -141,7 +141,7 @@
       "encodedBytes": 124177,
       "reactCommits": 11,
       "rendered": 14,
-      "outputBytes": 1140,
+      "outputBytes": 1162,
       "keysAnswered": 10,
       "exitCode": 0
     },
@@ -152,7 +152,7 @@
       "encodedBytes": 123594,
       "reactCommits": 11,
       "rendered": 14,
-      "outputBytes": 998,
+      "outputBytes": 1014,
       "keysAnswered": 10,
       "exitCode": 0
     },
@@ -163,7 +163,7 @@
       "encodedBytes": 246642,
       "reactCommits": 16,
       "rendered": 964,
-      "outputBytes": 19239,
+      "outputBytes": 19255,
       "keysAnswered": 10,
       "exitCode": 0
     },
@@ -174,7 +174,7 @@
       "encodedBytes": 38976,
       "reactCommits": 24,
       "rendered": 178,
-      "outputBytes": 4921,
+      "outputBytes": 4937,
       "keysAnswered": 10,
       "exitCode": 0
     },
@@ -185,7 +185,7 @@
       "encodedBytes": 40739,
       "reactCommits": 11,
       "rendered": 69,
-      "outputBytes": 138740,
+      "outputBytes": 138756,
       "keysAnswered": 10,
       "exitCode": 0
     },
@@ -196,7 +196,7 @@
       "encodedBytes": 40794,
       "reactCommits": 11,
       "rendered": 69,
-      "outputBytes": 138698,
+      "outputBytes": 138714,
       "keysAnswered": 10,
       "exitCode": 0
     },
