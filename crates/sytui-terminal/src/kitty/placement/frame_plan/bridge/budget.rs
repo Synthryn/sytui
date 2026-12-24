@@ -1,3 +1,5 @@
+//! Chooses which images one frame may upload and which resident images stay in the terminal.
+
 use std::{
     cmp::Reverse,
     collections::{BTreeMap, BTreeSet},

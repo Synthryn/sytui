@@ -1,3 +1,5 @@
+//! Limits, errors and working state shared while retained styles are lowered into layout input.
+
 use std::collections::HashSet;
 use std::rc::Rc;
 
