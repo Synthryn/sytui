@@ -34,8 +34,9 @@ It is reproducible, so it refuses anything that could change the binary:
 - any other `CARGO_*` variable, such as `CARGO_BUILD_JOBS`, except the proxy, network and
   terminal settings;
 - a `CARGO_HOME` or `RUSTUP_HOME` other than the default under `HOME`;
-- any extra component on the pinned toolchain, such as `rust-analyzer` or `llvm-tools`. Remove it
-  with `rustup component remove --toolchain 1.100.1 <component>`.
+- with `SYTUI_NATIVE_VERIFY_REPRODUCIBLE=1` only, any extra component or target on the pinned
+  toolchain, such as `rust-analyzer` or `llvm-tools`; the error prints the `rustup` command that
+  removes it. Without that variable the build prints one hint and goes on.
 
 Move the Cargo config aside for the build, and run `env -u NODE_OPTIONS -u RUSTC_WRAPPER pnpm run
 build` if your shell sets either.

@@ -561,7 +561,9 @@ export function runBuild(arguments_ = process.argv.slice(2)) {
   if (process.env.SYTUI_NATIVE_PREBUILT === "1") return verifyPrebuilt(cell);
   assertNativeProducerRuntime();
   assertHermeticBuildEnvironment();
-  const installedToolchain = resolvePinnedReleaseToolchain(REPOSITORY_ROOT, cell.target);
+  const installedToolchain = resolvePinnedReleaseToolchain(REPOSITORY_ROOT, cell.target, {
+    strict: VERIFY_REPRODUCIBLE,
+  });
   assertPinnedProducerCommands(installedToolchain, process.env);
   // Retained so Cargo fingerprints (which include the remapped path) stay valid across builds.
   const toolchain = snapshotPinnedReleaseToolchain(installedToolchain, { retained: true });

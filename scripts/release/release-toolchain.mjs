@@ -17,6 +17,7 @@ import {
   readSync,
   renameSync,
   rmSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -394,7 +395,16 @@ function sha256HostToolchainTree(toolchainDirectory, host) {
   return hash.digest("hex");
 }
 
-function assertInstalledComponentSet(toolchainDirectory, host, target) {
+const isRustStd = (entry) => entry.startsWith("rust-std-");
+
+function expectedComponentSet(host, target) {
+  const expected = RELEASE_HOST_COMPONENTS.map((component) => `${component}-${host}`);
+  if (target !== host) expected.push(`rust-std-${target}`);
+  return expected;
+}
+
+// The digests and the private copy cover only the expected components, so others cannot reach a build.
+function assertInstalledComponentSet({ channel, host, target, toolchainDirectory }, strict) {
   const path = regularToolchainFile(toolchainDirectory, "lib/rustlib/components", "component set");
   let installed;
   try {
@@ -404,19 +414,31 @@ function assertInstalledComponentSet(toolchainDirectory, host, target) {
   } catch (error) {
     throw new Error(`release Rust component set cannot be read: ${path}`, { cause: error });
   }
-  const expected = RELEASE_HOST_COMPONENTS.map((component) => `${component}-${host}`);
-  if (target !== host) expected.push(`rust-std-${target}`);
-  if (
-    new Set(installed).size !== installed.length ||
-    JSON.stringify(installed.toSorted(compareOrdinal)) !==
-      JSON.stringify(expected.toSorted(compareOrdinal))
-  ) {
-    throw new Error(`release Rust toolchain component set is not trusted: ${host}`);
+  const expected = expectedComponentSet(host, target);
+  const untrusted = `release Rust toolchain component set is not trusted: ${host}`;
+  if (new Set(installed).size !== installed.length) {
+    throw new Error(`${untrusted}; a component is listed twice`);
   }
+  const missing = expected.filter((entry) => !installed.includes(entry));
+  if (missing.length > 0) throw new Error(`${untrusted}; missing: ${missing.join(", ")}`);
+  const extra = installed.filter((entry) => !expected.includes(entry));
+  if (extra.length === 0) return;
+  const parts = extra
+    .filter((entry) => !isRustStd(entry))
+    .map((entry) => entry.replace(`-${host}`, ""));
+  const targets = extra.filter(isRustStd).map((entry) => entry.slice("rust-std-".length));
+  const fix = [
+    parts.length > 0 && `rustup component remove --toolchain ${channel} ${parts.join(" ")}`,
+    targets.length > 0 && `rustup target remove --toolchain ${channel} ${targets.join(" ")}`,
+  ]
+    .filter(Boolean)
+    .join(" && ");
+  if (strict) throw new Error(`${untrusted}; extra: ${extra.join(", ")}. Run: ${fix}`);
+  console.warn(`Rust ${channel} has extra components, not used by the build: ${extra.join(", ")}`);
 }
 
 function authenticatedToolchainFiles(toolchainDirectory, host, target) {
-  const files = new Set(["lib/rustlib/components"]);
+  const files = new Set();
   const components = RELEASE_HOST_COMPONENTS.map((component) => [component, host]);
   if (target !== host) components.push(["rust-std", target]);
   for (const [component, componentTarget] of components) {
@@ -474,7 +496,7 @@ function verifyUpdateHash(rustupHome, toolchainName, channelManifestSha256) {
   }
 }
 
-function assertPinnedToolchainFiles(toolchain) {
+function assertPinnedToolchainFiles(toolchain, strict = true) {
   const {
     cargo,
     channel,
@@ -492,7 +514,7 @@ function assertPinnedToolchainFiles(toolchain) {
   if (expected.cargoSha256 !== cargoSha256 || expected.rustcSha256 !== rustcSha256) {
     throw new Error(`release repository Rust toolchain executable digest is not trusted: ${name}`);
   }
-  assertInstalledComponentSet(toolchainDirectory, host, target);
+  assertInstalledComponentSet(toolchain, strict);
   const toolchainTreeSha256 = sha256HostToolchainTree(toolchainDirectory, host);
   if (expected.toolchainTreeSha256 !== toolchainTreeSha256) {
     throw new Error(`release repository Rust toolchain tree digest is not trusted: ${name}`);
@@ -544,7 +566,11 @@ function assertPinnedToolchainFiles(toolchain) {
   });
 }
 
-export function resolvePinnedReleaseToolchain(root, target = rustHostTarget()) {
+export function resolvePinnedReleaseToolchain(
+  root,
+  target = rustHostTarget(),
+  { strict = true } = {},
+) {
   const { channel, provenance } = repositoryToolchain(root);
   const host = rustHostTarget();
   const { targetPin, hostPin } = pinnedTarget(provenance, target);
@@ -587,7 +613,7 @@ export function resolvePinnedReleaseToolchain(root, target = rustHostTarget()) {
     target,
     toolchainDirectory,
   };
-  return Object.freeze({ ...toolchain, identity: assertPinnedToolchainFiles(toolchain) });
+  return Object.freeze({ ...toolchain, identity: assertPinnedToolchainFiles(toolchain, strict) });
 }
 
 function verifyRustExecutable(path, command, channel, environment) {
@@ -678,6 +704,10 @@ function copyAuthenticatedToolchain(toolchain, destination) {
     copyFileSync(source, target, fsConstants.COPYFILE_FICLONE);
     chmodSync(target, lstatSync(source).mode & 0o555);
   }
+  const componentList = join(destination, "lib", "rustlib", "components");
+  mkdirSync(dirname(componentList), { mode: 0o700, recursive: true });
+  const components = expectedComponentSet(toolchain.host, toolchain.target);
+  writeFileSync(componentList, `${components.join("\n")}\n`, { mode: 0o400 });
   makeTreeReadOnly(destination);
 }
 

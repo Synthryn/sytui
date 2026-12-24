@@ -38,6 +38,7 @@ import {
 import { writeTrustedRustupFixture } from "./release-check-fixture.mjs";
 import {
   pinnedReleaseToolchainIdentity,
+  assertPinnedReleaseToolchainUnchanged,
   resolvePinnedReleaseToolchain,
   snapshotPinnedReleaseToolchain,
   verifyPinnedReleaseToolchain,
@@ -371,7 +372,7 @@ void test("remaps every native producer source root and rejects leaked paths", (
   }
 });
 
-void test("rejects substituted native producer commands and changed pinned toolchain components", () => {
+void test("rejects substituted native producer commands and changed pinned toolchain components", (t) => {
   const fixture = mkdtempSync(join(tmpdir(), "sytui-native-producer-"));
   const fakeBin = join(fixture, "fake-bin");
   const marker = join(fixture, "substituted-producer-ran");
@@ -401,10 +402,31 @@ void test("rejects substituted native producer commands and changed pinned toolc
       resolvePinnedReleaseToolchain(fixture, installed.target).identity,
       pinnedReleaseToolchainIdentity(fixture, installed.target),
     );
-    appendFileSync(installedComponents, `rustc-dev-${installed.target}\n`);
+    appendFileSync(
+      installedComponents,
+      `rustc-dev-${installed.target}\nrust-std-wasm32-unknown-unknown\n`,
+    );
     assert.throws(
-      () => resolvePinnedReleaseToolchain(fixture, installed.target),
-      /component set is not trusted/u,
+      () => resolvePinnedReleaseToolchain(fixture, installed.target, { strict: true }),
+      /not trusted: .*extra: .*Run: rustup component remove --toolchain 1\.100\.1 rustc-dev && rustup target remove --toolchain 1\.100\.1 wasm32-unknown-unknown$/u,
+    );
+    const warnings = t.mock.method(console, "warn", () => {});
+    const local = resolvePinnedReleaseToolchain(fixture, installed.target, { strict: false });
+    assert.equal(warnings.mock.callCount(), 1);
+    // The private copy stays strict, so it must list the expected components only.
+    const snapshot = snapshotPinnedReleaseToolchain(local, { temporaryRoot: fixture });
+    assert.doesNotMatch(
+      readFileSync(join(snapshot.toolchainDirectory, "lib", "rustlib", "components"), "utf8"),
+      /rustc-dev|wasm32/u,
+    );
+    assertPinnedReleaseToolchainUnchanged(snapshot);
+    snapshot.cleanup();
+    assert.equal(warnings.mock.callCount(), 1);
+
+    writeFileSync(installedComponents, componentSet.replace(/^cargo-.*\n/mu, ""));
+    assert.throws(
+      () => resolvePinnedReleaseToolchain(fixture, installed.target, { strict: false }),
+      /component set is not trusted: .*missing: cargo-/u,
     );
     writeFileSync(installedComponents, componentSet);
     appendFileSync(installed.components.sysroot, "changed\n");
