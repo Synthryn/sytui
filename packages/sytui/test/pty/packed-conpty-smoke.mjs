@@ -8,7 +8,9 @@ import { promisify } from "node:util";
 import {
   packagedClosureArchives,
   resolveNpmInvocation,
+  sourceRevision,
 } from "../../../../scripts/release/packaged-closure.mjs";
+import { packExternalDependencies } from "../../../../scripts/release/offline-consumer-packages.mjs";
 import { isSuccessfulConptyExit } from "./packed-conpty-exit.mjs";
 import { loadGuardedNodePty } from "./node-pty-test-helper.mjs";
 
@@ -96,14 +98,21 @@ async function installClosure(temporaryDirectory) {
   if (closureDirectory === undefined) {
     throw new Error("SYTUI_TEST_PACKAGED_CLOSURE_DIR is required for packed ConPTY smoke");
   }
-  const archives = packagedClosureArchives(closureDirectory, packageNames);
-  const dependencies = Object.fromEntries(
-    packageNames.map((name) => {
-      const archive = archives.get(name);
-      if (archive === undefined) throw new Error(`packed closure has no archive for ${name}`);
-      return [name, `file:${archive}`];
-    }),
-  );
+  const archives = packagedClosureArchives(closureDirectory, packageNames, {
+    expectedSourceRevision:
+      process.env.SYTUI_SOURCE_REVISION ??
+      sourceRevision(fileURLToPath(new URL("../../../../", import.meta.url))),
+  });
+  const dependencies = {
+    ...Object.fromEntries(
+      packageNames.map((name) => {
+        const archive = archives.get(name);
+        if (archive === undefined) throw new Error(`packed closure has no archive for ${name}`);
+        return [name, `file:${archive}`];
+      }),
+    ),
+    ...packExternalDependencies(packageNames, join(temporaryDirectory, "externals")),
+  };
   await writeFile(
     join(temporaryDirectory, "package.json"),
     `${JSON.stringify({ name: "sytui-packed-conpty-consumer", private: true, type: "module", dependencies }, null, 2)}\n`,
