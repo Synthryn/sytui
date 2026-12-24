@@ -278,9 +278,15 @@ impl BorderBox {
         if top == 0 && bottom == 0 && left == 0 && right == 0 {
             return Ok(());
         }
+        let clip = LayoutRect {
+            x: self.clip.x,
+            y: self.clip.y,
+            width: self.clip.width,
+            height: self.clip.height,
+        };
         let middle = bounds.height.saturating_sub(top).saturating_sub(bottom);
         // Non-overlapping edges bound overdraw by the node's own rectangle, even for tiny boxes.
-        let edges = [
+        let mut edges = [
             LayoutRect { x: bounds.x, y: bounds.y, width: bounds.width, height: top },
             LayoutRect {
                 x: bounds.x,
@@ -296,12 +302,10 @@ impl BorderBox {
                 height: middle,
             },
         ];
-        let clip = LayoutRect {
-            x: self.clip.x,
-            y: self.clip.y,
-            width: self.clip.width,
-            height: self.clip.height,
-        };
+        // Only the rows inside the clip are built: a side can be far taller than one text run holds.
+        for side in &mut edges[2..] {
+            *side = clipped_rows(*side, clip);
+        }
         // A side that would cover content is left out whole, so what remains is not a broken line.
         let drawn = [top, bottom, left, right]
             .into_iter()
@@ -354,14 +358,14 @@ impl BorderBox {
                 })
                 .collect::<String>()
         };
-        let vertical = |set: &Glyphs| {
-            vec![set.vertical.to_string(); usize::try_from(middle).unwrap_or(0)].join("\n")
+        let vertical = |set: &Glyphs, rows: u32| {
+            vec![set.vertical.to_string(); usize::try_from(rows).unwrap_or(0)].join("\n")
         };
         let texts = [
             horizontal(top_set, corner(top_set, 0), corner(top_set, 1)),
             horizontal(bottom_set, corner(bottom_set, 2), corner(bottom_set, 3)),
-            vertical(left_set),
-            vertical(right_set),
+            vertical(left_set, edges[2].height),
+            vertical(right_set, edges[3].height),
         ];
         for (index, ((edge, mut text), &drawn)) in
             edges.into_iter().zip(texts).zip(&drawn).enumerate()
@@ -455,6 +459,14 @@ impl BorderBox {
             u32::try_from(bottom - top).ok()?,
         ))
     }
+}
+
+/// The rows of `edge` that lie inside the clip.
+fn clipped_rows(edge: LayoutRect, clip: LayoutRect) -> LayoutRect {
+    let end = |rect: LayoutRect| i64::from(rect.y) + i64::from(rect.height);
+    let top = edge.y.max(clip.y);
+    let height = (end(edge).min(end(clip)) - i64::from(top)).max(0);
+    LayoutRect { y: top, height: u32::try_from(height).unwrap_or(0), ..edge }
 }
 
 fn visible(edge: LayoutRect, clip: LayoutRect) -> bool {

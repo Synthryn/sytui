@@ -63,6 +63,11 @@ export class CommandRegistryModel {
   readonly #maxBindings: number;
   #nextOrder = 0;
   #bindingCount = 0;
+  /**
+   * Routes of focused-component commands on one node each, with how many commands hold them: a key
+   * or gesture resolves to the focused or hit node, so it counts once however many nodes take it.
+   */
+  #sharedRoutes = new Map<string, number>();
   /** The deeply frozen definition array the registry was last replaced with, until anything else changes it. */
   #source: readonly CommandDefinition[] | null = null;
   #revision = 0;
@@ -120,7 +125,9 @@ export class CommandRegistryModel {
           "interaction-limit-exceeded",
           "interaction.command.register",
           [`at most ${this.#maxCommands} commands`],
-          [String(this.#commands.size + 1)],
+          [
+            `${this.#commands.size + 1} commands, over the limit of ${this.#maxCommands}, at "${snapshot.title}"`,
+          ],
           "remove an unused command before registering another",
         ),
       );
@@ -131,14 +138,21 @@ export class CommandRegistryModel {
     const keyboardSequences = [...bindings.value.keyboardSequences];
     const pointer: string[] =
       known?.pointer ?? (snapshot.pointerRoutes ?? []).map(pointerSignature);
+    const shared = isPerNode(snapshot);
     const bindingCount = keyboard.length + pointer.length;
-    if (this.#bindingCount + bindingCount > this.#maxBindings) {
+    const total =
+      this.totalBindingCount() +
+      (shared
+        ? new Set(routeKeys(keyboard, pointer).filter((route) => !this.#sharedRoutes.has(route)))
+            .size
+        : bindingCount);
+    if (total > this.#maxBindings) {
       return failure(
         errorRecord(
           "interaction-limit-exceeded",
           "interaction.command.register",
           [`at most ${this.#maxBindings} bindings`],
-          [String(this.#bindingCount + bindingCount)],
+          [`${total} bindings, over the limit of ${this.#maxBindings}, at "${snapshot.title}"`],
           "remove unused bindings before registering another command",
         ),
       );
@@ -228,6 +242,7 @@ export class CommandRegistryModel {
     this.#keyboardExtensions = candidate.#keyboardExtensions;
     this.#pointerIndex = candidate.#pointerIndex;
     this.#bindingCount = candidate.#bindingCount;
+    this.#sharedRoutes = candidate.#sharedRoutes;
     this.#conflicts.length = 0;
     this.#conflicts.push(...candidate.#conflicts);
     this.#source = DEEP_FROZEN.has(definitions) ? definitions : null;
@@ -301,7 +316,7 @@ export class CommandRegistryModel {
   }
 
   totalBindingCount(): number {
-    return this.#bindingCount;
+    return this.#bindingCount + this.#sharedRoutes.size;
   }
 
   conflict(
@@ -371,7 +386,11 @@ export class CommandRegistryModel {
   #index(id: string, command: StoredCommand): void {
     this.#order.set(id, this.#nextOrder);
     this.#nextOrder += 1;
-    this.#bindingCount += command.keyboard.length + command.pointer.length;
+    if (isPerNode(command.definition)) {
+      for (const route of routeKeys(command.keyboard, command.pointer)) {
+        this.#sharedRoutes.set(route, (this.#sharedRoutes.get(route) ?? 0) + 1);
+      }
+    } else this.#bindingCount += command.keyboard.length + command.pointer.length;
     const target = targetKey(command.definition.targetId);
     for (const signature of command.keyboard) {
       addTo(this.#keyboardIndex, signature, target, id);
@@ -383,7 +402,13 @@ export class CommandRegistryModel {
 
   #unindex(id: string, command: StoredCommand): void {
     this.#order.delete(id);
-    this.#bindingCount -= command.keyboard.length + command.pointer.length;
+    if (isPerNode(command.definition)) {
+      for (const route of routeKeys(command.keyboard, command.pointer)) {
+        const holders = this.#sharedRoutes.get(route) ?? 0;
+        if (holders > 1) this.#sharedRoutes.set(route, holders - 1);
+        else this.#sharedRoutes.delete(route);
+      }
+    } else this.#bindingCount -= command.keyboard.length + command.pointer.length;
     const target = targetKey(command.definition.targetId);
     for (const signature of command.keyboard) {
       removeFrom(this.#keyboardIndex, signature, target, id);
@@ -505,4 +530,19 @@ function keyPrefixes(signature: string): string[] {
     prefixes.push(signature.slice(0, at));
   }
   return prefixes;
+}
+
+function isPerNode(definition: CommandDefinition): boolean {
+  return (
+    definition.source === "focused-component" &&
+    definition.targetId !== undefined &&
+    definition.targetId !== null
+  );
+}
+
+function routeKeys(keyboard: readonly string[], pointer: readonly string[]): string[] {
+  return [
+    ...keyboard.map((signature) => `key ${signature}`),
+    ...pointer.map((signature) => `pointer ${signature}`),
+  ];
 }

@@ -84,3 +84,29 @@ describe("CommandRegistry numeric limits", () => {
     },
   );
 });
+
+const press = (node: number) => ({
+  id: `press.${node}`,
+  title: `Cell ${node}`,
+  source: "focused-component" as const,
+  targetId: BigInt(node),
+  keyboardRoutes: [{ keys: [{ key: "Enter" }] }, { keys: [{ key: "Space" }] }],
+  pointerRoutes: [{ gesture: "activate" as const, button: "primary" as const }],
+});
+
+describe("press routes of per-node commands", () => {
+  it("count against the binding limit once, however many nodes take them", () => {
+    const registry = new CommandRegistry({ maxBindings: 4 });
+    const nodes = Array.from({ length: 100 }, (_, index) => press(index + 1));
+    expect(registry.replace(nodes)).toEqual({ ok: true, value: true });
+    for (let node = 1; node < 100; node += 1) registry.unregister(`press.${node}`);
+    // The last holder still counts, so one more binding fits and a second does not.
+    expect(registry.register(commandWithBindings("app.one", 1))).toMatchObject({ ok: true });
+    expect(registry.register({ ...commandWithBindings("app.two", 1), title: "Two" })).toMatchObject(
+      {
+        ok: false,
+        error: { received: ['5 bindings, over the limit of 4, at "Two"'] },
+      },
+    );
+  });
+});

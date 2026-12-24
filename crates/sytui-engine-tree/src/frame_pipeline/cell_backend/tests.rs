@@ -446,3 +446,27 @@ fn a_ring_whose_side_is_off_screen_is_drawn_on_the_box_edge_cells() {
         ["          ", "╭────╮    ", "│    │    ", "╰────╯    ", "          ", "          "]
     );
 }
+
+#[test]
+fn a_bordered_box_taller_than_one_text_run_holds_draws_the_rows_on_screen() {
+    for height in [16_385_u32, 20_003] {
+        // Scrolled so the middle of the box fills the screen, then so its end is in view.
+        for (y, last) in
+            [(-100_i32, " │    │   "), (4 - i32::saturating_from(height), " └────┘   ")]
+        {
+            let edge = |edge, rect| {
+                PaintNode::Rect(Rect::new(rect, BORDER).with_border_edge(edge))
+                    .with_stacking(stacking())
+            };
+            let bottom = y + i32::saturating_from(height) - 1;
+            let frame = lower(vec![
+                edge(BorderEdge::Top, PaintRect::new(1, y, 6, 1)),
+                edge(BorderEdge::Bottom, PaintRect::new(1, bottom, 6, 1)),
+                edge(BorderEdge::Left, PaintRect::new(1, y, 1, height)),
+                edge(BorderEdge::Right, PaintRect::new(6, y, 1, height)),
+            ]);
+            assert_eq!(row(&frame, 0), " │    │   ", "height {height}");
+            assert_eq!(row(&frame, 3), last, "height {height}");
+        }
+    }
+}

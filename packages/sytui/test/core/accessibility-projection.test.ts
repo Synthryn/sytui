@@ -122,3 +122,32 @@ describe("scene accessibility projection", () => {
     });
   });
 });
+
+describe("the accessibility node limit", () => {
+  it("names the limit and the first node over it", () => {
+    const nodes: Parameters<typeof createAccessibilitySnapshot>[0]["nodes"] = Array.from(
+      { length: 4_097 },
+      (_, index) => ({
+        id: BigInt(index + 1),
+        parentId: null,
+        role: "button",
+        name: `Button ${index + 1}`,
+        state,
+      }),
+    );
+    const projected = createAccessibilitySnapshot({
+      nodes,
+      sessionGeneration: 1n,
+      revision: 1n,
+      focusedNodeId: null,
+    });
+    expect(projected).toMatchObject({
+      ok: false,
+      error: {
+        received: [
+          '4097 accessibility nodes, over the limit of 4096; the first one over is a button "Button 4097"',
+        ],
+      },
+    });
+  });
+});

@@ -2,6 +2,7 @@ import type { SliceHandle, SliceMutation, SlicePropertyValue } from "../../jsx/i
 
 import { StyleEvidenceMap, styleEvidenceOf } from "./style-evidence.ts";
 import { MAX_CHILDREN, MAX_DEPTH, ReactHostError, validateText } from "../host-props.ts";
+import { PROGRAM_LIMITS } from "../../jsx/program-slice.ts";
 import { sameIds } from "./classes.ts";
 import { sealCommit } from "./commit.ts";
 import type {
@@ -672,6 +673,12 @@ export class DirectSink {
   }
 
   #attachPrograms(instance: DirectInstance, programs: readonly number[], scopeId: number): void {
+    if (programs.length > PROGRAM_LIMITS.programs) {
+      const owner = instance.owner === "" ? "" : ` in ${instance.owner}`;
+      throw new ReactHostError(
+        `one element holds at most ${PROGRAM_LIMITS.programs} style programs, <${instance.type}>${owner} has ${programs.length}; use fewer classes or split it`,
+      );
+    }
     const previous = instance.programs;
     const unchanged = sameIds(programs, previous) && scopeId === instance.scopeId;
     instance.programs = programs;

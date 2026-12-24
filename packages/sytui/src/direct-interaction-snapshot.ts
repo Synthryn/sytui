@@ -647,7 +647,9 @@ export function buildSnapshot(
       sessionGeneration,
     });
     if (!projected.ok) {
-      throw new Error(`direct accessibility projection failed: ${projected.error.code}`);
+      throw new Error(
+        `direct accessibility projection failed: ${projected.error.code}: ${projected.error.received.join("; ")}`,
+      );
     }
     accessibility = projected.value;
   }
