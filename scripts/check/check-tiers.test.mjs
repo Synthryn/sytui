@@ -1,13 +1,20 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
+import { failedTests, failureTable } from "../ci/nightly-loop.mjs";
 import { SHARDS, TIER_NAMES, runTier, shardSteps, tierSteps } from "./check-tiers.mjs";
 
 const ROOT = join(import.meta.dirname, "../..");
 const manifest = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
-const ci = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
+const CI_WORKFLOW = join(ROOT, ".github/workflows/ci.yml");
+const PUBLISH_WORKFLOWS = ["release.yml", "nightly.yml"].map((file) =>
+  join(ROOT, ".github/workflows", file),
+);
+const NATIVE_CONFIG = join(ROOT, "packages/sytui/native-artifacts.json");
+const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
+const ci = readFileSync(CI_WORKFLOW, "utf8");
 
 /** A spawn that fails the call at `failIndex` (argv repeats across steps) and records every call. */
 function fakeSpawn(failIndex) {
@@ -43,17 +50,21 @@ void test("every tier includes the tier below it", () => {
 
 // The heavy tier holds every step, so running the branch's tier runner covers them all.
 void test("CI runs the branch's tier, and never cancels a master run", () => {
+  // The nightly run on the default branch counts as staging.
+  const target =
+    "\\(github\\.event_name == 'schedule' && 'staging' \\|\\| github\\.base_ref \\|\\| github\\.ref_name\\)";
+  const runsOn = (comparison) => new RegExp(`^    if: ${target} ${comparison}$`, "mu");
   const light = job("light");
-  assert.match(light, /^    if: \(github\.base_ref \|\| github\.ref_name\) == 'dev'$/mu);
+  assert.match(light, runsOn("== 'dev'"));
   assert.match(light, /^      - run: pnpm run check:light$/mu);
   const full = job("full");
-  assert.match(full, /^    if: \(github\.base_ref \|\| github\.ref_name\) != 'dev'$/mu);
+  assert.match(full, runsOn("!= 'dev'"));
   assert.match(
     full,
     /^        run: bash scripts\/ci\/hermetic\.sh pnpm run "check:\$TIER" --shard "\$SHARD"$/mu,
   );
   const heavy = job("heavy");
-  assert.match(heavy, /^    if: \(github\.base_ref \|\| github\.ref_name\) == 'master'$/mu);
+  assert.match(heavy, runsOn("== 'master'"));
   assert.match(heavy, /^    steps: \*tier-steps$/mu);
   assert.match(ci, /^  cancel-in-progress: \$\{\{ github\.ref != 'refs\/heads\/master' \}\}$/mu);
 });
@@ -256,4 +267,124 @@ void test("--list names every step and rejects an unknown tier", () => {
     { encoding: "utf8" },
   );
   assert.equal(unknown.status, 2);
+});
+
+test("requires the declared Node evidence cell in standalone CI", () => {
+  const full = workflowSection(readFileSync(CI_WORKFLOW, "utf8"), "full", "docs-site");
+  assert.match(full, /uses: \.\/\.github\/actions\/setup\n      - name:/u, "default Node version");
+  assert.match(
+    readFileSync(join(ROOT, ".github/actions/setup/action.yml"), "utf8"),
+    /node-version:\n    description: .*\n    default: "22\.22\.1"/u,
+  );
+  assert.match(full, /pnpm run "check:\$TIER"/u);
+});
+
+test("runs both runtimes' packed consumers in the declared CI job", () => {
+  const full = workflowSection(readFileSync(CI_WORKFLOW, "utf8"), "full", "docs-site");
+  assert.match(
+    full,
+    /if: matrix\.shard == 'runtime-bun'\n +run: npm install --global bun@1\.3\.\d+\n/u,
+  );
+  assert.match(full, /- \{ tier: heavy, shard: runtime-bun, /u);
+  const heavy = tierSteps("heavy").map(({ id }) => id);
+  for (const runtime of ["node", "bun"]) {
+    for (const consumer of ["host", "slice", "showcase"]) {
+      assert.ok(heavy.includes(`runtime-${consumer}-${runtime}`), `${consumer} ${runtime}`);
+    }
+  }
+});
+
+test("builds every required release cell before publishing downloaded packages", () => {
+  const config = readJson(NATIVE_CONFIG);
+  assert.deepEqual(config.requiredReleaseCells, ["linux-x64-gnu"]);
+  for (const path of PUBLISH_WORKFLOWS) {
+    const workflow = readFileSync(path, "utf8");
+    const native = workflowSection(workflow, "native", "publish");
+    for (const cell of config.requiredReleaseCells) {
+      assert.ok(native.includes(`- { cell: ${cell}, `), `${path}: ${cell}`);
+    }
+    assert.match(native, /name: npm-\$\{\{ matrix\.cell \}\}[\s\S]*?if-no-files-found: error/u);
+    const publish = workflowSection(
+      workflow,
+      "publish",
+      path.endsWith("release.yml") ? "release" : undefined,
+    );
+    assert.match(publish, /pattern: npm-\*\n +path: dist\/npm\n +merge-multiple: true/u);
+    assert.doesNotMatch(workflowRunCommands(publish).join("\n"), /pnpm run build(?!:typescript)/u);
+  }
+});
+
+test("builds release natives reproducibly without inherited Cargo variables", () => {
+  const [release] = PUBLISH_WORKFLOWS;
+  const native = workflowSection(readFileSync(release, "utf8"), "native", "publish");
+  assert.match(
+    native,
+    /SOURCE_DATE_EPOCH: "0"\n +SYTUI_NATIVE_VERIFY_REPRODUCIBLE: "1"\n +run: bash scripts\/ci\/hermetic\.sh pnpm run build\n/u,
+  );
+  const scrubbed = execFileSync(
+    "bash",
+    [
+      join(ROOT, "scripts/ci/hermetic.sh"),
+      "sh",
+      "-c",
+      'printf \'%s\\n\' "${CARGO_INCREMENTAL+x}" "${CARGO_TERM_COLOR+x}" "$SOURCE_DATE_EPOCH"',
+    ],
+    {
+      env: { ...process.env, CARGO_INCREMENTAL: "", CARGO_TERM_COLOR: "", SOURCE_DATE_EPOCH: "0" },
+      encoding: "utf8",
+    },
+  );
+  assert.equal(scrubbed, "\n\n0\n");
+});
+
+test("never persists checkout credentials in a workflow", () => {
+  const directory = join(ROOT, ".github/workflows");
+  for (const file of readdirSync(directory)) {
+    const source = readFileSync(join(directory, file), "utf8");
+    const checkouts = source.match(/uses: actions\/checkout@/gu)?.length ?? 0;
+    assert.ok(checkouts > 0, file);
+    assert.equal(source.match(/persist-credentials: false/gu)?.length, checkouts, file);
+  }
+});
+
+function workflowSection(workflow, name, nextJob) {
+  const start = workflow.indexOf(`\n  ${name}:\n`);
+  assert.notEqual(start, -1, `${name} job is missing`);
+  const end =
+    nextJob === undefined ? workflow.length : workflow.indexOf(`\n  ${nextJob}:\n`, start);
+  assert.notEqual(end, -1, `${nextJob} job is missing after ${name}`);
+  return workflow.slice(start, end);
+}
+
+function workflowRunCommands(section) {
+  const lines = section.split(/\r?\n/u);
+  const commands = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    const match = line.match(/^(\s+)run:\s*(.*?)\s*$/u);
+    if (match === null) continue;
+    const indentation = match[1].length;
+    const value = match[2];
+    if (!/^[>|][+-]?\d?$/u.test(value)) {
+      commands.push(value);
+      continue;
+    }
+    const block = [];
+    while (index + 1 < lines.length) {
+      const next = lines[index + 1];
+      if (next.trim() !== "" && next.match(/^\s*/u)[0].length <= indentation) break;
+      index += 1;
+      block.push(next);
+    }
+    commands.push(block.join("\n"));
+  }
+  return commands;
+}
+
+void test("the nightly loop counts each failed test and a run that never reported", () => {
+  const tap =
+    "# Subtest: a\n    not ok 1 - storm on kitty # duration\nnot ok 2 - outer\nok 3 - fine\n";
+  assert.deepEqual(failedTests(tap, 1), ["storm on kitty", "outer"]);
+  assert.deepEqual(failedTests("ok 1 - fine\n", null), ["(the file did not finish)"]);
+  assert.match(failureTable(new Map([["f: storm", 3]]), 20), /\| f: storm \| 3 of 20 \|/u);
 });

@@ -23,17 +23,11 @@ import {
   readPackedArchiveEntries,
 } from "../scripts/pack-smoke-support.mjs";
 import { assertPackageLock } from "../../../scripts/release/release-package-contract.mjs";
-import { tierSteps } from "../../../scripts/check/check-tiers.mjs";
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PACKAGES_ROOT = resolve(PACKAGE_ROOT, "..");
 const REPOSITORY_ROOT = resolve(PACKAGE_ROOT, "../..");
-const CI_WORKFLOW = join(REPOSITORY_ROOT, ".github/workflows/ci.yml");
-const PUBLISH_WORKFLOWS = ["release.yml", "nightly.yml"].map((file) =>
-  join(REPOSITORY_ROOT, ".github/workflows", file),
-);
 const ROOT_MANIFEST = join(REPOSITORY_ROOT, "package.json");
-const NATIVE_CONFIG = join(REPOSITORY_ROOT, "packages/sytui/native-artifacts.json");
 const SPEC_MANIFEST = join(REPOSITORY_ROOT, "spec/sytui/manifest.json");
 const NATIVE_SLICE_MANIFEST = join(REPOSITORY_ROOT, "spec/sytui/native-slice-manifest.json");
 const NPM_COMMAND = process.platform === "win32" ? "npm.cmd" : "npm";
@@ -315,84 +309,6 @@ test("documents the current prod contract", () => {
   });
 });
 
-test("requires the declared Node evidence cell in standalone CI", () => {
-  const full = workflowSection(readFileSync(CI_WORKFLOW, "utf8"), "full", "docs-site");
-  assert.match(full, /uses: \.\/\.github\/actions\/setup\n      - name:/u, "default Node version");
-  assert.match(
-    readFileSync(join(REPOSITORY_ROOT, ".github/actions/setup/action.yml"), "utf8"),
-    /node-version:\n    description: .*\n    default: "22\.22\.1"/u,
-  );
-  assert.match(full, /pnpm run "check:\$TIER"/u);
-});
-
-test("runs both runtimes' packed consumers in the declared CI job", () => {
-  const full = workflowSection(readFileSync(CI_WORKFLOW, "utf8"), "full", "docs-site");
-  assert.match(
-    full,
-    /if: matrix\.shard == 'runtime-bun'\n +run: npm install --global bun@1\.3\.\d+\n/u,
-  );
-  assert.match(full, /- \{ tier: heavy, shard: runtime-bun, /u);
-  const heavy = tierSteps("heavy").map(({ id }) => id);
-  for (const runtime of ["node", "bun"]) {
-    for (const consumer of ["host", "slice", "showcase"]) {
-      assert.ok(heavy.includes(`runtime-${consumer}-${runtime}`), `${consumer} ${runtime}`);
-    }
-  }
-});
-
-test("builds every required release cell before publishing downloaded packages", () => {
-  const config = readJson(NATIVE_CONFIG);
-  assert.deepEqual(config.requiredReleaseCells, ["linux-x64-gnu"]);
-  for (const path of PUBLISH_WORKFLOWS) {
-    const workflow = readFileSync(path, "utf8");
-    const native = workflowSection(workflow, "native", "publish");
-    for (const cell of config.requiredReleaseCells) {
-      assert.ok(native.includes(`- { cell: ${cell}, `), `${path}: ${cell}`);
-    }
-    assert.match(native, /name: npm-\$\{\{ matrix\.cell \}\}[\s\S]*?if-no-files-found: error/u);
-    const publish = workflowSection(
-      workflow,
-      "publish",
-      path.endsWith("release.yml") ? "release" : undefined,
-    );
-    assert.match(publish, /pattern: npm-\*\n +path: dist\/npm\n +merge-multiple: true/u);
-    assert.doesNotMatch(workflowRunCommands(publish).join("\n"), /pnpm run build(?!:typescript)/u);
-  }
-});
-
-test("builds release natives reproducibly without inherited Cargo variables", () => {
-  const [release] = PUBLISH_WORKFLOWS;
-  const native = workflowSection(readFileSync(release, "utf8"), "native", "publish");
-  assert.match(
-    native,
-    /SOURCE_DATE_EPOCH: "0"\n +SYTUI_NATIVE_VERIFY_REPRODUCIBLE: "1"\n +run: bash scripts\/ci\/hermetic\.sh pnpm run build\n/u,
-  );
-  const scrubbed = execFileSync(
-    "bash",
-    [
-      join(REPOSITORY_ROOT, "scripts/ci/hermetic.sh"),
-      "sh",
-      "-c",
-      'printf \'%s\\n\' "${CARGO_INCREMENTAL+x}" "${CARGO_TERM_COLOR+x}" "$SOURCE_DATE_EPOCH"',
-    ],
-    {
-      env: { ...process.env, CARGO_INCREMENTAL: "", CARGO_TERM_COLOR: "", SOURCE_DATE_EPOCH: "0" },
-      encoding: "utf8",
-    },
-  );
-  assert.equal(scrubbed, "\n\n0\n");
-});
-
-test("never persists checkout credentials in a workflow", () => {
-  const directory = join(REPOSITORY_ROOT, ".github/workflows");
-  for (const file of readdirSync(directory)) {
-    const source = readFileSync(join(directory, file), "utf8");
-    const checkouts = source.match(/uses: actions\/checkout@/gu)?.length ?? 0;
-    assert.ok(checkouts > 0, file);
-    assert.equal(source.match(/persist-credentials: false/gu)?.length, checkouts, file);
-  }
-});
-
 test("scans executable imports without matching generated source text", () => {
   const directory = mkdtempSync(join(tmpdir(), "sytui-import-scan-"));
   try {
@@ -572,38 +488,4 @@ function listTar(tarball) {
   return execFileSync(TAR_COMMAND, ["-tf", tarball], { encoding: "utf8" })
     .split(/\r?\n/u)
     .filter(Boolean);
-}
-
-function workflowSection(workflow, job, nextJob) {
-  const start = workflow.indexOf(`\n  ${job}:\n`);
-  assert.notEqual(start, -1, `${job} job is missing`);
-  const end =
-    nextJob === undefined ? workflow.length : workflow.indexOf(`\n  ${nextJob}:\n`, start);
-  assert.notEqual(end, -1, `${nextJob} job is missing after ${job}`);
-  return workflow.slice(start, end);
-}
-
-function workflowRunCommands(section) {
-  const lines = section.split(/\r?\n/u);
-  const commands = [];
-  for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index];
-    const match = line.match(/^(\s+)run:\s*(.*?)\s*$/u);
-    if (match === null) continue;
-    const indentation = match[1].length;
-    const value = match[2];
-    if (!/^[>|][+-]?\d?$/u.test(value)) {
-      commands.push(value);
-      continue;
-    }
-    const block = [];
-    while (index + 1 < lines.length) {
-      const next = lines[index + 1];
-      if (next.trim() !== "" && next.match(/^\s*/u)[0].length <= indentation) break;
-      index += 1;
-      block.push(next);
-    }
-    commands.push(block.join("\n"));
-  }
-  return commands;
 }

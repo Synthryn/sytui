@@ -19,7 +19,7 @@
     "test:prepared": "node scripts/check/run-prepared-package-tests.mjs --root",
     "test:prepared:unit": "node scripts/check/run-prepared-package-tests.mjs --root=test:ci-unit:packages",
     "test:prepared:pty": "node scripts/check/run-prepared-package-tests.mjs --root=test:ci-pty",
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p showcase/tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p showcase/tsconfig.json --noEmit && tsc -p showcase/tsconfig.dist.json --noEmit",
     "lint": "oxlint --type-aware --deny-warnings .",
     "lint:tests": "node scripts/check/lint-tests.mjs",
     "check:suppressions": "node --test scripts/check/check-suppressions.test.mjs && node scripts/check/check-suppressions.mjs",

@@ -7,6 +7,10 @@ on:
     branches: [dev, staging, master]
   pull_request:
     branches: [dev, staging, master]
+  # Nightly on the default branch (dev): the medium tier and a repeat of the timing-sensitive tests.
+  # Publishing lives in nightly.yml and is not touched by this.
+  schedule:
+    - cron: "0 3 * * *"
   workflow_dispatch:
 
 permissions:
@@ -19,7 +23,7 @@ concurrency:
 jobs:
   light:
     name: Light tier
-    if: (github.base_ref || github.ref_name) == 'dev'
+    if: (github.event_name == 'schedule' && 'staging' || github.base_ref || github.ref_name) == 'dev'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -51,11 +55,31 @@ jobs:
       - run: bash scripts/ci/hermetic.sh node scripts/check/check-rust.mjs --tests
       - run: bash scripts/ci/hermetic.sh pnpm run test:prepared:unit
 
+  # Compiled once per run; the Node, unit and terminal jobs verify this download against their own
+  # checkout instead of compiling again. Heavy and release jobs build their own.
+  native:
+    name: Native build (linux-x64-gnu)
+    if: (github.event_name == 'schedule' && 'staging' || github.base_ref || github.ref_name) != 'dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: bash scripts/ci/hermetic.sh pnpm run build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-linux-x64-gnu
+          path: packages/sytui/dist/native
+          if-no-files-found: error
+
   # The oldest release of each supported line and the newest of each; "engines" allows no others.
   # 22.22.1 is what the tiers run on.
   node-compat:
     name: node ${{ matrix.node }}
-    if: (github.base_ref || github.ref_name) != 'dev'
+    needs: native
+    if: (github.event_name == 'schedule' && 'staging' || github.base_ref || github.ref_name) != 'dev'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -69,7 +93,13 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           node-version: ${{ matrix.node }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: native-linux-x64-gnu
+          path: packages/sytui/dist/native
       - run: bash scripts/ci/hermetic.sh pnpm run build
+        env:
+          SYTUI_NATIVE_PREBUILT: "1"
       - name: Run the native host and Unicode suites
         run: >-
           pnpm --filter=sytui exec vitest run --config vitest.config.ts
@@ -78,8 +108,9 @@ jobs:
   # The staging and master gate, split into the shards of `scripts/check/check-tiers.mjs` so every
   # job stays under half its time limit. master runs these shards and the `heavy` ones.
   full:
-    name: ${{ (github.base_ref || github.ref_name) == 'master' && 'Heavy' || 'Medium' }} tier (${{ matrix.shard }})
-    if: (github.base_ref || github.ref_name) != 'dev'
+    name: ${{ (github.event_name == 'schedule' && 'staging' || github.base_ref || github.ref_name) == 'master' && 'Heavy' || 'Medium' }} tier (${{ matrix.shard }})
+    needs: native
+    if: (github.event_name == 'schedule' && 'staging' || github.base_ref || github.ref_name) != 'dev'
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ matrix.timeout }}
     strategy:
@@ -88,6 +119,7 @@ jobs:
         include:
           - { tier: medium, shard: checks, timeout: 25 }
           - { tier: medium, shard: rust, timeout: 30 }
+          - { tier: medium, shard: targets, timeout: 30 }
           - { tier: medium, shard: unit, timeout: 75 }
           - { tier: medium, shard: pty, timeout: 40 }
     env: &tier-env
@@ -95,10 +127,6 @@ jobs:
       SHARD: ${{ matrix.shard }}
       SYTUI_VITEST_MAX_WORKERS: "2"
       SYTUI_TEST_REQUIRE_PTY: "1"
-      CARGO_DENY_VERSION: 0.21.0
-      CARGO_DENY_SHA256: a2170b854ff697e79e39c4c538981c9c1bdd803addbae6719a4cb66b4585a903
-      CARGO_MACHETE_VERSION: 0.9.1
-      CARGO_MACHETE_SHA256: 640b0814480b401e4e72201e52a13e1311b8eb8d7c27faa08bbe9886f252f26d
     steps: &tier-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -110,18 +138,31 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Install cargo-deny and cargo-machete
         if: matrix.shard == 'checks'
-        run: |
-          set -euo pipefail
-          install_tool() {
-            local url="$1" sha="$2" member="$3"
-            curl -fsSL -o "$RUNNER_TEMP/tool.tgz" "$url"
-            echo "$sha  $RUNNER_TEMP/tool.tgz" | sha256sum -c -
-            tar -xzf "$RUNNER_TEMP/tool.tgz" -C "$HOME/.cargo/bin" --strip-components=1 "$member"
-          }
-          deny="cargo-deny-${CARGO_DENY_VERSION}-x86_64-unknown-linux-musl"
-          install_tool "https://github.com/EmbarkStudios/cargo-deny/releases/download/${CARGO_DENY_VERSION}/$deny.tar.gz" "$CARGO_DENY_SHA256" "$deny/cargo-deny"
-          machete="cargo-machete-v${CARGO_MACHETE_VERSION}-x86_64-unknown-linux-musl"
-          install_tool "https://github.com/bnjbvr/cargo-machete/releases/download/v${CARGO_MACHETE_VERSION}/$machete.tar.gz" "$CARGO_MACHETE_SHA256" "$machete/cargo-machete"
+        run: bash scripts/ci/install-check-tools.sh
+      - name: Cache the Rust build
+        if: matrix.shard == 'checks' || matrix.shard == 'rust'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: rust-${{ runner.os }}-${{ runner.arch }}-${{ matrix.shard }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+      # Only this job gets extra targets: the release build refuses a toolchain that has them.
+      - name: Install the cross-check targets
+        if: matrix.shard == 'targets'
+        run: >-
+          rustup target add x86_64-pc-windows-msvc x86_64-pc-windows-gnu aarch64-apple-darwin
+          x86_64-apple-darwin wasm32-unknown-unknown
+      - name: Download the run's native build
+        if: matrix.shard == 'unit' || matrix.shard == 'pty'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: native-linux-x64-gnu
+          path: packages/sytui/dist/native
+      - name: Verify it instead of compiling another
+        if: matrix.shard == 'unit' || matrix.shard == 'pty'
+        run: echo "SYTUI_NATIVE_PREBUILT=1" >> "$GITHUB_ENV"
       - name: Install Bun
         if: matrix.shard == 'runtime-bun'
         run: npm install --global bun@1.3.14
@@ -145,7 +186,7 @@ jobs:
 
   heavy:
     name: Heavy tier (${{ matrix.shard }})
-    if: (github.base_ref || github.ref_name) == 'master'
+    if: (github.event_name == 'schedule' && 'staging' || github.base_ref || github.ref_name) == 'master'
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ matrix.timeout }}
     strategy:
@@ -163,6 +204,63 @@ jobs:
           - { tier: heavy, shard: docs-audit, timeout: 20 }
     env: *tier-env
     steps: *tier-steps
+
+  repeat:
+    name: Repeated terminal tests
+    needs: native
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: native-linux-x64-gnu
+          path: packages/sytui/dist/native
+      - run: bash scripts/ci/hermetic.sh pnpm run build
+        env:
+          SYTUI_NATIVE_PREBUILT: "1"
+      - run: pnpm --filter=sytui-showcase run build
+      - run: node scripts/ci/nightly-loop.mjs
+
+  # Does SyPi's dev branch still type-check and build against this SyTUI? Not required by the gate:
+  # a break on SyPi's side must not block SyTUI.
+  downstream:
+    name: SyPi dev against this build
+    needs: native
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          node-version: "24.15.0" # SyPi requires a newer Node 22 than SyTUI's default
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: native-linux-x64-gnu
+          path: packages/sytui/dist/native
+      - run: bash scripts/ci/hermetic.sh pnpm run build
+        env:
+          SYTUI_NATIVE_PREBUILT: "1"
+      - run: pnpm run bundle:local "$RUNNER_TEMP/sytui-bundle"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Synthryn/sypi
+          ref: dev
+          path: sypi
+          persist-credentials: false
+      - name: Type-check and build SyPi against the bundle
+        working-directory: sypi
+        run: |
+          set -euo pipefail
+          pnpm run setup -- --sytui-bundle "$RUNNER_TEMP/sytui-bundle"
+          pnpm run typecheck
+          pnpm run build
 
   # Site build with dead-link checks. A push to master deploys it once the Cloudflare secrets
   # exist; everything else is a Worker dry run.
@@ -197,14 +295,14 @@ jobs:
   # this names the tier the target branch needs and accepts a skip only from the others.
   gate:
     name: green gate
-    needs: [light, dev-pr-tests, node-compat, full, heavy, docs-site]
+    needs: [light, dev-pr-tests, native, node-compat, full, repeat, heavy, docs-site]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Require the branch's tier and every job that ran
         env:
-          TARGET: ${{ github.base_ref || github.ref_name }}
+          TARGET: ${{ github.event_name == 'schedule' && 'staging' || github.base_ref || github.ref_name }}
           RESULTS: ${{ join(needs.*.result, ' ') }}
           LIGHT: ${{ needs.light.result }}
           FULL: ${{ needs.full.result }}
