@@ -217,6 +217,10 @@ describe("sytui process boundary", () => {
     rmSync(directory, { recursive: true, force: true });
     expect(records).toEqual([
       expect.objectContaining({
+        event: "sytui.native.session-skipped",
+        reason: "option input",
+      }),
+      expect.objectContaining({
         event: "sytui.app.start",
         columns: 40,
         rows: 12,
