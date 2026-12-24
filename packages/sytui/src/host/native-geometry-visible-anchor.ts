@@ -93,7 +93,6 @@ export function validateNativeGeometryVisibleChildAnchors(
         : undefined;
     if (
       owner.isOverlay !== child?.isOverlay ||
-      !owner.visible ||
       child === undefined ||
       child.owner !== owner.node ||
       child.nativeOwner !== owner.nativeNode ||
