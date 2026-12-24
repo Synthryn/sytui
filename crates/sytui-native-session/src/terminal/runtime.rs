@@ -401,11 +401,14 @@ impl NativeTerminal {
 
     fn note_kitty_answer(&mut self) {
         self.last_kitty_answer_ms = self.observed_now_ms();
-        if self.graphics.uploads_held() {
-            self.graphics.hold_uploads(false);
-            // The host repaints, which uploads what was left to cells meanwhile.
-            self.graphics_reupload_generation += 1;
-        }
+        // What was left to cells meanwhile follows in the deferred-upload frames. A repaint
+        // would clear the screen, and with it the images the terminal already has.
+        self.graphics.hold_uploads(false);
+    }
+
+    /// Whether new uploads wait for a terminal that is behind with its answers.
+    pub(crate) fn graphics_uploads_held(&self) -> bool {
+        self.graphics.uploads_held()
     }
 
     pub(super) fn invalidate_graphics_after_runtime_failure(

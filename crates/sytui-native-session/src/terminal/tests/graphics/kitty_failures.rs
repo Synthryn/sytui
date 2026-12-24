@@ -564,7 +564,7 @@ fn a_late_answer_keeps_the_images_and_resumes_uploads_with_a_repaint() {
     terminal.set_runtime_kitty_time_for_test(RUNTIME_KITTY_REPLY_DEADLINE_MS + 500);
     terminal.observe_probe_record(&kitty_reply(7, "kitty", "Gi=1", "OK")).expect("late answer");
     assert!(terminal.trusted_graphics.is_some());
-    assert_eq!(terminal.graphics_reupload_generation(), reuploads + 1, "the host repaints");
+    assert_eq!(terminal.graphics_reupload_generation(), reuploads, "no clearing repaint");
     assert_eq!(terminal.deferred_upload_count(&changed), 0);
     assert!(graphics_frame(&mut terminal, &changed).contains("a=t,"));
 
