@@ -3,8 +3,9 @@ use std::{
     collections::{BTreeMap, BTreeSet},
 };
 
-use super::super::model::{KittyFramePlacement, KittyFramePlan};
+use super::super::model::{KittyFramePlacement, KittyFramePlan, is_uniform};
 use super::KittyFrameBridge;
+use sytui_protocol::ClipRect;
 
 const MAX_FRAME_UPLOAD_BYTES: usize = crate::MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES;
 /// Decoded image bytes the terminal may hold for one bridge: the resource ledger's ceiling, far
@@ -69,15 +70,20 @@ impl KittyFrameBridge {
             .iter()
             .filter(|resource| resident.contains(&(resource.id, resource.generation)))
             .collect::<Vec<_>>();
-        // Visible images precede overscan. Among the visible, the smaller come first: a frame
-        // over the quota then keeps the most surfaces, and the ones left to cells are the large
-        // plain backgrounds rather than the text and controls drawn on them. Within overscan,
-        // keep the most recently used images and evict the least recently used first.
-        resources.sort_unstable_by_key(|resource| {
+        // Visible images precede overscan. Among the visible, a new flat image comes first: a
+        // scrim is cheap once tiled, and leaving it to cells takes every image under it along.
+        // Then the smaller come first: a frame over the quota then keeps the most surfaces, and
+        // the ones left to cells are the large plain backgrounds rather than the text and
+        // controls drawn on them. Within overscan, keep the most recently used images and evict
+        // the least recently used first.
+        resources.sort_by_cached_key(|resource| {
             let key = (resource.id, resource.generation);
             let is_visible = visible.contains(&key);
+            let new_flat =
+                is_visible && !self.resource_keys.contains_key(&key) && is_uniform(&resource.rgba);
             (
                 !is_visible,
+                !new_flat,
                 if is_visible { resource.rgba.len() } else { 0 },
                 Reverse(self.resource_budget.last_used.get(&key).copied().unwrap_or(u64::MAX)),
                 key,
@@ -117,53 +123,85 @@ impl KittyFrameBridge {
         admitted
     }
 
-    /// Visible placements whose image this frame will not show because the
-    /// budget defers its upload.
+    /// Source orders of the surfaces this frame leaves to the engine to paint with cells.
     ///
     /// The answer is what `Self::admit_frame_resources` would decide for
     /// `plan` now; asking records nothing, so a cell layer can be composed to
     /// cover the deferred surfaces before the frame is prepared.
-    fn deferred_placements<'a>(
-        &self,
-        plan: &'a KittyFramePlan,
-    ) -> impl Iterator<Item = &'a KittyFramePlacement> {
-        let admitted = self.select_frame_resources(plan);
-        plan.placements.iter().filter(|placement| placement.visible_destination.is_some()).filter(
-            move |placement| {
-                !admitted.contains(&(placement.resource_id, placement.resource_generation))
-            },
-        )
-    }
-
-    /// Source orders of the surfaces the budget defers: the engine paints them with cells.
     #[must_use]
     pub fn deferred_source_orders(&self, plan: &KittyFramePlan) -> BTreeSet<u64> {
         deferred_orders(plan, &self.select_frame_resources(plan))
     }
 
-    /// How many placements the budget defers. A surface split into bands is one source order
-    /// but several placements, so this is the measure of upload progress.
+    /// How many visible placements wait for their image. A surface split into bands is one
+    /// source order but several placements, so this is the measure of upload progress.
     #[must_use]
     pub fn deferred_placement_count(&self, plan: &KittyFramePlan) -> usize {
-        self.deferred_placements(plan).count()
+        let admitted = self.select_frame_resources(plan);
+        unadmitted(plan, &admitted).count()
     }
 }
 
-/// The source orders with a visible placement whose image `admitted` leaves out. The engine paints
-/// such a surface whole with cells, so none of its bands may be placed: an admitted band would
-/// draw its text a second time over the cells.
+fn unadmitted<'a>(
+    plan: &'a KittyFramePlan,
+    admitted: &'a BTreeSet<(u64, u64)>,
+) -> impl Iterator<Item = &'a KittyFramePlacement> {
+    plan.placements.iter().filter(|placement| placement.visible_destination.is_some()).filter(
+        |placement| !admitted.contains(&(placement.resource_id, placement.resource_generation)),
+    )
+}
+
+/// The source orders of the surfaces drawn by cells: those with a visible placement whose image
+/// `admitted` leaves out, and every surface under one of them that shares a cell with it. Images
+/// cover cell backgrounds and text, so a scrim in cells would dim nothing an image shows, and a
+/// popover in cells would vanish behind the card below it.
+///
+/// A surface goes whole: an admitted band of it would draw its text a second time over the cells.
 pub(super) fn deferred_orders(
     plan: &KittyFramePlan,
     admitted: &BTreeSet<(u64, u64)>,
 ) -> BTreeSet<u64> {
-    plan.placements
-        .iter()
-        .filter(|placement| placement.visible_destination.is_some())
-        .filter(|placement| {
-            !admitted.contains(&(placement.resource_id, placement.resource_generation))
-        })
+    let mut deferred = unadmitted(plan, admitted)
         .map(KittyFramePlacement::engine_source_order)
-        .collect()
+        .collect::<BTreeSet<_>>();
+    if deferred.is_empty() {
+        return deferred;
+    }
+    let mut surfaces = BTreeMap::<(i32, u64), Vec<ClipRect>>::new();
+    for placement in &plan.placements {
+        if let Some(visible) = placement.visible_destination {
+            surfaces
+                .entry((placement.z_index, placement.engine_source_order()))
+                .or_default()
+                .push(cells_of(visible, plan));
+        }
+    }
+    let mut covered = Vec::<ClipRect>::new();
+    for ((_, order), cells) in surfaces.into_iter().rev() {
+        if deferred.contains(&order)
+            || cells.iter().any(|cell| covered.iter().any(|above| above.intersect(*cell).is_some()))
+        {
+            deferred.insert(order);
+            covered.extend(cells);
+        }
+    }
+    deferred
+}
+
+/// The cells a pixel rectangle touches, as a rectangle counted in cells.
+fn cells_of(pixels: ClipRect, plan: &KittyFramePlan) -> ClipRect {
+    let width = plan.geometry.cell_width.max(1);
+    let height = plan.geometry.cell_height.max(1);
+    let left = pixels.x.div_euclid(width.cast_signed());
+    let top = pixels.y.div_euclid(height.cast_signed());
+    let right = pixels.x.saturating_add_unsigned(pixels.width.saturating_add(width - 1));
+    let bottom = pixels.y.saturating_add_unsigned(pixels.height.saturating_add(height - 1));
+    ClipRect::new(
+        left,
+        top,
+        right.div_euclid(width.cast_signed()).abs_diff(left),
+        bottom.div_euclid(height.cast_signed()).abs_diff(top),
+    )
 }
 
 fn visible_resource_keys(plan: &KittyFramePlan) -> BTreeSet<(u64, u64)> {

@@ -113,7 +113,9 @@ impl KittyFramePlan {
     /// Replace each image over the single-image payload bound or the terminal's
     /// per-image dimension bound with cell-aligned tiles that fit both, so a
     /// screen-sized surface can reach the terminal in pieces the upload budget
-    /// admits one frame at a time, however wide or tall the window is.
+    /// admits one frame at a time, however wide or tall the window is. A flat
+    /// image over one tile's bytes is cut as well: a window scrim then costs so
+    /// little that it fits the frame that opens a dialog.
     ///
     /// Only images drawn 1:1 and uncropped are split: a tile is then the same
     /// rectangle of the destination. Tile 0 keeps the original identities and
@@ -146,7 +148,8 @@ impl KittyFramePlan {
             let oversized = resource.rgba.len() > crate::MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES
                 || resource.width > crate::MAX_GRAPHICS_RESOURCE_DIMENSION
                 || resource.height > crate::MAX_GRAPHICS_RESOURCE_DIMENSION;
-            let splittable = oversized
+            let repeats = resource.rgba.len() > band_budget && is_uniform(&resource.rgba);
+            let splittable = (oversized || repeats)
                 && tile_width > 0
                 && tile_height > 0
                 && resource.rgba.len() == row_bytes * resource.height as usize
@@ -213,6 +216,11 @@ impl KittyFramePlan {
         }
         self.placements = placements;
     }
+}
+
+/// Whether every pixel of the RGBA bytes is the same.
+pub(super) fn is_uniform(rgba: &[u8]) -> bool {
+    rgba.len() >= 4 && rgba[4..] == rgba[..rgba.len() - 4]
 }
 
 /// The rectangle `(x, y)` of `resource` of the given `(width, height)`, as row-major RGBA.

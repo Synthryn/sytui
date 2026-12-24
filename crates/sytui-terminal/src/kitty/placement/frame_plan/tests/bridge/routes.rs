@@ -580,3 +580,75 @@ fn a_surface_taller_than_the_image_bound_is_tiled_down_the_rows() {
     let heights = plan.placements.iter().map(|p| p.destination.height).sum::<u32>();
     assert_eq!(heights, height);
 }
+
+/// A card, a translucent full-window scrim over it and a dialog on top, in paint order.
+fn dialog_plan(flat_scrim: bool) -> KittyFramePlan {
+    let mut plan = screen_plan(1200, 800);
+    let scrim = &mut plan.resources[0];
+    scrim.rgba = [0, 0, 0, 128].repeat(1200 * 800);
+    if !flat_scrim {
+        for (row, pixels) in scrim.rgba.chunks_mut(1200 * 4).enumerate() {
+            pixels[3] = u8::try_from(row % 251).unwrap_or(0);
+        }
+    }
+    plan.placements[0].source_order = 1;
+    for (order, id, destination) in
+        [(0, 100, ClipRect::new(16, 16, 400, 208)), (2, 101, ClipRect::new(304, 256, 600, 304))]
+    {
+        let mut resource = plan.resources[0].clone();
+        resource.id = id;
+        resource.width = destination.width;
+        resource.height = destination.height;
+        resource.rgba = (0..destination.width * destination.height * 4)
+            .map(|at| u8::try_from(at % 241).unwrap_or(0))
+            .collect();
+        plan.resources.push(resource);
+        let mut placement = plan.placements[0];
+        placement.id = id;
+        placement.resource_id = id;
+        placement.destination = destination;
+        placement.visible_destination = Some(destination);
+        placement.source_order = order;
+        plan.placements.push(placement);
+    }
+    plan.split_oversized_resources();
+    plan
+}
+
+/// Scrim and dialog together are past one frame's upload budget unless the flat scrim is cut to
+/// the band it repeats and goes first.
+#[test]
+fn a_flat_scrim_and_its_dialog_upload_in_the_frame_that_opens_them() {
+    let plan = dialog_plan(true);
+    assert_eq!(KittyFrameBridge::new().deferred_source_orders(&plan), BTreeSet::new());
+}
+
+/// Cells lie under every image, so a surface left to cells would not dim, or would vanish
+/// behind, an image it covers.
+#[test]
+fn an_image_under_a_surface_left_to_cells_is_left_to_cells_too() {
+    let plan = dialog_plan(false);
+    assert_eq!(KittyFrameBridge::new().deferred_source_orders(&plan), BTreeSet::from([0, 1]));
+
+    let (_, graphics) = proof();
+    let mut text = TerminalTextGeometryCapabilities::new(7);
+    text.observe_cell_dimensions(crate::CellDimensions::new(8, 16));
+    text.observe_window_pixels(crate::WindowPixels::new(1200, 800));
+    #[expect(
+        clippy::let_underscore_must_use,
+        reason = "the test asserts the resulting state, not the call result"
+    )]
+    let _ = text.reconcile_with_size(crate::TerminalSize::new(150, 50));
+    let mut card = plan.clone();
+    card.resources.retain(|resource| resource.id == 100);
+    card.placements.retain(|placement| placement.resource_id == 100);
+    let (mut bridge, _) = KittyFrameBridge::new()
+        .prepare(b"cells", &card, Some(&text), Some(&graphics))
+        .expect("card alone");
+    bridge.hold_uploads(true);
+    assert_eq!(bridge.deferred_source_orders(&plan), BTreeSet::from([0, 1, 2]));
+    let (_, frame) =
+        bridge.prepare(b"dimmed", &plan, Some(&text), Some(&graphics)).expect("held frame");
+    assert!(!frame.as_bytes().windows(4).any(|window| window == b"a=p,"));
+    assert!(frame.as_bytes().windows(4).any(|window| window == b"a=d,"), "the card leaves");
+}
