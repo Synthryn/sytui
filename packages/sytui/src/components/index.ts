@@ -44,6 +44,7 @@ export {
   type ToggleButtonGroupProps,
   type ToggleButtonGroupRenderProps,
 } from "./toggle-button-group/index.ts";
+export { ErrorBoundary, type ErrorBoundaryProps } from "./error-boundary/index.ts";
 export { Link, LinkContext, type LinkProps, type LinkRenderProps } from "./link/index.ts";
 export {
   Toolbar,

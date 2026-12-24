@@ -151,11 +151,14 @@ function adaptPublicInteraction<State>(app: SytuiApp<State>): SytuiApp<State>["i
  * The public view of an assembled app, with host failures and receipts adapted.
  * `start` and `run` wait for the direct source's `prepare` before the first frame.
  */
+function noop(): void {}
+
 export function adaptPublicApp<State>(
   app: SytuiApp<State>,
   direct?: Pick<DirectFrameHost, "prepare">,
 ): SytuiApp<State> {
   const prepare = (): Promise<void> => direct?.prepare() ?? Promise.resolve();
+  let admitted: Promise<void> | null = null;
   const interaction = adaptPublicInteraction(app);
 
   return Object.freeze({
@@ -201,15 +204,21 @@ export function adaptPublicApp<State>(
       adaptPublicResult(() => prepare().then(() => app.start()), adaptAppSnapshot),
     step: (): ReturnType<SytuiApp<State>["step"]> =>
       adaptPublicResult(() => app.step(), adaptStepReceipt),
-    run: (): ReturnType<SytuiApp<State>["run"]> =>
-      adaptPublicResult(
-        () => prepare().then(() => app.run()),
-        adaptRunReceipt,
-        adaptLifecycleFailure,
-      ),
+    run: (): ReturnType<SytuiApp<State>["run"]> => {
+      const ready = prepare();
+      const running = ready.then(() => app.run());
+      // Registered after the line above: settles once `app.run()` was called, or preparing failed.
+      admitted ??= ready.then(noop, noop);
+      return adaptPublicResult(() => running, adaptRunReceipt, adaptLifecycleFailure);
+    },
     close: (): ReturnType<SytuiApp<State>["close"]> =>
       requestInteractionClose(null, () =>
-        adaptPublicResult(() => app.close(), adaptCloseReport, adaptLifecycleFailure),
+        adaptPublicResult(
+          // Closing an app whose run is still preparing would close it before it starts.
+          () => (admitted === null ? app.close() : admitted.then(() => app.close())),
+          adaptCloseReport,
+          adaptLifecycleFailure,
+        ),
       ),
     invalidate: (): ReturnType<SytuiApp<State>["invalidate"]> =>
       adaptPublicResult(
@@ -217,7 +226,10 @@ export function adaptPublicApp<State>(
         (receipt) => (receipt === null ? null : adaptWriteReceipt(receipt)),
       ),
     suspend: (): void => adaptPublicSync(() => app.suspend()),
-    whenIdle: (): ReturnType<SytuiApp<State>["whenIdle"]> => adaptPublicCall(() => app.whenIdle()),
+    whenIdle: (): ReturnType<SytuiApp<State>["whenIdle"]> =>
+      adaptPublicCall(() =>
+        admitted === null ? app.whenIdle() : admitted.then(() => app.whenIdle()),
+      ),
     dispose: (): ReturnType<SytuiApp<State>["dispose"]> =>
       requestInteractionClose(null, () =>
         adaptPublicResult(() => app.dispose(), adaptCloseReport, adaptLifecycleFailure),

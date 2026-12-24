@@ -21,7 +21,7 @@ export interface MediaSource {
   readonly height?: number;
 }
 
-class MediaInputError extends Error {
+export class MediaInputError extends Error {
   readonly code:
     | "invalid-media-bounds"
     | "invalid-media-capabilities"

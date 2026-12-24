@@ -120,6 +120,7 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "DisclosurePanel",
     "DisclosurePanelContext",
     "DropIndicator",
+    "ErrorBoundary",
     "FIELD_ERROR_CLASS_NAME",
     "FieldContext",
     "FieldError",

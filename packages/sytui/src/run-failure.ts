@@ -1,0 +1,32 @@
+import { SytuiAppError } from "./errors.ts";
+import { isAggregateError } from "./error-boundary.ts";
+
+/** Control characters other than tab and newline. */
+const CONTROL = /(?![\t\n])\p{Cc}/gu;
+
+/** Text an error carries can hold anything; the terminal must see no control sequence of it. */
+function printable(text: string): string {
+  return text.replace(
+    CONTROL,
+    (character) => `\\x${character.charCodeAt(0).toString(16).padStart(2, "0").toUpperCase()}`,
+  );
+}
+
+function describe(error: unknown): string {
+  if (isAggregateError(error)) return error.errors.map(describe).join("\n");
+  if (!(error instanceof SytuiAppError)) return printable(String(error));
+  // The cause is where the application's own stack is; the frames above it are SyTUI's.
+  const cause = error.cause ?? "";
+  const frames = cause.split("\n").filter((line) => !/node_modules|node:internal/u.test(line));
+  const detail = frames.join("\n").includes(error.message)
+    ? frames.join("\n")
+    : [error.message, ...frames].filter(Boolean).join("\n");
+  return printable(`${detail}\n\n  code    ${error.code}\n  remedy  ${error.remedy}`);
+}
+
+/** Say why the app ended, once the terminal is restored, and make the process fail. */
+export function reportRunFailure(error: unknown): void {
+  process.stderr.write(`\nThe terminal app ended because of an error.\n\n${describe(error)}\n`);
+  // Not `??=`: a status preset to 0 would stay 0.
+  if (!process.exitCode) process.exitCode = 1;
+}

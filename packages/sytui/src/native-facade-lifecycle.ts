@@ -109,7 +109,7 @@ export function attachNativeFacade<State>(
     },
     whenIdle: async () => {
       try {
-        await app.whenIdle();
+        await whenStartedAndIdle(app, runStart.pending);
         await bridge.whenIdle();
       } catch (cause: unknown) {
         if (cause instanceof NativeInputIdleError) throw cause;
@@ -129,6 +129,18 @@ export function attachNativeFacade<State>(
 }
 
 /** Held from the first run's admission until that run has started, so a close can wait for it. */
+async function whenStartedAndIdle<State>(
+  app: SytuiApp<State>,
+  pendingStart: () => Promise<void> | null,
+): Promise<void> {
+  await app.whenIdle();
+  const starting = pendingStart();
+  if (starting === null) return;
+  // Nothing is queued before the first frame, which is not idle: the run is still starting.
+  await starting;
+  await app.whenIdle();
+}
+
 function createRunStartBarrier(idle: () => boolean): {
   readonly open: () => void;
   readonly complete: () => void;

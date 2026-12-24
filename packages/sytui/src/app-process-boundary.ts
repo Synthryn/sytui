@@ -122,13 +122,18 @@ export function installInterruptHandlers(
   };
 }
 
+/** Uncaught errors end the app cleanly even with `enabled: false`: that is about Ctrl+C and signals. */
+function handlesFailures(options: SytuiInterruptOptions | undefined): boolean {
+  return options?.signalPolicy !== "caller" && options?.failures !== false;
+}
+
 export function installProcessFailureHandlers(
   app: Readonly<{ close: () => Promise<unknown> }>,
   options: SytuiInterruptOptions | undefined,
   notifyFailure?: (event: SytuiProcessFailureEvent, cause: unknown) => void,
   ownedProcessHooks?: SytuiOwnedProcessHooks,
 ): () => void {
-  if (options?.enabled === false || options?.signalPolicy === "caller") {
+  if (!handlesFailures(options)) {
     return () => undefined;
   }
   const processHooks = ownedProcessHooks ?? requireOwnedProcessHooks(resolveProcessHooks(options));
@@ -172,7 +177,10 @@ export function resolveRunProcessBoundary(
   // Read once: a getter may return a different boundary the second time.
   const configured = options?.process;
   const explicit = configured !== undefined;
-  if (options?.enabled === false || options?.signalPolicy === "caller") {
+  if (
+    options?.signalPolicy === "caller" ||
+    (options?.enabled === false && !handlesFailures(options))
+  ) {
     return Object.freeze({ explicit, owned: null });
   }
   return Object.freeze({

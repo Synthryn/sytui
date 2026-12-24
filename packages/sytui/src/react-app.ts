@@ -22,6 +22,8 @@ import { copiesOnSelect, installCopyOnSelect } from "./terminal-services/copy-on
 import { detectEnvironment } from "./terminal-services/environment.ts";
 import { hyperlinksEnabled, withHyperlinks } from "./terminal-services/hyperlinks.ts";
 import { textSizingEnabled, withTextSizing } from "./terminal-services/text-sizing.ts";
+import { reportRunFailure } from "./run-failure.ts";
+import { SytuiAppError } from "./errors.ts";
 
 /** Options for `run`: the application options plus every `SytuiConfig` setting. */
 export interface RunOptions extends SytuiAppOptions, SytuiConfig {
@@ -183,6 +185,8 @@ function createReactRoot(
 }
 
 const runningIds = new Set<string>();
+/** The outputs a run holds: two apps cannot draw on one terminal. */
+const runningOutputs = new Map<object, string>();
 
 /**
  * Start one application and own the process boundary: signal handlers,
@@ -193,15 +197,29 @@ const runningIds = new Set<string>();
 export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
   const id = options.id ?? randomUUID();
   if (runningIds.has(id)) throw new TypeError(`an application with id "${id}" is already running`);
+  const output = options.advanced?.output ?? process.stdout;
+  const holder = runningOutputs.get(output);
+  if (holder !== undefined) {
+    throw new SytuiAppError({
+      code: "SYTUI_APP_INVALID_STATE",
+      message: `an application is already running on this terminal (id "${holder}")`,
+      remedy:
+        "call exit() on its handle and await waitUntilExit() before the next run(), or draw both trees in one app",
+    });
+  }
   runningIds.add(id);
+  runningOutputs.set(output, id);
   let app: SytuiApp<null> | null = null;
   let exitRequested = false;
   // A keymap replaced before the app exists applies as soon as it does.
   let replacedKeymap: { readonly keymap: RunOptions["keymap"] | null } | null = null;
   const exit = (): void => {
     exitRequested = true;
+    const running = app;
+    if (running === null) return;
+    // The first effects run before the app does: a turn later the close finds it running.
     // A failed close surfaces through the run that `waitUntilExit` returns.
-    if (app !== null) observeRejection(app.close());
+    queueMicrotask(() => observeRejection(running.close()));
   };
   const started = (): SytuiApp<null> => {
     if (app === null) throw new TypeError("the application has not started");
@@ -261,14 +279,27 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
   };
   const exited = file === null ? begin(undefined) : loadConfigFile(file).then(begin);
   // The caller may never await the handle; a rejection stays observable through it.
-  exited.finally(() => runningIds.delete(id)).catch((cause: unknown) => configured.reject(cause));
+  let observed = false;
+  exited
+    .finally(() => {
+      runningIds.delete(id);
+      runningOutputs.delete(output);
+    })
+    .catch((cause: unknown) => {
+      configured.reject(cause);
+      // Nobody asked how the run ended, so nobody else will say: an app must not vanish in silence.
+      if (!observed) reportRunFailure(cause);
+    });
   // A run that ends before the app started has nothing to wait for.
   exited.then(() => startedApp.resolve(null)).catch((cause: unknown) => startedApp.reject(cause));
   return Object.freeze({
     id,
     config: configured.promise,
     exit,
-    waitUntilExit: () => exited,
+    waitUntilExit: () => {
+      observed = true;
+      return exited;
+    },
     whenIdle: async () => {
       await (await startedApp.promise)?.whenIdle();
     },

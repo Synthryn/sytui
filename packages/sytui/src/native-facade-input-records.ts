@@ -10,6 +10,7 @@ import type {
 } from "./native-facade-input.ts";
 
 import type { InteractionError } from "./core/interaction-shared.ts";
+import { getInteractionHandlerCause } from "./host/interaction-handlers.ts";
 import { logEvent } from "./core/logging.ts";
 
 type NativeRecordRouteResults = Awaited<
@@ -104,7 +105,11 @@ const TOLERATED_ROUTE_REJECTIONS: ReadonlySet<string> = new Set([
  * the user did, so it is a debug record; a rejected key, pointer or paste is a warning.
  */
 export function tolerateNativeRouteRejection(error: InteractionError, input: string): void {
-  if (!TOLERATED_ROUTE_REJECTIONS.has(error.code)) throw new Error(error.remedy);
+  if (!TOLERATED_ROUTE_REJECTIONS.has(error.code)) {
+    const cause = getInteractionHandlerCause(error);
+    if (cause instanceof Error) throw cause;
+    throw new Error(error.remedy, { cause });
+  }
   const level = input === "reply" || input === "resize" ? "debug" : "warn";
   logEvent(level, "sytui.native.route-rejected", {
     code: error.code,

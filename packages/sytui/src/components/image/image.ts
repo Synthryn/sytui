@@ -5,6 +5,7 @@ import {
   MAX_MEDIA_ALT_LENGTH,
   MAX_MEDIA_DIMENSION,
   MAX_MEDIA_SURFACE_CELLS,
+  MediaInputError,
   type MediaSource,
 } from "../shared/media-contract.ts";
 import { cellFallback, cells, safeText } from "../shared/cell-fallback.ts";
@@ -133,6 +134,20 @@ function checkedBounds(bounds: ImageBounds): ImageBounds {
   return bounds;
 }
 
+/** The checked source, or why it was refused: bytes from outside must not end the app. */
+function admittedSource(source: ImageProps["source"]): {
+  readonly source?: MediaSource;
+  readonly rejected?: string;
+} {
+  if (source === undefined) return {};
+  try {
+    return { source: createMediaSource(source) };
+  } catch (cause: unknown) {
+    if (!(cause instanceof MediaInputError)) throw cause;
+    return { rejected: `${cause.received}; ${cause.remedy}` };
+  }
+}
+
 /**
  * A raster image in a box of terminal cells. A graphics terminal draws the pixels (Kitty
  * graphics); every other route draws `cellFallback`. The native engine decodes the bytes and
@@ -142,22 +157,23 @@ export function Image(props: ImageProps): ReactElement {
   const { loading = false, fit = "contain" } = props;
   const alt = safeText(props.alt, "image", MAX_MEDIA_ALT_LENGTH);
   const bounds = checkedBounds(props.bounds);
-  const source = props.source === undefined ? undefined : createMediaSource(props.source);
+  const { source, rejected } = admittedSource(props.source);
   // `includes` compares identity; a key lookup would coerce `["cover"]` to "cover".
   if (!Object.keys(IMAGE_FITS).includes(fit)) {
     throw new TypeError("Image fit must be contain, cover, fill, none, or scale-down");
   }
   const crop = props.crop === undefined ? undefined : checkedCrop(props.crop, source);
-  const failed = typeof props.error === "string" && props.error.trim().length > 0;
+  const error = props.error ?? rejected;
+  const failed = typeof error === "string" && error.trim().length > 0;
   const placeholder = failed
-    ? safeText(props.errorLabel, `error: ${safeText(props.error, "")}`)
+    ? safeText(props.errorLabel, `error: ${safeText(error, "")}`)
     : loading
       ? safeText(props.loadingLabel, `loading: ${alt}`)
       : props.cellFallback === undefined
         ? alt
         : props.cellFallback;
   const description = failed
-    ? `image error: ${safeText(props.error, "")}`
+    ? `image error: ${safeText(error, "")}`
     : loading
       ? "image loading"
       : "image";

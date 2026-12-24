@@ -156,6 +156,11 @@ export interface SytuiInterruptOptions {
   /** Disable both raw Ctrl-C handling and process signal ownership. */
   readonly enabled?: boolean;
   /**
+   * Restore the terminal and end the run on an uncaught error or unhandled rejection. On by
+   * default, also with `enabled: false`; `false` or `signalPolicy: "caller"` leaves them to you.
+   */
+  readonly failures?: boolean;
+  /**
    * Reacquire terminal modes and repaint around POSIX job-control signals.
    * An explicit `true` works with `enabled: false` and enables `app.suspend()`.
    */

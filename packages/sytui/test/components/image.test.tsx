@@ -67,6 +67,12 @@ describe("Image", () => {
     expect(withProp("image.alt").props["image.source"]).toBeUndefined();
   });
 
+  it("draws refused source bytes as the image's error instead of throwing", async () => {
+    await mount(h(Image, { alt: "x", bounds, source: { mimeType: "image/png", data: "!!" } }));
+    expect(withProp("image.alt").props["image.source"]).toBeUndefined();
+    expect(withProp("image.alt").props["image.alt"]).toBe("x");
+  });
+
   it("rejects bounds, fit, crop and source that the engine would refuse", () => {
     expect(() => Image({ alt: "x", bounds: { columns: 0, rows: 1 } })).toThrow("bounds");
     expect(
@@ -81,9 +87,6 @@ describe("Image", () => {
     expect(() =>
       Image({ alt: "x", bounds, source, crop: { x: 0, y: 0, width: 99, height: 1 } }),
     ).toThrow("crop");
-    expect(() =>
-      Image({ alt: "x", bounds, source: { mimeType: "image/png", data: "!!" } }),
-    ).toThrow("malformed base64");
   });
 
   it("centres a text fallback in its box on both axes", async () => {
