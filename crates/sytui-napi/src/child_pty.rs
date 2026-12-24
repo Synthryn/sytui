@@ -153,6 +153,17 @@ fn queued(result: Result<usize, ChildPtyError>) -> napi::Result<()> {
     }
 }
 
+/// Replies to the child's own questions are best effort. A child can ask and go before it reads the
+/// answer; its exit is reported by a later poll, so a reply that cannot arrive is no pane failure.
+fn replied(result: Result<usize, ChildPtyError>) -> napi::Result<()> {
+    match result {
+        Err(ChildPtyError::Closed | ChildPtyError::InputPoisoned | ChildPtyError::Write(_)) => {
+            Ok(())
+        }
+        result => queued(result),
+    }
+}
+
 fn index(value: usize) -> u32 {
     u32::try_from(value).unwrap_or(u32::MAX)
 }
@@ -198,12 +209,7 @@ impl NativeChildPty {
             _ => "running",
         };
         if snapshot.input_pending_bytes > 0 {
-            match self.inner.drain_input() {
-                // Replies queued for a child that has just gone are dropped: a later poll reports
-                // the exit, and failing here would turn it into an error.
-                Err(ChildPtyError::Closed) => {}
-                result => queued(result)?,
-            }
+            replied(self.inner.drain_input())?;
         }
         Ok(NativeChildPtyStatus {
             state: state.to_owned(),
@@ -263,15 +269,61 @@ impl NativeChildPty {
         queued(self.inner.write_input(&bytes))
     }
 
-    /// Resizes the PTY and the screen model together.
+    /// Resizes the PTY and the screen model together. A child that has ended keeps its last screen.
     #[napi(catch_unwind)]
     pub fn resize(&mut self, columns: u32, rows: u32) -> napi::Result<()> {
-        self.inner.resize(size(columns, rows)?).map(|_| ()).map_err(fail)
+        match self.inner.resize(size(columns, rows)?) {
+            Ok(_) | Err(ChildPtyError::Closed) => Ok(()),
+            Err(error) => Err(fail(error)),
+        }
     }
 
     /// Ends the child's process group (SIGHUP, then SIGKILL after a grace period) and releases the PTY.
     #[napi(catch_unwind)]
     pub fn close(&mut self) -> napi::Result<()> {
         self.inner.close().map(|_| ()).map_err(fail)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ChildPtyError, replied};
+    use std::io::ErrorKind;
+
+    #[test]
+    fn a_reply_the_child_can_no_longer_read_does_not_fail_the_pane() {
+        for error in [
+            ChildPtyError::Closed,
+            ChildPtyError::InputPoisoned,
+            ChildPtyError::Write(ErrorKind::BrokenPipe),
+            ChildPtyError::Write(ErrorKind::WouldBlock),
+        ] {
+            replied(Err(error)).expect("the reply is dropped");
+        }
+        assert!(replied(Err(ChildPtyError::InputLimit { actual: 2, maximum: 1 })).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn resizing_a_child_that_has_ended_keeps_its_last_screen() {
+        use super::{NativeChildPty, NativeChildPtyOptions};
+
+        let mut child = NativeChildPty::new(NativeChildPtyOptions {
+            executable: String::from("/bin/sh"),
+            args: vec![String::from("-c"), String::from("echo bye")],
+            cwd: None,
+            columns: 20,
+            rows: 2,
+        })
+        .expect("the shell starts");
+        while child.poll().expect("polling a live or ended child").state == "running" {
+            std::thread::yield_now();
+        }
+
+        child.resize(30, 4).expect("the child has only ended");
+
+        let screen = child.screen();
+        assert_eq!((screen.columns, screen.rows), (20, 2));
+        assert_eq!(screen.lines[0][0].text.trim_end(), "bye");
     }
 }
