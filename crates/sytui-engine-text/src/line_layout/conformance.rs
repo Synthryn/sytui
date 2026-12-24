@@ -48,7 +48,7 @@ fn full_unicode_17_line_break_corpus_matches_the_adapter() {
                  (target file {})",
                 cache.join(CORPUS_FILE).display()
             );
-            assert!(!crate::config::running_in_ci(), "{notice}");
+            assert!(!crate::config_test::running_in_ci(), "{notice}");
             report(&notice);
         }
         Err(CorpusError::Changed(reason)) => panic!("{reason}"),
@@ -62,7 +62,7 @@ enum CorpusError {
 }
 
 fn cache_dir() -> PathBuf {
-    crate::config::unicode_cache_directory().map_or_else(
+    crate::config_test::unicode_cache_directory().map_or_else(
         || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/unicode-cache"),
         PathBuf::from,
     )

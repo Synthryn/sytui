@@ -2,7 +2,7 @@
 #![deny(missing_docs)]
 
 #[cfg(test)]
-mod config;
+mod config_test;
 mod image_decode;
 mod line_layout;
 mod links;
