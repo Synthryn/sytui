@@ -277,12 +277,25 @@ not end the app: they are logged and passed to the `onError` option (set
 wrap the subtree in `ErrorBoundary`:
 
 ```tsx
-<ErrorBoundary
-  resetKeys={[fileId]}
-  fallback={(error, retry) => <button onClick={retry}>Retry</button>}
->
-  <Preview id={fileId} />
-</ErrorBoundary>
+import type { ReactElement } from "react";
+import { ErrorBoundary } from "@synthryn/sytui";
+
+function PreviewPane({
+  fileId,
+  preview,
+}: {
+  readonly fileId: string;
+  readonly preview: ReactElement;
+}) {
+  return (
+    <ErrorBoundary
+      resetKeys={[fileId]}
+      fallback={(_error, retry) => <button onClick={retry}>Retry</button>}
+    >
+      {preview}
+    </ErrorBoundary>
+  );
+}
 ```
 
 `advanced.screenMode` selects the owned terminal region. It defaults to
