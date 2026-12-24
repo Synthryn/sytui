@@ -1,3 +1,4 @@
+import { watchHandlerProps } from "../../handler-errors.ts";
 import { createElement, useId, type ReactElement, type ReactNode } from "react";
 import { useMenuTriggerState } from "../shared/lazy-stately.ts";
 import type { OverlayTriggerProps } from "react-stately";
@@ -21,7 +22,8 @@ export interface MenuTriggerProps extends OverlayTriggerProps {
  * and last item, and the button reports `aria-expanded`. Owns the open state
  * (`isOpen`/`defaultOpen`/`onOpenChange`); focus returns to the button when the menu closes.
  */
-export function MenuTrigger(props: MenuTriggerProps): ReactElement {
+export function MenuTrigger(given: MenuTriggerProps): ReactElement {
+  const props = watchHandlerProps(given);
   const state = useMenuTriggerState(props);
   const triggerRef = useHandleRef();
   const id = useId();

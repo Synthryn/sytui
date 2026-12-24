@@ -268,8 +268,10 @@ only when the caller also handles Ctrl-C input. `enabled: false` leaves the
 handling of uncaught errors on; `failures: false` turns it off.
 
 An error that ends the app is printed after the terminal is restored, and the
-process exits with status 1, unless the caller asked for `waitUntilExit()` and
-so receives the rejection itself. Errors thrown or rejected by event handlers do
+process exits with status 1. A caller of `waitUntilExit()` receives a render,
+effect or element error as a rejection and reports it itself; an uncaught error
+or unhandled rejection is raised again after the restore, so a process-level
+`uncaughtException` handler still sees it. Errors thrown or rejected by event handlers do
 not end the app: they are logged and passed to the `onError` option (set
 `strictHandlers` to end the app instead). To contain a render or effect error,
 wrap the subtree in `ErrorBoundary`:

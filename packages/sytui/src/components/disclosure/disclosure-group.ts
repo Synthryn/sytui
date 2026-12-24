@@ -1,3 +1,4 @@
+import { watchHandlerProps } from "../../handler-errors.ts";
 import { createContext, createElement, type ReactElement, type Ref } from "react";
 import { useDisclosureGroupState } from "../shared/lazy-stately.ts";
 import type { DisclosureGroupState, Key } from "react-stately";
@@ -37,7 +38,8 @@ const DISCLOSURE_GROUP_CLASS_NAME = "flex flex-col gap-1";
  * A stack of `Disclosure`s that open together or one at a time (`allowsMultipleExpanded`). Each
  * `Disclosure` needs an `id`, the key the group tracks it by; every trigger is its own Tab stop.
  */
-export function DisclosureGroup(props: DisclosureGroupProps): ReactElement {
+export function DisclosureGroup(given: DisclosureGroupProps): ReactElement {
+  const props = watchHandlerProps(given);
   const refProp = useRefProp(props);
   const state = useDisclosureGroupState(props);
   const { children, ...resolved } = useRenderProps({

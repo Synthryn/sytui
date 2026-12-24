@@ -1,3 +1,4 @@
+import { watchHandlerResult } from "../../handler-errors.ts";
 import type { DirectHandle } from "../../react/index.ts";
 import {
   useCallback,
@@ -65,7 +66,7 @@ export function chain<Args extends unknown[]>(
   ...callbacks: readonly (((...args: Args) => unknown) | undefined)[]
 ): (...args: Args) => void {
   return (...args) => {
-    for (const callback of callbacks) callback?.(...args);
+    for (const callback of callbacks) watchHandlerResult(callback?.(...args));
   };
 }
 

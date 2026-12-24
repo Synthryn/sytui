@@ -1,3 +1,4 @@
+import { watchHandlerProps } from "../../handler-errors.ts";
 import { omitUndefined } from "../../runtime/optional.ts";
 import {
   createElement,
@@ -74,7 +75,8 @@ export interface ListBehaviorProps {
   disallowSelectAll?: boolean;
 }
 
-export function useListCollectionState<Item>(props: ListCollectionProps<Item>): ListState<Item> {
+export function useListCollectionState<Item>(given: ListCollectionProps<Item>): ListState<Item> {
+  const props = watchHandlerProps(given);
   const source = useCollectionSource<Item>(props);
   const matches = useContext(CollectionFilterContext);
   const filter = useMemo(
@@ -423,7 +425,7 @@ export function isWithin(
 export function propsOf<Props extends object>(node: Node<unknown>): Props {
   const props: unknown = node.props;
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the builder stored the element's own props on the node
-  return (typeof props === "object" && props !== null ? props : {}) as Props;
+  return (typeof props === "object" && props !== null ? watchHandlerProps(props) : {}) as Props;
 }
 
 function itemKeys<Item>(collection: ListState<Item>["collection"]): Key[] {

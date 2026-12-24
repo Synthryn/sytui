@@ -1,3 +1,4 @@
+import { watchHandlerProps } from "../../handler-errors.ts";
 import { omitUndefined } from "../../runtime/optional.ts";
 import { createElement, type ReactElement, type ReactNode, type Ref } from "react";
 import type { Key, Node } from "react-stately";
@@ -86,7 +87,8 @@ function BreadcrumbItem(props: {
  * step is the current one (`aria-current="page"`, its `Link` cannot be pressed); the others'
  * links are Tab stops that run `onAction` with the step's key.
  */
-export function Breadcrumbs<T = object>(props: BreadcrumbsProps<T>): ReactElement {
+export function Breadcrumbs<T = object>(given: BreadcrumbsProps<T>): ReactElement {
+  const props = watchHandlerProps(given);
   const refProp = useRefProp(props);
   const { direction } = useLocale();
   const state = useListCollectionState<T>(props);

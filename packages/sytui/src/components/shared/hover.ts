@@ -1,3 +1,4 @@
+import { watchHandlerResult } from "../../handler-errors.ts";
 import { useState } from "react";
 import type { StateEvent } from "./events.ts";
 import { useEvent } from "./utils.ts";
@@ -22,13 +23,13 @@ export function useHover(props: UseHoverProps): HoverResult {
   const { isDisabled = false } = props;
   const [hovered, setHovered] = useState(false);
   const onHoverStart = useEvent((event: StateEvent): void => {
-    props.onHoverStart?.(event);
-    props.onHoverChange?.(true);
+    watchHandlerResult(props.onHoverStart?.(event));
+    watchHandlerResult(props.onHoverChange?.(true));
     setHovered(true);
   });
   const onHoverEnd = useEvent((event: StateEvent): void => {
-    props.onHoverEnd?.(event);
-    props.onHoverChange?.(false);
+    watchHandlerResult(props.onHoverEnd?.(event));
+    watchHandlerResult(props.onHoverChange?.(false));
     setHovered(false);
   });
   if (isDisabled && hovered) setHovered(false);

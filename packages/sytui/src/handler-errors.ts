@@ -20,9 +20,62 @@ export function handlerErrorReporter(
   };
 }
 
+/** The reporter of the app whose event is being delivered; `null` outside of a delivery. */
+let delivering: HandlerErrorReporter | null = null;
+/** A component hands a handler's promise on to the element above it, so one promise arrives twice. */
+const watched = new WeakSet<PromiseLike<unknown>>();
+
 /** Reports the rejection of a handler that returned a promise. */
-export function watchHandlerResult(result: unknown, report: HandlerErrorReporter): void {
-  if (isThenable(result)) void result.then(undefined, report);
+export function watchHandlerResult(
+  result: unknown,
+  report: HandlerErrorReporter | null = delivering,
+): void {
+  if (report === null || !isThenable(result) || watched.has(result)) return;
+  watched.add(result);
+  void result.then(undefined, report);
+}
+
+type Handler = (...args: unknown[]) => unknown;
+
+const watchedHandlers = new WeakMap<Handler, Handler>();
+const watchedProps = new WeakMap<object, object>();
+
+function isHandlerProp(key: string, value: unknown): value is Handler {
+  return typeof value === "function" && /^on[A-Z]/u.test(key);
+}
+
+/** `handler` with its promise watched. The same handler always gives the same function. */
+function watchHandler(handler: Handler): Handler {
+  const known = watchedHandlers.get(handler);
+  if (known !== undefined) return known;
+  const watching: Handler = (...args) => {
+    const result = handler(...args);
+    watchHandlerResult(result);
+    return result;
+  };
+  watchedHandlers.set(handler, watching);
+  watchedHandlers.set(watching, watching);
+  return watching;
+}
+
+/**
+ * `props` with every `on*` handler watched, for a component that calls them itself or hands them
+ * to a state hook: both drop the promise an async handler returns. The same props give the same
+ * object, and props without handlers are returned as they are.
+ */
+export function watchHandlerProps<Props extends object>(props: Props): Props {
+  const known = watchedProps.get(props);
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the map holds the copy made from these props
+  if (known !== undefined) return known as Props;
+  let copy: Props | null = null;
+  for (const [key, value] of Object.entries(props)) {
+    if (!isHandlerProp(key, value)) continue;
+    copy ??= { ...props };
+    Reflect.set(copy, key, watchHandler(value));
+  }
+  const result = copy ?? props;
+  watchedProps.set(props, result);
+  return result;
 }
 
 function isThenable(value: unknown): value is PromiseLike<unknown> {
@@ -36,9 +89,13 @@ function isThenable(value: unknown): value is PromiseLike<unknown> {
 
 /** Runs a group of handler calls, reporting what they throw or reject with. */
 export function containHandlerErrors(run: () => unknown, report: HandlerErrorReporter): void {
+  const outer = delivering;
+  delivering = report;
   try {
     watchHandlerResult(run(), report);
   } catch (error: unknown) {
     report(error);
+  } finally {
+    delivering = outer;
   }
 }

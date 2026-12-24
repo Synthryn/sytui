@@ -1,3 +1,4 @@
+import { watchHandlerProps } from "../../handler-errors.ts";
 import { omitUndefined } from "../../runtime/optional.ts";
 import {
   createContext,
@@ -58,7 +59,8 @@ const DISCLOSURE_CLASS_NAME = "flex flex-col gap-1";
  * A heading with content that expands and collapses: a `Button slot="trigger"` toggles the
  * `DisclosurePanel`. Inside a `DisclosureGroup` its `id` is what the group tracks.
  */
-export function Disclosure(props: DisclosureProps): ReactElement {
+export function Disclosure(given: DisclosureProps): ReactElement {
+  const props = watchHandlerProps(given);
   const refProp = useRefProp(props);
   const group = useContext(DisclosureGroupStateContext);
   const generated = useId();

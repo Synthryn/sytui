@@ -1,3 +1,4 @@
+import { watchHandlerProps } from "../../handler-errors.ts";
 import { createContext, createElement, type ReactNode } from "react";
 import { useColorPickerState, type ColorPickerState } from "../shared/lazy-stately.ts";
 import { ColorAreaContext } from "../color-area/color-area.ts";
@@ -26,7 +27,8 @@ export const ColorPickerStateContext = createContext<ColorPickerState | null>(nu
  * `ColorField`, `ColorSwatch` and `ColorSwatchPicker` show it and change it, so any of them can
  * be dropped in without wiring. It draws nothing itself.
  */
-export function ColorPicker(props: ColorPickerProps): ReactNode {
+export function ColorPicker(given: ColorPickerProps): ReactNode {
+  const props = watchHandlerProps(given);
   const state = useColorPickerState({
     ...(props.value === undefined ? {} : { value: props.value }),
     defaultValue: props.defaultValue ?? DEFAULT_COLOR,

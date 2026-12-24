@@ -1,3 +1,4 @@
+import { watchHandlerProps } from "../../handler-errors.ts";
 import { createElement, useMemo, useState, type ReactElement, type ReactNode } from "react";
 import type { Key } from "react-stately";
 import { Autocomplete } from "../autocomplete/index.ts";
@@ -206,7 +207,8 @@ function PaletteBody(props: BodyProps): ReactElement {
  * open and after each change of the query, Enter runs the focused result and a press runs the one pressed. Escape,
  * or a press on the backdrop, closes the palette and returns focus to where it was.
  */
-export function CommandPalette(props: CommandPaletteProps): ReactElement {
+export function CommandPalette(given: CommandPaletteProps): ReactElement {
+  const props = watchHandlerProps(given);
   const classes = { ...COMMAND_PALETTE_CLASSES, ...props.classes };
   const { isOpen, defaultOpen, onOpenChange } = props;
   return createElement(

@@ -1,3 +1,4 @@
+import { watchHandlerProps } from "../../handler-errors.ts";
 import { omitUndefined } from "../../runtime/optional.ts";
 import { createElement, useMemo, useId, useState, type ReactElement, type ReactNode } from "react";
 import { useControlledState } from "react-stately/useControlledState";
@@ -35,7 +36,8 @@ export interface AutocompleteProps {
  * chooses or runs the focused item. Home, End, Left and Right move the caret and drop the
  * collection's focus.
  */
-export function Autocomplete(props: AutocompleteProps): ReactElement {
+export function Autocomplete(given: AutocompleteProps): ReactElement {
+  const props = watchHandlerProps(given);
   const [inputValue, setInputValue] = useControlledState(
     props.inputValue,
     props.defaultInputValue ?? "",

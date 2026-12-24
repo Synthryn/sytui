@@ -1,3 +1,4 @@
+import { watchHandlerProps } from "../../handler-errors.ts";
 import { FIELD_STACK } from "../shared/spacing.ts";
 import { createContext, createElement, type ReactElement, type Ref } from "react";
 import type { Key } from "react-stately";
@@ -38,7 +39,8 @@ export const TagGroupContext = createContext<TagGroupValue | null>(null);
 
 const TAG_GROUP_CLASS_NAME = FIELD_STACK;
 
-export function TagGroup(props: TagGroupProps): ReactElement {
+export function TagGroup(given: TagGroupProps): ReactElement {
+  const props = watchHandlerProps(given);
   const refProp = useRefProp(props);
   const group = useFieldGroup({
     "aria-label": props["aria-label"],

@@ -1,3 +1,4 @@
+import { watchHandlerProps } from "../../handler-errors.ts";
 import { createElement, useId, useMemo, type ReactElement, type ReactNode } from "react";
 import { useOverlayTriggerState } from "../shared/lazy-stately.ts";
 import type { OverlayTriggerProps } from "react-stately";
@@ -19,7 +20,8 @@ export interface DialogTriggerProps extends OverlayTriggerProps {
  * to it, and Escape on the button closes an open popover. Owns the open state
  * (`isOpen`/`defaultOpen`/`onOpenChange`).
  */
-export function DialogTrigger(props: DialogTriggerProps): ReactElement {
+export function DialogTrigger(given: DialogTriggerProps): ReactElement {
+  const props = watchHandlerProps(given);
   const state = useOverlayTriggerState(props);
   const triggerRef = useHandleRef();
   const id = useId();

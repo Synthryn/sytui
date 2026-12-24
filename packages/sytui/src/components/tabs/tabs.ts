@@ -1,3 +1,4 @@
+import { watchHandlerProps } from "../../handler-errors.ts";
 import { createContext, createElement, useId, useState, type ReactElement, type Ref } from "react";
 import type { Key } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
@@ -48,7 +49,8 @@ const TABS_CLASS_NAMES = {
   vertical: "flex flex-row gap-1",
 } as const;
 
-export function Tabs(props: TabsProps): ReactElement {
+export function Tabs(given: TabsProps): ReactElement {
+  const props = watchHandlerProps(given);
   const refProp = useRefProp(props);
   const orientation = props.orientation ?? "horizontal";
   const { direction } = useLocale();

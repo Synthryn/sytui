@@ -43,7 +43,8 @@ features are capability-gated and fall back to classic input.
   handle Ctrl+C itself.
 - An error that ends the app (render, effect, element bounds, uncaught error or unhandled
   rejection) restores the terminal, prints the reason and sets exit status 1. A caller of
-  `waitUntilExit()` gets the rejection and reports it itself. `enabled: false` does not change this;
+  `waitUntilExit()` gets a render, effect or element error as a rejection and reports it itself; an
+  uncaught error or unhandled rejection is raised again instead. `enabled: false` does not change this;
   `interrupts.failures: false` or `signalPolicy: "caller"` leaves uncaught errors to the caller.
 - An error thrown in an event handler is logged and passed to `run`'s `onError`; the app keeps
   running. `strictHandlers: true` lets it end the app. `<ErrorBoundary>` keeps a render or effect

@@ -1,3 +1,4 @@
+import { watchHandlerProps } from "../../handler-errors.ts";
 import { omitUndefined } from "../../runtime/optional.ts";
 import {
   createElement,
@@ -79,7 +80,8 @@ function mergeTrigger<Props extends TriggerProps>(
  * Hover shows the tooltip after `delay`, keyboard focus at once; leave, blur, a press or Escape
  * hide it. The trigger reports it through `aria-describedby`.
  */
-export function TooltipTrigger(props: TooltipTriggerComponentProps): ReactElement {
+export function TooltipTrigger(given: TooltipTriggerComponentProps): ReactElement {
+  const props = watchHandlerProps(given);
   const { isDisabled = false, trigger = "hover", shouldCloseOnPress = true } = props;
   const state = useTooltipTriggerState({
     ...props,

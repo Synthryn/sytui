@@ -1,3 +1,4 @@
+import { watchHandlerResult } from "../../handler-errors.ts";
 import { useEffect, useRef, useState } from "react";
 import type { PressEvent } from "./events.ts";
 import { useEvent } from "./utils.ts";
@@ -32,17 +33,19 @@ export function usePress(props: UsePressProps): PressResult {
   const held = useRef<PressEvent | null>(null);
   const onPressStart = useEvent((event: PressEvent): void => {
     held.current = event.pointerType === "mouse" ? event : null;
-    props.onPressStart?.(event);
-    props.onPressChange?.(true);
+    watchHandlerResult(props.onPressStart?.(event));
+    watchHandlerResult(props.onPressChange?.(true));
     if (event.pointerType === "mouse") setPressed(true);
   });
   const onPressEnd = useEvent((event: PressEvent): void => {
     held.current = null;
-    props.onPressEnd?.(event);
-    props.onPressChange?.(false);
+    watchHandlerResult(props.onPressEnd?.(event));
+    watchHandlerResult(props.onPressChange?.(false));
     setPressed(false);
   });
-  const onPress = useEvent((event: PressEvent): void => props.onPress?.(event));
+  const onPress = useEvent((event: PressEvent): void => {
+    watchHandlerResult(props.onPress?.(event));
+  });
   const cancel = useEvent((): void => {
     const start = held.current;
     if (start === null) return;

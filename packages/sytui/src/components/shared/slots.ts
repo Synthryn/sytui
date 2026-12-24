@@ -1,3 +1,4 @@
+import { watchHandlerProps } from "../../handler-errors.ts";
 import {
   createContext,
   createElement,
@@ -67,7 +68,7 @@ export function useContextProps<
 ): [Props & Partial<ContextProps>, Ref<RefValue> | undefined] {
   const { ref } = props;
   const { ref: contextRef, ...rest } = { ...useSlottedContext(context, props.slot) };
-  const merged = mergeProps(rest, props);
+  const merged = watchHandlerProps(mergeProps(rest, props));
   const mergedRef = useMergedRefs(contextRef, ref);
   return [merged, mergedRef];
 }

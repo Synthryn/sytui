@@ -1,6 +1,15 @@
 import { createElement as h, useState, type ReactNode } from "react";
 import { describe, expect, it } from "vitest";
-import { ErrorBoundary } from "../src/components/index.ts";
+import {
+  Button,
+  Disclosure,
+  DisclosurePanel,
+  ErrorBoundary,
+  Menu,
+  MenuItem,
+  ToggleButton,
+  useKeyboard,
+} from "../src/components/index.ts";
 import { render } from "../src/testing.ts";
 
 function fail(): void {
@@ -59,6 +68,74 @@ describe("errors thrown by event handlers", () => {
       expect.objectContaining({ message: "sync boom" }),
       expect.objectContaining({ message: "async boom" }),
     ]);
+    expect(view.frame()).toContain("Count 1");
+    await view.unmount();
+  });
+});
+
+/** A handler that rejects, typed the way callback props accept it. */
+function rejecting(message: string): () => unknown {
+  return async () => {
+    await Promise.resolve();
+    throw new Error(message);
+  };
+}
+
+function KeyboardTarget(): ReactNode {
+  const { keyboardProps } = useKeyboard({ onKeyDown: rejecting("key") });
+  return h("button", { ...keyboardProps }, "Keys");
+}
+
+function ComponentApp(): ReactNode {
+  const [count, setCount] = useState(0);
+  return h(
+    "view",
+    { className: "flex flex-col" },
+    h(Button, { onPress: rejecting("press") }, "Press"),
+    h(ToggleButton, { onChange: rejecting("toggle") }, "Toggle"),
+    h(
+      Disclosure,
+      { onExpandedChange: rejecting("expand") },
+      h(Button, { slot: "trigger" }, "Expand"),
+      h(DisclosurePanel, null, "Panel"),
+    ),
+    h(
+      Menu,
+      { "aria-label": "Actions", onAction: rejecting("menu") },
+      h(MenuItem, { id: "one" }, "One"),
+    ),
+    h(
+      Menu,
+      { "aria-label": "Own" },
+      h(MenuItem, { id: "two", onAction: rejecting("item") }, "Two"),
+    ),
+    h(KeyboardTarget),
+    h(Button, { onPress: () => setCount(count + 1) }, `Count ${String(count)}`),
+  );
+}
+
+function errorSaying(message: string): unknown {
+  return expect.objectContaining({ message });
+}
+
+describe("promises rejected by component callbacks", () => {
+  it("reports each once and leaves the app usable", async () => {
+    const errors: unknown[] = [];
+    const view = await render(h(ComponentApp), {
+      columns: 40,
+      rows: 20,
+      onError: (error) => errors.push(error),
+    });
+    await view.user.press(view.getByRole("button", { name: "Press" }));
+    await view.user.press(view.getByRole("button", { name: "Toggle" }));
+    await view.user.press(view.getByRole("button", { name: "Expand" }));
+    await view.user.press(view.getByRole("menuitem", { name: "One" }));
+    await view.user.press(view.getByRole("menuitem", { name: "Two" }));
+    expect(errors).toEqual(["press", "toggle", "expand", "menu", "item"].map(errorSaying));
+    await view.user.press(view.getByRole("button", { name: "Keys" }));
+    await view.user.keyboard("a");
+    expect(errors.slice(5)).toContainEqual(errorSaying("key"));
+    await view.user.press(view.getByRole("button", { name: "Count 0" }));
     expect(view.frame()).toContain("Count 1");
     await view.unmount();
   });

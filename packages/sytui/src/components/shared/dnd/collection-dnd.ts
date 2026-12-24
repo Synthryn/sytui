@@ -1,3 +1,4 @@
+import { watchHandlerProps } from "../../../handler-errors.ts";
 import { at } from "../../../runtime/indexed.ts";
 import * as React from "react";
 import { createElement, useLayoutEffect, useState, type ReactNode } from "react";
@@ -170,7 +171,7 @@ export class CollectionDnd {
   }
 
   get options(): DragAndDropOptions {
-    return this.adapter.hooks?.options ?? {};
+    return watchHandlerProps(this.adapter.hooks?.options ?? {});
   }
 
   get enabled(): boolean {

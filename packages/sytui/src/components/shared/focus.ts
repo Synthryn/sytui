@@ -1,3 +1,4 @@
+import { watchHandlerResult } from "../../handler-errors.ts";
 import {
   createContext,
   useContext,
@@ -37,13 +38,13 @@ export function useFocusRing(props: UseFocusRingProps = {}): FocusRingResult {
   const { isDisabled = false } = props;
   const [state, setState] = useState({ focused: false, visible: false });
   const onFocus = useEvent((event: StateEvent): void => {
-    props.onFocus?.(event);
-    props.onFocusChange?.(true);
+    watchHandlerResult(props.onFocus?.(event));
+    watchHandlerResult(props.onFocusChange?.(true));
     setState({ focused: true, visible: event.focusVisible === true });
   });
   const onBlur = useEvent((event: StateEvent): void => {
-    props.onBlur?.(event);
-    props.onFocusChange?.(false);
+    watchHandlerResult(props.onBlur?.(event));
+    watchHandlerResult(props.onFocusChange?.(false));
     setState({ focused: false, visible: false });
   });
   if (isDisabled && state.focused) setState({ focused: false, visible: false });

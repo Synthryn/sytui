@@ -1,3 +1,4 @@
+import { watchHandlerResult } from "../../handler-errors.ts";
 import type { DirectKeyEvent } from "../../direct-events.ts";
 import type { KeyboardEvent } from "./events.ts";
 import { useEvent } from "./utils.ts";
@@ -15,7 +16,7 @@ export interface KeyboardResult {
 }
 
 /** Wraps a host key event: the handler stops propagation after it runs unless it continues it. */
-function handled(event: DirectKeyEvent, run: (event: KeyboardEvent) => void): void {
+function handled(event: DirectKeyEvent, run: (event: KeyboardEvent) => unknown): void {
   let continued = false;
   const wrapped: KeyboardEvent = {
     type: event.type,
@@ -35,7 +36,7 @@ function handled(event: DirectKeyEvent, run: (event: KeyboardEvent) => void): vo
       continued = true;
     },
   };
-  run(wrapped);
+  watchHandlerResult(run(wrapped));
   if (!continued) event.stopPropagation();
 }
 

@@ -1,3 +1,4 @@
+import { watchHandlerProps } from "../../handler-errors.ts";
 import { createElement, memo, useState, type ReactElement, type ReactNode } from "react";
 import type { Key } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
@@ -55,7 +56,8 @@ const FeedRow = memo(
  * is while items above it change height, are prepended or are dropped, and follows the end only
  * while the viewport is at it.
  */
-export function VirtualFeed<T>(props: VirtualFeedProps<T>): ReactElement {
+export function VirtualFeed<T>(given: VirtualFeedProps<T>): ReactElement {
+  const props = watchHandlerProps(given);
   const {
     items,
     getKey,
