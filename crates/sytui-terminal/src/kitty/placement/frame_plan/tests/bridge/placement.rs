@@ -11,7 +11,9 @@ fn bridge_reuses_resources_for_movement_and_retires_offscreen_placements() {
     assert!(first.as_bytes().windows(4).any(|window| window == b"a=p,"));
     let placement = b"\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1,C=1,z=-1\x1b\\";
     assert!(first.as_bytes().windows(placement.len()).any(|window| window == placement));
-    assert!(first.as_bytes().ends_with(b"cells"));
+    let text_at = first.as_bytes().windows(5).position(|window| window == b"cells");
+    let put_at = first.as_bytes().windows(4).position(|window| window == b"a=p,");
+    assert!(text_at.is_some() && text_at < put_at);
     let mut session = crate::TerminalSession::open_headless(
         crate::testing::FakeTerminalIo::default(),
         crate::testing::FakeTerminalPlatform::default(),
@@ -27,7 +29,7 @@ fn bridge_reuses_resources_for_movement_and_retires_offscreen_placements() {
     assert!(movement.as_bytes().windows(4).any(|window| window == b"a=p,"));
     assert_eq!(
             movement.as_bytes(),
-            b"\x1b_Ga=d,i=1,p=1,d=i\x1b\\\x1b7\x1b[1;2H\x1b_Ga=p,i=1,p=2,x=0,y=0,w=1,h=1,c=1,r=1,C=1,z=-1\x1b\\\x1b8"
+            b"\x1b7\x1b[1;2H\x1b_Ga=p,i=1,p=2,x=0,y=0,w=1,h=1,c=1,r=1,C=1,z=-1\x1b\\\x1b8\x1b_Ga=d,i=1,p=1,d=i\x1b\\"
         );
     movement.write_to(&mut session, None).expect("movement write");
     bridge = next;
@@ -93,7 +95,7 @@ fn near_visible_resource_is_warmed_without_a_stale_placement() {
 }
 
 #[test]
-fn leaving_the_near_visible_set_retires_the_image_before_cells() {
+fn leaving_the_near_visible_set_retires_the_image_after_cells() {
     let (text, graphics) = proof();
     let near = bridge_plan(ClipRect::new(80, 0, 8, 16), None);
     let (bridge, _) = KittyFrameBridge::new()
@@ -103,7 +105,7 @@ fn leaving_the_near_visible_set_retires_the_image_before_cells() {
     let (bridge, cleanup) = bridge
         .prepare(b"cells", &far, Some(&text), Some(&graphics))
         .expect("near-visible retirement");
-    assert_eq!(cleanup.as_bytes(), b"\x1b_Ga=d,i=1,d=I\x1b\\cells");
+    assert_eq!(cleanup.as_bytes(), b"cells\x1b_Ga=d,i=1,d=I\x1b\\");
     assert!(!bridge.has_state());
 }
 

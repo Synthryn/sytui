@@ -361,6 +361,14 @@ impl NativeTerminal {
                 &mut image_commands,
             )?;
         }
+        if let Some(pending) = self.graphics_cleanup.as_ref() {
+            collect_runtime_kitty_cleanup_commands(
+                &pending.envelope,
+                &mut seen,
+                &mut placement_commands,
+                &mut image_commands,
+            )?;
+        }
         collect_runtime_kitty_cleanup_commands(
             &current_envelope,
             &mut seen,

@@ -118,7 +118,10 @@ fn plain_ssh_remote_policy_bounds_decorative_work_before_function() -> Result<()
     assert!(!function_fallback);
     assert!(function_frame.len() <= profile.function_bytes);
     assert!(function_frame.as_bytes().windows(4).any(|window| window == b"t=d,"));
-    assert!(function_frame.as_bytes().ends_with(b"function\n"));
+    let at = |needle: &[u8]| {
+        function_frame.as_bytes().windows(needle.len()).position(|window| window == needle)
+    };
+    assert!(at(b"function\n").is_some() && at(b"function\n") < at(b"a=p,"));
     write_function_frame_within_budget(&mut session, &sink, &function_frame, profile)?;
     bridge = function_bridge;
 
@@ -286,17 +289,16 @@ fn assert_initial_frame_bytes(initial_output: &[u8]) {
     for selector in [b"t=f,".as_slice(), b"t=t,".as_slice(), b"t=s,".as_slice()] {
         assert!(!initial_output.windows(selector.len()).any(|window| window == selector));
     }
-    assert!(initial_output.ends_with(b"SSH\n"));
     let mut expected_initial = Vec::new();
     expected_initial.extend_from_slice(b"\x1b_Ga=t,f=32,t=d,s=1,v=1,i=1,m=0;/wAA/w==\x1b\\");
     expected_initial.extend_from_slice(b"\x1b_Ga=t,f=32,t=d,s=1,v=1,i=2,m=0;AP8A/w==\x1b\\");
+    expected_initial.extend_from_slice(b"SSH\n");
     expected_initial.extend_from_slice(
         b"\x1b7\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1,C=1,z=-2\x1b\\",
     );
     expected_initial.extend_from_slice(
         b"\x1b[1;2H\x1b_Ga=p,i=2,p=2,x=0,y=0,w=1,h=1,c=1,r=1,C=1,z=-1\x1b\\\x1b8",
     );
-    expected_initial.extend_from_slice(b"SSH\n");
     assert_eq!(initial_output, expected_initial);
 }
 

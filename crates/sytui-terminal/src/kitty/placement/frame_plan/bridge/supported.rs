@@ -140,17 +140,28 @@ impl KittyFrameBridge {
         // images it holds are still there to edit.
         let allow_frame_edit = graphics.supports_frame_edit() && !placeholder && !clears_screen;
 
-        let staged = self.stage_resources(plan, uploads, allow_frame_edit, &mut envelope)?;
-        let (desired, stacking) = self.plan_placements(&frame, &staged, &mut envelope)?;
-        let mut placed = self.place_images(&frame, &desired, &stacking, &mut envelope)?;
+        // The bytes go out as uploads, cells, new placements, then deletes, so what is on screen
+        // stays until its replacement is there. Placement ids are never reused, which keeps a
+        // late delete from hitting a new put.
+        let mut deletes = Vec::new();
+        let staged = self.stage_resources(plan, uploads, allow_frame_edit, &mut deletes)?;
+        let (desired, stacking) = self.plan_placements(&frame, &staged, &mut deletes)?;
+        let mut placed = self.place_images(&frame, &desired, &stacking, &mut deletes)?;
         envelope =
             self.upload_transfers(&frame, &staged, uploads, maximum_encoded_bytes, envelope)?;
 
-        placed.commands.sort_by_key(|(key, _, _)| *key);
-        let has_placements = !placed.commands.is_empty() && !placeholder;
-        if clears_screen {
+        let (untint, tint) =
+            self.retint(placed.tint_sources, &staged.desired, cells_changed, clears_screen);
+        envelope.push_cells_after_graphics(untint);
+        if cells_changed && !clears_screen {
+            envelope.push_cells_after_graphics(cell_bytes);
+        }
+        if cells_changed || clears_screen {
             self.last_cell_bytes = Some(cell_bytes.to_vec());
         }
+
+        placed.commands.sort_by_key(|(key, _, _)| *key);
+        let has_placements = !placed.commands.is_empty() && !placeholder;
         if has_placements {
             // Absolute CSI positioning changes the cursor.  DECSC/DECRC
             // brackets the batch while C=1 suppresses Kitty's own movement.
@@ -165,22 +176,17 @@ impl KittyFrameBridge {
         if has_placements {
             envelope.push_graphics(KITTY_CURSOR_RESTORE);
         }
+        self.push_placeholder_cells(&mut envelope, &rects_before, placed.placeholder_cells, tint);
+
         let desired_resource_keys = staged
             .images
             .values()
             .map(|image| resource_identity(image.resource()))
             .collect::<BTreeSet<_>>();
+        push_frees(&deletes, &mut envelope)?;
         // Kitty before 0.38.1 frees every unplaced image on any `d=I`, so frees follow the puts.
         push_frees(&staged.retired, &mut envelope)?;
         self.cleanup_unreferenced_images(&desired_resource_keys, &mut envelope)?;
-        let (untint, tint) =
-            self.retint(placed.tint_sources, &staged.desired, cells_changed, clears_screen);
-        envelope.push_cells_after_graphics(untint);
-        if cells_changed && !clears_screen {
-            envelope.push_cells_after_graphics(cell_bytes);
-            self.last_cell_bytes = Some(cell_bytes.to_vec());
-        }
-        self.push_placeholder_cells(&mut envelope, &rects_before, placed.placeholder_cells, tint);
         Ok(envelope)
     }
 
@@ -190,7 +196,7 @@ impl KittyFrameBridge {
         plan: &'p KittyFramePlan,
         uploads: Option<&KittyPreparedUploads>,
         allow_frame_edit: bool,
-        envelope: &mut KittyFrameEnvelope,
+        deletes: &mut Vec<crate::KittyCommand>,
     ) -> Result<StagedResources<'p>, KittyFramePlanError> {
         let mut desired = BTreeMap::<(u64, u64), &KittyFrameResource>::new();
         let mut desired_resource_ids = BTreeSet::new();
@@ -213,7 +219,7 @@ impl KittyFrameBridge {
             .values()
             .map(|edit| resource_identity(edit.old.resource()))
             .collect::<BTreeSet<_>>();
-        let retired = self.retire_missing_resources(&desired, &adopted, envelope)?;
+        let retired = self.retire_missing_resources(&desired, &adopted, deletes)?;
         let mut images = BTreeMap::<(u64, u64), TerminalImageResidency>::new();
         let mut edits = BTreeMap::new();
         let mut planned = planned;
@@ -232,7 +238,7 @@ impl KittyFrameBridge {
             })?;
             images.insert((*id, *generation), image);
         }
-        Ok(StagedResources { resident, desired, images, edits, retired })
+        Ok(StagedResources { retired, resident, desired, images, edits })
     }
 
     /// Lower the visible placements, then rebind or delete the placements that changed.
@@ -240,7 +246,7 @@ impl KittyFrameBridge {
         &mut self,
         frame: &SupportedFrame<'_>,
         staged: &StagedResources<'_>,
-        envelope: &mut KittyFrameEnvelope,
+        deletes: &mut Vec<crate::KittyCommand>,
     ) -> Result<(DesiredPlacements, KittyStackingPlan), KittyFramePlanError> {
         let mut desired = DesiredPlacements::new();
         let mut stack_entries = Vec::new();
@@ -307,12 +313,12 @@ impl KittyFrameBridge {
         })?;
 
         if frame.allow_in_place_update {
-            self.rebind_placements(&desired, envelope)?;
+            self.rebind_placements(&desired, deletes)?;
         }
         let existing_ids = self.placement_tokens.keys().copied().collect::<Vec<_>>();
         for id in existing_ids {
             if !desired.contains_key(&id) {
-                self.delete_current(id, envelope)?;
+                self.delete_current(id, deletes)?;
             }
         }
         Ok((desired, stacking))
@@ -324,7 +330,7 @@ impl KittyFrameBridge {
         frame: &SupportedFrame<'_>,
         desired: &DesiredPlacements,
         stacking: &KittyStackingPlan,
-        envelope: &mut KittyFrameEnvelope,
+        deletes: &mut Vec<crate::KittyCommand>,
     ) -> Result<PlacedImages, KittyFramePlanError> {
         let placeholder = self.placement_mode.is_placeholder();
         let mut placed = PlacedImages::default();
@@ -340,7 +346,7 @@ impl KittyFrameBridge {
                 result,
                 entry.effective_z_index(),
                 frame.allow_in_place_update,
-                envelope,
+                deletes,
             )?;
             let mut command = assemble_kitty_geometry(
                 token,

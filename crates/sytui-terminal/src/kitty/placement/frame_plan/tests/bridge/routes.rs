@@ -254,7 +254,9 @@ fn same_route_generation_reset_cleans_old_namespace_before_new_frame() {
         .position(|window| window == b"a=t,")
         .unwrap_or_else(|| panic!("new transfer"));
     assert!(delete < transfer);
-    assert!(bytes.ends_with(b"cells"));
+    let cells =
+        bytes.windows(5).position(|window| window == b"cells").unwrap_or_else(|| panic!("cells"));
+    assert!(transfer < cells);
 }
 
 #[test]

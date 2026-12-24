@@ -404,11 +404,10 @@ impl KittyFrameBridge {
         let mut candidate = self.clone();
         let cells_changed = candidate.last_cell_bytes.as_deref() != Some(cell_bytes);
         let mut envelope = candidate.envelope(Vec::new());
-        let retired = candidate.retire_missing_resources(
-            &BTreeMap::new(),
-            &BTreeSet::new(),
-            &mut envelope,
-        )?;
+        let mut deletes = Vec::new();
+        let retired =
+            candidate.retire_missing_resources(&BTreeMap::new(), &BTreeSet::new(), &mut deletes)?;
+        push_frees(&deletes, &mut envelope)?;
         push_frees(&retired, &mut envelope)?;
         candidate.cleanup_all_images(&mut envelope)?;
         envelope.push_cells_after_graphics(candidate.untint());

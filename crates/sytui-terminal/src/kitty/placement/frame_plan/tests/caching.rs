@@ -45,7 +45,9 @@ fn upload_budget_defers_a_resource_until_the_next_frame() {
     );
     assert_eq!(commands(first.as_bytes(), b"a=t,"), 1);
     assert_eq!(commands(first.as_bytes(), b"a=p,"), 1);
-    assert!(first.as_bytes().ends_with(b"cell fallback"));
+    let text_at = first.as_bytes().windows(13).position(|window| window == b"cell fallback");
+    let put_at = first.as_bytes().windows(4).position(|window| window == b"a=p,");
+    assert!(text_at.is_some() && text_at < put_at);
     assert!(first.as_bytes().windows(3).any(|window| window == b"o=z"));
     let (bridge, second) = bridge
         .prepare(b"cell fallback", &plan, Some(&text), Some(&graphics))
@@ -181,7 +183,7 @@ fn churn_retires_each_previous_image_and_leaves_no_stale_state() {
             let image = bytes.find(&format!("a=d,i={old},d=I")).expect("old image");
             let upload = bytes.find("a=t,").expect("replacement upload");
             let put = bytes.find("a=p,").expect("replacement placement");
-            assert!(placement < upload && upload < put && put < image);
+            assert!(upload < put && put < placement && placement < image);
         }
         assert_eq!(next.residency_count(), 1);
         assert_eq!(next.placement_count(), 1);
