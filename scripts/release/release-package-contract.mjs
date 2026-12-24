@@ -24,7 +24,8 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   build: "node scripts/build/build-packages.mjs",
   "toolchain:gnu": "node scripts/build/fetch-gnu-toolchain.mjs",
   "build:typescript": "node scripts/build/build-typescript-packages.mjs",
-  typecheck: "tsc -p tsconfig.json --noEmit && tsc -p showcase/tsconfig.json --noEmit",
+  typecheck:
+    "tsc -p tsconfig.json --noEmit && tsc -p showcase/tsconfig.json --noEmit && tsc -p showcase/tsconfig.dist.json --noEmit",
   test: "pnpm run test:release && pnpm run test:release:slow && pnpm --filter=@synthryn/sytui --filter=sytui-showcase run --if-present test",
   "test:prepared": "node scripts/check/run-prepared-package-tests.mjs --root",
   "test:ci-unit":

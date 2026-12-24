@@ -57,6 +57,13 @@ void test("CI runs the branch's tier, and never cancels a master run", () => {
   const light = job("light");
   assert.match(light, runsOn("== 'dev'"));
   assert.match(light, /^      - run: pnpm run check:light$/mu);
+  // dev runs no medium shard, so it gets the cross-target one as its own job, which the gate needs.
+  const targets = job("dev-targets");
+  assert.match(targets, runsOn("== 'dev'"));
+  assert.match(targets, /pnpm run check:medium --shard targets$/mu);
+  assert.match(job("gate"), /dev\) test "\$LIGHT" = success && test "\$TARGETS" = success ;;/u);
+  // The downstream build needs the native one, so a branch condition there would skip both.
+  for (const name of ["native", "downstream"]) assert.doesNotMatch(job(name), /^    if:/mu);
   const full = job("full");
   assert.match(full, runsOn("!= 'dev'"));
   assert.match(
@@ -192,11 +199,13 @@ void test("a missing cargo tool stops the tier before its first step", () => {
 });
 
 void test("the tool versions are the ones CI installs", () => {
+  const installer = readFileSync(join(ROOT, "scripts/ci/install-check-tools.sh"), "utf8");
   for (const { tool } of tierSteps("heavy")) {
     if (!tool) continue;
-    const variable = `${tool.name.slice("cargo-".length).toUpperCase()}_VERSION: ${tool.version}`;
+    const variable = `\n${tool.name.slice("cargo-".length)}_version=${tool.version}\n`;
     assert.ok(
-      ci.includes(variable) || ci.includes(`${tool.name} --locked --version ${tool.version}`),
+      installer.includes(variable) ||
+        ci.includes(`${tool.name} --locked --version ${tool.version}`),
       tool.name,
     );
   }
@@ -269,7 +278,7 @@ void test("--list names every step and rejects an unknown tier", () => {
   assert.equal(unknown.status, 2);
 });
 
-test("requires the declared Node evidence cell in standalone CI", () => {
+void test("requires the declared Node evidence cell in standalone CI", () => {
   const full = workflowSection(readFileSync(CI_WORKFLOW, "utf8"), "full", "docs-site");
   assert.match(full, /uses: \.\/\.github\/actions\/setup\n      - name:/u, "default Node version");
   assert.match(
@@ -279,7 +288,7 @@ test("requires the declared Node evidence cell in standalone CI", () => {
   assert.match(full, /pnpm run "check:\$TIER"/u);
 });
 
-test("runs both runtimes' packed consumers in the declared CI job", () => {
+void test("runs both runtimes' packed consumers in the declared CI job", () => {
   const full = workflowSection(readFileSync(CI_WORKFLOW, "utf8"), "full", "docs-site");
   assert.match(
     full,
@@ -294,7 +303,7 @@ test("runs both runtimes' packed consumers in the declared CI job", () => {
   }
 });
 
-test("builds every required release cell before publishing downloaded packages", () => {
+void test("builds every required release cell before publishing downloaded packages", () => {
   const config = readJson(NATIVE_CONFIG);
   assert.deepEqual(config.requiredReleaseCells, ["linux-x64-gnu"]);
   for (const path of PUBLISH_WORKFLOWS) {
@@ -314,7 +323,7 @@ test("builds every required release cell before publishing downloaded packages",
   }
 });
 
-test("builds release natives reproducibly without inherited Cargo variables", () => {
+void test("builds release natives reproducibly without inherited Cargo variables", () => {
   const [release] = PUBLISH_WORKFLOWS;
   const native = workflowSection(readFileSync(release, "utf8"), "native", "publish");
   assert.match(
@@ -337,7 +346,7 @@ test("builds release natives reproducibly without inherited Cargo variables", ()
   assert.equal(scrubbed, "\n\n0\n");
 });
 
-test("never persists checkout credentials in a workflow", () => {
+void test("never persists checkout credentials in a workflow", () => {
   const directory = join(ROOT, ".github/workflows");
   for (const file of readdirSync(directory)) {
     const source = readFileSync(join(directory, file), "utf8");
@@ -386,5 +395,7 @@ void test("the nightly loop counts each failed test and a run that never reporte
     "# Subtest: a\n    not ok 1 - storm on kitty # duration\nnot ok 2 - outer\nok 3 - fine\n";
   assert.deepEqual(failedTests(tap, 1), ["storm on kitty", "outer"]);
   assert.deepEqual(failedTests("ok 1 - fine\n", null), ["(the file did not finish)"]);
+  assert.deepEqual(failedTests("ok 1 - fine\n# pass 1\n# skipped 0\n", 0), []);
+  assert.deepEqual(failedTests("ok 1 - a # SKIP\n# pass 0\n# skipped 1\n", 0), ["(no test ran)"]);
   assert.match(failureTable(new Map([["f: storm", 3]]), 20), /\| f: storm \| 3 of 20 \|/u);
 });

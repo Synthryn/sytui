@@ -40,6 +40,7 @@ jobs:
   # Forks get no secrets, and this job needs none.
   dev-pr-tests:
     name: Vitest and Rust tests
+    needs: native
     if: github.event_name == 'pull_request' && github.base_ref == 'dev'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -51,15 +52,36 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: native-linux-x64-gnu
+          path: packages/sytui/dist/native
       - run: bash scripts/ci/hermetic.sh pnpm run build
+        env:
+          SYTUI_NATIVE_PREBUILT: "1"
       - run: bash scripts/ci/hermetic.sh node scripts/check/check-rust.mjs --tests
       - run: bash scripts/ci/hermetic.sh pnpm run test:prepared:unit
+
+  # The medium shard that compiles for the targets no job builds on, for dev, where no shard runs.
+  dev-targets:
+    name: Cross-target checks
+    if: (github.event_name == 'schedule' && 'staging' || github.base_ref || github.ref_name) == 'dev'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: >-
+          rustup target add x86_64-pc-windows-msvc x86_64-pc-windows-gnu aarch64-apple-darwin
+          x86_64-apple-darwin wasm32-unknown-unknown
+      - run: bash scripts/ci/hermetic.sh pnpm run check:medium --shard targets
 
   # Compiled once per run; the Node, unit and terminal jobs verify this download against their own
   # checkout instead of compiling again. Heavy and release jobs build their own.
   native:
     name: Native build (linux-x64-gnu)
-    if: (github.event_name == 'schedule' && 'staging' || github.base_ref || github.ref_name) != 'dev'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -231,6 +253,8 @@ jobs:
     if: github.event_name == 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 180
+    env:
+      SYTUI_TEST_REQUIRE_PTY: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -315,7 +339,19 @@ jobs:
   # this names the tier the target branch needs and accepts a skip only from the others.
   gate:
     name: green gate
-    needs: [light, dev-pr-tests, native, windows, node-compat, full, repeat, heavy, docs-site]
+    needs:
+      [
+        light,
+        dev-pr-tests,
+        dev-targets,
+        native,
+        windows,
+        node-compat,
+        full,
+        repeat,
+        heavy,
+        docs-site,
+      ]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -325,6 +361,7 @@ jobs:
           TARGET: ${{ github.event_name == 'schedule' && 'staging' || github.base_ref || github.ref_name }}
           RESULTS: ${{ join(needs.*.result, ' ') }}
           LIGHT: ${{ needs.light.result }}
+          TARGETS: ${{ needs.dev-targets.result }}
           WINDOWS: ${{ needs.windows.result }}
           FULL: ${{ needs.full.result }}
           HEAVY: ${{ needs.heavy.result }}
@@ -338,7 +375,7 @@ jobs:
           done
           test "$WINDOWS" = success
           case "$TARGET" in
-            dev) test "$LIGHT" = success ;;
+            dev) test "$LIGHT" = success && test "$TARGETS" = success ;;
             staging) test "$FULL" = success ;;
             master) test "$FULL" = success && test "$HEAVY" = success ;;
             *) echo "no tier gates $TARGET" >&2; exit 1 ;;

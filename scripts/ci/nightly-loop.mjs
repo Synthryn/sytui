@@ -13,10 +13,13 @@ const TARGETS = [
   ["showcase", "test/pty-smoke.test.mjs", "--test-name-pattern=seeded storm"],
 ];
 
-/** Names of the failed tests in one TAP report; a run that failed without one names the file. */
+/** Names of the failed tests in one TAP report; a run that failed or passed nothing names the file. */
 export function failedTests(tap, status) {
   const names = [...tap.matchAll(/^\s*not ok \d+ - (.*?)(?: # .*)?$/gmu)].map((match) => match[1]);
-  return names.length === 0 && status !== 0 ? ["(the file did not finish)"] : names;
+  if (names.length > 0) return names;
+  if (status !== 0) return ["(the file did not finish)"];
+  // All skipped, or the name pattern matched nothing.
+  return /^# pass [1-9]/mu.test(tap) ? [] : ["(no test ran)"];
 }
 
 export function failureTable(failures, runs) {
