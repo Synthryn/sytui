@@ -15,6 +15,7 @@ import { adaptPublicFailure } from "./error-boundary.ts";
 import { SytuiAppError } from "./errors.ts";
 import type { SytuiApp, SytuiProcessSignal, SytuiRunReceipt } from "./facade-types.ts";
 import { logEvent } from "./core/logging.ts";
+import { guardTerminalUntilExit } from "./terminal-exit-guard.ts";
 
 function logAppStart<State>(options: SourceAppOptions<State>): void {
   const output = options.advanced?.output ?? process.stdout;
@@ -64,6 +65,7 @@ export async function runSourceApp<State>(
   let removeProcessFailures: (() => void) | null = null;
   let processSignal: SytuiProcessSignal | null = null;
   let processFailure: { readonly cause: unknown } | null = null;
+  let dropExitGuard: (() => void) | null = null;
   let outcome:
     | Readonly<{ readonly kind: "fulfilled"; readonly value: SytuiRunReceipt }>
     | Readonly<{ readonly kind: "rejected"; readonly cause: unknown }>;
@@ -85,6 +87,10 @@ export async function runSourceApp<State>(
       ownedProcessHooks ?? undefined,
     );
     sourceHandedOver = true;
+    if ((options.advanced?.output ?? process.stdout) === process.stdout && process.stdout.isTTY) {
+      const screen = options.advanced?.screenMode ?? "alternate-screen";
+      dropExitGuard = guardTerminalUntilExit(screen === "alternate-screen");
+    }
     app = createSourceAppInternal(options, true, processBoundary.explicit);
     logAppStart(options);
     onCreated?.(app);
@@ -99,6 +105,7 @@ export async function runSourceApp<State>(
     }
     outcome = Object.freeze({ kind: "rejected", cause: failure });
   }
+  dropExitGuard?.();
   outcome = cleanupRunHandlers(outcome, removeSignals, removeProcessFailures);
   const pendingProcessFailure = processFailure as {
     readonly cause: unknown;

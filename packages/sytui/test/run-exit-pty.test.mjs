@@ -104,6 +104,47 @@ test("run() renders a 5,000-row list and exits cleanly", testOptions, async (t) 
   assert.ok(output.indexOf("large-list-ready") < output.lastIndexOf(LEAVE_ALT), output);
 });
 
+test("process.exit() in a running app gives the terminal back", testOptions, async (t) => {
+  assert.ok(nodePty, "node-pty is required");
+  const command = [
+    "stty sane",
+    "before=$(stty -g)",
+    '"$SYTUI_TEST_RUN_NODE" "$SYTUI_TEST_RUN_CHILD"',
+    "echo SYTUI_STATUS:$?:",
+    'if [ "$before" = "$(stty -g)" ]; then echo SYTUI_TERMIOS:yes; else echo SYTUI_TERMIOS:no; fi',
+  ].join("; ");
+  const terminal = nodePty.spawn("sh", ["-c", command], {
+    cols: 60,
+    rows: 10,
+    cwd: fileURLToPath(new URL("../../..", import.meta.url)),
+    env: {
+      ...process.env,
+      TERM: "xterm-256color",
+      SYTUI_TEST_RUN_NODE: process.execPath,
+      SYTUI_TEST_RUN_CHILD: CHILD,
+      SYTUI_TEST_RUN_STAY: "1",
+      SYTUI_TEST_RUN_PROCESS_EXIT: "1",
+    },
+    name: "xterm-256color",
+  });
+  let output = "";
+  terminal.onData((chunk) => {
+    output += chunk;
+  });
+  t.after(() => terminal.kill("SIGKILL"));
+  await until(
+    t.signal,
+    () => /SYTUI_TERMIOS:\w+/u.test(output),
+    () => `the app never exited: ${JSON.stringify(output.slice(-400))}`,
+  );
+  const summary = JSON.stringify(output.slice(-400));
+  assert.ok(output.includes("SYTUI_STATUS:3:"), summary);
+  assert.ok(output.includes("SYTUI_TERMIOS:yes"), `termios not restored: ${summary}`);
+  const left = output.lastIndexOf(LEAVE_ALT);
+  assert.ok(left > output.lastIndexOf(ENTER_ALT), `the alternate screen was not left: ${summary}`);
+  assert.ok(output.lastIndexOf("\u001b[?25h") > output.lastIndexOf("\u001b[?25l"), summary);
+});
+
 for (const [signal, status] of [
   ["SIGHUP", 129],
   ["SIGTERM", 143],

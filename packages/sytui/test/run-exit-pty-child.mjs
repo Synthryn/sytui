@@ -28,6 +28,8 @@ function Screen() {
 }
 
 const handle = await runPainted(createElement(Screen));
+// Application code ending the process itself, with the app still holding the terminal.
+if (process.env.SYTUI_TEST_RUN_PROCESS_EXIT === "1") process.exit(3);
 painted();
 const receipt = await handle.waitUntilExit();
 process.stdout.write(`\nSYTUI_RUN_EXIT:${receipt.outcome}\n`);

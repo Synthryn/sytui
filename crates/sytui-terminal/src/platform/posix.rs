@@ -32,6 +32,15 @@ use crate::{
 const CONTROL_WRITE_DEADLINE: Duration = Duration::from_millis(250);
 const CONTROL_WRITE_RETRY: Duration = Duration::from_millis(5);
 
+/// Alternate scroll (1007) makes the wheel send arrow keys there, so it still scrolls with mouse
+/// capture off; a terminal reporting the mouse ignores it.
+const ENTER_ALTERNATE_SCREEN: &[u8] = b"\x1b[?1049h\x1b[?1007h";
+const LEAVE_ALTERNATE_SCREEN: &[u8] = b"\x1b[?1007l\x1b[?1049l";
+
+/// How long raw mode is held at least. Replies to the questions asked at start-up are still on
+/// their way when an app ends at once; in cooked mode they would be echoed at the prompt.
+const STARTUP_REPLY_WINDOW: Duration = Duration::from_millis(200);
+
 #[derive(Debug)]
 struct PosixState {
     input: Stdin,
@@ -40,6 +49,8 @@ struct PosixState {
     original_termios: Termios,
     original_flags: OFlags,
     raw_mode: bool,
+    /// Until when leaving raw mode waits for start-up replies.
+    replies_due: Instant,
     alternate_screen: bool,
     /// How long a mode-control write waits with no byte accepted before it fails.
     control_write_window: Duration,
@@ -114,6 +125,7 @@ impl PhysicalTerminal {
             original_termios,
             original_flags,
             raw_mode: false,
+            replies_due: Instant::now(),
             alternate_screen: false,
             control_write_window: CONTROL_WRITE_DEADLINE,
         }));
@@ -230,6 +242,7 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
         raw.make_raw();
         tcsetattr(&state.input, OptionalActions::Drain, &raw).map_err(|_| PlatformError::Failed)?;
         state.raw_mode = true;
+        state.replies_due = Instant::now() + STARTUP_REPLY_WINDOW;
         let mut flags = state.original_flags;
         flags.insert(OFlags::NONBLOCK);
         if fcntl_setfl(&state.input, flags).is_err() {
@@ -246,6 +259,8 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
         if !state.raw_mode {
             return Ok(());
         }
+        // The input flush that follows discards what arrived meanwhile.
+        std::thread::sleep(state.replies_due.saturating_duration_since(Instant::now()));
         restore_termios(&state.input, &state.original_termios)
             .map_err(|_| PlatformError::Failed)?;
         fcntl_setfl(&state.input, state.original_flags).map_err(|_| PlatformError::Failed)?;
@@ -268,7 +283,7 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
         }
         state.alternate_screen = true;
         let window = state.control_write_window;
-        write_control(&mut state.output, b"\x1b[?1049h", window)?;
+        write_control(&mut state.output, ENTER_ALTERNATE_SCREEN, window)?;
         Ok(())
     }
 
@@ -278,7 +293,7 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
             return Ok(());
         }
         let window = state.control_write_window;
-        write_control(&mut state.output, b"\x1b[?1049l", window)?;
+        write_control(&mut state.output, LEAVE_ALTERNATE_SCREEN, window)?;
         state.alternate_screen = false;
         Ok(())
     }
@@ -397,7 +412,7 @@ fn restore_when_last_handle(state: &Arc<Mutex<PosixState>>, lease: &Arc<Terminal
     };
     let alternate_screen = if state.alternate_screen {
         let window = state.control_write_window;
-        if write_control(&mut state.output, b"\x1b[?1049l", window).is_ok() {
+        if write_control(&mut state.output, LEAVE_ALTERNATE_SCREEN, window).is_ok() {
             state.alternate_screen = false;
             true
         } else {
