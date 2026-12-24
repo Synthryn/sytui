@@ -11,6 +11,7 @@ import {
   sourceRevision,
 } from "../../../../scripts/release/packaged-closure.mjs";
 import { packExternalDependencies } from "../../../../scripts/release/offline-consumer-packages.mjs";
+import { createTerminalModel } from "../../../../showcase/test/terminal-model.mjs";
 import { isSuccessfulConptyExit } from "./packed-conpty-exit.mjs";
 import { loadGuardedNodePty } from "./node-pty-test-helper.mjs";
 
@@ -184,6 +185,9 @@ async function runConpty(installedProgram, temporaryDirectory, conptyBuild) {
       useConpty: true,
     });
     let output = "";
+    // The app sends only changed cells, so its text is read from the replayed screen.
+    const screen = createTerminalModel(80, 24);
+    const screens = [];
     let phase = "first-frame";
     let settled = false;
     let disposed = false;
@@ -203,21 +207,26 @@ async function runConpty(installedProgram, temporaryDirectory, conptyBuild) {
     const timeout = setTimeout(() => {
       settle(
         new Error(
-          `packed ConPTY consumer exceeded ${TIMEOUT_MS}ms during ${phase}: ${stripTerminalBytes(output)}`,
+          `packed ConPTY consumer exceeded ${TIMEOUT_MS}ms during ${phase}: ${screen.snapshot().join("\n")}`,
         ),
       );
     }, TIMEOUT_MS);
     terminal.onData((chunk) => {
       output += chunk;
-      const visible = stripTerminalBytes(output);
+      screen.replay(chunk);
+      const visible = screen.snapshot().join("\n");
       if (phase === "first-frame" && visible.includes("viewport 80x24")) {
         phase = "resized";
+        screens.push(visible);
         terminal.resize(40, 8);
+        screen.resize(40, 8);
       } else if (phase === "resized" && visible.includes("viewport 40x8")) {
         phase = "input";
+        screens.push(visible);
         terminal.write("\r");
       } else if (phase === "input" && visible.includes("keyboard enter")) {
         phase = "exit";
+        screens.push(visible);
         terminal.write("q");
       }
     });
@@ -237,7 +246,7 @@ async function runConpty(installedProgram, temporaryDirectory, conptyBuild) {
           );
           return;
         }
-        settle(null, output);
+        settle(null, { output, screens: screens.join("\n") });
       });
     });
   });
@@ -315,13 +324,17 @@ async function main() {
     const installedProgram = await installClosure(temporaryDirectory);
     // Once with the build number passed in, once leaving the package to detect it.
     for (const passedBuild of [conptyBuild, undefined]) {
-      const output = await runConpty(installedProgram, temporaryDirectory, passedBuild);
+      const { output, screens } = await runConpty(
+        installedProgram,
+        temporaryDirectory,
+        passedBuild,
+      );
       const visible = stripTerminalBytes(output);
       const modeEvidence = parseConptyModeEvidence(output);
-      assert.match(visible, /sytui pty smoke/u, "ConPTY app did not render");
-      assert.match(visible, /viewport 80x24/u, "ConPTY app missed its first frame");
-      assert.match(visible, /viewport 40x8/u, "ConPTY app missed its resize");
-      assert.match(visible, /keyboard enter/u, "ConPTY app did not receive input");
+      assert.match(screens, /sytui pty smoke/u, "ConPTY app did not render");
+      assert.match(screens, /viewport 80x24/u, "ConPTY app missed its first frame");
+      assert.match(screens, /viewport 40x8/u, "ConPTY app missed its resize");
+      assert.match(screens, /keyboard enter/u, "ConPTY app did not receive input");
       assert.ok(output.includes(ALT_SCREEN_SETUP), "ConPTY app missed alternate-screen setup");
       assert.ok(
         output.includes(ALT_SCREEN_TEARDOWN),

@@ -165,6 +165,12 @@ export function createTerminalModel(columns, rows, observer) {
       eraseLine(values[0] ?? 0);
       return;
     }
+    if (final === "X") {
+      const end = Math.min(width, column + (values[0] || 1));
+      currentScreen()[row]?.fill(" ", column, end);
+      observeCells("erase", row, column, end);
+      return;
+    }
     if (final === "H" || final === "f") {
       row = clamp((values[0] ?? 1) - 1, 0, height - 1);
       column = clamp((values[1] ?? 1) - 1, 0, width - 1);

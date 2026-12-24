@@ -43,3 +43,13 @@ describe("terminal model SGR", () => {
     expect(() => writes(`${ESC}[38;2;1;2m`)).toThrow("malformed terminal model SGR truecolor");
   });
 });
+
+describe("terminal model erasing", () => {
+  it("erases characters from the cursor without moving it or leaving the line", () => {
+    const model = createTerminalModel(6, 2);
+    model.replay(`abcdef${ESC}[2;1Hghijkl${ESC}[1;2H${ESC}[3X`);
+    expect(model.snapshot()).toEqual(["a   ef", "ghijkl"]);
+    model.replay(`Z${ESC}[99X`);
+    expect(model.snapshot()).toEqual(["aZ    ", "ghijkl"]);
+  });
+});
