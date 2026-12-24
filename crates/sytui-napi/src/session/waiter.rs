@@ -9,9 +9,12 @@ use napi::bindgen_prelude::{Env, Object};
 type Settlement = JsDeferred<(), fn(Env) -> napi::Result<()>>;
 type Wait = Box<dyn FnOnce() + Send>;
 
-/// One thread per session that waits for completions in admission order. A stalled terminal parks
+/// One thread that waits for completions of one kind in admission order. A stalled terminal parks
 /// this thread only, so the pool that serves the application's own I/O stays free. The thread ends
 /// when the session object is collected.
+///
+/// Presentations and terminal controls must not share a waiter: a control can be queued behind a
+/// commit whose presentation the host decides only after an earlier presentation has settled.
 #[derive(Debug, Default)]
 pub(super) struct Waiter(OnceLock<Sender<Wait>>);
 

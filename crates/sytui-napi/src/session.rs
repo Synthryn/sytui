@@ -31,12 +31,17 @@ pub use evidence::*;
 )]
 pub struct NativeSession {
     pub(super) inner: CoreNativeSession,
-    waiter: waiter::Waiter,
+    presentations: waiter::Waiter,
+    controls: waiter::Waiter,
 }
 
 impl NativeSession {
     pub(crate) fn wrap(inner: CoreNativeSession) -> Self {
-        Self { inner, waiter: waiter::Waiter::default() }
+        Self {
+            inner,
+            presentations: waiter::Waiter::default(),
+            controls: waiter::Waiter::default(),
+        }
     }
 }
 
@@ -195,7 +200,7 @@ impl NativeSession {
         let task = NativePresentationTask {
             completion: self.inner.present_commit_handle(&transaction, discard),
         };
-        self.waiter.promise(env, move || task.wait())
+        self.presentations.promise(env, move || task.wait())
     }
 
     /// Accepts a bounded mutation batch without waiting for rendering.
@@ -540,7 +545,7 @@ impl NativeSession {
         env: &'env Env,
         task: NativeTerminalControlTask,
     ) -> napi::Result<Object<'env>> {
-        self.waiter.promise(env, move || task.wait())
+        self.controls.promise(env, move || task.wait())
     }
 
     fn split_footer<'env>(
