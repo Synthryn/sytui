@@ -4,7 +4,9 @@ use core::fmt;
 use std::io;
 #[cfg(unix)]
 use std::process::{Child, Command, Stdio};
+#[cfg(any(unix, windows))]
 use std::sync::Arc;
+#[cfg(any(unix, windows))]
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 #[cfg(unix)]
 use std::sync::mpsc;
@@ -15,7 +17,9 @@ use std::time::{Duration, Instant};
 
 #[cfg(unix)]
 use crate::MonotonicClock;
-use crate::{CapabilityEvidence, TerminalCapabilities, TerminalColorDepth, TerminalSize};
+#[cfg(any(unix, windows))]
+use crate::{CapabilityEvidence, TerminalColorDepth};
+use crate::{TerminalCapabilities, TerminalSize};
 
 #[cfg(unix)]
 mod posix;
@@ -52,9 +56,12 @@ impl fmt::Display for TerminalRoute {
     }
 }
 
+#[cfg(any(unix, windows))]
 static PROCESS_TERMINAL_OWNED: AtomicBool = AtomicBool::new(false);
+#[cfg(any(unix, windows))]
 static PROCESS_TERMINAL_OWNERSHIP_EPOCH: AtomicU64 = AtomicU64::new(0);
 
+#[cfg(any(unix, windows))]
 /// Exclusive process-stdio ownership retained by every physical adapter handle.
 ///
 /// The lease is released only after the last adapter handle has restored every
@@ -67,6 +74,7 @@ pub(crate) struct TerminalOwnershipLease {
     epoch: u64,
 }
 
+#[cfg(any(unix, windows))]
 impl TerminalOwnershipLease {
     pub(crate) fn acquire() -> Result<Arc<Self>, TerminalAdapterError> {
         if PROCESS_TERMINAL_OWNED
@@ -107,6 +115,7 @@ impl TerminalOwnershipLease {
     }
 }
 
+#[cfg(any(unix, windows))]
 impl Drop for TerminalOwnershipLease {
     fn drop(&mut self) {
         if !self.poisoned.load(Ordering::Acquire) {
@@ -115,9 +124,11 @@ impl Drop for TerminalOwnershipLease {
     }
 }
 
+#[cfg(any(unix, windows))]
 #[derive(Debug)]
 pub(crate) struct TerminalHandleCount(AtomicUsize);
 
+#[cfg(any(unix, windows))]
 impl TerminalHandleCount {
     pub(crate) fn new(count: usize) -> Arc<Self> {
         Arc::new(Self(AtomicUsize::new(count)))
@@ -206,6 +217,7 @@ impl TerminalObservation {
 /// optional control-sequence support. Features that cannot be proven remain
 /// `Unknown` and therefore resolve to unsupported in
 /// [`TerminalCapabilities::from_probe`].
+#[cfg(any(unix, windows))]
 pub(crate) fn capabilities_from_environment(
     input_is_terminal: bool,
     output_is_terminal: bool,
@@ -241,6 +253,7 @@ pub(crate) fn capabilities_from_environment(
     )
 }
 
+#[cfg(any(unix, windows))]
 #[derive(Clone, Copy)]
 struct TerminalEnvironment<'a> {
     terminal_type: Option<&'a str>,
@@ -250,6 +263,7 @@ struct TerminalEnvironment<'a> {
     locale_available: bool,
 }
 
+#[cfg(any(unix, windows))]
 fn is_truecolor_declaration(value: &str) -> bool {
     value.eq_ignore_ascii_case("truecolor") || value.eq_ignore_ascii_case("24bit")
 }
@@ -488,6 +502,7 @@ fn terminfo_query_with(
     false
 }
 
+#[cfg(any(unix, windows))]
 fn capabilities_from_environment_values(
     input_is_terminal: bool,
     output_is_terminal: bool,

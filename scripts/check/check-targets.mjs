@@ -24,10 +24,7 @@ for (const [target, ...selection] of CHECKS) {
   }
   const run = spawnSync("cargo", ["check", "--locked", "--target", target, ...selection], {
     stdio: "inherit",
-    // The terminal crate has no adapter for wasm32, which leaves the adapters' shared code unused.
-    env: target.startsWith("wasm32")
-      ? process.env
-      : { ...process.env, RUSTFLAGS: "--deny warnings" },
+    env: { ...process.env, RUSTFLAGS: "--deny warnings" },
   });
   if (run.status !== 0) failed = true;
 }
