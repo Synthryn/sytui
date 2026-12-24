@@ -30,6 +30,10 @@ workflow creates the GitHub release with git-cliff notes.
 
 A rerun of a failed release skips what is already published.
 
+To rehearse a release without publishing, run the workflow by hand:
+`gh workflow run release.yml --ref <branch>`. It builds all four native packages, stages and
+verifies them and stops at `npm publish --dry-run`.
+
 The nightly job publishes even without changes, because SyPi pins the version of the same date. It
 does nothing only when that version is already on npm.
 

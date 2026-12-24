@@ -1,16 +1,19 @@
 name: Release
 
 # A v* tag on master publishes @synthryn/sytui and its platform packages to npm, then creates the
-# GitHub release (docs/release.md).
+# GitHub release. A manual run is a dry run: it builds, stages and verifies the packages and
+# publishes nothing (docs/release.md).
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: npm-publish
+  # A dry run must not replace a publication waiting in the queue.
+  group: ${{ github.event_name == 'push' && 'npm-publish' || format('release-dry-run-{0}', github.ref) }}
   cancel-in-progress: false
 
 jobs:
@@ -23,7 +26,8 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - run: git merge-base --is-ancestor "$GITHUB_SHA" origin/master
+      - if: github.event_name == 'push'
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/master
 
   native:
     name: Native package (${{ matrix.cell }})
@@ -42,7 +46,10 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - run: node scripts/version.mjs check "$GITHUB_REF_NAME"
+      # Unquoted: a dry run has no tag, and an empty argument is not the same as none.
+      - run: node scripts/version.mjs check $TAG
+        env:
+          TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
       - uses: ./.github/actions/setup
       - name: Build
         env:
@@ -80,13 +87,17 @@ jobs:
       - run: pnpm run build:typescript
       - run: node scripts/release/npm-stage.mjs main --out=dist/npm --require-all --source="$GITHUB_SHA"
       - run: node scripts/release/npm-stage.mjs verify --out=dist/npm
-      - run: node scripts/release/npm-stage.mjs publish --out=dist/npm --tag=latest --provenance
+      - if: github.event_name != 'push'
+        run: node scripts/release/npm-stage.mjs publish --out=dist/npm --tag=latest --provenance --dry-run
+      - if: github.event_name == 'push'
+        run: node scripts/release/npm-stage.mjs publish --out=dist/npm --tag=latest --provenance
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
   release:
     name: GitHub release
     needs: publish
+    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
