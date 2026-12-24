@@ -39,7 +39,7 @@
     "check:rust": "node scripts/check/check-rust.mjs",
     "check:perf": "node scripts/bench/check-budgets.mjs --warm",
     "check:perf:quick": "node scripts/bench/check-budgets.mjs --quick --warm",
-    "check:counts": "node scripts/bench/check-counts.mjs",
+    "check:counts": "pnpm --filter=sytui-showcase run build && node scripts/bench/check-counts.mjs",
     "bench:trackpad": "node scripts/bench/pty-latency/trackpad.mjs",
     "bench:pty": "node scripts/bench/pty-latency/run.mjs",
     "bench:completion": "node scripts/bench/completion.mjs",
