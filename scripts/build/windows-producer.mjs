@@ -203,6 +203,11 @@ if (-not @($policy.rootSha256).Contains($rootSha256)) { exit 7 }
 
 function runPowerShell(script) {
   const powershell = "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
+  // PowerShell 7 hands down a module path under which Windows PowerShell cannot load its own
+  // modules, so signature checks report intact files as unsigned.
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => name.toLowerCase() !== "psmodulepath"),
+  );
   return spawnSync(
     powershell,
     [
@@ -212,7 +217,7 @@ function runPowerShell(script) {
       "-EncodedCommand",
       Buffer.from(script, "utf16le").toString("base64"),
     ],
-    { encoding: "utf8", timeout: 30_000, windowsHide: true },
+    { encoding: "utf8", env, timeout: 30_000, windowsHide: true },
   );
 }
 
@@ -226,15 +231,21 @@ function microsoftSignature(path, policy) {
   } catch {
     signature = null;
   }
+  // The script reports its verdicts as exit codes 2 and up. Anything else is a failed call, which
+  // says nothing about the file.
+  const judged = result.error === undefined && (result.status >= 2 || signature !== null);
+  const stderr = result.stderr?.trim();
+  const detail = `(exit ${result.status}${stderr ? `: ${stderr}` : ""})`;
+  if (!judged) {
+    fail(`Microsoft signature could not be checked: ${path} ${detail}`, result.error);
+  }
   if (
-    result.error !== undefined ||
     result.status !== 0 ||
-    signature === null ||
     typeof signature.subject !== "string" ||
     !SHA256_PATTERN.test(signature.signerSha256 ?? "") ||
     !policy.rootSha256.includes(signature.rootSha256)
   ) {
-    fail(`Microsoft signature is invalid: ${path}`, result.error);
+    fail(`Microsoft signature is invalid: ${path} ${detail}`, result.error);
   }
   return signature;
 }

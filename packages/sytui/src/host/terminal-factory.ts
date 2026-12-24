@@ -19,6 +19,7 @@ import {
   type TerminalAppFactoryOptions,
 } from "./terminal-assembly.ts";
 import type { StdioInputStream, StdioOutputStream } from "./stdio.ts";
+import { release } from "node:os";
 import { readEnvironmentValue } from "../env/env.ts";
 import { streamIsTTY } from "./stdio-utils.ts";
 import {
@@ -147,9 +148,7 @@ function resolveNodeEnvironment<State, Root>(
     parseTerminalDimensions(options.dimensions) ??
     parseTerminalDimensions(options.environment?.dimensions);
   return Object.freeze({
-    ...(options.environment?.conptyBuild === undefined
-      ? {}
-      : { conptyBuild: options.environment.conptyBuild }),
+    ...conptyBuildHint(options.environment?.conptyBuild, remote),
     ...(dimensions === null ? {} : { dimensions }),
     ...(hostEnvironment.colorTerm === undefined ? {} : { colorTerm: hostEnvironment.colorTerm }),
     inputIsTTY,
@@ -379,6 +378,25 @@ function isOptionalBoolean(value: unknown): value is boolean | undefined {
   return value === undefined || typeof value === "boolean";
 }
 
+/** The caller's ConPTY build, else this machine's when it is a local Windows one. Node reports the
+ * version as `major.minor.build`. */
+function conptyBuildHint(
+  declared: TerminalAppHostEnvironment["conptyBuild"],
+  remote: boolean,
+): Pick<TerminalAppHostEnvironment, "conptyBuild"> {
+  if (declared !== undefined) return { conptyBuild: declared };
+  if (remote || process.platform !== "win32") return {};
+  const parts = /^(\d{1,5})\.(\d{1,5})\.(\d{1,9})$/u.exec(release());
+  if (parts === null) return {};
+  return {
+    conptyBuild: Object.freeze({
+      major: Number(parts[1]),
+      minor: Number(parts[2]),
+      build: Number(parts[3]),
+    }),
+  };
+}
+
 function readAmbientEnvironment(): Readonly<{
   readonly noColor: boolean;
   readonly colorTerm?: string;
@@ -386,8 +404,14 @@ function readAmbientEnvironment(): Readonly<{
   readonly term?: string;
 }> {
   const noColorValue = readEnvironmentValue("NO_COLOR");
-  const colorTerm = readEnvironmentValue("COLORTERM");
-  const term = readEnvironmentValue("TERM");
+  let colorTerm = readEnvironmentValue("COLORTERM");
+  let term = readEnvironmentValue("TERM");
+  // A Windows console sets no TERM. Every build with a ConPTY takes these sequences and 24-bit
+  // colour. A shell that sets TERM itself keeps its own answer.
+  if (process.platform === "win32" && (typeof term !== "string" || term.length === 0)) {
+    term = "xterm-256color";
+    if (typeof colorTerm !== "string" || colorTerm.length === 0) colorTerm = "truecolor";
+  }
   const route = readAmbientRoute();
   return Object.freeze({
     noColor: typeof noColorValue === "string" && noColorValue.length > 0,

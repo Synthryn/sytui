@@ -181,6 +181,7 @@ function isSuspendKey(event) {
 function readConptyBuild() {
   if (process.platform !== "win32") return undefined;
   const value = process.env.SYTUI_TEST_CONPTY_BUILD;
+  if (value === "detect") return undefined;
   if (value === undefined) throw new Error("SYTUI_TEST_CONPTY_BUILD is required on Windows");
   const match = /^(\d+)\.(\d+)\.(\d+)$/u.exec(value);
   if (match === null) throw new Error("SYTUI_TEST_CONPTY_BUILD is malformed");

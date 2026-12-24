@@ -14,10 +14,11 @@ use std::sync::{Arc, Mutex};
 
 use windows_sys::Win32::Foundation::{ERROR_INVALID_HANDLE, HANDLE, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::System::Console::{
-    CONSOLE_SCREEN_BUFFER_INFO, ENABLE_ECHO_INPUT, ENABLE_EXTENDED_FLAGS, ENABLE_LINE_INPUT,
-    ENABLE_PROCESSED_INPUT, ENABLE_VIRTUAL_TERMINAL_INPUT, ENABLE_VIRTUAL_TERMINAL_PROCESSING,
-    ENABLE_WINDOW_INPUT, GetConsoleMode, GetConsoleScreenBufferInfo, GetStdHandle,
-    STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, SetConsoleMode,
+    CONSOLE_SCREEN_BUFFER_INFO, DISABLE_NEWLINE_AUTO_RETURN, ENABLE_ECHO_INPUT,
+    ENABLE_EXTENDED_FLAGS, ENABLE_LINE_INPUT, ENABLE_PROCESSED_INPUT, ENABLE_QUICK_EDIT_MODE,
+    ENABLE_VIRTUAL_TERMINAL_INPUT, ENABLE_VIRTUAL_TERMINAL_PROCESSING, ENABLE_WINDOW_INPUT,
+    GetConsoleMode, GetConsoleOutputCP, GetConsoleScreenBufferInfo, GetStdHandle, STD_INPUT_HANDLE,
+    STD_OUTPUT_HANDLE, SetConsoleMode, SetConsoleOutputCP,
 };
 
 use super::{
@@ -41,6 +42,7 @@ struct WindowsState {
     capabilities: TerminalCapabilities,
     original_input_mode: ConsoleMode,
     original_output_mode: ConsoleMode,
+    original_output_code_page: u32,
     raw_mode: bool,
     alternate_screen: bool,
 }
@@ -94,6 +96,8 @@ impl PhysicalTerminal {
             .map_err(|error| console_mode_error("read Windows output mode", &error))?;
         let size = query_size(output_handle)?;
         let capabilities = capabilities_from_environment(true, true, CapabilityEvidence::Supported);
+        let original_output_code_page = use_utf8_output()
+            .map_err(|error| adapter_io_error("set Windows output code page", &error))?;
         let state = Arc::new(Mutex::new(WindowsState {
             input: io::stdin(),
             output: io::stdout(),
@@ -102,6 +106,7 @@ impl PhysicalTerminal {
             capabilities,
             original_input_mode,
             original_output_mode,
+            original_output_code_page,
             raw_mode: false,
             alternate_screen: false,
         }));
@@ -218,10 +223,15 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
             | ENABLE_EXTENDED_FLAGS
             | ENABLE_WINDOW_INPUT
             | ENABLE_VIRTUAL_TERMINAL_INPUT)
-            & !(ENABLE_ECHO_INPUT | ENABLE_LINE_INPUT | ENABLE_PROCESSED_INPUT);
+            & !(ENABLE_ECHO_INPUT
+                | ENABLE_LINE_INPUT
+                | ENABLE_PROCESSED_INPUT
+                | ENABLE_QUICK_EDIT_MODE);
         set_console_mode(state.input_handle, input_mode).map_err(|_| PlatformError::Failed)?;
         state.raw_mode = true;
-        let output_mode = state.original_output_mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING;
+        let output_mode = state.original_output_mode
+            | ENABLE_VIRTUAL_TERMINAL_PROCESSING
+            | DISABLE_NEWLINE_AUTO_RETURN;
         if set_console_mode(state.output_handle, output_mode).is_err() {
             if set_console_mode(state.input_handle, state.original_input_mode).is_ok() {
                 state.raw_mode = false;
@@ -321,6 +331,26 @@ fn set_console_mode(handle: HandleValue, mode: ConsoleMode) -> io::Result<()> {
     }
 }
 
+/// Frames reach the console as UTF-8 through `WriteFile`, which decodes them with the output code
+/// page. Returns the page to put back.
+fn use_utf8_output() -> io::Result<u32> {
+    // SAFETY: both calls take and return scalars and act on the process's own console.
+    let original = unsafe { GetConsoleOutputCP() };
+    // SAFETY: as above; 65001 is the UTF-8 code page.
+    if unsafe { SetConsoleOutputCP(65001) } == 0 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(original)
+    }
+}
+
+fn restore_output_code_page(original: u32) {
+    if original != 0 {
+        // SAFETY: `original` was reported by the console itself.
+        unsafe { SetConsoleOutputCP(original) };
+    }
+}
+
 fn query_size(handle: HandleValue) -> Result<TerminalSize, TerminalAdapterError> {
     let mut info = CONSOLE_SCREEN_BUFFER_INFO::default();
     // SAFETY: `handle` was validated by `GetConsoleMode`; `info` is a valid
@@ -368,6 +398,7 @@ fn restore_when_last_handle(state: &Arc<Mutex<WindowsState>>, lease: &Arc<Termin
     } else {
         true
     };
+    restore_output_code_page(state.original_output_code_page);
     if alternate_screen && raw_mode {
         lease.release();
     } else {

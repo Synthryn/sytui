@@ -86,6 +86,11 @@ pub(crate) fn terminal_program() -> Option<String> {
 }
 
 pub(crate) fn term() -> Option<String> {
+    // A Windows console sets no `TERM`, and it takes the sequences.
+    #[cfg(windows)]
+    if std::env::var_os("TERM").is_none_or(|term| term.is_empty()) {
+        return Some("xterm-256color".to_owned());
+    }
     std::env::var("TERM").ok()
 }
 

@@ -1,7 +1,7 @@
 import type { NativeFacadeBridgeOptions } from "./native-facade-options.ts";
 import type { SelectionInputDecision } from "./selection-paint.ts";
 import { environmentValue } from "./env/env.ts";
-import { logSuppressedFailure } from "./core/logging.ts";
+import { logEvent, logSuppressedFailure } from "./core/logging.ts";
 import { createNativeSession, isLoadedNativeSession } from "./host/native.ts";
 import { bindNativeInlineScreen } from "./host/inline-screen.ts";
 import { footerHeightRows } from "./host/screen.ts";
@@ -95,10 +95,28 @@ export function publicNativeTerminalOwnership(injection: unknown): NodeTerminalO
   return "native";
 }
 
-/** Whether `environment` replaces anything about the process terminal beyond declaring hyperlinks or text sizing. */
-function customizesTerminal(environment: SytuiAdvancedAppOptions["environment"]): boolean {
-  if (environment === undefined) return false;
-  return Object.keys(environment).some((key) => key !== "hyperlinks" && key !== "textSizing");
+/** Environment keys that describe the process terminal without replacing it. */
+const DESCRIPTIVE_ENVIRONMENT_KEYS = new Set(["conptyBuild", "hyperlinks", "textSizing"]);
+
+/** The environment keys that replace something about the process terminal. */
+function terminalCustomizations(
+  environment: SytuiAdvancedAppOptions["environment"],
+): readonly string[] {
+  if (environment === undefined) return [];
+  return Object.keys(environment).filter((key) => !DESCRIPTIVE_ENVIRONMENT_KEYS.has(key));
+}
+
+/** Why an app gets no native session of its own, or `null` when it does. Option names only. */
+function nativeSessionSkipReason(advanced: SytuiAdvancedAppOptions | undefined): string | null {
+  if (advanced?.nativeSession !== undefined) return "option nativeSession";
+  if (advanced?.input !== undefined) return "option input";
+  if (advanced?.output !== undefined) return "option output";
+  const custom = terminalCustomizations(advanced?.environment);
+  if (custom.length > 0) return `option environment.${custom.join(", environment.")}`;
+  if (!process.stdin.isTTY) return "stdin is not a terminal";
+  if (!process.stdout.isTTY) return "stdout is not a terminal";
+  if ((environmentValue("TERM") ?? "").trim().toLowerCase() === "dumb") return "TERM=dumb";
+  return null;
 }
 
 /**
@@ -111,15 +129,9 @@ export function withDefaultNativeSession(
   advanced: SytuiAdvancedAppOptions | undefined,
   settings: NativeSettings = {},
 ): SytuiAdvancedAppOptions | undefined {
-  if (
-    advanced?.nativeSession !== undefined ||
-    advanced?.input !== undefined ||
-    advanced?.output !== undefined ||
-    customizesTerminal(advanced?.environment) ||
-    !process.stdin.isTTY ||
-    !process.stdout.isTTY ||
-    (environmentValue("TERM") ?? "").trim().toLowerCase() === "dumb"
-  ) {
+  const skipped = nativeSessionSkipReason(advanced);
+  if (skipped !== null) {
+    logEvent("info", "sytui.native.session-skipped", { reason: skipped });
     return advanced;
   }
   let session: NativeSessionHandle;
@@ -134,6 +146,7 @@ export function withDefaultNativeSession(
     return advanced;
   }
   if (session.headless !== false) {
+    logEvent("info", "sytui.native.session-skipped", { reason: "the native session is headless" });
     disposeNativeSessionWithRetry(session);
     return advanced;
   }

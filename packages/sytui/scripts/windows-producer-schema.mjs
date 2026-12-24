@@ -19,7 +19,7 @@ const WINDOWS_MSVC_POLICY = Object.freeze({
   ],
   msvcLibraries: ["msvcrt.lib", "vcruntime.lib"],
   sdkUmLibraries: [
-    "advapi32.lib",
+    "synchronization.lib",
     "dbghelp.lib",
     "kernel32.lib",
     "ntdll.lib",

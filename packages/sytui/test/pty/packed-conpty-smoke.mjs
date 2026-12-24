@@ -167,7 +167,8 @@ async function runConpty(installedProgram, temporaryDirectory, conptyBuild) {
         COLORTERM: "",
         NO_COLOR: "",
         TERM: "xterm-256color",
-        [CONPTY_BUILD_ENVIRONMENT_VARIABLE]: formatConptyBuild(conptyBuild),
+        [CONPTY_BUILD_ENVIRONMENT_VARIABLE]:
+          conptyBuild === undefined ? "detect" : formatConptyBuild(conptyBuild),
       },
       name: "xterm-256color",
       rows: 24,
@@ -303,24 +304,30 @@ async function main() {
   try {
     const conptyBuild = readObservedConptyBuild();
     const installedProgram = await installClosure(temporaryDirectory);
-    const output = await runConpty(installedProgram, temporaryDirectory, conptyBuild);
-    const visible = stripTerminalBytes(output);
-    const modeEvidence = parseConptyModeEvidence(output);
-    assert.match(visible, /sytui pty smoke/u, "ConPTY app did not render");
-    assert.match(visible, /viewport 80x24/u, "ConPTY app missed its first frame");
-    assert.match(visible, /viewport 40x8/u, "ConPTY app missed its resize");
-    assert.match(visible, /keyboard enter/u, "ConPTY app did not receive input");
-    assert.ok(output.includes(ALT_SCREEN_SETUP), "ConPTY app missed alternate-screen setup");
-    assert.ok(output.includes(ALT_SCREEN_TEARDOWN), "ConPTY app missed alternate-screen teardown");
-    assert.ok(output.includes(CURSOR_HIDE), "ConPTY app missed cursor setup");
-    assert.ok(output.includes(CURSOR_SHOW), "ConPTY app missed cursor teardown");
-    assert.ok(!output.includes(KITTY_APC_PREFIX), "ConPTY app emitted Kitty APC output");
-    assert.match(visible, new RegExp(CONPTY_CLEANUP, "u"), "ConPTY child cleanup failed");
-    assert.deepEqual(
-      modeEvidence.before,
-      modeEvidence.after,
-      "ConPTY console mode bits were not restored after the app exited",
-    );
+    // Once with the build number passed in, once leaving the package to detect it.
+    for (const passedBuild of [conptyBuild, undefined]) {
+      const output = await runConpty(installedProgram, temporaryDirectory, passedBuild);
+      const visible = stripTerminalBytes(output);
+      const modeEvidence = parseConptyModeEvidence(output);
+      assert.match(visible, /sytui pty smoke/u, "ConPTY app did not render");
+      assert.match(visible, /viewport 80x24/u, "ConPTY app missed its first frame");
+      assert.match(visible, /viewport 40x8/u, "ConPTY app missed its resize");
+      assert.match(visible, /keyboard enter/u, "ConPTY app did not receive input");
+      assert.ok(output.includes(ALT_SCREEN_SETUP), "ConPTY app missed alternate-screen setup");
+      assert.ok(
+        output.includes(ALT_SCREEN_TEARDOWN),
+        "ConPTY app missed alternate-screen teardown",
+      );
+      assert.ok(output.includes(CURSOR_HIDE), "ConPTY app missed cursor setup");
+      assert.ok(output.includes(CURSOR_SHOW), "ConPTY app missed cursor teardown");
+      assert.ok(!output.includes(KITTY_APC_PREFIX), "ConPTY app emitted Kitty APC output");
+      assert.match(visible, new RegExp(CONPTY_CLEANUP, "u"), "ConPTY child cleanup failed");
+      assert.deepEqual(
+        modeEvidence.before,
+        modeEvidence.after,
+        "ConPTY console mode bits were not restored after the app exited",
+      );
+    }
   } finally {
     await rm(temporaryDirectory, {
       recursive: true,

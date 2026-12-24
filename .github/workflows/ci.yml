@@ -74,6 +74,26 @@ jobs:
           path: packages/sytui/dist/native
           if-no-files-found: error
 
+  # The default shell is PowerShell 7, so the native build is exercised from it.
+  windows:
+    name: Windows (win32-x64)
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: cargo check --workspace --locked --all-targets
+      - run: pnpm run build:native
+      - run: node packages/sytui/test/host/windows-native-smoke.mjs
+      - run: pnpm run build:typescript
+      - run: pnpm --dir showcase run build
+      - run: pnpm run pack:closure dist/packaged-closure
+      - run: pnpm --filter=sytui run pack:conpty:node
+        env:
+          SYTUI_TEST_PACKAGED_CLOSURE_DIR: ${{ github.workspace }}/dist/packaged-closure
+
   # The oldest release of each supported line and the newest of each; "engines" allows no others.
   # 22.22.1 is what the tiers run on.
   node-compat:
@@ -295,7 +315,7 @@ jobs:
   # this names the tier the target branch needs and accepts a skip only from the others.
   gate:
     name: green gate
-    needs: [light, dev-pr-tests, native, node-compat, full, repeat, heavy, docs-site]
+    needs: [light, dev-pr-tests, native, windows, node-compat, full, repeat, heavy, docs-site]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -305,6 +325,7 @@ jobs:
           TARGET: ${{ github.event_name == 'schedule' && 'staging' || github.base_ref || github.ref_name }}
           RESULTS: ${{ join(needs.*.result, ' ') }}
           LIGHT: ${{ needs.light.result }}
+          WINDOWS: ${{ needs.windows.result }}
           FULL: ${{ needs.full.result }}
           HEAVY: ${{ needs.heavy.result }}
         run: |
@@ -315,6 +336,7 @@ jobs:
               *) echo "a job ended with $result" >&2; exit 1 ;;
             esac
           done
+          test "$WINDOWS" = success
           case "$TARGET" in
             dev) test "$LIGHT" = success ;;
             staging) test "$FULL" = success ;;

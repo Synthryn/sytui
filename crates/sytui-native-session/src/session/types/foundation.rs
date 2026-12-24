@@ -130,18 +130,18 @@ pub(crate) const MAX_CAPABILITY_FIELD_BYTES: usize = 128;
 pub(crate) const MAX_PROFILE_NAME_BYTES: usize = 128;
 
 #[cfg_attr(
-    any(target_os = "macos", target_os = "linux"),
+    any(target_os = "macos", target_os = "linux", windows),
     expect(clippy::unnecessary_wraps, reason = "other platforms refuse the lease")
 )]
 pub(crate) fn ensure_native_mouse_mode_platform_supported() -> BindingResult<()> {
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", target_os = "linux", windows))]
     {
         Ok(())
     }
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
     {
         Err(BindingError::unsupported(
-            "native mouse mode leases require a supported physical macOS or Linux terminal",
+            "native mouse mode leases require a supported physical macOS, Linux or Windows terminal",
         ))
     }
 }
