@@ -378,8 +378,11 @@ async function runAgainstKitty(
         if (quiet < 2) reply(`\u001b_G${identity(keys)};ENOENT:no such image\u001b\\`);
         return;
       }
-      run.placements.push(placementOf(keys));
-      current.placements.push(placementOf(keys));
+      // A virtual placement keeps the image alive and shows nothing without placeholder cells.
+      if (keys.U !== "1") {
+        run.placements.push(placementOf(keys));
+        current.placements.push(placementOf(keys));
+      }
       if (quiet < 1) reply(`\u001b_G${identity(keys)};OK\u001b\\`);
       return;
     }

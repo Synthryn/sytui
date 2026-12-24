@@ -79,6 +79,8 @@ export function replayGraphics(bytes) {
       violations.push(`byte ${command.offset}: placement of unknown image ${id}`);
       return;
     }
+    // A virtual placement keeps the image alive and shows nothing without placeholder cells.
+    if (command.keys.U === "1") return;
     placements.set(`${id}/${command.placementId ?? "0"}`, {
       content: !image.probe,
       id,
