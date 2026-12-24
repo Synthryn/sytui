@@ -286,6 +286,8 @@ pub(super) struct NativeTerminal {
     positioned_output_committed: Option<(sytui_terminal::ProbeGeneration, u64)>,
     graphics_cleanup: Option<KittyGraphicsCleanup>,
     kitty_enoent_retried: bool,
+    /// Queries sent before a re-upload whose answers are still on the way.
+    superseded_kitty_queries: usize,
     /// Raised when the session is disposed: ends writes that wait for a stalled terminal.
     cancel: Arc<AtomicBool>,
     runtime_kitty_frames: VecDeque<RuntimeKittyFrame>,

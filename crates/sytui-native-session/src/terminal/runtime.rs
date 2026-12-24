@@ -63,6 +63,12 @@ impl RuntimeKittyFrame {
     fn requires_success(&self) -> bool {
         self.expectations.iter().any(|expectation| expectation.requires_success)
     }
+
+    fn has_query(&self) -> bool {
+        self.expectations
+            .iter()
+            .any(|expectation| expectation.operation == RuntimeKittyOperation::SignOfLife)
+    }
 }
 
 #[expect(
@@ -160,6 +166,7 @@ impl NativeTerminal {
     /// Drops every pending reply, and with them the reason to hold uploads back.
     pub(super) fn clear_runtime_kitty_frames(&mut self) {
         self.runtime_kitty_frames.clear();
+        self.superseded_kitty_queries = 0;
         self.graphics.hold_uploads(false);
     }
 
@@ -357,7 +364,10 @@ impl NativeTerminal {
             self.invalidate_graphics_after_runtime_failure(&frames)?;
             self.trusted_graphics = trusted;
             self.positioned_output_committed = committed;
+            let queries = self.runtime_kitty_frames.iter().filter(|frame| frame.has_query());
+            let superseded = queries.count();
             self.clear_runtime_kitty_frames();
+            self.superseded_kitty_queries = superseded;
             tracing::info!(
                 event = "sytui.terminal.graphics-reupload",
                 refused = expectation.command,
@@ -381,12 +391,16 @@ impl NativeTerminal {
     /// The terminal reached the oldest query, so it took every placement sent before it and
     /// would have refused one by now.
     fn observe_kitty_sign_of_life(&mut self) {
-        let Some(answered) = self.runtime_kitty_frames.iter().position(|frame| {
-            frame
-                .expectations
-                .iter()
-                .any(|expectation| expectation.operation == RuntimeKittyOperation::SignOfLife)
-        }) else {
+        // Answers come in order and carry no id. One to a query from before the re-upload says
+        // nothing about the images sent since.
+        if let Some(remaining) = self.superseded_kitty_queries.checked_sub(1) {
+            self.superseded_kitty_queries = remaining;
+            self.note_kitty_answer();
+            return;
+        }
+        let Some(answered) =
+            self.runtime_kitty_frames.iter().position(RuntimeKittyFrame::has_query)
+        else {
             return;
         };
         for frame in self.runtime_kitty_frames.iter_mut().take(answered + 1) {
@@ -499,9 +513,20 @@ impl NativeTerminal {
         let candidate = candidate.into_cleanup_snapshot();
         let pending =
             self.runtime_kitty_frames.iter().map(|frame| frame.expectations.len()).sum::<usize>();
-        let total = pending
+        let mut total = pending
             .checked_add(expectations.len())
             .ok_or_else(|| BindingError::invalid_state("native Kitty reply state overflowed"))?;
+        // A terminal that is behind with its answers keeps many frames open. The oldest give up
+        // the replies that only a refusal would bring; the answers they must get still count.
+        for frame in &mut self.runtime_kitty_frames {
+            if total <= MAX_RUNTIME_KITTY_REPLIES {
+                break;
+            }
+            let before = frame.expectations.len();
+            frame.expectations.retain(|expectation| expectation.requires_success);
+            total -= before - frame.expectations.len();
+        }
+        self.runtime_kitty_frames.retain(|frame| !frame.expectations.is_empty());
         if total > MAX_RUNTIME_KITTY_REPLIES {
             self.invalidate_graphics_after_runtime_failure(&[RuntimeKittyFrame {
                 generation: self.probe_generation(),

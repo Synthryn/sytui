@@ -549,7 +549,7 @@ fn make_late(terminal: &mut NativeTerminal) {
 }
 
 #[test]
-fn a_late_answer_keeps_the_images_and_resumes_uploads_with_a_repaint() {
+fn a_late_answer_keeps_the_images_and_resumes_uploads_without_a_repaint() {
     let mut terminal = trusted_terminal();
     let shown = committed_graphics_fixture(0);
     let changed = reference_graphics_plan(7);
@@ -633,4 +633,57 @@ fn recovery_deletes_travel_in_the_synchronized_update_that_replaces_the_images()
     for command in ["a=d,", "a=t,", "a=p,"] {
         assert!(update.contains(command), "{command} is missing from {update:?}");
     }
+}
+
+#[test]
+fn moving_images_do_not_exhaust_the_reply_budget_of_a_late_terminal() {
+    let mut terminal = trusted_terminal();
+    let frame_commands = (1..=36)
+        .map(|id| format!("\x1b_Ga=p,q=1,i={id},p=1\x1b\\"))
+        .chain(std::iter::once("\x1b[5n".to_owned()))
+        .collect::<Vec<_>>()
+        .concat();
+    let frames = 400;
+    for frame in 0..frames {
+        terminal.set_runtime_kitty_time_for_test(frame * 50);
+        terminal.poll_runtime_kitty_replies_now().expect("poll while the answers are late");
+        track(&mut terminal, &frame_commands);
+    }
+    assert!(terminal.trusted_graphics.is_some());
+    assert!(terminal.graphics.uploads_held());
+
+    for _ in 0..frames {
+        terminal.observe_probe_record(&sign_of_life(7, "kitty")).expect("late answer");
+    }
+    assert!(terminal.runtime_kitty_frames.is_empty());
+    assert!(!terminal.graphics.uploads_held());
+}
+
+#[test]
+fn query_answers_from_before_a_reupload_do_not_vouch_for_the_new_images() {
+    let missing = "ENOENT: non-existent image";
+    let reuploaded = || {
+        let mut terminal = trusted_terminal();
+        track(&mut terminal, "\x1b_Ga=p,q=1,i=1,p=1\x1b\\\x1b[5n");
+        track(&mut terminal, "\x1b_Ga=p,q=1,i=1,p=2\x1b\\\x1b[5n");
+        terminal
+            .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1,p=1", missing))
+            .expect("the first refusal is retried");
+        track(&mut terminal, "\x1b_Ga=p,q=1,i=2,p=1\x1b\\\x1b[5n");
+        for _ in 0..2 {
+            terminal.observe_probe_record(&sign_of_life(7, "kitty")).expect("old answer");
+        }
+        terminal
+    };
+
+    let mut refused = reuploaded();
+    refused
+        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=2,p=1", missing))
+        .expect_err("a second refusal ends on cells");
+    assert!(refused.trusted_graphics.is_none());
+
+    let mut accepted = reuploaded();
+    accepted.observe_probe_record(&sign_of_life(7, "kitty")).expect("new answer");
+    assert!(accepted.runtime_kitty_frames.is_empty());
+    assert!(accepted.trusted_graphics.is_some());
 }

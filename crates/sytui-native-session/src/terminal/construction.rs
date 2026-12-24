@@ -209,6 +209,7 @@ impl NativeTerminal {
             positioned_output_committed: None,
             graphics_cleanup: None,
             kitty_enoent_retried: false,
+            superseded_kitty_queries: 0,
             cancel,
             runtime_kitty_frames: VecDeque::new(),
             last_kitty_answer_ms: 0,
