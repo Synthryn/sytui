@@ -33,7 +33,13 @@ runs:
     # The native producer authenticates the toolchain tree, so install only the pinned components.
     - if: inputs.rust == 'true'
       shell: bash
-      run: rustup toolchain install 1.100.1 --profile minimal --component clippy,rustfmt
+      run: |
+        rustup toolchain install 1.100.1 --profile minimal --component clippy,rustfmt
+        # macOS runners front cargo with a Homebrew wrapper script, which the native producer refuses.
+        # Linux keeps the rustup proxy: CI calls `cargo +nightly` there.
+        if [[ "$RUNNER_OS" == macOS ]]; then
+          dirname "$(rustup which --toolchain 1.100.1 cargo)" >> "$GITHUB_PATH"
+        fi
     - if: inputs.gnu-closure == 'true' && runner.os == 'Linux'
       shell: bash
       run: |
