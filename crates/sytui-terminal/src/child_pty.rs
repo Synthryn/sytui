@@ -14,7 +14,7 @@ mod validation;
 const CHILD_PTY_POLL_INTERVAL: Duration = Duration::from_millis(10);
 const CHILD_PTY_CLEANUP_CHECKS: usize = 8;
 /// Shorter than the reader's: the child may take the whole grace period, and `close()` does not.
-const CHILD_PTY_WAITER_CHECKS: usize = 1;
+const CHILD_PTY_WAITER_CHECKS: usize = 2;
 /// Output events one poll consumes at most, so a child that never stops writing cannot hold the
 /// caller; the bounded channel then stalls the child until the next poll.
 const CHILD_PTY_POLL_EVENTS: usize = 32;
