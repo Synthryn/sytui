@@ -6,6 +6,7 @@ import type * as NativeLoader from "../../src/host/native-loader.ts";
 import type * as Native from "../../src/host/native.ts";
 import { createNativeSession } from "../../src/host/native.ts";
 import { withDefaultNativeSession } from "../../src/native-public-bridge.ts";
+import { stubSession } from "./native-scheduler-support.ts";
 import { FactoryInput, FactoryOutput, factoryOptions } from "./terminal-factory-support.ts";
 
 vi.mock("node:os", async (load) => ({
@@ -66,7 +67,7 @@ describe("Windows host detection", () => {
   });
 
   it("keeps the default native session when the caller passes a conptyBuild", () => {
-    const session = { headless: false } as ReturnType<typeof createNativeSession>;
+    const { session } = stubSession({ headless: false });
     vi.mocked(createNativeSession).mockReturnValue(session);
 
     const advanced = withDefaultNativeSession({
