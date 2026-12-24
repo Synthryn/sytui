@@ -1,3 +1,4 @@
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use super::*;
 
 /// Behind tmux with the Kitty opt-in the route sends no probe, wraps every

@@ -1,16 +1,23 @@
 //! POSIX child process spawn: PTY allocation, close-on-exec and nonblocking descriptors.
 
+#[cfg(unix)]
 use std::io;
+#[cfg(unix)]
 use std::sync::{Arc, Mutex};
+#[cfg(unix)]
 use std::thread;
 
+#[cfg(unix)]
 use crate::TerminalSize;
 
+#[cfg(unix)]
 use super::io::{
     ChildPtyKiller, ChildPtyParts, ChildPtyProcess, ChildPtyReader, ChildPtyResizer,
     ChildPtySpawner,
 };
+#[cfg(unix)]
 use super::validation::{ChildPtyCommand, ChildPtyError, ChildPtyExit};
+#[cfg(unix)]
 use super::{CHILD_PTY_HANGUP_CHECKS, CHILD_PTY_POLL_INTERVAL};
 
 #[cfg(all(not(unix), not(windows)))]

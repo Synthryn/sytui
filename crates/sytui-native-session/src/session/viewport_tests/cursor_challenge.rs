@@ -1,3 +1,4 @@
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use super::*;
 
 /// Without cursor authority the first commit waits for the CSI 6n challenge: a late reply

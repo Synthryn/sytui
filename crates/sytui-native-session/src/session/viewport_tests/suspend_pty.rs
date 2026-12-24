@@ -1,4 +1,6 @@
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use super::mouse_mode::{open_pty, spawn_stderr_reader};
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use super::*;
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]

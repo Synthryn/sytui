@@ -17,24 +17,30 @@ mod suspend_pty;
 mod tmux_pty;
 mod worker_failures;
 use commit_acceptance::*;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use cursor_challenge::*;
 use fixtures::*;
 use motion_and_frames::*;
 use style_evidence::*;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use tmux_pty::*;
 
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use super::NativeMouseModeLeaseCommand;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use super::OutputDelayHook;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use super::types::COMPLETION_WAIT_TIMEOUT;
 use super::{
-    CommitContext, NativeHostRouteWitness, NativeMouseModeLeaseCommand, NativeSession,
-    NativeTerminalModes, OutputFailureHook, OutputProfileKind, ParsedOutputProfile, PendingWork,
-    RenderDelayHook, ansi_color_depth, effective_color_depth,
+    CommitContext, NativeHostRouteWitness, NativeSession, NativeTerminalModes, OutputFailureHook,
+    OutputProfileKind, ParsedOutputProfile, PendingWork, RenderDelayHook, ansi_color_depth,
+    effective_color_depth,
 };
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use super::{WakeDispatchHook, WorkerOperationKind, WorkerPanicHook, WorkerPanicPoint};
-use crate::terminal::{NativeMouseModeRestoreStatus, NativeTerminalMode};
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+use crate::terminal::NativeMouseModeRestoreStatus;
+use crate::terminal::NativeTerminalMode;
 use crate::{
     BindingErrorKind, NativeCapabilityEvidence, NativeCapabilitySnapshot, NativeCommitContext,
     NativeMotionProperty, NativeMotionStartRequest, NativeMotionTiming,

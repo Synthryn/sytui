@@ -397,9 +397,11 @@ fn stop_pty_drain(
     let _ = thread.join();
 }
 
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 const READY_MARKER: &str = "SYTUI_TEST_MOUSE_PTY_READY";
 
 /// Printed by the child once its first mouse acquire is flushed.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 pub(super) const MOUSE_ACK_MARKER: &[u8] = b"SYTUI_TEST_MOUSE_ACK";
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]

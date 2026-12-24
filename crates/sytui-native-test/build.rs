@@ -126,7 +126,11 @@ fn compiler_path() -> io::Result<PathBuf> {
             .stdout,
     )
     .map_err(io::Error::other)?;
-    fs::canonicalize(Path::new(sysroot.trim()).join("bin").join("rustc"))
+    fs::canonicalize(
+        Path::new(sysroot.trim())
+            .join("bin")
+            .join(format!("rustc{}", std::env::consts::EXE_SUFFIX)),
+    )
 }
 
 fn checked_output(command: &mut Command, label: &str) -> io::Result<Output> {

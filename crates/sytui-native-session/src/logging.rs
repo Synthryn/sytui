@@ -111,7 +111,9 @@ fn configuration(
 
 #[cfg(test)]
 mod tests {
-    use super::{configuration, default_log_directory, open_log_file};
+    #[cfg(unix)]
+    use super::open_log_file;
+    use super::{configuration, default_log_directory};
     use std::path::{Path, PathBuf};
     use tracing::level_filters::LevelFilter;
 

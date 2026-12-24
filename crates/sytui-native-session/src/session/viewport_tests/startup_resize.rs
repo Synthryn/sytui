@@ -2,6 +2,7 @@
 //! chain still waits for its first reply. A resize to the size the chain started with must not
 //! restart it; a different size must. The first frame never waits for the chain.
 
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use super::*;
 
 /// What the child writes once its first commit settled; the terminal stream orders it after the

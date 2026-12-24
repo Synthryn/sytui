@@ -16,6 +16,7 @@ mod scenes;
 #[path = "plain_ssh_transfer/transfer_tests.rs"]
 mod transfer_tests;
 use physical_parse::*;
+#[cfg(unix)]
 use physical_scene::*;
 use scenes::*;
 
