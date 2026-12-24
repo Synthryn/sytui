@@ -485,5 +485,5 @@ describe("a long table", () => {
       ),
     );
     expect(view.frame()).toContain("a0");
-  }, 60_000);
+  });
 });
