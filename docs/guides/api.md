@@ -264,7 +264,24 @@ Host streams and lifecycle controls are pre-release options under the
 `advanced` property. For example, `advanced.interrupts.signalPolicy: "caller"`
 leaves process-signal ownership with the embedding application, which then owns
 the complete terminal lifecycle; set `advanced.interrupts.enabled` to `false`
-only when the caller also handles Ctrl-C input.
+only when the caller also handles Ctrl-C input. `enabled: false` leaves the
+handling of uncaught errors on; `failures: false` turns it off.
+
+An error that ends the app is printed after the terminal is restored, and the
+process exits with status 1, unless the caller asked for `waitUntilExit()` and
+so receives the rejection itself. Errors thrown or rejected by event handlers do
+not end the app: they are logged and passed to the `onError` option (set
+`strictHandlers` to end the app instead). To contain a render or effect error,
+wrap the subtree in `ErrorBoundary`:
+
+```tsx
+<ErrorBoundary
+  resetKeys={[fileId]}
+  fallback={(error, retry) => <button onClick={retry}>Retry</button>}
+>
+  <Preview id={fileId} />
+</ErrorBoundary>
+```
 
 `advanced.screenMode` selects the owned terminal region. It defaults to
 `"alternate-screen"`, while `"main-screen"` keeps the main buffer and

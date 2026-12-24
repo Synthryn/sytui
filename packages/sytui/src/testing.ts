@@ -44,6 +44,8 @@ export interface RenderOptions {
    * wheel report and no gliding, so `user.scroll(target, rows)` moves exactly `rows`.
    */
   readonly scrollFeel?: ScrollFeel;
+  /** `run`'s `onError`: told of what event handlers throw. */
+  readonly onError?: (error: unknown) => void;
   /** `"split-footer"` runs the app as an inline footer under the terminal's own scrollback. */
   readonly screenMode?: ScreenMode;
   /** Footer rows in split-footer mode; `"auto"` follows the content height. */
@@ -147,6 +149,7 @@ export async function render(
     ...(options.strictUtilities === undefined ? {} : { strictUtilities: options.strictUtilities }),
     ...(options.tailwind === undefined ? {} : { tailwind: options.tailwind }),
     scrollFeel: options.scrollFeel ?? { notchRows: 1, animate: false },
+    ...(options.onError === undefined ? {} : { onError: options.onError }),
   });
   await assembly.ready.catch((cause: unknown) => {
     assembly.unmount();

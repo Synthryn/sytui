@@ -15,6 +15,7 @@ import {
   unbindInstanceFocus,
 } from "./react/index.ts";
 import { hasHandler, isDisabled, propFunction } from "./direct-interaction-props.ts";
+import { watchHandlerResult, type HandlerErrorReporter } from "./handler-errors.ts";
 import { topModal, topModalScopeId } from "./direct-focus.ts";
 import { buildSnapshot, instanceTarget, type SnapshotMemo } from "./direct-interaction-snapshot.ts";
 
@@ -43,6 +44,8 @@ export interface DirectInteractionGraphOptions {
   readonly onFocusRequest?: () => void;
   /** Clears native focus (`host.focusNode(null)`); `ref.blur()` only calls it while the element is focused. */
   readonly releaseFocus?: () => void;
+  /** Takes the rejection of an async key handler; without it the rejection is left unhandled. */
+  readonly onHandlerError?: HandlerErrorReporter;
 }
 
 export interface DirectInteractionGraph
@@ -420,7 +423,9 @@ class Graph implements DirectInteractionGraph {
       if (handler === null || active.error !== null || active.event.propagationStopped) continue;
       active.event.setCurrentTarget(instance);
       try {
-        handler(active.event);
+        const result = handler(active.event);
+        const report = this.#options.onHandlerError;
+        if (report !== undefined) watchHandlerResult(result, report);
       } catch (cause: unknown) {
         active.error = { cause };
       }

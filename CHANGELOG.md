@@ -4,6 +4,27 @@ All notable changes to SyTUI are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+
+- `ErrorBoundary` component, and the `run` options `onError`, `strictHandlers` and
+  `advanced.interrupts.failures`.
+
+### Changed
+
+- An app ended by an error now prints why and exits with status 1. An app that relied on ignoring
+  such failures now sees them.
+- `advanced.interrupts.enabled: false` no longer turns off the handling of uncaught errors.
+- An error in an event handler no longer ends the app.
+- A second `run()` on a terminal that already has an app throws.
+
+### Fixed
+
+- `process.exit()`, or an app that ends at once, leaves the terminal usable: modes are reset and
+  start-up replies no longer appear at the prompt.
+- With mouse capture off, the wheel scrolls on the alternate screen.
+
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
 Initial public release.

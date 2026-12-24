@@ -41,6 +41,16 @@ features are capability-gated and fall back to classic input.
 - `run` owns `SIGINT` and `SIGTERM` for its duration and consumes raw Ctrl+C. An app that keeps its
   own signals sets `advanced.interrupts: { signalPolicy: "caller" }`; add `enabled: false` to
   handle Ctrl+C itself.
+- An error that ends the app (render, effect, element bounds, uncaught error or unhandled
+  rejection) restores the terminal, prints the reason and sets exit status 1. A caller of
+  `waitUntilExit()` gets the rejection and reports it itself. `enabled: false` does not change this;
+  `interrupts.failures: false` or `signalPolicy: "caller"` leaves uncaught errors to the caller.
+- An error thrown in an event handler is logged and passed to `run`'s `onError`; the app keeps
+  running. `strictHandlers: true` lets it end the app. `<ErrorBoundary>` keeps a render or effect
+  error to its subtree.
+- One app per terminal: a second `run()` on the same output throws until the first has exited.
+- `process.exit()` in a running app restores the terminal. `SIGKILL` cannot be handled: run
+  `reset` afterwards.
 - One application owns one terminal. Do not nest raw-mode or alternate-screen owners.
 - Every exit path shares one close operation that restores modes in reverse order and reports
   failures.

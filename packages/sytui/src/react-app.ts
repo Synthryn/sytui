@@ -44,6 +44,13 @@ export interface RunOptions extends SytuiAppOptions, SytuiConfig {
    * text is drawn at the normal size.
    */
   readonly textSizing?: boolean;
+  /**
+   * Told of every error an event handler (a click or key handler and the like) throws or rejects
+   * with. The error is also logged, and the app keeps running.
+   */
+  readonly onError?: (error: unknown) => void;
+  /** `true` lets a handler error end the app, as an unhandled error does. */
+  readonly strictHandlers?: boolean;
 }
 
 /** The running application, returned synchronously by `run`. */
@@ -154,7 +161,9 @@ function createReactRoot(
     actions,
     id: _appId,
     onCommitted,
+    onError,
     profile,
+    strictHandlers,
     strictUtilities,
     tailwind,
     ...hostOptions
@@ -166,6 +175,8 @@ function createReactRoot(
     ...(strictUtilities === undefined ? {} : { strictUtilities }),
     ...(tailwind === undefined ? {} : { tailwind }),
     ...(onCommitted === undefined ? {} : { onCommitted }),
+    ...(onError === undefined ? {} : { onError }),
+    ...(strictHandlers === undefined ? {} : { strictHandlers }),
     ...(options.advanced?.footerHeight === "auto" ? { fitHeight: true } : {}),
     ...(resolvedProfile === null ? {} : { profile: resolvedProfile }),
   });

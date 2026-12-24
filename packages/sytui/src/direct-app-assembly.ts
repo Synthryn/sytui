@@ -27,6 +27,11 @@ import type { SytuiRenderRoot } from "./facade-types.ts";
 import type { SytuiActionHandlers } from "./input-binding.ts";
 import type { DirectHostBindings, FrameSource } from "./host-source.ts";
 import { logEvent } from "./core/logging.ts";
+import {
+  containHandlerErrors,
+  handlerErrorReporter,
+  type HandlerErrorReporter,
+} from "./handler-errors.ts";
 import { assertThemeTokens } from "./theme-diagnostics.ts";
 
 import {
@@ -62,6 +67,10 @@ export interface DirectAppAssemblyOptions {
   readonly scrollFeel?: ScrollFeel;
   /** Fit the native root to its content height, with the viewport rows as the cap (inline footer). */
   readonly fitHeight?: boolean;
+  /** Told of what event handlers throw or reject with. */
+  readonly onError?: (error: unknown) => void;
+  /** Lets a handler error propagate as an unhandled error. */
+  readonly strictHandlers?: boolean;
 }
 
 /** The React root, its interaction graph and events, and the frame source that drives them. */
@@ -121,7 +130,7 @@ function environmentOptions(options: DirectAppAssemblyOptions): DirectEnvironmen
 const ignoreFocusRequest = (): void => {};
 
 /** The running host the source learns about late: its focus, presentation inputs and the interaction graph over them. */
-function createHostLink() {
+function createHostLink(onHandlerError: HandlerErrorReporter | undefined) {
   let host: DirectHostBindings | null = null;
   const focusedNode = (): bigint | null => host?.focusedNode() ?? null;
   const defaultFocusTarget = (): bigint | null => host?.defaultFocusTarget() ?? null;
@@ -140,6 +149,7 @@ function createHostLink() {
       host.focus(node);
     },
     releaseFocus: () => host?.blur(),
+    ...(onHandlerError === undefined ? {} : { onHandlerError }),
   });
   return {
     focusedNode,
@@ -268,12 +278,16 @@ function assemblyEvents(
   profiler: FrameProfiler | undefined,
   { graph, isInputBound }: EventsHost,
   { scrollFeel, app }: DirectAppAssemblyOptions,
+  onHandlerError: HandlerErrorReporter | undefined,
 ): DirectInputHooks {
   const onReply = app?.onTerminalReply;
   const events = createDirectEvents({
     graph,
     isInputBound,
-    batch: (run) => env.flushSync(run),
+    batch: (run) =>
+      env.flushSync(
+        onHandlerError === undefined ? run : () => containHandlerErrors(run, onHandlerError),
+      ),
     setInputValue: (instance, value) => root.setInputValue(instance, value),
     setInputCaret: (instance, caret) => root.setInputCaret(instance, caret),
     subscribeCommits: (listener) => root.subscribe(listener),
@@ -345,7 +359,9 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
   const nodeAllocator = createNodeAllocator();
   const compilers = createCompilerSlot(options.tailwind);
 
-  const hostLink = createHostLink();
+  const onHandlerError =
+    options.strictHandlers === true ? undefined : handlerErrorReporter(options.onError);
+  const hostLink = createHostLink(onHandlerError);
   const { ascii, defaultFocusTarget, focusedNode, graph, style } = hostLink;
   const env = createDirectEnvironment({
     ...environmentOptions(options),
@@ -387,7 +403,15 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
   });
   const requestFrame = (): void => queueMicrotask(signals.notify);
   hostLink.onFocusRequest(requestFrame);
-  const events = assemblyEvents(env, root, requestFrame, profiler, hostLink, options);
+  const events = assemblyEvents(
+    env,
+    root,
+    requestFrame,
+    profiler,
+    hostLink,
+    options,
+    onHandlerError,
+  );
   const publisher = new DirectFramePublisher({
     graph,
     sessionGeneration,
