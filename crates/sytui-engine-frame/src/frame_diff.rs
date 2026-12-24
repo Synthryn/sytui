@@ -349,23 +349,35 @@ fn same_blanks(
     patches: [&Option<SpanPatch>; 2],
 ) -> bool {
     let width = patches.into_iter().flatten().map(|patch| patch.width).max().unwrap_or(1);
-    let end = column.saturating_add(width);
-    // A span that crosses either edge gets a patch of its own, and that patch clears cells in this
-    // range. Skipping the range would leave them cleared.
-    let aligned = |screen: &ScreenBuffer, cell: usize| {
-        let head = match screen.cell(row, cell).map(crate::ScreenCell::role) {
-            Some(CellRole::Continuation { head_column }) => head_column,
-            _ => cell,
-        };
-        let tail = head.saturating_add(span_patch(screen, row, head).map_or(1, |span| span.width));
-        head >= column && tail <= end
+    let same = |mut cells: std::ops::Range<usize>| {
+        cells.all(|cell| {
+            blank_background(previous, row, cell)
+                .is_some_and(|before| blank_background(next, row, cell) == Some(before))
+        })
     };
-    (column..end).all(|cell| {
-        blank_background(previous, row, cell)
-            .is_some_and(|before| blank_background(next, row, cell) == Some(before))
-            && aligned(previous, cell)
-            && aligned(next, cell)
-    })
+    let (mut start, mut end) = (column, column.saturating_add(width));
+    // Drawing a span clears every cell it covers, so spans that overlap are skipped together or not
+    // at all: widen the range until no span crosses its edges.
+    while same(start..end) {
+        let (mut first, mut last) = (start, end);
+        for (screen, cell) in [previous, next]
+            .into_iter()
+            .flat_map(|screen| [(screen, start), (screen, end.saturating_sub(1))])
+        {
+            let head = match screen.cell(row, cell).map(crate::ScreenCell::role) {
+                Some(CellRole::Continuation { head_column }) => head_column,
+                _ => cell,
+            };
+            let span = span_patch(screen, row, head).map_or(1, |span| span.width);
+            first = first.min(head);
+            last = last.max(head.saturating_add(span));
+        }
+        if (first, last) == (start, end) {
+            return true;
+        }
+        (start, end) = (first, last);
+    }
+    false
 }
 
 /// The background of a cell the terminal shows as blank: an empty cell or a concealed glyph.

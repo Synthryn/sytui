@@ -248,4 +248,7 @@ fn a_concealed_wide_span_is_drawn_again_where_the_old_span_is_cleared() {
         let paint = bytes.rfind("48;2;255;255;255");
         assert!(clear.is_none() || paint > clear, "cleared and not drawn again: {bytes:?}");
     }
+    let (before, after) = (composite("x\u{4e16}"), composite("\u{4e16}x"));
+    let diff = crate::diff_frames(Some(before.screen()), after.screen()).expect("diff");
+    assert_eq!(diff.operations(), [], "cells that look the same are not drawn again");
 }
