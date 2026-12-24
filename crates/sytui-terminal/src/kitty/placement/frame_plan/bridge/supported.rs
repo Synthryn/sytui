@@ -20,7 +20,7 @@ use crate::kitty_placeholder::{PlaceholderRect, encode_placeholder_cells};
 use crate::{
     GraphicsContentHash, GraphicsDimensions, GraphicsEncoding, GraphicsResourceId,
     GraphicsResourceInput, GraphicsResourceKey, GraphicsResourceKind, KITTY_SIGN_OF_LIFE_QUERY,
-    KittyCommand, KittyCursorMovement, KittyField, KittyFormat, KittyFrameEnvelope,
+    KittyAction, KittyCommand, KittyCursorMovement, KittyField, KittyFormat, KittyFrameEnvelope,
     KittyProbeCapabilities, KittyQuiet, KittyStackingBounds, KittyStackingEntry, KittyStackingKey,
     KittyStackingKind, KittyStackingPlan, KittyTransferFrame, TerminalImageResidency,
     TerminalPlacementGeometry, TerminalPlacementSpec, TerminalTextGeometryCapabilities,
@@ -503,6 +503,11 @@ impl KittyFrameBridge {
             upload_slots.release();
             let transfer = transfer?;
             envelope = envelope.with_transfer(&transfer);
+            if self.virtual_placements_on_upload {
+                envelope.push_command(&keepalive_placement(image.image_id())).map_err(|error| {
+                    KittyFramePlanError::new(KittyFramePlanErrorKind::Framing, error.to_string())
+                })?;
+            }
             self.images.confirm(image).map_err(|error| {
                 KittyFramePlanError::new(
                     KittyFramePlanErrorKind::StaleGeneration,
@@ -586,6 +591,17 @@ impl KittyFrameBridge {
         self.resource_ids.insert(id);
         Ok(key)
     }
+}
+
+/// A virtual placement shows nothing by itself. It has no placement id, so no delete of a real
+/// placement takes it and only the image free does.
+fn keepalive_placement(image_id: KittyQueryId) -> KittyCommand {
+    KittyCommand::new(KittyAction::Put)
+        .with_field(KittyField::ImageId(image_id))
+        .with_field(KittyField::Columns(1))
+        .with_field(KittyField::Rows(1))
+        .with_field(KittyField::VirtualPlacement)
+        .with_field(KittyField::Quiet(KittyQuiet::SuppressSuccess))
 }
 
 /// Whether cell bytes erase the whole screen (ED 2 or ED 3), which removes Kitty placements.

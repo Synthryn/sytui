@@ -93,6 +93,27 @@ fn near_visible_resource_is_warmed_without_a_stale_placement() {
 }
 
 #[test]
+fn an_image_uploaded_ahead_gets_a_virtual_placement_that_only_its_free_removes() {
+    let (text, graphics) = proof();
+    let near = bridge_plan(ClipRect::new(80, 0, 8, 16), None);
+    let (bridge, frame) = KittyFrameBridge::new()
+        .with_virtual_placements_on_upload(true)
+        .prepare(b"", &near, Some(&text), Some(&graphics))
+        .expect("near-visible frame");
+    assert_eq!(
+        frame.as_bytes(),
+        b"\x1b_Ga=t,f=32,t=d,s=1,v=1,i=1,m=0;/////w==\x1b\\\x1b_Ga=p,q=1,i=1,c=1,r=1,U=1\x1b\\"
+    );
+
+    let far = bridge_plan(ClipRect::new(96, 0, 8, 16), None);
+    let (mut bridge, cleanup) =
+        bridge.prepare(b"", &far, Some(&text), Some(&graphics)).expect("near-visible retirement");
+    assert_eq!(cleanup.as_bytes(), b"\x1b_Ga=d,i=1,d=I\x1b\\");
+    assert_eq!(bridge.placement_count(), 0);
+    assert_eq!(bridge.residency_count(), 0);
+}
+
+#[test]
 fn leaving_the_near_visible_set_retires_the_image_after_cells() {
     let (text, graphics) = proof();
     let near = bridge_plan(ClipRect::new(80, 0, 8, 16), None);
