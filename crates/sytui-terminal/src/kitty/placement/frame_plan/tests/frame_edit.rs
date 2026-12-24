@@ -68,7 +68,7 @@ fn changing_one_word_edits_only_its_rectangle_of_the_resident_image() {
     assert_eq!(image_id(&bridge), resident, "the new surface lives in the same terminal image");
     assert_eq!(bridge.residency_count(), 1);
     assert_eq!(bridge.resource_count(), 1);
-    let placement = format!("a=p,i={resident},p=");
+    let placement = format!("a=p,q=1,i={resident},p=");
     assert_eq!(commands(bytes, placement.as_bytes()), 1, "the surface is placed again");
     assert_eq!(commands(bytes, b"d=I"), 0, "the image is not freed");
 }
@@ -218,7 +218,7 @@ fn an_adopted_image_is_put_before_another_image_is_freed() {
         .expect("second frame");
     let frame = String::from_utf8_lossy(second.as_bytes()).into_owned();
     let put =
-        frame.find(&format!("a=p,i={},", image_id(&bridge))).expect("put of the adopted image");
+        frame.find(&format!("a=p,q=1,i={},", image_id(&bridge))).expect("put of the adopted image");
     assert!(frame.contains("a=f,"), "the image is adopted");
     assert!(frame.find("d=I").expect("the other image is freed") > put, "{frame:?}");
 }

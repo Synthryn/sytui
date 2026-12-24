@@ -294,10 +294,10 @@ fn assert_initial_frame_bytes(initial_output: &[u8]) {
     expected_initial.extend_from_slice(b"\x1b_Ga=t,f=32,t=d,s=1,v=1,i=2,m=0;AP8A/w==\x1b\\");
     expected_initial.extend_from_slice(b"SSH\n");
     expected_initial.extend_from_slice(
-        b"\x1b7\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1,C=1,z=-2\x1b\\",
+        b"\x1b7\x1b[1;1H\x1b_Ga=p,q=1,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1,C=1,z=-2\x1b\\",
     );
     expected_initial.extend_from_slice(
-        b"\x1b[1;2H\x1b_Ga=p,i=2,p=2,x=0,y=0,w=1,h=1,c=1,r=1,C=1,z=-1\x1b\\\x1b8",
+        b"\x1b[1;2H\x1b_Ga=p,q=1,i=2,p=2,x=0,y=0,w=1,h=1,c=1,r=1,C=1,z=-1\x1b\\\x1b8\x1b[5n",
     );
     assert_eq!(initial_output, expected_initial);
 }

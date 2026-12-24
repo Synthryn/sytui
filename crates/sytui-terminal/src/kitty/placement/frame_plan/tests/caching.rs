@@ -60,7 +60,7 @@ fn upload_budget_defers_a_resource_until_the_next_frame() {
         .expect("deferred resident")
         .image_id()
         .get();
-    let placement = format!("a=p,i={deferred},p=");
+    let placement = format!("a=p,q=1,i={deferred},p=");
     assert!(
         second.as_bytes().windows(placement.len()).any(|window| window == placement.as_bytes())
     );

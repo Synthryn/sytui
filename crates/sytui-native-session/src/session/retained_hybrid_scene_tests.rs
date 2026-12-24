@@ -300,6 +300,12 @@ fn pointer_target(session: &NativeSession, column: u32, row: u32) -> String {
         .map_or_else(|| panic!("pointer target missing: {event:?}"), |target| target.node.clone())
 }
 
+/// Drop what closes a placement batch: the cursor restore and the query after it.
+fn strip_batch_end(bytes: &[u8]) -> &[u8] {
+    let bytes = bytes.strip_prefix(b"\x1b8").unwrap_or(bytes);
+    bytes.strip_prefix(sytui_terminal::KITTY_SIGN_OF_LIFE_QUERY).unwrap_or(bytes)
+}
+
 /// The APC commands of `output`, each with the cursor position it is sent at, and the cell
 /// bytes that sit between them.
 fn split_output(output: &[u8]) -> (Vec<Vec<u8>>, Vec<u8>) {
@@ -316,12 +322,12 @@ fn split_output(output: &[u8]) -> (Vec<Vec<u8>>, Vec<u8>) {
             command.splice(0..0, text[cursor..].iter().copied());
             text = &text[..cursor];
         }
-        let text = text.strip_prefix(b"\x1b8").unwrap_or(text);
+        let text = strip_batch_end(text);
         cells.extend_from_slice(text.strip_suffix(b"\x1b7").unwrap_or(text));
         graphics.push(command);
         rest = &rest[end..];
     }
-    cells.extend_from_slice(rest.strip_prefix(b"\x1b8").unwrap_or(rest));
+    cells.extend_from_slice(strip_batch_end(rest));
     (graphics, cells)
 }
 
@@ -346,13 +352,15 @@ fn expected_transfer_chunks(plan: &GraphicsFramePlan, image_ids: &[u32]) -> Vec<
 
 fn expected_initial_graphics(plan: &GraphicsFramePlan) -> Vec<Vec<u8>> {
     let mut frames = expected_transfer_chunks(plan, &[1]);
-    frames.push(b"\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=80,h=80,c=10,r=5,C=1,z=-1\x1b\\".to_vec());
+    frames
+        .push(b"\x1b[1;1H\x1b_Ga=p,q=1,i=1,p=1,x=0,y=0,w=80,h=80,c=10,r=5,C=1,z=-1\x1b\\".to_vec());
     frames
 }
 
 fn expected_replacement_graphics(plan: &GraphicsFramePlan) -> Vec<Vec<u8>> {
     let mut frames = expected_transfer_chunks(plan, &[2]);
-    frames.push(b"\x1b[1;1H\x1b_Ga=p,i=2,p=2,x=0,y=0,w=80,h=80,c=10,r=5,C=1,z=-1\x1b\\".to_vec());
+    frames
+        .push(b"\x1b[1;1H\x1b_Ga=p,q=1,i=2,p=2,x=0,y=0,w=80,h=80,c=10,r=5,C=1,z=-1\x1b\\".to_vec());
     frames.push(b"\x1b_Ga=d,i=1,p=1,d=i\x1b\\".to_vec());
     frames.push(b"\x1b_Ga=d,i=1,d=I\x1b\\".to_vec());
     frames
@@ -654,9 +662,9 @@ fn assert_hybrid_scene_modal_dismissal(session: &NativeSession) -> u32 {
     let [panel, modal] =
         [placed[0], placed[1]].map(|placement| image_ids[resource_index(placement)]);
     let placements = [
-        format!("\x1b[1;1H\x1b_Ga=p,i={panel},p=3,x=0,y=0,w=80,h=48,c=10,r=3,C=1,z=-2\x1b\\")
+        format!("\x1b[1;1H\x1b_Ga=p,q=1,i={panel},p=3,x=0,y=0,w=80,h=48,c=10,r=3,C=1,z=-2\x1b\\")
             .into_bytes(),
-        format!("\x1b[3;1H\x1b_Ga=p,i={modal},p=4,x=0,y=0,w=80,h=48,c=10,r=3,C=1,z=-1\x1b\\")
+        format!("\x1b[3;1H\x1b_Ga=p,q=1,i={modal},p=4,x=0,y=0,w=80,h=48,c=10,r=3,C=1,z=-1\x1b\\")
             .into_bytes(),
     ];
     // Both uploads first, then the placements. The old placement and its image go last.
@@ -696,7 +704,7 @@ fn assert_hybrid_scene_reflow_and_forced_cells(session: &NativeSession, panel: u
     ];
     expected_reflow.extend(expected_transfer_chunks(&reflow_plan, &[1]));
     expected_reflow
-        .push(b"\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=96,h=96,c=12,r=6,C=1,z=-1\x1b\\".to_vec());
+        .push(b"\x1b[1;1H\x1b_Ga=p,q=1,i=1,p=1,x=0,y=0,w=96,h=96,c=12,r=6,C=1,z=-1\x1b\\".to_vec());
     assert_eq!(reflow_graphics, expected_reflow);
 
     session

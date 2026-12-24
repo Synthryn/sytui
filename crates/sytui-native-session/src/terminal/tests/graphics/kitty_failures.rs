@@ -181,6 +181,7 @@ fn no_reply_is_awaited_for_a_delete() {
     for command in ["Gi=1", "Gi=1,p=1"] {
         terminal.observe_probe_record(&kitty_reply(7, "kitty", command, "OK")).expect("answer");
     }
+    terminal.observe_probe_record(&sign_of_life(7, "kitty")).expect("query answer");
     terminal
         .write_committed_graphics_frame(b"cells", None, 8, &AtomicBool::new(false))
         .expect("cleanup frame");
@@ -514,6 +515,24 @@ fn a_session_that_never_rests_does_not_fill_the_reply_budget_with_deletes() {
         track(&mut terminal, &deletes);
     }
     assert!(terminal.trusted_graphics.is_some());
+}
+
+#[test]
+fn the_query_answer_stands_in_for_placement_answers_and_silence_still_counts() {
+    let commands = "\x1b_Ga=p,q=1,i=1,p=1\x1b\\\x1b[5n";
+
+    let mut terminal = trusted_terminal();
+    track(&mut terminal, commands);
+    terminal.observe_probe_record(&sign_of_life(7, "kitty")).expect("query answer");
+    assert!(terminal.runtime_kitty_frames.is_empty(), "nothing else is awaited");
+
+    track(&mut terminal, commands);
+    make_late(&mut terminal);
+    terminal.set_runtime_kitty_time_for_test(RUNTIME_KITTY_REPLY_DEADLINE_MS * 10);
+    terminal.poll_runtime_kitty_replies_now().expect("first poll after the grace period");
+    terminal.set_runtime_kitty_time_for_test(RUNTIME_KITTY_REPLY_DEADLINE_MS * 10 + 1_000);
+    terminal.poll_runtime_kitty_replies_now().expect("deadline poll");
+    assert!(terminal.trusted_graphics.is_none(), "a mute terminal ends on cells");
 }
 
 fn graphics_frame(terminal: &mut NativeTerminal, plan: &sytui_engine::GraphicsFramePlan) -> String {

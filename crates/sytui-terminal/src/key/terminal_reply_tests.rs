@@ -484,3 +484,46 @@ fn a_clipboard_mode_report_is_a_reply_and_other_modes_stay_controls() {
     );
     assert!(!matches!(events[1], InputEvent::Reply { .. }), "{events:?}");
 }
+
+#[test]
+fn a_graphics_answer_in_two_reads_is_one_record() {
+    for split in 1..REPLY.len() {
+        let mut parser = InputParser::new();
+        let mut events = feed(&mut parser, &REPLY[..split], 1);
+        events.extend(feed(&mut parser, &REPLY[split..], 30));
+        assert!(matches!(events.as_slice(), [InputEvent::Reply { .. }]), "{split}: {events:?}");
+    }
+}
+
+#[test]
+fn a_graphics_answer_past_its_deadline_is_never_typed() {
+    // Split inside the string, and between its ESC and `\`.
+    for split in (3..REPLY.len()).chain([1]) {
+        let mut parser = InputParser::new();
+        let mut events = feed(&mut parser, &REPLY[..split], 1);
+        if split > 1 {
+            events.extend(advance(&mut parser, 1_500));
+        }
+        events.extend(feed(&mut parser, &REPLY[split..], 6_000));
+        let typed = without_errors(events)
+            .into_iter()
+            .filter(|event| !matches!(event, InputEvent::Reply { .. }))
+            .filter(|event| *event != escape())
+            .collect::<Vec<_>>();
+        assert_eq!(typed, [], "split at {split}");
+        assert_eq!(feed(&mut parser, b"next", 6_100), [text("next")], "split at {split}");
+    }
+}
+
+#[test]
+fn a_device_status_answer_is_a_reply() {
+    let events = feed(&mut InputParser::new(), b"\x1b[0n", 1);
+    assert!(
+        matches!(
+            events.as_slice(),
+            [InputEvent::Reply { kind: InputReplyKind::Csi, command, payload }]
+                if command == "n" && payload == "0"
+        ),
+        "{events:?}"
+    );
+}

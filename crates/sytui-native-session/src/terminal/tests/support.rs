@@ -44,6 +44,22 @@ pub(super) fn kitty_reply(
     }
 }
 
+/// The `CSI 0 n` that answers the query following a frame's placements.
+pub(super) fn sign_of_life(
+    session_generation: u64,
+    route_generation: &str,
+) -> sytui_terminal::TerminalInputEvent {
+    sytui_terminal::TerminalInputEvent {
+        session_generation,
+        route_generation: route_generation.to_owned(),
+        event: InputEvent::Reply {
+            kind: InputReplyKind::Csi,
+            command: String::from("n"),
+            payload: String::from("0"),
+        },
+    }
+}
+
 pub(super) fn committed_graphics_fixture(source_order: usize) -> sytui_engine::GraphicsFramePlan {
     committed_graphics_fixture_at(
         source_order,

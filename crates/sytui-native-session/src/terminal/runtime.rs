@@ -28,13 +28,15 @@ use crate::{BindingError, BindingResult};
 pub(super) enum RuntimeKittyOperation {
     Upload,
     Placement,
+    /// The answer to the query that follows placements, which ask for none of their own.
+    SignOfLife,
 }
 
 impl RuntimeKittyOperation {
     pub(super) const fn name(self) -> &'static str {
         match self {
             Self::Upload => "upload",
-            Self::Placement => "placement",
+            Self::Placement | Self::SignOfLife => "placement",
         }
     }
 }
@@ -145,8 +147,11 @@ impl NativeTerminal {
             self.clear_runtime_kitty_frames();
         }
         for frame in &mut self.runtime_kitty_frames {
-            if now.saturating_sub(frame.submitted_at) >= RUNTIME_KITTY_REPLY_DEADLINE_MS {
-                frame.expectations.retain(|expectation| expectation.requires_success);
+            // While an answer is still owed, a refusal of an earlier command may yet arrive.
+            if now.saturating_sub(frame.submitted_at) >= RUNTIME_KITTY_REPLY_DEADLINE_MS
+                && !frame.requires_success()
+            {
+                frame.expectations.clear();
             }
         }
         self.runtime_kitty_frames.retain(|frame| !frame.expectations.is_empty());
@@ -292,8 +297,7 @@ impl NativeTerminal {
         &mut self,
         record: &TerminalInputEvent,
     ) -> BindingResult<Option<BindingError>> {
-        let InputEvent::Reply { kind: InputReplyKind::Apc, command, payload } = &record.event
-        else {
+        let InputEvent::Reply { kind, command, payload } = &record.event else {
             return Ok(None);
         };
         let Ok(generation) =
@@ -303,6 +307,15 @@ impl NativeTerminal {
         };
         if generation != self.probe_generation() {
             return Ok(None);
+        }
+        match kind {
+            InputReplyKind::Apc => {}
+            // `CSI 0 n` answers the query that follows a frame's placements.
+            InputReplyKind::Csi if command == "n" && payload.starts_with('0') => {
+                self.observe_kitty_sign_of_life();
+                return Ok(None);
+            }
+            _ => return Ok(None),
         }
         let Some((frame_index, expectation_index)) =
             self.runtime_kitty_frames.iter().enumerate().find_map(|(frame_index, frame)| {
@@ -324,21 +337,12 @@ impl NativeTerminal {
             .get(expectation_index)
             .cloned()
             .ok_or_else(|| BindingError::internal("native Kitty reply expectation changed"))?;
-        let placement = expectation.operation == RuntimeKittyOperation::Placement;
         if payload == "OK" {
-            if placement {
-                self.kitty_enoent_retried = false;
-            }
             frame.expectations.remove(expectation_index);
             if frame.expectations.is_empty() {
                 let _ = self.runtime_kitty_frames.remove(frame_index);
             }
-            self.last_kitty_answer_ms = self.observed_now_ms();
-            if self.graphics.uploads_held() {
-                self.graphics.hold_uploads(false);
-                // The host repaints, which uploads what was left to cells meanwhile.
-                self.graphics_reupload_generation += 1;
-            }
+            self.note_kitty_answer();
             return Ok(None);
         }
         // The terminal freed an image we still track: forget it and upload
@@ -372,6 +376,36 @@ impl NativeTerminal {
         self.invalidate_graphics_after_runtime_failure(&frames)?;
         self.clear_runtime_kitty_frames();
         Ok(Some(error))
+    }
+
+    /// The terminal reached the oldest query, so it took every placement sent before it and
+    /// would have refused one by now.
+    fn observe_kitty_sign_of_life(&mut self) {
+        let Some(answered) = self.runtime_kitty_frames.iter().position(|frame| {
+            frame
+                .expectations
+                .iter()
+                .any(|expectation| expectation.operation == RuntimeKittyOperation::SignOfLife)
+        }) else {
+            return;
+        };
+        for frame in self.runtime_kitty_frames.iter_mut().take(answered + 1) {
+            frame
+                .expectations
+                .retain(|expectation| expectation.operation == RuntimeKittyOperation::Upload);
+        }
+        self.runtime_kitty_frames.retain(|frame| !frame.expectations.is_empty());
+        self.kitty_enoent_retried = false;
+        self.note_kitty_answer();
+    }
+
+    fn note_kitty_answer(&mut self) {
+        self.last_kitty_answer_ms = self.observed_now_ms();
+        if self.graphics.uploads_held() {
+            self.graphics.hold_uploads(false);
+            // The host repaints, which uploads what was left to cells meanwhile.
+            self.graphics_reupload_generation += 1;
+        }
     }
 
     pub(super) fn invalidate_graphics_after_runtime_failure(

@@ -19,11 +19,12 @@ use crate::kitty_geometry::assemble_kitty_geometry;
 use crate::kitty_placeholder::{PlaceholderRect, encode_placeholder_cells};
 use crate::{
     GraphicsContentHash, GraphicsDimensions, GraphicsEncoding, GraphicsResourceId,
-    GraphicsResourceInput, GraphicsResourceKey, GraphicsResourceKind, KittyCommand,
-    KittyCursorMovement, KittyField, KittyFormat, KittyFrameEnvelope, KittyProbeCapabilities,
-    KittyStackingBounds, KittyStackingEntry, KittyStackingKey, KittyStackingKind,
-    KittyStackingPlan, KittyTransferFrame, TerminalImageResidency, TerminalPlacementGeometry,
-    TerminalPlacementSpec, TerminalTextGeometryCapabilities, TransferLimits,
+    GraphicsResourceInput, GraphicsResourceKey, GraphicsResourceKind, KITTY_SIGN_OF_LIFE_QUERY,
+    KittyCommand, KittyCursorMovement, KittyField, KittyFormat, KittyFrameEnvelope,
+    KittyProbeCapabilities, KittyQuiet, KittyStackingBounds, KittyStackingEntry, KittyStackingKey,
+    KittyStackingKind, KittyStackingPlan, KittyTransferFrame, TerminalImageResidency,
+    TerminalPlacementGeometry, TerminalPlacementSpec, TerminalTextGeometryCapabilities,
+    TransferLimits,
 };
 use crate::{KittyQueryId, KittyTempFile, TransferMedia};
 
@@ -161,7 +162,8 @@ impl KittyFrameBridge {
         }
 
         placed.commands.sort_by_key(|(key, _, _)| *key);
-        let has_placements = !placed.commands.is_empty() && !placeholder;
+        let has_puts = !placed.commands.is_empty();
+        let has_placements = has_puts && !placeholder;
         if has_placements {
             // Absolute CSI positioning changes the cursor.  DECSC/DECRC
             // brackets the batch while C=1 suppresses Kitty's own movement.
@@ -177,6 +179,10 @@ impl KittyFrameBridge {
             envelope.push_graphics(KITTY_CURSOR_RESTORE);
         }
         self.push_placeholder_cells(&mut envelope, &rects_before, placed.placeholder_cells, tint);
+        // Answered after every command before it. Nothing comes back through tmux.
+        if has_puts && !self.tmux_passthrough {
+            envelope.push_graphics(KITTY_SIGN_OF_LIFE_QUERY);
+        }
 
         let desired_resource_keys = staged
             .images
@@ -364,7 +370,10 @@ impl KittyFrameBridge {
                     "Kitty geometry proof was not usable for a supported frame",
                 )
             })?
-            .with_field(KittyField::CursorMovement(KittyCursorMovement::Stay));
+            .with_field(KittyField::CursorMovement(KittyCursorMovement::Stay))
+            // No answer for each success: one per frame shows the terminal is working, and
+            // refusals still arrive.
+            .with_field(KittyField::Quiet(KittyQuiet::SuppressSuccess));
             if placeholder {
                 // A virtual placement has no screen position, offset or layer:
                 // the placeholder cells carry them.

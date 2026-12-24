@@ -136,6 +136,14 @@ pub(super) fn runtime_kitty_reply_expectations(
         }
         offset = start + terminator + sytui_terminal::KITTY_APC_TERMINATOR.len();
     }
+    let query = sytui_terminal::KITTY_SIGN_OF_LIFE_QUERY;
+    if bytes.windows(query.len()).any(|window| window == query) {
+        expectations.push(RuntimeKittyReplyExpectation {
+            command: String::new(),
+            operation: RuntimeKittyOperation::SignOfLife,
+            requires_success: true,
+        });
+    }
     Ok(expectations)
 }
 

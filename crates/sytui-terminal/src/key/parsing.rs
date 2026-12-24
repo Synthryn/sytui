@@ -42,6 +42,9 @@ pub struct InputParser {
     pub(super) last_timestamp: u64,
     pub(super) quarantined_bytes: usize,
     pub(super) timeout_recovery: Option<TimeoutRecovery>,
+    pub(super) late_graphics: Option<LateGraphicsTail>,
+    /// An ESC ended a late graphics answer, so a `\` right after it is the terminator.
+    pub(super) terminator_owed: bool,
     pub(super) paste_recovery: Option<PasteRecovery>,
     pub(super) released_escape: Option<ReleasedEscape>,
     pub(super) provisional: Option<ProvisionalString>,
@@ -120,6 +123,15 @@ impl PasteBuffer {
     }
 }
 
+/// The rest of a graphics answer whose string deadline passed. It is still not typing.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct LateGraphicsTail {
+    pub(super) remaining: usize,
+    pub(super) expires_at: u64,
+    /// Its ESC arrived before the deadline, so only the `\` may be missing.
+    pub(super) after_escape: bool,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(super) struct TimeoutRecovery {
     pub(super) remaining_bytes: usize,
@@ -193,6 +205,8 @@ impl InputParser {
             last_timestamp: 0,
             quarantined_bytes: 0,
             timeout_recovery: None,
+            late_graphics: None,
+            terminator_owed: false,
             paste_recovery: None,
             released_escape: None,
             provisional: None,
@@ -354,6 +368,7 @@ impl InputParser {
     /// Discard a partial record after cancellation.
     pub fn clear(&mut self) {
         self.abort_pending_with_recovery(self.last_timestamp);
+        self.late_graphics = None;
         self.timeout_recovery = None;
         self.sequence_start_offset = None;
         self.text.clear();

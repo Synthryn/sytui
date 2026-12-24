@@ -7,6 +7,8 @@ use crate::{GraphicsCompression, KittyQueryId};
 pub const KITTY_APC_PREFIX: &[u8] = b"\x1b_G";
 /// The string terminator required by an APC command.
 pub const KITTY_APC_TERMINATOR: &[u8] = b"\x1b\\";
+/// A device status report, sent after placements to learn that the terminal got that far.
+pub const KITTY_SIGN_OF_LIFE_QUERY: &[u8] = b"\x1b[5n";
 /// Maximum number of control fields in one command.
 pub const MAX_KITTY_COMMAND_FIELDS: usize = 32;
 /// Maximum encoded size of one `key=value` field.
