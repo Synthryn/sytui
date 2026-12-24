@@ -98,3 +98,19 @@ fn an_empty_or_inverted_region_is_ignored_and_a_valid_one_homes_the_cursor() {
     let model = screen(4, 5, b"\x1b[3;3H\x1b[2;4r");
     assert_eq!((model.cursor().row, model.cursor().column), (0, 0));
 }
+
+#[test]
+fn reverse_index_above_the_region_on_the_first_row_stays_there() {
+    // Setting the region homes the cursor, so ESC M runs on row 0, above scroll_top.
+    let model = screen(20, 5, b"\x1b[2;4r\x1bMx");
+    assert_eq!((model.cursor().row, model.cursor().column), (0, 1));
+    assert_eq!(rows(&model)[0], "x");
+}
+
+#[test]
+fn an_automatic_wrap_below_the_region_on_the_last_row_returns_to_the_first_column() {
+    let model = screen(6, 4, "\x1b[1;2r\x1b[4;6H\u{4e2d}".as_bytes());
+    assert_eq!(rows(&model), ["", "", "", "\u{4e2d}"]);
+    let model = screen(6, 4, b"\x1b[1;2r\x1b[4;6Hab");
+    assert_eq!(rows(&model), ["", "", "", "b    a"]);
+}

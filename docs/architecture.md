@@ -139,6 +139,15 @@ witness; the engine's frame is queued as framed output, written with stall
 handling, and acknowledged. The terminal crate enables mouse, paste and keyboard modes and restores them on
 exit, signal or fatal error.
 
+## Panic policy
+
+A Rust panic must not end the host process. Every function and method the Node
+binding exports is declared `#[napi(catch_unwind)]`, so a panic reaches
+JavaScript as a thrown error; a new export needs the attribute too. The session
+worker catches its own panics, and release builds keep unwinding (never
+`panic = "abort"`). A terminal pane treats a thrown error from any native call
+as the failure of that pane only.
+
 ## Area layer rules
 
 Inside `packages/sytui/src`, each area may import only the areas listed here

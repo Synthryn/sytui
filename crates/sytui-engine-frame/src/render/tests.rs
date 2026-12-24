@@ -225,3 +225,27 @@ fn text_scale_bit_shares_no_bits_with_attributes_or_colors() {
         assert_eq!(without_text_scale(scaled), style);
     }
 }
+
+#[test]
+fn a_concealed_wide_span_is_drawn_again_where_the_old_span_is_cleared() {
+    use super::{CompactColor, compact_style_from_parts, concealed};
+    let white = CompactColor::TrueColor { red: 255, green: 255, blue: 255 };
+    let style = concealed(compact_style_from_parts(None, white, white));
+    let composite = |text: &str| {
+        let run = TextRun::new(text, style).expect("text run");
+        let frame = TextRunBuffer::new(&[run], default_unicode_profile())
+            .expect("text buffer")
+            .layout(3, TextLayoutOptions::default())
+            .expect("text frame");
+        compose(3, 1, &[PaintSurface::new(frame, VisualLayer::Content, 0)]).expect("composite")
+    };
+    for (before, after) in [("x\u{4e16}", "\u{4e16}"), ("\u{4e16}x", "x\u{4e16}")] {
+        let (before, after) = (composite(before), composite(after));
+        let diff = crate::diff_frames(Some(before.screen()), after.screen()).expect("diff");
+        let ansi = crate::encode_frame_diff(&diff).expect("ansi");
+        let bytes = ansi.as_str();
+        let clear = bytes.find("\u{1b}[0m ");
+        let paint = bytes.rfind("48;2;255;255;255");
+        assert!(clear.is_none() || paint > clear, "cleared and not drawn again: {bytes:?}");
+    }
+}

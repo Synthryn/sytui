@@ -9,6 +9,7 @@ import { nativeInputRecord } from "./native-input.ts";
 import { loadNativeBinding } from "./native-loader.ts";
 import { invalidNativeArtifact } from "./native-loader-error.ts";
 import type { NativeInputParserHandle } from "./native-session-types.ts";
+import { ownedBytes } from "../runtime/guards.ts";
 
 const ENCODER = new TextEncoder();
 
@@ -93,7 +94,11 @@ export class TerminalInputDecoder {
 
   feed(input: Uint8Array | string, options: InputFeedOptions = {}): InputFeedResult {
     const bytes = typeof input === "string" ? ENCODER.encode(input) : input;
-    const batch = this.#native.feed(bytes, this.#time(options.atMs), options.routeGeneration);
+    const batch = this.#native.feed(
+      ownedBytes(bytes),
+      this.#time(options.atMs),
+      options.routeGeneration,
+    );
     return new FeedResult(
       nativeParserEvents(batch.events),
       batch.accepted,

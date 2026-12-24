@@ -1,5 +1,12 @@
 import * as React from "react";
-import { createElement, useEffect, useMemo, type CSSProperties, type ReactElement } from "react";
+import {
+  createElement,
+  useEffect,
+  useMemo,
+  useRef,
+  type CSSProperties,
+  type ReactElement,
+} from "react";
 import type { ChildScreen, ChildScreenStyle } from "../../jsx/index.ts";
 import type { DirectKeyEvent, DirectPasteEvent, DirectPointerEvent } from "../../direct-events.ts";
 import { useRenderContext, type DirectWheelEvent } from "../../react/index.ts";
@@ -113,23 +120,30 @@ function useChildHandlers(
     const bytes = encodeChildKey(event, screen);
     if (bytes !== null) session.write(bytes);
   });
+  // Moves name no button and wheel events carry no cell, so the last press and cell are kept here.
+  const held = useRef<string | undefined>(undefined);
+  const cell = useRef({ column: 0, row: 0 });
   const pointer = useEvent((phase: ChildPointerPhase, event: DirectPointerEvent): void => {
     if (session === undefined || screen === undefined) return;
+    if (phase === "down") held.current = event.button;
+    cell.current = {
+      column: Math.min(Math.max(event.localColumn, 0), screen.columns - 1),
+      row: Math.min(Math.max(event.localRow, 0), screen.rows - 1),
+    };
     send(session, screen, {
       phase,
-      column: event.localColumn,
-      row: event.localRow,
-      button: event.button,
-      pressed: phase !== "move",
+      ...cell.current,
+      button: phase === "move" ? (held.current ?? "primary") : event.button,
+      pressed: held.current !== undefined,
       modifiers: [],
     });
+    if (phase === "up") held.current = undefined;
   });
   const onWheel = useEvent((event: DirectWheelEvent): void => {
     if (session === undefined || screen === undefined || event.deltaRow === 0) return;
     send(session, screen, {
       phase: "wheel",
-      column: 0,
-      row: 0,
+      ...cell.current,
       button: "primary",
       wheelRows: event.deltaRow,
       pressed: false,

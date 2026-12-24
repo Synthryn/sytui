@@ -403,6 +403,10 @@ fn supports_is_decided_by_what_lowering_accepts() {
     assert_eq!(supports_query("(no-such-property: 1) or (display: flex)"), Some(true));
     assert_eq!(supports_query("selector(:has(a))"), None, "undecidable constructs stay undecided");
     assert_eq!(supports_query("(display: grid) and selector(a)"), None);
+    // A doubled keyword is not a condition; it must be refused, not cut out of range.
+    for query in ["x and and y", "x or or y", "(display: grid) and and (display: grid)"] {
+        assert_eq!(supports_query(query), None, "{query}");
+    }
 }
 
 #[test]

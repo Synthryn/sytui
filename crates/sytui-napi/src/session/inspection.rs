@@ -19,7 +19,7 @@ impl NativeSession {
     ///
     /// `pointer_id` is optional for an uncaptured query and uses the native
     /// capture state when supplied.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn hit_test(
         &self,
         column: u32,
@@ -30,7 +30,7 @@ impl NativeSession {
     }
 
     /// Resolves a structural source-map caret candidate from a full hit receipt.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn input_caret_at(
         &self,
         query: crate::NativeInputCaretQuery,
@@ -44,7 +44,7 @@ impl NativeSession {
     ///
     /// Returns an error for malformed identifiers or columns, an unknown node, before the first
     /// committed frame, or after disposal.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn paint_detached(
         &self,
         target: NativeInputTarget,
@@ -60,7 +60,7 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns an error for malformed identifiers or after disposal.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn select_style_inspection(&self, target: Option<NativeInputTarget>) -> napi::Result<()> {
         self.inner.select_style_inspection_handle(target.as_ref()).map_err(Into::into)
     }
@@ -72,7 +72,7 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns an error for malformed identifiers.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn read_style_inspection(
         &self,
         query: crate::NativeStyleInspectionQuery,
@@ -87,7 +87,7 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns an error after disposal.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn enable_frame_inspection(&self, enabled: bool) -> napi::Result<()> {
         self.inner.enable_frame_inspection_handle(enabled).map_err(Into::into)
     }
@@ -99,7 +99,7 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns an error for malformed identifiers.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn read_frame_inspection(
         &self,
         query: crate::NativeFrameInspectionQuery,
@@ -114,13 +114,13 @@ impl NativeSession {
     ///
     /// Returns an error after disposal or when the native session state lock
     /// is poisoned.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn snapshot(&self) -> napi::Result<Option<NativeAuthoritySnapshot>> {
         self.inner.authority_snapshot_handle().map_err(Into::into)
     }
 
     /// Returns the number of empty-to-nonempty queue wake transitions.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn wake_count(&self) -> i64 {
         i64::try_from(self.inner.wake_count_handle()).unwrap_or(i64::MAX)
     }
@@ -130,7 +130,7 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a binding error when the native queue state cannot be read.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn pending_events(&self) -> napi::Result<u32> {
         self.inner
             .pending_events_handle()
@@ -149,7 +149,7 @@ impl NativeSession {
     ///
     /// Returns a binding error when the native session state cannot be read or
     /// the ready queue length exceeds the Node-API range.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn pending_ready_events(&self) -> napi::Result<u32> {
         self.inner
             .pending_ready_events_handle()
@@ -171,7 +171,7 @@ impl NativeSession {
     ///
     /// Returns a binding error when the transaction is malformed or the native
     /// session state cannot be read.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn wait_for_commit(&self, transaction: String) -> napi::Result<bool> {
         self.inner.wait_for_commit_handle(&transaction).map_err(Into::into)
     }
@@ -182,7 +182,7 @@ impl NativeSession {
     ///
     /// Returns a binding error when the native session state cannot be read or
     /// the ready queue length exceeds the Node-API range.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn pending_ready_input_events(&self) -> napi::Result<u32> {
         self.inner
             .pending_ready_input_events_handle()
@@ -200,7 +200,7 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a binding error when the handler cannot be registered.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn set_wake_handler(&self, function: Option<Function<'_, (), ()>>) -> napi::Result<()> {
         self.inner.set_wake_handler_handle(function)
     }

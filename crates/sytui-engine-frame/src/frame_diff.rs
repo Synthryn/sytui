@@ -349,9 +349,22 @@ fn same_blanks(
     patches: [&Option<SpanPatch>; 2],
 ) -> bool {
     let width = patches.into_iter().flatten().map(|patch| patch.width).max().unwrap_or(1);
-    (column..column.saturating_add(width)).all(|column| {
-        blank_background(previous, row, column)
-            .is_some_and(|before| blank_background(next, row, column) == Some(before))
+    let end = column.saturating_add(width);
+    // A span that crosses either edge gets a patch of its own, and that patch clears cells in this
+    // range. Skipping the range would leave them cleared.
+    let aligned = |screen: &ScreenBuffer, cell: usize| {
+        let head = match screen.cell(row, cell).map(crate::ScreenCell::role) {
+            Some(CellRole::Continuation { head_column }) => head_column,
+            _ => cell,
+        };
+        let tail = head.saturating_add(span_patch(screen, row, head).map_or(1, |span| span.width));
+        head >= column && tail <= end
+    };
+    (column..end).all(|cell| {
+        blank_background(previous, row, cell)
+            .is_some_and(|before| blank_background(next, row, cell) == Some(before))
+            && aligned(previous, cell)
+            && aligned(next, cell)
     })
 }
 

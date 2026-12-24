@@ -63,7 +63,7 @@ use core::NativeSession as CoreNativeSession;
 /// # Errors
 ///
 /// Returns a binding error when the request is malformed or over budget.
-#[napi]
+#[napi(catch_unwind)]
 pub fn wrap_window(request: NativeWrapWindowRequest) -> napi::Result<NativeWrapWindowOutput> {
     core::native_wrap_window(request).map_err(Into::into)
 }
@@ -73,7 +73,7 @@ pub fn wrap_window(request: NativeWrapWindowRequest) -> napi::Result<NativeWrapW
 /// # Errors
 ///
 /// Returns a binding error when the request is malformed or over budget.
-#[napi]
+#[napi(catch_unwind)]
 pub fn wrap_row_count(request: NativeWrapRowCountRequest) -> napi::Result<u32> {
     core::native_wrap_row_count(request).map_err(Into::into)
 }
@@ -83,7 +83,7 @@ pub fn wrap_row_count(request: NativeWrapRowCountRequest) -> napi::Result<u32> {
 /// # Errors
 ///
 /// Returns a binding error when the source is over budget.
-#[napi]
+#[napi(catch_unwind)]
 pub fn markdown_parse(request: NativeMarkdownRequest) -> napi::Result<Vec<NativeMarkdownNode>> {
     core::native_markdown_parse(request).map_err(Into::into)
 }
@@ -93,7 +93,7 @@ pub fn markdown_parse(request: NativeMarkdownRequest) -> napi::Result<Vec<Native
 /// # Errors
 ///
 /// Returns a binding error when either text is over budget.
-#[napi]
+#[napi(catch_unwind)]
 pub fn diff_text(request: NativeDiffRequest) -> napi::Result<String> {
     core::native_diff_text(request).map_err(Into::into)
 }
@@ -103,7 +103,7 @@ pub fn diff_text(request: NativeDiffRequest) -> napi::Result<String> {
 /// # Errors
 ///
 /// Returns a binding error when the request is malformed or over budget.
-#[napi]
+#[napi(catch_unwind)]
 pub fn highlight_code(request: NativeHighlightRequest) -> napi::Result<NativeHighlightOutput> {
     core::native_highlight_code(request).map_err(Into::into)
 }
@@ -121,7 +121,7 @@ pub struct NativeMessages {
 }
 
 /// Returns the messages the host matches against native errors.
-#[napi]
+#[napi(catch_unwind)]
 #[must_use]
 pub fn native_messages() -> NativeMessages {
     NativeMessages {
@@ -145,14 +145,14 @@ pub struct NativeMotionAuthoring {
 )]
 impl NativeMotionAuthoring {
     /// A compiler with no state.
-    #[napi(constructor)]
+    #[napi(constructor, catch_unwind)]
     #[must_use]
     pub fn new() -> Self {
         Self { inner: core::NativeMotionAuthoring::new() }
     }
 
     /// Compile one declaration record into a timeline.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn compile(&self, declarations: Object<'_>) -> napi::Result<NativeMotionTimeline> {
         self.inner.compile(declarations)
     }
@@ -175,14 +175,14 @@ pub struct NativeStyleRegistry {
 )]
 impl NativeStyleRegistry {
     /// An empty registry.
-    #[napi(constructor)]
+    #[napi(constructor, catch_unwind)]
     #[must_use]
     pub fn new() -> Self {
         Self { inner: core::NativeStyleRegistry::new() }
     }
 
     /// Validate and register one registration record.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn register(&self, registration: Object<'_>) -> napi::Result<NativeStyleRegistrySnapshot> {
         self.inner.register(registration)
     }
@@ -206,7 +206,7 @@ impl Default for NativeStyleRegistry {
 ///
 /// Returns a binding error when the image cannot be copied, hashed or sealed.
 #[cfg(target_os = "linux")]
-#[napi]
+#[napi(catch_unwind)]
 pub fn create_sealed_executable(bytes: Buffer) -> napi::Result<NativeSealedExecutable> {
     core::sealed_executable::create_sealed_executable(bytes)
 }
@@ -220,7 +220,7 @@ pub use child_pty::{
 };
 pub use input_parser::NativeInputParser;
 pub use session::{
-    NativeHostRouteWitness, NativeMouseModeRestoreStatus, NativeSession, NativeTerminalControlTask,
+    NativeHostRouteWitness, NativeMouseModeRestoreStatus, NativeSession,
     NativeVectorGraphicsEvidence,
 };
 
@@ -249,7 +249,7 @@ fn native_input_deadline(metadata: core::InputDeadlineMetadata) -> NativeInputDe
 /// # Errors
 ///
 /// Rejects a zero standalone Escape timeout or an unavailable session lock.
-#[napi]
+#[napi(catch_unwind)]
 pub fn create(options: Option<NativeSessionOptions>) -> napi::Result<NativeSession> {
     let (headless, timeout_ms, settings) = match options {
         Some(options) => (
@@ -274,5 +274,5 @@ pub fn create(options: Option<NativeSessionOptions>) -> napi::Result<NativeSessi
     if let Some(timeout_ms) = timeout_ms {
         inner.set_standalone_escape_timeout_handle(timeout_ms)?;
     }
-    Ok(NativeSession { inner })
+    Ok(NativeSession::wrap(inner))
 }

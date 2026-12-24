@@ -1,6 +1,6 @@
 //! Node-API wrapper for the shared native session core.
 
-use napi::bindgen_prelude::{AsyncTask, Task};
+use napi::bindgen_prelude::Object;
 use napi_derive::napi;
 
 use super::{
@@ -20,6 +20,7 @@ mod input;
 mod inspection;
 mod motion;
 mod output;
+mod waiter;
 pub use evidence::*;
 
 /// One native session: the retained engine, its terminal and its worker.
@@ -30,14 +31,16 @@ pub use evidence::*;
 )]
 pub struct NativeSession {
     pub(super) inner: CoreNativeSession,
+    waiter: waiter::Waiter,
 }
 
-#[doc(hidden)]
-#[expect(
-    missing_debug_implementations,
-    reason = "a field holds a trait object or foreign handle without Debug"
-)]
-pub struct NativeTerminalControlTask {
+impl NativeSession {
+    pub(crate) fn wrap(inner: CoreNativeSession) -> Self {
+        Self { inner, waiter: waiter::Waiter::default() }
+    }
+}
+
+struct NativeTerminalControlTask {
     completion: core::BindingResult<core::NativeTerminalControlCompletion>,
 }
 
@@ -67,47 +70,32 @@ impl NativeTerminalControlTask {
     }
 }
 
-impl Task for NativeTerminalControlTask {
-    type Output = ();
-    type JsValue = ();
-
-    fn compute(&mut self) -> napi::Result<Self::Output> {
+impl NativeTerminalControlTask {
+    fn wait(&self) -> napi::Result<()> {
         match &self.completion {
             Ok(completion) => completion.wait_until_complete_handle().map_err(Into::into),
             Err(error) => Err(error.clone().into()),
         }
     }
-
-    fn resolve(&mut self, _env: Env, _output: Self::Output) -> napi::Result<Self::JsValue> {
-        Ok(())
-    }
 }
 
-#[doc(hidden)]
 #[derive(Debug)]
-pub struct NativePresentationTask {
+struct NativePresentationTask {
     completion: core::BindingResult<core::NativePresentationCompletion>,
 }
 
-impl Task for NativePresentationTask {
-    type Output = ();
-    type JsValue = ();
-
-    fn compute(&mut self) -> napi::Result<Self::Output> {
+impl NativePresentationTask {
+    fn wait(&self) -> napi::Result<()> {
         match &self.completion {
             Ok(completion) => completion.wait_handle().map_err(Into::into),
             Err(error) => Err(error.clone().into()),
         }
     }
-
-    fn resolve(&mut self, _env: Env, _output: Self::Output) -> napi::Result<Self::JsValue> {
-        Ok(())
-    }
 }
 
 impl Default for NativeSession {
     fn default() -> Self {
-        Self { inner: CoreNativeSession::new_handle() }
+        Self::wrap(CoreNativeSession::new_handle())
     }
 }
 
@@ -126,10 +114,10 @@ impl Default for NativeSession {
 )]
 impl NativeSession {
     /// Creates an empty native session handle.
-    #[napi(constructor)]
+    #[napi(constructor, catch_unwind)]
     #[must_use]
     pub fn new() -> Self {
-        Self { inner: CoreNativeSession::new_handle() }
+        Self::wrap(CoreNativeSession::new_handle())
     }
 
     /// Releases the native session after its worker, terminal, lease, and wake
@@ -139,7 +127,7 @@ impl NativeSession {
     ///
     /// Returns a binding error when bounded worker or terminal cleanup is not
     /// complete; retry disposal after the reported prerequisite settles.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn dispose(&self) -> napi::Result<()> {
         self.inner.dispose_handle().map_err(Into::into)
     }
@@ -149,13 +137,13 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a binding error when the native session state cannot be read.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn is_disposed(&self) -> napi::Result<bool> {
         self.inner.is_disposed_handle().map_err(Into::into)
     }
 
     /// Reads the native worker's terminal mouse-restoration evidence.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn mouse_mode_restore_status(&self) -> NativeMouseModeRestoreStatus {
         self.inner.mouse_mode_restore_status_handle().into()
     }
@@ -166,7 +154,7 @@ impl NativeSession {
     ///
     /// Returns a binding error when the session is disposed or its worker is
     /// unavailable.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn enable_completion_receipts(&self) -> napi::Result<()> {
         self.inner.enable_completion_receipts_handle().map_err(Into::into)
     }
@@ -179,7 +167,7 @@ impl NativeSession {
     ///
     /// Returns a binding error when receipts were never armed, the transaction
     /// is malformed, or the session is disposed.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn completion_receipt(
         &self,
         transaction: String,
@@ -191,21 +179,23 @@ impl NativeSession {
     }
 
     /// Hold semantic commit output until its exact Rust layout is accepted.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn defer_presentation(&self) -> napi::Result<()> {
         self.inner.defer_presentation_handle().map_err(Into::into)
     }
 
     /// Present or discard an exact prepared commit on the native worker.
-    #[napi]
-    pub fn present_commit(
+    #[napi(catch_unwind)]
+    pub fn present_commit<'env>(
         &self,
+        env: &'env Env,
         transaction: String,
         discard: bool,
-    ) -> AsyncTask<NativePresentationTask> {
-        AsyncTask::new(NativePresentationTask {
+    ) -> napi::Result<Object<'env>> {
+        let task = NativePresentationTask {
             completion: self.inner.present_commit_handle(&transaction, discard),
-        })
+        };
+        self.waiter.promise(env, move || task.wait())
     }
 
     /// Accepts a bounded mutation batch without waiting for rendering.
@@ -213,7 +203,7 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a binding error when the batch is malformed, over budget, or the session is closed.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn commit(&self, bytes: Buffer) -> napi::Result<CommitAck> {
         self.inner.commit_handle(bytes.as_ref()).map_err(Into::into)
     }
@@ -226,7 +216,7 @@ impl NativeSession {
     ///
     /// Returns a binding error when the batch or scene witness is malformed,
     /// the queue is full, or the session is closed.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn commit_with_context(
         &self,
         bytes: Buffer,
@@ -297,7 +287,7 @@ impl NativeSession {
     ///
     /// Returns a binding error when the witness is malformed or the native
     /// session cannot accept the binding.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn bind_host_route_witness(
         &self,
         witness: Option<NativeHostRouteWitness>,
@@ -313,7 +303,7 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a binding error when native session state cannot be read.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn native_vector_graphics_evidence(
         &self,
     ) -> napi::Result<Option<NativeVectorGraphicsEvidence>> {
@@ -334,7 +324,7 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a binding error when the native session state cannot be read.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn drain_events(&self, maximum: u32) -> napi::Result<Vec<NativeEvent>> {
         self.inner.drain_events_delta_handle(maximum).map_err(Into::into)
     }
@@ -345,7 +335,7 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a binding error when the native session state cannot be read.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn frame_snapshot(
         &self,
         frame_hash: String,
@@ -358,7 +348,7 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a binding error when the native session state cannot be read.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn reset_host_geometry(&self) -> napi::Result<()> {
         self.inner.reset_host_geometry_handle().map_err(Into::into)
     }
@@ -373,7 +363,7 @@ impl NativeSession {
     ///
     /// Returns a binding error when the native session state cannot be read or
     /// the session is closed.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn failed_commit_transaction(&self) -> napi::Result<Option<String>> {
         self.inner.failed_commit_transaction_handle().map_err(Into::into)
     }
@@ -388,7 +378,7 @@ impl NativeSession {
     ///
     /// Returns a binding error when the native session state cannot be read or
     /// the session is closed.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn failed_commit_requires_recovery(&self) -> napi::Result<bool> {
         self.inner.failed_commit_requires_recovery_handle().map_err(Into::into)
     }
@@ -401,7 +391,7 @@ impl NativeSession {
     ///
     /// Returns a binding error when the native session state cannot be read or
     /// the session is closed.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn output_recovery_transaction(&self) -> napi::Result<Option<String>> {
         self.inner.output_recovery_transaction_handle().map_err(Into::into)
     }
@@ -411,7 +401,7 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a binding error when the native session state cannot be read.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn last_frame_revision(&self) -> napi::Result<Option<String>> {
         self.inner
             .last_frame_revision_handle()
@@ -424,7 +414,7 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a binding error when the native session state cannot be read.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn last_frame_warnings(&self) -> napi::Result<Vec<core::NativeFrameWarning>> {
         self.inner.last_frame_warnings_handle().map_err(Into::into)
     }
@@ -434,7 +424,7 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a binding error when the native session state cannot be read.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn last_applied_commit(&self) -> napi::Result<Option<NativeAppliedCommit>> {
         self.inner.last_applied_commit_handle().map_err(Into::into)
     }
@@ -444,7 +434,7 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a binding error when the native session state cannot be read.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn last_applied_commit_transaction(&self) -> napi::Result<Option<String>> {
         self.inner.last_applied_commit_transaction_handle().map_err(Into::into)
     }
@@ -456,7 +446,7 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a binding error when the native session state cannot be read.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn last_applied_commit_epoch(&self) -> napi::Result<i64> {
         self.inner
             .last_applied_commit_epoch_handle()
@@ -468,7 +458,7 @@ impl NativeSession {
     ///
     /// Headless sessions return a headless observation without color proof;
     /// physical sessions return the platform-owned color depth instead of an ambient host hint.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn terminal_observation(&self) -> napi::Result<Option<NativeTerminalObservation>> {
         self.inner.terminal_observation_handle().map_err(Into::into)
     }
@@ -477,21 +467,26 @@ impl NativeSession {
     /// the current input-parser generation atomically with queueing. The returned promise resolves
     /// only after the worker writes and flushes the terminal command, and rejects on admission or
     /// write failure.
-    #[napi]
-    pub fn set_mouse_mode_lease(&self, operation: String) -> AsyncTask<NativeTerminalControlTask> {
-        AsyncTask::new(NativeTerminalControlTask::admit_mouse_mode(&self.inner, &operation))
+    #[napi(catch_unwind)]
+    pub fn set_mouse_mode_lease<'env>(
+        &self,
+        env: &'env Env,
+        operation: String,
+    ) -> napi::Result<Object<'env>> {
+        self.settle(env, NativeTerminalControlTask::admit_mouse_mode(&self.inner, &operation))
     }
 
     /// Writes one complete control sequence, such as an OSC 52 clipboard write or a
     /// notification already wrapped for the terminal's route, on the worker that
     /// writes frames, so it never interleaves with one. The promise resolves after
     /// the sequence is written; terminals send no acceptance reply.
-    #[napi]
-    pub fn write_terminal_sequence(
+    #[napi(catch_unwind)]
+    pub fn write_terminal_sequence<'env>(
         &self,
+        env: &'env Env,
         sequence: Buffer,
-    ) -> AsyncTask<NativeTerminalControlTask> {
-        AsyncTask::new(NativeTerminalControlTask::admit_sequence_write(&self.inner, &sequence))
+    ) -> napi::Result<Object<'env>> {
+        self.settle(env, NativeTerminalControlTask::admit_sequence_write(&self.inner, &sequence))
     }
 
     /// Restores the terminal modes this session owns for job-control suspend and returns once
@@ -500,7 +495,7 @@ impl NativeSession {
     /// # Errors
     ///
     /// Fails when the terminal cannot be restored or the session cannot accept the command.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn suspend_terminal(&self) -> napi::Result<()> {
         self.inner.suspend_terminal_handle(true)?.wait_handle().map_err(Into::into)
     }
@@ -510,37 +505,50 @@ impl NativeSession {
     /// # Errors
     ///
     /// Fails when the terminal modes cannot be reacquired.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn resume_terminal(&self) -> napi::Result<()> {
         self.inner.suspend_terminal_handle(false)?.wait_handle().map_err(Into::into)
     }
 
     /// Set the split-footer height; the promise resolves once the terminal bytes are written.
-    #[napi]
-    pub fn set_footer_rows(&self, rows: u32) -> AsyncTask<NativeTerminalControlTask> {
+    #[napi(catch_unwind)]
+    pub fn set_footer_rows<'env>(&self, env: &'env Env, rows: u32) -> napi::Result<Object<'env>> {
         let rows = u16::try_from(rows).unwrap_or(u16::MAX);
-        AsyncTask::new(NativeTerminalControlTask::admit_split_footer(
-            &self.inner,
-            core::SplitFooterOp::SetRows(rows),
-        ))
+        self.split_footer(env, core::SplitFooterOp::SetRows(rows))
     }
 
     /// Append rows above the split footer.
-    #[napi]
-    pub fn write_above(&self, rows: Vec<String>) -> AsyncTask<NativeTerminalControlTask> {
-        AsyncTask::new(NativeTerminalControlTask::admit_split_footer(
-            &self.inner,
-            core::SplitFooterOp::WriteAbove(rows),
-        ))
+    #[napi(catch_unwind)]
+    pub fn write_above<'env>(
+        &self,
+        env: &'env Env,
+        rows: Vec<String>,
+    ) -> napi::Result<Object<'env>> {
+        self.split_footer(env, core::SplitFooterOp::WriteAbove(rows))
     }
 
     /// Clear the screen and scrollback of a split-footer terminal.
-    #[napi]
-    pub fn clear_scrollback(&self) -> AsyncTask<NativeTerminalControlTask> {
-        AsyncTask::new(NativeTerminalControlTask::admit_split_footer(
-            &self.inner,
-            core::SplitFooterOp::ClearScrollback,
-        ))
+    #[napi(catch_unwind)]
+    pub fn clear_scrollback<'env>(&self, env: &'env Env) -> napi::Result<Object<'env>> {
+        self.split_footer(env, core::SplitFooterOp::ClearScrollback)
+    }
+}
+
+impl NativeSession {
+    fn settle<'env>(
+        &self,
+        env: &'env Env,
+        task: NativeTerminalControlTask,
+    ) -> napi::Result<Object<'env>> {
+        self.waiter.promise(env, move || task.wait())
+    }
+
+    fn split_footer<'env>(
+        &self,
+        env: &'env Env,
+        operation: core::SplitFooterOp,
+    ) -> napi::Result<Object<'env>> {
+        self.settle(env, NativeTerminalControlTask::admit_split_footer(&self.inner, operation))
     }
 }
 

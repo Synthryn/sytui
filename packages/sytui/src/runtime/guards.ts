@@ -68,3 +68,11 @@ export function isPromiseLike<Value = unknown>(value: unknown): value is Promise
     return false;
   }
 }
+
+/**
+ * Bytes safe to lend to native code, which reads them as immutable for the whole call: a view of
+ * shared memory, which another thread can change meanwhile, is copied.
+ */
+export function ownedBytes(bytes: Uint8Array): Uint8Array {
+  return bytes.buffer instanceof SharedArrayBuffer ? Uint8Array.from(bytes) : bytes;
+}

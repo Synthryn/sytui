@@ -474,18 +474,6 @@ impl ChildPty {
                     return Ok(());
                 }
                 let actual = self.output_bytes.saturating_add(bytes.len());
-                if actual > self.options.limits.max_output_bytes {
-                    let error = ChildPtyError::OutputLimit {
-                        actual,
-                        maximum: self.options.limits.max_output_bytes,
-                    };
-                    #[expect(
-                        clippy::let_underscore_must_use,
-                        reason = "the original error is reported; a cleanup error is secondary"
-                    )]
-                    let _ = self.fail_and_cleanup(error);
-                    return Err(error);
-                }
                 self.output_bytes = actual;
                 let feed = self.parser.feed(&bytes);
                 self.record_feed(&feed, progress);

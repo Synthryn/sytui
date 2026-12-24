@@ -3,6 +3,8 @@
 //! The child's bytes go through the Rust VT parser into a cell model and never reach the parent
 //! terminal; the host reads only the drawable projection of that model.
 
+use std::time::{Duration, Instant};
+
 use napi::bindgen_prelude::Buffer;
 use napi_derive::napi;
 use sytui_native_session::terminal::{
@@ -101,7 +103,14 @@ pub struct NativeChildScreen {
     pub lines: Vec<Vec<NativeChildRun>>,
 }
 
+/// How long a finished child whose output is still open keeps reporting `running`. A background
+/// process can hold the terminal open for ever.
+const EXIT_DRAIN_LIMIT: Duration = Duration::from_millis(250);
+
 /// One child process and its screen. Dropping or closing it ends the child's whole process group.
+///
+/// Its `&mut self` methods are sound only because napi registers every receiver borrow at run time
+/// and none of them calls back into JavaScript. Keep both true.
 #[napi]
 #[expect(
     missing_debug_implementations,
@@ -109,6 +118,15 @@ pub struct NativeChildScreen {
 )]
 pub struct NativeChildPty {
     inner: ChildPty,
+    exit_seen: Option<Instant>,
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "The drain limit bounds real time that a real child's output may take."
+)]
+fn exit_drain_over(exit_seen: &mut Option<Instant>) -> bool {
+    exit_seen.get_or_insert_with(Instant::now).elapsed() >= EXIT_DRAIN_LIMIT
 }
 
 fn dimension(value: u32) -> napi::Result<u16> {
@@ -135,6 +153,17 @@ fn queued(result: Result<usize, ChildPtyError>) -> napi::Result<()> {
     }
 }
 
+/// Replies to the child's own questions are best effort. A child can ask and go before it reads the
+/// answer; its exit is reported by a later poll, so a reply that cannot arrive is no pane failure.
+fn replied(result: Result<usize, ChildPtyError>) -> napi::Result<()> {
+    match result {
+        Err(ChildPtyError::Closed | ChildPtyError::InputPoisoned | ChildPtyError::Write(_)) => {
+            Ok(())
+        }
+        result => queued(result),
+    }
+}
+
 fn index(value: usize) -> u32 {
     u32::try_from(value).unwrap_or(u32::MAX)
 }
@@ -150,30 +179,37 @@ fn index(value: usize) -> u32 {
 )]
 impl NativeChildPty {
     /// Starts `options.executable` on a new PTY.
-    #[napi(constructor)]
+    #[napi(constructor, catch_unwind)]
     pub fn new(options: NativeChildPtyOptions) -> napi::Result<Self> {
         let mut spawn =
             ChildPtyOptions::new(options.executable, size(options.columns, options.rows)?);
         spawn.command.args = options.args;
         spawn.command.cwd = options.cwd.map(Into::into);
-        Ok(Self { inner: ChildPty::spawn(spawn).map_err(fail)? })
+        Ok(Self { inner: ChildPty::spawn(spawn).map_err(fail)?, exit_seen: None })
     }
 
     /// Consumes the child's pending output without blocking.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn poll(&mut self) -> napi::Result<NativeChildPtyStatus> {
         let progress = self.inner.poll().map_err(fail)?;
         let snapshot = self.inner.snapshot();
+        let finished = matches!(
+            snapshot.state,
+            ChildPtyState::Exited | ChildPtyState::Failed | ChildPtyState::Closed
+        );
+        // The exit code can arrive before the last output, so the exit is reported once that is read.
+        let exited = snapshot.exit.is_some() && (finished || exit_drain_over(&mut self.exit_seen));
         // A non-zero exit is reported as a failure by the owner; the host sees an exit and its code.
         let state = match snapshot.state {
-            _ if snapshot.exit.is_some() => "exited",
+            _ if exited => "exited",
+            _ if snapshot.exit.is_some() => "running",
             ChildPtyState::Failed => "failed",
             ChildPtyState::Exited => "exited",
             ChildPtyState::Closed => "closed",
             _ => "running",
         };
         if snapshot.input_pending_bytes > 0 {
-            queued(self.inner.drain_input())?;
+            replied(self.inner.drain_input())?;
         }
         Ok(NativeChildPtyStatus {
             state: state.to_owned(),
@@ -188,7 +224,7 @@ impl NativeChildPty {
     }
 
     /// The child's drawable screen.
-    #[napi]
+    #[napi(catch_unwind)]
     #[must_use]
     pub fn screen(&self) -> NativeChildScreen {
         let view = ChildScreenView::of(self.inner.model());
@@ -228,20 +264,66 @@ impl NativeChildPty {
     }
 
     /// Writes already-encoded input bytes to the child.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn write(&mut self, bytes: Buffer) -> napi::Result<()> {
         queued(self.inner.write_input(&bytes))
     }
 
-    /// Resizes the PTY and the screen model together.
-    #[napi]
+    /// Resizes the PTY and the screen model together. A child that has ended keeps its last screen.
+    #[napi(catch_unwind)]
     pub fn resize(&mut self, columns: u32, rows: u32) -> napi::Result<()> {
-        self.inner.resize(size(columns, rows)?).map(|_| ()).map_err(fail)
+        match self.inner.resize(size(columns, rows)?) {
+            Ok(_) | Err(ChildPtyError::Closed) => Ok(()),
+            Err(error) => Err(fail(error)),
+        }
     }
 
     /// Ends the child's process group (SIGHUP, then SIGKILL after a grace period) and releases the PTY.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn close(&mut self) -> napi::Result<()> {
         self.inner.close().map(|_| ()).map_err(fail)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ChildPtyError, replied};
+    use std::io::ErrorKind;
+
+    #[test]
+    fn a_reply_the_child_can_no_longer_read_does_not_fail_the_pane() {
+        for error in [
+            ChildPtyError::Closed,
+            ChildPtyError::InputPoisoned,
+            ChildPtyError::Write(ErrorKind::BrokenPipe),
+            ChildPtyError::Write(ErrorKind::WouldBlock),
+        ] {
+            replied(Err(error)).expect("the reply is dropped");
+        }
+        assert!(replied(Err(ChildPtyError::InputLimit { actual: 2, maximum: 1 })).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn resizing_a_child_that_has_ended_keeps_its_last_screen() {
+        use super::{NativeChildPty, NativeChildPtyOptions};
+
+        let mut child = NativeChildPty::new(NativeChildPtyOptions {
+            executable: String::from("/bin/sh"),
+            args: vec![String::from("-c"), String::from("echo bye")],
+            cwd: None,
+            columns: 20,
+            rows: 2,
+        })
+        .expect("the shell starts");
+        while child.poll().expect("polling a live or ended child").state == "running" {
+            std::thread::yield_now();
+        }
+
+        child.resize(30, 4).expect("the child has only ended");
+
+        let screen = child.screen();
+        assert_eq!((screen.columns, screen.rows), (20, 2));
+        assert_eq!(screen.lines[0][0].text.trim_end(), "bye");
     }
 }

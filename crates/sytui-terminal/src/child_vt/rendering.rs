@@ -79,6 +79,15 @@ impl ChildVtParser {
                 self.operation(ChildVtOperation::ScrollRegion { top, bottom }, result);
             }
             b'm' if !is_private => self.style(params, result),
+            b'b' if !is_private => {
+                if let (Some(count), Some(character)) = (one_param(params, 1), self.last_character)
+                {
+                    for _ in 0..count.min(MAX_REPEAT) {
+                        self.text(character, result);
+                    }
+                    self.flush_text(result);
+                }
+            }
             b'h' | b'l' => self.mode(is_private, params, final_byte == b'h', result),
             b's' if !is_private && params.is_empty() => {
                 self.operation(ChildVtOperation::Cursor(ChildVtCursor::Save), result);
@@ -195,11 +204,16 @@ impl ChildVtParser {
     }
 
     fn mode(&mut self, private: bool, params: &[u32], enabled: bool, result: &mut ChildVtFeed) {
-        if params.len() != 1 {
+        if params.is_empty() {
             unsupported_csi(result);
             return;
         }
-        let mode = params[0];
+        for &mode in params {
+            self.one_mode(private, mode, enabled, result);
+        }
+    }
+
+    fn one_mode(&mut self, private: bool, mode: u32, enabled: bool, result: &mut ChildVtFeed) {
         if private && matches!(mode, 47 | 1047 | 1049) {
             self.operation(ChildVtOperation::AlternateScreen { enabled }, result);
         } else if (private
@@ -236,6 +250,12 @@ impl ChildVtParser {
     }
 
     pub(super) fn text(&mut self, character: char, result: &mut ChildVtFeed) {
+        let character = if self.line_drawing[usize::from(self.shifted)] {
+            line_drawing(character)
+        } else {
+            character
+        };
+        self.last_character = Some(character);
         let bytes = character.len_utf8();
         if self.feed_text_bytes.saturating_add(bytes) > self.limits.max_text_bytes {
             self.flush_text(result);
@@ -254,6 +274,24 @@ impl ChildVtParser {
             let text = core::mem::take(&mut self.text);
             self.operation(ChildVtOperation::Text(text), result);
         }
+    }
+}
+
+/// Most cells one repeat (`CSI n b`) can fill: the widest row.
+const MAX_REPEAT: u32 = 512;
+
+/// DEC Special Graphics, the set `ESC ( 0` selects; ncurses draws boxes with it.
+fn line_drawing(character: char) -> char {
+    const GLYPHS: [char; 31] = [
+        '\u{25c6}', '\u{2592}', '\u{2409}', '\u{240c}', '\u{240d}', '\u{240a}', '\u{b0}', '\u{b1}',
+        '\u{2424}', '\u{240b}', '\u{2518}', '\u{2510}', '\u{250c}', '\u{2514}', '\u{253c}',
+        '\u{23ba}', '\u{23bb}', '\u{2500}', '\u{23bc}', '\u{23bd}', '\u{251c}', '\u{2524}',
+        '\u{2534}', '\u{252c}', '\u{2502}', '\u{2264}', '\u{2265}', '\u{3c0}', '\u{2260}',
+        '\u{a3}', '\u{b7}',
+    ];
+    match u32::from(character).checked_sub(0x60).and_then(|index| usize::try_from(index).ok()) {
+        Some(index) => GLYPHS.get(index).copied().unwrap_or(character),
+        None => character,
     }
 }
 

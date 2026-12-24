@@ -52,6 +52,9 @@ impl ChildVtParser {
             utf8_expected: 0,
             text: String::new(),
             feed_text_bytes: 0,
+            last_character: None,
+            line_drawing: [false; 2],
+            shifted: false,
         }
     }
 

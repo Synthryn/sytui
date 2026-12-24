@@ -116,6 +116,9 @@ impl NativeTerminal {
             BindingError::invalid_state(format!("native terminal resume failed: {error}"))
         })?;
         self.split_footer_repaint = self.split_footer.is_some();
+        // The shell drew over the screen meanwhile: the next frame must reach the terminal even
+        // when its bytes equal the last ones written.
+        self.graphics.invalidate_cell_cache();
         Ok(())
     }
 

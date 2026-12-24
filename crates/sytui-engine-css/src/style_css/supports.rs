@@ -11,7 +11,8 @@ fn split_top<'t>(text: &'t str, keyword: &str) -> Vec<&'t str> {
         match byte {
             b'(' => depth += 1,
             b')' => depth = depth.saturating_sub(1),
-            b' ' if depth == 0 && text[index..].starts_with(&needle) => {
+            // The space after one keyword must not open the next match.
+            b' ' if depth == 0 && index >= start && text[index..].starts_with(&needle) => {
                 parts.push(&text[start..index]);
                 start = index + needle.len();
             }

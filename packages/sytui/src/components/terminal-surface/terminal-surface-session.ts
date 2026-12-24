@@ -60,6 +60,7 @@ export class ChildSession {
       });
       return;
     }
+    let screen: ChildScreen;
     try {
       this.#child = provider.spawn({
         executable,
@@ -68,11 +69,12 @@ export class ChildSession {
         columns,
         rows,
       });
+      screen = this.#child.screen();
     } catch (cause: unknown) {
-      this.#publish({ state: "failed", screen: undefined, error: String(cause) });
+      this.#fail(cause);
       return;
     }
-    this.#publish({ state: "running", screen: this.#child.screen(), error: undefined });
+    this.#publish({ state: "running", screen, error: undefined });
     this.#timer = startInterval(() => {
       this.#poll();
     }, POLL_MS);
@@ -81,62 +83,84 @@ export class ChildSession {
   #poll(): void {
     const child = this.#child;
     if (child === undefined) return;
-    const status = child.poll();
+    let status: ReturnType<ChildProcessHandle["poll"]>;
+    let screen: ChildScreen | undefined;
+    try {
+      status = child.poll();
+      if (status.state !== "running" || status.changed) screen = child.screen();
+    } catch (cause: unknown) {
+      this.#fail(cause);
+      return;
+    }
     if (status.state === "running") {
-      if (status.changed) {
-        this.#publish({ state: "running", screen: child.screen(), error: undefined });
-      }
+      if (screen !== undefined) this.#publish({ state: "running", screen, error: undefined });
       return;
     }
     this.#timer?.cancel();
     const failed = status.state === "failed";
     this.#publish({
       state: failed ? "failed" : "exited",
-      screen: child.screen(),
+      screen,
       error: failed ? (status.error ?? "child terminal failed") : undefined,
     });
     if (!failed) this.#options.onExit({ code: status.exitCode, signal: status.signal });
   }
 
+  /**
+   * The native side threw: a limit, or a panic it contained. Its model may be half updated, so it
+   * is never read again: only this pane fails, with the last good screen and the reason.
+   */
+  #fail(cause: unknown): void {
+    this.#timer?.cancel();
+    this.#close();
+    const error = cause instanceof Error ? cause.message : String(cause);
+    this.#publish({ state: "failed", screen: this.#snapshot.screen, error });
+  }
+
+  #close(): void {
+    const child = this.#child;
+    this.#child = undefined;
+    try {
+      child?.close();
+    } catch {
+      // Closing is best effort: there is nothing left to tell the child.
+    }
+  }
+
   resize(columns: number, rows: number): void {
     const child = this.#child;
     if (child === undefined || this.#snapshot.state !== "running") return;
-    if (
-      !this.#reach(() => {
-        child.resize(columns, rows);
-      })
-    )
+    let screen: ChildScreen;
+    try {
+      child.resize(columns, rows);
+      screen = child.screen();
+    } catch (cause: unknown) {
+      // The snapshot learns of an exit only on the next poll, so a fresh poll decides.
+      this.#poll();
+      if (this.#snapshot.state === "running") this.#fail(cause);
       return;
-    this.#publish({ state: "running", screen: child.screen(), error: undefined });
-  }
-
-  /** Writes bytes to a running child; false when there is none or it has already ended. */
-  write(bytes: Uint8Array): boolean {
-    const child = this.#child;
-    if (child === undefined || this.#snapshot.state !== "running") return false;
-    return this.#reach(() => {
-      child.write(bytes);
-    });
+    }
+    this.#publish({ state: "running", screen, error: undefined });
   }
 
   /**
-   * False when the child had already ended: the snapshot learns of an exit only on the next poll,
-   * so a fresh poll decides, and a failure of a child still running is rethrown.
+   * Writes bytes to a running child; false when there is none, it has already ended, or it refused
+   * the bytes (a paste over the input limit). A refused write leaves the child running.
    */
-  #reach(call: () => void): boolean {
+  write(bytes: Uint8Array): boolean {
+    const child = this.#child;
+    if (child === undefined || this.#snapshot.state !== "running") return false;
     try {
-      call();
+      child.write(bytes);
       return true;
-    } catch (error: unknown) {
+    } catch {
       this.#poll();
-      if (this.#snapshot.state === "running") throw error;
       return false;
     }
   }
 
   dispose(): void {
     this.#timer?.cancel();
-    this.#child?.close();
-    this.#child = undefined;
+    this.#close();
   }
 }

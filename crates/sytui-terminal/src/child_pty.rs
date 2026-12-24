@@ -13,12 +13,14 @@ mod validation;
 
 const CHILD_PTY_POLL_INTERVAL: Duration = Duration::from_millis(10);
 const CHILD_PTY_CLEANUP_CHECKS: usize = 8;
+/// Shorter than the reader's: the child may take the whole grace period, and `close()` does not.
+const CHILD_PTY_WAITER_CHECKS: usize = 2;
 /// Output events one poll consumes at most, so a child that never stops writing cannot hold the
 /// caller; the bounded channel then stalls the child until the next poll.
 const CHILD_PTY_POLL_EVENTS: usize = 32;
 /// Polls (10 ms apart) a hung-up process group gets before SIGKILL.
 #[cfg(unix)]
-const CHILD_PTY_HANGUP_CHECKS: usize = 25;
+const CHILD_PTY_HANGUP_CHECKS: u32 = 25;
 
 #[cfg(test)]
 use std::cell::Cell;
@@ -78,10 +80,9 @@ pub use validation::{
     ChildPtyCommand, ChildPtyError, ChildPtyExit, ChildPtyLimits, ChildPtyOptions, ChildPtyPoll,
     ChildPtySnapshot, ChildPtyState, ChildPtyStopReason,
     DEFAULT_CHILD_PTY_MAX_BUFFERED_OUTPUT_BYTES, DEFAULT_CHILD_PTY_MAX_INPUT_BYTES,
-    DEFAULT_CHILD_PTY_MAX_OUTPUT_BYTES, DEFAULT_CHILD_PTY_READ_BYTES, MAX_CHILD_PTY_ARGUMENT_BYTES,
-    MAX_CHILD_PTY_ARGUMENTS, MAX_CHILD_PTY_BUFFERED_OUTPUT_BYTES, MAX_CHILD_PTY_DIAGNOSTICS,
-    MAX_CHILD_PTY_EXECUTABLE_BYTES, MAX_CHILD_PTY_INPUT_BYTES, MAX_CHILD_PTY_INTERRUPTED_WRITES,
-    MAX_CHILD_PTY_OUTPUT_BYTES, MAX_CHILD_PTY_READ_BYTES,
+    DEFAULT_CHILD_PTY_READ_BYTES, MAX_CHILD_PTY_ARGUMENT_BYTES, MAX_CHILD_PTY_ARGUMENTS,
+    MAX_CHILD_PTY_BUFFERED_OUTPUT_BYTES, MAX_CHILD_PTY_DIAGNOSTICS, MAX_CHILD_PTY_EXECUTABLE_BYTES,
+    MAX_CHILD_PTY_INPUT_BYTES, MAX_CHILD_PTY_INTERRUPTED_WRITES, MAX_CHILD_PTY_READ_BYTES,
 };
 
 #[cfg(test)]

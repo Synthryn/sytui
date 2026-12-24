@@ -140,6 +140,8 @@ function focusMouseTarget<Receipt>(
   }
   // A click on a focusable control supersedes any earlier unresolved row press.
   forgetPointerFocus(options.focus);
+  // Beside an open modal the nearest focusable ancestor is the inert page: focus stays inside.
+  if (!options.focus.allowsNode(focusTargetId)) return success(false);
   if (options.focus.state.focusedNodeId === focusTargetId) return success(false);
   const beforeFocus = options.beforeFocus?.() ?? success(true);
   if (!beforeFocus.ok) return beforeFocus;
@@ -165,6 +167,8 @@ async function focusMouseTargetAsync<Receipt>(
   }
   // A click on a focusable control supersedes any earlier unresolved row press.
   forgetPointerFocus(options.focus);
+  // Beside an open modal the nearest focusable ancestor is the inert page: focus stays inside.
+  if (!options.focus.allowsNode(focusTargetId)) return success(false);
   if (options.focus.state.focusedNodeId === focusTargetId) return success(false);
   const beforeFocus =
     options.beforeFocusAsync === undefined

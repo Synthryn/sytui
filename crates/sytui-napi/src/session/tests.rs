@@ -1,6 +1,6 @@
 use super::{
     NativeHostRouteWitness, NativeMouseModeRestoreStatus, NativeSession, NativeTerminalControlTask,
-    NativeVectorGraphicsEvidence, Task, core,
+    NativeVectorGraphicsEvidence, core,
 };
 
 #[test]
@@ -47,7 +47,7 @@ fn host_route_witness_projection_preserves_exact_host_fields() {
 
 #[test]
 fn headless_graphics_evidence_remains_unknown_before_and_after_close() {
-    let session = NativeSession { inner: core::NativeSession::new_headless_handle() };
+    let session = NativeSession::wrap(core::NativeSession::new_headless_handle());
 
     assert_eq!(session.native_vector_graphics_evidence().expect("unknown evidence"), None);
     session.dispose().expect("dispose headless session");
@@ -57,16 +57,16 @@ fn headless_graphics_evidence_remains_unknown_before_and_after_close() {
 #[test]
 fn mouse_mode_task_rejects_headless_and_invalid_operations_asynchronously() {
     let session = core::NativeSession::new_headless_handle();
-    let mut physical_guard = NativeTerminalControlTask::admit_mouse_mode(&session, "acquire");
-    let error = Task::compute(&mut physical_guard).expect_err("headless lease rejects");
+    let physical_guard = NativeTerminalControlTask::admit_mouse_mode(&session, "acquire");
+    let error = physical_guard.wait().expect_err("headless lease rejects");
     assert!(error.to_string().contains("requires a physical terminal"));
     assert_eq!(
         NativeMouseModeRestoreStatus::from(session.mouse_mode_restore_status_handle()),
         NativeMouseModeRestoreStatus::Unknown,
     );
 
-    let mut invalid_operation = NativeTerminalControlTask::admit_mouse_mode(&session, "toggle");
-    let error = Task::compute(&mut invalid_operation).expect_err("unknown operation rejects");
+    let invalid_operation = NativeTerminalControlTask::admit_mouse_mode(&session, "toggle");
+    let error = invalid_operation.wait().expect_err("unknown operation rejects");
     assert!(error.to_string().contains("operation is invalid"));
     session.dispose_handle().expect("dispose headless session");
 }
@@ -85,7 +85,7 @@ fn mouse_restore_status_projection_preserves_native_variants() {
 
 #[test]
 fn native_mouse_restore_status_remains_queryable_after_disposal() {
-    let session = NativeSession { inner: core::NativeSession::new_headless_handle() };
+    let session = NativeSession::wrap(core::NativeSession::new_headless_handle());
 
     assert_eq!(session.mouse_mode_restore_status(), NativeMouseModeRestoreStatus::Unknown);
     session.dispose().expect("dispose headless session");
@@ -97,7 +97,7 @@ fn native_mouse_restore_status_remains_queryable_after_disposal() {
 
 #[test]
 fn host_route_witness_binding_rebinds_unbinds_and_rejects_malformed_values() {
-    let session = NativeSession { inner: core::NativeSession::new_headless_handle() };
+    let session = NativeSession::wrap(core::NativeSession::new_headless_handle());
     let route_a = NativeHostRouteWitness {
         route: String::from("kitty"),
         route_generation: String::from("host-generation-a"),

@@ -437,7 +437,10 @@ pub(super) fn committed_scroll_anchors(
             let owner = placement_of(node.id)
                 .filter(|placement| placement.generation == node.generation)
                 .ok_or_else(|| LayoutError::invalid("scroll anchor owner placement is missing"))?;
-            if owner.scroll_axes.rows
+            // A box squeezed to no width or height shows no row to keep, and the host refuses
+            // a frame whose anchor names a hidden owner.
+            if owner.visible
+                && owner.scroll_axes.rows
                 && let Some(anchor) = visible_child_anchor(
                     node,
                     owner.content_rect,

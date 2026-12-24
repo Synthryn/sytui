@@ -11,7 +11,7 @@ use super::CLEANUP_TASK_SPAWN_FAILURES_REMAINING;
 use super::io::ChildPtyProcess;
 use super::lifecycle::ChildPty;
 use super::validation::{ChildPtyError, ChildPtyState, ChildPtyStopReason};
-use super::{CHILD_PTY_CLEANUP_CHECKS, CHILD_PTY_POLL_INTERVAL};
+use super::{CHILD_PTY_CLEANUP_CHECKS, CHILD_PTY_POLL_INTERVAL, CHILD_PTY_WAITER_CHECKS};
 
 pub(super) const MAX_PENDING_CONSTRUCTION_CLEANUP: usize = 8;
 static PENDING_CONSTRUCTION_CLEANUP: OnceLock<Mutex<ConstructionRegistry>> = OnceLock::new();
@@ -313,7 +313,6 @@ impl ChildPty {
         self.backpressured.store(false, Ordering::Release);
         self.buffered_output_bytes.store(0, Ordering::Release);
         let mut cleanup_error = None;
-        let mut kill_failed = false;
         if let Some(reader_control) = self.reader_control.as_ref()
             && std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| reader_control.interrupt()))
                 .is_err()
@@ -327,7 +326,6 @@ impl ChildPty {
             && let Err(error) = killer.kill()
             && error.kind() != io::ErrorKind::NotFound
         {
-            kill_failed = true;
             let failure = ChildPtyError::Kill(error.kind());
             self.error.get_or_insert(failure);
             cleanup_error = Some(failure);
@@ -356,15 +354,16 @@ impl ChildPty {
             self.reader_control = None;
         }
         if let Some(task) = self.waiter_task.take() {
-            if kill_failed {
-                for _ in 0..CHILD_PTY_CLEANUP_CHECKS {
-                    if task.is_finished() {
-                        break;
-                    }
-                    thread::park_timeout(CHILD_PTY_POLL_INTERVAL);
+            // Bounded whether or not the signal was delivered: a leader that changed its user ids (as
+            // `sudo` does) answers EPERM, which counts as gone, and may run on for as long as it likes.
+            // The waiter keeps reaping; dropping its handle later only detaches it.
+            for _ in 0..CHILD_PTY_WAITER_CHECKS {
+                if task.is_finished() {
+                    break;
                 }
+                thread::park_timeout(CHILD_PTY_POLL_INTERVAL);
             }
-            if kill_failed && !task.is_finished() {
+            if !task.is_finished() {
                 self.waiter_task = Some(task);
             } else if task.join().is_err() {
                 let failure = ChildPtyError::Cleanup("waiter-task");

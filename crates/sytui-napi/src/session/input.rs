@@ -21,7 +21,7 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a binding error when input exceeds the parser bound or the session is closed.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn feed_input(&self, bytes: Buffer) -> napi::Result<u32> {
         self.inner.feed_input_handle(bytes.as_ref()).map_err(Into::into)
     }
@@ -33,7 +33,7 @@ impl NativeSession {
     ///
     /// Returns a binding error when input exceeds the parser bound or the
     /// session is closed.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn feed_input_with_admission(&self, bytes: Buffer) -> napi::Result<NativeInputFeedAck> {
         self.inner
             .feed_input_with_admission_handle(bytes.as_ref())
@@ -45,13 +45,13 @@ impl NativeSession {
     }
 
     /// Returns the Rust-owned pending parser deadline generation.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn pending_input_deadline(&self) -> napi::Result<NativeInputDeadline> {
         self.inner.pending_input_deadline_handle().map(native_input_deadline).map_err(Into::into)
     }
 
     /// Advances one still-current pending parser deadline generation.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn advance_input(&self, generation: String) -> napi::Result<NativeInputFeedAck> {
         self.inner
             .advance_input_handle(&generation)
@@ -67,7 +67,7 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a binding error when the session is closed or the native queue is full.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn eof(&self) -> napi::Result<NativeInputFeedAck> {
         self.inner
             .eof_handle()
@@ -84,7 +84,7 @@ impl NativeSession {
     ///
     /// Returns a binding error when the signal is unsupported, the session is closed, or the
     /// native queue is full.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn signal(&self, signal: String) -> napi::Result<NativeInputFeedAck> {
         self.inner
             .signal_handle(&signal)
@@ -101,7 +101,7 @@ impl NativeSession {
     ///
     /// Returns a binding error when the phase, cursor, or text is invalid, the session is closed,
     /// or the native queue is full.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn composition(
         &self,
         phase: String,
@@ -122,7 +122,7 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a binding error when the native session state cannot be read.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn drain_input_events(&self, maximum: u32) -> napi::Result<Buffer> {
         self.inner.drain_input_events_handle(maximum).map(Buffer::from).map_err(Into::into)
     }
@@ -134,7 +134,7 @@ impl NativeSession {
     ///
     /// Returns a binding error when the drain limit is invalid or the session
     /// is closed.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn drain_input_events_with_provenance(
         &self,
         maximum: u32,
@@ -212,7 +212,7 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a binding error when the native queue state cannot be read.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn pending_input_events(&self) -> napi::Result<u32> {
         self.inner
             .pending_input_events_handle()
@@ -230,7 +230,7 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a binding error when the dimensions are invalid or the session is closed.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn resize(&self, columns: u32, rows: u32) -> napi::Result<NativeResizeAck> {
         self.inner.resize_handle(columns, rows).map_err(Into::into)
     }

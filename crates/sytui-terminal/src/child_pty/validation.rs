@@ -8,16 +8,12 @@ use crate::{
     ChildVtLimits, ChildVtModelError, ChildVtModelLimits, ChildVtParserState, TerminalSize,
 };
 
-/// Default aggregate output budget for one child PTY generation.
-pub const DEFAULT_CHILD_PTY_MAX_OUTPUT_BYTES: usize = 4 * 1024 * 1024;
 /// Default unread output budget retained by the child PTY reader task.
 pub const DEFAULT_CHILD_PTY_MAX_BUFFERED_OUTPUT_BYTES: usize = 64 * 1024;
 /// Default raw read size used by the child PTY reader task.
 pub const DEFAULT_CHILD_PTY_READ_BYTES: usize = 16 * 1024;
 /// Default maximum bytes admitted by one child PTY input handoff.
 pub const DEFAULT_CHILD_PTY_MAX_INPUT_BYTES: usize = 64 * 1024;
-/// Maximum aggregate output admitted by one child PTY generation.
-pub const MAX_CHILD_PTY_OUTPUT_BYTES: usize = 64 * 1024 * 1024;
 /// Maximum unread output retained by one child PTY reader task.
 pub const MAX_CHILD_PTY_BUFFERED_OUTPUT_BYTES: usize = 4 * 1024 * 1024;
 /// Maximum raw bytes read in one child PTY reader operation.
@@ -38,8 +34,6 @@ pub const MAX_CHILD_PTY_DIAGNOSTICS: usize = 256;
 /// Output and reader bounds for one child PTY generation.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ChildPtyLimits {
-    /// Maximum aggregate PTY bytes admitted before the child is stopped.
-    pub max_output_bytes: usize,
     /// Maximum unread bytes retained in the reader channel.
     pub max_buffered_output_bytes: usize,
     /// Maximum bytes returned by one reader task operation.
@@ -49,7 +43,6 @@ pub struct ChildPtyLimits {
 impl ChildPtyLimits {
     /// Conservative defaults for an isolated child terminal.
     pub const DEFAULT: Self = Self {
-        max_output_bytes: DEFAULT_CHILD_PTY_MAX_OUTPUT_BYTES,
         max_buffered_output_bytes: DEFAULT_CHILD_PTY_MAX_BUFFERED_OUTPUT_BYTES,
         max_read_bytes: DEFAULT_CHILD_PTY_READ_BYTES,
     };
@@ -61,11 +54,8 @@ impl ChildPtyLimits {
     /// Returns [`ChildPtyError::InvalidConfiguration`] when a value is zero,
     /// exceeds its hard cap, or cannot fit in the bounded reader channel.
     pub fn validate(self) -> Result<(), ChildPtyError> {
-        if self.max_output_bytes == 0
-            || self.max_output_bytes > MAX_CHILD_PTY_OUTPUT_BYTES
-            || self.max_buffered_output_bytes == 0
+        if self.max_buffered_output_bytes == 0
             || self.max_buffered_output_bytes > MAX_CHILD_PTY_BUFFERED_OUTPUT_BYTES
-            || self.max_buffered_output_bytes > self.max_output_bytes
             || self.max_read_bytes == 0
             || self.max_read_bytes > MAX_CHILD_PTY_READ_BYTES
             || self.max_read_bytes > self.max_buffered_output_bytes
@@ -253,13 +243,6 @@ pub enum ChildPtyError {
     Kill(io::ErrorKind),
     /// The child exited unsuccessfully without another recorded failure.
     ProcessExit(ChildPtyExit),
-    /// The child emitted more bytes than its aggregate budget.
-    OutputLimit {
-        /// Bytes the child emitted.
-        actual: usize,
-        /// Aggregate output budget.
-        maximum: usize,
-    },
     /// The input handoff exceeded its bounded payload budget.
     InputLimit {
         /// Bytes handed off.
@@ -309,9 +292,6 @@ impl fmt::Display for ChildPtyError {
             Self::Kill(kind) => write!(f, "child PTY termination failed: {kind:?}"),
             Self::ProcessExit(exit) => {
                 write!(f, "child PTY exited with code {:?} signal {:?}", exit.code, exit.signal)
-            }
-            Self::OutputLimit { actual, maximum } => {
-                write!(f, "child PTY output exceeded {maximum} bytes (got {actual})")
             }
             Self::InputLimit { actual, maximum } => {
                 write!(f, "child PTY input exceeded {maximum} bytes (got {actual})")

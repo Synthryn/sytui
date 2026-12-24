@@ -75,6 +75,8 @@ export function validateNativeGeometryVisibleChildAnchors(
     const owner = placements[index];
     const anchor = owner?.visibleChildAnchor;
     if (owner === undefined || anchor === undefined || anchor === null) continue;
+    // A scroll box squeezed to no width or height shows nothing, so it has no row to keep.
+    if (!owner.visible) continue;
     if (
       changed !== undefined &&
       !changed.has(owner.nativeNode) &&
@@ -91,7 +93,6 @@ export function validateNativeGeometryVisibleChildAnchors(
         : undefined;
     if (
       owner.isOverlay !== child?.isOverlay ||
-      !owner.visible ||
       child === undefined ||
       child.owner !== owner.node ||
       child.nativeOwner !== owner.nativeNode ||

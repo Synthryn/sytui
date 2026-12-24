@@ -6,6 +6,9 @@ use napi_derive::napi;
 use super::{NativeInputEvent, NativeInputParserBatch, NativeInputParserOptions, core};
 
 /// Parses terminal bytes supplied by the host into semantic input records.
+///
+/// Its `&mut self` methods are sound only because napi registers every receiver borrow at run time
+/// and none of them calls back into JavaScript. Keep both true.
 #[napi]
 #[derive(Debug)]
 pub struct NativeInputParser {
@@ -23,7 +26,7 @@ pub struct NativeInputParser {
 )]
 impl NativeInputParser {
     /// Builds a parser; limits and route default to the native contract.
-    #[napi(constructor)]
+    #[napi(constructor, catch_unwind)]
     pub fn new(options: Option<NativeInputParserOptions>) -> napi::Result<Self> {
         let options = options.unwrap_or(NativeInputParserOptions {
             route_generation: None,
@@ -37,27 +40,27 @@ impl NativeInputParser {
     }
 
     /// Maximum bytes one feed admits.
-    #[napi(getter)]
+    #[napi(getter, catch_unwind)]
     #[must_use]
     pub fn max_input_bytes(&self) -> u32 {
         self.inner.max_input_bytes()
     }
 
     /// Lifetime of an incomplete sequence in milliseconds.
-    #[napi(getter)]
+    #[napi(getter, catch_unwind)]
     #[must_use]
     pub fn sequence_timeout_ms(&self) -> u32 {
         self.inner.sequence_timeout_ms()
     }
 
     /// Timestamp at which pending input must be advanced, if any.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn pending_deadline_at_ms(&self) -> napi::Result<Option<i64>> {
         self.inner.pending_deadline_at_ms().map_err(Into::into)
     }
 
     /// Feeds bytes and returns events, accepted byte count and the unadmitted remainder.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn feed(
         &mut self,
         bytes: Buffer,
@@ -68,19 +71,19 @@ impl NativeInputParser {
     }
 
     /// Advances parser time without bytes.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn advance(&mut self, at_ms: i64) -> napi::Result<Vec<NativeInputEvent>> {
         self.inner.advance(at_ms).map_err(Into::into)
     }
 
     /// Ends the stream.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn eof(&mut self, at_ms: i64) -> napi::Result<Vec<NativeInputEvent>> {
         self.inner.eof(at_ms).map_err(Into::into)
     }
 
     /// Admits a viewport resize.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn resize(
         &mut self,
         columns: u32,
@@ -91,13 +94,13 @@ impl NativeInputParser {
     }
 
     /// Admits a normalized process signal.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn signal(&mut self, signal: String, at_ms: i64) -> napi::Result<Vec<NativeInputEvent>> {
         self.inner.signal(&signal, at_ms).map_err(Into::into)
     }
 
     /// Admits one IME composition phase.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn composition(
         &mut self,
         phase: String,
@@ -109,7 +112,7 @@ impl NativeInputParser {
     }
 
     /// Starts a new route generation.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn begin_route(
         &mut self,
         route_generation: String,
@@ -119,7 +122,7 @@ impl NativeInputParser {
     }
 
     /// Drops any partial record.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn reset(&mut self) {
         self.inner.reset();
     }
