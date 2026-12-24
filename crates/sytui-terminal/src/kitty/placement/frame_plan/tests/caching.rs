@@ -133,8 +133,9 @@ fn quota_evicts_least_recent_overscan_before_freeing_the_image() {
     let (mut next, frame) =
         bridge.prepare(b"cells", &plan, Some(&text), Some(&graphics)).expect("evict");
     assert_eq!(commands(frame.as_bytes(), b"a=t,"), 1);
+    // Frees go last: Kitty before 0.38.1 drops every image without a placement on any `d=I`.
     let deletion = format!("\x1b_Ga=d,i={oldest},d=I\x1b\\");
-    assert!(frame.as_bytes().starts_with(deletion.as_bytes()));
+    assert!(frame.as_bytes().ends_with(deletion.as_bytes()));
     assert_eq!(next.residency_count(), 4);
     assert_eq!(next.resource_count(), 4);
     assert_eq!(next.placement_count(), 3);
@@ -179,7 +180,8 @@ fn churn_retires_each_previous_image_and_leaves_no_stale_state() {
             let placement = bytes.find(&format!("a=d,i={old},p=")).expect("old placement");
             let image = bytes.find(&format!("a=d,i={old},d=I")).expect("old image");
             let upload = bytes.find("a=t,").expect("replacement upload");
-            assert!(placement < image && image < upload);
+            let put = bytes.find("a=p,").expect("replacement placement");
+            assert!(placement < upload && upload < put && put < image);
         }
         assert_eq!(next.residency_count(), 1);
         assert_eq!(next.placement_count(), 1);
@@ -285,4 +287,74 @@ fn cleanup_snapshot_drops_resource_payloads_but_keeps_failure_cleanup() {
         .1;
     assert_ne!(full.as_bytes(), []);
     assert_eq!(full.as_bytes(), slim.as_bytes());
+}
+
+/// Every Kitty command of a frame in order: action and delete kind, and the image it names.
+fn sequence(bytes: &[u8]) -> Vec<(String, u32)> {
+    let text = String::from_utf8_lossy(bytes).into_owned();
+    text.split("\x1b_G")
+        .skip(1)
+        .filter_map(|command| {
+            let keys = command.split([';', '\x1b']).next()?;
+            let key = |name: &str| {
+                keys.split(',').find_map(|field| field.strip_prefix(name)).map(str::to_owned)
+            };
+            let kind = format!("{}{}", key("a=")?, key("d=").unwrap_or_default());
+            Some((kind, key("i=")?.parse().ok()?))
+        })
+        .collect()
+}
+
+#[test]
+fn every_free_follows_the_last_placement_of_its_frame() {
+    let (text, graphics) = proof();
+    let mut plan = resource_plan(3, false);
+    let mut bridge = KittyFrameBridge::new();
+    for step in 1..=6_u8 {
+        // One image is replaced, one moves, one leaves and comes back.
+        plan.resources[0].generation = u64::from(step);
+        plan.resources[0].rgba[0] = step;
+        plan.placements[0].resource_generation = u64::from(step);
+        let away = step % 2 == 0;
+        let column = if away { 16 } else { 8 };
+        plan.placements[1].destination = ClipRect::new(column, 0, 8, 16);
+        plan.placements[1].visible_destination = Some(ClipRect::new(column, 0, 8, 16));
+        let mut shown = plan.clone();
+        if away {
+            shown.resources.truncate(2);
+            shown.placements.truncate(2);
+        }
+        let (next, frame) =
+            bridge.prepare(b"cells", &shown, Some(&text), Some(&graphics)).expect("frame");
+        let sequence = sequence(frame.as_bytes());
+        let last_put = sequence.iter().rposition(|(kind, _)| kind == "p").expect("a placement");
+        assert!(sequence[..last_put].iter().all(|(kind, _)| kind != "dI"), "{sequence:?}");
+        if step > 1 {
+            assert!(sequence[last_put..].iter().any(|(kind, _)| kind == "dI"), "{sequence:?}");
+        }
+        bridge = next;
+    }
+}
+
+#[test]
+fn a_resize_frees_old_numbers_before_it_uploads_them_again() {
+    let (text, graphics) = proof();
+    let mut plan = resource_plan(3, false);
+    let (bridge, _) = KittyFrameBridge::new()
+        .prepare(b"cells", &plan, Some(&text), Some(&graphics))
+        .expect("first frame");
+    // A resize proves the terminal again under a new session generation, and image ids start over.
+    plan.geometry.session_generation = 8;
+    let (text, graphics) = proof_for(8, "kitty");
+    let (_, frame) =
+        bridge.prepare(b"cells", &plan, Some(&text), Some(&graphics)).expect("resized frame");
+    let sequence = sequence(frame.as_bytes());
+    assert_eq!(sequence.iter().filter(|(kind, _)| kind == "t").count(), 3);
+    assert_eq!(sequence.iter().filter(|(kind, _)| kind == "dI").count(), 3);
+    for (index, (kind, image)) in sequence.iter().enumerate() {
+        if kind == "t" {
+            let late = sequence[index..].iter().any(|(kind, freed)| kind == "dI" && freed == image);
+            assert!(!late, "image {image} is freed after its new upload: {sequence:?}");
+        }
+    }
 }

@@ -26,6 +26,7 @@ mod budget;
 mod supported;
 mod tint;
 mod uploads;
+use supported::push_frees;
 
 pub use uploads::KittyPreparedUploads;
 #[cfg(test)]
@@ -403,7 +404,12 @@ impl KittyFrameBridge {
         let mut candidate = self.clone();
         let cells_changed = candidate.last_cell_bytes.as_deref() != Some(cell_bytes);
         let mut envelope = candidate.envelope(Vec::new());
-        candidate.retire_missing_resources(&BTreeMap::new(), &BTreeSet::new(), &mut envelope)?;
+        let retired = candidate.retire_missing_resources(
+            &BTreeMap::new(),
+            &BTreeSet::new(),
+            &mut envelope,
+        )?;
+        push_frees(&retired, &mut envelope)?;
         candidate.cleanup_all_images(&mut envelope)?;
         envelope.push_cells_after_graphics(candidate.untint());
         if cells_changed {

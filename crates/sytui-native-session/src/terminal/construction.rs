@@ -207,6 +207,7 @@ impl NativeTerminal {
             cancel,
             runtime_kitty_frames: VecDeque::new(),
             runtime_kitty_clock,
+            reply_grace_until_ms: 0,
             observed_at_ms: None,
             probe_time_floor_ms: 0,
             graphics_uploads_in_flight: 0,
@@ -240,6 +241,8 @@ impl NativeTerminal {
             fail_mouse_mode_release_once: false,
             #[cfg(test)]
             test_probe_session: false,
+            #[cfg(test)]
+            test_input_waiting: false,
         }
     }
 

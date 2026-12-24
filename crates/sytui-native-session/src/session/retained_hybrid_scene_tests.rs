@@ -355,10 +355,10 @@ fn expected_initial_graphics(plan: &GraphicsFramePlan) -> Vec<Vec<u8>> {
 }
 
 fn expected_replacement_graphics(plan: &GraphicsFramePlan) -> Vec<Vec<u8>> {
-    let mut frames =
-        vec![b"\x1b_Ga=d,i=1,p=1,d=i\x1b\\".to_vec(), b"\x1b_Ga=d,i=1,d=I\x1b\\".to_vec()];
+    let mut frames = vec![b"\x1b_Ga=d,i=1,p=1,d=i\x1b\\".to_vec()];
     frames.extend(expected_transfer_chunks(plan, &[2]));
     frames.push(b"\x1b[1;1H\x1b_Ga=p,i=2,p=2,x=0,y=0,w=80,h=80,c=10,r=5,C=1,z=-1\x1b\\".to_vec());
+    frames.push(b"\x1b_Ga=d,i=1,d=I\x1b\\".to_vec());
     frames
 }
 
@@ -629,7 +629,8 @@ fn assert_hybrid_scene_modal_dismissal(session: &NativeSession) -> u32 {
     // shadow only grazes the panel's text, so the two are not merged into one screen surface.
     assert_eq!(dismissed_plan.resources().len(), 2);
     assert_eq!(dismissed_plan.damage(), &[sytui_engine::PaintRect::new(0, 0, 80, 80)]);
-    let deletes = [b"\x1b_Ga=d,i=2,p=2,d=i\x1b\\".to_vec(), b"\x1b_Ga=d,i=2,d=I\x1b\\".to_vec()];
+    let unplaced = b"\x1b_Ga=d,i=2,p=2,d=i\x1b\\".to_vec();
+    let freed = b"\x1b_Ga=d,i=2,d=I\x1b\\".to_vec();
     // Placement ids follow screen order (panel 3 at the top, modal 4 two rows lower). Image ids
     // 3 and 4 go to the two resources in an order the uploads decide; each placement must name
     // the image that holds its own resource.
@@ -643,10 +644,9 @@ fn assert_hybrid_scene_modal_dismissal(session: &NativeSession) -> u32 {
             .position(|resource| resource.resource() == placement.resource())
             .expect("placed resource")
     };
-    let delete_count = deletes.len();
-    let upload_end = dismissed_graphics.len() - 2;
-    assert_eq!(dismissed_graphics[..delete_count], deletes);
-    let mut sent = dismissed_graphics[delete_count..upload_end].to_vec();
+    let upload_end = dismissed_graphics.len() - 3;
+    assert_eq!(dismissed_graphics[0], unplaced);
+    let mut sent = dismissed_graphics[1..upload_end].to_vec();
     sent.sort();
     let image_ids = [[3, 4], [4, 3]]
         .into_iter()
@@ -664,8 +664,9 @@ fn assert_hybrid_scene_modal_dismissal(session: &NativeSession) -> u32 {
         format!("\x1b[3;1H\x1b_Ga=p,i={modal},p=4,x=0,y=0,w=80,h=48,c=10,r=3,C=1,z=-1\x1b\\")
             .into_bytes(),
     ];
-    // Old image out first, both uploads next, placements last.
-    assert_eq!(dismissed_graphics[upload_end..], placements);
+    // Old placement out first, both uploads next, then the placements. The old image is freed last.
+    assert_eq!(dismissed_graphics[upload_end..upload_end + 2], placements);
+    assert_eq!(dismissed_graphics[upload_end + 2], freed);
     assert_eq!(pointer_target(session, 1, 1), "4");
     panel
 }

@@ -31,6 +31,7 @@ mod frame_edit;
 mod placements;
 
 use frame_edit::Region;
+pub(super) use placements::push_frees;
 
 /// Per-frame inputs and decisions shared by the steps that build a supported frame.
 struct SupportedFrame<'a> {
@@ -44,6 +45,7 @@ struct SupportedFrame<'a> {
 
 /// Resources admitted for one frame, keyed by application id and generation.
 struct StagedResources<'p> {
+    retired: Vec<crate::KittyCommand>,
     resident: BTreeSet<(u64, u64)>,
     desired: BTreeMap<(u64, u64), &'p KittyFrameResource>,
     images: BTreeMap<(u64, u64), TerminalImageResidency>,
@@ -112,10 +114,10 @@ impl KittyFrameBridge {
         let allow_in_place_update =
             supports_in_place_update(plan, graphics) && !self.placement_mode.is_placeholder();
         let cells_changed = self.last_cell_bytes.as_deref() != Some(cell_bytes);
-        // Kitty frees every uploaded image and drops every placement when the
-        // screen is erased, so a clearing repaint goes first, the terminal
-        // state is forgotten without delete commands, and every image is
-        // uploaded again after the clear and before its placement.
+        // Kitty and Ghostty drop every placement and free its image data when the screen is
+        // erased (Konsole keeps the data), so a clearing repaint goes first, the terminal state
+        // is forgotten without delete commands, and every image is uploaded again after the clear
+        // and before its placement.
         let clears_screen = cells_changed && clears_screen(cell_bytes);
         let mut envelope =
             self.envelope(if clears_screen { cell_bytes.to_vec() } else { Vec::new() });
@@ -168,6 +170,8 @@ impl KittyFrameBridge {
             .values()
             .map(|image| resource_identity(image.resource()))
             .collect::<BTreeSet<_>>();
+        // Kitty before 0.38.1 frees every unplaced image on any `d=I`, so frees follow the puts.
+        push_frees(&staged.retired, &mut envelope)?;
         self.cleanup_unreferenced_images(&desired_resource_keys, &mut envelope)?;
         let (untint, tint) =
             self.retint(placed.tint_sources, &staged.desired, cells_changed, clears_screen);
@@ -209,7 +213,7 @@ impl KittyFrameBridge {
             .values()
             .map(|edit| resource_identity(edit.old.resource()))
             .collect::<BTreeSet<_>>();
-        self.retire_missing_resources(&desired, &adopted, envelope)?;
+        let retired = self.retire_missing_resources(&desired, &adopted, envelope)?;
         let mut images = BTreeMap::<(u64, u64), TerminalImageResidency>::new();
         let mut edits = BTreeMap::new();
         let mut planned = planned;
@@ -228,7 +232,7 @@ impl KittyFrameBridge {
             })?;
             images.insert((*id, *generation), image);
         }
-        Ok(StagedResources { resident, desired, images, edits })
+        Ok(StagedResources { resident, desired, images, edits, retired })
     }
 
     /// Lower the visible placements, then rebind or delete the placements that changed.

@@ -203,7 +203,9 @@ impl NativeTerminal {
         cancel: &AtomicBool,
         cursor_requires_physical_proof: bool,
     ) -> Result<usize, CommittedFrameError> {
-        self.poll_runtime_kitty_replies().map_err(CommittedFrameError::Output)?;
+        // Only the idle worker gives up on a missing reply. Checked here, a frame that was queued
+        // ahead of the replies would fail for them.
+        self.forget_settled_kitty_replies();
         self.recover_graphics_cleanup(maximum_writes, cancel)
             .map_err(CommittedFrameError::Output)?;
         if cursor_requires_physical_proof && !self.has_current_physical_cursor_proof() {

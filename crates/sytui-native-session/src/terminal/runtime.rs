@@ -18,8 +18,8 @@ use super::runtime_protocol::{
     collect_runtime_kitty_cleanup_commands, runtime_kitty_reply_expectations,
 };
 use super::{
-    KittyGraphicsCleanup, MAX_RUNTIME_KITTY_REPLIES, NativeTerminal,
-    RUNTIME_KITTY_REPLY_DEADLINE_MS,
+    KittyGraphicsCleanup, LATE_WAKE_MS, MAX_RUNTIME_KITTY_REPLIES, NativeTerminal,
+    NativeTerminalBackend, REPLY_READ_GRACE_MS, RUNTIME_KITTY_REPLY_DEADLINE_MS,
 };
 use crate::{BindingError, BindingResult};
 
@@ -27,7 +27,6 @@ use crate::{BindingError, BindingResult};
 pub(super) enum RuntimeKittyOperation {
     Upload,
     Placement,
-    Delete,
 }
 
 impl RuntimeKittyOperation {
@@ -35,7 +34,6 @@ impl RuntimeKittyOperation {
         match self {
             Self::Upload => "upload",
             Self::Placement => "placement",
-            Self::Delete => "delete",
         }
     }
 }
@@ -73,6 +71,18 @@ fn process_origin() -> Instant {
 pub(crate) fn input_arrival_ms() -> Option<u64> {
     crate::config::input_arrival_stamped()
         .then(|| u64::try_from(process_origin().elapsed().as_millis()).unwrap_or(u64::MAX))
+}
+
+/// Whether standard input holds bytes nobody has read.
+#[cfg(unix)]
+fn terminal_input_waiting() -> bool {
+    rustix::io::ioctl_fionread(rustix::stdio::stdin()).is_ok_and(|bytes| bytes > 0)
+}
+
+/// Console input is not counted on Windows yet; the late-wake rule still applies there.
+#[cfg(not(unix))]
+fn terminal_input_waiting() -> bool {
+    false
 }
 
 #[derive(Clone, Debug)]
@@ -116,30 +126,33 @@ impl RuntimeKittyClock {
 }
 
 impl NativeTerminal {
-    pub(crate) fn poll_runtime_kitty_replies(&mut self) -> BindingResult<Option<BindingError>> {
+    /// Takes off the books what no reply can settle any more: every frame of an older route, and
+    /// past the deadline the commands that asked for errors only. Commits call this too, so that a
+    /// session that never rests cannot fill the reply budget with them.
+    pub(crate) fn forget_settled_kitty_replies(&mut self) {
         let now = self.observed_now_ms();
         if self.runtime_kitty_frames.iter().any(|frame| frame.generation != self.probe_generation())
         {
             self.runtime_kitty_frames.clear();
         }
+        for frame in &mut self.runtime_kitty_frames {
+            if now.saturating_sub(frame.submitted_at) >= RUNTIME_KITTY_REPLY_DEADLINE_MS {
+                frame.expectations.retain(|expectation| expectation.requires_success);
+            }
+        }
+        self.runtime_kitty_frames.retain(|frame| !frame.expectations.is_empty());
+    }
+
+    pub(crate) fn poll_runtime_kitty_replies(&mut self) -> BindingResult<Option<BindingError>> {
+        self.forget_settled_kitty_replies();
+        let now = self.observed_now_ms();
         let overdue = self.runtime_kitty_frames.iter().enumerate().find_map(|(index, frame)| {
             if now.saturating_sub(frame.submitted_at) < RUNTIME_KITTY_REPLY_DEADLINE_MS {
                 return None;
             }
-            frame
-                .expectations
-                .iter()
-                .find(|expectation| expectation.requires_success)
-                .map(|expectation| (index, expectation.operation))
+            frame.expectations.first().map(|expectation| (index, expectation.operation))
         });
         let Some((index, operation)) = overdue else {
-            for frame in &mut self.runtime_kitty_frames {
-                frame.expectations.retain(|expectation| {
-                    expectation.requires_success
-                        || now.saturating_sub(frame.submitted_at) < RUNTIME_KITTY_REPLY_DEADLINE_MS
-                });
-            }
-            self.runtime_kitty_frames.retain(|frame| !frame.expectations.is_empty());
             return Ok(None);
         };
         let frames = self.runtime_kitty_frames.iter().skip(index).cloned().collect::<Vec<_>>();
@@ -160,17 +173,72 @@ impl NativeTerminal {
             .filter(|frame| !frame.expectations.is_empty())
             .map(|frame| frame.submitted_at.saturating_add(RUNTIME_KITTY_REPLY_DEADLINE_MS))
             .min()
-            .map(|due| Duration::from_millis(due.saturating_sub(now)));
+            .map(|due| {
+                Duration::from_millis(due.max(self.reply_grace_until_ms).saturating_sub(now))
+            });
         [kitty, self.next_probe_deadline(), self.pending_frame_deadline()]
             .into_iter()
             .flatten()
             .min()
     }
 
+    /// The one place that gives up on a missing reply: the worker calls it when no admitted work
+    /// is left, so every reply the session already holds has been matched.
     pub(crate) fn poll_runtime_kitty_replies_now(&mut self) -> BindingResult<()> {
         self.poll_overdue_probe_deadline();
-        let _ = self.poll_runtime_kitty_replies()?;
+        if self.reply_may_be_unread() {
+            return Ok(());
+        }
+        if let Some(error) = self.poll_runtime_kitty_replies()? {
+            tracing::warn!(event = "sytui.terminal.graphics-dropped", reason = error.message());
+        }
         Ok(())
+    }
+
+    /// Whether an overdue reply may have been sent but not read: bytes wait on the terminal, or
+    /// did so less than a grace period ago. A terminal that stopped answering sends none.
+    fn reply_may_be_unread(&mut self) -> bool {
+        let now = self.runtime_kitty_clock.now_ms();
+        if self.input_waiting() || self.limit_passed_unwatched(now) {
+            self.reply_grace_until_ms = now.saturating_add(REPLY_READ_GRACE_MS);
+        }
+        now < self.reply_grace_until_ms
+    }
+
+    /// Whether a limit ran out long ago with no grace given since: nobody looked in time, because
+    /// the worker was in a commit when the process stopped, and the host may not have handed the
+    /// answers over yet. The grace given now ends after the limit, so it is given once.
+    fn limit_passed_unwatched(&self, now: u64) -> bool {
+        self.runtime_kitty_frames
+            .iter()
+            .filter(|frame| frame.expectations.iter().any(|expected| expected.requires_success))
+            .map(|frame| frame.submitted_at.saturating_add(RUNTIME_KITTY_REPLY_DEADLINE_MS))
+            .min()
+            .is_some_and(|due| {
+                self.reply_grace_until_ms < due && now.saturating_sub(due) > LATE_WAKE_MS
+            })
+    }
+
+    fn input_waiting(&self) -> bool {
+        #[cfg(test)]
+        if self.test_input_waiting {
+            return true;
+        }
+        matches!(self.backend, NativeTerminalBackend::Physical { .. }) && terminal_input_waiting()
+    }
+
+    /// The worker slept from `asked_at_ms` and wanted to sleep for `wait`. Waking much later means
+    /// that the process did not run, so the host had no chance to read replies either.
+    pub(crate) fn note_worker_wake(&mut self, asked_at_ms: u64, wait: Duration) {
+        let now = self.runtime_kitty_clock.now_ms();
+        let wait = u64::try_from(wait.as_millis()).unwrap_or(u64::MAX);
+        if now.saturating_sub(asked_at_ms) > wait.saturating_add(LATE_WAKE_MS) {
+            self.reply_grace_until_ms = now.saturating_add(REPLY_READ_GRACE_MS);
+        }
+    }
+
+    pub(crate) fn runtime_now_ms(&self) -> u64 {
+        self.runtime_kitty_clock.now_ms()
     }
 
     #[cfg(test)]
@@ -238,6 +306,11 @@ impl NativeTerminal {
             self.trusted_graphics = trusted;
             self.positioned_output_committed = committed;
             self.runtime_kitty_frames.clear();
+            tracing::info!(
+                event = "sytui.terminal.graphics-reupload",
+                refused = expectation.command,
+                reply = payload
+            );
             return Ok(None);
         }
         let frames =

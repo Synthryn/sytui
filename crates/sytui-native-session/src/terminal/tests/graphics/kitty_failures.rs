@@ -172,46 +172,29 @@ fn kitty_enoent_placement_reuploads_once_then_downgrades() {
 }
 
 #[test]
-fn kitty_delete_error_retains_ownership_for_retry_and_close() {
-    let mut terminal =
-        NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
-    terminal
-        .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
-        .expect("trusted test evidence");
+fn no_reply_is_awaited_for_a_delete() {
+    let mut terminal = trusted_terminal();
     let plan = committed_graphics_fixture(0);
     terminal
         .write_committed_graphics_frame(b"", Some(&plan), 8, &AtomicBool::new(false))
         .expect("graphics frame");
-    let _ = terminal.take_output(usize::MAX).expect("initial output");
-    terminal
-        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1", "OK"))
-        .expect("upload acknowledgement");
-    terminal
-        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1,p=1", "OK"))
-        .expect("placement acknowledgement");
-
+    for command in ["Gi=1", "Gi=1,p=1"] {
+        terminal.observe_probe_record(&kitty_reply(7, "kitty", command, "OK")).expect("answer");
+    }
     terminal
         .write_committed_graphics_frame(b"cells", None, 8, &AtomicBool::new(false))
-        .expect("initial cell cleanup");
-    let _ = terminal.take_output(usize::MAX).expect("initial cleanup output");
-    assert!(!terminal.graphics.has_state());
-
-    let error = terminal
-        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1,p=1", "ENOENT: placement missing"))
-        .expect_err("delete error reply");
-    assert!(error.message().contains("delete"));
-    assert!(terminal.graphics_cleanup.is_some());
-
-    terminal
-        .write_committed_graphics_frame(b"retry", None, 8, &AtomicBool::new(false))
-        .expect("delete retry and cell fallback");
-    let output = terminal.take_output(usize::MAX).expect("retry output");
+        .expect("cleanup frame");
+    let output = terminal.take_output(usize::MAX).expect("cleanup output");
     assert!(output.windows(4).any(|window| window == b"a=d,"));
-    assert!(output.ends_with(b"retry"));
-    assert!(terminal.graphics_cleanup.is_none());
+    assert!(terminal.runtime_kitty_frames.is_empty());
 
-    terminal.close().expect("close after delete error");
-    terminal.close().expect("idempotent close");
+    // A late refusal of the placement names the ids of the delete and must not be taken for it.
+    terminal
+        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1,p=1", "ENOENT: late"))
+        .expect("nothing waits for this reply");
+    assert!(terminal.trusted_graphics.is_some());
+    assert!(terminal.graphics_cleanup.is_none());
+    terminal.close().expect("close");
 }
 
 #[test]
@@ -365,4 +348,158 @@ fn silent_runtime_kitty_q2_has_no_expectations_or_reply_deadline() {
         terminal.observe_probe_record(&kitty_reply(7, "kitty", "Gi=99", payload)).unwrap();
         assert!(terminal.trusted_graphics.is_some());
     }
+}
+
+fn trusted_terminal() -> NativeTerminal {
+    let mut terminal =
+        NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+    terminal
+        .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+        .expect("trusted test evidence");
+    terminal
+}
+
+fn track(terminal: &mut NativeTerminal, commands: &str) {
+    terminal
+        .retain_runtime_kitty_frame(
+            &sytui_terminal::KittyFrameEnvelope::new(commands.to_owned().into_bytes()),
+            sytui_terminal::KittyFrameBridge::new(),
+            sytui_terminal::KittyFrameBridge::new(),
+        )
+        .expect("reply tracking");
+}
+
+#[test]
+fn an_answer_goes_to_the_upload_and_not_to_an_older_delete_of_the_same_id() {
+    let mut terminal = trusted_terminal();
+    track(&mut terminal, "\x1b_Ga=d,i=1,d=I\x1b\\");
+    track(&mut terminal, "\x1b_Ga=t,i=1;payload\x1b\\\x1b_Ga=p,i=1,p=1\x1b\\");
+    for command in ["Gi=1", "Gi=1,p=1"] {
+        terminal.observe_probe_record(&kitty_reply(7, "kitty", command, "OK")).expect("answer");
+    }
+
+    terminal.set_runtime_kitty_time_for_test(RUNTIME_KITTY_REPLY_DEADLINE_MS + 1);
+    terminal.poll_runtime_kitty_replies_now().expect("deadline poll");
+    assert!(terminal.trusted_graphics.is_some(), "every answer arrived");
+    assert!(terminal.runtime_kitty_frames.is_empty());
+}
+
+#[test]
+fn late_refusals_of_frames_sent_before_a_reupload_keep_the_route() {
+    let mut terminal = trusted_terminal();
+    let plan = committed_graphics_fixture(0);
+    let ids = |output: &[u8]| {
+        let text = String::from_utf8_lossy(output).into_owned();
+        let tail = text.rsplit("a=p,").next().expect("a placement").to_owned();
+        let field = |key: &str| {
+            let value = tail.split(key).nth(1).expect("an id");
+            value.chars().take_while(char::is_ascii_digit).collect::<String>()
+        };
+        format!("Gi={},p={}", field("i="), field("p="))
+    };
+    let frame = |terminal: &mut NativeTerminal, x: i32| {
+        let rect = sytui_engine::PaintRect::new(x, 0, 8, 16);
+        let plan = committed_graphics_fixture_at(0, rect, Some(rect));
+        terminal
+            .write_committed_graphics_frame(b"", Some(&plan), 8, &AtomicBool::new(false))
+            .expect("graphics frame");
+        ids(&terminal.take_output(usize::MAX).expect("frame output"))
+    };
+    let first = frame(&mut terminal, 0);
+    let second = frame(&mut terminal, 8);
+
+    // Both frames are in flight when the first refusal arrives.
+    terminal
+        .observe_probe_record(&kitty_reply(7, "kitty", &first, "ENOENT: non-existent image"))
+        .expect("the first refusal is retried");
+    terminal
+        .write_committed_graphics_frame(b"", Some(&plan), 8, &AtomicBool::new(false))
+        .expect("re-upload frame");
+    let third = ids(&terminal.take_output(usize::MAX).expect("re-upload output"));
+
+    // The cleanup in front of the re-upload deletes the same image and placement ids.
+    terminal
+        .observe_probe_record(&kitty_reply(7, "kitty", &second, "ENOENT: non-existent image"))
+        .expect("a refusal from before the re-upload is history");
+    assert!(terminal.trusted_graphics.is_some());
+    terminal.observe_probe_record(&kitty_reply(7, "kitty", &third, "OK")).expect("accepted");
+    assert!(terminal.trusted_graphics.is_some());
+}
+
+#[test]
+fn an_overdue_reply_waits_while_input_is_unread_and_then_counts_as_missing() {
+    let mut terminal = trusted_terminal();
+    track(&mut terminal, "\x1b_Ga=t,i=1;payload\x1b\\\x1b_Ga=p,i=1,p=1\x1b\\");
+
+    // The host was busy: the answers are still on the terminal.
+    terminal.test_input_waiting = true;
+    terminal.set_runtime_kitty_time_for_test(9_000);
+    terminal.poll_runtime_kitty_replies_now().expect("deadline poll");
+    assert!(terminal.trusted_graphics.is_some());
+
+    // It has read them. The first answer must not time out the one behind it.
+    terminal.test_input_waiting = false;
+    terminal.set_runtime_kitty_time_for_test(9_100);
+    terminal.poll_runtime_kitty_replies_now().expect("deadline poll");
+    for command in ["Gi=1", "Gi=1,p=1"] {
+        terminal.observe_probe_record(&kitty_reply(7, "kitty", command, "OK")).expect("answer");
+    }
+    assert!(terminal.trusted_graphics.is_some());
+    assert!(terminal.runtime_kitty_frames.is_empty());
+
+    // Nothing to read and no answer: the route still ends on cells.
+    track(&mut terminal, "\x1b_Ga=t,i=2;payload\x1b\\");
+    terminal.set_runtime_kitty_time_for_test(9_100 + RUNTIME_KITTY_REPLY_DEADLINE_MS + 1);
+    terminal.poll_runtime_kitty_replies_now().expect("deadline poll");
+    assert!(terminal.trusted_graphics.is_none());
+}
+
+#[test]
+fn a_worker_that_slept_too_long_gives_the_host_time_to_read() {
+    let mut terminal = trusted_terminal();
+    track(&mut terminal, "\x1b_Ga=t,i=1;payload\x1b\\");
+    let wait = std::time::Duration::from_secs(2);
+
+    // The process was stopped: the worker wakes 1.1 s after the time it asked for.
+    terminal.set_runtime_kitty_time_for_test(RUNTIME_KITTY_REPLY_DEADLINE_MS + 100);
+    terminal.note_worker_wake(2_000, wait);
+    terminal.poll_runtime_kitty_replies_now().expect("deadline poll");
+    assert!(terminal.trusted_graphics.is_some());
+    assert_eq!(
+        terminal.next_runtime_kitty_reply_deadline(),
+        Some(std::time::Duration::from_millis(1_000))
+    );
+
+    terminal.set_runtime_kitty_time_for_test(RUNTIME_KITTY_REPLY_DEADLINE_MS + 1_100);
+    terminal.poll_runtime_kitty_replies_now().expect("deadline poll");
+    assert!(terminal.trusted_graphics.is_none(), "the grace period is one second, once");
+}
+
+#[test]
+fn a_limit_nobody_looked_at_in_time_gives_one_grace_period() {
+    let mut terminal = trusted_terminal();
+    track(&mut terminal, "\x1b_Ga=t,i=1;payload\x1b\\");
+
+    // The pause fell into a commit, so no sleep was cut long and no input waits yet.
+    terminal.set_runtime_kitty_time_for_test(RUNTIME_KITTY_REPLY_DEADLINE_MS + 1_500);
+    terminal.poll_runtime_kitty_replies_now().expect("deadline poll");
+    assert!(terminal.trusted_graphics.is_some());
+
+    terminal.set_runtime_kitty_time_for_test(RUNTIME_KITTY_REPLY_DEADLINE_MS + 2_500);
+    terminal.poll_runtime_kitty_replies_now().expect("deadline poll");
+    assert!(terminal.trusted_graphics.is_none(), "the grace period is given once");
+}
+
+#[test]
+fn a_session_that_never_rests_does_not_fill_the_reply_budget_with_deletes() {
+    let mut terminal = trusted_terminal();
+    let deletes = "\x1b_Ga=d,i=1,p=1,d=i\x1b\\".repeat(MAX_RUNTIME_KITTY_REPLIES / 4);
+    for frame in 0..12 {
+        terminal.set_runtime_kitty_time_for_test(frame * 2_000);
+        terminal
+            .write_committed_graphics_frame(b"", None, 8, &AtomicBool::new(false))
+            .expect("a commit forgets what has expired");
+        track(&mut terminal, &deletes);
+    }
+    assert!(terminal.trusted_graphics.is_some());
 }

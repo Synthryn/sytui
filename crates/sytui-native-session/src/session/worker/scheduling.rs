@@ -195,9 +195,11 @@ fn wait_for_idle_work<'a>(
     let Some(wait) = reply_deadline.into_iter().chain(deferred_wait).min() else {
         return signal.wait(guard).ok();
     };
+    let asked_at_ms = runtime.terminal.runtime_now_ms();
     let Ok((next_guard, wait_result)) = signal.wait_timeout(guard, wait) else {
         return None;
     };
+    runtime.terminal.note_worker_wake(asked_at_ms, wait);
     if !wait_result.timed_out() {
         return Some(next_guard);
     }
