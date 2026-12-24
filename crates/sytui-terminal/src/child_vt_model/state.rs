@@ -136,8 +136,14 @@ impl ChildVtModel {
     /// dimension, cell, or byte bounds.
     pub fn resize(&mut self, columns: usize, rows: usize) -> Result<(), ChildVtModelError> {
         checked_dimensions(columns, rows, self.limits)?;
-        let primary = self.primary.resized(columns, rows);
-        let alternate = self.alternate.resized(columns, rows);
+        let mut primary = self.primary.resized(columns, rows);
+        let mut alternate = self.alternate.resized(columns, rows);
+        let keep = self.scrollback_rows(columns, rows);
+        for screen in [&mut primary, &mut alternate] {
+            let scrollback = Arc::make_mut(&mut screen.scrollback);
+            let excess = scrollback.len().saturating_sub(keep);
+            scrollback.drain(..excess);
+        }
         let (retained_cells, retained_bytes) = screens_totals(&primary, &alternate);
         if retained_cells > self.limits.max_cells {
             return Err(ChildVtModelError::CellLimitExceeded {
@@ -173,6 +179,12 @@ impl ChildVtModel {
 }
 
 impl ChildVtModel {
+    /// Scrollback rows one screen may keep: the row limit, or its share of the cell limit when wide.
+    pub(super) fn scrollback_rows(&self, columns: usize, rows: usize) -> usize {
+        let spare = self.limits.max_cells.saturating_sub(columns * rows * 2) / 2;
+        self.limits.max_scrollback.min(spare / columns.max(1))
+    }
+
     fn apply_unchecked(&mut self, operation: &ChildVtOperation) {
         match operation {
             ChildVtOperation::Text(text) => self.write_text(text),
@@ -355,6 +367,12 @@ impl ChildVtModel {
                 screen.cursor_column = 0;
             }
             screen.wrap_pending = false;
+        } else if wrapped {
+            // Below the scroll region on the last row the cursor cannot move down, but an
+            // automatic wrap still returns to the first column.
+            let screen = self.active_mut();
+            screen.cursor_column = 0;
+            screen.wrap_pending = false;
         }
     }
 
@@ -365,13 +383,12 @@ impl ChildVtModel {
         if full {
             let columns = self.columns();
             let outgoing = self.active_screen().cells[..columns].to_vec();
-            let max_scrollback = self.limits.max_scrollback;
+            let max_scrollback = self.scrollback_rows(self.columns(), self.rows());
             let screen = self.active_mut();
             if max_scrollback != 0 {
                 let scrollback = Arc::make_mut(&mut screen.scrollback);
-                if scrollback.len() == max_scrollback {
-                    scrollback.remove(0);
-                }
+                let excess = (scrollback.len() + 1).saturating_sub(max_scrollback);
+                scrollback.drain(..excess);
                 scrollback.push(outgoing);
             }
         }
@@ -451,7 +468,8 @@ impl ChildVtModel {
                 if self.active_screen().cursor_row == self.active_screen().scroll_top {
                     self.shift_region_rows(false, 1);
                 } else {
-                    self.active_mut().cursor_row -= 1;
+                    let screen = self.active_mut();
+                    screen.cursor_row = screen.cursor_row.saturating_sub(1);
                 }
                 self.active_mut().wrap_pending = false;
             }
@@ -567,6 +585,8 @@ impl ChildVtModel {
             self.styles.iter().enumerate().find(|(_, candidate)| **candidate == next)
         {
             ChildVtStyleId(index)
+        } else if self.styles.len() >= self.limits.max_styles {
+            return;
         } else {
             Arc::make_mut(&mut self.styles).push(next);
             ChildVtStyleId(self.styles.len() - 1)

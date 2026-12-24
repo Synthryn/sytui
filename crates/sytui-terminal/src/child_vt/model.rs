@@ -375,4 +375,9 @@ pub struct ChildVtParser {
     pub(super) utf8_expected: usize,
     pub(super) text: String,
     pub(super) feed_text_bytes: usize,
+    pub(super) last_character: Option<char>,
+    /// G0 and G1 hold DEC Special Graphics.
+    pub(super) line_drawing: [bool; 2],
+    /// SO selected G1.
+    pub(super) shifted: bool,
 }

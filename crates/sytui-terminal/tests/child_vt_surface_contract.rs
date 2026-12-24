@@ -103,9 +103,12 @@ fn input_and_style_limits_are_admitted_before_mutation() {
     assert_eq!(error.kind(), ChildVtSurfaceErrorKind::InputLimitExceeded);
     assert!(error.cell_surface_error().is_none());
     surface.feed(b"\x1b[31mred").expect("one retained style");
+    surface.feed(b"\r\x1b[32mgreen").expect("a style past the limit is ignored, not fatal");
+    assert_eq!(surface.frame().text_at(0, 0), Some("n"));
+    assert_eq!(surface.model().style_at(0, 0), Some(&ChildVtStyle { params: vec![31] }));
     let before = surface.frame();
-    assert!(matches!(surface.feed(b"\x1b[32mgreen"), Err(ChildVtSurfaceError::Model(_))));
-    let error = surface.feed(b"\x1b[32mgreen").expect_err("style limit remains bounded");
+    let oversized = format!("a{}", "\u{301}".repeat(2_048));
+    let error = surface.feed(oversized.as_bytes()).expect_err("grapheme limit remains bounded");
     assert_eq!(error.code(), "child_vt_surface.model");
     assert_eq!(
         error.cell_surface_error().map(CellSurfaceError::code),

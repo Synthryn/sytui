@@ -101,6 +101,10 @@ impl ChildVtParser {
     }
 
     fn process_c0(&mut self, byte: u8, result: &mut ChildVtFeed) {
+        if matches!(byte, 0x0E | 0x0F) {
+            self.shifted = byte == 0x0E;
+            return;
+        }
         let control = match byte {
             0x07 => Some(ChildVtControl::Bell),
             0x08 => Some(ChildVtControl::Backspace),
@@ -170,6 +174,8 @@ impl ChildVtParser {
                 self.reset_state();
             }
             b'c' => {
+                self.line_drawing = [false; 2];
+                self.shifted = false;
                 self.operation(ChildVtOperation::Reset, result);
                 self.reset_state();
             }
@@ -198,6 +204,13 @@ impl ChildVtParser {
                     self.escape_intermediates[self.escape_intermediate_len] = byte;
                     self.escape_intermediate_len += 1;
                 }
+            }
+            0x30..=0x7E
+                if self.escape_intermediate_len == 1
+                    && matches!(self.escape_intermediates[0], b'(' | b')') =>
+            {
+                self.line_drawing[usize::from(self.escape_intermediates[0] == b')')] = byte == b'0';
+                self.reset_state();
             }
             0x30..=0x7E => {
                 result.diagnose(

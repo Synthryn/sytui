@@ -24,7 +24,7 @@ impl NativeSession {
     ///
     /// Returns a binding error when the transition values, timing, or session
     /// owner cannot admit the request.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn start_motion(
         &self,
         request: NativeMotionStartRequest,
@@ -38,7 +38,7 @@ impl NativeSession {
     ///
     /// Returns a binding error when the session is disposed or a sampled value
     /// violates its compiled property contract.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn poll_motion(&self, maximum: u32) -> napi::Result<Vec<NativeMotionFrame>> {
         self.inner.poll_motion_handle(maximum).map_err(Into::into)
     }
@@ -48,13 +48,13 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a binding error when the session is disposed or unavailable.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn next_motion_wake(&self) -> napi::Result<Option<String>> {
         self.inner.next_motion_wake_handle().map_err(Into::into)
     }
 
     /// Returns the relative delay to the next motion frame deadline.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn motion_wake_delay_micros(&self) -> napi::Result<Option<String>> {
         self.inner.motion_wake_delay_micros_handle().map_err(Into::into)
     }
@@ -64,7 +64,7 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a binding error when the session state is unavailable.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn test_advance_motion_clock(&self, millis: u32) -> napi::Result<()> {
         self.inner.test_advance_motion_clock_handle(millis).map_err(Into::into)
     }
@@ -74,7 +74,7 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a binding error when the session is disposed or unavailable.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn pending_motion(&self) -> napi::Result<u32> {
         self.inner
             .pending_motion_handle()
@@ -93,7 +93,7 @@ impl NativeSession {
     ///
     /// Returns a binding error when the frame or commit witness is malformed,
     /// stale, or belongs to another session.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn commit_motion_frame(
         &self,
         identity: String,
@@ -113,7 +113,7 @@ impl NativeSession {
     ///
     /// Returns a binding error when the frame identity or generation is
     /// malformed or stale.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn cancel_motion(&self, identity: String, generation: String) -> napi::Result<bool> {
         self.inner.cancel_motion_handle(&identity, &generation).map_err(Into::into)
     }
@@ -129,7 +129,7 @@ impl NativeSession {
     ///
     /// Returns a binding error when the request is malformed, over budget, or
     /// the session is closed.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn render_custom_surface(
         &self,
         request: NativeCustomSurfaceRenderRequest,

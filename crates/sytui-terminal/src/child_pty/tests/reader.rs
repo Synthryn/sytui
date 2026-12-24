@@ -31,8 +31,7 @@ fn reader_control_interrupts_a_read_blocked_inside_the_reader() {
 #[test]
 fn injected_output_is_incrementally_parsed_and_bounded() {
     let mut options = ChildPtyOptions::new("fake", TerminalSize::new(12, 3));
-    options.limits =
-        ChildPtyLimits { max_output_bytes: 32, max_buffered_output_bytes: 16, max_read_bytes: 8 };
+    options.limits = ChildPtyLimits { max_buffered_output_bytes: 16, max_read_bytes: 8 };
     let process = FakeProcess::new(ChildPtyExit { code: Some(0), signal: None });
     let spawner = FakeSpawner::new(b"hi\n".to_vec(), process.clone());
     let mut child = ChildPty::spawn_with(options, &spawner).expect("fake PTY spawn");
@@ -46,8 +45,7 @@ fn injected_output_is_incrementally_parsed_and_bounded() {
 #[test]
 fn reader_backpressure_stays_bounded_until_owner_drains_or_cancels() {
     let mut options = ChildPtyOptions::new("fake", TerminalSize::new(12, 3));
-    options.limits =
-        ChildPtyLimits { max_output_bytes: 128, max_buffered_output_bytes: 10, max_read_bytes: 6 };
+    options.limits = ChildPtyLimits { max_buffered_output_bytes: 10, max_read_bytes: 6 };
     let process = FakeProcess::new(ChildPtyExit { code: Some(0), signal: None });
     let spawner = FakeSpawner::new(vec![b'x'; 64], process.clone());
     let mut child = ChildPty::spawn_with(options, &spawner).expect("fake PTY spawn");
@@ -112,11 +110,7 @@ fn kill_failure_returns_boundedly_and_later_reaps_the_waiter() {
 #[test]
 fn producer_consumer_races_never_exceed_a_nondivisible_byte_budget() {
     let mut options = ChildPtyOptions::new("fake", TerminalSize::new(12, 3));
-    options.limits = ChildPtyLimits {
-        max_output_bytes: 2_048,
-        max_buffered_output_bytes: 10,
-        max_read_bytes: 6,
-    };
+    options.limits = ChildPtyLimits { max_buffered_output_bytes: 10, max_read_bytes: 6 };
     let process = FakeProcess::new(ChildPtyExit { code: Some(0), signal: None });
     let spawner = FakeSpawner::new(vec![b'x'; 1_024], process);
     let mut child = ChildPty::spawn_with(options, &spawner).expect("fake PTY spawn");
@@ -136,17 +130,16 @@ fn producer_consumer_races_never_exceed_a_nondivisible_byte_budget() {
 }
 
 #[test]
-fn output_limit_failure_releases_reader_and_waiter() {
-    let mut options = ChildPtyOptions::new("fake", TerminalSize::new(12, 3));
-    options.limits =
-        ChildPtyLimits { max_output_bytes: 8, max_buffered_output_bytes: 8, max_read_bytes: 4 };
+fn output_has_no_lifetime_limit() {
+    const EMITTED: usize = 4 * 1024 * 1024 + 1;
+    let options = ChildPtyOptions::new("fake", TerminalSize::new(12, 3));
     let process = FakeProcess::new(ChildPtyExit { code: Some(0), signal: None });
-    let spawner = FakeSpawner::new(vec![b'x'; 12], process);
+    let spawner = FakeSpawner::new(vec![0; EMITTED], process);
     let mut child = ChildPty::spawn_with(options, &spawner).expect("fake PTY spawn");
-    let error = child.wait().expect_err("output limit");
-    assert!(matches!(error, ChildPtyError::OutputLimit { .. }));
-    assert_eq!(child.snapshot().state, ChildPtyState::Failed);
-    assert!(!child.snapshot().cleanup_pending);
+    let snapshot = child.wait().expect("fake PTY wait");
+    assert_eq!(snapshot.state, ChildPtyState::Exited);
+    assert_eq!(snapshot.output_bytes, EMITTED);
+    assert!(!snapshot.cleanup_pending);
 }
 
 #[test]

@@ -179,7 +179,9 @@ impl ChildVtModel {
                 maximum: MAX_CHILD_VT_STYLE_PARAMS,
             });
         }
-        let id = intern_style(&mut state.styles, next, self.limits.max_styles)?;
+        let Ok(id) = intern_style(&mut state.styles, next, self.limits.max_styles) else {
+            return Ok(());
+        };
         if primary {
             state.primary_style = id;
         } else {
@@ -396,10 +398,10 @@ impl ChildVtModel {
             return (0, 0);
         }
         let index = screen_index(active);
-        let available = self.limits.max_scrollback.saturating_sub(scrollback_rows[index]);
+        let maximum = self.scrollback_rows(self.columns(), self.rows());
+        let available = maximum.saturating_sub(scrollback_rows[index]);
         let added = available.min(1).saturating_mul(self.columns());
-        scrollback_rows[index] =
-            scrollback_rows[index].saturating_add(1).min(self.limits.max_scrollback);
+        scrollback_rows[index] = scrollback_rows[index].saturating_add(1).min(maximum);
         (added, self.max_row_bytes(active))
     }
 

@@ -150,7 +150,7 @@ fn index(value: usize) -> u32 {
 )]
 impl NativeChildPty {
     /// Starts `options.executable` on a new PTY.
-    #[napi(constructor)]
+    #[napi(constructor, catch_unwind)]
     pub fn new(options: NativeChildPtyOptions) -> napi::Result<Self> {
         let mut spawn =
             ChildPtyOptions::new(options.executable, size(options.columns, options.rows)?);
@@ -160,7 +160,7 @@ impl NativeChildPty {
     }
 
     /// Consumes the child's pending output without blocking.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn poll(&mut self) -> napi::Result<NativeChildPtyStatus> {
         let progress = self.inner.poll().map_err(fail)?;
         let snapshot = self.inner.snapshot();
@@ -188,7 +188,7 @@ impl NativeChildPty {
     }
 
     /// The child's drawable screen.
-    #[napi]
+    #[napi(catch_unwind)]
     #[must_use]
     pub fn screen(&self) -> NativeChildScreen {
         let view = ChildScreenView::of(self.inner.model());
@@ -228,19 +228,19 @@ impl NativeChildPty {
     }
 
     /// Writes already-encoded input bytes to the child.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn write(&mut self, bytes: Buffer) -> napi::Result<()> {
         queued(self.inner.write_input(&bytes))
     }
 
     /// Resizes the PTY and the screen model together.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn resize(&mut self, columns: u32, rows: u32) -> napi::Result<()> {
         self.inner.resize(size(columns, rows)?).map(|_| ()).map_err(fail)
     }
 
     /// Ends the child's process group (SIGHUP, then SIGKILL after a grace period) and releases the PTY.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn close(&mut self) -> napi::Result<()> {
         self.inner.close().map(|_| ()).map_err(fail)
     }

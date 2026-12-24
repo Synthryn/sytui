@@ -7,7 +7,7 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a binding error when the native output state cannot be read.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn drain_output(&self, maximum: u32) -> napi::Result<Buffer> {
         self.inner.drain_output_handle(maximum).map(Buffer::from).map_err(Into::into)
     }
@@ -19,7 +19,7 @@ impl NativeSession {
     /// Returns a binding error when the native session is disposed, its
     /// output is desynchronized, or the record metadata cannot be represented
     /// by the Node-API integer range.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn peek_output_with_provenance(&self) -> napi::Result<Option<NativeOutputChunk>> {
         self.inner
             .peek_output_with_provenance_handle()
@@ -33,7 +33,7 @@ impl NativeSession {
     ///
     /// Returns a binding error when the native session is disposed, its
     /// output is desynchronized, or the requested range is invalid.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn drain_output_with_provenance(
         &self,
         maximum: u32,
@@ -49,7 +49,7 @@ impl NativeSession {
     /// # Errors
     ///
     /// Returns a binding error when the native queue state cannot be read.
-    #[napi]
+    #[napi(catch_unwind)]
     pub fn pending_output(&self) -> napi::Result<u32> {
         self.inner
             .pending_output_handle()

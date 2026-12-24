@@ -69,7 +69,7 @@ pub(super) fn sgr_supported(params: &[u32]) -> bool {
                 }
                 _ => return false,
             },
-            0..=37 | 39..=47 | 53..=55 | 59 | 90..=97 | 100..=107 => index += 1,
+            0..=37 | 39..=47 | 49 | 53..=55 | 59 | 90..=97 | 100..=107 => index += 1,
             _ => return false,
         }
     }

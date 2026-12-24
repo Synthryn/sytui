@@ -85,15 +85,24 @@ describe("ChildSession reaching a child that has just ended", () => {
     expect(t.onExit).toHaveBeenCalledTimes(1);
   });
 
-  it("rethrows the failure unchanged when a fresh poll says the child still runs", () => {
+  it("keeps the child when it refuses a write and still runs", () => {
     const t = child("running");
     sessions.push(t.session);
     t.end();
-    expect(() => t.session.write(new Uint8Array([4]))).toThrow(t.closed);
+    expect(t.session.write(new Uint8Array([4]))).toBe(false);
+    expect(t.session.getSnapshot().state).toBe("running");
+    expect(t.onExit).not.toHaveBeenCalled();
+  });
+
+  it("fails only the pane when a resize throws and the child still runs", () => {
+    const t = child("running");
+    sessions.push(t.session);
+    t.end();
     expect(() => {
       t.session.resize(50, 8);
-    }).toThrow(t.closed);
-    expect(t.session.getSnapshot().state).toBe("running");
+    }).not.toThrow();
+    expect(t.session.getSnapshot()).toEqual({ state: "failed", screen: SCREEN, error: t.closed.message });
+    expect(t.session.write(new Uint8Array([5]))).toBe(false);
     expect(t.onExit).not.toHaveBeenCalled();
   });
 });

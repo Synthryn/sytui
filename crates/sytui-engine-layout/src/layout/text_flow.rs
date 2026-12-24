@@ -5,8 +5,8 @@ use std::borrow::Cow;
 
 use sytui_engine_core::SaturatingFrom;
 
-use crate::{MAX_LINE_COLUMNS, hard_bound, wrap_text};
-use crate::{default_unicode_profile, segment_utf8};
+use crate::{MAX_LINE_COLUMNS, wrap_text};
+use crate::{UnicodeClusterKind, default_unicode_profile, segment_utf8};
 
 use super::style::{
     LayoutOverflowWrap, LayoutTextPolicy, LayoutTextTransform, LayoutTextWrap, LayoutWhiteSpace,
@@ -45,15 +45,22 @@ fn width(text: &str, measure: Option<&TextMeasure>) -> usize {
 
 /// The longest prefix of `line`, cut at a grapheme boundary, that takes at most `columns` cells.
 fn fitting_prefix(line: &str, columns: usize, measure: Option<&TextMeasure>) -> usize {
+    let segmented = segment_utf8(line.as_bytes(), default_unicode_profile());
     let Some(measure) = measure else {
-        return hard_bound(line, columns.clamp(1, MAX_LINE_COLUMNS), default_unicode_profile())
-            .map_or(0, |head| head.len());
+        // Count source bytes, not display bytes: a control character is drawn as an escape
+        // (`\u{202E}`) that is longer than its source, and a tab as several spaces.
+        let mut used = 0_usize;
+        let mut end = 0_usize;
+        for cluster in segmented.clusters() {
+            used = used.saturating_add(cluster.width);
+            if cluster.kind == UnicodeClusterKind::HardBreak || used > columns.max(1) {
+                break;
+            }
+            end = cluster.source_end;
+        }
+        return end;
     };
-    let ends: Vec<usize> = segment_utf8(line.as_bytes(), default_unicode_profile())
-        .clusters()
-        .iter()
-        .map(|cluster| cluster.source_end)
-        .collect();
+    let ends: Vec<usize> = segmented.clusters().iter().map(|cluster| cluster.source_end).collect();
     // Widths grow with the prefix, so the widest prefix that fits is a binary search.
     let count = ends.partition_point(|end| width(&line[..*end], Some(measure)) <= columns);
     count.checked_sub(1).map_or(0, |index| ends[index])
@@ -112,7 +119,10 @@ fn chunk(
         let mut head = fitting_prefix(rest, columns, measure);
         if head == 0 {
             // A glyph wider than the box still advances one cluster.
-            head = rest.chars().next().map_or(0, char::len_utf8);
+            head = segment_utf8(rest.as_bytes(), default_unicode_profile())
+                .clusters()
+                .first()
+                .map_or(0, |cluster| cluster.source_end);
         }
         // A separator in the first cell would leave a piece of that cell alone.
         let separator = rest[..head].rfind(break_after).filter(|at| *at > 0 && head < rest.len());
@@ -400,5 +410,76 @@ mod tests {
             }
         }
         assert_eq!(flow_lines("aaaaaaaaaa", &policy, 4, None), ["aaaa", "aaaa", "aa"]);
+    }
+
+    /// A control character is drawn as an escape longer than its source bytes. Cutting such a line
+    /// must neither panic nor lose the ellipsis, whatever the width.
+    #[test]
+    fn cutting_a_line_with_escaped_controls_counts_source_bytes() {
+        let truncate = LayoutTextPolicy { truncate: true, ..Default::default() };
+        let pre = LayoutTextPolicy {
+            truncate: true,
+            white_space: LayoutWhiteSpace::Pre,
+            ..Default::default()
+        };
+        let anywhere =
+            LayoutTextPolicy { overflow_wrap: LayoutOverflowWrap::Anywhere, ..Default::default() };
+        for hidden in ["\u{202e}", "\u{200f}", "\u{9b}", "\u{1b}", "\u{7}", "\t", "\u{200b}"] {
+            for text in [format!("npm test {hidden}abcdefghij"), hidden.repeat(6)] {
+                for columns in 1..=cells(&text) + 2 {
+                    for policy in [&truncate, &pre, &anywhere] {
+                        let painted = paint_text(&text, policy, columns, false, None);
+                        for line in painted.split('\n') {
+                            assert!(cells(line) <= columns.max(8), "{columns}: {line:?}");
+                        }
+                        if policy.truncate
+                            && policy.white_space == LayoutWhiteSpace::Pre
+                            && cells(&text) > columns
+                        {
+                            assert!(painted.ends_with('\u{2026}'), "{columns}: {painted:?}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Every text of the emoji matrix, cut at every small width: no panic, and no lost letters when
+    /// the text only wraps.
+    #[test]
+    fn everyday_text_in_a_narrow_box_never_panics() {
+        for text in [
+            "\u{1f44d} ok",
+            "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467} x",
+            "\u{1f1ef}\u{1f1f5} x",
+            "a\tb\tc",
+            "\u{4e16}\u{754c}",
+            "\u{2764}\u{fe0f}x",
+            "a\u{1f44d}\t\u{202e}b",
+        ] {
+            for columns in 1..8 {
+                for truncate in [false, true] {
+                    for overflow_wrap in [LayoutOverflowWrap::Normal, LayoutOverflowWrap::Anywhere]
+                    {
+                        let policy =
+                            LayoutTextPolicy { truncate, overflow_wrap, ..Default::default() };
+                        let lines = flow_lines(text, &policy, columns, None);
+                        assert!(!lines.is_empty(), "{text:?} at {columns}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// A cluster wider than the box keeps its marks and joiners.
+    #[test]
+    fn a_cluster_wider_than_the_box_is_not_split() {
+        let policy =
+            LayoutTextPolicy { overflow_wrap: LayoutOverflowWrap::Anywhere, ..Default::default() };
+        assert_eq!(flow_lines("\u{2764}\u{fe0f}x", &policy, 1, None), ["\u{2764}\u{fe0f}", "x"]);
+        assert_eq!(
+            flow_lines("\u{1f44d}\u{1f3fd}x", &policy, 1, None),
+            ["\u{1f44d}\u{1f3fd}", "x"]
+        );
     }
 }
