@@ -1,3 +1,6 @@
+// Cursor, erase and scroll arithmetic runs on child-controlled counts: no unchecked operators here.
+#![deny(clippy::arithmetic_side_effects)]
+
 //! State transitions of the child VT model for each typed operation.
 
 use std::{borrow::Borrow, sync::Arc};
@@ -20,7 +23,7 @@ use super::{
 
 impl ChildVtScreen {
     pub(super) fn index(&self, row: usize, column: usize) -> Option<usize> {
-        (row < self.rows && column < self.columns).then_some(row * self.columns + column)
+        (row < self.rows && column < self.columns).then_some(cell_index(row, self.columns, column))
     }
 
     fn clear(&mut self, style: ChildVtStyleId, clear_scrollback: bool) {
@@ -31,7 +34,7 @@ impl ChildVtScreen {
         self.style = style;
         self.wrap_pending = false;
         self.scroll_top = 0;
-        self.scroll_bottom = self.rows - 1;
+        self.scroll_bottom = self.rows.saturating_sub(1);
         if clear_scrollback {
             Arc::make_mut(&mut self.scrollback).clear();
         }
@@ -40,18 +43,18 @@ impl ChildVtScreen {
     fn resized(&self, columns: usize, rows: usize) -> Self {
         let mut next = Self::new(columns, rows);
         next.style = self.style;
-        next.cursor_row = self.cursor_row.min(rows - 1);
-        next.cursor_column = self.cursor_column.min(columns - 1);
-        next.wrap_pending = self.wrap_pending && next.cursor_column + 1 == columns;
+        next.cursor_row = self.cursor_row.min(rows.saturating_sub(1));
+        next.cursor_column = self.cursor_column.min(columns.saturating_sub(1));
+        next.wrap_pending = self.wrap_pending && next.cursor_column.saturating_add(1) == columns;
         next.saved_cursor = self.saved_cursor.clone().map(|mut saved| {
-            saved.row = saved.row.min(rows - 1);
-            saved.column = saved.column.min(columns - 1);
+            saved.row = saved.row.min(rows.saturating_sub(1));
+            saved.column = saved.column.min(columns.saturating_sub(1));
             saved
         });
         for row in 0..self.rows.min(rows) {
             for column in 0..self.columns.min(columns) {
-                let source = &self.cells[row * self.columns + column];
-                Arc::make_mut(&mut next.cells)[row * columns + column] = source.clone();
+                let source = &self.cells[cell_index(row, self.columns, column)];
+                Arc::make_mut(&mut next.cells)[cell_index(row, columns, column)] = source.clone();
             }
         }
         for row in self.scrollback.iter() {
@@ -66,7 +69,7 @@ impl ChildVtScreen {
     fn normalize_all_rows(&mut self) {
         let cells = Arc::make_mut(&mut self.cells);
         for row in 0..self.rows {
-            normalize_row(&mut cells[row * self.columns..(row + 1) * self.columns]);
+            normalize_row(&mut cells[row_range(row, self.columns)]);
         }
         for row in Arc::make_mut(&mut self.scrollback) {
             normalize_row(row);
@@ -181,8 +184,8 @@ impl ChildVtModel {
 impl ChildVtModel {
     /// Scrollback rows one screen may keep: the row limit, or its share of the cell limit when wide.
     pub(super) fn scrollback_rows(&self, columns: usize, rows: usize) -> usize {
-        let spare = self.limits.max_cells.saturating_sub(columns * rows * 2) / 2;
-        self.limits.max_scrollback.min(spare / columns.max(1))
+        let spare = self.limits.max_cells.saturating_sub(columns.saturating_mul(rows).saturating_mul(2)) / 2;
+        self.limits.max_scrollback.min(spare.checked_div(columns).unwrap_or(spare))
     }
 
     fn apply_unchecked(&mut self, operation: &ChildVtOperation) {
@@ -257,7 +260,7 @@ impl ChildVtModel {
         }
         self.clear_span_range(row, column, column.saturating_add(width), style);
         let screen = self.active_mut();
-        let head = row * screen.columns + column;
+        let head = cell_index(row, screen.columns, column);
         let cells = Arc::make_mut(&mut screen.cells);
         cells[head] = ChildVtCell {
             text: Some(grapheme.to_owned()),
@@ -265,17 +268,17 @@ impl ChildVtModel {
             role: ChildVtCellRole::Head { width },
         };
         for offset in 1..width {
-            cells[head + offset] = ChildVtCell {
+            cells[head.saturating_add(offset)] = ChildVtCell {
                 text: None,
                 style,
                 role: ChildVtCellRole::Continuation { head_column: column },
             };
         }
         if column.saturating_add(width) >= screen.columns {
-            screen.cursor_column = screen.columns - 1;
+            screen.cursor_column = screen.columns.saturating_sub(1);
             screen.wrap_pending = true;
         } else {
-            screen.cursor_column += width;
+            screen.cursor_column = screen.cursor_column.saturating_add(width);
             screen.wrap_pending = false;
         }
     }
@@ -293,16 +296,15 @@ impl ChildVtModel {
             return;
         }
         let screen = self.active_mut();
-        let start = row * columns;
-        let previous = screen.cells[start..start + columns].to_vec();
+        let previous = screen.cells[row_range(row, columns)].to_vec();
         let mut next = vec![ChildVtCell::blank(style); columns];
         next[..column].clone_from_slice(&previous[..column]);
-        for (source, cell) in previous.iter().enumerate().take(columns - width).skip(column) {
-            let destination = source + width;
+        for (source, cell) in previous.iter().enumerate().take(columns.saturating_sub(width)).skip(column) {
+            let destination = source.saturating_add(width);
             next[destination] = shifted_cell(cell, width);
         }
         normalize_row(&mut next);
-        Arc::make_mut(&mut screen.cells)[start..start + columns].clone_from_slice(&next);
+        Arc::make_mut(&mut screen.cells)[row_range(row, columns)].clone_from_slice(&next);
     }
 
     fn append_combining(&mut self, grapheme: &str) {
@@ -311,12 +313,12 @@ impl ChildVtModel {
         let column = if screen.wrap_pending {
             screen.cursor_column
         } else if screen.cursor_column > 0 {
-            screen.cursor_column - 1
+            screen.cursor_column.saturating_sub(1)
         } else {
             return;
         };
         let Some(head_column) = self.span_start(row, column) else { return };
-        let index = row * self.columns() + head_column;
+        let index = cell_index(row, self.columns(), head_column);
         let screen = self.active_mut();
         if let Some(text) = Arc::make_mut(&mut screen.cells)[index].text.as_mut() {
             text.push_str(grapheme);
@@ -333,8 +335,8 @@ impl ChildVtModel {
             }
             ChildVtControl::HorizontalTab => {
                 let screen = self.active_mut();
-                let next = ((screen.cursor_column / 8) + 1) * 8;
-                screen.cursor_column = next.min(screen.columns - 1);
+                let next = (screen.cursor_column / 8).saturating_add(1).saturating_mul(8);
+                screen.cursor_column = next.min(screen.columns.saturating_sub(1));
                 screen.wrap_pending = false;
             }
             ChildVtControl::LineFeed | ChildVtControl::VerticalTab | ChildVtControl::FormFeed => {
@@ -360,9 +362,9 @@ impl ChildVtModel {
             if wrapped {
                 self.active_mut().cursor_column = 0;
             }
-        } else if row + 1 < rows {
+        } else if row.saturating_add(1) < rows {
             let screen = self.active_mut();
-            screen.cursor_row += 1;
+            screen.cursor_row = screen.cursor_row.saturating_add(1);
             if wrapped {
                 screen.cursor_column = 0;
             }
@@ -379,7 +381,7 @@ impl ChildVtModel {
     /// Scrolls the region up one row; a full-screen region keeps the outgoing row as scrollback.
     fn scroll_up(&mut self) {
         let screen = self.active_screen();
-        let full = screen.scroll_top == 0 && screen.scroll_bottom + 1 == screen.rows;
+        let full = screen.scroll_top == 0 && screen.scroll_bottom.saturating_add(1) == screen.rows;
         if full {
             let columns = self.columns();
             let outgoing = self.active_screen().cells[..columns].to_vec();
@@ -387,7 +389,7 @@ impl ChildVtModel {
             let screen = self.active_mut();
             if max_scrollback != 0 {
                 let scrollback = Arc::make_mut(&mut screen.scrollback);
-                let excess = (scrollback.len() + 1).saturating_sub(max_scrollback);
+                let excess = (scrollback.len().saturating_add(1)).saturating_sub(max_scrollback);
                 scrollback.drain(..excess);
                 scrollback.push(outgoing);
             }
@@ -410,7 +412,7 @@ impl ChildVtModel {
             ChildVtCursor::Right(amount) => {
                 let screen = self.active_mut();
                 screen.cursor_column =
-                    screen.cursor_column.saturating_add(as_usize(amount)).min(screen.columns - 1);
+                    screen.cursor_column.saturating_add(as_usize(amount)).min(screen.columns.saturating_sub(1));
                 screen.wrap_pending = false;
             }
             ChildVtCursor::NextLine(amount) => {
@@ -457,8 +459,8 @@ impl ChildVtModel {
             ChildVtCursor::Restore => {
                 let screen = self.active_mut();
                 if let Some(saved) = screen.saved_cursor.clone() {
-                    screen.cursor_row = saved.row.min(screen.rows - 1);
-                    screen.cursor_column = saved.column.min(screen.columns - 1);
+                    screen.cursor_row = saved.row.min(screen.rows.saturating_sub(1));
+                    screen.cursor_column = saved.column.min(screen.columns.saturating_sub(1));
                     screen.style = saved.style;
                 }
                 screen.wrap_pending = false;
@@ -482,7 +484,7 @@ impl ChildVtModel {
         if up {
             screen.cursor_row = screen.cursor_row.saturating_sub(amount);
         } else {
-            screen.cursor_row = screen.cursor_row.saturating_add(amount).min(screen.rows - 1);
+            screen.cursor_row = screen.cursor_row.saturating_add(amount).min(screen.rows.saturating_sub(1));
         }
         screen.wrap_pending = false;
     }
@@ -494,7 +496,7 @@ impl ChildVtModel {
         match erase {
             ChildVtErase::Display(0) => {
                 self.clear_span_range(row, column, self.columns(), style);
-                for row in row + 1..self.rows() {
+                for row in row.saturating_add(1)..self.rows() {
                     self.clear_span_range(row, 0, self.columns(), style);
                 }
             }
@@ -502,7 +504,7 @@ impl ChildVtModel {
                 for row in 0..row {
                     self.clear_span_range(row, 0, self.columns(), style);
                 }
-                self.clear_span_range(row, 0, column + 1, style);
+                self.clear_span_range(row, 0, column.saturating_add(1), style);
             }
             ChildVtErase::Display(2) => {
                 let screen = self.active_mut();
@@ -514,7 +516,7 @@ impl ChildVtModel {
             ChildVtErase::Display(_) => {}
             ChildVtErase::Line(mode) => match mode {
                 0 => self.clear_span_range(row, column, self.columns(), style),
-                1 => self.clear_span_range(row, 0, column + 1, style),
+                1 => self.clear_span_range(row, 0, column.saturating_add(1), style),
                 2 => self.clear_span_range(row, 0, self.columns(), style),
                 _ => {}
             },
@@ -550,18 +552,18 @@ impl ChildVtModel {
             if head >= screen.columns {
                 continue;
             }
-            let width = match screen.cells[row * screen.columns + head].role {
+            let width = match screen.cells[cell_index(row, screen.columns, head)].role {
                 ChildVtCellRole::Head { width } => width,
                 _ => 1,
             };
-            let end = (head + width).min(screen.columns);
+            let end = (head.saturating_add(width)).min(screen.columns);
             for column in head..end {
-                Arc::make_mut(&mut screen.cells)[row * screen.columns + column] =
+                Arc::make_mut(&mut screen.cells)[cell_index(row, screen.columns, column)] =
                     ChildVtCell::blank(style);
             }
         }
         for column in start..end.min(columns) {
-            let index = row * columns + column;
+            let index = cell_index(row, columns, column);
             if matches!(screen.cells[index].role, ChildVtCellRole::Empty) {
                 Arc::make_mut(&mut screen.cells)[index] = ChildVtCell::blank(style);
             }
@@ -589,7 +591,7 @@ impl ChildVtModel {
             return;
         } else {
             Arc::make_mut(&mut self.styles).push(next);
-            ChildVtStyleId(self.styles.len() - 1)
+            ChildVtStyleId(self.styles.len().saturating_sub(1))
         };
         self.active_mut().style = id;
     }
@@ -648,27 +650,27 @@ pub(super) fn normalize_row(row: &mut [ChildVtCell]) {
     let mut column = 0;
     while column < columns {
         match row[column].role {
-            ChildVtCellRole::Empty => column += 1,
+            ChildVtCellRole::Empty => column = column.saturating_add(1),
             ChildVtCellRole::Head { width } => {
-                if width == 0 || column + width > columns {
+                if width == 0 || column.saturating_add(width) > columns {
                     for cell in &mut row[column..] {
                         *cell = ChildVtCell::empty();
                     }
                     break;
                 }
                 let valid = (1..width).all(|offset| {
-                    matches!(row[column + offset].role, ChildVtCellRole::Continuation { head_column } if head_column == column)
+                    matches!(row[column.saturating_add(offset)].role, ChildVtCellRole::Continuation { head_column } if head_column == column)
                 });
                 if !valid {
-                    for cell in &mut row[column..column + width] {
+                    for cell in &mut row[column..column.saturating_add(width)] {
                         *cell = ChildVtCell::empty();
                     }
                 }
-                column += width;
+                column = column.saturating_add(width);
             }
             ChildVtCellRole::Continuation { .. } => {
                 row[column] = ChildVtCell::empty();
-                column += 1;
+                column = column.saturating_add(1);
             }
         }
     }
@@ -681,4 +683,12 @@ fn shifted_cell(cell: &ChildVtCell, offset: usize) -> ChildVtCell {
             ChildVtCellRole::Continuation { head_column: head_column.saturating_add(offset) };
     }
     shifted
+}
+
+fn cell_index(row: usize, columns: usize, column: usize) -> usize {
+    row.saturating_mul(columns).saturating_add(column)
+}
+
+fn row_range(row: usize, columns: usize) -> std::ops::Range<usize> {
+    cell_index(row, columns, 0)..cell_index(row, columns, columns)
 }
