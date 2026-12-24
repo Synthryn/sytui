@@ -58,7 +58,7 @@ The native build refuses uncommitted changes in what it compiles. To try such ch
 ```sh
 SYTUI_NATIVE_DEVELOPMENT=1 pnpm run build
 pnpm run showcase
-pnpm run test:ci-unit   # uses the module as built; rebuild it after Rust changes
+SYTUI_NATIVE_DEVELOPMENT=1 pnpm run test:ci-unit
 ```
 
 Every other check still applies. The module is marked `development: true` and is never staged or
