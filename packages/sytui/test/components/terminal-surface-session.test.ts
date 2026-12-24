@@ -101,7 +101,11 @@ describe("ChildSession reaching a child that has just ended", () => {
     expect(() => {
       t.session.resize(50, 8);
     }).not.toThrow();
-    expect(t.session.getSnapshot()).toEqual({ state: "failed", screen: SCREEN, error: t.closed.message });
+    expect(t.session.getSnapshot()).toEqual({
+      state: "failed",
+      screen: SCREEN,
+      error: t.closed.message,
+    });
     expect(t.session.write(new Uint8Array([5]))).toBe(false);
     expect(t.onExit).not.toHaveBeenCalled();
   });

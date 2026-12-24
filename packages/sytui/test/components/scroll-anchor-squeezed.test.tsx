@@ -14,11 +14,11 @@ const squeezed = h(
   h("div", null, h("span", null, "123456789012345678901234567890")),
 );
 
-afterEach(async () => {
-  await unmountAll();
-});
-
 describe("a scroll box squeezed to nothing", () => {
+  afterEach(async () => {
+    await unmountAll();
+  });
+
   it.each([31, 3])("draws a frame at %i columns", async (columns) => {
     const view = await mount(squeezed, { columns, rows: 10 });
     expect(view.frame()).toContain("1");

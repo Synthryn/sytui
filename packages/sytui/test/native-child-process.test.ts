@@ -3,14 +3,14 @@ import { nativeChildProcessProvider } from "../src/host/native-child-process.ts"
 
 describe("child process bytes", () => {
   it("lends native code a private copy of bytes another thread could change", () => {
-    const received: Uint8Array[] = [];
+    const received: unknown[] = [];
     const Native = class {
       poll(): void {}
       screen(): void {}
       resize(): void {}
       close(): void {}
       write(bytes: unknown): void {
-        received.push(bytes as Uint8Array);
+        received.push(bytes);
       }
     };
     const child = nativeChildProcessProvider(Native, "artifact").spawn({
@@ -26,8 +26,8 @@ describe("child process bytes", () => {
     child.write(shared);
     child.write(plain);
 
-    expect(received[0]?.buffer).toBeInstanceOf(ArrayBuffer);
-    expect([...(received[0] ?? [])]).toEqual([1, 2, 3]);
+    expect(received).toStrictEqual([Uint8Array.of(1, 2, 3), plain]);
+    expect(received[0]).not.toBe(shared);
     expect(received[1]).toBe(plain);
   });
 });

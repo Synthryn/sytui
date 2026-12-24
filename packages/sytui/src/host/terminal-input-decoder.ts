@@ -94,7 +94,11 @@ export class TerminalInputDecoder {
 
   feed(input: Uint8Array | string, options: InputFeedOptions = {}): InputFeedResult {
     const bytes = typeof input === "string" ? ENCODER.encode(input) : input;
-    const batch = this.#native.feed(ownedBytes(bytes), this.#time(options.atMs), options.routeGeneration);
+    const batch = this.#native.feed(
+      ownedBytes(bytes),
+      this.#time(options.atMs),
+      options.routeGeneration,
+    );
     return new FeedResult(
       nativeParserEvents(batch.events),
       batch.accepted,
