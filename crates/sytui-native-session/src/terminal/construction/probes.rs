@@ -521,7 +521,7 @@ impl NativeTerminal {
             self.settle_probe_before_da1(token);
         }
         if matches!(record.event, sytui_terminal::InputEvent::Resize(_)) {
-            self.reset_graphics_probes_after_resize()?;
+            self.restart_graphics_probes()?;
         } else {
             self.update_trusted_graphics();
             self.start_next_graphics_probe()?;
@@ -561,8 +561,13 @@ impl NativeTerminal {
     /// Give up probing after `error`, recording its stable message.
     pub(crate) fn disable_graphics_probes_after(&mut self, error: &BindingError) {
         // Probe and write failures name limits and terminal states only, never application content.
-        tracing::debug!(event = "sytui.terminal.probes-disabled", reason = error.message());
+        let drawn = self.renders_kitty_graphics();
         self.disable_graphics_probes();
+        if drawn {
+            self.note_graphics_lost(error.message());
+        } else {
+            tracing::warn!(event = "sytui.terminal.probes-disabled", reason = error.message());
+        }
     }
 
     pub(crate) fn disable_graphics_probes(&mut self) {
@@ -574,7 +579,8 @@ impl NativeTerminal {
         self.positioned_output_committed = None;
     }
 
-    pub(crate) fn reset_graphics_probes_after_resize(&mut self) -> BindingResult<()> {
+    pub(crate) fn restart_graphics_probes(&mut self) -> BindingResult<()> {
+        self.cancel_graphics_retry();
         self.da1_requests_before_resize = self.unanswered_da1_probes.len();
         self.trusted_graphics = None;
         self.positioned_output_committed = None;
@@ -646,13 +652,13 @@ impl NativeTerminal {
 
     /// One record each time the drawing route changes: which route the session is on and how
     /// far the startup proof got. Environment and probe outcomes only, no application content.
-    pub(super) fn log_route_change(&mut self) {
+    pub(in super::super) fn log_route_change(&mut self) {
         let evidence = |state| match state {
             CapabilityEvidence::Supported => "supported",
             CapabilityEvidence::Unsupported => "unsupported",
             CapabilityEvidence::Unknown => "unknown",
         };
-        let graphics = if self.trusted_graphics.is_some() { "kitty" } else { "cells" };
+        let graphics = if self.renders_kitty_graphics() { "kitty" } else { "cells" };
         let temp_file = self
             .kitty_static_probe
             .as_ref()

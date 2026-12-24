@@ -32,7 +32,13 @@ export function nativeTerminalObservation(
     "graphicsReuploadGeneration",
     "renderBackend",
   ];
-  const nullableKeys = ["colorDepth", "hostRoute", "hostRouteGeneration", "hostRouteEpoch"];
+  const nullableKeys = [
+    "colorDepth",
+    "hostRoute",
+    "hostRouteGeneration",
+    "hostRouteEpoch",
+    "graphicsLossReason",
+  ];
   const keys = [...requiredKeys, ...nullableKeys.filter((key) => Object.hasOwn(value, key))];
   if (!hasExactOwnDataProperties(value, keys)) {
     throw invalidArtifact("the artifact returned an invalid terminal observation", artifactPath);
@@ -42,6 +48,7 @@ export function nativeTerminalObservation(
   const { nativeSessionGeneration, nativeRouteGeneration } = value;
   const { resizeGeneration, graphicsReuploadGeneration } = value;
   const colorDepth = value.colorDepth ?? null;
+  const graphicsLossReason = value.graphicsLossReason ?? null;
   const hostRouteStamp = normalizeHostRouteStamp([hostRoute, hostRouteGeneration, hostRouteEpoch]);
   if (
     typeof route !== "string" ||
@@ -61,6 +68,7 @@ export function nativeTerminalObservation(
     !isNativeField(nativeRouteGeneration) ||
     !isCanonicalUint64(resizeGeneration) ||
     !isCanonicalUint64(graphicsReuploadGeneration) ||
+    (graphicsLossReason !== null && !isNativeField(graphicsLossReason)) ||
     (renderBackend !== "kitty" && renderBackend !== "cell")
   ) {
     throw invalidArtifact(
@@ -83,6 +91,7 @@ export function nativeTerminalObservation(
     nativeRouteGeneration,
     resizeGeneration,
     graphicsReuploadGeneration,
+    graphicsLossReason,
     renderBackend,
   });
 }

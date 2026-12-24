@@ -41,6 +41,7 @@ fn state(headless: bool) -> SessionState {
         native_route_generation: String::from("native-graphics-1"),
         resize_generation: String::from("3"),
         graphics_reupload_generation: String::from("0"),
+        graphics_loss_reason: None,
         render_backend: String::from("cell"),
     });
     state

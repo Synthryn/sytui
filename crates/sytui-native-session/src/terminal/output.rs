@@ -280,7 +280,7 @@ impl NativeTerminal {
                 || self.cursor_probe.is_some()
                 || self.kitty_probe.is_some()
                 || self.kitty_static_probe.is_some())
-                && let Err(error) = self.reset_graphics_probes_after_resize()
+                && let Err(error) = self.restart_graphics_probes()
             {
                 self.disable_graphics_probes_after(&error);
             }
@@ -308,6 +308,7 @@ impl NativeTerminal {
             return Err(BindingError::invalid_state("native mouse mode restoration is unknown"));
         }
         self.graphics_evidence_closed = true;
+        self.cancel_graphics_retry();
         self.host_route_witness = None;
         self.trusted_graphics = None;
         self.geometry_probe = None;

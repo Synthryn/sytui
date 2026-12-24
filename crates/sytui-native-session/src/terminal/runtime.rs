@@ -216,6 +216,7 @@ impl NativeTerminal {
         ));
         self.invalidate_graphics_after_runtime_failure(&frames)?;
         self.clear_runtime_kitty_frames();
+        self.give_up_graphics_for_now(error.message());
         Ok(Some(error))
     }
 
@@ -230,7 +231,8 @@ impl NativeTerminal {
             .map(|due| {
                 Duration::from_millis(due.max(self.reply_grace_until_ms).saturating_sub(now))
             });
-        [kitty, self.next_probe_deadline(), self.pending_frame_deadline()]
+        let retry = self.graphics_retry_wait_ms().map(Duration::from_millis);
+        [kitty, retry, self.next_probe_deadline(), self.pending_frame_deadline()]
             .into_iter()
             .flatten()
             .min()
@@ -240,12 +242,11 @@ impl NativeTerminal {
     /// is left, so every reply the session already holds has been matched.
     pub(crate) fn poll_runtime_kitty_replies_now(&mut self) -> BindingResult<()> {
         self.poll_overdue_probe_deadline();
+        self.retry_lost_graphics();
         if self.reply_may_be_unread() {
             return Ok(());
         }
-        if let Some(error) = self.poll_runtime_kitty_replies()? {
-            tracing::warn!(event = "sytui.terminal.graphics-dropped", reason = error.message());
-        }
+        self.poll_runtime_kitty_replies()?;
         Ok(())
     }
 
@@ -385,6 +386,7 @@ impl NativeTerminal {
         ));
         self.invalidate_graphics_after_runtime_failure(&frames)?;
         self.clear_runtime_kitty_frames();
+        self.note_graphics_lost(error.message());
         Ok(Some(error))
     }
 
@@ -418,6 +420,7 @@ impl NativeTerminal {
         // What was left to cells meanwhile follows in the deferred-upload frames. A repaint
         // would clear the screen, and with it the images the terminal already has.
         self.graphics.hold_uploads(false);
+        self.forget_graphics_loss();
     }
 
     /// Whether new uploads wait for a terminal that is behind with its answers.
@@ -536,7 +539,9 @@ impl NativeTerminal {
                 source,
                 candidate,
             }])?;
-            return Err(BindingError::invalid_state("native Kitty runtime reply budget exhausted"));
+            let error = BindingError::invalid_state("native Kitty runtime reply budget exhausted");
+            self.give_up_graphics_for_now(error.message());
+            return Err(error);
         }
         let generation = self.probe_generation();
         self.runtime_kitty_frames.push_back(RuntimeKittyFrame {

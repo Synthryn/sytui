@@ -1,0 +1,93 @@
+//! Falling back from pixels to cells: one place logs the reason, and a fall for want of an
+//! answer asks the terminal again after a pause.
+
+use super::NativeTerminal;
+
+/// Pauses before the next question. A terminal that stays silent is asked only once, since
+/// nothing gives up on it again; one that answers the question but not its uploads is asked
+/// this many times.
+const GRAPHICS_RETRY_PAUSES_MS: [u64; 3] = [2_000, 10_000, 30_000];
+/// The host accepts no longer observation field.
+const MAX_REASON_BYTES: usize = 128;
+
+#[derive(Debug, Default)]
+pub(super) struct GraphicsLoss {
+    /// Why the pixel route was given up; kept until a graphics reply shows it working again.
+    reason: Option<String>,
+    retries: usize,
+    retry_at_ms: Option<u64>,
+}
+
+impl NativeTerminal {
+    /// Record why the drawn route is now cells. Reasons name protocol operations and limits,
+    /// never application content.
+    pub(super) fn note_graphics_lost(&mut self, reason: &str) {
+        if self.graphics_loss.reason.as_deref() == Some(reason) {
+            return;
+        }
+        tracing::warn!(event = "sytui.terminal.graphics-dropped", reason);
+        self.graphics_loss.reason = Some(reason.to_owned());
+        self.log_route_change();
+    }
+
+    /// Give up on a terminal that left a graphics command unanswered, and ask it the start-up
+    /// question again later. Without the probes, a key press does not restore the route.
+    pub(super) fn give_up_graphics_for_now(&mut self, reason: &str) {
+        self.geometry_probe = None;
+        self.kitty_probe = None;
+        self.release_static_probe();
+        self.graphics_loss.retry_at_ms = GRAPHICS_RETRY_PAUSES_MS
+            .get(self.graphics_loss.retries)
+            .map(|pause| self.runtime_kitty_clock.now_ms().saturating_add(*pause));
+        self.note_graphics_lost(reason);
+    }
+
+    /// Why the session draws cells after having drawn pixels, if it does: one short printable
+    /// field, because a rejection quotes the terminal.
+    pub(super) fn graphics_loss_field(&self) -> Option<String> {
+        let reason = self.graphics_loss.reason.as_deref()?;
+        if self.renders_kitty_graphics() {
+            return None;
+        }
+        let mut field = String::new();
+        for character in reason.chars().filter(|character| !character.is_control()) {
+            if field.len() + character.len_utf8() > MAX_REASON_BYTES {
+                break;
+            }
+            field.push(character);
+        }
+        Some(field)
+    }
+
+    pub(super) fn graphics_retry_wait_ms(&self) -> Option<u64> {
+        let due = self.graphics_loss.retry_at_ms?;
+        Some(due.saturating_sub(self.runtime_kitty_clock.now_ms()))
+    }
+
+    /// Something else is probing the terminal afresh: the pending question is moot.
+    pub(super) fn cancel_graphics_retry(&mut self) {
+        self.graphics_loss.retry_at_ms = None;
+    }
+
+    pub(super) fn retry_lost_graphics(&mut self) {
+        if self.graphics_retry_wait_ms() != Some(0) {
+            return;
+        }
+        self.graphics_loss.retries += 1;
+        tracing::info!(event = "sytui.terminal.graphics-retry", attempt = self.graphics_loss.retries);
+        // A terminal that was silent answers none of the earlier requests; counting on them
+        // would hold back its size reports.
+        self.unanswered_da1_probes.clear();
+        if let Err(error) = self.restart_graphics_probes() {
+            self.disable_graphics_probes_after(&error);
+        }
+    }
+
+    /// A graphics reply arrived while pixels are drawn: the route works, so a later fall starts
+    /// its retries over.
+    pub(super) fn forget_graphics_loss(&mut self) {
+        if self.renders_kitty_graphics() {
+            self.graphics_loss = GraphicsLoss::default();
+        }
+    }
+}

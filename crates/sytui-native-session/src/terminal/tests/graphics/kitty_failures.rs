@@ -687,3 +687,38 @@ fn query_answers_from_before_a_reupload_do_not_vouch_for_the_new_images() {
     assert!(accepted.runtime_kitty_frames.is_empty());
     assert!(accepted.trusted_graphics.is_some());
 }
+
+#[test]
+fn a_terminal_given_up_on_is_asked_once_more_and_not_again_while_it_is_silent() {
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    terminal.disable_graphics_probes();
+    terminal
+        .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+        .expect("trusted test evidence");
+    track(&mut terminal, "\x1b_Ga=t,i=1;payload\x1b\\");
+    for _ in 0..2 {
+        let wait = terminal.next_runtime_kitty_reply_deadline().expect("a finite wait");
+        let now = terminal.runtime_kitty_clock.now_ms();
+        terminal.set_runtime_kitty_time_for_test(now + u64::try_from(wait.as_millis()).unwrap());
+        terminal.poll_runtime_kitty_replies_now().expect("deadline poll");
+    }
+    assert!(!terminal.renders_kitty_graphics());
+    assert!(terminal.graphics_loss_field().is_some_and(|reason| reason.contains("timed out")));
+    let _ = terminal.take_output(usize::MAX).expect("cleanup");
+
+    let pause = terminal.next_runtime_kitty_reply_deadline().expect("a new question is due");
+    let now = terminal.runtime_kitty_clock.now_ms();
+    terminal.set_runtime_kitty_time_for_test(now + u64::try_from(pause.as_millis()).unwrap());
+    terminal.poll_runtime_kitty_replies_now().expect("retry");
+    assert!(terminal.graphics_probe_in_flight(), "asked again without any input");
+
+    for _ in 0..32 {
+        let Some(wait) = terminal.next_runtime_kitty_reply_deadline() else {
+            return;
+        };
+        let now = terminal.runtime_kitty_clock.now_ms();
+        terminal.set_runtime_kitty_time_for_test(now + u64::try_from(wait.as_millis()).unwrap());
+        terminal.poll_runtime_kitty_replies_now().expect("silence");
+    }
+    panic!("a silent terminal is asked over and over");
+}

@@ -71,6 +71,8 @@ export interface NativeTerminalObservation {
   readonly graphicsReuploadGeneration: string;
   /** Renderer the native session selected from its current terminal proof. */
   readonly renderBackend: NativeRenderBackend;
+  /** Why pixels stopped being drawn; `null` while they are, and before they ever were. */
+  readonly graphicsLossReason: string | null;
 }
 
 /** `kitty` paints rich surfaces as graphics; `cell` lowers them to terminal cells. */

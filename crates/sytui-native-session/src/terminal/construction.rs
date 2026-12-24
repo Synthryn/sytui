@@ -238,6 +238,7 @@ impl NativeTerminal {
             split_footer_repaint: false,
             split_footer_background: Vec::new(),
             graphics_reupload_generation: 0,
+            graphics_loss: Default::default(),
             pending_frame: std::cell::Cell::new(PendingFrame::Unclaimed),
             pending_hid_fallbacks: std::cell::Cell::new(false),
             graphics_evidence_closed: false,
@@ -333,6 +334,7 @@ impl NativeTerminal {
             native_route_generation: generation.route().to_owned(),
             resize_generation: self.resize_generation.to_string(),
             graphics_reupload_generation: self.graphics_reupload_generation.to_string(),
+            graphics_loss_reason: self.graphics_loss_field(),
             render_backend: String::from(if self.renders_kitty_graphics() {
                 "kitty"
             } else {

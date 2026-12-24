@@ -9,6 +9,7 @@ mod construction;
 mod cursor;
 mod graphics;
 mod io;
+mod loss;
 mod output;
 mod restoration;
 mod runtime;
@@ -331,6 +332,7 @@ pub(super) struct NativeTerminal {
     /// Background SGR of the last complete footer frame's first cell; empty for the default.
     split_footer_background: Vec<u8>,
     graphics_reupload_generation: u64,
+    graphics_loss: loss::GraphicsLoss,
     /// The window in which the first frame may leave its cell fallbacks blank.
     pending_frame: std::cell::Cell<PendingFrame>,
     /// A frame of the window did leave fallbacks blank, so the host owes a repaint.

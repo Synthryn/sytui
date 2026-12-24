@@ -205,12 +205,19 @@ fn wait_for_idle_work<'a>(
     }
     drop(next_guard);
     if reply_deadline == Some(wait) {
+        let rendered_kitty = runtime.terminal.renders_kitty_graphics();
         if let Err(error) = runtime.terminal.poll_runtime_kitty_replies_now() {
             publish_worker_outcome(state, signal, notifier, WorkerOutcome::Startup { error });
             return None;
         }
         refresh_native_graphics_evidence(state, runtime);
         settle_pending_frame_after_deadline(state, runtime);
+        if runtime.terminal.renders_kitty_graphics() != rendered_kitty {
+            // Nothing else is under way to wake the host, which has to repaint as cells.
+            publish_terminal_observation(state, runtime);
+            #[expect(clippy::let_underscore_must_use, reason = "the observation stays readable")]
+            let _ = notifier.dispatch_held();
+        }
     }
     if deferred_wait == Some(wait) {
         execute_deferred_uploads(state, signal, notifier, runtime, cancel);

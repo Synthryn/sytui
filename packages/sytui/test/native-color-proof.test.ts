@@ -19,6 +19,7 @@ const observation: NativeTerminalObservation = Object.freeze({
   resizeGeneration: "0",
   graphicsReuploadGeneration: "0",
   renderBackend: "kitty",
+  graphicsLossReason: null,
 });
 
 describe("remote color proof", () => {

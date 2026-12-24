@@ -357,8 +357,9 @@ impl NativeTerminal {
                 if error.kind() == sytui_terminal::KittyFramePlanErrorKind::LimitExceeded =>
             {
                 self.release_graphics_upload();
-                self.trusted_graphics = None;
                 self.positioned_output_committed = None;
+                self.trusted_graphics = None;
+                self.give_up_graphics_for_now("native Kitty frame exceeded the output limit");
                 return self.write_graphics_cleanup_frame(
                     cell_bytes,
                     maximum_output,

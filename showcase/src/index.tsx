@@ -275,7 +275,7 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
     <>
       {props.onRendererChange === undefined ? null : (
         <RendererSwitch
-          renderer={props.renderer ?? "kitty"}
+          renderer={drawnRenderer(props)}
           change={(next) =>
             props.onRendererChange?.(next, { slug: doc?.slug ?? slug, mode, tokens })
           }
@@ -460,6 +460,13 @@ function PageBody(props: {
       notify={props.notify}
     />
   );
+}
+
+/** The route drawn, which is cells until the terminal proves graphics, whatever was asked for. */
+function drawnRenderer(props: ShowcaseProps): Renderer {
+  const drawn = props.environment?.graphics.renderer.value;
+  if (drawn === undefined) return props.renderer ?? "kitty";
+  return drawn === "kitty" ? "kitty" : "cell";
 }
 
 function RendererSwitch(props: {

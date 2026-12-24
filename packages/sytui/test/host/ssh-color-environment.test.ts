@@ -61,6 +61,7 @@ describe("colour over SSH", () => {
       resizeGeneration: "0",
       graphicsReuploadGeneration: "0",
       renderBackend: "cell",
+      graphicsLossReason: null,
     } as const;
     const session = { terminalObservation: () => observation };
     registerLoadedNativeSession(session);

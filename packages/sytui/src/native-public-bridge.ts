@@ -63,6 +63,7 @@ export const CONSERVATIVE_NATIVE_OBSERVATION: NativeTerminalObservation = Object
   resizeGeneration: "0",
   graphicsReuploadGeneration: "0",
   renderBackend: "cell",
+  graphicsLossReason: null,
 });
 
 export interface PublicNativeSessionConfiguration {
@@ -104,6 +105,20 @@ function terminalCustomizations(
 ): readonly string[] {
   if (environment === undefined) return [];
   return Object.keys(environment).filter((key) => !DESCRIPTIVE_ENVIRONMENT_KEYS.has(key));
+}
+
+const lostPixelReasons = new Set<string>();
+
+/** Under `sytui dev`, say why pixels stopped once the application has given the screen back. */
+function reportLostPixelsInDevelopment(reason: string): void {
+  if (environmentValue("SYTUI_DEV") !== "1") return;
+  if (lostPixelReasons.size === 0) {
+    process.once("exit", () => {
+      for (const lost of lostPixelReasons)
+        process.stderr.write(`sytui dev: pixels stopped, drawing cells: \\n`);
+    });
+  }
+  lostPixelReasons.add(reason);
 }
 
 /** Why an app gets no native session of its own, or `null` when it does. Option names only. */
@@ -251,6 +266,7 @@ function nativeObservation(session: NativeSessionHandle): NativeTerminalObservat
       resizeGeneration: "0",
       graphicsReuploadGeneration: "0",
       renderBackend: "cell",
+      graphicsLossReason: null,
     });
   }
   const value = observation.call(session);
@@ -730,6 +746,7 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
     const observed = session.terminalObservation?.call(session) ?? null;
     if (observed === null) return;
     const { renderBackend: backend, graphicsReuploadGeneration: reuploads } = observed;
+    if (observed.graphicsLossReason !== null) reportLostPixelsInDevelopment(observed.graphicsLossReason);
     if (backend === renderedBackend && reuploads === renderedReuploads) return;
     renderedBackend = backend;
     renderedReuploads = reuploads;
