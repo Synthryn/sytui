@@ -62,4 +62,4 @@ features are capability-gated and fall back to classic input.
 
 - No stable version line.
 - No complete macOS and Linux matrix across PTYs, multiplexers and SSH.
-- Performance budgets exist but are not a release gate.
+- Performance budgets and counts exist but are not a release gate.

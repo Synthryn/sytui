@@ -13,11 +13,20 @@ scenarios. Some of them:
 | Key press in a 10,000-row list, p50 and p95  | 33 ms and 50 ms |
 | Streaming append to 5,000 mounted lines, p95 | 16 ms frame     |
 | Cold start of a counter app to first frame   | 300 ms          |
+| CPU time of that start                       | 300 ms          |
 | Idle CPU of a counter app                    | at most 1 %     |
 | Peak memory of a counter app                 | at most 150 MB  |
 
 These are limits for a warm, unloaded development machine, not guarantees for your terminal,
 link or hardware. Over SSH, frames are paced for the slower link.
+
+What is checked where:
+
+- Counts (frames, operations, nodes, encoded bytes, renders, keys answered) do not depend on the
+  machine's speed. `pnpm run check:counts` compares them with `scripts/bench/counts.json`; the
+  medium check tier reports a difference without failing.
+- Times are judged only on the machine named in `budgets.json`, at a load average of at most 1.0.
+- Memory is judged on the highest of five starts, idle CPU on the median, on every machine.
 
 ## Keep your app fast
 
@@ -32,6 +41,7 @@ link or hardware. Over SSH, frames are paced for the slower link.
 From a checkout, after `pnpm run build`:
 
 ```sh
+pnpm run check:counts      # counts, on any machine
 pnpm run check:perf        # budgets
 pnpm run bench:pty         # PTY latency scenarios
 ```

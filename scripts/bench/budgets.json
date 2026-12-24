@@ -144,6 +144,13 @@
       "label": "cold start to first frame (packed Counter)"
     },
     {
+      "scenario": "counter",
+      "metric": "startupCpuMs",
+      "max": 300,
+      "unit": "ms",
+      "label": "CPU time of a cold start (packed Counter)"
+    },
+    {
       "scenario": "showcase-page",
       "metric": "firstFrameMs",
       "max": 600,
