@@ -1,4 +1,6 @@
-use sytui_terminal::{GeometryProbeKind, InputEvent, InputReplyKind, TerminalInputEvent};
+use sytui_terminal::{
+    GeometryProbeKind, InputEvent, InputReplyKind, ProbeGeneration, TerminalInputEvent,
+};
 
 use super::super::{NativeGraphicsRoute, NativeTerminal};
 
@@ -74,9 +76,9 @@ fn the_first_frames_hide_fallbacks_only_for_the_pending_window() {
     assert!(terminal.graphics_pending_window());
     terminal.set_runtime_kitty_time_for_test(now + 100);
     assert!(!terminal.graphics_pending_window(), "a silent terminal shows its fallbacks");
-    let before = terminal.graphics_reupload_generation();
+    let before = terminal.graphics_route().reuploads;
     assert!(terminal.settle_pending_frame(), "the host repaints once");
-    assert_eq!(terminal.graphics_reupload_generation(), before + 1);
+    assert_eq!(terminal.graphics_route().reuploads, before + 1);
     assert!(!terminal.settle_pending_frame());
     assert!(!terminal.graphics_pending_window(), "a later re-probe never hides again");
 }
@@ -258,6 +260,26 @@ fn a_negative_mode_reply_after_the_deadline_keeps_plain_frames() {
 }
 
 #[test]
+fn a_route_without_pictures_asks_for_the_mode_once_and_keeps_the_answer() {
+    let mut terminal =
+        NativeTerminal::new_probing_on_route_for_test(NativeGraphicsRoute::Multiplexer);
+    assert!(sync_in_flight(&terminal));
+    terminal.observe_probe_record(&csi_reply(&terminal, "y", "2026;2")).expect("mode reply");
+    assert!(terminal.capabilities().synchronized_output);
+    let _questions = terminal.take_output(usize::MAX).expect("questions");
+
+    let route = terminal.probe_generation();
+    let rebound = ProbeGeneration::new(route.session(), route.route()).expect("generation");
+    terminal.bind_host_route_witness(None, &rebound.next_resize().expect("resized")).expect("bind");
+    assert!(terminal.capabilities().synchronized_output);
+    terminal.restart_graphics_probes().expect("resize");
+    assert!(terminal.capabilities().synchronized_output);
+    assert!(!sync_in_flight(&terminal));
+    let asked = terminal.take_output(usize::MAX).expect("output");
+    assert!(!String::from_utf8_lossy(&asked).contains("?2026$p"));
+}
+
+#[test]
 fn a_terminal_that_does_not_know_the_mode_keeps_plain_frames() {
     let mut terminal = NativeTerminal::new_probing_for_test();
     terminal.observe_probe_record(&device_attributes(&terminal)).expect("cursor DA1");
@@ -325,11 +347,17 @@ fn replies_that_waited_in_a_busy_queue_are_judged_by_when_they_arrived() {
 }
 
 #[test]
-fn a_reply_with_no_arrival_time_is_judged_when_the_worker_reaches_it() {
+fn an_answer_read_late_by_a_busy_host_is_not_lost() {
     let mut terminal = NativeTerminal::new_probing_for_test();
-    terminal.set_runtime_kitty_time_for_test(120_000);
-    let reply = device_attributes(&terminal);
-    terminal.observe_probe_record(&reply).expect_err("the cursor probe timed out long ago");
+    terminal.set_runtime_kitty_time_for_test(30_000);
+    terminal.test_input_waiting = true;
+    // The idle poll finds the deadline long past while the answer is still unread.
+    terminal.poll_overdue_probe_deadline();
+    assert!(terminal.cursor_probe_in_flight(), "bytes wait, so the deadline is not judged yet");
+    let challenge = terminal.cursor_probe.as_ref().expect("cursor probe").challenge();
+    let report = csi_reply(&terminal, "R", &challenge.reply_payload());
+    terminal.observe_probe_record(&report).expect("the cursor report");
+    assert!(terminal.has_current_cursor_proof(), "a late read is not a silent terminal");
 }
 
 fn answer_chain_like_a_terminal_without_graphics(terminal: &mut NativeTerminal) {
@@ -343,19 +371,40 @@ fn answer_chain_like_a_terminal_without_graphics(terminal: &mut NativeTerminal) 
 }
 
 #[test]
-fn a_device_attributes_reply_settles_the_kitty_query_at_startup_and_after_a_resize() {
+fn a_device_attributes_reply_settles_the_kitty_query_and_a_resize_does_not_ask_again() {
     let mut terminal = NativeTerminal::new_probing_for_test();
-    for _ in 0..2 {
-        answer_chain_like_a_terminal_without_graphics(&mut terminal);
-        assert!(!kitty_in_flight(&terminal), "the DA1 ended the Kitty query");
-        assert!(!terminal.graphics_probe_in_flight());
-        assert!(terminal.next_probe_deadline().is_none(), "nothing left waiting on a deadline");
-        let output = terminal.take_output(1 << 20).expect("chain written");
-        let text = String::from_utf8_lossy(&output).into_owned();
-        assert!(text.contains("f=24"), "the RGB query was asked: {text:?}");
-        assert!(!text.contains("f=32"), "no RGBA query follows a DA1-only answer: {text:?}");
-        terminal.resize(100, 30).expect("resize");
-    }
+    answer_chain_like_a_terminal_without_graphics(&mut terminal);
+    assert!(!kitty_in_flight(&terminal), "the DA1 ended the Kitty query");
+    assert!(!terminal.graphics_probe_in_flight());
+    assert!(terminal.next_probe_deadline().is_none(), "nothing left waiting on a deadline");
+    let output = terminal.take_output(1 << 20).expect("chain written");
+    let text = String::from_utf8_lossy(&output).into_owned();
+    assert!(text.contains("f=24"), "the RGB query was asked: {text:?}");
+    assert!(!text.contains("f=32"), "no RGBA query follows a DA1-only answer: {text:?}");
+    let id = terminal.kitty_probe.as_ref().expect("probe").id().get();
+
+    terminal.resize(100, 30).expect("resize");
+    answer_chain_like_a_terminal_without_graphics(&mut terminal);
+    let output = terminal.take_output(1 << 20).expect("restarted chain");
+    let text = String::from_utf8_lossy(&output).into_owned();
+    assert!(!text.contains("\x1b_G"), "a settled no is kept over a resize: {text:?}");
+
+    // The OK was only slow: it still turns the no into a yes.
+    answer_with(&mut terminal, format!("\x1b_Gi={id};OK\x1b\\").as_bytes());
+    let output = terminal.take_output(1 << 20).expect("rgba query");
+    assert!(String::from_utf8_lossy(&output).contains("f=32"));
+}
+
+#[test]
+fn a_terminal_that_prints_apc_is_asked_no_graphics_question() {
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    terminal.take_output(1 << 20).expect("chain started before the flag was set");
+    terminal.prints_apc = true;
+    terminal.resize(100, 30).expect("resize");
+    answer_chain_like_a_terminal_without_graphics(&mut terminal);
+    let output = terminal.take_output(1 << 20).expect("restarted chain");
+    assert!(!String::from_utf8_lossy(&output).contains("\x1b_G"));
+    assert!(!terminal.graphics_probe_in_flight());
 }
 
 #[test]
@@ -431,4 +480,81 @@ fn size_reports_after_a_resize_count_when_the_device_attributes_end_with_an_empt
     answer_all_queries(&mut terminal, "62;52;");
     let geometry = terminal.geometry_probe.as_ref().expect("geometry probe");
     assert!(geometry.window_pixels().is_some(), "the size report was taken for an earlier one");
+}
+
+/// Feed what a terminal writes back, as records of the current session.
+fn answer_with(terminal: &mut NativeTerminal, bytes: &[u8]) {
+    let generation = terminal.probe_generation();
+    for mut record in sytui_terminal::InputParser::new().feed(bytes, 1).events {
+        record.session_generation = generation.session();
+        generation.route().clone_into(&mut record.route_generation);
+        terminal.observe_probe_record(&record).expect("reply");
+    }
+}
+
+#[test]
+fn a_suspend_repeats_the_identity_question_only_while_it_is_unanswered() {
+    for route in [NativeGraphicsRoute::Direct, NativeGraphicsRoute::TerminalLimit] {
+        for answered in [false, true] {
+            let mut terminal = NativeTerminal::new_probing_for_test();
+            terminal.graphics_route = route;
+            if answered {
+                answer_with(&mut terminal, b"\x1b[?0u\x1b[?62;22c");
+            }
+            let _written = terminal.take_output(usize::MAX).expect("output before the suspend");
+            terminal.suspend(&std::sync::atomic::AtomicBool::new(false)).expect("suspend");
+            terminal.resume().expect("resume");
+            let written = terminal.take_output(usize::MAX).expect("output after the resume");
+            let asked = written.windows(4).any(|bytes| bytes == b"\x1b[?u");
+            assert_eq!(asked, !answered, "{route:?}");
+            answer_with(&mut terminal, b"\x1b[?0u\x1b[?62;22c");
+            assert!(terminal.identity.keyboard_protocol());
+        }
+    }
+}
+
+#[test]
+fn a_terminal_that_hides_text_beside_pictures_stays_on_cells() {
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    answer_with(&mut terminal, b"\x1bP>|xterm.js(5.6.0-beta)\x1b\\");
+    assert_eq!(terminal.graphics_route, NativeGraphicsRoute::TerminalLimit);
+    assert!(!terminal.graphics_probe_in_flight());
+    assert!(!terminal.renders_kitty_graphics());
+
+    answer_with(&mut terminal, b"\x1b[?62;22c");
+    answer_with(&mut terminal, b"\x1b[1;1R\x1b[?62;22c");
+    answer_with(&mut terminal, b"\x1b[?2026;2$y\x1b[?62;22c");
+    assert!(terminal.synchronized_output_capability().is_some(), "frame marks need no pictures");
+}
+
+#[test]
+fn tmux_keeps_its_declared_pictures_after_a_suspend_with_a_question_open() {
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    terminal.disable_graphics_probes();
+    terminal.graphics_route = NativeGraphicsRoute::TmuxKitty;
+    terminal.unanswered_da1_probes.clear();
+    terminal.identity_asked = false;
+    let generation = sytui_terminal::ProbeGeneration::new(1, "r".to_owned()).expect("generation");
+    terminal.bind_host_route_witness(None, &generation).expect("bind");
+    terminal.start_real_graphics_probes().expect("start");
+    terminal.install_declared_graphics();
+    assert!(terminal.renders_kitty_graphics());
+    assert!(!terminal.unanswered_da1_probes.is_empty());
+
+    terminal.suspend(&std::sync::atomic::AtomicBool::new(false)).expect("suspend");
+    terminal.resume().expect("resume");
+    assert!(terminal.renders_kitty_graphics());
+}
+
+#[test]
+fn rex_stays_on_cells_until_pixels_are_asked_for() {
+    for (opt_in, route) in
+        [(false, NativeGraphicsRoute::TerminalLimit), (true, NativeGraphicsRoute::Direct)]
+    {
+        let mut terminal = NativeTerminal::new_probing_for_test();
+        terminal.kitty_opt_in = opt_in;
+        answer_with(&mut terminal, b"\x1bP>|rex 0.9.0\x1b\\");
+        assert_eq!(terminal.graphics_route, route);
+        assert_eq!(terminal.graphics_probe_in_flight(), opt_in);
+    }
 }

@@ -189,6 +189,7 @@ interface NativeFacadeStartContext<State> {
   readonly setLastNativeCommit: (commit: NativeCommitEvidence) => void;
   readonly onAcceptedAppliedCommit: ((commit: NativeAppliedCommit | null) => void) | undefined;
   readonly onAcceptedMotionCommit: ((commit: NativeAppliedCommit) => void) | undefined;
+  readonly onNativeWake: (() => void) | undefined;
   readonly setSessionLease: (release: () => void, session: NativeSessionHandle) => void;
   readonly hasSessionLease: () => boolean;
   readonly setNativePointerInputAdmission: (
@@ -600,6 +601,7 @@ function createNativeFacadeStartOrchestrator<State>(
     onCommitFailure: (transaction, recoveryRequired, error) =>
       failNativeCommit(context, transaction, recoveryRequired, error),
     onOutputPending: () => context.output.queueAndSettle(),
+    onNativeWake: () => context.onNativeWake?.(),
     onTerminalFailure: terminalFailure,
     onStyleDiagnostics: (diagnostics) => {
       try {

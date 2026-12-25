@@ -548,6 +548,7 @@ export function bindAssembledPublicApp<State>(
               assembled.app.styleEnvironment.noColor !== true,
           ),
         nativeVectorGraphicsEvidence.subscribe,
+        nativeVectorGraphicsEvidence.replies,
       ),
       runSignal,
       interactionLifecycle,

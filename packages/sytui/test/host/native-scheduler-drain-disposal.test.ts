@@ -68,6 +68,20 @@ describe("native slice scheduler", () => {
     expect(routed).toEqual(["1", "2"]);
   });
 
+  it("reports a native wake that queued nothing, which can be a changed route", async () => {
+    const onNativeWake = vi.fn<() => void>();
+    const { session } = stubSession({ drainEvents: () => [], pendingEvents: () => 0 });
+    const scheduler = new NativeSliceScheduler({
+      session,
+      onEvents: () => undefined,
+      onNativeWake,
+    });
+
+    await scheduler.wake();
+
+    expect(onNativeWake).toHaveBeenCalledTimes(1);
+  });
+
   it("rearms queued work after a native execution failure", async () => {
     const validEvent: NativeSemanticEvent = { kind: "commit", transaction: "2", nodeCount: 1 };
     const scheduled: Array<() => void> = [];

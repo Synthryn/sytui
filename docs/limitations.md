@@ -97,6 +97,8 @@ therefore covers a different number of cells on different terminals (a 48 px tar
 - **Platforms.** Native packages are built for macOS (arm64, x64) and Linux glibc (x64,
   arm64). The terminal test matrix is incomplete: see [Platforms](platforms.md) for the
   evidence per platform and terminal.
+- **Rex and xterm.js (VS Code).** Both answer the graphics query but hide text beside pictures, so
+  they stay on cells. In a local Rex window `SYTUI_GRAPHICS=kitty` asks for pixels.
 - **Terminal protocol.** The Kitty route needs a terminal that answers the Kitty graphics query.
   Behind tmux it is off until `SYTUI_RENDERER=kitty` or `SYTUI_GRAPHICS=kitty` says the outer
   terminal shows graphics (see [Environment variables](reference/environment.md)). Over SSH,
@@ -112,15 +114,15 @@ SyTUI enables the Kitty keyboard protocol (`CSI > 31 u`) and decodes Super (modi
 `super` modifier. A key chord spells it `super+shift+p`; `cmd` and `command` are aliases of `super`,
 and `meta` stays a separate modifier. What reaches the app depends on the terminal:
 
-| Terminal                              | Super/Cmd chords                                                                                                         |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Kitty                                 | Delivered, except chords Kitty binds itself (Cmd+C, Cmd+V, Cmd+T, Cmd+N, Cmd+W and the like on macOS).                   |
-| Ghostty                               | Delivered for chords Ghostty does not bind; Cmd chords it binds (Cmd+C, Cmd+V, Cmd+T, Cmd+N, Cmd+W) never reach the app. |
-| iTerm2, foot, Alacritty               | Speak the protocol; the terminal's own shortcuts win, so treat Super as `unbound-only`.                                  |
-| WezTerm                               | The protocol is off unless `enable_kitty_keyboard = true`; without it Super does not arrive.                             |
-| Apple Terminal, VTE, Konsole, VS Code | No Kitty keyboard protocol: Super never arrives. Bind another modifier.                                                  |
-| tmux, screen, Mosh                    | They do not relay the Kitty keyboard protocol: Super never arrives, whatever the outer terminal is.                      |
-| Linux desktops                        | The window manager often owns Super; a chord it binds never reaches the terminal.                                        |
+| Terminal                     | Super/Cmd chords                                                                                                         |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Kitty                        | Delivered, except chords Kitty binds itself (Cmd+C, Cmd+V, Cmd+T, Cmd+N, Cmd+W and the like on macOS).                   |
+| Ghostty                      | Delivered for chords Ghostty does not bind; Cmd chords it binds (Cmd+C, Cmd+V, Cmd+T, Cmd+N, Cmd+W) never reach the app. |
+| iTerm2, foot, Alacritty      | Speak the protocol; the terminal's own shortcuts win, so treat Super as `unbound-only`.                                  |
+| WezTerm                      | The protocol is off unless `enable_kitty_keyboard = true`; without it Super does not arrive.                             |
+| Apple Terminal, VTE, Konsole | No Kitty keyboard protocol: Super never arrives. Bind another modifier.                                                  |
+| tmux, screen, Mosh           | They do not relay the Kitty keyboard protocol: Super never arrives, whatever the outer terminal is.                      |
+| Linux desktops               | The window manager often owns Super; a chord it binds never reaches the terminal.                                        |
 
 `useEnvironment().superKey` reports `unbound-only`, `unavailable` or `unknown` from the same
 evidence. Pick a Super binding only as an addition to a chord every terminal delivers.

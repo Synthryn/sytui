@@ -22,18 +22,14 @@ pub(crate) fn execute_input(
     runtime: &mut WorkerRuntime,
     mut pending: PendingInput,
 ) {
-    let rendered_kitty = runtime.terminal.renders_kitty_graphics();
-    let reuploads = runtime.terminal.graphics_reupload_generation();
+    let route = runtime.terminal.graphics_route();
     if let Err(error) =
         runtime.terminal.observe_probe_record_arrived(&pending.record, pending.arrived_at_ms)
     {
         runtime.terminal.disable_graphics_probes_after(&error);
     }
     let settled = runtime.terminal.settle_pending_frame();
-    if settled
-        || runtime.terminal.renders_kitty_graphics() != rendered_kitty
-        || runtime.terminal.graphics_reupload_generation() != reuploads
-    {
+    if settled || runtime.terminal.graphics_route() != route {
         publish_terminal_observation(state, runtime);
     }
     refresh_native_graphics_evidence(state, runtime);

@@ -23,6 +23,7 @@ use crate::config::Renderer;
 use crate::{BindingError, BindingResult, NativeHostRouteWitness, NativeTerminalObservation};
 
 mod probes;
+mod route;
 
 /// DA1 request appended to cursor and geometry queries.
 const DEVICE_ATTRIBUTES_QUERY: &[u8] = b"\x1b[c";
@@ -83,6 +84,8 @@ impl NativeTerminal {
                 )?;
                 terminal.behind_tmux = super::process_behind_tmux();
                 terminal.terminal_text = terminal_text;
+                terminal.kitty_opt_in =
+                    renderer == Renderer::Kitty || crate::config::graphics_kitty_opt_in();
                 terminal.graphics = std::mem::take(&mut terminal.graphics)
                     .with_image_color_space(super::process_image_color_space())
                     // Behind tmux images already show through virtual placements.
@@ -162,6 +165,10 @@ impl NativeTerminal {
             runtime_kitty_clock,
             cancel,
         );
+        terminal.prints_apc = probes::prints_apc(
+            crate::config::terminal_program().as_deref(),
+            crate::config::term().as_deref(),
+        );
         if let Err(error) = terminal.start_real_graphics_probes() {
             terminal.disable_graphics_probes_after(&error);
         }
@@ -231,11 +238,15 @@ impl NativeTerminal {
             cursor_proof: None,
             sync_probe: None,
             sync_late: None,
-            sync_proof: None,
+            sync_answer: None,
             probe_due_ms: None,
             unanswered_da1_probes: VecDeque::new(),
             da1_requests_before_resize: 0,
             ask_again_on_resume: false,
+            identity: sytui_terminal::TerminalIdentity::default(),
+            identity_asked: false,
+            prints_apc: false,
+            kitty_opt_in: false,
             kitty_probe: None,
             kitty_static_probe: None,
             static_probe_retries: 0,
@@ -247,6 +258,7 @@ impl NativeTerminal {
             split_footer_repaint: false,
             split_footer_background: Vec::new(),
             graphics_reupload_generation: 0,
+            painted_route: None,
             graphics_loss: super::loss::GraphicsLoss::default(),
             pending_frame: std::cell::Cell::new(PendingFrame::Unclaimed),
             pending_hid_fallbacks: std::cell::Cell::new(false),
@@ -269,11 +281,18 @@ impl NativeTerminal {
     /// An injected terminal that runs the startup probe chain on a direct route.
     #[cfg(test)]
     pub(crate) fn new_probing_for_test() -> Self {
+        Self::new_probing_on_route_for_test(NativeGraphicsRoute::Direct)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn new_probing_on_route_for_test(route: NativeGraphicsRoute) -> Self {
         let mut terminal = Self::new_injected(80, 24, 4 * 1024 * 1024).expect("injected terminal");
         terminal.test_probe_session = true;
         terminal.vt_controls_allowed = true;
-        terminal.graphics_route = NativeGraphicsRoute::Direct;
+        terminal.graphics_route = route;
         terminal.start_real_graphics_probes().expect("startup probes");
+        // As if the identity question's device-attributes reply had already arrived.
+        terminal.unanswered_da1_probes.pop_front();
         terminal
     }
 
@@ -335,6 +354,11 @@ impl NativeTerminal {
             input_is_terminal,
             output_is_terminal,
             headless: self.is_headless(),
+            terminal_version: self.identity.version().map(String::from),
+            keyboard_protocol: self.identity.keyboard_protocol(),
+            device_attributes: self.identity.device_attributes().map(String::from),
+            secondary_attributes: self.identity.secondary_attributes().map(String::from),
+            graphics_attributes: self.identity.graphics_attributes().map(String::from),
             host_route: self.host_route_witness.as_ref().map(|witness| witness.route.clone()),
             host_route_generation: self
                 .host_route_witness
@@ -346,11 +370,11 @@ impl NativeTerminal {
             resize_generation: self.resize_generation.to_string(),
             graphics_reupload_generation: self.graphics_reupload_generation.to_string(),
             graphics_loss_reason: self.graphics_loss_field(),
-            render_backend: String::from(if self.renders_kitty_graphics() {
-                "kitty"
-            } else {
-                "cell"
-            }),
+            render_backend: String::from(self.graphics_route().backend()),
+            painted_backend: self.painted_route.map(|route| String::from(route.backend())),
+            painted_reupload_generation: self
+                .painted_route
+                .map(|route| route.reuploads.to_string()),
         }
     }
 

@@ -1,0 +1,130 @@
+//! The drawing route: what the startup probes have proved so far, and the evidence it rests on.
+
+use super::{
+    CapabilityEvidence, CompositionFeature, GeometryProbeKind, GraphicsEncoding, NativeTerminal,
+    TrustedGraphicsEvidence,
+};
+
+impl NativeTerminal {
+    /// Whether startup can still prove the pixel route.
+    pub(crate) fn graphics_probe_in_flight(&self) -> bool {
+        !self.renders_kitty_graphics()
+            && (self.cursor_probe_in_flight()
+                || self.geometry_probe.as_ref().is_some_and(|probe| {
+                    probe.has_pending_queries()
+                        || probe.is_active(GeometryProbeKind::CellDimensions)
+                        || probe.is_active(GeometryProbeKind::WindowPixels)
+                })
+                || self.kitty_probe.as_ref().is_some_and(|probe| {
+                    matches!(probe.status(), sytui_terminal::KittyProbeStatus::Pending)
+                        // Only the first query: a late DA1 for it must not settle the RGBA one.
+                        && !(probe.encoding() == GraphicsEncoding::RawRgb
+                            && probe.saw_device_attributes())
+                })
+                || self.kitty_static_probe.as_ref().is_some_and(|probe| !probe.is_finished()))
+    }
+
+    /// Whether the first frame may leave its cell fallbacks blank for the startup probes: only on a
+    /// local terminal, where they answer within a frame. Over SSH the answer costs a round trip,
+    /// so the fallbacks draw at once.
+    pub(crate) fn graphics_hold_allowed(&self) -> bool {
+        matches!(self.graphics_route, crate::terminal::NativeGraphicsRoute::Direct)
+    }
+
+    /// Whether the static proof's image sits on the terminal between its transmission and its
+    /// cleanup; a screen clear in that window frees it before the proof's later stages use it.
+    pub(crate) fn static_probe_image_resident(&self) -> bool {
+        self.kitty_static_probe
+            .as_ref()
+            .is_some_and(|probe| probe.image_resident() && !probe.is_finished())
+    }
+
+    pub(crate) fn update_trusted_graphics(&mut self) {
+        if !self.trusts_carried_proof() {
+            self.trusted_graphics = self.resolve_trusted_graphics();
+        }
+        // Losing graphics evidence only invalidates positioned output that graphics proved;
+        // a cursor challenge proves absolute addressing independently, and this runs on every
+        // input record, so clearing it here repainted the whole screen after every keystroke.
+        if self.trusted_graphics.is_none() && !self.has_current_cursor_proof() {
+            self.positioned_output_committed = None;
+        }
+        self.log_route_change();
+    }
+
+    /// One record each time the drawing route changes: which route the session is on and how
+    /// far the startup proof got. Environment and probe outcomes only, no application content.
+    pub(in super::super) fn log_route_change(&mut self) {
+        let evidence = |state| match state {
+            CapabilityEvidence::Supported => "supported",
+            CapabilityEvidence::Unsupported => "unsupported",
+            CapabilityEvidence::Unknown => "unknown",
+        };
+        let graphics = if self.renders_kitty_graphics() { "kitty" } else { "cells" };
+        let temp_file = self
+            .kitty_static_probe
+            .as_ref()
+            .map_or("unknown", |probe| evidence(probe.temp_file().state));
+        let frame_edit = self
+            .kitty_static_probe
+            .as_ref()
+            .map_or("unknown", |probe| evidence(probe.frame_edit().state));
+        let route = (graphics, temp_file, frame_edit);
+        if self.logged_route == Some(route) {
+            return;
+        }
+        self.logged_route = Some(route);
+        tracing::info!(
+            event = "sytui.terminal.route",
+            graphics,
+            environment = self.graphics_route.generation_name(),
+            temp_file,
+            frame_edit,
+            resize_generation = self.resize_generation
+        );
+    }
+
+    pub(super) fn resolve_trusted_graphics(&self) -> Option<TrustedGraphicsEvidence> {
+        let geometry = self.geometry_probe.as_ref()?;
+        let kitty = self.kitty_probe.as_ref()?;
+        let graphics = kitty.status().capabilities().cloned()?;
+        if !geometry.supports_compositing()
+            || !graphics.supports_media()
+            || !graphics.supports_rgba()
+        {
+            return None;
+        }
+        let mut graphics = match self.kitty_static_probe.as_ref() {
+            Some(probe) if probe.is_complete() && *probe.generation() == graphics.generation => {
+                let mut graphics = graphics.with_static_profile(probe.profile().clone());
+                let composition = probe.static_composition();
+                let _ = graphics.composition.record(
+                    CompositionFeature::StaticComposition,
+                    composition.state,
+                    composition.source,
+                    composition.confidence,
+                );
+                graphics.transfer = graphics.transfer.with_temp_file(probe.temp_file());
+                graphics.frame_edit = probe.frame_edit();
+                graphics
+            }
+            _ => graphics,
+        };
+        // Placing an image again under an id it already has moves that placement; the protocol
+        // has no separate capability for it. A terminal that shows images therefore moves a
+        // placement in one command instead of deleting it and placing it anew.
+        let media = graphics.composition.evidence(CompositionFeature::StaticMedia);
+        let _ = graphics.composition.record(
+            CompositionFeature::InteractivePlacement,
+            media.state,
+            media.source,
+            media.confidence,
+        );
+        Some(TrustedGraphicsEvidence {
+            geometry: geometry.capabilities().clone(),
+            graphics,
+            resize_generation: self.resize_generation,
+            host_route_witness: self.host_route_witness.clone(),
+        })
+    }
+}

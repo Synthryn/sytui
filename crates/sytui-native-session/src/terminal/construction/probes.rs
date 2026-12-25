@@ -3,12 +3,11 @@
 use std::sync::atomic::AtomicBool;
 
 use super::{
-    Arc, BindingError, BindingResult, CapabilityEvidence, CompositionFeature,
-    DEVICE_ATTRIBUTES_QUERY, GeometryProbe, GeometryProbeKind, GraphicsEncoding,
-    KittyFrameEnvelope, KittyGraphicsProbe, MAX_TRACKED_DA1_PROBES, NativeHostRouteWitness,
-    NativeTerminal, NativeTerminalBackend, ProbeEventSink, ProbeGeneration, ProbeStart,
-    ProbeSubmission, TerminalInputEvent, TransferRouteEvidence, TrustedGraphicsEvidence,
-    is_device_attributes,
+    Arc, BindingError, BindingResult, CapabilityEvidence, DEVICE_ATTRIBUTES_QUERY, GeometryProbe,
+    GeometryProbeKind, GraphicsEncoding, KittyFrameEnvelope, KittyGraphicsProbe,
+    MAX_TRACKED_DA1_PROBES, NativeGraphicsRoute, NativeHostRouteWitness, NativeTerminal,
+    NativeTerminalBackend, ProbeEventSink, ProbeGeneration, ProbeStart, ProbeSubmission,
+    TerminalInputEvent, TransferRouteEvidence, is_device_attributes,
 };
 
 /// How often a quiet static proof starts over before the route stays on cells.
@@ -32,7 +31,10 @@ impl NativeTerminal {
         if !self.vt_controls_allowed {
             return Ok(());
         }
+        // Every terminal is asked who it is, also the ones that stay on cells.
+        self.ask_terminal_identity()?;
         let generation = self.probe_generation();
+        self.arm_sync_probe(&generation);
         if !self.graphics_route.allows_graphics_probe() {
             // A forced cell route still has to prove cursor addressing for an unknown terminal.
             self.arm_cursor_probe(&generation);
@@ -44,9 +46,8 @@ impl NativeTerminal {
             })?;
         let route = self.graphics_route.evidence(generation.session());
         self.geometry_probe = Some(geometry);
-        self.kitty_probe = Some(Self::new_kitty_probe(route, GraphicsEncoding::RawRgb)?);
+        self.kitty_probe = self.first_graphics_question(route)?;
         self.arm_cursor_probe(&generation);
-        self.arm_sync_probe(&generation);
         self.release_static_probe();
         self.static_probe_retries = 0;
         self.start_next_graphics_probe()
@@ -75,6 +76,7 @@ impl NativeTerminal {
         self.geometry_probe = None;
         self.kitty_probe = None;
         self.clear_cursor_probe();
+        self.drop_open_sync_probe();
         self.release_static_probe();
         self.clear_runtime_kitty_frames();
         if self.graphics_evidence_closed {
@@ -103,11 +105,18 @@ impl NativeTerminal {
             || !self.graphics_route.allows_graphics_probe()
         {
             self.install_declared_graphics();
+            let cells_only = !self.graphics_route.allows_graphics_probe();
             if !self.is_headless() {
                 self.arm_cursor_probe(generation);
-                if let Err(error) = self.start_next_graphics_probe() {
-                    self.disable_graphics_probes_after(&error);
-                }
+            }
+            // Frame marks do not need pictures.
+            if cells_only {
+                self.arm_sync_probe(generation);
+            }
+            if (cells_only || !self.is_headless())
+                && let Err(error) = self.start_next_graphics_probe()
+            {
+                self.disable_graphics_probes_after(&error);
             }
             return Ok(());
         }
@@ -118,18 +127,72 @@ impl NativeTerminal {
             return Ok(());
         };
         let route = self.graphics_route.evidence(generation.session());
-        let Ok(kitty) = Self::new_kitty_probe(route, GraphicsEncoding::RawRgb) else {
+        let Ok(kitty) = self.first_graphics_question(route) else {
             self.disable_graphics_probes();
             return Ok(());
         };
         self.geometry_probe = Some(geometry);
-        self.kitty_probe = Some(kitty);
+        self.kitty_probe = kitty;
+        if let Err(error) = self.ask_terminal_identity() {
+            self.disable_graphics_probes_after(&error);
+            return Ok(());
+        }
         self.arm_cursor_probe(generation);
         self.arm_sync_probe(generation);
         if let Err(error) = self.start_next_graphics_probe() {
             self.disable_graphics_probes_after(&error);
         }
         Ok(())
+    }
+
+    /// Ask who the terminal is before any graphics question: answers come back in order, so
+    /// they are in before a proof has to choose.
+    fn ask_terminal_identity(&mut self) -> BindingResult<()> {
+        if self.identity_asked {
+            return Ok(());
+        }
+        self.identity_asked = true;
+        let graphics = self.graphics_route.allows_graphics_probe() && !self.prints_apc;
+        let mut query = self.identity.query(graphics);
+        query.extend_from_slice(DEVICE_ATTRIBUTES_QUERY);
+        let envelope = KittyFrameEnvelope::new(query);
+        let cancel = Arc::clone(&self.cancel);
+        self.write_envelope(&envelope, None, envelope.len().max(1), &cancel)?;
+        self.track_da1(None);
+        Ok(())
+    }
+
+    fn apply_terminal_identity(&mut self) -> BindingResult<()> {
+        if self.identity.keyboard_protocol() {
+            match &mut self.backend {
+                NativeTerminalBackend::Physical { session, .. } => {
+                    session.confirm_keyboard_protocol()
+                }
+                NativeTerminalBackend::Injected { session, .. } => {
+                    session.confirm_keyboard_protocol()
+                }
+            }
+            .map_err(|error| {
+                BindingError::invalid_state(format!("native keyboard setup failed: {error}"))
+            })?;
+        }
+        let cells = self.identity.draws_no_text_beside_pictures()
+            || (self.identity.is_rex() && !self.kitty_opt_in);
+        if cells && self.graphics_route.allows_graphics_probe() {
+            self.graphics_route = NativeGraphicsRoute::TerminalLimit;
+            self.disable_graphics_probes();
+        }
+        Ok(())
+    }
+
+    /// The first graphics question; none for a terminal that would print it.
+    fn first_graphics_question(
+        &self,
+        route: sytui_terminal::TransferRouteEvidence,
+    ) -> BindingResult<Option<KittyGraphicsProbe>> {
+        (!self.prints_apc)
+            .then(|| Self::new_kitty_probe(route, GraphicsEncoding::RawRgb))
+            .transpose()
     }
 
     pub(crate) fn new_kitty_probe(
@@ -211,10 +274,7 @@ impl NativeTerminal {
                     && matches!(probe.status(), sytui_terminal::KittyProbeStatus::Quiet(_)))
         });
         if switch_to_rgba {
-            let route =
-                self.kitty_probe.as_ref().map(KittyGraphicsProbe::route).ok_or_else(|| {
-                    BindingError::internal("native Kitty RGB probe disappeared before RGBA probe")
-                })?;
+            let route = self.graphics_route.evidence(current_generation.session());
             self.kitty_probe = Some(Self::new_kitty_probe(route, GraphicsEncoding::RawRgba)?);
         }
         let Some(probe) = self.kitty_probe.as_mut() else { return Ok(()) };
@@ -232,7 +292,9 @@ impl NativeTerminal {
         if let Some(probe) = self.kitty_probe.as_mut() {
             probe.probe_started(&start);
         }
-        self.write_probe_query(&start)
+        // The Windows console host answers DA1 itself before the terminal behind it has
+        // spoken, so there a DA1 ends nothing until a graphics question was answered.
+        self.write_probe_query(&start, !cfg!(windows))
     }
 
     /// After the RGBA query succeeds, prove the static operations that retained
@@ -271,6 +333,7 @@ impl NativeTerminal {
                     "native Kitty static probe setup failed: {error}"
                 ))
             })?;
+            probe = probe.with_feature_answer(self.identity.kitty_features());
             // A temporary file only works when the terminal shares this host's filesystem.
             if self.graphics_route.transfer_route() == sytui_terminal::TransferRoute::Local {
                 probe = probe.with_temp_file();
@@ -310,7 +373,7 @@ impl NativeTerminal {
                 BindingError::invalid_state(format!("native Kitty static probe failed: {error}"))
             })?;
         }
-        self.write_probe_query(&start)
+        self.write_probe_query(&start, true)
     }
 
     /// Stop the static proof early, deleting its image first when one may remain.
@@ -435,16 +498,23 @@ impl NativeTerminal {
         };
         if let Ok(event) = cancelled {
             self.apply_probe_event(&event);
+            self.note_sync_unanswered(&event);
         }
     }
 
-    pub(crate) fn write_probe_query(&mut self, start: &ProbeStart) -> BindingResult<()> {
+    /// Write a graphics query. With `da1_ends_it`, the answer to the DA1 request in its bytes
+    /// cancels the probe when no graphics reply came first.
+    pub(crate) fn write_probe_query(
+        &mut self,
+        start: &ProbeStart,
+        da1_ends_it: bool,
+    ) -> BindingResult<()> {
         let envelope = KittyFrameEnvelope::new(start.query.clone());
         let maximum_writes = envelope.len().max(1);
         let cancel = Arc::clone(&self.cancel);
         self.write_envelope(&envelope, None, maximum_writes, &cancel)?;
         if start.query.ends_with(DEVICE_ATTRIBUTES_QUERY) {
-            self.track_da1(None);
+            self.track_da1(da1_ends_it.then_some(start.token));
         }
         Ok(())
     }
@@ -492,29 +562,28 @@ impl NativeTerminal {
         }
         // A DA1 reply to a cursor or geometry query is not the Kitty query's DA1.
         let da1_for = if is_device_attributes(record) { self.take_da1() } else { None };
+        if self.identity.observe(record) {
+            self.apply_terminal_identity()?;
+            return runtime_error.map_or(Ok(()), Err);
+        }
         if self.geometry_probe.is_none()
             && self.cursor_probe.is_none()
             && self.sync_probe.is_none()
+            // A route without pictures has nothing else left to hear a late 2026 reply with.
+            && !(self.sync_late.is_some()
+                && matches!(record.event, sytui_terminal::InputEvent::Reply { .. }))
             && self.kitty_probe.is_none()
             && self.kitty_static_probe.is_none()
         {
             return runtime_error.map_or(Ok(()), Err);
         }
-        // Kitty answers the graphics query before the trailing DA1, so a DA1 with no
-        // graphics reply is a negative answer, not a slow one: the query is settled now
-        // instead of at its deadline. Only the first query is: a DA1 that arrives while
-        // the RGBA one is out may still be the first query's, answered in time.
-        let kitty_da1_for = if da1_for.is_none()
+        // The Kitty probe keeps its own DA1, which tells a "no" from a lost reply.
+        if da1_for.is_some()
             && let Some(probe) = self.kitty_probe.as_mut()
-            && probe.observe_record(record)
-            && probe.encoding() == GraphicsEncoding::RawRgb
-            && matches!(probe.status(), sytui_terminal::KittyProbeStatus::Pending)
+            && probe.token() == da1_for
         {
-            probe.token()
-        } else {
-            None
-        };
-        let da1_for = da1_for.or(kitty_da1_for);
+            let _seen = probe.observe_record(record);
+        }
         let resized = matches!(record.event, sytui_terminal::InputEvent::Resize(_));
         // A resize record moves the generation as it is polled, so the proof is read before.
         let proven = if resized { self.proven_kitty() } else { None };
@@ -609,8 +678,10 @@ impl NativeTerminal {
             self.geometry_probe = None;
             self.kitty_probe = None;
             self.release_static_probe();
+            self.install_declared_graphics();
             let generation = self.probe_generation();
             self.arm_cursor_probe(&generation);
+            self.arm_sync_probe(&generation);
             return self.start_next_graphics_probe();
         }
         let generation = self.probe_generation();
@@ -620,7 +691,16 @@ impl NativeTerminal {
             })?;
         let route = self.graphics_route.evidence(generation.session());
         self.geometry_probe = Some(geometry);
-        self.kitty_probe = Some(Self::new_kitty_probe(route, GraphicsEncoding::RawRgb)?);
+        // A terminal that already said it draws no pictures is not asked again; an OK that
+        // arrives late still turns this "no" into a yes, and a new host starts over.
+        let settled_no = self.kitty_probe.as_ref().is_some_and(|probe| {
+            probe.encoding() == GraphicsEncoding::RawRgb
+                && probe.saw_device_attributes()
+                && matches!(probe.status(), sytui_terminal::KittyProbeStatus::Quiet(_))
+        });
+        if !settled_no {
+            self.kitty_probe = self.first_graphics_question(route)?;
+        }
         self.arm_cursor_probe(&generation);
         self.arm_sync_probe(&generation);
         self.release_static_probe();
@@ -636,6 +716,7 @@ impl NativeTerminal {
             return;
         }
         self.disable_graphics_probes();
+        self.drop_open_sync_probe();
         self.ask_again_on_resume = true;
     }
 
@@ -655,131 +736,23 @@ impl NativeTerminal {
                     "native graphics probe restart failed: {error}"
                 ))
             })
-            .and_then(|_| self.restart_graphics_probes());
+            .and_then(|_| {
+                // Its device-attributes reply comes last, so without one the answers were lost too.
+                if self.identity.device_attributes().is_none() {
+                    self.identity_asked = false;
+                    self.ask_terminal_identity()?;
+                }
+                self.restart_graphics_probes()
+            });
         if let Err(error) = asked {
             self.disable_graphics_probes_after(&error);
         }
     }
+}
 
-    /// Whether startup can still prove the pixel route.
-    pub(crate) fn graphics_probe_in_flight(&self) -> bool {
-        !self.renders_kitty_graphics()
-            && (self.cursor_probe_in_flight()
-                || self.geometry_probe.as_ref().is_some_and(|probe| {
-                    probe.has_pending_queries()
-                        || probe.is_active(GeometryProbeKind::CellDimensions)
-                        || probe.is_active(GeometryProbeKind::WindowPixels)
-                })
-                || self.kitty_probe.as_ref().is_some_and(|probe| {
-                    matches!(probe.status(), sytui_terminal::KittyProbeStatus::Pending)
-                        // Only the first query: a late DA1 for it must not settle the RGBA one.
-                        && !(probe.encoding() == GraphicsEncoding::RawRgb
-                            && probe.saw_device_attributes())
-                })
-                || self.kitty_static_probe.as_ref().is_some_and(|probe| !probe.is_finished()))
-    }
-
-    /// Whether the first frame may leave its cell fallbacks blank for the startup probes: only on a
-    /// local terminal, where they answer within a frame. Over SSH the answer costs a round trip,
-    /// so the fallbacks draw at once.
-    pub(crate) fn graphics_hold_allowed(&self) -> bool {
-        matches!(self.graphics_route, crate::terminal::NativeGraphicsRoute::Direct)
-    }
-
-    /// Whether the static proof's image sits on the terminal between its transmission and its
-    /// cleanup; a screen clear in that window frees it before the proof's later stages use it.
-    pub(crate) fn static_probe_image_resident(&self) -> bool {
-        self.kitty_static_probe
-            .as_ref()
-            .is_some_and(|probe| probe.image_resident() && !probe.is_finished())
-    }
-
-    pub(crate) fn update_trusted_graphics(&mut self) {
-        if !self.trusts_carried_proof() {
-            self.trusted_graphics = self.resolve_trusted_graphics();
-        }
-        // Losing graphics evidence only invalidates positioned output that graphics proved;
-        // a cursor challenge proves absolute addressing independently, and this runs on every
-        // input record, so clearing it here repainted the whole screen after every keystroke.
-        if self.trusted_graphics.is_none() && !self.has_current_cursor_proof() {
-            self.positioned_output_committed = None;
-        }
-        self.log_route_change();
-    }
-
-    /// One record each time the drawing route changes: which route the session is on and how
-    /// far the startup proof got. Environment and probe outcomes only, no application content.
-    pub(in super::super) fn log_route_change(&mut self) {
-        let evidence = |state| match state {
-            CapabilityEvidence::Supported => "supported",
-            CapabilityEvidence::Unsupported => "unsupported",
-            CapabilityEvidence::Unknown => "unknown",
-        };
-        let graphics = if self.renders_kitty_graphics() { "kitty" } else { "cells" };
-        let temp_file = self
-            .kitty_static_probe
-            .as_ref()
-            .map_or("unknown", |probe| evidence(probe.temp_file().state));
-        let frame_edit = self
-            .kitty_static_probe
-            .as_ref()
-            .map_or("unknown", |probe| evidence(probe.frame_edit().state));
-        let route = (graphics, temp_file, frame_edit);
-        if self.logged_route == Some(route) {
-            return;
-        }
-        self.logged_route = Some(route);
-        tracing::info!(
-            event = "sytui.terminal.route",
-            graphics,
-            environment = self.graphics_route.generation_name(),
-            temp_file,
-            frame_edit,
-            resize_generation = self.resize_generation
-        );
-    }
-
-    pub(super) fn resolve_trusted_graphics(&self) -> Option<TrustedGraphicsEvidence> {
-        let geometry = self.geometry_probe.as_ref()?;
-        let kitty = self.kitty_probe.as_ref()?;
-        let graphics = kitty.status().capabilities().cloned()?;
-        if !geometry.supports_compositing()
-            || !graphics.supports_media()
-            || !graphics.supports_rgba()
-        {
-            return None;
-        }
-        let mut graphics = match self.kitty_static_probe.as_ref() {
-            Some(probe) if probe.is_complete() && *probe.generation() == graphics.generation => {
-                let mut graphics = graphics.with_static_profile(probe.profile().clone());
-                let composition = probe.static_composition();
-                let _ = graphics.composition.record(
-                    CompositionFeature::StaticComposition,
-                    composition.state,
-                    composition.source,
-                    composition.confidence,
-                );
-                graphics.transfer = graphics.transfer.with_temp_file(probe.temp_file());
-                graphics.frame_edit = probe.frame_edit();
-                graphics
-            }
-            _ => graphics,
-        };
-        // Placing an image again under an id it already has moves that placement; the protocol
-        // has no separate capability for it. A terminal that shows images therefore moves a
-        // placement in one command instead of deleting it and placing it anew.
-        let media = graphics.composition.evidence(CompositionFeature::StaticMedia);
-        let _ = graphics.composition.record(
-            CompositionFeature::InteractivePlacement,
-            media.state,
-            media.source,
-            media.confidence,
-        );
-        Some(TrustedGraphicsEvidence {
-            geometry: geometry.capabilities().clone(),
-            graphics,
-            resize_generation: self.resize_generation,
-            host_route_witness: self.host_route_witness.clone(),
-        })
-    }
+/// Apple Terminal prints APC commands as text, the graphics question included.
+/// Kitty and Ghostty draw pictures; one started from Apple Terminal can inherit `TERM_PROGRAM`.
+pub(super) fn prints_apc(terminal_program: Option<&str>, term: Option<&str>) -> bool {
+    terminal_program == Some("Apple_Terminal")
+        && !matches!(term, Some("xterm-kitty" | "xterm-ghostty"))
 }

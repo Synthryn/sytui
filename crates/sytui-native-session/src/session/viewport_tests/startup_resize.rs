@@ -43,7 +43,7 @@ impl StartupRun {
         let cursor = self.at(b"\x1b[6n");
         let window = self.at(b"\x1b[14t");
         let cell = self.at(b"\x1b[16t");
-        let graphics = self.at(b"\x1b_G");
+        let graphics = self.at(b"\x1b_Gi=");
         assert!(cursor < window && window < cell && cell < graphics, "probe order");
         self.at(COMMIT_SETTLED);
     }
@@ -94,7 +94,7 @@ fn emulate_terminal(mut master: std::fs::File, resize_to: (u16, u16)) -> Vec<u8>
         answered = queries;
         if !released
             && find_bytes(&seen, COMMIT_SETTLED).is_some()
-            && find_bytes(&seen, b"\x1b_G").is_some()
+            && find_bytes(&seen, b"\x1b_Gi=").is_some()
         {
             released = true;
             #[expect(
@@ -225,9 +225,10 @@ fn run_startup_resize_child_body(size: &str) -> Result<(), String> {
     // The host is busy rendering: the terminal's reply to the first query waits unread while it
     // sends the size, exactly as a warm start does.
     session.resize_handle(columns, rows).map_err(|error| error.message().to_owned())?;
-    // Each size the chain was armed with asked for the cursor once. The probe clock stands still
-    // in this child, so only those replies release the first commit: they are queued ahead of it.
-    let cursor_queries = if (columns, rows) == (80, 24) { 1 } else { 2 };
+    // The identity question and each size the chain was armed with got one device-attributes reply.
+    // The probe clock stands still in this child, so only those replies release the first commit:
+    // they are queued ahead of it.
+    let expected_replies = if (columns, rows) == (80, 24) { 2 } else { 3 };
     let (progress, reached) = std::sync::mpsc::channel();
     let input = Arc::clone(&session);
     std::thread::spawn(move || {
@@ -251,7 +252,7 @@ fn run_startup_resize_child_body(size: &str) -> Result<(), String> {
                         .windows(DEVICE_ATTRIBUTES_REPLY.len())
                         .filter(|window| *window == DEVICE_ATTRIBUTES_REPLY)
                         .count();
-                    if released || (!replies_queued && replies >= cursor_queries) {
+                    if released || (!replies_queued && replies >= expected_replies) {
                         replies_queued = true;
                         if progress.send(()).is_err() || released {
                             break;

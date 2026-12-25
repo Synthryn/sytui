@@ -63,6 +63,7 @@ export class NativeSliceSchedulerQueue {
       // A native wake can race the queue-count read; confirm the edge once.
       pending = this.pendingCounts();
     }
+    if (pending.commits === 0) this.#state.onNativeWake?.();
     if (pending.commits === 0 && pending.input === 0) {
       this.#state.wakePending = false;
       if (this.#state.onOutputPending !== undefined && this.#state.session.pendingOutput() > 0) {

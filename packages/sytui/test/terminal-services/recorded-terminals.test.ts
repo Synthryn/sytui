@@ -39,7 +39,7 @@ describe("recorded terminals", () => {
     ["foot-1.16.2", "foot", null, "unknown", "truecolor"],
     ["kitty-0.32.2", "kitty", null, "kitty", "truecolor"],
     ["konsole-23.08.5", "konsole", null, "unknown", "truecolor"],
-    ["mlterm-3.9.3", "unknown", null, "unknown", "truecolor"],
+    ["mlterm-3.9.3", "mlterm", null, "unknown", "truecolor"],
     ["probe-ghostty", "ghostty", null, "kitty", "truecolor"],
     ["probe-vscodium-default", "vscode", null, "unknown", "truecolor"],
     ["probe-vscodium-images", "vscode", null, "unknown", "truecolor"],
@@ -47,7 +47,7 @@ describe("recorded terminals", () => {
     ["screen-4.9.1-in-kitty", "kitty", "screen", "cell", "truecolor"],
     ["tmux-3.4-in-kitty", "kitty", "tmux", "cell", "truecolor"],
     ["xfce4-terminal-1.1.3", "vte", null, "unknown", "truecolor"],
-    ["xterm-390", "unknown", null, "unknown", "ansi16"],
+    ["xterm-390", "xterm", null, "unknown", "ansi16"],
   ])("%s", (name, terminal, multiplexer, renderer, colorDepth) => {
     const variables = recordedVariables(name);
     const detected = detectEnvironment({ environment: variables });

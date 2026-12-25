@@ -287,6 +287,7 @@ export class NativeFacadeOperations<State> {
       onNativeOutputCorrelation: runtime.onNativeOutputCorrelation,
       onAcceptedAppliedCommit: runtime.onAcceptedAppliedCommit,
       onAcceptedMotionCommit: runtime.onAcceptedMotionCommit,
+      onNativeWake: runtime.onNativeWake,
       cancelledCorrelations: runtime.cancelledNativeRootCorrelations,
       getNativeCommitAuthority: () => this.#capabilities.nativeCommitAuthority(),
       abortStaleRoot: (epoch) =>

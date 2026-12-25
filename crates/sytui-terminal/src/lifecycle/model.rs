@@ -449,6 +449,8 @@ pub struct TerminalSession<IO: TerminalIo, PLATFORM: TerminalPlatform> {
     pub(super) physical_mode_session: bool,
     pub(super) mouse_tracking: bool,
     pub(super) sgr_mouse: bool,
+    /// The terminal answered the keyboard-protocol question.
+    pub(super) keyboard_confirmed: bool,
     pub(super) focus_reporting: bool,
     pub(super) enhanced_keyboard: bool,
     pub(super) control_retry: u8,

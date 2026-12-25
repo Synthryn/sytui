@@ -111,8 +111,8 @@ test(
   async (t) => {
     const screen = start(t, `${CHILD_COMMAND} </dev/null | cat; echo SYTUI_DONE`, {
       SYTUI_TEST_RUN_NODE: "bun",
-      // A pending timer that never ends the app: only the closed input can.
-      SYTUI_TEST_RUN_DELAY: "600000",
+      // The app neither exits nor holds the process: only the closed input can end it.
+      SYTUI_TEST_RUN_STAY: "1",
     });
     await screen.until((output) => output.includes("SYTUI_DONE"));
     assert.ok(screen.output.includes("run-exit-ready"), JSON.stringify(screen.output));

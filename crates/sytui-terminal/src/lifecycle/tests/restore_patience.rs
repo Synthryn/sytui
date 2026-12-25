@@ -15,6 +15,7 @@ fn stalled_session(
     }
     let mut session =
         TerminalSession::open(io, FakeTerminalPlatform::default()).expect("fake platform opens");
+    session.confirm_keyboard_protocol().expect("nothing held to write");
     session.acquire_mouse_mode_lease().expect("mouse lease acquired");
     for _ in 0..refusals {
         session.io_mut_for_test().queue_write_result(Err(TerminalIoError::WouldBlock));
