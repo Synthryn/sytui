@@ -136,15 +136,17 @@ pub(crate) fn xterm_rgb(index: u8) -> (u8, u8, u8) {
 }
 
 /// The palette entry nearest (squared RGB distance, lowest index on a tie) to an
-/// RGB color: the 16 standard colors for `Ansi16`, all 256 for `Ansi256`.
+/// RGB color: the 16 standard colors for `Ansi16`; for `Ansi256` the entries above them, because
+/// a terminal theme replaces the first 16.
 pub(crate) fn nearest_index(color: (u8, u8, u8), depth: AnsiColorDepth) -> u8 {
-    let entries: u16 = if depth == AnsiColorDepth::Ansi16 { 16 } else { 256 };
+    let entries: std::ops::Range<u16> =
+        if depth == AnsiColorDepth::Ansi16 { 0..16 } else { 16..256 };
     let distance = |index: u8| {
         let (red, green, blue) = xterm_rgb(index);
         let channel = |left: u8, right: u8| u32::from(left.abs_diff(right)).pow(2);
         channel(red, color.0) + channel(green, color.1) + channel(blue, color.2)
     };
-    (0..entries)
+    entries
         .map(|index| u8::try_from(index).expect("palette index"))
         .min_by_key(|index| (distance(*index), *index))
         .expect("palette")
