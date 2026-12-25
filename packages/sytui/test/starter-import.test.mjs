@@ -86,12 +86,10 @@ async function assertStarterRuns(app) {
   const input = new PassThrough();
   const output = new PassThrough();
   let painted = "";
-  let handle;
   output.on("data", (chunk) => {
     painted += chunk;
-    if (painted.includes("sytui / starter")) handle.exit();
   });
-  handle = run(createElement(app.StarterApp), {
+  const handle = run(createElement(app.StarterApp), {
     tailwind: { theme: app.STARTER_THEME },
     advanced: {
       input,
@@ -106,6 +104,8 @@ async function assertStarterRuns(app) {
       },
     },
   });
+  // Without a terminal, the last frame is printed once, when the app exits.
+  handle.exit();
   await handle.waitUntilExit();
   assert.match(painted, /sytui \/ starter/u, "the starter did not paint through run()");
   // A pipe is colorless by design: the brand color is a theme token a TTY applies, so assert the token.
@@ -435,11 +435,13 @@ async function assertPackedCounter(destination, signal) {
     String.raw`import assert from "node:assert/strict";
 import { PassThrough } from "node:stream";
 import { setImmediate } from "node:timers/promises";
-import { createElement, useState } from "react";
+import { createElement, useEffect, useState } from "react";
 import { run } from "@synthryn/sytui";
 
+let committed = -1;
 function Counter() {
   const [count, setCount] = useState(0);
+  useEffect(() => { committed = count; }, [count]);
   return createElement("view", { onPress: () => setCount((value) => value + 1) },
     createElement("text", null, "count " + count));
 }
@@ -458,20 +460,22 @@ const handle = run(createElement(Counter), {
     },
   },
 });
-async function waitForText(text) {
-  while (!painted.includes(text)) await setImmediate();
+async function waitForCount(count) {
+  while (committed !== count) await setImmediate();
 }
 try {
-  await waitForText("count 0");
+  await waitForCount(0);
   input.write("\r");
-  await waitForText("count 1");
+  await waitForCount(1);
   input.write("\r");
-  await waitForText("count 2");
+  await waitForCount(2);
 } finally {
   handle.exit();
   const receipt = await handle.waitUntilExit();
   assert.equal(receipt.outcome, "closed");
-  assert.ok(receipt.framesWritten >= 3);
+  assert.ok(receipt.framesWritten > 0);
+  // Without a terminal, only the last frame is printed, when the app exits.
+  assert.equal(painted.trim(), "count 2");
 }
 `,
   );

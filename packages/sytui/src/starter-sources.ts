@@ -316,6 +316,10 @@ import { STARTER_THEME, StarterApp } from "./app.js";
 test("starter renders and exits through run() under Bun", async () => {
   const input = new PassThrough();
   const output = new PassThrough();
+  let printed = "";
+  output.on("data", (chunk) => {
+    printed += String(chunk);
+  });
   const handle = run(<StarterApp />, {
     tailwind: { theme: STARTER_THEME },
     advanced: {
@@ -331,10 +335,12 @@ test("starter renders and exits through run() under Bun", async () => {
       },
     },
   });
-  output.once("data", () => handle.exit());
+  // Without a terminal, the last frame is printed once, when the app exits.
+  handle.exit();
   const receipt = await handle.waitUntilExit();
   assert.equal(receipt.outcome, "closed");
   assert.ok(receipt.framesWritten > 0);
+  assert.ok(printed.trim().length > 0);
 });
 `;
 }

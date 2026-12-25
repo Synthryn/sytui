@@ -63,8 +63,26 @@ export function noteNativeWake(): void {
 
 const WAKE_SETTLE_MS = 100;
 
+/**
+ * Bun emits no "beforeExit" while a top-level `await` is pending and does not list what the process
+ * holds, so other pending work cannot be seen there: only the native sessions are waited for.
+ */
+function whenSessionsQuiet(idle: () => void): Timer {
+  let seen = -1;
+  const timer = startInterval(() => {
+    if (seen !== wakes) {
+      seen = wakes;
+      return;
+    }
+    timer.cancel();
+    idle();
+  }, WAKE_SETTLE_MS);
+  return timer;
+}
+
 /** Run `idle` once no work is left in the process but native sessions that stay quiet. */
 export function whenProcessIdle(idle: () => void): Timer {
+  if (process.versions["bun"] !== undefined) return whenSessionsQuiet(idle);
   draining += 1;
   for (const handle of processHolds) handle.unref();
   let seen = -1;
