@@ -93,6 +93,22 @@ fn grid_with_one_column_places_items_the_same_way() {
 }
 
 #[test]
+fn a_ch_track_is_that_many_cells_wide() {
+    for (track, end) in [("10ch", 6), ("minmax(12ch,12ch)", 8)] {
+        let styles = [
+            GRID,
+            &[
+                ("grid-template-columns", track),
+                ("justify-content", "start"),
+                ("justify-items", "end"),
+            ],
+        ]
+        .concat();
+        assert_eq!(solve(&styles, &[]).0, end, "{track}");
+    }
+}
+
+#[test]
 fn line_height_units_are_one_row() {
     let height = |value: &str| solve(&[], &[("height", value)]).3;
     assert_eq!(height("sum(0,0,0,0,0,1)"), 1, "h-lh");

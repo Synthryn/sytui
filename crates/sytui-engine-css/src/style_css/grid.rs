@@ -58,16 +58,21 @@ fn track(tok: &Tok, bound: Bound) -> Res<String> {
                 if sum.vw == 0.0
                     && sum.vh == 0.0
                     && sum.em == 0.0
-                    && sum.ch == 0.0
-                    && (sum.px == 0.0 || sum.percent == 0.0) =>
+                    && [sum.px, sum.percent, sum.ch]
+                        .iter()
+                        .filter(|part| **part != 0.0)
+                        .count()
+                        <= 1 =>
             {
-                Ok(if sum.percent == 0.0 {
-                    format!("{}px", format_number(sum.px))
-                } else {
+                Ok(if sum.percent != 0.0 {
                     format!("{}%", format_number(sum.percent))
+                } else if sum.ch != 0.0 {
+                    format!("{}ch", format_number(sum.ch))
+                } else {
+                    format!("{}px", format_number(sum.px))
                 })
             }
-            _ => unsupported("track sizes accept pure px/rem or pure percentages"),
+            _ => unsupported("track sizes accept one of px/rem, ch or a percentage, not a mix"),
         },
     }
 }

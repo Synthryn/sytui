@@ -162,6 +162,7 @@ fn grid_templates_are_canonical_and_bounded() -> TestResult {
         ("auto 10rem 25% min-content max-content", "auto 160px 25% min-content max-content"),
         ("repeat(2, 1fr 50px) minmax(100px, auto)", "repeat(2, 1fr 50px) minmax(100px, auto)"),
         ("calc(var(--spacing) * 10) 1.5fr", "40px 1.5fr"),
+        ("12ch minmax(4ch, 1fr)", "12ch minmax(4ch, 1fr)"),
         ("repeat(256, 1fr)", "repeat(256, 1fr)"),
     ];
     for (css, expected) in cases {
@@ -182,6 +183,7 @@ fn grid_templates_are_canonical_and_bounded() -> TestResult {
         ("minmax(1px)", Reason::InvalidValue),
         ("-10px", Reason::InvalidValue),
         ("calc(100% - 10px)", Reason::UnsupportedValue),
+        ("calc(4ch + 10px)", Reason::UnsupportedValue),
         ("10vw", Reason::UnsupportedValue),
         ("fit-content(10px)", Reason::UnsupportedValue),
         ("subgrid", Reason::UnsupportedValue),

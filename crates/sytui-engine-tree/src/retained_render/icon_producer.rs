@@ -27,11 +27,10 @@ pub(super) fn append(
         side,
         side,
     );
-    // Where no color is declared, the artwork takes what the terminal's own text is assumed to
-    // be, as pixel text does. Cells draw the glyph with the node's text style instead.
+    // Where no color is declared, the artwork takes the color of the terminal's own text, as
+    // pixel text does. Cells draw the glyph with the node's text style instead.
     let color = if node.resolved_foreground.is_none() {
-        let ((red, green, blue), _) = super::text::assumed_defaults(state.dark_scheme());
-        PaintColor { red, green, blue, alpha: u8::MAX, palette: None }
+        super::text::terminal_foreground(state)
     } else {
         record.style.paint().foreground()
     };

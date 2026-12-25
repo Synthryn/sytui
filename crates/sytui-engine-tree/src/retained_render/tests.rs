@@ -38,6 +38,7 @@ fn rich_style_uses_kebab_class_padding_and_inline_native_precedence() {
         &crate::LayoutPlacement::default(),
         1,
         PaintColor::default(),
+        PaintColor::terminal_default(),
         &PaintLengths::new(
             LayoutMapper::new(LayoutLimits::default()),
             crate::LayoutViewport { columns: 80, rows: 24 },
@@ -80,6 +81,7 @@ fn rich_style_retains_physical_border_widths_and_inline_precedence() {
         &crate::LayoutPlacement::default(),
         1,
         PaintColor::default(),
+        PaintColor::terminal_default(),
         &PaintLengths::new(
             LayoutMapper::new(LayoutLimits::default()),
             crate::LayoutViewport { columns: 80, rows: 24 },

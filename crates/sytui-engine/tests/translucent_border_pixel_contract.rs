@@ -229,3 +229,34 @@ fn a_top_only_border_paints_only_the_top_edge() {
     near(scene.pixel(20, 40), BACKDROP, "interior");
     assert_eq!(scene.glyph_cells, 0, "border line glyphs must not show through the stroke");
 }
+
+#[test]
+fn a_border_without_any_colour_is_drawn_in_the_reported_foreground() {
+    for radius in [None, Some("0.375rem")] {
+        for reported in [[250, 200, 10], [16, 16, 16]] {
+            let mut packets = vec![record(
+                101,
+                "border-2",
+                &[("border-style", "solid"), ("border-width", "2px")],
+            )];
+            let mut ids = vec![101];
+            if let Some(radius) = radius {
+                packets.push(record(102, "rounded-md", &[("border-radius", radius)]));
+                ids.push(102);
+            }
+            let mut engine = engine_for(
+                packets,
+                card_scene(),
+                &[(2, &ids)],
+                u32::from(COLUMNS),
+                u32::from(ROWS),
+            );
+            engine.set_default_colors(Some(reported), Some([0, 0, 0]));
+            let scene = compose(engine);
+            let middle = u32::from(ROWS) * CELL.1 / 2;
+            assert_eq!(scene.pixel(CELL.0, middle), reported, "radius {radius:?}");
+            assert_eq!(scene.pixel(CELL.0 * 3, middle), BACKDROP, "the inside stays clear");
+            assert_eq!(scene.glyph_cells, 0, "the pixel route draws no line glyphs");
+        }
+    }
+}

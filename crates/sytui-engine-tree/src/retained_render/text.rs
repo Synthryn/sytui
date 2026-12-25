@@ -97,13 +97,20 @@ struct TextPaint {
 /// the palette's white on black for a dark scheme and black on bright white
 /// for a light one. An unstated scheme is dark, as the style environment
 /// resolves it.
-/// shortcut: a themed terminal's own default colors differ from these while a
-/// transform moves the text; draw the probed colors (OSC 10/11) once a host reports them.
 pub(super) const fn assumed_defaults(dark: Option<bool>) -> ((u8, u8, u8), (u8, u8, u8)) {
     match dark {
         Some(false) => ((0, 0, 0), (255, 255, 255)),
         _ => ((229, 229, 229), (0, 0, 0)),
     }
+}
+
+/// The foreground of the terminal's own text: the one it reported, else the assumed one.
+pub(super) fn terminal_foreground(state: &EngineState) -> crate::PaintColor {
+    let [red, green, blue] = state.default_colors[0].unwrap_or_else(|| {
+        let ((red, green, blue), _) = assumed_defaults(state.dark_scheme());
+        [red, green, blue]
+    });
+    crate::PaintColor::rgb(red, green, blue)
 }
 
 fn text_paint(state: &EngineState, node: &crate::node::RetainedNode) -> TextPaint {

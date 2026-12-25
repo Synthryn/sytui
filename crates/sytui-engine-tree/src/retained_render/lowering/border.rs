@@ -72,7 +72,8 @@ pub(super) fn border_nodes(
     // Straight edge rects clipped to a rounded mask leave gaps at the corners;
     // a uniform rounded border is one ring that follows the curve. A transformed
     // box's ring moves with its surface, where edge cells could not follow.
-    if (!radii.is_zero() || transformed) && uniform && color.alpha != 0 {
+    let drawn = color.alpha != 0 || color.palette == Some(crate::PaletteColor::Default);
+    if (!radii.is_zero() || transformed) && uniform && drawn {
         let mut ring = crate::RoundedRect::new(bounds, 0, color)
             .with_radii(radii)
             .with_stroke(scale.px(widths.top))

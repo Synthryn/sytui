@@ -330,6 +330,17 @@ fn track_bound(word: &str, basis: &Basis, min_side: bool) -> Option<LayoutGridBo
             let cells = quantize(scaled / basis.metric, SpacingRounding::Up);
             LayoutGridBound::Fixed(u32::try_from(cells.max(0)).ok()?)
         }
+        // One cell on either axis, as in every other length.
+        _ if word.ends_with("ch") => {
+            let value = word.trim_end_matches("ch").parse::<f64>().ok()?;
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "a saturating non-negative cell count"
+            )]
+            let cells = value.max(0.0).ceil() as u32;
+            LayoutGridBound::Fixed(cells)
+        }
         _ if word.ends_with('%') => {
             let value = word.trim_end_matches('%').parse::<f64>().ok()?;
             #[expect(

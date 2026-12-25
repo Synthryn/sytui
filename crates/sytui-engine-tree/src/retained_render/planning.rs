@@ -269,12 +269,18 @@ fn placement_record(
     } else {
         crate::PaintColor::default()
     };
+    let undeclared_foreground = if geometry.is_some() {
+        super::text::terminal_foreground(state).with_palette(crate::PaletteColor::Default)
+    } else {
+        crate::PaintColor::terminal_default()
+    };
     let lengths = placement_lengths(context, placement);
     let style = computed_style(
         node,
         placement,
         u32::from(geometry.is_some()),
         inherited,
+        undeclared_foreground,
         &lengths,
         rich_budget,
     )?;

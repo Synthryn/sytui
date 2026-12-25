@@ -126,6 +126,7 @@ pub(super) fn computed_style(
     placement: &crate::LayoutPlacement,
     implicit_border_width: u32,
     inherited_background: PaintColor,
+    undeclared_foreground: PaintColor,
     lengths: &PaintLengths,
     rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
 ) -> Result<StyleIR, FramePipelineError> {
@@ -181,14 +182,19 @@ pub(super) fn computed_style(
         },
     )?;
     // CSS `border-color` is `currentcolor` until set: the (inherited) text color, painted once a
-    // border style is authored. A bare width keeps its inset but declares no line (and with no
-    // text color anywhere neither does a styled one: the terminal's own foreground is not a
-    // declared color).
+    // border style is authored. A bare width keeps its inset but declares no line. With no text
+    // color anywhere the line takes the terminal's own foreground, as the text does.
     let border_color = filter_paint_color(
         if node.styles.contains_key("border") {
             style_color(node, "border")?
         } else if node.styles.contains_key("border-style") {
-            foreground
+            if foreground.palette == Some(crate::PaletteColor::Default)
+                || (node.resolved_foreground.is_none() && !node.styles.contains_key("foreground"))
+            {
+                undeclared_foreground
+            } else {
+                foreground
+            }
         } else {
             PaintColor::default()
         },

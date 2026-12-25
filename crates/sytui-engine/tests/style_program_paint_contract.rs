@@ -166,6 +166,17 @@ fn dotted_and_double_borders_use_their_glyphs_and_each_side_keeps_its_own_style(
 }
 
 #[test]
+fn a_styled_border_without_any_colour_uses_the_terminal_foreground() {
+    let line = record(101, "border", &[("border-style", "solid"), ("border-width", "1px")]);
+    let mut engine = engine_for(vec![line], boxed(8, 4), &[(2, &[101])], 20, 8);
+    let frame = commit(&mut engine, 20);
+    for (row, column, glyph) in [(0, 0, "┌"), (0, 3, "─"), (2, 0, "│"), (3, 7, "┘")] {
+        assert_eq!(frame.screen().text_at(row, column), Some(glyph), "{row},{column}");
+        assert_eq!(foreground(&frame, row, column), AnsiColor::Default, "{row},{column}");
+    }
+}
+
+#[test]
 fn the_ascii_profile_tells_line_styles_apart_with_ascii_only() {
     for (style, horizontal, vertical, top, bottom) in [
         ("dashed", "-", "!", ".", "'"),
