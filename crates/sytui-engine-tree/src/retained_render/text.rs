@@ -13,7 +13,7 @@ use tiny_skia::Mask;
 
 use crate::RasterCanvas;
 use crate::frame_pipeline::{CellSidecar, TextFrameCache, build_cell_sidecar, text_frame_for_node};
-use crate::layout_mapping::{display_size, glyph_scale, proportional_request};
+use crate::layout_mapping::{display_size, glyph_scale, paint_policy, proportional_request};
 use crate::retained_render::transform::inherited_scale;
 use crate::{
     AnsiColor, AnsiStyle, AnsiStyleTable, EngineError, EngineState, FontFamily, FontRequest,
@@ -392,16 +392,20 @@ impl<'a> TextRaster<'a> {
                 .is_some_and(|(node, _)| moved || !text_paint(self.state, node).approximate)
     }
 
-    /// What the pixels of this anchor's text depend on besides its source: its paint, the cells,
-    /// the scale, and where in its box a run of a longer line starts its glyphs.
+    /// What the pixels of this anchor's text depend on besides its source: its paint, type size,
+    /// alignment and flow policy, the cells, the scale, and where in its box a run of a longer line
+    /// starts its glyphs.
     pub(super) fn fingerprint(&self, anchor: &NativeTextAnchor) -> String {
         if !self.can_draw(anchor) {
             return String::new();
         }
         self.resolve(anchor).map_or_else(String::new, |(node, placement)| {
             format!(
-                "{:?}{:?}{:?}{:?}",
+                "{:?}{:?}{:?}{:?}{:?}{:?}{:?}",
                 text_paint(self.state, node),
+                glyph_scale(&node.styles),
+                align_share(node),
+                paint_policy(node),
                 self.cell,
                 inherited_scale(self.state, node),
                 placement.text_lead
