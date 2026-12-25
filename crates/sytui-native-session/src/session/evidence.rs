@@ -558,6 +558,7 @@ impl NativeSession {
                 function
                     .build_threadsafe_function::<()>()
                     .callee_handled::<true>()
+                    .weak::<true>()
                     .build_callback(|_| Ok(()))
             })
             .transpose()?

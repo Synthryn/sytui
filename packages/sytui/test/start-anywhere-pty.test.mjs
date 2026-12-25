@@ -92,6 +92,17 @@ test(
   },
 );
 
+for (const work of ["socket", "pbkdf2"]) {
+  test(`a redirected run waits for its ${work} work and prints the result`, { skip }, async (t) => {
+    const screen = start(t, `${CHILD_COMMAND} </dev/null | cat; echo SYTUI_DONE`, {
+      SYTUI_TEST_RUN_WORK: work,
+    });
+    await screen.until((output) => output.includes("SYTUI_DONE"));
+    assert.ok(screen.output.includes("work-done"), JSON.stringify(screen.output));
+    assert.ok(screen.output.includes("SYTUI_RUN_EXIT:closed"), JSON.stringify(screen.output));
+  });
+}
+
 test("a frame that cannot be written rejects the run", { skip }, async (t) => {
   const screen = start(t, `{ ${CHILD_COMMAND} </dev/null; echo SYTUI_STATUS:$?: >&2; } | true`);
   await screen.until((output) => /SYTUI_STATUS:\d+:/u.test(output));

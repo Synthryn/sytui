@@ -1,5 +1,5 @@
 import { holdStderr, releaseStderr } from "./held-output.ts";
-import { startInterval, type Timer } from "../runtime/timers.ts";
+import { type Timer, whenProcessIdle } from "../runtime/timers.ts";
 import type {
   NodeTerminalHandleCloseResult,
   NodeTerminalHandleOpenResult,
@@ -53,25 +53,6 @@ export interface StdioLifecycleOptions {
   readonly surfaceId: string;
 }
 
-const IDLE_CHECK_MS = 50;
-
-// The native wake handle keeps Node alive, so "beforeExit" never comes: look at what the process
-// holds. Pipe and terminal handles are the standard streams, which never finish by themselves.
-function endWhenIdle(end: () => void): Timer {
-  let quiet = 0;
-  return startInterval(
-    () => {
-      const busy = process
-        .getActiveResourcesInfo()
-        .some((resource) => resource !== "PipeWrap" && resource !== "TTYWrap");
-      quiet = busy ? 0 : quiet + 1;
-      if (quiet === 2) end();
-    },
-    IDLE_CHECK_MS,
-    { unref: true },
-  );
-}
-
 /** Owns stream listeners, terminal mode transitions, and close restoration. */
 export class StdioLifecycle {
   readonly #input: StdioInputStream;
@@ -116,7 +97,7 @@ export class StdioLifecycle {
     // app working, and the run ends once nothing is left that could change the screen.
     if (this.#inputIsTTY) this.#framing.enqueue({ outcome: "eof" }, this.#state);
     else
-      this.#idleEnd ??= endWhenIdle(() => this.#framing.enqueue({ outcome: "eof" }, this.#state));
+      this.#idleEnd ??= whenProcessIdle(() => this.#framing.enqueue({ outcome: "eof" }, this.#state));
   };
 
   readonly #onError = (): void => {
