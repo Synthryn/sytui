@@ -223,6 +223,8 @@ async function startChild(t, mode, columns) {
       SYTUI_TEST_MOUSE_MODE: mode,
       SYTUI_TEST_MOUSE_NODE: process.execPath,
       SYTUI_TEST_MOUSE_CHILD: CHILD,
+      // A stopped terminal only pauses the app; the bounded error needs a deadline.
+      ...(mode === "stalled" ? { SYTUI_WRITE_RETRY_MS: "1000" } : {}),
     },
     name: "xterm-256color",
   });
