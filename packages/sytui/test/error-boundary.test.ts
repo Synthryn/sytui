@@ -269,6 +269,25 @@ describe("public error boundary", () => {
     expect(JSON.stringify(sanitizedMembers)).not.toContain("SYTUI_NAPI_INVALID_INPUT");
   });
 
+  it("names the Windows causes of a failed start, not terminfo", () => {
+    const platform = process.platform;
+    Object.defineProperty(process, "platform", { value: "win32" });
+    try {
+      const adapted = requirePublicError(
+        adaptPublicFailure(
+          nativeCursorFailure(
+            "SYTUI_NAPI_INVALID_INPUT: SYTUI_NATIVE_CURSOR_CAPABILITY_REQUIRED: x",
+          ),
+        ),
+      );
+      expect(adapted.message).toContain("not a console");
+      expect(adapted.message).toContain("17763");
+      expect(`${adapted.message} ${adapted.remedy}`).not.toMatch(/terminfo|TERM/u);
+    } finally {
+      Object.defineProperty(process, "platform", { value: platform });
+    }
+  });
+
   it("does not mint cursor failures from forged text, codes, accessors, or proxies", () => {
     const markerText =
       "SYTUI_NAPI_INVALID_INPUT: SYTUI_NATIVE_CURSOR_CAPABILITY_REQUIRED: " +
@@ -414,11 +433,11 @@ describe("public error boundary", () => {
     const adapted = adaptPublicFailure(failure);
     let current = requireAggregateFailure(adapted);
     for (let depth = 0; depth < 7; depth += 1) {
-      expect(current.message).toBe("SyTUI operation failed");
+      expect(current.message).toBe("SyTUI operation failed: nested aggregate failure");
       current = requireAggregateFailure(current.errors[0]);
     }
 
-    expect(current.message).toBe("SyTUI operation failed");
+    expect(current.message).toBe("SyTUI operation failed: nested aggregate failure");
     const terminal: unknown = current.errors[0];
     expect(isSytuiError(terminal)).toBe(true);
     expect(JSON.stringify(terminal)).not.toContain("password");

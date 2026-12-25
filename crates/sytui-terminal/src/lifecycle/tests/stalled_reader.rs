@@ -56,6 +56,7 @@ fn a_mouse_lease_waits_out_a_reader_that_stalled_and_is_delivered() -> std::io::
     let worker = std::thread::spawn(move || {
         let mut session = TerminalSession::open(SocketIo(writer), FakeTerminalPlatform::default())
             .expect("fake platform opens");
+        session.confirm_keyboard_protocol().expect("nothing held to write");
         outcome_tx.send(session.acquire_mouse_mode_lease()).expect("the test is listening");
         // Returned, not dropped here: dropping restores the modes, which would write more bytes.
         session

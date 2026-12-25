@@ -104,6 +104,22 @@ impl LayoutMapper {
         self.cells(value, key, low.context, axis, low.containing_available)
     }
 
+    /// The `calc()` of a size the solver has to finish.
+    pub(super) fn calc_on(
+        value: &PropertyValue,
+        context: &StyleResolutionContext,
+        axis: StyleUnitAxis,
+        available: KnownAxes,
+    ) -> Option<crate::LayoutCalcLength> {
+        let PropertyValue::Text(value) = value else { return None };
+        let value = value.as_str();
+        if !lowered::is_lowered(value) {
+            return None;
+        }
+        let basis = lowered::Basis::new(context, axis, available);
+        lowered::calc(&lowered::parse(value)?, &basis)
+    }
+
     fn bound_on(
         &self,
         value: &PropertyValue,
@@ -188,7 +204,11 @@ impl LayoutMapper {
     ) -> Result<bool, LayoutMappingError> {
         use StyleUnitAxis::{Height, Width};
         match key {
-            STYLE_HEIGHT => node.height = self.length_on(value, key, low, Height)?,
+            STYLE_HEIGHT => {
+                node.height = self.length_on(value, key, low, Height)?;
+                node.calc.height =
+                    Self::calc_on(value, low.context, Height, low.containing_available);
+            }
             STYLE_MIN_HEIGHT | "min-height" => {
                 (node.min_height, node.percent_bounds.min_height) =
                     self.bound_on(value, key, low, Height)?;
@@ -273,6 +293,8 @@ impl LayoutMapper {
                             if matches!(text.as_str(), "fit-content" | "max-content" | "min-content")
                     );
                 node.width = self.length_on(value, key, low, Width)?;
+                node.calc.width =
+                    Self::calc_on(value, low.context, Width, low.containing_available);
             }
             STYLE_MARGIN | "margin-top" | "margin-right" | "margin-bottom" | "margin-left" => {
                 let (axis, sides): (_, &[usize]) = match key {

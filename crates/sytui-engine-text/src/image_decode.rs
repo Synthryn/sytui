@@ -251,8 +251,10 @@ fn decode_jpeg(
     limits: ImageDecodeLimits,
 ) -> Result<(u32, u32, Vec<u8>), ImageDecodeError> {
     let options = DecoderOptions::default()
-        .set_max_width(ImageDecodeLimits::HARD.max_width as usize)
-        .set_max_height(ImageDecodeLimits::HARD.max_height as usize)
+        // A JPEG's largest size: `pixel_bytes` below applies the limits and names them, where the
+        // decoder's own refusal would read as corrupt data.
+        .set_max_width(usize::from(u16::MAX))
+        .set_max_height(usize::from(u16::MAX))
         .set_strict_mode(true)
         .jpeg_set_max_scans(100)
         .jpeg_set_out_colorspace(ColorSpace::RGBA);

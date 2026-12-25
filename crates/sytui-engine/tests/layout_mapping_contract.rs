@@ -418,6 +418,34 @@ fn an_auto_parent_gives_minmax_the_width_it_fills() {
 }
 
 #[test]
+fn fixed_sizes_at_the_top_of_the_page_overflow_the_screen() {
+    let root = handle(1);
+    let child = handle(2);
+    let nested = handle(3);
+    let mut engine = Engine::new();
+    let fixed_height = |handle| Mutation::SetStyle {
+        handle,
+        name: text("height"),
+        value: PropertyValue::Integer(12),
+    };
+    engine
+        .apply_batch(&batch(vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateView { handle: child, parent: root },
+            Mutation::CreateView { handle: nested, parent: child },
+            fixed_height(child),
+            fixed_height(nested),
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ]))
+        .expect("page styles apply");
+    let request =
+        engine.layout_request(LayoutViewport { columns: 20, rows: 6 }).expect("page resolves");
+    let on_the_page = &request.root.children[0].children[0];
+    assert_eq!(on_the_page.flex_shrink, 0);
+    assert_ne!(on_the_page.children[0].flex_shrink, 0);
+}
+
+#[test]
 fn unresolved_flex_parent_does_not_use_parent_fallback_for_contextual_descendant() {
     let root = handle(1);
     let first = handle(2);

@@ -1,3 +1,4 @@
+import { terminalReplies } from "../capabilities.ts";
 import { processEnvironment, type Environment } from "../env/env.ts";
 import type {
   SytuiCapabilityInspection,
@@ -6,6 +7,7 @@ import type {
   SytuiGraphicsRoute,
   SytuiMultiplexer,
   SytuiTerminalName,
+  SytuiTerminalReplies,
 } from "../react/index.ts";
 
 export interface DetectEnvironmentOptions {
@@ -13,6 +15,8 @@ export interface DetectEnvironmentOptions {
   readonly environment?: Environment;
   /** Probe evidence of the running app; without it every field comes from variables alone. */
   readonly capabilities?: Pick<SytuiCapabilityInspection, "get">;
+  /** The terminal's own answers; they outrank what the variables suggest. */
+  readonly replies?: SytuiTerminalReplies | null;
 }
 
 function firstSet(environment: Environment, names: readonly string[]): string | undefined {
@@ -47,8 +51,11 @@ const TERM_PROGRAMS: Readonly<Record<string, SytuiTerminalName>> = {
   ghostty: "ghostty",
   "iterm.app": "iterm",
   rex: "rex",
+  rio: "rio",
   vscode: "vscode",
+  warpterminal: "warp",
   wezterm: "wezterm",
+  zed: "zed",
 };
 
 const TERMINAL_MARKERS: readonly (readonly [SytuiTerminalName, readonly string[]])[] = [
@@ -61,7 +68,44 @@ const TERMINAL_MARKERS: readonly (readonly [SytuiTerminalName, readonly string[]
   ["konsole", ["KONSOLE_VERSION"]],
   ["vte", ["VTE_VERSION"]],
   ["rex", ["REX_BLOCK", "REX_SESSION", "REX_SERVER"]],
+  // Last: terminals started from these two inherit their variables.
+  ["mlterm", ["MLTERM"]],
+  ["xterm", ["XTERM_VERSION"]],
 ];
+
+/** Prefixes of the version reply, lowercased. */
+const VERSION_NAMES: readonly (readonly [string, SytuiTerminalName])[] = [
+  ["kitty(", "kitty"],
+  ["ghostty", "ghostty"],
+  ["wezterm", "wezterm"],
+  ["iterm2", "iterm"],
+  ["foot(", "foot"],
+  ["konsole", "konsole"],
+  ["vte(", "vte"],
+  ["xterm(", "xterm"],
+  ["mlterm", "mlterm"],
+  ["warp", "warp"],
+  ["rio ", "rio"],
+  ["rex", "rex"],
+];
+
+/** The variables that identify a terminal, reported as they are. */
+const REPORTED_VARIABLES = [
+  "TERM",
+  "TERM_PROGRAM",
+  "TERM_PROGRAM_VERSION",
+  "LC_TERMINAL",
+  "LC_TERMINAL_VERSION",
+  "COLORTERM",
+  "KONSOLE_VERSION",
+  "VTE_VERSION",
+  "XTERM_VERSION",
+] as const;
+
+function terminalFromVersion(version: string): SytuiTerminalName | undefined {
+  const lower = version.toLowerCase();
+  return VERSION_NAMES.find(([prefix]) => lower.startsWith(prefix))?.[1];
+}
 
 function terminalFromTerm(term: string): SytuiTerminalName | undefined {
   if (term === "xterm-kitty") return "kitty";
@@ -119,13 +163,7 @@ const KITTY_KEYBOARD: readonly SytuiTerminalName[] = [
   "kitty",
   "rex",
 ];
-const LEGACY_KEYBOARD: readonly SytuiTerminalName[] = [
-  "apple",
-  "konsole",
-  "vscode",
-  "vte",
-  "windows-terminal",
-];
+const LEGACY_KEYBOARD: readonly SytuiTerminalName[] = ["apple", "konsole", "vte", "xterm"];
 const OSC52: readonly SytuiTerminalName[] = [
   "alacritty",
   "foot",
@@ -249,6 +287,11 @@ const NOTIFICATION_ROUTES: Readonly<
   apple: ["none", "apple has no notification sequence"],
   vscode: ["none", "vscode has no notification sequence"],
   "windows-terminal": ["none", "windows-terminal has no notification sequence"],
+  mlterm: ["osc777", "fallback: terminals that do not read it ignore it"],
+  rio: ["osc777", "fallback: terminals that do not read it ignore it"],
+  warp: ["osc777", "fallback: terminals that do not read it ignore it"],
+  xterm: ["osc777", "fallback: terminals that do not read it ignore it"],
+  zed: ["osc777", "fallback: terminals that do not read it ignore it"],
   alacritty: ["osc777", "fallback: terminals that do not read it ignore it"],
   konsole: ["osc777", "fallback: terminals that do not read it ignore it"],
   vte: ["osc777", "fallback: terminals that do not read it ignore it"],
@@ -285,7 +328,14 @@ export function detectEnvironment(options: DetectEnvironmentOptions = {}): Sytui
       : declared(true, moshVariable);
   const multiplexer = detectMultiplexer(environment);
   const carried = ssh.value || multiplexer.value === "tmux" || multiplexer.value === "screen";
-  const terminal = detectTerminal(environment, carried);
+  const replies =
+    options.replies ?? (capabilities === undefined ? null : terminalReplies(capabilities));
+  const answered =
+    replies === null || replies.version === null ? undefined : terminalFromVersion(replies.version);
+  const terminal =
+    answered === undefined
+      ? detectTerminal(environment, carried)
+      : observed(answered, "version reply");
   return Object.freeze({
     ssh,
     mosh,
@@ -299,9 +349,25 @@ export function detectEnvironment(options: DetectEnvironmentOptions = {}): Sytui
       ssh.value,
       capabilities,
     ),
-    ...detectKeyboard(terminal.value, multiplexer.value, mosh.value),
+    ...(replies?.keyboardProtocol
+      ? {
+          keyboardProtocol: observed("kitty" as const, "keyboard reply"),
+          superKey: observed("unbound-only" as const, "keyboard reply"),
+        }
+      : detectKeyboard(terminal.value, multiplexer.value, mosh.value)),
     clipboard: detectClipboard(terminal.value, mosh.value, capabilities),
     notifications: detectNotifications(terminal.value, mosh.value),
+    evidence: Object.freeze({
+      variables: Object.freeze(
+        Object.fromEntries(
+          REPORTED_VARIABLES.flatMap((name) => {
+            const value = environment[name];
+            return value === undefined || value === "" ? [] : [[name, value]];
+          }),
+        ),
+      ),
+      replies,
+    }),
   });
 }
 

@@ -541,6 +541,21 @@ impl KittyGraphicsProbe {
                     self.route,
                 ));
             }
+            // A "no" from the DA1 or a deadline yields to an OK that arrives after all.
+            ProbeEvent::Late { generation, payload, .. }
+                if matches!(self.status, KittyProbeStatus::Quiet(_))
+                    && matches!(
+                        parse_payload(self.id, payload),
+                        Ok(KittyProbeReply::Success { .. })
+                    ) =>
+            {
+                self.status =
+                    KittyProbeStatus::Supported(KittyProbeCapabilities::supported_for_encoding(
+                        generation.clone(),
+                        self.route,
+                        self.encoding,
+                    ));
+            }
             _ => {}
         }
     }

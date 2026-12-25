@@ -534,6 +534,40 @@ fn committed_graphics_scroll_uses_translated_origin_once_and_retires_exactly() {
 }
 
 #[test]
+fn a_frame_without_images_keeps_a_closed_overlay_for_reopening() {
+    let holds = |bytes: &[u8], needle: &[u8]| bytes.windows(needle.len()).any(|w| w == needle);
+    let mut terminal =
+        NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+    terminal
+        .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+        .expect("trusted test evidence");
+    terminal.graphics =
+        std::mem::take(&mut terminal.graphics).with_virtual_placements_on_upload(true);
+    let open = committed_graphics_fixture(0);
+    let mut write = |graphics: &sytui_engine::GraphicsFramePlan| {
+        terminal
+            .write_committed_graphics_frame(b"cells", Some(graphics), 8, &AtomicBool::new(false))
+            .expect("graphics frame");
+        let output = terminal.take_output(usize::MAX).expect("output");
+        if holds(&output, b"a=t,") {
+            terminal.observe_probe_record(&kitty_reply(7, "kitty", "Gi=1", "OK")).expect("answer");
+        }
+        output
+    };
+    assert!(holds(&write(&open), b"a=t,"), "the first opening uploads");
+
+    let empty = empty_graphics_fixture(5);
+    assert!(empty.is_noop() && empty.resources().is_empty());
+    let closed = write(&empty);
+    assert!(holds(&closed, b"a=d"), "closing removes the placement");
+    assert!(!holds(&closed, b"d=I"), "closing keeps the pixels");
+
+    let reopened = write(&open);
+    assert!(holds(&reopened, b"a=p,"), "reopening places the image");
+    assert!(!holds(&reopened, b"a=t,"), "reopening does not upload it again");
+}
+
+#[test]
 fn one_commit_lowers_its_graphics_once_and_the_write_releases_the_plan() {
     let mut terminal =
         NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");

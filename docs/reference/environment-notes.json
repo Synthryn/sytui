@@ -15,6 +15,11 @@
       "default": "`auto`",
       "effect": "`cell` forces the cell renderer; `kitty` opts in to Kitty graphics behind tmux. The app configuration passes its own choice to its session."
     },
+    "SYTUI_TEXT": {
+      "values": "`pixel`, `terminal`",
+      "default": "`pixel`",
+      "effect": "`terminal` draws all text with the terminal's font, also over Kitty graphics, which sends far fewer bytes over a slow link."
+    },
     "SYTUI_LOCALE": {
       "values": "BCP 47 tag",
       "default": "derived from `LC_ALL`, `LC_MESSAGES`, `LANG`",
@@ -90,6 +95,11 @@
       "default": "unset",
       "effect": "Fallback for the default log directory."
     },
+    "LOCALAPPDATA": {
+      "values": "path",
+      "default": "set by Windows",
+      "effect": "Windows only: base directory of the default log file."
+    },
     "SSH_TTY": {
       "values": "path",
       "default": "unset",
@@ -99,6 +109,11 @@
       "values": "non-empty",
       "default": "unset",
       "effect": "Marks a tmux session; Kitty graphics there need `SYTUI_RENDERER=kitty` or `SYTUI_GRAPHICS=kitty`."
+    },
+    "TMUX_PANE": {
+      "values": "tmux pane id, such as `%3`",
+      "default": "unset",
+      "effect": "Set by tmux. With Kitty graphics declared behind tmux, names the pane whose clients are checked for image support; unset, tmux picks its current pane."
     },
     "STY": {
       "values": "non-empty",
@@ -240,10 +255,6 @@
     "SYTUI_ADAPTER_INPUT_INVALID": {
       "cause": "An adapter call received a malformed or oversized input object.",
       "fix": "Pass a complete, bounded input of the documented shape."
-    },
-    "SYTUI_APP_ACTION_HANDLER_MISSING": {
-      "cause": "A key binding fired a command that has no handler registered.",
-      "fix": "Register the command in `actions`, or set `actionPolicy` to \"allow-unmanaged\"."
     },
     "SYTUI_APP_ARTIFACT_FAILURE": {
       "cause": "The host rejected the interaction artifacts of a render: they were missing after an earlier complete publication, their scene revision or session generation did not match the frame or app, or they failed validation.",
@@ -452,26 +463,6 @@
     "SYTUI_EVENT_UNKNOWN_EVENT": {
       "cause": "The buffer holds an event kind this package does not know.",
       "fix": "Install matching package and native addon versions."
-    },
-    "SYTUI_EXTENSION_API_RANGE_INVALID": {
-      "cause": "An extension declares an API version range that cannot be parsed.",
-      "fix": "Declare a valid semver range for the SyTUI extension API."
-    },
-    "SYTUI_EXTENSION_API_RANGE_MISSING": {
-      "cause": "An extension does not declare which API versions it supports.",
-      "fix": "Add the supported API range to the extension manifest."
-    },
-    "SYTUI_EXTENSION_API_UNSUPPORTED": {
-      "cause": "The extension's API range does not include this SyTUI version.",
-      "fix": "Update the extension or SyTUI so the ranges overlap."
-    },
-    "SYTUI_EXTENSION_CAPABILITY_DENIED": {
-      "cause": "The extension uses a capability it was not granted.",
-      "fix": "Grant the capability in the host configuration or remove the use."
-    },
-    "SYTUI_EXTENSION_TERMINAL_AUTHORITY_DENIED": {
-      "cause": "The extension tried to control the terminal directly.",
-      "fix": "Use the public component API; extensions never write terminal output."
     },
     "SYTUI_GRAPH_CYCLE": {
       "cause": "A dependency graph (extensions, themes or bundles) contains a cycle.",
@@ -841,129 +832,17 @@
       "cause": "The session could not write output: the output stream failed, or the output is missing ids or has the wrong payload type.",
       "fix": "Check that the stream is writable and the output has the declared fields."
     },
-    "SYTUI_SSH_CALLBACK_FAILURE": {
-      "cause": "A caller-supplied callback of the SSH session threw.",
-      "fix": "Repair the callback before opening another remote session."
-    },
-    "SYTUI_SSH_CAPABILITIES_IN_USE": {
-      "cause": "The capability ledger already belongs to another remote session.",
-      "fix": "Create one capability ledger per remote session."
-    },
-    "SYTUI_SSH_CLOSED": {
-      "cause": "The SSH session was used after disconnect or close.",
-      "fix": "Create a fresh session."
-    },
-    "SYTUI_SSH_ENVIRONMENT_INVALID": {
-      "cause": "The forwarded terminal environment has a name not allowed or a value out of bounds.",
-      "fix": "Forward only allowlisted names with bounded values."
-    },
-    "SYTUI_SSH_INVALID_ROUTE": {
-      "cause": "The SSH session was given a route that is not valid.",
-      "fix": "Provide a route from the authenticated caller."
-    },
-    "SYTUI_SSH_INVALID_STATE": {
-      "cause": "The SSH session got incompatible options (`modes` with `modeController`), a viewport that is not positive, a listener that is not a function, or a call its lifecycle state does not allow.",
-      "fix": "Read the message and correct the option or call order."
-    },
-    "SYTUI_SSH_INVALID_STREAM": {
-      "cause": "The stream given to the SSH session is not a usable duplex stream.",
-      "fix": "Provide the channel's duplex stream."
-    },
-    "SYTUI_SSH_MODES_IN_USE": {
-      "cause": "The modes object already belongs to another remote session.",
-      "fix": "Create modes per remote session."
-    },
-    "SYTUI_SSH_PARSER_IN_USE": {
-      "cause": "The input parser already belongs to another remote session.",
-      "fix": "Create a parser per remote session."
-    },
-    "SYTUI_SSH_PAYLOAD_LIMIT": {
-      "cause": "An SSH payload is larger than the limit.",
-      "fix": "Send smaller payloads."
-    },
-    "SYTUI_SSH_RESIZE_UNAVAILABLE": {
-      "cause": "The session cannot resize because the channel exposes no resize.",
-      "fix": "Use a channel with window-change support."
-    },
-    "SYTUI_SSH_ROUTE_STALE": {
-      "cause": "Output was for an earlier route of the SSH session.",
-      "fix": "Render again for the current route."
-    },
-    "SYTUI_SSH_SERVER_CHANNEL_IN_USE": {
-      "cause": "The channel is already admitted to the SSH session server.",
-      "fix": "Close the existing session or use a fresh channel identity."
-    },
-    "SYTUI_SSH_SERVER_CLOSED": {
-      "cause": "The SSH session server adapter was used after close.",
-      "fix": "Create a fresh adapter."
-    },
-    "SYTUI_SSH_SERVER_INVALID_CHANNEL": {
-      "cause": "The channel given to the server is invalid.",
-      "fix": "Provide a route and duplex stream from the authenticated caller."
-    },
-    "SYTUI_SSH_SERVER_LIMIT": {
-      "cause": "The server already holds its maximum number of channels, or the configured maximum is out of range.",
-      "fix": "Close an active session, or set a valid session limit."
-    },
-    "SYTUI_SSH_STREAM_IN_USE": {
-      "cause": "The stream already belongs to another remote session.",
-      "fix": "Use one stream per remote session."
-    },
-    "SYTUI_SSH_TRANSPORT_FAILURE": {
-      "cause": "Writing output to the SSH channel failed.",
-      "fix": "Check the connection; open a new session."
-    },
     "SYTUI_STYLE_AMBIGUOUS_VALUE": {
       "cause": "An arbitrary value could mean more than one type (for example length or colour).",
       "fix": "Add a type hint, such as `text-[length:10px]`."
-    },
-    "SYTUI_STYLE_BUNDLE_DECODE_FAILED": {
-      "cause": "A style bundle file could not be decoded.",
-      "fix": "Rebuild the bundle."
-    },
-    "SYTUI_STYLE_BUNDLE_INVALIDATE_FAILED": {
-      "cause": "Invalidating the loaded style bundle failed.",
-      "fix": "Restart the app; report it if it repeats."
-    },
-    "SYTUI_STYLE_BUNDLE_LOAD_FAILED": {
-      "cause": "A style bundle file could not be read.",
-      "fix": "Check the path and permissions."
-    },
-    "SYTUI_STYLE_BUNDLE_PUBLISH_FAILED": {
-      "cause": "Publishing a new style bundle to the engine failed.",
-      "fix": "Read the cause; rebuild the bundle."
-    },
-    "SYTUI_STYLE_BUNDLE_WATCH_FAILED": {
-      "cause": "Watching the style bundle for changes failed.",
-      "fix": "Check the path; restart the dev command."
     },
     "SYTUI_STYLE_CONTEXT_ONLY_PROPERTY": {
       "cause": "The property only works inside a specific parent (for example a grid item outside a grid).",
       "fix": "Place the element inside the required container."
     },
-    "SYTUI_STYLE_CONTROL_CHARACTER": {
-      "cause": "A class contains a control character.",
-      "fix": "Remove it from the class string."
-    },
     "SYTUI_STYLE_CYCLE": {
       "cause": "Style definitions refer to each other in a loop.",
       "fix": "Break the cycle."
-    },
-    "SYTUI_STYLE_DANGLING_ESCAPE": {
-      "cause": "A class ends with a lone backslash.",
-      "fix": "Remove the backslash or escape a character after it."
-    },
-    "SYTUI_STYLE_EMPTY_ARBITRARY_VALUE": {
-      "cause": "A class has an empty arbitrary value, such as `w-[]`.",
-      "fix": "Put a value inside the brackets."
-    },
-    "SYTUI_STYLE_EMPTY_UTILITY": {
-      "cause": "A class has a variant but no utility, such as `hover:`.",
-      "fix": "Add the utility after the variant."
-    },
-    "SYTUI_STYLE_EMPTY_VARIANT": {
-      "cause": "A class has an empty variant, such as `:flex`.",
-      "fix": "Name the variant before the colon."
     },
     "SYTUI_STYLE_EXTENSION_CONFLICT": {
       "cause": "Two style extensions define the same name.",
@@ -976,18 +855,6 @@
     "SYTUI_STYLE_EXTENSION_REVISION": {
       "cause": "A style extension was built for a different contract revision.",
       "fix": "Rebuild the extension with this SyTUI version."
-    },
-    "SYTUI_STYLE_IMPORTANT_MARKER_UNSUPPORTED": {
-      "cause": "The `!` important marker is not supported in this position.",
-      "fix": "Remove it; use a more specific class instead."
-    },
-    "SYTUI_STYLE_INTERNER_FULL": {
-      "cause": "The style string table is full.",
-      "fix": "Reduce the number of distinct dynamic class strings."
-    },
-    "SYTUI_STYLE_INVALID_CHARACTER": {
-      "cause": "A class contains a character not allowed in class names.",
-      "fix": "Remove it, or escape it inside an arbitrary value."
     },
     "SYTUI_STYLE_INVALID_VALUE": {
       "cause": "The value is not valid for the utility.",
@@ -1005,18 +872,6 @@
       "cause": "A class or stylesheet exceeds a style compiler limit.",
       "fix": "Shorten or split it."
     },
-    "SYTUI_STYLE_MULTIPLE_TOKENS": {
-      "cause": "A single class slot holds more than one class.",
-      "fix": "Pass one class per token, separated by spaces."
-    },
-    "SYTUI_STYLE_NESTING_TOO_DEEP": {
-      "cause": "Brackets or parentheses in a class are nested too deeply.",
-      "fix": "Flatten the value."
-    },
-    "SYTUI_STYLE_NON_ASCII_IDENTIFIER": {
-      "cause": "A class identifier has non-ASCII characters outside an arbitrary value.",
-      "fix": "Use ASCII names; non-ASCII text is allowed only in quoted values."
-    },
     "SYTUI_STYLE_NOT_RETAINED": {
       "cause": "The utility is valid but the terminal style has no field for it yet.",
       "fix": "Remove the utility; see the Limitations page."
@@ -1029,65 +884,9 @@
       "cause": "The class is valid but has no effect on the active render route.",
       "fix": "See the Limitations page for the cause and an alternative."
     },
-    "SYTUI_STYLE_SOURCE_CONSTRUCTED_FRAGMENT": {
-      "cause": "A class is built from string pieces, so the scanner cannot see it.",
-      "fix": "Write the whole class name in source, or safelist it."
-    },
-    "SYTUI_STYLE_SOURCE_EMPTY_GLOB": {
-      "cause": "A style source glob matched no files.",
-      "fix": "Fix the glob or the base directory."
-    },
-    "SYTUI_STYLE_SOURCE_FILE_TOO_LARGE": {
-      "cause": "A scanned source file is larger than the limit.",
-      "fix": "Split the file or exclude it from the sources."
-    },
-    "SYTUI_STYLE_SOURCE_INCOMPLETE_STRING": {
-      "cause": "A source string literal is unterminated.",
-      "fix": "Fix the syntax error in the file."
-    },
-    "SYTUI_STYLE_SOURCE_INVALID_ROOT": {
-      "cause": "The style source root is not a usable directory.",
-      "fix": "Point it at an existing directory."
-    },
-    "SYTUI_STYLE_SOURCE_INVALID_UTF8": {
-      "cause": "A scanned source file is not valid UTF-8.",
-      "fix": "Re-save the file as UTF-8 or exclude it."
-    },
-    "SYTUI_STYLE_SOURCE_SCAN_LIMIT_EXCEEDED": {
-      "cause": "The scan covered more files or bytes than the limit.",
-      "fix": "Narrow the source globs."
-    },
-    "SYTUI_STYLE_SOURCE_TOKEN_TOO_LONG": {
-      "cause": "A candidate class in source is longer than the limit.",
-      "fix": "Shorten it, or exclude the file."
-    },
-    "SYTUI_STYLE_SOURCE_TOO_LONG": {
-      "cause": "A source text is longer than the limit.",
-      "fix": "Split the file or narrow the scan."
-    },
-    "SYTUI_STYLE_SOURCE_TOO_MANY_CANDIDATES": {
-      "cause": "The scan found more class candidates than the limit.",
-      "fix": "Narrow the source globs."
-    },
     "SYTUI_STYLE_TOKENIZER": {
       "cause": "The class could not be split into variants and a utility.",
       "fix": "Check brackets, colons and escapes in the class."
-    },
-    "SYTUI_STYLE_TOKEN_TOO_LONG": {
-      "cause": "A class is longer than the limit.",
-      "fix": "Shorten it."
-    },
-    "SYTUI_STYLE_TOO_MANY_TOKENS": {
-      "cause": "A class string holds more classes than the limit.",
-      "fix": "Split the styling across elements or use a component."
-    },
-    "SYTUI_STYLE_TOO_MANY_VARIANTS": {
-      "cause": "A class stacks more variants than the limit.",
-      "fix": "Remove variants or combine conditions."
-    },
-    "SYTUI_STYLE_UNCLOSED_DELIMITER": {
-      "cause": "A bracket or parenthesis in a class is not closed.",
-      "fix": "Close it."
     },
     "SYTUI_STYLE_UNKNOWN_CLASS": {
       "cause": "A class compiles to nothing in Tailwind.",
@@ -1100,10 +899,6 @@
     "SYTUI_STYLE_UNKNOWN_UTILITY": {
       "cause": "The utility is not known to the compiler.",
       "fix": "Check the spelling; see the Tailwind support page."
-    },
-    "SYTUI_STYLE_UNMATCHED_CLOSING_DELIMITER": {
-      "cause": "A class has a closing bracket with no opening one.",
-      "fix": "Remove it or add the opening bracket."
     },
     "SYTUI_STYLE_UNSUPPORTED_CAPABILITY": {
       "cause": "The class needs a capability the active host or route lacks.",
@@ -1121,29 +916,9 @@
       "cause": "The property has no terminal equivalent, or the active renderer cannot draw this value, such as partial opacity on ANSI cells.",
       "fix": "Read the message; see the Limitations page."
     },
-    "SYTUI_STYLE_UNSUPPORTED_SYNTAX": {
-      "cause": "The class uses CSS syntax the compiler does not support.",
-      "fix": "Rewrite it with supported syntax."
-    },
-    "SYTUI_THEME_CYCLE": {
-      "cause": "Theme tokens alias each other in a loop.",
-      "fix": "Remove the cycle."
-    },
-    "SYTUI_THEME_DEPTH_EXCEEDED": {
-      "cause": "Theme aliases are chained deeper than the limit.",
-      "fix": "Flatten the alias chain."
-    },
-    "SYTUI_THEME_SCHEMA_MISMATCH": {
-      "cause": "The theme does not match the expected schema or version.",
-      "fix": "Update the theme to the current schema."
-    },
-    "SYTUI_THEME_UNKNOWN_PROPERTY": {
-      "cause": "The theme names a property that does not exist.",
-      "fix": "Check the spelling; remove it."
-    },
     "SYTUI_THEME_UNRESOLVED": {
-      "cause": "A theme token refers to a token that is not defined.",
-      "fix": "Define the token or fix the reference."
+      "cause": "A theme value cannot be used: it is malformed, or names a mode or token the theme does not have.",
+      "fix": "Correct the value the message names, or add the mode or token to the theme."
     },
     "SYTUI_TRANSACTION_CANCELLED": {
       "cause": "The transaction action was cancelled.",
@@ -1200,10 +975,6 @@
     "SYTUI_SCHEMA_VALIDATION_FAILED": {
       "cause": "A value did not match its contract schema.",
       "fix": "Correct the field named in the error and send the value again."
-    },
-    "SYTUI_BASE_REVISION_MISMATCH": {
-      "cause": "A change was built against a revision that is no longer current.",
-      "fix": "Read the current revision and build the change again."
     },
     "SYTUI_BOUNDARY_MALFORMED_VALUE": {
       "cause": "A value crossing the public boundary has the wrong shape.",

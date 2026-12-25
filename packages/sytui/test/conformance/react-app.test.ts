@@ -47,14 +47,16 @@ function fakeTty() {
 describe("React application ownership", () => {
   it("renders React state, receives terminal input and releases effects on close", async () => {
     const input = Object.assign(new EventEmitter(), {
-      isTTY: false,
+      isTTY: true,
+      isRaw: false,
       pause: (): void => undefined,
       resume: (): void => undefined,
+      setRawMode: (): void => undefined,
     });
     let terminal = "";
     let cleanups = 0;
     const output = Object.assign(new EventEmitter(), {
-      isTTY: false,
+      isTTY: true,
       columns: 30,
       rows: 4,
       write: (bytes: Uint8Array): boolean => {
@@ -73,7 +75,13 @@ describe("React application ownership", () => {
     }
     const app = createHostedApp({
       element: createElement(Counter),
-      advanced: { input, output, rawMode: false, interrupts: { enabled: false } },
+      advanced: {
+        input,
+        output,
+        environment: TTY_ENVIRONMENT,
+        rawMode: false,
+        interrupts: { enabled: false },
+      },
     });
     try {
       await app.start();

@@ -63,13 +63,19 @@ export function resolveStyleEnvironment(
     ...hostEnvironment,
     ...(options.mouseCapture === undefined ? {} : { mouseCapture: options.mouseCapture }),
   });
-  const { nativeObservation, physicalColorDepth, conservativeNoColor, noColorAbsolute } =
-    resolveColorEnvironment(hostEnvironment, outputIsTTY, selection, witness);
+  const {
+    nativeObservation,
+    physicalColorDepth,
+    conservativeNoColor,
+    noColorAbsolute,
+    reportedScheme,
+  } = resolveColorEnvironment(hostEnvironment, outputIsTTY, selection, witness);
   const defaults: StyleEnvironment = Object.freeze({
     ascii: conservativeNoColor,
     colorDepth: conservativeNoColor ? "monochrome" : physicalColorDepth,
     mouse: selection.modes.mouse,
     noColor: conservativeNoColor,
+    ...(reportedScheme === null ? {} : { colorScheme: reportedScheme }),
   });
   const explicit = options.styleEnvironment;
   if (explicit !== undefined)
@@ -105,6 +111,7 @@ function resolveColorEnvironment(
   readonly physicalColorDepth: NonNullable<StyleEnvironment["colorDepth"]>;
   readonly conservativeNoColor: boolean;
   readonly noColorAbsolute: boolean;
+  readonly reportedScheme: "dark" | "light" | null;
 }> {
   const nativeObservation = hostEnvironment.nativeObservation;
   const nativePhysical = nativeObservationIsTrusted(
@@ -145,6 +152,7 @@ function resolveColorEnvironment(
     physicalColorDepth,
     conservativeNoColor,
     noColorAbsolute,
+    reportedScheme: nativePhysicalOutput ? (nativeObservation?.colorScheme ?? null) : null,
   });
 }
 

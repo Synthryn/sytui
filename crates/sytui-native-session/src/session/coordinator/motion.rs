@@ -14,6 +14,14 @@ use super::super::{
 use crate::session::types::lock_state;
 
 impl NativeSession {
+    /// Whether the next animation frame should wait because a slow link is behind with its answers.
+    #[must_use]
+    pub fn motion_wake_held_handle(&self) -> bool {
+        crate::lock::lock(&self.state)
+            .motion_hold
+            .is_some_and(|hold| hold.holds_at(crate::terminal::monotonic_now_ms()))
+    }
+
     #[cfg(feature = "napi")]
     fn ensure_motion_available_handle(&self) -> BindingResult<()> {
         let state = lock_state(&self.state)?;

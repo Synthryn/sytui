@@ -3,7 +3,8 @@
 //! Terminals differ in how they blend images: a browser blends in gamma sRGB, Kitty in
 //! linear light. Where the backdrop is our own paint, a surface beneath or a cell background,
 //! the engine blends the two here and uploads opaque pixels, so no terminal is asked to blend.
-//! Alpha stays only over content `SyTUI` does not own.
+//! Alpha stays only over content `SyTUI` does not own, and on a flat black scrim over the
+//! whole window.
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 
@@ -14,9 +15,11 @@ use crate::{FramePipelineError, GraphicsFrameResource, PaintRect, PaintResourceR
 
 /// Replace the pixels of every surface that shows translucent paint over opaque paint.
 ///
-/// `items` are in painter order: each is composited over the ones before it.
+/// `items` are in painter order: each is composited over the ones before it. A scrim over the
+/// whole `window` keeps its alpha.
 pub(super) fn over_own_paint(
     items: &mut [RasterizedContext],
+    window: PaintRect,
     cells: Option<&CellBackgrounds<'_>>,
     cache: &mut RasterCache,
 ) -> Result<bool, FramePipelineError> {
@@ -25,6 +28,9 @@ pub(super) fn over_own_paint(
         let (lower, rest) = items.split_at_mut(upper);
         let item = &mut rest[0];
         let Some(visible) = item.visible else { continue };
+        if is_window_scrim(item, visible, window) {
+            continue;
+        }
         let beneath: Vec<&RasterizedContext> = lower
             .iter()
             .filter(|below| below.visible.is_some_and(|shown| overlaps(shown, visible)))
@@ -161,6 +167,23 @@ impl<'a> CellBackgrounds<'a> {
     }
 }
 
+/// A flat translucent black over the whole window. It stays one stable image: blended into
+/// what lies beneath, every change there would upload a window of pixels again. The terminal's
+/// blend of translucent black is corrected on upload (`sytui-terminal`'s `transfer/color.rs`,
+/// whose black this matches).
+fn is_window_scrim(item: &RasterizedContext, visible: PaintRect, window: PaintRect) -> bool {
+    if !super::model::contains_rect(visible, window) {
+        return false;
+    }
+    let (pixels, _) = item.resource.rgba().as_chunks::<4>();
+    pixels.first().is_some_and(|first| {
+        first[3] != 0
+            && first[3] != u8::MAX
+            && first[..3].iter().all(|sample| *sample < 16)
+            && pixels.iter().all(|pixel| pixel == first)
+    })
+}
+
 fn overlaps(a: PaintRect, b: PaintRect) -> bool {
     let end = |start: i32, length: u32| i64::from(start) + i64::from(length);
     i64::from(a.x) < end(b.x, b.width)
@@ -283,7 +306,8 @@ mod tests {
     fn a_translucent_fill_is_blended_over_our_paint_and_keeps_alpha_elsewhere() {
         // 30% white over an opaque dark surface that covers only the fill's first pixel.
         let mut items = [surface(0, [10, 10, 10, 255]), surface(1, [255, 255, 255, 77])];
-        over_own_paint(&mut items, None, &mut RasterCache::default()).expect("flatten");
+        let window = PaintRect::new(0, 0, 8, 1);
+        over_own_paint(&mut items, window, None, &mut RasterCache::default()).expect("flatten");
         assert_eq!(items[1].resource.rgba(), [84, 84, 84, 255, 255, 255, 255, 77]);
     }
 }

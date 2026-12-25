@@ -9,8 +9,10 @@
 //! enclosing context, and inside it the element's own box paints first, then its negative
 //! `z-index` children, in-flow content, positioned boxes at `z-index: auto` and positive
 //! `z-index` (CSS 2.1 Appendix E).
-//! shortcut: boxes of one layer keep source order across nested non-context positioned
-//! boxes, and an overlay placement stacks flat by its layer; upgrade when either shows.
+//! A positioned box that is no context paints as if it were one, except that its positioned and
+//! `z-index` descendants stack in the enclosing real context (Appendix E.2, step 8). It gets a
+//! list of its own, a unit, that holds only itself and its static content.
+//! shortcut: an overlay placement stacks flat by its layer; upgrade when it shows.
 //! Clip and opacity wrappers of the paint IR are contexts of their own, so a `z-index` child
 //! of a rounded or clipped non-context parent cannot rise above that parent's later siblings.
 
@@ -73,14 +75,15 @@ struct Context {
 /// Where a node's children stack.
 #[derive(Clone, Copy)]
 struct Scope {
+    /// The list of static content: a context, or the unit of a positioned box.
     context: usize,
-    /// A positioned box between the context root and here lifts the subtree to its layer.
-    positioned: bool,
+    /// The nearest real stacking context, where positioned and `z-index` descendants stack.
+    real: usize,
     /// The node forms `context` itself.
     root: bool,
 }
 
-const ROOT: Scope = Scope { context: 0, positioned: false, root: false };
+const ROOT: Scope = Scope { context: 0, real: 0, root: false };
 
 struct Stacking<'a> {
     state: &'a crate::EngineState,
@@ -127,17 +130,17 @@ impl Stacking<'_> {
             Some(PropertyValue::Integer(value)) if *value != i64::from(u8::MAX)
         );
         let isolated = keyword(node, "isolation") == Some("isolate");
-        let positioned = outer.positioned || is_positioned;
-        let scope = if z_index.is_some() || translucent || isolated {
+        let is_context = z_index.is_some() || translucent || isolated;
+        let scope = if is_context || is_positioned {
             // A context root paints with the positioned boxes of its level, positioned or not.
             let level = paint_level(z_index.unwrap_or(0), true);
             let context = self.contexts.len();
-            let floor = if outer.context == 0 { level } else { self.floor(outer.context) };
-            self.push(outer.context, false, level, order, Member::Context(context));
+            let floor = if outer.real == 0 { level } else { self.floor(outer.real) };
+            self.push(outer.real, false, level, order, Member::Context(context));
             self.contexts.push(Context { floor, items: Vec::new() });
-            Scope { context, positioned: false, root: true }
+            Scope { context, real: if is_context { context } else { outer.real }, root: true }
         } else {
-            Scope { root: false, positioned, ..outer }
+            Scope { root: false, ..outer }
         };
         self.scopes.insert(id, scope);
         scope
@@ -211,7 +214,6 @@ fn stack<'a, 'p>(
         if placement.is_overlay {
             // An overlay's layer level (modal above popover) outranks every CSS z-index below it.
             let (overlay, level) = match placement.z_index {
-                0 if scope.context == 0 => (false, paint_level(0, scope.positioned)),
                 0 => (false, stacking.floor(scope.context)),
                 layer => (layer > 0, paint_level(layer, false)),
             };
@@ -220,8 +222,7 @@ fn stack<'a, 'p>(
             stacking.push(scope.context, false, i32::MIN, order, Member::Own(index));
             stacking.push(scope.context, false, 0, order, Member::Content(index));
         } else {
-            let level = paint_level(0, scope.positioned);
-            stacking.push(scope.context, false, level, order, Member::Whole(index));
+            stacking.push(scope.context, false, 0, order, Member::Whole(index));
         }
     }
     stacking

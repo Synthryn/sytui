@@ -196,6 +196,7 @@ function createBridge(
     readonly interaction?: InputInteractionHost;
     readonly arrivalWatermark?: () => bigint | null;
     readonly listener?: { current: (() => void) | null };
+    readonly onPointerAdmission?: (admitted: boolean) => void;
   }> = {},
 ): Readonly<{
   readonly bridge: ReturnType<typeof createNativeFacadeBridge>;
@@ -229,6 +230,9 @@ function createBridge(
         };
       },
     },
+    ...(options.onPointerAdmission === undefined
+      ? {}
+      : { setNativePointerInputAdmission: options.onPointerAdmission }),
     motionAuthoring: {
       compile: () => ({
         policy: "full",
@@ -366,6 +370,46 @@ describe("native facade mouse mode lease", () => {
     expect(dispatched).toEqual(["key", "focus", "mouse"]);
     await fixture.bridge.dispose();
     expect(requests.map((request) => request.operation)).toEqual(["acquire", "release"]);
+  });
+
+  it("dispatches a click read while the lease acknowledgement is still pending", async () => {
+    const acquired = Promise.withResolvers<void>();
+    const acknowledge = Promise.withResolvers<void>();
+    const session = Object.assign(new ScriptedInputSession(), {
+      terminalObservation: () => physicalObservation,
+      setMouseModeLease: () => {
+        acquired.resolve();
+        return acknowledge.promise;
+      },
+      mouseModeRestoreStatus: () => "Unknown" as const,
+    });
+    const interaction = interactionHost();
+    const dispatched: { type: string; pointerAdmitted: boolean }[] = [];
+    const originalDispatch = interaction.dispatchAsync.bind(interaction);
+    let pointerAdmitted = false;
+    interaction.dispatchAsync = (event) => {
+      // The application drops a mouse event while its own pointer admission is closed.
+      dispatched.push({ type: event.type, pointerAdmitted });
+      return originalDispatch(event);
+    };
+    const fixture = createBridge(session, {
+      interaction,
+      arrivalWatermark: () => 4n,
+      onPointerAdmission: (admitted) => {
+        pointerAdmitted = admitted;
+      },
+    });
+    const starting = fixture.bridge.start();
+    await acquired.promise;
+    // The terminal reports the mouse once the mode is written, before the acknowledgement is read.
+    const press = new TextEncoder().encode("\u001b[<0;4;5M");
+    await requireNativeIngress(fixture.ingress.current).feedInput(press, [
+      { start: 0, end: press.byteLength, sequenceStartArrival: 5n },
+    ]);
+    acknowledge.resolve();
+    await starting;
+    expect(dispatched).toEqual([{ type: "mouse", pointerAdmitted: true }]);
+    await fixture.bridge.dispose();
   });
 
   it("never dispatches an early pointer record when the lease is rejected", async () => {

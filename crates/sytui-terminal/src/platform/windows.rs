@@ -10,15 +10,21 @@
 )]
 
 use std::io::{self, Read, Stdin, Stdout, Write};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
-use windows_sys::Win32::Foundation::{ERROR_INVALID_HANDLE, HANDLE, INVALID_HANDLE_VALUE};
+use windows_sys::Win32::Foundation::{
+    CloseHandle, ERROR_INVALID_HANDLE, ERROR_INVALID_PARAMETER, HANDLE, INVALID_HANDLE_VALUE,
+    STILL_ACTIVE,
+};
 use windows_sys::Win32::System::Console::{
     CONSOLE_SCREEN_BUFFER_INFO, DISABLE_NEWLINE_AUTO_RETURN, ENABLE_ECHO_INPUT,
     ENABLE_EXTENDED_FLAGS, ENABLE_LINE_INPUT, ENABLE_PROCESSED_INPUT, ENABLE_QUICK_EDIT_MODE,
     ENABLE_VIRTUAL_TERMINAL_INPUT, ENABLE_VIRTUAL_TERMINAL_PROCESSING, ENABLE_WINDOW_INPUT,
-    GetConsoleMode, GetConsoleOutputCP, GetConsoleScreenBufferInfo, GetStdHandle, STD_INPUT_HANDLE,
-    STD_OUTPUT_HANDLE, SetConsoleMode, SetConsoleOutputCP,
+    FlushConsoleInputBuffer, GetConsoleMode, GetConsoleOutputCP, GetConsoleScreenBufferInfo,
+    GetStdHandle, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, SetConsoleMode, SetConsoleOutputCP,
+};
+use windows_sys::Win32::System::Threading::{
+    GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
 };
 
 use super::{
@@ -45,6 +51,56 @@ struct WindowsState {
     original_output_code_page: u32,
     raw_mode: bool,
     alternate_screen: bool,
+}
+
+/// What the console looked like before this process changed it. Kept apart from [`WindowsState`],
+/// whose lock a blocked write holds for as long as the console refuses it.
+#[derive(Clone, Copy, Debug)]
+struct OriginalConsole {
+    input_handle: HandleValue,
+    output_handle: HandleValue,
+    input_mode: ConsoleMode,
+    output_mode: ConsoleMode,
+    output_code_page: u32,
+}
+
+static ORIGINAL_CONSOLE: Mutex<Option<OriginalConsole>> = Mutex::new(None);
+
+impl OriginalConsole {
+    /// Write all three values back, even after one fails, and report the first failure.
+    fn restore(self) -> io::Result<()> {
+        let output = set_console_mode(self.output_handle, self.output_mode);
+        let input = set_console_mode(self.input_handle, self.input_mode);
+        let code_page = restore_output_code_page(self.output_code_page);
+        output.and(input).and(code_page)
+    }
+}
+
+/// Put back the console modes and output code page found when the console was opened. Does nothing
+/// when no session holds the console. Safe to call while a write is blocked.
+///
+/// # Errors
+///
+/// Returns the first value the console refused to take back.
+pub fn restore_console() -> io::Result<()> {
+    let original = *ORIGINAL_CONSOLE.lock().unwrap_or_else(PoisonError::into_inner);
+    original.map_or(Ok(()), OriginalConsole::restore)
+}
+
+/// Whether `pid` names a running process. Refused access still means it exists.
+pub(crate) fn process_is_alive(pid: u32) -> bool {
+    // SAFETY: the call takes scalars; a returned handle is closed below.
+    let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+    if process.is_null() {
+        let code = io::Error::last_os_error().raw_os_error();
+        return code.and_then(|code| u32::try_from(code).ok()) != Some(ERROR_INVALID_PARAMETER);
+    }
+    let mut exit_code = 0;
+    // SAFETY: `process` is open and `exit_code` is writable for the duration of the call.
+    let queried = unsafe { GetExitCodeProcess(process, &raw mut exit_code) };
+    // SAFETY: `process` was opened above and is not used again.
+    unsafe { CloseHandle(process) };
+    queried == 0 || u32::try_from(STILL_ACTIVE).ok() == Some(exit_code)
 }
 
 /// Byte IO backed by the process's Windows console streams.
@@ -98,6 +154,13 @@ impl PhysicalTerminal {
         let capabilities = capabilities_from_environment(true, true, CapabilityEvidence::Supported);
         let original_output_code_page = use_utf8_output()
             .map_err(|error| adapter_io_error("set Windows output code page", &error))?;
+        *ORIGINAL_CONSOLE.lock().unwrap_or_else(PoisonError::into_inner) = Some(OriginalConsole {
+            input_handle,
+            output_handle,
+            input_mode: original_input_mode,
+            output_mode: original_output_mode,
+            output_code_page: original_output_code_page,
+        });
         let state = Arc::new(Mutex::new(WindowsState {
             input: io::stdin(),
             output: io::stdout(),
@@ -185,9 +248,9 @@ impl Clone for PhysicalTerminalPlatform {
 }
 
 impl TerminalIo for PhysicalTerminalIo {
-    fn read(&mut self, bytes: &mut [u8]) -> Result<usize, TerminalIoError> {
+    fn read(&mut self, buffer: &mut [u8]) -> Result<usize, TerminalIoError> {
         let mut state = self.state.lock().map_err(|_| TerminalIoError::Failed)?;
-        let count = state.input.read(bytes).map_err(|error| map_io_error(&error))?;
+        let count = state.input.read(buffer).map_err(|error| map_io_error(&error))?;
         if count == 0 { Err(TerminalIoError::Closed) } else { Ok(count) }
     }
 
@@ -246,6 +309,7 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
         if !state.raw_mode {
             return Ok(());
         }
+        discard_input(state.input_handle);
         set_console_mode(state.output_handle, state.original_output_mode)
             .map_err(|_| PlatformError::Failed)?;
         set_console_mode(state.input_handle, state.original_input_mode)
@@ -305,7 +369,7 @@ fn console_mode(handle: HandleValue) -> io::Result<ConsoleMode> {
     let mut mode = 0;
     // SAFETY: `handle` was obtained from `GetStdHandle`; `mode` is a valid
     // writable pointer for the duration of the call.
-    if unsafe { GetConsoleMode(handle as HANDLE, &mut mode) } == 0 {
+    if unsafe { GetConsoleMode(handle as HANDLE, &raw mut mode) } == 0 {
         Err(io::Error::last_os_error())
     } else {
         Ok(mode)
@@ -344,10 +408,22 @@ fn use_utf8_output() -> io::Result<u32> {
     }
 }
 
-fn restore_output_code_page(original: u32) {
-    if original != 0 {
-        // SAFETY: `original` was reported by the console itself.
-        unsafe { SetConsoleOutputCP(original) };
+/// Late probe replies may still be on their way through ConPTY: wait briefly, then drop them
+/// so they do not reach the shell. Best effort.
+// shortcut: a fixed wait; a link slower than this can still leak a reply.
+fn discard_input(handle: HandleValue) {
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    // SAFETY: the handle is the process console input handle held by this adapter.
+    unsafe { FlushConsoleInputBuffer(handle as HANDLE) };
+}
+
+fn restore_output_code_page(original: u32) -> io::Result<()> {
+    // Zero is what `GetConsoleOutputCP` reports when it cannot tell.
+    // SAFETY: `original` was reported by the console itself.
+    if original != 0 && unsafe { SetConsoleOutputCP(original) } == 0 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(())
     }
 }
 
@@ -355,7 +431,7 @@ fn query_size(handle: HandleValue) -> Result<TerminalSize, TerminalAdapterError>
     let mut info = CONSOLE_SCREEN_BUFFER_INFO::default();
     // SAFETY: `handle` was validated by `GetConsoleMode`; `info` is a valid
     // writable screen-buffer-info destination.
-    if unsafe { GetConsoleScreenBufferInfo(handle as HANDLE, &mut info) } == 0 {
+    if unsafe { GetConsoleScreenBufferInfo(handle as HANDLE, &raw mut info) } == 0 {
         return Err(adapter_io_error("query Windows console size", &io::Error::last_os_error()));
     }
     let columns = i32::from(info.srWindow.Right) - i32::from(info.srWindow.Left) + 1;
@@ -388,6 +464,7 @@ fn restore_when_last_handle(state: &Arc<Mutex<WindowsState>>, lease: &Arc<Termin
         true
     };
     let raw_mode = if state.raw_mode {
+        discard_input(state.input_handle);
         let output = set_console_mode(state.output_handle, state.original_output_mode).is_ok();
         let input =
             output && set_console_mode(state.input_handle, state.original_input_mode).is_ok();
@@ -398,8 +475,9 @@ fn restore_when_last_handle(state: &Arc<Mutex<WindowsState>>, lease: &Arc<Termin
     } else {
         true
     };
-    restore_output_code_page(state.original_output_code_page);
-    if alternate_screen && raw_mode {
+    let code_page = restore_output_code_page(state.original_output_code_page).is_ok();
+    if alternate_screen && raw_mode && code_page {
+        *ORIGINAL_CONSOLE.lock().unwrap_or_else(PoisonError::into_inner) = None;
         lease.release();
     } else {
         lease.poison();

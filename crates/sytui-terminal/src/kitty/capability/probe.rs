@@ -11,6 +11,7 @@ include!("probe_parsing.rs");
 include!("probe_errors.rs");
 include!("probe_queries.rs");
 include!("static_probe.rs");
+include!("identity.rs");
 
 #[cfg(test)]
 #[path = "probe_tests.rs"]

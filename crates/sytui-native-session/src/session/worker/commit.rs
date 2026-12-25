@@ -7,7 +7,7 @@ use super::super::types::{PendingCommit, SessionState};
 use super::super::{CommittedFrameError, DEFAULT_OUTPUT_BYTES, KittyFrameEnvelope};
 use super::clocks::NativeWorkerCompletionReceipt;
 use super::dispatch::WakeNotifier;
-use super::input::refresh_native_graphics_evidence;
+use super::input::{publish_terminal_observation, refresh_native_graphics_evidence};
 use super::outcome::{
     WorkerOutcome, commit_is_stale, publish_output_failure, publish_worker_outcome,
 };

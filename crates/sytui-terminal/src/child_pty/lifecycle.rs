@@ -152,7 +152,7 @@ impl ChildPty {
         }
         #[cfg(not(unix))]
         {
-            let _ = options;
+            drop(options);
             Err(ChildPtyError::UnsupportedPlatform {
                 platform: unsupported_platform_name(),
                 capability: "POSIX PTY (ConPTY is not admitted)",

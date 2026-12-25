@@ -3157,7 +3157,8 @@
         "Win32_Storage_FileSystem",
         "Win32_System",
         "Win32_System_Console",
-        "Win32_System_SystemInformation"
+        "Win32_System_SystemInformation",
+        "Win32_System_Threading"
       ],
       "licenseFiles": [
         {
@@ -3360,5 +3361,5 @@
       "copyrightFiles": []
     }
   ],
-  "inventorySha256": "832df0d6b658c80fba488f5bce1060b52d9148686fcb0c84a207f6a1235f49be"
+  "inventorySha256": "f9b0c70c0171c49e08a7b665eae9f5493edf80cca799b922c98b454eb338c613"
 }

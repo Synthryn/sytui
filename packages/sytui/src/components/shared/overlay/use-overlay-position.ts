@@ -1,4 +1,5 @@
-import { useLayoutEffect, useState, type RefObject, useEffectEvent } from "react";
+import * as React from "react";
+import { useLayoutEffect, useState, type RefObject } from "react";
 import type { DirectHandle, DirectRect } from "../../../react/index.ts";
 import { parsePlacement, placedSide, type PlacementSide } from "../../../overlay-placement.ts";
 import type { LayoutEvent } from "../events.ts";
@@ -57,7 +58,7 @@ export function useOverlayPosition(props: UseOverlayPositionProps): OverlayPosit
   const [anchorId, setAnchorId] = useState<string | null>(null);
   const [rects, setRects] = useState<{ overlay: DirectRect; trigger: DirectRect } | null>(null);
   // Runs after every commit on purpose: the trigger ref can point at another element at any time.
-  const syncAnchor = useEffectEvent(() => {
+  const syncAnchor = React.useEffectEvent(() => {
     const trigger = triggerRef.current;
     if (trigger !== null && trigger.id === null) {
       throw new Error("an overlay's trigger needs an id to anchor to");

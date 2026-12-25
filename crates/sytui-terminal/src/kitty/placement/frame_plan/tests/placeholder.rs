@@ -22,7 +22,7 @@ fn placeholder_frame_places_virtually_then_writes_cells_after_the_frame_cells() 
         .prepare(b"cells", &plan, Some(&text), Some(&graphics))
         .expect("placeholder frame");
     let expected = format!(
-        "{}cells\x1b_Ga=p,q=1,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1,C=1,U=1\x1b\\\x1b7\x1b[38;5;1;58;5;1m\x1b[1;1H\x1b[49m{}\x1b[39;49;59m\x1b8\x1b[5n",
+        "{}cells\x1b_Ga=p,q=1,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1,C=1,U=1\x1b\\\x1b7\x1b[38;5;1;58;2;0;0;1m\x1b[1;1H\x1b[49m{}\x1b[39;49;59m\x1b8\x1b[5n",
         upload(),
         first_cell(),
     );
@@ -41,8 +41,10 @@ fn placeholder_text_is_repainted_when_cells_change_but_not_when_idle() {
     assert!(idle.as_bytes().is_empty(), "{:?}", idle.as_bytes());
     let (_, repaint) =
         bridge.prepare(b"more", &plan, Some(&text), Some(&graphics)).expect("cell change");
-    let expected =
-        format!("more\x1b7\x1b[38;5;1;58;5;1m\x1b[1;1H\x1b[49m{}\x1b[39;49;59m\x1b8", first_cell());
+    let expected = format!(
+        "more\x1b7\x1b[38;5;1;58;2;0;0;1m\x1b[1;1H\x1b[49m{}\x1b[39;49;59m\x1b8",
+        first_cell()
+    );
     assert_eq!(String::from_utf8(repaint.as_bytes().to_vec()).expect("utf8"), expected);
 }
 
@@ -58,7 +60,7 @@ fn moved_placeholder_placement_replaces_the_virtual_placement_and_repaints_cells
         let moved = bridge_plan(ClipRect::new(8, 0, 8, 16), Some(ClipRect::new(8, 0, 8, 16)));
         let (_, frame) = bridge.prepare(b"", &moved, Some(&text), Some(&graphics)).expect("moved");
         let expected = format!(
-            "\x1b_Ga=p,q=1,i=1,p=2,x=0,y=0,w=1,h=1,c=1,r=1,C=1,U=1\x1b\\\x1b7\x1b[38;5;1;58;5;2m\x1b[1;2H\x1b[49m{}\x1b[39;49;59m\x1b8\x1b[5n\x1b_Ga=d,i=1,p=1,d=i\x1b\\",
+            "\x1b_Ga=p,q=1,i=1,p=2,x=0,y=0,w=1,h=1,c=1,r=1,C=1,U=1\x1b\\\x1b7\x1b[38;5;1;58;2;0;0;2m\x1b[1;2H\x1b[49m{}\x1b[39;49;59m\x1b8\x1b[5n\x1b_Ga=d,i=1,p=1,d=i\x1b\\",
             first_cell()
         );
         assert_eq!(String::from_utf8(frame.as_bytes().to_vec()).expect("utf8"), expected);
@@ -73,7 +75,7 @@ fn tmux_wraps_every_kitty_command_but_not_cell_bytes() {
         .with_placement_route(KittyPlacementMode::Direct, true)
         .prepare(b"cells", &plan, Some(&text), Some(&graphics))
         .expect("tmux direct frame");
-    let expected = b"\x1bPtmux;\x1b\x1b_Ga=t,f=32,t=d,s=1,v=1,i=1,m=0;/////w==\x1b\x1b\\\x1b\\cells\x1b7\x1b[1;1H\x1bPtmux;\x1b\x1b_Ga=p,q=1,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1,C=1,z=-1\x1b\x1b\\\x1b\\\x1b8";
+    let expected = b"\x1bPtmux;\x1b\x1b_Ga=t,f=32,t=d,s=1,v=1,i=1,m=0,q=2;/////w==\x1b\x1b\\\x1b\\cells\x1b7\x1b[1;1H\x1bPtmux;\x1b\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1,C=1,z=-1,q=2\x1b\x1b\\\x1b\\\x1b8";
     assert_eq!(frame.as_bytes(), expected.as_slice());
 }
 
@@ -86,7 +88,7 @@ fn tmux_placeholder_frame_wraps_graphics_and_leaves_placeholder_cells_plain() {
         .expect("tmux placeholder frame");
     assert!(bridge.behind_tmux());
     let expected = format!(
-        "\x1bPtmux;\x1b\x1b_Ga=t,f=32,t=d,s=1,v=1,i=1,m=0;/////w==\x1b\x1b\\\x1b\\cells\x1bPtmux;\x1b\x1b_Ga=p,q=1,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1,C=1,U=1\x1b\x1b\\\x1b\\\x1b7\x1b[38;5;1;58;5;1m\x1b[1;1H\x1b[49m{}\x1b[39;49;59m\x1b8",
+        "\x1bPtmux;\x1b\x1b_Ga=t,f=32,t=d,s=1,v=1,i=1,m=0,q=2;/////w==\x1b\x1b\\\x1b\\cells\x1bPtmux;\x1b\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1,C=1,U=1,q=2\x1b\x1b\\\x1b\\\x1b7\x1b[38;5;1;58;2;0;0;1m\x1b[1;1H\x1b[49m{}\x1b[39;49;59m\x1b8",
         first_cell()
     );
     assert_eq!(String::from_utf8(frame.as_bytes().to_vec()).expect("utf8"), expected);
@@ -140,7 +142,7 @@ fn a_text_cell_under_a_placeholder_footprint_keeps_its_text() {
     let frame = String::from_utf8(frame.as_bytes().to_vec()).expect("utf8");
     let (_, cells) = frame.split_once("U=1\x1b\\").expect("placement");
     let expected = format!(
-        "\x1b7\x1b[38;5;1;58;5;1m\x1b[1;1H\x1b[48;2;1;2;3m{}\x1b[1;3H{}\x1b[39;49;59m\x1b8\x1b[5n",
+        "\x1b7\x1b[38;5;1;58;2;0;0;1m\x1b[1;1H\x1b[48;2;1;2;3m{}\x1b[1;3H{}\x1b[39;49;59m\x1b8\x1b[5n",
         cell(0, 0),
         cell(0, 2),
     );
@@ -162,7 +164,7 @@ fn a_moved_placeholder_placement_leaves_the_screen_content_in_its_old_cells() {
     let frame = String::from_utf8(frame.as_bytes().to_vec()).expect("utf8");
     let (_, cells) = frame.split_once("\x1b7").expect("cell writes");
     let expected = format!(
-        "\x1b[1;1H\x1b[48;2;1;2;3m \x1b[1;3H \x1b[49m\x1b[38;5;1;58;5;2m\x1b[2;1H\x1b[49m{}\x1b[2;3H{}\x1b[39;49;59m\x1b8\x1b[5n\x1b_Ga=d,i=1,p=1,d=i\x1b\\",
+        "\x1b[1;1H\x1b[48;2;1;2;3m \x1b[1;3H \x1b[49m\x1b[38;5;1;58;2;0;0;2m\x1b[2;1H\x1b[49m{}\x1b[2;3H{}\x1b[39;49;59m\x1b8\x1b[5n\x1b_Ga=d,i=1,p=1,d=i\x1b\\",
         cell(0, 0),
         cell(0, 2),
     );
@@ -209,7 +211,7 @@ fn written_backdrop(glyphs: &[(usize, usize)]) -> crate::KittyPlaceholderBackdro
 /// The placeholder cells of [`row_plan`] around a glyph in its middle cell.
 fn row_cells(row: usize, placement: u32, background: &str) -> String {
     format!(
-        "\x1b[38;5;1;58;5;{placement}m\x1b[{0};1H{background}{1}\x1b[{0};3H{2}\x1b[39;49;59m",
+        "\x1b[38;5;1;58;2;0;0;{placement}m\x1b[{0};1H{background}{1}\x1b[{0};3H{2}\x1b[39;49;59m",
         row + 1,
         cell(0, 0),
         cell(0, 2),

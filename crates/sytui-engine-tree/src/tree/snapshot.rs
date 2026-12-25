@@ -132,6 +132,17 @@ impl Engine {
         self.state.render_cache.clear();
     }
 
+    /// Set the terminal's default foreground and background, which text drawn as pixels uses where
+    /// it has no colour of its own; `None` falls back to the colour scheme's.
+    pub fn set_default_colors(&mut self, foreground: Option<[u8; 3]>, background: Option<[u8; 3]>) {
+        let colors = [foreground, background];
+        if self.state.default_colors == colors {
+            return;
+        }
+        self.state.default_colors = colors;
+        self.state.render_cache.clear();
+    }
+
     /// Whether any node is a cell-fallback container.
     #[must_use]
     pub fn has_cell_fallbacks(&self) -> bool {

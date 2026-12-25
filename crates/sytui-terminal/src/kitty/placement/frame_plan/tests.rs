@@ -135,5 +135,6 @@ mod caching;
 mod frame_edit;
 mod pipeline;
 mod placeholder;
+mod retention;
 mod temp_file;
 mod uploads;

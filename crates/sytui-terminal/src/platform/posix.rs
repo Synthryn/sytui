@@ -268,6 +268,13 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
         Ok(())
     }
 
+    fn expect_replies_within(&mut self, window: Duration) {
+        // A poisoned state is restored by no one; there is nothing to wait for.
+        if let Ok(mut state) = self.state.lock() {
+            state.replies_due = state.replies_due.max(Instant::now() + window);
+        }
+    }
+
     fn set_control_write_window(&mut self, window: Option<Duration>) {
         // A poisoned state is restored by no one; there is nothing to configure.
         if let Ok(mut state) = self.state.lock() {
@@ -320,7 +327,9 @@ fn query_size(input: &Stdin, output: &Stdout) -> Result<TerminalSize, TerminalAd
         TerminalAdapterError::Io { operation: "query POSIX terminal size", kind: error.kind() }
     })?;
     let size = TerminalSize::new(size.ws_col, size.ws_row);
-    if size.is_valid() { Ok(size) } else { Err(TerminalAdapterError::SizeUnavailable) }
+    // Some serial consoles and CI pseudo-terminals report 0,0: assume the classic size until a
+    // resize names a real one.
+    Ok(if size.is_valid() { size } else { TerminalSize::new(80, 24) })
 }
 
 /// Write one control sequence without ever blocking on a stalled terminal.

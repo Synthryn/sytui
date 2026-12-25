@@ -16,6 +16,7 @@ mod restoration;
 mod runtime;
 mod runtime_protocol;
 mod split_footer;
+mod status_queries;
 mod synchronized;
 #[cfg(test)]
 mod tests;
@@ -36,8 +37,9 @@ use crate::config::{self, Renderer};
 
 use backend::NativeTerminalBackend;
 use graphics::{KittyGraphicsCleanup, TrustedGraphicsEvidence};
-pub(crate) use runtime::input_arrival_ms;
 use runtime::{RuntimeKittyClock, RuntimeKittyFrame};
+pub(crate) use runtime::{input_arrival_ms, monotonic_now_ms};
+pub(crate) use status_queries::MotionHold;
 
 /// Default viewport used before a headless host supplies a resize record.
 pub(super) const DEFAULT_COLUMNS: u16 = 80;
@@ -81,6 +83,8 @@ pub(super) enum NativeGraphicsRoute {
     /// tmux with the Kitty opt-in (`SYTUI_GRAPHICS=kitty` or `SYTUI_RENDERER=kitty`):
     /// placeholder placements through DCS passthrough on declared, never probed, evidence.
     TmuxKitty,
+    /// The terminal's own version answer rules pictures out.
+    TerminalLimit,
     Unknown,
 }
 
@@ -148,7 +152,9 @@ pub(crate) fn motion_frame_interval_ms(present: impl FnMut(&str) -> bool) -> u64
 
 impl NativeGraphicsRoute {
     pub(super) fn from_process_environment(renderer: Renderer) -> Self {
-        if renderer == Renderer::Cell {
+        // Mosh drops the questions as well, so it stays its own route with the cell look forced.
+        let mosh = ["MOSH_CONNECTION", "MOSH_IP", "MOSH_PORT"].into_iter().any(config::is_present);
+        if renderer == Renderer::Cell && !mosh {
             return Self::CellOverride;
         }
         let kitty_opt_in = renderer == Renderer::Kitty || config::graphics_kitty_opt_in();
@@ -182,6 +188,7 @@ impl NativeGraphicsRoute {
             Self::Multiplexer => "multiplexer",
             Self::Mosh => "mosh",
             Self::CellOverride => "cell-override",
+            Self::TerminalLimit => "terminal-limit",
             Self::TmuxKitty => "tmux-kitty",
             Self::Unknown => "unknown",
         }
@@ -191,7 +198,7 @@ impl NativeGraphicsRoute {
         match self {
             Self::Direct => TransferRoute::Local,
             Self::Ssh => TransferRoute::Ssh,
-            Self::Mosh | Self::CellOverride => TransferRoute::Unsupported,
+            Self::Mosh | Self::CellOverride | Self::TerminalLimit => TransferRoute::Unsupported,
             Self::Multiplexer | Self::TmuxKitty => TransferRoute::Multiplexer,
             Self::Unknown => TransferRoute::Unknown,
         }
@@ -215,7 +222,7 @@ impl NativeGraphicsRoute {
         let route = self.transfer_route();
         let evidence = match self {
             Self::Unknown => CapabilityEvidenceRecord::unknown(session_generation),
-            Self::Mosh | Self::Multiplexer => CapabilityEvidenceRecord::new(
+            Self::Mosh | Self::Multiplexer | Self::TerminalLimit => CapabilityEvidenceRecord::new(
                 CapabilityEvidence::Unsupported,
                 CapabilityEvidenceSource::RouteObservation,
                 CapabilityConfidence::Confirmed,
@@ -253,6 +260,19 @@ pub(super) use io::{OutputDelayHook, RestorationHook};
 pub use restoration::NativeMouseModeRestoreStatus;
 pub(super) use restoration::NativeTerminalRestorationOwner;
 
+/// How frames are drawn, and how often the terminal lost its images: a host repaints on a change.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct GraphicsRoute {
+    pub(crate) renders_kitty: bool,
+    pub(crate) reuploads: u64,
+}
+
+impl GraphicsRoute {
+    fn backend(self) -> &'static str {
+        if self.renders_kitty { "kitty" } else { "cell" }
+    }
+}
+
 /// The startup window in which a cell frame leaves its fallbacks blank.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum PendingFrame {
@@ -266,6 +286,12 @@ pub(super) enum PendingFrame {
 
 /// How long after the first frame the proof may still arrive before the fallbacks draw.
 const PENDING_FRAME_WINDOW_MS: u64 = 100;
+
+/// The longest the first commit waits for the startup probes, so that the screen is painted once,
+/// on what they prove and between frame marks.
+// shortcut: the queries still go out one at a time and the ceiling is the same over SSH; batch them
+// and scale it by the round trip if a slow link should paint once too.
+const FIRST_FRAME_HOLD_MS: u64 = 150;
 
 #[expect(
     clippy::struct_excessive_bools,
@@ -294,8 +320,9 @@ pub(super) struct NativeTerminal {
     positioned_output_committed: Option<(sytui_terminal::ProbeGeneration, u64)>,
     graphics_cleanup: Option<KittyGraphicsCleanup>,
     kitty_enoent_retried: bool,
-    /// Queries sent before a re-upload whose answers are still on the way.
-    superseded_kitty_queries: usize,
+    status_queries: status_queries::StatusQueries,
+    /// Whether animation frames wait for a terminal behind a slow link.
+    paces_motion: bool,
     /// Raised when the session is disposed: ends writes that wait for a stalled terminal.
     cancel: Arc<AtomicBool>,
     runtime_kitty_frames: VecDeque<RuntimeKittyFrame>,
@@ -315,7 +342,8 @@ pub(super) struct NativeTerminal {
     sync_probe: Option<sytui_terminal::SynchronizedOutputProbe>,
     /// A timed-out probe whose reply may still arrive.
     sync_late: Option<sytui_terminal::SynchronizedOutputProbe>,
-    sync_proof: Option<sytui_terminal::ProbeGeneration>,
+    /// The route's answer about mode 2026: `false` once it has said no.
+    sync_answer: Option<(sytui_terminal::ProbeGeneration, bool)>,
     probe_due_ms: Option<u64>,
     /// One entry for each DA1 request written, oldest first. Terminals answer in order, so a DA1
     /// reply for a probe proves that it will get no answer. `None` stands for a graphics query, whose
@@ -325,6 +353,18 @@ pub(super) struct NativeTerminal {
     da1_requests_before_resize: usize,
     /// Suspending discarded the answers to open probes, so resuming asks again.
     ask_again_on_resume: bool,
+    /// What the terminal said about itself, asked once at start-up.
+    identity: sytui_terminal::TerminalIdentity,
+    identity_asked: bool,
+    /// When to ask the default colours again: tmux answers the first question before it has
+    /// heard from the terminal around it.
+    colors_again_ms: Option<u64>,
+    /// The terminal prints APC commands as text, so no graphics question is written to it.
+    prints_apc: bool,
+    /// GNU screen hands DCS queries to the terminal around it, whose answer is not screen's own.
+    dcs_passes_through: bool,
+    /// The user declared that pictures show behind tmux or Rex.
+    kitty_opt_in: bool,
     kitty_probe: Option<KittyGraphicsProbe>,
     kitty_static_probe: Option<sytui_terminal::KittyStaticProbe>,
     /// Quiet static proofs already started over in this resize generation.
@@ -341,6 +381,10 @@ pub(super) struct NativeTerminal {
     /// Background SGR of the last complete footer frame's first cell; empty for the default.
     split_footer_background: Vec<u8>,
     graphics_reupload_generation: u64,
+    /// The route the whole screen was last painted for; the host repaints when it is another one.
+    painted_route: Option<GraphicsRoute>,
+    /// When the first commit was first held for the startup probes.
+    first_frame_held_ms: std::cell::Cell<Option<u64>>,
     graphics_loss: loss::GraphicsLoss,
     /// The window in which the first frame may leave its cell fallbacks blank.
     pending_frame: std::cell::Cell<PendingFrame>,

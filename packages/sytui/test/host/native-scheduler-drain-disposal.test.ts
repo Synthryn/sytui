@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   NativeSliceScheduler,
   type NativeSemanticEvent,
@@ -68,6 +68,20 @@ describe("native slice scheduler", () => {
     expect(routed).toEqual(["1", "2"]);
   });
 
+  it("reports a native wake that queued nothing, which can be a changed route", async () => {
+    const onNativeWake = vi.fn<() => void>();
+    const { session } = stubSession({ drainEvents: () => [], pendingEvents: () => 0 });
+    const scheduler = new NativeSliceScheduler({
+      session,
+      onEvents: () => undefined,
+      onNativeWake,
+    });
+
+    await scheduler.wake();
+
+    expect(onNativeWake).toHaveBeenCalledTimes(1);
+  });
+
   it("rearms queued work after a native execution failure", async () => {
     const validEvent: NativeSemanticEvent = { kind: "commit", transaction: "2", nodeCount: 1 };
     const scheduled: Array<() => void> = [];
@@ -105,6 +119,38 @@ describe("native slice scheduler", () => {
     await new Promise<void>((resolve) => setImmediate(resolve));
     expect(routed).toEqual(["2"]);
     expect(session.pendingEvents()).toBe(0);
+  });
+
+  it("stops waiting for native work once its session was disposed from outside", async () => {
+    let disposed = false;
+    const pendingEvents = vi.fn<() => number>(() => 1);
+    const { session } = stubSession({
+      drainEvents: () => [],
+      pendingEvents,
+      pendingReadyEvents: () => pendingEvents() - 1,
+      pendingReadyInputEvents: () => pendingEvents() - 1,
+      isDisposed: () => disposed,
+    });
+    const scheduler = new NativeSliceScheduler({ session });
+    await scheduler.wake();
+    let settled = false;
+    const idle = scheduler.waitForIdle().then(() => {
+      settled = true;
+      return undefined;
+    });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(settled).toBe(false);
+
+    disposed = true;
+    pendingEvents.mockImplementation(() => {
+      throw new Error("native session is already disposed");
+    });
+    scheduler.settleDisposedSession();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(settled).toBe(true);
+    await idle;
+    await expect(scheduler.wake()).resolves.toMatchObject({ cancelled: true });
+    expect(scheduler.lastError).toBeNull();
   });
 
   it("does not retry a consumed terminal drain failure", async () => {

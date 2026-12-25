@@ -183,15 +183,15 @@ pub use kitty_placeholder::{
     KittyPlaceholderBackground, KittyPlacementMode,
 };
 pub use kitty_probe::{
-    DEFAULT_KITTY_PROBE_DEADLINE_MS, KITTY_DEVICE_ATTRIBUTES_QUERY, KITTY_GRAPHICS_QUERY,
-    KITTY_GRAPHICS_QUERY_ID, KITTY_GRAPHICS_QUERY_PAYLOAD, KITTY_PROBE_QUERY,
+    DEFAULT_COLORS_QUERY, DEFAULT_KITTY_PROBE_DEADLINE_MS, KITTY_DEVICE_ATTRIBUTES_QUERY,
+    KITTY_GRAPHICS_QUERY, KITTY_GRAPHICS_QUERY_ID, KITTY_GRAPHICS_QUERY_PAYLOAD, KITTY_PROBE_QUERY,
     KITTY_RGBA_GRAPHICS_QUERY, KITTY_RGBA_GRAPHICS_QUERY_ID, KITTY_RGBA_GRAPHICS_QUERY_PAYLOAD,
-    KITTY_RGBA_PROBE_QUERY, KittyDeviceAttributes, KittyGraphicsProbe, KittyProbeCapabilities,
-    KittyProbeError, KittyProbeReply, KittyProbeRequest, KittyProbeStart, KittyProbeStatus,
-    KittyQueryId, KittyQueryIdAllocator, KittyStaticProbe, KittyStaticProbeRequest,
-    MAX_KITTY_DA_FIELDS, MAX_KITTY_QUERY_BYTES, MAX_KITTY_REPLY_BYTES, is_device_attributes,
-    kitty_static_probe_deadline_ms, parse_device_attributes, parse_kitty_reply,
-    parse_kitty_reply_payload,
+    KITTY_RGBA_PROBE_QUERY, KittyDeviceAttributes, KittyFeatureAnswer, KittyGraphicsProbe,
+    KittyProbeCapabilities, KittyProbeError, KittyProbeReply, KittyProbeRequest, KittyProbeStart,
+    KittyProbeStatus, KittyQueryId, KittyQueryIdAllocator, KittyStaticProbe,
+    KittyStaticProbeRequest, MAX_KITTY_DA_FIELDS, MAX_KITTY_QUERY_BYTES, MAX_KITTY_REPLY_BYTES,
+    TerminalIdentity, is_device_attributes, kitty_static_probe_deadline_ms,
+    parse_device_attributes, parse_kitty_reply, parse_kitty_reply_payload,
 };
 pub use kitty_profile::{KittyStaticFeature, KittyStaticProfile};
 pub use kitty_stacking::{
@@ -220,10 +220,23 @@ pub use motion::{
     MotionTransitionValue,
 };
 pub use passthrough::wrap_tmux_passthrough;
+#[cfg(windows)]
+pub use platform::restore_console;
+pub use platform::tmux_graphics_refusal;
 pub use platform::{
     PhysicalTerminal, PhysicalTerminalIo, PhysicalTerminalPlatform, TerminalAdapterError,
     TerminalObservation, TerminalRoute,
 };
+
+/// Put back the console modes and code page. Only the Windows console has any to put back here.
+///
+/// # Errors
+///
+/// Never fails on this platform.
+#[cfg(not(windows))]
+pub const fn restore_console() -> std::io::Result<()> {
+    Ok(())
+}
 pub use probe_coordination::{
     ProbeCoordinationError, ProbeEvent, ProbeGeneration, ProbeMatcher, ProbeReplyCoordinator,
     ProbeSpec, ProbeStart,

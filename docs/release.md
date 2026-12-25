@@ -17,6 +17,22 @@ The source manifests stay `private`, so nothing can be published from the tree.
 `scripts/release/npm-stage.mjs` removes that in a throwaway copy and adds the platform packages as
 exact-version `optionalDependencies`.
 
+## Real terminals
+
+Unit tests answer like recorded terminals, but none of them draws. Before a release, run the pixel
+route in a real Kitty on a machine with a display (after `pnpm run build`):
+
+```sh
+python3 scripts/qualification/kitty-images.py            # --kitty PATH picks another build
+```
+
+It drives chat, a sheet and font zoom in a hidden window and fails if Kitty refuses a picture
+command or the app ends without pictures. Run it on the current Kitty and on 0.32.2, which frees
+pictures differently.
+
+For a terminal nobody has recorded, ask a user to run
+`python3 scripts/termprobe.py --label NAME --out replies.json` in it and send the file.
+
 ## Cut a release
 
 1. `node scripts/version.mjs set <version>`. It also updates `Cargo.lock`, the dependency inventory

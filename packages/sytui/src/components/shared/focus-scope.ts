@@ -1,3 +1,4 @@
+import * as React from "react";
 import {
   createContext,
   createElement,
@@ -10,7 +11,6 @@ import {
   type ReactElement,
   type ReactNode,
   type Ref,
-  useEffectEvent,
 } from "react";
 import { instanceOfHandle, type DirectHandle, type DirectInstance } from "../../react/index.ts";
 import {
@@ -114,7 +114,7 @@ export function useFocusScope(
   // Read during the first render: a child's `autoFocus` runs before this component's layout effect.
   const [restoreTo] = useState(() => (restoreFocus ? getFocused() : null));
   const manager = useFocusManagerRef(root);
-  const focusOnMount = useEffectEvent(() => {
+  const focusOnMount = React.useEffectEvent(() => {
     if (autoFocus) manager.focusFirst();
   });
   // Mount only: a later change of the prop does not steal focus.

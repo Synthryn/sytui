@@ -208,7 +208,7 @@ describe("public image capability", () => {
     );
   });
 
-  it("admits native pointer callbacks only after the worker lease acknowledgement", async () => {
+  it("admits native pointer callbacks from the mouse lease request on", async () => {
     const native = nativeVectorGraphicsSession();
     const acquisitionAcknowledgement = Promise.withResolvers<void>();
     const acquisitionStarted = Promise.withResolvers<void>();
@@ -238,9 +238,6 @@ describe("public image capability", () => {
       }
     });
 
-    const starting = app.start();
-    await acquisitionStarted.promise;
-    expect(leaseRequests).toEqual([{ operation: "acquire" }]);
     const pointer = new TerminalInputDecoder({ routeGeneration: "1" }).feed("\u001b[<0;1;1M", {
       atMs: 1,
     });
@@ -249,12 +246,16 @@ describe("public image capability", () => {
     ]);
     expect(pointerEvents).toEqual([]);
 
-    acquisitionAcknowledgement.resolve();
-    await starting;
+    const starting = app.start();
+    await acquisitionStarted.promise;
+    expect(leaseRequests).toEqual([{ operation: "acquire" }]);
     await expect(app.interaction.dispatchBatchAsync(pointer)).resolves.toMatchObject([
       { ok: true, value: { event: { action: "press", type: "mouse" }, route: "pointer" } },
     ]);
     expect(pointerEvents).toEqual(["press"]);
+
+    acquisitionAcknowledgement.resolve();
+    await starting;
     await app.close();
     expect(leaseRequests).toEqual([{ operation: "acquire" }, { operation: "release" }]);
   });

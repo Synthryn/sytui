@@ -29,7 +29,7 @@ import {
 } from "./native-artifact-load-provenance.ts";
 import { nativeBindingRequestPath as nativePath } from "./native-artifact-load-resolution.ts";
 import {
-  NativeArtifactLoadError,
+  dynamicLoadFailure,
   readVerifiedNativeArtifact,
 } from "./native-artifact-load-validation.ts";
 import { assertGlibcRuntimeSupported } from "./native-glibc.ts";
@@ -72,6 +72,15 @@ const NATIVE_TARGETS: Readonly<Record<string, string>> = Object.freeze({
   "win32-x64": "x86_64-pc-windows-msvc",
 });
 const nativeBindingCache = createNativeBindingCache<NativeBinding>(16);
+let restoreConsole: (() => void) | undefined;
+
+/**
+ * Put the Windows console's modes and code page back through the loaded native module. Does
+ * nothing elsewhere, or before a module is loaded. Throws what the console refused.
+ */
+export function restoreNativeConsole(): void {
+  restoreConsole?.();
+}
 
 function assertAttestationDigest(attestation: JsonRecord, field: string, path: string): string {
   const digest = attestation[field];
@@ -724,9 +733,7 @@ function loadVerifiedBinding(options: NativeLoaderOptions): NativeBinding {
   } catch (cause: unknown) {
     throw new NativeLoaderError(
       "SYTUI_NATIVE_LOAD_FAILED",
-      cause instanceof NativeArtifactLoadError
-        ? cause.message
-        : "Node-API failed to load the verified native artifact",
+      dynamicLoadFailure(cause),
       artifactPath,
     );
   }
@@ -751,6 +758,7 @@ function loadVerifiedBinding(options: NativeLoaderOptions): NativeBinding {
     admission.paths,
     admission.optionalPaths,
   );
+  restoreConsole = binding.restoreConsole;
   return binding;
 }
 

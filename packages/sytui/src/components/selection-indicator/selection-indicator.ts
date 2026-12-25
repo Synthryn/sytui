@@ -14,11 +14,11 @@ export interface SelectionIndicatorProps extends Omit<SharedElementProps, "name"
 }
 
 /**
- * Default utilities: fills the item (the item is `relative`). Content that follows the indicator
- * paints over it, so it goes first in the item. A negative `z-index` would put it under every
- * opaque ancestor instead, where it cannot be seen.
+ * Default utilities: fills the item and lies under its content, as on a page. The item is `relative`;
+ * `Tab`, `ToggleButton` and `Radio` also isolate themselves, or the negative `z-index` would put the
+ * indicator under every opaque ancestor instead, where it cannot be seen.
  */
-export const SELECTION_INDICATOR_CLASS_NAME = "absolute inset-0 bg-primary";
+export const SELECTION_INDICATOR_CLASS_NAME = "absolute inset-0 -z-10 bg-primary";
 
 const NAME = "selection-indicator";
 

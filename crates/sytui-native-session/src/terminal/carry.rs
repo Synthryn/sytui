@@ -14,6 +14,7 @@ pub(super) struct ProvenKitty {
     cell: CellDimensions,
     frame_edit: CapabilityEvidenceRecord,
     temp_file: CapabilityEvidenceRecord,
+    replies_silent: bool,
 }
 
 /// The terminal's own size report: the grid, and the pixels it covers.
@@ -81,6 +82,7 @@ impl NativeTerminal {
             return None;
         }
         Some(ProvenKitty {
+            replies_silent: evidence.replies_silent,
             cell: evidence.geometry.observed.cell_dimensions?,
             frame_edit: graphics.frame_edit,
             temp_file: graphics.transfer.get(TransferMedia::TemporaryFile).evidence,
@@ -112,6 +114,7 @@ impl NativeTerminal {
             let transfer = evidence.graphics.transfer;
             evidence.graphics.transfer = transfer.with_temp_file(again(proven.temp_file));
             evidence.graphics.frame_edit = again(proven.frame_edit);
+            evidence.replies_silent = proven.replies_silent;
         }
         self.geometry_probe = None;
         self.kitty_probe = None;

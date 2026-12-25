@@ -295,12 +295,17 @@ export type SytuiTerminalName =
   | "iterm"
   | "kitty"
   | "konsole"
+  | "mlterm"
   | "rex"
+  | "rio"
   | "unknown"
   | "vscode"
   | "vte"
+  | "warp"
   | "wezterm"
-  | "windows-terminal";
+  | "windows-terminal"
+  | "xterm"
+  | "zed";
 
 /** How the native session reaches the terminal: the graphics route it selects. */
 export type SytuiGraphicsRoute =
@@ -310,6 +315,22 @@ export type SytuiGraphicsRoute =
   | "multiplexer"
   | "ssh"
   | "tmux-kitty";
+
+/** The terminal's own answers to the start-up questions; `null` fields were not answered. */
+export interface SytuiTerminalReplies {
+  /** Version reply (XTVERSION). */
+  readonly version: string | null;
+  /** Whether the keyboard-protocol query (`CSI ? u`) was answered. */
+  readonly keyboardProtocol: boolean;
+  /** DA1 parameters; `4` among them declares Sixel. */
+  readonly primaryAttributes: string | null;
+  /** DA2 parameters. */
+  readonly secondaryAttributes: string | null;
+  /** Sixel geometry reply (XTSMGRAPHICS). */
+  readonly graphicsAttributes: string | null;
+  /** Whether the terminal's background color (OSC 11) is light or dark. */
+  readonly colorScheme: "dark" | "light" | null;
+}
 
 /** What `useEnvironment()` returns. Every field carries its own confidence and source. */
 export interface SytuiEnvironment {
@@ -326,7 +347,7 @@ export interface SytuiEnvironment {
     readonly renderer: SytuiDetection<"cell" | "kitty" | "unknown">;
     readonly route: SytuiDetection<SytuiGraphicsRoute>;
   };
-  /** The keyboard protocol the terminal speaks; no probe reply reaches TypeScript, so this is inferred. */
+  /** The keyboard protocol the terminal speaks; `observed` once it answered the start-up query. */
   readonly keyboardProtocol: SytuiDetection<"kitty" | "legacy" | "unknown">;
   /**
    * Whether Super/Cmd chords reach the app: `unbound-only` means the terminal delivers them through
@@ -337,4 +358,9 @@ export interface SytuiEnvironment {
   readonly clipboard: SytuiDetection<"osc52" | "unavailable" | "unknown">;
   /** The desktop-notification sequence the terminal understands; `none` when it has none. */
   readonly notifications: SytuiDetection<"none" | "osc777" | "osc9" | "osc99">;
+  /** What the detection had to go on, for bug reports. Nothing in it is personal. */
+  readonly evidence: {
+    readonly variables: Readonly<Record<string, string>>;
+    readonly replies: SytuiTerminalReplies | null;
+  };
 }

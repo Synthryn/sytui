@@ -96,13 +96,15 @@ impl NativeTerminal {
     pub(crate) fn suspend(&mut self, cancel: &AtomicBool) -> BindingResult<()> {
         self.write_split_footer_exit(cancel)?;
         self.drop_open_probes_for_suspend();
+        self.await_status_answers_before_release();
         let result = match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => session.suspend(),
             NativeTerminalBackend::Injected { session, .. } => session.suspend(),
         };
-        result.map(|_| ()).map_err(|error| {
+        result.map_err(|error| {
             BindingError::invalid_state(format!("native terminal suspend failed: {error}"))
-        })
+        })?;
+        self.forget_discarded_answers()
     }
 
     /// Take back the modes [`Self::suspend`] released.
@@ -222,11 +224,14 @@ impl NativeTerminal {
             }
         }
         let receipt = result.map_err(|error| match error {
+            SessionError::Io(TerminalIoError::WouldBlock) if policy.retry_deadline_ms > 0 => {
+                stalled_output(policy.retry_deadline_ms, output_fenced)
+            }
             SessionError::OutputFenced => BindingError::output_fenced(
-                "native terminal output is fenced; recovery is required",
+                "terminal output is closed after an interrupted write; restart the session",
             ),
             _ if output_fenced => BindingError::output_fenced(
-                "native terminal output is fenced; recovery is required",
+                "terminal output is closed after an interrupted write; restart the session",
             ),
             SessionError::WriteCancelled => {
                 BindingError::invalid_state("native terminal output cancelled during disposal")
@@ -369,6 +374,7 @@ impl NativeTerminal {
                 }
             }
         }
+        self.await_status_answers_before_release();
         // Hand raw/alternate restoration back to the shared owner if one retry failed.
         let mouse_release = self.set_mouse_mode_lease_with_confirmation(false, false);
         let exit_footer = self.write_split_footer_exit(&cancel);
@@ -409,5 +415,27 @@ impl NativeTerminal {
                 "native mouse mode release failed: {mouse:?}; terminal restore failed: {restore:?}"
             ))),
         }
+    }
+}
+
+fn stalled_output(deadline_ms: u64, output_fenced: bool) -> BindingError {
+    let message = format!("the terminal stopped reading for {deadline_ms} ms");
+    if output_fenced {
+        BindingError::output_fenced(message)
+    } else {
+        BindingError::invalid_state(message)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_stalled_terminal_is_reported_with_how_long_it_stopped_reading() {
+        let error = stalled_output(2000, true);
+
+        assert!(error.is_output_fenced());
+        assert_eq!(error.message(), "the terminal stopped reading for 2000 ms");
     }
 }

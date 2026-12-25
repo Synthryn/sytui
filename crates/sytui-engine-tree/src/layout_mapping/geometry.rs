@@ -44,7 +44,7 @@ fn filled_width(node: &LayoutNode, container: Option<u32>, auto_width: AutoWidth
                 && !node.margin_auto.left
                 && !node.margin_auto.right
         }
-        AutoWidth::Content => false,
+        AutoWidth::Grid | AutoWidth::Content => false,
     };
     if node.width != LayoutLength::Auto || node.aspect_ratio.is_some() || !in_flow || !fills {
         return None;

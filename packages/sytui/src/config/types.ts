@@ -23,6 +23,9 @@ export interface SytuiProfileConfig {
   readonly file?: string;
 }
 
+/** `auto` follows the background colour the terminal reports. */
+export type SytuiColorSchemePreference = "auto" | "dark" | "light";
+
 export type SytuiRendererPreference = "auto" | "kitty" | "cell";
 
 /** The font that draws text over Kitty graphics: SyTUI's own or the terminal's. */
@@ -47,11 +50,18 @@ export interface SytuiConfig {
    * Which font draws text where Kitty graphics show pixel surfaces. `pixel` (default) may draw
    * display typography and proportional text with SyTUI's own fonts; `terminal` draws every glyph
    * with the terminal's font as cell text: bold and italic become cell attributes, font sizes are
-   * ignored, and boxes, borders, rounded corners, images and blur stay pixels.
+   * ignored, and boxes, borders, rounded corners, images and blur stay pixels. It also sends far
+   * fewer bytes over a slow link. `SYTUI_TEXT` overrides it for one run.
    */
   readonly text?: SytuiTextFont;
   /** Cap the colour depth the terminal reports; ignored when `NO_COLOR` is set. */
   readonly colorDepth?: SytuiColorDepth;
+  /**
+   * Which scheme `dark:` utilities and the default theme use. `auto` (default) follows the
+   * terminal's background, also when it changes while the app runs, and is dark until the terminal
+   * reports one; `dark` and `light` fix it.
+   */
+  readonly colorScheme?: SytuiColorSchemePreference;
   /** Target milliseconds per frame. Default 16. */
   readonly frameBudgetMs?: number;
   /** Physical mouse reporting policy. Default `auto`. */
@@ -93,6 +103,7 @@ export interface SytuiResolvedConfig {
   readonly renderer: SytuiRendererPreference;
   readonly text: SytuiTextFont;
   readonly colorDepth?: SytuiColorDepth;
+  readonly colorScheme: SytuiColorSchemePreference;
   readonly frameBudgetMs: number;
   readonly mouse: SytuiMouseCapturePolicy;
   readonly locale: string;

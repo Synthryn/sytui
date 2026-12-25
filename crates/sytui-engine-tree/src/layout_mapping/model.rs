@@ -135,7 +135,9 @@ pub(super) enum AutoWidth {
     /// A single-line flex column: a stretched child fills it, and that width is definite
     /// (CSS Flexbox 9.8).
     Column(LayoutAlign),
-    /// A flex row or a grid: the width depends on siblings and tracks.
+    /// A grid: the width depends on the tracks, and percentages refer to the grid area.
+    Grid,
+    /// A flex row: the width depends on siblings.
     Content,
 }
 
@@ -143,6 +145,7 @@ impl AutoWidth {
     pub(super) fn of(node: &LayoutNode) -> Self {
         match (node.display, node.direction) {
             (LayoutDisplay::Block, _) => Self::Block,
+            (LayoutDisplay::Grid, _) => Self::Grid,
             (LayoutDisplay::Flex, LayoutAxis::Column) if !node.wrap => Self::Column(node.align),
             _ => Self::Content,
         }

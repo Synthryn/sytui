@@ -190,7 +190,7 @@ fn lower_root_or_intrinsic(style: &mut Style, node: &LayoutNode, root: Option<La
     }
 }
 
-/// Flex item rules that are not plain CSS: fractions, fixed-size minimums and how a
+/// Flex item rules that are not plain CSS: fractions, percentage minimums and how a
 /// scroll container's items shrink.
 fn lower_flex_item(style: &mut Style, node: &LayoutNode, parent: ParentContext) {
     let main_length = match parent.axis {
@@ -228,22 +228,22 @@ fn lower_flex_item(style: &mut Style, node: &LayoutNode, parent: ParentContext) 
         LayoutAxis::Column => child_y,
     }
     .contains();
-    let (minimum, maximum, percent_minimum) = match parent.axis {
-        LayoutAxis::Row => (node.min_width, node.max_width, node.percent_bounds.min_width),
-        LayoutAxis::Column => (node.min_height, node.max_height, node.percent_bounds.min_height),
+    let (minimum, percent_minimum) = match parent.axis {
+        LayoutAxis::Row => (node.min_width, node.percent_bounds.min_width),
+        LayoutAxis::Column => (node.min_height, node.percent_bounds.min_height),
     };
     let fills_container = matches!(main_length, LayoutLength::Flex { .. })
         && (minimum.is_some() || percent_minimum.is_some());
     if parent.scrolls_main && !fills_container {
         shrink = 0;
     }
-    // A fixed size is its own minimum next to flexible siblings; fractions and
-    // percentages are the flexible part of a line and yield completely.
+    // CSS Flexbox 4.5: the automatic minimum is the content size capped by the specified size. The
+    // runtime computes it while `min_size` stays `auto`, so a fixed size is not its own minimum.
+    // Fractions and percentages are the flexible part of a line and yield completely.
     let automatic = match main_length {
-        LayoutLength::Fixed(value) => Some(maximum.map_or(value, |maximum| value.min(maximum))),
         LayoutLength::Percent(_) | LayoutLength::Flex { .. } => Some(0),
-        LayoutLength::Auto if child_scrolls_main => Some(0),
-        LayoutLength::Auto => None,
+        LayoutLength::Fixed(_) | LayoutLength::Auto if child_scrolls_main => Some(0),
+        LayoutLength::Fixed(_) | LayoutLength::Auto => None,
     };
     if let Some(minimum) = minimum.or(automatic).filter(|_| percent_minimum.is_none()) {
         let value = LengthPercentageAuto::length(float(minimum));

@@ -166,7 +166,7 @@ pub(crate) fn fingerprint_position_insets(hash: &mut u64, insets: LayoutPosition
             }
             LayoutInset::Percent(value) => {
                 fingerprint_u64(hash, 3);
-                fingerprint_u64(hash, u64::from(value));
+                fingerprint_i32(hash, value);
             }
             LayoutInset::Signed(value) => {
                 fingerprint_u64(hash, 4);

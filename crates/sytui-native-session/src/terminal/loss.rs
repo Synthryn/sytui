@@ -1,7 +1,7 @@
 //! Falling back from pixels to cells: one place logs the reason, and a fall for want of an
 //! answer asks the terminal again after a pause.
 
-use super::NativeTerminal;
+use super::{GraphicsRoute, NativeTerminal};
 
 /// Pauses before the next question. A silent terminal gets one, since nothing gives up on its
 /// silence; one that answers the question but not its uploads gets this many.
@@ -70,8 +70,8 @@ impl NativeTerminal {
     }
 
     /// What the host is told about the route; a change of it is published.
-    pub(crate) fn drawn_route(&self) -> (bool, bool) {
-        (self.renders_kitty_graphics(), self.settled_on_cells())
+    pub(crate) fn drawn_route(&self) -> (GraphicsRoute, bool) {
+        (self.graphics_route(), self.settled_on_cells())
     }
 
     pub(super) fn graphics_retry_wait_ms(&self) -> Option<u64> {

@@ -23,6 +23,20 @@ pub enum TerminalColorDepth {
     TrueColor,
 }
 
+impl TerminalColorDepth {
+    /// Whether a terminal at this depth may turn out to show 24-bit colour.
+    #[must_use]
+    pub const fn may_be_deeper(self) -> bool {
+        matches!(self, Self::Ansi16 | Self::Ansi256)
+    }
+
+    /// This depth once the terminal has shown 24-bit colour; no colour stays no colour.
+    #[must_use]
+    pub const fn with_true_color(self) -> Self {
+        if self.may_be_deeper() { Self::TrueColor } else { self }
+    }
+}
+
 /// Evidence state used by capability probes. Unknown never upgrades to support.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum CapabilityEvidence {

@@ -47,6 +47,15 @@ fn line(id: u64, parent: u64, value: &str) -> [Mutation; 3] {
 /// `heading_style`, then two lines of plain text (4, 5). The card carries
 /// `card_style`.
 fn card(heading_style: (&str, i64), card_style: Option<(&str, i64)>) -> CommittedFrame {
+    card_under(heading_style, card_style, Vec::new())
+}
+
+/// [`card`] with `extra` mutations applied after its lines.
+fn card_under(
+    heading_style: (&str, i64),
+    card_style: Option<(&str, i64)>,
+    extra: Vec<Mutation>,
+) -> CommittedFrame {
     let size = |id| {
         [
             style(id, "width", PropertyValue::Integer(i64::from(COLUMNS))),
@@ -70,6 +79,7 @@ fn card(heading_style: (&str, i64), card_style: Option<(&str, i64)>) -> Committe
     mutations.push(word(4, "fontFamily", "mono"));
     mutations.extend(line(5, 2, "second line"));
     mutations.push(word(5, "fontFamily", "mono"));
+    mutations.extend(extra);
     mutations.push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
     frame_of(mutations)
 }
@@ -216,6 +226,23 @@ fn font_mono_stays_native_at_base_size_and_rasterizes_when_explicitly_sized() {
     // Both texts remain readable in screen cells for selection/copy.
     assert_eq!(frame.screen().text_at(0, 0), Some("b"));
     assert_eq!(frame.screen().text_at(1, 0), Some("s"));
+}
+
+#[test]
+fn a_plain_fill_over_a_text_picture_is_pixels_too() {
+    let mut cover = vec![
+        Mutation::CreateView { handle: handle(6), parent: handle(1) },
+        Mutation::Append { parent: handle(1), child: handle(6) },
+        word(6, "position", "absolute"),
+        word(6, "background", "truecolor:00ff00"),
+    ];
+    for (name, value) in [("top", 0), ("left", 0), ("width", i64::from(COLUMNS)), ("height", 2)] {
+        cover.push(style(6, name, PropertyValue::Integer(value)));
+    }
+    let frame = card_under(("fontSize", 2), None, cover);
+    let covered = PaintRect::new(0, 0, CARD.width, 2 * CELL.1);
+    let destinations = destinations(&frame);
+    assert!(destinations.contains(&covered), "{destinations:?}");
 }
 
 /// The rightmost inked column of each placement, top to bottom.

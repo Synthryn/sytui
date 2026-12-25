@@ -82,7 +82,7 @@ describe("canvas path codec", () => {
     expect(() => encodeCanvasShapes([{ ...stroke, miterLimit: 0.5 }])).toThrow(/invalid/u);
     expect(() =>
       encodeCanvasShapes(Array.from({ length: 257 }, () => ({ path: "M 0 0" }))),
-    ).toThrow(/too many shapes/u);
+    ).toThrow("canvas has 257 shapes; the limit is 256");
   });
 
   it("rejects payloads over the byte cap with a clear error", () => {

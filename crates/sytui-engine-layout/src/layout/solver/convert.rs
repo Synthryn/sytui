@@ -76,7 +76,9 @@ pub(super) fn inset(value: LayoutInset) -> LengthPercentageAuto {
     match value {
         LayoutInset::Unset | LayoutInset::Auto => LengthPercentageAuto::auto(),
         LayoutInset::Fixed(cells) => LengthPercentageAuto::length(float(cells)),
-        LayoutInset::Percent(points) => LengthPercentageAuto::percent(percent(points)),
+        LayoutInset::Percent(points) => {
+            LengthPercentageAuto::percent(signed(points) / float(PERCENT_BASIS_POINTS_PER_HUNDRED))
+        }
         LayoutInset::Signed(cells) => LengthPercentageAuto::length(signed(cells)),
     }
 }

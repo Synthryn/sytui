@@ -202,7 +202,7 @@ describe("Modal and Dialog", () => {
       const plain = undimmed.cellAt(0, 1).background;
       await unmountAll();
       expect(await behind("#00000000")).toEqual(plain);
-      expect(await behind("#ff0000")).toBe(9);
+      expect(await behind("#ff0000")).toBe(196);
     });
   });
 

@@ -158,6 +158,7 @@ fn interrupted_frame_cleanup_preserves_the_mouse_mode_lease() {
     let mut session =
         TerminalSession::open(FakeTerminalIo::default(), FakeTerminalPlatform::default())
             .expect("fake platform opens");
+    session.confirm_keyboard_protocol().expect("nothing held to write");
     session.acquire_mouse_mode_lease().expect("mouse lease acquired");
     session.io_mut_for_test().fail_after_bytes(3, TerminalIoError::Failed);
     let frame = b"\x1b[31mred";

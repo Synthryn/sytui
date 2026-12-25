@@ -1,3 +1,4 @@
+import * as React from "react";
 import { omitUndefined } from "../../runtime/optional.ts";
 import {
   createElement,
@@ -7,7 +8,6 @@ import {
   type ReactElement,
   type ReactNode,
   type Ref,
-  useEffectEvent,
 } from "react";
 import { useTableState } from "../shared/lazy-stately.ts";
 import type { Key, SortDescriptor, TableState, TableStateProps } from "react-stately";
@@ -312,7 +312,7 @@ function WindowedTable(props: TableViewProps): ReactElement {
     persistedKeys: [focusRow, manager.firstSelectedKey, collection.getFirstKey()],
   });
   // The header sticks over the top rows of the viewport, so a row is revealed below it.
-  const revealRow = useEffectEvent((target: Key | null) => {
+  const revealRow = React.useEffectEvent((target: Key | null) => {
     const position = target === null ? null : virtual.model.positionOf(target);
     if (position === null) return;
     const header = virtual.views

@@ -31,7 +31,7 @@ export function createDirectHostMethods(sink: DirectSink) {
       fiber: unknown,
     ): DirectInstance {
       const host = hostElementOf(type, props);
-      return sink.create(host.type, host.props, ownerStackOf(fiber));
+      return sink.create(host.type, host.props, ownerStackOf(fiber), type);
     },
     createTextInstance(text: string): DirectInstance {
       return sink.createText(text);

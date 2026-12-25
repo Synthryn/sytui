@@ -87,6 +87,8 @@ export interface DirectInstance {
   readonly kind: DirectKind;
   /** The React host type (`view`, `text`, ...), `#text` for raw text children, `#root` for the container. */
   readonly type: string;
+  /** The tag the application wrote (`span`), which `type` may have lowered (`text`). */
+  readonly tag: string;
   /** The React component owner stack (`App > Card`) the element was created under; empty outside development builds. */
   readonly owner: string;
   parent: DirectInstance | null;

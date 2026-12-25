@@ -46,8 +46,9 @@ impl LayoutMapper {
                         Resolved::Auto | Resolved::Content | Resolved::Unknown => {
                             Ok(LayoutLength::auto())
                         }
+                        // A size below zero is zero.
                         Resolved::Percent(points) if points <= 100_000 => {
-                            Ok(LayoutLength::percent(points))
+                            Ok(LayoutLength::percent(points.max(0).unsigned_abs()))
                         }
                         Resolved::Percent(_) => Err(LayoutMappingError::limit(format!(
                             "style {key:?} percentage exceeds 100000 basis points"
@@ -198,7 +199,9 @@ impl LayoutMapper {
             PropertyValue::Integer(_) => Ok((Some(self.dimension(value, key)?), None)),
             PropertyValue::Text(text) if lowered::is_lowered(text.as_str()) => {
                 match Self::lowered(text.as_str(), key, context, axis, containing_available)? {
-                    Resolved::Percent(points) if points <= 100_000 => Ok((None, Some(points))),
+                    Resolved::Percent(points) if points <= 100_000 => {
+                        Ok((None, Some(points.max(0).unsigned_abs())))
+                    }
                     Resolved::Percent(_) => Err(LayoutMappingError::limit(format!(
                         "style {key:?} percentage exceeds 100000 basis points"
                     ))),
@@ -263,7 +266,7 @@ impl LayoutMapper {
                         Resolved::Auto | Resolved::Content | Resolved::Unknown => {
                             Ok(LayoutInset::Auto)
                         }
-                        Resolved::Percent(points) if points <= 100_000 => {
+                        Resolved::Percent(points) if points.unsigned_abs() <= 100_000 => {
                             Ok(LayoutInset::Percent(points))
                         }
                         Resolved::Percent(_) => Err(LayoutMappingError::limit(format!(
@@ -294,7 +297,9 @@ impl LayoutMapper {
                 let number = Self::token_integer(encoded, key)?;
                 match kind {
                     "cells" => Ok(LayoutInset::Fixed(self.bound_dimension(number, key)?)),
-                    "percent" if number <= 100_000 => Ok(LayoutInset::Percent(number)),
+                    "percent" if number <= 100_000 => {
+                        Ok(LayoutInset::Percent(number.cast_signed()))
+                    }
                     "percent" => Err(LayoutMappingError::limit(format!(
                         "style {key:?} percentage exceeds 100000 basis points"
                     ))),

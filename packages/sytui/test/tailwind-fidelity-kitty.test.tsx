@@ -37,7 +37,14 @@ describe("Kitty route fidelity of the twenty most used classes", () => {
     expect(rows.map((row) => row.className).toSorted()).toEqual(
       fidelity.map((row) => row.className).toSorted(),
     );
-    expect(PIXEL_DRAWN.toSorted()).toEqual(["ring-2", "rounded", "rounded-full", "shadow-lg"]);
+    expect(PIXEL_DRAWN.toSorted()).toEqual([
+      "border",
+      "border-2",
+      "ring-2",
+      "rounded",
+      "rounded-full",
+      "shadow-lg",
+    ]);
   });
 
   describe.skipIf(skip)("drawn in one Kitty terminal", () => {

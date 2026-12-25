@@ -22,7 +22,7 @@ fn diacritic_table_matches_kittys_published_order() {
 fn small_ids_use_the_palette_colour_and_large_ids_use_rgb() {
     let rect = PlaceholderRect { column: 0, row: 0, columns: 1, rows: 1 };
     let small = text(&encode_placeholder_cells(7, 3, rect, None).expect("cells"));
-    assert!(small.starts_with("\x1b[38;5;7;58;5;3m"), "{small:?}");
+    assert!(small.starts_with("\x1b[38;5;7;58;2;0;0;3m"), "{small:?}");
     let large =
         text(&encode_placeholder_cells(0x0012_3456, 0x0001_0203, rect, None).expect("cells"));
     assert!(large.starts_with("\x1b[38;2;18;52;86;58;2;1;2;3m"), "{large:?}");
@@ -34,7 +34,7 @@ fn top_id_byte_travels_as_a_third_diacritic() {
     let cells = text(&encode_placeholder_cells(0x0200_0005, 1, rect, None).expect("cells"));
     let expected = format!("{KITTY_PLACEHOLDER}{}{}{}", mark(0), mark(0), mark(2));
     assert!(cells.contains(&expected), "{cells:?}");
-    assert!(cells.starts_with("\x1b[38;5;5;58;5;1m"), "colour holds only the low 24 bits");
+    assert!(cells.starts_with("\x1b[38;5;5;58;2;0;0;1m"), "colour holds only the low 24 bits");
 }
 
 #[test]
@@ -44,7 +44,7 @@ fn multi_row_image_numbers_each_row_and_column() {
     let cell =
         |row: usize, column: usize| format!("{KITTY_PLACEHOLDER}{}{}", mark(row), mark(column));
     let expected = format!(
-        "\x1b[38;5;9;58;5;1m\x1b[10;5H\x1b[49m{}{}{}\x1b[11;5H{}{}{}\x1b[39;49;59m",
+        "\x1b[38;5;9;58;2;0;0;1m\x1b[10;5H\x1b[49m{}{}{}\x1b[11;5H{}{}{}\x1b[39;49;59m",
         cell(0, 0),
         cell(0, 1),
         cell(0, 2),
@@ -137,7 +137,7 @@ fn each_cell_repeats_the_background_that_was_under_it() {
     let cells = text(&encode_placeholder_cells(9, 1, rect, Some(&backdrop)).expect("cells"));
     let cell = |column: usize| format!("{KITTY_PLACEHOLDER}{}{}", mark(0), mark(column));
     let expected = format!(
-        "\x1b[38;5;9;58;5;1m\x1b[2;2H\x1b[48;2;34;34;38m{}{}\x1b[48;5;4m{}\x1b[39;49;59m",
+        "\x1b[38;5;9;58;2;0;0;1m\x1b[2;2H\x1b[48;2;34;34;38m{}{}\x1b[48;5;4m{}\x1b[39;49;59m",
         cell(0),
         cell(1),
         cell(2),

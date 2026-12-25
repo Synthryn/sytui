@@ -151,7 +151,8 @@ impl PlannedRasters {
         let cell = geometry.identity().cell_dimensions();
         let cells =
             super::flatten::CellBackgrounds::new(screen, styles, (cell.width(), cell.height()));
-        let blended = super::flatten::over_own_paint(&mut self.items, Some(&cells), cache)?;
+        let window = paint_rect(geometry.device_bounds());
+        let blended = super::flatten::over_own_paint(&mut self.items, window, Some(&cells), cache)?;
         let plan = if blended {
             let mut plan = self.base;
             place_rasters(&mut plan, &self.items, &self.interiors)?;

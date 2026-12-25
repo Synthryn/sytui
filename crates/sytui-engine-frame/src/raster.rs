@@ -707,42 +707,46 @@ fn radial_gradient_shader(
     }
 }
 
-/// Radii of three box passes whose summed variance is that of the Gaussian CSS asks for: a
-/// standard deviation of half the blur radius (CSS Backgrounds 3, "Shadow Blurring").
+/// The three box passes browsers approximate the CSS Gaussian with (SVG `feGaussianBlur`), as
+/// samples taken before and after each pixel. The Gaussian's standard deviation is half the blur
+/// radius (CSS Backgrounds 3, "Shadow Blurring").
 #[expect(
     clippy::cast_possible_truncation,
     clippy::cast_sign_loss,
     reason = "bounded small numbers"
 )]
-fn blur_radii(blur_radius: u32) -> [usize; 3] {
-    // A box of radius r has variance r(r + 1) / 3, so the three r(r + 1) must sum to 3 (B / 2)^2.
-    let target = 0.75 * f64::from(blur_radius) * f64::from(blur_radius);
-    let low = ((0.25 + target / 3.0).sqrt() - 0.5).floor().max(0.0);
-    let step = 2.0 * low + 2.0;
-    let wide = ((target - 3.0 * low * (low + 1.0)) / step).round().clamp(0.0, 3.0) as usize;
-    core::array::from_fn(|pass| low as usize + usize::from(pass < wide))
+fn blur_passes(blur_radius: u32) -> [(usize, usize); 3] {
+    let deviation = f64::from(blur_radius) / 2.0;
+    let size = (deviation * 3.0 * core::f64::consts::TAU.sqrt() / 4.0 + 0.5) as usize;
+    let half = size / 2;
+    if size >= 2 && size.is_multiple_of(2) {
+        // An even box has no centre pixel: one leans back, one forward, and a third is one wider.
+        [(half, half - 1), (half - 1, half), (half, half)]
+    } else {
+        [(half, half); 3]
+    }
 }
 
-/// Approximate the CSS Gaussian blur with three box passes in each direction.
+/// Blur as a browser does, with three box passes in each direction.
 fn blur_mask(mask: &mut Mask, blur_radius: u32) {
     let width = mask.width() as usize;
     let height = mask.height() as usize;
     let mut line = vec![0_u8; width.max(height)];
     let mut scratch = vec![0_u8; width.max(height)];
-    for radius in blur_radii(blur_radius) {
-        if radius == 0 {
+    for (before, after) in blur_passes(blur_radius) {
+        if before + after == 0 {
             continue;
         }
         let data = mask.data_mut();
         for row in data.chunks_exact_mut(width) {
-            box_blur_line(row, radius, &mut scratch[..width]);
+            box_blur_line(row, before, after, &mut scratch[..width]);
         }
         for column in 0..width {
             let column_line = &mut line[..height];
             for (row, value) in column_line.iter_mut().enumerate() {
                 *value = data[row * width + column];
             }
-            box_blur_line(column_line, radius, &mut scratch[..height]);
+            box_blur_line(column_line, before, after, &mut scratch[..height]);
             for (row, value) in column_line.iter().enumerate() {
                 data[row * width + column] = *value;
             }
@@ -750,19 +754,20 @@ fn blur_mask(mask: &mut Mask, blur_radius: u32) {
     }
 }
 
-/// One centered box-filter pass treating samples outside the line as clear.
-fn box_blur_line(line: &mut [u8], radius: usize, scratch: &mut [u8]) {
+/// One box-filter pass over `before` samples, the pixel and `after` samples, treating samples
+/// outside the line as clear.
+fn box_blur_line(line: &mut [u8], before: usize, after: usize, scratch: &mut [u8]) {
     let length = line.len();
-    let window = 2 * radius + 1;
+    let window = before + after + 1;
     let half = window / 2;
-    let mut sum: usize = line.iter().take(radius + 1).map(|value| usize::from(*value)).sum();
+    let mut sum: usize = line.iter().take(after + 1).map(|value| usize::from(*value)).sum();
     for index in 0..length {
         scratch[index] = u8::try_from((sum + half) / window).unwrap_or(u8::MAX);
-        if let Some(entering) = line.get(index + radius + 1) {
+        if let Some(entering) = line.get(index + after + 1) {
             sum += usize::from(*entering);
         }
-        if index >= radius {
-            sum -= usize::from(line[index - radius]);
+        if index >= before {
+            sum -= usize::from(line[index - before]);
         }
     }
     line.copy_from_slice(&scratch[..length]);

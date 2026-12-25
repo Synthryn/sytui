@@ -301,9 +301,13 @@ function PreviewPane({
 `advanced.screenMode` selects the owned terminal region. It defaults to
 `"alternate-screen"`, while `"main-screen"` keeps the main buffer and
 `"split-footer"` reserves a footer. Split-footer rendering uses
-`advanced.footerHeight` (12 by default, capped to the terminal height). Its
-default `advanced.externalOutputMode` captures configured output writes in FIFO
-order above the footer; use `"passthrough"` to leave those writes unchanged.
+`advanced.footerHeight` (12 by default, capped to the terminal height). `advanced.externalOutputMode` says what happens to `console.log` and other writes
+to stdout while the app runs. The default captures them: a split footer prints them
+above itself, and the alternate screen keeps the last 1 MiB and prints it after
+leaving. An app that writes its own escape codes needs `"passthrough"`, which is
+also the main screen's only mode. Stderr that goes to the same terminal is held
+the same way; if the process crashes or is killed while holding it, a helper
+process restores the terminal and prints the held text.
 Custom streams can set `advanced.remote` to avoid inheriting local terminal
 environment hints and must call the returned app's resize path when their
 dimensions change.
@@ -331,7 +335,7 @@ terminal modes. A factory-created session is app-owned and is disposed during
 app cleanup.
 
 The owned runner observes `SIGINT` and `SIGTERM`, plus `SIGHUP`, `SIGQUIT`,
-`SIGABRT`, and `SIGPIPE` on POSIX hosts (`SIGBREAK` on Windows). An injected
+`SIGABRT`, and `SIGPIPE` on POSIX hosts (`SIGHUP`, sent when the window is closed, and `SIGBREAK` on Windows). An injected
 `process` boundary may declare its `supportedSignals`; when omitted, SyTUI
 probes the host's candidate signals and fails closed if registration is not
 supported. `SIGTSTP` and `SIGCONT` use the separate typed
@@ -449,6 +453,13 @@ const theme = `${componentThemeCss({ "--color-primary": "#56d6c9" })}
 await run(<span className="text-success">ready</span>, { tailwind: { theme } }).waitUntilExit();
 ```
 
+### Light and dark terminals
+
+SyTUI asks the terminal for its background color at start and again when the terminal reports a
+theme change. The built-in component tokens and the `dark:` variant follow the answer. A terminal
+that does not answer counts as dark. Tokens declared in your `@theme` keep your values on both. Set
+`colorScheme: "dark"` or `"light"` in `sytui.config.ts` to stop following the terminal.
+
 ### Scoped themes
 
 `ThemeProvider` accepts `theme` as a custom-property map or `@theme` CSS and an
@@ -538,7 +549,8 @@ start, which saves reading the native binary; any file that changed in any way i
 before. The memo is used only when this user alone owns and can write the file and its directory
 (it is created with mode `0600`), and a file that fails verification is never remembered. The option
 applies to every load of the native binary in the process, including those made before the native
-session is created.
+session is created. Windows has no owner ids or modes to check: there, both this file and the
+snapshot file are trusted only inside `%USERPROFILE%\AppData\Local`.
 
 ### Container-relative styles
 
@@ -578,6 +590,7 @@ export default defineConfig({
   renderer: "auto", // auto | kitty | cell
   text: "pixel", // pixel | terminal (terminal: all text uses the terminal's font, also over Kitty graphics)
   colorDepth: "truecolor", // monochrome | ansi16 | ansi256 | truecolor
+  colorScheme: "auto", // auto | dark | light (auto follows the terminal's background)
   frameBudgetMs: 16,
   mouse: "auto", // auto | capture | passthrough
   copyOnSelect: "auto", // auto | true | false
@@ -588,8 +601,8 @@ export default defineConfig({
 ```
 
 Precedence per setting: the `run()` argument, then `SYTUI_LOG`
-(`<level>[,file=<path>]`), `SYTUI_PROFILE` (`1`, `0` or a budget in ms) and
-`SYTUI_RENDERER`, then the file, then defaults. `NO_COLOR`, `TERM` and
+(`<level>[,file=<path>]`), `SYTUI_PROFILE` (`1`, `0` or a budget in ms),
+`SYTUI_RENDERER` and `SYTUI_TEXT`, then the file, then defaults. `NO_COLOR`, `TERM` and
 `COLORTERM` are always respected: a configured `colorDepth` never overrides
 `NO_COLOR`. Invalid values fail with the key path, for example
 `config.profile.budgetMs: expected a positive number`; unknown keys are errors.
@@ -929,15 +942,16 @@ SyTUI chooses between the Kitty (pixel) route and the cell route by itself, from
 answers, and a web-style app never needs to pick one. These settings override that choice or turn
 on diagnostics; keep them out of application code unless you are debugging a terminal.
 
-| Knob                       | Where                                                | What it does                                                                                                                                                                     |
-| -------------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `renderer`                 | `run()` option, `sytui.config.ts`                    | `"auto"` (default), `"kitty"` or `"cell"` forces a route.                                                                                                                        |
-| `SYTUI_RENDERER`           | environment                                          | The same choice as `renderer`, below the `run()` argument and above the config file.                                                                                             |
-| `SYTUI_GRAPHICS=kitty`     | environment                                          | Declares that the terminal behind tmux or Rex shows Kitty graphics; see [tmux](../getting-started.md#tmux) for `allow-passthrough on` and the `terminal-features` line it needs. |
-| `cellFallback`             | prop on `Image`, `Chart` and `Canvas`                | Text the cell route draws instead of pixels. Only an override: leave it out and the engine draws the cell form itself.                                                           |
-| `profile`, `SYTUI_PROFILE` | `sytui.config.ts`, environment                       | The per-frame profiler (`enabled`, `budgetMs`, `overlayKey`); it measures frames and does not change a route.                                                                    |
-| `strictUtilities`          | `run()` option, `sytui.config.ts`, `render`          | Turns a Tailwind class the engine drops (with a warning) into an error; see [Limitations](../limitations.md).                                                                    |
-| `scrollFeel`               | `@synthryn/sytui/testing` `render` and `run` options | `notchRows` (rows of a lone wheel notch) and `animate` (glide on page, end and focus jumps); tests set `{ notchRows: 1, animate: false }` for exact offsets.                     |
+| Knob                       | Where                                                | What it does                                                                                                                                                                      |
+| -------------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `renderer`                 | `run()` option, `sytui.config.ts`                    | `"auto"` (default), `"kitty"` or `"cell"` forces a route.                                                                                                                         |
+| `SYTUI_RENDERER`           | environment                                          | The same choice as `renderer`, below the `run()` argument and above the config file.                                                                                              |
+| `SYTUI_TEXT`               | environment                                          | `pixel` or `terminal`: the same choice as `text`, below the `run()` argument and above the config file.                                                                           |
+| `SYTUI_GRAPHICS=kitty`     | environment                                          | Declares that the terminal behind tmux or Rex shows Kitty graphics; see [tmux](../getting-started.md#tmux) for `allow-passthrough all` and the `terminal-features` line it needs. |
+| `cellFallback`             | prop on `Image`, `Chart` and `Canvas`                | Text the cell route draws instead of pixels. Only an override: leave it out and the engine draws the cell form itself.                                                            |
+| `profile`, `SYTUI_PROFILE` | `sytui.config.ts`, environment                       | The per-frame profiler (`enabled`, `budgetMs`, `overlayKey`); it measures frames and does not change a route.                                                                     |
+| `strictUtilities`          | `run()` option, `sytui.config.ts`, `render`          | Turns a Tailwind class the engine drops (with a warning) into an error; see [Limitations](../limitations.md).                                                                     |
+| `scrollFeel`               | `@synthryn/sytui/testing` `render` and `run` options | `notchRows` (rows of a lone wheel notch) and `animate` (glide on page, end and focus jumps); tests set `{ notchRows: 1, animate: false }` for exact offsets.                      |
 
 Every environment variable is listed in the [environment reference](../reference/environment.md).
 
