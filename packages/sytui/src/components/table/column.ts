@@ -40,7 +40,7 @@ export interface ColumnProps extends RenderProps<ColumnRenderProps> {
 }
 
 export const COLUMN_CLASS_NAME =
-  "flex flex-row items-center px-2 overflow-hidden text-muted-foreground data-[hovered]:bg-hover data-[hovered]:text-foreground data-[pressed]:bg-secondary data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground";
+  "flex flex-row items-center px-2 overflow-hidden text-muted-foreground data-[hovered]:bg-hover data-[hovered]:text-foreground data-[pressed]:bg-secondary data-[pressed]:text-secondary-foreground data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground";
 
 function* columnNodes(props: ColumnProps, context: object): TableNodes {
   const nested =

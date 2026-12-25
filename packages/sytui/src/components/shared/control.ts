@@ -115,8 +115,8 @@ export function fieldOutline(
     return `inset-ring-1 inset-ring-border data-[hovered]:bg-hover data-[pressed]:bg-accent data-[readonly]:bg-muted data-[readonly]:inset-ring-border/50 ${focus}:inset-ring-2 ${focus}:inset-ring-ring data-[disabled]:inset-ring-border/50 data-[invalid]:inset-ring-destructive ${states}`;
   }
   if (size === "small")
-    return `bg-secondary data-[hovered]:bg-hover data-[pressed]:bg-accent data-[readonly]:bg-transparent ${focus}:bg-ring ${focus}:text-ring-foreground ${focus}:underline data-[invalid]:text-destructive ${states}`;
-  return `bg-secondary border border-secondary data-[hovered]:bg-hover data-[hovered]:border-hover data-[pressed]:bg-accent data-[pressed]:border-accent data-[readonly]:bg-transparent ${focus}:border-ring data-[invalid]:border-destructive ${states}`;
+    return `bg-secondary text-secondary-foreground forced-colors:border-x forced-colors:border-border data-[hovered]:bg-hover data-[hovered]:text-foreground data-[pressed]:bg-accent data-[pressed]:text-accent-foreground data-[readonly]:bg-muted data-[readonly]:text-foreground ${focus}:bg-ring ${focus}:text-ring-foreground ${focus}:underline data-[invalid]:bg-destructive data-[invalid]:text-destructive-foreground ${states}`;
+  return `bg-secondary text-secondary-foreground border border-secondary data-[hovered]:bg-hover data-[hovered]:text-foreground data-[hovered]:border-hover data-[pressed]:bg-accent data-[pressed]:text-accent-foreground data-[pressed]:border-accent data-[readonly]:bg-transparent ${focus}:border-ring data-[invalid]:border-destructive ${states}`;
 }
 
 /** Padding of a field: on cells the border already takes a column on each side. */

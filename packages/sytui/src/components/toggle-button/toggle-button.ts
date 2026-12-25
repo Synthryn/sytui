@@ -67,7 +67,7 @@ export interface ToggleButtonProps extends RenderProps<ToggleButtonRenderProps> 
 
 export const ToggleButtonContext = createSlotContext<ToggleButtonProps, DirectHandle>();
 
-const TOGGLE_BUTTON_CLASS_NAME = `${CENTRED} relative w-fit bg-muted text-foreground data-[hovered]:bg-hover data-[pressed]:bg-primary/40 data-[selected]:bg-primary data-[selected]:font-bold data-[selected]:text-primary-foreground data-[selected]:data-[hovered]:bg-primary/80 data-[selected]:data-[pressed]:bg-primary/60 data-[disabled]:text-muted-foreground data-[selected]:data-[disabled]:bg-primary/40 data-[selected]:data-[disabled]:text-foreground`;
+const TOGGLE_BUTTON_CLASS_NAME = `${CENTRED} relative w-fit bg-muted text-foreground data-[hovered]:bg-hover data-[pressed]:bg-secondary data-[pressed]:text-secondary-foreground data-[selected]:bg-primary data-[selected]:font-bold data-[selected]:text-primary-foreground data-[selected]:data-[hovered]:bg-primary/80 data-[selected]:data-[pressed]:bg-secondary data-[selected]:data-[pressed]:text-secondary-foreground data-[disabled]:text-muted-foreground data-[selected]:data-[disabled]:bg-primary/40 data-[selected]:data-[disabled]:text-foreground`;
 
 export function ToggleButton(props: ToggleButtonProps): ReactElement {
   const [merged, ref] = useContextProps(props, ToggleButtonContext);

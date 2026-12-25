@@ -550,7 +550,7 @@ describe("ColorField", () => {
     docFile: docFile("color-field"),
     element: field(),
     text: "#E5484D",
-    token: "foreground",
+    token: "secondary-foreground",
     long: field({ defaultValue: "#e5484d", "aria-label": "v".repeat(500) }),
   });
 

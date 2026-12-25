@@ -14,7 +14,7 @@ describe("Input", () => {
       .pathname,
     element: h(Input, { "aria-label": "Name", defaultValue: "Hello" }),
     text: "Hello",
-    token: "foreground",
+    token: "secondary-foreground",
     long: h(Input, { "aria-label": "Name", defaultValue: "x".repeat(1000) }),
   });
   afterEach(unmountAll);
