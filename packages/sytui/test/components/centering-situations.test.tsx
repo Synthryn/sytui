@@ -1,11 +1,6 @@
 import { createElement as h, type ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import {
-  Button,
-  Disclosure,
-  DisclosurePanel,
-  ToggleButton,
-} from "../../src/components/index.ts";
+import { Button, Disclosure, DisclosurePanel, ToggleButton } from "../../src/components/index.ts";
 import { Tab, TabList, Tabs } from "../../src/components/tabs/index.ts";
 import { find, must, offCentre } from "./centering-support.ts";
 import { boxes } from "./layout-support.ts";
@@ -46,9 +41,9 @@ describe("a label stays in the middle when its control grows", () => {
       const box = must(boxes(role)[0], role);
       const at = find(view, "Save"); // throws when the label is not drawn at all
       expect(offCentre(at.row, box)).toBeLessThanOrEqual(0.5);
-      expect(Math.abs(at.column - box.column - (box.width - "Save".length) / 2)).toBeLessThanOrEqual(
-        0.5,
-      );
+      expect(
+        Math.abs(at.column - box.column - (box.width - "Save".length) / 2),
+      ).toBeLessThanOrEqual(0.5);
     });
   }
 

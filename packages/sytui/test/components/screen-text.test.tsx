@@ -34,11 +34,7 @@ const size = (name: "small" | "default" | "large"): ReactElement =>
     { key: name, className: "flex flex-row items-start gap-[2ch]" },
     h(Button, { size: name }, `Save ${name}`),
     h(ToggleButton, { size: name }, `Bold ${name}`),
-    h(
-      TextField,
-      { "aria-label": name, defaultValue: `Find ${name}` },
-      h(Input, { size: name }),
-    ),
+    h(TextField, { "aria-label": name, defaultValue: `Find ${name}` }, h(Input, { size: name })),
   );
 
 const SCREENS: Readonly<Record<string, () => ReactElement>> = {
@@ -146,7 +142,11 @@ function missing(view: Mounted, { content, box }: Text): string[] {
     .frame()
     .split("\n")
     .slice(box.row, box.row + box.height)
-    .map((line) => [...line].slice(box.column, box.column + box.width).join(""))
+    .map((line) =>
+      Array.from(line)
+        .slice(box.column, box.column + box.width)
+        .join(""),
+    )
     .join("\n");
   return content.split(/\s+/u).filter((word) => !seen.includes(word));
 }
@@ -181,6 +181,19 @@ const meets = (a: Box, b: Box): boolean =>
 const within = (instance: DirectInstance | null, ancestor: DirectInstance): boolean =>
   instance !== null && (instance === ancestor || within(instance.parent, ancestor));
 
+/** Each control that shares cells with a later control, or with a text, that is not its own. */
+function overlaps(all: readonly Control[], beside: readonly Text[]): string[] {
+  return all.flatMap(({ box, instance }, index) => [
+    ...all
+      .slice(index + 1)
+      .filter((other) => meets(box, other.box) && !within(other.instance, instance))
+      .map(() => `two controls at row ${String(box.row)}`),
+    ...beside
+      .filter((text) => meets(box, text.box) && !within(text.instance, instance))
+      .map((text) => text.content),
+  ]);
+}
+
 const SIZE = { columns: 100, rows: 30 };
 
 describe.each(Object.entries(SCREENS))("the %s screen", (_name, draw) => {
@@ -190,9 +203,9 @@ describe.each(Object.entries(SCREENS))("the %s screen", (_name, draw) => {
     const view = await mount(draw(), SIZE);
     const all = texts();
     expect(all.length).toBeGreaterThan(3);
-    const covered = all.flatMap((text) =>
-      COVERED.has(text.content) ? [] : missing(view, text),
-    );
+    const covered = all
+      .filter((text) => !COVERED.has(text.content))
+      .flatMap((text) => missing(view, text));
     expect(covered, view.frame()).toEqual([]);
   });
 
@@ -200,16 +213,6 @@ describe.each(Object.entries(SCREENS))("the %s screen", (_name, draw) => {
     const view = await mount(draw(), SIZE);
     const all = controls();
     expect(all.length).toBeGreaterThan(2);
-    const beside = texts();
-    const overlaps = all.flatMap(({ box, instance }, index) => [
-      ...all
-        .slice(index + 1)
-        .filter((other) => meets(box, other.box) && !within(other.instance, instance))
-        .map(() => `two controls at row ${String(box.row)}`),
-      ...beside
-        .filter((text) => meets(box, text.box) && !within(text.instance, instance))
-        .map((text) => text.content),
-    ]);
-    expect(overlaps, view.frame()).toEqual([]);
+    expect(overlaps(all, texts()), view.frame()).toEqual([]);
   });
 });

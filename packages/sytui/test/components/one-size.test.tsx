@@ -1,4 +1,9 @@
-import { createElement as h, type ReactElement, type ReactNode } from "react";
+import {
+  createElement as h,
+  type FunctionComponent,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import * as library from "../../src/components/index.ts";
 import type { DirectHandle } from "../../src/react/index.ts";
@@ -38,7 +43,14 @@ interface Specimen {
   readonly label: "middle" | "start";
   readonly word: string;
 }
-const any = (component: unknown): never => component as never;
+type Loose = FunctionComponent<Record<string, unknown>>;
+const isElementType = (component: unknown): component is Loose =>
+  component !== null && (typeof component === "function" || typeof component === "object");
+/** The component with its props unchecked. */
+function any(component: unknown): Loose {
+  if (!isElementType(component)) throw new Error("not a component");
+  return component;
+}
 const CONTROLS: Readonly<Record<string, Specimen>> = {
   Button: { label: "middle", word: "Save", make: (props, word) => h(any(Button), props, word) },
   ToggleButton: {
@@ -90,9 +102,7 @@ const CONTROLS: Readonly<Record<string, Specimen>> = {
 /** The size a parent gives, for controls that take none themselves. */
 function sized(size: unknown, control: ReactElement): ReactElement {
   const context = (library as { ControlSizeContext?: unknown }).ControlSizeContext;
-  return context === undefined
-    ? control
-    : h(any((context as { Provider: unknown }).Provider), { value: size ?? null }, control);
+  return context === undefined ? control : h(any(context), { value: size ?? null }, control);
 }
 
 const OLD_NAMES: Readonly<Record<Size, string>> = {
