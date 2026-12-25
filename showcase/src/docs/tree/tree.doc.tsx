@@ -1,14 +1,21 @@
 import { useState, type ReactElement } from "react";
 import type { Key } from "react-stately";
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Button, Tree, TreeItem, TreeItemContent, type TreeItemRenderProps } from "@synthryn/sytui";
+import {
+  Button,
+  Icon,
+  Tree,
+  TreeItem,
+  TreeItemContent,
+  type TreeItemRenderProps,
+} from "@synthryn/sytui";
 
 // #region demo
 const row = (label: string) => (values: TreeItemRenderProps) => (
   <>
     {values.hasChildItems ? (
       <Button slot="chevron">
-        <span>{values.isExpanded ? "\uf078" : "\uf054"}</span>
+        <Icon name={values.isExpanded ? "chevron-down" : "chevron-right"} />
       </Button>
     ) : (
       <span className="w-[2ch]"> </span>
@@ -58,7 +65,7 @@ const outlineLabel =
     <>
       {hasChildItems ? (
         <Button slot="chevron">
-          <span>{isExpanded ? "\uf078" : "\uf054"}</span>
+          <Icon name={isExpanded ? "chevron-down" : "chevron-right"} />
         </Button>
       ) : (
         <span className="w-[2ch]"> </span>
@@ -116,7 +123,7 @@ const outlineLabel =
     <>
       {hasChildItems ? (
         <Button slot="chevron">
-          <span>{isExpanded ? "\\uf078" : "\\uf054"}</span>
+          <Icon name={isExpanded ? "chevron-down" : "chevron-right"} />
         </Button>
       ) : (
         <span className="w-[2ch]"> </span>
@@ -344,7 +351,7 @@ const DynamicItemsAndControlledExpansion = () => <Outline />;`,
   <>
     {values.hasChildItems ? (
       <Button slot="chevron">
-        <span>{values.isExpanded ? "\\uf078" : "\\uf054"}</span>
+        <Icon name={values.isExpanded ? "chevron-down" : "chevron-right"} />
       </Button>
     ) : (
       <span className="w-[2ch]"> </span>

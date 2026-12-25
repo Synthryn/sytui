@@ -1,5 +1,5 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Button, Disclosure, DisclosureGroup, DisclosurePanel } from "@synthryn/sytui";
+import { Button, Disclosure, DisclosureGroup, DisclosurePanel, Icon } from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => (
@@ -8,7 +8,7 @@ const Demo = () => (
       {({ isExpanded }) => (
         <>
           <Button slot="trigger">
-            <span>{isExpanded ? "\uf078" : "\uf054"}</span> Shipping
+            <Icon name={isExpanded ? "chevron-down" : "chevron-right"} /> Shipping
           </Button>
           <DisclosurePanel>Ships in two days</DisclosurePanel>
         </>
@@ -18,7 +18,7 @@ const Demo = () => (
       {({ isExpanded }) => (
         <>
           <Button slot="trigger">
-            <span>{isExpanded ? "\uf078" : "\uf054"}</span> Returns
+            <Icon name={isExpanded ? "chevron-down" : "chevron-right"} /> Returns
           </Button>
           <DisclosurePanel>Free within 30 days</DisclosurePanel>
         </>
@@ -35,7 +35,7 @@ const SeveralOpenAtOnceDisabled = () => (
       {({ isExpanded }) => (
         <>
           <Button slot="trigger">
-            <span>{isExpanded ? "\uf078" : "\uf054"}</span> First
+            <Icon name={isExpanded ? "chevron-down" : "chevron-right"} /> First
           </Button>
           <DisclosurePanel>One</DisclosurePanel>
         </>
@@ -45,7 +45,7 @@ const SeveralOpenAtOnceDisabled = () => (
       {({ isExpanded }) => (
         <>
           <Button slot="trigger">
-            <span>{isExpanded ? "\uf078" : "\uf054"}</span> Second
+            <Icon name={isExpanded ? "chevron-down" : "chevron-right"} /> Second
           </Button>
           <DisclosurePanel>Two</DisclosurePanel>
         </>
@@ -72,7 +72,7 @@ const doc: ComponentDoc = {
       {({ isExpanded }) => (
         <>
           <Button slot="trigger">
-            <span>{isExpanded ? "\\uf078" : "\\uf054"}</span> First
+            <Icon name={isExpanded ? "chevron-down" : "chevron-right"} /> First
           </Button>
           <DisclosurePanel>One</DisclosurePanel>
         </>
@@ -82,7 +82,7 @@ const doc: ComponentDoc = {
       {({ isExpanded }) => (
         <>
           <Button slot="trigger">
-            <span>{isExpanded ? "\\uf078" : "\\uf054"}</span> Second
+            <Icon name={isExpanded ? "chevron-down" : "chevron-right"} /> Second
           </Button>
           <DisclosurePanel>Two</DisclosurePanel>
         </>
@@ -156,7 +156,7 @@ const doc: ComponentDoc = {
       {({ isExpanded }) => (
         <>
           <Button slot="trigger">
-            <span>{isExpanded ? "\\uf078" : "\\uf054"}</span> Shipping
+            <Icon name={isExpanded ? "chevron-down" : "chevron-right"} /> Shipping
           </Button>
           <DisclosurePanel>Ships in two days</DisclosurePanel>
         </>
@@ -166,7 +166,7 @@ const doc: ComponentDoc = {
       {({ isExpanded }) => (
         <>
           <Button slot="trigger">
-            <span>{isExpanded ? "\\uf078" : "\\uf054"}</span> Returns
+            <Icon name={isExpanded ? "chevron-down" : "chevron-right"} /> Returns
           </Button>
           <DisclosurePanel>Free within 30 days</DisclosurePanel>
         </>

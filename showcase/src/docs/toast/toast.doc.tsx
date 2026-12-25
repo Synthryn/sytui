@@ -1,6 +1,6 @@
 import type { QueuedToast } from "react-stately";
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Button, Text, Toast, ToastContent, ToastQueue, ToastRegion } from "@synthryn/sytui";
+import { Button, Icon, Text, Toast, ToastContent, ToastQueue, ToastRegion } from "@synthryn/sytui";
 
 // #region demo
 const queue = new ToastQueue<{ title: string; body: string }>({ maxVisibleToasts: 2 });
@@ -12,7 +12,9 @@ const Item = ({ toast }: { toast: QueuedToast<{ title: string; body: string }> }
       <Text slot="title">{toast.content.title}</Text>
       <Text slot="description">{toast.content.body}</Text>
     </ToastContent>
-    <Button slot="close"></Button>
+    <Button slot="close">
+      <Icon name="close" />
+    </Button>
   </Toast>
 );
 
@@ -70,7 +72,9 @@ const Item = ({ toast }: { toast: QueuedToast<{ title: string; body: string }> }
       <Text slot="title">{toast.content.title}</Text>
       <Text slot="description">{toast.content.body}</Text>
     </ToastContent>
-    <Button slot="close"></Button>
+    <Button slot="close">
+      <Icon name="close" />
+    </Button>
   </Toast>
 );
 

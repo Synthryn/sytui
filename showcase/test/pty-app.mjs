@@ -175,9 +175,12 @@ export function launch(
     await until(text);
     clickShown(text);
   };
-  /** Wheel the page down until `text` is on screen, then click it. */
+  /** Wheel the page down a few lines at a time until `text` is on screen, then click it. */
   const scrollAndClick = async (text) => {
-    terminal.write("\u001b[<65;60;15M".repeat(300));
+    while (!screen().includes(text) && !signal.aborted) {
+      terminal.write("\u001b[<65;60;15M".repeat(4));
+      await settled(0, 200);
+    }
     await until(text);
     await settled();
     clickShown(text);

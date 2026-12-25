@@ -103,7 +103,7 @@ export const CODE_BLOCK_DEFAULTS: CodeBlockDefaults = Object.freeze({
   showLanguage: false,
   copyButton: false,
   copyLabel: (copied: boolean) => (copied ? "Copied" : "Copy"),
-  copyIcon: (copied: boolean) => (copied ? "\uf00c" : "\uf0c5"),
+  copyIcon: (copied: boolean) => (copied ? "√" : "◘"),
   copiedForMs: 2000,
   firstLineNumber: 1,
   maxLines: 500,

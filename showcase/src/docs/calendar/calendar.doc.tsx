@@ -10,6 +10,7 @@ import {
   CalendarGridHeader,
   CalendarHeaderCell,
   Heading,
+  Icon,
 } from "@synthryn/sytui";
 
 // #region demo
@@ -20,11 +21,15 @@ const Demo = () => (
     className="flex flex-col gap-[8px] w-fit"
   >
     <div className="flex items-center">
-      <Button slot="previous"></Button>
+      <Button slot="previous">
+        <Icon name="chevron-left" />
+      </Button>
       <div className="flex flex-1 justify-center">
         <Heading className="font-bold" />
       </div>
-      <Button slot="next"></Button>
+      <Button slot="next">
+        <Icon name="chevron-right" />
+      </Button>
     </div>
     <CalendarGrid>
       <CalendarGridHeader>
@@ -89,6 +94,12 @@ const doc: ComponentDoc = {
   description:
     "A month of days to pick one from, with previous and next buttons, a heading and a grid of cells. Dates, weekday names and the first day of the week follow the locale and its calendar system.",
   Demo,
+  given: {
+    weekends: `const weekends = (date: DateValue): boolean => {
+  const day = getDayOfWeek(date, "en-US");
+  return day === 0 || day === 6;
+};`,
+  },
   variants: [
     {
       title: "Unavailable dates, a range limit and an invalid selection",
@@ -299,11 +310,15 @@ const doc: ComponentDoc = {
     className="flex flex-col gap-[8px] w-fit"
   >
     <div className="flex items-center">
-      <Button slot="previous"></Button>
+      <Button slot="previous">
+        <Icon name="chevron-left" />
+      </Button>
       <div className="flex flex-1 justify-center">
         <Heading className="font-bold" />
       </div>
-      <Button slot="next"></Button>
+      <Button slot="next">
+        <Icon name="chevron-right" />
+      </Button>
     </div>
     <CalendarGrid>
       <CalendarGridHeader>

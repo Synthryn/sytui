@@ -2,6 +2,7 @@ import type { ComponentDoc } from "../shared/doc.ts";
 import {
   Button,
   FieldError,
+  Icon,
   Label,
   ListBox,
   ListBoxItem,
@@ -17,7 +18,7 @@ const Demo = () => (
     <Label>Fruit</Label>
     <Button>
       <SelectValue />
-      <span></span>
+      <Icon name="chevron-down" />
     </Button>
     <Text slot="description">Pick one</Text>
     <FieldError />
@@ -38,7 +39,7 @@ const Invalid = () => (
     <Label>Fruit</Label>
     <Button>
       <SelectValue />
-      <span></span>
+      <Icon name="chevron-down" />
     </Button>
     <FieldError>Choose a fruit</FieldError>
     <Popover>
@@ -57,7 +58,7 @@ const Disabled = () => (
     <Label>Fruit</Label>
     <Button>
       <SelectValue />
-      <span></span>
+      <Icon name="chevron-down" />
     </Button>
     <Popover>
       <ListBox>
@@ -74,7 +75,7 @@ const Small = () => (
   <Select aria-label="Fruit" size="sm">
     <Button>
       <SelectValue />
-      <span></span>
+      <Icon name="chevron-down" />
     </Button>
     <Popover>
       <ListBox>
@@ -102,7 +103,7 @@ const doc: ComponentDoc = {
     <Label>Fruit</Label>
     <Button>
       <SelectValue />
-      <span></span>
+      <Icon name="chevron-down" />
     </Button>
     <FieldError>Choose a fruit</FieldError>
     <Popover>
@@ -122,7 +123,7 @@ const doc: ComponentDoc = {
     <Label>Fruit</Label>
     <Button>
       <SelectValue />
-      <span></span>
+      <Icon name="chevron-down" />
     </Button>
     <Popover>
       <ListBox>
@@ -140,7 +141,7 @@ const doc: ComponentDoc = {
   <Select aria-label="Fruit" size="sm">
     <Button>
       <SelectValue />
-      <span></span>
+      <Icon name="chevron-down" />
     </Button>
     <Popover>
       <ListBox>
@@ -299,7 +300,7 @@ const doc: ComponentDoc = {
     <Label>Fruit</Label>
     <Button>
       <SelectValue />
-      <span></span>
+      <Icon name="chevron-down" />
     </Button>
     <Text slot="description">Pick one</Text>
     <FieldError />

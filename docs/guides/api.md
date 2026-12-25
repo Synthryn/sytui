@@ -157,6 +157,36 @@ are one row; their 48 px pointer target comes from hit slop. A `Group` draws the
 button beside it) and gives its `size` to the input inside it; buttons inside
 another control default to `"sm"`.
 
+### Icons
+
+`Icon` draws one of the bundled icons in the color of the text around it: vector
+artwork on a graphics terminal and one plain character on cells, so no symbol
+font is needed.
+
+```tsx
+import { Button, Icon } from "@synthryn/sytui";
+
+const icons = (
+  <div className="flex gap-2">
+    <Button>
+      <Icon name="copy" />
+      Copy
+    </Button>
+    <Icon name="warning" label="Warning" />
+  </div>
+);
+```
+
+Without `label` an icon is decoration and hidden from assistive technology.
+`size` is its height in rows (default 1; it is twice as wide in cells). `glyph`
+replaces the bundled cell character with your own, for a font you know the
+terminal has. The names, also exported as `ICON_NAMES`:
+
+`check`, `close`, `plus`, `minus`, `chevron-up`, `chevron-down`,
+`chevron-left`, `chevron-right`, `arrow-up`, `arrow-down`, `arrow-left`,
+`arrow-right`, `search`, `menu`, `info`, `warning`, `error`, `star`, `heart`,
+`folder`, `file`, `copy`, `trash`, `settings`, `play`, `pause`, `user`.
+
 ## Application keymaps
 
 Define application commands once and pass the authored keymap to `run`. A

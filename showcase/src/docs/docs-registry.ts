@@ -1,4 +1,5 @@
 import type { ComponentDoc, ComponentGroup } from "./shared/doc.ts";
+import { withImports } from "./shared/imports.ts";
 import virtualFeedDoc from "./virtual-feed/virtual-feed.doc.tsx";
 import canvasDoc from "./canvas/canvas.doc.tsx";
 import chartDoc from "./chart/chart.doc.tsx";
@@ -184,10 +185,12 @@ export const COMPONENT_DOCS: readonly ComponentDoc[] = [
   chartDoc,
   imageDoc,
   terminalSurfaceDoc,
-].toSorted(
-  (a, b) =>
-    GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group) || a.name.localeCompare(b.name),
-);
+]
+  .toSorted(
+    (a, b) =>
+      GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group) || a.name.localeCompare(b.name),
+  )
+  .map(withImports);
 
 /** Every doc module: each page followed by the parts it owns. */
 export const ALL_COMPONENT_DOCS: readonly ComponentDoc[] = COMPONENT_DOCS.flatMap((page) => [

@@ -13,6 +13,13 @@ const THEME_SCOPE_LIMITS = {
 
 export type ThemeVariables = Readonly<Record<string, string>>;
 
+/**
+ * How padding, margin and gap round a part of a cell: `up` takes the nearest cell and keeps at
+ * least one for any non-zero length, `nearest` lets less than half a cell be none, `floor` keeps
+ * whole cells only.
+ */
+export type SpacingDensity = "floor" | "nearest" | "up";
+
 export interface ThemeScopeUpdate {
   readonly scopeId: number;
   /** The complete set, not a delta. */

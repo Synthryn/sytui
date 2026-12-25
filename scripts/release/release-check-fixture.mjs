@@ -145,6 +145,8 @@ export function writeMinimalReleaseFixture({ availableNativeCellIds } = {}) {
       cpSync(join(ROOT, "crates/sytui-engine-text/assets/fonts", file), join(fontData, file));
     }
   }
+  const iconLicense = "crates/sytui-engine-paint/LICENSE-LUCIDE";
+  cpSync(join(ROOT, iconLicense), join(fixture, iconLicense));
   cpSync(
     join(ROOT, "packages/sytui/native-artifacts.json"),
     join(fixture, "packages/sytui/native-artifacts.json"),

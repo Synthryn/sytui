@@ -1,5 +1,12 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Button, Tree, TreeItem, TreeItemContent, type TreeItemRenderProps } from "@synthryn/sytui";
+import {
+  Button,
+  Icon,
+  Tree,
+  TreeItem,
+  TreeItemContent,
+  type TreeItemRenderProps,
+} from "@synthryn/sytui";
 
 // #region demo
 /** A chevron where the row has children, a blank cell where it has none, then the text: names line up at every level. */
@@ -9,7 +16,7 @@ const content =
     <>
       {hasChildItems ? (
         <Button slot="chevron">
-          <span>{isExpanded ? "\uf078" : "\uf054"}</span>
+          <Icon name={isExpanded ? "chevron-down" : "chevron-right"} />
         </Button>
       ) : (
         <span className="w-[2ch]"> </span>
@@ -82,7 +89,7 @@ const content =
     <>
       {hasChildItems ? (
         <Button slot="chevron">
-          <span>{isExpanded ? "\\uf078" : "\\uf054"}</span>
+          <Icon name={isExpanded ? "chevron-down" : "chevron-right"} />
         </Button>
       ) : (
         <span className="w-[2ch]"> </span>

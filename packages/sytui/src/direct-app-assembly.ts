@@ -42,7 +42,11 @@ import {
 } from "./tailwind/compiler.ts";
 import { encodeProgramRecord } from "./tailwind/contract.ts";
 import { defaultTailwindCompiler, withComponentTheme } from "./tailwind/default-compiler.ts";
-import { createThemeScopeHost, ThemeScopeHostContext } from "./theme-provider/index.ts";
+import {
+  createThemeScopeHost,
+  type SpacingDensity,
+  ThemeScopeHostContext,
+} from "./theme-provider/index.ts";
 import {
   FrameProfiler,
   profileEvents,
@@ -72,6 +76,8 @@ export interface DirectAppAssemblyOptions {
   readonly onError?: (error: unknown) => void;
   /** Lets a handler error propagate as an unhandled error. */
   readonly strictHandlers?: boolean;
+  /** `run`'s `density`: the root scope's `--density`. */
+  readonly density?: SpacingDensity;
 }
 
 /** The React root, its interaction graph and events, and the frame source that drives them. */
@@ -354,6 +360,21 @@ function createDeferredRenderer({
   };
 }
 
+function componentSchemeOn(
+  root: DirectRoot,
+  { density, tailwind }: DirectAppAssemblyOptions,
+): ReturnType<typeof createComponentScheme> {
+  return createComponentScheme(
+    tailwind?.theme ?? "",
+    {
+      set: (scopeId, parentScopeId, variables) =>
+        root.setThemeScope(scopeId, parentScopeId, variables),
+      remove: (scopeId) => root.removeThemeScope(scopeId),
+    },
+    density === undefined ? {} : { "--density": density },
+  );
+}
+
 export function createDirectAppAssembly(options: DirectAppAssemblyOptions): DirectAppAssembly {
   const sessionGeneration = options.sessionGeneration ?? 1n;
   const transactionAllocator = new NativeMutationTransactionAllocator();
@@ -397,11 +418,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     },
   });
   env.attach(root);
-  const componentScheme = createComponentScheme(options.tailwind?.theme ?? "", {
-    set: (scopeId, parentScopeId, variables) =>
-      root.setThemeScope(scopeId, parentScopeId, variables),
-    remove: (scopeId) => root.removeThemeScope(scopeId),
-  });
+  const componentScheme = componentSchemeOn(root, options);
   const themeHost = createThemeScopeHost(componentScheme);
   const requestFrame = (): void => queueMicrotask(signals.notify);
   hostLink.onFocusRequest(requestFrame);

@@ -26,7 +26,7 @@ function schemeTokens(theme: string): (scheme: ColorScheme) => readonly [string,
 /**
  * Gives the component tokens the values of the scheme in force: the terminal's at the root, and a
  * `ThemeProvider`'s own `mode` below it. A token declared by the application's `@theme` or by an
- * enclosing provider keeps that value.
+ * enclosing provider keeps that value. `rootVariables` stay declared at the root in every scheme.
  */
 export function createComponentScheme(
   theme: string,
@@ -38,6 +38,7 @@ export function createComponentScheme(
     ) => void;
     readonly remove: (scopeId: number) => void;
   },
+  rootVariables: Readonly<Record<string, string>> = {},
 ): {
   readonly follow: (scheme: ColorScheme) => void;
   readonly apply: (update: ThemeScopeUpdate) => void;
@@ -47,6 +48,7 @@ export function createComponentScheme(
   const scopes = new Map<number, Scope>();
   // The compiled defaults are the dark set, so a dark start declares nothing.
   let rootScheme: ColorScheme = "dark";
+  if (Object.keys(rootVariables).length > 0) target.set(ROOT_SCOPE, ROOT_SCOPE, rootVariables);
 
   const declaredAbove = (scopeId: number): ReadonlySet<string> => {
     const names = new Set<string>();
@@ -80,7 +82,9 @@ export function createComponentScheme(
       target.set(
         ROOT_SCOPE,
         ROOT_SCOPE,
-        scheme === "dark" ? {} : Object.fromEntries(tokens(scheme)),
+        scheme === "dark"
+          ? rootVariables
+          : { ...Object.fromEntries(tokens(scheme)), ...rootVariables },
       );
     },
     apply: (update) => {

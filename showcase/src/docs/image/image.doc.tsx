@@ -16,9 +16,9 @@ const Demo = () => (
 
 // #region variant: Fit
 const FitExample = () => (
-  <div className="flex-row gap-2">
+  <div className="flex flex-row gap-2">
     {(["contain", "cover", "fill"] as const).map((fit) => (
-      <div key={fit} className="flex-col">
+      <div key={fit} className="flex flex-col">
         <span>{fit}</span>
         <Image
           alt={`Lake at dusk, ${fit}`}
@@ -35,7 +35,7 @@ const FitExample = () => (
 
 // #region variant: Sizes
 const SizesExample = () => (
-  <div className="flex-row gap-2 items-start">
+  <div className="flex flex-row gap-2 items-start">
     <Image
       alt="Lake at dusk, small"
       bounds={{ columns: 16, rows: 5 }}
@@ -67,14 +67,17 @@ const doc: ComponentDoc = {
   description:
     "A PNG or JPEG in a box of terminal cells: pixels on a Kitty graphics terminal, author text everywhere else.",
   Demo,
+  given: {
+    PHOTO_JPEG: `const PHOTO_JPEG = readFileSync("photo.jpg").toString("base64"); // a JPEG of your own`,
+  },
   variants: [
     {
       title: "Fit",
       Demo: FitExample,
       source: `const FitExample = () => (
-  <div className="flex-row gap-2">
+  <div className="flex flex-row gap-2">
     {(["contain", "cover", "fill"] as const).map((fit) => (
-      <div key={fit} className="flex-col">
+      <div key={fit} className="flex flex-col">
         <span>{fit}</span>
         <Image
           alt={\`Lake at dusk, \${fit}\`}
@@ -92,7 +95,7 @@ const doc: ComponentDoc = {
       title: "Sizes",
       Demo: SizesExample,
       source: `const SizesExample = () => (
-  <div className="flex-row gap-2 items-start">
+  <div className="flex flex-row gap-2 items-start">
     <Image
       alt="Lake at dusk, small"
       bounds={{ columns: 16, rows: 5 }}

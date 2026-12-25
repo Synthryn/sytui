@@ -5,15 +5,22 @@ import { DEFAULT_COMPONENT_THEME, LIGHT_COMPONENT_THEME } from "../src/component
 
 type Variables = Readonly<Record<string, string>>;
 
-function schemeOver(theme: string): {
+function schemeOver(
+  theme: string,
+  rootVariables?: Variables,
+): {
   readonly scheme: ReturnType<typeof createComponentScheme>;
   readonly scopes: Map<number, Variables>;
 } {
   const scopes = new Map<number, Variables>();
-  const scheme = createComponentScheme(theme, {
-    set: (scopeId, _parent, variables) => scopes.set(scopeId, variables),
-    remove: (scopeId) => scopes.delete(scopeId),
-  });
+  const scheme = createComponentScheme(
+    theme,
+    {
+      set: (scopeId, _parent, variables) => scopes.set(scopeId, variables),
+      remove: (scopeId) => scopes.delete(scopeId),
+    },
+    rootVariables,
+  );
   return { scheme, scopes };
 }
 
@@ -34,6 +41,16 @@ describe("component tokens and the terminal's scheme", () => {
     expect(scopes.get(0)).toEqual(LIGHT_COMPONENT_THEME);
     scheme.follow("dark");
     expect(scopes.get(0)).toEqual({});
+  });
+
+  it("keeps the root's own variables through every scheme change", () => {
+    const own = { "--density": "floor" };
+    const { scheme, scopes } = schemeOver("", own);
+    expect(scopes.get(0)).toEqual(own);
+    scheme.follow("light");
+    expect(scopes.get(0)).toEqual({ ...LIGHT_COMPONENT_THEME, ...own });
+    scheme.follow("dark");
+    expect(scopes.get(0)).toEqual(own);
   });
 
   it("leaves every token the application declares alone", () => {

@@ -6,6 +6,11 @@
   "license": "MIT",
   "files": [
     "dist",
+    "src/directory.tsx",
+    "src/editor.tsx",
+    "src/environment.tsx",
+    "src/settings.tsx",
+    "src/tokens.tsx",
     "README.md",
     "sytui.manifest.json"
   ],

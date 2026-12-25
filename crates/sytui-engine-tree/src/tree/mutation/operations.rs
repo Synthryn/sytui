@@ -6,6 +6,8 @@ use super::{
     ProtocolCustomPaintNodeValue, RichStyleBudget, RichStyleMeasure, insert_style_value,
     rebuild_styles, release_rich, remove_style_value, rich_map_bytes,
 };
+use crate::SpacingRounding;
+use sytui_protocol::BoundedText;
 
 impl EngineState {
     pub(in super::super) fn apply_operation(
@@ -131,6 +133,14 @@ impl EngineState {
                     push_target(&mut targets, old_parent.handle);
                 }
             }
+            Mutation::SetThemeScope { scope_id, parent_scope_id, variables }
+                if self.changes_rounding(*scope_id, *parent_scope_id, variables) =>
+            {
+                // Density reaches nodes without programs too, and no program reads it.
+                for retained in self.nodes.values() {
+                    push_target(&mut targets, retained.handle);
+                }
+            }
             Mutation::RegisterPrograms { .. } | Mutation::SetThemeScope { .. } => {
                 for node in self.program_operation_nodes(operation) {
                     if let Some(retained) = self.nodes.get(&node) {
@@ -145,6 +155,27 @@ impl EngineState {
             | Mutation::Commit { .. } => {}
         }
         targets
+    }
+
+    fn changes_rounding(
+        &self,
+        scope: u32,
+        parent: u32,
+        variables: &[(BoundedText, BoundedText)],
+    ) -> bool {
+        // The root is its own parent: without the variable it goes back to the default.
+        let inherited = || match scope {
+            0 => SpacingRounding::Up,
+            _ => self.scope_rounding(crate::ThemeScopeId::new(parent)),
+        };
+        let next = variables
+            .iter()
+            .find(|(name, _)| name.as_str() == SpacingRounding::VARIABLE)
+            .map_or_else(inherited, |(_, value)| SpacingRounding::parse(value.as_str()));
+        // An unknown scope has no nodes yet; the root always exists.
+        let id = crate::ThemeScopeId::new(scope);
+        let known = self.programs.scopes().parent(id).is_some();
+        known && next != self.scope_rounding(id)
     }
 
     pub(in super::super) fn collect_dirty(

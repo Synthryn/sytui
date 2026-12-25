@@ -43,6 +43,9 @@ const doc: ComponentDoc = {
   description:
     "A single choice among colour swatches. One Tab stop; the arrow keys move focus between swatches, and Enter, Space or a click picks one.",
   Demo,
+  given: {
+    PALETTE: 'const PALETTE = ["#e5484d", "#f5a524", "#30a46c", "#3b82f6", "#8e4ec6"];',
+  },
   variants: [
     {
       title: "Stack",
