@@ -227,6 +227,20 @@ fn text_scale_bit_shares_no_bits_with_attributes_or_colors() {
 }
 
 #[test]
+fn a_cluster_the_terminal_draws_nothing_for_still_paints_its_cell() {
+    // A zero-width space owns a cell, but printing it neither paints that cell nor advances.
+    for invisible in ["\u{200b}", "\u{ad}", "\u{2060}"] {
+        let text = format!("a{invisible}b");
+        let surface = PaintSurface::new(frame(&text, 3), VisualLayer::Content, 0);
+        let composite = compose(3, 1, &[surface]).expect("composite");
+        let diff = crate::diff_frames(None, composite.screen()).expect("diff");
+        let ansi = crate::encode_frame_diff(&diff).expect("ansi");
+        assert!(!ansi.as_str().contains(invisible), "{:?}", ansi.as_str());
+        assert_eq!(terminal_row(ansi.as_str(), 3), "a b", "{:?}", ansi.as_str());
+    }
+}
+
+#[test]
 fn a_concealed_wide_span_is_drawn_again_where_the_old_span_is_cleared() {
     use super::{CompactColor, compact_style_from_parts, concealed};
     let white = CompactColor::TrueColor { red: 255, green: 255, blue: 255 };

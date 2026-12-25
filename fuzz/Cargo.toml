@@ -1,0 +1,86 @@
+# Coverage-guided fuzz targets (libFuzzer through cargo-fuzz). Nightly only:
+#   cargo +nightly fuzz run <target> -- -max_total_time=300
+# This crate is its own workspace so the pinned stable toolchain and the
+# workspace lint table of the main workspace are not affected by it.
+[package]
+name = "sytui-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "MIT"
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+members = ["."]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+sytui-terminal = { path = "../crates/sytui-terminal" }
+sytui-protocol = { path = "../crates/sytui-protocol" }
+sytui-engine-css = { path = "../crates/sytui-engine-css" }
+sytui-engine-markup = { path = "../crates/sytui-engine-markup" }
+sytui-engine-text = { path = "../crates/sytui-engine-text" }
+sytui-engine-style = { path = "../crates/sytui-engine-style" }
+sytui-engine-paint = { path = "../crates/sytui-engine-paint" }
+sytui-engine-layout = { path = "../crates/sytui-engine-layout" }
+
+[profile.release]
+debug = "line-tables-only"
+
+[[bin]]
+name = "image_decode"
+path = "fuzz_targets/image_decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "terminal_input"
+path = "fuzz_targets/terminal_input.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "child_vt"
+path = "fuzz_targets/child_vt.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "css"
+path = "fuzz_targets/css.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "markdown"
+path = "fuzz_targets/markdown.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "highlight"
+path = "fuzz_targets/highlight.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "protocol"
+path = "fuzz_targets/protocol.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "text_flow"
+path = "fuzz_targets/text_flow.rs"
+test = false
+doc = false
+bench = false

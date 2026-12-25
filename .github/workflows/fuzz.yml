@@ -1,0 +1,98 @@
+name: Fuzz
+
+# Pull requests build every target and replay the saved failing inputs; the nightly run fuzzes.
+on:
+  pull_request:
+    paths: ["crates/**", "fuzz/**", "Cargo.lock", ".github/workflows/fuzz.yml"]
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: Seconds per target
+        default: "900"
+
+permissions:
+  contents: read
+
+env:
+  FUZZ_TOOLCHAIN: nightly-2026-09-21
+  CARGO_FUZZ_VERSION: 0.13.2
+
+jobs:
+  replay:
+    name: Replay saved inputs
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Install the fuzz toolchain
+        run: |
+          rustup toolchain install "$FUZZ_TOOLCHAIN" --profile minimal
+          cargo install cargo-fuzz --locked --version "$CARGO_FUZZ_VERSION"
+      - name: Build every target and replay
+        run: ./fuzz/replay.sh
+
+  fuzz:
+    name: ${{ matrix.target }}
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: terminal_input, dict: terminal.dict, max_len: 4096, timeout: 10 }
+          - { target: child_vt, dict: terminal.dict, max_len: 4096, timeout: 10 }
+          - { target: css, dict: css.dict, max_len: 2048, timeout: 10 }
+          - { target: markdown, dict: "", max_len: 8192, timeout: 10 }
+          - { target: highlight, dict: "", max_len: 8192, timeout: 25 }
+          - { target: image_decode, dict: "", max_len: 65536, timeout: 25 }
+          - { target: protocol, dict: protocol.dict, max_len: 4096, timeout: 10 }
+          - { target: text_flow, dict: "", max_len: 512, timeout: 10 }
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Install the fuzz toolchain
+        run: |
+          rustup toolchain install "$FUZZ_TOOLCHAIN" --profile minimal
+          cargo install cargo-fuzz --locked --version "$CARGO_FUZZ_VERSION"
+      - name: Restore the corpus
+        uses: actions/cache@1bd1e32a3bdc45362d1e726936510720a7c30a57 # v4.2.0
+        with:
+          path: fuzz/corpus/${{ matrix.target }}
+          key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
+          restore-keys: fuzz-corpus-${{ matrix.target }}-
+      - name: Seed the corpus from the unit tests
+        run: |
+          python3 -m pip install --quiet pillow==11.3.0
+          python3 fuzz/seed_corpus.py
+      - name: Fuzz
+        run: |
+          mkdir -p "fuzz/corpus/$TARGET"
+          dict=()
+          if [ -n "$DICT" ]; then dict=("-dict=fuzz/dict/$DICT"); fi
+          cargo "+$FUZZ_TOOLCHAIN" fuzz run "$TARGET" "fuzz/corpus/$TARGET" "fuzz/regressions/$TARGET" \
+            -- "${dict[@]}" "-max_len=$MAX_LEN" "-timeout=$UNIT_TIMEOUT" -rss_limit_mb=2048 \
+            "-max_total_time=${SECONDS_PER_TARGET:-900}" -print_final_stats=1
+        env:
+          TARGET: ${{ matrix.target }}
+          DICT: ${{ matrix.dict }}
+          MAX_LEN: ${{ matrix.max_len }}
+          UNIT_TIMEOUT: ${{ matrix.timeout }}
+          SECONDS_PER_TARGET: ${{ inputs.seconds }}
+      - name: Shrink the corpus
+        run: cargo "+$FUZZ_TOOLCHAIN" fuzz cmin "$TARGET"
+        env:
+          TARGET: ${{ matrix.target }}
+      - name: Keep the failing input
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: fuzz-artifacts-${{ matrix.target }}
+          path: fuzz/artifacts/${{ matrix.target }}
+          if-no-files-found: ignore

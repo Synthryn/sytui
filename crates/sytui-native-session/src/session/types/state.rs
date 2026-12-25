@@ -35,6 +35,8 @@ pub(crate) struct SessionState {
     pub(crate) disposed: bool,
     pub(crate) deferred_presentation: bool,
     pub(crate) prepared_presentation: Option<PreparedPresentation>,
+    /// Transaction written for a terminal control before the host decided it.
+    pub(crate) released_presentation: Option<u64>,
     pub(crate) worker_failure: Option<BindingError>,
     pub(crate) output_desynchronized: bool,
     pub(crate) full_frame_pending: bool,
@@ -122,6 +124,7 @@ impl SessionState {
             disposed: false,
             deferred_presentation: false,
             prepared_presentation: None,
+            released_presentation: None,
             worker_failure: None,
             output_desynchronized: false,
             full_frame_pending: false,

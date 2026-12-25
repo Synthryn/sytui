@@ -335,7 +335,11 @@ fn encode_plain_replacement(
     plain_position(context.output, context.plain_cursor, row, column);
     if let Some(patch) = new {
         let byte_start = context.output.len();
-        context.output.push_str(&patch.text);
+        if draws_nothing(&patch.text) {
+            push_blanks(context.output, patch.width);
+        } else {
+            context.output.push_str(&patch.text);
+        }
         let byte_end = context.output.len();
         if byte_start < byte_end {
             context.spans.push(AnsiFrameSpan {
@@ -512,12 +516,12 @@ fn close_link(output: &mut String, open: &mut u32) {
 // clusters are written whole. Text drawn as cells is laid out one letter per cell upstream, so
 // only a proportional layout reaches the truncation.
 fn push_patch_text(output: &mut String, patch: &SpanPatch, style: AnsiStyle) {
-    if text_scale(patch.style) > 1 && !style.conceal {
+    if text_scale(patch.style) > 1 && !style.conceal && !draws_nothing(&patch.text) {
         // Kitty text sizing: the terminal draws the text in a block twice as wide and tall.
         output.push_str("\x1b]66;s=2;");
         output.push_str(&patch.text);
         output.push_str("\x1b\\");
-    } else if style.conceal {
+    } else if style.conceal || draws_nothing(&patch.text) {
         push_blanks(output, patch.width);
     } else if patch.text.len() != patch.width
         && patch.text.bytes().all(|byte| matches!(byte, 0x20..=0x7e))
@@ -527,6 +531,13 @@ fn push_patch_text(output: &mut String, patch: &SpanPatch, style: AnsiStyle) {
     } else {
         output.push_str(&patch.text);
     }
+}
+
+/// Whether a terminal draws nothing for `text` and leaves its cursor where it is: a zero-width
+/// space, a lone joiner, a soft hyphen. Layout still gives such a cluster a cell, which must then
+/// be painted as a blank or it keeps whatever the terminal held there.
+fn draws_nothing(text: &str) -> bool {
+    !text.is_ascii() && sytui_engine_text::default_unicode_profile().cell_width(text) == 0
 }
 
 /// Whether printing `text` leaves the cursor exactly `width` cells to the right on every terminal.

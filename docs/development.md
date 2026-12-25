@@ -8,12 +8,16 @@ Setup and the native build requirements are in [CONTRIBUTING.md](../CONTRIBUTING
 pnpm run check                 # everything, as a parallel graph
 pnpm run check:light           # dev branch tier: typecheck, lint, format, fast tests
 pnpm run check:medium          # staging: adds builds, full tests, pseudo-terminal suites
-pnpm run check:heavy           # master: adds reproducibility, both runtimes, sanitizer, audits
+pnpm run check:heavy           # master: adds reproducibility, both runtimes, sanitizers, audits
 pnpm run check:rust            # fmt, Clippy, Rust tests, locked metadata
 ```
 
 `node scripts/check/check-tiers.mjs <tier> --list` prints a tier's steps; CI runs the tier that
 matches the branch.
+
+CI also runs the sanitizer shards (AddressSanitizer, ThreadSanitizer, Miri and Valgrind on the
+built native library) for `staging`. They need Linux and the pinned nightly toolchain; `miri` alone
+also runs elsewhere (`bash scripts/check/miri.sh`).
 
 The medium tier also needs `cargo-deny` 0.21.0 and `cargo-machete` 0.9.1, and the heavy tier
 `cargo-audit` 0.23.0 (`cargo install <name> --locked --version <version>`). A tier stops before

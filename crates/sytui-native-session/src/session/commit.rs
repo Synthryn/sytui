@@ -172,13 +172,20 @@ impl NativeSession {
         }) {
             return Err(BindingError::invalid_state("drain prepared layout before presentation"));
         }
+        let (sender, receiver) = std::sync::mpsc::channel();
+        if state.released_presentation.take_if(|released| *released == transaction).is_some() {
+            // Already written ahead of a terminal control; there is nothing left to decide.
+            sender.send(Ok(())).map_err(|_| {
+                BindingError::internal("native presentation completion was dropped")
+            })?;
+            return Ok(NativePresentationCompletion { receiver });
+        }
         let prepared = state.prepared_presentation.as_mut().ok_or_else(|| {
             BindingError::invalid_state("native commit has no prepared presentation")
         })?;
         if prepared.transaction != transaction || prepared.decision.is_some() {
             return Err(BindingError::invalid_state("native presentation transaction is stale"));
         }
-        let (sender, receiver) = std::sync::mpsc::channel();
         prepared.decision = Some((discard, sender));
         drop(state);
         self.worker.notify();
