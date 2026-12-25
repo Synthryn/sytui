@@ -23,6 +23,7 @@ use crate::config::Renderer;
 use crate::{BindingError, BindingResult, NativeHostRouteWitness, NativeTerminalObservation};
 
 mod probes;
+mod route;
 
 /// DA1 request appended to cursor and geometry queries.
 const DEVICE_ATTRIBUTES_QUERY: &[u8] = b"\x1b[c";
