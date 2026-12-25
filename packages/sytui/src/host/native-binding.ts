@@ -382,6 +382,8 @@ export function asNativeBinding(
     candidate.NativeMotionAuthoring ?? candidate.MotionAuthoring;
   const nativeWrapWindow = candidate.wrapWindow;
   const nativeWrapRowCount = candidate.wrapRowCount;
+  const nativeHoldStderr = candidate.holdStderr;
+  const nativeReleaseStderr = candidate.releaseStderr;
   const nativeMarkdownParse = candidate.markdownParse;
   const nativeHighlightCode = candidate.highlightCode;
   const nativeDiffText = candidate.diffText;
@@ -413,6 +415,18 @@ export function asNativeBinding(
             nativeMotionAuthoringConstructor,
             artifactPath,
           ),
+        }
+      : {}),
+    ...(typeof nativeHoldStderr === "function" && typeof nativeReleaseStderr === "function"
+      ? {
+          heldStderr: {
+            hold: (restore: string): boolean =>
+              Reflect.apply(nativeHoldStderr, undefined, [restore]) === true,
+            release: (): string | null => {
+              const held: unknown = Reflect.apply(nativeReleaseStderr, undefined, []);
+              return typeof held === "string" ? held : null;
+            },
+          },
         }
       : {}),
     ...(typeof nativeWrapWindow === "function" && typeof nativeWrapRowCount === "function"

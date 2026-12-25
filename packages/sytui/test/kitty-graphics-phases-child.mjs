@@ -31,7 +31,10 @@ function Screen() {
     ),
   );
 }
-const app = createHostedApp({ element: h(Screen) });
+const app = createHostedApp({
+  element: h(Screen),
+  advanced: { externalOutputMode: "passthrough" },
+});
 const running = app.run();
 const marker = (name) => process.stdout.write(`\u001b]9;sytui-phase:${name}\u0007`);
 const update = async (next) => {

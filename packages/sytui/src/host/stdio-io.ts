@@ -140,6 +140,11 @@ export class StdioOutputIo {
     return undefined;
   }
 
+  /** Give stdout back and print what was held; the screen must already be restored. */
+  releaseOutput(): void {
+    this.#capturedOutput.restore(this.#output);
+  }
+
   restoreWhenSettled(
     restoreModes: () => Error | undefined,
     restoreInput: () => Error | undefined,

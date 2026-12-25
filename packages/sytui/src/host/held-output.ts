@@ -1,0 +1,107 @@
+import { writeSync } from "node:fs";
+import { logEvent } from "../core/logging.ts";
+import { loadNativeBinding } from "./native-loader.ts";
+import type { HeldStderr } from "./native-session-types.ts";
+
+/**
+ * Off: synchronized output, every mouse mode, focus reports, alternate scroll, bracketed paste,
+ * the kitty keyboard flags and styles. On: the cursor.
+ */
+export const RESTORE_MODES =
+  "\u001b[?2026l\u001b[?1000l\u001b[?1002l\u001b[?1003l\u001b[?1004l\u001b[?1006l\u001b[?1007l\u001b[?2004l\u001b[<u\u001b[=0;1u\u001b[0m\u001b[?25h";
+
+/** The newest held bytes an app prints after it gives the terminal back. */
+export const MAX_HELD_BYTES = 1_048_576;
+
+/** A queue that drops its oldest writes so that at most `MAX_HELD_BYTES` stay. */
+export class HeldBytes {
+  #chunks: Uint8Array[] = [];
+  #length = 0;
+
+  add(bytes: Uint8Array): void {
+    if (bytes.byteLength === 0) return;
+    const kept =
+      bytes.byteLength > MAX_HELD_BYTES ? bytes.subarray(-MAX_HELD_BYTES) : bytes.slice();
+    this.#chunks.push(kept);
+    this.#length += kept.byteLength;
+    while (this.#length > MAX_HELD_BYTES) {
+      const oldest = this.#chunks[0];
+      if (oldest === undefined) break;
+      const excess = this.#length - MAX_HELD_BYTES;
+      if (oldest.byteLength > excess) this.#chunks[0] = oldest.subarray(excess);
+      else this.#chunks.shift();
+      this.#length -= Math.min(excess, oldest.byteLength);
+    }
+  }
+
+  take(): Uint8Array | null {
+    if (this.#length === 0) return null;
+    const bytes = Buffer.concat(this.#chunks, this.#length);
+    this.#chunks = [];
+    this.#length = 0;
+    return bytes;
+  }
+}
+
+const releases = new Set<() => void>();
+
+/** Run `release` if the process exits while the terminal is still held; returns its removal. */
+export function onHeldOutputExit(release: () => void): () => void {
+  releases.add(release);
+  return () => void releases.delete(release);
+}
+
+/** Print everything held, for a process that exits without closing its app. */
+export function releaseHeldOutput(): void {
+  for (const release of releases) release();
+  releases.clear();
+  releaseStderr();
+}
+
+let stderr: HeldStderr | null = null;
+let alternate = false;
+
+/**
+ * Keep descriptor 2 away from the terminal until `releaseStderr`, so that a panic or a fatal error
+ * is not written into the screen and lost. Without a native artifact stderr stays where it is.
+ */
+export function holdStderr(alternateScreen: boolean): void {
+  alternate = alternateScreen;
+  if (stderr !== null) return;
+  // Node builds the stream from the descriptor's kind, which has to be the terminal.
+  void process.stderr;
+  try {
+    const held = loadNativeBinding().heldStderr;
+    const leave = alternate ? `${RESTORE_MODES}\u001b[?1049l` : RESTORE_MODES;
+    if (held?.hold(leave) === true) stderr = held;
+  } catch (cause: unknown) {
+    logEvent("warn", "terminal.stderr_not_held", { cause: String(cause) });
+  }
+}
+
+/** Give descriptor 2 back and print what was written to it; call once the terminal is restored. */
+export function releaseStderr(): void {
+  const held = stderr;
+  if (held === null) return;
+  stderr = null;
+  try {
+    const text = held.release();
+    if (text === null || text === "") return;
+    logEvent("warn", "terminal.held_stderr", { text });
+    writeAll(2, Buffer.from(text));
+  } catch (cause: unknown) {
+    logEvent("error", "terminal.stderr_release_failed", { cause: String(cause) });
+  }
+}
+
+/** A terminal descriptor may be non-blocking; what a closed one refuses has nowhere else to go. */
+export function writeAll(descriptor: number, bytes: Uint8Array): void {
+  for (let offset = 0; offset < bytes.byteLength;) {
+    try {
+      offset += writeSync(descriptor, bytes, offset);
+    } catch (cause: unknown) {
+      if (!(cause instanceof Error && "code" in cause && cause.code === "EAGAIN")) return;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1);
+    }
+  }
+}

@@ -1,3 +1,4 @@
+import { holdStderr, releaseStderr } from "./held-output.ts";
 import { startInterval, type Timer } from "../runtime/timers.ts";
 import type {
   NodeTerminalHandleCloseResult,
@@ -100,6 +101,7 @@ export class StdioLifecycle {
   #jobControlAttached = false;
   #jobControlPhase: "active" | "suspended" | "suspending" | "resuming" = "active";
   #openRawMode = false;
+  #openInteractive = false;
   #state: StdioHandleState = "new";
   #outputResizeAttached = false;
   #resizeSourceAttached = false;
@@ -174,12 +176,20 @@ export class StdioLifecycle {
       if (report.errors.length > 0)
         return this.#failAndClose(describeModeReport("stdio resume failed", report));
       this.#jobControlResume?.();
+      this.#holdStderr();
       this.#input.resume();
       this.#jobControlPhase = "active";
     } catch (cause: unknown) {
       this.#failAndClose(`stdio resume failed: ${describeCause(cause)}`);
     }
   };
+
+  /** While the app owns the process terminal, stray stderr must not draw over it. */
+  #holdStderr(): void {
+    if (this.#output === process.stdout && this.#outputIsTTY && this.#openInteractive) {
+      holdStderr(this.#screenMode === "alternate-screen");
+    }
+  }
 
   readonly #onResize = (...arguments_: unknown[]): void => {
     this.#onResizeCallback(...arguments_);
@@ -231,6 +241,7 @@ export class StdioLifecycle {
           ? this.#modes
           : this.#modes.filter((mode) => mode !== "alternateScreen");
     this.#openRawMode = plan.kind !== "open-plain" && this.#rawMode;
+    this.#openInteractive = plan.kind !== "open-plain";
     if (plan.kind === "open-plain") this.#outputIo.holdFrames();
     this.#outputIo.beginModeOpen(this.#activeModes);
     try {
@@ -267,6 +278,7 @@ export class StdioLifecycle {
       }
       this.#inputFlow.start();
       if (this.#framing.queueFailure !== null) throw new Error(this.#framing.queueFailure);
+      this.#holdStderr();
       this.#state = "open";
       return Object.freeze({ outcome: "opened" });
     } catch (cause: unknown) {
@@ -276,6 +288,7 @@ export class StdioLifecycle {
       recordCleanupFailure(failures, "pause", () => this.#inputFlow.release());
       this.#restoreAfterOutput(failures);
       failures.push({ cause, stage: "open" });
+      releaseStderr();
       this.#state = "closed";
       return Object.freeze({
         outcome: "refused",
@@ -336,6 +349,7 @@ export class StdioLifecycle {
       failures.length === 0
         ? Object.freeze({ outcome: "closed" })
         : Object.freeze({ outcome: "uncertain", reason: describeCleanupFailures(failures) });
+    releaseStderr();
     this.#state = "closed";
     if (result.outcome === "closed") this.#closeResult = result;
     this.#framing.close();
@@ -347,6 +361,7 @@ export class StdioLifecycle {
     if (this.#screenMode !== "split-footer") {
       recordCleanupFailure(failures, "mode", () => this.#outputIo.restoreModes(this.#activeModes));
       recordCleanupFailure(failures, "raw", () => this.#outputIo.restoreInput());
+      recordCleanupFailure(failures, "output", () => this.#outputIo.releaseOutput());
       return;
     }
     this.#outputIo.restoreWhenSettled(

@@ -3,6 +3,7 @@ import type { SelectionInputDecision } from "./selection-paint.ts";
 import { environmentValue } from "./env/env.ts";
 import { logEvent, logSuppressedFailure } from "./core/logging.ts";
 import { createNativeSession, isLoadedNativeSession } from "./host/native.ts";
+import { routeCapturedOutput } from "./host/captured-output.ts";
 import { bindNativeInlineScreen } from "./host/inline-screen.ts";
 import { footerHeightRows } from "./host/screen.ts";
 import { disposeNativeSessionWithRetry } from "./host/native-session-dispose.ts";
@@ -410,6 +411,7 @@ function createPublicNativeBridge<State>({
   onAcceptedMotionCommit,
   onSessionLease,
 }: PublicNativeBridgeInput<State>): NativeFacadeBridge<State> {
+  let stopCapturedRoute: (() => Promise<void>) | null = null;
   let nativeBridge: NativeFacadeBridge<State> | null = null;
   let closed = false;
   const updateStyleEnvironment = (session: NativeSessionHandle): void =>
@@ -441,6 +443,10 @@ function createPublicNativeBridge<State>({
           else assembled.app.setBeforeFirstRender(refresh);
           // A session that only paints for the host writer cannot write to the terminal.
           bindNativeInlineScreen(assembled.inline, session);
+          // The native side owns the terminal, so captured rows go above the footer through it.
+          if (assembled.session.snapshot.screenMode === "split-footer") {
+            stopCapturedRoute = routeCapturedOutput((rows) => session.writeAbove?.(rows));
+          }
         }
         onSessionLease?.(session);
         nativeSession.markHandedOff?.(session);
@@ -507,6 +513,8 @@ function createPublicNativeBridge<State>({
   assembled.app.setBeforeHostClose(async () => {
     closed = true;
     nativeSession.disposeIfUnstarted?.();
+    // Rows already sent have to reach the session before it goes.
+    await stopCapturedRoute?.();
     await disposeNativeBridge(bridge, nativeVectorGraphicsEvidence);
   });
   return bridge;

@@ -1,11 +1,5 @@
 import { writeSync } from "node:fs";
-
-/**
- * Off: synchronized output, every mouse mode, focus reports, alternate scroll, bracketed paste,
- * the kitty keyboard flags and styles. On: the cursor.
- */
-const RESTORE_MODES =
-  "\u001b[?2026l\u001b[?1000l\u001b[?1002l\u001b[?1003l\u001b[?1004l\u001b[?1006l\u001b[?1007l\u001b[?2004l\u001b[<u\u001b[=0;1u\u001b[0m\u001b[?25h";
+import { releaseHeldOutput, RESTORE_MODES } from "./host/held-output.ts";
 
 /**
  * Frames are written by a worker that `process.exit()` does not wait for: a restore written at
@@ -27,6 +21,7 @@ export function guardTerminalUntilExit(alternateScreen: boolean): () => void {
     } catch {
       // The terminal is gone, and the process is ending.
     }
+    releaseHeldOutput();
   };
   process.on("exit", restore);
   return () => {

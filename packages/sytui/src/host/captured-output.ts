@@ -1,3 +1,4 @@
+import { HeldBytes, onHeldOutputExit, writeAll } from "./held-output.ts";
 import { completeFrameBackground } from "./canvas-background.ts";
 import { RegionSafeOutput } from "./region-safe-output.ts";
 import {
@@ -57,6 +58,8 @@ export function createOutputWriter(output: object): OutputWrite {
   };
 }
 
+export type CaptureRoute = (rows: readonly string[]) => void | Promise<void>;
+
 /** Captures external writes without intercepting the session's own frames. */
 export class CapturedOutput {
   readonly #writeOutput: OutputWrite;
@@ -93,6 +96,15 @@ export class CapturedOutput {
   #ownsOutput = false;
   #finishClose: (() => Error | undefined) | null = null;
   #releaseInput: (() => Error | undefined) | null = null;
+  /** Writes that would draw over an alternate screen, printed once it is left. */
+  readonly #held = new HeldBytes();
+  /** Where a natively owned split footer takes captured rows; `"ended"` once it stops. */
+  #route: CaptureRoute | "ended" | null = null;
+  #routed: Promise<void> = Promise.resolve();
+  #partialRow = "";
+  readonly #decoder = new TextDecoder();
+  #releaseStderr: (() => void) | null = null;
+  #forgetExit: (() => void) | null = null;
   readonly #restoration = Promise.withResolvers<void>();
 
   constructor(
@@ -143,6 +155,14 @@ export class CapturedOutput {
 
   patch(output: object): void {
     if (this.#patched || this.#screen.externalOutputMode !== "capture-stdout") return;
+    const processTerminal = output === process.stdout && process.stdout.isTTY === true;
+    // Holding is for the process's own terminal; a writer something else already replaced stays.
+    if (
+      this.#screen.screenMode !== "split-footer" &&
+      !(processTerminal && Reflect.get(output, "write") === this.#prototypeWriter)
+    ) {
+      return;
+    }
     const lease = CAPTURE_LEASES.get(output);
     if (lease !== undefined && lease !== this.#owner) {
       throw new Error("stdio output is already owned by another capture session");
@@ -169,6 +189,10 @@ export class CapturedOutput {
     }
     CAPTURE_LEASES.set(output, this.#owner);
     this.#patched = true;
+    if (!processTerminal) return;
+    processCapture = this;
+    if (this.#screen.screenMode === "split-footer") this.#releaseStderr = this.#captureStderr();
+    this.#forgetExit = onHeldOutputExit(() => this.#printHeld(writeToStdout));
   }
 
   flush(): void {
@@ -295,6 +319,11 @@ export class CapturedOutput {
 
   restore(output: object): void {
     if (!this.#patched) return;
+    this.#releaseStderr?.();
+    this.#releaseStderr = null;
+    this.#forgetExit?.();
+    this.#forgetExit = null;
+    if (processCapture === this) processCapture = null;
     if (CAPTURE_LEASES.get(output) !== this.#owner) {
       throw new Error("stdio output capture lease is stale");
     }
@@ -314,6 +343,59 @@ export class CapturedOutput {
     CAPTURE_LEASES.delete(output);
     this.#descriptor = undefined;
     this.#patched = false;
+    this.#printHeld((bytes) => void this.#writeOutput(bytes));
+  }
+
+  /**
+   * Send captured rows to `route` as they arrive, beginning with any not yet written. The returned
+   * function stops that and resolves once the rows already sent have settled.
+   */
+  routeRows(route: CaptureRoute): () => Promise<void> {
+    this.#route = route;
+    const waiting = this.#chunks.splice(0);
+    for (const chunk of waiting) {
+      this.#capturedBytes -= chunk.byteLength;
+      this.#sendRows(chunk);
+    }
+    this.#capturedWrites -= this.#bufferedWrites;
+    this.#bufferedWrites = 0;
+    this.#releaseDeferredCallbacks();
+    return () => {
+      if (this.#partialRow !== "") this.#sendRows(encode("\n"));
+      this.#route = "ended";
+      return this.#routed;
+    };
+  }
+
+  #sendRows(bytes: Uint8Array): void {
+    const route = this.#route;
+    if (typeof route !== "function") return this.#held.add(bytes);
+    const rows = (this.#partialRow + this.#decoder.decode(bytes, { stream: true })).split("\n");
+    this.#partialRow = rows.pop() ?? "";
+    if (rows.length === 0) return;
+    const plain = rows.map(plainRow);
+    this.#routed = Promise.resolve()
+      .then(() => route(plain))
+      .catch(() => this.#held.add(encode(`${plain.join("\r\n")}\r\n`)));
+  }
+
+  #printHeld(write: (bytes: Uint8Array) => void): void {
+    const bytes = this.#held.take();
+    if (bytes !== null) write(bytes);
+  }
+
+  /** Stderr joins the captured stream, so that both stay in order above the footer. */
+  #captureStderr(): (() => void) | null {
+    if (process.stderr.isTTY !== true || Object.hasOwn(process.stderr, "write")) return null;
+    const stderr = process.stderr;
+    Object.defineProperty(stderr, "write", {
+      configurable: true,
+      writable: true,
+      value: this.#write,
+    });
+    return () => {
+      if (Reflect.get(stderr, "write") === this.#write) Reflect.deleteProperty(stderr, "write");
+    };
   }
 
   writeControl(bytes: Uint8Array): void {
@@ -344,6 +426,9 @@ export class CapturedOutput {
     finishClose: () => Error | undefined,
     releaseInput: () => Error | undefined,
   ): void {
+    // Whatever is written while closing belongs to the restored terminal.
+    this.#releaseStderr?.();
+    this.#releaseStderr = null;
     if (this.#restoreAfterSettle !== null || this.#closed) return;
     this.#restoreAfterSettle = output;
     this.#finishClose = finishClose;
@@ -376,11 +461,20 @@ export class CapturedOutput {
 
   #capture(arguments_: readonly unknown[]): boolean {
     if (this.#failure !== null) throw this.#failure;
-    if (this.#restorationStarted || this.#closed) throw new Error("stdio output is closing");
+    const holding = this.#screen.screenMode !== "split-footer" || this.#route !== null;
+    if (!holding && (this.#restorationStarted || this.#closed)) {
+      throw new Error("stdio output is closing");
+    }
     const callback = callbackValue(arguments_[1], arguments_[2]);
     const chunk = arguments_[0];
     const encoding = typeof arguments_[1] === "string" ? arguments_[1] : undefined;
     const bytes = chunk === undefined ? new Uint8Array() : toCapturedBytes(chunk, encoding);
+    if (holding) {
+      if (typeof this.#route === "function") this.#sendRows(bytes);
+      else this.#held.add(bytes);
+      if (callback !== undefined) queueMicrotask(() => callback());
+      return true;
+    }
     this.#assertCapacity(bytes.byteLength);
     const safe = this.#capturedParser.transform(
       bytes,
@@ -781,3 +875,28 @@ function encode(value: string): Uint8Array {
 function asOutputError(cause: unknown, fallback: string): Error {
   return cause instanceof Error ? cause : new Error(fallback);
 }
+
+/** The capture holding the process's own stdout. */
+let processCapture: CapturedOutput | null = null;
+
+/** Route the process's captured output as rows; `null` when nothing is captured. */
+export function routeCapturedOutput(route: CaptureRoute): (() => Promise<void>) | null {
+  return processCapture?.routeRows(route) ?? null;
+}
+
+function writeToStdout(bytes: Uint8Array): void {
+  writeAll(1, bytes);
+}
+
+/** A row the native writer can append: colors stay, anything that would move the cursor does not. */
+function plainRow(row: string): string {
+  const line = row.endsWith("\r") ? row.slice(0, -1) : row;
+  // A progress line rewrites itself with carriage returns; only its last state is a row.
+  return line
+    .slice(line.lastIndexOf("\r") + 1)
+    .replaceAll("\t", "    ")
+    .replace(NOT_A_ROW, "");
+}
+
+// oxlint-disable-next-line no-control-regex -- escape sequences are what this removes
+const NOT_A_ROW = /\u001b(?!\[[0-9;:]*m)(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)|.)|[\u0000-\u001a\u001c-\u001f\u007f]/g;

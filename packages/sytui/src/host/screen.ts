@@ -44,9 +44,9 @@ export function resolveScreenOptions(
     screenMode === "split-footer" ? normalizeFooterHeight(footerHeight) : DEFAULT_FOOTER_HEIGHT;
   const resolvedExternalOutputMode =
     externalOutputMode === undefined
-      ? screenMode === "split-footer"
-        ? "capture-stdout"
-        : "passthrough"
+      ? screenMode === "main-screen"
+        ? "passthrough"
+        : "capture-stdout"
       : externalOutputMode;
   if (
     resolvedExternalOutputMode !== "capture-stdout" &&
@@ -54,8 +54,8 @@ export function resolveScreenOptions(
   ) {
     throw new TypeError("externalOutputMode must be capture-stdout or passthrough");
   }
-  if (resolvedExternalOutputMode === "capture-stdout" && screenMode !== "split-footer") {
-    throw new TypeError('externalOutputMode "capture-stdout" requires screenMode "split-footer"');
+  if (resolvedExternalOutputMode === "capture-stdout" && screenMode === "main-screen") {
+    throw new TypeError('externalOutputMode "capture-stdout" is not available on the main screen');
   }
   return Object.freeze({
     screenMode,
