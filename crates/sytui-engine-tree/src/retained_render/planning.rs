@@ -334,6 +334,36 @@ fn paintable_owner_sizes(layout: &LayoutResult) -> BTreeMap<u64, crate::LayoutSi
         .collect()
 }
 
+/// The boxes a transform starts at, and the boxes that follow each box. An overlay placement
+/// names its own source as owner, so the box it sits in is found through the tree. `children`
+/// itself stays as it is: overlay boxes paint one by one.
+fn transform_forest(
+    state: &EngineState,
+    records: &[PlacementPaint],
+    children: &BTreeMap<u64, Vec<usize>>,
+    normal_ids: &BTreeSet<u64>,
+) -> (Vec<usize>, BTreeMap<u64, Vec<usize>>) {
+    let overlays = records
+        .iter()
+        .filter(|record| record.placement.is_overlay)
+        .map(|record| (record.node_id, record.placement.id))
+        .collect::<BTreeMap<_, _>>();
+    let mut linked = children.clone();
+    let mut roots = Vec::new();
+    for (index, record) in records.iter().enumerate() {
+        if record.placement.is_overlay {
+            let parent = state.nodes.get(&record.node_id).and_then(|node| node.parent);
+            match parent.and_then(|parent| overlays.get(&parent)) {
+                Some(owner) => linked.entry(*owner).or_default().push(index),
+                None => roots.push(index),
+            }
+        } else if !record.placement.owner_id.is_some_and(|owner| normal_ids.contains(&owner)) {
+            roots.push(index);
+        }
+    }
+    (roots, linked)
+}
+
 /// Build paint from solved placements, using cells when no pixel witness exists.
 pub(crate) fn build_retained_paint(
     state: &EngineState,
@@ -378,14 +408,9 @@ pub(crate) fn build_retained_paint(
     }
     // Cells keep the layout box: only the pixel route moves and scales.
     if geometry.is_some() {
-        for index in 0..records.len() {
-            let is_child = records.get(index).is_some_and(|record| {
-                record.placement.owner_id.is_some_and(|owner_id| normal_ids.contains(&owner_id))
-                    && !record.placement.is_overlay
-            });
-            if !is_child {
-                super::transform::apply(state, &mut records, &children, index, None);
-            }
+        let (roots, linked) = transform_forest(state, &records, &children, &normal_ids);
+        for index in roots {
+            super::transform::apply(state, &mut records, &linked, index, None);
         }
     }
     let mut paint_nodes = RichPaintNodes::new();

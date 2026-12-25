@@ -12,7 +12,8 @@
 //! - hit testing and layout keep the untransformed box, as `transform` does in CSS for layout;
 //! - a box whose children the cell grid left a part of a row off their CSS place (`paint_lift`,
 //!   a centred line on an odd number of free rows) moves its own decorations that part of a row
-//!   while its text stays on cells; hit testing keeps the layout box;
+//!   while its text stays on cells; hit testing keeps the layout box. Where text is drawn as
+//!   pixels the box stays on its rows and its content moves that part of a row instead;
 //! - an ancestor's overflow clip moves with the transform, other clips stay in place;
 //! - a flat box (cells at rest) paints its fill and border as a surface of its own while a
 //!   transform moves or resizes its device rectangle, or an ancestor's, and returns to cells
@@ -173,18 +174,38 @@ pub(super) fn apply(
         || content_bounds != record.content_bounds;
     // The box alone follows a cell-grid remainder; its content stays on its cells. A box a
     // transform already moved keeps the transform: lifting it too would double-count.
-    let lift = if moved { 0 } else { lift_pixels(record) };
-    let bounds = if lift == 0 { bounds } else { shifted(bounds, lift) };
-    let next = (total != Affine::IDENTITY).then(|| Inherited {
-        affine: total,
-        owner: if transformed {
-            original
-        } else {
-            inherited.map_or(original, |inherited| inherited.owner)
-        },
-        moved,
-    });
+    let mut lift = if moved { 0 } else { lift_pixels(record) };
     let child_indices = children.get(&record.placement.id).cloned().unwrap_or_default();
+    // Text drawn as pixels can stand on a half row itself: the box keeps the rows layout gave it
+    // and its content moves the other way. A box that only follows its one filling child leaves
+    // that to the child (`filling_child_lift`).
+    let mut drop = 0;
+    if lift != 0 && state.pixel_text {
+        let follows = matches!(child_indices[..], [only] if records.get(only).is_some_and(|child| {
+            child.placement.paint_lift == record.placement.paint_lift
+                && child.placement.rect.height == record.placement.content_rect.height
+        }));
+        drop = if follows { 0 } else { -lift };
+        lift = 0;
+    }
+    let bounds = if lift == 0 { bounds } else { shifted(bounds, lift) };
+    let next = if drop == 0 {
+        (total != Affine::IDENTITY).then(|| Inherited {
+            affine: total,
+            owner: if transformed {
+                original
+            } else {
+                inherited.map_or(original, |inherited| inherited.owner)
+            },
+            moved,
+        })
+    } else {
+        Some(Inherited {
+            affine: Affine { ty: total.ty + f64::from(drop), ..total },
+            owner: original,
+            moved: true,
+        })
+    };
     if (moved || lift != 0)
         && let Some(record) = records.get_mut(index)
     {

@@ -1,6 +1,6 @@
 use sytui_engine::{
-    CommittedFrame, Engine, EngineResult, FramePipelineOptions, GraphicsDeferral, LayoutViewport,
-    NoGraphicsDeferral, PixelDimensions, PixelGeometry, PixelGeometryEvidence,
+    CommittedFrame, Engine, EngineResult, FramePipelineOptions, GraphicsDeferral, LayoutResult,
+    LayoutViewport, NoGraphicsDeferral, PixelDimensions, PixelGeometry, PixelGeometryEvidence,
     PixelGeometryGeneration, PixelGeometryWitness, RichStyleBudget,
 };
 use sytui_protocol::{
@@ -118,6 +118,16 @@ pub(crate) fn kitty_frame_on(
 ) -> CommittedFrame {
     let viewport = LayoutViewport { columns: u32::from(COLUMNS), rows: u32::from(ROWS) };
     let layout = engine.layout(viewport).expect("layout");
+    kitty_frame_of(engine, &layout, cell, deferral)
+}
+
+/// The Kitty frame of an already solved `layout`.
+pub(crate) fn kitty_frame_of(
+    engine: &mut Engine,
+    layout: &LayoutResult,
+    cell: (u32, u32),
+    deferral: &dyn GraphicsDeferral,
+) -> CommittedFrame {
     let generation = PixelGeometryGeneration::new(1, "kitty", 1).expect("generation");
     let observed = |width, height| {
         PixelGeometryEvidence::observed(
@@ -132,7 +142,7 @@ pub(crate) fn kitty_frame_on(
         observed(u32::from(COLUMNS) * cell.0, u32::from(ROWS) * cell.1),
     )
     .expect("witness");
-    let geometry = PixelGeometry::from_observed(&layout, Some(&witness), &generation)
+    let geometry = PixelGeometry::from_observed(layout, Some(&witness), &generation)
         .expect("geometry")
         .expect("observed geometry");
     engine

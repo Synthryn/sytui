@@ -407,7 +407,23 @@ impl ScreenBuffer {
             }
         });
         let style = crate::render::inherit_compact_background(own, underlay);
-        self.write_span_at_with_style(span, row, column, style)
+        // A concealed glyph is written as blanks, so each of its cells can keep the color under
+        // it: a wide one that starts in a box's corner cell must not carry that cell's color on.
+        let under: Vec<TextStyle> = if concealed {
+            (column.saturating_add(1)..column.saturating_add(span.width()))
+                .map(|next| self.cell(row, next).map_or_else(TextStyle::default, ScreenCell::style))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        self.write_span_at_with_style(span, row, column, style)?;
+        for (next, underlay) in (column.saturating_add(1)..).zip(under) {
+            if let Some(index) = self.index(row, next) {
+                self.storage.cells[index].style =
+                    crate::render::inherit_compact_background(own, underlay);
+            }
+        }
+        Ok(())
     }
 
     fn write_span_at_with_style(

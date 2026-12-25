@@ -2,8 +2,9 @@
     clippy::expect_used,
     reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
 )]
-//! CSS centres a line on a half row when the free rows are odd. Text stays on the upper whole row;
-//! the pixel route moves the box's decorations by the half row instead.
+//! CSS centres a line on a half row when the free rows are odd. Cells keep the line on the upper
+//! whole row; where text is drawn as pixels the box stays on its rows and the words move down the
+//! half row.
 
 #[expect(dead_code, reason = "each test binary uses a subset of the helpers")]
 mod graphics_transform_common;
@@ -11,7 +12,10 @@ mod handle_fixture;
 mod style_fixture;
 use graphics_transform_common::*;
 
-use sytui_engine::{Engine, LayoutViewport};
+use sytui_engine::{
+    AnsiColor, CellRole, DiffOperation, Engine, LayoutOverlay, LayoutViewport, NoGraphicsDeferral,
+    diff_frames,
+};
 use sytui_protocol::{BoundedText, MAX_TEXT_BYTES, Mutation, PropertyValue};
 
 /// Two spacer rows, then a flat blue box of `rows` rows centring one mono "M".
@@ -64,52 +68,37 @@ fn cells_keep_the_line_on_the_upper_of_two_rows() {
     assert_eq!(cell_route(4), (3, (2, 4)));
 }
 
+/// The box rows the cell layer fills, in column 0.
+fn filled_rows(frame: &sytui_engine::CommittedFrame) -> Vec<usize> {
+    let table = sytui_engine::AnsiStyleTable::new();
+    (0..usize::from(ROWS))
+        .filter(|&row| {
+            let style = frame.screen().cell(row, 0).expect("cell").style();
+            table.get(style).background != AnsiColor::Default
+        })
+        .collect()
+}
+
 #[test]
-fn pixels_move_the_box_half_a_row_up_around_the_line() {
-    let surface = |rows| {
-        let mut engine = centred(rows);
-        let layout = engine.layout(viewport()).expect("layout");
-        let card = layout.placements.iter().find(|placement| placement.id == 3).expect("card");
-        let (lift, rect) = (card.paint_lift, card.rect);
+fn pixels_move_the_words_and_keep_the_box_on_its_rows() {
+    let drawn = |rows| {
         let frame = kitty_frame(&mut centred(rows));
-        let glyph_row = (0..usize::from(ROWS))
-            .find(|&row| {
-                (0..usize::from(COLUMNS)).any(|c| frame.screen().text_at(row, c) == Some("M"))
-            })
-            .expect("the line stays native text on its cell");
-        // The pixel rows the fill covers, on a surface that spans the cells it touches.
-        let [resource] = frame.graphics().resources() else {
-            return (lift, rect.y, rect.height, glyph_row, vec![], 0..0);
-        };
-        let [(_, top, width, height)] = surfaces(&frame)[..] else { panic!("one surface") };
-        let opaque =
-            |y: u32| resource.rgba().get(((y * width + 1) * 4 + 3) as usize) == Some(&u8::MAX);
-        let rows: Vec<u32> = (0..height).filter(|&y| opaque(y)).collect();
-        let (first, last) = (rows[0], rows[rows.len() - 1] + 1);
-        (
-            lift,
-            rect.y,
-            rect.height,
-            glyph_row,
-            surfaces(&frame),
-            (top.cast_unsigned() + first)..(top.cast_unsigned() + last),
-        )
+        (surfaces(&frame), filled_rows(&frame))
     };
-    // Rows 2..4, the line on row 2: the box spans pixels 24..56, centred on the line's 24..40.
-    assert_eq!(surface(2), (-32, 2, 2, 2, vec![(0, 16, 64, 48)], 24..56));
-    // Rows 2..6, the line on row 3: pixels 24..88 centre on 48..64.
-    assert_eq!(surface(4), (-32, 2, 4, 3, vec![(0, 16, 64, 80)], 24..88));
-    // Whole free rows: no lift, a flat box stays cells.
-    for rows in [1, 3] {
-        let (lift, .., surfaces, _) = surface(rows);
-        assert_eq!((lift, surfaces), (0, vec![]));
-    }
+    // Cells are 8x16. Rows 2..4: the one picture is the glyph's column over both rows, not the
+    // box's eight columns, and its middle is the box's (pixel 48).
+    assert_eq!(drawn(2), (vec![(32, 32, 8, 32)], vec![2, 3]));
+    // Rows 2..6: the line's two cells straddle the box's middle (pixel 64).
+    assert_eq!(drawn(4), (vec![(32, 48, 8, 32)], vec![2, 3, 4, 5]));
+    // Whole free rows: the words stay cells.
+    assert_eq!(drawn(1), (vec![], vec![2]));
+    assert_eq!(drawn(3), (vec![], vec![2, 3, 4]));
 }
 
 /// A background box around a `self-stretch` wrapper that centres the line: the wrapper has the
-/// free row, the box around it has none, and still its background is centred on the line.
+/// free row, the box around it has none, and still the line ends up in the middle of the box.
 #[test]
-fn pixels_centre_a_box_around_a_stretched_wrapper() {
+fn pixels_centre_words_inside_a_stretched_wrapper() {
     let mut engine = flat_scene(&[]);
     let (root, spacer, card, wrap, label) = (handle(1), handle(2), handle(3), handle(5), handle(4));
     amend(
@@ -141,6 +130,81 @@ fn pixels_centre_a_box_around_a_stretched_wrapper() {
     let cells = engine.commit_frame(COLUMNS).expect("cell frame");
     assert_eq!(cells.screen().text_at(2, 0), Some("M"));
     let frame = kitty_frame(&mut engine);
-    // Rows 2..4 with the line on row 2: the box spans pixels 24..56 around the line's 24..40.
-    assert_eq!(surfaces(&frame), vec![(0, 16, 64, 48)]);
+    // Rows 2..4: the glyph's picture covers both, and the box itself stays cells.
+    assert_eq!(surfaces(&frame), vec![(0, 32, 8, 32)]);
+}
+
+/// A wide glyph starts in a corner cell and ends inside the box: the corner cell keeps the color
+/// behind the box for the arc, and the cell after it keeps the box's fill.
+#[test]
+fn a_one_letter_button_has_a_whole_fill() {
+    let int = PropertyValue::Integer;
+    let (root, card, label) = (handle(1), handle(3), handle(4));
+    let mut engine = flat_scene(&[]);
+    amend(
+        &mut engine,
+        vec![
+            style(root, "background", text("truecolor:101010")),
+            style(root, "align-items", text("start")),
+            style(card, "width", int(3)),
+            style(card, "height", int(2)),
+            style(card, "radius", int(8)),
+            style(card, "background", text("truecolor:204080")),
+            style(card, "align-items", text("center")),
+            style(card, "direction", text("row")),
+            style(card, "justify-content", text("center")),
+            style(card, "text-align", text("center")),
+            Mutation::CreateView { handle: label, parent: card },
+            Mutation::SetProperty {
+                handle: label,
+                name: BoundedText::try_from_str("text", MAX_TEXT_BYTES).expect("name"),
+                value: text("X"),
+            },
+            style(label, "foreground", text("truecolor:ffffff")),
+            style(label, "flexGrow", int(1)),
+            Mutation::Append { parent: card, child: label },
+        ],
+    );
+    let frame = kitty_frame_on(&mut engine, (10, 20), &NoGraphicsDeferral);
+    let glyph = |column| frame.screen().cell(0, column).expect("cell").role();
+    assert_eq!(
+        (glyph(10), glyph(11)),
+        (CellRole::Head, CellRole::Continuation { head_column: 10 }),
+        "the glyph spans both cells"
+    );
+    let table = sytui_engine::AnsiStyleTable::new();
+    let fill = |column| table.get(frame.screen().cell(0, column).expect("cell").style()).background;
+    let behind = AnsiColor::TrueColor { red: 16, green: 16, blue: 16 };
+    let boxed = AnsiColor::TrueColor { red: 32, green: 64, blue: 128 };
+    assert_eq!((fill(10), fill(11)), (behind, boxed));
+    // The terminal gets the same: a blank of the box's color over the glyph's second cell.
+    let diff = diff_frames(None, frame.screen()).expect("diff");
+    assert!(diff.operations().iter().any(|operation| matches!(
+        operation,
+        DiffOperation::ReplaceStyle(run) if (run.row, run.column, run.width) == (0, 11, 1)
+    )));
+}
+
+/// An overlay paints its boxes one by one, and a box inside it follows the same rule.
+#[test]
+fn pixels_move_the_words_of_a_box_inside_an_overlay() {
+    let mut engine = centred(2);
+    amend(
+        &mut engine,
+        vec![Mutation::SetProperty {
+            handle: handle(3),
+            name: BoundedText::try_from_str("overlay", MAX_TEXT_BYTES).expect("name"),
+            value: PropertyValue::Bool(true),
+        }],
+    );
+    // The card and its line, projected to column 10, row 3.
+    let overlays =
+        [(90, 3), (91, 4)].map(|(id, owner)| LayoutOverlay::retained(id, owner, 3, 10, 3, 1));
+    let layout = engine.layout_with_overlays(viewport(), overlays.to_vec()).expect("layout");
+    assert!(layout.placements.iter().any(|placement| placement.is_overlay));
+    // Cells are 8x16: the glyph's picture stands where it does in flow, from the overlay's column 10.
+    assert_eq!(
+        surfaces(&kitty_frame_of(&mut engine, &layout, CELL, &NoGraphicsDeferral)),
+        vec![(112, 48, 8, 32)]
+    );
 }

@@ -383,11 +383,11 @@ fn same_blanks(
 /// The background of a cell the terminal shows as blank: an empty cell or a concealed glyph.
 fn blank_background(screen: &ScreenBuffer, row: usize, column: usize) -> Option<AnsiColor> {
     let cell = screen.cell(row, column)?;
-    let cell = match cell.role() {
+    let head = match cell.role() {
         CellRole::Continuation { head_column } => screen.cell(row, head_column)?,
         CellRole::Head | CellRole::Empty => cell,
     };
-    if cell.cursor() || cell.selected() {
+    if head.cursor() || head.selected() {
         return None;
     }
     let (background, concealed) = crate::render::blank_look(cell.style())?;
@@ -421,14 +421,14 @@ fn collect_style_replacements(
     for row in 0..next.rows() {
         let mut column = 0;
         while column < next.columns() {
-            let Some(style) = changed_empty_style(previous, next, row, column) else {
+            let Some(style) = changed_fill_style(previous, next, row, column) else {
                 column = column.saturating_add(1);
                 continue;
             };
             let start = column;
             column = column.saturating_add(1);
             while column < next.columns()
-                && changed_empty_style(previous, next, row, column) == Some(style)
+                && changed_fill_style(previous, next, row, column) == Some(style)
                 && previous
                     .and_then(|screen| screen.cell(row, column))
                     .is_none_or(|cell| cell.role() != CellRole::Head)
@@ -465,6 +465,30 @@ fn is_covered_by_style_fill(
     (1..width).all(|offset| {
         changed_empty_style(previous, next, row, column.saturating_add(offset)) == Some(style)
     })
+}
+
+/// The style of a cell that a style run repaints: an empty cell, or a later cell of a concealed
+/// glyph whose color differs from the one its span is written in.
+fn changed_fill_style(
+    previous: Option<&ScreenBuffer>,
+    next: &ScreenBuffer,
+    row: usize,
+    column: usize,
+) -> Option<TextStyle> {
+    let cell = next.cell(row, column)?;
+    let CellRole::Continuation { head_column } = cell.role() else {
+        return changed_empty_style(previous, next, row, column);
+    };
+    if next.cell(row, head_column)?.style() == cell.style() {
+        return None;
+    }
+    let unchanged = previous.is_some_and(|previous| {
+        previous
+            .cell(row, column)
+            .is_some_and(|old| old.role() == cell.role() && old.style() == cell.style())
+            && span_patch(previous, row, head_column) == span_patch(next, row, head_column)
+    });
+    (!unchanged).then_some(cell.style())
 }
 
 fn changed_empty_style(
