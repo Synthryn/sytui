@@ -112,6 +112,10 @@ impl NativeSession {
         if state.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
+        // No observation was ever published: the worker did not start, and its failure says why.
+        if state.terminal_observation.is_none() {
+            state.ensure_worker_available()?;
+        }
         Ok(state.terminal_observation.clone())
     }
 
