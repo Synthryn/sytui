@@ -30,6 +30,21 @@ pub(crate) use observation::{
 };
 
 impl NativeSession {
+    /// Fail a session whose worker did not start in time, so it is never handed out.
+    ///
+    /// # Errors
+    ///
+    /// Returns the startup timeout, or an error for a poisoned session lock.
+    pub fn ensure_started_handle(&self) -> BindingResult<()> {
+        match lock_state(&self.state)?.ensure_worker_available() {
+            Err(error) if error.message() == super::worker::WORKER_STARTUP_TIMEOUT_MESSAGE => {
+                Err(error)
+            }
+            // Other startup failures are reported by the first operation on the session.
+            _ => Ok(()),
+        }
+    }
+
     /// Configure the standalone Escape window before the native session starts.
     ///
     /// # Errors

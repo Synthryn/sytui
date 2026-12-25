@@ -271,6 +271,7 @@ pub fn create(options: Option<NativeSessionOptions>) -> napi::Result<NativeSessi
     } else {
         CoreNativeSession::new_handle_with_settings(&settings)
     };
+    inner.ensure_started_handle()?;
     if let Some(timeout_ms) = timeout_ms {
         inner.set_standalone_escape_timeout_handle(timeout_ms)?;
     }

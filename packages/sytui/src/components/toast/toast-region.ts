@@ -1,7 +1,7 @@
+import * as React from "react";
 import {
   Fragment,
   createElement,
-  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -98,7 +98,7 @@ export function ToastRegion<Content>(props: ToastRegionProps<Content>): ReactEle
   // Timers only run while resumed: pause first so a running one is not started twice. A new toast
   // (or the pointer leaving) restarts them; hover and focus inside hold them.
   const { visibleToasts } = state;
-  const restartTimers = useEffectEvent(
+  const restartTimers = React.useEffectEvent(
     (held: boolean, _toasts: readonly QueuedToast<Content>[]) => {
       state.pauseAll();
       if (!held) state.resumeAll();

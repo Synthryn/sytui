@@ -1,4 +1,5 @@
-import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
+import * as React from "react";
+import { useContext, useEffect, useLayoutEffect, useRef } from "react";
 import type { Key, ListState } from "react-stately";
 import type { DirectKeyEvent } from "../../../direct-events.ts";
 import type { KeyboardEvent, StateEvent } from "../events.ts";
@@ -300,7 +301,7 @@ export function useSelectableCollection(
 
   const onFocusWithin = useEvent((): void => manager.setFocused(true));
   const onBlurWithin = useEvent((): void => manager.setFocused(false));
-  const focusOnMount = useEffectEvent((): void => {
+  const focusOnMount = React.useEffectEvent((): void => {
     if (autoFocus === false) return;
     let key: Key | null = null;
     if (autoFocus === "first") key = delegate.getFirstKey?.() ?? null;

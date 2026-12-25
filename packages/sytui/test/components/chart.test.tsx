@@ -29,6 +29,12 @@ describe("Chart", () => {
     expect(spokenValue(view, "chart", "Counts")).toContain("Beta: 9ms");
   });
 
+  it("names its own width prop when the width is out of range", async () => {
+    await expect(mount(h(Chart, { label: "Counts", points, width: 100_000 }))).rejects.toThrow(
+      /Chart width must be an integer from 1 to/u,
+    );
+  });
+
   it("shows the empty and invalid labels", async () => {
     const empty = await mount(h(Chart, { label: "Counts", points: [] }));
     expect(empty.frame()).toContain("no data");

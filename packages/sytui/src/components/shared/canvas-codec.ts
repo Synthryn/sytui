@@ -176,7 +176,9 @@ class Writer {
 function writeShape(out: Writer, shape: CanvasShape): void {
   const commands = typeof shape.path === "string" ? parseCanvasPath(shape.path) : shape.path;
   if (commands.length > MAX_CANVAS_COMMANDS)
-    throw new RangeError("canvas shape has too many commands");
+    throw new RangeError(
+      `canvas shape has ${commands.length.toString()} commands; the limit is ${MAX_CANVAS_COMMANDS.toString()}`,
+    );
   if (commands[0]?.[0] !== "M") throw new TypeError("canvas shape paths must start with M");
   out.byte(Number(shape.fill !== undefined) | (Number(shape.stroke !== undefined) << 1));
   if (shape.fill !== undefined) {
@@ -210,7 +212,11 @@ function writeShape(out: Writer, shape: CanvasShape): void {
 
 /** Encode shapes as a `canvas.paths` v1 payload. */
 export function encodeCanvasShapes(shapes: readonly CanvasShape[]): Uint8Array {
-  if (shapes.length > MAX_CANVAS_SHAPES) throw new RangeError("canvas has too many shapes");
+  if (shapes.length > MAX_CANVAS_SHAPES) {
+    throw new RangeError(
+      `canvas has ${shapes.length.toString()} shapes; the limit is ${MAX_CANVAS_SHAPES.toString()}`,
+    );
+  }
   const out = new Writer();
   out.byte(1);
   out.u16(shapes.length);

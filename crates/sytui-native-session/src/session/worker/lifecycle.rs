@@ -2,6 +2,7 @@
 
 use crate::session::types::lock_state;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::mpsc::RecvTimeoutError;
 use std::sync::{
     Arc, Condvar, Mutex,
     atomic::{AtomicBool, Ordering},
@@ -26,6 +27,8 @@ use sytui_terminal::InputParser;
 
 const WORKER_PANIC_MESSAGE: &str = "native session worker panicked";
 const WORKER_SPAWN_FAILURE_MESSAGE: &str = "native session worker could not start";
+pub(crate) const WORKER_STARTUP_TIMEOUT_MESSAGE: &str =
+    "the native session did not start within 5 seconds; try again when the machine is less busy";
 
 pub(crate) struct WorkerHandle {
     pub(crate) state: Arc<Mutex<SessionState>>,
@@ -186,7 +189,14 @@ impl WorkerHandle {
         let (join, restoration_owner) = if let Ok(join) = spawn_result {
             (
                 Some(join),
-                receive_worker_startup(&startup_receiver, &state, &signal, notifier, &cancel),
+                receive_worker_startup(
+                    &startup_receiver,
+                    &state,
+                    &signal,
+                    notifier,
+                    &cancel,
+                    WORKER_STARTUP_TIMEOUT,
+                ),
             )
         } else {
             publish_spawn_failure(&state, &signal, notifier, &worker_finished);
@@ -311,14 +321,18 @@ fn receive_worker_startup(
     signal: &Arc<Condvar>,
     notifier: &WakeNotifier,
     cancel: &Arc<AtomicBool>,
+    timeout: std::time::Duration,
 ) -> Arc<NativeTerminalRestorationOwner> {
-    match startup_receiver.recv_timeout(WORKER_STARTUP_TIMEOUT) {
+    match startup_receiver.recv_timeout(timeout) {
         Ok(Ok(restoration_owner)) => restoration_owner,
         Ok(Err(_)) => NativeTerminalRestorationOwner::noop(),
-        Err(_) => {
+        Err(failure) => {
             cancel.store(true, Ordering::Release);
             signal.notify_all();
-            let error = BindingError::internal("native session worker startup handshake failed");
+            let error = BindingError::internal(match failure {
+                RecvTimeoutError::Timeout => WORKER_STARTUP_TIMEOUT_MESSAGE,
+                RecvTimeoutError::Disconnected => "native session worker startup handshake failed",
+            });
             publish_worker_outcome(state, signal, notifier, WorkerOutcome::Startup { error });
             NativeTerminalRestorationOwner::noop()
         }
@@ -447,6 +461,31 @@ pub(crate) struct OutputFailureHook {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn worker_startup_timeout_is_published_with_its_own_message() {
+        let state = Arc::new(Mutex::new(SessionState::with_event_limit(2)));
+        let notifier = WakeNotifier {
+            handler: Arc::new(Mutex::new(None)),
+            dispatch: Arc::new(Mutex::new(())),
+            hook: None,
+        };
+        let (_sender, receiver) = std::sync::mpsc::sync_channel(1);
+
+        receive_worker_startup(
+            &receiver,
+            &state,
+            &Arc::new(Condvar::new()),
+            &notifier,
+            &Arc::new(AtomicBool::new(false)),
+            std::time::Duration::ZERO,
+        );
+
+        assert_eq!(
+            state.lock().expect("session state lock").ensure_worker_available(),
+            Err(BindingError::internal(WORKER_STARTUP_TIMEOUT_MESSAGE)),
+        );
+    }
 
     #[test]
     fn worker_spawn_failure_is_published_as_a_binding_error() {

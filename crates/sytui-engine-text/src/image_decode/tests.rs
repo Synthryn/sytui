@@ -174,6 +174,19 @@ fn jpeg_fixture(components: u8, progressive: bool) -> Vec<u8> {
 }
 
 #[test]
+fn an_oversized_jpeg_is_reported_as_over_the_limit() {
+    let mut bytes = jpeg_fixture(3, false);
+    // The frame header: marker, segment length, precision, height, then width.
+    let frame = bytes.windows(2).position(|pair| pair == [255, 192]).expect("frame header");
+    bytes[frame + 7..frame + 9].copy_from_slice(&5000_u16.to_be_bytes());
+
+    assert_eq!(
+        decode_image(&bytes, ImageDecodeLimits::default()),
+        Err(ImageDecodeError::LimitExceeded { resource: "width", actual: 5000, maximum: 4096 })
+    );
+}
+
+#[test]
 fn decodes_baseline_progressive_and_gray_jpeg() -> Result<(), Box<dyn std::error::Error>> {
     for (components, progressive) in [(1, false), (3, false), (1, true), (3, true)] {
         let bytes = jpeg_fixture(components, progressive);

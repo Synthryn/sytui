@@ -22,6 +22,6 @@ pub(crate) use dispatch::{
 pub(crate) use input::bound_target_handle;
 #[cfg(test)]
 pub(crate) use input::resolve_input_target;
-pub(crate) use lifecycle::WorkerHandle;
 #[cfg(test)]
 pub(crate) use lifecycle::{OutputFailureHook, RenderDelayHook};
+pub(crate) use lifecycle::{WORKER_STARTUP_TIMEOUT_MESSAGE, WorkerHandle};

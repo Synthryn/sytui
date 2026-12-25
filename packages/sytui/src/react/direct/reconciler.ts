@@ -1,3 +1,5 @@
+// First, so an unsupported React is named before the reconciler loads against it.
+import { assertReactCompatibility } from "../compatibility.ts";
 import { createContext, type ReactNode } from "react";
 import { startTimer, type Timer } from "../../runtime/timers.ts";
 import { createRequire } from "node:module";
@@ -5,7 +7,6 @@ import { VERSION } from "../../runtime/version.ts";
 import type ReactReconciler from "react-reconciler";
 import type { SliceHandle } from "../../jsx/index.ts";
 import type * as ReconcilerConstants from "react-reconciler/constants.js";
-import { assertReactCompatibility } from "../compatibility.ts";
 import { ReactHostError } from "../host-props.ts";
 import type { ReactHostFrameGate, ReactPrimitiveHandle } from "../host-types.ts";
 
@@ -310,6 +311,20 @@ function createHostConfig(
   };
 }
 
+/** Append the application's part of React's component stack to the error's own stack. */
+function withComponentStack(error: unknown, stack: string | null | undefined): unknown {
+  if (!(error instanceof Error) || !stack) return error;
+  const frames = stack
+    .split("\n")
+    .map((line) => /^\s+at (\S+)(?: \((?:file:\/\/)?(.+)\))?$/u.exec(line))
+    .filter((match) => match !== null && !(match[2] ?? "").includes("node_modules"))
+    .slice(0, 8)
+    .map((match) => `    in <${match?.[1]}>${match?.[2] === undefined ? "" : ` ${match[2]}`}`);
+  // Not an assignment: a frozen error refuses the new stack rather than throwing here.
+  Reflect.set(error, "stack", [error.stack ?? error.message, ...frames].join("\n"));
+  return error;
+}
+
 /**
  * One React root that emits native mutations straight from its commits.
  * React runs its own scheduling inside the host's frame when a `gate` is given
@@ -345,7 +360,9 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
     false,
     null,
     "sytui-react-",
-    onError,
+    (error: unknown, info?: { readonly componentStack?: string | null }) => {
+      onError(withComponentStack(error, info?.componentStack));
+    },
     onHandledError,
     onHandledError,
     noop,

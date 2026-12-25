@@ -98,7 +98,7 @@ export async function nativeOutputWrite(
     throw error;
   }
   if (!isCompleteNativeOutputReceipt(receipt, targetFrameId, bytes.byteLength)) {
-    const error = invalidNativeOutputReceipt();
+    const error = invalidNativeOutputReceipt(receipt.writer.error);
     barriers.rejectAll(error);
     throw error;
   }

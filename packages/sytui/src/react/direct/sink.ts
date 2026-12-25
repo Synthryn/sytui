@@ -69,6 +69,17 @@ function namesAccessibility(instance: DirectInstance): boolean {
   return false;
 }
 
+function writtenIn(instance: DirectInstance): string {
+  return `<${instance.tag}>${instance.owner === "" ? "" : ` (in ${instance.owner})`}`;
+}
+
+/** Names both elements and, in development, the components that wrote them. */
+function nestedInText(parent: DirectInstance, child: DirectInstance): ReactHostError {
+  return new ReactHostError(
+    `${writtenIn(parent)} holds text only and cannot contain ${writtenIn(child)}. Put them side by side in a <p> or <div>.`,
+  );
+}
+
 /**
  * The instance tree plus the native mutations its changes imply. React's host
  * config calls the tree methods; `take` seals everything since the last call
@@ -127,7 +138,7 @@ export class DirectSink {
     );
   }
 
-  create(type: string, props: Props, owner = ""): DirectInstance {
+  create(type: string, props: Props, owner = "", tag = type): DirectInstance {
     const kind = kindOfType(type);
     checkPropCount(props);
     const scopeId = props.scopeId;
@@ -147,7 +158,7 @@ export class DirectSink {
     else if (kind === "input") text = inputText(props);
     const className = classNameOf(props);
     if (className !== "") this.#unprimed.add(className);
-    return createInstance(this.#options.nodeAllocator, type, kind, props, text, owner);
+    return createInstance(this.#options.nodeAllocator, type, kind, props, text, owner, tag);
   }
 
   createText(text: string): DirectInstance {
@@ -163,7 +174,7 @@ export class DirectSink {
   /** Links `child` under `parent` before `before` (or last), moving it if linked, and emits what that implies. */
   attach(parent: DirectInstance, child: DirectInstance, before: DirectInstance | null): void {
     if (parent.kind === "text" || parent.kind === "input") {
-      throw new ReactHostError(`${parent.type} elements cannot contain elements`);
+      throw nestedInText(parent, child);
     }
     if (child.parent === parent) parent.children.splice(parent.children.indexOf(child), 1);
     else {
@@ -199,7 +210,7 @@ export class DirectSink {
   /** Links a child into a parent React is still building; no native work. */
   appendInitial(parent: DirectInstance, child: DirectInstance): void {
     if (parent.kind === "text" || parent.kind === "input") {
-      throw new ReactHostError(`${parent.type} elements cannot contain elements`);
+      throw nestedInText(parent, child);
     }
     if (parent.children.length >= MAX_CHILDREN) {
       throw new ReactHostError("element child count exceeds the limit");

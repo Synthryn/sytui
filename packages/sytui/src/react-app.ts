@@ -23,6 +23,7 @@ import { detectEnvironment } from "./terminal-services/environment.ts";
 import { hyperlinksEnabled, withHyperlinks } from "./terminal-services/hyperlinks.ts";
 import { textSizingEnabled, withTextSizing } from "./terminal-services/text-sizing.ts";
 import { reportRunFailure } from "./run-failure.ts";
+import { checkRequestedLog } from "./core/logging.ts";
 import { SytuiAppError, type SytuiAppErrorOptions } from "./errors.ts";
 
 /** Options for `run`: the application options plus every `SytuiConfig` setting. */
@@ -203,6 +204,17 @@ const runningIds = new Set<string>();
 /** The outputs a run holds: two apps cannot draw on one terminal. */
 const runningOutputs = new Map<object, string>();
 
+function requireFreeTerminal(output: object): void {
+  const holder = runningOutputs.get(output);
+  if (holder === undefined) return;
+  throw new SytuiAppError({
+    code: "SYTUI_APP_INVALID_STATE",
+    message: `an application is already running on this terminal (id "${holder}")`,
+    remedy:
+      "call exit() on its handle and await waitUntilExit() before the next run(), or draw both trees in one app",
+  });
+}
+
 /**
  * Start one application and own the process boundary: signal handlers,
  * fatal-failure cleanup and terminal restoration, per the default interrupt
@@ -213,17 +225,10 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
   const id = options.id ?? randomUUID();
   if (runningIds.has(id)) throw new TypeError(`an application with id "${id}" is already running`);
   const output = options.advanced?.output ?? process.stdout;
-  const holder = runningOutputs.get(output);
-  if (holder !== undefined) {
-    throw new SytuiAppError({
-      code: "SYTUI_APP_INVALID_STATE",
-      message: `an application is already running on this terminal (id "${holder}")`,
-      remedy:
-        "call exit() on its handle and await waitUntilExit() before the next run(), or draw both trees in one app",
-    });
-  }
+  requireFreeTerminal(output);
   runningIds.add(id);
   runningOutputs.set(output, id);
+  checkRequestedLog();
   let app: SytuiApp<null> | null = null;
   let exitRequested = false;
   // A keymap replaced before the app exists applies as soon as it does.

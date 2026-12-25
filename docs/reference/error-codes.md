@@ -30,21 +30,15 @@ carries, or the note in `docs/reference/environment-notes.json` when one exists.
 | --- | --- | --- |
 | <a id="sytui_axis_limit_exceeded"></a>`SYTUI_AXIS_LIMIT_EXCEEDED` | reduce the negotiation offer to the bounded supported axis set | `packages/sytui/src/spec/compatibility.ts` |
 
-## BASE
-
-| Code | Cause and fix | Source |
-| --- | --- | --- |
-| <a id="sytui_base_revision_mismatch"></a>`SYTUI_BASE_REVISION_MISMATCH` | A change was built against a revision that is no longer current. Read the current revision and build the change again. | `packages/sytui/src/spec/errors.ts` |
-
 ## BOUNDARY
 
 | Code | Cause and fix | Source |
 | --- | --- | --- |
 | <a id="sytui_boundary_cycle"></a>`SYTUI_BOUNDARY_CYCLE` | A value given as JSON contains an object that refers back to itself. Remove the object cycle; refer to other items by id. | `packages/sytui/src/core/style-validation-primitives.ts` |
-| <a id="sytui_boundary_duplicate_key"></a>`SYTUI_BOUNDARY_DUPLICATE_KEY` | A JSON document at a trust boundary repeats an object key. Remove the duplicate key. | `packages/sytui/src/spec/errors.ts` |
-| <a id="sytui_boundary_invalid_unicode"></a>`SYTUI_BOUNDARY_INVALID_UNICODE` | A string passed to a custom surface contains invalid UTF-16 (a lone surrogate). Pass well-formed Unicode strings. | `packages/sytui/src/core/custom-surface-errors.ts` |
+| <a id="sytui_boundary_duplicate_key"></a>`SYTUI_BOUNDARY_DUPLICATE_KEY` | A JSON document at a trust boundary repeats an object key. Remove the duplicate key. | `packages/sytui/src/spec/json.ts` |
+| <a id="sytui_boundary_invalid_unicode"></a>`SYTUI_BOUNDARY_INVALID_UNICODE` | A string passed to a custom surface contains invalid UTF-16 (a lone surrogate). Pass well-formed Unicode strings. | `packages/sytui/src/spec/json.ts` |
 | <a id="sytui_boundary_limit_exceeded"></a>`SYTUI_BOUNDARY_LIMIT_EXCEEDED` | A value passed to a custom surface is larger or deeper than the allowed bound. Shrink the payload to within the documented limits. | `packages/sytui/src/core/custom-surface-errors.ts` |
-| <a id="sytui_boundary_malformed_json"></a>`SYTUI_BOUNDARY_MALFORMED_JSON` | A document at a trust boundary is not valid JSON. Fix the JSON syntax. | `packages/sytui/src/spec/errors.ts` |
+| <a id="sytui_boundary_malformed_json"></a>`SYTUI_BOUNDARY_MALFORMED_JSON` | A document at a trust boundary is not valid JSON. Fix the JSON syntax. | `packages/sytui/src/spec/json.ts` |
 | <a id="sytui_boundary_malformed_value"></a>`SYTUI_BOUNDARY_MALFORMED_VALUE` | A value crossing the public boundary has the wrong shape. Pass a plain value of the documented type. | `packages/sytui/src/core/cell-surface.ts` |
 | <a id="sytui_boundary_unsafe_number"></a>`SYTUI_BOUNDARY_UNSAFE_NUMBER` | A number is not finite or not a safe integer where one is required. Pass finite numbers; use safe integers for ids and counts. | `packages/sytui/src/core/custom-surface-errors.ts` |
 
@@ -90,7 +84,7 @@ carries, or the note in `docs/reference/environment-notes.json` when one exists.
 | Code | Message | Cause and fix | Source |
 | --- | --- | --- | --- |
 | <a id="sytui_config_invalid"></a>`SYTUI_CONFIG_INVALID` | …: expected a default export (export default defineConfig({ ... })) | default-export the object returned by defineConfig() | `packages/sytui/src/config/load.ts` |
-| <a id="sytui_config_load_failed"></a>`SYTUI_CONFIG_LOAD_FAILED` | … could not be loaded | fix the error in the config file or remove it | `packages/sytui/src/config/load.ts` |
+| <a id="sytui_config_load_failed"></a>`SYTUI_CONFIG_LOAD_FAILED` | … could not be loaded${cause instanceof Error ?  | fix the error in the config file or remove it | `packages/sytui/src/config/load.ts` |
 | <a id="sytui_config_typescript_unsupported"></a>`SYTUI_CONFIG_TYPESCRIPT_UNSUPPORTED` | … could not be loaded: this runtime cannot run TypeScript config files | run under Node 22.18+ or 24 (type stripping; erasable syntax only), tsx or bun, or rename the file to sytui.config.mjs | `packages/sytui/src/config/load.ts` |
 
 ## CONTRACT
@@ -122,7 +116,7 @@ carries, or the note in `docs/reference/environment-notes.json` when one exists.
 | --- | --- | --- | --- |
 | <a id="sytui_editor_adapter_closed"></a>`SYTUI_EDITOR_ADAPTER_CLOSED` | sytui external editor adapter is closed | The external editor adapter was used after it closed. Create a fresh editor adapter before starting another handoff. | `packages/sytui/src/adapters-internals.ts` |
 | <a id="sytui_editor_busy"></a>`SYTUI_EDITOR_BUSY` | sytui external editor already has an active handoff | An external editor handoff is already running. Wait for the active handoff to finish before retrying. | `packages/sytui/src/adapters.ts` |
-| <a id="sytui_editor_handoff_failed"></a>`SYTUI_EDITOR_HANDOFF_FAILED` | sytui external editor handoff failed | The caller-owned editor bridge threw or returned a bad result. Repair the editor bridge and retry. | `packages/sytui/src/adapters-internals.ts` |
+| <a id="sytui_editor_handoff_failed"></a>`SYTUI_EDITOR_HANDOFF_FAILED` |  | The caller-owned editor bridge threw or returned a bad result. Repair the editor bridge and retry. | `packages/sytui/src/adapters-internals.ts` |
 | <a id="sytui_editor_handoff_invalid"></a>`SYTUI_EDITOR_HANDOFF_INVALID` | sytui external editor handoff is invalid | provide a caller-owned editor handoff function | `packages/sytui/src/adapters.ts` |
 | <a id="sytui_editor_request_invalid"></a>`SYTUI_EDITOR_REQUEST_INVALID` | sytui external editor request is invalid | The editor request has an unbounded path, invalid text, or unknown mode. Use a bounded path, well-formed content and a supported mode. | `packages/sytui/src/adapters-internals.ts` |
 | <a id="sytui_editor_signal_invalid"></a>`SYTUI_EDITOR_SIGNAL_INVALID` | sytui external editor signal is invalid | provide a standard AbortSignal or omit the signal | `packages/sytui/src/adapters.ts` |
@@ -143,16 +137,6 @@ carries, or the note in `docs/reference/environment-notes.json` when one exists.
 | <a id="sytui_event_truncated"></a>`SYTUI_EVENT_TRUNCATED` | event batch is truncated at …: need … bytes, have … | The event buffer ends before the event is complete. Pass the whole buffer; match the addon and package versions. | `packages/sytui/src/host/event-decoder.ts` |
 | <a id="sytui_event_unknown_event"></a>`SYTUI_EVENT_UNKNOWN_EVENT` | semantic event tag … is unknown | The buffer holds an event kind this package does not know. Install matching package and native addon versions. | `packages/sytui/src/host/event-decoder.ts` |
 
-## EXTENSION
-
-| Code | Cause and fix | Source |
-| --- | --- | --- |
-| <a id="sytui_extension_api_range_invalid"></a>`SYTUI_EXTENSION_API_RANGE_INVALID` | An extension declares an API version range that cannot be parsed. Declare a valid semver range for the SyTUI extension API. | `packages/sytui/src/spec/errors.ts` |
-| <a id="sytui_extension_api_range_missing"></a>`SYTUI_EXTENSION_API_RANGE_MISSING` | An extension does not declare which API versions it supports. Add the supported API range to the extension manifest. | `packages/sytui/src/spec/errors.ts` |
-| <a id="sytui_extension_api_unsupported"></a>`SYTUI_EXTENSION_API_UNSUPPORTED` | The extension's API range does not include this SyTUI version. Update the extension or SyTUI so the ranges overlap. | `packages/sytui/src/spec/errors.ts` |
-| <a id="sytui_extension_capability_denied"></a>`SYTUI_EXTENSION_CAPABILITY_DENIED` | The extension uses a capability it was not granted. Grant the capability in the host configuration or remove the use. | `packages/sytui/src/spec/errors.ts` |
-| <a id="sytui_extension_terminal_authority_denied"></a>`SYTUI_EXTENSION_TERMINAL_AUTHORITY_DENIED` | The extension tried to control the terminal directly. Use the public component API; extensions never write terminal output. | `packages/sytui/src/spec/errors.ts` |
-
 ## FEATURE
 
 | Code | Cause and fix | Source |
@@ -163,7 +147,7 @@ carries, or the note in `docs/reference/environment-notes.json` when one exists.
 
 | Code | Cause and fix | Source |
 | --- | --- | --- |
-| <a id="sytui_graph_cycle"></a>`SYTUI_GRAPH_CYCLE` | A dependency graph (extensions, themes or bundles) contains a cycle. Remove the circular dependency. | `packages/sytui/src/spec/errors.ts` |
+| <a id="sytui_graph_cycle"></a>`SYTUI_GRAPH_CYCLE` | A dependency graph (extensions, themes or bundles) contains a cycle. Remove the circular dependency. | `packages/sytui/src/spec/validation-shared.ts` |
 
 ## HASH
 
@@ -196,7 +180,7 @@ carries, or the note in `docs/reference/environment-notes.json` when one exists.
 
 | Code | Cause and fix | Source |
 | --- | --- | --- |
-| <a id="sytui_id_out_of_range"></a>`SYTUI_ID_OUT_OF_RANGE` | A node or resource id is outside the allowed range. Use ids within the documented range. | `packages/sytui/src/spec/errors.ts` |
+| <a id="sytui_id_out_of_range"></a>`SYTUI_ID_OUT_OF_RANGE` | A node or resource id is outside the allowed range. Use ids within the documented range. | `packages/sytui/src/spec/validation-schema.ts` |
 
 ## IMAGE
 
@@ -253,13 +237,13 @@ carries, or the note in `docs/reference/environment-notes.json` when one exists.
 
 | Code | Cause and fix | Source |
 | --- | --- | --- |
-| <a id="sytui_manifest_malformed"></a>`SYTUI_MANIFEST_MALFORMED` | A manifest file is malformed. Validate it against the schema and fix the reported field. | `packages/sytui/src/spec/errors.ts` |
+| <a id="sytui_manifest_malformed"></a>`SYTUI_MANIFEST_MALFORMED` | A manifest file is malformed. Validate it against the schema and fix the reported field. | `packages/sytui/src/spec/manifest.ts` |
 
 ## MODE
 
 | Code | Message | Cause and fix | Source |
 | --- | --- | --- | --- |
-| <a id="sytui_mode_closed"></a>`SYTUI_MODE_CLOSED` |  | A terminal mode was requested after the mode manager closed. Acquire modes from a live terminal route. | `packages/sytui/src/host/mode-lease-types.ts` |
+| <a id="sytui_mode_closed"></a>`SYTUI_MODE_CLOSED` |  | A terminal mode was requested after the mode manager closed. Acquire modes from a live terminal route. | `packages/sytui/src/host/mode-lease-validation.ts` |
 | <a id="sytui_mode_controller_failure"></a>`SYTUI_MODE_CONTROLLER_FAILURE` | … controller returned a promise | The mode controller failed, returned an unknown state, or was asynchronous where a synchronous call was needed. Read the message; return a known mode state, use `acquire()` for asynchronous controllers, or start a fresh terminal route. | `packages/sytui/src/host/mode-lease-lifecycle.ts` |
 | <a id="sytui_mode_invalid_surface"></a>`SYTUI_MODE_INVALID_SURFACE` | invalid surface ID | A mode lease had an empty or too long surface id, or asked for the alternate screen from a surface that is not fullscreen. Use a surface id of 1 to 128 characters; use a fullscreen surface for the alternate screen. | `packages/sytui/src/host/mode-lease-validation.ts` |
 | <a id="sytui_mode_limit_exceeded"></a>`SYTUI_MODE_LIMIT_EXCEEDED` | surface-entry capacity | Too many mode leases are held at once. Release an existing mode lease before acquiring another. | `packages/sytui/src/host/mode-lease-acquisition.ts` |
@@ -346,9 +330,9 @@ carries, or the note in `docs/reference/environment-notes.json` when one exists.
 
 | Code | Message | Cause and fix | Source |
 | --- | --- | --- | --- |
-| <a id="sytui_probe_closed"></a>`SYTUI_PROBE_CLOSED` |  | A terminal probe was used after it closed. Start a new probe. | `packages/sytui/src/host/probe-contracts.ts` |
+| <a id="sytui_probe_closed"></a>`SYTUI_PROBE_CLOSED` |  | A terminal probe was used after it closed. Start a new probe. | `packages/sytui/src/host/probe-state.ts` |
 | <a id="sytui_probe_invalid_definition"></a>`SYTUI_PROBE_INVALID_DEFINITION` |  | A probe definition is malformed. Fix the definition fields named in the message. | `packages/sytui/src/host/probe-contracts.ts` |
-| <a id="sytui_probe_invalid_timestamp"></a>`SYTUI_PROBE_INVALID_TIMESTAMP` |  | A probe was given a timestamp that is not monotonic or not finite. Use a monotonic clock in milliseconds. | `packages/sytui/src/host/probe-contracts.ts` |
+| <a id="sytui_probe_invalid_timestamp"></a>`SYTUI_PROBE_INVALID_TIMESTAMP` |  | A probe was given a timestamp that is not monotonic or not finite. Use a monotonic clock in milliseconds. | `packages/sytui/src/host/probe-state.ts` |
 | <a id="sytui_probe_lease_failure"></a>`SYTUI_PROBE_LEASE_FAILURE` | parser lease acquisition failed | The probe could not get exclusive use of the input parser. Restore the parser lease before starting another probe. | `packages/sytui/src/host/probe-broker.ts` |
 | <a id="sytui_probe_lifecycle_timeout"></a>`SYTUI_PROBE_LIFECYCLE_TIMEOUT` |  | The terminal did not reply to a probe in time. Treat the capability as unknown; check that the terminal answers queries. | `packages/sytui/src/host/probe-contracts.ts` |
 | <a id="sytui_probe_query_failure"></a>`SYTUI_PROBE_QUERY_FAILURE` | probe query submission failed | Sending the probe query failed. Restore the query sink and keep controls inside the encoder. | `packages/sytui/src/host/probe-broker.ts` |
@@ -382,7 +366,7 @@ carries, or the note in `docs/reference/environment-notes.json` when one exists.
 
 | Code | Cause and fix | Source |
 | --- | --- | --- |
-| <a id="sytui_revision_malformed"></a>`SYTUI_REVISION_MALFORMED` | A revision field is not a valid revision number. Use the revision values the package publishes. | `packages/sytui/src/spec/errors.ts` |
+| <a id="sytui_revision_malformed"></a>`SYTUI_REVISION_MALFORMED` | A revision field is not a valid revision number. Use the revision values the package publishes. | `packages/sytui/src/spec/revision.ts` |
 
 ## SCHEMA
 
@@ -402,29 +386,6 @@ carries, or the note in `docs/reference/environment-notes.json` when one exists.
 | <a id="sytui_session_route_mismatch"></a>`SYTUI_SESSION_ROUTE_MISMATCH` | invalid route generation | A session call used a route that is not the session's route, or a route generation that is empty or too long. Use the route of the current session. | `packages/sytui/src/host/session-validation.ts` |
 | <a id="sytui_session_write_failure"></a>`SYTUI_SESSION_WRITE_FAILURE` | missing output identity | The session could not write output: the output stream failed, or the output is missing ids or has the wrong payload type. Check that the stream is writable and the output has the declared fields. | `packages/sytui/src/host/session-validation.ts` |
 
-## SSH
-
-| Code | Cause and fix | Source |
-| --- | --- | --- |
-| <a id="sytui_ssh_callback_failure"></a>`SYTUI_SSH_CALLBACK_FAILURE` | A caller-supplied callback of the SSH session threw. Repair the callback before opening another remote session. | `packages/sytui/src/host/ssh-session-io.ts` |
-| <a id="sytui_ssh_capabilities_in_use"></a>`SYTUI_SSH_CAPABILITIES_IN_USE` | The capability ledger already belongs to another remote session. Create one capability ledger per remote session. | `packages/sytui/src/host/ssh-session-construction.ts` |
-| <a id="sytui_ssh_closed"></a>`SYTUI_SSH_CLOSED` | The SSH session was used after disconnect or close. Create a fresh session. | `packages/sytui/src/host/ssh-session-io.ts` |
-| <a id="sytui_ssh_environment_invalid"></a>`SYTUI_SSH_ENVIRONMENT_INVALID` | The forwarded terminal environment has a name not allowed or a value out of bounds. Forward only allowlisted names with bounded values. | `packages/sytui/src/host/ssh-session-validation.ts` |
-| <a id="sytui_ssh_invalid_route"></a>`SYTUI_SSH_INVALID_ROUTE` | The SSH session was given a route that is not valid. Provide a route from the authenticated caller. | `packages/sytui/src/host/ssh-session-validation.ts` |
-| <a id="sytui_ssh_invalid_state"></a>`SYTUI_SSH_INVALID_STATE` | The SSH session got incompatible options (`modes` with `modeController`), a viewport that is not positive, a listener that is not a function, or a call its lifecycle state does not allow. Read the message and correct the option or call order. | `packages/sytui/src/host/ssh-session-construction.ts` |
-| <a id="sytui_ssh_invalid_stream"></a>`SYTUI_SSH_INVALID_STREAM` | The stream given to the SSH session is not a usable duplex stream. Provide the channel's duplex stream. | `packages/sytui/src/host/ssh-session-lifecycle.ts` |
-| <a id="sytui_ssh_modes_in_use"></a>`SYTUI_SSH_MODES_IN_USE` | The modes object already belongs to another remote session. Create modes per remote session. | `packages/sytui/src/host/ssh-session-construction.ts` |
-| <a id="sytui_ssh_parser_in_use"></a>`SYTUI_SSH_PARSER_IN_USE` | The input parser already belongs to another remote session. Create a parser per remote session. | `packages/sytui/src/host/ssh-session-construction.ts` |
-| <a id="sytui_ssh_payload_limit"></a>`SYTUI_SSH_PAYLOAD_LIMIT` | An SSH payload is larger than the limit. Send smaller payloads. | `packages/sytui/src/host/ssh-session-validation.ts` |
-| <a id="sytui_ssh_resize_unavailable"></a>`SYTUI_SSH_RESIZE_UNAVAILABLE` | The session cannot resize because the channel exposes no resize. Use a channel with window-change support. | `packages/sytui/src/host/ssh-session-validation.ts` |
-| <a id="sytui_ssh_route_stale"></a>`SYTUI_SSH_ROUTE_STALE` | Output was for an earlier route of the SSH session. Render again for the current route. | `packages/sytui/src/host/ssh-session-io.ts` |
-| <a id="sytui_ssh_server_channel_in_use"></a>`SYTUI_SSH_SERVER_CHANNEL_IN_USE` | The channel is already admitted to the SSH session server. Close the existing session or use a fresh channel identity. | `packages/sytui/src/host/ssh-session-server.ts` |
-| <a id="sytui_ssh_server_closed"></a>`SYTUI_SSH_SERVER_CLOSED` | The SSH session server adapter was used after close. Create a fresh adapter. | `packages/sytui/src/host/ssh-session-server.ts` |
-| <a id="sytui_ssh_server_invalid_channel"></a>`SYTUI_SSH_SERVER_INVALID_CHANNEL` | The channel given to the server is invalid. Provide a route and duplex stream from the authenticated caller. | `packages/sytui/src/host/ssh-session-server.ts` |
-| <a id="sytui_ssh_server_limit"></a>`SYTUI_SSH_SERVER_LIMIT` | The server already holds its maximum number of channels, or the configured maximum is out of range. Close an active session, or set a valid session limit. | `packages/sytui/src/host/ssh-session-server.ts` |
-| <a id="sytui_ssh_stream_in_use"></a>`SYTUI_SSH_STREAM_IN_USE` | The stream already belongs to another remote session. Use one stream per remote session. | `packages/sytui/src/host/ssh-session-construction.ts` |
-| <a id="sytui_ssh_transport_failure"></a>`SYTUI_SSH_TRANSPORT_FAILURE` | Writing output to the SSH channel failed. Check the connection; open a new session. | `packages/sytui/src/host/ssh-session-io.ts` |
-
 ## STALE
 
 | Code | Cause and fix | Source |
@@ -436,75 +397,39 @@ carries, or the note in `docs/reference/environment-notes.json` when one exists.
 | Code | Message | Cause and fix | Source |
 | --- | --- | --- | --- |
 | <a id="sytui_style_ambiguous_value"></a>`SYTUI_STYLE_AMBIGUOUS_VALUE` |  | An arbitrary value could mean more than one type (for example length or colour). Add a type hint, such as `text-[length:10px]`. | `crates/sytui-engine-style/src/style_value_compiler/model.rs` |
-| <a id="sytui_style_bundle_decode_failed"></a>`SYTUI_STYLE_BUNDLE_DECODE_FAILED` |  | A style bundle file could not be decoded. Rebuild the bundle. | `packages/sytui/src/spec/errors.ts` |
-| <a id="sytui_style_bundle_invalidate_failed"></a>`SYTUI_STYLE_BUNDLE_INVALIDATE_FAILED` |  | Invalidating the loaded style bundle failed. Restart the app; report it if it repeats. | `packages/sytui/src/spec/errors.ts` |
-| <a id="sytui_style_bundle_load_failed"></a>`SYTUI_STYLE_BUNDLE_LOAD_FAILED` |  | A style bundle file could not be read. Check the path and permissions. | `packages/sytui/src/spec/errors.ts` |
-| <a id="sytui_style_bundle_publish_failed"></a>`SYTUI_STYLE_BUNDLE_PUBLISH_FAILED` |  | Publishing a new style bundle to the engine failed. Read the cause; rebuild the bundle. | `packages/sytui/src/spec/errors.ts` |
-| <a id="sytui_style_bundle_watch_failed"></a>`SYTUI_STYLE_BUNDLE_WATCH_FAILED` |  | Watching the style bundle for changes failed. Check the path; restart the dev command. | `packages/sytui/src/spec/errors.ts` |
 | <a id="sytui_style_context_only_property"></a>`SYTUI_STYLE_CONTEXT_ONLY_PROPERTY` |  | The property only works inside a specific parent (for example a grid item outside a grid). Place the element inside the required container. | `crates/sytui-engine-style/src/style_value_compiler/model.rs` |
-| <a id="sytui_style_control_character"></a>`SYTUI_STYLE_CONTROL_CHARACTER` |  | A class contains a control character. Remove it from the class string. | `packages/sytui/src/spec/errors.ts` |
 | <a id="sytui_style_cycle"></a>`SYTUI_STYLE_CYCLE` |  | Style definitions refer to each other in a loop. Break the cycle. | `packages/sytui/src/core/style-registry-normalize.ts` |
-| <a id="sytui_style_dangling_escape"></a>`SYTUI_STYLE_DANGLING_ESCAPE` |  | A class ends with a lone backslash. Remove the backslash or escape a character after it. | `packages/sytui/src/spec/errors.ts` |
-| <a id="sytui_style_empty_arbitrary_value"></a>`SYTUI_STYLE_EMPTY_ARBITRARY_VALUE` |  | A class has an empty arbitrary value, such as `w-[]`. Put a value inside the brackets. | `packages/sytui/src/spec/errors.ts` |
-| <a id="sytui_style_empty_utility"></a>`SYTUI_STYLE_EMPTY_UTILITY` |  | A class has a variant but no utility, such as `hover:`. Add the utility after the variant. | `packages/sytui/src/spec/errors.ts` |
-| <a id="sytui_style_empty_variant"></a>`SYTUI_STYLE_EMPTY_VARIANT` |  | A class has an empty variant, such as `:flex`. Name the variant before the colon. | `packages/sytui/src/spec/errors.ts` |
 | <a id="sytui_style_extension_conflict"></a>`SYTUI_STYLE_EXTENSION_CONFLICT` |  | Two style extensions define the same name. Rename one extension or remove it. | `crates/sytui-engine-style/src/style_value_compiler/model.rs` |
 | <a id="sytui_style_extension_cycle"></a>`SYTUI_STYLE_EXTENSION_CYCLE` |  | Style extensions depend on each other in a loop. Break the cycle. | `crates/sytui-engine-style/src/style_value_compiler/model.rs` |
 | <a id="sytui_style_extension_revision"></a>`SYTUI_STYLE_EXTENSION_REVISION` |  | A style extension was built for a different contract revision. Rebuild the extension with this SyTUI version. | `crates/sytui-engine-style/src/style_value_compiler/model.rs` |
-| <a id="sytui_style_important_marker_unsupported"></a>`SYTUI_STYLE_IMPORTANT_MARKER_UNSUPPORTED` |  | The `!` important marker is not supported in this position. Remove it; use a more specific class instead. | `packages/sytui/src/spec/errors.ts` |
-| <a id="sytui_style_interner_full"></a>`SYTUI_STYLE_INTERNER_FULL` |  | The style string table is full. Reduce the number of distinct dynamic class strings. | `packages/sytui/src/spec/errors.ts` |
-| <a id="sytui_style_invalid_character"></a>`SYTUI_STYLE_INVALID_CHARACTER` |  | A class contains a character not allowed in class names. Remove it, or escape it inside an arbitrary value. | `packages/sytui/src/spec/errors.ts` |
 | <a id="sytui_style_invalid_value"></a>`SYTUI_STYLE_INVALID_VALUE` |  | The value is not valid for the utility. Correct the value; see the Tailwind support page. | `crates/sytui-engine-style/src/style_value_compiler/model.rs` |
 | <a id="sytui_style_invalid_variable"></a>`SYTUI_STYLE_INVALID_VARIABLE` |  | A CSS variable name in a class is invalid. Use a name starting with `--`. | `crates/sytui-engine-style/src/style_value_compiler/model.rs` |
 | <a id="sytui_style_invalid_variant"></a>`SYTUI_STYLE_INVALID_VARIANT` |  | The variant is invalid or not allowed here. Check the spelling; see the Tailwind support page. | `crates/sytui-engine-style/src/style_value_compiler/model.rs` |
 | <a id="sytui_style_limit_exceeded"></a>`SYTUI_STYLE_LIMIT_EXCEEDED` |  | A class or stylesheet exceeds a style compiler limit. Shorten or split it. | `crates/sytui-engine-style/src/style_value_compiler/model.rs` |
-| <a id="sytui_style_multiple_tokens"></a>`SYTUI_STYLE_MULTIPLE_TOKENS` |  | A single class slot holds more than one class. Pass one class per token, separated by spaces. | `packages/sytui/src/spec/errors.ts` |
-| <a id="sytui_style_nesting_too_deep"></a>`SYTUI_STYLE_NESTING_TOO_DEEP` |  | Brackets or parentheses in a class are nested too deeply. Flatten the value. | `packages/sytui/src/spec/errors.ts` |
 | <a id="sytui_style_no_effect"></a>`SYTUI_STYLE_NO_EFFECT` |  | The class is accepted but has no effect on the element or render route, such as a flex property on a block element. Add `flex` or `grid`, or see the Limitations page. | `crates/sytui-engine-style-runtime/src/style_programs/eval.rs` |
-| <a id="sytui_style_non_ascii_identifier"></a>`SYTUI_STYLE_NON_ASCII_IDENTIFIER` |  | A class identifier has non-ASCII characters outside an arbitrary value. Use ASCII names; non-ASCII text is allowed only in quoted values. | `packages/sytui/src/spec/errors.ts` |
 | <a id="sytui_style_not_retained"></a>`SYTUI_STYLE_NOT_RETAINED` |  | The utility is valid but the terminal style has no field for it yet. Remove the utility; see the Limitations page. | `crates/sytui-engine-style-runtime/src/style_programs/eval.rs` |
 | <a id="sytui_style_route_limited"></a>`SYTUI_STYLE_ROUTE_LIMITED` |  | The class is valid but has no effect on the active render route. See the Limitations page for the cause and an alternative. | `crates/sytui-engine-css/src/style_css/value.rs` |
-| <a id="sytui_style_source_constructed_fragment"></a>`SYTUI_STYLE_SOURCE_CONSTRUCTED_FRAGMENT` |  | A class is built from string pieces, so the scanner cannot see it. Write the whole class name in source, or safelist it. | `packages/sytui/src/spec/errors.ts` |
-| <a id="sytui_style_source_empty_glob"></a>`SYTUI_STYLE_SOURCE_EMPTY_GLOB` |  | A style source glob matched no files. Fix the glob or the base directory. | `packages/sytui/src/spec/errors.ts` |
-| <a id="sytui_style_source_file_too_large"></a>`SYTUI_STYLE_SOURCE_FILE_TOO_LARGE` |  | A scanned source file is larger than the limit. Split the file or exclude it from the sources. | `packages/sytui/src/spec/errors.ts` |
-| <a id="sytui_style_source_incomplete_string"></a>`SYTUI_STYLE_SOURCE_INCOMPLETE_STRING` |  | A source string literal is unterminated. Fix the syntax error in the file. | `packages/sytui/src/spec/errors.ts` |
-| <a id="sytui_style_source_invalid_root"></a>`SYTUI_STYLE_SOURCE_INVALID_ROOT` |  | The style source root is not a usable directory. Point it at an existing directory. | `packages/sytui/src/spec/errors.ts` |
-| <a id="sytui_style_source_invalid_utf8"></a>`SYTUI_STYLE_SOURCE_INVALID_UTF8` |  | A scanned source file is not valid UTF-8. Re-save the file as UTF-8 or exclude it. | `packages/sytui/src/spec/errors.ts` |
-| <a id="sytui_style_source_scan_limit_exceeded"></a>`SYTUI_STYLE_SOURCE_SCAN_LIMIT_EXCEEDED` |  | The scan covered more files or bytes than the limit. Narrow the source globs. | `packages/sytui/src/spec/errors.ts` |
-| <a id="sytui_style_source_token_too_long"></a>`SYTUI_STYLE_SOURCE_TOKEN_TOO_LONG` |  | A candidate class in source is longer than the limit. Shorten it, or exclude the file. | `packages/sytui/src/spec/errors.ts` |
-| <a id="sytui_style_source_too_long"></a>`SYTUI_STYLE_SOURCE_TOO_LONG` |  | A source text is longer than the limit. Split the file or narrow the scan. | `packages/sytui/src/spec/errors.ts` |
-| <a id="sytui_style_source_too_many_candidates"></a>`SYTUI_STYLE_SOURCE_TOO_MANY_CANDIDATES` |  | The scan found more class candidates than the limit. Narrow the source globs. | `packages/sytui/src/spec/errors.ts` |
-| <a id="sytui_style_token_too_long"></a>`SYTUI_STYLE_TOKEN_TOO_LONG` |  | A class is longer than the limit. Shorten it. | `packages/sytui/src/spec/errors.ts` |
 | <a id="sytui_style_tokenizer"></a>`SYTUI_STYLE_TOKENIZER` |  | The class could not be split into variants and a utility. Check brackets, colons and escapes in the class. | `crates/sytui-engine-style/src/style_value_compiler/model.rs` |
-| <a id="sytui_style_too_many_tokens"></a>`SYTUI_STYLE_TOO_MANY_TOKENS` |  | A class string holds more classes than the limit. Split the styling across elements or use a component. | `packages/sytui/src/spec/errors.ts` |
-| <a id="sytui_style_too_many_variants"></a>`SYTUI_STYLE_TOO_MANY_VARIANTS` |  | A class stacks more variants than the limit. Remove variants or combine conditions. | `packages/sytui/src/spec/errors.ts` |
-| <a id="sytui_style_unclosed_delimiter"></a>`SYTUI_STYLE_UNCLOSED_DELIMITER` |  | A bracket or parenthesis in a class is not closed. Close it. | `packages/sytui/src/spec/errors.ts` |
 | <a id="sytui_style_unknown_class"></a>`SYTUI_STYLE_UNKNOWN_CLASS` |  | A class compiles to nothing in Tailwind. Check the spelling; see the Tailwind support page. | `packages/sytui/src/react/direct/classes.ts` |
 | <a id="sytui_style_unknown_property"></a>`SYTUI_STYLE_UNKNOWN_PROPERTY` |  | The CSS property named in the class is not known. Check the spelling. | `crates/sytui-engine-style/src/style_value_compiler/model.rs` |
 | <a id="sytui_style_unknown_utility"></a>`SYTUI_STYLE_UNKNOWN_UTILITY` |  | The utility is not known to the compiler. Check the spelling; see the Tailwind support page. | `crates/sytui-engine-style/src/style_value_compiler/model.rs` |
-| <a id="sytui_style_unmatched_closing_delimiter"></a>`SYTUI_STYLE_UNMATCHED_CLOSING_DELIMITER` |  | A class has a closing bracket with no opening one. Remove it or add the opening bracket. | `packages/sytui/src/spec/errors.ts` |
 | <a id="sytui_style_unsupported_capability"></a>`SYTUI_STYLE_UNSUPPORTED_CAPABILITY` |  | The class needs a capability the active host or route lacks. See the Limitations page; use a route that has the capability. | `packages/sytui/src/core/style-validation-primitives.ts` |
 | <a id="sytui_style_unsupported_class"></a>`SYTUI_STYLE_UNSUPPORTED_CLASS` |  | The class is valid Tailwind but cannot be shown in a terminal. See the Limitations page for the cause and an alternative. | `packages/sytui/src/react/direct/classes.ts` |
 | <a id="sytui_style_unsupported_function"></a>`SYTUI_STYLE_UNSUPPORTED_FUNCTION` |  | A CSS function in the value is not supported. Use a supported function; see the Tailwind support page. | `crates/sytui-engine-style/src/style_value_compiler/model.rs` |
 | <a id="sytui_style_unsupported_property"></a>`SYTUI_STYLE_UNSUPPORTED_PROPERTY` | opacity below 100% cannot be represented by ANSI cells | The property has no terminal equivalent, or the active renderer cannot draw this value, such as partial opacity on ANSI cells. Read the message; see the Limitations page. | `packages/sytui/src/host/native-cell-opacity-error.ts` |
-| <a id="sytui_style_unsupported_syntax"></a>`SYTUI_STYLE_UNSUPPORTED_SYNTAX` |  | The class uses CSS syntax the compiler does not support. Rewrite it with supported syntax. | `packages/sytui/src/spec/errors.ts` |
 
 ## THEME
 
 | Code | Cause and fix | Source |
 | --- | --- | --- |
-| <a id="sytui_theme_cycle"></a>`SYTUI_THEME_CYCLE` | Theme tokens alias each other in a loop. Remove the cycle. | `crates/sytui-engine-style/src/style_theme/model.rs` |
-| <a id="sytui_theme_depth_exceeded"></a>`SYTUI_THEME_DEPTH_EXCEEDED` | Theme aliases are chained deeper than the limit. Flatten the alias chain. | `crates/sytui-engine-style/src/style_theme/model.rs` |
-| <a id="sytui_theme_schema_mismatch"></a>`SYTUI_THEME_SCHEMA_MISMATCH` | The theme does not match the expected schema or version. Update the theme to the current schema. | `crates/sytui-engine-style/src/style_theme/model.rs` |
-| <a id="sytui_theme_unknown_property"></a>`SYTUI_THEME_UNKNOWN_PROPERTY` | The theme names a property that does not exist. Check the spelling; remove it. | `crates/sytui-engine-style/src/style_theme/model.rs` |
-| <a id="sytui_theme_unresolved"></a>`SYTUI_THEME_UNRESOLVED` | A theme token refers to a token that is not defined. Define the token or fix the reference. | `crates/sytui-engine-style/src/style_theme/model.rs` |
+| <a id="sytui_theme_unresolved"></a>`SYTUI_THEME_UNRESOLVED` | A theme value cannot be used: it is malformed, or names a mode or token the theme does not have. Correct the value the message names, or add the mode or token to the theme. | `crates/sytui-engine-style/src/style_theme/model.rs` |
 
 ## TRANSACTION
 
 | Code | Message | Cause and fix | Source |
 | --- | --- | --- | --- |
 | <a id="sytui_transaction_cancelled"></a>`SYTUI_TRANSACTION_CANCELLED` | sytui transaction action was cancelled | The transaction action was cancelled. Restore application state before retrying. | `packages/sytui/src/adapters-transaction.ts` |
-| <a id="sytui_transaction_failed"></a>`SYTUI_TRANSACTION_FAILED` | sytui transaction action failed | The transaction action threw. Read the cause, repair the action and retry. | `packages/sytui/src/adapters-transaction.ts` |
+| <a id="sytui_transaction_failed"></a>`SYTUI_TRANSACTION_FAILED` |  | The transaction action threw. Read the cause, repair the action and retry. | `packages/sytui/src/adapters-transaction.ts` |
 | <a id="sytui_transaction_input_invalid"></a>`SYTUI_TRANSACTION_INPUT_INVALID` | sytui transaction options are unreadable | The transaction options are missing or unreadable. Pass bounded options and callbacks. | `packages/sytui/src/adapters-transaction.ts` |
 | <a id="sytui_transaction_rollback_failed"></a>`SYTUI_TRANSACTION_ROLLBACK_FAILED` | sytui transaction rollback failed | Rolling back a failed transaction also failed. Restore application state by hand before retrying. | `packages/sytui/src/adapters-transaction.ts` |
 

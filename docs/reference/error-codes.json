@@ -67,12 +67,6 @@
     "remedy": "reduce the negotiation offer to the bounded supported axis set"
   },
   {
-    "code": "SYTUI_BASE_REVISION_MISMATCH",
-    "area": "BASE",
-    "file": "packages/sytui/src/spec/errors.ts",
-    "remedy": ""
-  },
-  {
     "code": "SYTUI_BOUNDARY_CYCLE",
     "area": "BOUNDARY",
     "file": "packages/sytui/src/core/style-validation-primitives.ts",
@@ -81,13 +75,13 @@
   {
     "code": "SYTUI_BOUNDARY_DUPLICATE_KEY",
     "area": "BOUNDARY",
-    "file": "packages/sytui/src/spec/errors.ts",
+    "file": "packages/sytui/src/spec/json.ts",
     "remedy": ""
   },
   {
     "code": "SYTUI_BOUNDARY_INVALID_UNICODE",
     "area": "BOUNDARY",
-    "file": "packages/sytui/src/core/custom-surface-errors.ts",
+    "file": "packages/sytui/src/spec/json.ts",
     "remedy": ""
   },
   {
@@ -99,7 +93,7 @@
   {
     "code": "SYTUI_BOUNDARY_MALFORMED_JSON",
     "area": "BOUNDARY",
-    "file": "packages/sytui/src/spec/errors.ts",
+    "file": "packages/sytui/src/spec/json.ts",
     "remedy": "send a complete validated JSON value"
   },
   {
@@ -237,7 +231,7 @@
     "code": "SYTUI_CONFIG_LOAD_FAILED",
     "area": "CONFIG",
     "file": "packages/sytui/src/config/load.ts",
-    "message": "… could not be loaded",
+    "message": "… could not be loaded${cause instanceof Error ? ",
     "remedy": "fix the error in the config file or remove it"
   },
   {
@@ -313,7 +307,6 @@
     "code": "SYTUI_EDITOR_HANDOFF_FAILED",
     "area": "EDITOR",
     "file": "packages/sytui/src/adapters-internals.ts",
-    "message": "sytui external editor handoff failed",
     "remedy": ""
   },
   {
@@ -414,36 +407,6 @@
     "remedy": ""
   },
   {
-    "code": "SYTUI_EXTENSION_API_RANGE_INVALID",
-    "area": "EXTENSION",
-    "file": "packages/sytui/src/spec/errors.ts",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_EXTENSION_API_RANGE_MISSING",
-    "area": "EXTENSION",
-    "file": "packages/sytui/src/spec/errors.ts",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_EXTENSION_API_UNSUPPORTED",
-    "area": "EXTENSION",
-    "file": "packages/sytui/src/spec/errors.ts",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_EXTENSION_CAPABILITY_DENIED",
-    "area": "EXTENSION",
-    "file": "packages/sytui/src/spec/errors.ts",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_EXTENSION_TERMINAL_AUTHORITY_DENIED",
-    "area": "EXTENSION",
-    "file": "packages/sytui/src/spec/errors.ts",
-    "remedy": ""
-  },
-  {
     "code": "SYTUI_FEATURE_REVISION_UNSUPPORTED",
     "area": "FEATURE",
     "file": "packages/sytui/src/spec/compatibility.ts",
@@ -452,7 +415,7 @@
   {
     "code": "SYTUI_GRAPH_CYCLE",
     "area": "GRAPH",
-    "file": "packages/sytui/src/spec/errors.ts",
+    "file": "packages/sytui/src/spec/validation-shared.ts",
     "remedy": ""
   },
   {
@@ -541,7 +504,7 @@
   {
     "code": "SYTUI_ID_OUT_OF_RANGE",
     "area": "ID",
-    "file": "packages/sytui/src/spec/errors.ts",
+    "file": "packages/sytui/src/spec/validation-schema.ts",
     "remedy": ""
   },
   {
@@ -753,13 +716,13 @@
   {
     "code": "SYTUI_MANIFEST_MALFORMED",
     "area": "MANIFEST",
-    "file": "packages/sytui/src/spec/errors.ts",
+    "file": "packages/sytui/src/spec/manifest.ts",
     "remedy": "replace the manifest with a validated immutable contract artifact"
   },
   {
     "code": "SYTUI_MODE_CLOSED",
     "area": "MODE",
-    "file": "packages/sytui/src/host/mode-lease-types.ts",
+    "file": "packages/sytui/src/host/mode-lease-validation.ts",
     "remedy": ""
   },
   {
@@ -1089,7 +1052,7 @@
   {
     "code": "SYTUI_PROBE_CLOSED",
     "area": "PROBE",
-    "file": "packages/sytui/src/host/probe-contracts.ts",
+    "file": "packages/sytui/src/host/probe-state.ts",
     "remedy": ""
   },
   {
@@ -1101,7 +1064,7 @@
   {
     "code": "SYTUI_PROBE_INVALID_TIMESTAMP",
     "area": "PROBE",
-    "file": "packages/sytui/src/host/probe-contracts.ts",
+    "file": "packages/sytui/src/host/probe-state.ts",
     "remedy": ""
   },
   {
@@ -1159,7 +1122,7 @@
   {
     "code": "SYTUI_REVISION_MALFORMED",
     "area": "REVISION",
-    "file": "packages/sytui/src/spec/errors.ts",
+    "file": "packages/sytui/src/spec/revision.ts",
     "remedy": "provide an exact revision such as 0.1 without latest, patch, or range syntax"
   },
   {
@@ -1216,114 +1179,6 @@
     "remedy": ""
   },
   {
-    "code": "SYTUI_SSH_CALLBACK_FAILURE",
-    "area": "SSH",
-    "file": "packages/sytui/src/host/ssh-session-io.ts",
-    "remedy": "repair the caller-owned callback before opening another remote session"
-  },
-  {
-    "code": "SYTUI_SSH_CAPABILITIES_IN_USE",
-    "area": "SSH",
-    "file": "packages/sytui/src/host/ssh-session-construction.ts",
-    "remedy": "create a dedicated capability ledger for each remote session"
-  },
-  {
-    "code": "SYTUI_SSH_CLOSED",
-    "area": "SSH",
-    "file": "packages/sytui/src/host/ssh-session-io.ts",
-    "remedy": "create a fresh session after disconnect or close"
-  },
-  {
-    "code": "SYTUI_SSH_ENVIRONMENT_INVALID",
-    "area": "SSH",
-    "file": "packages/sytui/src/host/ssh-session-validation.ts",
-    "remedy": "forward only validated terminal environment names and values"
-  },
-  {
-    "code": "SYTUI_SSH_INVALID_ROUTE",
-    "area": "SSH",
-    "file": "packages/sytui/src/host/ssh-session-validation.ts",
-    "remedy": "construct the session from current RouteEvidence"
-  },
-  {
-    "code": "SYTUI_SSH_INVALID_STATE",
-    "area": "SSH",
-    "file": "packages/sytui/src/host/ssh-session-construction.ts",
-    "remedy": "finish the current lifecycle or create a fresh session"
-  },
-  {
-    "code": "SYTUI_SSH_INVALID_STREAM",
-    "area": "SSH",
-    "file": "packages/sytui/src/host/ssh-session-lifecycle.ts",
-    "remedy": "provide a stream with listener and write methods"
-  },
-  {
-    "code": "SYTUI_SSH_MODES_IN_USE",
-    "area": "SSH",
-    "file": "packages/sytui/src/host/ssh-session-construction.ts",
-    "remedy": "create a dedicated mode manager for each remote session"
-  },
-  {
-    "code": "SYTUI_SSH_PARSER_IN_USE",
-    "area": "SSH",
-    "file": "packages/sytui/src/host/ssh-session-construction.ts",
-    "remedy": "create a dedicated parser for each remote session"
-  },
-  {
-    "code": "SYTUI_SSH_PAYLOAD_LIMIT",
-    "area": "SSH",
-    "file": "packages/sytui/src/host/ssh-session-validation.ts",
-    "remedy": "split the remote stream chunk before feeding the session"
-  },
-  {
-    "code": "SYTUI_SSH_RESIZE_UNAVAILABLE",
-    "area": "SSH",
-    "file": "packages/sytui/src/host/ssh-session-validation.ts",
-    "remedy": "provide a resize transport or handle the local-only receipt"
-  },
-  {
-    "code": "SYTUI_SSH_ROUTE_STALE",
-    "area": "SSH",
-    "file": "packages/sytui/src/host/ssh-session-io.ts",
-    "remedy": "drop delayed bytes and retry against the current session"
-  },
-  {
-    "code": "SYTUI_SSH_SERVER_CHANNEL_IN_USE",
-    "area": "SSH",
-    "file": "packages/sytui/src/host/ssh-session-server.ts",
-    "remedy": "close the existing session or provide a fresh channel identity"
-  },
-  {
-    "code": "SYTUI_SSH_SERVER_CLOSED",
-    "area": "SSH",
-    "file": "packages/sytui/src/host/ssh-session-server.ts",
-    "remedy": "create a fresh adapter before admitting another channel"
-  },
-  {
-    "code": "SYTUI_SSH_SERVER_INVALID_CHANNEL",
-    "area": "SSH",
-    "file": "packages/sytui/src/host/ssh-session-server.ts",
-    "remedy": "provide a route and duplex stream from the authenticated caller"
-  },
-  {
-    "code": "SYTUI_SSH_SERVER_LIMIT",
-    "area": "SSH",
-    "file": "packages/sytui/src/host/ssh-session-server.ts",
-    "remedy": "close an active session or raise the bounded session limit"
-  },
-  {
-    "code": "SYTUI_SSH_STREAM_IN_USE",
-    "area": "SSH",
-    "file": "packages/sytui/src/host/ssh-session-construction.ts",
-    "remedy": "close the existing session or provide a separate duplex stream"
-  },
-  {
-    "code": "SYTUI_SSH_TRANSPORT_FAILURE",
-    "area": "SSH",
-    "file": "packages/sytui/src/host/ssh-session-io.ts",
-    "remedy": "repair the caller-owned transport and create a fresh session"
-  },
-  {
     "code": "SYTUI_STALE_GENERATION",
     "area": "STALE",
     "file": "packages/sytui/src/spec/compatibility.ts",
@@ -1336,75 +1191,15 @@
     "remedy": ""
   },
   {
-    "code": "SYTUI_STYLE_BUNDLE_DECODE_FAILED",
-    "area": "STYLE",
-    "file": "packages/sytui/src/spec/errors.ts",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_STYLE_BUNDLE_INVALIDATE_FAILED",
-    "area": "STYLE",
-    "file": "packages/sytui/src/spec/errors.ts",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_STYLE_BUNDLE_LOAD_FAILED",
-    "area": "STYLE",
-    "file": "packages/sytui/src/spec/errors.ts",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_STYLE_BUNDLE_PUBLISH_FAILED",
-    "area": "STYLE",
-    "file": "packages/sytui/src/spec/errors.ts",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_STYLE_BUNDLE_WATCH_FAILED",
-    "area": "STYLE",
-    "file": "packages/sytui/src/spec/errors.ts",
-    "remedy": ""
-  },
-  {
     "code": "SYTUI_STYLE_CONTEXT_ONLY_PROPERTY",
     "area": "STYLE",
     "file": "crates/sytui-engine-style/src/style_value_compiler/model.rs",
     "remedy": ""
   },
   {
-    "code": "SYTUI_STYLE_CONTROL_CHARACTER",
-    "area": "STYLE",
-    "file": "packages/sytui/src/spec/errors.ts",
-    "remedy": ""
-  },
-  {
     "code": "SYTUI_STYLE_CYCLE",
     "area": "STYLE",
     "file": "packages/sytui/src/core/style-registry-normalize.ts",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_STYLE_DANGLING_ESCAPE",
-    "area": "STYLE",
-    "file": "packages/sytui/src/spec/errors.ts",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_STYLE_EMPTY_ARBITRARY_VALUE",
-    "area": "STYLE",
-    "file": "packages/sytui/src/spec/errors.ts",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_STYLE_EMPTY_UTILITY",
-    "area": "STYLE",
-    "file": "packages/sytui/src/spec/errors.ts",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_STYLE_EMPTY_VARIANT",
-    "area": "STYLE",
-    "file": "packages/sytui/src/spec/errors.ts",
     "remedy": ""
   },
   {
@@ -1423,24 +1218,6 @@
     "code": "SYTUI_STYLE_EXTENSION_REVISION",
     "area": "STYLE",
     "file": "crates/sytui-engine-style/src/style_value_compiler/model.rs",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_STYLE_IMPORTANT_MARKER_UNSUPPORTED",
-    "area": "STYLE",
-    "file": "packages/sytui/src/spec/errors.ts",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_STYLE_INTERNER_FULL",
-    "area": "STYLE",
-    "file": "packages/sytui/src/spec/errors.ts",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_STYLE_INVALID_CHARACTER",
-    "area": "STYLE",
-    "file": "packages/sytui/src/spec/errors.ts",
     "remedy": ""
   },
   {
@@ -1468,27 +1245,9 @@
     "remedy": ""
   },
   {
-    "code": "SYTUI_STYLE_MULTIPLE_TOKENS",
-    "area": "STYLE",
-    "file": "packages/sytui/src/spec/errors.ts",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_STYLE_NESTING_TOO_DEEP",
-    "area": "STYLE",
-    "file": "packages/sytui/src/spec/errors.ts",
-    "remedy": ""
-  },
-  {
     "code": "SYTUI_STYLE_NO_EFFECT",
     "area": "STYLE",
     "file": "crates/sytui-engine-style-runtime/src/style_programs/eval.rs",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_STYLE_NON_ASCII_IDENTIFIER",
-    "area": "STYLE",
-    "file": "packages/sytui/src/spec/errors.ts",
     "remedy": ""
   },
   {
@@ -1504,93 +1263,9 @@
     "remedy": ""
   },
   {
-    "code": "SYTUI_STYLE_SOURCE_CONSTRUCTED_FRAGMENT",
-    "area": "STYLE",
-    "file": "packages/sytui/src/spec/errors.ts",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_STYLE_SOURCE_EMPTY_GLOB",
-    "area": "STYLE",
-    "file": "packages/sytui/src/spec/errors.ts",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_STYLE_SOURCE_FILE_TOO_LARGE",
-    "area": "STYLE",
-    "file": "packages/sytui/src/spec/errors.ts",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_STYLE_SOURCE_INCOMPLETE_STRING",
-    "area": "STYLE",
-    "file": "packages/sytui/src/spec/errors.ts",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_STYLE_SOURCE_INVALID_ROOT",
-    "area": "STYLE",
-    "file": "packages/sytui/src/spec/errors.ts",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_STYLE_SOURCE_INVALID_UTF8",
-    "area": "STYLE",
-    "file": "packages/sytui/src/spec/errors.ts",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_STYLE_SOURCE_SCAN_LIMIT_EXCEEDED",
-    "area": "STYLE",
-    "file": "packages/sytui/src/spec/errors.ts",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_STYLE_SOURCE_TOKEN_TOO_LONG",
-    "area": "STYLE",
-    "file": "packages/sytui/src/spec/errors.ts",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_STYLE_SOURCE_TOO_LONG",
-    "area": "STYLE",
-    "file": "packages/sytui/src/spec/errors.ts",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_STYLE_SOURCE_TOO_MANY_CANDIDATES",
-    "area": "STYLE",
-    "file": "packages/sytui/src/spec/errors.ts",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_STYLE_TOKEN_TOO_LONG",
-    "area": "STYLE",
-    "file": "packages/sytui/src/spec/errors.ts",
-    "remedy": ""
-  },
-  {
     "code": "SYTUI_STYLE_TOKENIZER",
     "area": "STYLE",
     "file": "crates/sytui-engine-style/src/style_value_compiler/model.rs",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_STYLE_TOO_MANY_TOKENS",
-    "area": "STYLE",
-    "file": "packages/sytui/src/spec/errors.ts",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_STYLE_TOO_MANY_VARIANTS",
-    "area": "STYLE",
-    "file": "packages/sytui/src/spec/errors.ts",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_STYLE_UNCLOSED_DELIMITER",
-    "area": "STYLE",
-    "file": "packages/sytui/src/spec/errors.ts",
     "remedy": ""
   },
   {
@@ -1609,12 +1284,6 @@
     "code": "SYTUI_STYLE_UNKNOWN_UTILITY",
     "area": "STYLE",
     "file": "crates/sytui-engine-style/src/style_value_compiler/model.rs",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_STYLE_UNMATCHED_CLOSING_DELIMITER",
-    "area": "STYLE",
-    "file": "packages/sytui/src/spec/errors.ts",
     "remedy": ""
   },
   {
@@ -1643,36 +1312,6 @@
     "remedy": ""
   },
   {
-    "code": "SYTUI_STYLE_UNSUPPORTED_SYNTAX",
-    "area": "STYLE",
-    "file": "packages/sytui/src/spec/errors.ts",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_THEME_CYCLE",
-    "area": "THEME",
-    "file": "crates/sytui-engine-style/src/style_theme/model.rs",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_THEME_DEPTH_EXCEEDED",
-    "area": "THEME",
-    "file": "crates/sytui-engine-style/src/style_theme/model.rs",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_THEME_SCHEMA_MISMATCH",
-    "area": "THEME",
-    "file": "crates/sytui-engine-style/src/style_theme/model.rs",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_THEME_UNKNOWN_PROPERTY",
-    "area": "THEME",
-    "file": "crates/sytui-engine-style/src/style_theme/model.rs",
-    "remedy": ""
-  },
-  {
     "code": "SYTUI_THEME_UNRESOLVED",
     "area": "THEME",
     "file": "crates/sytui-engine-style/src/style_theme/model.rs",
@@ -1689,7 +1328,6 @@
     "code": "SYTUI_TRANSACTION_FAILED",
     "area": "TRANSACTION",
     "file": "packages/sytui/src/adapters-transaction.ts",
-    "message": "sytui transaction action failed",
     "remedy": ""
   },
   {
