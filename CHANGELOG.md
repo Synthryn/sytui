@@ -72,6 +72,7 @@ All notable changes to SyTUI are documented here. The format follows
   terminals, and ListBox, Menu, GridList and Tree share one frame.
 - Keyboard focus is visible on every component, and hover, pressed, read-only and disabled
   states have their own looks.
+- Hovered, pressed, read-only and invalid controls keep readable text in every built-in theme.
 - White text no longer lands on white backgrounds in toggle buttons and diff views.
 - A label inside a field is lifted only on terminals that draw pixels.
 - The border colour of the showcase light, Solarized Light and Dracula themes reaches 3 to 1 on the

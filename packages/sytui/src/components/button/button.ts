@@ -110,13 +110,13 @@ export const buttonVariants = variants({
   variants: {
     variant: {
       primary:
-        "bg-primary text-primary-foreground data-[hovered]:bg-primary/85 data-[hovered]:text-primary-foreground data-[pressed]:bg-primary/70 data-[pressed]:text-primary-foreground",
+        "bg-primary text-primary-foreground data-[hovered]:bg-primary/80 data-[hovered]:text-primary-foreground data-[pressed]:bg-secondary data-[pressed]:text-secondary-foreground",
       secondary:
-        "bg-secondary text-secondary-foreground data-[hovered]:bg-hover data-[hovered]:text-secondary-foreground data-[pressed]:bg-secondary/60 data-[pressed]:text-secondary-foreground",
+        "bg-secondary text-secondary-foreground data-[hovered]:bg-hover data-[hovered]:text-foreground data-[pressed]:bg-secondary/60 data-[pressed]:text-secondary-foreground",
       destructive:
-        "bg-destructive text-destructive-foreground forced-colors:underline data-[hovered]:bg-destructive/85 data-[hovered]:text-destructive-foreground data-[pressed]:bg-destructive/70 data-[pressed]:text-destructive-foreground",
+        "bg-destructive text-destructive-foreground forced-colors:underline data-[hovered]:bg-destructive/87 data-[hovered]:text-destructive-foreground data-[pressed]:bg-secondary data-[pressed]:text-secondary-foreground",
       quiet:
-        "text-foreground data-[disabled]:bg-transparent data-[hovered]:bg-hover data-[pressed]:bg-secondary",
+        "text-foreground data-[disabled]:bg-transparent data-[hovered]:bg-hover data-[pressed]:bg-secondary data-[pressed]:text-secondary-foreground",
     },
   },
   defaults: { variant: "primary" },

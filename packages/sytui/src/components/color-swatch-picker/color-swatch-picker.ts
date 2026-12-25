@@ -149,7 +149,7 @@ export interface ColorSwatchPickerItemProps extends RenderProps<ColorSwatchPicke
 }
 
 const COLOR_SWATCH_PICKER_ITEM_CLASS_NAME =
-  "flex px-[8px] rounded-lg data-[focus-visible]:bg-ring data-[disabled]:[opacity:0.4]";
+  "flex px-[8px] rounded-lg data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[disabled]:[opacity:0.4]";
 
 /** An odd number of cells wide, so the one-cell dot has a middle cell to sit in. */
 const SWATCH_CLASS_NAME = "w-[3ch] h-[16px] flex items-center justify-center";

@@ -53,7 +53,7 @@ describe("NumberField", () => {
     ).pathname,
     element: field({ defaultValue: 42 }),
     text: "42",
-    token: "foreground",
+    token: "secondary-foreground",
     long: field({ defaultValue: 123456789012345 }),
   });
 

@@ -8,7 +8,7 @@ export type GridListItemProps = ListItemProps;
 
 /** Default utilities of the row (theme tokens only; hover, focus and selection shades come from `data-*`). */
 export const GRID_LIST_ITEM_CLASS_NAME =
-  "flex flex-row items-center gap-2 px-2 rounded-md text-foreground data-[hovered]:bg-hover data-[pressed]:bg-secondary data-[selected]:bg-accent data-[selected]:text-accent-foreground data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[selected]:data-[focus-visible]:bg-ring data-[selected]:data-[focus-visible]:text-ring-foreground data-[selected]:data-[focus-visible]:font-bold data-[disabled]:text-muted-foreground data-[dragging]:text-muted-foreground data-[drop-target]:bg-muted data-[drop-target]:underline";
+  "flex flex-row items-center gap-2 px-2 rounded-md text-foreground data-[hovered]:bg-hover data-[pressed]:bg-secondary data-[pressed]:text-secondary-foreground data-[selected]:bg-accent data-[selected]:text-accent-foreground data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[selected]:data-[focus-visible]:bg-ring data-[selected]:data-[focus-visible]:text-ring-foreground data-[selected]:data-[focus-visible]:font-bold data-[disabled]:text-muted-foreground data-[dragging]:text-muted-foreground data-[drop-target]:bg-muted data-[drop-target]:underline";
 
 /**
  * One row of a `GridList`. The `GridList` renders it: this element only describes the row (its
