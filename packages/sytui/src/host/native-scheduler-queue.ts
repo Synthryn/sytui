@@ -42,7 +42,11 @@ export class NativeSliceSchedulerQueue {
     let acknowledgement: NativeCommitAcknowledgement | null = null;
     let priority: NativeSlicePriority | null = null;
     this.#state.wakePending = false;
-    if (this.#state.closed || (this.#state.signal?.aborted ?? false)) {
+    if (
+      this.#state.closed ||
+      (this.#state.signal?.aborted ?? false) ||
+      this.#state.session.isDisposed()
+    ) {
       return this.report(
         commitDrained,
         inputDrained,

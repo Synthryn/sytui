@@ -134,6 +134,11 @@ export class NativeSliceScheduler {
     return this.#lifecycle.waitForIdle();
   }
 
+  /** Ends a wait for native work after its session was disposed from outside. */
+  settleDisposedSession(): void {
+    this.#lifecycle.resolveIdleIfReady();
+  }
+
   dispose(): void {
     this.#lifecycle.dispose();
   }
