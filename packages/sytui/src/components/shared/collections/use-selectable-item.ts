@@ -1,4 +1,5 @@
-import { useContext, useEffect, useRef, type Ref, useEffectEvent } from "react";
+import * as React from "react";
+import { useContext, useEffect, useRef, type Ref } from "react";
 import type { Key } from "react-stately";
 import type { DirectHandle } from "../../../react/index.ts";
 import type { KeyboardEvent, PressEvent } from "../events.ts";
@@ -162,7 +163,7 @@ export function useSelectableItem(props: UseSelectableItemProps): SelectableItem
 
   const handle = focusable.handle;
   // The strategy is only a trigger: a change of it focuses the item again.
-  const focusItem = useEffectEvent((_strategy: unknown) => {
+  const focusItem = React.useEffectEvent((_strategy: unknown) => {
     if (props.focus !== undefined) props.focus();
     else if (!focusable.isFocused) handle.current?.focus();
   });

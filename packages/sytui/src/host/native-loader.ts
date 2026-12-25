@@ -29,7 +29,7 @@ import {
 } from "./native-artifact-load-provenance.ts";
 import { nativeBindingRequestPath as nativePath } from "./native-artifact-load-resolution.ts";
 import {
-  NativeArtifactLoadError,
+  dynamicLoadFailure,
   readVerifiedNativeArtifact,
 } from "./native-artifact-load-validation.ts";
 import { assertGlibcRuntimeSupported } from "./native-glibc.ts";
@@ -724,9 +724,7 @@ function loadVerifiedBinding(options: NativeLoaderOptions): NativeBinding {
   } catch (cause: unknown) {
     throw new NativeLoaderError(
       "SYTUI_NATIVE_LOAD_FAILED",
-      cause instanceof NativeArtifactLoadError
-        ? cause.message
-        : "Node-API failed to load the verified native artifact",
+      dynamicLoadFailure(cause),
       artifactPath,
     );
   }

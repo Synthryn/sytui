@@ -59,7 +59,7 @@ describe("sytui public errors", () => {
       code: "SYTUI_APP_INVALID_STATE",
     });
     expect(formatSytuiError(error)).toBe(
-      "SYTUI_APP_INVALID_STATE: the app is already closed — create a new app before starting it",
+      "SYTUI_APP_INVALID_STATE: the app is already closed — create a new app before starting it\nCaused by: private lifecycle detail",
     );
   });
 
@@ -91,8 +91,26 @@ describe("sytui public errors", () => {
     expect(controls.message).toBe("line next");
 
     const long = new SytuiAppError("SYTUI_APP_FAILURE", "x".repeat(1_000));
-    expect(long.message).toBe("<text:length=1000>");
+    expect(long.message).toBe(`${"x".repeat(256)}…`);
     expect(formatSytuiError(long).length).toBeLessThan(400);
+  });
+
+  it("shows the first 256 characters of a 300-character message", () => {
+    const text = Array.from({ length: 300 }, (_, index) => String(index % 10)).join("");
+    const error = new SytuiAppError("SYTUI_APP_FAILURE", text);
+    expect(error.message).toBe(`${text.slice(0, 256)}…`);
+    expect(isSytuiError(JSON.parse(JSON.stringify(error)))).toBe(true);
+  });
+
+  it.each([
+    ["a JWT", `eyJhbGciOiJIUzI1NiJ9.${"Qk9E".repeat(200)}.c2lnbmF0dXJl`],
+    ["a connection string", `postgres://app:${"hunter2".repeat(100)}@db.example/app`],
+  ])("redacts %s that is longer than the shown text", (_name, credential) => {
+    const error = new SytuiAppError("SYTUI_APP_FAILURE", `request failed for ${credential}`);
+    expect(error.message).toBe("<redacted>");
+    expect(formatSytuiError(new Error(`request failed for ${credential}`))).toContain(
+      "SYTUI_UNKNOWN_ERROR: <redacted>",
+    );
   });
 
   it("redacts connection credentials, basic auth, JWTs, and named tokens", () => {
@@ -308,7 +326,10 @@ describe("sytui public errors", () => {
 
   it("formats unknown failures with a bounded safe fallback", () => {
     expect(formatSytuiError(new Error("password=hunter2"))).toBe(
-      "SYTUI_UNKNOWN_ERROR: unexpected application failure — review the application error and try again",
+      "SYTUI_UNKNOWN_ERROR: <redacted> — review the application error and try again",
+    );
+    expect(formatSytuiError(new Error("the config has no theme"))).toBe(
+      "SYTUI_UNKNOWN_ERROR: the config has no theme — review the application error and try again",
     );
     expect(formatSytuiError({ reason: "not an error" })).toBe(
       "SYTUI_UNKNOWN_ERROR: unexpected application failure — review the application error and try again",
@@ -407,7 +428,7 @@ describe("sytui public errors", () => {
     );
 
     const aggregate = requireAggregateError(adapted);
-    expect(aggregate.message).toBe("SyTUI operation failed");
+    expect(aggregate.message).toBe("SyTUI operation failed: private details");
     expect(aggregate.errors).toHaveLength(2);
     expect(aggregate.errors).not.toContain(source);
     expect(aggregate.errors.every((cause) => isSytuiError(cause))).toBe(true);
@@ -430,9 +451,9 @@ describe("sytui public errors", () => {
     expect(publicError).toMatchObject({
       code: "SYTUI_APP_FAILURE",
       message: "private host failure",
-      remedy: "review the application error and try again",
       redacted: true,
     });
+    expect(publicError.remedy).toMatch(/^see errors\.test\.ts:\d+$/u);
     expect(publicError.cause).toContain("private host failure");
     expect(JSON.stringify(publicError)).not.toContain("private-secret");
   });

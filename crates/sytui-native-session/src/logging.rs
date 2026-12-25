@@ -42,8 +42,8 @@ fn create_logger(setting: Option<&str>) -> Result<Option<WorkerGuard>, String> {
     Ok(Some(guard))
 }
 
-/// The directory of the default log file: the user's own state directory, never the shared
-/// temp directory, where another user could plant the file name. The JavaScript logger
+/// The directory of the default log file: the user's own state directory. Without one the
+/// caller uses the shared temp directory, where links are refused. The JavaScript logger
 /// resolves the same directory from the same inputs.
 fn default_log_directory(
     state_home: Option<OsString>,

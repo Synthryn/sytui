@@ -42,6 +42,48 @@ export function logEvent(
   }
 }
 
+let logFailureReported = false;
+
+/**
+ * One line on stderr when the process ends, after the terminal is restored, for a log the developer
+ * asked for that is missing records.
+ */
+function reportLogFailure(file: string, failure: Error): void {
+  if (logFailureReported || (logSetting() ?? "") === "") return;
+  logFailureReported = true;
+  process.once("exit", () => {
+    try {
+      writeSync(
+        2,
+        `sytui: the log ${file} is incomplete: ${sanitizeSytuiReceiptText(failure.message, 256)}\n`,
+      );
+    } catch {
+      // stderr is closed: there is nowhere left to say it.
+    }
+  });
+}
+
+/** Opens the requested log once at start, so a path that cannot be written is reported. */
+export function checkRequestedLog(): void {
+  const setting = logSetting();
+  if (setting === undefined || setting === "" || setting === "off") return;
+  const file = logFilePath();
+  try {
+    closeSync(openLog(file));
+  } catch (cause: unknown) {
+    reportLogFailure(file, cause instanceof Error ? cause : new Error("the file cannot be opened"));
+  }
+}
+
+function openLog(file: string): number {
+  // A link at the path is refused: the record must not land in a file someone else chose.
+  return openSync(
+    file,
+    constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | constants.O_NOFOLLOW,
+    0o600,
+  );
+}
+
 /** Records a failure the caller degrades past (a fallback was used instead): the error name and own message, never accessors. */
 export function logSuppressedFailure(event: string, error: unknown): void {
   const message = isNativeError(error)
@@ -54,8 +96,8 @@ export function logSuppressedFailure(event: string, error: unknown): void {
 }
 
 /**
- * The directory of the default log file: the user's own state directory, never the shared temp
- * directory, where another user could plant the file name. `null` without a home directory.
+ * The directory of the default log file: the user's own state directory. `null` without a home
+ * directory, and the caller then uses the shared temp directory, where links are refused.
  * The native logger resolves the same directory from the same inputs.
  */
 export function defaultLogDirectory(
@@ -114,12 +156,7 @@ export function appendLogRecord(
     const safeFields = Object.fromEntries(
       Object.entries(fields).map(([key, value]) => [key, sanitizeLogValue(value)]),
     );
-    // A link at the path is refused: the record must not land in a file someone else chose.
-    const descriptor = openSync(
-      file,
-      constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | constants.O_NOFOLLOW,
-      0o600,
-    );
+    const descriptor = openLog(file);
     try {
       writeSync(
         descriptor,
@@ -130,7 +167,9 @@ export function appendLogRecord(
     }
     return null;
   } catch (cause: unknown) {
-    return cause instanceof Error ? cause : new Error("diagnostic log write failed");
+    const failure = cause instanceof Error ? cause : new Error("diagnostic log write failed");
+    reportLogFailure(file, failure);
+    return failure;
   }
 }
 

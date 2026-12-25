@@ -1,3 +1,4 @@
+import * as React from "react";
 import {
   createElement,
   memo,
@@ -6,7 +7,6 @@ import {
   type CSSProperties,
   type ReactElement,
   type Ref,
-  useEffectEvent,
 } from "react";
 import type { Key, Node, SortDescriptor } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
@@ -261,7 +261,7 @@ function HeaderCell(props: HeaderCellProps): ReactElement {
   const { isFocused } = focusable;
   const { handle } = focusable;
   // A pointer press already focused the header natively; a second focus() mid-press drops its release.
-  const focusHeader = useEffectEvent(() => {
+  const focusHeader = React.useEffectEvent(() => {
     if (!isFocused) handle.current?.focus();
   });
   // Focus moves when the key or the table's focus changes, never because the row re-rendered.

@@ -15,17 +15,13 @@ export function assertReactCompatibility(
 ): void {
   const match =
     typeof reactVersion === "string" ? /^(\d+)\.(\d+)\.(\d+)$/u.exec(reactVersion) : null;
-  if (
-    match !== null &&
-    match[1] === "19" &&
-    Number(match[2]) >= 3 &&
-    installedReconcilerVersion === "0.34.0"
-  ) {
-    return;
-  }
+  const reactSupported = match !== null && match[1] === "19" && Number(match[2]) >= 3;
+  if (reactSupported && installedReconcilerVersion === "0.34.0") return;
   throw Object.assign(
     new Error(
-      "SyTUI React compatibility error: requires react >=19.3.0 <20 and react-reconciler 0.34.0.",
+      reactSupported
+        ? `SyTUI needs react-reconciler 0.34.0, found ${String(installedReconcilerVersion)}.`
+        : `SyTUI needs React 19.3.0 or newer (below 20), found ${String(reactVersion)}.`,
     ),
     {
       code: "SYTUI_REACT_INCOMPATIBLE_VERSION",

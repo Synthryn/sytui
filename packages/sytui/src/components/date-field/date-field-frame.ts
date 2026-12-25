@@ -1,12 +1,6 @@
+import * as React from "react";
 import { FIELD_STACK } from "../shared/spacing.ts";
-import {
-  createElement,
-  useContext,
-  useLayoutEffect,
-  type ReactElement,
-  type Ref,
-  useEffectEvent,
-} from "react";
+import { createElement, useContext, useLayoutEffect, type ReactElement, type Ref } from "react";
 import type { DirectHandle } from "../../react/index.ts";
 import type { DateFieldState } from "react-stately/useDateFieldState";
 import { focusFirst } from "../../direct-focus.ts";
@@ -72,7 +66,7 @@ export function DateFieldFrame(input: DateFieldFrameInput): ReactElement {
   const { props, frameRef, state, formValue, provided = [] } = input;
   const { isDisabled, isInvalid } = state;
   const group = useFieldGroup({ ...props, isDisabled, isInvalid, ref: frameRef });
-  const autoFocus = useEffectEvent(() => {
+  const autoFocus = React.useEffectEvent(() => {
     if (props.autoFocus === true && !isDisabled && group.root.current !== null)
       focusFirst(group.root.current);
   });

@@ -1,3 +1,5 @@
+import { holdStderr, releaseStderr } from "./held-output.ts";
+import { type Timer, whenProcessIdle } from "../runtime/timers.ts";
 import type {
   NodeTerminalHandleCloseResult,
   NodeTerminalHandleOpenResult,
@@ -76,9 +78,11 @@ export class StdioLifecycle {
   #activeModes: readonly StdioTerminalMode[] = [];
   #closeResult: NodeTerminalHandleCloseResult | null = null;
   #closing: Promise<NodeTerminalHandleCloseResult> | null = null;
+  #idleEnd: Timer | undefined;
   #jobControlAttached = false;
   #jobControlPhase: "active" | "suspended" | "suspending" | "resuming" = "active";
   #openRawMode = false;
+  #openInteractive = false;
   #state: StdioHandleState = "new";
   #outputResizeAttached = false;
   #resizeSourceAttached = false;
@@ -89,7 +93,13 @@ export class StdioLifecycle {
   };
 
   readonly #onEnd = (): void => {
-    this.#framing.enqueue({ outcome: "eof" }, this.#state);
+    // Only a terminal hangs up. A redirected input (docker run, cron, CI) that ends leaves the
+    // app working, and the run ends once nothing is left that could change the screen.
+    if (this.#inputIsTTY) this.#framing.enqueue({ outcome: "eof" }, this.#state);
+    else
+      this.#idleEnd ??= whenProcessIdle(() =>
+        this.#framing.enqueue({ outcome: "eof" }, this.#state),
+      );
   };
 
   readonly #onError = (): void => {
@@ -101,9 +111,7 @@ export class StdioLifecycle {
   };
 
   readonly #onClose = (): void => {
-    if (this.#state === "open" && !this.#framing.eof) {
-      this.#framing.enqueue({ outcome: "eof" }, this.#state);
-    }
+    if (this.#state === "open" && !this.#framing.eof) this.#onEnd();
   };
 
   readonly #onOutputError = (): void => {
@@ -151,12 +159,20 @@ export class StdioLifecycle {
       if (report.errors.length > 0)
         return this.#failAndClose(describeModeReport("stdio resume failed", report));
       this.#jobControlResume?.();
+      this.#holdStderr();
       this.#input.resume();
       this.#jobControlPhase = "active";
     } catch (cause: unknown) {
       this.#failAndClose(`stdio resume failed: ${describeCause(cause)}`);
     }
   };
+
+  /** While the app owns the process terminal, stray stderr must not draw over it. */
+  #holdStderr(): void {
+    if (this.#output === process.stdout && this.#outputIsTTY && this.#openInteractive) {
+      holdStderr(this.#screenMode === "alternate-screen");
+    }
+  }
 
   readonly #onResize = (...arguments_: unknown[]): void => {
     this.#onResizeCallback(...arguments_);
@@ -208,6 +224,8 @@ export class StdioLifecycle {
           ? this.#modes
           : this.#modes.filter((mode) => mode !== "alternateScreen");
     this.#openRawMode = plan.kind !== "open-plain" && this.#rawMode;
+    this.#openInteractive = plan.kind !== "open-plain";
+    if (plan.kind === "open-plain") this.#outputIo.holdFrames();
     this.#outputIo.beginModeOpen(this.#activeModes);
     try {
       if (this.#signalSource !== null) {
@@ -243,6 +261,7 @@ export class StdioLifecycle {
       }
       this.#inputFlow.start();
       if (this.#framing.queueFailure !== null) throw new Error(this.#framing.queueFailure);
+      this.#holdStderr();
       this.#state = "open";
       return Object.freeze({ outcome: "opened" });
     } catch (cause: unknown) {
@@ -252,6 +271,7 @@ export class StdioLifecycle {
       recordCleanupFailure(failures, "pause", () => this.#inputFlow.release());
       this.#restoreAfterOutput(failures);
       failures.push({ cause, stage: "open" });
+      releaseStderr();
       this.#state = "closed";
       return Object.freeze({
         outcome: "refused",
@@ -275,12 +295,20 @@ export class StdioLifecycle {
 
   #closeInternal(): NodeTerminalHandleCloseResult | Promise<NodeTerminalHandleCloseResult> {
     this.#state = "closing";
+    this.#idleEnd?.cancel();
     const failures: CleanupFailure[] = [];
     this.#detachSignal(failures);
     this.#detachStreams(failures, this.#screenMode === "split-footer");
     recordCleanupFailure(failures, "output", () => this.#outputIo.flush());
     recordCleanupFailure(failures, "pause", () => this.#inputFlow.release());
     this.#restoreAfterOutput(failures);
+    const printed = this.#outputIo.printHeldFrame();
+    if (printed !== null) {
+      this.#closing = printed
+        .catch((cause: unknown) => void failures.push({ cause, stage: "output" }))
+        .then(() => this.#settleClose(failures));
+      return this.#closing;
+    }
     // Split-footer restoration rides behind in-flight writes, including its own
     // exit bytes; the close is confirmed once those writes settle.
     if (this.#screenMode === "split-footer" && this.#outputIo.pending) {
@@ -304,6 +332,7 @@ export class StdioLifecycle {
       failures.length === 0
         ? Object.freeze({ outcome: "closed" })
         : Object.freeze({ outcome: "uncertain", reason: describeCleanupFailures(failures) });
+    releaseStderr();
     this.#state = "closed";
     if (result.outcome === "closed") this.#closeResult = result;
     this.#framing.close();
@@ -315,6 +344,7 @@ export class StdioLifecycle {
     if (this.#screenMode !== "split-footer") {
       recordCleanupFailure(failures, "mode", () => this.#outputIo.restoreModes(this.#activeModes));
       recordCleanupFailure(failures, "raw", () => this.#outputIo.restoreInput());
+      recordCleanupFailure(failures, "output", () => this.#outputIo.releaseOutput());
       return;
     }
     this.#outputIo.restoreWhenSettled(

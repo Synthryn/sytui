@@ -30,6 +30,7 @@ const nextCommit = () => new Promise((resolve) => (committed = resolve));
 const session = createNativeSession({ headless: false });
 const handle = run(createElement(Screen), {
   advanced: {
+    externalOutputMode: "passthrough",
     environment: {
       dimensions: { columns: process.stdout.columns, rows: process.stdout.rows },
       inputIsTTY: true,

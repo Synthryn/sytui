@@ -1,0 +1,156 @@
+import { writeSync } from "node:fs";
+import { logEvent } from "../core/logging.ts";
+import { loadNativeBinding } from "./native-loader.ts";
+import type { HeldStderr } from "./native-session-types.ts";
+
+/**
+ * Off: synchronized output, every mouse mode, focus reports, alternate scroll, bracketed paste,
+ * the kitty keyboard flags and styles. On: the cursor.
+ */
+export const RESTORE_MODES =
+  "\u001b[?2026l\u001b[?1000l\u001b[?1002l\u001b[?1003l\u001b[?1004l\u001b[?1006l\u001b[?1007l\u001b[?2004l\u001b[<u\u001b[=0;1u\u001b[0m\u001b[?25h";
+
+/** The newest held bytes an app prints after it gives the terminal back. */
+export const MAX_HELD_BYTES = 1_048_576;
+
+/** A queue that drops its oldest writes so that at most `MAX_HELD_BYTES` stay. */
+export class HeldBytes {
+  #chunks: Uint8Array[] = [];
+  #length = 0;
+
+  add(bytes: Uint8Array): void {
+    if (bytes.byteLength === 0) return;
+    const kept =
+      bytes.byteLength > MAX_HELD_BYTES ? bytes.subarray(-MAX_HELD_BYTES) : bytes.slice();
+    this.#chunks.push(kept);
+    this.#length += kept.byteLength;
+    while (this.#length > MAX_HELD_BYTES) {
+      const oldest = this.#chunks[0];
+      if (oldest === undefined) break;
+      const excess = this.#length - MAX_HELD_BYTES;
+      if (oldest.byteLength > excess) this.#chunks[0] = oldest.subarray(excess);
+      else this.#chunks.shift();
+      this.#length -= Math.min(excess, oldest.byteLength);
+    }
+  }
+
+  take(): Uint8Array | null {
+    if (this.#length === 0) return null;
+    const bytes = Buffer.concat(this.#chunks, this.#length);
+    this.#chunks = [];
+    this.#length = 0;
+    return bytes;
+  }
+}
+
+const releases = new Set<() => void>();
+
+/** Run `release` when the terminal is given back before the app closes; returns its removal. */
+export function onHeldOutputExit(release: () => void): () => void {
+  releases.add(release);
+  return () => void releases.delete(release);
+}
+
+/** Print everything held, for an app that is suspended or a process that exits without closing it. */
+export function releaseHeldOutput(): void {
+  for (const release of releases) release();
+  releaseStderr();
+}
+
+let stderr: HeldStderr | null = null;
+let alternate = false;
+
+/**
+ * Keep descriptor 2 away from the terminal until `releaseStderr`, so that a panic or a fatal error
+ * is not written into the screen and lost. Without a native artifact stderr stays where it is.
+ */
+export function holdStderr(alternateScreen: boolean): void {
+  alternate = alternateScreen;
+  if (stderr !== null) return;
+  // Node builds the stream from the descriptor's kind, which has to be the terminal.
+  void process.stderr;
+  try {
+    const held = loadNativeBinding().heldStderr;
+    const leave = alternate ? `${RESTORE_MODES}\u001b[?1049l` : RESTORE_MODES;
+    if (held?.hold(leave) !== true) return;
+    stderr = held;
+    redirectStreamWrites();
+  } catch (cause: unknown) {
+    logEvent("warn", "terminal.stderr_not_held", { cause: String(cause) });
+  }
+}
+
+/**
+ * libuv writes a terminal through a descriptor of its own, so `process.stderr` has to be sent to
+ * the held descriptor by hand. A stream something else already replaced stays as it is.
+ */
+function redirectStreamWrites(): void {
+  if (Object.hasOwn(process.stderr, "write")) return;
+  Object.defineProperty(process.stderr, "write", {
+    configurable: true,
+    writable: true,
+    value: writeHeld,
+  });
+}
+
+function writeHeld(
+  chunk: string | Uint8Array,
+  encoding?: BufferEncoding | (() => void),
+  callback?: () => void,
+): boolean {
+  writeAll(
+    2,
+    typeof chunk === "string"
+      ? Buffer.from(chunk, typeof encoding === "string" ? encoding : undefined)
+      : chunk,
+  );
+  const done = typeof encoding === "function" ? encoding : callback;
+  if (done !== undefined) queueMicrotask(done);
+  return true;
+}
+
+/** Give descriptor 2 back and print what was written to it; call once the terminal is restored. */
+export function releaseStderr(): void {
+  const held = stderr;
+  if (held === null) return;
+  stderr = null;
+  if (Reflect.get(process.stderr, "write") === writeHeld) {
+    Reflect.deleteProperty(process.stderr, "write");
+  }
+  try {
+    const text = held.release();
+    if (text === null || text === "") return;
+    logEvent("warn", "terminal.held_stderr", { text });
+    writeAll(2, Buffer.from(text));
+  } catch (cause: unknown) {
+    logEvent("error", "terminal.stderr_release_failed", { cause: String(cause) });
+  }
+}
+
+/** A terminal descriptor may be non-blocking; what a closed one refuses has nowhere else to go. */
+export function writeAll(descriptor: number, bytes: Uint8Array): void {
+  for (let offset = 0; offset < bytes.byteLength;) {
+    try {
+      offset += writeSync(descriptor, bytes, offset);
+    } catch (cause: unknown) {
+      if (!(cause instanceof Error && "code" in cause && cause.code === "EAGAIN")) return;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1);
+    }
+  }
+}
+
+// Escape sequences other than colors, and control characters.
+const NOT_A_ROW = new RegExp(
+  String.raw`\u001b(?!\[[0-9;:]*m)(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)|.)|[\u0000-\u001a\u001c-\u001f\u007f]`,
+  "g",
+);
+
+/** A row the native writer can append: colors stay, anything that would move the cursor does not. */
+export function plainRow(row: string): string {
+  const line = row.endsWith("\r") ? row.slice(0, -1) : row;
+  // A progress line rewrites itself with carriage returns; only its last state is a row.
+  return line
+    .slice(line.lastIndexOf("\r") + 1)
+    .replaceAll("\t", "    ")
+    .replace(NOT_A_ROW, "");
+}

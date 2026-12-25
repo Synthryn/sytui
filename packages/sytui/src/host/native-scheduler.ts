@@ -1,6 +1,7 @@
 import type { NativeSemanticEvent } from "./native.ts";
 import { DEFAULT_MACROTASK_SCHEDULER } from "./callback-registry.ts";
 import { nativeFailure } from "../runtime/native-safe.ts";
+import { holdProcess, noteNativeWake } from "../runtime/timers.ts";
 import { NativeSliceSchedulerLifecycle } from "./native-scheduler-lifecycle.ts";
 import { NativeSliceSchedulerQueue } from "./native-scheduler-queue.ts";
 import { NativeSliceSchedulerState } from "./native-scheduler-state.ts";
@@ -55,12 +56,14 @@ export class NativeSliceScheduler {
       failTerminal: (error) => this.#lifecycle.failTerminal(error),
     });
     this.#state.session.setWakeHandler(() => {
+      noteNativeWake();
       if (this.#state.closed) return;
       this.#state.wakePending = true;
       void this.wake().catch((error: unknown) => {
         this.#state.lastError ??= nativeFailure(error, "native scheduler wake failed");
       });
     });
+    this.#state.releaseProcessHold = holdProcess();
   }
 
   get closed(): boolean {

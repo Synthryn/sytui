@@ -1,3 +1,4 @@
+import * as React from "react";
 import {
   createContext,
   createElement,
@@ -5,7 +6,6 @@ import {
   useLayoutEffect,
   useMemo,
   useState,
-  useEffectEvent,
   type ReactElement,
   type ReactNode,
 } from "react";
@@ -71,7 +71,7 @@ function ScopeApply({
   signature,
 }: ScopeEffectProps): null {
   // `signature` stands for `variables`: equal contents never re-apply.
-  const apply = useEffectEvent(
+  const apply = React.useEffectEvent(
     (target: ThemeScopeHost, scope: number, parent: number, _signature: string): void => {
       target.applyScope({ scopeId: scope, parentScopeId: parent, variables });
     },

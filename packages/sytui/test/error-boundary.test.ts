@@ -414,11 +414,11 @@ describe("public error boundary", () => {
     const adapted = adaptPublicFailure(failure);
     let current = requireAggregateFailure(adapted);
     for (let depth = 0; depth < 7; depth += 1) {
-      expect(current.message).toBe("SyTUI operation failed");
+      expect(current.message).toBe("SyTUI operation failed: nested aggregate failure");
       current = requireAggregateFailure(current.errors[0]);
     }
 
-    expect(current.message).toBe("SyTUI operation failed");
+    expect(current.message).toBe("SyTUI operation failed: nested aggregate failure");
     const terminal: unknown = current.errors[0];
     expect(isSytuiError(terminal)).toBe(true);
     expect(JSON.stringify(terminal)).not.toContain("password");

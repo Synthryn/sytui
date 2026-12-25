@@ -301,9 +301,13 @@ function PreviewPane({
 `advanced.screenMode` selects the owned terminal region. It defaults to
 `"alternate-screen"`, while `"main-screen"` keeps the main buffer and
 `"split-footer"` reserves a footer. Split-footer rendering uses
-`advanced.footerHeight` (12 by default, capped to the terminal height). Its
-default `advanced.externalOutputMode` captures configured output writes in FIFO
-order above the footer; use `"passthrough"` to leave those writes unchanged.
+`advanced.footerHeight` (12 by default, capped to the terminal height). `advanced.externalOutputMode` says what happens to `console.log` and other writes
+to stdout while the app runs. The default captures them: a split footer prints them
+above itself, and the alternate screen keeps the last 1 MiB and prints it after
+leaving. An app that writes its own escape codes needs `"passthrough"`, which is
+also the main screen's only mode. Stderr that goes to the same terminal is held
+the same way; if the process crashes or is killed while holding it, a helper
+process restores the terminal and prints the held text.
 Custom streams can set `advanced.remote` to avoid inheriting local terminal
 environment hints and must call the returned app's resize path when their
 dimensions change.

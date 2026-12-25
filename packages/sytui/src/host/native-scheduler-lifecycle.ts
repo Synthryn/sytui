@@ -318,6 +318,7 @@ export class NativeSliceSchedulerLifecycle {
       try {
         this.#state.session.setWakeHandler(null);
         this.#state.wakeHandlerCleared = true;
+        this.#state.releaseProcessHold?.();
       } catch (error: unknown) {
         const failure = nativeFailure(error, "native scheduler wake handler cleanup failed");
         failures.push(failure);

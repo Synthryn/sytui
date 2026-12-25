@@ -379,7 +379,13 @@ impl ProgramEval {
             property: String::new(),
             value: diagnostic.subject,
             code,
-            reason: format!("condition could not be decided: {code}"),
+            reason: match diagnostic.code {
+                ConditionDiagnosticCode::SupportsUndecided => {
+                    "no verdict is published for this @supports query, so the variant does not apply"
+                        .to_owned()
+                }
+                _ => format!("condition could not be decided: {code}"),
+            },
             remedy: remedy.to_owned(),
         });
     }
@@ -465,4 +471,33 @@ pub fn cascade_rank(
         group,
         declaration.order,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use sytui_protocol::{NodeGeneration, SessionId};
+
+    use super::*;
+
+    #[test]
+    fn an_undecided_supports_query_is_explained_in_a_sentence() {
+        let session = SessionId::new(1).expect("session id");
+        let node = NodeId::new(1).expect("node id");
+        let generation = NodeGeneration::new(1).expect("generation");
+        let mut eval = ProgramEval::default();
+        eval.report_condition(
+            HostHandle::new(session, node, generation),
+            "supports-[display:grid]:underline",
+            1,
+            ConditionDiagnostic {
+                code: ConditionDiagnosticCode::SupportsUndecided,
+                subject: "(display: grid)".to_owned(),
+            },
+        );
+
+        assert_eq!(
+            eval.diagnostics[0].reason,
+            "no verdict is published for this @supports query, so the variant does not apply"
+        );
+    }
 }

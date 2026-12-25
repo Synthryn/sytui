@@ -110,7 +110,7 @@ export class SshRemoteSessionError extends Error {
 
   constructor(code: SshRemoteSessionErrorCode, received?: string) {
     const summary = SSH_ERROR_SUMMARIES[code];
-    const safeReceived = boundReason(received ?? code);
+    const safeReceived = boundReason(received ?? `expected ${summary.expected}`);
     super(`${code}: ${safeReceived}`);
     this.name = "SshRemoteSessionError";
     this.code = code;

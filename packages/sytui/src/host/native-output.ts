@@ -466,8 +466,11 @@ export function nativeSuppressedWriteReceipt(
   return Object.freeze({ probeError: null, probeReadiness: "not-requested" as const, session });
 }
 
-export function invalidNativeOutputReceipt(): NodeTerminalHostError {
-  return new NodeTerminalHostError("SYTUI_HOST_TRANSACTION_INVALID");
+export function invalidNativeOutputReceipt(writerError?: Error | null): NodeTerminalHostError {
+  return new NodeTerminalHostError(
+    "SYTUI_HOST_TRANSACTION_INVALID",
+    writerError ? { cause: writerError } : undefined,
+  );
 }
 
 export function nativeOutputCloseError(): NodeTerminalHostError {

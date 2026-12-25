@@ -7,6 +7,8 @@
 #[cfg(feature = "napi")]
 pub mod custom_surface;
 pub mod error;
+#[cfg(unix)]
+pub mod held_stderr;
 #[cfg(feature = "napi")]
 pub mod markup;
 #[cfg(feature = "napi")]

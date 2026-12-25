@@ -364,6 +364,23 @@ function loadedNativeMotionAuthoring(
   return LoadedNativeMotionAuthoring;
 }
 
+function heldStderrProvider(candidate: {
+  readonly holdStderr?: unknown;
+  readonly releaseStderr?: unknown;
+}): Pick<NativeBinding, "heldStderr"> {
+  const { holdStderr, releaseStderr } = candidate;
+  if (typeof holdStderr !== "function" || typeof releaseStderr !== "function") return {};
+  return {
+    heldStderr: {
+      hold: (restore: string): boolean => Reflect.apply(holdStderr, undefined, [restore]) === true,
+      release: (): string | null => {
+        const held: unknown = Reflect.apply(releaseStderr, undefined, []);
+        return typeof held === "string" ? held : null;
+      },
+    },
+  };
+}
+
 export function asNativeBinding(
   value: unknown,
   artifactPath: string,
@@ -415,6 +432,7 @@ export function asNativeBinding(
           ),
         }
       : {}),
+    ...heldStderrProvider(candidate),
     ...(typeof nativeWrapWindow === "function" && typeof nativeWrapRowCount === "function"
       ? {
           textWrap: nativeTextWrapProvider(

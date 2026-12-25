@@ -118,6 +118,15 @@ describe("style and failure diagnostics", () => {
     expect(readFileSync(path, "utf8")).not.toContain("do-not-log");
   });
 
+  it("logs a failure once however many boundaries it crosses", () => {
+    const path = logFile();
+    const source = new Error("restore failed");
+    adaptPublicFailure(adaptPublicFailure(source));
+    adaptPublicFailure(source);
+    const records = readFileSync(path, "utf8").trimEnd().split("\n");
+    expect(records.filter((line) => line.includes("sytui.framework.error"))).toHaveLength(1);
+  });
+
   it("filters disabled levels without creating a log file", () => {
     const path = logFile();
     vi.stubEnv("SYTUI_LOG", `warn,file=${path}`);

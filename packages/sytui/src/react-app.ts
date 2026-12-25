@@ -23,7 +23,8 @@ import { detectEnvironment } from "./terminal-services/environment.ts";
 import { hyperlinksEnabled, withHyperlinks } from "./terminal-services/hyperlinks.ts";
 import { textSizingEnabled, withTextSizing } from "./terminal-services/text-sizing.ts";
 import { reportRunFailure } from "./run-failure.ts";
-import { SytuiAppError } from "./errors.ts";
+import { checkRequestedLog } from "./core/logging.ts";
+import { SytuiAppError, type SytuiAppErrorOptions } from "./errors.ts";
 
 /** Options for `run`: the application options plus every `SytuiConfig` setting. */
 export interface RunOptions extends SytuiAppOptions, SytuiConfig {
@@ -195,9 +196,24 @@ function createReactRoot(
   };
 }
 
+function isTerminal(output: object): boolean {
+  return Reflect.get(output, "isTTY") === true;
+}
+
 const runningIds = new Set<string>();
 /** The outputs a run holds: two apps cannot draw on one terminal. */
 const runningOutputs = new Map<object, string>();
+
+function requireFreeTerminal(output: object): void {
+  const holder = runningOutputs.get(output);
+  if (holder === undefined) return;
+  throw new SytuiAppError({
+    code: "SYTUI_APP_INVALID_STATE",
+    message: `an application is already running on this terminal (id "${holder}")`,
+    remedy:
+      "call exit() on its handle and await waitUntilExit() before the next run(), or draw both trees in one app",
+  });
+}
 
 /**
  * Start one application and own the process boundary: signal handlers,
@@ -209,17 +225,10 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
   const id = options.id ?? randomUUID();
   if (runningIds.has(id)) throw new TypeError(`an application with id "${id}" is already running`);
   const output = options.advanced?.output ?? process.stdout;
-  const holder = runningOutputs.get(output);
-  if (holder !== undefined) {
-    throw new SytuiAppError({
-      code: "SYTUI_APP_INVALID_STATE",
-      message: `an application is already running on this terminal (id "${holder}")`,
-      remedy:
-        "call exit() on its handle and await waitUntilExit() before the next run(), or draw both trees in one app",
-    });
-  }
+  requireFreeTerminal(output);
   runningIds.add(id);
   runningOutputs.set(output, id);
+  checkRequestedLog();
   let app: SytuiApp<null> | null = null;
   let exitRequested = false;
   // A keymap replaced before the app exists applies as soon as it does.
@@ -230,7 +239,12 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
     if (running === null) return;
     // The first effects run before the app does: a turn later the close finds it running.
     // A failed close surfaces through the run that `waitUntilExit` returns.
-    queueMicrotask(() => observeRejection(running.close()));
+    queueMicrotask(() => {
+      // Without a terminal the last frame is all there is: draw the state being exited from.
+      const drawn = isTerminal(output) ? Promise.resolve() : running.whenIdle();
+      const close = () => running.close();
+      observeRejection(drawn.then(close, close));
+    });
   };
   const started = (): SytuiApp<null> => {
     if (app === null) throw new TypeError("the application has not started");
@@ -272,12 +286,17 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
       // Render once the app exists: the first effects may already use the hooks.
       root.render(pending);
       if (exitRequested) exit();
-    }).finally(() => {
-      stopCopyOnSelect?.();
-      root.unmount();
-      root.finishProfile();
-      restoreLog();
-    });
+    })
+      .then((receipt) => {
+        requirePrinted(receipt, output);
+        return receipt;
+      })
+      .finally(() => {
+        stopCopyOnSelect?.();
+        root.unmount();
+        root.finishProfile();
+        restoreLog();
+      });
   };
   // Without a config file the app starts synchronously; with one it starts after the import.
   const file = discoverConfigFile({ entry: process.argv[1] });
@@ -349,4 +368,23 @@ export function createHostedApp(options: HostedAppOptions): SytuiApp<null> {
     unmount();
     throw cause;
   }
+}
+
+/** Without a terminal the printed frame is the result: a run that lost it failed. */
+function requirePrinted(receipt: SytuiRunReceipt, output: object): void {
+  const [issue] = receipt.close.issues;
+  if (issue === undefined || isTerminal(output)) return;
+  const { error } = issue;
+  throw isErrorOptions(error) ? new SytuiAppError(error) : error;
+}
+
+function isErrorOptions(value: unknown): value is SytuiAppErrorOptions {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "code" in value &&
+    typeof value.code === "string" &&
+    "message" in value &&
+    typeof value.message === "string"
+  );
 }

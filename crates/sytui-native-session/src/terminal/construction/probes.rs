@@ -29,10 +29,15 @@ impl NativeTerminal {
         if !self.runs_probe_chain() {
             return Ok(());
         }
-        if !self.vt_controls_allowed || !self.graphics_route.allows_graphics_probe() {
+        if !self.vt_controls_allowed {
             return Ok(());
         }
         let generation = self.probe_generation();
+        if !self.graphics_route.allows_graphics_probe() {
+            // A forced cell route still has to prove cursor addressing for an unknown terminal.
+            self.arm_cursor_probe(&generation);
+            return self.start_next_graphics_probe();
+        }
         let geometry = GeometryProbe::with_generation(self.session_size(), generation.clone())
             .map_err(|error| {
                 BindingError::invalid_state(format!("native geometry probe setup failed: {error}"))
@@ -98,6 +103,12 @@ impl NativeTerminal {
             || !self.graphics_route.allows_graphics_probe()
         {
             self.install_declared_graphics();
+            if !self.is_headless() {
+                self.arm_cursor_probe(generation);
+                if let Err(error) = self.start_next_graphics_probe() {
+                    self.disable_graphics_probes_after(&error);
+                }
+            }
             return Ok(());
         }
 
@@ -470,7 +481,10 @@ impl NativeTerminal {
     }
 
     fn observe_probe_record_now(&mut self, record: &TerminalInputEvent) -> BindingResult<()> {
-        let at_ms = self.probe_now_ms();
+        // An answer to a probe nobody has given up on yet is on time, however late the host read it.
+        let due = self.probe_due_ms.map_or(u64::MAX, |due| due.saturating_sub(1));
+        let at_ms = self.observed_now_ms().min(due).max(self.probe_time_floor_ms);
+        self.probe_time_floor_ms = at_ms;
         // No deadline check here: later replies of the same read are still queued behind this one.
         let runtime_error = self.observe_runtime_kitty_reply(record)?;
         if self.is_earlier_size_report(record) {
@@ -594,9 +608,10 @@ impl NativeTerminal {
         if !self.vt_controls_allowed || !self.graphics_route.allows_graphics_probe() {
             self.geometry_probe = None;
             self.kitty_probe = None;
-            self.clear_cursor_probe();
             self.release_static_probe();
-            return Ok(());
+            let generation = self.probe_generation();
+            self.arm_cursor_probe(&generation);
+            return self.start_next_graphics_probe();
         }
         let generation = self.probe_generation();
         let geometry = GeometryProbe::with_generation(self.session_size(), generation.clone())
