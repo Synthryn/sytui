@@ -1,6 +1,7 @@
 import { createElement, type ReactElement, type Ref } from "react";
 import type { DirectHandle } from "../../react/index.ts";
 import { useFieldSlot } from "../shared/field.ts";
+import { usePixelRoute } from "../shared/route.ts";
 import {
   useRenderProps,
   toIntrinsicProps,
@@ -49,11 +50,14 @@ export function Label(props: LabelProps): ReactElement {
   const [merged, ref] = useContextProps(props, LabelContext);
   const { field } = useFieldSlot("label");
   const isRequired = merged.isRequired === true;
+  const pixel = usePixelRoute();
   const resolved = useRenderProps({
     ...merged,
     values: { isRequired },
     defaultClassName:
-      field === null ? LABEL_CLASS_NAME : `${LABEL_CLASS_NAME} ${FIELD_LABEL_LIFT_CLASS_NAME}`,
+      field !== null && pixel
+        ? `${LABEL_CLASS_NAME} ${FIELD_LABEL_LIFT_CLASS_NAME}`
+        : LABEL_CLASS_NAME,
   });
   const onPointerDown = merged.onPointerDown ?? field?.focusControl;
   // The marker is decoration (the control publishes `aria-required`): a text label names its
