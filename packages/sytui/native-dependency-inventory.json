@@ -3157,9 +3157,6 @@
         "Win32_Storage_FileSystem",
         "Win32_System",
         "Win32_System_Console",
-        "Win32_System_Diagnostics",
-        "Win32_System_Diagnostics_Debug",
-        "Win32_System_Kernel",
         "Win32_System_SystemInformation",
         "Win32_System_Threading"
       ],
@@ -3364,5 +3361,5 @@
       "copyrightFiles": []
     }
   ],
-  "inventorySha256": "2f291b9288ef6307db054999406a5b322914f8a390d6a2ff5a23923372b5d948"
+  "inventorySha256": "f9b0c70c0171c49e08a7b665eae9f5493edf80cca799b922c98b454eb338c613"
 }

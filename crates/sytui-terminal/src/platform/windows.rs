@@ -10,7 +10,7 @@
 )]
 
 use std::io::{self, Read, Stdin, Stdout, Write};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError, TryLockError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use windows_sys::Win32::Foundation::{
     CloseHandle, ERROR_INVALID_HANDLE, ERROR_INVALID_PARAMETER, HANDLE, INVALID_HANDLE_VALUE,
@@ -22,9 +22,6 @@ use windows_sys::Win32::System::Console::{
     ENABLE_VIRTUAL_TERMINAL_INPUT, ENABLE_VIRTUAL_TERMINAL_PROCESSING, ENABLE_WINDOW_INPUT,
     GetConsoleMode, GetConsoleOutputCP, GetConsoleScreenBufferInfo, GetStdHandle, STD_INPUT_HANDLE,
     STD_OUTPUT_HANDLE, SetConsoleMode, SetConsoleOutputCP,
-};
-use windows_sys::Win32::System::Diagnostics::Debug::{
-    EXCEPTION_POINTERS, LPTOP_LEVEL_EXCEPTION_FILTER, SetUnhandledExceptionFilter,
 };
 use windows_sys::Win32::System::Threading::{
     GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
@@ -88,36 +85,6 @@ impl OriginalConsole {
 pub fn restore_console() -> io::Result<()> {
     let original = *ORIGINAL_CONSOLE.lock().unwrap_or_else(PoisonError::into_inner);
     original.map_or(Ok(()), OriginalConsole::restore)
-}
-
-/// The filter that was installed before ours.
-static PREVIOUS_CRASH_FILTER: OnceLock<LPTOP_LEVEL_EXCEPTION_FILTER> = OnceLock::new();
-
-/// Restore the console when a native fault is about to end the process.
-fn restore_console_on_crash() {
-    PREVIOUS_CRASH_FILTER.get_or_init(|| {
-        // SAFETY: the filter is a function of this module, which is never unloaded.
-        unsafe { SetUnhandledExceptionFilter(Some(crash_filter)) }
-    });
-}
-
-unsafe extern "system" fn crash_filter(exception: *const EXCEPTION_POINTERS) -> i32 {
-    // Never wait here: the faulting thread may be the one holding the lock.
-    let original = match ORIGINAL_CONSOLE.try_lock() {
-        Ok(original) => *original,
-        Err(TryLockError::Poisoned(poisoned)) => *poisoned.into_inner(),
-        Err(TryLockError::WouldBlock) => None,
-    };
-    if let Some(original) = original {
-        // A dying process has nobody left to report a failure to.
-        drop(original.restore());
-    }
-    match PREVIOUS_CRASH_FILTER.get().copied().flatten() {
-        // SAFETY: the previous filter receives the exception exactly as it was handed to this one.
-        Some(previous) => unsafe { previous(exception) },
-        // EXCEPTION_CONTINUE_SEARCH: the system handles the fault as it would have.
-        None => 0,
-    }
 }
 
 /// Whether `pid` names a running process. Refused access still means it exists.
@@ -194,7 +161,6 @@ impl PhysicalTerminal {
             output_mode: original_output_mode,
             output_code_page: original_output_code_page,
         });
-        restore_console_on_crash();
         let state = Arc::new(Mutex::new(WindowsState {
             input: io::stdin(),
             output: io::stdout(),
