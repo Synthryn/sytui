@@ -76,8 +76,8 @@ struct TextPaint {
     color: [u8; 4],
     /// Reverse video: the color filling the text's cells beneath its glyphs.
     fill: Option<[u8; 4]>,
-    /// The text uses colors only the terminal resolves exactly: its default
-    /// foreground, or reverse video. Pixels approximate them, so they draw
+    /// The text uses colors only the terminal resolves exactly: a default
+    /// foreground it did not report, or reverse video. Pixels approximate them, so they draw
     /// such text only where cells would be wrong anyway: in a box a transform
     /// moved off its layout cells.
     approximate: bool,
@@ -141,13 +141,13 @@ fn text_paint(state: &EngineState, node: &crate::node::RetainedNode) -> TextPain
         (foreground, None)
     };
     let size = display_size(node);
-    let request = font_request(node, &style);
+    let request = font_request(node, &style, state.foreground_known());
     TextPaint {
         color,
         fill,
-        approximate: approximates_colors(&style),
+        approximate: approximates_colors(&style, state.foreground_known()),
         request,
-        proportional: proportional_request(node).is_some(),
+        proportional: proportional_request(node, state.foreground_known()).is_some(),
         rules: Rules { underline: style.underline, strikethrough: style.strikethrough },
         size,
         shadow: text_shadow(node, color),
@@ -169,10 +169,11 @@ fn text_shadow(node: &crate::node::RetainedNode, glyph: [u8; 4]) -> Option<(i32,
     Some((value.offset_x(), value.offset_y(), color))
 }
 
-/// Whether pixels can only approximate the text's colors: the terminal's default foreground
-/// and reverse video are colors only the terminal resolves exactly.
-pub(crate) fn approximates_colors(style: &AnsiStyle) -> bool {
-    style.reverse || style.foreground == AnsiColor::Default
+/// Whether pixels can only approximate the text's colors: reverse video, and the terminal's
+/// default foreground until the terminal has reported it, are colors only the terminal resolves
+/// exactly.
+pub(crate) fn approximates_colors(style: &AnsiStyle, foreground_known: bool) -> bool {
+    style.reverse || (style.foreground == AnsiColor::Default && !foreground_known)
 }
 
 /// Whether text with no authored family is drawn in the sans face: its colors are exact in
@@ -180,8 +181,12 @@ pub(crate) fn approximates_colors(style: &AnsiStyle) -> bool {
 /// geometric shapes, braille and private-use icon glyphs), which only tile and align in
 /// the cell grid's monospace, and no character no bundled face draws (a check mark, a
 /// spinner), which the terminal's own font draws.
-fn sans_by_default(node: &crate::node::RetainedNode, style: &AnsiStyle) -> bool {
-    !approximates_colors(style)
+fn sans_by_default(
+    node: &crate::node::RetainedNode,
+    style: &AnsiStyle,
+    foreground_known: bool,
+) -> bool {
+    !approximates_colors(style, foreground_known)
         && !matches!(
             node.styles.get("textPolicy"),
             Some(PropertyValue::Text(policy)) if policy.as_str() == "required"
@@ -199,7 +204,11 @@ fn is_terminal_graphic(character: char) -> bool {
 /// The face a node's text is drawn in: its authored family and weight, else the proportional
 /// sans on the pixel route (the default `font-sans`), or a cell's monospace where cells draw
 /// the text.
-pub(crate) fn font_request(node: &crate::node::RetainedNode, style: &AnsiStyle) -> FontRequest {
+pub(crate) fn font_request(
+    node: &crate::node::RetainedNode,
+    style: &AnsiStyle,
+    foreground_known: bool,
+) -> FontRequest {
     let weight = match node.resolved_type.weight {
         Some(weight) => u16::try_from(weight.clamp(100, 900)).unwrap_or(400),
         _ if style.bold => 700,
@@ -214,7 +223,9 @@ pub(crate) fn font_request(node: &crate::node::RetainedNode, style: &AnsiStyle) 
         // A display size has left the grid and reads as a heading; text whose colors pixels
         // draw exactly is sans like a web page. Text a terminal resolves keeps the cell's
         // monospace columns.
-        _ if display_size(node) > 1 || sans_by_default(node, style) => FontFamily::Sans,
+        _ if display_size(node) > 1 || sans_by_default(node, style, foreground_known) => {
+            FontFamily::Sans
+        }
         _ => FontFamily::Mono,
     };
     FontRequest { family, weight, italic: style.italic }
@@ -341,7 +352,7 @@ impl<'a> TextRaster<'a> {
         (fonts, text_frames): (&Rc<RefCell<TextFonts>>, &'a RefCell<TextFrameCache>),
         cell: PixelDimensions,
     ) -> Self {
-        let proportional = ProportionalText::new(Rc::clone(fonts), cell);
+        let proportional = ProportionalText::new(Rc::clone(fonts), cell, state.foreground_known());
         Self { state, layout, options, proportional, cell, sidecar: None, text_frames }
     }
 
@@ -707,7 +718,9 @@ pub(super) fn run_overhang(
     placement: &LayoutPlacement,
     cell_width: u32,
 ) -> i32 {
-    if placement.text_lead.is_none() || proportional_request(node).is_none() {
+    if placement.text_lead.is_none()
+        || proportional_request(node, state.foreground_known()).is_none()
+    {
         return 0;
     }
     let (scale_x, _) = inherited_scale(state, node);

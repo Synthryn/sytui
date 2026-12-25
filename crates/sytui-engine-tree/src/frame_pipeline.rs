@@ -135,8 +135,10 @@ pub(crate) fn build_composite(
             rows,
             profile: options.profile,
             depth: options.ansi.capabilities.color_depth,
+            defaults: state.reported_default_colors(),
         },
-    )?;
+    )?
+    .with_default_cursor_color(state.default_colors[0]);
     Ok(match layer {
         CellLayer::UnderGraphics { pixel_paint, .. } => note_capped_shadows(frame, pixel_paint),
         CellLayer::Complete => frame,

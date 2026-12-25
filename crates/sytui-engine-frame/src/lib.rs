@@ -34,8 +34,8 @@ pub use committed_frame::{
     finish_frame,
 };
 pub use compositor::{
-    CompositeClip, CompositeFrame, CompositorError, Fade, MAX_COMPOSITE_BACKGROUND_OVERDRAW,
-    PaintSurface, Veil, compose,
+    CompositeClip, CompositeFrame, CompositorError, DefaultColors, Fade,
+    MAX_COMPOSITE_BACKGROUND_OVERDRAW, PaintSurface, Veil, compose,
 };
 pub use frame_diff::{
     DiffOperation, FrameDiff, FrameDiffError, MAX_FRAME_DIFF_OPERATIONS, SpanPatch,

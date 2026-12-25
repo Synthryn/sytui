@@ -194,14 +194,18 @@ pub(crate) fn paint_policy(
 /// reserved width is its shaped advance and not one column per character.
 ///
 /// `None` where cells draw it: `font-mono` text, text carrying a separate source text or map,
-/// text in the terminal's default foreground or reverse video, whose colors only the
-/// terminal resolves exactly, and text of terminal graphics such as bars and marks.
-pub(crate) fn proportional_request(node: &RetainedNode) -> Option<crate::FontRequest> {
+/// text whose colors only the terminal resolves exactly (see
+/// [`approximates_colors`](crate::retained_render::approximates_colors)), and text of terminal
+/// graphics such as bars and marks.
+pub(crate) fn proportional_request(
+    node: &RetainedNode,
+    foreground_known: bool,
+) -> Option<crate::FontRequest> {
     let style = crate::AnsiStyleTable::new().get(crate::node_compact::compact_style_for_node(node));
-    if crate::retained_render::approximates_colors(&style) {
+    if crate::retained_render::approximates_colors(&style, foreground_known) {
         return None;
     }
-    let request = crate::retained_render::font_request(node, &style);
+    let request = crate::retained_render::font_request(node, &style, foreground_known);
     (request.family != crate::FontFamily::Mono).then_some(request)
 }
 

@@ -86,7 +86,7 @@ impl Lowering<'_> {
         }
         if color.alpha != u8::MAX && !scope.in_group() {
             // Page glyphs under a translucent fill stay, faded; a background would wipe them.
-            let behind = self.backdrop.at(rect);
+            let behind = self.under(rect);
             if let Some(shaded) =
                 shade(scope, behind, (color.red, color.green, color.blue), color.alpha)
             {
@@ -111,7 +111,7 @@ impl Lowering<'_> {
         color: PaintColor,
     ) {
         let rgb = (color.red, color.green, color.blue);
-        let behind = self.backdrop.at(rect);
+        let behind = self.under(rect);
         let Some(shaded) = shade(scope, behind, rgb, color.alpha) else { return };
         if shaded.unfaded {
             note_unfaded(&mut self.warnings, order);
@@ -150,7 +150,7 @@ impl Lowering<'_> {
             for column in 0..rect.width {
                 let x = rect.x + i32::try_from(column).unwrap_or(0);
                 let [red, green, blue, alpha] = sample_gradient(gradient, x, y);
-                let behind = self.backdrop.at(PaintRect::new(x, y, 1, 1));
+                let behind = self.under(PaintRect::new(x, y, 1, 1));
                 let shaded = shade(scope, behind, (red, green, blue), alpha);
                 if shaded.is_some_and(|shaded| shaded.unfaded) {
                     note_unfaded(&mut self.warnings, order);
@@ -252,7 +252,7 @@ impl Lowering<'_> {
             for column in 0..rect.width {
                 let x = rect.x.saturating_add(i32::try_from(column).unwrap_or(i32::MAX));
                 let cell = PaintRect::new(x, y, 1, 1);
-                let shaded = shade(scope, self.backdrop.at(cell), rgb, alpha);
+                let shaded = shade(scope, self.under(cell), rgb, alpha);
                 if shaded.is_some_and(|shaded| shaded.unfaded) {
                     note_unfaded(&mut self.warnings, order);
                 }

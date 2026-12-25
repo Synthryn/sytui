@@ -369,7 +369,12 @@ impl NodePaint<'_> {
         // Every sans text is drawn as pixels on the pixel route.
         let display = !cells_only
             && (super::super::text::has_display_typography(node)
-                || (record.pixel && crate::layout_mapping::proportional_request(node).is_some()));
+                || (record.pixel
+                    && crate::layout_mapping::proportional_request(
+                        node,
+                        state.foreground_known(),
+                    )
+                    .is_some()));
         // An arc of this box or of a rounded ancestor cuts the text box.
         let cut = pixel_text
             && ((!radii.is_zero() && !crate::arcs_clear_of(bounds, radii, content_bounds))

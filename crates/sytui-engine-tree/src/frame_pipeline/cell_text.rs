@@ -223,7 +223,7 @@ pub(crate) fn text_frame_for_node(
     })?;
     if let Some(proportional) = proportional
         && !node.resolved_text_scale
-        && let Some(request) = proportional_request(node)
+        && let Some(request) = proportional_request(node, proportional.foreground_known())
     {
         let shape = ProportionalShape {
             proportional,
@@ -405,9 +405,11 @@ fn overlay_text_frame(
     (metadata_bytes, proportional): (usize, Option<&ProportionalText>),
 ) -> Result<TextFrame, FramePipelineError> {
     let shape = proportional.and_then(|proportional| {
-        proportional_request(node).map(|request| ProportionalShape {
-            proportional,
-            style: LineStyle::new(request, line_glyph(node, proportional.cell())),
+        proportional_request(node, proportional.foreground_known()).map(|request| {
+            ProportionalShape {
+                proportional,
+                style: LineStyle::new(request, line_glyph(node, proportional.cell())),
+            }
         })
     });
     let plan_key = overlay_paint_key(node, placement, profile)?;

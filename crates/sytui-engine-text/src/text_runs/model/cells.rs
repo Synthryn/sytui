@@ -444,6 +444,12 @@ impl CursorLocation {
     pub const fn translated(self, row: usize, column: usize) -> Self {
         Self { row, column, shape: self.shape, visible: self.visible, color: self.color }
     }
+
+    /// Return the cursor with `color` where it has no colour of its own.
+    #[must_use]
+    pub const fn or_color(self, color: Option<[u8; 3]>) -> Self {
+        Self { color: if self.color.is_some() { self.color } else { color }, ..self }
+    }
 }
 
 fn empty_cell() -> TextCell {

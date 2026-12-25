@@ -29,6 +29,7 @@ fn lower_owned(nodes: Vec<PaintNode>, orders: &BTreeSet<u64>) -> CompositeFrame 
             rows: 6,
             profile: default_unicode_profile(),
             depth: AnsiColorDepth::TrueColor,
+            defaults: crate::DefaultColors::default(),
         },
     )
     .expect("lowered")

@@ -170,6 +170,24 @@ fn group_opacity_without_a_known_backdrop_shows_unfaded_with_a_warning() {
 }
 
 #[test]
+fn text_without_a_colour_fades_between_the_reported_default_colours() {
+    let mut mutations = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        Mutation::CreateText { handle: handle(2), parent: handle(1), text: bounded("hi") },
+        style(handle(2), "opacity", int(128)),
+        Mutation::Append { parent: handle(1), child: handle(2) },
+    ];
+    mutations.extend(size(handle(1), 4, 1));
+    let mut engine = engine_for(mutations, 4, 1);
+    engine.set_default_colors(Some([255, 255, 255]), Some([0, 0, 0]));
+    engine.layout(LayoutViewport { columns: 4, rows: 1 }).expect("layout");
+    let (_, frame) = render(engine, 4, AnsiColorDepth::TrueColor);
+    let style = AnsiStyleTable::new().get(frame.screen().cell(0, 0).expect("cell").style());
+    assert_eq!(style.foreground, AnsiColor::TrueColor { red: 128, green: 128, blue: 128 });
+    assert!(frame.warnings().is_empty(), "{:?}", frame.warnings());
+}
+
+#[test]
 fn a_translucent_gradient_without_a_known_backdrop_shows_unfaded_with_a_warning() {
     // Not a group: a (255, 0, 0) paint at alpha 128 straight over the terminal default.
     let translucent = StylePaintColor::Rgba { red: 255, green: 0, blue: 0, alpha: 128 };

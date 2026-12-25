@@ -30,6 +30,18 @@ impl EngineState {
         self.program_eval.environment.dark
     }
 
+    /// Whether the terminal reported its default foreground.
+    pub(crate) const fn foreground_known(&self) -> bool {
+        self.default_colors[0].is_some()
+    }
+
+    /// The colours the terminal reported for cells that name none.
+    pub(crate) fn reported_default_colors(&self) -> crate::DefaultColors {
+        let [foreground, background] =
+            self.default_colors.map(|color| color.map(|[red, green, blue]| (red, green, blue)));
+        crate::DefaultColors { foreground, background }
+    }
+
     pub(super) fn register_programs(&mut self, packets: &[Vec<u8>]) -> EngineResult<bool> {
         self.programs.register(packets)
     }

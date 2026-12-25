@@ -4,7 +4,7 @@ use sytui_engine_text::InputWrap;
 use sytui_protocol::PropertyValue;
 
 use super::FramePipelineError;
-use crate::{EngineError, TextCursor, TextLayoutOptions, TextSelection};
+use crate::{CompactColor, EngineError, TextCursor, TextLayoutOptions, TextSelection};
 
 pub(super) fn input_layout_options(
     node: &crate::node::RetainedNode,
@@ -32,9 +32,23 @@ pub(super) fn input_layout_options(
     Ok(TextLayoutOptions { selection, cursor })
 }
 
-/// The authored `caret-color` as RGB. Only a retained `truecolor:rrggbb[aa]` counts: `auto` and
-/// `currentcolor` retain nothing and leave the terminal's own cursor colour alone.
+/// The authored `caret-color` as RGB, or the colour of the text it stands in: `auto` and
+/// `currentcolor` retain nothing. The first sixteen palette colours have no fixed RGB, so they
+/// count as no colour.
 fn caret_color(node: &crate::node::RetainedNode) -> Option<[u8; 3]> {
+    authored_caret_color(node).or_else(|| {
+        match crate::node_compact::compact_foreground_for_node(node)? {
+            CompactColor::TrueColor { red, green, blue } => Some([red, green, blue]),
+            CompactColor::Ansi256(index @ 16..) => {
+                let (red, green, blue) = crate::style_color::ansi256_rgb(index);
+                Some([red, green, blue])
+            }
+            _ => None,
+        }
+    })
+}
+
+fn authored_caret_color(node: &crate::node::RetainedNode) -> Option<[u8; 3]> {
     let PropertyValue::Text(value) = node.styles.get("caret-color")? else { return None };
     let hex = value.as_str().strip_prefix("truecolor:")?;
     let channel = |at: usize| u8::from_str_radix(hex.get(at..at + 2)?, 16).ok();

@@ -84,6 +84,15 @@ pub struct PaintSurface {
     veil: Option<Veil>,
 }
 
+/// The colours the terminal uses for cells that name none, where it has reported them.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct DefaultColors {
+    /// The colour of glyphs without a foreground.
+    pub foreground: Option<(u8, u8, u8)>,
+    /// The colour of cells without a background.
+    pub background: Option<(u8, u8, u8)>,
+}
+
 /// A translucent colour over a box that the graphics layer draws as an image.
 ///
 /// The image covers the cell backgrounds beneath it but glyphs stay above every image, so the
@@ -101,6 +110,8 @@ pub struct Veil {
     /// Whether the veil also fades the cell backgrounds. An image veil leaves them to its
     /// image; the cell route has no image, so its veil fades them itself.
     pub background: bool,
+    /// What cells without a colour of their own show under the veil.
+    pub defaults: DefaultColors,
 }
 
 impl Veil {
@@ -126,6 +137,8 @@ pub struct Fade {
     pub depth: crate::AnsiColorDepth,
     /// Whether the cells show the text's own background; an image above them may hold it.
     pub background: bool,
+    /// The colour that text without a foreground fades from; unknown, it stays unfaded.
+    pub foreground: Option<(u8, u8, u8)>,
 }
 
 impl PaintSurface {
@@ -370,6 +383,13 @@ impl CompositeFrame {
         self.screen.shares_storage_with(&other.screen)
     }
 
+    /// Colour a cursor that has no colour of its own.
+    #[must_use]
+    pub fn with_default_cursor_color(mut self, color: Option<[u8; 3]>) -> Self {
+        self.cursor = self.cursor.map(|cursor| cursor.or_color(color));
+        self
+    }
+
     /// Return the composed cursor, if one is visible.
     #[must_use]
     pub const fn cursor(&self) -> Option<CursorLocation> {
@@ -596,7 +616,19 @@ fn fill_missing_background(
     above: &[Veil],
 ) -> Result<(), ScreenBufferError> {
     let (red, green, blue) = veil.color;
-    let fill = crate::render::compact_rgb_style(red, green, blue, true, veil.depth);
+    let fill = veil.defaults.background.map_or_else(
+        || crate::render::compact_rgb_style(red, green, blue, true, veil.depth),
+        |(red, green, blue)| {
+            let under = crate::render::compact_rgb_style(
+                red,
+                green,
+                blue,
+                true,
+                crate::AnsiColorDepth::TrueColor,
+            );
+            crate::render::fade_compact_style(under, veil.color, veil.alpha, veil.depth, None, true)
+        },
+    );
     for row in 0..screen.rows() {
         for column in 0..screen.columns() {
             if !veil.covers(row, column) {
@@ -611,6 +643,7 @@ fn fill_missing_background(
                         above.color,
                         above.alpha,
                         above.depth,
+                        None,
                         true,
                     )
                 });
@@ -651,7 +684,7 @@ fn paint_background(
                     .filter(|veil| veil.background && veil.covers(row, column))
                     .fold(background.style, |style, veil| {
                         crate::render::fade_compact_style(
-                            style, veil.color, veil.alpha, veil.depth, true,
+                            style, veil.color, veil.alpha, veil.depth, None, true,
                         )
                     });
                 screen.write_empty_style_at(row, column, style)?;

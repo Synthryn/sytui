@@ -69,6 +69,7 @@ impl Lowering<'_> {
             alpha: u8::MAX - color.alpha,
             depth: self.depth,
             background,
+            defaults: self.defaults,
         };
         self.surfaces.push(
             PaintSurface::new(self.empty.clone(), layer_of(self.sidecar, order), order)
@@ -166,6 +167,7 @@ impl Lowering<'_> {
                 alpha: scope.alpha,
                 depth: self.depth,
                 background: !scope.pixels,
+                foreground: self.defaults.foreground,
             });
         }
         self.surfaces.push(surface);

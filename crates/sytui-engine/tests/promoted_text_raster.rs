@@ -189,6 +189,25 @@ fn text_with_a_terminal_default_color_has_no_pixels_to_draw_and_stays_on_cells()
 }
 
 #[test]
+fn text_without_a_colour_is_drawn_in_the_reported_default_foreground() {
+    let mut engine = labelled_card("Hello", &[]);
+    let before = frame(&mut engine);
+    assert_eq!(shown(&before), "Hello", "an unknown default stays on cells");
+
+    for color in [[255, 255, 255], [250, 200, 10]] {
+        engine.set_default_colors(Some(color), Some([0, 0, 0]));
+        let reported = frame(&mut engine);
+        assert_eq!(shown(&reported), "", "the surface draws the text");
+        assert_eq!(held(&reported), "Hello");
+        let [red, green, blue] = color;
+        assert!(ink_in_first_row(card_surface(&reported), [red, green, blue, 255]), "{color:?}");
+    }
+
+    engine.set_default_colors(None, None);
+    assert_eq!(shown(&frame(&mut engine)), "Hello", "a withdrawn answer returns it to cells");
+}
+
+#[test]
 fn text_that_requires_native_cells_is_never_promoted() {
     let mut engine = labelled_card(
         "Hello",

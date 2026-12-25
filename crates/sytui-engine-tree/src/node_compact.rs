@@ -39,7 +39,7 @@ fn filter_compact(color: CompactColor, node: &RetainedNode) -> CompactColor {
 /// The foreground a text node draws with. A translucent `truecolor:rrggbbaa` composites over
 /// the node's own opaque background; with none, the text style cannot know what lies behind
 /// (the cell compositor owns that), so the color shows as authored.
-fn compact_foreground_for_node(node: &RetainedNode) -> Option<CompactColor> {
+pub(crate) fn compact_foreground_for_node(node: &RetainedNode) -> Option<CompactColor> {
     let value = node
         .resolved_foreground
         .as_deref()

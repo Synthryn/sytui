@@ -79,6 +79,7 @@ fn veil(bounds: LayoutRect) -> crate::Veil {
         alpha: 128,
         depth: crate::AnsiColorDepth::TrueColor,
         background: false,
+        defaults: crate::DefaultColors::default(),
     }
 }
 

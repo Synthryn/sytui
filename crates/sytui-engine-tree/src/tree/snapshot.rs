@@ -133,11 +133,15 @@ impl Engine {
     }
 
     /// Set the terminal's default foreground and background, which text drawn as pixels uses where
-    /// it has no colour of its own; `None` falls back to the colour scheme's.
+    /// it has no colour of its own; `None` falls back to the colour scheme's. Whether the
+    /// foreground is known decides how wide such text is, so that change drops the retained layout.
     pub fn set_default_colors(&mut self, foreground: Option<[u8; 3]>, background: Option<[u8; 3]>) {
         let colors = [foreground, background];
         if self.state.default_colors == colors {
             return;
+        }
+        if self.state.foreground_known() != foreground.is_some() {
+            self.state.layout_cache.clear_snapshot();
         }
         self.state.default_colors = colors;
         self.state.render_cache.clear();

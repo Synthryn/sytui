@@ -19,6 +19,7 @@ impl Engine {
             .with_display_fonts(
                 std::rc::Rc::clone(&self.text_fonts),
                 self.state.display_font_cell(),
+                self.state.foreground_known(),
             )
             .map_state(&self.state, &BTreeMap::new(), viewport)
             .map_err(LayoutError::from)?;
@@ -118,6 +119,7 @@ impl Engine {
             .with_display_fonts(
                 std::rc::Rc::clone(&self.text_fonts),
                 self.state.display_font_cell(),
+                self.state.foreground_known(),
             )
             .map_state_with_count(
                 &self.state,

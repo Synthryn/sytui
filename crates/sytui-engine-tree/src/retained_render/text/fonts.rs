@@ -160,11 +160,21 @@ pub(crate) struct ProportionalText {
     pub(super) fonts: Rc<RefCell<TextFonts>>,
     cell: PixelDimensions,
     one_per_cell: bool,
+    foreground_known: bool,
 }
 
 impl ProportionalText {
-    pub(crate) fn new(fonts: Rc<RefCell<TextFonts>>, cell: PixelDimensions) -> Self {
-        Self { fonts, cell, one_per_cell: false }
+    pub(crate) fn new(
+        fonts: Rc<RefCell<TextFonts>>,
+        cell: PixelDimensions,
+        foreground_known: bool,
+    ) -> Self {
+        Self { fonts, cell, one_per_cell: false, foreground_known }
+    }
+
+    /// Whether the terminal reported its default foreground, which text without a color uses.
+    pub(crate) const fn foreground_known(&self) -> bool {
+        self.foreground_known
     }
 
     /// The same fonts, with lines still broken by shaped width but each laid out one grapheme per

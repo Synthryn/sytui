@@ -59,6 +59,8 @@ pub(crate) struct LayoutMapper {
     /// The engine's fonts and the device cell, present on the pixel route:
     /// display text reserves the width its shaped ink takes.
     pub(super) display_fonts: Option<DisplayFonts>,
+    /// The terminal reported its default foreground, so text in it can be drawn as pixels.
+    pub(super) foreground_known: bool,
 }
 
 pub(crate) type DisplayFonts =
@@ -154,7 +156,7 @@ impl AutoWidth {
 
 impl LayoutMapper {
     pub(crate) const fn new(limits: LayoutLimits) -> Self {
-        Self { limits, pixel_metrics: None, display_fonts: None }
+        Self { limits, pixel_metrics: None, display_fonts: None, foreground_known: false }
     }
 
     /// Measure display-size text with the fonts a raster surface draws it in,
@@ -165,8 +167,10 @@ impl LayoutMapper {
         mut self,
         fonts: std::rc::Rc<std::cell::RefCell<crate::retained_render::TextFonts>>,
         cell: Option<crate::PixelDimensions>,
+        foreground_known: bool,
     ) -> Self {
         self.display_fonts = cell.map(|cell| (fonts, cell));
+        self.foreground_known = foreground_known;
         self
     }
 

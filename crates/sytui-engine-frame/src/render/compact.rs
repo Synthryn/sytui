@@ -159,17 +159,19 @@ pub fn compact_rgb_style(
 }
 
 /// Blend a compact style's colors toward an opaque backdrop, as a translucent
-/// group composites its content. Default colors are unknown and stay as they
-/// are; palette colors become the RGB they resolve to. Without `background` the
-/// style loses its background: an image above the cell holds it.
+/// group composites its content. A default foreground fades from `foreground`, the
+/// terminal's reported color, and stays as it is when that is unknown; palette colors
+/// become the RGB they resolve to. Without `background` the style loses its
+/// background: an image above the cell holds it.
 pub(crate) fn fade_compact_style(
     style: TextStyle,
     backdrop: (u8, u8, u8),
     alpha: u8,
     depth: AnsiColorDepth,
+    foreground: Option<(u8, u8, u8)>,
     background: bool,
 ) -> TextStyle {
-    blend_compact_style(style, backdrop, alpha, depth, |color| {
+    blend_compact_style(style, backdrop, alpha, depth, foreground, |color| {
         if background { blend_color(color, backdrop, alpha, depth) } else { CompactColor::Default }
     })
 }
@@ -182,8 +184,9 @@ pub(crate) fn veil_compact_style(
     backdrop: (u8, u8, u8),
     alpha: u8,
     depth: AnsiColorDepth,
+    foreground: Option<(u8, u8, u8)>,
 ) -> TextStyle {
-    blend_compact_style(style, backdrop, alpha, depth, |color| match color {
+    blend_compact_style(style, backdrop, alpha, depth, foreground, |color| match color {
         AnsiColor::Default => CompactColor::Default,
         AnsiColor::Ansi16(index) => CompactColor::Ansi16(index),
         AnsiColor::Ansi256(index) => CompactColor::Ansi256(index),
@@ -196,15 +199,25 @@ fn blend_compact_style(
     backdrop: (u8, u8, u8),
     alpha: u8,
     depth: AnsiColorDepth,
+    default_foreground: Option<(u8, u8, u8)>,
     background: impl FnOnce(AnsiColor) -> CompactColor,
 ) -> TextStyle {
-    let Some(ansi) = compact_style(style.id()) else { return style };
-    let foreground = blend_color(ansi.foreground, backdrop, alpha, depth);
+    // At full strength nothing blends, so a default color keeps following the terminal's.
+    let default_foreground = default_foreground.filter(|_| alpha != u8::MAX);
+    let id = match style.id() {
+        0 if default_foreground.is_some() => COMPACT_STYLE_MARKER,
+        id => id,
+    };
+    let Some(ansi) = compact_style(id) else { return style };
+    let foreground = match (ansi.foreground, default_foreground) {
+        (AnsiColor::Default, Some(color)) => faded_color(color, backdrop, alpha, depth),
+        (color, _) => blend_color(color, backdrop, alpha, depth),
+    };
     let background_field = background(ansi.background);
     if foreground.is_default() && ansi.background == AnsiColor::Default {
         return style;
     }
-    let attributes = style.id() & ((1 << COMPACT_FOREGROUND_SHIFT) - 1);
+    let attributes = id & ((1 << COMPACT_FOREGROUND_SHIFT) - 1);
     style.with_id(
         COMPACT_STYLE_MARKER
             | attributes

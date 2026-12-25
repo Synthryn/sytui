@@ -115,12 +115,16 @@ impl LayoutMapper {
         }
         let (fonts, cell) = self.display_fonts.as_ref()?;
         let style = crate::retained_render::LineStyle::new(
-            proportional_request(node)?,
+            proportional_request(node, self.foreground_known)?,
             line_glyph(node, *cell),
         );
         Some((
             style,
-            crate::retained_render::ProportionalText::new(std::rc::Rc::clone(fonts), *cell),
+            crate::retained_render::ProportionalText::new(
+                std::rc::Rc::clone(fonts),
+                *cell,
+                self.foreground_known,
+            ),
         ))
     }
 

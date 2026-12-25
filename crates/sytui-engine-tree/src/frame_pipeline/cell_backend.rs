@@ -120,6 +120,8 @@ pub(super) struct Target {
     /// samples, composited groups) are quantized to it so the screen holds what
     /// the terminal shows; with no colors, group opacity has nothing to blend.
     pub(super) depth: AnsiColorDepth,
+    /// What the terminal draws where a cell names no color.
+    pub(super) defaults: crate::DefaultColors,
 }
 
 /// Placement source orders whose outline ring the graphics layer paints, so
@@ -176,7 +178,7 @@ pub(super) fn lower_to_composite(
     raster: &RasterOwnership<'_>,
     target: Target,
 ) -> Result<CompositeFrame, FramePipelineError> {
-    let Target { columns, rows, profile, depth } = target;
+    let Target { columns, rows, profile, depth, defaults } = target;
     let viewport = PaintRect::new(
         0,
         0,
@@ -191,6 +193,7 @@ pub(super) fn lower_to_composite(
         interiors: raster.interiors,
         profile,
         depth,
+        defaults,
         surfaces: Vec::new(),
         caps_drawn: Vec::new(),
         text_extents: Vec::new(),
@@ -386,6 +389,15 @@ impl Backdrop {
     }
 }
 
+impl Lowering<'_> {
+    /// What a translucent paint over `rect` blends into: the color painted there, or the
+    /// terminal's own background. Paint that writes the color back as a cell background reads
+    /// the backdrop itself, so an unpainted cell of a see-through terminal stays unpainted.
+    fn under(&self, rect: PaintRect) -> Option<Rgb> {
+        self.backdrop.at(rect).or(self.defaults.background)
+    }
+}
+
 /// Composite one color of alpha `alpha` into the scope.
 ///
 /// Outside a group the color blends over `backdrop`, what lies behind it on
@@ -462,6 +474,7 @@ struct Lowering<'a> {
     interiors: &'a BTreeMap<u64, CellInterior>,
     profile: UnicodeProfile,
     depth: AnsiColorDepth,
+    defaults: crate::DefaultColors,
     surfaces: Vec<PaintSurface>,
     /// The surfaces of each cap cell, composed only where no glyph sits: at the box's paint order,
     /// and raised above a blank of the box's own text.
@@ -538,7 +551,7 @@ impl Lowering<'_> {
                     if self.depth != AnsiColorDepth::Monochrome {
                         if !scope.in_group() {
                             inner.base = intersect(scope.clip, group.bounds)
-                                .and_then(|visible| self.backdrop.at(visible));
+                                .and_then(|visible| self.under(visible));
                         }
                         // Over an unknown backdrop there is nothing to fade
                         // into: the content shows as authored.
@@ -691,8 +704,9 @@ impl Lowering<'_> {
                     entry.insert(BorderBox::terminal_default(scope.clip, z_index))
                 } else {
                     let rgb = (color.red, color.green, color.blue);
-                    let behind =
-                        intersect(scope.clip, bounds).and_then(|visible| self.backdrop.at(visible));
+                    // Not `under`: `self.borders` is borrowed here.
+                    let behind = intersect(scope.clip, bounds)
+                        .and_then(|visible| self.backdrop.at(visible).or(self.defaults.background));
                     let shaded = shade(scope, behind, rgb, color.alpha)?;
                     if shaded.unfaded {
                         note_unfaded(&mut self.warnings, order);

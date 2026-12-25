@@ -147,6 +147,11 @@ impl SolveContext<'_, '_> {
         if paint_lift == 0 {
             paint_lift = self.filling_child_lift(node.id, source_order);
         }
+        // A dialog stays on whole rows: half a row off the middle of the screen does not show, and
+        // its caret, which only cells can hold, stays on the field's line.
+        if node.overlay && node.children.iter().any(|child| child.text.is_none()) {
+            paint_lift = 0;
+        }
         let placement = self
             .placements
             .get_mut(source_order)
