@@ -1,6 +1,6 @@
 //! The host sends the viewport size right after it creates the session, while the startup probe
 //! chain still waits for its first reply. A resize to the size the chain started with must not
-//! restart it; a different size must. The first frame never waits for the chain.
+//! restart it; a different size must. The first frame waits briefly for the chain.
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 use super::*;
@@ -221,13 +221,15 @@ fn run_startup_resize_child_body(size: &str) -> Result<(), String> {
     raw.make_raw();
     tcsetattr(rustix::stdio::stdin(), OptionalActions::Now, &raw)
         .map_err(|error| error.to_string())?;
-    let session = Arc::new(NativeSession::with_event_limit_and_physical_terminal(8));
+    // The child drains no events, and the held first frame reads every probe reply before it
+    // settles, so the queue has to take them all.
+    let session = Arc::new(NativeSession::with_event_limit_and_physical_terminal(64));
     // The host is busy rendering: the terminal's reply to the first query waits unread while it
     // sends the size, exactly as a warm start does.
     session.resize_handle(columns, rows).map_err(|error| error.message().to_owned())?;
     // The identity question and each size the chain was armed with got one device-attributes reply.
-    // The probe clock stands still in this child, so only those replies release the first commit:
-    // they are queued ahead of it.
+    // The probe clock stands still in this child, so the first commit is held until the replies
+    // have answered the whole chain.
     let expected_replies = if (columns, rows) == (80, 24) { 2 } else { 3 };
     let (progress, reached) = std::sync::mpsc::channel();
     let input = Arc::clone(&session);
