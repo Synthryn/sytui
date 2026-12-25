@@ -210,3 +210,86 @@ fn pixels_move_the_words_of_a_box_inside_an_overlay() {
         vec![(112, 48, 8, 32)]
     );
 }
+
+/// A flat 16x3 box centring `rows` rows of box: half a row is left over when `rows` is 2.
+fn nested(extra: Vec<Mutation>) -> Engine {
+    let int = PropertyValue::Integer;
+    let (root, card, button, label) = (handle(1), handle(3), handle(5), handle(4));
+    let mut engine = flat_scene(&[]);
+    let mut mutations = vec![
+        style(root, "direction", text("row")),
+        style(root, "align-items", text("start")),
+        style(card, "width", int(16)),
+        style(card, "height", int(3)),
+        style(card, "direction", text("row")),
+        style(card, "align-items", text("center")),
+        style(card, "justify-content", text("start")),
+        Mutation::CreateView { handle: button, parent: card },
+        style(button, "width", int(9)),
+        style(button, "height", int(2)),
+        style(button, "flexShrink", int(0)),
+        style(button, "background", text("truecolor:cc4422")),
+        style(button, "align-items", text("center")),
+        style(button, "justify-content", text("center")),
+        Mutation::Append { parent: card, child: button },
+        Mutation::CreateText {
+            handle: label,
+            parent: button,
+            text: BoundedText::try_from_str("M", MAX_TEXT_BYTES).expect("text"),
+        },
+        style(label, "fontFamily", text("mono")),
+        Mutation::Append { parent: button, child: label },
+    ];
+    mutations.extend(extra);
+    amend(&mut engine, mutations);
+    engine
+}
+
+#[test]
+fn a_box_moved_half_a_row_still_centres_its_own_words() {
+    // The card is rows 0..3 (48 px): its 32 px button is at 8..40, in a picture of the cells it
+    // touches, and the button's 16 px line is at 16..32, in the middle of both.
+    assert_eq!(
+        surfaces(&kitty_frame(&mut nested(vec![]))),
+        vec![(80, 0, 72, 48), (112, 16, 8, 16)]
+    );
+}
+
+#[test]
+fn a_box_out_of_flow_does_not_follow_the_half_row() {
+    let scrim = handle(6);
+    let covering = |position: &str| {
+        let mut engine = nested(vec![
+            Mutation::CreateView { handle: scrim, parent: handle(3) },
+            style(scrim, "position", text(position)),
+            style(scrim, "width", PropertyValue::Integer(12)),
+            style(scrim, "height", PropertyValue::Integer(1)),
+            style(scrim, "background", text("truecolor:00000080")),
+            Mutation::Append { parent: handle(3), child: scrim },
+        ]);
+        let frame = kitty_frame(&mut engine);
+        surfaces(&frame).into_iter().filter(|surface| surface.2 == 96).collect::<Vec<_>>()
+    };
+    // Its own row and no more; half a row down it would touch two.
+    assert_eq!(covering("absolute"), vec![(80, 16, 96, 16)]);
+    // On the viewport nothing moved it, so it stays cells.
+    assert_eq!(covering("fixed"), vec![]);
+}
+
+#[test]
+fn a_dialog_layer_keeps_its_boxes_on_whole_rows() {
+    let mut engine = nested(vec![Mutation::SetProperty {
+        handle: handle(3),
+        name: BoundedText::try_from_str("overlay", MAX_TEXT_BYTES).expect("name"),
+        value: PropertyValue::Bool(true),
+    }]);
+    let overlays = [(90, 3), (91, 5), (92, 4)]
+        .map(|(id, owner)| LayoutOverlay::retained(id, owner, 3, 0, 0, 1));
+    let layout = engine.layout_with_overlays(viewport(), overlays.to_vec()).expect("layout");
+    let button = layout.placements.iter().find(|p| p.id == 91).expect("button").rect;
+    let drawn = surfaces(&kitty_frame_of(&mut engine, &layout, CELL, &NoGraphicsDeferral));
+    // Only the word needs a picture: the button stays cells, and the word sits in its middle.
+    assert_eq!(drawn.len(), 1, "{drawn:?}");
+    let word = drawn[0];
+    assert_eq!(word.1 * 2 + i32::try_from(word.3).expect("height"), (button.y * 2 + 2) * 16);
+}

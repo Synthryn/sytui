@@ -39,7 +39,7 @@ fn paint_level(z_index: i32, positioned: bool) -> i32 {
     }
 }
 
-fn keyword<'a>(node: &'a crate::node::RetainedNode, key: &str) -> Option<&'a str> {
+pub(super) fn keyword<'a>(node: &'a crate::node::RetainedNode, key: &str) -> Option<&'a str> {
     match node.styles.get(key) {
         Some(PropertyValue::Text(word)) => Some(word.as_str()),
         _ => None,

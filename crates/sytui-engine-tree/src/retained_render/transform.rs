@@ -28,6 +28,7 @@ use std::collections::BTreeMap;
 use sytui_protocol::PropertyValue;
 
 use super::model::{LengthScale, Moved, PlacementPaint, contains_rect};
+use super::stacking::keyword;
 use crate::PaintRect;
 
 const TRANSLATE_NUMBERS: usize = 6;
@@ -136,6 +137,8 @@ pub(super) struct Inherited {
     owner: PaintRect,
     /// An ancestor is a surface: a box inside it is one too, or that surface covers its cells.
     moved: bool,
+    /// Only half rows moved the ancestors, so a half row of the box's own adds to theirs.
+    half_rows: bool,
 }
 
 /// The placement's `paint_lift` in device rows of pixels; zero on the cell route.
@@ -158,6 +161,11 @@ fn shifted(rect: PaintRect, rows: i32) -> PaintRect {
     PaintRect::new(rect.x, rect.y.saturating_add(rows), rect.width, rect.height)
 }
 
+fn is_on_the_viewport(node: &crate::node::RetainedNode) -> bool {
+    keyword(node, "position") == Some("fixed")
+        || node.properties.get("overlay") == Some(&PropertyValue::Bool(true))
+}
+
 /// Apply every transform in the subtree at `index` to the placement records.
 pub(super) fn apply(
     state: &crate::EngineState,
@@ -173,6 +181,9 @@ pub(super) fn apply(
     let transformed = node.styles.contains_key("translate") || node.styles.contains_key("scale");
     let local =
         if transformed { own(node, original, record.scale, cell) } else { Affine::IDENTITY };
+    // What is placed on the viewport ignores the half rows of the page around it.
+    let inherited =
+        inherited.filter(|inherited| !(inherited.half_rows && is_on_the_viewport(node)));
     let outer = inherited.map_or(Affine::IDENTITY, |inherited| inherited.affine);
     let mut total = outer.after(local);
     total.tx += outer.sx * column_pixels(state, record, cell.0);
@@ -184,8 +195,12 @@ pub(super) fn apply(
         || bounds != original
         || content_bounds != record.content_bounds;
     // The box alone follows a cell-grid remainder; its content stays on its cells. A box a
-    // transform already moved keeps the transform: lifting it too would double-count.
-    let mut lift = if moved { 0 } else { lift_pixels(record) };
+    // transform already moved keeps the transform: lifting it too would double-count. Half rows
+    // add up: a button in a centred card still centres its own label.
+    let half_rows = inherited.is_none_or(|inherited| inherited.half_rows)
+        && outer.rect(original) == bounds
+        && outer.rect(record.content_bounds) == content_bounds;
+    let mut lift = if half_rows { lift_pixels(record) } else { 0 };
     let child_indices = children.get(&record.placement.id).cloned().unwrap_or_default();
     // Text drawn as pixels can stand on a half row itself: the box keeps the rows layout gave it
     // and its content moves the other way. A box that only follows its one filling child leaves
@@ -200,23 +215,22 @@ pub(super) fn apply(
         lift = 0;
     }
     let bounds = if lift == 0 { bounds } else { shifted(bounds, lift) };
-    let next = if drop == 0 {
-        (total != Affine::IDENTITY).then(|| Inherited {
-            affine: total,
-            owner: if transformed {
-                original
-            } else {
-                inherited.map_or(original, |inherited| inherited.owner)
-            },
-            moved,
-        })
-    } else {
-        Some(Inherited {
-            affine: Affine { ty: total.ty + f64::from(drop), ..total },
-            owner: original,
-            moved: true,
-        })
-    };
+    let at_rest = (total != Affine::IDENTITY).then(|| Inherited {
+        affine: total,
+        owner: if transformed {
+            original
+        } else {
+            inherited.map_or(original, |inherited| inherited.owner)
+        },
+        moved,
+        half_rows,
+    });
+    let dropped = (drop != 0).then(|| Inherited {
+        affine: Affine { ty: total.ty + f64::from(drop), ..total },
+        owner: original,
+        moved: true,
+        half_rows,
+    });
     if (moved || lift != 0)
         && let Some(record) = records.get_mut(index)
     {
@@ -238,6 +252,11 @@ pub(super) fn apply(
         }
     }
     for child in child_indices {
+        let out_of_flow = records
+            .get(child)
+            .and_then(|record| state.nodes.get(&record.node_id))
+            .is_some_and(|node| matches!(keyword(node, "position"), Some("absolute" | "fixed")));
+        let next = if out_of_flow { at_rest } else { dropped.or(at_rest) };
         apply(state, records, children, child, next);
     }
 }
