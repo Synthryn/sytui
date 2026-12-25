@@ -346,6 +346,8 @@ pub(super) struct NativeTerminal {
     identity_asked: bool,
     /// The terminal prints APC commands as text, so no graphics question is written to it.
     prints_apc: bool,
+    /// GNU screen hands DCS queries to the terminal around it, whose answer is not screen's own.
+    dcs_passes_through: bool,
     /// The user declared that pictures show behind tmux or Rex.
     kitty_opt_in: bool,
     kitty_probe: Option<KittyGraphicsProbe>,

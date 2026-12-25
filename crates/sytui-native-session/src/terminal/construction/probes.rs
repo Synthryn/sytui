@@ -153,7 +153,10 @@ impl NativeTerminal {
         }
         self.identity_asked = true;
         let graphics = self.graphics_route.allows_graphics_probe() && !self.prints_apc;
-        let mut query = self.identity.query(graphics);
+        let true_color = !self.prints_apc
+            && !self.dcs_passes_through
+            && self.capabilities().color_depth.may_be_deeper();
+        let mut query = self.identity.query(graphics, true_color);
         query.extend_from_slice(DEVICE_ATTRIBUTES_QUERY);
         let envelope = KittyFrameEnvelope::new(query);
         let cancel = Arc::clone(&self.cancel);
@@ -175,6 +178,12 @@ impl NativeTerminal {
             .map_err(|error| {
                 BindingError::invalid_state(format!("native keyboard setup failed: {error}"))
             })?;
+        }
+        if self.identity.true_color() {
+            match &mut self.backend {
+                NativeTerminalBackend::Physical { session, .. } => session.confirm_true_color(),
+                NativeTerminalBackend::Injected { session, .. } => session.confirm_true_color(),
+            }
         }
         let cells = self.identity.draws_no_text_beside_pictures()
             || (self.identity.is_rex() && !self.kitty_opt_in);

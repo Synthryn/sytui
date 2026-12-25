@@ -14,6 +14,7 @@ use sytui_engine::{Engine, HitTestResult};
 use sytui_protocol::{
     HostHandle, NodeGeneration, NodeId, PointerPhase, SemanticEvent as ProtocolSemanticEvent,
 };
+use sytui_terminal::is_device_attributes;
 
 pub(crate) fn execute_input(
     state: &Arc<Mutex<SessionState>>,
@@ -23,13 +24,20 @@ pub(crate) fn execute_input(
     mut pending: PendingInput,
 ) {
     let route = runtime.terminal.graphics_route();
+    let color_depth = runtime.terminal.capabilities().color_depth;
     if let Err(error) =
         runtime.terminal.observe_probe_record_arrived(&pending.record, pending.arrived_at_ms)
     {
         runtime.terminal.disable_graphics_probes_after(&error);
     }
     let settled = runtime.terminal.settle_pending_frame();
-    if settled || runtime.terminal.graphics_route() != route {
+    // The device-attributes reply closes the identity questions, whose answers the host reads even
+    // when the route stays as it was.
+    if settled
+        || runtime.terminal.graphics_route() != route
+        || runtime.terminal.capabilities().color_depth != color_depth
+        || is_device_attributes(&pending.record)
+    {
         publish_terminal_observation(state, runtime);
     }
     refresh_native_graphics_evidence(state, runtime);

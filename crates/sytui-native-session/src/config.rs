@@ -137,7 +137,7 @@ pub(crate) fn test_variable(name: &str) -> Option<OsString> {
 /// only a test child that measures real time stamps them.
 pub(crate) fn input_arrival_stamped() -> bool {
     #[cfg(test)]
-    return test_variable("SYTUI_TEST_CURSOR_CHILD").is_some();
+    return test_variable("SYTUI_TEST_REAL_CLOCK").is_some();
     #[cfg(not(test))]
     true
 }

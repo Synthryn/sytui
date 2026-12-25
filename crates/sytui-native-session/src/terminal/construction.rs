@@ -170,6 +170,7 @@ impl NativeTerminal {
             crate::config::terminal_program().as_deref(),
             crate::config::term().as_deref(),
         );
+        terminal.dcs_passes_through = crate::config::is_present("STY");
         if let Err(error) = terminal.start_real_graphics_probes() {
             terminal.disable_graphics_probes_after(&error);
         }
@@ -248,6 +249,7 @@ impl NativeTerminal {
             identity: sytui_terminal::TerminalIdentity::default(),
             identity_asked: false,
             prints_apc: false,
+            dcs_passes_through: false,
             kitty_opt_in: false,
             kitty_probe: None,
             kitty_static_probe: None,

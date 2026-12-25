@@ -14,6 +14,7 @@ import { eventually } from "./support/eventually.ts";
 function physicalNativeSession(
   columns = 20,
   rows = 4,
+  colorDepth: () => string = () => "truecolor",
 ): Readonly<{
   readonly session: FramedFakeNativeSession;
   readonly observationCalls: () => number;
@@ -27,7 +28,7 @@ function physicalNativeSession(
         route: "posix",
         columns,
         rows,
-        colorDepth: "truecolor",
+        colorDepth: colorDepth(),
         inputIsTerminal: true,
         outputIsTerminal: true,
         headless: false,
@@ -287,6 +288,36 @@ describe("public native session injection", () => {
     await app.close();
     expect(session.disposeCalls()).toBe(1);
   });
+
+  it.each([
+    { style: {}, first: "ansi256", expected: "truecolor" },
+    { style: { colorDepth: "ansi16" }, first: "ansi16", expected: "ansi16" },
+  ] as const)(
+    "raises a local app from $first to $expected once its terminal confirms 24-bit colour",
+    async ({ style, first, expected }) => {
+      let reported = "ansi256";
+      const { session } = physicalNativeSession(20, 4, () => reported);
+      registerLoadedNativeSession(session);
+      const input = new TestInput();
+      const base = appOptions(input, new TestOutput(), {
+        nativeSession: () => session,
+        remote: false,
+      });
+      const app = createSourceApp({ ...base, styleEnvironment: style });
+      await app.start();
+      await app.whenIdle();
+      expect(app.styleEnvironment.colorDepth).toBe(first);
+
+      reported = "truecolor";
+      input.emit("data", Uint8Array.of(0x1b, 0x5b, 0x3f, 0x36, 0x32, 0x63));
+      const wanted = { colorDepth: expected, noColor: false };
+      await eventually(() => expect(session.contexts.at(-1)).toMatchObject(wanted));
+      await app.whenIdle();
+      expect(app.styleEnvironment).toMatchObject(wanted);
+
+      await app.close();
+    },
+  );
 
   it("keeps the native terminal colour over SSH across a resize that drops the graphics proof", async () => {
     const input = new TestInput();

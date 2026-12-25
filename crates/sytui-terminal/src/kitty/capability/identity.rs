@@ -30,19 +30,26 @@ pub struct TerminalIdentity {
     secondary_attributes: Option<String>,
     graphics_attributes: Option<String>,
     keyboard_protocol: bool,
+    true_color: bool,
     // Unicode placeholders, then placement relative to a parent below text.
     features: [FeatureQuestion; 2],
 }
 
 const FEATURE_KEYS: [&str; 2] = ["e=T,U=1", "e=p,z=-1"];
 
+/// Set a 24-bit colour, ask which attributes are set (DECRQSS), and reset them.
+const TRUE_COLOR_QUERY: &[u8] = b"\x1b[38;2;1;2;3m\x1bP$qm\x1b\\\x1b[m";
+
 impl TerminalIdentity {
     /// The version, secondary-attributes and keyboard questions, plus the Sixel size and graphics
-    /// feature questions when `graphics`.
+    /// feature questions when `graphics` and the 24-bit colour question when `true_color`.
     ///
     /// The caller appends the device-attributes query or another one that ends with it.
-    pub fn query(&mut self, graphics: bool) -> Vec<u8> {
+    pub fn query(&mut self, graphics: bool, true_color: bool) -> Vec<u8> {
         let mut query = b"\x1b[>q\x1b[>c\x1b[?u".to_vec();
+        if true_color {
+            query.extend_from_slice(TRUE_COLOR_QUERY);
+        }
         if !graphics {
             return query;
         }
@@ -66,6 +73,12 @@ impl TerminalIdentity {
     pub fn observe(&mut self, record: &TerminalInputEvent) -> bool {
         let InputEvent::Reply { kind, command, payload } = &record.event else { return false };
         match kind {
+            InputReplyKind::Dcs if command.starts_with("1$r") => {
+                // The parser split the attributes at their first `;`.
+                let attributes = format!("{};{payload}", &command[3..]);
+                self.true_color |= attributes.contains("38:2") || attributes.contains("38;2");
+                true
+            }
             InputReplyKind::Dcs => {
                 let Some(name) = command.strip_prefix(">|") else { return false };
                 // A version may itself hold a `;`, which the parser split off.
@@ -148,6 +161,12 @@ impl TerminalIdentity {
     #[must_use]
     pub const fn keyboard_protocol(&self) -> bool {
         self.keyboard_protocol
+    }
+
+    /// Whether the terminal kept a 24-bit colour it was given.
+    #[must_use]
+    pub const fn true_color(&self) -> bool {
+        self.true_color
     }
 
     /// What the two feature questions established together.
@@ -235,6 +254,34 @@ mod identity_tests {
     }
 
     #[test]
+    fn only_a_kept_24_bit_colour_is_true_colour() {
+        for (reply, expected) in [
+            (&b"\x1bP1$r0;38:2:1:2:3m\x1b\\"[..], true),
+            (b"\x1bP1$r38:2::1:2:3m\x1b\\", true),
+            (b"\x1bP1$r0;38;2;1;2;3m\x1b\\", true),
+            (b"\x1bP1$r38;2;1;2;3m\x1b\\", true),
+            (b"\x1bP1$r0;38:5:16m\x1b\\", false),
+            (b"\x1bP1$r0m\x1b\\", false),
+            (b"\x1bP0$r\x1b\\", false),
+            (b"", false),
+        ] {
+            let mut identity = TerminalIdentity::default();
+            observe(&mut identity, reply);
+            assert_eq!(identity.true_color(), expected, "{}", String::from_utf8_lossy(reply));
+            assert_eq!(identity.version(), None);
+        }
+    }
+
+    #[test]
+    fn the_colour_question_resets_the_colour_it_set() {
+        let mut identity = TerminalIdentity::default();
+        let asked = String::from_utf8(identity.query(false, true)).expect("ascii");
+        assert!(asked.ends_with("\x1b[38;2;1;2;3m\x1bP$qm\x1b\\\x1b[m"), "{asked:?}");
+        let plain = String::from_utf8(identity.query(false, false)).expect("ascii");
+        assert!(!plain.contains("$q"), "{plain:?}");
+    }
+
+    #[test]
     fn feature_answers_need_the_echoed_key_from_both_questions() {
         for (first, second, expected) in [
             ("e=T,C=1,U=1;OK", "e=p,z=-1;OK", KittyFeatureAnswer::Supported),
@@ -242,7 +289,7 @@ mod identity_tests {
             (";ENOTSUP", "e=p,z=-1;OK", KittyFeatureAnswer::Unsupported),
         ] {
             let mut identity = TerminalIdentity::default();
-            let ids = feature_ids(&identity.query(true));
+            let ids = feature_ids(&identity.query(true, false));
             for (id, answer) in ids.iter().zip([first, second]) {
                 let separator = if answer.starts_with(';') { "" } else { "," };
                 observe(
