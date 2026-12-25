@@ -220,10 +220,22 @@ pub use motion::{
     MotionTransitionValue,
 };
 pub use passthrough::wrap_tmux_passthrough;
+#[cfg(windows)]
+pub use platform::restore_console;
 pub use platform::{
     PhysicalTerminal, PhysicalTerminalIo, PhysicalTerminalPlatform, TerminalAdapterError,
     TerminalObservation, TerminalRoute,
 };
+
+/// Put back the console modes and code page. Only the Windows console has any to put back here.
+///
+/// # Errors
+///
+/// Never fails on this platform.
+#[cfg(not(windows))]
+pub const fn restore_console() -> std::io::Result<()> {
+    Ok(())
+}
 pub use probe_coordination::{
     ProbeCoordinationError, ProbeEvent, ProbeGeneration, ProbeMatcher, ProbeReplyCoordinator,
     ProbeSpec, ProbeStart,

@@ -77,6 +77,7 @@ export interface NativeBindingCandidate extends Readonly<Record<string, unknown>
   readonly wrapRowCount?: (...args: readonly unknown[]) => unknown;
   readonly holdStderr?: (...args: readonly unknown[]) => unknown;
   readonly releaseStderr?: (...args: readonly unknown[]) => unknown;
+  readonly restoreConsole?: () => void;
   readonly markdownParse?: (...args: readonly unknown[]) => unknown;
   readonly highlightCode?: (...args: readonly unknown[]) => unknown;
   readonly diffText?: (...args: readonly unknown[]) => unknown;
@@ -170,6 +171,7 @@ export interface NativeBinding {
   readonly textWrap?: TextWrapProvider;
   /** Keeps descriptor 2 away from the terminal an app owns; absent from older artifacts. */
   readonly heldStderr?: HeldStderr;
+  readonly restoreConsole?: () => void;
   /** Rust-canonical Markdown parsing and highlighting, absent when the artifact predates them. */
   readonly markup?: MarkupProvider;
   /** Child processes on their own PTY, absent when the artifact predates them or has no PTYs. */

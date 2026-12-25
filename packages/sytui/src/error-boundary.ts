@@ -203,6 +203,15 @@ function readCellOpacityError(value: unknown): SytuiAppError | null {
 
 function readNativeCursorCapabilityError(value: unknown): SytuiAppError | null {
   if (!isOwnedNativeCursorCapabilityError(value)) return null;
+  // Windows has no terminfo and no TERM to repair.
+  if (process.platform === "win32") {
+    return new SytuiAppError({
+      code: "SYTUI_APP_WRITE_FAILURE",
+      message: `${NATIVE_CURSOR_FAILURE_MESSAGE}: standard output is not a console, or the console is older than Windows build 17763`,
+      remedy:
+        "run in a console window without redirecting output, on Windows 10 build 17763 or newer",
+    });
+  }
   return new SytuiAppError({
     code: "SYTUI_APP_WRITE_FAILURE",
     message: `${NATIVE_CURSOR_FAILURE_MESSAGE} for ${nativeCursorTermLabel()}: it has no terminfo entry with cursor addressing and did not answer the cursor position report; install its terminfo (tic -x, or set TERMINFO) or set TERM=xterm-256color`,

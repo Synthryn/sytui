@@ -19,6 +19,7 @@ fn create_logger(setting: Option<&str>) -> Result<Option<WorkerGuard>, String> {
     let Some(setting) = setting else { return Ok(None) };
     let directory = default_log_directory(
         crate::config::state_home(),
+        cfg!(windows).then(crate::config::local_app_data).flatten(),
         crate::config::home(),
         cfg!(target_os = "macos"),
     )
@@ -47,11 +48,15 @@ fn create_logger(setting: Option<&str>) -> Result<Option<WorkerGuard>, String> {
 /// resolves the same directory from the same inputs.
 fn default_log_directory(
     state_home: Option<OsString>,
+    local_app_data: Option<OsString>,
     home: Option<OsString>,
     macos: bool,
 ) -> Option<PathBuf> {
     if let Some(state_home) = state_home.filter(|value| !value.is_empty()) {
         return Some(PathBuf::from(state_home).join("sytui"));
+    }
+    if let Some(local) = local_app_data.filter(|value| !value.is_empty()) {
+        return Some(PathBuf::from(local).join("sytui").join("logs"));
     }
     let home = PathBuf::from(home.filter(|value| !value.is_empty())?);
     Some(if macos {
@@ -138,18 +143,22 @@ mod tests {
     fn the_default_directory_is_the_users_own_state_directory() {
         let home = || Some("/home/ada".into());
         assert_eq!(
-            default_log_directory(Some("/xdg".into()), home(), false),
+            default_log_directory(Some("/xdg".into()), None, home(), false),
             Some(PathBuf::from("/xdg/sytui"))
         );
         assert_eq!(
-            default_log_directory(Some("".into()), home(), false),
+            default_log_directory(Some("".into()), None, home(), false),
             Some(PathBuf::from("/home/ada/.local/state/sytui"))
         );
         assert_eq!(
-            default_log_directory(None, home(), true),
+            default_log_directory(None, None, home(), true),
             Some(PathBuf::from("/home/ada/Library/Logs/sytui"))
         );
-        assert_eq!(default_log_directory(None, None, false), None);
+        assert_eq!(default_log_directory(None, None, None, false), None);
+        assert_eq!(
+            default_log_directory(None, Some("/local".into()), None, false),
+            Some(PathBuf::from("/local/sytui/logs"))
+        );
     }
 
     #[cfg(unix)]

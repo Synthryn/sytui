@@ -1,5 +1,6 @@
 import { writeSync } from "node:fs";
 import { releaseHeldOutput, RESTORE_MODES } from "./host/held-output.ts";
+import { restoreNativeConsole } from "./host/native-loader.ts";
 
 /**
  * Frames are written by a worker that `process.exit()` does not wait for: a restore written at
@@ -21,6 +22,17 @@ export function guardTerminalUntilExit(alternateScreen: boolean): () => void {
     } catch {
       // The terminal is gone, and the process is ending.
     }
+    // After the bytes: the console needs its changed modes to read them.
+    try {
+      restoreNativeConsole();
+    } catch (cause: unknown) {
+      try {
+        writeSync(2, `sytui: the console was not restored: ${String(cause)}\n`);
+      } catch {
+        // Nowhere left to report it; a throw here would skip the other exit listeners.
+      }
+    }
+    // Last: it also prints a failed console restore, which went to the held stderr.
     releaseHeldOutput();
   };
   process.on("exit", restore);

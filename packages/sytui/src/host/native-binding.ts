@@ -399,6 +399,7 @@ export function asNativeBinding(
     candidate.NativeMotionAuthoring ?? candidate.MotionAuthoring;
   const nativeWrapWindow = candidate.wrapWindow;
   const nativeWrapRowCount = candidate.wrapRowCount;
+  const nativeRestoreConsole = candidate.restoreConsole;
   const nativeMarkdownParse = candidate.markdownParse;
   const nativeHighlightCode = candidate.highlightCode;
   const nativeDiffText = candidate.diffText;
@@ -433,6 +434,13 @@ export function asNativeBinding(
         }
       : {}),
     ...heldStderrProvider(candidate),
+    ...(typeof nativeRestoreConsole === "function"
+      ? {
+          restoreConsole: (): void => {
+            Reflect.apply(nativeRestoreConsole, undefined, []);
+          },
+        }
+      : {}),
     ...(typeof nativeWrapWindow === "function" && typeof nativeWrapRowCount === "function"
       ? {
           textWrap: nativeTextWrapProvider(

@@ -115,6 +115,16 @@ pub fn wrap_row_count(request: NativeWrapRowCountRequest) -> napi::Result<u32> {
     core::native_wrap_row_count(request).map_err(Into::into)
 }
 
+/// Puts back the Windows console modes and output code page; does nothing elsewhere.
+///
+/// # Errors
+///
+/// Returns a binding error naming the value the console refused.
+#[napi(catch_unwind)]
+pub fn restore_console() -> napi::Result<()> {
+    core::restore_console().map_err(Into::into)
+}
+
 /// Parses Markdown into its top-level block tree with UTF-16 source offsets.
 ///
 /// # Errors

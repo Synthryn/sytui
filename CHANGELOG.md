@@ -25,6 +25,10 @@ All notable changes to SyTUI are documented here. The format follows
 
 - `process.exit()`, or an app that ends at once, leaves the terminal usable: modes are reset and
   start-up replies no longer appear at the prompt.
+- Windows: the console modes and code page come back after a closed window and a blocked
+  write at exit; closing the window runs the app's shutdown; a failed start no longer
+  mentions terminfo; logs go under `%LOCALAPPDATA%`; old picture files are removed; cache files
+  inside `%LOCALAPPDATA%` are used.
 - With mouse capture off, the wheel scrolls on the alternate screen.
 - `console.log`, warnings and crash reports no longer paint over the page or vanish with it. After a
   crash or a kill the terminal is restored and what went to stderr is printed, when stderr goes to

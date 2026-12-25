@@ -1,3 +1,4 @@
+import { constants } from "node:os";
 import { TerminalAppError } from "./host/app-error.ts";
 import type {
   SytuiInterruptOptions,
@@ -17,6 +18,7 @@ const POSIX_PROCESS_SIGNALS: readonly SytuiProcessSignal[] = Object.freeze([
 const WINDOWS_PROCESS_SIGNALS: readonly SytuiProcessSignal[] = Object.freeze([
   "SIGINT",
   "SIGTERM",
+  "SIGHUP",
   "SIGBREAK",
 ]);
 const PROCESS_SIGNAL_PRIORITY: Readonly<Record<SytuiProcessSignal, number>> = Object.freeze({
@@ -58,6 +60,9 @@ function defaultProcessHooks(): SytuiProcessHooks {
     removeListener: (signal, listener) => process.removeListener(signal, listener),
     supportedSignals: processSupportedSignals(process.platform),
     raise: (signal): void => {
+      // Windows cannot send itself SIGHUP or SIGBREAK, and what it can send ends the process
+      // without the exit listeners that put the console back.
+      if (process.platform === "win32") process.exit(128 + constants.signals[signal]);
       process.kill(process.pid, signal);
     },
     onFailure: (event, listener): unknown => process.on(event, listener),
