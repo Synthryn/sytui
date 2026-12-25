@@ -97,7 +97,7 @@ struct TextPaint {
 /// resolves it.
 /// shortcut: a themed terminal's own default colors differ from these while a
 /// transform moves the text; draw the probed colors (OSC 10/11) once a host reports them.
-const fn assumed_defaults(dark: Option<bool>) -> ((u8, u8, u8), (u8, u8, u8)) {
+pub(super) const fn assumed_defaults(dark: Option<bool>) -> ((u8, u8, u8), (u8, u8, u8)) {
     match dark {
         Some(false) => ((0, 0, 0), (255, 255, 255)),
         _ => ((229, 229, 229), (0, 0, 0)),

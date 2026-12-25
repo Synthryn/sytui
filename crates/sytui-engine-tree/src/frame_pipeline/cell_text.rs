@@ -44,7 +44,7 @@ pub(crate) struct CellSidecar {
     overlay_layers: BTreeMap<u64, VisualLayer>,
     overflowing: BTreeSet<u64>,
     pub(super) hidden_fallback_orders: BTreeSet<u64>,
-    pub(super) icon_cells: BTreeMap<u64, (crate::PaintRect, Option<String>)>,
+    pub(super) icon_cells: BTreeMap<u64, (crate::PaintRect, Option<String>, TextStyle)>,
 }
 
 impl CellSidecar {
@@ -135,7 +135,11 @@ pub(crate) fn build_cell_sidecar(
                 .map(str::to_owned);
             sidecar.icon_cells.insert(
                 order,
-                (crate::PaintRect::new(bounds.x, bounds.y, bounds.width, bounds.height), glyph),
+                (
+                    crate::PaintRect::new(bounds.x, bounds.y, bounds.width, bounds.height),
+                    glyph,
+                    crate::node_compact::compact_style_for_node(node),
+                ),
             );
         }
         if placement.is_overlay {

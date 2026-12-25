@@ -123,8 +123,8 @@ pub use style_theme::{
 pub use style_units::{
     MAX_STYLE_UNIT_DEPTH, MAX_STYLE_UNIT_FLEX_WEIGHT, MAX_STYLE_UNIT_PERCENT_BASIS_POINTS,
     MAX_STYLE_UNIT_PIXEL_LOGICAL, ResolvedStyleLength, SpacingRounding, StyleLength,
-    StyleResolutionContext,
-    StyleResolutionTarget, StyleUnitAxis, StyleUnitError, StyleUnitErrorKind, StyleUnresolved,
+    StyleResolutionContext, StyleResolutionTarget, StyleUnitAxis, StyleUnitError,
+    StyleUnitErrorKind, StyleUnresolved,
 };
 pub use style_utility::{
     ByteSpan, InternedUtilityList, MAX_ARBITRARY_NESTING, MAX_CLASS_NAME_LENGTH,

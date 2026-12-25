@@ -171,8 +171,7 @@ impl EngineState {
         let next = variables
             .iter()
             .find(|(name, _)| name.as_str() == SpacingRounding::VARIABLE)
-            .map(|(_, value)| SpacingRounding::parse(value.as_str()))
-            .unwrap_or_else(inherited);
+            .map_or_else(inherited, |(_, value)| SpacingRounding::parse(value.as_str()));
         // An unknown scope has no nodes yet; the root always exists.
         let id = crate::ThemeScopeId::new(scope);
         let known = self.programs.scopes().parent(id).is_some();

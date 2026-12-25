@@ -255,9 +255,9 @@ pub(super) fn resolve(parsed: &Parsed, basis: &Basis) -> Resolved {
 pub(super) fn cells_of(resolved: Resolved, basis: &Basis) -> Option<i64> {
     match resolved {
         Resolved::Cells(value) => Some(value),
-        Resolved::Percent(points) => {
-            basis.percent_of.map(|of| quantize(i128::from(points) * of * SCALE / 10_000, basis.rounding))
-        }
+        Resolved::Percent(points) => basis
+            .percent_of
+            .map(|of| quantize(i128::from(points) * of * SCALE / 10_000, basis.rounding)),
         Resolved::Auto | Resolved::Content | Resolved::Unknown => None,
     }
 }
@@ -467,7 +467,8 @@ mod tests {
             ..StyleResolutionContext::default()
         };
         let parsed = parse("sum(4,0,0,0,0,0)").expect("lowered length");
-        let basis = || Basis { metric: 16, ..Basis::new(&context, StyleUnitAxis::Height, KnownAxes::BOTH) };
+        let basis =
+            || Basis { metric: 16, ..Basis::new(&context, StyleUnitAxis::Height, KnownAxes::BOTH) };
         for key in ["padding-top", "margin", "gap", "rowGap"] {
             assert_eq!(resolve(&parsed, &basis().with_density(key, &context)), Resolved::Cells(0));
         }
