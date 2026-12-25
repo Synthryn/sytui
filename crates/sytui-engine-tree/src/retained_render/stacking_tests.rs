@@ -663,3 +663,32 @@ fn a_cell_icon_takes_the_color_of_the_text_around_it() {
     let glyph = frame.screen().cell(0, 0).expect("cell").style();
     assert_eq!(AnsiStyleTable::new().get(glyph).foreground, rgb((255, 0, 0)));
 }
+
+#[test]
+fn a_pixel_icon_is_redrawn_when_the_surrounding_text_color_changes() {
+    let mut mutations = root();
+    mutations.extend(view(2, 1));
+    mutations.push(word(2, "foreground", "truecolor:ff0000"));
+    mutations.extend(view(3, 2));
+    mutations.push(style(3, "width", PropertyValue::Integer(2)));
+    mutations.push(Mutation::SetProperty {
+        handle: handle(3),
+        name: text("icon.name"),
+        value: PropertyValue::Text(text("search")),
+    });
+    let mut engine = engine(mutations);
+    let before = pixels(&mut engine).graphics().placements()[0].resource();
+    engine
+        .apply_batch(
+            &MutationBatch::new(
+                CURRENT_PROTOCOL_REVISION,
+                vec![
+                    word(2, "foreground", "truecolor:00ff00"),
+                    Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") },
+                ],
+            )
+            .expect("batch"),
+        )
+        .expect("batch applies");
+    assert_ne!(pixels(&mut engine).graphics().placements()[0].resource(), before);
+}
