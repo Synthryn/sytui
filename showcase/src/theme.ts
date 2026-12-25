@@ -32,6 +32,8 @@ export const THEME_INFO: Readonly<Record<ThemeMode, ThemeInfo>> = {
       "--color-background": "#0f0f13",
       "--color-card": "#1b1b22",
       "--color-muted": "#26262d",
+      "--color-hover": "#3f3f48",
+      "--color-ring-foreground": "#18181b",
     },
   },
   light: {
@@ -55,6 +57,8 @@ export const THEME_INFO: Readonly<Record<ThemeMode, ThemeInfo>> = {
       "--color-destructive-foreground": "#ffffff",
       "--color-success": "#166534",
       "--color-scrim": DEFAULT_COMPONENT_THEME["--color-scrim"],
+      "--color-hover": "#c8c8d4",
+      "--color-ring-foreground": "#ffffff",
     },
   },
   nord: {
@@ -78,6 +82,8 @@ export const THEME_INFO: Readonly<Record<ThemeMode, ThemeInfo>> = {
       "--color-destructive-foreground": "#2e3440",
       "--color-success": "#a3be8c",
       "--color-scrim": DEFAULT_COMPONENT_THEME["--color-scrim"],
+      "--color-hover": "#545d72",
+      "--color-ring-foreground": "#2e3440",
     },
   },
   dracula: {
@@ -101,6 +107,8 @@ export const THEME_INFO: Readonly<Record<ThemeMode, ThemeInfo>> = {
       "--color-destructive-foreground": "#21222c",
       "--color-success": "#50fa7b",
       "--color-scrim": DEFAULT_COMPONENT_THEME["--color-scrim"],
+      "--color-hover": "#4b4e63",
+      "--color-ring-foreground": "#21222c",
     },
   },
   gruvbox: {
@@ -124,6 +132,8 @@ export const THEME_INFO: Readonly<Record<ThemeMode, ThemeInfo>> = {
       "--color-destructive-foreground": "#1d2021",
       "--color-success": "#b8bb26",
       "--color-scrim": DEFAULT_COMPONENT_THEME["--color-scrim"],
+      "--color-hover": "#5a524c",
+      "--color-ring-foreground": "#1d2021",
     },
   },
   "solarized-light": {
@@ -147,6 +157,8 @@ export const THEME_INFO: Readonly<Record<ThemeMode, ThemeInfo>> = {
       "--color-destructive-foreground": "#fdf6e3",
       "--color-success": "#4d6100",
       "--color-scrim": DEFAULT_COMPONENT_THEME["--color-scrim"],
+      "--color-hover": "#d3cbb2",
+      "--color-ring-foreground": "#fdf6e3",
     },
   },
   "high-contrast": {
@@ -170,6 +182,8 @@ export const THEME_INFO: Readonly<Record<ThemeMode, ThemeInfo>> = {
       "--color-destructive-foreground": "#000000",
       "--color-success": "#00ff66",
       "--color-scrim": DEFAULT_COMPONENT_THEME["--color-scrim"],
+      "--color-hover": "#404040",
+      "--color-ring-foreground": "#000000",
     },
   },
 };
