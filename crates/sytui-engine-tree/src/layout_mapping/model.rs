@@ -1,3 +1,5 @@
+//! Types shared by the lowering of retained styles into layout input: errors, limits and context.
+
 use std::collections::HashSet;
 use std::rc::Rc;
 

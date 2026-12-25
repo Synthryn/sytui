@@ -1,4 +1,3 @@
-/* oxlint-disable no-control-regex -- the test matches the escape bytes the app writes */
 /**
  * Property, on the Kitty graphics route: applying only what the app writes leaves a terminal
  * showing the same cells, cursor and pictures as one full repaint of the current state.
@@ -112,7 +111,7 @@ test(
       const reply = responder.feed(text);
       if (reply) terminal.write(reply);
       // The upload of a frame, not the probe: the app now draws on the graphics route.
-      if (!gated && /\u001b_Ga=[tT]/u.test(text)) {
+      if (!gated && (text.includes("\u001b_Ga=t") || text.includes("\u001b_Ga=T"))) {
         gated = true;
         setImmediate(() => writeFileSync(gate, ""));
       }

@@ -38,7 +38,8 @@ async function runSequence(seed: number) {
     this: TestOutputStream,
     ...args
   ) {
-    chunks.push(Buffer.from(String(args[0])));
+    const [data]: unknown[] = args;
+    chunks.push(data instanceof Uint8Array ? Buffer.from(data) : Buffer.from(String(data)));
     return Reflect.apply(write, this, args);
   });
   const raw = vi.spyOn(TestInputStream.prototype, "setRawMode").mockImplementation(function (

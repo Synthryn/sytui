@@ -1,4 +1,3 @@
-/* oxlint-disable no-control-regex -- the test matches the escape bytes the app writes */
 // Runs in the PTY of render-diff-kitty-pty.test.mjs: draws the random UI sequences in one app and
 // marks in the output stream where each comparison starts and ends.
 import { EventEmitter } from "node:events";
@@ -45,10 +44,11 @@ const mark = (message) =>
 const answer = () =>
   new Promise((resolve) => {
     const receive = (data) => {
-      const key = /\u001b\[2([34])~/u.exec(String(data));
-      if (key === null) return;
+      const text = String(data);
+      const quiet = text.includes("\u001b[24~");
+      if (!quiet && !text.includes("\u001b[23~")) return;
       process.stdin.removeListener("data", receive);
-      resolve(key[1] === "4");
+      resolve(quiet);
     };
     process.stdin.on("data", receive);
     mark({ type: "sync" });

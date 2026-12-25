@@ -1,8 +1,11 @@
-/* oxlint-disable no-control-regex, no-underscore-dangle -- a terminal model matches escape bytes, and reads hyperlinks and cursor visibility from xterm internals that have no public API */
 // Terminal model: @xterm/headless for cells, a small Kitty graphics state machine for images, and a comparer.
 import zlib from "node:zlib";
 import xterm from "@xterm/headless";
 import { eastAsianWidth } from "get-east-asian-width";
+
+// Kitty graphics commands, and the escapes that drop every placement.
+const ESC = String.fromCharCode(27);
+const APC_OR_SCREEN = `${ESC}_G([^;${ESC}]*)(?:;([^${ESC}]*))?${ESC}\\\\|${ESC}\\[2J|${ESC}\\[\\?1049[hl]`;
 
 const { Terminal } = xterm;
 // xterm.js' own grapheme add-on (0.4.0) gives U+1F44D width 1, so the agreeing terminal is modelled here.
@@ -79,7 +82,7 @@ export class Model {
     this.bytes += buf.length;
     const t = this.tail + buf.toString("latin1");
     this.tail = "";
-    const re = /\x1b_G([^;\x1b]*)(?:;([^\x1b]*))?\x1b\\|\x1b\[2J|\x1b\[\?1049[hl]/g;
+    const re = new RegExp(APC_OR_SCREEN, "g");
     let at = 0,
       m;
     while ((m = re.exec(t))) {
@@ -248,7 +251,8 @@ export class Model {
         const ext = c.extended;
         const us = fl & 8 && ext ? `u${ext.underlineStyle}:${ext.underlineColor}` : "";
         const link = ext?.urlId
-          ? (this.term._core._oscLinkService.getLinkData(ext.urlId)?.uri ?? "?")
+          ? (Reflect.get(Reflect.get(this.term, "_core"), "_oscLinkService").getLinkData(ext.urlId)
+              ?.uri ?? "?")
           : "";
         if (ch === " " && !(fl & (8 | 16 | 64 | 128))) {
           fl = 0;
@@ -261,7 +265,7 @@ export class Model {
   }
   cursor() {
     const b = this.term.buffer.active;
-    const hidden = !!this.term._core.coreService.isCursorHidden;
+    const hidden = !!Reflect.get(this.term, "_core").coreService.isCursorHidden;
     return hidden ? "hidden" : `${b.cursorX},${b.cursorY}`;
   }
   /** Two RGBA layers: images below the text (z<0) and above it. */

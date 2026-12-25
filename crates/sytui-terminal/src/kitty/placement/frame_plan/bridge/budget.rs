@@ -1,3 +1,5 @@
+//! Which Kitty images and placements a frame may upload and show within the resource limits.
+
 use std::{
     cmp::Reverse,
     collections::{BTreeMap, BTreeSet},
