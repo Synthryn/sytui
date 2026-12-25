@@ -133,7 +133,7 @@ describe("class merging by compiled CSS", () => {
   beforeAll(async () => {
     compiler = await createTailwindCompiler(withComponentTheme({ theme: THEME }));
     compiler.prime([...DEFAULTS, ...AUTHOR]);
-  }, 120_000);
+  });
 
   it("lets the author's class win over every default it replaces and keeps the rest", () => {
     const { cases, wrong } = misMerged();
