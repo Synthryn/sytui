@@ -80,7 +80,7 @@ export const DIFF_VIEW_CLASSES: DiffViewClasses = Object.freeze({
   code: "flex-1 flex flex-row flex-nowrap overflow-hidden",
   token: "font-mono",
   collapsed:
-    "text-muted-foreground italic data-[focus-visible]:bg-secondary data-[hovered]:bg-muted",
+    "text-muted-foreground italic data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[hovered]:bg-hover data-[pressed]:bg-secondary",
   more: "text-muted-foreground italic",
   empty: "text-muted-foreground italic",
   tokens: CODE_BLOCK_CLASSES.tokens,

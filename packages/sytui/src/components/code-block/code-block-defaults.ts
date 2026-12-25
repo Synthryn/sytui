@@ -86,7 +86,7 @@ export const CODE_BLOCK_CLASSES: CodeBlockClasses = Object.freeze({
   header: "flex flex-row items-center gap-2",
   label: "flex-1 min-w-0 text-muted-foreground",
   line: "flex flex-row",
-  lineHighlighted: "bg-accent",
+  lineHighlighted: "bg-accent forced-colors:underline",
   gutter: "text-muted-foreground text-right",
   code: "flex-1 flex flex-row",
   token: "font-mono",
