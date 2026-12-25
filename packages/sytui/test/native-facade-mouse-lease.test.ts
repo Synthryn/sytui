@@ -68,6 +68,7 @@ const physicalObservation: NativeTerminalObservation = {
   graphicsReuploadGeneration: "0",
   renderBackend: "cell",
   graphicsLossReason: null,
+  graphicsProof: "open",
 };
 
 function interactionHost(): InputInteractionHost {

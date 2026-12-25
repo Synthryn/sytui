@@ -31,6 +31,7 @@ export function nativeTerminalObservation(
     "resizeGeneration",
     "graphicsReuploadGeneration",
     "renderBackend",
+    "graphicsProof",
   ];
   const nullableKeys = [
     "colorDepth",
@@ -46,7 +47,7 @@ export function nativeTerminalObservation(
   const { route, columns, rows, inputIsTerminal, outputIsTerminal, headless } = value;
   const { hostRoute, hostRouteGeneration, hostRouteEpoch, renderBackend } = value;
   const { nativeSessionGeneration, nativeRouteGeneration } = value;
-  const { resizeGeneration, graphicsReuploadGeneration } = value;
+  const { resizeGeneration, graphicsReuploadGeneration, graphicsProof } = value;
   const colorDepth = value.colorDepth ?? null;
   const graphicsLossReason = value.graphicsLossReason ?? null;
   const hostRouteStamp = normalizeHostRouteStamp([hostRoute, hostRouteGeneration, hostRouteEpoch]);
@@ -68,6 +69,7 @@ export function nativeTerminalObservation(
     !isNativeField(nativeRouteGeneration) ||
     !isCanonicalUint64(resizeGeneration) ||
     !isCanonicalUint64(graphicsReuploadGeneration) ||
+    (graphicsProof !== "open" && graphicsProof !== "cells") ||
     (graphicsLossReason !== null && !isNativeField(graphicsLossReason)) ||
     (renderBackend !== "kitty" && renderBackend !== "cell")
   ) {
@@ -92,6 +94,7 @@ export function nativeTerminalObservation(
     resizeGeneration,
     graphicsReuploadGeneration,
     graphicsLossReason,
+    graphicsProof,
     renderBackend,
   });
 }
