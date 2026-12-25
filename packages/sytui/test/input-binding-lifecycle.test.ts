@@ -182,6 +182,7 @@ function createHarness(): Harness {
     close,
     invalidate: () => Promise.resolve(null),
     suspend: () => undefined,
+    repaint: () => undefined,
     whenIdle: () => Promise.resolve(),
     dispose: close,
   };

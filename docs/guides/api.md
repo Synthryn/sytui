@@ -338,7 +338,11 @@ supported. `SIGTSTP` and `SIGCONT` use the separate typed
 `jobControlSource` hook and are never inferred from process hooks. With
 `interrupts.jobControl: true`, `useApp().suspend()` restores the terminal and
 stops the process as Ctrl+Z does in a shell, for an app that binds its own
-suspend key; it throws without job control and on Windows. Before an
+suspend key; it throws without job control and on Windows.
+`useApp().repaint()` sets the terminal modes again and draws the whole screen,
+images included. Ctrl+L does the same when no handler takes the key, and so does
+a terminal that reports an unchanged size, as `dtach -r winch` does. In tmux with Kitty
+graphics the app asks tmux for that signal on every attach. Before an
 owned fatal signal or uncaught process failure is re-raised, SyTUI closes the
 app and restores modes owned by the app. Borrowed native modes remain
 caller-owned and require explicit native-session disposal after app cleanup.

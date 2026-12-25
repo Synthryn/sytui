@@ -696,10 +696,18 @@ async function refreshRemoteStyleEnvironment<State>(
   return undefined;
 }
 
+function rejectWhileActive<State>(
+  assembled: NodeTerminalApp<State, PublicTypes.UIElement>,
+  cause: unknown,
+): void {
+  if (assembled.app.snapshot.state === "active") assembled.host.rejectNativeOutputAuthority(cause);
+}
+
 export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<State>): Readonly<{
   readonly app: SytuiApp<State>;
   readonly forceNativeFullFrameAfterNextRoot: () => void;
   readonly refreshAfterNativeRead: () => void;
+  readonly repaint: () => void;
   readonly requestSelectionPaint: (decision: SelectionInputDecision) => void;
   readonly resize: (columns: number, rows: number) => void;
 }> {
@@ -760,10 +768,7 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
         await options.assembled.app.invalidate();
         return undefined;
       })
-      .catch((cause: unknown) => {
-        if (options.assembled.app.snapshot.state === "active")
-          options.assembled.host.rejectNativeOutputAuthority(cause);
-      })
+      .catch((cause: unknown) => rejectWhileActive(options.assembled, cause))
       .finally(() => {
         backendRepaint = null;
       });
@@ -776,6 +781,7 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
       dropColorProof(options.assembled.app);
       bridge.forceNativeFullFrameAfterNextRoot();
     },
+    repaint: bridge.repaint.bind(bridge),
     refreshAfterNativeRead: (): void => {
       backendWatch.afterRead();
       const assembled = options.assembled;

@@ -226,6 +226,7 @@ export function adaptPublicApp<State>(
         (receipt) => (receipt === null ? null : adaptWriteReceipt(receipt)),
       ),
     suspend: (): void => adaptPublicSync(() => app.suspend()),
+    repaint: (): void => adaptPublicSync(() => app.repaint()),
     whenIdle: (): ReturnType<SytuiApp<State>["whenIdle"]> =>
       adaptPublicCall(() =>
         admitted === null ? app.whenIdle() : admitted.then(() => app.whenIdle()),

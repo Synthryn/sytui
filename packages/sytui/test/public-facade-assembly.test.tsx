@@ -73,6 +73,7 @@ describe("sytui public facade", () => {
       "keymap",
       "lastError",
       "notify",
+      "repaint",
       "run",
       "setKeymap",
       "snapshot",

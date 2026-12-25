@@ -20,6 +20,9 @@ export function createAppServices(request: {
     suspend: () => {
       started().suspend();
     },
+    repaint: () => {
+      started().repaint();
+    },
     clipboard: {
       write: async (text, target) => started().clipboard.write(text, target),
       read: async (readOptions) => started().clipboard.read(readOptions),

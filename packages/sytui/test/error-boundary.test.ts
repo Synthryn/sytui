@@ -150,6 +150,7 @@ function createSourceApp(): SytuiApp<null> {
     close: () => Promise.resolve(closeReport),
     invalidate: () => Promise.resolve(writeReceipt),
     suspend: () => undefined,
+    repaint: () => undefined,
     whenIdle: () => Promise.resolve(),
     dispose: () => Promise.resolve(closeReport),
   };

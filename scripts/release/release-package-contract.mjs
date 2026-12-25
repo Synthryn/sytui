@@ -84,7 +84,7 @@ const REQUIRED_PACKAGE_RELEASE_SCRIPTS = Object.freeze({
     "test:pty-harness":
       "node --test --test-concurrency=1 --test-timeout=300000 test/pty/pty-smoke.test.mjs test/pty/owned-pty-guardian.test.mjs test/pty/feed-tail.test.mjs test/pty/suspend-key.test.mjs test/pty/feed-follow-resize.test.mjs",
     "test:lifecycle:pty":
-      "node --test --test-concurrency=1 --test-timeout=300000 test/cursor-probe-pty.test.mjs test/run-exit-pty.test.mjs test/run-failure-exit-pty.test.mjs test/native-mouse-restore-pty.test.mjs test/stalled-output-pty.test.mjs test/idle-caret-pty.test.mjs test/ssh-modes-pty.test.mjs test/modal-caret-repaint-pty.test.mjs test/native-split-footer-pty.test.mjs test/presentation-order-pty.test.mjs",
+      "node --test --test-concurrency=1 --test-timeout=300000 test/cursor-probe-pty.test.mjs test/run-exit-pty.test.mjs test/run-failure-exit-pty.test.mjs test/native-mouse-restore-pty.test.mjs test/stalled-output-pty.test.mjs test/idle-caret-pty.test.mjs test/ssh-modes-pty.test.mjs test/modal-caret-repaint-pty.test.mjs test/native-split-footer-pty.test.mjs test/presentation-order-pty.test.mjs test/tmux-attach-pty.test.mjs",
     "pack:check": "pnpm run metadata:check && node scripts/pack-check.mjs",
   }),
 });

@@ -26,6 +26,11 @@ const FOCUS_REPORTING_DISABLE: &[u8] = b"\x1b[?1004l";
 /// alternate keys (4), restored by popping the pushed stack frame (`CSI < u`).
 const ENHANCED_KEYBOARD_PUSH: &[u8] = b"\x1b[>7u";
 const ENHANCED_KEYBOARD_POP: &[u8] = b"\x1b[<u";
+/// Sets the pushed flags in place, so a replay never leaves a second frame to pop.
+const ENHANCED_KEYBOARD_SET: &[u8] = b"\x1b[=7;1u";
+/// The alternate screen as each platform enters it: only POSIX also owns alternate scroll.
+const ALTERNATE_SCREEN_REPLAY: &[u8] =
+    if cfg!(windows) { b"\x1b[?1049h" } else { b"\x1b[?1049h\x1b[?1007h" };
 
 impl<IO, PLATFORM> TerminalSession<IO, PLATFORM>
 where
@@ -151,6 +156,31 @@ where
                 Err(SessionError::Io(error.error))
             }
         }
+    }
+
+    /// The controls that put a terminal which lost its modes back into the ones this session holds.
+    ///
+    /// A multiplexer may attach a fresh terminal, or another program may reset this one, without
+    /// the session noticing. Repeating a mode the terminal still has changes nothing. Empty when
+    /// the session holds none.
+    #[must_use]
+    pub fn mode_replay(&self) -> Vec<u8> {
+        if self.state != LifecycleState::Active {
+            return Vec::new();
+        }
+        // The alternate screen comes first: terminals keep keyboard flags per screen.
+        [
+            (self.intent.alternate_screen, ALTERNATE_SCREEN_REPLAY),
+            (self.intent.cursor_hidden, &b"\x1b[?25l"[..]),
+            (self.mouse_tracking, &b"\x1b[?1003h"[..]),
+            (self.sgr_mouse, SGR_MOUSE_AND_PASTE_ENABLE),
+            (self.focus_reporting, FOCUS_REPORTING_ENABLE),
+            (self.enhanced_keyboard, ENHANCED_KEYBOARD_SET),
+        ]
+        .into_iter()
+        .filter(|(held, _)| *held)
+        .flat_map(|(_, bytes)| bytes.iter().copied())
+        .collect()
     }
 
     pub(super) fn set_mouse_modes(

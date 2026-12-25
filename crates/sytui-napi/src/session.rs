@@ -54,6 +54,10 @@ impl NativeTerminalControlTask {
         Self { completion: session.write_terminal_sequence_handle(sequence) }
     }
 
+    fn admit_mode_replay(session: &CoreNativeSession) -> Self {
+        Self { completion: session.replay_terminal_modes_handle() }
+    }
+
     fn admit_split_footer(session: &CoreNativeSession, operation: core::SplitFooterOp) -> Self {
         Self { completion: session.split_footer_handle(operation) }
     }
@@ -514,6 +518,13 @@ impl NativeSession {
     #[napi(catch_unwind)]
     pub fn resume_terminal(&self) -> napi::Result<()> {
         self.inner.suspend_terminal_handle(false)?.wait_until_complete_handle().map_err(Into::into)
+    }
+
+    /// Says every held terminal mode again and forgets what the screen shows; the promise resolves
+    /// once the bytes are written. The caller sends a complete frame next.
+    #[napi(catch_unwind)]
+    pub fn replay_terminal_modes<'env>(&self, env: &'env Env) -> napi::Result<Object<'env>> {
+        self.settle(env, NativeTerminalControlTask::admit_mode_replay(&self.inner))
     }
 
     /// Set the split-footer height; the promise resolves once the terminal bytes are written.

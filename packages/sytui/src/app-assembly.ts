@@ -43,6 +43,7 @@ import {
 } from "./native-public-bridge.ts";
 import type { trackNativeRoot } from "./native-facade.ts";
 import { mirrorBoundInputFocusAfterInput } from "./input-focus-mirror.ts";
+import { hasUnclaimedRepaintKey } from "./screen-repaint.ts";
 import { createPublicInteraction } from "./public-interaction.ts";
 import {
   DEFAULT_FOOTER_HEIGHT,
@@ -160,6 +161,15 @@ function initialTerminalViewport<State>(
     (inputIsTTY ? readStreamDimensions(input) : null) ??
     DEFAULT_TERMINAL_DIMENSIONS
   );
+}
+
+function capAutoFooter<State>(
+  app: NodeTerminalApp<State, PublicTypes.UIElement>["app"],
+  advanced: SytuiAdvancedAppOptions | undefined,
+): void {
+  if (advanced?.screenMode !== "split-footer" || advanced.footerHeight !== "auto") return;
+  const { footerMaxHeight } = advanced;
+  app.layout.set((terminalRows) => autoFooterCap(footerMaxHeight, terminalRows));
 }
 
 function autoFooterCap(maxHeight: number | undefined, terminalRows: number): number {
@@ -363,6 +373,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
   // Only a natively owned terminal is suspended through the session; a headless one refuses it.
   const lease: { session: NativeSessionHandle | null } = { session: null };
   let refreshAfterNativeRead: (() => void) | null = null;
+  let repaint: (() => void) | null = null;
   try {
     const assembled = assembleConfiguredPublicNodeApp(
       omitUndefinedFor<ConfiguredPublicNodeAssemblyRequest<State>>({
@@ -384,6 +395,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
         onRead: (receipt) => {
           request.onRead?.(receipt);
           refreshAfterNativeRead?.();
+          if (hasUnclaimedRepaintKey(receipt.routedReceipts)) repaint?.();
         },
         onStalledInterrupt: request.onStalledInterrupt,
         parserLimits: request.parserLimits,
@@ -398,13 +410,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
     assembled.app.app.setInputAdmissionPolicy(request.admitHostInputEvents);
     request.onAssembled(assembled);
     // An auto footer lays out under its cap; the terminal footer follows the content it reports.
-    if (
-      request.advanced?.screenMode === "split-footer" &&
-      request.advanced.footerHeight === "auto"
-    ) {
-      const { footerMaxHeight } = request.advanced;
-      assembled.app.layout.set((terminalRows) => autoFooterCap(footerMaxHeight, terminalRows));
-    }
+    capAutoFooter(assembled.app, request.advanced);
     callbacks = bindJobControlCallbacks(assembled.app);
     const nativeVectorGraphicsEvidence = createNativeVectorGraphicsEvidenceSource(
       assembled.capabilities,
@@ -423,6 +429,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
           request.jobControlOptions,
           request.advanced?.environment?.platform ?? process.platform,
         ),
+      () => repaint?.(),
       request.ownsTextSelection,
     );
     request.onInteractionApp(interactionApp);
@@ -453,6 +460,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
     selectionPaint.bind(nativeApp.requestSelectionPaint);
     forceNativeFullFrameAfterNextRoot = nativeApp.forceNativeFullFrameAfterNextRoot;
     refreshAfterNativeRead = nativeApp.refreshAfterNativeRead;
+    repaint = nativeApp.repaint;
     return Object.freeze({ app: nativeApp.app, resize: nativeApp.resize });
   } catch (cause: unknown) {
     try {

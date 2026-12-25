@@ -165,6 +165,10 @@ export class NativeFacadeOperations<State> {
     this.#forceFullFrameAfterRootEpoch = runtime.rootEpoch;
   }
 
+  repaint(): void {
+    this.#runtime.screenRepaint.request();
+  }
+
   resize(columns: number, rows: number): void {
     const runtime = this.#runtime;
     if (runtime.disposed) return;
@@ -358,6 +362,8 @@ export class NativeFacadeOperations<State> {
   private disposeResources(): Promise<void> {
     const runtime = this.#runtime;
     runtime.disposing = true;
+    runtime.screenRepaint.close();
+    runtime.stopAttachSignal?.();
     runtime.nativeInputCallbacks.cancelDeferredRoutes(new Error("native facade bridge disposed"));
     const releaseNativeMouseModeLease = runtime.nativeMouseModeLeaseRelease;
     const nativeRouteBridge = runtime.nativeRouteBridge;

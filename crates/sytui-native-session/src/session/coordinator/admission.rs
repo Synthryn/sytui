@@ -164,6 +164,19 @@ impl NativeSession {
         })
     }
 
+    /// Queue a replay of the terminal modes this session holds, behind the frames already admitted.
+    ///
+    /// The worker then forgets what the screen shows; the caller sends a complete frame next.
+    ///
+    /// # Errors
+    ///
+    /// Fails like [`Self::write_terminal_sequence_handle`].
+    pub fn replay_terminal_modes_handle(&self) -> BindingResult<NativeTerminalControlCompletion> {
+        self.queue_sequence_control(1, |generation| NativeTerminalControl::ReplayModes {
+            generation,
+        })
+    }
+
     /// Queue the release (`suspended`) or reacquisition of the terminal for job control.
     ///
     /// The worker runs it behind the frames already admitted; the completion acknowledges once

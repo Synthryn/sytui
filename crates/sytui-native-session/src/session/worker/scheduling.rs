@@ -309,9 +309,9 @@ const fn control_kind(command: &NativeTerminalControl) -> WorkerOperationKind {
     match command {
         NativeTerminalControl::MouseModeLease(_) => WorkerOperationKind::MouseModeLease,
         NativeTerminalControl::Suspend { .. } => WorkerOperationKind::Suspend,
-        NativeTerminalControl::SequenceWrite { .. } | NativeTerminalControl::SplitFooter { .. } => {
-            WorkerOperationKind::SequenceWrite
-        }
+        NativeTerminalControl::SequenceWrite { .. }
+        | NativeTerminalControl::SplitFooter { .. }
+        | NativeTerminalControl::ReplayModes { .. } => WorkerOperationKind::SequenceWrite,
     }
 }
 
@@ -340,7 +340,9 @@ fn execute_terminal_control(
     };
     let is_sequence = matches!(
         command,
-        NativeTerminalControl::SequenceWrite { .. } | NativeTerminalControl::SplitFooter { .. }
+        NativeTerminalControl::SequenceWrite { .. }
+            | NativeTerminalControl::SplitFooter { .. }
+            | NativeTerminalControl::ReplayModes { .. }
     );
     if is_sequence {
         drop(dispatch.take());
@@ -369,6 +371,7 @@ fn execute_terminal_control(
                 NativeTerminalControl::SequenceWrite { payload, .. } => {
                     runtime.terminal.write_control_sequence(payload, cancel)
                 }
+                NativeTerminalControl::ReplayModes { .. } => runtime.terminal.replay_modes(cancel),
                 NativeTerminalControl::SplitFooter { operation, .. } => match operation {
                     SplitFooterOp::SetRows(rows) => runtime.terminal.set_footer_rows(*rows, cancel),
                     SplitFooterOp::WriteAbove(rows) => runtime.terminal.write_above(rows, cancel),

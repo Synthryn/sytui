@@ -200,7 +200,6 @@ async function stall(run) {
 async function startChild(t, mode, environment = {}) {
   assert.ok(nodePty, "node-pty is required");
   const directory = createOwnedDirectory("sytui-stalled-output-");
-  t.after(() => removeOwnedDirectory(directory));
   const sidecar = join(directory, "sidecar.jsonl");
   const { NO_COLOR: _noColor, TMUX: _tmux, SSH_CONNECTION: _ssh, ...inherited } = process.env;
   const command = [
@@ -234,9 +233,11 @@ async function startChild(t, mode, environment = {}) {
   terminal.onData((chunk) => {
     output += chunk;
   });
+  const exit = Promise.withResolvers();
   terminal.onExit((event) => {
     exited = true;
     exitCode = event.exitCode;
+    exit.resolve();
   });
   const events = () => {
     try {
@@ -259,12 +260,15 @@ async function startChild(t, mode, environment = {}) {
       return false;
     }
   };
-  t.after(() => {
+  t.after(async () => {
     // A paused PTY would keep the shell and its child blocked on output.
     terminal.resume();
     const childPid = pid();
     if (childPid !== null && alive()) process.kill(childPid, "SIGKILL");
     if (!exited) terminal.kill("SIGKILL");
+    // The child writes its sidecar until it is gone.
+    await exit.promise;
+    removeOwnedDirectory(directory);
   });
   const run = {
     sidecar,

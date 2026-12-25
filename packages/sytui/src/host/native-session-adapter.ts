@@ -693,9 +693,15 @@ function nativeOptionalSplitFooterMethods(
   receiverGuard: NativeSessionReceiverGuard,
 ): Pick<
   NativeSessionHandle,
-  "setFooterRows" | "writeAbove" | "clearScrollback" | "suspendTerminal" | "resumeTerminal"
+  | "setFooterRows"
+  | "writeAbove"
+  | "clearScrollback"
+  | "suspendTerminal"
+  | "resumeTerminal"
+  | "replayTerminalModes"
 > {
   const { setFooterRows, writeAbove, clearScrollback, suspendTerminal, resumeTerminal } = value;
+  const { replayTerminalModes } = value;
   const completion = (result: unknown, operation: string): Promise<void> =>
     nativeTerminalControlPromise(result, operation, artifactPath, invalidArtifact);
   return {
@@ -733,6 +739,13 @@ function nativeOptionalSplitFooterMethods(
           resumeTerminal: guardedNativeMethod<[], void>(receiverGuard, () => {
             resumeTerminal.call(value);
           }),
+        }
+      : {}),
+    ...(isFunction(replayTerminalModes)
+      ? {
+          replayTerminalModes: guardedNativeMethod<[], Promise<void>>(receiverGuard, () =>
+            completion(replayTerminalModes.call(value), "terminal mode replay"),
+          ),
         }
       : {}),
   };

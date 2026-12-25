@@ -122,6 +122,23 @@ impl NativeTerminal {
         Ok(())
     }
 
+    /// Say every held terminal mode again and forget what the screen shows.
+    ///
+    /// For a screen something else wrote over or a terminal that was swapped behind a multiplexer:
+    /// the next frame must be complete, and reaches the terminal even when its bytes are unchanged.
+    pub(crate) fn replay_modes(&mut self, cancel: &AtomicBool) -> BindingResult<()> {
+        let modes = match &self.backend {
+            NativeTerminalBackend::Physical { session, .. } => session.mode_replay(),
+            NativeTerminalBackend::Injected { session, .. } => session.mode_replay(),
+        };
+        if !modes.is_empty() {
+            self.write_control_sequence(&modes, cancel)?;
+        }
+        self.split_footer_repaint = self.split_footer.is_some();
+        self.graphics.invalidate_cell_cache();
+        Ok(())
+    }
+
     #[cfg(test)]
     pub(crate) fn write_frame(
         &mut self,
