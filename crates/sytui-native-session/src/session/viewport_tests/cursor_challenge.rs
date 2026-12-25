@@ -88,6 +88,7 @@ pub(super) fn run_cursor_challenge_child(
     let mut child = Command::new(std::env::current_exe()?)
         .args(["--exact", CHILD_TEST, "--quiet"])
         .env("SYTUI_TEST_CURSOR_CHILD", "1")
+        .env("SYTUI_TEST_REAL_CLOCK", "1")
         .env("TERM", "xterm-256color")
         .env_remove("TMUX")
         .env_remove("ZELLIJ")

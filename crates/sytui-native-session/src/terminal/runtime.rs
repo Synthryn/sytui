@@ -124,7 +124,7 @@ impl RuntimeKittyClock {
             #[cfg(test)]
             injected_ms: Arc::new(AtomicU64::new(0)),
             #[cfg(test)]
-            real_time: crate::config::test_variable("SYTUI_TEST_CURSOR_CHILD").is_some(),
+            real_time: crate::config::test_variable("SYTUI_TEST_REAL_CLOCK").is_some(),
         }
     }
 

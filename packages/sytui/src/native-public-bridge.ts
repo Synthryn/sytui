@@ -695,13 +695,13 @@ function setNativePointerAdmissionForCurrentRoute<State>(
   });
 }
 
-async function refreshRemoteStyleEnvironment<State>(
+async function refreshStyleEnvironment<State>(
   session: NativeSessionHandle,
   assembled: NodeTerminalApp<State, PublicTypes.UIElement>,
   bridge: NativeFacadeBridge<State>,
   witness: NodeTerminalApp<State, PublicTypes.UIElement>["capabilities"]["snapshot"],
   syncRoute: () => boolean,
-): Promise<undefined> {
+): Promise<boolean> {
   const current = assembled.capabilities.snapshot;
   if (
     bridge.disposed ||
@@ -711,14 +711,14 @@ async function refreshRemoteStyleEnvironment<State>(
     current.routeGeneration !== witness.routeGeneration ||
     current.epoch !== witness.epoch
   )
-    return undefined;
+    return false;
   const before = assembled.app.styleEnvironment;
   updatePublicNativeStyleEnvironment(session, assembled, bridge, syncRoute);
   const after = assembled.app.styleEnvironment;
   if (before.colorDepth !== after.colorDepth || before.noColor !== after.noColor) {
     await assembled.app.invalidate();
   }
-  return undefined;
+  return true;
 }
 
 function rejectWhileActive<State>(
@@ -769,10 +769,44 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
     onSessionLease: options.onSessionLease,
   });
   const pendingRefreshes = new Map<string, Promise<void>>();
+  let styledDepth: string | null = null;
+  const refreshStyle = (depth: string | null = null): void => {
+    const assembled = options.assembled;
+    const session = bridge.session;
+    if (bridge.disposed || session === null || assembled.app.snapshot.state !== "active") return;
+    const witness = assembled.capabilities.snapshot;
+    const key = JSON.stringify([witness.route, witness.routeGeneration, witness.epoch]);
+    if (pendingRefreshes.has(key)) return;
+    const refresh = bridge
+      .whenIdle()
+      .then(() =>
+        refreshStyleEnvironment(
+          session,
+          assembled,
+          bridge,
+          witness,
+          options.nativeVectorGraphicsEvidence.syncRoute,
+        ),
+      )
+      .then((refreshed) => {
+        if (refreshed) styledDepth = depth;
+        return undefined;
+      })
+      .catch((cause: unknown) => rejectWhileActive(assembled, cause))
+      .finally(() => {
+        pendingRefreshes.delete(key);
+      });
+    pendingRefreshes.set(key, refresh);
+  };
   const backendRepaint = createBackendRepaint({
     bridge,
     app: options.assembled.app,
-    onObserved: (observed) => reportLostPixelsInDevelopment(observed.graphicsLossReason),
+    onObserved: (observed) => {
+      reportLostPixelsInDevelopment(observed.graphicsLossReason);
+      // Over SSH every read refreshes the style; here only the terminal's late colour answer can.
+      if (options.assembled.selection.route !== "ssh" && observed.colorDepth !== styledDepth)
+        refreshStyle(observed.colorDepth);
+    },
     onError: (cause) => rejectWhileActive(options.assembled, cause),
   });
   return Object.freeze({
@@ -786,37 +820,7 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
     repaint: bridge.repaint.bind(bridge),
     refreshAfterNativeRead: (): void => {
       backendWatch.afterRead();
-      const assembled = options.assembled;
-      const session = bridge.session;
-      if (
-        assembled.selection.route !== "ssh" ||
-        bridge.disposed ||
-        session === null ||
-        assembled.app.snapshot.state !== "active"
-      )
-        return undefined;
-      const witness = assembled.capabilities.snapshot;
-      const key = JSON.stringify([witness.route, witness.routeGeneration, witness.epoch]);
-      if (pendingRefreshes.has(key)) return undefined;
-      const refresh = bridge
-        .whenIdle()
-        .then(() =>
-          refreshRemoteStyleEnvironment(
-            session,
-            options.assembled,
-            bridge,
-            witness,
-            options.nativeVectorGraphicsEvidence.syncRoute,
-          ),
-        )
-        .catch((cause: unknown) => {
-          if (assembled.app.snapshot.state === "active")
-            assembled.host.rejectNativeOutputAuthority(cause);
-        })
-        .finally(() => {
-          pendingRefreshes.delete(key);
-        });
-      pendingRefreshes.set(key, refresh);
+      if (options.assembled.selection.route === "ssh") refreshStyle();
     },
     resize: (columns: number, rows: number): void => {
       if (options.assembled.selection.route === "ssh") {

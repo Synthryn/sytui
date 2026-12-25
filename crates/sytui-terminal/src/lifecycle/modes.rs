@@ -259,6 +259,12 @@ where
         self.capabilities.synchronized_output = true;
     }
 
+    /// Record that the terminal kept a 24-bit colour. Without colour, as under `NO_COLOR`, it stays
+    /// without.
+    pub const fn confirm_true_color(&mut self) {
+        self.capabilities.color_depth = self.capabilities.color_depth.with_true_color();
+    }
+
     /// Returns the probe output mode. Failed probe operations always leave it
     /// in conservative cell mode.
     #[must_use]
