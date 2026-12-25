@@ -1,6 +1,13 @@
-import { lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, isAbsolute, relative, sep } from "node:path";
-import { environmentValue } from "../env/env.ts";
+import {
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
+import { homedir } from "node:os";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
 
 /** The file is trusted only when this user alone can write it and the directory holding it. */
 function privateToUser(file: string): boolean {
@@ -26,9 +33,9 @@ function privateToUser(file: string): boolean {
  * resolved) is trusted.
  */
 function inLocalAppData(file: string): boolean {
-  const root = environmentValue("LOCALAPPDATA");
-  if (root === undefined || !isAbsolute(root)) return false;
+  const root = join(homedir(), "AppData", "Local");
   if (lstatSync(file, { throwIfNoEntry: false })?.isFile() !== true) return false;
+  if (lstatSync(root, { throwIfNoEntry: false }) === undefined) return false;
   const path = relative(realpathSync.native(root), realpathSync.native(file));
   return path !== "" && !path.startsWith(`..${sep}`) && !isAbsolute(path);
 }

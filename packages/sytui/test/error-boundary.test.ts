@@ -275,7 +275,9 @@ describe("public error boundary", () => {
     try {
       const adapted = requirePublicError(
         adaptPublicFailure(
-          nativeCursorFailure("SYTUI_NAPI_INVALID_INPUT: SYTUI_NATIVE_CURSOR_CAPABILITY_REQUIRED: x"),
+          nativeCursorFailure(
+            "SYTUI_NAPI_INVALID_INPUT: SYTUI_NATIVE_CURSOR_CAPABILITY_REQUIRED: x",
+          ),
         ),
       );
       expect(adapted.message).toContain("not a console");

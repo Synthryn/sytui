@@ -4,7 +4,7 @@ SyTUI source attribution is provided separately in LICENSE; no upstream project 
 # Locked native dependency inventory
 
 - Cargo.lock SHA-256: d1d0228ec9241ad2898b8bec74d4cd51ea00ea5b78103ce2d5e3c17e45654078
-- Inventory SHA-256: 832df0d6b658c80fba488f5bce1060b52d9148686fcb0c84a207f6a1235f49be
+- Inventory SHA-256: 2f291b9288ef6307db054999406a5b322914f8a390d6a2ff5a23923372b5d948
 
 ## adler2 2.0.1
 
@@ -19323,7 +19323,7 @@ You may use this code under the terms of either license.
 - Registry checksum: ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc
 - Repository: https://github.com/microsoft/windows-rs
 - Dependencies: windows-link@0.2.1
-- Activated features: default, Win32, Win32_Foundation, Win32_Security, Win32_Storage, Win32_Storage_FileSystem, Win32_System, Win32_System_Console, Win32_System_SystemInformation
+- Activated features: default, Win32, Win32_Foundation, Win32_Security, Win32_Storage, Win32_Storage_FileSystem, Win32_System, Win32_System_Console, Win32_System_Diagnostics, Win32_System_Diagnostics_Debug, Win32_System_Kernel, Win32_System_SystemInformation, Win32_System_Threading
 
 ### License files
 

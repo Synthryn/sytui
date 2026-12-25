@@ -539,7 +539,7 @@ before. The memo is used only when this user alone owns and can write the file a
 (it is created with mode `0600`), and a file that fails verification is never remembered. The option
 applies to every load of the native binary in the process, including those made before the native
 session is created. Windows has no owner ids or modes to check: there, both this file and the
-snapshot file are trusted only inside `%LOCALAPPDATA%`.
+snapshot file are trusted only inside `%USERPROFILE%\AppData\Local`.
 
 ### Container-relative styles
 

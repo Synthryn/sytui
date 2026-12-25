@@ -161,6 +161,7 @@ export interface NativeBinding {
   readonly NativeMotionAuthoring?: new () => NativeMotionAuthoringHandle;
   /** Rust-canonical text wrapping, absent when the artifact predates it. */
   readonly textWrap?: TextWrapProvider;
+  readonly restoreConsole?: () => void;
   /** Rust-canonical Markdown parsing and highlighting, absent when the artifact predates them. */
   readonly markup?: MarkupProvider;
   /** Child processes on their own PTY, absent when the artifact predates them or has no PTYs. */
