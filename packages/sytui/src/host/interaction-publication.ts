@@ -60,8 +60,6 @@ export function applyArtifactRegistries(
       const target = registries.dispatcher.getTarget(nodeId);
       return target !== undefined && target.visible && target.focusable && !target.disabled;
     };
-    const modalStack = validateModalStackTransition(registries.focus, artifacts);
-    if (!modalStack.ok) return modalStack;
     const commands = registries.commands.replace(artifacts.bindings);
     if (!commands.ok) return commands;
     const targets = registries.dispatcher.replaceTargets(artifacts.targets);
@@ -81,6 +79,8 @@ export function applyArtifactRegistries(
       if (!pushed.ok) return pushed;
       implicitInvokerId = undefined;
     }
+    const ordered = orderModals(registries.focus, artifacts, previousFocusedNodeId);
+    if (!ordered.ok) return ordered;
     const hits = registries.hitTester.replace(artifacts.hitRegions);
     if (!hits.ok) return hits;
     const modalScopeIds = registries.focus.state.modalScopeIds;
@@ -260,26 +260,23 @@ function fallbackTarget(
   return artifacts.focusOrder.find(eligible) ?? null;
 }
 
-function validateModalStackTransition(
+/** A scope opened below an open modal was pushed above it; restores the declared order and focus. */
+function orderModals(
   focus: FocusManager,
   artifacts: InputInteractionArtifactSnapshot,
+  previousFocusedNodeId: bigint | null,
 ): InteractionResult<boolean> {
+  const declared = artifacts.focusScopes.filter((scope) => scope.modal === true);
   const current = focus.state.modalScopeIds;
-  const declared = artifacts.focusScopes
-    .filter((scope) => scope.modal === true)
-    .map((scope) => scope.id);
-  const common = Math.min(current.length, declared.length);
-  for (let index = 0; index < common; index += 1) {
-    if (current[index] === declared[index]) continue;
-    return failure(
-      artifactError(
-        "interaction-modal-invalid",
-        "interaction.artifacts.replace",
-        ["modal scopes preserving active nesting order"],
-        [current.join(","), declared.join(",")],
-        "dismiss the active modal before replacing it with an unrelated scope",
-      ),
-    );
+  if (declared.every((scope, index) => scope.id === current[index])) return success(true);
+  const reordered = focus.replaceScopes(artifacts.focusScopes);
+  if (!reordered.ok) return reordered;
+  if (
+    previousFocusedNodeId !== null &&
+    declared.at(-1)?.nodeIds.includes(previousFocusedNodeId) === true
+  ) {
+    const kept = focus.focus(previousFocusedNodeId);
+    if (!kept.ok) return kept;
   }
   return success(true);
 }
