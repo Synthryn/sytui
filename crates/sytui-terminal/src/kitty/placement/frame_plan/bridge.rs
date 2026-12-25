@@ -23,6 +23,7 @@ use crate::{
 };
 
 mod budget;
+mod kept;
 mod supported;
 mod tint;
 mod uploads;
@@ -56,6 +57,8 @@ pub struct KittyFrameBridge {
     pub(super) placement_geometry: BTreeMap<u64, KittyCropResult>,
     pub(super) last_cell_bytes: Option<Vec<u8>>,
     pub(in crate::kitty::placement::frame_plan) resource_budget: budget::KittyResourceBudget,
+    /// Images of closed content the terminal still holds, oldest first.
+    kept: Vec<kept::KeptImage>,
     placement_mode: KittyPlacementMode,
     tmux_passthrough: bool,
     virtual_placements_on_upload: bool,
@@ -122,6 +125,7 @@ impl KittyFrameBridge {
             placement_geometry: BTreeMap::new(),
             last_cell_bytes: None,
             resource_budget: budget::KittyResourceBudget::default(),
+            kept: Vec::new(),
             placement_mode: KittyPlacementMode::Direct,
             tmux_passthrough: false,
             virtual_placements_on_upload: false,
@@ -416,8 +420,12 @@ impl KittyFrameBridge {
         let cells_changed = candidate.last_cell_bytes.as_deref() != Some(cell_bytes);
         let mut envelope = candidate.envelope(Vec::new());
         let mut deletes = Vec::new();
-        let retired =
-            candidate.retire_missing_resources(&BTreeMap::new(), &BTreeSet::new(), &mut deletes)?;
+        let retired = candidate.retire_missing_resources(
+            &BTreeMap::new(),
+            &BTreeSet::new(),
+            None,
+            &mut deletes,
+        )?;
         push_frees(&deletes, &mut envelope)?;
         push_frees(&retired, &mut envelope)?;
         candidate.cleanup_all_images(&mut envelope)?;
@@ -647,6 +655,7 @@ impl KittyFrameBridge {
         self.resource_ids.clear();
         self.placement_tokens.clear();
         self.placement_geometry.clear();
+        self.kept.clear();
         self.placeholder_tints.clear();
         self.last_cell_bytes = None;
         self.resource_budget = self.resource_budget.cleared();
@@ -674,6 +683,7 @@ impl KittyFrameBridge {
             placement_geometry: BTreeMap::new(),
             last_cell_bytes: None,
             resource_budget: self.resource_budget.cleared(),
+            kept: Vec::new(),
             placement_mode: self.placement_mode,
             tmux_passthrough: self.tmux_passthrough,
             virtual_placements_on_upload: self.virtual_placements_on_upload,

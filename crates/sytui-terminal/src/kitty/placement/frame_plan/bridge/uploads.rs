@@ -122,7 +122,10 @@ impl KittyFrameBridge {
             };
             for resource in &plan.resources {
                 let key = (resource.id, resource.generation);
-                if !admitted.contains(&key) || self.resource_keys.contains_key(&key) {
+                if !admitted.contains(&key)
+                    || self.resource_keys.contains_key(&key)
+                    || self.keeps(key)
+                {
                     continue;
                 }
                 let payload_needed = in_band && !edited.contains(&key);

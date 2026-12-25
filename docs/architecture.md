@@ -101,7 +101,9 @@ The engine builds one layout and one `PaintList` and derives output from it.
   one image. A frame whose surfaces exceed the graphics budget sheds only the
   largest of them to cells and keeps the rest as pixels; when the terminal's
   64 MiB image quota is exceeded the larger visible images are the ones left to
-  cells. Only a frame where nothing fits falls back to cells as a whole. Copy,
+  cells. Where the terminal keeps an image with no visible placement, the image of
+  content that left the frame stays within that quota, after live images, so that
+  reopening it uploads nothing.   cells. Only a frame where nothing fits falls back to cells as a whole. Copy,
   search and the accessibility text always read source text, never pixels.
 
 ## Motion clock

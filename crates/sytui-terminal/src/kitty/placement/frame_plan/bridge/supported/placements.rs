@@ -12,6 +12,7 @@ impl KittyFrameBridge {
         &mut self,
         desired: &BTreeMap<(u64, u64), &KittyFrameResource>,
         kept_images: &BTreeSet<(u64, u64)>,
+        keep_closed: Option<&crate::KittyFramePlan>,
         deletes: &mut Vec<crate::KittyCommand>,
     ) -> Result<Vec<crate::KittyCommand>, KittyFramePlanError> {
         let stale = self
@@ -28,7 +29,14 @@ impl KittyFrameBridge {
             for id in placement_ids_by_resource.get(&old_identity).into_iter().flatten().copied() {
                 self.delete_current(id, deletes)?;
             }
-            if !kept_images.contains(&old_identity) {
+            // A replaced generation of a shown id is dead; an id that left the frame may return.
+            let closed = self.virtual_placements_on_upload
+                && keep_closed.is_some_and(|plan| {
+                    !plan.resources.iter().any(|resource| resource.id == key.0)
+                });
+            if !(kept_images.contains(&old_identity)
+                || closed && self.keep_image(key, old_resource))
+            {
                 retired_resources.push(old_resource);
             }
             if let Some(resource) = self.resource_keys.remove(&key) {
@@ -234,6 +242,7 @@ impl KittyFrameBridge {
             .filter(|image| {
                 !used.contains(&image.key())
                     && !desired_resource_keys.contains(&resource_identity(image.resource()))
+                    && !self.is_kept_image(*image)
             })
             .collect::<Vec<_>>();
         for image in stale {
@@ -254,6 +263,7 @@ impl KittyFrameBridge {
         &mut self,
         envelope: &mut KittyFrameEnvelope,
     ) -> Result<(), KittyFramePlanError> {
+        self.kept.clear();
         let images = self.images.residencies().collect::<Vec<_>>();
         for image in images {
             self.retire_image(image, envelope)?;
@@ -292,7 +302,7 @@ impl KittyFrameBridge {
     }
 
     /// Forget one image and return the commands that free it on the terminal.
-    fn forget_image(
+    pub(in super::super) fn forget_image(
         &mut self,
         image: TerminalImageResidency,
     ) -> Result<Vec<crate::KittyCommand>, KittyFramePlanError> {
