@@ -555,6 +555,14 @@ function installNativeLoadedMotionMethods(
       },
     });
   }
+  if (handle.motionWakeHeld !== undefined) {
+    defineProperty(target, "motionWakeHeld", {
+      value: function (this: unknown) {
+        receiverGuard(this);
+        return handle.motionWakeHeld?.() ?? false;
+      },
+    });
+  }
   if (handle.pendingMotion !== undefined) {
     defineProperty(target, "pendingMotion", {
       value: function (this: unknown) {

@@ -676,6 +676,11 @@ where
         self.platform.set_control_write_window(window);
     }
 
+    /// Leaving raw mode first waits up to `window` for replies that are still on the way.
+    pub fn expect_replies_within(&mut self, window: std::time::Duration) {
+        self.platform.expect_replies_within(window);
+    }
+
     /// Records that the terminal stopped draining, so restoring it stays bounded.
     pub fn report_output_stalled(&mut self) {
         self.set_cleanup_retry_deadline_ms(0);

@@ -551,6 +551,8 @@ export interface NativeSessionHandle {
   readonly nextMotionWake?: () => string | null;
   /** Relative delay to the next native motion deadline, in microseconds. */
   readonly motionWakeDelayMicros?: () => string | null;
+  /** Whether the next animation frame should wait for a terminal behind a slow link. */
+  readonly motionWakeHeld?: () => boolean;
   readonly pendingMotion?: () => number;
   readonly commitMotionFrame?: (
     identity: string,

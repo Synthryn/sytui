@@ -25,6 +25,8 @@ pub(crate) struct CommitOutputContext {
     pub(crate) transaction: u64,
     pub(crate) resident_bytes: usize,
     pub(crate) cursor_requires_physical_proof: bool,
+    /// Whether the frame belongs to a playing transition or animation.
+    pub(crate) animated: bool,
 }
 
 /// Also returns the byte count a complete cell write must report.
@@ -46,19 +48,22 @@ fn submit_frame(
             None,
         )
     } else if frame.graphics().is_empty() && !runtime.terminal.has_graphics_state() {
-        let bytes = runtime
+        let mut bytes = runtime
             .terminal
             .split_footer_frame(frame.ansi().bytes())
             .unwrap_or_else(|| frame.ansi().bytes().to_vec());
+        let asks =
+            context.animated && !bytes.is_empty() && runtime.terminal.asks_after_cell_frames();
+        if asks {
+            bytes.extend_from_slice(sytui_terminal::KITTY_SIGN_OF_LIFE_QUERY);
+        }
         let envelope = KittyFrameEnvelope::new(bytes);
         let maximum_writes = envelope.len().max(1);
-        (
-            runtime
-                .terminal
-                .write_envelope(&envelope, None, maximum_writes, cancel)
-                .map_err(CommittedFrameError::Output),
-            Some(envelope.len()),
-        )
+        let written = runtime.terminal.write_envelope(&envelope, None, maximum_writes, cancel);
+        if asks && written.is_ok() {
+            runtime.terminal.note_cell_status_query();
+        }
+        (written.map_err(CommittedFrameError::Output), Some(envelope.len()))
     } else {
         (
             runtime.terminal.write_committed_graphics_frame_checked(

@@ -165,6 +165,7 @@ impl NativeTerminal {
             runtime_kitty_clock,
             cancel,
         );
+        terminal.paces_motion = super::is_high_latency_route(crate::config::is_present);
         terminal.prints_apc = probes::prints_apc(
             crate::config::terminal_program().as_deref(),
             crate::config::term().as_deref(),
@@ -224,7 +225,8 @@ impl NativeTerminal {
             positioned_output_committed: None,
             graphics_cleanup: None,
             kitty_enoent_retried: false,
-            superseded_kitty_queries: 0,
+            status_queries: super::status_queries::StatusQueries::default(),
+            paces_motion: false,
             cancel,
             runtime_kitty_frames: VecDeque::new(),
             last_kitty_answer_ms: 0,

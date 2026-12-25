@@ -16,6 +16,7 @@ mod restoration;
 mod runtime;
 mod runtime_protocol;
 mod split_footer;
+mod status_queries;
 mod synchronized;
 #[cfg(test)]
 mod tests;
@@ -36,8 +37,9 @@ use crate::config::{self, Renderer};
 
 use backend::NativeTerminalBackend;
 use graphics::{KittyGraphicsCleanup, TrustedGraphicsEvidence};
-pub(crate) use runtime::input_arrival_ms;
 use runtime::{RuntimeKittyClock, RuntimeKittyFrame};
+pub(crate) use runtime::{input_arrival_ms, monotonic_now_ms};
+pub(crate) use status_queries::MotionHold;
 
 /// Default viewport used before a headless host supplies a resize record.
 pub(super) const DEFAULT_COLUMNS: u16 = 80;
@@ -306,8 +308,9 @@ pub(super) struct NativeTerminal {
     positioned_output_committed: Option<(sytui_terminal::ProbeGeneration, u64)>,
     graphics_cleanup: Option<KittyGraphicsCleanup>,
     kitty_enoent_retried: bool,
-    /// Queries sent before a re-upload whose answers are still on the way.
-    superseded_kitty_queries: usize,
+    status_queries: status_queries::StatusQueries,
+    /// Whether animation frames wait for a terminal behind a slow link.
+    paces_motion: bool,
     /// Raised when the session is disposed: ends writes that wait for a stalled terminal.
     cancel: Arc<AtomicBool>,
     runtime_kitty_frames: VecDeque<RuntimeKittyFrame>,

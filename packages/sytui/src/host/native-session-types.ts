@@ -93,6 +93,7 @@ export interface NativeSessionValue extends Readonly<Record<string, unknown>> {
   readonly pollMotion?: (...args: readonly unknown[]) => unknown;
   readonly nextMotionWake?: (...args: readonly unknown[]) => unknown;
   readonly motionWakeDelayMicros?: (...args: readonly unknown[]) => unknown;
+  readonly motionWakeHeld?: (...args: readonly unknown[]) => unknown;
   readonly pendingMotion?: (...args: readonly unknown[]) => unknown;
   readonly commitMotionFrame?: (...args: readonly unknown[]) => unknown;
   readonly cancelMotion?: (...args: readonly unknown[]) => unknown;
@@ -226,6 +227,7 @@ export type NativeOptionalSessionMethods = Pick<
   | "pollMotion"
   | "nextMotionWake"
   | "motionWakeDelayMicros"
+  | "motionWakeHeld"
   | "pendingMotion"
   | "commitMotionFrame"
   | "cancelMotion"

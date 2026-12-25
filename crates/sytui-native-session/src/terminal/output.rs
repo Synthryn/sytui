@@ -96,6 +96,8 @@ impl NativeTerminal {
     pub(crate) fn suspend(&mut self, cancel: &AtomicBool) -> BindingResult<()> {
         self.write_split_footer_exit(cancel)?;
         self.drop_open_probes_for_suspend();
+        self.await_status_answers_before_release();
+        self.status_queries.forget_untracked();
         let result = match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => session.suspend(),
             NativeTerminalBackend::Injected { session, .. } => session.suspend(),
@@ -372,6 +374,7 @@ impl NativeTerminal {
                 }
             }
         }
+        self.await_status_answers_before_release();
         // Hand raw/alternate restoration back to the shared owner if one retry failed.
         let mouse_release = self.set_mouse_mode_lease_with_confirmation(false, false);
         let exit_footer = self.write_split_footer_exit(&cancel);
