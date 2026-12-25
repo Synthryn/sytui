@@ -70,7 +70,6 @@ fn reopening_an_unchanged_overlay_only_places_it() {
     assert_eq!(bridge.residency_count(), 2);
     let (bridge, reopened) = show(&bridge, &[1, 2]);
     assert_eq!(uploads(&reopened), 0);
-    eprintln!("BYTES opened={} reopened={}", opened.len(), reopened.len());
     assert!(reopened.len() * 100 < opened.len(), "{} of {}", reopened.len(), opened.len());
     assert_eq!(bridge.residency_count(), 2);
 }
