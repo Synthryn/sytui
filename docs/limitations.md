@@ -301,19 +301,13 @@ an authored `cellFallback` are text only and carry no margin labels.
 - Cell route (HARD): cells have one glyph size, so no size from `text-xs` to `text-9xl`
   changes layout or drawing. Every character is one column and every line one row; a heading
   with `text-3xl` is the same box as one without.
-- Kitty route: `text-xs`, `text-sm` and `text-base` stay in one row; their glyphs are 0.75,
-  0.875 and 1 cell heights, taken from the terminal's own cell size (`px / 16`). One row cannot
-  hold a glyph visibly taller than base with its descenders unclipped, because a face's ink
-  already fills the cell. So above base the size takes whole rows: `text-lg` (18px) and
-  `text-xl` (20px) reserve 2 rows, like `text-2xl`, and draw glyphs 1.25 and 1.5 cell heights
-  tall (`1 + (px - 16) / 8`), centred in them, in the sans face at the shaped width. Every step
-  from xs to 2xl therefore draws a distinct glyph height at every cell size, with all of its ink
-  inside the box layout reserved. Sans text at every size is shaped and drawn as described
-  under Typeface; `font-mono` text of every size is the cell's monospace text on the column
-  grid.
-- `text-2xl` and larger take whole rows: 2xl 2 rows, 3xl 3 ... 9xl 9 rows (the 24, 30, 36, 48,
-  60, 72, 96 and 128 px steps), in the sans face, at the shaped width. Glyphs of 2xl fill their rows; lg and xl
-  leave the rest of their rows empty.
+- Kitty route: glyphs are `px / 16` rows tall at every size, the ratios a browser draws, and a
+  row is taken as at most 2.2 times the cell width so a tall cell does not stretch the letters.
+  The box takes whole rows, `ceil(px / 16)`: xs, sm and base one row; `text-lg` to `text-2xl`
+  two; `text-3xl` two, 4xl and 5xl three, 6xl four, 7xl five, 8xl six and 9xl eight. Sans text is
+  shaped and drawn as described under Typeface, with Inter's optical size set from the CSS size;
+  `font-mono` text of every size is the cell's monospace text on the column grid.
+- A size, numeric weight, font family or alignment class on a box reaches the text inside it.
 - `Heading` levels 1 to 6 carry `text-3xl` to `text-sm`.
 - Hit testing, selection and carets follow the layout box, which contains the glyphs, and for
   sans text the cells its shaped glyphs cover (see Typeface).

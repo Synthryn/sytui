@@ -7,8 +7,8 @@ mod model;
 mod validation;
 
 pub(crate) use input::{
-    PROPERTY_OFFSET_ROW, display_size, glyph_scale, paint_policy, proportional_request, text_cells,
-    text_policy,
+    PROPERTY_OFFSET_ROW, display_size, glyph_scale, line_glyph, paint_policy, proportional_request,
+    text_cells, text_policy,
 };
 pub(crate) use model::{
     LayoutMapper, LayoutMappingError, LayoutMappingErrorKind, SYNTHETIC_LAYOUT_ROOT_ID,

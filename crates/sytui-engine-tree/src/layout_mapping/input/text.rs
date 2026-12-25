@@ -207,34 +207,60 @@ pub(crate) fn proportional_request(node: &RetainedNode) -> Option<crate::FontReq
 
 /// Display size of a node's text in whole cell multiples: layout reserves that
 /// many rows and columns per text cell, and a raster surface draws it that tall.
-pub(crate) fn display_size(styles: &BTreeMap<String, PropertyValue>) -> u32 {
-    match styles.get("fontSize") {
-        Some(PropertyValue::Integer(size)) => u32::try_from((*size).clamp(1, 9)).unwrap_or(1),
-        _ => 1,
+pub(crate) fn display_size(node: &RetainedNode) -> u32 {
+    size_rows(node.resolved_type.size)
+}
+
+/// Whole rows of a size of `(rows, CSS pixels)`: a row holds 16 CSS pixels.
+fn size_rows(size: Option<(i64, Option<i64>)>) -> u32 {
+    let rows = match size {
+        Some((_, Some(px))) => (px.clamp(1, 512) + 15) / 16,
+        Some((rows, None)) => rows.clamp(1, 9),
+        None => 1,
+    };
+    u32::try_from(rows).unwrap_or(1)
+}
+
+/// Rows of a size a style map authors; the tree's nodes read their resolved size instead.
+pub(super) fn authored_size(styles: &BTreeMap<String, PropertyValue>) -> u32 {
+    let integer = |key: &str| match styles.get(key) {
+        Some(PropertyValue::Integer(value)) => Some(*value),
+        _ => None,
+    };
+    match (integer("fontSize"), integer("fontPx")) {
+        (None, None) => 1,
+        (rows, px) => size_rows(Some((rows.unwrap_or(1), px))),
     }
 }
 
 /// CSS pixels of base text (`text-base`, and text with no size), drawn at the cell's own size.
 const BASE_FONT_PX: f32 = 16.0;
-/// CSS pixels of glyph growth that add one cell height above base: `text-lg` (18px) is 1.25,
-/// `text-xl` (20px) 1.5 and `text-2xl` (24px) 2, the same line as the whole-row steps.
-const GLYPH_PX_PER_CELL: f32 = 8.0;
+/// Height of the glyphs a node's text draws, in rows, on the pixel route: `px / 16`, as on the
+/// web. The `display_size` rows layout reserved hold the line box.
+pub(crate) fn glyph_scale(node: &RetainedNode) -> f32 {
+    scale_of(node.resolved_type.size)
+}
 
-/// Height of the glyphs a node's text draws, in cell heights, on the pixel route. `text-xs` to
-/// `text-sm` are below one row; above base the glyph grows by a cell height per 8px, inside the
-/// `display_size` rows and columns layout reserved for it (a face's ink fills a row, so no size
-/// above base is distinct and unclipped within one). `text-2xl` and up fill their whole rows.
-pub(crate) fn glyph_scale(styles: &BTreeMap<String, PropertyValue>) -> f32 {
-    match styles.get("fontPx") {
-        Some(PropertyValue::Integer(px)) => {
-            let px = f32::from(u8::try_from((*px).clamp(1, 23)).unwrap_or(1));
-            if px <= BASE_FONT_PX {
-                px / BASE_FONT_PX
-            } else {
-                1.0 + (px - BASE_FONT_PX) / GLYPH_PX_PER_CELL
-            }
+/// Widest a row is taken to be against its cell's width: a taller cell carries extra line height,
+/// which text does not grow into.
+const MAX_ROW_ASPECT: f32 = 2.2;
+
+/// The glyph height, in cell heights, proportional text of `node` is shaped at in cells of `cell`
+/// device pixels.
+pub(crate) fn line_glyph(node: &RetainedNode, cell: crate::PixelDimensions) -> f32 {
+    #[expect(clippy::cast_precision_loss, reason = "cell sizes are small")]
+    let (width, height) = (cell.width() as f32, cell.height() as f32);
+    let share =
+        if width > 0.0 && height > 0.0 { (MAX_ROW_ASPECT * width / height).min(1.0) } else { 1.0 };
+    glyph_scale(node) * share
+}
+
+fn scale_of(size: Option<(i64, Option<i64>)>) -> f32 {
+    match size {
+        Some((_, Some(px))) => {
+            f32::from(u16::try_from(px.clamp(1, 512)).unwrap_or(1)) / BASE_FONT_PX
         }
-        _ => f32::from(u8::try_from(display_size(styles)).unwrap_or(1)),
+        size => f32::from(u8::try_from(size_rows(size)).unwrap_or(1)),
     }
 }
 
@@ -301,24 +327,17 @@ mod tests {
     use super::*;
 
     fn scale(size: i64, px: Option<i64>) -> f32 {
-        let mut styles = BTreeMap::from([("fontSize".to_owned(), PropertyValue::Integer(size))]);
-        styles.extend(px.map(|px| ("fontPx".to_owned(), PropertyValue::Integer(px))));
-        glyph_scale(&styles)
+        scale_of(Some((size, px)))
     }
 
     #[test]
-    fn glyph_scale_strictly_increases_from_xs_to_2xl_and_base_is_the_cell_size() {
-        let scales = [
-            scale(1, Some(12)),
-            scale(1, Some(14)),
-            scale(1, None),
-            scale(2, Some(18)),
-            scale(2, Some(20)),
-            scale(2, None),
-        ];
-        assert!(scales.windows(2).all(|pair| pair[0] < pair[1]), "{scales:?}");
-        assert!((scales[2] - 1.0).abs() < f32::EPSILON);
-        // Every size above base keeps its glyph inside the rows layout reserved for it.
-        assert!(scales[3..].iter().all(|glyph| *glyph <= 2.0), "{scales:?}");
+    fn a_size_is_drawn_at_its_css_pixels_over_a_16px_row() {
+        for (px, rows) in [(12, 1), (14, 1), (18, 2), (24, 2), (30, 2), (48, 3), (72, 5)] {
+            assert!(
+                (scale(1, Some(px)) - f32::from(u8::try_from(px).unwrap()) / 16.0).abs() < 1e-6
+            );
+            assert_eq!(size_rows(Some((1, Some(px)))), rows, "{px}px");
+        }
+        assert!((scale(1, None) - 1.0).abs() < f32::EPSILON);
     }
 }

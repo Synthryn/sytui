@@ -13,7 +13,9 @@ use tiny_skia::Mask;
 
 use crate::RasterCanvas;
 use crate::frame_pipeline::{CellSidecar, TextFrameCache, build_cell_sidecar, text_frame_for_node};
-use crate::layout_mapping::{display_size, glyph_scale, paint_policy, proportional_request};
+use crate::layout_mapping::{
+    display_size, glyph_scale, line_glyph, paint_policy, proportional_request,
+};
 use crate::retained_render::transform::inherited_scale;
 use crate::{
     AnsiColor, AnsiStyle, AnsiStyleTable, EngineError, EngineState, FontFamily, FontRequest,
@@ -137,7 +139,7 @@ fn text_paint(state: &EngineState, node: &crate::node::RetainedNode) -> TextPain
     } else {
         (foreground, None)
     };
-    let size = display_size(&node.styles);
+    let size = display_size(node);
     let request = font_request(node, &style);
     TextPaint {
         color,
@@ -197,15 +199,13 @@ fn is_terminal_graphic(character: char) -> bool {
 /// sans on the pixel route (the default `font-sans`), or a cell's monospace where cells draw
 /// the text.
 pub(crate) fn font_request(node: &crate::node::RetainedNode, style: &AnsiStyle) -> FontRequest {
-    let weight = match node.styles.get("fontWeight") {
-        Some(PropertyValue::Integer(weight)) => {
-            u16::try_from((*weight).clamp(100, 900)).unwrap_or(400)
-        }
+    let weight = match node.resolved_type.weight {
+        Some(weight) => u16::try_from(weight.clamp(100, 900)).unwrap_or(400),
         _ if style.bold => 700,
         _ => 400,
     };
-    let family = match node.styles.get("fontFamily") {
-        Some(PropertyValue::Text(name)) => match name.as_str() {
+    let family = match &node.resolved_type.family {
+        Some(name) => match name.as_str() {
             "sans" => FontFamily::Sans,
             "mono" | "monospace" => FontFamily::Mono,
             other => FontFamily::Named(other.to_owned()),
@@ -213,7 +213,7 @@ pub(crate) fn font_request(node: &crate::node::RetainedNode, style: &AnsiStyle) 
         // A display size has left the grid and reads as a heading; text whose colors pixels
         // draw exactly is sans like a web page. Text a terminal resolves keeps the cell's
         // monospace columns.
-        _ if display_size(&node.styles) > 1 || sans_by_default(node, style) => FontFamily::Sans,
+        _ if display_size(node) > 1 || sans_by_default(node, style) => FontFamily::Sans,
         _ => FontFamily::Mono,
     };
     FontRequest { family, weight, italic: style.italic }
@@ -224,20 +224,14 @@ pub(crate) fn font_request(node: &crate::node::RetainedNode, style: &AnsiStyle) 
 /// a one-row size other than base, or a weight other than the regular and bold cells already
 /// show.
 pub(super) fn has_display_typography(node: &crate::node::RetainedNode) -> bool {
-    let weight = matches!(
-        node.styles.get("fontWeight"),
-        Some(PropertyValue::Integer(weight)) if !matches!(*weight, 400 | 700)
-    );
-    let family = matches!(
-        node.styles.get("fontFamily"),
-        Some(PropertyValue::Text(name)) if !matches!(name.as_str(), "sans" | "mono" | "monospace")
-    );
+    let weight = node.resolved_type.weight.is_some_and(|weight| !matches!(weight, 400 | 700));
+    let family = node
+        .resolved_type
+        .family
+        .as_deref()
+        .is_some_and(|name| !matches!(name, "sans" | "mono" | "monospace"));
     let shadow = matches!(node.styles.get("textShadow"), Some(PropertyValue::Shadow(Some(_))));
-    weight
-        || family
-        || shadow
-        || display_size(&node.styles) > 1
-        || !is_unit_scale(glyph_scale(&node.styles))
+    weight || family || shadow || display_size(node) > 1 || !is_unit_scale(glyph_scale(node))
 }
 
 /// Whether terminal cells could not show this text exactly, so a surface that
@@ -403,7 +397,7 @@ impl<'a> TextRaster<'a> {
             format!(
                 "{:?}{:?}{:?}{:?}{:?}{:?}{:?}",
                 text_paint(self.state, node),
-                glyph_scale(&node.styles),
+                glyph_scale(node),
                 align_share(node),
                 paint_policy(node),
                 self.cell,
@@ -472,12 +466,12 @@ impl<'a> TextRaster<'a> {
             |value: i64| i64::saturating_from((f32::saturating_from(value) * scale_y).round());
         let ink_scale = device_scale * (scale_x * scale_y).sqrt();
         let box_height = across_y(box_height);
-        let glyph = glyph_scale(&node.styles);
+        let glyph = glyph_scale(node);
         // The glyph's height as a fraction of the cells layout reserved for it: below one for
         // `text-xs`, `text-sm` and the sizes whose glyph is smaller than their whole rows.
         let ratio = glyph / f32::from(u8::try_from(paint.size).unwrap_or(1));
         let nominal = LOGICAL_CELL_HEIGHT * glyph;
-        let style = LineStyle::new(paint.request.clone(), glyph);
+        let style = LineStyle::new(paint.request.clone(), line_glyph(node, self.cell));
         let mut fonts = self.proportional.fonts.borrow_mut();
         let mono_size = mono_font_size(
             &mut fonts,
@@ -697,12 +691,9 @@ fn aligned_inset(
 /// The share of its slack a line sits in from the box's start: half for `text-center`, all of
 /// it for `text-end`; `None` for start-aligned text, which keeps the cell grid.
 fn align_share(node: &crate::node::RetainedNode) -> Option<f32> {
-    match node.styles.get("text-align").or_else(|| node.styles.get("textAlign")) {
-        Some(PropertyValue::Text(align)) => match align.as_str() {
-            "center" => Some(0.5),
-            "end" => Some(1.0),
-            _ => None,
-        },
+    match node.resolved_type.align.as_deref() {
+        Some("center") => Some(0.5),
+        Some("end") => Some(1.0),
         _ => None,
     }
 }

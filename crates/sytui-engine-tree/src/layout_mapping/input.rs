@@ -348,7 +348,7 @@ impl LayoutMapper {
                             ..retained.resolved_flow
                         },
                     },
-                    size: self.text_size(retained, authored.as_ref().map(|authored| authored.size)),
+                    size: self.text_size(retained),
                     measure: self.text_measure(retained),
                 })
         } else {

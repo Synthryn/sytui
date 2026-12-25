@@ -189,6 +189,17 @@ impl<'a> NodeSnapshotRef<'a> {
     }
 }
 
+/// The type styles a node's text is drawn with: its own, else its parent's, as CSS inherits
+/// `font-size`, `font-weight`, `font-family` and `text-align`.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(crate) struct ResolvedType {
+    /// `fontSize` (rows) and `fontPx` (CSS pixels), always from the same node.
+    pub(crate) size: Option<(i64, Option<i64>)>,
+    pub(crate) weight: Option<i64>,
+    pub(crate) family: Option<String>,
+    pub(crate) align: Option<String>,
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct RetainedNode {
     pub(crate) handle: HostHandle,
@@ -230,6 +241,9 @@ pub(crate) struct RetainedNode {
     /// Whether the node draws with the `ascii` glyph profile: its own `glyphProfile`, else its
     /// parent's. Maintained with `resolved_foreground`.
     pub(crate) resolved_ascii: bool,
+    /// Font size, weight, family and alignment after inheritance. Maintained with
+    /// `resolved_foreground`.
+    pub(crate) resolved_type: ResolvedType,
     pub(crate) dirty: DirtyState,
 }
 
@@ -256,6 +270,7 @@ impl RetainedNode {
             resolved_text_scale: false,
             resolved_flow: crate::LayoutTextPolicy::default(),
             resolved_ascii: false,
+            resolved_type: ResolvedType::default(),
             dirty: DirtyState::default(),
         }
     }

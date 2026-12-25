@@ -463,8 +463,7 @@ fn on_the_cell_route_a_display_size_still_reserves_a_column_per_character() {
     assert_eq!(card_cells(&mut engine), (4, 1));
 }
 
-/// The Tailwind sizes as `(class, fontSize cells, fontPx)`; `fontPx` is retained only for
-/// sizes below `text-2xl` other than base.
+/// The Tailwind sizes as `(class, fontSize cells, fontPx)`.
 const SIZES: [(&str, i64, Option<i64>); 6] = [
     ("text-xs", 1, Some(12)),
     ("text-sm", 1, Some(14)),

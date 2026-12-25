@@ -15,7 +15,7 @@ use sytui_protocol::{NodeId, PropertyValue};
 
 use super::{FramePipelineError, FramePipelineOptions, text_for_node};
 use crate::SourceMapRange;
-use crate::layout_mapping::{display_size, glyph_scale, proportional_request};
+use crate::layout_mapping::{display_size, line_glyph, proportional_request};
 use crate::retained_render::{LineStyle, ProportionalText};
 use crate::{
     EngineError, EngineState, LayoutRect, LayoutResult, NodeKind, TextAlign, TextFrame,
@@ -227,7 +227,7 @@ pub(crate) fn text_frame_for_node(
     {
         let shape = ProportionalShape {
             proportional,
-            style: LineStyle::new(request, glyph_scale(&node.styles)),
+            style: LineStyle::new(request, line_glyph(node, proportional.cell())),
         };
         return shape
             .frame(node, text, (width, height), placement.text_lead, profile, None)
@@ -315,7 +315,8 @@ impl ProportionalShape<'_> {
         let shown = painted.as_deref().unwrap_or(text);
         let run = text_run_for_node(node, shown)?;
         let buffer = TextRunBuffer::new(&[run], profile)?;
-        let alignment = text_alignment(node)?;
+        // Layout has seated a run of a longer line, so an inherited alignment does not move it again.
+        let alignment = if lead.is_some() { TextAlign::Start } else { text_alignment(node)? };
         let options = if row_limit.is_some() {
             TextLayoutOptions::default()
         } else {
@@ -347,7 +348,7 @@ impl ProportionalShape<'_> {
         if self.proportional.is_one_per_cell() {
             return Ok(unit);
         }
-        let rows_per_line = usize::try_from(display_size(&node.styles)).unwrap_or(1);
+        let rows_per_line = usize::try_from(display_size(node)).unwrap_or(1);
         let lead = lead.map(|lead| f32::saturating_from(lead) / 64.0);
         Ok(unit.proportional(width, rows_per_line, alignment, lead, &mut |row, offsets| {
             self.proportional.boundary_cells(row, offsets, &self.style)
@@ -406,7 +407,7 @@ fn overlay_text_frame(
     let shape = proportional.and_then(|proportional| {
         proportional_request(node).map(|request| ProportionalShape {
             proportional,
-            style: LineStyle::new(request, glyph_scale(&node.styles)),
+            style: LineStyle::new(request, line_glyph(node, proportional.cell())),
         })
     });
     let plan_key = overlay_paint_key(node, placement, profile)?;
@@ -661,6 +662,14 @@ pub(super) fn empty_surface_frame(
 }
 
 fn text_alignment(node: &crate::node::RetainedNode) -> Result<TextAlign, FramePipelineError> {
+    if let Some(align) = &node.resolved_type.align {
+        match align.as_str() {
+            "center" => return Ok(TextAlign::Center),
+            "end" => return Ok(TextAlign::End),
+            "start" => return Ok(TextAlign::Start),
+            _ => {}
+        }
+    }
     match node.styles.get("text-align").or_else(|| node.styles.get("textAlign")) {
         None => Ok(TextAlign::Start),
         Some(PropertyValue::Text(value)) => match value.as_str() {
