@@ -288,6 +288,8 @@ an authored `cellFallback` are text only and carry no margin labels.
   the caret (the terminal's cursor, which sits on cells) follow those units: a caret at a
   glyph boundary sits on the cell that boundary rounds to. A press inside a unit resolves to
   the unit's head.
+- The caret keeps to whole rows. On the Kitty route the text of an input with an even number of
+  rows is centred between two of them, so the caret stands half a row above the text.
 - Underline and strike-through of sans text are drawn as rules in the text colour.
 - Changing a sans string changes its surface's pixels, not its size when the cells it covers stay
   the same. On a terminal that proves at startup it replaces part of an uploaded image (Kitty
