@@ -435,8 +435,15 @@ fn validate_terminal_control_generation(
     }
     guard.ensure_worker_available()?;
     guard.ensure_output_synchronized()?;
-    if generation.session() != guard.input_parser.session_generation()
-        || generation.route() != guard.input_parser.route_generation()
+    // Suspend, resume and replay act on whatever modes the terminal holds when they run, so a
+    // resize that moved the generation while they waited does not make them wrong.
+    let bound_to_generation = !matches!(
+        command,
+        NativeTerminalControl::Suspend { .. } | NativeTerminalControl::ReplayModes { .. }
+    );
+    if bound_to_generation
+        && (generation.session() != guard.input_parser.session_generation()
+            || generation.route() != guard.input_parser.route_generation())
     {
         return Err(BindingError::stale_generation("native terminal control generation is stale"));
     }

@@ -1,4 +1,5 @@
 use super::*;
+use crate::{BindingResult, NativeTerminalControlCompletion};
 
 #[test]
 fn sequence_write_refuses_a_headless_terminal() {
@@ -246,6 +247,32 @@ fn mouse_mode_command_rechecks_generation_when_worker_reaches_it() {
 
     let error = completion.wait_handle().expect_err("queued generation became stale");
     assert_eq!(error.code(), "SYTUI_NAPI_STALE_GENERATION");
+}
+
+#[test]
+fn a_resize_does_not_refuse_a_waiting_suspend_resume_or_mode_replay() {
+    type Queue = fn(&NativeSession) -> BindingResult<NativeTerminalControlCompletion>;
+    let controls: [(&str, Queue); 3] = [
+        ("suspend", |session| session.suspend_terminal_handle(true)),
+        ("resume", |session| session.suspend_terminal_handle(false)),
+        ("replay", NativeSession::replay_terminal_modes_handle),
+    ];
+    for (name, queue) in controls {
+        let hook = RenderDelayHook::new();
+        let session = NativeSession::with_event_limit_and_render_hook(4, Arc::clone(&hook));
+        session.commit_with_context_handle(&root_batch(1), context(1)).expect("commit accepted");
+        hook.entered.wait();
+
+        mark_test_terminal_physical(&session);
+        let completion = queue(&session).expect("control queued");
+        session.resize_handle(40, 10).expect("new terminal generation queued");
+        hook.release.wait();
+
+        // The test backend may refuse the write itself; only the generation must not matter.
+        if let Err(error) = completion.wait_handle() {
+            assert_ne!(error.code(), "SYTUI_NAPI_STALE_GENERATION", "{name}");
+        }
+    }
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
