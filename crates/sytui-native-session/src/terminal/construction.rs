@@ -226,6 +226,7 @@ impl NativeTerminal {
             sync_proof: None,
             probe_due_ms: None,
             unanswered_da1_probes: VecDeque::new(),
+            da1_requests_before_resize: 0,
             kitty_probe: None,
             kitty_static_probe: None,
             static_probe_retries: 0,
@@ -237,6 +238,7 @@ impl NativeTerminal {
             split_footer_repaint: false,
             split_footer_background: Vec::new(),
             graphics_reupload_generation: 0,
+            graphics_loss: super::loss::GraphicsLoss::default(),
             pending_frame: std::cell::Cell::new(PendingFrame::Unclaimed),
             pending_hid_fallbacks: std::cell::Cell::new(false),
             graphics_evidence_closed: false,
@@ -248,6 +250,8 @@ impl NativeTerminal {
             fail_mouse_mode_release_once: false,
             #[cfg(test)]
             test_probe_session: false,
+            #[cfg(test)]
+            test_window_report: None,
             #[cfg(test)]
             test_input_waiting: false,
         }
@@ -332,6 +336,7 @@ impl NativeTerminal {
             native_route_generation: generation.route().to_owned(),
             resize_generation: self.resize_generation.to_string(),
             graphics_reupload_generation: self.graphics_reupload_generation.to_string(),
+            graphics_loss_reason: self.graphics_loss_field(),
             render_backend: String::from(if self.renders_kitty_graphics() {
                 "kitty"
             } else {
@@ -392,11 +397,11 @@ fn open_session(
     let mut session = opened.map_err(|error| {
         BindingError::internal(format!("native physical terminal failed to open: {error}"))
     })?;
-    // A slow terminal delays setup writes; zero progress for the window ends them.
-    session.set_control_retry_deadline_ms(crate::config::write_retry_deadline_ms());
+    // A slow or stopped terminal delays setup writes like frames.
+    session.set_control_retry_deadline_ms(crate::config::frame_write_deadline_ms());
     session.set_control_cancel(Arc::clone(cancel));
     // A normal exit restores a slow terminal however long it takes to drain; a terminal that
     // stopped draining is reported by the write that found it so, and restores briefly.
-    session.set_cleanup_patient(true);
+    session.set_cleanup_retry_deadline_ms(crate::config::write_retry_deadline_ms());
     Ok(session)
 }

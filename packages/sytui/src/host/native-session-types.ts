@@ -138,6 +138,7 @@ export interface NativeSessionValue extends Readonly<Record<string, unknown>> {
   readonly clearScrollback?: (...args: readonly unknown[]) => unknown;
   readonly suspendTerminal?: (...args: readonly unknown[]) => unknown;
   readonly resumeTerminal?: (...args: readonly unknown[]) => unknown;
+  readonly replayTerminalModes?: (...args: readonly unknown[]) => unknown;
   readonly mouseModeRestoreStatus?: (...args: readonly unknown[]) => unknown;
   readonly enableCompletionReceipts?: (...args: readonly unknown[]) => unknown;
   readonly completionReceipt?: (...args: readonly unknown[]) => unknown;
@@ -196,6 +197,7 @@ export type NativeOptionalSessionMethods = Pick<
   | "clearScrollback"
   | "suspendTerminal"
   | "resumeTerminal"
+  | "replayTerminalModes"
   | "mouseModeRestoreStatus"
   | "lastFrameWarnings"
   | "enableCompletionReceipts"

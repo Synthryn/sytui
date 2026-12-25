@@ -1,0 +1,70 @@
+import type { InputInteractionReceipt } from "./host/index.ts";
+import { startEngineTimer, type Timer } from "./runtime/timers.ts";
+
+/** A full repaint sends every image again, so requests closer together than this share one. */
+export const SCREEN_REPAINT_INTERVAL_MS = 250;
+
+/** Runs the first request at once and folds those that follow within the interval into one more. */
+export class ScreenRepaint {
+  readonly #run: () => Promise<void>;
+  readonly #onError: (error: unknown) => void;
+  #cooldown: Timer | null = null;
+  #running = false;
+  #requested = false;
+  #closed = false;
+
+  constructor(run: () => Promise<void>, onError: (error: unknown) => void) {
+    this.#run = run;
+    this.#onError = onError;
+  }
+
+  request(): void {
+    if (this.#closed) return;
+    this.#requested = true;
+    if (this.#running || this.#cooldown !== null) return;
+    void this.#repaint();
+  }
+
+  close(): void {
+    this.#closed = true;
+    this.#cooldown?.cancel();
+    this.#cooldown = null;
+  }
+
+  async #repaint(): Promise<void> {
+    this.#requested = false;
+    this.#running = true;
+    try {
+      await this.#run();
+    } catch (error: unknown) {
+      if (!this.#closed) this.#onError(error);
+    }
+    this.#running = false;
+    if (this.#closed) return;
+    this.#cooldown = startEngineTimer(
+      () => {
+        this.#cooldown = null;
+        if (this.#requested) void this.#repaint();
+      },
+      SCREEN_REPAINT_INTERVAL_MS,
+      { unref: true },
+    );
+  }
+}
+
+/** Ctrl+L asks for a repaint, as in a shell, unless a handler took the key. */
+export function hasUnclaimedRepaintKey(
+  receipts: readonly InputInteractionReceipt[] | undefined,
+): boolean {
+  return (
+    receipts?.some(
+      ({ event, handled }) =>
+        !handled &&
+        event.type === "key" &&
+        event.eventType !== "release" &&
+        event.key.toLowerCase() === "l" &&
+        event.modifiers.length === 1 &&
+        event.modifiers[0] === "ctrl",
+    ) ?? false
+  );
+}

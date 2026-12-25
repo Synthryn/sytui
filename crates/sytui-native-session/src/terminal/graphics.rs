@@ -183,7 +183,10 @@ impl NativeTerminal {
     /// Measured cell size from the XTWINOPS geometry probe, independent of Kitty
     /// admission; `None` until a valid observation exists for this route.
     pub(crate) fn observed_cell_pixels(&self) -> Option<sytui_engine::PixelDimensions> {
-        let cell = self.geometry_probe.as_ref()?.cell_dimensions()?;
+        let cell = match self.geometry_probe.as_ref() {
+            Some(probe) => probe.cell_dimensions()?,
+            None => self.trusted_graphics_evidence()?.geometry.observed.cell_dimensions?,
+        };
         sytui_engine::PixelDimensions::try_new(cell.width, cell.height).ok()
     }
 
@@ -370,7 +373,7 @@ impl NativeTerminal {
     }
 
     /// Trust Kitty graphics and the cell geometry for the current generation.
-    fn install_graphics_evidence(
+    pub(super) fn install_graphics_evidence(
         &mut self,
         cell: sytui_terminal::CellDimensions,
         source: sytui_terminal::CapabilityEvidenceSource,

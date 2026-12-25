@@ -1,3 +1,4 @@
+import { signalOnTmuxAttach } from "./terminal-services/tmux-attach.ts";
 import { takeRootProjectionDelivery } from "./native-facade-publication.ts";
 import { takeSelectionPaintEvidence } from "./selection-paint-evidence.ts";
 import type {
@@ -64,6 +65,7 @@ export class NativeFacadeCapabilities<State> {
       runtime.sessionOwnership === "app" ? session : null,
     );
     runtime.session = session;
+    if (runtime.nativeOutputOwnership === "native") runtime.stopAttachSignal = signalOnTmuxAttach();
   }
 
   hasSessionLease(): boolean {

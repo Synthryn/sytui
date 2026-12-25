@@ -4,11 +4,13 @@
 //! mode, alternate screen or capability probing.
 
 mod backend;
+mod carry;
 mod commit;
 mod construction;
 mod cursor;
 mod graphics;
 mod io;
+mod loss;
 mod output;
 mod restoration;
 mod runtime;
@@ -309,9 +311,12 @@ pub(super) struct NativeTerminal {
     sync_late: Option<sytui_terminal::SynchronizedOutputProbe>,
     sync_proof: Option<sytui_terminal::ProbeGeneration>,
     probe_due_ms: Option<u64>,
-    /// Probes whose query was followed by a DA1, oldest first: terminals answer in order,
-    /// so a DA1 reply for one of these proves its probe will get no answer.
-    unanswered_da1_probes: VecDeque<sytui_terminal::ProbeToken>,
+    /// One entry for each DA1 request written, oldest first. Terminals answer in order, so a DA1
+    /// reply for a probe proves that it will get no answer. `None` stands for a graphics query, whose
+    /// own DA1 is judged by the Kitty probe itself.
+    unanswered_da1_probes: VecDeque<Option<sytui_terminal::ProbeToken>>,
+    /// How many of those requests, from the oldest on, were written before the last resize.
+    da1_requests_before_resize: usize,
     kitty_probe: Option<KittyGraphicsProbe>,
     kitty_static_probe: Option<sytui_terminal::KittyStaticProbe>,
     /// Quiet static proofs already started over in this resize generation.
@@ -328,6 +333,7 @@ pub(super) struct NativeTerminal {
     /// Background SGR of the last complete footer frame's first cell; empty for the default.
     split_footer_background: Vec<u8>,
     graphics_reupload_generation: u64,
+    graphics_loss: loss::GraphicsLoss,
     /// The window in which the first frame may leave its cell fallbacks blank.
     pending_frame: std::cell::Cell<PendingFrame>,
     /// A frame of the window did leave fallbacks blank, so the host owes a repaint.
@@ -342,6 +348,9 @@ pub(super) struct NativeTerminal {
     /// Lets the injected route run the startup probe chain.
     #[cfg(test)]
     test_probe_session: bool,
+    /// Stands in for the size report of an injected terminal.
+    #[cfg(test)]
+    test_window_report: Option<carry::WindowReport>,
     /// Stands in for bytes waiting on the terminal of an injected route.
     #[cfg(test)]
     test_input_waiting: bool,

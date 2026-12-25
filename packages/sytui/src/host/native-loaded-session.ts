@@ -275,6 +275,14 @@ function installNativeLoadedSplitFooterMethods(
       },
     });
   }
+  if (handle.replayTerminalModes !== undefined) {
+    defineProperty(target, "replayTerminalModes", {
+      value: function (this: unknown) {
+        receiverGuard(this);
+        return handle.replayTerminalModes?.();
+      },
+    });
+  }
 }
 
 function installNativeLoadedMouseModeLeaseMethod(

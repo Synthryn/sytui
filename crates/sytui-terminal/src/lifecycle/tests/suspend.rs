@@ -138,3 +138,26 @@ fn suspend_and_resume_failures_are_retryable_without_losing_probe_state() {
     assert_eq!(session.state(), LifecycleState::Active);
     session.close().expect("close succeeds");
 }
+
+#[test]
+fn a_mode_replay_repeats_only_the_modes_the_session_holds() {
+    let mut session =
+        TerminalSession::open(FakeTerminalIo::default(), FakeTerminalPlatform::default())
+            .expect("fake platform opens");
+    session.acquire_mouse_mode_lease().expect("mouse lease acquired");
+    let replay = session.mode_replay();
+    let holds = |mode: &[u8]| replay.windows(mode.len()).any(|bytes| bytes == mode);
+    assert!(holds(b"\x1b[?1003h"));
+    assert!(holds(b"\x1b[?1006h"));
+    assert!(holds(b"\x1b[?2004h"));
+    assert!(!holds(b"\x1b[?25l"), "a visible cursor stays visible");
+    // Pushing the keyboard flags again would leave them set after exit.
+    assert!(!holds(b"\x1b[>"));
+
+    session.set_cursor_visible(false).expect("hide cursor");
+    let replay = session.mode_replay();
+    assert!(replay.windows(6).any(|bytes| bytes == b"\x1b[?25l"));
+
+    session.suspend().expect("suspend succeeds");
+    assert!(session.mode_replay().is_empty(), "a suspended session sets nothing");
+}

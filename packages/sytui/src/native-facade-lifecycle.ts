@@ -1,3 +1,4 @@
+import { startEngineTimer } from "./runtime/timers.ts";
 import { NativeInputIdleError } from "./host/native-input-publication-private.ts";
 import { nativeClipboard } from "./terminal-services/clipboard.ts";
 import { detectEnvironment } from "./terminal-services/environment.ts";
@@ -52,6 +53,7 @@ export function attachNativeFacade<State>(
       return bridge.lastError ?? app.lastError;
     },
     suspend: () => app.suspend(),
+    repaint: () => app.repaint(),
     start: async () => {
       try {
         bridge.prepare();
@@ -168,6 +170,19 @@ function createRunStartBarrier(idle: () => boolean): {
   };
 }
 
+/** A title write queues behind the frame being written, which a stalled terminal never takes. */
+const TITLE_RESTORE_WAIT_MS = 500;
+
+async function settleWithin(work: Promise<void>, waitMs: number): Promise<void> {
+  const { promise: expired, resolve } = Promise.withResolvers<void>();
+  const timer = startEngineTimer(resolve, waitMs);
+  try {
+    await Promise.race([work, expired]);
+  } finally {
+    timer.cancel();
+  }
+}
+
 function createNativeFacadeDisposer<State>(
   bridge: NativeFacadeBridge<State>,
   app: SytuiApp<State>,
@@ -176,7 +191,7 @@ function createNativeFacadeDisposer<State>(
 ): () => Promise<void> {
   const disposeBridge = bridge.dispose.bind(bridge);
   return async (): Promise<void> => {
-    await restoreTitle();
+    await settleWithin(restoreTitle(), TITLE_RESTORE_WAIT_MS);
     try {
       await disposeBridge();
     } catch (cause: unknown) {

@@ -54,6 +54,10 @@ impl NativeTerminalControlTask {
         Self { completion: session.write_terminal_sequence_handle(sequence) }
     }
 
+    fn admit_mode_replay(session: &CoreNativeSession) -> Self {
+        Self { completion: session.replay_terminal_modes_handle() }
+    }
+
     fn admit_split_footer(session: &CoreNativeSession, operation: core::SplitFooterOp) -> Self {
         Self { completion: session.split_footer_handle(operation) }
     }
@@ -495,14 +499,15 @@ impl NativeSession {
     }
 
     /// Restores the terminal modes this session owns for job-control suspend and returns once
-    /// they are restored. It blocks: a SIGTSTP handler must finish before the process stops.
+    /// they are restored. It blocks: a SIGTSTP handler must finish before the process stops, so with
+    /// a terminal that takes no bytes it waits until the terminal reads again or closes.
     ///
     /// # Errors
     ///
     /// Fails when the terminal cannot be restored or the session cannot accept the command.
     #[napi(catch_unwind)]
     pub fn suspend_terminal(&self) -> napi::Result<()> {
-        self.inner.suspend_terminal_handle(true)?.wait_handle().map_err(Into::into)
+        self.inner.suspend_terminal_handle(true)?.wait_until_complete_handle().map_err(Into::into)
     }
 
     /// Takes the terminal modes back after job-control suspend and returns once they are held.
@@ -512,7 +517,14 @@ impl NativeSession {
     /// Fails when the terminal modes cannot be reacquired.
     #[napi(catch_unwind)]
     pub fn resume_terminal(&self) -> napi::Result<()> {
-        self.inner.suspend_terminal_handle(false)?.wait_handle().map_err(Into::into)
+        self.inner.suspend_terminal_handle(false)?.wait_until_complete_handle().map_err(Into::into)
+    }
+
+    /// Says every held terminal mode again and forgets what the screen shows; the promise resolves
+    /// once the bytes are written. The caller sends a complete frame next.
+    #[napi(catch_unwind)]
+    pub fn replay_terminal_modes<'env>(&self, env: &'env Env) -> napi::Result<Object<'env>> {
+        self.settle(env, NativeTerminalControlTask::admit_mode_replay(&self.inner))
     }
 
     /// Set the split-footer height; the promise resolves once the terminal bytes are written.

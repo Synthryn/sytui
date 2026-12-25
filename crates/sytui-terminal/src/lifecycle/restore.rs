@@ -26,6 +26,11 @@ const FOCUS_REPORTING_DISABLE: &[u8] = b"\x1b[?1004l";
 /// alternate keys (4), restored by popping the pushed stack frame (`CSI < u`).
 const ENHANCED_KEYBOARD_PUSH: &[u8] = b"\x1b[>7u";
 const ENHANCED_KEYBOARD_POP: &[u8] = b"\x1b[<u";
+/// Sets the pushed flags in place, so a replay never leaves a second frame to pop.
+const ENHANCED_KEYBOARD_SET: &[u8] = b"\x1b[=7;1u";
+/// The alternate screen as each platform enters it: only POSIX also owns alternate scroll.
+const ALTERNATE_SCREEN_REPLAY: &[u8] =
+    if cfg!(windows) { b"\x1b[?1049h" } else { b"\x1b[?1049h\x1b[?1007h" };
 
 impl<IO, PLATFORM> TerminalSession<IO, PLATFORM>
 where
@@ -151,6 +156,31 @@ where
                 Err(SessionError::Io(error.error))
             }
         }
+    }
+
+    /// The controls that put a terminal which lost its modes back into the ones this session holds.
+    ///
+    /// A multiplexer may attach a fresh terminal, or another program may reset this one, without
+    /// the session noticing. Repeating a mode the terminal still has changes nothing. Empty when
+    /// the session holds none.
+    #[must_use]
+    pub fn mode_replay(&self) -> Vec<u8> {
+        if self.state != LifecycleState::Active {
+            return Vec::new();
+        }
+        // The alternate screen comes first: terminals keep keyboard flags per screen.
+        [
+            (self.intent.alternate_screen, ALTERNATE_SCREEN_REPLAY),
+            (self.intent.cursor_hidden, &b"\x1b[?25l"[..]),
+            (self.mouse_tracking, &b"\x1b[?1003h"[..]),
+            (self.sgr_mouse, SGR_MOUSE_AND_PASTE_ENABLE),
+            (self.focus_reporting, FOCUS_REPORTING_ENABLE),
+            (self.enhanced_keyboard, ENHANCED_KEYBOARD_SET),
+        ]
+        .into_iter()
+        .filter(|(held, _)| *held)
+        .flat_map(|(_, bytes)| bytes.iter().copied())
+        .collect()
     }
 
     pub(super) fn set_mouse_modes(
@@ -598,27 +628,26 @@ where
     /// hidden cursor) waits while the terminal does not drain. Progress renews the wait; `0`
     /// makes a stalled write fail at once. The flag from [`Self::set_control_cancel`] ends the
     /// wait immediately.
-    /// Releasing and restoring wait only after [`Self::set_cleanup_patient`].
+    /// Releasing and restoring wait only after [`Self::set_cleanup_retry_deadline_ms`].
     pub fn set_control_retry_deadline_ms(&mut self, milliseconds: u64) {
         self.control_retry_deadline_ms = milliseconds;
     }
 
-    /// Makes release and restore controls wait like setup controls: every drained byte renews the
-    /// window of [`Self::set_control_retry_deadline_ms`], and [`Self::set_control_cancel`] does not
-    /// cut it short, so a slow terminal is still restored. The platform's mode controls get the
-    /// same window. Set the window first. A cleanup control with no progress for the whole window,
-    /// or [`Self::report_output_stalled`], returns later controls to the short bound so a run
-    /// whose terminal stopped draining still ends promptly.
-    pub fn set_cleanup_patient(&mut self, patient: bool) {
-        self.cleanup_patient = patient;
-        let window =
-            patient.then(|| std::time::Duration::from_millis(self.control_retry_deadline_ms));
+    /// Makes release and restore controls wait for a slow terminal too; `0` makes them fail at
+    /// once. While the session runs they wait like setup controls. Once the flag from
+    /// [`Self::set_control_cancel`] is raised they get this window instead, renewed by every
+    /// drained byte, so a slow terminal is still restored and a stopped one does not hold the
+    /// exit. The platform's mode controls get the same window. A cleanup control that runs out of
+    /// time, or [`Self::report_output_stalled`], returns later controls to the short bound.
+    pub fn set_cleanup_retry_deadline_ms(&mut self, milliseconds: u64) {
+        self.cleanup_retry_deadline_ms = milliseconds;
+        let window = (milliseconds > 0).then(|| std::time::Duration::from_millis(milliseconds));
         self.platform.set_control_write_window(window);
     }
 
     /// Records that the terminal stopped draining, so restoring it stays bounded.
     pub fn report_output_stalled(&mut self) {
-        self.set_cleanup_patient(false);
+        self.set_cleanup_retry_deadline_ms(0);
     }
 
     /// Shares the flag that ends a waiting setup control write; raised on disposal.
@@ -631,8 +660,9 @@ where
     }
 
     fn write_control_for(&mut self, bytes: &[u8], wait: bool) -> Result<(), ControlWriteError> {
-        let patient = !wait && self.cleanup_patient;
-        let wait_ms = if wait || patient { self.control_retry_deadline_ms } else { 0 };
+        let patient = !wait && self.cleanup_retry_deadline_ms > 0;
+        let mut wait_ms = if wait || patient { self.control_retry_deadline_ms } else { 0 };
+        let mut closing = false;
         let mut offset = 0;
         let mut deadline = retry_deadline(wait_ms);
         while offset < bytes.len() {
@@ -644,8 +674,13 @@ where
             if written == 0 {
                 // A stalled reader is not a failure: wait for it, bounded by the deadline and,
                 // unless this is cleanup, by disposal.
-                let cancelled =
-                    !patient && self.control_cancel.load(std::sync::atomic::Ordering::Acquire);
+                let disposing = self.control_cancel.load(std::sync::atomic::Ordering::Acquire);
+                if patient && disposing && !closing {
+                    closing = true;
+                    wait_ms = self.cleanup_retry_deadline_ms;
+                    deadline = retry_deadline(wait_ms);
+                }
+                let cancelled = disposing && !patient;
                 if !cancelled && wait_for_write_retry(&mut self.io, deadline) {
                     continue;
                 }

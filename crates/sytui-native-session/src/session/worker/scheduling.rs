@@ -205,12 +205,19 @@ fn wait_for_idle_work<'a>(
     }
     drop(next_guard);
     if reply_deadline == Some(wait) {
+        let rendered_kitty = runtime.terminal.renders_kitty_graphics();
         if let Err(error) = runtime.terminal.poll_runtime_kitty_replies_now() {
             publish_worker_outcome(state, signal, notifier, WorkerOutcome::Startup { error });
             return None;
         }
         refresh_native_graphics_evidence(state, runtime);
         settle_pending_frame_after_deadline(state, runtime);
+        if runtime.terminal.renders_kitty_graphics() != rendered_kitty {
+            // Nothing else is under way to wake the host, which has to repaint as cells.
+            publish_terminal_observation(state, runtime);
+            #[expect(clippy::let_underscore_must_use, reason = "the observation stays readable")]
+            let _ = notifier.dispatch_held();
+        }
     }
     if deferred_wait == Some(wait) {
         execute_deferred_uploads(state, signal, notifier, runtime, cancel);
@@ -302,9 +309,9 @@ const fn control_kind(command: &NativeTerminalControl) -> WorkerOperationKind {
     match command {
         NativeTerminalControl::MouseModeLease(_) => WorkerOperationKind::MouseModeLease,
         NativeTerminalControl::Suspend { .. } => WorkerOperationKind::Suspend,
-        NativeTerminalControl::SequenceWrite { .. } | NativeTerminalControl::SplitFooter { .. } => {
-            WorkerOperationKind::SequenceWrite
-        }
+        NativeTerminalControl::SequenceWrite { .. }
+        | NativeTerminalControl::SplitFooter { .. }
+        | NativeTerminalControl::ReplayModes { .. } => WorkerOperationKind::SequenceWrite,
     }
 }
 
@@ -333,7 +340,9 @@ fn execute_terminal_control(
     };
     let is_sequence = matches!(
         command,
-        NativeTerminalControl::SequenceWrite { .. } | NativeTerminalControl::SplitFooter { .. }
+        NativeTerminalControl::SequenceWrite { .. }
+            | NativeTerminalControl::SplitFooter { .. }
+            | NativeTerminalControl::ReplayModes { .. }
     );
     if is_sequence {
         drop(dispatch.take());
@@ -362,6 +371,7 @@ fn execute_terminal_control(
                 NativeTerminalControl::SequenceWrite { payload, .. } => {
                     runtime.terminal.write_control_sequence(payload, cancel)
                 }
+                NativeTerminalControl::ReplayModes { .. } => runtime.terminal.replay_modes(cancel),
                 NativeTerminalControl::SplitFooter { operation, .. } => match operation {
                     SplitFooterOp::SetRows(rows) => runtime.terminal.set_footer_rows(*rows, cancel),
                     SplitFooterOp::WriteAbove(rows) => runtime.terminal.write_above(rows, cancel),
@@ -425,8 +435,15 @@ fn validate_terminal_control_generation(
     }
     guard.ensure_worker_available()?;
     guard.ensure_output_synchronized()?;
-    if generation.session() != guard.input_parser.session_generation()
-        || generation.route() != guard.input_parser.route_generation()
+    // Suspend, resume and replay act on whatever modes the terminal holds when they run, so a
+    // resize that moved the generation while they waited does not make them wrong.
+    let bound_to_generation = !matches!(
+        command,
+        NativeTerminalControl::Suspend { .. } | NativeTerminalControl::ReplayModes { .. }
+    );
+    if bound_to_generation
+        && (generation.session() != guard.input_parser.session_generation()
+            || generation.route() != guard.input_parser.route_generation())
     {
         return Err(BindingError::stale_generation("native terminal control generation is stale"));
     }

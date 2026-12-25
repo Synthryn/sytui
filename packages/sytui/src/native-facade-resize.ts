@@ -7,6 +7,7 @@ import type {
 import type { NativeFacadeRuntime } from "./native-facade-construction.ts";
 import type { DirectInputHooks } from "./direct-events.ts";
 import { retryWhileNativeBackpressured } from "./host/native-backpressure.ts";
+import { holdResizeForFrame } from "./host/resize-hold.ts";
 
 export interface NativeFacadeResizeOptions {
   readonly committedViewport: { columns: number; rows: number };
@@ -36,6 +37,7 @@ export function createNativeFacadeResizeHandler(
   return async (columns, rows): Promise<NodeTerminalNativeInputResult | void> => {
     const request = (latest += 1);
     await Promise.resolve();
+    await holdResizeForFrame(options.interaction);
     if (options.disposed() && !options.disposing()) {
       throw new Error("native facade bridge is disposed");
     }

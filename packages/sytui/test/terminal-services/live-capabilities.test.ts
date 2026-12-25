@@ -22,6 +22,7 @@ function services(ledger: CapabilityLedger): AppServices {
     inline: new InlineBridge(),
     clearScrollback: () => Promise.reject(new Error("unused")),
     suspend: () => undefined,
+    repaint: () => undefined,
     clipboard: { ...UNAVAILABLE_CLIPBOARD, write: () => Promise.reject(new Error("unused")) },
     notify: () => Promise.reject(new Error("unused")),
     terminalTitle: () => Promise.reject(new Error("unused")),

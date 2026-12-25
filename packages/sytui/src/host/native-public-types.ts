@@ -71,6 +71,8 @@ export interface NativeTerminalObservation {
   readonly graphicsReuploadGeneration: string;
   /** Renderer the native session selected from its current terminal proof. */
   readonly renderBackend: NativeRenderBackend;
+  /** Why pixels stopped being drawn; `null` while they are, and before they ever were. */
+  readonly graphicsLossReason: string | null;
 }
 
 /** `kitty` paints rich surfaces as graphics; `cell` lowers them to terminal cells. */
@@ -490,6 +492,8 @@ export interface NativeSessionHandle {
   readonly suspendTerminal?: () => void;
   /** Takes the terminal modes back after `suspendTerminal`; blocks until they are held. */
   readonly resumeTerminal?: () => void;
+  /** Says every held terminal mode again and forgets the screen; the next frame must be complete. */
+  readonly replayTerminalModes?: () => Promise<void>;
   /** Reads native worker restoration evidence; disposal success is not restoration proof. */
   readonly mouseModeRestoreStatus?: () => NativeMouseModeRestoreStatus;
   /**

@@ -54,6 +54,7 @@ const terminalObservation = Object.freeze({
   resizeGeneration: "3",
   graphicsReuploadGeneration: "0",
   renderBackend: "kitty",
+  graphicsLossReason: null,
 });
 
 describe("native vector graphics evidence adapter", () => {
@@ -270,6 +271,7 @@ describe("native terminal observation adapter", () => {
       hostRoute: null,
       hostRouteGeneration: null,
       hostRouteEpoch: null,
+      graphicsLossReason: null,
     });
   });
 

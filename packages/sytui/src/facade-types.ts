@@ -643,6 +643,12 @@ export interface SytuiApp<State> {
    * true, and always on Windows.
    */
   suspend(): void;
+  /**
+   * Set the terminal's modes again and draw the whole screen, images included: for a screen another
+   * program wrote over, or a terminal that was attached again. Ctrl+L does this when no handler
+   * takes the key. Calls close together share one repaint.
+   */
+  repaint(): void;
 }
 
 export type SytuiRenderRoot = (

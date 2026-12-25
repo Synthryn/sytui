@@ -33,5 +33,5 @@ const screen = h(
 );
 
 const handle = await runPainted(screen);
-process.stdout.write("\u001b]9;sytui-phase:ready\u0007");
+process.stdout.write(`\u001b]9;sytui-pid:${process.pid}\u0007\u001b]9;sytui-phase:ready\u0007`);
 await handle.waitUntilExit();

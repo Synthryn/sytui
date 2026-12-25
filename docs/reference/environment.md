@@ -13,7 +13,7 @@ CI and release tooling (`SYTUI_TEST_*`, `SYTUI_QUAL_*`, `SYTUI_BENCH_*`, `SYTUI_
 | `SYTUI_LOCALE` | typescript | BCP 47 tag | derived from `LC_ALL`, `LC_MESSAGES`, `LANG` | Locale components format with. |
 | `SYTUI_GRAPHICS` | rust | `kitty` | unset | Declares that the terminal behind tmux or Rex shows Kitty graphics. Rex stays on the cell renderer without it or `SYTUI_RENDERER=kitty`. |
 | `SYTUI_IMAGE_COLOR_SPACE` | rust | `srgb`, `display-p3` | Display P3 on Ghostty on macOS, otherwise sRGB | Color space of uploaded image samples. |
-| `SYTUI_DEV` | - | `1` | unset | Set by `sytui dev` on the app it restarts; apps can read it to know they run under the dev command. |
+| `SYTUI_DEV` | typescript | `1` | unset | Set by `sytui dev` on the app it restarts; apps can read it to know they run under the dev command. |
 | `SYTUI_DEVTOOLS` | typescript | `1` | unset | With `sytui dev`, connects react-devtools-core to the child. |
 | `NO_COLOR` | rust, typescript | any non-empty value | unset | Disables color. |
 | `TERM` | rust, typescript | terminal name | unset | Capability evidence and terminal identity (`xterm-kitty`, `xterm-ghostty`, `foot`, `alacritty`, `wezterm`, `tmux*`, `screen*`); `TERM=dumb` disables control sequences. |
@@ -53,4 +53,4 @@ CI and release tooling (`SYTUI_TEST_*`, `SYTUI_QUAL_*`, `SYTUI_BENCH_*`, `SYTUI_
 | `WT_SESSION` | - | non-empty | unset | Terminal identity evidence: Windows Terminal. |
 | `KONSOLE_VERSION` | - | version | unset | Terminal identity evidence: Konsole. |
 | `VTE_VERSION` | - | version | unset | Terminal identity evidence: a VTE terminal such as GNOME Terminal. |
-| `SYTUI_WRITE_RETRY_MS` | rust | milliseconds | 1500 | How long a frame, probe, setup or control write waits with zero bytes drained before the run fails closed and restores the terminal; every drained byte renews the wait. |
+| `SYTUI_WRITE_RETRY_MS` | rust | milliseconds | no limit; 1500 at exit | How long a write waits for a terminal that takes no bytes; every drained byte renews the wait. Unset, frames, probes, setup and controls wait until the terminal reads again, and restoring at exit waits 1500. Set, it limits the first and can shorten the second, and a run that reaches it fails and restores the terminal. |

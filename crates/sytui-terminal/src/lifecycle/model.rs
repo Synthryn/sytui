@@ -453,7 +453,7 @@ pub struct TerminalSession<IO: TerminalIo, PLATFORM: TerminalPlatform> {
     pub(super) enhanced_keyboard: bool,
     pub(super) control_retry: u8,
     pub(super) control_retry_deadline_ms: u64,
-    pub(super) cleanup_patient: bool,
+    pub(super) cleanup_retry_deadline_ms: u64,
     pub(super) control_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub(super) output: OutputState,
     pub(super) output_fenced: bool,

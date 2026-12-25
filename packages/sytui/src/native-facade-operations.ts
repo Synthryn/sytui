@@ -63,6 +63,10 @@ import { applyNativeFacadeViewport } from "./native-facade-resize.ts";
 import type { NativeFacadeRuntime } from "./native-facade-construction.ts";
 import type { NativeFacadeCapabilities } from "./native-facade-capabilities.ts";
 import { nativeFailure } from "./runtime/native-safe.ts";
+import { startEngineTimer, type Timer } from "./runtime/timers.ts";
+
+/** How long closing waits for the last frame before it cancels the write. */
+const STALLED_DISPOSAL_MS = 500;
 
 export class NativeFacadeOperations<State> {
   readonly #runtime: NativeFacadeRuntime<State>;
@@ -159,6 +163,10 @@ export class NativeFacadeOperations<State> {
     const runtime = this.#runtime;
     if (runtime.disposed) return;
     this.#forceFullFrameAfterRootEpoch = runtime.rootEpoch;
+  }
+
+  repaint(): void {
+    this.#runtime.screenRepaint.request();
   }
 
   resize(columns: number, rows: number): void {
@@ -354,11 +362,14 @@ export class NativeFacadeOperations<State> {
   private disposeResources(): Promise<void> {
     const runtime = this.#runtime;
     runtime.disposing = true;
+    runtime.screenRepaint.close();
+    runtime.stopAttachSignal?.();
     runtime.nativeInputCallbacks.cancelDeferredRoutes(new Error("native facade bridge disposed"));
     const releaseNativeMouseModeLease = runtime.nativeMouseModeLeaseRelease;
     const nativeRouteBridge = runtime.nativeRouteBridge;
     const preparedRoot = runtime.preparedRootCommit;
     const orchestrator = runtime.orchestrator;
+    const stalledFrame = this.cancelStalledFrame();
     return disposeNativeFacadeResources({
       abortPreparedRoot:
         preparedRoot === null
@@ -467,7 +478,21 @@ export class NativeFacadeOperations<State> {
         () => runtime.backgroundTail,
         () => runtime.output.tail,
       ],
-    });
+    }).finally(() => stalledFrame?.cancel());
+  }
+
+  /**
+   * Disposal waits for the last frame, and a terminal that stopped reading never takes it.
+   * Disposing the session cancels that write.
+   */
+  private cancelStalledFrame(): Timer | null {
+    const runtime = this.#runtime;
+    const session = runtime.sessionOwnership === "app" ? runtime.session : null;
+    if (session === null) return null;
+    return startEngineTimer(
+      () => disposeNativeFacadeSession(session, (error) => runtime.recordError(error)),
+      STALLED_DISPOSAL_MS,
+    );
   }
 
   private detachDisposeResources(nativeRouteBridge: NativeInteractionRouteBridge): Promise<void> {

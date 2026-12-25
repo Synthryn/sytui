@@ -51,6 +51,10 @@ export class StdioInputFraming {
     return this.#eof;
   }
 
+  get hasQueuedInput(): boolean {
+    return this.#queuedReads.some((read) => read.outcome === "input");
+  }
+
   get queueFailure(): string | null {
     return this.#queueFailure;
   }

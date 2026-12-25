@@ -35,6 +35,7 @@ import { nativeOutputContext } from "./native-facade-context.ts";
 import { createNativeFacadeSourceBoundary } from "./native-facade-source.ts";
 import { createNativeFacadeResizeHandler } from "./native-facade-resize.ts";
 import type { createNativeFacadeReconciler } from "./native-facade-reconciler.ts";
+import { ScreenRepaint } from "./screen-repaint.ts";
 import {
   recordNativeFacadeRuntimeError,
   recordNativeFacadeRuntimeRecoverableError,
@@ -147,6 +148,17 @@ export class NativeFacadeRuntime<State> {
   readonly failureSignal: Promise<never>;
   rejectFailure: ((error: unknown) => void) | null = null;
   disposeNow: () => Promise<void> = () => Promise.resolve();
+  stopAttachSignal: (() => void) | null = null;
+  /** The screen may no longer show what SyTUI last wrote: say the modes again and paint it all. */
+  readonly screenRepaint = new ScreenRepaint(
+    async () => {
+      if (this.disposed || this.disposing) return;
+      if (this.nativeOutputOwnership === "native") await this.session?.replayTerminalModes?.();
+      if (this.disposed || this.disposing) return;
+      this.nativeReconciler?.forceNativeFullFrame();
+    },
+    (error) => this.recordError(error),
+  );
 
   constructor(options: NativeFacadeBridgeOptions<State>) {
     this.source = options.source;
@@ -218,7 +230,7 @@ export class NativeFacadeRuntime<State> {
         directEvents: this.source.direct.events,
         interaction: this.interaction,
         notifySourceCommit: (source) => this.notifySourceCommit?.(source),
-        repaint: () => this.nativeReconciler?.forceNativeFullFrame(),
+        repaint: () => this.screenRepaint.request(),
         routeGeneration: this.routeGeneration,
         renderDimensions: options.renderDimensions,
         session: () => this.session,

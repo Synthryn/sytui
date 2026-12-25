@@ -19,14 +19,57 @@ const CTRL_C = "\u0003";
 const LEAVE_ALT = "\u001b[?1049l";
 const MOUSE_OFF = "\u001b[?1003l";
 const SHOW_CURSOR = "\u001b[?25h";
-/** How long the reader stays away at startup; shorter than the writers' bounded wait. */
+/** Longer than every bounded wait of a run: the exit controls and a queued terminal command. */
+const LONG_STALL_MS = 6_000;
+/** How long the reader stays away at startup. */
 const STARTUP_STALL_MS = 400;
 const CHILD = fileURLToPath(new URL("./stalled-output-pty-child.mjs", import.meta.url));
 
 const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
 
-test("a run whose terminal stops draining fails closed", { skip }, async (t) => {
+test("a terminal that stops reading during a storm pauses the run", { skip }, async (t) => {
   const run = await startChild(t, "live");
+  await run.until(() => run.progress() >= 5, "the live view never made progress");
+  await stall(run);
+  // lint-tests-allow no-real-sleep: how long the reader stays away is what is tested
+  await sleep(LONG_STALL_MS);
+  assert.ok(run.alive(), run.summary());
+  run.resume();
+  const resumed = run.progress();
+  await run.until(
+    () => run.progress() >= resumed + 10 || !run.alive(),
+    "progress did not resume after the stall",
+  );
+  assert.equal(run.lastEvent("run-error"), null, run.summary());
+  assert.ok(run.alive(), run.summary());
+});
+
+test("suspend and resume outwait a terminal that stopped reading", { skip }, async (t) => {
+  const run = await startChild(t, "live");
+  await run.until(() => run.progress() >= 5, "the live view never made progress");
+  await stall(run);
+  run.signal("SIGTSTP");
+  // lint-tests-allow no-real-sleep: how long the reader stays away is what is tested
+  await sleep(LONG_STALL_MS);
+  assert.ok(run.alive(), run.summary());
+  const before = run.output().length;
+  run.resume();
+  await run.until(
+    () => run.output().indexOf(LEAVE_ALT, before) !== -1 || !run.alive(),
+    "suspending never released the screen",
+  );
+  assert.ok(run.alive(), run.summary());
+  const suspended = run.progress();
+  await run.until(() => {
+    run.signal("SIGCONT");
+    return run.progress() >= suspended + 10 || !run.alive();
+  }, "progress did not resume after suspend");
+  assert.equal(run.lastEvent("run-error"), null, run.summary());
+  assert.ok(run.alive(), run.summary());
+});
+
+test("SYTUI_WRITE_RETRY_MS ends a run whose terminal stops reading", { skip }, async (t) => {
+  const run = await startChild(t, "live", { SYTUI_WRITE_RETRY_MS: "500" });
   await run.until(() => run.progress() >= 5, "the live view never made progress");
   run.pause();
   await run.until(() => !run.alive(), "the stalled run never ended");
@@ -99,9 +142,10 @@ test(
 test("Ctrl+C during a stalled write ends the run and restores termios", { skip }, async (t) => {
   const run = await startChild(t, "live");
   await run.until(() => run.progress() >= 5, "the live view never made progress");
-  run.pause();
+  await stall(run);
   run.write(CTRL_C);
   await run.until(() => !run.alive(), "Ctrl+C did not end the run");
+  assert.equal(run.lastEvent("run-error"), null, run.summary());
   run.resume();
   await run.until(() => run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:"), "no termios receipt");
   assert.ok(run.output().includes("SYTUI_PTY_TERMIOS_RESTORED:yes"), "termios was not restored");
@@ -141,10 +185,21 @@ test(
   },
 );
 
-async function startChild(t, mode) {
+/** Stops reading and forces full frames until one no longer fits the terminal's queue. */
+async function stall(run) {
+  run.pause();
+  let settled = -1;
+  for (let round = 0; settled !== run.progress(); round += 1) {
+    settled = run.progress();
+    run.resize(COLUMNS - (round % 2), ROWS);
+    // lint-tests-allow no-real-sleep: a run that paints nothing for this long is stalled
+    await sleep(500);
+  }
+}
+
+async function startChild(t, mode, environment = {}) {
   assert.ok(nodePty, "node-pty is required");
   const directory = createOwnedDirectory("sytui-stalled-output-");
-  t.after(() => removeOwnedDirectory(directory));
   const sidecar = join(directory, "sidecar.jsonl");
   const { NO_COLOR: _noColor, TMUX: _tmux, SSH_CONNECTION: _ssh, ...inherited } = process.env;
   const command = [
@@ -162,6 +217,7 @@ async function startChild(t, mode) {
     cwd: fileURLToPath(new URL("../../..", import.meta.url)),
     env: {
       ...inherited,
+      ...environment,
       COLORTERM: "truecolor",
       TERM: "xterm-256color",
       SYTUI_TEST_STALL_SIDECAR: sidecar,
@@ -177,9 +233,11 @@ async function startChild(t, mode) {
   terminal.onData((chunk) => {
     output += chunk;
   });
+  const exit = Promise.withResolvers();
   terminal.onExit((event) => {
     exited = true;
     exitCode = event.exitCode;
+    exit.resolve();
   });
   const events = () => {
     try {
@@ -202,12 +260,15 @@ async function startChild(t, mode) {
       return false;
     }
   };
-  t.after(() => {
+  t.after(async () => {
     // A paused PTY would keep the shell and its child blocked on output.
     terminal.resume();
     const childPid = pid();
     if (childPid !== null && alive()) process.kill(childPid, "SIGKILL");
     if (!exited) terminal.kill("SIGKILL");
+    // The child writes its sidecar until it is gone.
+    await exit.promise;
+    removeOwnedDirectory(directory);
   });
   const run = {
     sidecar,
@@ -219,6 +280,8 @@ async function startChild(t, mode) {
     lastEvent: (name) => events().findLast((event) => event.event === name) ?? null,
     summary: () => JSON.stringify({ events: events().slice(-6), tail: output.slice(-200) }),
     pause: () => terminal.pause(),
+    resize: (columns, rows) => terminal.resize(columns, rows),
+    signal: (name) => process.kill(pid(), name),
     resume: () => terminal.resume(),
     write: (text) => terminal.write(text),
     until: (condition, message) => until(t.signal, condition, () => `${message}: ${run.summary()}`),

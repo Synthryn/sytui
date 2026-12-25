@@ -38,6 +38,8 @@ pub struct NativeTerminalObservation {
     /// Counts images the terminal freed that the session uploads again; a change
     /// asks the host for a repaint even when the backend is unchanged.
     pub graphics_reupload_generation: String,
+    /// Why pixels stopped being drawn; absent while they are, and before they ever were.
+    pub graphics_loss_reason: Option<String>,
     /// Renderer selected for the current proof: `kitty` or `cell`.
     pub render_backend: String,
 }

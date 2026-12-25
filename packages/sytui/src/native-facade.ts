@@ -94,6 +94,10 @@ export class NativeFacadeBridge<State> {
     this.#operations.forceNativeFullFrameAfterNextRoot();
   }
 
+  repaint(): void {
+    this.#operations.repaint();
+  }
+
   resize(columns: number, rows: number): void {
     this.#operations.resize(columns, rows);
   }

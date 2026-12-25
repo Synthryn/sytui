@@ -4,6 +4,7 @@ import { FocusManager } from "../src/core/interaction-focus.ts";
 import { HitTester } from "../src/core/interaction-pointer.ts";
 import { type InteractionError } from "../src/core/interaction-shared.ts";
 import { InputInteractionHost } from "../src/host/index.ts";
+import { trackFrame } from "../src/host/resize-hold.ts";
 import { describe, expect, it, vi } from "vitest";
 
 import { admitNativeMessages } from "../src/host/native-messages.ts";
@@ -17,6 +18,41 @@ function queueFull(): never {
 }
 
 describe("native facade physical resize", () => {
+  it("waits for the frame in progress and gives native only the newest size", async () => {
+    const session = new FakeNativeSession();
+    const native = vi.spyOn(session, "resize");
+    const interaction = new InputInteractionHost({
+      commands: new CommandRegistry(),
+      dispatcher: new EventDispatcher(),
+      focus: new FocusManager(),
+      hitTester: new HitTester(),
+    });
+    const resize = createNativeFacadeResizeHandler({
+      committedViewport: { columns: 80, rows: 24 },
+      disposed: () => false,
+      disposing: () => false,
+      interaction,
+      notifySourceCommit: () => undefined,
+      repaint: () => undefined,
+      routeGeneration: "1",
+      viewport: { columns: 80, rows: 24 },
+      session: () => session,
+      setCommittedViewportEpoch: () => undefined,
+      setViewportEpoch: () => undefined,
+      viewportEpoch: () => 0n,
+    });
+    const frame = Promise.withResolvers<void>();
+    void trackFrame(interaction, frame.promise);
+
+    const resizes = [resize(90, 30), resize(100, 40)];
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(native).not.toHaveBeenCalled();
+
+    frame.resolve();
+    await Promise.all(resizes);
+    expect(native.mock.calls).toEqual([[100, 40]]);
+  });
+
   it("forwards a physical resize when the mapped footer viewport is unchanged", async () => {
     const session = new FakeNativeSession();
     const resize = createNativeFacadeResizeHandler({

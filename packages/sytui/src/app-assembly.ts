@@ -43,6 +43,7 @@ import {
 } from "./native-public-bridge.ts";
 import type { trackNativeRoot } from "./native-facade.ts";
 import { mirrorBoundInputFocusAfterInput } from "./input-focus-mirror.ts";
+import { hasUnclaimedRepaintKey } from "./screen-repaint.ts";
 import { createPublicInteraction } from "./public-interaction.ts";
 import {
   DEFAULT_FOOTER_HEIGHT,
@@ -160,6 +161,15 @@ function initialTerminalViewport<State>(
     (inputIsTTY ? readStreamDimensions(input) : null) ??
     DEFAULT_TERMINAL_DIMENSIONS
   );
+}
+
+function capAutoFooter<State>(
+  app: NodeTerminalApp<State, PublicTypes.UIElement>["app"],
+  advanced: SytuiAdvancedAppOptions | undefined,
+): void {
+  if (advanced?.screenMode !== "split-footer" || advanced.footerHeight !== "auto") return;
+  const { footerMaxHeight } = advanced;
+  app.layout.set((terminalRows) => autoFooterCap(footerMaxHeight, terminalRows));
 }
 
 function autoFooterCap(maxHeight: number | undefined, terminalRows: number): number {
@@ -329,6 +339,7 @@ export interface PublicAppAssemblyRequest<State> {
   readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit | null) => void;
   readonly onAcceptedMotionCommit?: (commit: NativeAppliedCommit) => void;
   readonly onRead: ((receipt: NodeHostReadReceipt) => void) | undefined;
+  readonly onStalledInterrupt: (() => void) | undefined;
   readonly parserLimits: Readonly<Partial<InputLimits>> | undefined;
   readonly renderRoot: SytuiRenderRoot;
   readonly source: FrameSource<State>;
@@ -362,6 +373,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
   // Only a natively owned terminal is suspended through the session; a headless one refuses it.
   const lease: { session: NativeSessionHandle | null } = { session: null };
   let refreshAfterNativeRead: (() => void) | null = null;
+  let repaint: (() => void) | null = null;
   try {
     const assembled = assembleConfiguredPublicNodeApp(
       omitUndefinedFor<ConfiguredPublicNodeAssemblyRequest<State>>({
@@ -383,7 +395,9 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
         onRead: (receipt) => {
           request.onRead?.(receipt);
           refreshAfterNativeRead?.();
+          if (hasUnclaimedRepaintKey(receipt.routedReceipts)) repaint?.();
         },
+        onStalledInterrupt: request.onStalledInterrupt,
         parserLimits: request.parserLimits,
         renderRoot: request.renderRoot,
         resourceProfile: normalizeTerminalResourceProfile(
@@ -396,13 +410,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
     assembled.app.app.setInputAdmissionPolicy(request.admitHostInputEvents);
     request.onAssembled(assembled);
     // An auto footer lays out under its cap; the terminal footer follows the content it reports.
-    if (
-      request.advanced?.screenMode === "split-footer" &&
-      request.advanced.footerHeight === "auto"
-    ) {
-      const { footerMaxHeight } = request.advanced;
-      assembled.app.layout.set((terminalRows) => autoFooterCap(footerMaxHeight, terminalRows));
-    }
+    capAutoFooter(assembled.app, request.advanced);
     callbacks = bindJobControlCallbacks(assembled.app);
     const nativeVectorGraphicsEvidence = createNativeVectorGraphicsEvidenceSource(
       assembled.capabilities,
@@ -421,6 +429,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
           request.jobControlOptions,
           request.advanced?.environment?.platform ?? process.platform,
         ),
+      () => repaint?.(),
       request.ownsTextSelection,
     );
     request.onInteractionApp(interactionApp);
@@ -451,6 +460,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
     selectionPaint.bind(nativeApp.requestSelectionPaint);
     forceNativeFullFrameAfterNextRoot = nativeApp.forceNativeFullFrameAfterNextRoot;
     refreshAfterNativeRead = nativeApp.refreshAfterNativeRead;
+    repaint = nativeApp.repaint;
     return Object.freeze({ app: nativeApp.app, resize: nativeApp.resize });
   } catch (cause: unknown) {
     try {
@@ -511,6 +521,7 @@ function assembleConfiguredPublicNodeApp<State>(
       ...request,
       ...advanced,
       onRead: request.onRead,
+      onStalledInterrupt: request.onStalledInterrupt,
       jobControl: jobControlOptions.enabled,
       jobControlSource: jobControlOptions.source,
       jobControlStop: jobControlOptions.stop,
@@ -535,6 +546,7 @@ interface PublicNodeAssemblyRequest<State> {
   readonly jobControlStop?: () => void;
   readonly jobControlSuspended: () => void;
   readonly onRead: ((receipt: NodeHostReadReceipt) => void) | undefined;
+  readonly onStalledInterrupt: (() => void) | undefined;
   readonly output?: StdioOutputStream;
   readonly remote?: SytuiAdvancedAppOptions["remote"];
   readonly screenMode?: SytuiAdvancedAppOptions["screenMode"];
@@ -560,6 +572,9 @@ function assemblePublicNodeApp<State>(
     ...(request.inputOwnership === undefined ? {} : { inputOwnership: request.inputOwnership }),
     ...(request.mouseCapture === undefined ? {} : { mouseCapture: request.mouseCapture }),
     ...(request.onRead === undefined ? {} : { onRead: request.onRead }),
+    ...(request.onStalledInterrupt === undefined
+      ? {}
+      : { onStalledInterrupt: request.onStalledInterrupt }),
     ...(request.output === undefined ? {} : { output: request.output }),
     ...(request.remote === undefined ? {} : { remote: request.remote }),
     ...(request.screenMode === undefined ? {} : { screenMode: request.screenMode }),

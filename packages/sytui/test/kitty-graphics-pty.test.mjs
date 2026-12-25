@@ -116,6 +116,30 @@ test(
   },
 );
 
+for (const { name, disturb } of [
+  { name: "Ctrl+L", disturb: (terminal) => terminal.write("\u000c") },
+  {
+    name: "a resize signal at the same size",
+    // The terminal's own pid is the PTY guardian's, so the child names itself.
+    disturb: (_terminal, output) =>
+      process.kill(Number(/sytui-pid:(\d+)/u.exec(output)?.[1]), "SIGWINCH"),
+  },
+]) {
+  test(`${name} sets the modes again and sends every image again`, testOptions, async () => {
+    const run = await runAgainstKitty(
+      {},
+      { child: DIRECT_CHILD, shows: hasAllMedia, disturb, showsAfter: hasAllMedia },
+    );
+    const after = phaseOf(run, "disturbed");
+    assert.ok(frameUploads(after).length > 0, run.summary());
+    const output = run.output.slice(run.disturbedAt);
+    for (const mode of ["?1049h", "?1003h", "?1006h", "?2004h"]) {
+      assert.ok(output.includes(`${ESCAPE}[${mode}`), `${mode} is set again: ${run.summary()}`);
+    }
+    assert.ok(!output.includes(`${ESCAPE}[?1049l`), "the screen is never left");
+  });
+}
+
 test("SYTUI_RENDERER=cell renders cells without probing graphics", testOptions, async () => {
   const run = await runAgainstKitty({ SYTUI_RENDERER: "cell" });
   assert.equal(run.graphicsCommands, 0, run.summary());
@@ -243,6 +267,8 @@ async function runAgainstKitty(
     answerCursor = true,
     shows = () => true,
     splitReplies = false,
+    disturb = null,
+    showsAfter = () => true,
   } = {},
 ) {
   assert.ok(nodePty, "node-pty is required");
@@ -284,6 +310,7 @@ async function runAgainstKitty(
     placements: [],
     phases: new Map([["start", current]]),
     output: "",
+    disturbedAt: null,
     summary() {
       return JSON.stringify({
         graphicsCommands: this.graphicsCommands,
@@ -457,6 +484,14 @@ async function runAgainstKitty(
       // Card and banner: the phases start once both are on screen, not part-way through the repaint.
       if (child === PHASES_CHILD && placedSurfaces(run) >= 2) writeFileSync(gate, "");
       if (!run.phases.has(until) || !shows(run)) return;
+      if (disturb !== null && run.disturbedAt === null) {
+        current = { uploads: [], placements: [], edits: 0 };
+        run.phases.set("disturbed", current);
+        run.disturbedAt = run.output.length;
+        disturb(terminal, run.output);
+        return;
+      }
+      if (disturb !== null && !showsAfter(current)) return;
       if (!cellRoute) return finish();
       clearTimeout(quietTimer);
       quietTimer = setTimeout(finish, QUIET_MS);
@@ -476,6 +511,8 @@ const placedSurfaces = (run) => {
 const hasPlacement = (run) => placedSurfaces(run) > 0;
 const allColours = (run, ...colours) =>
   colours.every((matches) => hasPixel(frameUploads(run), matches));
+const hasAllMedia = (run) =>
+  hasPlacement(run) && allColours(run, isRed, isBlue, isGreen, isFirstSeries);
 
 function phaseOf(run, name) {
   const phase = run.phases.get(name);

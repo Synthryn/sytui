@@ -11,6 +11,7 @@ import { StdioInputFraming } from "./stdio-framing.ts";
 import { StdioLifecycle } from "./stdio-lifecycle.ts";
 import { StdioOutputIo } from "./stdio-io.ts";
 import type { StdioProcessSignal } from "./stdio-signals.ts";
+import { StalledInterruptWatch } from "./stalled-interrupt-watch.ts";
 import { resolveStdioTerminalConfiguration } from "./stdio-validation.ts";
 import {
   normalizeFooterHeight,
@@ -131,6 +132,8 @@ export interface StdioTerminalOptions {
   readonly signalSource?: StdioSignalSource;
   /** Explicit owner for job-control signal restoration and resume. */
   readonly jobControlSource?: StdioJobControlSignalSource;
+  /** Runs when a Ctrl+C has waited unread because the terminal stopped taking output. */
+  readonly onStalledInterrupt?: () => void;
   /** Stamps when input arrives; pass the host clock so arrival and read times compare. */
   readonly clock?: NodeHostClock;
 }
@@ -153,6 +156,7 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
   readonly #inputFlow: StdioInputLifecycle;
   readonly #inputIsTTY: boolean;
   readonly #framing: StdioInputFraming;
+  readonly #interruptWatch: StalledInterruptWatch | null;
   readonly #lifecycle: StdioLifecycle;
   readonly #output: StdioOutputStream;
   readonly #outputIsTTY: boolean;
@@ -180,6 +184,10 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
     this.#dimensions = configuration.dimensions;
     this.#geometry = configuration.geometry;
     this.#framing = new StdioInputFraming(configuration.clock);
+    this.#interruptWatch =
+      options.onStalledInterrupt === undefined
+        ? null
+        : new StalledInterruptWatch(options.onStalledInterrupt);
     this.#outputIo = new StdioOutputIo({
       getGeometry: () => this.#geometry,
       input: this.#input,
@@ -191,6 +199,7 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
       input: this.#input,
       inputFlow: this.#inputFlow,
       inputIsTTY: this.#inputIsTTY,
+      interruptWatch: this.#interruptWatch,
       jobControl: configuration.jobControl,
       jobControlResume: configuration.jobControlResume,
       jobControlSource: configuration.jobControlSource,
@@ -298,6 +307,7 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
   }
 
   read(): Promise<NodeTerminalHandleReadResult> {
+    this.#interruptWatch?.settle(this.#framing.hasQueuedInput);
     return this.#framing.read(this.#lifecycle.state);
   }
 

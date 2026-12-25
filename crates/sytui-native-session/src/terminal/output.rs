@@ -122,6 +122,23 @@ impl NativeTerminal {
         Ok(())
     }
 
+    /// Say every held terminal mode again and forget what the screen shows.
+    ///
+    /// For a screen something else wrote over or a terminal that was swapped behind a multiplexer:
+    /// the next frame must be complete, and reaches the terminal even when its bytes are unchanged.
+    pub(crate) fn replay_modes(&mut self, cancel: &AtomicBool) -> BindingResult<()> {
+        let modes = match &self.backend {
+            NativeTerminalBackend::Physical { session, .. } => session.mode_replay(),
+            NativeTerminalBackend::Injected { session, .. } => session.mode_replay(),
+        };
+        if !modes.is_empty() {
+            self.write_control_sequence(&modes, cancel)?;
+        }
+        self.split_footer_repaint = self.split_footer.is_some();
+        self.graphics.invalidate_cell_cache();
+        Ok(())
+    }
+
     #[cfg(test)]
     pub(crate) fn write_frame(
         &mut self,
@@ -174,7 +191,7 @@ impl NativeTerminal {
         let controls = if capability.is_some() { 16 } else { 0 };
         let policy = WritePolicy::new(maximum_bytes.saturating_add(controls), maximum_writes);
         let policy = if matches!(self.backend, NativeTerminalBackend::Physical { .. }) {
-            policy.with_retry_deadline_ms(crate::config::write_retry_deadline_ms())
+            policy.with_retry_deadline_ms(crate::config::frame_write_deadline_ms())
         } else {
             policy
         };
@@ -251,6 +268,8 @@ impl NativeTerminal {
         if columns == 0 || rows == 0 {
             return Err(BindingError::invalid_input("native terminal dimensions must be non-zero"));
         }
+        // The session's generation moves with the size, so the proof is read before it does.
+        let proven = self.proven_kitty();
         let result = match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => session.resize().map_err(|error| {
                 BindingError::invalid_state(format!(
@@ -276,12 +295,19 @@ impl NativeTerminal {
             if self.test_graphics {
                 self.refresh_trusted_graphics_for_worker()?;
             }
-            if (self.geometry_probe.is_some()
+            let asked = if proven.is_some_and(|proven| self.carry_kitty_proof(proven)) {
+                self.ask_open_questions_after_resize()
+            } else if (proven.is_some() && self.trusted_graphics.is_none())
+                || self.geometry_probe.is_some()
                 || self.cursor_probe.is_some()
                 || self.kitty_probe.is_some()
-                || self.kitty_static_probe.is_some())
-                && let Err(error) = self.reset_graphics_probes_after_resize()
+                || self.kitty_static_probe.is_some()
             {
+                self.restart_graphics_probes()
+            } else {
+                Ok(())
+            };
+            if let Err(error) = asked {
                 self.disable_graphics_probes_after(&error);
             }
         }
@@ -308,6 +334,7 @@ impl NativeTerminal {
             return Err(BindingError::invalid_state("native mouse mode restoration is unknown"));
         }
         self.graphics_evidence_closed = true;
+        self.cancel_graphics_retry();
         self.host_route_witness = None;
         self.trusted_graphics = None;
         self.geometry_probe = None;

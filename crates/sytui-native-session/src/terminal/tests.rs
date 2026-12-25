@@ -1,4 +1,5 @@
 mod bench;
+mod carry;
 mod color_space;
 mod graphics;
 mod high_latency;

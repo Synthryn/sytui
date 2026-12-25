@@ -215,6 +215,7 @@ export function loadedNativeSession(
     declare readonly clearScrollback?: NonNullable<NativeSessionHandle["clearScrollback"]>;
     declare readonly suspendTerminal?: NonNullable<NativeSessionHandle["suspendTerminal"]>;
     declare readonly resumeTerminal?: NonNullable<NativeSessionHandle["resumeTerminal"]>;
+    declare readonly replayTerminalModes?: NonNullable<NativeSessionHandle["replayTerminalModes"]>;
     declare readonly mouseModeRestoreStatus?: NonNullable<
       NativeSessionHandle["mouseModeRestoreStatus"]
     >;

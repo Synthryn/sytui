@@ -232,8 +232,8 @@
     },
     "SYTUI_WRITE_RETRY_MS": {
       "values": "milliseconds",
-      "default": "1500",
-      "effect": "How long a frame, probe, setup or control write waits with zero bytes drained before the run fails closed and restores the terminal; every drained byte renews the wait."
+      "default": "no limit; 1500 at exit",
+      "effect": "How long a write waits for a terminal that takes no bytes; every drained byte renews the wait. Unset, frames, probes, setup and controls wait until the terminal reads again, and restoring at exit waits 1500. Set, it limits the first and can shorten the second, and a run that reaches it fails and restores the terminal."
     }
   },
   "errorExplanations": {

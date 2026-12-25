@@ -63,6 +63,7 @@ export const CONSERVATIVE_NATIVE_OBSERVATION: NativeTerminalObservation = Object
   resizeGeneration: "0",
   graphicsReuploadGeneration: "0",
   renderBackend: "cell",
+  graphicsLossReason: null,
 });
 
 export interface PublicNativeSessionConfiguration {
@@ -104,6 +105,20 @@ function terminalCustomizations(
 ): readonly string[] {
   if (environment === undefined) return [];
   return Object.keys(environment).filter((key) => !DESCRIPTIVE_ENVIRONMENT_KEYS.has(key));
+}
+
+const lostPixelReasons = new Set<string>();
+
+/** Under `sytui dev`, say why pixels stopped once the application has given the screen back. */
+function reportLostPixelsInDevelopment(reason: string | null): void {
+  if (reason === null || environmentValue("SYTUI_DEV") !== "1") return;
+  if (lostPixelReasons.size === 0) {
+    process.once("exit", () => {
+      for (const lost of lostPixelReasons)
+        process.stderr.write(`sytui dev: pixels stopped, drawing cells: ${lost}\n`);
+    });
+  }
+  lostPixelReasons.add(reason);
 }
 
 /** Why an app gets no native session of its own, or `null` when it does. Option names only. */
@@ -251,6 +266,7 @@ function nativeObservation(session: NativeSessionHandle): NativeTerminalObservat
       resizeGeneration: "0",
       graphicsReuploadGeneration: "0",
       renderBackend: "cell",
+      graphicsLossReason: null,
     });
   }
   const value = observation.call(session);
@@ -680,10 +696,18 @@ async function refreshRemoteStyleEnvironment<State>(
   return undefined;
 }
 
+function rejectWhileActive<State>(
+  assembled: NodeTerminalApp<State, PublicTypes.UIElement>,
+  cause: unknown,
+): void {
+  if (assembled.app.snapshot.state === "active") assembled.host.rejectNativeOutputAuthority(cause);
+}
+
 export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<State>): Readonly<{
   readonly app: SytuiApp<State>;
   readonly forceNativeFullFrameAfterNextRoot: () => void;
   readonly refreshAfterNativeRead: () => void;
+  readonly repaint: () => void;
   readonly requestSelectionPaint: (decision: SelectionInputDecision) => void;
   readonly resize: (columns: number, rows: number) => void;
 }> {
@@ -730,6 +754,7 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
     const observed = session.terminalObservation?.call(session) ?? null;
     if (observed === null) return;
     const { renderBackend: backend, graphicsReuploadGeneration: reuploads } = observed;
+    reportLostPixelsInDevelopment(observed.graphicsLossReason);
     if (backend === renderedBackend && reuploads === renderedReuploads) return;
     renderedBackend = backend;
     renderedReuploads = reuploads;
@@ -743,23 +768,20 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
         await options.assembled.app.invalidate();
         return undefined;
       })
-      .catch((cause: unknown) => {
-        if (options.assembled.app.snapshot.state === "active")
-          options.assembled.host.rejectNativeOutputAuthority(cause);
-      })
+      .catch((cause: unknown) => rejectWhileActive(options.assembled, cause))
       .finally(() => {
         backendRepaint = null;
       });
   };
   return Object.freeze({
     app: attachNativeFacade(options.interaction, bridge),
-    requestSelectionPaint: (decision: SelectionInputDecision) =>
-      bridge.requestSelectionPaint(decision),
+    requestSelectionPaint: bridge.requestSelectionPaint.bind(bridge),
     forceNativeFullFrameAfterNextRoot: (): void => {
       // Job-control resume: the terminal may be another one, so the color proof is made again.
       dropColorProof(options.assembled.app);
       bridge.forceNativeFullFrameAfterNextRoot();
     },
+    repaint: bridge.repaint.bind(bridge),
     refreshAfterNativeRead: (): void => {
       backendWatch.afterRead();
       const assembled = options.assembled;

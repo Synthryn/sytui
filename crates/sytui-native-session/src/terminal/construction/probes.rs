@@ -393,11 +393,22 @@ impl NativeTerminal {
         let maximum_writes = envelope.len().max(1);
         let cancel = Arc::clone(&self.cancel);
         self.write_envelope(&envelope, None, maximum_writes, &cancel)?;
-        if self.unanswered_da1_probes.len() >= MAX_TRACKED_DA1_PROBES {
-            self.unanswered_da1_probes.pop_front();
-        }
-        self.unanswered_da1_probes.push_back(start.token);
+        self.track_da1(Some(start.token));
         Ok(())
+    }
+
+    fn take_da1(&mut self) -> Option<sytui_terminal::ProbeToken> {
+        self.da1_requests_before_resize = self.da1_requests_before_resize.saturating_sub(1);
+        self.unanswered_da1_probes.pop_front().flatten()
+    }
+
+    /// Terminals answer DA1 requests in order, so every request is counted, also the one that ends a
+    /// graphics query. An uncounted answer would settle the next probe before its own answer came.
+    fn track_da1(&mut self, settles: Option<sytui_terminal::ProbeToken>) {
+        if self.unanswered_da1_probes.len() >= MAX_TRACKED_DA1_PROBES {
+            let _ = self.take_da1();
+        }
+        self.unanswered_da1_probes.push_back(settles);
     }
 
     /// A DA1 reply arrived: it answers the oldest DA1-tracked query. When that query's
@@ -420,7 +431,11 @@ impl NativeTerminal {
         let envelope = KittyFrameEnvelope::new(start.query.clone());
         let maximum_writes = envelope.len().max(1);
         let cancel = Arc::clone(&self.cancel);
-        self.write_envelope(&envelope, None, maximum_writes, &cancel).map(|_| ())
+        self.write_envelope(&envelope, None, maximum_writes, &cancel)?;
+        if start.query.ends_with(DEVICE_ATTRIBUTES_QUERY) {
+            self.track_da1(None);
+        }
+        Ok(())
     }
 
     #[cfg(test)]
@@ -445,16 +460,24 @@ impl NativeTerminal {
         result
     }
 
+    /// Size reports carry no id. While a DA1 request from before the last resize is open, a report
+    /// answers a query from before it and holds the size of that moment.
+    fn is_earlier_size_report(&self, record: &TerminalInputEvent) -> bool {
+        self.da1_requests_before_resize > 0
+            && matches!(&record.event, sytui_terminal::InputEvent::Reply {
+                kind: sytui_terminal::InputReplyKind::Csi, command, payload,
+            } if command == "t" && (payload.starts_with("4;") || payload.starts_with("6;")))
+    }
+
     fn observe_probe_record_now(&mut self, record: &TerminalInputEvent) -> BindingResult<()> {
         let at_ms = self.probe_now_ms();
         // No deadline check here: later replies of the same read are still queued behind this one.
         let runtime_error = self.observe_runtime_kitty_reply(record)?;
+        if self.is_earlier_size_report(record) {
+            return runtime_error.map_or(Ok(()), Err);
+        }
         // A DA1 reply to a cursor or geometry query is not the Kitty query's DA1.
-        let da1_for = if is_device_attributes(record) {
-            self.unanswered_da1_probes.pop_front()
-        } else {
-            None
-        };
+        let da1_for = if is_device_attributes(record) { self.take_da1() } else { None };
         if self.geometry_probe.is_none()
             && self.cursor_probe.is_none()
             && self.sync_probe.is_none()
@@ -478,6 +501,9 @@ impl NativeTerminal {
             None
         };
         let da1_for = da1_for.or(kitty_da1_for);
+        let resized = matches!(record.event, sytui_terminal::InputEvent::Resize(_));
+        // A resize record moves the generation as it is polled, so the proof is read before.
+        let proven = if resized { self.proven_kitty() } else { None };
         let events = match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => {
                 session.poll_async_probes([record.clone()], at_ms)
@@ -497,8 +523,12 @@ impl NativeTerminal {
         if let Some(token) = da1_for {
             self.settle_probe_before_da1(token);
         }
-        if matches!(record.event, sytui_terminal::InputEvent::Resize(_)) {
-            self.reset_graphics_probes_after_resize()?;
+        if resized {
+            if proven.is_some_and(|proven| self.carry_kitty_proof(proven)) {
+                self.ask_open_questions_after_resize()?;
+            } else {
+                self.restart_graphics_probes()?;
+            }
         } else {
             self.update_trusted_graphics();
             self.start_next_graphics_probe()?;
@@ -538,8 +568,13 @@ impl NativeTerminal {
     /// Give up probing after `error`, recording its stable message.
     pub(crate) fn disable_graphics_probes_after(&mut self, error: &BindingError) {
         // Probe and write failures name limits and terminal states only, never application content.
-        tracing::debug!(event = "sytui.terminal.probes-disabled", reason = error.message());
+        let drawn = self.renders_kitty_graphics();
         self.disable_graphics_probes();
+        if drawn {
+            self.note_graphics_lost(error.message());
+        } else {
+            tracing::warn!(event = "sytui.terminal.probes-disabled", reason = error.message());
+        }
     }
 
     pub(crate) fn disable_graphics_probes(&mut self) {
@@ -551,7 +586,9 @@ impl NativeTerminal {
         self.positioned_output_committed = None;
     }
 
-    pub(crate) fn reset_graphics_probes_after_resize(&mut self) -> BindingResult<()> {
+    pub(crate) fn restart_graphics_probes(&mut self) -> BindingResult<()> {
+        self.cancel_graphics_retry();
+        self.da1_requests_before_resize = self.unanswered_da1_probes.len();
         self.trusted_graphics = None;
         self.positioned_output_committed = None;
         if !self.vt_controls_allowed || !self.graphics_route.allows_graphics_probe() {
@@ -610,7 +647,9 @@ impl NativeTerminal {
     }
 
     pub(crate) fn update_trusted_graphics(&mut self) {
-        self.trusted_graphics = self.resolve_trusted_graphics();
+        if !self.trusts_carried_proof() {
+            self.trusted_graphics = self.resolve_trusted_graphics();
+        }
         // Losing graphics evidence only invalidates positioned output that graphics proved;
         // a cursor challenge proves absolute addressing independently, and this runs on every
         // input record, so clearing it here repainted the whole screen after every keystroke.
@@ -622,13 +661,13 @@ impl NativeTerminal {
 
     /// One record each time the drawing route changes: which route the session is on and how
     /// far the startup proof got. Environment and probe outcomes only, no application content.
-    pub(super) fn log_route_change(&mut self) {
+    pub(in super::super) fn log_route_change(&mut self) {
         let evidence = |state| match state {
             CapabilityEvidence::Supported => "supported",
             CapabilityEvidence::Unsupported => "unsupported",
             CapabilityEvidence::Unknown => "unknown",
         };
-        let graphics = if self.trusted_graphics.is_some() { "kitty" } else { "cells" };
+        let graphics = if self.renders_kitty_graphics() { "kitty" } else { "cells" };
         let temp_file = self
             .kitty_static_probe
             .as_ref()

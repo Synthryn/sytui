@@ -6,7 +6,7 @@ export interface StartRequest {
   readonly renderer?: "kitty" | "cell";
 }
 
-const USAGE = `usage: sytui-showcase [page] [--theme=<id> | --light | --dark] [--cell | --kitty]\nthemes: ${THEME_IDS.join(", ")}`;
+const USAGE = `usage: sytui-showcase [page] [--theme=<id> | --light | --dark] [--cell | --kitty]\n--cell draws with text cells; --kitty (the default) draws pixels once the terminal proves Kitty graphics\nthemes: ${THEME_IDS.join(", ")}`;
 
 /** A name without case or separators, so `DatePicker`, `datepicker` and `date-picker` agree. */
 const plain = (name: string): string => name.toLowerCase().replaceAll(/[^a-z0-9]/gu, "");
