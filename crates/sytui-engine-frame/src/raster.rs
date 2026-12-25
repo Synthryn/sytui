@@ -54,46 +54,17 @@ impl RasterCanvas {
         node: &PaintNode,
         mask: Option<&Mask>,
     ) -> Result<(), FramePipelineError> {
-        self.draw_with_outline(node, mask, false)
-    }
-
-    /// [`Self::draw`] for a node that `mask` already cuts along the node's own rounded
-    /// outline. The mask alone antialiases that edge: drawing it rounded as well would square
-    /// the coverage of every pixel on the arc.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`FramePipelineError`] when the input or the current state is rejected.
-    pub fn draw_in_own_outline(
-        &mut self,
-        node: &PaintNode,
-        mask: Option<&Mask>,
-    ) -> Result<(), FramePipelineError> {
-        self.draw_with_outline(node, mask, true)
-    }
-
-    fn draw_with_outline(
-        &mut self,
-        node: &PaintNode,
-        mask: Option<&Mask>,
-        outline_masked: bool,
-    ) -> Result<(), FramePipelineError> {
         match node {
             PaintNode::Rect(rect) => {
-                self.fill_shape(rect.bounds, CornerRadii::default(), 0, rect.fill, mask, false)
+                self.fill_shape(rect.bounds, CornerRadii::default(), 0, rect.fill, mask)
             }
-            PaintNode::RoundedRect(rect) => self.fill_shape(
-                rect.bounds,
-                rect.radii,
-                rect.stroke,
-                rect.fill,
-                mask,
-                outline_masked,
-            ),
+            PaintNode::RoundedRect(rect) => {
+                self.fill_shape(rect.bounds, rect.radii, rect.stroke, rect.fill, mask)
+            }
             PaintNode::Gradient(gradient) => self.fill_gradient(gradient, mask),
             PaintNode::Path(path) => self.draw_path(path, mask),
             PaintNode::Image(image) => self.draw_image(image, mask),
-            PaintNode::Shadow(shadow) => self.draw_shadow(shadow, mask, outline_masked),
+            PaintNode::Shadow(shadow) => self.draw_shadow(shadow, mask),
             PaintNode::Custom(_)
             | PaintNode::NativeTextAnchor(_)
             | PaintNode::CellSurface(_)
@@ -278,7 +249,6 @@ impl RasterCanvas {
         stroke: u32,
         color: PaintColor,
         mask: Option<&Mask>,
-        outline_masked: bool,
     ) -> Result<(), FramePipelineError> {
         if color.alpha == 0 {
             return Ok(());
@@ -287,21 +257,16 @@ impl RasterCanvas {
         let mut paint = Paint::default();
         paint.set_color(sk_color(color));
         paint.anti_alias = true;
-        let radii = corner_coords(radii);
-        if stroke != 0 && outline_masked && radii != [0.0; 4] {
-            return self.draw_ring_in_outline(local, radii, coord(stroke), color, mask);
-        }
-        let outer = if outline_masked { [0.0; 4] } else { radii };
-        if stroke == 0 && outer == [0.0; 4] {
+        if stroke == 0 && radii.is_zero() {
             if let Some(rect) = Rect::from_xywh(local.0, local.1, local.2, local.3) {
                 self.pixmap.fill_rect(rect, &paint, Transform::identity(), mask);
             }
             return Ok(());
         }
         let (path, rule) = if stroke == 0 {
-            (rounded_rect_path(local, outer), FillRule::Winding)
+            (rounded_rect_path(local, corner_coords(radii)), FillRule::Winding)
         } else {
-            (rounded_ring_path(local, radii, coord(stroke)), FillRule::EvenOdd)
+            (rounded_ring_path(local, corner_coords(radii), coord(stroke)), FillRule::EvenOdd)
         };
         let Some(path) = path else { return Ok(()) };
         self.pixmap.fill_path(&path, &paint, rule, Transform::identity(), mask);
@@ -344,40 +309,10 @@ impl RasterCanvas {
         Ok(())
     }
 
-    /// A ring whose outer edge is also cut by a mask along the same outline. Its coverage
-    /// is divided by the outline's, so that the cut leaves exactly the ring's: a pixel that a
-    /// thin ring's inner edge crosses as well loses only what lies inside that edge.
-    fn draw_ring_in_outline(
-        &mut self,
-        local: (f32, f32, f32, f32),
-        radii: [f32; 4],
-        stroke: f32,
-        color: PaintColor,
-        clip: Option<&Mask>,
-    ) -> Result<(), FramePipelineError> {
-        let (Some(ring), Some(outline)) =
-            (rounded_ring_path(local, radii, stroke), rounded_rect_path(local, radii))
-        else {
-            return Ok(());
-        };
-        let mut coverage = padded_shadow_mask(self.bounds, 0)?;
-        coverage.fill_path(&ring, FillRule::EvenOdd, true, Transform::identity());
-        let mut outer = padded_shadow_mask(self.bounds, 0)?;
-        outer.fill_path(&outline, FillRule::Winding, true, Transform::identity());
-        for (value, outer) in coverage.data_mut().iter_mut().zip(outer.data()) {
-            if let Some(share) = (u16::from(*value) * 255).checked_div(u16::from(*outer)) {
-                *value = u8::try_from(share).unwrap_or(u8::MAX);
-            }
-        }
-        self.paint_coverage(coverage, color, clip);
-        Ok(())
-    }
-
     fn draw_shadow(
         &mut self,
         shadow: &crate::Shadow,
         clip: Option<&Mask>,
-        outline_masked: bool,
     ) -> Result<(), FramePipelineError> {
         if shadow.color.alpha == 0 {
             return Ok(());
@@ -391,7 +326,7 @@ impl RasterCanvas {
         let spread = coord(shadow.spread);
         let (x, y, width, height) = self.local(shadow.bounds)?;
         if shadow.inset {
-            return self.draw_inset_shadow(shadow, (x, y, width, height), clip, outline_masked);
+            return self.draw_inset_shadow(shadow, (x, y, width, height), clip);
         }
         let padding = coord(shadow_extent(shadow.blur_radius));
         let shape = (
@@ -429,7 +364,6 @@ impl RasterCanvas {
         shadow: &crate::Shadow,
         (x, y, width, height): (f32, f32, f32, f32),
         clip: Option<&Mask>,
-        outline_masked: bool,
     ) -> Result<(), FramePipelineError> {
         let spread = coord(shadow.spread);
         let radii = corner_coords(shadow.radii);
@@ -449,11 +383,7 @@ impl RasterCanvas {
             *value = u8::MAX - *value;
         }
         let mut coverage = finish_shadow_mask(coverage, self.bounds, shadow.blur_radius)?;
-        let Some(shape) =
-            rounded_rect_path((x, y, width, height), if outline_masked { [0.0; 4] } else { radii })
-        else {
-            return Ok(());
-        };
+        let Some(shape) = rounded_rect_path((x, y, width, height), radii) else { return Ok(()) };
         let mut inside = padded_shadow_mask(self.bounds, 0)?;
         inside.fill_path(&shape, FillRule::Winding, true, Transform::identity());
         for (value, inside) in coverage.data_mut().iter_mut().zip(inside.data()) {
