@@ -107,7 +107,7 @@ struct FakeTerminal {
     profile: Profile,
     /// Live images and their placements.
     images: BTreeMap<u32, BTreeSet<u32>>,
-    /// Placements of images the terminal no longer has, the probe's own test put included.
+    /// Placements of images missing from the terminal, the probe's own test put included.
     missing: Vec<u32>,
 }
 

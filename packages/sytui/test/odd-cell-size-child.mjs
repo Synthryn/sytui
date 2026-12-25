@@ -33,7 +33,7 @@ const answer = () =>
   });
 // The first frame paints before the graphics probes answer; the parent owns the time limit.
 await until(new AbortController().signal, () => existsSync(process.env.SYTUI_TEST_PHASE_GATE));
-for (let quiet = false; !quiet; ) {
+for (let quiet = false; !quiet;) {
   await app.whenIdle();
   quiet = await answer();
 }

@@ -19,14 +19,16 @@ import { ptySupport } from "./pty/node-pty-test-helper.mjs";
 
 const COLUMNS = 80;
 const ROWS = 30;
-const MARK = "\u001b]7777;";
+const ESC = "\u001b";
+const MARK = `${ESC}]7777;`;
+const GRAPHICS_COMMAND = new RegExp(`${ESC}_G([^;${ESC}]*)[^${ESC}]*${ESC}\\\\`, "gu");
 const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
 
 /** Placements of the pictures in `output`, with the pixels each one shows. */
 function placements(output) {
   const images = new Map();
   const placed = [];
-  for (const [, control] of output.matchAll(/\u001b_G([^;\u001b]*)[^\u001b]*\u001b\\/gu)) {
+  for (const [, control] of output.matchAll(GRAPHICS_COMMAND)) {
     const keys = Object.fromEntries(control.split(",").map((pair) => pair.split("=")));
     if (keys.s !== undefined && keys.a !== "q") images.set(keys.i, keys);
     // A virtual placement (U=1) only declares an image and draws nothing.
@@ -87,7 +89,11 @@ async function draw(cellWidth, cellHeight) {
           gated = true;
           setImmediate(() => writeFileSync(gate, ""));
         }
-        for (let start = output.indexOf(MARK, read); start >= 0; start = output.indexOf(MARK, read)) {
+        for (
+          let start = output.indexOf(MARK, read);
+          start >= 0;
+          start = output.indexOf(MARK, read)
+        ) {
           const end = output.indexOf("\u0007", start);
           if (end < 0) break;
           read = end + 1;

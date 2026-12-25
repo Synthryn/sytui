@@ -3,14 +3,33 @@ import { describe, expect, it } from "vitest";
 import { resolveStyleEnvironment } from "../../src/host/facade-style-environment.ts";
 import { detectEnvironment } from "../../src/terminal-services/environment.ts";
 
+interface Recording {
+  readonly env?: Record<string, string>;
+  readonly meta?: { readonly env: Record<string, string> };
+}
+
+const isRecording = (value: unknown): value is Recording =>
+  typeof value === "object" && value !== null && ("env" in value || "meta" in value);
+
 /** Variables as real terminals set them; the recordings are made with `scripts/termprobe.py`. */
 function recordedVariables(name: string): Record<string, string> {
   const path = new URL(
     `../../../../crates/sytui-terminal/tests/fixtures/terminals/${name}.json`,
     import.meta.url,
   );
-  const recording = JSON.parse(readFileSync(path, "utf8"));
-  return recording.env ?? recording._meta.env;
+  // The probe recordings keep their variables under `_meta`.
+  const source = readFileSync(path, "utf8").replace('"_meta":', '"meta":');
+  const recording: unknown = JSON.parse(source);
+  if (!isRecording(recording)) throw new Error(`${name} is not a recording`);
+  const variables = recording.env ?? recording.meta?.env;
+  if (variables === undefined) throw new Error(`${name} records no environment`);
+  return variables;
+}
+
+function styleVariables(variables: Record<string, string>): { term: string; colorTerm?: string } {
+  const term = variables["TERM"] ?? "";
+  const colorTerm = variables["COLORTERM"];
+  return colorTerm === undefined || colorTerm === "" ? { term } : { term, colorTerm };
 }
 
 describe("recorded terminals", () => {
@@ -43,8 +62,7 @@ describe("recorded terminals", () => {
         inputIsTTY: true,
         outputIsTTY: true,
         rawModeAvailable: true,
-        term: variables["TERM"] ?? "",
-        ...(variables["COLORTERM"] ? { colorTerm: variables["COLORTERM"] } : {}),
+        ...styleVariables(variables),
       },
     });
     expect(style.colorDepth).toBe(colorDepth);

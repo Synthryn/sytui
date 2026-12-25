@@ -1,330 +1,330 @@
 {
- "_meta": {
-  "time": "2026-12-24T01:34:16Z",
-  "tmux_wrap": false,
-  "env": {
-   "TERM": "xterm-256color",
-   "COLORTERM": "truecolor",
-   "TERM_PROGRAM": "vscode",
-   "TERM_PROGRAM_VERSION": "1.143.17232",
-   "KITTY_WINDOW_ID": "",
-   "TMUX": "",
-   "GHOSTTY_RESOURCES_DIR": "",
-   "WEZTERM_EXECUTABLE": "",
-   "VTE_VERSION": "",
-   "KONSOLE_VERSION": ""
+  "_meta": {
+    "time": "2026-12-24T01:34:16Z",
+    "tmux_wrap": false,
+    "env": {
+      "TERM": "xterm-256color",
+      "COLORTERM": "truecolor",
+      "TERM_PROGRAM": "vscode",
+      "TERM_PROGRAM_VERSION": "1.143.17232",
+      "KITTY_WINDOW_ID": "",
+      "TMUX": "",
+      "GHOSTTY_RESOURCES_DIR": "",
+      "WEZTERM_EXECUTABLE": "",
+      "VTE_VERSION": "",
+      "KONSOLE_VERSION": ""
+    }
+  },
+  "da1": {
+    "sent": "",
+    "reply": "\u001b[?1;2c",
+    "ms": 380,
+    "sentinel_seen": true
+  },
+  "da2": {
+    "sent": "\u001b[>c",
+    "reply": "\u001b[>0;276;0c",
+    "ms": 112,
+    "sentinel_seen": true
+  },
+  "da3": {
+    "sent": "\u001b[=c",
+    "reply": "",
+    "ms": 307,
+    "sentinel_seen": true
+  },
+  "xtversion": {
+    "sent": "\u001b[>q",
+    "reply": "\u001bP>|xterm.js(6.1.0-beta.304)\u001b\\",
+    "ms": 193,
+    "sentinel_seen": true
+  },
+  "kitty_keyboard": {
+    "sent": "\u001b[?u",
+    "reply": "\u001b[?0u",
+    "ms": 208,
+    "sentinel_seen": true
+  },
+  "kitty_gfx_rgb24": {
+    "sent": "\u001b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\u001b\\",
+    "reply": "",
+    "ms": 332,
+    "sentinel_seen": true
+  },
+  "kitty_gfx_rgba32": {
+    "sent": "\u001b_Gi=32,s=1,v=1,a=q,t=d,f=32;AAAAAA==\u001b\\",
+    "reply": "",
+    "ms": 370,
+    "sentinel_seen": true
+  },
+  "kitty_gfx_png_bad": {
+    "sent": "\u001b_Gi=33,a=q,t=d,f=100;AAAA\u001b\\",
+    "reply": "",
+    "ms": 302,
+    "sentinel_seen": true
+  },
+  "kitty_gfx_file_missing": {
+    "sent": "\u001b_Gi=34,s=1,v=1,a=q,t=f,f=24;L25vbmV4aXN0ZW50L3J0Ng==\u001b\\",
+    "reply": "",
+    "ms": 1790,
+    "sentinel_seen": true
+  },
+  "kitty_gfx_shm_missing": {
+    "sent": "\u001b_Gi=35,s=1,v=1,a=q,t=s,f=24;L3J0Ni1ub25leGlzdGVudA==\u001b\\",
+    "reply": "",
+    "ms": 52,
+    "sentinel_seen": true
+  },
+  "kitty_gfx_feat_T_placeholder": {
+    "sent": "\u001b_Ga=q,i=41,e=T,U=1,C=1\u001b\\",
+    "reply": "",
+    "ms": 193,
+    "sentinel_seen": true
+  },
+  "kitty_gfx_feat_p_z_relative": {
+    "sent": "\u001b_Ga=q,i=42,e=p,z=-1,P=1,Q=1,H=1,V=1\u001b\\",
+    "reply": "",
+    "ms": 81,
+    "sentinel_seen": true
+  },
+  "kitty_gfx_feat_f_frames": {
+    "sent": "\u001b_Ga=q,i=43,e=f\u001b\\",
+    "reply": "",
+    "ms": 187,
+    "sentinel_seen": true
+  },
+  "kitty_gfx_feat_a_animate": {
+    "sent": "\u001b_Ga=q,i=44,e=a\u001b\\",
+    "reply": "",
+    "ms": 427,
+    "sentinel_seen": true
+  },
+  "kitty_gfx_feat_c_compose": {
+    "sent": "\u001b_Ga=q,i=45,e=c\u001b\\",
+    "reply": "",
+    "ms": 404,
+    "sentinel_seen": true
+  },
+  "decrqm_1004_focus": {
+    "sent": "\u001b[?1004$p",
+    "reply": "\u001b[?1004;2$y",
+    "ms": 565,
+    "sentinel_seen": true
+  },
+  "decrqm_1006_sgr_mouse": {
+    "sent": "\u001b[?1006$p",
+    "reply": "\u001b[?1006;2$y",
+    "ms": 385,
+    "sentinel_seen": true
+  },
+  "decrqm_1016_sgr_pixel_mouse": {
+    "sent": "\u001b[?1016$p",
+    "reply": "\u001b[?1016;2$y",
+    "ms": 274,
+    "sentinel_seen": true
+  },
+  "decrqm_2004_bracketed_paste": {
+    "sent": "\u001b[?2004$p",
+    "reply": "\u001b[?2004;2$y",
+    "ms": 261,
+    "sentinel_seen": true
+  },
+  "decrqm_2026_sync_output": {
+    "sent": "\u001b[?2026$p",
+    "reply": "\u001b[?2026;2$y",
+    "ms": 115,
+    "sentinel_seen": true
+  },
+  "decrqm_2027_grapheme": {
+    "sent": "\u001b[?2027$p",
+    "reply": "\u001b[?2027;0$y",
+    "ms": 299,
+    "sentinel_seen": true
+  },
+  "decrqm_2031_theme_notify": {
+    "sent": "\u001b[?2031$p",
+    "reply": "\u001b[?2031;0$y",
+    "ms": 307,
+    "sentinel_seen": true
+  },
+  "decrqm_2048_inband_resize": {
+    "sent": "\u001b[?2048$p",
+    "reply": "\u001b[?2048;0$y",
+    "ms": 115,
+    "sentinel_seen": true
+  },
+  "decrqm_5522_kitty_paste_events": {
+    "sent": "\u001b[?5522$p",
+    "reply": "\u001b[?5522;0$y",
+    "ms": 507,
+    "sentinel_seen": true
+  },
+  "decrqm_9001_win32_input": {
+    "sent": "\u001b[?9001$p",
+    "reply": "\u001b[?9001;0$y",
+    "ms": 723,
+    "sentinel_seen": true
+  },
+  "decrqm_7_autowrap_control": {
+    "sent": "\u001b[?7$p",
+    "reply": "\u001b[?7;1$y",
+    "ms": 408,
+    "sentinel_seen": true
+  },
+  "color_scheme_996": {
+    "sent": "\u001b[?996n",
+    "reply": "\u001b[?997;1n",
+    "ms": 639,
+    "sentinel_seen": true
+  },
+  "inband_resize_report_2048h": {
+    "sent": "\u001b[?2048h",
+    "reply": "",
+    "ms": 276,
+    "sentinel_seen": true
+  },
+  "inband_resize_off": {
+    "sent": "\u001b[?2048l",
+    "reply": "",
+    "ms": 167,
+    "sentinel_seen": true
+  },
+  "text_area_px_14t": {
+    "sent": "\u001b[14t",
+    "reply": "\u001b[4;850;1357t",
+    "ms": 129,
+    "sentinel_seen": true
+  },
+  "cell_px_16t": {
+    "sent": "\u001b[16t",
+    "reply": "\u001b[6;17;8t",
+    "ms": 105,
+    "sentinel_seen": true
+  },
+  "text_area_cells_18t": {
+    "sent": "\u001b[18t",
+    "reply": "\u001b[8;50;161t",
+    "ms": 353,
+    "sentinel_seen": true
+  },
+  "osc10_fg": {
+    "sent": "\u001b]10;?\u001b\\",
+    "reply": "\u001b]10;rgb:cccc/cccc/cccc\u001b\\",
+    "ms": 326,
+    "sentinel_seen": true
+  },
+  "osc11_bg": {
+    "sent": "\u001b]11;?\u001b\\",
+    "reply": "\u001b]11;rgb:1919/1a1a/1b1b\u001b\\",
+    "ms": 198,
+    "sentinel_seen": true
+  },
+  "osc12_cursor": {
+    "sent": "\u001b]12;?\u001b\\",
+    "reply": "\u001b]12;rgb:bfbf/bfbf/bfbf\u001b\\",
+    "ms": 239,
+    "sentinel_seen": true
+  },
+  "osc4_palette1": {
+    "sent": "\u001b]4;1;?\u001b\\",
+    "reply": "\u001b]4;1;rgb:cdcd/3131/3131\u001b\\",
+    "ms": 581,
+    "sentinel_seen": true
+  },
+  "osc21_kitty_color": {
+    "sent": "\u001b]21;foreground=?;background=?;selection_background=?\u001b\\",
+    "reply": "",
+    "ms": 1206,
+    "sentinel_seen": true
+  },
+  "osc22_pointer_query": {
+    "sent": "\u001b]22;?__current__,pointer,text,grab\u001b\\",
+    "reply": "",
+    "ms": 397,
+    "sentinel_seen": true
+  },
+  "osc99_notify_query": {
+    "sent": "\u001b]99;i=rt6:p=?;\u001b\\",
+    "reply": "\u001b]99;i=rt6:p=?:a=report,focus:c=1:o=always,unfocused,invisible:p=title,body,buttons,close,alive,?:u=0,1,2:w=1;\u001b\\",
+    "ms": 202,
+    "sentinel_seen": true
+  },
+  "xtgettcap_TN": {
+    "sent": "\u001bP+q544E\u001b\\",
+    "reply": "",
+    "ms": 175,
+    "sentinel_seen": true
+  },
+  "xtgettcap_RGB": {
+    "sent": "\u001bP+q524742\u001b\\",
+    "reply": "",
+    "ms": 188,
+    "sentinel_seen": true
+  },
+  "xtgettcap_Smulx": {
+    "sent": "\u001bP+q536D756C78\u001b\\",
+    "reply": "",
+    "ms": 134,
+    "sentinel_seen": true
+  },
+  "xtgettcap_Sync": {
+    "sent": "\u001bP+q53796E63\u001b\\",
+    "reply": "",
+    "ms": 195,
+    "sentinel_seen": true
+  },
+  "xtgettcap_kitty_query_version": {
+    "sent": "\u001bP+q6B697474792D71756572792D76657273696F6E\u001b\\",
+    "reply": "",
+    "ms": 216,
+    "sentinel_seen": true
+  },
+  "decrqss_sgr": {
+    "sent": "\u001bP$qm\u001b\\",
+    "reply": "\u001bP1$r0m\u001b\\",
+    "ms": 240,
+    "sentinel_seen": true
+  },
+  "decrqss_cursor_style": {
+    "sent": "\u001bP$q q\u001b\\",
+    "reply": "\u001bP1$r2 q\u001b\\",
+    "ms": 201,
+    "sentinel_seen": true
+  },
+  "xtsmgraphics_sixel_geometry": {
+    "sent": "\u001b[?2;1;0S",
+    "reply": "",
+    "ms": 235,
+    "sentinel_seen": true
+  },
+  "xtsmgraphics_color_registers": {
+    "sent": "\u001b[?1;1;0S",
+    "reply": "",
+    "ms": 281,
+    "sentinel_seen": true
+  },
+  "kitty_multicursor_query": {
+    "sent": "\u001b[> q",
+    "reply": "",
+    "ms": 172,
+    "sentinel_seen": true
+  },
+  "osc66_cpr_start": {
+    "sent": "\r\u001b[6n",
+    "reply": "\u001b[2;1R",
+    "ms": 65,
+    "sentinel_seen": null
+  },
+  "osc66_after_w2": {
+    "sent": "\u001b]66;w=2; \u0007\u001b[6n",
+    "reply": "\u001b[2;1R",
+    "ms": 154,
+    "sentinel_seen": null
+  },
+  "osc66_after_s2": {
+    "sent": "\u001b]66;s=2; \u0007\u001b[6n",
+    "reply": "\u001b[2;1R",
+    "ms": 480,
+    "sentinel_seen": null
   }
- },
- "da1": {
-  "sent": "",
-  "reply": "\u001b[?1;2c",
-  "ms": 380,
-  "sentinel_seen": true
- },
- "da2": {
-  "sent": "\u001b[>c",
-  "reply": "\u001b[>0;276;0c",
-  "ms": 112,
-  "sentinel_seen": true
- },
- "da3": {
-  "sent": "\u001b[=c",
-  "reply": "",
-  "ms": 307,
-  "sentinel_seen": true
- },
- "xtversion": {
-  "sent": "\u001b[>q",
-  "reply": "\u001bP>|xterm.js(6.1.0-beta.304)\u001b\\",
-  "ms": 193,
-  "sentinel_seen": true
- },
- "kitty_keyboard": {
-  "sent": "\u001b[?u",
-  "reply": "\u001b[?0u",
-  "ms": 208,
-  "sentinel_seen": true
- },
- "kitty_gfx_rgb24": {
-  "sent": "\u001b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\u001b\\",
-  "reply": "",
-  "ms": 332,
-  "sentinel_seen": true
- },
- "kitty_gfx_rgba32": {
-  "sent": "\u001b_Gi=32,s=1,v=1,a=q,t=d,f=32;AAAAAA==\u001b\\",
-  "reply": "",
-  "ms": 370,
-  "sentinel_seen": true
- },
- "kitty_gfx_png_bad": {
-  "sent": "\u001b_Gi=33,a=q,t=d,f=100;AAAA\u001b\\",
-  "reply": "",
-  "ms": 302,
-  "sentinel_seen": true
- },
- "kitty_gfx_file_missing": {
-  "sent": "\u001b_Gi=34,s=1,v=1,a=q,t=f,f=24;L25vbmV4aXN0ZW50L3J0Ng==\u001b\\",
-  "reply": "",
-  "ms": 1790,
-  "sentinel_seen": true
- },
- "kitty_gfx_shm_missing": {
-  "sent": "\u001b_Gi=35,s=1,v=1,a=q,t=s,f=24;L3J0Ni1ub25leGlzdGVudA==\u001b\\",
-  "reply": "",
-  "ms": 52,
-  "sentinel_seen": true
- },
- "kitty_gfx_feat_T_placeholder": {
-  "sent": "\u001b_Ga=q,i=41,e=T,U=1,C=1\u001b\\",
-  "reply": "",
-  "ms": 193,
-  "sentinel_seen": true
- },
- "kitty_gfx_feat_p_z_relative": {
-  "sent": "\u001b_Ga=q,i=42,e=p,z=-1,P=1,Q=1,H=1,V=1\u001b\\",
-  "reply": "",
-  "ms": 81,
-  "sentinel_seen": true
- },
- "kitty_gfx_feat_f_frames": {
-  "sent": "\u001b_Ga=q,i=43,e=f\u001b\\",
-  "reply": "",
-  "ms": 187,
-  "sentinel_seen": true
- },
- "kitty_gfx_feat_a_animate": {
-  "sent": "\u001b_Ga=q,i=44,e=a\u001b\\",
-  "reply": "",
-  "ms": 427,
-  "sentinel_seen": true
- },
- "kitty_gfx_feat_c_compose": {
-  "sent": "\u001b_Ga=q,i=45,e=c\u001b\\",
-  "reply": "",
-  "ms": 404,
-  "sentinel_seen": true
- },
- "decrqm_1004_focus": {
-  "sent": "\u001b[?1004$p",
-  "reply": "\u001b[?1004;2$y",
-  "ms": 565,
-  "sentinel_seen": true
- },
- "decrqm_1006_sgr_mouse": {
-  "sent": "\u001b[?1006$p",
-  "reply": "\u001b[?1006;2$y",
-  "ms": 385,
-  "sentinel_seen": true
- },
- "decrqm_1016_sgr_pixel_mouse": {
-  "sent": "\u001b[?1016$p",
-  "reply": "\u001b[?1016;2$y",
-  "ms": 274,
-  "sentinel_seen": true
- },
- "decrqm_2004_bracketed_paste": {
-  "sent": "\u001b[?2004$p",
-  "reply": "\u001b[?2004;2$y",
-  "ms": 261,
-  "sentinel_seen": true
- },
- "decrqm_2026_sync_output": {
-  "sent": "\u001b[?2026$p",
-  "reply": "\u001b[?2026;2$y",
-  "ms": 115,
-  "sentinel_seen": true
- },
- "decrqm_2027_grapheme": {
-  "sent": "\u001b[?2027$p",
-  "reply": "\u001b[?2027;0$y",
-  "ms": 299,
-  "sentinel_seen": true
- },
- "decrqm_2031_theme_notify": {
-  "sent": "\u001b[?2031$p",
-  "reply": "\u001b[?2031;0$y",
-  "ms": 307,
-  "sentinel_seen": true
- },
- "decrqm_2048_inband_resize": {
-  "sent": "\u001b[?2048$p",
-  "reply": "\u001b[?2048;0$y",
-  "ms": 115,
-  "sentinel_seen": true
- },
- "decrqm_5522_kitty_paste_events": {
-  "sent": "\u001b[?5522$p",
-  "reply": "\u001b[?5522;0$y",
-  "ms": 507,
-  "sentinel_seen": true
- },
- "decrqm_9001_win32_input": {
-  "sent": "\u001b[?9001$p",
-  "reply": "\u001b[?9001;0$y",
-  "ms": 723,
-  "sentinel_seen": true
- },
- "decrqm_7_autowrap_control": {
-  "sent": "\u001b[?7$p",
-  "reply": "\u001b[?7;1$y",
-  "ms": 408,
-  "sentinel_seen": true
- },
- "color_scheme_996": {
-  "sent": "\u001b[?996n",
-  "reply": "\u001b[?997;1n",
-  "ms": 639,
-  "sentinel_seen": true
- },
- "inband_resize_report_2048h": {
-  "sent": "\u001b[?2048h",
-  "reply": "",
-  "ms": 276,
-  "sentinel_seen": true
- },
- "inband_resize_off": {
-  "sent": "\u001b[?2048l",
-  "reply": "",
-  "ms": 167,
-  "sentinel_seen": true
- },
- "text_area_px_14t": {
-  "sent": "\u001b[14t",
-  "reply": "\u001b[4;850;1357t",
-  "ms": 129,
-  "sentinel_seen": true
- },
- "cell_px_16t": {
-  "sent": "\u001b[16t",
-  "reply": "\u001b[6;17;8t",
-  "ms": 105,
-  "sentinel_seen": true
- },
- "text_area_cells_18t": {
-  "sent": "\u001b[18t",
-  "reply": "\u001b[8;50;161t",
-  "ms": 353,
-  "sentinel_seen": true
- },
- "osc10_fg": {
-  "sent": "\u001b]10;?\u001b\\",
-  "reply": "\u001b]10;rgb:cccc/cccc/cccc\u001b\\",
-  "ms": 326,
-  "sentinel_seen": true
- },
- "osc11_bg": {
-  "sent": "\u001b]11;?\u001b\\",
-  "reply": "\u001b]11;rgb:1919/1a1a/1b1b\u001b\\",
-  "ms": 198,
-  "sentinel_seen": true
- },
- "osc12_cursor": {
-  "sent": "\u001b]12;?\u001b\\",
-  "reply": "\u001b]12;rgb:bfbf/bfbf/bfbf\u001b\\",
-  "ms": 239,
-  "sentinel_seen": true
- },
- "osc4_palette1": {
-  "sent": "\u001b]4;1;?\u001b\\",
-  "reply": "\u001b]4;1;rgb:cdcd/3131/3131\u001b\\",
-  "ms": 581,
-  "sentinel_seen": true
- },
- "osc21_kitty_color": {
-  "sent": "\u001b]21;foreground=?;background=?;selection_background=?\u001b\\",
-  "reply": "",
-  "ms": 1206,
-  "sentinel_seen": true
- },
- "osc22_pointer_query": {
-  "sent": "\u001b]22;?__current__,pointer,text,grab\u001b\\",
-  "reply": "",
-  "ms": 397,
-  "sentinel_seen": true
- },
- "osc99_notify_query": {
-  "sent": "\u001b]99;i=rt6:p=?;\u001b\\",
-  "reply": "\u001b]99;i=rt6:p=?:a=report,focus:c=1:o=always,unfocused,invisible:p=title,body,buttons,close,alive,?:u=0,1,2:w=1;\u001b\\",
-  "ms": 202,
-  "sentinel_seen": true
- },
- "xtgettcap_TN": {
-  "sent": "\u001bP+q544E\u001b\\",
-  "reply": "",
-  "ms": 175,
-  "sentinel_seen": true
- },
- "xtgettcap_RGB": {
-  "sent": "\u001bP+q524742\u001b\\",
-  "reply": "",
-  "ms": 188,
-  "sentinel_seen": true
- },
- "xtgettcap_Smulx": {
-  "sent": "\u001bP+q536D756C78\u001b\\",
-  "reply": "",
-  "ms": 134,
-  "sentinel_seen": true
- },
- "xtgettcap_Sync": {
-  "sent": "\u001bP+q53796E63\u001b\\",
-  "reply": "",
-  "ms": 195,
-  "sentinel_seen": true
- },
- "xtgettcap_kitty_query_version": {
-  "sent": "\u001bP+q6B697474792D71756572792D76657273696F6E\u001b\\",
-  "reply": "",
-  "ms": 216,
-  "sentinel_seen": true
- },
- "decrqss_sgr": {
-  "sent": "\u001bP$qm\u001b\\",
-  "reply": "\u001bP1$r0m\u001b\\",
-  "ms": 240,
-  "sentinel_seen": true
- },
- "decrqss_cursor_style": {
-  "sent": "\u001bP$q q\u001b\\",
-  "reply": "\u001bP1$r2 q\u001b\\",
-  "ms": 201,
-  "sentinel_seen": true
- },
- "xtsmgraphics_sixel_geometry": {
-  "sent": "\u001b[?2;1;0S",
-  "reply": "",
-  "ms": 235,
-  "sentinel_seen": true
- },
- "xtsmgraphics_color_registers": {
-  "sent": "\u001b[?1;1;0S",
-  "reply": "",
-  "ms": 281,
-  "sentinel_seen": true
- },
- "kitty_multicursor_query": {
-  "sent": "\u001b[> q",
-  "reply": "",
-  "ms": 172,
-  "sentinel_seen": true
- },
- "osc66_cpr_start": {
-  "sent": "\r\u001b[6n",
-  "reply": "\u001b[2;1R",
-  "ms": 65,
-  "sentinel_seen": null
- },
- "osc66_after_w2": {
-  "sent": "\u001b]66;w=2; \u0007\u001b[6n",
-  "reply": "\u001b[2;1R",
-  "ms": 154,
-  "sentinel_seen": null
- },
- "osc66_after_s2": {
-  "sent": "\u001b]66;s=2; \u0007\u001b[6n",
-  "reply": "\u001b[2;1R",
-  "ms": 480,
-  "sentinel_seen": null
- }
 }

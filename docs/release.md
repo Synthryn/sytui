@@ -28,7 +28,7 @@ python3 scripts/qualification/kitty-images.py            # --kitty PATH picks an
 
 It drives chat, a sheet and font zoom in a hidden window and fails if Kitty refuses a picture
 command or the app ends without pictures. Run it on the current Kitty and on 0.32.2, which frees
-pictures differently. Font zoom currently fails on 0.51.1: the pictures do not come back.
+pictures differently.
 
 For a terminal nobody has recorded, ask a user to run
 `python3 scripts/termprobe.py --label NAME --out replies.json` in it and send the file.
