@@ -62,8 +62,12 @@ export function defaultLogDirectory(
   stateHome: string | undefined,
   home: string,
   platform: string,
+  localAppData?: string,
 ): string | null {
   if (stateHome !== undefined && stateHome !== "") return join(stateHome, "sytui");
+  if (platform === "win32" && localAppData !== undefined && localAppData !== "") {
+    return join(localAppData, "sytui", "logs");
+  }
   if (home === "") return null;
   return platform === "darwin"
     ? join(home, "Library", "Logs", "sytui")
@@ -78,6 +82,7 @@ function preparedLogDirectory(): string {
       environmentValue("XDG_STATE_HOME"),
       homedir(),
       process.platform,
+      environmentValue("LOCALAPPDATA"),
     );
     preparedDirectory = null;
     if (directory !== null) {

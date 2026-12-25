@@ -18,6 +18,7 @@ const POSIX_PROCESS_SIGNALS: readonly StdioProcessSignal[] = Object.freeze([
 const WINDOWS_PROCESS_SIGNALS: readonly StdioProcessSignal[] = Object.freeze([
   "SIGINT",
   "SIGTERM",
+  "SIGHUP",
   "SIGBREAK",
 ]);
 

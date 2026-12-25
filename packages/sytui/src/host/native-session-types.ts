@@ -75,6 +75,7 @@ export interface NativeBindingCandidate extends Readonly<Record<string, unknown>
   readonly MotionAuthoring?: new () => unknown;
   readonly wrapWindow?: (...args: readonly unknown[]) => unknown;
   readonly wrapRowCount?: (...args: readonly unknown[]) => unknown;
+  readonly restoreConsole?: () => void;
   readonly markdownParse?: (...args: readonly unknown[]) => unknown;
   readonly highlightCode?: (...args: readonly unknown[]) => unknown;
   readonly diffText?: (...args: readonly unknown[]) => unknown;

@@ -1,10 +1,11 @@
-import { lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, isAbsolute, relative, sep } from "node:path";
+import { environmentValue } from "../env/env.ts";
 
 /** The file is trusted only when this user alone can write it and the directory holding it. */
 function privateToUser(file: string): boolean {
   const uid = process.getuid?.();
-  if (uid === undefined) return false;
+  if (uid === undefined) return inLocalAppData(file);
   const stats = lstatSync(file, { throwIfNoEntry: false });
   const directory = lstatSync(dirname(file), { throwIfNoEntry: false });
   return (
@@ -17,6 +18,19 @@ function privateToUser(file: string): boolean {
     directory.uid === uid &&
     (directory.mode & 0o022) === 0
   );
+}
+
+/**
+ * Windows has no owner ids or mode bits to ask. The default access list of the user's own
+ * application data folder keeps other users out, so only a regular file really inside it (links
+ * resolved) is trusted.
+ */
+function inLocalAppData(file: string): boolean {
+  const root = environmentValue("LOCALAPPDATA");
+  if (root === undefined || !isAbsolute(root)) return false;
+  if (lstatSync(file, { throwIfNoEntry: false })?.isFile() !== true) return false;
+  const path = relative(realpathSync.native(root), realpathSync.native(file));
+  return path !== "" && !path.startsWith(`..${sep}`) && !isAbsolute(path);
 }
 
 /** The text of a cache file only this user can have written, or undefined when absent or not private. */

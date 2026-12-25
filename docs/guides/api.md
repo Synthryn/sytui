@@ -331,7 +331,7 @@ terminal modes. A factory-created session is app-owned and is disposed during
 app cleanup.
 
 The owned runner observes `SIGINT` and `SIGTERM`, plus `SIGHUP`, `SIGQUIT`,
-`SIGABRT`, and `SIGPIPE` on POSIX hosts (`SIGBREAK` on Windows). An injected
+`SIGABRT`, and `SIGPIPE` on POSIX hosts (`SIGHUP`, sent when the window is closed, and `SIGBREAK` on Windows). An injected
 `process` boundary may declare its `supportedSignals`; when omitted, SyTUI
 probes the host's candidate signals and fails closed if registration is not
 supported. `SIGTSTP` and `SIGCONT` use the separate typed
@@ -538,7 +538,8 @@ start, which saves reading the native binary; any file that changed in any way i
 before. The memo is used only when this user alone owns and can write the file and its directory
 (it is created with mode `0600`), and a file that fails verification is never remembered. The option
 applies to every load of the native binary in the process, including those made before the native
-session is created.
+session is created. Windows has no owner ids or modes to check: there, both this file and the
+snapshot file are trusted only inside `%LOCALAPPDATA%`.
 
 ### Container-relative styles
 

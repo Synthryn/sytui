@@ -17,6 +17,17 @@ this page says what has been tested. "No" means nobody has run it.
 
 An untested platform may work or may not.
 
+## The Windows console
+
+The app puts back the console's input mode, output mode and output code page when it ends:
+normally, through `process.exit()`, when its window is closed, after a native fault, and when a
+selection or a held scroll bar keeps the classic console from taking output at exit.
+
+A process stopped from outside (Task Manager, `Stop-Process`, `taskkill /F`) or aborted (for
+example when Node runs out of memory) runs no code, so the console may keep raw mode and code page 65001. `chcp 437` (use the number
+`chcp` showed before) puts the code page back; a new tab or window starts clean. None of this has
+been run on a Windows PC yet.
+
 ## Terminals and routes
 
 The route (Kitty graphics or cells) is chosen from what the terminal answers, never from its

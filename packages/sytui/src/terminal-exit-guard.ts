@@ -1,4 +1,5 @@
 import { writeSync } from "node:fs";
+import { restoreNativeConsole } from "./host/native-loader.ts";
 
 /**
  * Off: synchronized output, every mouse mode, focus reports, alternate scroll, bracketed paste,
@@ -26,6 +27,12 @@ export function guardTerminalUntilExit(alternateScreen: boolean): () => void {
       writeSync(1, alternateScreen ? `${RESTORE_MODES}\u001b[?1049l` : RESTORE_MODES);
     } catch {
       // The terminal is gone, and the process is ending.
+    }
+    // After the bytes: the console needs its changed modes to read them.
+    try {
+      restoreNativeConsole();
+    } catch (cause: unknown) {
+      writeSync(2, `sytui: the console was not restored: ${String(cause)}\n`);
     }
   };
   process.on("exit", restore);

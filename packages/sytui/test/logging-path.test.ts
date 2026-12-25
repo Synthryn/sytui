@@ -27,6 +27,7 @@ describe("diagnostic log file", () => {
       "/home/ada/Library/Logs/sytui",
     );
     expect(defaultLogDirectory(undefined, "", "linux")).toBeNull();
+    expect(defaultLogDirectory(undefined, "", "win32", "/local")).toBe("/local/sytui/logs");
   });
 
   it.skipIf(process.platform === "win32")(
