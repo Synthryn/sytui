@@ -10,6 +10,8 @@ All notable changes to SyTUI are documented here. The format follows
 
 - `ErrorBoundary` component, and the `run` options `onError`, `strictHandlers` and
   `advanced.interrupts.failures`.
+- `Badge`, `Card` with its header, title, description, content and footer, and `DialogHeader`,
+  `DialogDescription` and `DialogFooter`.
 - `cn` and `variants`: join classes so that a later one replaces an earlier one that sets the same
   thing.
 - Reopening an unchanged overlay on a Kitty-graphics terminal places the images it already
