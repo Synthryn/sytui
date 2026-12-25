@@ -22,9 +22,12 @@ forward Kitty graphics by default. To opt in, when the outer terminal supports K
 (Kitty, Ghostty, WezTerm), enable passthrough in `~/.tmux.conf` and declare the route:
 
 ```tmux
-set -g allow-passthrough on
+set -g allow-passthrough all
 set -as terminal-features ",xterm-kitty:RGB:usstyle"
 ```
+
+With `on` instead of `all`, tmux drops the images an app sends while another window is in front, and
+they stay missing when you come back.
 
 The `usstyle` feature matters: the placeholder cells carry the placement in their underline
 colour, and tmux drops that colour without it, which leaves black cells where images belong.
@@ -36,9 +39,13 @@ Replace `xterm-kitty` with the outer terminal's `TERM` if it differs.
 run(<App />, { renderer: "kitty" }); // or SYTUI_GRAPHICS=kitty / SYTUI_RENDERER=kitty
 ```
 
-The opt-in skips the capability probes (tmux forwards passthrough one way, so no reply can
-come back) and draws images with Kitty Unicode placeholders wrapped in tmux passthrough. If the
+The opt-in skips the capability probes (tmux types a reply into the focused pane, which may belong
+to another program) and draws images with Kitty Unicode placeholders wrapped in tmux passthrough. If the
 outer terminal does not support Kitty graphics, leave it off. Mosh and Zellij always use cells.
+
+At start SyTUI asks tmux whether the images can arrive. It uses cells when `allow-passthrough` is
+off, when an attached client lacks the `RGB` feature, or when a control-mode client (`tmux -CC`) is
+attached. With `SYTUI_DEV=1`, the app prints the reason when it exits.
 
 ## Install
 

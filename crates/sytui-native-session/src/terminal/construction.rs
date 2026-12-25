@@ -69,6 +69,11 @@ impl NativeTerminal {
         let graphics_route = NativeGraphicsRoute::from_process_environment(renderer);
         match PhysicalTerminal::open() {
             Ok(physical) => {
+                let tmux_refusal = (graphics_route == NativeGraphicsRoute::TmuxKitty)
+                    .then(crate::config::tmux_graphics_refusal)
+                    .flatten();
+                let graphics_route =
+                    tmux_refusal.map_or(graphics_route, |_| NativeGraphicsRoute::Multiplexer);
                 let mut terminal = Self::from_physical(
                     &physical,
                     maximum_output,
@@ -85,6 +90,9 @@ impl NativeTerminal {
                         terminal.behind_tmux
                             || crate::config::term().as_deref() == Some("xterm-kitty"),
                     );
+                if let Some(reason) = tmux_refusal {
+                    terminal.note_graphics_lost(reason);
+                }
                 Ok(terminal)
             }
             Err(sytui_terminal::TerminalAdapterError::NotTerminal) => {

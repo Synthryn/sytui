@@ -222,6 +222,7 @@ pub use motion::{
 pub use passthrough::wrap_tmux_passthrough;
 #[cfg(windows)]
 pub use platform::restore_console;
+pub use platform::tmux_graphics_refusal;
 pub use platform::{
     PhysicalTerminal, PhysicalTerminalIo, PhysicalTerminalPlatform, TerminalAdapterError,
     TerminalObservation, TerminalRoute,

@@ -360,7 +360,7 @@ impl NativeTerminal {
 
     /// Install Kitty evidence for the tmux opt-in route from the user's
     /// declaration and the terminal's size report, without any probe: tmux
-    /// forwards passthrough one way, so no reply could confirm it.
+    /// types a reply into the focused pane, which may be another program's.
     pub(super) fn install_declared_graphics(&mut self) {
         if self.graphics_route != NativeGraphicsRoute::TmuxKitty || self.graphics_evidence_closed {
             return;

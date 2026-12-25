@@ -59,6 +59,12 @@ pub(crate) fn graphics_kitty_opt_in() -> bool {
     std::env::var_os("SYTUI_GRAPHICS").is_some_and(|value| value == "kitty")
 }
 
+/// Why the tmux server around this process cannot carry images, if it says so.
+pub(crate) fn tmux_graphics_refusal() -> Option<&'static str> {
+    let pane = std::env::var("TMUX_PANE").ok();
+    sytui_terminal::tmux_graphics_refusal(&std::env::var("TMUX").ok()?, pane.as_deref())
+}
+
 /// `SYTUI_IMAGE_COLOR_SPACE`: `srgb` or `display-p3`.
 pub(crate) fn image_color_space_setting() -> Option<String> {
     std::env::var("SYTUI_IMAGE_COLOR_SPACE").ok()
