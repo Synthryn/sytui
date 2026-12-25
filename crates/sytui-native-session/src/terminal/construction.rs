@@ -230,7 +230,7 @@ impl NativeTerminal {
             cursor_proof: None,
             sync_probe: None,
             sync_late: None,
-            sync_proof: None,
+            sync_answer: None,
             probe_due_ms: None,
             unanswered_da1_probes: VecDeque::new(),
             da1_requests_before_resize: 0,
@@ -272,10 +272,15 @@ impl NativeTerminal {
     /// An injected terminal that runs the startup probe chain on a direct route.
     #[cfg(test)]
     pub(crate) fn new_probing_for_test() -> Self {
+        Self::new_probing_on_route_for_test(NativeGraphicsRoute::Direct)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn new_probing_on_route_for_test(route: NativeGraphicsRoute) -> Self {
         let mut terminal = Self::new_injected(80, 24, 4 * 1024 * 1024).expect("injected terminal");
         terminal.test_probe_session = true;
         terminal.vt_controls_allowed = true;
-        terminal.graphics_route = NativeGraphicsRoute::Direct;
+        terminal.graphics_route = route;
         terminal.start_real_graphics_probes().expect("startup probes");
         // As if the identity question's device-attributes reply had already arrived.
         terminal.unanswered_da1_probes.pop_front();

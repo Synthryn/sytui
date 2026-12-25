@@ -144,7 +144,9 @@ pub(crate) fn motion_frame_interval_ms(present: impl FnMut(&str) -> bool) -> u64
 
 impl NativeGraphicsRoute {
     pub(super) fn from_process_environment(renderer: Renderer) -> Self {
-        if renderer == Renderer::Cell {
+        // Mosh drops the questions as well, so it stays its own route with the cell look forced.
+        let mosh = ["MOSH_CONNECTION", "MOSH_IP", "MOSH_PORT"].into_iter().any(config::is_present);
+        if renderer == Renderer::Cell && !mosh {
             return Self::CellOverride;
         }
         let kitty_opt_in = renderer == Renderer::Kitty || config::graphics_kitty_opt_in();
@@ -312,7 +314,8 @@ pub(super) struct NativeTerminal {
     sync_probe: Option<sytui_terminal::SynchronizedOutputProbe>,
     /// A timed-out probe whose reply may still arrive.
     sync_late: Option<sytui_terminal::SynchronizedOutputProbe>,
-    sync_proof: Option<sytui_terminal::ProbeGeneration>,
+    /// The route's answer about mode 2026: `false` once it has said no.
+    sync_answer: Option<(sytui_terminal::ProbeGeneration, bool)>,
     probe_due_ms: Option<u64>,
     /// One entry for each DA1 request written, oldest first. Terminals answer in order, so a DA1
     /// reply for a probe proves that it will get no answer. `None` stands for a graphics query, whose

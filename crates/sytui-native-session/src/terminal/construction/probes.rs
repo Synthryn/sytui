@@ -33,10 +33,11 @@ impl NativeTerminal {
         }
         // Every terminal is asked who it is, also the ones that stay on cells.
         self.ask_terminal_identity()?;
-        if !self.graphics_route.allows_graphics_probe() {
-            return Ok(());
-        }
         let generation = self.probe_generation();
+        self.arm_sync_probe(&generation);
+        if !self.graphics_route.allows_graphics_probe() {
+            return self.start_next_graphics_probe();
+        }
         let geometry = GeometryProbe::with_generation(self.session_size(), generation.clone())
             .map_err(|error| {
                 BindingError::invalid_state(format!("native geometry probe setup failed: {error}"))
@@ -45,7 +46,6 @@ impl NativeTerminal {
         self.geometry_probe = Some(geometry);
         self.kitty_probe = self.first_graphics_question(route)?;
         self.arm_cursor_probe(&generation);
-        self.arm_sync_probe(&generation);
         self.release_static_probe();
         self.static_probe_retries = 0;
         self.start_next_graphics_probe()
@@ -74,6 +74,7 @@ impl NativeTerminal {
         self.geometry_probe = None;
         self.kitty_probe = None;
         self.clear_cursor_probe();
+        self.drop_open_sync_probe();
         self.release_static_probe();
         self.clear_runtime_kitty_frames();
         if self.graphics_evidence_closed {
@@ -102,6 +103,13 @@ impl NativeTerminal {
             || !self.graphics_route.allows_graphics_probe()
         {
             self.install_declared_graphics();
+            // Frame marks do not need pictures.
+            if !self.graphics_route.allows_graphics_probe() {
+                self.arm_sync_probe(generation);
+                if let Err(error) = self.start_next_graphics_probe() {
+                    self.disable_graphics_probes_after(&error);
+                }
+            }
             return Ok(());
         }
 
@@ -482,6 +490,7 @@ impl NativeTerminal {
         };
         if let Ok(event) = cancelled {
             self.apply_probe_event(&event);
+            self.note_sync_unanswered(&event);
         }
     }
 
@@ -552,6 +561,9 @@ impl NativeTerminal {
         if self.geometry_probe.is_none()
             && self.cursor_probe.is_none()
             && self.sync_probe.is_none()
+            // A route without pictures has nothing else left to hear a late 2026 reply with.
+            && !(self.sync_late.is_some()
+                && matches!(record.event, sytui_terminal::InputEvent::Reply { .. }))
             && self.kitty_probe.is_none()
             && self.kitty_static_probe.is_none()
         {
@@ -659,7 +671,9 @@ impl NativeTerminal {
             self.kitty_probe = None;
             self.clear_cursor_probe();
             self.release_static_probe();
-            return Ok(());
+            let generation = self.probe_generation();
+            self.arm_sync_probe(&generation);
+            return self.start_next_graphics_probe();
         }
         let generation = self.probe_generation();
         let geometry = GeometryProbe::with_generation(self.session_size(), generation.clone())
@@ -693,6 +707,7 @@ impl NativeTerminal {
             return;
         }
         self.disable_graphics_probes();
+        self.drop_open_sync_probe();
         self.ask_again_on_resume = true;
     }
 

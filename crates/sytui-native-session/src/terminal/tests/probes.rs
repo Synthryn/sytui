@@ -1,4 +1,6 @@
-use sytui_terminal::{GeometryProbeKind, InputEvent, InputReplyKind, TerminalInputEvent};
+use sytui_terminal::{
+    GeometryProbeKind, InputEvent, InputReplyKind, ProbeGeneration, TerminalInputEvent,
+};
 
 use super::super::{NativeGraphicsRoute, NativeTerminal};
 
@@ -255,6 +257,26 @@ fn a_negative_mode_reply_after_the_deadline_keeps_plain_frames() {
     terminal.observe_probe_record(&csi_reply(&terminal, "y", "2026;0")).expect("late reply");
     assert!(!terminal.capabilities().synchronized_output);
     assert!(terminal.synchronized_output_capability().is_none());
+}
+
+#[test]
+fn a_route_without_pictures_asks_for_the_mode_once_and_keeps_the_answer() {
+    let mut terminal =
+        NativeTerminal::new_probing_on_route_for_test(NativeGraphicsRoute::Multiplexer);
+    assert!(sync_in_flight(&terminal));
+    terminal.observe_probe_record(&csi_reply(&terminal, "y", "2026;2")).expect("mode reply");
+    assert!(terminal.capabilities().synchronized_output);
+    let _questions = terminal.take_output(usize::MAX).expect("questions");
+
+    let route = terminal.probe_generation();
+    let rebound = ProbeGeneration::new(route.session(), route.route()).expect("generation");
+    terminal.bind_host_route_witness(None, &rebound.next_resize().expect("resized")).expect("bind");
+    assert!(terminal.capabilities().synchronized_output);
+    terminal.restart_graphics_probes().expect("resize");
+    assert!(terminal.capabilities().synchronized_output);
+    assert!(!sync_in_flight(&terminal));
+    let asked = terminal.take_output(usize::MAX).expect("output");
+    assert!(!String::from_utf8_lossy(&asked).contains("?2026$p"));
 }
 
 #[test]
