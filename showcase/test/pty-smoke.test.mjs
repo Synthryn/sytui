@@ -282,7 +282,13 @@ void describe("showcase terminal smoke", { concurrency: 3 }, () => {
         } else {
           await app.until("Actions");
           // Before the storm, which may switch the renderer itself.
-          assert.ok(!app.output.includes("\u001b_G"), "no Kitty image commands on the cell route");
+          // The start-up questions are asked on every route; anything else belongs to an image.
+          const commands = app.output.split("\u001b_G").slice(1);
+          assert.deepEqual(
+            commands.filter((command) => !command.split(/[;\\]/u)[0].split(",").includes("a=q")),
+            [],
+            "no Kitty image commands on the cell route",
+          );
         }
         const ended = { event: null };
         app.terminal.onExit((event) => {
