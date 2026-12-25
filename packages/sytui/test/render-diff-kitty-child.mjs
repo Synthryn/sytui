@@ -1,3 +1,4 @@
+/* oxlint-disable no-control-regex -- the test matches the escape bytes the app writes */
 // Runs in the PTY of render-diff-kitty-pty.test.mjs: draws the random UI sequences in one app and
 // marks in the output stream where each comparison starts and ends.
 import { EventEmitter } from "node:events";
@@ -16,7 +17,9 @@ function Screen() {
   useEffect(() => committed());
   // The rounded gradient is a picture: its upload shows the parent that graphics are in use.
   return scene === null
-    ? createElement("view", { className: "w-20 h-5 rounded-2xl bg-gradient-to-r from-indigo-700 to-sky-500" })
+    ? createElement("view", {
+        className: "w-20 h-5 rounded-2xl bg-gradient-to-r from-indigo-700 to-sky-500",
+      })
     : createElement("view", { key: scene.seed, className: "h-full" }, toReact(scene.tree));
 }
 
@@ -36,9 +39,7 @@ const app = run(createElement(Screen), {
 // The parent owns the time limit and kills this child.
 const wait = (ready) => until(new AbortController().signal, ready);
 const mark = (message) =>
-  process.stdout.write(
-    `\u001b]7777;${Buffer.from(JSON.stringify(message)).toString("hex")}\u0007`,
-  );
+  process.stdout.write(`\u001b]7777;${Buffer.from(JSON.stringify(message)).toString("hex")}\u0007`);
 // The parent answers once it has replied to everything written so far, with F12 if the app wrote
 // nothing since the last time. Until then graphics replies and the frames they cause are pending.
 const answer = () =>
@@ -53,7 +54,7 @@ const answer = () =>
     mark({ type: "sync" });
   });
 const settled = async () => {
-  for (let quiet = false; !quiet; ) {
+  for (let quiet = false; !quiet;) {
     quiet = await answer();
     await app.whenIdle();
   }
@@ -77,12 +78,15 @@ await app.whenIdle();
 for (let seed = 1; seed <= seeds; seed += 1) {
   const { size, steps } = sequence(seed, { components: true, input: false, steps: 6 });
   await resize(size);
-  for (const step of steps) {
+  for (const [index, step] of steps.entries()) {
     if (step.op === "resize") await resize(step.size);
     else if (step.op === "tree") await show(seed, step.tree);
+    // Suspend while the parent may still owe graphics replies: it must not wait for them. Only
+    // some seeds, so the others reach their comparison on incremental writes alone.
+    if (index === 0 && seed % 5 === 1) jobs.emit("SIGTSTP");
   }
-  // A continue after a suspension re-enters the terminal and repaints in full. The app cannot
-  // read a graphics reply while it suspends, so none may be outstanding.
+  // A continue after a suspension re-enters the terminal and repaints in full. The comparison
+  // needs the last frame on the terminal first.
   await settled();
   mark({ type: "repaint", seed });
   jobs.emit("SIGTSTP");

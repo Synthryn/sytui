@@ -3,6 +3,7 @@
  * same cells and cursor as one full repaint of the current state. The Kitty graphics route needs a
  * terminal and is covered by render-diff-kitty-pty.test.mjs.
  */
+/* oxlint-disable typescript/unbound-method, typescript/no-this-alias -- the streams are spied on at their prototype to capture what the app writes and reads */
 import { describe, expect, it, vi } from "vitest";
 import type * as Reconciler from "../src/native-facade-reconciler.ts";
 import { render } from "../src/testing.ts";
@@ -37,7 +38,7 @@ async function runSequence(seed: number) {
     this: TestOutputStream,
     ...args
   ) {
-    chunks.push(Buffer.from(args[0] as string));
+    chunks.push(Buffer.from(String(args[0])));
     return Reflect.apply(write, this, args);
   });
   const raw = vi.spyOn(TestInputStream.prototype, "setRawMode").mockImplementation(function (
@@ -69,8 +70,7 @@ async function runSequence(seed: number) {
       else {
         const at = `${Math.min(step.at[0], columns - 1) + 1};${Math.min(step.at[1], rows - 1) + 1}`;
         if (step.op === "click") input?.feed(`\x1b[<0;${at}M\x1b[<0;${at}m`);
-        else
-          input?.feed(`\x1b[<${step.dy > 0 ? 65 : 64};${at}M`.repeat(Math.abs(step.dy)));
+        else input?.feed(`\x1b[<${step.dy > 0 ? 65 : 64};${at}M`.repeat(Math.abs(step.dy)));
       }
       await settle();
       await incremental.feed(take());
@@ -91,18 +91,21 @@ async function runSequence(seed: number) {
   }
 }
 
+/** Every seed runs, so one report names all that fail. */
+async function failingSeeds(): Promise<string[]> {
+  const failures: string[] = [];
+  for (let seed = 1; seed <= SEEDS; seed += 1) {
+    const failure = await runSequence(seed).then(
+      (differences) => differences.length > 0 && JSON.stringify(differences.slice(0, 3)),
+      (cause: unknown) => String(cause).slice(0, 300),
+    );
+    if (failure !== false) failures.push(`${seed}: ${failure}`);
+  }
+  return failures;
+}
+
 describe("cell route", () => {
   it(`shows after incremental writes what a full repaint shows, over ${SEEDS} seeds`, async () => {
-    const failures: string[] = [];
-    for (let seed = 1; seed <= SEEDS; seed += 1) {
-      try {
-        const differences = await runSequence(seed);
-        if (differences.length > 0)
-          failures.push(`${seed}: ${JSON.stringify(differences.slice(0, 3))}`);
-      } catch (cause) {
-        failures.push(`${seed}: ${String(cause).slice(0, 300)}`);
-      }
-    }
-    expect(failures).toEqual([]);
-  }, 900_000);
+    expect(await failingSeeds()).toEqual([]);
+  });
 });
