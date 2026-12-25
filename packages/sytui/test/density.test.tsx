@@ -1,7 +1,9 @@
 /** @jsxImportSource @synthryn/sytui */
 import { describe, expect, it } from "vitest";
-import { ThemeProvider } from "../src/index.ts";
+import { run, ThemeProvider } from "../src/index.ts";
 import { render } from "../src/testing.ts";
+import { eventually } from "./support/eventually.ts";
+import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.ts";
 
 const boxed = (label: string) => (
   <div className="p-1">
@@ -22,5 +24,16 @@ describe("density", () => {
     expect(lines[0]?.indexOf("dense")).toBe(0);
     expect(lines[2]?.indexOf("plain")).toBe(1);
     await view.unmount();
+  });
+
+  it("starts an app that sets the density on run()", async () => {
+    const output = new TestOutput();
+    const app = run(boxed("dense"), {
+      ...appOptions(new TestInput(), output),
+      density: "floor",
+    });
+    await eventually(() => expect(Buffer.from(output.bytes).toString()).toContain("dense"));
+    app.exit();
+    await app.waitUntilExit();
   });
 });
