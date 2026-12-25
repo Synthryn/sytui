@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import process from "node:process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -102,6 +103,22 @@ for (const work of ["socket", "pbkdf2"]) {
     assert.ok(screen.output.includes("SYTUI_RUN_EXIT:eof"), JSON.stringify(screen.output));
   });
 }
+
+const hasBun = spawnSync("bun", ["--version"], { stdio: "ignore" }).status === 0;
+test(
+  "a redirected run ends under Bun while a top-level await is pending",
+  { skip: skip || (hasBun ? false : "Bun is not installed") },
+  async (t) => {
+    const screen = start(t, `${CHILD_COMMAND} </dev/null | cat; echo SYTUI_DONE`, {
+      SYTUI_TEST_RUN_NODE: "bun",
+      // A pending timer that never ends the app: only the closed input can.
+      SYTUI_TEST_RUN_DELAY: "600000",
+    });
+    await screen.until((output) => output.includes("SYTUI_DONE"));
+    assert.ok(screen.output.includes("run-exit-ready"), JSON.stringify(screen.output));
+    assert.ok(screen.output.includes("SYTUI_RUN_EXIT:eof"), JSON.stringify(screen.output));
+  },
+);
 
 test("a frame that cannot be written rejects the run", { skip }, async (t) => {
   const screen = start(t, `{ ${CHILD_COMMAND} </dev/null; echo SYTUI_STATUS:$?: >&2; } | true`);
