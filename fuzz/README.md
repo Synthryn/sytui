@@ -4,16 +4,16 @@ Coverage-guided fuzzing (libFuzzer through `cargo-fuzz`, AddressSanitizer on) of
 reads bytes it does not control. The crate is its own workspace: it needs a nightly compiler and
 does not touch the pinned stable toolchain or the workspace lints.
 
-| Target | Entry points | Who controls the input |
-| --- | --- | --- |
-| `terminal_input` | `InputParser::feed/advance/eof`, `parse_key`, `parse_mouse_with_encoding`, the reply parsers, `TerminalEventAssembler::assemble` | The terminal, and any program or file whose output reaches it |
-| `child_vt` | `ChildVtSurface::feed/resize/finish`, `parse_child_vt` | The child process of an embedded terminal |
-| `css` | `decode_program_record`, `lower_programs`, `supports_query`, `parse_chain`, `tokenize_utility_list` | Class names and CSS values (application code, model output rendered as classes) |
-| `markdown` | `sytui_engine_markup::parse`, `diff` | Model output, files |
-| `highlight` | `sytui_engine_markup::highlight` | Model output, files |
-| `image_decode` | `sytui_engine_text::decode_image` with the default limits | Image files and attachments |
-| `protocol` | `MutationBatch::decode`, `EventBatch::decode`, `decode_style_authoring`, `decode_stylesheet_syntax`, `canvas_path::decode` | The JS side of the native boundary |
-| `text_flow` | `sytui_engine_layout::paint_text` | Any text on screen |
+| Target           | Entry points                                                                                                                     | Who controls the input                                                          |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `terminal_input` | `InputParser::feed/advance/eof`, `parse_key`, `parse_mouse_with_encoding`, the reply parsers, `TerminalEventAssembler::assemble` | The terminal, and any program or file whose output reaches it                   |
+| `child_vt`       | `ChildVtSurface::feed/resize/finish`, `parse_child_vt`                                                                           | The child process of an embedded terminal                                       |
+| `css`            | `decode_program_record`, `lower_programs`, `supports_query`, `parse_chain`, `tokenize_utility_list`                              | Class names and CSS values (application code, model output rendered as classes) |
+| `markdown`       | `sytui_engine_markup::parse`, `diff`                                                                                             | Model output, files                                                             |
+| `highlight`      | `sytui_engine_markup::highlight`                                                                                                 | Model output, files                                                             |
+| `image_decode`   | `sytui_engine_text::decode_image` with the default limits                                                                        | Image files and attachments                                                     |
+| `protocol`       | `MutationBatch::decode`, `EventBatch::decode`, `decode_style_authoring`, `decode_stylesheet_syntax`, `canvas_path::decode`       | The JS side of the native boundary                                              |
+| `text_flow`      | `sytui_engine_layout::paint_text`                                                                                                | Any text on screen                                                              |
 
 ```sh
 cargo install cargo-fuzz --locked --version 0.13.2
