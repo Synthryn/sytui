@@ -51,7 +51,9 @@ async function assertPrintedAfterTheScreen(t, run, texts) {
   for (const text of texts) {
     await until(
       t.signal,
-      () => run.output.lastIndexOf(text) > run.output.lastIndexOf(LEAVE_ALT),
+      () =>
+        run.output.includes(LEAVE_ALT) &&
+        run.output.lastIndexOf(text) > run.output.lastIndexOf(LEAVE_ALT),
       () => `${text} is not after the screen: ${JSON.stringify(run.output.slice(-600))}`,
     );
   }
