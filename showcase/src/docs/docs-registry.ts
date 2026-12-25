@@ -19,6 +19,9 @@ import tabListDoc from "./tabs/tab-list.doc.tsx";
 import tabPanelDoc from "./tabs/tab-panel.doc.tsx";
 import tabDoc from "./tabs/tab.doc.tsx";
 import tabsDoc from "./tabs/tabs.doc.tsx";
+import badgeDoc from "./badge/badge.doc.tsx";
+import cardDoc from "./card/card.doc.tsx";
+import iconDoc from "./icon/icon.doc.tsx";
 import buttonDoc from "./button/button.doc.tsx";
 import calendarDoc from "./calendar/calendar.doc.tsx";
 import checkboxGroupDoc from "./checkbox-group/checkbox-group.doc.tsx";
@@ -126,6 +129,7 @@ const withParts = (page: ComponentDoc, ...parts: ComponentDoc[]): ComponentDoc =
 
 /** One page per component family, in group then name order: the showcase renders its pages from this list. */
 export const COMPONENT_DOCS: readonly ComponentDoc[] = [
+  badgeDoc,
   buttonDoc,
   calendarDoc,
   withParts(checkboxDoc, checkboxGroupDoc),
@@ -142,12 +146,14 @@ export const COMPONENT_DOCS: readonly ComponentDoc[] = [
   formDoc,
   withParts(gridListDoc, gridListItemDoc),
   groupDoc,
+  cardDoc,
   codeBlockDoc,
   commandPaletteDoc,
   diffViewDoc,
   headingDoc,
   keyboardDoc,
   markdownDoc,
+  iconDoc,
   labelDoc,
   linkDoc,
   withParts(listBoxDoc, listBoxItemDoc, listBoxSectionDoc, dropIndicatorDoc),
