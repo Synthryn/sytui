@@ -89,7 +89,7 @@ fn run_started_worker(
     {
         let mut guard = crate::lock::lock(state);
         guard.terminal_observation = Some(runtime.terminal.observation());
-        guard.startup_probes_in_flight = runtime.terminal.graphics_probe_in_flight();
+        guard.startup_probes_in_flight = runtime.terminal.startup_probe_in_flight();
     }
     if let Err(error) = initialize_physical_input_parser(state, &runtime.terminal) {
         #[expect(

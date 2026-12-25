@@ -179,7 +179,7 @@ pub(crate) fn refresh_native_graphics_evidence(
     let current = native_evidence
         .filter(|evidence| native_vector_graphics_evidence_is_current(&guard, evidence));
     guard.native_graphics_evidence = current;
-    guard.startup_probes_in_flight = runtime.terminal.graphics_probe_in_flight();
+    guard.startup_probes_in_flight = runtime.terminal.startup_probe_in_flight();
 }
 
 pub(crate) fn resolve_input_target(

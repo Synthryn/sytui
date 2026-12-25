@@ -7,6 +7,11 @@ use super::{
 
 impl NativeTerminal {
     /// Whether startup can still prove the pixel route.
+    /// Whether a reply is still due that a resize to the same size must not fence off.
+    pub(crate) fn startup_probe_in_flight(&self) -> bool {
+        self.sync_probe.is_some() || self.graphics_probe_in_flight()
+    }
+
     pub(crate) fn graphics_probe_in_flight(&self) -> bool {
         !self.renders_kitty_graphics()
             && (self.cursor_probe_in_flight()
