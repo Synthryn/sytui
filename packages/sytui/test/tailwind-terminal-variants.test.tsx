@@ -67,10 +67,10 @@ describe("terminal user agent variants", () => {
     expect(await active(checkedCard(true))).toBe(true);
   });
 
-  it("contrast-more and forced-colors follow the host; contrast-less never applies", async () => {
+  it("NO_COLOR forces colours and expresses no contrast preference", async () => {
     const env = { styleEnvironment: { noColor: true } };
     for (const [variant, expected] of [
-      ["contrast-more", true],
+      ["contrast-more", false],
       ["forced-colors", true],
       ["contrast-less", false],
       ["not-forced-colors", false],

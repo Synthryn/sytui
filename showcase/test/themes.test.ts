@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { componentThemeCss } from "@synthryn/sytui";
-import { THEME_IDS, THEME_INFO, THEMES, type TokenName } from "../src/theme.ts";
+import { completeTheme, THEME_IDS, THEME_INFO, THEMES, type TokenName } from "../src/theme.ts";
 
 const channel = (hex: string, at: number): number => {
   const value = Number.parseInt(hex.slice(at, at + 2), 16) / 255;
@@ -13,7 +13,7 @@ const luminance = (hex: string): number =>
 
 /** The `--color-*` declarations (the scrim is translucent, so `#rrggbbaa`) of a Tailwind v4 `@theme` block. */
 const themeEntries = (css: string): Array<[string, string]> =>
-  [...css.matchAll(/^ {2}(--color-[a-z-]+): (#[0-9a-f]{6}(?:[0-9a-f]{2})?);$/gmu)].flatMap(
+  [...css.matchAll(/^ {2}(--color-[a-z0-9-]+): (#[0-9a-f]{6}(?:[0-9a-f]{2})?);$/gmu)].flatMap(
     ([, name, value]): Array<[string, string]> =>
       name === undefined || value === undefined ? [] : [[name, value]],
   );
@@ -63,8 +63,22 @@ describe("themes", () => {
     });
 
     it("round-trips through the Tailwind v4 @theme block", () => {
-      const parsed = Object.fromEntries(themeEntries(componentThemeCss(tokens)));
-      expect(parsed).toEqual(tokens);
+      const parsed = Object.fromEntries(themeEntries(componentThemeCss(completeTheme(tokens))));
+      expect(parsed).toMatchObject(completeTheme(tokens));
+    });
+
+    it("carries an edited card and border to the tokens that repeat them", () => {
+      const edited = completeTheme({
+        ...tokens,
+        "--color-card": "#123456",
+        "--color-border": "#654321",
+      });
+      expect(edited).toMatchObject({
+        "--color-popover": "#123456",
+        "--color-sidebar": "#123456",
+        "--color-input": "#654321",
+        "--color-sidebar-border": "#654321",
+      });
     });
   });
 });

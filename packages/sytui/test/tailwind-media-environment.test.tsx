@@ -14,8 +14,9 @@ const indented = (mounted: Awaited<ReturnType<typeof render>>): boolean =>
 
 describe("terminal media features", () => {
   it.each([
-    ["forced-colors", { noColor: true }, { noColor: false }],
-    ["contrast-more", { noColor: true }, { noColor: false }],
+    ["forced-colors", { noColor: true }, { contrast: "more" as const }],
+    ["contrast-more", { contrast: "more" as const }, { noColor: true }],
+    ["contrast-less", { contrast: "less" as const }, { contrast: "more" as const }],
     ["dark", { colorScheme: "dark" as const }, { colorScheme: "light" as const }],
     ["motion-reduce", { reducedMotion: true }, { reducedMotion: false }],
   ])("%s follows the host style environment", async (variant, on, off) => {

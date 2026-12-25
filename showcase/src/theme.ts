@@ -1,8 +1,41 @@
 import { DEFAULT_COMPONENT_THEME } from "@synthryn/sytui";
 
-export type TokenName = keyof typeof DEFAULT_COMPONENT_THEME;
+type ComponentTokenName = keyof typeof DEFAULT_COMPONENT_THEME;
+
+/** Tokens that repeat another one, so an edit of `card` also changes popovers and the sidebar. */
+const DERIVED = {
+  "--color-card-foreground": "--color-foreground",
+  "--color-popover": "--color-card",
+  "--color-popover-foreground": "--color-foreground",
+  "--color-input": "--color-border",
+  "--color-chart-1": "--color-primary",
+  "--color-chart-2": "--color-success",
+  "--color-chart-5": "--color-destructive",
+  "--color-sidebar": "--color-card",
+  "--color-sidebar-foreground": "--color-foreground",
+  "--color-sidebar-primary": "--color-primary",
+  "--color-sidebar-primary-foreground": "--color-primary-foreground",
+  "--color-sidebar-accent": "--color-accent",
+  "--color-sidebar-accent-foreground": "--color-accent-foreground",
+  "--color-sidebar-border": "--color-border",
+  "--color-sidebar-ring": "--color-ring",
+} as const satisfies Partial<Record<ComponentTokenName, ComponentTokenName>>;
+
+/** The tokens a theme sets; the third and fourth chart colours keep the library's values. */
+export type TokenName = Exclude<
+  ComponentTokenName,
+  keyof typeof DERIVED | "--color-chart-3" | "--color-chart-4"
+>;
 
 export type TokenSet = Readonly<Record<TokenName, string>>;
+
+/** A theme with its derived tokens, as `ThemeProvider` and the export take it. */
+export function completeTheme(
+  tokens: TokenSet,
+): Readonly<Partial<Record<ComponentTokenName, string>>> {
+  const derived = Object.entries(DERIVED).map(([name, source]) => [name, tokens[source]]);
+  return { ...tokens, ...Object.fromEntries(derived) };
+}
 
 export const THEME_IDS = [
   "dark",

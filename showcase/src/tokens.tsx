@@ -15,7 +15,7 @@ import {
   componentThemeCss,
   useRenderContext,
 } from "@synthryn/sytui";
-import { THEME_INFO, TOKEN_NAMES, type TokenName } from "./theme.ts";
+import { completeTheme, THEME_INFO, TOKEN_NAMES, type TokenName } from "./theme.ts";
 import { pageWidth, type AppPageProps } from "./app-page.ts";
 import { ROLE, Section, type Clipboard } from "./page.tsx";
 import { IconLabel } from "./icon-label.tsx";
@@ -196,7 +196,7 @@ export function TokenEditor(props: AppPageProps): ReactElement {
           {`Reset ${THEME_INFO[mode].name} tokens`}
         </Button>
       </div>
-      <Export block={componentThemeCss(tokens)} clipboard={clipboard} />
+      <Export block={componentThemeCss(completeTheme(tokens))} clipboard={clipboard} />
     </div>
   );
 }

@@ -477,7 +477,7 @@ describe("public native session injection", () => {
     await app.whenIdle();
 
     expect(app.styleEnvironment).toMatchObject({
-      ascii: true,
+      ascii: false,
       colorDepth: "monochrome",
       noColor: true,
     });

@@ -255,7 +255,7 @@ const ENV: Readonly<Record<string, { off: Environment; on: Environment }>> = {
   "dark:bg-black": { off: { colorScheme: "light" }, on: { colorScheme: "dark" } },
   "motion-reduce:transition-none": { off: { reducedMotion: false }, on: { reducedMotion: true } },
   "motion-safe:animate-spin": { off: { reducedMotion: true }, on: { reducedMotion: false } },
-  "contrast-more:border": { off: { noColor: false }, on: { noColor: true } },
+  "contrast-more:border": { off: { contrast: "no-preference" }, on: { contrast: "more" } },
   "forced-colors:border": { off: { noColor: false }, on: { noColor: true } },
 };
 const ACTS: Readonly<Record<string, NonNullable<Variant["act"]>>> = {

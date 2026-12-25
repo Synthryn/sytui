@@ -47,7 +47,14 @@ import { IconLabel } from "./icon-label.tsx";
 import { APP_PAGES } from "./pages.tsx";
 import { Source } from "./source.tsx";
 import { START_PAGE } from "./start.tsx";
-import { THEME_IDS, THEME_INFO, THEMES, type ThemeMode, type TokenSet } from "./theme.ts";
+import {
+  completeTheme,
+  THEME_IDS,
+  THEME_INFO,
+  THEMES,
+  type ThemeMode,
+  type TokenSet,
+} from "./theme.ts";
 
 export { COMPONENT_DOCS } from "./docs/docs-registry.ts";
 export { filterDocs } from "./filter.ts";
@@ -358,7 +365,7 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
     setMenuOpen(false);
   };
   return (
-    <ThemeProvider theme={tokens[mode]} mode={THEME_INFO[mode].scheme}>
+    <ThemeProvider theme={completeTheme(tokens[mode])} mode={THEME_INFO[mode].scheme}>
       <div className="flex flex-col h-full w-full bg-background text-foreground">
         <TopBar
           columns={columns}
