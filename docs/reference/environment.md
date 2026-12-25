@@ -11,6 +11,9 @@ CI and release tooling (`SYTUI_TEST_*`, `SYTUI_QUAL_*`, `SYTUI_BENCH_*`, `SYTUI_
 | `SYTUI_PROFILE` | typescript | `1`, `0`, or a frame budget in milliseconds | off | Turns the developer profiling overlay on. |
 | `SYTUI_RENDERER` | typescript | `auto`, `cell`, `kitty` | `auto` | `cell` forces the cell renderer; `kitty` opts in to Kitty graphics behind tmux. The app configuration passes its own choice to its session. |
 | `SYTUI_TEXT` | typescript | `pixel`, `terminal` | `pixel` | `terminal` draws all text with the terminal's font, also over Kitty graphics, which sends far fewer bytes over a slow link. |
+| `SYTUI_COLOR_SCHEME` | typescript | `dark`, `light` | what the terminal reports | Picks the colour scheme. `run()` and app options rank above it. |
+| `SYTUI_CONTRAST` | typescript | `more`, `less`, `no-preference` | the desktop setting, else no preference | Drives the `contrast-more:` and `contrast-less:` variants. |
+| `SYTUI_REDUCED_MOTION` | typescript | `1`, `0`, `true`, `false` | the desktop setting, else off | Stops animations; drives the `motion-reduce:` variant. |
 | `SYTUI_LOCALE` | typescript | BCP 47 tag | derived from `LC_ALL`, `LC_MESSAGES`, `LANG` | Locale components format with. |
 | `SYTUI_GRAPHICS` | rust | `kitty` | unset | Declares that the terminal behind tmux or Rex shows Kitty graphics. Rex stays on the cell renderer without it or `SYTUI_RENDERER=kitty`. |
 | `SYTUI_IMAGE_COLOR_SPACE` | rust | `srgb`, `display-p3` | Display P3 on Ghostty on macOS, otherwise sRGB | Color space of uploaded image samples. |
@@ -36,7 +39,7 @@ CI and release tooling (`SYTUI_TEST_*`, `SYTUI_QUAL_*`, `SYTUI_BENCH_*`, `SYTUI_
 | `MOSH_IP` | - | non-empty | unset | See `MOSH_CONNECTION`. |
 | `MOSH_PORT` | - | non-empty | unset | See `MOSH_CONNECTION`. |
 | `NODE_ENV` | typescript | `production` | unset | Switches development-only warnings off. |
-| `SSH_CONNECTION` | - | non-empty | unset | `useEnvironment()` reports an SSH session (inferred) when it is set and `SSH_TTY` is not. |
+| `SSH_CONNECTION` | typescript | non-empty | unset | `useEnvironment()` reports an SSH session (inferred) when it is set and `SSH_TTY` is not. |
 | `SSH_CLIENT` | - | non-empty | unset | `useEnvironment()` reports an SSH session (inferred) when it is set and `SSH_TTY` is not. |
 | `ZELLIJ_SESSION_NAME` | - | session name | unset | Marks a Zellij session, as `ZELLIJ` does, for `useEnvironment()`. |
 | `HERDR_PANE_ID` | - | non-empty | unset | Marks a Herdr pane; `useEnvironment()` reports the Herdr multiplexer and `copyOnSelect: "auto"` leaves copying to it. |

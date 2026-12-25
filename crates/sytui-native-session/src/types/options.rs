@@ -120,6 +120,8 @@ pub struct NativeCommitContext {
     pub selection: Option<NativeTextSelection>,
     /// Host-committed reduced-motion preference for style predicates.
     pub reduced_motion: Option<bool>,
+    /// Host-committed `prefers-contrast` value: `more` or `less`; absent is no preference.
+    pub contrast: Option<String>,
     /// Mode evidence selected by the owning host.
     pub modes: Option<NativeTerminalModes>,
     /// Require this commit to repaint the complete native screen after an

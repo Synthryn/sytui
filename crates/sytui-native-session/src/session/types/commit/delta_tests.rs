@@ -26,6 +26,7 @@ fn context(
         style_states: Some(styles),
         selection: None,
         reduced_motion: None,
+        contrast: None,
         modes: None,
         full_frame: None,
         recovery_of_transaction: None,

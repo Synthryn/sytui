@@ -403,7 +403,7 @@ pub use eval::InheritedPrograms;
 pub use eval::ProgramEval;
 pub use eval::cascade_rank;
 pub use eval::condition_evidence;
-pub use eval::{ProgramEnvironment, ProgramStyleStats, StyleDiagnostic};
+pub use eval::{ContrastPreference, ProgramEnvironment, ProgramStyleStats, StyleDiagnostic};
 pub use limits::Limit;
 pub(crate) use motion::ProgramMotion;
 pub use project::SHADOW_KEYS;

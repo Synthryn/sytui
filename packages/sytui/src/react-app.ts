@@ -18,7 +18,7 @@ import type { SytuiConfig, SytuiResolvedConfig } from "./config/types.ts";
 import { discoverConfigFile, loadConfigFile } from "./config/load.ts";
 import { configFromEnvironment, localeFromSystem, resolveConfig } from "./config/resolve.ts";
 import { configError, validateConfigArgument } from "./config/validate.ts";
-import { environmentSet, publishAppLog, processEnvironment, profileSetting } from "./env/env.ts";
+import { publishAppLog, processEnvironment, profileSetting } from "./env/env.ts";
 import { copiesOnSelect, installCopyOnSelect } from "./terminal-services/copy-on-select.ts";
 import { detectEnvironment } from "./terminal-services/environment.ts";
 import { hyperlinksEnabled, withHyperlinks } from "./terminal-services/hyperlinks.ts";
@@ -109,8 +109,8 @@ function mergeConfig(
 }
 
 function applyConfig(options: RunOptions, config: SytuiResolvedConfig): RunOptions {
-  // NO_COLOR is a terminal standard: a configured depth never overrides it.
-  const depth = environmentSet("NO_COLOR") ? undefined : config.colorDepth;
+  // A configured depth is the user's explicit setting, so it outranks NO_COLOR.
+  const depth = config.colorDepth;
   if (options.textSizing !== undefined && typeof options.textSizing !== "boolean") {
     throw configError("run options.textSizing", "expected a boolean");
   }

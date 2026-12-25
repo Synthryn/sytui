@@ -19,6 +19,25 @@ describe("public style contrast helpers", () => {
 
   it("leaves terminal-default pairs for the host palette", () => {
     expect(styleContrastRatio("default", "black")).toBeNull();
-    expect(assessStyleContrast("default", "black").readable).toBe(true);
+  });
+
+  it("does not call a pair it cannot compute readable", () => {
+    for (const color of ["default", "gray", "hsl(0 0% 100%)", "var(--color-x)", "#zzzzzz"]) {
+      expect(assessStyleContrast(color, "black")).toMatchObject({ ratio: null, readable: null });
+    }
+    expect(assessStyleContrast("white", "#00000080").readable).toBeNull();
+  });
+
+  it("reads the CSS color forms of a theme", () => {
+    for (const white of ["#fff", "rgb(255, 255, 255)", "rgb(100% 100% 100%)", "oklch(1 0 0)"]) {
+      expect(styleContrastRatio(white, "#000")).toBeCloseTo(21, 1);
+    }
+  });
+
+  it("mixes a translucent foreground over the background", () => {
+    for (const faint of ["#ffffff00", "rgb(255 255 255 / 0%)", "oklch(100% 0 0 / 0)"]) {
+      expect(styleContrastRatio(faint, "#000000")).toBe(1);
+    }
+    expect(assessStyleContrast("#ffffff1a", "#000000").readable).toBe(false);
   });
 });

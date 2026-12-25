@@ -1,4 +1,6 @@
 import { Buffer } from "node:buffer";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import type { AtRule, ChildNode, Declaration } from "postcss";
 
 import { COMPONENT_TOKENS } from "../components/shared/tokens.ts";
@@ -117,6 +119,39 @@ function resolves(
     }
   }
   return true;
+}
+
+/**
+ * A plain `@theme` source without the component tokens whose `var()` is missing or comes back to
+ * itself, so each keeps its default. Returns `source` itself when there is nothing to drop.
+ */
+export function dropBrokenTokens(source: string): string {
+  if (!source.includes("var(")) return source;
+  const root = parseCss(source);
+  const tokens: Declaration[] = [];
+  const variables: Record<string, string> = {};
+  root.walkAtRules("theme", (rule) => {
+    rule.walkDecls((declaration) => {
+      variables[declaration.prop] = declaration.value;
+      if (DEFAULTS.has(declaration.prop)) tokens.push(declaration);
+    });
+  });
+  const known = paletteNames();
+  const broken = tokens.filter(
+    ({ prop, value }) => !resolves(value, variables, known, new Set([prop])),
+  );
+  if (broken.length === 0) return source;
+  for (const declaration of broken) {
+    skip("@theme", `${declaration.prop}: ${declaration.value}`);
+    declaration.remove();
+  }
+  return root.toString();
+}
+
+/** The variables Tailwind's own theme declares, which a source may refer to. */
+function paletteNames(): ReadonlySet<string> {
+  const theme = readFileSync(createRequire(import.meta.url).resolve("tailwindcss/theme.css"), "utf8");
+  return new Set([...theme.matchAll(/(--[\w-]+)\s*:/gu)].map(([, name]) => name ?? ""));
 }
 
 /** The terminal's scheme already drives `dark:`, so a sheet's class-based `dark` variant is dropped. */

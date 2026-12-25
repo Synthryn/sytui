@@ -1,29 +1,25 @@
 import { parseTerminalColor, type Ansi16ColorName } from "./style-validation-primitives.ts";
-
-const COLOR_LITERAL_PREFIXES = [
-  "ansi16:",
-  "ansi16-",
-  "ansi256:",
-  "ansi256-",
-  "truecolor:",
-  "truecolor-",
-  "rgb:",
-  "rgb-",
-] as const;
+import { oklchToTruecolor } from "./tailwind-colors.ts";
 
 type Rgb = Readonly<{ readonly red: number; readonly green: number; readonly blue: number }>;
+type Rgba = Rgb & Readonly<{ readonly alpha: number }>;
 
 export const DEFAULT_STYLE_CONTRAST_RATIO = 4.5;
 
 export interface StyleContrastResult {
   readonly foreground: string;
   readonly background: string;
-  /** `null` means one of the values is terminal-default or semantic-only. */
+  /** `null` when the ratio could not be computed. */
   readonly ratio: number | null;
-  readonly readable: boolean;
+  /** `null` when the ratio could not be computed, which is not the same as readable. */
+  readonly readable: boolean | null;
 }
 
-/** `ratio` is null for terminal-default and semantic colors, whose palette only the host knows. */
+/**
+ * Takes `#rgb`, `#rrggbb` (with alpha), `rgb()`, `oklch()` and terminal color literals. A translucent
+ * foreground is mixed over the background. A translucent background, a terminal-default or semantic
+ * color and any other value give `null`.
+ */
 export function assessStyleContrast(
   foreground: string,
   background: string,
@@ -32,18 +28,17 @@ export function assessStyleContrast(
   if (!Number.isFinite(minimumRatio) || minimumRatio < 1) {
     throw new RangeError("minimum style contrast ratio must be finite and at least one");
   }
-  const foregroundColor = colorForContrast(foreground);
-  const backgroundColor = colorForContrast(background);
-  const malformed = isMalformedColorLiteral(foreground) || isMalformedColorLiteral(background);
+  const above = colorForContrast(foreground);
+  const under = colorForContrast(background);
   const ratio =
-    foregroundColor === null || backgroundColor === null
+    above === null || under === null || under.alpha < 1
       ? null
-      : contrastRatio(foregroundColor, backgroundColor);
+      : contrastRatio(mix(above, under), under);
   return Object.freeze({
     foreground,
     background,
     ratio,
-    readable: !malformed && (ratio === null || ratio >= minimumRatio),
+    readable: ratio === null ? null : ratio >= minimumRatio,
   });
 }
 
@@ -51,20 +46,124 @@ export function styleContrastRatio(foreground: string, background: string): numb
   return assessStyleContrast(foreground, background).ratio;
 }
 
-function colorForContrast(value: string): Rgb | null {
-  const parsed = parseTerminalColor(value);
-  if (parsed === null || parsed.kind === "default") return null;
-  if (parsed.kind === "ansi16") return ANSI16_PALETTE[parsed.name];
-  return parsed.kind === "truecolor" ? parsed : xtermColor(parsed.index);
+export interface ThemeContrastResult extends StyleContrastResult {
+  /** Token names without `--color-`; `foreground` and `background` hold their values. */
+  readonly foregroundToken: string;
+  readonly backgroundToken: string;
+  readonly minimumRatio: number;
 }
 
-function isMalformedColorLiteral(value: string): boolean {
-  const normalized = value.toLowerCase();
-  return (
-    (normalized.startsWith("#") ||
-      COLOR_LITERAL_PREFIXES.some((prefix) => normalized.startsWith(prefix))) &&
-    parseTerminalColor(value) === null
-  );
+/** Text tokens and the surfaces they are written on. */
+const TEXT_PAIRS = [
+  ["foreground", "background"],
+  ["foreground", "card"],
+  ["card-foreground", "card"],
+  ["popover-foreground", "popover"],
+  ["primary-foreground", "primary"],
+  ["secondary-foreground", "secondary"],
+  ["accent-foreground", "accent"],
+  ["destructive-foreground", "destructive"],
+  ["muted-foreground", "background"],
+  ["muted-foreground", "card"],
+  ["muted-foreground", "muted"],
+  ["sidebar-foreground", "sidebar"],
+  ["sidebar-primary-foreground", "sidebar-primary"],
+  ["sidebar-accent-foreground", "sidebar-accent"],
+] as const;
+
+/** Edges and focus marks, which need 3 to 1. */
+const NON_TEXT_PAIRS = [
+  ["border", "background"],
+  ["border", "card"],
+  ["input", "background"],
+  ["input", "card"],
+  ["ring", "background"],
+  ["ring", "card"],
+  ["sidebar-border", "sidebar"],
+  ["sidebar-ring", "sidebar"],
+] as const;
+
+/**
+ * Checks the color pairs of a theme of `--color-*` variables: text at 4.5 to 1, borders and focus
+ * rings at 3 to 1. A pair whose two tokens are not both declared is left out.
+ */
+export function assessThemeContrast(
+  theme: Readonly<Record<string, string>>,
+): readonly ThemeContrastResult[] {
+  const results: ThemeContrastResult[] = [];
+  const check = (pairs: readonly (readonly [string, string])[], minimumRatio: number): void => {
+    for (const [foregroundToken, backgroundToken] of pairs) {
+      const foreground = theme[`--color-${foregroundToken}`];
+      const background = theme[`--color-${backgroundToken}`];
+      if (foreground === undefined || background === undefined) continue;
+      results.push(
+        Object.freeze({
+          ...assessStyleContrast(foreground, background, minimumRatio),
+          foregroundToken,
+          backgroundToken,
+          minimumRatio,
+        }),
+      );
+    }
+  };
+  check(TEXT_PAIRS, DEFAULT_STYLE_CONTRAST_RATIO);
+  check(NON_TEXT_PAIRS, 3);
+  return Object.freeze(results);
+}
+
+function colorForContrast(value: string): Rgba | null {
+  const normalized = value.trim().toLowerCase();
+  if (normalized === "transparent") return { red: 0, green: 0, blue: 0, alpha: 0 };
+  const parsed = parseTerminalColor(normalized) ?? cssColor(normalized);
+  if (parsed === null || parsed.kind === "default") return null;
+  if (parsed.kind === "ansi16") return { ...ANSI16_PALETTE[parsed.name], alpha: 1 };
+  if (parsed.kind === "ansi256") return { ...xtermColor(parsed.index), alpha: 1 };
+  return { ...parsed, alpha: (parsed.alpha ?? 255) / 255 };
+}
+
+/** The CSS forms a terminal color literal does not cover: `#rgb(a)`, `rgb()` and `oklch()`. */
+function cssColor(value: string): ReturnType<typeof parseTerminalColor> {
+  if (/^#[0-9a-f]{3,4}$/u.test(value)) {
+    return parseTerminalColor(value.replace(/[0-9a-f]/gu, "$&$&"));
+  }
+  const call = /^(rgba?|oklch)\(([^()]*)\)$/u.exec(value);
+  if (call === null) return null;
+  const parts = (call[2] ?? "").split(/[\s,/]+/u).filter(Boolean);
+  if (parts.length !== 3 && parts.length !== 4) return null;
+  const alpha = parts[3] === undefined ? 1 : cssNumber(parts[3], 1);
+  if (alpha === null) return null;
+  let color: ReturnType<typeof parseTerminalColor>;
+  if (call[1] === "oklch") {
+    const [lightness = "", chroma = "", hue = ""] = parts;
+    const percent = lightness.endsWith("%") ? lightness : `${Number(lightness) * 100}%`;
+    const literal = oklchToTruecolor(`oklch(${percent} ${chroma} ${hue.replace(/deg$/u, "")})`);
+    color = literal === null ? null : parseTerminalColor(literal);
+  } else {
+    const [red, green, blue] = parts.slice(0, 3).map((part) => cssNumber(part, 255));
+    if (red == null || green == null || blue == null) return null;
+    color = { kind: "truecolor", red, green, blue };
+  }
+  return color?.kind === "truecolor"
+    ? { ...color, alpha: Math.min(1, Math.max(0, alpha)) * 255 }
+    : null;
+}
+
+/** A number, or a percentage of `whole`. */
+function cssNumber(part: string, whole: number): number | null {
+  const percent = part.endsWith("%");
+  const number = Number(percent ? part.slice(0, -1) : part);
+  if (part === "" || !Number.isFinite(number)) return null;
+  return Math.min(whole, Math.max(0, percent ? (number / 100) * whole : number));
+}
+
+function mix(above: Rgba, under: Rgb): Rgb {
+  const channel = (top: number, bottom: number): number =>
+    Math.round(top * above.alpha + bottom * (1 - above.alpha));
+  return {
+    red: channel(above.red, under.red),
+    green: channel(above.green, under.green),
+    blue: channel(above.blue, under.blue),
+  };
 }
 
 function contrastRatio(foreground: Rgb, background: Rgb): number {

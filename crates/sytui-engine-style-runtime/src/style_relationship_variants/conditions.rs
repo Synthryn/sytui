@@ -370,7 +370,8 @@ pub(super) enum ConditionDependency {
     /// Viewport orientation.
     Orientation,
     /// High-contrast / forced-colors preference.
-    HighContrast,
+    ForcedColors,
+    Contrast,
     /// Native `@supports` verdict for one query.
     Supports(String),
 }

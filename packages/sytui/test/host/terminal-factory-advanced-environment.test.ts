@@ -38,7 +38,6 @@ import {
 
 const ASCII_ENVIRONMENTS = [
   { label: "redirected output", environment: { ...TTY_ENVIRONMENT, outputIsTTY: false } },
-  { label: "a no-color terminal", environment: { ...TTY_ENVIRONMENT, noColor: true } },
   { label: "TERM=dumb", environment: { ...TTY_ENVIRONMENT, term: "dumb" } },
 ];
 

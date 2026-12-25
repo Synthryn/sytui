@@ -2,6 +2,7 @@ import { createContext, createElement, useContext, type ReactElement } from "rea
 import { useLocale } from "./i18n.ts";
 import { percent } from "./color.ts";
 import { usePixelRoute } from "./route.ts";
+import { useMotionFrame } from "./motion.ts";
 
 /** The glyphs of 1/8 to 7/8 of a cell, filling from the left. */
 const PARTIAL = ["▏", "▎", "▍", "▌", "▋", "▊", "▉"] as const;
@@ -72,7 +73,7 @@ const PIXEL_FILL_CLASS_NAME = "bg-primary";
 
 /**
  * The track and fill of the enclosing gauge, drawn cell-accurately. An indeterminate gauge shows
- * a fixed segment (no animation). Compose it with `Label` inside a `children` function.
+ * a segment that moves to and fro, still under reduced motion. Compose it with `Label` inside a `children` function.
  */
 export function BarTrack(props: BarTrackProps): ReactElement {
   const { percentage, barWidth, glyphs } = useContext(BarContext);
@@ -80,7 +81,11 @@ export function BarTrack(props: BarTrackProps): ReactElement {
   const rtl = useLocale().direction === "rtl";
   const pixel = usePixelRoute() && !ascii;
   const segment = Math.max(1, Math.floor(barWidth / 4));
-  const before = Math.floor((barWidth - segment) / 2);
+  const { frame, probe } = useMotionFrame(percentage === undefined);
+  // Starts centred, then bounces between the ends a cell at a time.
+  const range = Math.max(0, barWidth - segment);
+  const step = (Math.floor(range / 2) + frame) % Math.max(1, 2 * range);
+  const before = step > range ? 2 * range - step : step;
   if (pixel) {
     const start = percentage === undefined ? before / barWidth : 0;
     const span = percentage === undefined ? segment / barWidth : percentage / 100;
@@ -102,6 +107,7 @@ export function BarTrack(props: BarTrackProps): ReactElement {
           style: { [rtl ? "right" : "left"]: percent(start), width: percent(span) },
         }),
       ),
+      probe,
     );
   }
   // Indeterminate: a centred segment of the same glyphs a determinate fill uses.
@@ -130,5 +136,6 @@ export function BarTrack(props: BarTrackProps): ReactElement {
     "div",
     { ...(props.id === undefined ? {} : { id: props.id }), className: "flex flex-row" },
     ...(rtl ? parts.toReversed() : parts),
+    probe,
   );
 }

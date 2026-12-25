@@ -222,6 +222,7 @@ impl NativeSession {
                 unicode_profile: None,
                 capability_snapshot: None,
                 reduced_motion: None,
+                contrast: None,
                 modes: None,
                 full_frame: None,
                 recovery_of_transaction: None,

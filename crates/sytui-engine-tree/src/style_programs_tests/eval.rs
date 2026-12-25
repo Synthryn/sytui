@@ -46,7 +46,8 @@ pub(super) fn hover_environment(engine: &mut Engine, dark: Option<bool>) {
         dark,
         reduced_motion: None,
         hover_capable: Some(true),
-        high_contrast: None,
+        forced_colors: None,
+        contrast: None,
     });
 }
 
@@ -256,7 +257,8 @@ fn transition_declarations_belong_to_the_motion_evaluator_not_the_unretained_rep
         dark: None,
         reduced_motion: Some(true),
         hover_capable: Some(true),
-        high_contrast: None,
+        forced_colors: None,
+        contrast: None,
     });
     // `rounded-full` is retained; `motion-reduce:transition-none` lowers to a transition
     // declaration that the motion evaluator consumes, so nothing is reported for it.

@@ -238,7 +238,8 @@ fn prepare_candidate(
             .context
             .hover_capable
             .or(pending.context.modes.map(|modes| modes.mouse)),
-        high_contrast: Some(pending.context.no_color),
+        forced_colors: Some(pending.context.no_color),
+        contrast: Some(pending.context.contrast),
     });
     candidate
         .set_style_state_evidence_in_place_with_rich_budget(
