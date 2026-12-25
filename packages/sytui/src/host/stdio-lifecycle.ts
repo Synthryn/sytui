@@ -1,3 +1,4 @@
+import { startInterval, type Timer } from "../runtime/timers.ts";
 import type {
   NodeTerminalHandleCloseResult,
   NodeTerminalHandleOpenResult,
@@ -55,15 +56,19 @@ const IDLE_CHECK_MS = 50;
 
 // The native wake handle keeps Node alive, so "beforeExit" never comes: look at what the process
 // holds. Pipe and terminal handles are the standard streams, which never finish by themselves.
-function endWhenIdle(end: () => void): ReturnType<typeof setInterval> {
+function endWhenIdle(end: () => void): Timer {
   let quiet = 0;
-  return setInterval(() => {
-    const busy = process
-      .getActiveResourcesInfo()
-      .some((resource) => resource !== "PipeWrap" && resource !== "TTYWrap");
-    quiet = busy ? 0 : quiet + 1;
-    if (quiet === 2) end();
-  }, IDLE_CHECK_MS).unref();
+  return startInterval(
+    () => {
+      const busy = process
+        .getActiveResourcesInfo()
+        .some((resource) => resource !== "PipeWrap" && resource !== "TTYWrap");
+      quiet = busy ? 0 : quiet + 1;
+      if (quiet === 2) end();
+    },
+    IDLE_CHECK_MS,
+    { unref: true },
+  );
 }
 
 /** Owns stream listeners, terminal mode transitions, and close restoration. */
@@ -91,7 +96,7 @@ export class StdioLifecycle {
   #activeModes: readonly StdioTerminalMode[] = [];
   #closeResult: NodeTerminalHandleCloseResult | null = null;
   #closing: Promise<NodeTerminalHandleCloseResult> | null = null;
-  #idleEnd: ReturnType<typeof setInterval> | undefined;
+  #idleEnd: Timer | undefined;
   #jobControlAttached = false;
   #jobControlPhase: "active" | "suspended" | "suspending" | "resuming" = "active";
   #openRawMode = false;
@@ -294,7 +299,7 @@ export class StdioLifecycle {
 
   #closeInternal(): NodeTerminalHandleCloseResult | Promise<NodeTerminalHandleCloseResult> {
     this.#state = "closing";
-    clearInterval(this.#idleEnd);
+    this.#idleEnd?.cancel();
     const failures: CleanupFailure[] = [];
     this.#detachSignal(failures);
     this.#detachStreams(failures, this.#screenMode === "split-footer");

@@ -105,14 +105,28 @@ for (const [answer, description] of [
 }
 
 test(
-  "a host without cursor authority fails closed whatever the terminal answers",
+  "a host without cursor authority gets plain output when the terminal gives no proof",
   testOptions,
   async () => {
     for (const answer of ["silent", "ignores-cup"]) {
       const run = await runChild({ answer, authority: "unknown" });
-      assert.deepEqual(run.markerNames(), ["rejected", "closed"], run.summary());
-      assert.equal(run.rejected.lastCode, "SYTUI_APP_WRITE_FAILURE", run.summary());
-      assert.ok(!run.output.includes("stable-header"), "no frame is written without cursor proof");
+      assert.deepEqual(
+        run.markerNames(),
+        ["settled", "updated-a", "updated-b", "closed"],
+        run.summary(),
+      );
+      assert.ok(run.before("settled").includes("stable-header"), "the first frame is written");
+      for (const [from, to] of [
+        ["settled", "updated-a"],
+        ["updated-a", "updated-b"],
+      ]) {
+        const positions = run
+          .between(from, to)
+          .split("\u001b[")
+          .slice(1)
+          .filter((sequence) => /^[\d;]*H/u.test(sequence));
+        assert.deepEqual(positions, [], "an update never positions the cursor without proof");
+      }
     }
   },
 );

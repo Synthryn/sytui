@@ -237,7 +237,8 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
     queueMicrotask(() => {
       // Without a terminal the last frame is all there is: draw the state being exited from.
       const drawn = isTerminal(output) ? Promise.resolve() : running.whenIdle();
-      observeRejection(drawn.finally(() => running.close()));
+      const close = () => running.close();
+      observeRejection(drawn.then(close, close));
     });
   };
   const started = (): SytuiApp<null> => {
@@ -282,10 +283,7 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
       if (exitRequested) exit();
     })
       .then((receipt) => {
-        // Without a terminal the printed frame is the result: a run that lost it failed.
-        const [issue] = receipt.close.issues;
-        if (issue !== undefined && !isTerminal(output))
-          throw new SytuiAppError(issue.error as SytuiAppErrorOptions);
+        requirePrinted(receipt, output);
         return receipt;
       })
       .finally(() => {
@@ -365,4 +363,23 @@ export function createHostedApp(options: HostedAppOptions): SytuiApp<null> {
     unmount();
     throw cause;
   }
+}
+
+/** Without a terminal the printed frame is the result: a run that lost it failed. */
+function requirePrinted(receipt: SytuiRunReceipt, output: object): void {
+  const [issue] = receipt.close.issues;
+  if (issue === undefined || isTerminal(output)) return;
+  const { error } = issue;
+  throw isErrorOptions(error) ? new SytuiAppError(error) : error;
+}
+
+function isErrorOptions(value: unknown): value is SytuiAppErrorOptions {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "code" in value &&
+    typeof value.code === "string" &&
+    "message" in value &&
+    typeof value.message === "string"
+  );
 }

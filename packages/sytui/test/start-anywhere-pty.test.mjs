@@ -14,6 +14,8 @@ const CHILD_COMMAND = '"$SYTUI_TEST_RUN_NODE" "$SYTUI_TEST_RUN_CHILD"';
 const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
 
 /** Run a shell command in a pseudo-terminal and collect what reaches the screen. */
+const ESC = String.fromCharCode(27);
+
 function start(t, command, env = {}) {
   assert.ok(nodePty, "node-pty is required");
   const { NO_COLOR: _noColor, TMUX: _tmux, SSH_CONNECTION: _ssh, ...inherited } = process.env;
@@ -35,7 +37,10 @@ function start(t, command, env = {}) {
   let answered = 0;
   terminal.onData((chunk) => {
     screen.output += chunk;
-    const queries = screen.output.match(/\u001b\[6n|\u001b\[c/gu) ?? [];
+    // Splitting on a capture keeps the queries themselves at the odd positions.
+    const queries = screen.output
+      .split(new RegExp(`(${ESC}\\[(?:6n|c))`, "u"))
+      .filter((_, index) => index % 2 === 1);
     for (const query of queries.slice(answered)) {
       terminal.write(query.endsWith("6n") ? "\u001b[3;4R" : "\u001b[?62;22c");
     }
