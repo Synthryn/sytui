@@ -448,3 +448,4 @@ export {
   type SelectionIndicatorRenderProps,
 } from "./selection-indicator/index.ts";
 export { variants, type VariantConfig, type VariantProps } from "./shared/variants.ts";
+export { ControlSizeContext, type ControlSize, type ControlSizeProp } from "./shared/control.ts";

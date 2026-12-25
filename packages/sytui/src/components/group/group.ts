@@ -2,10 +2,10 @@ import { createElement, useState, type ReactElement, type Ref } from "react";
 import {
   FieldGroupContext,
   FieldSizeContext,
-  fieldSurface,
-  useFieldSize,
+  fieldBox,
   type FieldSize,
 } from "../shared/field-surface.ts";
+import { useControl } from "../shared/control.ts";
 import type { DirectHandle } from "../../react/index.ts";
 import { useHover } from "../shared/hover.ts";
 import {
@@ -46,14 +46,10 @@ export const GroupContext = createSlotContext<GroupProps, DirectHandle>();
 
 export const GROUP_CLASS_NAME = "flex";
 
-/** Inside a field the group is the rounded box: the input and the buttons sit in it, centred on the text row. */
-const fieldGroupClassName = (size: FieldSize): string =>
-  `flex flex-row items-center gap-1 px-2 ${fieldSurface("focus-within", size)}`;
-
 /**
  * Lays out related controls as one `group`; tracks hover and focus-within for its styling.
  * Inside a field that holds its input in a group (`NumberField`, `ComboBox`, `SearchField`, the
- * date pickers) it draws the field's surface unless a `className` replaces the defaults.
+ * date pickers) it draws the field's surface unless a `className` function replaces the defaults.
  */
 export function Group(props: GroupProps): ReactElement {
   const [merged, ref] = useContextProps(props, GroupContext);
@@ -61,8 +57,8 @@ export function Group(props: GroupProps): ReactElement {
   // A field addresses its group through the context: that group is the field's surface.
   const isSurface =
     (useSlottedContext(GroupContext, props.slot) ?? null) !== null &&
-    merged.className === undefined;
-  const size = useFieldSize(merged.size);
+    typeof merged.className !== "function";
+  const control = useControl(merged.size);
   const { hoverProps, isHovered } = useHover({ isDisabled });
   const [within, setWithin] = useState(false);
   const onFocusWithin = useEvent(() => setWithin(true));
@@ -78,7 +74,8 @@ export function Group(props: GroupProps): ReactElement {
   const resolved = useRenderProps({
     ...merged,
     values,
-    defaultClassName: isSurface ? fieldGroupClassName(size) : GROUP_CLASS_NAME,
+    // Inside a field the group is its box: the input and the buttons sit in it on one line.
+    defaultClassName: isSurface ? `gap-1 ${fieldBox(control, "focus-within")}` : GROUP_CLASS_NAME,
   });
   const group = createElement(
     "div",
@@ -94,7 +91,7 @@ export function Group(props: GroupProps): ReactElement {
   );
   return createElement(
     FieldSizeContext.Provider,
-    { value: size },
+    { value: control.size },
     createElement(FieldGroupContext.Provider, { value: isSurface }, group),
   );
 }

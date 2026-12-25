@@ -13,15 +13,15 @@ describe("selection marks", () => {
     for (const isDisabled of [false, true]) {
       for (const isInvalid of [false, true]) {
         const state = { isSelected: false, isDisabled, isInvalid };
-        expect(classOf(checkboxMark(state, false))).not.toContain("ring");
-        expect(classOf(radioMark(state))).not.toContain("ring");
+        expect(classOf(checkboxMark(state, false, "cells"))).not.toContain("ring");
+        expect(classOf(radioMark(state, "cells"))).not.toContain("ring");
       }
     }
   });
 
   it("keeps an off box visible against the page: a fill, never the page colour", () => {
     const off = classOf(
-      checkboxMark({ isSelected: false, isDisabled: false, isInvalid: false }, false),
+      checkboxMark({ isSelected: false, isDisabled: false, isInvalid: false }, false, "cells"),
     );
     expect(off).toContain("bg-border");
   });

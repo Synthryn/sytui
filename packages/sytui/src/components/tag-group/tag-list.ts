@@ -36,6 +36,7 @@ import { defineStrings } from "../shared/strings.ts";
 import { useMergedRefs } from "../shared/utils.ts";
 import { TagGroupContext, type TagGroupValue } from "./tag-group.ts";
 import { TAG_CLASS_NAME, type TagProps } from "./tag.ts";
+import { fillLabel, useControl } from "../shared/control.ts";
 
 export interface TagListRenderProps extends RenderValues {
   isEmpty: boolean;
@@ -74,6 +75,7 @@ function TagRow(props: {
   const tagProps = propsOf<TagProps>(node);
   const row = useRef<DirectHandle | null>(null);
   const ref = useMergedRefs<DirectHandle>(row, props.itemRef);
+  const control = useControl(undefined);
   const item = useListItem({
     manager: state.selectionManager,
     node,
@@ -85,7 +87,10 @@ function TagRow(props: {
     focus: () => {
       if (!isWithin(getFocused(), row.current)) row.current?.focus();
     },
-    defaultClassName: mirrorRow(TAG_CLASS_NAME, direction),
+    defaultClassName: mirrorRow(
+      `${TAG_CLASS_NAME} ${control.box} ${control.padding} rounded-full`,
+      direction,
+    ),
   });
   const { children, ...resolved } = item.resolved;
   const { remove } = props;
@@ -123,7 +128,7 @@ function TagRow(props: {
     createElement(
       "div",
       { role: "gridcell", className: mirrorRow(TAG_CELL_CLASS_NAME, direction) },
-      createElement(Provider, { values: [buttons] }, content(children)),
+      createElement(Provider, { values: [buttons] }, fillLabel(content(children), control.drawing)),
     ),
   );
 }

@@ -1,5 +1,8 @@
-/** Visible sizes: `sm` is one row, `md` (default) three, `lg` five. */
+import type { ControlSizeProp } from "./control.ts";
+
+/** @deprecated the tables of this file; `control.ts` has the one table of sizes. */
 export type ControlSize = "sm" | "md" | "lg";
+export type { ControlSizeProp };
 
 /**
  * `hitSlop` of a control that draws less than 48 by 48 CSS px: the engine grows its hit area to the

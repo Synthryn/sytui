@@ -19,6 +19,7 @@ import {
 import type { KeyboardEvent, PressEvent, StateEvent } from "../shared/events.ts";
 import type { RenderProps, RenderValues } from "../shared/props-render.ts";
 import { useLocale } from "../shared/i18n.ts";
+import { useDrawing } from "../../react/root-context.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
 import { chain } from "../shared/utils.ts";
 
@@ -129,6 +130,7 @@ export function Radio(props: RadioProps): ReactElement {
     isInvalid: state.isInvalid,
     isRequired: state.isRequired,
   };
+  const drawing = useDrawing();
   const glyphs = SELECTION_GLYPHS[merged.glyphs ?? "unicode"];
   const tone = isDisabled
     ? "text-muted-foreground"
@@ -149,7 +151,7 @@ export function Radio(props: RadioProps): ReactElement {
             { key: "indicator", className: tone },
             isSelected ? glyphs.radioOn : glyphs.radioOff,
           )
-        : radioMark({ isSelected, isDisabled, isInvalid: state.isInvalid }),
+        : radioMark({ isSelected, isDisabled, isInvalid: state.isInvalid }, drawing),
     control,
     isSelected,
     state: {

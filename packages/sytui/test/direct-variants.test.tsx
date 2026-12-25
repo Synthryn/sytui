@@ -12,7 +12,7 @@ import {
 import * as host from "../src/host-app.ts";
 import type { SytuiApp } from "../src/facade-types.ts";
 import { Button, Input, TextField, ThemeProvider } from "../src/index.ts";
-import { fieldSurface } from "../src/components/shared/field-surface.ts";
+import { fieldOutline } from "../src/components/shared/control.ts";
 import type { DirectHandle } from "../src/react/index.ts";
 import { render, type RenderResult } from "../src/testing.ts";
 
@@ -322,7 +322,7 @@ describe("direct variants on a real native cell session", () => {
         h(
           TextField,
           { isInvalid, isRequired, "aria-label": "Code", defaultValue: "abc" },
-          h(Input, { className: `${input} ${value}` }),
+          h(Input, { className: () => `${input} ${value}` }),
         ),
         label("RED", "text-red-500"),
         label("GRN", "text-green-500"),
@@ -387,7 +387,9 @@ describe("direct variants on a real native cell session", () => {
         h(
           "view",
           // Three rows tall with a margin: a cell ring frames no shorter box.
-          { className: `flex flex-row m-2 px-2 py-1 ${fieldSurface("focus-within")}` },
+          {
+            className: `flex flex-row m-2 px-2 py-1 ${fieldOutline({ size: "default", drawing: "cells", box: "", padding: "" }, "focus-within")}`,
+          },
           h(Input, { "aria-label": "Within", className: "w-[20ch]" }),
         ),
       ),
@@ -395,7 +397,8 @@ describe("direct variants on a real native cell session", () => {
     // The surface's left edge in the latest frame.
     const edge = () => {
       const { rows, cells } = observed.snapshot();
-      return cells[rows.findIndex((line) => line.startsWith("│"))]?.[0]?.foreground;
+      const row = rows.findIndex((line) => line.trimStart().startsWith("│"));
+      return cells[row]?.[String(rows[row]).indexOf("│")]?.foreground;
     };
     await result.user.press(result.getByText("Go"));
     const idle = edge();

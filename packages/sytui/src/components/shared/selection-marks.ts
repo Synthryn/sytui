@@ -1,4 +1,5 @@
 import { createElement, type ReactElement } from "react";
+import type { Drawing } from "../../react/root-context.ts";
 
 export interface MarkState {
   isSelected: boolean;
@@ -26,27 +27,35 @@ function boxSurface(state: MarkState): string {
   return state.isInvalid ? "bg-destructive/30 text-destructive" : "bg-border text-foreground";
 }
 
-const SHAPE = "flex flex-col items-stretch shrink-0 w-[2ch]";
+/**
+ * A mark holds one character. Two columns are square, and pixels can move the character half a column to
+ * their middle; text that stands on cells has a middle column only in three.
+ */
+const shape = (drawing: Drawing): string =>
+  `flex shrink-0 flex-row ${drawing === "pixels" ? "w-[2ch] justify-start" : "w-[3ch] justify-center"}`;
 
-/** A mark's glyph centred in its shape to the pixel: a glyph is narrower than the cells it spans. */
-const glyph = (mark: string): ReactElement =>
-  createElement("span", { className: "text-center" }, mark);
+const glyph = (mark: string, drawing: Drawing): ReactElement =>
+  createElement("span", { className: drawing === "pixels" ? "translate-x-[0.5ch]" : "" }, mark);
 
-export function checkboxMark(state: MarkState, isIndeterminate: boolean): ReactElement {
+export function checkboxMark(
+  state: MarkState,
+  isIndeterminate: boolean,
+  drawing: Drawing,
+): ReactElement {
   const mark = isIndeterminate ? "─" : state.isSelected ? "✓" : " ";
   const filled = { ...state, isSelected: state.isSelected || isIndeterminate };
   return createElement(
     "div",
-    { key: "indicator", className: `${SHAPE} rounded-md ${boxSurface(filled)}` },
-    glyph(mark),
+    { key: "indicator", className: `${shape(drawing)} rounded-md ${boxSurface(filled)}` },
+    glyph(mark, drawing),
   );
 }
 
-export function radioMark(state: MarkState): ReactElement {
+export function radioMark(state: MarkState, drawing: Drawing): ReactElement {
   return createElement(
     "div",
-    { key: "indicator", className: `${SHAPE} rounded-full ${boxSurface(state)}` },
-    glyph(state.isSelected ? "●" : " "),
+    { key: "indicator", className: `${shape(drawing)} rounded-full ${boxSurface(state)}` },
+    glyph(state.isSelected ? "●" : " ", drawing),
   );
 }
 

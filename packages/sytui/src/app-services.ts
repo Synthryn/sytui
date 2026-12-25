@@ -11,9 +11,13 @@ export function createAppServices(request: {
   readonly started: () => SytuiApp<null>;
   readonly notifications: () => SytuiResolvedConfig["notifications"];
   readonly inline: InlineBridge;
+  readonly terminalText?: () => boolean;
 }): AppServices {
   const { exit, started, inline } = request;
   return {
+    get terminalText() {
+      return request.terminalText?.() ?? false;
+    },
     exit,
     inline,
     clearScrollback: () => inline.clearScrollback(),

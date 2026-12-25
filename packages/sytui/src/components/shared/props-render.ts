@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { useNoColor } from "../../react/root-context.ts";
+import { cn } from "../../jsx/class-names.ts";
 
 /**
  * Each value publishes a `data-*` attribute (`isHovered` -> `data-hovered`). A flag is `"true"`
@@ -77,7 +78,7 @@ export interface UseRenderPropsInput<Values extends RenderValues> {
   className?: ClassNameProp<Values> | undefined;
   style?: StyleProp<Values> | undefined;
   children?: ChildrenProp<Values> | undefined;
-  /** The component's default utilities; replaced by the user's `className`. */
+  /** The component's default utilities. A `className` string adds to them and wins; a function replaces them. */
   defaultClassName?: string;
   defaultStyle?: CSSProperties;
   defaultChildren?: ReactNode;
@@ -112,7 +113,9 @@ export function useRenderProps<Values extends RenderValues>(
   const authored =
     typeof className === "function"
       ? className({ ...values, defaultClassName })
-      : (className ?? defaultClassName);
+      : className === undefined
+        ? defaultClassName
+        : cn(defaultClassName, className);
   return {
     className: cue === "" ? authored : authored === undefined ? cue : `${authored} ${cue}`,
     style:

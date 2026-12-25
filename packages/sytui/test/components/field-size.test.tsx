@@ -48,7 +48,7 @@ const stepper = (props: { size?: "sm" | "lg"; isInvalid?: boolean } = {}): React
     ),
   );
 
-const select = (props: { size?: "sm" | "lg"; className?: string } = {}): ReactElement =>
+const select = (props: { size?: "sm" | "lg"; className?: () => string } = {}): ReactElement =>
   h(
     Select,
     {
@@ -190,7 +190,7 @@ describe("field size", () => {
     expect(invalid).not.toEqual(border);
     expect([edge(0), edge(2), edge(3), edge(5)]).toEqual([border, border, invalid, invalid]);
     // The ring is at the edges of the group, outside both steppers.
-    expect(view.frame().split("\n")[1]).toMatch(/^│ - {3}7 +\+ │$/u);
+    expect(view.frame().split("\n")[1]).toMatch(/^│ +- +7 +\+ +│$/u);
     await view.user.keyboard("{Tab}");
     const focused = edge(1);
     expect(focused).not.toEqual(border);
@@ -310,11 +310,25 @@ describe("field size", () => {
     expect(view.getByText("Apple").text).toContain("Apple");
   });
 
-  it("a small Select is one row, and a className on its Button replaces the field styling", async () => {
+  it("a small Select is one row, and a className function on its Button replaces the field styling", async () => {
     const small = await mount(column(select({ size: "sm" }), h("text", null, "after")));
     expect(small.getByText("after").row).toBe(1);
     await small.unmount();
-    const own = await mount(column(select({ className: "flex" }), h("text", null, "after")));
+    const own = await mount(column(select({ className: () => "flex" }), h("text", null, "after")));
     expect(own.getByText("after").row).toBe(1);
+    await own.unmount();
+    // A string adds to the field's look, which keeps its three rows.
+    const added = await mount(
+      column(
+        h(
+          Select,
+          { "aria-label": "Fruit" },
+          h(Button, { className: "flex" }, h(SelectValue)),
+          h(Popover, null, h(ListBox, null, h(ListBoxItem, { id: "apple" }, "Apple"))),
+        ),
+        h("text", null, "after"),
+      ),
+    );
+    expect(added.getByText("after").row).toBe(3);
   });
 });

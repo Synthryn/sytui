@@ -11,14 +11,8 @@ import {
 } from "react";
 import type { DirectHandle } from "../../react/index.ts";
 import type { DateSegment as DateSegmentData, DateValue } from "react-stately/useDateFieldState";
-import {
-  FIELD_SIZE_CLASS_NAMES,
-  FieldGroupContext,
-  GROUPED_SIZE_CLASS_NAMES,
-  fieldSurface,
-  useFieldSize,
-  type FieldSize,
-} from "../shared/field-surface.ts";
+import { FieldGroupContext, fieldBox, type FieldSize } from "../shared/field-surface.ts";
+import { useControl } from "../shared/control.ts";
 import { useHover } from "../shared/hover.ts";
 import { mirrorRow, useLocale } from "../shared/i18n.ts";
 import { useFocusManagerRef } from "../shared/focus-scope.ts";
@@ -57,9 +51,6 @@ export interface DateInputProps extends Omit<RenderProps<DateInputRenderProps>, 
 }
 
 export const DateInputContext = createSlotContext<DateInputProps, DirectHandle>();
-
-const dateInputSurface = (size: FieldSize): string =>
-  `flex flex-row ${fieldSurface("focus-within", size)} ${FIELD_SIZE_CLASS_NAMES[size]}`;
 
 const defaultSegment = (segment: DateSegmentData): ReactNode =>
   createElement(DateSegment, { segment });
@@ -126,11 +117,11 @@ function DateInputRow(props: DateInputRowProps): ReactElement {
     isInvalid: state.isInvalid,
   };
   const { children = defaultSegment, size: ownSize, ...styling } = merged;
-  const size = useFieldSize(ownSize);
+  const control = useControl(ownSize);
   // Inside a `Group` that draws the surface: only the segments. The start of a range stays as wide as its text, so the end fills the box.
   const defaultClassName = useContext(FieldGroupContext)
-    ? `flex flex-row ${merged.slot === "start" ? "" : "flex-1 "}${GROUPED_SIZE_CLASS_NAMES[size]}`
-    : dateInputSurface(size);
+    ? `flex flex-row ${merged.slot === "start" ? "" : "flex-1"}`
+    : fieldBox(control, "focus-within");
   const resolved = useRenderProps({
     ...styling,
     values,

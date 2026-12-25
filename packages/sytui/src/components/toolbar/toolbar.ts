@@ -12,6 +12,7 @@ import {
 import { mirrorRow, useLocale } from "../shared/i18n.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
 import { useEvent, useMergedRefs } from "../shared/utils.ts";
+import { ControlSizeContext, useControl, type ControlSizeProp } from "../shared/control.ts";
 
 export interface ToolbarRenderProps extends RenderValues {
   orientation: "horizontal" | "vertical";
@@ -22,6 +23,8 @@ export interface ToolbarProps extends RenderProps<ToolbarRenderProps> {
   /** Default `"horizontal"`: Left and Right move focus; `"vertical"` uses Up and Down. */
   orientation?: "horizontal" | "vertical";
   /** A toolbar publishes to accessibility only with a name. */
+  /** One size for every control in the bar; a control's own `size` wins. */
+  size?: ControlSizeProp;
   "aria-label"?: string;
   "aria-labelledby"?: string;
   slot?: string | null;
@@ -31,7 +34,7 @@ export interface ToolbarProps extends RenderProps<ToolbarRenderProps> {
 export const ToolbarContext = createSlotContext<ToolbarProps, DirectHandle>();
 
 const TOOLBAR_CLASS_NAMES = {
-  horizontal: "flex flex-row gap-1",
+  horizontal: "flex flex-row items-center gap-1",
   vertical: "flex flex-col gap-1",
 } as const;
 
@@ -84,12 +87,13 @@ export function Toolbar(props: ToolbarProps): ReactElement {
       else focus.focusPrevious({ wrap: true });
     },
   });
+  const { size } = useControl(merged.size);
   const resolved = useRenderProps({
     ...merged,
     values: { orientation },
     defaultClassName: mirrorRow(TOOLBAR_CLASS_NAMES[orientation], direction),
   });
-  return createElement(
+  const bar = createElement(
     "div",
     toIntrinsicProps({
       id: merged.id,
@@ -104,4 +108,5 @@ export function Toolbar(props: ToolbarProps): ReactElement {
       ref: rootRef,
     }),
   );
+  return createElement(ControlSizeContext.Provider, { value: size }, bar);
 }

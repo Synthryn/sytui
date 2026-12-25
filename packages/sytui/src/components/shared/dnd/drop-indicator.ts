@@ -49,10 +49,13 @@ export function DropIndicator(props: DropIndicatorProps): ReactElement | null {
       props.target.type === "root"
         ? createElement("span", null, dnd?.dropHereLabel() ?? "Drop here")
         : undefined,
+    // The line has no height or width of its own, so content of the author's would be squashed into it.
     defaultClassName:
-      DROP_INDICATOR_CLASS_NAME[
-        props.target.type === "root" ? "root" : (dnd?.adapter.orientation ?? "vertical")
-      ],
+      props.target.type === "root"
+        ? DROP_INDICATOR_CLASS_NAME.root
+        : props.children === undefined
+          ? DROP_INDICATOR_CLASS_NAME[dnd?.adapter.orientation ?? "vertical"]
+          : "",
   });
   if (!isDropTarget) return null;
   return createElement(

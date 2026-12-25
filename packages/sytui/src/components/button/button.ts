@@ -11,8 +11,9 @@ import type { DirectHandle } from "../../react/index.ts";
 import type { KeyboardEvent, PressEvent, StateEvent } from "../shared/events.ts";
 import { FormStateContext } from "../form/form-context.ts";
 import { useFocusable } from "../shared/focus.ts";
-import { useFieldSize } from "../shared/field-surface.ts";
-import { CONTROL_PADDING, CONTROL_RADIUS, HIT_SLOP, type ControlSize } from "../shared/sizing.ts";
+import { CENTRED, fillLabel, useControl, type ControlSizeProp } from "../shared/control.ts";
+import { HIT_SLOP } from "../shared/sizing.ts";
+import { variants } from "../shared/variants.ts";
 import { useHover } from "../shared/hover.ts";
 import { usePress } from "../shared/press.ts";
 import {
@@ -48,8 +49,8 @@ export interface ButtonRenderProps extends RenderValues {
 
 type ButtonVariant = "primary" | "secondary" | "destructive" | "quiet";
 
-/** `"sm"` is one row tall; `"lg"` adds a row above and below its label, like a button on a web page. */
-export type ButtonSize = ControlSize;
+/** `small`, `default`, `large` or `icon`: the same heights as every other control. */
+export type ButtonSize = ControlSizeProp;
 
 export interface ButtonProps extends RenderProps<ButtonRenderProps> {
   id?: string;
@@ -86,33 +87,34 @@ export interface ButtonProps extends RenderProps<ButtonRenderProps> {
   onKeyDown?: (event: KeyboardEvent) => void;
   onKeyUp?: (event: KeyboardEvent) => void;
   slot?: string | null;
+  /** The classes a control built on `Button` (a select's trigger) starts from instead of `Button`'s own; `className` adds to them. */
+  look?: string;
   ref?: Ref<DirectHandle> | undefined;
 }
 
 /** Slot context of `Button`: a parent (a dialog, a field) provides props to the buttons below it. */
 export const ButtonContext = createSlotContext<ButtonProps, DirectHandle>();
 
-const BUTTON_BASE =
-  "flex w-fit shrink-0 data-[focus-visible]:ring-2 data-[focus-visible]:ring-ring data-[disabled]:bg-muted data-[disabled]:text-muted-foreground data-[pending]:bg-muted data-[pending]:text-muted-foreground";
+const STATES =
+  "data-[focus-visible]:ring-2 data-[focus-visible]:ring-ring data-[disabled]:bg-muted data-[disabled]:text-muted-foreground data-[pending]:bg-muted data-[pending]:text-muted-foreground";
 
-/** Default utilities of each variant (theme tokens only; the pressed and hovered shades come from `data-*`, never `active:`). */
-export const BUTTON_VARIANT_CLASS_NAMES: Readonly<Record<ButtonVariant, string>> = Object.freeze({
-  primary: `${BUTTON_BASE} bg-primary text-primary-foreground data-[hovered]:bg-primary/85 data-[hovered]:text-primary-foreground data-[pressed]:bg-primary/70 data-[pressed]:text-primary-foreground`,
-  secondary: `${BUTTON_BASE} bg-secondary text-secondary-foreground data-[hovered]:bg-secondary/80 data-[hovered]:text-secondary-foreground data-[pressed]:bg-secondary/60 data-[pressed]:text-secondary-foreground`,
-  destructive: `${BUTTON_BASE} bg-destructive text-destructive-foreground data-[hovered]:bg-destructive/85 data-[hovered]:text-destructive-foreground data-[pressed]:bg-destructive/70 data-[pressed]:text-destructive-foreground`,
-  quiet: `${BUTTON_BASE} text-foreground data-[hovered]:bg-secondary data-[pressed]:bg-muted`,
+/** The look of a button by variant (theme tokens only); height and padding come from `useControl`. */
+export const buttonVariants = variants({
+  base: `${CENTRED} w-fit ${STATES}`,
+  variants: {
+    variant: {
+      primary:
+        "bg-primary text-primary-foreground data-[hovered]:bg-primary/85 data-[hovered]:text-primary-foreground data-[pressed]:bg-primary/70 data-[pressed]:text-primary-foreground",
+      secondary:
+        "bg-secondary text-secondary-foreground data-[hovered]:bg-secondary/80 data-[hovered]:text-secondary-foreground data-[pressed]:bg-secondary/60 data-[pressed]:text-secondary-foreground",
+      destructive:
+        "bg-destructive text-destructive-foreground data-[hovered]:bg-destructive/85 data-[hovered]:text-destructive-foreground data-[pressed]:bg-destructive/70 data-[pressed]:text-destructive-foreground",
+      quiet:
+        "text-foreground data-[disabled]:bg-transparent data-[hovered]:bg-secondary data-[pressed]:bg-muted",
+    },
+  },
+  defaults: { variant: "primary" },
 });
-
-/** Padding of each size: vertical padding comes in whole rows. */
-export const BUTTON_SIZE_CLASS_NAMES: Readonly<Record<ButtonSize, string>> = Object.freeze({
-  sm: `${CONTROL_RADIUS.sm} ${CONTROL_PADDING.sm}`,
-  md: `${CONTROL_RADIUS.md} ${CONTROL_PADDING.md}`,
-  lg: `${CONTROL_RADIUS.lg} ${CONTROL_PADDING.lg}`,
-});
-
-/** A quiet small button draws only its glyph, so it centres on the cross axis of a taller row; its hit area comes from `hitSlop`. */
-const buttonPlacement = (variant: ButtonVariant, size: ButtonSize): string =>
-  variant === "quiet" && size === "sm" ? " self-center" : "";
 
 /** A pressable control: Enter, Space and a mouse click press it. */
 export function Button(props: ButtonProps): ReactElement {
@@ -147,12 +149,15 @@ export function Button(props: ButtonProps): ReactElement {
     isDisabled,
     isPending,
   };
-  const size = useFieldSize(merged.size);
-  const variant = merged.variant ?? "primary";
+  const control = useControl(merged.size);
+  // A quiet small button draws only its glyph, so it centres on the cross axis of a taller row.
+  const placement = control.size === "small" && merged.variant === "quiet" ? " self-center" : "";
   const resolved = useRenderProps({
     ...merged,
     values,
-    defaultClassName: `${BUTTON_VARIANT_CLASS_NAMES[variant]} ${BUTTON_SIZE_CLASS_NAMES[size]}${buttonPlacement(variant, size)}${isPending ? " relative" : ""}`,
+    defaultClassName:
+      merged.look ??
+      `${buttonVariants({ variant: merged.variant })} ${control.box} ${control.padding}${placement}${isPending ? " relative" : ""}`,
   });
   const { children, ...rest } = resolved;
   const labelled = useNoColorBrackets(children);
@@ -174,6 +179,6 @@ export function Button(props: ButtonProps): ReactElement {
       role: merged.role ?? "button",
       ref: focusRef,
     }),
-    isPending ? pendingContent(labelled) : labelled,
+    isPending ? pendingContent(labelled) : fillLabel(labelled, control.drawing),
   );
 }

@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { HIT_TARGET_HEIGHT } from "../shared/sizing.ts";
+import { CENTRED } from "../shared/control.ts";
 import type { Key } from "react-stately";
 import { defineCollectionItem, itemNode } from "../shared/collections/index.ts";
 import type { StateEvent } from "../shared/events.ts";
@@ -20,7 +20,7 @@ export interface TabProps extends RenderProps<TabRenderProps> {
   onHoverChange?: (isHovering: boolean) => void;
 }
 
-export const TAB_CLASS_NAME = `relative flex w-fit px-4 ${HIT_TARGET_HEIGHT} rounded-md text-foreground data-[hovered]:bg-muted data-[focus-visible]:underline data-[selected]:bg-primary data-[selected]:text-primary-foreground data-[disabled]:text-muted-foreground`;
+export const TAB_CLASS_NAME = `${CENTRED} relative w-fit text-foreground data-[hovered]:bg-muted data-[focus-visible]:underline data-[selected]:bg-primary data-[selected]:text-primary-foreground data-[disabled]:text-muted-foreground`;
 
 /** Describes a tab for the `TabList` to render; never mounted. */
 export const Tab = defineCollectionItem(function Tab(_props: TabProps): ReactElement | null {

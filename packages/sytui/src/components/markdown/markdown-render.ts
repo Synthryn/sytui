@@ -106,6 +106,7 @@ function drawnMarker(
     return checkboxMark(
       { isSelected: item.info === "checked", isDisabled: false, isInvalid: false },
       false,
+      "pixels",
     );
   }
   return marker(parent, item, index, depth, markers);

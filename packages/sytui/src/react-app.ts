@@ -256,7 +256,9 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
     started,
     notifications: () => notifications,
     inline,
+    terminalText: () => terminalText,
   });
+  let terminalText = false;
   let notifications: SytuiResolvedConfig["notifications"] = "auto";
   const configured = Promise.withResolvers<SytuiResolvedConfig>();
   observeRejection(configured.promise);
@@ -270,6 +272,7 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
     rememberDigestsIn(options.nativeTrustCache);
     const settings = nativeSettings(config);
     notifications = config.notifications;
+    terminalText = config.text === "terminal";
     const restoreLog = publishAppLog(id, settings.log ?? "");
     mounted = createReactRoot(applyConfig(options, config), { services, inline }, config.locale);
     const root = mounted;
