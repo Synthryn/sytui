@@ -18,7 +18,7 @@ pub(super) enum StatusQueryOwner {
     Graphics,
     /// Follows an animation frame drawn with cells.
     Cells,
-    /// Followed a graphics frame that is no longer tracked.
+    /// Belongs to a graphics frame that tracking has dropped.
     Superseded,
 }
 
