@@ -343,6 +343,7 @@ impl NativeTerminal {
                 ))
             })?;
             probe = probe.with_feature_answer(self.identity.kitty_features());
+            probe = probe.with_cursor_proof(self.identity.version(), self.session_size());
             // A temporary file only works when the terminal shares this host's filesystem.
             if self.graphics_route.transfer_route() == sytui_terminal::TransferRoute::Local {
                 probe = probe.with_temp_file();

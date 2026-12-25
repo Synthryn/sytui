@@ -540,6 +540,10 @@ impl NativeTerminal {
         }
     }
 
+    fn graphics_replies_silent(&self) -> bool {
+        self.trusted_graphics.as_ref().is_some_and(|evidence| evidence.replies_silent)
+    }
+
     pub(crate) fn retain_runtime_kitty_frame(
         &mut self,
         envelope: &KittyFrameEnvelope,
@@ -553,6 +557,19 @@ impl NativeTerminal {
         let expectations = runtime_kitty_reply_expectations(envelope.as_bytes())
             .inspect_err(|_| self.note_untracked_query(envelope))?;
         if expectations.is_empty() {
+            return Ok(());
+        }
+        // Waiting for an answer a silent terminal never gives would take its pictures away. It
+        // does answer the status query, which still paces motion.
+        if self.graphics_replies_silent() {
+            if expectations
+                .iter()
+                .any(|expectation| expectation.operation == RuntimeKittyOperation::SignOfLife)
+            {
+                let (generation, now) =
+                    (self.probe_generation(), self.runtime_kitty_clock.now_ms());
+                self.status_queries.sent(StatusQueryOwner::Graphics, generation, now);
+            }
             return Ok(());
         }
         let source = source.into_cleanup_snapshot();
