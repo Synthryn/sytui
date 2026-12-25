@@ -713,7 +713,14 @@ impl NativeTerminal {
                     "native graphics probe restart failed: {error}"
                 ))
             })
-            .and_then(|_| self.restart_graphics_probes());
+            .and_then(|_| {
+                // Its device-attributes reply comes last, so without one the answers were lost too.
+                if self.identity.device_attributes().is_none() {
+                    self.identity_asked = false;
+                    self.ask_terminal_identity()?;
+                }
+                self.restart_graphics_probes()
+            });
         if let Err(error) = asked {
             self.disable_graphics_probes_after(&error);
         }

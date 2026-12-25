@@ -471,6 +471,27 @@ fn answer_with(terminal: &mut NativeTerminal, bytes: &[u8]) {
 }
 
 #[test]
+fn a_suspend_repeats_the_identity_question_only_while_it_is_unanswered() {
+    for route in [NativeGraphicsRoute::Direct, NativeGraphicsRoute::TerminalLimit] {
+        for answered in [false, true] {
+            let mut terminal = NativeTerminal::new_probing_for_test();
+            terminal.graphics_route = route;
+            if answered {
+                answer_with(&mut terminal, b"\x1b[?0u\x1b[?62;22c");
+            }
+            let _written = terminal.take_output(usize::MAX).expect("output before the suspend");
+            terminal.suspend(&std::sync::atomic::AtomicBool::new(false)).expect("suspend");
+            terminal.resume().expect("resume");
+            let written = terminal.take_output(usize::MAX).expect("output after the resume");
+            let asked = written.windows(4).any(|bytes| bytes == b"\x1b[?u");
+            assert_eq!(asked, !answered, "{route:?}");
+            answer_with(&mut terminal, b"\x1b[?0u\x1b[?62;22c");
+            assert!(terminal.identity.keyboard_protocol());
+        }
+    }
+}
+
+#[test]
 fn a_terminal_that_hides_text_beside_pictures_stays_on_cells() {
     let mut terminal = NativeTerminal::new_probing_for_test();
     answer_with(&mut terminal, b"\x1bP>|xterm.js(5.6.0-beta)\x1b\\");
