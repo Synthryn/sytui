@@ -189,6 +189,26 @@ fn visible_proportional_text_fills_exactly_the_cells_the_screen_gives_it() {
 }
 
 #[test]
+fn a_double_width_character_never_spills_past_the_one_cell_it_owns() {
+    // A face without the character draws a narrow box, so the layout gives it one cell. The
+    // terminal would print two, over a neighbour the diff holds as empty and never clears.
+    let encode = |text: &str| {
+        let screen = PaintSurface::new(proportional(text, 4), VisualLayer::Content, 0);
+        let composite = compose(4, 1, &[screen]).expect("composite");
+        let diff = crate::diff_frames(None, composite.screen()).expect("diff");
+        crate::encode_frame_diff(&diff).expect("ansi").as_str().to_owned()
+    };
+    let squeezed = encode("a\u{ad6d}");
+    assert!(!squeezed.contains('\u{ad6d}'), "{squeezed:?}");
+    assert_eq!(terminal_row(&squeezed, 4), "a xx", "{squeezed:?}");
+    // One that owns both its cells is still written.
+    let surface = PaintSurface::new(frame("\u{ad6d}", 4), VisualLayer::Content, 0);
+    let composite = compose(4, 1, &[surface]).expect("composite");
+    let diff = crate::diff_frames(None, composite.screen()).expect("diff");
+    assert!(crate::encode_frame_diff(&diff).expect("ansi").as_str().contains('\u{ad6d}'));
+}
+
+#[test]
 fn a_caret_that_leaves_without_a_cell_change_hides_the_terminal_cursor() {
     // On a graphics route focus moves as images, so the cells under the caret may not change.
     let hidden = crate::FrameDiff::no_op(4, 1).with_caret(None, Some((0, 2)));
