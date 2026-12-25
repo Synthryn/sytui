@@ -30,6 +30,15 @@ It drives chat, a sheet and font zoom in a hidden window and fails if Kitty refu
 command or the app ends without pictures. Run it on the current Kitty and on 0.32.2, which frees
 pictures differently.
 
+Then check that labels sit in the middle of their controls as Kitty draws them (needs Pillow):
+
+```sh
+python3 scripts/qualification/kitty-centring.py          # --out DIR keeps the screenshots
+```
+
+It measures the ink of each label in Kitty's own screenshot and fails when one is more than 1.5 px
+off the middle, when controls of one size differ in height, or when a fill has a hole.
+
 For a terminal nobody has recorded, ask a user to run
 `python3 scripts/termprobe.py --label NAME --out replies.json` in it and send the file.
 
