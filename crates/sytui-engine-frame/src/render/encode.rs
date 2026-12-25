@@ -507,14 +507,14 @@ fn close_link(output: &mut String, open: &mut u32) {
 /// terminals ignore SGR 8, and would draw the glyphs a second time over the
 /// surface that shows them.
 ///
-/// Visible printable-ASCII text is written as exactly `width` columns. A proportional layout
-/// seats several narrow letters in one cell and gives a wide letter two; a terminal advances one
-/// column per character, so written as it is the extra letters spill into cells the screen model
-/// holds as empty (which a later diff never clears) and the wide letter leaves its second cell as
-/// it was.
-// shortcut: a cluster that holds more letters than cells keeps its first `width`; non-ASCII
-// clusters are written whole. Text drawn as cells is laid out one letter per cell upstream, so
-// only a proportional layout reaches the truncation.
+/// Visible text is written as exactly `width` columns. A proportional layout seats several narrow
+/// letters in one cell, gives a wide letter two, and gives a double-width character one when its
+/// glyph is narrow; a terminal advances by its own widths, so written as it is the extra columns
+/// spill into cells the screen model holds as empty (which a later diff never clears) and the
+/// wide letter leaves its second cell as it was.
+// shortcut: a patch keeps the leading characters that fit its cells and blanks the rest. Text
+// drawn as cells is laid out at terminal widths upstream, so only a proportional layout reaches
+// the truncation.
 fn push_patch_text(output: &mut String, patch: &SpanPatch, style: AnsiStyle) {
     if text_scale(patch.style) > 1 && !style.conceal && !draws_nothing(&patch.text) {
         // Kitty text sizing: the terminal draws the text in a block twice as wide and tall.
@@ -528,9 +528,26 @@ fn push_patch_text(output: &mut String, patch: &SpanPatch, style: AnsiStyle) {
     {
         output.extend(patch.text.chars().take(patch.width));
         push_blanks(output, patch.width.saturating_sub(patch.text.len()));
-    } else {
+    } else if patch.text.is_ascii() || cursor_is_predictable(&patch.text, patch.width) {
         output.push_str(&patch.text);
+    } else {
+        push_fitting_clusters(output, &patch.text, patch.width);
     }
+}
+
+/// Write the leading clusters of `text` that fit in `width` columns, then blanks up to `width`.
+fn push_fitting_clusters(output: &mut String, text: &str, width: usize) {
+    let profile = sytui_engine_text::default_unicode_profile();
+    let mut used = 0;
+    for cluster in sytui_engine_text::segment_utf8(text.as_bytes(), profile).clusters() {
+        let next = used + cluster.width;
+        if next > width {
+            break;
+        }
+        output.push_str(&cluster.text);
+        used = next;
+    }
+    push_blanks(output, width - used);
 }
 
 /// Whether a terminal draws nothing for `text` and leaves its cursor where it is: a zero-width
