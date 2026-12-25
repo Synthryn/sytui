@@ -59,6 +59,9 @@ All notable changes to SyTUI are documented here. The format follows
   the terminal; held `console.log` output is lost then.
 - The border colour of the showcase light, Solarized Light and Dracula themes reaches 3 to 1 on the
   page and on a card.
+- `assessStyleContrast` also reads `#rgb`, `rgb()` and `oklch()` colours and mixes a translucent
+  text colour over the background; when it cannot compute a ratio, `readable` is now `null` instead
+  of `true`. New `assessThemeContrast(theme)` checks the colour pairs of a theme.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 

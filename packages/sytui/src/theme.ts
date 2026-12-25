@@ -15,10 +15,11 @@ import type {
 
 export {
   assessStyleContrast,
+  assessThemeContrast,
   DEFAULT_STYLE_CONTRAST_RATIO,
   styleContrastRatio,
 } from "./core/style-contrast.ts";
-export type { StyleContrastResult } from "./core/style-contrast.ts";
+export type { StyleContrastResult, ThemeContrastResult } from "./core/style-contrast.ts";
 
 declare const THEME_TOKEN: unique symbol;
 /** A token reference that remains assignable to public style string fields. */
