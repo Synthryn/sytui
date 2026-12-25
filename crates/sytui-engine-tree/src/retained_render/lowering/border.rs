@@ -28,10 +28,44 @@ pub(super) fn border_nodes(
     ascii_lines: bool,
     line_styles: [crate::BorderLineStyle; 4],
     transformed: bool,
+    pixel_colors: Option<[crate::PaintColor; 4]>,
 ) -> Vec<PaintNode> {
     let color = style.paint().border().color();
     let widths = style.paint().border().widths();
     let radii = device_radii(style, bounds, scale);
+    // Pixels: a solid border is paint at its CSS width, flush with the box edge, each side in its
+    // own colour.
+    if let Some(colors) = pixel_colors {
+        let one = colors.iter().all(|side| *side == colors[0]);
+        let same = widths.top == widths.right
+            && widths.top == widths.bottom
+            && widths.top == widths.left;
+        if one && same {
+            let ring = crate::RoundedRect::new(bounds, 0, colors[0])
+                .with_radii(radii)
+                .with_stroke(scale.px(widths.top));
+            return vec![PaintNode::RoundedRect(ring).with_stacking(stacking)];
+        }
+        let edges: Vec<PaintNode> = border_rects(style, bounds, scale)
+            .into_iter()
+            .map(|(side, edge)| {
+                let color = colors[edge_index(side)];
+                PaintNode::RoundedRect(crate::RoundedRect::new(edge, 0, color))
+                    .with_stacking(stacking)
+            })
+            .collect();
+        if radii.is_zero() || edges.is_empty() {
+            return edges;
+        }
+        // shortcut: the outer curve is exact and the inner one stays square; draw an elliptical
+        // inner path when per-side borders on rounded boxes get their own step (S183).
+        if let Ok(clip) = crate::PaintClipChain::from_clip(crate::PaintClip::rounded_rect_corners(
+            bounds, radii,
+        )) {
+            return vec![PaintNode::clip_chain(clip, edges).with_stacking(stacking)];
+        }
+        return edges;
+    }
     let uniform = widths.top == widths.right
         && widths.top == widths.bottom
         && widths.top == widths.left
@@ -68,6 +102,25 @@ pub(super) fn border_nodes(
             PaintNode::Rect(rect).with_stacking(stacking)
         })
         .collect()
+}
+
+/// The side colours of a border the pixel route paints itself: every line solid, at least one side
+/// visible. Dashed, dotted and double lines stay cell glyphs.
+pub(super) fn pixel_border_colors(
+    node: &crate::node::RetainedNode,
+    style: &StyleIR,
+) -> Option<[crate::PaintColor; 4]> {
+    let widths = style.paint().border().widths();
+    if [widths.top, widths.right, widths.bottom, widths.left] == [0; 4]
+        || border_line_styles(node).iter().any(|line| *line != crate::BorderLineStyle::Solid)
+    {
+        return None;
+    }
+    let colors = ["top", "right", "bottom", "left"].map(|side| {
+        super::super::validation::side_color(node, &format!("border-{side}-color"))
+            .unwrap_or_else(|| style.paint().border().color())
+    });
+    colors.iter().any(|color| color.alpha != 0).then_some(colors)
 }
 
 const fn edge_index(edge: crate::BorderEdge) -> usize {

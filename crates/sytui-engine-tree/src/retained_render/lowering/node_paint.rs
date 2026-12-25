@@ -7,7 +7,7 @@ use super::super::rich_nodes::RichPaintNodes;
 use super::super::validation::{end_point, gradient_line};
 use super::{
     border_line_styles, border_nodes, cells_of, native_text_source, outline_nodes,
-    pixel_outline_node, ring_nodes, text_for_node,
+    pixel_border_colors, pixel_outline_node, ring_nodes, text_for_node,
 };
 use crate::style_color::resolved_paint_color;
 use crate::{
@@ -178,7 +178,15 @@ impl NodePaint<'_> {
                 bottom_left: u32::from(authored.bottom_left > 0),
             };
             let capped = !record.pixel && !self.node.resolved_ascii && !caps.is_zero();
-            let background = if self.radii.is_zero() && !record.moved.is_surface() && !capped {
+            // Border and fill share one paint order, and the cell layer leaves an order that holds a
+            // rounded rect to the image. So a box with a pixel border puts its fill there too.
+            let pixel_border =
+                record.pixel && pixel_border_colors(self.node, &record.style).is_some();
+            let background = if self.radii.is_zero()
+                && !record.moved.is_surface()
+                && !capped
+                && !pixel_border
+            {
                 PaintNode::rect(bounds, style.paint().background())
             } else {
                 let rounded = crate::RoundedRect::new(bounds, 0, style.paint().background())
@@ -239,6 +247,7 @@ impl NodePaint<'_> {
                 ascii_lines,
                 border_line_styles(node),
                 record.moved.is_surface(),
+                record.pixel.then(|| pixel_border_colors(node, &record.style)).flatten(),
             ) {
                 body.push(border, rich_budget)?;
             }

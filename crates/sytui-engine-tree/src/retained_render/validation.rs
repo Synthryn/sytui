@@ -328,6 +328,11 @@ pub(super) fn style_clip(
     }
 }
 
+/// The authored colour of one border side; `None` when the side takes the box's border colour.
+pub(super) fn side_color(node: &crate::node::RetainedNode, key: &str) -> Option<PaintColor> {
+    node.styles.contains_key(key).then(|| style_color(node, key).unwrap_or_default())
+}
+
 /// The authored `outline-color`; one that cannot be parsed paints nothing, as for borders.
 pub(super) fn outline_color(node: &crate::node::RetainedNode) -> PaintColor {
     style_color(node, "outline-color").unwrap_or_default()

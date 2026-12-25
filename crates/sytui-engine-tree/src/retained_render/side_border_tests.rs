@@ -118,17 +118,19 @@ fn a_one_sided_translucent_border_keeps_the_fill_in_the_graphics_image() {
 }
 
 #[test]
-fn a_one_sided_opaque_border_keeps_the_fill_in_its_cells() {
-    for side in ["right", "left", "top", "bottom"] {
+fn a_one_sided_opaque_border_is_drawn_with_the_fill_in_the_graphics_image() {
+    for (side, edge, far) in [
+        ("right", (BOX - 1, 24), (0, 24)),
+        ("left", (0, 24), (BOX - 1, 24)),
+        ("top", (24, 0), (24, BOX - 1)),
+        ("bottom", (24, BOX - 1), (24, 0)),
+    ] {
         let frame = pixels(&mut engine(side, "#00ff00"));
+        assert_eq!(pixel(&frame, edge.0, edge.1), Some([0, 255, 0, 255]), "{side} border line");
+        assert_eq!(pixel(&frame, 24, 24), Some([255, 0, 0, 255]), "{side} fill");
+        assert_eq!(pixel(&frame, far.0, far.1), Some([255, 0, 0, 255]), "{side} far side");
         for column in 0..usize::from(COLUMNS) {
-            let cell = frame.screen().cell(1, column).expect("cell");
-            let background = crate::AnsiStyleTable::new().get(cell.style()).background;
-            assert_eq!(
-                background,
-                crate::AnsiColor::TrueColor { red: 255, green: 0, blue: 0 },
-                "{side} column {column}"
-            );
+            assert_eq!(frame.screen().text_at(1, column), None, "{side} column {column}");
         }
     }
 }
