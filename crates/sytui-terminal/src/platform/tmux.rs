@@ -48,6 +48,7 @@ pub fn tmux_graphics_refusal(tmux: &str, pane: Option<&str>) -> Option<&'static 
     if answered { refusal(&answer) } else { None }
 }
 
+/// `None`: tmux does not run on this platform.
 #[cfg(not(unix))]
 #[must_use]
 pub const fn tmux_graphics_refusal(_tmux: &str, _pane: Option<&str>) -> Option<&'static str> {
