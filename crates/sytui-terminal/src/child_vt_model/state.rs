@@ -184,7 +184,9 @@ impl ChildVtModel {
 impl ChildVtModel {
     /// Scrollback rows one screen may keep: the row limit, or its share of the cell limit when wide.
     pub(super) fn scrollback_rows(&self, columns: usize, rows: usize) -> usize {
-        let spare = self.limits.max_cells.saturating_sub(columns.saturating_mul(rows).saturating_mul(2)) / 2;
+        let spare =
+            self.limits.max_cells.saturating_sub(columns.saturating_mul(rows).saturating_mul(2))
+                / 2;
         self.limits.max_scrollback.min(spare.checked_div(columns).unwrap_or(spare))
     }
 
@@ -299,7 +301,9 @@ impl ChildVtModel {
         let previous = screen.cells[row_range(row, columns)].to_vec();
         let mut next = vec![ChildVtCell::blank(style); columns];
         next[..column].clone_from_slice(&previous[..column]);
-        for (source, cell) in previous.iter().enumerate().take(columns.saturating_sub(width)).skip(column) {
+        for (source, cell) in
+            previous.iter().enumerate().take(columns.saturating_sub(width)).skip(column)
+        {
             let destination = source.saturating_add(width);
             next[destination] = shifted_cell(cell, width);
         }
@@ -411,8 +415,10 @@ impl ChildVtModel {
             }
             ChildVtCursor::Right(amount) => {
                 let screen = self.active_mut();
-                screen.cursor_column =
-                    screen.cursor_column.saturating_add(as_usize(amount)).min(screen.columns.saturating_sub(1));
+                screen.cursor_column = screen
+                    .cursor_column
+                    .saturating_add(as_usize(amount))
+                    .min(screen.columns.saturating_sub(1));
                 screen.wrap_pending = false;
             }
             ChildVtCursor::NextLine(amount) => {
@@ -484,7 +490,8 @@ impl ChildVtModel {
         if up {
             screen.cursor_row = screen.cursor_row.saturating_sub(amount);
         } else {
-            screen.cursor_row = screen.cursor_row.saturating_add(amount).min(screen.rows.saturating_sub(1));
+            screen.cursor_row =
+                screen.cursor_row.saturating_add(amount).min(screen.rows.saturating_sub(1));
         }
         screen.wrap_pending = false;
     }

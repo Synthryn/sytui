@@ -3,18 +3,14 @@
 
 use proptest::prelude::*;
 use sytui_terminal::{
-    GeometryProbe, GeometryProbeKind, InputParser, KittyQueryId, MouseEncoding, is_device_attributes,
-    parse_cursor_position_report, parse_device_attributes, parse_kitty_reply,
+    GeometryProbe, GeometryProbeKind, InputParser, KittyQueryId, MouseEncoding,
+    is_device_attributes, parse_cursor_position_report, parse_device_attributes, parse_kitty_reply,
     parse_kitty_reply_payload, parse_mouse, parse_mouse_with_encoding,
     parse_synchronized_output_reply,
 };
 
-const ENCODINGS: [MouseEncoding; 4] = [
-    MouseEncoding::X10,
-    MouseEncoding::Sgr,
-    MouseEncoding::SgrPixels,
-    MouseEncoding::Unknown,
-];
+const ENCODINGS: [MouseEncoding; 4] =
+    [MouseEncoding::X10, MouseEncoding::Sgr, MouseEncoding::SgrPixels, MouseEncoding::Unknown];
 
 /// Reply-shaped streams: random bytes almost never open and close a control string.
 fn reply_stream() -> impl Strategy<Value = Vec<u8>> {
