@@ -466,9 +466,10 @@ fn damage_planner_includes_shadow_outset_and_old_cleanup() {
     .expect("current paint");
     let damage = plan_cross_plane_damage(Some(&previous), Some(&current)).expect("damage");
 
-    assert_eq!(damage.effect_outset().previous(), Some(rect(2, 0, 8, 8)));
-    assert_eq!(damage.effect_outset().current(), Some(rect(3, 0, 8, 8)));
-    assert_eq!(damage.cleanup().previous(), Some(rect(2, 0, 8, 8)));
+    // One of spread, then three standard deviations of a blur of 2 and one for rounding: 5 a side.
+    assert_eq!(damage.effect_outset().previous(), Some(rect(0, -2, 12, 12)));
+    assert_eq!(damage.effect_outset().current(), Some(rect(1, -2, 12, 12)));
+    assert_eq!(damage.cleanup().previous(), Some(rect(0, -2, 12, 12)));
     assert!(damage.bitmap_dirty());
 }
 
