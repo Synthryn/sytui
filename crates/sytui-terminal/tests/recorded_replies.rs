@@ -1,6 +1,11 @@
 //! Every reply a real terminal was recorded to send goes through the input parser as a reply,
 //! never as typed text. The recordings are under `fixtures/terminals/`.
 
+#![expect(
+    clippy::expect_used,
+    reason = "Contract fixtures use immediate-failure setup assertions in actual tests."
+)]
+
 use std::path::Path;
 
 use serde_json::Value;

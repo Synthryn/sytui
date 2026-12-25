@@ -27,8 +27,8 @@ struct Profile {
     zlib_query: Answer,
     temporary_file: Answer,
     frame_edit: Answer,
-    /// Uploads and placements are answered at all.
-    answers_puts: bool,
+    /// Reply to uploads and placements.
+    puts: Answer,
     /// `d=I` really drops the image data.
     frees: bool,
     /// Every `d=I` also drops each image without a placement (Kitty before 0.38.1).
@@ -45,7 +45,7 @@ const KITTY_0_32_2: Profile = Profile {
     zlib_query: Answer::Ok,
     temporary_file: Answer::Ok,
     frame_edit: Answer::Ok,
-    answers_puts: true,
+    puts: Answer::Ok,
     frees: true,
     drops_unplaced: true,
     names_placement: true,
@@ -65,7 +65,7 @@ const KONSOLE_23_08_5: Profile = Profile {
 const WEZTERM: Profile = Profile {
     device_attributes: "\x1b[?65;4;6;18;22;52c",
     frame_edit: Answer::Silent,
-    answers_puts: false,
+    puts: Answer::Silent,
     drops_unplaced: false,
     ..KITTY_0_32_2
 };
@@ -81,7 +81,7 @@ const VSCODE_DEFAULT: Profile = Profile {
     zlib_query: Answer::Silent,
     temporary_file: Answer::Silent,
     frame_edit: Answer::Silent,
-    answers_puts: false,
+    puts: Answer::Silent,
     drops_unplaced: false,
     ..KITTY_0_32_2
 };
@@ -150,14 +150,15 @@ impl FakeTerminal {
             return; // a continuation chunk
         };
         let quiet = number("q").unwrap_or(0);
-        let mut reply = |key: String, answer: Answer| match answer {
-            Answer::Ok if quiet == 0 => replies.push_str(&format!("\x1b_G{key};OK\x1b\\")),
-            Answer::Refused(error) if quiet < 2 => {
-                replies.push_str(&format!("\x1b_G{key};{error}\x1b\\"));
-            }
-            _ => {}
+        let mut reply = |key: String, answer: Answer| {
+            let text = match answer {
+                Answer::Ok if quiet == 0 => "OK",
+                Answer::Refused(error) if quiet < 2 => error,
+                _ => return,
+            };
+            replies.extend(["\x1b_G", &key, ";", text, "\x1b\\"]);
         };
-        let put_answer = if self.profile.answers_puts { Answer::Ok } else { Answer::Silent };
+        let put_answer = self.profile.puts;
         match action {
             "q" => {
                 let answer = if keys.get("t") == Some(&"t") {
@@ -188,7 +189,7 @@ impl FakeTerminal {
                     reply(key, put_answer);
                 } else {
                     self.missing.push(image);
-                    if self.profile.answers_puts {
+                    if self.profile.puts == Answer::Ok {
                         reply(key, Answer::Refused("ENOENT:image not found"));
                     }
                 }
@@ -275,7 +276,7 @@ fn recorded_terminals_take_their_route() {
     }
 }
 
-/// WezTerm names only the image in its replies. A terminal that did so for placements too would
+/// `WezTerm` names only the image in its replies. A terminal that did so for placements too would
 /// prove nothing: the reply check is exact.
 #[test]
 fn a_reply_that_names_only_the_image_proves_no_placement() {
