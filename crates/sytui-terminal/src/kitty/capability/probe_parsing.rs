@@ -52,8 +52,13 @@ pub fn parse_device_attributes(
     }
     let mut parameters = Vec::new();
     for field in payload.split(';') {
-        if parameters.len() >= MAX_KITTY_DA_FIELDS || field.is_empty() {
+        if parameters.len() >= MAX_KITTY_DA_FIELDS {
             return Err(KittyProbeError::MalformedDeviceAttributes);
+        }
+        // An omitted parameter has its default value, 0. Kitty 0.51 ends its reply with one.
+        if field.is_empty() {
+            parameters.push(0);
+            continue;
         }
         if !field.bytes().all(|byte| byte.is_ascii_digit()) {
             return Err(KittyProbeError::MalformedDeviceAttributes);

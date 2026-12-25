@@ -383,7 +383,7 @@ fn a_kitty_reply_before_the_device_attributes_still_leads_to_the_rgba_query() {
 }
 
 /// Answer every query as a terminal does, in order, until the session asks nothing more.
-fn answer_all_queries(terminal: &mut NativeTerminal) {
+fn answer_all_queries(terminal: &mut NativeTerminal, device_attributes: &str) {
     for _ in 0..32 {
         let written = terminal.take_output(usize::MAX).expect("output");
         let written = String::from_utf8_lossy(&written).into_owned();
@@ -392,7 +392,7 @@ fn answer_all_queries(terminal: &mut NativeTerminal) {
             let (command, payload) = match query {
                 "[14t" => ("t", "4;480;800"),
                 "[16t" => ("t", "6;16;8"),
-                "[c" => ("c", "62;22"),
+                "[c" => ("c", device_attributes),
                 _ => continue,
             };
             answered = true;
@@ -418,7 +418,17 @@ fn answers_lost_to_a_suspend_do_not_hide_the_size_reports_after_a_resize() {
     terminal.resume().expect("resume");
     assert!(terminal.cursor_probe_in_flight(), "the lost question is asked again");
     terminal.resize(100, 30).expect("resize");
-    answer_all_queries(&mut terminal);
+    answer_all_queries(&mut terminal, "62;22");
+    let geometry = terminal.geometry_probe.as_ref().expect("geometry probe");
+    assert!(geometry.window_pixels().is_some(), "the size report was taken for an earlier one");
+}
+
+#[test]
+fn size_reports_after_a_resize_count_when_the_device_attributes_end_with_an_empty_field() {
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    answer_all_queries(&mut terminal, "62;52;");
+    terminal.resize(100, 30).expect("resize");
+    answer_all_queries(&mut terminal, "62;52;");
     let geometry = terminal.geometry_probe.as_ref().expect("geometry probe");
     assert!(geometry.window_pixels().is_some(), "the size report was taken for an earlier one");
 }
