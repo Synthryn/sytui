@@ -110,12 +110,12 @@ function terminalCustomizations(
 const lostPixelReasons = new Set<string>();
 
 /** Under `sytui dev`, say why pixels stopped once the application has given the screen back. */
-function reportLostPixelsInDevelopment(reason: string): void {
-  if (environmentValue("SYTUI_DEV") !== "1") return;
+function reportLostPixelsInDevelopment(reason: string | null): void {
+  if (reason === null || environmentValue("SYTUI_DEV") !== "1") return;
   if (lostPixelReasons.size === 0) {
     process.once("exit", () => {
       for (const lost of lostPixelReasons)
-        process.stderr.write(`sytui dev: pixels stopped, drawing cells: \\n`);
+        process.stderr.write(`sytui dev: pixels stopped, drawing cells: ${lost}\n`);
     });
   }
   lostPixelReasons.add(reason);
@@ -746,7 +746,7 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
     const observed = session.terminalObservation?.call(session) ?? null;
     if (observed === null) return;
     const { renderBackend: backend, graphicsReuploadGeneration: reuploads } = observed;
-    if (observed.graphicsLossReason !== null) reportLostPixelsInDevelopment(observed.graphicsLossReason);
+    reportLostPixelsInDevelopment(observed.graphicsLossReason);
     if (backend === renderedBackend && reuploads === renderedReuploads) return;
     renderedBackend = backend;
     renderedReuploads = reuploads;
@@ -770,8 +770,7 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
   };
   return Object.freeze({
     app: attachNativeFacade(options.interaction, bridge),
-    requestSelectionPaint: (decision: SelectionInputDecision) =>
-      bridge.requestSelectionPaint(decision),
+    requestSelectionPaint: bridge.requestSelectionPaint.bind(bridge),
     forceNativeFullFrameAfterNextRoot: (): void => {
       // Job-control resume: the terminal may be another one, so the color proof is made again.
       dropColorProof(options.assembled.app);

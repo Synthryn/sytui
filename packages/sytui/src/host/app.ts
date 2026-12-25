@@ -52,6 +52,7 @@ import {
   rejectInteractionOnAbort,
   joinInteractionWork,
 } from "./interaction-handlers.ts";
+import { trackFrame } from "./resize-hold.ts";
 import {
   normalizeTerminalResourceProfile,
   type TerminalResourceProfile,
@@ -771,7 +772,7 @@ export class TerminalApp {
           writeTerminalNativeOnly(this.#host, transaction, execution.createError),
         writeFrame: (transaction) => this.writeFrame(transaction),
       };
-      const output = await executeTerminalRender(execution);
+      const output = await trackFrame(this.#interaction, executeTerminalRender(execution));
       const repaint = this.#focusRepaint && focusRepaints > 0;
       this.#focusRepaint = false;
       // Paint the committed focus once; the bound stops a render that keeps moving focus.

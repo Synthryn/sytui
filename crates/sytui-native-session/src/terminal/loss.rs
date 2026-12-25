@@ -3,11 +3,10 @@
 
 use super::NativeTerminal;
 
-/// Pauses before the next question. A terminal that stays silent is asked only once, since
-/// nothing gives up on it again; one that answers the question but not its uploads is asked
-/// this many times.
+/// Pauses before the next question. A silent terminal gets one, since nothing gives up on its
+/// silence; one that answers the question but not its uploads gets this many.
 const GRAPHICS_RETRY_PAUSES_MS: [u64; 3] = [2_000, 10_000, 30_000];
-/// The host accepts no longer observation field.
+/// The longest observation field the host accepts.
 const MAX_REASON_BYTES: usize = 128;
 
 #[derive(Debug, Default)]
