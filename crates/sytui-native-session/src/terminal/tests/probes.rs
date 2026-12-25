@@ -697,7 +697,13 @@ fn a_kitty_start_sends_only_the_da1_requests_written_before_it_said_who_it_is() 
     assert!(all.contains("f=32"), "the graphics proof ran: {all:?}");
     let requests = all.matches("\x1b[c").count();
     assert!(requests <= 3, "{requests} DA1 requests: {all:?}");
-    assert!(terminal.geometry_probe.as_ref().and_then(|probe| probe.window_pixels()).is_some());
+    assert!(
+        terminal
+            .geometry_probe
+            .as_ref()
+            .and_then(sytui_terminal::GeometryProbe::window_pixels)
+            .is_some()
+    );
     assert!(terminal.has_current_cursor_proof());
 }
 
