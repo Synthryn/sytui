@@ -14,7 +14,7 @@ import type {
   SemanticEvent,
 } from "./host/index.ts";
 import type { DirectInputHooks } from "./direct-events.ts";
-import { isCtrlCInterruptKey } from "./interrupt-key.ts";
+import { isCtrlCInterruptKey } from "./host/interrupt-key.ts";
 import { pointerSign } from "./runtime/sign.ts";
 import {
   routeNativeInputRecordsInOrder,

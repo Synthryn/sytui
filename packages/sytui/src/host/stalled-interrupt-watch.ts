@@ -1,4 +1,4 @@
-import { isCtrlCInterruptKey } from "../interrupt-key.ts";
+import { isCtrlCInterruptKey } from "./interrupt-key.ts";
 import { startEngineTimer, type Timer } from "../runtime/timers.ts";
 import { TerminalInputDecoder } from "./terminal-input-decoder.ts";
 

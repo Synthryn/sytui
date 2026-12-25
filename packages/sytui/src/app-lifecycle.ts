@@ -38,7 +38,7 @@ import {
   type SytuiCapabilityInspection,
   type createNativeVectorGraphicsEvidenceSource,
 } from "./capabilities.ts";
-import { isCtrlCInterruptKey } from "./interrupt-key.ts";
+import { isCtrlCInterruptKey } from "./host/interrupt-key.ts";
 
 type NativeVectorGraphicsEvidenceSource = ReturnType<
   typeof createNativeVectorGraphicsEvidenceSource
