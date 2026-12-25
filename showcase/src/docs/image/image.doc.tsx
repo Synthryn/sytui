@@ -67,6 +67,9 @@ const doc: ComponentDoc = {
   description:
     "A PNG or JPEG in a box of terminal cells: pixels on a Kitty graphics terminal, author text everywhere else.",
   Demo,
+  given: {
+    PHOTO_JPEG: `const PHOTO_JPEG = readFileSync("photo.jpg").toString("base64"); // a JPEG of your own`,
+  },
   variants: [
     {
       title: "Fit",

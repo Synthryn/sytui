@@ -119,6 +119,10 @@ const doc: ComponentDoc = {
   description:
     "Shows a child terminal's cell frame, with its colors and attributes, as rows of text in a native custom surface.",
   Demo,
+  given: {
+    frame:
+      "const frame: CellSurfaceFrame | null = null; // the CellFrame of your terminal emulator",
+  },
   variants: [
     {
       title: "Loading",

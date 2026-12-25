@@ -98,6 +98,17 @@ const doc: ComponentDoc = {
   description:
     "A calendar that selects a span of dates: the first press anchors the range and the second ends it, with the days in between shown while the focus or the pointer moves. It is built from the same parts as Calendar.",
   Demo,
+  given: {
+    weekends: `const weekends = (date: DateValue): boolean => {
+  const day = getDayOfWeek(date, "en-US");
+  return day === 0 || day === 6;
+};`,
+    body: `const body = (
+  <CalendarGrid>
+    <CalendarGridBody>{(date: CalendarDate) => <CalendarCell date={date} />}</CalendarGridBody>
+  </CalendarGrid>
+);`,
+  },
   variants: [
     {
       title: "Unavailable dates and a range limit",

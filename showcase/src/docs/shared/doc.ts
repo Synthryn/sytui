@@ -37,6 +37,11 @@ export interface ComponentDoc {
   keys: { key: string; action: string }[];
   a11y: { role: string; name: string; states: string[]; notes: string[] };
   source: string;
+  /**
+   * The lines a copied sample declares a name by, for names the page defines outside
+   * its `#region` blocks.
+   */
+  given?: Readonly<Record<string, string>>;
   /** Sub-components shown as sections of this page (`MenuItem` under `Menu`), set by the registry. */
   parts?: readonly ComponentDoc[];
 }

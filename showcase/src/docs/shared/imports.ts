@@ -1,5 +1,6 @@
 import * as dates from "@internationalized/date";
 import * as sytui from "@synthryn/sytui";
+import * as fs from "node:fs";
 import * as react from "react";
 import * as stately from "react-stately";
 import type { ComponentDoc } from "./doc.ts";
@@ -10,14 +11,16 @@ const PACKAGES = [
   ["react", react],
   ["@internationalized/date", dates],
   ["react-stately", stately],
+  ["node:fs", fs],
 ] as const;
 
 /** The types samples name; a type leaves nothing in a module to look up. */
 const TYPES = [
-  ["@synthryn/sytui", ["TreeItemRenderProps", "VirtualFeedHandle"]],
+  ["@synthryn/sytui", ["CellSurfaceFrame", "TreeItemRenderProps", "VirtualFeedHandle"]],
   ["react", ["ReactElement"]],
   ["react-stately", ["Key", "QueuedToast", "SortDescriptor"]],
   ["react-stately/Color", ["Color"]],
+  ["react-stately/useCalendarState", ["DateValue"]],
 ] as const;
 
 /** Whether `source` renders, calls or passes `name` without declaring it itself. */
@@ -31,8 +34,15 @@ function uses(source: string, name: string): boolean {
   return used.test(source) && !declared.test(source);
 }
 
-/** `source` under the import lines it needs, so a copied sample compiles in another project. */
-function withImportLines(source: string): string {
+/**
+ * `source` under the declarations and import lines it needs, so a copied sample compiles in
+ * another project.
+ */
+function selfContained(sample: string, given: ComponentDoc["given"]): string {
+  const declarations = Object.entries(given ?? {})
+    .filter(([name]) => uses(sample, name))
+    .map(([, declaration]) => declaration);
+  const source = declarations.length === 0 ? sample : `${declarations.join("\n")}\n\n${sample}`;
   const taken = new Set<string>();
   const lines = PACKAGES.flatMap(([from, module]) => {
     const names = Object.keys(module)
@@ -50,18 +60,18 @@ function withImportLines(source: string): string {
   return lines.length === 0 ? source : `${lines.join("\n")}\n\n${source}`;
 }
 
-/** A page whose every sample, its variants' and parts' included, carries its import lines. */
+/** A page whose every sample, its variants' and parts' included, stands on its own. */
 export function withImports(doc: ComponentDoc): ComponentDoc {
   return {
     ...doc,
-    source: withImportLines(doc.source),
+    source: selfContained(doc.source, doc.given),
     ...(doc.variants === undefined
       ? {}
       : {
           variants: doc.variants.map((variant) =>
             variant.source === undefined
               ? variant
-              : { ...variant, source: withImportLines(variant.source) },
+              : { ...variant, source: selfContained(variant.source, doc.given) },
           ),
         }),
     ...(doc.parts === undefined ? {} : { parts: doc.parts.map(withImports) }),

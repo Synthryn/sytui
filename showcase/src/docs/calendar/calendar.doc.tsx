@@ -94,6 +94,12 @@ const doc: ComponentDoc = {
   description:
     "A month of days to pick one from, with previous and next buttons, a heading and a grid of cells. Dates, weekday names and the first day of the week follow the locale and its calendar system.",
   Demo,
+  given: {
+    weekends: `const weekends = (date: DateValue): boolean => {
+  const day = getDayOfWeek(date, "en-US");
+  return day === 0 || day === 6;
+};`,
+  },
   variants: [
     {
       title: "Unavailable dates, a range limit and an invalid selection",
