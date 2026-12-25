@@ -349,8 +349,8 @@ describe("sytui public facade", () => {
       element: createElement(
         "view",
         { className: "flex-col" },
-        createElement(Button, { size: "sm" }, "first"),
-        createElement(Button, { size: "sm" }, "second"),
+        createElement(Button, { size: "small" }, "first"),
+        createElement(Button, { size: "small" }, "second"),
       ),
     });
     await app.start();
@@ -455,8 +455,8 @@ describe("sytui public facade", () => {
       element: createElement(
         "view",
         { className: "flex-col" },
-        createElement(Button, { size: "sm" }, "first"),
-        createElement(Button, { size: "sm" }, "second"),
+        createElement(Button, { size: "small" }, "first"),
+        createElement(Button, { size: "small" }, "second"),
       ),
     });
 

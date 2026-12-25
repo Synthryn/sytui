@@ -187,10 +187,10 @@ const TreeRow = memo(function TreeRow(props: {
     provide(ButtonContext, {
       slots: {
         // The row is the one Tab stop; its other buttons are reached with Left and Right.
-        [DEFAULT_SLOT]: { variant: "quiet", size: "sm", excludeFromTabOrder: true },
+        [DEFAULT_SLOT]: { variant: "quiet", size: "small", excludeFromTabOrder: true },
         chevron: {
           variant: "quiet",
-          size: "sm",
+          size: "small",
           excludeFromTabOrder: true,
           isDisabled,
           "aria-label": treeString(locale, values.isExpanded ? "collapse" : "expand"),
@@ -199,7 +199,7 @@ const TreeRow = memo(function TreeRow(props: {
         drag: {
           ...dnd.dragButtonProps(node.key),
           variant: "quiet",
-          size: "sm",
+          size: "small",
           excludeFromTabOrder: true,
         },
       },

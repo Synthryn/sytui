@@ -6,10 +6,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { THEMES } from "../../../showcase/src/theme.ts";
-import {
-  DEFAULT_COMPONENT_THEME,
-  LIGHT_COMPONENT_THEME,
-} from "../src/components/shared/tokens.ts";
+import { DEFAULT_COMPONENT_THEME, LIGHT_COMPONENT_THEME } from "../src/components/shared/tokens.ts";
 import { assessStyleContrast, assessThemeContrast } from "../src/core/style-contrast.ts";
 
 const themes: Readonly<Record<string, Readonly<Record<string, string>>>> = {
@@ -41,13 +38,18 @@ function states(classes: string, tokens: ReadonlySet<string>): Map<string, State
   const found = new Map<string, State>();
   for (const name of classes.split(/\s+/u)) {
     const parts = segments(name);
-    const [, property, token, alpha] =
+    const [, property, named, alpha] =
       /^(bg|text)-([a-z0-9-]+?)(?:\/(\d+))?$/u.exec(parts.pop() ?? "") ?? [];
+    // A cleared fill shows what is under it, at best the page.
+    const token = named === "transparent" ? "background" : named;
     if (token === undefined || !tokens.has(token)) continue;
     const key = parts.join(":");
     found.set(key, {
       ...found.get(key),
-      [property as "bg" | "text"]: { token, alpha: alpha === undefined ? 1 : Number(alpha) / 100 },
+      [property === "bg" ? "bg" : "text"]: {
+        token,
+        alpha: alpha === undefined ? 1 : Number(alpha) / 100,
+      },
     });
   }
   return found;
@@ -64,11 +66,11 @@ function componentSources(): [string, string][] {
   const root = new URL("../src/components/", import.meta.url);
   return readdirSync(root, { recursive: true, encoding: "utf8" })
     .filter((path) => /\.tsx?$/u.test(path))
-    .sort()
+    .toSorted()
     .map((path) => [path, readFileSync(new URL(path, root), "utf8")]);
 }
 
-/** `file [state] text/bg` for each state pair under 4.5 to 1, with the themes it fails in. */
+/** `file [state] text/bg` for each state pair under its minimum, with the themes it fails in. */
 function failingStates(): Map<string, string[]> {
   const tokens = new Set(
     Object.keys(DEFAULT_COMPONENT_THEME).map((name) => name.slice("--color-".length)),
@@ -79,8 +81,8 @@ function failingStates(): Map<string, string[]> {
     for (const [, , classes] of source.matchAll(/(["'`])((?:(?!\1)[^\n])*)\1/gu)) {
       const found = states(classes ?? "", tokens);
       for (const [key, own] of found) {
-        // Inactive controls are exempt from the contrast rule.
-        if (key.includes("disabled")) continue;
+        // Inactive controls are exempt from the text rule, but their words still have to show.
+        const minimum = key.includes("disabled") ? 1.5 : 4.5;
         // A compound chain keeps what its single variants set before it falls back to the base.
         const inherited = segments(key)
           .toReversed()
@@ -95,7 +97,10 @@ function failingStates(): Map<string, string[]> {
           const surfaces = bg.alpha < 1 ? [value("card"), value("background")] : [value("card")];
           const unreadable = surfaces.some((surface) => {
             const fill = mixed(value(bg.token), bg.alpha, surface);
-            return assessStyleContrast(hex(value(text.token), text.alpha), fill).readable !== true;
+            return (
+              assessStyleContrast(hex(value(text.token), text.alpha), fill, minimum).readable !==
+              true
+            );
           });
           if (!unreadable) continue;
           const id = `${path} [${key || "base"}] ${text.token}/${bg.token}`;
@@ -108,9 +113,10 @@ function failingStates(): Map<string, string[]> {
   return failing;
 }
 
+const channel = (value: string, at: number): number => Number.parseInt(value.slice(at, at + 2), 16);
+
 function mixed(color: string, alpha: number, under: string): string {
   if (alpha === 1) return color;
-  const channel = (value: string, at: number): number => Number.parseInt(value.slice(at, at + 2), 16);
   return `#${[1, 3, 5]
     .map((at) => Math.round(channel(color, at) * alpha + channel(under, at) * (1 - alpha)))
     .map((value) => value.toString(16).padStart(2, "0"))

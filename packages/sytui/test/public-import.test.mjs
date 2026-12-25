@@ -40,6 +40,7 @@ const facade = await import("@synthryn/sytui");
 test("compiled facade entrypoint exposes the application lifecycle", () => {
   assert.deepEqual(Object.keys(facade).toSorted(), [
     "Autocomplete",
+    "Badge",
     "BarTrack",
     "Breadcrumb",
     "Breadcrumbs",
@@ -59,6 +60,12 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "CalendarHeaderCell",
     "CalendarStateContext",
     "Canvas",
+    "Card",
+    "CardContent",
+    "CardDescription",
+    "CardFooter",
+    "CardHeader",
+    "CardTitle",
     "Cell",
     "Chart",
     "Checkbox",
@@ -90,6 +97,7 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "ComboBoxContext",
     "ComboBoxStateContext",
     "CommandPalette",
+    "ControlSizeContext",
     "DEFAULT_COMPONENT_THEME",
     "DEFAULT_FOOTER_HEIGHT",
     "DEFAULT_RESOURCE_PROFILE",
@@ -111,6 +119,9 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "DateSegment",
     "Dialog",
     "DialogContext",
+    "DialogDescription",
+    "DialogFooter",
+    "DialogHeader",
     "DialogTrigger",
     "DiffView",
     "DiffViewContext",
@@ -293,6 +304,7 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "assessThemeContrast",
     "cellHeight",
     "chain",
+    "cn",
     "compileKeymap",
     "compileTailwindSnapshot",
     "componentThemeCss",
@@ -359,6 +371,7 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "useTerminalTitle",
     "useThemeScope",
     "useVirtualCollection",
+    "variants",
   ]);
   assert.equal(typeof facade.run, "function", "missing compiled sytui export: run");
   assert.equal(typeof facade.DEFAULT_RESOURCE_PROFILE, "object");

@@ -312,7 +312,7 @@ function useToggleButtonProps(input: ToggleInput): ButtonProps {
   const { state, inputRef, openOnBlur } = input;
   return {
     variant: "quiet",
-    size: "sm",
+    size: "small",
     excludeFromTabOrder: true,
     isDisabled: input.isUnavailable,
     "aria-label": comboBoxString(input.locale, "showSuggestions"),

@@ -55,7 +55,7 @@ const ReadOnlyAndRequired = () => (
 // #region variant: Small
 const SmallExample = () => (
   <NumberField defaultValue={1} aria-label="Count">
-    <Group size="sm">
+    <Group size="small">
       <Input />
       <Button slot="decrement">
         <Icon name="minus" />
@@ -250,7 +250,7 @@ const doc: ComponentDoc = {
       Demo: SmallExample,
       source: `const SmallExample = () => (
   <NumberField defaultValue={1} aria-label="Count">
-    <Group size="sm">
+    <Group size="small">
       <Input />
       <Button slot="decrement">
         <Icon name="minus" />

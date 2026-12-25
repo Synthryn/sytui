@@ -41,7 +41,7 @@ const ReadOnly = () => (
 // #region variant: Small
 const SmallExample = () => (
   <DateField aria-label="Day" defaultValue={new CalendarDate(2026, 6, 10)}>
-    <DateInput size="sm" />
+    <DateInput size="small" />
   </DateField>
 );
 // #endregion
@@ -88,7 +88,7 @@ const doc: ComponentDoc = {
       Demo: SmallExample,
       source: `const SmallExample = () => (
   <DateField aria-label="Day" defaultValue={new CalendarDate(2026, 6, 10)}>
-    <DateInput size="sm" />
+    <DateInput size="small" />
   </DateField>
 );`,
     },
@@ -102,9 +102,10 @@ const doc: ComponentDoc = {
     },
     {
       name: "size",
-      type: '"sm" | "md" | "lg"',
-      default: '"md"',
-      description: "Height: sm is one row (for table cells and toolbars), md three, lg five.",
+      type: '"small" | "default" | "large" | "icon"',
+      default: '"default"',
+      description:
+        "Height: small is one row (for table cells and toolbars), default two rows as pixels and three as characters, large three.",
     },
     {
       name: "className",

@@ -4,6 +4,7 @@ import { componentThemeCss, detectEnvironment } from "@synthryn/sytui";
 import { APP_PAGES, Showcase, THEMES, type ShowcaseProps } from "../src/index.tsx";
 import { ALL_COMPONENT_DOCS } from "../src/docs/docs-registry.ts";
 import { DocPage } from "../src/page.tsx";
+import { completeTheme } from "../src/theme.ts";
 import { eventually } from "../../packages/sytui/test/support/eventually.ts";
 
 const SIZES = [40, 80, 150] as const;
@@ -79,7 +80,7 @@ describe("app pages", () => {
 
 describe("token editor", () => {
   it("edits a token live, exports the @theme block and copies it", async () => {
-    const view = await mount("token-editor");
+    const view = await mount("token-editor", 150, 120);
     expect(
       view.queryByText(`--color-primary: ${THEMES.dark["--color-primary"]};`, { exact: false }),
     ).not.toBeNull();
@@ -90,10 +91,12 @@ describe("token editor", () => {
     const edited = { ...THEMES.dark, "--color-ring": "#ff0000" };
     expect(view.queryByText("--color-ring: #ff0000;", { exact: false })).not.toBeNull();
     await view.user.press(view.getByRole("button", { name: "Copy @theme" }));
-    expect(written).toEqual([componentThemeCss(edited)]);
-    expect(written[0]).toMatch(
-      /^@theme \{\n(  --color-[a-z-]+: #[0-9a-f]{6}([0-9a-f]{2})?;\n)+\}$/u,
-    );
+    expect(written).toEqual([componentThemeCss(completeTheme(edited))]);
+    const lines = (written[0] ?? "").split("\n");
+    expect([lines[0], lines.at(-1)]).toEqual(["@theme {", "}"]);
+    for (const line of lines.slice(1, -1)) expect(line).toMatch(/^ {2}--[a-z][a-z0-9-]*: [^;]+;$/u);
+    for (const line of lines.filter((entry) => entry.startsWith("  --color-")))
+      expect(line).toMatch(/: #[0-9a-f]{6}([0-9a-f]{2})?;$/u);
     expect(view.queryByText(/Copied the @theme block/u)).not.toBeNull();
     await view.user.press(view.getByRole("button", { name: "Reset Dark tokens" }));
     expect(

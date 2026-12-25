@@ -75,7 +75,7 @@ export function SearchField(props: SearchFieldProps): ReactElement {
       }),
       provide(InputContext, { ...input, role: "searchbox", onKeyDown }),
       provide(ButtonContext, {
-        size: "sm",
+        size: "small",
         // Part of the field, not an action of its form.
         variant: "quiet",
         onPress: clear,

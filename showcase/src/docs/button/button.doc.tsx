@@ -24,8 +24,8 @@ const DisabledAndPending = () => (
 // #region variant: Small
 const Small = () => (
   <div className="flex flex-row flex-wrap gap-2">
-    <Button size="sm">Save</Button>
-    <Button size="sm" variant="secondary">
+    <Button size="small">Save</Button>
+    <Button size="small" variant="secondary">
       Cancel
     </Button>
   </div>
@@ -55,8 +55,8 @@ const doc: ComponentDoc = {
       Demo: Small,
       source: `const Small = () => (
   <div className="flex flex-row flex-wrap gap-2">
-    <Button size="sm">Save</Button>
-    <Button size="sm" variant="secondary">
+    <Button size="small">Save</Button>
+    <Button size="small" variant="secondary">
       Cancel
     </Button>
   </div>
@@ -73,10 +73,10 @@ const doc: ComponentDoc = {
     },
     {
       name: "size",
-      type: '"sm" | "md" | "lg"',
-      default: '"md"',
+      type: '"small" | "default" | "large" | "icon"',
+      default: '"default"',
       description:
-        "Height: sm is one row, md three (like fields and selects), lg five. Small buttons still get a 48 px click target.",
+        "Height, the same as fields and selects: small is one row, default two rows as pixels and three as characters, large three. icon is a default-height box for one glyph. Small buttons still get a 48 px click target.",
     },
     {
       name: "isDisabled",

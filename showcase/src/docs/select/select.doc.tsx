@@ -72,7 +72,7 @@ const Disabled = () => (
 
 // #region variant: Small
 const Small = () => (
-  <Select aria-label="Fruit" size="sm">
+  <Select aria-label="Fruit" size="small">
     <Button>
       <SelectValue />
       <Icon name="chevron-down" />
@@ -138,7 +138,7 @@ const doc: ComponentDoc = {
       title: "Small",
       Demo: Small,
       source: `const Small = () => (
-  <Select aria-label="Fruit" size="sm">
+  <Select aria-label="Fruit" size="small">
     <Button>
       <SelectValue />
       <Icon name="chevron-down" />
@@ -185,10 +185,10 @@ const doc: ComponentDoc = {
     },
     {
       name: "size",
-      type: '"sm" | "md" | "lg"',
-      default: '"md"',
+      type: '"small" | "default" | "large" | "icon"',
+      default: '"default"',
       description:
-        "Height of the trigger Button: sm is one row, md three, lg five. A className on the Button replaces this.",
+        "Height of the trigger Button: small is one row, default two rows as pixels and three as characters, large three. A className on the Button replaces this.",
     },
     { name: "isDisabled", type: "boolean", default: "false", description: "Cannot be opened." },
     {

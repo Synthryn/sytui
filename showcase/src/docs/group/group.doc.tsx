@@ -4,10 +4,10 @@ import { Button, Group } from "@synthryn/sytui";
 // #region demo
 const Demo = () => (
   <Group aria-label="Toolbar" className="flex gap-1">
-    <Button size="sm" variant="quiet">
+    <Button size="small" variant="quiet">
       Bold
     </Button>
-    <Button size="sm" variant="quiet">
+    <Button size="small" variant="quiet">
       Italic
     </Button>
   </Group>
@@ -82,10 +82,10 @@ const doc: ComponentDoc = {
     },
     {
       name: "size",
-      type: '"sm" | "md" | "lg"',
-      default: '"md"',
+      type: '"small" | "default" | "large" | "icon"',
+      default: '"default"',
       description:
-        "Height of a field's box: sm is one row, md three, lg five. The input and buttons inside match.",
+        "Height of a field's box: small is one row, default two rows as pixels and three as characters, large three. The input and buttons inside match.",
     },
     {
       name: "aria-label",
@@ -133,10 +133,10 @@ const doc: ComponentDoc = {
   },
   source: `const Demo = () => (
   <Group aria-label="Toolbar" className="flex gap-1">
-    <Button size="sm" variant="quiet">
+    <Button size="small" variant="quiet">
       Bold
     </Button>
-    <Button size="sm" variant="quiet">
+    <Button size="small" variant="quiet">
       Italic
     </Button>
   </Group>

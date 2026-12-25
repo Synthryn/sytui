@@ -15,7 +15,7 @@ const TwoInputs = () => (
 // #endregion
 
 // #region variant: Small
-const SmallExample = () => <Input aria-label="Filter" size="sm" placeholder="Filter" />;
+const SmallExample = () => <Input aria-label="Filter" size="small" placeholder="Filter" />;
 // #endregion
 
 // #region variant: Invalid
@@ -47,7 +47,7 @@ const doc: ComponentDoc = {
     {
       title: "Small",
       Demo: SmallExample,
-      source: `const SmallExample = () => <Input aria-label="Filter" size="sm" placeholder="Filter" />;`,
+      source: `const SmallExample = () => <Input aria-label="Filter" size="small" placeholder="Filter" />;`,
     },
     {
       title: "Invalid",
@@ -75,9 +75,10 @@ const doc: ComponentDoc = {
     },
     {
       name: "size",
-      type: '"sm" | "md" | "lg"',
-      default: '"md"',
-      description: "Height: sm is one row, md three, lg five.",
+      type: '"small" | "default" | "large" | "icon"',
+      default: '"default"',
+      description:
+        "Height: small is one row, default two rows as pixels and three as characters, large three.",
     },
     {
       name: "isDisabled",

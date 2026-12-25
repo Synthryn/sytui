@@ -35,7 +35,6 @@ const {
   DisclosurePanel,
 } = library;
 
-type Size = "small" | "default" | "large" | "icon";
 interface Specimen {
   /** The control with a size, a word and a class. The props are loose so that the file also runs on a library without them. */
   readonly make: (props: Record<string, unknown>, word: string) => ReactElement;
@@ -105,15 +104,6 @@ function sized(size: unknown, control: ReactElement): ReactElement {
   return context === undefined ? control : h(any(context), { value: size ?? null }, control);
 }
 
-const OLD_NAMES: Readonly<Record<Size, string>> = {
-  small: "sm",
-  default: "md",
-  large: "lg",
-  icon: "md",
-};
-const NAMED = "ControlSizeContext" in library;
-const nameOf = (size: Size): string => (NAMED ? size : OLD_NAMES[size]);
-
 const handles = new Map<string, DirectHandle>();
 const framed = (
   id: string,
@@ -154,9 +144,7 @@ function room(view: Mounted, id: string, word: string): readonly [number, number
 /** How far off the middle from left to right; a `start` label has no side to keep. */
 const offCentre = (label: Specimen["label"], left: number, right: number): number =>
   label === "middle" ? Math.abs(left - right) : 0;
-const LEFT_WORDS = NAMED
-  ? "w-[31ch] justify-start text-start"
-  : () => "flex w-[31ch] px-4 py-4 justify-start";
+const LEFT_WORDS = "w-[31ch] justify-start text-start";
 
 const SCREEN = { columns: 150, rows: 30 };
 const row = (...children: ReactNode[]): ReactElement =>
@@ -173,7 +161,7 @@ describe.each(["small", "default", "large"] as const)("size %s", (size) => {
     mount(
       row(
         ...Object.entries(CONTROLS).map(([name, { make, word }]) =>
-          framed(name, make({ size: nameOf(size) }, word)),
+          framed(name, make({ size: size }, word)),
         ),
       ),
       SCREEN,
@@ -253,7 +241,7 @@ describe("parents and alignment", () => {
     await mount(
       h(
         any(Toolbar),
-        { "aria-label": "t", size: nameOf("small") },
+        { "aria-label": "t", size: "small" },
         ...Object.entries(CONTROLS)
           .filter(([name]) => name !== "Tag")
           .map(([name, { make, word }]) => framed(name, make({}, word))),

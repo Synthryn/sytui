@@ -188,9 +188,9 @@ describe("keyboard focus is painted", () => {
         h(
           "view",
           { className: "flex gap-4" },
-          h(Button, { slot: "previous", size: "sm" }, "<"),
+          h(Button, { slot: "previous", size: "small" }, "<"),
           h(Heading),
-          h(Button, { slot: "next", size: "sm" }, ">"),
+          h(Button, { slot: "next", size: "small" }, ">"),
         ),
         h(
           CalendarGrid,

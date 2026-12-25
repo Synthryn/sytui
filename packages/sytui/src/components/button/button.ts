@@ -11,13 +11,7 @@ import type { DirectHandle } from "../../react/index.ts";
 import type { KeyboardEvent, PressEvent, StateEvent } from "../shared/events.ts";
 import { FormStateContext } from "../form/form-context.ts";
 import { useFocusable } from "../shared/focus.ts";
-import {
-  CENTRED,
-  fillLabel,
-  focusRing,
-  useControl,
-  type ControlSizeProp,
-} from "../shared/control.ts";
+import { CENTRED, focusRing, useControl, type ControlSize } from "../shared/control.ts";
 import { HIT_SLOP } from "../shared/sizing.ts";
 import { variants } from "../shared/variants.ts";
 import { useHover } from "../shared/hover.ts";
@@ -56,7 +50,7 @@ export interface ButtonRenderProps extends RenderValues {
 type ButtonVariant = "primary" | "secondary" | "destructive" | "quiet";
 
 /** `small`, `default`, `large` or `icon`: the same heights as every other control. */
-export type ButtonSize = ControlSizeProp;
+export type ButtonSize = ControlSize;
 
 export interface ButtonProps extends RenderProps<ButtonRenderProps> {
   id?: string;
@@ -105,7 +99,7 @@ const STATES =
   "data-[disabled]:bg-muted data-[disabled]:text-muted-foreground data-[pending]:bg-muted data-[pending]:text-muted-foreground";
 
 /** The look of a button by variant (theme tokens only); height and padding come from `useControl`. */
-export const buttonVariants = variants({
+const buttonVariants = variants({
   base: `${CENTRED} w-fit ${STATES}`,
   variants: {
     variant: {
@@ -185,6 +179,6 @@ export function Button(props: ButtonProps): ReactElement {
       role: merged.role ?? "button",
       ref: focusRef,
     }),
-    isPending ? pendingContent(labelled) : fillLabel(labelled, control.drawing),
+    isPending ? pendingContent(labelled) : labelled,
   );
 }

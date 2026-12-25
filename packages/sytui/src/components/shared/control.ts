@@ -1,4 +1,4 @@
-import { createContext, createElement, useContext, type ReactNode } from "react";
+import { createContext, useContext } from "react";
 import { useDrawing, type Drawing } from "../../react/root-context.ts";
 
 /**
@@ -6,19 +6,6 @@ import { useDrawing, type Drawing } from "../../react/root-context.ts";
  * height, so a button, a field, a select and a tab of one size always line up.
  */
 export type ControlSize = "small" | "default" | "large" | "icon";
-
-/** The names used before; they keep working. */
-export type LegacyControlSize = "sm" | "md" | "lg";
-export type ControlSizeProp = ControlSize | LegacyControlSize;
-
-const RENAMED: Readonly<Record<LegacyControlSize, ControlSize>> = {
-  sm: "small",
-  md: "default",
-  lg: "large",
-};
-
-export const sizeName = (size: ControlSizeProp): ControlSize =>
-  size === "sm" || size === "md" || size === "lg" ? RENAMED[size] : size;
 
 /**
  * The one table of heights. Nothing else in the library names a row.
@@ -66,20 +53,11 @@ export const focusRing = ({ drawing, size }: Control): string =>
 
 /** A control whose label stands in the middle, whatever height or width the author gives it. */
 export const CENTRED = "flex shrink-0 flex-row items-center justify-center text-center";
-/**
- * Drawn as pixels, a label of plain words fills its control, so that `text-center` places it to the pixel: shrink-wrapped
- * it is a box of whole columns, half a column off the middle whenever the free columns are odd. On cells there is
- * nothing finer than a column, and the box is centred as it is.
- */
-export const fillLabel = (children: ReactNode, drawing: Drawing): ReactNode =>
-  drawing === "pixels" && (typeof children === "string" || typeof children === "number")
-    ? createElement("span", { className: "grow" }, children)
-    : children;
 /** A control whose content starts at the left and stands in the middle from top to bottom. */
 export const LEADING = "flex flex-row items-center justify-start text-start";
 
 /** The size a parent gives the controls in it (`Toolbar`, `Group`); a control's own `size` wins. */
-export const ControlSizeContext = createContext<ControlSizeProp | null>(null);
+export const ControlSizeContext = createContext<ControlSize | null>(null);
 
 export interface Control {
   readonly size: ControlSize;
@@ -92,10 +70,10 @@ export interface Control {
   readonly padding: string;
 }
 
-export function useControl(own: ControlSizeProp | undefined): Control {
+export function useControl(own: ControlSize | undefined): Control {
   const inherited = useContext(ControlSizeContext);
   const drawing = useDrawing();
-  const size = sizeName(own ?? inherited ?? "default");
+  const size = own ?? inherited ?? "default";
   const box = BOX[drawing][size];
   const radius = size === "small" ? "rounded" : "rounded-md";
   return { size, drawing, box, radius, padding: PADDING[size] };
@@ -110,13 +88,12 @@ export function fieldOutline(
   { drawing, size }: Control,
   focus: "focus" | "focus-within" | "data-[focus-visible]",
 ): string {
-  const states = "data-[disabled]:text-muted-foreground";
   if (drawing !== "cells") {
-    return `inset-ring-1 inset-ring-border data-[hovered]:bg-hover data-[pressed]:bg-accent data-[readonly]:bg-muted data-[readonly]:inset-ring-border/50 ${focus}:inset-ring-2 ${focus}:inset-ring-ring data-[disabled]:inset-ring-border/50 data-[invalid]:inset-ring-destructive ${states}`;
+    return `inset-ring-1 inset-ring-border data-[hovered]:bg-hover data-[pressed]:bg-accent data-[readonly]:bg-muted data-[readonly]:inset-ring-border/50 ${focus}:inset-ring-2 ${focus}:inset-ring-ring data-[disabled]:inset-ring-border/50 data-[invalid]:inset-ring-destructive data-[disabled]:text-muted-foreground`;
   }
   if (size === "small")
-    return `bg-secondary text-secondary-foreground forced-colors:border-x forced-colors:border-border data-[hovered]:bg-hover data-[hovered]:text-foreground data-[pressed]:bg-accent data-[pressed]:text-accent-foreground data-[readonly]:bg-muted data-[readonly]:text-foreground ${focus}:bg-ring ${focus}:text-ring-foreground ${focus}:underline data-[invalid]:bg-destructive data-[invalid]:text-destructive-foreground ${states}`;
-  return `bg-secondary text-secondary-foreground border border-secondary data-[hovered]:bg-hover data-[hovered]:text-foreground data-[hovered]:border-hover data-[pressed]:bg-accent data-[pressed]:text-accent-foreground data-[pressed]:border-accent data-[readonly]:bg-transparent ${focus}:border-ring data-[invalid]:border-destructive ${states}`;
+    return `bg-secondary text-secondary-foreground forced-colors:border-x forced-colors:border-border data-[hovered]:bg-hover data-[hovered]:text-foreground data-[pressed]:bg-accent data-[pressed]:text-accent-foreground data-[readonly]:bg-muted data-[readonly]:text-foreground ${focus}:bg-ring ${focus}:text-ring-foreground ${focus}:underline data-[invalid]:bg-destructive data-[invalid]:text-destructive-foreground data-[disabled]:text-secondary-foreground/50`;
+  return `bg-secondary text-secondary-foreground border border-secondary data-[hovered]:bg-hover data-[hovered]:text-foreground data-[hovered]:border-hover data-[pressed]:bg-accent data-[pressed]:text-accent-foreground data-[pressed]:border-accent data-[readonly]:bg-muted data-[readonly]:text-foreground data-[readonly]:border-muted ${focus}:border-ring data-[invalid]:border-destructive data-[disabled]:text-secondary-foreground/50`;
 }
 
 /** Padding of a field: on cells the border already takes a column on each side. */

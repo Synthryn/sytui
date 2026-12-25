@@ -11,7 +11,7 @@ const page = (onPress: () => void) =>
   h(
     "view",
     { className: "flex flex-col h-full w-full justify-end" },
-    h("view", { className: "self-end" }, h(Button, { size: "sm", onPress }, "Go")),
+    h("view", { className: "self-end" }, h(Button, { size: "small", onPress }, "Go")),
   );
 
 describe("pointer input around startup relayout", () => {

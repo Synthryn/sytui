@@ -28,13 +28,7 @@ import {
   type StyleProp,
 } from "../shared/props-render.ts";
 import { TAB_CLASS_NAME, type TabProps } from "./tab.ts";
-import {
-  ControlSizeContext,
-  fillLabel,
-  focusRing,
-  useControl,
-  type ControlSizeProp,
-} from "../shared/control.ts";
+import { ControlSizeContext, focusRing, useControl, type ControlSize } from "../shared/control.ts";
 import { TabsContext, type TabsValue } from "./tabs.ts";
 
 export interface TabListRenderProps extends RenderValues {
@@ -43,7 +37,7 @@ export interface TabListRenderProps extends RenderValues {
 
 export interface TabListProps<T = object> extends CollectionSourceProps<T> {
   /** The size of the tabs: the same names and heights as every other control. */
-  size?: ControlSizeProp;
+  size?: ControlSize;
   className?: ClassNameProp<TabListRenderProps>;
   style?: StyleProp<TabListRenderProps>;
   "aria-label"?: string;
@@ -106,11 +100,7 @@ function TabRow(props: {
       role: "tab",
       ref: item.ref,
     }),
-    selectionScope(
-      item.values.isSelected,
-      fillLabel(content(children), control.drawing),
-      control.radius,
-    ),
+    selectionScope(item.values.isSelected, content(children), control.radius),
   );
 }
 

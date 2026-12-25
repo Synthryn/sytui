@@ -201,7 +201,7 @@ function FileBar(props: { menu: (key: string | number) => void }): ReactElement 
   return (
     <div className="flex flex-row items-center gap-2 px-2 bg-card">
       <MenuTrigger>
-        <Button size="sm" variant="secondary">
+        <Button size="small" variant="secondary">
           File
         </Button>
         <Popover className="bg-card border border-ring rounded-lg">
@@ -299,7 +299,7 @@ export function EditorLayout(): ReactElement {
                   ))}
                 </TabList>
                 <Button
-                  size="sm"
+                  size="small"
                   variant="quiet"
                   aria-label={`Close ${baseName(active)}`}
                   onPress={() => close(active)}

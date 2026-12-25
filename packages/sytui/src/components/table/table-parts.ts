@@ -122,10 +122,12 @@ function TableCell(props: CellViewProps): ReactElement {
     // A button in a cell is as tall as the cell's text (one row); the cell centres it.
     provide(ButtonContext, {
       slots: {
-        [DEFAULT_SLOT]: { size: "sm" },
+        [DEFAULT_SLOT]: { size: "small" },
         ...(props.drag === undefined
           ? {}
-          : { drag: { ...props.drag, variant: "quiet", size: "sm", excludeFromTabOrder: true } }),
+          : {
+              drag: { ...props.drag, variant: "quiet", size: "small", excludeFromTabOrder: true },
+            }),
       },
     }),
   ];

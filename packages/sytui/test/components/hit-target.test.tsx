@@ -95,7 +95,12 @@ describe("hit target", () => {
     const counts = await clicksAround(
       h(
         Button,
-        { variant: "quiet", size: "sm", "aria-label": "Close", onPress: () => log.push("press") },
+        {
+          variant: "quiet",
+          size: "small",
+          "aria-label": "Close",
+          onPress: () => log.push("press"),
+        },
         "x",
       ),
       "x",
@@ -133,7 +138,12 @@ describe("hit target", () => {
       around(
         h(
           Button,
-          { variant: "quiet", size: "sm", "aria-label": "Close", onPress: () => log.push("press") },
+          {
+            variant: "quiet",
+            size: "small",
+            "aria-label": "Close",
+            onPress: () => log.push("press"),
+          },
           "x",
         ),
       ),
@@ -162,7 +172,7 @@ describe("hit target", () => {
     const small = (name: string): ReactElement =>
       h(
         Button,
-        { variant: "quiet", size: "sm", "aria-label": name, onPress: () => log.push(name) },
+        { variant: "quiet", size: "small", "aria-label": name, onPress: () => log.push(name) },
         name,
       );
     const view = await mount(
@@ -185,7 +195,12 @@ describe("hit target", () => {
         h("span", null, "above"),
         h(
           Button,
-          { variant: "quiet", size: "sm", "aria-label": "Close", onPress: () => log.push("press") },
+          {
+            variant: "quiet",
+            size: "small",
+            "aria-label": "Close",
+            onPress: () => log.push("press"),
+          },
           "x",
         ),
         h("span", null, "below"),
@@ -262,7 +277,12 @@ describe("hit target", () => {
       around(
         h(
           Button,
-          { variant: "quiet", size: "sm", "aria-label": "Close", onPress: () => log.push("press") },
+          {
+            variant: "quiet",
+            size: "small",
+            "aria-label": "Close",
+            onPress: () => log.push("press"),
+          },
           "x",
         ),
       ),

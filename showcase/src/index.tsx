@@ -272,7 +272,7 @@ const LEGENDS: readonly string[] = [
 function MenuButton(props: { cramped: boolean; toggle: () => void }): ReactElement {
   return (
     <Button
-      size={props.cramped ? "sm" : "md"}
+      size={props.cramped ? "small" : "default"}
       variant="secondary"
       aria-label="Menu"
       onPress={props.toggle}

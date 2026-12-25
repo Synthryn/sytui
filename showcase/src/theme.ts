@@ -33,7 +33,10 @@ export type TokenSet = Readonly<Record<TokenName, string>>;
 export function completeTheme(
   tokens: TokenSet,
 ): Readonly<Partial<Record<ComponentTokenName, string>>> {
-  const derived = Object.entries(DERIVED).map(([name, source]) => [name, tokens[source]]);
+  const derived = Object.entries(DERIVED).map(([name, source]): [string, string] => [
+    name,
+    tokens[source],
+  ]);
   return { ...tokens, ...Object.fromEntries(derived) };
 }
 

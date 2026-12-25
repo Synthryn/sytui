@@ -207,7 +207,7 @@ export function CodeBlock({
           {status === "" ? "tsx" : status}
         </span>
         <Button
-          size="sm"
+          size="small"
           variant="secondary"
           onPress={copy}
           aria-label={title === undefined ? "Copy source" : `Copy ${title} source`}
@@ -222,7 +222,7 @@ export function CodeBlock({
       <Code source={shown} />
       {collapsible ? (
         <div className="flex flex-row -ml-2">
-          <Button size="sm" variant="quiet" onPress={() => setExpanded(!expanded)}>
+          <Button size="small" variant="quiet" onPress={() => setExpanded(!expanded)}>
             {expanded ? "Show less" : `Show all ${String(lines.length)} lines`}
           </Button>
         </div>

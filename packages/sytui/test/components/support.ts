@@ -51,7 +51,7 @@ export const cornerButton = createElement(
   createElement(
     "view",
     { className: "self-end" },
-    createElement(Button, { ...CORNER_ID, size: "sm" }, "Go"),
+    createElement(Button, { ...CORNER_ID, size: "small" }, "Go"),
   ),
 );
 

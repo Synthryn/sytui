@@ -81,7 +81,7 @@ export function CalendarFrame<State extends AnyCalendarState>(
     label: props["aria-label"],
   };
   const step = (label: string, move: () => void, isBlocked: boolean): ButtonProps => ({
-    size: "sm",
+    size: "small",
     variant: "quiet",
     "aria-label": label,
     // As large as a day so the glyph sits over its first or last weekday column.

@@ -139,8 +139,10 @@ function cssColor(value: string): ReturnType<typeof parseTerminalColor> {
     const literal = oklchToTruecolor(`oklch(${percent} ${chroma} ${hue.replace(/deg$/u, "")})`);
     color = literal === null ? null : parseTerminalColor(literal);
   } else {
-    const [red, green, blue] = parts.slice(0, 3).map((part) => cssNumber(part, 255));
-    if (red == null || green == null || blue == null) return null;
+    const [red = null, green = null, blue = null] = parts
+      .slice(0, 3)
+      .map((part) => cssNumber(part, 255));
+    if (red === null || green === null || blue === null) return null;
     color = { kind: "truecolor", red, green, blue };
   }
   return color?.kind === "truecolor"

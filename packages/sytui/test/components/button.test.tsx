@@ -137,7 +137,7 @@ describe("Button", () => {
         { className: "flex-col" },
         h(Button, null, "Large"),
         h("text", null, "between"),
-        h(Button, { size: "sm" }, "Small"),
+        h(Button, { size: "small" }, "Small"),
         h("text", null, "after"),
       ),
     );

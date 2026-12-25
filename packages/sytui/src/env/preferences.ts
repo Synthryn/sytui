@@ -57,7 +57,8 @@ const query: PreferenceQuery = (command, args) => {
   // The lookup never keeps a finished app alive.
   child.unref();
   for (const stream of [child.stdin, child.stdout, child.stderr])
-    (stream as { unref?: () => void } | null)?.unref?.();
+    if (stream !== null && "unref" in stream && typeof stream.unref === "function")
+      Reflect.apply(stream.unref, stream, []);
   return promise;
 };
 
@@ -93,8 +94,7 @@ export async function querySystemPreferences(
  * remote machine say nothing about the person looking.
  */
 export function lookupSystemPreferences(env: Environment): Promise<Preferences> {
-  if (process.stdout.isTTY !== true || (env.SSH_CONNECTION ?? "") !== "")
-    return Promise.resolve(known);
+  if (!process.stdout.isTTY || (env.SSH_CONNECTION ?? "") !== "") return Promise.resolve(known);
   lookup ??= querySystemPreferences(process.platform, query).then((found) => (known = found));
   return lookup;
 }

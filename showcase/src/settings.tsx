@@ -260,7 +260,7 @@ export function SettingsForm(props: AppPageProps): ReactElement {
               <Text slot="title">{toast.content.title}</Text>
               <Text slot="description">{toast.content.description}</Text>
             </ToastContent>
-            <Button slot="close" size="sm" variant="quiet">
+            <Button slot="close" size="small" variant="quiet">
               x
             </Button>
           </Toast>

@@ -31,7 +31,7 @@ const THEME = {
 const column = (...children: ReactElement[]): ReactElement =>
   h("view", { className: "flex-col w-[30ch]" }, ...children);
 
-const stepper = (props: { size?: "sm" | "lg"; isInvalid?: boolean } = {}): ReactElement =>
+const stepper = (props: { size?: "small" | "large"; isInvalid?: boolean } = {}): ReactElement =>
   h(
     NumberField,
     {
@@ -48,7 +48,7 @@ const stepper = (props: { size?: "sm" | "lg"; isInvalid?: boolean } = {}): React
     ),
   );
 
-const select = (props: { size?: "sm" | "lg"; className?: () => string } = {}): ReactElement =>
+const select = (props: { size?: "small" | "large"; className?: () => string } = {}): ReactElement =>
   h(
     Select,
     {
@@ -117,7 +117,7 @@ describe("field size", () => {
       column(
         h(Input, { "aria-label": "Large", defaultValue: "large" }),
         h("text", null, "between"),
-        h(Input, { "aria-label": "Small", size: "sm", defaultValue: "small" }),
+        h(Input, { "aria-label": "Small", size: "small", defaultValue: "small" }),
         h("text", null, "after"),
       ),
     );
@@ -198,7 +198,7 @@ describe("field size", () => {
   });
 
   it("a small Group is one row and makes its input one row", async () => {
-    const view = await mount(column(stepper({ size: "sm" }), h("text", null, "after")));
+    const view = await mount(column(stepper({ size: "small" }), h("text", null, "after")));
     expect(view.getByText("7").row).toBe(0);
     expect(view.getByText("+").row).toBe(0);
     expect(view.getByText("after").row).toBe(1);
@@ -245,7 +245,7 @@ describe("field size", () => {
       column(
         h(DateField, { "aria-label": "Start", defaultValue: day }, h(DateInput)),
         h("text", null, "between"),
-        h(DateField, { "aria-label": "End", defaultValue: day }, h(DateInput, { size: "sm" })),
+        h(DateField, { "aria-label": "End", defaultValue: day }, h(DateInput, { size: "small" })),
         h("text", null, "after"),
       ),
     );
@@ -311,7 +311,7 @@ describe("field size", () => {
   });
 
   it("a small Select is one row, and a className function on its Button replaces the field styling", async () => {
-    const small = await mount(column(select({ size: "sm" }), h("text", null, "after")));
+    const small = await mount(column(select({ size: "small" }), h("text", null, "after")));
     expect(small.getByText("after").row).toBe(1);
     await small.unmount();
     const own = await mount(column(select({ className: () => "flex" }), h("text", null, "after")));

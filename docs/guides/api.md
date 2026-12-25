@@ -150,13 +150,14 @@ keyboard map, accessibility notes and a demo (`pnpm run showcase`).
 Components that need a name for assistive technology take `aria-label` or a
 `Label` child; tests query by that role and name.
 
-Vertical padding comes in whole rows. `Button` takes `size`: `"sm"` (one row),
-`"md"` (default, three rows) or `"lg"` (five rows); the type is `ButtonSize`.
+`Button` takes `size`: `"small"` (one row), `"default"` (two rows as pixels, three
+as characters), `"large"` (three rows) or `"icon"` (default height, for one
+glyph); the type is `ButtonSize`.
 Text fields, selects and pickers take the same sizes (`FieldSize`), so controls
 side by side in one row share a height. List rows (`ListBoxItem`, `MenuItem`)
 are one row; their 48 px pointer target comes from hit slop. A `Group` draws the box of a compound field (an input with a
 button beside it) and gives its `size` to the input inside it; buttons inside
-another control default to `"sm"`.
+another control default to `"small"`.
 
 ### Icons
 

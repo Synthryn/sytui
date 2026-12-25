@@ -36,7 +36,7 @@ import { defineStrings } from "../shared/strings.ts";
 import { useMergedRefs } from "../shared/utils.ts";
 import { TagGroupContext, type TagGroupValue } from "./tag-group.ts";
 import { TAG_CLASS_NAME, type TagProps } from "./tag.ts";
-import { fillLabel, focusRing, useControl } from "../shared/control.ts";
+import { focusRing, useControl } from "../shared/control.ts";
 
 export interface TagListRenderProps extends RenderValues {
   isEmpty: boolean;
@@ -97,10 +97,10 @@ function TagRow(props: {
   const label = `${tagString(locale, "remove")} ${node.textValue}`.trim();
   const buttons = provide(ButtonContext, {
     slots: {
-      [DEFAULT_SLOT]: { variant: "quiet", size: "sm", excludeFromTabOrder: true },
+      [DEFAULT_SLOT]: { variant: "quiet", size: "small", excludeFromTabOrder: true },
       remove: {
         variant: "quiet",
-        size: "sm",
+        size: "small",
         excludeFromTabOrder: true,
         "aria-label": label,
         isDisabled: item.values.isDisabled || remove === undefined,
@@ -128,7 +128,7 @@ function TagRow(props: {
     createElement(
       "div",
       { role: "gridcell", className: mirrorRow(TAG_CELL_CLASS_NAME, direction) },
-      createElement(Provider, { values: [buttons] }, fillLabel(content(children), control.drawing)),
+      createElement(Provider, { values: [buttons] }, content(children)),
     ),
   );
 }

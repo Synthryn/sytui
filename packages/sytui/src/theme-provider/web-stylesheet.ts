@@ -150,7 +150,10 @@ export function dropBrokenTokens(source: string): string {
 
 /** The variables Tailwind's own theme declares, which a source may refer to. */
 function paletteNames(): ReadonlySet<string> {
-  const theme = readFileSync(createRequire(import.meta.url).resolve("tailwindcss/theme.css"), "utf8");
+  const theme = readFileSync(
+    createRequire(import.meta.url).resolve("tailwindcss/theme.css"),
+    "utf8",
+  );
   return new Set([...theme.matchAll(/(--[\w-]+)\s*:/gu)].map(([, name]) => name ?? ""));
 }
 

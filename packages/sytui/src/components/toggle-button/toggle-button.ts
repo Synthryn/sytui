@@ -2,13 +2,7 @@ import { omitUndefined } from "../../runtime/optional.ts";
 import { createElement, useContext, type ReactElement, type Ref } from "react";
 import { useToggleState } from "../shared/lazy-stately.ts";
 import type { DirectHandle } from "../../react/index.ts";
-import {
-  CENTRED,
-  fillLabel,
-  focusRing,
-  useControl,
-  type ControlSizeProp,
-} from "../shared/control.ts";
+import { CENTRED, focusRing, useControl, type ControlSize } from "../shared/control.ts";
 import { HIT_SLOP } from "../shared/sizing.ts";
 import type { KeyboardEvent, PressEvent, StateEvent } from "../shared/events.ts";
 import { useFocusable } from "../shared/focus.ts";
@@ -43,7 +37,7 @@ export interface ToggleButtonProps extends RenderProps<ToggleButtonRenderProps> 
   onChange?: (isSelected: boolean) => void;
   isDisabled?: boolean;
   /** `small`, `default`, `large` or `icon`: the same heights as every other control. */
-  size?: ControlSizeProp;
+  size?: ControlSize;
   autoFocus?: boolean;
   excludeFromTabOrder?: boolean;
   "aria-label"?: string;
@@ -134,7 +128,7 @@ export function ToggleButton(props: ToggleButtonProps): ReactElement {
       hitSlop: HIT_SLOP,
       ...rest,
       className: isolated(resolved.className),
-      children: selectionScope(isSelected, fillLabel(labelled, control.drawing), control.radius),
+      children: selectionScope(isSelected, labelled, control.radius),
       ...hoverProps,
       ...pressProps,
       ...focusableProps,

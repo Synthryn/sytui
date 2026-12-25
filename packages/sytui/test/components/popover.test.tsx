@@ -89,7 +89,7 @@ function page(options: PageOptions): ReactElement {
           ),
         ),
       ),
-      h(Button, { id: "beside", size: "sm", onPress: () => log.push("beside") }, "beside"),
+      h(Button, { id: "beside", size: "small", onPress: () => log.push("beside") }, "beside"),
     ),
   );
 }

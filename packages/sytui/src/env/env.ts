@@ -11,10 +11,6 @@ export function environmentValue(name: string): string | undefined {
   return process.env[name];
 }
 
-export function environmentSet(name: string): boolean {
-  return (process.env[name] ?? "") !== "";
-}
-
 /** `NODE_ENV=production` switches development-only diagnostics off. */
 export function isProduction(): boolean {
   return process.env.NODE_ENV === "production";

@@ -121,7 +121,7 @@ function codeLine(
 function copyControl(label: string, icon: string, onPress: () => void): ReactElement {
   return createElement(
     Button,
-    { key: "copy", size: "sm", variant: "secondary", onPress, "aria-label": label },
+    { key: "copy", size: "small", variant: "secondary", onPress, "aria-label": label },
     createElement(
       "div",
       { className: "flex flex-row items-center gap-1" },
