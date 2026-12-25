@@ -81,8 +81,10 @@ impl KittyFrameBridge {
         resources.sort_by_cached_key(|resource| {
             let key = (resource.id, resource.generation);
             let is_visible = visible.contains(&key);
-            let new_flat =
-                is_visible && !self.resource_keys.contains_key(&key) && is_uniform(&resource.rgba);
+            let new_flat = is_visible
+                && !self.resource_keys.contains_key(&key)
+                && !self.keeps(key)
+                && is_uniform(&resource.rgba);
             (
                 !is_visible,
                 !new_flat,
@@ -96,8 +98,11 @@ impl KittyFrameBridge {
         let mut admitted = BTreeSet::new();
         for resource in resources {
             let key = (resource.id, resource.generation);
-            let upload =
-                if self.resource_keys.contains_key(&key) { 0 } else { resource.rgba.len() };
+            let upload = if self.resource_keys.contains_key(&key) || self.keeps(key) {
+                0
+            } else {
+                resource.rgba.len()
+            };
             if (upload > 0 && self.resource_budget.uploads_held)
                 || upload > MAX_FRAME_UPLOAD_BYTES.saturating_sub(upload_bytes)
                 || resource.rgba.len() > self.resource_budget.quota.saturating_sub(resident_bytes)

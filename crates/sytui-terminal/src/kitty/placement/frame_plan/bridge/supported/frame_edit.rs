@@ -118,7 +118,9 @@ impl KittyFrameBridge {
         let fresh = desired
             .iter()
             .filter(|(key, resource)| {
-                !self.resource_keys.contains_key(key) && resource.rgba.len() >= MIN_EDIT_IMAGE_BYTES
+                !self.resource_keys.contains_key(key)
+                    && !self.keeps(**key)
+                    && resource.rgba.len() >= MIN_EDIT_IMAGE_BYTES
             })
             .collect::<Vec<_>>();
         if fresh.is_empty() {

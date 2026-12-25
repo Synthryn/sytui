@@ -152,7 +152,8 @@ impl NativeTerminal {
         // A plan with only near-visible resources has no immediate
         // placement output but still needs the bridge to warm its
         // bounded image residency for the next virtualized scroll.
-        if graphics.is_noop() && graphics.resources().is_empty() {
+        if graphics.is_noop() && graphics.resources().is_empty() && !self.graphics.retains_images()
+        {
             None
         } else {
             self.lower_committed_graphics(graphics)
