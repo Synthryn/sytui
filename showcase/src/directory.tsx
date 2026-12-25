@@ -21,10 +21,10 @@ import {
   TableHeader,
   type TableProps,
   useRenderContext,
+  Icon,
 } from "@synthryn/sytui";
 import { pageWidth } from "./app-page.ts";
 import { ROLE } from "./page.tsx";
-import { ICON } from "./icons.ts";
 
 interface Person {
   id: string;
@@ -78,7 +78,7 @@ const header = (name: (typeof COLUMNS)[number], width: number): ReactElement | n
         <div className="flex flex-row items-center gap-1">
           <span>{HEADINGS[name]}</span>
           {sortDirection === undefined ? null : (
-            <span>{sortDirection === "ascending" ? ICON.sortUp : ICON.sortDown}</span>
+            <Icon name={sortDirection === "ascending" ? "chevron-up" : "chevron-down"} />
           )}
         </div>
       )}
@@ -101,7 +101,7 @@ function TeamFilter(props: { team: string; setTeam: (team: string) => void }): R
     >
       <Button variant="secondary">
         <SelectValue />
-        <span>{ICON.chevronDown}</span>
+        <Icon name="chevron-down" />
       </Button>
       <Popover>
         <ListBox aria-label="Teams">

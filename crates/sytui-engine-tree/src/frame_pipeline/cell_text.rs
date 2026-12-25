@@ -115,20 +115,24 @@ pub(crate) fn build_cell_sidecar(
         let order = u64::try_from(placement.source_order).unwrap_or(u64::MAX);
         if node.properties.contains_key(crate::rich_media::ICON_NAME) {
             let bounds = placement.content_rect;
-            let glyph = match (
-                node.properties.get(crate::rich_media::ICON_NERD_FONT),
-                node.properties.get(crate::rich_media::ICON_GLYPH),
-            ) {
-                (Some(PropertyValue::Bool(true)), Some(PropertyValue::Text(glyph))) => {
-                    let clusters = crate::segment_utf8(glyph.as_str().as_bytes(), options.profile);
-                    let width = options.profile.cell_width(glyph.as_str());
-                    (clusters.clusters().len() == 1
-                        && (1..=2).contains(&width)
-                        && width <= bounds.width as usize)
-                        .then(|| glyph.as_str().to_owned())
-                }
+            // The application's own glyph wins over the bundled one; either must fit its box.
+            let own = match node.properties.get(crate::rich_media::ICON_GLYPH) {
+                Some(PropertyValue::Text(glyph)) => Some(glyph.as_str()),
                 _ => None,
             };
+            let bundled = match node.properties.get(crate::rich_media::ICON_NAME) {
+                Some(PropertyValue::Text(name)) => crate::glyph(name.as_str(), node.resolved_ascii),
+                _ => None,
+            };
+            let glyph = own
+                .filter(|glyph| {
+                    let width = options.profile.cell_width(glyph);
+                    crate::segment_utf8(glyph.as_bytes(), options.profile).clusters().len() == 1
+                        && (1..=2).contains(&width)
+                        && width <= bounds.width as usize
+                })
+                .or(bundled)
+                .map(str::to_owned);
             sidecar.icon_cells.insert(
                 order,
                 (crate::PaintRect::new(bounds.x, bounds.y, bounds.width, bounds.height), glyph),

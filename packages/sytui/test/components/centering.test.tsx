@@ -107,11 +107,11 @@ describe("centred content", () => {
 
   it("the tree and disclosure demos draw their chevrons with the icon glyphs, not the small triangles", async () => {
     const tree = await mount(h(treeDoc.Demo));
-    expect(tree.frame()).toContain("\uf078");
-    expect(tree.frame()).toContain("\uf054");
+    expect(tree.frame()).toContain("▼");
+    expect(tree.frame()).toContain("›");
     await unmountAll();
     const disclosure = await mount(h(disclosureDoc.Demo));
-    expect(disclosure.frame()).toMatch(/[\uf054\uf078] Details/u);
+    expect(disclosure.frame()).toMatch(/[›▼] +Details/u);
     expect(`${tree.frame()}${disclosure.frame()}`).not.toMatch(/[▾▸]/u);
   });
 
@@ -129,7 +129,7 @@ describe("centred content", () => {
     const toast = must(boxes("alert")[0], "toast");
     const buttons = boxes("button");
     const close = must(buttons[buttons.length - 1], "close button");
-    const glyph = find(view, "\uf00d");
+    const glyph = find(view, "×");
     const content = { ...toast, row: toast.row + 1, height: toast.height - 2 };
     expect(offCentre(glyph.row, content)).toBeLessThanOrEqual(0.5);
     expect(offCentre(glyph.row, close)).toBeLessThanOrEqual(0.5);

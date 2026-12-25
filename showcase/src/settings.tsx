@@ -23,10 +23,10 @@ import {
   ToastQueue,
   ToastRegion,
   useRenderContext,
+  Icon,
 } from "@synthryn/sytui";
 import { pageWidth, type AppPageProps } from "./app-page.ts";
 import { ROLE } from "./page.tsx";
-import { ICON } from "./icons.ts";
 import { THEME_IDS, THEME_INFO } from "./theme.ts";
 
 const PROSE = "whitespace-normal text-muted-foreground";
@@ -132,7 +132,7 @@ function ThemeCard(props: {
         <Label className="text-foreground font-bold">Colour theme</Label>
         <Button>
           <SelectValue />
-          <span>{ICON.chevronDown}</span>
+          <Icon name="chevron-down" />
         </Button>
         <Text slot="description" className={PROSE}>
           Applies to the whole showcase at once.

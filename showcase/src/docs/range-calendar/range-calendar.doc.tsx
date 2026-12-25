@@ -9,6 +9,7 @@ import {
   CalendarGridHeader,
   CalendarHeaderCell,
   Heading,
+  Icon,
   RangeCalendar,
 } from "@synthryn/sytui";
 
@@ -20,11 +21,15 @@ const Demo = () => (
     className="flex flex-col gap-[8px] w-fit"
   >
     <div className="flex items-center">
-      <Button slot="previous"></Button>
+      <Button slot="previous">
+        <Icon name="chevron-left" />
+      </Button>
       <div className="flex flex-1 justify-center">
         <Heading className="font-bold" />
       </div>
-      <Button slot="next"></Button>
+      <Button slot="next">
+        <Icon name="chevron-right" />
+      </Button>
     </div>
     <CalendarGrid>
       <CalendarGridHeader>
@@ -335,11 +340,11 @@ const doc: ComponentDoc = {
     className="flex flex-col gap-[8px] w-fit"
   >
     <div className="flex items-center">
-      <Button slot="previous"></Button>
+      <Button slot="previous"><Icon name="chevron-left" /></Button>
       <div className="flex flex-1 justify-center">
         <Heading className="font-bold" />
       </div>
-      <Button slot="next"></Button>
+      <Button slot="next"><Icon name="chevron-right" /></Button>
     </div>
     <CalendarGrid>
       <CalendarGridHeader>

@@ -140,6 +140,8 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "Heading",
     "HeadingContext",
     "I18nProvider",
+    "ICON_NAMES",
+    "Icon",
     "Image",
     "Input",
     "InputContext",

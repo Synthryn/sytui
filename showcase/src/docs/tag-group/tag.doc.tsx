@@ -1,5 +1,5 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Button, Tag, TagGroup, TagList } from "@synthryn/sytui";
+import { Button, Icon, Tag, TagGroup, TagList } from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => (
@@ -15,7 +15,10 @@ const Demo = () => (
         TypeScript
       </Tag>
       <Tag id="rust" textValue="Rust">
-        Rust<Button slot="remove"></Button>
+        Rust
+        <Button slot="remove">
+          <Icon name="close" />
+        </Button>
       </Tag>
       <Tag id="go" textValue="Go">
         Go
@@ -172,7 +175,7 @@ const doc: ComponentDoc = {
         TypeScript
       </Tag>
       <Tag id="rust" textValue="Rust">
-        Rust<Button slot="remove"></Button>
+        Rust<Button slot="remove"><Icon name="close" /></Button>
       </Tag>
       <Tag id="go" textValue="Go">
         Go

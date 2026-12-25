@@ -75,6 +75,6 @@ pub use rgba_limits::{
 };
 
 // Sibling seam, not re-exported by `sytui-engine`.
-pub use icons::{is_known, names, path};
+pub use icons::{glyph, is_known, names, path};
 pub use paint::style_color;
 pub use paint::{arcs_clear_of, corner_squares};

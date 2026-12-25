@@ -75,7 +75,7 @@ use sytui_engine_paint::{
     PaintStackingContextKind, PaintStackingScope, PaintTextRange, PaintTransform, PaletteColor,
     Path, PathCommand, RGBA_BYTES_PER_PIXEL, RasterPromotionContext, RasterPromotionPlan,
     RasterPromotionProfile, RasterPromotionReason, Rect, RoundedRect, Shadow, StackingMetadata,
-    arcs_clear_of, canvas_path, corner_squares, is_known, path, style_color,
+    arcs_clear_of, canvas_path, corner_squares, glyph, is_known, path, style_color,
 };
 #[cfg(test)]
 use sytui_engine_style::*;

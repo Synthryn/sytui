@@ -1,5 +1,5 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Button, Group, Input, Label, SearchField } from "@synthryn/sytui";
+import { Button, Group, Icon, Input, Label, SearchField } from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => (
@@ -8,9 +8,13 @@ const Demo = () => (
       <>
         <Label>Search</Label>
         <Group>
-          <span className="mr-[8px] text-muted-foreground">{"\uf002"}</span>
+          <Icon name="search" className="mr-[8px] text-muted-foreground" />
           <Input placeholder="Find a component" />
-          {isEmpty ? null : <Button></Button>}
+          {isEmpty ? null : (
+            <Button>
+              <Icon name="close" />
+            </Button>
+          )}
         </Group>
       </>
     )}
@@ -22,7 +26,7 @@ const Demo = () => (
 const EmptyExample = () => (
   <SearchField aria-label="Search">
     <Group>
-      <span className="mr-[8px] text-muted-foreground">{"\uf002"}</span>
+      <Icon name="search" className="mr-[8px] text-muted-foreground" />
       <Input placeholder="Find a component" />
     </Group>
   </SearchField>
@@ -51,7 +55,7 @@ const doc: ComponentDoc = {
       source: `const EmptyExample = () => (
   <SearchField aria-label="Search">
     <Group>
-      <span className="mr-[8px] text-muted-foreground">{"\\uf002"}</span>
+      <Icon name="search" className="mr-[8px] text-muted-foreground" />
       <Input placeholder="Find a component" />
     </Group>
   </SearchField>
@@ -187,9 +191,9 @@ const doc: ComponentDoc = {
       <>
         <Label>Search</Label>
         <Group>
-          <span className="mr-[8px] text-muted-foreground">{"\\uf002"}</span>
+          <Icon name="search" className="mr-[8px] text-muted-foreground" />
           <Input placeholder="Find a component" />
-          {isEmpty ? null : <Button></Button>}
+          {isEmpty ? null : <Button><Icon name="close" /></Button>}
         </Group>
       </>
     )}

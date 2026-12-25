@@ -27,8 +27,6 @@ pub const CANVAS_ALT: &str = "canvas.alt";
 pub const ICON_NAME: &str = "icon.name";
 /// Property holding the icon glyph.
 pub const ICON_GLYPH: &str = "icon.glyph";
-/// Property marking the icon glyph as a Nerd Font glyph.
-pub const ICON_NERD_FONT: &str = "icon.nerdFont";
 /// Property holding the icon accessible label.
 pub const ICON_LABEL: &str = "icon.label";
 

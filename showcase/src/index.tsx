@@ -30,14 +30,15 @@ import {
   type SytuiClipboard,
   type SytuiEnvironment,
   type SytuiNotify,
+  Icon,
 } from "@synthryn/sytui";
 import type { AppPage, AppPageProps } from "./app-page.ts";
 import { filterDocs } from "./filter.ts";
 import { DocPage, ROLE } from "./page.tsx";
+import { IconLabel } from "./icon-label.tsx";
 import { ScrollPanel } from "./scroll.tsx";
 import { APP_PAGES } from "./pages.tsx";
 import { THEME_IDS, THEME_INFO, THEMES, type ThemeMode, type TokenSet } from "./theme.ts";
-import { ICON } from "./icons.ts";
 
 export { COMPONENT_DOCS } from "./docs/docs-registry.ts";
 export { filterDocs } from "./filter.ts";
@@ -210,7 +211,7 @@ function Search(props: {
     >
       <div className="flex flex-col w-full max-w-[44ch]">
         <Group>
-          <span className="text-foreground">{ICON.search}</span>
+          <Icon name="search" className="text-foreground" />
           <Input
             placeholder={props.short ? "Search" : "Search components"}
             onKeyDown={props.pageKey}
@@ -239,7 +240,7 @@ function MenuButton(props: { cramped: boolean; toggle: () => void }): ReactEleme
       aria-label="Menu"
       onPress={props.toggle}
     >
-      {props.cramped ? ICON.menu : `${ICON.menu} Menu`}
+      {props.cramped ? <Icon name="menu" /> : <IconLabel icon="menu" label="Menu" />}
     </Button>
   );
 }
@@ -394,7 +395,7 @@ function ThemeSelect(props: { mode: ThemeMode; setMode: (mode: ThemeMode) => voi
     >
       <Button variant="secondary">
         <SelectValue />
-        <span>{ICON.chevronDown}</span>
+        <Icon name="chevron-down" />
       </Button>
       <Popover>
         <ListBox aria-label="Themes">

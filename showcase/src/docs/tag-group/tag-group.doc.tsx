@@ -1,5 +1,5 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Button, Label, Tag, TagGroup, TagList, Text } from "@synthryn/sytui";
+import { Button, Icon, Label, Tag, TagGroup, TagList, Text } from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => (
@@ -20,10 +20,16 @@ const Removable = () => (
   <TagGroup aria-label="Recipients" onRemove={() => undefined}>
     <TagList>
       <Tag id="ada" textValue="Ada">
-        Ada <Button slot="remove"></Button>
+        Ada{" "}
+        <Button slot="remove">
+          <Icon name="close" />
+        </Button>
       </Tag>
       <Tag id="grace" textValue="Grace">
-        Grace <Button slot="remove"></Button>
+        Grace{" "}
+        <Button slot="remove">
+          <Icon name="close" />
+        </Button>
       </Tag>
     </TagList>
   </TagGroup>
@@ -53,10 +59,10 @@ const doc: ComponentDoc = {
   <TagGroup aria-label="Recipients" onRemove={() => undefined}>
     <TagList>
       <Tag id="ada" textValue="Ada">
-        Ada <Button slot="remove"></Button>
+        Ada <Button slot="remove"><Icon name="close" /></Button>
       </Tag>
       <Tag id="grace" textValue="Grace">
-        Grace <Button slot="remove"></Button>
+        Grace <Button slot="remove"><Icon name="close" /></Button>
       </Tag>
     </TagList>
   </TagGroup>

@@ -10,7 +10,6 @@ import {
 } from "react";
 import { Button, Heading, Keyboard, useRenderContext, type SytuiClipboard } from "@synthryn/sytui";
 import { wrapCode, type CodeToken } from "./highlight.ts";
-import { ICON } from "./icons.ts";
 import { IconLabel } from "./icon-label.tsx";
 import { PanelWidth } from "./scroll.tsx";
 
@@ -207,9 +206,9 @@ function CodeBlock({
           aria-label={title === undefined ? "Copy source" : `Copy ${title} source`}
         >
           {copied ? (
-            <IconLabel icon={ICON.check} label="Copied" />
+            <IconLabel icon="check" label="Copied" />
           ) : (
-            <IconLabel icon={ICON.copy} label="Copy" />
+            <IconLabel icon="copy" label="Copy" />
           )}
         </Button>
       </div>

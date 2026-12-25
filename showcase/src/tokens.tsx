@@ -18,7 +18,6 @@ import {
 import { THEME_INFO, TOKEN_NAMES, type TokenName } from "./theme.ts";
 import { pageWidth, type AppPageProps } from "./app-page.ts";
 import { ROLE, Section, type Clipboard } from "./page.tsx";
-import { ICON } from "./icons.ts";
 import { IconLabel } from "./icon-label.tsx";
 
 const PRESETS = ["#38bdf8", "#ef4444", "#f5a524", "#30a46c", "#8e4ec6", "#fafafa", "#71717a"];
@@ -81,7 +80,7 @@ function Export(props: { block: string; clipboard?: Clipboard | undefined }): Re
       <div className="flex flex-row items-center gap-2 mb-1">
         <TooltipTrigger>
           <Button onPress={copy} aria-label="Copy @theme">
-            <IconLabel icon={ICON.copy} label="Copy @theme" />
+            <IconLabel icon="copy" label="Copy @theme" />
           </Button>
           <Tooltip className="bg-card text-foreground border border-border rounded-lg px-2">
             Copies the block over OSC 52
