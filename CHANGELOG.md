@@ -20,6 +20,7 @@ All notable changes to SyTUI are documented here. The format follows
   `useScrollPanelWidth`.
 - `Spinner`: a one-cell activity glyph, still under reduced motion.
 - `Skeleton`: a pulsing placeholder for content that is still loading.
+- The bar of an indeterminate `ProgressBar` moves, and stays still under reduced motion.
 
 ### Changed
 
