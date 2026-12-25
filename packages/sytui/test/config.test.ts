@@ -121,6 +121,7 @@ describe("config", () => {
         frameBudgetMs: 16,
         mouse: "auto",
         locale: "en-US",
+        colorScheme: "auto",
         copyOnSelect: "auto",
         copyHosts: ["tmux", "rex", "herdr"],
         notifications: "auto",

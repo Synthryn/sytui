@@ -235,6 +235,7 @@ export default defineConfig({
   strictUtilities: false, // true fails on unsupported utility classes
   renderer: "auto", // "kitty" | "cell" to force a backend
   // colorDepth: "truecolor", // never overrides NO_COLOR
+  // colorScheme: "auto", // "dark" | "light" to stop following the terminal
   // mouse: "auto", // "capture" | "passthrough"
 });
 `;

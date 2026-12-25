@@ -91,12 +91,10 @@ struct TextPaint {
 
 /// The terminal's default foreground and background as pixels draw them.
 ///
-/// The engine is never told those colors, only the color scheme, so they are
+/// They stand in for the colors a terminal did not report, so they are
 /// the palette's white on black for a dark scheme and black on bright white
 /// for a light one. An unstated scheme is dark, as the style environment
 /// resolves it.
-/// shortcut: a themed terminal's own default colors differ from these while a
-/// transform moves the text; draw the probed colors (OSC 10/11) once a host reports them.
 const fn assumed_defaults(dark: Option<bool>) -> ((u8, u8, u8), (u8, u8, u8)) {
     match dark {
         Some(false) => ((0, 0, 0), (255, 255, 255)),
@@ -114,7 +112,10 @@ fn text_paint(state: &EngineState, node: &crate::node::RetainedNode) -> TextPain
         AnsiColor::TrueColor { red, green, blue } => Some((red, green, blue)),
     };
     let style = table.get(crate::node_compact::compact_style_for_node(node));
-    let (default_foreground, default_background) = assumed_defaults(state.dark_scheme());
+    let assumed = assumed_defaults(state.dark_scheme());
+    let [default_foreground, default_background] = state.default_colors;
+    let default_foreground = default_foreground.map_or(assumed.0, <(u8, u8, u8)>::from);
+    let default_background = default_background.map_or(assumed.1, <(u8, u8, u8)>::from);
     let (red, green, blue) = rgb(style.foreground).unwrap_or(default_foreground);
     let foreground = [red, green, blue, if style.dim { 153 } else { u8::MAX }];
     let (color, fill) = if style.reverse {

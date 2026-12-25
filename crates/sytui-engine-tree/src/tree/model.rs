@@ -210,6 +210,7 @@ impl EngineState {
             pending_scroll_intents: BTreeSet::new(),
             layout_revision: 0,
             cell_pixel_metrics: None,
+            default_colors: [None; 2],
             pixel_text: true,
             text_sizing: super::TextSizing::Off,
             render_cache: RenderCache::default(),

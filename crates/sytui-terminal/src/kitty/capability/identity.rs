@@ -31,6 +31,9 @@ pub struct TerminalIdentity {
     graphics_attributes: Option<String>,
     keyboard_protocol: bool,
     true_color: bool,
+    default_foreground: Option<[u8; 3]>,
+    default_background: Option<[u8; 3]>,
+    color_scheme_reports: bool,
     // Unicode placeholders, then placement relative to a parent below text.
     features: [FeatureQuestion; 2],
 }
@@ -40,13 +43,22 @@ const FEATURE_KEYS: [&str; 2] = ["e=T,U=1", "e=p,z=-1"];
 /// Set a 24-bit colour, ask which attributes are set (DECRQSS), and reset them.
 const TRUE_COLOR_QUERY: &[u8] = b"\x1b[38;2;1;2;3m\x1bP$qm\x1b\\\x1b[m";
 
+/// Ask the default foreground and background (OSC 10 and 11).
+pub const DEFAULT_COLORS_QUERY: &[u8] = b"\x1b]10;?\x1b\\\x1b]11;?\x1b\\";
+
+/// Ask whether the terminal can report a change of its colour scheme (DECRQM 2031).
+const COLOR_SCHEME_REPORTS_QUERY: &[u8] = b"\x1b[?2031$p";
+
 impl TerminalIdentity {
-    /// The version, secondary-attributes and keyboard questions, plus the Sixel size and graphics
-    /// feature questions when `graphics` and the 24-bit colour question when `true_color`.
+    /// The version, secondary-attributes, keyboard and default-colour questions, plus the Sixel
+    /// size and graphics feature questions when `graphics` and the 24-bit colour question when
+    /// `true_color`.
     ///
     /// The caller appends the device-attributes query or another one that ends with it.
     pub fn query(&mut self, graphics: bool, true_color: bool) -> Vec<u8> {
         let mut query = b"\x1b[>q\x1b[>c\x1b[?u".to_vec();
+        query.extend_from_slice(DEFAULT_COLORS_QUERY);
+        query.extend_from_slice(COLOR_SCHEME_REPORTS_QUERY);
         if true_color {
             query.extend_from_slice(TRUE_COLOR_QUERY);
         }
@@ -94,6 +106,12 @@ impl TerminalIdentity {
                 self.keyboard_protocol = true;
                 true
             }
+            InputReplyKind::Csi if command == "y" => {
+                let Some(state) = payload.strip_prefix("2031;") else { return false };
+                // Set or reset: the mode exists and can be switched.
+                self.color_scheme_reports = matches!(state.trim_end_matches('$'), "1" | "2");
+                true
+            }
             InputReplyKind::Csi if command == "S" => {
                 self.graphics_attributes = answer(payload);
                 true
@@ -106,6 +124,14 @@ impl TerminalIdentity {
                 // Seen by every query that ends with it, so the answer is not this type's to claim.
                 self.device_attributes = answer(payload);
                 false
+            }
+            InputReplyKind::Osc if command == "10" => {
+                self.default_foreground = reported_color(payload).or(self.default_foreground);
+                true
+            }
+            InputReplyKind::Osc if command == "11" => {
+                self.default_background = reported_color(payload).or(self.default_background);
+                true
             }
             InputReplyKind::Apc => self.observe_feature(command, payload),
             _ => false,
@@ -169,6 +195,34 @@ impl TerminalIdentity {
         self.true_color
     }
 
+    /// The colour the terminal draws unstyled text in.
+    #[must_use]
+    pub const fn default_foreground(&self) -> Option<[u8; 3]> {
+        self.default_foreground
+    }
+
+    /// The colour the terminal draws behind unstyled text.
+    #[must_use]
+    pub const fn default_background(&self) -> Option<[u8; 3]> {
+        self.default_background
+    }
+
+    /// Whether the terminal can report a change of its colour scheme.
+    #[must_use]
+    pub const fn color_scheme_reports(&self) -> bool {
+        self.color_scheme_reports
+    }
+
+    /// Whether the terminal's background is dark; `None` until it reported one.
+    ///
+    /// Only the colour decides: Ghostty's own light or dark report can contradict it.
+    #[must_use]
+    pub fn dark_background(&self) -> Option<bool> {
+        self.default_background.map(|[red, green, blue]| {
+            299 * u32::from(red) + 587 * u32::from(green) + 114 * u32::from(blue) < 127_500
+        })
+    }
+
     /// What the two feature questions established together.
     #[must_use]
     pub fn kitty_features(&self) -> KittyFeatureAnswer {
@@ -201,6 +255,28 @@ impl Drop for TerminalIdentity {
             release_active_kitty_probe_id(image);
         }
     }
+}
+
+/// The colour of an OSC 10 or 11 answer: `rgb:` or `rgba:` with one to four hex digits a part.
+fn reported_color(payload: &str) -> Option<[u8; 3]> {
+    let (parts, count) = match payload.strip_prefix("rgb:") {
+        Some(parts) => (parts, 3),
+        None => (payload.strip_prefix("rgba:")?, 4),
+    };
+    let parts = parts.split('/').map(color_part).collect::<Option<Vec<u8>>>()?;
+    if parts.len() != count {
+        return None;
+    }
+    parts.first_chunk::<3>().copied()
+}
+
+fn color_part(digits: &str) -> Option<u8> {
+    if !(1..=4).contains(&digits.len()) || !digits.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    let most = (1_u32 << (4 * digits.len())) - 1;
+    let value = u32::from_str_radix(digits, 16).ok()?;
+    u8::try_from((value * 255 + most / 2) / most).ok()
 }
 
 /// A reply as the host may show it: no control characters, bounded, never empty.
@@ -279,6 +355,39 @@ mod identity_tests {
         assert!(asked.ends_with("\x1b[38;2;1;2;3m\x1bP$qm\x1b\\\x1b[m"), "{asked:?}");
         let plain = String::from_utf8(identity.query(false, false)).expect("ascii");
         assert!(!plain.contains("$q"), "{plain:?}");
+    }
+
+    #[test]
+    fn default_colour_answers_give_the_colours_and_the_scheme() {
+        for (reply, background, dark) in [
+            (&b"\x1b]11;rgb:1e1e/1e1e/2e2e\x07"[..], Some([30, 30, 46]), Some(true)),
+            (b"\x1b]11;rgb:ffff/ffff/ffff\x1b\\", Some([255, 255, 255]), Some(false)),
+            (b"\x1b]11;rgb:ff/ff/dd\x07", Some([255, 255, 221]), Some(false)),
+            (b"\x1b]11;rgb:f/0/8\x07", Some([255, 0, 136]), Some(true)),
+            (b"\x1b]11;rgba:0000/0000/0000/8080\x1b\\", Some([0, 0, 0]), Some(true)),
+            (b"\x1b]11;rgb:ffff/ffff\x07", None, None),
+            (b"\x1b]11;rgb:fffff/0/0\x07", None, None),
+            (b"\x1b]11;rgb:+f/00/00\x07", None, None),
+            (b"\x1b]11;white\x07", None, None),
+            (b"", None, None),
+        ] {
+            let mut identity = TerminalIdentity::default();
+            observe(&mut identity, reply);
+            let shown = String::from_utf8_lossy(reply);
+            assert_eq!(identity.default_background(), background, "{shown:?}");
+            assert_eq!(identity.dark_background(), dark, "{shown:?}");
+            assert_eq!(identity.default_foreground(), None, "{shown:?}");
+        }
+    }
+
+    #[test]
+    fn a_later_background_replaces_the_first_and_a_malformed_one_does_not() {
+        let mut identity = TerminalIdentity::default();
+        observe(&mut identity, b"\x1b]10;rgb:0000/0000/0000\x07\x1b]11;rgb:ffff/ffff/ffff\x07");
+        assert_eq!(identity.default_foreground(), Some([0, 0, 0]));
+        assert_eq!(identity.dark_background(), Some(false));
+        observe(&mut identity, b"\x1b]11;rgb:0000/0000/0000\x07\x1b]11;?\x07");
+        assert_eq!(identity.dark_background(), Some(true));
     }
 
     #[test]

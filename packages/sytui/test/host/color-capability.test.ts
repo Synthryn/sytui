@@ -330,6 +330,22 @@ describe("effective color capability", () => {
     });
   });
 
+  it("follows the terminal's light or dark background, unless the app fixed a scheme", () => {
+    const light = { ...physicalObservation, colorScheme: "light" } as const;
+    const host = { ...environment({ columns: 80, rows: 24 }), nativeObservation: light };
+    const following = createColorApp(host);
+    expect(following.app.styleEnvironment.colorScheme).toBe("light");
+    following.app.setNativeObservation({ ...physicalObservation, colorScheme: "dark" });
+    expect(following.app.styleEnvironment.colorScheme).toBe("dark");
+    following.app.dispose();
+
+    const fixed = createColorApp(host, { colorScheme: "dark" });
+    expect(fixed.app.styleEnvironment.colorScheme).toBe("dark");
+    fixed.app.setNativeObservation(light);
+    expect(fixed.app.styleEnvironment.colorScheme).toBe("dark");
+    fixed.app.dispose();
+  });
+
   it("keeps a caller-supplied physical observation conservative over Kitty SSH", () => {
     const runtime = createColorApp({
       capabilities: { route: "ssh" },

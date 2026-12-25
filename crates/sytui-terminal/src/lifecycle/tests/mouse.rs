@@ -328,6 +328,22 @@ fn focus_reporting_and_enhanced_keyboard_suspend_reacquire_and_restore_cleanly()
 }
 
 #[test]
+fn color_scheme_reports_are_off_while_suspended_and_after_the_exit() {
+    let mut session =
+        TerminalSession::open(FakeTerminalIo::default(), FakeTerminalPlatform::default())
+            .expect("fake platform opens");
+
+    session.acquire_color_scheme_reports().expect("acquire");
+    session.acquire_color_scheme_reports().expect("a second request writes nothing");
+    assert_eq!(session.io().output(), b"\x1b[?2031h");
+    session.suspend().expect("suspend");
+    assert_eq!(session.io().output(), b"\x1b[?2031h\x1b[?2031l");
+    session.reacquire().expect("reacquire");
+    session.restore().expect("restore");
+    assert_eq!(session.io().output(), b"\x1b[?2031h\x1b[?2031l\x1b[?2031h\x1b[?2031l");
+}
+
+#[test]
 fn a_rejected_keyboard_push_is_never_popped_on_restore() {
     let mut io = FakeTerminalIo::default();
     for _ in 0..5_000 {

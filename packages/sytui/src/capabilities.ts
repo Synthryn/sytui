@@ -118,6 +118,7 @@ function readReplies(session: NativeGraphicsEvidenceSession | null): SytuiTermin
     primaryAttributes: observation.deviceAttributes ?? null,
     secondaryAttributes: observation.secondaryAttributes ?? null,
     graphicsAttributes: observation.graphicsAttributes ?? null,
+    colorScheme: observation.colorScheme ?? null,
   };
   return Object.values(replies).some(Boolean) ? Object.freeze(replies) : null;
 }

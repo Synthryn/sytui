@@ -22,6 +22,7 @@ use super::{
 use crate::config::Renderer;
 use crate::{BindingError, BindingResult, NativeHostRouteWitness, NativeTerminalObservation};
 
+mod identity;
 mod probes;
 mod route;
 
@@ -248,6 +249,7 @@ impl NativeTerminal {
             ask_again_on_resume: false,
             identity: sytui_terminal::TerminalIdentity::default(),
             identity_asked: false,
+            colors_again_ms: None,
             prints_apc: false,
             dcs_passes_through: false,
             kitty_opt_in: false,
@@ -363,6 +365,10 @@ impl NativeTerminal {
             device_attributes: self.identity.device_attributes().map(String::from),
             secondary_attributes: self.identity.secondary_attributes().map(String::from),
             graphics_attributes: self.identity.graphics_attributes().map(String::from),
+            color_scheme: self
+                .identity
+                .dark_background()
+                .map(|dark| String::from(if dark { "dark" } else { "light" })),
             host_route: self.host_route_witness.as_ref().map(|witness| witness.route.clone()),
             host_route_generation: self
                 .host_route_witness

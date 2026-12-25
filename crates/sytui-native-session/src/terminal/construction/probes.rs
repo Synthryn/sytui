@@ -5,9 +5,9 @@ use std::sync::atomic::AtomicBool;
 use super::{
     Arc, BindingError, BindingResult, CapabilityEvidence, DEVICE_ATTRIBUTES_QUERY, GeometryProbe,
     GeometryProbeKind, GraphicsEncoding, KittyFrameEnvelope, KittyGraphicsProbe,
-    MAX_TRACKED_DA1_PROBES, NativeGraphicsRoute, NativeHostRouteWitness, NativeTerminal,
-    NativeTerminalBackend, ProbeEventSink, ProbeGeneration, ProbeStart, ProbeSubmission,
-    TerminalInputEvent, TransferRouteEvidence, is_device_attributes,
+    MAX_TRACKED_DA1_PROBES, NativeHostRouteWitness, NativeTerminal, NativeTerminalBackend,
+    ProbeEventSink, ProbeGeneration, ProbeStart, ProbeSubmission, TerminalInputEvent,
+    TransferRouteEvidence, is_device_attributes,
 };
 
 /// How often a quiet static proof starts over before the route stays on cells.
@@ -141,55 +141,6 @@ impl NativeTerminal {
         self.arm_sync_probe(generation);
         if let Err(error) = self.start_next_graphics_probe() {
             self.disable_graphics_probes_after(&error);
-        }
-        Ok(())
-    }
-
-    /// Ask who the terminal is before any graphics question: answers come back in order, so
-    /// they are in before a proof has to choose.
-    fn ask_terminal_identity(&mut self) -> BindingResult<()> {
-        if self.identity_asked {
-            return Ok(());
-        }
-        self.identity_asked = true;
-        let graphics = self.graphics_route.allows_graphics_probe() && !self.prints_apc;
-        let true_color = !self.prints_apc
-            && !self.dcs_passes_through
-            && self.capabilities().color_depth.may_be_deeper();
-        let mut query = self.identity.query(graphics, true_color);
-        query.extend_from_slice(DEVICE_ATTRIBUTES_QUERY);
-        let envelope = KittyFrameEnvelope::new(query);
-        let cancel = Arc::clone(&self.cancel);
-        self.write_envelope(&envelope, None, envelope.len().max(1), &cancel)?;
-        self.track_da1(None);
-        Ok(())
-    }
-
-    fn apply_terminal_identity(&mut self) -> BindingResult<()> {
-        if self.identity.keyboard_protocol() {
-            match &mut self.backend {
-                NativeTerminalBackend::Physical { session, .. } => {
-                    session.confirm_keyboard_protocol()
-                }
-                NativeTerminalBackend::Injected { session, .. } => {
-                    session.confirm_keyboard_protocol()
-                }
-            }
-            .map_err(|error| {
-                BindingError::invalid_state(format!("native keyboard setup failed: {error}"))
-            })?;
-        }
-        if self.identity.true_color() {
-            match &mut self.backend {
-                NativeTerminalBackend::Physical { session, .. } => session.confirm_true_color(),
-                NativeTerminalBackend::Injected { session, .. } => session.confirm_true_color(),
-            }
-        }
-        let cells = self.identity.draws_no_text_beside_pictures()
-            || (self.identity.is_rex() && !self.kitty_opt_in);
-        if cells && self.graphics_route.allows_graphics_probe() {
-            self.graphics_route = NativeGraphicsRoute::TerminalLimit;
-            self.disable_graphics_probes();
         }
         Ok(())
     }
@@ -487,7 +438,7 @@ impl NativeTerminal {
 
     /// Terminals answer DA1 requests in order, so every request is counted, also the one that ends a
     /// graphics query. An uncounted answer would settle the next probe before its own answer came.
-    fn track_da1(&mut self, settles: Option<sytui_terminal::ProbeToken>) {
+    pub(super) fn track_da1(&mut self, settles: Option<sytui_terminal::ProbeToken>) {
         if self.unanswered_da1_probes.len() >= MAX_TRACKED_DA1_PROBES {
             let _ = self.take_da1();
         }
@@ -571,6 +522,9 @@ impl NativeTerminal {
         }
         // A DA1 reply to a cursor or geometry query is not the Kitty query's DA1.
         let da1_for = if is_device_attributes(record) { self.take_da1() } else { None };
+        if self.may_change_default_colors(record) {
+            self.ask_default_colors()?;
+        }
         if self.identity.observe(record) {
             self.apply_terminal_identity()?;
             return runtime_error.map_or(Ok(()), Err);
@@ -721,6 +675,7 @@ impl NativeTerminal {
     /// one still counted as open would shift every later answer by one, and one that expired while
     /// suspended would send the next query to the shell.
     pub(in super::super) fn drop_open_probes_for_suspend(&mut self) {
+        self.colors_again_ms = None;
         if self.probe_due_ms.is_none() && self.unanswered_da1_probes.is_empty() {
             return;
         }
@@ -730,6 +685,7 @@ impl NativeTerminal {
     }
 
     pub(in super::super) fn ask_dropped_probes_after_resume(&mut self) {
+        self.arm_colors_again();
         if !core::mem::take(&mut self.ask_again_on_resume) {
             return;
         }

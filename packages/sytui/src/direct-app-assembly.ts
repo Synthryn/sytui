@@ -10,6 +10,7 @@ import {
   type DirectRoot,
   type ReactRootCommittedObserver,
 } from "./react/index.ts";
+import { createComponentScheme } from "./component-scheme.ts";
 import { createClassPolicy } from "./react/direct/classes.ts";
 import {
   createDirectEnvironment,
@@ -396,11 +397,12 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     },
   });
   env.attach(root);
-  const themeHost = createThemeScopeHost({
-    apply: ({ scopeId, parentScopeId, variables }) =>
+  const componentScheme = createComponentScheme(options.tailwind?.theme ?? "", {
+    set: (scopeId, parentScopeId, variables) =>
       root.setThemeScope(scopeId, parentScopeId, variables),
-    release: (scopeId) => root.removeThemeScope(scopeId),
+    remove: (scopeId) => root.removeThemeScope(scopeId),
   });
+  const themeHost = createThemeScopeHost(componentScheme);
   const requestFrame = (): void => queueMicrotask(signals.notify);
   hostLink.onFocusRequest(requestFrame);
   const events = assemblyEvents(
@@ -453,7 +455,10 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     bind: hostLink.bind,
     profiler,
     prepare: () => renderer.ready,
-    onContext: renderer.onContext,
+    onContext: () => {
+      componentScheme.follow(style().styleEnvironment?.colorScheme ?? "dark");
+      renderer.onContext();
+    },
     dispose: unmount,
   });
   return {

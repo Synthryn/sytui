@@ -291,6 +291,7 @@ describe("detectEnvironment with the terminal's answers", () => {
     primaryAttributes: "62;4",
     secondaryAttributes: null,
     graphicsAttributes: null,
+    colorScheme: null,
   };
 
   it("takes the terminal from its version answer over the variables", () => {

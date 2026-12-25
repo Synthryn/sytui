@@ -558,3 +558,76 @@ fn rex_stays_on_cells_until_pixels_are_asked_for() {
         assert_eq!(terminal.graphics_probe_in_flight(), opt_in);
     }
 }
+
+fn asks_background(terminal: &mut NativeTerminal) -> bool {
+    let written = terminal.take_output(usize::MAX).expect("output");
+    written.windows(6).any(|bytes| bytes == b"\x1b]11;?")
+}
+
+fn asked_terminal(behind_tmux: bool) -> NativeTerminal {
+    let mut terminal = NativeTerminal::new_injected(80, 24, 4 * 1024 * 1024).expect("terminal");
+    terminal.test_probe_session = true;
+    terminal.vt_controls_allowed = true;
+    terminal.graphics_route = NativeGraphicsRoute::Direct;
+    terminal.behind_tmux = behind_tmux;
+    terminal.start_real_graphics_probes().expect("start");
+    terminal
+}
+
+#[test]
+fn tmux_is_asked_for_its_colors_once_more_after_two_seconds() {
+    for behind_tmux in [false, true] {
+        let mut terminal = asked_terminal(behind_tmux);
+        assert!(asks_background(&mut terminal));
+        let start = terminal.runtime_kitty_clock.now_ms();
+        for (after_ms, asked) in [(1_999, false), (2_000, behind_tmux), (9_000, false)] {
+            terminal.set_runtime_kitty_time_for_test(start + after_ms);
+            terminal.ask_due_default_colors().expect("poll");
+            assert_eq!(asks_background(&mut terminal), asked, "tmux {behind_tmux}, {after_ms} ms");
+        }
+    }
+}
+
+#[test]
+fn a_suspended_tmux_session_is_not_asked_for_its_colors() {
+    let mut terminal = asked_terminal(true);
+    terminal.suspend(&std::sync::atomic::AtomicBool::new(false)).expect("suspend");
+    let _before = terminal.take_output(usize::MAX).expect("output before the suspend");
+    let later = terminal.runtime_kitty_clock.now_ms() + 5_000;
+    terminal.set_runtime_kitty_time_for_test(later);
+    terminal.ask_due_default_colors().expect("poll");
+    assert!(!asks_background(&mut terminal), "the shell would get the answer");
+    terminal.resume().expect("resume");
+    let _resumed = terminal.take_output(usize::MAX).expect("output after the resume");
+    terminal.set_runtime_kitty_time_for_test(later + 2_000);
+    terminal.ask_due_default_colors().expect("poll");
+    assert!(asks_background(&mut terminal));
+}
+
+#[test]
+fn a_theme_report_asks_for_the_background_and_only_that_answer_decides() {
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    answer_with(&mut terminal, b"\x1b]11;rgb:0000/0000/0000\x1b\\\x1b[?2031;2$y\x1b[?62;22c");
+    let _start = terminal.take_output(usize::MAX).expect("output");
+    // Ghostty reports "light" (2) on a dark background.
+    answer_with(&mut terminal, b"\x1b[?997;2n");
+    assert_eq!(terminal.default_colors().1, Some([0, 0, 0]));
+    assert!(asks_background(&mut terminal));
+    answer_with(&mut terminal, b"\x1b]11;rgb:ffff/ffff/ffff\x07\x1b[?62;22c");
+    assert_eq!(terminal.default_colors().1, Some([255, 255, 255]));
+}
+
+#[test]
+fn a_return_of_focus_asks_only_a_terminal_that_tells_colors_but_not_their_change() {
+    for (answers, asked) in [
+        (&b"\x1b]11;rgb:0000/0000/0000\x1b\\\x1b[?2031;0$y\x1b[?62;22c"[..], true),
+        (&b"\x1b]11;rgb:0000/0000/0000\x1b\\\x1b[?2031;2$y\x1b[?62;22c"[..], false),
+        (&b"\x1b[?62;22c"[..], false),
+    ] {
+        let mut terminal = NativeTerminal::new_probing_for_test();
+        answer_with(&mut terminal, answers);
+        let _start = terminal.take_output(usize::MAX).expect("output");
+        answer_with(&mut terminal, b"\x1b[I");
+        assert_eq!(asks_background(&mut terminal), asked, "{}", answers.escape_ascii());
+    }
+}

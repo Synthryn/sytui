@@ -50,6 +50,7 @@ fn state(headless: bool) -> SessionState {
         device_attributes: None,
         secondary_attributes: None,
         graphics_attributes: None,
+        color_scheme: None,
     });
     state
 }

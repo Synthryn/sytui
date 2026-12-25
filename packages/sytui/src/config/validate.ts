@@ -8,6 +8,7 @@ export const LOG_LEVELS = ["off", "error", "warn", "info", "debug", "trace"] as 
 const RENDERERS = ["auto", "kitty", "cell"] as const;
 const TEXT_FONTS = ["pixel", "terminal"] as const;
 const COLOR_DEPTHS = ["monochrome", "ansi16", "ansi256", "truecolor"] as const;
+const COLOR_SCHEMES = ["auto", "dark", "light"] as const;
 const MOUSE_POLICIES = ["auto", "capture", "passthrough"] as const;
 const AUTO = ["auto"] as const;
 const NOTIFICATIONS = ["auto", "off", "osc99", "osc9", "osc777"] as const;
@@ -22,6 +23,7 @@ const CONFIG_KEYS = [
   "renderer",
   "text",
   "colorDepth",
+  "colorScheme",
   "frameBudgetMs",
   "mouse",
   "locale",
@@ -141,6 +143,8 @@ export function validateConfig(value: unknown, root = "config"): SytuiConfig {
   if (input.text !== undefined) out.text = oneOf(input.text, `${root}.text`, TEXT_FONTS);
   if (input.colorDepth !== undefined)
     out.colorDepth = oneOf(input.colorDepth, `${root}.colorDepth`, COLOR_DEPTHS);
+  if (input.colorScheme !== undefined)
+    out.colorScheme = oneOf(input.colorScheme, `${root}.colorScheme`, COLOR_SCHEMES);
   if (input.frameBudgetMs !== undefined)
     out.frameBudgetMs = positive(input.frameBudgetMs, `${root}.frameBudgetMs`);
   if (input.mouse !== undefined) out.mouse = oneOf(input.mouse, `${root}.mouse`, MOUSE_POLICIES);

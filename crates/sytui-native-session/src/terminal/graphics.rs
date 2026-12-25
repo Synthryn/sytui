@@ -192,6 +192,11 @@ impl NativeTerminal {
         true
     }
 
+    /// The default foreground and background the terminal reported.
+    pub(crate) const fn default_colors(&self) -> (Option<[u8; 3]>, Option<[u8; 3]>) {
+        (self.identity.default_foreground(), self.identity.default_background())
+    }
+
     /// Measured cell size from the XTWINOPS geometry probe, independent of Kitty
     /// admission; `None` until a valid observation exists for this route.
     pub(crate) fn observed_cell_pixels(&self) -> Option<sytui_engine::PixelDimensions> {
