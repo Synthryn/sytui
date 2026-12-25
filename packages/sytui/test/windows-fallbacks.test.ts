@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveStdioProcessSignals } from "../src/host/stdio-signals.ts";
+import { digestIdentity, withDigestMemo } from "../src/host/native-digest-memo.ts";
 import { readPrivateFile } from "../src/runtime/private-file.ts";
 
 // Test workers cannot move the real home directory through the environment.
@@ -56,5 +57,22 @@ describe("on a platform like Windows", () => {
     expect(readPrivateFile(join(local, "absent"))).toBeUndefined();
     home.directory = elsewhere;
     expect(readPrivateFile(join(local, "cache"))).toBeUndefined();
+  });
+
+  // Whoever can write a file on Windows can also put its old times back.
+  it("skips the hash only for native files inside the user's profile folder", () => {
+    const profile = scratch();
+    const shared = scratch();
+    writeFileSync(join(profile, "native.node"), "mine");
+    writeFileSync(join(shared, "native.node"), "writable by others");
+    symlinkSync(shared, join(profile, "link"), "junction");
+    Object.defineProperty(process, "getuid", { value: undefined });
+    home.directory = profile;
+    const identity = (path: string): string | null =>
+      withDigestMemo(join(profile, "memo"), () => digestIdentity(path));
+
+    expect(identity(join(profile, "native.node"))).not.toBeNull();
+    expect(identity(join(shared, "native.node"))).toBeNull();
+    expect(identity(join(profile, "link", "native.node"))).toBeNull();
   });
 });

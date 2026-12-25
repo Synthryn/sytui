@@ -25,6 +25,7 @@ CI and release tooling (`SYTUI_TEST_*`, `SYTUI_QUAL_*`, `SYTUI_BENCH_*`, `SYTUI_
 | `LANG` | rust, typescript | locale | unset | Locale fallback after `LC_ALL` and `LC_MESSAGES`; `C` and `POSIX` mean no locale. |
 | `XDG_STATE_HOME` | rust, typescript | path | `$HOME/.local/state` | Base directory of the default log file. |
 | `HOME` | rust | path | unset | Fallback for the default log directory. |
+| `LOCALAPPDATA` | rust, typescript | path | set by Windows | Windows only: base directory of the default log file. |
 | `SSH_TTY` | typescript | path | unset | Present for an allocated remote terminal: the session is routed as SSH. `SSH_CONNECTION` alone does not count. |
 | `TMUX` | typescript | non-empty | unset | Marks a tmux session; Kitty graphics there need `SYTUI_RENDERER=kitty` or `SYTUI_GRAPHICS=kitty`. |
 | `STY` | typescript | non-empty | unset | Marks a GNU screen session; 24-bit color is off, whatever `COLORTERM` says. |

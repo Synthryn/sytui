@@ -32,7 +32,11 @@ export function guardTerminalUntilExit(alternateScreen: boolean): () => void {
     try {
       restoreNativeConsole();
     } catch (cause: unknown) {
-      writeSync(2, `sytui: the console was not restored: ${String(cause)}\n`);
+      try {
+        writeSync(2, `sytui: the console was not restored: ${String(cause)}\n`);
+      } catch {
+        // Nowhere left to report it; a throw here would skip the other exit listeners.
+      }
     }
   };
   process.on("exit", restore);

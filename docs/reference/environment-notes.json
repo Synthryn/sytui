@@ -90,6 +90,11 @@
       "default": "unset",
       "effect": "Fallback for the default log directory."
     },
+    "LOCALAPPDATA": {
+      "values": "path",
+      "default": "set by Windows",
+      "effect": "Windows only: base directory of the default log file."
+    },
     "SSH_TTY": {
       "values": "path",
       "default": "unset",

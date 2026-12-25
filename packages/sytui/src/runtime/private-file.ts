@@ -33,11 +33,23 @@ function privateToUser(file: string): boolean {
  * resolved) is trusted.
  */
 function inLocalAppData(file: string): boolean {
-  const root = join(homedir(), "AppData", "Local");
   if (lstatSync(file, { throwIfNoEntry: false })?.isFile() !== true) return false;
+  return isInside(join(homedir(), "AppData", "Local"), file);
+}
+
+function isInside(root: string, file: string): boolean {
   if (lstatSync(root, { throwIfNoEntry: false }) === undefined) return false;
   const path = relative(realpathSync.native(root), realpathSync.native(file));
   return path !== "" && !path.startsWith(`..${sep}`) && !isAbsolute(path);
+}
+
+/**
+ * Whether an unchanged file identity proves unchanged bytes. Elsewhere no unprivileged process can
+ * set a ctime; on Windows whoever can write a file can set all its times, so the identity counts
+ * only inside the user's profile folder, which other users cannot write to by default.
+ */
+export function identityProvesContent(file: string): boolean {
+  return process.getuid !== undefined || isInside(homedir(), file);
 }
 
 /** The text of a cache file only this user can have written, or undefined when absent or not private. */

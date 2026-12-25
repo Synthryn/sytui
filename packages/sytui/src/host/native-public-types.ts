@@ -39,7 +39,9 @@ export interface NativeLoaderOptions extends NativeSelectionOptions {
    * File where verified digests of the native package files are remembered between starts. A file
    * whose identity (device, inode, mode, size, mtime, ctime) is unchanged since it verified
    * against its attested digest is not hashed again; any other file is. The file is used only when
-   * this user alone owns and can write it and its directory; it is created with mode 0600.
+   * this user alone owns and can write it and its directory; it is created with mode 0600. On
+   * Windows it must be inside `%LOCALAPPDATA%`, and only native files inside the user's profile
+   * folder are remembered; the others are hashed on every start.
    */
   readonly trustCache?: string;
 }
