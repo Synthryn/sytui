@@ -293,3 +293,68 @@ fn a_dialog_layer_keeps_its_boxes_on_whole_rows() {
     let word = drawn[0];
     assert_eq!(word.1 * 2 + i32::try_from(word.3).expect("height"), (button.y * 2 + 2) * 16);
 }
+
+/// A two-row button and a one-row box with a word side by side, centred in a two-row line.
+fn beside(extra: Vec<Mutation>) -> Engine {
+    let int = PropertyValue::Integer;
+    let (root, line, button, badge, label) =
+        (handle(1), handle(3), handle(5), handle(6), handle(4));
+    let mut engine = flat_scene(&[]);
+    let mut mutations = vec![
+        style(root, "align-items", text("start")),
+        style(line, "width", int(16)),
+        style(line, "height", int(2)),
+        style(line, "direction", text("row")),
+        style(line, "align-items", text("center")),
+        Mutation::CreateView { handle: button, parent: line },
+        style(button, "width", int(4)),
+        style(button, "height", int(2)),
+        style(button, "background", text("truecolor:cc4422")),
+        Mutation::Append { parent: line, child: button },
+        Mutation::CreateView { handle: badge, parent: line },
+        style(badge, "width", int(5)),
+        style(badge, "height", int(1)),
+        style(badge, "align-items", text("start")),
+        style(badge, "background", text("truecolor:204080")),
+        Mutation::Append { parent: line, child: badge },
+        Mutation::CreateText {
+            handle: label,
+            parent: badge,
+            text: BoundedText::try_from_str("M", MAX_TEXT_BYTES).expect("text"),
+        },
+        style(label, "fontFamily", text("mono")),
+        Mutation::Append { parent: badge, child: label },
+    ];
+    mutations.extend(extra);
+    amend(&mut engine, mutations);
+    engine
+}
+
+#[test]
+fn a_one_row_box_beside_a_two_row_one_is_in_its_middle() {
+    let mut engine = beside(vec![]);
+    let layout = engine.layout(viewport()).expect("layout");
+    let shift = |id| layout.placements.iter().find(|p| p.id == id).expect("placement").row_shift;
+    assert_eq!((shift(3), shift(5), shift(6)), (0, 0, 32));
+    // The box is at 8..24 of the line's 0..32, in a picture of the two rows it touches, and so
+    // is its word; the button has whole free rows and stays cells.
+    assert_eq!(surfaces(&kitty_frame(&mut engine)), vec![(112, 0, 40, 32), (112, 0, 8, 32)]);
+    // Cells keep the upper row.
+    let mut engine = beside(vec![]);
+    engine.layout(viewport()).expect("layout");
+    let cells = engine.commit_frame(COLUMNS).expect("cell frame");
+    assert_eq!(cells.screen().text_at(0, 14), Some("M"));
+}
+
+#[test]
+fn an_input_beside_a_two_row_box_stays_on_its_caret_row() {
+    // Controlled inputs carry `value`, uncontrolled ones only the focus marker.
+    for (name, value) in [("value", text("M")), ("inputFocused", PropertyValue::Bool(false))] {
+        let mut engine = beside(vec![Mutation::SetProperty {
+            handle: handle(4),
+            name: BoundedText::try_from_str(name, MAX_TEXT_BYTES).expect("name"),
+            value,
+        }]);
+        assert_eq!(surfaces(&kitty_frame(&mut engine)), vec![], "{name}");
+    }
+}

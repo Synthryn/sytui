@@ -629,6 +629,7 @@ fn placement_batch_resolves_at_the_layout_limit_without_rescans() {
             text_lead: None,
             paint_lift: 0,
             column_shift: 0,
+            row_shift: 0,
             z_index: 0,
             source_order: index,
         })

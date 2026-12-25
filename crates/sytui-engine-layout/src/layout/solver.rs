@@ -136,6 +136,8 @@ pub(crate) struct SolvedBox {
     pub(crate) height: i64,
     /// Rows the cell grid put the box below (positive) or above its exact offset in its parent.
     pub(crate) row_error: f32,
+    /// Whether `row_error` is the half row a centred box is left with.
+    pub(crate) half_row: bool,
     /// How many columns right of its exact place rounding put the box; zero unless that is the
     /// half column a centred box is left with.
     pub(crate) column_error: f32,

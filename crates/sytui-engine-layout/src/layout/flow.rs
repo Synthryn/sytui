@@ -29,6 +29,9 @@ struct ChildPlans {
     row_error: RowError,
     /// The `column_shift` of each text child that has one, by ascending child index.
     column_shifts: Vec<(usize, i32)>,
+    /// The `row_shift` of each in-flow child centred on a half row, by ascending child index.
+    /// It counts only where `row_error` is mixed: children that moved alike move their parent.
+    row_shifts: Vec<(usize, i32)>,
 }
 
 #[derive(Clone, Copy)]
@@ -68,6 +71,11 @@ struct StackedChildren {
     origin_now_whole: bool,
 }
 
+/// The shift listed for the child at `index`, or none.
+fn shift_of(shifts: &[(usize, i32)], index: usize) -> i32 {
+    shifts.binary_search_by_key(&index, |shift| shift.0).map_or(0, |found| shifts[found].1)
+}
+
 impl ChildPlans {
     fn plan(
         &mut self,
@@ -89,6 +97,9 @@ impl ChildPlans {
             && solved.height > 0
         {
             self.row_error.note(solved.row_error);
+            if solved.half_row {
+                self.row_shifts.push((index, if solved.row_error > 0.0 { -32 } else { 32 }));
+            }
         }
         if child.text.is_some() && solved.column_error != 0.0 {
             self.column_shifts.push((index, if solved.column_error > 0.0 { -32 } else { 32 }));
@@ -123,8 +134,11 @@ impl SolveContext<'_, '_> {
         if node.children.is_empty() {
             return Ok((ScrollGeometry::new(content.width, content.height, node.scroll, axes)?, 0));
         }
-        let ChildPlans { boxes: plans, bounds, stacked, row_error, column_shifts } =
+        let ChildPlans { boxes: plans, bounds, stacked, row_error, column_shifts, mut row_shifts } =
             self.plan_children(node, node_box, content)?;
+        if !matches!(row_error, RowError::Mixed) {
+            row_shifts.clear();
+        }
         let scroll_geometry = self.scroll_geometry(node, &plans, content, bounds)?;
         let shift_x = scroll_geometry.leading_x + i64::from(scroll_geometry.offset.columns);
         let shift_y = scroll_geometry.leading_y + i64::from(scroll_geometry.offset.rows);
@@ -206,9 +220,8 @@ impl SolveContext<'_, '_> {
             )?;
             // A reused subtree has the shift its old place had.
             if let Some(placement) = self.placements.get_mut(at) {
-                placement.column_shift = column_shifts
-                    .binary_search_by_key(&index, |shift| shift.0)
-                    .map_or(0, |found| column_shifts[found].1);
+                placement.column_shift = shift_of(&column_shifts, index);
+                placement.row_shift = shift_of(&row_shifts, index);
             }
             index += 1;
         }
@@ -232,6 +245,7 @@ impl SolveContext<'_, '_> {
             stacked: None,
             row_error: RowError::None,
             column_shifts: Vec::new(),
+            row_shifts: Vec::new(),
         };
         let origin = self.tree.origin(node.id)?;
         if let Some(view) =
