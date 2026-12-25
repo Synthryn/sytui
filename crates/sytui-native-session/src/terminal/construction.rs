@@ -238,7 +238,7 @@ impl NativeTerminal {
             split_footer_repaint: false,
             split_footer_background: Vec::new(),
             graphics_reupload_generation: 0,
-            graphics_loss: Default::default(),
+            graphics_loss: super::loss::GraphicsLoss::default(),
             pending_frame: std::cell::Cell::new(PendingFrame::Unclaimed),
             pending_hid_fallbacks: std::cell::Cell::new(false),
             graphics_evidence_closed: false,
@@ -250,6 +250,8 @@ impl NativeTerminal {
             fail_mouse_mode_release_once: false,
             #[cfg(test)]
             test_probe_session: false,
+            #[cfg(test)]
+            test_window_report: None,
             #[cfg(test)]
             test_input_waiting: false,
         }

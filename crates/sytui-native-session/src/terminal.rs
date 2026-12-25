@@ -4,6 +4,7 @@
 //! mode, alternate screen or capability probing.
 
 mod backend;
+mod carry;
 mod commit;
 mod construction;
 mod cursor;
@@ -347,6 +348,9 @@ pub(super) struct NativeTerminal {
     /// Lets the injected route run the startup probe chain.
     #[cfg(test)]
     test_probe_session: bool,
+    /// Stands in for the size report of an injected terminal.
+    #[cfg(test)]
+    test_window_report: Option<carry::WindowReport>,
     /// Stands in for bytes waiting on the terminal of an injected route.
     #[cfg(test)]
     test_input_waiting: bool,

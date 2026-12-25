@@ -74,7 +74,10 @@ impl NativeTerminal {
             return;
         }
         self.graphics_loss.retries += 1;
-        tracing::info!(event = "sytui.terminal.graphics-retry", attempt = self.graphics_loss.retries);
+        tracing::info!(
+            event = "sytui.terminal.graphics-retry",
+            attempt = self.graphics_loss.retries
+        );
         // A terminal that was silent answers none of the earlier requests; counting on them
         // would hold back its size reports.
         self.unanswered_da1_probes.clear();

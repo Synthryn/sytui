@@ -501,6 +501,9 @@ impl NativeTerminal {
             None
         };
         let da1_for = da1_for.or(kitty_da1_for);
+        let resized = matches!(record.event, sytui_terminal::InputEvent::Resize(_));
+        // A resize record moves the generation as it is polled, so the proof is read before.
+        let proven = if resized { self.proven_kitty() } else { None };
         let events = match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => {
                 session.poll_async_probes([record.clone()], at_ms)
@@ -520,8 +523,12 @@ impl NativeTerminal {
         if let Some(token) = da1_for {
             self.settle_probe_before_da1(token);
         }
-        if matches!(record.event, sytui_terminal::InputEvent::Resize(_)) {
-            self.restart_graphics_probes()?;
+        if resized {
+            if proven.is_some_and(|proven| self.carry_kitty_proof(proven)) {
+                self.ask_open_questions_after_resize()?;
+            } else {
+                self.restart_graphics_probes()?;
+            }
         } else {
             self.update_trusted_graphics();
             self.start_next_graphics_probe()?;
@@ -640,7 +647,9 @@ impl NativeTerminal {
     }
 
     pub(crate) fn update_trusted_graphics(&mut self) {
-        self.trusted_graphics = self.resolve_trusted_graphics();
+        if !self.trusts_carried_proof() {
+            self.trusted_graphics = self.resolve_trusted_graphics();
+        }
         // Losing graphics evidence only invalidates positioned output that graphics proved;
         // a cursor challenge proves absolute addressing independently, and this runs on every
         // input record, so clearing it here repainted the whole screen after every keystroke.

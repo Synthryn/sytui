@@ -251,6 +251,8 @@ impl NativeTerminal {
         if columns == 0 || rows == 0 {
             return Err(BindingError::invalid_input("native terminal dimensions must be non-zero"));
         }
+        // The session's generation moves with the size, so the proof is read before it does.
+        let proven = self.proven_kitty();
         let result = match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => session.resize().map_err(|error| {
                 BindingError::invalid_state(format!(
@@ -276,12 +278,19 @@ impl NativeTerminal {
             if self.test_graphics {
                 self.refresh_trusted_graphics_for_worker()?;
             }
-            if (self.geometry_probe.is_some()
+            let asked = if proven.is_some_and(|proven| self.carry_kitty_proof(proven)) {
+                self.ask_open_questions_after_resize()
+            } else if (proven.is_some() && self.trusted_graphics.is_none())
+                || self.geometry_probe.is_some()
                 || self.cursor_probe.is_some()
                 || self.kitty_probe.is_some()
-                || self.kitty_static_probe.is_some())
-                && let Err(error) = self.restart_graphics_probes()
+                || self.kitty_static_probe.is_some()
             {
+                self.restart_graphics_probes()
+            } else {
+                Ok(())
+            };
+            if let Err(error) = asked {
                 self.disable_graphics_probes_after(&error);
             }
         }
