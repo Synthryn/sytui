@@ -106,6 +106,22 @@ describe("Link", () => {
     expect(seen.at(-1)).toBe("true/false");
   });
 
+  it("paints hover and press apart from rest", async () => {
+    const view = await mount(h("view", { className: "flex-col" }, h(Link, null, "Docs")), {
+      columns: 20,
+      rows: 3,
+      painted: true,
+    });
+    const fill = () => view.cellAt(0, 0).background;
+    const rest = fill();
+    await view.user.pointer({ column: 0, row: 0, action: "move" });
+    const hovered = fill();
+    expect(hovered).not.toEqual(rest);
+    await view.user.pointer({ column: 0, row: 0, action: "down" });
+    expect(fill()).not.toEqual(hovered);
+    await view.user.pointer({ column: 0, row: 0, action: "up" });
+  });
+
   it("aria-current marks it current for className", async () => {
     const seen: boolean[] = [];
     await mount(

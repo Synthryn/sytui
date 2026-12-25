@@ -26,7 +26,9 @@ describe("Slider thumb paint", () => {
     const bar = () => view.cellAt(thumb.row, thumb.column - 1).background;
     const thumbFg = () => view.cellAt(thumb.row, thumb.column).foreground;
     expect(thumbFg()).not.toEqual(bar());
+    const rest = thumbFg();
     await view.user.pointer({ column: thumb.column, row: thumb.row, action: "move" });
+    expect(thumbFg(), "hovered").not.toEqual(rest);
     expect(thumbFg(), "hovered").not.toEqual(bar());
     await view.user.pointer({ column: thumb.column, row: thumb.row, action: "down" });
     expect(thumbFg(), "dragging").not.toEqual(bar());

@@ -66,7 +66,7 @@ const SLIDER_TRACK_CLASS_NAME = "w-full h-[16px] bg-muted";
 /** `border` keeps the unfilled part visible on a card in both themes. */
 const SLIDER_VERTICAL_TRACK_CLASS_NAME = "w-[16px] h-[128px] bg-border";
 const SLIDER_THUMB_CLASS_NAME =
-  "text-foreground data-[dragging]:text-ring data-[focus-visible]:text-ring data-[disabled]:text-muted-foreground";
+  "text-foreground data-[hovered]:text-ring data-[dragging]:text-ring data-[focus-visible]:text-ring data-[disabled]:text-muted-foreground";
 const SLIDER_OUTPUT_CLASS_NAME = "text-foreground";
 
 /**

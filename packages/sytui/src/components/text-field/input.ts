@@ -6,7 +6,7 @@ import { useFocusable } from "../shared/focus.ts";
 import { FieldGroupContext, fieldBox, type FieldSize } from "../shared/field-surface.ts";
 import { useControl } from "../shared/control.ts";
 import { useMergedRefs } from "../shared/utils.ts";
-import { useHover } from "../shared/hover.ts";
+import { useHover, type HoverResult } from "../shared/hover.ts";
 import {
   useRenderProps,
   toIntrinsicProps,
@@ -107,6 +107,8 @@ interface InputElementOptions {
   defaultClassName: string;
   /** The box fills with the ring colour while focused. */
   focusFills?: boolean;
+  /** A box drawn around the text takes the pointer, so that hovering its padding counts. */
+  boxed?: boolean;
 }
 
 export function useInputElement(
@@ -122,7 +124,12 @@ function useInputParts(
   props: InputProps,
   ref: Ref<DirectHandle> | undefined,
   options: InputElementOptions,
-): { element: ReactElement; values: InputRenderProps } {
+): {
+  element: ReactElement;
+  values: InputRenderProps;
+  /** For the box around a `boxed` text. */
+  hoverProps: HoverResult["hoverProps"];
+} {
   const [value, setValue] = useControlledState(
     props.value,
     props.defaultValue ?? "",
@@ -178,7 +185,7 @@ function useInputParts(
       {
         ...props,
         ...resolved,
-        ...hoverProps,
+        ...(options.boxed ? {} : hoverProps),
         ...focusableProps,
         // Always controlled: the host applies an uncontrolled edit only where the app wires it. A
         // read-only input never reports an edit, so the host puts an attempt back.
@@ -198,7 +205,7 @@ function useInputParts(
       INPUT_EXTRA,
     ),
   );
-  return { element, values };
+  return { element, values, hoverProps };
 }
 
 /** `focus` moves the focus to the element `target` is attached to. */
@@ -219,6 +226,7 @@ export function Input(props: InputProps): ReactElement {
     multiline: false,
     defaultClassName: BARE_INPUT,
     focusFills: control.drawing === "cells" && control.size === "small",
+    boxed: !grouped,
   });
   const box = useRenderProps<InputRenderProps>({
     className,
@@ -235,6 +243,7 @@ export function Input(props: InputProps): ReactElement {
       ...box,
       id: anchor?.id,
       ref: anchor?.attach,
+      ...text.hoverProps,
       // An author's `valid:`, `invalid:`, `required:` and `optional:` classes are on the box.
       "aria-invalid": text.values.isInvalid,
       "aria-required": text.values.isRequired,

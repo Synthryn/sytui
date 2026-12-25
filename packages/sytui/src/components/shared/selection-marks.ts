@@ -43,7 +43,7 @@ function surface(state: MarkState, drawing: Drawing, rest: string): string {
   if (state.isFocusVisible !== true) return fill(state, rest);
   return drawing === "cells"
     ? "bg-ring text-ring-foreground"
-    : `${fill(state, rest)} ring-2 ring-ring`;
+    : `${fill(state, rest)} ring-4 ring-ring`;
 }
 
 const box = (
@@ -62,7 +62,8 @@ const box = (
       "aria-hidden": true,
       className: `flex shrink-0 flex-row justify-center ${drawing === "pixels" ? "w-[2ch] items-center" : "w-[3ch]"} ${radius} ${surface(state, drawing, rest)}`,
     },
-    children,
+    // A box without content is zero rows tall on pixels and paints nothing.
+    children ?? createElement("span", null, " "),
   );
 };
 
@@ -98,26 +99,14 @@ export function taskMark(isSelected: boolean): ReactElement {
   );
 }
 
-/** The colour of a radio's dot on pixels: the colour its glyph would have. */
-function dot({ isDisabled, isReadOnly, isInvalid }: MarkState): string {
-  if (isDisabled) return "bg-muted-foreground";
-  if (isReadOnly === true) return "bg-secondary-foreground";
-  return isInvalid ? "bg-destructive-foreground" : "bg-primary-foreground";
-}
-
 export function radioMark(state: MarkState, drawing: Drawing): ReactElement {
   if (drawing === "cells") {
     const mark = state.isSelected ? "●" : " ";
     return box(drawing, "rounded-full", state, createElement("span", null, `(${mark})`));
   }
-  return box(
-    drawing,
-    "rounded-full",
-    state,
-    state.isSelected
-      ? createElement("div", { className: `w-[6px] h-[6px] rounded-full ${dot(state)}` })
-      : null,
-  );
+  // A glyph, not a sized box: sizes snap to whole cells, so a box cannot sit between two of them.
+  const dot = state.isSelected ? createElement("span", { className: "text-xs" }, "●") : null;
+  return box(drawing, "rounded-full", state, dot);
 }
 
 function thumbColor(state: MarkState, drawing: Drawing): string {

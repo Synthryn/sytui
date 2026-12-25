@@ -26,4 +26,20 @@ describe("selection marks", () => {
     expect(drawn(checkboxMark(off, false, "cells"))).toContain("[ ]");
     expect(drawn(radioMark(off, "cells"))).toContain("( )");
   });
+
+  it("gives every pixel mark content, so that an off or dotted mark has a height and a centre", () => {
+    for (const isSelected of [false, true]) {
+      const state = { isSelected, isDisabled: false, isInvalid: false };
+      expect(drawn(radioMark(state, "pixels"))).toContain(isSelected ? "●" : '" "');
+    }
+    const off = { isSelected: false, isDisabled: false, isInvalid: false };
+    expect(drawn(checkboxMark(off, false, "pixels"))).toContain('" "');
+  });
+
+  it("rings a focused pixel mark wide enough to be seen around a 16 px box", () => {
+    const state = { isSelected: false, isDisabled: false, isInvalid: false, isFocusVisible: true };
+    for (const mark of [checkboxMark(state, false, "pixels"), radioMark(state, "pixels")]) {
+      expect(classOf(mark)).toContain("ring-4");
+    }
+  });
 });

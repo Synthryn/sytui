@@ -50,6 +50,16 @@ describe("Input", () => {
     expect(log.at(-1)).toBe(false);
   });
 
+  it("counts the padding of its box as hovered", async () => {
+    const log: boolean[] = [];
+    const view = await mount(
+      h(Input, { "aria-label": "Boxed", onHoverChange: (hovered) => log.push(hovered) }),
+      { columns: 20, rows: 5, painted: true },
+    );
+    await view.user.pointer({ column: 0, row: 0, action: "move" });
+    expect(log).toEqual([true]);
+  });
+
   it("is not hovered, focusable or editable while disabled", async () => {
     const log: boolean[] = [];
     const view = await mount(
