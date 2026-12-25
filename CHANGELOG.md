@@ -10,6 +10,8 @@ All notable changes to SyTUI are documented here. The format follows
 
 - `ErrorBoundary` component, and the `run` options `onError`, `strictHandlers` and
   `advanced.interrupts.failures`.
+- `cn` and `variants`: join classes so that a later one replaces an earlier one that sets the same
+  thing.
 
 ### Changed
 
@@ -24,6 +26,8 @@ All notable changes to SyTUI are documented here. The format follows
 - `process.exit()`, or an app that ends at once, leaves the terminal usable: modes are reset and
   start-up replies no longer appear at the prompt.
 - With mouse capture off, the wheel scrolls on the alternate screen.
+- A session that falls back to cells now tells the app: the renderer reads `cell`, and the images
+  capability reads `unsupported` once the proof has settled.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 

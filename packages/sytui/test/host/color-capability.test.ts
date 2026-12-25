@@ -121,6 +121,7 @@ const physicalObservation = {
   resizeGeneration: "0",
   graphicsReuploadGeneration: "0",
   renderBackend: "cell",
+  graphicsProof: "open",
   graphicsLossReason: null,
 } as const;
 const callerForgedSshObservation = {
@@ -515,6 +516,7 @@ describe("effective color capability", () => {
           resizeGeneration: "0",
           graphicsReuploadGeneration: "0",
           renderBackend: "cell",
+          graphicsProof: "open",
           graphicsLossReason: null,
         },
       },

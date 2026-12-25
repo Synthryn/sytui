@@ -22,7 +22,7 @@ pub(crate) fn execute_input(
     runtime: &mut WorkerRuntime,
     mut pending: PendingInput,
 ) {
-    let rendered_kitty = runtime.terminal.renders_kitty_graphics();
+    let route = runtime.terminal.drawn_route();
     let reuploads = runtime.terminal.graphics_reupload_generation();
     if let Err(error) =
         runtime.terminal.observe_probe_record_arrived(&pending.record, pending.arrived_at_ms)
@@ -31,7 +31,7 @@ pub(crate) fn execute_input(
     }
     let settled = runtime.terminal.settle_pending_frame();
     if settled
-        || runtime.terminal.renders_kitty_graphics() != rendered_kitty
+        || runtime.terminal.drawn_route() != route
         || runtime.terminal.graphics_reupload_generation() != reuploads
     {
         publish_terminal_observation(state, runtime);

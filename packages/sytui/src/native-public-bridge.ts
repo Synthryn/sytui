@@ -39,7 +39,7 @@ import type { createNativeVectorGraphicsEvidenceSource } from "./capabilities.ts
 import type { PublicNativePointerAdmission } from "./public-interaction.ts";
 import { omitUndefinedFor } from "./runtime/optional.ts";
 import { colorProofHolds, dropColorProof, recordColorProof } from "./native-color-proof.ts";
-import { createBackendWatch } from "./native-backend-watch.ts";
+import { createBackendWatch, createCellSettleWatch } from "./native-backend-watch.ts";
 
 type NativeVectorGraphicsEvidenceSource = ReturnType<
   typeof createNativeVectorGraphicsEvidenceSource
@@ -64,6 +64,7 @@ export const CONSERVATIVE_NATIVE_OBSERVATION: NativeTerminalObservation = Object
   graphicsReuploadGeneration: "0",
   renderBackend: "cell",
   graphicsLossReason: null,
+  graphicsProof: "open",
 });
 
 export interface PublicNativeSessionConfiguration {
@@ -267,6 +268,7 @@ function nativeObservation(session: NativeSessionHandle): NativeTerminalObservat
       graphicsReuploadGeneration: "0",
       renderBackend: "cell",
       graphicsLossReason: null,
+      graphicsProof: "open",
     });
   }
   const value = observation.call(session);
@@ -715,11 +717,10 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
   // probe reply is read, so the proof that follows (a backend or generation change) repaints it.
   let renderedBackend: NativeRenderBackend = "cell";
   let renderedReuploads = "0";
-  let pendingFrameChecked = false;
-  const backendWatch = createBackendWatch(
-    () => repaintForRenderBackend(),
-    () => bridge.disposed || renderedBackend === "kitty",
-  );
+  const noteCells = createCellSettleWatch(() => options.nativeVectorGraphicsEvidence.refresh());
+  let firstFrameChecked = false;
+  const settled = (): boolean => bridge.disposed || renderedBackend === "kitty";
+  const backendWatch = createBackendWatch(() => repaintForRenderBackend(), settled);
   const bridge = createPublicNativeBridge({
     source: options.source,
     dimensions: options.dimensions,
@@ -735,8 +736,8 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
     textSelection: options.textSelection,
     onAcceptedAppliedCommit: (commit) => {
       // A terminal that never answers sends no read; its pending first frame still settles.
-      if (commit !== null && !pendingFrameChecked) {
-        pendingFrameChecked = true;
+      if (commit !== null && !firstFrameChecked) {
+        firstFrameChecked = true;
         backendWatch.afterFirstFrame();
       }
       options.nativeVectorGraphicsEvidence.refresh();
@@ -755,6 +756,7 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
     if (observed === null) return;
     const { renderBackend: backend, graphicsReuploadGeneration: reuploads } = observed;
     reportLostPixelsInDevelopment(observed.graphicsLossReason);
+    noteCells(observed.graphicsProof === "cells");
     if (backend === renderedBackend && reuploads === renderedReuploads) return;
     renderedBackend = backend;
     renderedReuploads = reuploads;

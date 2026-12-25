@@ -73,6 +73,8 @@ export interface NativeTerminalObservation {
   readonly renderBackend: NativeRenderBackend;
   /** Why pixels stopped being drawn; `null` while they are, and before they ever were. */
   readonly graphicsLossReason: string | null;
+  /** `cells` once the terminal settled on cells: no proof of pixels is running or to be retried. */
+  readonly graphicsProof: "open" | "cells";
 }
 
 /** `kitty` paints rich surfaces as graphics; `cell` lowers them to terminal cells. */

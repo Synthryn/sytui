@@ -97,13 +97,17 @@ type HostRouteWitness = Readonly<{
 }>;
 type NativeGraphicsEvidenceSession = Pick<
   NativeSessionHandle,
-  "bindHostRouteWitness" | "nativeVectorGraphicsEvidence"
+  "bindHostRouteWitness" | "nativeVectorGraphicsEvidence" | "terminalObservation"
 >;
-/** Image support comes only from the native output owner's current proof for the ledger's route. */
+type ImageState = "observed" | "unsupported" | "unknown";
+/**
+ * Image support comes only from the native output owner's current proof for the ledger's route:
+ * `unknown` while a proof runs, except that a route settled on cells stays `unsupported` until proven.
+ */
 export function createNativeVectorGraphicsEvidenceSource(ledger: CapabilityLedgerLike): {
   readonly bindSession: (session: NativeGraphicsEvidenceSession | null) => void;
   readonly syncRoute: () => boolean;
-  /** Notify subscribers when the native output owner's image proof changed since the last read. */
+  /** Notify subscribers when the image state changed since the last call. */
   readonly refresh: () => void;
   /** Call `listener` when the bound session changes, which changes the image proof. */
   readonly subscribe: (listener: () => void) => () => void;
@@ -114,6 +118,7 @@ export function createNativeVectorGraphicsEvidenceSource(ledger: CapabilityLedge
 } {
   let session: NativeGraphicsEvidenceSession | null = null;
   let boundWitness: HostRouteWitness | null = null;
+  let onCells: HostRouteWitness | null = null;
   const listeners = new Set<() => void>();
 
   const currentWitness = (): HostRouteWitness => {
@@ -151,16 +156,13 @@ export function createNativeVectorGraphicsEvidenceSource(ledger: CapabilityLedge
   const currentRecord = (snapshot: CapabilityLedgerSnapshotLike, allowed: boolean) => {
     const witness = hostRouteWitness(snapshot);
     const current = currentWitness();
-    if (!matchesWitness(witness, current)) return imageCapabilityRecord(witness, false);
-    if (!allowed) return imageCapabilityRecord(witness, false);
+    const unknown = (): SytuiCapabilityRecord => imageCapabilityRecord(witness, "unknown");
+    if (!matchesWitness(witness, current) || !allowed) return unknown();
     const currentSession = session;
-    if (currentSession === null) return imageCapabilityRecord(witness, false);
-    if (!syncRoute()) {
-      return imageCapabilityRecord(witness, false);
-    }
+    if (currentSession === null || !syncRoute()) return unknown();
     try {
       const readEvidence = currentSession.nativeVectorGraphicsEvidence;
-      if (typeof readEvidence !== "function") return imageCapabilityRecord(witness, false);
+      if (typeof readEvidence !== "function") return unknown();
       const evidence = readEvidence.call(currentSession);
       const supported =
         evidence !== null &&
@@ -173,18 +175,25 @@ export function createNativeVectorGraphicsEvidenceSource(ledger: CapabilityLedge
         evidence.route === witness.route &&
         evidence.routeGeneration === witness.routeGeneration &&
         evidence.epoch === witness.epoch;
-      return imageCapabilityRecord(witness, supported);
+      if (supported) {
+        onCells = null;
+        return imageCapabilityRecord(witness, "observed");
+      }
+      const proof = currentSession.terminalObservation?.call(currentSession)?.graphicsProof;
+      if (proof === "cells") onCells = witness;
+      else if (proof !== "open" || !matchesWitness(onCells, witness)) return unknown();
+      return imageCapabilityRecord(witness, "unsupported");
     } catch {
       // Unreadable evidence cannot prove image support; fail closed.
-      return imageCapabilityRecord(witness, false);
+      return unknown();
     }
   };
 
-  let lastProven = false;
+  let lastState: SytuiCapabilityRecord["state"] = "unknown";
   const refresh = (): void => {
-    const proven = currentRecord(ledger.snapshot, true).state === "observed";
-    if (proven === lastProven) return;
-    lastProven = proven;
+    const { state } = currentRecord(ledger.snapshot, true);
+    if (state === lastState) return;
+    lastState = state;
     for (const listener of listeners) listener();
   };
 
@@ -193,7 +202,8 @@ export function createNativeVectorGraphicsEvidenceSource(ledger: CapabilityLedge
     bindSession: (next: NativeGraphicsEvidenceSession | null): void => {
       session = next;
       boundWitness = null;
-      lastProven = false;
+      onCells = null;
+      lastState = "unknown";
       if (session !== null) syncRoute();
       for (const listener of listeners) listener();
     },
@@ -216,17 +226,18 @@ function hostRouteWitness(snapshot: CapabilityLedgerSnapshotLike): HostRouteWitn
 
 function imageCapabilityRecord(
   witness: HostRouteWitness,
-  supported: boolean,
+  state: ImageState,
 ): SytuiCapabilityRecord {
+  const supported = state === "observed";
   return Object.freeze({
     feature: "images",
-    state: supported ? "observed" : "unknown",
+    state,
     route: witness.route,
     routeGeneration: witness.routeGeneration,
     epoch: witness.epoch,
     source: "probe",
     observedAt: "0",
-    recognition: supported ? "confirmed" : "unknown",
+    recognition: state === "unknown" ? "unknown" : "confirmed",
     modeState: supported ? "enabled" : "unknown",
     immediatePeer: null,
     presentationObservation: supported,
@@ -264,7 +275,7 @@ const projectRecord = (record: CapabilityLedgerRecordLike): SytuiCapabilityRecor
 export function createCapabilityInspection(
   ledger: CapabilityLedgerLike,
   imageRecord: (snapshot: CapabilityLedgerSnapshotLike) => SytuiCapabilityRecord = (snapshot) =>
-    imageCapabilityRecord(hostRouteWitness(snapshot), false),
+    imageCapabilityRecord(hostRouteWitness(snapshot), "unknown"),
   subscribeImages: (listener: () => void) => () => void = () => () => undefined,
 ): SytuiCapabilityInspection {
   const readSnapshot = (): SytuiCapabilitySnapshot => {

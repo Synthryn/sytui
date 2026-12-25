@@ -338,6 +338,7 @@ impl NativeTerminal {
             resize_generation: self.resize_generation.to_string(),
             graphics_reupload_generation: self.graphics_reupload_generation.to_string(),
             graphics_loss_reason: self.graphics_loss_field(),
+            graphics_proof: if self.settled_on_cells() { "cells" } else { "open" }.to_owned(),
             render_backend: String::from(if self.renders_kitty_graphics() {
                 "kitty"
             } else {

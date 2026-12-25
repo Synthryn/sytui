@@ -6,6 +6,7 @@ import {
   type PublicNativePointerAdmission,
 } from "../src/public-interaction.ts";
 import { type SytuiAdvancedAppOptions } from "../src/index.ts";
+import { detectEnvironment } from "../src/terminal-services/environment.ts";
 import { FramedFakeNativeSession } from "./native-facade-fake-session.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.ts";
 import { createSourceApp } from "../src/host-app.ts";
@@ -350,6 +351,48 @@ describe("public image capability", () => {
     expect(native.mouseLeaseOperations()).toEqual(["acquire", "release"]);
   });
 
+  it("follows a fallback to cells once it has settled, and the recovery", async () => {
+    const native = nativeVectorGraphicsSession();
+    const app = createSourceApp({
+      ...nativeAppOptions(new TestInput(), new TestOutput(), { nativeSession: native.session }),
+    });
+    cleanups.push(async () => {
+      try {
+        await app.close();
+      } finally {
+        native.session.dispose();
+      }
+    });
+    const renderer = (): string =>
+      detectEnvironment({ environment: { TERM: "xterm-kitty" }, capabilities: app.capabilities })
+        .graphics.renderer.value;
+    await app.start();
+    expect(renderer()).toBe("kitty");
+    const states: string[] = [];
+    app.capabilities.subscribe(() => states.push(app.capabilities.get("images").state));
+    const witness = requireWitness(native.witness());
+
+    // A drop the engine is still asking about keeps the last answer.
+    native.setProof(null);
+    await app.invalidate();
+    expect(renderer()).toBe("kitty");
+
+    native.setUnavailable(true);
+    await app.invalidate();
+    await app.invalidate();
+    expect(renderer()).toBe("cell");
+
+    // A new proof is running: cells stay until it answers.
+    native.setUnavailable(false);
+    await app.invalidate();
+    expect(renderer()).toBe("cell");
+
+    native.setProof(nativeGraphicsProof(witness));
+    await app.invalidate();
+    expect(renderer()).toBe("kitty");
+    expect(states).toEqual(["unknown", "unsupported", "observed"]);
+  });
+
   it("fails closed for missing proof, SSH, and NO_COLOR", async () => {
     const unknown = new FramedFakeNativeSession();
     registerLoadedNativeSession(unknown);
@@ -418,11 +461,13 @@ function nativeVectorGraphicsSession(withMouseLease = false): Readonly<{
   readonly witness: () => NativeVectorGraphicsWitness | null;
   readonly setProof: (proof: unknown) => void;
   readonly invalidateOnResize: () => void;
+  readonly setUnavailable: (unavailable: boolean) => void;
   readonly mouseLeaseOperations: () => readonly ("acquire" | "release")[];
 }> {
   const session = new FramedFakeNativeSession();
   let witness: NativeVectorGraphicsWitness | null = null;
   let proof: unknown = null;
+  let unavailable = false;
   let invalidateOnResize = false;
   let resizeGeneration = 0;
   const mouseLeases: ("acquire" | "release")[] = [];
@@ -444,6 +489,7 @@ function nativeVectorGraphicsSession(withMouseLease = false): Readonly<{
         nativeSessionGeneration: "1",
         nativeRouteGeneration: witness === null ? "direct" : "native-graphics-1",
         resizeGeneration: String(resizeGeneration),
+        graphicsProof: unavailable ? "cells" : "open",
       }),
     },
     bindHostRouteWitness: {
@@ -485,6 +531,9 @@ function nativeVectorGraphicsSession(withMouseLease = false): Readonly<{
     },
     invalidateOnResize: (): void => {
       invalidateOnResize = true;
+    },
+    setUnavailable: (next: boolean): void => {
+      unavailable = next;
     },
     mouseLeaseOperations: () => Object.freeze([...mouseLeases]),
   });
