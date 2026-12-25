@@ -72,11 +72,16 @@ fn wraps(policy: &LayoutTextPolicy) -> bool {
         && !matches!(policy.white_space, LayoutWhiteSpace::NoWrap | LayoutWhiteSpace::Pre)
 }
 
+/// The characters CSS collapses. A no-break or ideographic space is part of its word.
+const fn collapsible(character: char) -> bool {
+    matches!(character, ' ' | '\t' | '\n' | '\r' | '\u{c}')
+}
+
 fn collapse_spaces(line: &str) -> String {
     let mut out = String::with_capacity(line.len());
     let mut previous_space = false;
     for character in line.chars() {
-        if character.is_whitespace() {
+        if collapsible(character) {
             if !previous_space {
                 out.push(' ');
             }
@@ -97,7 +102,12 @@ fn logical_lines(text: &str, policy: &LayoutTextPolicy) -> Vec<String> {
         LayoutWhiteSpace::PreLine => text.split('\n').map(collapse_spaces).collect(),
         LayoutWhiteSpace::Normal | LayoutWhiteSpace::NoWrap => {
             let collapsed = collapse_spaces(&text.replace('\n', " "));
-            vec![if policy.keep_edge_spaces { collapsed } else { collapsed.trim().to_owned() }]
+            let trimmed = if policy.keep_edge_spaces {
+                collapsed
+            } else {
+                collapsed.trim_matches(' ').to_owned()
+            };
+            vec![trimmed]
         }
     }
 }
@@ -210,7 +220,7 @@ fn breaks_inside_words(policy: &LayoutTextPolicy) -> bool {
 }
 
 fn longest_word(text: &str, measure: Option<&TextMeasure>) -> usize {
-    text.split_whitespace().map(|word| width(word, measure)).max().unwrap_or(0)
+    text.split(collapsible).map(|word| width(word, measure)).max().unwrap_or(0)
 }
 
 /// `text` after `text-transform`; borrowed when the policy leaves it unchanged.
@@ -370,6 +380,18 @@ mod tests {
 
     const TEXT: &str =
         "Folder of user themes, one .json file per theme; empty means <home>/themes.";
+
+    #[test]
+    fn a_no_break_space_holds_its_words_together_in_collapsed_text() {
+        let normal =
+            LayoutTextPolicy { white_space: LayoutWhiteSpace::Normal, ..Default::default() };
+        for columns in [13, 14] {
+            let lines = flow_lines("Distance is 100\u{a0}km away", &normal, columns, None);
+            let lines: Vec<&str> = lines.iter().map(|line| line.trim_end_matches(' ')).collect();
+            assert_eq!(lines, ["Distance is", "100\u{a0}km away"], "{columns} columns");
+        }
+        assert_eq!(flow_lines(" a\t\n b\u{3000}c ", &normal, 20, None), ["a b\u{3000}c"]);
+    }
 
     #[test]
     fn every_width_keeps_every_word() {

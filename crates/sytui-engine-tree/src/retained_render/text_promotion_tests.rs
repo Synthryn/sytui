@@ -81,6 +81,11 @@ fn card_under(
     mutations.push(word(5, "fontFamily", "mono"));
     mutations.extend(extra);
     mutations.push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
+    frame_of(mutations)
+}
+
+/// Applies the mutations to a new engine and commits a frame for a terminal with pixel graphics.
+fn frame_of(mutations: Vec<Mutation>) -> CommittedFrame {
     let mut engine = Engine::new();
     engine
         .apply_batch(&MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations).expect("batch"))
@@ -238,4 +243,68 @@ fn a_plain_fill_over_a_text_picture_is_pixels_too() {
     let covered = PaintRect::new(0, 0, CARD.width, 2 * CELL.1);
     let destinations = destinations(&frame);
     assert!(destinations.contains(&covered), "{destinations:?}");
+}
+
+/// The rightmost inked column of each placement, top to bottom.
+fn ink_widths(frame: &CommittedFrame) -> Vec<u32> {
+    let graphics = frame.graphics();
+    let mut placements: Vec<_> = graphics.placements().iter().collect();
+    placements.sort_by_key(|placement| placement.destination().y);
+    placements
+        .iter()
+        .map(|placement| {
+            let surface = graphics
+                .resources()
+                .iter()
+                .find(|resource| resource.resource() == placement.resource())
+                .expect("surface");
+            let row = usize::try_from(surface.width()).expect("width") * 4;
+            surface
+                .rgba()
+                .chunks_exact(row)
+                .filter_map(|pixels| {
+                    pixels.as_chunks::<4>().0.iter().rposition(|pixel| pixel[3] > 0)
+                })
+                .max()
+                .map_or(0, |last| u32::try_from(last).expect("column") + 1)
+        })
+        .collect()
+}
+
+#[test]
+fn the_same_words_at_two_sizes_are_two_surfaces() {
+    let mut mutations = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        style(1, "width", PropertyValue::Integer(i64::from(COLUMNS))),
+        style(1, "height", PropertyValue::Integer(i64::from(ROWS))),
+        word(1, "flex-direction", "column"),
+    ];
+    for (id, px) in [(2, 14), (3, 12)] {
+        mutations.extend(line(id, 1, "Settings"));
+        mutations.push(style(id, "fontPx", PropertyValue::Integer(px)));
+    }
+    mutations.push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
+
+    let widths = ink_widths(&frame_of(mutations));
+    let [large, small] = widths[..] else { panic!("two surfaces: {widths:?}") };
+    assert!(small < large, "the 14px line is {large} px wide, the 12px line {small} px");
+}
+
+#[test]
+fn the_same_words_aligned_two_ways_are_two_surfaces() {
+    let mut mutations = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        style(1, "width", PropertyValue::Integer(i64::from(COLUMNS))),
+        style(1, "height", PropertyValue::Integer(i64::from(ROWS))),
+        word(1, "flex-direction", "column"),
+    ];
+    for (id, align) in [(2, "start"), (3, "end")] {
+        mutations.extend(line(id, 1, "Settings"));
+        mutations.push(word(id, "text-align", align));
+    }
+    mutations.push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
+
+    let widths = ink_widths(&frame_of(mutations));
+    let [start, end] = widths[..] else { panic!("two surfaces: {widths:?}") };
+    assert!(start < end, "the start line ends at {start} px, the end line at {end} px");
 }

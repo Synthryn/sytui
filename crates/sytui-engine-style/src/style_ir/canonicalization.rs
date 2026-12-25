@@ -214,7 +214,7 @@ fn write_paint(writer: &mut CanonicalWriter, value: &StylePaint) {
             writer.i32(shadow.offset_x());
             writer.i32(shadow.offset_y());
             writer.u32(shadow.blur_radius());
-            writer.u32(shadow.spread());
+            writer.u32(shadow.spread().cast_unsigned());
             writer.rich_color(shadow.color());
             writer.u8(u8::from(value.shadow_inset));
         }

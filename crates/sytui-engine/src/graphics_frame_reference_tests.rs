@@ -479,10 +479,10 @@ fn reference_scene_builds_one_plan_with_a_raster_and_a_cell_fallback() {
         raster.pixel(15, 7),
     ];
     let [corner, edge, panel, shadow, outside] = samples.map(|pixel| pixel.expect("pixel"));
-    // Only the blurred black shadow reaches the corner, the antialiased panel
-    // corner is partially covered, the panel body is opaque, and nothing is
-    // painted beyond the shadow's declared blur extent.
-    assert!(corner[..3] == [0, 0, 0] && corner[3] > 0);
+    // A 1 px blur is too small for a box pass, so the shadow is hard-edged and the corner
+    // stays clear; the antialiased panel corner is partially covered, the panel body is
+    // opaque, and nothing is painted beyond the shadow's extent.
+    assert_eq!(corner, [0, 0, 0, 0]);
     assert!(edge[3] > corner[3] && edge[3] < 255);
     assert_eq!(panel[3], 255);
     assert!(shadow[3] > 0 && shadow[3] < 255);

@@ -131,6 +131,17 @@ fn rounded_shadow_coverage_and_falloff_are_clipped_after_blur() {
 }
 
 #[test]
+fn a_blurred_shadow_edge_falls_off_as_in_a_browser() {
+    let shadow = Shadow::new(PaintRect::new(0, 0, 80, 40), PaintPoint::new(0, 0), 15, 0, WHITE);
+    let surface = render(PaintRect::new(0, 0, 80, 64), &PaintNode::Shadow(shadow), &[]);
+    // Chrome's coverage this many rows below the edge of a `0 0 15px` shadow.
+    for (below, browser) in [(0, 121_u8), (7, 39), (11, 14), (12, 10)] {
+        let alpha = pixel(&surface, 40, 40 + below)[3];
+        assert!(alpha.abs_diff(browser) <= 1, "{below} rows below: {alpha}, browser {browser}");
+    }
+}
+
+#[test]
 fn outer_ring_leaves_the_unfilled_interior_untouched() {
     let bounds = PaintRect::new(0, 0, 20, 20);
     let backdrop = PaintColor::rgb(10, 20, 30);

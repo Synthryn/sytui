@@ -23,6 +23,15 @@ pub(crate) struct RasterKey {
 }
 
 impl RasterKey {
+    /// A key over whatever `write` hashes, apart from the keys of rasterized groups.
+    pub(super) fn derived(write: impl Fn(&mut DefaultHasher)) -> Self {
+        let mut hasher = KeyHasher::new();
+        hasher.id.write(b"sytui derived raster");
+        write(&mut hasher.id);
+        write(&mut hasher.generation);
+        hasher.key()
+    }
+
     #[cfg(test)]
     pub(super) const fn from_parts(id: u64, generation: u64) -> Self {
         Self { id, generation }

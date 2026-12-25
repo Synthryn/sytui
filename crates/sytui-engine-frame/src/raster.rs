@@ -4,7 +4,7 @@
 //! alpha. Shadows rasterize a blur-radius halo before cropping, so offscreen geometry cannot
 //! introduce a false blur boundary.
 
-use sytui_engine_paint::MAX_SHADOW_BLUR_RADIUS;
+use sytui_engine_paint::{MAX_SHADOW_BLUR_RADIUS, shadow_extent};
 use tiny_skia::{
     BlendMode, Color, FillRule, LinearGradient, Mask, Paint, PathBuilder, Pixmap, PixmapPaint,
     PixmapRef, Point, Rect, Shader, SpreadMode, Transform,
@@ -328,7 +328,7 @@ impl RasterCanvas {
         if shadow.inset {
             return self.draw_inset_shadow(shadow, (x, y, width, height), clip);
         }
-        let padding = coord(shadow.blur_radius);
+        let padding = coord(shadow_extent(shadow.blur_radius));
         let shape = (
             x + padding + coord(shadow.offset.x) - spread,
             y + padding + coord(shadow.offset.y) - spread,
@@ -339,7 +339,7 @@ impl RasterCanvas {
         let radii = corner_coords(shadow.radii)
             .map(|radius| if radius == 0.0 { 0.0 } else { (radius + spread).max(0.0) });
         let Some(path) = rounded_rect_path(shape, radii) else { return Ok(()) };
-        let mut coverage = padded_shadow_mask(self.bounds, shadow.blur_radius)?;
+        let mut coverage = padded_shadow_mask(self.bounds, shadow_extent(shadow.blur_radius))?;
         coverage.fill_path(&path, FillRule::Winding, true, Transform::identity());
         let mut coverage = finish_shadow_mask(coverage, self.bounds, shadow.blur_radius)?;
         // CSS paints an outer shadow only outside the border box, so a ring on a box with no
@@ -367,8 +367,8 @@ impl RasterCanvas {
     ) -> Result<(), FramePipelineError> {
         let spread = coord(shadow.spread);
         let radii = corner_coords(shadow.radii);
-        let padding = coord(shadow.blur_radius);
-        let mut coverage = padded_shadow_mask(self.bounds, shadow.blur_radius)?;
+        let padding = coord(shadow_extent(shadow.blur_radius));
+        let mut coverage = padded_shadow_mask(self.bounds, shadow_extent(shadow.blur_radius))?;
         let hole = (
             x + padding + coord(shadow.offset.x) + spread,
             y + padding + coord(shadow.offset.y) + spread,
@@ -434,7 +434,7 @@ pub fn shadow_effect_bounds(
     bounds: PaintRect,
     offset: PaintPoint,
     blur_radius: u32,
-    spread: u32,
+    spread: i32,
 ) -> Result<PaintRect, FramePipelineError> {
     if bounds.width == 0 || bounds.height == 0 {
         return Err(raster_error("shadow bounds must be non-empty"));
@@ -444,11 +444,11 @@ pub fn shadow_effect_bounds(
             "shadow blur radius {blur_radius} exceeds maximum {MAX_SHADOW_BLUR_RADIUS}"
         )));
     }
-    let expansion = i64::from(spread) + i64::from(blur_radius);
+    let expansion = i64::from(spread) + i64::from(shadow_extent(blur_radius));
     let left = i64::from(bounds.x) + i64::from(offset.x) - expansion;
     let top = i64::from(bounds.y) + i64::from(offset.y) - expansion;
-    let width = i64::from(bounds.width) + 2 * expansion;
-    let height = i64::from(bounds.height) + 2 * expansion;
+    let width = (i64::from(bounds.width) + 2 * expansion).max(1);
+    let height = (i64::from(bounds.height) + 2 * expansion).max(1);
     let overflow = || raster_error("shadow geometry arithmetic overflowed");
     Ok(PaintRect::new(
         i32::try_from(left).map_err(|_| overflow())?,
@@ -707,26 +707,46 @@ fn radial_gradient_shader(
     }
 }
 
-/// Approximate a Gaussian blur with three box passes in each direction. Each pass widens the
-/// extent by its radius, so the total never exceeds `blur_radius`.
+/// The three box passes browsers approximate the CSS Gaussian with (SVG `feGaussianBlur`), as
+/// samples taken before and after each pixel. The Gaussian's standard deviation is half the blur
+/// radius (CSS Backgrounds 3, "Shadow Blurring").
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "bounded small numbers"
+)]
+fn blur_passes(blur_radius: u32) -> [(usize, usize); 3] {
+    let deviation = f64::from(blur_radius) / 2.0;
+    let size = (deviation * 3.0 * core::f64::consts::TAU.sqrt() / 4.0 + 0.5) as usize;
+    let half = size / 2;
+    if size >= 2 && size.is_multiple_of(2) {
+        // An even box has no centre pixel: one leans back, one forward, and a third is one wider.
+        [(half, half - 1), (half - 1, half), (half, half)]
+    } else {
+        [(half, half); 3]
+    }
+}
+
+/// Blur as a browser does, with three box passes in each direction.
 fn blur_mask(mask: &mut Mask, blur_radius: u32) {
     let width = mask.width() as usize;
     let height = mask.height() as usize;
-    let blur_radius = blur_radius as usize;
-    let (passes, radius) = if blur_radius < 3 { (blur_radius, 1) } else { (3, blur_radius / 3) };
     let mut line = vec![0_u8; width.max(height)];
     let mut scratch = vec![0_u8; width.max(height)];
-    for _ in 0..passes {
+    for (before, after) in blur_passes(blur_radius) {
+        if before + after == 0 {
+            continue;
+        }
         let data = mask.data_mut();
         for row in data.chunks_exact_mut(width) {
-            box_blur_line(row, radius, &mut scratch[..width]);
+            box_blur_line(row, before, after, &mut scratch[..width]);
         }
         for column in 0..width {
             let column_line = &mut line[..height];
             for (row, value) in column_line.iter_mut().enumerate() {
                 *value = data[row * width + column];
             }
-            box_blur_line(column_line, radius, &mut scratch[..height]);
+            box_blur_line(column_line, before, after, &mut scratch[..height]);
             for (row, value) in column_line.iter().enumerate() {
                 data[row * width + column] = *value;
             }
@@ -734,18 +754,20 @@ fn blur_mask(mask: &mut Mask, blur_radius: u32) {
     }
 }
 
-/// One centered box-filter pass treating samples outside the line as clear.
-fn box_blur_line(line: &mut [u8], radius: usize, scratch: &mut [u8]) {
+/// One box-filter pass over `before` samples, the pixel and `after` samples, treating samples
+/// outside the line as clear.
+fn box_blur_line(line: &mut [u8], before: usize, after: usize, scratch: &mut [u8]) {
     let length = line.len();
-    let window = 2 * radius + 1;
-    let mut sum: usize = line.iter().take(radius + 1).map(|value| usize::from(*value)).sum();
+    let window = before + after + 1;
+    let half = window / 2;
+    let mut sum: usize = line.iter().take(after + 1).map(|value| usize::from(*value)).sum();
     for index in 0..length {
-        scratch[index] = u8::try_from(sum / window).unwrap_or(u8::MAX);
-        if let Some(entering) = line.get(index + radius + 1) {
+        scratch[index] = u8::try_from((sum + half) / window).unwrap_or(u8::MAX);
+        if let Some(entering) = line.get(index + after + 1) {
             sum += usize::from(*entering);
         }
-        if index >= radius {
-            sum -= usize::from(line[index - radius]);
+        if index >= before {
+            sum -= usize::from(line[index - before]);
         }
     }
     line.copy_from_slice(&scratch[..length]);

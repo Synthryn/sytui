@@ -159,7 +159,7 @@ fn shadow_effective_bounds_include_offset_blur_and_spread() {
     );
     assert_eq!(
         shadow.effective_bounds().expect("shadow is valid"),
-        Some(PaintRect::new(8, 5, 12, 12))
+        Some(PaintRect::new(5, 2, 18, 18))
     );
 
     let edge = PaintNode::shadow(

@@ -152,10 +152,6 @@ fn outline_px(value: &LoweredValue) -> Option<i64> {
     Some((sum.px + sum.em * 16.0).clamp(-32_768.0, 32_768.0).round() as i64)
 }
 
-/// CSS pixels at which a `font-size` becomes two, three, ... nine cells: Tailwind's
-/// `text-2xl` through `text-9xl`.
-const DISPLAY_SIZE_STEPS: [f64; 8] = [24.0, 30.0, 36.0, 48.0, 60.0, 72.0, 96.0, 128.0];
-
 /// CSS pixels of a `font-size` the projection can resolve without geometry; `%`, viewport and
 /// `ch` terms need the parent size, the viewport or the cell size and are dropped, and so is a
 /// `min()`/`max()`/`clamp()` with one of them.
@@ -180,24 +176,19 @@ fn font_size_px(value: &LoweredValue) -> Option<f64> {
     resolve(expr).filter(|px| px.is_finite())
 }
 
-/// Display size in whole cells of a font size: the retained text reserves that many rows and
-/// columns per character. Anything above base takes at least two, because one row cannot hold a
-/// glyph visibly taller than base with its ink unclipped; `text-2xl` and up take their step.
+/// Display size in whole cells of a font size: a row holds 16 CSS pixels, and the retained text
+/// reserves that many rows and columns per character.
 fn font_size_cells(px: f64) -> i64 {
-    let steps = (3..).zip(&DISPLAY_SIZE_STEPS[1..]).take_while(|(_, step)| px >= **step);
-    let steps = steps.last().map_or(0, |(cells, _)| cells);
-    if px.round() > 16.0 { steps.max(2) } else { 1 }
+    #[expect(clippy::cast_possible_truncation, reason = "clamped before the cast")]
+    let cells = (px.round() / 16.0).ceil().clamp(1.0, 9.0) as i64;
+    cells
 }
 
-/// Whole pixels of a font size below `text-2xl` that is not the base size, the glyph size the
-/// pixel route scales from the cell; `None` for base and display sizes.
-fn scaled_font_px(px: f64) -> Option<i64> {
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "clamped to the scaled pixel range before the cast"
-    )]
-    let whole = px.clamp(1.0, 23.0).round() as i64;
-    (px < DISPLAY_SIZE_STEPS[0] && whole != 16).then_some(whole)
+/// Whole pixels of a font size, the glyph size the pixel route scales from the cell.
+fn font_px(px: f64) -> i64 {
+    #[expect(clippy::cast_possible_truncation, reason = "clamped before the cast")]
+    let whole = px.clamp(1.0, 512.0).round() as i64;
+    whole
 }
 
 /// The bundled face a `font-family` list names: its first generic family decides, since the
@@ -273,8 +264,7 @@ fn gradient(gradient: &Gradient) -> Option<(StyleGradientValue, &'static str, Op
     Some((StyleGradientValue::new(stops).ok()?, shape, direction))
 }
 
-/// One retained shadow layer, with a negative spread clamped to zero because the retained
-/// spread is unsigned. `currentcolor` is the terminal default colour, which the paint lowering
+/// One retained shadow layer. `currentcolor` is the terminal default colour, which the paint lowering
 /// resolves to the node's own text colour.
 fn retained_shadow(shadow: &Shadow) -> Option<(StyleShadowValue, bool)> {
     let color = match shadow.color {
@@ -290,7 +280,7 @@ fn retained_shadow(shadow: &Shadow) -> Option<(StyleShadowValue, bool)> {
         shadow.x.round() as i32,
         shadow.y.round() as i32,
         shadow.blur.max(0.0).round() as u32,
-        shadow.spread.max(0.0).round() as u32,
+        shadow.spread.round() as i32,
         color,
     )
     .ok()?;
@@ -581,7 +571,7 @@ impl<'a> Projector<'a> {
             }),
             LoweredValue::Length(_) if key == "font-size" => {
                 let px = font_size_px(&declaration.value);
-                if let Some(whole) = px.and_then(scaled_font_px) {
+                if let Some(whole) = px.map(font_px) {
                     self.out.styles.insert("fontPx".to_owned(), PropertyValue::Integer(whole));
                 }
                 Retention::Pair(

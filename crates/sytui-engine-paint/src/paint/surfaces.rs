@@ -402,6 +402,13 @@ impl Gradient {
 /// to this when the shadow is lowered, so a style value never fails a frame.
 pub const MAX_SHADOW_BLUR_RADIUS: u32 = 64;
 
+/// How far a blurred edge reaches: three standard deviations of the CSS Gaussian, whose standard
+/// deviation is half the blur radius.
+#[must_use]
+pub fn shadow_extent(blur_radius: u32) -> u32 {
+    if blur_radius == 0 { 0 } else { (3 * blur_radius).div_ceil(2) + 1 }
+}
+
 /// A shadow paint node.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Shadow {
@@ -412,7 +419,7 @@ pub struct Shadow {
     /// Blur radius in paint units.
     pub blur_radius: u32,
     /// Expansion around source geometry.
-    pub spread: u32,
+    pub spread: i32,
     /// Shadow color.
     pub color: PaintColor,
     /// Corner radii of the shadowed shape before spread.
@@ -430,7 +437,7 @@ impl Shadow {
         bounds: PaintRect,
         offset: PaintPoint,
         blur_radius: u32,
-        spread: u32,
+        spread: i32,
         color: PaintColor,
     ) -> Self {
         Self {

@@ -663,7 +663,7 @@ fn graphics_on_both_sides_of_promoted_text_do_not_widen_its_surface() {
 }
 
 /// Text over an image, with the shadow of the box below it spreading `spread` rows up into it.
-fn text_under_a_neighbouring_shadow(spread: u32) -> RasterPromotionPlan {
+fn text_under_a_neighbouring_shadow(spread: i32) -> RasterPromotionPlan {
     use crate::{PaintColor, PaintPoint, Shadow};
     let below = PaintRect::new(0, 4, 8, 4);
     let paint = PaintIR::from_nodes(vec![

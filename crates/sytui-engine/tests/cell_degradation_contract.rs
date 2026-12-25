@@ -311,7 +311,7 @@ fn decorated(rows: i64, extra: Vec<Mutation>) -> Vec<String> {
         .collect()
 }
 
-fn ring(spread: u32, inset: bool, radius: i64) -> Vec<Mutation> {
+fn ring(spread: i32, inset: bool, radius: i64) -> Vec<Mutation> {
     let shadow = PropertyValue::Shadow(Some(
         StyleShadowValue::new(0, 0, 0, spread, rgba(255, 0, 0)).expect("shadow"),
     ));

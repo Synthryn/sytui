@@ -11,8 +11,8 @@ use crate::LayoutInline;
 use crate::node::{NodeKind, RetainedNode};
 use crate::tree::EngineState;
 use crate::{
-    LayoutAlign, LayoutAutoMargin, LayoutAxis, LayoutDisplay, LayoutInset, LayoutLength,
-    LayoutMargin, LayoutNode, LayoutOverflow, LayoutOverflowWrap, LayoutPosition,
+    LayoutAlign, LayoutAutoMargin, LayoutAxis, LayoutDisplay, LayoutInset, LayoutJustify,
+    LayoutLength, LayoutMargin, LayoutNode, LayoutOverflow, LayoutOverflowWrap, LayoutPosition,
     LayoutPositionInsets, LayoutSize, LayoutText, LayoutTextPolicy, LayoutTextTransform,
     LayoutTextWrap, LayoutViewport, LayoutWhiteSpace, LayoutWordBreak,
     PERCENT_BASIS_POINTS_PER_HUNDRED,
@@ -280,8 +280,7 @@ impl LayoutMapper {
                         .or(context.container)
                         == child_container
             }
-            (Some(_), Some(_)) => true,
-            _ => false,
+            _ => unchanged.is_some(),
         };
         node.children = self.map_children(
             state,
@@ -301,6 +300,7 @@ impl LayoutMapper {
             }),
         )?;
         self.join_inline_runs(state, measurements, &mut node);
+        align_flow(retained, &mut node);
         Ok(Rc::new(node))
     }
 
@@ -379,7 +379,7 @@ impl LayoutMapper {
                             ..retained.resolved_flow
                         },
                     },
-                    size: self.text_size(retained, authored.as_ref().map(|authored| authored.size)),
+                    size: self.text_size(retained),
                     measure: self.text_measure(retained),
                 })
         } else {
@@ -488,5 +488,25 @@ impl LayoutMapper {
         }
         self.finish_styles(styles, node, &low);
         Ok(())
+    }
+}
+
+/// A wrapping row without gaps is inline flow (`p`, `td`, a heading): `text-align` places its
+/// boxes on the line, as it places words in a browser.
+fn align_flow(retained: &RetainedNode, node: &mut LayoutNode) {
+    if node.display != LayoutDisplay::Flex
+        || node.direction != LayoutAxis::Row
+        || !node.wrap
+        || node.reverse
+        || node.gap != 0
+        || node.column_gap != 0
+        || !matches!(node.justify, LayoutJustify::Start | LayoutJustify::Stretch)
+    {
+        return;
+    }
+    match retained.resolved_type.align.as_deref() {
+        Some("center") => node.justify = LayoutJustify::Center,
+        Some("end") => node.justify = LayoutJustify::End,
+        _ => {}
     }
 }

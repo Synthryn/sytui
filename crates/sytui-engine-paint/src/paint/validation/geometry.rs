@@ -30,10 +30,10 @@ pub(super) fn shadow_bounds(
     bounds: PaintRect,
     offset: PaintPoint,
     blur_radius: u32,
-    spread: u32,
+    spread: i32,
     dimension: u32,
 ) -> Result<PaintRect, PaintError> {
-    let expansion = i64::from(blur_radius)
+    let expansion = i64::from(crate::shadow_extent(blur_radius))
         .checked_add(i64::from(spread))
         .ok_or_else(|| PaintError::overflow("shadow expansion overflowed"))?;
     let (left, top, right, bottom) = rect_edges(bounds);
@@ -53,7 +53,7 @@ pub(super) fn shadow_bounds(
         .checked_add(i64::from(offset.y))
         .and_then(|value| value.checked_add(expansion))
         .ok_or_else(|| PaintError::overflow("shadow vertical bounds overflowed"))?;
-    rect_from_edges(left, top, right, bottom, dimension, "shadow output")
+    rect_from_edges(left, top, right.max(left + 1), bottom.max(top + 1), dimension, "shadow output")
 }
 
 pub(in super::super) fn validate_transform(

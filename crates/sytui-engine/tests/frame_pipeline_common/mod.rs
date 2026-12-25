@@ -79,7 +79,7 @@ pub(crate) fn typed_shadow(
     x: i32,
     y: i32,
     blur: u32,
-    spread: u32,
+    spread: i32,
     color: sytui_protocol::StylePaintColor,
 ) -> PropertyValue {
     PropertyValue::Shadow(Some(

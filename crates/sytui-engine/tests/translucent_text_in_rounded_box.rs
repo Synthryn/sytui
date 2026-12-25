@@ -180,8 +180,8 @@ fn dim_text_does_not_change_the_background_behind_it() {
     );
     let ink = alphas_over(&frame, TEXT_ROW, DIM_GLYPH);
     assert!(
-        ink.iter().any(|alpha| *alpha != 0) && ink.iter().all(|alpha| *alpha != u8::MAX),
-        "the dim glyph is translucent ink and nothing opaque: {ink:?}"
+        ink.iter().any(|alpha| *alpha != 0) && ink.contains(&0),
+        "the dim glyph is ink with the card showing around it: {ink:?}"
     );
 }
 

@@ -7,7 +7,7 @@ use super::super::rich_nodes::RichPaintNodes;
 use super::super::validation::{end_point, gradient_line};
 use super::{
     border_line_styles, border_nodes, cells_of, native_text_source, outline_nodes,
-    pixel_outline_node, ring_nodes, text_for_node,
+    pixel_border_colors, pixel_outline_node, ring_nodes, text_for_node,
 };
 use crate::style_color::resolved_paint_color;
 use crate::{
@@ -96,7 +96,7 @@ impl NodePaint<'_> {
                     scale.signed_px(shadow.offset_y()),
                 ),
                 scale.blur_px(shadow.blur_radius()),
-                scale.px(shadow.spread()),
+                scale.signed_px(shadow.spread()),
             )
         } else {
             (
@@ -105,7 +105,7 @@ impl NodePaint<'_> {
                     cells_of(i64::from(shadow.offset_y()), cell_height),
                 ),
                 cells_of(i64::from(shadow.blur_radius()), cell_height).unsigned_abs(),
-                cells_of(i64::from(shadow.spread()), cell_height).unsigned_abs(),
+                cell_spread(shadow.spread(), cell_height),
             )
         };
         Some(PaintNode::Shadow(
@@ -178,7 +178,15 @@ impl NodePaint<'_> {
                 bottom_left: u32::from(authored.bottom_left > 0),
             };
             let capped = !record.pixel && !self.node.resolved_ascii && !caps.is_zero();
-            let background = if self.radii.is_zero() && !record.moved.is_surface() && !capped {
+            // Border and fill share one paint order, and the cell layer leaves an order that holds a
+            // rounded rect to the image. So a box with a pixel border puts its fill there too.
+            let pixel_border =
+                record.pixel && pixel_border_colors(self.node, &record.style).is_some();
+            let background = if self.radii.is_zero()
+                && !record.moved.is_surface()
+                && !capped
+                && !pixel_border
+            {
                 PaintNode::rect(bounds, style.paint().background())
             } else {
                 let rounded = crate::RoundedRect::new(bounds, 0, style.paint().background())
@@ -236,9 +244,9 @@ impl NodePaint<'_> {
                 bounds,
                 stacking,
                 record.scale,
-                ascii_lines,
-                border_line_styles(node),
+                (ascii_lines, border_line_styles(node)),
                 record.moved.is_surface(),
+                record.pixel.then(|| pixel_border_colors(node, &record.style)).flatten(),
             ) {
                 body.push(border, rich_budget)?;
             }
@@ -451,4 +459,15 @@ impl NodePaint<'_> {
             Ok(body)
         }
     }
+}
+
+/// A shadow spread in rows. Growing never rounds to nothing, like any shadow length; shrinking
+/// rounds to nearest, so the small negative spread of a preset does not erase its cell shadow.
+fn cell_spread(px: i32, cell_height: u32) -> i32 {
+    if px >= 0 {
+        return cells_of(i64::from(px), cell_height);
+    }
+    let unit = i64::from(cell_height.max(1));
+    let rows = (2 * i64::from(px).abs() + unit) / (2 * unit);
+    i32::try_from(-rows).unwrap_or(i32::MIN)
 }

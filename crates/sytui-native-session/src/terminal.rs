@@ -107,6 +107,7 @@ pub(super) fn process_behind_tmux() -> bool {
 pub(super) fn image_color_space(
     declared: Option<&str>,
     terminal_program: Option<&str>,
+    term: Option<&str>,
     macos: bool,
 ) -> sytui_terminal::KittyImageColorSpace {
     match declared {
@@ -114,6 +115,10 @@ pub(super) fn image_color_space(
         Some("srgb") => sytui_terminal::KittyImageColorSpace::Srgb,
         _ if macos && terminal_program == Some("ghostty") => {
             sytui_terminal::KittyImageColorSpace::DisplayP3
+        }
+        // Kitty blends images in linear light; Ghostty blends as a browser does.
+        None if term == Some("xterm-kitty") => {
+            sytui_terminal::KittyImageColorSpace::SrgbLinearBlend
         }
         _ => sytui_terminal::KittyImageColorSpace::Srgb,
     }
@@ -123,6 +128,7 @@ pub(super) fn process_image_color_space() -> sytui_terminal::KittyImageColorSpac
     image_color_space(
         config::image_color_space_setting().as_deref(),
         config::terminal_program().as_deref(),
+        config::term().as_deref(),
         cfg!(target_os = "macos"),
     )
 }

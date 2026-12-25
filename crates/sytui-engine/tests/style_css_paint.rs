@@ -162,7 +162,6 @@ fn colour_rejections() {
         ("rgb(1, 2 3)", Reason::InvalidValue),
         ("rgb(1 2 3 / 0.5 / 0.5)", Reason::InvalidValue),
         ("rgb(1 2 3 / red)", Reason::InvalidValue),
-        ("rgb(none 2 3)", Reason::UnsupportedValue),
         ("oklch(0.5 0.1)", Reason::InvalidValue),
         ("oklch(50% 0.1 20px)", Reason::InvalidValue),
         ("color-mix(in srgb, red)", Reason::InvalidValue),

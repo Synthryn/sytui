@@ -100,6 +100,8 @@ impl FontRequest {
 pub(super) struct FaceKey {
     pub(super) id: ID,
     pub(super) weight: u16,
+    /// The optical size set on the face, in whole pixels; 0 is the face's default.
+    pub(super) optical: u16,
 }
 
 /// One face at one weight, ready for shaping and outline drawing.
@@ -164,6 +166,8 @@ pub struct FontSystem {
     system_fallback: HashMap<(char, bool), Option<ID>>,
     system_loaded: bool,
     system_on_demand: bool,
+    /// Optical size of the text being shaped, in whole pixels; 0 when it is not set.
+    optical: u16,
 }
 
 /// Whether a bundled face draws `ch`, so shaping it never falls to a system face or `.notdef`.
@@ -237,6 +241,7 @@ impl FontSystem {
             system_fallback: HashMap::new(),
             system_loaded: false,
             system_on_demand: false,
+            optical: 0,
         }
     }
 
@@ -313,6 +318,12 @@ impl FontSystem {
         let id = self.query(&Family::Name(name), weight, italic)?;
         let face = self.db.face(id)?;
         face.families.iter().any(|(n, _)| n.eq_ignore_ascii_case(name)).then_some(id)
+    }
+
+    /// Set the optical size the faces of the next text are instanced at, as browsers do.
+    #[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped")]
+    pub(super) fn set_optical_size(&mut self, size: f32) {
+        self.optical = size.round().clamp(1.0, 256.0) as u16;
     }
 
     /// Resolves the ordered fallback chain for a request.
@@ -407,7 +418,7 @@ impl FontSystem {
 
     /// Loads a face instance; variable weight axes are set for `weight`.
     fn load(&mut self, id: ID, weight: u16) -> Option<Arc<LoadedFace>> {
-        let key = FaceKey { id, weight };
+        let key = FaceKey { id, weight, optical: self.optical };
         if let Some(face) = self.faces.get(&key) {
             return Some(Arc::clone(face));
         }
@@ -425,12 +436,20 @@ impl FontSystem {
                 Font::new(data, index)
             }
         }?;
-        let font = match base.axes().get_by_tag(Tag::new(b"wght")) {
-            Some(axis) => {
-                let value = f32::from(weight).clamp(axis.min_value(), axis.max_value());
-                base.instance_builder().variations([(Tag::new(b"wght"), value)]).build()
-            }
-            None => base,
+        let setting = |tag: &[u8; 4], wanted: f32| {
+            base.axes()
+                .get_by_tag(Tag::new(tag))
+                .map(|axis| (Tag::new(tag), wanted.clamp(axis.min_value(), axis.max_value())))
+        };
+        let optical = (self.optical > 0).then(|| setting(b"opsz", f32::from(self.optical)));
+        let settings: Vec<_> = [setting(b"wght", f32::from(weight)), optical.flatten()]
+            .into_iter()
+            .flatten()
+            .collect();
+        let font = if settings.is_empty() {
+            base
+        } else {
+            base.instance_builder().variations(settings).build()
         };
         let metrics = font.metrics();
         let units_per_em = f32::from(metrics.units_per_em);

@@ -657,3 +657,30 @@ fn mapped_explicit_zero_axis_gaps_override_shorthand_in_wrapped_rows() {
     assert_eq!(placement(3), LayoutRect { x: 4, y: 0, width: 4, height: 1 });
     assert_eq!(placement(4), LayoutRect { x: 0, y: 1, width: 4, height: 1 });
 }
+
+#[test]
+fn inherited_text_alignment_places_the_boxes_of_a_flow_row() {
+    let (root, cell, words) = (handle(1), handle(2), handle(3));
+    let mut engine = Engine::new();
+    let set = |handle, name, value| Mutation::SetStyle { handle, name: text(name), value };
+    engine
+        .apply_batch(&batch(vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateView { handle: cell, parent: root },
+            Mutation::CreateView { handle: words, parent: cell },
+            set(root, "textAlign", PropertyValue::Text(text("end"))),
+            set(cell, "direction", PropertyValue::Text(text("row"))),
+            set(cell, "flex-wrap", PropertyValue::Text(text("wrap"))),
+            set(cell, "width", PropertyValue::Integer(20)),
+            set(words, "width", PropertyValue::Integer(6)),
+            set(words, "height", PropertyValue::Integer(1)),
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ]))
+        .expect("flow styles apply");
+
+    let request =
+        engine.layout_request(LayoutViewport { columns: 40, rows: 8 }).expect("flow styles map");
+    let result = LayoutAdapter::new().solve(&request).expect("flow styles solve");
+    let words = result.placements.iter().find(|placement| placement.id == 3).expect("words");
+    assert_eq!(words.rect, LayoutRect { x: 14, y: 0, width: 6, height: 1 });
+}

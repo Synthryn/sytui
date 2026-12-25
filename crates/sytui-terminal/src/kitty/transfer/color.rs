@@ -17,6 +17,9 @@ pub enum KittyImageColorSpace {
     Srgb,
     /// Samples are read as Display P3 while cell colors are sRGB.
     DisplayP3,
+    /// Samples are shown as sent, but translucent images are blended in linear light (Kitty),
+    /// so a shadow needs a lower alpha to darken as much as a browser darkens.
+    SrgbLinearBlend,
 }
 
 /// Linear sRGB to linear Display P3 (both D65).
@@ -56,6 +59,23 @@ fn srgb_to_display_p3(rgb: [u8; 3]) -> [u8; 3] {
         .map(|row| encode_sample(row[0] * linear[0] + row[1] * linear[1] + row[2] * linear[2]))
 }
 
+/// Give translucent black pixels the alpha with which linear-light blending darkens what is
+/// below as much as gamma sRGB blending would with the authored one.
+fn correct_shadow_alpha(pixels: &mut [u8]) {
+    for pixel in pixels.as_chunks_mut::<4>().0 {
+        if pixel[3] != 0 && pixel[3] != u8::MAX && pixel[..3].iter().all(|sample| *sample < 16) {
+            let linear = LINEAR[usize::from(u8::MAX - pixel[3])];
+            #[expect(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "within 0..=255"
+            )]
+            let alpha = ((1.0 - linear) * 255.0).round() as u8;
+            pixel[3] = alpha;
+        }
+    }
+}
+
 /// Convert `pixels` in place. UI surfaces hold few distinct colors: `converted` keeps each
 /// one that was already worked out.
 fn convert_pixels(converted: &mut HashMap<[u8; 3], [u8; 3]>, pixels: &mut [u8]) {
@@ -71,14 +91,18 @@ const MAX_REMEMBERED_COLORS: usize = 4096;
 
 impl KittyImageColorSpace {
     /// The samples to upload for straight-alpha sRGB `rgba` so the terminal
-    /// shows the same colors as its cells do. Alpha is unchanged.
+    /// shows the same colors as its cells do.
     #[must_use]
     pub fn encode(self, rgba: &[u8]) -> Cow<'_, [u8]> {
         if self == Self::Srgb {
             return Cow::Borrowed(rgba);
         }
         let mut output = rgba.to_vec();
-        convert_pixels(&mut HashMap::new(), &mut output);
+        if self == Self::SrgbLinearBlend {
+            correct_shadow_alpha(&mut output);
+        } else {
+            convert_pixels(&mut HashMap::new(), &mut output);
+        }
         Cow::Owned(output)
     }
 
@@ -105,7 +129,11 @@ impl KittyImageColorSpace {
             if converted.len() > MAX_REMEMBERED_COLORS {
                 converted.clear();
             }
-            convert_pixels(&mut converted, pixels);
+            if self == Self::SrgbLinearBlend {
+                correct_shadow_alpha(pixels);
+            } else {
+                convert_pixels(&mut converted, pixels);
+            }
         }
         Some(Cow::Owned(output))
     }
@@ -153,6 +181,15 @@ mod tests {
     }
 
     #[test]
+    fn linear_blending_gets_less_alpha_for_translucent_black_only() {
+        // 10% black over white must read 0.9 of white in the encoded space: linear blending
+        // reaches that with alpha 1 - lin(0.9) = 0.21.
+        let rgba = [0, 0, 0, 26, 0, 0, 0, 255, 200, 0, 0, 26];
+        let encoded = KittyImageColorSpace::SrgbLinearBlend.encode(&rgba);
+        assert_eq!([encoded[3], encoded[7], encoded[11]], [55, 255, 26]);
+    }
+
+    #[test]
     fn neutral_colors_do_not_shift() {
         for gray in [0, 24, 128, 255] {
             let rgba = [gray, gray, gray, 255];
@@ -165,7 +202,11 @@ mod tests {
     fn samples_encoded_in_strides_are_the_samples_encoded_whole() {
         let rgba: Vec<u8> =
             (0..40_u8).flat_map(|index| [index * 6, 58, 255 - index, 200]).collect();
-        for space in [KittyImageColorSpace::Srgb, KittyImageColorSpace::DisplayP3] {
+        for space in [
+            KittyImageColorSpace::Srgb,
+            KittyImageColorSpace::DisplayP3,
+            KittyImageColorSpace::SrgbLinearBlend,
+        ] {
             for stride in [1, 4, 6, 64, 160, 4096] {
                 let encoded = space.encode_until(&rgba, stride, &mut || false);
                 assert_eq!(encoded, Some(space.encode(&rgba)), "{space:?} in strides of {stride}");
