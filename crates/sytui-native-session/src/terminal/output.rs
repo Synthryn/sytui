@@ -95,6 +95,7 @@ impl NativeTerminal {
     /// prompt do not overwrite it.
     pub(crate) fn suspend(&mut self, cancel: &AtomicBool) -> BindingResult<()> {
         self.write_split_footer_exit(cancel)?;
+        self.drop_open_probes_for_suspend();
         let result = match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => session.suspend(),
             NativeTerminalBackend::Injected { session, .. } => session.suspend(),
@@ -119,6 +120,7 @@ impl NativeTerminal {
         // The shell drew over the screen meanwhile: the next frame must reach the terminal even
         // when its bytes equal the last ones written.
         self.graphics.invalidate_cell_cache();
+        self.ask_dropped_probes_after_resume();
         Ok(())
     }
 

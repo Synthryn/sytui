@@ -185,6 +185,21 @@ where
         result.map_err(SessionError::ProbeCoordination)
     }
 
+    /// Cancels every open probe after the terminal's unread replies were discarded, so the same
+    /// questions can be asked again in this generation.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError::ProbeCoordination`] for a stale timestamp or
+    /// closed session.
+    pub fn restart_probes(&mut self, at_ms: u64) -> Result<Vec<ProbeEvent>, SessionError> {
+        self.ensure_probe_active()?;
+        let events = self.probes.restart(at_ms).map_err(SessionError::ProbeCoordination)?;
+        self.probe_input.clear();
+        self.probe_input_bytes = 0;
+        Ok(events)
+    }
+
     /// Validates a query for an active probe before encoding or writing it.
     ///
     /// # Errors

@@ -421,6 +421,20 @@ impl ProbeReplyCoordinator {
         Ok(events)
     }
 
+    /// Start over in the same generation after the terminal's unread replies were discarded:
+    /// outstanding work is cancelled, and every question may be asked again at once because no
+    /// earlier answer is on its way.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the timestamp moves backwards or the coordinator
+    /// is already closed.
+    pub fn restart(&mut self, at_ms: u64) -> Result<Vec<ProbeEvent>, ProbeCoordinationError> {
+        let events = self.reconnect(self.generation.clone(), at_ms)?;
+        self.retired.clear();
+        Ok(events)
+    }
+
     /// Close and cancel all outstanding work, returning one event per probe.
     pub fn close_with_events(&mut self) -> Vec<ProbeEvent> {
         let active = core::mem::take(&mut self.active);

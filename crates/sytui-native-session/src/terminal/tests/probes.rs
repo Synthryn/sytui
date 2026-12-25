@@ -381,3 +381,44 @@ fn a_kitty_reply_before_the_device_attributes_still_leads_to_the_rgba_query() {
     let output = terminal.take_output(1 << 20).expect("rgba query");
     assert!(String::from_utf8_lossy(&output).contains("f=32"));
 }
+
+/// Answer every query as a terminal does, in order, until the session asks nothing more.
+fn answer_all_queries(terminal: &mut NativeTerminal) {
+    for _ in 0..32 {
+        let written = terminal.take_output(usize::MAX).expect("output");
+        let written = String::from_utf8_lossy(&written).into_owned();
+        let mut answered = false;
+        for query in written.split('\x1b') {
+            let (command, payload) = match query {
+                "[14t" => ("t", "4;480;800"),
+                "[16t" => ("t", "6;16;8"),
+                "[c" => ("c", "62;22"),
+                _ => continue,
+            };
+            answered = true;
+            let reply = csi_reply(terminal, command, payload);
+            terminal.observe_probe_record(&reply).expect("reply");
+        }
+        if !answered {
+            return;
+        }
+    }
+    panic!("the session never stopped asking");
+}
+
+#[test]
+fn answers_lost_to_a_suspend_do_not_hide_the_size_reports_after_a_resize() {
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    assert!(terminal.cursor_probe_in_flight());
+    let cancel = std::sync::atomic::AtomicBool::new(false);
+    terminal.suspend(&cancel).expect("suspend");
+    assert!(terminal.next_probe_deadline().is_none(), "nothing expires while suspended");
+    // The suspend discarded the answer to the query written so far.
+    let _unanswered = terminal.take_output(usize::MAX).expect("output before the suspend");
+    terminal.resume().expect("resume");
+    assert!(terminal.cursor_probe_in_flight(), "the lost question is asked again");
+    terminal.resize(100, 30).expect("resize");
+    answer_all_queries(&mut terminal);
+    let geometry = terminal.geometry_probe.as_ref().expect("geometry probe");
+    assert!(geometry.window_pixels().is_some(), "the size report was taken for an earlier one");
+}

@@ -613,6 +613,39 @@ impl NativeTerminal {
         self.start_next_graphics_probe()
     }
 
+    /// Suspending discards the terminal's unread input. Drop the questions it would have answered:
+    /// one still counted as open would shift every later answer by one, and one that expired while
+    /// suspended would send the next query to the shell.
+    pub(in super::super) fn drop_open_probes_for_suspend(&mut self) {
+        if self.probe_due_ms.is_none() && self.unanswered_da1_probes.is_empty() {
+            return;
+        }
+        self.disable_graphics_probes();
+        self.ask_again_on_resume = true;
+    }
+
+    pub(in super::super) fn ask_dropped_probes_after_resume(&mut self) {
+        if !core::mem::take(&mut self.ask_again_on_resume) {
+            return;
+        }
+        self.unanswered_da1_probes.clear();
+        let at_ms = self.probe_now_ms();
+        let restarted = match &mut self.backend {
+            NativeTerminalBackend::Physical { session, .. } => session.restart_probes(at_ms),
+            NativeTerminalBackend::Injected { session, .. } => session.restart_probes(at_ms),
+        };
+        let asked = restarted
+            .map_err(|error| {
+                BindingError::invalid_state(format!(
+                    "native graphics probe restart failed: {error}"
+                ))
+            })
+            .and_then(|_| self.restart_graphics_probes());
+        if let Err(error) = asked {
+            self.disable_graphics_probes_after(&error);
+        }
+    }
+
     /// Whether startup can still prove the pixel route.
     pub(crate) fn graphics_probe_in_flight(&self) -> bool {
         !self.renders_kitty_graphics()
