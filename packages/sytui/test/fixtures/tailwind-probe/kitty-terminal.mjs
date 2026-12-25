@@ -139,7 +139,10 @@ export function replayCells(text, { columns, rows }) {
       column = Math.min(columns - 1, Math.max(0, Number(column1 || 1) - 1));
     } else if (final === "m") style = applySgr(style, params, unmodelled);
     else if (final === "J" && (params === "2" || params === "3")) grid = blankGrid(columns, rows);
-    else if (final === "C") column = Math.min(columns - 1, column + Number(params || 1));
+    else if (final === "J" && (params === "" || params === "0")) {
+      grid[row].fill([" ", {}], column);
+      grid.splice(row + 1, rows, ...blankGrid(columns, rows - row - 1));
+    } else if (final === "C") column = Math.min(columns - 1, column + Number(params || 1));
     // Reports and window queries the peer answers; they do not touch the grid.
     else if (!"cntu".includes(final)) unmodelled.add(`CSI ${sequence.slice(2)}`);
   }

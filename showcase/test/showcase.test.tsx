@@ -124,8 +124,7 @@ describe("sidebar", () => {
     const view = await mount(100);
     // The filter field has focus; Tab passes the appearance switches in the top bar and reaches
     // the component list, whose arrows move between links.
-    const actions = COMPONENT_DOCS.filter((doc) => doc.group === "Actions");
-    const steps = actions.findIndex((doc) => doc.name === "ToggleButton");
+    const steps = ENTRIES.findIndex((doc) => doc.name === "ToggleButton");
     await view.user.keyboard(`{Tab}{Tab}${"{ArrowDown}".repeat(steps)}{Enter}`);
     expect(page(view, "ToggleButton")).toBe(true);
   });
@@ -161,7 +160,7 @@ describe("filter field", () => {
     await submit(view, "qzx");
     expect(view.queryByText("No component matches.")).not.toBeNull();
     await view.user.keyboard("{Escape}");
-    expect(page(view, "Button")).toBe(true);
+    expect(page(view, "Start here")).toBe(true);
   });
 });
 
@@ -320,5 +319,37 @@ describe("popups", () => {
     // The top of the page and the trigger are where they were: only the list is new.
     expect(view.frame()).toContain(lead);
     expect(view.frame()).toContain("Select an item");
+  });
+});
+
+describe("start page and search", () => {
+  it("opens on the install command and links to every application", async () => {
+    const view = await mount(120, 60);
+    expect(view.frame()).toContain("npm i @synthryn/sytui react");
+    await view.user.press(view.getByRole("link", { name: "Open Editor layout" }));
+    expect(page(view, "Editor layout")).toBe(true);
+  });
+
+  it.each([
+    ["dropdown", "Menu"],
+    ["accordion", "Disclosure"],
+    ["notification", "Toast"],
+    ["spinner", "ProgressBar"],
+  ])("finds %s under its name here", (query, name) => {
+    expect(filterDocs(COMPONENT_DOCS, query).map((doc) => doc.name)).toContain(name);
+  });
+
+  it("opens the result chosen with the arrow keys", async () => {
+    const view = await mount(120);
+    const second = filterDocs(ENTRIES, "button")[1];
+    await view.user.keyboard("button{ArrowDown}{Enter}");
+    expect(page(view, second?.name ?? "")).toBe(true);
+  });
+});
+
+describe("samples", () => {
+  it("import what they use", () => {
+    for (const doc of ALL_COMPONENT_DOCS)
+      expect(doc.source, doc.name).toMatch(/^import \{ [^}]+ \} from "/u);
   });
 });

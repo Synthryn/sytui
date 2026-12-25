@@ -41,7 +41,7 @@ export type {
 export * from "./theme.ts";
 export { ThemeProvider, useThemeScope } from "./theme-provider/index.ts";
 export * from "./components/index.ts";
-export type { ThemeProviderProps, ThemeVariables } from "./theme-provider/index.ts";
+export type { SpacingDensity, ThemeProviderProps, ThemeVariables } from "./theme-provider/index.ts";
 
 export { DEFAULT_FOOTER_HEIGHT, DEFAULT_RESOURCE_PROFILE } from "./facade-types.ts";
 export type * from "./facade-types.ts";

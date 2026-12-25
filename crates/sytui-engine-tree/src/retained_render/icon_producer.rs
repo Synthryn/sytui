@@ -1,5 +1,5 @@
 use super::{canvas_producer::scale_path, model::PlacementPaint, rich_nodes::RichPaintNodes};
-use crate::{FramePipelineError, PaintRect, Path, StackingMetadata};
+use crate::{FramePipelineError, PaintColor, PaintRect, Path, StackingMetadata};
 use sytui_protocol::PropertyValue;
 
 /// Side of the square grid icon artwork is drawn on.
@@ -27,7 +27,14 @@ pub(super) fn append(
         side,
         side,
     );
-    let color = record.style.paint().foreground();
+    // Where no color is declared, the artwork takes what the terminal's own text is assumed to
+    // be, as pixel text does. Cells draw the glyph with the node's text style instead.
+    let color = if node.resolved_foreground.is_none() {
+        let ((red, green, blue), _) = super::text::assumed_defaults(state.dark_scheme());
+        PaintColor { red, green, blue, alpha: u8::MAX, palette: None }
+    } else {
+        record.style.paint().foreground()
+    };
     let mut path =
         crate::path(name.as_str(), square, color).unwrap_or_else(|| Path::new(bounds, Vec::new()));
     let scale = |value: i32| {

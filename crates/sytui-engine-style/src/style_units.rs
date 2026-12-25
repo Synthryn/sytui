@@ -458,6 +458,34 @@ impl From<LayoutLength> for StyleLength {
     }
 }
 
+/// How padding, margin and gap round a part of a cell (`--density`). Sizes and borders always
+/// round as [`Self::Up`].
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum SpacingRounding {
+    /// Nearest cell, and any non-zero length keeps at least one.
+    #[default]
+    Up,
+    /// Nearest cell, so less than half a cell is none.
+    Nearest,
+    /// Whole cells only.
+    Floor,
+}
+
+impl SpacingRounding {
+    /// The scope variable that selects the rounding: `floor`, `nearest` or `up`.
+    pub const VARIABLE: &str = "--density";
+
+    /// The mode `value` names; anything else keeps the default.
+    #[must_use]
+    pub fn parse(value: &str) -> Self {
+        match value.trim() {
+            "floor" => Self::Floor,
+            "nearest" => Self::Nearest,
+            _ => Self::Up,
+        }
+    }
+}
+
 /// Runtime inputs needed to resolve context-bearing style lengths.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct StyleResolutionContext {
@@ -471,6 +499,8 @@ pub struct StyleResolutionContext {
     pub intrinsic: Option<LayoutSize>,
     /// Observed native pixel dimensions of one terminal cell.
     pub pixel_metrics: Option<PixelDimensions>,
+    /// The density of the node's theme scope.
+    pub spacing: SpacingRounding,
 }
 
 impl StyleResolutionContext {
@@ -483,6 +513,7 @@ impl StyleResolutionContext {
             container: None,
             intrinsic: None,
             pixel_metrics: None,
+            spacing: SpacingRounding::Up,
         }
     }
 

@@ -28,6 +28,7 @@ const UNICODE_LINE_BREAK_SOURCE_PATH = join(
 );
 const UNICODE_LICENSE_PATH = join(REPOSITORY_ROOT, "spec/sytui/unicode/UNICODE-LICENSE.txt");
 const BUNDLED_FONT_DIRECTORY = join(REPOSITORY_ROOT, "crates/sytui-engine-text/assets/fonts");
+const ICON_LICENSE_PATH = join(REPOSITORY_ROOT, "crates/sytui-engine-paint/LICENSE-LUCIDE");
 const NATIVE_PACKAGE_NAME = provenanceSchema.packageName;
 const NATIVE_CRATE_NAME = provenanceSchema.crate;
 const LOCKED_DEPENDENCY_ROOT = "sytui-napi";
@@ -724,6 +725,14 @@ export function renderNativeNotice(inventory) {
       "",
     );
   }
+  lines.push(
+    "# Bundled icons",
+    "",
+    "## Lucide (ISC License)",
+    "",
+    readFileSync(ICON_LICENSE_PATH, "utf8").trimEnd(),
+    "",
+  );
   return `${lines.join("\n").replaceAll("\r\n", "\n").trimEnd()}\n`;
 }
 

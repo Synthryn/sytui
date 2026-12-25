@@ -62,6 +62,10 @@ export function parseTerminalFrame(value, viewport, enforceBounds) {
   };
 
   const clearScreen = () => cells.clear();
+  const clearBelow = () => {
+    clearLine();
+    for (const line of [...cells.keys()]) if (line > row) cells.delete(line);
+  };
   const clearLine = () => {
     if (row < 0 || row >= rows || column >= columns) return;
     const line = cells.get(row);
@@ -107,7 +111,7 @@ export function parseTerminalFrame(value, viewport, enforceBounds) {
       continue;
     }
     if (code >= 0x40 && code <= 0x7e) {
-      applyCsi(sequence, character, row, column, moveCursor, clearScreen, clearLine);
+      applyCsi(sequence, character, row, column, moveCursor, clearScreen, clearLine, clearBelow);
       state = "ground";
       sequence = "";
     } else {
@@ -132,7 +136,16 @@ export function renderSparseScreen(cells, columns, rows) {
   });
 }
 
-export function applyCsi(sequence, final, row, column, moveCursor, clearScreen, clearLine) {
+export function applyCsi(
+  sequence,
+  final,
+  row,
+  column,
+  moveCursor,
+  clearScreen,
+  clearLine,
+  clearBelow,
+) {
   const privateMarker = sequence.startsWith("?") ? "?" : "";
   const parameters = sequence.slice(privateMarker.length).split(";");
   const value = (index, fallback) => {
@@ -151,6 +164,8 @@ export function applyCsi(sequence, final, row, column, moveCursor, clearScreen, 
     moveCursor(row, Math.max(0, column - value(0, 1)));
   } else if (final === "J" && (sequence === "2" || sequence === "3" || sequence === "?2")) {
     clearScreen();
+  } else if (final === "J" && (sequence === "" || sequence === "0")) {
+    clearBelow();
   } else if (final === "K") {
     clearLine();
   }

@@ -1,5 +1,5 @@
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Button, Disclosure, DisclosurePanel } from "@synthryn/sytui";
+import { Button, Disclosure, DisclosurePanel, Icon } from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => (
@@ -8,7 +8,7 @@ const Demo = () => (
       <>
         <Button slot="trigger">
           <div className="flex flex-row gap-1">
-            <span>{isExpanded ? "\uf078" : "\uf054"}</span>
+            <Icon name={isExpanded ? "chevron-down" : "chevron-right"} />
             <span>Details</span>
           </div>
         </Button>
@@ -26,7 +26,7 @@ const CollapsedExample = () => (
       <>
         <Button slot="trigger">
           <div className="flex flex-row gap-1">
-            <span>{isExpanded ? "\uf078" : "\uf054"}</span>
+            <Icon name={isExpanded ? "chevron-down" : "chevron-right"} />
             <span>More</span>
           </div>
         </Button>
@@ -44,7 +44,7 @@ const DisabledExample = () => (
       <>
         <Button slot="trigger">
           <div className="flex flex-row gap-1">
-            <span>{isExpanded ? "\uf078" : "\uf054"}</span>
+            <Icon name={isExpanded ? "chevron-down" : "chevron-right"} />
             <span>Locked</span>
           </div>
         </Button>
@@ -72,7 +72,7 @@ const doc: ComponentDoc = {
       <>
         <Button slot="trigger">
           <div className="flex flex-row gap-1">
-            <span>{isExpanded ? "\\uf078" : "\\uf054"}</span>
+            <Icon name={isExpanded ? "chevron-down" : "chevron-right"} />
             <span>More</span>
           </div>
         </Button>
@@ -91,7 +91,7 @@ const doc: ComponentDoc = {
       <>
         <Button slot="trigger">
           <div className="flex flex-row gap-1">
-            <span>{isExpanded ? "\\uf078" : "\\uf054"}</span>
+            <Icon name={isExpanded ? "chevron-down" : "chevron-right"} />
             <span>Locked</span>
           </div>
         </Button>
@@ -170,7 +170,7 @@ const doc: ComponentDoc = {
       <>
         <Button slot="trigger">
           <div className="flex flex-row gap-1">
-            <span>{isExpanded ? "\\uf078" : "\\uf054"}</span>
+            <Icon name={isExpanded ? "chevron-down" : "chevron-right"} />
             <span>Details</span>
           </div>
         </Button>

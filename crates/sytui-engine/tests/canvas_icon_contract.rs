@@ -60,10 +60,9 @@ fn canvas(bytes: &[u8]) -> Vec<Mutation> {
         property("canvas.alt", PropertyValue::Text(text("SUMMARY"))),
     ]
 }
-fn icon(name: &str, nerd: bool, glyph: &str) -> Vec<Mutation> {
+fn icon(name: &str, glyph: &str) -> Vec<Mutation> {
     vec![
         property("icon.name", PropertyValue::Text(text(name))),
-        property("icon.nerdFont", PropertyValue::Bool(nerd)),
         property("icon.glyph", PropertyValue::Text(text(glyph))),
         property("icon.label", PropertyValue::Text(text("LABEL"))),
     ]
@@ -149,7 +148,7 @@ fn canvas_and_icon_frames_commit_under_the_rich_budget_on_both_routes() {
     let mut shape = Path::new(PaintRect::new(0, 0, 1, 1), vec![C::MoveTo(0, 0), C::LineTo(256, 0)]);
     shape.fill = Some(PathFill { color: PaintColor::rgb(0, 255, 0), rule: PathFillRule::NonZero });
     let bytes = sytui_engine::canvas_path::encode(&[shape]).expect("encode");
-    for properties in [canvas(&bytes), icon("check", false, "")] {
+    for properties in [canvas(&bytes), icon("check", "")] {
         let mut engine = scene(properties, false);
         let geometry = pixel_geometry(&mut engine);
         for pixel in [false, true] {
@@ -178,19 +177,19 @@ fn invalid_canvas_is_summary_only_with_diagnostic_and_author_fallback_wins() {
 }
 #[test]
 fn icon_glyph_label_unknown_and_author_precedence_preserve_layout() {
-    for (name, nerd, glyph, fallback, expected) in [
-        ("check", true, "\u{f00c}", false, "\u{f00c}"),
-        ("check", false, "\u{f00c}", false, "LABEL"),
-        ("check", true, "TOO LONG GLYPH", false, "LABEL"),
-        ("unknown", false, "", false, "LABEL"),
-        ("check", true, "\u{f00c}", true, "AUTHOR"),
+    for (name, glyph, fallback, expected) in [
+        ("check", "*", false, "*"),
+        ("check", "", false, "√"),
+        ("check", "TOO LONG GLYPH", false, "√"),
+        ("unknown", "", false, "LABEL"),
+        ("check", "*", true, "AUTHOR"),
     ] {
-        let mut engine = scene(icon(name, nerd, glyph), fallback);
+        let mut engine = scene(icon(name, glyph), fallback);
         let output = cells(&mut engine);
         assert!(output.contains(expected), "{output:?} missing {expected}");
         if fallback {
             assert!(!output.contains("LABEL"));
-            assert!(!output.contains('\u{f00c}'));
+            assert!(!output.contains('*'));
         }
         let rect = engine
             .layout(LayoutViewport { columns: 20, rows: 8 })
@@ -242,7 +241,7 @@ fn canvas_scales_fixed_point_coordinates_and_stroke_without_scaling_miter_ratio(
 }
 #[test]
 fn icon_fits_a_centered_square_and_scales_stroke_with_it() {
-    let mut engine = scene(icon("check", false, ""), false);
+    let mut engine = scene(icon("check", ""), false);
     let frame = pixels(&mut engine);
     let path = frame
         .graphics()
@@ -253,8 +252,8 @@ fn icon_fits_a_centered_square_and_scales_stroke_with_it() {
         .expect("icon path");
     // An 8x2-cell box at 16x32 px per cell is 128x64 px; the 24-unit grid fits its 64 px square.
     assert_eq!(path.bounds, PaintRect::new(32, 0, 64, 64));
-    // Grid units scale by 64/24 with round-half-up: 1024 -> 2731, 3072 -> 8192, 512 -> 1365.
-    assert_eq!(path.commands[0], C::MoveTo(2731, 8192));
+    // Grid units scale by 64/24 with round-half-up: 5120 -> 13653, 1536 -> 4096, 512 -> 1365.
+    assert_eq!(path.commands[0], C::MoveTo(13653, 4096));
     assert_eq!(path.stroke.expect("stroke").width, 1365);
 }
 #[test]
@@ -321,26 +320,48 @@ fn inked(frame: &sytui_engine::CommittedFrame) -> bool {
         .any(|r| r.rgba().as_chunks::<4>().0.iter().any(|p| p[3] != 0))
 }
 #[test]
-fn icon_without_a_drawable_foreground_stays_on_cells_and_an_rgb_one_is_raster_owned() {
-    let mut engine = scene(icon("check", false, ""), false);
-    let frame = pixels(&mut engine);
-    assert!(frame.graphics().placements().is_empty(), "nothing to composite");
-    assert!(!inked(&frame));
-    assert!(plain(&frame).contains("LABEL"), "{:?}", plain(&frame));
-    let mut engine = scene(icon("check", true, "\u{f00c}"), false);
-    assert!(plain(&pixels(&mut engine)).contains('\u{f00c}'));
+fn an_icon_is_raster_owned_with_or_without_a_declared_foreground() {
+    for glyph in ["", "\u{f00c}"] {
+        let mut engine = scene(icon("check", glyph), false);
+        let frame = pixels(&mut engine);
+        assert_ne!(frame.graphics().placements(), []);
+        assert!(inked(&frame));
+        let output = plain(&frame);
+        assert!(!output.contains('√') && !output.contains('\u{f00c}'), "{output:?}");
+    }
     // An author fallback still wins over the icon's own cell label.
-    let mut engine = scene(icon("check", false, ""), true);
+    let mut engine = scene(icon("check", ""), true);
     let output = plain(&pixels(&mut engine));
     assert!(output.contains("AUTHOR") && !output.contains("LABEL"), "{output:?}");
 
-    let mut properties = icon("check", false, "");
+    let mut properties = icon("check", "");
     properties.push(foreground("truecolor:ff0000"));
     let mut engine = scene(properties, false);
     let frame = pixels(&mut engine);
     assert_ne!(frame.graphics().placements(), []);
     assert!(inked(&frame));
-    assert!(!plain(&frame).contains("LABEL"));
+    assert!(!plain(&frame).contains('√'));
+}
+#[test]
+fn icons_draw_distinct_cell_glyphs_and_ascii_ones_on_request() {
+    let names = ["search", "copy", "chevron-down", "check", "close"];
+    for ascii in [false, true] {
+        let drawn: std::collections::BTreeSet<String> = names
+            .iter()
+            .map(|name| {
+                let mut properties = icon(name, "");
+                properties.push(Mutation::SetStyle {
+                    handle: handle(2),
+                    name: text("glyphProfile"),
+                    value: PropertyValue::Text(text(if ascii { "ascii" } else { "unicode" })),
+                });
+                let output = cells(&mut scene(properties, false));
+                assert_eq!(output.is_ascii(), ascii, "{name}: {output:?}");
+                output
+            })
+            .collect();
+        assert_eq!(drawn.len(), names.len(), "{drawn:?}");
+    }
 }
 #[test]
 fn canvas_of_undrawable_shapes_keeps_its_summary_and_a_mixed_canvas_is_promoted() {

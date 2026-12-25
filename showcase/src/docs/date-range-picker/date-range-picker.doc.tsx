@@ -13,6 +13,7 @@ import {
   FieldError,
   Group,
   Heading,
+  Icon,
   Label,
   Popover,
   RangeCalendar,
@@ -29,7 +30,9 @@ const Demo = () => (
       <DateInput slot="start" />
       <span>–</span>
       <DateInput slot="end" />
-      <Button></Button>
+      <Button>
+        <Icon name="chevron-down" />
+      </Button>
     </Group>
     <Text slot="description">Pick the first and the last night</Text>
     <FieldError />
@@ -37,11 +40,15 @@ const Demo = () => (
       <Dialog>
         <RangeCalendar className="flex flex-col gap-[8px] w-fit">
           <div className="flex items-center">
-            <Button slot="previous"></Button>
+            <Button slot="previous">
+              <Icon name="chevron-left" />
+            </Button>
             <div className="flex flex-1 justify-center">
               <Heading className="font-bold" />
             </div>
-            <Button slot="next"></Button>
+            <Button slot="next">
+              <Icon name="chevron-right" />
+            </Button>
           </div>
           <CalendarGrid>
             <CalendarGridHeader>
@@ -70,7 +77,9 @@ const InvalidAndDisabled = () => (
       <DateInput slot="start" />
       <span>–</span>
       <DateInput slot="end" />
-      <Button></Button>
+      <Button>
+        <Icon name="chevron-down" />
+      </Button>
     </Group>
     <FieldError />
     <Popover>
@@ -100,7 +109,9 @@ const ReadOnlyAndRequired = () => (
       <DateInput slot="start" />
       <span>–</span>
       <DateInput slot="end" />
-      <Button></Button>
+      <Button>
+        <Icon name="chevron-down" />
+      </Button>
     </Group>
     <FieldError />
     <Popover>
@@ -140,7 +151,9 @@ const doc: ComponentDoc = {
       <DateInput slot="start" />
       <span>–</span>
       <DateInput slot="end" />
-      <Button></Button>
+      <Button>
+        <Icon name="chevron-down" />
+      </Button>
     </Group>
     <FieldError />
     <Popover>
@@ -171,7 +184,9 @@ const doc: ComponentDoc = {
       <DateInput slot="start" />
       <span>–</span>
       <DateInput slot="end" />
-      <Button></Button>
+      <Button>
+        <Icon name="chevron-down" />
+      </Button>
     </Group>
     <FieldError />
     <Popover>
@@ -318,7 +333,9 @@ const doc: ComponentDoc = {
       <DateInput slot="start" />
       <span>–</span>
       <DateInput slot="end" />
-      <Button></Button>
+      <Button>
+        <Icon name="chevron-down" />
+      </Button>
     </Group>
     <Text slot="description">Pick the first and the last night</Text>
     <FieldError />
@@ -326,11 +343,15 @@ const doc: ComponentDoc = {
       <Dialog>
         <RangeCalendar className="flex flex-col gap-[8px] w-fit">
           <div className="flex items-center">
-            <Button slot="previous"></Button>
+            <Button slot="previous">
+              <Icon name="chevron-left" />
+            </Button>
             <div className="flex flex-1 justify-center">
               <Heading className="font-bold" />
             </div>
-            <Button slot="next"></Button>
+            <Button slot="next">
+              <Icon name="chevron-right" />
+            </Button>
           </div>
           <CalendarGrid>
             <CalendarGridHeader>

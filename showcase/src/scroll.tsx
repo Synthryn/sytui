@@ -2,6 +2,7 @@ import {
   createContext,
   useCallback,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactElement,
@@ -105,6 +106,13 @@ export function ScrollPanel(props: {
   const thumb = useRef<DirectHandle | null>(null);
   const [width, setWidth] = useState<number | null>(null);
   const grab = useRef<number | null>(null);
+  const shownEpoch = useRef(epoch);
+  // Back to the top without remounting, so the page keeps what was typed on it.
+  useLayoutEffect(() => {
+    if (shownEpoch.current === epoch) return;
+    shownEpoch.current = epoch;
+    panel.current?.scrollTo(0);
+  }, [epoch, panel]);
   const measure = (): void => {
     const rect = panel.current?.getRect() ?? null;
     if (rect !== null && rect.width !== width) setWidth(rect.width);
@@ -156,7 +164,6 @@ export function ScrollPanel(props: {
   return (
     <div className="flex flex-row flex-1 min-h-0">
       <div
-        key={epoch}
         className={`flex flex-col flex-1 min-w-0 min-h-0 overflow-y-auto ${props.className ?? ""}`}
         scrollId={scrollId}
         {...{ ref: attach, onLayoutChange: measure }}

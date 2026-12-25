@@ -39,12 +39,26 @@ function rankName(docName: string, query: string): number | null {
   return subsequence(query, name) ? 4 : null;
 }
 
+/** What a visitor calls a component that has another name here. */
+const ALIASES: Readonly<Record<string, readonly string[]>> = {
+  dropdown: ["Menu", "Select"],
+  accordion: ["Disclosure"],
+  notification: ["Toast"],
+  spinner: ["ProgressBar"],
+};
+
+/** A match by the letters in order alone; this many better matches leave it out. */
+const SCATTERED = 4;
+const ENOUGH_BETTER = 4;
+const scattered = (at: number): boolean => at % PART_PENALTY === SCATTERED;
+
 /** Added to the rank of a match on a part's name, so a page that is named by the query comes first. */
 const PART_PENALTY = 5;
 
 function rank(doc: Named, query: string): number | null {
+  const aliased = ALIASES[query]?.includes(doc.name) === true;
   const ranks = [
-    rankName(doc.name, query),
+    aliased ? 2 : rankName(doc.name, query),
     ...(doc.parts ?? []).map((part) => {
       const at = rankName(part.name, query);
       return at === null ? null : at + PART_PENALTY;
@@ -70,11 +84,13 @@ function isPart(doc: Named, docs: readonly Named[]): boolean {
 export function filterDocs<T extends Named>(docs: readonly T[], query: string): T[] {
   const needle = query.trim().toLowerCase();
   if (needle === "") return [...docs];
-  return docs
-    .flatMap((doc) => {
-      const at = rank(doc, needle);
-      return at === null ? [] : [{ doc, at, part: isPart(doc, docs) }];
-    })
+  const found = docs.flatMap((doc) => {
+    const at = rank(doc, needle);
+    return at === null ? [] : [{ doc, at, part: isPart(doc, docs) }];
+  });
+  const enough = found.filter((match) => !scattered(match.at)).length >= ENOUGH_BETTER;
+  return found
+    .filter((match) => !enough || !scattered(match.at))
     .toSorted((a, b) => a.at - b.at || +a.part - +b.part || a.doc.name.length - b.doc.name.length)
     .map(({ doc }) => doc);
 }

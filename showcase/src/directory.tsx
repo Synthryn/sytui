@@ -21,10 +21,10 @@ import {
   TableHeader,
   type TableProps,
   useRenderContext,
+  Icon,
 } from "@synthryn/sytui";
 import { pageWidth } from "./app-page.ts";
 import { ROLE } from "./page.tsx";
-import { ICON } from "./icons.ts";
 
 interface Person {
   id: string;
@@ -78,7 +78,7 @@ const header = (name: (typeof COLUMNS)[number], width: number): ReactElement | n
         <div className="flex flex-row items-center gap-1">
           <span>{HEADINGS[name]}</span>
           {sortDirection === undefined ? null : (
-            <span>{sortDirection === "ascending" ? ICON.sortUp : ICON.sortDown}</span>
+            <Icon name={sortDirection === "ascending" ? "chevron-up" : "chevron-down"} />
           )}
         </div>
       )}
@@ -101,7 +101,7 @@ function TeamFilter(props: { team: string; setTeam: (team: string) => void }): R
     >
       <Button variant="secondary">
         <SelectValue />
-        <span>{ICON.chevronDown}</span>
+        <Icon name="chevron-down" />
       </Button>
       <Popover>
         <ListBox aria-label="Teams">
@@ -121,7 +121,7 @@ export function PeopleTable(): ReactElement {
   const [query, setQuery] = useState("");
   const [team, setTeam] = useState(ALL_TEAMS);
   const [sort, setSort] = useState<SortDescriptor>({ column: "name", direction: "ascending" });
-  const [selected, setSelected] = useState<readonly string[]>([]);
+  const [picked, setPicked] = useState<readonly string[]>([]);
   const [open, setOpen] = useState(false);
   const [activeId, setActiveId] = useState("ada");
   const width = pageWidth(useRenderContext().viewport.columns);
@@ -130,10 +130,12 @@ export function PeopleTable(): ReactElement {
   const rows = PEOPLE.filter(
     (entry) =>
       (team === ALL_TEAMS || entry.team === team) &&
-      `${entry.name} ${entry.role} ${entry.team}`.toLowerCase().includes(needle),
+      `${entry.name} ${entry.role} ${entry.team} ${entry.status}`.toLowerCase().includes(needle),
   ).toSorted(
     (a, b) => a[column].localeCompare(b[column]) * (sort.direction === "ascending" ? 1 : -1),
   );
+  // Only a row on screen counts as selected: a filter must not leave a hidden row to act on.
+  const selected = picked.filter((id) => rows.some((entry) => entry.id === id));
   const active = PEOPLE.find((entry) => entry.id === activeId) ?? PEOPLE[0];
   return (
     <div className="flex flex-col gap-1">
@@ -146,7 +148,7 @@ export function PeopleTable(): ReactElement {
         >
           <div className="flex flex-row items-center gap-2">
             <Label>Search</Label>
-            <Input placeholder="name, role or team" style={{ flexGrow: 1 }} />
+            <Input placeholder="name, role, team or status" style={{ flexGrow: 1 }} />
           </div>
         </SearchField>
         <TeamFilter team={team} setTeam={setTeam} />
@@ -157,8 +159,16 @@ export function PeopleTable(): ReactElement {
         sortDescriptor={sort}
         onSortChange={setSort}
         dependencies={[rows.map((entry) => entry.id).join(","), String(width)]}
+        selectedKeys={picked}
         onSelectionChange={(keys) =>
-          setSelected(keys === "all" ? rows.map((entry) => entry.id) : [...keys].map(String))
+          setPicked(
+            keys === "all"
+              ? rows.map((entry) => entry.id)
+              : [
+                  ...picked.filter((id) => !rows.some((entry) => entry.id === id)),
+                  ...[...keys].map(String).filter((id) => rows.some((entry) => entry.id === id)),
+                ],
+          )
         }
         onRowAction={(key) => {
           setActiveId(String(key));
@@ -171,7 +181,13 @@ export function PeopleTable(): ReactElement {
           {header("team", width)}
           {header("status", width)}
         </TableHeader>
-        <TableBody>
+        <TableBody
+          renderEmptyState={() => (
+            <span className="text-muted-foreground px-2">
+              No people match. Clear the search or choose another team.
+            </span>
+          )}
+        >
           {rows.map((entry) => (
             <Row key={entry.id} id={entry.id}>
               <Cell>{entry.name}</Cell>
@@ -207,11 +223,8 @@ export function PeopleTable(): ReactElement {
               <span className="text-foreground">{`Status: ${active?.status ?? ""}`}</span>
               <span className="text-foreground">{`Email: ${active?.email ?? ""}`}</span>
               <div className="flex flex-row justify-end gap-[16px]">
-                <Button slot="close" variant="secondary">
-                  Cancel
-                </Button>
                 <Button slot="close" variant="primary">
-                  Done
+                  Close
                 </Button>
               </div>
             </Dialog>

@@ -115,8 +115,7 @@ export async function render(
   element: ReactNode,
   options: RenderOptions = {},
 ): Promise<RenderResult> {
-  const columns = options.columns ?? DEFAULT_SIZE.columns;
-  const rows = options.rows ?? DEFAULT_SIZE.rows;
+  const { columns = DEFAULT_SIZE.columns, rows = DEFAULT_SIZE.rows } = options;
   const input = new TestInputStream(columns, rows);
   const output = new TestOutputStream(columns, rows);
   const written: string[] = [];
@@ -139,6 +138,7 @@ export async function render(
     },
   });
   const assembly = createDirectAppAssembly({
+    ...(options.theme === undefined ? {} : { theme: options.theme }),
     app: createAppServices({
       exit: () => undefined,
       started: () => app,

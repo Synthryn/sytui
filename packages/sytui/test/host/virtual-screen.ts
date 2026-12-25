@@ -118,6 +118,9 @@ export function createVirtualScreen(columns: number, rows: number): VirtualScree
     const parameters = parseParameters(privateMode ? payload.slice(1) : payload);
     if (final === "J" && parameters[0] === 2) {
       for (const row of cells) row.fill(blank());
+    } else if (!privateMode && final === "J" && (parameters[0] ?? 0) === 0) {
+      at(cells, cursorRow).fill(blank(), cursorColumn);
+      for (const row of cells.slice(cursorRow + 1)) row.fill(blank());
     } else if (final === "K") {
       const mode = parameters[0] ?? 0;
       if (mode === 0) at(cells, cursorRow).fill(blank(), cursorColumn);
