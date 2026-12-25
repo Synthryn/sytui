@@ -1,0 +1,149 @@
+/**
+ * Property, on the Kitty graphics route: applying only what the app writes leaves a terminal
+ * showing the same cells, cursor and pictures as one full repaint of the current state.
+ */
+import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import process from "node:process";
+import test from "node:test";
+import { setImmediate } from "node:timers";
+import { fileURLToPath } from "node:url";
+import { createProbeResponder } from "../../../scripts/bench/pty-latency/probes.mjs";
+import {
+  createOwnedDirectory,
+  removeOwnedDirectory,
+} from "../../../scripts/release/owned-temporary-directory.mjs";
+import { ptySupport } from "./pty/node-pty-test-helper.mjs";
+import { Model, compare } from "./support/render-property/model.mjs";
+
+const SEEDS = Number(process.env.SYTUI_RENDER_PROPERTY_SEEDS ?? 200);
+const CELL = { cw: 8, ch: 16 };
+const MARK = "\u001b]7777;";
+const { nodePty, options } = await ptySupport({ timeout: 280_000 });
+
+test(`incremental Kitty writes show what a full repaint shows, over ${SEEDS} seeds`, options, async () => {
+  const directory = createOwnedDirectory("sytui-render-property-");
+  const gate = join(directory, "graphics");
+  let columns = 60;
+  let rows = 20;
+  // A multiplexer, SSH or a forced renderer would select the cell route.
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([name]) => !/^(?:NO_COLOR|TMUX|ZELLIJ|STY|REX_|SSH_|SYTUI_RENDERER)/u.test(name),
+    ),
+  );
+  const terminal = nodePty.spawn(
+    process.execPath,
+    [fileURLToPath(new URL("./render-diff-kitty-child.mjs", import.meta.url))],
+    {
+      cols: columns,
+      rows,
+      name: "xterm-kitty",
+      cwd: fileURLToPath(new URL("..", import.meta.url)),
+      env: {
+        ...env,
+        TERM: "xterm-kitty",
+        COLORTERM: "truecolor",
+        SYTUI_TEST_PHASE_GATE: gate,
+        SYTUI_RENDER_PROPERTY_SEEDS: String(SEEDS),
+      },
+    },
+  );
+  const responder = createProbeResponder({
+    cols: columns,
+    rows,
+    cellPixelWidth: CELL.cw,
+    cellPixelHeight: CELL.ch,
+  });
+  let incremental = new Model(columns, rows, CELL);
+  let repaint = null;
+  let repaintBytes = "";
+  const failures = [];
+  let compared = 0;
+  let pictures = 0;
+  let pending = "";
+  let unanswered = 0;
+  const feed = async (text) => {
+    if (text === "") return;
+    unanswered += text.length;
+    if (repaint !== null) repaintBytes += text;
+    await (repaint ?? incremental).feed(Buffer.from(text, "latin1"));
+  };
+  const handle = async (message) => {
+    if (message.type === "sync") {
+      terminal.write(unanswered === 0 ? "\u001b[24~" : "\u001b[23~");
+      unanswered = 0;
+    } else if (message.type === "resize") {
+      ({ columns, rows } = message);
+      responder.resize(columns, rows);
+      incremental.resize(columns, rows);
+      terminal.resize(columns, rows);
+    } else if (message.type === "repaint") {
+      repaint = new Model(columns, rows, CELL);
+      repaintBytes = "";
+      // A terminal keeps uploaded images across a repaint.
+      for (const [id, image] of incremental.images) repaint.images.set(id, { ...image });
+    } else if (message.type === "repainted") {
+      assert.ok(repaintBytes.includes("\u001b[2J"), `seed ${message.seed}: no full repaint`);
+      const differences = compare(incremental, repaint);
+      compared += 1;
+      pictures += repaint.placements.size;
+      if (differences.length > 0)
+        failures.push(`${message.seed}: ${JSON.stringify(differences.slice(0, 3))}`);
+      // Both are compared now; carry on from the terminal as the repaint left it.
+      incremental = repaint;
+      repaint = null;
+    }
+  };
+  let queue = Promise.resolve();
+  let finish;
+  let fail;
+  const finished = new Promise((resolve, reject) => {
+    finish = resolve;
+    fail = reject;
+  });
+  let gated = false;
+  const consume = async (text) => {
+    const reply = responder.feed(text);
+    if (reply) terminal.write(reply);
+    // The upload of a frame, not the probe: the app now draws on the graphics route.
+    if (!gated && /\u001b_Ga=[tT]/u.test(text)) {
+      gated = true;
+      setImmediate(() => writeFileSync(gate, ""));
+    }
+    pending += text;
+    for (let start = pending.indexOf(MARK); start >= 0; start = pending.indexOf(MARK)) {
+      const end = pending.indexOf("\u0007", start);
+      if (end < 0) break;
+      await feed(pending.slice(0, start));
+      const message = JSON.parse(Buffer.from(pending.slice(start + MARK.length, end), "hex"));
+      pending = pending.slice(end + 1);
+      if (message.type === "done") finish();
+      else await handle(message);
+    }
+    if (!pending.includes(MARK)) {
+      // Keep a possibly unfinished escape for the next chunk.
+      const escape = pending.lastIndexOf("\u001b");
+      const cut = escape >= 0 && pending.length - escape < MARK.length ? escape : pending.length;
+      await feed(pending.slice(0, cut));
+      pending = pending.slice(cut);
+    }
+  };
+  terminal.onData((data) => {
+    const text = Buffer.from(data).toString("latin1");
+    queue = queue.then(() => consume(text)).catch(fail);
+  });
+  terminal.onExit(({ exitCode }) =>
+    fail(new Error(`child exited ${exitCode} after ${compared} seeds: ${pending.slice(-600)}`)),
+  );
+  try {
+    await finished;
+    assert.deepEqual(failures, []);
+    assert.equal(compared, SEEDS);
+    assert.ok(pictures > 0, "no picture was drawn: the run stayed on the cell route");
+  } finally {
+    terminal.kill("SIGKILL");
+    removeOwnedDirectory(directory);
+  }
+});

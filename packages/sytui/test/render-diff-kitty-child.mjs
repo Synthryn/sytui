@@ -1,0 +1,93 @@
+// Runs in the PTY of render-diff-kitty-pty.test.mjs: draws the random UI sequences in one app and
+// marks in the output stream where each comparison starts and ends.
+import { EventEmitter } from "node:events";
+import { existsSync } from "node:fs";
+import { createElement, useEffect, useState } from "react";
+import { run } from "@synthryn/sytui";
+import { sequence, toReact } from "./support/render-property/generator.mjs";
+import { until } from "./support/until.mjs";
+
+const seeds = Number(process.env.SYTUI_RENDER_PROPERTY_SEEDS);
+let publish = () => undefined;
+let committed = () => undefined;
+function Screen() {
+  const [scene, setScene] = useState(null);
+  publish = setScene;
+  useEffect(() => committed());
+  // The rounded gradient is a picture: its upload shows the parent that graphics are in use.
+  return scene === null
+    ? createElement("view", { className: "w-20 h-5 rounded-2xl bg-gradient-to-r from-indigo-700 to-sky-500" })
+    : createElement("view", { key: scene.seed, className: "h-full" }, toReact(scene.tree));
+}
+
+// Suspending and continuing through this source repaints in full without stopping the process.
+const jobs = new EventEmitter();
+const app = run(createElement(Screen), {
+  advanced: {
+    interrupts: {
+      enabled: false,
+      jobControl: true,
+      jobControlSource: jobs,
+      // Continues at once, as the default does: a frame must not reach the released terminal.
+      jobControlStop: () => jobs.emit("SIGCONT"),
+    },
+  },
+});
+// The parent owns the time limit and kills this child.
+const wait = (ready) => until(new AbortController().signal, ready);
+const mark = (message) =>
+  process.stdout.write(
+    `\u001b]7777;${Buffer.from(JSON.stringify(message)).toString("hex")}\u0007`,
+  );
+// The parent answers once it has replied to everything written so far, with F12 if the app wrote
+// nothing since the last time. Until then graphics replies and the frames they cause are pending.
+const answer = () =>
+  new Promise((resolve) => {
+    const receive = (data) => {
+      const key = /\u001b\[2([34])~/u.exec(String(data));
+      if (key === null) return;
+      process.stdin.removeListener("data", receive);
+      resolve(key[1] === "4");
+    };
+    process.stdin.on("data", receive);
+    mark({ type: "sync" });
+  });
+const settled = async () => {
+  for (let quiet = false; !quiet; ) {
+    quiet = await answer();
+    await app.whenIdle();
+  }
+};
+const show = async (seed, tree) => {
+  const commit = new Promise((resolve) => (committed = resolve));
+  publish({ seed, tree });
+  await commit;
+  await app.whenIdle();
+};
+const resize = async ([columns, rows]) => {
+  if (process.stdout.columns === columns && process.stdout.rows === rows) return;
+  mark({ type: "resize", columns, rows });
+  await wait(() => process.stdout.columns === columns && process.stdout.rows === rows);
+  await app.whenIdle();
+};
+
+// The first frame paints before the graphics probes answer.
+await wait(() => existsSync(process.env.SYTUI_TEST_PHASE_GATE));
+await app.whenIdle();
+for (let seed = 1; seed <= seeds; seed += 1) {
+  const { size, steps } = sequence(seed, { components: true, input: false, steps: 6 });
+  await resize(size);
+  for (const step of steps) {
+    if (step.op === "resize") await resize(step.size);
+    else if (step.op === "tree") await show(seed, step.tree);
+  }
+  // A continue after a suspension re-enters the terminal and repaints in full. The app cannot
+  // read a graphics reply while it suspends, so none may be outstanding.
+  await settled();
+  mark({ type: "repaint", seed });
+  jobs.emit("SIGTSTP");
+  await settled();
+  mark({ type: "repainted", seed });
+}
+mark({ type: "done" });
+await app.waitUntilExit();
