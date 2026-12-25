@@ -146,3 +146,28 @@ fn a_stage_without_a_picture_answer_ends_at_its_device_attributes() {
     let output = terminal.take_output(1 << 20).expect("cleanup stage");
     assert!(String::from_utf8_lossy(&output).contains("\x1b_Ga=d,"));
 }
+
+#[test]
+fn a_proof_answered_in_the_terminal_s_order_passes() {
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    let device = |terminal: &mut NativeTerminal| {
+        observe(terminal, InputReplyKind::Csi, "c", "62;22");
+    };
+    device(&mut terminal);
+    for (command, payload) in [("y", "2026;2"), ("t", "4;480;640"), ("t", "6;16;8")] {
+        observe(&mut terminal, InputReplyKind::Csi, command, payload);
+        device(&mut terminal);
+    }
+    // Each graphics answer is followed by the answer to its attributes request.
+    for _ in 0..16 {
+        let output = terminal.take_output(1 << 20).expect("query");
+        let Some(command) = kitty_reply_command(&output) else { break };
+        // The last stage places the image it just deleted, which has to fail.
+        let deleted = String::from_utf8_lossy(&output).contains("a=d,");
+        let payload = if deleted { "ENOENT:image not found" } else { "OK" };
+        observe(&mut terminal, InputReplyKind::Apc, &command, payload);
+        device(&mut terminal);
+    }
+    let proof = terminal.kitty_static_probe.as_ref().expect("static proof");
+    assert!(proof.is_complete(), "every stage passed");
+}
