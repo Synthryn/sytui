@@ -21,6 +21,7 @@ function Screen() {
       }
       if (mode === "suspend") return suspendAndResume(app);
       if (mode === "abort") process.abort();
+      if (mode === "kill") process.kill(process.pid, "SIGKILL");
       if (mode === "exit") process.exit(0);
       setTimeout(() => {
         process.stdout.write("");

@@ -17,7 +17,7 @@ async function start(t, mode, nodeOptions = []) {
   assert.ok(nodePty, "node-pty is required");
   // Under a shell, as a user runs it: a process that leads the terminal's session takes the
   // terminal with it when it dies, and nothing can be printed afterwards.
-  const script = '"$0" "$@"; sleep 1';
+  const script = '"$0" "$@"; sleep 1; stty -a; sleep 1';
   const terminal = nodePty.spawn("/bin/sh", ["-c", script, process.execPath, ...nodeOptions, CHILD], {
     cols: 100,
     rows: 24,
@@ -81,6 +81,24 @@ for (const [mode, ending] of [
 test("stderr reaches the restored screen when the process aborts", { skip }, async (t) => {
   const run = await start(t, "abort");
   await assertPrintedAfterTheScreen(t, run, [...STDERR, "Native stack trace"]);
+});
+
+// Nothing in the process can act on SIGKILL: the holder alone gives the terminal back.
+test("a killed app leaves no mode on and the line mode as it was", { skip }, async (t) => {
+  const run = await start(t, "kill");
+  await assertPrintedAfterTheScreen(t, run, STDERR);
+  await until(
+    t.signal,
+    () => run.exited,
+    () => "no exit",
+  );
+  const restored = run.output.slice(run.output.lastIndexOf(LEAVE_ALT));
+  for (const off of ["[?1003l", "[?2004l", "[?25h"]) {
+    assert.ok(run.output.includes(`\u001b${off}`), `${off} was not written`);
+  }
+  for (const flag of ["icanon", "isig", "echo", "icrnl", "opost"]) {
+    assert.match(restored, new RegExp(`(^|\\s)${flag}(\\s|$)`, "m"), `${flag} is off`);
+  }
 });
 
 test("the report of a JavaScript heap exhaustion reaches the screen", { skip }, async (t) => {

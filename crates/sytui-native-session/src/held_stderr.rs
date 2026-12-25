@@ -17,8 +17,12 @@ use crate::lock::lock;
 
 const MARKER: &str = "\u{1}sytui-stderr-released\u{1}";
 
-// `released` is set only by the marker; without it the writer of the pipe died. The terminal may
-// still be in raw mode then, so lines end in CR LF.
+// `released` is set only by the marker; without it the writer of the pipe died, and the holder is
+// all that is left to give the terminal back, `SIGKILL` included. It turns back on what raw mode
+// turns off; `stty` from a background group needs `SIGTTOU` ignored. Lines end in CR LF in case
+// that fails.
+// shortcut: these are the usual line settings, not the user's saved ones, and nothing watches when
+// stderr is redirected; save the settings before raw mode if either matters.
 const HOLDER: &str = r#"
 function keep(text) {
   ring[last++] = text
@@ -31,6 +35,7 @@ BEGIN { first = last = 0; limit = 1048576; marker = ENVIRON["SYTUI_HELD_MARKER"]
 { keep($0 "\n") }
 END {
   if (released) { for (n = first; n < last; n++) printf "%s", ring[n] | "cat >&2"; exit }
+  system("trap '' TTOU; /bin/stty brkint icrnl ixon opost isig icanon iexten echo <&1 2>/dev/null")
   printf "%s", ENVIRON["SYTUI_HELD_RESTORE"]
   for (n = first; n < last; n++) { gsub(/\n/, "\r\n", ring[n]); printf "%s", ring[n] }
 }
