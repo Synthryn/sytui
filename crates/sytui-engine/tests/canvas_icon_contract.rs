@@ -329,10 +329,13 @@ fn an_icon_is_raster_owned_with_or_without_a_declared_foreground() {
         let output = plain(&frame);
         assert!(!output.contains('√') && !output.contains('\u{f00c}'), "{output:?}");
     }
-    // An author fallback still wins over the icon's own cell label.
+    // An author fallback belongs to the cell route; the artwork replaces it on this one.
     let mut engine = scene(icon("check", ""), true);
-    let output = plain(&pixels(&mut engine));
-    assert!(output.contains("AUTHOR") && !output.contains("LABEL"), "{output:?}");
+    let frame = pixels(&mut engine);
+    assert_ne!(frame.graphics().placements(), []);
+    assert!(inked(&frame));
+    let output = plain(&frame);
+    assert!(!output.contains("AUTHOR") && !output.contains("LABEL"), "{output:?}");
 
     let mut properties = icon("check", "");
     properties.push(foreground("truecolor:ff0000"));
