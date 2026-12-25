@@ -11,10 +11,10 @@ describe("Icon", () => {
       columns: 20,
       rows: 3,
     });
-    expect(bundled.frame()).toContain("⌕");
+    expect(bundled.frame()).toContain("○");
 
     const own = await mount(h(Icon, { name: "search", glyph: "*" }), { columns: 20, rows: 3 });
     expect(own.frame()).toContain("*");
-    expect(own.frame()).not.toContain("⌕");
+    expect(own.frame()).not.toContain("○");
   });
 });
