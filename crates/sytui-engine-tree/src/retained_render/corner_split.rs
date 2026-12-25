@@ -53,14 +53,16 @@ fn filled_bounds(node: &PaintNode) -> Option<PaintRect> {
 }
 
 /// Decide in painter order which rounded boxes cells fill (none unless `split`) and which
-/// flat fills an earlier image hides. `direct` says whether an entry is direct graphics;
-/// `surface` gives the bounds of the promoted surface an entry is drawn into, if any.
+/// flat fills an earlier picture hides. `direct` says whether an entry is direct graphics;
+/// `surface` gives the bounds of the promoted surface an entry is drawn into, if any, and
+/// `pictured` whether that surface draws the entry's text.
 pub(super) fn cell_filled_boxes<'a>(
     order: &PaintOrder<'a>,
     geometry: &PixelGeometry,
     split: bool,
     direct: impl Fn(&PaintOrderEntry<'a>) -> bool,
     surface: impl Fn(&PaintOrderEntry<'a>) -> Option<PaintRect>,
+    pictured: impl Fn(&PaintOrderEntry<'a>) -> bool,
 ) -> Result<CellFilledBoxes, FramePipelineError> {
     let cell = geometry.identity().cell_dimensions();
     let mut boxes = BTreeMap::new();
@@ -88,6 +90,12 @@ pub(super) fn cell_filled_boxes<'a>(
         if let Some(bounds) = surface(entry) {
             if !beneath.contains(&bounds) {
                 beneath.push(bounds);
+            }
+            // A text picture stays above cell backgrounds, so a later fill over it is pixels too.
+            if let PaintNode::NativeTextAnchor(anchor) = entry.node
+                && pictured(entry)
+            {
+                filled.extend(visible(order, entry.context, anchor.bounds));
             }
             continue;
         }

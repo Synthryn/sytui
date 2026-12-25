@@ -64,6 +64,29 @@ pub struct LayoutAutoMargin {
     pub left: bool,
 }
 
+/// `calc()` of a percentage and an offset, as `width` and `height`.
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
+pub struct LayoutCalc {
+    /// The width, when it needs the containing width.
+    pub width: Option<LayoutCalcLength>,
+    /// The height, when it needs the containing height.
+    pub height: Option<LayoutCalcLength>,
+}
+
+/// A share of the containing size, plus cells.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
+pub struct LayoutCalcLength {
+    /// Signed basis points of the containing size.
+    pub basis_points: i32,
+    /// Signed cells in units of [`Self::OFFSET_SCALE`].
+    pub offset: i64,
+}
+
+impl LayoutCalcLength {
+    /// Units of [`Self::offset`] in one cell.
+    pub const OFFSET_SCALE: i64 = 100_000;
+}
+
 /// Percentage minimum/maximum sizes in basis points of the containing block.
 ///
 /// The solver resolves

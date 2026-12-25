@@ -13,6 +13,10 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Changed
 
+- A positioned box now paints above its plain siblings, as in a browser. A fill written before its
+  text now covers the text; give the text `relative` to keep it on top.
+- A fixed width or height now shrinks in a row or column that is too small, as in a browser; add
+  `shrink-0` to keep it.
 - An app ended by an error now prints why and exits with status 1. An app that relied on ignoring
   such failures now sees them.
 - `advanced.interrupts.enabled: false` no longer turns off the handling of uncaught errors.
@@ -25,6 +29,12 @@ All notable changes to SyTUI are documented here. The format follows
 
 - `process.exit()`, or an app that ends at once, leaves the terminal usable: modes are reset and
   start-up replies no longer appear at the prompt.
+- Negative percentage offsets such as `-left-1/3` are no longer treated as zero.
+- `calc()` with a percentage is resolved inside `flex-1`, stretched and grid parents instead of
+  counting as auto.
+- A content-sized row is wide enough for its `flex-1` items, so their text is no longer cut off.
+- On the pixel route a plain fill hides text under it, so rows no longer show through a sticky
+  header.
 - Windows: the console modes and code page come back after a closed window and a blocked
   write at exit; closing the window runs the app's shutdown; a failed start no longer
   mentions terminfo; logs go under `%LOCALAPPDATA%`; old picture files are removed; cache files

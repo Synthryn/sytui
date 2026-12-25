@@ -9,8 +9,8 @@
 //! from pixels a second time.
 
 use crate::{
-    LayoutAspectRatio, LayoutGridArea, LayoutGridBound, LayoutGridFlow, LayoutGridLine,
-    LayoutGridTrack,
+    LayoutAspectRatio, LayoutCalcLength, LayoutGridArea, LayoutGridBound, LayoutGridFlow,
+    LayoutGridLine, LayoutGridTrack,
 };
 use crate::{StyleResolutionContext, StyleUnitAxis};
 
@@ -47,8 +47,8 @@ pub(super) enum Resolved {
     Auto,
     /// Sizing keyword with no whole-cell value (`min-content`, `max-content`, `fit-content`, `none`).
     Content,
-    /// Basis points of the containing basis.
-    Percent(u32),
+    /// Signed basis points of the containing basis.
+    Percent(i32),
     /// Signed whole cells.
     Cells(i64),
     /// A percentage inside `calc()`, `min()` or `max()` whose basis is known only after the solve.
@@ -226,12 +226,28 @@ pub(super) fn resolve(parsed: &Parsed, basis: &Basis) -> Resolved {
         Parsed::Expr(Expr::Sum([px, percent, vw, vh, em, ch]))
             if *percent != 0 && *px == 0 && *vw == 0 && *vh == 0 && *em == 0 && *ch == 0 =>
         {
-            let basis_points = (percent + 500) / 1000;
-            Resolved::Percent(u32::try_from(basis_points.max(0)).unwrap_or(u32::MAX))
+            // Halves round away from zero, so `-left-1/3` mirrors `left-1/3`.
+            let basis_points = (percent + 500 * percent.signum()) / 1000;
+            Resolved::Percent(i32::try_from(basis_points).unwrap_or(i32::MAX))
         }
         Parsed::Expr(expr) => evaluate(expr, basis)
             .map_or(Resolved::Unknown, |cells| Resolved::Cells(quantize(cells))),
     }
+}
+
+/// The `calc()` of a length that is [`Resolved::Unknown`] on `basis`.
+pub(super) fn calc(parsed: &Parsed, basis: &Basis) -> Option<LayoutCalcLength> {
+    let Parsed::Expr(Expr::Sum([px, percent, vw, vh, em, ch])) = parsed else {
+        return None;
+    };
+    if *percent == 0 || basis.percent_of.is_some() {
+        return None;
+    }
+    let offset = evaluate(&Expr::Sum([*px, 0, *vw, *vh, *em, *ch]), basis)?;
+    Some(LayoutCalcLength {
+        basis_points: i32::try_from((percent + 500 * percent.signum()) / 1000).ok()?,
+        offset: i64::try_from(offset).ok()?,
+    })
 }
 
 /// Containing-percent of a resolved length in cells, for properties that only hold cells.
