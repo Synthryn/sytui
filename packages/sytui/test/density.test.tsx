@@ -3,18 +3,19 @@ import { describe, expect, it } from "vitest";
 import { ThemeProvider } from "../src/index.ts";
 import { render } from "../src/testing.ts";
 
+const boxed = (label: string) => (
+  <div className="p-1">
+    <span>{label}</span>
+  </div>
+);
+
 describe("density", () => {
   it("rounds the padding of a subtree down and leaves the rest of the screen alone", async () => {
-    const boxed = (label: string) => (
-      <view className="p-1">
-        <text>{label}</text>
-      </view>
-    );
     const view = await render(
-      <view>
+      <div>
         <ThemeProvider theme={{ "--density": "floor" }}>{boxed("dense")}</ThemeProvider>
         {boxed("plain")}
-      </view>,
+      </div>,
       { columns: 20, rows: 8 },
     );
     const lines = view.frame().split("\n");

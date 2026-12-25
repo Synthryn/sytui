@@ -1,8 +1,9 @@
-// oxlint-disable-next-line import/no-unassigned-import -- sets NODE_ENV before React loads
-import "./production.ts";
 import process from "node:process";
 import { parseArguments } from "./arguments.ts";
-import { ENTRIES, runShowcase } from "./index.tsx";
+
+// React picks its development or production build as it loads, so the app is imported after this.
+process.env.NODE_ENV ??= "production";
+const { ENTRIES, runShowcase } = await import("./index.tsx");
 
 const request = parseArguments(
   process.argv.slice(2),

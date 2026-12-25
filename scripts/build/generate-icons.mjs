@@ -57,8 +57,7 @@ function arc(x1, y1, rx, ry, rotation, large, sweep, x2, y2) {
   const b = Math.abs(ry) * excess;
   const top = a * a * b * b - a * a * py * py - b * b * px * px;
   const factor =
-    (large === sweep ? -1 : 1) *
-    Math.sqrt(Math.max(0, top) / (a * a * py * py + b * b * px * px));
+    (large === sweep ? -1 : 1) * Math.sqrt(Math.max(0, top) / (a * a * py * py + b * b * px * px));
   const cxp = (factor * a * py) / b;
   const cyp = (-factor * b * px) / a;
   const cx = cos * cxp - sin * cyp + (x1 + x2) / 2;
@@ -165,11 +164,11 @@ function pathData(tag, value) {
 
 const rows = Object.entries(ICONS).map(([name, file]) => {
   const svg = readFileSync(join(source, "icons", `${file}.svg`), "utf8");
-  const elements = [...svg.matchAll(/<(path|circle|rect|line|polyline|polygon|ellipse)\s([^>]*)\/>/g)];
+  const elements = [
+    ...svg.matchAll(/<(path|circle|rect|line|polyline|polygon|ellipse)\s([^>]*)\/>/g),
+  ];
   const art = elements.flatMap(([, tag, attributes]) =>
-    commands(
-      pathData(tag, (key) => new RegExp(`(?:^|\\s)${key}="([^"]*)"`).exec(attributes)?.[1]),
-    ),
+    commands(pathData(tag, (key) => new RegExp(`(?:^|\\s)${key}="([^"]*)"`).exec(attributes)?.[1])),
   );
   return `    ("${name}", &[${art.join(", ")}]),`;
 });

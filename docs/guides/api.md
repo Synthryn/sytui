@@ -164,11 +164,17 @@ artwork on a graphics terminal and one plain character on cells, so no symbol
 font is needed.
 
 ```tsx
-<Button>
-  <Icon name="copy" />
-  Copy
-</Button>
-<Icon name="warning" label="Warning" />
+import { Button, Icon } from "@synthryn/sytui";
+
+const icons = (
+  <div className="flex gap-2">
+    <Button>
+      <Icon name="copy" />
+      Copy
+    </Button>
+    <Icon name="warning" label="Warning" />
+  </div>
+);
 ```
 
 Without `label` an icon is decoration and hidden from assistive technology.

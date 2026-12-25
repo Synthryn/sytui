@@ -98,7 +98,7 @@ export function wrapCode(line: string, width: number): readonly (readonly CodeTo
   return rows;
 }
 
-export function sliceTokens(
+function sliceTokens(
   tokens: readonly CodeToken[],
   from: number,
   to: number,
