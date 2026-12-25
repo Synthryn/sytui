@@ -43,6 +43,28 @@ export const DEFAULT_COMPONENT_THEME: Readonly<Record<`--color-${ComponentToken}
     "--color-scrim": "#000000cc",
   });
 
+/** The defaults on a light terminal background; a token the application declares keeps its own value. */
+export const LIGHT_COMPONENT_THEME: Readonly<Record<`--color-${ComponentToken}`, string>> =
+  Object.freeze({
+    "--color-background": "#e4e4ea",
+    "--color-foreground": "#18181b",
+    "--color-card": "#ffffff",
+    "--color-primary": "#4338ca",
+    "--color-primary-foreground": "#ffffff",
+    "--color-accent": "#c7d0ff",
+    "--color-accent-foreground": "#18181b",
+    "--color-secondary": "#c4c4ce",
+    "--color-secondary-foreground": "#18181b",
+    "--color-muted": "#d0d0da",
+    "--color-muted-foreground": "#4f4f5a",
+    "--color-border": "#85858f",
+    "--color-ring": "#4338ca",
+    "--color-destructive": "#b91c1c",
+    "--color-destructive-foreground": "#ffffff",
+    "--color-success": "#166534",
+    "--color-scrim": "#000000cc",
+  });
+
 export function componentThemeCss(
   overrides: Readonly<Partial<Record<`--color-${ComponentToken}`, string>>> = {},
 ): string {

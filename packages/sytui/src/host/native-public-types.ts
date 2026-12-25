@@ -88,6 +88,8 @@ export interface NativeTerminalObservation {
   readonly secondaryAttributes?: string | null;
   /** The Sixel geometry reply (XTSMGRAPHICS). */
   readonly graphicsAttributes?: string | null;
+  /** From the background colour the terminal reported; `null` until it reports one. */
+  readonly colorScheme?: "dark" | "light" | null;
 }
 
 /** `kitty` paints rich surfaces as graphics; `cell` lowers them to terminal cells. */

@@ -453,6 +453,13 @@ const theme = `${componentThemeCss({ "--color-primary": "#56d6c9" })}
 await run(<span className="text-success">ready</span>, { tailwind: { theme } }).waitUntilExit();
 ```
 
+### Light and dark terminals
+
+SyTUI asks the terminal for its background color at start and again when the terminal reports a
+theme change. The built-in component tokens and the `dark:` variant follow the answer. A terminal
+that does not answer counts as dark. Tokens declared in your `@theme` keep your values on both. Set
+`colorScheme: "dark"` or `"light"` in `sytui.config.ts` to stop following the terminal.
+
 ### Scoped themes
 
 `ThemeProvider` accepts `theme` as a custom-property map or `@theme` CSS and an
@@ -583,6 +590,7 @@ export default defineConfig({
   renderer: "auto", // auto | kitty | cell
   text: "pixel", // pixel | terminal (terminal: all text uses the terminal's font, also over Kitty graphics)
   colorDepth: "truecolor", // monochrome | ansi16 | ansi256 | truecolor
+  colorScheme: "auto", // auto | dark | light (auto follows the terminal's background)
   frameBudgetMs: 16,
   mouse: "auto", // auto | capture | passthrough
   copyOnSelect: "auto", // auto | true | false

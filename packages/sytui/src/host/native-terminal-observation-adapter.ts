@@ -21,7 +21,7 @@ type Replies = [string | null, string | null, string | null, string | null];
 
 /** One entry per `REPLY_KEYS`: a bounded answer, or `null` when the terminal gave none. */
 function areReplies(values: readonly unknown[]): values is Replies {
-  return values.every((value) => value === null || isNativeField(value));
+  return values.every(isNullableField);
 }
 
 export function nativeTerminalObservation(
@@ -55,6 +55,7 @@ export function nativeTerminalObservation(
     "paintedBackend",
     "paintedReuploadGeneration",
     "keyboardProtocol",
+    "colorScheme",
     ...REPLY_KEYS,
   ];
   const keys = [...requiredKeys, ...nullableKeys.filter((key) => Object.hasOwn(value, key))];
@@ -70,6 +71,7 @@ export function nativeTerminalObservation(
   const paintedBackend = value.paintedBackend ?? null;
   const paintedReuploadGeneration = value.paintedReuploadGeneration ?? null;
   const keyboardProtocol = value.keyboardProtocol ?? false;
+  const colorScheme = value.colorScheme ?? null;
   const replies = REPLY_KEYS.map((key) => value[key] ?? null);
   const hostRouteStamp = normalizeHostRouteStamp([hostRoute, hostRouteGeneration, hostRouteEpoch]);
   if (
@@ -86,12 +88,13 @@ export function nativeTerminalObservation(
     !isNativeField(nativeRouteGeneration) ||
     !isCanonicalUint64(resizeGeneration) ||
     !isCanonicalUint64(graphicsReuploadGeneration) ||
-    (graphicsLossReason !== null && !isNativeField(graphicsLossReason)) ||
+    !isNullableField(graphicsLossReason) ||
     typeof keyboardProtocol !== "boolean" ||
+    !isColorScheme(colorScheme) ||
     !areReplies(replies) ||
     !isRenderBackend(renderBackend) ||
     !isPaintedBackend(paintedBackend) ||
-    (paintedReuploadGeneration !== null && !isCanonicalUint64(paintedReuploadGeneration))
+    !isNullableUint64(paintedReuploadGeneration)
   ) {
     throw invalidArtifact(
       "the artifact returned malformed terminal observation fields",
@@ -123,6 +126,7 @@ export function nativeTerminalObservation(
     deviceAttributes,
     secondaryAttributes,
     graphicsAttributes,
+    colorScheme,
   });
 }
 
@@ -134,6 +138,18 @@ function isColorDepth(value: unknown): value is NativeTerminalObservation["color
     value === "ansi256" ||
     value === "truecolor"
   );
+}
+
+function isColorScheme(value: unknown): value is NativeTerminalObservation["colorScheme"] {
+  return value === null || value === "dark" || value === "light";
+}
+
+function isNullableField(value: unknown): value is string | null {
+  return value === null || isNativeField(value);
+}
+
+function isNullableUint64(value: unknown): value is string | null {
+  return value === null || isCanonicalUint64(value);
 }
 
 function isRenderBackend(value: unknown): value is NativeRenderBackend {

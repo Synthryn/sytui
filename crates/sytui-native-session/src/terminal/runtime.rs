@@ -238,16 +238,23 @@ impl NativeTerminal {
                 Duration::from_millis(due.max(self.reply_grace_until_ms).saturating_sub(now))
             });
         let retry = self.graphics_retry_wait_ms().map(Duration::from_millis);
-        [kitty, retry, self.next_probe_deadline(), self.pending_frame_deadline()]
-            .into_iter()
-            .flatten()
-            .min()
+        [
+            kitty,
+            retry,
+            self.next_probe_deadline(),
+            self.pending_frame_deadline(),
+            self.colors_again_ms.map(|due| Duration::from_millis(due.saturating_sub(now))),
+        ]
+        .into_iter()
+        .flatten()
+        .min()
     }
 
     /// The one place that gives up on a missing reply: the worker calls it when no admitted work
     /// is left, so every reply the session already holds has been matched.
     pub(crate) fn poll_runtime_kitty_replies_now(&mut self) -> BindingResult<()> {
         self.poll_overdue_probe_deadline();
+        self.ask_due_default_colors()?;
         self.retry_lost_graphics();
         if self.reply_may_be_unread() {
             return Ok(());

@@ -328,6 +328,8 @@ export interface SytuiTerminalReplies {
   readonly secondaryAttributes: string | null;
   /** Sixel geometry reply (XTSMGRAPHICS). */
   readonly graphicsAttributes: string | null;
+  /** Whether the terminal's background color (OSC 11) is light or dark. */
+  readonly colorScheme: "dark" | "light" | null;
 }
 
 /** What `useEnvironment()` returns. Every field carries its own confidence and source. */

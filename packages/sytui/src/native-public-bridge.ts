@@ -715,7 +715,11 @@ async function refreshStyleEnvironment<State>(
   const before = assembled.app.styleEnvironment;
   updatePublicNativeStyleEnvironment(session, assembled, bridge, syncRoute);
   const after = assembled.app.styleEnvironment;
-  if (before.colorDepth !== after.colorDepth || before.noColor !== after.noColor) {
+  if (
+    before.colorDepth !== after.colorDepth ||
+    before.noColor !== after.noColor ||
+    before.colorScheme !== after.colorScheme
+  ) {
     await assembled.app.invalidate();
   }
   return true;
@@ -769,8 +773,8 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
     onSessionLease: options.onSessionLease,
   });
   const pendingRefreshes = new Map<string, Promise<void>>();
-  let styledDepth: string | null = null;
-  const refreshStyle = (depth: string | null = null): void => {
+  let styledColors: string | null = null;
+  const refreshStyle = (colors: string | null = null): void => {
     const assembled = options.assembled;
     const session = bridge.session;
     if (bridge.disposed || session === null || assembled.app.snapshot.state !== "active") return;
@@ -789,7 +793,7 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
         ),
       )
       .then((refreshed) => {
-        if (refreshed) styledDepth = depth;
+        if (refreshed) styledColors = colors;
         return undefined;
       })
       .catch((cause: unknown) => rejectWhileActive(assembled, cause))
@@ -803,9 +807,12 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
     app: options.assembled.app,
     onObserved: (observed) => {
       reportLostPixelsInDevelopment(observed.graphicsLossReason);
-      // Over SSH every read refreshes the style; here only the terminal's late colour answer can.
-      if (options.assembled.selection.route !== "ssh" && observed.colorDepth !== styledDepth)
-        refreshStyle(observed.colorDepth);
+      // Over SSH every read refreshes the style; here only the terminal's late colour answers can.
+      const depth = observed.colorDepth ?? null;
+      const scheme = observed.colorScheme ?? null;
+      const colors = depth === null && scheme === null ? null : `${depth} ${scheme}`;
+      if (options.assembled.selection.route !== "ssh" && colors !== styledColors)
+        refreshStyle(colors);
     },
     onError: (cause) => rejectWhileActive(options.assembled, cause),
   });

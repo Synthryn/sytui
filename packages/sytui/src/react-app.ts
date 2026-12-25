@@ -133,11 +133,11 @@ function applyConfig(options: RunOptions, config: SytuiResolvedConfig): RunOptio
       ...environmentOption,
       mouseCapture: options.advanced?.mouseCapture ?? config.mouse,
     },
-    ...(depth === undefined || options.styleEnvironment?.colorDepth !== undefined
-      ? {}
-      : {
-          styleEnvironment: { ...options.styleEnvironment, colorDepth: depth },
-        }),
+    styleEnvironment: {
+      ...(depth === undefined ? {} : { colorDepth: depth }),
+      ...(config.colorScheme === "auto" ? {} : { colorScheme: config.colorScheme }),
+      ...options.styleEnvironment,
+    },
   };
 }
 

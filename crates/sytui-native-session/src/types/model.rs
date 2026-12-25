@@ -37,6 +37,8 @@ pub struct NativeTerminalObservation {
     pub secondary_attributes: Option<String>,
     /// The Sixel geometry reply (XTSMGRAPHICS).
     pub graphics_attributes: Option<String>,
+    /// `dark` or `light`, from the background colour the terminal reported.
+    pub color_scheme: Option<String>,
     /// Route kind selected by the host, when known.
     pub host_route: Option<String>,
     /// Generation of the host route, as decimal text.

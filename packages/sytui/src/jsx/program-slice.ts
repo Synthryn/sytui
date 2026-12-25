@@ -97,9 +97,12 @@ export function validateProgramOperation(operation: ProgramMutation): void {
       assertIds(operation.programIds, "retire-programs");
       break;
     case "set-theme-scope": {
-      assertU32(operation.scopeId, "theme scope id", true);
+      assertU32(operation.scopeId, "theme scope id", false);
       assertU32(operation.parentScopeId, "parent theme scope id", false);
-      if (operation.scopeId === operation.parentScopeId) invalid("theme scope is its own parent");
+      // Scope 0 is the session root, the only scope that is its own parent.
+      if ((operation.scopeId === operation.parentScopeId) !== (operation.scopeId === 0)) {
+        invalid("theme scope is its own parent, or the root scope has another");
+      }
       if (operation.variables.length > PROGRAM_LIMITS.variables) {
         invalid(`theme scope declares more than ${PROGRAM_LIMITS.variables} variables`);
       }

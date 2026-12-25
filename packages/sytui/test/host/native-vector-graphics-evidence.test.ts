@@ -62,6 +62,7 @@ const terminalObservation = Object.freeze({
   deviceAttributes: "62;52;",
   secondaryAttributes: "1;4000;29",
   graphicsAttributes: null,
+  colorScheme: "light",
 });
 
 describe("native vector graphics evidence adapter", () => {
@@ -284,6 +285,7 @@ describe("native terminal observation adapter", () => {
       deviceAttributes: null,
       secondaryAttributes: null,
       graphicsAttributes: null,
+      colorScheme: null,
       paintedBackend: null,
       paintedReuploadGeneration: null,
     });

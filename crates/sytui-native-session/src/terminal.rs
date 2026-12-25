@@ -350,6 +350,9 @@ pub(super) struct NativeTerminal {
     /// What the terminal said about itself, asked once at start-up.
     identity: sytui_terminal::TerminalIdentity,
     identity_asked: bool,
+    /// When to ask the default colours again: tmux answers the first question before it has
+    /// heard from the terminal around it.
+    colors_again_ms: Option<u64>,
     /// The terminal prints APC commands as text, so no graphics question is written to it.
     prints_apc: bool,
     /// GNU screen hands DCS queries to the terminal around it, whose answer is not screen's own.
