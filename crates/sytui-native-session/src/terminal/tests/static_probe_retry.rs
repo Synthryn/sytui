@@ -323,3 +323,19 @@ fn the_first_frame_waits_for_the_startup_probes_at_most_the_ceiling() {
     terminal.note_painted_frame(route, true);
     assert!(!terminal.holds_first_frame(), "later frames never wait");
 }
+
+#[test]
+fn a_complete_frame_leaves_the_proof_image_on_the_terminal() {
+    let (mut terminal, _display) = terminal_at_first_static_stage();
+    assert!(terminal.static_probe_image_resident());
+    // ED 2 would free the image; erasing below the home cell blanks the same screen.
+    assert_eq!(
+        terminal.frame_cells(b"\x1b[?2026h\x1b[2J\x1b[HX").as_deref(),
+        Some(b"\x1b[?2026h\x1b[H\x1b[J\x1b[HX".as_slice())
+    );
+    assert_eq!(terminal.frame_cells(b"\x1b[3;1HX"), None, "a partial frame clears nothing");
+
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    assert!(!terminal.static_probe_image_resident());
+    assert_eq!(terminal.frame_cells(b"\x1b[2J\x1b[HX"), None);
+}

@@ -154,12 +154,11 @@ fn pick_work(
             })
             .and_then(|index| guard.work.remove(index))
     } else {
-        // A frame that clears the screen frees the proof image mid-sequence, so no commit
-        // passes while the terminal holds it. The first one also waits, briefly, for the
-        // startup answers.
+        // Only the first commit waits for the startup answers, and only briefly: the host reads
+        // no further input while a key waits for a commit, so an answer behind that key would
+        // never arrive.
         let wait_for_graphics = matches!(guard.work.front(), Some(PendingWork::Commit(_)))
-            && (runtime.terminal.static_probe_image_resident()
-                || runtime.terminal.holds_first_frame());
+            && runtime.terminal.holds_first_frame();
         match gate_commit_on_cursor_proof(&guard.work, &runtime.terminal, wait_for_graphics) {
             CursorGate::Run => guard.work.pop_front(),
             CursorGate::Prefer(index) => guard.work.remove(index),

@@ -50,7 +50,7 @@ fn submit_frame(
     } else if frame.graphics().is_empty() && !runtime.terminal.has_graphics_state() {
         let mut bytes = runtime
             .terminal
-            .split_footer_frame(frame.ansi().bytes())
+            .frame_cells(frame.ansi().bytes())
             .unwrap_or_else(|| frame.ansi().bytes().to_vec());
         let asks =
             context.animated && !bytes.is_empty() && runtime.terminal.asks_after_cell_frames();
