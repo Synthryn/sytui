@@ -27,6 +27,8 @@ struct ChildPlans {
     stacked: Option<StackedChildren>,
     /// What the cell grid moved the in-flow children by, when they all moved alike.
     row_error: RowError,
+    /// The `column_shift` of each text child that has one, by ascending child index.
+    column_shifts: Vec<(usize, i32)>,
 }
 
 #[derive(Clone, Copy)]
@@ -88,6 +90,9 @@ impl ChildPlans {
         {
             self.row_error.note(solved.row_error);
         }
+        if child.text.is_some() && solved.column_error != 0.0 {
+            self.column_shifts.push((index, if solved.column_error > 0.0 { -32 } else { 32 }));
+        }
         if matches!(child.position, LayoutPosition::Absolute | LayoutPosition::Fixed) {
             self.bounds.include_absolute(relative);
         } else {
@@ -118,7 +123,7 @@ impl SolveContext<'_, '_> {
         if node.children.is_empty() {
             return Ok((ScrollGeometry::new(content.width, content.height, node.scroll, axes)?, 0));
         }
-        let ChildPlans { boxes: plans, bounds, stacked, row_error } =
+        let ChildPlans { boxes: plans, bounds, stacked, row_error, column_shifts } =
             self.plan_children(node, node_box, content)?;
         let scroll_geometry = self.scroll_geometry(node, &plans, content, bounds)?;
         let shift_x = scroll_geometry.leading_x + i64::from(scroll_geometry.offset.columns);
@@ -189,6 +194,7 @@ impl SolveContext<'_, '_> {
             }
             self.prior_node =
                 prior_children.and_then(|prior| prior.get(index)).map(|prior| &**prior);
+            let at = self.placements.len();
             self.place_or_reuse(
                 child,
                 placed,
@@ -198,6 +204,12 @@ impl SolveContext<'_, '_> {
                     containing_block: Some(child_containing_block),
                 },
             )?;
+            // A reused subtree has the shift its old place had.
+            if let Some(placement) = self.placements.get_mut(at) {
+                placement.column_shift = column_shifts
+                    .binary_search_by_key(&index, |shift| shift.0)
+                    .map_or(0, |found| column_shifts[found].1);
+            }
             index += 1;
         }
         if let Some(stacked) = stacked {
@@ -219,6 +231,7 @@ impl SolveContext<'_, '_> {
             bounds: ScrollBounds::new(content.width, content.height),
             stacked: None,
             row_error: RowError::None,
+            column_shifts: Vec::new(),
         };
         let origin = self.tree.origin(node.id)?;
         if let Some(view) =

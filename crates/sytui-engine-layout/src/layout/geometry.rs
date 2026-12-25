@@ -118,6 +118,7 @@ impl SolveContext<'_, '_> {
             cell_fallback: node.cell_fallback,
             text_lead,
             paint_lift: 0,
+            column_shift: 0,
             z_index: 0,
             source_order,
         });

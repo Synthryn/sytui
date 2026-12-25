@@ -14,6 +14,8 @@
 //!   a centred line on an odd number of free rows) moves its own decorations that part of a row
 //!   while its text stays on cells; hit testing keeps the layout box. Where text is drawn as
 //!   pixels the box stays on its rows and its content moves that part of a row instead;
+//! - centred text left with half a free column (`column_shift`) moves that half column where text
+//!   is drawn as pixels; boxes keep their columns;
 //! - an ancestor's overflow clip moves with the transform, other clips stay in place;
 //! - a flat box (cells at rest) paints its fill and border as a surface of its own while a
 //!   transform moves or resizes its device rectangle, or an ancestor's, and returns to cells
@@ -144,6 +146,14 @@ fn lift_pixels(record: &PlacementPaint) -> i32 {
     device(record.scale.device(f64::from(record.placement.paint_lift) / 4.0))
 }
 
+/// The placement's `column_shift` in device pixels; zero where text is drawn as cells.
+fn column_pixels(state: &crate::EngineState, record: &PlacementPaint, cell_width: u32) -> f64 {
+    if !record.pixel || !state.pixel_text {
+        return 0.0;
+    }
+    f64::from(record.placement.column_shift) / 64.0 * f64::from(cell_width)
+}
+
 fn shifted(rect: PaintRect, rows: i32) -> PaintRect {
     PaintRect::new(rect.x, rect.y.saturating_add(rows), rect.width, rect.height)
 }
@@ -164,7 +174,8 @@ pub(super) fn apply(
     let local =
         if transformed { own(node, original, record.scale, cell) } else { Affine::IDENTITY };
     let outer = inherited.map_or(Affine::IDENTITY, |inherited| inherited.affine);
-    let total = outer.after(local);
+    let mut total = outer.after(local);
+    total.tx += outer.sx * column_pixels(state, record, cell.0);
     let bounds = total.rect(original);
     let content_bounds = total.rect(record.content_bounds);
     // What counts is the device grid: a transform that leaves every pixel of the box where

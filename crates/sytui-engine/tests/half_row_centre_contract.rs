@@ -27,6 +27,8 @@ fn centred(rows: i64) -> Engine {
         vec![
             style(root, "direction", text("column")),
             style(spacer, "height", PropertyValue::Integer(2)),
+            // Eight free columns: only the rows leave a half.
+            style(card, "width", PropertyValue::Integer(9)),
             style(card, "height", PropertyValue::Integer(rows)),
             style(card, "align-items", text("center")),
             style(card, "justify-content", text("center")),
@@ -86,7 +88,7 @@ fn pixels_move_the_words_and_keep_the_box_on_its_rows() {
         (surfaces(&frame), filled_rows(&frame))
     };
     // Cells are 8x16. Rows 2..4: the one picture is the glyph's column over both rows, not the
-    // box's eight columns, and its middle is the box's (pixel 48).
+    // box's nine columns, and its middle is the box's (pixel 48).
     assert_eq!(drawn(2), (vec![(32, 32, 8, 32)], vec![2, 3]));
     // Rows 2..6: the line's two cells straddle the box's middle (pixel 64).
     assert_eq!(drawn(4), (vec![(32, 48, 8, 32)], vec![2, 3, 4, 5]));

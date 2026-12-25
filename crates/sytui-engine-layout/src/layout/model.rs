@@ -665,6 +665,9 @@ pub struct LayoutPlacement {
     /// How far the cell grid left this box from where its content sits in CSS, in 64ths of a row
     /// (negative: up). Only the pixel route paints it, as a shift of the box's own decorations.
     pub paint_lift: i32,
+    /// How far right of its cells this text belongs in CSS, in 64ths of a column (negative:
+    /// left): the half column a centred text is left with. Only the pixel route paints it.
+    pub column_shift: i32,
     /// Overlay paint ordering value, or zero for retained nodes.
     pub z_index: i32,
     /// Stable traversal order in the result.

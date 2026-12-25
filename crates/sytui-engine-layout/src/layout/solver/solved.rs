@@ -189,12 +189,15 @@ impl LayoutTree {
         let (x, y) = (parent.x + layout.location.x, parent.y + layout.location.y);
         let row = row_below(parent.y, layout, frame);
         let top = nearest_row(y);
+        let column = nearest(x) - nearest(parent.x);
+        let column_error = column - layout.location.x;
         SolvedBox {
-            x: cells(nearest(x) - nearest(parent.x)),
+            x: cells(column),
             y: cells(row),
             width: cells(nearest(x + layout.size.width) - nearest(x)),
             height: cells(nearest_row(y + layout.size.height) - top),
             row_error: row - layout.location.y,
+            column_error: if (column_error.abs() - 0.5).abs() < 1e-3 { column_error } else { 0.0 },
             margin: [
                 cells(layout.margin.top),
                 cells(layout.margin.right),

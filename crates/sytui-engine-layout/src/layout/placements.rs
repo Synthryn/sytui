@@ -119,6 +119,7 @@ fn placement_digest(placement: &LayoutPlacement) -> u64 {
     fingerprint_bool(&mut lanes[0], placement.cell_fallback);
     fingerprint_i32(&mut lanes[2], placement.text_lead.unwrap_or(i32::MIN));
     fingerprint_i32(&mut lanes[2], placement.paint_lift);
+    fingerprint_i32(&mut lanes[2], placement.column_shift);
     fingerprint_i32(&mut lanes[2], placement.z_index);
     fingerprint_u64(&mut lanes[1], u64::try_from(placement.source_order).unwrap_or(u64::MAX));
     let mut digest = lanes[0];
