@@ -196,16 +196,15 @@ function resolveFacadeScreenOptions(
   const normalizedFooterHeight =
     resolvedScreenMode === "split-footer" ? footerHeightRows(footerHeight) : DEFAULT_FOOTER_HEIGHT;
   const resolvedExternalOutputMode =
-    externalOutputMode ??
-    (resolvedScreenMode === "split-footer" ? "capture-stdout" : "passthrough");
+    externalOutputMode ?? (resolvedScreenMode === "main-screen" ? "passthrough" : "capture-stdout");
   if (
     resolvedExternalOutputMode !== "capture-stdout" &&
     resolvedExternalOutputMode !== "passthrough"
   ) {
     throw new TypeError("externalOutputMode must be capture-stdout or passthrough");
   }
-  if (resolvedExternalOutputMode === "capture-stdout" && resolvedScreenMode !== "split-footer") {
-    throw new TypeError('externalOutputMode "capture-stdout" requires screenMode "split-footer"');
+  if (resolvedExternalOutputMode === "capture-stdout" && resolvedScreenMode === "main-screen") {
+    throw new TypeError('externalOutputMode "capture-stdout" is not available on the main screen');
   }
   return Object.freeze({
     screenMode: resolvedScreenMode,

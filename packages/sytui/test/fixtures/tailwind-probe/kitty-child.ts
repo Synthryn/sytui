@@ -101,6 +101,7 @@ async function mount(scene: Scene, environment: Environment | null): Promise<Mou
       },
     },
     advanced: {
+      externalOutputMode: "passthrough",
       onRead: ({ events }) => {
         const scripted = events.some(
           (event) =>

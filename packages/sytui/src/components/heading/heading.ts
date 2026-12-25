@@ -1,4 +1,4 @@
-import { createElement, type ReactElement, type Ref } from "react";
+import { Children, createElement, isValidElement, type ReactElement, type Ref } from "react";
 import type { DirectHandle } from "../../react/index.ts";
 import {
   useRenderProps,
@@ -35,8 +35,10 @@ export function Heading(props: HeadingProps): ReactElement {
     values: {},
     defaultClassName: `${HEADING_CLASS_NAME} ${HEADING_SIZE_CLASS[level - 1]}`,
   });
+  // An element inside (a disclosure trigger, say) cannot live in a text: the heading is a box then.
+  const holdsElement = Children.toArray(resolved.children).some(isValidElement);
   return createElement(
-    "span",
+    holdsElement ? "div" : "span",
     toIntrinsicProps({ ...merged, ...resolved, role: "heading", "aria-level": level, ref }),
   );
 }

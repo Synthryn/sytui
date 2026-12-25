@@ -47,7 +47,7 @@ function labelCells(screen: VirtualScreenSnapshot, label: string): readonly Virt
 
 function expectFocus(screen: VirtualScreenSnapshot, focused: string, unfocused: string): void {
   for (const cell of labelCells(screen, focused)) {
-    expect(cell).toMatchObject({ foreground: 15, background: 197 });
+    expect(cell).toMatchObject({ foreground: 231, background: 197 });
   }
   for (const cell of labelCells(screen, unfocused)) {
     expect(cell.background).not.toBe(197);

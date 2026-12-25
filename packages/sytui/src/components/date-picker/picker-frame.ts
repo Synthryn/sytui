@@ -1,3 +1,4 @@
+import * as React from "react";
 import { FIELD_STACK } from "../shared/spacing.ts";
 import {
   createElement,
@@ -8,7 +9,6 @@ import {
   useState,
   type ReactElement,
   type Ref,
-  useEffectEvent,
 } from "react";
 import { instanceOfHandle, type DirectHandle } from "../../react/index.ts";
 import type { OverlayTriggerState } from "react-stately";
@@ -201,7 +201,7 @@ export function PickerFrame(input: PickerFrameInput): ReactElement {
     // The calendar holds focus while open; leaving the picker for good is what shows a held-back error.
     if (!state.isOpen) state.commitValidation();
   });
-  const autoFocus = useEffectEvent(() => {
+  const autoFocus = React.useEffectEvent(() => {
     if (props.autoFocus === true && !isDisabled) segments.focusFirst();
   });
   // Focus on mount only; a later change of the prop does not steal focus.

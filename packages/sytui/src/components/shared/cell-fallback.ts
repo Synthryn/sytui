@@ -12,7 +12,7 @@ export function cellFallback(content: ReactNode): ReactElement {
     {
       key: "cell-fallback",
       cellFallback: true,
-      className: "flex flex-col items-center justify-center text-center",
+      className: "flex flex-col items-center justify-center text-center font-mono",
     },
     typeof content === "string" ? createElement("span", null, content) : content,
   );

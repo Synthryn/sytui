@@ -59,6 +59,12 @@ impl NativeSession {
         self.inner.motion_wake_delay_micros_handle().map_err(Into::into)
     }
 
+    /// Whether the next animation frame should wait for a terminal behind a slow link.
+    #[napi(catch_unwind)]
+    pub fn motion_wake_held(&self) -> bool {
+        self.inner.motion_wake_held_handle()
+    }
+
     /// Test-only: advances the frozen engine motion clock by `millis`.
     ///
     /// # Errors

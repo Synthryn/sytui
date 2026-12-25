@@ -79,7 +79,7 @@ export async function loadConfigFile(file: string): Promise<SytuiConfig> {
     }
     throw new SytuiAppError({
       code: "SYTUI_CONFIG_LOAD_FAILED",
-      message: `${file} could not be loaded`,
+      message: `${file} could not be loaded${cause instanceof Error ? `: ${cause.message}` : ""}`,
       remedy: "fix the error in the config file or remove it",
       cause,
     });

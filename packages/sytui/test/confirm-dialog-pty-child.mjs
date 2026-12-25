@@ -64,6 +64,7 @@ try {
       outside(() => setImmediate(() => void handle.whenIdle().then(() => marker(name))));
     },
     advanced: {
+      externalOutputMode: "passthrough",
       environment: {
         inputIsTTY: true,
         outputIsTTY: true,

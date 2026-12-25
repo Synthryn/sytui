@@ -47,7 +47,8 @@ export interface SytuiConfig {
    * Which font draws text where Kitty graphics show pixel surfaces. `pixel` (default) may draw
    * display typography and proportional text with SyTUI's own fonts; `terminal` draws every glyph
    * with the terminal's font as cell text: bold and italic become cell attributes, font sizes are
-   * ignored, and boxes, borders, rounded corners, images and blur stay pixels.
+   * ignored, and boxes, borders, rounded corners, images and blur stay pixels. It also sends far
+   * fewer bytes over a slow link. `SYTUI_TEXT` overrides it for one run.
    */
   readonly text?: SytuiTextFont;
   /** Cap the colour depth the terminal reports; ignored when `NO_COLOR` is set. */

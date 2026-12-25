@@ -1,0 +1,910 @@
+{
+  "probe": "termprobe.py 1",
+  "label": "kitty-0.32.2",
+  "note": "",
+  "wrap": "none",
+  "settle_s": 0.06,
+  "date": "2026-12-23T19:14:24Z",
+  "env": {
+    "TERM": "xterm-kitty",
+    "COLORTERM": "truecolor",
+    "KITTY_WINDOW_ID": "1",
+    "KITTY_PID": "2971",
+    "KITTY_INSTALLATION_DIR": "/usr/lib/kitty",
+    "KITTY_PUBLIC_KEY": "<set>",
+    "WINDOWID": "4194316",
+    "TERMINFO": "/usr/lib/kitty/terminfo",
+    "LANG": "C.UTF-8"
+  },
+  "encoding": "replies are bytes decoded as latin-1; encode('latin-1') gives the bytes back",
+  "queries": [
+    {
+      "name": "DA1",
+      "sent": "\u001b[c",
+      "reply": "\u001b[?62;c",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 83.8,
+      "total_ms": 145.5,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "DA2",
+      "sent": "\u001b[>c",
+      "reply": "\u001b[>1;4000;32c",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 113.8,
+      "total_ms": 180.2,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "DA3",
+      "sent": "\u001b[=c",
+      "reply": "",
+      "late_reply": "",
+      "answered": false,
+      "first_byte_ms": 153.2,
+      "total_ms": 217.2,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "XTVERSION",
+      "sent": "\u001b[>q",
+      "reply": "\u001bP>|kitty(0.32.2)\u001b\\",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 149.7,
+      "total_ms": 210.0,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "ENQ answerback",
+      "sent": "\u0005",
+      "reply": "",
+      "late_reply": "",
+      "answered": false,
+      "first_byte_ms": 140.9,
+      "total_ms": 201.8,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "XTGETTCAP TN",
+      "sent": "\u001bP+q544E\u001b\\",
+      "reply": "\u001bP1+r544E=787465726d2d6b69747479\u001b\\",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 117.0,
+      "total_ms": 177.2,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "XTGETTCAP name",
+      "sent": "\u001bP+q6E616D65\u001b\\",
+      "reply": "\u001bP1+r6E616D65=787465726d2d6b69747479\u001b\\",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 78.0,
+      "total_ms": 138.2,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "XTGETTCAP Co",
+      "sent": "\u001bP+q436F\u001b\\",
+      "reply": "\u001bP1+r436F=323536\u001b\\",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 84.1,
+      "total_ms": 144.3,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "XTGETTCAP colors",
+      "sent": "\u001bP+q636F6C6F7273\u001b\\",
+      "reply": "\u001bP1+r636F6C6F7273=323536\u001b\\",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 110.5,
+      "total_ms": 170.7,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "XTGETTCAP RGB",
+      "sent": "\u001bP+q524742\u001b\\",
+      "reply": "\u001bP0+r524742\u001b\\",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 107.7,
+      "total_ms": 167.9,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "XTGETTCAP Tc",
+      "sent": "\u001bP+q5463\u001b\\",
+      "reply": "\u001bP0+r5463\u001b\\",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 168.6,
+      "total_ms": 229.7,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "XTGETTCAP Smulx",
+      "sent": "\u001bP+q536D756C78\u001b\\",
+      "reply": "\u001bP1+r536D756C78=5c455b343a25703125646d\u001b\\",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 89.7,
+      "total_ms": 150.6,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "XTGETTCAP Setulc",
+      "sent": "\u001bP+q536574756C63\u001b\\",
+      "reply": "\u001bP1+r536574756C63=5c455b35383a323a257031257b36353533367d252f25643a257031257b3235367d252f257b3235357d252625643a257031257b3235357d25262564253b6d\u001b\\",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 85.8,
+      "total_ms": 149.1,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "XTGETTCAP Su",
+      "sent": "\u001bP+q5375\u001b\\",
+      "reply": "\u001bP0+r5375\u001b\\",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 84.4,
+      "total_ms": 148.0,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "XTGETTCAP Ms",
+      "sent": "\u001bP+q4D73\u001b\\",
+      "reply": "\u001bP1+r4D73=5c455d35323b25703125733b25703225735c455c5c\u001b\\",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 38.6,
+      "total_ms": 98.8,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "XTGETTCAP hpa",
+      "sent": "\u001bP+q687061\u001b\\",
+      "reply": "\u001bP1+r687061=5c455b2569257031256447\u001b\\",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 144.0,
+      "total_ms": 205.2,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "XTGETTCAP Sync",
+      "sent": "\u001bP+q53796E63\u001b\\",
+      "reply": "\u001bP1+r53796E63=5c45503d2570312564735c455c5c\u001b\\",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 134.2,
+      "total_ms": 194.4,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "XTGETTCAP Ss",
+      "sent": "\u001bP+q5373\u001b\\",
+      "reply": "\u001bP1+r5373=5c455b25703125645c7371\u001b\\",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 122.7,
+      "total_ms": 182.9,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "XTGETTCAP Se",
+      "sent": "\u001bP+q5365\u001b\\",
+      "reply": "\u001bP1+r5365=1b5b325c7371\u001b\\",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 141.2,
+      "total_ms": 202.1,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "XTGETTCAP setrgbf",
+      "sent": "\u001bP+q73657472676266\u001b\\",
+      "reply": "\u001bP1+r73657472676266=5c455b33383a323a25703125643a25703225643a25703325646d\u001b\\",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 105.6,
+      "total_ms": 165.8,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "XTGETTCAP smkx",
+      "sent": "\u001bP+q736D6B78\u001b\\",
+      "reply": "\u001bP1+r736D6B78=1b5b3f3168\u001b\\",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 105.3,
+      "total_ms": 165.7,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "XTGETTCAP kbs",
+      "sent": "\u001bP+q6B6273\u001b\\",
+      "reply": "\u001bP1+r6B6273=7f\u001b\\",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 91.6,
+      "total_ms": 151.8,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "XTGETTCAP indn",
+      "sent": "\u001bP+q696E646E\u001b\\",
+      "reply": "\u001bP1+r696E646E=5c455b257031256453\u001b\\",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 132.3,
+      "total_ms": 192.5,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "XTGETTCAP bce",
+      "sent": "\u001bP+q626365\u001b\\",
+      "reply": "\u001bP0+r626365\u001b\\",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 153.9,
+      "total_ms": 214.4,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "XTGETTCAP XT",
+      "sent": "\u001bP+q5854\u001b\\",
+      "reply": "\u001bP0+r5854\u001b\\",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 169.5,
+      "total_ms": 229.8,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "XTGETTCAP U8",
+      "sent": "\u001bP+q5538\u001b\\",
+      "reply": "\u001bP0+r5538\u001b\\",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 125.1,
+      "total_ms": 185.2,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "XTGETTCAP fullkbd",
+      "sent": "\u001bP+q66756C6C6B6264\u001b\\",
+      "reply": "\u001bP0+r66756C6C6B6264\u001b\\",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 70.8,
+      "total_ms": 131.0,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "XTGETTCAP query-os-name",
+      "sent": "\u001bP+q71756572792D6F732D6E616D65\u001b\\",
+      "reply": "\u001bP0+r71756572792D6F732D6E616D65\u001b\\",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 72.1,
+      "total_ms": 133.3,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "DECRQM ?2026",
+      "sent": "\u001b[?2026$p",
+      "reply": "\u001b[?2026;2$y",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 82.7,
+      "total_ms": 142.9,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "DECRQM ?2027",
+      "sent": "\u001b[?2027$p",
+      "reply": "\u001b[?2027;0$y",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 116.4,
+      "total_ms": 179.4,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "DECRQM ?2031",
+      "sent": "\u001b[?2031$p",
+      "reply": "\u001b[?2031;0$y",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 135.5,
+      "total_ms": 195.7,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "DECRQM ?2048",
+      "sent": "\u001b[?2048$p",
+      "reply": "\u001b[?2048;0$y",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 100.4,
+      "total_ms": 160.7,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "DECRQM ?1004",
+      "sent": "\u001b[?1004$p",
+      "reply": "\u001b[?1004;2$y",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 69.6,
+      "total_ms": 129.8,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "DECRQM ?1016",
+      "sent": "\u001b[?1016$p",
+      "reply": "\u001b[?1016;2$y",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 120.5,
+      "total_ms": 180.7,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "DECRQM ?2004",
+      "sent": "\u001b[?2004$p",
+      "reply": "\u001b[?2004;2$y",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 121.0,
+      "total_ms": 181.3,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "DECRQM ?1049",
+      "sent": "\u001b[?1049$p",
+      "reply": "\u001b[?1049;2$y",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 79.5,
+      "total_ms": 139.7,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "DECRQM ?1000",
+      "sent": "\u001b[?1000$p",
+      "reply": "\u001b[?1000;2$y",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 116.1,
+      "total_ms": 179.2,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "DECRQM ?1002",
+      "sent": "\u001b[?1002$p",
+      "reply": "\u001b[?1002;2$y",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 104.9,
+      "total_ms": 165.0,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "DECRQM ?1003",
+      "sent": "\u001b[?1003$p",
+      "reply": "\u001b[?1003;2$y",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 86.1,
+      "total_ms": 146.3,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "DECRQM ?1006",
+      "sent": "\u001b[?1006$p",
+      "reply": "\u001b[?1006;2$y",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 70.8,
+      "total_ms": 131.0,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "DECRQM ?1015",
+      "sent": "\u001b[?1015$p",
+      "reply": "\u001b[?1015;0$y",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 86.1,
+      "total_ms": 146.3,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "DECRQM ?1007",
+      "sent": "\u001b[?1007$p",
+      "reply": "\u001b[?1007;0$y",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 89.4,
+      "total_ms": 149.5,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "DECRQM ?25",
+      "sent": "\u001b[?25$p",
+      "reply": "\u001b[?25;1$y",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 93.0,
+      "total_ms": 158.1,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "DECRQM ?7",
+      "sent": "\u001b[?7$p",
+      "reply": "\u001b[?7;1$y",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 84.2,
+      "total_ms": 148.0,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "DECRQM ?12",
+      "sent": "\u001b[?12$p",
+      "reply": "\u001b[?12;0$y",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 89.4,
+      "total_ms": 149.6,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "DECRQM ?80",
+      "sent": "\u001b[?80$p",
+      "reply": "\u001b[?80;0$y",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 85.1,
+      "total_ms": 146.8,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "DECRQM ?8452",
+      "sent": "\u001b[?8452$p",
+      "reply": "\u001b[?8452;0$y",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 111.5,
+      "total_ms": 171.6,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "DECRQM ?1070",
+      "sent": "\u001b[?1070$p",
+      "reply": "\u001b[?1070;0$y",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 81.5,
+      "total_ms": 141.7,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "DECRQM ?5522",
+      "sent": "\u001b[?5522$p",
+      "reply": "\u001b[?5522;0$y",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 72.1,
+      "total_ms": 132.3,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "DECRQM ?9001",
+      "sent": "\u001b[?9001$p",
+      "reply": "\u001b[?9001;0$y",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 107.3,
+      "total_ms": 167.4,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "DECRQM ?2028",
+      "sent": "\u001b[?2028$p",
+      "reply": "\u001b[?2028;0$y",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 93.0,
+      "total_ms": 153.2,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "DECRQM ?7727",
+      "sent": "\u001b[?7727$p",
+      "reply": "\u001b[?7727;0$y",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 90.2,
+      "total_ms": 150.4,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "Kitty keyboard CSI ? u",
+      "sent": "\u001b[?u",
+      "reply": "\u001b[?0u",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 118.7,
+      "total_ms": 178.9,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "XTQMODKEYS CSI ? 4 m",
+      "sent": "\u001b[?4m",
+      "reply": "",
+      "late_reply": "",
+      "answered": false,
+      "first_byte_ms": 145.4,
+      "total_ms": 205.6,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "Kitty graphics a=q direct RGB 1x1",
+      "sent": "\u001b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\u001b\\",
+      "reply": "\u001b_Gi=31;OK\u001b\\",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 148.7,
+      "total_ms": 208.9,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "Kitty graphics a=q file medium (missing file)",
+      "sent": "\u001b_Gi=32,s=1,v=1,a=q,t=f,f=24;L25vbmV4aXN0ZW50LXRlcm1wcm9iZQ==\u001b\\",
+      "reply": "\u001b_Gi=32;EBADF:Failed to open file for graphics transmission with error: [2] No such file or directory\u001b\\",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 125.5,
+      "total_ms": 185.7,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "Kitty graphics a=q shm medium (missing name)",
+      "sent": "\u001b_Gi=33,s=1,v=1,a=q,t=s,f=24;L25vbmV4aXN0ZW50LXRlcm1wcm9iZQ==\u001b\\",
+      "reply": "\u001b_Gi=33;EBADF:Failed to open file for graphics transmission with error: [2] No such file or directory\u001b\\",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 146.6,
+      "total_ms": 206.8,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "OSC 10 foreground",
+      "sent": "\u001b]10;?\u001b\\",
+      "reply": "\u001b]10;rgb:dddd/dddd/dddd\u001b\\",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 119.0,
+      "total_ms": 179.2,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "OSC 11 background",
+      "sent": "\u001b]11;?\u001b\\",
+      "reply": "\u001b]11;rgb:0000/0000/0000\u001b\\",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 99.7,
+      "total_ms": 160.0,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "OSC 12 cursor colour",
+      "sent": "\u001b]12;?\u001b\\",
+      "reply": "\u001b]12;rgb:cccc/cccc/cccc\u001b\\",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 91.1,
+      "total_ms": 151.3,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "OSC 4;1 palette red",
+      "sent": "\u001b]4;1;?\u001b\\",
+      "reply": "\u001b]4;1;rgb:cccc/0404/0303\u001b\\",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 82.4,
+      "total_ms": 142.6,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "OSC 11 background (BEL terminated)",
+      "sent": "\u001b]11;?\u0007",
+      "reply": "\u001b]11;rgb:0000/0000/0000\u001b\\",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 71.2,
+      "total_ms": 131.4,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "DSR ?996 colour scheme",
+      "sent": "\u001b[?996n",
+      "reply": "",
+      "late_reply": "",
+      "answered": false,
+      "first_byte_ms": 123.9,
+      "total_ms": 184.1,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "CSI 14 t text area pixels",
+      "sent": "\u001b[14t",
+      "reply": "\u001b[4;798;1200t",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 236.6,
+      "total_ms": 296.8,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "CSI 16 t cell pixels",
+      "sent": "\u001b[16t",
+      "reply": "\u001b[6;19;10t",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 158.8,
+      "total_ms": 221.2,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "CSI 18 t text area cells",
+      "sent": "\u001b[18t",
+      "reply": "\u001b[8;42;120t",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 147.0,
+      "total_ms": 207.2,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "CSI 15 t screen pixels",
+      "sent": "\u001b[15t",
+      "reply": "",
+      "late_reply": "",
+      "answered": false,
+      "first_byte_ms": 148.5,
+      "total_ms": 209.5,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "XTSMGRAPHICS colour registers",
+      "sent": "\u001b[?1;1;0S",
+      "reply": "",
+      "late_reply": "",
+      "answered": false,
+      "first_byte_ms": 128.9,
+      "total_ms": 189.1,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "XTSMGRAPHICS sixel geometry",
+      "sent": "\u001b[?2;1;0S",
+      "reply": "",
+      "late_reply": "",
+      "answered": false,
+      "first_byte_ms": 121.4,
+      "total_ms": 183.5,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "DECRQSS SGR",
+      "sent": "\u001bP$qm\u001b\\",
+      "reply": "\u001bP1$rm\u001b\\",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 131.7,
+      "total_ms": 196.5,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "DECRQSS DECSCUSR",
+      "sent": "\u001bP$q q\u001b\\",
+      "reply": "\u001bP1$r1 q\u001b\\",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 121.9,
+      "total_ms": 182.1,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "OSC 22 pointer shape query",
+      "sent": "\u001b]22;?__current__\u001b\\",
+      "reply": "\u001b]22:0\u001b\\",
+      "late_reply": "",
+      "answered": true,
+      "first_byte_ms": 161.3,
+      "total_ms": 223.8,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "OSC 99 notification capabilities",
+      "sent": "\u001b]99;i=termprobe:p=?;\u001b\\",
+      "reply": "",
+      "late_reply": "",
+      "answered": false,
+      "first_byte_ms": 141.3,
+      "total_ms": 204.3,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    },
+    {
+      "name": "OSC 1337 ReportCellSize",
+      "sent": "\u001b]1337;ReportCellSize\u001b\\",
+      "reply": "",
+      "late_reply": "",
+      "answered": false,
+      "first_byte_ms": 122.2,
+      "total_ms": 182.3,
+      "sentinel": [3, 1],
+      "leaked_cells": 0
+    }
+  ],
+  "widths": [
+    {
+      "name": "ascii a",
+      "sample": "a",
+      "advance": 1,
+      "extra_reply": ""
+    },
+    {
+      "name": "CJK U+4E2D",
+      "sample": "\u4e2d",
+      "advance": 2,
+      "extra_reply": ""
+    },
+    {
+      "name": "emoji U+1F600",
+      "sample": "\ud83d\ude00",
+      "advance": 2,
+      "extra_reply": ""
+    },
+    {
+      "name": "VS16 heart U+2764 U+FE0F",
+      "sample": "\u2764\ufe0f",
+      "advance": 2,
+      "extra_reply": ""
+    },
+    {
+      "name": "skin tone U+1F44D U+1F3FD",
+      "sample": "\ud83d\udc4d\ud83c\udffd",
+      "advance": 2,
+      "extra_reply": ""
+    },
+    {
+      "name": "ZWJ family",
+      "sample": "\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67",
+      "advance": 6,
+      "extra_reply": ""
+    },
+    {
+      "name": "flag US",
+      "sample": "\ud83c\uddfa\ud83c\uddf8",
+      "advance": 2,
+      "extra_reply": ""
+    },
+    {
+      "name": "combining e + U+0301",
+      "sample": "e\u0301",
+      "advance": 1,
+      "extra_reply": ""
+    },
+    {
+      "name": "Devanagari kshi",
+      "sample": "\u0915\u094d\u0937\u093f",
+      "advance": 2,
+      "extra_reply": ""
+    },
+    {
+      "name": "OSC 66 scaled text s=2 'a'",
+      "sample": "\u001b]66;s=2;a\u001b\\",
+      "advance": 0,
+      "extra_reply": ""
+    },
+    {
+      "name": "OSC 66 explicit width w=2 'a'",
+      "sample": "\u001b]66;w=2;a\u001b\\",
+      "advance": 0,
+      "extra_reply": ""
+    }
+  ],
+  "ioctl_winsize": {
+    "rows": 42,
+    "columns": 120,
+    "xpixel": 1200,
+    "ypixel": 798
+  }
+}

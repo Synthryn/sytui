@@ -1,13 +1,17 @@
 import { logSuppressedFailure } from "../core/logging.ts";
 import { isRecord } from "../runtime/guards.ts";
-import { readPrivateFile, writePrivateFile } from "../runtime/private-file.ts";
+import {
+  identityProvesContent,
+  readPrivateFile,
+  writePrivateFile,
+} from "../runtime/private-file.ts";
 import { nativeFileFingerprint } from "./native-artifact-load-manifest.ts";
 import { mapGet, mapKeys, mapSet, nativeMap, stringKeys } from "./native-map.ts";
 import { cancelPrefetchedDigest, prefetchedIdentities } from "./native-digest-prefetch.ts";
 import { sha256Hex } from "./native-hash.ts";
 
-// `path -> "<identity> <sha256>"`. Any change to a file changes its ctime, which unprivileged
-// processes cannot set, so a matching identity (checked around the read too) means the same bytes.
+// `path -> "<identity> <sha256>"`. A matching identity (checked around the read too) means the same
+// bytes, but only for files where `identityProvesContent` holds; the others are always hashed.
 interface Memo {
   readonly file: string;
   readonly entries: Map<string, string>;
@@ -79,9 +83,9 @@ export function withDigestMemo<T>(file: string | undefined, run: () => T): T {
   }
 }
 
-/** The identity to pass to `verifiedDigest`; take it before reading the file. */
+/** The identity to pass to `verifiedDigest`, null when it proves nothing; take it before reading. */
 export function digestIdentity(path: string): string | null {
-  return active === undefined ? null : nativeFileFingerprint(path);
+  return active === undefined || !identityProvesContent(path) ? null : nativeFileFingerprint(path);
 }
 
 /**

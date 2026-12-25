@@ -232,14 +232,23 @@ impl NativeSession {
 
         // A cancellation flag cannot preempt an in-flight physical write. Join
         // the worker before restoring modes so no stale bytes can follow it.
-        self.worker.stop_and_join()?;
-        self.worker.restoration_owner.release_after_worker_quiesced();
-        self.worker.request_restoration()?;
-        self.worker.restoration_owner.wait_for_restore(
-            worker_shutdown_timeout()
-                + RESTORE_WRITE_ALLOWANCE
-                + Duration::from_millis(crate::config::write_retry_deadline_ms()),
-        )?;
+        let restored = self.worker.stop_and_join().and_then(|()| {
+            self.worker.restoration_owner.release_after_worker_quiesced();
+            self.worker.request_restoration()?;
+            self.worker.restoration_owner.wait_for_restore(
+                worker_shutdown_timeout()
+                    + RESTORE_WRITE_ALLOWANCE
+                    + Duration::from_millis(crate::config::write_retry_deadline_ms()),
+            )
+        });
+        if let Err(error) = restored {
+            // A console that holds a write (a selection, the held scroll bar) must not keep
+            // raw mode and the changed code page as well. A no-op outside Windows.
+            if let Err(failure) = sytui_terminal::restore_console() {
+                tracing::warn!(%failure, "console modes could not be restored");
+            }
+            return Err(error);
+        }
 
         let wake_handler = {
             let mut handler_slot = self

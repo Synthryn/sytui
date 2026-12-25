@@ -410,6 +410,7 @@ function nativeOptionalMotionMethods(
   | "pollMotion"
   | "nextMotionWake"
   | "motionWakeDelayMicros"
+  | "motionWakeHeld"
   | "pendingMotion"
   | "commitMotionFrame"
   | "cancelMotion"
@@ -419,6 +420,7 @@ function nativeOptionalMotionMethods(
   const poll = value.pollMotion;
   const nextWake = value.nextMotionWake;
   const wakeDelay = value.motionWakeDelayMicros;
+  const wakeHeld = value.motionWakeHeld;
   const pending = value.pendingMotion;
   const commit = value.commitMotionFrame;
   const cancel = value.cancelMotion;
@@ -457,6 +459,14 @@ function nativeOptionalMotionMethods(
       ? {
           motionWakeDelayMicros: guardedNativeMethod<[], string | null>(receiverGuard, () =>
             nativeMotionWake(wakeDelay.call(value), artifactPath, invalidArtifact),
+          ),
+        }
+      : {}),
+    ...(isFunction(wakeHeld)
+      ? {
+          motionWakeHeld: guardedNativeMethod<[], boolean>(
+            receiverGuard,
+            () => wakeHeld.call(value) === true,
           ),
         }
       : {}),

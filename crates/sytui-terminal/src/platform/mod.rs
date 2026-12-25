@@ -25,6 +25,7 @@ use crate::{TerminalCapabilities, TerminalSize};
 
 #[cfg(unix)]
 mod posix;
+mod tmux;
 #[cfg(not(any(unix, windows)))]
 mod unsupported;
 #[cfg(windows)]
@@ -32,10 +33,15 @@ mod windows;
 
 #[cfg(unix)]
 pub use posix::{PhysicalTerminal, PhysicalTerminalIo, PhysicalTerminalPlatform};
+pub use tmux::tmux_graphics_refusal;
 #[cfg(not(any(unix, windows)))]
 pub use unsupported::{PhysicalTerminal, PhysicalTerminalIo, PhysicalTerminalPlatform};
 #[cfg(windows)]
-pub use windows::{PhysicalTerminal, PhysicalTerminalIo, PhysicalTerminalPlatform};
+pub(crate) use windows::process_is_alive;
+#[cfg(windows)]
+pub use windows::{
+    PhysicalTerminal, PhysicalTerminalIo, PhysicalTerminalPlatform, restore_console,
+};
 
 /// Operating-system route selected by a physical adapter.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -466,8 +472,8 @@ fn terminfo_query_with(
     terminal_type: &str,
     clock: &impl MonotonicClock,
     timeout_micros: u64,
-    mut wait: impl FnMut(u64),
-    mut poll: impl FnMut(&mut Child) -> io::Result<Option<std::process::ExitStatus>>,
+    wait: impl FnMut(u64),
+    poll: impl FnMut(&mut Child) -> io::Result<Option<std::process::ExitStatus>>,
     prepare_reaper: impl FnOnce() -> Option<TerminfoReaper>,
     spawn: impl FnOnce(&str) -> Option<Child>,
 ) -> bool {
@@ -479,9 +485,21 @@ fn terminfo_query_with(
     {
         return false;
     }
+    bounded_query_with(clock, timeout_micros, wait, poll, prepare_reaper, || spawn(terminal_type))
+}
 
+/// Whether a child process succeeds within the time limit; one that does not is killed and reaped.
+#[cfg(unix)]
+fn bounded_query_with(
+    clock: &impl MonotonicClock,
+    timeout_micros: u64,
+    mut wait: impl FnMut(u64),
+    mut poll: impl FnMut(&mut Child) -> io::Result<Option<std::process::ExitStatus>>,
+    prepare_reaper: impl FnOnce() -> Option<TerminfoReaper>,
+    spawn: impl FnOnce() -> Option<Child>,
+) -> bool {
     let Some(reaper) = prepare_reaper() else { return false };
-    let Some(mut child) = spawn(terminal_type) else { return false };
+    let Some(mut child) = spawn() else { return false };
     let started = clock.now_micros();
     loop {
         match poll(&mut child) {

@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,6 +28,7 @@ describe("diagnostic log file", () => {
       "/home/ada/Library/Logs/sytui",
     );
     expect(defaultLogDirectory(undefined, "", "linux")).toBeNull();
+    expect(defaultLogDirectory(undefined, "", "win32", "/local")).toBe("/local/sytui/logs");
   });
 
   it.skipIf(process.platform === "win32")(
@@ -42,6 +44,27 @@ describe("diagnostic log file", () => {
       expect(readFileSync(target, "utf8")).toBe("kept");
     },
   );
+
+  it("says at exit that a requested log could not be written, once", () => {
+    const file = join(scratch(), "missing", "app.jsonl");
+    const module = new URL("../src/core/logging.ts", import.meta.url).href;
+    const child = spawnSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `const log = await import(${JSON.stringify(module)});
+        log.checkRequestedLog();
+        log.logEvent("error", "sytui.test");
+        process.stderr.write("app output\\n");`,
+      ],
+      { encoding: "utf8", env: { ...process.env, SYTUI_LOG: `info,file=${file}` } },
+    );
+    expect(child.status).toBe(0);
+    const lines = child.stderr.trimEnd().split("\n");
+    expect(lines.filter((line) => line.startsWith("sytui: the log"))).toHaveLength(1);
+    expect(lines.at(-1)).toContain(`sytui: the log ${file} is incomplete: ENOENT`);
+  });
 
   it.skipIf(process.platform === "win32")("appends to a file only its owner can read", () => {
     const file = join(scratch(), "sytui-2.jsonl");

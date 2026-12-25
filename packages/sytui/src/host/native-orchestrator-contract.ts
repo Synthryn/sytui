@@ -167,6 +167,8 @@ export interface NativeOrchestratorOptions {
   readonly onTerminalFailure?: (error: unknown) => void;
   /** Drains native output produced without a commit event, such as deferred upload frames. */
   readonly onOutputPending?: () => void | Promise<void>;
+  /** Runs before each drain without a commit: a wake can stand for a changed drawing route. */
+  readonly onNativeWake?: () => void;
   readonly signal?: AbortSignal;
   readonly columns?: number;
   readonly rows?: number;

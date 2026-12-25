@@ -238,7 +238,8 @@ impl EngineState {
         let environment = self.program_eval.environment;
         let engine = &mut self.program_eval.conditions;
         dirty.extend(engine.set_columns(columns).dirty);
-        dirty.extend(engine.set_dark(environment.dark).dirty);
+        // A terminal is assumed dark until something says otherwise; the web assumes light.
+        dirty.extend(engine.set_dark(environment.dark.or(Some(true))).dirty);
         dirty.extend(engine.set_reduced_motion(environment.reduced_motion).dirty);
         dirty.extend(engine.set_hover_capable(environment.hover_capable).dirty);
         dirty.extend(engine.set_high_contrast(environment.high_contrast).dirty);

@@ -43,6 +43,13 @@ fn state(headless: bool) -> SessionState {
         graphics_reupload_generation: String::from("0"),
         graphics_loss_reason: None,
         render_backend: String::from("cell"),
+        painted_backend: None,
+        painted_reupload_generation: None,
+        terminal_version: None,
+        keyboard_protocol: false,
+        device_attributes: None,
+        secondary_attributes: None,
+        graphics_attributes: None,
     });
     state
 }

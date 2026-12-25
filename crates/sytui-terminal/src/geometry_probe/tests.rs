@@ -226,3 +226,57 @@ fn fake_resize_record_changes_generation_and_clears_geometry() {
     assert_eq!(probe.cell_dimensions(), Some(CellDimensions::new(8, 20)));
     assert_eq!(probe.window_pixels(), Some(WindowPixels::new(640, 480)));
 }
+
+/// Hands every event to the probe, late ones too, as a terminal session does.
+fn deliver_all(
+    peer: &mut FakeTerminalPeer,
+    probe: &mut GeometryProbe,
+    dispatcher: &mut crate::ProbeDispatcher,
+    at_ms: u64,
+) -> Vec<ProbeEvent> {
+    let events = dispatcher.poll(peer.poll_events(), at_ms, &mut []).expect("probe events");
+    for event in &events {
+        probe.probe_event(event);
+    }
+    events
+}
+
+/// Both size queries asked at 0 and answered at `answer_ms`, long after they timed out.
+fn overdue_sizes(answer_ms: u64) -> (FakeTerminalPeer, crate::ProbeDispatcher, GeometryProbe) {
+    let mut peer = FakeTerminalPeer::with_script([
+        FakeTerminalAction::reply_for(b"\x1b[14t", b"\x1b[4;480;800t", answer_ms, 0),
+        FakeTerminalAction::reply_for(b"\x1b[16t", b"\x1b[6;16;8t", answer_ms, 0),
+    ])
+    .expect("script");
+    let mut dispatcher = crate::ProbeDispatcher::new(limits()).expect("dispatcher");
+    let mut probe = GeometryProbe::new(TerminalSize::new(100, 30), limits()).expect("probe");
+    for start in &probe.start(&mut dispatcher, 0).expect("starts") {
+        peer.write(&start.query).expect("query");
+    }
+    let events = deliver_all(&mut peer, &mut probe, &mut dispatcher, answer_ms - 1);
+    assert!(matches!(events[..], [ProbeEvent::TimedOut { .. }, ProbeEvent::TimedOut { .. }]));
+    assert!(!probe.supports_compositing());
+    (peer, dispatcher, probe)
+}
+
+#[test]
+fn a_size_answer_after_its_deadline_still_counts() {
+    let (mut peer, mut dispatcher, mut probe) = overdue_sizes(5_500);
+    peer.advance(5_500);
+    let events = deliver_all(&mut peer, &mut probe, &mut dispatcher, 5_500);
+    assert!(matches!(events[..], [ProbeEvent::Late { .. }, ProbeEvent::Late { .. }]));
+    assert_eq!(probe.capabilities().cell_dimensions(), Some(CellDimensions::new(8, 16)));
+    assert_eq!(probe.capabilities().window_pixels(), Some(WindowPixels::new(800, 480)));
+    assert!(probe.supports_compositing());
+}
+
+#[test]
+fn an_overdue_size_answer_from_before_a_resize_is_refused() {
+    let (mut peer, mut dispatcher, mut probe) = overdue_sizes(5_500);
+    let _ = probe.resize(&mut dispatcher, TerminalSize::new(50, 20), 5_499).expect("resize");
+    peer.advance(5_500);
+    let events = deliver_all(&mut peer, &mut probe, &mut dispatcher, 5_500);
+    assert!(matches!(events[..], [ProbeEvent::Late { .. }, ProbeEvent::Late { .. }]));
+    assert_eq!(probe.capabilities().cell_dimensions(), None);
+    assert_eq!(probe.capabilities().window_pixels(), None);
+}

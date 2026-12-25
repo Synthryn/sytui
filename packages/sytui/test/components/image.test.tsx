@@ -73,6 +73,24 @@ describe("Image", () => {
     expect(withProp("image.alt").props["image.alt"]).toBe("x");
   });
 
+  it("keeps the sibling and says why when a 2049 x 2048 picture is refused", async () => {
+    const view = await mount(
+      h(
+        "div",
+        { className: "flex flex-col" },
+        h(Image, {
+          alt: "Shot",
+          bounds: { columns: 60, rows: 6 },
+          source: { mimeType: "image/png", data: PNG, width: 2049, height: 2048 },
+        }),
+        h("span", null, "still here"),
+      ),
+      { columns: 80, rows: 12 },
+    );
+    expect(view.frame()).toContain("error:");
+    expect(view.frame()).toContain("still here");
+  });
+
   it("rejects bounds, fit, crop and source that the engine would refuse", () => {
     expect(() => Image({ alt: "x", bounds: { columns: 0, rows: 1 } })).toThrow("bounds");
     expect(

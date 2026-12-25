@@ -17,8 +17,12 @@ use crate::{PlatformError, TerminalIo, TerminalIoError, TerminalPlatform};
 /// and Backspace told apart from the plain keys, and all are released together. `CSI = flags ; 1 u`
 /// sets (not pushes) flag 1 so a retried write stays idempotent; the alternate screen has its own
 /// flag stack, and terminals without the protocol ignore the sequence.
-const SGR_MOUSE_AND_PASTE_ENABLE: &[u8] = b"\x1b[?1006h\x1b[?2004h\x1b[=1;1u";
-const SGR_MOUSE_AND_PASTE_DISABLE: &[u8] = b"\x1b[?1006l\x1b[?2004l\x1b[=0;1u";
+const SGR_MOUSE_AND_PASTE_ENABLE: &[u8] = b"\x1b[?1006h\x1b[?2004h";
+const SGR_MOUSE_AND_PASTE_DISABLE: &[u8] = b"\x1b[?1006l\x1b[?2004l";
+// The same controls with the keyboard flags, for a terminal that answered the keyboard question.
+const SGR_MOUSE_PASTE_AND_KEYS_ENABLE: &[u8] = b"\x1b[?1006h\x1b[?2004h\x1b[=1;1u";
+const SGR_MOUSE_PASTE_AND_KEYS_DISABLE: &[u8] = b"\x1b[?1006l\x1b[?2004l\x1b[=0;1u";
+const KEYBOARD_DISAMBIGUATE: &[u8] = b"\x1b[=1;1u";
 /// DEC focus reporting (`?1004h` / `?1004l`).
 const FOCUS_REPORTING_ENABLE: &[u8] = b"\x1b[?1004h";
 const FOCUS_REPORTING_DISABLE: &[u8] = b"\x1b[?1004l";
@@ -158,6 +162,33 @@ where
         }
     }
 
+    /// Records that the terminal answered the keyboard-protocol question. Only then does the
+    /// mouse and paste lease also set the keyboard flags, starting with one already held.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError`] when the flags cannot be written.
+    pub fn confirm_keyboard_protocol(&mut self) -> Result<(), SessionError> {
+        if self.keyboard_confirmed {
+            return Ok(());
+        }
+        self.keyboard_confirmed = true;
+        if !self.sgr_mouse {
+            return Ok(());
+        }
+        self.ensure_control_ready(Operation::Write, RETRY_SGR_MOUSE)?;
+        self.write_control(KEYBOARD_DISAMBIGUATE).map_err(|error| SessionError::Io(error.error))
+    }
+
+    const fn sgr_mouse_bytes(&self, enabled: bool) -> &'static [u8] {
+        match (enabled, self.keyboard_confirmed) {
+            (true, true) => SGR_MOUSE_PASTE_AND_KEYS_ENABLE,
+            (true, false) => SGR_MOUSE_AND_PASTE_ENABLE,
+            (false, true) => SGR_MOUSE_PASTE_AND_KEYS_DISABLE,
+            (false, false) => SGR_MOUSE_AND_PASTE_DISABLE,
+        }
+    }
+
     /// The controls that put a terminal which lost its modes back into the ones this session holds.
     ///
     /// A multiplexer may attach a fresh terminal, or another program may reset this one, without
@@ -173,7 +204,7 @@ where
             (self.intent.alternate_screen, ALTERNATE_SCREEN_REPLAY),
             (self.intent.cursor_hidden, &b"\x1b[?25l"[..]),
             (self.mouse_tracking, &b"\x1b[?1003h"[..]),
-            (self.sgr_mouse, SGR_MOUSE_AND_PASTE_ENABLE),
+            (self.sgr_mouse, self.sgr_mouse_bytes(true)),
             (self.focus_reporting, FOCUS_REPORTING_ENABLE),
             (self.enhanced_keyboard, ENHANCED_KEYBOARD_SET),
         ]
@@ -215,8 +246,8 @@ where
             (
                 self.sgr_mouse,
                 RETRY_SGR_MOUSE,
-                SGR_MOUSE_AND_PASTE_ENABLE,
-                SGR_MOUSE_AND_PASTE_DISABLE,
+                self.sgr_mouse_bytes(true),
+                self.sgr_mouse_bytes(false),
             )
         };
         if current == enabled && self.control_retry & retry == 0 {
@@ -481,7 +512,7 @@ where
             }
         }
         if self.sgr_mouse || self.control_retry & RETRY_SGR_MOUSE != 0 {
-            match self.write_control(SGR_MOUSE_AND_PASTE_DISABLE) {
+            match self.write_control(self.sgr_mouse_bytes(false)) {
                 Ok(()) => {
                     self.sgr_mouse = false;
                     self.control_retry &= !RETRY_SGR_MOUSE;
@@ -643,6 +674,11 @@ where
         self.cleanup_retry_deadline_ms = milliseconds;
         let window = (milliseconds > 0).then(|| std::time::Duration::from_millis(milliseconds));
         self.platform.set_control_write_window(window);
+    }
+
+    /// Leaving raw mode first waits up to `window` for replies that are still on the way.
+    pub fn expect_replies_within(&mut self, window: std::time::Duration) {
+        self.platform.expect_replies_within(window);
     }
 
     /// Records that the terminal stopped draining, so restoring it stays bounded.

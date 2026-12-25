@@ -350,7 +350,7 @@ pub(crate) fn output_recovery_error() -> BindingError {
 
 pub(crate) enum WakeHandlerInner {
     #[cfg(feature = "napi")]
-    Native(ThreadsafeFunction<(), (), (), Status>),
+    Native(ThreadsafeFunction<(), (), (), Status, true, true>),
     #[cfg(not(feature = "napi"))]
     #[expect(dead_code, reason = "The standalone boundary never installs a host wake handler.")]
     Standalone,

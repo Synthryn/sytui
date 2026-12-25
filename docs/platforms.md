@@ -1,41 +1,67 @@
 # Platforms
 
 Releases build native packages for four platforms: `@synthryn/sytui-darwin-arm64`, `-darwin-x64`,
-`-linux-x64-gnu` and `-linux-arm64-gnu`. Building a package is not testing it:
-this page says what has been tested. "No" means nobody has run it.
+`-linux-x64-gnu` and `-linux-arm64-gnu`. Building a package is not testing it: this page says what
+has been run. "Read" means worked out from source code or documentation, not run.
 
 ## Native packages
 
-| Platform          | Built | Tested                                          | Terminal runs                     |
-| ----------------- | ----- | ----------------------------------------------- | --------------------------------- |
-| `linux-x64-gnu`   | Yes   | Unit, PTY, Node 22 and Bun runtime suites in CI | SSH session to Debian 13          |
-| `darwin-arm64`    | Yes   | By hand                                         | Kitty 0.49.2 and Ghostty 1.3.1    |
-| `darwin-x64`      | Yes   | No                                              | None                              |
-| `linux-arm64-gnu` | Yes   | No                                              | None                              |
-| Linux musl        | No    | No                                              | None                              |
-| Windows           | No    | No (WSL2 is not tested)                         | None (see the WezTerm rows below) |
+| Platform          | Released | Tested                                              | Terminal runs                                                      |
+| ----------------- | -------- | --------------------------------------------------- | ------------------------------------------------------------------ |
+| `linux-x64-gnu`   | Yes      | Unit, PTY, Node 22 and Bun runtime suites in CI     | Kitty 0.32.2 and 0.51.1 (X11, software GL), SSH to Debian 13, WSL2 |
+| `darwin-arm64`    | Yes      | By hand                                             | Kitty 0.49.2 and 0.51.1, Ghostty 1.3.1                             |
+| `darwin-x64`      | Yes      | Not checked                                         | None                                                               |
+| `linux-arm64-gnu` | Yes      | Not checked                                         | None                                                               |
+| Linux musl        | No       | Not checked                                         | None                                                               |
+| Windows (native)  | No       | A CI job builds and smoke-tests it; no terminal run | None                                                               |
 
 An untested platform may work or may not.
+
+## The Windows console
+
+The app puts back the console's input mode, output mode and output code page when it ends:
+normally, through `process.exit()`, when its window is closed, and when a selection or a held
+scroll bar keeps the classic console from taking output at exit.
+
+A process that is stopped from outside (Task Manager, `Stop-Process`, `taskkill /F`), aborted (for
+example when Node runs out of memory) or ended by a native fault runs no code, so the console may
+keep raw mode and code page 65001. `chcp 437` (use the number `chcp` showed before) puts the code
+page back; a new tab or window starts clean. None of this has been run on a Windows PC yet.
 
 ## Terminals and routes
 
 The route (Kitty graphics or cells) is chosen from what the terminal answers, never from its
-name. This table lists the terminals someone has actually run.
+name. Rows dated 2026-12-23 and 2026-12-24 are measurement runs made before this release; later
+changes to the route have not been re-run on them.
 
-| Terminal and host                            | Route          | Result                                                                                                    |
-| -------------------------------------------- | -------------- | --------------------------------------------------------------------------------------------------------- |
-| Kitty 0.49.2, macOS arm64                    | Kitty graphics | Pass: images upload, draw and clean up; pixels checked.                                                   |
-| Ghostty 1.3.1, macOS arm64                   | Kitty graphics | Pass, same checks as Kitty.                                                                               |
-| SSH session to Debian 13 (Node 22.22.1)      | Kitty graphics | Pass: images draw and clean up after a resize; the cell fallback works.                                   |
-| WezTerm 20240203 on Windows 11, over SSH     | Cell           | Draws cells. The app ran on macOS, so this covers the terminal, not a Windows app.                        |
-| WezTerm 20240203 through ConPTY              | Cell           | Draws cells: the replies to the graphics query do not reach the app through ConPTY.                       |
-| tmux 3.7c over Kitty 0.48.1, macOS arm64     | Cell           | Byte capture only: no graphics by default. With `allow-passthrough on` they are forwarded (experimental). |
-| Zellij 0.45.1 over Kitty 0.48.1, macOS arm64 | Cell           | Byte capture only: the graphics query is answered, but placement is refused, so cells are used.           |
-| screen                                       | Cell           | Not recorded.                                                                                             |
-| Any other terminal                           | Cell           | Not tested. Its layout equals the Kitty route.                                                            |
+| Terminal and host                               | Route          | Result                                                                                                   |
+| ----------------------------------------------- | -------------- | -------------------------------------------------------------------------------------------------------- |
+| Kitty 0.32.2 and 0.51.1, Linux, 2026-12-23      | Kitty graphics | Photographed. Scaled text (`textSizing`) needs Kitty 0.40.0 or newer.                                    |
+| Kitty 0.49.2, macOS arm64                       | Kitty graphics | Images upload, draw and clean up; pixels checked.                                                        |
+| Kitty 0.51.1, macOS arm64, 2026-12-25           | Kitty graphics | Chat, a sheet and a font zoom keep their pictures.                                                       |
+| Ghostty 1.3.1, macOS arm64                      | Kitty graphics | Same checks as Kitty 0.49.2.                                                                             |
+| Ghostty 1.4.0, macOS arm64                      | Not checked    | Keeps its pictures after a delete (measured); SyTUI's own drawing in it was not run.                     |
+| SSH session to Debian 13 (Node 22.22.1)         | Kitty graphics | Images draw and clean up after a resize; the cell fallback works.                                        |
+| Konsole 23.08.5                                 | Cell           | Measured: it fails the proof.                                                                            |
+| WezTerm 20240203 on Windows 11, over SSH        | Cell           | It answers the graphics question but not the placement proof. The app ran elsewhere.                     |
+| WezTerm 20240203 through the old Windows ConPTY | Cell           | The graphics question is dropped on its way out.                                                         |
+| WezTerm nightly, WSL2, 2026-12-24               | Cell           | Does not answer placements.                                                                              |
+| Rex, WSL2, 2026-12-24                           | Cell           | Cells by rule; pixels drew correctly when asked for.                                                     |
+| Windows Terminal 1.25 and conhost, 2026-12-24   | Cell           | Measured from WSL2.                                                                                      |
+| VS Code terminal, default settings              | Cell           | Complete page.                                                                                           |
+| VS Code terminal with images on                 | Kitty graphics | Broken: all labels vanish.                                                                               |
+| Apple Terminal                                  | Cell           | No pictures, no frame marks, and it prints picture commands as text. Set `SYTUI_RENDERER=cell`.          |
+| tmux (3.4, 3.7c, next-3.9)                      | Cell           | No graphics by default. The opt-in is experimental: see below.                                           |
+| Zellij 0.45.1 and 0.46.1                        | Cell           | Cells are correct. 0.46.1 accepts placements but not frame edits; SyTUI uses cells in Zellij either way. |
+| GNU screen 4.9.1 and 5.0.2                      | Cell           | 4.9.1 is unreadable; 5.0.2 is readable, and correct with one setting.                                    |
+| mosh 1.4.0                                      | Cell           | Correct page in 256 colours, also after resizes.                                                         |
+| dtach                                           | Kitty graphics | Passes everything through; the page is black after a reattach.                                           |
+| iTerm2                                          | Not checked    | Read: expected to take the pixel route.                                                                  |
+| Any other terminal                              | Not checked    | SyTUI asks it and uses cells unless it proves the graphics route.                                        |
 
-tmux can opt in to Kitty graphics (see [Getting started](getting-started.md#tmux)); screen and Zellij
-always use cells.
+tmux can opt in to Kitty graphics (see [Getting started](getting-started.md#tmux)). Measured with
+the opt-in: replies can be typed into the neighbouring pane, pixels are lost when the page changes
+behind another window, and images do not come back after attaching from another terminal.
 
 See [Limitations](limitations.md) for what the cell route cannot draw and
 [Environment variables](reference/environment.md) for the settings that force a route.

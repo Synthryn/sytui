@@ -89,6 +89,7 @@ attempt(() =>
 attempt(() =>
   native.wrapRowCount({ text: "word 世界 ".repeat(200), columns: 17, initialColumn: 0 }),
 );
+attempt(() => native.restoreConsole());
 const sealed = attempt(() => native.createSealedExecutable(Buffer.from("#!/bin/sh\necho hi\n")));
 if (sealed?.fd !== undefined) closeSync(sealed.fd);
 

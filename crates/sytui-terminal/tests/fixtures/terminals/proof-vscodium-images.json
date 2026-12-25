@@ -1,0 +1,37 @@
+{
+  "stages": [
+    ["rgb24 query", "\u001b_Gi=34,s=1,v=1,a=q,t=d,f=24;AAAA\u001b\\\u001b[c", ""],
+    [
+      "zlib rgba query",
+      "\u001b_Gi=35,s=1,v=1,a=q,t=d,f=32,o=z;eNpjYGBgAAAABAAB\u001b\\\u001b[c",
+      "\u001b_Gi=35;OK\u001b\\"
+    ],
+    [
+      "upload + put p=2",
+      "\u001b_Ga=T,q=1,f=32,t=d,s=1,v=1,i=36,p=1,x=0,y=0,w=1,h=1,X=1,Y=1,c=1,r=1,C=1,z=-1;AAAAAA==\u001b\\\u001b_Ga=p,i=36,p=2,c=1,r=1,C=1,z=1\u001b\\\u001b[c",
+      "\u001b_Gi=36,p=2;OK\u001b\\"
+    ],
+    [
+      "edit in place a=f",
+      "\u001b_Ga=f,f=32,t=d,s=1,v=1,i=36,x=0,y=0,X=1,r=1;AAAAAA==\u001b\\\u001b[c",
+      "\u001b_Gi=36;EINVAL:unsupported action\u001b\\"
+    ],
+    [
+      "free, put p=3 (ENOENT wanted)",
+      "\u001b_Ga=d,q=2,i=36,d=I\u001b\\\u001b_Ga=p,i=36,p=3,c=1,r=1,C=1\u001b\\\u001b[c",
+      "\u001b_Gi=36,p=3;ENOENT:image not found\u001b\\"
+    ],
+    [
+      "temporary file",
+      "\u001b_Ga=q,f=32,t=t,s=1,v=1,i=36;L3RtcC90dHktZ3JhcGhpY3MtcHJvdG9jb2wtc3l0dWktOTU5Ny0w\u001b\\\u001b[c",
+      "\u001b_Gi=36;EINVAL:unsupported transmission medium\u001b\\"
+    ]
+  ],
+  "replay": {
+    "bytes": 102349,
+    "uploads": 78,
+    "puts": 52,
+    "OK": 82,
+    "other": []
+  }
+}

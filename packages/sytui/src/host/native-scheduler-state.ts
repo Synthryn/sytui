@@ -26,6 +26,7 @@ export class NativeSliceSchedulerState {
   readonly onCommitFailure: NativeSliceSchedulerOptions["onCommitFailure"];
   readonly onTerminalFailure: NativeSliceSchedulerOptions["onTerminalFailure"];
   readonly onOutputPending: NativeSliceSchedulerOptions["onOutputPending"];
+  readonly onNativeWake: NativeSliceSchedulerOptions["onNativeWake"];
   readonly callbackRegistry: NativeSliceSchedulerOptions["callbackRegistry"];
   readonly onError: NativeSliceSchedulerOptions["onError"];
   readonly onDrainError: NativeSliceSchedulerOptions["onDrainError"];
@@ -37,6 +38,7 @@ export class NativeSliceSchedulerState {
   active: Promise<NativeSliceDrainReport> | null = null;
   lastError: unknown = null;
   wakeHandlerCleared = false;
+  releaseProcessHold: (() => void) | null = null;
   sessionDisposed = false;
   disposeOperation: Promise<void> | null = null;
   disposeRetainedFailures: readonly unknown[] | null = null;
@@ -75,6 +77,7 @@ export class NativeSliceSchedulerState {
     this.onCommitFailure = options.onCommitFailure;
     this.onTerminalFailure = options.onTerminalFailure;
     this.onOutputPending = options.onOutputPending;
+    this.onNativeWake = options.onNativeWake;
     this.callbackRegistry = options.callbackRegistry;
     this.onError = options.onError;
     this.onDrainError = options.onDrainError;

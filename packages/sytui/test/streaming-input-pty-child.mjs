@@ -60,6 +60,7 @@ let timer;
 const app = createHostedApp({
   element: h(Screen),
   advanced: {
+    externalOutputMode: "passthrough",
     environment: {
       inputIsTTY: true,
       outputIsTTY: true,

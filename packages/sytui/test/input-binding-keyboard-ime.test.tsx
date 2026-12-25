@@ -1,6 +1,9 @@
 /** @jsxImportSource @sytui-test/native-jsx */
 
-import { describe, expect, it } from "vitest";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
 
 import { TextInputController } from "../src/controllers/index.ts";
 import { type InputInteractionArtifactSnapshot } from "../src/host/index.ts";
@@ -17,7 +20,6 @@ import {
   requireActionCommandHandler,
   requireAsyncKeyHandler,
   requireAsyncTextHandler,
-  requireSytuiError,
   requireInputHandlers,
 } from "./input-binding-keyboard-support.tsx";
 import { omitUndefined } from "../src/runtime/optional.ts";
@@ -437,7 +439,7 @@ describe("public input keyboard bridge", () => {
     expect(contexts).toHaveLength(0);
   });
 
-  it("fails missing action handlers unless unmanaged commands are opted in", async () => {
+  it("logs a command without a handler and goes on", async () => {
     const invocation = {
       actionId: "9",
       arguments: {},
@@ -448,59 +450,30 @@ describe("public input keyboard bridge", () => {
       sequence: [{ key: "s", modifiers: ["control"] as const }],
       targetId: 1n,
     };
-    const omitted = createActionInteractionOptions(
-      undefined,
-      undefined,
-      undefined,
-      [],
-      () => null,
-      () => null,
-    );
-    const omittedFailure = await Promise.resolve(
-      requireActionCommandHandler(omitted)(invocation),
-    ).then(
-      () => null,
-      (error: unknown) => error,
-    );
-    expect(requireSytuiError(omittedFailure).code).toBe("SYTUI_APP_ACTION_HANDLER_MISSING");
-
-    const options = createActionInteractionOptions(
-      undefined,
-      {},
-      undefined,
-      [],
-      () => null,
-      () => null,
-    );
-    const handler = requireActionCommandHandler(options);
-    const failure = await Promise.resolve(handler(invocation)).then(
-      () => null,
-      (error: unknown) => error,
-    );
-    const publicFailure = requireSytuiError(failure);
-    expect(publicFailure.code).toBe("SYTUI_APP_ACTION_HANDLER_MISSING");
-    expect(publicFailure.remedy).toContain("allow-unmanaged");
-    expect(publicFailure.cause).toBe("document.save");
-    const unmanaged = createActionInteractionOptions(
-      undefined,
-      {},
-      "allow-unmanaged",
-      [],
-      () => null,
-      () => null,
-    );
-    await expect(requireActionCommandHandler(unmanaged)(invocation)).resolves.toBeUndefined();
-
-    expect(
-      createActionInteractionOptions(
-        undefined,
-        undefined,
-        "allow-unmanaged",
-        [],
-        () => null,
-        () => null,
-      ),
-    ).toBeUndefined();
+    const run = (policy?: "allow-unmanaged") =>
+      requireActionCommandHandler(
+        createActionInteractionOptions(
+          undefined,
+          {},
+          policy,
+          [],
+          () => null,
+          () => null,
+        ),
+      )(invocation);
+    const directory = mkdtempSync(join(tmpdir(), "sytui-handler-"));
+    const file = join(directory, "log");
+    vi.stubEnv("SYTUI_LOG", `warn,file=${file}`);
+    try {
+      await run("allow-unmanaged");
+      expect(existsSync(file)).toBe(false);
+      await run();
+      expect(readFileSync(file, "utf8")).toContain("sytui.action.handler-missing");
+      expect(readFileSync(file, "utf8")).toContain("document.save");
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(directory, { recursive: true });
+    }
   });
 
   it("treats input.focus on an uncontrolled input as handled under strict policy", async () => {

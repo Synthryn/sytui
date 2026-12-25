@@ -1,3 +1,4 @@
+import * as React from "react";
 import {
   createElement,
   useContext,
@@ -8,7 +9,6 @@ import {
   useState,
   type ReactElement,
   type Ref,
-  useEffectEvent,
 } from "react";
 import type { DirectHandle } from "../../react/index.ts";
 import { ButtonContext } from "../button/button.ts";
@@ -73,7 +73,7 @@ export function Dialog(props: DialogProps): ReactElement {
   // A dialog with nothing to tab to takes focus itself, so Escape and the focus scope have a place to land.
   const [bare, setBare] = useState(false);
   // Runs after every commit on purpose: children can gain or lose their tab stops at any time.
-  const syncBare = useEffectEvent(() => setBare(!hasTabStop(root.current)));
+  const syncBare = React.useEffectEvent(() => setBare(!hasTabStop(root.current)));
   useLayoutEffect(() => syncBare());
   const named = merged["aria-label"] !== undefined || merged["aria-labelledby"] !== undefined;
   const values: DialogRenderProps = { close };

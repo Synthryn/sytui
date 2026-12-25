@@ -2,10 +2,10 @@
 use super::*;
 
 /// Without cursor authority the first commit waits for the CSI 6n challenge: a late reply
-/// admits it, silence expires it and the commit fails closed.
+/// admits it, and silence expires it into plain output that never addresses the cursor.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[test]
-pub(super) fn late_cursor_reply_admits_the_first_commit_and_silence_expires()
+pub(super) fn late_cursor_reply_admits_the_first_commit_and_silence_falls_back_to_plain()
 -> Result<(), Box<dyn std::error::Error>> {
     for late in [true, false] {
         let output = run_cursor_challenge_child(late)?;
@@ -21,11 +21,13 @@ pub(super) fn late_cursor_reply_admits_the_first_commit_and_silence_expires()
             "graphics probing must proceed after the challenge settles (late={late}): {:?}",
             String::from_utf8_lossy(&output.master)
         );
-        assert!(
-            output.stderr.contains(if late { "CURSOR_COMMIT:ok" } else { "CURSOR_COMMIT:err" }),
-            "late={late}: {}",
-            output.stderr
-        );
+        assert!(output.stderr.contains("CURSOR_COMMIT:ok"), "late={late}: {}", output.stderr);
+        // The geometry and graphics queries follow the challenge; a positioned frame would too.
+        let text = String::from_utf8_lossy(&output.master[challenge..]);
+        let addressed = text.split("\x1b[").skip(1).any(|sequence| {
+            sequence.trim_start_matches(|c: char| c.is_ascii_digit() || c == ';').starts_with('H')
+        });
+        assert_eq!(addressed, late, "late={late}: {text:?}");
     }
     Ok(())
 }

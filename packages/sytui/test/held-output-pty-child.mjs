@@ -1,0 +1,69 @@
+import { spawn, spawnSync } from "node:child_process";
+import { error as logError, log } from "node:console";
+import process from "node:process";
+import { createElement, useEffect } from "react";
+import { run, useApp } from "@synthryn/sytui";
+
+const mode = process.env.SYTUI_TEST_HELD;
+
+function Screen() {
+  const app = useApp();
+  useEffect(() => {
+    setTimeout(() => {
+      if (mode === "oom") {
+        const kept = [];
+        for (;;) kept.push(Array.from({ length: 100_000 }, () => ({})));
+      }
+      log("held-%s", "log");
+      logError("held-%s", "error");
+      process.stderr.write(["held", "stderr\n"].join("-"));
+      if (mode === "split") {
+        // The test ends the app, once it has seen the rows.
+        process.once("SIGUSR2", () => app.exit());
+        log("held-pid-%d.", process.pid);
+        return;
+      }
+      if (mode === "split-exit") {
+        process.stdout.write("held-unfinished");
+        process.exit(1);
+      }
+      if (mode === "survivor") {
+        const child = spawn("sleep", ["60"], { detached: true, stdio: "inherit" });
+        logError("held-pid-%d.", child.pid);
+        process.abort();
+      }
+      spawnSync("sh", ["-c", "echo held-$((6 * 7))-child >&2"], { stdio: "inherit" });
+      if (mode === "suspend") return suspendAndResume(app);
+      if (mode === "abort") process.abort();
+      if (mode === "kill") process.kill(process.pid, "SIGKILL");
+      if (mode === "exit") process.exit(0);
+      setTimeout(() => {
+        process.stdout.write("");
+        app.exit();
+      }, 500);
+    }, 200);
+  }, [app]);
+  return createElement("text", null, "page-up");
+}
+
+function suspendAndResume(app) {
+  app.suspend();
+  setTimeout(() => {
+    process.stderr.write("held-after-resume\n");
+    setTimeout(() => app.exit(), 200);
+  }, 500);
+}
+
+// Stands in for stopping the process: what it writes now belongs to the shell's screen.
+function jobControlStop() {
+  process.stderr.write("while-suspended\n");
+  setTimeout(() => process.kill(process.pid, "SIGCONT"), 200);
+}
+
+const options = {
+  split: { advanced: { screenMode: "split-footer", footerHeight: 3 } },
+  "split-exit": { advanced: { screenMode: "split-footer", footerHeight: 3 } },
+  suspend: { advanced: { interrupts: { jobControl: true, jobControlStop } } },
+};
+const handle = run(createElement(Screen), options[mode] ?? {});
+await handle.waitUntilExit();

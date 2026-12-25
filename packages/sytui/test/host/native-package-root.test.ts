@@ -42,8 +42,8 @@ describe("native trust root", () => {
 
   it("names the missing platform package when neither carries a binary", () => {
     const empty = install("@sytui/other", { "package.json": "{}" });
-    expect(() => nativeTrustRoot(empty.root, "test-cell", undefined, empty.from)).toThrow(
-      /install @synthryn\/sytui-test-cell/u,
+    expect(() => nativeTrustRoot(empty.root, "linux-x64-gnu", undefined, empty.from)).toThrow(
+      /install @synthryn\/sytui-linux-x64-gnu/u,
     );
   });
 

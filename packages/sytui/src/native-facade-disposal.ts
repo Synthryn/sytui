@@ -384,6 +384,17 @@ export async function awaitNativeFacadeRoute(
   );
 }
 
+/** A later disposal that fails the same way reports the first error, so it is logged once. */
+const SESSION_DISPOSAL_FAILURES = new WeakMap<NativeFacadeSession, Error>();
+
+function firstSessionFailure(session: NativeFacadeSession, error: unknown): unknown {
+  if (!(error instanceof Error)) return error;
+  const first = SESSION_DISPOSAL_FAILURES.get(session);
+  if (first !== undefined && first.message === error.message) return first;
+  SESSION_DISPOSAL_FAILURES.set(session, error);
+  return error;
+}
+
 export function disposeNativeFacadeSession(
   session: NativeFacadeSession | null,
   onError: (error: unknown) => void,
@@ -399,7 +410,8 @@ export function disposeNativeFacadeSession(
   try {
     disposeNativeSessionWithRetry(session);
   } catch (error: unknown) {
-    reportNativeFacadeError(onError, error, "native facade session disposal failed");
+    const failure = firstSessionFailure(session, error);
+    reportNativeFacadeError(onError, failure, "native facade session disposal failed");
     try {
       disposed = session.isDisposed();
     } catch (stateError: unknown) {

@@ -88,6 +88,10 @@ impl CommitExecution<'_> {
                 transaction: reporter.transaction,
                 resident_bytes: reporter.resident_bytes,
                 cursor_requires_physical_proof: self.cursor_requires_physical_proof,
+                animated: self
+                    .applied_witness
+                    .as_ref()
+                    .is_some_and(|applied| applied.schedules_motion()),
             },
         );
         match output_result {
@@ -185,6 +189,7 @@ impl CommitExecution<'_> {
             }
         }
         set_assembler_mouse_geometry(&mut guard, plan.pixel_mouse_geometry.as_ref());
+        guard.motion_hold = runtime.terminal.motion_hold();
         refresh_input_witnesses(
             &mut guard,
             &self.candidate,

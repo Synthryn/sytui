@@ -576,7 +576,7 @@ export interface SytuiAppOptions {
   readonly interactionOptions?: SytuiInteractionOptions;
   /** Semantic command handlers or a commit-owned registry shared by keyboard and pointer routes. */
   readonly actions?: SytuiActionHandlers | UIActionRegistry;
-  /** Missing action handlers fail by default; opt in to unmanaged commands. */
+  /** A command without a handler is logged by default; `"allow-unmanaged"` ignores it. */
   readonly actionPolicy?: SytuiActionPolicy;
   /** Optional controller bridge for the focused public `<Input>`. */
   readonly inputBinding?: SytuiInputBinding;

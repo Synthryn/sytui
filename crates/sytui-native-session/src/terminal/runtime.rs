@@ -17,6 +17,7 @@ use sytui_terminal::{
 use super::runtime_protocol::{
     collect_runtime_kitty_cleanup_commands, runtime_kitty_reply_expectations,
 };
+use super::status_queries::StatusQueryOwner;
 use super::{
     KittyGraphicsCleanup, LATE_WAKE_MS, MAX_RUNTIME_KITTY_REPLIES, NativeTerminal,
     NativeTerminalBackend, REPLY_READ_GRACE_MS, RUNTIME_KITTY_GIVE_UP_MS,
@@ -86,8 +87,12 @@ fn process_origin() -> Instant {
 /// when the terminal sent it, not by how long the queue held it. Tests inject their own clock, so
 /// they stamp nothing and every record is observed at the injected time.
 pub(crate) fn input_arrival_ms() -> Option<u64> {
-    crate::config::input_arrival_stamped()
-        .then(|| u64::try_from(process_origin().elapsed().as_millis()).unwrap_or(u64::MAX))
+    crate::config::input_arrival_stamped().then(monotonic_now_ms)
+}
+
+/// Now, on the clock that times probes and terminal replies.
+pub(crate) fn monotonic_now_ms() -> u64 {
+    u64::try_from(process_origin().elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
 /// Whether standard input holds bytes nobody has read.
@@ -166,7 +171,7 @@ impl NativeTerminal {
     /// Drops every pending reply, and with them the reason to hold uploads back.
     pub(super) fn clear_runtime_kitty_frames(&mut self) {
         self.runtime_kitty_frames.clear();
-        self.superseded_kitty_queries = 0;
+        self.status_queries.supersede_graphics();
         self.graphics.hold_uploads(false);
     }
 
@@ -216,6 +221,7 @@ impl NativeTerminal {
         ));
         self.invalidate_graphics_after_runtime_failure(&frames)?;
         self.clear_runtime_kitty_frames();
+        self.status_queries.forget_all();
         self.give_up_graphics_for_now(error.message());
         Ok(Some(error))
     }
@@ -252,7 +258,7 @@ impl NativeTerminal {
 
     /// Whether an overdue reply may have been sent but not read: bytes wait on the terminal, or
     /// did so less than a grace period ago. A terminal that stopped answering sends none.
-    fn reply_may_be_unread(&mut self) -> bool {
+    pub(super) fn reply_may_be_unread(&mut self) -> bool {
         let now = self.runtime_kitty_clock.now_ms();
         if self.input_waiting() || self.limit_passed_unwatched(now) {
             self.reply_grace_until_ms = now.saturating_add(REPLY_READ_GRACE_MS);
@@ -313,17 +319,12 @@ impl NativeTerminal {
         else {
             return Ok(None);
         };
-        if generation != self.probe_generation() {
+        if *kind == InputReplyKind::Csi && command == "n" && payload.starts_with('0') {
+            self.observe_status_answer(&generation);
             return Ok(None);
         }
-        match kind {
-            InputReplyKind::Apc => {}
-            // `CSI 0 n` answers the query that follows a frame's placements.
-            InputReplyKind::Csi if command == "n" && payload.starts_with('0') => {
-                self.observe_kitty_sign_of_life();
-                return Ok(None);
-            }
-            _ => return Ok(None),
+        if generation != self.probe_generation() || *kind != InputReplyKind::Apc {
+            return Ok(None);
         }
         let Some((frame_index, expectation_index)) =
             self.runtime_kitty_frames.iter().enumerate().find_map(|(frame_index, frame)| {
@@ -365,10 +366,7 @@ impl NativeTerminal {
             self.invalidate_graphics_after_runtime_failure(&frames)?;
             self.trusted_graphics = trusted;
             self.positioned_output_committed = committed;
-            let queries = self.runtime_kitty_frames.iter().filter(|frame| frame.has_query());
-            let superseded = queries.count();
             self.clear_runtime_kitty_frames();
-            self.superseded_kitty_queries = superseded;
             tracing::info!(
                 event = "sytui.terminal.graphics-reupload",
                 refused = expectation.command,
@@ -390,16 +388,20 @@ impl NativeTerminal {
         Ok(Some(error))
     }
 
+    /// `CSI 0 n` answers the oldest status query, whichever kind of frame it followed.
+    fn observe_status_answer(&mut self, answer: &ProbeGeneration) {
+        let (current, now) = (self.probe_generation(), self.observed_now_ms());
+        match self.status_queries.answered(answer, &current, now) {
+            Some(StatusQueryOwner::Graphics) => self.observe_kitty_sign_of_life(),
+            // Sent before a re-upload: it says nothing about the images sent since.
+            Some(StatusQueryOwner::Superseded) => self.note_kitty_answer(),
+            Some(StatusQueryOwner::Cells) | None => {}
+        }
+    }
+
     /// The terminal reached the oldest query, so it took every placement sent before it and
     /// would have refused one by now.
     fn observe_kitty_sign_of_life(&mut self) {
-        // Answers come in order and carry no id. One to a query from before the re-upload says
-        // nothing about the images sent since.
-        if let Some(remaining) = self.superseded_kitty_queries.checked_sub(1) {
-            self.superseded_kitty_queries = remaining;
-            self.note_kitty_answer();
-            return;
-        }
         let Some(answered) =
             self.runtime_kitty_frames.iter().position(RuntimeKittyFrame::has_query)
         else {
@@ -513,7 +515,7 @@ impl NativeTerminal {
         source: KittyFrameBridge,
         candidate: KittyFrameBridge,
     ) -> BindingResult<()> {
-        // tmux forwards passthrough output one way: no reply can come back.
+        // Behind tmux every command asks for no reply, because tmux types one into the focused pane.
         if self.behind_tmux {
             return Ok(());
         }
@@ -553,14 +555,22 @@ impl NativeTerminal {
             return Err(error);
         }
         let generation = self.probe_generation();
-        self.runtime_kitty_frames.push_back(RuntimeKittyFrame {
+        let frame = RuntimeKittyFrame {
             generation,
             submitted_at: self.runtime_kitty_clock.now_ms(),
             bytes: envelope.len(),
             expectations,
             source,
             candidate,
-        });
+        };
+        if frame.has_query() {
+            self.status_queries.sent(
+                StatusQueryOwner::Graphics,
+                frame.generation.clone(),
+                frame.submitted_at,
+            );
+        }
+        self.runtime_kitty_frames.push_back(frame);
         Ok(())
     }
 

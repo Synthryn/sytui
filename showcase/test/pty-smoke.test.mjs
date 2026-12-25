@@ -221,24 +221,30 @@ void describe("showcase terminal smoke", { concurrency: 3 }, () => {
     "the renderer switch restarts on the cell route and keeps the page",
     { skip },
     async (t) => {
-      const app = launch(t.signal);
-      await app.until("Actions");
-      await app.keys(["s", "e", "t", "t", "i", "n", "g", "s", "\r"]);
-      await app.until("How you appear");
-      const header = app
-        .screen()
-        .split("\n")
-        .findIndex((line) => line.includes("kitty"));
+      // The cell route shows where the switch is; the screen model cannot read the Kitty route.
+      const plain = launch(t.signal);
+      await plain.until("Actions");
+      const rows = plain.screen().split("\n");
+      const header = rows.findIndex((line) => line.includes("kitty"));
       assert.ok(header >= 0, "the header shows the renderer switch");
-      const line = app.screen().split("\n")[header];
-      const column = line.indexOf("cell") + 2;
-      app.terminal.write(`\u001b[<0;${column};${header + 1}M\u001b[<0;${column};${header + 1}m`);
+      const column = rows[header].indexOf("cell") + 2;
+      assert.equal((await plain.quit()).exitCode, 0);
+
+      // The switch shows the route drawn: only a terminal that draws pixels can leave them.
+      const app = launch(t.signal, KITTY_ENV, kittyTerminal());
+      await app.wrote(drewImage);
+      await app.settled();
+      await app.keys(["s", "e", "t", "t", "i", "n", "g", "s", "\r"]);
+      await app.settled();
+      app.terminal.write(click(column, header + 1));
       await app.eventually(() =>
         assert.equal(count(app.output, ALT_ON), 2, "the app restarted in a new terminal session"),
       );
       assert.equal(count(app.output, ALT_OFF), 1, "the first session restored the terminal");
       await app.until("How you appear");
       await app.until("Your full name");
+      const restarted = app.output.slice(app.output.lastIndexOf(ALT_ON));
+      assert.ok(!drewImage(restarted), "the new session draws cells only");
       assert.equal((await app.quit()).exitCode, 0);
       assert.equal(count(app.output, ALT_OFF), 2);
     },
@@ -276,7 +282,13 @@ void describe("showcase terminal smoke", { concurrency: 3 }, () => {
         } else {
           await app.until("Actions");
           // Before the storm, which may switch the renderer itself.
-          assert.ok(!app.output.includes("\u001b_G"), "no Kitty image commands on the cell route");
+          // The start-up questions are asked on every route; anything else belongs to an image.
+          const commands = app.output.split("\u001b_G").slice(1);
+          assert.deepEqual(
+            commands.filter((command) => !command.split(/[;\\]/u)[0].split(",").includes("a=q")),
+            [],
+            "no Kitty image commands on the cell route",
+          );
         }
         const ended = { event: null };
         app.terminal.onExit((event) => {

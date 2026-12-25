@@ -5,6 +5,7 @@ import type {
   NativeSemanticEvent,
   NativeSessionHandle,
 } from "./native.ts";
+import { noteNativeProgress } from "./native-backpressure.ts";
 import type {
   NativeSliceCommitRecovery,
   NativeSlicePendingAdmission,
@@ -279,6 +280,7 @@ export function drainNativeCommitEvents(
 ): readonly NativeSemanticEvent[] {
   try {
     const events = options.session.drainEvents(options.maxDrain);
+    if (events.length > 0) noteNativeProgress();
     for (const event of events) {
       options.retireAdmission(event.transaction);
     }
