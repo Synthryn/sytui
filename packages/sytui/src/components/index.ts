@@ -453,4 +453,5 @@ export { ControlSizeContext, type ControlSize, type ControlSizeProp } from "./sh
 export { Badge, type BadgeProps } from "./badge/index.ts";
 export * from "./card/index.ts";
 export { Spinner, type SpinnerProps } from "./spinner/index.ts";
+export { Skeleton, type SkeletonProps } from "./skeleton/index.ts";
 export { ScrollPanel, useScrollPanelWidth, type ScrollPanelProps } from "./scroll-panel/index.ts";

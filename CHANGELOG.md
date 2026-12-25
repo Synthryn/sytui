@@ -19,6 +19,7 @@ All notable changes to SyTUI are documented here. The format follows
 - `ScrollPanel`: a scrolling column with a scrollbar thumb that can be dragged, and
   `useScrollPanelWidth`.
 - `Spinner`: a one-cell activity glyph, still under reduced motion.
+- `Skeleton`: a pulsing placeholder for content that is still loading.
 
 ### Changed
 
