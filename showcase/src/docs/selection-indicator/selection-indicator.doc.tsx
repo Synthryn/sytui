@@ -151,7 +151,7 @@ const doc: ComponentDoc = {
     {
       name: "className",
       type: "string | (values) => string",
-      default: "absolute inset-0 bg-primary",
+      default: "absolute inset-0 -z-10 bg-primary",
       description: "Replaces the default utilities.",
     },
     {

@@ -150,8 +150,8 @@ pub enum LayoutInset {
     Auto,
     /// A fixed number of terminal cells.
     Fixed(u32),
-    /// A percentage of the containing content dimension in basis points.
-    Percent(u32),
+    /// A percentage of the containing content dimension in signed basis points.
+    Percent(i32),
     /// A signed number of terminal cells; negative values pull the box outward.
     Signed(i32),
 }
@@ -165,7 +165,7 @@ impl LayoutInset {
 
     /// Construct a basis-point percentage inset.
     #[must_use]
-    pub const fn percent(value: u32) -> Self {
+    pub const fn percent(value: i32) -> Self {
         Self::Percent(value)
     }
 

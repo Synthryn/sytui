@@ -13,7 +13,7 @@ import {
   type RenderProps,
   type RenderValues,
 } from "./props-render.ts";
-import { selectionScope } from "./selection-scope.ts";
+import { isolated, selectionScope } from "./selection-scope.ts";
 import { HIT_SLOP } from "./sizing.ts";
 
 /** `glyphs="ascii"` is for terminals whose font lacks the geometric shapes. */
@@ -197,7 +197,10 @@ export function useSelectionRoot<Values extends RenderValues>(
       ...resolved,
       ...(input.isSelected === undefined
         ? {}
-        : { children: selectionScope(input.isSelected, resolved.children) }),
+        : {
+            className: isolated(resolved.className),
+            children: selectionScope(input.isSelected, resolved.children),
+          }),
       ref: control.ref,
     }),
   );

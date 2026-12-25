@@ -653,7 +653,8 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         for value in [insets.top, insets.right, insets.bottom, insets.left] {
             match value {
                 LayoutInset::Fixed(value) => self.validate_dimension(value, "position inset")?,
-                LayoutInset::Percent(value) if value <= MAX_PERCENT_BASIS_POINTS => {}
+                LayoutInset::Percent(value) if value.unsigned_abs() <= MAX_PERCENT_BASIS_POINTS => {
+                }
                 LayoutInset::Percent(_) => {
                     return Err(LayoutError::invalid("position inset percentage exceeds 1000%"));
                 }

@@ -54,6 +54,31 @@ const PROPERTY_FOLLOW_END: &str = "followEnd";
 pub(crate) const PROPERTY_DETACHED: &str = "detached";
 /// A root that takes its height from its content, up to the viewport rows.
 const PROPERTY_FIT_HEIGHT: &str = "fitHeight";
+
+/// Whether a fixed size of this node overflows the screen instead of shrinking to it. A root and
+/// the root's own children stand for `<html>` and `<body>`, which are blocks on a page, although
+/// the engine stacks them in flex lines. An authored `flex-shrink` or minimum still decides.
+fn keeps_its_size_on_the_page(
+    state: &EngineState,
+    retained: &RetainedNode,
+    node: &LayoutNode,
+    context: MappingContext,
+) -> bool {
+    let (main, minimum, percent_minimum) = match context.parent_axis {
+        LayoutAxis::Row => (node.width, node.min_width, node.percent_bounds.min_width),
+        LayoutAxis::Column => (node.height, node.min_height, node.percent_bounds.min_height),
+    };
+    let on_the_page = context.depth == 0
+        || retained
+            .parent
+            .and_then(|parent| state.nodes.get(&parent))
+            .is_some_and(|parent| parent.kind == NodeKind::Root);
+    on_the_page
+        && matches!(main, LayoutLength::Fixed(_))
+        && minimum.is_none()
+        && percent_minimum.is_none()
+        && !retained.styles.contains_key(STYLE_FLEX_SHRINK)
+}
 use crate::scroll_thumb::{PROPERTY_THUMB_SIZE, PROPERTY_THUMB_TOP};
 
 const MEASURE_WIDTH: [&str; 2] = ["measureWidth", "intrinsicWidth"];
@@ -332,6 +357,9 @@ impl LayoutMapper {
             // A retained root is a block-level box of the screen: an auto width (authored or
             // not) fills it, so percentages of descendants resolve against the viewport.
             node.width = LayoutLength::percent(PERCENT_BASIS_POINTS_PER_HUNDRED);
+        }
+        if keeps_its_size_on_the_page(state, retained, &node, context) && !is_overlay {
+            node.flex_shrink = 0;
         }
         let authored = node.text.take();
         let flows = flows_by_default(retained);

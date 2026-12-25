@@ -13,6 +13,10 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Changed
 
+- A positioned box now paints above its plain siblings, as in a browser. A fill written before its
+  text now covers the text; give the text `relative` to keep it on top.
+- A fixed width or height now shrinks in a row or column that is too small, as in a browser; add
+  `shrink-0` to keep it.
 - An app ended by an error now prints why and exits with status 1. An app that relied on ignoring
   such failures now sees them.
 - `advanced.interrupts.enabled: false` no longer turns off the handling of uncaught errors.
@@ -23,6 +27,7 @@ All notable changes to SyTUI are documented here. The format follows
 
 - `process.exit()`, or an app that ends at once, leaves the terminal usable: modes are reset and
   start-up replies no longer appear at the prompt.
+- Negative percentage offsets such as `-left-1/3` are no longer treated as zero.
 - With mouse capture off, the wheel scrolls on the alternate screen.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
