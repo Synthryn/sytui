@@ -722,3 +722,35 @@ fn a_terminal_given_up_on_is_asked_once_more_and_not_again_while_it_is_silent() 
     }
     panic!("a silent terminal is asked over and over");
 }
+
+#[test]
+fn a_terminal_that_answers_queries_but_never_an_upload_is_not_asked_without_end() {
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    let advance = |terminal: &mut NativeTerminal| {
+        let Some(wait) = terminal.next_runtime_kitty_reply_deadline() else {
+            return false;
+        };
+        let now = terminal.runtime_kitty_clock.now_ms();
+        terminal.set_runtime_kitty_time_for_test(now + u64::try_from(wait.as_millis()).unwrap());
+        terminal.poll_runtime_kitty_replies_now().expect("deadline poll");
+        true
+    };
+    for _ in 0..8 {
+        terminal.disable_graphics_probes();
+        terminal
+            .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+            .expect("the start-up question is answered");
+        track(&mut terminal, "\x1b_Ga=t,i=1;payload\x1b\\\x1b_Ga=p,q=1,i=1,p=1\x1b\\\x1b[5n");
+        terminal.observe_probe_record(&sign_of_life(7, "kitty")).expect("query answer");
+        while terminal.renders_kitty_graphics() {
+            assert!(advance(&mut terminal), "the upload has a deadline");
+        }
+        let _ = terminal.take_output(usize::MAX).expect("cleanup");
+        while !terminal.graphics_probe_in_flight() {
+            if !advance(&mut terminal) {
+                return;
+            }
+        }
+    }
+    panic!("the graphics question is repeated without end");
+}

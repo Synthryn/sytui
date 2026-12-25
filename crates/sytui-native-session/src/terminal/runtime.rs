@@ -420,7 +420,16 @@ impl NativeTerminal {
         // What was left to cells meanwhile follows in the deferred-upload frames. A repaint
         // would clear the screen, and with it the images the terminal already has.
         self.graphics.hold_uploads(false);
-        self.forget_graphics_loss();
+        // An answer to a query says nothing about an upload still waiting for its own.
+        let upload_waits = self.runtime_kitty_frames.iter().any(|frame| {
+            frame
+                .expectations
+                .iter()
+                .any(|expectation| expectation.operation == RuntimeKittyOperation::Upload)
+        });
+        if !upload_waits {
+            self.forget_graphics_loss();
+        }
     }
 
     /// Whether new uploads wait for a terminal that is behind with its answers.
