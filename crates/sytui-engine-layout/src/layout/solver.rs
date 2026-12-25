@@ -25,8 +25,7 @@ use super::model::{
     LayoutSize, LayoutViewport, PERCENT_BASIS_POINTS_PER_HUNDRED,
 };
 use super::style::{
-    LayoutAspectRatio, LayoutDisplay, LayoutGridBound, LayoutGridLine, LayoutGridTrack,
-    LayoutInline, LayoutText,
+    LayoutAspectRatio, LayoutDisplay, LayoutGridBound, LayoutGridLine, LayoutGridTrack, LayoutText,
 };
 
 mod convert;
@@ -52,7 +51,10 @@ struct Leaf {
     intrinsic: Option<LayoutSize>,
     baseline: Option<u32>,
     text: Option<LayoutText>,
-    inline: Option<LayoutInline>,
+    is_run: bool,
+    /// The row a run reserves; zero otherwise. Not an `Option`: the optimizer compares the height
+    /// before the tag, and Memcheck reports reading a height that was never set.
+    run: LayoutSize,
 }
 
 #[derive(Clone, Debug)]
@@ -440,7 +442,11 @@ impl LayoutTree {
             intrinsic: node.intrinsic,
             baseline: node.baseline,
             text: node.text.clone(),
-            inline: node.inline,
+            is_run: node.inline.is_some(),
+            run: node.inline.map_or(LayoutSize::default(), |inline| LayoutSize {
+                width: inline.columns,
+                height: inline.height,
+            }),
         });
         let epoch = self.epoch;
         if let Some(entry) =

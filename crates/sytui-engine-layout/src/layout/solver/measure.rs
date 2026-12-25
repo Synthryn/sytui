@@ -38,10 +38,10 @@ fn shape_code(leaf: &Leaf) -> u64 {
         mix(u64::from(text.size));
         mix(text.measure.as_ref().map_or(0, |measure| measure.0.key()));
     }
-    if let Some(inline) = leaf.inline {
+    if leaf.is_run {
         mix(3);
-        mix(u64::from(inline.columns));
-        mix(u64::from(inline.height));
+        mix(u64::from(leaf.run.width));
+        mix(u64::from(leaf.run.height));
     }
     hash
 }
@@ -84,9 +84,8 @@ impl Measure<'_> {
             let size = text.size.max(1);
             let scale = if text.measure.is_some() { 1 } else { size };
             // A run of a longer line is one unbroken line however narrow its box rounds to.
-            let columns = width
-                .filter(|_| leaf.inline.is_none())
-                .map_or(usize::MAX, |width| width / scale as usize);
+            let columns =
+                width.filter(|_| !leaf.is_run).map_or(usize::MAX, |width| width / scale as usize);
             let (width, height) =
                 text_flow::measure(&text.content, &text.policy, columns, text.measure.as_ref());
             let cells = |value: usize, scale: u32| {
@@ -96,12 +95,7 @@ impl Measure<'_> {
         } else {
             leaf.intrinsic.unwrap_or_default()
         };
-        let size = match leaf.inline {
-            Some(inline) if size.height == inline.height => {
-                LayoutSize { width: inline.columns, ..size }
-            }
-            _ => size,
-        };
+        let size = if leaf.is_run && size.height == leaf.run.height { leaf.run } else { size };
         self.cache.insert(&key, size, 1);
         size
     }
