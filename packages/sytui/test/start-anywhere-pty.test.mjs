@@ -99,7 +99,7 @@ for (const work of ["socket", "pbkdf2"]) {
     });
     await screen.until((output) => output.includes("SYTUI_DONE"));
     assert.ok(screen.output.includes("work-done"), JSON.stringify(screen.output));
-    assert.ok(screen.output.includes("SYTUI_RUN_EXIT:closed"), JSON.stringify(screen.output));
+    assert.ok(screen.output.includes("SYTUI_RUN_EXIT:eof"), JSON.stringify(screen.output));
   });
 }
 
