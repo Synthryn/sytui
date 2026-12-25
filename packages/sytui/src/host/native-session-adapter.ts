@@ -235,6 +235,7 @@ function nativeOptionalContextCommit(
               snapshot.dark,
               snapshot.hoverCapable,
               transport.delta,
+              snapshot.contrast,
             ),
           ),
           artifactPath,

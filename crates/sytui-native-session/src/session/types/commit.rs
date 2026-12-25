@@ -15,6 +15,7 @@ use super::{
 };
 use crate::NativeGeometryWitness;
 use std::sync::Arc;
+use sytui_engine::ContrastPreference;
 use sytui_terminal::CapabilityEvidence;
 
 mod parsing;
@@ -52,6 +53,7 @@ pub struct CommitContext {
     pub(crate) capability_snapshot: Option<ParsedCapabilitySnapshot>,
     pub(crate) style_states: Arc<Vec<(StyleCacheNodeIdentity, StyleLocalVariantContext)>>,
     pub(crate) reduced_motion: Option<bool>,
+    pub(crate) contrast: ContrastPreference,
     pub(crate) modes: Option<ParsedTerminalModes>,
     pub(crate) full_frame: bool,
     pub(crate) recovery_of_transaction: Option<u64>,
@@ -132,6 +134,7 @@ impl Default for CommitContext {
             capability_snapshot: None,
             style_states: Arc::default(),
             reduced_motion: None,
+            contrast: ContrastPreference::NoPreference,
             modes: None,
             full_frame: false,
             recovery_of_transaction: None,
@@ -199,6 +202,14 @@ impl CommitContext {
         let capability_snapshot =
             context.capability_snapshot.map(parse_capability_snapshot).transpose()?;
         let reduced_motion = context.reduced_motion;
+        let contrast = match context.contrast.as_deref() {
+            None => ContrastPreference::NoPreference,
+            Some("more") => ContrastPreference::More,
+            Some("less") => ContrastPreference::Less,
+            Some(_) => {
+                return Err(BindingError::invalid_input("commit contrast must be more or less"));
+            }
+        };
         let modes = context.modes.as_ref().map(parse_terminal_modes);
         let full_frame = context.full_frame.unwrap_or(false);
         let reveal_focus = context.reveal_focus.unwrap_or(false);
@@ -237,6 +248,7 @@ impl CommitContext {
             capability_snapshot,
             style_states,
             reduced_motion,
+            contrast,
             modes,
             full_frame,
             recovery_of_transaction,

@@ -44,7 +44,6 @@ const ALIASES: Readonly<Record<string, readonly string[]>> = {
   dropdown: ["Menu", "Select"],
   accordion: ["Disclosure"],
   notification: ["Toast"],
-  spinner: ["ProgressBar"],
 };
 
 /** A match by the letters in order alone; this many better matches leave it out. */

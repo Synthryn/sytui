@@ -284,6 +284,9 @@ export function nativeCommitContext({
     ...(styleEnvironment.reducedMotion === undefined
       ? {}
       : { reducedMotion: styleEnvironment.reducedMotion }),
+    ...(styleEnvironment.contrast === "more" || styleEnvironment.contrast === "less"
+      ? { contrast: styleEnvironment.contrast }
+      : {}),
     ...(styleEnvironment.colorScheme === undefined
       ? {}
       : { dark: styleEnvironment.colorScheme === "dark" }),

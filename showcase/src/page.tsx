@@ -8,10 +8,16 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
-import { Button, Heading, Keyboard, useRenderContext, type SytuiClipboard } from "@synthryn/sytui";
+import {
+  Button,
+  Heading,
+  Keyboard,
+  useRenderContext,
+  useScrollPanelWidth,
+  type SytuiClipboard,
+} from "@synthryn/sytui";
 import { wrapCode, type CodeToken } from "./highlight.ts";
 import { IconLabel } from "./icon-label.tsx";
-import { PanelWidth } from "./scroll.tsx";
 import { pageWidth } from "./app-page.ts";
 
 export type Clipboard = Pick<SytuiClipboard, "write">;
@@ -544,7 +550,7 @@ export function DocPage({
   cells?: boolean;
 }): ReactElement {
   // Before the panel's first layout the window width stands in; the measured width replaces it once.
-  const measured = useContext(PanelWidth);
+  const measured = useScrollPanelWidth();
   const columns = useRenderContext().viewport.columns;
   const width = Math.min(112, measured ?? pageWidth(columns) + 8);
   const parts = doc.parts ?? [];

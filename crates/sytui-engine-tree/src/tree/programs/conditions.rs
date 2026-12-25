@@ -243,7 +243,8 @@ impl EngineState {
         dirty.extend(engine.set_dark(environment.dark.or(Some(true))).dirty);
         dirty.extend(engine.set_reduced_motion(environment.reduced_motion).dirty);
         dirty.extend(engine.set_hover_capable(environment.hover_capable).dirty);
-        dirty.extend(engine.set_high_contrast(environment.high_contrast).dirty);
+        dirty.extend(engine.set_forced_colors(environment.forced_colors).dirty);
+        dirty.extend(engine.set_contrast(environment.contrast).dirty);
         dirty.extend(engine.set_portrait(portrait).dirty);
         self.program_eval.environment_fed = Some((columns, environment));
 

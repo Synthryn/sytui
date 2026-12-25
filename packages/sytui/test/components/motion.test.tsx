@@ -1,0 +1,109 @@
+import { createElement as h } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ProgressBar } from "../../src/components/progress-bar/index.ts";
+import { Skeleton } from "../../src/components/skeleton/index.ts";
+import { Spinner } from "../../src/components/spinner/index.ts";
+import skeletonDoc from "../../../../showcase/src/docs/skeleton/skeleton.doc.tsx";
+import spinnerDoc from "../../../../showcase/src/docs/spinner/spinner.doc.tsx";
+import scrollPanelDoc from "../../../../showcase/src/docs/scroll-panel/scroll-panel.doc.tsx";
+import { checkDoc } from "./check-doc.ts";
+import { mount, unmountAll, type Mounted } from "./support.ts";
+
+const STILL = { styleEnvironment: { reducedMotion: true } } as const;
+
+/** Intervals only: the engine's own frames stay on the real clock. */
+const fakeIntervals = (): void => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+};
+
+/** Lets the layout report arrive, then runs `ms` of animation and lets it paint. */
+async function run(view: Mounted, ms: number): Promise<string> {
+  await view.user.type("");
+  await vi.advanceTimersByTimeAsync(ms);
+  await view.user.type("");
+  return view.frame();
+}
+
+const restore = async (): Promise<void> => {
+  await unmountAll();
+  vi.useRealTimers();
+};
+
+describe("Spinner", () => {
+  afterEach(restore);
+
+  it("shows ten looks, 80 ms each, and stops its timer when it leaves", async () => {
+    fakeIntervals();
+    const view = await mount(h(Spinner));
+    const looks = [await run(view, 0)];
+    for (let tick = 0; tick < 10; tick += 1) looks.push(await run(view, 80));
+    expect(new Set(looks.slice(0, 10)).size).toBe(10);
+    expect(looks[10]).toBe(looks[0]);
+    await view.unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("is still and starts no timer under reduced motion", async () => {
+    fakeIntervals();
+    const view = await mount(h(Spinner), STILL);
+    const first = await run(view, 0);
+    expect(await run(view, 400)).toBe(first);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe("indeterminate ProgressBar", () => {
+  afterEach(restore);
+
+  const bar = h(ProgressBar, { "aria-label": "Wait", isIndeterminate: true, barWidth: 8 });
+
+  it("moves its segment to both ends and back", async () => {
+    fakeIntervals();
+    const view = await mount(bar);
+    const starts = [(await run(view, 0)).indexOf("█")];
+    for (let tick = 0; tick < 12; tick += 1) starts.push((await run(view, 80)).indexOf("█"));
+    expect(starts).toEqual([3, 4, 5, 6, 5, 4, 3, 2, 1, 0, 1, 2, 3]);
+  });
+
+  it("is still and starts no timer under reduced motion", async () => {
+    fakeIntervals();
+    const view = await mount(bar, STILL);
+    const first = await run(view, 0);
+    expect(await run(view, 400)).toBe(first);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("starts no timer when the value is known", async () => {
+    fakeIntervals();
+    const view = await mount(h(ProgressBar, { "aria-label": "P", value: 50 }));
+    await run(view, 0);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe("Skeleton", () => {
+  afterEach(restore);
+
+  it("is hidden from assistive technology and writes nothing under reduced motion", async () => {
+    const view = await mount(h(Skeleton, { className: "w-[10ch]" }), { ...STILL, painted: true });
+    await view.user.type("");
+    const writes = view.writes();
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(view.writes()).toBe(writes);
+    expect(view.accessibility().nodes.filter((node) => node.role !== "application")).toEqual([]);
+  });
+});
+
+describe("docs", () => {
+  afterEach(restore);
+
+  it.each([
+    ["spinner", spinnerDoc],
+    ["skeleton", skeletonDoc],
+    ["scroll-panel", scrollPanelDoc],
+  ])("%s matches its module", async (dir, doc) => {
+    const file = new URL(`../../../../showcase/src/docs/${dir}/${dir}.doc.tsx`, import.meta.url)
+      .pathname;
+    await expect(checkDoc(doc, file)).resolves.toBeDefined();
+  });
+});

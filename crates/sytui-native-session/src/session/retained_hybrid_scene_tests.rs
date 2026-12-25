@@ -238,6 +238,7 @@ fn context(
         unicode_profile: None,
         capability_snapshot: None,
         reduced_motion: None,
+        contrast: None,
         modes: None,
         full_frame: Some(full_frame),
         recovery_of_transaction: recovery_of_transaction.map(|value| value.to_string()),

@@ -16,6 +16,11 @@ All notable changes to SyTUI are documented here. The format follows
   thing.
 - Reopening an unchanged overlay on a Kitty-graphics terminal places the images it already
   holds instead of uploading them again.
+- `ScrollPanel`: a scrolling column with a scrollbar thumb that can be dragged, and
+  `useScrollPanelWidth`.
+- `Spinner`: a one-cell activity glyph, still under reduced motion.
+- `Skeleton`: a pulsing placeholder for content that is still loading.
+- The bar of an indeterminate `ProgressBar` moves, and stays still under reduced motion.
 
 ### Changed
 
@@ -36,6 +41,12 @@ All notable changes to SyTUI are documented here. The format follows
 - A second `run()` on a terminal that already has an app throws.
 - On the alternate screen, stdout writes are now held and printed after the app leaves it. An app
   that writes its own escape codes needs `advanced.externalOutputMode: "passthrough"`.
+- `NO_COLOR` now removes colour only: borders stay Unicode unless ASCII is asked for, and an
+  explicit colour setting outranks it.
+- `contrast-more:` and `contrast-less:` follow a contrast preference and no longer match under
+  `NO_COLOR`; `forced-colors:` still does.
+- `SYTUI_REDUCED_MOTION`, `SYTUI_CONTRAST`, `SYTUI_COLOR_SCHEME` and the macOS or GNOME
+  accessibility settings are honoured.
 
 ### Fixed
 
@@ -63,6 +74,13 @@ All notable changes to SyTUI are documented here. The format follows
   states have their own looks.
 - White text no longer lands on white backgrounds in toggle buttons and diff views.
 - A label inside a field is lifted only on terminals that draw pixels.
+- The border colour of the showcase light, Solarized Light and Dracula themes reaches 3 to 1 on the
+  page and on a card.
+- `assessStyleContrast` also reads `#rgb`, `rgb()` and `oklch()` colours and mixes a translucent
+  text colour over the background; when it cannot compute a ratio, `readable` is now `null` instead
+  of `true`. New `assessThemeContrast(theme)` checks the colour pairs of a theme.
+- A missing or self-referencing `var()` in a `@theme` passed as `tailwind.theme` now leaves that
+  colour at its default.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 

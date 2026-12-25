@@ -1,5 +1,6 @@
 //! Three-valued evaluation of one condition against committed evidence.
 
+use crate::ContrastPreference;
 use std::collections::BTreeSet;
 
 use sytui_protocol::NodeId;
@@ -209,8 +210,13 @@ impl<'e> Walk<'e> {
             "hover" | "pointer-fine" => (Dep::HoverCapable, env.hover_capable),
             "pointer-none" => (Dep::HoverCapable, env.hover_capable.map(|capable| !capable)),
             "orientation-portrait" => (Dep::Orientation, env.portrait),
-            "forced-colors" | "prefers-contrast-more" => (Dep::HighContrast, env.high_contrast),
-            "prefers-contrast-less" => (Dep::HighContrast, env.high_contrast.map(|_| false)),
+            "forced-colors" => (Dep::ForcedColors, env.forced_colors),
+            "prefers-contrast-more" => {
+                (Dep::Contrast, env.contrast.map(|value| value == ContrastPreference::More))
+            }
+            "prefers-contrast-less" => {
+                (Dep::Contrast, env.contrast.map(|value| value == ContrastPreference::Less))
+            }
             _ => {
                 self.diagnose(ConditionDiagnosticCode::UnsupportedCondition, feature);
                 return Tri::Unknown;

@@ -21,9 +21,22 @@ pub struct ProgramEnvironment {
     pub reduced_motion: Option<bool>,
     /// Whether the host can hover (`hover: hover`).
     pub hover_capable: Option<bool>,
-    /// High-contrast preference and forced colors (`NO_COLOR`-style hosts that strip author
-    /// palettes); drives `prefers-contrast: more` and `forced-colors: active`.
-    pub high_contrast: Option<bool>,
+    /// Forced colors (`NO_COLOR`-style hosts that strip author palettes); drives
+    /// `forced-colors: active`.
+    pub forced_colors: Option<bool>,
+    /// The contrast preference; drives `prefers-contrast`.
+    pub contrast: Option<ContrastPreference>,
+}
+
+/// The `prefers-contrast` media feature.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ContrastPreference {
+    /// `prefers-contrast: more`.
+    More,
+    /// `prefers-contrast: less`.
+    Less,
+    /// `prefers-contrast: no-preference`.
+    NoPreference,
 }
 
 /// One structured style diagnostic, emitted once per `(program, code)`.

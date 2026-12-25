@@ -312,6 +312,8 @@ export interface StyleEnvironment {
   readonly colorDepth?: ColorDepth;
   readonly mouse?: boolean;
   readonly reducedMotion?: boolean;
+  /** Feeds `contrast-more:` and `contrast-less:`; absent is no preference. */
+  readonly contrast?: "more" | "less" | "no-preference";
   readonly noColor?: boolean;
   /** Draw every engine glyph (borders, corners, truncation marker) with ASCII only. */
   readonly ascii?: boolean;

@@ -20,6 +20,21 @@
       "default": "`pixel`",
       "effect": "`terminal` draws all text with the terminal's font, also over Kitty graphics, which sends far fewer bytes over a slow link."
     },
+    "SYTUI_COLOR_SCHEME": {
+      "values": "`dark`, `light`",
+      "default": "what the terminal reports",
+      "effect": "Picks the colour scheme. `run()` and app options rank above it."
+    },
+    "SYTUI_CONTRAST": {
+      "values": "`more`, `less`, `no-preference`",
+      "default": "the desktop setting, else no preference",
+      "effect": "Drives the `contrast-more:` and `contrast-less:` variants."
+    },
+    "SYTUI_REDUCED_MOTION": {
+      "values": "`1`, `0`, `true`, `false`",
+      "default": "the desktop setting, else off",
+      "effect": "Stops animations; drives the `motion-reduce:` variant."
+    },
     "SYTUI_LOCALE": {
       "values": "BCP 47 tag",
       "default": "derived from `LC_ALL`, `LC_MESSAGES`, `LANG`",

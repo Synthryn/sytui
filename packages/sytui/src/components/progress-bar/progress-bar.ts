@@ -13,7 +13,7 @@ export interface ProgressBarProps extends RenderProps<ProgressBarRenderProps> {
   minValue?: number;
   /** Default 100. */
   maxValue?: number;
-  /** A bar without a known value: no `aria-valuenow`, a fixed marker segment. */
+  /** A bar without a known value: no `aria-valuenow`, a segment that moves to and fro. */
   isIndeterminate?: boolean;
   /** Replaces the formatted value in the default layout; a string also becomes `aria-valuetext`. */
   valueLabel?: ReactNode;

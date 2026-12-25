@@ -1,6 +1,7 @@
 import type { NativeFacadeBridgeOptions } from "./native-facade-options.ts";
+import { lookupSystemPreferences } from "./env/preferences.ts";
 import type { SelectionInputDecision } from "./selection-paint.ts";
-import { environmentValue } from "./env/env.ts";
+import { environmentValue, processEnvironment } from "./env/env.ts";
 import { logEvent, logSuppressedFailure } from "./core/logging.ts";
 import { createNativeSession, isLoadedNativeSession } from "./host/native.ts";
 import { routeCapturedOutput } from "./host/captured-output.ts";
@@ -701,6 +702,8 @@ function setNativePointerAdmissionForCurrentRoute<State>(
   });
 }
 
+const STYLE_KEYS = ["colorDepth", "noColor", "colorScheme", "reducedMotion", "contrast"] as const;
+
 async function refreshStyleEnvironment<State>(
   session: NativeSessionHandle,
   assembled: NodeTerminalApp<State, PublicTypes.UIElement>,
@@ -721,11 +724,7 @@ async function refreshStyleEnvironment<State>(
   const before = assembled.app.styleEnvironment;
   updatePublicNativeStyleEnvironment(session, assembled, bridge, syncRoute);
   const after = assembled.app.styleEnvironment;
-  if (
-    before.colorDepth !== after.colorDepth ||
-    before.noColor !== after.noColor ||
-    before.colorScheme !== after.colorScheme
-  ) {
+  if (STYLE_KEYS.some((key) => before[key] !== after[key])) {
     await assembled.app.invalidate();
   }
   return true;
@@ -770,6 +769,8 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
       if (commit !== null && !firstFrameChecked) {
         firstFrameChecked = true;
         backendWatch.afterFirstFrame();
+        // Asked after the first frame, so it never delays the start.
+        void lookupSystemPreferences(processEnvironment()).then(() => refreshStyle());
       }
       if (commit !== null) backendRepaint.check();
       options.nativeVectorGraphicsEvidence.refresh();

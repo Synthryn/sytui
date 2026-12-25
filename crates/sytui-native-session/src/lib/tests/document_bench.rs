@@ -71,6 +71,7 @@ fn context(
         }),
         capability_snapshot: None,
         reduced_motion: None,
+        contrast: None,
         modes: Some(crate::NativeTerminalModes {
             alternate_screen: false,
             bracketed_paste: false,

@@ -334,7 +334,6 @@ describe("start page and search", () => {
     ["dropdown", "Menu"],
     ["accordion", "Disclosure"],
     ["notification", "Toast"],
-    ["spinner", "ProgressBar"],
   ])("finds %s under its name here", (query, name) => {
     expect(filterDocs(COMPONENT_DOCS, query).map((doc) => doc.name)).toContain(name);
   });
