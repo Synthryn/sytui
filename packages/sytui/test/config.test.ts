@@ -155,7 +155,14 @@ describe("config", () => {
         "kitty",
       );
     });
+    it("SYTUI_TEXT picks the text font below run() and above the file", () => {
+      const layer = configFromEnvironment({ SYTUI_TEXT: "terminal" });
+      expect(resolveConfig({ env: layer, file: { text: "pixel" } }).text).toBe("terminal");
+      expect(resolveConfig({ argument: { text: "pixel" }, env: layer }).text).toBe("pixel");
+      expect(configFromEnvironment({ SYTUI_TEXT: "" }).text).toBeUndefined();
+    });
     it("rejects malformed environment values", () => {
+      expect(() => configFromEnvironment({ SYTUI_TEXT: "serif" })).toThrow(/SYTUI_TEXT/u);
       expect(() => configFromEnvironment({ SYTUI_LOG: "loud" })).toThrow(/SYTUI_LOG: expected/u);
       expect(() => configFromEnvironment({ SYTUI_PROFILE: "fast" })).toThrow(/SYTUI_PROFILE/u);
       expect(() => configFromEnvironment({ SYTUI_RENDERER: "gpu" })).toThrow(/SYTUI_RENDERER/u);

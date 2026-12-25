@@ -513,7 +513,7 @@ impl NativeTerminal {
         source: KittyFrameBridge,
         candidate: KittyFrameBridge,
     ) -> BindingResult<()> {
-        // tmux forwards passthrough output one way: no reply can come back.
+        // Behind tmux every command asks for no reply, because tmux types one into the focused pane.
         if self.behind_tmux {
             return Ok(());
         }

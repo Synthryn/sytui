@@ -44,8 +44,9 @@ impl KittyFrameEnvelope {
     }
 
     /// Wrap every Kitty command and transfer chunk appended from now on in a
-    /// tmux DCS passthrough, so tmux forwards it to the outer terminal. Cell
-    /// bytes and raw [`Self::push_graphics`] bytes are left as given.
+    /// tmux DCS passthrough, so tmux forwards it to the outer terminal, and ask
+    /// for no reply: tmux types an answer into whichever pane has the focus.
+    /// Cell bytes and raw [`Self::push_graphics`] bytes are left as given.
     #[must_use]
     pub const fn with_tmux_passthrough(mut self, enabled: bool) -> Self {
         self.tmux_passthrough = enabled;
@@ -60,7 +61,7 @@ impl KittyFrameEnvelope {
         }
         for (index, chunk) in transfer.chunks().enumerate() {
             if self.tmux_passthrough {
-                self.bytes.extend_from_slice(&wrap_tmux_passthrough(chunk));
+                self.bytes.extend_from_slice(&wrap_tmux_passthrough(&without_reply(chunk)));
             } else {
                 self.bytes.extend_from_slice(chunk);
             }
@@ -83,7 +84,7 @@ impl KittyFrameEnvelope {
     pub fn push_command(&mut self, command: &KittyCommand) -> Result<(), KittyCommandError> {
         if self.tmux_passthrough {
             let encoded = command.encode()?;
-            self.bytes.extend_from_slice(&wrap_tmux_passthrough(&encoded));
+            self.bytes.extend_from_slice(&wrap_tmux_passthrough(&without_reply(&encoded)));
         } else {
             command.write_to(&mut self.bytes)?;
         }
@@ -351,6 +352,24 @@ fn keep_update_open(bytes: &mut [u8]) {
         }
         index = start + 1;
     }
+}
+
+/// `command`, one encoded Kitty command or transfer chunk, with `q=2` as its only quiet field.
+fn without_reply(command: &[u8]) -> Vec<u8> {
+    let Some(body) = command.strip_prefix(b"\x1b_G") else { return command.to_vec() };
+    let end = body.iter().position(|&byte| byte == b';' || byte == 0x1b).unwrap_or(body.len());
+    let (fields, rest) = body.split_at(end);
+    let mut output = Vec::with_capacity(command.len() + 4);
+    output.extend_from_slice(b"\x1b_G");
+    for field in fields.split(|&byte| byte == b',') {
+        if !field.is_empty() && !field.starts_with(b"q=") {
+            output.extend_from_slice(field);
+            output.push(b',');
+        }
+    }
+    output.extend_from_slice(b"q=2");
+    output.extend_from_slice(rest);
+    output
 }
 
 #[cfg(test)]

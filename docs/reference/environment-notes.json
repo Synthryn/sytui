@@ -15,6 +15,11 @@
       "default": "`auto`",
       "effect": "`cell` forces the cell renderer; `kitty` opts in to Kitty graphics behind tmux. The app configuration passes its own choice to its session."
     },
+    "SYTUI_TEXT": {
+      "values": "`pixel`, `terminal`",
+      "default": "`pixel`",
+      "effect": "`terminal` draws all text with the terminal's font, also over Kitty graphics, which sends far fewer bytes over a slow link."
+    },
     "SYTUI_LOCALE": {
       "values": "BCP 47 tag",
       "default": "derived from `LC_ALL`, `LC_MESSAGES`, `LANG`",

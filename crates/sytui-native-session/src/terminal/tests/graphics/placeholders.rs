@@ -180,7 +180,7 @@ fn placeholder_cells_skip_the_screen_cells_that_hold_text() {
         format!("{}{}{}", sytui_terminal::KITTY_PLACEHOLDER, mark(0), mark(column))
     };
     let expected = format!(
-        "\x1b7\x1b[38;5;1;58;5;1m\x1b[1;2H\x1b[49m{}\x1b[1;4H{}\x1b[39;49;59m\x1b8",
+        "\x1b7\x1b[38;5;1;58;2;0;0;1m\x1b[1;2H\x1b[49m{}\x1b[1;4H{}\x1b[39;49;59m\x1b8",
         cell(1),
         cell(3),
     );

@@ -593,8 +593,8 @@ export default defineConfig({
 ```
 
 Precedence per setting: the `run()` argument, then `SYTUI_LOG`
-(`<level>[,file=<path>]`), `SYTUI_PROFILE` (`1`, `0` or a budget in ms) and
-`SYTUI_RENDERER`, then the file, then defaults. `NO_COLOR`, `TERM` and
+(`<level>[,file=<path>]`), `SYTUI_PROFILE` (`1`, `0` or a budget in ms),
+`SYTUI_RENDERER` and `SYTUI_TEXT`, then the file, then defaults. `NO_COLOR`, `TERM` and
 `COLORTERM` are always respected: a configured `colorDepth` never overrides
 `NO_COLOR`. Invalid values fail with the key path, for example
 `config.profile.budgetMs: expected a positive number`; unknown keys are errors.
@@ -938,6 +938,7 @@ on diagnostics; keep them out of application code unless you are debugging a ter
 | -------------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `renderer`                 | `run()` option, `sytui.config.ts`                    | `"auto"` (default), `"kitty"` or `"cell"` forces a route.                                                                                                                        |
 | `SYTUI_RENDERER`           | environment                                          | The same choice as `renderer`, below the `run()` argument and above the config file.                                                                                             |
+| `SYTUI_TEXT`               | environment                                          | `pixel` or `terminal`: the same choice as `text`, below the `run()` argument and above the config file.                                                                          |
 | `SYTUI_GRAPHICS=kitty`     | environment                                          | Declares that the terminal behind tmux or Rex shows Kitty graphics; see [tmux](../getting-started.md#tmux) for `allow-passthrough on` and the `terminal-features` line it needs. |
 | `cellFallback`             | prop on `Image`, `Chart` and `Canvas`                | Text the cell route draws instead of pixels. Only an override: leave it out and the engine draws the cell form itself.                                                           |
 | `profile`, `SYTUI_PROFILE` | `sytui.config.ts`, environment                       | The per-frame profiler (`enabled`, `budgetMs`, `overlayKey`); it measures frames and does not change a route.                                                                    |
