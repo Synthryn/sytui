@@ -2,6 +2,7 @@ import { observeRejection } from "./runtime/promise-observation.ts";
 import { inspect } from "node:util";
 import { createElement, type ReactNode } from "react";
 import { resolveTheme } from "./core/style-theme.ts";
+import type { StyleTheme } from "./core/style-types.ts";
 import { NativeMutationTransactionAllocator } from "./host/native-motion-transaction.ts";
 import { UIActionRegistry, type SliceHandle } from "./jsx/index.ts";
 import {
@@ -47,6 +48,8 @@ import {
   type SpacingDensity,
   ThemeScopeHostContext,
 } from "./theme-provider/index.ts";
+import { appThemeVariables } from "./theme-provider/app-theme.ts";
+import { readWebStylesheet, type WebStylesheet } from "./theme-provider/web-stylesheet.ts";
 import {
   FrameProfiler,
   profileEvents,
@@ -78,6 +81,8 @@ export interface DirectAppAssemblyOptions {
   readonly strictHandlers?: boolean;
   /** `run`'s `density`: the root scope's `--density`. */
   readonly density?: SpacingDensity;
+  /** `run`'s `theme`: declared as `--color-*` tokens at the root scope. */
+  readonly theme?: StyleTheme;
 }
 
 /** The React root, its interaction graph and events, and the frame source that drives them. */
@@ -362,7 +367,8 @@ function createDeferredRenderer({
 
 function componentSchemeOn(
   root: DirectRoot,
-  { density, tailwind }: DirectAppAssemblyOptions,
+  { density, tailwind, theme }: DirectAppAssemblyOptions,
+  sheet: WebStylesheet | null,
 ): ReturnType<typeof createComponentScheme> {
   return createComponentScheme(
     tailwind?.theme ?? "",
@@ -372,6 +378,11 @@ function componentSchemeOn(
       remove: (scopeId) => root.removeThemeScope(scopeId),
     },
     density === undefined ? {} : { "--density": density },
+    (scheme) => ({
+      ...sheet?.light,
+      ...(scheme === "dark" ? sheet?.dark : {}),
+      ...(theme === undefined ? {} : appThemeVariables(theme, scheme)),
+    }),
   );
 }
 
@@ -379,7 +390,11 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
   const sessionGeneration = options.sessionGeneration ?? 1n;
   const transactionAllocator = new NativeMutationTransactionAllocator();
   const nodeAllocator = createNodeAllocator();
-  const compilers = createCompilerSlot(options.tailwind);
+  const { tailwind } = options;
+  const sheet = tailwind?.theme === undefined ? null : readWebStylesheet(tailwind.theme);
+  const compilers = createCompilerSlot(
+    sheet === null ? tailwind : { ...tailwind, theme: sheet.css },
+  );
 
   const onHandlerError =
     options.strictHandlers === true ? undefined : handlerErrorReporter(options.onError);
@@ -418,7 +433,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     },
   });
   env.attach(root);
-  const componentScheme = componentSchemeOn(root, options);
+  const componentScheme = componentSchemeOn(root, options, sheet);
   const themeHost = createThemeScopeHost(componentScheme);
   const requestFrame = (): void => queueMicrotask(signals.notify);
   hostLink.onFocusRequest(requestFrame);

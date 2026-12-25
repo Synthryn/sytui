@@ -181,6 +181,7 @@ function createReactRoot(
   } = options;
   const resolvedProfile = resolveProfile(profile, profileSetting());
   const assembly = createDirectAppAssembly({
+    ...(options.theme === undefined ? {} : { theme: options.theme }),
     ...(actions === undefined ? {} : { actions }),
     ...(app === undefined ? {} : { app: app.services }),
     ...(strictUtilities === undefined ? {} : { strictUtilities }),

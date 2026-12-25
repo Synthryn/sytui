@@ -53,6 +53,25 @@ describe("component tokens and the terminal's scheme", () => {
     expect(scopes.get(0)).toEqual(own);
   });
 
+  it("writes the app theme with the root's own variables and keeps both through a change", () => {
+    const own = { "--density": "floor" };
+    const app = { "--color-primary": "#ff0000" };
+    const scopes: Variables[] = [];
+    const scheme = createComponentScheme(
+      "",
+      { set: (_scope, _parent, variables) => scopes.push(variables), remove: () => undefined },
+      own,
+      () => app,
+    );
+    scheme.follow("light");
+    scheme.follow("dark");
+    expect(scopes).toEqual([
+      { ...app, ...own },
+      { ...LIGHT_COMPONENT_THEME, ...app, ...own },
+      { ...app, ...own },
+    ]);
+  });
+
   it("leaves every token the application declares alone", () => {
     const { scheme, scopes } = schemeOver(
       "@theme { --color-primary: red; /* --color-card: blue; */ }",

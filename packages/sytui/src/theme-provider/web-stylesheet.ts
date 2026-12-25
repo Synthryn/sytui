@@ -1,0 +1,151 @@
+import { Buffer } from "node:buffer";
+import type { AtRule, ChildNode, Declaration } from "postcss";
+
+import { COMPONENT_TOKENS } from "../components/shared/tokens.ts";
+import { logEvent } from "../core/logging.ts";
+import { parseCss } from "../runtime/css-parse.ts";
+import { isThemeVariableName, THEME_SCOPE_LIMITS, type ThemeVariables } from "./scope-host.ts";
+
+/** A web stylesheet split into what the compiler takes and what each color scheme declares. */
+export interface WebStylesheet {
+  /** `@theme`, `@utility`, variants and `@keyframes`, for the compiler. */
+  readonly css: string;
+  /** The `:root` block, and the color mappings it implies. */
+  readonly light: ThemeVariables;
+  /** What `.dark` changes. */
+  readonly dark: ThemeVariables;
+}
+
+const DEFAULTS: ReadonlySet<string> = new Set(COMPONENT_TOKENS.map((token) => `--color-${token}`));
+
+/** A bare `H S% L%` triplet, which only means something inside an `hsl()` the sheet writes itself. */
+const HSL_TRIPLET = /^[\d.]+(?:deg)?[ ,]+[\d.]+%[ ,]+[\d.]+%/u;
+
+/**
+ * Read a shadcn-style stylesheet: `:root` and `.dark` custom properties, and the `@theme` blocks
+ * that map them. Everything else is skipped and reported. `null` for a source with no `:root`
+ * or `.dark` rule, which the caller reads as before.
+ */
+export function readWebStylesheet(source: string): WebStylesheet | null {
+  const root = parseCss(source);
+  const isWeb = root.nodes.some(
+    (node) =>
+      node.type === "rule" &&
+      node.selectors.some((selector) => selector === ":root" || selector === ".dark"),
+  );
+  if (!isWeb) return null;
+
+  const light: Record<string, string> = {};
+  const dark: Record<string, string> = {};
+  const declared = new Set<string>();
+  const kept: string[] = [];
+
+  for (const node of root.nodes) {
+    if (node.type === "comment") continue;
+    if (node.type === "rule") {
+      const toLight = node.selectors.includes(":root");
+      const toDark = node.selectors.includes(".dark");
+      if (!toLight && !toDark) {
+        skipAll(node, node.selector);
+        continue;
+      }
+      for (const child of node.nodes) {
+        if (child.type === "comment") continue;
+        if (child.type !== "decl") {
+          skipAll(child, node.selector);
+          continue;
+        }
+        if (!usable(child)) {
+          skip(node.selector, child.toString());
+          continue;
+        }
+        if (toLight) light[child.prop] = child.value;
+        if (toDark) dark[child.prop] = child.value;
+      }
+    } else if (node.type === "atrule" && node.name === "theme") {
+      for (const child of node.nodes ?? []) {
+        if (child.type === "decl") declared.add(child.prop);
+      }
+      kept.push(node.toString());
+    } else if (node.type === "atrule" && keptAtRule(node)) {
+      kept.push(node.toString());
+    } else {
+      skipAll(node, "");
+    }
+  }
+
+  const mapped: string[] = [];
+  for (const token of COMPONENT_TOKENS) {
+    const value = light[`--${token}`];
+    const name = `--color-${token}`;
+    if (value === undefined || declared.has(name)) continue;
+    const own = new Set([name, `--${token}`]);
+    // A broken mapping would paint nothing; left unmapped, the token keeps its default.
+    if (HSL_TRIPLET.test(value) || !resolves(value, light, declared, own)) {
+      skip(":root", `--${token}: ${value}`);
+      continue;
+    }
+    mapped.push(`  ${name}: var(--${token});`);
+    light[name] = `var(--${token})`;
+    const darkValue = dark[`--${token}`];
+    if (darkValue !== undefined && !resolves(darkValue, { ...light, ...dark }, declared, own)) {
+      skip(".dark", `--${token}: ${darkValue}`);
+      delete dark[`--${token}`];
+    }
+  }
+  if (mapped.length > 0) kept.push(`@theme inline {\n${mapped.join("\n")}\n}`);
+  return { css: kept.join("\n"), light, dark };
+}
+
+const REFERENCE = /var\(\s*(--[^\s,()]+)\s*(,)?/gu;
+
+/** Whether every `var()` without a fallback leads to a declaration, without coming back around. */
+function resolves(
+  value: string,
+  variables: ThemeVariables,
+  declared: ReadonlySet<string>,
+  seen: ReadonlySet<string>,
+): boolean {
+  for (const [, name, fallback] of value.matchAll(REFERENCE)) {
+    if (fallback !== undefined || name === undefined) continue;
+    if (seen.has(name)) return false;
+    const next = variables[name];
+    if (next !== undefined) {
+      if (!resolves(next, variables, declared, new Set(seen).add(name))) return false;
+    } else if (!declared.has(name) && !DEFAULTS.has(name)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** The terminal's scheme already drives `dark:`, so a sheet's class-based `dark` variant is dropped. */
+function keptAtRule(node: AtRule): boolean {
+  if (["keyframes", "utility", "variant"].includes(node.name)) return true;
+  return node.name === "custom-variant" && !/^dark(?![\w-])/u.test(node.params);
+}
+
+function usable({ prop, value }: Declaration): boolean {
+  return (
+    isThemeVariableName(prop) &&
+    !value.includes("\0") &&
+    Buffer.byteLength(value) <= THEME_SCOPE_LIMITS.valueBytes
+  );
+}
+
+function skipAll(node: ChildNode, within: string): void {
+  if (node.type === "comment") return;
+  if (node.type === "decl" || node.nodes === undefined || node.nodes.length === 0) {
+    skip(within, node.toString());
+    return;
+  }
+  const header = node.type === "rule" ? node.selector : `@${node.name}`;
+  for (const child of node.nodes) skipAll(child, within === "" ? header : within);
+}
+
+function skip(within: string, declaration: string): void {
+  logEvent("warn", "sytui.theme.skipped", {
+    within,
+    declaration: declaration.slice(0, 200),
+  });
+}

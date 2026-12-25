@@ -462,11 +462,19 @@ with the 64 px cap and reported as a frame warning.
 
 ## Themes
 
-The component tokens are `background`, `foreground`, `primary`,
-`primary-foreground`, `muted`, `muted-foreground`, `accent`,
-`accent-foreground`, `border`, `ring`, `destructive`,
-`destructive-foreground`, `success` (added lines, positive marks) and `scrim` (the
-layer dimming the page behind a modal; its alpha is the dimming, default `#000000cc`). `accent` tints a selected row so its text and
+The component tokens are shadcn/ui's: `background`, `foreground`, `card`,
+`card-foreground`, `popover`, `popover-foreground`, `primary`,
+`primary-foreground`, `secondary`, `secondary-foreground`, `muted`,
+`muted-foreground`, `accent`, `accent-foreground`, `border`, `input`, `ring`,
+`destructive`, `destructive-foreground`, `chart-1` to `chart-5` and the
+`sidebar` family (`sidebar`, `sidebar-foreground`, `sidebar-primary`,
+`sidebar-primary-foreground`, `sidebar-accent`, `sidebar-accent-foreground`,
+`sidebar-border`, `sidebar-ring`). SyTUI adds `success` (added lines, positive
+marks) and `scrim` (the layer dimming the page behind a modal; its alpha is the
+dimming, default `#000000cc`). `--radius` and one set of motion defaults
+(`--default-transition-duration`, `--ease-enter`, `--ease-exit`, `--ease-move`
+and the `--motion-*` durations) come with them.
+`accent` tints a selected row so its text and
 checkbox stay readable. Every token has a dark default without any setup; your
 own `@theme` comes after the defaults and wins. `componentThemeCss` returns an
 `@theme` block with a dark default for each; pass it, extended with your own
@@ -483,6 +491,26 @@ const theme = `${componentThemeCss({ "--color-primary": "#56d6c9" })}
 await run(<span className="text-success">ready</span>, { tailwind: { theme } }).waitUntilExit();
 ```
 
+The app-wide `theme` option of `run` sets the matching component tokens at the
+root (`canvas` is `background`, `text` is `foreground`, and so on), and wins
+over the built-in values on light and dark terminals alike.
+
+### A web stylesheet
+
+`tailwind.theme` and a provider's `theme` also take a shadcn/ui `globals.css` as
+written. Custom properties in `:root` apply, those in `.dark` apply while the
+dark scheme is in force, and `@theme` mappings are kept. `@import` lines and
+ordinary rules are skipped, and every skipped declaration is logged as
+`sytui.theme.skipped`.
+
+```tsx
+import { readFileSync } from "node:fs";
+import { run } from "@synthryn/sytui";
+
+const theme = readFileSync("globals.css", "utf8");
+await run(<span className="bg-popover">menu</span>, { tailwind: { theme } }).waitUntilExit();
+```
+
 ### Light and dark terminals
 
 SyTUI asks the terminal for its background color at start and again when the terminal reports a
@@ -492,7 +520,7 @@ that does not answer counts as dark. Tokens declared in your `@theme` keep your 
 
 ### Scoped themes
 
-`ThemeProvider` accepts `theme` as a custom-property map or `@theme` CSS and an
+`ThemeProvider` accepts `theme` as a custom-property map, `@theme` CSS or a web stylesheet and an
 optional `mode="dark" | "light"`. It inherits tokens and mode from the nearest
 provider, and theme updates change native scopes without remounting children:
 

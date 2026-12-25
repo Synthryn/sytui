@@ -9,15 +9,19 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
+import { SytuiAppError } from "../errors.ts";
 import { parseCss } from "../runtime/css-parse.ts";
 
 import {
   normalizeThemeVariables,
   ROOT_THEME_SCOPE_ID,
+  THEME_SCOPE_LIMITS,
+  themeScopeLimitError,
   themeVariablesSignature,
   type ThemeScopeHost,
   type ThemeVariables,
 } from "./scope-host.ts";
+import { readWebStylesheet } from "./web-stylesheet.ts";
 
 export interface ThemeScopeContextValue {
   /** Native scope identity; stable for the lifetime of the provider instance. */
@@ -39,14 +43,17 @@ const ThemeScopeContext = createContext<ThemeScopeContextValue>(ROOT_CONTEXT);
 
 export const ThemeScopeHostContext = createContext<ThemeScopeHost | null>(null);
 
+/** How many providers enclose a node; the native store bounds it. */
+const ThemeScopeDepthContext = createContext(0);
+
 /** The nearest provider's scope identity and update path (root scope 0 outside any provider). */
 export function useThemeScope(): ThemeScopeContextValue {
   return useContext(ThemeScopeContext);
 }
 
 export interface ThemeProviderProps {
-  /** Scope-local `@theme` tokens, as a custom-property map or CSS. */
-  readonly theme: ThemeVariables | string;
+  /** Scope-local tokens: a custom-property map, `@theme` CSS, or a `:root`/`.dark` stylesheet. */
+  readonly theme?: ThemeVariables | string;
   /** Overrides the inherited color scheme for `dark:` utilities. */
   readonly mode?: "dark" | "light";
   /** Overrides the host from `ThemeScopeHostContext`; must stay the same for the provider's life. */
@@ -59,6 +66,7 @@ interface ScopeEffectProps {
   readonly scopeId: number;
   readonly parentScopeId: number;
   readonly variables: ThemeVariables;
+  readonly dark: ThemeVariables | undefined;
   readonly signature: string;
 }
 
@@ -68,12 +76,18 @@ function ScopeApply({
   scopeId,
   parentScopeId,
   variables,
+  dark,
   signature,
 }: ScopeEffectProps): null {
-  // `signature` stands for `variables`: equal contents never re-apply.
+  // `signature` stands for `variables` and `dark`: equal contents never re-apply.
   const apply = React.useEffectEvent(
     (target: ThemeScopeHost, scope: number, parent: number, _signature: string): void => {
-      target.applyScope({ scopeId: scope, parentScopeId: parent, variables });
+      target.applyScope({
+        scopeId: scope,
+        parentScopeId: parent,
+        variables,
+        ...(dark === undefined ? {} : { dark }),
+      });
     },
   );
   useLayoutEffect(
@@ -101,17 +115,34 @@ export function ThemeProvider({
 }: ThemeProviderProps): ReactElement {
   const parent = useContext(ThemeScopeContext);
   const contextHost = useContext(ThemeScopeHostContext);
+  const depth = useContext(ThemeScopeDepthContext) + 1;
   const host = hostProp ?? contextHost;
   if (host === null) throw new Error("ThemeProvider needs a host prop or a ThemeScopeHostContext");
+  if (depth > THEME_SCOPE_LIMITS.depth) throw themeScopeLimitError();
+  if (mode !== undefined && mode !== "dark" && mode !== "light") {
+    throw propError("mode", 'expected "dark" or "light"');
+  }
   const [scopeId] = useState(() => host.allocateScopeId());
   const [override, setOverride] = useState<ThemeVariables | null>(null);
   const tokens = useMemo(() => parseTheme(theme), [theme]);
   const merged = normalizeThemeVariables({
-    ...tokens,
+    ...tokens.variables,
     ...override,
     ...(mode === undefined ? {} : { "--sytui-color-scheme": mode }),
   });
-  const signature = themeVariablesSignature(merged);
+  // `setTheme` wins over the sheet's `.dark` block as it does over the rest of the `theme` prop.
+  const dark = useMemo(
+    () =>
+      tokens.dark === undefined
+        ? undefined
+        : Object.fromEntries(
+            Object.entries(tokens.dark).filter(([name]) => override?.[name] === undefined),
+          ),
+    [tokens, override],
+  );
+  const signature = `${themeVariablesSignature(merged)}${
+    dark === undefined ? "" : themeVariablesSignature(dark)
+  }`;
   const context = useMemo<ThemeScopeContextValue>(
     () => ({
       scopeId,
@@ -122,34 +153,75 @@ export function ThemeProvider({
   return createElement(
     ThemeScopeContext.Provider,
     { value: context },
-    createElement(ScopeApply, {
-      host,
-      scopeId,
-      parentScopeId: parent.scopeId,
-      variables: merged,
-      signature,
-    }),
-    createElement("theme-scope", { scopeId }, children),
-    createElement(ScopeRelease, { host, scopeId }),
+    createElement(
+      ThemeScopeDepthContext.Provider,
+      { value: depth },
+      createElement(ScopeApply, {
+        host,
+        scopeId,
+        parentScopeId: parent.scopeId,
+        variables: merged,
+        dark,
+        signature,
+      }),
+      createElement("theme-scope", { scopeId }, children),
+      createElement(ScopeRelease, { host, scopeId }),
+    ),
   );
 }
 
-function parseTheme(theme: ThemeVariables | string): ThemeVariables {
-  if (typeof theme !== "string") return normalizeThemeVariables(theme);
+interface ParsedTheme {
+  readonly variables: ThemeVariables;
+  readonly dark?: ThemeVariables;
+}
+
+function propError(prop: "theme" | "mode", expected: string): SytuiAppError {
+  return new SytuiAppError({
+    code: "SYTUI_APP_RENDER_FAILURE",
+    message: `invalid ThemeProvider \`${prop}\` prop: ${expected}`,
+    remedy: `pass a valid \`${prop}\` or leave it out`,
+  });
+}
+
+function parseTheme(theme: ThemeVariables | string | undefined): ParsedTheme {
+  if (theme === undefined) return { variables: {} };
+  if (typeof theme !== "string" && (typeof theme !== "object" || theme === null)) {
+    throw propError("theme", "expected a custom-property map or CSS text");
+  }
+  try {
+    return typeof theme === "string"
+      ? parseStylesheet(theme)
+      : { variables: normalizeThemeVariables(theme) };
+  } catch (cause: unknown) {
+    throw propError("theme", cause instanceof Error ? cause.message : String(cause));
+  }
+}
+
+function parseStylesheet(theme: string): ParsedTheme {
+  const sheet = readWebStylesheet(theme);
   const variables: Record<string, string> = {};
-  const root = parseCss(theme);
+  const root = parseCss(sheet?.css ?? theme);
   for (const node of root.nodes) {
     if (node.type === "comment") continue;
     if (node.type !== "atrule" || node.name !== "theme" || node.nodes === undefined) {
+      // A web stylesheet may keep `@keyframes` and custom variants, which a scope has no use for.
+      if (sheet !== null) continue;
       throw new TypeError("ThemeProvider CSS must contain @theme custom-property declarations");
     }
     for (const declaration of node.nodes) {
       if (declaration.type === "comment") continue;
       if (declaration.type !== "decl" || !declaration.prop.startsWith("--")) {
+        if (sheet !== null) continue;
         throw new TypeError("ThemeProvider @theme accepts only custom-property declarations");
       }
+      // A self-reference would be a cycle in a scope.
+      if (sheet !== null && declaration.value === `var(${declaration.prop})`) continue;
       variables[declaration.prop] = declaration.value;
     }
   }
-  return normalizeThemeVariables(variables);
+  if (sheet === null) return { variables: normalizeThemeVariables(variables) };
+  return {
+    variables: normalizeThemeVariables({ ...variables, ...sheet.light }),
+    dark: normalizeThemeVariables(sheet.dark),
+  };
 }
