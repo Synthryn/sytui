@@ -70,6 +70,13 @@ void test("CI runs the branch's tier, and never cancels a master run", () => {
     full,
     /^        run: bash scripts\/ci\/hermetic\.sh pnpm run "check:\$TIER" --shard "\$SHARD"$/mu,
   );
+  const sanitizers = job("sanitizers");
+  assert.match(sanitizers, runsOn("!= 'dev'"));
+  assert.match(sanitizers, /^    steps: \*tier-steps$/mu);
+  assert.match(
+    job("gate"),
+    /staging\) test "\$FULL" = success && test "\$SANITIZERS" = success ;;/u,
+  );
   const heavy = job("heavy");
   assert.match(heavy, runsOn("== 'master'"));
   assert.match(heavy, /^    steps: \*tier-steps$/mu);
@@ -102,9 +109,9 @@ function assertShardsCover(tier, entries) {
   );
 }
 
-// staging runs the `full` matrix; master runs it and the `heavy` matrix.
+// staging runs the `full` and `sanitizers` matrices; master also runs the `heavy` one.
 void test("the CI shards of each branch run every step of its tier exactly once", () => {
-  const all = [...matrix("full"), ...matrix("heavy")];
+  const all = [...matrix("full"), ...matrix("sanitizers"), ...matrix("heavy")];
   assertShardsCover("medium", matrix("full"));
   assertShardsCover("heavy", all);
   assert.deepEqual(
@@ -136,7 +143,7 @@ void test("a sanitizer shard changes only the cargo targets of the full run", ()
     assert.deepEqual(sanitizerStepArgv(shard), [
       ...full.slice(0, at),
       ...targets,
-      ...full.slice(at + 3),
+      ...full.slice(at + 1),
     ]);
   }
 });

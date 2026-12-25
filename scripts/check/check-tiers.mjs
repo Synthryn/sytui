@@ -23,8 +23,8 @@ const cargoTool = (name, version) => ({ tool: { name, version } });
 export const TIER_NAMES = Object.freeze(["light", "medium", "heavy"]);
 
 // The workspace as `cargo test` selects it, and the same corpus cut into shards.
-const ASAN_WORKSPACE = ["--workspace", "--exclude", "sytui-napi"];
-const sanitizerArgv = (targets) => [
+const ASAN_WORKSPACE = ["--workspace"];
+const sanitizerArgv = (targets, jobs = "1") => [
   "node",
   "scripts/build/cargo-dev.mjs",
   "+nightly-2026-09-21",
@@ -32,7 +32,7 @@ const sanitizerArgv = (targets) => [
   "--profile",
   "asan",
   "--jobs",
-  "1",
+  jobs,
   ...targets,
   "--all-features",
   "--locked",
@@ -132,6 +132,24 @@ const OWN_STEPS = {
         RUSTDOCFLAGS: "-Zsanitizer=address -Cllvm-args=-asan-instrumentation-with-call-threshold=0",
       },
     }),
+    step(
+      "rust-tsan",
+      sanitizerArgv(
+        ["sytui-native-session", "sytui-terminal", "sytui-frontend", "sytui-napi"].flatMap(
+          (name) => ["-p", name],
+        ),
+        "2",
+      ),
+      {
+        env: {
+          TSAN_OPTIONS: "halt_on_error=1",
+          RUSTFLAGS: "-Zsanitizer=thread",
+          RUSTDOCFLAGS: "-Zsanitizer=thread",
+        },
+      },
+    ),
+    step("rust-miri", ["bash", "scripts/check/miri.sh"]),
+    step("node-memcheck", ["bash", "scripts/check/memcheck-node.sh"]),
     step("docs-build", pnpm("docs:build")),
     step("audit-npm", pnpm("audit:npm")),
     step("audit-cargo", pnpm("audit:cargo"), cargoTool("cargo-audit", "0.23.0")),
@@ -175,9 +193,6 @@ export const SHARDS = Object.freeze({
   targets: { steps: ["cross-targets"] },
   unit: { needs: ["build"], steps: ["unit-slow", "unit-tests"] },
   pty: { steps: ["build", "pack", "counts", "pty", "unicode-contract"] },
-  artifact: { steps: ["native-artifact", "package-closure"] },
-  "runtime-node": runtimeShard("node"),
-  "runtime-bun": runtimeShard("bun"),
   "asan-integration-a-l": asanShard(...ASAN_WORKSPACE, "--test", "[a-l]*"),
   "asan-integration-m-z": asanShard(...ASAN_WORKSPACE, "--test", "[!a-l]*"),
   "asan-engine-units": asanShard(
@@ -200,6 +215,12 @@ export const SHARDS = Object.freeze({
     "--examples",
   ),
   "asan-doc-tests": asanShard(...ASAN_WORKSPACE, "--doc"),
+  tsan: { steps: ["rust-tsan"] },
+  miri: { steps: ["rust-miri"] },
+  memcheck: { needs: ["build"], steps: ["node-memcheck"] },
+  artifact: { steps: ["native-artifact", "package-closure"] },
+  "runtime-node": runtimeShard("node"),
+  "runtime-bun": runtimeShard("bun"),
   "docs-audit": { steps: ["docs-build", "audit-npm", "audit-cargo"] },
 });
 
