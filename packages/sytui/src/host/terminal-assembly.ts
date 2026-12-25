@@ -1,4 +1,4 @@
-import { releaseStderr } from "./held-output.ts";
+import { releaseHeldOutput } from "./held-output.ts";
 import { omitUndefined } from "../runtime/optional.ts";
 import { startTimer, type Timer } from "../runtime/timers.ts";
 import { CommandRegistry } from "../core/interaction-commands.ts";
@@ -533,7 +533,7 @@ function createStandardTerminalBoundary<State, Root>(
               if (error !== undefined) throw error;
               options.jobControlSuspended?.();
               // After the screen is given back and before the process stops.
-              releaseStderr();
+              releaseHeldOutput();
               options.jobControlStop?.();
             },
           }

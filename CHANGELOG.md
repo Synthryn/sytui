@@ -27,7 +27,8 @@ All notable changes to SyTUI are documented here. The format follows
   start-up replies no longer appear at the prompt.
 - With mouse capture off, the wheel scrolls on the alternate screen.
 - `console.log`, warnings and crash reports no longer paint over the page or vanish with it. After a
-  crash or a kill the terminal is restored when stderr goes to it.
+  crash or a kill the terminal is restored and what went to stderr is printed, when stderr goes to
+  the terminal; held `console.log` output is lost then.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 

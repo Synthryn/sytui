@@ -490,10 +490,8 @@ mod tests {
     #[test]
     fn a_worker_that_never_started_reports_why_instead_of_no_observation() {
         let error = BindingError::internal(WORKER_STARTUP_TIMEOUT_MESSAGE);
-        let session = crate::session::NativeSession::with_event_limit_and_startup_error(
-            2,
-            error.clone(),
-        );
+        let session =
+            crate::session::NativeSession::with_event_limit_and_startup_error(2, error.clone());
 
         assert_eq!(session.terminal_observation_handle().err(), Some(error));
     }

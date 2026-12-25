@@ -191,7 +191,10 @@ export class CapturedOutput {
     this.#patched = true;
     if (!processTerminal) return;
     processCapture.current = this;
-    if (this.#screen.screenMode === "split-footer") this.#releaseStderr = this.#captureStderr();
+    if (this.#screen.screenMode === "split-footer") {
+      this.#releaseStderr = this.#captureStderr();
+      this.#route = processCapture.route ?? null;
+    }
     this.#forgetExit = onHeldOutputExit(() => this.#printHeld(writeToStdout));
   }
 
@@ -346,25 +349,11 @@ export class CapturedOutput {
     this.#printHeld((bytes) => void this.#writeOutput(bytes));
   }
 
-  /**
-   * Send captured rows to `route` as they arrive, beginning with any not yet written. The returned
-   * function stops that and resolves once the rows already sent have settled.
-   */
-  routeRows(route: CaptureRoute): () => Promise<void> {
-    this.#route = route;
-    const waiting = this.#chunks.splice(0);
-    for (const chunk of waiting) {
-      this.#capturedBytes -= chunk.byteLength;
-      this.#sendRows(chunk);
-    }
-    this.#capturedWrites -= this.#bufferedWrites;
-    this.#bufferedWrites = 0;
-    this.#releaseDeferredCallbacks();
-    return () => {
-      if (this.#partialRow !== "") this.#sendRows(encode("\n"));
-      this.#route = "ended";
-      return this.#routed;
-    };
+  /** Hold what is written from now on; resolves once the rows already sent have settled. */
+  endRows(): Promise<void> {
+    if (this.#partialRow !== "") this.#sendRows(encode("\n"));
+    this.#route = "ended";
+    return this.#routed;
   }
 
   #sendRows(bytes: Uint8Array): void {
@@ -374,12 +363,15 @@ export class CapturedOutput {
     this.#partialRow = rows.pop() ?? "";
     if (rows.length === 0) return;
     const plain = rows.map(plainRow);
-    this.#routed = Promise.resolve()
-      .then(() => route(plain))
-      .catch(() => this.#held.add(encode(`${plain.join("\r\n")}\r\n`)));
+    // Sent before this returns: the process may exit right after the write.
+    this.#routed = new Promise<void>((resolve) => {
+      resolve(route(plain));
+    }).catch(() => this.#held.add(encode(`${plain.join("\r\n")}\r\n`)));
   }
 
   #printHeld(write: (bytes: Uint8Array) => void): void {
+    this.#held.add(encode(plainRow(this.#partialRow)));
+    this.#partialRow = "";
     const bytes = this.#held.take();
     if (bytes !== null) write(bytes);
   }
@@ -876,12 +868,20 @@ function asOutputError(cause: unknown, fallback: string): Error {
   return cause instanceof Error ? cause : new Error(fallback);
 }
 
-/** The capture holding the process's own stdout. */
-const processCapture: { current?: CapturedOutput } = {};
+/** The capture holding the process's own stdout, and where a split footer sends its rows. */
+const processCapture: { current?: CapturedOutput; route?: CaptureRoute } = {};
 
-/** Route the process's captured output as rows; `null` when nothing is captured. */
-export function routeCapturedOutput(route: CaptureRoute): (() => Promise<void>) | null {
-  return processCapture.current?.routeRows(route) ?? null;
+/**
+ * Route the process's captured output as rows once a split footer captures it, which is after the
+ * native session exists. The returned function stops that and resolves once the rows have settled.
+ */
+export function routeCapturedOutput(route: CaptureRoute): () => Promise<void> {
+  processCapture.route = route;
+  return async () => {
+    if (processCapture.route !== route) return;
+    delete processCapture.route;
+    await processCapture.current?.endRows();
+  };
 }
 
 function writeToStdout(bytes: Uint8Array): void {

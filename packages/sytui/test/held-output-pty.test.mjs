@@ -126,7 +126,7 @@ test("suspending gives stderr back, and resuming holds it again", { skip }, asyn
   const left = run.output.indexOf(LEAVE_ALT);
   const entered = run.output.indexOf(ENTER_ALT, left);
   assert.ok(left !== -1 && entered > left, "the screen was not left and entered again");
-  for (const text of ["held-stderr", "while-suspended"]) {
+  for (const text of ["held-log", "held-stderr", "while-suspended"]) {
     const at = run.output.indexOf(text);
     assert.ok(at > left && at < entered, `${text} is not on the shell's screen`);
   }
@@ -134,14 +134,52 @@ test("suspending gives stderr back, and resuming holds it again", { skip }, asyn
   assert.ok(after > run.output.lastIndexOf(LEAVE_ALT), "held-after-resume was painted on the page");
 });
 
-test("a split footer takes stdout and stderr above itself while it runs", { skip }, async (t) => {
-  const run = await start(t, "split");
-  for (const text of ["held-log", "held-error", "held-stderr"]) await seen(t, run, text);
-  assert.ok(!run.exited, "the rows arrived only at exit");
-  const rows = ["held-log", "held-error", "held-stderr"].map((text) => run.output.indexOf(text));
+async function heldPid(t, run) {
+  await until(
+    t.signal,
+    () => /held-pid-\d+\./.test(run.output),
+    () => `no pid: ${JSON.stringify(run.output.slice(-600))}`,
+  );
+  return Number(/held-pid-(\d+)\./.exec(run.output)[1]);
+}
+
+const ROWS = ["held-log", "held-error", "held-stderr"];
+
+function assertInOrder(run, texts) {
+  const rows = texts.map((text) => run.output.indexOf(text));
   assert.deepEqual(
     rows,
     rows.toSorted((a, b) => a - b),
     "the rows are out of order",
   );
+}
+
+test("a split footer takes stdout and stderr above itself while it runs", { skip }, async (t) => {
+  const run = await start(t, "split");
+  // The app runs until it is told to end, so rows printed only at its exit never arrive.
+  const pid = await heldPid(t, run);
+  for (const text of ROWS) await seen(t, run, text);
+  assertInOrder(run, ROWS);
+  process.kill(pid, "SIGUSR2");
+  await until(
+    t.signal,
+    () => run.exited,
+    () => "no exit",
+  );
+  assert.equal(run.output.split("held-log").length, 2, "a row was printed again at exit");
+});
+
+test("rows written just before process.exit() reach a split footer", { skip }, async (t) => {
+  const run = await start(t, "split-exit");
+  for (const text of [...ROWS, "held-unfinished"]) await seen(t, run, text);
+  assertInOrder(run, [...ROWS, "held-unfinished"]);
+});
+
+// A child that outlives the app keeps its stderr open.
+test("a crash gives the terminal back while a child still runs", { skip }, async (t) => {
+  const run = await start(t, "survivor");
+  await assertPrintedAfterTheScreen(t, run, ["held-error", "held-stderr", "held-pid-"]);
+  const pid = await heldPid(t, run);
+  assert.ok(process.kill(pid, 0), "the child ended first, so this proves nothing");
+  process.kill(pid, "SIGKILL");
 });

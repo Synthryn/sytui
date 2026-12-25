@@ -45,16 +45,15 @@ export class HeldBytes {
 
 const releases = new Set<() => void>();
 
-/** Run `release` if the process exits while the terminal is still held; returns its removal. */
+/** Run `release` when the terminal is given back before the app closes; returns its removal. */
 export function onHeldOutputExit(release: () => void): () => void {
   releases.add(release);
   return () => void releases.delete(release);
 }
 
-/** Print everything held, for a process that exits without closing its app. */
+/** Print everything held, for an app that is suspended or a process that exits without closing it. */
 export function releaseHeldOutput(): void {
   for (const release of releases) release();
-  releases.clear();
   releaseStderr();
 }
 
