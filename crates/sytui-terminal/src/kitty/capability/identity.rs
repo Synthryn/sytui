@@ -1,0 +1,256 @@
+// What the terminal says about itself at start-up. The answers only choose which proof runs; a
+// proof still decides the route.
+
+/// Longest answer kept.
+const MAX_ANSWER_BYTES: usize = 128;
+
+/// What the Kitty feature questions established.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum KittyFeatureAnswer {
+    /// Silence, or an answer that says nothing about the features.
+    #[default]
+    Unknown,
+    /// Both answers echoed the features.
+    Supported,
+    /// The terminal said it does not support one of them.
+    Unsupported,
+}
+
+#[derive(Debug, Default)]
+struct FeatureQuestion {
+    image: Option<KittyQueryId>,
+    answer: KittyFeatureAnswer,
+}
+
+/// The identity questions of one session and their answers.
+#[derive(Debug, Default)]
+pub struct TerminalIdentity {
+    version: Option<String>,
+    device_attributes: Option<String>,
+    secondary_attributes: Option<String>,
+    graphics_attributes: Option<String>,
+    keyboard_protocol: bool,
+    // Unicode placeholders, then placement relative to a parent below text.
+    features: [FeatureQuestion; 2],
+}
+
+const FEATURE_KEYS: [&str; 2] = ["e=T,U=1", "e=p,z=-1"];
+
+impl TerminalIdentity {
+    /// The version, secondary-attributes and keyboard questions, plus the Sixel size and graphics
+    /// feature questions when `graphics`.
+    ///
+    /// The caller appends the device-attributes query or another one that ends with it.
+    pub fn query(&mut self, graphics: bool) -> Vec<u8> {
+        let mut query = b"\x1b[>q\x1b[>c\x1b[?u".to_vec();
+        if !graphics {
+            return query;
+        }
+        query.extend_from_slice(b"\x1b[?2;1;0S");
+        for (question, keys) in self.features.iter_mut().zip(FEATURE_KEYS) {
+            if question.image.is_none() {
+                question.image = allocate_process_kitty_query_id()
+                    .ok()
+                    .filter(|image| retain_active_kitty_probe_id(*image));
+            }
+            if let Some(image) = question.image {
+                query.extend_from_slice(
+                    format!("\x1b_Ga=q,i={},{keys}\x1b\\", image.get()).as_bytes(),
+                );
+            }
+        }
+        query
+    }
+
+    /// Take in one reply; returns whether it answered one of these questions.
+    pub fn observe(&mut self, record: &TerminalInputEvent) -> bool {
+        let InputEvent::Reply { kind, command, payload } = &record.event else { return false };
+        match kind {
+            InputReplyKind::Dcs => {
+                let Some(name) = command.strip_prefix(">|") else { return false };
+                // A version may itself hold a `;`, which the parser split off.
+                let mut version = name.to_owned();
+                if !payload.is_empty() {
+                    version.push(';');
+                    version.push_str(payload);
+                }
+                self.version = answer(&version);
+                true
+            }
+            InputReplyKind::Csi if command == "u" => {
+                self.keyboard_protocol = true;
+                true
+            }
+            InputReplyKind::Csi if command == "S" => {
+                self.graphics_attributes = answer(payload);
+                true
+            }
+            InputReplyKind::Csi if command == "c" => {
+                if let Some(secondary) = payload.strip_prefix('>') {
+                    self.secondary_attributes = answer(secondary);
+                    return true;
+                }
+                // Seen by every query that ends with it, so the answer is not this type's to claim.
+                self.device_attributes = answer(payload);
+                false
+            }
+            InputReplyKind::Apc => self.observe_feature(command, payload),
+            _ => false,
+        }
+    }
+
+    fn observe_feature(&mut self, command: &str, payload: &str) -> bool {
+        let Some(keys) = command.strip_prefix("Gi=") else { return false };
+        let (image, echoed) = keys.split_once(',').unwrap_or((keys, ""));
+        let Ok(image) = image.parse::<u32>() else { return false };
+        let Some(question) = self
+            .features
+            .iter_mut()
+            .find(|question| question.image.is_some_and(|id| id.get() == image))
+        else {
+            return false;
+        };
+        question.answer = if echoed.split(',').any(|key| key.starts_with("e=")) {
+            KittyFeatureAnswer::Supported
+        } else if payload.starts_with("ENOTSUP") {
+            KittyFeatureAnswer::Unsupported
+        } else {
+            KittyFeatureAnswer::Unknown
+        };
+        true
+    }
+
+    /// The version the terminal gave, such as `kitty(0.51.1)`.
+    #[must_use]
+    pub fn version(&self) -> Option<&str> {
+        self.version.as_deref()
+    }
+
+    /// The parameters of the device-attributes reply.
+    #[must_use]
+    pub fn device_attributes(&self) -> Option<&str> {
+        self.device_attributes.as_deref()
+    }
+
+    /// The parameters of the secondary device-attributes reply.
+    #[must_use]
+    pub fn secondary_attributes(&self) -> Option<&str> {
+        self.secondary_attributes.as_deref()
+    }
+
+    /// The Sixel geometry reply (XTSMGRAPHICS), as `item;status;width;height`.
+    #[must_use]
+    pub fn graphics_attributes(&self) -> Option<&str> {
+        self.graphics_attributes.as_deref()
+    }
+
+    /// Whether the terminal answered the keyboard-protocol question.
+    #[must_use]
+    pub const fn keyboard_protocol(&self) -> bool {
+        self.keyboard_protocol
+    }
+
+    /// What the two feature questions established together.
+    #[must_use]
+    pub fn kitty_features(&self) -> KittyFeatureAnswer {
+        let answers = self.features.each_ref().map(|question| question.answer);
+        if answers.contains(&KittyFeatureAnswer::Unsupported) {
+            KittyFeatureAnswer::Unsupported
+        } else if answers == [KittyFeatureAnswer::Supported; 2] {
+            KittyFeatureAnswer::Supported
+        } else {
+            KittyFeatureAnswer::Unknown
+        }
+    }
+
+    /// Whether this terminal shows no text beside pictures (xterm.js, as in VS Code).
+    #[must_use]
+    pub fn draws_no_text_beside_pictures(&self) -> bool {
+        self.version().is_some_and(|version| version.starts_with("xterm.js("))
+    }
+
+    /// Whether this is Rex, which keeps cells unless the user asks for pixels.
+    #[must_use]
+    pub fn is_rex(&self) -> bool {
+        self.version().is_some_and(|version| version.starts_with("rex"))
+    }
+}
+
+impl Drop for TerminalIdentity {
+    fn drop(&mut self) {
+        for image in self.features.iter().filter_map(|question| question.image) {
+            release_active_kitty_probe_id(image);
+        }
+    }
+}
+
+/// A reply as the host may show it: no control characters, bounded, never empty.
+fn answer(reply: &str) -> Option<String> {
+    let mut kept = reply.replace(char::is_control, "");
+    kept.truncate(kept.floor_char_boundary(MAX_ANSWER_BYTES));
+    (!kept.is_empty()).then_some(kept)
+}
+
+#[cfg(test)]
+mod identity_tests {
+    use super::*;
+    use crate::InputParser;
+
+    fn replies(bytes: &[u8]) -> Vec<TerminalInputEvent> {
+        InputParser::new().feed(bytes, 1).events
+    }
+
+    fn feature_ids(query: &[u8]) -> Vec<u32> {
+        String::from_utf8_lossy(query)
+            .split("a=q,i=")
+            .skip(1)
+            .filter_map(|part| part.split(',').next()?.parse().ok())
+            .collect()
+    }
+
+    fn observe(identity: &mut TerminalIdentity, bytes: &[u8]) {
+        for record in replies(bytes) {
+            identity.observe(&record);
+        }
+    }
+
+    #[test]
+    fn version_and_keyboard_replies_name_the_terminal() {
+        let mut identity = TerminalIdentity::default();
+        observe(&mut identity, b"\x1bP>|xterm.js(5.6.0-beta)\x1b\\\x1b[?0u");
+        assert_eq!(identity.version(), Some("xterm.js(5.6.0-beta)"));
+        assert!(identity.keyboard_protocol());
+        assert!(identity.draws_no_text_beside_pictures());
+        assert!(!identity.is_rex());
+    }
+
+    #[test]
+    fn attribute_replies_are_told_apart() {
+        let mut identity = TerminalIdentity::default();
+        observe(&mut identity, b"\x1b[>1;115;0c\x1b[?2;0;1000;1000S\x1b[?62;1;4c");
+        assert_eq!(identity.secondary_attributes(), Some("1;115;0"));
+        assert_eq!(identity.graphics_attributes(), Some("2;0;1000;1000"));
+        assert_eq!(identity.device_attributes(), Some("62;1;4"));
+        assert!(!identity.keyboard_protocol());
+    }
+
+    #[test]
+    fn feature_answers_need_the_echoed_key_from_both_questions() {
+        for (first, second, expected) in [
+            ("e=T,C=1,U=1;OK", "e=p,z=-1;OK", KittyFeatureAnswer::Supported),
+            ("e=T,U=1;OK", ";EINVAL:x", KittyFeatureAnswer::Unknown),
+            (";ENOTSUP", "e=p,z=-1;OK", KittyFeatureAnswer::Unsupported),
+        ] {
+            let mut identity = TerminalIdentity::default();
+            let ids = feature_ids(&identity.query(true));
+            for (id, answer) in ids.iter().zip([first, second]) {
+                let separator = if answer.starts_with(';') { "" } else { "," };
+                observe(
+                    &mut identity,
+                    format!("\x1b_Gi={id}{separator}{answer}\x1b\\").as_bytes(),
+                );
+            }
+            assert_eq!(identity.kitty_features(), expected, "{first} / {second}");
+        }
+    }
+}

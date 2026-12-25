@@ -10,6 +10,20 @@ type NativeArtifactFailure = (message: string, artifactPath: string) => Error;
 const MAX_NATIVE_FIELD_BYTES = 128;
 const NATIVE_FIELD_ENCODER = new TextEncoder();
 
+const REPLY_KEYS = [
+  "terminalVersion",
+  "deviceAttributes",
+  "secondaryAttributes",
+  "graphicsAttributes",
+] as const;
+
+type Replies = [string | null, string | null, string | null, string | null];
+
+/** One entry per `REPLY_KEYS`: a bounded answer, or `null` when the terminal gave none. */
+function areReplies(values: readonly unknown[]): values is Replies {
+  return values.every((value) => value === null || isNativeField(value));
+}
+
 export function nativeTerminalObservation(
   value: unknown,
   artifactPath: string,
@@ -38,6 +52,8 @@ export function nativeTerminalObservation(
     "hostRouteGeneration",
     "hostRouteEpoch",
     "graphicsLossReason",
+    "keyboardProtocol",
+    ...REPLY_KEYS,
   ];
   const keys = [...requiredKeys, ...nullableKeys.filter((key) => Object.hasOwn(value, key))];
   if (!hasExactOwnDataProperties(value, keys)) {
@@ -49,6 +65,8 @@ export function nativeTerminalObservation(
   const { resizeGeneration, graphicsReuploadGeneration } = value;
   const colorDepth = value.colorDepth ?? null;
   const graphicsLossReason = value.graphicsLossReason ?? null;
+  const keyboardProtocol = value.keyboardProtocol ?? false;
+  const replies = REPLY_KEYS.map((key) => value[key] ?? null);
   const hostRouteStamp = normalizeHostRouteStamp([hostRoute, hostRouteGeneration, hostRouteEpoch]);
   if (
     typeof route !== "string" ||
@@ -69,6 +87,8 @@ export function nativeTerminalObservation(
     !isCanonicalUint64(resizeGeneration) ||
     !isCanonicalUint64(graphicsReuploadGeneration) ||
     (graphicsLossReason !== null && !isNativeField(graphicsLossReason)) ||
+    typeof keyboardProtocol !== "boolean" ||
+    !areReplies(replies) ||
     (renderBackend !== "kitty" && renderBackend !== "cell")
   ) {
     throw invalidArtifact(
@@ -76,6 +96,7 @@ export function nativeTerminalObservation(
       artifactPath,
     );
   }
+  const [terminalVersion, deviceAttributes, secondaryAttributes, graphicsAttributes] = replies;
   return Object.freeze({
     route,
     columns,
@@ -93,6 +114,11 @@ export function nativeTerminalObservation(
     graphicsReuploadGeneration,
     graphicsLossReason,
     renderBackend,
+    terminalVersion,
+    keyboardProtocol,
+    deviceAttributes,
+    secondaryAttributes,
+    graphicsAttributes,
   });
 }
 

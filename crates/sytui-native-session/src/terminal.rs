@@ -81,6 +81,8 @@ pub(super) enum NativeGraphicsRoute {
     /// tmux with the Kitty opt-in (`SYTUI_GRAPHICS=kitty` or `SYTUI_RENDERER=kitty`):
     /// placeholder placements through DCS passthrough on declared, never probed, evidence.
     TmuxKitty,
+    /// The terminal's own version answer rules pictures out.
+    TerminalLimit,
     Unknown,
 }
 
@@ -176,6 +178,7 @@ impl NativeGraphicsRoute {
             Self::Multiplexer => "multiplexer",
             Self::Mosh => "mosh",
             Self::CellOverride => "cell-override",
+            Self::TerminalLimit => "terminal-limit",
             Self::TmuxKitty => "tmux-kitty",
             Self::Unknown => "unknown",
         }
@@ -185,7 +188,7 @@ impl NativeGraphicsRoute {
         match self {
             Self::Direct => TransferRoute::Local,
             Self::Ssh => TransferRoute::Ssh,
-            Self::Mosh | Self::CellOverride => TransferRoute::Unsupported,
+            Self::Mosh | Self::CellOverride | Self::TerminalLimit => TransferRoute::Unsupported,
             Self::Multiplexer | Self::TmuxKitty => TransferRoute::Multiplexer,
             Self::Unknown => TransferRoute::Unknown,
         }
@@ -209,7 +212,7 @@ impl NativeGraphicsRoute {
         let route = self.transfer_route();
         let evidence = match self {
             Self::Unknown => CapabilityEvidenceRecord::unknown(session_generation),
-            Self::Mosh | Self::Multiplexer => CapabilityEvidenceRecord::new(
+            Self::Mosh | Self::Multiplexer | Self::TerminalLimit => CapabilityEvidenceRecord::new(
                 CapabilityEvidence::Unsupported,
                 CapabilityEvidenceSource::RouteObservation,
                 CapabilityConfidence::Confirmed,
@@ -319,6 +322,11 @@ pub(super) struct NativeTerminal {
     da1_requests_before_resize: usize,
     /// Suspending discarded the answers to open probes, so resuming asks again.
     ask_again_on_resume: bool,
+    /// What the terminal said about itself, asked once at start-up.
+    identity: sytui_terminal::TerminalIdentity,
+    identity_asked: bool,
+    /// The user declared that pictures show behind tmux or Rex.
+    kitty_opt_in: bool,
     kitty_probe: Option<KittyGraphicsProbe>,
     kitty_static_probe: Option<sytui_terminal::KittyStaticProbe>,
     /// Quiet static proofs already started over in this resize generation.

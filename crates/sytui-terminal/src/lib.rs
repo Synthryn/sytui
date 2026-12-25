@@ -186,12 +186,12 @@ pub use kitty_probe::{
     DEFAULT_KITTY_PROBE_DEADLINE_MS, KITTY_DEVICE_ATTRIBUTES_QUERY, KITTY_GRAPHICS_QUERY,
     KITTY_GRAPHICS_QUERY_ID, KITTY_GRAPHICS_QUERY_PAYLOAD, KITTY_PROBE_QUERY,
     KITTY_RGBA_GRAPHICS_QUERY, KITTY_RGBA_GRAPHICS_QUERY_ID, KITTY_RGBA_GRAPHICS_QUERY_PAYLOAD,
-    KITTY_RGBA_PROBE_QUERY, KittyDeviceAttributes, KittyGraphicsProbe, KittyProbeCapabilities,
-    KittyProbeError, KittyProbeReply, KittyProbeRequest, KittyProbeStart, KittyProbeStatus,
-    KittyQueryId, KittyQueryIdAllocator, KittyStaticProbe, KittyStaticProbeRequest,
-    MAX_KITTY_DA_FIELDS, MAX_KITTY_QUERY_BYTES, MAX_KITTY_REPLY_BYTES, is_device_attributes,
-    kitty_static_probe_deadline_ms, parse_device_attributes, parse_kitty_reply,
-    parse_kitty_reply_payload,
+    KITTY_RGBA_PROBE_QUERY, KittyDeviceAttributes, KittyFeatureAnswer, KittyGraphicsProbe,
+    KittyProbeCapabilities, KittyProbeError, KittyProbeReply, KittyProbeRequest, KittyProbeStart,
+    KittyProbeStatus, KittyQueryId, KittyQueryIdAllocator, KittyStaticProbe,
+    KittyStaticProbeRequest, MAX_KITTY_DA_FIELDS, MAX_KITTY_QUERY_BYTES, MAX_KITTY_REPLY_BYTES,
+    TerminalIdentity, is_device_attributes, kitty_static_probe_deadline_ms,
+    parse_device_attributes, parse_kitty_reply, parse_kitty_reply_payload,
 };
 pub use kitty_profile::{KittyStaticFeature, KittyStaticProfile};
 pub use kitty_stacking::{

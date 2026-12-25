@@ -438,3 +438,35 @@ fn size_reports_after_a_resize_count_when_the_device_attributes_end_with_an_empt
     let geometry = terminal.geometry_probe.as_ref().expect("geometry probe");
     assert!(geometry.window_pixels().is_some(), "the size report was taken for an earlier one");
 }
+
+/// Feed what a terminal writes back, as records of the current session.
+fn answer_with(terminal: &mut NativeTerminal, bytes: &[u8]) {
+    let generation = terminal.probe_generation();
+    for mut record in sytui_terminal::InputParser::new().feed(bytes, 1).events {
+        record.session_generation = generation.session();
+        generation.route().clone_into(&mut record.route_generation);
+        terminal.observe_probe_record(&record).expect("reply");
+    }
+}
+
+#[test]
+fn a_terminal_that_hides_text_beside_pictures_stays_on_cells() {
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    answer_with(&mut terminal, b"\x1bP>|xterm.js(5.6.0-beta)\x1b\\");
+    assert_eq!(terminal.graphics_route, NativeGraphicsRoute::TerminalLimit);
+    assert!(!terminal.graphics_probe_in_flight());
+    assert!(!terminal.renders_kitty_graphics());
+}
+
+#[test]
+fn rex_stays_on_cells_until_pixels_are_asked_for() {
+    for (opt_in, route) in
+        [(false, NativeGraphicsRoute::TerminalLimit), (true, NativeGraphicsRoute::Direct)]
+    {
+        let mut terminal = NativeTerminal::new_probing_for_test();
+        terminal.kitty_opt_in = opt_in;
+        answer_with(&mut terminal, b"\x1bP>|rex 0.9.0\x1b\\");
+        assert_eq!(terminal.graphics_route, route);
+        assert_eq!(terminal.graphics_probe_in_flight(), opt_in);
+    }
+}

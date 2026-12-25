@@ -78,6 +78,8 @@ impl NativeTerminal {
                 )?;
                 terminal.behind_tmux = super::process_behind_tmux();
                 terminal.terminal_text = terminal_text;
+                terminal.kitty_opt_in =
+                    renderer == Renderer::Kitty || crate::config::graphics_kitty_opt_in();
                 terminal.graphics = std::mem::take(&mut terminal.graphics)
                     .with_image_color_space(super::process_image_color_space())
                     // Behind tmux images already show through virtual placements.
@@ -228,6 +230,9 @@ impl NativeTerminal {
             unanswered_da1_probes: VecDeque::new(),
             da1_requests_before_resize: 0,
             ask_again_on_resume: false,
+            identity: sytui_terminal::TerminalIdentity::default(),
+            identity_asked: false,
+            kitty_opt_in: false,
             kitty_probe: None,
             kitty_static_probe: None,
             static_probe_retries: 0,
@@ -266,6 +271,8 @@ impl NativeTerminal {
         terminal.vt_controls_allowed = true;
         terminal.graphics_route = NativeGraphicsRoute::Direct;
         terminal.start_real_graphics_probes().expect("startup probes");
+        // As if the identity question's device-attributes reply had already arrived.
+        terminal.unanswered_da1_probes.pop_front();
         terminal
     }
 
@@ -327,6 +334,11 @@ impl NativeTerminal {
             input_is_terminal,
             output_is_terminal,
             headless: self.is_headless(),
+            terminal_version: self.identity.version().map(String::from),
+            keyboard_protocol: self.identity.keyboard_protocol(),
+            device_attributes: self.identity.device_attributes().map(String::from),
+            secondary_attributes: self.identity.secondary_attributes().map(String::from),
+            graphics_attributes: self.identity.graphics_attributes().map(String::from),
             host_route: self.host_route_witness.as_ref().map(|witness| witness.route.clone()),
             host_route_generation: self
                 .host_route_witness

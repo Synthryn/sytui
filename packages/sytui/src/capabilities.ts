@@ -10,6 +10,7 @@ import type {
   SytuiCapabilitySource,
   SytuiCapabilityState,
   SytuiPointerCapability,
+  SytuiTerminalReplies,
 } from "./react/index.ts";
 import { isNonEmptyString } from "./runtime/guards.ts";
 export type {
@@ -46,6 +47,7 @@ export type {
   SytuiPasteReceipt,
   SytuiReceivedFile,
   SytuiTerminalName,
+  SytuiTerminalReplies,
   SytuiTerminalTitle,
   SytuiTerminalTitleReceipt,
 } from "./react/index.ts";
@@ -97,13 +99,35 @@ type HostRouteWitness = Readonly<{
 }>;
 type NativeGraphicsEvidenceSession = Pick<
   NativeSessionHandle,
-  "bindHostRouteWitness" | "nativeVectorGraphicsEvidence"
+  "bindHostRouteWitness" | "nativeVectorGraphicsEvidence" | "terminalObservation"
 >;
 /** Image support comes only from the native output owner's current proof for the ledger's route. */
+const replyReaders = new WeakMap<object, () => SytuiTerminalReplies | null>();
+
+/** The terminal's answers to the start-up questions of the app that owns `capabilities`. */
+export function terminalReplies(capabilities: object): SytuiTerminalReplies | null {
+  return replyReaders.get(capabilities)?.() ?? null;
+}
+
+function readReplies(session: NativeGraphicsEvidenceSession | null): SytuiTerminalReplies | null {
+  const observation = session?.terminalObservation?.();
+  if (!observation) return null;
+  const replies = {
+    version: observation.terminalVersion ?? null,
+    keyboardProtocol: observation.keyboardProtocol === true,
+    primaryAttributes: observation.deviceAttributes ?? null,
+    secondaryAttributes: observation.secondaryAttributes ?? null,
+    graphicsAttributes: observation.graphicsAttributes ?? null,
+  };
+  return Object.values(replies).some(Boolean) ? Object.freeze(replies) : null;
+}
+
 export function createNativeVectorGraphicsEvidenceSource(ledger: CapabilityLedgerLike): {
   readonly bindSession: (session: NativeGraphicsEvidenceSession | null) => void;
   readonly syncRoute: () => boolean;
-  /** Notify subscribers when the native output owner's image proof changed since the last read. */
+  /** The terminal's answers as of the last `bindSession` or `refresh`. */
+  readonly replies: () => SytuiTerminalReplies | null;
+  /** Notify subscribers when the image proof or the terminal's answers changed. */
   readonly refresh: () => void;
   /** Call `listener` when the bound session changes, which changes the image proof. */
   readonly subscribe: (listener: () => void) => () => void;
@@ -181,10 +205,16 @@ export function createNativeVectorGraphicsEvidenceSource(ledger: CapabilityLedge
   };
 
   let lastProven = false;
+  let replies: SytuiTerminalReplies | null = null;
+  let repliesKey = "null";
   const refresh = (): void => {
     const proven = currentRecord(ledger.snapshot, true).state === "observed";
-    if (proven === lastProven) return;
+    const answers = readReplies(session);
+    const answersKey = JSON.stringify(answers);
+    if (proven === lastProven && answersKey === repliesKey) return;
     lastProven = proven;
+    replies = answers;
+    repliesKey = answersKey;
     for (const listener of listeners) listener();
   };
 
@@ -194,10 +224,13 @@ export function createNativeVectorGraphicsEvidenceSource(ledger: CapabilityLedge
       session = next;
       boundWitness = null;
       lastProven = false;
+      replies = readReplies(session);
+      repliesKey = JSON.stringify(replies);
       if (session !== null) syncRoute();
       for (const listener of listeners) listener();
     },
     syncRoute,
+    replies: () => replies,
     subscribe: (listener: () => void): (() => void) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -266,6 +299,7 @@ export function createCapabilityInspection(
   imageRecord: (snapshot: CapabilityLedgerSnapshotLike) => SytuiCapabilityRecord = (snapshot) =>
     imageCapabilityRecord(hostRouteWitness(snapshot), false),
   subscribeImages: (listener: () => void) => () => void = () => () => undefined,
+  readTerminalReplies?: () => SytuiTerminalReplies | null,
 ): SytuiCapabilityInspection {
   const readSnapshot = (): SytuiCapabilitySnapshot => {
     const snapshot = ledger.snapshot;
@@ -299,7 +333,7 @@ export function createCapabilityInspection(
   const read = (feature: string): SytuiCapabilityRecord =>
     feature === "images" ? imageRecord(ledger.snapshot) : projectRecord(ledger.get(feature));
 
-  return Object.freeze({
+  const inspection: SytuiCapabilityInspection = Object.freeze({
     get snapshot(): SytuiCapabilitySnapshot {
       return readSnapshot();
     },
@@ -321,6 +355,8 @@ export function createCapabilityInspection(
       };
     },
   });
+  if (readTerminalReplies !== undefined) replyReaders.set(inspection, readTerminalReplies);
+  return inspection;
 }
 
 function compareCapabilityRecords(

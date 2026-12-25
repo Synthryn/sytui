@@ -5,6 +5,7 @@ fn mouse_mode_lease_is_idempotent_and_close_restores_each_mode_once() {
     let mut session =
         TerminalSession::open(FakeTerminalIo::default(), FakeTerminalPlatform::default())
             .expect("fake platform opens");
+    session.confirm_keyboard_protocol().expect("nothing held to write");
 
     session.acquire_mouse_mode_lease().expect("mouse lease acquired");
     session.acquire_mouse_mode_lease().expect("repeated acquisition is harmless");
@@ -25,6 +26,7 @@ fn explicit_mouse_mode_release_is_idempotent() {
     let mut session =
         TerminalSession::open(FakeTerminalIo::default(), FakeTerminalPlatform::default())
             .expect("fake platform opens");
+    session.confirm_keyboard_protocol().expect("nothing held to write");
 
     session.acquire_mouse_mode_lease().expect("mouse lease acquired");
     session.release_mouse_mode_lease().expect("mouse lease released");
@@ -45,6 +47,7 @@ fn partial_mouse_mode_acquisition_is_restored_on_close() {
     io.fail_after_bytes(12, TerminalIoError::Failed);
     let mut session =
         TerminalSession::open(io, FakeTerminalPlatform::default()).expect("fake platform opens");
+    session.confirm_keyboard_protocol().expect("nothing held to write");
 
     session.acquire_mouse_mode_lease().expect_err("partial SGR mode write is visible");
     assert!(session.mouse_tracking);
@@ -63,6 +66,7 @@ fn partial_mouse_acquisition_cleans_pending_csi_before_retry() {
     io.fail_after_bytes(12, TerminalIoError::WouldBlock);
     let mut session =
         TerminalSession::open(io, FakeTerminalPlatform::default()).expect("fake platform opens");
+    session.confirm_keyboard_protocol().expect("nothing held to write");
     session.set_control_retry_deadline_ms(0);
 
     assert_eq!(
@@ -86,6 +90,7 @@ fn partial_mouse_acquisition_cleans_pending_csi_before_release() {
     io.fail_after_bytes(12, TerminalIoError::WouldBlock);
     let mut session =
         TerminalSession::open(io, FakeTerminalPlatform::default()).expect("fake platform opens");
+    session.confirm_keyboard_protocol().expect("nothing held to write");
     session.set_control_retry_deadline_ms(0);
 
     assert_eq!(
@@ -108,6 +113,7 @@ fn partial_mouse_release_cleans_pending_csi_before_retry() {
     io.fail_after_bytes(35, TerminalIoError::WouldBlock);
     let mut session =
         TerminalSession::open(io, FakeTerminalPlatform::default()).expect("fake platform opens");
+    session.confirm_keyboard_protocol().expect("nothing held to write");
     session.set_control_retry_deadline_ms(0);
     session.acquire_mouse_mode_lease().expect("mouse lease acquired");
 
@@ -145,6 +151,7 @@ fn mouse_mode_acquisition_preserves_active_sync_and_cursor_modes() {
     let mut session =
         TerminalSession::open(FakeTerminalIo::default(), FakeTerminalPlatform::default())
             .expect("fake platform opens");
+    session.confirm_keyboard_protocol().expect("nothing held to write");
     session.set_synchronized_output(true).expect("sync output enabled");
     session.set_cursor_visible(false).expect("cursor hidden");
 
@@ -165,6 +172,7 @@ fn partial_mouse_retry_preserves_active_sync_and_cursor_modes() {
     io.fail_after_bytes(26, TerminalIoError::WouldBlock);
     let mut session =
         TerminalSession::open(io, FakeTerminalPlatform::default()).expect("fake platform opens");
+    session.confirm_keyboard_protocol().expect("nothing held to write");
     session.set_control_retry_deadline_ms(0);
     session.set_synchronized_output(true).expect("sync output enabled");
     session.set_cursor_visible(false).expect("cursor hidden");
@@ -191,6 +199,7 @@ fn mouse_mode_restore_failure_retries_only_owned_modes() {
     let mut session =
         TerminalSession::open(FakeTerminalIo::default(), FakeTerminalPlatform::default())
             .expect("fake platform opens");
+    session.confirm_keyboard_protocol().expect("nothing held to write");
     session.acquire_mouse_mode_lease().expect("mouse lease acquired");
     session.io_mut_for_test().fail_write(TerminalIoError::Failed);
 
@@ -214,6 +223,7 @@ fn mouse_restore_failure_does_not_skip_raw_or_alternate_restore() {
         RecordingPlatform::new(Arc::clone(&calls)),
     )
     .expect("fake platform opens");
+    session.confirm_keyboard_protocol().expect("nothing held to write");
     session.acquire_mouse_mode_lease().expect("mouse lease acquired");
     session.io_mut_for_test().fail_write(TerminalIoError::Failed);
 
@@ -241,6 +251,7 @@ fn headless_session_rejects_mouse_mode_lease_without_writing() {
     let mut session =
         TerminalSession::open_headless(FakeTerminalIo::default(), FakeTerminalPlatform::default())
             .expect("headless session opens");
+    session.confirm_keyboard_protocol().expect("nothing held to write");
 
     assert_eq!(
         session.acquire_mouse_mode_lease(),
@@ -258,6 +269,7 @@ fn stalled_mouse_lease_write_waits_for_the_reader_and_delivers() {
     }
     let mut session =
         TerminalSession::open(io, FakeTerminalPlatform::default()).expect("fake platform opens");
+    session.confirm_keyboard_protocol().expect("nothing held to write");
 
     session.acquire_mouse_mode_lease().expect("a stalled reader only delays the lease");
 
@@ -274,6 +286,7 @@ fn stalled_mouse_lease_write_fails_only_after_the_deadline() {
     }
     let mut session =
         TerminalSession::open(io, FakeTerminalPlatform::default()).expect("fake platform opens");
+    session.confirm_keyboard_protocol().expect("nothing held to write");
 
     assert_eq!(
         session.acquire_mouse_mode_lease(),
@@ -287,6 +300,7 @@ fn focus_reporting_and_enhanced_keyboard_suspend_reacquire_and_restore_cleanly()
     let mut session =
         TerminalSession::open(FakeTerminalIo::default(), FakeTerminalPlatform::default())
             .expect("fake platform opens");
+    session.confirm_keyboard_protocol().expect("nothing held to write");
 
     session.acquire_focus_reporting().expect("acquire focus reporting");
     session.acquire_enhanced_keyboard().expect("acquire enhanced keyboard");
@@ -321,6 +335,7 @@ fn a_rejected_keyboard_push_is_never_popped_on_restore() {
     }
     let mut session =
         TerminalSession::open(io, FakeTerminalPlatform::default()).expect("fake platform opens");
+    session.confirm_keyboard_protocol().expect("nothing held to write");
 
     assert_eq!(
         session.acquire_enhanced_keyboard(),
@@ -339,10 +354,28 @@ fn a_partially_written_keyboard_push_is_never_popped_on_restore() {
     io.queue_write_result(Err(TerminalIoError::Failed));
     let mut session =
         TerminalSession::open(io, FakeTerminalPlatform::default()).expect("fake platform opens");
+    session.confirm_keyboard_protocol().expect("nothing held to write");
 
     assert_eq!(session.acquire_enhanced_keyboard(), Err(SessionError::Io(TerminalIoError::Failed)));
     assert!(!session.enhanced_keyboard);
     session.restore().expect("restore");
 
     assert!(!session.io().output().windows(4).any(|window| window == b"\x1b[<u".as_slice()));
+}
+
+#[test]
+fn keyboard_flags_wait_for_the_terminal_to_answer_the_keyboard_question() {
+    let mut session =
+        TerminalSession::open(FakeTerminalIo::default(), FakeTerminalPlatform::default())
+            .expect("fake platform opens");
+    session.acquire_mouse_mode_lease().expect("mouse lease acquired");
+    let unasked = b"\x1b[?1003h\x1b[?1006h\x1b[?2004h";
+    assert_eq!(session.io().output(), unasked);
+
+    session.confirm_keyboard_protocol().expect("the flags are written");
+    session.confirm_keyboard_protocol().expect("a repeated answer writes nothing");
+    assert_eq!(session.io().output(), [&unasked[..], b"\x1b[=1;1u"].concat());
+
+    session.release_mouse_mode_lease().expect("mouse lease released");
+    assert!(session.io().output().ends_with(b"\x1b[=0;1u\x1b[?1003l"));
 }

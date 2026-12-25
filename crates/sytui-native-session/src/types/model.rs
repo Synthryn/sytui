@@ -8,6 +8,10 @@ use napi_derive::napi;
 /// Generation-stamped native terminal facts from one session, route and viewport.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "napi", napi(object))]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "a flat record of independent facts for JavaScript"
+)]
 pub struct NativeTerminalObservation {
     /// Route kind the session is attached to.
     pub route: String,
@@ -23,6 +27,16 @@ pub struct NativeTerminalObservation {
     pub output_is_terminal: bool,
     /// Whether the session runs without a terminal.
     pub headless: bool,
+    /// The terminal's answer to the version query, when it gave one.
+    pub terminal_version: Option<String>,
+    /// Whether the terminal answered the keyboard-protocol query.
+    pub keyboard_protocol: bool,
+    /// Parameters of the device-attributes reply; `4` among them declares Sixel.
+    pub device_attributes: Option<String>,
+    /// Parameters of the secondary device-attributes reply.
+    pub secondary_attributes: Option<String>,
+    /// The Sixel geometry reply (XTSMGRAPHICS).
+    pub graphics_attributes: Option<String>,
     /// Route kind selected by the host, when known.
     pub host_route: Option<String>,
     /// Generation of the host route, as decimal text.

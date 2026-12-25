@@ -55,6 +55,11 @@ const terminalObservation = Object.freeze({
   graphicsReuploadGeneration: "0",
   renderBackend: "kitty",
   graphicsLossReason: null,
+  terminalVersion: "kitty(0.51.1)",
+  keyboardProtocol: true,
+  deviceAttributes: "62;52;",
+  secondaryAttributes: "1;4000;29",
+  graphicsAttributes: null,
 });
 
 describe("native vector graphics evidence adapter", () => {
@@ -272,6 +277,11 @@ describe("native terminal observation adapter", () => {
       hostRouteGeneration: null,
       hostRouteEpoch: null,
       graphicsLossReason: null,
+      terminalVersion: null,
+      keyboardProtocol: false,
+      deviceAttributes: null,
+      secondaryAttributes: null,
+      graphicsAttributes: null,
     });
   });
 

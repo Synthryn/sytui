@@ -5,10 +5,10 @@ use std::sync::atomic::AtomicBool;
 use super::{
     Arc, BindingError, BindingResult, CapabilityEvidence, CompositionFeature,
     DEVICE_ATTRIBUTES_QUERY, GeometryProbe, GeometryProbeKind, GraphicsEncoding,
-    KittyFrameEnvelope, KittyGraphicsProbe, MAX_TRACKED_DA1_PROBES, NativeHostRouteWitness,
-    NativeTerminal, NativeTerminalBackend, ProbeEventSink, ProbeGeneration, ProbeStart,
-    ProbeSubmission, TerminalInputEvent, TransferRouteEvidence, TrustedGraphicsEvidence,
-    is_device_attributes,
+    KittyFrameEnvelope, KittyGraphicsProbe, MAX_TRACKED_DA1_PROBES, NativeGraphicsRoute,
+    NativeHostRouteWitness, NativeTerminal, NativeTerminalBackend, ProbeEventSink, ProbeGeneration,
+    ProbeStart, ProbeSubmission, TerminalInputEvent, TransferRouteEvidence,
+    TrustedGraphicsEvidence, is_device_attributes,
 };
 
 /// How often a quiet static proof starts over before the route stays on cells.
@@ -29,7 +29,12 @@ impl NativeTerminal {
         if !self.runs_probe_chain() {
             return Ok(());
         }
-        if !self.vt_controls_allowed || !self.graphics_route.allows_graphics_probe() {
+        if !self.vt_controls_allowed {
+            return Ok(());
+        }
+        // Every terminal is asked who it is, also the ones that stay on cells.
+        self.ask_terminal_identity()?;
+        if !self.graphics_route.allows_graphics_probe() {
             return Ok(());
         }
         let generation = self.probe_generation();
@@ -113,10 +118,53 @@ impl NativeTerminal {
         };
         self.geometry_probe = Some(geometry);
         self.kitty_probe = Some(kitty);
+        if let Err(error) = self.ask_terminal_identity() {
+            self.disable_graphics_probes_after(&error);
+            return Ok(());
+        }
         self.arm_cursor_probe(generation);
         self.arm_sync_probe(generation);
         if let Err(error) = self.start_next_graphics_probe() {
             self.disable_graphics_probes_after(&error);
+        }
+        Ok(())
+    }
+
+    /// Ask who the terminal is before any graphics question: answers come back in order, so
+    /// they are in before a proof has to choose.
+    fn ask_terminal_identity(&mut self) -> BindingResult<()> {
+        if self.identity_asked {
+            return Ok(());
+        }
+        self.identity_asked = true;
+        let mut query = self.identity.query(self.graphics_route.allows_graphics_probe());
+        query.extend_from_slice(DEVICE_ATTRIBUTES_QUERY);
+        let envelope = KittyFrameEnvelope::new(query);
+        let cancel = Arc::clone(&self.cancel);
+        self.write_envelope(&envelope, None, envelope.len().max(1), &cancel)?;
+        self.track_da1(None);
+        Ok(())
+    }
+
+    fn apply_terminal_identity(&mut self) -> BindingResult<()> {
+        if self.identity.keyboard_protocol() {
+            match &mut self.backend {
+                NativeTerminalBackend::Physical { session, .. } => {
+                    session.confirm_keyboard_protocol()
+                }
+                NativeTerminalBackend::Injected { session, .. } => {
+                    session.confirm_keyboard_protocol()
+                }
+            }
+            .map_err(|error| {
+                BindingError::invalid_state(format!("native keyboard setup failed: {error}"))
+            })?;
+        }
+        let cells = self.identity.draws_no_text_beside_pictures()
+            || (self.identity.is_rex() && !self.kitty_opt_in);
+        if cells && self.graphics_route.allows_graphics_probe() {
+            self.graphics_route = NativeGraphicsRoute::TerminalLimit;
+            self.disable_graphics_probes();
         }
         Ok(())
     }
@@ -260,6 +308,7 @@ impl NativeTerminal {
                     "native Kitty static probe setup failed: {error}"
                 ))
             })?;
+            probe = probe.with_feature_answer(self.identity.kitty_features());
             // A temporary file only works when the terminal shares this host's filesystem.
             if self.graphics_route.transfer_route() == sytui_terminal::TransferRoute::Local {
                 probe = probe.with_temp_file();
@@ -481,6 +530,10 @@ impl NativeTerminal {
         }
         // A DA1 reply to a cursor or geometry query is not the Kitty query's DA1.
         let da1_for = if is_device_attributes(record) { self.take_da1() } else { None };
+        if self.identity.observe(record) {
+            self.apply_terminal_identity()?;
+            return runtime_error.map_or(Ok(()), Err);
+        }
         if self.geometry_probe.is_none()
             && self.cursor_probe.is_none()
             && self.sync_probe.is_none()

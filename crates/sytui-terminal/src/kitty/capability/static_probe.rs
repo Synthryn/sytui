@@ -67,6 +67,7 @@ pub struct KittyStaticProbe {
     temp_file_enabled: bool,
     temp_file: CapabilityEvidenceRecord,
     temp_file_object: Option<KittyTempFile>,
+    upload_only: bool,
     frame_edit: CapabilityEvidenceRecord,
 }
 
@@ -83,6 +84,39 @@ impl KittyStaticProbe {
     pub fn with_temp_file(mut self) -> Self {
         self.temp_file_enabled = true;
         self
+    }
+
+    /// Take the terminal's answer to the feature questions in place of the drawn proof: with
+    /// `Supported` only the upload, edit and delete are still proven, with nothing drawn.
+    #[must_use]
+    pub fn with_feature_answer(mut self, answer: KittyFeatureAnswer) -> Self {
+        let evidence = match answer {
+            KittyFeatureAnswer::Unknown => return self,
+            KittyFeatureAnswer::Supported => CapabilityEvidence::Supported,
+            KittyFeatureAnswer::Unsupported => CapabilityEvidence::Unsupported,
+        };
+        self.upload_only = evidence == CapabilityEvidence::Supported;
+        self.stage = self.upload_only.then_some(KittyStaticStage::FrameEdit);
+        self.record_drawn(evidence);
+        self
+    }
+
+    fn record_drawn(&mut self, evidence: CapabilityEvidence) {
+        let record = CapabilityEvidenceRecord::new(
+            evidence,
+            CapabilityEvidenceSource::ProbeReply,
+            CapabilityConfidence::Confirmed,
+            self.generation.session(),
+            1,
+        );
+        self.profile = TRANSMIT_FEATURES
+            .iter()
+            .chain(&PLACE_FEATURES)
+            .chain(&[KittyStaticFeature::StaticComposition])
+            .fold(self.profile.clone(), |profile, feature| {
+                profile.with_evidence(*feature, record)
+            });
+        self.composition = record;
     }
 
     /// Reserve a process-unique image id for one generation's proof.
@@ -109,6 +143,7 @@ impl KittyStaticProbe {
             temp_file: CapabilityEvidenceRecord::unknown(session),
             temp_file_object: None,
             frame_edit: CapabilityEvidenceRecord::unknown(session),
+            upload_only: false,
         })
     }
 
@@ -244,7 +279,8 @@ impl KittyStaticProbe {
         let spec = ProbeSpec::new(KITTY_STATIC_PROBE_NAME, request, matcher)?;
         let prepared = KittyStaticProbeRequest { query, spec };
         self.request = Some(prepared.clone());
-        if stage == KittyStaticStage::Display {
+        if stage == KittyStaticStage::Display || (stage == KittyStaticStage::FrameEdit && self.upload_only)
+        {
             self.image_released = false;
         }
         Ok(Some(prepared))
@@ -294,8 +330,24 @@ impl KittyStaticProbe {
                 )?);
                 Ok(bytes)
             }
-            KittyStaticStage::FrameEdit => encode(
-                KittyCommand::new(KittyAction::EditFrame)
+            KittyStaticStage::FrameEdit => {
+                let mut bytes = Vec::new();
+                if self.upload_only {
+                    // No drawn proof uploaded the image the edit needs.
+                    bytes = encode(
+                        KittyCommand::new(KittyAction::Transmit)
+                            .with_field(KittyField::Format(KittyFormat::Rgba))
+                            .with_field(KittyField::Transmission(KittyTransmission::Direct))
+                            .with_field(KittyField::Width(1))
+                            .with_field(KittyField::Height(1))
+                            .with_field(image.clone())
+                            .with_field(KittyField::Quiet(KittyQuiet::SuppressSuccess))
+                            .with_payload(KITTY_STATIC_PROBE_PAYLOAD)
+                            .map_err(|_| KittyProbeError::InvalidId)?,
+                    )?;
+                }
+                bytes.extend(encode(
+                    KittyCommand::new(KittyAction::EditFrame)
                     .with_field(KittyField::Format(KittyFormat::Rgba))
                     .with_field(KittyField::Transmission(KittyTransmission::Direct))
                     .with_field(KittyField::Width(1))
@@ -307,7 +359,9 @@ impl KittyStaticProbe {
                     .with_field(KittyField::OffsetX(1))
                     .with_payload(KITTY_STATIC_PROBE_PAYLOAD)
                     .map_err(|_| KittyProbeError::InvalidId)?,
-            ),
+                )?);
+                Ok(bytes)
+            }
             KittyStaticStage::Cleanup => {
                 let mut bytes = self.cleanup_bytes().ok_or(KittyProbeError::NotPrepared)?;
                 bytes.extend(encode(
@@ -409,10 +463,7 @@ impl KittyStaticProbe {
         let profile = self.profile.clone();
         self.stage = match (stage, verdict) {
             (KittyStaticStage::Display, Some(evidence)) => {
-                let profile = record(profile, &TRANSMIT_FEATURES, evidence);
-                let profile = record(profile, &PLACE_FEATURES, evidence);
-                self.profile = record(profile, &[KittyStaticFeature::StaticComposition], evidence);
-                self.composition = observed(evidence);
+                self.record_drawn(evidence);
                 // A refused display may still have stored the image; its silent
                 // delete stays owed through `cleanup_bytes`.
                 (evidence == CapabilityEvidence::Supported).then_some(KittyStaticStage::FrameEdit)
