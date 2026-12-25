@@ -57,6 +57,7 @@ import menuDoc from "./menu/menu.doc.tsx";
 import submenuTriggerDoc from "./menu/submenu-trigger.doc.tsx";
 import meterDoc from "./meter/meter.doc.tsx";
 import numberFieldDoc from "./number-field/number-field.doc.tsx";
+import scrollPanelDoc from "./scroll-panel/scroll-panel.doc.tsx";
 import progressBarDoc from "./progress-bar/progress-bar.doc.tsx";
 import popoverDoc from "./popover/popover.doc.tsx";
 import rangeCalendarDoc from "./range-calendar/range-calendar.doc.tsx";
@@ -151,6 +152,7 @@ export const COMPONENT_DOCS: readonly ComponentDoc[] = [
   meterDoc,
   numberFieldDoc,
   progressBarDoc,
+  scrollPanelDoc,
   rangeCalendarDoc,
   withParts(radioGroupDoc, radioDoc),
   searchFieldDoc,

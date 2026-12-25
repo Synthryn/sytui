@@ -38,12 +38,12 @@ import {
   type SytuiEnvironment,
   type SytuiNotify,
   Icon,
+  ScrollPanel,
 } from "@synthryn/sytui";
 import type { AppPage, AppPageProps } from "./app-page.ts";
 import { filterDocs } from "./filter.ts";
 import { DocPage, ROLE } from "./page.tsx";
 import { IconLabel } from "./icon-label.tsx";
-import { ScrollPanel } from "./scroll.tsx";
 import { APP_PAGES } from "./pages.tsx";
 import { Source } from "./source.tsx";
 import { START_PAGE } from "./start.tsx";
@@ -175,7 +175,7 @@ function Sidebar(props: {
   const pad = props.cramped ? "" : "px-3";
   return (
     <div className={`${props.className} flex flex-row min-h-0`}>
-      <ScrollPanel handle={list} contentKey="sidebar">
+      <ScrollPanel ref={list} contentKey="sidebar">
         <Toolbar
           orientation="vertical"
           aria-label="Components"
@@ -409,7 +409,7 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
               className="items-center"
               {...(doc === undefined ? {} : { contentKey: doc.slug })}
               visit={visit}
-              handle={pageRef}
+              ref={pageRef}
             >
               <PageBody
                 doc={doc}

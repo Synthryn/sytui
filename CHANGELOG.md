@@ -16,6 +16,8 @@ All notable changes to SyTUI are documented here. The format follows
   thing.
 - Reopening an unchanged overlay on a Kitty-graphics terminal places the images it already
   holds instead of uploading them again.
+- `ScrollPanel`: a scrolling column with a scrollbar thumb that can be dragged, and
+  `useScrollPanelWidth`.
 
 ### Changed
 
