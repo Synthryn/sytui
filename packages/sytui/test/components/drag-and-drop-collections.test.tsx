@@ -140,11 +140,11 @@ describe("drag and drop in Tree, Table and windowed lists", () => {
   it("reorders a GridList by pointer", async () => {
     const log: Log = { targets: [] };
     const view = await mount(h(GridDemo, { log }), { columns: 30, rows: 10 });
-    await view.user.pointer({ column: 5, row: 4, action: "down" });
-    await view.user.pointer({ column: 5, row: 3, action: "move" });
+    await view.user.pointer({ column: 5, row: 3, action: "down" });
     await view.user.pointer({ column: 5, row: 2, action: "move" });
+    await view.user.pointer({ column: 5, row: 1, action: "move" });
     expect(labels(view)).toContain("Insert before Banana");
-    await view.user.pointer({ column: 5, row: 2, action: "up" });
+    await view.user.pointer({ column: 5, row: 1, action: "up" });
     expect(rowNames(view, "row")).toEqual(["Apple", "Date", "Banana", "Cherry"]);
   });
 

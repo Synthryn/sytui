@@ -72,7 +72,7 @@ export interface MenuProps<T = object> extends ListCollectionProps<T>, ListBehav
 export const MenuContext = createSlotContext<MenuProps<never>, DirectHandle>();
 
 /** A surface of its own: a menu is a card of commands, also outside a popover. */
-const MENU_CLASS_NAME = "flex flex-col min-w-[20ch] rounded-md bg-card py-[8px] overflow-hidden";
+const MENU_CLASS_NAME = "flex flex-col min-w-[20ch] rounded-lg bg-card overflow-hidden";
 
 /** Calls a handler a hook put in a plain props record. */
 function callProp(props: Readonly<Record<string, unknown>>, name: string, event: unknown): void {

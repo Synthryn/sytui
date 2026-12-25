@@ -151,7 +151,7 @@ export function Radio(props: RadioProps): ReactElement {
             { key: "indicator", className: tone },
             isSelected ? glyphs.radioOn : glyphs.radioOff,
           )
-        : radioMark({ isSelected, isDisabled, isInvalid: state.isInvalid }, drawing),
+        : radioMark(values, drawing),
     control,
     isSelected,
     state: {

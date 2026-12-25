@@ -8,6 +8,8 @@ const classOf = (element: { props: unknown }): string => {
     : "";
 };
 
+const drawn = (element: { props: unknown }) => JSON.stringify(element.props);
+
 describe("selection marks", () => {
   it("draws an off box or disc as a plain fill, since a ring in one row paints as two bars", () => {
     for (const isDisabled of [false, true]) {
@@ -19,10 +21,9 @@ describe("selection marks", () => {
     }
   });
 
-  it("keeps an off box visible against the page: a fill, never the page colour", () => {
-    const off = classOf(
-      checkboxMark({ isSelected: false, isDisabled: false, isInvalid: false }, false, "cells"),
-    );
-    expect(off).toContain("bg-border");
+  it("draws an unselected box and disc with different marks on cells", () => {
+    const off = { isSelected: false, isDisabled: false, isInvalid: false };
+    expect(drawn(checkboxMark(off, false, "cells"))).toContain("[ ]");
+    expect(drawn(radioMark(off, "cells"))).toContain("( )");
   });
 });

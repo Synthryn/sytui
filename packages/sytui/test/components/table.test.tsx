@@ -452,7 +452,7 @@ describe("Table in a Virtualizer", () => {
     });
     await view.user.keyboard("{Space}{ArrowRight}");
     await view.user.keyboard("{Control>}{End}{/Control}{ArrowLeft}{ArrowLeft}");
-    expect(focusedText()).toBe(" ");
+    expect(focusedText()).toBe("[ ]");
     await view.user.keyboard("{Space}");
     expect(log.map(keysOf)).toEqual([["r0"], ["r0", "r9999"]]);
     expect(mountedRows(view)).toBeLessThanOrEqual(WINDOW);

@@ -133,7 +133,7 @@ export function Checkbox(props: CheckboxProps): ReactElement {
     indicator:
       merged.glyphs === "ascii"
         ? createElement("span", { key: "indicator", className: tone }, glyph)
-        : checkboxMark({ isSelected, isDisabled, isInvalid }, isIndeterminate, drawing),
+        : checkboxMark(values, isIndeterminate, drawing),
     control,
     state: {
       // The host publishes a boolean `checked`; "mixed" is kept for the React tree and style evidence.

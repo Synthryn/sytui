@@ -99,7 +99,7 @@ export interface TreeProps<T = object> extends ListCollectionProps<T>, ListBehav
 
 export const TreeContext = createSlotContext<TreeProps<never>, DirectHandle>();
 
-const TREE_CLASS_NAME = "flex flex-col";
+const TREE_CLASS_NAME = "flex flex-col min-w-[20ch] rounded-lg bg-card overflow-hidden";
 
 const INDENT_CELLS = 2;
 

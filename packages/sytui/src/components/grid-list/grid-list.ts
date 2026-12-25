@@ -14,6 +14,7 @@ import { focusNext, focusPrevious, getFocused } from "../../direct-focus.ts";
 import { ButtonContext } from "../button/button.ts";
 import { CheckboxContext } from "../checkbox/checkbox.ts";
 import { mirrorRow, useLocale } from "../shared/i18n.ts";
+import { usePixelRoute } from "../shared/route.ts";
 import {
   content,
   isWithin,
@@ -65,7 +66,7 @@ export interface GridListProps<T = object> extends ListCollectionProps<T>, ListB
   ref?: Ref<DirectHandle>;
 }
 
-const GRID_LIST_CLASS_NAME = "flex flex-col rounded-lg border border-border overflow-hidden";
+const GRID_LIST_CLASS_NAME = "flex flex-col min-w-[20ch] rounded-lg bg-card overflow-hidden";
 
 /** The cell holding a row's content. */
 const GRID_CELL_CLASS_NAME = "flex flex-row items-center gap-1";
@@ -166,6 +167,8 @@ function GridListRow(props: {
 function GridListView<T>(props: { props: GridListProps<T>; state: ListState<T> }): ReactElement {
   const { props: merged, state } = props;
   const { direction } = useLocale();
+  // Pixel boxes in neighbouring rows would read as one column; cells draw `[ ]`, and a gap would be a blank row.
+  const rowGap = usePixelRoute() ? " gap-[2px]" : "";
   const manager = state.selectionManager;
   const behavior = useListBehavior(
     state,
@@ -196,7 +199,7 @@ function GridListView<T>(props: { props: GridListProps<T>; state: ListState<T> }
     className: merged.className,
     style: merged.style,
     values,
-    defaultClassName: GRID_LIST_CLASS_NAME,
+    defaultClassName: `${GRID_LIST_CLASS_NAME}${rowGap}`,
   });
   const { children: _children, ...rest } = resolved;
   // Left and Right walk the focused row's own focusable content, mirrored in right-to-left.
