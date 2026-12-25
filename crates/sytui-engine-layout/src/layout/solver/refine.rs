@@ -306,10 +306,57 @@ impl LayoutTree {
         self.set_if_changed(target.node, style)
     }
 
+    /// The widest the border box of `node` may become; `None` when its insets or its grid cell
+    /// have already sized it.
+    fn room(&self, root: NodeId, node: NodeId) -> Result<Option<f32>, LayoutError> {
+        let Some(parent) = self.tree.parent(node) else { return Ok(None) };
+        let style = self.style_of(node)?;
+        let container = self.style_of(parent)?;
+        let layout = self.layout_of(node);
+        let margins = layout.margin.left + layout.margin.right;
+        if style.position == Position::Absolute {
+            let padding = self.layout_of(parent).padding;
+            let basis = self.inner_size(parent).width + padding.left + padding.right;
+            let sides = [style.inset.left, style.inset.right]
+                .map(|side| side.resolve_to_option(basis, |_, _| 0.0));
+            // Two insets already say how wide it is.
+            if let [Some(_), Some(_)] = sides {
+                return Ok(None);
+            }
+            return Ok(Some(basis - sides.into_iter().flatten().sum::<f32>() - margins));
+        }
+        // Its cell is known to the runtime alone.
+        if container.display == Display::Grid
+            && (container.grid_template_columns.len() > 1
+                || style.justify_self.unwrap_or(container.justify_items) == AlignItems::STRETCH)
+        {
+            return Ok(None);
+        }
+        // A wrapper as wide as its content has no room of its own to give: it grows with the row.
+        let mut inner = None;
+        if let Some(above) = self.tree.parent(parent).filter(|_| parent != root) {
+            let above = self.style_of(above)?;
+            if container.size.width.is_auto()
+                && container.max_size.width.is_auto()
+                && !(above.display == Display::Flex && is_row(above))
+                && !self.definite_width(root, parent)?
+            {
+                let layout = self.layout_of(parent);
+                let edges = layout.padding.left
+                    + layout.padding.right
+                    + layout.border.left
+                    + layout.border.right;
+                inner = self.room(root, parent)?.map(|room| room - edges);
+            }
+        }
+        Ok(Some(inner.unwrap_or_else(|| self.inner_size(parent).width) - margins))
+    }
+
     /// Widen a shrink-wrapped zero-basis row to `min(max-content, available)`. Returns whether
     /// the row was measured, which leaves its subtree to be solved again.
     fn widen_row(
         &mut self,
+        root: NodeId,
         target: &Target,
         measure: &mut Measure<'_>,
     ) -> Result<bool, LayoutError> {
@@ -322,27 +369,8 @@ impl LayoutTree {
         {
             return Ok(false);
         }
-        let layout = self.layout_of(target.node);
-        let width = layout.size.width;
-        let mut available = self.inner_size(parent).width;
-        if style.position == Position::Absolute {
-            let padding = self.layout_of(parent).padding;
-            available += padding.left + padding.right;
-            let sides = [style.inset.left, style.inset.right]
-                .map(|side| side.resolve_to_option(available, |_, _| 0.0));
-            // Two insets already say how wide it is.
-            if let [Some(_), Some(_)] = sides {
-                return Ok(false);
-            }
-            available -= sides.into_iter().flatten().sum::<f32>();
-        } else if container.display == Display::Grid
-            && (container.grid_template_columns.len() > 1
-                || style.justify_self.unwrap_or(container.justify_items) == AlignItems::STRETCH)
-        {
-            // Its cell, which only the runtime knows, has sized it.
-            return Ok(false);
-        }
-        available -= layout.margin.left + layout.margin.right;
+        let Some(available) = self.room(root, target.node)? else { return Ok(false) };
+        let width = self.layout_of(target.node).size.width;
         // A row that already fills what it may has nothing to gain.
         if width >= available {
             return Ok(false);
@@ -379,7 +407,7 @@ impl LayoutTree {
             let mut changed = Vec::new();
             for target in &targets {
                 // A row is measured once; later passes only follow `calc()`.
-                if pass == 0 && target.refine.row && self.widen_row(target, measure)? {
+                if pass == 0 && target.refine.row && self.widen_row(root, target, measure)? {
                     changed.push(target.node);
                 }
                 // Below a node that changed, wait for the next solve. A grid item is read back
