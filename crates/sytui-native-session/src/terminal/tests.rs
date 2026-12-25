@@ -11,4 +11,5 @@ mod probes;
 mod recorded_terminals;
 mod split_footer_graphics;
 mod static_probe_retry;
+mod status_queries;
 mod support;

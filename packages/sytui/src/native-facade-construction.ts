@@ -113,6 +113,7 @@ export class NativeFacadeRuntime<State> {
       this.nativeRootEpoch = -1n;
       this.notifySourceCommit?.("native-motion");
     },
+    () => this.session?.motionWakeHeld?.() ?? false,
   );
   disposed = false;
   disposing = false;

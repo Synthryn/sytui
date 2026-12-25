@@ -18,7 +18,8 @@ scenarios. Some of them:
 | Peak memory of a counter app                 | at most 150 MB  |
 
 These are limits for a warm, unloaded development machine, not guarantees for your terminal,
-link or hardware. Over SSH, frames are paced for the slower link.
+link or hardware. Over SSH, frames are paced for the slower link,
+and animations pause while the terminal is behind with what it was sent.
 
 What is checked where:
 

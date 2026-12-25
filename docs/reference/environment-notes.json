@@ -110,6 +110,11 @@
       "default": "unset",
       "effect": "Marks a tmux session; Kitty graphics there need `SYTUI_RENDERER=kitty` or `SYTUI_GRAPHICS=kitty`."
     },
+    "TMUX_PANE": {
+      "values": "tmux pane id, such as `%3`",
+      "default": "unset",
+      "effect": "Set by tmux. With Kitty graphics declared behind tmux, names the pane whose clients are checked for image support; unset, tmux picks its current pane."
+    },
     "STY": {
       "values": "non-empty",
       "default": "unset",

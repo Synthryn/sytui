@@ -115,4 +115,7 @@ pub trait TerminalPlatform {
     /// accepted before it fails; accepted bytes renew the wait. `None` returns to the platform's
     /// own short bound. Platforms whose controls never wait ignore it.
     fn set_control_write_window(&mut self, _window: Option<std::time::Duration>) {}
+
+    /// Leaving raw mode first waits up to `window` for replies that are still on the way.
+    fn expect_replies_within(&mut self, _window: std::time::Duration) {}
 }

@@ -121,6 +121,11 @@ pub(crate) struct CompactNativeAppliedCommit {
 }
 
 impl CompactNativeAppliedCommit {
+    /// Whether a playing transition or animation asks for another frame after this one.
+    pub(crate) const fn schedules_motion(&self) -> bool {
+        self.motion_wake_delay_micros.is_some()
+    }
+
     fn from_native(applied: NativeAppliedCommit, screen: ScreenBuffer) -> Self {
         let NativeAppliedCommit {
             transaction,

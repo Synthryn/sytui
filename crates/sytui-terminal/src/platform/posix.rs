@@ -268,6 +268,13 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
         Ok(())
     }
 
+    fn expect_replies_within(&mut self, window: Duration) {
+        // A poisoned state is restored by no one; there is nothing to wait for.
+        if let Ok(mut state) = self.state.lock() {
+            state.replies_due = state.replies_due.max(Instant::now() + window);
+        }
+    }
+
     fn set_control_write_window(&mut self, window: Option<Duration>) {
         // A poisoned state is restored by no one; there is nothing to configure.
         if let Ok(mut state) = self.state.lock() {

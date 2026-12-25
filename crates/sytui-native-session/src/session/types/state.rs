@@ -60,6 +60,7 @@ pub(crate) struct SessionState {
     /// Size of the newest admitted resize, which the worker may not have executed yet.
     pub(crate) last_resize: Option<(u16, u16)>,
     pub(crate) startup_probes_in_flight: bool,
+    pub(crate) motion_hold: Option<crate::terminal::MotionHold>,
     pub(crate) next_input_timestamp: u64,
     pub(crate) input_deadline_generation: u64,
     pub(crate) next_input_admission: u64,
@@ -146,6 +147,7 @@ impl SessionState {
             frame_rows: DEFAULT_ROWS,
             last_resize: None,
             startup_probes_in_flight: false,
+            motion_hold: None,
             next_input_timestamp: 1,
             input_deadline_generation: 0,
             next_input_admission: 1,
