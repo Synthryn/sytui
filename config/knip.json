@@ -21,6 +21,9 @@
     },
     "showcase": {
       "project": ["**/*.{ts,tsx}"]
+    },
+    "web": {
+      "project": [".vitepress/**/*.{ts,mjs}"]
     }
   },
   "ignoreIssues": {
