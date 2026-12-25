@@ -86,7 +86,9 @@ const Item = ({ toast }: { toast: QueuedToast<{ title: string }> }) => (
     <ToastContent>
       <Text slot="title">{toast.content.title}</Text>
     </ToastContent>
-    <Button slot="close"><Icon name="close" /></Button>
+    <Button slot="close">
+      <Icon name="close" />
+    </Button>
   </Toast>
 );
 

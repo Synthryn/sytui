@@ -152,40 +152,60 @@ const doc: ComponentDoc = {
       <Label>Default</Label>
       <Group>
         <Input />
-        <Button slot="decrement"><Icon name="minus" /></Button>
-        <Button slot="increment"><Icon name="plus" /></Button>
+        <Button slot="decrement">
+          <Icon name="minus" />
+        </Button>
+        <Button slot="increment">
+          <Icon name="plus" />
+        </Button>
       </Group>
     </NumberField>
     <NumberField defaultValue={3} isReadOnly>
       <Label>Read-only</Label>
       <Group>
         <Input />
-        <Button slot="decrement"><Icon name="minus" /></Button>
-        <Button slot="increment"><Icon name="plus" /></Button>
+        <Button slot="decrement">
+          <Icon name="minus" />
+        </Button>
+        <Button slot="increment">
+          <Icon name="plus" />
+        </Button>
       </Group>
     </NumberField>
     <NumberField defaultValue={3} isDisabled>
       <Label>Disabled</Label>
       <Group>
         <Input />
-        <Button slot="decrement"><Icon name="minus" /></Button>
-        <Button slot="increment"><Icon name="plus" /></Button>
+        <Button slot="decrement">
+          <Icon name="minus" />
+        </Button>
+        <Button slot="increment">
+          <Icon name="plus" />
+        </Button>
       </Group>
     </NumberField>
     <NumberField defaultValue={3} isRequired>
       <Label>Required</Label>
       <Group>
         <Input />
-        <Button slot="decrement"><Icon name="minus" /></Button>
-        <Button slot="increment"><Icon name="plus" /></Button>
+        <Button slot="decrement">
+          <Icon name="minus" />
+        </Button>
+        <Button slot="increment">
+          <Icon name="plus" />
+        </Button>
       </Group>
     </NumberField>
     <NumberField defaultValue={3} isInvalid>
       <Label>Invalid</Label>
       <Group>
         <Input />
-        <Button slot="decrement"><Icon name="minus" /></Button>
-        <Button slot="increment"><Icon name="plus" /></Button>
+        <Button slot="decrement">
+          <Icon name="minus" />
+        </Button>
+        <Button slot="increment">
+          <Icon name="plus" />
+        </Button>
       </Group>
     </NumberField>
   </div>
@@ -198,8 +218,12 @@ const doc: ComponentDoc = {
   <NumberField defaultValue={1} aria-label="Count" isDisabled isInvalid>
     <Group>
       <Input />
-      <Button slot="decrement"><Icon name="minus" /></Button>
-      <Button slot="increment"><Icon name="plus" /></Button>
+      <Button slot="decrement">
+        <Icon name="minus" />
+      </Button>
+      <Button slot="increment">
+        <Icon name="plus" />
+      </Button>
     </Group>
   </NumberField>
 );`,
@@ -211,8 +235,12 @@ const doc: ComponentDoc = {
   <NumberField defaultValue={1} aria-label="Count" isReadOnly isRequired>
     <Group>
       <Input />
-      <Button slot="decrement"><Icon name="minus" /></Button>
-      <Button slot="increment"><Icon name="plus" /></Button>
+      <Button slot="decrement">
+        <Icon name="minus" />
+      </Button>
+      <Button slot="increment">
+        <Icon name="plus" />
+      </Button>
     </Group>
   </NumberField>
 );`,
@@ -224,8 +252,12 @@ const doc: ComponentDoc = {
   <NumberField defaultValue={1} aria-label="Count">
     <Group size="sm">
       <Input />
-      <Button slot="decrement"><Icon name="minus" /></Button>
-      <Button slot="increment"><Icon name="plus" /></Button>
+      <Button slot="decrement">
+        <Icon name="minus" />
+      </Button>
+      <Button slot="increment">
+        <Icon name="plus" />
+      </Button>
     </Group>
   </NumberField>
 );`,
@@ -356,8 +388,12 @@ const doc: ComponentDoc = {
     <Label>Quantity</Label>
     <Group>
       <Input />
-      <Button slot="decrement"><Icon name="minus" /></Button>
-      <Button slot="increment"><Icon name="plus" /></Button>
+      <Button slot="decrement">
+        <Icon name="minus" />
+      </Button>
+      <Button slot="increment">
+        <Icon name="plus" />
+      </Button>
     </Group>
     <Text slot="description">Between 0 and 10</Text>
     <FieldError />

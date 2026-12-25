@@ -175,7 +175,10 @@ const doc: ComponentDoc = {
         TypeScript
       </Tag>
       <Tag id="rust" textValue="Rust">
-        Rust<Button slot="remove"><Icon name="close" /></Button>
+        Rust
+        <Button slot="remove">
+          <Icon name="close" />
+        </Button>
       </Tag>
       <Tag id="go" textValue="Go">
         Go

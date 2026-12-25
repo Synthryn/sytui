@@ -195,7 +195,9 @@ const doc: ComponentDoc = {
   <ComboBox aria-label="Fruit" menuTrigger="focus" defaultSelectedKey="banana">
     <Group>
       <Input />
-      <Button><Icon name="chevron-down" /></Button>
+      <Button>
+        <Icon name="chevron-down" />
+      </Button>
     </Group>
     <Popover>
       <ListBox>
@@ -215,7 +217,9 @@ const doc: ComponentDoc = {
   <ComboBox aria-label="Fruit" allowsCustomValue defaultInputValue="Kiwi">
     <Group>
       <Input />
-      <Button><Icon name="chevron-down" /></Button>
+      <Button>
+        <Icon name="chevron-down" />
+      </Button>
     </Group>
     <Popover>
       <ListBox>
@@ -235,7 +239,9 @@ const doc: ComponentDoc = {
   <ComboBox aria-label="Fruit" isInvalid isRequired>
     <Group>
       <Input />
-      <Button><Icon name="chevron-down" /></Button>
+      <Button>
+        <Icon name="chevron-down" />
+      </Button>
     </Group>
     <FieldError />
     <Popover>
@@ -256,7 +262,9 @@ const doc: ComponentDoc = {
   <ComboBox aria-label="Fruit" isDisabled>
     <Group>
       <Input />
-      <Button><Icon name="chevron-down" /></Button>
+      <Button>
+        <Icon name="chevron-down" />
+      </Button>
     </Group>
     <Popover>
       <ListBox>
@@ -517,7 +525,9 @@ const TokenFieldExample = () => <TokenField />;`,
     <Label>Fruit</Label>
     <Group>
       <Input placeholder="Type a fruit" />
-      <Button><Icon name="chevron-down" /></Button>
+      <Button>
+        <Icon name="chevron-down" />
+      </Button>
     </Group>
     <Text slot="description">Type to filter, ArrowDown to choose</Text>
     <FieldError />

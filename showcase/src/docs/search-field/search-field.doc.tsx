@@ -193,7 +193,11 @@ const doc: ComponentDoc = {
         <Group>
           <Icon name="search" className="mr-[8px] text-muted-foreground" />
           <Input placeholder="Find a component" />
-          {isEmpty ? null : <Button><Icon name="close" /></Button>}
+          {isEmpty ? null : (
+            <Button>
+              <Icon name="close" />
+            </Button>
+          )}
         </Group>
       </>
     )}

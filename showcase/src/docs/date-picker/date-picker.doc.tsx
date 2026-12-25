@@ -159,7 +159,9 @@ const doc: ComponentDoc = {
   >
     <Group>
       <DateInput />
-      <Button><Icon name="chevron-down" /></Button>
+      <Button>
+        <Icon name="chevron-down" />
+      </Button>
     </Group>
     <FieldError />
     <Popover>
@@ -183,7 +185,9 @@ const doc: ComponentDoc = {
   <DatePicker aria-label="Date" defaultValue={new CalendarDate(2026, 6, 10)} isInvalid isDisabled>
     <Group>
       <DateInput />
-      <Button><Icon name="chevron-down" /></Button>
+      <Button>
+        <Icon name="chevron-down" />
+      </Button>
     </Group>
     <FieldError />
     <Popover>
@@ -207,7 +211,9 @@ const doc: ComponentDoc = {
   <DatePicker aria-label="Date" defaultValue={new CalendarDate(2026, 6, 10)} isReadOnly isRequired>
     <Group>
       <DateInput />
-      <Button><Icon name="chevron-down" /></Button>
+      <Button>
+        <Icon name="chevron-down" />
+      </Button>
     </Group>
     <FieldError />
     <Popover>
@@ -354,7 +360,9 @@ const doc: ComponentDoc = {
     <Label>Appointment</Label>
     <Group>
       <DateInput />
-      <Button><Icon name="chevron-down" /></Button>
+      <Button>
+        <Icon name="chevron-down" />
+      </Button>
     </Group>
     <Text slot="description">Alt+ArrowDown opens the calendar</Text>
     <FieldError />
@@ -362,11 +370,15 @@ const doc: ComponentDoc = {
       <Dialog>
         <Calendar className="flex flex-col gap-[8px] w-fit">
           <div className="flex items-center">
-            <Button slot="previous"><Icon name="chevron-left" /></Button>
+            <Button slot="previous">
+              <Icon name="chevron-left" />
+            </Button>
             <div className="flex flex-1 justify-center">
               <Heading className="font-bold" />
             </div>
-            <Button slot="next"><Icon name="chevron-right" /></Button>
+            <Button slot="next">
+              <Icon name="chevron-right" />
+            </Button>
           </div>
           <CalendarGrid>
             <CalendarGridHeader>
