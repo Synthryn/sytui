@@ -1,6 +1,6 @@
 {
   // Static assets only. synthryn.com forwards /sytui/* here through a service binding, so the
-  // asset tree (dist/sytui/docs/...) mirrors the public path.
+  // asset tree (dist/sytui/docs/...) mirrors the public path. _redirects opens the first page at /sytui/docs/.
   "name": "sytui-web",
   "compatibility_date": "2026-06-29",
   "workers_dev": false,

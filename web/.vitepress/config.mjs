@@ -14,6 +14,7 @@ export default defineConfig({
   // Inside node_modules so the repository scanners do not read prebundled dependencies.
   cacheDir: "node_modules/.cache/vitepress",
   cleanUrls: true,
+  appearance: "force-dark",
   head: [["link", { rel: "icon", type: "image/svg+xml", href: `${BASE}logo.svg` }]],
   markdown: {
     anchor: { slugify: slug },
@@ -26,14 +27,10 @@ export default defineConfig({
     },
   },
   themeConfig: {
-    logo: "/logo.svg",
+    logoLink: { link: "https://synthryn.com/sytui", target: "_self" },
     search: { provider: "local" },
     outline: [2, 3],
-    nav: [
-      { text: "Get started", link: "/getting-started" },
-      { text: "Components", link: "/components/" },
-      { text: "Synthryn", link: "https://synthryn.com/" },
-    ],
+    nav: [{ text: "GitHub", link: "https://github.com/Synthryn/sytui", noIcon: true }],
     // Written by scripts/docs/build.mjs from scripts/docs/nav.mjs and the component registry.
     sidebar: JSON.parse(readFileSync(new URL("../.content/sidebar.json", import.meta.url), "utf8")),
     footer: { message: "MIT licensed.", copyright: "Synthryn Research" },

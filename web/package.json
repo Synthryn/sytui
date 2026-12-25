@@ -6,14 +6,12 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "deploy": "wrangler deploy",
-    "deploy:dry-run": "wrangler deploy --dry-run",
+    "deploy": "cp _redirects dist/ && wrangler deploy",
+    "deploy:dry-run": "cp _redirects dist/ && wrangler deploy --dry-run",
     "preview": "vitepress preview"
   },
   "devDependencies": {
-    "@fontsource/gloock": "^5.2.8",
-    "@fontsource/hanken-grotesk": "^5.2.8",
-    "@fontsource/ibm-plex-mono": "^5.2.7",
+    "@fontsource/kode-mono": "^5.2.8",
     "vitepress": "1.6.4",
     "wrangler": "^4.107.1"
   },
