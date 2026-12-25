@@ -452,4 +452,5 @@ export { variants, type VariantConfig, type VariantProps } from "./shared/varian
 export { ControlSizeContext, type ControlSize, type ControlSizeProp } from "./shared/control.ts";
 export { Badge, type BadgeProps } from "./badge/index.ts";
 export * from "./card/index.ts";
+export { Spinner, type SpinnerProps } from "./spinner/index.ts";
 export { ScrollPanel, useScrollPanelWidth, type ScrollPanelProps } from "./scroll-panel/index.ts";
