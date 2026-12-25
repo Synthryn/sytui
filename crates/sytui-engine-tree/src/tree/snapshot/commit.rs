@@ -6,6 +6,12 @@ use super::{
     reserve_paint_cache, retained_paint_bytes,
 };
 
+/// Rasterized surfaces (`None` for a cell fallback) with the plan that places them.
+type PlannedFrame = (
+    (GraphicsFramePlan, Option<crate::retained_render::PlannedRasters>),
+    Option<crate::frame_pipeline::CellSidecar>,
+);
+
 impl Engine {
     /// Assemble one coherent cell, diff and ANSI outcome for the current revision.
     ///
@@ -226,8 +232,8 @@ impl Engine {
         Ok(frame)
     }
 
-    /// Derive the graphics plan for a frame, falling back to cells on a cell-safe limit, and
-    /// return the text sidecar the cell layer reuses.
+    /// Rasterize the graphics surfaces for a frame, `None` when a cell-safe limit leaves cells to
+    /// draw it, and return the text sidecar the cell layer reuses.
     fn plan_graphics(
         &self,
         paint: &crate::FramePaintSnapshot,
@@ -236,8 +242,7 @@ impl Engine {
         geometry: &PixelGeometry,
         (profile, budget): (RasterPromotionProfile, GraphicsBudget),
         rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
-    ) -> Result<(GraphicsFramePlan, Option<crate::frame_pipeline::CellSidecar>), FramePipelineError>
-    {
+    ) -> Result<PlannedFrame, FramePipelineError> {
         let mut raster_cache = self.raster_cache.borrow_mut();
         let mut text = crate::retained_render::TextRaster::new(
             &self.state,
@@ -246,10 +251,9 @@ impl Engine {
             (&self.text_fonts, &self.text_frames),
             geometry.identity().cell_dimensions(),
         );
-        let graphics = match crate::retained_render::derive_graphics_plan_with_budget(
+        let planned = crate::retained_render::derive_graphics_plan_with_budget(
             paint,
             geometry,
-            self.state.last_graphics.as_ref(),
             profile,
             self.state.revision,
             (budget, rich_budget),
@@ -257,19 +261,95 @@ impl Engine {
                 text: &mut text,
                 cache: &mut raster_cache,
             },
-        ) {
-            Ok(graphics) => graphics,
-            Err(FramePipelineError::Graphics(error)) if error.is_cell_safe_limit() => {
-                GraphicsFramePlan::cell_fallback_with_budget(
+        )
+        .and_then(|rasters| Ok((rasters.placed()?, rasters)));
+        let planned = match planned {
+            Ok((placed, rasters)) => (placed, Some(rasters)),
+            Err(error) => (self.cell_fallback_plan(error, geometry, budget)?, None),
+        };
+        Ok((planned, text.into_sidecar()))
+    }
+
+    /// The plan that leaves the frame to cells, for a graphics failure that allows it.
+    fn cell_fallback_plan(
+        &self,
+        error: FramePipelineError,
+        geometry: &PixelGeometry,
+        budget: GraphicsBudget,
+    ) -> Result<GraphicsFramePlan, FramePipelineError> {
+        match error {
+            FramePipelineError::Graphics(error) if error.is_cell_safe_limit() => {
+                Ok(GraphicsFramePlan::cell_fallback_with_budget(
                     self.state.revision,
                     Some(geometry),
                     error,
                     budget,
-                )
+                ))
             }
-            Err(error) => return Err(error),
+            error => Err(error),
+        }
+    }
+
+    /// The cell layer under `graphics`, complete when that plan fell back to cells.
+    fn cell_composite(
+        &mut self,
+        key: RenderCacheKey,
+        options: &FramePipelineOptions,
+        geometry: &PixelGeometry,
+        layout: &crate::LayoutResult,
+        (paint, graphics, deferred): (
+            &crate::FramePaintSnapshot,
+            &GraphicsFramePlan,
+            &BTreeSet<usize>,
+        ),
+        sidecar: Option<crate::frame_pipeline::CellSidecar>,
+    ) -> Result<crate::CompositeFrame, FramePipelineError> {
+        let under_graphics = !graphics.is_cell_only_fallback();
+        // A composite with placements left to cells is specific to that verdict, so it bypasses
+        // the cache.
+        let cached = deferred.is_empty();
+        if let Some(composite) = self.state.render_cache.get(key).filter(|_| cached) {
+            return Ok(composite);
+        }
+        // The cell layer needs its own paint: bounds, length scale and implicit border width
+        // differ from device pixels, and pixel-to-cell inference cannot recover them. The
+        // device-pixel paint only says which placements graphics owns.
+        self.diagnostics.enter(crate::FramePhase::Style);
+        let cell_paint = crate::retained_render::build_retained_paint(
+            &self.state,
+            layout,
+            None,
+            &mut None,
+        )?;
+        let proportional = crate::retained_render::ProportionalText::new(
+            std::rc::Rc::clone(&self.text_fonts),
+            geometry.identity().cell_dimensions(),
+        );
+        self.diagnostics.enter(crate::FramePhase::Composition);
+        let layer = if under_graphics {
+            crate::frame_pipeline::CellLayer::UnderGraphics {
+                pixel_paint: paint.paint(),
+                graphics,
+                deferred,
+            }
+        } else {
+            crate::frame_pipeline::CellLayer::Complete
         };
-        Ok((graphics, text.into_sidecar()))
+        let composite = crate::frame_pipeline::build_composite(
+            &self.state,
+            options,
+            layer,
+            cell_paint.paint(),
+            sidecar,
+            (
+                (under_graphics && self.state.pixel_text).then_some(&proportional),
+                &self.text_frames,
+            ),
+        )?;
+        if cached {
+            self.state.render_cache.insert(key, composite.clone());
+        }
+        Ok(composite)
     }
 
     fn build_graphics_frame(
@@ -300,64 +380,57 @@ impl Engine {
             rich_budget,
         )?;
         self.diagnostics.enter(crate::FramePhase::Composition);
-        let (graphics, sidecar) =
+        let ((mut graphics, rasters), mut sidecar) =
             self.plan_graphics(&paint, &layout, options, geometry, (profile, budget), rich_budget)?;
+        let key = RenderCacheKey::new(self.state.revision, options.columns, options.profile)
+            .with_color_depth(options.ansi.capabilities.color_depth);
+        let none = BTreeSet::new();
+        let mut composite = None;
+        if let Some(rasters) = rasters {
+            // Translucent pixels blend over the cell backgrounds, so the cells come first.
+            let cells = self.cell_composite(
+                key.with_graphics_layer(true),
+                options,
+                geometry,
+                &layout,
+                (&paint, &graphics, &none),
+                sidecar.take(),
+            )?;
+            let finished = rasters.finish(
+                graphics,
+                (cells.screen(), &options.ansi.styles),
+                &mut self.raster_cache.borrow_mut(),
+                self.state.last_graphics.as_ref(),
+                geometry,
+                rich_budget,
+                paint.validation_scratch,
+            );
+            graphics = match finished {
+                Ok(graphics) => {
+                    composite = Some(cells);
+                    graphics
+                }
+                Err(error) => self.cell_fallback_plan(error, geometry, budget)?,
+            };
+        }
         // A graphics plan that fell back to cells needs the complete cell layer.
         let under_graphics = !graphics.is_cell_only_fallback();
-        let key = RenderCacheKey::new(self.state.revision, options.columns, options.profile)
-            .with_graphics_layer(under_graphics)
-            .with_color_depth(options.ansi.capabilities.color_depth);
         // Placements the terminal will not display this frame are drawn by cells.
-        // Such a composite is specific to that verdict, so it bypasses the cache.
         let deferred = if under_graphics {
             deferral.deferred_source_orders(&graphics)
         } else {
             BTreeSet::new()
         };
-        let cached = deferred.is_empty();
-        let composite = if let Some(composite) = self.state.render_cache.get(key).filter(|_| cached)
-        {
-            composite
-        } else {
-            // The cell layer needs its own paint: bounds, length scale and implicit border width
-            // differ from device pixels, and pixel-to-cell inference cannot recover them. The
-            // device-pixel paint only says which placements graphics owns.
-            self.diagnostics.enter(crate::FramePhase::Style);
-            let cell_paint = crate::retained_render::build_retained_paint(
-                &self.state,
-                &layout,
-                None,
-                &mut None,
-            )?;
-            let proportional = crate::retained_render::ProportionalText::new(
-                std::rc::Rc::clone(&self.text_fonts),
-                geometry.identity().cell_dimensions(),
-            );
-            self.diagnostics.enter(crate::FramePhase::Composition);
-            let layer = if under_graphics {
-                crate::frame_pipeline::CellLayer::UnderGraphics {
-                    pixel_paint: paint.paint(),
-                    graphics: &graphics,
-                    deferred: &deferred,
-                }
-            } else {
-                crate::frame_pipeline::CellLayer::Complete
-            };
-            let composite = crate::frame_pipeline::build_composite(
-                &self.state,
+        let composite = match composite.filter(|_| deferred.is_empty()) {
+            Some(composite) => composite,
+            None => self.cell_composite(
+                key.with_graphics_layer(under_graphics),
                 options,
-                layer,
-                cell_paint.paint(),
+                geometry,
+                &layout,
+                (&paint, &graphics, &deferred),
                 sidecar,
-                (
-                    (under_graphics && self.state.pixel_text).then_some(&proportional),
-                    &self.text_frames,
-                ),
-            )?;
-            if cached {
-                self.state.render_cache.insert(key, composite.clone());
-            }
-            composite
+            )?,
         };
         let frame = crate::finish_frame(
             self.state.last_composite.as_ref(),

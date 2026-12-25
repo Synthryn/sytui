@@ -1,9 +1,9 @@
 //! Composite translucent pixels over the pixels `SyTUI` itself paints beneath them.
 //!
 //! Terminals differ in how they blend images: a browser blends in gamma sRGB, Kitty in
-//! linear light. Where the backdrop is our own paint the engine blends the two here and
-//! uploads opaque pixels, so no terminal is asked to blend. Alpha stays only over content
-//! `SyTUI` does not own.
+//! linear light. Where the backdrop is our own paint, a surface beneath or a cell background,
+//! the engine blends the two here and uploads opaque pixels, so no terminal is asked to blend.
+//! Alpha stays only over content `SyTUI` does not own.
 
 use std::hash::{DefaultHasher, Hash, Hasher};
 
@@ -17,9 +17,11 @@ use crate::{FramePipelineError, GraphicsFrameResource, PaintRect, PaintResourceR
 /// `items` are in painter order: each is composited over the ones before it.
 pub(super) fn over_own_paint(
     items: &mut [RasterizedContext],
+    cells: Option<&CellBackgrounds<'_>>,
     cache: &mut RasterCache,
-) -> Result<(), FramePipelineError> {
-    for upper in 1..items.len() {
+) -> Result<bool, FramePipelineError> {
+    let mut changed = false;
+    for upper in 0..items.len() {
         let (lower, rest) = items.split_at_mut(upper);
         let item = &mut rest[0];
         let Some(visible) = item.visible else { continue };
@@ -27,7 +29,8 @@ pub(super) fn over_own_paint(
             .iter()
             .filter(|below| below.visible.is_some_and(|shown| overlaps(shown, visible)))
             .collect();
-        if beneath.is_empty() {
+        let painted = cells.and_then(|cells| cells.under(item.bounds, visible));
+        if beneath.is_empty() && painted.is_none() {
             continue;
         }
         // The answer depends on what is beneath and where, relative to this surface.
@@ -39,11 +42,12 @@ pub(super) fn over_own_paint(
                 relative(below.bounds, item.bounds).hash(hasher);
                 below.visible.map(|shown| relative(shown, item.bounds)).hash(hasher);
             }
+            painted.hash(hasher);
         });
         let output = if let Some(output) = cache.get(key) {
             output
         } else {
-            let output = match composite(item, visible, &beneath) {
+            let output = match composite(item, visible, &beneath, painted.as_ref()) {
                 Some(rgba) => {
                     // Named by its pixels: a surface that scrolls over an even backdrop
                     // keeps its identity and is not uploaded again.
@@ -70,9 +74,90 @@ pub(super) fn over_own_paint(
         };
         if let RasterOutput::Surface { resource, .. } = output {
             item.resource = resource;
+            changed = true;
         }
     }
-    Ok(())
+    Ok(changed)
+}
+
+/// The background colours the cell layer painted, addressed in device pixels.
+pub(super) struct CellBackgrounds<'a> {
+    screen: &'a sytui_engine_frame::ScreenBuffer,
+    styles: &'a crate::AnsiStyleTable,
+    cell: (u32, u32),
+}
+
+/// The painted backgrounds of the cells one surface covers.
+#[derive(Hash)]
+struct Painted {
+    /// Where the surface's first pixel lies within its cell, and the cell size.
+    offset: (i64, i64),
+    cell: (i64, i64),
+    /// The covered cells, `columns` to a row, starting at the surface's first cell.
+    columns: i64,
+    colors: Vec<Option<[u8; 3]>>,
+}
+
+impl Painted {
+    /// The colour of the cell under the surface's pixel `(x, y)`.
+    fn at(&self, x: i64, y: i64) -> Option<[u8; 3]> {
+        let column = (self.offset.0 + x).div_euclid(self.cell.0);
+        let row = (self.offset.1 + y).div_euclid(self.cell.1);
+        let index = usize::try_from(row * self.columns + column).ok()?;
+        self.colors.get(index).copied().flatten()
+    }
+}
+
+impl<'a> CellBackgrounds<'a> {
+    pub(super) fn new(
+        screen: &'a sytui_engine_frame::ScreenBuffer,
+        styles: &'a crate::AnsiStyleTable,
+        cell: (u32, u32),
+    ) -> Self {
+        Self { screen, styles, cell }
+    }
+
+    /// The cells under the visible part of a surface at `bounds`, or `None` when the terminal's
+    /// own background is all that lies there. Only a direct colour is known: the others follow
+    /// the terminal's theme.
+    fn under(&self, bounds: PaintRect, visible: PaintRect) -> Option<Painted> {
+        let cell = (i64::from(self.cell.0.max(1)), i64::from(self.cell.1.max(1)));
+        let left = i64::from(bounds.x).div_euclid(cell.0);
+        let top = i64::from(bounds.y).div_euclid(cell.1);
+        let columns = (i64::from(bounds.x) + i64::from(bounds.width) - 1).div_euclid(cell.0) - left + 1;
+        let rows = (i64::from(bounds.y) + i64::from(bounds.height) - 1).div_euclid(cell.1) - top + 1;
+        let shown_columns = i64::from(visible.x).div_euclid(cell.0)
+            ..=(i64::from(visible.x) + i64::from(visible.width) - 1).div_euclid(cell.0);
+        let shown_rows = i64::from(visible.y).div_euclid(cell.1)
+            ..=(i64::from(visible.y) + i64::from(visible.height) - 1).div_euclid(cell.1);
+        let mut any = false;
+        let colors = (top..top + rows)
+            .flat_map(|row| (left..left + columns).map(move |column| (row, column)))
+            .map(|(row, column)| {
+                if !shown_rows.contains(&row) || !shown_columns.contains(&column) {
+                    return None;
+                }
+                let screen_cell = self
+                    .screen
+                    .cell(usize::try_from(row).ok()?, usize::try_from(column).ok()?)?;
+                let style = self.styles.get(screen_cell.style());
+                let crate::AnsiColor::TrueColor { red, green, blue } = style.background else {
+                    return None;
+                };
+                if style.reverse {
+                    return None;
+                }
+                any = true;
+                Some([red, green, blue])
+            })
+            .collect();
+        any.then_some(Painted {
+            offset: (i64::from(bounds.x) - left * cell.0, i64::from(bounds.y) - top * cell.1),
+            cell,
+            columns,
+            colors,
+        })
+    }
 }
 
 fn overlaps(a: PaintRect, b: PaintRect) -> bool {
@@ -116,23 +201,29 @@ fn over(source: [u8; 4], backdrop: [u8; 3]) -> [u8; 3] {
     })
 }
 
-/// The opaque colour beneath `(x, y)`, or `None` where our paint leaves it translucent.
-fn backdrop(beneath: &[&RasterizedContext], x: i64, y: i64) -> Option<[u8; 3]> {
+/// The opaque colour beneath `(x, y)`, or `None` where our paint leaves it translucent. Every
+/// image is shown above the cell backgrounds, so `painted` is the bottom of the stack.
+fn backdrop(
+    beneath: &[&RasterizedContext],
+    painted: Option<[u8; 3]>,
+    x: i64,
+    y: i64,
+) -> Option<[u8; 3]> {
     let mut translucent = Vec::new();
+    let resolve = |opaque: [u8; 3], translucent: Vec<[u8; 4]>| {
+        translucent.into_iter().rev().fold(opaque, |below, pixel| over(pixel, below))
+    };
     for surface in beneath.iter().rev() {
         let Some(pixel) = sample(surface, x, y) else { continue };
         match pixel[3] {
             0 => {}
             u8::MAX => {
-                let opaque = [pixel[0], pixel[1], pixel[2]];
-                return Some(
-                    translucent.into_iter().rev().fold(opaque, |below, pixel| over(pixel, below)),
-                );
+                return Some(resolve([pixel[0], pixel[1], pixel[2]], translucent));
             }
             _ => translucent.push(pixel),
         }
     }
-    None
+    painted.map(|opaque| resolve(opaque, translucent))
 }
 
 /// The surface's pixels with every translucent one over our own opaque paint resolved, or
@@ -141,6 +232,7 @@ fn composite(
     item: &RasterizedContext,
     visible: PaintRect,
     beneath: &[&RasterizedContext],
+    painted: Option<&Painted>,
 ) -> Option<Vec<u8>> {
     let width = i64::from(item.bounds.width);
     let mut output: Option<Vec<u8>> = None;
@@ -156,7 +248,8 @@ fn composite(
         if dx < 0 || dy < 0 || dx >= i64::from(shown.2) || dy >= i64::from(shown.3) {
             continue;
         }
-        let Some(below) = backdrop(beneath, x, y) else { continue };
+        let cell = painted.and_then(|painted| painted.at(index64 % width, index64 / width));
+        let Some(below) = backdrop(beneath, cell, x, y) else { continue };
         let [red, green, blue] = over(*pixel, below);
         let output = output.get_or_insert_with(|| item.resource.rgba().to_vec());
         output[index * 4..index * 4 + 4].copy_from_slice(&[red, green, blue, u8::MAX]);
@@ -189,7 +282,7 @@ mod tests {
     fn a_translucent_fill_is_blended_over_our_paint_and_keeps_alpha_elsewhere() {
         // 30% white over an opaque dark surface that covers only the fill's first pixel.
         let mut items = [surface(0, [10, 10, 10, 255]), surface(1, [255, 255, 255, 77])];
-        over_own_paint(&mut items, &mut RasterCache::default()).expect("flatten");
+        over_own_paint(&mut items, None, &mut RasterCache::default()).expect("flatten");
         assert_eq!(items[1].resource.rgba(), [84, 84, 84, 255, 255, 255, 255, 77]);
     }
 }

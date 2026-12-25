@@ -6,7 +6,7 @@
 mod handle_fixture;
 use handle_fixture::handle;
 use sytui_engine::{
-    CommittedFrame, Engine, FramePipelineOptions, LayoutViewport, PaintRect, PixelDimensions,
+    AnsiColorDepth, CommittedFrame, Engine, FramePipelineOptions, LayoutViewport, PaintRect, PixelDimensions,
     PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness,
 };
 use sytui_protocol::{
@@ -43,6 +43,9 @@ fn apply(engine: &mut Engine, transaction: u64, mut mutations: Vec<Mutation>) {
 }
 
 fn frame(engine: &mut Engine) -> CommittedFrame {
+    // Pixel graphics come with direct colour, which the blend under a translucent box reads.
+    let mut options = FramePipelineOptions::new(COLUMNS);
+    options.ansi.capabilities.color_depth = AnsiColorDepth::TrueColor;
     let viewport = LayoutViewport { columns: u32::from(COLUMNS), rows: u32::from(ROWS) };
     let layout = engine.layout(viewport).expect("layout");
     let generation = PixelGeometryGeneration::new(1, "kitty", 1).expect("generation");
@@ -63,7 +66,7 @@ fn frame(engine: &mut Engine) -> CommittedFrame {
         .expect("geometry")
         .expect("observed geometry");
     engine
-        .commit_frame_with_pixel_geometry(FramePipelineOptions::new(COLUMNS), geometry)
+        .commit_frame_with_pixel_geometry(options, geometry)
         .expect("graphics frame")
 }
 
@@ -177,9 +180,30 @@ fn changing_a_child_paints_nothing_for_its_rounded_parent() {
     frame(&mut engine);
     assert_eq!(
         engine.raster_cache_stats().rasters - before,
-        4,
-        "only the pill's four corners are new pixels"
+        8,
+        "only the pill's four corners are new pixels: each drawn, then blended over the card"
     );
+}
+
+#[test]
+fn a_translucent_box_is_blended_over_the_cell_background_beneath_it() {
+    let mut scene = card_scene();
+    scene.push(style(CARD, "background", text("#1e3a8a80")));
+    let frame = frame(&mut engine(scene));
+    let graphics = frame.graphics();
+    let [placement] = graphics.placements() else { panic!("the whole card is one surface") };
+    let surface = graphics
+        .resources()
+        .iter()
+        .find(|resource| resource.resource() == placement.resource())
+        .expect("surface");
+    let middle = usize::try_from((surface.height() / 2 * surface.width() + surface.width() / 2) * 4)
+        .expect("offset");
+    let pixel = &surface.rgba()[middle..middle + 4];
+    // #1e3a8a at 128/255 over the root's #7f1d1d, blended in sRGB as a browser does.
+    for (got, expected) in pixel.iter().zip([78u8, 44, 84, 255]) {
+        assert!(got.abs_diff(expected) <= 1, "{pixel:?}");
+    }
 }
 
 #[test]

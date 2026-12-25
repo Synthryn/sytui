@@ -11,8 +11,8 @@ use super::lowering::{
     opacity_owner_context, opacity_path,
 };
 use super::model::{
-    DirectRasterGroup, LengthScale, PlacementPaint, contains_rect, fit_paint_rect, paint_rect,
-    union_rect,
+    DirectRasterGroup, LengthScale, PlacementPaint, RasterizedContext, contains_rect,
+    fit_paint_rect, paint_rect, union_rect,
 };
 use super::rasterize::{RasterResources, resolve};
 use super::text::TextRaster;
@@ -50,12 +50,11 @@ fn promotion_reserved_bytes(promotion: &crate::RasterPromotionPlan) -> usize {
 pub(crate) fn derive_graphics_plan_with_budget(
     snapshot: &crate::FramePaintSnapshot,
     geometry: &PixelGeometry,
-    previous: Option<&GraphicsFramePlan>,
     profile: RasterPromotionProfile,
     revision: u64,
     budgets: (GraphicsBudget, &mut Option<&mut dyn crate::RichStyleBudget>),
     resources: &mut RasterResources<'_, '_>,
-) -> Result<GraphicsFramePlan, FramePipelineError> {
+) -> Result<PlannedRasters, FramePipelineError> {
     let _span = crate::Span::start(crate::Stage::GraphicsPlan);
     let (budget, rich_budget) = budgets;
     budget.validate().map_err(|error| {
@@ -98,16 +97,14 @@ pub(crate) fn derive_graphics_plan_with_budget(
         Vec::new()
     };
     let outputs = resolve(&candidates, &order, budget, resources)?;
-    let mut raster_items = rasterized_contexts(
+    let items = rasterized_contexts(
         &candidates,
         outputs,
         &order,
         &promotion,
         (geometry, &*resources.text),
     )?;
-    super::flatten::over_own_paint(&mut raster_items, resources.cache)?;
-
-    let mut plan = with_rich_scratch(rich_budget, scratch, || {
+    let base = with_rich_scratch(rich_budget, scratch, || {
         GraphicsFramePlan::for_geometry_with_budget(geometry, budget)
             .and_then(|plan| {
                 plan.with_shared_paint_promotion(
@@ -120,8 +117,50 @@ pub(crate) fn derive_graphics_plan_with_budget(
     })?
     .with_revision(revision);
 
-    place_rasters(&mut plan, raster_items, cell_interiors)?;
-    finish_with_damage(plan, previous, geometry, rich_budget, scratch)
+    Ok(PlannedRasters { base, items, interiors: cell_interiors })
+}
+
+/// A graphics plan whose surfaces are rasterized but not yet blended over what lies beneath them,
+/// which needs the cell layer built from [`PlannedRasters::placed`].
+pub(crate) struct PlannedRasters {
+    base: GraphicsFramePlan,
+    items: Vec<RasterizedContext>,
+    interiors: Vec<(u64, crate::CellInterior)>,
+}
+
+impl PlannedRasters {
+    /// The plan with its surfaces placed as rasterized: it tells the cell layer what the
+    /// graphics layer draws.
+    pub(crate) fn placed(&self) -> Result<GraphicsFramePlan, FramePipelineError> {
+        let mut plan = self.base.clone();
+        place_rasters(&mut plan, &self.items, &self.interiors)?;
+        Ok(plan)
+    }
+
+    /// Blend the translucent pixels over our own paint, `screen` included, and add the damage
+    /// since `previous`. `placed` is reused when nothing blended.
+    pub(crate) fn finish(
+        mut self,
+        placed: GraphicsFramePlan,
+        (screen, styles): (&sytui_engine_frame::ScreenBuffer, &crate::AnsiStyleTable),
+        cache: &mut super::RasterCache,
+        previous: Option<&GraphicsFramePlan>,
+        geometry: &PixelGeometry,
+        rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
+        scratch: usize,
+    ) -> Result<GraphicsFramePlan, FramePipelineError> {
+        let cell = geometry.identity().cell_dimensions();
+        let cells = super::flatten::CellBackgrounds::new(screen, styles, (cell.width(), cell.height()));
+        let blended = super::flatten::over_own_paint(&mut self.items, Some(&cells), cache)?;
+        let plan = if blended {
+            let mut plan = self.base;
+            place_rasters(&mut plan, &self.items, &self.interiors)?;
+            plan
+        } else {
+            placed
+        };
+        finish_with_damage(plan, previous, geometry, rich_budget, scratch)
+    }
 }
 
 struct RecordContext<'a> {
