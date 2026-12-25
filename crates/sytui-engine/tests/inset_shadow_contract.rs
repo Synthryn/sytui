@@ -92,9 +92,9 @@ fn pixel(surface: &(u32, Vec<u8>), x: u32, y: u32) -> [u8; 4] {
 }
 
 const BLACK: [u8; 4] = [0, 0, 0, 255];
-// The opaque square background stays in cells beneath the placement, so the
-// surface holds only the shadow; the hole is transparent.
-const CLEAR: [u8; 4] = [0, 0, 0, 0];
+// The placement takes the box from the cells, so the surface holds the box's own
+// white fill and the shadow over it; the hole shows the fill.
+const FILL: [u8; 4] = [255, 255, 255, 255];
 
 #[test]
 fn an_offset_inset_shadow_fills_the_strip_the_hole_uncovers() {
@@ -103,16 +103,16 @@ fn an_offset_inset_shadow_fills_the_strip_the_hole_uncovers() {
     for y in [0, 8, 15] {
         assert_eq!(pixel(&surface, 0, y), BLACK);
         assert_eq!(pixel(&surface, 2, y), BLACK);
-        assert_eq!(pixel(&surface, 3, y), CLEAR);
-        assert_eq!(pixel(&surface, 15, y), CLEAR);
+        assert_eq!(pixel(&surface, 3, y), FILL);
+        assert_eq!(pixel(&surface, 15, y), FILL);
     }
 }
 
 #[test]
 fn a_negative_offset_shadows_the_opposite_edge() {
     let surface = render(-3, 0, 255, 0);
-    assert_eq!(pixel(&surface, 0, 8), CLEAR);
-    assert_eq!(pixel(&surface, 12, 8), CLEAR);
+    assert_eq!(pixel(&surface, 0, 8), FILL);
+    assert_eq!(pixel(&surface, 12, 8), FILL);
     assert_eq!(pixel(&surface, 13, 8), BLACK);
     assert_eq!(pixel(&surface, 15, 8), BLACK);
 }
@@ -124,15 +124,15 @@ fn spread_shrinks_the_hole_into_a_ring() {
     assert_eq!(pixel(&surface, 1, 8), BLACK);
     assert_eq!(pixel(&surface, 8, 1), BLACK);
     assert_eq!(pixel(&surface, 14, 8), BLACK);
-    assert_eq!(pixel(&surface, 2, 2), CLEAR);
-    assert_eq!(pixel(&surface, 8, 8), CLEAR);
+    assert_eq!(pixel(&surface, 2, 2), FILL);
+    assert_eq!(pixel(&surface, 8, 8), FILL);
 }
 
 #[test]
-fn a_translucent_inset_shadow_keeps_its_alpha() {
+fn a_translucent_inset_shadow_is_blended_over_the_fill() {
     let surface = render(3, 0, 128, 0);
-    assert_eq!(pixel(&surface, 1, 8), [0, 0, 0, 128]);
-    assert_eq!(pixel(&surface, 8, 8), CLEAR);
+    assert_eq!(pixel(&surface, 1, 8), [127, 127, 127, 255]);
+    assert_eq!(pixel(&surface, 8, 8), FILL);
 }
 
 #[test]

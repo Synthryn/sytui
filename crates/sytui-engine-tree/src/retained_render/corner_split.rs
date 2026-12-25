@@ -71,14 +71,15 @@ pub(super) fn cell_filled_boxes<'a>(
     let mut filled: Vec<PaintRect> = Vec::new();
     // The cell-filled boxes with their context, until a window over them draws them in pixels.
     let mut cell_boxes: Vec<(PaintContextId, PaintRect)> = Vec::new();
-    // A translucent border edge is an image that claims its box's whole placement from the
-    // cells, so the box's own opaque fill must be pixels in the same image.
+    // A translucent border edge or an inset shadow is an image that claims its box's whole
+    // placement from the cells, so the box's own opaque fill must be pixels in the same image.
     let edged: BTreeSet<u64> = order
         .entries()
         .iter()
         .filter(|entry| direct(entry))
         .filter_map(|entry| match entry.node {
             PaintNode::Rect(rect) if rect.border_edge.is_some() => Some(rect.stacking.order),
+            PaintNode::Shadow(shadow) if shadow.inset => Some(shadow.stacking.order),
             _ => None,
         })
         .collect();

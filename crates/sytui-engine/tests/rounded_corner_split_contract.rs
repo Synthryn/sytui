@@ -247,3 +247,30 @@ fn a_box_with_an_image_beneath_it_stays_whole_pixels() {
     assert_eq!(background(&frame, 3, 6), root, "its cells keep the color behind it");
     assert_eq!(background(&frame, 0, 0), root, "so the root shows outside its arcs");
 }
+
+#[test]
+fn a_box_with_an_inset_shadow_keeps_its_fill_in_the_same_picture() {
+    let shadow = StyleShadowValue::new(
+        0,
+        0,
+        4,
+        0,
+        StylePaintColor::Rgba { red: 0, green: 0, blue: 0, alpha: 13 },
+    )
+    .expect("shadow");
+    let mut scene = card_scene();
+    scene.push(style(CARD, "radius", PropertyValue::Integer(0)));
+    scene.push(style(CARD, "shadow", PropertyValue::Shadow(Some(shadow))));
+    scene.push(style(CARD, "shadowInset", PropertyValue::Bool(true)));
+    let frame = frame(&mut engine(scene));
+    let graphics = frame.graphics();
+    let [placement] = graphics.placements() else { panic!("the whole card is one surface") };
+    let surface = graphics
+        .resources()
+        .iter()
+        .find(|resource| resource.resource() == placement.resource())
+        .expect("surface");
+    let middle = usize::try_from((surface.height() / 2 * surface.width() + surface.width() / 2) * 4)
+        .expect("index");
+    assert_eq!(surface.rgba()[middle..middle + 4], [0x1e, 0x3a, 0x8a, 0xff]);
+}
