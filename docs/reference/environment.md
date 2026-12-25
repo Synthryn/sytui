@@ -27,7 +27,7 @@ CI and release tooling (`SYTUI_TEST_*`, `SYTUI_QUAL_*`, `SYTUI_BENCH_*`, `SYTUI_
 | `HOME` | rust | path | unset | Fallback for the default log directory. |
 | `SSH_TTY` | typescript | path | unset | Present for an allocated remote terminal: the session is routed as SSH. `SSH_CONNECTION` alone does not count. |
 | `TMUX` | typescript | non-empty | unset | Marks a tmux session; Kitty graphics there need `SYTUI_RENDERER=kitty` or `SYTUI_GRAPHICS=kitty`. |
-| `STY` | typescript | non-empty | unset | Marks a GNU screen session. |
+| `STY` | typescript | non-empty | unset | Marks a GNU screen session; 24-bit color is off, whatever `COLORTERM` says. |
 | `ZELLIJ` | typescript | non-empty | unset | Marks a Zellij session. |
 | `MOSH_CONNECTION` | - | non-empty | unset | With `MOSH_IP` and `MOSH_PORT`, marks mosh, which drops clipboard and notification sequences: they are never wrapped for a multiplexer. |
 | `MOSH_IP` | - | non-empty | unset | See `MOSH_CONNECTION`. |
@@ -50,7 +50,7 @@ CI and release tooling (`SYTUI_TEST_*`, `SYTUI_QUAL_*`, `SYTUI_BENCH_*`, `SYTUI_
 | `ITERM_SESSION_ID` | - | non-empty | unset | Terminal identity evidence: iTerm2. |
 | `LC_TERMINAL` | - | terminal name | unset | `iTerm2` is terminal identity evidence for iTerm2, and survives SSH where `TERM_PROGRAM` does not. |
 | `ALACRITTY_SOCKET` | - | path | unset | Terminal identity evidence: Alacritty. |
-| `WT_SESSION` | - | non-empty | unset | Terminal identity evidence: Windows Terminal. |
+| `WT_SESSION` | - | non-empty | unset | Terminal identity evidence: Windows Terminal; turns on 24-bit color, also inside WSL. |
 | `KONSOLE_VERSION` | - | version | unset | Terminal identity evidence: Konsole. |
 | `VTE_VERSION` | - | version | unset | Terminal identity evidence: a VTE terminal such as GNOME Terminal. |
 | `SYTUI_WRITE_RETRY_MS` | rust | milliseconds | no limit; 1500 at exit | How long a write waits for a terminal that takes no bytes; every drained byte renews the wait. Unset, frames, probes, setup and controls wait until the terminal reads again, and restoring at exit waits 1500. Set, it limits the first and can shorten the second, and a run that reaches it fails and restores the terminal. |

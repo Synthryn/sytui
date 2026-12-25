@@ -252,3 +252,13 @@ fn a_concealed_wide_span_is_drawn_again_where_the_old_span_is_cleared() {
     let diff = crate::diff_frames(Some(before.screen()), after.screen()).expect("diff");
     assert_eq!(diff.operations(), [], "cells that look the same are not drawn again");
 }
+
+#[test]
+fn reduced_colors_never_use_the_entries_a_terminal_theme_replaces() {
+    use super::color::nearest_ansi256;
+    for (color, index) in
+        [((0, 0, 0), 16), ((255, 255, 255), 231), ((255, 0, 0), 196), ((128, 128, 128), 244)]
+    {
+        assert_eq!(nearest_ansi256(color), index, "{color:?}");
+    }
+}

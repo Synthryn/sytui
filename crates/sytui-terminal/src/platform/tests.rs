@@ -22,6 +22,7 @@ use super::{
 };
 #[cfg(unix)]
 use crate::MonotonicClock;
+use crate::config::ColorHost;
 use crate::{CapabilityEvidence, TerminalCapabilities, TerminalColorDepth, TerminalSize};
 #[cfg(unix)]
 use rustix::process::{Pid, WaitOptions, waitpid};
@@ -359,6 +360,7 @@ fn terminal_name_normalization_does_not_enable_optional_modes() {
             terminal_type: Some("  VT100  "),
             color_terminal: None,
             no_color: false,
+            color_host: ColorHost::Other,
             terminfo_truecolor: false,
             locale_available: true,
         },
@@ -385,6 +387,7 @@ fn term_256_color_matching_uses_normalized_name() {
             terminal_type: Some(" XTERM-256COLOR "),
             color_terminal: None,
             no_color: false,
+            color_host: ColorHost::Other,
             terminfo_truecolor: false,
             locale_available: false,
         },
@@ -404,6 +407,7 @@ fn terminfo_truecolor_requires_positive_evidence_and_respects_no_color() {
             terminal_type: Some("xterm-kitty"),
             color_terminal: None,
             no_color: false,
+            color_host: ColorHost::Other,
             terminfo_truecolor: true,
             locale_available: true,
         },
@@ -418,6 +422,7 @@ fn terminfo_truecolor_requires_positive_evidence_and_respects_no_color() {
             terminal_type: Some("unknown"),
             color_terminal: None,
             no_color: false,
+            color_host: ColorHost::Other,
             terminfo_truecolor: false,
             locale_available: true,
         },
@@ -432,11 +437,53 @@ fn terminfo_truecolor_requires_positive_evidence_and_respects_no_color() {
             terminal_type: Some("xterm-kitty"),
             color_terminal: None,
             no_color: true,
+            color_host: ColorHost::Other,
             terminfo_truecolor: true,
             locale_available: true,
         },
     );
     assert_eq!(no_color.color_depth, TerminalColorDepth::Monochrome);
+}
+
+#[test]
+fn color_depth_follows_the_terminal_that_draws() {
+    let bare = TerminalEnvironment {
+        terminal_type: Some("xterm-256color"),
+        color_terminal: None,
+        no_color: false,
+        color_host: ColorHost::Other,
+        terminfo_truecolor: false,
+        locale_available: true,
+    };
+    let depth = |environment| {
+        capabilities_from_environment_values(true, true, CapabilityEvidence::Supported, environment)
+            .color_depth
+    };
+    let named = |name| TerminalEnvironment { terminal_type: Some(name), ..bare };
+
+    assert_eq!(depth(named("xterm-kitty")), TerminalColorDepth::TrueColor);
+    assert_eq!(depth(named("xterm-ghostty")), TerminalColorDepth::TrueColor);
+    let windows = TerminalEnvironment { color_host: ColorHost::WindowsTerminal, ..bare };
+    assert_eq!(depth(windows), TerminalColorDepth::TrueColor);
+    assert_eq!(
+        depth(TerminalEnvironment { no_color: true, ..windows }),
+        TerminalColorDepth::Monochrome
+    );
+    assert_eq!(
+        depth(TerminalEnvironment { terminal_type: Some("dumb"), ..windows }),
+        TerminalColorDepth::Monochrome
+    );
+
+    let screen = TerminalEnvironment {
+        color_terminal: Some("truecolor"),
+        color_host: ColorHost::GnuScreen,
+        ..named("screen.xterm-256color")
+    };
+    assert_eq!(depth(screen), TerminalColorDepth::Ansi256);
+    assert_eq!(
+        depth(TerminalEnvironment { terminal_type: Some("screen"), ..screen }),
+        TerminalColorDepth::Ansi16
+    );
 }
 
 #[test]
