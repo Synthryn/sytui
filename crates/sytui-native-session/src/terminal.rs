@@ -287,6 +287,12 @@ pub(super) enum PendingFrame {
 /// How long after the first frame the proof may still arrive before the fallbacks draw.
 const PENDING_FRAME_WINDOW_MS: u64 = 100;
 
+/// The longest the first commit waits for the startup probes, so that the screen is painted once,
+/// on what they prove and between frame marks.
+// shortcut: the queries still go out one at a time and the ceiling is the same over SSH; batch them
+// and scale it by the round trip if a slow link should paint once too.
+const FIRST_FRAME_HOLD_MS: u64 = 150;
+
 #[expect(
     clippy::struct_excessive_bools,
     reason = "the flags vary independently; an enum would add states that cannot occur"
@@ -377,6 +383,8 @@ pub(super) struct NativeTerminal {
     graphics_reupload_generation: u64,
     /// The route the whole screen was last painted for; the host repaints when it is another one.
     painted_route: Option<GraphicsRoute>,
+    /// When the first commit was first held for the startup probes.
+    first_frame_held_ms: std::cell::Cell<Option<u64>>,
     graphics_loss: loss::GraphicsLoss,
     /// The window in which the first frame may leave its cell fallbacks blank.
     pending_frame: std::cell::Cell<PendingFrame>,

@@ -5,6 +5,8 @@
 //! and graphics update is wrapped in one mode-2026 envelope and sent through
 //! the lifecycle writer as one logical frame. Unknown, stale, or unsupported
 //! evidence takes the cell-compatible path without emitting mode controls.
+use std::borrow::Cow;
+
 use crate::wrap_tmux_passthrough;
 use crate::{
     KittyCommand, KittyCommandError, KittyTransferFrame, SessionError,
@@ -182,10 +184,9 @@ impl KittyFrameEnvelope {
         PLATFORM: TerminalPlatform,
     {
         let synchronized = self.synchronization_proven(session, capability);
-        let serialized = self.serialized(synchronized);
-        let bytes = serialized.as_deref().unwrap_or(&self.bytes);
+        let (bytes, boundaries) = self.serialized(synchronized);
         let policy = WritePolicy::new(bytes.len(), bytes.len().max(1));
-        self.write_serialized(session, bytes, policy, synchronized)
+        write_serialized_cancellable(session, &bytes, &boundaries, policy, || false)
     }
 
     /// Write this envelope under an explicit byte and syscall policy.
@@ -208,9 +209,8 @@ impl KittyFrameEnvelope {
         PLATFORM: TerminalPlatform,
     {
         let synchronized = self.synchronization_proven(session, capability);
-        let serialized = self.serialized(synchronized);
-        let bytes = serialized.as_deref().unwrap_or(&self.bytes);
-        self.write_serialized(session, bytes, policy, synchronized)
+        let (bytes, boundaries) = self.serialized(synchronized);
+        write_serialized_cancellable(session, &bytes, &boundaries, policy, || false)
     }
 
     /// Write this envelope with cancellation and one bounded policy.
@@ -236,10 +236,9 @@ impl KittyFrameEnvelope {
         F: FnMut() -> bool,
     {
         let synchronized = self.synchronization_proven(session, capability);
-        let serialized = self.serialized(synchronized);
-        let bytes = serialized.as_deref().unwrap_or(&self.bytes);
+        let (bytes, boundaries) = self.serialized(synchronized);
         let mut receipt =
-            self.write_serialized_cancellable(session, bytes, policy, synchronized, cancelled)?;
+            write_serialized_cancellable(session, &bytes, &boundaries, policy, cancelled)?;
         // Callers account for the envelope they prepared, not for the mode controls around it.
         if synchronized && receipt.bytes == bytes.len() {
             receipt.bytes = self.bytes.len();
@@ -275,83 +274,69 @@ impl KittyFrameEnvelope {
             && session.capabilities().synchronized_output
     }
 
-    fn write_serialized<IO, PLATFORM>(
-        &self,
-        session: &mut TerminalSession<IO, PLATFORM>,
-        bytes: &[u8],
-        policy: WritePolicy,
-        synchronized: bool,
-    ) -> Result<WriteReceipt, SessionError>
-    where
-        IO: TerminalIo,
-        PLATFORM: TerminalPlatform,
-    {
-        self.write_serialized_cancellable(session, bytes, policy, synchronized, || false)
-    }
-
-    fn write_serialized_cancellable<IO, PLATFORM, F>(
-        &self,
-        session: &mut TerminalSession<IO, PLATFORM>,
-        bytes: &[u8],
-        policy: WritePolicy,
-        synchronized: bool,
-        mut cancelled: F,
-    ) -> Result<WriteReceipt, SessionError>
-    where
-        IO: TerminalIo,
-        PLATFORM: TerminalPlatform,
-        F: FnMut() -> bool,
-    {
-        let prefix = if synchronized { SYNCHRONIZED_OUTPUT_START.len() } else { 0 };
-        let mut completed_non_final = false;
-        let result = session.write_frame_with_policy_cancellable_progress(
-            bytes,
-            policy,
-            &mut cancelled,
-            |accepted| {
-                completed_non_final |= self
-                    .non_final_graphics_boundaries
-                    .iter()
-                    .any(|boundary| prefix.saturating_add(*boundary) <= accepted);
-            },
-        );
-        if result.is_err() && completed_non_final {
-            session.fence_output();
-        }
-        result
-    }
-
-    fn serialized(&self, synchronized: bool) -> Option<Vec<u8>> {
+    /// The bytes to write, and where each non-final graphics chunk ends in them.
+    ///
+    /// Cell bytes may carry their own synchronized-update controls. Their end would release
+    /// the terminal before the image commands after them, and a begin inside the open
+    /// update is an application error to Kitty, so a synchronized envelope drops both.
+    fn serialized(&self, synchronized: bool) -> (Cow<'_, [u8]>, Cow<'_, [usize]>) {
         if !synchronized {
-            return None;
+            return (
+                Cow::Borrowed(&self.bytes),
+                Cow::Borrowed(&self.non_final_graphics_boundaries),
+            );
         }
-        let capacity = SYNCHRONIZED_OUTPUT_START
-            .len()
-            .saturating_add(self.bytes.len())
-            .saturating_add(SYNCHRONIZED_OUTPUT_END.len());
-        let mut bytes = Vec::with_capacity(capacity);
+        let mut bytes = Vec::with_capacity(
+            SYNCHRONIZED_OUTPUT_START.len() + self.bytes.len() + SYNCHRONIZED_OUTPUT_END.len(),
+        );
         bytes.extend_from_slice(SYNCHRONIZED_OUTPUT_START);
-        bytes.extend_from_slice(&self.bytes);
-        keep_update_open(&mut bytes[SYNCHRONIZED_OUTPUT_START.len()..]);
+        let mut boundaries = Vec::with_capacity(self.non_final_graphics_boundaries.len());
+        let mut pending = self.non_final_graphics_boundaries.iter().copied().peekable();
+        let mut copied = 0;
+        let marks = self.bytes.iter().enumerate().filter(|&(start, &byte)| {
+            byte == 0x1b
+                && (self.bytes[start..].starts_with(SYNCHRONIZED_OUTPUT_START)
+                    || self.bytes[start..].starts_with(SYNCHRONIZED_OUTPUT_END))
+        });
+        for (start, _) in marks {
+            while let Some(boundary) = pending.next_if(|&boundary| boundary <= start) {
+                boundaries.push(bytes.len() + boundary - copied);
+            }
+            bytes.extend_from_slice(&self.bytes[copied..start]);
+            copied = start + SYNCHRONIZED_OUTPUT_END.len();
+        }
+        boundaries.extend(pending.map(|boundary| bytes.len() + boundary - copied));
+        bytes.extend_from_slice(&self.bytes[copied..]);
         bytes.extend_from_slice(SYNCHRONIZED_OUTPUT_END);
-        Some(bytes)
+        (Cow::Owned(bytes), Cow::Owned(boundaries))
     }
 }
 
-/// Cell bytes may carry their own end of a synchronized update, which would release the
-/// terminal before the image commands after them. Turn each into a begin: the same length,
-/// so transfer boundaries hold, and a no-op inside an open update.
-fn keep_update_open(bytes: &mut [u8]) {
-    let end = SYNCHRONIZED_OUTPUT_END;
-    let mut index = 0;
-    while let Some(offset) = bytes[index..].iter().position(|byte| *byte == end[0]) {
-        let start = index + offset;
-        let Some(candidate) = bytes.get_mut(start..start + end.len()) else { return };
-        if *candidate == *end {
-            candidate.copy_from_slice(SYNCHRONIZED_OUTPUT_START);
-        }
-        index = start + 1;
+fn write_serialized_cancellable<IO, PLATFORM, F>(
+    session: &mut TerminalSession<IO, PLATFORM>,
+    bytes: &[u8],
+    boundaries: &[usize],
+    policy: WritePolicy,
+    mut cancelled: F,
+) -> Result<WriteReceipt, SessionError>
+where
+    IO: TerminalIo,
+    PLATFORM: TerminalPlatform,
+    F: FnMut() -> bool,
+{
+    let mut completed_non_final = false;
+    let result = session.write_frame_with_policy_cancellable_progress(
+        bytes,
+        policy,
+        &mut cancelled,
+        |accepted| {
+            completed_non_final |= boundaries.iter().any(|boundary| *boundary <= accepted);
+        },
+    );
+    if result.is_err() && completed_non_final {
+        session.fence_output();
     }
+    result
 }
 
 /// `command`, one encoded Kitty command or transfer chunk, with `q=2` as its only quiet field.
@@ -387,13 +372,21 @@ mod tests {
         // Cells that close their own update, then an image command.
         let mut envelope = KittyFrameEnvelope::new(b"\x1b[?2026hcells\x1b[?2026l".to_vec());
         envelope.push_graphics(b"\x1b_Ga=d\x1b\\");
-        let plain_len = envelope.len();
-        let bytes = envelope.serialized(true).expect("synchronized bytes");
-        let ends = bytes.windows(8).filter(|window| *window == SYNCHRONIZED_OUTPUT_END).count();
-        assert_eq!(ends, 1, "{}", String::from_utf8_lossy(&bytes));
-        assert!(bytes.ends_with(SYNCHRONIZED_OUTPUT_END));
-        assert!(bytes.starts_with(SYNCHRONIZED_OUTPUT_START));
-        assert_eq!(bytes.len(), plain_len + 16, "inner controls keep their length");
+        let (bytes, _) = envelope.serialized(true);
+        assert_eq!(&*bytes, b"\x1b[?2026hcells\x1b_Ga=d\x1b\\\x1b[?2026l");
+    }
+
+    #[test]
+    fn a_dropped_cell_mark_moves_the_chunk_boundaries_with_it() {
+        let frame = KittyFrameEnvelope::new(b"\x1b[?2026hcells\x1b[?2026l".to_vec())
+            .with_transfer(&chunked_transfer());
+        let (bytes, boundaries) = frame.serialized(true);
+        assert!(!boundaries.is_empty());
+        for (&before, &after) in frame.non_final_graphics_boundaries.iter().zip(boundaries.iter()) {
+            // Both marks lay before the boundary; one opening mark now leads the bytes.
+            assert_eq!(after, before - SYNCHRONIZED_OUTPUT_END.len());
+            assert!(bytes[..after].ends_with(b"\x1b\\"));
+        }
     }
 
     fn proven_capability() -> SynchronizedOutputCapability {
@@ -410,6 +403,11 @@ mod tests {
                 .synchronized_output_evidence(),
             effective_evidence: evidence,
         }
+    }
+
+    fn chunked_transfer() -> KittyTransferFrame {
+        let payload = KittyTransferPayload::rgba(8, 8, [0; 256]).expect("payload");
+        KittyTransferFrame::new(&payload, TransferLimits::new(64, 256)).expect("transfer")
     }
 
     fn transfer() -> KittyTransferFrame {

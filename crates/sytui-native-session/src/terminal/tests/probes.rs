@@ -280,6 +280,17 @@ fn a_route_without_pictures_asks_for_the_mode_once_and_keeps_the_answer() {
 }
 
 #[test]
+fn a_cells_route_counts_the_open_mode_query_so_the_first_resize_keeps_its_replies() {
+    let mut terminal =
+        NativeTerminal::new_probing_on_route_for_test(NativeGraphicsRoute::Multiplexer);
+    if terminal.cursor_probe_in_flight() {
+        terminal.observe_probe_record(&device_attributes(&terminal)).expect("cursor DA1");
+    }
+    assert!(sync_in_flight(&terminal));
+    assert!(terminal.startup_probe_in_flight());
+}
+
+#[test]
 fn a_terminal_that_does_not_know_the_mode_keeps_plain_frames() {
     let mut terminal = NativeTerminal::new_probing_for_test();
     terminal.observe_probe_record(&device_attributes(&terminal)).expect("cursor DA1");

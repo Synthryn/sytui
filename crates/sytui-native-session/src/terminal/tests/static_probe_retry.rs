@@ -306,3 +306,20 @@ fn a_silent_terminal_without_that_name_stays_on_cells() {
     assert_eq!(silent_until(&mut terminal, "\x1b[6n\x1b8"), None);
     assert!(!terminal.renders_kitty_graphics());
 }
+
+#[test]
+fn the_first_frame_waits_for_the_startup_probes_at_most_the_ceiling() {
+    let terminal = NativeTerminal::new_probing_for_test();
+    let now = terminal.runtime_kitty_clock.now_ms();
+    terminal.set_runtime_kitty_time_for_test(now);
+    assert!(terminal.holds_first_frame());
+    terminal.set_runtime_kitty_time_for_test(now + 149);
+    assert!(terminal.holds_first_frame());
+    terminal.set_runtime_kitty_time_for_test(now + 150);
+    assert!(!terminal.holds_first_frame(), "a silent terminal gets its page");
+
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    let route = terminal.graphics_route();
+    terminal.note_painted_frame(route, true);
+    assert!(!terminal.holds_first_frame(), "later frames never wait");
+}

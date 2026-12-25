@@ -2,11 +2,8 @@ import process from "node:process";
 import { createElement as h, useState } from "react";
 import { run } from "../dist/index.js";
 
-let showLine;
-
 function App() {
-  const [line, setLine] = useState("starting");
-  showLine = setLine;
+  const [line, setLine] = useState("modes-ready");
   return h(
     "view",
     {
@@ -21,8 +18,4 @@ function App() {
 }
 
 const mouseCapture = process.env.SYTUI_TEST_MOUSE_CAPTURE;
-const app = run(h(App), mouseCapture === undefined ? {} : { advanced: { mouseCapture } });
-// The first frame is on screen before the app holds the mouse, and clicks until then are dropped.
-await app.whenIdle();
-showLine("modes-ready");
-await app.waitUntilExit();
+await run(h(App), mouseCapture === undefined ? {} : { advanced: { mouseCapture } }).waitUntilExit();

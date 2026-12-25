@@ -29,7 +29,8 @@ test(
   "a terminal proven after its first frame repaints fully once, then updates incrementally",
   testOptions,
   async () => {
-    const run = await runChild({ answer: "tracked" });
+    // The report has to come after the first-frame hold, or the first frame already uses it.
+    const run = await runChild({ answer: "tracked-late" });
     assert.ok(run.probes.length >= 1, run.summary());
     for (const probe of run.probes) {
       assert.ok(within(probe.challenge.row, 2, ROWS), run.summary());
