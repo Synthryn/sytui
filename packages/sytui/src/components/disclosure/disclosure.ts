@@ -11,11 +11,7 @@ import {
 import { useDisclosureState } from "../shared/lazy-stately.ts";
 import type { Key } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
-import {
-  BUTTON_SIZE_CLASS_NAMES,
-  BUTTON_VARIANT_CLASS_NAMES,
-  ButtonContext,
-} from "../button/button.ts";
+import { ButtonContext } from "../button/button.ts";
 import { content } from "../shared/list-collection.ts";
 import {
   toIntrinsicProps,
@@ -85,7 +81,8 @@ export function Disclosure(given: DisclosureProps): ReactElement {
     slots: {
       [DEFAULT_SLOT]: {},
       trigger: {
-        className: `${BUTTON_VARIANT_CLASS_NAMES.quiet} ${BUTTON_SIZE_CLASS_NAMES.md} w-full justify-start text-start`,
+        variant: "quiet",
+        className: "w-full justify-start text-start",
         id: panel.triggerId,
         "aria-expanded": state.isExpanded,
         isDisabled,

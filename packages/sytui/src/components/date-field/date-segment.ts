@@ -42,7 +42,7 @@ export interface DateSegmentProps extends RenderProps<DateSegmentRenderProps> {
 }
 
 const DATE_SEGMENT_CLASS_NAME =
-  "text-foreground data-[hovered]:bg-accent data-[hovered]:text-accent-foreground data-[placeholder]:text-muted-foreground data-[focused]:bg-ring data-[focused]:text-primary-foreground data-[invalid]:text-destructive data-[disabled]:text-muted-foreground";
+  "text-foreground data-[hovered]:bg-border data-[hovered]:text-foreground data-[placeholder]:text-muted-foreground data-[focused]:bg-ring data-[focused]:text-primary-foreground data-[invalid]:text-destructive data-[disabled]:text-muted-foreground";
 
 /** What a screen reader says for the segment: the month by name, the hour as a time, "Empty" while unfilled. */
 function spokenValue(

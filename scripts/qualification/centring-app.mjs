@@ -1,0 +1,81 @@
+// The app under kitty-centring.py: one page of controls. After the page has drawn it writes each
+// control's cell rectangle, by name (`<size>/<control>`), to the file named on the command line.
+import { writeFileSync } from "node:fs";
+import { createElement as h, useEffect, useRef } from "react";
+import {
+  Button,
+  Dialog,
+  DialogFooter,
+  Heading,
+  Input,
+  Modal,
+  TextField,
+  ToggleButton,
+  run,
+} from "@synthryn/sytui";
+
+const [page, out] = process.argv.slice(2);
+const handles = new Map();
+const ref = (name) => (handle) => {
+  if (handle) handles.set(name, handle);
+};
+
+const controls = (size) =>
+  h(
+    "div",
+    { key: size, className: "flex flex-row items-start gap-[2ch]" },
+    h(Button, { size, ref: ref(`${size}/save`) }, "Save"),
+    h(ToggleButton, { size, defaultSelected: true, ref: ref(`${size}/bold`) }, "Bold"),
+    h(Button, { size, variant: "secondary", ref: ref(`${size}/done`) }, "Done"),
+    // An input's own handle is its line of text; the wrapper's rectangle is the whole field.
+    h(
+      "div",
+      { ref: ref(`${size}/input`) },
+      h(TextField, { "aria-label": size, defaultValue: "Find" }, h(Input, { size })),
+    ),
+  );
+
+const PAGES = {
+  sizes: () => ["small", "default", "large"].map(controls),
+  dialog: () => [
+    h(
+      Modal,
+      { key: "dialog", isOpen: true },
+      h(
+        Dialog,
+        { className: "w-[50ch]" },
+        h(Heading, { slot: "title" }, "Invite a teammate"),
+        h(
+          DialogFooter,
+          null,
+          h(Button, { variant: "secondary", ref: ref("default/cancel") }, "Cancel"),
+          h(Button, { ref: ref("default/send") }, "Send"),
+        ),
+      ),
+    ),
+  ],
+};
+
+function App() {
+  const written = useRef(false);
+  useEffect(() => {
+    // Rectangles exist once a frame has been laid out; ask until every control has one.
+    const timer = setInterval(() => {
+      const rects = [...handles].map(([name, handle]) => [name, handle.getRect()]);
+      if (written.current || rects.length === 0 || rects.some(([, rect]) => rect === null)) return;
+      written.current = true;
+      clearInterval(timer);
+      writeFileSync(out, JSON.stringify(Object.fromEntries(rects)));
+    }, 100);
+    return () => clearInterval(timer);
+  }, []);
+  return h(
+    "div",
+    {
+      className: "flex flex-col items-start w-full h-full gap-4 p-4 bg-background text-foreground",
+    },
+    ...PAGES[page](),
+  );
+}
+
+await run(h(App)).waitUntilExit();

@@ -10,6 +10,7 @@ export * from "./keyboard/index.ts";
 export * from "./scrollback/index.ts";
 export * from "./separator/index.ts";
 export * from "./canvas/index.ts";
+export * from "./icon/index.ts";
 export * from "./chart/index.ts";
 export * from "./image/index.ts";
 export * from "./terminal-surface/index.ts";
@@ -448,3 +449,6 @@ export {
   type SelectionIndicatorRenderProps,
 } from "./selection-indicator/index.ts";
 export { variants, type VariantConfig, type VariantProps } from "./shared/variants.ts";
+export { ControlSizeContext, type ControlSize, type ControlSizeProp } from "./shared/control.ts";
+export { Badge, type BadgeProps } from "./badge/index.ts";
+export * from "./card/index.ts";

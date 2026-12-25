@@ -10,6 +10,8 @@ All notable changes to SyTUI are documented here. The format follows
 
 - `ErrorBoundary` component, and the `run` options `onError`, `strictHandlers` and
   `advanced.interrupts.failures`.
+- `Badge`, `Card` with its header, title, description, content and footer, and `DialogHeader`,
+  `DialogDescription` and `DialogFooter`.
 - `cn` and `variants`: join classes so that a later one replaces an earlier one that sets the same
   thing.
 - Reopening an unchanged overlay on a Kitty-graphics terminal places the images it already
@@ -17,6 +19,12 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Changed
 
+- A string `className` on a library component now adds to its default classes instead of replacing
+  them. To replace them, pass a function (`className={() => "..."}`);
+  `python3 scripts/string-classes.py SRC --fix` rewrites a source tree to keep its screens as they were.
+- Controls of one size now share one height and are lower on pixel terminals. `Input` is a box around
+  its text field. The sizes are named `small`, `default`, `large` and `icon`; `sm`, `md` and `lg`
+  still work.
 - A positioned box now paints above its plain siblings, as in a browser. A fill written before its
   text now covers the text; give the text `relative` to keep it on top.
 - A fixed width or height now shrinks in a row or column that is too small, as in a browser; add

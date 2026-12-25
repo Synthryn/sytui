@@ -632,14 +632,11 @@ impl Lowering<'_> {
                 if !self.raster_orders.contains(&order)
                     && let Some(alt) = &path.alt
                 {
-                    let (bounds, summary) = self
-                        .sidecar
-                        .icon_cells
-                        .get(&order)
-                        .map_or((path.bounds, alt.as_str()), |(bounds, glyph)| {
-                            (*bounds, glyph.as_deref().unwrap_or(alt))
-                        });
-                    self.summary(order, z_index, scope, bounds, summary, TextStyle::default())?;
+                    let (bounds, summary, style) = self.sidecar.icon_cells.get(&order).map_or(
+                        (path.bounds, alt.as_str(), TextStyle::default()),
+                        |(bounds, glyph, style)| (*bounds, glyph.as_deref().unwrap_or(alt), *style),
+                    );
+                    self.summary(order, z_index, scope, bounds, summary, style)?;
                 }
             }
             PaintNode::Custom(custom) => self.custom(order, z_index, scope, custom)?,

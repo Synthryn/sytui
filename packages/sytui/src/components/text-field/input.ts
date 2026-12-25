@@ -1,16 +1,11 @@
-import { createElement, useContext, type ReactElement, type Ref } from "react";
+import { createElement, useCallback, useContext, useRef, type ReactElement, type Ref } from "react";
 import { useControlledState } from "react-stately/useControlledState";
 import type { DirectHandle } from "../../react/index.ts";
 import type { KeyboardEvent, StateEvent } from "../shared/events.ts";
 import { useFocusable } from "../shared/focus.ts";
-import {
-  FIELD_SIZE_CLASS_NAMES,
-  FieldGroupContext,
-  GROUPED_SIZE_CLASS_NAMES,
-  fieldSurface,
-  useFieldSize,
-  type FieldSize,
-} from "../shared/field-surface.ts";
+import { FieldGroupContext, fieldBox, type FieldSize } from "../shared/field-surface.ts";
+import { useControl } from "../shared/control.ts";
+import { useMergedRefs } from "../shared/utils.ts";
 import { useHover } from "../shared/hover.ts";
 import {
   useRenderProps,
@@ -73,13 +68,14 @@ export interface InputProps extends RenderProps<InputRenderProps> {
   ref?: Ref<DirectHandle>;
 }
 
-export const InputContext = createSlotContext<InputProps, DirectHandle>();
+/** `anchor` marks the box a lone `Input` draws: a popup hangs under that, not under the text inside it. */
+export const InputContext = createSlotContext<
+  InputProps & { anchor?: { id?: string | undefined; attach?: Ref<DirectHandle> | undefined } },
+  DirectHandle
+>();
 
-const inputSurface = (size: FieldSize): string =>
-  `min-w-[12ch] ${fieldSurface("focused", size)} ${FIELD_SIZE_CLASS_NAMES[size]}`;
-
-/** Inside a `Group` that draws the surface: only the text, as wide as the group leaves. */
-const GROUPED_INPUT = "flex-1 min-w-[8ch] text-foreground data-[disabled]:text-muted-foreground";
+/** The text of a field, as wide as its box leaves, in the box's colour; the box is `fieldBox`, drawn here or by a `Group`. */
+const BARE_INPUT = "flex-1 min-w-[8ch] text-start data-[disabled]:text-muted-foreground";
 
 const INPUT_EXTRA = [
   "value",
@@ -105,11 +101,26 @@ export function continuingKeys<P extends { onKeyDown?: (event: KeyboardEvent) =>
   };
 }
 
+interface InputElementOptions {
+  multiline: boolean;
+  wordWrap?: boolean;
+  defaultClassName: string;
+}
+
 export function useInputElement(
   props: InputProps,
   ref: Ref<DirectHandle> | undefined,
-  options: { multiline: boolean; wordWrap?: boolean; defaultClassName: string },
+  options: InputElementOptions,
 ): ReactElement {
+  return useInputParts(props, ref, options).element;
+}
+
+/** The text element, and its state for a box drawn around it. */
+function useInputParts(
+  props: InputProps,
+  ref: Ref<DirectHandle> | undefined,
+  options: InputElementOptions,
+): { element: ReactElement; values: InputRenderProps } {
   const [value, setValue] = useControlledState(
     props.value,
     props.defaultValue ?? "",
@@ -155,7 +166,7 @@ export function useInputElement(
     defaultClassName: options.defaultClassName,
     hasCaret: true,
   });
-  return createElement(
+  const element = createElement(
     "input",
     toIntrinsicProps(
       {
@@ -181,13 +192,46 @@ export function useInputElement(
       INPUT_EXTRA,
     ),
   );
+  return { element, values };
+}
+
+/** `focus` moves the focus to the element `target` is attached to. */
+function useFocusOnPress() {
+  const target = useRef<DirectHandle | null>(null);
+  const focus = useCallback(() => target.current?.focus(), []);
+  return { target, focus };
 }
 
 export function Input(props: InputProps): ReactElement {
   const [merged, ref] = useContextProps(continuingKeys(props), InputContext);
-  const size = useFieldSize(merged.size);
-  const defaultClassName = useContext(FieldGroupContext)
-    ? `${GROUPED_INPUT} ${GROUPED_SIZE_CLASS_NAMES[size]}`
-    : inputSurface(size);
-  return useInputElement(merged, ref, { multiline: false, defaultClassName });
+  const grouped = useContext(FieldGroupContext);
+  const control = useControl(merged.size);
+  const press = useFocusOnPress();
+  const { anchor, ...rest } = merged;
+  const { className, style, ...own } = rest;
+  const text = useInputParts(grouped ? rest : own, useMergedRefs<DirectHandle>(press.target, ref), {
+    multiline: false,
+    defaultClassName: BARE_INPUT,
+  });
+  const box = useRenderProps<InputRenderProps>({
+    className,
+    style,
+    children: text.element,
+    defaultClassName: `min-w-[12ch] ${fieldBox(control, "focus-within")}`,
+    hasCaret: true,
+    values: text.values,
+  });
+  // A press on the padding lands in the text, as in a browser.
+  if (grouped) return text.element;
+  return createElement("div", {
+    ...toIntrinsicProps({
+      ...box,
+      id: anchor?.id,
+      ref: anchor?.attach,
+      // An author's `valid:`, `invalid:`, `required:` and `optional:` classes are on the box.
+      "aria-invalid": text.values.isInvalid,
+      "aria-required": text.values.isRequired,
+    }),
+    onPointerDown: press.focus,
+  });
 }

@@ -141,7 +141,8 @@ behaviour: `Button`, `Menu`, `Dialog` and the rest are built from these tags.
 `Tabs`, `Table`, `Tree`, `Calendar`, `DatePicker` and more (see the
 [product guide](product-guide.md)). Each has default classes built on the
 theme tokens below, which are always declared, so a component is styled with no
-configuration; a string `className` replaces the defaults of that part. State
+configuration; a string `className` adds to the defaults of that part, and the function form
+replaces them ([size, width and words](sizing.md)). State
 is exposed as `data-*` attributes and render props, and input arrives through
 callbacks such as `onPress`, `onChange` and `onSelectionChange`. Every component has a showcase page with its props,
 keyboard map, accessibility notes and a demo (`pnpm run showcase`).
@@ -156,6 +157,36 @@ side by side in one row share a height. List rows (`ListBoxItem`, `MenuItem`)
 are one row; their 48 px pointer target comes from hit slop. A `Group` draws the box of a compound field (an input with a
 button beside it) and gives its `size` to the input inside it; buttons inside
 another control default to `"sm"`.
+
+### Icons
+
+`Icon` draws one of the bundled icons in the color of the text around it: vector
+artwork on a graphics terminal and one plain character on cells, so no symbol
+font is needed.
+
+```tsx
+import { Button, Icon } from "@synthryn/sytui";
+
+const icons = (
+  <div className="flex gap-2">
+    <Button>
+      <Icon name="copy" />
+      Copy
+    </Button>
+    <Icon name="warning" label="Warning" />
+  </div>
+);
+```
+
+Without `label` an icon is decoration and hidden from assistive technology.
+`size` is its height in rows (default 1; it is twice as wide in cells). `glyph`
+replaces the bundled cell character with your own, for a font you know the
+terminal has. The names, also exported as `ICON_NAMES`:
+
+`check`, `close`, `plus`, `minus`, `chevron-up`, `chevron-down`,
+`chevron-left`, `chevron-right`, `arrow-up`, `arrow-down`, `arrow-left`,
+`arrow-right`, `search`, `menu`, `info`, `warning`, `error`, `star`, `heart`,
+`folder`, `file`, `copy`, `trash`, `settings`, `play`, `pause`, `user`.
 
 ## Application keymaps
 
@@ -432,11 +463,19 @@ with the 64 px cap and reported as a frame warning.
 
 ## Themes
 
-The component tokens are `background`, `foreground`, `primary`,
-`primary-foreground`, `muted`, `muted-foreground`, `accent`,
-`accent-foreground`, `border`, `ring`, `destructive`,
-`destructive-foreground`, `success` (added lines, positive marks) and `scrim` (the
-layer dimming the page behind a modal; its alpha is the dimming, default `#000000cc`). `accent` tints a selected row so its text and
+The component tokens are shadcn/ui's: `background`, `foreground`, `card`,
+`card-foreground`, `popover`, `popover-foreground`, `primary`,
+`primary-foreground`, `secondary`, `secondary-foreground`, `muted`,
+`muted-foreground`, `accent`, `accent-foreground`, `border`, `input`, `ring`,
+`destructive`, `destructive-foreground`, `chart-1` to `chart-5` and the
+`sidebar` family (`sidebar`, `sidebar-foreground`, `sidebar-primary`,
+`sidebar-primary-foreground`, `sidebar-accent`, `sidebar-accent-foreground`,
+`sidebar-border`, `sidebar-ring`). SyTUI adds `success` (added lines, positive
+marks) and `scrim` (the layer dimming the page behind a modal; its alpha is the
+dimming, default `#000000cc`). `--radius` and one set of motion defaults
+(`--default-transition-duration`, `--ease-enter`, `--ease-exit`, `--ease-move`
+and the `--motion-*` durations) come with them.
+`accent` tints a selected row so its text and
 checkbox stay readable. Every token has a dark default without any setup; your
 own `@theme` comes after the defaults and wins. `componentThemeCss` returns an
 `@theme` block with a dark default for each; pass it, extended with your own
@@ -453,6 +492,26 @@ const theme = `${componentThemeCss({ "--color-primary": "#56d6c9" })}
 await run(<span className="text-success">ready</span>, { tailwind: { theme } }).waitUntilExit();
 ```
 
+The app-wide `theme` option of `run` sets the matching component tokens at the
+root (`canvas` is `background`, `text` is `foreground`, and so on), and wins
+over the built-in values on light and dark terminals alike.
+
+### A web stylesheet
+
+`tailwind.theme` and a provider's `theme` also take a shadcn/ui `globals.css` as
+written. Custom properties in `:root` apply, those in `.dark` apply while the
+dark scheme is in force, and `@theme` mappings are kept. `@import` lines and
+ordinary rules are skipped, and every skipped declaration is logged as
+`sytui.theme.skipped`.
+
+```tsx
+import { readFileSync } from "node:fs";
+import { run } from "@synthryn/sytui";
+
+const theme = readFileSync("globals.css", "utf8");
+await run(<span className="bg-popover">menu</span>, { tailwind: { theme } }).waitUntilExit();
+```
+
 ### Light and dark terminals
 
 SyTUI asks the terminal for its background color at start and again when the terminal reports a
@@ -462,7 +521,7 @@ that does not answer counts as dark. Tokens declared in your `@theme` keep your 
 
 ### Scoped themes
 
-`ThemeProvider` accepts `theme` as a custom-property map or `@theme` CSS and an
+`ThemeProvider` accepts `theme` as a custom-property map, `@theme` CSS or a web stylesheet and an
 optional `mode="dark" | "light"`. It inherits tokens and mode from the nearest
 provider, and theme updates change native scopes without remounting children:
 

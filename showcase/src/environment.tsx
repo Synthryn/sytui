@@ -3,13 +3,13 @@ import {
   Button,
   Heading,
   detectEnvironment,
+  useRenderContext,
   type SytuiDetection,
   type SytuiEnvironment,
   type SytuiNotifyReceipt,
 } from "@synthryn/sytui";
-import type { AppPageProps } from "./app-page.ts";
+import { pageWidth, type AppPageProps } from "./app-page.ts";
 import { ROLE } from "./page.tsx";
-import { ICON } from "./icons.ts";
 import { IconLabel } from "./icon-label.tsx";
 
 const PROSE = "whitespace-normal text-muted-foreground";
@@ -38,7 +38,7 @@ const CONFIDENCE_TONE: Readonly<Record<SytuiDetection<unknown>["confidence"], st
   observed: "text-success",
   declared: "text-foreground",
   inferred: "text-muted-foreground",
-  unknown: "text-warning",
+  unknown: "text-amber-800 dark:text-amber-300",
 };
 
 function describeReceipt(receipt: SytuiNotifyReceipt): string {
@@ -49,6 +49,7 @@ function describeReceipt(receipt: SytuiNotifyReceipt): string {
 
 export function TerminalEnvironment(props: AppPageProps): ReactElement {
   const environment = props.environment ?? detectEnvironment();
+  const wide = pageWidth(useRenderContext().viewport.columns) >= 72;
   const [status, setStatus] = useState("Nothing sent yet.");
   const report = [
     ...rows(environment).map(
@@ -96,16 +97,22 @@ export function TerminalEnvironment(props: AppPageProps): ReactElement {
           <span className="w-[20ch] shrink-0">Field</span>
           <span className="w-[14ch] shrink-0">Value</span>
           <span className="w-[10ch] shrink-0">Confidence</span>
-          <span className="flex-1 min-w-0">Source</span>
+          {wide ? <span className="flex-1 min-w-0">Source</span> : null}
         </div>
         {rows(environment).map(({ field, detection }) => (
-          <div key={field} className="flex flex-row gap-2" role="row">
+          <div
+            key={field}
+            className={`flex flex-row gap-x-2 ${wide ? "" : "flex-wrap"}`}
+            role="row"
+          >
             <span className="w-[20ch] shrink-0 text-foreground font-bold">{field}</span>
             <span className="w-[14ch] shrink-0 text-foreground">{String(detection.value)}</span>
             <span className={`w-[10ch] shrink-0 ${CONFIDENCE_TONE[detection.confidence]}`}>
               {detection.confidence}
             </span>
-            <span className="flex-1 min-w-0 whitespace-normal text-muted-foreground">
+            <span
+              className={`${wide ? "flex-1 min-w-0" : "w-full"} whitespace-normal text-muted-foreground`}
+            >
               {detection.source}
             </span>
           </div>
@@ -113,14 +120,14 @@ export function TerminalEnvironment(props: AppPageProps): ReactElement {
       </section>
       <div className="flex flex-row gap-2 items-center">
         <Button onPress={() => void copy()} aria-label="Copy report">
-          <IconLabel icon={ICON.copy} label="Copy report" />
+          <IconLabel icon="copy" label="Copy report" />
         </Button>
         <Button
           variant="secondary"
           onPress={() => void notify()}
           aria-label="Send test notification"
         >
-          <IconLabel icon={ICON.bell} label="Send test notification" />
+          <IconLabel icon="info" label="Send test notification" />
         </Button>
         <span {...ROLE.status} className={`${PROSE} flex-1 min-w-0 px-2`}>
           {status}

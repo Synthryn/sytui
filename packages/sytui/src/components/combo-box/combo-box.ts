@@ -332,7 +332,12 @@ function useToggleButtonProps(input: ToggleInput): ButtonProps {
 function usePopup(
   inputRef: { current: DirectHandle | null },
   group: GroupProps,
-): { popoverProps: PopoverProps; groupProps: GroupProps } {
+): {
+  popoverProps: PopoverProps;
+  groupProps: GroupProps;
+  /** What the popup hangs under: the group's box, or the box of a lone input. */
+  anchor: { id: string; attach: Ref<DirectHandle> };
+} {
   const groupRef = useHandleRef();
   // The popover anchors to its trigger by id.
   const groupId = useId();
@@ -346,6 +351,7 @@ function usePopup(
   );
   return {
     groupProps: { ...group, id: groupId, ref: groupRef },
+    anchor: { id: groupId, attach: groupRef },
     popoverProps: {
       triggerRef: anchor,
       trigger: "ComboBox",
@@ -436,7 +442,7 @@ export function ComboBox(props: ComboBoxProps): ReactElement {
     openOnBlur,
     isUnavailable: merged.isDisabled === true || merged.isReadOnly === true,
   });
-  const { popoverProps, groupProps } = usePopup(inputRef, {
+  const { popoverProps, groupProps, anchor } = usePopup(inputRef, {
     isDisabled: merged.isDisabled === true,
     isInvalid: validation.displayValidation.isInvalid,
     isReadOnly: merged.isReadOnly === true,
@@ -476,7 +482,7 @@ export function ComboBox(props: ComboBoxProps): ReactElement {
         provide(ComboBoxStateContext, state),
         provide(OverlayTriggerStateContext, state),
         provide(GroupContext, groupProps),
-        provide(InputContext, inputProps),
+        provide(InputContext, { ...inputProps, anchor }),
         provide(ButtonContext, buttonProps),
         provide(PopoverContext, popoverProps),
         provide(VirtualFocusContext, virtual),

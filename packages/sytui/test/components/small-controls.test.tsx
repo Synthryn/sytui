@@ -267,8 +267,8 @@ describe("Selection marks off state", () => {
     const checkbox = await mount(h(Checkbox, null, "Agree"), OPTIONS);
     const box = boxOf("checkbox");
     const left = checkbox.cellAt(box.row, box.column);
-    const right = checkbox.cellAt(box.row, box.column + 1);
-    // A two-cell mark on the cell route is its two rounded ends, both in the fill colour.
+    const right = checkbox.cellAt(box.row, box.column + 2);
+    // A three-cell mark on the cell route has a rounded end on each side, both in the fill colour.
     expect([left.text, right.text]).toEqual(["▐", "▌"]);
     expect(left.foreground).not.toBeNull();
     expect(right.foreground).toEqual(left.foreground);

@@ -106,7 +106,7 @@ impl Rich {
                         value: PropertyValue::Text(text("truecolor:ff0000")),
                     },
                 ],
-                "LABEL",
+                "√",
             ),
         }
     }
@@ -311,7 +311,7 @@ fn image_in_group_opacity_composites_once_on_the_kitty_route() {
 }
 
 #[test]
-fn icon_and_canvas_pixels_stay_inside_their_shape_and_cells_label_without_graphics() {
+fn icon_and_canvas_pixels_stay_inside_their_shape_and_cells_stand_in_without_graphics() {
     // Inside the red square and outside it, in the 32x32 canvas box.
     let (mut engine, _) = scene(Rich::Canvas, Owner::Itself, false, vec![]);
     let frame = kitty(&mut engine);
@@ -325,9 +325,9 @@ fn icon_and_canvas_pixels_stay_inside_their_shape_and_cells_label_without_graphi
     let frame = kitty(&mut engine);
     assert!(sample(&frame, 9, 19).is_some_and(|pixel| pixel[3] == 255));
     assert!(sample(&frame, 29, 29).is_none_or(|pixel| pixel[3] == 0));
-    assert!(!plain(&frame).contains("LABEL"));
+    assert!(!plain(&frame).contains('√'));
 
-    for (rich, summary) in [(Rich::Canvas, "SUMMARY"), (Rich::Icon, "LABEL")] {
+    for (rich, summary) in [(Rich::Canvas, "SUMMARY"), (Rich::Icon, "√")] {
         let (mut engine, _) = scene(rich, Owner::Itself, false, vec![]);
         assert!(plain(&cells(&mut engine)).contains(summary), "{rich:?}");
     }

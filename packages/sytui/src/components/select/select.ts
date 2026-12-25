@@ -36,12 +36,7 @@ import {
 } from "../shared/collections/index.ts";
 import type { KeyboardEvent, PressEvent, StateEvent } from "../shared/events.ts";
 import { FieldContext, useField } from "../shared/field.ts";
-import {
-  FIELD_SIZE_CLASS_NAMES,
-  fieldSurface,
-  useFieldSize,
-  type FieldSize,
-} from "../shared/field-surface.ts";
+import { fieldBox, type FieldSize } from "../shared/field-surface.ts";
 import { useLocale } from "../shared/i18n.ts";
 import {
   toIntrinsicProps,
@@ -58,6 +53,8 @@ import {
   useContextProps,
 } from "../shared/slots.ts";
 import { defineStrings } from "../shared/strings.ts";
+import { useControl } from "../shared/control.ts";
+import { cn } from "../../jsx/class-names.ts";
 import { useMergedRefs, useDirtyFlag, useEvent, useHandleRef } from "../shared/utils.ts";
 import { SelectStateContext } from "./select-state.ts";
 import { SelectValueContext, type SelectValueProps } from "./select-value.ts";
@@ -112,9 +109,6 @@ export interface SelectProps {
 export const SelectContext = createSlotContext<SelectProps, DirectHandle>();
 
 const SELECT_CLASS_NAME = FIELD_STACK;
-
-/** The trigger is a field surface: the value on the left, whatever follows it (an arrow) at the right edge. */
-const SELECT_TRIGGER = `flex flex-row items-center gap-2 min-w-[12ch] ${fieldSurface("focus-visible")}`;
 
 const selectString = defineStrings<"placeholder">({
   en: { placeholder: "Select an item" },
@@ -298,14 +292,15 @@ export function Select(props: SelectProps): ReactElement {
   const { ref: fieldRef, ...naming } = field.fieldProps;
   const controlRef = useMergedRefs<DirectHandle>(triggerRef, fieldRef);
   const trigger = useSelectTrigger({ merged, state, triggerId, valueId, controlRef, naming });
-  const size = useFieldSize(merged.size);
-  const surface = validation.displayValidation.isInvalid
-    ? SELECT_TRIGGER.replace("ring-border", "ring-destructive")
-    : SELECT_TRIGGER;
-  // A function, so a `className` on the `Button` replaces it instead of joining it.
+  const control = useControl(merged.size);
+  const { isInvalid } = validation.displayValidation;
   const triggerProps: typeof trigger = {
     ...trigger,
-    className: () => `${surface} ${FIELD_SIZE_CLASS_NAMES[size]}`,
+    // The trigger is a field: the value on the left, whatever follows it (an arrow) at the right edge.
+    look: cn(
+      `gap-2 min-w-[12ch] ${fieldBox(control, "data-[focus-visible]")}`,
+      isInvalid && (control.drawing === "cells" ? "border-destructive" : "inset-ring-destructive"),
+    ),
   };
   const valueProps: SelectValueProps = {
     id: valueId,

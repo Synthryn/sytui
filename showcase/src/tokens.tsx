@@ -18,7 +18,6 @@ import {
 import { THEME_INFO, TOKEN_NAMES, type TokenName } from "./theme.ts";
 import { pageWidth, type AppPageProps } from "./app-page.ts";
 import { ROLE, Section, type Clipboard } from "./page.tsx";
-import { ICON } from "./icons.ts";
 import { IconLabel } from "./icon-label.tsx";
 
 const PRESETS = ["#38bdf8", "#ef4444", "#f5a524", "#30a46c", "#8e4ec6", "#fafafa", "#71717a"];
@@ -28,6 +27,7 @@ function Editor(props: {
   value: string;
   onChange: (value: string) => void;
 }): ReactElement {
+  const [refused, setRefused] = useState("");
   return (
     <ColorPicker
       value={props.value}
@@ -45,9 +45,14 @@ function Editor(props: {
         <ColorField className="flex flex-col" aria-label="Hex value">
           <div className="flex flex-row items-center gap-2">
             <Label>Hex</Label>
-            <Input style={{ flexGrow: 1 }} />
+            <Input style={{ flexGrow: 1 }} onChange={(text) => setRefused(refusal(text))} />
           </div>
         </ColorField>
+        {refused === "" ? null : (
+          <span {...ROLE.status} className="whitespace-normal text-destructive">
+            {refused}
+          </span>
+        )}
         <ColorSwatchPicker aria-label="Presets">
           {PRESETS.map((color) => (
             <ColorSwatchPickerItem key={color} color={color} />
@@ -59,6 +64,49 @@ function Editor(props: {
 }
 
 const label = (name: TokenName): string => name.replace("--color-", "");
+
+/** Text tokens and what they are drawn on. */
+const TEXT_PAIRS: readonly (readonly [TokenName, TokenName])[] = [
+  ["--color-foreground", "--color-background"],
+  ["--color-foreground", "--color-card"],
+  ["--color-muted-foreground", "--color-background"],
+  ["--color-muted-foreground", "--color-card"],
+  ["--color-primary-foreground", "--color-primary"],
+  ["--color-accent-foreground", "--color-accent"],
+  ["--color-secondary-foreground", "--color-secondary"],
+  ["--color-destructive-foreground", "--color-destructive"],
+];
+
+/** WCAG relative luminance of `#rrggbb`. */
+function luminance(hex: string): number {
+  const [red = 0, green = 0, blue = 0] = [1, 3, 5].map((at) => {
+    const channel = Number.parseInt(hex.slice(at, at + 2), 16) / 255;
+    return channel <= 0.040_45 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
+/** The pairs holding `token` that read below WCAG AA for text (4.5:1). */
+function lowContrast(token: TokenName, tokens: AppPageProps["tokens"]): readonly string[] {
+  return TEXT_PAIRS.filter((pair) => pair.includes(token)).flatMap(([text, surface]) => {
+    const [low = 0, high = 0] = [luminance(tokens[text]), luminance(tokens[surface])].toSorted(
+      (a, b) => a - b,
+    );
+    const ratio = (high + 0.05) / (low + 0.05);
+    return ratio >= 4.5
+      ? []
+      : [
+          `Low contrast: ${label(text)} on ${label(surface)} is ${ratio.toFixed(1)}:1, below 4.5:1.`,
+        ];
+  });
+}
+
+/** Why the hex field refuses `text`; empty while it may still become a colour. */
+function refusal(text: string): string {
+  const lower = text.toLowerCase();
+  if (/^#?[0-9a-f]{0,6}$/u.test(lower) || /^[a-z]+$/u.test(lower)) return "";
+  return `"${text}" is not a colour: type #rrggbb or a colour name. Alpha is not supported.`;
+}
 
 function Export(props: { block: string; clipboard?: Clipboard | undefined }): ReactElement {
   const [status, setStatus] = useState("");
@@ -81,7 +129,7 @@ function Export(props: { block: string; clipboard?: Clipboard | undefined }): Re
       <div className="flex flex-row items-center gap-2 mb-1">
         <TooltipTrigger>
           <Button onPress={copy} aria-label="Copy @theme">
-            <IconLabel icon={ICON.copy} label="Copy @theme" />
+            <IconLabel icon="copy" label="Copy @theme" />
           </Button>
           <Tooltip className="bg-card text-foreground border border-border rounded-lg px-2">
             Copies the block over OSC 52
@@ -105,7 +153,7 @@ export function TokenEditor(props: AppPageProps): ReactElement {
   return (
     <div className="flex flex-col gap-[16px]">
       <span className="whitespace-pre-wrap text-muted-foreground">
-        {`Pick a token and change its colour: every component re-themes at once. Editing the ${THEME_INFO[mode].name} theme. Radius and spacing tokens do not apply: the terminal draws on a cell grid.`}
+        {`Pick a token and change its colour: every component re-themes at once. Editing the ${THEME_INFO[mode].name} theme. Only colours can be edited here.`}
       </span>
       <div className={`flex ${wide ? "flex-row gap-4" : "flex-col gap-[16px]"}`}>
         <ListBox
@@ -132,14 +180,20 @@ export function TokenEditor(props: AppPageProps): ReactElement {
           ))}
         </ListBox>
         <Editor
+          key={token}
           token={token}
           value={tokens[token]}
           onChange={(value) => props.setToken(token, value)}
         />
       </div>
+      {lowContrast(token, tokens).map((warning) => (
+        <span key={warning} className="whitespace-normal text-destructive">
+          {warning}
+        </span>
+      ))}
       <div className="flex flex-row gap-2">
         <Button onPress={() => props.resetTokens()} variant="secondary">
-          {`Reset ${mode} tokens`}
+          {`Reset ${THEME_INFO[mode].name} tokens`}
         </Button>
       </div>
       <Export block={componentThemeCss(tokens)} clipboard={clipboard} />

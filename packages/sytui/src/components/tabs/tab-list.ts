@@ -28,6 +28,12 @@ import {
   type StyleProp,
 } from "../shared/props-render.ts";
 import { TAB_CLASS_NAME, type TabProps } from "./tab.ts";
+import {
+  ControlSizeContext,
+  fillLabel,
+  useControl,
+  type ControlSizeProp,
+} from "../shared/control.ts";
 import { TabsContext, type TabsValue } from "./tabs.ts";
 
 export interface TabListRenderProps extends RenderValues {
@@ -35,6 +41,8 @@ export interface TabListRenderProps extends RenderValues {
 }
 
 export interface TabListProps<T = object> extends CollectionSourceProps<T> {
+  /** The size of the tabs: the same names and heights as every other control. */
+  size?: ControlSizeProp;
   className?: ClassNameProp<TabListRenderProps>;
   style?: StyleProp<TabListRenderProps>;
   "aria-label"?: string;
@@ -74,6 +82,7 @@ function TabRow(props: {
     () => (props.isDisabled ? disabledManager(state.selectionManager) : state.selectionManager),
     [props.isDisabled, state.selectionManager],
   );
+  const control = useControl(undefined);
   const item = useListItem({
     manager,
     node,
@@ -81,7 +90,7 @@ function TabRow(props: {
     isTabStop: props.tabStopKey === node.key,
     ref: props.itemRef,
     onFocusedLayout: props.onFocusedLayout,
-    defaultClassName: TAB_CLASS_NAME,
+    defaultClassName: `${TAB_CLASS_NAME} ${control.box} ${control.padding}`,
   });
   const { children, ...resolved } = item.resolved;
   return createElement(
@@ -96,7 +105,7 @@ function TabRow(props: {
       role: "tab",
       ref: item.ref,
     }),
-    selectionScope(item.values.isSelected, content(children)),
+    selectionScope(item.values.isSelected, fillLabel(content(children), control.drawing)),
   );
 }
 
@@ -158,7 +167,8 @@ function TabListView<T extends object>(props: {
       }),
     );
   }
-  return createElement(
+  const { size } = useControl(merged.size);
+  const list = createElement(
     "div",
     toIntrinsicProps({
       "aria-label": merged["aria-label"],
@@ -172,6 +182,7 @@ function TabListView<T extends object>(props: {
     }),
     ...rows,
   );
+  return createElement(ControlSizeContext.Provider, { value: size }, list);
 }
 
 /** Arrow keys move between tabs and wrap; with automatic activation, focus selects. */

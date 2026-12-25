@@ -6,6 +6,7 @@ use super::{
     RelationshipNode, StyleRelationshipMutation, Subject, ThemeScopeId, condition_error,
     condition_evidence,
 };
+use crate::SpacingRounding;
 
 impl EngineState {
     pub(super) fn rebuild_condition_topology(&mut self) -> EngineResult<()> {
@@ -414,6 +415,22 @@ impl EngineState {
             Some("light") => Some(false),
             _ => None,
         }
+    }
+
+    /// The density `node`'s padding, margin and gap round with.
+    pub(crate) fn spacing_rounding(&self, node: NodeId) -> SpacingRounding {
+        if !self.programs.scopes().declares(SpacingRounding::VARIABLE) {
+            return SpacingRounding::Up;
+        }
+        self.scope_rounding(self.effective_scope(node))
+    }
+
+    pub(in super::super) fn scope_rounding(&self, scope: ThemeScopeId) -> SpacingRounding {
+        let density = self.programs.scopes().resolve_variable(scope, SpacingRounding::VARIABLE);
+        density
+            .ok()
+            .and_then(|found| found.value)
+            .map_or(SpacingRounding::Up, |value| SpacingRounding::parse(&value))
     }
 
     /// `None` without child or descendant programs; `Some(true)` when one reaches all descendants.

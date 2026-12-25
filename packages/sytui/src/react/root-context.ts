@@ -180,6 +180,8 @@ export interface AppServices extends AppControls {
   /** The capability evidence, the same object while nothing recorded has changed. */
   readonly capabilitySnapshot: () => SytuiCapabilitySnapshot;
   readonly inline: InlineScrollback;
+  /** The app asked for the terminal's own font over pixel surfaces (`text: "terminal"`). */
+  readonly terminalText?: boolean;
   /** Offers the host a terminal reply; true when it answered one of the application's own queries. */
   readonly onTerminalReply?: (reply: TerminalReplyRecord) => boolean;
 }
@@ -202,6 +204,15 @@ export function useKittyRoute(): boolean {
     app?.capabilities.subscribe ?? noSubscribe,
     () => app?.environment().graphics.renderer.value === "kitty",
   );
+}
+
+/** `pixels`: text and surfaces are pixels; `mixed`: pixel surfaces around the terminal's own text; `cells`: characters only. */
+export type Drawing = "pixels" | "mixed" | "cells";
+
+export function useDrawing(): Drawing {
+  const kitty = useKittyRoute();
+  const terminalText = React.useContext(AppContext)?.terminalText === true;
+  return !kitty ? "cells" : terminalText ? "mixed" : "pixels";
 }
 
 /** Whether the running host draws without colour; components with no visible shape then mark it with text. */

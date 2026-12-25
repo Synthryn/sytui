@@ -15,7 +15,7 @@ const CustomValueAndLabel = () => (
     {({ valueText }) => (
       <div className="flex flex-col">
         <Label>Steps</Label>
-        <div className="flex-row gap-1">
+        <div className="flex flex-row gap-1">
           <BarTrack />
           <span>{valueText}</span>
         </div>
@@ -52,7 +52,7 @@ const doc: ComponentDoc = {
     {({ valueText }) => (
       <div className="flex flex-col">
         <Label>Steps</Label>
-        <div className="flex-row gap-1">
+        <div className="flex flex-row gap-1">
           <BarTrack />
           <span>{valueText}</span>
         </div>

@@ -25,8 +25,9 @@ function schemeTokens(theme: string): (scheme: ColorScheme) => readonly [string,
 
 /**
  * Gives the component tokens the values of the scheme in force: the terminal's at the root, and a
- * `ThemeProvider`'s own `mode` below it. A token declared by the application's `@theme` or by an
- * enclosing provider keeps that value.
+ * `ThemeProvider`'s own `mode` below it. A token declared by the application's `@theme` or theme,
+ * or by an enclosing provider, keeps that value. `application` is what the app declares in each
+ * scheme; it and `rootVariables` are declared at the root.
  */
 export function createComponentScheme(
   theme: string,
@@ -38,6 +39,8 @@ export function createComponentScheme(
     ) => void;
     readonly remove: (scopeId: number) => void;
   },
+  rootVariables: Readonly<Record<string, string>> = {},
+  application: (scheme: ColorScheme) => Readonly<Record<string, string>> = () => ({}),
 ): {
   readonly follow: (scheme: ColorScheme) => void;
   readonly apply: (update: ThemeScopeUpdate) => void;
@@ -45,23 +48,43 @@ export function createComponentScheme(
 } {
   const tokens = schemeTokens(theme);
   const scopes = new Map<number, Scope>();
-  // The compiled defaults are the dark set, so a dark start declares nothing.
+  // The compiled defaults are the dark set, so a dark start declares only the application's own.
   let rootScheme: ColorScheme = "dark";
+  const rootOf = (scheme: ColorScheme): Record<string, string> => ({
+    ...(scheme === "dark" ? {} : Object.fromEntries(tokens(scheme))),
+    ...application(scheme),
+    ...rootVariables,
+  });
+  const first = rootOf(rootScheme);
+  if (Object.keys(first).length > 0) target.set(ROOT_SCOPE, ROOT_SCOPE, first);
 
-  const declaredAbove = (scopeId: number): ReadonlySet<string> => {
+  /** The names the enclosing providers declare, and the nearest `mode` among them. */
+  const declaredAbove = (
+    scopeId: number,
+  ): { readonly names: ReadonlySet<string>; readonly mode: ColorScheme | undefined } => {
     const names = new Set<string>();
+    let mode: ColorScheme | undefined;
     for (let at = scopes.get(scopeId); at !== undefined; at = scopes.get(at.update.parentScopeId)) {
       for (const name of Object.keys(at.update.variables)) names.add(name);
+      for (const name of Object.keys(at.update.dark ?? {})) names.add(name);
+      mode ??= modeOf(at.update.variables);
     }
-    return names;
+    return { names, mode };
   };
-  const variablesOf = ({ variables, parentScopeId }: ThemeScopeUpdate): Record<string, string> => {
-    const mode = variables[SCHEME_VARIABLE];
-    if (mode !== "dark" && mode !== "light") return { ...variables };
+  const variablesOf = ({
+    variables,
+    dark,
+    parentScopeId,
+  }: ThemeScopeUpdate): Record<string, string> => {
+    const own = modeOf(variables);
+    if (own === undefined && dark === undefined) return { ...variables };
     const above = declaredAbove(parentScopeId);
+    const declared = { ...variables, ...((own ?? above.mode ?? rootScheme) === "dark" && dark) };
+    if (own === undefined) return declared;
+    const inherited = [...tokens(own), ...Object.entries(application(own))];
     return {
-      ...Object.fromEntries(tokens(mode).filter(([name]) => !above.has(name))),
-      ...variables,
+      ...Object.fromEntries(inherited.filter(([name]) => !above.names.has(name))),
+      ...declared,
     };
   };
   const send = (scope: Scope, always: boolean): void => {
@@ -77,11 +100,8 @@ export function createComponentScheme(
     follow: (scheme) => {
       if (scheme === rootScheme) return;
       rootScheme = scheme;
-      target.set(
-        ROOT_SCOPE,
-        ROOT_SCOPE,
-        scheme === "dark" ? {} : Object.fromEntries(tokens(scheme)),
-      );
+      target.set(ROOT_SCOPE, ROOT_SCOPE, rootOf(scheme));
+      for (const scope of scopes.values()) send(scope, false);
     },
     apply: (update) => {
       const scope: Scope = { update, sent: "" };
@@ -95,4 +115,9 @@ export function createComponentScheme(
       target.remove(scopeId);
     },
   };
+}
+
+function modeOf(variables: Readonly<Record<string, string>>): ColorScheme | undefined {
+  const mode = variables[SCHEME_VARIABLE];
+  return mode === "dark" || mode === "light" ? mode : undefined;
 }

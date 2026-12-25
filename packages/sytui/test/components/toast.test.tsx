@@ -119,7 +119,11 @@ describe("Toast", () => {
       h(
         "view",
         { className: "w-full h-full flex-col" },
-        h(Button, { onPress: () => pressed.push("page") }, "go"),
+        h(
+          "view",
+          { className: "flex flex-row" },
+          h(Button, { onPress: () => pressed.push("page") }, "go"),
+        ),
         h(ToastRegion<Content>, { queue, placement: "top center", children: Item }),
       );
     const view = await mount(page(), SIZE);

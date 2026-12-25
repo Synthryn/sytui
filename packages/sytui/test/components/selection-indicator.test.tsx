@@ -41,7 +41,7 @@ function tabs(indicator: SelectionIndicatorProps = watched): ReactElement {
   const tab = (id: string, label: string): ReactElement =>
     h(
       Tab,
-      { id, textValue: label, className: "relative flex px-2", key: id },
+      { id, textValue: label, className: () => "relative flex px-2", key: id },
       h(SelectionIndicator, indicator),
       label,
     );
@@ -88,7 +88,7 @@ const radio = (value: string): ReactElement =>
 const button = (id: string): ReactElement =>
   h(
     ToggleButton,
-    { id, className: "relative flex px-2", key: id },
+    { id, className: () => "relative flex px-2", key: id },
     h("text", null, id),
     h(SelectionIndicator, { className: FILL }),
   );

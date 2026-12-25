@@ -84,10 +84,10 @@ async function resolve(input: UseRenderPropsInput<RenderValues>): Promise<Resolv
 describe("useRenderProps", () => {
   afterEach(unmountAll);
 
-  it("lets the default className stand and replaces it with a string", async () => {
+  it("lets the default className stand, and adds a string after it", async () => {
     expect((await resolve({ values: {}, defaultClassName: "a" })).className).toBe("a");
     expect((await resolve({ values: {}, defaultClassName: "a", className: "b" })).className).toBe(
-      "b",
+      "a | b",
     );
   });
 

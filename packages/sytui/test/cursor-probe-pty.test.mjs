@@ -29,7 +29,7 @@ test(
   "a terminal proven after its first frame repaints fully once, then updates incrementally",
   testOptions,
   async () => {
-    // The report has to come after the first-frame hold, or the first frame already uses it.
+    // The report waits for the first frame; an earlier one would let that frame use the proof.
     const run = await runChild({ answer: "tracked-late" });
     assert.ok(run.probes.length >= 1, run.summary());
     for (const probe of run.probes) {
@@ -229,8 +229,8 @@ async function runChild({ answer, authority = "configured", environment = {}, re
   let scanned = 0;
   let markerScan = 0;
 
-  // `held`: replies wait for the first frame. An app that waits for a reply never paints and the
-  // test times out, whatever the machine's speed.
+  // `held` and `tracked-late`: replies wait for the first frame. An app that waits for a reply
+  // never paints and the test times out, whatever the machine's speed.
   const held = [];
   const holdReply = (reply) => {
     held.push(reply);
@@ -272,11 +272,8 @@ async function runChild({ answer, authority = "configured", environment = {}, re
         if (resize && run.probes.length === 2) terminal.resize(COLUMNS + 10, ROWS + 2);
         if (answer === "tracked" || answer === "tracked-da1") {
           terminal.write(`\u001b[${cursor.row};${cursor.column}R`);
-        } else if (answer === "held") {
+        } else if (answer === "held" || answer === "tracked-late") {
           holdReply(`\u001b[${cursor.row};${cursor.column}R`);
-        } else if (answer === "tracked-late") {
-          const report = `\u001b[${cursor.row};${cursor.column}R`;
-          setTimeout(() => terminal.write(report), 400);
         } else if (answer === "ignores-cup") terminal.write("\u001b[1;1R");
       } else {
         cursor.row = Number(row || "1");

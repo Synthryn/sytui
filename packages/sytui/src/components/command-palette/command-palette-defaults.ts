@@ -1,5 +1,3 @@
-import { FIELD_SIZE_CLASS_NAMES, fieldSurface } from "../shared/field-surface.ts";
-
 /** The classes of every element a `CommandPalette` draws; each is replaceable through `classes`. */
 export interface CommandPaletteClasses {
   /** The modal surface holding the palette. */
@@ -55,7 +53,7 @@ export const COMMAND_PALETTE_CLASSES: CommandPaletteClasses = Object.freeze({
   modal:
     "flex flex-col w-[64ch] max-w-full border border-border rounded-lg bg-card text-foreground",
   dialog: "flex flex-col gap-1 p-1",
-  input: `w-full ${fieldSurface("focused")} ${FIELD_SIZE_CLASS_NAMES.md}`,
+  input: "w-full",
   list: "flex flex-col max-h-48 overflow-y-auto",
   item: "flex flex-row gap-1 px-2 rounded-md text-foreground data-[hovered]:bg-muted data-[focus-visible]:bg-accent data-[focus-visible]:text-accent-foreground data-[disabled]:text-muted-foreground",
   header: "text-muted-foreground px-2 pt-1",

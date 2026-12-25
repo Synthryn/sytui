@@ -18,7 +18,7 @@ import {
   type TreeItemRenderProps,
 } from "@synthryn/sytui";
 import { pageWidth, screenRows } from "./app-page.ts";
-import { sliceTokens, wrapCode } from "./highlight.ts";
+import { cellWidth, clipCells, wrapCode } from "./highlight.ts";
 import { CODE_COLOR, ROLE } from "./page.tsx";
 
 const FILES: Readonly<Record<string, string>> = {
@@ -126,9 +126,10 @@ function CodePane(props: { source: string }): ReactElement {
   const pane = useRef<DirectHandle | null>(null);
   const [width, setWidth] = useState(0);
   const [offset, setOffset] = useState(0);
-  const longest = Math.max(...lines.map((line) => line.length));
+  const longest = Math.max(...lines.map(cellWidth));
   // Padding takes one column on each side and the gutter its digits and a two column gap.
-  const room = Math.max(1, width - 2 - gutter - 2);
+  // Before the first layout the width is unknown: draw whole lines (the pane clips them), not one column.
+  const room = width === 0 ? Math.max(1, longest) : Math.max(1, width - 2 - gutter - 2);
   const hidden = Math.max(0, longest - room);
   const left = Math.min(offset, hidden);
   const moveTo = (to: number): void => setOffset(Math.max(0, Math.min(hidden, to)));
@@ -174,16 +175,13 @@ function CodePane(props: { source: string }): ReactElement {
               {String(index + 1).padStart(gutter)}
             </span>
             <div className="flex flex-row">
-              {sliceTokens(
-                wrapCode(line, Number.MAX_SAFE_INTEGER)[0] ?? [],
-                left,
-                left + room,
-                0,
-              ).map((token, at) => (
-                <span key={at} className={`font-mono whitespace-pre ${CODE_COLOR[token.kind]}`}>
-                  {token.text}
-                </span>
-              ))}
+              {clipCells(wrapCode(line, Number.MAX_SAFE_INTEGER)[0] ?? [], left, left + room).map(
+                (token, at) => (
+                  <span key={at} className={`font-mono whitespace-pre ${CODE_COLOR[token.kind]}`}>
+                    {token.text}
+                  </span>
+                ),
+              )}
             </div>
           </div>
         ))}
@@ -198,10 +196,36 @@ function CodePane(props: { source: string }): ReactElement {
   );
 }
 
+/** The title bar with the File menu. */
+function FileBar(props: { menu: (key: string | number) => void }): ReactElement {
+  return (
+    <div className="flex flex-row items-center gap-2 px-2 bg-card">
+      <MenuTrigger>
+        <Button size="sm" variant="secondary">
+          File
+        </Button>
+        <Popover className="bg-card border border-ring rounded-lg">
+          <Menu aria-label="File" onAction={props.menu} className="bg-card">
+            <MenuItem id="save">Save</MenuItem>
+            <MenuItem id="close">Close tab</MenuItem>
+            <MenuItem id="close-all">Close all</MenuItem>
+          </Menu>
+        </Popover>
+      </MenuTrigger>
+      <span className="flex-1 min-w-0 text-center text-muted-foreground">demo — SyTUI</span>
+    </div>
+  );
+}
+
 export function EditorLayout(): ReactElement {
   const [openFiles, setOpenFiles] = useState<readonly string[]>(["src/main.ts"]);
   const [active, setActive] = useState("src/main.ts");
   const [status, setStatus] = useState("Ready");
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set(["src"]));
+  const toggle = (id: string): void =>
+    setExpanded(
+      (now) => new Set(now.has(id) ? [...now].filter((key) => key !== id) : [...now, id]),
+    );
   const { columns, rows } = useRenderContext().viewport;
   const wide = pageWidth(columns) >= 56;
   const open = (path: string): void => {
@@ -213,12 +237,14 @@ export function EditorLayout(): ReactElement {
   const close = (path: string): void => {
     const rest = openFiles.filter((entry) => entry !== path);
     setOpenFiles(rest);
-    if (active === path) setActive(rest.at(-1) ?? "");
+    // The neighbour that takes its place, like a browser or an editor.
+    if (active === path) setActive(rest[Math.min(openFiles.indexOf(path), rest.length - 1)] ?? "");
     setStatus(`Closed ${path}`);
   };
   const menu = (key: string | number): void => {
     if (key === "save") setStatus(active === "" ? "Nothing to save" : `Saved ${active}`);
-    else if (key === "close" && active !== "") close(active);
+    else if (key === "close" && active === "") setStatus("Nothing to close");
+    else if (key === "close") close(active);
     else if (key === "close-all") {
       setOpenFiles([]);
       setActive("");
@@ -231,26 +257,13 @@ export function EditorLayout(): ReactElement {
       className="flex flex-col rounded-xl border border-border overflow-hidden bg-background"
       style={{ height: `${String(screenRows(rows))}rem` }}
     >
-      <div className="flex flex-row items-center gap-2 px-2 bg-card">
-        <MenuTrigger>
-          <Button size="sm" variant="secondary">
-            File
-          </Button>
-          <Popover className="bg-card border border-ring rounded-lg">
-            <Menu aria-label="File" onAction={menu} className="bg-card">
-              <MenuItem id="save">Save</MenuItem>
-              <MenuItem id="close">Close tab</MenuItem>
-              <MenuItem id="close-all">Close all</MenuItem>
-            </Menu>
-          </Popover>
-        </MenuTrigger>
-        <span className="flex-1 min-w-0 text-center text-muted-foreground">demo — SyTUI</span>
-      </div>
+      <FileBar menu={menu} />
       <div className={`flex flex-1 min-h-0 ${wide ? "flex-row" : "flex-col"}`}>
         <Tree
           aria-label="Files"
-          defaultExpandedKeys={["src"]}
-          onAction={(key) => open(String(key))}
+          expandedKeys={expanded}
+          onExpandedChange={(keys) => setExpanded(new Set([...keys].map(String)))}
+          onAction={(key) => (String(key) in FILES ? open(String(key)) : toggle(String(key)))}
           className={`flex flex-col bg-card px-1 py-1 overflow-y-auto ${wide ? "w-[24ch] shrink-0" : "h-[6rem] shrink-0"}`}
         >
           {folder("src", ["src/main.ts", "src/app.tsx"])}
@@ -265,22 +278,35 @@ export function EditorLayout(): ReactElement {
           ) : (
             <Tabs
               selectedKey={active}
-              onSelectionChange={(key) => setActive(String(key))}
+              onSelectionChange={(key) => {
+                setActive(String(key));
+                setStatus(String(key));
+              }}
               className="flex flex-col flex-1 min-h-0"
             >
-              <TabList aria-label="Open files">
-                {openFiles.map((path) => (
-                  <Tab
-                    key={path}
-                    id={path}
-                    className={({ isSelected }) =>
-                      `px-3 rounded-t-lg ${isSelected ? "bg-background text-foreground font-bold" : "bg-card text-muted-foreground"}`
-                    }
-                  >
-                    {baseName(path)}
-                  </Tab>
-                ))}
-              </TabList>
+              <div className="flex flex-row items-center gap-1">
+                <TabList aria-label="Open files">
+                  {openFiles.map((path) => (
+                    <Tab
+                      key={path}
+                      id={path}
+                      className={({ isSelected }) =>
+                        `px-3 rounded-t-lg ${isSelected ? "bg-background text-foreground font-bold" : "bg-card text-muted-foreground"}`
+                      }
+                    >
+                      {baseName(path)}
+                    </Tab>
+                  ))}
+                </TabList>
+                <Button
+                  size="sm"
+                  variant="quiet"
+                  aria-label={`Close ${baseName(active)}`}
+                  onPress={() => close(active)}
+                >
+                  ×
+                </Button>
+              </div>
               {openFiles.map((path) => (
                 <TabPanel key={path} id={path} className="flex flex-col flex-1 min-h-0">
                   <CodePane source={FILES[path] ?? ""} />
@@ -296,6 +322,7 @@ export function EditorLayout(): ReactElement {
         </span>
         <span>{active === "" ? "" : `${String(lineCount)} lines`}</span>
         <span>UTF-8</span>
+        <span>read only</span>
       </div>
     </div>
   );

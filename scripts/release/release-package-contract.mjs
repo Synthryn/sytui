@@ -93,9 +93,9 @@ export const CANONICAL_RELEASE_PACKAGE_NAMES = Object.freeze(
 );
 const REQUIRED_SHOWCASE_RELEASE_SCRIPTS = Object.freeze({
   "sytui-showcase": Object.freeze({
-    build: "tsc -p tsconfig.build.json",
-    lint: "oxlint --type-aware --tsconfig tsconfig.build.json --deny-warnings --report-unused-disable-directives src test",
-    "format:check": "oxfmt --check src test",
+    build: "tsc -p tsconfig.build.json && node scripts/copy-page-sources.mjs",
+    lint: "oxlint --type-aware --tsconfig tsconfig.build.json --deny-warnings --report-unused-disable-directives src test scripts",
+    "format:check": "oxfmt --check src test scripts",
     test: "pnpm run build && pnpm run test:unit && pnpm run test:pty",
     "test:unit":
       "vitest run --config vitest.config.ts && node --test --test-timeout=300000 test/packed-pipeline-adversarial.test.mjs test/packed-consumer-contract.test.mjs",

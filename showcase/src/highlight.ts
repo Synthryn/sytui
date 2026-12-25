@@ -98,7 +98,7 @@ export function wrapCode(line: string, width: number): readonly (readonly CodeTo
   return rows;
 }
 
-export function sliceTokens(
+function sliceTokens(
   tokens: readonly CodeToken[],
   from: number,
   to: number,
@@ -112,4 +112,35 @@ export function sliceTokens(
     offset += token.text.length;
   }
   return slice;
+}
+
+const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+// shortcut: emoji and East Asian wide ranges only, use the engine's width table if it is exported.
+const WIDE =
+  /[\p{Emoji_Presentation}\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6]/u;
+
+/** Terminal columns a line takes. */
+export const cellWidth = (text: string): number =>
+  [...GRAPHEMES.segment(text)].reduce((sum, { segment }) => sum + (WIDE.test(segment) ? 2 : 1), 0);
+
+/** The columns `from` to `to` of a line; a wide character cut by an edge leaves a blank. */
+export function clipCells(
+  tokens: readonly CodeToken[],
+  from: number,
+  to: number,
+): readonly CodeToken[] {
+  const clipped: CodeToken[] = [];
+  let column = 0;
+  for (const token of tokens) {
+    let text = "";
+    for (const { segment } of GRAPHEMES.segment(token.text)) {
+      const end = column + (WIDE.test(segment) ? 2 : 1);
+      if (column >= from && end <= to) text += segment;
+      else if (end > from && column < to)
+        text += " ".repeat(Math.min(end, to) - Math.max(column, from));
+      column = end;
+    }
+    if (text !== "") clipped.push({ text, kind: token.kind });
+  }
+  return clipped;
 }

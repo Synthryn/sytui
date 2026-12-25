@@ -14,6 +14,7 @@ import {
   type SelectionGlyphSet,
   type SelectionInteractionProps,
 } from "../shared/selection-control.ts";
+import { useDrawing } from "../../react/root-context.ts";
 
 export interface CheckboxRenderProps extends RenderValues {
   isSelected: boolean;
@@ -61,7 +62,7 @@ export const CheckboxContext = createSlotContext<CheckboxProps, DirectHandle>();
 export const CheckboxGroupStateContext = createContext<CheckboxGroupState | null>(null);
 
 const CHECKBOX_CLASS_NAME =
-  "flex flex-row gap-1 text-foreground data-[focus-visible]:underline data-[invalid]:text-destructive data-[disabled]:text-muted-foreground";
+  "flex flex-row items-center gap-1 text-foreground data-[focus-visible]:underline data-[invalid]:text-destructive data-[disabled]:text-muted-foreground";
 
 /** A box that is on, off or mixed; Space toggles it, a click toggles it. Inside a `CheckboxGroup` its `value` joins the group's. */
 export function Checkbox(props: CheckboxProps): ReactElement {
@@ -110,6 +111,7 @@ export function Checkbox(props: CheckboxProps): ReactElement {
     isInvalid,
     isRequired,
   };
+  const drawing = useDrawing();
   const glyphs = SELECTION_GLYPHS[merged.glyphs ?? "unicode"];
   const glyph = isIndeterminate
     ? glyphs.checkboxMixed
@@ -131,7 +133,7 @@ export function Checkbox(props: CheckboxProps): ReactElement {
     indicator:
       merged.glyphs === "ascii"
         ? createElement("span", { key: "indicator", className: tone }, glyph)
-        : checkboxMark({ isSelected, isDisabled, isInvalid }, isIndeterminate),
+        : checkboxMark({ isSelected, isDisabled, isInvalid }, isIndeterminate, drawing),
     control,
     state: {
       // The host publishes a boolean `checked`; "mixed" is kept for the React tree and style evidence.

@@ -20,7 +20,7 @@
     "./package.json": "./package.json"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && node scripts/copy-page-sources.mjs",
     "run": "tsx src/main.ts",
     "smoke": "node test/runtime-smoke.mjs",
     "smoke:bun": "pnpm run build && bun run test/runtime-smoke.mjs",
@@ -31,9 +31,9 @@
     "test": "pnpm run build && pnpm run test:unit && pnpm run test:pty",
     "test:unit": "vitest run --config vitest.config.ts && node --test --test-timeout=300000 test/packed-pipeline-adversarial.test.mjs test/packed-consumer-contract.test.mjs",
     "test:pty": "pnpm run pty",
-    "lint": "oxlint --type-aware --tsconfig tsconfig.build.json --deny-warnings --report-unused-disable-directives src test",
-    "format": "oxfmt --write src test",
-    "format:check": "oxfmt --check src test",
+    "lint": "oxlint --type-aware --tsconfig tsconfig.build.json --deny-warnings --report-unused-disable-directives src test scripts",
+    "format": "oxfmt --write src test scripts",
+    "format:check": "oxfmt --check src test scripts",
     "pack": "pnpm pack --dry-run",
     "check": "pnpm run test && pnpm run lint && pnpm run format:check && pnpm run pack && pnpm run pack:install"
   },

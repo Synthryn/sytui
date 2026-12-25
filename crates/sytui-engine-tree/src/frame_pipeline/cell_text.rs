@@ -14,24 +14,24 @@ use sytui_engine_core::SaturatingFrom;
 use sytui_protocol::{NodeId, PropertyValue};
 
 use super::{FramePipelineError, FramePipelineOptions, text_for_node};
-use crate::SourceMapRange;
 use crate::layout_mapping::{display_size, line_glyph, proportional_request};
 use crate::retained_render::{LineStyle, ProportionalText};
 use crate::{
     EngineError, EngineState, LayoutRect, LayoutResult, NodeKind, TextAlign, TextFrame,
-    TextLayoutOptions, TextRun, TextRunBuffer, TextRunError, TextStyle, UnicodeProfile,
-    VisualLayer,
+    TextLayoutOptions, TextRun, TextRunBuffer, TextStyle, UnicodeProfile, VisualLayer,
 };
 
 mod input;
 mod memo;
 mod overlay_budget;
+mod source_map;
 
 use input::{input_layout_options, input_viewport};
 pub(crate) use memo::TextFrameCache;
 use overlay_budget::{
     estimate_overlay_frame_bytes, overlay_memory_limit_error, overlay_metadata_bytes,
 };
+use source_map::parse_source_map;
 
 const NATIVE_SOURCE_TEXT: &str = "nativeSourceText";
 const NATIVE_SOURCE_MAP: &str = "nativeSourceMap";
@@ -44,7 +44,7 @@ pub(crate) struct CellSidecar {
     overlay_layers: BTreeMap<u64, VisualLayer>,
     overflowing: BTreeSet<u64>,
     pub(super) hidden_fallback_orders: BTreeSet<u64>,
-    pub(super) icon_cells: BTreeMap<u64, (crate::PaintRect, Option<String>)>,
+    pub(super) icon_cells: BTreeMap<u64, (crate::PaintRect, Option<String>, TextStyle)>,
 }
 
 impl CellSidecar {
@@ -115,23 +115,31 @@ pub(crate) fn build_cell_sidecar(
         let order = u64::try_from(placement.source_order).unwrap_or(u64::MAX);
         if node.properties.contains_key(crate::rich_media::ICON_NAME) {
             let bounds = placement.content_rect;
-            let glyph = match (
-                node.properties.get(crate::rich_media::ICON_NERD_FONT),
-                node.properties.get(crate::rich_media::ICON_GLYPH),
-            ) {
-                (Some(PropertyValue::Bool(true)), Some(PropertyValue::Text(glyph))) => {
-                    let clusters = crate::segment_utf8(glyph.as_str().as_bytes(), options.profile);
-                    let width = options.profile.cell_width(glyph.as_str());
-                    (clusters.clusters().len() == 1
-                        && (1..=2).contains(&width)
-                        && width <= bounds.width as usize)
-                        .then(|| glyph.as_str().to_owned())
-                }
+            // The application's own glyph wins over the bundled one; either must fit its box.
+            let own = match node.properties.get(crate::rich_media::ICON_GLYPH) {
+                Some(PropertyValue::Text(glyph)) => Some(glyph.as_str()),
                 _ => None,
             };
+            let bundled = match node.properties.get(crate::rich_media::ICON_NAME) {
+                Some(PropertyValue::Text(name)) => crate::glyph(name.as_str(), node.resolved_ascii),
+                _ => None,
+            };
+            let glyph = own
+                .filter(|glyph| {
+                    let width = options.profile.cell_width(glyph);
+                    crate::segment_utf8(glyph.as_bytes(), options.profile).clusters().len() == 1
+                        && (1..=2).contains(&width)
+                        && width <= bounds.width as usize
+                })
+                .or(bundled)
+                .map(str::to_owned);
             sidecar.icon_cells.insert(
                 order,
-                (crate::PaintRect::new(bounds.x, bounds.y, bounds.width, bounds.height), glyph),
+                (
+                    crate::PaintRect::new(bounds.x, bounds.y, bounds.width, bounds.height),
+                    glyph,
+                    crate::node_compact::compact_style_for_node(node),
+                ),
             );
         }
         if placement.is_overlay {
@@ -754,37 +762,6 @@ pub(crate) fn text_run_for_node(
     let run =
         if tracked { TextRun::new(text, style)? } else { TextRun::new_untracked(text, style)? };
     Ok(run.with_selectable(selectable).with_source_owner(node.handle.node().get()))
-}
-
-fn parse_source_map(value: &str) -> Result<Vec<SourceMapRange>, FramePipelineError> {
-    if value.is_empty() {
-        return Ok(Vec::new());
-    }
-    let mut ranges = Vec::new();
-    for record in value.split(';') {
-        let mut fields = record.split(',');
-        let display_start = parse_source_offset(fields.next())?;
-        let display_end = parse_source_offset(fields.next())?;
-        let source_start = parse_source_offset(fields.next())?;
-        let source_end = parse_source_offset(fields.next())?;
-        if fields.next().is_some() {
-            return Err(invalid_source_map_error());
-        }
-        ranges.push(SourceMapRange { display_start, display_end, source_start, source_end });
-    }
-    Ok(ranges)
-}
-
-fn parse_source_offset(value: Option<&str>) -> Result<usize, FramePipelineError> {
-    let value = value.ok_or_else(invalid_source_map_error)?;
-    if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Err(invalid_source_map_error());
-    }
-    value.parse::<usize>().map_err(|_| invalid_source_map_error())
-}
-
-fn invalid_source_map_error() -> FramePipelineError {
-    FramePipelineError::Text(TextRunError::InvalidSourceMap)
 }
 
 /// The visual plane an overlay at `z_index` paints in. Overlays at or below the popover

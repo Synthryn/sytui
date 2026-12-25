@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 import type { DirectHandle } from "../../react/index.ts";
-import { FIELD_SIZE_CLASS_NAMES, fieldSurface } from "../shared/field-surface.ts";
+import { fieldOutline, fieldPadding, useControl } from "../shared/control.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
 import { continuingKeys, useInputElement, type InputProps } from "../text-field/input.ts";
 
@@ -12,13 +12,14 @@ export interface TextAreaProps extends InputProps {
 /** `TextField` wires it like `Input`, minus Enter-submits. */
 export const TextAreaContext = createSlotContext<TextAreaProps, DirectHandle>();
 
-const TEXT_AREA_CLASS_NAME = `min-w-[12ch] h-[6rem] ${fieldSurface("focused")} ${FIELD_SIZE_CLASS_NAMES.md}`;
+const TEXT_AREA_CLASS_NAME = "min-w-[12ch] h-24 rounded-md text-start text-foreground";
 
 export function TextArea(props: TextAreaProps): ReactElement {
   const [merged, ref] = useContextProps(continuingKeys(props), TextAreaContext);
+  const control = useControl(merged.size);
   return useInputElement(merged, ref, {
     multiline: true,
     wordWrap: merged.wordWrap === true,
-    defaultClassName: TEXT_AREA_CLASS_NAME,
+    defaultClassName: `${TEXT_AREA_CLASS_NAME} ${fieldPadding(control)} ${control.drawing === "cells" ? "" : "py-4 "}${fieldOutline(control, "focus")}`,
   });
 }

@@ -10,9 +10,9 @@ import {
 } from "react";
 import { Button, Heading, Keyboard, useRenderContext, type SytuiClipboard } from "@synthryn/sytui";
 import { wrapCode, type CodeToken } from "./highlight.ts";
-import { ICON } from "./icons.ts";
 import { IconLabel } from "./icon-label.tsx";
 import { PanelWidth } from "./scroll.tsx";
+import { pageWidth } from "./app-page.ts";
 
 export type Clipboard = Pick<SytuiClipboard, "write">;
 
@@ -157,7 +157,7 @@ function Code({ source }: { source: string }): ReactElement {
   );
 }
 
-function CodeBlock({
+export function CodeBlock({
   source,
   title,
   clipboard,
@@ -207,9 +207,9 @@ function CodeBlock({
           aria-label={title === undefined ? "Copy source" : `Copy ${title} source`}
         >
           {copied ? (
-            <IconLabel icon={ICON.check} label="Copied" />
+            <IconLabel icon="check" label="Copied" />
           ) : (
-            <IconLabel icon={ICON.copy} label="Copy" />
+            <IconLabel icon="copy" label="Copy" />
           )}
         </Button>
       </div>
@@ -546,7 +546,7 @@ export function DocPage({
   // Before the panel's first layout the window width stands in; the measured width replaces it once.
   const measured = useContext(PanelWidth);
   const columns = useRenderContext().viewport.columns;
-  const width = Math.min(112, measured ?? columns);
+  const width = Math.min(112, measured ?? pageWidth(columns) + 8);
   const parts = doc.parts ?? [];
   return (
     <WidthContext.Provider value={width}>

@@ -350,7 +350,7 @@ describe("Table", () => {
       await mount(sized({ selectionMode: "multiple" }), { columns: 36, rows: 6 });
       const headers = rects("columnheader");
       const [first, second] = headers;
-      expect([first?.column, first?.width]).toEqual([1, 4]);
+      expect([first?.column, first?.width]).toEqual([1, 5]);
       expect(second?.width).toBe(6);
       expect(headers.map((rect) => rect.column)).toEqual(
         headers.map(
@@ -431,10 +431,13 @@ describe("Table in a Virtualizer", () => {
   });
 
   it("keeps scrolling when the author's className replaces the defaults", async () => {
-    const view = await mount(windowed({ selectionMode: "none", className: "h-full w-full" }), {
-      columns: 30,
-      rows: 10,
-    });
+    const view = await mount(
+      windowed({ selectionMode: "none", className: () => "h-full w-full" }),
+      {
+        columns: 30,
+        rows: 10,
+      },
+    );
     await view.user.keyboard("{ArrowRight}");
     for (let step = 1; step <= 25; step += 1) await view.user.keyboard("{ArrowDown}");
     expect(focusedText()).toBe("r25");

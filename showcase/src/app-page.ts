@@ -12,6 +12,8 @@ export interface AppPageProps {
   readonly setToken: (name: TokenName, value: string) => void;
   readonly resetTokens: () => void;
   readonly clipboard?: Clipboard | undefined;
+  /** Opens another page by its slug. */
+  readonly open: (slug: string) => void;
   /** The detected terminal environment; detected from the process environment when absent. */
   readonly environment?: SytuiEnvironment | undefined;
   /** Sends a desktop notification; absent without a terminal. */
@@ -22,9 +24,11 @@ export interface AppPageProps {
 export interface AppPage {
   readonly name: string;
   readonly slug: string;
-  readonly group: "Tools" | "Workflows";
+  readonly group: "Start" | "Tools" | "Workflows";
   /** One sentence shown under the title. */
   readonly description: string;
+  /** The file under `src` shown in the "Source" panel; the start page has none. */
+  readonly file?: string;
   readonly Page: (props: AppPageProps) => ReactElement;
 }
 
