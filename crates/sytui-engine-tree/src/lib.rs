@@ -81,7 +81,7 @@ use sytui_engine_paint::{
 use sytui_engine_style::*;
 use sytui_engine_style::{
     CSS_INHERIT_BACKGROUND, GradientDirection, MAX_STYLE_UNIT_DEPTH, OpacityIntent,
-    ROOT_THEME_SCOPE, ResolvedStyleLength, StyleAssignmentCause, StyleAssignmentInspection,
+    ROOT_THEME_SCOPE, ResolvedStyleLength, SpacingRounding, StyleAssignmentCause, StyleAssignmentInspection,
     StyleAssignmentRecorder, StyleBorder, StyleCatalog, StyleCatalogIdentity, StyleColorDepth,
     StyleError, StyleIR, StyleLayout, StyleLength, StyleLocalStateKey, StyleLocalVariantContext,
     StyleLocalVariantPredicate, StylePaint, StylePropertyId, StyleResolutionContext,

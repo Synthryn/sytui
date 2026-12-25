@@ -10,6 +10,7 @@ import { runSourceApp } from "./host-run.ts";
 import { rememberDigestsIn } from "./host/native-digest-memo.ts";
 import type { NativeSettings, SourceAppOptions } from "./host-source.ts";
 import { createDirectAppAssembly } from "./direct-app-assembly.ts";
+import type { SpacingDensity } from "./theme-provider/index.ts";
 import type { TailwindCompilerOptions } from "./tailwind/compiler.ts";
 import { resolveProfile } from "./profile/index.ts";
 import type { SytuiApp, SytuiAppOptions, SytuiRunReceipt } from "./facade-types.ts";
@@ -44,6 +45,11 @@ export interface RunOptions extends SytuiAppOptions, SytuiConfig {
    * text is drawn at the normal size.
    */
   readonly textSizing?: boolean;
+  /**
+   * How padding, margin and gap round a part of a cell, default `up`. Sizes and borders are not
+   * affected. A subtree overrides it with the `--density` variable of a `ThemeProvider`.
+   */
+  readonly density?: SpacingDensity;
   /**
    * Told of every error an event handler (a click or key handler and the like) throws or rejects
    * with. The error is also logged, and the app keeps running.
@@ -107,6 +113,9 @@ function applyConfig(options: RunOptions, config: SytuiResolvedConfig): RunOptio
   if (options.textSizing !== undefined && typeof options.textSizing !== "boolean") {
     throw configError("run options.textSizing", "expected a boolean");
   }
+  if (options.density !== undefined && !["floor", "nearest", "up"].includes(options.density)) {
+    throw configError("run options.density", 'expected "floor", "nearest" or "up"');
+  }
   const detected = detectEnvironment();
   const declared = withTextSizing(
     withHyperlinks(
@@ -166,6 +175,7 @@ function createReactRoot(
     strictHandlers,
     strictUtilities,
     tailwind,
+    density,
     ...hostOptions
   } = options;
   const resolvedProfile = resolveProfile(profile, profileSetting());
@@ -174,6 +184,7 @@ function createReactRoot(
     ...(app === undefined ? {} : { app: app.services }),
     ...(strictUtilities === undefined ? {} : { strictUtilities }),
     ...(tailwind === undefined ? {} : { tailwind }),
+    ...(density === undefined ? {} : { density }),
     ...(onCommitted === undefined ? {} : { onCommitted }),
     ...(onError === undefined ? {} : { onError }),
     ...(strictHandlers === undefined ? {} : { strictHandlers }),

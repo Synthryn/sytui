@@ -300,3 +300,40 @@ mod containers;
 mod eval;
 mod project;
 mod topology;
+
+#[test]
+fn a_density_scope_tightens_spacing_on_commit_and_a_subtree_scope_overrides_it() {
+    let mut engine = scene();
+    let style = |node: u64, name: &str, value| Mutation::SetStyle {
+        handle: handle(node),
+        name: text(name),
+        value,
+    };
+    let mut operations = Vec::new();
+    for id in [2, 3] {
+        // `mt-1` and `w-px` on an 8x16 cell.
+        let quarter = sytui_protocol::PropertyValue::Text(text("sum(4,0,0,0,0,0)"));
+        operations.push(style(id, "margin-top", quarter));
+        operations.push(style(id, "height", sytui_protocol::PropertyValue::Integer(1)));
+        let hairline = sytui_protocol::PropertyValue::Text(text("sum(1,0,0,0,0,0)"));
+        operations.push(style(id, "width", hairline));
+    }
+    run(&mut engine, operations).expect("styles");
+    let rects = |engine: &mut Engine| {
+        let viewport = crate::LayoutViewport { columns: 20, rows: 10 };
+        let layout = engine.layout(viewport).expect("layout");
+        [2, 3].map(|id| {
+            let rect = layout.placements.iter().find(|p| p.id == id).expect("placement").rect;
+            (rect.y, rect.width)
+        })
+    };
+    assert_eq!(rects(&mut engine), [(1, 1), (3, 1)]);
+    run(&mut engine, vec![scope(0, 0, &[("--density", "nearest")])]).expect("root density");
+    assert_eq!(rects(&mut engine), [(0, 1), (1, 1)]);
+    run(&mut engine, vec![scope(1, 0, &[("--density", "up")]), attach(3, &[], 1)])
+        .expect("subtree scope");
+    run(&mut engine, vec![register(&[1]), attach(3, &[1], 1)]).expect("subtree");
+    assert_eq!(rects(&mut engine), [(0, 1), (2, 1)]);
+    run(&mut engine, vec![scope(0, 0, &[])]).expect("default again");
+    assert_eq!(rects(&mut engine), [(1, 1), (3, 1)]);
+}

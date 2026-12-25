@@ -9,7 +9,8 @@ use crate::{
     LayoutLength, LayoutOverflow, LayoutPosition, LayoutSize, PERCENT_BASIS_POINTS_PER_HUNDRED,
 };
 use crate::{
-    ResolvedStyleLength, StyleLength, StyleResolutionContext, StyleUnitAxis, StyleUnitErrorKind,
+    ResolvedStyleLength, SpacingRounding, StyleLength, StyleResolutionContext, StyleUnitAxis,
+    StyleUnitErrorKind,
 };
 
 use super::lowered::{self, Basis, Resolved};
@@ -147,7 +148,9 @@ impl LayoutMapper {
         let cells = match value {
             PropertyValue::Integer(value) => Some(*value),
             PropertyValue::Text(text) if lowered::is_lowered(text.as_str()) => {
-                let basis = Basis::new(context, axis, containing_available).or_zero();
+                let basis = Basis::new(context, axis, containing_available)
+                    .or_zero()
+                    .with_density(key, context);
                 lowered::cells_of(Self::lowered_on(text.as_str(), key, &basis)?, &basis)
             }
             PropertyValue::Text(text) if text.as_str() == "auto" => None,
@@ -716,6 +719,11 @@ impl PaintLengths {
         let containing_available =
             if containing.is_some() { KnownAxes::BOTH } else { KnownAxes::default() };
         Self { mapper, context, containing_available, border_in_pixels }
+    }
+
+    pub(crate) fn with_rounding(mut self, spacing: SpacingRounding) -> Self {
+        self.context.spacing = spacing;
+        self
     }
 
     /// Non-negative whole cells of a padding or border width on `axis`.

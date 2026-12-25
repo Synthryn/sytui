@@ -20,6 +20,7 @@ use super::validation::{
     computed_style, inherited_background, inherits_background, is_hidden, style_clip,
 };
 use crate::SHADOW_KEYS;
+use crate::SpacingRounding;
 use crate::layout_mapping::{LayoutMapper, PaintLengths};
 use crate::{
     EngineError, EngineState, FramePipelineError, GraphicsBudget, GraphicsFramePlan, LayoutResult,
@@ -151,6 +152,10 @@ fn placement_lengths(
         layout.viewport,
         Some(containing),
         geometry.is_some(),
+    )
+    .with_rounding(
+        NodeId::new(placement.id)
+            .map_or_else(|_| SpacingRounding::Up, |node| state.spacing_rounding(node)),
     )
 }
 

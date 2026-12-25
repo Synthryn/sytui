@@ -41,7 +41,12 @@ import {
 } from "./tailwind/compiler.ts";
 import { encodeProgramRecord } from "./tailwind/contract.ts";
 import { defaultTailwindCompiler, withComponentTheme } from "./tailwind/default-compiler.ts";
-import { createThemeScopeHost, ThemeScopeHostContext } from "./theme-provider/index.ts";
+import {
+  createThemeScopeHost,
+  ROOT_THEME_SCOPE_ID,
+  type SpacingDensity,
+  ThemeScopeHostContext,
+} from "./theme-provider/index.ts";
 import {
   FrameProfiler,
   profileEvents,
@@ -71,6 +76,8 @@ export interface DirectAppAssemblyOptions {
   readonly onError?: (error: unknown) => void;
   /** Lets a handler error propagate as an unhandled error. */
   readonly strictHandlers?: boolean;
+  /** `run`'s `density`: the root scope's `--density`. */
+  readonly density?: SpacingDensity;
 }
 
 /** The React root, its interaction graph and events, and the frame source that drives them. */
@@ -396,6 +403,10 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     },
   });
   env.attach(root);
+  const { density } = options;
+  if (density !== undefined) {
+    root.setThemeScope(ROOT_THEME_SCOPE_ID, ROOT_THEME_SCOPE_ID, { "--density": density });
+  }
   const themeHost = createThemeScopeHost({
     apply: ({ scopeId, parentScopeId, variables }) =>
       root.setThemeScope(scopeId, parentScopeId, variables),

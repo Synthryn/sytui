@@ -496,6 +496,12 @@ impl ThemeScopes {
         self.resolution(scope, |resolver| resolver.variable(scope, name))
     }
 
+    /// Whether any scope sets `name` itself.
+    #[must_use]
+    pub fn declares(&self, name: &str) -> bool {
+        self.scopes.values().any(|scope| scope.variables.contains_key(name))
+    }
+
     /// Resolve every `var()` in `text` as seen from `scope`.
     ///
     /// # Errors

@@ -305,6 +305,7 @@ impl LayoutMapper {
         }
         let mut style_context =
             StyleResolutionContext::with_sizes(containing.size(), context.viewport);
+        style_context.spacing = state.spacing_rounding(id);
         if let Some(metrics) = self.pixel_metrics {
             style_context = style_context.with_pixel_metrics(metrics);
         }

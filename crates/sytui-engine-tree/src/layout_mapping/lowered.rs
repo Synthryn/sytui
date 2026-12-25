@@ -4,7 +4,8 @@
 //! Lengths stay unquantized until here: pixel-derived terms are divided by the
 //! measured cell size of the property's axis and rounded once, with
 //! `q(0) = 0` and `q(x) = sign(x) * max(1, floor(|x| + 1/2))` for every nonzero
-//! result. Percentages resolve against the property's containing basis in cells
+//! result. Padding, margin and gap may round otherwise
+//! ([`SpacingRounding`]). Percentages resolve against the property's containing basis in cells
 //! and viewport units against the viewport in cells, so neither is converted
 //! from pixels a second time.
 
@@ -12,7 +13,7 @@ use crate::{
     LayoutAspectRatio, LayoutGridArea, LayoutGridBound, LayoutGridFlow, LayoutGridLine,
     LayoutGridTrack,
 };
-use crate::{StyleResolutionContext, StyleUnitAxis};
+use crate::{SpacingRounding, StyleResolutionContext, StyleUnitAxis};
 
 use super::LayoutMappingError;
 use super::model::KnownAxes;
@@ -160,6 +161,7 @@ pub(super) struct Basis {
     percent_of: Option<i128>,
     columns: i128,
     rows: i128,
+    rounding: SpacingRounding,
 }
 
 impl Basis {
@@ -178,6 +180,7 @@ impl Basis {
                 .then(|| i128::from(axis.select(context.containing))),
             columns: i128::from(context.viewport.columns),
             rows: i128::from(context.viewport.rows),
+            rounding: SpacingRounding::Up,
         }
     }
 
@@ -185,6 +188,15 @@ impl Basis {
     /// alone or inside a math function.
     pub(super) fn or_zero(self) -> Self {
         Self { percent_of: self.percent_of.or(Some(0)), ..self }
+    }
+
+    /// Padding, margin and gap round with the node's density; every other property rounds up.
+    pub(super) fn with_density(self, key: &str, context: &StyleResolutionContext) -> Self {
+        let spacing = key.starts_with("padding")
+            || key.starts_with("margin")
+            || key.ends_with("gap")
+            || key.ends_with("Gap");
+        if spacing { Self { rounding: context.spacing, ..self } } else { self }
     }
 }
 
@@ -206,11 +218,16 @@ fn evaluate(expr: &Expr, basis: &Basis) -> Option<i128> {
 }
 
 /// Resolve a fixed-point cell value with the layout length resolution.
-pub(super) fn quantize(scaled: i128) -> i64 {
+pub(super) fn quantize(scaled: i128, rounding: SpacingRounding) -> i64 {
     if scaled == 0 {
         return 0;
     }
-    let cells = ((2 * scaled.abs() + SCALE) / (2 * SCALE)).max(1);
+    let nearest = (2 * scaled.abs() + SCALE) / (2 * SCALE);
+    let cells = match rounding {
+        SpacingRounding::Up => nearest.max(1),
+        SpacingRounding::Nearest => nearest,
+        SpacingRounding::Floor => scaled.abs() / SCALE,
+    };
     let cells = i64::try_from(cells).unwrap_or(i64::MAX);
     if scaled < 0 { -cells } else { cells }
 }
@@ -230,7 +247,7 @@ pub(super) fn resolve(parsed: &Parsed, basis: &Basis) -> Resolved {
             Resolved::Percent(u32::try_from(basis_points.max(0)).unwrap_or(u32::MAX))
         }
         Parsed::Expr(expr) => evaluate(expr, basis)
-            .map_or(Resolved::Unknown, |cells| Resolved::Cells(quantize(cells))),
+            .map_or(Resolved::Unknown, |cells| Resolved::Cells(quantize(cells, basis.rounding))),
     }
 }
 
@@ -239,7 +256,7 @@ pub(super) fn cells_of(resolved: Resolved, basis: &Basis) -> Option<i64> {
     match resolved {
         Resolved::Cells(value) => Some(value),
         Resolved::Percent(points) => {
-            basis.percent_of.map(|of| quantize(i128::from(points) * of * SCALE / 10_000))
+            basis.percent_of.map(|of| quantize(i128::from(points) * of * SCALE / 10_000, basis.rounding))
         }
         Resolved::Auto | Resolved::Content | Resolved::Unknown => None,
     }
@@ -294,7 +311,7 @@ fn track_bound(word: &str, basis: &Basis, min_side: bool) -> Option<LayoutGridBo
             let value = word.trim_end_matches("px").parse::<f64>().ok()?;
             #[expect(clippy::cast_possible_truncation, reason = "bounded track pixels")]
             let scaled = (value * 100_000.0).round() as i128;
-            let cells = quantize(scaled / basis.metric);
+            let cells = quantize(scaled / basis.metric, SpacingRounding::Up);
             LayoutGridBound::Fixed(u32::try_from(cells.max(0)).ok()?)
         }
         _ if word.ends_with('%') => {
@@ -427,7 +444,8 @@ mod tests {
     use super::*;
 
     fn cells(text: &str, metric: i128) -> Resolved {
-        let basis = Basis { metric, percent_of: Some(40), columns: 80, rows: 24 };
+        let rounding = SpacingRounding::Up;
+        let basis = Basis { metric, percent_of: Some(40), columns: 80, rows: 24, rounding };
         resolve(&parse(text).expect("lowered length"), &basis)
     }
 
@@ -440,6 +458,25 @@ mod tests {
         assert_eq!(cells("sum(-4,0,0,0,0,0)", 8), Resolved::Cells(-1));
         assert_eq!(cells("sum(20,0,0,0,0,0)", 8), Resolved::Cells(3));
         assert_eq!(cells("sum(16,0,0,0,0,0)", 16), Resolved::Cells(1));
+    }
+
+    #[test]
+    fn density_drops_small_spacing_but_never_a_size() {
+        let context = StyleResolutionContext {
+            spacing: SpacingRounding::Nearest,
+            ..StyleResolutionContext::default()
+        };
+        let parsed = parse("sum(4,0,0,0,0,0)").expect("lowered length");
+        let basis = || Basis { metric: 16, ..Basis::new(&context, StyleUnitAxis::Height, KnownAxes::BOTH) };
+        for key in ["padding-top", "margin", "gap", "rowGap"] {
+            assert_eq!(resolve(&parsed, &basis().with_density(key, &context)), Resolved::Cells(0));
+        }
+        for key in ["width", "border-top-width", "top"] {
+            assert_eq!(resolve(&parsed, &basis().with_density(key, &context)), Resolved::Cells(1));
+        }
+        assert_eq!(quantize(SCALE / 2, SpacingRounding::Nearest), 1);
+        assert_eq!(quantize(-SCALE / 2, SpacingRounding::Floor), 0);
+        assert_eq!(quantize(3 * SCALE / 2, SpacingRounding::Floor), 1);
     }
 
     #[test]
@@ -472,7 +509,8 @@ mod tests {
     fn an_unknown_percentage_leaves_a_bound_alone_and_is_zero_for_padding() {
         let text = "min(sum(160,0,0,0,0,0),sum(0,5,0,0,0,0))";
         let parsed = parse(text).expect("lowered length");
-        let unknown = || Basis { metric: 8, percent_of: None, columns: 80, rows: 24 };
+        let rounding = SpacingRounding::Up;
+        let unknown = || Basis { metric: 8, percent_of: None, columns: 80, rows: 24, rounding };
         assert_eq!(resolve(&parsed, &unknown()), Resolved::Cells(20));
         assert_eq!(resolve(&parsed, &unknown().or_zero()), Resolved::Cells(0));
         let sum = parse("sum(8,5,0,0,0,0)").expect("lowered length");
