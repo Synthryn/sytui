@@ -65,26 +65,27 @@ const MAX_NATIVE_INPUT_OFFSET = (1n << 64n) - 1n;
 
 interface PointerArrivalGate {
   readonly record: (bytes: Uint8Array, ranges: readonly InputArrivalRange[] | undefined) => void;
-  /** Open the gate to bytes that arrive after `watermark`, once the mouse lease is held. */
-  readonly acknowledge: (watermark: bigint | null) => void;
+  /** Open the gate to bytes that arrive after `watermark`, the last one before the lease request. */
+  readonly open: (watermark: bigint | null) => void;
   readonly admit: (offset: string | null | undefined) => boolean;
 }
 
 /**
  * Counts every byte fed to the native input stream from the start, so record
  * offsets stay aligned, but admits pointer records only from bytes that
- * arrived after the mouse lease acknowledgement.
+ * arrived after the mouse lease was requested. The terminal reports the mouse
+ * as soon as the mode is written, which can be before the acknowledgement is read.
  */
 function createPointerArrivalGate(): PointerArrivalGate {
-  let acknowledgedArrival: bigint | null = null;
+  let openedAfter: bigint | null = null;
   let nextOffset = 0n;
   let firstAllowedOffset: bigint | null = null;
   let lastArrival = 0n;
   let unknown = false;
   return {
-    acknowledge: (watermark) => {
+    open: (watermark) => {
       if (watermark === null) unknown = true;
-      else acknowledgedArrival = watermark;
+      else openedAfter = watermark;
     },
     record: (bytes, ranges) => {
       if (bytes.byteLength === 0 || unknown) return;
@@ -98,16 +99,16 @@ function createPointerArrivalGate(): PointerArrivalGate {
           range.sequenceStartArrival < lastArrival ||
           range.sequenceStartArrival <= 0n ||
           (firstAllowedOffset !== null &&
-            acknowledgedArrival !== null &&
-            range.sequenceStartArrival <= acknowledgedArrival)
+            openedAfter !== null &&
+            range.sequenceStartArrival <= openedAfter)
         ) {
           unknown = true;
           return;
         }
         if (
           firstAllowedOffset === null &&
-          acknowledgedArrival !== null &&
-          range.sequenceStartArrival > acknowledgedArrival
+          openedAfter !== null &&
+          range.sequenceStartArrival > openedAfter
         ) {
           firstAllowedOffset = nextOffset + BigInt(range.start);
         }
@@ -287,7 +288,7 @@ export async function startNativeFacade<State>(
     setNativePointerAdmissionForLease(context, mouseModeLease);
     if (hasMouseModeLease) context.nativeInputCallbacks.setPointerRecordAdmission(() => false);
     // Probe replies must be read before the first commit so graphics proof can settle;
-    // pointer records stay fenced until the lease is acknowledged.
+    // pointer records stay fenced until the lease is requested.
     const arrivalGate = hasMouseModeLease ? createPointerArrivalGate() : undefined;
     if (mouseModeLease.kind !== "unavailable") {
       attachNativeInputIngress(context, inputCapabilities, arrivalGate);
@@ -299,12 +300,12 @@ export async function startNativeFacade<State>(
     assertNativeFacadeStarting(context, hasMouseModeLease);
     if (mouseModeLease.kind === "required") {
       context.setNativeMouseModeLeaseRelease(mouseModeLease.release);
-      await mouseModeLease.acquire();
-      if (context.isDisposed() || context.disposeRequested()) throw disposedDuringStartup(context);
-      arrivalGate?.acknowledge(context.inputIngressHost?.inputArrivalWatermark?.() ?? null);
       if (arrivalGate !== undefined) {
+        arrivalGate.open(context.inputIngressHost?.inputArrivalWatermark?.() ?? null);
         context.nativeInputCallbacks.setPointerRecordAdmission(arrivalGate.admit);
       }
+      await mouseModeLease.acquire();
+      if (context.isDisposed() || context.disposeRequested()) throw disposedDuringStartup(context);
       context.setNativePointerInputAdmission(true, false);
     }
     context.onNativeOutputReady?.();
