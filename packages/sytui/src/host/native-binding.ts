@@ -364,6 +364,23 @@ function loadedNativeMotionAuthoring(
   return LoadedNativeMotionAuthoring;
 }
 
+function heldStderrProvider(candidate: {
+  readonly holdStderr?: unknown;
+  readonly releaseStderr?: unknown;
+}): Pick<NativeBinding, "heldStderr"> {
+  const { holdStderr, releaseStderr } = candidate;
+  if (typeof holdStderr !== "function" || typeof releaseStderr !== "function") return {};
+  return {
+    heldStderr: {
+      hold: (restore: string): boolean => Reflect.apply(holdStderr, undefined, [restore]) === true,
+      release: (): string | null => {
+        const held: unknown = Reflect.apply(releaseStderr, undefined, []);
+        return typeof held === "string" ? held : null;
+      },
+    },
+  };
+}
+
 export function asNativeBinding(
   value: unknown,
   artifactPath: string,
@@ -382,8 +399,6 @@ export function asNativeBinding(
     candidate.NativeMotionAuthoring ?? candidate.MotionAuthoring;
   const nativeWrapWindow = candidate.wrapWindow;
   const nativeWrapRowCount = candidate.wrapRowCount;
-  const nativeHoldStderr = candidate.holdStderr;
-  const nativeReleaseStderr = candidate.releaseStderr;
   const nativeMarkdownParse = candidate.markdownParse;
   const nativeHighlightCode = candidate.highlightCode;
   const nativeDiffText = candidate.diffText;
@@ -417,18 +432,7 @@ export function asNativeBinding(
           ),
         }
       : {}),
-    ...(typeof nativeHoldStderr === "function" && typeof nativeReleaseStderr === "function"
-      ? {
-          heldStderr: {
-            hold: (restore: string): boolean =>
-              Reflect.apply(nativeHoldStderr, undefined, [restore]) === true,
-            release: (): string | null => {
-              const held: unknown = Reflect.apply(nativeReleaseStderr, undefined, []);
-              return typeof held === "string" ? held : null;
-            },
-          },
-        }
-      : {}),
+    ...heldStderrProvider(candidate),
     ...(typeof nativeWrapWindow === "function" && typeof nativeWrapRowCount === "function"
       ? {
           textWrap: nativeTextWrapProvider(

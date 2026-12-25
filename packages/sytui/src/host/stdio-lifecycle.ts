@@ -97,7 +97,9 @@ export class StdioLifecycle {
     // app working, and the run ends once nothing is left that could change the screen.
     if (this.#inputIsTTY) this.#framing.enqueue({ outcome: "eof" }, this.#state);
     else
-      this.#idleEnd ??= whenProcessIdle(() => this.#framing.enqueue({ outcome: "eof" }, this.#state));
+      this.#idleEnd ??= whenProcessIdle(() =>
+        this.#framing.enqueue({ outcome: "eof" }, this.#state),
+      );
   };
 
   readonly #onError = (): void => {

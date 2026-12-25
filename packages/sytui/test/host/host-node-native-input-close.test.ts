@@ -654,9 +654,7 @@ describe("SyTUI Node host", () => {
 
     const report = await harness.host.close();
 
-    expect(report.issues[0]?.error.cause).toMatchObject({
-      message: expect.stringMatching(/EPIPE$/u),
-    });
+    expect(String(report.issues[0]?.error.cause)).toMatch(/EPIPE$/u);
   });
 
   it("records declared handle-close uncertainty without inventing a close frame", async () => {

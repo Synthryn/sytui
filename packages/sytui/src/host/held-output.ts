@@ -139,3 +139,19 @@ export function writeAll(descriptor: number, bytes: Uint8Array): void {
     }
   }
 }
+
+// Escape sequences other than colors, and control characters.
+const NOT_A_ROW = new RegExp(
+  String.raw`\u001b(?!\[[0-9;:]*m)(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)|.)|[\u0000-\u001a\u001c-\u001f\u007f]`,
+  "g",
+);
+
+/** A row the native writer can append: colors stay, anything that would move the cursor does not. */
+export function plainRow(row: string): string {
+  const line = row.endsWith("\r") ? row.slice(0, -1) : row;
+  // A progress line rewrites itself with carriage returns; only its last state is a row.
+  return line
+    .slice(line.lastIndexOf("\r") + 1)
+    .replaceAll("\t", "    ")
+    .replace(NOT_A_ROW, "");
+}

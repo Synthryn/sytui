@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { error as logError, log } from "node:console";
 import process from "node:process";
 import { createElement, useEffect } from "react";
 import { run, useApp } from "@synthryn/sytui";
@@ -13,9 +14,9 @@ function Screen() {
         const kept = [];
         for (;;) kept.push(Array.from({ length: 100_000 }, () => ({})));
       }
-      console.log("held-%s", "log");
-      console.error("held-%s", "error");
-      process.stderr.write(`held-${"stderr"}\n`);
+      log("held-%s", "log");
+      logError("held-%s", "error");
+      process.stderr.write(["held", "stderr\n"].join("-"));
       if (mode !== "split") {
         spawnSync("sh", ["-c", "echo held-$((6 * 7))-child >&2"], { stdio: "inherit" });
       }
@@ -28,7 +29,7 @@ function Screen() {
         app.exit();
       }, 500);
     }, 200);
-  }, []);
+  }, [app]);
   return createElement("text", null, "page-up");
 }
 

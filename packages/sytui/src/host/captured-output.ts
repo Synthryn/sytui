@@ -1,4 +1,4 @@
-import { HeldBytes, onHeldOutputExit, writeAll } from "./held-output.ts";
+import { HeldBytes, onHeldOutputExit, writeAll, plainRow } from "./held-output.ts";
 import { completeFrameBackground } from "./canvas-background.ts";
 import { RegionSafeOutput } from "./region-safe-output.ts";
 import {
@@ -155,7 +155,7 @@ export class CapturedOutput {
 
   patch(output: object): void {
     if (this.#patched || this.#screen.externalOutputMode !== "capture-stdout") return;
-    const processTerminal = output === process.stdout && process.stdout.isTTY === true;
+    const processTerminal = output === process.stdout && process.stdout.isTTY;
     // Holding is for the process's own terminal; a writer something else already replaced stays.
     if (
       this.#screen.screenMode !== "split-footer" &&
@@ -190,7 +190,7 @@ export class CapturedOutput {
     CAPTURE_LEASES.set(output, this.#owner);
     this.#patched = true;
     if (!processTerminal) return;
-    processCapture = this;
+    processCapture.current = this;
     if (this.#screen.screenMode === "split-footer") this.#releaseStderr = this.#captureStderr();
     this.#forgetExit = onHeldOutputExit(() => this.#printHeld(writeToStdout));
   }
@@ -323,7 +323,7 @@ export class CapturedOutput {
     this.#releaseStderr = null;
     this.#forgetExit?.();
     this.#forgetExit = null;
-    if (processCapture === this) processCapture = null;
+    if (processCapture.current === this) delete processCapture.current;
     if (CAPTURE_LEASES.get(output) !== this.#owner) {
       throw new Error("stdio output capture lease is stale");
     }
@@ -386,7 +386,7 @@ export class CapturedOutput {
 
   /** Stderr joins the captured stream, so that both stay in order above the footer. */
   #captureStderr(): (() => void) | null {
-    if (process.stderr.isTTY !== true || Object.hasOwn(process.stderr, "write")) return null;
+    if (!process.stderr.isTTY || Object.hasOwn(process.stderr, "write")) return null;
     const stderr = process.stderr;
     Object.defineProperty(stderr, "write", {
       configurable: true,
@@ -877,26 +877,13 @@ function asOutputError(cause: unknown, fallback: string): Error {
 }
 
 /** The capture holding the process's own stdout. */
-let processCapture: CapturedOutput | null = null;
+const processCapture: { current?: CapturedOutput } = {};
 
 /** Route the process's captured output as rows; `null` when nothing is captured. */
 export function routeCapturedOutput(route: CaptureRoute): (() => Promise<void>) | null {
-  return processCapture?.routeRows(route) ?? null;
+  return processCapture.current?.routeRows(route) ?? null;
 }
 
 function writeToStdout(bytes: Uint8Array): void {
   writeAll(1, bytes);
 }
-
-/** A row the native writer can append: colors stay, anything that would move the cursor does not. */
-function plainRow(row: string): string {
-  const line = row.endsWith("\r") ? row.slice(0, -1) : row;
-  // A progress line rewrites itself with carriage returns; only its last state is a row.
-  return line
-    .slice(line.lastIndexOf("\r") + 1)
-    .replaceAll("\t", "    ")
-    .replace(NOT_A_ROW, "");
-}
-
-// oxlint-disable-next-line no-control-regex -- escape sequences are what this removes
-const NOT_A_ROW = /\u001b(?!\[[0-9;:]*m)(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)|.)|[\u0000-\u001a\u001c-\u001f\u007f]/g;

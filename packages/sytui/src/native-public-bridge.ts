@@ -443,10 +443,7 @@ function createPublicNativeBridge<State>({
           else assembled.app.setBeforeFirstRender(refresh);
           // A session that only paints for the host writer cannot write to the terminal.
           bindNativeInlineScreen(assembled.inline, session);
-          // The native side owns the terminal, so captured rows go above the footer through it.
-          if (assembled.session.snapshot.screenMode === "split-footer") {
-            stopCapturedRoute = routeCapturedOutput((rows) => session.writeAbove?.(rows));
-          }
+          stopCapturedRoute = routeSplitFooterOutput(assembled, session);
         }
         onSessionLease?.(session);
         nativeSession.markHandedOff?.(session);
@@ -518,6 +515,16 @@ function createPublicNativeBridge<State>({
     await disposeNativeBridge(bridge, nativeVectorGraphicsEvidence);
   });
   return bridge;
+}
+
+// The native side owns the terminal, so captured rows go above the footer through it.
+function routeSplitFooterOutput<State>(
+  assembled: NodeTerminalApp<State, PublicTypes.UIElement>,
+  session: NativeSessionHandle,
+): (() => Promise<void>) | null {
+  return assembled.session.snapshot.screenMode === "split-footer"
+    ? routeCapturedOutput((rows) => session.writeAbove?.(rows))
+    : null;
 }
 
 function currentNativeCapabilitySnapshot<State>(

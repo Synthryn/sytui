@@ -196,8 +196,7 @@ function resolveFacadeScreenOptions(
   const normalizedFooterHeight =
     resolvedScreenMode === "split-footer" ? footerHeightRows(footerHeight) : DEFAULT_FOOTER_HEIGHT;
   const resolvedExternalOutputMode =
-    externalOutputMode ??
-    (resolvedScreenMode === "main-screen" ? "passthrough" : "capture-stdout");
+    externalOutputMode ?? (resolvedScreenMode === "main-screen" ? "passthrough" : "capture-stdout");
   if (
     resolvedExternalOutputMode !== "capture-stdout" &&
     resolvedExternalOutputMode !== "passthrough"

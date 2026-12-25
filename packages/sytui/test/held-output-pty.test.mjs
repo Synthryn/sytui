@@ -18,13 +18,17 @@ async function start(t, mode, nodeOptions = []) {
   // Under a shell, as a user runs it: a process that leads the terminal's session takes the
   // terminal with it when it dies, and nothing can be printed afterwards.
   const script = '"$0" "$@"; sleep 1; stty -a; sleep 1';
-  const terminal = nodePty.spawn("/bin/sh", ["-c", script, process.execPath, ...nodeOptions, CHILD], {
-    cols: 100,
-    rows: 24,
-    cwd: fileURLToPath(new URL("../../..", import.meta.url)),
-    env: { ...process.env, TERM: "xterm-256color", SYTUI_TEST_HELD: mode },
-    name: "xterm-256color",
-  });
+  const terminal = nodePty.spawn(
+    "/bin/sh",
+    ["-c", script, process.execPath, ...nodeOptions, CHILD],
+    {
+      cols: 100,
+      rows: 24,
+      cwd: fileURLToPath(new URL("../../..", import.meta.url)),
+      env: { ...process.env, TERM: "xterm-256color", SYTUI_TEST_HELD: mode },
+      name: "xterm-256color",
+    },
+  );
   const run = { output: "", exited: false };
   terminal.onData((chunk) => {
     run.output += chunk;
@@ -73,10 +77,14 @@ for (const [mode, ending] of [
   ["close", "the app closes"],
   ["exit", "the app calls process.exit()"],
 ]) {
-  test(`stdout and stderr stay off the page and are printed when ${ending}`, { skip }, async (t) => {
-    const run = await start(t, mode);
-    await assertPrintedAfterTheScreen(t, run, ALL);
-  });
+  test(
+    `stdout and stderr stay off the page and are printed when ${ending}`,
+    { skip },
+    async (t) => {
+      const run = await start(t, mode);
+      await assertPrintedAfterTheScreen(t, run, ALL);
+    },
+  );
 }
 
 // stdout is held in the process itself and dies with it; stderr is held outside.
@@ -131,5 +139,9 @@ test("a split footer takes stdout and stderr above itself while it runs", { skip
   for (const text of ["held-log", "held-error", "held-stderr"]) await seen(t, run, text);
   assert.ok(!run.exited, "the rows arrived only at exit");
   const rows = ["held-log", "held-error", "held-stderr"].map((text) => run.output.indexOf(text));
-  assert.deepEqual(rows, rows.toSorted((a, b) => a - b), "the rows are out of order");
+  assert.deepEqual(
+    rows,
+    rows.toSorted((a, b) => a - b),
+    "the rows are out of order",
+  );
 });
