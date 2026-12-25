@@ -260,7 +260,7 @@ impl<'a> CommitExecution<'a> {
         ) else {
             return PresentationStep::Aborted;
         };
-        PresentationStep::Decided(decision)
+        decision.map_or(PresentationStep::Immediate, PresentationStep::Decided)
     }
 
     /// Keeps the candidate as the pending engine after the host declined to present the frame.

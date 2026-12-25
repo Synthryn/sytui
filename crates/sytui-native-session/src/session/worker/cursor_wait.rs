@@ -6,12 +6,16 @@
 //! re-arm and cursor report has run, then until the last challenge settles or
 //! expires. A resize to the size the probes were armed with re-arms nothing,
 //! so the replies already on their way still count.
+//!
+//! Suspend and resume block the caller that delivers those replies, so neither
+//! waits behind a held commit: suspend releases it in order (a released terminal
+//! takes no frame), and resume overtakes it to take the terminal back first.
 
 use std::collections::VecDeque;
 use std::time::Duration;
 
 use super::super::coordinator::cursor_admission_waits_for_proof;
-use super::super::types::PendingWork;
+use super::super::types::{NativeTerminalControl, PendingWork};
 use crate::terminal::NativeTerminal;
 use sytui_terminal::{InputEvent, InputReplyKind, Key, TerminalSignal};
 
@@ -42,9 +46,24 @@ pub(super) fn gate_commit_on_cursor_proof(
             }
             _ => false,
         },
+        PendingWork::TerminalControl {
+            command: NativeTerminalControl::Suspend { suspended: true, .. },
+            ..
+        } => true,
         _ => false,
     }) {
         return CursorGate::Run;
+    }
+    if let Some(resume) = work.iter().position(|queued| {
+        matches!(
+            queued,
+            PendingWork::TerminalControl {
+                command: NativeTerminalControl::Suspend { suspended: false, .. },
+                ..
+            }
+        )
+    }) {
+        return CursorGate::Prefer(resume);
     }
     if !wait_for_graphics
         && (!terminal.cursor_probe_in_flight()
@@ -157,6 +176,26 @@ mod tests {
         assert!(matches!(
             gate_commit_on_cursor_proof(&work, &terminal, true),
             CursorGate::Prefer(2)
+        ));
+    }
+
+    #[test]
+    fn suspend_and_resume_never_wait_for_a_reply_their_blocked_caller_would_deliver() {
+        let terminal = NativeTerminal::new_probing_for_test();
+        let control = |suspended| PendingWork::TerminalControl {
+            command: NativeTerminalControl::Suspend {
+                generation: ProbeGeneration::new(1, "direct").expect("generation"),
+                suspended,
+            },
+            completion: std::sync::mpsc::sync_channel(1).0,
+            resident_bytes: 0,
+        };
+        let suspend = VecDeque::from([commit(), control(true)]);
+        assert!(matches!(gate_commit_on_cursor_proof(&suspend, &terminal, true), CursorGate::Run));
+        let resume = VecDeque::from([commit(), control(false)]);
+        assert!(matches!(
+            gate_commit_on_cursor_proof(&resume, &terminal, true),
+            CursorGate::Prefer(1)
         ));
     }
 

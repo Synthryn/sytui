@@ -2,7 +2,8 @@ use std::sync::{Arc, Condvar, Mutex, TryLockError};
 
 use super::super::CompactNativeEvent;
 use super::super::types::{
-    CompletedCommit, PreparedPresentation, SessionState, WorkerOperationKind,
+    CompletedCommit, NativeTerminalControl, PendingWork, PreparedPresentation, SessionState,
+    WorkerOperationKind,
 };
 use super::dispatch::WakeNotifier;
 use super::outcome::{finish_in_flight, mark_in_flight_published};
@@ -67,17 +68,25 @@ pub(super) fn presentation_abandoned(state: &Mutex<SessionState>) -> Option<bool
     }
 }
 
+/// Wait for the host's decision. `None` when a suspend or resume is queued: its caller blocks
+/// until the control has run and so cannot decide, and the frame is written ahead of it.
 pub(super) fn await_presentation_decision(
     state: &Arc<Mutex<SessionState>>,
     signal: &Arc<Condvar>,
     pending_bytes: usize,
     applied_bytes: usize,
-) -> Result<PresentationDecision, ()> {
+) -> Result<Option<PresentationDecision>, ()> {
     let mut guard = state.lock().map_err(|_| ())?;
     loop {
         if guard.disposed {
             return Err(());
         }
+        let control_queued = guard.work.iter().any(|queued| {
+            matches!(
+                queued,
+                PendingWork::TerminalControl { command: NativeTerminalControl::Suspend { .. }, .. }
+            )
+        });
         let prepared = guard.prepared_presentation.as_mut().ok_or(())?;
         if let Some((discard, completion)) = prepared.decision.take() {
             guard.prepared_presentation = None;
@@ -95,7 +104,12 @@ pub(super) fn await_presentation_decision(
                 guard.in_flight_work = None;
                 signal.notify_all();
             }
-            return Ok(PresentationDecision { discard, completion });
+            return Ok(Some(PresentationDecision { discard, completion }));
+        }
+        if control_queued {
+            guard.released_presentation = Some(prepared.transaction);
+            guard.prepared_presentation = None;
+            return Ok(None);
         }
         guard = signal.wait(guard).map_err(|_| ())?;
     }
