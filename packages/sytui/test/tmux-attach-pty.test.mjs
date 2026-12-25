@@ -92,5 +92,26 @@ test(
       () => hooks().join("\n"),
     );
     assert.deepEqual(hooks(), before);
+
+    tmux("new-session", "-d", "-x", "80", "-y", "24", "-s", "killed", process.execPath, CHILD);
+    await until(
+      t.signal,
+      () => hooks().length === before.length + 1,
+      () => hooks().join("\n"),
+    );
+    process.kill(Number(tmux("display-message", "-p", "-t", "killed", "#{pane_pid}")), "SIGKILL");
+    const later = nodePty.spawn("tmux", ["-S", socket, "attach", "-t", "keep"], {
+      cols: 80,
+      rows: 24,
+      env,
+      name: "xterm-256color",
+    });
+    t.after(() => later.kill());
+    await until(
+      t.signal,
+      () => hooks().length === before.length,
+      () => hooks().join("\n"),
+    );
+    assert.deepEqual(hooks(), before);
   },
 );

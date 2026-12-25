@@ -17,7 +17,8 @@ export function signalOnTmuxAttach(environment: Environment = processEnvironment
     "set-hook",
     "-g",
     hook,
-    `run-shell -b 'kill -WINCH ${pid}'`,
+    // An app that was killed cannot remove its hook, so the hook does when the process is gone.
+    `run-shell -b 'kill -WINCH ${pid} 2>/dev/null || tmux set-hook -gu "${hook}"'`,
   ]);
   return () => {
     void installed.then((done) => done && runTmux(environment, ["set-hook", "-gu", hook]));
