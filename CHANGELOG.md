@@ -28,6 +28,11 @@ All notable changes to SyTUI are documented here. The format follows
 - `process.exit()`, or an app that ends at once, leaves the terminal usable: modes are reset and
   start-up replies no longer appear at the prompt.
 - Negative percentage offsets such as `-left-1/3` are no longer treated as zero.
+- `calc()` with a percentage is resolved inside `flex-1`, stretched and grid parents instead of
+  counting as auto.
+- A content-sized row is wide enough for its `flex-1` items, so their text is no longer cut off.
+- On the pixel route a plain fill hides text under it, so rows no longer show through a sticky
+  header.
 - With mouse capture off, the wheel scrolls on the alternate screen.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
