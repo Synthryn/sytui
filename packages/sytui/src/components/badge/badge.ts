@@ -33,6 +33,6 @@ export function Badge({ variant, className, children }: BadgeProps): ReactElemen
   });
   return createElement(
     "div",
-    toIntrinsicProps({ ...resolved, children: fillLabel(resolved.children as ReactNode, drawing) }),
+    toIntrinsicProps({ ...resolved, children: fillLabel(resolved.children, drawing) }),
   );
 }
