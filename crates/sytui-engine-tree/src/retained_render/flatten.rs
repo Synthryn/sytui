@@ -55,10 +55,10 @@ pub(super) fn over_own_paint(
                         .map_err(|error| FramePipelineError::Graphics(error.into()))?;
                     RasterOutput::surface(
                         GraphicsFrameResource::new(
-                        resource,
-                        item.bounds.width,
-                        item.bounds.height,
-                        rgba,
+                            resource,
+                            item.bounds.width,
+                            item.bounds.height,
+                            rgba,
                         )
                         .map_err(FramePipelineError::Graphics)?,
                     )
@@ -110,8 +110,8 @@ fn sample(surface: &RasterizedContext, x: i64, y: i64) -> Option<[u8; 4]> {
 fn over(source: [u8; 4], backdrop: [u8; 3]) -> [u8; 3] {
     let alpha = u32::from(source[3]);
     std::array::from_fn(|channel| {
-        let mixed = u32::from(source[channel]) * alpha
-            + u32::from(backdrop[channel]) * (255 - alpha);
+        let mixed =
+            u32::from(source[channel]) * alpha + u32::from(backdrop[channel]) * (255 - alpha);
         u8::try_from((mixed + 127) / 255).unwrap_or(u8::MAX)
     })
 }

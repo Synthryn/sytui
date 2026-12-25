@@ -37,9 +37,8 @@ pub(super) fn border_nodes(
     // own colour.
     if let Some(colors) = pixel_colors {
         let one = colors.iter().all(|side| *side == colors[0]);
-        let same = widths.top == widths.right
-            && widths.top == widths.bottom
-            && widths.top == widths.left;
+        let same =
+            widths.top == widths.right && widths.top == widths.bottom && widths.top == widths.left;
         if one && same {
             let ring = crate::RoundedRect::new(bounds, 0, colors[0])
                 .with_radii(radii)
@@ -59,9 +58,9 @@ pub(super) fn border_nodes(
         }
         // shortcut: the outer curve is exact and the inner one stays square; draw an elliptical
         // inner path when per-side borders on rounded boxes get their own step (S183).
-        if let Ok(clip) = crate::PaintClipChain::from_clip(crate::PaintClip::rounded_rect_corners(
-            bounds, radii,
-        )) {
+        if let Ok(clip) =
+            crate::PaintClipChain::from_clip(crate::PaintClip::rounded_rect_corners(bounds, radii))
+        {
             return vec![PaintNode::clip_chain(clip, edges).with_stacking(stacking)];
         }
         return edges;
