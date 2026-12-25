@@ -29,8 +29,8 @@ describe("Chart", () => {
     expect(spokenValue(view, "chart", "Counts")).toContain("Beta: 9ms");
   });
 
-  it("names its own width prop when the width is out of range", async () => {
-    await expect(mount(h(Chart, { label: "Counts", points, width: 100_000 }))).rejects.toThrow(
+  it("names its own width prop when the width is not a whole number of cells", async () => {
+    await expect(mount(h(Chart, { label: "Counts", points, width: 12.5 }))).rejects.toThrow(
       /Chart width must be an integer from 1 to/u,
     );
   });
