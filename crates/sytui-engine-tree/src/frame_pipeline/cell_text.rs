@@ -14,24 +14,24 @@ use sytui_engine_core::SaturatingFrom;
 use sytui_protocol::{NodeId, PropertyValue};
 
 use super::{FramePipelineError, FramePipelineOptions, text_for_node};
-use crate::SourceMapRange;
 use crate::layout_mapping::{display_size, line_glyph, proportional_request};
 use crate::retained_render::{LineStyle, ProportionalText};
 use crate::{
     EngineError, EngineState, LayoutRect, LayoutResult, NodeKind, TextAlign, TextFrame,
-    TextLayoutOptions, TextRun, TextRunBuffer, TextRunError, TextStyle, UnicodeProfile,
-    VisualLayer,
+    TextLayoutOptions, TextRun, TextRunBuffer, TextStyle, UnicodeProfile, VisualLayer,
 };
 
 mod input;
 mod memo;
 mod overlay_budget;
+mod source_map;
 
 use input::{input_layout_options, input_viewport};
 pub(crate) use memo::TextFrameCache;
 use overlay_budget::{
     estimate_overlay_frame_bytes, overlay_memory_limit_error, overlay_metadata_bytes,
 };
+use source_map::parse_source_map;
 
 const NATIVE_SOURCE_TEXT: &str = "nativeSourceText";
 const NATIVE_SOURCE_MAP: &str = "nativeSourceMap";
@@ -760,37 +760,6 @@ pub(crate) fn text_run_for_node(
     let run =
         if tracked { TextRun::new(text, style)? } else { TextRun::new_untracked(text, style)? };
     Ok(run.with_selectable(selectable).with_source_owner(node.handle.node().get()))
-}
-
-fn parse_source_map(value: &str) -> Result<Vec<SourceMapRange>, FramePipelineError> {
-    if value.is_empty() {
-        return Ok(Vec::new());
-    }
-    let mut ranges = Vec::new();
-    for record in value.split(';') {
-        let mut fields = record.split(',');
-        let display_start = parse_source_offset(fields.next())?;
-        let display_end = parse_source_offset(fields.next())?;
-        let source_start = parse_source_offset(fields.next())?;
-        let source_end = parse_source_offset(fields.next())?;
-        if fields.next().is_some() {
-            return Err(invalid_source_map_error());
-        }
-        ranges.push(SourceMapRange { display_start, display_end, source_start, source_end });
-    }
-    Ok(ranges)
-}
-
-fn parse_source_offset(value: Option<&str>) -> Result<usize, FramePipelineError> {
-    let value = value.ok_or_else(invalid_source_map_error)?;
-    if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Err(invalid_source_map_error());
-    }
-    value.parse::<usize>().map_err(|_| invalid_source_map_error())
-}
-
-fn invalid_source_map_error() -> FramePipelineError {
-    FramePipelineError::Text(TextRunError::InvalidSourceMap)
 }
 
 /// The visual plane an overlay at `z_index` paints in. Overlays at or below the popover

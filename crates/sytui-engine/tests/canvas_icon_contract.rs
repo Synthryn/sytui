@@ -320,14 +320,15 @@ fn inked(frame: &sytui_engine::CommittedFrame) -> bool {
         .any(|r| r.rgba().as_chunks::<4>().0.iter().any(|p| p[3] != 0))
 }
 #[test]
-fn icon_without_a_drawable_foreground_stays_on_cells_and_an_rgb_one_is_raster_owned() {
-    let mut engine = scene(icon("check", ""), false);
-    let frame = pixels(&mut engine);
-    assert!(frame.graphics().placements().is_empty(), "nothing to composite");
-    assert!(!inked(&frame));
-    assert!(plain(&frame).contains('√'), "{:?}", plain(&frame));
-    let mut engine = scene(icon("check", "\u{f00c}"), false);
-    assert!(plain(&pixels(&mut engine)).contains('\u{f00c}'));
+fn an_icon_is_raster_owned_with_or_without_a_declared_foreground() {
+    for glyph in ["", "\u{f00c}"] {
+        let mut engine = scene(icon("check", glyph), false);
+        let frame = pixels(&mut engine);
+        assert_ne!(frame.graphics().placements(), []);
+        assert!(inked(&frame));
+        let output = plain(&frame);
+        assert!(!output.contains('√') && !output.contains('\u{f00c}'), "{output:?}");
+    }
     // An author fallback still wins over the icon's own cell label.
     let mut engine = scene(icon("check", ""), true);
     let output = plain(&pixels(&mut engine));
