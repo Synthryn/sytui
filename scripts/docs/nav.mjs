@@ -21,6 +21,7 @@ export function sidebar(componentGroups) {
       items: [
         page("Getting started", "getting-started.md"),
         page("Product guide", "guides/product-guide.md"),
+        page("Size, width and words", "guides/sizing.md"),
       ],
     },
     {

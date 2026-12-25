@@ -1,0 +1,104 @@
+# Size, width and words
+
+Controls are already sized and centred. To change one, give it a **size**, a **width** and its
+**words**. Do not give it padding or a height.
+
+```tsx
+import { Button, Form, Input, Label, TextField } from "@synthryn/sytui";
+
+export function Invite() {
+  return (
+    <Form className="flex flex-col gap-4 w-[40ch]" onSubmit={(event) => console.log(event.data)}>
+      <TextField name="name">
+        <Label>Name</Label>
+        <Input />
+      </TextField>
+      <TextField name="email">
+        <Label>Email</Label>
+        <Input />
+      </TextField>
+      <div className="flex flex-row justify-end gap-[1ch]">
+        <Button variant="secondary">Cancel</Button>
+        <Button type="submit">Send</Button>
+      </div>
+    </Form>
+  );
+}
+```
+
+## Right and wrong
+
+Right: the buttons say only their words, and line up with the field beside them.
+
+![A field, a Save button and a Cancel button of one height, each label in the middle](../public/media/sizing-right.png)
+
+```tsx
+import { Button } from "@synthryn/sytui";
+
+export const right = <Button>Save</Button>;
+```
+
+Wrong: padding and heights brought over from a web page. The label leaves the middle, and the
+button no longer lines up with anything.
+
+![A very tall Save button with its label at the top, and a Cancel button half as high as the field](../public/media/sizing-wrong.png)
+
+```tsx
+import { Button } from "@synthryn/sytui";
+
+export const wrong = <Button className="h-[4rem] px-[6ch] items-start">Save</Button>;
+```
+
+## Size
+
+Every control takes the same names and gives them the same height, so a button, a field, a select
+and a tab of one size line up.
+
+| `size`      | Rows where Kitty draws pixels | Rows on plain cells |
+| ----------- | ----------------------------- | ------------------- |
+| `"small"`   | 1                             | 1                   |
+| `"default"` | 2                             | 3                   |
+| `"large"`   | 3                             | 3                   |
+| `"icon"`    | 2, four columns wide          | 3, seven wide       |
+
+On plain cells `default` and `large` differ only in the space beside the words. `sm`, `md` and `lg`
+still work and mean `small`, `default` and `large`.
+
+A `Toolbar` or a `TabList` can give its size to everything inside it; a control's own `size` wins:
+
+```tsx
+import { Button, Toolbar } from "@synthryn/sytui";
+
+export const bar = (
+  <Toolbar aria-label="File" size="small">
+    <Button>Open</Button>
+    <Button>Save</Button>
+  </Toolbar>
+);
+```
+
+## Width
+
+A button is as wide as its words. `className="w-full"` makes it fill its parent; `w-[20ch]` makes
+it twenty columns. The label stays in the middle.
+
+## Classes add
+
+A `className` adds to the component's own styles, and wins only where both set the same thing.
+`w-full` keeps the colour, the height and the focus ring. `px-1` changes the side padding and nothing
+else.
+
+To throw the default styles away and write your own, pass a function:
+
+```tsx
+import { Button } from "@synthryn/sytui";
+
+export const plain = <Button className={() => "flex text-muted-foreground"}>Skip</Button>;
+```
+
+The function also receives the state and `defaultClassName`.
+
+## Words
+
+Put the words inside the control, and name a field with a `Label`. A button centres its words. Where
+they should start at the left, say `justify-start text-start`.
