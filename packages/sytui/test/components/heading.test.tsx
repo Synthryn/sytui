@@ -63,6 +63,12 @@ describe("Heading", () => {
     });
   });
 
+  it("draws an element inside a heading", async () => {
+    const view = await mount(h(Heading, null, h("button", null, "Details")));
+    view.getByRole("heading", { name: "Details" });
+    expect(view.frame()).toContain("Details");
+  });
+
   it("merges props from HeadingContext, the component's own props winning", async () => {
     const view = await mount(
       h(

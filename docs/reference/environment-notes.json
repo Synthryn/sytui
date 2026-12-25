@@ -241,10 +241,6 @@
       "cause": "An adapter call received a malformed or oversized input object.",
       "fix": "Pass a complete, bounded input of the documented shape."
     },
-    "SYTUI_APP_ACTION_HANDLER_MISSING": {
-      "cause": "A key binding fired a command that has no handler registered.",
-      "fix": "Register the command in `actions`, or set `actionPolicy` to \"allow-unmanaged\"."
-    },
     "SYTUI_APP_ARTIFACT_FAILURE": {
       "cause": "The host rejected the interaction artifacts of a render: they were missing after an earlier complete publication, their scene revision or session generation did not match the frame or app, or they failed validation.",
       "fix": "Derive the frame and its interaction artifacts from the same scene and session; set `reuseArtifacts` only when the scene revision is unchanged."

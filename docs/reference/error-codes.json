@@ -13,13 +13,6 @@
     "remedy": "select an exact supported adapter revision or remove the adapter request"
   },
   {
-    "code": "SYTUI_APP_ACTION_HANDLER_MISSING",
-    "area": "APP",
-    "file": "packages/sytui/src/input-binding-errors.ts",
-    "message": "no action handler is registered for …",
-    "remedy": ""
-  },
-  {
     "code": "SYTUI_APP_ARTIFACT_FAILURE",
     "area": "APP",
     "file": "packages/sytui/src/error-boundary.ts",

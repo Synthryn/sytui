@@ -16,7 +16,6 @@ carries, or the note in `docs/reference/environment-notes.json` when one exists.
 
 | Code | Message | Cause and fix | Source |
 | --- | --- | --- | --- |
-| <a id="sytui_app_action_handler_missing"></a>`SYTUI_APP_ACTION_HANDLER_MISSING` | no action handler is registered for … | A key binding fired a command that has no handler registered. Register the command in `actions`, or set `actionPolicy` to "allow-unmanaged". | `packages/sytui/src/input-binding-errors.ts` |
 | <a id="sytui_app_artifact_failure"></a>`SYTUI_APP_ARTIFACT_FAILURE` | terminal interaction artifacts rejected | The host rejected the interaction artifacts of a render: they were missing after an earlier complete publication, their scene revision or session generation did not match the frame or app, or they failed validation. Derive the frame and its interaction artifacts from the same scene and session; set `reuseArtifacts` only when the scene revision is unchanged. | `packages/sytui/src/error-boundary.ts` |
 | <a id="sytui_app_encode_failure"></a>`SYTUI_APP_ENCODE_FAILURE` | terminal transaction encoding failed | The app could not encode a frame into terminal output. Report it with the frame content; it usually means a value the encoder cannot represent. | `packages/sytui/src/error-boundary.ts` |
 | <a id="sytui_app_failure"></a>`SYTUI_APP_FAILURE` |  | The app threw an error the framework could not map to a more specific code. Read the attached cause, fix the failing component or handler, and run again. | `packages/sytui/src/error-boundary.ts` |
