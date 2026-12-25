@@ -21,6 +21,9 @@ mod promoted_text_common;
 use promoted_text_common::*;
 
 const BACKGROUND: [u8; 3] = [0x20, 0x40, 0x80];
+/// White and the card colour at half opacity over the root's `101010`.
+const FADED_WHITE: [u8; 4] = [136, 136, 136, 255];
+const FADED_CARD: [u8; 4] = [24, 40, 72, 255];
 
 fn white() -> (&'static str, PropertyValue) {
     ("foreground", text("truecolor:ffffff"))
@@ -89,14 +92,13 @@ fn text_under_group_opacity_is_drawn_into_the_surface_at_that_opacity() {
     let frame = frame(&mut engine);
     let surface = card_surface(&frame);
 
-    // Opaque white ink composites with the card at half opacity.
+    // The page behind is our own cell paint, so the half-opacity group is blended here.
     assert!(
-        ink_in_first_row(surface, [255, 255, 255, 128]),
+        ink_in_first_row(surface, FADED_WHITE),
         "white glyph pixels in the first line at the group's opacity"
     );
     // Below the text line the card is only its background at half opacity.
-    let below = pixel(surface, 5 * CELL.0, 2 * CELL.1 + 8);
-    assert_eq!(below, [BACKGROUND[0], BACKGROUND[1], BACKGROUND[2], 128]);
+    assert_eq!(pixel(surface, 5 * CELL.0, 2 * CELL.1 + 8), FADED_CARD);
     assert_eq!(shown(&frame), "", "cells do not draw text the surface owns");
     assert_eq!(held(&frame), "Hello", "cells keep it for selection and copy");
     let ansi = String::from_utf8_lossy(frame.ansi().bytes());
@@ -181,8 +183,8 @@ fn text_with_a_terminal_default_color_has_no_pixels_to_draw_and_stays_on_cells()
     let frame = frame(&mut engine);
     let surface = card_surface(&frame);
 
-    assert!(!ink_in_first_row(surface, [255, 255, 255, 128]));
-    assert_eq!(pixel(surface, 5 * CELL.0, 8), [BACKGROUND[0], BACKGROUND[1], BACKGROUND[2], 128]);
+    assert!(!ink_in_first_row(surface, FADED_WHITE));
+    assert_eq!(pixel(surface, 5 * CELL.0, 8), FADED_CARD);
     assert_eq!(shown(&frame), "Hello", "cells keep the text");
 }
 
