@@ -95,7 +95,7 @@ describe("token editor", () => {
       /^@theme \{\n(  --color-[a-z-]+: #[0-9a-f]{6}([0-9a-f]{2})?;\n)+\}$/u,
     );
     expect(view.queryByText(/Copied the @theme block/u)).not.toBeNull();
-    await view.user.press(view.getByRole("button", { name: "Reset dark tokens" }));
+    await view.user.press(view.getByRole("button", { name: "Reset Dark tokens" }));
     expect(
       view.queryByText(`--color-ring: ${THEMES.dark["--color-ring"]};`, { exact: false }),
     ).not.toBeNull();
@@ -202,11 +202,13 @@ describe("directory", () => {
     expect(before(view, "Grace Hopper", "Ada Lovelace")).toBe(true);
     await view.user.press(view.getByRole("checkbox", { name: /Ada Lovelace/u }));
     expect(view.queryByText("1 selected", { exact: false })).not.toBeNull();
-    await view.user.press(view.getByText("name, role or team"));
+    await view.user.press(view.getByText("name, role, team or status"));
     await view.user.type("labs");
-    expect(view.queryByText("2 of 8 shown, 1 selected")).not.toBeNull();
+    expect(view.queryByText("2 of 8 shown, 0 selected")).not.toBeNull();
     expect(view.queryByText("Ada Lovelace")).toBeNull();
     expect(view.queryByText("Edsger Dijkstra")).not.toBeNull();
+    await view.user.type("zz");
+    expect(view.queryByText("No people match.", { exact: false })).not.toBeNull();
   });
 
   it("opens the details of a row in a Sheet", async () => {
@@ -272,7 +274,7 @@ describe("editor code pane", () => {
       expect(view.frame()).toContain("━");
       for (const line of view.frame().split("\n")) expect(line.length).toBeLessThanOrEqual(columns);
       await view.user.press(view.getByRole("tab", { name: "main.ts" }));
-      await view.user.keyboard("{Tab}");
+      await view.user.keyboard("{Tab}{Tab}");
       await view.user.keyboard("{End}");
       expect(lineWith(view, TAIL)).not.toBe("");
       expect(lineWith(view, TAIL).indexOf(TAIL) + TAIL.length).toBeLessThanOrEqual(columns);

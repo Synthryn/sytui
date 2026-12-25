@@ -95,8 +95,8 @@ const frame = shellFrame(session);
 // #region demo
 // `frame` is a CellFrame: the grid of styled cells a child terminal emulator produces.
 const Demo = () => (
-  <div className="flex-col w-fit overflow-hidden rounded-lg border border-border">
-    <div className="flex-row bg-muted px-1">
+  <div className="flex flex-col w-fit overflow-hidden rounded-lg border border-border">
+    <div className="flex flex-row bg-muted px-1">
       <span className="font-mono text-muted-foreground">build shell</span>
     </div>
     <TerminalSurface
@@ -262,8 +262,8 @@ const doc: ComponentDoc = {
   },
   source: `// \`frame\` is a CellFrame: the grid of styled cells a child terminal emulator produces.
 const Demo = () => (
-  <div className="flex-col w-fit overflow-hidden rounded-lg border border-border">
-    <div className="flex-row bg-muted px-1">
+  <div className="flex flex-col w-fit overflow-hidden rounded-lg border border-border">
+    <div className="flex flex-row bg-muted px-1">
       <span className="font-mono text-muted-foreground">build shell</span>
     </div>
     <TerminalSurface

@@ -12,6 +12,7 @@ import { Button, Heading, Keyboard, useRenderContext, type SytuiClipboard } from
 import { wrapCode, type CodeToken } from "./highlight.ts";
 import { IconLabel } from "./icon-label.tsx";
 import { PanelWidth } from "./scroll.tsx";
+import { pageWidth } from "./app-page.ts";
 
 export type Clipboard = Pick<SytuiClipboard, "write">;
 
@@ -156,7 +157,7 @@ function Code({ source }: { source: string }): ReactElement {
   );
 }
 
-function CodeBlock({
+export function CodeBlock({
   source,
   title,
   clipboard,
@@ -545,7 +546,7 @@ export function DocPage({
   // Before the panel's first layout the window width stands in; the measured width replaces it once.
   const measured = useContext(PanelWidth);
   const columns = useRenderContext().viewport.columns;
-  const width = Math.min(112, measured ?? columns);
+  const width = Math.min(112, measured ?? pageWidth(columns) + 8);
   const parts = doc.parts ?? [];
   return (
     <WidthContext.Provider value={width}>

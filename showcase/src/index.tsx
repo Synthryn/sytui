@@ -1,5 +1,12 @@
 import type { ComponentDoc } from "./docs/shared/doc.ts";
-import { useCallback, useRef, useState, type ReactElement, type RefObject } from "react";
+import {
+  useCallback,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { COMPONENT_DOCS, GROUP_ORDER } from "./docs/docs-registry.ts";
 import {
   Button,
@@ -38,6 +45,8 @@ import { DocPage, ROLE } from "./page.tsx";
 import { IconLabel } from "./icon-label.tsx";
 import { ScrollPanel } from "./scroll.tsx";
 import { APP_PAGES } from "./pages.tsx";
+import { Source } from "./source.tsx";
+import { START_PAGE } from "./start.tsx";
 import { THEME_IDS, THEME_INFO, THEMES, type ThemeMode, type TokenSet } from "./theme.ts";
 
 export { COMPONENT_DOCS } from "./docs/docs-registry.ts";
@@ -54,9 +63,14 @@ export {
 
 export type Entry = ComponentDoc | AppPage;
 
-/** Every page in sidebar order: the components, then the tools and workflows. */
-export const ENTRIES: readonly Entry[] = [...COMPONENT_DOCS, ...APP_PAGES];
-const GROUPS: readonly string[] = [...GROUP_ORDER, "Tools", "Workflows"];
+/** Every page in sidebar order: the start page, the workflows, the components, then the tools. */
+export const ENTRIES: readonly Entry[] = [
+  START_PAGE,
+  ...APP_PAGES.filter((page) => page.group === "Workflows"),
+  ...COMPONENT_DOCS,
+  ...APP_PAGES.filter((page) => page.group === "Tools"),
+];
+const GROUPS: readonly string[] = ["Start", "Workflows", ...GROUP_ORDER, "Tools"];
 
 /** `kitty` lets the terminal pick its best route (Kitty graphics once proven); `cell` forces the cell route. */
 export type Renderer = "kitty" | "cell";
@@ -105,6 +119,8 @@ function Sidebar(props: {
   docs: readonly Entry[];
   filtering: boolean;
   slug: string;
+  /** The result that Enter opens while filtering. */
+  picked: number;
   open: (doc: Entry) => void;
   pageKey: PageKey;
   cramped: boolean;
@@ -112,9 +128,11 @@ function Sidebar(props: {
 }): ReactElement {
   const list = useRef<DirectHandle>(null);
   const current = useRef<DirectHandle>(null);
+  // The link to keep in view: the chosen result while filtering, else the page shown.
+  const target = props.filtering ? props.docs[props.picked]?.slug : props.slug;
   // Opening a page by filter or from another page leaves its link wherever the
   // list was scrolled: bring it into view once, then leave scrolling to the reader.
-  const revealKey = `${props.slug}\u0000${String(props.filtering)}`;
+  const revealKey = `${target ?? ""}\u0000${String(props.filtering)}`;
   const revealed = useRef<string | null>(null);
   const bringIntoView = (): void => {
     const view = list.current?.getRect() ?? null;
@@ -134,7 +152,7 @@ function Sidebar(props: {
   const link = (doc: Entry, mark: boolean): ReactElement => (
     <div
       key={doc.slug}
-      {...(doc.slug === props.slug ? { ref: current, onLayoutChange: bringIntoView } : {})}
+      {...(doc.slug === target ? { ref: current, onLayoutChange: bringIntoView } : {})}
       className="flex flex-col"
     >
       <Link
@@ -153,7 +171,7 @@ function Sidebar(props: {
       </Link>
     </div>
   );
-  const top = props.docs[0];
+  const top = props.docs[props.picked];
   const pad = props.cramped ? "" : "px-3";
   return (
     <div className={`${props.className} flex flex-row min-h-0`}>
@@ -193,11 +211,17 @@ function Sidebar(props: {
   );
 }
 
-function Search(props: {
+function Search({
+  fieldRef,
+  ...props
+}: {
   query: string;
   change: (query: string) => void;
   submit: () => void;
   pageKey: PageKey;
+  /** Moves the chosen result up (-1) or down (1). */
+  step: (by: number) => void;
+  fieldRef: RefObject<DirectHandle | null>;
   short: boolean;
 }): ReactElement {
   return (
@@ -214,7 +238,13 @@ function Search(props: {
           <Icon name="search" className="text-foreground" />
           <Input
             placeholder={props.short ? "Search" : "Search components"}
-            onKeyDown={props.pageKey}
+            ref={fieldRef}
+            onKeyDown={(event) => {
+              const by = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
+              if (by === 0) return props.pageKey(event);
+              event.preventDefault();
+              props.step(by);
+            }}
           />
         </Group>
       </div>
@@ -245,12 +275,57 @@ function MenuButton(props: { cramped: boolean; toggle: () => void }): ReactEleme
   );
 }
 
+/** Title, search field and appearance controls; the controls move under them in a tiny window. */
+function TopBar(props: {
+  columns: number;
+  showNav: boolean;
+  filtering: boolean;
+  toggleMenu: () => void;
+  search: Parameters<typeof Search>[0];
+  children: ReactNode;
+}): ReactElement {
+  const narrow = props.columns < COLLAPSE_BELOW;
+  const tiny = props.columns < TINY_BELOW;
+  const cramped = props.columns < CRAMPED_BELOW;
+  return (
+    <>
+      <div
+        className={`flex flex-row items-center pt-1 mb-1 ${cramped ? "gap-1 px-1" : "gap-3 px-3"}`}
+      >
+        {narrow ? <MenuButton cramped={cramped} toggle={props.toggleMenu} /> : null}
+        {tiny ? null : (
+          <div className={`flex flex-row items-center ${narrow ? "" : `px-3 ${NAV_WIDTH}`}`}>
+            <Heading level={1} className="text-foreground font-bold">
+              {narrow || cramped ? "SyTUI" : "SyTUI showcase"}
+            </Heading>
+          </div>
+        )}
+        <Search {...props.search} />
+        {tiny ? null : (
+          <Toolbar aria-label="Appearance" className="flex flex-row items-center gap-3">
+            {props.children}
+          </Toolbar>
+        )}
+      </div>
+      {tiny && props.showNav && !props.filtering ? (
+        <Toolbar
+          aria-label="Appearance"
+          className="flex flex-row flex-wrap items-center gap-x-3 px-2 mb-1"
+        >
+          {props.children}
+        </Toolbar>
+      ) : null}
+    </>
+  );
+}
+
 /** The component documentation app: sidebar by group, filter field, one page per component. */
 export function Showcase(props: ShowcaseProps = {}): ReactElement {
   const [slug, setSlug] = useState(props.initialSlug ?? ENTRIES[0]?.slug ?? "");
   const [mode, setMode] = useState<ThemeMode>(props.initialMode ?? "dark");
   const [tokens, setTokens] = useState(props.initialTokens ?? THEMES);
   const [query, setQuery] = useState("");
+  const [picked, setPicked] = useState(0);
   // Counts page openings, so opening the page already shown starts it at the top again.
   const [visit, setVisit] = useState(0);
   // Below COLLAPSE_BELOW columns the sidebar replaces the page while the menu is open or a filter is typed.
@@ -259,105 +334,102 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
   const filtering = query.trim() !== "";
   const { columns } = useRenderContext().viewport;
   const narrow = columns < COLLAPSE_BELOW;
-  const tiny = columns < TINY_BELOW;
   const cramped = columns < CRAMPED_BELOW;
   const pageRef = useRef<DirectHandle>(null);
   const pageKey = usePageKey(pageRef);
+  const searchField = useRef<DirectHandle>(null);
+  // In the sidebar and on the Menu button "/" starts a search, as in a browser gallery.
+  const navKey: PageKey = (event) => {
+    if (event.key !== "/" || event.modifiers.length > 0) return pageKey(event);
+    event.preventDefault();
+    searchField.current?.focus();
+  };
+  const search = (next: string): void => {
+    setQuery(next);
+    setPicked(0);
+  };
   const showNav = !narrow || menuOpen || filtering;
   const showPage = !narrow || !showNav;
   const doc = ENTRIES.find((entry) => entry.slug === slug) ?? ENTRIES[0];
   const open = (target: Entry): void => {
     setSlug(target.slug);
     setVisit((count) => count + 1);
-    setQuery("");
+    search("");
     setMenuOpen(false);
   };
-  const pills = (
-    <>
-      {props.onRendererChange === undefined ? null : (
-        <RendererSwitch
-          renderer={drawnRenderer(props)}
-          change={(next) =>
-            props.onRendererChange?.(next, { slug: doc?.slug ?? slug, mode, tokens })
-          }
-        />
-      )}
-      <ThemeSelect mode={mode} setMode={setMode} />
-    </>
-  );
   return (
     <ThemeProvider theme={tokens[mode]} mode={THEME_INFO[mode].scheme}>
       <div className="flex flex-col h-full w-full bg-background text-foreground">
-        <div
-          className={`flex flex-row items-center pt-1 mb-1 ${cramped ? "gap-1 px-1" : "gap-3 px-3"}`}
+        <TopBar
+          columns={columns}
+          showNav={showNav}
+          filtering={filtering}
+          toggleMenu={() => setMenuOpen(!menuOpen)}
+          search={{
+            query,
+            change: search,
+            submit: () => {
+              const chosen = matches[picked];
+              if (chosen !== undefined) open(chosen);
+            },
+            pageKey,
+            step: (by) => setPicked(Math.max(0, Math.min(matches.length - 1, picked + by))),
+            fieldRef: searchField,
+            short: narrow,
+          }}
         >
-          {narrow ? <MenuButton cramped={cramped} toggle={() => setMenuOpen(!menuOpen)} /> : null}
-          {tiny ? null : (
-            <div className={`flex flex-row items-center ${narrow ? "" : `px-3 ${NAV_WIDTH}`}`}>
-              <Heading level={1} className="text-foreground font-bold">
-                {narrow || cramped ? "SyTUI" : "SyTUI showcase"}
-              </Heading>
-            </div>
+          {props.onRendererChange === undefined ? null : (
+            <RendererSwitch
+              renderer={drawnRenderer(props)}
+              change={(next) =>
+                props.onRendererChange?.(next, { slug: doc?.slug ?? slug, mode, tokens })
+              }
+            />
           )}
-          <Search
-            query={query}
-            change={setQuery}
-            submit={() => {
-              const first = matches[0];
-              if (first !== undefined) open(first);
-            }}
-            pageKey={pageKey}
-            short={narrow}
-          />
-          {tiny ? null : (
-            <Toolbar aria-label="Appearance" className="flex flex-row items-center gap-3">
-              {pills}
-            </Toolbar>
-          )}
-        </div>
-        {tiny && showNav && !filtering ? (
-          <Toolbar
-            aria-label="Appearance"
-            className="flex flex-row flex-wrap items-center gap-x-3 px-2 mb-1"
-          >
-            {pills}
-          </Toolbar>
-        ) : null}
+          <ThemeSelect mode={mode} setMode={setMode} />
+        </TopBar>
         <div className="flex flex-row flex-1 min-h-0">
           {showNav ? (
             <Sidebar
               docs={matches}
               filtering={filtering}
               slug={doc?.slug ?? ""}
+              picked={picked}
               open={open}
-              pageKey={pageKey}
+              pageKey={navKey}
               cramped={cramped}
               className={narrow ? "w-full" : NAV_WIDTH}
             />
           ) : null}
-          {showPage ? (
-            <div className="flex flex-col flex-1 min-w-0 bg-card rounded-xl px-4 py-1 mr-2">
-              <ScrollPanel
-                className="items-center"
-                {...(doc === undefined ? {} : { contentKey: doc.slug })}
-                visit={visit}
-                handle={pageRef}
-              >
-                <PageBody
-                  doc={doc}
-                  mode={mode}
-                  setMode={setMode}
-                  tokens={tokens}
-                  setTokens={setTokens}
-                  clipboard={props.clipboard}
-                  environment={props.environment}
-                  notify={props.notify}
-                  cells={props.renderer === "cell"}
-                />
-              </ScrollPanel>
-            </div>
-          ) : null}
+          {/* Hidden, not removed: the menu or a filter must not throw away what was typed on the page. */}
+          <div
+            className={`${showPage ? "flex" : "hidden"} flex-col flex-1 min-w-0 bg-card rounded-xl px-4 py-1 mr-2`}
+          >
+            <ScrollPanel
+              className="items-center"
+              {...(doc === undefined ? {} : { contentKey: doc.slug })}
+              visit={visit}
+              handle={pageRef}
+            >
+              <PageBody
+                doc={doc}
+                mode={mode}
+                setMode={setMode}
+                tokens={tokens}
+                setTokens={setTokens}
+                clipboard={props.clipboard}
+                environment={props.environment}
+                notify={props.notify}
+                cells={props.renderer === "cell"}
+                open={(target) => {
+                  const next = ENTRIES.find((entry) => entry.slug === target);
+                  if (next !== undefined) open(next);
+                }}
+              />
+            </ScrollPanel>
+          </div>
         </div>
+        <CellsReason asked={props.renderer} environment={props.environment} />
         <Legend columns={columns} />
       </div>
     </ThemeProvider>
@@ -410,6 +482,20 @@ function ThemeSelect(props: { mode: ThemeMode; setMode: (mode: ThemeMode) => voi
   );
 }
 
+/** Says why pixels are not drawn when they were asked for. */
+function CellsReason(props: {
+  asked: Renderer | undefined;
+  environment: SytuiEnvironment | undefined;
+}): ReactElement | null {
+  const route = props.environment?.graphics.renderer;
+  if (props.asked === "cell" || route === undefined || route.value === "kitty") return null;
+  return (
+    <span className="whitespace-normal text-muted-foreground px-4">
+      {`Drawn on cells: ${route.source}`}
+    </span>
+  );
+}
+
 function Legend(props: { columns: number }): ReactElement {
   return (
     <span className="whitespace-normal text-muted-foreground px-4">
@@ -432,12 +518,14 @@ function PageBody(props: {
   environment: ShowcaseProps["environment"];
   notify: ShowcaseProps["notify"];
   cells: boolean;
+  open: (slug: string) => void;
 }): ReactElement | null {
   const { doc, mode } = props;
   if (doc === undefined) return null;
   if (!("Page" in doc)) {
     return (
       <DocPage
+        key={doc.slug}
         doc={doc}
         cells={props.cells}
         {...(props.clipboard === undefined ? {} : { clipboard: props.clipboard })}
@@ -459,6 +547,7 @@ function PageBody(props: {
       clipboard={props.clipboard}
       environment={props.environment}
       notify={props.notify}
+      open={props.open}
     />
   );
 }
@@ -508,6 +597,9 @@ function AppPageView(props: AppPageProps & { page: AppPage; cells: boolean }): R
         <Text className="whitespace-normal text-muted-foreground">{page.description}</Text>
       </div>
       <page.Page {...rest} />
+      {page.file === undefined ? null : (
+        <Source file={page.file} name={page.name} clipboard={rest.clipboard} />
+      )}
     </div>
   );
 }
