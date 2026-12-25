@@ -165,6 +165,8 @@ export interface NodeTerminalAppFactoryOptions<State, Root> extends Omit<
   /** Called after a suspended session is resumed and its modes are reacquired. */
   readonly jobControlResume?: () => void;
   readonly onRead?: (receipt: NodeHostReadReceipt) => void;
+  /** Runs when a Ctrl+C has waited unread because the terminal stopped taking output. */
+  readonly onStalledInterrupt?: () => void;
   readonly output?: StdioOutputStream;
   /** Bounded parser controls used to align transport deadlines with keymaps. */
   readonly parserLimits?: Readonly<Partial<InputLimits>>;
@@ -500,6 +502,7 @@ function createStandardTerminalBoundary<State, Root>(
       ...(options.inputOwnership === undefined ? {} : { inputOwnership: options.inputOwnership }),
       inputIsTTY: environment.inputIsTTY,
       modes: hostModes,
+      onStalledInterrupt: options.onStalledInterrupt,
       output,
       outputIsTTY: environment.outputIsTTY,
       screenMode: options.screenMode,

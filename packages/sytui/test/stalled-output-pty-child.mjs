@@ -49,7 +49,20 @@ function Screen() {
 // `prefilled` leaves the terminal's output queue full while the app starts, as a reader that
 // stalls under load does: the startup mode writes then meet a terminal that cannot take a byte.
 if (mode === "prefilled") fillTerminal();
-const app = createHostedApp({ element: h(Screen) });
+const app = createHostedApp({
+  element: h(Screen),
+  // A hosted app owns no process signals, so the child hands them over as `run()` would.
+  advanced: {
+    interrupts: {
+      jobControl: true,
+      jobControlSource: process,
+      jobControlStop: () => {
+        process.kill(process.pid, "SIGSTOP");
+        process.emit("SIGCONT");
+      },
+    },
+  },
+});
 process.once("exit", () => record("exit"));
 const running = app.run();
 let working = true;
@@ -89,6 +102,9 @@ const loop = (async () => {
     if (working) record("progress", { tick });
   }
 })();
+// Closing rejects the loop's wait before the run resolves; unhandled, Node would print it to the
+// full terminal and block.
+loop.catch(() => undefined);
 
 try {
   await running;

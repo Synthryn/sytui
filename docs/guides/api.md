@@ -615,15 +615,17 @@ cells are sRGB: there they are sent as Display P3 so an image colour matches
 the cell beside it. Set `srgb` when Ghostty itself runs with
 `window-colorspace = display-p3`.
 
-A terminal that stops draining (a reader starved by load, a slow link) is waited for, not failed:
-frames, probe queries and the mouse, synchronized-output and hidden-cursor controls taken at
-startup block while it stays open, and every byte it drains renews the wait. The run fails closed
-and restores the terminal only after `SYTUI_WRITE_RETRY_MS=<milliseconds>` (default 1500) with
-zero bytes drained; disposal and Ctrl+C cancel the wait at once. A closed terminal or an I/O
-error also ends the run. Restoring modes at exit (mouse, cursor and the alternate screen) waits
-the same way, so a terminal that is slow but draining is always restored and the run ends clean,
-even after Ctrl+C. Once the terminal has shown it stopped draining, restoring stays short (the
-alternate screen waits 250 ms, the other controls do not wait) and closing a run stays bounded.
+A terminal that stops reading (a sleeping laptop, a stalled SSH link, output paused with Ctrl+S)
+pauses the app and never ends it. Frames, probe queries and terminal controls wait while the
+terminal stays open and go on where they stopped. Set `SYTUI_WRITE_RETRY_MS=<milliseconds>` to end
+the run with an error instead after that long with zero bytes drained; every drained byte renews
+the wait. A closed terminal or an I/O error ends the run at once. Ctrl+C, SIGTERM and closing the
+app still end it within a few seconds while the terminal is stopped, unless the app turned the
+interrupt key off. Suspending (SIGTSTP) waits until the terminal reads again.
+Restoring modes at exit (mouse, cursor and the alternate screen) waits up to 1500 ms without
+progress, or `SYTUI_WRITE_RETRY_MS`, so a terminal that is slow but draining is always restored and
+the run ends clean, even after Ctrl+C. Once the terminal has shown it stopped draining, restoring
+stays short (the alternate screen waits 250 ms, the other controls do not wait).
 Over SSH the colour depth comes from the same evidence as a local run
 (`COLORTERM`, then `TERM`: `256color` is 256 colours, a known `TERM` is 16, `dumb` and unknown are none;
 `NO_COLOR` wins), for any terminal. A native observation of the remote terminal is trusted once it is

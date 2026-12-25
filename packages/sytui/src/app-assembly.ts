@@ -329,6 +329,7 @@ export interface PublicAppAssemblyRequest<State> {
   readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit | null) => void;
   readonly onAcceptedMotionCommit?: (commit: NativeAppliedCommit) => void;
   readonly onRead: ((receipt: NodeHostReadReceipt) => void) | undefined;
+  readonly onStalledInterrupt: (() => void) | undefined;
   readonly parserLimits: Readonly<Partial<InputLimits>> | undefined;
   readonly renderRoot: SytuiRenderRoot;
   readonly source: FrameSource<State>;
@@ -384,6 +385,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
           request.onRead?.(receipt);
           refreshAfterNativeRead?.();
         },
+        onStalledInterrupt: request.onStalledInterrupt,
         parserLimits: request.parserLimits,
         renderRoot: request.renderRoot,
         resourceProfile: normalizeTerminalResourceProfile(
@@ -511,6 +513,7 @@ function assembleConfiguredPublicNodeApp<State>(
       ...request,
       ...advanced,
       onRead: request.onRead,
+      onStalledInterrupt: request.onStalledInterrupt,
       jobControl: jobControlOptions.enabled,
       jobControlSource: jobControlOptions.source,
       jobControlStop: jobControlOptions.stop,
@@ -535,6 +538,7 @@ interface PublicNodeAssemblyRequest<State> {
   readonly jobControlStop?: () => void;
   readonly jobControlSuspended: () => void;
   readonly onRead: ((receipt: NodeHostReadReceipt) => void) | undefined;
+  readonly onStalledInterrupt: (() => void) | undefined;
   readonly output?: StdioOutputStream;
   readonly remote?: SytuiAdvancedAppOptions["remote"];
   readonly screenMode?: SytuiAdvancedAppOptions["screenMode"];
@@ -560,6 +564,9 @@ function assemblePublicNodeApp<State>(
     ...(request.inputOwnership === undefined ? {} : { inputOwnership: request.inputOwnership }),
     ...(request.mouseCapture === undefined ? {} : { mouseCapture: request.mouseCapture }),
     ...(request.onRead === undefined ? {} : { onRead: request.onRead }),
+    ...(request.onStalledInterrupt === undefined
+      ? {}
+      : { onStalledInterrupt: request.onStalledInterrupt }),
     ...(request.output === undefined ? {} : { output: request.output }),
     ...(request.remote === undefined ? {} : { remote: request.remote }),
     ...(request.screenMode === undefined ? {} : { screenMode: request.screenMode }),

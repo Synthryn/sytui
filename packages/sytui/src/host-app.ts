@@ -39,6 +39,7 @@ import {
   preparePublicRenderOptions,
   preparePublicViewport,
   resolvePublicTerminalPolicy,
+  type PublicAppAssemblyRequest,
 } from "./app-assembly.ts";
 import { withDefaultNativeSession } from "./native-public-bridge.ts";
 import { observeRenderFeedback } from "./feedback-loop-source.ts";
@@ -394,7 +395,7 @@ export function createSourceAppInternal<State>(
         interactionAssembly.publicInteraction,
       ),
 
-      onRead: createReadHandler(advanced?.interrupts, advanced?.onRead, lifecycle.requestClose),
+      ...interruptCallbacks(advanced, lifecycle.requestClose),
       parserLimits: transportParserLimits(configuredKeymap),
       renderRoot: trackedRoot.renderRoot,
       source,
@@ -412,6 +413,17 @@ export function createSourceAppInternal<State>(
     abandonApp(interactionState, assemblyState, ownsTextSelection ? textSelection : null);
     throw adaptPublicFailure(cause);
   }
+}
+
+function interruptCallbacks(
+  advanced: PublicAppAssemblyRequest<unknown>["advanced"],
+  requestClose: ReturnType<typeof createInterruptLifecycle>["requestClose"],
+): Pick<PublicAppAssemblyRequest<unknown>, "onRead" | "onStalledInterrupt"> {
+  return {
+    onRead: createReadHandler(advanced?.interrupts, advanced?.onRead, requestClose),
+    onStalledInterrupt:
+      advanced?.interrupts?.enabled === false ? undefined : () => requestClose("interrupt"),
+  };
 }
 
 function resolveConfiguredKeymap(

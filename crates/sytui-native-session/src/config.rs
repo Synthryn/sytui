@@ -64,22 +64,37 @@ pub(crate) fn image_color_space_setting() -> Option<String> {
     std::env::var("SYTUI_IMAGE_COLOR_SPACE").ok()
 }
 
-/// `SYTUI_WRITE_RETRY_MS`: how long a frame, probe, setup or control write to the physical
-/// terminal waits with zero bytes drained before the run fails closed; every drained byte renews
-/// the wait. Unset or unparsable keeps the default.
+/// How long restoring the terminal at exit waits with zero bytes drained; every drained byte renews
+/// the wait. `SYTUI_WRITE_RETRY_MS` shortens it but never lengthens it: the host thread waits for
+/// the restore, so a longer window would hold the exit and every signal with it.
 pub(crate) fn write_retry_deadline_ms() -> u64 {
     static VALUE: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
     *VALUE.get_or_init(|| {
-        std::env::var("SYTUI_WRITE_RETRY_MS")
-            .ok()
-            .and_then(|value| value.trim().parse().ok())
+        write_retry_setting()
             .unwrap_or(DEFAULT_WRITE_RETRY_DEADLINE_MS)
+            .min(DEFAULT_WRITE_RETRY_DEADLINE_MS)
     })
 }
 
-/// Default no-progress window: long enough to ride out a loaded host or a slow remote link,
-/// short enough that a terminal that stopped draining ends the run within the fail-closed bound.
+/// Default no-progress window at exit: long enough to ride out a loaded host or a slow remote
+/// link, short enough that quitting with a stopped terminal stays prompt.
 const DEFAULT_WRITE_RETRY_DEADLINE_MS: u64 = 1_500;
+
+/// How long an ordinary write (frame, probe, setup or control) waits for a terminal that takes no
+/// byte. A stopped terminal pauses the picture and never ends the run: the write goes on where it
+/// stopped, and disposal ends it. `SYTUI_WRITE_RETRY_MS` puts a deadline back for a host that
+/// wants one.
+pub(crate) fn frame_write_deadline_ms() -> u64 {
+    static VALUE: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    *VALUE.get_or_init(|| write_retry_setting().unwrap_or(NO_DEADLINE_MS))
+}
+
+/// A year: past any run, and still an instant the monotonic clock can hold.
+const NO_DEADLINE_MS: u64 = 365 * 24 * 60 * 60 * 1_000;
+
+fn write_retry_setting() -> Option<u64> {
+    std::env::var("SYTUI_WRITE_RETRY_MS").ok()?.trim().parse().ok()
+}
 
 pub(crate) fn terminal_program() -> Option<String> {
     std::env::var("TERM_PROGRAM").ok()

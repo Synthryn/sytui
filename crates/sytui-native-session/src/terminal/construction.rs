@@ -397,11 +397,11 @@ fn open_session(
     let mut session = opened.map_err(|error| {
         BindingError::internal(format!("native physical terminal failed to open: {error}"))
     })?;
-    // A slow terminal delays setup writes; zero progress for the window ends them.
-    session.set_control_retry_deadline_ms(crate::config::write_retry_deadline_ms());
+    // A slow or stopped terminal delays setup writes like frames.
+    session.set_control_retry_deadline_ms(crate::config::frame_write_deadline_ms());
     session.set_control_cancel(Arc::clone(cancel));
     // A normal exit restores a slow terminal however long it takes to drain; a terminal that
     // stopped draining is reported by the write that found it so, and restores briefly.
-    session.set_cleanup_patient(true);
+    session.set_cleanup_retry_deadline_ms(crate::config::write_retry_deadline_ms());
     Ok(session)
 }

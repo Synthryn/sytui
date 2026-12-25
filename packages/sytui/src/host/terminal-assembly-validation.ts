@@ -57,6 +57,7 @@ const ADVANCED_MIXED_OPTION_KEYS = Object.freeze([
   "jobControl",
   "jobControlSource",
   "jobControlResume",
+  "onStalledInterrupt",
   "jobControlSuspended",
   "jobControlStop",
   "output",

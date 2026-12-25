@@ -4,6 +4,7 @@ import type {
 } from "./host-node-contracts.ts";
 import type { PlatformOpenPlan, PlatformTeardownPlan } from "./platform-adapter.ts";
 import type { StdioInputLifecycle } from "./stdio-input-lifecycle.ts";
+import type { StalledInterruptWatch } from "./stalled-interrupt-watch.ts";
 import type { StdioInputFraming } from "./stdio-framing.ts";
 import type { StdioOutputIo } from "./stdio-io.ts";
 import {
@@ -33,6 +34,7 @@ export interface StdioLifecycleOptions {
   readonly inputFlow: StdioInputLifecycle;
   readonly inputIsTTY: boolean;
   readonly framing: StdioInputFraming;
+  readonly interruptWatch: StalledInterruptWatch | null;
   readonly jobControl: boolean;
   readonly jobControlResume: (() => void) | null;
   readonly jobControlSource: StdioJobControlSignalSource | null;
@@ -55,6 +57,7 @@ export class StdioLifecycle {
   readonly #inputFlow: StdioInputLifecycle;
   readonly #inputIsTTY: boolean;
   readonly #framing: StdioInputFraming;
+  readonly #interruptWatch: StalledInterruptWatch | null;
   readonly #jobControlSource: StdioJobControlSignalSource | null;
   readonly #jobControl: boolean;
   readonly #jobControlStop: (() => void) | null;
@@ -82,6 +85,7 @@ export class StdioLifecycle {
 
   readonly #onData = (chunk: unknown): void => {
     this.#framing.acceptChunk(chunk, this.#state);
+    if (this.#state === "open") this.#interruptWatch?.accept(chunk);
   };
 
   readonly #onEnd = (): void => {
@@ -166,6 +170,7 @@ export class StdioLifecycle {
     this.#jobControlSource = options.jobControlSource;
     this.#jobControl = options.jobControl;
     this.#jobControlStop = options.jobControlStop;
+    this.#interruptWatch = options.interruptWatch;
     this.#jobControlResume = options.jobControlResume;
     this.#modes = options.modes;
     this.#onResizeCallback = options.onResize;
@@ -302,6 +307,7 @@ export class StdioLifecycle {
     this.#state = "closed";
     if (result.outcome === "closed") this.#closeResult = result;
     this.#framing.close();
+    this.#interruptWatch?.close();
     return result;
   }
 

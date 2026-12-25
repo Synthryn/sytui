@@ -25,15 +25,14 @@ fn stalled_session(
 #[test]
 fn a_patient_release_outwaits_a_slow_reader_even_after_disposal_began() {
     let mut session = stalled_session(40, true);
-    session.set_control_retry_deadline_ms(60_000);
-    session.set_cleanup_patient(true);
+    session.set_cleanup_retry_deadline_ms(60_000);
     session.set_control_cancel(Arc::new(AtomicBool::new(true)));
 
     session.release_mouse_mode_lease().expect("a slow reader only delays the release");
 
     assert!(session.io().output().ends_with(RELEASE));
     assert!(session.io().writable_waits() >= 40);
-    assert!(session.cleanup_patient, "progress keeps the patience");
+    assert!(session.cleanup_retry_deadline_ms > 0, "progress keeps the patience");
 }
 
 #[test]
@@ -50,13 +49,16 @@ fn an_impatient_release_fails_at_once_on_a_full_terminal() {
 fn a_release_that_sees_no_progress_for_the_window_returns_to_the_short_bound() {
     let mut session = stalled_session(50_000, false);
     session.set_control_retry_deadline_ms(300);
-    session.set_cleanup_patient(true);
+    session.set_cleanup_retry_deadline_ms(300);
 
     assert_eq!(
         session.release_mouse_mode_lease(),
         Err(SessionError::Io(TerminalIoError::WouldBlock))
     );
-    assert!(!session.cleanup_patient, "a stalled terminal must not be waited for again");
+    assert_eq!(
+        session.cleanup_retry_deadline_ms, 0,
+        "a stalled terminal must not be waited for again"
+    );
 
     let started = super::super::model::now();
     assert_eq!(
@@ -73,7 +75,7 @@ fn a_release_that_sees_no_progress_for_the_window_returns_to_the_short_bound() {
 fn a_reported_stall_makes_restoring_short() {
     let mut session = stalled_session(40, true);
     session.set_control_retry_deadline_ms(60_000);
-    session.set_cleanup_patient(true);
+    session.set_cleanup_retry_deadline_ms(60_000);
     session.report_output_stalled();
 
     assert_eq!(
@@ -81,4 +83,19 @@ fn a_reported_stall_makes_restoring_short() {
         Err(SessionError::Io(TerminalIoError::WouldBlock))
     );
     assert_eq!(session.io().writable_waits(), 0);
+}
+
+#[test]
+fn a_release_during_disposal_gets_the_short_window_not_the_unbounded_one() {
+    let mut session = stalled_session(50_000, false);
+    session.set_control_retry_deadline_ms(3_600_000);
+    session.set_cleanup_retry_deadline_ms(300);
+    session.set_control_cancel(Arc::new(AtomicBool::new(true)));
+
+    let started = super::super::model::now();
+    assert_eq!(
+        session.release_mouse_mode_lease(),
+        Err(SessionError::Io(TerminalIoError::WouldBlock))
+    );
+    assert!(super::super::model::now().duration_since(started) < Duration::from_secs(1));
 }
