@@ -233,7 +233,7 @@ fn a_partial_frame_on_another_route_leaves_the_screen_unpainted_for_every_route(
 
 #[test]
 fn the_first_frame_waits_for_the_startup_probes_at_most_the_ceiling() {
-    let mut terminal = NativeTerminal::new_probing_for_test();
+    let terminal = NativeTerminal::new_probing_for_test();
     let now = terminal.runtime_kitty_clock.now_ms();
     terminal.set_runtime_kitty_time_for_test(now);
     assert!(terminal.holds_first_frame());

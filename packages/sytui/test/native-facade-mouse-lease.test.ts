@@ -383,12 +383,12 @@ describe("native facade mouse mode lease", () => {
       mouseModeRestoreStatus: () => "Unknown" as const,
     });
     const interaction = interactionHost();
-    const dispatched: string[] = [];
+    const dispatched: { type: string; pointerAdmitted: boolean }[] = [];
     const originalDispatch = interaction.dispatchAsync.bind(interaction);
     let pointerAdmitted = false;
     interaction.dispatchAsync = (event) => {
       // The application drops a mouse event while its own pointer admission is closed.
-      if (pointerAdmitted) dispatched.push(event.type);
+      dispatched.push({ type: event.type, pointerAdmitted });
       return originalDispatch(event);
     };
     const fixture = createBridge(session, {
@@ -407,7 +407,7 @@ describe("native facade mouse mode lease", () => {
     ]);
     acknowledge.resolve();
     await starting;
-    expect(dispatched).toEqual(["mouse"]);
+    expect(dispatched).toEqual([{ type: "mouse", pointerAdmitted: true }]);
     await fixture.bridge.dispose();
   });
 

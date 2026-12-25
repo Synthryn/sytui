@@ -387,7 +387,7 @@ mod tests {
     }
 
     fn chunked_transfer() -> KittyTransferFrame {
-        let payload = KittyTransferPayload::rgba(8, 8, &[0; 256]).expect("payload");
+        let payload = KittyTransferPayload::rgba(8, 8, [0; 256]).expect("payload");
         KittyTransferFrame::new(&payload, TransferLimits::new(64, 256)).expect("transfer")
     }
 
