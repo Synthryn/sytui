@@ -120,8 +120,9 @@ pub(super) fn nearest_ansi16(color: (u8, u8, u8)) -> u8 {
     (0..16).min_by_key(|&index| color_distance(color, ansi16_rgb(index))).unwrap_or(0)
 }
 
+/// Entries 0 to 15 belong to the user's terminal theme, so their real colours are unknown.
 pub(super) fn nearest_ansi256(color: (u8, u8, u8)) -> u8 {
-    (0..=255).min_by_key(|&index| color_distance(color, xterm_rgb(index))).unwrap_or(0)
+    (16..=255).min_by_key(|&index| color_distance(color, xterm_rgb(index))).unwrap_or(16)
 }
 
 fn color_distance(left: (u8, u8, u8), right: (u8, u8, u8)) -> u32 {

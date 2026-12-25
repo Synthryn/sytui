@@ -31,6 +31,27 @@ pub(crate) fn color_terminal() -> Option<String> {
     std::env::var("COLORTERM").ok()
 }
 
+/// The program between this process and the screen, where it decides the colour depth.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ColorHost {
+    /// GNU screen passes on the outer terminal's `COLORTERM` but not its colours.
+    GnuScreen,
+    /// Windows Terminal announces itself with `WT_SESSION`, also to programs inside WSL.
+    WindowsTerminal,
+    Other,
+}
+
+pub(crate) fn color_host() -> ColorHost {
+    let present = |name| std::env::var_os(name).is_some_and(|value| !value.is_empty());
+    if present("STY") {
+        ColorHost::GnuScreen
+    } else if present("WT_SESSION") {
+        ColorHost::WindowsTerminal
+    } else {
+        ColorHost::Other
+    }
+}
+
 /// `NO_COLOR` is set to a non-empty value.
 pub(crate) fn no_color() -> bool {
     std::env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty())

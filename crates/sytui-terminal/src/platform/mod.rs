@@ -18,6 +18,8 @@ use std::time::{Duration, Instant};
 #[cfg(unix)]
 use crate::MonotonicClock;
 #[cfg(any(unix, windows))]
+use crate::config::ColorHost;
+#[cfg(any(unix, windows))]
 use crate::{CapabilityEvidence, TerminalColorDepth};
 use crate::{TerminalCapabilities, TerminalSize};
 
@@ -226,10 +228,13 @@ pub(crate) fn capabilities_from_environment(
     let terminal_type = crate::config::term();
     let color_terminal = crate::config::color_terminal();
     let no_color = crate::config::no_color();
+    let color_host = crate::config::color_host();
     #[cfg(unix)]
     let terminfo_truecolor = output_is_terminal
         && !no_color
+        && color_host == ColorHost::Other
         && !color_terminal.as_deref().is_some_and(is_truecolor_declaration)
+        && !terminal_type.as_deref().map(str::trim).is_some_and(is_truecolor_terminal_name)
         && terminal_type.as_deref().map(str::trim).is_some_and(|term| {
             !term.eq_ignore_ascii_case("dumb")
                 && !term.eq_ignore_ascii_case("unknown")
@@ -247,6 +252,7 @@ pub(crate) fn capabilities_from_environment(
             terminal_type: terminal_type.as_deref(),
             color_terminal: color_terminal.as_deref(),
             no_color,
+            color_host,
             terminfo_truecolor,
             locale_available,
         },
@@ -259,6 +265,7 @@ struct TerminalEnvironment<'a> {
     terminal_type: Option<&'a str>,
     color_terminal: Option<&'a str>,
     no_color: bool,
+    color_host: ColorHost,
     terminfo_truecolor: bool,
     locale_available: bool,
 }
@@ -266,6 +273,12 @@ struct TerminalEnvironment<'a> {
 #[cfg(any(unix, windows))]
 fn is_truecolor_declaration(value: &str) -> bool {
     value.eq_ignore_ascii_case("truecolor") || value.eq_ignore_ascii_case("24bit")
+}
+
+/// Terminals that draw 24-bit colour and may lack a terminfo entry on a remote host.
+#[cfg(any(unix, windows))]
+fn is_truecolor_terminal_name(term: &str) -> bool {
+    term.eq_ignore_ascii_case("xterm-kitty") || term.eq_ignore_ascii_case("xterm-ghostty")
 }
 
 #[cfg(unix)]
@@ -416,23 +429,36 @@ fn wait_for_terminfo_query(duration_micros: u64) {
 #[cfg(unix)]
 fn terminfo_declares_truecolor(terminal_type: &str) -> bool {
     let clock = terminfo_clock();
+    let mut second_capability = Some("RGB");
     terminfo_query_with(
         terminal_type,
         &clock,
         TERMINFO_QUERY_TIMEOUT_MICROS,
         wait_for_terminfo_query,
-        Child::try_wait,
-        prepare_terminfo_reaper,
-        |terminal_type| {
-            Command::new(SYSTEM_TPUT_PATH)
-                .args(["-T", terminal_type, "Tc"])
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .spawn()
-                .ok()
+        |child| {
+            let status = child.try_wait()?;
+            // A killed query has no exit code and must not start another one.
+            if status.is_some_and(|status| !status.success() && status.code().is_some())
+                && let Some(capability) = second_capability.take()
+            {
+                *child = spawn_terminfo_query(terminal_type, capability)?;
+                return Ok(None);
+            }
+            Ok(status)
         },
+        prepare_terminfo_reaper,
+        |terminal_type| spawn_terminfo_query(terminal_type, "Tc").ok(),
     )
+}
+
+#[cfg(unix)]
+fn spawn_terminfo_query(terminal_type: &str, capability: &str) -> io::Result<Child> {
+    Command::new(SYSTEM_TPUT_PATH)
+        .args(["-T", terminal_type, capability])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
 }
 
 #[cfg(unix)]
@@ -518,8 +544,11 @@ fn capabilities_from_environment_values(
         && terminal_type.as_deref().is_some_and(|term| term != "dumb" && term != "unknown");
     let color_depth = if !vt_output || environment.no_color {
         None
-    } else if environment.color_terminal.is_some_and(is_truecolor_declaration)
-        || environment.terminfo_truecolor
+    } else if environment.color_host != ColorHost::GnuScreen
+        && (environment.color_terminal.is_some_and(is_truecolor_declaration)
+            || environment.color_host == ColorHost::WindowsTerminal
+            || terminal_type.as_deref().is_some_and(is_truecolor_terminal_name)
+            || environment.terminfo_truecolor)
     {
         Some(TerminalColorDepth::TrueColor)
     } else if terminal_type.as_deref().is_some_and(|term| term.contains("256color")) {
