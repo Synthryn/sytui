@@ -19,7 +19,8 @@ scenarios. Some of them:
 
 These are limits for a warm, unloaded development machine, not guarantees for your terminal,
 link or hardware. Over SSH, frames are paced for the slower link,
-and animations pause while the terminal is behind with what it was sent.
+and animations pause while the terminal is behind with what it was sent. See
+[slow links](guides/slow-links.md).
 
 What is checked where:
 

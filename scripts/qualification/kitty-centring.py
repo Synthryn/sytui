@@ -3,10 +3,11 @@
 
 usage: kitty-centring.py [--kitty PATH] [--out DIR] [--fail PX]     (after `pnpm run build`)
 
-Draws the `sizes` and `dialog` pages of centring-app.mjs in a hidden Kitty window, takes Kitty's own
+Draws the `sizes`, `dialog` and `beside` pages of centring-app.mjs in a hidden Kitty window, takes Kitty's own
 screenshot, and measures inside each control's cells where the ink of the label sits. It fails when a
 label is more than PX (1.5) off the middle, when controls of one size are painted in different heights,
-or when a filled control has a hole in its fill. Needs Pillow and a display (`xvfb-run` when headless).
+when a filled control has a hole in its fill, when a one-row badge is more than 1 px off the middle of
+the button beside it, or when a `justify-start` label does not start at the left. Needs Pillow and a display (`xvfb-run` when headless).
 """
 import argparse, collections, json, os, re, subprocess, sys, tempfile, time
 
@@ -28,7 +29,7 @@ def measure(image, rects, limit):
     """One line per control, and what is wrong with the page."""
     px = image.load()
     cw, ch = image.width // COLUMNS, image.height // ROWS
-    lines, bad, heights = [], [], collections.defaultdict(set)
+    lines, bad, heights, boxes = [], [], collections.defaultdict(set), {}
     for name, rect in rects.items():
         x1, y1 = rect["column"] * cw, rect["row"] * ch
         x2, y2 = x1 + rect["width"] * cw, y1 + rect["height"] * ch
@@ -51,7 +52,10 @@ def measure(image, rects, limit):
         left, right = min(xs) - x1, x2 - 1 - max(xs)
         above, below = min(ys) - top, bottom - max(ys)
         heights[name.split("/")[0]].add(bottom - top + 1)
-        starts = name.endswith("/input")  # its text starts at the left
+        boxes[name] = (top, bottom)
+        starts = name.endswith(("/input", "/start"))  # the text starts at the left
+        if name.endswith("/start") and left >= 3 * cw:  # two cells of padding
+            bad.append(f"{name}: starts {left} px from the left")
         lines.append(f"{name:18} left {left:3} right {right:3}   above {above:2} below {below:2}")
         if abs(above - below) / 2 > limit:
             bad.append(f"{name}: {(above - below) / 2:+.1f} px from top to bottom")
@@ -62,6 +66,11 @@ def measure(image, rects, limit):
             holes = sum(far(px[x, y], fill) > 6 for x in (x1 + cw // 2, x2 - cw // 2) for y in range(top + ch // 4, bottom - ch // 4))
             if holes:
                 bad.append(f"{name}: a hole in the fill ({holes} px)")
+    if "badge/beside" in boxes:
+        off = (sum(boxes["badge/beside"]) - sum(boxes["default/save"])) / 2
+        lines.append(f"badge beside a button: {off:+.1f} px")
+        if abs(off) > 1:
+            bad.append(f"badge/beside: {off:+.1f} px from the middle of the button")
     for size, seen in heights.items():
         if len(seen) > 1:
             bad.append(f"{size}: painted heights {sorted(seen)} px")
@@ -124,7 +133,7 @@ def main():
     out = os.path.abspath(args.out or tempfile.mkdtemp(prefix="sytui-kitty-centring-"))
     os.makedirs(out, exist_ok=True)
     failed = False
-    for page in ("sizes", "dialog"):
+    for page in ("sizes", "dialog", "beside"):
         lines, bad = measure(*photograph(args.kitty, out, page), args.fail)
         failed |= bool(bad)
         print("\n".join([f"== {page}", *lines, *(["FAIL " + b for b in bad] or ["PASS"])]))

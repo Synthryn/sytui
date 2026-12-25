@@ -420,15 +420,38 @@ impl NativeTerminal {
 
     /// Write a probe query followed by a DA1 request. Terminals answer in order, so a DA1
     /// reply that arrives before the probe's own reply proves the probe will go unanswered
-    /// and the startup chain can move on without waiting out its deadline.
+    /// and the startup chain can move on without waiting out its deadline. A terminal known to
+    /// answer every question gets the query alone.
     pub(crate) fn write_probe_query_with_da1(&mut self, start: &ProbeStart) -> BindingResult<()> {
         let mut query = start.query.clone();
-        query.extend_from_slice(DEVICE_ATTRIBUTES_QUERY);
+        let fenced = !self.answers_every_question();
+        if fenced {
+            query.extend_from_slice(DEVICE_ATTRIBUTES_QUERY);
+        }
         let envelope = KittyFrameEnvelope::new(query);
         let maximum_writes = envelope.len().max(1);
         let cancel = Arc::clone(&self.cancel);
         self.write_envelope(&envelope, None, maximum_writes, &cancel)?;
-        self.track_da1(Some(start.token));
+        if fenced {
+            self.track_da1(Some(start.token));
+        }
+        Ok(())
+    }
+
+    /// Size reports carry no id, so a resize over an open size query written without its DA1
+    /// request marks the end of the old answers itself.
+    fn fence_open_size_queries(&mut self) -> BindingResult<()> {
+        let open = self.geometry_probe.as_ref().is_some_and(|probe| {
+            probe.is_active(GeometryProbeKind::CellDimensions)
+                || probe.is_active(GeometryProbeKind::WindowPixels)
+        });
+        if !open || !self.answers_every_question() {
+            return Ok(());
+        }
+        let envelope = KittyFrameEnvelope::new(DEVICE_ATTRIBUTES_QUERY.to_vec());
+        let cancel = Arc::clone(&self.cancel);
+        self.write_envelope(&envelope, None, envelope.len().max(1), &cancel)?;
+        self.track_da1(None);
         Ok(())
     }
 
@@ -470,11 +493,17 @@ impl NativeTerminal {
         start: &ProbeStart,
         da1_ends_it: bool,
     ) -> BindingResult<()> {
-        let envelope = KittyFrameEnvelope::new(start.query.clone());
+        let mut query = start.query.clone();
+        let mut fenced = query.ends_with(DEVICE_ATTRIBUTES_QUERY);
+        if fenced && self.answers_every_question() {
+            query.truncate(query.len() - DEVICE_ATTRIBUTES_QUERY.len());
+            fenced = false;
+        }
+        let envelope = KittyFrameEnvelope::new(query);
         let maximum_writes = envelope.len().max(1);
         let cancel = Arc::clone(&self.cancel);
         self.write_envelope(&envelope, None, maximum_writes, &cancel)?;
-        if start.query.ends_with(DEVICE_ATTRIBUTES_QUERY) {
+        if fenced {
             self.track_da1(da1_ends_it.then_some(start.token));
         }
         Ok(())
@@ -635,6 +664,7 @@ impl NativeTerminal {
 
     pub(crate) fn restart_graphics_probes(&mut self) -> BindingResult<()> {
         self.cancel_graphics_retry();
+        self.fence_open_size_queries()?;
         self.da1_requests_before_resize = self.unanswered_da1_probes.len();
         self.trusted_graphics = None;
         self.positioned_output_committed = None;

@@ -197,6 +197,7 @@ impl LayoutTree {
             width: cells(nearest(x + layout.size.width) - nearest(x)),
             height: cells(nearest_row(y + layout.size.height) - top),
             row_error: row - layout.location.y,
+            half_row: frame.is_some_and(|frame| centred_on_half_row(frame, layout)),
             column_error: if (column_error.abs() - 0.5).abs() < 1e-3 { column_error } else { 0.0 },
             margin: [
                 cells(layout.margin.top),

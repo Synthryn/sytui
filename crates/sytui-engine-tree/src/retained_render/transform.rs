@@ -16,6 +16,9 @@
 //!   pixels the box stays on its rows and its content moves that part of a row instead;
 //! - centred text left with half a free column (`column_shift`) moves that half column where text
 //!   is drawn as pixels; boxes keep their columns;
+//! - a box centred on a half row beside boxes that are not (`row_shift`, a badge beside a
+//!   button) moves that half row with everything in it where text is drawn as pixels. One that
+//!   holds an input stays on its row, where its caret is;
 //! - an ancestor's overflow clip moves with the transform, other clips stay in place;
 //! - a flat box (cells at rest) paints its fill and border as a surface of its own while a
 //!   transform moves or resizes its device rectangle, or an ancestor's, and returns to cells
@@ -157,6 +160,40 @@ fn column_pixels(state: &crate::EngineState, record: &PlacementPaint, cell_width
     f64::from(record.placement.column_shift) / 64.0 * f64::from(cell_width)
 }
 
+/// The placement's `row_shift` in device rows of pixels; zero where text is drawn as cells.
+fn row_pixels(
+    state: &crate::EngineState,
+    records: &[PlacementPaint],
+    children: &BTreeMap<u64, Vec<usize>>,
+    index: usize,
+) -> i32 {
+    let Some(record) = records.get(index) else { return 0 };
+    let shift = record.placement.row_shift;
+    if !record.pixel
+        || !state.pixel_text
+        || shift == 0
+        || holds_input(state, records, children, index)
+    {
+        return 0;
+    }
+    device(record.scale.device(f64::from(shift) / 4.0))
+}
+
+fn holds_input(
+    state: &crate::EngineState,
+    records: &[PlacementPaint],
+    children: &BTreeMap<u64, Vec<usize>>,
+    index: usize,
+) -> bool {
+    let Some(record) = records.get(index) else { return false };
+    // An uncontrolled input has no `value`, only the focus marker.
+    state.nodes.get(&record.node_id).is_some_and(|node| {
+        node.properties.contains_key("value") || node.properties.contains_key("inputFocused")
+    }) || children.get(&record.placement.id).is_some_and(|inside| {
+        inside.iter().any(|&child| holds_input(state, records, children, child))
+    })
+}
+
 fn shifted(rect: PaintRect, rows: i32) -> PaintRect {
     PaintRect::new(rect.x, rect.y.saturating_add(rows), rect.width, rect.height)
 }
@@ -184,7 +221,8 @@ pub(super) fn apply(
     // What is placed on the viewport ignores the half rows of the page around it.
     let inherited =
         inherited.filter(|inherited| !(inherited.half_rows && is_on_the_viewport(node)));
-    let outer = inherited.map_or(Affine::IDENTITY, |inherited| inherited.affine);
+    let mut outer = inherited.map_or(Affine::IDENTITY, |inherited| inherited.affine);
+    outer.ty += outer.sy * f64::from(row_pixels(state, records, children, index));
     let mut total = outer.after(local);
     total.tx += outer.sx * column_pixels(state, record, cell.0);
     let bounds = total.rect(original);

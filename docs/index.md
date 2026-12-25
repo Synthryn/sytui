@@ -43,7 +43,7 @@ per route.
 - [Getting started](getting-started.md): install, a first app, tests.
 - [How SyTUI works](concepts.md): components, engine and routes.
 - Guides: [product guide](guides/product-guide.md), [API](guides/api.md),
-  [size, width and words](guides/sizing.md).
+  [size, width and words](guides/sizing.md), [slow links](guides/slow-links.md).
 - [Platforms](platforms.md): which platforms and terminals have been built, tested and recorded.
 - Reference: [environment variables](reference/environment.md), [error codes](reference/error-codes.md).
 - [Advanced options](guides/api.md#advanced-options): route knobs and custom

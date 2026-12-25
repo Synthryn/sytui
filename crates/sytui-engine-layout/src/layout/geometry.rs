@@ -119,6 +119,7 @@ impl SolveContext<'_, '_> {
             text_lead,
             paint_lift: 0,
             column_shift: 0,
+            row_shift: 0,
             z_index: 0,
             source_order,
         });

@@ -23,11 +23,14 @@ const TYPES = [
   ["react-stately/useCalendarState", ["DateValue"]],
 ] as const;
 
-/** Whether `source` renders, calls or passes `name` without declaring it itself. */
+/**
+ * Whether `source` renders, calls or passes `name` without declaring it itself. A word of a label,
+ * before its closing tag or a full stop, is not a use.
+ */
 function uses(source: string, name: string): boolean {
   if (!source.includes(name)) return false;
   const used = new RegExp(
-    `<${name}(?![\\w-])|(?<![\\w.])${name}\\s*[(<.]|[{(\\[=:,]\\s*${name}\\s*[})\\],;]`,
+    `<${name}(?![\\w-])|(?<![\\w.])${name}(?:\\s*\\(|<(?!/)|\\s*\\.\\w)|[{(\\[=:,]\\s*${name}\\s*[})\\],;]`,
     "u",
   );
   const declared = new RegExp(`\\b(?:const|let|function|class)\\s+${name}\\b`, "u");

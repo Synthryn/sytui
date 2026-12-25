@@ -3,6 +3,7 @@
 import { writeFileSync } from "node:fs";
 import { createElement as h, useEffect, useRef } from "react";
 import {
+  Badge,
   Button,
   Dialog,
   DialogFooter,
@@ -36,6 +37,16 @@ const controls = (size) =>
   );
 
 const PAGES = {
+  // One row beside two, and a label the author starts at the left.
+  beside: () => [
+    h(
+      "div",
+      { key: "beside", className: "flex flex-row items-center gap-[2ch]" },
+      h(Button, { ref: ref("default/save") }, "Save"),
+      h("div", { ref: ref("badge/beside") }, h(Badge, null, "New")),
+      h(Button, { className: "w-[20ch] justify-start", ref: ref("default/start") }, "Left"),
+    ),
+  ],
   sizes: () => ["small", "default", "large"].map(controls),
   dialog: () => [
     h(
