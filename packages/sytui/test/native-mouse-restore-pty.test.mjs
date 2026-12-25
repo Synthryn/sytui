@@ -223,6 +223,8 @@ async function startChild(t, mode, columns) {
       SYTUI_TEST_MOUSE_MODE: mode,
       SYTUI_TEST_MOUSE_NODE: process.execPath,
       SYTUI_TEST_MOUSE_CHILD: CHILD,
+      // Without a limit the app waits for a stalled terminal instead of ending.
+      ...(mode === "stalled" ? { SYTUI_WRITE_RETRY_MS: "500" } : {}),
     },
     name: "xterm-256color",
   });

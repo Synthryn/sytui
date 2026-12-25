@@ -27,6 +27,15 @@ function tmuxMissing() {
   }
 }
 
+function isAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 test(
   "attaching to tmux again repaints, and the app removes only its own hook",
   { skip: skip || tmuxMissing() },
@@ -99,7 +108,14 @@ test(
       () => hooks().length === before.length + 1,
       () => hooks().join("\n"),
     );
-    process.kill(Number(tmux("display-message", "-p", "-t", "killed", "#{pane_pid}")), "SIGKILL");
+    const killed = Number(tmux("display-message", "-p", "-t", "killed", "#{pane_pid}"));
+    process.kill(killed, "SIGKILL");
+    // Until it is gone it still takes the signal, and the hook stays for the next attach.
+    await until(
+      t.signal,
+      () => !isAlive(killed),
+      () => `process ${killed} survived SIGKILL`,
+    );
     const later = nodePty.spawn("tmux", ["-S", socket, "attach", "-t", "keep"], {
       cols: 80,
       rows: 24,
