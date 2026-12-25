@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 
 import { ptySupport } from "./pty/node-pty-test-helper.mjs";
 import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-package-contract.mjs";
+import { isAlive } from "./pty/process-liveness.mjs";
 import { until } from "./support/until.mjs";
 import {
   createOwnedDirectory,
@@ -28,12 +29,16 @@ function tmuxMissing() {
   }
 }
 
-function isAlive(pid) {
+/** The process and its parent as Linux reports them: a wait that hangs has to say which one is stuck. */
+function processStates(pid) {
   try {
-    process.kill(pid, 0);
-    return true;
+    const status = readFileSync(`/proc/${pid}/status`, "utf8");
+    const parent = /^PPid:\s+(\d+)$/mu.exec(status)?.[1];
+    return [status, parent === undefined ? "" : readFileSync(`/proc/${parent}/status`, "utf8")]
+      .flatMap((text) => text.match(/^(?:Name|State|Pid):.*$/gmu) ?? [])
+      .join(" ");
   } catch {
-    return false;
+    return "no /proc entry";
   }
 }
 
@@ -120,7 +125,7 @@ test(
     await until(
       t.signal,
       () => !isAlive(killed),
-      () => `process ${killed} survived SIGKILL`,
+      () => `process ${killed} survived SIGKILL: ${processStates(killed)}`,
     );
     const later = nodePty.spawn("tmux", ["-S", socket, "attach", "-t", "keep"], {
       cols: 80,
@@ -132,7 +137,7 @@ test(
     await until(
       t.signal,
       () => hooks().length === before.length,
-      () => hooks().join("\n"),
+      () => `${hooks().join("\n")}\n${processStates(killed)}`,
     );
     assert.deepEqual(hooks(), before);
   },
