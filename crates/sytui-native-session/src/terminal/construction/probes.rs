@@ -671,6 +671,7 @@ impl NativeTerminal {
             self.kitty_probe = None;
             self.clear_cursor_probe();
             self.release_static_probe();
+            self.install_declared_graphics();
             let generation = self.probe_generation();
             self.arm_sync_probe(&generation);
             return self.start_next_graphics_probe();

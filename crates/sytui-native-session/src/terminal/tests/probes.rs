@@ -520,6 +520,30 @@ fn a_terminal_that_hides_text_beside_pictures_stays_on_cells() {
     assert_eq!(terminal.graphics_route, NativeGraphicsRoute::TerminalLimit);
     assert!(!terminal.graphics_probe_in_flight());
     assert!(!terminal.renders_kitty_graphics());
+
+    answer_with(&mut terminal, b"\x1b[?62;22c");
+    answer_with(&mut terminal, b"\x1b[1;1R\x1b[?62;22c");
+    answer_with(&mut terminal, b"\x1b[?2026;2$y\x1b[?62;22c");
+    assert!(terminal.synchronized_output_capability().is_some(), "frame marks need no pictures");
+}
+
+#[test]
+fn tmux_keeps_its_declared_pictures_after_a_suspend_with_a_question_open() {
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    terminal.disable_graphics_probes();
+    terminal.graphics_route = NativeGraphicsRoute::TmuxKitty;
+    terminal.unanswered_da1_probes.clear();
+    terminal.identity_asked = false;
+    let generation = sytui_terminal::ProbeGeneration::new(1, "r".to_owned()).expect("generation");
+    terminal.bind_host_route_witness(None, &generation).expect("bind");
+    terminal.start_real_graphics_probes().expect("start");
+    terminal.install_declared_graphics();
+    assert!(terminal.renders_kitty_graphics());
+    assert!(!terminal.unanswered_da1_probes.is_empty());
+
+    terminal.suspend(&std::sync::atomic::AtomicBool::new(false)).expect("suspend");
+    terminal.resume().expect("resume");
+    assert!(terminal.renders_kitty_graphics());
 }
 
 #[test]
