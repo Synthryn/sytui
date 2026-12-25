@@ -11,8 +11,8 @@ use crate::LayoutInline;
 use crate::node::{NodeKind, RetainedNode};
 use crate::tree::EngineState;
 use crate::{
-    LayoutAlign, LayoutAutoMargin, LayoutAxis, LayoutDisplay, LayoutInset, LayoutJustify, LayoutLength,
-    LayoutMargin, LayoutNode, LayoutOverflow, LayoutOverflowWrap, LayoutPosition,
+    LayoutAlign, LayoutAutoMargin, LayoutAxis, LayoutDisplay, LayoutInset, LayoutJustify,
+    LayoutLength, LayoutMargin, LayoutNode, LayoutOverflow, LayoutOverflowWrap, LayoutPosition,
     LayoutPositionInsets, LayoutSize, LayoutText, LayoutTextPolicy, LayoutTextTransform,
     LayoutTextWrap, LayoutViewport, LayoutWhiteSpace, LayoutWordBreak,
     PERCENT_BASIS_POINTS_PER_HUNDRED,
@@ -185,12 +185,11 @@ impl LayoutMapper {
                 self.limits.max_depth
             )));
         }
-        *node_count = (*node_count)
-            .checked_add(1)
-            .ok_or_else(|| LayoutMappingError::limit("layout node count overflows"))?;
+        // The synthetic root counts too.
         let layout_node_count = (*node_count)
-            .checked_add(1)
+            .checked_add(2)
             .ok_or_else(|| LayoutMappingError::limit("layout node count overflows"))?;
+        *node_count = layout_node_count - 1;
         if layout_node_count > self.limits.max_nodes {
             return Err(LayoutMappingError::limit(format!(
                 "layout node count including synthetic root {} exceeds maximum {}",
