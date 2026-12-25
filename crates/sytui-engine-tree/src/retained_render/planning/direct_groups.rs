@@ -22,8 +22,9 @@ pub(super) type GroupKey = (crate::PaintContextId, i32, u64, Option<u64>);
 /// An opacity owner is the exception; its group opacity composites as one
 /// surface, so all of its entries stay together.
 ///
-/// A flat fill is cells unless an earlier box that is pixels as a whole lies under it; then it
-/// is direct paint too, in the surface of the box when nothing else stacks between them.
+/// A flat fill is cells unless an earlier box that is pixels as a whole, or an earlier text
+/// picture, lies under it; then it is direct paint too, in the surface of the box when nothing
+/// else stacks between them.
 pub(super) fn direct_raster_groups<'a>(
     order: &PaintOrder<'a>,
     promotion: &crate::RasterPromotionPlan,
@@ -51,6 +52,7 @@ pub(super) fn direct_raster_groups<'a>(
                 && direct_graphics_required(*entry, order)
         },
         |entry| surface_bounds.get(&entry.source_order).copied(),
+        |entry| text.will_draw(order, entry),
     )?;
     let mut groups: Vec<(GroupKey, Vec<crate::PaintOrderEntry<'a>>)> = Vec::new();
     // The group of the last surface met in painter order; `None` after a
