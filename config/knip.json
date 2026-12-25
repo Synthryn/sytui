@@ -2,6 +2,7 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "workspaces": {
     ".": {
+      "entry": ["web/.vitepress/theme/crystal.ts"],
       "project": ["**/*.{ts,tsx}", "!{packages,showcase}/**"],
       "ignore": ["spec/tailwind-compat-tailwind-utilities.ts", "docs/media-src/**"],
       "ignoreDependencies": ["oxc-parser"],
@@ -21,9 +22,6 @@
     },
     "showcase": {
       "project": ["**/*.{ts,tsx}"]
-    },
-    "web": {
-      "project": [".vitepress/**/*.{ts,mjs}"]
     }
   },
   "ignoreIssues": {
