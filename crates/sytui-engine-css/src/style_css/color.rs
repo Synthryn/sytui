@@ -16,9 +16,15 @@ use super::{
 #[derive(Clone, Copy, Debug)]
 struct Col {
     space: Space,
-    /// Three components; `NAN` hue is powerless.
+    /// Three components; `NAN` is a missing component (`none`) or a powerless hue.
     c: [f64; 3],
+    /// `NAN` when written as `none`.
     alpha: f64,
+}
+
+/// A missing component counts as zero everywhere except while two colours are interpolated.
+fn present(v: f64) -> f64 {
+    if v.is_nan() { 0.0 } else { v }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -68,13 +74,14 @@ fn oklab_to_lin([lightness, a, b]: [f64; 3]) -> [f64; 3] {
 }
 
 fn to_oklab(col: Col) -> [f64; 3] {
+    let c = col.c.map(present);
     match col.space {
-        Space::Oklab => col.c,
+        Space::Oklab => c,
         Space::Oklch => {
-            let hue = if col.c[2].is_nan() { 0.0 } else { col.c[2].to_radians() };
-            [col.c[0], col.c[1] * hue.cos(), col.c[1] * hue.sin()]
+            let hue = c[2].to_radians();
+            [c[0], c[1] * hue.cos(), c[1] * hue.sin()]
         }
-        Space::Srgb => lin_to_oklab(col.c.map(linearize)),
+        Space::Srgb => lin_to_oklab(c.map(linearize)),
     }
 }
 
@@ -90,17 +97,25 @@ fn to_oklch(col: Col) -> [f64; 3] {
 
 fn to_srgb(col: Col) -> [f64; 3] {
     match col.space {
-        Space::Srgb => col.c,
+        Space::Srgb => col.c.map(present),
         _ => oklab_to_lin(to_oklab(col)).map(delinearize),
     }
 }
 
+/// Convert for interpolation. CSS Color 4 section 13.4: a missing lightness stays missing between
+/// `OKLab` and `OKLCH`; every other missing component becomes zero when the space changes.
 fn in_space(col: Col, space: Space) -> Col {
-    let c = match space {
+    if col.space == space {
+        return col;
+    }
+    let mut c = match space {
         Space::Srgb => to_srgb(col),
         Space::Oklab => to_oklab(col),
         Space::Oklch => to_oklch(col),
     };
+    if col.c[0].is_nan() && col.space != Space::Srgb && space != Space::Srgb {
+        c[0] = f64::NAN;
+    }
     Col { space, c, alpha: col.alpha }
 }
 
@@ -121,6 +136,7 @@ const EPSILON: f64 = 0.0001;
 
 /// CSS Color 4 section 13.2 gamut mapping for out-of-sRGB OKLab/OKLCH colours.
 fn gamut_map(col: Col) -> [f64; 3] {
+    let col = Col { c: col.c.map(present), ..col };
     let rgb = to_srgb(col);
     if col.space == Space::Srgb || in_gamut(rgb) {
         return clip(rgb);
@@ -176,7 +192,7 @@ fn byte(v: f64) -> u8 {
 
 fn finish(col: Col) -> Rgba {
     let [r, g, b] = gamut_map(col);
-    Rgba { r: byte(r), g: byte(g), b: byte(b), a: byte(col.alpha) }
+    Rgba { r: byte(r), g: byte(g), b: byte(b), a: byte(present(col.alpha)) }
 }
 
 fn srgb(r: f64, g: f64, b: f64, alpha: f64) -> Col {
@@ -185,6 +201,7 @@ fn srgb(r: f64, g: f64, b: f64, alpha: f64) -> Col {
 
 fn hue_degrees(token: &Tok) -> Option<f64> {
     match token {
+        Tok::Ident(name) if name == "none" => Some(f64::NAN),
         Tok::Num(v) => Some(*v),
         Tok::Dim(v, unit) => match unit.as_str() {
             "deg" => Some(*v),
@@ -209,6 +226,7 @@ pub(super) fn angle_degrees(token: &Tok) -> Option<f64> {
 /// Channel value: number as-is, percentage scaled so that 100% is `full`.
 fn channel(token: &Tok, full: f64) -> Option<f64> {
     match token {
+        Tok::Ident(name) if name == "none" => Some(f64::NAN),
         Tok::Num(v) => Some(*v),
         Tok::Pct(v) => Some(v / 100.0 * full),
         _ => None,
@@ -218,6 +236,7 @@ fn channel(token: &Tok, full: f64) -> Option<f64> {
 fn alpha_of(token: Option<&Tok>) -> Res<f64> {
     match token {
         None => Ok(1.0),
+        Some(Tok::Ident(name)) if name == "none" => Ok(f64::NAN),
         Some(Tok::Num(v)) => Ok(v.clamp(0.0, 1.0)),
         Some(Tok::Pct(v)) => Ok((v / 100.0).clamp(0.0, 1.0)),
         Some(_) => invalid("alpha must be a number or percentage"),
@@ -236,7 +255,9 @@ fn split_args(args: &[Tok]) -> Res<(Vec<&Tok>, Option<&Tok>)> {
         match tok {
             Tok::Comma if comma => commas += 1,
             Tok::Slash if !comma && !slash => slash = true,
-            Tok::Ident(name) if name == "none" => return unsupported("`none` components"),
+            Tok::Ident(name) if comma && name == "none" => {
+                return invalid("`none` needs the space-separated colour syntax");
+            }
             _ if slash && alpha.is_none() => alpha = Some(tok),
             _ if slash => return invalid("extra component after alpha"),
             _ => parts.push(tok),
@@ -266,6 +287,11 @@ fn function_color(name: &str, args: &[Tok]) -> Res<Parsed> {
         }
         other => return unsupported(format!("`{other}()` is not a colour function")),
     }
+    if let ("oklab", [Tok::Ident(from), origin, rest @ ..]) = (name, args)
+        && from == "from"
+    {
+        return with_alpha(origin, rest);
+    }
     let (parts, alpha) = split_args(args)?;
     let alpha = alpha_of(alpha)?;
     let bad = || invalid(format!("invalid `{name}()` component"));
@@ -279,10 +305,12 @@ fn function_color(name: &str, args: &[Tok]) -> Res<Parsed> {
             srgb(rgb[0], rgb[1], rgb[2], alpha)
         }
         "hsl" | "hsla" => {
-            let Some(hue) = hue_degrees(parts[0]) else { return bad() };
-            let (Some(s), Some(l)) = (channel(parts[1], 100.0), channel(parts[2], 100.0)) else {
+            let (Some(hue), Some(s), Some(l)) =
+                (hue_degrees(parts[0]), channel(parts[1], 100.0), channel(parts[2], 100.0))
+            else {
                 return bad();
             };
+            let (hue, s, l) = (present(hue), present(s), present(l));
             let (s, l) = ((s / 100.0).clamp(0.0, 1.0), (l / 100.0).clamp(0.0, 1.0));
             let k = |n: f64| (n + hue.rem_euclid(360.0) / 30.0).rem_euclid(12.0);
             let a = s * l.min(1.0 - l);
@@ -305,12 +333,38 @@ fn function_color(name: &str, args: &[Tok]) -> Res<Parsed> {
             };
             Col {
                 space: Space::Oklch,
-                c: [l.clamp(0.0, 1.0), c.max(0.0), h.rem_euclid(360.0)],
+                // `f64::max` would turn a missing chroma into zero.
+                c: [l.clamp(0.0, 1.0), if c < 0.0 { 0.0 } else { c }, h.rem_euclid(360.0)],
                 alpha,
             }
         }
     };
     Ok(Parsed::Col(col))
+}
+
+/// `oklab(from <colour> l a b / <alpha>)`, what Tailwind writes for a shadow with an opacity: the
+/// origin colour under a new alpha.
+fn with_alpha(origin: &Tok, rest: &[Tok]) -> Res<Parsed> {
+    let alpha = match rest {
+        [Tok::Ident(l), Tok::Ident(a), Tok::Ident(b), tail @ ..]
+            if [l, a, b] == ["l", "a", "b"] =>
+        {
+            match tail {
+                [] => None,
+                [Tok::Slash, alpha] => Some(alpha_of(Some(alpha))?),
+                _ => return invalid("expected `/ <alpha>` after `l a b`"),
+            }
+        }
+        _ => {
+            return unsupported(
+                "relative colours are lowered only as `oklab(from <colour> l a b)`",
+            );
+        }
+    };
+    match parse_parsed(std::slice::from_ref(origin))? {
+        Parsed::Col(col) => Ok(Parsed::Col(Col { alpha: alpha.unwrap_or(col.alpha), ..col })),
+        Parsed::Current(_) => unsupported("relative colours of currentColor are not lowered"),
+    }
 }
 
 fn hex_color(hex: &str) -> Res<Parsed> {
@@ -427,8 +481,21 @@ fn color_mix(args: &[Tok]) -> Res<Parsed> {
     }
 }
 
+fn fill_missing(a: &mut f64, b: &mut f64) {
+    if a.is_nan() {
+        *a = *b;
+    } else if b.is_nan() {
+        *b = *a;
+    }
+}
+
 fn mix(a: Col, b: Col, wa: f64, wb: f64, alpha_scale: f64, space: Space, hue_method: &str) -> Col {
-    let (a, b) = (in_space(a, space), in_space(b, space));
+    let (mut a, mut b) = (in_space(a, space), in_space(b, space));
+    // CSS Color 4 section 13.4: a component missing on one side takes the other side's value.
+    fill_missing(&mut a.alpha, &mut b.alpha);
+    for (x, y) in a.c.iter_mut().zip(&mut b.c).take(if space == Space::Oklch { 2 } else { 3 }) {
+        fill_missing(x, y);
+    }
     let alpha = a.alpha * wa + b.alpha * wb;
     let channel_mix = |i: usize| {
         if space == Space::Oklch && i == 2 {
@@ -551,7 +618,87 @@ const NAMED: [(&str, u32); 148] = [
 
 #[cfg(test)]
 mod tests {
-    use super::NAMED;
+    use super::{Color, NAMED, Rgba, Tok, parse_color};
+
+    fn func(name: &str, args: Vec<Tok>) -> Tok {
+        Tok::Func(name.to_owned(), args)
+    }
+
+    fn none() -> Tok {
+        Tok::Ident("none".to_owned())
+    }
+
+    fn rgba(tokens: &[Tok]) -> [u8; 4] {
+        match parse_color(tokens) {
+            Ok(Color::Rgba(Rgba { r, g, b, a })) => [r, g, b, a],
+            other => panic!("not a resolved colour: {other:?}"),
+        }
+    }
+
+    fn mix_in(space: &str, a: Vec<Tok>, b: Vec<Tok>) -> [u8; 4] {
+        let mut args = vec![Tok::Ident("in".to_owned()), Tok::Ident(space.to_owned()), Tok::Comma];
+        args.extend(a);
+        args.push(Tok::Comma);
+        args.extend(b);
+        rgba(&[func("color-mix", args)])
+    }
+
+    #[test]
+    fn a_missing_component_is_zero_on_its_own() {
+        // Tailwind's neutral-500 is `oklch(55.6% 0 none)`.
+        let neutral = func("oklch", vec![Tok::Pct(55.6), Tok::Num(0.0), none()]);
+        let zero = func("oklch", vec![Tok::Pct(55.6), Tok::Num(0.0), Tok::Num(0.0)]);
+        assert_eq!(rgba(&[neutral]), rgba(&[zero]));
+        assert_eq!(rgba(&[func("rgb", vec![none(), Tok::Num(128.0), none()])]), [0, 128, 0, 255]);
+        assert_eq!(rgba(&[func("oklab", vec![none(), none(), none()])]), [0, 0, 0, 255]);
+        assert_eq!(
+            rgba(&[func("hsl", vec![none(), Tok::Pct(100.0), Tok::Pct(50.0)])]),
+            [255, 0, 0, 255]
+        );
+        assert_eq!(
+            rgba(&[func(
+                "rgb",
+                vec![Tok::Num(9.0), Tok::Num(9.0), Tok::Num(9.0), Tok::Slash, none()]
+            )]),
+            [9, 9, 9, 0]
+        );
+    }
+
+    #[test]
+    fn a_missing_component_takes_the_other_colours_value_in_a_mix() {
+        // `bg-neutral-500/50`.
+        let neutral = func("oklch", vec![Tok::Pct(55.6), Tok::Num(0.0), none()]);
+        let clear = Tok::Ident("transparent".to_owned());
+        let [r, g, b, a] = mix_in("oklab", vec![neutral, Tok::Pct(50.0)], vec![clear]);
+        assert_eq!((r == g && g == b, a), (true, 128));
+        // A missing lightness is carried from OKLCH into OKLab and filled from white.
+        let dark = func("oklch", vec![none(), Tok::Num(0.0), none()]);
+        let white = Tok::Ident("white".to_owned());
+        assert_eq!(mix_in("oklab", vec![dark], vec![white]), [255, 255, 255, 255]);
+        // In sRGB a missing channel takes the other colour's channel.
+        let partial = func("rgb", vec![none(), Tok::Num(0.0), Tok::Num(0.0)]);
+        let red = func("rgb", vec![Tok::Num(200.0), Tok::Num(0.0), Tok::Num(0.0)]);
+        assert_eq!(mix_in("srgb", vec![partial], vec![red]), [200, 0, 0, 255]);
+    }
+
+    #[test]
+    fn a_relative_oklab_colour_takes_the_new_alpha() {
+        // Tailwind's `shadow-lg/20`.
+        let black = func(
+            "rgb",
+            vec![Tok::Num(0.0), Tok::Num(0.0), Tok::Num(0.0), Tok::Slash, Tok::Pct(10.0)],
+        );
+        let mut args = ["from", "l", "a", "b"].map(|word| Tok::Ident(word.to_owned())).to_vec();
+        args.insert(1, black);
+        args.extend([Tok::Slash, Tok::Pct(20.0)]);
+        assert_eq!(rgba(&[func("oklab", args)]), [0, 0, 0, 51]);
+    }
+
+    #[test]
+    fn none_is_not_allowed_in_the_comma_syntax() {
+        let legacy = vec![none(), Tok::Comma, Tok::Num(0.0), Tok::Comma, Tok::Num(0.0)];
+        assert!(parse_color(&[func("rgb", legacy)]).is_err());
+    }
 
     #[test]
     fn named_table_is_sorted_and_unique_for_binary_search() {
