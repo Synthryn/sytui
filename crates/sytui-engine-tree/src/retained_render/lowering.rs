@@ -147,6 +147,9 @@ fn raster_group<'a, 'b: 'a>(
                     text.draw(target, anchor, mask)?;
                 }
             }
+            (node, _) if cut_by_own_outline(order, entry) => {
+                target.draw_in_own_outline(node, mask)?;
+            }
             (node, _) => target.draw(node, mask)?,
         }
     }
@@ -228,6 +231,23 @@ fn extend_scope_shapes<'a>(
         }
         None => {}
     }
+}
+
+/// Whether a clip above `entry` cuts it along its own rounded outline, as a box's content
+/// clip cuts the box's fill, border and inset shadow.
+fn cut_by_own_outline(order: &PaintOrder<'_>, entry: &crate::PaintOrderEntry<'_>) -> bool {
+    let (own, corners) = match entry.node {
+        PaintNode::RoundedRect(rect) => (rect.bounds, rect.radii),
+        PaintNode::Shadow(shadow) if shadow.inset => (shadow.bounds, shadow.radii),
+        _ => return false,
+    };
+    !corners.is_zero()
+        && scope_shapes(order, entry.context, None).iter().any(|shape| {
+            matches!(shape, RasterClipShape::Paint(clip)
+                if clip.transform() == crate::PaintTransform::identity()
+                    && matches!(clip.shape(), crate::PaintClipShape::RoundedRect { bounds, radii }
+                        if bounds == own && radii == corners))
+        })
 }
 
 /// Clips that shape the pixels of a group at `bounds`: those of the group's

@@ -275,3 +275,35 @@ fn a_box_with_an_inset_shadow_keeps_its_fill_in_the_same_picture() {
             .expect("index");
     assert_eq!(surface.rgba()[middle..middle + 4], [0x1e, 0x3a, 0x8a, 0xff]);
 }
+
+#[test]
+fn a_rounded_box_cuts_its_own_fill_along_the_arc_only_once() {
+    // Cutting an antialiased fill again by the box's own arc squares the coverage of every
+    // edge pixel, which loses about two pixels of an 8px corner.
+    let frame = frame(&mut engine(card_scene()));
+    let graphics = frame.graphics();
+    let placement = graphics
+        .placements()
+        .iter()
+        .find(|placement| placement.destination().x == 0 && placement.destination().y == 0)
+        .expect("a surface at the top-left corner");
+    let surface = graphics
+        .resources()
+        .iter()
+        .find(|resource| resource.resource() == placement.resource())
+        .expect("surface");
+    // The corner picture is blended over the root's red, so the red channel of an opaque
+    // pixel says how much of it the card covers.
+    let (card, root) = (0x1e, 0x7f);
+    let stride = surface.width() as usize * 4;
+    let area: f64 = surface
+        .rgba()
+        .chunks_exact(stride)
+        .take(8)
+        .flat_map(|row| row[..8 * 4].chunks_exact(4))
+        .filter(|pixel| pixel[3] != 0)
+        .map(|pixel| f64::from(root - pixel[0]) / f64::from(root - card))
+        .sum();
+    let quarter_circle = 64.0 * std::f64::consts::FRAC_PI_4;
+    assert!((area - quarter_circle).abs() < 0.8, "{area} of {quarter_circle} pixels");
+}
