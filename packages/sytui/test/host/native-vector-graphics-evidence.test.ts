@@ -54,6 +54,8 @@ const terminalObservation = Object.freeze({
   resizeGeneration: "3",
   graphicsReuploadGeneration: "0",
   renderBackend: "kitty",
+  paintedBackend: "kitty",
+  paintedReuploadGeneration: "0",
   graphicsLossReason: null,
   terminalVersion: "kitty(0.51.1)",
   keyboardProtocol: true,
@@ -282,6 +284,8 @@ describe("native terminal observation adapter", () => {
       deviceAttributes: null,
       secondaryAttributes: null,
       graphicsAttributes: null,
+      paintedBackend: null,
+      paintedReuploadGeneration: null,
     });
   });
 

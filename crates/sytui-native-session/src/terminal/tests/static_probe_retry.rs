@@ -174,6 +174,16 @@ fn a_proof_answered_in_the_terminal_s_order_passes() {
 
 #[test]
 fn a_size_answer_after_its_deadline_turns_on_proven_graphics() {
+    late_sizes_turn_on_graphics(expire);
+}
+
+#[test]
+fn a_size_answer_overtaken_by_device_attributes_turns_on_proven_graphics() {
+    late_sizes_turn_on_graphics(|terminal| observe(terminal, InputReplyKind::Csi, "c", "62;22"));
+}
+
+/// Proves graphics while `give_up` ends each size question unanswered, then answers the sizes.
+fn late_sizes_turn_on_graphics(give_up: fn(&mut NativeTerminal)) {
     // Graphics are trusted only on a bound session, so the start-up questions are asked on one.
     let mut terminal = NativeTerminal::new_probing_for_test();
     terminal.disable_graphics_probes();
@@ -189,7 +199,7 @@ fn a_size_answer_after_its_deadline_turns_on_proven_graphics() {
     terminal.take_output(1 << 20).expect("start-up queries");
     let mut pending = Vec::new();
     while kitty_reply_command(&pending).is_none() {
-        expire(&mut terminal);
+        give_up(&mut terminal);
         pending = terminal.take_output(1 << 20).expect("next query");
     }
     while let Some(command) = kitty_reply_command(&pending) {

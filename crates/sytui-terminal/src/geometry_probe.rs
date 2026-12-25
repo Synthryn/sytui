@@ -199,7 +199,8 @@ struct GeometryProbeState {
     pending: VecDeque<GeometryProbeKind>,
     cell_token: Option<ProbeToken>,
     window_token: Option<ProbeToken>,
-    /// Queries that ran out of time in this generation; their replies still count.
+    /// Queries given up on in this generation, at their deadline or at a device attributes reply
+    /// that overtook them; their replies still count.
     overdue: Vec<(GeometryProbeKind, ProbeToken)>,
     deadline_ms: u64,
     events: VecDeque<GeometryProbeEvent>,
@@ -489,7 +490,8 @@ impl GeometryProbe {
                     self.observe_report(kind, payload, &mut output);
                 }
             }
-            ProbeEvent::TimedOut { token, name, .. } => {
+            ProbeEvent::TimedOut { token, name, .. }
+            | ProbeEvent::Cancelled { token, name, .. } => {
                 if let Some(kind) = kind_from_name(name)
                     && self.token(kind) == Some(*token)
                 {
@@ -497,9 +499,7 @@ impl GeometryProbe {
                 }
                 self.clear_token(*token);
             }
-            ProbeEvent::Cancelled { token, .. }
-            | ProbeEvent::Closed { token, .. }
-            | ProbeEvent::Rejected { token, .. } => {
+            ProbeEvent::Closed { token, .. } | ProbeEvent::Rejected { token, .. } => {
                 self.clear_token(*token);
             }
             ProbeEvent::StaleGeneration { .. } | ProbeEvent::Duplicate { .. } => {}
