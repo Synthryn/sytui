@@ -37,7 +37,7 @@ The probe detects a change; `fidelity.ts` says, for the twenty most used classes
 change is exact or approximate. Other rows marked `works` are not graded for fidelity.
 
 - Cell route: 147 works, 8 approximate, 1 partial, 30 no effect, 21 rejected, 2 n/a.
-- Kitty route: 162 works, 4 approximate, 2 partial, 14 no effect, 25 rejected, 2 n/a.
+- Kitty route: 164 works, 2 approximate, 2 partial, 14 no effect, 25 rejected, 2 n/a.
 
 ## Spacing
 
@@ -176,8 +176,8 @@ half a column: `px-1` and `px-2` add one column, `px-4` two. Setting `@theme { -
 
 | Utility | Cell route | Kitty route | Cause | Note |
 | --- | --- | --- | --- | --- |
-| `border` | approximate | approximate | DESIGN `SYTUI_LIMIT_CELL_QUANTIZATION` | A square border is a one-cell line glyph on both routes, not a pixel width. |
-| `border-2` | approximate | approximate | DESIGN `SYTUI_LIMIT_CELL_QUANTIZATION` | A square border is a one-cell line glyph on both routes, not a pixel width. |
+| `border` | approximate | works | Cell: DESIGN `SYTUI_LIMIT_CELL_QUANTIZATION` | Cell: The cell route draws a square border as a one-cell line glyph. |
+| `border-2` | approximate | works | Cell: DESIGN `SYTUI_LIMIT_CELL_QUANTIZATION` | Cell: The cell route draws a square border as a one-cell line glyph. |
 | `border-t` | works | works |  |  |
 | `rounded` | approximate | works | Cell: DESIGN `SYTUI_LIMIT_CELL_QUANTIZATION` | Cell: The cell route draws a rounded corner glyph on a bordered box only. |
 | `rounded-xl` | works | works |  |  |
