@@ -56,6 +56,10 @@ pub struct NativeTerminalObservation {
     pub graphics_loss_reason: Option<String>,
     /// Renderer selected for the current proof: `kitty` or `cell`.
     pub render_backend: String,
+    /// Renderer the whole screen was last painted with; absent while it was not, or is mixed.
+    pub painted_backend: Option<String>,
+    /// The `graphics_reupload_generation` of that paint.
+    pub painted_reupload_generation: Option<String>,
 }
 
 /// One route-scoped capability observation carried across the native boundary.

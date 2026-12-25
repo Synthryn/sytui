@@ -250,6 +250,7 @@ impl NativeTerminal {
             split_footer_repaint: false,
             split_footer_background: Vec::new(),
             graphics_reupload_generation: 0,
+            painted_route: None,
             graphics_loss: super::loss::GraphicsLoss::default(),
             pending_frame: std::cell::Cell::new(PendingFrame::Unclaimed),
             pending_hid_fallbacks: std::cell::Cell::new(false),
@@ -361,11 +362,11 @@ impl NativeTerminal {
             resize_generation: self.resize_generation.to_string(),
             graphics_reupload_generation: self.graphics_reupload_generation.to_string(),
             graphics_loss_reason: self.graphics_loss_field(),
-            render_backend: String::from(if self.renders_kitty_graphics() {
-                "kitty"
-            } else {
-                "cell"
-            }),
+            render_backend: String::from(self.graphics_route().backend()),
+            painted_backend: self.painted_route.map(|route| String::from(route.backend())),
+            painted_reupload_generation: self
+                .painted_route
+                .map(|route| route.reuploads.to_string()),
         }
     }
 

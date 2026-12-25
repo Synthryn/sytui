@@ -93,6 +93,7 @@ export function createNativeOrchestratorSchedulers(
         admission.handleCommitFailure(transaction, recoveryRequired, error),
       onTerminalFailure: factory.scheduleFatalDisposal,
       onOutputPending: options.onOutputPending,
+      onNativeWake: options.onNativeWake,
       beforeSessionDispose: factory.beforeSessionDispose,
       onError: (error) => factory.recordError(error),
       onDrainError: (error) => factory.recordError(error),

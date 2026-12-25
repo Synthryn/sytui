@@ -1,8 +1,8 @@
 use super::{
     Arc, AtomicBool, BindingError, CommittedFrameError, Condvar, DEFAULT_OUTPUT_BYTES,
     KittyFrameEnvelope, Mutex, NativeWorkerCompletionReceipt, SessionState, WakeNotifier,
-    WorkerOutcome, WorkerRuntime, publish_output_failure, publish_worker_outcome,
-    refresh_native_graphics_evidence,
+    WorkerOutcome, WorkerRuntime, publish_output_failure, publish_terminal_observation,
+    publish_worker_outcome, refresh_native_graphics_evidence,
 };
 
 pub(super) fn frame_warnings(
@@ -83,6 +83,7 @@ pub(crate) fn write_commit_output(
     cancel: &Arc<AtomicBool>,
     context: CommitOutputContext,
 ) -> Result<Vec<u8>, BindingError> {
+    let route = runtime.terminal.graphics_route();
     let (write_result, expected_bytes) = submit_frame(runtime, frame, cancel, context);
     refresh_native_graphics_evidence(state, runtime);
     let receipt = match write_result {
@@ -144,6 +145,9 @@ pub(crate) fn write_commit_output(
             }
             if expected_bytes.is_some() {
                 runtime.terminal.commit_cell_bytes(frame.ansi().bytes());
+            }
+            if runtime.terminal.note_painted_frame(route, context.full_frame) {
+                publish_terminal_observation(state, runtime);
             }
             Ok(output)
         }

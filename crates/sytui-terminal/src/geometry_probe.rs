@@ -199,6 +199,8 @@ struct GeometryProbeState {
     pending: VecDeque<GeometryProbeKind>,
     cell_token: Option<ProbeToken>,
     window_token: Option<ProbeToken>,
+    /// Queries that ran out of time in this generation; their replies still count.
+    overdue: Vec<(GeometryProbeKind, ProbeToken)>,
     deadline_ms: u64,
     events: VecDeque<GeometryProbeEvent>,
 }
@@ -262,6 +264,7 @@ impl GeometryProbe {
                 pending,
                 cell_token: None,
                 window_token: None,
+                overdue: Vec::new(),
                 deadline_ms: deadline_ms.max(1),
                 events: VecDeque::new(),
             },
@@ -394,6 +397,7 @@ impl GeometryProbe {
         self.state.pending = GeometryProbeKind::ALL.into_iter().collect();
         self.state.cell_token = None;
         self.state.window_token = None;
+        self.state.overdue.clear();
         self.state.events.clear();
     }
 
@@ -449,7 +453,11 @@ impl GeometryProbe {
 
     fn apply_event(&mut self, event: &ProbeEvent) {
         let token = event_token(event);
-        if self.state.cell_token != Some(token) && self.state.window_token != Some(token) {
+        let overdue = self.state.overdue.iter().any(|(_, known)| *known == token);
+        if self.state.cell_token != Some(token)
+            && self.state.window_token != Some(token)
+            && !overdue
+        {
             return;
         }
         let mut output = vec![GeometryProbeEvent::Probe(event.clone())];
@@ -472,35 +480,55 @@ impl GeometryProbe {
                     return;
                 }
                 self.set_token(kind, None);
-                match Self::parse_report(kind, payload) {
-                    Ok(GeometryReport::CellDimensions(value)) => {
-                        self.state.capabilities.observe_cell_dimensions_from_probe(value);
-                        let snapshot = self.reconcile();
-                        output.push(GeometryProbeEvent::Snapshot(snapshot));
-                    }
-                    Ok(GeometryReport::WindowPixels(value)) => {
-                        self.state.capabilities.observe_window_pixels_from_probe(value);
-                        let snapshot = self.reconcile();
-                        output.push(GeometryProbeEvent::Snapshot(snapshot));
-                    }
-                    Err(error) => {
-                        self.state.capabilities.invalidate_geometry();
-                        output.push(GeometryProbeEvent::Malformed { kind, error });
-                        output.push(GeometryProbeEvent::Snapshot(self.snapshot()));
-                    }
+                self.observe_report(kind, payload, &mut output);
+            }
+            ProbeEvent::Late { token, payload, .. } => {
+                if let Some(index) = self.state.overdue.iter().position(|(_, known)| known == token)
+                {
+                    let (kind, _) = self.state.overdue.swap_remove(index);
+                    self.observe_report(kind, payload, &mut output);
                 }
             }
-            ProbeEvent::TimedOut { token, .. }
-            | ProbeEvent::Cancelled { token, .. }
+            ProbeEvent::TimedOut { token, name, .. } => {
+                if let Some(kind) = kind_from_name(name)
+                    && self.token(kind) == Some(*token)
+                {
+                    self.state.overdue.push((kind, *token));
+                }
+                self.clear_token(*token);
+            }
+            ProbeEvent::Cancelled { token, .. }
             | ProbeEvent::Closed { token, .. }
             | ProbeEvent::Rejected { token, .. } => {
                 self.clear_token(*token);
             }
-            ProbeEvent::StaleGeneration { .. }
-            | ProbeEvent::Duplicate { .. }
-            | ProbeEvent::Late { .. } => {}
+            ProbeEvent::StaleGeneration { .. } | ProbeEvent::Duplicate { .. } => {}
         }
         self.push_events(output);
+    }
+
+    fn observe_report(
+        &mut self,
+        kind: GeometryProbeKind,
+        payload: &str,
+        output: &mut Vec<GeometryProbeEvent>,
+    ) {
+        let snapshot = match Self::parse_report(kind, payload) {
+            Ok(GeometryReport::CellDimensions(value)) => {
+                self.state.capabilities.observe_cell_dimensions_from_probe(value);
+                self.reconcile()
+            }
+            Ok(GeometryReport::WindowPixels(value)) => {
+                self.state.capabilities.observe_window_pixels_from_probe(value);
+                self.reconcile()
+            }
+            Err(error) => {
+                self.state.capabilities.invalidate_geometry();
+                output.push(GeometryProbeEvent::Malformed { kind, error });
+                self.snapshot()
+            }
+        };
+        output.push(GeometryProbeEvent::Snapshot(snapshot));
     }
 
     fn reconcile(&mut self) -> GeometrySnapshot {

@@ -8,7 +8,9 @@ use sytui_terminal::{
 };
 
 use super::NativeGraphicsRoute;
-use super::{NativeTerminal, NativeTerminalBackend, PENDING_FRAME_WINDOW_MS, PendingFrame};
+use super::{
+    GraphicsRoute, NativeTerminal, NativeTerminalBackend, PENDING_FRAME_WINDOW_MS, PendingFrame,
+};
 use crate::{BindingError, BindingResult, NativeVectorGraphicsEvidence};
 use std::time::Duration;
 
@@ -119,8 +121,18 @@ impl NativeTerminal {
         !self.terminal_text && self.renders_kitty_graphics()
     }
 
-    pub(crate) fn graphics_reupload_generation(&self) -> u64 {
-        self.graphics_reupload_generation
+    pub(crate) fn graphics_route(&self) -> GraphicsRoute {
+        GraphicsRoute {
+            renders_kitty: self.renders_kitty_graphics(),
+            reuploads: self.graphics_reupload_generation,
+        }
+    }
+
+    /// Records a written frame that was drawn for `route`. A partial frame on another route leaves
+    /// a mixed screen, which no route has painted. Returns whether the observation changed.
+    pub(crate) fn note_painted_frame(&mut self, route: GraphicsRoute, full_frame: bool) -> bool {
+        let painted = (full_frame || self.painted_route == Some(route)).then_some(route);
+        std::mem::replace(&mut self.painted_route, painted) != painted
     }
 
     /// Whether a frame with cell fallbacks painted now should leave them blank: the first frames

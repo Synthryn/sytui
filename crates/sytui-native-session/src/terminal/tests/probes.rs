@@ -76,9 +76,9 @@ fn the_first_frames_hide_fallbacks_only_for_the_pending_window() {
     assert!(terminal.graphics_pending_window());
     terminal.set_runtime_kitty_time_for_test(now + 100);
     assert!(!terminal.graphics_pending_window(), "a silent terminal shows its fallbacks");
-    let before = terminal.graphics_reupload_generation();
+    let before = terminal.graphics_route().reuploads;
     assert!(terminal.settle_pending_frame(), "the host repaints once");
-    assert_eq!(terminal.graphics_reupload_generation(), before + 1);
+    assert_eq!(terminal.graphics_route().reuploads, before + 1);
     assert!(!terminal.settle_pending_frame());
     assert!(!terminal.graphics_pending_window(), "a later re-probe never hides again");
 }

@@ -252,6 +252,19 @@ pub(super) use io::{OutputDelayHook, RestorationHook};
 pub use restoration::NativeMouseModeRestoreStatus;
 pub(super) use restoration::NativeTerminalRestorationOwner;
 
+/// How frames are drawn, and how often the terminal lost its images: a host repaints on a change.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct GraphicsRoute {
+    pub(crate) renders_kitty: bool,
+    pub(crate) reuploads: u64,
+}
+
+impl GraphicsRoute {
+    fn backend(self) -> &'static str {
+        if self.renders_kitty { "kitty" } else { "cell" }
+    }
+}
+
 /// The startup window in which a cell frame leaves its fallbacks blank.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum PendingFrame {
@@ -348,6 +361,8 @@ pub(super) struct NativeTerminal {
     /// Background SGR of the last complete footer frame's first cell; empty for the default.
     split_footer_background: Vec<u8>,
     graphics_reupload_generation: u64,
+    /// The route the whole screen was last painted for; the host repaints when it is another one.
+    painted_route: Option<GraphicsRoute>,
     graphics_loss: loss::GraphicsLoss,
     /// The window in which the first frame may leave its cell fallbacks blank.
     pending_frame: std::cell::Cell<PendingFrame>,

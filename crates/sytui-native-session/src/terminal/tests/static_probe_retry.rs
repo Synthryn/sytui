@@ -3,7 +3,7 @@ use sytui_terminal::{
     TerminalInputEvent,
 };
 
-use super::super::NativeTerminal;
+use super::super::{GraphicsRoute, NativeTerminal};
 
 fn reply(
     terminal: &NativeTerminal,
@@ -170,4 +170,53 @@ fn a_proof_answered_in_the_terminal_s_order_passes() {
     }
     let proof = terminal.kitty_static_probe.as_ref().expect("static proof");
     assert!(proof.is_complete(), "every stage passed");
+}
+
+#[test]
+fn a_size_answer_after_its_deadline_turns_on_proven_graphics() {
+    // Graphics are trusted only on a bound session, so the start-up questions are asked on one.
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    terminal.disable_graphics_probes();
+    terminal.unanswered_da1_probes.clear();
+    terminal.identity_asked = false;
+    let generation = sytui_terminal::ProbeGeneration::new(1, "r".to_owned()).expect("generation");
+    terminal.bind_host_route_witness(None, &generation).expect("bind");
+    terminal.start_real_graphics_probes().expect("start-up probes");
+    terminal.unanswered_da1_probes.pop_front();
+    observe(&mut terminal, InputReplyKind::Csi, "c", "62;22");
+    observe(&mut terminal, InputReplyKind::Csi, "y", "2026;2");
+    // The start-up batch holds graphics guards of its own; the proof is asked after the sizes.
+    terminal.take_output(1 << 20).expect("start-up queries");
+    let mut pending = Vec::new();
+    while kitty_reply_command(&pending).is_none() {
+        expire(&mut terminal);
+        pending = terminal.take_output(1 << 20).expect("next query");
+    }
+    while let Some(command) = kitty_reply_command(&pending) {
+        let deleted = String::from_utf8_lossy(&pending).contains("a=d");
+        let payload = if deleted { "ENOENT:image not found" } else { "OK" };
+        observe(&mut terminal, InputReplyKind::Apc, &command, payload);
+        pending = terminal.take_output(1 << 20).expect("next query");
+    }
+    assert!(terminal.kitty_static_probe.as_ref().expect("proof").is_complete());
+    assert!(!terminal.renders_kitty_graphics(), "the cell size is unknown");
+    observe(&mut terminal, InputReplyKind::Csi, "t", "4;384;640");
+    observe(&mut terminal, InputReplyKind::Csi, "t", "6;16;8");
+    assert!(terminal.renders_kitty_graphics());
+}
+
+#[test]
+fn a_partial_frame_on_another_route_leaves_the_screen_unpainted_for_every_route() {
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    let cells = GraphicsRoute { renders_kitty: false, reuploads: 0 };
+    let pixels = GraphicsRoute { renders_kitty: true, reuploads: 0 };
+    let mut painted = |route, full_frame| {
+        terminal.note_painted_frame(route, full_frame);
+        terminal.observation().painted_backend
+    };
+    assert_eq!(painted(cells, false), None);
+    assert_eq!(painted(cells, true).as_deref(), Some("cell"));
+    assert_eq!(painted(cells, false).as_deref(), Some("cell"));
+    assert_eq!(painted(pixels, false), None);
+    assert_eq!(painted(pixels, true).as_deref(), Some("kitty"));
 }

@@ -73,6 +73,10 @@ export interface NativeTerminalObservation {
   readonly graphicsReuploadGeneration: string;
   /** Renderer the native session selected from its current terminal proof. */
   readonly renderBackend: NativeRenderBackend;
+  /** Renderer the whole screen was last painted with; `null` while it was not, or is mixed. */
+  readonly paintedBackend?: NativeRenderBackend | null;
+  /** The `graphicsReuploadGeneration` of that paint. */
+  readonly paintedReuploadGeneration?: string | null;
   /** Why pixels stopped being drawn; `null` while they are, and before they ever were. */
   readonly graphicsLossReason: string | null;
   /** The terminal's answer to the version query, as `kitty(0.51.1)`. */
