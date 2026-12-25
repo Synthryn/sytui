@@ -36,6 +36,21 @@ impl NativeTerminal {
         matches!(self.graphics_route, crate::terminal::NativeGraphicsRoute::Direct)
     }
 
+    /// Whether the first commit still waits for the startup probes, at most
+    /// [`FIRST_FRAME_HOLD_MS`](super::super::FIRST_FRAME_HOLD_MS) from the first time it asked.
+    pub(crate) fn holds_first_frame(&self) -> bool {
+        if self.painted_route.is_some()
+            || !self.graphics_hold_allowed()
+            || !self.startup_probe_in_flight()
+        {
+            return false;
+        }
+        let now = self.runtime_kitty_clock.now_ms();
+        let since = self.first_frame_held_ms.get().unwrap_or(now);
+        self.first_frame_held_ms.set(Some(since));
+        now.saturating_sub(since) < super::super::FIRST_FRAME_HOLD_MS
+    }
+
     /// Whether the static proof's image sits on the terminal between its transmission and its
     /// cleanup; a screen clear in that window frees it before the proof's later stages use it.
     pub(crate) fn static_probe_image_resident(&self) -> bool {

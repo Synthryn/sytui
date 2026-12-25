@@ -251,6 +251,7 @@ impl NativeTerminal {
             split_footer_background: Vec::new(),
             graphics_reupload_generation: 0,
             painted_route: None,
+            first_frame_held_ms: std::cell::Cell::new(None),
             graphics_loss: super::loss::GraphicsLoss::default(),
             pending_frame: std::cell::Cell::new(PendingFrame::Unclaimed),
             pending_hid_fallbacks: std::cell::Cell::new(false),
