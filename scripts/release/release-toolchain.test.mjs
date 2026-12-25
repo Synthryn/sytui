@@ -233,7 +233,8 @@ void test("requires an authenticated GNU producer and ignores shadow compiler to
     },
     null,
     { HOME: "/tmp/home", PATH: "/attacker" },
-    ROOT,
+    // Outside the checkout, whose parent directories may hold a developer's Cargo configuration.
+    "/tmp/repository",
     null,
     gnuProducer,
   );
