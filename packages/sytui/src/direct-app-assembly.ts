@@ -49,7 +49,11 @@ import {
   ThemeScopeHostContext,
 } from "./theme-provider/index.ts";
 import { appThemeVariables } from "./theme-provider/app-theme.ts";
-import { readWebStylesheet, type WebStylesheet } from "./theme-provider/web-stylesheet.ts";
+import {
+  dropBrokenTokens,
+  readWebStylesheet,
+  type WebStylesheet,
+} from "./theme-provider/web-stylesheet.ts";
 import {
   FrameProfiler,
   profileEvents,
@@ -367,11 +371,12 @@ function createDeferredRenderer({
 
 function componentSchemeOn(
   root: DirectRoot,
-  { density, tailwind, theme }: DirectAppAssemblyOptions,
+  { density, theme }: DirectAppAssemblyOptions,
   sheet: WebStylesheet | null,
+  themeCss: string,
 ): ReturnType<typeof createComponentScheme> {
   return createComponentScheme(
-    tailwind?.theme ?? "",
+    themeCss,
     {
       set: (scopeId, parentScopeId, variables) =>
         root.setThemeScope(scopeId, parentScopeId, variables),
@@ -392,8 +397,17 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
   const nodeAllocator = createNodeAllocator();
   const { tailwind } = options;
   const sheet = tailwind?.theme === undefined ? null : readWebStylesheet(tailwind.theme);
+  // A web stylesheet drops its own broken mappings; a plain `@theme` source is checked here.
+  const themeSource =
+    sheet === null && tailwind?.theme !== undefined
+      ? dropBrokenTokens(tailwind.theme)
+      : tailwind?.theme;
   const compilers = createCompilerSlot(
-    sheet === null ? tailwind : { ...tailwind, theme: sheet.css },
+    sheet === null
+      ? themeSource === tailwind?.theme
+        ? tailwind
+        : { ...tailwind, theme: themeSource }
+      : { ...tailwind, theme: sheet.css },
   );
 
   const onHandlerError =
@@ -433,7 +447,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     },
   });
   env.attach(root);
-  const componentScheme = componentSchemeOn(root, options, sheet);
+  const componentScheme = componentSchemeOn(root, options, sheet, themeSource ?? "");
   const themeHost = createThemeScopeHost(componentScheme);
   const requestFrame = (): void => queueMicrotask(signals.notify);
   hostLink.onFocusRequest(requestFrame);

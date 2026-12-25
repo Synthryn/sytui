@@ -62,6 +62,8 @@ All notable changes to SyTUI are documented here. The format follows
 - `assessStyleContrast` also reads `#rgb`, `rgb()` and `oklch()` colours and mixes a translucent
   text colour over the background; when it cannot compute a ratio, `readable` is now `null` instead
   of `true`. New `assessThemeContrast(theme)` checks the colour pairs of a theme.
+- A missing or self-referencing `var()` in a `@theme` passed as `tailwind.theme` now leaves that
+  colour at its default.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
