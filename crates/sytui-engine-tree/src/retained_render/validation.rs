@@ -121,6 +121,25 @@ pub(super) fn inherited_background(
     PaintColor::default()
 }
 
+/// CSS `border-color` is `currentcolor` until set: the (inherited) text color, painted once a
+/// border style is authored. A bare width keeps its inset but declares no line. With no text
+/// color anywhere the line takes the terminal's own foreground, as the text does.
+fn border_color(
+    node: &crate::node::RetainedNode,
+    foreground: PaintColor,
+    undeclared_foreground: PaintColor,
+) -> Result<PaintColor, FramePipelineError> {
+    if node.styles.contains_key("border") {
+        return style_color(node, "border");
+    }
+    if !node.styles.contains_key("border-style") {
+        return Ok(PaintColor::default());
+    }
+    let undeclared = foreground.palette == Some(crate::PaletteColor::Default)
+        || (node.resolved_foreground.is_none() && !node.styles.contains_key("foreground"));
+    Ok(if undeclared { undeclared_foreground } else { foreground })
+}
+
 pub(super) fn computed_style(
     node: &crate::node::RetainedNode,
     placement: &crate::LayoutPlacement,
@@ -181,25 +200,8 @@ pub(super) fn computed_style(
             left: bare(padding.left),
         },
     )?;
-    // CSS `border-color` is `currentcolor` until set: the (inherited) text color, painted once a
-    // border style is authored. A bare width keeps its inset but declares no line. With no text
-    // color anywhere the line takes the terminal's own foreground, as the text does.
-    let border_color = filter_paint_color(
-        if node.styles.contains_key("border") {
-            style_color(node, "border")?
-        } else if node.styles.contains_key("border-style") {
-            if foreground.palette == Some(crate::PaletteColor::Default)
-                || (node.resolved_foreground.is_none() && !node.styles.contains_key("foreground"))
-            {
-                undeclared_foreground
-            } else {
-                foreground
-            }
-        } else {
-            PaintColor::default()
-        },
-        &chain,
-    );
+    let border_color =
+        filter_paint_color(border_color(node, foreground, undeclared_foreground)?, &chain);
     let foreground = filter_paint_color(foreground, &chain);
     let border = StyleBorder::try_new(border_widths, border_color).map_err(style_error)?;
     let gradient = style_gradient(node, rich_budget, &chain)?;

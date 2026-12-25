@@ -1,5 +1,5 @@
 use super::{canvas_producer::scale_path, model::PlacementPaint, rich_nodes::RichPaintNodes};
-use crate::{FramePipelineError, PaintColor, PaintRect, Path, StackingMetadata};
+use crate::{FramePipelineError, PaintRect, Path, StackingMetadata};
 use sytui_protocol::PropertyValue;
 
 /// Side of the square grid icon artwork is drawn on.
