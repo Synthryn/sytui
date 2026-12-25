@@ -22,6 +22,7 @@ export function sidebar(componentGroups) {
         page("Getting started", "getting-started.md"),
         page("Product guide", "guides/product-guide.md"),
         page("Size, width and words", "guides/sizing.md"),
+        page("Slow links", "guides/slow-links.md"),
       ],
     },
     {
