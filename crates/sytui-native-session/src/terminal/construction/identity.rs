@@ -11,6 +11,13 @@ use super::{
 const TMUX_COLORS_WAIT_MS: u64 = 2_000;
 
 impl NativeTerminal {
+    /// Whether the terminal answers each question it is asked, so that a probe needs no DA1
+    /// request behind it to learn that no answer comes. Kitty does; every probe keeps its own
+    /// deadline for an answer that gets lost.
+    pub(super) fn answers_every_question(&self) -> bool {
+        self.identity.version().is_some_and(|version| version.starts_with("kitty("))
+    }
+
     /// Ask who the terminal is before any graphics question: answers come back in order, so
     /// they are in before a proof has to choose.
     pub(super) fn ask_terminal_identity(&mut self) -> BindingResult<()> {
