@@ -97,14 +97,14 @@ impl NativeTerminal {
         self.write_split_footer_exit(cancel)?;
         self.drop_open_probes_for_suspend();
         self.await_status_answers_before_release();
-        self.status_queries.forget_untracked();
         let result = match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => session.suspend(),
             NativeTerminalBackend::Injected { session, .. } => session.suspend(),
         };
-        result.map(|_| ()).map_err(|error| {
+        result.map_err(|error| {
             BindingError::invalid_state(format!("native terminal suspend failed: {error}"))
-        })
+        })?;
+        self.forget_discarded_answers()
     }
 
     /// Take back the modes [`Self::suspend`] released.

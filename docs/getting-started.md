@@ -44,8 +44,8 @@ to another program) and draws images with Kitty Unicode placeholders wrapped in 
 outer terminal does not support Kitty graphics, leave it off. Mosh and Zellij always use cells.
 
 At start SyTUI asks tmux whether the images can arrive. It uses cells when `allow-passthrough` is
-off, when an attached client lacks the `RGB` feature, or when a control-mode client (`tmux -CC`) is
-attached. With `SYTUI_DEV=1`, the app prints the reason when it exits.
+off, when an attached client has no true colour (neither the `RGB` feature nor `Tc`), or when a
+control-mode client (`tmux -CC`) is attached. With `SYTUI_DEV=1`, the app prints the reason when it exits.
 
 ## Install
 

@@ -48,6 +48,9 @@ impl MotionHold {
 pub(super) struct StatusQueries {
     open: VecDeque<StatusQuery>,
     quickest_answer_ms: Option<u64>,
+    /// Queries given up on whose answers may still come. Until as many answers were left over,
+    /// each answer may belong to an earlier query than the one it settles, so none is timed.
+    given_up: usize,
     /// No answer ever came within the give-up time: cell frames stop asking for good.
     silent: bool,
 }
@@ -71,14 +74,20 @@ impl StatusQueries {
         current: &ProbeGeneration,
         now_ms: u64,
     ) -> Option<StatusQueryOwner> {
-        let oldest = self.open.front()?;
-        if answer != current && oldest.generation == *current {
+        let settles = self
+            .open
+            .front()
+            .is_some_and(|oldest| answer == current || oldest.generation != *current);
+        if !settles {
+            self.given_up = self.given_up.saturating_sub(1);
             return None;
         }
         let query = self.open.pop_front()?;
-        let took = now_ms.saturating_sub(query.submitted_at);
-        self.quickest_answer_ms =
-            Some(self.quickest_answer_ms.map_or(took, |quickest| quickest.min(took)));
+        if self.given_up == 0 {
+            let took = now_ms.saturating_sub(query.submitted_at);
+            self.quickest_answer_ms =
+                Some(self.quickest_answer_ms.map_or(took, |quickest| quickest.min(took)));
+        }
         Some(query.owner)
     }
 
@@ -92,13 +101,15 @@ impl StatusQueries {
     }
 
     /// The terminal is taken not to answer what it was sent.
-    pub(super) fn forget_all(&mut self) {
+    pub(super) fn give_up(&mut self) {
+        self.given_up = self.given_up.saturating_add(self.open.len());
         self.open.clear();
     }
 
-    /// Suspending discards unread input, and with it the answers.
-    pub(super) fn forget_untracked(&mut self) {
-        self.open.retain(|query| query.owner == StatusQueryOwner::Graphics);
+    /// Suspending discards unread input, and with it every answer.
+    pub(super) fn answers_discarded(&mut self) {
+        self.given_up = 0;
+        self.open.clear();
     }
 
     fn expire(&mut self, now_ms: u64) {
@@ -107,7 +118,9 @@ impl StatusQueries {
             query.owner == StatusQueryOwner::Graphics
                 || now_ms.saturating_sub(query.submitted_at) < RUNTIME_KITTY_GIVE_UP_MS
         });
-        if self.open.len() < before && self.quickest_answer_ms.is_none() {
+        let expired = before.saturating_sub(self.open.len());
+        self.given_up = self.given_up.saturating_add(expired);
+        if expired > 0 && self.quickest_answer_ms.is_none() {
             self.silent = true;
         }
     }

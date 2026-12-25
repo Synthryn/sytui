@@ -221,7 +221,7 @@ impl NativeTerminal {
         ));
         self.invalidate_graphics_after_runtime_failure(&frames)?;
         self.clear_runtime_kitty_frames();
-        self.status_queries.forget_all();
+        self.status_queries.give_up();
         self.give_up_graphics_for_now(error.message());
         Ok(Some(error))
     }
@@ -358,15 +358,7 @@ impl NativeTerminal {
         // again with the next frame, once. A repeat rejection degrades to cells.
         if payload.starts_with("ENOENT") && !self.kitty_enoent_retried {
             self.kitty_enoent_retried = true;
-            self.graphics_reupload_generation += 1;
-            let frames =
-                self.runtime_kitty_frames.iter().skip(frame_index).cloned().collect::<Vec<_>>();
-            let (trusted, committed) =
-                (self.trusted_graphics.clone(), self.positioned_output_committed.clone());
-            self.invalidate_graphics_after_runtime_failure(&frames)?;
-            self.trusted_graphics = trusted;
-            self.positioned_output_committed = committed;
-            self.clear_runtime_kitty_frames();
+            self.send_images_again(frame_index)?;
             tracing::info!(
                 event = "sytui.terminal.graphics-reupload",
                 refused = expectation.command,
@@ -386,6 +378,36 @@ impl NativeTerminal {
         self.clear_runtime_kitty_frames();
         self.note_graphics_lost(error.message());
         Ok(Some(error))
+    }
+
+    /// Forgets the images of this frame and of every later one, so that the next frame uploads
+    /// them again on the same route.
+    fn send_images_again(&mut self, frame_index: usize) -> BindingResult<()> {
+        self.graphics_reupload_generation += 1;
+        let frames =
+            self.runtime_kitty_frames.iter().skip(frame_index).cloned().collect::<Vec<_>>();
+        let (trusted, committed) =
+            (self.trusted_graphics.clone(), self.positioned_output_committed.clone());
+        self.invalidate_graphics_after_runtime_failure(&frames)?;
+        self.trusted_graphics = trusted;
+        self.positioned_output_committed = committed;
+        self.clear_runtime_kitty_frames();
+        Ok(())
+    }
+
+    /// Suspending discarded every answer on the way, a refusal among them: none is awaited
+    /// after it, and images the terminal had yet to confirm are sent again.
+    pub(super) fn forget_discarded_answers(&mut self) -> BindingResult<()> {
+        self.forget_settled_kitty_replies();
+        let sent_again =
+            if self.runtime_kitty_frames.iter().any(RuntimeKittyFrame::requires_success) {
+                self.send_images_again(0)
+            } else {
+                Ok(())
+            };
+        self.clear_runtime_kitty_frames();
+        self.status_queries.answers_discarded();
+        sent_again
     }
 
     /// `CSI 0 n` answers the oldest status query, whichever kind of frame it followed.
@@ -509,6 +531,15 @@ impl NativeTerminal {
         Ok(())
     }
 
+    /// The bytes of a frame that cannot be tracked are out, so the answer to its query still comes.
+    fn note_untracked_query(&mut self, envelope: &KittyFrameEnvelope) {
+        let query = sytui_terminal::KITTY_SIGN_OF_LIFE_QUERY;
+        if envelope.as_bytes().windows(query.len()).any(|window| window == query) {
+            let (generation, now) = (self.probe_generation(), self.runtime_now_ms());
+            self.status_queries.sent(StatusQueryOwner::Superseded, generation, now);
+        }
+    }
+
     pub(crate) fn retain_runtime_kitty_frame(
         &mut self,
         envelope: &KittyFrameEnvelope,
@@ -519,7 +550,8 @@ impl NativeTerminal {
         if self.behind_tmux {
             return Ok(());
         }
-        let expectations = runtime_kitty_reply_expectations(envelope.as_bytes())?;
+        let expectations = runtime_kitty_reply_expectations(envelope.as_bytes())
+            .inspect_err(|_| self.note_untracked_query(envelope))?;
         if expectations.is_empty() {
             return Ok(());
         }
@@ -542,6 +574,7 @@ impl NativeTerminal {
         }
         self.runtime_kitty_frames.retain(|frame| !frame.expectations.is_empty());
         if total > MAX_RUNTIME_KITTY_REPLIES {
+            self.note_untracked_query(envelope);
             self.invalidate_graphics_after_runtime_failure(&[RuntimeKittyFrame {
                 generation: self.probe_generation(),
                 submitted_at: self.runtime_kitty_clock.now_ms(),

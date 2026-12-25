@@ -1,5 +1,7 @@
-use super::support::{kitty_reply, sign_of_life};
-use crate::terminal::{NativeTerminal, RUNTIME_KITTY_GIVE_UP_MS};
+use std::sync::atomic::AtomicBool;
+
+use super::support::{committed_graphics_fixture, kitty_reply, sign_of_life};
+use crate::terminal::{MAX_RUNTIME_KITTY_REPLIES, NativeTerminal, RUNTIME_KITTY_GIVE_UP_MS};
 
 const UPLOAD_AND_PLACE: &str = "\x1b_Ga=t,i=1;payload\x1b\\\x1b_Ga=p,q=1,i=1,p=1\x1b\\\x1b[5n";
 
@@ -123,4 +125,81 @@ fn an_answer_from_before_a_resize_does_not_settle_a_later_query() {
     assert!(held(&terminal, 2_000), "the query after the resize is still open");
     terminal.observe_probe_record(&early).expect("a stray old answer");
     assert!(held(&terminal, 2_000));
+}
+
+#[test]
+fn suspending_with_an_answer_on_the_way_sends_the_images_again_and_holds_nothing() {
+    let mut terminal = answered_once();
+    let cancel = AtomicBool::new(false);
+    let plan = committed_graphics_fixture(0);
+    at(&terminal, 1_000);
+    terminal.write_committed_graphics_frame(b"", Some(&plan), 8, &cancel).expect("first frame");
+    terminal.suspend(&cancel).expect("suspend");
+    terminal.resume().expect("resume");
+    let _ = terminal.take_output(usize::MAX).expect("output so far");
+    assert!(!held(&terminal, 2_000));
+    assert!(terminal.trusted_graphics.is_some(), "the route stays");
+
+    at(&terminal, 5_000);
+    terminal.write_committed_graphics_frame(b"", Some(&plan), 8, &cancel).expect("next frame");
+    let output = terminal.take_output(usize::MAX).expect("output after resume");
+    assert!(output.windows(4).any(|window| window == b"a=t,"), "the upload was unconfirmed");
+    answer(&mut terminal);
+    assert!(!held(&terminal, 6_000), "one answer settles the one open query");
+}
+
+#[test]
+fn answers_after_the_give_up_time_do_not_shorten_the_expected_answer_time() {
+    let mut terminal = slow_terminal();
+    terminal.note_cell_status_query();
+    at(&terminal, 400);
+    answer(&mut terminal);
+
+    at(&terminal, 1_000);
+    terminal.note_cell_status_query();
+    let late = 1_000 + RUNTIME_KITTY_GIVE_UP_MS;
+    at(&terminal, late);
+    assert!(terminal.asks_after_cell_frames());
+    terminal.note_cell_status_query();
+    at(&terminal, late + 5);
+    answer(&mut terminal);
+    at(&terminal, late + 400);
+    answer(&mut terminal);
+
+    at(&terminal, late + 1_000);
+    terminal.note_cell_status_query();
+    assert!(!held(&terminal, late + 1_600), "400 ms is a normal answer time here");
+    assert!(held(&terminal, late + 1_601));
+}
+
+fn uploads_and_query(count: usize) -> sytui_terminal::KittyFrameEnvelope {
+    let uploads = (1..=count).map(|image| format!("\x1b_Ga=t,i={image};payload\x1b\\"));
+    let commands = uploads.chain(["\x1b[5n".to_owned()]).collect::<String>();
+    sytui_terminal::KittyFrameEnvelope::new(commands.into_bytes())
+}
+
+#[test]
+fn a_frame_over_the_reply_budget_still_owns_the_answer_to_its_query() {
+    // Too many for one frame, then too many together with the frame before.
+    for frames in [&[MAX_RUNTIME_KITTY_REPLIES + 1][..], &[MAX_RUNTIME_KITTY_REPLIES - 9, 20]] {
+        let mut terminal = answered_once();
+        at(&terminal, 1_000);
+        let mut tracked = Ok(());
+        for count in frames {
+            tracked.expect("only the last frame is over the budget");
+            tracked = terminal.retain_runtime_kitty_frame(
+                &uploads_and_query(*count),
+                sytui_terminal::KittyFrameBridge::new(),
+                sytui_terminal::KittyFrameBridge::new(),
+            );
+        }
+        tracked.expect_err("over the budget");
+        terminal.note_cell_status_query();
+        for _ in frames {
+            answer(&mut terminal);
+        }
+        assert!(held(&terminal, 2_000), "the cell frame still waits for its own answer");
+        answer(&mut terminal);
+        assert!(!held(&terminal, 2_000));
+    }
 }
