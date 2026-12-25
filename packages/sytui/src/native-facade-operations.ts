@@ -483,16 +483,16 @@ export class NativeFacadeOperations<State> {
 
   /**
    * Disposal waits for the last frame, and a terminal that stopped reading never takes it.
-   * Disposing the session cancels that write.
+   * Disposing the session cancels that write, and the frame then never reports completion.
    */
   private cancelStalledFrame(): Timer | null {
     const runtime = this.#runtime;
     const session = runtime.sessionOwnership === "app" ? runtime.session : null;
     if (session === null) return null;
-    return startEngineTimer(
-      () => disposeNativeFacadeSession(session, (error) => runtime.recordError(error)),
-      STALLED_DISPOSAL_MS,
-    );
+    return startEngineTimer(() => {
+      disposeNativeFacadeSession(session, (error) => runtime.recordError(error));
+      runtime.orchestrator?.settleDisposedSession();
+    }, STALLED_DISPOSAL_MS);
   }
 
   private detachDisposeResources(nativeRouteBridge: NativeInteractionRouteBridge): Promise<void> {

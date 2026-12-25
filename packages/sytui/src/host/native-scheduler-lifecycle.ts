@@ -348,8 +348,10 @@ export class NativeSliceSchedulerLifecycle {
   }
 
   private isNativeIdle(): boolean {
+    if (this.#state.active !== null) return false;
+    // A disposed session never wakes the scheduler again, so nothing is left to wait for.
+    if (this.#state.session.isDisposed()) return true;
     return (
-      this.#state.active === null &&
       !this.#state.wakePending &&
       this.#state.followupScheduled === null &&
       this.#state.session.pendingEvents() === 0 &&

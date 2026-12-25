@@ -255,6 +255,10 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   wake(): Promise<NativeSliceDrainReport> {
     return this.#slice.wake();
   }
+  /** Ends a wait for native work after its session was disposed from outside. */
+  settleDisposedSession(): void {
+    this.#slice.settleDisposedSession();
+  }
   async flush(): Promise<void> {
     if (this.#closed) {
       await this.disposeAsync();
