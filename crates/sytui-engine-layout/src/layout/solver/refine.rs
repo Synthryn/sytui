@@ -1,7 +1,8 @@
 //! Sizes the runtime cannot work out in one solve.
 //!
 //! - `calc()` with a percentage whose basis mapping could not know: the runtime has no callback
-//!   for it, so the parent is solved first and the size written back.
+//!   for it, so the parent is solved first and the size written back. A parent as wide as its
+//!   content keeps the width it had with the child at `auto`, as in CSS.
 //! - A shrink-wrapped row of `flex-basis: 0` items: the runtime adds up the bases, where CSS
 //!   takes the row's max-content width.
 //!
@@ -13,7 +14,7 @@ use taffy::prelude::{
 };
 
 use super::super::limits::LayoutError;
-use super::super::model::{LayoutAxis, LayoutLength, LayoutNode};
+use super::super::model::{LayoutAxis, LayoutLength, LayoutNode, LayoutPosition};
 use super::super::style::{LayoutCalc, LayoutCalcLength, LayoutDisplay};
 use super::{LayoutTree, Measure};
 
@@ -25,12 +26,22 @@ const MAX_PASSES: usize = 4;
 pub(super) struct Refine {
     calc: LayoutCalc,
     row: bool,
+    /// Whether the width of a child in flow is a share of this node's width.
+    holds_calc: bool,
 }
 
 impl Refine {
     pub(super) fn of(node: &LayoutNode) -> Option<Self> {
         let row = is_zero_basis_row(node);
-        (row || node.calc != LayoutCalc::default()).then_some(Self { calc: node.calc, row })
+        let holds_calc = node.children.iter().any(|child| {
+            child.calc.width.is_some()
+                && !matches!(child.position, LayoutPosition::Absolute | LayoutPosition::Fixed)
+        });
+        (row || holds_calc || node.calc != LayoutCalc::default()).then_some(Self {
+            calc: node.calc,
+            row,
+            holds_calc,
+        })
     }
 }
 
@@ -118,6 +129,74 @@ impl LayoutTree {
             Display::Grid => stretched,
             _ => false,
         })
+    }
+
+    /// Whether the width of `node` is known without looking at its content.
+    fn definite_width(&self, root: NodeId, node: NodeId) -> Result<bool, LayoutError> {
+        let Some(parent) = self.tree.parent(node).filter(|_| node != root) else {
+            return Ok(true);
+        };
+        let style = self.style_of(node)?;
+        let width = style.size.width;
+        if width == Dimension::length(width.value()) {
+            return Ok(true);
+        }
+        if width == Dimension::percent(width.value()) {
+            return self.definite_width(root, parent);
+        }
+        if !width.is_auto() {
+            return Ok(false);
+        }
+        if style.position == Position::Absolute {
+            return Ok(!style.inset.left.is_auto() && !style.inset.right.is_auto());
+        }
+        let container = self.style_of(parent)?;
+        let fills = match container.display {
+            Display::Flex if is_row(container) => {
+                style.flex_grow > 0.0 && !style.flex_basis.is_auto()
+            }
+            Display::Flex => {
+                style.align_self.unwrap_or(container.align_items) == AlignItems::STRETCH
+                    && !style.margin.left.is_auto()
+                    && !style.margin.right.is_auto()
+            }
+            Display::Grid => {
+                style.justify_self.unwrap_or(container.justify_items) == AlignItems::STRETCH
+            }
+            _ => true,
+        };
+        Ok(fills && self.definite_width(root, parent)?)
+    }
+
+    /// Fix a content-derived width at what the last solve gave it, so that a child resolved
+    /// against it cannot change it.
+    fn pin_width(&mut self, root: NodeId, node: NodeId) -> Result<(), LayoutError> {
+        if self.definite_width(root, node)? {
+            return Ok(());
+        }
+        let mut style = self.style_of(node)?.clone();
+        style.size.width = Dimension::length(self.layout_of(node).size.width);
+        if let Some(parent) = self.tree.parent(node) {
+            let container = self.style_of(parent)?;
+            if container.display == Display::Flex && is_row(container) {
+                style.flex_basis = style.size.width;
+                style.flex_grow = 0.0;
+                style.flex_shrink = 0.0;
+            }
+        }
+        Self::runtime(self.tree.set_style(node, style))
+    }
+
+    /// Whether `node` or a node above it is in `changed`, so that its layout is out of date.
+    fn is_stale(&self, root: NodeId, node: NodeId, changed: &[NodeId]) -> bool {
+        let mut at = Some(node);
+        while let Some(current) = at {
+            if changed.contains(&current) {
+                return true;
+            }
+            at = self.tree.parent(current).filter(|_| current != root);
+        }
+        false
     }
 
     /// Content-box size of a solved node.
@@ -245,7 +324,25 @@ impl LayoutTree {
         }
         let layout = self.layout_of(target.node);
         let width = layout.size.width;
-        let available = self.inner_size(parent).width - layout.margin.left - layout.margin.right;
+        let mut available = self.inner_size(parent).width;
+        if style.position == Position::Absolute {
+            let padding = self.layout_of(parent).padding;
+            available += padding.left + padding.right;
+            let sides = [style.inset.left, style.inset.right]
+                .map(|side| side.resolve_to_option(available, |_, _| 0.0));
+            // Two insets already say how wide it is.
+            if let [Some(_), Some(_)] = sides {
+                return Ok(false);
+            }
+            available -= sides.into_iter().flatten().sum::<f32>();
+        } else if container.display == Display::Grid
+            && (container.grid_template_columns.len() > 1
+                || style.justify_self.unwrap_or(container.justify_items) == AlignItems::STRETCH)
+        {
+            // Its cell, which only the runtime knows, has sized it.
+            return Ok(false);
+        }
+        available -= layout.margin.left + layout.margin.right;
         // A row that already fills what it may has nothing to gain.
         if width >= available {
             return Ok(false);
@@ -279,17 +376,29 @@ impl LayoutTree {
         let targets = self.reset_refined(root)?;
         self.solve_runtime(root, available, measure)?;
         for pass in 0..MAX_PASSES {
-            let mut moved = false;
+            let mut changed = Vec::new();
             for target in &targets {
-                if target.refine.calc != LayoutCalc::default() {
-                    moved |= self.resolve_calc(root, target, pass == 0)?;
-                }
                 // A row is measured once; later passes only follow `calc()`.
-                if pass == 0 && target.refine.row {
-                    moved |= self.widen_row(target, measure)?;
+                if pass == 0 && target.refine.row && self.widen_row(target, measure)? {
+                    changed.push(target.node);
+                }
+                // Below a node that changed, wait for the next solve. A grid item is read back
+                // from the first one only.
+                let first = pass == 0;
+                if self.is_stale(root, target.node, &changed)
+                    && !(first && self.in_grid(target.node)?)
+                {
+                    continue;
+                }
+                if target.refine.calc != LayoutCalc::default()
+                    && self.resolve_calc(root, target, first)?
+                {
+                    changed.push(target.node);
+                } else if target.refine.holds_calc {
+                    self.pin_width(root, target.node)?;
                 }
             }
-            if !moved {
+            if changed.is_empty() {
                 break;
             }
             self.solve_runtime(root, available, measure)?;

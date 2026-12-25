@@ -692,3 +692,107 @@ fn a_shrink_wrapped_row_of_zero_basis_items_shows_each_of_them() {
     assert_eq!(rect_of(&result, 2).width, 15);
     assert_eq!((rect_of(&result, 3).width, rect_of(&result, 4).width), (7, 8));
 }
+
+fn label(id: u64, content: &str) -> LayoutNode {
+    let mut node = LayoutNode::new(id);
+    node.text = Some(LayoutText {
+        content: Arc::from(content),
+        policy: LayoutTextPolicy::default(),
+        size: 1,
+        measure: None,
+    });
+    node
+}
+
+fn solve_in(columns: u32, configure: impl FnOnce(&mut LayoutNode)) -> LayoutResult {
+    let mut root = LayoutNode::new(1);
+    root.width = LayoutLength::fixed(columns);
+    root.align = LayoutAlign::Start;
+    configure(&mut root);
+    LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns, rows: 9 }, root))
+        .expect("layout")
+}
+
+#[test]
+fn calc_in_a_content_sized_parent_resolves_once_against_the_content_width() {
+    for axis in [LayoutAxis::Column, LayoutAxis::Row] {
+        for (offset, expected) in [(-2, 6), (4, 12)] {
+            let result = solve_in(40, |root| {
+                root.direction = axis;
+                let mut card = LayoutNode::new(2);
+                card.border = LayoutInsets { top: 1, right: 1, bottom: 1, left: 1 };
+                let mut child = label(3, "8 cells.");
+                child.calc.width = Some(LayoutCalcLength {
+                    basis_points: 10_000,
+                    offset: offset * LayoutCalcLength::OFFSET_SCALE,
+                });
+                card.push_child(child);
+                root.push_child(card);
+            });
+            assert_eq!(rect_of(&result, 2).width, 10, "{axis:?}: the parent keeps its width");
+            assert_eq!(rect_of(&result, 3).width, expected, "{axis:?}");
+        }
+    }
+}
+
+#[test]
+fn calc_inside_calc_in_a_content_sized_parent_uses_the_outer_result() {
+    let less_two = Some(LayoutCalcLength {
+        basis_points: 10_000,
+        offset: -2 * LayoutCalcLength::OFFSET_SCALE,
+    });
+    let result = solve_in(40, |root| {
+        let mut card = LayoutNode::new(2);
+        let mut outer = LayoutNode::new(3);
+        outer.calc.width = less_two;
+        let mut inner = label(4, "ten cells.");
+        inner.calc.width = less_two;
+        outer.push_child(inner);
+        card.push_child(outer);
+        root.push_child(card);
+    });
+    let widths = [2, 3, 4].map(|id| rect_of(&result, id).width);
+    assert_eq!(widths, [10, 8, 6]);
+}
+
+fn wide_tabs(id: u64) -> LayoutNode {
+    let mut row = LayoutNode::new(id);
+    row.direction = LayoutAxis::Row;
+    for (child, content) in [(10, "a long first label"), (11, "a long second label")] {
+        let mut tab = label(child, content);
+        tab.flex_grow = 1;
+        tab.flex_basis = LayoutLength::fixed(0);
+        row.push_child(tab);
+    }
+    row
+}
+
+#[test]
+fn a_zero_basis_row_stays_between_its_insets() {
+    let row = |right: LayoutInset| {
+        let result = solve_in(20, |root| {
+            root.height = LayoutLength::fixed(9);
+            let mut row = wide_tabs(2);
+            row.position = LayoutPosition::Absolute;
+            row.inset.left = LayoutInset::Fixed(4);
+            row.inset.right = right;
+            root.push_child(row);
+        });
+        let rect = rect_of(&result, 2);
+        (rect.x, rect.width)
+    };
+    assert_eq!(row(LayoutInset::Fixed(4)), (4, 12));
+    assert_eq!(row(LayoutInset::Unset), (4, 16));
+}
+
+#[test]
+fn a_zero_basis_row_stays_in_its_grid_cell() {
+    let result = solve_in(20, |root| {
+        root.display = LayoutDisplay::Grid;
+        root.grid.columns = vec![LayoutGridTrack::fixed(10), LayoutGridTrack::fixed(10)];
+        root.push_child(wide_tabs(2));
+        root.push_child(label(3, "beside"));
+    });
+    assert_eq!(rect_of(&result, 2).width, 10);
+}
