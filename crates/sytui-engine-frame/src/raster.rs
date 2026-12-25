@@ -719,7 +719,7 @@ fn blur_passes(blur_radius: u32) -> [(usize, usize); 3] {
     let deviation = f64::from(blur_radius) / 2.0;
     let size = (deviation * 3.0 * core::f64::consts::TAU.sqrt() / 4.0 + 0.5) as usize;
     let half = size / 2;
-    if size >= 2 && size % 2 == 0 {
+    if size >= 2 && size.is_multiple_of(2) {
         // An even box has no centre pixel: one leans back, one forward, and a third is one wider.
         [(half, half - 1), (half - 1, half), (half, half)]
     } else {

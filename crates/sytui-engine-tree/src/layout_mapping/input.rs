@@ -11,8 +11,8 @@ use crate::LayoutInline;
 use crate::node::{NodeKind, RetainedNode};
 use crate::tree::EngineState;
 use crate::{
-    LayoutAlign, LayoutAutoMargin, LayoutAxis, LayoutDisplay, LayoutInset, LayoutJustify, LayoutLength,
-    LayoutMargin, LayoutNode, LayoutOverflow, LayoutOverflowWrap, LayoutPosition,
+    LayoutAlign, LayoutAutoMargin, LayoutAxis, LayoutDisplay, LayoutInset, LayoutJustify,
+    LayoutLength, LayoutMargin, LayoutNode, LayoutOverflow, LayoutOverflowWrap, LayoutPosition,
     LayoutPositionInsets, LayoutSize, LayoutText, LayoutTextPolicy, LayoutTextTransform,
     LayoutTextWrap, LayoutViewport, LayoutWhiteSpace, LayoutWordBreak,
     PERCENT_BASIS_POINTS_PER_HUNDRED,
@@ -255,8 +255,7 @@ impl LayoutMapper {
                         .or(context.container)
                         == child_container
             }
-            (Some(_), Some(_)) => true,
-            _ => false,
+            _ => unchanged.is_some(),
         };
         node.children = self.map_children(
             state,

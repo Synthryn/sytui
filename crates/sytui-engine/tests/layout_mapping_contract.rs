@@ -650,9 +650,8 @@ fn inherited_text_alignment_places_the_boxes_of_a_flow_row() {
         ]))
         .expect("flow styles apply");
 
-    let request = engine
-        .layout_request(LayoutViewport { columns: 40, rows: 8 })
-        .expect("flow styles map");
+    let request =
+        engine.layout_request(LayoutViewport { columns: 40, rows: 8 }).expect("flow styles map");
     let result = LayoutAdapter::new().solve(&request).expect("flow styles solve");
     let words = result.placements.iter().find(|placement| placement.id == 3).expect("words");
     assert_eq!(words.rect, LayoutRect { x: 14, y: 0, width: 6, height: 1 });
