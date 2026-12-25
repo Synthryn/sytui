@@ -109,3 +109,18 @@ function appendClassNameValue(value: unknown, tokens: string[], depth: number): 
     }
   }
 }
+
+/** Separates class lists of rising priority: in `"w-fit px-4 | w-24"` the right side wins. */
+export const OVERRIDES = "|";
+
+/**
+ * Joins class lists so that a later one wins over an earlier one wherever both set the same thing,
+ * whatever order the stylesheet has them in. `cn("w-fit px-4", "w-24")` is 24 wide and keeps its padding.
+ * Which classes set the same thing is read from their compiled CSS, so theme names need no registration.
+ */
+export function cn(...values: readonly ClassNameValue[]): string {
+  const lists = values
+    .map((value) => cx(value))
+    .filter((list): list is ComposedClassName => list !== undefined);
+  return lists.join(` ${OVERRIDES} `);
+}

@@ -2,6 +2,7 @@ import type { SliceMutation } from "../../jsx/index.ts";
 import type { ClassContext, ClassFlush, ClassPolicy, ClassProblem } from "./contract.ts";
 import { isProduction } from "../../env/env.ts";
 import { leadsWithLimitId, limitReason } from "./class-limits.ts";
+import { OVERRIDES } from "../../jsx/class-names.ts";
 
 /** Event name logged once per (token, component) for a candidate the direct path cannot apply. */
 const UNSUPPORTED_CLASS_EVENT = "sytui.style.unsupported";
@@ -31,6 +32,137 @@ interface ProgramCompileResult<Program extends ProgramIdentity> {
 
 export interface ProgramIdentity {
   readonly programId: number;
+  readonly declarations?: readonly { readonly property: string; readonly important: boolean }[];
+  readonly conditions?: unknown;
+  readonly subject?: unknown;
+  readonly filter?: unknown;
+}
+
+const sides = (name: string): readonly string[] =>
+  ["top", "right", "bottom", "left"].map((side) => `${name}-${side}`);
+const edges = (name: string): Readonly<Record<string, readonly string[]>> => ({
+  [name]: [...sides(name), `${name}-inline-start`, `${name}-inline-end`],
+  [`${name}-inline`]: [
+    `${name}-left`,
+    `${name}-right`,
+    `${name}-inline-start`,
+    `${name}-inline-end`,
+  ],
+  [`${name}-block`]: [`${name}-top`, `${name}-bottom`],
+});
+/** What a shorthand sets; any other property stands for itself. */
+const LONGHANDS: Readonly<Record<string, readonly string[]>> = {
+  ...edges("padding"),
+  ...edges("margin"),
+  inset: ["top", "right", "bottom", "left", "inset-inline-start", "inset-inline-end"],
+  "inset-inline": ["left", "right", "inset-inline-start", "inset-inline-end"],
+  "inset-block": ["top", "bottom"],
+  gap: ["row-gap", "column-gap"],
+  overflow: ["overflow-x", "overflow-y"],
+  flex: ["flex-grow", "flex-shrink", "flex-basis"],
+  "border-radius": ["top-left", "top-right", "bottom-left", "bottom-right"].map(
+    (corner) => `border-${corner}-radius`,
+  ),
+  ...Object.fromEntries(
+    ["width", "color", "style"].map((part) => [
+      `border-${part}`,
+      ["top", "right", "bottom", "left"].map((side) => `border-${side}-${part}`),
+    ]),
+  ),
+};
+const longhands = (property: string): readonly string[] => LONGHANDS[property] ?? [property];
+
+/** A component's own state attributes and the words Tailwind has for them: an author's `hover:` replaces a default `data-[hovered]:`. */
+const STATE_WORDS: Readonly<Record<string, string>> = {
+  hovered: "hover",
+  pressed: "active",
+  focused: "focus",
+  "focus-visible": "focus-visible",
+  "focus-within": "focus-within",
+  disabled: "disabled",
+};
+
+/** Where a program applies: only programs of the same scope compete. `@supports` and `(hover: hover)` guard a rule, they do not aim it. */
+const scopeOf = (record: ProgramIdentity): string =>
+  JSON.stringify([record.conditions, record.subject, record.filter], (_key, value: unknown) => {
+    if (Array.isArray(value)) {
+      const entries: readonly unknown[] = value;
+      return entries.filter((entry) => !isGuard(entry));
+    }
+    if (
+      !isCondition(value) ||
+      value.kind !== "attr" ||
+      value.namespace !== "data" ||
+      value.op !== "present"
+    )
+      return value;
+    const name = STATE_WORDS[String(value.name)];
+    return name === undefined ? value : { kind: "state", name };
+  });
+const isCondition = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === "object" && value !== null && "kind" in value;
+const isGuard = (value: unknown): boolean =>
+  isCondition(value) &&
+  (value.kind === "supports" || (value.kind === "media" && value.feature === "hover"));
+
+/** `lists` in rising priority: a program goes when later lists set everything it sets under the same conditions. */
+export function withoutOverridden<Program extends ProgramIdentity>(
+  lists: readonly (readonly Program[])[],
+): Program[] {
+  const later = new Map<string, Set<string>>();
+  const kept: Program[][] = [];
+  for (const list of lists.toReversed()) {
+    const mine = list.filter((record) => {
+      const covered = later.get(scopeOf(record));
+      if (covered === undefined || record.declarations === undefined) return true;
+      return record.declarations.some(
+        ({ property, important }) =>
+          important || longhands(property).some((name) => !covered.has(name)),
+      );
+    });
+    for (const record of mine) {
+      const scope = scopeOf(record);
+      const set = later.get(scope) ?? new Set<string>();
+      for (const { property } of record.declarations ?? [])
+        for (const name of [property, ...longhands(property)]) set.add(name);
+      later.set(scope, set);
+    }
+    kept.unshift(mine);
+  }
+  return kept.flat();
+}
+
+/** `source` without its separators, and its lists in rising priority. */
+function classLists(source: string): { readonly plain: string; readonly lists: readonly string[] } {
+  if (!source.includes(OVERRIDES)) return { plain: source, lists: [source] };
+  const lists = source
+    .split(/(?:^|\s+)\|(?=\s|$)/u)
+    .map((list) => list.trim())
+    .filter((list) => list !== "");
+  return { plain: lists.join(" "), lists };
+}
+
+/** The compiler, given class strings that may hold lists of rising priority (`cn`); the sheet only ever sees plain ones. */
+function readingLists<Program extends ProgramIdentity>(
+  sheet: ProgramCompiler<Program>,
+): ProgramCompiler<Program> {
+  return {
+    compileClasses: (source) => {
+      const { plain, lists } = classLists(source);
+      const result = sheet.compileClasses(plain);
+      if (lists.length < 2) return result;
+      return {
+        ...result,
+        records: withoutOverridden(lists.map((list) => sheet.compileClasses(list).records)),
+      };
+    },
+    prime: (sources) => sheet.prime(sources.map((source) => classLists(source).plain)),
+    compileInline: (source) => sheet.compileInline(source),
+    retain: (source) => sheet.retain(classLists(source).plain),
+    release: (source) => sheet.release(classLists(source).plain),
+    takeRetired: () => sheet.takeRetired(),
+    onChange: (listener) => sheet.onChange?.(listener),
+  };
 }
 
 export interface ProgramCompiler<Program extends ProgramIdentity> {
@@ -196,7 +328,8 @@ function reportProblems(
 export function createClassPolicy<Program extends ProgramIdentity>(
   options: ClassPolicyOptions<Program>,
 ): ClassPolicy {
-  const { compiler, encode, strict = false, log, requestFrame } = options;
+  const { encode, strict = false, log, requestFrame } = options;
+  const compiler = readingLists(options.compiler);
   const report = createReporter(strict, log);
   // Last packet the registry holds per id; packets owed to it by the next flush (a later one wins).
   const registered = new Map<number, Uint8Array>();

@@ -10,6 +10,8 @@ All notable changes to SyTUI are documented here. The format follows
 
 - `ErrorBoundary` component, and the `run` options `onError`, `strictHandlers` and
   `advanced.interrupts.failures`.
+- `cn` and `variants`: join classes so that a later one replaces an earlier one that sets the same
+  thing.
 
 ### Changed
 

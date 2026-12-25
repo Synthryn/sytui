@@ -13,6 +13,7 @@ export {
 } from "./keymap.ts";
 
 export { cx } from "./class-names.ts";
+export { cn } from "./jsx/class-names.ts";
 
 export {
   SytuiAppError,

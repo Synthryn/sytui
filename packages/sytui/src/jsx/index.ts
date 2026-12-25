@@ -121,7 +121,7 @@ export type {
   NativeMotionStartIntent,
 } from "./native-motion-intent.ts";
 export { createActionRegistry, MAX_ACTION_LEASES, UIActionRegistry } from "./actions.ts";
-export { cx, MAX_CLASS_NAME_LENGTH, MAX_CLASS_NAME_TOKENS } from "./class-names.ts";
+export { cn, cx, MAX_CLASS_NAME_LENGTH, MAX_CLASS_NAME_TOKENS } from "./class-names.ts";
 export type { ClassNameValue } from "./class-names.ts";
 export type {
   UIActionContext,

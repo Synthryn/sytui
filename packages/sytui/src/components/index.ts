@@ -447,3 +447,4 @@ export {
   type SelectionIndicatorProps,
   type SelectionIndicatorRenderProps,
 } from "./selection-indicator/index.ts";
+export { variants, type VariantConfig, type VariantProps } from "./shared/variants.ts";
