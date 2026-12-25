@@ -59,8 +59,11 @@ export interface ColorThumbHost {
 
 export const ColorThumbHostContext = createContext<ColorThumbHost | null>(null);
 
-function thumbStyle(color: Color): CSSProperties {
-  return { backgroundColor: hexOf(color), color: contrastOf(color) };
+/** The colour under the thumb fills its cell; keyboard focus swaps the two, which changes the whole cell. */
+function thumbStyle(color: Color, isFocusVisible: boolean): CSSProperties {
+  return isFocusVisible
+    ? { backgroundColor: contrastOf(color), color: hexOf(color) }
+    : { backgroundColor: hexOf(color), color: contrastOf(color) };
 }
 
 function SliderColorThumb(options: { props: ColorThumbProps; color: Color }): ReactElement {
@@ -75,7 +78,7 @@ function SliderColorThumb(options: { props: ColorThumbProps; color: Color }): Re
         ? className({ ...values, color })
         : (className ?? COLOR_THUMB_CLASS_NAME),
     style: (values) => ({
-      ...thumbStyle(color),
+      ...thumbStyle(color, values.isFocusVisible),
       ...(typeof style === "function" ? style({ ...values, color }) : style),
     }),
     children: (values) => {
@@ -119,7 +122,7 @@ function HostColorThumb(options: { props: ColorThumbProps; host: ColorThumbHost 
       ...props,
       ...resolved,
       className: `absolute ${resolved.className ?? ""}`,
-      style: { ...thumbStyle(color), ...resolved.style, ...host.position },
+      style: { ...thumbStyle(color, isFocusVisible), ...resolved.style, ...host.position },
       ...focusableProps,
       ...hoverProps,
       ref,

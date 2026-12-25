@@ -36,7 +36,7 @@ import { defineStrings } from "../shared/strings.ts";
 import { useMergedRefs } from "../shared/utils.ts";
 import { TagGroupContext, type TagGroupValue } from "./tag-group.ts";
 import { TAG_CLASS_NAME, type TagProps } from "./tag.ts";
-import { fillLabel, useControl } from "../shared/control.ts";
+import { fillLabel, focusRing, useControl } from "../shared/control.ts";
 
 export interface TagListRenderProps extends RenderValues {
   isEmpty: boolean;
@@ -88,7 +88,7 @@ function TagRow(props: {
       if (!isWithin(getFocused(), row.current)) row.current?.focus();
     },
     defaultClassName: mirrorRow(
-      `${TAG_CLASS_NAME} ${control.box} ${control.padding} rounded-full`,
+      `${TAG_CLASS_NAME} ${focusRing(control)} ${control.box} ${control.padding} rounded-full`,
       direction,
     ),
   });

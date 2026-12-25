@@ -388,7 +388,7 @@ describe("direct variants on a real native cell session", () => {
           "view",
           // Three rows tall with a margin: a cell ring frames no shorter box.
           {
-            className: `flex flex-row m-2 px-2 py-1 ${fieldOutline({ size: "default", drawing: "cells", box: "", padding: "" }, "focus-within")}`,
+            className: `flex flex-row m-2 px-2 py-1 ${fieldOutline({ size: "default", drawing: "cells", box: "", radius: "", padding: "" }, "focus-within")}`,
           },
           h(Input, { "aria-label": "Within", className: "w-[20ch]" }),
         ),

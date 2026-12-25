@@ -2,7 +2,13 @@ import { omitUndefined } from "../../runtime/optional.ts";
 import { createElement, useContext, type ReactElement, type Ref } from "react";
 import { useToggleState } from "../shared/lazy-stately.ts";
 import type { DirectHandle } from "../../react/index.ts";
-import { CENTRED, fillLabel, useControl, type ControlSizeProp } from "../shared/control.ts";
+import {
+  CENTRED,
+  fillLabel,
+  focusRing,
+  useControl,
+  type ControlSizeProp,
+} from "../shared/control.ts";
 import { HIT_SLOP } from "../shared/sizing.ts";
 import type { KeyboardEvent, PressEvent, StateEvent } from "../shared/events.ts";
 import { useFocusable } from "../shared/focus.ts";
@@ -61,7 +67,7 @@ export interface ToggleButtonProps extends RenderProps<ToggleButtonRenderProps> 
 
 export const ToggleButtonContext = createSlotContext<ToggleButtonProps, DirectHandle>();
 
-const TOGGLE_BUTTON_CLASS_NAME = `${CENTRED} relative w-fit bg-muted text-foreground data-[hovered]:bg-border data-[pressed]:bg-border data-[selected]:bg-primary data-[selected]:font-bold data-[selected]:text-primary-foreground data-[selected]:data-[hovered]:bg-primary/80 data-[selected]:data-[pressed]:bg-primary/60 data-[focus-visible]:underline data-[disabled]:text-muted-foreground data-[selected]:data-[disabled]:bg-primary/40 data-[selected]:data-[disabled]:text-foreground`;
+const TOGGLE_BUTTON_CLASS_NAME = `${CENTRED} relative w-fit bg-muted text-foreground data-[hovered]:bg-hover data-[pressed]:bg-primary/40 data-[selected]:bg-primary data-[selected]:font-bold data-[selected]:text-primary-foreground data-[selected]:data-[hovered]:bg-primary/80 data-[selected]:data-[pressed]:bg-primary/60 data-[disabled]:text-muted-foreground data-[selected]:data-[disabled]:bg-primary/40 data-[selected]:data-[disabled]:text-foreground`;
 
 export function ToggleButton(props: ToggleButtonProps): ReactElement {
   const [merged, ref] = useContextProps(props, ToggleButtonContext);
@@ -113,7 +119,7 @@ export function ToggleButton(props: ToggleButtonProps): ReactElement {
   const resolved = useRenderProps({
     ...merged,
     values,
-    defaultClassName: `${TOGGLE_BUTTON_CLASS_NAME} ${control.box} ${control.padding}`,
+    defaultClassName: `${TOGGLE_BUTTON_CLASS_NAME} ${focusRing(control)} ${control.box} ${control.padding}`,
   });
   const { children, ...rest } = resolved;
   const labelled = useNoColorBrackets(children);
@@ -128,7 +134,7 @@ export function ToggleButton(props: ToggleButtonProps): ReactElement {
       hitSlop: HIT_SLOP,
       ...rest,
       className: isolated(resolved.className),
-      children: selectionScope(isSelected, fillLabel(labelled, control.drawing)),
+      children: selectionScope(isSelected, fillLabel(labelled, control.drawing), control.radius),
       ...hoverProps,
       ...pressProps,
       ...focusableProps,

@@ -31,6 +31,7 @@ import { TAB_CLASS_NAME, type TabProps } from "./tab.ts";
 import {
   ControlSizeContext,
   fillLabel,
+  focusRing,
   useControl,
   type ControlSizeProp,
 } from "../shared/control.ts";
@@ -90,7 +91,7 @@ function TabRow(props: {
     isTabStop: props.tabStopKey === node.key,
     ref: props.itemRef,
     onFocusedLayout: props.onFocusedLayout,
-    defaultClassName: `${TAB_CLASS_NAME} ${control.box} ${control.padding}`,
+    defaultClassName: `${TAB_CLASS_NAME} ${focusRing(control)} ${control.box} ${control.padding}`,
   });
   const { children, ...resolved } = item.resolved;
   return createElement(
@@ -105,7 +106,11 @@ function TabRow(props: {
       role: "tab",
       ref: item.ref,
     }),
-    selectionScope(item.values.isSelected, fillLabel(content(children), control.drawing)),
+    selectionScope(
+      item.values.isSelected,
+      fillLabel(content(children), control.drawing),
+      control.radius,
+    ),
   );
 }
 

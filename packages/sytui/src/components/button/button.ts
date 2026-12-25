@@ -11,7 +11,13 @@ import type { DirectHandle } from "../../react/index.ts";
 import type { KeyboardEvent, PressEvent, StateEvent } from "../shared/events.ts";
 import { FormStateContext } from "../form/form-context.ts";
 import { useFocusable } from "../shared/focus.ts";
-import { CENTRED, fillLabel, useControl, type ControlSizeProp } from "../shared/control.ts";
+import {
+  CENTRED,
+  fillLabel,
+  focusRing,
+  useControl,
+  type ControlSizeProp,
+} from "../shared/control.ts";
 import { HIT_SLOP } from "../shared/sizing.ts";
 import { variants } from "../shared/variants.ts";
 import { useHover } from "../shared/hover.ts";
@@ -96,7 +102,7 @@ export interface ButtonProps extends RenderProps<ButtonRenderProps> {
 export const ButtonContext = createSlotContext<ButtonProps, DirectHandle>();
 
 const STATES =
-  "data-[focus-visible]:ring-2 data-[focus-visible]:ring-ring data-[disabled]:bg-muted data-[disabled]:text-muted-foreground data-[pending]:bg-muted data-[pending]:text-muted-foreground";
+  "data-[disabled]:bg-muted data-[disabled]:text-muted-foreground data-[pending]:bg-muted data-[pending]:text-muted-foreground";
 
 /** The look of a button by variant (theme tokens only); height and padding come from `useControl`. */
 export const buttonVariants = variants({
@@ -106,11 +112,11 @@ export const buttonVariants = variants({
       primary:
         "bg-primary text-primary-foreground data-[hovered]:bg-primary/85 data-[hovered]:text-primary-foreground data-[pressed]:bg-primary/70 data-[pressed]:text-primary-foreground",
       secondary:
-        "bg-secondary text-secondary-foreground data-[hovered]:bg-secondary/80 data-[hovered]:text-secondary-foreground data-[pressed]:bg-secondary/60 data-[pressed]:text-secondary-foreground",
+        "bg-secondary text-secondary-foreground data-[hovered]:bg-hover data-[hovered]:text-secondary-foreground data-[pressed]:bg-secondary/60 data-[pressed]:text-secondary-foreground",
       destructive:
-        "bg-destructive text-destructive-foreground data-[hovered]:bg-destructive/85 data-[hovered]:text-destructive-foreground data-[pressed]:bg-destructive/70 data-[pressed]:text-destructive-foreground",
+        "bg-destructive text-destructive-foreground forced-colors:underline data-[hovered]:bg-destructive/85 data-[hovered]:text-destructive-foreground data-[pressed]:bg-destructive/70 data-[pressed]:text-destructive-foreground",
       quiet:
-        "text-foreground data-[disabled]:bg-transparent data-[hovered]:bg-secondary data-[pressed]:bg-muted",
+        "text-foreground data-[disabled]:bg-transparent data-[hovered]:bg-hover data-[pressed]:bg-secondary",
     },
   },
   defaults: { variant: "primary" },
@@ -157,7 +163,7 @@ export function Button(props: ButtonProps): ReactElement {
     values,
     defaultClassName:
       merged.look ??
-      `${buttonVariants({ variant: merged.variant })} ${control.box} ${control.padding}${placement}${isPending ? " relative" : ""}`,
+      `${buttonVariants({ variant: merged.variant })} ${focusRing(control)} ${control.box} ${control.padding}${placement}${isPending ? " relative" : ""}`,
   });
   const { children, ...rest } = resolved;
   const labelled = useNoColorBrackets(children);

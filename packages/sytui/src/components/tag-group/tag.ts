@@ -7,7 +7,7 @@ export type TagRenderProps = ListItemRenderValues;
 
 export type TagProps = ListItemProps;
 
-export const TAG_CLASS_NAME = `${CENTRED} w-fit gap-1 bg-muted text-foreground data-[hovered]:bg-secondary data-[focus-visible]:underline data-[selected]:bg-primary data-[selected]:text-primary-foreground data-[disabled]:text-muted-foreground`;
+export const TAG_CLASS_NAME = `${CENTRED} w-fit gap-1 bg-muted text-foreground data-[hovered]:bg-hover data-[pressed]:bg-secondary data-[selected]:bg-primary data-[selected]:text-primary-foreground data-[disabled]:text-muted-foreground`;
 
 /** Describes a tag for the `TagList` to render; never mounted. May hold a `Button slot="remove"`. */
 export const Tag = defineCollectionItem(function Tag(_props: TagProps): ReactElement | null {
