@@ -325,11 +325,17 @@ fn replies_that_waited_in_a_busy_queue_are_judged_by_when_they_arrived() {
 }
 
 #[test]
-fn a_reply_with_no_arrival_time_is_judged_when_the_worker_reaches_it() {
+fn an_answer_read_late_by_a_busy_host_is_not_lost() {
     let mut terminal = NativeTerminal::new_probing_for_test();
-    terminal.set_runtime_kitty_time_for_test(120_000);
-    let reply = device_attributes(&terminal);
-    terminal.observe_probe_record(&reply).expect_err("the cursor probe timed out long ago");
+    terminal.set_runtime_kitty_time_for_test(30_000);
+    terminal.test_input_waiting = true;
+    // The idle poll finds the deadline long past while the answer is still unread.
+    terminal.poll_overdue_probe_deadline();
+    assert!(terminal.cursor_probe_in_flight(), "bytes wait, so the deadline is not judged yet");
+    let challenge = terminal.cursor_probe.as_ref().expect("cursor probe").challenge();
+    let report = csi_reply(&terminal, "R", &challenge.reply_payload());
+    terminal.observe_probe_record(&report).expect("the cursor report");
+    assert!(terminal.has_current_cursor_proof(), "a late read is not a silent terminal");
 }
 
 fn answer_chain_like_a_terminal_without_graphics(terminal: &mut NativeTerminal) {

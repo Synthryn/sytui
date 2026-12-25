@@ -470,7 +470,10 @@ impl NativeTerminal {
     }
 
     fn observe_probe_record_now(&mut self, record: &TerminalInputEvent) -> BindingResult<()> {
-        let at_ms = self.probe_now_ms();
+        // An answer to a probe nobody has given up on yet is on time, however late the host read it.
+        let due = self.probe_due_ms.map_or(u64::MAX, |due| due.saturating_sub(1));
+        let at_ms = self.observed_now_ms().min(due).max(self.probe_time_floor_ms);
+        self.probe_time_floor_ms = at_ms;
         // No deadline check here: later replies of the same read are still queued behind this one.
         let runtime_error = self.observe_runtime_kitty_reply(record)?;
         if self.is_earlier_size_report(record) {
