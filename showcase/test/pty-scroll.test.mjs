@@ -6,7 +6,7 @@ import {
   createRgbaDecoder,
   replayGraphics,
 } from "../../packages/sytui/test/support/kitty-model.mjs";
-import { KITTY_ENV, kittyTerminal, launch, skip } from "./pty-app.mjs";
+import { drewImage, KITTY_ENV, kittyTerminal, launch, skip } from "./pty-app.mjs";
 
 /** The `i=…,p=…` pairs of every image command of one action in `bytes`. */
 function placements(bytes, action) {
@@ -145,6 +145,12 @@ void test(
           .join("\n");
         return current;
       };
+      // The Button page is long and not the start page: open it from the filter.
+      await app.wrote(drewImage);
+      for (const key of ["b", "u", "t", "t", "o", "n", "\r"]) {
+        app.terminal.write(key);
+        await app.pace(100);
+      }
       // The spinner on this page keeps the output from ever going quiet.
       await app.eventually(() => assert.notEqual(page(), "", "no page images on the first screen"));
       await app.stable(page);

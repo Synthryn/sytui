@@ -172,6 +172,10 @@ void describe("showcase terminal smoke", { concurrency: 3 }, () => {
     async (t) => {
       // The cell route shows where the button is; the screen model cannot read the Kitty route.
       const plain = launch(t.signal);
+      await plain.until("Actions");
+      // Cancel is on the Button page, which is not the start page.
+      const open = ["b", "u", "t", "t", "o", "n", "\r"];
+      await plain.keys(open);
       await plain.until("Cancel");
       const rows = plain.screen().split("\n");
       const row = rows.findIndex((line) => line.includes("Cancel"));
@@ -185,6 +189,8 @@ void describe("showcase terminal smoke", { concurrency: 3 }, () => {
       });
       // Probe replies can go quiet before the first page: a click sent then presses nothing.
       await app.wrote(drewImage);
+      await app.settled();
+      await app.keys(open);
       await app.settled();
       // Left down, right down, right up, left up on the button: the second press arrives while
       // the first contact is still down and is dropped.
