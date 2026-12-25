@@ -125,6 +125,10 @@ impl NativeTerminal {
             graphics,
             resize_generation: self.resize_generation,
             host_route_witness: self.host_route_witness.clone(),
+            replies_silent: self
+                .kitty_static_probe
+                .as_ref()
+                .is_some_and(sytui_terminal::KittyStaticProbe::replies_silent),
         })
     }
 }

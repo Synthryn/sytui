@@ -31,7 +31,11 @@ page back; a new tab or window starts clean. None of this has been run on a Wind
 ## Terminals and routes
 
 The route (Kitty graphics or cells) is chosen from what the terminal answers, never from its
-name. Rows dated 2026-12-23 and 2026-12-24 are measurement runs made before this release; later
+name. One case uses the name to pick the test. A terminal that answers the version question with
+`WezTerm` but says nothing at all about the first placement is asked where its cursor went after
+placing and after freeing an invisible picture. Both positions must be exact, the window at least
+20 columns by 10 rows, and a late or refused answer never starts this test. Proven that way, no
+reply to a picture is waited for, so a picture WezTerm fails to draw goes unnoticed. Rows dated 2026-12-23 and 2026-12-24 are measurement runs made before this release; later
 changes to the route have not been re-run on them.
 
 | Terminal and host                               | Route          | Result                                                                                                   |

@@ -291,3 +291,100 @@ fn a_static_stage_waits_longer_only_over_a_slow_measured_link() {
     assert_eq!(kitty_static_probe_deadline_ms(3_000), 5_000);
     assert_eq!(kitty_static_probe_deadline_ms(u64::MAX), 5_000);
 }
+
+/// Ask the display stage and end it the way `end` says, then return the next request, if any.
+fn after_display_stage(
+    probe: &mut KittyStaticProbe,
+    coordinator: &mut ProbeReplyCoordinator,
+    end: impl FnOnce(&mut ProbeReplyCoordinator, ProbeToken) -> Vec<ProbeEvent>,
+) -> Option<KittyStaticProbeRequest> {
+    let request = probe.next_request().expect("encode").expect("stage due");
+    let start = coordinator.start(request.spec, &request.query, 0).expect("admit");
+    probe.bind(&start).expect("bind");
+    for event in &end(coordinator, start.token) {
+        probe.apply_event(event);
+    }
+    probe.next_request().expect("encode")
+}
+
+fn silence(coordinator: &mut ProbeReplyCoordinator, token: ProbeToken) -> Vec<ProbeEvent> {
+    vec![coordinator.cancel(token).expect("cancel")]
+}
+
+fn wezterm_probe(columns: u16, rows: u16, version: &str) -> KittyStaticProbe {
+    KittyStaticProbe::new(ProbeGeneration::default())
+        .expect("probe")
+        .with_cursor_proof(Some(version), TerminalSize { columns, rows })
+}
+
+#[test]
+fn only_true_silence_from_a_named_terminal_in_a_large_window_starts_the_cursor_proof() {
+    let asks_cursor = |request: Option<KittyStaticProbeRequest>| {
+        request
+            .is_some_and(|request| String::from_utf8_lossy(&request.query).contains("\x1b[6n\x1b8"))
+    };
+    let ask = |mut probe: KittyStaticProbe| {
+        asks_cursor(after_display_stage(&mut probe, &mut static_coordinator(), silence))
+    };
+    assert!(ask(wezterm_probe(20, 10, "WezTerm 20240203")));
+    assert!(!ask(wezterm_probe(19, 10, "WezTerm 20240203")));
+    assert!(!ask(wezterm_probe(80, 5, "WezTerm 20240203")));
+    assert!(!ask(wezterm_probe(80, 24, "Konsole 24.12")));
+    assert!(!ask(KittyStaticProbe::new(ProbeGeneration::default()).expect("probe")));
+    // A deadline passing may be a slow terminal, whose refusals must still be heard.
+    let mut late = wezterm_probe(80, 24, "WezTerm 20240203");
+    let query = after_display_stage(&mut late, &mut static_coordinator(), |coordinator, _| {
+        coordinator.poll(1_501).expect("timeout")
+    });
+    assert!(query.is_none());
+    assert!(!late.replies_silent());
+}
+
+#[test]
+fn the_cursor_proof_passes_only_on_the_exact_positions() {
+    // The row and column each stage starts from are in its query.
+    let start_of = |query: &str| {
+        let (row, column) = query
+            .strip_prefix("\x1b7\x1b[")
+            .and_then(|rest| rest.split_once('H'))
+            .and_then(|(position, _)| position.split_once(';'))
+            .expect("known cell");
+        (row.parse::<u16>().expect("row"), column.parse::<u16>().expect("column"))
+    };
+    let report = |coordinator: &mut ProbeReplyCoordinator, position: (u16, u16), at_ms: u64| {
+        let reply = InputEvent::Reply {
+            kind: InputReplyKind::Csi,
+            command: CURSOR_POSITION_REPLY_COMMAND.to_owned(),
+            payload: format!("{};{}", position.0, position.1),
+        };
+        coordinator.receive(record(0, "0", reply), at_ms).expect("report")
+    };
+    let proof = |moved: (u16, u16)| {
+        let mut coordinator = static_coordinator();
+        let mut probe = wezterm_probe(80, 24, "WezTerm 20240203");
+        let request =
+            after_display_stage(&mut probe, &mut coordinator, silence).expect("cursor stage");
+        let (row, column) = start_of(std::str::from_utf8(&request.query).expect("ascii"));
+        let start = coordinator.start(request.spec, &request.query, 0).expect("admit");
+        probe.bind(&start).expect("bind");
+        for event in &report(&mut coordinator, (row + moved.0, column + moved.1), 1) {
+            probe.apply_event(event);
+        }
+        let Some(request) = probe.next_request().expect("encode") else { return probe };
+        let cleanup = String::from_utf8(request.query.clone()).expect("ascii");
+        let start = coordinator.start(request.spec, &request.query, 20).expect("admit");
+        probe.bind(&start).expect("bind");
+        for event in &report(&mut coordinator, start_of(&cleanup), 21) {
+            probe.apply_event(event);
+        }
+        probe
+    };
+    let proven = proof((2, 8));
+    assert!(proven.is_complete() && proven.replies_silent());
+    assert!(!proven.image_resident());
+    // A terminal that moved the cursor for one placement only, or not at all.
+    for moved in [(1, 4), (0, 0)] {
+        let refused = proof(moved);
+        assert!(!refused.is_complete() && !refused.replies_silent(), "{moved:?}");
+    }
+}
