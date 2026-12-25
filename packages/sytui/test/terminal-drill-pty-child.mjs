@@ -15,6 +15,8 @@ const app = run(
     ),
     h("text", null, "a longer line that wraps once the terminal is narrow enough"),
   ),
+  // The marks have to reach the parent while the app is on screen.
+  { advanced: { externalOutputMode: "passthrough" } },
 );
 await app.whenIdle();
 const markSize = async () => {

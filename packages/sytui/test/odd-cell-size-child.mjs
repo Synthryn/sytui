@@ -16,6 +16,8 @@ const app = run(
     box("shadow", "w-32 rounded-md shadow-lg bg-slate-700 p-2", "Shadow"),
     h("span", { key: "sans", className: "font-sans text-2xl text-white" }, "Proportional"),
   ),
+  // The marks have to reach the parent while the app is on screen.
+  { advanced: { externalOutputMode: "passthrough" } },
 );
 const mark = (type) => process.stdout.write(`\u001b]7777;${type}\u0007`);
 // The parent answers F12 if the app wrote nothing since the last mark, F11 otherwise.

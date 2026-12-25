@@ -26,6 +26,8 @@ function Screen() {
 const jobs = new EventEmitter();
 const app = run(createElement(Screen), {
   advanced: {
+    // The marks have to reach the parent while the app is on screen.
+    externalOutputMode: "passthrough",
     interrupts: {
       enabled: false,
       jobControl: true,
