@@ -2,6 +2,7 @@ mod bench;
 mod carry;
 mod color_space;
 mod graphics;
+mod graphics_unavailable;
 mod high_latency;
 mod incremental;
 mod output;

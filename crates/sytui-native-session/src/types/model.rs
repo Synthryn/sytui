@@ -40,6 +40,9 @@ pub struct NativeTerminalObservation {
     pub graphics_reupload_generation: String,
     /// Why pixels stopped being drawn; absent while they are, and before they ever were.
     pub graphics_loss_reason: Option<String>,
+    /// `cells` once the terminal settled on cells: no proof of pixels is running or still to be
+    /// retried. `open` otherwise. A later proof opens it again.
+    pub graphics_proof: String,
     /// Renderer selected for the current proof: `kitty` or `cell`.
     pub render_backend: String,
 }

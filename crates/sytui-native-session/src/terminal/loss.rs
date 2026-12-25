@@ -58,6 +58,22 @@ impl NativeTerminal {
         Some(field)
     }
 
+    /// Whether a terminal is there to prove pixels, none are drawn, no proof is running and a
+    /// lost route is not still waiting for its first new question.
+    pub(crate) fn settled_on_cells(&self) -> bool {
+        let first_retry_due =
+            self.graphics_loss.retries == 0 && self.graphics_loss.retry_at_ms.is_some();
+        self.runs_probe_chain()
+            && !(self.renders_kitty_graphics()
+                || self.graphics_probe_in_flight()
+                || first_retry_due)
+    }
+
+    /// What the host is told about the route; a change of it is published.
+    pub(crate) fn drawn_route(&self) -> (bool, bool) {
+        (self.renders_kitty_graphics(), self.settled_on_cells())
+    }
+
     pub(super) fn graphics_retry_wait_ms(&self) -> Option<u64> {
         let due = self.graphics_loss.retry_at_ms?;
         Some(due.saturating_sub(self.runtime_kitty_clock.now_ms()))

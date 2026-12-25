@@ -42,6 +42,7 @@ fn state(headless: bool) -> SessionState {
         resize_generation: String::from("3"),
         graphics_reupload_generation: String::from("0"),
         graphics_loss_reason: None,
+        graphics_proof: "open".to_owned(),
         render_backend: String::from("cell"),
     });
     state
