@@ -449,9 +449,9 @@ describe("public native session injection", () => {
   );
 
   it.each([
-    { label: "NO_COLOR", route: undefined, noColor: true },
-    { label: "SSH", route: "ssh" as const, noColor: false },
-  ])("keeps $label factory observations conservative", async ({ route, noColor }) => {
+    { label: "NO_COLOR", route: undefined, noColor: true, ascii: false },
+    { label: "SSH", route: "ssh" as const, noColor: false, ascii: true },
+  ])("keeps $label factory observations conservative", async ({ route, noColor, ascii }) => {
     const input = new TestInput();
     const output = new TestOutput();
     const { session } = physicalNativeSession();
@@ -477,7 +477,7 @@ describe("public native session injection", () => {
     await app.whenIdle();
 
     expect(app.styleEnvironment).toMatchObject({
-      ascii: false,
+      ascii,
       colorDepth: "monochrome",
       noColor: true,
     });
