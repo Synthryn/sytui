@@ -303,6 +303,8 @@ export async function startNativeFacade<State>(
       if (arrivalGate !== undefined) {
         arrivalGate.open(context.inputIngressHost?.inputArrivalWatermark?.() ?? null);
         context.nativeInputCallbacks.setPointerRecordAdmission(arrivalGate.admit);
+        // Host-parsed pointers stay suppressed until the worker answers.
+        context.setNativePointerInputAdmission(true, true);
       }
       await mouseModeLease.acquire();
       if (context.isDisposed() || context.disposeRequested()) throw disposedDuringStartup(context);

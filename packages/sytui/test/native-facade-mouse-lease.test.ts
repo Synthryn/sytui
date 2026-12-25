@@ -195,6 +195,7 @@ function createBridge(
     readonly interaction?: InputInteractionHost;
     readonly arrivalWatermark?: () => bigint | null;
     readonly listener?: { current: (() => void) | null };
+    readonly onPointerAdmission?: (admitted: boolean) => void;
   }> = {},
 ): Readonly<{
   readonly bridge: ReturnType<typeof createNativeFacadeBridge>;
@@ -228,6 +229,9 @@ function createBridge(
         };
       },
     },
+    ...(options.onPointerAdmission === undefined
+      ? {}
+      : { setNativePointerInputAdmission: options.onPointerAdmission }),
     motionAuthoring: {
       compile: () => ({
         policy: "full",
@@ -381,11 +385,19 @@ describe("native facade mouse mode lease", () => {
     const interaction = interactionHost();
     const dispatched: string[] = [];
     const originalDispatch = interaction.dispatchAsync.bind(interaction);
+    let pointerAdmitted = false;
     interaction.dispatchAsync = (event) => {
-      dispatched.push(event.type);
+      // The application drops a mouse event while its own pointer admission is closed.
+      if (pointerAdmitted) dispatched.push(event.type);
       return originalDispatch(event);
     };
-    const fixture = createBridge(session, { interaction, arrivalWatermark: () => 4n });
+    const fixture = createBridge(session, {
+      interaction,
+      arrivalWatermark: () => 4n,
+      onPointerAdmission: (admitted) => {
+        pointerAdmitted = admitted;
+      },
+    });
     const starting = fixture.bridge.start();
     await acquired.promise;
     // The terminal reports the mouse once the mode is written, before the acknowledgement is read.
