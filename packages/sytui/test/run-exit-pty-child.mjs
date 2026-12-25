@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createElement, useEffect } from "react";
+import { createElement, useEffect, useState } from "react";
 import { useApp } from "@synthryn/sytui";
 import { runPainted } from "./support/run-painted.mjs";
 
