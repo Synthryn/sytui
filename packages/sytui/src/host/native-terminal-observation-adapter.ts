@@ -24,6 +24,18 @@ function areReplies(values: readonly unknown[]): values is Replies {
   return values.every(isNullableField);
 }
 
+/** The fields an artifact may leave out, each with the value that stands for "none". */
+function optionalFields(value: Record<string, unknown>) {
+  return {
+    colorDepth: value.colorDepth ?? null,
+    graphicsLossReason: value.graphicsLossReason ?? null,
+    paintedBackend: value.paintedBackend ?? null,
+    paintedReuploadGeneration: value.paintedReuploadGeneration ?? null,
+    keyboardProtocol: value.keyboardProtocol ?? false,
+    colorScheme: value.colorScheme ?? null,
+  };
+}
+
 export function nativeTerminalObservation(
   value: unknown,
   artifactPath: string,
@@ -67,12 +79,14 @@ export function nativeTerminalObservation(
   const { hostRoute, hostRouteGeneration, hostRouteEpoch, renderBackend } = value;
   const { nativeSessionGeneration, nativeRouteGeneration } = value;
   const { resizeGeneration, graphicsReuploadGeneration, graphicsProof } = value;
-  const colorDepth = value.colorDepth ?? null;
-  const graphicsLossReason = value.graphicsLossReason ?? null;
-  const paintedBackend = value.paintedBackend ?? null;
-  const paintedReuploadGeneration = value.paintedReuploadGeneration ?? null;
-  const keyboardProtocol = value.keyboardProtocol ?? false;
-  const colorScheme = value.colorScheme ?? null;
+  const {
+    colorDepth,
+    graphicsLossReason,
+    paintedBackend,
+    paintedReuploadGeneration,
+    keyboardProtocol,
+    colorScheme,
+  } = optionalFields(value);
   const replies = REPLY_KEYS.map((key) => value[key] ?? null);
   const hostRouteStamp = normalizeHostRouteStamp([hostRoute, hostRouteGeneration, hostRouteEpoch]);
   if (
