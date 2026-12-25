@@ -129,3 +129,20 @@ fn a_resize_gives_the_new_proof_its_retries_back() {
     terminal.resize(100, 30).expect("resize");
     assert_eq!(terminal.static_probe_retries, 0);
 }
+
+#[test]
+fn a_stage_without_a_picture_answer_ends_at_its_device_attributes() {
+    let (mut terminal, display) = terminal_at_first_static_stage();
+    let command = kitty_reply_command(&display).expect("display query");
+    observe(&mut terminal, InputReplyKind::Apc, &command, "OK");
+    let _ = terminal.take_output(1 << 20).expect("frame edit query");
+    // The attributes behind the mode, size, graphics and display queries end nothing newer.
+    for _ in 0..6 {
+        observe(&mut terminal, InputReplyKind::Csi, "c", "62;22");
+    }
+    assert_eq!(terminal.take_output(1 << 20).expect("still waiting"), [] as [u8; 0]);
+    // The frame edit gets none but its attributes: the proof moves on without the deadline.
+    observe(&mut terminal, InputReplyKind::Csi, "c", "62;22");
+    let output = terminal.take_output(1 << 20).expect("cleanup stage");
+    assert!(String::from_utf8_lossy(&output).contains("\x1b_Ga=d,"));
+}

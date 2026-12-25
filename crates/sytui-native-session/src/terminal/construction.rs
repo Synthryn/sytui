@@ -156,6 +156,10 @@ impl NativeTerminal {
             runtime_kitty_clock,
             cancel,
         );
+        terminal.prints_apc = probes::prints_apc(
+            crate::config::terminal_program().as_deref(),
+            crate::config::term().as_deref(),
+        );
         if let Err(error) = terminal.start_real_graphics_probes() {
             terminal.disable_graphics_probes_after(&error);
         }
@@ -232,6 +236,7 @@ impl NativeTerminal {
             ask_again_on_resume: false,
             identity: sytui_terminal::TerminalIdentity::default(),
             identity_asked: false,
+            prints_apc: false,
             kitty_opt_in: false,
             kitty_probe: None,
             kitty_static_probe: None,

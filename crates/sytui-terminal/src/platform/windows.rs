@@ -17,8 +17,8 @@ use windows_sys::Win32::System::Console::{
     CONSOLE_SCREEN_BUFFER_INFO, DISABLE_NEWLINE_AUTO_RETURN, ENABLE_ECHO_INPUT,
     ENABLE_EXTENDED_FLAGS, ENABLE_LINE_INPUT, ENABLE_PROCESSED_INPUT, ENABLE_QUICK_EDIT_MODE,
     ENABLE_VIRTUAL_TERMINAL_INPUT, ENABLE_VIRTUAL_TERMINAL_PROCESSING, ENABLE_WINDOW_INPUT,
-    GetConsoleMode, GetConsoleOutputCP, GetConsoleScreenBufferInfo, GetStdHandle, STD_INPUT_HANDLE,
-    STD_OUTPUT_HANDLE, SetConsoleMode, SetConsoleOutputCP,
+    FlushConsoleInputBuffer, GetConsoleMode, GetConsoleOutputCP, GetConsoleScreenBufferInfo,
+    GetStdHandle, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, SetConsoleMode, SetConsoleOutputCP,
 };
 
 use super::{
@@ -246,6 +246,7 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
         if !state.raw_mode {
             return Ok(());
         }
+        discard_input(state.input_handle);
         set_console_mode(state.output_handle, state.original_output_mode)
             .map_err(|_| PlatformError::Failed)?;
         set_console_mode(state.input_handle, state.original_input_mode)
@@ -344,6 +345,15 @@ fn use_utf8_output() -> io::Result<u32> {
     }
 }
 
+/// Late probe replies may still be on their way through ConPTY: wait briefly, then drop them
+/// so they do not reach the shell. Best effort.
+// shortcut: a fixed wait; a link slower than this can still leak a reply.
+fn discard_input(handle: HandleValue) {
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    // SAFETY: the handle is the process console input handle held by this adapter.
+    unsafe { FlushConsoleInputBuffer(handle as HANDLE) };
+}
+
 fn restore_output_code_page(original: u32) {
     if original != 0 {
         // SAFETY: `original` was reported by the console itself.
@@ -388,6 +398,7 @@ fn restore_when_last_handle(state: &Arc<Mutex<WindowsState>>, lease: &Arc<Termin
         true
     };
     let raw_mode = if state.raw_mode {
+        discard_input(state.input_handle);
         let output = set_console_mode(state.output_handle, state.original_output_mode).is_ok();
         let input =
             output && set_console_mode(state.input_handle, state.original_input_mode).is_ok();

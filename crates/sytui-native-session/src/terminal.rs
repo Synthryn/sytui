@@ -325,6 +325,8 @@ pub(super) struct NativeTerminal {
     /// What the terminal said about itself, asked once at start-up.
     identity: sytui_terminal::TerminalIdentity,
     identity_asked: bool,
+    /// The terminal prints APC commands as text, so no graphics question is written to it.
+    prints_apc: bool,
     /// The user declared that pictures show behind tmux or Rex.
     kitty_opt_in: bool,
     kitty_probe: Option<KittyGraphicsProbe>,

@@ -349,19 +349,40 @@ fn answer_chain_like_a_terminal_without_graphics(terminal: &mut NativeTerminal) 
 }
 
 #[test]
-fn a_device_attributes_reply_settles_the_kitty_query_at_startup_and_after_a_resize() {
+fn a_device_attributes_reply_settles_the_kitty_query_and_a_resize_does_not_ask_again() {
     let mut terminal = NativeTerminal::new_probing_for_test();
-    for _ in 0..2 {
-        answer_chain_like_a_terminal_without_graphics(&mut terminal);
-        assert!(!kitty_in_flight(&terminal), "the DA1 ended the Kitty query");
-        assert!(!terminal.graphics_probe_in_flight());
-        assert!(terminal.next_probe_deadline().is_none(), "nothing left waiting on a deadline");
-        let output = terminal.take_output(1 << 20).expect("chain written");
-        let text = String::from_utf8_lossy(&output).into_owned();
-        assert!(text.contains("f=24"), "the RGB query was asked: {text:?}");
-        assert!(!text.contains("f=32"), "no RGBA query follows a DA1-only answer: {text:?}");
-        terminal.resize(100, 30).expect("resize");
-    }
+    answer_chain_like_a_terminal_without_graphics(&mut terminal);
+    assert!(!kitty_in_flight(&terminal), "the DA1 ended the Kitty query");
+    assert!(!terminal.graphics_probe_in_flight());
+    assert!(terminal.next_probe_deadline().is_none(), "nothing left waiting on a deadline");
+    let output = terminal.take_output(1 << 20).expect("chain written");
+    let text = String::from_utf8_lossy(&output).into_owned();
+    assert!(text.contains("f=24"), "the RGB query was asked: {text:?}");
+    assert!(!text.contains("f=32"), "no RGBA query follows a DA1-only answer: {text:?}");
+    let id = terminal.kitty_probe.as_ref().expect("probe").id().get();
+
+    terminal.resize(100, 30).expect("resize");
+    answer_chain_like_a_terminal_without_graphics(&mut terminal);
+    let output = terminal.take_output(1 << 20).expect("restarted chain");
+    let text = String::from_utf8_lossy(&output).into_owned();
+    assert!(!text.contains("\x1b_G"), "a settled no is kept over a resize: {text:?}");
+
+    // The OK was only slow: it still turns the no into a yes.
+    answer_with(&mut terminal, format!("\x1b_Gi={id};OK\x1b\\").as_bytes());
+    let output = terminal.take_output(1 << 20).expect("rgba query");
+    assert!(String::from_utf8_lossy(&output).contains("f=32"));
+}
+
+#[test]
+fn a_terminal_that_prints_apc_is_asked_no_graphics_question() {
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    terminal.take_output(1 << 20).expect("chain started before the flag was set");
+    terminal.prints_apc = true;
+    terminal.resize(100, 30).expect("resize");
+    answer_chain_like_a_terminal_without_graphics(&mut terminal);
+    let output = terminal.take_output(1 << 20).expect("restarted chain");
+    assert!(!String::from_utf8_lossy(&output).contains("\x1b_G"));
+    assert!(!terminal.graphics_probe_in_flight());
 }
 
 #[test]
