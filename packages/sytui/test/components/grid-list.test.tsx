@@ -122,12 +122,12 @@ describe("GridList", () => {
     await view.user.keyboard("{Tab}");
     expect(await focusAfter(view, "{Tab}")).toBe("after");
     await view.user.keyboard("{Shift+Tab}{ArrowRight}");
-    expect(focusedText()).toBe(" ");
+    expect(focusedText()).toBe("[ ]");
     await view.user.keyboard("{Space}");
     expect(selectedNames(view, "row")).toEqual(["Apple"]);
     expect(log.map(keysOf)).toEqual([["Apple"]]);
     expect(rootProps("grid")["aria-multiselectable"]).toBe(true);
-    await view.user.pointer(cellOf(view, "Cherry", " "));
+    await view.user.pointer(cellOf(view, "Cherry", "[ ]"));
     expect(selectedNames(view, "row")).toEqual(["Apple", "Cherry"]);
   });
 

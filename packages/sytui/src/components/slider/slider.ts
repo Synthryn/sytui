@@ -66,7 +66,7 @@ const SLIDER_TRACK_CLASS_NAME = "w-full h-[16px] bg-muted";
 /** `border` keeps the unfilled part visible on a card in both themes. */
 const SLIDER_VERTICAL_TRACK_CLASS_NAME = "w-[16px] h-[128px] bg-border";
 const SLIDER_THUMB_CLASS_NAME =
-  "text-foreground data-[focus-visible]:text-ring data-[disabled]:text-muted-foreground";
+  "text-foreground data-[dragging]:text-ring data-[focus-visible]:text-ring data-[disabled]:text-muted-foreground";
 const SLIDER_OUTPUT_CLASS_NAME = "text-foreground";
 
 /**
@@ -78,10 +78,15 @@ const PIXEL_VERTICAL_TRACK_CLASS_NAME = "w-[16px] h-[128px]";
 const PIXEL_RAIL_CLASS_NAME = "absolute top-0 left-0 right-0 bottom-0 scale-y-[0.25]";
 const PIXEL_VERTICAL_RAIL_CLASS_NAME = "absolute top-0 left-0 right-0 bottom-0 scale-x-[0.25]";
 const PIXEL_THUMB_CLASS_NAME =
-  "w-[16px] h-[16px] rounded-full bg-foreground scale-75 data-[hovered]:bg-primary-foreground data-[focus-visible]:ring-4 data-[focus-visible]:ring-ring data-[disabled]:bg-muted-foreground";
+  "w-[16px] h-[16px] rounded-full bg-foreground scale-75 data-[hovered]:bg-ring data-[dragging]:bg-primary data-[focus-visible]:ring-4 data-[focus-visible]:ring-ring data-[disabled]:bg-muted-foreground";
 
 const THUMB_GLYPH = "█";
-const VERTICAL_THUMB_GLYPH = "██";
+// Focus on cells takes a hollower glyph: the cell around it changes from the thumb's colour to the background.
+const FOCUS_THUMB_GLYPH = "◆";
+const thumbGlyph = (horizontal: boolean, isFocusVisible: boolean): string => {
+  const glyph = isFocusVisible ? FOCUS_THUMB_GLYPH : THUMB_GLYPH;
+  return horizontal ? glyph : glyph.repeat(2);
+};
 
 interface SliderParts {
   state: SliderState;
@@ -308,7 +313,7 @@ export function SliderTrack(props: SliderTrackProps): ReactElement {
   const end = Math.max(...percents);
   const span = percent(end - start);
   const fill = createElement("div", {
-    className: `${horizontal ? "absolute top-0 h-full" : "absolute left-0 w-full"} ${pixel ? "rounded-full " : ""}bg-primary`,
+    className: `${horizontal ? "absolute top-0 h-full" : "absolute left-0 w-full"} ${pixel ? "rounded-full " : ""}${isDisabled ? "bg-muted-foreground" : "bg-primary"}`,
     style: horizontal
       ? { [mirrored ? "right" : "left"]: percent(start), width: span }
       : { bottom: percent(start), height: span },
@@ -446,7 +451,7 @@ export function SliderThumb(props: SliderThumbProps): ReactElement {
     ...props,
     values,
     defaultClassName: pixel ? PIXEL_THUMB_CLASS_NAME : SLIDER_THUMB_CLASS_NAME,
-    defaultChildren: pixel ? null : horizontal ? THUMB_GLYPH : VERTICAL_THUMB_GLYPH,
+    defaultChildren: pixel ? null : thumbGlyph(horizontal, values.isFocusVisible),
   });
   const along = state.getThumbPercent(index);
   const position = horizontal

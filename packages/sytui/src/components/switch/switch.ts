@@ -1,3 +1,4 @@
+import { useDrawing } from "../../react/root-context.ts";
 import { createElement, type ReactElement, type Ref } from "react";
 import { switchMark } from "../shared/selection-marks.ts";
 import { useToggleState } from "../shared/lazy-stately.ts";
@@ -75,6 +76,7 @@ export function Switch(props: SwitchProps): ReactElement {
     isDisabled,
     isReadOnly,
   };
+  const drawing = useDrawing();
   const glyphs = SELECTION_GLYPHS[merged.glyphs ?? "unicode"];
   const tone = isDisabled
     ? "text-muted-foreground"
@@ -93,7 +95,7 @@ export function Switch(props: SwitchProps): ReactElement {
             { key: "indicator", className: tone },
             isSelected ? glyphs.switchOn : glyphs.switchOff,
           )
-        : switchMark({ isSelected, isDisabled, isInvalid: false }),
+        : switchMark({ ...values, isInvalid: false }, drawing),
     control,
     state: {
       "aria-checked": isSelected,

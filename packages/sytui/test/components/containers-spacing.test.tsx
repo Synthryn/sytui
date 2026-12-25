@@ -86,7 +86,7 @@ describe("containers own the edge", () => {
     expect(items).toEqual([inside, inside, inside]);
   });
 
-  it("a grid list row spans the inside of the list's border", async () => {
+  it("a grid list row spans the list's whole width: its frame is a fill", async () => {
     await mount(
       column(
         h(
@@ -97,7 +97,7 @@ describe("containers own the edge", () => {
         ),
       ),
     );
-    const { inside, items } = insideAndItems("grid", "row", 1);
+    const { inside, items } = insideAndItems("grid", "row", 0);
     expect(items).toEqual([inside, inside]);
   });
 });

@@ -7,7 +7,8 @@ export const VIRTUAL_FEED_DEFAULTS = {
   initialItems: 24,
   initialPosition: "tail",
   followTail: true,
-  className: "flex flex-col h-full w-full",
+  className:
+    "flex flex-col h-full w-full data-[focus-visible]:ring-2 data-[focus-visible]:ring-ring",
 } as const;
 
 export type VirtualFeedAlign = "start" | "center" | "end" | "nearest";

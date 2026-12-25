@@ -20,7 +20,7 @@ export interface TabProps extends RenderProps<TabRenderProps> {
   onHoverChange?: (isHovering: boolean) => void;
 }
 
-export const TAB_CLASS_NAME = `${CENTRED} relative w-fit text-foreground data-[hovered]:bg-muted data-[focus-visible]:underline data-[selected]:bg-primary data-[selected]:text-primary-foreground data-[disabled]:text-muted-foreground`;
+export const TAB_CLASS_NAME = `${CENTRED} relative w-fit text-foreground data-[hovered]:bg-hover data-[pressed]:bg-secondary data-[selected]:bg-primary data-[selected]:text-primary-foreground data-[disabled]:text-muted-foreground`;
 
 /** Describes a tab for the `TabList` to render; never mounted. */
 export const Tab = defineCollectionItem(function Tab(_props: TabProps): ReactElement | null {

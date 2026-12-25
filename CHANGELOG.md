@@ -68,6 +68,12 @@ All notable changes to SyTUI are documented here. The format follows
 - `console.log`, warnings and crash reports no longer paint over the page or vanish with it. After a
   crash or a kill the terminal is restored and what went to stderr is printed, when stderr goes to
   the terminal; held `console.log` output is lost then.
+- Ticks and radio dots are centred, unselected checkboxes and radios read differently in cell
+  terminals, and ListBox, Menu, GridList and Tree share one frame.
+- Keyboard focus is visible on every component, and hover, pressed, read-only and disabled
+  states have their own looks.
+- White text no longer lands on white backgrounds in toggle buttons and diff views.
+- A label inside a field is lifted only on terminals that draw pixels.
 - The border colour of the showcase light, Solarized Light and Dracula themes reaches 3 to 1 on the
   page and on a card.
 - `assessStyleContrast` also reads `#rgb`, `rgb()` and `oklch()` colours and mixes a translucent

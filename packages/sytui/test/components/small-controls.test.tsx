@@ -263,23 +263,14 @@ describe("Tag chip, keycap, toggle, breadcrumbs", () => {
 describe("Selection marks off state", () => {
   afterEach(unmountAll);
 
-  it("draws an unselected checkbox and radio as one rounded fill, with no outline", async () => {
+  it("draws an unselected checkbox and radio with different marks on cells", async () => {
     const checkbox = await mount(h(Checkbox, null, "Agree"), OPTIONS);
-    const box = boxOf("checkbox");
-    const left = checkbox.cellAt(box.row, box.column);
-    const right = checkbox.cellAt(box.row, box.column + 2);
-    // A three-cell mark on the cell route has a rounded end on each side, both in the fill colour.
-    expect([left.text, right.text]).toEqual(["▐", "▌"]);
-    expect(left.foreground).not.toBeNull();
-    expect(right.foreground).toEqual(left.foreground);
+    expect(checkbox.frame()).toContain("[ ] Agree");
     await checkbox.unmount();
     const radio = await mount(
       h(RadioGroup, { "aria-label": "p" }, h(Radio, { value: "a" }, "A")),
       OPTIONS,
     );
-    const disc = boxOf("radio");
-    const side = radio.cellAt(disc.row, disc.column);
-    expect(side.text).toBe("▐");
-    expect(side.foreground).toEqual(left.foreground);
+    expect(radio.frame()).toContain("( ) A");
   });
 });

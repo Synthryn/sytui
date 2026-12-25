@@ -55,6 +55,15 @@ const PADDING: Readonly<Record<ControlSize, string>> = {
   icon: "px-0",
 };
 
+/**
+ * Keyboard focus of a box-shaped control: a ring around it. One row of cells has no room for a ring, so it fills.
+ * The `selected` pair keeps a selected control's focus from being painted over by its own fill.
+ */
+export const focusRing = ({ drawing, size }: Control): string =>
+  drawing === "cells" && size === "small"
+    ? "data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[selected]:data-[focus-visible]:bg-ring data-[selected]:data-[focus-visible]:text-ring-foreground data-[focus-visible]:underline"
+    : "data-[focus-visible]:ring-2 data-[focus-visible]:ring-ring";
+
 /** A control whose label stands in the middle, whatever height or width the author gives it. */
 export const CENTRED = "flex shrink-0 flex-row items-center justify-center text-center";
 /**
@@ -77,6 +86,8 @@ export interface Control {
   readonly drawing: Drawing;
   /** Height and corners of the box. */
   readonly box: string;
+  /** The corner class inside `box`, for a surface drawn within the control. */
+  readonly radius: string;
   /** Space beside the content. */
   readonly padding: string;
 }
@@ -85,7 +96,9 @@ export function useControl(own: ControlSizeProp | undefined): Control {
   const inherited = useContext(ControlSizeContext);
   const drawing = useDrawing();
   const size = sizeName(own ?? inherited ?? "default");
-  return { size, drawing, box: BOX[drawing][size], padding: PADDING[size] };
+  const box = BOX[drawing][size];
+  const radius = size === "small" ? "rounded" : "rounded-md";
+  return { size, drawing, box, radius, padding: PADDING[size] };
 }
 
 /**
@@ -99,11 +112,11 @@ export function fieldOutline(
 ): string {
   const states = "data-[disabled]:text-muted-foreground";
   if (drawing !== "cells") {
-    return `inset-ring-1 inset-ring-border ${focus}:inset-ring-2 ${focus}:inset-ring-ring data-[disabled]:inset-ring-border/50 data-[invalid]:inset-ring-destructive ${states}`;
+    return `inset-ring-1 inset-ring-border data-[hovered]:bg-hover data-[pressed]:bg-accent data-[readonly]:bg-muted data-[readonly]:inset-ring-border/50 ${focus}:inset-ring-2 ${focus}:inset-ring-ring data-[disabled]:inset-ring-border/50 data-[invalid]:inset-ring-destructive ${states}`;
   }
   if (size === "small")
-    return `bg-secondary ${focus}:underline data-[invalid]:text-destructive ${states}`;
-  return `bg-secondary border border-secondary ${focus}:border-ring data-[invalid]:border-destructive ${states}`;
+    return `bg-secondary data-[hovered]:bg-hover data-[pressed]:bg-accent data-[readonly]:bg-transparent ${focus}:bg-ring ${focus}:text-ring-foreground ${focus}:underline data-[invalid]:text-destructive ${states}`;
+  return `bg-secondary border border-secondary data-[hovered]:bg-hover data-[hovered]:border-hover data-[pressed]:bg-accent data-[pressed]:border-accent data-[readonly]:bg-transparent ${focus}:border-ring data-[invalid]:border-destructive ${states}`;
 }
 
 /** Padding of a field: on cells the border already takes a column on each side. */

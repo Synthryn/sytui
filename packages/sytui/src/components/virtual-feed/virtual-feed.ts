@@ -1,3 +1,4 @@
+import { useFocusRing } from "../shared/focus.ts";
 import { watchHandlerProps } from "../../handler-errors.ts";
 import { createElement, memo, useState, type ReactElement, type ReactNode } from "react";
 import type { Key } from "react-stately";
@@ -87,6 +88,8 @@ export function VirtualFeed<T>(given: VirtualFeedProps<T>): ReactElement {
     ref,
   );
 
+  const { focusProps, isFocusVisible } = useFocusRing();
+
   const rows: ReactNode[] = [];
   for (let index = current.start; index < current.end; index += 1) {
     const item = items[index];
@@ -113,6 +116,8 @@ export function VirtualFeed<T>(given: VirtualFeedProps<T>): ReactElement {
       role: "feed",
       tabIndex: 0,
       className: scrollable({ className }).className,
+      "data-focus-visible": isFocusVisible ? "true" : undefined,
+      ...focusProps,
       // Only the newest item can be followed: a window short of it ends where its content does.
       followEnd: followTail && current.end >= items.length,
       ...host.rootProps,

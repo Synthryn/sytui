@@ -33,7 +33,10 @@ export function SelectionIndicator(props: SelectionIndicatorProps): ReactElement
   const { isSelected, ...rest } = props;
   if (!(isSelected ?? item?.isSelected ?? false)) return null;
   return createElement(SharedElement, {
-    className: SELECTION_INDICATOR_CLASS_NAME,
+    className:
+      item?.radius === undefined
+        ? SELECTION_INDICATOR_CLASS_NAME
+        : `${SELECTION_INDICATOR_CLASS_NAME} ${item.radius}`,
     ...rest,
     name: NAME,
   });

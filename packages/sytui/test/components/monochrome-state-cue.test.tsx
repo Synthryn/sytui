@@ -171,7 +171,9 @@ describe("monochrome state cue", () => {
     const idle = await mountList(THUMB, OPTIONS);
     const focused = await mountList(THUMB, OPTIONS);
     await focused.user.keyboard("{Tab}");
-    expect(focused.cell("█")).not.toEqual(idle.cell("█"));
+    // Focus swaps the glyph, so the cue survives without colour.
+    expect(idle.frame()).not.toContain("◆");
+    expect(focused.frame()).toContain("◆");
   });
 
   it("does not underline the text of a focused input: its caret already shows focus", async () => {

@@ -105,6 +105,8 @@ interface InputElementOptions {
   multiline: boolean;
   wordWrap?: boolean;
   defaultClassName: string;
+  /** The box fills with the ring colour while focused. */
+  focusFills?: boolean;
 }
 
 export function useInputElement(
@@ -163,7 +165,11 @@ function useInputParts(
   const resolved = useRenderProps({
     ...props,
     values,
-    defaultClassName: options.defaultClassName,
+    // The placeholder is the input's own text: muted, unless the focus fill has to carry it.
+    defaultClassName:
+      value === "" && props.placeholder !== undefined && !(options.focusFills && isFocused)
+        ? `${options.defaultClassName ?? ""} text-muted-foreground`
+        : options.defaultClassName,
     hasCaret: true,
   });
   const element = createElement(
@@ -212,6 +218,7 @@ export function Input(props: InputProps): ReactElement {
   const text = useInputParts(grouped ? rest : own, useMergedRefs<DirectHandle>(press.target, ref), {
     multiline: false,
     defaultClassName: BARE_INPUT,
+    focusFills: control.drawing === "cells" && control.size === "small",
   });
   const box = useRenderProps<InputRenderProps>({
     className,

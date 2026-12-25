@@ -139,13 +139,23 @@ describe("overlay presentation", () => {
         MenuTrigger,
         null,
         h(Button, { id: "trigger" }, "Actions"),
-        h(Popover, null, h(Menu, { "aria-label": "Actions" }, h(MenuItem, { id: "cut" }, "Cut"))),
+        h(
+          Popover,
+          null,
+          h(
+            Menu,
+            { "aria-label": "Actions" },
+            h(MenuItem, { id: "cut" }, "Cut"),
+            h(MenuItem, { id: "copy" }, "Copy"),
+          ),
+        ),
       ),
       { ...SIZE, painted: true },
     );
     await view.user.keyboard("{Tab}");
     expect(await frames(view, () => view.user.keyboard("{Enter}"))).toBe(1);
-    expect(view.cell("Cut").underline).toBe(true);
+    // Focused: the item's fill differs from its neighbour's.
+    expect(view.cell("Cut").background).not.toEqual(view.cell("Copy").background);
   });
 
   it("presents a queued toast in one frame", async () => {

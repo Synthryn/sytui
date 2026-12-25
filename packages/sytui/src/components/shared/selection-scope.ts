@@ -3,6 +3,8 @@ import { createContext, createElement, type ReactElement, type ReactNode } from 
 /** What a selectable item (`Tab`, `ToggleButton`, `Radio`) tells the `SelectionIndicator` inside it. */
 export interface SelectionIndicatorValue {
   isSelected: boolean;
+  /** The corner-radius class of the control, which the indicator follows. */
+  radius?: string | undefined;
 }
 
 export const SelectionIndicatorContext = createContext<SelectionIndicatorValue | null>(null);
@@ -16,6 +18,14 @@ export function isolated(className: string | undefined): string {
   return className === undefined ? "isolate" : `${className} isolate`;
 }
 
-export function selectionScope(isSelected: boolean, children: ReactNode): ReactElement {
-  return createElement(SelectionIndicatorContext.Provider, { value: { isSelected } }, children);
+export function selectionScope(
+  isSelected: boolean,
+  children: ReactNode,
+  radius?: string,
+): ReactElement {
+  return createElement(
+    SelectionIndicatorContext.Provider,
+    { value: { isSelected, radius } },
+    children,
+  );
 }
