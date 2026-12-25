@@ -18,12 +18,16 @@ All notable changes to SyTUI are documented here. The format follows
 - `advanced.interrupts.enabled: false` no longer turns off the handling of uncaught errors.
 - An error in an event handler no longer ends the app.
 - A second `run()` on a terminal that already has an app throws.
+- On the alternate screen, stdout writes are now held and printed after the app leaves it. An app
+  that writes its own escape codes needs `advanced.externalOutputMode: "passthrough"`.
 
 ### Fixed
 
 - `process.exit()`, or an app that ends at once, leaves the terminal usable: modes are reset and
   start-up replies no longer appear at the prompt.
 - With mouse capture off, the wheel scrolls on the alternate screen.
+- `console.log`, warnings and crash reports no longer paint over the page or vanish with it. After a
+  crash or a kill the terminal is restored when stderr goes to it.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
