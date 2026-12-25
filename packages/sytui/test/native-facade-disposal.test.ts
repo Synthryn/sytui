@@ -55,6 +55,29 @@ function deterministicScheduler(): {
 }
 
 describe("native facade disposal", () => {
+  it("refuses a second run without closing the app that is running", async () => {
+    const session = new FakeNativeSession();
+    const fixture = appFixture("closed");
+    const source = directSource({ current: null });
+    await source.ready;
+    const app = attachNativeFacade(
+      fixture.app,
+      createNativeFacadeBridge({
+        ...source,
+        viewport: { columns: 80, rows: 24 },
+        sessionFactory: () => session,
+        nativeOutputOwnership: "native",
+      }),
+    );
+    const first = app.run();
+    await expect(app.run()).rejects.toMatchObject({
+      code: "SYTUI_APP_INVALID_STATE",
+      message: "an app is already running",
+    });
+    expect(session.isDisposed()).toBe(false);
+    await first;
+  });
+
   it("bounds a never-settling route callback and reports uncertain completion", async () => {
     const callback = Promise.withResolvers<void>();
     const errors: unknown[] = [];

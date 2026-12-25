@@ -18,7 +18,7 @@ import {
 } from "../shared/collections/index.ts";
 import { mirrorRow, useLocale } from "../shared/i18n.ts";
 import { content, propsOf, useListBehavior, useListItem } from "../shared/list-collection.ts";
-import { selectionScope } from "../shared/selection-scope.ts";
+import { isolated, selectionScope } from "../shared/selection-scope.ts";
 import {
   toIntrinsicProps,
   forwardedAttributes,
@@ -91,6 +91,7 @@ function TabRow(props: {
       "aria-label": tabProps["aria-label"],
       "aria-selected": item.values.isSelected,
       ...resolved,
+      className: isolated(resolved.className),
       id: tabs.idOf("tab", node.key),
       role: "tab",
       ref: item.ref,

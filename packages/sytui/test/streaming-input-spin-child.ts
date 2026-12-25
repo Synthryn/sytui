@@ -51,6 +51,7 @@ function press(): void {
 const app = createSourceApp({
   source,
   advanced: {
+    externalOutputMode: "passthrough",
     environment: {
       inputIsTTY: true,
       outputIsTTY: true,

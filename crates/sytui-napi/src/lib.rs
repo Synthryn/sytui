@@ -68,6 +68,43 @@ pub fn wrap_window(request: NativeWrapWindowRequest) -> napi::Result<NativeWrapW
     core::native_wrap_window(request).map_err(Into::into)
 }
 
+/// Keeps descriptor 2 away from the terminal the app owns; `restore` is written if the process dies.
+///
+/// # Errors
+///
+/// Returns the operating-system error when the holder cannot be started.
+#[napi(catch_unwind)]
+pub fn hold_stderr(restore: String) -> napi::Result<bool> {
+    #[cfg(unix)]
+    {
+        core::held_stderr::hold_stderr(restore)
+            .map_err(|error| napi::Error::from_reason(error.to_string()))
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = restore;
+        Ok(false)
+    }
+}
+
+/// Returns descriptor 2 to the terminal and hands back the held bytes.
+///
+/// # Errors
+///
+/// Returns the operating-system error when the descriptor cannot be restored.
+#[napi(catch_unwind)]
+pub fn release_stderr() -> napi::Result<Option<String>> {
+    #[cfg(unix)]
+    {
+        core::held_stderr::release_stderr()
+            .map_err(|error| napi::Error::from_reason(error.to_string()))
+    }
+    #[cfg(not(unix))]
+    {
+        Ok(None)
+    }
+}
+
 /// Counts the physical rows of one wrapped text without materializing rows.
 ///
 /// # Errors
@@ -76,6 +113,16 @@ pub fn wrap_window(request: NativeWrapWindowRequest) -> napi::Result<NativeWrapW
 #[napi(catch_unwind)]
 pub fn wrap_row_count(request: NativeWrapRowCountRequest) -> napi::Result<u32> {
     core::native_wrap_row_count(request).map_err(Into::into)
+}
+
+/// Puts back the Windows console modes and output code page; does nothing elsewhere.
+///
+/// # Errors
+///
+/// Returns a binding error naming the value the console refused.
+#[napi(catch_unwind)]
+pub fn restore_console() -> napi::Result<()> {
+    core::restore_console().map_err(Into::into)
 }
 
 /// Parses Markdown into its top-level block tree with UTF-16 source offsets.
@@ -271,6 +318,7 @@ pub fn create(options: Option<NativeSessionOptions>) -> napi::Result<NativeSessi
     } else {
         CoreNativeSession::new_handle_with_settings(&settings)
     };
+    inner.ensure_started_handle()?;
     if let Some(timeout_ms) = timeout_ms {
         inner.set_standalone_escape_timeout_handle(timeout_ms)?;
     }

@@ -3,6 +3,7 @@ import type { SelectionInputDecision } from "./selection-paint.ts";
 import { environmentValue } from "./env/env.ts";
 import { logEvent, logSuppressedFailure } from "./core/logging.ts";
 import { createNativeSession, isLoadedNativeSession } from "./host/native.ts";
+import { routeCapturedOutput } from "./host/captured-output.ts";
 import { bindNativeInlineScreen } from "./host/inline-screen.ts";
 import { footerHeightRows } from "./host/screen.ts";
 import { disposeNativeSessionWithRetry } from "./host/native-session-dispose.ts";
@@ -12,7 +13,6 @@ import type {
   NativeCapabilitySnapshot,
   NativeOutputProfile,
   NativeAppliedCommit,
-  NativeRenderBackend,
   NativeTerminalObservation,
   NativeTerminalModes,
   NodeTerminalApp,
@@ -39,7 +39,7 @@ import type { createNativeVectorGraphicsEvidenceSource } from "./capabilities.ts
 import type { PublicNativePointerAdmission } from "./public-interaction.ts";
 import { omitUndefinedFor } from "./runtime/optional.ts";
 import { colorProofHolds, dropColorProof, recordColorProof } from "./native-color-proof.ts";
-import { createBackendWatch } from "./native-backend-watch.ts";
+import { createBackendRepaint, createBackendWatch } from "./native-backend-watch.ts";
 
 type NativeVectorGraphicsEvidenceSource = ReturnType<
   typeof createNativeVectorGraphicsEvidenceSource
@@ -390,6 +390,7 @@ interface PublicNativeBridgeInput<State> {
   readonly textSelection?: TextSelectionController | undefined;
   readonly onAcceptedAppliedCommit?: ((commit: NativeAppliedCommit | null) => void) | undefined;
   readonly onAcceptedMotionCommit?: ((commit: NativeAppliedCommit) => void) | undefined;
+  readonly onNativeWake: () => void;
   readonly onSessionLease?: ((session: NativeSessionHandle) => void) | undefined;
 }
 
@@ -408,8 +409,10 @@ function createPublicNativeBridge<State>({
   textSelection,
   onAcceptedAppliedCommit,
   onAcceptedMotionCommit,
+  onNativeWake,
   onSessionLease,
 }: PublicNativeBridgeInput<State>): NativeFacadeBridge<State> {
+  let stopCapturedRoute: (() => Promise<void>) | null = null;
   let nativeBridge: NativeFacadeBridge<State> | null = null;
   let closed = false;
   const updateStyleEnvironment = (session: NativeSessionHandle): void =>
@@ -431,6 +434,7 @@ function createPublicNativeBridge<State>({
       nativeOutputOwnership: nativeSession.terminalOwnership,
       onAcceptedAppliedCommit,
       onAcceptedMotionCommit,
+      onNativeWake,
       onSessionLease: (session) => {
         if (nativeSession.terminalOwnership === "native") {
           nativeVectorGraphicsEvidence.bindSession(session);
@@ -441,6 +445,7 @@ function createPublicNativeBridge<State>({
           else assembled.app.setBeforeFirstRender(refresh);
           // A session that only paints for the host writer cannot write to the terminal.
           bindNativeInlineScreen(assembled.inline, session);
+          stopCapturedRoute = routeSplitFooterOutput(assembled, session);
         }
         onSessionLease?.(session);
         nativeSession.markHandedOff?.(session);
@@ -471,10 +476,7 @@ function createPublicNativeBridge<State>({
           suppressHostParsedPointers,
         ),
       suppressNativeResize,
-      renderDimensions: () => {
-        const renderedDimensions = sessionRenderDimensions(assembled.session.snapshot);
-        return renderedDimensions ?? assembled.interaction.snapshot.viewport ?? dimensions;
-      },
+      renderDimensions: () => currentRenderDimensions(assembled, dimensions),
       ...(theme === undefined ? {} : { theme }),
       ...(styleEnvironment === undefined ? {} : { styleEnvironment }),
       nativeOutputAuthority: true,
@@ -507,9 +509,32 @@ function createPublicNativeBridge<State>({
   assembled.app.setBeforeHostClose(async () => {
     closed = true;
     nativeSession.disposeIfUnstarted?.();
+    // Rows already sent have to reach the session before it goes.
+    await stopCapturedRoute?.();
     await disposeNativeBridge(bridge, nativeVectorGraphicsEvidence);
   });
   return bridge;
+}
+
+function currentRenderDimensions<State>(
+  assembled: NodeTerminalApp<State, PublicTypes.UIElement>,
+  initial: TerminalDimensions,
+): TerminalDimensions {
+  return (
+    sessionRenderDimensions(assembled.session.snapshot) ??
+    assembled.interaction.snapshot.viewport ??
+    initial
+  );
+}
+
+// The native side owns the terminal, so captured rows go above the footer through it.
+function routeSplitFooterOutput<State>(
+  assembled: NodeTerminalApp<State, PublicTypes.UIElement>,
+  session: NativeSessionHandle,
+): (() => Promise<void>) | null {
+  return assembled.session.snapshot.screenMode === "split-footer"
+    ? routeCapturedOutput((rows) => session.writeAbove?.(rows))
+    : null;
 }
 
 function currentNativeCapabilitySnapshot<State>(
@@ -670,13 +695,13 @@ function setNativePointerAdmissionForCurrentRoute<State>(
   });
 }
 
-async function refreshRemoteStyleEnvironment<State>(
+async function refreshStyleEnvironment<State>(
   session: NativeSessionHandle,
   assembled: NodeTerminalApp<State, PublicTypes.UIElement>,
   bridge: NativeFacadeBridge<State>,
   witness: NodeTerminalApp<State, PublicTypes.UIElement>["capabilities"]["snapshot"],
   syncRoute: () => boolean,
-): Promise<undefined> {
+): Promise<boolean> {
   const current = assembled.capabilities.snapshot;
   if (
     bridge.disposed ||
@@ -686,14 +711,18 @@ async function refreshRemoteStyleEnvironment<State>(
     current.routeGeneration !== witness.routeGeneration ||
     current.epoch !== witness.epoch
   )
-    return undefined;
+    return false;
   const before = assembled.app.styleEnvironment;
   updatePublicNativeStyleEnvironment(session, assembled, bridge, syncRoute);
   const after = assembled.app.styleEnvironment;
-  if (before.colorDepth !== after.colorDepth || before.noColor !== after.noColor) {
+  if (
+    before.colorDepth !== after.colorDepth ||
+    before.noColor !== after.noColor ||
+    before.colorScheme !== after.colorScheme
+  ) {
     await assembled.app.invalidate();
   }
-  return undefined;
+  return true;
 }
 
 function rejectWhileActive<State>(
@@ -711,14 +740,10 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
   readonly requestSelectionPaint: (decision: SelectionInputDecision) => void;
   readonly resize: (columns: number, rows: number) => void;
 }> {
-  // A session starts on cells with no reuploads: the first frame is painted before any startup
-  // probe reply is read, so the proof that follows (a backend or generation change) repaints it.
-  let renderedBackend: NativeRenderBackend = "cell";
-  let renderedReuploads = "0";
   let pendingFrameChecked = false;
   const backendWatch = createBackendWatch(
-    () => repaintForRenderBackend(),
-    () => bridge.disposed || renderedBackend === "kitty",
+    () => backendRepaint.check(),
+    () => bridge.disposed || backendRepaint.rendersKitty(),
   );
   const bridge = createPublicNativeBridge({
     source: options.source,
@@ -739,40 +764,58 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
         pendingFrameChecked = true;
         backendWatch.afterFirstFrame();
       }
+      if (commit !== null) backendRepaint.check();
       options.nativeVectorGraphicsEvidence.refresh();
       options.onAcceptedAppliedCommit?.(commit);
     },
     onAcceptedMotionCommit: options.onAcceptedMotionCommit,
+    onNativeWake: () => backendRepaint.check(),
     onSessionLease: options.onSessionLease,
   });
   const pendingRefreshes = new Map<string, Promise<void>>();
-  let backendRepaint: Promise<void> | null = null;
-  const repaintForRenderBackend = (): void => {
+  let styledColors: string | null = null;
+  const refreshStyle = (colors: string | null = null): void => {
+    const assembled = options.assembled;
     const session = bridge.session;
-    if (bridge.disposed || session === null || options.assembled.app.snapshot.state !== "active")
-      return;
-    const observed = session.terminalObservation?.call(session) ?? null;
-    if (observed === null) return;
-    const { renderBackend: backend, graphicsReuploadGeneration: reuploads } = observed;
-    reportLostPixelsInDevelopment(observed.graphicsLossReason);
-    if (backend === renderedBackend && reuploads === renderedReuploads) return;
-    renderedBackend = backend;
-    renderedReuploads = reuploads;
-    if (backendRepaint !== null) return undefined;
-    backendRepaint = bridge
+    if (bridge.disposed || session === null || assembled.app.snapshot.state !== "active") return;
+    const witness = assembled.capabilities.snapshot;
+    const key = JSON.stringify([witness.route, witness.routeGeneration, witness.epoch]);
+    if (pendingRefreshes.has(key)) return;
+    const refresh = bridge
       .whenIdle()
-      .then(async () => {
-        if (bridge.disposed || bridge.session !== session) return undefined;
-        if (options.assembled.app.snapshot.state !== "active") return undefined;
-        bridge.forceNativeFullFrameAfterNextRoot();
-        await options.assembled.app.invalidate();
+      .then(() =>
+        refreshStyleEnvironment(
+          session,
+          assembled,
+          bridge,
+          witness,
+          options.nativeVectorGraphicsEvidence.syncRoute,
+        ),
+      )
+      .then((refreshed) => {
+        if (refreshed) styledColors = colors;
         return undefined;
       })
-      .catch((cause: unknown) => rejectWhileActive(options.assembled, cause))
+      .catch((cause: unknown) => rejectWhileActive(assembled, cause))
       .finally(() => {
-        backendRepaint = null;
+        pendingRefreshes.delete(key);
       });
+    pendingRefreshes.set(key, refresh);
   };
+  const backendRepaint = createBackendRepaint({
+    bridge,
+    app: options.assembled.app,
+    onObserved: (observed) => {
+      reportLostPixelsInDevelopment(observed.graphicsLossReason);
+      // Over SSH every read refreshes the style; here only the terminal's late colour answers can.
+      const depth = observed.colorDepth ?? null;
+      const scheme = observed.colorScheme ?? null;
+      const colors = depth === null && scheme === null ? null : `${depth} ${scheme}`;
+      if (options.assembled.selection.route !== "ssh" && colors !== styledColors)
+        refreshStyle(colors);
+    },
+    onError: (cause) => rejectWhileActive(options.assembled, cause),
+  });
   return Object.freeze({
     app: attachNativeFacade(options.interaction, bridge),
     requestSelectionPaint: bridge.requestSelectionPaint.bind(bridge),
@@ -784,37 +827,7 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
     repaint: bridge.repaint.bind(bridge),
     refreshAfterNativeRead: (): void => {
       backendWatch.afterRead();
-      const assembled = options.assembled;
-      const session = bridge.session;
-      if (
-        assembled.selection.route !== "ssh" ||
-        bridge.disposed ||
-        session === null ||
-        assembled.app.snapshot.state !== "active"
-      )
-        return undefined;
-      const witness = assembled.capabilities.snapshot;
-      const key = JSON.stringify([witness.route, witness.routeGeneration, witness.epoch]);
-      if (pendingRefreshes.has(key)) return undefined;
-      const refresh = bridge
-        .whenIdle()
-        .then(() =>
-          refreshRemoteStyleEnvironment(
-            session,
-            options.assembled,
-            bridge,
-            witness,
-            options.nativeVectorGraphicsEvidence.syncRoute,
-          ),
-        )
-        .catch((cause: unknown) => {
-          if (assembled.app.snapshot.state === "active")
-            assembled.host.rejectNativeOutputAuthority(cause);
-        })
-        .finally(() => {
-          pendingRefreshes.delete(key);
-        });
-      pendingRefreshes.set(key, refresh);
+      if (options.assembled.selection.route === "ssh") refreshStyle();
     },
     resize: (columns: number, rows: number): void => {
       if (options.assembled.selection.route === "ssh") {

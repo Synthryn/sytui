@@ -1,4 +1,4 @@
-import type { NativeTerminalObservation } from "./native-public-types.ts";
+import type { NativeRenderBackend, NativeTerminalObservation } from "./native-public-types.ts";
 import {
   hasExactOwnDataProperties,
   isNonProxyRecord as isNativeRecord,
@@ -9,6 +9,20 @@ type NativeArtifactFailure = (message: string, artifactPath: string) => Error;
 
 const MAX_NATIVE_FIELD_BYTES = 128;
 const NATIVE_FIELD_ENCODER = new TextEncoder();
+
+const REPLY_KEYS = [
+  "terminalVersion",
+  "deviceAttributes",
+  "secondaryAttributes",
+  "graphicsAttributes",
+] as const;
+
+type Replies = [string | null, string | null, string | null, string | null];
+
+/** One entry per `REPLY_KEYS`: a bounded answer, or `null` when the terminal gave none. */
+function areReplies(values: readonly unknown[]): values is Replies {
+  return values.every(isNullableField);
+}
 
 export function nativeTerminalObservation(
   value: unknown,
@@ -38,6 +52,11 @@ export function nativeTerminalObservation(
     "hostRouteGeneration",
     "hostRouteEpoch",
     "graphicsLossReason",
+    "paintedBackend",
+    "paintedReuploadGeneration",
+    "keyboardProtocol",
+    "colorScheme",
+    ...REPLY_KEYS,
   ];
   const keys = [...requiredKeys, ...nullableKeys.filter((key) => Object.hasOwn(value, key))];
   if (!hasExactOwnDataProperties(value, keys)) {
@@ -49,17 +68,18 @@ export function nativeTerminalObservation(
   const { resizeGeneration, graphicsReuploadGeneration } = value;
   const colorDepth = value.colorDepth ?? null;
   const graphicsLossReason = value.graphicsLossReason ?? null;
+  const paintedBackend = value.paintedBackend ?? null;
+  const paintedReuploadGeneration = value.paintedReuploadGeneration ?? null;
+  const keyboardProtocol = value.keyboardProtocol ?? false;
+  const colorScheme = value.colorScheme ?? null;
+  const replies = REPLY_KEYS.map((key) => value[key] ?? null);
   const hostRouteStamp = normalizeHostRouteStamp([hostRoute, hostRouteGeneration, hostRouteEpoch]);
   if (
     typeof route !== "string" ||
     route.length === 0 ||
     !isSafeCount(columns) ||
     !isSafeCount(rows) ||
-    (colorDepth !== null &&
-      colorDepth !== "monochrome" &&
-      colorDepth !== "ansi16" &&
-      colorDepth !== "ansi256" &&
-      colorDepth !== "truecolor") ||
+    !isColorDepth(colorDepth) ||
     typeof inputIsTerminal !== "boolean" ||
     typeof outputIsTerminal !== "boolean" ||
     typeof headless !== "boolean" ||
@@ -68,14 +88,20 @@ export function nativeTerminalObservation(
     !isNativeField(nativeRouteGeneration) ||
     !isCanonicalUint64(resizeGeneration) ||
     !isCanonicalUint64(graphicsReuploadGeneration) ||
-    (graphicsLossReason !== null && !isNativeField(graphicsLossReason)) ||
-    (renderBackend !== "kitty" && renderBackend !== "cell")
+    !isNullableField(graphicsLossReason) ||
+    typeof keyboardProtocol !== "boolean" ||
+    !isColorScheme(colorScheme) ||
+    !areReplies(replies) ||
+    !isRenderBackend(renderBackend) ||
+    !isPaintedBackend(paintedBackend) ||
+    !isNullableUint64(paintedReuploadGeneration)
   ) {
     throw invalidArtifact(
       "the artifact returned malformed terminal observation fields",
       artifactPath,
     );
   }
+  const [terminalVersion, deviceAttributes, secondaryAttributes, graphicsAttributes] = replies;
   return Object.freeze({
     route,
     columns,
@@ -93,7 +119,46 @@ export function nativeTerminalObservation(
     graphicsReuploadGeneration,
     graphicsLossReason,
     renderBackend,
+    paintedBackend,
+    paintedReuploadGeneration,
+    terminalVersion,
+    keyboardProtocol,
+    deviceAttributes,
+    secondaryAttributes,
+    graphicsAttributes,
+    colorScheme,
   });
+}
+
+function isColorDepth(value: unknown): value is NativeTerminalObservation["colorDepth"] {
+  return (
+    value === null ||
+    value === "monochrome" ||
+    value === "ansi16" ||
+    value === "ansi256" ||
+    value === "truecolor"
+  );
+}
+
+function isColorScheme(value: unknown): value is NativeTerminalObservation["colorScheme"] {
+  return value === null || value === "dark" || value === "light";
+}
+
+function isNullableField(value: unknown): value is string | null {
+  return value === null || isNativeField(value);
+}
+
+function isNullableUint64(value: unknown): value is string | null {
+  return value === null || isCanonicalUint64(value);
+}
+
+function isRenderBackend(value: unknown): value is NativeRenderBackend {
+  return value === "kitty" || value === "cell";
+}
+
+/** `null` until a frame has been painted. */
+function isPaintedBackend(value: unknown): value is NativeRenderBackend | null {
+  return value === null || isRenderBackend(value);
 }
 
 export function isNativeField(value: unknown): value is string {

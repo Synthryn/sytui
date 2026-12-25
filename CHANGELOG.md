@@ -10,20 +10,41 @@ All notable changes to SyTUI are documented here. The format follows
 
 - `ErrorBoundary` component, and the `run` options `onError`, `strictHandlers` and
   `advanced.interrupts.failures`.
+- Reopening an unchanged overlay on a Kitty-graphics terminal places the images it already
+  holds instead of uploading them again.
 
 ### Changed
 
+- A positioned box now paints above its plain siblings, as in a browser. A fill written before its
+  text now covers the text; give the text `relative` to keep it on top.
+- A fixed width or height now shrinks in a row or column that is too small, as in a browser; add
+  `shrink-0` to keep it.
 - An app ended by an error now prints why and exits with status 1. An app that relied on ignoring
   such failures now sees them.
 - `advanced.interrupts.enabled: false` no longer turns off the handling of uncaught errors.
 - An error in an event handler no longer ends the app.
 - A second `run()` on a terminal that already has an app throws.
+- On the alternate screen, stdout writes are now held and printed after the app leaves it. An app
+  that writes its own escape codes needs `advanced.externalOutputMode: "passthrough"`.
 
 ### Fixed
 
 - `process.exit()`, or an app that ends at once, leaves the terminal usable: modes are reset and
   start-up replies no longer appear at the prompt.
+- Negative percentage offsets such as `-left-1/3` are no longer treated as zero.
+- `calc()` with a percentage is resolved inside `flex-1`, stretched and grid parents instead of
+  counting as auto.
+- A content-sized row is wide enough for its `flex-1` items, so their text is no longer cut off.
+- On the pixel route a plain fill hides text under it, so rows no longer show through a sticky
+  header.
+- Windows: the console modes and code page come back after a closed window and a blocked
+  write at exit; closing the window runs the app's shutdown; a failed start no longer
+  mentions terminfo; logs go under `%LOCALAPPDATA%`; old picture files are removed; cache files
+  inside `%LOCALAPPDATA%` are used.
 - With mouse capture off, the wheel scrolls on the alternate screen.
+- `console.log`, warnings and crash reports no longer paint over the page or vanish with it. After a
+  crash or a kill the terminal is restored and what went to stderr is printed, when stderr goes to
+  the terminal; held `console.log` output is lost then.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 

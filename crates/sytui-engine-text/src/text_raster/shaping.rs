@@ -180,6 +180,7 @@ impl FontSystem {
         if text.chars().any(|c| matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}')) {
             return Err(ShapeError::LineBreak);
         }
+        self.set_optical_size(size);
         let chain = self.chain(request)?;
         let features: Vec<Feature> =
             features.iter().map(|f| Feature::new(Tag::new(&f.tag), f.value, ..)).collect();

@@ -1,0 +1,89 @@
+import { describe, expect, it } from "vitest";
+
+import { createComponentScheme } from "../src/component-scheme.ts";
+import { DEFAULT_COMPONENT_THEME, LIGHT_COMPONENT_THEME } from "../src/components/shared/tokens.ts";
+
+type Variables = Readonly<Record<string, string>>;
+
+function schemeOver(
+  theme: string,
+  rootVariables?: Variables,
+): {
+  readonly scheme: ReturnType<typeof createComponentScheme>;
+  readonly scopes: Map<number, Variables>;
+} {
+  const scopes = new Map<number, Variables>();
+  const scheme = createComponentScheme(
+    theme,
+    {
+      set: (scopeId, _parent, variables) => scopes.set(scopeId, variables),
+      remove: (scopeId) => scopes.delete(scopeId),
+    },
+    rootVariables,
+  );
+  return { scheme, scopes };
+}
+
+const provider = (scopeId: number, parentScopeId: number, variables: Variables) => ({
+  scopeId,
+  parentScopeId,
+  variables,
+});
+const LIGHT = { "--sytui-color-scheme": "light" };
+const DARK = { "--sytui-color-scheme": "dark" };
+
+describe("component tokens and the terminal's scheme", () => {
+  it("gives the root the light set on a light terminal and takes it back on a dark one", () => {
+    const { scheme, scopes } = schemeOver("");
+    scheme.follow("dark");
+    expect(scopes.size).toBe(0);
+    scheme.follow("light");
+    expect(scopes.get(0)).toEqual(LIGHT_COMPONENT_THEME);
+    scheme.follow("dark");
+    expect(scopes.get(0)).toEqual({});
+  });
+
+  it("keeps the root's own variables through every scheme change", () => {
+    const own = { "--density": "floor" };
+    const { scheme, scopes } = schemeOver("", own);
+    expect(scopes.get(0)).toEqual(own);
+    scheme.follow("light");
+    expect(scopes.get(0)).toEqual({ ...LIGHT_COMPONENT_THEME, ...own });
+    scheme.follow("dark");
+    expect(scopes.get(0)).toEqual(own);
+  });
+
+  it("leaves every token the application declares alone", () => {
+    const { scheme, scopes } = schemeOver(
+      "@theme { --color-primary: red; /* --color-card: blue; */ }",
+    );
+    scheme.follow("light");
+    expect(scopes.get(0)).not.toHaveProperty("--color-primary");
+    expect(scopes.get(0)).toHaveProperty("--color-card", LIGHT_COMPONENT_THEME["--color-card"]);
+  });
+
+  it("adds nothing where the application cleared the default colors", () => {
+    const { scheme, scopes } = schemeOver("@theme { --color-*: initial; --color-ink: black; }");
+    scheme.follow("light");
+    expect(scopes.get(0)).toEqual({});
+  });
+
+  it("gives a provider's own mode its token set below a terminal of the other scheme", () => {
+    const { scheme, scopes } = schemeOver("");
+    scheme.follow("light");
+    scheme.apply(provider(1, 0, DARK));
+    expect(scopes.get(1)).toEqual({ ...DEFAULT_COMPONENT_THEME, ...DARK });
+  });
+
+  it("keeps a token an enclosing provider declares, and follows when it stops", () => {
+    const { scheme, scopes } = schemeOver("");
+    scheme.apply(provider(1, 0, { "--color-primary": "red" }));
+    scheme.apply(provider(2, 1, LIGHT));
+    expect(scopes.get(2)).not.toHaveProperty("--color-primary");
+    scheme.apply(provider(1, 0, {}));
+    expect(scopes.get(2)).toHaveProperty(
+      "--color-primary",
+      LIGHT_COMPONENT_THEME["--color-primary"],
+    );
+  });
+});

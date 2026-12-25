@@ -111,6 +111,8 @@ pub struct EngineState {
     layout_revision: InvalidationRevision,
     /// Measured terminal cell size; `None` keeps the 8x16 fallback.
     pub(crate) cell_pixel_metrics: Option<crate::PixelDimensions>,
+    /// The terminal's own default foreground and background; `None` where it reported none.
+    pub(crate) default_colors: [Option<[u8; 3]>; 2],
     /// Whether frames draw display typography as pixels, so layout reserves its shaped widths.
     /// Off, every text is laid out one column per character, as cells draw it.
     pub(crate) pixel_text: bool,

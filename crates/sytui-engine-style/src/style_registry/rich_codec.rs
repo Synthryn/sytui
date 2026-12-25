@@ -124,7 +124,7 @@ pub(crate) fn read_shadow(
         x,
         y,
         blur,
-        spread,
+        i32::try_from(spread).unwrap_or(i32::MAX),
         sytui_protocol::StylePaintColor::TerminalDefault,
     )
     .map_err(|error| invalid_encoding(error.to_string()))?;

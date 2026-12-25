@@ -148,15 +148,16 @@ describe("SyTUI terminal session", () => {
     });
   });
 
-  it("rejects captured output outside split-footer mode", () => {
+  it("rejects captured output on the main screen", () => {
     expect(
       () =>
         new TerminalSession({
           parser: new TerminalInputDecoder(),
           writer: new SerializedWriter(acceptingSink),
           externalOutputMode: "capture-stdout",
+          screenMode: "main-screen",
         }),
-    ).toThrow('externalOutputMode "capture-stdout" requires screenMode "split-footer"');
+    ).toThrow('externalOutputMode "capture-stdout" is not available on the main screen');
   });
 
   it("shares concurrent open callers while mode acquisition is pending", async () => {

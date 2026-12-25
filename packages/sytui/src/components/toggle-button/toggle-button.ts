@@ -13,7 +13,7 @@ import {
   type RenderProps,
   type RenderValues,
 } from "../shared/props-render.ts";
-import { selectionScope } from "../shared/selection-scope.ts";
+import { isolated, selectionScope } from "../shared/selection-scope.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
 import { useEvent } from "../shared/utils.ts";
 import { useNoColorBrackets } from "../shared/no-color-brackets.ts";
@@ -122,6 +122,7 @@ export function ToggleButton(props: ToggleButtonProps): ReactElement {
       "aria-describedby": merged["aria-describedby"],
       "aria-selected": isSelected,
       ...rest,
+      className: isolated(resolved.className),
       children: selectionScope(isSelected, labelled),
       ...hoverProps,
       ...pressProps,

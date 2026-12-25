@@ -163,7 +163,7 @@ impl PaintNode {
         bounds: PaintRect,
         offset: PaintPoint,
         blur_radius: u32,
-        spread: u32,
+        spread: i32,
         color: PaintColor,
     ) -> Self {
         Self::Shadow(Shadow::new(bounds, offset, blur_radius, spread, color))

@@ -646,6 +646,17 @@ describe("SyTUI Node host", () => {
     expect(harness.teardownOrder).toEqual(["probes", "session", "handle"]);
   });
 
+  it("names the failed write as the cause of an unconfirmed close", async () => {
+    const harness = createHarness({
+      handleCloseResult: { outcome: "uncertain", reason: "output: write EPIPE to /home/x" },
+    });
+    await harness.host.open();
+
+    const report = await harness.host.close();
+
+    expect(String(report.issues[0]?.error.cause)).toMatch(/EPIPE$/u);
+  });
+
   it("records declared handle-close uncertainty without inventing a close frame", async () => {
     const harness = createHarness({
       handleCloseResult: { outcome: "uncertain", reason: "platform confirmation unavailable" },

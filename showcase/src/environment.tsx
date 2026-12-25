@@ -51,12 +51,16 @@ export function TerminalEnvironment(props: AppPageProps): ReactElement {
   const environment = props.environment ?? detectEnvironment();
   const wide = pageWidth(useRenderContext().viewport.columns) >= 72;
   const [status, setStatus] = useState("Nothing sent yet.");
-  const report = rows(environment)
-    .map(
+  const report = [
+    ...rows(environment).map(
       ({ field, detection }) =>
         `${field}: ${String(detection.value)} (${detection.confidence}, ${detection.source})`,
-    )
-    .join("\n");
+    ),
+    ...Object.entries(environment.evidence.variables).map(([name, value]) => `${name}=${value}`),
+    ...Object.entries(environment.evidence.replies ?? {}).map(
+      ([question, answer]) => `reply ${question}: ${String(answer)}`,
+    ),
+  ].join("\n");
   const copy = async (): Promise<void> => {
     if (props.clipboard === undefined) {
       setStatus("Copy needs a terminal with clipboard access.");

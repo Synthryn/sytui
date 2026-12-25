@@ -159,7 +159,7 @@ pub(super) fn read_shadow(
         read_u32(bytes, cursor)?.cast_signed(),
         read_u32(bytes, cursor)?.cast_signed(),
         read_u32(bytes, cursor)?,
-        read_u32(bytes, cursor)?,
+        read_u32(bytes, cursor)?.cast_signed(),
         read_color(bytes, cursor)?,
     )?))
 }

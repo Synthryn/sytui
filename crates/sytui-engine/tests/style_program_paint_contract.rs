@@ -227,7 +227,7 @@ fn shadow_md_retains_its_first_layer_and_paints_the_row_its_offset_uncovers() {
         panic!("shadow-md retains a typed shadow: {styles:?}");
     };
     assert_eq!((shadow.offset_x(), shadow.offset_y()), (0, 4));
-    assert_eq!((shadow.blur_radius(), shadow.spread()), (6, 0));
+    assert_eq!((shadow.blur_radius(), shadow.spread()), (6, -1));
     assert_eq!(styles.get("shadowInset"), Some(&PropertyValue::Bool(false)));
     assert_eq!(engine.take_style_diagnostics().len(), 0);
 

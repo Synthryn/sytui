@@ -51,6 +51,20 @@ export class MediaInputError extends Error {
   }
 }
 
+function malformed(received: string, remedy: string): MediaInputError {
+  return new MediaInputError(
+    "invalid-media-payload",
+    "canonical base64 without whitespace or a data-URI prefix",
+    received,
+    remedy,
+  );
+}
+
+/** The big-endian 16-bit number at `at` of a binary string. */
+function word(text: string, at: number): number {
+  return text.charCodeAt(at) * 256 + text.charCodeAt(at + 1);
+}
+
 export function createMediaSource(input: MediaSource): MediaSource {
   let mimeType: unknown;
   let data: unknown;
@@ -78,21 +92,16 @@ export function createMediaSource(input: MediaSource): MediaSource {
       "provide a PNG or JPEG source; GIF and WebP are not supported",
     );
   }
-  if (
-    typeof data !== "string" ||
-    data.length === 0 ||
-    data.length > MAX_MEDIA_ENCODED_LENGTH ||
-    !isCanonicalBase64(data)
-  ) {
-    throw new MediaInputError(
-      "invalid-media-payload",
-      "canonical base64 without whitespace or a data-URI prefix",
-      typeof data === "string" ? "malformed base64" : "non-string payload",
-      "encode the bounded binary payload as standard base64",
-    );
+  if (typeof data !== "string") {
+    throw malformed("non-string payload", "encode the bounded binary payload as standard base64");
+  }
+  if (data.length === 0) throw malformed("empty payload", "the image has no bytes; check the file");
+  // Too long is reported as too large, whatever else is wrong with it.
+  if (data.length <= MAX_MEDIA_ENCODED_LENGTH && !isCanonicalBase64(data)) {
+    throw malformed("malformed base64", "encode the bounded binary payload as standard base64");
   }
   const bytes = decodedByteLength(data);
-  if (bytes > MAX_MEDIA_PAYLOAD_BYTES) {
+  if (data.length > MAX_MEDIA_ENCODED_LENGTH || bytes > MAX_MEDIA_PAYLOAD_BYTES) {
     throw new MediaInputError(
       "media-payload-too-large",
       `at most ${String(MAX_MEDIA_PAYLOAD_BYTES)} decoded bytes`,
@@ -101,17 +110,60 @@ export function createMediaSource(input: MediaSource): MediaSource {
     );
   }
   if (!validResourceDimensions(width, height)) {
-    throw new MediaInputError(
-      "invalid-media-dimensions",
-      `positive intrinsic dimensions up to ${String(MAX_MEDIA_RESOURCE_DIMENSION)} pixels per edge and ${String(MAX_MEDIA_RESOURCE_PIXELS)} pixels total`,
-      "invalid intrinsic media dimensions",
-      "provide bounded width and height metadata or omit both fields",
-    );
+    throw invalidDimensions("invalid intrinsic media dimensions");
+  }
+  // Without a declared size the file's own header says whether the engine would refuse it.
+  const header = width === undefined ? headerDimensions(data, mimeType) : undefined;
+  if (header !== undefined && !validResourceDimensions(header.width, header.height)) {
+    throw invalidDimensions(`${String(header.width)} x ${String(header.height)} pixels`);
   }
   if (typeof width === "number" && typeof height === "number") {
     return Object.freeze({ data, height, mimeType, width });
   }
   return Object.freeze({ data, mimeType });
+}
+
+function invalidDimensions(received: string): MediaInputError {
+  return new MediaInputError(
+    "invalid-media-dimensions",
+    `positive intrinsic dimensions up to ${String(MAX_MEDIA_RESOURCE_DIMENSION)} pixels per edge and ${String(MAX_MEDIA_RESOURCE_PIXELS)} pixels total`,
+    received,
+    `resize the image to at most ${String(MAX_MEDIA_RESOURCE_DIMENSION)} pixels per edge and ${String(MAX_MEDIA_RESOURCE_PIXELS)} pixels in total`,
+  );
+}
+
+/**
+ * The size a PNG or JPEG header states; `undefined` when the header does not say, which leaves
+ * the verdict to the decoder. Only the header bytes are decoded, not the whole payload.
+ */
+function headerDimensions(
+  data: string,
+  mimeType: MediaMimeType,
+): { readonly width: number; readonly height: number } | undefined {
+  // `count` bytes at byte `offset`, as a binary string.
+  const bytes = (offset: number, count: number): string => {
+    const start = Math.floor(offset / 3);
+    const chunk = atob(data.slice(start * 4, Math.ceil((offset + count) / 3) * 4));
+    return chunk.slice(offset - start * 3, offset - start * 3 + count);
+  };
+  if (mimeType === "image/png") {
+    const head = bytes(0, 24);
+    if (head.length < 24 || head.slice(12, 16) !== "IHDR") return undefined;
+    return {
+      width: word(head, 16) * 65536 + word(head, 18),
+      height: word(head, 20) * 65536 + word(head, 22),
+    };
+  }
+  // JPEG: hop from segment to segment until the frame header (SOF0 to SOF15).
+  for (let offset = 2; ;) {
+    const segment = bytes(offset, 9);
+    if (segment.length < 9 || segment.charCodeAt(0) !== 0xff) return undefined;
+    const marker = segment.charCodeAt(1);
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      return { width: word(segment, 7), height: word(segment, 5) };
+    }
+    offset += 2 + word(segment, 2);
+  }
 }
 
 function validResourceDimensions(width: unknown, height: unknown): boolean {

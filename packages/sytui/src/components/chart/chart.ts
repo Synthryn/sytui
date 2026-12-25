@@ -20,7 +20,7 @@ import {
   type ChartSeriesInput,
 } from "./chart-model.ts";
 import { Canvas, MAX_CANVAS_CELLS } from "../canvas/canvas.ts";
-import { cells, safeText } from "../shared/cell-fallback.ts";
+import { boundedCells, cells, safeText } from "../shared/cell-fallback.ts";
 import {
   toIntrinsicProps,
   useRenderProps,
@@ -170,6 +170,8 @@ function paintedPlot(
   labelled: boolean,
 ): ReactElement {
   const { width, height } = box;
+  // Checked here so the error names the prop the application wrote, not the canvas behind it.
+  boundedCells(width, "Chart width", MAX_CANVAS_CELLS);
   const canvas = chartCanvas(
     model,
     width,

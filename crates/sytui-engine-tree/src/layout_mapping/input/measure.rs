@@ -3,23 +3,25 @@
 use super::{
     BTreeMap, Basis, KnownAxes, LayoutMapper, LayoutMappingError, LayoutNode, LayoutSize,
     MEASURE_HEIGHT, MEASURE_WIDTH, MeasuredIntrinsic, NodeId, NodeKind, PropertyValue,
-    RetainedNode, StyleResolutionContext, StyleUnitAxis, display_size, glyph_scale, lowered,
-    measurement_token, proportional_request, text_cells, text_of,
+    RetainedNode, StyleResolutionContext, StyleUnitAxis, authored_size, display_size, line_glyph,
+    lowered, measurement_token, proportional_request, text_cells, text_of,
 };
 
 impl LayoutMapper {
     /// Cells a text cell spans in layout: the display size on the pixel route, always 1 on the
     /// cell route, which cannot draw larger glyphs and must not clip a layout sized for them.
     pub(super) fn layout_size(&self, styles: &BTreeMap<String, PropertyValue>) -> u32 {
-        if self.display_fonts.is_some() { display_size(styles) } else { 1 }
+        if self.display_fonts.is_some() { authored_size(styles) } else { 1 }
     }
 
     /// Cells a node's text spans in layout: 2 when the terminal draws it at twice the size.
-    pub(super) fn text_size(&self, node: &RetainedNode, authored: Option<u32>) -> u32 {
+    pub(super) fn text_size(&self, node: &RetainedNode) -> u32 {
         if node.resolved_text_scale {
             2
+        } else if self.display_fonts.is_some() {
+            display_size(node)
         } else {
-            authored.unwrap_or_else(|| self.layout_size(&node.styles))
+            1
         }
     }
 
@@ -114,7 +116,7 @@ impl LayoutMapper {
         let (fonts, cell) = self.display_fonts.as_ref()?;
         let style = crate::retained_render::LineStyle::new(
             proportional_request(node)?,
-            glyph_scale(&node.styles),
+            line_glyph(node, *cell),
         );
         Some((
             style,
@@ -193,7 +195,7 @@ impl LayoutMapper {
         let height = u32::try_from(height).map_err(|_| {
             LayoutMappingError::limit("text measurement height exceeds native bounds")
         })?;
-        let size = self.text_size(node, None);
+        let size = self.text_size(node);
         let width = self.display_width(node, text).unwrap_or_else(|| width.saturating_mul(size));
         Ok(Some(MeasuredIntrinsic {
             size: LayoutSize { width, height: height.saturating_mul(size) },

@@ -1,10 +1,10 @@
 //! Mouse mode acquisition, release and terminal restoration.
 
 use super::model::{
-    ControlWriteError, LifecycleState, Operation, RETRY_CURSOR, RETRY_ENHANCED_KEYBOARD,
+    LifecycleState, Operation, RETRY_COLOR_SCHEME_REPORTS, RETRY_CURSOR, RETRY_ENHANCED_KEYBOARD,
     RETRY_FOCUS_REPORTING, RETRY_MOUSE_TRACKING, RETRY_OUTPUT, RETRY_SGR_MOUSE,
     RETRY_SYNCHRONIZED_OUTPUT, RestoreError, RestoreOutcome, SessionError, SuspendSnapshot,
-    SuspendedInputModes, TerminalSession, retry_deadline, wait_for_write_retry,
+    SuspendedInputModes, TerminalSession,
 };
 use crate::output::{
     END_SYNCHRONIZED_OUTPUT, PendingControl, RESET_CURSOR_COLOR, RESET_CURSOR_SHAPE, RESET_STYLE,
@@ -17,11 +17,18 @@ use crate::{PlatformError, TerminalIo, TerminalIoError, TerminalPlatform};
 /// and Backspace told apart from the plain keys, and all are released together. `CSI = flags ; 1 u`
 /// sets (not pushes) flag 1 so a retried write stays idempotent; the alternate screen has its own
 /// flag stack, and terminals without the protocol ignore the sequence.
-const SGR_MOUSE_AND_PASTE_ENABLE: &[u8] = b"\x1b[?1006h\x1b[?2004h\x1b[=1;1u";
-const SGR_MOUSE_AND_PASTE_DISABLE: &[u8] = b"\x1b[?1006l\x1b[?2004l\x1b[=0;1u";
+const SGR_MOUSE_AND_PASTE_ENABLE: &[u8] = b"\x1b[?1006h\x1b[?2004h";
+const SGR_MOUSE_AND_PASTE_DISABLE: &[u8] = b"\x1b[?1006l\x1b[?2004l";
+// The same controls with the keyboard flags, for a terminal that answered the keyboard question.
+const SGR_MOUSE_PASTE_AND_KEYS_ENABLE: &[u8] = b"\x1b[?1006h\x1b[?2004h\x1b[=1;1u";
+const SGR_MOUSE_PASTE_AND_KEYS_DISABLE: &[u8] = b"\x1b[?1006l\x1b[?2004l\x1b[=0;1u";
+const KEYBOARD_DISAMBIGUATE: &[u8] = b"\x1b[=1;1u";
 /// DEC focus reporting (`?1004h` / `?1004l`).
 const FOCUS_REPORTING_ENABLE: &[u8] = b"\x1b[?1004h";
 const FOCUS_REPORTING_DISABLE: &[u8] = b"\x1b[?1004l";
+/// Reports of a changed light or dark preference (`?2031h` / `?2031l`).
+const COLOR_SCHEME_REPORTS_ENABLE: &[u8] = b"\x1b[?2031h";
+const COLOR_SCHEME_REPORTS_DISABLE: &[u8] = b"\x1b[?2031l";
 /// Kitty keyboard progressive enhancement push: disambiguate (1) + event types (2) +
 /// alternate keys (4), restored by popping the pushed stack frame (`CSI < u`).
 const ENHANCED_KEYBOARD_PUSH: &[u8] = b"\x1b[>7u";
@@ -103,6 +110,35 @@ where
         self.set_enhanced_keyboard(false)
     }
 
+    /// Asks the terminal to report a changed light or dark preference (`CSI ? 2031 h`).
+    /// Release, suspend, and restore switch the reports off.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError::Platform`] for headless sessions, or an IO error
+    /// when the control write fails.
+    pub fn acquire_color_scheme_reports(&mut self) -> Result<(), SessionError> {
+        if !self.physical_mode_session {
+            return Err(SessionError::Platform(PlatformError::Unsupported));
+        }
+        self.ensure_control_ready(Operation::Write, RETRY_COLOR_SCHEME_REPORTS)?;
+        if self.color_scheme_reports && self.control_retry & RETRY_COLOR_SCHEME_REPORTS == 0 {
+            return Ok(());
+        }
+        match self.write_control_for(COLOR_SCHEME_REPORTS_ENABLE, true) {
+            Ok(()) => {
+                self.color_scheme_reports = true;
+                self.control_retry &= !RETRY_COLOR_SCHEME_REPORTS;
+                Ok(())
+            }
+            Err(error) => {
+                self.color_scheme_reports |= error.accepted > 0;
+                self.control_retry |= RETRY_COLOR_SCHEME_REPORTS;
+                Err(SessionError::Io(error.error))
+            }
+        }
+    }
+
     fn set_focus_reporting(&mut self, enabled: bool) -> Result<(), SessionError> {
         if !self.physical_mode_session {
             return Err(SessionError::Platform(PlatformError::Unsupported));
@@ -158,6 +194,33 @@ where
         }
     }
 
+    /// Records that the terminal answered the keyboard-protocol question. Only then does the
+    /// mouse and paste lease also set the keyboard flags, starting with one already held.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError`] when the flags cannot be written.
+    pub fn confirm_keyboard_protocol(&mut self) -> Result<(), SessionError> {
+        if self.keyboard_confirmed {
+            return Ok(());
+        }
+        self.keyboard_confirmed = true;
+        if !self.sgr_mouse {
+            return Ok(());
+        }
+        self.ensure_control_ready(Operation::Write, RETRY_SGR_MOUSE)?;
+        self.write_control(KEYBOARD_DISAMBIGUATE).map_err(|error| SessionError::Io(error.error))
+    }
+
+    const fn sgr_mouse_bytes(&self, enabled: bool) -> &'static [u8] {
+        match (enabled, self.keyboard_confirmed) {
+            (true, true) => SGR_MOUSE_PASTE_AND_KEYS_ENABLE,
+            (true, false) => SGR_MOUSE_AND_PASTE_ENABLE,
+            (false, true) => SGR_MOUSE_PASTE_AND_KEYS_DISABLE,
+            (false, false) => SGR_MOUSE_AND_PASTE_DISABLE,
+        }
+    }
+
     /// The controls that put a terminal which lost its modes back into the ones this session holds.
     ///
     /// A multiplexer may attach a fresh terminal, or another program may reset this one, without
@@ -173,8 +236,9 @@ where
             (self.intent.alternate_screen, ALTERNATE_SCREEN_REPLAY),
             (self.intent.cursor_hidden, &b"\x1b[?25l"[..]),
             (self.mouse_tracking, &b"\x1b[?1003h"[..]),
-            (self.sgr_mouse, SGR_MOUSE_AND_PASTE_ENABLE),
+            (self.sgr_mouse, self.sgr_mouse_bytes(true)),
             (self.focus_reporting, FOCUS_REPORTING_ENABLE),
+            (self.color_scheme_reports, COLOR_SCHEME_REPORTS_ENABLE),
             (self.enhanced_keyboard, ENHANCED_KEYBOARD_SET),
         ]
         .into_iter()
@@ -215,8 +279,8 @@ where
             (
                 self.sgr_mouse,
                 RETRY_SGR_MOUSE,
-                SGR_MOUSE_AND_PASTE_ENABLE,
-                SGR_MOUSE_AND_PASTE_DISABLE,
+                self.sgr_mouse_bytes(true),
+                self.sgr_mouse_bytes(false),
             )
         };
         if current == enabled && self.control_retry & retry == 0 {
@@ -354,7 +418,11 @@ where
                 intent: self.pending_restore_intent(),
                 mouse_tracking,
                 sgr_mouse,
-                input_modes: SuspendedInputModes { focus_reporting, enhanced_keyboard },
+                input_modes: SuspendedInputModes {
+                    focus_reporting,
+                    color_scheme_reports: self.pending_color_scheme_reports(),
+                    enhanced_keyboard,
+                },
                 output_fenced: self.output_fenced,
             });
         }
@@ -404,6 +472,7 @@ where
             && !mouse_tracking
             && !sgr_mouse
             && !focus_reporting
+            && !self.pending_color_scheme_reports()
             && !enhanced_keyboard
             && !self.output.needs_cleanup()
             && self.control_retry == 0
@@ -468,6 +537,18 @@ where
                 }
             }
         }
+        if self.pending_color_scheme_reports() {
+            match self.write_control(COLOR_SCHEME_REPORTS_DISABLE) {
+                Ok(()) => {
+                    self.color_scheme_reports = false;
+                    self.control_retry &= !RETRY_COLOR_SCHEME_REPORTS;
+                }
+                Err(error) => {
+                    self.control_retry |= RETRY_COLOR_SCHEME_REPORTS;
+                    return Err(error.error);
+                }
+            }
+        }
         if self.focus_reporting || self.control_retry & RETRY_FOCUS_REPORTING != 0 {
             match self.write_control(FOCUS_REPORTING_DISABLE) {
                 Ok(()) => {
@@ -481,7 +562,7 @@ where
             }
         }
         if self.sgr_mouse || self.control_retry & RETRY_SGR_MOUSE != 0 {
-            match self.write_control(SGR_MOUSE_AND_PASTE_DISABLE) {
+            match self.write_control(self.sgr_mouse_bytes(false)) {
                 Ok(()) => {
                     self.sgr_mouse = false;
                     self.control_retry &= !RETRY_SGR_MOUSE;
@@ -622,114 +703,5 @@ where
         self.output.mark_cleanup_complete();
         self.control_retry &= !RETRY_OUTPUT;
         Ok(())
-    }
-
-    /// Sets how long one setup control write (taking a mouse lease, synchronized output or a
-    /// hidden cursor) waits while the terminal does not drain. Progress renews the wait; `0`
-    /// makes a stalled write fail at once. The flag from [`Self::set_control_cancel`] ends the
-    /// wait immediately.
-    /// Releasing and restoring wait only after [`Self::set_cleanup_retry_deadline_ms`].
-    pub fn set_control_retry_deadline_ms(&mut self, milliseconds: u64) {
-        self.control_retry_deadline_ms = milliseconds;
-    }
-
-    /// Makes release and restore controls wait for a slow terminal too; `0` makes them fail at
-    /// once. While the session runs they wait like setup controls. Once the flag from
-    /// [`Self::set_control_cancel`] is raised they get this window instead, renewed by every
-    /// drained byte, so a slow terminal is still restored and a stopped one does not hold the
-    /// exit. The platform's mode controls get the same window. A cleanup control that runs out of
-    /// time, or [`Self::report_output_stalled`], returns later controls to the short bound.
-    pub fn set_cleanup_retry_deadline_ms(&mut self, milliseconds: u64) {
-        self.cleanup_retry_deadline_ms = milliseconds;
-        let window = (milliseconds > 0).then(|| std::time::Duration::from_millis(milliseconds));
-        self.platform.set_control_write_window(window);
-    }
-
-    /// Records that the terminal stopped draining, so restoring it stays bounded.
-    pub fn report_output_stalled(&mut self) {
-        self.set_cleanup_retry_deadline_ms(0);
-    }
-
-    /// Shares the flag that ends a waiting setup control write; raised on disposal.
-    pub fn set_control_cancel(&mut self, cancel: std::sync::Arc<std::sync::atomic::AtomicBool>) {
-        self.control_cancel = cancel;
-    }
-
-    fn write_control(&mut self, bytes: &[u8]) -> Result<(), ControlWriteError> {
-        self.write_control_for(bytes, false)
-    }
-
-    fn write_control_for(&mut self, bytes: &[u8], wait: bool) -> Result<(), ControlWriteError> {
-        let patient = !wait && self.cleanup_retry_deadline_ms > 0;
-        let mut wait_ms = if wait || patient { self.control_retry_deadline_ms } else { 0 };
-        let mut closing = false;
-        let mut offset = 0;
-        let mut deadline = retry_deadline(wait_ms);
-        while offset < bytes.len() {
-            let written = match self.io.write(&bytes[offset..]) {
-                Ok(written) => written,
-                Err(TerminalIoError::WouldBlock) => 0,
-                Err(error) => return Err(ControlWriteError { error, accepted: offset }),
-            };
-            if written == 0 {
-                // A stalled reader is not a failure: wait for it, bounded by the deadline and,
-                // unless this is cleanup, by disposal.
-                let disposing = self.control_cancel.load(std::sync::atomic::Ordering::Acquire);
-                if patient && disposing && !closing {
-                    closing = true;
-                    wait_ms = self.cleanup_retry_deadline_ms;
-                    deadline = retry_deadline(wait_ms);
-                }
-                let cancelled = disposing && !patient;
-                if !cancelled && wait_for_write_retry(&mut self.io, deadline) {
-                    continue;
-                }
-                if !cancelled && wait_ms > 0 {
-                    self.report_output_stalled();
-                }
-                return Err(ControlWriteError {
-                    error: TerminalIoError::WouldBlock,
-                    accepted: offset,
-                });
-            }
-            let remaining = bytes.len() - offset;
-            if written > remaining {
-                self.output.observe(&bytes[offset..]);
-                return Err(ControlWriteError {
-                    error: TerminalIoError::Failed,
-                    accepted: offset + remaining,
-                });
-            }
-            self.output.observe(&bytes[offset..offset + written]);
-            offset += written;
-            deadline = retry_deadline(wait_ms);
-        }
-        self.flush_control(offset, wait_ms, patient)
-    }
-
-    fn flush_control(
-        &mut self,
-        accepted: usize,
-        wait_ms: u64,
-        patient: bool,
-    ) -> Result<(), ControlWriteError> {
-        let deadline = retry_deadline(wait_ms);
-        loop {
-            let cancelled =
-                !patient && self.control_cancel.load(std::sync::atomic::Ordering::Acquire);
-            match self.io.flush() {
-                Err(TerminalIoError::WouldBlock)
-                    if !cancelled && wait_for_write_retry(&mut self.io, deadline) => {}
-                result => {
-                    if !cancelled
-                        && wait_ms > 0
-                        && matches!(result, Err(TerminalIoError::WouldBlock))
-                    {
-                        self.report_output_stalled();
-                    }
-                    return result.map_err(|error| ControlWriteError { error, accepted });
-                }
-            }
-        }
     }
 }

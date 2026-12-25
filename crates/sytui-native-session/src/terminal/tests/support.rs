@@ -82,6 +82,25 @@ pub(super) fn committed_graphics_fixture_rows(
     destination: sytui_engine::PaintRect,
     visible_destination: Option<sytui_engine::PaintRect>,
 ) -> sytui_engine::GraphicsFramePlan {
+    let resource = sytui_engine::GraphicsFrameResource::new(
+        sytui_engine::PaintResourceRef::image(1, 1).expect("resource"),
+        64,
+        64,
+        vec![255; 64 * 64 * 4],
+    )
+    .expect("frame resource");
+    let reference = resource.resource();
+    let mut plan = empty_graphics_fixture(rows);
+    plan.push_resource(resource).expect("resource admission");
+    let placement = sytui_engine::GraphicsFramePlacement::new(1, reference, destination)
+        .with_source_order(source_order)
+        .with_visible_destination(visible_destination);
+    plan.push_placement(placement).expect("placement admission");
+    plan
+}
+
+/// A frame of the same geometry without any image.
+pub(super) fn empty_graphics_fixture(rows: u32) -> sytui_engine::GraphicsFramePlan {
     let layout = sytui_engine::LayoutResult {
         viewport: sytui_engine::LayoutViewport { columns: 10, rows },
         placements: sytui_engine::LayoutPlacements::default(),
@@ -107,21 +126,7 @@ pub(super) fn committed_graphics_fixture_rows(
         sytui_engine::PixelGeometry::from_observed(&layout, Some(&witness), witness.generation())
             .expect("geometry")
             .expect("geometry witness");
-    let resource = sytui_engine::GraphicsFrameResource::new(
-        sytui_engine::PaintResourceRef::image(1, 1).expect("resource"),
-        64,
-        64,
-        vec![255; 64 * 64 * 4],
-    )
-    .expect("frame resource");
-    let reference = resource.resource();
-    let mut plan = sytui_engine::GraphicsFramePlan::for_geometry(&geometry);
-    plan.push_resource(resource).expect("resource admission");
-    let placement = sytui_engine::GraphicsFramePlacement::new(1, reference, destination)
-        .with_source_order(source_order)
-        .with_visible_destination(visible_destination);
-    plan.push_placement(placement).expect("placement admission");
-    plan
+    sytui_engine::GraphicsFramePlan::for_geometry(&geometry)
 }
 
 pub(super) fn interrupted_frames() -> [(&'static [u8], usize, &'static [u8]); 4] {

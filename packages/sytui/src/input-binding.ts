@@ -48,7 +48,8 @@ import {
 import { supportedControllerInputModifiers } from "./input-text-utils.ts";
 import { isPrintableControllerKey } from "./runtime/text.ts";
 import { pressCommandNode } from "./direct-interaction-props.ts";
-import { inputFailure, missingActionHandler } from "./input-binding-errors.ts";
+import { inputFailure } from "./input-binding-errors.ts";
+import { logEvent } from "./core/logging.ts";
 import { copyKeySequence } from "./input-binding-sequence.ts";
 export type {
   SytuiInputClipboard,
@@ -248,7 +249,7 @@ export function createActionInteractionOptions(
       !(context.commandId === "input.focus" && binding === undefined) &&
       pressCommandNode(context.commandId) === null
     ) {
-      throw missingActionHandler(context);
+      logEvent("warn", "sytui.action.handler-missing", { command: context.commandId });
     }
   };
   if (hasInputBindings) {

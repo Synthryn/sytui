@@ -42,7 +42,11 @@ export class NativeSliceSchedulerQueue {
     let acknowledgement: NativeCommitAcknowledgement | null = null;
     let priority: NativeSlicePriority | null = null;
     this.#state.wakePending = false;
-    if (this.#state.closed || (this.#state.signal?.aborted ?? false)) {
+    if (
+      this.#state.closed ||
+      (this.#state.signal?.aborted ?? false) ||
+      this.#state.session.isDisposed()
+    ) {
       return this.report(
         commitDrained,
         inputDrained,
@@ -59,6 +63,7 @@ export class NativeSliceSchedulerQueue {
       // A native wake can race the queue-count read; confirm the edge once.
       pending = this.pendingCounts();
     }
+    if (pending.commits === 0) this.#state.onNativeWake?.();
     if (pending.commits === 0 && pending.input === 0) {
       this.#state.wakePending = false;
       if (this.#state.onOutputPending !== undefined && this.#state.session.pendingOutput() > 0) {

@@ -39,7 +39,9 @@ export interface NativeLoaderOptions extends NativeSelectionOptions {
    * File where verified digests of the native package files are remembered between starts. A file
    * whose identity (device, inode, mode, size, mtime, ctime) is unchanged since it verified
    * against its attested digest is not hashed again; any other file is. The file is used only when
-   * this user alone owns and can write it and its directory; it is created with mode 0600.
+   * this user alone owns and can write it and its directory; it is created with mode 0600. On
+   * Windows it must be inside `%LOCALAPPDATA%`, and only native files inside the user's profile
+   * folder are remembered; the others are hashed on every start.
    */
   readonly trustCache?: string;
 }
@@ -71,8 +73,23 @@ export interface NativeTerminalObservation {
   readonly graphicsReuploadGeneration: string;
   /** Renderer the native session selected from its current terminal proof. */
   readonly renderBackend: NativeRenderBackend;
+  /** Renderer the whole screen was last painted with; `null` while it was not, or is mixed. */
+  readonly paintedBackend?: NativeRenderBackend | null;
+  /** The `graphicsReuploadGeneration` of that paint. */
+  readonly paintedReuploadGeneration?: string | null;
   /** Why pixels stopped being drawn; `null` while they are, and before they ever were. */
   readonly graphicsLossReason: string | null;
+  /** The terminal's answer to the version query, as `kitty(0.51.1)`. */
+  readonly terminalVersion?: string | null;
+  /** Whether the terminal answered the keyboard-protocol query. */
+  readonly keyboardProtocol?: boolean;
+  /** Parameters of the device-attributes replies (DA1, DA2). */
+  readonly deviceAttributes?: string | null;
+  readonly secondaryAttributes?: string | null;
+  /** The Sixel geometry reply (XTSMGRAPHICS). */
+  readonly graphicsAttributes?: string | null;
+  /** From the background colour the terminal reported; `null` until it reports one. */
+  readonly colorScheme?: "dark" | "light" | null;
 }
 
 /** `kitty` paints rich surfaces as graphics; `cell` lowers them to terminal cells. */
@@ -536,6 +553,8 @@ export interface NativeSessionHandle {
   readonly nextMotionWake?: () => string | null;
   /** Relative delay to the next native motion deadline, in microseconds. */
   readonly motionWakeDelayMicros?: () => string | null;
+  /** Whether the next animation frame should wait for a terminal behind a slow link. */
+  readonly motionWakeHeld?: () => boolean;
   readonly pendingMotion?: () => number;
   readonly commitMotionFrame?: (
     identity: string,

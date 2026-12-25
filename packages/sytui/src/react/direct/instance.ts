@@ -31,11 +31,13 @@ export function createInstance(
   props: Readonly<Record<string, unknown>>,
   text: string | null,
   owner = "",
+  tag = type,
 ): DirectInstance {
   return {
     handle: nodes.next(),
     kind,
     type,
+    tag,
     owner,
     parent: null,
     children: [],

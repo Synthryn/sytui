@@ -36,8 +36,8 @@ export function localeFromSystem(env: Environment): string | undefined {
 }
 
 /**
- * The one-off `SYTUI_LOG`, `SYTUI_PROFILE`, `SYTUI_RENDERER` and `SYTUI_LOCALE` overrides as a
- * config layer. `NO_COLOR` selects the cell renderer unless `SYTUI_RENDERER` says otherwise: the
+ * The one-off `SYTUI_LOG`, `SYTUI_PROFILE`, `SYTUI_RENDERER`, `SYTUI_TEXT` and `SYTUI_LOCALE`
+ * overrides as a config layer. `NO_COLOR` selects the cell renderer unless `SYTUI_RENDERER` says otherwise: the
  * Kitty route would still rasterize the authored colours that `NO_COLOR` strips from the cells,
  * leaving a half-coloured frame (no fills, unreadable labels).
  */
@@ -77,6 +77,12 @@ export function configFromEnvironment(env: Environment): SytuiConfig {
     } catch (cause: unknown) {
       throw configError("SYTUI_LOCALE", 'expected a BCP 47 language tag such as "de-DE"', cause);
     }
+  }
+  const text = env.SYTUI_TEXT;
+  if (text !== undefined && text !== "") {
+    if (text !== "pixel" && text !== "terminal")
+      throw configError("SYTUI_TEXT", 'expected one of "pixel", "terminal"');
+    layer.text = text;
   }
   if (env.SYTUI_RENDERER !== undefined && env.SYTUI_RENDERER !== "")
     layer.renderer = env.SYTUI_RENDERER;
@@ -129,6 +135,7 @@ export function resolveConfig(layers: {
     renderer: pick((layer) => layer.renderer) ?? "auto",
     text: pick((layer) => layer.text) ?? "pixel",
     ...(colorDepth === undefined ? {} : { colorDepth }),
+    colorScheme: pick((layer) => layer.colorScheme) ?? "auto",
     frameBudgetMs: pick((layer) => layer.frameBudgetMs) ?? DEFAULT_BUDGET_MS,
     mouse: pick((layer) => layer.mouse) ?? "auto",
     locale: pick((layer) => layer.locale) ?? layers.system ?? DEFAULT_LOCALE,

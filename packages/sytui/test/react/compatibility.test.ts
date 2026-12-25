@@ -20,19 +20,22 @@ describe("React runtime compatibility", () => {
   });
 
   it.each([
-    ["18.3.0", "0.34.0"],
-    ["19.2.0", "0.34.0"],
-    ["20.0.0", "0.34.0"],
-    ["19.3.0-canary", "0.34.0"],
-    ["19.3.0", "0.33.0"],
-    ["19.3.0", "0.34.1"],
-    [null, null],
-  ])("rejects react %s / reconciler %s with a stable remedy", (react, reconciler) => {
+    ["18.3.0", "0.34.0", "SyTUI needs React 19.3.0 or newer (below 20), found 18.3.0."],
+    ["19.2.0", "0.34.0", "SyTUI needs React 19.3.0 or newer (below 20), found 19.2.0."],
+    ["20.0.0", "0.34.0", "SyTUI needs React 19.3.0 or newer (below 20), found 20.0.0."],
+    [
+      "19.3.0-canary",
+      "0.34.0",
+      "SyTUI needs React 19.3.0 or newer (below 20), found 19.3.0-canary.",
+    ],
+    ["19.3.0", "0.33.0", "SyTUI needs react-reconciler 0.34.0, found 0.33.0."],
+    ["19.3.0", "0.34.1", "SyTUI needs react-reconciler 0.34.0, found 0.34.1."],
+    [null, null, "SyTUI needs React 19.3.0 or newer (below 20), found null."],
+  ])("rejects react %s / reconciler %s and says what it found", (react, reconciler, message) => {
     expect(() => assertReactCompatibility(react, reconciler)).toThrowError(
       expect.objectContaining({
         code: "SYTUI_REACT_INCOMPATIBLE_VERSION",
-        message:
-          "SyTUI React compatibility error: requires react >=19.3.0 <20 and react-reconciler 0.34.0.",
+        message,
         remedy:
           "Install react@19.3.0 and react-reconciler@0.34.0, remove incompatible overrides, and reinstall sytui.",
       }),

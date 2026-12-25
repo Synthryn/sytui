@@ -8,7 +8,9 @@ use sytui_terminal::{
 };
 
 use super::NativeGraphicsRoute;
-use super::{NativeTerminal, NativeTerminalBackend, PENDING_FRAME_WINDOW_MS, PendingFrame};
+use super::{
+    GraphicsRoute, NativeTerminal, NativeTerminalBackend, PENDING_FRAME_WINDOW_MS, PendingFrame,
+};
 use crate::{BindingError, BindingResult, NativeVectorGraphicsEvidence};
 use std::time::Duration;
 
@@ -18,6 +20,8 @@ pub(super) struct TrustedGraphicsEvidence {
     pub(super) graphics: KittyProbeCapabilities,
     pub(super) resize_generation: u64,
     pub(super) host_route_witness: Option<crate::NativeHostRouteWitness>,
+    /// The proof showed that this terminal answers no placement or upload.
+    pub(super) replies_silent: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -119,8 +123,18 @@ impl NativeTerminal {
         !self.terminal_text && self.renders_kitty_graphics()
     }
 
-    pub(crate) fn graphics_reupload_generation(&self) -> u64 {
-        self.graphics_reupload_generation
+    pub(crate) fn graphics_route(&self) -> GraphicsRoute {
+        GraphicsRoute {
+            renders_kitty: self.renders_kitty_graphics(),
+            reuploads: self.graphics_reupload_generation,
+        }
+    }
+
+    /// Records a written frame that was drawn for `route`. A partial frame on another route leaves
+    /// a mixed screen, which no route has painted. Returns whether the observation changed.
+    pub(crate) fn note_painted_frame(&mut self, route: GraphicsRoute, full_frame: bool) -> bool {
+        let painted = (full_frame || self.painted_route == Some(route)).then_some(route);
+        std::mem::replace(&mut self.painted_route, painted) != painted
     }
 
     /// Whether a frame with cell fallbacks painted now should leave them blank: the first frames
@@ -178,6 +192,11 @@ impl NativeTerminal {
         }
         self.graphics_reupload_generation += 1;
         true
+    }
+
+    /// The default foreground and background the terminal reported.
+    pub(crate) const fn default_colors(&self) -> (Option<[u8; 3]>, Option<[u8; 3]>) {
+        (self.identity.default_foreground(), self.identity.default_background())
     }
 
     /// Measured cell size from the XTWINOPS geometry probe, independent of Kitty
@@ -305,6 +324,7 @@ impl NativeTerminal {
             graphics,
             resize_generation: 1,
             host_route_witness: self.host_route_witness.clone(),
+            replies_silent: false,
         });
         Ok(())
     }
@@ -360,7 +380,7 @@ impl NativeTerminal {
 
     /// Install Kitty evidence for the tmux opt-in route from the user's
     /// declaration and the terminal's size report, without any probe: tmux
-    /// forwards passthrough one way, so no reply could confirm it.
+    /// types a reply into the focused pane, which may be another program's.
     pub(super) fn install_declared_graphics(&mut self) {
         if self.graphics_route != NativeGraphicsRoute::TmuxKitty || self.graphics_evidence_closed {
             return;
@@ -413,6 +433,7 @@ impl NativeTerminal {
             graphics,
             resize_generation: self.resize_generation,
             host_route_witness: self.host_route_witness.clone(),
+            replies_silent: false,
         });
     }
 

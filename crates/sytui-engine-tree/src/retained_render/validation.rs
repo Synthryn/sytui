@@ -314,7 +314,7 @@ pub(super) fn style_clip(
             bounds,
             PaintPoint::new(scale.signed_px(shadow.offset_x()), scale.signed_px(shadow.offset_y())),
             scale.blur_px(shadow.blur_radius()),
-            scale.px(shadow.spread()),
+            scale.signed_px(shadow.spread()),
         )?
     } else {
         bounds
@@ -326,6 +326,11 @@ pub(super) fn style_clip(
     } else {
         Ok(Some(clip))
     }
+}
+
+/// The authored colour of one border side; `None` when the side takes the box's border colour.
+pub(super) fn side_color(node: &crate::node::RetainedNode, key: &str) -> Option<PaintColor> {
+    node.styles.contains_key(key).then(|| style_color(node, key).unwrap_or_default())
 }
 
 /// The authored `outline-color`; one that cannot be parsed paints nothing, as for borders.

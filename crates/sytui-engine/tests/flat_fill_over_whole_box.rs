@@ -425,7 +425,7 @@ fn a_flat_box_clipped_away_from_a_whole_box_stays_cells() {
         .iter()
         .map(|placement| (placement.destination().width, placement.destination().height))
         .collect();
-    assert!(sizes.contains(&(112, 80)), "the card and its shadow are an image: {sizes:?}");
+    assert!(sizes.contains(&(128, 96)), "the card and its shadow are an image: {sizes:?}");
     let clipped = (CLIPPED.0 * CELL.0, CLIPPED.1 * CELL.1);
     assert!(!sizes.contains(&clipped), "the hidden flat box is no image: {sizes:?}");
 }
@@ -445,8 +445,8 @@ fn the_fills_are_part_of_the_surfaces_the_box_already_has() {
     };
     // The shadow reaches a cell past the card on every side; the rounded card is a surface
     // above it.
-    assert_eq!(sizes(Whole::Shadow), [(112, 96), (128, 128)]);
-    assert_eq!(sizes(Whole::SquareShadow), [(128, 128)]);
+    assert_eq!(sizes(Whole::Shadow), [(112, 96), (144, 144)]);
+    assert_eq!(sizes(Whole::SquareShadow), [(144, 144)]);
     assert_eq!(sizes(Whole::Gradient), [(112, 96)]);
     assert_eq!(sizes(Whole::Opacity), [(112, 96)]);
 }

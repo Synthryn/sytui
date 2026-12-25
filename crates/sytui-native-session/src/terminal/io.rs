@@ -464,6 +464,12 @@ impl TerminalPlatform for PhysicalSessionPlatform {
         self.with_platform(TerminalPlatform::leave_alternate_screen)
     }
 
+    fn expect_replies_within(&mut self, window: std::time::Duration) {
+        if let Some(platform) = crate::lock::lock(&self.platform).as_mut() {
+            platform.expect_replies_within(window);
+        }
+    }
+
     fn set_control_write_window(&mut self, window: Option<std::time::Duration>) {
         if let Some(platform) = crate::lock::lock(&self.platform).as_mut() {
             platform.set_control_write_window(window);

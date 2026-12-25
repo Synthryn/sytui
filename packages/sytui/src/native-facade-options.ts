@@ -39,6 +39,8 @@ export interface NativeFacadeBridgeOptions<State> extends NativeFacadeOutputCont
   readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit | null) => void;
   /** Invalidates measured geometry after a newer applied motion frame. */
   readonly onAcceptedMotionCommit?: (commit: NativeAppliedCommit) => void;
+  /** Runs when native work wakes the app without a commit, which can be a changed drawing route. */
+  readonly onNativeWake?: () => void;
   readonly onSessionLease?: (session: NativeSessionHandle) => void;
   /** Releases an acquired session when lease ownership cannot be established. */
   readonly onSessionLeaseFailure?: () => void;

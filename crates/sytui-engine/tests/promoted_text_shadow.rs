@@ -46,14 +46,15 @@ fn shadow_presets_are_blurred_offset_layers_on_the_pixel_route_that_grow_with_th
             layer.y + i32::try_from(layer.height).expect("height") > card_bottom,
             "{preset}: the offset moves it below the card: {layer:?}"
         );
-        // Just under the card's bottom edge the layer is translucent: a blur, not a solid fill.
+        // Just under the card's bottom edge the shadow is partial: a blur, not a solid fill. It is
+        // blended over the root's `101010`, which the full shadow would darken to 8.
         let resource = frame.graphics().resources().first().expect("shadow layer");
-        let alpha = pixel(
+        let [red, _, _, alpha] = pixel(
             resource,
             u32::try_from(card_right / 2 - layer.x).expect("x"),
             u32::try_from(card_bottom + 2 - layer.y).expect("y"),
-        )[3];
-        assert!(alpha > 0 && alpha < 0x80, "{preset}: blurred alpha {alpha}");
+        );
+        assert!(alpha == 255 && red > 8 && red < 16, "{preset}: blurred {red} at {alpha}");
         areas.push(layer.width * layer.height);
     }
     assert!(areas.windows(2).all(|pair| pair[0] <= pair[1]) && areas[0] < areas[3], "{areas:?}");

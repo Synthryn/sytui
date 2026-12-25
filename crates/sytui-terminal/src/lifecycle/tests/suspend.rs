@@ -34,6 +34,7 @@ fn suspend_resume_reacquires_the_mouse_mode_lease() {
     let mut session =
         TerminalSession::open(FakeTerminalIo::default(), FakeTerminalPlatform::default())
             .expect("fake platform opens");
+    session.confirm_keyboard_protocol().expect("nothing held to write");
     session.acquire_mouse_mode_lease().expect("mouse lease acquired");
 
     session.suspend().expect("suspend restores mouse modes");
@@ -144,6 +145,7 @@ fn a_mode_replay_repeats_only_the_modes_the_session_holds() {
     let mut session =
         TerminalSession::open(FakeTerminalIo::default(), FakeTerminalPlatform::default())
             .expect("fake platform opens");
+    session.confirm_keyboard_protocol().expect("nothing held to write");
     session.acquire_mouse_mode_lease().expect("mouse lease acquired");
     let replay = session.mode_replay();
     let holds = |mode: &[u8]| replay.windows(mode.len()).any(|bytes| bytes == mode);

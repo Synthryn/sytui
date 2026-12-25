@@ -72,14 +72,15 @@ impl KittyPlacementMode {
 }
 
 /// SGR parameters selecting `id` as a colour: the 256-colour index when it
-/// fits one byte, otherwise 24-bit RGB.
+/// fits one byte, otherwise 24-bit RGB. An underline colour (58) is always 24-bit:
+/// tmux 3.4 passes an indexed one on in a form Kitty does not read as the placement.
 fn push_color(output: &mut String, prefix: u8, id: u32) {
     let id = id & 0x00ff_ffff;
     #[expect(
         clippy::let_underscore_must_use,
         reason = "formatting into an in-memory buffer cannot fail"
     )]
-    let _ = if id < 256 {
+    let _ = if id < 256 && prefix != 58 {
         write!(output, "{prefix};5;{id}")
     } else {
         write!(output, "{prefix};2;{};{};{}", id >> 16, (id >> 8) & 0xff, id & 0xff)

@@ -317,7 +317,10 @@ fn passive_dispatch_handles_out_of_order_timeout_late_and_reconnect() {
         .receive(apc(0, "0", quiet_start.id.get(), "OK"), DEFAULT_KITTY_PROBE_DEADLINE_MS + 22)
         .expect("late reply");
     quiet.apply_events(&late);
-    assert!(matches!(quiet.status(), KittyProbeStatus::Quiet(_)));
+    assert!(
+        quiet.status().is_supported(),
+        "an OK that was only slow still turns the no into a yes"
+    );
 
     let cancelled = coordinator
         .reconnect(ProbeGeneration::new(1, "route-2").expect("generation"), 10_000)

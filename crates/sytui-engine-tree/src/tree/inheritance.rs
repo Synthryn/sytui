@@ -13,8 +13,35 @@
 //! across every descendant. A retained style only names the emphasis that is on, so a
 //! descendant adds to what it inherits and cannot switch it off.
 use super::{BTreeMap, DirtyFlags, EngineState, NodeGeneration, NodeId, PropertyValue};
+use crate::node::ResolvedType;
 use crate::style_css::{MAX_FILTER_FUNCTIONS, chain_text, parse_chain};
 use crate::{LayoutTextPolicy, NodeKind};
+
+/// The type styles of a node: each one it authors, else its parent's.
+fn compose_type(
+    styles: &BTreeMap<String, PropertyValue>,
+    parent: Option<&ResolvedType>,
+) -> ResolvedType {
+    let integer = |key: &str| match styles.get(key) {
+        Some(PropertyValue::Integer(value)) => Some(*value),
+        _ => None,
+    };
+    let word = |key: &str| match styles.get(key) {
+        Some(PropertyValue::Text(value)) => Some(value.as_str().to_owned()),
+        _ => None,
+    };
+    ResolvedType {
+        size: match (integer("fontSize"), integer("fontPx")) {
+            (None, None) => parent.and_then(|parent| parent.size),
+            (rows, px) => Some((rows.unwrap_or(1), px)),
+        },
+        weight: integer("fontWeight").or_else(|| parent.and_then(|parent| parent.weight)),
+        family: word("fontFamily").or_else(|| parent.and_then(|parent| parent.family.clone())),
+        align: word("text-align")
+            .or_else(|| word("textAlign"))
+            .or_else(|| parent.and_then(|parent| parent.align.clone())),
+    }
+}
 
 fn own_foreground(styles: &BTreeMap<String, PropertyValue>) -> Option<&str> {
     match styles.get("foreground") {
@@ -163,9 +190,16 @@ impl EngineState {
                 own_filter(&node.styles),
                 parent.and_then(|parent| parent.resolved_filter.as_deref()),
             );
+            let lighter = matches!(node.styles.get("fontWeight"), Some(PropertyValue::Integer(weight)) if *weight < 600);
+            let inherited =
+                parent.and_then(|parent| parent.resolved_emphasis.as_deref()).map(|words| {
+                    let kept =
+                        words.split_ascii_whitespace().filter(|word| !(lighter && *word == "bold"));
+                    kept.collect::<Vec<_>>().join(" ")
+                });
             let emphasis = compose_emphasis(
                 own_emphasis(&node.styles),
-                parent.and_then(|parent| parent.resolved_emphasis.as_deref()),
+                inherited.as_deref().filter(|words| !words.is_empty()),
             );
             let ascii = own_ascii(&node.styles)
                 .unwrap_or_else(|| parent.is_some_and(|parent| parent.resolved_ascii));
@@ -179,7 +213,10 @@ impl EngineState {
                 crate::layout_mapping::text_policy(&node.styles).unwrap_or_default(),
                 parent.map(|parent| parent.resolved_flow),
             );
-            if node.resolved_foreground == foreground
+            let resolved_type =
+                compose_type(&node.styles, parent.map(|parent| &parent.resolved_type));
+            if node.resolved_type == resolved_type
+                && node.resolved_foreground == foreground
                 && node.resolved_filter == filter
                 && node.resolved_emphasis == emphasis
                 && node.resolved_link == link
@@ -191,7 +228,10 @@ impl EngineState {
             }
             let key = (node.handle.node(), node.handle.generation());
             // A different flow policy re-wraps the text it reaches, so layout runs again too.
-            let flags = if node.resolved_flow == flow && node.resolved_text_scale == text_scale {
+            let flags = if node.resolved_flow == flow
+                && node.resolved_text_scale == text_scale
+                && node.resolved_type == resolved_type
+            {
                 DirtyFlags::PAINT
             } else {
                 DirtyFlags::PAINT | DirtyFlags::LAYOUT | DirtyFlags::TEXT
@@ -205,6 +245,7 @@ impl EngineState {
                 node.resolved_text_scale = text_scale;
                 node.resolved_flow = flow;
                 node.resolved_ascii = ascii;
+                node.resolved_type = resolved_type;
             }
             *pending_dirty.entry(key).or_insert(DirtyFlags::NONE) |= flags;
             stack.extend(children);

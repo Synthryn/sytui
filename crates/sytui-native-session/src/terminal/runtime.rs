@@ -17,6 +17,7 @@ use sytui_terminal::{
 use super::runtime_protocol::{
     collect_runtime_kitty_cleanup_commands, runtime_kitty_reply_expectations,
 };
+use super::status_queries::StatusQueryOwner;
 use super::{
     KittyGraphicsCleanup, LATE_WAKE_MS, MAX_RUNTIME_KITTY_REPLIES, NativeTerminal,
     NativeTerminalBackend, REPLY_READ_GRACE_MS, RUNTIME_KITTY_GIVE_UP_MS,
@@ -86,8 +87,12 @@ fn process_origin() -> Instant {
 /// when the terminal sent it, not by how long the queue held it. Tests inject their own clock, so
 /// they stamp nothing and every record is observed at the injected time.
 pub(crate) fn input_arrival_ms() -> Option<u64> {
-    crate::config::input_arrival_stamped()
-        .then(|| u64::try_from(process_origin().elapsed().as_millis()).unwrap_or(u64::MAX))
+    crate::config::input_arrival_stamped().then(monotonic_now_ms)
+}
+
+/// Now, on the clock that times probes and terminal replies.
+pub(crate) fn monotonic_now_ms() -> u64 {
+    u64::try_from(process_origin().elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
 /// Whether standard input holds bytes nobody has read.
@@ -119,7 +124,7 @@ impl RuntimeKittyClock {
             #[cfg(test)]
             injected_ms: Arc::new(AtomicU64::new(0)),
             #[cfg(test)]
-            real_time: crate::config::test_variable("SYTUI_TEST_CURSOR_CHILD").is_some(),
+            real_time: crate::config::test_variable("SYTUI_TEST_REAL_CLOCK").is_some(),
         }
     }
 
@@ -166,7 +171,7 @@ impl NativeTerminal {
     /// Drops every pending reply, and with them the reason to hold uploads back.
     pub(super) fn clear_runtime_kitty_frames(&mut self) {
         self.runtime_kitty_frames.clear();
-        self.superseded_kitty_queries = 0;
+        self.status_queries.supersede_graphics();
         self.graphics.hold_uploads(false);
     }
 
@@ -216,6 +221,7 @@ impl NativeTerminal {
         ));
         self.invalidate_graphics_after_runtime_failure(&frames)?;
         self.clear_runtime_kitty_frames();
+        self.status_queries.give_up();
         self.give_up_graphics_for_now(error.message());
         Ok(Some(error))
     }
@@ -232,16 +238,23 @@ impl NativeTerminal {
                 Duration::from_millis(due.max(self.reply_grace_until_ms).saturating_sub(now))
             });
         let retry = self.graphics_retry_wait_ms().map(Duration::from_millis);
-        [kitty, retry, self.next_probe_deadline(), self.pending_frame_deadline()]
-            .into_iter()
-            .flatten()
-            .min()
+        [
+            kitty,
+            retry,
+            self.next_probe_deadline(),
+            self.pending_frame_deadline(),
+            self.colors_again_ms.map(|due| Duration::from_millis(due.saturating_sub(now))),
+        ]
+        .into_iter()
+        .flatten()
+        .min()
     }
 
     /// The one place that gives up on a missing reply: the worker calls it when no admitted work
     /// is left, so every reply the session already holds has been matched.
     pub(crate) fn poll_runtime_kitty_replies_now(&mut self) -> BindingResult<()> {
         self.poll_overdue_probe_deadline();
+        self.ask_due_default_colors()?;
         self.retry_lost_graphics();
         if self.reply_may_be_unread() {
             return Ok(());
@@ -252,7 +265,7 @@ impl NativeTerminal {
 
     /// Whether an overdue reply may have been sent but not read: bytes wait on the terminal, or
     /// did so less than a grace period ago. A terminal that stopped answering sends none.
-    fn reply_may_be_unread(&mut self) -> bool {
+    pub(super) fn reply_may_be_unread(&mut self) -> bool {
         let now = self.runtime_kitty_clock.now_ms();
         if self.input_waiting() || self.limit_passed_unwatched(now) {
             self.reply_grace_until_ms = now.saturating_add(REPLY_READ_GRACE_MS);
@@ -313,17 +326,12 @@ impl NativeTerminal {
         else {
             return Ok(None);
         };
-        if generation != self.probe_generation() {
+        if *kind == InputReplyKind::Csi && command == "n" && payload.starts_with('0') {
+            self.observe_status_answer(&generation);
             return Ok(None);
         }
-        match kind {
-            InputReplyKind::Apc => {}
-            // `CSI 0 n` answers the query that follows a frame's placements.
-            InputReplyKind::Csi if command == "n" && payload.starts_with('0') => {
-                self.observe_kitty_sign_of_life();
-                return Ok(None);
-            }
-            _ => return Ok(None),
+        if generation != self.probe_generation() || *kind != InputReplyKind::Apc {
+            return Ok(None);
         }
         let Some((frame_index, expectation_index)) =
             self.runtime_kitty_frames.iter().enumerate().find_map(|(frame_index, frame)| {
@@ -357,18 +365,7 @@ impl NativeTerminal {
         // again with the next frame, once. A repeat rejection degrades to cells.
         if payload.starts_with("ENOENT") && !self.kitty_enoent_retried {
             self.kitty_enoent_retried = true;
-            self.graphics_reupload_generation += 1;
-            let frames =
-                self.runtime_kitty_frames.iter().skip(frame_index).cloned().collect::<Vec<_>>();
-            let (trusted, committed) =
-                (self.trusted_graphics.clone(), self.positioned_output_committed.clone());
-            self.invalidate_graphics_after_runtime_failure(&frames)?;
-            self.trusted_graphics = trusted;
-            self.positioned_output_committed = committed;
-            let queries = self.runtime_kitty_frames.iter().filter(|frame| frame.has_query());
-            let superseded = queries.count();
-            self.clear_runtime_kitty_frames();
-            self.superseded_kitty_queries = superseded;
+            self.send_images_again(frame_index)?;
             tracing::info!(
                 event = "sytui.terminal.graphics-reupload",
                 refused = expectation.command,
@@ -390,16 +387,50 @@ impl NativeTerminal {
         Ok(Some(error))
     }
 
+    /// Forgets the images of this frame and of every later one, so that the next frame uploads
+    /// them again on the same route.
+    fn send_images_again(&mut self, frame_index: usize) -> BindingResult<()> {
+        self.graphics_reupload_generation += 1;
+        let frames =
+            self.runtime_kitty_frames.iter().skip(frame_index).cloned().collect::<Vec<_>>();
+        let (trusted, committed) =
+            (self.trusted_graphics.clone(), self.positioned_output_committed.clone());
+        self.invalidate_graphics_after_runtime_failure(&frames)?;
+        self.trusted_graphics = trusted;
+        self.positioned_output_committed = committed;
+        self.clear_runtime_kitty_frames();
+        Ok(())
+    }
+
+    /// Suspending discarded every answer on the way, a refusal among them: none is awaited
+    /// after it, and images the terminal had yet to confirm are sent again.
+    pub(super) fn forget_discarded_answers(&mut self) -> BindingResult<()> {
+        self.forget_settled_kitty_replies();
+        let sent_again =
+            if self.runtime_kitty_frames.iter().any(RuntimeKittyFrame::requires_success) {
+                self.send_images_again(0)
+            } else {
+                Ok(())
+            };
+        self.clear_runtime_kitty_frames();
+        self.status_queries.answers_discarded();
+        sent_again
+    }
+
+    /// `CSI 0 n` answers the oldest status query, whichever kind of frame it followed.
+    fn observe_status_answer(&mut self, answer: &ProbeGeneration) {
+        let (current, now) = (self.probe_generation(), self.observed_now_ms());
+        match self.status_queries.answered(answer, &current, now) {
+            Some(StatusQueryOwner::Graphics) => self.observe_kitty_sign_of_life(),
+            // Sent before a re-upload: it says nothing about the images sent since.
+            Some(StatusQueryOwner::Superseded) => self.note_kitty_answer(),
+            Some(StatusQueryOwner::Cells) | None => {}
+        }
+    }
+
     /// The terminal reached the oldest query, so it took every placement sent before it and
     /// would have refused one by now.
     fn observe_kitty_sign_of_life(&mut self) {
-        // Answers come in order and carry no id. One to a query from before the re-upload says
-        // nothing about the images sent since.
-        if let Some(remaining) = self.superseded_kitty_queries.checked_sub(1) {
-            self.superseded_kitty_queries = remaining;
-            self.note_kitty_answer();
-            return;
-        }
         let Some(answered) =
             self.runtime_kitty_frames.iter().position(RuntimeKittyFrame::has_query)
         else {
@@ -507,18 +538,45 @@ impl NativeTerminal {
         Ok(())
     }
 
+    /// The bytes of a frame that cannot be tracked are out, so the answer to its query still comes.
+    fn note_untracked_query(&mut self, envelope: &KittyFrameEnvelope) {
+        let query = sytui_terminal::KITTY_SIGN_OF_LIFE_QUERY;
+        if envelope.as_bytes().windows(query.len()).any(|window| window == query) {
+            let (generation, now) = (self.probe_generation(), self.runtime_now_ms());
+            self.status_queries.sent(StatusQueryOwner::Superseded, generation, now);
+        }
+    }
+
+    fn graphics_replies_silent(&self) -> bool {
+        self.trusted_graphics.as_ref().is_some_and(|evidence| evidence.replies_silent)
+    }
+
     pub(crate) fn retain_runtime_kitty_frame(
         &mut self,
         envelope: &KittyFrameEnvelope,
         source: KittyFrameBridge,
         candidate: KittyFrameBridge,
     ) -> BindingResult<()> {
-        // tmux forwards passthrough output one way: no reply can come back.
+        // Behind tmux every command asks for no reply, because tmux types one into the focused pane.
         if self.behind_tmux {
             return Ok(());
         }
-        let expectations = runtime_kitty_reply_expectations(envelope.as_bytes())?;
+        let expectations = runtime_kitty_reply_expectations(envelope.as_bytes())
+            .inspect_err(|_| self.note_untracked_query(envelope))?;
         if expectations.is_empty() {
+            return Ok(());
+        }
+        // Waiting for an answer a silent terminal never gives would take its pictures away. It
+        // does answer the status query, which still paces motion.
+        if self.graphics_replies_silent() {
+            if expectations
+                .iter()
+                .any(|expectation| expectation.operation == RuntimeKittyOperation::SignOfLife)
+            {
+                let (generation, now) =
+                    (self.probe_generation(), self.runtime_kitty_clock.now_ms());
+                self.status_queries.sent(StatusQueryOwner::Graphics, generation, now);
+            }
             return Ok(());
         }
         let source = source.into_cleanup_snapshot();
@@ -540,6 +598,7 @@ impl NativeTerminal {
         }
         self.runtime_kitty_frames.retain(|frame| !frame.expectations.is_empty());
         if total > MAX_RUNTIME_KITTY_REPLIES {
+            self.note_untracked_query(envelope);
             self.invalidate_graphics_after_runtime_failure(&[RuntimeKittyFrame {
                 generation: self.probe_generation(),
                 submitted_at: self.runtime_kitty_clock.now_ms(),
@@ -553,14 +612,22 @@ impl NativeTerminal {
             return Err(error);
         }
         let generation = self.probe_generation();
-        self.runtime_kitty_frames.push_back(RuntimeKittyFrame {
+        let frame = RuntimeKittyFrame {
             generation,
             submitted_at: self.runtime_kitty_clock.now_ms(),
             bytes: envelope.len(),
             expectations,
             source,
             candidate,
-        });
+        };
+        if frame.has_query() {
+            self.status_queries.sent(
+                StatusQueryOwner::Graphics,
+                frame.generation.clone(),
+                frame.submitted_at,
+            );
+        }
+        self.runtime_kitty_frames.push_back(frame);
         Ok(())
     }
 

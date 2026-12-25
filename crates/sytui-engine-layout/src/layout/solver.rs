@@ -31,11 +31,13 @@ use super::style::{
 mod convert;
 mod lower;
 mod measure;
+mod refine;
 mod solved;
 mod stack;
 use convert::float;
 use lower::lower_style;
 use measure::Measure;
+use refine::Refine;
 #[cfg(test)]
 pub(crate) use stack::STACKS_OFF;
 use stack::{Attach, Stack};
@@ -150,6 +152,8 @@ pub(crate) struct LayoutTree {
     full_walk: bool,
     /// Entries the last walk reached.
     walk_visited: usize,
+    /// Nodes whose size depends on the solve itself; see [`refine`].
+    refined: IdMap<u64, Refine>,
     /// The node the last solve computed from; rounding accumulates from its location.
     solved_root: NodeId,
     /// Where each child of a stacked column is: its column and index.
@@ -227,6 +231,7 @@ impl LayoutTree {
             overlays: Vec::new(),
             full_walk: true,
             walk_visited: 0,
+            refined: IdMap::default(),
             solved_root: frame,
             slots: IdMap::default(),
             stacked: IdSet::default(),
@@ -300,6 +305,7 @@ impl LayoutTree {
             .map(|(id, _)| *id)
             .collect();
         for id in stale {
+            self.refined.remove(&id);
             if let Some(mut entry) = self.entries.remove(&id) {
                 self.forget_stack(id, &mut entry)?;
                 Self::runtime(self.tree.remove(entry.node))?;
@@ -433,6 +439,14 @@ impl LayoutTree {
         let SyncedKids { kids, prior_kids, resynced, kid_cache } =
             self.sync_children(node, own, depth, overlays_before, visited)?;
         let style = lower_style(node, parent, root);
+        match Refine::of(node) {
+            Some(refine) => {
+                self.refined.insert(node.id, refine);
+            }
+            None => {
+                self.refined.remove(&node.id);
+            }
+        }
         let leaf = kids.is_empty().then(|| Leaf {
             id: node.id,
             generation: node.generation,
@@ -554,12 +568,12 @@ impl LayoutTree {
     ) -> Result<usize, LayoutError> {
         self.solved_root = root;
         let mut measure = Measure { cache, visits: 0, error: None };
-        self.solve_runtime(root, available, &mut measure)?;
+        self.solve_refined(root, available, &mut measure)?;
         if root == self.frame && measure.error.is_none() && !self.finish_stacks() {
             // A stack no longer equals the full solve: solve again with every child attached.
             let culprit = self.culprit.take();
             self.release_stacks(culprit)?;
-            self.solve_runtime(root, available, &mut measure)?;
+            self.solve_refined(root, available, &mut measure)?;
             self.finish_stacks();
         }
         match measure.error {

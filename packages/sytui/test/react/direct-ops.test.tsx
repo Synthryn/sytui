@@ -380,7 +380,9 @@ describe("direct renderer limits and errors", () => {
       </span>,
     );
     h.take();
-    expect(String(h.errors[0])).toContain("text elements cannot contain elements");
+    expect(String(h.errors[0])).toContain(
+      "<span> holds text only and cannot contain <span>. Put them side by side in a <p> or <div>.",
+    );
 
     const deep = createHarness();
     let tree: ReactElement = <span>leaf</span>;

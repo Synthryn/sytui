@@ -152,7 +152,8 @@ impl NativeTerminal {
         // A plan with only near-visible resources has no immediate
         // placement output but still needs the bridge to warm its
         // bounded image residency for the next virtualized scroll.
-        if graphics.is_noop() && graphics.resources().is_empty() {
+        if graphics.is_noop() && graphics.resources().is_empty() && !self.graphics.retains_images()
+        {
             None
         } else {
             self.lower_committed_graphics(graphics)
@@ -290,8 +291,8 @@ impl NativeTerminal {
     ) -> Result<WriteReceipt, CommittedFrameError> {
         let uploads = self.prepared_uploads.take();
         // The footer's cells go out confined to its region; its images are placed absolutely.
-        let footer_cells = self.split_footer_frame(cell_bytes);
-        let cell_bytes = footer_cells.as_deref().unwrap_or(cell_bytes);
+        let rewritten_cells = self.frame_cells(cell_bytes);
+        let cell_bytes = rewritten_cells.as_deref().unwrap_or(cell_bytes);
         let maximum_output =
             self.begin_graphics_frame(maximum_writes, cancel, cursor_requires_physical_proof)?;
         let maximum_encoded_bytes = graphics

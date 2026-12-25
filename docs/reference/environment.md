@@ -10,6 +10,7 @@ CI and release tooling (`SYTUI_TEST_*`, `SYTUI_QUAL_*`, `SYTUI_BENCH_*`, `SYTUI_
 | `SYTUI_LOG` | typescript | `<level>[,file=<path>]`; level `error` to `trace`, or `off` | off | Writes JSONL diagnostics to the file, by default in the user state directory. The TypeScript side merges it with the app configuration and passes the result to the native session. |
 | `SYTUI_PROFILE` | typescript | `1`, `0`, or a frame budget in milliseconds | off | Turns the developer profiling overlay on. |
 | `SYTUI_RENDERER` | typescript | `auto`, `cell`, `kitty` | `auto` | `cell` forces the cell renderer; `kitty` opts in to Kitty graphics behind tmux. The app configuration passes its own choice to its session. |
+| `SYTUI_TEXT` | typescript | `pixel`, `terminal` | `pixel` | `terminal` draws all text with the terminal's font, also over Kitty graphics, which sends far fewer bytes over a slow link. |
 | `SYTUI_LOCALE` | typescript | BCP 47 tag | derived from `LC_ALL`, `LC_MESSAGES`, `LANG` | Locale components format with. |
 | `SYTUI_GRAPHICS` | rust | `kitty` | unset | Declares that the terminal behind tmux or Rex shows Kitty graphics. Rex stays on the cell renderer without it or `SYTUI_RENDERER=kitty`. |
 | `SYTUI_IMAGE_COLOR_SPACE` | rust | `srgb`, `display-p3` | Display P3 on Ghostty on macOS, otherwise sRGB | Color space of uploaded image samples. |
@@ -25,8 +26,10 @@ CI and release tooling (`SYTUI_TEST_*`, `SYTUI_QUAL_*`, `SYTUI_BENCH_*`, `SYTUI_
 | `LANG` | rust, typescript | locale | unset | Locale fallback after `LC_ALL` and `LC_MESSAGES`; `C` and `POSIX` mean no locale. |
 | `XDG_STATE_HOME` | rust, typescript | path | `$HOME/.local/state` | Base directory of the default log file. |
 | `HOME` | rust | path | unset | Fallback for the default log directory. |
+| `LOCALAPPDATA` | rust, typescript | path | set by Windows | Windows only: base directory of the default log file. |
 | `SSH_TTY` | typescript | path | unset | Present for an allocated remote terminal: the session is routed as SSH. `SSH_CONNECTION` alone does not count. |
-| `TMUX` | typescript | non-empty | unset | Marks a tmux session; Kitty graphics there need `SYTUI_RENDERER=kitty` or `SYTUI_GRAPHICS=kitty`. |
+| `TMUX` | rust, typescript | non-empty | unset | Marks a tmux session; Kitty graphics there need `SYTUI_RENDERER=kitty` or `SYTUI_GRAPHICS=kitty`. |
+| `TMUX_PANE` | rust | tmux pane id, such as `%3` | unset | Set by tmux. With Kitty graphics declared behind tmux, names the pane whose clients are checked for image support; unset, tmux picks its current pane. |
 | `STY` | typescript | non-empty | unset | Marks a GNU screen session; 24-bit color is off, whatever `COLORTERM` says. |
 | `ZELLIJ` | typescript | non-empty | unset | Marks a Zellij session. |
 | `MOSH_CONNECTION` | - | non-empty | unset | With `MOSH_IP` and `MOSH_PORT`, marks mosh, which drops clipboard and notification sequences: they are never wrapped for a multiplexer. |

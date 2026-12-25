@@ -37,6 +37,7 @@ export class StdioOutputIo {
   #modeBatch: Uint8Array[] | null = null;
   #openedModes = false;
   #openedRaw = false;
+  #heldFrame: Uint8Array | null = null;
 
   constructor(options: StdioOutputIoOptions) {
     this.#input = options.input;
@@ -139,11 +140,38 @@ export class StdioOutputIo {
     return undefined;
   }
 
+  /** Give stdout back and print what was held; the screen must already be restored. */
+  releaseOutput(): void {
+    this.#capturedOutput.restore(this.#output);
+  }
+
   restoreWhenSettled(
     restoreModes: () => Error | undefined,
     restoreInput: () => Error | undefined,
   ): void {
     this.#capturedOutput.restoreWhenSettled(this.#output, restoreModes, restoreInput);
+  }
+
+  /** Without a terminal only the newest frame is kept, and it is printed on close. */
+  holdFrames(): void {
+    this.#heldFrame = new Uint8Array();
+  }
+
+  /** Print the held frame, trimmed; rejects with the stream's own error (EPIPE, ENOSPC). */
+  printHeldFrame(): Promise<void> | null {
+    const held = this.#heldFrame;
+    this.#heldFrame = null;
+    if (held === null) return null;
+    const text = new TextDecoder().decode(held).replace(/ +$/gmu, "").replace(/\n+$/u, "");
+    if (text === "") return null;
+    const { promise, resolve, reject } = Promise.withResolvers<void>();
+    // Stays attached: an EPIPE that arrives after the callback must not become uncaught.
+    this.#output.on("error", reject);
+    this.#capturedOutput.writeFinal(new TextEncoder().encode(`${text}\n`), (error) => {
+      if (error === undefined || error === null) resolve();
+      else reject(error);
+    });
+    return promise;
   }
 
   flush(): void {
@@ -155,6 +183,10 @@ export class StdioOutputIo {
   }
 
   writeFrame(bytes: Uint8Array): boolean | Promise<void> {
+    if (this.#heldFrame !== null) {
+      this.#heldFrame = Uint8Array.from(bytes);
+      return true;
+    }
     return this.#capturedOutput.writeFrame(bytes);
   }
 

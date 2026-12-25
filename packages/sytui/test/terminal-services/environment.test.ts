@@ -283,3 +283,35 @@ describe("stableReader", () => {
     expect(read().terminal.value).toBe("ghostty");
   });
 });
+
+describe("detectEnvironment with the terminal's answers", () => {
+  const replies = {
+    version: null,
+    keyboardProtocol: false,
+    primaryAttributes: "62;4",
+    secondaryAttributes: null,
+    graphicsAttributes: null,
+    colorScheme: null,
+  };
+
+  it("takes the terminal from its version answer over the variables", () => {
+    const environment = detectEnvironment({
+      environment: { TERM: "xterm-256color", SSH_TTY: "/dev/pts/1" },
+      replies: { ...replies, version: "foot(1.22.3)" },
+    });
+    expect(environment.terminal).toMatchObject({ value: "foot", confidence: "observed" });
+  });
+
+  it("reports the keyboard protocol VS Code confirms, and unknown before it answers", () => {
+    const variables = { TERM_PROGRAM: "vscode" };
+    expect(detectEnvironment({ environment: variables }).keyboardProtocol.confidence).toBe(
+      "unknown",
+    );
+    const answered = detectEnvironment({
+      environment: variables,
+      replies: { ...replies, keyboardProtocol: true },
+    });
+    expect(answered.keyboardProtocol).toMatchObject({ value: "kitty", confidence: "observed" });
+    expect(answered.evidence.variables).toEqual(variables);
+  });
+});

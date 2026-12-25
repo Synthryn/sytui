@@ -242,6 +242,22 @@ impl NativeTerminal {
         Some(frame_bytes(footer, self.terminal_rows(), frame, &self.split_footer_background))
     }
 
+    /// The cell bytes to write when they differ from `frame`: confined to the footer region, or
+    /// with a clear that spares the static proof's image. ED 2 frees every image on screen, while
+    /// erasing from the home cell down blanks the same cells and keeps them.
+    pub(crate) fn frame_cells(&mut self, frame: &[u8]) -> Option<Vec<u8>> {
+        if self.split_footer.is_some() {
+            return self.split_footer_frame(frame);
+        }
+        if !self.static_probe_image_resident() {
+            return None;
+        }
+        let synchronized =
+            usize::from(frame.starts_with(BEGIN_SYNCHRONIZED)) * BEGIN_SYNCHRONIZED.len();
+        let rest = frame[synchronized..].strip_prefix(CLEAR_SCREEN)?;
+        Some([&frame[..synchronized], b"\x1b[H", CLEAR_BELOW, rest].concat())
+    }
+
     /// Whether the footer rows hold something other than the last frame, so a sparse diff would
     /// patch the wrong cells and the next frame must be a complete one.
     pub(crate) const fn split_footer_needs_repaint(&self) -> bool {

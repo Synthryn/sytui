@@ -14,6 +14,7 @@ fn overflow_clips_and_scroll_translates_child_geometry() {
     let mut overflowing = LayoutNode::new(2);
     overflowing.width = LayoutLength::fixed(6);
     overflowing.height = LayoutLength::fixed(1);
+    overflowing.flex_shrink = 0;
     let mut clipped_root = root(vec![overflowing], 4, 2);
     clipped_root.overflow = LayoutOverflow::Clip;
     let result = LayoutAdapter::new()
@@ -28,6 +29,7 @@ fn overflow_clips_and_scroll_translates_child_geometry() {
     let mut scrolled = LayoutNode::new(2);
     scrolled.width = LayoutLength::fixed(6);
     scrolled.height = LayoutLength::fixed(1);
+    scrolled.flex_shrink = 0;
     let mut scroll_root = root(vec![scrolled], 4, 2);
     scroll_root.overflow = LayoutOverflow::Clip;
     scroll_root.scroll = LayoutScroll { columns: 2, rows: 0 };
@@ -174,6 +176,7 @@ fn padding_box_clip_still_hides_content_beyond_it_and_other_axis_stays_open() {
     wide.margin.left = -4;
     wide.width = LayoutLength::fixed(40);
     wide.height = LayoutLength::fixed(12);
+    wide.flex_shrink = 0;
     let mut port = padded_port(wide, LayoutAxis::Column);
     port.overflow_x = Some(LayoutOverflow::Hidden);
     let result = solve_port(port);
@@ -210,6 +213,7 @@ fn explicit_axis_policy_contains_only_scrollable_ranges() {
     let mut child = LayoutNode::new(2);
     child.width = LayoutLength::fixed(8);
     child.height = LayoutLength::fixed(6);
+    child.flex_shrink = 0;
 
     let mut root = root(vec![child], 4, 4);
     root.overflow = LayoutOverflow::Scroll;

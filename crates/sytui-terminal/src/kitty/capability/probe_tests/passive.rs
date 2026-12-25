@@ -280,6 +280,16 @@ fn malformed_completed_event_stays_disabled_and_da_parser_is_bounded() {
 }
 
 #[test]
+fn a_device_attributes_reply_with_an_omitted_parameter_is_valid() {
+    let mut parser = InputParser::default();
+    let result = parser.feed(b"\x1b[?62;52;c", 0);
+    let [reply] = result.events.as_slice() else {
+        panic!("one reply, got {:?}", result.events);
+    };
+    assert_eq!(parse_device_attributes(reply).map(|reply| reply.parameters), Ok(vec![62, 52, 0]));
+}
+
+#[test]
 fn input_parser_emits_correlated_apc_reply_shape() {
     let mut parser = InputParser::default();
     let result = parser.feed(b"\x1b_Gi=31;OK\x1b\\", 0);

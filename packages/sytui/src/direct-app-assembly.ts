@@ -10,6 +10,7 @@ import {
   type DirectRoot,
   type ReactRootCommittedObserver,
 } from "./react/index.ts";
+import { createComponentScheme } from "./component-scheme.ts";
 import { createClassPolicy } from "./react/direct/classes.ts";
 import {
   createDirectEnvironment,
@@ -43,7 +44,6 @@ import { encodeProgramRecord } from "./tailwind/contract.ts";
 import { defaultTailwindCompiler, withComponentTheme } from "./tailwind/default-compiler.ts";
 import {
   createThemeScopeHost,
-  ROOT_THEME_SCOPE_ID,
   type SpacingDensity,
   ThemeScopeHostContext,
 } from "./theme-provider/index.ts";
@@ -360,6 +360,21 @@ function createDeferredRenderer({
   };
 }
 
+function componentSchemeOn(
+  root: DirectRoot,
+  { density, tailwind }: DirectAppAssemblyOptions,
+): ReturnType<typeof createComponentScheme> {
+  return createComponentScheme(
+    tailwind?.theme ?? "",
+    {
+      set: (scopeId, parentScopeId, variables) =>
+        root.setThemeScope(scopeId, parentScopeId, variables),
+      remove: (scopeId) => root.removeThemeScope(scopeId),
+    },
+    density === undefined ? {} : { "--density": density },
+  );
+}
+
 export function createDirectAppAssembly(options: DirectAppAssemblyOptions): DirectAppAssembly {
   const sessionGeneration = options.sessionGeneration ?? 1n;
   const transactionAllocator = new NativeMutationTransactionAllocator();
@@ -403,15 +418,8 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     },
   });
   env.attach(root);
-  const { density } = options;
-  if (density !== undefined) {
-    root.setThemeScope(ROOT_THEME_SCOPE_ID, ROOT_THEME_SCOPE_ID, { "--density": density });
-  }
-  const themeHost = createThemeScopeHost({
-    apply: ({ scopeId, parentScopeId, variables }) =>
-      root.setThemeScope(scopeId, parentScopeId, variables),
-    release: (scopeId) => root.removeThemeScope(scopeId),
-  });
+  const componentScheme = componentSchemeOn(root, options);
+  const themeHost = createThemeScopeHost(componentScheme);
   const requestFrame = (): void => queueMicrotask(signals.notify);
   hostLink.onFocusRequest(requestFrame);
   const events = assemblyEvents(
@@ -464,7 +472,10 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     bind: hostLink.bind,
     profiler,
     prepare: () => renderer.ready,
-    onContext: renderer.onContext,
+    onContext: () => {
+      componentScheme.follow(style().styleEnvironment?.colorScheme ?? "dark");
+      renderer.onContext();
+    },
     dispose: unmount,
   });
   return {

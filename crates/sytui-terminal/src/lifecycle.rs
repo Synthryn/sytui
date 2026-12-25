@@ -1,3 +1,4 @@
+mod control;
 mod model;
 mod modes;
 mod restore;

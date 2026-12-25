@@ -8,6 +8,10 @@ use napi_derive::napi;
 /// Generation-stamped native terminal facts from one session, route and viewport.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "napi", napi(object))]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "a flat record of independent facts for JavaScript"
+)]
 pub struct NativeTerminalObservation {
     /// Route kind the session is attached to.
     pub route: String,
@@ -23,6 +27,18 @@ pub struct NativeTerminalObservation {
     pub output_is_terminal: bool,
     /// Whether the session runs without a terminal.
     pub headless: bool,
+    /// The terminal's answer to the version query, when it gave one.
+    pub terminal_version: Option<String>,
+    /// Whether the terminal answered the keyboard-protocol query.
+    pub keyboard_protocol: bool,
+    /// Parameters of the device-attributes reply; `4` among them declares Sixel.
+    pub device_attributes: Option<String>,
+    /// Parameters of the secondary device-attributes reply.
+    pub secondary_attributes: Option<String>,
+    /// The Sixel geometry reply (XTSMGRAPHICS).
+    pub graphics_attributes: Option<String>,
+    /// `dark` or `light`, from the background colour the terminal reported.
+    pub color_scheme: Option<String>,
     /// Route kind selected by the host, when known.
     pub host_route: Option<String>,
     /// Generation of the host route, as decimal text.
@@ -42,6 +58,10 @@ pub struct NativeTerminalObservation {
     pub graphics_loss_reason: Option<String>,
     /// Renderer selected for the current proof: `kitty` or `cell`.
     pub render_backend: String,
+    /// Renderer the whole screen was last painted with; absent while it was not, or is mixed.
+    pub painted_backend: Option<String>,
+    /// The `graphics_reupload_generation` of that paint.
+    pub painted_reupload_generation: Option<String>,
 }
 
 /// One route-scoped capability observation carried across the native boundary.

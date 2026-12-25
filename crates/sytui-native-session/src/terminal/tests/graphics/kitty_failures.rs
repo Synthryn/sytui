@@ -559,12 +559,12 @@ fn a_late_answer_keeps_the_images_and_resumes_uploads_without_a_repaint() {
     let resident = graphics_frame(&mut terminal, &shown);
     assert!(!resident.contains("a=d,") && !resident.contains("a=t,"), "{resident:?}");
     assert!(terminal.deferred_upload_count(&changed) > 0, "a new image is left to cells");
-    let reuploads = terminal.graphics_reupload_generation();
+    let reuploads = terminal.graphics_route().reuploads;
 
     terminal.set_runtime_kitty_time_for_test(RUNTIME_KITTY_REPLY_DEADLINE_MS + 500);
     terminal.observe_probe_record(&kitty_reply(7, "kitty", "Gi=1", "OK")).expect("late answer");
     assert!(terminal.trusted_graphics.is_some());
-    assert_eq!(terminal.graphics_reupload_generation(), reuploads, "no clearing repaint");
+    assert_eq!(terminal.graphics_route().reuploads, reuploads, "no clearing repaint");
     assert_eq!(terminal.deferred_upload_count(&changed), 0);
     assert!(graphics_frame(&mut terminal, &changed).contains("a=t,"));
 
@@ -605,7 +605,7 @@ fn a_missing_image_reported_for_an_upload_is_sent_again_once() {
     track(&mut terminal, "\x1b_Ga=t,i=1;payload\x1b\\");
     terminal.observe_probe_record(&kitty_reply(7, "kitty", "Gi=1", missing)).expect("retried");
     assert!(terminal.trusted_graphics.is_some());
-    assert_eq!(terminal.graphics_reupload_generation(), 1);
+    assert_eq!(terminal.graphics_route().reuploads, 1);
 
     track(&mut terminal, "\x1b_Ga=t,i=2;payload\x1b\\");
     terminal.observe_probe_record(&kitty_reply(7, "kitty", "Gi=2", missing)).unwrap_err();

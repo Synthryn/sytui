@@ -27,6 +27,7 @@ use super::outcome::{
     WorkerOutcome, fail_terminal_control_held, finish_control, publish_worker_outcome,
 };
 use super::runtime::WorkerRuntime;
+use crate::terminal::GraphicsRoute;
 use crate::{BindingError, BindingResult};
 
 pub(crate) fn worker_loop(
@@ -40,10 +41,28 @@ pub(crate) fn worker_loop(
         let Some(work) = next_work(state, signal, notifier, &mut runtime, cancel) else {
             return;
         };
+        let route = runtime.terminal.graphics_route();
         if !run_work(state, signal, notifier, &mut runtime, cancel, work) {
             return;
         }
+        announce_route_change(route, state, notifier, &runtime);
     }
+}
+
+/// Publishes a drawing route that moved away from `before` and wakes the host, which repaints for
+/// it. A proof can end at a deadline, with no input record behind it to wake anyone.
+fn announce_route_change(
+    before: GraphicsRoute,
+    state: &Arc<Mutex<SessionState>>,
+    notifier: &WakeNotifier,
+    runtime: &WorkerRuntime,
+) {
+    if runtime.terminal.graphics_route() == before {
+        return;
+    }
+    publish_terminal_observation(state, runtime);
+    #[expect(clippy::let_underscore_must_use, reason = "the observation stays readable")]
+    let _ = notifier.dispatch_held();
 }
 
 /// The queue holds no work that may run until a graphics reply or its deadline arrives.
@@ -81,10 +100,12 @@ fn next_work(
                     return None;
                 };
                 drop(next_guard);
+                let route = runtime.terminal.graphics_route();
                 if let Err(error) = runtime.terminal.poll_probe_deadlines() {
                     runtime.terminal.disable_graphics_probes_after(&error);
                 }
                 settle_pending_frame_after_deadline(state, runtime);
+                announce_route_change(route, state, notifier, runtime);
                 guard = crate::lock::lock(state);
             }
             Ok(None) => {
@@ -133,10 +154,11 @@ fn pick_work(
             })
             .and_then(|index| guard.work.remove(index))
     } else {
-        // A frame that clears the screen frees the proof image mid-sequence, so no commit
-        // passes while the terminal holds it.
+        // Only the first commit waits for the startup answers, and only briefly: the host reads
+        // no further input while a key waits for a commit, so an answer behind that key would
+        // never arrive.
         let wait_for_graphics = matches!(guard.work.front(), Some(PendingWork::Commit(_)))
-            && runtime.terminal.static_probe_image_resident();
+            && runtime.terminal.holds_first_frame();
         match gate_commit_on_cursor_proof(&guard.work, &runtime.terminal, wait_for_graphics) {
             CursorGate::Run => guard.work.pop_front(),
             CursorGate::Prefer(index) => guard.work.remove(index),
@@ -205,19 +227,14 @@ fn wait_for_idle_work<'a>(
     }
     drop(next_guard);
     if reply_deadline == Some(wait) {
-        let rendered_kitty = runtime.terminal.renders_kitty_graphics();
+        let route = runtime.terminal.graphics_route();
         if let Err(error) = runtime.terminal.poll_runtime_kitty_replies_now() {
             publish_worker_outcome(state, signal, notifier, WorkerOutcome::Startup { error });
             return None;
         }
         refresh_native_graphics_evidence(state, runtime);
         settle_pending_frame_after_deadline(state, runtime);
-        if runtime.terminal.renders_kitty_graphics() != rendered_kitty {
-            // Nothing else is under way to wake the host, which has to repaint as cells.
-            publish_terminal_observation(state, runtime);
-            #[expect(clippy::let_underscore_must_use, reason = "the observation stays readable")]
-            let _ = notifier.dispatch_held();
-        }
+        announce_route_change(route, state, notifier, runtime);
     }
     if deferred_wait == Some(wait) {
         execute_deferred_uploads(state, signal, notifier, runtime, cancel);

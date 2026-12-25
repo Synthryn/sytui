@@ -30,16 +30,16 @@ pub const SYNCHRONIZED_OUTPUT_PROBE_REQUEST: ProbeRequest = ProbeRequest {
 
 /// Parse a DECRQM mode-2026 payload.
 ///
-/// Status `1` to `4` (set, reset, permanently set or reset) proves the terminal knows the mode,
-/// `0` that it does not; anything else is unknown.
+/// Status `1` or `2` (set or reset) proves the mode can be switched; `0` (not recognized) and
+/// `4` (permanently reset) that it cannot; `3` (permanently set) and anything else are unknown.
 #[must_use]
 pub fn parse_synchronized_output_reply(payload: &str) -> CapabilityEvidence {
     let Some(status) = payload.strip_prefix(SYNCHRONIZED_OUTPUT_REPLY_PREFIX) else {
         return CapabilityEvidence::Unknown;
     };
     match status {
-        "1" | "2" | "3" | "4" => CapabilityEvidence::Supported,
-        "0" => CapabilityEvidence::Unsupported,
+        "1" | "2" => CapabilityEvidence::Supported,
+        "0" | "4" => CapabilityEvidence::Unsupported,
         _ => CapabilityEvidence::Unknown,
     }
 }

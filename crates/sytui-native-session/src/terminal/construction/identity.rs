@@ -1,0 +1,117 @@
+//! Who the terminal is and which colours it draws with: the questions and what their answers change.
+
+use sytui_terminal::DEFAULT_COLORS_QUERY;
+
+use super::{
+    Arc, BindingError, BindingResult, DEVICE_ATTRIBUTES_QUERY, KittyFrameEnvelope,
+    NativeGraphicsRoute, NativeTerminal, NativeTerminalBackend, TerminalInputEvent,
+};
+
+/// How long tmux may take to learn the colours of the terminal around it.
+const TMUX_COLORS_WAIT_MS: u64 = 2_000;
+
+impl NativeTerminal {
+    /// Ask who the terminal is before any graphics question: answers come back in order, so
+    /// they are in before a proof has to choose.
+    pub(super) fn ask_terminal_identity(&mut self) -> BindingResult<()> {
+        if self.identity_asked {
+            return Ok(());
+        }
+        self.identity_asked = true;
+        let graphics = self.graphics_route.allows_graphics_probe() && !self.prints_apc;
+        let true_color = !self.prints_apc
+            && !self.dcs_passes_through
+            && self.capabilities().color_depth.may_be_deeper();
+        let mut query = self.identity.query(graphics, true_color);
+        query.extend_from_slice(DEVICE_ATTRIBUTES_QUERY);
+        let envelope = KittyFrameEnvelope::new(query);
+        let cancel = Arc::clone(&self.cancel);
+        self.write_envelope(&envelope, None, envelope.len().max(1), &cancel)?;
+        self.track_da1(None);
+        self.arm_colors_again();
+        Ok(())
+    }
+
+    pub(super) fn arm_colors_again(&mut self) {
+        if self.behind_tmux && self.identity_asked {
+            self.colors_again_ms = Some(self.runtime_kitty_clock.now_ms() + TMUX_COLORS_WAIT_MS);
+        }
+    }
+
+    pub(in crate::terminal) fn ask_due_default_colors(&mut self) -> BindingResult<()> {
+        if self.colors_again_ms.is_none_or(|due| self.runtime_kitty_clock.now_ms() < due) {
+            return Ok(());
+        }
+        self.colors_again_ms = None;
+        self.ask_default_colors()
+    }
+
+    /// Ask the default colours again. The closing device-attributes query makes an exit wait for
+    /// the answers, so they never reach the shell.
+    pub(in crate::terminal) fn ask_default_colors(&mut self) -> BindingResult<()> {
+        let mut query = DEFAULT_COLORS_QUERY.to_vec();
+        query.extend_from_slice(DEVICE_ATTRIBUTES_QUERY);
+        let envelope = KittyFrameEnvelope::new(query);
+        let cancel = Arc::clone(&self.cancel);
+        self.write_envelope(&envelope, None, envelope.len().max(1), &cancel)?;
+        self.track_da1(None);
+        Ok(())
+    }
+
+    /// Whether `record` says the terminal's colours may have changed: its own report, or the
+    /// window coming back into focus where the terminal has no such report.
+    pub(super) fn may_change_default_colors(&self, record: &TerminalInputEvent) -> bool {
+        use sytui_terminal::{InputEvent, InputReplyKind};
+        if !self.identity_asked || !self.runs_probe_chain() {
+            return false;
+        }
+        match &record.event {
+            InputEvent::Reply { kind: InputReplyKind::Csi, command, payload } => {
+                command == "n" && payload.starts_with("997;")
+            }
+            // A terminal that never told its colours is not asked at every focus.
+            InputEvent::Focus(true) => {
+                !self.identity.color_scheme_reports()
+                    && self.identity.default_background().is_some()
+            }
+            _ => false,
+        }
+    }
+
+    pub(super) fn apply_terminal_identity(&mut self) -> BindingResult<()> {
+        // An injected session owns no terminal modes to switch.
+        if self.identity.color_scheme_reports()
+            && let NativeTerminalBackend::Physical { session, .. } = &mut self.backend
+        {
+            session.acquire_color_scheme_reports().map_err(|error| {
+                BindingError::invalid_state(format!("native color reports failed: {error}"))
+            })?;
+        }
+        if self.identity.keyboard_protocol() {
+            match &mut self.backend {
+                NativeTerminalBackend::Physical { session, .. } => {
+                    session.confirm_keyboard_protocol()
+                }
+                NativeTerminalBackend::Injected { session, .. } => {
+                    session.confirm_keyboard_protocol()
+                }
+            }
+            .map_err(|error| {
+                BindingError::invalid_state(format!("native keyboard setup failed: {error}"))
+            })?;
+        }
+        if self.identity.true_color() {
+            match &mut self.backend {
+                NativeTerminalBackend::Physical { session, .. } => session.confirm_true_color(),
+                NativeTerminalBackend::Injected { session, .. } => session.confirm_true_color(),
+            }
+        }
+        let cells = self.identity.draws_no_text_beside_pictures()
+            || (self.identity.is_rex() && !self.kitty_opt_in);
+        if cells && self.graphics_route.allows_graphics_probe() {
+            self.graphics_route = NativeGraphicsRoute::TerminalLimit;
+            self.disable_graphics_probes();
+        }
+        Ok(())
+    }
+}

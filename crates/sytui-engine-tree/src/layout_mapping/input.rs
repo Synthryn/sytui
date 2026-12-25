@@ -11,8 +11,8 @@ use crate::LayoutInline;
 use crate::node::{NodeKind, RetainedNode};
 use crate::tree::EngineState;
 use crate::{
-    LayoutAlign, LayoutAutoMargin, LayoutAxis, LayoutDisplay, LayoutInset, LayoutLength,
-    LayoutMargin, LayoutNode, LayoutOverflow, LayoutOverflowWrap, LayoutPosition,
+    LayoutAlign, LayoutAutoMargin, LayoutAxis, LayoutDisplay, LayoutInset, LayoutJustify,
+    LayoutLength, LayoutMargin, LayoutNode, LayoutOverflow, LayoutOverflowWrap, LayoutPosition,
     LayoutPositionInsets, LayoutSize, LayoutText, LayoutTextPolicy, LayoutTextTransform,
     LayoutTextWrap, LayoutViewport, LayoutWhiteSpace, LayoutWordBreak,
     PERCENT_BASIS_POINTS_PER_HUNDRED,
@@ -55,6 +55,31 @@ pub(crate) const PROPERTY_DETACHED: &str = "detached";
 /// A root that takes its height from its content, up to the viewport rows.
 const PROPERTY_FIT_HEIGHT: &str = "fitHeight";
 use crate::scroll_thumb::{PROPERTY_THUMB_SIZE, PROPERTY_THUMB_TOP};
+
+/// Whether a fixed size of this node overflows the screen instead of shrinking to it. A root and
+/// the root's own children stand for `<html>` and `<body>`, which are blocks on a page, although
+/// the engine stacks them in flex lines. An authored `flex-shrink` or minimum still decides.
+fn keeps_its_size_on_the_page(
+    state: &EngineState,
+    retained: &RetainedNode,
+    node: &LayoutNode,
+    context: MappingContext,
+) -> bool {
+    let (main, minimum, percent_minimum) = match context.parent_axis {
+        LayoutAxis::Row => (node.width, node.min_width, node.percent_bounds.min_width),
+        LayoutAxis::Column => (node.height, node.min_height, node.percent_bounds.min_height),
+    };
+    let on_the_page = context.depth == 0
+        || retained
+            .parent
+            .and_then(|parent| state.nodes.get(&parent))
+            .is_some_and(|parent| parent.kind == NodeKind::Root);
+    on_the_page
+        && matches!(main, LayoutLength::Fixed(_))
+        && minimum.is_none()
+        && percent_minimum.is_none()
+        && !retained.styles.contains_key(STYLE_FLEX_SHRINK)
+}
 
 const MEASURE_WIDTH: [&str; 2] = ["measureWidth", "intrinsicWidth"];
 const MEASURE_HEIGHT: [&str; 2] = ["measureHeight", "intrinsicHeight"];
@@ -255,8 +280,7 @@ impl LayoutMapper {
                         .or(context.container)
                         == child_container
             }
-            (Some(_), Some(_)) => true,
-            _ => false,
+            _ => unchanged.is_some(),
         };
         node.children = self.map_children(
             state,
@@ -276,6 +300,7 @@ impl LayoutMapper {
             }),
         )?;
         self.join_inline_runs(state, measurements, &mut node);
+        align_flow(retained, &mut node);
         Ok(Rc::new(node))
     }
 
@@ -322,6 +347,9 @@ impl LayoutMapper {
             &style_context,
             containing.axes(),
         )?;
+        if context.auto_width == AutoWidth::Grid {
+            Self::defer_grid_calc(&retained.styles, &mut node, &style_context);
+        }
         if context.depth == 0
             && !is_overlay
             && (retained.kind != NodeKind::Root
@@ -333,6 +361,9 @@ impl LayoutMapper {
             // A retained root is a block-level box of the screen: an auto width (authored or
             // not) fills it, so percentages of descendants resolve against the viewport.
             node.width = LayoutLength::percent(PERCENT_BASIS_POINTS_PER_HUNDRED);
+        }
+        if keeps_its_size_on_the_page(state, retained, &node, context) && !is_overlay {
+            node.flex_shrink = 0;
         }
         let authored = node.text.take();
         let flows = flows_by_default(retained);
@@ -349,7 +380,7 @@ impl LayoutMapper {
                             ..retained.resolved_flow
                         },
                     },
-                    size: self.text_size(retained, authored.as_ref().map(|authored| authored.size)),
+                    size: self.text_size(retained),
                     measure: self.text_measure(retained),
                 })
         } else {
@@ -386,15 +417,36 @@ impl LayoutMapper {
             PROPERTY_SCROLLBAR_WIDTH,
             node.scrollbar_width,
         )?;
-        // The engine places a scrollbar thumb from its container's scroll state (`scroll_thumb`).
+        self.map_thumb(retained, &mut node)?;
+        Self::map_baseline(retained, &mut node, measured)?;
+        Ok(node)
+    }
+
+    /// A grid item's percentage refers to its area, which only the solver knows.
+    fn defer_grid_calc(
+        styles: &BTreeMap<String, PropertyValue>,
+        node: &mut LayoutNode,
+        context: &StyleResolutionContext,
+    ) {
+        let calc =
+            |key: &str, axis| Self::calc_on(styles.get(key)?, context, axis, KnownAxes::default());
+        node.calc.width = calc(STYLE_WIDTH, StyleUnitAxis::Width);
+        node.calc.height = calc(STYLE_HEIGHT, StyleUnitAxis::Height);
+    }
+
+    /// The engine places a scrollbar thumb from its container's scroll state (`scroll_thumb`).
+    fn map_thumb(
+        &self,
+        retained: &RetainedNode,
+        node: &mut LayoutNode,
+    ) -> Result<(), LayoutMappingError> {
         if retained.properties.contains_key(PROPERTY_THUMB_SIZE) {
             let size = self.property_dimension(&retained.properties, PROPERTY_THUMB_SIZE, 0)?;
             let top = self.property_dimension(&retained.properties, PROPERTY_THUMB_TOP, 0)?;
             node.height = LayoutLength::Fixed(size);
             node.margin.top = i32::try_from(top).unwrap_or(i32::MAX);
         }
-        Self::map_baseline(retained, &mut node, measured)?;
-        Ok(node)
+        Ok(())
     }
 
     #[cfg(test)]
@@ -437,5 +489,25 @@ impl LayoutMapper {
         }
         self.finish_styles(styles, node, &low);
         Ok(())
+    }
+}
+
+/// A wrapping row without gaps is inline flow (`p`, `td`, a heading): `text-align` places its
+/// boxes on the line, as it places words in a browser.
+fn align_flow(retained: &RetainedNode, node: &mut LayoutNode) {
+    if node.display != LayoutDisplay::Flex
+        || node.direction != LayoutAxis::Row
+        || !node.wrap
+        || node.reverse
+        || node.gap != 0
+        || node.column_gap != 0
+        || !matches!(node.justify, LayoutJustify::Start | LayoutJustify::Stretch)
+    {
+        return;
+    }
+    match retained.resolved_type.align.as_deref() {
+        Some("center") => node.justify = LayoutJustify::Center,
+        Some("end") => node.justify = LayoutJustify::End,
+        _ => {}
     }
 }

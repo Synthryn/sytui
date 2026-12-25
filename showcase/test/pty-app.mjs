@@ -14,6 +14,9 @@ const nodePty = await loadGuardedNodePty();
 /** Written once by every terminal session the app starts. */
 export const ALT_ON = "\u001b[?1049h";
 
+/** Well past any healthy wait and well before the runner's limit. */
+const STUCK_MS = 120_000;
+
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 export const skip = nodePty === null ? "node-pty unavailable" : false;
 
@@ -71,13 +74,16 @@ export function launch(
       resolve(event);
     }),
   );
-  // `node:test` reports a timed-out test before a wait here could throw, so say what was missing.
+  // At its limit the runner drops whatever this file still prints, so say earlier what is missing.
   let missing = null;
+  const stuck = setTimeout(() => {
+    if (missing !== null) process.stderr.write(`still waiting: ${missing}\n`);
+  }, STUCK_MS);
+  stuck.unref();
   signal.addEventListener(
     "abort",
     () => {
-      // The signal also fires when a test simply ends.
-      if (missing !== null) process.stderr.write(`timed out, still waiting: ${missing}\n`);
+      clearTimeout(stuck);
       terminal.kill();
     },
     { once: true },

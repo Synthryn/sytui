@@ -96,7 +96,8 @@ export interface ImageProps extends Omit<RenderProps<ImageRenderProps>, "childre
   ref?: Ref<DirectHandle>;
 }
 
-const IMAGE_CLASS_NAME = "overflow-hidden";
+/** `shrink-0`: an image on a page keeps its size in a flex row that is too narrow. */
+const IMAGE_CLASS_NAME = "shrink-0 overflow-hidden";
 
 const RAW_PROPS = [
   "image.source",

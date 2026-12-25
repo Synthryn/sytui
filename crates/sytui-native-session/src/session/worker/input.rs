@@ -14,6 +14,7 @@ use sytui_engine::{Engine, HitTestResult};
 use sytui_protocol::{
     HostHandle, NodeGeneration, NodeId, PointerPhase, SemanticEvent as ProtocolSemanticEvent,
 };
+use sytui_terminal::is_device_attributes;
 
 pub(crate) fn execute_input(
     state: &Arc<Mutex<SessionState>>,
@@ -22,17 +23,20 @@ pub(crate) fn execute_input(
     runtime: &mut WorkerRuntime,
     mut pending: PendingInput,
 ) {
-    let rendered_kitty = runtime.terminal.renders_kitty_graphics();
-    let reuploads = runtime.terminal.graphics_reupload_generation();
+    let route = runtime.terminal.graphics_route();
+    let color_depth = runtime.terminal.capabilities().color_depth;
     if let Err(error) =
         runtime.terminal.observe_probe_record_arrived(&pending.record, pending.arrived_at_ms)
     {
         runtime.terminal.disable_graphics_probes_after(&error);
     }
     let settled = runtime.terminal.settle_pending_frame();
+    // The device-attributes reply closes the identity questions, whose answers the host reads even
+    // when the route stays as it was.
     if settled
-        || runtime.terminal.renders_kitty_graphics() != rendered_kitty
-        || runtime.terminal.graphics_reupload_generation() != reuploads
+        || runtime.terminal.graphics_route() != route
+        || runtime.terminal.capabilities().color_depth != color_depth
+        || is_device_attributes(&pending.record)
     {
         publish_terminal_observation(state, runtime);
     }
@@ -183,7 +187,8 @@ pub(crate) fn refresh_native_graphics_evidence(
     let current = native_evidence
         .filter(|evidence| native_vector_graphics_evidence_is_current(&guard, evidence));
     guard.native_graphics_evidence = current;
-    guard.startup_probes_in_flight = runtime.terminal.graphics_probe_in_flight();
+    guard.startup_probes_in_flight = runtime.terminal.startup_probe_in_flight();
+    guard.motion_hold = runtime.terminal.motion_hold();
 }
 
 pub(crate) fn resolve_input_target(

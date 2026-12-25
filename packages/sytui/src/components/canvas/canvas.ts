@@ -13,7 +13,8 @@ export type { CanvasShape };
 
 export const MAX_CANVAS_CELLS = 512;
 export const MAX_CANVAS_ALT_LENGTH = 4096;
-const CANVAS_CLASS_NAME = "overflow-hidden";
+/** `shrink-0`: a canvas on a page keeps its size in a flex row that is too narrow. */
+const CANVAS_CLASS_NAME = "shrink-0 overflow-hidden";
 
 export interface CanvasProps extends Omit<RenderProps<RenderValues>, "children"> {
   id?: string;

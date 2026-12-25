@@ -1,3 +1,4 @@
+import { SytuiAppError } from "./errors.ts";
 import { startEngineTimer } from "./runtime/timers.ts";
 import { NativeInputIdleError } from "./host/native-input-publication-private.ts";
 import { nativeClipboard } from "./terminal-services/clipboard.ts";
@@ -77,6 +78,8 @@ export function attachNativeFacade<State>(
       }
     },
     run: async () => {
+      // Before anything else: the failure path below would close the app that is running.
+      if (activeRuns > 0) throw secondRun();
       beginRun();
       try {
         try {
@@ -319,7 +322,7 @@ async function closeWithBridge<State>(
     bridge.lastError !== reportedNativeFailure &&
     !containsFailure(failures, bridge.lastError)
   ) {
-    failures.push(bridge.lastError);
+    failures.unshift(bridge.lastError);
   }
   if (report === undefined) {
     // The public close rejected: surface its failures instead of masking them.
@@ -417,6 +420,22 @@ function containsFailureValue(value: unknown, target: unknown, seen: Set<object>
   }
 }
 
+function secondRun(): SytuiAppError {
+  return new SytuiAppError({
+    code: "SYTUI_APP_INVALID_STATE",
+    message: "an app is already running",
+    remedy: "await the first run() or close() the app before calling run() again",
+  });
+}
+
+/**
+ * The bridge records the first failure. One raised while the run unwinds, such as a call on the
+ * already disposed session, must not lead it.
+ */
+function putFirstFailureFirst(failures: unknown[], first: unknown): void {
+  if (first !== null && !containsFailure(failures, first)) failures.unshift(first);
+}
+
 async function closeAfterFailure<State>(
   app: SytuiApp<State>,
   bridge: NativeFacadeBridge<State>,
@@ -424,6 +443,7 @@ async function closeAfterFailure<State>(
   priorCleanupFailure?: unknown,
 ): Promise<never> {
   const failures: unknown[] = [primary];
+  putFirstFailureFirst(failures, bridge.lastError);
   if (priorCleanupFailure !== undefined && priorCleanupFailure !== null) {
     failures.push(priorCleanupFailure);
   }

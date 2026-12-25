@@ -206,6 +206,26 @@ fn a_dialog_that_stays_open_uploads_nothing() {
     assert_eq!(uploads(&open, &again), (0, 0));
 }
 
+/// A spinner or progress bar behind an open dialog must not repaint the window scrim.
+#[test]
+fn a_change_under_the_scrim_uploads_only_what_changed() {
+    let mut engine = scene();
+    let batch = |mutation, transaction| {
+        let commit =
+            Mutation::Commit { transaction: TransactionId::new(transaction).expect("transaction") };
+        MutationBatch::new(CURRENT_PROTOCOL_REVISION, vec![mutation, commit]).expect("batch")
+    };
+    let page = style(handle(1), "background", text(PAGE_BACKGROUND));
+    engine.apply_batch(&batch(page, 2)).expect("page background");
+    frame(&mut engine, Vec::new());
+    let open = frame(&mut engine, overlays());
+    let card = style(handle(2), "background", text("yellow"));
+    engine.apply_batch(&batch(card, 3)).expect("card change");
+    let changed = frame(&mut engine, overlays());
+    // The changed card alone, 13 by 4 cells of 8 by 16 pixels: the scrim stays uploaded.
+    assert_eq!(uploads(&open, &changed), (1, 104 * 64 * 4));
+}
+
 #[test]
 fn card_surfaces_stack_below_the_scrim_and_the_scrim_below_the_dialog() {
     let mut engine = scene();

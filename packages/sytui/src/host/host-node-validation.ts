@@ -112,7 +112,15 @@ export function requireHandleCloseResult(value: unknown): NodeTerminalHandleClos
     value.outcome === "uncertain" &&
     typeof value.reason === "string"
   ) {
-    return Object.freeze({ outcome: "uncertain", reason: HANDLE_CLOSE_UNCONFIRMED });
+    // Only the system error name is kept: the rest of the reason is the handle's own text.
+    const code = /\bE[A-Z]{2,}\b/u.exec(value.reason)?.[0];
+    return Object.freeze({
+      outcome: "uncertain",
+      reason:
+        code === undefined
+          ? HANDLE_CLOSE_UNCONFIRMED
+          : `${HANDLE_CLOSE_UNCONFIRMED}: a terminal operation failed with ${code}`,
+    });
   }
   throw invalidHandleResult("close", "SYTUI_HOST_TEARDOWN_FAILURE");
 }

@@ -209,8 +209,13 @@ fn process_is_alive(pid: u32) -> bool {
     }
 }
 
+#[cfg(windows)]
+fn process_is_alive(pid: u32) -> bool {
+    crate::platform::process_is_alive(pid)
+}
+
 /// Without a portable liveness probe nothing is treated as stale.
-#[cfg(not(unix))]
+#[cfg(not(any(unix, windows)))]
 const fn process_is_alive(_pid: u32) -> bool {
     true
 }

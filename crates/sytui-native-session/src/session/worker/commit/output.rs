@@ -1,8 +1,8 @@
 use super::{
     Arc, AtomicBool, BindingError, CommittedFrameError, Condvar, DEFAULT_OUTPUT_BYTES,
     KittyFrameEnvelope, Mutex, NativeWorkerCompletionReceipt, SessionState, WakeNotifier,
-    WorkerOutcome, WorkerRuntime, publish_output_failure, publish_worker_outcome,
-    refresh_native_graphics_evidence,
+    WorkerOutcome, WorkerRuntime, publish_output_failure, publish_terminal_observation,
+    publish_worker_outcome, refresh_native_graphics_evidence,
 };
 
 pub(super) fn frame_warnings(
@@ -25,6 +25,8 @@ pub(crate) struct CommitOutputContext {
     pub(crate) transaction: u64,
     pub(crate) resident_bytes: usize,
     pub(crate) cursor_requires_physical_proof: bool,
+    /// Whether the frame belongs to a playing transition or animation.
+    pub(crate) animated: bool,
 }
 
 /// Also returns the byte count a complete cell write must report.
@@ -46,19 +48,22 @@ fn submit_frame(
             None,
         )
     } else if frame.graphics().is_empty() && !runtime.terminal.has_graphics_state() {
-        let bytes = runtime
+        let mut bytes = runtime
             .terminal
-            .split_footer_frame(frame.ansi().bytes())
+            .frame_cells(frame.ansi().bytes())
             .unwrap_or_else(|| frame.ansi().bytes().to_vec());
+        let asks =
+            context.animated && !bytes.is_empty() && runtime.terminal.asks_after_cell_frames();
+        if asks {
+            bytes.extend_from_slice(sytui_terminal::KITTY_SIGN_OF_LIFE_QUERY);
+        }
         let envelope = KittyFrameEnvelope::new(bytes);
         let maximum_writes = envelope.len().max(1);
-        (
-            runtime
-                .terminal
-                .write_envelope(&envelope, None, maximum_writes, cancel)
-                .map_err(CommittedFrameError::Output),
-            Some(envelope.len()),
-        )
+        let written = runtime.terminal.write_envelope(&envelope, None, maximum_writes, cancel);
+        if asks && written.is_ok() {
+            runtime.terminal.note_cell_status_query();
+        }
+        (written.map_err(CommittedFrameError::Output), Some(envelope.len()))
     } else {
         (
             runtime.terminal.write_committed_graphics_frame_checked(
@@ -83,6 +88,7 @@ pub(crate) fn write_commit_output(
     cancel: &Arc<AtomicBool>,
     context: CommitOutputContext,
 ) -> Result<Vec<u8>, BindingError> {
+    let route = runtime.terminal.graphics_route();
     let (write_result, expected_bytes) = submit_frame(runtime, frame, cancel, context);
     refresh_native_graphics_evidence(state, runtime);
     let receipt = match write_result {
@@ -144,6 +150,9 @@ pub(crate) fn write_commit_output(
             }
             if expected_bytes.is_some() {
                 runtime.terminal.commit_cell_bytes(frame.ansi().bytes());
+            }
+            if runtime.terminal.note_painted_frame(route, context.full_frame) {
+                publish_terminal_observation(state, runtime);
             }
             Ok(output)
         }

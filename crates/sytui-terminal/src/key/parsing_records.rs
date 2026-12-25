@@ -37,7 +37,7 @@ impl InputParser {
                     && parsed
                         .parameters
                         .first()
-                        .is_some_and(|parameter| matches!(parameter, Some(2026 | 5522)))
+                        .is_some_and(|parameter| matches!(parameter, Some(2026 | 2031 | 5522)))
                     && parsed.subparameters.iter().all(|field| field.len() == 1)
         );
         self.abort_pending();
@@ -138,6 +138,18 @@ impl InputParser {
             );
             return;
         }
+        // XTSMGRAPHICS reply. Without the `?` marker, `S` is a function key.
+        if final_byte == 'S' && parsed.private_marker == Some('?') {
+            self.emit(
+                events,
+                InputEvent::Reply {
+                    kind: InputReplyKind::Csi,
+                    command: final_byte.to_string(),
+                    payload: raw.chars().skip(1).collect(),
+                },
+            );
+            return;
+        }
         if let Some(key) = csi_key(final_byte)
             && parsed.subparameters.first().is_none_or(|field| field.len() == 1)
             && parsed.subparameters.len() <= 2
@@ -169,9 +181,11 @@ impl InputParser {
                 InputEvent::Reply {
                     kind: InputReplyKind::Csi,
                     command: final_byte.to_string(),
-                    payload: parsed
-                        .private_marker
-                        .map_or_else(|| raw.to_owned(), |_| raw.chars().skip(1).collect()),
+                    // `>` stays: without it a secondary-attributes reply reads as DA1.
+                    payload: match parsed.private_marker {
+                        None | Some('>') => raw.to_owned(),
+                        Some(_) => raw.chars().skip(1).collect(),
+                    },
                 },
             );
             return;

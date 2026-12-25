@@ -101,7 +101,9 @@ where
             physical_mode_session: true,
             mouse_tracking: false,
             sgr_mouse: false,
+            keyboard_confirmed: false,
             focus_reporting: false,
+            color_scheme_reports: false,
             enhanced_keyboard: false,
             control_retry: 0,
             control_retry_deadline_ms: super::model::DEFAULT_CONTROL_RETRY_DEADLINE_MS,
@@ -210,7 +212,9 @@ where
             physical_mode_session: false,
             mouse_tracking: false,
             sgr_mouse: false,
+            keyboard_confirmed: false,
             focus_reporting: false,
+            color_scheme_reports: false,
             enhanced_keyboard: false,
             control_retry: 0,
             control_retry_deadline_ms: super::model::DEFAULT_CONTROL_RETRY_DEADLINE_MS,
@@ -255,6 +259,12 @@ where
     /// Opening captures environment evidence only, which cannot know this mode.
     pub const fn confirm_synchronized_output(&mut self) {
         self.capabilities.synchronized_output = true;
+    }
+
+    /// Record that the terminal kept a 24-bit colour. Without colour, as under `NO_COLOR`, it stays
+    /// without.
+    pub const fn confirm_true_color(&mut self) {
+        self.capabilities.color_depth = self.capabilities.color_depth.with_true_color();
     }
 
     /// Returns the probe output mode. Failed probe operations always leave it
@@ -618,6 +628,9 @@ where
         }
         if snapshot.input_modes.focus_reporting {
             self.acquire_focus_reporting()?;
+        }
+        if snapshot.input_modes.color_scheme_reports {
+            self.acquire_color_scheme_reports()?;
         }
         if snapshot.input_modes.enhanced_keyboard {
             self.acquire_enhanced_keyboard()?;

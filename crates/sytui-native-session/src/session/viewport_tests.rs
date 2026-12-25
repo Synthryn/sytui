@@ -3,6 +3,8 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod color_read_back;
 mod commit_acceptance;
 mod cursor_challenge;
 mod fixtures;

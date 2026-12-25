@@ -1,5 +1,6 @@
 import { isOwnedNativeLoaderError } from "./host/native-loader-error.ts";
 import { isOwnedTerminalAppError } from "./host/app-error.ts";
+import { applicationFrameRemedy } from "./host/application-frame.ts";
 import type { NativeLoaderErrorCode } from "./host/index.ts";
 import {
   isOwnedNativeCellOpacityError,
@@ -107,6 +108,9 @@ const NATIVE_LOADER_ERROR_SUMMARIES: Readonly<
   }),
 });
 
+/** A failure crosses several receipts and boundaries; it is logged at the first one only. */
+const LOGGED_FAILURES = new WeakSet<object>();
+
 /** Convert host-only failures before they can enter a public app receipt. */
 export function adaptPublicFailure(value: null): null;
 export function adaptPublicFailure(value: unknown): SytuiAppError | AggregateError;
@@ -124,7 +128,9 @@ export function adaptPublicFailure(value: unknown): SytuiAppError | AggregateErr
       return appendAggregateOmission(adapted, state.omittedMembers);
     }
     const result = onlyRepeatedCellOpacityError(adapted) ?? adapted;
-    if (result instanceof SytuiAppError) {
+    if (result instanceof SytuiAppError && !isLogged(value)) {
+      LOGGED_FAILURES.add(result);
+      if (typeof value === "object") LOGGED_FAILURES.add(value);
       logEvent("error", "sytui.framework.error", {
         code: result.code,
         message: result.message,
@@ -138,6 +144,10 @@ export function adaptPublicFailure(value: unknown): SytuiAppError | AggregateErr
     // Redaction must fail closed even when inspection itself fails.
     return unknownPublicFailure();
   }
+}
+
+function isLogged(value: unknown): boolean {
+  return typeof value === "object" && value !== null && LOGGED_FAILURES.has(value);
 }
 
 function adaptFailure(
@@ -193,6 +203,15 @@ function readCellOpacityError(value: unknown): SytuiAppError | null {
 
 function readNativeCursorCapabilityError(value: unknown): SytuiAppError | null {
   if (!isOwnedNativeCursorCapabilityError(value)) return null;
+  // Windows has no terminfo and no TERM to repair.
+  if (process.platform === "win32") {
+    return new SytuiAppError({
+      code: "SYTUI_APP_WRITE_FAILURE",
+      message: `${NATIVE_CURSOR_FAILURE_MESSAGE}: standard output is not a console, or the console is older than Windows build 17763`,
+      remedy:
+        "run in a console window without redirecting output, on Windows 10 build 17763 or newer",
+    });
+  }
   return new SytuiAppError({
     code: "SYTUI_APP_WRITE_FAILURE",
     message: `${NATIVE_CURSOR_FAILURE_MESSAGE} for ${nativeCursorTermLabel()}: it has no terminfo entry with cursor addressing and did not answer the cursor position report; install its terminfo (tic -x, or set TERMINFO) or set TERM=xterm-256color`,
@@ -267,7 +286,7 @@ function adaptAggregateError(
     state.omitted = true;
     state.omittedMembers += members.total - processedMembers;
   }
-  const sanitized = new AggregateError(adaptedMembers, PUBLIC_AGGREGATE_MESSAGE);
+  const sanitized = new AggregateError(adaptedMembers, aggregateMessage(adaptedMembers));
   Object.defineProperty(sanitized, "errors", {
     configurable: false,
     enumerable: false,
@@ -275,6 +294,16 @@ function adaptAggregateError(
     writable: false,
   });
   return Object.freeze(sanitized);
+}
+
+/** The headline names the first inner failure: a caller that prints only it still learns why. */
+function aggregateMessage(members: readonly (SytuiAppError | AggregateError)[]): string {
+  let first: unknown = members[0];
+  while (isAggregateError(first)) first = first.errors[0];
+  if (!isOwnedSytuiAppError(first)) return PUBLIC_AGGREGATE_MESSAGE;
+  const line = `${PUBLIC_AGGREGATE_MESSAGE}: ${first.message}`;
+  const cause = first.cause?.split("\n", 1)[0]?.slice(0, 256);
+  return cause === undefined || cause.includes(first.message) ? line : `${line}; ${cause}`;
 }
 
 function adaptAggregateMember(
@@ -316,7 +345,7 @@ function appendAggregateOmission(error: AggregateError, omittedMembers: number):
       remedy: PUBLIC_FAILURE_REMEDY,
     }),
   );
-  const sanitized = new AggregateError(members, PUBLIC_AGGREGATE_MESSAGE);
+  const sanitized = new AggregateError(members, aggregateMessage(members));
   Object.defineProperty(sanitized, "errors", {
     configurable: false,
     enumerable: false,
@@ -388,7 +417,7 @@ function adaptUnknownFailure(value: unknown): SytuiAppError {
   return new SytuiAppError({
     code: PUBLIC_FAILURE_CODE,
     message: value.message,
-    remedy: PUBLIC_FAILURE_REMEDY,
+    remedy: applicationFrameRemedy(value) ?? PUBLIC_FAILURE_REMEDY,
     cause: value,
   });
 }

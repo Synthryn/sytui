@@ -56,7 +56,7 @@ pub use paint::{
     PaintResourceTable, PaintStackingContext, PaintStackingContextKind, PaintStackingScope,
     PaintTextRange, PaintTransform, PaintTraversalEvent, PaletteColor, Path, PathCap, PathCommand,
     PathFill, PathFillRule, PathJoin, PathStroke, RasterPromotionMetadata, RasterPromotionReason,
-    Rect, RoundedRect, Shadow, StackingMetadata, Transform, canvas_path,
+    Rect, RoundedRect, Shadow, StackingMetadata, Transform, canvas_path, shadow_extent,
 };
 pub use raster_promotion::{
     MAX_RASTER_PROMOTION_BYTES, MAX_RASTER_PROMOTION_COMPARISONS, MAX_RASTER_PROMOTION_CONTEXTS,

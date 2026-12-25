@@ -6,8 +6,9 @@
 mod handle_fixture;
 use handle_fixture::handle;
 use sytui_engine::{
-    CommittedFrame, Engine, FramePipelineOptions, LayoutViewport, PaintRect, PixelDimensions,
-    PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness,
+    AnsiColorDepth, CommittedFrame, Engine, FramePipelineOptions, LayoutViewport, PaintRect,
+    PixelDimensions, PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration,
+    PixelGeometryWitness,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, MAX_TEXT_BYTES, Mutation, MutationBatch, PropertyValue,
@@ -43,6 +44,9 @@ fn apply(engine: &mut Engine, transaction: u64, mut mutations: Vec<Mutation>) {
 }
 
 fn frame(engine: &mut Engine) -> CommittedFrame {
+    // Pixel graphics come with direct colour, which the blend under a translucent box reads.
+    let mut options = FramePipelineOptions::new(COLUMNS);
+    options.ansi.capabilities.color_depth = AnsiColorDepth::TrueColor;
     let viewport = LayoutViewport { columns: u32::from(COLUMNS), rows: u32::from(ROWS) };
     let layout = engine.layout(viewport).expect("layout");
     let generation = PixelGeometryGeneration::new(1, "kitty", 1).expect("generation");
@@ -62,9 +66,7 @@ fn frame(engine: &mut Engine) -> CommittedFrame {
     let geometry = PixelGeometry::from_observed(&layout, Some(&witness), &generation)
         .expect("geometry")
         .expect("observed geometry");
-    engine
-        .commit_frame_with_pixel_geometry(FramePipelineOptions::new(COLUMNS), geometry)
-        .expect("graphics frame")
+    engine.commit_frame_with_pixel_geometry(options, geometry).expect("graphics frame")
 }
 
 fn card_scene() -> Vec<Mutation> {
@@ -177,9 +179,31 @@ fn changing_a_child_paints_nothing_for_its_rounded_parent() {
     frame(&mut engine);
     assert_eq!(
         engine.raster_cache_stats().rasters - before,
-        4,
-        "only the pill's four corners are new pixels"
+        8,
+        "only the pill's four corners are new pixels: each drawn, then blended over the card"
     );
+}
+
+#[test]
+fn a_translucent_box_is_blended_over_the_cell_background_beneath_it() {
+    let mut scene = card_scene();
+    scene.push(style(CARD, "background", text("#1e3a8a80")));
+    let frame = frame(&mut engine(scene));
+    let graphics = frame.graphics();
+    let [placement] = graphics.placements() else { panic!("the whole card is one surface") };
+    let surface = graphics
+        .resources()
+        .iter()
+        .find(|resource| resource.resource() == placement.resource())
+        .expect("surface");
+    let middle =
+        usize::try_from((surface.height() / 2 * surface.width() + surface.width() / 2) * 4)
+            .expect("offset");
+    let pixel = &surface.rgba()[middle..middle + 4];
+    // #1e3a8a at 128/255 over the root's #7f1d1d, blended in sRGB as a browser does.
+    for (got, expected) in pixel.iter().zip([78u8, 44, 84, 255]) {
+        assert!(got.abs_diff(expected) <= 1, "{pixel:?}");
+    }
 }
 
 #[test]
@@ -222,4 +246,32 @@ fn a_box_with_an_image_beneath_it_stays_whole_pixels() {
     let root = background(&frame, 7, 19);
     assert_eq!(background(&frame, 3, 6), root, "its cells keep the color behind it");
     assert_eq!(background(&frame, 0, 0), root, "so the root shows outside its arcs");
+}
+
+#[test]
+fn a_box_with_an_inset_shadow_keeps_its_fill_in_the_same_picture() {
+    let shadow = StyleShadowValue::new(
+        0,
+        0,
+        4,
+        0,
+        StylePaintColor::Rgba { red: 0, green: 0, blue: 0, alpha: 13 },
+    )
+    .expect("shadow");
+    let mut scene = card_scene();
+    scene.push(style(CARD, "radius", PropertyValue::Integer(0)));
+    scene.push(style(CARD, "shadow", PropertyValue::Shadow(Some(shadow))));
+    scene.push(style(CARD, "shadowInset", PropertyValue::Bool(true)));
+    let frame = frame(&mut engine(scene));
+    let graphics = frame.graphics();
+    let [placement] = graphics.placements() else { panic!("the whole card is one surface") };
+    let surface = graphics
+        .resources()
+        .iter()
+        .find(|resource| resource.resource() == placement.resource())
+        .expect("surface");
+    let middle =
+        usize::try_from((surface.height() / 2 * surface.width() + surface.width() / 2) * 4)
+            .expect("index");
+    assert_eq!(surface.rgba()[middle..middle + 4], [0x1e, 0x3a, 0x8a, 0xff]);
 }

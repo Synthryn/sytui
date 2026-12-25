@@ -139,16 +139,31 @@ fn content_sized_items_never_shrink_below_their_content() {
 }
 
 #[test]
-fn fixed_sizes_keep_their_cells_unless_a_lower_minimum_is_authored() {
-    // Deviation from browsers: a fixed width is its own automatic minimum.
-    let rigid = solve(container(
+fn fixed_sizes_shrink_to_their_content_unless_shrinking_is_off() {
+    // CSS Flexbox 4.5: a fixed width is a cap on the automatic minimum, not the minimum itself.
+    let shrunk = solve(container(
         LayoutAxis::Row,
         10,
         1,
         vec![fixed_width(leaf(2, 0, 1), 8), fixed_width(leaf(3, 0, 1), 8)],
     ));
-    assert_eq!(rect(&rigid, 2).width, 8);
-    assert_eq!(rect(&rigid, 3), LayoutRect { x: 8, y: 0, width: 8, height: 1 });
+    assert_eq!(rect(&shrunk, 2).width, 5);
+    assert_eq!(rect(&shrunk, 3), LayoutRect { x: 5, y: 0, width: 5, height: 1 });
+
+    // Content holds the item open: six cells of it leave four for the empty sibling.
+    let held = solve(container(
+        LayoutAxis::Row,
+        10,
+        1,
+        vec![fixed_width(leaf(2, 6, 1), 8), fixed_width(leaf(3, 0, 1), 8)],
+    ));
+    assert_eq!(rect(&held, 2).width, 6);
+    assert_eq!(rect(&held, 3), LayoutRect { x: 6, y: 0, width: 4, height: 1 });
+
+    let mut rigid = fixed_width(leaf(2, 0, 1), 8);
+    rigid.flex_shrink = 0;
+    let kept = solve(container(LayoutAxis::Row, 10, 1, vec![rigid, fixed_width(leaf(3, 0, 1), 8)]));
+    assert_eq!(rect(&kept, 2).width, 8);
 
     let mut shrinkable = fixed_width(leaf(2, 0, 1), 8);
     shrinkable.min_width = Some(1);

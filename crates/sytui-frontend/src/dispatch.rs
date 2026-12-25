@@ -81,6 +81,9 @@ impl DispatchOutcome {
     }
 
     /// Return the generation-checked target owned by the registration.
+    // Inlined, the optimizer reads the target before the variant that says whether there is one.
+    // The result is right, but memcheck reports a branch on uninitialised memory.
+    #[inline(never)]
     #[must_use]
     pub const fn target(self) -> Option<HostHandle> {
         match self {

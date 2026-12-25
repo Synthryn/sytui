@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import process from "node:process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -113,6 +114,23 @@ test(
     assert.ok(frameUploads(run).length > 0, run.summary());
     const frames = run.output.split("kitty-qualification").length - 1;
     assert.ok(frames >= 1 && frames <= 2, `first frame, then at most one repaint: ${frames}`);
+  },
+);
+
+test(
+  "a size answer after its deadline upgrades a still page, which is sent once",
+  testOptions,
+  async () => {
+    const run = await runAgainstKitty(
+      {},
+      { sizesAfterMs: 5500, shows: hasPlacement, untilQuiet: true },
+    );
+    const sent = frameUploads(run).map(
+      ({ width, height, rgba }) =>
+        `${width}x${height} ${createHash("sha256").update(rgba).digest("hex")}`,
+    );
+    assert.ok(sent.length > 0, run.summary());
+    assert.equal(new Set(sent).size, sent.length, `an image was sent twice: ${run.summary()}`);
   },
 );
 
@@ -267,6 +285,8 @@ async function runAgainstKitty(
     answerCursor = true,
     shows = () => true,
     splitReplies = false,
+    sizesAfterMs = 0,
+    untilQuiet = false,
     disturb = null,
     showsAfter = () => true,
   } = {},
@@ -415,6 +435,10 @@ async function runAgainstKitty(
     }
     if (action === "d" && (keys.d === "I" || keys.d === "A")) images.delete(keys.i);
   };
+  const replySize = (text) => {
+    if (sizesAfterMs === 0) reply(text);
+    else setTimeout(() => live.has(terminal) && terminal.write(text), sizesAfterMs);
+  };
   const queries = (text) => {
     for (const name of phaseMarkers(text)) {
       current = { uploads: [], placements: [], edits: 0 };
@@ -422,9 +446,9 @@ async function runAgainstKitty(
     }
     for (const { prefix, params, dollar, final } of csiSequences(text)) {
       if (final === "t" && params === "14") {
-        reply(`\u001b[4;${ROWS * CELL.height};${COLUMNS * CELL.width}t`);
+        replySize(`\u001b[4;${ROWS * CELL.height};${COLUMNS * CELL.width}t`);
       } else if (final === "t" && params === "16") {
-        reply(`\u001b[6;${CELL.height};${CELL.width}t`);
+        replySize(`\u001b[6;${CELL.height};${CELL.width}t`);
       } else if (final === "c" && prefix === "" && (params === "" || params === "0")) {
         reply("\u001b[?62;22c");
       } else if (final === "p" && dollar && prefix === "?") {
@@ -456,6 +480,7 @@ async function runAgainstKitty(
 
   await new Promise((resolve, reject) => {
     const finish = () => {
+      live.delete(terminal);
       terminal.kill();
       removeOwnedDirectory(directory);
       resolve();
@@ -492,7 +517,7 @@ async function runAgainstKitty(
         return;
       }
       if (disturb !== null && !showsAfter(current)) return;
-      if (!cellRoute) return finish();
+      if (!cellRoute && !untilQuiet) return finish();
       clearTimeout(quietTimer);
       quietTimer = setTimeout(finish, QUIET_MS);
     });

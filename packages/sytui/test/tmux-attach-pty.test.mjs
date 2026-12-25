@@ -8,7 +8,6 @@ import { fileURLToPath } from "node:url";
 
 import { ptySupport } from "./pty/node-pty-test-helper.mjs";
 import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-package-contract.mjs";
-import { isAlive } from "./pty/process-liveness.mjs";
 import { until } from "./support/until.mjs";
 import {
   createOwnedDirectory,
@@ -39,6 +38,17 @@ function processStates(pid) {
       .join(" ");
   } catch {
     return "no /proc entry";
+  }
+}
+
+/** Whether the process was reaped; a zombie still takes signals. */
+function isGone(pid) {
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (cause) {
+    if (cause?.code === "ESRCH") return true;
+    throw cause;
   }
 }
 
@@ -121,19 +131,24 @@ test(
     );
     const killed = Number(tmux("display-message", "-p", "-t", "killed", "#{pane_pid}"));
     process.kill(killed, "SIGKILL");
-    // Until it is gone it still takes the signal, and the hook stays for the next attach.
+    const attach = () => {
+      const later = nodePty.spawn("tmux", ["-S", socket, "attach", "-t", "keep"], {
+        cols: 80,
+        rows: 24,
+        env,
+        name: "xterm-256color",
+      });
+      t.after(() => later.kill());
+    };
+    // An idle tmux server on Linux can leave the killed process unreaped until a client attaches,
+    // and until then it still takes the signal: the hook goes with the first attach after that.
+    attach();
     await until(
       t.signal,
-      () => !isAlive(killed),
+      () => isGone(killed),
       () => `process ${killed} survived SIGKILL: ${processStates(killed)}`,
     );
-    const later = nodePty.spawn("tmux", ["-S", socket, "attach", "-t", "keep"], {
-      cols: 80,
-      rows: 24,
-      env,
-      name: "xterm-256color",
-    });
-    t.after(() => later.kill());
+    attach();
     await until(
       t.signal,
       () => hooks().length === before.length,
