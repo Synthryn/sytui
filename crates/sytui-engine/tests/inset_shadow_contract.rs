@@ -23,7 +23,7 @@ fn text(value: &str) -> PropertyValue {
 }
 
 /// RGBA of a 16x16 white box with an opaque black inset shadow.
-fn render(offset_x: i32, spread: u32, alpha: u8, blur_radius: u32) -> (u32, Vec<u8>) {
+fn render(offset_x: i32, spread: i32, alpha: u8, blur_radius: u32) -> (u32, Vec<u8>) {
     let root = handle(1);
     let panel = handle(2);
     let shadow = StyleShadowValue::new(

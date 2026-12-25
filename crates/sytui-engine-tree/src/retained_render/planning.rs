@@ -98,13 +98,14 @@ pub(crate) fn derive_graphics_plan_with_budget(
         Vec::new()
     };
     let outputs = resolve(&candidates, &order, budget, resources)?;
-    let raster_items = rasterized_contexts(
+    let mut raster_items = rasterized_contexts(
         &candidates,
         outputs,
         &order,
         &promotion,
         (geometry, &*resources.text),
     )?;
+    super::flatten::over_own_paint(&mut raster_items, resources.cache)?;
 
     let mut plan = with_rich_scratch(rich_budget, scratch, || {
         GraphicsFramePlan::for_geometry_with_budget(geometry, budget)

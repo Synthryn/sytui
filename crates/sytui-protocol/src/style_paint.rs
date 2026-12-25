@@ -134,7 +134,7 @@ pub struct StyleShadowValue {
     offset_x: i32,
     offset_y: i32,
     blur_radius: u32,
-    spread: u32,
+    spread: i32,
     color: StylePaintColor,
 }
 
@@ -146,10 +146,10 @@ impl StyleShadowValue {
         offset_x: i32,
         offset_y: i32,
         blur_radius: u32,
-        spread: u32,
+        spread: i32,
         color: StylePaintColor,
     ) -> Result<Self, ProtocolError> {
-        for value in [i64::from(offset_x), i64::from(offset_y)] {
+        for value in [i64::from(offset_x), i64::from(offset_y), i64::from(spread)] {
             if value < -i64::from(MAX_STYLE_PAINT_DIMENSION)
                 || value > i64::from(MAX_STYLE_PAINT_DIMENSION)
             {
@@ -160,7 +160,7 @@ impl StyleShadowValue {
                 .into());
             }
         }
-        for value in [blur_radius, spread] {
+        for value in [blur_radius] {
             if value > MAX_STYLE_PAINT_DIMENSION {
                 return Err(ValueError::OutOfRange {
                     kind: ValueKind::StyleShadowGeometry,
@@ -190,7 +190,7 @@ impl StyleShadowValue {
     }
     /// Spread distance.
     #[must_use]
-    pub const fn spread(self) -> u32 {
+    pub const fn spread(self) -> i32 {
         self.spread
     }
     /// The shadow color.

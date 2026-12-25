@@ -96,7 +96,7 @@ impl NodePaint<'_> {
                     scale.signed_px(shadow.offset_y()),
                 ),
                 scale.blur_px(shadow.blur_radius()),
-                scale.px(shadow.spread()),
+                scale.signed_px(shadow.spread()),
             )
         } else {
             (
@@ -105,7 +105,7 @@ impl NodePaint<'_> {
                     cells_of(i64::from(shadow.offset_y()), cell_height),
                 ),
                 cells_of(i64::from(shadow.blur_radius()), cell_height).unsigned_abs(),
-                cells_of(i64::from(shadow.spread()), cell_height).unsigned_abs(),
+                cell_spread(shadow.spread(), cell_height),
             )
         };
         Some(PaintNode::Shadow(
@@ -460,4 +460,15 @@ impl NodePaint<'_> {
             Ok(body)
         }
     }
+}
+
+/// A shadow spread in rows. Growing never rounds to nothing, like any shadow length; shrinking
+/// rounds to nearest, so the small negative spread of a preset does not erase its cell shadow.
+fn cell_spread(px: i32, cell_height: u32) -> i32 {
+    if px >= 0 {
+        return cells_of(i64::from(px), cell_height);
+    }
+    let unit = i64::from(cell_height.max(1));
+    let rows = (2 * i64::from(px).abs() + unit) / (2 * unit);
+    i32::try_from(-rows).unwrap_or(i32::MIN)
 }

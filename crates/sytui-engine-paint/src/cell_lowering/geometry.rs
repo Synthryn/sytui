@@ -293,9 +293,9 @@ fn shadow_bounds(
     bounds: PaintRect,
     offset: PaintPoint,
     blur_radius: u32,
-    spread: u32,
+    spread: i32,
 ) -> Option<PaintRect> {
-    let expansion = i64::from(blur_radius).checked_add(i64::from(spread))?;
+    let expansion = i64::from(crate::shadow_extent(blur_radius)).checked_add(i64::from(spread))?;
     let left = i64::from(bounds.x).checked_add(i64::from(offset.x))?.checked_sub(expansion)?;
     let top = i64::from(bounds.y).checked_add(i64::from(offset.y))?.checked_sub(expansion)?;
     let right = i64::from(bounds.x)

@@ -3,6 +3,7 @@
 mod canvas_producer;
 mod corner_split;
 mod damage;
+mod flatten;
 mod icon_producer;
 pub(crate) mod image_producer;
 mod lowering;

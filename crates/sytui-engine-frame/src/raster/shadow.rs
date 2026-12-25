@@ -23,7 +23,7 @@ pub(super) fn finish_shadow_mask(
     }
     blur_mask(&mut mask, blur_radius);
     let stride = mask.width() as usize;
-    let padding = blur_radius as usize;
+    let padding = sytui_engine_paint::shadow_extent(blur_radius) as usize;
     let width = bounds.width as usize;
     let height = bounds.height as usize;
     // Compact in place: no second full-size allocation for the cropped mask.

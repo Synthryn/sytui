@@ -34,7 +34,7 @@ pub(super) fn canonical_shadow(
                 value.offset().x,
                 value.offset().y,
                 value.blur_radius(),
-                value.spread(),
+                i32::try_from(value.spread()).unwrap_or(i32::MAX),
                 canonical_color(value.color())?,
             )
             .map_err(|error| StyleError::new(error.to_string()))

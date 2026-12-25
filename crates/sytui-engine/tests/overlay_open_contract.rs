@@ -192,7 +192,7 @@ fn opening_a_popover_keeps_every_page_surface_and_uploads_only_the_popover() {
     let fresh = uploads(&closed, &open);
     let mut sizes: Vec<_> = fresh.iter().map(|r| (r.width(), r.height())).collect();
     sizes.sort_unstable();
-    assert_eq!(sizes, [(432, 150), (464, 210)], "the popover body and its shadow only");
+    assert_eq!(sizes, [(432, 150), (496, 210)], "the popover body and its shadow only");
     let popover_z = open_placed[closed_placed.len()..].iter().map(|placed| placed.2).min();
     let page_z = closed_placed.iter().map(|placed| placed.2).max();
     assert!(popover_z > page_z, "the popover stacks above the page");

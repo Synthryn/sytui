@@ -264,8 +264,7 @@ fn gradient(gradient: &Gradient) -> Option<(StyleGradientValue, &'static str, Op
     Some((StyleGradientValue::new(stops).ok()?, shape, direction))
 }
 
-/// One retained shadow layer, with a negative spread clamped to zero because the retained
-/// spread is unsigned. `currentcolor` is the terminal default colour, which the paint lowering
+/// One retained shadow layer. `currentcolor` is the terminal default colour, which the paint lowering
 /// resolves to the node's own text colour.
 fn retained_shadow(shadow: &Shadow) -> Option<(StyleShadowValue, bool)> {
     let color = match shadow.color {
@@ -281,7 +280,7 @@ fn retained_shadow(shadow: &Shadow) -> Option<(StyleShadowValue, bool)> {
         shadow.x.round() as i32,
         shadow.y.round() as i32,
         shadow.blur.max(0.0).round() as u32,
-        shadow.spread.max(0.0).round() as u32,
+        shadow.spread.round() as i32,
         color,
     )
     .ok()?;

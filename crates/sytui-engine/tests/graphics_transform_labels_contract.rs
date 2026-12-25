@@ -73,7 +73,9 @@ fn label_ink(frame: &CommittedFrame) -> Option<(i32, i32, i32, i32)> {
         let destination = placement.destination();
         let width = resource.width() as usize;
         for (index, pixel) in resource.rgba().as_chunks::<4>().0.iter().enumerate() {
-            if pixel[..3].iter().any(|channel| *channel < 200) {
+            // Ink over a surface is blended into it by the engine, ink over cells keeps its alpha.
+            let lit = |channel: &u8| u32::from(*channel) * u32::from(pixel[3]) >= 160 * 255;
+            if !pixel[..3].iter().all(lit) {
                 continue;
             }
             let x = destination.x + i32::try_from(index % width).expect("x");

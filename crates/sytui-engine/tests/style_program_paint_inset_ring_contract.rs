@@ -176,7 +176,7 @@ fn composed_gradient_utilities_resolve_the_stops_variable_across_candidates() {
 #[test]
 fn composed_ring_and_shadow_colour_utilities_retain_a_typed_shadow() {
     for (candidates, spread, alpha) in
-        [(&[32, 33][..], 2, 255..=255), (&[15, 34][..], 0, 127..=128)]
+        [(&[32, 33][..], 2, 255..=255), (&[15, 34][..], -1, 127..=128)]
     {
         let mut scene = boxed(6, 3);
         scene.push(style(2, "background", word("white")));

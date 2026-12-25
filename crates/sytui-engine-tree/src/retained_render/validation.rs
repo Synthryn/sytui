@@ -314,7 +314,7 @@ pub(super) fn style_clip(
             bounds,
             PaintPoint::new(scale.signed_px(shadow.offset_x()), scale.signed_px(shadow.offset_y())),
             scale.blur_px(shadow.blur_radius()),
-            scale.px(shadow.spread()),
+            scale.signed_px(shadow.spread()),
         )?
     } else {
         bounds

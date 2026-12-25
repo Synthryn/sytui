@@ -173,7 +173,7 @@ fn shadows_project_the_first_layer_and_none_clears_it() {
     let Some(PropertyValue::Shadow(Some(shadow))) = projection.styles.get("shadow") else {
         panic!("typed shadow: {:?}", projection.styles);
     };
-    assert_eq!((shadow.offset_y(), shadow.blur_radius(), shadow.spread()), (4, 6, 0));
+    assert_eq!((shadow.offset_y(), shadow.blur_radius(), shadow.spread()), (4, 6, -1));
     assert_eq!(projection.styles.get("shadowInset"), Some(&PropertyValue::Bool(false)));
 
     let inset = declaration("box-shadow", LoweredValue::Shadows(vec![layer(1.0, 2.0, 0.0, true)]));
