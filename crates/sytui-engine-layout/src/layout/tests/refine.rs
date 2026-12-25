@@ -135,6 +135,31 @@ fn calc_inside_calc_in_a_content_sized_parent_uses_the_outer_result() {
     assert_eq!(widths, [10, 8, 6]);
 }
 
+#[test]
+fn calc_in_a_content_sized_parent_keeps_a_column_for_short_content() {
+    let less_two = Some(LayoutCalcLength {
+        basis_points: 10_000,
+        offset: -2 * LayoutCalcLength::OFFSET_SCALE,
+    });
+    let widths = |parent_width: LayoutLength| {
+        let result = solve_in(40, |root| {
+            let mut card = LayoutNode::new(2);
+            card.width = parent_width;
+            let mut outer = LayoutNode::new(3);
+            outer.calc.width = less_two;
+            let mut inner = label(4, "a");
+            inner.calc.width = less_two;
+            outer.push_child(inner);
+            card.push_child(outer);
+            root.push_child(card);
+        });
+        [2, 3, 4].map(|id| rect_of(&result, id).width)
+    };
+    assert_eq!(widths(LayoutLength::Auto), [1, 1, 1]);
+    // An authored width is the author's: the share of it may be nothing.
+    assert_eq!(widths(LayoutLength::fixed(2)), [2, 0, 0]);
+}
+
 fn wide_tabs(id: u64) -> LayoutNode {
     let mut row = LayoutNode::new(id);
     row.direction = LayoutAxis::Row;

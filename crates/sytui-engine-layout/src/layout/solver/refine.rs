@@ -169,10 +169,10 @@ impl LayoutTree {
     }
 
     /// Fix a content-derived width at what the last solve gave it, so that a child resolved
-    /// against it cannot change it.
-    fn pin_width(&mut self, root: NodeId, node: NodeId) -> Result<(), LayoutError> {
+    /// against it cannot change it. Returns whether the width was content-derived.
+    fn pin_width(&mut self, root: NodeId, node: NodeId) -> Result<bool, LayoutError> {
         if self.definite_width(root, node)? {
-            return Ok(());
+            return Ok(false);
         }
         let mut style = self.style_of(node)?.clone();
         style.size.width = Dimension::length(self.layout_of(node).size.width);
@@ -184,7 +184,8 @@ impl LayoutTree {
                 style.flex_shrink = 0.0;
             }
         }
-        Self::runtime(self.tree.set_style(node, style))
+        Self::runtime(self.tree.set_style(node, style))?;
+        Ok(true)
     }
 
     /// Whether `node` or a node above it is in `changed`, so that its layout is out of date.
@@ -264,11 +265,15 @@ impl LayoutTree {
     }
 
     /// Write the `calc()` size of one node from what the last solve gave its parent.
+    ///
+    /// A width taken from a parent in `content_sized` keeps one column: CSS lets the content of a
+    /// zero-width box overflow and stay visible, but cells draw text only inside its box.
     fn resolve_calc(
         &mut self,
         root: NodeId,
         target: &Target,
         first: bool,
+        content_sized: &[NodeId],
     ) -> Result<bool, LayoutError> {
         let Some(parent) = self.tree.parent(target.node) else { return Ok(false) };
         let grid = self.in_grid(target.node)?;
@@ -288,6 +293,12 @@ impl LayoutTree {
         let main_is_row = (container.display == Display::Flex).then(|| is_row(container));
         if let Some(width) = target.refine.calc.width {
             style.size.width = resolved(width, basis.width);
+            if style.size.width.value() < 1.0
+                && basis.width >= 1.0
+                && content_sized.contains(&parent)
+            {
+                style.size.width = Dimension::length(1.0);
+            }
             if main_is_row == Some(true) && target.basis_auto {
                 style.flex_basis = style.size.width;
             }
@@ -403,6 +414,8 @@ impl LayoutTree {
         }
         let targets = self.reset_refined(root)?;
         self.solve_runtime(root, available, measure)?;
+        // Nodes whose width comes from content, directly or through `calc()` of such a parent.
+        let mut content_sized = Vec::new();
         for pass in 0..MAX_PASSES {
             let mut changed = Vec::new();
             for target in &targets {
@@ -418,12 +431,18 @@ impl LayoutTree {
                 {
                     continue;
                 }
+                if target.refine.calc.width.is_some()
+                    && self.tree.parent(target.node).is_some_and(|at| content_sized.contains(&at))
+                    && !content_sized.contains(&target.node)
+                {
+                    content_sized.push(target.node);
+                }
                 if target.refine.calc != LayoutCalc::default()
-                    && self.resolve_calc(root, target, first)?
+                    && self.resolve_calc(root, target, first, &content_sized)?
                 {
                     changed.push(target.node);
-                } else if target.refine.holds_calc {
-                    self.pin_width(root, target.node)?;
+                } else if target.refine.holds_calc && self.pin_width(root, target.node)? {
+                    content_sized.push(target.node);
                 }
             }
             if changed.is_empty() {
