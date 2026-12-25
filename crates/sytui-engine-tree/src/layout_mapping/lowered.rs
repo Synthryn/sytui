@@ -9,8 +9,8 @@
 //! from pixels a second time.
 
 use crate::{
-    LayoutAspectRatio, LayoutGridArea, LayoutGridBound, LayoutGridFlow, LayoutGridLine,
-    LayoutGridTrack,
+    LayoutAspectRatio, LayoutCalcLength, LayoutGridArea, LayoutGridBound, LayoutGridFlow,
+    LayoutGridLine, LayoutGridTrack,
 };
 use crate::{StyleResolutionContext, StyleUnitAxis};
 
@@ -233,6 +233,21 @@ pub(super) fn resolve(parsed: &Parsed, basis: &Basis) -> Resolved {
         Parsed::Expr(expr) => evaluate(expr, basis)
             .map_or(Resolved::Unknown, |cells| Resolved::Cells(quantize(cells))),
     }
+}
+
+/// The `calc()` of a length that is [`Resolved::Unknown`] on `basis`.
+pub(super) fn calc(parsed: &Parsed, basis: &Basis) -> Option<LayoutCalcLength> {
+    let Parsed::Expr(Expr::Sum([px, percent, vw, vh, em, ch])) = parsed else {
+        return None;
+    };
+    if *percent == 0 || basis.percent_of.is_some() {
+        return None;
+    }
+    let offset = evaluate(&Expr::Sum([*px, 0, *vw, *vh, *em, *ch]), basis)?;
+    Some(LayoutCalcLength {
+        basis_points: i32::try_from((percent + 500 * percent.signum()) / 1000).ok()?,
+        offset: i64::try_from(offset).ok()?,
+    })
 }
 
 /// Containing-percent of a resolved length in cells, for properties that only hold cells.

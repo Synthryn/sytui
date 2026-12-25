@@ -346,6 +346,15 @@ impl LayoutMapper {
             &style_context,
             containing.axes(),
         )?;
+        // A grid item's percentage refers to its area, which only the solver knows.
+        if context.auto_width == AutoWidth::Grid {
+            let calc = |key: &str, axis| {
+                let value = retained.styles.get(key)?;
+                Self::calc_on(value, &style_context, axis, KnownAxes::default())
+            };
+            node.calc.width = calc(STYLE_WIDTH, StyleUnitAxis::Width);
+            node.calc.height = calc(STYLE_HEIGHT, StyleUnitAxis::Height);
+        }
         if context.depth == 0
             && !is_overlay
             && (retained.kind != NodeKind::Root

@@ -629,3 +629,66 @@ fn a_sibling_after_a_half_row_box_stays_below_it_at_a_fractional_ancestor() {
     assert_eq!((tall.y, tall.height), (21, 4));
     assert_eq!(next.y, 25);
 }
+
+fn grow_from_zero(id: u64) -> LayoutNode {
+    let mut node = LayoutNode::new(id);
+    node.flex_grow = 1;
+    node.flex_basis = LayoutLength::fixed(0);
+    node
+}
+
+#[test]
+fn calc_in_a_flexed_parent_follows_the_solved_width() {
+    let request = |columns: u32| {
+        let mut root = LayoutNode::new(1);
+        root.width = LayoutLength::fixed(columns);
+        root.direction = LayoutAxis::Row;
+        let mut pane = grow_from_zero(2);
+        // `w-[calc(100%-4ch)]`
+        let mut child = LayoutNode::new(3);
+        child.height = LayoutLength::fixed(1);
+        child.calc.width = Some(LayoutCalcLength {
+            basis_points: 10_000,
+            offset: -4 * LayoutCalcLength::OFFSET_SCALE,
+        });
+        pane.push_child(child);
+        root.push_child(pane);
+        let mut side = LayoutNode::new(4);
+        side.width = LayoutLength::fixed(10);
+        root.push_child(side);
+        LayoutRequest::new(LayoutViewport { columns, rows: 4 }, root)
+    };
+    let adapter = LayoutAdapter::new();
+    let mut cache = LayoutCache::new();
+    for columns in [40, 30, 40] {
+        let result = adapter
+            .solve_incremental(&request(columns), &mut cache, &[1, 2, 3, 4])
+            .expect("layout");
+        assert_eq!(rect_of(&result, 3).width, columns - 14);
+    }
+}
+
+#[test]
+fn a_shrink_wrapped_row_of_zero_basis_items_shows_each_of_them() {
+    let mut root = LayoutNode::new(1);
+    root.width = LayoutLength::fixed(60);
+    root.align = LayoutAlign::Start;
+    let mut row = LayoutNode::new(2);
+    row.direction = LayoutAxis::Row;
+    for (id, label) in [(3, "Account"), (4, "Password")] {
+        let mut tab = grow_from_zero(id);
+        tab.text = Some(LayoutText {
+            content: Arc::from(label),
+            policy: LayoutTextPolicy::default(),
+            size: 1,
+            measure: None,
+        });
+        row.push_child(tab);
+    }
+    root.push_child(row);
+    let result = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 60, rows: 5 }, root))
+        .expect("layout");
+    assert_eq!(rect_of(&result, 2).width, 15);
+    assert_eq!((rect_of(&result, 3).width, rect_of(&result, 4).width), (7, 8));
+}

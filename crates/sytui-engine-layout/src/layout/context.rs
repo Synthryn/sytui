@@ -403,6 +403,13 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         fingerprint_option_u32(&mut hash, node.percent_bounds.max_width);
         fingerprint_option_u32(&mut hash, node.percent_bounds.min_height);
         fingerprint_option_u32(&mut hash, node.percent_bounds.max_height);
+        for calc in [node.calc.width, node.calc.height] {
+            fingerprint_bool(&mut hash, calc.is_some());
+            if let Some(calc) = calc {
+                fingerprint_u64(&mut hash, i64::from(calc.basis_points).cast_unsigned());
+                fingerprint_u64(&mut hash, calc.offset.cast_unsigned());
+            }
+        }
         fingerprint_style_fields(&mut hash, node);
         fingerprint_insets(&mut hash, node.padding);
         fingerprint_insets(&mut hash, node.border);
