@@ -206,7 +206,8 @@ impl LayoutMapper {
         match key {
             STYLE_HEIGHT => {
                 node.height = self.length_on(value, key, low, Height)?;
-                node.calc.height = Self::calc_on(value, low.context, Height, low.containing_available);
+                node.calc.height =
+                    Self::calc_on(value, low.context, Height, low.containing_available);
             }
             STYLE_MIN_HEIGHT | "min-height" => {
                 (node.min_height, node.percent_bounds.min_height) =
@@ -292,7 +293,8 @@ impl LayoutMapper {
                             if matches!(text.as_str(), "fit-content" | "max-content" | "min-content")
                     );
                 node.width = self.length_on(value, key, low, Width)?;
-                node.calc.width = Self::calc_on(value, low.context, Width, low.containing_available);
+                node.calc.width =
+                    Self::calc_on(value, low.context, Width, low.containing_available);
             }
             STYLE_MARGIN | "margin-top" | "margin-right" | "margin-bottom" | "margin-left" => {
                 let (axis, sides): (_, &[usize]) = match key {

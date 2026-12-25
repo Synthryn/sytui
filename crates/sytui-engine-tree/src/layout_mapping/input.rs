@@ -54,6 +54,7 @@ const PROPERTY_FOLLOW_END: &str = "followEnd";
 pub(crate) const PROPERTY_DETACHED: &str = "detached";
 /// A root that takes its height from its content, up to the viewport rows.
 const PROPERTY_FIT_HEIGHT: &str = "fitHeight";
+use crate::scroll_thumb::{PROPERTY_THUMB_SIZE, PROPERTY_THUMB_TOP};
 
 /// Whether a fixed size of this node overflows the screen instead of shrinking to it. A root and
 /// the root's own children stand for `<html>` and `<body>`, which are blocks on a page, although
@@ -79,7 +80,6 @@ fn keeps_its_size_on_the_page(
         && percent_minimum.is_none()
         && !retained.styles.contains_key(STYLE_FLEX_SHRINK)
 }
-use crate::scroll_thumb::{PROPERTY_THUMB_SIZE, PROPERTY_THUMB_TOP};
 
 const MEASURE_WIDTH: [&str; 2] = ["measureWidth", "intrinsicWidth"];
 const MEASURE_HEIGHT: [&str; 2] = ["measureHeight", "intrinsicHeight"];
@@ -346,14 +346,8 @@ impl LayoutMapper {
             &style_context,
             containing.axes(),
         )?;
-        // A grid item's percentage refers to its area, which only the solver knows.
         if context.auto_width == AutoWidth::Grid {
-            let calc = |key: &str, axis| {
-                let value = retained.styles.get(key)?;
-                Self::calc_on(value, &style_context, axis, KnownAxes::default())
-            };
-            node.calc.width = calc(STYLE_WIDTH, StyleUnitAxis::Width);
-            node.calc.height = calc(STYLE_HEIGHT, StyleUnitAxis::Height);
+            Self::defer_grid_calc(&retained.styles, &mut node, &style_context);
         }
         if context.depth == 0
             && !is_overlay
@@ -422,15 +416,36 @@ impl LayoutMapper {
             PROPERTY_SCROLLBAR_WIDTH,
             node.scrollbar_width,
         )?;
-        // The engine places a scrollbar thumb from its container's scroll state (`scroll_thumb`).
+        self.map_thumb(retained, &mut node)?;
+        Self::map_baseline(retained, &mut node, measured)?;
+        Ok(node)
+    }
+
+    /// A grid item's percentage refers to its area, which only the solver knows.
+    fn defer_grid_calc(
+        styles: &BTreeMap<String, PropertyValue>,
+        node: &mut LayoutNode,
+        context: &StyleResolutionContext,
+    ) {
+        let calc =
+            |key: &str, axis| Self::calc_on(styles.get(key)?, context, axis, KnownAxes::default());
+        node.calc.width = calc(STYLE_WIDTH, StyleUnitAxis::Width);
+        node.calc.height = calc(STYLE_HEIGHT, StyleUnitAxis::Height);
+    }
+
+    /// The engine places a scrollbar thumb from its container's scroll state (`scroll_thumb`).
+    fn map_thumb(
+        &self,
+        retained: &RetainedNode,
+        node: &mut LayoutNode,
+    ) -> Result<(), LayoutMappingError> {
         if retained.properties.contains_key(PROPERTY_THUMB_SIZE) {
             let size = self.property_dimension(&retained.properties, PROPERTY_THUMB_SIZE, 0)?;
             let top = self.property_dimension(&retained.properties, PROPERTY_THUMB_TOP, 0)?;
             node.height = LayoutLength::Fixed(size);
             node.margin.top = i32::try_from(top).unwrap_or(i32::MAX);
         }
-        Self::map_baseline(retained, &mut node, measured)?;
-        Ok(node)
+        Ok(())
     }
 
     #[cfg(test)]
