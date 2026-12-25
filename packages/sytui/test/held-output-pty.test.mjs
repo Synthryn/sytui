@@ -15,7 +15,10 @@ const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.
 
 async function start(t, mode, nodeOptions = []) {
   assert.ok(nodePty, "node-pty is required");
-  const terminal = nodePty.spawn(process.execPath, [...nodeOptions, CHILD], {
+  // Under a shell, as a user runs it: a process that leads the terminal's session takes the
+  // terminal with it when it dies, and nothing can be printed afterwards.
+  const script = '"$0" "$@"; sleep 1';
+  const terminal = nodePty.spawn("/bin/sh", ["-c", script, process.execPath, ...nodeOptions, CHILD], {
     cols: 100,
     rows: 24,
     cwd: fileURLToPath(new URL("../../..", import.meta.url)),
@@ -61,12 +64,12 @@ async function assertPrintedAfterTheScreen(t, run, texts) {
   }
 }
 
-const ALL = ["held-log", "held-error", "held-stderr", "held-42-child"];
+const STDERR = ["held-error", "held-stderr", "held-42-child"];
+const ALL = ["held-log", ...STDERR];
 
 for (const [mode, ending] of [
   ["close", "the app closes"],
   ["exit", "the app calls process.exit()"],
-  ["abort", "the process aborts"],
 ]) {
   test(`stdout and stderr stay off the page and are printed when ${ending}`, { skip }, async (t) => {
     const run = await start(t, mode);
@@ -74,9 +77,33 @@ for (const [mode, ending] of [
   });
 }
 
+// stdout is held in the process itself and dies with it; stderr is held outside.
+test("stderr reaches the restored screen when the process aborts", { skip }, async (t) => {
+  const run = await start(t, "abort");
+  await assertPrintedAfterTheScreen(t, run, [...STDERR, "Native stack trace"]);
+});
+
 test("the report of a JavaScript heap exhaustion reaches the screen", { skip }, async (t) => {
   const run = await start(t, "oom", ["--max-old-space-size=32"]);
   await assertPrintedAfterTheScreen(t, run, ["heap out of memory"]);
+});
+
+test("suspending gives stderr back, and resuming holds it again", { skip }, async (t) => {
+  const run = await start(t, "suspend");
+  await until(
+    t.signal,
+    () => run.exited,
+    () => `no exit: ${JSON.stringify(run.output.slice(-600))}`,
+  );
+  const left = run.output.indexOf(LEAVE_ALT);
+  const entered = run.output.indexOf(ENTER_ALT, left);
+  assert.ok(left !== -1 && entered > left, "the screen was not left and entered again");
+  for (const text of ["held-stderr", "while-suspended"]) {
+    const at = run.output.indexOf(text);
+    assert.ok(at > left && at < entered, `${text} is not on the shell's screen`);
+  }
+  const after = run.output.indexOf("held-after-resume");
+  assert.ok(after > run.output.lastIndexOf(LEAVE_ALT), "held-after-resume was painted on the page");
 });
 
 test("a split footer takes stdout and stderr above itself while it runs", { skip }, async (t) => {

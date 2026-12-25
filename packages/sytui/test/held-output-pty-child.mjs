@@ -19,6 +19,7 @@ function Screen() {
       if (mode !== "split") {
         spawnSync("sh", ["-c", "echo held-$((6 * 7))-child >&2"], { stdio: "inherit" });
       }
+      if (mode === "suspend") return suspendAndResume(app);
       if (mode === "abort") process.abort();
       if (mode === "exit") process.exit(0);
       setTimeout(() => {
@@ -30,8 +31,23 @@ function Screen() {
   return createElement("text", null, "page-up");
 }
 
-const handle = run(
-  createElement(Screen),
-  mode === "split" ? { advanced: { screenMode: "split-footer", footerHeight: 3 } } : {},
-);
+function suspendAndResume(app) {
+  app.suspend();
+  setTimeout(() => {
+    process.stderr.write("held-after-resume\n");
+    setTimeout(() => app.exit(), 200);
+  }, 500);
+}
+
+// Stands in for stopping the process: what it writes now belongs to the shell's screen.
+function jobControlStop() {
+  process.stderr.write("while-suspended\n");
+  setTimeout(() => process.kill(process.pid, "SIGCONT"), 200);
+}
+
+const options = {
+  split: { advanced: { screenMode: "split-footer", footerHeight: 3 } },
+  suspend: { advanced: { interrupts: { jobControl: true, jobControlStop } } },
+};
+const handle = run(createElement(Screen), options[mode] ?? {});
 await handle.waitUntilExit();

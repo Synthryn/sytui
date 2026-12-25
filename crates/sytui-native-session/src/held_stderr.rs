@@ -26,7 +26,7 @@ function keep(text) {
   while (size > limit && first < last - 1) { size -= length(ring[first]); delete ring[first++] }
   if (size > limit) { ring[first] = substr(ring[first], size - limit + 1); size = limit }
 }
-BEGIN { limit = 1048576; marker = ENVIRON["SYTUI_HELD_MARKER"] }
+BEGIN { first = last = 0; limit = 1048576; marker = ENVIRON["SYTUI_HELD_MARKER"] }
 (at = index($0, marker)) { if (at > 1) keep(substr($0, 1, at - 1)); released = 1; exit }
 { keep($0 "\n") }
 END {

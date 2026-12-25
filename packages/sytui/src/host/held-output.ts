@@ -73,10 +73,41 @@ export function holdStderr(alternateScreen: boolean): void {
   try {
     const held = loadNativeBinding().heldStderr;
     const leave = alternate ? `${RESTORE_MODES}\u001b[?1049l` : RESTORE_MODES;
-    if (held?.hold(leave) === true) stderr = held;
+    if (held?.hold(leave) !== true) return;
+    stderr = held;
+    redirectStreamWrites();
   } catch (cause: unknown) {
     logEvent("warn", "terminal.stderr_not_held", { cause: String(cause) });
   }
+}
+
+/**
+ * libuv writes a terminal through a descriptor of its own, so `process.stderr` has to be sent to
+ * the held descriptor by hand. A stream something else already replaced stays as it is.
+ */
+function redirectStreamWrites(): void {
+  if (Object.hasOwn(process.stderr, "write")) return;
+  Object.defineProperty(process.stderr, "write", {
+    configurable: true,
+    writable: true,
+    value: writeHeld,
+  });
+}
+
+function writeHeld(
+  chunk: string | Uint8Array,
+  encoding?: BufferEncoding | (() => void),
+  callback?: () => void,
+): boolean {
+  writeAll(
+    2,
+    typeof chunk === "string"
+      ? Buffer.from(chunk, typeof encoding === "string" ? encoding : undefined)
+      : chunk,
+  );
+  const done = typeof encoding === "function" ? encoding : callback;
+  if (done !== undefined) queueMicrotask(done);
+  return true;
 }
 
 /** Give descriptor 2 back and print what was written to it; call once the terminal is restored. */
@@ -84,6 +115,9 @@ export function releaseStderr(): void {
   const held = stderr;
   if (held === null) return;
   stderr = null;
+  if (Reflect.get(process.stderr, "write") === writeHeld) {
+    Reflect.deleteProperty(process.stderr, "write");
+  }
   try {
     const text = held.release();
     if (text === null || text === "") return;
