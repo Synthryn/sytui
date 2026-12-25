@@ -16,7 +16,8 @@ impl NativeTerminal {
     fn cursor_probe_route_allowed(&self) -> bool {
         self.runs_probe_chain()
             && self.vt_controls_allowed
-            && self.graphics_route.allows_graphics_probe()
+            && (self.graphics_route.allows_graphics_probe()
+                || self.graphics_route == super::NativeGraphicsRoute::CellOverride)
     }
 
     /// Probe the route under `generation` unless it already holds proof.
@@ -94,6 +95,13 @@ impl NativeTerminal {
     fn probe_answer_may_wait(&mut self) -> bool {
         let now = self.runtime_kitty_clock.now_ms();
         self.probe_due_ms.is_some_and(|due| now >= due) && self.reply_may_be_unread()
+    }
+
+    /// Whether the terminal was asked for its cursor position and gave no usable answer.
+    pub(crate) fn cursor_probe_unanswered(&self) -> bool {
+        self.cursor_probe
+            .as_ref()
+            .is_some_and(|probe| !probe.is_active() && !probe.is_pending() && !probe.is_proven())
     }
 
     /// Expire an overdue startup probe so the next probe can start.

@@ -36,6 +36,8 @@ impl NativeTerminal {
         let generation = self.probe_generation();
         self.arm_sync_probe(&generation);
         if !self.graphics_route.allows_graphics_probe() {
+            // A forced cell route still has to prove cursor addressing for an unknown terminal.
+            self.arm_cursor_probe(&generation);
             return self.start_next_graphics_probe();
         }
         let geometry = GeometryProbe::with_generation(self.session_size(), generation.clone())
@@ -103,12 +105,18 @@ impl NativeTerminal {
             || !self.graphics_route.allows_graphics_probe()
         {
             self.install_declared_graphics();
+            let cells_only = !self.graphics_route.allows_graphics_probe();
+            if !self.is_headless() {
+                self.arm_cursor_probe(generation);
+            }
             // Frame marks do not need pictures.
-            if !self.graphics_route.allows_graphics_probe() {
+            if cells_only {
                 self.arm_sync_probe(generation);
-                if let Err(error) = self.start_next_graphics_probe() {
-                    self.disable_graphics_probes_after(&error);
-                }
+            }
+            if (cells_only || !self.is_headless())
+                && let Err(error) = self.start_next_graphics_probe()
+            {
+                self.disable_graphics_probes_after(&error);
             }
             return Ok(());
         }
@@ -669,10 +677,10 @@ impl NativeTerminal {
         if !self.vt_controls_allowed || !self.graphics_route.allows_graphics_probe() {
             self.geometry_probe = None;
             self.kitty_probe = None;
-            self.clear_cursor_probe();
             self.release_static_probe();
             self.install_declared_graphics();
             let generation = self.probe_generation();
+            self.arm_cursor_probe(&generation);
             self.arm_sync_probe(&generation);
             return self.start_next_graphics_probe();
         }

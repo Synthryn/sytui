@@ -510,6 +510,13 @@ export function withInteractionCause(error: InteractionError, cause: unknown): I
   return error;
 }
 
+/** The handler's own error when it threw one; otherwise an error that keeps the interaction code. */
+export function interactionFailureOf(error: InteractionError): Error {
+  const cause = HANDLER_CAUSES.get(error);
+  if (cause instanceof Error) return cause;
+  return Object.assign(new Error(error.remedy, { cause }), { code: error.code });
+}
+
 export function getInteractionHandlerCause(error: InteractionError): unknown {
   return HANDLER_CAUSES.get(error);
 }

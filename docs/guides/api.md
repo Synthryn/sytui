@@ -301,9 +301,13 @@ function PreviewPane({
 `advanced.screenMode` selects the owned terminal region. It defaults to
 `"alternate-screen"`, while `"main-screen"` keeps the main buffer and
 `"split-footer"` reserves a footer. Split-footer rendering uses
-`advanced.footerHeight` (12 by default, capped to the terminal height). Its
-default `advanced.externalOutputMode` captures configured output writes in FIFO
-order above the footer; use `"passthrough"` to leave those writes unchanged.
+`advanced.footerHeight` (12 by default, capped to the terminal height). `advanced.externalOutputMode` says what happens to `console.log` and other writes
+to stdout while the app runs. The default captures them: a split footer prints them
+above itself, and the alternate screen keeps the last 1 MiB and prints it after
+leaving. An app that writes its own escape codes needs `"passthrough"`, which is
+also the main screen's only mode. Stderr that goes to the same terminal is held
+the same way; if the process crashes or is killed while holding it, a helper
+process restores the terminal and prints the held text.
 Custom streams can set `advanced.remote` to avoid inheriting local terminal
 environment hints and must call the returned app's resize path when their
 dimensions change.
@@ -331,7 +335,7 @@ terminal modes. A factory-created session is app-owned and is disposed during
 app cleanup.
 
 The owned runner observes `SIGINT` and `SIGTERM`, plus `SIGHUP`, `SIGQUIT`,
-`SIGABRT`, and `SIGPIPE` on POSIX hosts (`SIGBREAK` on Windows). An injected
+`SIGABRT`, and `SIGPIPE` on POSIX hosts (`SIGHUP`, sent when the window is closed, and `SIGBREAK` on Windows). An injected
 `process` boundary may declare its `supportedSignals`; when omitted, SyTUI
 probes the host's candidate signals and fails closed if registration is not
 supported. `SIGTSTP` and `SIGCONT` use the separate typed
@@ -538,7 +542,8 @@ start, which saves reading the native binary; any file that changed in any way i
 before. The memo is used only when this user alone owns and can write the file and its directory
 (it is created with mode `0600`), and a file that fails verification is never remembered. The option
 applies to every load of the native binary in the process, including those made before the native
-session is created.
+session is created. Windows has no owner ids or modes to check: there, both this file and the
+snapshot file are trusted only inside `%USERPROFILE%\AppData\Local`.
 
 ### Container-relative styles
 

@@ -2,9 +2,12 @@ import { sanitizeSytuiReceiptText } from "./core/diagnostic-text.ts";
 import { isRecord } from "./runtime/guards.ts";
 
 const MAX_ERROR_TEXT_LENGTH = 256;
+/** How much of a text is searched for credentials before it is cut. */
+const MAX_REDACTED_TEXT_LENGTH = 65_536;
 const MAX_ERROR_CODE_LENGTH = 80;
 const DEFAULT_ERROR_REMEDY = "review the application error and try again";
 const UNKNOWN_ERROR_CODE = "SYTUI_UNKNOWN_ERROR";
+const UNKNOWN_ERROR_MESSAGE = "unexpected application failure";
 const OWNED_PUBLIC_ERRORS = new WeakSet<object>();
 
 /** The serializable error shape exposed by the SyTUI facade. */
@@ -71,7 +74,7 @@ export class SytuiAppError extends Error implements SytuiError {
       }
     }
     const safeCode = sanitizeCode(code);
-    const safeMessage = sanitizeDiagnostic(rawMessage, "unexpected application failure");
+    const safeMessage = sanitizeDiagnostic(rawMessage, UNKNOWN_ERROR_MESSAGE);
     const safeRemedy = sanitizeDiagnostic(rawRemedy ?? DEFAULT_ERROR_REMEDY, DEFAULT_ERROR_REMEDY);
     const safeCause =
       rawCause === undefined ? undefined : sanitizeCause(rawCause, "unknown failure cause");
@@ -117,10 +120,22 @@ export function isSytuiError(value: unknown): value is SytuiError {
 
 /** Format a public or unknown failure without leaking raw diagnostics. */
 export function formatSytuiError(value: unknown): string {
-  if (isOwnedSytuiAppError(value)) {
-    return formatParts(value.code, value.message, value.remedy);
+  if (!isOwnedSytuiAppError(value)) {
+    return formatParts(UNKNOWN_ERROR_CODE, foreignMessage(value), DEFAULT_ERROR_REMEDY);
   }
-  return formatParts(UNKNOWN_ERROR_CODE, "unexpected application failure", DEFAULT_ERROR_REMEDY);
+  const line = formatParts(value.code, value.message, value.remedy);
+  const cause = sanitizeDiagnostic(value.cause?.split("\n", 1)[0], "");
+  // A cause that only repeats the message would print the same sentence twice.
+  return cause.includes(value.message) || cause === "" ? line : `${line}\nCaused by: ${cause}`;
+}
+
+function foreignMessage(value: unknown): string {
+  try {
+    if (value instanceof Error) return sanitizeDiagnostic(value.message, UNKNOWN_ERROR_MESSAGE);
+  } catch {
+    // A hostile error whose message throws is reported with the fallback text.
+  }
+  return UNKNOWN_ERROR_MESSAGE;
 }
 
 /** Read and validate the complete public shape as one snapshot. */
@@ -147,7 +162,8 @@ function readSytuiError(value: unknown): SytuiError | null {
       !isSafeDiagnostic(message) ||
       !isSafeDiagnostic(remedy) ||
       (cause !== undefined &&
-        (typeof cause !== "string" || sanitizeSytuiReceiptText(cause, 65_536) !== cause))
+        (typeof cause !== "string" ||
+          sanitizeSytuiReceiptText(cause, MAX_REDACTED_TEXT_LENGTH) !== cause))
     ) {
       return null;
     }
@@ -184,7 +200,7 @@ function isSafeCode(value: unknown): value is string {
 }
 
 function isBoundedErrorText(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0 && value.length <= MAX_ERROR_TEXT_LENGTH;
+  return typeof value === "string" && value.length > 0 && value.length <= MAX_ERROR_TEXT_LENGTH + 1;
 }
 
 function isSafeDiagnostic(value: unknown): value is string {
@@ -193,19 +209,25 @@ function isSafeDiagnostic(value: unknown): value is string {
 
 function sanitizeDiagnostic(value: unknown, fallback: string): string {
   if (typeof value !== "string") return fallback;
-  if (value.length > MAX_ERROR_TEXT_LENGTH) return `<text:length=${value.length}>`;
-  const sanitized = sanitizeSytuiReceiptText(value, MAX_ERROR_TEXT_LENGTH)
+  // Redact before cutting: half a credential no longer looks like one and would be shown.
+  const sanitized = sanitizeSytuiReceiptText(
+    value.slice(0, MAX_REDACTED_TEXT_LENGTH),
+    MAX_REDACTED_TEXT_LENGTH,
+  )
     .replace(/\s+/gu, " ")
     .trim();
   if (sanitized.length === 0) return fallback;
-  return sanitized;
+  if (sanitized.length <= MAX_ERROR_TEXT_LENGTH && value.length <= MAX_REDACTED_TEXT_LENGTH)
+    return sanitized;
+  // Not between the two halves of a surrogate pair.
+  return `${sanitized.slice(0, MAX_ERROR_TEXT_LENGTH).replace(/[\uD800-\uDBFF]$/u, "")}…`;
 }
 
 function sanitizeCause(value: unknown, fallback: string): string {
-  if (typeof value === "string") return sanitizeSytuiReceiptText(value, 65_536);
+  if (typeof value === "string") return sanitizeSytuiReceiptText(value, MAX_REDACTED_TEXT_LENGTH);
   try {
     if (value instanceof Error)
-      return sanitizeSytuiReceiptText(value.stack ?? value.message, 65_536);
+      return sanitizeSytuiReceiptText(value.stack ?? value.message, MAX_REDACTED_TEXT_LENGTH);
     // Only an own message is provenance we can safely attribute to a plain
     // diagnostic record. Inherited values can be supplied by an unrelated
     // prototype and may execute surprising accessors while crossing the

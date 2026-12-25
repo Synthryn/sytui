@@ -12,6 +12,13 @@ const LIMITATIONS_PATH = "docs/limitations.md";
 
 // A string literal in any of the three quotes; an inner quote of another kind belongs to the text.
 const TEXT = String.raw`(["'\x60])((?:\\.|(?!\1)[^\\\n])+)\1`;
+// Raised only where an app cannot reach it: the internal SSH session host, and the theme checks of
+// the class route that no JavaScript sends.
+const UNREACHABLE =
+  /^SYTUI_(?:SSH_|THEME_(?:CYCLE|DEPTH_EXCEEDED|SCHEMA_MISMATCH|UNKNOWN_PROPERTY)$)/u;
+// A member of a type union: it names a code and raises nothing.
+const UNION_MEMBER = /^\s*\|\s*"SYTUI_[A-Z0-9_]+";?\s*$/u;
+
 const FIELD = new RegExp(String.raw`\b(?:message|received)\s*:\s*${TEXT}`, "u");
 const SUPER = new RegExp(String.raw`\bsuper\(\s*${TEXT}`, "u");
 const NEXT_ARGUMENT = new RegExp(String.raw`^\s*,\s*${TEXT}`, "u");
@@ -67,10 +74,12 @@ export function scanErrorCodes(environmentNames, files = sourceFiles(), read = r
   for (const path of files) {
     const lines = read(path).split("\n");
     for (const [index, line] of lines.entries()) {
+      if (UNION_MEMBER.test(line)) continue;
       // A quoted code, or an unquoted object key such as `SYTUI_X: Object.freeze({ received: "..." })`.
       for (const match of line.matchAll(/"(SYTUI_[A-Z0-9_]+)"|^\s*(SYTUI_[A-Z0-9_]+):/gu)) {
         const code = match[1] ?? match[2];
         if (environmentNames.has(code) || !code.slice(6).includes("_")) continue;
+        if (UNREACHABLE.test(code)) continue;
         if (code.startsWith("SYTUI_TEST_") || line.slice(0, match.index).endsWith("env!("))
           continue;
         const window = lines.slice(index, index + 8);

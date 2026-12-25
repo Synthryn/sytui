@@ -12,6 +12,7 @@ import {
   raceWithAbort,
   type EditorAbortReason,
   type ActiveEditorHandoff,
+  withCauseText,
 } from "./adapters-internals.ts";
 import { isAbortSignal } from "./runtime/guards.ts";
 
@@ -202,7 +203,7 @@ export function createSytuiExternalEditorAdapter(
         if (!result.ok) {
           return adapterFailure(
             "SYTUI_EDITOR_HANDOFF_FAILED",
-            "sytui external editor handoff failed",
+            withCauseText("sytui external editor handoff failed", result.cause),
             "repair the caller-owned editor bridge and retry",
             result.cause,
           );
@@ -212,7 +213,7 @@ export function createSytuiExternalEditorAdapter(
         } catch (cause: unknown) {
           return adapterFailure(
             "SYTUI_EDITOR_HANDOFF_FAILED",
-            "sytui external editor handoff failed",
+            withCauseText("sytui external editor handoff failed", cause),
             "repair the caller-owned editor bridge and retry",
             cause,
           );

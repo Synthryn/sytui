@@ -388,7 +388,7 @@ describe("terminal app factory", () => {
     expect(() => createNodeTerminalApp(options)).toThrow("remote must be a boolean");
   });
 
-  it("rejects captured output unless split-footer owns the stream", () => {
+  it("rejects captured output when the main screen owns the stream", () => {
     expect(() =>
       createNodeTerminalApp({
         ...factoryOptions(new FactoryInput(), new FactoryOutput()),
@@ -402,7 +402,7 @@ describe("terminal app factory", () => {
         externalOutputMode: "capture-stdout",
         screenMode: "main-screen",
       }),
-    ).toThrow('externalOutputMode "capture-stdout" requires screenMode "split-footer"');
+    ).toThrow('externalOutputMode "capture-stdout" is not available on the main screen');
   });
 
   it.each([

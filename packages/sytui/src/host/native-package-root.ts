@@ -2,6 +2,7 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { isRecord } from "../runtime/guards.ts";
+import { missingNativeMessage } from "./native-artifact-load-validation.ts";
 import { NativeLoaderError } from "./native-loader-error.ts";
 
 /**
@@ -32,7 +33,10 @@ export function nativeTrustRoot(
       if (existsSync(join(hostRoot, "dist/native"))) return hostRoot;
       throw new NativeLoaderError(
         "SYTUI_NATIVE_ARTIFACT_MISSING",
-        `no SyTUI native binary for ${cell}: install ${name}, the optional dependency that carries it (do not omit optional dependencies). Prebuilt: darwin-arm64, darwin-x64, linux-x64-gnu, linux-arm64-gnu`,
+        missingNativeMessage(
+          cell,
+          `no SyTUI native binary for ${cell}: install ${name}, the optional dependency that carries it, and do not omit optional dependencies`,
+        ),
       );
     }
     throw error;

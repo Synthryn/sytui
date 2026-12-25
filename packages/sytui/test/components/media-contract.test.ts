@@ -15,6 +15,27 @@ describe("media source contract", () => {
     }
     expect(() => createMediaSource({ ...source, data: "AA=A" })).toThrow(/invalid-media-payload/u);
     expect(() => createMediaSource({ ...source, width: 4097, height: 1 })).toThrow(/dimensions/u);
+    expect(() => createMediaSource({ ...source, data: "" })).toThrow(/empty payload/u);
+    const long = "!".repeat(2_000_000);
+    expect(() => createMediaSource({ ...source, data: long })).toThrow(/media-payload-too-large/u);
+  });
+
+  it("reads an oversized picture's size from its header when none is declared", () => {
+    const png = Buffer.alloc(24);
+    png.write("IHDR", 12);
+    png.writeUInt32BE(2049, 16);
+    png.writeUInt32BE(2048, 20);
+    expect(() => createMediaSource({ ...source, data: png.toString("base64") })).toThrow(
+      /2049 x 2048 pixels/u,
+    );
+    // SOI, an application segment, then the frame header: height 3000, width 5000.
+    const jpeg = Buffer.from("ffd8ffe000041234ffc000110813881388", "hex");
+    jpeg.writeUInt16BE(3000, 13);
+    jpeg.writeUInt16BE(5000, 15);
+    const data = jpeg.toString("base64");
+    expect(() => createMediaSource({ mimeType: "image/jpeg", data })).toThrow(
+      /5000 x 3000 pixels/u,
+    );
   });
   it("refuses sources beyond the engine and wire payload limit", () => {
     expect(MAX_MEDIA_PAYLOAD_BYTES).toBe(1_048_576);

@@ -113,6 +113,10 @@ pub(crate) fn state_home() -> Option<OsString> {
     std::env::var_os("XDG_STATE_HOME")
 }
 
+pub(crate) fn local_app_data() -> Option<OsString> {
+    std::env::var_os("LOCALAPPDATA")
+}
+
 pub(crate) fn home() -> Option<OsString> {
     std::env::var_os("HOME")
 }

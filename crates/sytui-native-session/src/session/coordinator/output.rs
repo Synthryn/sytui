@@ -39,14 +39,26 @@ pub(in crate::session) fn frame_options(
     };
     let snapshot_cursor = snapshot_cursor_for_current_route(terminal, context);
     let mode_cursor = context.modes.as_ref().map(|modes| modes.cursor);
-    let cursor = cursor_capability(
+    let admitted = cursor_capability(
         headless,
         plain_output,
         terminal_capabilities.cursor,
         terminal.has_current_physical_cursor_proof(),
         mode_cursor,
         snapshot_cursor,
-    )?;
+    );
+    // A terminal that was asked for its cursor position and did not answer may ignore cursor
+    // moves, so it gets plain cells.
+    let (plain_output, cursor) = match admitted {
+        Err(_)
+            if terminal.cursor_probe_unanswered()
+                && mode_cursor != Some(false)
+                && snapshot_cursor != Some(false) =>
+        {
+            (true, false)
+        }
+        admitted => (plain_output, admitted?),
+    };
     let snapshot_osc8 = capability_value(context.capability_snapshot.as_ref(), &["osc-8", "osc8"]);
     let osc8 = profile.is_some_and(|value| value.osc8) && snapshot_osc8.unwrap_or(false);
     let mut options = FramePipelineOptions::new(columns);

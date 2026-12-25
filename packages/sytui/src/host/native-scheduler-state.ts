@@ -37,6 +37,7 @@ export class NativeSliceSchedulerState {
   active: Promise<NativeSliceDrainReport> | null = null;
   lastError: unknown = null;
   wakeHandlerCleared = false;
+  releaseProcessHold: (() => void) | null = null;
   sessionDisposed = false;
   disposeOperation: Promise<void> | null = null;
   disposeRetainedFailures: readonly unknown[] | null = null;

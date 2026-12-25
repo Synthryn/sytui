@@ -124,7 +124,7 @@ export function editorReceipt(
           ? null
           : toPublicError(
               "SYTUI_EDITOR_HANDOFF_FAILED",
-              "sytui external editor handoff failed",
+              withCauseText("sytui external editor handoff failed", checkedCompletion.value.error),
               "repair the caller-owned editor bridge and retry",
               checkedCompletion.value.error,
             ),
@@ -228,6 +228,12 @@ export function toPublicError(
     remedy,
     ...(cause === undefined ? {} : { cause }),
   }).toJSON();
+}
+
+/** A headline that carries the cause's message, so the reader sees what actually went wrong. */
+export function withCauseText(headline: string, cause: unknown): string {
+  const reason = cause instanceof Error ? cause.message : typeof cause === "string" ? cause : "";
+  return reason === "" ? headline : `${headline}: ${reason}`;
 }
 
 export function adapterFailure<Value = never>(

@@ -7,6 +7,8 @@
 #[cfg(feature = "napi")]
 pub mod custom_surface;
 pub mod error;
+#[cfg(unix)]
+pub mod held_stderr;
 #[cfg(feature = "napi")]
 pub mod markup;
 #[cfg(feature = "napi")]
@@ -75,6 +77,16 @@ pub use style_registry::{
 pub use terminal::NativeMouseModeRestoreStatus;
 #[cfg(all(test, feature = "napi"))]
 pub(crate) use terminal::{OutputDelayHook, RestorationHook};
+/// Put back the Windows console modes and output code page; does nothing elsewhere.
+///
+/// # Errors
+///
+/// Returns an error naming what the console refused.
+#[cfg(feature = "napi")]
+pub fn restore_console() -> BindingResult<()> {
+    sytui_terminal::restore_console()
+        .map_err(|error| BindingError::internal(format!("console restore failed: {error}")))
+}
 #[cfg(feature = "napi")]
 pub use wrap_window::{
     NativeWrapRowCountRequest, NativeWrapWindowOutput, NativeWrapWindowRequest,

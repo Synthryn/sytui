@@ -1,3 +1,4 @@
+import * as React from "react";
 import {
   createContext,
   createElement,
@@ -8,7 +9,6 @@ import {
   type ReactElement,
   type ReactNode,
   type Ref,
-  useEffectEvent,
 } from "react";
 import type { CalendarDate, DateDuration } from "@internationalized/date";
 import {
@@ -321,7 +321,7 @@ export function CalendarCell(props: CalendarCellProps): ReactElement {
   });
   // The focused date moved here (a key, a page) while the calendar holds focus: follow it. Only the
   // move triggers this, not the calendar gaining focus, so a press that focuses another cell is left alone.
-  const followFocusedDate = useEffectEvent(() => {
+  const followFocusedDate = React.useEffectEvent(() => {
     if (!isDisabled && state.isFocused) handle.current?.focus();
   });
   useLayoutEffect(() => {

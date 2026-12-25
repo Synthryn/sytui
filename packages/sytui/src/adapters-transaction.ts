@@ -5,6 +5,7 @@ import {
   readAbortSignalOption,
   raceWithAbort,
   toPublicError,
+  withCauseText,
 } from "./adapters-internals.ts";
 import type { SytuiAdapterResult } from "./adapters.ts";
 import { success } from "./runtime/result.ts";
@@ -112,7 +113,7 @@ export async function runSytuiTransaction<Value>(
       rollback,
       toPublicError(
         "SYTUI_TRANSACTION_FAILED",
-        "sytui transaction action failed",
+        withCauseText("sytui transaction action failed", result.cause),
         "repair the action and retry",
         result.cause,
       ),

@@ -276,6 +276,7 @@ try {
     initialSelection.snapshot.selectedText === "";
   app = createHostedApp({
     advanced: {
+      externalOutputMode: "passthrough",
       environment: {
         capabilities: { cursor: true, mouse: true, route: "direct" },
         dimensions: { columns: COLUMNS, rows: ROWS },

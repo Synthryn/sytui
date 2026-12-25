@@ -48,6 +48,7 @@ Object.defineProperty(CapabilityLedger.prototype, "snapshot", {
 });
 const app = createHostedApp({
   advanced: {
+    externalOutputMode: "passthrough",
     nativeSession: session,
     environment: {
       ...(mode.startsWith("hold-")

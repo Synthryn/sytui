@@ -35,7 +35,11 @@ pub use posix::{PhysicalTerminal, PhysicalTerminalIo, PhysicalTerminalPlatform};
 #[cfg(not(any(unix, windows)))]
 pub use unsupported::{PhysicalTerminal, PhysicalTerminalIo, PhysicalTerminalPlatform};
 #[cfg(windows)]
-pub use windows::{PhysicalTerminal, PhysicalTerminalIo, PhysicalTerminalPlatform};
+pub(crate) use windows::process_is_alive;
+#[cfg(windows)]
+pub use windows::{
+    PhysicalTerminal, PhysicalTerminalIo, PhysicalTerminalPlatform, restore_console,
+};
 
 /// Operating-system route selected by a physical adapter.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

@@ -77,8 +77,9 @@ export class SshSessionServerError extends Error {
   readonly received: string;
   readonly remedy: string;
 
-  constructor(code: SshSessionServerErrorCode, received: string = code) {
+  constructor(code: SshSessionServerErrorCode, received?: string) {
     const summary = SERVER_ERROR_SUMMARIES[code];
+    received ??= `expected ${summary.expected}`;
     super(`${code}: ${received}`);
     this.name = "SshSessionServerError";
     this.code = code;

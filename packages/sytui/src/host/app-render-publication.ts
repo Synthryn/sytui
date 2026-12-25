@@ -4,6 +4,7 @@ import {
   retireTerminalPresentationLease,
   type TerminalPresentation,
 } from "./render-publication-private.ts";
+import { applicationFrameRemedy } from "./application-frame.ts";
 import type { InteractionError } from "../core/interaction-shared.ts";
 import type { TerminalAppErrorCode } from "./app-error.ts";
 import {
@@ -487,9 +488,19 @@ async function renderWithCancellation(
       "SYTUI_APP_RENDER_FAILURE",
       "a renderer that returns a framed or native-only result",
       describeCause(cause),
-      "repair the renderer before running the terminal app again",
+      causeRemedy(cause),
     );
   }
+}
+
+/** The remedy the cause carries, or one that is true for a component that threw. */
+function causeRemedy(cause: unknown): string {
+  const remedy: unknown = cause instanceof Error ? Reflect.get(cause, "remedy") : undefined;
+  if (typeof remedy === "string" && remedy.length > 0) return remedy;
+  return (
+    applicationFrameRemedy(cause) ??
+    "fix the component named in the cause, or wrap it in an error boundary to keep the rest of the app"
+  );
 }
 
 function renderOutputValue(

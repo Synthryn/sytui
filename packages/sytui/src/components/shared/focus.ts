@@ -1,13 +1,6 @@
+import * as React from "react";
 import { watchHandlerResult } from "../../handler-errors.ts";
-import {
-  createContext,
-  useContext,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type Ref,
-  useEffectEvent,
-} from "react";
+import { createContext, useContext, useLayoutEffect, useRef, useState, type Ref } from "react";
 import type { DirectHandle } from "../../react/index.ts";
 import type { KeyboardEvent, StateEvent } from "./events.ts";
 import { useKeyboard } from "./keyboard.ts";
@@ -79,7 +72,7 @@ export function useFocusable(props: UseFocusableProps = {}): FocusableProps {
   const { keyboardProps } = useKeyboard(props);
   const external = props.ref;
   const ref = useMergedRefs<DirectHandle>(handle, external);
-  const focusOnMount = useEffectEvent(() => {
+  const focusOnMount = React.useEffectEvent(() => {
     if (!autoFocus || isDisabled) return;
     handle.current?.focus();
     claim?.();

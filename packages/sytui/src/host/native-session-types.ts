@@ -75,6 +75,9 @@ export interface NativeBindingCandidate extends Readonly<Record<string, unknown>
   readonly MotionAuthoring?: new () => unknown;
   readonly wrapWindow?: (...args: readonly unknown[]) => unknown;
   readonly wrapRowCount?: (...args: readonly unknown[]) => unknown;
+  readonly holdStderr?: (...args: readonly unknown[]) => unknown;
+  readonly releaseStderr?: (...args: readonly unknown[]) => unknown;
+  readonly restoreConsole?: () => void;
   readonly markdownParse?: (...args: readonly unknown[]) => unknown;
   readonly highlightCode?: (...args: readonly unknown[]) => unknown;
   readonly diffText?: (...args: readonly unknown[]) => unknown;
@@ -150,6 +153,12 @@ export interface NativeSessionValue extends Readonly<Record<string, unknown>> {
   readonly wakeCount: (...args: readonly unknown[]) => unknown;
 }
 
+/** Descriptor 2 held in the native layer; `release` hands back what was written meanwhile. */
+export interface HeldStderr {
+  hold(restore: string): boolean;
+  release(): string | null;
+}
+
 export interface NativeBinding {
   readonly artifactIdentity?: NativeArtifactIdentity;
   readonly NativeSession: new () => NativeSessionHandle;
@@ -160,6 +169,9 @@ export interface NativeBinding {
   readonly NativeMotionAuthoring?: new () => NativeMotionAuthoringHandle;
   /** Rust-canonical text wrapping, absent when the artifact predates it. */
   readonly textWrap?: TextWrapProvider;
+  /** Keeps descriptor 2 away from the terminal an app owns; absent from older artifacts. */
+  readonly heldStderr?: HeldStderr;
+  readonly restoreConsole?: () => void;
   /** Rust-canonical Markdown parsing and highlighting, absent when the artifact predates them. */
   readonly markup?: MarkupProvider;
   /** Child processes on their own PTY, absent when the artifact predates them or has no PTYs. */

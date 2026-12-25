@@ -173,11 +173,15 @@ export function recordHandleStep(
       return;
     }
     steps.push(Object.freeze({ stage: "handle", outcome: "uncertain" }));
+    const { value } = result;
     issues.push(
       teardownIssue(
         "handle",
         "uncertain",
-        new NodeTerminalHostError("SYTUI_HOST_TEARDOWN_UNCERTAIN"),
+        new NodeTerminalHostError(
+          "SYTUI_HOST_TEARDOWN_UNCERTAIN",
+          value.outcome === "uncertain" ? { cause: new Error(value.reason) } : undefined,
+        ),
       ),
     );
     return;

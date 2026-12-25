@@ -5,6 +5,13 @@ const BACKPRESSURE_WAIT_LIMIT_MS = 10_000;
 const BACKPRESSURE_FIRST_DELAY_MS = 1;
 const BACKPRESSURE_MAX_DELAY_MS = 25;
 
+let lastProgress = 0;
+
+/** The worker finished something, so a full queue is busy rather than stalled. */
+export function noteNativeProgress(): void {
+  lastProgress = performance.now();
+}
+
 // A full queue drains. The permanent resident-limit refusal is not backpressure: no wait admits it.
 export function isNativeBackpressure(error: unknown): boolean {
   return isNativeQueueFull(error);
@@ -27,10 +34,12 @@ export function nativeBackpressureWait(): {
   readonly expired: () => boolean;
   readonly wait: () => Promise<void>;
 } {
-  const deadline = performance.now() + BACKPRESSURE_WAIT_LIMIT_MS;
+  // The limit bounds a stall, not the wait: completed work starts it again.
+  const started = performance.now();
   let delay = BACKPRESSURE_FIRST_DELAY_MS;
   return {
-    expired: () => performance.now() >= deadline,
+    expired: () =>
+      performance.now() - Math.max(started, lastProgress) >= BACKPRESSURE_WAIT_LIMIT_MS,
     wait: () => {
       const current = delay;
       delay = Math.min(delay * 2, BACKPRESSURE_MAX_DELAY_MS);

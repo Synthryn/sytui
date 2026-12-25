@@ -39,6 +39,57 @@ export function startEngineTimer(
   return { cancel: () => engineClearTimeout(handle) };
 }
 
+// A native session's wake handle does not keep the process alive, so that "beforeExit" can tell
+// that no work is left. These holds do it instead, until something waits for that.
+const processHolds = new Set<ReturnType<typeof setTimeout>>();
+let draining = 0;
+let wakes = 0;
+
+/** Keep the process alive for a native session; returns the release. */
+export function holdProcess(): () => void {
+  const handle = engineSetTimeout(() => undefined, 2 ** 31 - 1);
+  if (draining > 0) handle.unref();
+  processHolds.add(handle);
+  return () => {
+    engineClearTimeout(handle);
+    processHolds.delete(handle);
+  };
+}
+
+/** A native session woke: it may still change the screen. */
+export function noteNativeWake(): void {
+  wakes += 1;
+}
+
+const WAKE_SETTLE_MS = 100;
+
+/** Run `idle` once no work is left in the process but native sessions that stay quiet. */
+export function whenProcessIdle(idle: () => void): Timer {
+  draining += 1;
+  for (const handle of processHolds) handle.unref();
+  let seen = -1;
+  let done = false;
+  const cancel = () => {
+    if (done) return;
+    done = true;
+    process.off("beforeExit", onBeforeExit);
+    draining -= 1;
+    if (draining === 0) for (const handle of processHolds) handle.ref();
+  };
+  const onBeforeExit = () => {
+    if (seen === wakes) {
+      cancel();
+      idle();
+      return;
+    }
+    seen = wakes;
+    // A frame in the native worker announces itself with a wake: wait for it.
+    engineSetTimeout(() => undefined, WAKE_SETTLE_MS);
+  };
+  process.on("beforeExit", onBeforeExit);
+  return { cancel };
+}
+
 export function startInterval(
   callback: () => void,
   intervalMs: number,
