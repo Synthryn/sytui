@@ -424,6 +424,22 @@ fn complete_repaint_clears_an_empty_screen() {
 }
 
 #[test]
+fn a_blank_frame_after_a_baseline_reset_clears_what_the_terminal_kept() {
+    let mut engine = Engine::new();
+    lay_out(&mut engine, 8, 1);
+    engine.commit_frame(8).expect("initial empty frame");
+    engine.reset_frame_baseline();
+
+    lay_out(&mut engine, 6, 1);
+    let resized = engine.commit_frame(6).expect("frame after the reset");
+    assert!(resized.ansi().as_str().contains("\x1b[2J\x1b[H"));
+
+    lay_out(&mut engine, 6, 1);
+    let unchanged = engine.commit_frame(6).expect("unchanged frame");
+    assert_eq!(unchanged.ansi().bytes(), []);
+}
+
+#[test]
 fn full_frame_option_still_clears_an_unchanged_cached_screen() {
     let mut engine = Engine::new();
     engine.apply_batch(&first_frame("ready")).expect("batch");

@@ -331,8 +331,8 @@ pub fn finish_frame(
     );
     diagnostics.enter(crate::FramePhase::Output);
     let _ansi_span = crate::Span::start(crate::Stage::Ansi);
+    // A blank frame clears too: after a resize the terminal still shows the rows it kept.
     let ansi = if previous.is_none()
-        && !diff.is_noop()
         && !options.ansi.full_frame
         && !options.ansi.plain_output
         && options.ansi.capabilities.cursor
