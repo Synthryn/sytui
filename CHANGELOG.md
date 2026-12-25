@@ -10,6 +10,8 @@ All notable changes to SyTUI are documented here. The format follows
 
 - `ErrorBoundary` component, and the `run` options `onError`, `strictHandlers` and
   `advanced.interrupts.failures`.
+- Reopening an unchanged overlay on a Kitty-graphics terminal places the images it already
+  holds instead of uploading them again.
 
 ### Changed
 
