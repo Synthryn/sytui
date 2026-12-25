@@ -391,24 +391,28 @@ function componentSchemeOn(
   );
 }
 
+/** The compiler options with the theme source made safe to compile. */
+function themedOptions(tailwind: DirectAppAssemblyOptions["tailwind"]): Readonly<{
+  options: DirectAppAssemblyOptions["tailwind"];
+  sheet: WebStylesheet | null;
+  source: string;
+}> {
+  const theme = tailwind?.theme;
+  if (theme === undefined) return { options: tailwind, sheet: null, source: "" };
+  const sheet = readWebStylesheet(theme);
+  // A web stylesheet drops its own broken mappings; a plain `@theme` source is checked here.
+  const css = sheet?.css ?? dropBrokenTokens(theme);
+  const options = css === theme ? tailwind : { ...tailwind, theme: css };
+  return { options, sheet, source: sheet === null ? css : theme };
+}
+
 export function createDirectAppAssembly(options: DirectAppAssemblyOptions): DirectAppAssembly {
   const sessionGeneration = options.sessionGeneration ?? 1n;
   const transactionAllocator = new NativeMutationTransactionAllocator();
   const nodeAllocator = createNodeAllocator();
   const { tailwind } = options;
-  const sheet = tailwind?.theme === undefined ? null : readWebStylesheet(tailwind.theme);
-  // A web stylesheet drops its own broken mappings; a plain `@theme` source is checked here.
-  const themeSource =
-    sheet === null && tailwind?.theme !== undefined
-      ? dropBrokenTokens(tailwind.theme)
-      : tailwind?.theme;
-  const compilers = createCompilerSlot(
-    sheet === null
-      ? themeSource === tailwind?.theme
-        ? tailwind
-        : { ...tailwind, theme: themeSource }
-      : { ...tailwind, theme: sheet.css },
-  );
+  const themed = themedOptions(tailwind);
+  const compilers = createCompilerSlot(themed.options);
 
   const onHandlerError =
     options.strictHandlers === true ? undefined : handlerErrorReporter(options.onError);
@@ -447,7 +451,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     },
   });
   env.attach(root);
-  const componentScheme = componentSchemeOn(root, options, sheet, themeSource ?? "");
+  const componentScheme = componentSchemeOn(root, options, themed.sheet, themed.source);
   const themeHost = createThemeScopeHost(componentScheme);
   const requestFrame = (): void => queueMicrotask(signals.notify);
   hostLink.onFocusRequest(requestFrame);

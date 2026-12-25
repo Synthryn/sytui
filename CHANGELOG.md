@@ -36,6 +36,12 @@ All notable changes to SyTUI are documented here. The format follows
 - A second `run()` on a terminal that already has an app throws.
 - On the alternate screen, stdout writes are now held and printed after the app leaves it. An app
   that writes its own escape codes needs `advanced.externalOutputMode: "passthrough"`.
+- `NO_COLOR` now removes colour only: borders stay Unicode unless ASCII is asked for, and an
+  explicit colour setting outranks it.
+- `contrast-more:` and `contrast-less:` follow a contrast preference and no longer match under
+  `NO_COLOR`; `forced-colors:` still does.
+- `SYTUI_REDUCED_MOTION`, `SYTUI_CONTRAST`, `SYTUI_COLOR_SCHEME` and the macOS or GNOME
+  accessibility settings are honoured.
 
 ### Fixed
 

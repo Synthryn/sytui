@@ -53,6 +53,12 @@ export function validateEnvironment(environment: StyleEnvironment): void {
   if (environment.reducedMotion !== undefined && typeof environment.reducedMotion !== "boolean") {
     invalid("a boolean reduced-motion environment value", "invalid");
   }
+  if (![undefined, "more", "less", "no-preference"].includes(environment.contrast)) {
+    invalid(
+      "a more, less or no-preference contrast environment value",
+      String(environment.contrast),
+    );
+  }
   if (environment.noColor !== undefined && typeof environment.noColor !== "boolean") {
     invalid("a boolean NO_COLOR environment value", "invalid");
   }

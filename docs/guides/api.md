@@ -661,9 +661,15 @@ export default defineConfig({
 
 Precedence per setting: the `run()` argument, then `SYTUI_LOG`
 (`<level>[,file=<path>]`), `SYTUI_PROFILE` (`1`, `0` or a budget in ms),
-`SYTUI_RENDERER` and `SYTUI_TEXT`, then the file, then defaults. `NO_COLOR`, `TERM` and
-`COLORTERM` are always respected: a configured `colorDepth` never overrides
-`NO_COLOR`. Invalid values fail with the key path, for example
+`SYTUI_RENDERER`, `SYTUI_TEXT` and `SYTUI_COLOR_SCHEME`, then the file, then defaults.
+`TERM` and `COLORTERM` are always respected. `NO_COLOR` removes colour and nothing else: borders
+stay Unicode (ASCII comes from `styleEnvironment.ascii` or a `dumb` terminal), and a configured
+`colorDepth` with colour, or `styleEnvironment.noColor: false`, outranks it.
+
+Reduced motion and contrast come from `styleEnvironment.reducedMotion` and
+`styleEnvironment.contrast` (`more`, `less` or `no-preference`), then `SYTUI_REDUCED_MOTION`
+(`1`, `0`) and `SYTUI_CONTRAST`, then the desktop setting on macOS and GNOME. The desktop is asked
+after the first frame, only for a local terminal. Invalid values fail with the key path, for example
 `config.profile.budgetMs: expected a positive number`; unknown keys are errors.
 TypeScript config files need a TypeScript-capable runtime (Node 22.18+/24 type
 stripping with erasable syntax, tsx or bun); otherwise the error names the file

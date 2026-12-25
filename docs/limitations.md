@@ -177,7 +177,8 @@ The terminal is the user agent, and the engine evaluates these against it.
   holds when it does not. `pointer-coarse:` and `any-pointer-coarse:` never apply: a terminal has no
   touch pointer.
 - `motion-reduce:` follows the host's reduced-motion setting (`motion-safe:` otherwise).
-  `contrast-more:` and `forced-colors:` hold under `NO_COLOR`; `contrast-less:` never applies.
+  `contrast-more:` and `contrast-less:` follow the contrast preference; `forced-colors:` holds
+  under `NO_COLOR` and on a terminal without colour.
 - `supports-[prop:value]` holds when the property and value are in the supported-property
   catalogue, so `supports-[display:grid]` holds and `supports-[display:nope]` does not.
 - `ltr:` and `rtl:` follow the nearest `dir` attribute on the element or an ancestor, `ltr` when

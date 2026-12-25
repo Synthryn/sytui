@@ -253,6 +253,7 @@ impl NativeSession {
         dark: Option<bool>,
         hover_capable: Option<bool>,
         delta: Option<NativeCommitContextDelta>,
+        contrast: Option<String>,
     ) -> napi::Result<CommitAck> {
         self.inner
             .commit_with_context_handle(
@@ -274,6 +275,7 @@ impl NativeSession {
                     style_states,
                     selection,
                     reduced_motion,
+                    contrast,
                     modes,
                     full_frame,
                     recovery_of_transaction,

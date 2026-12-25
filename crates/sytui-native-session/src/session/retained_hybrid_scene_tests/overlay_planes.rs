@@ -176,6 +176,7 @@ fn plane_context(tx: u64, with_overlays: bool) -> NativeCommitContext {
         unicode_profile: None,
         capability_snapshot: None,
         reduced_motion: None,
+        contrast: None,
         modes: None,
         full_frame: Some(false),
         recovery_of_transaction: None,

@@ -1,0 +1,77 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { environmentPreferences, querySystemPreferences } from "../../src/env/preferences.ts";
+import {
+  resolveStyleEnvironment,
+  type TerminalAppHostEnvironment,
+} from "../../src/host/facade-style-environment.ts";
+
+const terminal: TerminalAppHostEnvironment = {
+  inputIsTTY: true,
+  outputIsTTY: true,
+  platform: "linux",
+  rawModeAvailable: true,
+  route: "direct",
+  term: "xterm-256color",
+  colorTerm: "truecolor",
+};
+
+describe("NO_COLOR", () => {
+  it("removes colour and keeps Unicode", () => {
+    const style = resolveStyleEnvironment({ environment: { ...terminal, noColor: true } });
+    expect(style).toMatchObject({ noColor: true, colorDepth: "monochrome", ascii: false });
+    expect(style.contrast).toBeUndefined();
+  });
+
+  it("gives way to an explicit colour setting", () => {
+    const environment = { ...terminal, noColor: true };
+    const style = resolveStyleEnvironment({
+      environment,
+      styleEnvironment: { colorDepth: "ansi256" },
+    });
+    expect(style).toMatchObject({ noColor: false, colorDepth: "ansi256" });
+  });
+});
+
+describe("preference switches", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("reach the style environment below the app's own options", () => {
+    vi.stubEnv("SYTUI_REDUCED_MOTION", "1");
+    vi.stubEnv("SYTUI_CONTRAST", "more");
+    vi.stubEnv("SYTUI_COLOR_SCHEME", "light");
+    expect(resolveStyleEnvironment({ environment: terminal })).toMatchObject({
+      reducedMotion: true,
+      contrast: "more",
+      colorScheme: "light",
+      noColor: false,
+    });
+    expect(
+      resolveStyleEnvironment({
+        environment: terminal,
+        styleEnvironment: { reducedMotion: false },
+      }).reducedMotion,
+    ).toBe(false);
+  });
+
+  it("name the variable when a value is wrong", () => {
+    expect(() => environmentPreferences({ SYTUI_CONTRAST: "high" })).toThrow("SYTUI_CONTRAST");
+  });
+});
+
+describe("desktop preferences", () => {
+  it("reads macOS and GNOME answers", async () => {
+    expect(await querySystemPreferences("darwin", () => Promise.resolve("1"))).toEqual({
+      reducedMotion: true,
+      contrast: "more",
+    });
+    expect(await querySystemPreferences("linux", () => Promise.resolve("false"))).toEqual({
+      reducedMotion: true,
+    });
+  });
+
+  it("says nothing where the system has no answer", async () => {
+    for (const platform of ["darwin", "linux", "win32"] as const)
+      expect(await querySystemPreferences(platform, () => Promise.resolve(""))).toEqual({});
+  });
+});

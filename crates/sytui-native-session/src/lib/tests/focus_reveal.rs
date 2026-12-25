@@ -117,6 +117,7 @@ fn context(focused: Option<u64>, reveal_focus: Option<bool>) -> crate::NativeCom
         style_states,
         selection: None,
         reduced_motion: None,
+        contrast: None,
         modes: None,
         full_frame: None,
         recovery_of_transaction: None,

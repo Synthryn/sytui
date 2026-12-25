@@ -234,7 +234,7 @@ export default defineConfig({
   profile: { enabled: false, budgetMs: 16, overlayKey: "f12" },
   strictUtilities: false, // true fails on unsupported utility classes
   renderer: "auto", // "kitty" | "cell" to force a backend
-  // colorDepth: "truecolor", // never overrides NO_COLOR
+  // colorDepth: "truecolor", // outranks NO_COLOR
   // colorScheme: "auto", // "dark" | "light" to stop following the terminal
   // mouse: "auto", // "capture" | "passthrough"
 });

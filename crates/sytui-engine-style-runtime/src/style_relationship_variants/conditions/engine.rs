@@ -1,5 +1,6 @@
 //! Condition engine: committed node evidence, topology and incremental invalidation.
 
+use crate::ContrastPreference;
 use std::collections::{BTreeMap, BTreeSet};
 
 use sytui_protocol::NodeId;
@@ -68,7 +69,8 @@ pub(super) struct Environment {
     pub(super) dark: Option<bool>,
     pub(super) hover_capable: Option<bool>,
     pub(super) portrait: Option<bool>,
-    pub(super) high_contrast: Option<bool>,
+    pub(super) forced_colors: Option<bool>,
+    pub(super) contrast: Option<ContrastPreference>,
     supports: BTreeMap<String, bool>,
 }
 
@@ -430,10 +432,16 @@ impl StyleConditionEngine {
         self.finish(changed.then_some(Dep::Orientation))
     }
 
-    /// Commit the host's high-contrast / forced-colors state.
-    pub fn set_high_contrast(&mut self, value: Option<bool>) -> ConditionInvalidation {
-        let changed = std::mem::replace(&mut self.environment.high_contrast, value) != value;
-        self.finish(changed.then_some(Dep::HighContrast))
+    /// Commit the host's forced-colors state.
+    pub fn set_forced_colors(&mut self, value: Option<bool>) -> ConditionInvalidation {
+        let changed = std::mem::replace(&mut self.environment.forced_colors, value) != value;
+        self.finish(changed.then_some(Dep::ForcedColors))
+    }
+
+    /// Commit the host's contrast preference.
+    pub fn set_contrast(&mut self, value: Option<ContrastPreference>) -> ConditionInvalidation {
+        let changed = std::mem::replace(&mut self.environment.contrast, value) != value;
+        self.finish(changed.then_some(Dep::Contrast))
     }
 
     /// Commit native lowering's verdict for one `@supports` query (`None`

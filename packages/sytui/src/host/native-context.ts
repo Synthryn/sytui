@@ -86,6 +86,8 @@ export interface NativeCommitContext {
   readonly styleStates?: readonly NativeStyleStateEvidence[];
   readonly selection?: NativeTextSelection;
   readonly reducedMotion?: boolean;
+  /** Feeds `prefers-contrast`; absent is no preference. */
+  readonly contrast?: "more" | "less";
   /** Feeds `dark:`; unknown evidence leaves the variant inactive. */
   readonly dark?: boolean;
   /** Feeds `hover:` (`@media (hover: hover)`); unknown evidence leaves it inactive. */

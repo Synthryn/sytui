@@ -133,6 +133,8 @@ export interface StyleEnvironment {
   readonly colorDepth?: SytuiColorDepth;
   readonly mouse?: boolean;
   readonly reducedMotion?: boolean;
+  /** Feeds `contrast-more:` and `contrast-less:`; absent is no preference. */
+  readonly contrast?: "more" | "less" | "no-preference";
   readonly noColor?: boolean;
   readonly ascii?: boolean;
 }

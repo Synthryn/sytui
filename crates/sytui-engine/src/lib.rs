@@ -111,10 +111,11 @@ pub use sytui_engine_style::{
 };
 pub use sytui_engine_style_runtime::{
     ConditionAttributeNamespace, ConditionDiagnosticCode, ConditionError, ConditionNodeEvidence,
-    ConditionState, ConditionTarget, MAX_CONDITION_TREE_DEPTH, MAX_STYLE_RELATIONSHIP_NODES,
-    ProgramEnvironment, RelationshipNode, StyleCache, StyleCacheContext, StyleCacheNodeIdentity,
-    StyleConditionEngine, StyleParameterBatch, StyleParameterErrorKind, StyleParameterUpdate,
-    StyleProgram, StyleProgramError, StyleRelationshipMutation, compile_style_program_source,
+    ConditionState, ConditionTarget, ContrastPreference, MAX_CONDITION_TREE_DEPTH,
+    MAX_STYLE_RELATIONSHIP_NODES, ProgramEnvironment, RelationshipNode, StyleCache,
+    StyleCacheContext, StyleCacheNodeIdentity, StyleConditionEngine, StyleParameterBatch,
+    StyleParameterErrorKind, StyleParameterUpdate, StyleProgram, StyleProgramError,
+    StyleRelationshipMutation, compile_style_program_source,
     compile_style_program_source_with_extensions, condition_evidence,
 };
 pub use sytui_engine_text::{

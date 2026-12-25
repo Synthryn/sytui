@@ -48,6 +48,7 @@ pub(crate) fn parse_context(value: &Value) -> Result<NativeCommitContext, Reques
         style_states: None,
         selection: None,
         reduced_motion: None,
+        contrast: None,
         modes: None,
         full_frame: optional_bool_alias(object, "fullFrame", "full_frame")?,
         recovery_of_transaction: optional_string_alias(

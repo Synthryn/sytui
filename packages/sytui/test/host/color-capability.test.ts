@@ -173,21 +173,21 @@ const environment = (dimensions: { columns: number; rows: number }): NodeTermina
 });
 
 describe("effective color capability", () => {
-  it("keeps NO_COLOR absolute over native color evidence and overrides", () => {
-    expect(() =>
-      createColorApp(
-        {
-          inputIsTTY: true,
-          noColor: true,
-          outputIsTTY: true,
-          platform: "linux",
-          rawModeAvailable: true,
-          term: "xterm-256color",
-          nativeObservation: physicalObservation,
-        },
-        { colorDepth: "truecolor", noColor: false },
-      ),
-    ).toThrow("noColor=false cannot override a no-color terminal");
+  it("lets an explicit colour setting outrank NO_COLOR", () => {
+    const runtime = createColorApp(
+      {
+        inputIsTTY: true,
+        noColor: true,
+        outputIsTTY: true,
+        platform: "linux",
+        rawModeAvailable: true,
+        term: "xterm-256color",
+        remote: false,
+      },
+      { colorDepth: "truecolor", noColor: false },
+    );
+    expect(runtime.app.styleEnvironment).toMatchObject({ colorDepth: "truecolor", noColor: false });
+    runtime.app.dispose();
   });
 
   it("does not use a mismatched route capability witness", () => {

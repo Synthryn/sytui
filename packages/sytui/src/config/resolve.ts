@@ -1,3 +1,4 @@
+import { environmentPreferences } from "../env/preferences.ts";
 import { DEFAULT_LOCALE } from "../components/shared/i18n.ts";
 import type { SytuiConfig, SytuiProfileConfig, SytuiResolvedConfig } from "./types.ts";
 import { configError, LOG_LEVELS, validateConfig } from "./validate.ts";
@@ -36,7 +37,7 @@ export function localeFromSystem(env: Environment): string | undefined {
 }
 
 /**
- * The one-off `SYTUI_LOG`, `SYTUI_PROFILE`, `SYTUI_RENDERER`, `SYTUI_TEXT` and `SYTUI_LOCALE`
+ * The one-off `SYTUI_LOG`, `SYTUI_PROFILE`, `SYTUI_RENDERER`, `SYTUI_TEXT`, `SYTUI_COLOR_SCHEME` and `SYTUI_LOCALE`
  * overrides as a config layer. `NO_COLOR` selects the cell renderer unless `SYTUI_RENDERER` says otherwise: the
  * Kitty route would still rasterize the authored colours that `NO_COLOR` strips from the cells,
  * leaving a half-coloured frame (no fills, unreadable labels).
@@ -84,6 +85,8 @@ export function configFromEnvironment(env: Environment): SytuiConfig {
       throw configError("SYTUI_TEXT", 'expected one of "pixel", "terminal"');
     layer.text = text;
   }
+  const { colorScheme } = environmentPreferences(env);
+  if (colorScheme !== undefined) layer.colorScheme = colorScheme;
   if (env.SYTUI_RENDERER !== undefined && env.SYTUI_RENDERER !== "")
     layer.renderer = env.SYTUI_RENDERER;
   else if (env.NO_COLOR !== undefined && env.NO_COLOR !== "") layer.renderer = "cell";

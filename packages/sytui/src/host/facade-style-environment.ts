@@ -14,6 +14,8 @@ import { isLoadedNativeSession } from "./native-session-runtime-private.ts";
 import { configuredViewportMatchesTerminal } from "./terminal-dimensions-trust.ts";
 import { TerminalAppError } from "./app-error.ts";
 import { unreachable } from "../runtime/unreachable.ts";
+import { processEnvironment } from "../env/env.ts";
+import { environmentPreferences, systemPreferences, type Preferences } from "../env/preferences.ts";
 
 export type NativeSshColorWitness = Readonly<{
   readonly session: Pick<
@@ -59,6 +61,11 @@ export function resolveStyleEnvironment(
 ): Readonly<StyleEnvironment> {
   const hostEnvironment = options.environment ?? {};
   const outputIsTTY = hostEnvironment.outputIsTTY ?? false;
+  // An explicit app or user setting outranks NO_COLOR; the terminal's own limits still apply.
+  const explicit = options.styleEnvironment;
+  const colorRequested =
+    explicit?.noColor === false ||
+    (explicit?.colorDepth !== undefined && explicit.colorDepth !== "monochrome");
   const selection = selectPlatformProfile({
     ...hostEnvironment,
     ...(options.mouseCapture === undefined ? {} : { mouseCapture: options.mouseCapture }),
@@ -66,18 +73,23 @@ export function resolveStyleEnvironment(
   const {
     nativeObservation,
     physicalColorDepth,
+    conservativeAscii,
     conservativeNoColor,
     noColorAbsolute,
     reportedScheme,
-  } = resolveColorEnvironment(hostEnvironment, outputIsTTY, selection, witness);
+  } = resolveColorEnvironment(hostEnvironment, outputIsTTY, selection, colorRequested, witness);
+  const preferred: Preferences = {
+    ...(reportedScheme === null ? {} : { colorScheme: reportedScheme }),
+    ...systemPreferences(),
+    ...environmentPreferences(processEnvironment()),
+  };
   const defaults: StyleEnvironment = Object.freeze({
-    ascii: conservativeNoColor,
+    ascii: conservativeAscii,
     colorDepth: conservativeNoColor ? "monochrome" : physicalColorDepth,
     mouse: selection.modes.mouse,
     noColor: conservativeNoColor,
-    ...(reportedScheme === null ? {} : { colorScheme: reportedScheme }),
+    ...preferred,
   });
-  const explicit = options.styleEnvironment;
   if (explicit !== undefined)
     validateStyleOverride(
       explicit,
@@ -105,10 +117,12 @@ function resolveColorEnvironment(
   hostEnvironment: TerminalAppHostEnvironment,
   outputIsTTY: boolean,
   selection: PlatformProfileSelection,
+  colorRequested: boolean,
   witness?: NativeSshColorWitness,
 ): Readonly<{
   readonly nativeObservation: NativeTerminalObservation | undefined;
   readonly physicalColorDepth: NonNullable<StyleEnvironment["colorDepth"]>;
+  readonly conservativeAscii: boolean;
   readonly conservativeNoColor: boolean;
   readonly noColorAbsolute: boolean;
   readonly reportedScheme: "dark" | "light" | null;
@@ -123,14 +137,12 @@ function resolveColorEnvironment(
   const nativePhysicalOutput = nativePhysical && nativeObservation?.outputIsTerminal === true;
   const nativeHeadless =
     nativeObservation?.headless === true || (nativeObservation !== undefined && !nativePhysical);
-  const noColorAbsolute = hostEnvironment.noColor === true;
+  const noColorAbsolute = hostEnvironment.noColor === true && !colorRequested;
   const routeMatchedCapabilities =
     capabilityRouteMatches(hostEnvironment.capabilities?.route, selection.route) &&
     selection.route !== "ssh";
   const observedColorDepth = nativePhysical
-    ? nativeObservation?.outputIsTerminal === true
-      ? (nativeObservation.colorDepth ?? "monochrome")
-      : "monochrome"
+    ? trustedColorDepth(nativeObservation)
     : nativeHeadless
       ? undefined
       : routeMatchedCapabilities
@@ -140,20 +152,33 @@ function resolveColorEnvironment(
     nativeHeadless || (selection.kind === "plain" && !nativePhysicalOutput)
       ? "monochrome"
       : termColorDepth(hostEnvironment.colorTerm, hostEnvironment.term);
-  const physicalColorDepth = observedColorDepth ?? routeColorDepth;
-  const conservativeNoColor =
-    noColorAbsolute ||
+  // The native observation reports no colour under NO_COLOR, which says nothing about the glyphs
+  // the terminal draws or the colours an explicit setting may use.
+  const physicalColorDepth =
+    hostEnvironment.noColor === true && observedColorDepth === "monochrome"
+      ? routeColorDepth
+      : (observedColorDepth ?? routeColorDepth);
+  const conservativeAscii =
     (!outputIsTTY && !nativePhysicalOutput) ||
     (hostEnvironment.term === "dumb" && !nativePhysicalOutput) ||
     (selection.kind === "plain" && !nativePhysicalOutput) ||
     physicalColorDepth === "monochrome";
+  const conservativeNoColor = noColorAbsolute || conservativeAscii;
   return Object.freeze({
     nativeObservation,
     physicalColorDepth,
+    conservativeAscii,
     conservativeNoColor,
     noColorAbsolute,
     reportedScheme: nativePhysicalOutput ? (nativeObservation?.colorScheme ?? null) : null,
   });
+}
+
+function trustedColorDepth(
+  observation: NativeTerminalObservation | undefined,
+): NonNullable<StyleEnvironment["colorDepth"]> {
+  if (observation?.outputIsTerminal !== true) return "monochrome";
+  return observation.colorDepth ?? "monochrome";
 }
 
 function nativeObservationIsTrusted(

@@ -35,7 +35,8 @@ export type SytuiTextFont = "pixel" | "terminal";
  * Project configuration: `sytui.config.ts|mts|js|mjs` default-exports this,
  * and `run(app, config)` accepts the same keys. Precedence per setting is the
  * `run()` argument, then the `SYTUI_*` environment, then the file, then defaults.
- * Terminal standards (`NO_COLOR`, `TERM`, `COLORTERM`) are always respected.
+ * Terminal standards (`NO_COLOR`, `TERM`, `COLORTERM`) are respected; an explicit colour depth
+ * outranks `NO_COLOR`.
  */
 export interface SytuiConfig {
   readonly theme?: SytuiTheme;
@@ -54,7 +55,7 @@ export interface SytuiConfig {
    * fewer bytes over a slow link. `SYTUI_TEXT` overrides it for one run.
    */
   readonly text?: SytuiTextFont;
-  /** Cap the colour depth the terminal reports; ignored when `NO_COLOR` is set. */
+  /** Cap the colour depth the terminal reports; a depth with colour outranks `NO_COLOR`. */
   readonly colorDepth?: SytuiColorDepth;
   /**
    * Which scheme `dark:` utilities and the default theme use. `auto` (default) follows the

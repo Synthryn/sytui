@@ -5,8 +5,8 @@
 
 use sytui_engine::{
     ConditionAttributeNamespace as Ns, ConditionDiagnosticCode, ConditionError,
-    ConditionNodeEvidence, ConditionState, ConditionTarget, MAX_CONDITION_TREE_DEPTH,
-    RelationshipNode, StyleConditionEngine, StyleLocalVariantContext,
+    ConditionNodeEvidence, ConditionState, ConditionTarget, ContrastPreference,
+    MAX_CONDITION_TREE_DEPTH, RelationshipNode, StyleConditionEngine, StyleLocalVariantContext,
     StyleRelationshipMutation as M, condition_evidence, style_css::contract::Condition,
 };
 use sytui_protocol::{NodeGeneration, NodeId};
@@ -375,14 +375,19 @@ fn terminal_media_features_follow_their_host_evidence() {
     let unknown = engine.evaluate(target(node(1)), &media("pointer-none", 1)).expect("unknown");
     assert!(!unknown.active && unknown.unknown);
 
-    engine.set_high_contrast(Some(true));
-    for feature in ["forced-colors", "prefers-contrast-more"] {
-        assert!(active(&mut engine, 1, &media(feature, 1)), "{feature}");
-    }
+    engine.set_forced_colors(Some(true));
+    engine.set_contrast(Some(ContrastPreference::NoPreference));
+    assert!(active(&mut engine, 1, &media("forced-colors", 1)));
+    assert!(!active(&mut engine, 1, &media("prefers-contrast-more", 1)));
     assert!(!active(&mut engine, 1, &media("prefers-contrast-less", 1)));
-    engine.set_high_contrast(Some(false));
+    engine.set_forced_colors(Some(false));
+    engine.set_contrast(Some(ContrastPreference::More));
     assert!(!active(&mut engine, 1, &media("forced-colors", 1)));
     assert!(active(&mut engine, 1, &media("forced-colors", 0)));
+    assert!(active(&mut engine, 1, &media("prefers-contrast-more", 1)));
+    engine.set_contrast(Some(ContrastPreference::Less));
+    assert!(!active(&mut engine, 1, &media("prefers-contrast-more", 1)));
+    assert!(active(&mut engine, 1, &media("prefers-contrast-less", 1)));
 
     engine.set_portrait(Some(true));
     assert!(active(&mut engine, 1, &media("orientation-portrait", 1)));

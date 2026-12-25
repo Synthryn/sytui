@@ -59,6 +59,7 @@ const CONTEXT_OPTIONAL_KEYS = [
   "scroll",
   "dark",
   "hoverCapable",
+  "contrast",
 ] as const;
 const SUBMISSION_REQUIRED_KEYS = ["bytes"] as const;
 const SUBMISSION_OPTIONAL_KEYS = ["context"] as const;
@@ -606,6 +607,10 @@ function isValidContextRequiredFields(value: object): boolean {
   );
 }
 
+function isOptionalContrast(value: unknown): boolean {
+  return value === undefined || value === "more" || value === "less";
+}
+
 function isValidContextOptionalFields(value: object): boolean {
   const frame = optionalDataProperty(value, "frame");
   const targetBindings = optionalDataProperty(value, "targetBindings");
@@ -620,6 +625,7 @@ function isValidContextOptionalFields(value: object): boolean {
   const fullFrame = optionalDataProperty(value, "fullFrame");
   const recoveryOfTransaction = optionalDataProperty(value, "recoveryOfTransaction");
   return (
+    isOptionalContrast(optionalDataProperty(value, "contrast")) &&
     (frame === undefined || isNonEmptyString(frame)) &&
     (targetBindings === undefined || isBoundedArray(targetBindings)) &&
     (overlays === undefined || isBoundedArray(overlays)) &&

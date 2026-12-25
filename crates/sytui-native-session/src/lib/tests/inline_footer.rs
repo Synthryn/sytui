@@ -61,6 +61,7 @@ fn context() -> crate::NativeCommitContext {
         style_states: None,
         selection: None,
         reduced_motion: None,
+        contrast: None,
         modes: None,
         full_frame: None,
         recovery_of_transaction: None,
