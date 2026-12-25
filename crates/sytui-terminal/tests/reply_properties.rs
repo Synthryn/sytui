@@ -32,7 +32,7 @@ proptest! {
     ) {
         let bytes = [prefix.as_bytes(), &bytes].concat();
         for encoding in ENCODINGS {
-            let _ = parse_mouse_with_encoding(&bytes, encoding);
+            let _parsed = parse_mouse_with_encoding(&bytes, encoding);
         }
     }
 
@@ -50,16 +50,16 @@ proptest! {
         let mut events = parser.feed(&stream, 0).events;
         events.extend(parser.eof(10_000));
         for record in &events {
-            let _ = parse_kitty_reply(record);
-            let _ = parse_device_attributes(record);
-            let _ = is_device_attributes(record);
+            let _parsed = parse_kitty_reply(record);
+            let _parsed = parse_device_attributes(record);
+            let _parsed = is_device_attributes(record);
         }
-        let _ = parse_cursor_position_report(&payload);
-        let _ = parse_synchronized_output_reply(&payload);
-        let _ = GeometryProbe::parse_report(GeometryProbeKind::CellDimensions, &payload);
-        let _ = GeometryProbe::parse_report(GeometryProbeKind::WindowPixels, &payload);
+        let _parsed = parse_cursor_position_report(&payload);
+        let _parsed = parse_synchronized_output_reply(&payload);
+        let _parsed = GeometryProbe::parse_report(GeometryProbeKind::CellDimensions, &payload);
+        let _parsed = GeometryProbe::parse_report(GeometryProbeKind::WindowPixels, &payload);
         if let Ok(id) = KittyQueryId::new(31) {
-            let _ = parse_kitty_reply_payload(id, &payload);
+            let _parsed = parse_kitty_reply_payload(id, &payload);
         }
     }
 }

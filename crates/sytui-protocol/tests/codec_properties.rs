@@ -8,19 +8,19 @@ use sytui_protocol::{
 };
 
 fn check(bytes: &[u8]) -> Result<(), TestCaseError> {
-    if let Ok(batch) = MutationBatch::decode(bytes) {
-        if let Ok(encoded) = batch.encode() {
-            prop_assert_eq!(MutationBatch::decode(&encoded), Ok(batch));
-        }
+    if let Ok(batch) = MutationBatch::decode(bytes)
+        && let Ok(encoded) = batch.encode()
+    {
+        prop_assert_eq!(MutationBatch::decode(&encoded), Ok(batch));
     }
-    if let Ok(batch) = EventBatch::decode(bytes) {
-        if let Ok(encoded) = batch.encode() {
-            prop_assert_eq!(encoded.len(), batch.encoded_size());
-            prop_assert_eq!(EventBatch::decode(&encoded), Ok(batch));
-        }
+    if let Ok(batch) = EventBatch::decode(bytes)
+        && let Ok(encoded) = batch.encode()
+    {
+        prop_assert_eq!(encoded.len(), batch.encoded_size());
+        prop_assert_eq!(EventBatch::decode(&encoded), Ok(batch));
     }
-    let _ = decode_style_authoring(bytes);
-    let _ = decode_stylesheet_syntax(bytes);
+    let _style = decode_style_authoring(bytes);
+    let _syntax = decode_stylesheet_syntax(bytes);
     Ok(())
 }
 

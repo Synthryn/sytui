@@ -228,9 +228,10 @@ fn manifests_have_no_host_or_framework_dependencies() {
             );
         }
         // Dev dependencies: the text crate verifies and property-tests the Unicode conformance
-        // corpus; the facade's integration tests decode PNGs.
+        // corpus; the CSS crate property-tests lowering; the facade's integration tests decode PNGs.
         let allowed: &[&str] = match name {
             "sytui-engine-text" => &["sha2", "proptest"],
+            "sytui-engine-css" => &["proptest"],
             "sytui-engine" => &["png"],
             "sytui-engine-style" => &["sha2"],
             _ => &[],

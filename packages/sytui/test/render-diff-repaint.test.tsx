@@ -92,10 +92,10 @@ async function runSequence(seed: number) {
   }
 }
 
-/** Every seed runs, so one report names all that fail. */
-async function failingSeeds(): Promise<string[]> {
+/** Every seed in the batch runs, so one report names all that fail. */
+async function failingSeeds(first: number, last: number): Promise<string[]> {
   const failures: string[] = [];
-  for (let seed = 1; seed <= SEEDS; seed += 1) {
+  for (let seed = first; seed <= last; seed += 1) {
     const failure = await runSequence(seed).then(
       (differences) => differences.length > 0 && JSON.stringify(differences.slice(0, 3)),
       (cause: unknown) => String(cause).slice(0, 300),
@@ -105,8 +105,17 @@ async function failingSeeds(): Promise<string[]> {
   return failures;
 }
 
+const BATCH = 200;
+const batches = Array.from({ length: Math.ceil(SEEDS / BATCH) }, (_, index) => ({
+  first: index * BATCH + 1,
+  last: Math.min(SEEDS, (index + 1) * BATCH),
+}));
+
 describe("cell route", () => {
-  it(`shows after incremental writes what a full repaint shows, over ${SEEDS} seeds`, async () => {
-    expect(await failingSeeds()).toEqual([]);
-  }, Math.max(60_000, SEEDS * 300));
+  it.each(batches)(
+    "shows after incremental writes what a full repaint shows, seeds $first to $last",
+    async ({ first, last }) => {
+      expect(await failingSeeds(first, last)).toEqual([]);
+    },
+  );
 });

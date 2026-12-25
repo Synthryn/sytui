@@ -57,7 +57,7 @@ fn condition_text() -> impl Strategy<Value = String> {
 }
 
 fn lower(record: &ProgramRecord<'_>) {
-    let _ = lower_programs(&[record], None);
+    let _lowered = lower_programs(&[record], None);
 }
 
 proptest! {
@@ -69,14 +69,14 @@ proptest! {
 
     #[test]
     fn supports_queries_never_panic(query in prop_oneof![css_text(), condition_text()]) {
-        let _ = supports_query(&query);
-        let _ = supports_query(&format!("({query})"));
+        let _decided = supports_query(&query);
+        let _decided = supports_query(&format!("({query})"));
     }
 
     #[test]
     fn a_parsed_filter_chain_reads_back_the_same(text in css_text()) {
         let chain = parse_chain(&text);
-        let _ = apply_chain(&chain, [10, 128, 250, 200]);
+        let _filtered = apply_chain(&chain, [10, 128, 250, 200]);
         prop_assert_eq!(format!("{:?}", parse_chain(&chain_text(&chain))), format!("{chain:?}"));
     }
 

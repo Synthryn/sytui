@@ -14,19 +14,18 @@ import {
   createOwnedDirectory,
   removeOwnedDirectory,
 } from "../../../scripts/release/owned-temporary-directory.mjs";
+import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-package-contract.mjs";
 import { ptySupport } from "./pty/node-pty-test-helper.mjs";
 import { Model, compare } from "./support/render-property/model.mjs";
 
 const SEEDS = Number(process.env.SYTUI_RENDER_PROPERTY_SEEDS ?? 200);
 const CELL = { cw: 8, ch: 16 };
 const MARK = "\u001b]7777;";
-const { nodePty, options } = await ptySupport({
-  timeout: Math.max(280_000, SEEDS * 1_400),
-});
+const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
 
 test(
   `incremental Kitty writes show what a full repaint shows, over ${SEEDS} seeds`,
-  options,
+  { skip },
   async () => {
     const directory = createOwnedDirectory("sytui-render-property-");
     const gate = join(directory, "graphics");
