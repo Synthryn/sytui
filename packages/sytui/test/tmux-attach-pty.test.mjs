@@ -15,6 +15,7 @@ import {
 } from "../../../scripts/release/owned-temporary-directory.mjs";
 
 const CHILD = fileURLToPath(new URL("./kitty-graphics-direct-child.mjs", import.meta.url));
+const TMUX_COMMAND_MS = 30_000;
 const MOUSE_ON = "\u001b[?1003h";
 const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
 
@@ -45,7 +46,12 @@ test(
     const { TMUX: _tmux, TMUX_PANE: _pane, NO_COLOR: _noColor, ...environment } = process.env;
     const env = { ...environment, TERM: "xterm-256color", SYTUI_RENDERER: "kitty" };
     const tmux = (...args) =>
-      execFileSync("tmux", ["-S", socket, "-f", "/dev/null", ...args], { env, encoding: "utf8" });
+      execFileSync("tmux", ["-S", socket, "-f", "/dev/null", ...args], {
+        env,
+        encoding: "utf8",
+        // The call blocks this process, so nothing else could name a command that never returns.
+        timeout: TMUX_COMMAND_MS,
+      });
     t.after(() => {
       try {
         tmux("kill-server");
