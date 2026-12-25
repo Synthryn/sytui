@@ -25,8 +25,7 @@ pub(super) fn border_nodes(
     bounds: PaintRect,
     stacking: StackingMetadata,
     scale: super::super::model::LengthScale,
-    ascii_lines: bool,
-    line_styles: [crate::BorderLineStyle; 4],
+    (ascii_lines, line_styles): (bool, [crate::BorderLineStyle; 4]),
     transformed: bool,
     pixel_colors: Option<[crate::PaintColor; 4]>,
 ) -> Vec<PaintNode> {

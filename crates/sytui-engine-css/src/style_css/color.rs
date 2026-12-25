@@ -697,7 +697,7 @@ mod tests {
     #[test]
     fn none_is_not_allowed_in_the_comma_syntax() {
         let legacy = vec![none(), Tok::Comma, Tok::Num(0.0), Tok::Comma, Tok::Num(0.0)];
-        assert!(parse_color(&[func("rgb", legacy)]).is_err());
+        assert_eq!(parse_color(&[func("rgb", legacy)]).ok(), None);
     }
 
     #[test]

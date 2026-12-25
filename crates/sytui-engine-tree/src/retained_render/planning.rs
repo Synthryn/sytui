@@ -146,11 +146,11 @@ impl PlannedRasters {
         cache: &mut super::RasterCache,
         previous: Option<&GraphicsFramePlan>,
         geometry: &PixelGeometry,
-        rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
-        scratch: usize,
+        (rich_budget, scratch): (&mut Option<&mut dyn crate::RichStyleBudget>, usize),
     ) -> Result<GraphicsFramePlan, FramePipelineError> {
         let cell = geometry.identity().cell_dimensions();
-        let cells = super::flatten::CellBackgrounds::new(screen, styles, (cell.width(), cell.height()));
+        let cells =
+            super::flatten::CellBackgrounds::new(screen, styles, (cell.width(), cell.height()));
         let blended = super::flatten::over_own_paint(&mut self.items, Some(&cells), cache)?;
         let plan = if blended {
             let mut plan = self.base;

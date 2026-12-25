@@ -315,12 +315,8 @@ impl Engine {
         // differ from device pixels, and pixel-to-cell inference cannot recover them. The
         // device-pixel paint only says which placements graphics owns.
         self.diagnostics.enter(crate::FramePhase::Style);
-        let cell_paint = crate::retained_render::build_retained_paint(
-            &self.state,
-            layout,
-            None,
-            &mut None,
-        )?;
+        let cell_paint =
+            crate::retained_render::build_retained_paint(&self.state, layout, None, &mut None)?;
         let proportional = crate::retained_render::ProportionalText::new(
             std::rc::Rc::clone(&self.text_fonts),
             geometry.identity().cell_dimensions(),
@@ -341,10 +337,7 @@ impl Engine {
             layer,
             cell_paint.paint(),
             sidecar,
-            (
-                (under_graphics && self.state.pixel_text).then_some(&proportional),
-                &self.text_frames,
-            ),
+            ((under_graphics && self.state.pixel_text).then_some(&proportional), &self.text_frames),
         )?;
         if cached {
             self.state.render_cache.insert(key, composite.clone());
@@ -402,8 +395,7 @@ impl Engine {
                 &mut self.raster_cache.borrow_mut(),
                 self.state.last_graphics.as_ref(),
                 geometry,
-                rich_budget,
-                paint.validation_scratch,
+                (rich_budget, paint.validation_scratch),
             );
             graphics = match finished {
                 Ok(graphics) => {

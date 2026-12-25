@@ -244,8 +244,7 @@ impl NodePaint<'_> {
                 bounds,
                 stacking,
                 record.scale,
-                ascii_lines,
-                border_line_styles(node),
+                (ascii_lines, border_line_styles(node)),
                 record.moved.is_surface(),
                 record.pixel.then(|| pixel_border_colors(node, &record.style)).flatten(),
             ) {

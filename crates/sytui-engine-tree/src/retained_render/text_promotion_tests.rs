@@ -235,7 +235,9 @@ fn ink_widths(frame: &CommittedFrame) -> Vec<u32> {
             surface
                 .rgba()
                 .chunks_exact(row)
-                .filter_map(|pixels| pixels.chunks_exact(4).rposition(|pixel| pixel[3] > 0))
+                .filter_map(|pixels| {
+                    pixels.as_chunks::<4>().0.iter().rposition(|pixel| pixel[3] > 0)
+                })
                 .max()
                 .map_or(0, |last| u32::try_from(last).expect("column") + 1)
         })

@@ -4,11 +4,17 @@ use crate::terminal::image_color_space;
 
 #[test]
 fn ghostty_on_macos_reads_image_samples_as_display_p3_unless_declared_otherwise() {
-    assert_eq!(image_color_space(None, Some("ghostty"), None, true), KittyImageColorSpace::DisplayP3);
+    assert_eq!(
+        image_color_space(None, Some("ghostty"), None, true),
+        KittyImageColorSpace::DisplayP3
+    );
     assert_eq!(image_color_space(None, Some("ghostty"), None, false), KittyImageColorSpace::Srgb);
     assert_eq!(image_color_space(None, Some("kitty"), None, true), KittyImageColorSpace::Srgb);
     assert_eq!(image_color_space(None, None, None, true), KittyImageColorSpace::Srgb);
-    assert_eq!(image_color_space(Some("srgb"), Some("ghostty"), None, true), KittyImageColorSpace::Srgb);
+    assert_eq!(
+        image_color_space(Some("srgb"), Some("ghostty"), None, true),
+        KittyImageColorSpace::Srgb
+    );
     assert_eq!(
         image_color_space(Some("display-p3"), Some("kitty"), None, false),
         KittyImageColorSpace::DisplayP3

@@ -160,14 +160,12 @@ impl StyleShadowValue {
                 .into());
             }
         }
-        for value in [blur_radius] {
-            if value > MAX_STYLE_PAINT_DIMENSION {
-                return Err(ValueError::OutOfRange {
-                    kind: ValueKind::StyleShadowGeometry,
-                    actual: i64::from(value),
-                }
-                .into());
+        if blur_radius > MAX_STYLE_PAINT_DIMENSION {
+            return Err(ValueError::OutOfRange {
+                kind: ValueKind::StyleShadowGeometry,
+                actual: i64::from(blur_radius),
             }
+            .into());
         }
         color.validate()?;
         Ok(Self { offset_x, offset_y, blur_radius, spread, color })

@@ -124,8 +124,10 @@ impl<'a> CellBackgrounds<'a> {
         let cell = (i64::from(self.cell.0.max(1)), i64::from(self.cell.1.max(1)));
         let left = i64::from(bounds.x).div_euclid(cell.0);
         let top = i64::from(bounds.y).div_euclid(cell.1);
-        let columns = (i64::from(bounds.x) + i64::from(bounds.width) - 1).div_euclid(cell.0) - left + 1;
-        let rows = (i64::from(bounds.y) + i64::from(bounds.height) - 1).div_euclid(cell.1) - top + 1;
+        let columns =
+            (i64::from(bounds.x) + i64::from(bounds.width) - 1).div_euclid(cell.0) - left + 1;
+        let rows =
+            (i64::from(bounds.y) + i64::from(bounds.height) - 1).div_euclid(cell.1) - top + 1;
         let shown_columns = i64::from(visible.x).div_euclid(cell.0)
             ..=(i64::from(visible.x) + i64::from(visible.width) - 1).div_euclid(cell.0);
         let shown_rows = i64::from(visible.y).div_euclid(cell.1)
@@ -137,9 +139,8 @@ impl<'a> CellBackgrounds<'a> {
                 if !shown_rows.contains(&row) || !shown_columns.contains(&column) {
                     return None;
                 }
-                let screen_cell = self
-                    .screen
-                    .cell(usize::try_from(row).ok()?, usize::try_from(column).ok()?)?;
+                let screen_cell =
+                    self.screen.cell(usize::try_from(row).ok()?, usize::try_from(column).ok()?)?;
                 let style = self.styles.get(screen_cell.style());
                 let crate::AnsiColor::TrueColor { red, green, blue } = style.background else {
                     return None;

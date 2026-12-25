@@ -709,7 +709,11 @@ fn radial_gradient_shader(
 
 /// Radii of three box passes whose summed variance is that of the Gaussian CSS asks for: a
 /// standard deviation of half the blur radius (CSS Backgrounds 3, "Shadow Blurring").
-#[expect(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "bounded small numbers")]
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "bounded small numbers"
+)]
 fn blur_radii(blur_radius: u32) -> [usize; 3] {
     // A box of radius r has variance r(r + 1) / 3, so the three r(r + 1) must sum to 3 (B / 2)^2.
     let target = 0.75 * f64::from(blur_radius) * f64::from(blur_radius);

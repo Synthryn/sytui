@@ -46,7 +46,7 @@ pub use paint::{
     MAX_PAINT_GRADIENT_STOPS, MAX_PAINT_NODES, MAX_PAINT_PROMOTION_REASONS, MAX_PAINT_RESOURCES,
     MAX_PAINT_TEXT_BYTES, MAX_PAINT_TEXT_LIST_BYTES, MAX_PAINT_TEXT_LIST_RANGES,
     MAX_PAINT_TEXT_METADATA_BYTES, MAX_PAINT_TEXT_RANGES, MAX_PAINT_TRANSFORM_COMPONENT,
-    MAX_PATH_COMMANDS, MAX_PATH_COORDINATE, MAX_SHADOW_BLUR_RADIUS, shadow_extent, NativeTextAnchor,
+    MAX_PATH_COMMANDS, MAX_PATH_COORDINATE, MAX_SHADOW_BLUR_RADIUS, NativeTextAnchor,
     NativeTextPolicy, NativeTextSource, OpacityGroup, PAINT_TRANSFORM_IDENTITY, PATH_UNITS,
     PaintClip, PaintClipChain, PaintClipChainBuilder, PaintClipChainNode, PaintClipId,
     PaintClipKind, PaintClipShape, PaintClipSpace, PaintColor, PaintContextEntry, PaintContextId,
@@ -56,7 +56,7 @@ pub use paint::{
     PaintResourceTable, PaintStackingContext, PaintStackingContextKind, PaintStackingScope,
     PaintTextRange, PaintTransform, PaintTraversalEvent, PaletteColor, Path, PathCap, PathCommand,
     PathFill, PathFillRule, PathJoin, PathStroke, RasterPromotionMetadata, RasterPromotionReason,
-    Rect, RoundedRect, Shadow, StackingMetadata, Transform, canvas_path,
+    Rect, RoundedRect, Shadow, StackingMetadata, Transform, canvas_path, shadow_extent,
 };
 pub use raster_promotion::{
     MAX_RASTER_PROMOTION_BYTES, MAX_RASTER_PROMOTION_COMPARISONS, MAX_RASTER_PROMOTION_CONTEXTS,

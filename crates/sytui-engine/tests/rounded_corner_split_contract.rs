@@ -6,8 +6,9 @@
 mod handle_fixture;
 use handle_fixture::handle;
 use sytui_engine::{
-    AnsiColorDepth, CommittedFrame, Engine, FramePipelineOptions, LayoutViewport, PaintRect, PixelDimensions,
-    PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness,
+    AnsiColorDepth, CommittedFrame, Engine, FramePipelineOptions, LayoutViewport, PaintRect,
+    PixelDimensions, PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration,
+    PixelGeometryWitness,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, MAX_TEXT_BYTES, Mutation, MutationBatch, PropertyValue,
@@ -65,9 +66,7 @@ fn frame(engine: &mut Engine) -> CommittedFrame {
     let geometry = PixelGeometry::from_observed(&layout, Some(&witness), &generation)
         .expect("geometry")
         .expect("observed geometry");
-    engine
-        .commit_frame_with_pixel_geometry(options, geometry)
-        .expect("graphics frame")
+    engine.commit_frame_with_pixel_geometry(options, geometry).expect("graphics frame")
 }
 
 fn card_scene() -> Vec<Mutation> {
@@ -197,8 +196,9 @@ fn a_translucent_box_is_blended_over_the_cell_background_beneath_it() {
         .iter()
         .find(|resource| resource.resource() == placement.resource())
         .expect("surface");
-    let middle = usize::try_from((surface.height() / 2 * surface.width() + surface.width() / 2) * 4)
-        .expect("offset");
+    let middle =
+        usize::try_from((surface.height() / 2 * surface.width() + surface.width() / 2) * 4)
+            .expect("offset");
     let pixel = &surface.rgba()[middle..middle + 4];
     // #1e3a8a at 128/255 over the root's #7f1d1d, blended in sRGB as a browser does.
     for (got, expected) in pixel.iter().zip([78u8, 44, 84, 255]) {
@@ -270,7 +270,8 @@ fn a_box_with_an_inset_shadow_keeps_its_fill_in_the_same_picture() {
         .iter()
         .find(|resource| resource.resource() == placement.resource())
         .expect("surface");
-    let middle = usize::try_from((surface.height() / 2 * surface.width() + surface.width() / 2) * 4)
-        .expect("index");
+    let middle =
+        usize::try_from((surface.height() / 2 * surface.width() + surface.width() / 2) * 4)
+            .expect("index");
     assert_eq!(surface.rgba()[middle..middle + 4], [0x1e, 0x3a, 0x8a, 0xff]);
 }
