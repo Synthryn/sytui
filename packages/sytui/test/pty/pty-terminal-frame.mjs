@@ -64,7 +64,7 @@ export function parseTerminalFrame(value, viewport, enforceBounds) {
   const clearScreen = () => cells.clear();
   const clearBelow = () => {
     clearLine();
-    for (const line of [...cells.keys()]) if (line > row) cells.delete(line);
+    for (const line of cells.keys()) if (line > row) cells.delete(line);
   };
   const clearLine = () => {
     if (row < 0 || row >= rows || column >= columns) return;
