@@ -179,21 +179,13 @@ async function sweepPointer(slug: string, Demo: ComponentType) {
 describe("reachability of every control in the component demos", () => {
   afterEach(unmountAll);
 
-  it.each(demos)(
-    "%s: by keyboard alone",
-    async (slug, Demo) => {
-      expect(await sweepKeyboard(slug, Demo)).toEqual({ closed: true, unreached: [] });
-    },
-    60_000,
-  );
+  it.each(demos)("%s: by keyboard alone", async (slug, Demo) => {
+    expect(await sweepKeyboard(slug, Demo)).toEqual({ closed: true, unreached: [] });
+  });
 
-  it.each(demos)(
-    "%s: by pointer alone",
-    async (slug, Demo) => {
-      expect(await sweepPointer(slug, Demo)).toEqual([]);
-    },
-    60_000,
-  );
+  it.each(demos)("%s: by pointer alone", async (slug, Demo) => {
+    expect(await sweepPointer(slug, Demo)).toEqual([]);
+  });
 
   it("lists no exception that no demo needs", () => {
     expect([...KEYBOARD_ELSEWHERE, ...POINTER_MOVES_FOCUS].filter((e) => !used.has(e))).toEqual([]);

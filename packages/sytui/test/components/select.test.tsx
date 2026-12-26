@@ -220,7 +220,7 @@ describe("Select", () => {
     const view = await mount(page(), SIZE);
     await pressKeys(view, "{Tab}", "{Enter}", "{ArrowDown}", "{Tab}");
     expect(names(view, "listbox")).toEqual([]);
-    expect(nodeOf(view, "combobox", "Banana Fruit")).toBeDefined();
+    expect(names(view, "combobox")).toEqual(["Banana Fruit"]);
     expect(getFocused()?.id).not.toBe("trigger");
   });
 
