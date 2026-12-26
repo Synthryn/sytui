@@ -284,7 +284,7 @@ describe("usePress", () => {
     expect(log).toEqual([]);
   });
 
-  it("fires no press callbacks when the element unmounts mid-press", async () => {
+  it("ends the press without pressing when the element unmounts mid-press", async () => {
     const log: string[] = [];
     const removers: (() => void)[] = [];
     const { user, getByText } = await mount(
@@ -294,7 +294,7 @@ describe("usePress", () => {
     removers.at(-1)?.();
     await user.advanceTime(0);
     await user.pointer({ column: 70, row: 20, action: "up" });
-    expect(log).toEqual(["a:start", "a:change:true"]);
+    expect(log).toEqual(["a:start", "a:change:true", "a:end", "a:change:false"]);
   });
 });
 
