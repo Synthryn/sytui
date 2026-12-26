@@ -1,0 +1,165 @@
+import type {
+  InputInteractionReceipt,
+  InputKeyEvent,
+  NativeAppliedCommit,
+  NativeScrollInput,
+  NativeInputRecord,
+  SemanticEvent,
+} from "./host/index.ts";
+import type {
+  DirectHandle,
+  DirectInputCaret,
+  DirectInstance,
+  TerminalReplyRecord,
+} from "./react/index.ts";
+import type { DirectInteractionGraph } from "./direct-interaction-graph.ts";
+import type { CommandContext } from "./core/interaction-shared.ts";
+import type { InputCaretQuery } from "./direct-input.ts";
+import type { ScrollFeel } from "./direct-scroll.ts";
+
+export interface DirectStyleNodes {
+  readonly hovered: bigint | null;
+  readonly active: bigint | null;
+  /** The focused native node, live: committed artifacts lag the focus move that triggers the restyle. */
+  readonly focused?: bigint | null;
+  readonly focusVisible?: boolean;
+  readonly focusWithin?: readonly bigint[];
+}
+
+export interface DirectInputHooks {
+  /** Runs raw key handlers before command routing; true when one called `preventDefault()` and host routing must skip the event. */
+  preRouteEvent(event: SemanticEvent): boolean;
+  preRouteRecord(record: NativeInputRecord): boolean;
+  /** `preRouteRecord` for a key stroke that `interaction.dispatch*` delivers instead of the terminal. */
+  preRouteKey(event: InputKeyEvent): boolean;
+  /** Runs press/hover/focus callbacks from what the host route decided; `receipt` is null when the route produced none. */
+  postRouteEvent(event: SemanticEvent, receipt: InputInteractionReceipt | null): void;
+  postRouteRecord(record: NativeInputRecord, receipt: InputInteractionReceipt | null): void;
+  postRouteKey(event: InputKeyEvent, receipt: InputInteractionReceipt | null): void;
+  /**
+   * The context keyboard commands are looked up in: the published one, with focus and modal scope
+   * replaced by the app's own where a commit it has not published yet changed them.
+   */
+  keyboardContext(published: CommandContext): CommandContext;
+  /** The focused node the app has now, given the published one (null: the host had none). */
+  focusedNode(published: bigint | null): bigint | null;
+  /** Fires `onFocus`/`onBlur` for a focus move that did not come through input (`ref.focus()`, a publication). */
+  syncFocus(): void;
+  /** The surface changed under the pointers: every captured pointer and press is cancelled, with no `onPress`. */
+  cancelPointers(): void;
+  /** Fires the focus move a publication is about to make, before its frame is taken. */
+  focusAhead(node: bigint): void;
+  /** Blurs the focused element when an open modal covers it. */
+  blurCovered(): void;
+  /** The hover owner and pressed node as the pointer routes last left them. */
+  styleNodes(): DirectStyleNodes;
+  /** Hands over the geometry of an accepted commit: the extents and offsets `onScroll` and `onLayoutChange` read. */
+  acceptCommit(commit: NativeAppliedCommit | null): void;
+  /** The scroll gestures queued since the last commit, to ride its context; Rust does the scrolling. */
+  takeScroll(): NativeScrollInput | undefined;
+  /** Whether the last accepted commit moved a scroll offset. */
+  scrollMoved(): boolean;
+  /** Whether a pointer is down: pressed and not yet released or cancelled. */
+  pointerHeld(): boolean;
+  /** The node a pointer press focused and focus has not left since: under the pointer already, so never scrolled into view. */
+  pointerFocus(): bigint | null;
+}
+
+export interface DirectEventsOptions {
+  readonly graph: DirectInteractionGraph;
+  /** True for a node an explicit input binding owns; the direct input leaves its keys, text and paste to that binding. */
+  readonly isInputBound?: (node: bigint) => boolean;
+  /** Wraps every group of callbacks, so React can apply their state updates synchronously (`root.flushSync`). */
+  readonly batch?: (run: () => void) => void;
+  /** Applies the edited text of an uncontrolled `input`; `root.setInputValue`. Without it uncontrolled edits do not show. */
+  readonly setInputValue?: (instance: DirectInstance, value: string) => void;
+  /** Publishes the caret of an edited input; `root.setInputCaret`. Without it no caret shows. */
+  readonly setInputCaret?: (instance: DirectInstance, caret: DirectInputCaret) => void;
+  /**
+   * Announces each React commit (`root.subscribe`). A controlled value the app replaced then moves
+   * the caret to the end inside that commit, so text and caret land in the same frame.
+   */
+  readonly subscribeCommits?: (listener: () => void) => () => void;
+  /** Called when the hover owner or the pressed node changed, so the host renders a frame that restyles from it. */
+  readonly onStyleNodes?: () => void;
+  /** Moves a scroll container to an absolute row and asks for the frame that shows it; without it nothing scrolls. */
+  readonly scrollTo?: (instance: DirectInstance, row: number) => void;
+  /** Asks for a frame, so queued scroll gestures reach Rust. */
+  readonly requestFrame?: () => void;
+  /** The clock and constants of wheel acceleration and gliding; the defaults suit a terminal. */
+  readonly scrollFeel?: ScrollFeel;
+  /** Where the text of an input is under a window cell, read from the applied frame; null over no text. */
+  readonly caretAt?: InputCaretQuery;
+  /** Milliseconds on a monotonic clock, for click counts; default `performance.now`. */
+  readonly now?: () => number;
+  /** Offered every terminal reply (an answer to a query the app sent); true consumes it. */
+  readonly onReply?: (reply: TerminalReplyRecord) => boolean;
+  /** True while a key sequence waits for its next stroke: that stroke belongs to the keymap, not to the focused input. */
+  readonly chordPending?: () => boolean;
+}
+
+/** The event `onKeyDown`/`onKeyUp` (and their `Capture` variants) receive. */
+export interface DirectKeyEvent {
+  readonly type: "keydown" | "keyup";
+  readonly key: string;
+  readonly text: string | null;
+  readonly modifiers: readonly string[];
+  readonly repeat: boolean;
+  readonly target: DirectHandle;
+  readonly currentTarget: DirectHandle;
+  readonly defaultPrevented: boolean;
+  preventDefault(): void;
+  stopPropagation(): void;
+  stopImmediatePropagation(): void;
+}
+
+/** The event the focused element's `onPaste` receives for a paste no input took. */
+export interface DirectPasteEvent {
+  readonly type: "paste";
+  readonly text: string;
+  readonly target: DirectHandle;
+}
+
+/** The event `onPress`, `onPressStart` and `onPressEnd` receive. */
+export interface DirectPressEvent {
+  readonly type: "press" | "pressstart" | "pressend";
+  readonly pointerType: "keyboard" | "mouse";
+  /** The keys held during a mouse press; empty for a keyboard press, whose stroke `onKeyDown` saw. */
+  readonly modifiers: readonly string[];
+  readonly target: DirectHandle;
+}
+
+/**
+ * The event `onHoverStart`/`onHoverEnd`/`onFocus`/`onBlur` receive; `onFocusWithin`/`onBlurWithin`
+ * get the same shape with the descendant (or the element itself) that gained or lost focus as `target`.
+ */
+export interface DirectStateEvent {
+  readonly type: "hoverstart" | "hoverend" | "focus" | "blur" | "focuswithin" | "blurwithin";
+  readonly target: DirectHandle;
+  /** On `focus` and `focuswithin`: whether the last input was the keyboard (the host's `focus-visible`); false on `blur`. */
+  readonly focusVisible?: boolean;
+}
+
+/**
+ * The event `onPointerDown/Move/Up/Cancel` receive. A pointer press goes to the nearest element
+ * at or above the hit one that has any pointer handler, and that element captures the pointer:
+ * `Move`, `Up` and `Cancel` follow to it until release, wherever the pointer is. Without a
+ * capture, `Move` goes to the nearest element under the pointer with `onPointerMove`.
+ */
+export interface DirectPointerEvent {
+  readonly type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel";
+  /** The pointer's cell in the terminal window. */
+  readonly column: number;
+  readonly row: number;
+  /** The cell relative to the receiving element's border box (the window cell until that element has a placement). Negative or past the size outside it. */
+  readonly localColumn: number;
+  readonly localRow: number;
+  readonly pointerType: "keyboard" | "mouse";
+  readonly button: string;
+  /** Held keys as the terminal reports them: `shift`, `alt`, `ctrl`. Most terminals keep Shift for their own selection. */
+  readonly modifiers: readonly string[];
+  /** 1 for a single click, 2 for a double, counting on: the DOM's `detail`. The count of the last press on moves and releases. */
+  readonly clickCount: number;
+  /** The element receiving the event: the capturing one while captured. */
+  readonly target: DirectHandle;
+}

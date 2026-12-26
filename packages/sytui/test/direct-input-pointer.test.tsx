@@ -1,6 +1,6 @@
 import { createElement, useState, type ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import type { DirectPointerEvent, DirectPressEvent } from "../src/direct-events.ts";
+import type { DirectPointerEvent, DirectPressEvent } from "../src/direct-event-types.ts";
 import { ListBox, ListBoxItem, TextArea, TextField, Input } from "../src/components/index.ts";
 import { render, type RenderResult } from "../src/testing.ts";
 

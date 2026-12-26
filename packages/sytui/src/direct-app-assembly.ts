@@ -20,7 +20,8 @@ import {
 import { DirectFramePublisher } from "./direct-frame-publisher.ts";
 
 import { DirectFrameSignals, createDirectFrameSource } from "./direct-frame-source.ts";
-import { createDirectEvents, type DirectInputHooks } from "./direct-events.ts";
+import { createDirectEvents } from "./direct-events.ts";
+import type { DirectInputHooks } from "./direct-event-types.ts";
 import type { ScrollFeel } from "./direct-scroll.ts";
 import { createDirectInteractionGraph } from "./direct-interaction-graph.ts";
 import { testIdOf } from "./direct-interaction-props.ts";

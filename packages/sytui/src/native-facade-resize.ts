@@ -5,7 +5,7 @@ import type {
 } from "./host/index.ts";
 
 import type { NativeFacadeRuntime } from "./native-facade-construction.ts";
-import type { DirectInputHooks } from "./direct-events.ts";
+import type { DirectInputHooks } from "./direct-event-types.ts";
 import { retryWhileNativeBackpressured } from "./host/native-backpressure.ts";
 import { holdResizeForFrame } from "./host/resize-hold.ts";
 

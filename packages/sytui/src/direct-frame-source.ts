@@ -7,7 +7,7 @@ import type { DirectEnvironment } from "./react/direct/environment.ts";
 import type { DirectFramePublisher } from "./direct-frame-publisher.ts";
 import { directOverlayRequest } from "./direct-overlay-followup.ts";
 import { predictedFocus } from "./direct-style-states.ts";
-import type { DirectInputHooks } from "./direct-events.ts";
+import type { DirectInputHooks } from "./direct-event-types.ts";
 import type { SytuiRenderRoot } from "./facade-types.ts";
 import type { TextSelectionSourceLookup } from "./controllers/text-selection-source.ts";
 import type { DirectHostBindings, FrameSource } from "./host-source.ts";

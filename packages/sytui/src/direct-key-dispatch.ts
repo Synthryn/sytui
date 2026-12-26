@@ -1,5 +1,5 @@
 import type { InputInteractionHost, InputInteractionReceipt, InputKeyEvent } from "./host/index.ts";
-import type { DirectInputHooks } from "./direct-events.ts";
+import type { DirectInputHooks } from "./direct-event-types.ts";
 
 type Dispatched = ReturnType<InputInteractionHost["dispatch"]>;
 

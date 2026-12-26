@@ -5,7 +5,7 @@ import type { TextSelectionSourceLookup } from "./controllers/text-selection-sou
 import type { DirectOverlays } from "./direct-overlay-plan.ts";
 import type { NativeMutationTransactionAllocator } from "./host/index.ts";
 import type { NativeLoaderOptions } from "./host/native-public-types.ts";
-import type { DirectInputHooks, DirectStyleNodes } from "./direct-events.ts";
+import type { DirectInputHooks, DirectStyleNodes } from "./direct-event-types.ts";
 import type { SytuiAppOptions, SytuiRenderRoot } from "./facade-types.ts";
 import type { FrameProfiler } from "./profile/index.ts";
 import type {

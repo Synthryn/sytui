@@ -13,7 +13,7 @@ import {
 import { useTreeState } from "../shared/lazy-stately.ts";
 import type { Key, Node, TreeState } from "react-stately";
 import { instanceOfHandle, type DirectHandle } from "../../react/index.ts";
-import type { DirectKeyEvent } from "../../direct-events.ts";
+import type { DirectKeyEvent } from "../../direct-event-types.ts";
 import { focusNext, focusPrevious, getFocused } from "../../direct-focus.ts";
 import { ButtonContext } from "../button/button.ts";
 import {

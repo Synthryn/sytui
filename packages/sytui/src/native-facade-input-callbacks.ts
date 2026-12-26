@@ -1,4 +1,4 @@
-import type { DirectInputHooks } from "./direct-events.ts";
+import type { DirectInputHooks } from "./direct-event-types.ts";
 import { nativeSessionOptionalInputCapabilities } from "./host/native.ts";
 import { createInputArrivalLog, type InputArrivalLog } from "./host/input-arrival-log.ts";
 import type { InputArrivalRange } from "./host/host-node-contracts.ts";

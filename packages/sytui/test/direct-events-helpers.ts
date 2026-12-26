@@ -14,7 +14,8 @@ import {
 } from "../src/host/index.ts";
 import type { SliceHandle } from "../src/jsx/index.ts";
 import { createDirectRoot, type DirectRoot } from "../src/react/index.ts";
-import { createDirectEvents, type DirectInputHooks } from "../src/direct-events.ts";
+import { createDirectEvents } from "../src/direct-events.ts";
+import type { DirectInputHooks } from "../src/direct-event-types.ts";
 import {
   createDirectInteractionGraph,
   type DirectInteractionGraph,

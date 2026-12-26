@@ -1,5 +1,5 @@
 import type { NativeInputRecord, SemanticEvent } from "../host/index.ts";
-import type { DirectInputHooks } from "../direct-events.ts";
+import type { DirectInputHooks } from "../direct-event-types.ts";
 import type { FrameTrigger, FrameProfiler } from "./profiler.ts";
 
 function semanticTrigger(event: SemanticEvent): FrameTrigger | null {

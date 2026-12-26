@@ -26,7 +26,7 @@ import type {
   SytuiRunReceipt,
   SytuiRunSignal,
 } from "./index.ts";
-import type { DirectInputHooks } from "./direct-events.ts";
+import type { DirectInputHooks } from "./direct-event-types.ts";
 import { afterKey, consumedKeyResult } from "./direct-key-dispatch.ts";
 import { UNAVAILABLE_CLIPBOARD } from "./terminal-services/clipboard.ts";
 import { UNAVAILABLE_NOTIFY } from "./terminal-services/notify.ts";

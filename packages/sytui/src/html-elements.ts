@@ -5,7 +5,7 @@ import type {
   DirectPointerEvent,
   DirectPressEvent,
   DirectStateEvent,
-} from "./direct-events.ts";
+} from "./direct-event-types.ts";
 import type {
   UIActionHandler,
   UIThemeGlyphName,

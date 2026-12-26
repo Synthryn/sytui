@@ -8,7 +8,11 @@ import {
   type ReactElement,
 } from "react";
 import type { ChildScreen, ChildScreenStyle } from "../../jsx/index.ts";
-import type { DirectKeyEvent, DirectPasteEvent, DirectPointerEvent } from "../../direct-events.ts";
+import type {
+  DirectKeyEvent,
+  DirectPasteEvent,
+  DirectPointerEvent,
+} from "../../direct-event-types.ts";
 import { useRenderContext, type DirectWheelEvent } from "../../react/index.ts";
 import { cells } from "../shared/cell-fallback.ts";
 import { useContentStable, useEvent } from "../shared/utils.ts";

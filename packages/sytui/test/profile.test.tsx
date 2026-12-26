@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDirectAppAssembly } from "../src/direct-app-assembly.ts";
 import { createHostedApp } from "../src/react-app.ts";
 import { FrameProfiler, profileEvents, resolveProfile } from "../src/profile/index.ts";
-import type { DirectInputHooks } from "../src/direct-events.ts";
+import type { DirectInputHooks } from "../src/direct-event-types.ts";
 import {
   appOptions,
   stripAnsiCsi,

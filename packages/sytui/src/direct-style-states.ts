@@ -6,7 +6,7 @@ import type {
 } from "./host/index.ts";
 import { cloneNativeSnapshot, sameNativeData } from "./host/native-input-publication-private.ts";
 import type { DirectStyleEvidence, StyleEvidenceMap } from "./react/index.ts";
-import type { DirectStyleNodes } from "./direct-events.ts";
+import type { DirectStyleNodes } from "./direct-event-types.ts";
 
 // One-entry memo keyed by the identity of its inputs, so it is correct for every app sharing it.
 let predictedMemo: {

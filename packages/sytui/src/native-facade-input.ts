@@ -13,7 +13,7 @@ import type {
   NodeTerminalNativeInputResult,
   SemanticEvent,
 } from "./host/index.ts";
-import type { DirectInputHooks } from "./direct-events.ts";
+import type { DirectInputHooks } from "./direct-event-types.ts";
 import { isCtrlCInterruptKey } from "./host/interrupt-key.ts";
 import { pointerSign } from "./runtime/sign.ts";
 import {

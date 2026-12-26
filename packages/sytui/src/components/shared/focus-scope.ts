@@ -23,7 +23,7 @@ import {
   type DirectFocusMoveOptions,
 } from "../../direct-focus.ts";
 import { isTabStop } from "../../direct-interaction-props.ts";
-import type { DirectKeyEvent } from "../../direct-events.ts";
+import type { DirectKeyEvent } from "../../direct-event-types.ts";
 import { isWithin } from "./list-collection.ts";
 import { useMergedRefProp } from "./utils.ts";
 

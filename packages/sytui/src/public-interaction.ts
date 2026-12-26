@@ -10,7 +10,7 @@ import type {
   TerminalAppInputRouteIdentity,
   TerminalDimensions,
 } from "./host/index.ts";
-import type { DirectInputHooks } from "./direct-events.ts";
+import type { DirectInputHooks } from "./direct-event-types.ts";
 import type { SytuiRunSignal } from "./facade-types.ts";
 import {
   createSytuiInteractionSurface,

@@ -4,7 +4,7 @@ import type {
   DirectPointerEvent,
   DirectPressEvent,
   DirectStateEvent,
-} from "../../direct-events.ts";
+} from "../../direct-event-types.ts";
 
 export type { DirectHandle };
 

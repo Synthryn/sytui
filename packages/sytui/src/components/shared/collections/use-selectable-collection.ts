@@ -1,7 +1,7 @@
 import * as React from "react";
 import { useContext, useEffect, useLayoutEffect, useRef } from "react";
 import type { Key, ListState } from "react-stately";
-import type { DirectKeyEvent } from "../../../direct-events.ts";
+import type { DirectKeyEvent } from "../../../direct-event-types.ts";
 import type { KeyboardEvent, StateEvent } from "../events.ts";
 import { useKeyboard } from "../keyboard.ts";
 import { useEvent } from "../utils.ts";

@@ -1,6 +1,6 @@
 import { createContext } from "react";
 import type { Key } from "react-stately";
-import type { DirectKeyEvent } from "../../../direct-events.ts";
+import type { DirectKeyEvent } from "../../../direct-event-types.ts";
 
 /**
  * Virtual focus: native focus stays in a text input (a combo box's, an autocomplete's) while its

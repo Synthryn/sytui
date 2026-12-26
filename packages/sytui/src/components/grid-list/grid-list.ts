@@ -9,7 +9,7 @@ import {
 } from "react";
 import type { Key, ListState, Node } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
-import type { DirectKeyEvent } from "../../direct-events.ts";
+import type { DirectKeyEvent } from "../../direct-event-types.ts";
 import { focusNext, focusPrevious, getFocused } from "../../direct-focus.ts";
 import { ButtonContext } from "../button/button.ts";
 import { CheckboxContext } from "../checkbox/checkbox.ts";

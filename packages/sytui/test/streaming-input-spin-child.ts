@@ -1,7 +1,7 @@
 import { createSourceApp } from "../src/host-app.ts";
 import { createTestFrameSource } from "./support/host-source.ts";
 import { createElement } from "react";
-import type { DirectKeyEvent } from "../src/direct-events.ts";
+import type { DirectKeyEvent } from "../src/direct-event-types.ts";
 
 const RECEIPT = "\u001b]9;sytui-stream:";
 

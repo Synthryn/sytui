@@ -1,6 +1,6 @@
 import { createElement, useState, type ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import type { DirectPointerEvent } from "../src/direct-events.ts";
+import type { DirectPointerEvent } from "../src/direct-event-types.ts";
 import { render, type RenderResult } from "../src/testing.ts";
 
 let mounted: RenderResult | null = null;

@@ -1,6 +1,6 @@
 import type { RefObject } from "react";
 import type { DirectHandle, DirectPointerObservation } from "../../../react/index.ts";
-import type { DirectKeyEvent } from "../../../direct-events.ts";
+import type { DirectKeyEvent } from "../../../direct-event-types.ts";
 import { scopeDismissals } from "../../../direct-event-records.ts";
 import { useInteractOutside } from "./interact-outside.ts";
 

@@ -1,7 +1,7 @@
 import { Fragment, createElement, useEffect, useState, type ReactElement, type Ref } from "react";
 import { useOptionalClipboard, useRenderContext, type DirectHandle } from "../../react/index.ts";
 import { MarkupUnavailableError, type MarkdownNode } from "../../jsx/index.ts";
-import type { DirectKeyEvent } from "../../direct-events.ts";
+import type { DirectKeyEvent } from "../../direct-event-types.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
 import type { CodeBlockProps } from "../code-block/index.ts";
 import {

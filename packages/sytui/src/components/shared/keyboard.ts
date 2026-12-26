@@ -1,5 +1,5 @@
 import { watchHandlerResult } from "../../handler-errors.ts";
-import type { DirectKeyEvent } from "../../direct-events.ts";
+import type { DirectKeyEvent } from "../../direct-event-types.ts";
 import type { KeyboardEvent } from "./events.ts";
 import { useEvent } from "./utils.ts";
 

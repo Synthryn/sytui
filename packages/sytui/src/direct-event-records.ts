@@ -7,7 +7,7 @@ import type {
 import { nativeRecordSuperseded } from "./host/native-input-private.ts";
 import { publicInstanceOf, type DirectHandle, type DirectInstance } from "./react/index.ts";
 import type { PropagatingEvent } from "./direct-interaction-graph.ts";
-import type { DirectKeyEvent } from "./direct-events.ts";
+import type { DirectKeyEvent } from "./direct-event-types.ts";
 
 type KeyPhase = "press" | "repeat" | "release";
 
