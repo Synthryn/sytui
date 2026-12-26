@@ -83,27 +83,10 @@ fn spawn_posix(
 
     use rustix::fs::{Mode, OFlags, open};
     use rustix::process::{ioctl_tiocsctty, setsid};
-    use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
+    use rustix::pty::{grantpt, ptsname, unlockpt};
     use rustix::termios::{Winsize, tcsetwinsize};
 
-    // Close-on-exec is requested at open time where the platform allows it, so no other thread's
-    // fork can inherit the master in the gap before `mark_cloexec`.
-    #[cfg(any(
-        target_os = "linux",
-        target_os = "android",
-        target_os = "freebsd",
-        target_os = "netbsd"
-    ))]
-    let master_flags = OpenptFlags::RDWR | OpenptFlags::NOCTTY | OpenptFlags::CLOEXEC;
-    #[cfg(not(any(
-        target_os = "linux",
-        target_os = "android",
-        target_os = "freebsd",
-        target_os = "netbsd"
-    )))]
-    let master_flags = OpenptFlags::RDWR | OpenptFlags::NOCTTY;
-    let master = openpt(master_flags).map_err(|error| ChildPtyError::Spawn(error.kind()))?;
-    mark_cloexec(&master).map_err(|error| ChildPtyError::Spawn(error.kind()))?;
+    let master = open_master().map_err(|error| ChildPtyError::Spawn(error.kind()))?;
     grantpt(&master).map_err(|error| ChildPtyError::Spawn(error.kind()))?;
     unlockpt(&master).map_err(|error| ChildPtyError::Spawn(error.kind()))?;
     let slave_name =
@@ -161,6 +144,47 @@ fn spawn_posix(
         writer: Box::new(writer),
         process: Box::new(process),
     })
+}
+
+/// Opens a terminal master that is close-on-exec from the start where the platform allows it, so a
+/// child that another thread starts at the same moment cannot inherit it.
+#[cfg(target_vendor = "apple")]
+fn open_master() -> io::Result<rustix::fd::OwnedFd> {
+    use rustix::fs::{Mode, OFlags, open};
+
+    // `posix_openpt` takes no close-on-exec flag here; opening the device it opens does.
+    let flags = OFlags::RDWR | OFlags::NOCTTY | OFlags::CLOEXEC;
+    Ok(open("/dev/ptmx", flags, Mode::empty())?)
+}
+
+#[cfg(any(
+    target_os = "linux",
+    target_os = "android",
+    target_os = "freebsd",
+    target_os = "netbsd"
+))]
+fn open_master() -> io::Result<rustix::fd::OwnedFd> {
+    use rustix::pty::{OpenptFlags, openpt};
+
+    Ok(openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY | OpenptFlags::CLOEXEC)?)
+}
+
+#[cfg(all(
+    unix,
+    not(any(
+        target_vendor = "apple",
+        target_os = "linux",
+        target_os = "android",
+        target_os = "freebsd",
+        target_os = "netbsd"
+    ))
+))]
+fn open_master() -> io::Result<rustix::fd::OwnedFd> {
+    use rustix::pty::{OpenptFlags, openpt};
+
+    let master = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY)?;
+    mark_cloexec(&master)?;
+    Ok(master)
 }
 
 #[cfg(unix)]
