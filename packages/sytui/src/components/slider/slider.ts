@@ -248,11 +248,11 @@ export function SliderTrack(props: SliderTrackProps): ReactElement {
   const handle = useRef<DirectHandle | null>(null);
   const ref = useMergedRefProp<DirectHandle>(handle, props);
   const dragging = useRef<number | null>(null);
-  /** The cell along the track last acted on. */
+  /** The position along the track last acted on. */
   const reached = useRef(0);
   const { hoverProps, isHovered } = useHover({ isDisabled });
 
-  /** Where along the track the pointer is, 0 to 1 from the minimum, by cell index; null before the track is placed. */
+  /** Where along the track the pointer is, 0 to 1 from the minimum, by cell index and the fraction of the cell where the terminal reports one; null before the track is placed. */
   const locate = (
     event: PointerEvent,
   ): { fraction: number; cell: number; length: number } | null => {
@@ -260,7 +260,8 @@ export function SliderTrack(props: SliderTrackProps): ReactElement {
     if (rect === null || rect === undefined) return null;
     const length = horizontal ? rect.width : rect.height;
     const cell = horizontal ? event.column - rect.column : event.row - rect.row;
-    const along = length > 1 ? Math.min(1, Math.max(0, cell / (length - 1))) : 0;
+    const within = (horizontal ? event.columnFraction : event.rowFraction) ?? 0.5;
+    const along = length > 1 ? Math.min(1, Math.max(0, (cell + within - 0.5) / (length - 1))) : 0;
     return { fraction: horizontal !== mirrored ? along : 1 - along, cell, length };
   };
   const onPointerDown = useEvent((event: PointerEvent): void => {
@@ -281,7 +282,7 @@ export function SliderTrack(props: SliderTrackProps): ReactElement {
     });
     if (index === -1) return;
     dragging.current = index;
-    reached.current = at.cell;
+    reached.current = at.fraction;
     state.setThumbDragging(index, true);
     thumbs.get(index)?.focus();
     // A press on the thumb's own cell grabs it where it is rather than snapping it to the cell centre.
@@ -294,7 +295,7 @@ export function SliderTrack(props: SliderTrackProps): ReactElement {
     if (index === null) return;
     const at = locate(event);
     if (at === null) return;
-    reached.current = at.cell;
+    reached.current = at.fraction;
     state.setThumbPercent(index, at.fraction);
   });
   const release = useEvent((): void => {
@@ -306,7 +307,7 @@ export function SliderTrack(props: SliderTrackProps): ReactElement {
   // The release says where the drag ended: Kitty reports no motion outside its window.
   const onPointerUp = useEvent((event: PointerEvent): void => {
     // A release where the last move was must not report the same value twice.
-    if (locate(event)?.cell !== reached.current) onPointerMove(event);
+    if (locate(event)?.fraction !== reached.current) onPointerMove(event);
     release();
   });
   useLayoutEffect(() => {

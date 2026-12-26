@@ -23,6 +23,7 @@ import {
   type DirectFocusMoveOptions,
 } from "../../direct-focus.ts";
 import { isTabStop } from "../../direct-interaction-props.ts";
+import { focusReveals } from "../../direct-event-records.ts";
 import type { DirectKeyEvent } from "../../direct-event-types.ts";
 import { isWithin } from "./list-collection.ts";
 import { useMergedRefProp } from "./utils.ts";
@@ -133,6 +134,7 @@ export function useFocusScope(
     const shift = event.modifiers.includes("shift");
     if (event.key.toLowerCase() !== "tab") return;
     if (event.modifiers.some((name) => name !== "shift")) return;
+    if (focusReveals.has(event)) return;
     if (inNestedOverlay(root.current, event.target)) return;
     if (inNestedContain(root.current, event.target)) return;
     event.preventDefault();

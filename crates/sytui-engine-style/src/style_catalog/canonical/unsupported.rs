@@ -164,12 +164,4 @@ fn add_browser_rows(builder: &mut CatalogBuilder) {
         "auto",
         "browser selection policy is replaced by terminal selectable metadata",
     );
-    unsupported_enum(
-        builder,
-        "cursor",
-        StylePropertyFamily::Cursor,
-        &["default", "move", "not-allowed", "pointer", "text"],
-        "default",
-        "browser pointer cursors have no portable terminal equivalent",
-    );
 }

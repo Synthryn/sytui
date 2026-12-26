@@ -71,7 +71,7 @@ describe("Tooltip", () => {
     // The first button holds focus from mount, without focus-visible.
     expect(getFocused()?.id).toBe("a");
     expect(view.queryByText("tip-a")).toBeNull();
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     expect(getFocused()?.id).toBe("b");
     view.getByText("tip-b");
     await view.user.keyboard("{Shift+Tab}");
@@ -81,7 +81,7 @@ describe("Tooltip", () => {
 
   it("hides on Escape", async () => {
     const view = await mount(page(), SIZE);
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     view.getByText("tip-b");
     await view.user.keyboard("{Escape}");
     expect(view.queryByText("tip-b")).toBeNull();
@@ -91,7 +91,7 @@ describe("Tooltip", () => {
     const view = await mount(page(), SIZE);
     const node = () => view.accessibility().nodes.find((entry) => entry.name === "beta");
     expect(node()?.description).toBeNull();
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     expect(node()?.description).toBe("tip-b");
     expect(view.accessibility().nodes.some((entry) => entry.role === "tooltip")).toBe(true);
   });

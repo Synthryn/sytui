@@ -41,6 +41,13 @@ const LEAVE_ALTERNATE_SCREEN: &[u8] = b"\x1b[?1007l\x1b[?1049l";
 /// their way when an app ends at once; in cooked mode they would be echoed at the prompt.
 const STARTUP_REPLY_WINDOW: Duration = Duration::from_millis(200);
 
+/// The question that ends a suspend. A terminal answers in order, so nothing older is on its way
+/// once this is answered. No capability probe asks it.
+const CLOSING_QUESTION: &[u8] = b"\x1b[5n";
+const CLOSING_ANSWER: &[u8] = b"\x1b[0n";
+/// Longest a suspend waits for that answer.
+const CLOSING_ANSWER_WINDOW: Duration = Duration::from_millis(250);
+
 #[derive(Debug)]
 struct PosixState {
     input: Stdin,
@@ -51,6 +58,9 @@ struct PosixState {
     raw_mode: bool,
     /// Until when leaving raw mode waits for start-up replies.
     replies_due: Instant,
+    /// Set when leaving raw mode asks the closing question: how many earlier status questions
+    /// are still to be answered before it.
+    closing_question: Option<usize>,
     alternate_screen: bool,
     /// How long a mode-control write waits with no byte accepted before it fails.
     control_write_window: Duration,
@@ -126,6 +136,7 @@ impl PhysicalTerminal {
             original_flags,
             raw_mode: false,
             replies_due: Instant::now(),
+            closing_question: None,
             alternate_screen: false,
             control_write_window: CONTROL_WRITE_DEADLINE,
         }));
@@ -264,7 +275,14 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
             return Ok(());
         }
         // The input flush that follows discards what arrived meanwhile.
-        std::thread::sleep(state.replies_due.saturating_duration_since(Instant::now()));
+        let window = state.control_write_window;
+        match state.closing_question.take() {
+            Some(earlier) if write_control(&mut state.output, CLOSING_QUESTION, window).is_ok() => {
+                let deadline = state.replies_due.max(Instant::now() + CLOSING_ANSWER_WINDOW);
+                read_until_answered(&state.input, earlier.saturating_add(1), deadline);
+            }
+            _ => std::thread::sleep(state.replies_due.saturating_duration_since(Instant::now())),
+        }
         restore_termios(&state.input, &state.original_termios)
             .map_err(|_| PlatformError::Failed)?;
         fcntl_setfl(&state.input, state.original_flags).map_err(|_| PlatformError::Failed)?;
@@ -276,6 +294,13 @@ impl TerminalPlatform for PhysicalTerminalPlatform {
         // A poisoned state is restored by no one; there is nothing to wait for.
         if let Ok(mut state) = self.state.lock() {
             state.replies_due = state.replies_due.max(Instant::now() + window);
+        }
+    }
+
+    fn ask_closing_question(&mut self, earlier: usize) {
+        // A poisoned state is restored by no one; there is nothing to ask.
+        if let Ok(mut state) = self.state.lock() {
+            state.closing_question = Some(earlier);
         }
     }
 
@@ -398,6 +423,48 @@ fn wait_writable(descriptor: impl AsFd, timeout: Duration) -> bool {
     }
 }
 
+/// Read and drop input until `answers` status answers have arrived, the input ends or `deadline`
+/// passes.
+fn read_until_answered(input: impl AsFd, mut answers: usize, deadline: Instant) {
+    use rustix::event::{PollFd, PollFlags, Timespec, poll};
+
+    let mut matched = 0;
+    let mut chunk = [0_u8; 1024];
+    while answers > 0 {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return;
+        }
+        let timeout = Timespec {
+            tv_sec: i64::try_from(left.as_secs()).unwrap_or(i64::MAX),
+            tv_nsec: left.subsec_nanos().into(),
+        };
+        match poll(&mut [PollFd::new(&input, PollFlags::IN)], Some(&timeout)) {
+            Ok(0) => return,
+            Ok(_) => {}
+            Err(Errno::INTR) => continue,
+            Err(_) => return,
+        }
+        let read = match rustix::io::read(&input, &mut chunk) {
+            Ok(0) => return,
+            Ok(read) => read,
+            Err(Errno::INTR | Errno::AGAIN) => continue,
+            Err(_) => return,
+        };
+        for &byte in &chunk[..read] {
+            matched = if byte == CLOSING_ANSWER[matched] {
+                matched + 1
+            } else {
+                usize::from(byte == CLOSING_ANSWER[0])
+            };
+            if matched == CLOSING_ANSWER.len() {
+                matched = 0;
+                answers = answers.saturating_sub(1);
+            }
+        }
+    }
+}
+
 /// A terminal whose other side closed reports a hangup on every descriptor open on it.
 fn hung_up(descriptor: impl AsFd) -> bool {
     use rustix::event::{PollFd, PollFlags, Timespec, poll};
@@ -480,7 +547,8 @@ fn map_io_error(error: &io::Error) -> TerminalIoError {
 #[cfg(test)]
 mod tests {
     use std::fs::File;
-    use std::io::Read;
+    use std::io::{Read, Write};
+    use std::os::unix::net::UnixStream;
     use std::time::{Duration, Instant};
 
     use rustix::event::{PollFd, PollFlags, Timespec, poll};
@@ -488,7 +556,7 @@ mod tests {
     use rustix::io::Errno;
     use rustix::pty::{grantpt, ptsname, unlockpt};
 
-    use super::{hung_up, write_all_within};
+    use super::{hung_up, read_until_answered, write_all_within};
     use crate::PlatformError;
 
     /// A pty whose slave queue is full to the byte and whose master nobody reads.
@@ -579,6 +647,43 @@ mod tests {
             return Err("the reader panicked".into());
         };
         drop(master);
+        Ok(())
+    }
+
+    /// A raw, non-blocking input and the terminal's end of it.
+    fn raw_input() -> std::io::Result<(UnixStream, UnixStream)> {
+        let (terminal, app) = UnixStream::pair()?;
+        app.set_nonblocking(true)?;
+        Ok((terminal, app))
+    }
+
+    #[test]
+    fn the_closing_wait_ends_at_the_last_owed_answer() -> Result<(), Box<dyn std::error::Error>> {
+        for (answers, input) in
+            [(1, &b"\x1b[?62;4c\x1b\x1b[0n"[..]), (2, &b"\x1b[0nkey\x1b[0n"[..])]
+        {
+            let (mut terminal, mut app) = raw_input()?;
+            terminal.write_all(input)?;
+            let begun = Instant::now();
+            read_until_answered(&app, answers, begun + Duration::from_secs(30));
+            assert!(begun.elapsed() < Duration::from_secs(10), "the last answer ends the wait");
+            terminal.write_all(b"next")?;
+            let mut rest = [0_u8; 64];
+            let read = app.read(&mut rest)?;
+            assert_eq!(&rest[..read], b"next", "every reply was read");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn an_earlier_answer_alone_does_not_end_the_closing_wait()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let (mut terminal, app) = raw_input()?;
+        terminal.write_all(b"\x1b[0n")?;
+        let window = Duration::from_millis(20);
+        let begun = Instant::now();
+        read_until_answered(&app, 2, begun + window);
+        assert!(begun.elapsed() >= window, "the closing answer is still owed");
         Ok(())
     }
 }

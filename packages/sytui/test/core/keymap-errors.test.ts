@@ -29,7 +29,7 @@ describe("keymap errors", () => {
   });
 
   it("refuses an option run() does not have", () => {
-    const options = { keyMap: [] };
-    expect(() => run(null, options as never)).toThrow("run options.keyMap: no such option");
+    const options: object = { keyMap: [] };
+    expect(() => run(null, options)).toThrow("run options.keyMap: no such option");
   });
 });

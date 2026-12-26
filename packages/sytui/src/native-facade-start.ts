@@ -49,6 +49,7 @@ import { isStaleGenerationRefusal } from "./host/native-stale-generation.ts";
 import { isStaleCommitRefusal } from "./host/native-stale-commit.ts";
 import type { nativeOutputContext } from "./native-facade-context.ts";
 import type { NativeFacadeOutputQueue } from "./native-facade-output-queue.ts";
+import type { NativeMouseReporting } from "./native-mouse-reporting.ts";
 import { omitUndefinedFor } from "./runtime/optional.ts";
 import { nativeFailure } from "./runtime/native-safe.ts";
 
@@ -57,7 +58,7 @@ type NativeMouseModeLeaseOutcome =
   | Readonly<{ readonly kind: "unavailable" }>
   | Readonly<{
       readonly kind: "required";
-      readonly acquire: () => Promise<void>;
+      readonly submit: (operation: "acquire" | "release") => Promise<void>;
       readonly release: () => Promise<void>;
     }>;
 const NATIVE_MOUSE_MODE_RELEASE_ACK_TIMEOUT_MS = 5_000;
@@ -198,6 +199,7 @@ interface NativeFacadeStartContext<State> {
     suppressHostParsedPointers?: boolean,
   ) => void;
   readonly setNativeMouseModeLeaseRelease: (release: (() => Promise<void>) | null) => void;
+  readonly mouseReporting: NativeMouseReporting;
   readonly setNativeRouteBridge: (bridge: NativeInteractionRouteBridge | null) => void;
   readonly setNativeReconciler: (
     reconciler: ReturnType<typeof createNativeFacadeReconciler>,
@@ -306,9 +308,24 @@ export async function startNativeFacade<State>(
         // Host-parsed pointers stay suppressed until the worker answers.
         context.setNativePointerInputAdmission(true, true);
       }
-      await mouseModeLease.acquire();
+      const { submit } = mouseModeLease;
+      await context.mouseReporting.bind(async (reporting) => {
+        if (!reporting) {
+          context.nativeInputCallbacks.setPointerRecordAdmission(() => false);
+          context.setNativePointerInputAdmission(false, true);
+          context.source.direct.events.releasePointers();
+          context.interaction?.cancelPointer();
+          await submit("release");
+          return;
+        }
+        if (arrivalGate !== undefined) {
+          context.nativeInputCallbacks.setPointerRecordAdmission(arrivalGate.admit);
+        }
+        await submit("acquire");
+        if (context.isDisposed() || context.disposeRequested()) return;
+        if (context.mouseReporting.wanted) context.setNativePointerInputAdmission(true, false);
+      });
       if (context.isDisposed() || context.disposeRequested()) throw disposedDuringStartup(context);
-      context.setNativePointerInputAdmission(true, false);
     }
     context.onNativeOutputReady?.();
     assertNativeFacadeStarting(context, hasMouseModeLease);
@@ -407,14 +424,16 @@ function createNativeMouseModeLease<State>(
   };
   return Object.freeze({
     kind: "required",
-    acquire: async (): Promise<void> => {
+    submit: async (operation): Promise<void> => {
       // A resize admitted while the command waits for the worker moves the terminal generation,
       // and the worker then refuses the command. The terminal is the same one: ask again.
       for (;;) {
         try {
-          await setMouseModeLease.call(session, { operation: "acquire" });
+          await setMouseModeLease.call(session, { operation });
           return;
         } catch (cause: unknown) {
+          // A later call asked for the opposite: repeating this one would undo it.
+          if (context.mouseReporting.wanted !== (operation === "acquire")) return;
           if (
             context.isDisposed() ||
             context.disposeRequested() ||

@@ -147,6 +147,10 @@ function unfilledTextTokens(files: readonly string[]): string[] {
 }
 
 describe("built-in theme contrast", () => {
+  it("keeps selected text readable on the selection fill", () => {
+    expect(themesBelow("--color-selection-foreground", "--color-selection", 4.5)).toEqual([]);
+  });
+
   it("holds for the token pairs of every theme", () => {
     const failing = Object.entries(themes).flatMap(([name, theme]) =>
       assessThemeContrast(theme)

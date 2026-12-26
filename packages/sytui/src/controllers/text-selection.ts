@@ -1,4 +1,9 @@
 import {
+  holdScrolledFrame,
+  stepSelectionScroll,
+  type TextSelectionScroller,
+} from "./text-selection-scroll.ts";
+import {
   activateTextSelection,
   blurTextSelection,
   clearTextSelection,
@@ -108,6 +113,22 @@ export class TextSelectionController {
   /** Where copied text comes from; without it, it is read off the screen. */
   setSource(source: TextSelectionSourceLookup | undefined): void {
     setTextSelectionSource(this.#state, source);
+  }
+
+  /** The scroll areas a drag held outside one of them scrolls. */
+  setScroller(scroller: TextSelectionScroller | undefined): void {
+    this.#state.scroller = scroller;
+  }
+
+  /** Scrolls a drag held outside its scroll area by one step; false when there is none to take. */
+  scrollDrag(): boolean {
+    const pointer = this.#state.dragPointer;
+    return pointer !== null && stepSelectionScroll(this.#state, pointer);
+  }
+
+  /** Keeps a frame published during a scrolled drag; false when the drag has not scrolled. */
+  holdDragFrame(source: () => TextSelectionFrame | null): boolean {
+    return holdScrolledFrame(this.#state, source);
   }
 
   setGranularity(granularity: TextSelectionGranularity): TextSelectionSnapshot {

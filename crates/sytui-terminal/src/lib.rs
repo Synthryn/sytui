@@ -210,8 +210,8 @@ pub use kitty_temp_file::{
     KittyTempFile, KittyTempFileError, KittyTempFileLedger, MAX_PENDING_KITTY_TEMP_FILES,
 };
 pub use lifecycle::{
-    LifecycleState, OpenError, Operation, RestoreError, RestoreIntent, RestoreOutcome,
-    SessionError, TerminalSession, WritePolicy, WriteReceipt,
+    LifecycleState, OpenError, Operation, PointerShapeNames, RestoreError, RestoreIntent,
+    RestoreOutcome, SessionError, TerminalSession, WritePolicy, WriteReceipt, pointer_shape_name,
 };
 pub use motion::{
     DEFAULT_MOTION_DEADLINE_ENTRIES, HIGH_LATENCY_MOTION_FRAME_INTERVAL_MS,
@@ -249,8 +249,8 @@ pub use probe_limits::{
     ProbeLimitKind, ProbeLimits, ProbeMode, ProbeRequest, ProbeToken, StartupBudget,
 };
 pub use records::{
-    MouseAction, MouseButton, MouseCoordinateUnit, MouseEncoding, MouseEvent, RecordParseError,
-    parse_mouse, parse_mouse_with_encoding,
+    MouseAction, MouseButton, MouseCoordinateUnit, MouseEncoding, MouseEvent, MousePixels,
+    RecordParseError, parse_mouse, parse_mouse_with_encoding,
 };
 pub use route::{
     CAPABILITY_IMAGES, DEFAULT_SCREEN_FOOTER_HEIGHT, TerminalGraphicsCapabilities,

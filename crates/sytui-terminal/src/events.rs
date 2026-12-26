@@ -8,8 +8,8 @@ use sytui_protocol::{
 };
 
 use crate::{
-    CellDimensions, InputEvent, Key, KeyEvent, MouseAction, MouseButton, MouseCoordinateUnit,
-    MouseEvent, ProbeGeneration, RecordParseError, TerminalInputEvent, TerminalSize, parse_mouse,
+    InputEvent, Key, KeyEvent, MouseAction, MouseButton, MouseEvent, RecordParseError,
+    TerminalInputEvent, TerminalSize, parse_mouse,
 };
 
 /// Errors returned while assembling protocol events.
@@ -59,13 +59,6 @@ pub struct TerminalEventAssembler {
     session: SessionId,
     next_sequence: u64,
     pointer: PointerId,
-    mouse_geometry: Option<MouseGeometry>,
-}
-
-#[derive(Clone, Debug)]
-struct MouseGeometry {
-    generation: ProbeGeneration,
-    cell: CellDimensions,
 }
 
 impl TerminalEventAssembler {
@@ -76,27 +69,13 @@ impl TerminalEventAssembler {
     /// Returns an error when the initial protocol pointer identity cannot be created.
     pub fn new(session: SessionId) -> Result<Self, EventAssemblyError> {
         let pointer = PointerId::new(1).map_err(ProtocolError::from)?;
-        Ok(Self { session, next_sequence: 1, pointer, mouse_geometry: None })
+        Ok(Self { session, next_sequence: 1, pointer })
     }
 
     /// Return the session identity attached to lifecycle-independent events.
     #[must_use]
     pub const fn session(&self) -> SessionId {
         self.session
-    }
-
-    /// Install measured cell geometry for pixel mouse conversion.
-    ///
-    /// Pixel reports are converted to canonical cell coordinates only while
-    /// this generation-bound evidence is current. Invalid dimensions clear
-    /// the evidence so pixel input fails closed instead of guessing.
-    pub fn set_mouse_geometry(&mut self, generation: ProbeGeneration, cell: CellDimensions) {
-        self.mouse_geometry = cell.is_valid().then_some(MouseGeometry { generation, cell });
-    }
-
-    /// Drop measured geometry after a resize or terminal route change.
-    pub fn clear_mouse_geometry(&mut self) {
-        self.mouse_geometry = None;
     }
 
     /// Convert one decoded key into a protocol key event.
@@ -142,7 +121,7 @@ impl TerminalEventAssembler {
     ///
     /// Returns an error when the event sequence or pointer values cannot be admitted.
     pub fn mouse_event(&mut self, event: MouseEvent) -> Result<SemanticEvent, EventAssemblyError> {
-        let event = self.normalize_mouse_event(event, None)?;
+        let event = Self::normalize_mouse_event(event)?;
         self.assemble_mouse_event(event)
     }
 
@@ -152,7 +131,6 @@ impl TerminalEventAssembler {
     ///
     /// Returns an error when the event sequence or viewport cannot be admitted.
     pub fn resize_size(&mut self, size: TerminalSize) -> Result<SemanticEvent, EventAssemblyError> {
-        self.clear_mouse_geometry();
         Ok(SemanticEvent::Resize {
             sequence: self.sequence()?,
             columns: size.columns,
@@ -181,15 +159,11 @@ impl TerminalEventAssembler {
         &mut self,
         event: TerminalInputEvent,
     ) -> Result<AssembledInput, EventAssemblyError> {
-        let TerminalInputEvent { session_generation, route_generation, event } = event;
+        let TerminalInputEvent { event, .. } = event;
         match event {
             InputEvent::Key(key) => Ok(AssembledInput::Protocol(vec![self.key_event(&key)?])),
             InputEvent::Mouse(mouse) => {
-                Ok(AssembledInput::Protocol(vec![self.mouse_event_for_generation(
-                    mouse,
-                    session_generation,
-                    &route_generation,
-                )?]))
+                Ok(AssembledInput::Protocol(vec![self.mouse_event(mouse)?]))
             }
             InputEvent::Resize(size) => Ok(AssembledInput::Protocol(vec![self.resize_size(size)?])),
             InputEvent::Focus(focused) => Ok(AssembledInput::Protocol(vec![self.focus(focused)?])),
@@ -224,17 +198,6 @@ impl TerminalEventAssembler {
         Ok(sequence)
     }
 
-    fn mouse_event_for_generation(
-        &mut self,
-        event: MouseEvent,
-        session_generation: u64,
-        route_generation: &str,
-    ) -> Result<SemanticEvent, EventAssemblyError> {
-        let event =
-            self.normalize_mouse_event(event, Some((session_generation, route_generation)))?;
-        self.assemble_mouse_event(event)
-    }
-
     fn assemble_mouse_event(
         &mut self,
         event: MouseEvent,
@@ -242,6 +205,7 @@ impl TerminalEventAssembler {
         let (phase, delta_row, delta_column) = match event.action {
             MouseAction::Press => (PointerPhase::Press, 0, 0),
             MouseAction::Release => (PointerPhase::Release, 0, 0),
+            MouseAction::Leave => (PointerPhase::Cancel, 0, 0),
             MouseAction::Motion => (PointerPhase::Move, 0, 0),
             MouseAction::Wheel { delta, delta_column } => {
                 (PointerPhase::Wheel, i32::from(delta), i32::from(delta_column))
@@ -261,29 +225,11 @@ impl TerminalEventAssembler {
         })
     }
 
-    fn normalize_mouse_event(
-        &self,
-        mut event: MouseEvent,
-        generation: Option<(u64, &str)>,
-    ) -> Result<MouseEvent, EventAssemblyError> {
-        if event.encoding.is_pixel() != event.coordinate_unit.is_pixel() {
+    fn normalize_mouse_event(event: MouseEvent) -> Result<MouseEvent, EventAssemblyError> {
+        // The parser turns pixel reports into cells once it knows the cell size.
+        if event.coordinate_unit.is_pixel() {
             return Err(EventAssemblyError::PixelGeometryUnavailable);
         }
-        if !matches!(event.coordinate_unit, MouseCoordinateUnit::Pixel) {
-            return Ok(event);
-        }
-        let geometry = self.mouse_geometry.as_ref().filter(|geometry| {
-            generation.is_none_or(|(session, route)| {
-                geometry.generation.session() == session && geometry.generation.route() == route
-            })
-        });
-        let Some(geometry) = geometry else {
-            return Err(EventAssemblyError::PixelGeometryUnavailable);
-        };
-        event.column = u16::try_from(u32::from(event.column) / geometry.cell.width)
-            .map_err(|_| EventAssemblyError::PixelGeometryUnavailable)?;
-        event.row = u16::try_from(u32::from(event.row) / geometry.cell.height)
-            .map_err(|_| EventAssemblyError::PixelGeometryUnavailable)?;
         Ok(event)
     }
 }

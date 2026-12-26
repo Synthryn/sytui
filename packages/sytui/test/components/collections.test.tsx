@@ -200,7 +200,7 @@ describe("collections: keyboard, typeahead and selection", () => {
         h("view", { id: "after", focusable: true }, h("text", null, "after")),
       ),
     );
-    expect(await focusAfter(view, "{Tab}")).toBe("opt-apple");
+    expect(await focusAfter(view, "{Tab}{Tab}")).toBe("opt-apple");
     expect(await focusAfter(view, "{ArrowDown}")).toBe("opt-cherry");
     expect(await focusAfter(view, "{End}")).toBe("opt-éclair");
     expect(await focusAfter(view, "{ArrowDown}")).toBe("opt-apple");

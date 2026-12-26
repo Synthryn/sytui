@@ -6,6 +6,7 @@ use super::model::{
     RETRY_SYNCHRONIZED_OUTPUT, RestoreError, RestoreOutcome, SessionError, SuspendSnapshot,
     SuspendedInputModes, TerminalSession,
 };
+use super::mouse_encoding::mouse_tracking_bytes;
 use crate::config::shift_click_reported;
 use crate::output::{
     END_SYNCHRONIZED_OUTPUT, PendingControl, RESET_CURSOR_COLOR, RESET_CURSOR_SHAPE, RESET_STYLE,
@@ -13,26 +14,6 @@ use crate::output::{
 };
 use crate::{PlatformError, TerminalIo, TerminalIoError, TerminalPlatform};
 
-/// Click, drag and any-motion reporting. A terminal keeps the last of these it knows, so one that
-/// lacks any-motion still reports clicks and drags.
-const MOUSE_TRACKING_ENABLE: &[u8] = b"\x1b[?1000h\x1b[?1002h\x1b[?1003h";
-const MOUSE_TRACKING_DISABLE: &[u8] = b"\x1b[?1003l\x1b[?1002l\x1b[?1000l";
-// The same modes around XTSHIFTESCAPE, which asks for Shift+click instead of leaving it to the
-// terminal's own selection.
-const MOUSE_AND_SHIFT_ENABLE: &[u8] = b"\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[>1s";
-const MOUSE_AND_SHIFT_DISABLE: &[u8] = b"\x1b[>0s\x1b[?1003l\x1b[?1002l\x1b[?1000l";
-
-fn mouse_tracking_bytes(enabled: bool, shift_click: bool) -> &'static [u8] {
-    match (enabled, shift_click) {
-        (true, false) => MOUSE_TRACKING_ENABLE,
-        (false, false) => MOUSE_TRACKING_DISABLE,
-        (true, true) => MOUSE_AND_SHIFT_ENABLE,
-        (false, true) => MOUSE_AND_SHIFT_DISABLE,
-    }
-}
-/// SGR mouse encoding, held only while the mouse is tracked.
-const SGR_MOUSE_ENABLE: &[u8] = b"\x1b[?1006h";
-const SGR_MOUSE_DISABLE: &[u8] = b"\x1b[?1006l";
 /// The input lease, held whenever the application owns input, mouse or not: pasted text is
 /// delimited, and modified Enter, Tab and Backspace are told apart from the plain keys.
 /// `CSI = flags ; 1 u` sets (not pushes) flags 1 and 4 so a retried write stays idempotent; flag 4
@@ -294,7 +275,7 @@ where
             (self.intent.alternate_screen, ALTERNATE_SCREEN_REPLAY),
             (self.intent.cursor_hidden, &b"\x1b[?25l"[..]),
             (self.mouse_tracking, mouse_tracking_bytes(true, shift_click_reported())),
-            (self.sgr_mouse, SGR_MOUSE_ENABLE),
+            (self.sgr_mouse, self.sgr_mouse_bytes(true)),
             (self.input_lease, self.input_lease_bytes(true)),
             (self.focus_reporting, FOCUS_REPORTING_ENABLE),
             (self.color_scheme_reports, COLOR_SCHEME_REPORTS_ENABLE),
@@ -303,6 +284,7 @@ where
         .into_iter()
         .filter(|(held, _)| *held)
         .flat_map(|(_, bytes)| bytes.iter().copied())
+        .chain(self.pointer_shape_replay())
         .collect()
     }
 
@@ -340,7 +322,12 @@ where
                 mouse_tracking_bytes(false, shift_click_reported()),
             )
         } else {
-            (self.sgr_mouse, RETRY_SGR_MOUSE, SGR_MOUSE_ENABLE, SGR_MOUSE_DISABLE)
+            (
+                self.sgr_mouse,
+                RETRY_SGR_MOUSE,
+                self.sgr_mouse_bytes(true),
+                self.sgr_mouse_bytes(false),
+            )
         };
         if current == enabled && self.control_retry & retry == 0 {
             return Ok(());
@@ -541,6 +528,7 @@ where
             && !focus_reporting
             && !self.pending_color_scheme_reports()
             && !enhanced_keyboard
+            && !self.pending_pointer_shape()
             && !self.pending_input_lease()
             && !self.output.needs_cleanup()
             && self.control_retry == 0
@@ -555,12 +543,6 @@ where
             self.state = LifecycleState::RestorePending;
             Err(RestoreError { alternate_screen, raw_mode, output, remaining })
         }
-    }
-
-    fn close_probes(&mut self) {
-        self.probes.close();
-        self.probe_input.clear();
-        self.probe_input_bytes = 0;
     }
 
     pub(super) fn abort_interrupted_output(&mut self, made_progress: bool) {
@@ -593,6 +575,7 @@ where
 
     // Lease cleanup belongs to session restoration, not recoverable frame cleanup.
     fn cleanup_mouse_modes(&mut self) -> Result<(), TerminalIoError> {
+        self.reset_pointer_shape()?;
         if self.enhanced_keyboard || self.control_retry & RETRY_ENHANCED_KEYBOARD != 0 {
             match self.write_control(ENHANCED_KEYBOARD_POP) {
                 Ok(()) => {
@@ -630,7 +613,7 @@ where
             }
         }
         if self.sgr_mouse || self.control_retry & RETRY_SGR_MOUSE != 0 {
-            match self.write_control(SGR_MOUSE_DISABLE) {
+            match self.write_control(self.sgr_mouse_bytes(false)) {
                 Ok(()) => {
                     self.sgr_mouse = false;
                     self.control_retry &= !RETRY_SGR_MOUSE;
@@ -783,17 +766,5 @@ where
         self.output.mark_cleanup_complete();
         self.control_retry &= !RETRY_OUTPUT;
         Ok(())
-    }
-}
-
-#[cfg(test)]
-mod shift_click_tests {
-    use super::mouse_tracking_bytes;
-
-    #[test]
-    fn shift_reporting_is_asked_for_only_when_on_and_given_back_first() {
-        assert!(!mouse_tracking_bytes(true, false).ends_with(b"s"));
-        assert!(mouse_tracking_bytes(true, true).ends_with(b"\x1b[>1s"));
-        assert!(mouse_tracking_bytes(false, true).starts_with(b"\x1b[>0s"));
     }
 }

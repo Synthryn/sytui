@@ -186,7 +186,7 @@ fn capture_requires_an_eligible_target_and_terminates_when_it_is_hidden() {
     assert_eq!(index.captured(1), Some(target));
     assert!(
         index
-            .resolve_pointer_hit(1, 50, 50)
+            .resolve_pointer_hit(1, 50, 50, (0, 0))
             .expect("captured hit")
             .expect("captured target")
             .captured()
@@ -457,6 +457,24 @@ fn a_click_outside_a_control_but_inside_its_slop_hits_the_control() {
 }
 
 #[test]
+fn a_pointer_inside_a_shared_gap_goes_to_the_nearer_control() {
+    let mut index = HitTestIndex::new();
+    index
+        .replace(&[
+            slop_control(2, InteractionRect::new(10, 5, 1, 1), 2),
+            slop_control(3, InteractionRect::new(10, 7, 1, 1), 3),
+        ])
+        .expect("index");
+    let target = |offset| {
+        index.hit_test_within(10, 6, (128, offset)).expect("hit").expect("target").target()
+    };
+    assert_eq!(target(16), handle(2, 1));
+    assert_eq!(target(240), handle(3, 1));
+    // Known only to the cell: the control painted later keeps it.
+    assert_eq!(target(0), handle(3, 1));
+}
+
+#[test]
 fn a_sibling_visible_bounds_win_over_a_neighbours_slop() {
     let mut index = HitTestIndex::new();
     let mut parent = region(handle(1, 1), InteractionRect::new(0, 0, 40, 20));
@@ -472,6 +490,21 @@ fn a_sibling_visible_bounds_win_over_a_neighbours_slop() {
     assert_eq!(index.hit_test(12, 5).expect("hit").expect("target").target(), handle(3, 1));
     assert_eq!(index.hit_test(11, 5).expect("hit").expect("target").target(), handle(2, 1));
     assert_eq!(index.hit_test(9, 5).expect("hit").expect("target").target(), handle(2, 1));
+}
+
+#[test]
+fn plain_text_beside_a_control_keeps_its_clicks_from_the_slop() {
+    let mut index = HitTestIndex::new();
+    let mut parent = region(handle(1, 1), InteractionRect::new(0, 0, 40, 20));
+    parent.paint_order = 1;
+    let mut text = region(handle(3, 1), InteractionRect::new(10, 4, 5, 1));
+    text.paint_order = 2;
+    index
+        .replace(&[parent, text, slop_control(2, InteractionRect::new(10, 5, 1, 1), 3)])
+        .expect("index");
+    assert_eq!(index.hit_test(10, 4).expect("hit").expect("target").target(), handle(3, 1));
+    assert_eq!(index.hit_test(10, 5).expect("hit").expect("target").target(), handle(2, 1));
+    assert_eq!(index.hit_test(10, 6).expect("hit").expect("target").target(), handle(2, 1));
 }
 
 #[test]

@@ -92,10 +92,10 @@ use sytui_protocol::{
 #[cfg(feature = "napi")]
 use sytui_terminal::MonotonicClock;
 use sytui_terminal::{
-    AssembledInput, CellDimensions, CompositionPhase, InputControlKind, InputErrorClass,
-    InputErrorCode, InputEvent, InputParser, InputReplyKind, Key, KittyFrameEnvelope,
-    KittyFrameGeometry, MouseAction, MouseButton, ProbeGeneration, TerminalEventAssembler,
-    TerminalInputEvent, TerminalSignal,
+    AssembledInput, CompositionPhase, InputControlKind, InputErrorClass, InputErrorCode,
+    InputEvent, InputParser, InputReplyKind, Key, KittyFrameEnvelope, KittyFrameGeometry,
+    MouseAction, MouseButton, ProbeGeneration, TerminalEventAssembler, TerminalInputEvent,
+    TerminalSignal,
 };
 
 use frame_conversion::{

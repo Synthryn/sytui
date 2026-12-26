@@ -63,6 +63,17 @@ describe("pointer in a text input", () => {
     expect(value).toBe("hello |brave world");
   });
 
+  it("places it at the clicked character of centred text, also after typing", async () => {
+    const { user, frame } = await mount(
+      createElement(Field, { initial: "hello brave", className: "w-[30ch] text-center" }),
+    );
+    await user.pointer({ column: columnIn(frame().split("\n")[0], "brave"), row: 0 });
+    await user.keyboard("very ");
+    expect(value).toBe("hello very brave");
+    await user.pointer({ column: columnIn(frame().split("\n")[0], "brave"), row: 0 });
+    expect(selection?.cursor).toBe(11);
+  });
+
   it("places it at the end past the end of the text", async () => {
     const { user } = await mount(createElement(Field, { initial: "hello" }));
     await user.keyboard("{Home}");

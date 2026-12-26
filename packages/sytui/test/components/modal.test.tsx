@@ -240,7 +240,7 @@ describe("Modal and Dialog", () => {
   describe("dismissal", () => {
     it("closes on Escape and returns focus to the trigger", async () => {
       const view = await mount(page(), SIZE);
-      await view.user.keyboard("{Tab}");
+      await view.user.keyboard("{Tab}{Tab}");
       expect(focusedId()).toBe("open");
       await view.user.keyboard("{Enter}");
       view.getByText("Title");
@@ -418,7 +418,7 @@ describe("Modal and Dialog", () => {
 
     it("restores focus to the trigger after rapid open and close", async () => {
       const view = await mount(page(), SIZE);
-      await view.user.keyboard("{Tab}");
+      await view.user.keyboard("{Tab}{Tab}");
       for (let index = 0; index < 20; index += 1) {
         await view.user.keyboard("{Enter}{Escape}");
         expect(focusedId()).toBe("open");

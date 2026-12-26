@@ -26,7 +26,10 @@ scroll bar keeps the classic console from taking output at exit.
 A process that is stopped from outside (Task Manager, `Stop-Process`, `taskkill /F`), aborted (for
 example when Node runs out of memory) or ended by a native fault runs no code, so the console may
 keep raw mode and code page 65001. `chcp 437` (use the number `chcp` showed before) puts the code
-page back; a new tab or window starts clean. None of this has been run on a Windows PC yet.
+page back; a new tab or window starts clean.
+
+The mouse and bracketed paste are on, as on the other platforms. None of this has been run on a
+Windows PC yet.
 
 ## Terminals and routes
 

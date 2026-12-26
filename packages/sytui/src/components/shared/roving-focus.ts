@@ -1,4 +1,5 @@
 import { createContext, useRef } from "react";
+import { focusReveals } from "../../direct-event-records.ts";
 import type { DirectHandle } from "../../react/index.ts";
 import type { KeyboardEvent, StateEvent } from "./events.ts";
 import { useFocusManagerRef } from "./focus-scope.ts";
@@ -50,6 +51,7 @@ export function useRovingFocus(
       event.continuePropagation();
       if (event.modifiers.some((name) => name !== "shift")) return;
       if (key === "tab") {
+        if (focusReveals.has(event)) return;
         // Focus the end Tab would leave from, then let the host's own Tab step past it.
         if (shift) focus.focusFirst();
         else focus.focusLast();

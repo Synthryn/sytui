@@ -109,7 +109,7 @@ describe("RadioGroup", () => {
         ),
       ),
     );
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     expect(getFocused()?.id).toBe("a");
     await view.user.keyboard("{Enter}");
     expect(seen).toEqual([]);
@@ -119,7 +119,7 @@ describe("RadioGroup", () => {
 
   it("is one Tab stop: first radio when none is selected, the selected one otherwise", async () => {
     const view = await mount(withLead(h(RadioGroup, { "aria-label": "Letters" }, ...choices())));
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     expect(getFocused()?.id).toBe("a");
     await view.user.keyboard("{Tab}");
     expect(getFocused()?.id).toBe("tail");
@@ -129,7 +129,7 @@ describe("RadioGroup", () => {
     const selected = await mount(
       withLead(h(RadioGroup, { "aria-label": "Letters", defaultValue: "b" }, ...choices())),
     );
-    await selected.user.keyboard("{Tab}");
+    await selected.user.keyboard("{Tab}{Tab}");
     expect(getFocused()?.id).toBe("b");
     await selected.user.keyboard("{Tab}");
     expect(getFocused()?.id).toBe("tail");
@@ -139,7 +139,7 @@ describe("RadioGroup", () => {
     const view = await mount(
       withLead(h(RadioGroup, { "aria-label": "Letters", defaultValue: "b" }, ...choices())),
     );
-    await view.user.keyboard("{Tab}{Tab}");
+    await view.user.keyboard("{Tab}{Tab}{Tab}");
     expect(getFocused()?.id).toBe("tail");
     await view.user.keyboard("\u001b[Z");
     expect(getFocused()?.id).toBe("b");
@@ -156,7 +156,7 @@ describe("RadioGroup", () => {
         ),
       ),
     );
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     await view.user.keyboard("{ArrowDown}");
     expect(getFocused()?.id).toBe("b");
     expect(checkedNames(view)).toEqual(["Beta"]);
@@ -184,7 +184,7 @@ describe("RadioGroup", () => {
         ),
       ),
     );
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     await view.user.keyboard("{ArrowDown}");
     expect(getFocused()?.id).toBe("c");
     expect(checkedNames(view)).toEqual(["Gamma"]);
@@ -194,7 +194,7 @@ describe("RadioGroup", () => {
     const view = await mount(
       withLead(h(RadioGroup, { "aria-label": "Letters", isReadOnly: true }, ...choices())),
     );
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     await view.user.keyboard("{ArrowDown}");
     expect(getFocused()?.id).toBe("b");
     await view.user.keyboard("{Tab}");
@@ -325,7 +325,7 @@ describe("RadioGroup", () => {
       ),
     );
     expect(log.at(-1)).toBe("false");
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     expect(log.at(-1)).toBe("true");
   });
 
@@ -343,7 +343,7 @@ describe("RadioGroup", () => {
     const view = await mount(
       withLead(h(RadioGroup, { "aria-label": "Letters", defaultValue: "a" }, ...choices())),
     );
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     for (let index = 0; index < 100; index += 1) await view.user.keyboard("{ArrowDown}");
     // 100 steps over 3 radios from the first land on the second.
     expect(getFocused()?.id).toBe("b");
@@ -413,7 +413,7 @@ describe("Radio", () => {
         ),
       ),
     );
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     expect(log.at(-1)).toBe("true/false/false");
     await view.user.keyboard("{Space}");
     expect(log.at(-1)).toBe("true/false/true");

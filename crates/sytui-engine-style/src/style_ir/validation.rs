@@ -336,6 +336,7 @@ pub(super) fn retained_extra_value(
         "overflow-x"
         | "overflow-y"
         | "pointer-events"
+        | "cursor"
         | "glyph-profile"
         | "font-family"
         | "background-gradient-direction" => match value {

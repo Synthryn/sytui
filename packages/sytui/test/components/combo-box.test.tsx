@@ -275,7 +275,7 @@ describe("ComboBox", () => {
 
     it("is out of the Tab order and named", async () => {
       const view = await mount(page(), SIZE);
-      await pressKeys(view, "{Tab}");
+      await pressKeys(view, "{Tab}{Tab}");
       expect(getFocused()?.id).toBe("beside");
       view.getByRole("button", { name: "Show suggestions" });
     });

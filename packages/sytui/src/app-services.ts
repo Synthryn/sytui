@@ -27,6 +27,9 @@ export function createAppServices(request: {
     repaint: () => {
       started().repaint();
     },
+    setMouseReporting: (reporting) => {
+      started().setMouseReporting(reporting);
+    },
     clipboard: {
       write: async (text, target) => started().clipboard.write(text, target),
       read: async (readOptions) => started().clipboard.read(readOptions),

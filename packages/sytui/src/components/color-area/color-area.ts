@@ -200,7 +200,7 @@ interface AreaPoint {
   height: number;
 }
 
-/** The pointer as 0 to 1 along each axis, by cell index; null before the area is placed. */
+/** The pointer as 0 to 1 along each axis, by cell index and the fraction of the cell where the terminal reports one; null before the area is placed. */
 function pointOf(
   rect: ReturnType<DirectHandle["getRect"]> | undefined,
   event: PointerEvent,
@@ -209,10 +209,10 @@ function pointOf(
   if (rect === null || rect === undefined) return null;
   const column = event.column - rect.column;
   const row = event.row - rect.row;
-  const x = along(column, rect.width);
+  const x = along(column + (event.columnFraction ?? 0.5) - 0.5, rect.width);
   return {
     x: mirrored ? 1 - x : x,
-    y: along(row, rect.height),
+    y: along(row + (event.rowFraction ?? 0.5) - 0.5, rect.height),
     column,
     row,
     width: rect.width,
@@ -258,11 +258,13 @@ export function ColorArea(props: ColorAreaProps): ReactElement {
     if (at === null) return;
     state.setDragging(true);
     thumb.current?.focus();
-    // A press on the thumb's own cell grabs it where it is rather than snapping it to the cell centre.
+    // Cell reports only name the cell: a press on the thumb's own cell grabs it where it is rather
+    // than snapping it to the centre. A pixel report says where in the cell the press landed.
     const here = state.getThumbPosition();
     const hereX = Math.round((mirrored ? 1 - here.x : here.x) * (at.width - 1));
     const hereY = Math.round(here.y * (at.height - 1));
-    if (hereX !== at.column || hereY !== at.row) state.setColorFromPoint(at.x, at.y);
+    if (event.columnFraction !== undefined || hereX !== at.column || hereY !== at.row)
+      state.setColorFromPoint(at.x, at.y);
   });
   const onPointerMove = useEvent((event: PointerEvent): void => {
     if (!state.isDragging) return;

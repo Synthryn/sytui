@@ -130,15 +130,15 @@ describe("token editor", () => {
 describe("renderer switch", () => {
   it("is absent without a host that can restart, and asks for the other route with the state", async () => {
     const plain = await mount("button", 80);
-    expect(plain.queryByRole("group", { name: "Renderer" })).toBeNull();
+    expect(plain.queryByRole("radiogroup", { name: "Renderer" })).toBeNull();
     const asked: { next: string; slug: string; mode: string }[] = [];
     const view = await mount("directory", 80, 40, {
       renderer: "kitty",
       onRendererChange: (next, state) => asked.push({ next, slug: state.slug, mode: state.mode }),
     });
-    view.getByRole("button", { name: "kitty", selected: true });
+    view.getByRole("radio", { name: "kitty", checked: true });
     await chooseTheme(view, "Light");
-    await view.user.press(view.getByRole("button", { name: "cell" }));
+    await view.user.press(view.getByRole("radio", { name: "cell" }));
     expect(asked).toEqual([{ next: "cell", slug: "directory", mode: "light" }]);
   });
 
@@ -148,7 +148,7 @@ describe("renderer switch", () => {
       initialMode: "light",
       onRendererChange: () => undefined,
     });
-    view.getByRole("button", { name: "cell", selected: true });
+    view.getByRole("radio", { name: "cell", checked: true });
     expect(view.frame()).toContain("Light");
     expect(view.queryByRole("document", { name: "Editor layout" })).not.toBeNull();
   });
@@ -277,7 +277,8 @@ describe("editor code pane", () => {
       expect(view.frame()).toContain("━");
       for (const line of view.frame().split("\n")) expect(line.length).toBeLessThanOrEqual(columns);
       await view.user.press(view.getByRole("tab", { name: "main.ts" }));
-      await view.user.keyboard("{Tab}{Tab}");
+      // The first Tab shows focus on the clicked tab; the next two reach the pane.
+      await view.user.keyboard("{Tab}{Tab}{Tab}");
       await view.user.keyboard("{End}");
       expect(lineWith(view, TAIL)).not.toBe("");
       expect(lineWith(view, TAIL).indexOf(TAIL) + TAIL.length).toBeLessThanOrEqual(columns);

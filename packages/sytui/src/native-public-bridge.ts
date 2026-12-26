@@ -34,6 +34,7 @@ import type {
 } from "./facade-types.ts";
 import { SytuiAppError } from "./errors.ts";
 import type { TextSelectionController } from "./controllers/index.ts";
+import type { TextSelectionScroller } from "./controllers/text-selection-scroll.ts";
 import type { TextSelectionSourceLookup } from "./controllers/text-selection-source.ts";
 import { retainedNativeFrame } from "./host/native-frame.ts";
 import type { createNativeVectorGraphicsEvidenceSource } from "./capabilities.ts";
@@ -411,7 +412,7 @@ function createPublicNativeBridge<State>({
       capabilitySnapshot: () =>
         currentNativeCapabilitySnapshot(assembled, nativeVectorGraphicsEvidence.syncRoute),
       modes: assembled.selection.modes satisfies NativeTerminalModes,
-      ...publicSelectionOptions(textSelection, source, source.direct.sourceTextOf),
+      ...publicSelectionOptions(textSelection, source, source.direct),
       consumeInterrupts,
       inputIngressHost: assembled.host,
       selectionPaintHost: {
@@ -701,11 +702,15 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
 export function publicSelectionOptions(
   controller: TextSelectionController | undefined,
   source: Readonly<{ getSnapshot: () => unknown }>,
-  sourceTextOf?: TextSelectionSourceLookup,
+  direct?: Readonly<{
+    sourceTextOf?: TextSelectionSourceLookup;
+    events?: Readonly<{ selectionScroller?: TextSelectionScroller | undefined }>;
+  }>,
 ): Pick<NativeFacadeBridgeOptions<unknown>, "selection" | "selectionFrame" | "selectionDragging"> {
   if (controller === undefined) return {};
   let frameSource: unknown;
-  controller.setSource(sourceTextOf);
+  controller.setSource(direct?.sourceTextOf);
+  controller.setScroller(direct?.events?.selectionScroller);
   return {
     selection: () => controller.snapshot.selection ?? undefined,
     selectionDragging: () => controller.snapshot.dragging,
@@ -719,6 +724,7 @@ export function publicSelectionOptions(
       frameSource = current;
       // Pressing a focusable row republishes the frame for its own focus change. Only a source
       // update ends a drag; the next frame set after release carries the settled geometry.
+      if (controller.holdDragFrame(() => retainedNativeFrame(frame))) return;
       if (controller.snapshot.dragging && sameSource) return;
       // The controller reads the frame at the next gesture, which may be after native dropped
       // its tables; selection then has no frame until the next commit delivers one.

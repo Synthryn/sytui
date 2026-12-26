@@ -76,6 +76,7 @@ describe("sytui public facade", () => {
       "repaint",
       "run",
       "setKeymap",
+      "setMouseReporting",
       "snapshot",
       "start",
       "step",

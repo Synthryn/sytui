@@ -226,7 +226,7 @@ describe("TextField", () => {
         h("view", { id: "next", focusable: true }, h("text", null, "next")),
       ),
     );
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     expect(log.at(-1)).toBe("false/false");
     await view.user.keyboard("{Tab}");
     expect(log.at(-1)).toBe("true/true");

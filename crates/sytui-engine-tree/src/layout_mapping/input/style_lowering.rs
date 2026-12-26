@@ -420,6 +420,7 @@ impl LayoutMapper {
                 // Painted by the stacking and visibility passes, not placed here.
                 | "z-index"
                 | "isolation"
+                | "cursor"
                 | "visibility"
                 | "radius"
                 | "radiusTopLeft"

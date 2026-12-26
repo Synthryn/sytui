@@ -83,7 +83,7 @@ describe("Disclosure", () => {
 
   it("opens with Enter and Space and closes again; the panel is a group named by the trigger", async () => {
     const view = await mountList(one());
-    expect(await focusAfter(view, "{Tab}")).toBe("Details");
+    expect(await focusAfter(view, "{Tab}{Tab}")).toBe("Details");
     await view.user.keyboard("{Enter}");
     view.getByText("Body text");
     view.getByRole("group", { name: "Details" });
@@ -120,7 +120,7 @@ describe("Disclosure", () => {
 
   it("a disabled disclosure keeps its trigger off the Tab walk and ignores a press", async () => {
     const view = await mountList(one({ isDisabled: true }));
-    expect(await focusAfter(view, "{Tab}")).toBe("after");
+    expect(await focusAfter(view, "{Tab}{Tab}")).toBe("after");
     await view.user.press(view.getByText("Details"));
     expect(view.queryByText("Body text")).toBeNull();
   });
@@ -170,7 +170,7 @@ describe("DisclosureGroup", () => {
 
   it("every trigger is a Tab stop and Enter toggles; there is no arrow navigation", async () => {
     const view = await mountList(group());
-    expect(await focusAfter(view, "{Tab}")).toBe("First");
+    expect(await focusAfter(view, "{Tab}{Tab}")).toBe("First");
     expect(await focusAfter(view, "{ArrowDown}")).toBe("First");
     await view.user.keyboard("{Enter}");
     expect(open(view)).toEqual(["a"]);
@@ -189,7 +189,7 @@ describe("DisclosureGroup", () => {
   it("disables every disclosure with isDisabled", async () => {
     const view = await mountList(group({ isDisabled: true, defaultExpandedKeys: ["a"] }));
     expect(open(view)).toEqual(["a"]);
-    expect(await focusAfter(view, "{Tab}")).toBe("after");
+    expect(await focusAfter(view, "{Tab}{Tab}")).toBe("after");
     await view.user.press(view.getByText("Second"));
     expect(open(view)).toEqual(["a"]);
   });

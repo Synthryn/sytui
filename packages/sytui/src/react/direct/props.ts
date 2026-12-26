@@ -255,6 +255,15 @@ function diffMaps(
   }
 }
 
+/** Whether a press lands on the element; a press there starts no text selection. */
+function takesPress(props: Props): boolean {
+  return (
+    typeof props.onPress === "function" ||
+    typeof props.onPressStart === "function" ||
+    typeof props.onPressEnd === "function"
+  );
+}
+
 /** Properties emitted when a node is created. */
 export function emitCreateProperties(
   handle: SliceHandle,
@@ -267,6 +276,8 @@ export function emitCreateProperties(
     const value = scalar(name, props[name]);
     if (value !== null) operations.push({ kind: "set-property", handle, name, value });
   }
+  if (takesPress(props))
+    operations.push({ kind: "set-property", handle, name: "actionable", value: TRUE });
   // The native layout takes a retained root out of flow only with this property.
   if (kind === "overlay")
     operations.push({ kind: "set-property", handle, name: "overlay", value: TRUE });
@@ -313,6 +324,13 @@ export function emitUpdateProperties(
     if (scalar(name, previous[name]) !== null) {
       operations.push({ kind: "remove-property", handle, name });
     }
+  }
+  if (takesPress(previous) !== takesPress(next)) {
+    operations.push(
+      takesPress(next)
+        ? { kind: "set-property", handle, name: "actionable", value: TRUE }
+        : { kind: "remove-property", handle, name: "actionable" },
+    );
   }
   if (kind === "input" && previous.semantics !== next.semantics) {
     diffMaps(

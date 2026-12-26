@@ -183,6 +183,7 @@ function createHarness(): Harness {
     invalidate: () => Promise.resolve(null),
     suspend: () => undefined,
     repaint: () => undefined,
+    setMouseReporting: () => undefined,
     whenIdle: () => Promise.resolve(),
     dispose: close,
   };

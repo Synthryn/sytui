@@ -91,7 +91,7 @@ describe("DateRangePicker", () => {
       ),
       SIZE,
     );
-    await view.user.keyboard("{Tab}{Tab}{Tab}{Tab}{Tab}{Tab}{Tab}{Enter}");
+    await view.user.keyboard("{Tab}{Tab}{Tab}{Tab}{Tab}{Tab}{Tab}{Tab}{Enter}");
     expect(data).toEqual({ from: "2026-06-10", to: "2026-06-12" });
   });
 });
@@ -178,7 +178,7 @@ describe("DateRangePicker behaviour", () => {
       const names = nodesOf(view, "group").map((node) => node.name);
       expect(names).toContain("Start Date");
       expect(names).toContain("End Date");
-      await view.user.keyboard("{Tab}{Tab}");
+      await view.user.keyboard("{Tab}{Tab}{Tab}");
       expect(firstLine(view)).toMatch(/^6\/10\/\[2026\]\s+(-\s+)?6\/12\/2026$/u);
       await view.user.keyboard("{Tab}");
       expect(firstLine(view)).toMatch(/^6\/10\/2026\s+(-\s+)?\[6\]\/12\/2026$/u);
@@ -303,7 +303,7 @@ describe("DateRangePicker behaviour", () => {
         WIDE,
       );
       expect(view.frame()).not.toContain("Value must be");
-      await view.user.keyboard("{Tab}{Tab}{Tab}{Tab}{Tab}{Tab}{Tab}{Enter}");
+      await view.user.keyboard("{Tab}{Tab}{Tab}{Tab}{Tab}{Tab}{Tab}{Tab}{Enter}");
       expect(submitted).toEqual([]);
       expect(view.frame()).toContain("Value must be 6/20/2026 or earlier.");
     });
@@ -426,7 +426,7 @@ describe("DateRangePicker behaviour", () => {
   describe("focus and RTL", () => {
     it("Escape restores focus to the segment that opened it", async () => {
       const view = await mount(picker({ defaultValue: range(10, 12) }), SIZE);
-      await view.user.keyboard("{Tab}{Tab}{Tab}");
+      await view.user.keyboard("{Tab}{Tab}{Tab}{Tab}");
       expect(firstLine(view)).toMatch(/\s+(-\s+)?\[6\]\/12\/2026$/u);
       await view.user.keyboard("{Alt+ArrowDown}");
       view.getByRole("dialog");

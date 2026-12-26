@@ -73,6 +73,7 @@ const TEXT_PAIRS: readonly (readonly [TokenName, TokenName])[] = [
   ["--color-muted-foreground", "--color-card"],
   ["--color-primary-foreground", "--color-primary"],
   ["--color-accent-foreground", "--color-accent"],
+  ["--color-selection-foreground", "--color-selection"],
   ["--color-secondary-foreground", "--color-secondary"],
   ["--color-destructive-foreground", "--color-destructive"],
 ];

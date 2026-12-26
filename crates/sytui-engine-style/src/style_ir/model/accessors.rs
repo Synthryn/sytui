@@ -199,7 +199,7 @@ impl StyleIR {
             | "background-gradient-shape"
             | "box-shadow-inset" => self.retained_override_value(name, property, computed),
             "flex-grow" | "flex-shrink" | "flex-basis" | "overflow-x" | "overflow-y"
-            | "scrollbar-width" | "min-width" | "min-height" | "pointer-events"
+            | "scrollbar-width" | "min-width" | "min-height" | "pointer-events" | "cursor"
             | "glyph-profile" | "font-family" | "font-size" | "text-overflow" | "disabled"
             | "focusable" => {
                 retained_extra_value(name, Self::computed_value(computed, property, name)?)

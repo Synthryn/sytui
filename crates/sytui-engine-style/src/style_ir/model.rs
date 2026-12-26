@@ -329,6 +329,7 @@ impl StyleIR {
             "min-width" => "minWidth",
             "min-height" => "minHeight",
             "pointer-events" => "pointerEvents",
+            "cursor" => "cursor",
             "glyph-profile" => "glyphProfile",
             "flex-grow" => "flex-grow",
             "flex-shrink" => "flex-shrink",

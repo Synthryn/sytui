@@ -1,6 +1,8 @@
 // What the terminal says about itself at start-up. The answers only choose which proof runs; a
 // proof still decides the route.
 
+use crate::PointerShapeNames;
+
 /// Longest answer kept.
 const MAX_ANSWER_BYTES: usize = 128;
 
@@ -22,6 +24,9 @@ struct FeatureQuestion {
     answer: KittyFeatureAnswer,
 }
 
+const COLOR_SCHEME_REPORTS: u8 = 1;
+const PIXEL_MOUSE: u8 = 2;
+
 /// The identity questions of one session and their answers.
 #[derive(Debug, Default)]
 pub struct TerminalIdentity {
@@ -30,10 +35,13 @@ pub struct TerminalIdentity {
     secondary_attributes: Option<String>,
     graphics_attributes: Option<String>,
     keyboard_protocol: bool,
+    /// Set by an answer to the pointer shape question.
+    answered_shapes: Option<PointerShapeNames>,
     true_color: bool,
     default_foreground: Option<[u8; 3]>,
     default_background: Option<[u8; 3]>,
-    color_scheme_reports: bool,
+    /// DEC private modes the terminal answered it can switch.
+    switchable_modes: u8,
     // Unicode placeholders, then placement relative to a parent below text.
     features: [FeatureQuestion; 2],
 }
@@ -49,6 +57,11 @@ pub const DEFAULT_COLORS_QUERY: &[u8] = b"\x1b]10;?\x1b\\\x1b]11;?\x1b\\";
 /// Ask whether the terminal can report a change of its colour scheme (DECRQM 2031).
 const COLOR_SCHEME_REPORTS_QUERY: &[u8] = b"\x1b[?2031$p";
 
+/// Ask which pointer shape is shown; only a terminal that takes shapes answers (OSC 22).
+const POINTER_SHAPE_QUERY: &[u8] = b"\x1b]22;?__current__\x1b\\";
+/// Ask whether the terminal can report the mouse in pixels (DECRQM 1016).
+const PIXEL_MOUSE_QUERY: &[u8] = b"\x1b[?1016$p";
+
 impl TerminalIdentity {
     /// The version, secondary-attributes, keyboard and default-colour questions, plus the Sixel
     /// size and graphics feature questions when `graphics` and the 24-bit colour question when
@@ -59,6 +72,8 @@ impl TerminalIdentity {
         let mut query = b"\x1b[>q\x1b[>c\x1b[?u".to_vec();
         query.extend_from_slice(DEFAULT_COLORS_QUERY);
         query.extend_from_slice(COLOR_SCHEME_REPORTS_QUERY);
+        query.extend_from_slice(POINTER_SHAPE_QUERY);
+        query.extend_from_slice(PIXEL_MOUSE_QUERY);
         if true_color {
             query.extend_from_slice(TRUE_COLOR_QUERY);
         }
@@ -107,9 +122,18 @@ impl TerminalIdentity {
                 true
             }
             InputReplyKind::Csi if command == "y" => {
-                let Some(state) = payload.strip_prefix("2031;") else { return false };
+                let Some((mode, state)) = payload.split_once(';') else { return false };
+                let mode = match mode {
+                    "1016" => PIXEL_MOUSE,
+                    "2031" => COLOR_SCHEME_REPORTS,
+                    _ => return false,
+                };
                 // Set or reset: the mode exists and can be switched.
-                self.color_scheme_reports = matches!(state.trim_end_matches('$'), "1" | "2");
+                if matches!(state.trim_end_matches('$'), "1" | "2") {
+                    self.switchable_modes |= mode;
+                } else {
+                    self.switchable_modes &= !mode;
+                }
                 true
             }
             InputReplyKind::Csi if command == "S" => {
@@ -131,6 +155,11 @@ impl TerminalIdentity {
             }
             InputReplyKind::Osc if command == "11" => {
                 self.default_background = reported_color(payload).or(self.default_background);
+                true
+            }
+            // Kitty answers `22:0`, which the parser leaves whole; others may answer `22;0`.
+            InputReplyKind::Osc if command == "22" || command.starts_with("22:") => {
+                self.answered_shapes = Some(PointerShapeNames::Css);
                 true
             }
             InputReplyKind::Apc => self.observe_feature(command, payload),
@@ -210,7 +239,30 @@ impl TerminalIdentity {
     /// Whether the terminal can report a change of its colour scheme.
     #[must_use]
     pub const fn color_scheme_reports(&self) -> bool {
-        self.color_scheme_reports
+        self.switchable_modes & COLOR_SCHEME_REPORTS != 0
+    }
+
+    /// Whether the terminal can report the mouse in pixels.
+    #[must_use]
+    pub const fn pixel_mouse(&self) -> bool {
+        self.switchable_modes & PIXEL_MOUSE != 0
+    }
+
+    /// The names this terminal takes for pointer shapes; `None` when it takes none.
+    ///
+    /// tmux drops OSC 22, so nothing is named under it.
+    #[must_use]
+    pub fn pointer_shape_names(&self) -> Option<PointerShapeNames> {
+        let version = self.version.as_deref().unwrap_or_default();
+        if version.starts_with("tmux") {
+            None
+        } else if version.starts_with("XTerm(") {
+            Some(PointerShapeNames::X11)
+        } else if ["ghostty", "iTerm2", "Konsole"].iter().any(|name| version.starts_with(name)) {
+            Some(PointerShapeNames::Css)
+        } else {
+            self.answered_shapes
+        }
     }
 
     /// Whether the terminal's background is dark; `None` until it reported one.
@@ -327,6 +379,26 @@ mod identity_tests {
         assert_eq!(identity.graphics_attributes(), Some("2;0;1000;1000"));
         assert_eq!(identity.device_attributes(), Some("62;1;4"));
         assert!(!identity.keyboard_protocol());
+    }
+
+    #[test]
+    fn only_terminals_that_take_pointer_shapes_are_given_names() {
+        use PointerShapeNames::{Css, X11};
+        for (reply, names) in [
+            (&b"\x1b]22:0\x1b\\"[..], Some(Css)),
+            (b"\x1b]22;0\x1b\\", Some(Css)),
+            (b"\x1bP>|ghostty 1.2.0\x1b\\", Some(Css)),
+            (b"\x1bP>|iTerm2 3.5.0\x1b\\", Some(Css)),
+            (b"\x1bP>|Konsole 25.04\x1b\\", Some(Css)),
+            (b"\x1bP>|XTerm(390)\x1b\\", Some(X11)),
+            (b"\x1bP>|tmux 3.4\x1b\\\x1b]22:0\x1b\\", None),
+            (b"\x1bP>|foot(1.16.2)\x1b\\", None),
+            (b"", None),
+        ] {
+            let mut identity = TerminalIdentity::default();
+            observe(&mut identity, reply);
+            assert_eq!(identity.pointer_shape_names(), names, "{}", String::from_utf8_lossy(reply));
+        }
     }
 
     #[test]

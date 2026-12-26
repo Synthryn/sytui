@@ -1,3 +1,4 @@
+import { startInterval, type Timer } from "./runtime/timers.ts";
 import type { SelectionInputDecision } from "./selection-paint.ts";
 import { nativeSelectionStartAllowed } from "./host/interaction-native-hit-test.ts";
 import type { InputInteractionHostOptions, InputMouseEvent } from "./host/index.ts";
@@ -10,6 +11,8 @@ export interface PublicSelectionPointerBridge {
   readonly onPointerContinuation: NonNullable<InputInteractionHostOptions["onPointerContinuation"]>;
 }
 
+const DRAG_SCROLL_MS = 50;
+
 export function createPublicSelectionPointerBridge(
   controller: TextSelectionController,
   onMouse: InputInteractionHostOptions["onMouse"],
@@ -17,6 +20,26 @@ export function createPublicSelectionPointerBridge(
   onSelectionChange: (decision: SelectionInputDecision) => void,
 ): PublicSelectionPointerBridge {
   const decisions = new WeakSet<object>();
+  // A pointer held still past a scroll area's edge sends no events; this keeps it scrolling.
+  let scrolling: Timer | undefined;
+  const followDrag = (event: InputMouseEvent): void => {
+    scrolling?.cancel();
+    const step = (): boolean => {
+      const { revision } = controller.snapshot;
+      const more = controller.scrollDrag();
+      if (controller.snapshot.revision !== revision)
+        onSelectionChange({ event, handled: true, changed: true });
+      return more;
+    };
+    if (!step()) return;
+    scrolling = startInterval(
+      () => {
+        if (!step()) scrolling?.cancel();
+      },
+      DRAG_SCROLL_MS,
+      { unref: true },
+    );
+  };
   const dispatchSelection = (event: InputMouseEvent): boolean => {
     // Rust decides whether a press may start selection; TS only forwards it.
     if (event.action === "press" && !nativeSelectionStartAllowed(event)) {
@@ -25,6 +48,7 @@ export function createPublicSelectionPointerBridge(
     }
     const selected = controller.dispatchPointer(event);
     decisions.add(event);
+    followDrag(event);
     if (selected.handled)
       onSelectionChange({ event, handled: selected.handled, changed: selected.changed });
     return selected.handled;

@@ -280,7 +280,7 @@ describe("gliding focus reveal", () => {
   it("glides to a focused control, never showing it at its final place before the end", async () => {
     const clock = manualClock();
     const result = await mountFocusList(clock.feel);
-    await result.user.keyboard("{Tab}");
+    await result.user.keyboard("{Tab}{Tab}");
     const rows = [farRow(result)];
     const tops = [topLine(result)];
     for (let at = 0; at < 160; at += 16) {
@@ -301,7 +301,7 @@ describe("gliding focus reveal", () => {
   it("reveals at once under reduced motion", async () => {
     const clock = manualClock();
     const result = await mountFocusList(clock.feel, { reducedMotion: true });
-    await result.user.keyboard("{Tab}");
+    await result.user.keyboard("{Tab}{Tab}");
     expect(farRow(result)).toBe(VIEW_ROWS - 1);
   });
 });

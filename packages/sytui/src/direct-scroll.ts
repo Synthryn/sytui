@@ -11,6 +11,10 @@ import type {
   DirectScrollInsets,
   DirectScrollIntoViewOptions,
 } from "./react/index.ts";
+import type {
+  TextSelectionScrollArea,
+  TextSelectionScroller,
+} from "./controllers/text-selection-scroll.ts";
 import type { DirectInteractionGraph } from "./direct-interaction-graph.ts";
 
 export interface DirectScrollOptions {
@@ -67,6 +71,8 @@ export interface DirectScroll {
   scrollInfo(node: bigint): DirectScrollInfo | null;
   /** The content box of a node in the last accepted commit, or null. */
   contentRect(node: bigint): DirectRect | null;
+  /** The containers a selection drag can scroll, from the last accepted commit. */
+  readonly selectionScroller: TextSelectionScroller;
 }
 
 /** What a plain navigation key asks of a container; semantic events say `ArrowDown`, parser records `down`. */
@@ -103,6 +109,29 @@ class Scroll implements DirectScroll {
   /** When wheel reports were last handed to a commit, and how long the event loop had idled then. */
   #wheeled: { readonly at: number; readonly idle: number } | undefined;
   #scrolled: readonly string[] = [];
+
+  readonly selectionScroller: TextSelectionScroller = {
+    // The smallest scrollable content box under the cell is the innermost one.
+    at: ({ column, row }) =>
+      this.#placements
+        .filter(({ contentRect: box, ...placement }) => {
+          return (
+            maxRow({ ...placement, contentRect: box }) > 0 &&
+            column >= box.column &&
+            column < box.column + box.width &&
+            row >= box.row &&
+            row < box.row + box.height
+          );
+        })
+        .map(scrollArea)
+        .toSorted((left, right) => left.width * left.height - right.width * right.height)[0] ??
+      null,
+    area: (node) => {
+      const placement = this.#lookup().get(node);
+      return placement === undefined ? null : scrollArea(placement);
+    },
+    scrollTo: (node, offset) => void this.scrollContainer(BigInt(node), offset, false),
+  };
 
   constructor(options: DirectScrollOptions) {
     this.#graph = options.graph;
@@ -333,6 +362,19 @@ function insets(value: DirectScrollInsets | undefined): { top: number; bottom: n
 
 function maxRow(placement: NativeGeometryPlacement): number {
   return Math.max(0, placement.scrollExtent.height - placement.contentRect.height);
+}
+
+function scrollArea(placement: NativeGeometryPlacement): TextSelectionScrollArea {
+  const { column, row, width, height } = placement.contentRect;
+  return {
+    node: placement.nativeNode,
+    column,
+    row,
+    width,
+    height,
+    offset: placement.scrollOffset.rows,
+    max: maxRow(placement),
+  };
 }
 
 export function createDirectScroll(options: DirectScrollOptions): DirectScroll {

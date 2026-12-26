@@ -93,7 +93,7 @@ describe("Breadcrumbs", () => {
   it("walks the links with Tab, skipping the current one, and Enter runs onAction", async () => {
     const actions: Key[] = [];
     const view = await mountList(trail({ onAction: (key: Key) => actions.push(key) }));
-    expect(await focusAfter(view, "{Tab}")).toBe("Home");
+    expect(await focusAfter(view, "{Tab}{Tab}")).toBe("Home");
     await view.user.keyboard("{Enter}");
     expect(await focusAfter(view, "{Tab}")).toBe("Docs");
     await view.user.keyboard("{Enter}");
@@ -103,7 +103,7 @@ describe("Breadcrumbs", () => {
 
   it("disables every link with isDisabled", async () => {
     const view = await mountList(trail({ isDisabled: true }));
-    expect(await focusAfter(view, "{Tab}")).toBe("after");
+    expect(await focusAfter(view, "{Tab}{Tab}")).toBe("after");
   });
 
   it("builds steps from items and shows the separator", async () => {

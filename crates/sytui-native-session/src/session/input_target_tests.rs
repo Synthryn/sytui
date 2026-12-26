@@ -152,7 +152,8 @@ fn pending_key(engine: &Engine, sequence: u64) -> PendingInput {
 
 fn pending_event(engine: &Engine, mut event: SemanticEvent) -> PendingInput {
     let sequence = event.sequence().get();
-    let target = resolve_input_target(engine, &mut event, &[], Some(handle(2))).expect("route");
+    let target =
+        resolve_input_target(engine, &mut event, (0, 0), &[], Some(handle(2))).expect("route");
     PendingInput {
         protocol_event: Some(event),
         record: TerminalInputEvent {
@@ -238,7 +239,7 @@ fn explicit_focus_is_shared_by_native_and_semantic_snapshots() {
 fn stale_focus_event_is_rejected_without_retargeting_input() {
     let engine = routed_engine(false);
     let mut event = focus(1, Some(handle(3)), true);
-    let error = resolve_input_target(&engine, &mut event, &[], Some(handle(2)))
+    let error = resolve_input_target(&engine, &mut event, (0, 0), &[], Some(handle(2)))
         .expect_err("removed focus target must be rejected");
     assert_eq!(error.message(), "focus target is stale");
 }
@@ -358,7 +359,7 @@ fn deleted_focus_target_is_not_reused_by_a_later_key_route() {
         .expect("mount applies");
 
     let mut first = key(1);
-    let routed = resolve_input_target(&engine, &mut first, &[], Some(child))
+    let routed = resolve_input_target(&engine, &mut first, (0, 0), &[], Some(child))
         .expect("route")
         .expect("current focus target");
     assert_eq!(routed.node, 2);
@@ -377,7 +378,7 @@ fn deleted_focus_target_is_not_reused_by_a_later_key_route() {
         .expect("delete applies");
     let mut second = key(2);
     assert!(
-        resolve_input_target(&engine, &mut second, &[], Some(child))
+        resolve_input_target(&engine, &mut second, (0, 0), &[], Some(child))
             .expect("route deleted target")
             .is_none()
     );

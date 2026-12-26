@@ -47,7 +47,7 @@ describe("after a scroll", () => {
       </div>,
       view,
     );
-    await app.user.keyboard("{Tab}{Tab}{Tab}");
+    await app.user.keyboard("{Tab}{Tab}{Tab}{Tab}");
     expect(app.queryByText("last")).not.toBeNull();
     expect(app.queryByText("tip")).not.toBeNull();
     await app.unmount();

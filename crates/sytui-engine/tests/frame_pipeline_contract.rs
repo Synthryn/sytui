@@ -9,10 +9,10 @@ mod handle_fixture;
 use frame_pipeline_common::*;
 
 use sytui_engine::{
-    AnsiCapabilities, AnsiEncodeOptions, CellRole, DiffOperation, Engine, FramePipelineError,
-    FramePipelineOptions, LayoutViewport, ScreenPoint, ScreenSelection, StyleCacheContext,
-    StyleCacheNodeIdentity, StyleLocalVariantContext, TextRunError, UnicodeProfile,
-    default_unicode_profile,
+    AnsiCapabilities, AnsiColorDepth, AnsiEncodeOptions, CellRole, DiffOperation, Engine,
+    FramePipelineError, FramePipelineOptions, LayoutViewport, ScreenPoint, ScreenSelection,
+    StyleCacheContext, StyleCacheNodeIdentity, StyleLocalVariantContext, TextRunError,
+    UnicodeProfile, default_unicode_profile,
 };
 use sytui_protocol::{
     CURRENT_PROTOCOL_REVISION, Mutation, MutationBatch, PropertyValue, TransactionId,
@@ -702,4 +702,35 @@ fn native_pipeline_materializes_view_text_in_its_solved_content_rect() {
         frame.screen().glyph(glyph_id).map(sytui_engine::ScreenGlyph::source_owner),
         Some(Some(view.node().get()))
     );
+}
+
+#[test]
+fn selected_cells_take_the_selection_pair_and_reverse_only_without_color() {
+    for (depth, expected) in [
+        (AnsiColorDepth::TrueColor, "38;2;255;255;255;48;2;59;79;156"),
+        (AnsiColorDepth::Ansi256, "38;5;231;48;5;61"),
+        (AnsiColorDepth::Monochrome, "\u{1b}[0;7m"),
+    ] {
+        let mut engine = Engine::new();
+        engine.apply_batch(&first_frame("ready")).expect("batch");
+        let selectable = MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                property(handle(3), "selectable", PropertyValue::Bool(true)),
+                Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") },
+            ],
+        )
+        .expect("selectable batch");
+        engine.apply_batch(&selectable).expect("selectable applies");
+        let selection = ScreenSelection::new(ScreenPoint::new(0, 0), ScreenPoint::new(0, 3));
+        let mut options = FramePipelineOptions::new(8).with_selection(Some(selection));
+        options.ansi.capabilities.color_depth = depth;
+
+        lay_out(&mut engine, 8, 1);
+        let frame = engine.commit_frame_with_options(options).expect("frame");
+        let ansi = String::from_utf8_lossy(frame.ansi().bytes()).into_owned();
+        assert!(ansi.contains(expected), "{depth:?}: {ansi:?}");
+        let inverse = ansi.contains("\u{1b}[0;7m") || ansi.contains(";7;");
+        assert_eq!(inverse, depth == AnsiColorDepth::Monochrome, "{depth:?}: {ansi:?}");
+    }
 }

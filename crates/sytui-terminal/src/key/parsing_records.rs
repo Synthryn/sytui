@@ -15,6 +15,7 @@ use super::{
     csi_key, csi_modifiers, keypad_key, kitty_key, kitty_text_only, modify_other_keys, parse_csi,
     parse_sgr_mouse, safe_payload, tilde_key,
 };
+use crate::records::MouseAction;
 
 impl InputParser {
     pub(super) fn finish_csi(
@@ -37,7 +38,7 @@ impl InputParser {
                     && parsed
                         .parameters
                         .first()
-                        .is_some_and(|parameter| matches!(parameter, Some(2026 | 2031 | 5522)))
+                        .is_some_and(|parameter| matches!(parameter, Some(1016 | 2026 | 2031 | 5522)))
                     && parsed.subparameters.iter().all(|field| field.len() == 1)
         );
         self.abort_pending();
@@ -227,12 +228,26 @@ impl InputParser {
             }
             if parsed.private_marker == Some('<')
                 && parsed.subparameters.iter().all(|field| field.len() == 1)
-                && let Some(mouse) =
-                    parse_sgr_mouse(&parsed.parameters, final_byte == 'm', self.mouse_encoding)
+                && let Some(mouse) = parse_sgr_mouse(
+                    &parsed.parameters,
+                    final_byte == 'm',
+                    self.mouse_encoding,
+                    self.mouse_pixels,
+                )
             {
                 // Buttons 8 to 11 (Back, Forward) have no pointer event: as button `None` they
                 // would read as a press, or as the release of the button already held.
-                if parsed.parameters[0].is_none_or(|code| code & 128 == 0) {
+                // A window left during a drag is not the end of it: a terminal that says so also
+                // goes on reporting the pointer outside, and the release.
+                let left = matches!(mouse.action, MouseAction::Leave);
+                match mouse.action {
+                    MouseAction::Press => self.held_buttons = self.held_buttons.saturating_add(1),
+                    MouseAction::Release => self.held_buttons = self.held_buttons.saturating_sub(1),
+                    _ => {}
+                }
+                if parsed.parameters[0].is_none_or(|code| code & 128 == 0)
+                    && !(left && self.held_buttons > 0)
+                {
                     self.emit_mouse(events, mouse);
                 }
                 return true;

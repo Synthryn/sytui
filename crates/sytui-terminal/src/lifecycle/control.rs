@@ -34,6 +34,12 @@ where
         self.platform.expect_replies_within(window);
     }
 
+    /// Leaving raw mode next waits for the answer to one last status question, after those to
+    /// `earlier` ones.
+    pub fn ask_closing_question(&mut self, earlier: usize) {
+        self.platform.ask_closing_question(earlier);
+    }
+
     /// Records that the terminal stopped draining, so restoring it stays bounded.
     pub fn report_output_stalled(&mut self) {
         self.set_cleanup_retry_deadline_ms(0);

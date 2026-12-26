@@ -29,9 +29,38 @@ pub(super) fn distance_to(rect: InteractionRect, column: i64, row: i64) -> i64 {
     dx.saturating_mul(dx).saturating_add(dy.saturating_mul(dy))
 }
 
+/// How far, in 256ths of a cell, a pointer inside its cell still is from the side facing `rect`.
+///
+/// Settles equal cell distances. A pointer known only to the cell counts as its middle, so
+/// every side is equally far and paint order decides.
+pub(super) fn approach(
+    rect: InteractionRect,
+    column: i64,
+    row: i64,
+    offset_column: u8,
+    offset_row: u8,
+) -> i64 {
+    let side = |start: i64, extent: u32, at: i64, offset: u8| {
+        let offset = if offset == 0 { 128 } else { i64::from(offset) };
+        if at < start {
+            256 - offset
+        } else if at >= start + i64::from(extent) {
+            offset
+        } else {
+            0
+        }
+    };
+    side(rect.column, rect.width, column, offset_column).max(side(
+        rect.row,
+        rect.height,
+        row,
+        offset_row,
+    ))
+}
+
 pub(super) fn keep_nearest(
-    best: &mut Option<(i64, HitTestResult)>,
-    distance: i64,
+    best: &mut Option<((i64, i64), HitTestResult)>,
+    distance: (i64, i64),
     candidate: &HitTestResult,
 ) {
     let better = best.as_ref().is_none_or(|(held, hit)| {

@@ -170,7 +170,7 @@ describe("monochrome state cue", () => {
   it("keeps the focused slider thumb visibly apart from the unfocused one", async () => {
     const idle = await mountList(THUMB, OPTIONS);
     const focused = await mountList(THUMB, OPTIONS);
-    await focused.user.keyboard("{Tab}");
+    await focused.user.keyboard("{Tab}{Tab}");
     // Focus swaps the glyph, so the cue survives without colour.
     expect(idle.frame()).not.toContain("◆");
     expect(focused.frame()).toContain("◆");

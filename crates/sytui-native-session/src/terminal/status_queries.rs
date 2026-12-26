@@ -176,4 +176,16 @@ impl NativeTerminal {
             session.expect_replies_within(wait);
         }
     }
+
+    /// Ends a suspend with a question of its own, so no owed answer is typed into the shell. A
+    /// terminal that never answered one is not asked.
+    pub(super) fn ask_closing_question_before_release(&mut self) {
+        if !self.vt_controls_allowed || self.status_queries.silent {
+            return;
+        }
+        let earlier = self.status_queries.open.len();
+        if let super::NativeTerminalBackend::Physical { session, .. } = &mut self.backend {
+            session.ask_closing_question(earlier);
+        }
+    }
 }

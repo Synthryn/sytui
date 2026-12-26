@@ -99,7 +99,7 @@ describe("TagGroup", () => {
       ),
       { columns: 20, rows: 5, painted: true },
     );
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     const corner = view.cellAt(1, 0);
     expect(corner.text).toBe("╭");
     expect(corner.foreground).toBe(view.cell("Alpha").foreground);
@@ -109,7 +109,7 @@ describe("TagGroup", () => {
     const view = await mountList(
       h(TagGroup, { "aria-label": "Fruit" }, h(TagList, null, ...tags())),
     );
-    expect(await focusAfter(view, "{Tab}")).toBe("Apple");
+    expect(await focusAfter(view, "{Tab}{Tab}")).toBe("Apple");
     expect(await focusAfter(view, "{ArrowRight}")).toBe("Banana");
     expect(await focusAfter(view, "{ArrowRight}")).toBe("Cherry");
     expect(await focusAfter(view, "{ArrowLeft}")).toBe("Banana");
@@ -139,7 +139,7 @@ describe("TagGroup", () => {
     );
     expect(lineOf(view, "Six")).toBeGreaterThan(lineOf(view, "One"));
     expect(lineOf(view, "Two")).toBe(lineOf(view, "One"));
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     expect(focusedText()).toBe("One");
     await view.user.keyboard("{ArrowDown}");
     expect(lineOf(view, focusedText())).toBeGreaterThan(lineOf(view, "One"));
@@ -158,7 +158,7 @@ describe("TagGroup", () => {
     expect(cellOf(view, "Apple", "Apple").column).toBeGreaterThan(
       cellOf(view, "Apple", "Banana").column,
     );
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     expect(await focusAfter(view, "{ArrowLeft}")).toBe("Banana");
     expect(await focusAfter(view, "{ArrowRight}")).toBe("Apple");
   });
@@ -171,7 +171,7 @@ describe("TagGroup", () => {
         h(TagList, null, ...tags()),
       ),
     );
-    await view.user.keyboard("{Tab}{Space}{ArrowRight}{Space}");
+    await view.user.keyboard("{Tab}{Tab}{Space}{ArrowRight}{Space}");
     expect(selectedNames(view, "row")).toEqual(["Apple", "Banana"]);
     await view.user.press(view.getByText("Cherry"));
     expect(selectedNames(view, "row")).toEqual(["Apple", "Banana", "Cherry"]);
@@ -180,7 +180,7 @@ describe("TagGroup", () => {
   it("Backspace and Delete call onRemove with the focused tag, or every selected tag", async () => {
     const log: Key[][] = [];
     const view = await mountList(h(Removable, { log }));
-    await view.user.keyboard("{Tab}{ArrowRight}{Backspace}");
+    await view.user.keyboard("{Tab}{Tab}{ArrowRight}{Backspace}");
     expect(log).toEqual([["banana"]]);
     expect(focusedText()).toContain("Cherry");
     await view.user.keyboard("{Space}{ArrowRight}{Space}{Delete}");
@@ -189,7 +189,7 @@ describe("TagGroup", () => {
 
   it("moves focus to the neighbour after a removal, also from the last tag", async () => {
     const view = await mountList(h(Removable, { initial: ["Apple", "Banana", "Cherry"] }));
-    await view.user.keyboard("{Tab}{ArrowRight}{Delete}");
+    await view.user.keyboard("{Tab}{Tab}{ArrowRight}{Delete}");
     expect(focusedText()).toContain("Cherry");
     await view.user.keyboard("{Delete}");
     expect(focusedText()).toContain("Apple");
@@ -214,7 +214,7 @@ describe("TagGroup", () => {
     const view = await mountList(
       h(TagGroup, { "aria-label": "Fruit" }, h(TagList, null, ...tags())),
     );
-    await view.user.keyboard("{Tab}{Backspace}");
+    await view.user.keyboard("{Tab}{Tab}{Backspace}");
     expect(focusedText()).toBe("Apple");
   });
 

@@ -182,6 +182,8 @@ impl NativeSession {
                         column: event.column,
                         row: event.row,
                         delta: event.delta,
+                        offset_column: event.offset_column,
+                        offset_row: event.offset_row,
                         delta_column: event.delta_column,
                         focused: event.focused,
                         reply_kind: event.reply_kind,

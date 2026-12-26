@@ -652,13 +652,6 @@
     "remedy": ""
   },
   {
-    "code": "SYTUI_LIMIT_ENGINE_POINTER_SHAPE",
-    "area": "LIMIT",
-    "file": "crates/sytui-engine-style-runtime/src/style_programs/limits.rs",
-    "message": "the terminal has no pointer shape, so cursor-* is accepted and changes nothing",
-    "remedy": ""
-  },
-  {
     "code": "SYTUI_LIMIT_ENGINE_TEXT_DECORATION",
     "area": "LIMIT",
     "file": "crates/sytui-engine-style-runtime/src/style_programs/limits.rs",

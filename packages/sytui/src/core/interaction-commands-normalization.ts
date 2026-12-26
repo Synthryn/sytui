@@ -9,7 +9,10 @@ import {
 } from "./interaction-shared.ts";
 import { success, failure } from "../runtime/result.ts";
 
-export function normalizeKeyStroke(input: KeyStroke): InteractionResult<KeyStroke> {
+/** Takes modifier names as written (`ctrl`, `mod`, `option`) and refuses the ones it does not know. */
+export function normalizeKeyStroke(
+  input: Readonly<{ key: string; modifiers?: readonly string[] | undefined }>,
+): InteractionResult<KeyStroke> {
   if (input.key.length === 0 || input.key.length > 64) {
     return failure(
       errorRecord(

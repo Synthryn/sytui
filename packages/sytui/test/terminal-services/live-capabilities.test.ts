@@ -23,6 +23,7 @@ function services(ledger: CapabilityLedger): AppServices {
     clearScrollback: () => Promise.reject(new Error("unused")),
     suspend: () => undefined,
     repaint: () => undefined,
+    setMouseReporting: () => undefined,
     clipboard: { ...UNAVAILABLE_CLIPBOARD, write: () => Promise.reject(new Error("unused")) },
     notify: () => Promise.reject(new Error("unused")),
     terminalTitle: () => Promise.reject(new Error("unused")),

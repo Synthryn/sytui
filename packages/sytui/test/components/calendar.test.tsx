@@ -111,7 +111,7 @@ async function open(props: Partial<CalendarProps<DateValue>> = {}): Promise<Moun
 
 /** The first control takes focus on mount: two Tabs pass the next button and land on the focused date. */
 async function intoGrid(view: Mounted): Promise<void> {
-  await view.user.keyboard("{Tab}{Tab}");
+  await view.user.keyboard("{Tab}{Tab}{Tab}");
 }
 
 describe("Calendar", () => {
@@ -259,7 +259,7 @@ describe("Calendar", () => {
     );
     // The previous button holds the initial focus.
     expect(focusedDay(view)).toBeNull();
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     expect(focusedDay(view)).toBeNull();
     await view.user.keyboard("{Tab}");
     expect(focusedDay(view)).toBe("10");

@@ -45,13 +45,11 @@ describe("public interaction focus", () => {
       expect(app.interaction.focus(chosen)).toEqual({ ok: true, value: chosen });
       expect(app.interaction.snapshot.focusedNodeId).toBe(chosen);
       // Focus order continues from the requested target, not from the initial fallback.
-      const tab = await app.interaction.dispatchAsync({
-        type: "key",
-        key: "Tab",
-        modifiers: [],
-        routeGeneration: "1",
-      });
-      expect(tab.ok).toBe(true);
+      const press = { type: "key", key: "Tab", modifiers: [], routeGeneration: "1" } as const;
+      // The first Tab only shows the focus where it is.
+      expect((await app.interaction.dispatchAsync(press)).ok).toBe(true);
+      expect(app.interaction.snapshot.focusedNodeId).toBe(chosen);
+      expect((await app.interaction.dispatchAsync(press)).ok).toBe(true);
       expect(app.interaction.snapshot.focusedNodeId).toBe(first);
     } finally {
       await app.close();

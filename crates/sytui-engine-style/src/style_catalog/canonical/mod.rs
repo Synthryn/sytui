@@ -45,6 +45,7 @@ impl StyleCatalog {
         border::add(&mut builder);
         cursor::add(&mut builder);
         unsupported::add(&mut builder);
+        interaction::add_cursor(&mut builder);
         paint::add(&mut builder);
         interaction::add(&mut builder);
         responsive::add(&mut builder);

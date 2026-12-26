@@ -1,4 +1,5 @@
 import type { InputModifier } from "./host/input-types.ts";
+import type { TextSelectionScroller } from "./controllers/text-selection-scroll.ts";
 import type {
   InputInteractionReceipt,
   InputKeyEvent,
@@ -33,6 +34,8 @@ export interface DirectInputHooks {
   preRouteRecord(record: NativeInputRecord): boolean;
   /** `preRouteRecord` for a key stroke that `interaction.dispatch*` delivers instead of the terminal. */
   preRouteKey(event: InputKeyEvent): boolean;
+  /** Before text or a paste that `interaction.dispatch*` delivers to the focused control. */
+  revealByText(): void;
   /** Runs press/hover/focus callbacks from what the host route decided; `receipt` is null when the route produced none. */
   postRouteEvent(event: SemanticEvent, receipt: InputInteractionReceipt | null): void;
   postRouteRecord(record: NativeInputRecord, receipt: InputInteractionReceipt | null): void;
@@ -48,6 +51,8 @@ export interface DirectInputHooks {
   syncFocus(): void;
   /** The surface changed under the pointers: every captured pointer and press is cancelled, with no `onPress`. */
   cancelPointers(): void;
+  /** The terminal stops reporting the pointer: nothing stays hovered, pressed or captured. */
+  releasePointers(): void;
   /** Fires the focus move a publication is about to make, before its frame is taken. */
   focusAhead(node: bigint): void;
   /** Blurs the focused element when an open modal covers it. */
@@ -58,6 +63,8 @@ export interface DirectInputHooks {
   acceptCommit(commit: NativeAppliedCommit | null): void;
   /** The scroll gestures queued since the last commit, to ride its context; Rust does the scrolling. */
   takeScroll(): NativeScrollInput | undefined;
+  /** The scroll areas a selection drag can scroll, once a commit has been accepted. */
+  readonly selectionScroller?: TextSelectionScroller | undefined;
   /** Whether the last accepted commit moved a scroll offset. */
   scrollMoved(): boolean;
   /** Whether a pointer is down: pressed and not yet released or cancelled. */
@@ -198,6 +205,12 @@ export interface DirectPointerEvent {
   /** The pointer's cell in the terminal window. */
   readonly column: number;
   readonly row: number;
+  /**
+   * Where inside that cell the pointer is, from 0 at its left or top edge to 1. Absent when the
+   * terminal reports cells only.
+   */
+  readonly columnFraction?: number;
+  readonly rowFraction?: number;
   /** The cell relative to the receiving element's border box (the window cell until that element has a placement). Negative or past the size outside it. */
   readonly localColumn: number;
   readonly localRow: number;

@@ -83,7 +83,6 @@ const EXPECTED: Readonly<Record<string, string>> = {
   "table-fixed": "SYTUI_LIMIT_ENGINE_WEB_LAYOUT",
   "snap-x": "SYTUI_LIMIT_ENGINE_WEB_LAYOUT",
   "sr-only": "SYTUI_LIMIT_ENGINE_WEB_LAYOUT",
-  "cursor-pointer": "SYTUI_LIMIT_ENGINE_POINTER_SHAPE",
   "decoration-2": "SYTUI_LIMIT_ENGINE_TEXT_DECORATION",
   "select-none": "SYTUI_LIMIT_DESIGN_WEB_HINT",
   resize: "SYTUI_LIMIT_DESIGN_WEB_HINT",

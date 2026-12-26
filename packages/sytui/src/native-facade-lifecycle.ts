@@ -11,6 +11,15 @@ import type { NativeFacadeBridge } from "./native-facade.ts";
 import { nativeFacadeDisposalStatus } from "./native-facade-disposal.ts";
 import { isNativeError, nativeFailure } from "./runtime/native-safe.ts";
 
+/** The runtime commands that rewrite terminal modes. The native facade owns the mouse. */
+function terminalCommands<State>(app: SytuiApp<State>, bridge: NativeFacadeBridge<State>) {
+  return {
+    suspend: (): void => app.suspend(),
+    repaint: (): void => app.repaint(),
+    setMouseReporting: (reporting: boolean): void => bridge.setMouseReporting(reporting),
+  };
+}
+
 export function attachNativeFacade<State>(
   app: SytuiApp<State>,
   bridge: NativeFacadeBridge<State>,
@@ -53,8 +62,7 @@ export function attachNativeFacade<State>(
     get lastError() {
       return bridge.lastError ?? app.lastError;
     },
-    suspend: () => app.suspend(),
-    repaint: () => app.repaint(),
+    ...terminalCommands(app, bridge),
     start: async () => {
       try {
         bridge.prepare();

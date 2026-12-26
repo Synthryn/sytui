@@ -301,6 +301,12 @@ await run(<button data-testid="composer-send">Send</button>, {
 
 ### Moving focus
 
+At start the first element that can take focus has it, without showing it, so typing into a first
+field needs no click. The first Tab or Shift+Tab shows focus on that element and moves nothing; the
+next one moves on. This differs from a browser, where nothing is focused until the first Tab. The
+same holds for any element that has focus but has never shown `focus-visible`, such as a button that
+was only clicked. A Tab that an `onKeyDown` handler cancels with `preventDefault()` is the handler's.
+
 A component takes focus on mount with its `autoFocus` prop. To move focus
 later, call the function `useFocusRequest()` (from `@synthryn/sytui`) returns with
 the explicit `id` of the target element. The host applies the request when the
@@ -313,6 +319,17 @@ user has not moved focus since the call; otherwise focus stays where it was.
 it, `useFocusManager()` returns `focusNext`, `focusPrevious`, `focusFirst` and `focusLast`.
 
 Where the terminal reports window focus, `onFocus` is told of each change.
+
+### Input methods
+
+An input method composes in the terminal, not in the application. The terminal draws the pre-edit
+text in its own font over the field, at the terminal cursor, which every frame leaves on the caret
+cell of the focused field; the candidate window follows it. The application receives only the
+committed text. On the pixel route the caret is a cell edge, so it can stand apart from
+proportional text.
+
+Composition events (`start`, `update`, `end`, `cancel`) exist only for hosts that embed SyTUI and
+send them. A pre-edit is limited to 16,384 UTF-16 units.
 
 ### Pointer and touch input
 
@@ -416,7 +433,17 @@ be stopped, the app takes the terminal back and keeps running.
 `useApp().repaint()` sets the terminal modes again and draws the whole screen,
 images included. Ctrl+L does the same when no handler takes the key, and so does
 a terminal that reports an unchanged size, as `dtach -r winch` does. In tmux with Kitty
-graphics the app asks tmux for that signal on every attach. Before an
+graphics the app asks tmux for that signal on every attach. `useApp().setMouseReporting(false)` (also on the app) hands the mouse back to the
+terminal while the app runs, so the terminal's own selection works; hover and held
+pointers are cancelled, keys and bracketed paste are unaffected, and suspend and
+resume keep the choice. `true` takes the mouse again. It does nothing where the
+app reports no mouse.
+
+Mouse positions are whole cells. Where the terminal reports them in pixels, pointer events also carry
+`columnFraction` and `rowFraction`, from 0 at the left or top edge of the cell to 1, and sliders, colour
+areas and hit regions use them; elsewhere both are absent. A drag that leaves the window is cancelled.
+
+Before an
 owned fatal signal or uncaught process failure is re-raised, SyTUI closes the
 app and restores modes owned by the app. Borrowed native modes remain
 caller-owned and require explicit native-session disposal after app cleanup.

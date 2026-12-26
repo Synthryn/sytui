@@ -11,6 +11,7 @@ use crate::{
 mod color;
 mod compact;
 mod encode;
+pub use color::ansi_rgb;
 use color::{ansi_patch_style, color_code, nearest_ansi16, nearest_ansi256, style_sequence};
 pub use compact::*;
 pub use encode::*;
@@ -194,6 +195,8 @@ pub struct AnsiEncodeOptions {
     pub capabilities: AnsiCapabilities,
     /// Emit display text without any terminal control or style bytes.
     pub plain_output: bool,
+    /// Colors selected cells are drawn in.
+    pub selection_colors: SelectionColors,
     /// Resolve retained style identities through this table.
     pub styles: AnsiStyleTable,
     /// Force a clear/home prefix even when the diff has no resize operation.
@@ -205,11 +208,30 @@ pub struct AnsiEncodeOptions {
     pub maximum_bytes: usize,
 }
 
+/// The background and text colors selected cells take.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct SelectionColors {
+    /// Fill behind the selected text.
+    pub background: AnsiColor,
+    /// The selected text itself.
+    pub foreground: AnsiColor,
+}
+
+impl Default for SelectionColors {
+    fn default() -> Self {
+        Self {
+            background: AnsiColor::TrueColor { red: 0x3b, green: 0x4f, blue: 0x9c },
+            foreground: AnsiColor::TrueColor { red: 0xff, green: 0xff, blue: 0xff },
+        }
+    }
+}
+
 impl Default for AnsiEncodeOptions {
     fn default() -> Self {
         Self {
             capabilities: AnsiCapabilities::default(),
             plain_output: false,
+            selection_colors: SelectionColors::default(),
             styles: AnsiStyleTable::default(),
             full_frame: false,
             caret_color: false,

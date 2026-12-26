@@ -228,6 +228,17 @@ function optionalSignedDelta(
   return signedDelta(value, name, artifactPath, invalid);
 }
 
+function cellOffset(
+  raw: Readonly<Record<string, unknown>>,
+  name: string,
+  artifactPath: string,
+  invalid: NativeInputInvalid,
+): number {
+  return raw[name] === undefined || raw[name] === null
+    ? 0
+    : requiredNumber(raw, name, artifactPath, invalid);
+}
+
 function stringArray(
   value: unknown,
   name: string,
@@ -532,6 +543,8 @@ function parserMouseEvent(
   if (!Number.isSafeInteger(pointerId) || pointerId > 0x7fffffff)
     throw invalid("the artifact returned an out-of-range native pointer id", artifactPath);
   const delta = signedDelta(raw.delta, "delta", artifactPath, invalid);
+  const offsetColumn = cellOffset(raw, "offsetColumn", artifactPath, invalid);
+  const offsetRow = cellOffset(raw, "offsetRow", artifactPath, invalid);
   const deltaColumn =
     optionalSignedDelta(raw.deltaColumn, "deltaColumn", artifactPath, invalid) ?? 0;
   return Object.freeze({
@@ -540,6 +553,8 @@ function parserMouseEvent(
     button,
     column,
     row,
+    offsetColumn,
+    offsetRow,
     delta,
     deltaColumn,
     modifiers: modifiers(raw.modifiers, artifactPath, invalid),

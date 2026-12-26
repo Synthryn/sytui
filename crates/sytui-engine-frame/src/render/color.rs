@@ -1,4 +1,4 @@
-use super::{AnsiColor, AnsiColorDepth, AnsiStyle};
+use super::{AnsiColor, AnsiColorDepth, AnsiEncodeOptions, AnsiStyle};
 
 pub(super) fn style_sequence(style: AnsiStyle, depth: AnsiColorDepth) -> String {
     let mut codes = vec![String::from("0")];
@@ -30,11 +30,44 @@ pub(super) fn style_sequence(style: AnsiStyle, depth: AnsiColorDepth) -> String 
     format!("\x1b[{}m", codes.join(";"))
 }
 
-pub(super) fn ansi_patch_style(mut style: AnsiStyle, selected: bool) -> AnsiStyle {
-    if selected {
-        style.reverse = true;
+/// A selected cell takes the selection pair and keeps bold and italic; without colors it is shown
+/// in reverse video.
+pub(super) fn ansi_patch_style(
+    mut style: AnsiStyle,
+    selected: bool,
+    options: &AnsiEncodeOptions,
+) -> AnsiStyle {
+    if !selected {
+        return style;
     }
+    let depth = options.capabilities.color_depth;
+    if depth == AnsiColorDepth::Monochrome {
+        style.reverse = true;
+        return style;
+    }
+    let background = lower_color(options.selection_colors.background, depth);
+    let mut foreground = lower_color(options.selection_colors.foreground, depth);
+    // Sixteen colors can round both halves of the pair to one.
+    if foreground == background {
+        let light = matches!(background, AnsiColor::Ansi16(7 | 10 | 11 | 14 | 15));
+        foreground = AnsiColor::Ansi16(if light { 0 } else { 15 });
+    }
+    style.reverse = false;
+    style.dim = false;
+    style.background = background;
+    style.foreground = foreground;
     style
+}
+
+/// The RGB a color is drawn in by pixels; `None` for the terminal's default.
+#[must_use]
+pub fn ansi_rgb(color: AnsiColor) -> Option<(u8, u8, u8)> {
+    match color {
+        AnsiColor::Default => None,
+        AnsiColor::Ansi16(index) => Some(ansi16_rgb(index % 16)),
+        AnsiColor::Ansi256(index) => Some(xterm_rgb(index)),
+        AnsiColor::TrueColor { red, green, blue } => Some((red, green, blue)),
+    }
 }
 
 pub(super) fn color_code(color: AnsiColor, background: bool, depth: AnsiColorDepth) -> String {

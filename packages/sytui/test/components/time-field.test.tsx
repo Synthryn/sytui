@@ -104,7 +104,7 @@ describe("TimeField", () => {
 
   it("focuses the first segment on mount, so a leading Tab lands on the second", async () => {
     const view = await open({ defaultValue: afternoon });
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     expect(shown(view)).toBe("2:[30] PM");
   });
 
@@ -168,7 +168,7 @@ describe("TimeField", () => {
 
   it("removes the last digit with Backspace and clears AM/PM", async () => {
     const view = await open({ defaultValue: afternoon });
-    await view.user.keyboard("{Tab}{Backspace}");
+    await view.user.keyboard("{Tab}{Tab}{Backspace}");
     expect(shown(view)).toBe("2:[03] PM");
     await view.user.keyboard("{Backspace}");
     expect(shown(view)).toBe("2:[––] PM");
@@ -340,7 +340,7 @@ describe("TimeField", () => {
         ),
         { columns: 60, rows: 8 },
       );
-      await view.user.keyboard("{Tab}{Tab}{Tab}{Enter}");
+      await view.user.keyboard("{Tab}{Tab}{Tab}{Tab}{Enter}");
       expect(submitted).toEqual([]);
       expect(invalid).toEqual([1]);
       await view.user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}");

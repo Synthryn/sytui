@@ -4,6 +4,7 @@ use sytui_protocol::{KeyPhase, Modifiers};
 
 use crate::{
     KeyboardProtocol, MouseAction, MouseButton, MouseCoordinateUnit, MouseEncoding, MouseEvent,
+    MousePixels,
 };
 
 use super::model::{Key, KeyEvent};
@@ -36,7 +37,10 @@ pub(super) fn parse_csi(value: &str) -> Option<ParsedCsi> {
             if field.is_empty() {
                 fields.push(None);
             } else {
-                fields.push(Some(field.parse::<u32>().ok()?));
+                // A pixel mouse report may lie left of or above the window.
+                let outside = private_marker == Some('<')
+                    && field.strip_prefix('-').is_some_and(|rest| rest.parse::<u32>().is_ok());
+                fields.push(Some(if outside { 0 } else { field.parse::<u32>().ok()? }));
             }
         }
         subparameters.push(fields);
@@ -302,14 +306,26 @@ pub(super) fn parse_sgr_mouse(
     parameters: &[Option<u32>],
     release: bool,
     encoding: MouseEncoding,
+    pixels: Option<MousePixels>,
 ) -> Option<MouseEvent> {
     if parameters.len() != 3 {
         return None;
     }
     let code = parameters[0]?;
-    let column = u16::try_from(parameters[1]?.checked_sub(1)?).ok()?;
-    let row = u16::try_from(parameters[2]?.checked_sub(1)?).ok()?;
-    let action = if code & 64 != 0 {
+    let ((column, offset_column), (row, offset_row)) = match pixels {
+        Some(pixels) => (
+            pixels.cell(parameters[1]?, pixels.cell_width)?,
+            pixels.cell(parameters[2]?, pixels.cell_height)?,
+        ),
+        None => (
+            (u16::try_from(parameters[1]?.checked_sub(1)?).ok()?, 0),
+            (u16::try_from(parameters[2]?.checked_sub(1)?).ok()?, 0),
+        ),
+    };
+    let encoding = if pixels.is_some() { MouseEncoding::SgrPixels } else { encoding };
+    let action = if code & 256 != 0 {
+        MouseAction::Leave
+    } else if code & 64 != 0 {
         MouseAction::wheel(code)
     } else if release {
         MouseAction::Release
@@ -328,13 +344,15 @@ pub(super) fn parse_sgr_mouse(
         motion: code & 32 != 0,
         modifiers: mouse_modifiers(code),
         encoding,
-        coordinate_unit: if encoding.is_pixel() {
+        coordinate_unit: if pixels.is_none() && encoding.is_pixel() {
             MouseCoordinateUnit::Pixel
-        } else if encoding.is_cell() {
+        } else if pixels.is_some() || encoding.is_cell() {
             MouseCoordinateUnit::Cell
         } else {
             MouseCoordinateUnit::Unknown
         },
+        offset_column,
+        offset_row,
     })
 }
 pub(crate) fn mouse_button(code: u32) -> MouseButton {

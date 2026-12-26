@@ -169,7 +169,7 @@ describe("host keyboard input", () => {
   describe("user.keyboard", () => {
     it("moves focus back with {Shift+Tab} and {Shift>}{Tab}{/Shift}", async () => {
       const { user } = await mount(stops([]));
-      await user.keyboard("{Tab}");
+      await user.keyboard("{Tab}{Tab}");
       expect(focusedId()).toBe("b");
       await user.keyboard("{Shift+Tab}");
       expect(focusedId()).toBe("a");

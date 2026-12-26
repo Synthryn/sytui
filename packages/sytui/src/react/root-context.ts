@@ -157,6 +157,11 @@ export interface AppControls {
    * takes the key. Calls close together share one repaint.
    */
   repaint(): void;
+  /**
+   * `false` hands the mouse back to the terminal, so its own selection works; `true` takes it
+   * again. Calling it twice is harmless. See `SytuiApp.setMouseReporting`.
+   */
+  setMouseReporting(reporting: boolean): void;
 }
 
 /** A reply the terminal sent to a query: the reply family, its command word and its payload. */
