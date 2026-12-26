@@ -807,7 +807,8 @@ function ambientRoute() {
 }
 
 async function loadNodePty() {
-  if (!POSIX_PLATFORMS.has(process.platform)) return null;
+  // Under Bun node-pty reports neither output nor exit, and its stuck child keeps Bun alive.
+  if (!POSIX_PLATFORMS.has(process.platform) || process.versions.bun !== undefined) return null;
   const module = await loadIsolatedNodePty();
   if (module === null) return null;
   try {
