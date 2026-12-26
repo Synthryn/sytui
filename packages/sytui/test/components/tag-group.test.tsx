@@ -13,7 +13,7 @@ import tagDoc from "../../../../showcase/src/docs/tag-group/tag.doc.tsx";
 import { checkDoc } from "./check-doc.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { cellOf, lineOf } from "./grid-support.ts";
-import { unmountAll } from "./support.ts";
+import { mount, unmountAll } from "./support.ts";
 
 const docPath = (name: string): string =>
   new URL(`../../../../showcase/src/docs/tag-group/${name}.doc.tsx`, import.meta.url).pathname;
@@ -83,6 +83,26 @@ describe("TagGroup", () => {
     );
     view.getByRole("grid", { name: "Fruit" });
     expect(view.accessibility().nodes.filter((node) => node.role === "row")).toHaveLength(5);
+  });
+
+  it("rings a focused selected tag in the colour of its label, not one close to the fill", async () => {
+    const view = await mount(
+      h(
+        "view",
+        { className: "flex flex-col" },
+        h("view", { focusable: true }, h("text", null, "lead")),
+        h(
+          TagGroup,
+          { "aria-label": "Fruit", selectionMode: "single", defaultSelectedKeys: ["a"] },
+          h(TagList, null, h(Tag, { id: "a" }, "Alpha")),
+        ),
+      ),
+      { columns: 20, rows: 5, painted: true },
+    );
+    await view.user.keyboard("{Tab}");
+    const corner = view.cellAt(1, 0);
+    expect(corner.text).toBe("╭");
+    expect(corner.foreground).toBe(view.cell("Alpha").foreground);
   });
 
   it("is one Tab stop and the arrows walk the tags", async () => {

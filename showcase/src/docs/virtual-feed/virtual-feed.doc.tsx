@@ -20,7 +20,7 @@ function Chat() {
         getKey={(message) => message.id}
         renderItem={(message) => <div className="pb-1">{message.text}</div>}
         onTailChange={setAtTail}
-        className="flex flex-col flex-1"
+        className="flex-1"
       />
       {atTail ? null : <Button onPress={() => feed.current?.jumpToTail()}>Jump to latest</Button>}
     </div>
@@ -39,7 +39,7 @@ const OlderFirst = () => (
     initialPosition="head"
     followTail={false}
     overscan={2}
-    className="flex flex-col h-[6ch] w-full"
+    className="h-[6ch]"
   />
 );
 // #endregion
@@ -65,7 +65,7 @@ const doc: ComponentDoc = {
     initialPosition="head"
     followTail={false}
     overscan={2}
-    className="flex flex-col h-[6ch] w-full"
+    className="h-[6ch]"
   />
 );`,
     },
@@ -142,8 +142,9 @@ const doc: ComponentDoc = {
     {
       name: "className",
       type: "string",
-      default: '"flex flex-col h-full w-full"',
-      description: "Replaces the default class of the scroll container.",
+      default: "VIRTUAL_FEED_DEFAULTS.className",
+      description:
+        "Utilities added to the scroll container; they win over conflicting defaults, such as the focus bar on its left edge.",
     },
     { name: "id", type: "string", description: "Element id." },
     { name: "aria-label", type: "string", description: "Accessible name of the feed." },
@@ -187,7 +188,7 @@ function Chat() {
         getKey={(message) => message.id}
         renderItem={(message) => <div className="pb-1">{message.text}</div>}
         onTailChange={setAtTail}
-        className="flex flex-col flex-1"
+        className="flex-1"
       />
       {atTail ? null : <Button onPress={() => feed.current?.jumpToTail()}>Jump to latest</Button>}
     </div>

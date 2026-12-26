@@ -3,6 +3,7 @@ import { watchHandlerProps } from "../../handler-errors.ts";
 import { createElement, memo, useState, type ReactElement, type ReactNode } from "react";
 import type { Key } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
+import { cn } from "../../jsx/class-names.ts";
 import { scrollable } from "../shared/virtualizer/index.ts";
 import { VIRTUAL_FEED_DEFAULTS, type VirtualFeedProps } from "./types.ts";
 import { useFeedHost } from "./use-feed-host.ts";
@@ -68,9 +69,9 @@ export function VirtualFeed<T>(given: VirtualFeedProps<T>): ReactElement {
     initialItems = VIRTUAL_FEED_DEFAULTS.initialItems,
     initialPosition = VIRTUAL_FEED_DEFAULTS.initialPosition,
     followTail = VIRTUAL_FEED_DEFAULTS.followTail,
-    className = VIRTUAL_FEED_DEFAULTS.className,
     ref,
   } = props;
+  const className = cn(VIRTUAL_FEED_DEFAULTS.className, props.className);
   const [win, setWin] = useState(() => edgeWindow(items, getKey, initialItems, initialPosition));
   const current = reconcileWindow(win, items, getKey);
   if (current !== win) setWin(current);

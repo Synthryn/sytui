@@ -83,6 +83,7 @@ export function useControl(own: ControlSize | undefined): Control {
  * How a field shows its edge, always inside its box, so that a field is painted exactly as tall as a button.
  * With pixels the edge is an inner ring. On cells an outline runs through the middle of the outer cells and
  * would look smaller than a filled button, so there a field is a fill, and only the focused one shows its border.
+ * A disabled field drops the fill (a disabled one keeps only an outline): cells ignore a text alpha.
  */
 export function fieldOutline(
   { drawing, size }: Control,
@@ -92,8 +93,8 @@ export function fieldOutline(
     return `inset-ring-1 inset-ring-border data-[hovered]:bg-hover data-[pressed]:bg-accent data-[readonly]:bg-muted data-[readonly]:inset-ring-border/50 ${focus}:inset-ring-2 ${focus}:inset-ring-ring data-[disabled]:inset-ring-border/50 data-[invalid]:inset-ring-destructive data-[disabled]:text-muted-foreground`;
   }
   if (size === "small")
-    return `bg-secondary text-secondary-foreground forced-colors:border-x forced-colors:border-border data-[hovered]:bg-hover data-[hovered]:text-foreground data-[pressed]:bg-accent data-[pressed]:text-accent-foreground data-[readonly]:bg-muted data-[readonly]:text-foreground ${focus}:bg-ring ${focus}:text-ring-foreground ${focus}:underline data-[invalid]:bg-destructive data-[invalid]:text-destructive-foreground data-[disabled]:text-secondary-foreground/50`;
-  return `bg-secondary text-secondary-foreground border border-secondary data-[hovered]:bg-hover data-[hovered]:text-foreground data-[hovered]:border-hover data-[pressed]:bg-accent data-[pressed]:text-accent-foreground data-[pressed]:border-accent data-[readonly]:bg-muted data-[readonly]:text-foreground data-[readonly]:border-muted ${focus}:border-ring data-[invalid]:border-destructive data-[disabled]:text-secondary-foreground/50`;
+    return `bg-secondary text-secondary-foreground forced-colors:border-x forced-colors:border-border data-[hovered]:bg-hover data-[hovered]:text-foreground data-[pressed]:bg-accent data-[pressed]:text-accent-foreground data-[readonly]:bg-muted data-[readonly]:text-foreground ${focus}:bg-ring ${focus}:text-ring-foreground ${focus}:underline data-[disabled]:bg-transparent data-[invalid]:bg-destructive data-[invalid]:text-destructive-foreground data-[disabled]:text-muted-foreground`;
+  return `bg-secondary text-secondary-foreground border border-secondary data-[hovered]:bg-hover data-[hovered]:text-foreground data-[hovered]:border-hover data-[pressed]:bg-accent data-[pressed]:text-accent-foreground data-[pressed]:border-accent data-[readonly]:bg-muted data-[readonly]:text-foreground data-[readonly]:border-muted ${focus}:border-ring data-[disabled]:bg-transparent data-[disabled]:border-border data-[invalid]:border-destructive data-[disabled]:text-muted-foreground`;
 }
 
 /** Padding of a field: on cells the border already takes a column on each side. */

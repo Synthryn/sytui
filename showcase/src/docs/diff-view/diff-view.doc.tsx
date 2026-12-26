@@ -5,8 +5,13 @@ import { DiffView } from "@synthryn/sytui";
 const Demo = () => (
   <DiffView
     fileName="greet.ts"
-    oldText={'const name = "world";\nconsole.log("hello " + name);\n'}
-    newText={'const name = "SyTUI";\nconsole.log(`hello ${name}`);\n'}
+    context={1}
+    oldText={
+      'import { log } from "./log";\n\nlog("start");\nconst name = "world";\nconsole.log("hello " + name);\n'
+    }
+    newText={
+      'import { log } from "./log";\n\nlog("start");\nconst name = "SyTUI";\nconsole.log(`hello ${name}`);\n'
+    }
   />
 );
 // #endregion
@@ -180,8 +185,13 @@ const doc: ComponentDoc = {
   source: `const Demo = () => (
   <DiffView
     fileName="greet.ts"
-    oldText={'const name = "world";\\nconsole.log("hello " + name);\\n'}
-    newText={'const name = "SyTUI";\\nconsole.log(\`hello \${name}\`);\\n'}
+    context={1}
+    oldText={
+      'import { log } from "./log";\\n\\nlog("start");\\nconst name = "world";\\nconsole.log("hello " + name);\\n'
+    }
+    newText={
+      'import { log } from "./log";\\n\\nlog("start");\\nconst name = "SyTUI";\\nconsole.log(\`hello \${name}\`);\\n'
+    }
   />
 );`,
 };

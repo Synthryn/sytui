@@ -75,6 +75,13 @@ const form = (submitted: unknown[], props: SelectProps = {}): ReactElement =>
     h(Button, { type: "submit" }, "Go"),
   );
 
+async function placeholderFill(isDisabled: boolean): Promise<unknown> {
+  const view = await mount(page({ isDisabled }), { ...SIZE, painted: true });
+  const { background } = view.cell("Select an item");
+  await unmountAll();
+  return background;
+}
+
 describe("Select", () => {
   afterEach(unmountAll);
 
@@ -198,6 +205,10 @@ describe("Select", () => {
     expect(nodeOf(view, "combobox", "Select an item Fruit")).toMatchObject({
       state: { disabled: true },
     });
+  });
+
+  it("looks disabled on cells: the field drops its fill", async () => {
+    expect(await placeholderFill(true)).not.toEqual(await placeholderFill(false));
   });
 
   it("localizes the placeholder", async () => {
