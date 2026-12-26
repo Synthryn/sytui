@@ -129,6 +129,8 @@ export function createTerminalModel(columns, rows, observer) {
     const final = sequence.at(-1);
     if (final === undefined) return;
     const body = sequence.slice(0, -1);
+    // `CSI > 4 ; level m` sets xterm's modifyOtherKeys: a key mode that shares SGR's final byte.
+    if (final === "m" && /^>4(?:;\d*)?$/u.test(body)) return;
     const privateMode = body.startsWith("?");
     const parameterText = privateMode ? body.slice(1) : body;
     const parameters = parameterText.length === 0 ? [] : parameterText.split(";");

@@ -17,13 +17,25 @@ const testOptions = Object.freeze({
   skip,
 });
 
-/** Focus reports were on and are off again, and colour-scheme reports are off. */
-function assertReportsOff(output, summary) {
-  const enabled = output.lastIndexOf("\u001b[?1004h");
-  assert.ok(enabled >= 0, `focus reports were never on: ${summary}`);
-  assert.ok(output.lastIndexOf("\u001b[?1004l") > enabled, `focus reports left on: ${summary}`);
-  const scheme = output.lastIndexOf("\u001b[?2031l");
-  assert.ok(scheme > output.lastIndexOf("\u001b[?2031h"), `scheme reports left on: ${summary}`);
+/** A terminal that supports colour-scheme reports, so the app switches them on. */
+function answerColorSchemeQuery(terminal) {
+  let seen = "";
+  const reply = terminal.onData((chunk) => {
+    seen += chunk;
+    if (seen.includes("\u001b[?2031$p")) {
+      reply.dispose();
+      terminal.write("\u001b[?2031;2$y\u001b[?62;22c");
+    }
+  });
+}
+
+/** Focus and colour-scheme reports were both on, and are both off again. */
+function assertReportsOff(output, summary, modes = ["1004", "2031"]) {
+  for (const mode of modes) {
+    const enabled = output.lastIndexOf(`\u001b[?${mode}h`);
+    assert.ok(enabled >= 0, `mode ${mode} was never on: ${summary}`);
+    assert.ok(output.lastIndexOf(`\u001b[?${mode}l`) > enabled, `mode ${mode} left on: ${summary}`);
+  }
 }
 
 test(
@@ -144,6 +156,7 @@ for (const [ending, variable, status] of [
     terminal.onData((chunk) => {
       output += chunk;
     });
+    answerColorSchemeQuery(terminal);
     t.after(() => terminal.kill("SIGKILL"));
     await until(
       t.signal,
@@ -209,6 +222,6 @@ for (const [signal, status] of [
     assert.ok(output.includes(`SYTUI_STATUS:${status}:`), summary);
     assert.ok(output.includes("SYTUI_TERMIOS:yes"), `termios not restored: ${summary}`);
     assert.ok(output.includes(LEAVE_ALT), `the alternate screen was not left: ${summary}`);
-    assertReportsOff(output, summary);
+    assertReportsOff(output, summary, ["1004"]);
   });
 }
