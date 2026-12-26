@@ -59,12 +59,13 @@ pub fn encode_frame_diff_with_options(
     // graphics route focus changes are images, so the caret can leave with an empty cell diff.
     let reparks_cursor =
         diff.caret_changed() && options.capabilities.cursor && !options.plain_output;
-    if !diff.is_noop() || options.full_frame || reparks_cursor {
+    let writes = !diff.is_noop() || options.full_frame || reparks_cursor;
+    // The clear belongs inside the synchronized block so the blank frame is never shown.
+    let cleared = writes && full_frame && !options.plain_output && options.capabilities.cursor;
+    if writes {
         if options.capabilities.synchronized_output && !options.plain_output {
             replacement_context.output.output.push_str(BEGIN_SYNCHRONIZED_OUTPUT);
         }
-        // The clear belongs inside the synchronized block so the blank frame is never shown.
-        let cleared = full_frame && !options.plain_output && options.capabilities.cursor;
         if cleared {
             replacement_context.output.output.push_str(CLEAR_AND_HOME);
         }
@@ -117,7 +118,13 @@ pub fn encode_frame_diff_with_options(
         }
         check_output_limit(replacement_context.output.output.len(), options.maximum_bytes)?;
     }
-    Ok(AnsiFrame { ansi: output, columns: columns_u16, rows: rows_u16, spans })
+    Ok(AnsiFrame {
+        ansi: output,
+        columns: columns_u16,
+        rows: rows_u16,
+        spans,
+        clears_screen: cleared,
+    })
 }
 
 /// Whether a cleared screen already shows what writing `patch` would.
