@@ -1,20 +1,59 @@
 import { DEFAULT_COMPONENT_THEME, LIGHT_COMPONENT_THEME } from "./components/shared/tokens.ts";
+import { readableTextOn } from "./core/style-contrast.ts";
 import type { ThemeScopeUpdate } from "./theme-provider/index.ts";
 
 export type ColorScheme = "dark" | "light";
 
 const ROOT_SCOPE = 0;
 const SCHEME_VARIABLE = "--sytui-color-scheme";
+const RING = "--color-ring";
+const RING_TEXT = "--color-ring-foreground";
+
+type Variables = Readonly<Record<string, string>>;
 
 interface Scope {
   readonly update: ThemeScopeUpdate;
   sent: string;
 }
 
-/** The component tokens of `scheme` that an `@theme` source leaves to the defaults. */
-function schemeTokens(theme: string): (scheme: ColorScheme) => readonly [string, string][] {
+/** The custom properties an `@theme` source declares. */
+function declarationsOf(theme: string): ReadonlyMap<string, string> {
   const css = theme.replaceAll(/\/\*[\s\S]*?\*\//gu, "");
-  const declared = new Set([...css.matchAll(/(--[\w-]*\*?)\s*:/gu)].map(([, name]) => name));
+  return new Map(
+    [...css.matchAll(/(--[\w-]*\*?)\s*:([^;{}]*)/gu)].map(([, name = "", value = ""]) => [
+      name,
+      value.trim(),
+    ]),
+  );
+}
+
+/**
+ * The ring color `variables` lead to, through any `var()`. Without `compiled`, a ring that only the
+ * `@theme` source sets is not theirs and gives `undefined`.
+ */
+function ringOf(
+  variables: Variables,
+  source: ReadonlyMap<string, string>,
+  compiled: boolean,
+): string | undefined {
+  let name = RING;
+  let own = compiled;
+  // The bound ends a cycle.
+  for (let hops = 0; hops < 8; hops += 1) {
+    own ||= variables[name] !== undefined;
+    const value = variables[name] ?? source.get(name);
+    if (value === undefined) return undefined;
+    const next = /^var\(\s*(--[\w-]+)\s*\)$/u.exec(value)?.[1];
+    if (next === undefined) return own ? value : undefined;
+    name = next;
+  }
+  return undefined;
+}
+
+/** The component tokens of `scheme` that an `@theme` source leaves to the defaults. */
+function schemeTokens(
+  declared: ReadonlyMap<string, string>,
+): (scheme: ColorScheme) => readonly [string, string][] {
   // `--color-*: initial` clears every default, and so does `--*: initial`.
   const cleared = declared.has("--color-*") || declared.has("--*");
   const open = (values: Readonly<Record<string, string>>): readonly [string, string][] =>
@@ -27,7 +66,8 @@ function schemeTokens(theme: string): (scheme: ColorScheme) => readonly [string,
  * Gives the component tokens the values of the scheme in force: the terminal's at the root, and a
  * `ThemeProvider`'s own `mode` below it. A token declared by the application's `@theme` or theme,
  * or by an enclosing provider, keeps that value. `application` is what the app declares in each
- * scheme; it and `rootVariables` are declared at the root.
+ * scheme; it and `rootVariables` are declared at the root. A ring color set without its text color
+ * gets black or white text, since the default text suits only the default ring.
  */
 export function createComponentScheme(
   theme: string,
@@ -46,30 +86,46 @@ export function createComponentScheme(
   readonly apply: (update: ThemeScopeUpdate) => void;
   readonly release: (scopeId: number) => void;
 } {
-  const tokens = schemeTokens(theme);
+  const source = declarationsOf(theme);
+  const tokens = schemeTokens(source);
+  const ringTextAuthored =
+    source.has(RING_TEXT) || RING_TEXT in application("dark") || RING_TEXT in application("light");
+  const ringText = (variables: Variables, compiled: boolean): Variables => {
+    if (ringTextAuthored || RING_TEXT in variables) return {};
+    const ring = ringOf(variables, source, compiled);
+    const text = ring === undefined ? null : readableTextOn(ring);
+    return text === null ? {} : { [RING_TEXT]: text };
+  };
   const scopes = new Map<number, Scope>();
   // The compiled defaults are the dark set, so a dark start declares only the application's own.
   let rootScheme: ColorScheme = "dark";
   const rootOf = (scheme: ColorScheme): Record<string, string> => ({
     ...(scheme === "dark" ? {} : Object.fromEntries(tokens(scheme))),
     ...application(scheme),
+    ...ringText(application(scheme), true),
     ...rootVariables,
   });
   const first = rootOf(rootScheme);
   if (Object.keys(first).length > 0) target.set(ROOT_SCOPE, ROOT_SCOPE, first);
 
-  /** The names the enclosing providers declare, and the nearest `mode` among them. */
+  /** What the enclosing providers declare: names, the nearest `mode`, and whether a ring color. */
   const declaredAbove = (
     scopeId: number,
-  ): { readonly names: ReadonlySet<string>; readonly mode: ColorScheme | undefined } => {
+  ): {
+    readonly names: ReadonlySet<string>;
+    readonly mode: ColorScheme | undefined;
+    readonly ring: boolean;
+  } => {
     const names = new Set<string>();
+    let ring = false;
     let mode: ColorScheme | undefined;
     for (let at = scopes.get(scopeId); at !== undefined; at = scopes.get(at.update.parentScopeId)) {
       for (const name of Object.keys(at.update.variables)) names.add(name);
       for (const name of Object.keys(at.update.dark ?? {})) names.add(name);
       mode ??= modeOf(at.update.variables);
+      ring ||= ringOf({ ...at.update.variables, ...at.update.dark }, source, false) !== undefined;
     }
-    return { names, mode };
+    return { names, mode, ring };
   };
   const variablesOf = ({
     variables,
@@ -77,14 +133,20 @@ export function createComponentScheme(
     parentScopeId,
   }: ThemeScopeUpdate): Record<string, string> => {
     const own = modeOf(variables);
-    if (own === undefined && dark === undefined) return { ...variables };
     const above = declaredAbove(parentScopeId);
     const declared = { ...variables, ...((own ?? above.mode ?? rootScheme) === "dark" && dark) };
-    if (own === undefined) return declared;
-    const inherited = [...tokens(own), ...Object.entries(application(own))];
+    const textAbove = above.names.has(RING_TEXT);
+    const ownRingText = textAbove ? {} : ringText(declared, false);
+    if (own === undefined) return { ...declared, ...ownRingText };
+    const keepsRingText = textAbove || above.ring;
+    const inherited = [...tokens(own), ...Object.entries(application(own))].filter(
+      ([name]) => !above.names.has(name) && !(keepsRingText && name === RING_TEXT),
+    );
     return {
-      ...Object.fromEntries(inherited.filter(([name]) => !above.names.has(name))),
+      ...Object.fromEntries(inherited),
+      ...(keepsRingText ? {} : ringText(application(own), true)),
       ...declared,
+      ...ownRingText,
     };
   };
   const send = (scope: Scope, always: boolean): void => {

@@ -1,7 +1,12 @@
 import { parseTerminalColor } from "../core/style-validation-primitives.ts";
+import { assessStyleContrast, mixStyleColors } from "../core/style-contrast.ts";
 import { DEFAULT_THEME, resolveTheme } from "../core/style-theme.ts";
 import type { StyleTheme } from "../core/style-types.ts";
-import { COMPONENT_TOKENS } from "../components/shared/tokens.ts";
+import {
+  COMPONENT_TOKENS,
+  DEFAULT_COMPONENT_THEME,
+  LIGHT_COMPONENT_THEME,
+} from "../components/shared/tokens.ts";
 
 /** The component tokens each semantic theme token stands for. */
 const SEMANTIC_TOKENS: Readonly<Record<string, readonly string[]>> = {
@@ -59,7 +64,25 @@ export function appThemeVariables(
     const color = colorOf(token);
     if (color !== undefined) variables[`--color-${token}`] = color;
   }
-  return variables;
+  const hover = hoverFill(variables, scheme);
+  return hover === null ? variables : { "--color-hover": hover, ...variables };
+}
+
+/** A hover fill between the theme's text and surface, since the built-in one suits neither. */
+function hoverFill(
+  variables: Readonly<Record<string, string>>,
+  scheme: "dark" | "light",
+): string | null {
+  const own = [variables["--color-foreground"], variables["--color-card"]];
+  if (own.every((color) => color === undefined)) return null;
+  const defaults = scheme === "dark" ? DEFAULT_COMPONENT_THEME : LIGHT_COMPONENT_THEME;
+  const [text = defaults["--color-foreground"], surface = defaults["--color-card"]] = own;
+  const fills = [0.2, 0.15, 0.1].map((share) => mixStyleColors(text, surface, share));
+  // The strongest fill the text still reads on.
+  const readable = fills.find(
+    (fill) => fill !== null && assessStyleContrast(text, fill).readable === true,
+  );
+  return readable ?? fills.at(-1) ?? null;
 }
 
 function hex(channel: number): string {

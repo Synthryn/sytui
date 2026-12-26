@@ -1,3 +1,5 @@
+import { readableTextOn } from "../../core/style-contrast.ts";
+
 // Default classNames use only these tokens. They show focus without `ring-*`/`outline-*`, which paint
 // outside the border box and would overlap the neighbours of a tight toolbar.
 export const COMPONENT_TOKENS = [
@@ -142,7 +144,14 @@ const SHAPE_AND_MOTION_THEME: Readonly<Record<`--${string}`, string>> = Object.f
 export function componentThemeCss(
   overrides: Readonly<Partial<Record<`--color-${ComponentToken}`, string>>> = {},
 ): string {
-  const values = { ...DEFAULT_COMPONENT_THEME, ...SHAPE_AND_MOTION_THEME, ...overrides };
+  const ring = overrides["--color-ring"];
+  const ringText = ring === undefined ? null : readableTextOn(ring);
+  const values = {
+    ...DEFAULT_COMPONENT_THEME,
+    ...SHAPE_AND_MOTION_THEME,
+    ...(ringText === null ? {} : { "--color-ring-foreground": ringText }),
+    ...overrides,
+  };
   const lines = Object.entries(values).map(([name, value]) => `  ${name}: ${value};`);
   return `@theme {\n${lines.join("\n")}\n}`;
 }

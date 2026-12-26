@@ -61,8 +61,7 @@ and a tab of one size line up.
 | `"large"`   | 3                             | 3                   |
 | `"icon"`    | 2, four columns wide          | 3, seven wide       |
 
-On plain cells `default` and `large` differ only in the space beside the words. `sm`, `md` and `lg`
-still work and mean `small`, `default` and `large`.
+On plain cells `default` and `large` differ only in the space beside the words.
 
 A `Toolbar` or a `TabList` can give its size to everything inside it; a control's own `size` wins:
 
