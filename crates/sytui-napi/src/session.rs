@@ -506,10 +506,23 @@ impl NativeSession {
     ///
     /// # Errors
     ///
-    /// Fails when the terminal cannot be restored or the session cannot accept the command.
+    /// Fails when the terminal cannot be restored or the session cannot accept the command. A
+    /// suspend still queued at the deadline is taken back, so the caller keeps running and calls
+    /// `resume_terminal`.
     #[napi(catch_unwind)]
     pub fn suspend_terminal(&self) -> napi::Result<()> {
-        self.inner.suspend_terminal_handle(true)?.wait_until_complete_handle().map_err(Into::into)
+        let completion = self.inner.suspend_terminal_handle(true)?;
+        completion
+            .wait_handle()
+            .or_else(|error| {
+                if self.inner.withdraw_suspend_handle()? {
+                    Err(error)
+                } else {
+                    // The worker already has it: the terminal is being given back.
+                    completion.wait_until_complete_handle()
+                }
+            })
+            .map_err(Into::into)
     }
 
     /// Takes the terminal modes back after job-control suspend and returns once they are held.

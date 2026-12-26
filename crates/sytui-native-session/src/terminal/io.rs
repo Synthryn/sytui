@@ -470,6 +470,10 @@ impl TerminalPlatform for PhysicalSessionPlatform {
         }
     }
 
+    fn hung_up(&self) -> bool {
+        crate::lock::lock(&self.platform).as_ref().is_some_and(TerminalPlatform::hung_up)
+    }
+
     fn set_control_write_window(&mut self, window: Option<std::time::Duration>) {
         if let Some(platform) = crate::lock::lock(&self.platform).as_mut() {
             platform.set_control_write_window(window);

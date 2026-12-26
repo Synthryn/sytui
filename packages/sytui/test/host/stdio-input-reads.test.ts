@@ -551,6 +551,33 @@ describe("SyTUI stdio terminal boundary", () => {
     expect(handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
   });
 
+  it("takes the terminal back and keeps running when the process cannot be stopped", () => {
+    const input = new FakeInput();
+    const signals = new FakeJobControlSource();
+    let resumeCalls = 0;
+    const handle = createStdioTerminalHandle({
+      input,
+      output: new FakeOutput(),
+      modes: { mouse: true },
+      jobControl: true,
+      jobControlResume: () => {
+        resumeCalls += 1;
+      },
+      signalSource: signals,
+      jobControlStop: () => {
+        throw new Error("kill refused");
+      },
+    });
+
+    expect(handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
+    signals.emit("SIGTSTP");
+
+    expect(handle.modes.snapshot.suspended).toBe(false);
+    expect(input.isRaw).toBe(true);
+    expect(resumeCalls).toBe(1);
+    expect(handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
+  });
+
   it("ignores unsolicited and duplicate job-control signals", async () => {
     const input = new FakeInput();
     const output = new FakeOutput();

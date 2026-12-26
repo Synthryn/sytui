@@ -616,3 +616,29 @@ fn changed_graphics_or_evidence_lower_again() {
         "a plan lowered under evidence that no longer holds is not reused"
     );
 }
+
+#[test]
+fn resume_sends_an_unchanged_picture_frame_once() {
+    let mut terminal =
+        NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+    terminal
+        .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+        .expect("trusted test evidence");
+    let plan = committed_graphics_fixture(0);
+    let cancel = AtomicBool::new(false);
+    let paint = |terminal: &mut NativeTerminal| {
+        terminal.write_committed_graphics_frame(b"cells", Some(&plan), 8, &cancel).expect("frame");
+        String::from_utf8_lossy(&terminal.take_output(usize::MAX).expect("output")).into_owned()
+    };
+    paint(&mut terminal);
+    terminal.suspend(&cancel).expect("suspend");
+    terminal.resume().expect("resume");
+    let _ = terminal.take_output(usize::MAX).expect("resume output");
+
+    let first = paint(&mut terminal);
+    let second = paint(&mut terminal);
+    assert!(first.contains("cells"), "{first:?}");
+    assert_eq!(first.matches("a=p,").count(), 1, "{first:?}");
+    assert!(first.matches("a=t,").count() <= 1, "{first:?}");
+    assert!(!second.contains("cells") && !second.contains("a=t,"), "{second:?}");
+}

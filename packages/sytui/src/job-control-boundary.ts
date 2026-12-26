@@ -58,7 +58,9 @@ function createJobControlSignalSource(
 
 function defaultJobControlStop(): void {
   if (process.platform === "win32") return;
-  process.kill(process.pid, "SIGSTOP");
+  // The whole process group, as the terminal does: a wrapper that shares it has to stop too, or the
+  // shell never gets its prompt back.
+  process.kill(0, "SIGSTOP");
 }
 
 /** Backs `SytuiApp.suspend`: stops the process the way SIGTSTP would. */

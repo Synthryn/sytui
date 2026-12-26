@@ -12,9 +12,10 @@ use super::{
     AppliedCommit, CommitContext, CompletedCommit, CompletedInput, DEFAULT_COMPLETED_EVENT_BYTES,
     DEFAULT_EVENT_LIMIT, DEFAULT_PENDING_WORK_BYTES, DEFAULT_RESIDENT_WORK_BYTES, DetachedPaint,
     InFlightWork, MAX_AUTHORITY_SNAPSHOT_TEXT_BYTES, MAX_COMPLETION_RECEIPTS,
-    MAX_PENDING_OUTPUT_RECORDS, NativeHostRouteWitness, NativeVectorGraphicsEvidence, OutputRecord,
-    PendingWork, PreparedPresentation, WorkerCompletionReceiptState,
-    commit_context_allocated_bytes, output_recovery_error, queued_rich_bytes,
+    MAX_PENDING_OUTPUT_RECORDS, NativeHostRouteWitness, NativeTerminalControl,
+    NativeVectorGraphicsEvidence, OutputRecord, PendingWork, PreparedPresentation,
+    WorkerCompletionReceiptState, commit_context_allocated_bytes, output_recovery_error,
+    queued_rich_bytes,
 };
 use crate::messages::{QUEUE_FULL_REFUSAL, RESIDENT_LIMIT_REFUSAL};
 use sytui_engine::BTREE_NODE_ALLOCATION_FLOOR;
@@ -522,6 +523,16 @@ impl SessionState {
             BindingError::internal("native rich queued-byte accounting underflowed")
         })?;
         Ok(())
+    }
+
+    /// Whether a suspend is queued. Its caller is the host thread, blocked until it has run.
+    pub(crate) fn suspend_queued(&self) -> bool {
+        self.work.iter().any(|queued| {
+            matches!(
+                queued,
+                PendingWork::TerminalControl { command: NativeTerminalControl::Suspend { .. }, .. }
+            )
+        })
     }
 
     pub(crate) fn release_pending_work(&mut self, resident_bytes: usize) -> BindingResult<()> {
