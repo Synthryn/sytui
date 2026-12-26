@@ -1,3 +1,4 @@
+import { defaultResizeSource } from "./resize-source.ts";
 import { releaseHeldOutput } from "./held-output.ts";
 import { omitUndefined } from "../runtime/optional.ts";
 import { startTimer, type Timer } from "../runtime/timers.ts";
@@ -413,42 +414,19 @@ function selectNodePlatformProfile<State, Root>(
   );
 }
 
-const POSIX_RESIZE_PLATFORMS: ReadonlySet<string> = new Set<string>([
-  "aix",
-  "android",
-  "darwin",
-  "freebsd",
-  "haiku",
-  "linux",
-  "netbsd",
-  "openbsd",
-  "posix",
-  "sunos",
-]);
-
-const PROCESS_RESIZE_SOURCE: StdioResizeSource = Object.freeze({
-  on: (event: "SIGWINCH", listener: (...arguments_: unknown[]) => void): unknown =>
-    process.on(event, listener),
-  removeListener: (event: "SIGWINCH", listener: (...arguments_: unknown[]) => void): unknown =>
-    process.removeListener(event, listener),
-});
-
 function resolveResizeSource<State, Root>(
   options: NodeTerminalAppFactoryOptions<State, Root>,
   environment: NodeTerminalEnvironment,
+  output: StdioOutputStream,
 ): StdioResizeSource | undefined {
   if (options.resizeSource !== undefined) return options.resizeSource;
   if (environment.resizeSource !== undefined) return environment.resizeSource;
-  // A stream reports only a resize that changed its size; the signal also reports one that came back.
-  if (
-    (environment.inputIsTTY === true || environment.outputIsTTY === true) &&
-    typeof environment.platform === "string" &&
-    POSIX_RESIZE_PLATFORMS.has(environment.platform) &&
-    POSIX_RESIZE_PLATFORMS.has(process.platform)
-  ) {
-    return PROCESS_RESIZE_SOURCE;
-  }
-  return undefined;
+  return defaultResizeSource(
+    environment.platform,
+    output,
+    environment.outputIsTTY === true,
+    environment.inputIsTTY === true,
+  );
 }
 
 function requirePlatformRouteConfiguration(
@@ -492,7 +470,7 @@ function createStandardTerminalBoundary<State, Root>(
     ? Object.freeze({ alternateScreen: false, bracketedPaste: false, cursor: false, mouse: false })
     : selectedModes;
   const rawMode = nativeOwnership ? false : selection.rawMode && isEnabledOverride(options.rawMode);
-  const resizeSource = resolveResizeSource(options, environment);
+  const resizeSource = resolveResizeSource(options, environment, output);
   const jobControl = options.jobControl === true && selection.kind === "posix-tty";
   const sessionRef = { current: null as TerminalSession | null };
   const stdio = createStdioTerminal(
