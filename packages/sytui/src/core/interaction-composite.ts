@@ -22,7 +22,8 @@ export type CompositeKeyClock = () => number;
 
 export interface CompositeKeyRouterOptions {
   readonly maxContracts?: number;
-  readonly timeoutMs?: number;
+  /** How long a pending prefix waits; 0 waits for the next stroke. A function is read per prefix. */
+  readonly timeoutMs?: number | (() => number | undefined);
   /** Monotonic clock. */
   readonly now?: CompositeKeyClock;
   readonly allowOverlapping?: boolean;
@@ -84,7 +85,7 @@ interface CompositeKeyDerived {
 export class CompositeKeyRouter {
   #contracts = new Map<string, CompositeKeyEntry>();
   readonly #maxContracts: number;
-  readonly #timeoutMs: number;
+  readonly #timeoutSource: CompositeKeyRouterOptions["timeoutMs"];
   readonly #now: CompositeKeyClock;
   readonly #allowOverlapping: boolean;
   #pending: readonly KeyStroke[] = Object.freeze([]);
@@ -99,10 +100,7 @@ export class CompositeKeyRouter {
       MAX_COMPOSITE_KEYS,
       Math.max(1, Math.floor(options.maxContracts ?? MAX_COMPOSITE_KEYS)),
     );
-    const timeoutMs = options.timeoutMs ?? DEFAULT_COMPOSITE_TIMEOUT_MS;
-    this.#timeoutMs = Number.isFinite(timeoutMs)
-      ? Math.min(MAX_COMPOSITE_TIMEOUT_MS, Math.max(0, timeoutMs))
-      : DEFAULT_COMPOSITE_TIMEOUT_MS;
+    this.#timeoutSource = options.timeoutMs;
     this.#now = options.now ?? (() => performance.now());
     this.#allowOverlapping = options.allowOverlapping === true;
   }
@@ -182,7 +180,7 @@ export class CompositeKeyRouter {
   replace(contracts: readonly CompositeKeyContract[]): InteractionResult<boolean> {
     const candidate = new CompositeKeyRouter({
       maxContracts: this.#maxContracts,
-      timeoutMs: this.#timeoutMs,
+      ...(this.#timeoutSource === undefined ? {} : { timeoutMs: this.#timeoutSource }),
       now: this.#now,
       allowOverlapping: this.#allowOverlapping,
     });
@@ -284,7 +282,7 @@ export class CompositeKeyRouter {
       pending: Object.freeze([...this.#pending]),
       pendingSince: this.#pendingSince,
       pendingDeadline: this.#pendingDeadline,
-      timeoutMs: this.#timeoutMs,
+      timeoutMs: this.timeoutMs(),
       allowOverlapping: this.#allowOverlapping,
       get conflicts(): readonly CompositeKeyConflictDiagnostic[] {
         return derivedConflicts(derived);
@@ -300,7 +298,7 @@ export class CompositeKeyRouter {
       pending: Object.freeze([...this.#pending]),
       pendingSince: this.#pendingSince,
       pendingDeadline: this.#pendingDeadline,
-      timeoutMs: this.#timeoutMs,
+      timeoutMs: this.timeoutMs(),
       allowOverlapping: this.#allowOverlapping,
       get conflicts(): readonly CompositeKeyConflictDiagnostic[] {
         return derivedConflicts(derived);
@@ -354,8 +352,21 @@ export class CompositeKeyRouter {
   private setPending(sequence: readonly KeyStroke[], now: number): void {
     this.#pending = sequence;
     this.#pendingSince = now;
-    const deadline = now + this.#timeoutMs;
+    const timeoutMs = this.timeoutMs();
+    if (timeoutMs === 0) {
+      this.#pendingDeadline = null;
+      return;
+    }
+    const deadline = now + timeoutMs;
     this.#pendingDeadline = Number.isFinite(deadline) ? deadline : Number.MAX_VALUE;
+  }
+
+  private timeoutMs(): number {
+    const source = this.#timeoutSource;
+    const value = typeof source === "function" ? source() : source;
+    return value === undefined || !Number.isFinite(value)
+      ? DEFAULT_COMPOSITE_TIMEOUT_MS
+      : Math.min(MAX_COMPOSITE_TIMEOUT_MS, Math.max(0, value));
   }
 }
 

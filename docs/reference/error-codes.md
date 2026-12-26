@@ -202,13 +202,11 @@ carries, or the note in `docs/reference/environment-notes.json` when one exists.
 
 ## KEYMAP
 
-| Code | Message | Cause and fix | Source |
-| --- | --- | --- | --- |
-| <a id="sytui_keymap_canonicalize_failed"></a>`SYTUI_KEYMAP_CANONICALIZE_FAILED` |  | A key sequence could not be normalized. Pass an array of valid key strokes. | `packages/sytui/src/keymap.ts` |
-| <a id="sytui_keymap_compile_failed"></a>`SYTUI_KEYMAP_COMPILE_FAILED` |  | The application keymap could not be compiled. Read the cause; fix conflicting or invalid bindings. | `packages/sytui/src/keymap.ts` |
-| <a id="sytui_keymap_format_failed"></a>`SYTUI_KEYMAP_FORMAT_FAILED` |  | A key sequence could not be formatted for display. Pass normalized key strokes. | `packages/sytui/src/keymap.ts` |
-| <a id="sytui_keymap_parse_failed"></a>`SYTUI_KEYMAP_PARSE_FAILED` |  | A key sequence string could not be parsed. Use the documented key syntax, such as `ctrl+k`. | `packages/sytui/src/keymap.ts` |
-| <a id="sytui_keymap_timing_changed"></a>`SYTUI_KEYMAP_TIMING_CHANGED` | the replacement keymap's deadlines (…) differ from the running app's (…) | keep timeoutMs and transportTimeoutMs, or start a new app for new deadlines | `packages/sytui/src/keymap.ts` |
+| Code | Cause and fix | Source |
+| --- | --- | --- |
+| <a id="sytui_keymap_canonicalize_failed"></a>`SYTUI_KEYMAP_CANONICALIZE_FAILED` | A key sequence could not be normalized. Pass an array of valid key strokes. | `packages/sytui/src/keymap.ts` |
+| <a id="sytui_keymap_compile_failed"></a>`SYTUI_KEYMAP_COMPILE_FAILED` | The application keymap could not be compiled. Read the cause; fix conflicting or invalid bindings. | `packages/sytui/src/keymap.ts` |
+| <a id="sytui_keymap_format_failed"></a>`SYTUI_KEYMAP_FORMAT_FAILED` | A key sequence could not be formatted for display. Pass normalized key strokes. | `packages/sytui/src/keymap.ts` |
 
 ## LIMIT
 

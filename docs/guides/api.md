@@ -217,10 +217,20 @@ command fires the handler that a component registered with `useAction` (from
 option. Use `compileKeymap` (or `defineKeymap`) to validate and inspect a map
 before starting the app.
 
+An upper-case letter means Shift plus the letter: `G` is `shift+g`, and `g g` and
+`G` are different commands.
+
+`mod` is the platform's primary shortcut modifier: Ctrl on Linux and Windows, Command (`super`) on
+macOS. Many macOS terminals keep Command for themselves and never send it, so bind `ctrl` as well
+where a command has to work in any terminal.
+
 Multi-stroke routes accept spaces or `>` between strokes and use the bounded
-`keymapOptions.timeoutMs` setting. Equal-precedence conflicts fail compilation;
-prefix conflicts are reported in `inspection.diagnostics` or rejected with
-`prefixConflicts: "reject"`.
+`keymapOptions.timeoutMs` setting (default 1000 ms, at most 60000; `0` waits for the next stroke).
+`app.setKeymap` applies a new time-out at once. Equal-precedence conflicts fail compilation;
+a route that is a prefix of another,
+such as `ctrl+k` beside `ctrl+k ctrl+s`, also fails compilation and names both
+commands. `prefixConflicts: "diagnose"` keeps the overlap and reports it in
+`inspection.diagnostics`.
 
 ```tsx
 import { compileKeymap, run, useAction } from "@synthryn/sytui";

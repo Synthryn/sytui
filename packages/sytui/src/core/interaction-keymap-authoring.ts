@@ -2,6 +2,7 @@ import { CommandRegistry, normalizeKeyStroke } from "./interaction-commands.ts";
 import { normalizeModifierAlias } from "./interaction-commands-normalization.ts";
 import {
   errorRecord,
+  isKnownKeyName,
   MAX_COMPOSITE_KEY_LENGTH,
   MAX_INTERACTION_BINDINGS,
   MAX_INTERACTION_COMMANDS,
@@ -15,7 +16,6 @@ import {
 } from "./interaction-shared.ts";
 import { displayKeySequence, type CommandKeymapInspection } from "./interaction-keymap.ts";
 import { success, failure } from "../runtime/result.ts";
-import { hasControlCharacter } from "../runtime/text.ts";
 import { isUnknownArray } from "../runtime/guards.ts";
 
 const MAX_KEYMAP_SOURCE_LENGTH = 256;
@@ -52,7 +52,7 @@ export interface CompiledKeymap {
   readonly inspect: (context?: CommandContext) => CommandKeymapInspection;
 }
 
-/** Parses a key sequence such as `ctrl+x ctrl+s` or `g g`; `mod` means `meta`. */
+/** Parses a key sequence such as `ctrl+x ctrl+s` or `g g`; `mod` is Command on macOS, Ctrl elsewhere. */
 export function parseKeySequence(source: string): InteractionResult<readonly KeyStroke[]> {
   if (typeof source !== "string" || source.trim().length === 0) {
     return invalidKeymap("a non-empty key sequence", source);
@@ -77,7 +77,7 @@ export function parseKeySequence(source: string): InteractionResult<readonly Key
     }
     const modifiers: KeyModifier[] = [];
     for (const part of parts) {
-      const modifier = part.toLowerCase() === "mod" ? "meta" : normalizeModifierAlias(part);
+      const modifier = normalizeModifierAlias(part);
       if (modifier === undefined) {
         return invalidKeymap("ctrl, alt, meta, super, cmd, mod, or shift modifiers", part);
       }
@@ -86,11 +86,14 @@ export function parseKeySequence(source: string): InteractionResult<readonly Key
       }
       modifiers.push(modifier);
     }
-    if (hasControlCharacter(sourceKey)) {
-      return invalidKeymap("printable key names", token);
-    }
     const name = sourceKey.toLowerCase();
     const key = name === "leader" || name === "<leader>" ? "space" : sourceKey;
+    if (!isKnownKeyName(key)) {
+      return invalidKeymap(
+        "a key name such as k, enter, f1 or plus, joined to modifiers by +",
+        token,
+      );
+    }
     const normalized = normalizeKeyStroke({ key, modifiers });
     if (!normalized.ok) return normalized;
     sequence.push(normalized.value);
@@ -136,18 +139,26 @@ export function compileKeymap(
   const ids = new Set<string>();
   for (const spec of specs) {
     if (!isKeymapCommandSpec(spec)) {
-      return invalidKeymap("well-formed keymap command specifications", describeReceived(spec));
+      const raw: unknown = spec;
+      return invalidKeymap(
+        "well-formed keymap command specifications",
+        typeof raw === "object" && raw !== null && "id" in raw && typeof raw.id === "string"
+          ? raw.id
+          : describeReceived(raw),
+      );
     }
     if (ids.has(spec.id)) {
       return invalidKeymap("unique command identifiers", spec.id);
     }
     ids.add(spec.id);
     const rawKeys = typeof spec.keys === "string" ? [spec.keys] : spec.keys;
-    if (rawKeys.length === 0) return invalidKeymap("at least one key route", spec.id);
     const keyboardRoutes: { readonly sequence: readonly KeyStroke[] }[] = [];
     for (const rawKey of rawKeys) {
       const parsed = parseKeySequence(rawKey);
-      if (!parsed.ok) return parsed;
+      if (!parsed.ok) {
+        const { error } = parsed;
+        return failure({ ...error, received: [spec.id, rawKey, ...error.received] });
+      }
       keyboardRoutes.push(Object.freeze({ sequence: parsed.value }));
       bindingCount += 1;
       if (bindingCount > MAX_INTERACTION_BINDINGS) {
@@ -163,13 +174,18 @@ export function compileKeymap(
   const prefixConflict = inspection.diagnostics.find(
     (diagnostic) => diagnostic.input === "keyboard" && diagnostic.kind === "prefix",
   );
-  if (options.prefixConflicts === "reject" && prefixConflict !== undefined) {
+  if ((options.prefixConflicts ?? "reject") === "reject" && prefixConflict !== undefined) {
     return failure(
       errorRecord(
         "interaction-command-conflict",
         "interaction.keymap.compile",
         ["routes without an exact/prefix overlap"],
-        [prefixConflict.signature, prefixConflict.conflictingSignature ?? ""],
+        [
+          prefixConflict.winner,
+          prefixConflict.loser,
+          prefixConflict.signature,
+          prefixConflict.conflictingSignature ?? "",
+        ],
         "choose a distinct route or set prefixConflicts to diagnose",
       ),
     );

@@ -86,8 +86,8 @@ describe("public keymap facade", () => {
     );
 
     expect(compiled.timeoutMs).toBe(2_500);
-    expect(compiled.transportTimeoutMs).toBe(2_500);
-    expect(compiled.timeoutProfile).toEqual({ applicationMs: 2_500, transportMs: 2_500 });
+    expect(compiled.transportTimeoutMs).toBe(1_000);
+    expect(compiled.timeoutProfile).toEqual({ applicationMs: 2_500, transportMs: 1_000 });
     expect(compiled.inspection.layers.map((layer) => layer.id)).toEqual(["editor", "global"]);
     expect(compiled.inspection.legend).toEqual(compiled.inspection.palette);
     expect(compiled.inspection.legend).toEqual(
@@ -116,9 +116,9 @@ describe("public keymap facade", () => {
     for (const testCase of cases) {
       const compiled = valueOf(compileTimeoutKeymap(testCase.requestedTimeout));
       expect(compiled.timeoutMs).toBe(testCase.expectedTimeout);
-      expect(compiled.transportTimeoutMs).toBe(Math.max(1, testCase.expectedTimeout));
+      expect(compiled.transportTimeoutMs).toBe(1_000);
       expect(compiled.inspection.timeoutMs).toBe(testCase.expectedTimeout);
-      expect(compiled.inspection.transportTimeoutMs).toBe(Math.max(1, testCase.expectedTimeout));
+      expect(compiled.inspection.transportTimeoutMs).toBe(1_000);
       expect(compiled.inspect().timeoutMs).toBe(testCase.expectedTimeout);
     }
   });
@@ -138,28 +138,31 @@ describe("public keymap facade", () => {
 
   it("evaluates context predicates in inspection without poisoning the public result", () => {
     const compiled = valueOf(
-      compileKeymap([
-        {
-          id: "editor.only",
-          title: "editor-only action",
-          source: "focused-component",
-          focusScopeId: "editor",
-          contextPredicate: (context) => context.values?.mode === "edit",
-          keys: "ctrl+e",
-        },
-        {
-          id: "leader.open",
-          title: "open palette",
-          source: "application",
-          keys: "ctrl+k ctrl+p",
-        },
-        {
-          id: "leader.toggle",
-          title: "toggle palette",
-          source: "application",
-          keys: "ctrl+k",
-        },
-      ]),
+      compileKeymap(
+        [
+          {
+            id: "editor.only",
+            title: "editor-only action",
+            source: "focused-component",
+            focusScopeId: "editor",
+            contextPredicate: (context) => context.values?.mode === "edit",
+            keys: "ctrl+e",
+          },
+          {
+            id: "leader.open",
+            title: "open palette",
+            source: "application",
+            keys: "ctrl+k ctrl+p",
+          },
+          {
+            id: "leader.toggle",
+            title: "toggle palette",
+            source: "application",
+            keys: "ctrl+k",
+          },
+        ],
+        { prefixConflicts: "diagnose" },
+      ),
     );
     const context: SytuiCommandContext = {
       focusedNodeId: null,
@@ -205,6 +208,15 @@ describe("public keymap facade", () => {
         { prefixConflicts: "reject" },
       ),
     ).toMatchObject({ ok: false, error: { code: "interaction-command-conflict" } });
+    expect(
+      compileKeymap([
+        { id: "leader.short", title: "short", source: "application", keys: "ctrl+k" },
+        { id: "leader.long", title: "long", source: "application", keys: "ctrl+k ctrl+s" },
+      ]),
+    ).toMatchObject({
+      ok: false,
+      error: { received: expect.arrayContaining(["leader.short", "leader.long"]) },
+    });
   });
 
   it("publishes an authored keymap on the app facade", async () => {

@@ -22,7 +22,7 @@ describe("CommandRegistry signature index", () => {
   it("registers 2,000 keyed commands without comparing them to each other", () => {
     const registry = new CommandRegistry();
     const definitions = Array.from({ length: 2_000 }, (_, index) =>
-      keyed(`item.${index}`, `k${index}`),
+      keyed(`item.${index}`, String.fromCodePoint(0x4e00 + index)),
     );
     // Each command compared against a new one costs `includes` calls: scanning all of them is millions.
     const compared = vi.spyOn(Array.prototype, "includes");

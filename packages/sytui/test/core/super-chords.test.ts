@@ -35,12 +35,8 @@ describe("Super in key chords", () => {
     expect(normalizeKeyStroke(stroke)).toMatchObject({ ok: true, value: { modifiers: ["super"] } });
   });
 
-  it("keeps meta, and the portable mod alias, distinct from Super", () => {
+  it("keeps meta distinct from Super", () => {
     expect(parseKeySequence("meta+k")).toMatchObject({
-      ok: true,
-      value: [{ key: "k", modifiers: ["meta"] }],
-    });
-    expect(parseKeySequence("mod+k")).toMatchObject({
       ok: true,
       value: [{ key: "k", modifiers: ["meta"] }],
     });

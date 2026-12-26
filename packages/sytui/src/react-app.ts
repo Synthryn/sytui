@@ -61,6 +61,46 @@ export interface RunOptions extends SytuiAppOptions, SytuiConfig {
 }
 
 /** The running application, returned synchronously by `run`. */
+/** Every option `run()` reads; the type check keeps the list complete. */
+const RUN_OPTION_NAMES: Readonly<Record<keyof RunOptions, true>> = {
+  actionPolicy: true,
+  actions: true,
+  advanced: true,
+  colorDepth: true,
+  colorScheme: true,
+  copyHosts: true,
+  copyOnSelect: true,
+  density: true,
+  frameBudgetMs: true,
+  hyperlinks: true,
+  id: true,
+  inputBinding: true,
+  inputBindings: true,
+  interactionOptions: true,
+  keymap: true,
+  keymapOptions: true,
+  locale: true,
+  logging: true,
+  mouse: true,
+  nativeTrustCache: true,
+  notifications: true,
+  onCommitted: true,
+  onError: true,
+  onFrameAccessibility: true,
+  onRenderFeedbackLoop: true,
+  profile: true,
+  render: true,
+  renderer: true,
+  strictHandlers: true,
+  strictUtilities: true,
+  styleEnvironment: true,
+  tailwind: true,
+  text: true,
+  textSelection: true,
+  textSizing: true,
+  theme: true,
+};
+
 export interface SytuiHandle {
   /** Close the application from outside the tree. Idempotent; settles `waitUntilExit`. */
   exit(): void;
@@ -234,6 +274,10 @@ function requireFreeTerminal(output: object): void {
  * `useApp().exit()` from `@synthryn/sytui` or the handle's `exit()`.
  */
 export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
+  const unknown = Object.keys(options).find((key) => !Object.hasOwn(RUN_OPTION_NAMES, key));
+  if (unknown !== undefined) {
+    throw configError(`run options.${unknown}`, "no such option");
+  }
   const id = options.id ?? randomUUID();
   if (runningIds.has(id)) throw new TypeError(`an application with id "${id}" is already running`);
   const output = options.advanced?.output ?? process.stdout;

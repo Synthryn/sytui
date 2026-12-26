@@ -406,7 +406,7 @@ export function createSourceAppInternal<State>(
       initiallyAdmitted: jobControlOptions.terminalOwnership !== "native",
       interactionLifecycle,
       invalidate: () => source.invalidate?.("controller"),
-      keymap: configuredKeymap,
+      currentKeymap: keymap.current,
       lifecycle,
       onNativeResize: (columns, rows) => nativeResize?.(columns, rows),
       textSelection,

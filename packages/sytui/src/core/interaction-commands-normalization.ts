@@ -49,8 +49,11 @@ export function normalizeKeyStroke(input: KeyStroke): InteractionResult<KeyStrok
       ),
     );
   }
-  const key = input.key.length === 1 ? input.key.toLowerCase() : input.key;
-  const normalizedName = key.toLowerCase();
+  const normalizedName = input.key.toLowerCase();
+  // A typed upper-case letter is Shift plus the letter, however the terminal reported it.
+  if (input.key.length === 1 && input.key !== normalizedName && !modifiers.includes("shift")) {
+    modifiers.push("shift");
+  }
   const canonical =
     (Object.hasOwn(KEY_ALIASES, normalizedName) ? KEY_ALIASES[normalizedName] : undefined) ??
     normalizedName;
@@ -68,6 +71,9 @@ export function normalizeModifierAlias(modifier: unknown): KeyModifier | undefin
       return "control";
     case "meta":
       return "meta";
+    // The platform's primary shortcut modifier: Command on macOS, Ctrl elsewhere.
+    case "mod":
+      return process.platform === "darwin" ? "super" : "control";
     case "cmd":
     case "command":
     case "super":

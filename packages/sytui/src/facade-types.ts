@@ -617,9 +617,8 @@ export interface SytuiApp<State> {
   /**
    * Replace the application keymap without restarting: keys route with it from the next commit,
    * which this requests; keys handled before that use the previous one. An authored keymap compiles
-   * with the app's `keymapOptions`; `null` clears it. Throws when it does not compile, or when its
-   * `timeoutMs` or `transportTimeoutMs` differ from those of the keymap the app started with (they
-   * are fixed at start, so an app started without a keymap accepts only `null`).
+   * with the app's `keymapOptions`; `null` clears it. Throws when it does not compile. Its
+   * `timeoutMs` applies at once; the parser keeps the `transportTimeoutMs` the app started with.
    */
   setKeymap(keymap: PublicTypes.SytuiKeymapInput | PublicTypes.SytuiCompiledKeymap | null): void;
   readonly styleEnvironment: Readonly<PublicTypes.StyleEnvironment>;

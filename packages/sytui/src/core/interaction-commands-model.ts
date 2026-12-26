@@ -4,6 +4,7 @@ import {
   bindingKeys,
   commandsOverlap,
   errorRecord,
+  isKnownKeyName,
   pointerSignature,
   sourceRank,
   type CommandConflictDiagnostic,
@@ -188,7 +189,11 @@ export class CommandRegistryModel {
         overlaps && sourceRank(existing.definition.source) === sourceRank(snapshot.source);
       for (const signature of new Set(keyboard)) {
         if (!existing.keyboard.includes(signature)) continue;
-        if (equalRank) return bindingConflict("keyboard", "key", signature);
+        if (equalRank)
+          return bindingConflict("keyboard", "key", signature, [
+            existing.definition.id,
+            snapshot.id,
+          ]);
         if (overlaps) {
           pending.push(this.conflict("keyboard", signature, existing.definition, snapshot));
         }
@@ -196,7 +201,11 @@ export class CommandRegistryModel {
       pending.push(...this.keyboardPrefixConflicts(existing.definition, snapshot, keyboard));
       for (const signature of new Set(pointer)) {
         if (!existing.pointer.includes(signature)) continue;
-        if (equalRank) return bindingConflict("pointer", "gesture", signature);
+        if (equalRank)
+          return bindingConflict("pointer", "gesture", signature, [
+            existing.definition.id,
+            snapshot.id,
+          ]);
         if (overlaps) {
           pending.push(this.conflict("pointer", signature, existing.definition, snapshot));
         }
@@ -475,6 +484,17 @@ function keyboardBindings(snapshot: CommandDefinition): InteractionResult<{
     for (const stroke of bindingKeys(binding)) {
       const normalized = normalizeKeyStroke(stroke);
       if (!normalized.ok) return normalized;
+      if (!isKnownKeyName(normalized.value.key)) {
+        return failure(
+          errorRecord(
+            "interaction-command-invalid",
+            "interaction.command.register",
+            ["a known key name"],
+            [snapshot.id, stroke.key],
+            "use a key name such as k, enter, f1 or plus, with modifiers listed separately",
+          ),
+        );
+      }
       sequence.push(normalized.value);
     }
     const signature = keySignature(sequence);
@@ -489,13 +509,14 @@ function bindingConflict(
   input: "keyboard" | "pointer",
   choice: "key" | "gesture",
   signature: string,
+  commandIds: readonly string[],
 ): InteractionResult<never> {
   return failure(
     errorRecord(
       "interaction-command-conflict",
       "interaction.command.register",
       [`one command per equal-precedence ${input} binding`],
-      [signature],
+      [...commandIds, signature],
       `move one command to a different precedence source or ${choice}`,
     ),
   );

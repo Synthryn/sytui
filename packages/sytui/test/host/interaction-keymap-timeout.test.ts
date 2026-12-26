@@ -105,7 +105,6 @@ function chordHost(
 
 describe("SyTUI live composite-key timeout", () => {
   it.each([
-    ["zero", 0, 0],
     ["default", undefined, DEFAULT_COMPOSITE_TIMEOUT_MS],
     ["maximum", Number.MAX_SAFE_INTEGER, MAX_COMPOSITE_TIMEOUT_MS],
   ] as const)("expires a %s chord at its bounded deadline", (_label, requested, deadline) => {
@@ -120,6 +119,18 @@ describe("SyTUI live composite-key timeout", () => {
     expect(host.dispatch(compositeKeyEvent("g"))).toMatchObject({
       ok: true,
       value: { command: null },
+    });
+  });
+
+  it("waits for the second stroke when the time-out is 0", () => {
+    let now = 0;
+    const host = chordHost(() => now, 0);
+    host.dispatch(compositeKeyEvent("g"));
+
+    now = MAX_COMPOSITE_TIMEOUT_MS * 10;
+    expect(host.dispatch(compositeKeyEvent("g"))).toMatchObject({
+      ok: true,
+      value: { command: { commandId: "palette.open" } },
     });
   });
 

@@ -28,8 +28,9 @@ describe("density", () => {
 
   it("starts an app that sets the density on run()", async () => {
     const output = new TestOutput();
+    const { source: _ignored, ...options } = appOptions(new TestInput(), output);
     const app = run(boxed("dense"), {
-      ...appOptions(new TestInput(), output),
+      ...options,
       density: "floor",
     });
     await eventually(() => expect(Buffer.from(output.bytes).toString()).toContain("dense"));

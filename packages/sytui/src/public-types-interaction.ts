@@ -84,13 +84,16 @@ export interface SytuiKeymapCompileOptions {
   readonly maxCommands?: number;
   readonly maxBindings?: number;
   readonly maxLayers?: number;
-  /** Prefix overlaps can be retained as diagnostics or rejected at admission. */
+  /**
+   * A route that is a prefix of another hides it until the chord times out. `"reject"`, the default,
+   * fails compilation with both command IDs; the other values keep the overlap as a diagnostic.
+   */
   readonly prefixConflicts?: "allow" | "diagnose" | "reject";
-  /** Maximum wait for an incomplete multi-stroke route, in milliseconds. */
+  /** Maximum wait for an incomplete multi-stroke route, in milliseconds; 0 waits for the next one. */
   readonly timeoutMs?: number;
   /**
-   * Maximum wait for a split terminal transport sequence. When omitted, the
-   * application timeout is used so parser and command deadlines agree.
+   * Maximum wait for a split terminal transport sequence, in milliseconds (default 1000). The app
+   * takes it when it starts.
    */
   readonly transportTimeoutMs?: number;
 }
@@ -154,7 +157,16 @@ export interface SytuiCompiledKeymap {
   inspect(context?: SytuiCommandContext): SytuiKeymapInspection;
 }
 
-export type SytuiKeySequenceInput = string | readonly SytuiKeyStroke[];
+/** `ctrl` is read as `control`, and `mod` as Command (`super`) on macOS, `control` elsewhere. */
+export type SytuiKeySequenceInput =
+  | string
+  | readonly (Omit<SytuiKeyStroke, "modifiers"> & {
+      readonly modifiers?: readonly (
+        | NonNullable<SytuiKeyStroke["modifiers"]>[number]
+        | "ctrl"
+        | "mod"
+      )[];
+    })[];
 
 export interface SytuiCanonicalKeySequence {
   readonly input: string;

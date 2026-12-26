@@ -11,13 +11,16 @@ import {
   type CommandKeymapInspection,
   formatPointerSignature,
 } from "./core/interaction-keymap.ts";
-import { normalizeKeyStroke } from "./core/interaction-commands-normalization.ts";
+import {
+  normalizeKeyStroke,
+  normalizeModifierAlias,
+} from "./core/interaction-commands-normalization.ts";
 import {
   type CommandContext,
   type CommandDefinition,
+  type KeyModifier,
   type KeyStroke as CoreKeyStroke,
 } from "./core/interaction-shared.ts";
-import { SytuiAppError } from "./errors.ts";
 import type * as PublicTypes from "./public-types.ts";
 
 const DEFAULT_KEYMAP_TIMEOUT_MS = 1_000;
@@ -44,27 +47,13 @@ export function createLiveKeymap(
   republish: () => void,
 ): LiveKeymap {
   let current = initial;
-  // The chord router and the transport parser take their deadlines when the app starts.
-  const deadlines = keymapTiming(initial);
   return Object.freeze({
     current: () => current,
     replace(next: PublicTypes.SytuiCompiledKeymap | null): void {
-      if (next !== null && keymapTiming(next) !== deadlines)
-        throw new SytuiAppError({
-          code: "SYTUI_KEYMAP_TIMING_CHANGED",
-          message: `the replacement keymap's deadlines (${keymapTiming(next)}) differ from the running app's (${deadlines})`,
-          remedy: "keep timeoutMs and transportTimeoutMs, or start a new app for new deadlines",
-        });
       current = next;
       republish();
     },
   });
-}
-
-function keymapTiming(keymap: PublicTypes.SytuiCompiledKeymap | null): string {
-  return keymap === null
-    ? "the host defaults, as it started without a keymap"
-    : `${keymap.timeoutMs}/${keymap.transportTimeoutMs} ms`;
 }
 
 export function transportParserLimits(
@@ -78,13 +67,9 @@ export function transportParserLimits(
 export function parseKeySequence(
   source: string,
 ): PublicResult<readonly PublicTypes.SytuiKeyStroke[]> {
-  try {
-    return adaptResult(parseCoreKeySequence(source), (sequence) =>
-      Object.freeze(sequence.map(copyKeyStroke)),
-    );
-  } catch (cause: unknown) {
-    return publicFailure("SYTUI_KEYMAP_PARSE_FAILED", "parse a key sequence", cause);
-  }
+  return adaptResult(parseCoreKeySequence(source), (sequence) =>
+    Object.freeze(sequence.map(copyKeyStroke)),
+  );
 }
 
 export function formatKeySequence(
@@ -167,7 +152,7 @@ export function compileKeymap(
     if (!compiled.ok) return failureFromCore(compiled.error);
     const coreValue = compiled.value;
     const timeoutMs = normalizedTimeout(options.timeoutMs);
-    const transportTimeoutMs = normalizedTransportTimeout(options.transportTimeoutMs ?? timeoutMs);
+    const transportTimeoutMs = normalizedTransportTimeout(options.transportTimeoutMs);
     const timeoutProfile = Object.freeze({
       applicationMs: timeoutMs,
       transportMs: transportTimeoutMs,
@@ -252,7 +237,7 @@ function toCoreContext(context: PublicTypes.SytuiCommandContext): CommandContext
 }
 
 function normalizePublicSequence(
-  input: readonly PublicTypes.SytuiKeyStroke[],
+  input: KeyStrokeInputs,
 ): PublicResult<readonly PublicTypes.SytuiKeyStroke[]> {
   if (!isKeyStrokeArray(input)) {
     return publicFailure("SYTUI_KEYMAP_CANONICALIZE_FAILED", "canonicalize a key sequence", input);
@@ -422,11 +407,14 @@ function isPublicKeyModifier(value: string): value is PublicKeyModifier {
   );
 }
 
-function isPublicKeyStroke(value: unknown): value is PublicTypes.SytuiKeyStroke {
+function isPublicKeyStroke(value: unknown): value is KeyStrokeInputs[number] {
   if (value === null || typeof value !== "object" || !("key" in value)) return false;
   if (typeof value.key !== "string") return false;
   if (!("modifiers" in value) || value.modifiers === undefined) return true;
-  return Array.isArray(value.modifiers) && value.modifiers.every(isPublicKeyModifier);
+  return (
+    Array.isArray(value.modifiers) &&
+    value.modifiers.every((name) => name === "ctrl" || name === "mod" || isPublicKeyModifier(name))
+  );
 }
 
 function isKeymapCommandArray(
@@ -435,14 +423,23 @@ function isKeymapCommandArray(
   return Array.isArray(value);
 }
 
-function isKeyStrokeArray(value: unknown): value is readonly PublicTypes.SytuiKeyStroke[] {
+function isKeyStrokeArray(value: unknown): value is KeyStrokeInputs {
   return Array.isArray(value);
 }
 
-function toCoreKeyStroke(stroke: PublicTypes.SytuiKeyStroke): CoreKeyStroke {
+type KeyStrokeInputs = Exclude<PublicTypes.SytuiKeySequenceInput, string>;
+
+function toCoreKeyStroke(stroke: KeyStrokeInputs[number]): CoreKeyStroke {
   return Object.freeze({
     key: stroke.key,
-    ...(stroke.modifiers === undefined ? {} : { modifiers: Object.freeze([...stroke.modifiers]) }),
+    ...(stroke.modifiers === undefined
+      ? {}
+      : {
+          modifiers: Object.freeze(
+            // An unknown name passes through for the core to refuse.
+            stroke.modifiers.map((name) => (normalizeModifierAlias(name) ?? name) as KeyModifier),
+          ),
+        }),
   });
 }
 
@@ -452,7 +449,7 @@ function normalizedTimeout(value: number | undefined): number {
 }
 
 function normalizedTransportTimeout(value: number | undefined): number {
-  // The native parser rejects zero, while the application router permits it.
+  // The native parser rejects zero.
   return Math.max(1, normalizedTimeout(value));
 }
 

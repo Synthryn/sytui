@@ -54,6 +54,14 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Changed
 
+- An upper-case letter in a key binding or key event means Shift plus the letter, so `g g` and `G` are different commands. A binding on `g` no longer fires for Shift+G.
+- A keymap in which one route is a prefix of another, such as `ctrl+k` beside `ctrl+k ctrl+s`, fails to compile and names both commands. Pass `prefixConflicts: "diagnose"` to keep it.
+- A keymap is refused for an unknown key name and for `ctrl-k`, `C-k` or `^k`; the error names the command and the key. `plus` names the `+` key, `ctrl` works in object form and a command may have no keys. `run()` refuses an option it does not have, and the error code `SYTUI_KEYMAP_PARSE_FAILED` is gone.
+- `mod` in a binding is Ctrl on Linux and Windows and Command (`super`) on macOS, where many
+  terminals keep Command for themselves. It was `meta`.
+- `app.setKeymap` accepts a keymap with another chord time-out and applies it at once;
+  `SYTUI_KEYMAP_TIMING_CHANGED` is gone. A time-out of `0` waits for the next stroke.
+  `transportTimeoutMs` now defaults to 1000 ms instead of following `timeoutMs`.
 - `THIRD-PARTY-NOTICES` carries the licence texts of the syntax grammars built into the native
   module, and the CJK font licence opens with its copyright line.
 - One name per key: Shift+Tab is `Tab` with `shift` (no `Previous`), and keypad keys carry their
