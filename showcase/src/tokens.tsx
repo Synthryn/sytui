@@ -44,7 +44,7 @@ function Editor(props: {
         </div>
         <ColorField className="flex flex-col" aria-label="Hex value">
           <div className="flex flex-row items-center gap-2">
-            <Label>Hex</Label>
+            <Label className="translate-y-0">Hex</Label>
             <Input style={{ flexGrow: 1 }} onChange={(text) => setRefused(refusal(text))} />
           </div>
         </ColorField>

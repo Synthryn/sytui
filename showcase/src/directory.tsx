@@ -147,7 +147,7 @@ export function PeopleTable(): ReactElement {
           className="flex flex-col flex-1 min-w-[24ch] max-w-[48ch]"
         >
           <div className="flex flex-row items-center gap-2">
-            <Label>Search</Label>
+            <Label className="translate-y-0">Search</Label>
             <Input placeholder="name, role, team or status" style={{ flexGrow: 1 }} />
           </div>
         </SearchField>

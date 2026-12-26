@@ -136,6 +136,8 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Fixed
 
+- With pixel graphics, the label of a slider, meter or progress bar lines up with its value instead of
+  sitting a few pixels above it.
 - A scroll closes the tooltip of a scrolled-away trigger and moves hover to what is now under the
   pointer. A wheel step no longer runs twice when an anchored overlay follows its trigger.
 - A second mouse button pressed during a drag no longer breaks the first press.

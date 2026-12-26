@@ -42,6 +42,9 @@ export const LABEL_CLASS_NAME = "text-foreground";
  */
 const FIELD_LABEL_LIFT_CLASS_NAME = "-translate-y-[5px]";
 
+/** For a label that shares its row with a value: undoes the lift, so both sit on one baseline. */
+export const LABEL_IN_ROW_CLASS_NAME = "translate-y-0";
+
 /** What a required field's label ends in; a `text` holds only text, so the marker is plain characters in the label's own colour. */
 const REQUIRED_MARKER = " *";
 

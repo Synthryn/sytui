@@ -1,6 +1,6 @@
 import { createElement, useMemo, type ReactElement, type ReactNode, type Ref } from "react";
 import type { DirectHandle } from "../../react/index.ts";
-import { LabelContext } from "../label/label.ts";
+import { LABEL_IN_ROW_CLASS_NAME, LabelContext } from "../label/label.ts";
 import { FieldContext, useField } from "../shared/field.ts";
 import {
   useRenderProps,
@@ -116,7 +116,7 @@ export function Gauge(
     values: [
       provide(FieldContext, field.context),
       // The label carries the id `aria-labelledby` points at; pressing it has no control to focus.
-      provide(LabelContext, { id: field.labelProps.id }),
+      provide(LabelContext, { id: field.labelProps.id, className: LABEL_IN_ROW_CLASS_NAME }),
       provide(BarContext, bar),
     ],
     children: createElement(

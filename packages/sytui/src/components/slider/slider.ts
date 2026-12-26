@@ -25,7 +25,7 @@ import { createSlotContext, provide, Provider, useContextProps } from "../shared
 import { percent } from "../shared/color.ts";
 import { useLocale } from "../shared/i18n.ts";
 import { useMergedRefProp, useEvent, useContentStable } from "../shared/utils.ts";
-import { LABEL_CLASS_NAME, LabelContext } from "../label/label.ts";
+import { LABEL_IN_ROW_CLASS_NAME, LabelContext } from "../label/label.ts";
 import { usePixelRoute } from "../shared/route.ts";
 
 export type SliderOrientation = "horizontal" | "vertical";
@@ -187,7 +187,7 @@ export function SliderFrame(options: {
       { value: parts },
       createElement(Provider, {
         // The label sits in a row with the output, not above a control: it keeps its line.
-        values: [provide(LabelContext, { ...labelProps, className: LABEL_CLASS_NAME })],
+        values: [provide(LabelContext, { ...labelProps, className: LABEL_IN_ROW_CLASS_NAME })],
         children: createElement(
           "div",
           toIntrinsicProps({ ...merged, ...naming, ...resolved, role: "group", ref: frameRef }),
