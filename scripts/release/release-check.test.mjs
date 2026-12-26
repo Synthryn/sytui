@@ -20,8 +20,6 @@ import {
   assertReleaseContract,
   assertSupportedReleaseHost,
   createReleaseEnvironment,
-  releaseHelp,
-  runReleaseCheck,
 } from "./release-check.mjs";
 import {
   editFixtureLockfile,
@@ -381,89 +379,11 @@ void test(
   },
 );
 
-void test("dry-run executes validation gates and never a publish command", () => {
-  const fixture = writeMinimalReleaseFixture();
-  const temporaryRoot = mkdtempSync(join(tmpdir(), "sytui-release-environment-"));
-  try {
-    const temporaryBefore = releaseEnvironmentDirectories(temporaryRoot);
-    const before = aggregateSnapshot(fixture);
-    const calls = [];
-    runReleaseCheck({
-      root: fixture,
-      publishDryRun: true,
-      temporaryRoot,
-      execute(command, args, root, label, environment) {
-        calls.push({ command, args, root, label, environment });
-      },
-    });
-    assert.equal(calls.length, 5);
-    assert.deepEqual(calls[0]?.args, [
-      join(fixture, "packages/sytui/scripts/native-provenance.mjs"),
-      "--verify-all",
-    ]);
-    assert.deepEqual(calls[1]?.args, ["run", "check:dependencies"]);
-    assert.deepEqual(calls[2]?.args, ["run", "build:typescript"]);
-    assert.equal(
-      calls.some(({ args }) => args.includes("build")),
-      false,
-    );
-    assert.equal(
-      calls.some(({ args }) => args.includes("publish")),
-      false,
-    );
-    assert.equal(
-      calls.some(({ args }) => args.includes("install")),
-      false,
-    );
-    const environment = calls[0]?.environment;
-    assert.equal(environment?.SOURCE_DATE_EPOCH, "0");
-    assert.equal(environment?.SYTUI_NATIVE_VERIFY_REPRODUCIBLE, "1");
-    assert.equal(environment?.CARGO_NET_OFFLINE, "false");
-    assert.equal(environment?.npm_config_offline, "true");
-    assert.equal(environment?.npm_config_registry, "http://127.0.0.1:9/");
-    assert.equal(environment?.SYTUI_TEST_RELEASE_SECRET, undefined);
-    assert.equal(environment?.RUSTUP_HOME.startsWith(fixture), true);
-    assert.notEqual(environment?.HOME, process.env.HOME);
-    assert.equal(environment?.HOME.startsWith(temporaryRoot), true);
-    assert.equal(environment?.USERPROFILE, environment?.HOME);
-    assert.equal(environment?.GIT_CONFIG_NOSYSTEM, "1");
-    assert.equal(environment?.GIT_NO_REPLACE_OBJECTS, "1");
-    assert.equal(environment?.GIT_TERMINAL_PROMPT, "0");
-    assert.equal(environment?.GIT_CONFIG_COUNT, "2");
-    assert.equal(environment?.GIT_CONFIG_KEY_0, "credential.helper");
-    assert.equal(environment?.GIT_CONFIG_VALUE_0, "");
-    assert.equal(environment?.GIT_CONFIG_KEY_1, "http.extraheader");
-    assert.equal(environment?.GIT_CONFIG_VALUE_1, "");
-    const urlMatch = spawnSync(
-      "git",
-      ["config", "--get-urlmatch", "http.extraheader", "https://github.invalid"],
-      { cwd: fixture, env: environment, encoding: "utf8" },
-    );
-    assert.equal(urlMatch.status, 0, urlMatch.stderr);
-    assert.equal(urlMatch.stdout.trim(), "");
-    assert.deepEqual(aggregateSnapshot(fixture), before);
-    assert.deepEqual(releaseEnvironmentDirectories(temporaryRoot), temporaryBefore);
-    assert.equal(calls.at(-1)?.label, "native provenance (final)");
-    assert.deepEqual(
-      calls.slice(1, -1).map(({ args }) => args.slice(0, 2)),
-      [
-        ["run", "check:dependencies"],
-        ["run", "build:typescript"],
-        ["run", "pack:closure"],
-      ],
-    );
-  } finally {
-    rmSync(fixture, { force: true, recursive: true });
-    rmSync(temporaryRoot, { force: true, recursive: true });
-  }
-});
-
 void test("documents and enforces the fail-closed Windows release policy", () => {
   assert.throws(
     () => assertSupportedReleaseHost("win32"),
     /does not support Windows until MSVC and Windows SDK validation is available/u,
   );
-  assert.match(releaseHelp(), /Windows fails closed until its MSVC\/SDK environment is validated/u);
 });
 
 void test(

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 
 import * as host from "../../dist/host/index.js";
+import { NATIVE_WIRE_PROTOCOL_REVISION as revision } from "../../dist/spec/generated/native-wire.js";
 
 function u16(value) {
   return [value & 0xff, (value >>> 8) & 0xff];
@@ -32,8 +33,8 @@ function firstBatch() {
     89,
     84,
     77,
-    ...u16(0),
-    ...u16(1),
+    ...u16(revision.major),
+    ...u16(revision.minor),
     ...u16(3),
     1,
     ...handle(1),
@@ -48,7 +49,17 @@ function firstBatch() {
 }
 
 function secondBatch() {
-  return Buffer.from([83, 89, 84, 77, ...u16(0), ...u16(1), ...u16(1), 7, ...u64(2)]);
+  return Buffer.from([
+    83,
+    89,
+    84,
+    77,
+    ...u16(revision.major),
+    ...u16(revision.minor),
+    ...u16(1),
+    7,
+    ...u64(2),
+  ]);
 }
 
 const session = host.createNativeSession();
@@ -61,8 +72,8 @@ let reconciled = false;
 const scheduler = host.createNativeSliceScheduler({
   session,
   maxDrain: 4,
-  onEvent: (event) => {
-    events.push(event);
+  onEvents: (drained) => {
+    events.push(...drained);
     if (events.length === 2) resolveEvents();
   },
   reconcile: () => {
@@ -104,7 +115,7 @@ const lateEvent = new Promise((resolve) => {
 });
 const lateScheduler = host.createNativeSliceScheduler({
   session: lateSession,
-  onEvent: (event) => {
+  onEvents: ([event]) => {
     assert.equal(event.transaction, "1");
     resolveLateEvent();
   },
@@ -113,6 +124,8 @@ await lateEvent;
 assert.equal(lateSession.pendingEvents(), 0);
 lateScheduler.dispose();
 
+// A raw wake handler does not keep the process alive; the scheduler holds it for its own session.
+const wakeDeadline = setTimeout(() => assert.fail("native wake never arrived"), 10_000);
 const replacementSession = host.createNativeSession();
 replacementSession.commit(firstBatch());
 let replacementWakeCount = 0;
@@ -135,6 +148,7 @@ replacementSession.setWakeHandler(() => {
   resolveReplacementRearm();
 });
 await replacementRearm;
+clearTimeout(wakeDeadline);
 assert.equal(replacementWakeCount, 2);
 assert.equal(replacementSession.wakeCount(), 1);
 replacementSession.dispose();
@@ -143,7 +157,7 @@ const disposedSession = host.createNativeSession();
 let lateEventCount = 0;
 const disposedScheduler = host.createNativeSliceScheduler({
   session: disposedSession,
-  onEvent: () => {
+  onEvents: () => {
     lateEventCount += 1;
   },
 });

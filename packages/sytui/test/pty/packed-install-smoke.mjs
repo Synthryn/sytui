@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { execFile, spawn, spawnSync } from "node:child_process";
-import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { copyFile, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -49,7 +51,7 @@ async function pack(directory, destination) {
     npmCommand,
     ["pack", "--ignore-scripts", "--pack-destination", destination, "--json"],
     {
-      cwd: join(repositoryDirectory, directory),
+      cwd: resolve(repositoryDirectory, directory),
       env: {
         ...process.env,
         COREPACK_ENABLE_STRICT: "0",
@@ -92,8 +94,8 @@ async function main() {
     // The offline consumer install has no registry: the third-party packages the
     // first-party closure depends on (react and its reconciler) are packed from
     // the producer's node_modules, like the first-party archives.
-    for (const name of await thirdPartyClosure(manifests)) {
-      archives.set(name, await pack(join("node_modules", name), temporaryDirectory));
+    for (const [name, directory] of await thirdPartyClosure(manifests)) {
+      archives.set(name, await pack(directory, temporaryDirectory));
     }
 
     const dependencies = Object.fromEntries(
@@ -179,24 +181,31 @@ async function main() {
 }
 
 async function thirdPartyClosure(firstPartyManifests) {
-  const found = new Set();
-  const pending = [...firstPartyManifests.values()].flatMap((manifest) => [
-    ...Object.keys(manifest.dependencies ?? {}),
-    ...Object.keys(manifest.peerDependencies ?? {}),
-  ]);
+  const found = new Map();
+  // pnpm links a package's dependencies beside it, not into the workspace root.
+  const host = join(repositoryDirectory, "packages", "sytui");
+  const pending = [...firstPartyManifests.values()].flatMap((manifest) =>
+    Object.keys({ ...manifest.dependencies, ...manifest.peerDependencies }).map((name) => [
+      name,
+      host,
+    ]),
+  );
   while (pending.length > 0) {
-    const name = pending.pop();
-    if (name === undefined || found.has(name) || firstPartyManifests.has(name)) continue;
-    found.add(name);
-    const manifest = JSON.parse(
-      await readFile(
-        join(repositoryDirectory, "node_modules", ...name.split("/"), "package.json"),
-        "utf8",
-      ),
+    const [name, from] = pending.pop();
+    if (found.has(name) || firstPartyManifests.has(name)) continue;
+    const manifestPath = createRequire(join(from, "package.json"))
+      .resolve.paths(name)
+      .map((modules) => join(modules, name, "package.json"))
+      .find((path) => existsSync(path));
+    assert.ok(manifestPath, `third-party package ${name} is not installed for ${from}`);
+    const directory = dirname(await realpath(manifestPath));
+    found.set(name, directory);
+    const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+    pending.push(
+      ...Object.keys(manifest.dependencies ?? {}).map((dependency) => [dependency, directory]),
     );
-    pending.push(...Object.keys(manifest.dependencies ?? {}));
   }
-  return [...found].toSorted((left, right) => left.localeCompare(right));
+  return [...found].toSorted(([left], [right]) => left.localeCompare(right));
 }
 
 async function assertPublicProgramImports(installedProgram) {

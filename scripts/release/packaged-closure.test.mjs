@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join, win32 } from "node:path";
 import test from "node:test";
 import {
+  archiveTextContents,
   assertPackagedClosure,
   createPackagedClosure,
   packagedClosureArchives,
@@ -415,6 +416,25 @@ void test("reads a module larger than a megabyte from an archive only tar can li
     writePackagedClosureManifest(closure.directory, manifest);
     const verified = assertPackagedClosure(closure.directory, { expectedSourceRevision: revision });
     assert.equal(verified.manifest.packages.length, 1);
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
+void test("reads a 3 MB bundle from the archive in one pass", () => {
+  const root = mkdtempSync(join(tmpdir(), "sytui-packaged-bundle-"));
+  try {
+    mkdirSync(join(root, "package"));
+    writeFileSync(join(root, "package", "bundle.js"), "x".repeat(3 * 1024 * 1024));
+    execFileSync("tar", ["--format=ustar", "-czf", "bundle.tgz", "package/bundle.js"], {
+      cwd: root,
+      env: { ...process.env, COPYFILE_DISABLE: "1" },
+    });
+    const contents = archiveTextContents(
+      readFileSync(join(root, "bundle.tgz")),
+      new Set(["package/bundle.js"]),
+    );
+    assert.equal(contents?.get("package/bundle.js")?.byteLength, 3 * 1024 * 1024);
   } finally {
     rmSync(root, { force: true, recursive: true });
   }
