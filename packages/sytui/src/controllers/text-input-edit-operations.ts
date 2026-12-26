@@ -235,12 +235,17 @@ export function insertTextInput(
       invalidInput(operation, String(retainedLength + text.length), TEXT_LIMIT_EXPECTED),
     );
   }
-  context.history.pushUndo(context.historySnapshot());
   const before = value.slice(0, selectionStart);
   const after = value.slice(selectionEnd);
   const nextValue = `${before}${text}${after}`;
-  const metrics = context.metrics.edit(value, nextValue, selectionStart, selectionEnd, text);
   const cursor = before.length + text.length;
+  // A paste and a new line are steps of their own; keystrokes join the run.
+  if (operation === "input.paste" || text.includes("\n")) {
+    context.history.pushUndo(context.historySnapshot());
+  } else {
+    context.history.pushRun(context.historySnapshot(), "insert", { value: nextValue, cursor });
+  }
+  const metrics = context.metrics.edit(value, nextValue, selectionStart, selectionEnd, text);
   context.setAnchor(cursor);
   context.setPreferredColumn(undefined);
   return context.commitState(
@@ -252,10 +257,12 @@ export function deleteTextInputRange(
   context: TextInputEditContext,
   start: number,
   end: number,
+  run?: "delete-backward" | "delete-forward",
 ): ControllerResult<TextInputSnapshot> {
   const value = context.snapshot.value;
-  context.history.pushUndo(context.historySnapshot());
   const nextValue = `${value.slice(0, start)}${value.slice(end)}`;
+  if (run === undefined) context.history.pushUndo(context.historySnapshot());
+  else context.history.pushRun(context.historySnapshot(), run, { value: nextValue, cursor: start });
   const nextMetrics = context.metrics.edit(value, nextValue, start, end, "");
   context.setAnchor(start);
   context.setPreferredColumn(undefined);

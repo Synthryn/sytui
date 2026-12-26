@@ -6,6 +6,10 @@ import { utf8ByteLength } from "../runtime/text.ts";
 
 const MAX_TEXT_INPUT_HISTORY = 512;
 const MAX_TEXT_INPUT_HISTORY_BYTES = 16 * 1024 * 1024;
+/** A pause this long ends a run of typing or deleting, so one undo takes back less than the lot. */
+const RUN_PAUSE_MS = 1000;
+
+export type TextRunKind = "delete-backward" | "delete-forward" | "insert";
 
 export interface TextHistory {
   readonly value: string;
@@ -46,6 +50,8 @@ export class TextInputHistory {
   #undoBytes = 0;
   #redoBytes = 0;
   #nextSequence = 0n;
+  /** Where the run the newest undo step covers left the text, while it can still grow. */
+  #run: { kind: TextRunKind; value: string; cursor: number; at: number } | null = null;
 
   constructor(maxHistory = MAX_TEXT_INPUT_HISTORY, maxHistoryBytes = MAX_TEXT_INPUT_HISTORY_BYTES) {
     if (!isFiniteInteger(maxHistory) || maxHistory < 1 || maxHistory > MAX_TEXT_INPUT_HISTORY) {
@@ -100,7 +106,41 @@ export class TextInputHistory {
     return restored;
   }
 
+  /**
+   * Records `state` before a keystroke's edit, unless the edit continues the run of typing or
+   * deleting that the newest step already covers. `next` is where the edit leaves the text.
+   */
+  pushRun(
+    state: TextHistory,
+    kind: TextRunKind,
+    next: { readonly value: string; readonly cursor: number },
+  ): void {
+    const at = performance.now();
+    const run = this.#run;
+    // Each word typed is a step: one undo takes back the last word, not the sentence.
+    const newWord =
+      kind === "insert" &&
+      /\s/u.test(state.value.charAt(state.cursor - 1)) &&
+      !/\s/u.test(next.value.charAt(state.cursor));
+    const continues =
+      !newWord &&
+      run !== null &&
+      run.kind === kind &&
+      run.value === state.value &&
+      run.cursor === state.cursor &&
+      state.anchor === state.cursor &&
+      at - run.at <= RUN_PAUSE_MS;
+    if (!continues) this.pushUndo(state);
+    this.#run = { kind, value: next.value, cursor: next.cursor, at };
+  }
+
+  /** The caret moved or the field changed hands: the next edit is its own step. */
+  endRun(): void {
+    this.#run = null;
+  }
+
   pushUndo(state: TextHistory, clearRedo = true): void {
+    this.endRun();
     const entry = this.entry(state);
     this.#undo.push(entry);
     this.#undoBytes += entry.bytes;
@@ -112,6 +152,7 @@ export class TextInputHistory {
   }
 
   takeUndo(current: TextHistory): TextHistoryMove | undefined {
+    this.endRun();
     const backup = this.backup();
     const entry = this.#undo.pop();
     if (entry === undefined) return undefined;

@@ -177,7 +177,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
   #anchor = 0;
   #preferredColumn: number | undefined;
   /** Where Home put the caret, until it moves or the text changes. */
-  #homeOffset: number | undefined;
+  #rowStartOffset: number | undefined;
   #history: TextInputHistory;
   #viewport: TextInputViewport;
   readonly #wrap: TextInputWrap;
@@ -285,6 +285,10 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
   setCaret(offset: number): ControllerResult<TextInputSnapshot> {
     return this.setSelection(offset, offset);
   }
+  /** At a soft wrap: whether the caret is at the start of the lower row, not the end of the upper. */
+  get caretStartsRow(): boolean {
+    return this.#rowStartOffset === this.snapshot.cursor;
+  }
   selectWordAt(offset: number): ControllerResult<TextInputSnapshot> {
     return selectTextInputWordAt(this.editContext(), offset);
   }
@@ -360,10 +364,14 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
             this.#pointerDragging = dragging;
           },
           setAnchor: (anchor) => {
+            this.#history.endRun();
             this.#anchor = anchor;
           },
           setPreferredColumn: (column) => {
             this.#preferredColumn = column;
+          },
+          setRowStart: (offset) => {
+            this.#rowStartOffset = offset;
           },
           commitState: (next) => this.commitState(next),
           textState: (value, cursor, anchor, focused) =>
@@ -440,6 +448,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     before: TextInputSnapshot,
   ): ControllerResult<ControllerDispatch<TextInputSnapshot>> {
     const focused = command.kind === "focus";
+    this.#history.endRun();
     if (focused && this.snapshot.disabled) {
       return textInputDispatchResult(command.commandId, before, before);
     }
@@ -487,6 +496,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
   }
 
   private move(kind: MovementKind, extend: boolean): ControllerResult<TextInputSnapshot> {
+    this.#history.endRun();
     const { cursor, selectionStart, selectionEnd, value } = this.snapshot;
     const hasSelection = selectionStart !== selectionEnd;
     // Home and End name a place, so they go there; the arrows only leave the selection.
@@ -515,7 +525,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
       // counts as the end of the upper row, except where Home has just put the caret.
       const line =
         lines[
-          this.#wrap && cursor !== this.#homeOffset
+          this.#wrap && cursor !== this.#rowStartOffset
             ? visualLineIndexAt(this.visualRows(value), cursor)
             : lineIndexAt(lines, cursor)
         ];
@@ -547,7 +557,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     const anchor = extend ? this.#anchor : target;
     if (!extend) this.#anchor = target;
     const next = this.textState(value, target, anchor, true, boundaries);
-    this.#homeOffset = kind === "home" ? target : undefined;
+    this.#rowStartOffset = kind === "home" ? target : undefined;
     return this.commitState(next);
   }
 
@@ -580,7 +590,12 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
         ? floorGraphemeBoundary(boundaries, end)
         : cursorBoundary(boundaries, end);
     if (start === end) return success(this.snapshot);
-    return deleteTextInputRange(this.editContext(), start, end);
+    // Only a single character taken at the caret joins a run of deletes.
+    const run =
+      selectionStart === selectionEnd && (kind === "delete-backward" || kind === "delete-forward")
+        ? kind
+        : undefined;
+    return deleteTextInputRange(this.editContext(), start, end, run);
   }
 
   private selection(kind: "select-all" | "clear-selection"): ControllerResult<TextInputSnapshot> {
@@ -710,7 +725,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
   ): TextInputSnapshot {
     const normalizedCursor = cursorBoundary(boundaries, cursor);
     const normalizedAnchor = cursorBoundary(boundaries, anchor);
-    this.#homeOffset = undefined;
+    this.#rowStartOffset = undefined;
     const selectionStart = Math.min(normalizedAnchor, normalizedCursor);
     const selectionEnd = Math.max(normalizedAnchor, normalizedCursor);
     const metrics = this.#metrics.get(value);

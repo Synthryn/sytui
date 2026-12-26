@@ -1,5 +1,7 @@
 import type { DirectInputHooks } from "./direct-events.ts";
 import { nativeSessionOptionalInputCapabilities } from "./host/native.ts";
+import { createInputArrivalLog, type InputArrivalLog } from "./host/input-arrival-log.ts";
+import type { InputArrivalRange } from "./host/host-node-contracts.ts";
 import type {
   InputCompositionPhase,
   InputSignal,
@@ -53,7 +55,10 @@ export interface NativeFacadeInputCallbacks {
     records: readonly NativeInputRecord[],
     admissions?: readonly NativeInputAdmission[],
   ) => Promise<void>;
-  readonly feedNativeInput: (bytes: Uint8Array) => void | Promise<NodeTerminalNativeInputResult>;
+  readonly feedNativeInput: (
+    bytes: Uint8Array,
+    ranges?: readonly InputArrivalRange[],
+  ) => void | Promise<NodeTerminalNativeInputResult>;
   readonly pendingDeadlineNativeInput: () => NativeInputDeadline;
   readonly advanceNativeInput: (
     generation: string,
@@ -81,12 +86,13 @@ export function createNativeFacadeInputCallbacks(
   state: NativeFacadeInputCallbackState,
 ): NativeFacadeInputCallbacks {
   let admitPointerRecord: ((offset: string | null | undefined) => boolean) | null = null;
+  const arrivals = createInputArrivalLog();
   const routeNativeInput = async (
     batch: SemanticEventBatch,
     admissions?: readonly NativeInputAdmission[],
   ): Promise<void> => {
     await routeNativeInputOperation(
-      nativeInputRouteState(state, admitPointerRecord),
+      nativeInputRouteState(state, admitPointerRecord, arrivals.at),
       batch,
       admissions,
     );
@@ -96,13 +102,13 @@ export function createNativeFacadeInputCallbacks(
     admissions?: readonly NativeInputAdmission[],
   ): Promise<void> => {
     await routeNativeInputRecordsOperation(
-      nativeInputRouteState(state, admitPointerRecord),
+      nativeInputRouteState(state, admitPointerRecord, arrivals.at),
       records,
       admissions,
     );
   };
   return Object.freeze({
-    ...nativeInputSessionCallbacks(state),
+    ...nativeInputSessionCallbacks(state, arrivals),
     setPointerRecordAdmission: (admit: ((offset: string | null | undefined) => boolean) | null) => {
       admitPointerRecord = admit;
     },
@@ -146,6 +152,7 @@ export function createNativeFacadeInputCallbacks(
 
 function nativeInputSessionCallbacks(
   state: NativeFacadeInputCallbackState,
+  arrivals: InputArrivalLog,
 ): Pick<
   NativeFacadeInputCallbacks,
   | "feedNativeInput"
@@ -156,13 +163,20 @@ function nativeInputSessionCallbacks(
   | "compositionNativeInput"
 > {
   return {
-    feedNativeInput: (bytes) => {
+    feedNativeInput: (bytes, ranges) => {
       if (state.disposed() && !state.disposing())
         throw new Error("native facade bridge is disposed");
       const session = state.session();
       if (session === null)
         throw new Error("native input arrived before the native session started");
-      return feedNativeInputOperation(nativeInputFeedState(state, session), bytes);
+      // Recorded first: the feed can route records before it returns. A refused feed is taken back.
+      const refused = arrivals.record(bytes.byteLength, ranges);
+      try {
+        return feedNativeInputOperation(nativeInputFeedState(state, session), bytes);
+      } catch (error: unknown) {
+        refused();
+        throw error;
+      }
     },
     pendingDeadlineNativeInput: () => {
       const session = state.session();
@@ -220,9 +234,11 @@ function nativeInputSessionCallbacks(
 function nativeInputRouteState(
   state: NativeFacadeInputCallbackState,
   admitPointerRecord: ((offset: string | null | undefined) => boolean) | null,
+  arrivedAt: InputArrivalLog["at"],
 ): NativeInputRouteState {
   return {
     admitPointerRecord,
+    arrivedAt,
     routeBridge: state.routeBridge(),
     pending: state.pending(),
     inputAdmissions: state.inputAdmissions,

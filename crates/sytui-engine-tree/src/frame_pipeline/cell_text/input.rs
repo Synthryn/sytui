@@ -20,7 +20,11 @@ pub(super) fn input_layout_options(
     let focused = matches!(node.properties.get("inputFocused"), Some(PropertyValue::Bool(true)));
     let cursor = if focused {
         let offset = input_offset(node, "inputCursor", source_length)?.unwrap_or(source_length);
-        Some(TextCursor::new(offset, crate::CursorShape::Bar, true).with_color(caret_color(node)))
+        Some(
+            TextCursor::new(offset, crate::CursorShape::Bar, true)
+                .with_color(caret_color(node))
+                .starting_row(input_flag(node, "inputCursorStartsRow")?),
+        )
     } else {
         None
     };

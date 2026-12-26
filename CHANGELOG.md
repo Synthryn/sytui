@@ -24,6 +24,9 @@ All notable changes to SyTUI are documented here. The format follows
   Pointer and press events carry `modifiers`, pointer events a `clickCount`.
 - Home, End, Ctrl+A and Ctrl+E act on the line in a `TextArea`; Ctrl+Home and Ctrl+End reach
   the ends of the text.
+- In a field, undo takes back a word or a run of typing instead of one letter, a double click
+  takes the whole word, clicks far apart in time are not a double click, a drag held past the
+  edge keeps selecting, and a click at the start of a wrapped row leaves the caret there.
 - A click beside an open dialog no longer ends the app, fast keys follow a focus move made by a
   handler, and Escape never leaves a dialog drawn that the app believes is closed. Keys pressed
   in a `TextField` now reach its ancestors.

@@ -28,6 +28,8 @@ export type NativePointer = Readonly<{
   /** Wheel rows, positive downward; zero for every other phase. */
   deltaRow: number;
   modifiers: readonly string[];
+  /** When a mouse report arrived from the terminal. */
+  at?: number;
 }>;
 
 /** Escape events an overlay with a modal scope of its own stopped so that only the host closes that scope. */
@@ -169,5 +171,6 @@ export function pointerOfRecord(
     target,
     deltaRow: event.delta,
     modifiers: event.modifiers,
+    ...(record.arrivedAtMs === undefined ? {} : { at: record.arrivedAtMs }),
   };
 }

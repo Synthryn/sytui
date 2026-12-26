@@ -49,6 +49,7 @@ export interface TextInputPointerContext {
   readonly setPointerDragging: (dragging: boolean) => void;
   readonly setAnchor: (anchor: number) => void;
   readonly setPreferredColumn: (column: number | undefined) => void;
+  readonly setRowStart: (offset: number) => void;
   readonly commitState: (next: TextInputSnapshot) => ControllerResult<TextInputSnapshot>;
   readonly textState: (
     value: string,
@@ -156,7 +157,7 @@ function dispatchPointerPress(
     : { ...unitRangeAt(context, hit, unit), unit };
   context.setPointerOrigin(origin);
   context.setPointerDragging(true);
-  return selectFrom(context, origin, extending ? hit.offset : origin.end, before, true);
+  return selectFrom(context, origin, extending ? hit.offset : origin.end, before, true, hit);
 }
 
 /** Selects from the press to the unit under the pointer, keeping the whole unit first pressed. */
@@ -172,7 +173,7 @@ function extendTo(
   };
   const reached = unitRangeAt(context, hit, origin.unit);
   const cursor = reached.start < origin.start ? reached.start : Math.max(origin.end, reached.end);
-  return selectFrom(context, origin, cursor, before, context.snapshot.focused);
+  return selectFrom(context, origin, cursor, before, context.snapshot.focused, hit);
 }
 
 function selectFrom(
@@ -181,6 +182,7 @@ function selectFrom(
   cursor: number,
   before: TextInputSnapshot,
   focused: boolean,
+  hit: PointerHit,
 ): ControllerResult<ControllerDispatch<TextInputSnapshot>> {
   const anchor = cursor < origin.start ? origin.end : origin.start;
   context.setAnchor(anchor);
@@ -189,6 +191,8 @@ function selectFrom(
     context.textState(context.snapshot.value, cursor, anchor, focused),
   );
   if (!next.ok) return next;
+  // A caret put before the character under the pointer is drawn on that character's row.
+  if (hit.affinity === "leading" && cursor === hit.offset) context.setRowStart(cursor);
   return textInputDispatchResult("input.pointer", before, next.value);
 }
 

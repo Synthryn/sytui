@@ -1,6 +1,9 @@
 import type { KeyModifier, PointerGesture } from "../core/interaction-shared.ts";
 import { success, failure } from "../runtime/result.ts";
 
+/** Two presses this close in time are one double click, as desktops default to. */
+export const MULTI_CLICK_MS = 500;
+
 export const MAX_CONTROLLER_LISTENERS = 4_096;
 export const MAX_TEXT_LENGTH = 65_536;
 

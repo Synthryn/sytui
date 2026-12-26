@@ -62,6 +62,7 @@ export interface TextSelectionRuntime {
   source: TextSelectionSourceLookup | undefined;
   lastClick: TextSelectionPoint | null;
   lastClickCount: number;
+  lastClickAt: number;
   active: boolean;
   focused: boolean;
   revision: bigint;
@@ -102,6 +103,7 @@ export function createTextSelectionRuntime(
     source: undefined,
     lastClick: null,
     lastClickCount: 0,
+    lastClickAt: 0,
     active,
     focused,
     revision: 0n,

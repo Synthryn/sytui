@@ -33,6 +33,7 @@ import {
   type NativeKey,
   type NativePointer,
 } from "./direct-event-records.ts";
+import { MULTI_CLICK_MS } from "./controllers/shared.ts";
 import { createDirectInput, type InputCaretQuery, type DirectInput } from "./direct-input.ts";
 import { createDirectScroll, type DirectScroll, type ScrollFeel } from "./direct-scroll.ts";
 import {
@@ -192,8 +193,6 @@ export interface DirectPointerEvent {
   readonly target: DirectHandle;
 }
 
-/** Two presses this close in time and place are one double click, as desktops default to. */
-const MULTI_CLICK_MS = 500;
 const NO_MODIFIERS: readonly string[] = Object.freeze([]);
 
 /** Earlier focus targets kept to restore from when the focused element unmounts. */
@@ -246,7 +245,7 @@ class Events implements DirectInputHooks {
   #pointerFocus: bigint | null = null;
   /** The last press and how many came in a row: at most a cell and `MULTI_CLICK_MS` apart. */
   #click: { button: string; column: number; row: number; at: number; count: number } | null = null;
-  readonly #now: () => number;
+  readonly #clock: (() => number) | undefined;
   readonly #input: DirectInput;
   readonly #scroll: DirectScroll;
   /** What each `onLayoutChange` watcher last saw, as a comparable string. */
@@ -269,7 +268,7 @@ class Events implements DirectInputHooks {
     this.#onReply = options.onReply;
     this.#chordPending = options.chordPending ?? ((): boolean => false);
     this.#requestFrame = options.requestFrame;
-    this.#now = options.now ?? ((): number => performance.now());
+    this.#clock = options.now;
     this.#input = createDirectInput({
       graph: options.graph,
       batch: this.#batch,
@@ -278,6 +277,7 @@ class Events implements DirectInputHooks {
       contentSize: (node) => this.#scroll.contentSize(node),
       contentRect: (node) => this.#scroll.contentRect(node),
       ...(options.caretAt === undefined ? {} : { caretAt: options.caretAt }),
+      ...(options.requestFrame === undefined ? {} : { requestFrame: options.requestFrame }),
       ...(options.setInputCaret === undefined ? {} : { setCaret: options.setInputCaret }),
       ...(options.setInputValue === undefined ? {} : { setValue: options.setInputValue }),
     });
@@ -906,9 +906,9 @@ class Events implements DirectInputHooks {
     this.#batch(() => handler(event));
   }
 
-  /** How many presses in a row this one is. */
   #countClick(input: NativePointer): void {
-    const at = this.#now();
+    // A clock the host supplies counts alone; otherwise a press counts from when it arrived.
+    const at = this.#clock?.() ?? input.at ?? performance.now();
     const last = this.#click;
     const again =
       last !== null &&
@@ -916,8 +916,7 @@ class Events implements DirectInputHooks {
       last.row === input.row &&
       Math.abs(last.column - input.column) <= 1 &&
       at - last.at <= MULTI_CLICK_MS;
-    const { button, column, row } = input;
-    this.#click = { button, column, row, at, count: again ? last.count + 1 : 1 };
+    this.#click = { ...input, at, count: again ? last.count + 1 : 1 };
   }
 
   /** The nearest element at or above the native target with one of the handlers. */

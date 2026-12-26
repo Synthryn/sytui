@@ -20,6 +20,33 @@ function key(
 }
 
 describe("TextInputController editor movement and history", () => {
+  it("undoes a word at a time, and breaks typing at a caret move", () => {
+    const controller = new TextInputController({ value: "" });
+    const type = (text: string): void => {
+      for (const character of text) command(controller, "input.insert", character);
+    };
+
+    type("one two three");
+    command(controller, "input.undo");
+    expect(controller.snapshot.value).toBe("one two ");
+    key(controller, "ArrowLeft");
+    type("ab");
+    command(controller, "input.undo");
+    expect(controller.snapshot.value).toBe("one two ");
+  });
+
+  it("remembers which side of a soft wrap a click put the caret on", () => {
+    const controller = new TextInputController({ value: "abcdef" });
+    const click = (affinity: "leading" | "trailing"): boolean => {
+      const input = { kind: "pointer", gesture: "activate", phase: "press" } as const;
+      dispatch(controller, { ...input, offset: 3, affinity });
+      return controller.caretStartsRow;
+    };
+
+    expect(click("leading")).toBe(true);
+    expect(click("trailing")).toBe(false);
+  });
+
   it("keeps a preferred grapheme column while moving vertically", () => {
     const controller = new TextInputController({ value: "a😀b\nx\n12345" });
 

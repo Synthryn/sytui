@@ -483,12 +483,18 @@ export function wordRangeAt(
   const segment = wordSegmentAt(segments, probe);
   if (segment === undefined) return undefined;
   const segmentEnd = segment.index + segment.segment.length;
-  if (!segment.isWordLike) {
-    return Object.freeze({ start: segment.index, end: segmentEnd });
+  // The piece under the pointer, as Chrome selects it: a UAX #29 segment, cut at a full stop
+  // unless digits stand on both sides ("node|js", but "3.14" and "don't" whole).
+  let start = segment.index;
+  let end = segmentEnd;
+  for (const match of segment.segment.matchAll(/(?<!\p{Nd})\.|\.(?!\p{Nd})|:/gu)) {
+    const stop = segment.index + match.index;
+    if (stop < probe) start = stop + 1;
+    else if (stop > probe) {
+      end = stop;
+      break;
+    } else return Object.freeze({ start: stop, end: stop + 1 });
   }
-  const start = findWordBackward(text, segmentEnd, segments, policy);
-  const end = findWordForward(text, start, segments, policy);
-  if (end <= start) return undefined;
   return Object.freeze({ start, end });
 }
 

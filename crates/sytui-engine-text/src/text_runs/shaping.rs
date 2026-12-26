@@ -436,7 +436,8 @@ impl LayoutState {
         });
         if self.cursor_location.is_none()
             && let Some(requested) = options.cursor
-            && requested.offset > atom.source_start
+            && (requested.offset > atom.source_start
+                || (requested.starts_row && requested.offset == atom.source_start))
             && requested.offset < atom.source_end
         {
             self.cursor_location = Some(requested.located(self.row, self.column));
@@ -528,7 +529,11 @@ fn cursor_before_atom(
     column: usize,
 ) -> Option<CursorLocation> {
     let requested = cursor?;
-    (requested.offset <= atom.source_start).then(|| requested.located(row, column))
+    // A cursor that starts its row waits until its atom is placed, which may wrap it.
+    let waits = requested.starts_row
+        && requested.offset == atom.source_start
+        && atom.kind != UnicodeClusterKind::HardBreak;
+    (requested.offset <= atom.source_start && !waits).then(|| requested.located(row, column))
 }
 
 fn cursor_after_atoms(

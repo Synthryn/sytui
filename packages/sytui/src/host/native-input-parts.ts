@@ -29,6 +29,7 @@ function arrivalRangesWithin(
           start: Math.max(range.start, from) - from,
           end: Math.min(range.end, to) - from,
           sequenceStartArrival: range.sequenceStartArrival,
+          ...(range.arrivedAtMs === undefined ? {} : { arrivedAtMs: range.arrivedAtMs }),
         }),
       ),
   );

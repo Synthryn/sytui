@@ -130,6 +130,23 @@ fn wrapped_input_viewport_slices_visual_rows_with_native_cursor_mapping() {
         .expect("boundary cursor");
     assert_eq!(boundary.row(), 0);
     assert_eq!(boundary.column(), 3);
+
+    let lower = buffer
+        .layout_with_input_viewport(
+            3,
+            3,
+            0,
+            0,
+            InputWrap::Char,
+            TextLayoutOptions {
+                cursor: Some(TextCursor::new(3, CursorShape::Bar, true).starting_row(true)),
+                ..TextLayoutOptions::default()
+            },
+        )
+        .expect("wrapped boundary layout")
+        .cursor()
+        .expect("boundary cursor");
+    assert_eq!((lower.row(), lower.column()), (1, 0));
 }
 
 #[test]

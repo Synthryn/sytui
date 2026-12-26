@@ -78,6 +78,8 @@ export interface DirectInputCaret {
   readonly cursor: number;
   readonly selectionStart: number;
   readonly selectionEnd: number;
+  /** At a soft wrap, draws the caret at the start of the lower row. */
+  readonly startsRow?: boolean;
   readonly viewport?: { readonly topLine: number; readonly leftColumn: number };
 }
 
