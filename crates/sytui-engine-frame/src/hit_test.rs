@@ -532,7 +532,6 @@ impl HitTestIndex {
         let mut selected: Option<HitTestResult> = None;
         let mut selected_actionable: Option<HitTestResult> = None;
         let mut slop: Option<(i64, HitTestResult)> = None;
-        let mut slop_actionable: Option<(i64, HitTestResult)> = None;
         for region in self.regions.iter() {
             if !self.region_allowed(region) {
                 continue;
@@ -559,9 +558,6 @@ impl HitTestIndex {
                     };
                     let distance = distance_to(visible_rect, column, row);
                     keep_nearest(&mut slop, distance, &candidate);
-                    if region.actionable {
-                        keep_nearest(&mut slop_actionable, distance, &candidate);
-                    }
                 }
                 continue;
             }
@@ -597,10 +593,10 @@ impl HitTestIndex {
         // Visible bounds first, slop second: a slop area only takes the point from a region
         // painted behind its control that contains the whole control (its container).
         selected = with_slop(selected, slop.map(|(_, hit)| hit));
-        selected_actionable = with_slop(selected_actionable, slop_actionable.map(|(_, hit)| hit));
         // A decorative region passes the pointer through to an actionable
         // region beneath it in the same layer; a higher layer (modal backdrop,
-        // popover) still blocks everything below.
+        // popover) still blocks everything below. A slop area is not beneath it:
+        // text beside a control keeps its own clicks.
         Ok(match (selected, selected_actionable) {
             (Some(top), Some(actionable)) if !top.actionable && top.layer == actionable.layer => {
                 Some(actionable)
