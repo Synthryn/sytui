@@ -47,8 +47,7 @@ import {
 } from "./direct-event-records.ts";
 import { ScrollFollow } from "./direct-scroll-follow.ts";
 import type { InputModifier } from "./host/input-types.ts";
-import { HeldButtons, underPointer } from "./direct-pointer-buttons.ts";
-import { MULTI_CLICK_MS } from "./controllers/shared.ts";
+import { ClickCount, HeldButtons, underPointer } from "./direct-pointer-buttons.ts";
 import { NO_MODIFIERS, PointerPresses } from "./direct-press.ts";
 import { createDirectInput, type DirectInput } from "./direct-input.ts";
 import { createDirectScroll, type DirectScroll } from "./direct-scroll.ts";
@@ -98,8 +97,7 @@ class Events implements DirectInputHooks {
   /** The node a publication is about to focus, until a commit settles it. */
   #ahead: bigint | null = null;
   #pointerFocus: bigint | null = null;
-  /** The last press and how many came in a row: at most a cell and `MULTI_CLICK_MS` apart. */
-  #click: { button: string; column: number; row: number; at: number; count: number } | null = null;
+  readonly #clicks = new ClickCount();
   readonly #clock: (() => number) | undefined;
   readonly #input: DirectInput;
   readonly #scroll: DirectScroll;
@@ -798,23 +796,10 @@ class Events implements DirectInputHooks {
       button: input.button,
       buttons: this.#held.mask(input.pointer),
       modifiers: input.modifiers,
-      clickCount: this.#click?.count ?? 0,
+      clickCount: this.#clicks.count,
       target: publicInstanceOf(receiver),
     });
     this.#batch(() => handler(event));
-  }
-
-  #countClick(input: NativePointer): void {
-    // A clock the host supplies counts alone; otherwise a press counts from when it arrived.
-    const at = this.#clock?.() ?? input.at ?? performance.now();
-    const last = this.#click;
-    const again =
-      last !== null &&
-      last.button === input.button &&
-      last.row === input.row &&
-      Math.abs(last.column - input.column) <= 1 &&
-      at - last.at <= MULTI_CLICK_MS;
-    this.#click = { ...input, at, count: again ? last.count + 1 : 1 };
   }
 
   /** The nearest element at or above the native target with one of the handlers. */
@@ -869,7 +854,7 @@ class Events implements DirectInputHooks {
       if (receipt !== null) this.#hover(input.target);
     } else this.#scrollByWheel(input, receipt);
     if (swallowed) return;
-    if (input.phase === "press") this.#countClick(input);
+    if (input.phase === "press") this.#clicks.press(input, this.#clock?.());
     const last = this.#lastAt.get(input.pointer);
     if (input.phase === "press") this.#lastAt.set(input.pointer, input);
     // A move reports no held button: a cancel carries the one that was pressed.
@@ -881,7 +866,7 @@ class Events implements DirectInputHooks {
     // The release below ends the capture, so where the pressed pointer is gets read first.
     const over = this.#presses.over(input, this.#captured.has(input.pointer));
     this.#pointerEvents(input);
-    if (this.#input.pointer(input, this.#click?.count ?? 1)) this.#requestFrame?.();
+    if (this.#input.pointer(input, this.#clicks.count || 1)) this.#requestFrame?.();
     if (input.phase === "press") {
       this.#pressDown(input, receipt);
       return;
@@ -906,7 +891,7 @@ class Events implements DirectInputHooks {
   /** `onDoubleClick` or `onAuxClick` for a press and release that were both on the element. */
   #finishClick(down: NativePointer, up: NativePointer): void {
     const primary = up.button === "primary";
-    if (primary && this.#click?.count !== 2) return;
+    if (primary && this.#clicks.count !== 2) return;
     const name = primary ? "onDoubleClick" : "onAuxClick";
     const receiver = this.#pointerReceiver(down.target, [name]);
     if (receiver === null || !underPointer(this.#scroll.rect(receiver.handle.node), up)) return;
@@ -916,7 +901,7 @@ class Events implements DirectInputHooks {
   /** The surface changed under the pointers: like the web, every captured pointer and press is cancelled, with no `onPress`. */
   cancelPointers(): void {
     this.#input.cancelPointer();
-    this.#click = null;
+    this.#clicks.reset();
     const pointers = new Set([...this.#captured.keys(), ...this.#presses.pointers()]);
     for (const pointer of pointers) this.#cancelPointer(pointer);
     this.#setStyleNodes(this.#styleHover, null);

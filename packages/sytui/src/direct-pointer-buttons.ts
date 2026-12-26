@@ -1,3 +1,4 @@
+import { MULTI_CLICK_MS } from "./controllers/shared.ts";
 import type { NativePointer } from "./direct-event-records.ts";
 import type { DirectRect } from "./react/index.ts";
 
@@ -30,6 +31,39 @@ export class HeldButtons {
     if (held.mask === 0) this.#held.delete(pointer);
     else this.#held.set(pointer, held);
     return chorded;
+  }
+}
+
+/** How many presses came in a row: at most a cell and `MULTI_CLICK_MS` apart. */
+export class ClickCount {
+  #last: { button: string; column: number; row: number; at: number; count: number } | null = null;
+
+  /** Zero before the first press. */
+  get count(): number {
+    return this.#last?.count ?? 0;
+  }
+
+  reset(): void {
+    this.#last = null;
+  }
+
+  /** A clock the host supplies counts alone; otherwise a press counts from when it arrived. */
+  press(input: NativePointer, now: number | undefined): void {
+    const at = now ?? input.at ?? performance.now();
+    const last = this.#last;
+    const again =
+      last !== null &&
+      last.button === input.button &&
+      last.row === input.row &&
+      Math.abs(last.column - input.column) <= 1 &&
+      at - last.at <= MULTI_CLICK_MS;
+    this.#last = {
+      button: input.button,
+      column: input.column,
+      row: input.row,
+      at,
+      count: again ? last.count + 1 : 1,
+    };
   }
 }
 
