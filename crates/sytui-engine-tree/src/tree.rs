@@ -144,6 +144,8 @@ pub struct EngineState {
     style_evidence_touched: Vec<NodeId>,
     style_context_changed: bool,
     style_state_changed: bool,
+    /// Counts restyles that moved what a pointer hits: stacking, visibility or `pointer-events`.
+    hit_style_revision: u64,
     style_theme: StyleTheme,
     style_capture: Option<style_capture::StyleCaptureState>,
     authoring: crate::StyleAuthoringState,

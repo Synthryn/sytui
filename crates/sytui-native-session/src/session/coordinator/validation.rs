@@ -139,10 +139,10 @@ fn native_hit_region(
     hit.visible = region.visible;
     let node = facts.target(target)?;
     let slop_pixels = node.slop_pixels;
-    hit.pointer_events = node.pointer_events.ok_or_else(|| {
+    hit.disabled = node.disabled;
+    hit.pointer_events = facts.pointer_events(target).ok_or_else(|| {
         BindingError::invalid_input("native hit target pointer-events style is unsupported")
     })?;
-    hit.disabled = node.disabled;
     hit.modal_backdrop = region.backdrop;
     hit.actionable = facts.within_actionable(target, owner);
     hit.modal_scope = bind_modal_scope
@@ -158,13 +158,16 @@ fn native_hit_region(
     Ok((hit, slop_pixels))
 }
 
+/// A `pointer-events` value a node declares; `None` is one hit testing does not support.
+type OwnPointerEvents = Option<PointerEvents>;
+
 /// What a hit region reads of its node.
 struct NodeFacts {
     generation: u64,
     parent: Option<u64>,
     callback: bool,
-    /// `None` when the node's `pointer-events` style is a value hit testing does not support.
-    pointer_events: Option<PointerEvents>,
+    /// The node's own `pointer-events` style; unset inherits the parent's.
+    pointer_events: Option<OwnPointerEvents>,
     disabled: bool,
     slop_pixels: Option<u32>,
 }
@@ -180,16 +183,17 @@ impl HitNodeFacts {
     fn of(engine: &Engine) -> Self {
         let mut nodes = IdMap::default();
         engine.visit_nodes(|node| {
-            let pointer_events = match ["pointerEvents", "pointer-events"].iter().find_map(|name| {
+            let pointer_events = ["pointerEvents", "pointer-events"].iter().find_map(|name| {
                 match node.styles().get(*name) {
                     Some(PropertyValue::Text(value)) => Some(value.as_str()),
                     _ => None,
                 }
-            }) {
-                None | Some("auto") => Some(PointerEvents::Auto),
-                Some("none") => Some(PointerEvents::None),
-                Some(_) => None,
-            };
+            })
+            .map(|value| match value {
+                "auto" => Some(PointerEvents::Auto),
+                "none" => Some(PointerEvents::None),
+                _ => None,
+            });
             let slop_pixels = match node.properties().get("hitSlop") {
                 Some(PropertyValue::Integer(pixels)) => u32::try_from(*pixels).ok(),
                 _ => None,
@@ -224,6 +228,18 @@ impl HitNodeFacts {
             return Err(refusal("retained node generation is stale"));
         }
         Ok(node)
+    }
+
+    /// `pointer-events` of `target` as CSS inherits it: the nearest declaration on the way up.
+    fn pointer_events(&self, target: HostHandle) -> Option<PointerEvents> {
+        let mut current = self.nodes.get(&target.node().get());
+        while let Some(node) = current {
+            if let Some(declared) = node.pointer_events {
+                return declared;
+            }
+            current = node.parent.and_then(|parent| self.nodes.get(&parent));
+        }
+        Some(PointerEvents::Auto)
     }
 
     /// An element is actionable when it, its semantic owner, or an ancestor owns a

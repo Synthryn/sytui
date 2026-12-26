@@ -107,6 +107,13 @@ impl Engine {
         )
     }
 
+    /// Changes whenever a restyle changed what a pointer can hit, so hit regions built before
+    /// it are stale.
+    #[must_use]
+    pub fn hit_style_revision(&self) -> u64 {
+        self.state.hit_style_revision
+    }
+
     /// Whether a scroll glide is still moving something, so the next commit must solve.
     #[must_use]
     pub fn scroll_feel_is_active(&self) -> bool {
@@ -234,6 +241,7 @@ impl EngineState {
             style_evidence_touched: Vec::new(),
             style_context_changed: false,
             style_state_changed: false,
+            hit_style_revision: 0,
             style_theme: StyleTheme::tailwind_palette(),
             style_capture: None,
             authoring: crate::StyleAuthoringState::default(),
