@@ -89,11 +89,11 @@ export interface SytuiKeymapCompileOptions {
    * fails compilation with both command IDs; the other values keep the overlap as a diagnostic.
    */
   readonly prefixConflicts?: "allow" | "diagnose" | "reject";
-  /** Maximum wait for an incomplete multi-stroke route, in milliseconds. */
+  /** Maximum wait for an incomplete multi-stroke route, in milliseconds; 0 waits for the next one. */
   readonly timeoutMs?: number;
   /**
-   * Maximum wait for a split terminal transport sequence. When omitted, the
-   * application timeout is used so parser and command deadlines agree.
+   * Maximum wait for a split terminal transport sequence, in milliseconds (default 1000). The app
+   * takes it when it starts.
    */
   readonly transportTimeoutMs?: number;
 }

@@ -52,7 +52,7 @@ function interactionFixture(
     existingInteractionOptions: undefined,
     interactionOptions,
     dimensions: { columns: 4, rows: 1 },
-    configuredKeymap: null,
+    currentKeymap: () => null,
     onInterrupt: () => undefined,
     interactionLifecycle: lifecycle,
     onNativeResize: () => undefined,

@@ -86,8 +86,8 @@ describe("public keymap facade", () => {
     );
 
     expect(compiled.timeoutMs).toBe(2_500);
-    expect(compiled.transportTimeoutMs).toBe(2_500);
-    expect(compiled.timeoutProfile).toEqual({ applicationMs: 2_500, transportMs: 2_500 });
+    expect(compiled.transportTimeoutMs).toBe(1_000);
+    expect(compiled.timeoutProfile).toEqual({ applicationMs: 2_500, transportMs: 1_000 });
     expect(compiled.inspection.layers.map((layer) => layer.id)).toEqual(["editor", "global"]);
     expect(compiled.inspection.legend).toEqual(compiled.inspection.palette);
     expect(compiled.inspection.legend).toEqual(
@@ -116,9 +116,9 @@ describe("public keymap facade", () => {
     for (const testCase of cases) {
       const compiled = valueOf(compileTimeoutKeymap(testCase.requestedTimeout));
       expect(compiled.timeoutMs).toBe(testCase.expectedTimeout);
-      expect(compiled.transportTimeoutMs).toBe(Math.max(1, testCase.expectedTimeout));
+      expect(compiled.transportTimeoutMs).toBe(1_000);
       expect(compiled.inspection.timeoutMs).toBe(testCase.expectedTimeout);
-      expect(compiled.inspection.transportTimeoutMs).toBe(Math.max(1, testCase.expectedTimeout));
+      expect(compiled.inspection.transportTimeoutMs).toBe(1_000);
       expect(compiled.inspect().timeoutMs).toBe(testCase.expectedTimeout);
     }
   });

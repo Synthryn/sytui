@@ -575,13 +575,6 @@
     "remedy": ""
   },
   {
-    "code": "SYTUI_KEYMAP_TIMING_CHANGED",
-    "area": "KEYMAP",
-    "file": "packages/sytui/src/keymap.ts",
-    "message": "the replacement keymap's deadlines (…) differ from the running app's (…)",
-    "remedy": "keep timeoutMs and transportTimeoutMs, or start a new app for new deadlines"
-  },
-  {
     "code": "SYTUI_LIMIT_CELL_BLEND",
     "area": "LIMIT",
     "file": "crates/sytui-engine-style-runtime/src/style_programs/limits.rs",

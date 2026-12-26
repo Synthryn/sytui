@@ -225,7 +225,8 @@ macOS. Many macOS terminals keep Command for themselves and never send it, so bi
 where a command has to work in any terminal.
 
 Multi-stroke routes accept spaces or `>` between strokes and use the bounded
-`keymapOptions.timeoutMs` setting. Equal-precedence conflicts fail compilation;
+`keymapOptions.timeoutMs` setting (default 1000 ms, at most 60000; `0` waits for the next stroke).
+`app.setKeymap` applies a new time-out at once. Equal-precedence conflicts fail compilation;
 a route that is a prefix of another,
 such as `ctrl+k` beside `ctrl+k ctrl+s`, also fails compilation and names both
 commands. `prefixConflicts: "diagnose"` keeps the overlap and reports it in

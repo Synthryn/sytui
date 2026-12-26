@@ -258,7 +258,7 @@ export function createSytuiAppInteraction<State>(
     readonly initiallyAdmitted: boolean;
     readonly interactionLifecycle: SytuiInteractionLifecycle;
     readonly invalidate: () => void;
-    readonly keymap: PublicTypes.SytuiCompiledKeymap | null;
+    readonly currentKeymap: () => PublicTypes.SytuiCompiledKeymap | null;
     readonly lifecycle: InterruptLifecycle;
     readonly onNativeResize: (columns: number, rows: number) => void;
     readonly textSelection: TextSelectionController;
@@ -291,7 +291,7 @@ export function createSytuiAppInteraction<State>(
     existingInteractionOptions: options.existingInteractionOptions,
     interactionOptions,
     dimensions: options.dimensions,
-    configuredKeymap: options.keymap,
+    currentKeymap: options.currentKeymap,
     onInterrupt: options.lifecycle.requestClose,
     interactionLifecycle: options.interactionLifecycle,
     onNativeResize: options.onNativeResize,

@@ -21,7 +21,6 @@ import {
   type KeyModifier,
   type KeyStroke as CoreKeyStroke,
 } from "./core/interaction-shared.ts";
-import { SytuiAppError } from "./errors.ts";
 import type * as PublicTypes from "./public-types.ts";
 
 const DEFAULT_KEYMAP_TIMEOUT_MS = 1_000;
@@ -48,27 +47,13 @@ export function createLiveKeymap(
   republish: () => void,
 ): LiveKeymap {
   let current = initial;
-  // The chord router and the transport parser take their deadlines when the app starts.
-  const deadlines = keymapTiming(initial);
   return Object.freeze({
     current: () => current,
     replace(next: PublicTypes.SytuiCompiledKeymap | null): void {
-      if (next !== null && keymapTiming(next) !== deadlines)
-        throw new SytuiAppError({
-          code: "SYTUI_KEYMAP_TIMING_CHANGED",
-          message: `the replacement keymap's deadlines (${keymapTiming(next)}) differ from the running app's (${deadlines})`,
-          remedy: "keep timeoutMs and transportTimeoutMs, or start a new app for new deadlines",
-        });
       current = next;
       republish();
     },
   });
-}
-
-function keymapTiming(keymap: PublicTypes.SytuiCompiledKeymap | null): string {
-  return keymap === null
-    ? "the host defaults, as it started without a keymap"
-    : `${keymap.timeoutMs}/${keymap.transportTimeoutMs} ms`;
 }
 
 export function transportParserLimits(
@@ -167,7 +152,7 @@ export function compileKeymap(
     if (!compiled.ok) return failureFromCore(compiled.error);
     const coreValue = compiled.value;
     const timeoutMs = normalizedTimeout(options.timeoutMs);
-    const transportTimeoutMs = normalizedTransportTimeout(options.transportTimeoutMs ?? timeoutMs);
+    const transportTimeoutMs = normalizedTransportTimeout(options.transportTimeoutMs);
     const timeoutProfile = Object.freeze({
       applicationMs: timeoutMs,
       transportMs: transportTimeoutMs,
@@ -464,7 +449,7 @@ function normalizedTimeout(value: number | undefined): number {
 }
 
 function normalizedTransportTimeout(value: number | undefined): number {
-  // The native parser rejects zero, while the application router permits it.
+  // The native parser rejects zero.
   return Math.max(1, normalizedTimeout(value));
 }
 

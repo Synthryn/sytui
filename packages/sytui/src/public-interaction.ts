@@ -86,7 +86,8 @@ export interface PublicInteractionInput {
   readonly existingInteractionOptions: InputInteractionHostOptions | undefined;
   readonly interactionOptions: ReturnType<typeof createActionInteractionOptions>;
   readonly dimensions: TerminalDimensions;
-  readonly configuredKeymap: SytuiCompiledKeymap | null;
+  /** The keymap being routed; `app.setKeymap` changes it. */
+  readonly currentKeymap: () => SytuiCompiledKeymap | null;
   readonly onInterrupt: (signal: SytuiRunSignal) => void;
   readonly interactionLifecycle: ReturnType<typeof createSytuiInteractionLifecycle>;
   readonly onNativeResize: (columns: number, rows: number) => void;
@@ -102,7 +103,7 @@ export function createPublicInteraction({
   existingInteractionOptions,
   interactionOptions,
   dimensions,
-  configuredKeymap,
+  currentKeymap,
   onInterrupt,
   interactionLifecycle,
   onNativeResize,
@@ -149,13 +150,9 @@ export function createPublicInteraction({
       },
       onLifecycleInvalidate,
       lifecycle: interactionLifecycle,
-      ...(configuredKeymap === null
-        ? {}
-        : {
-            compositeKeyRouterOptions: Object.freeze({
-              timeoutMs: configuredKeymap.timeoutMs,
-            }),
-          }),
+      compositeKeyRouterOptions: Object.freeze({
+        timeoutMs: () => currentKeymap()?.timeoutMs,
+      }),
     },
     dimensions,
   );

@@ -1,5 +1,5 @@
 import { createElement } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { Button } from "../src/index.ts";
 import { compileKeymap } from "../src/keymap.ts";
@@ -62,30 +62,49 @@ describe("replacing the application keymap of a running app", () => {
     }
   });
 
-  it("refuses a keymap with other deadlines and keeps routing the running one", async () => {
+  it("applies a replacement chord time-out to the running app", async () => {
+    let now = 0;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
     const calls: string[] = [];
-    const app = appOpeningCatalogueOn("F2", calls);
+    const app = appOpeningCatalogueOn("g g", calls);
+    const secondStrokeAfter = async (milliseconds: number): Promise<void> => {
+      await app.interaction.dispatchAsync(press("g"));
+      now += milliseconds;
+      await app.interaction.dispatchAsync(press("g"));
+      // A late second stroke starts a new prefix; drop it before the next attempt.
+      await app.interaction.dispatchAsync(press("escape"));
+    };
+    const rebind = async (timeoutMs: number): Promise<void> => {
+      app.setKeymap(
+        compiled(
+          compileKeymap(
+            [{ id: "page.Catalogue", title: "open", source: "application", keys: "g g" }],
+            { timeoutMs },
+          ),
+        ),
+      );
+      await app.whenIdle();
+    };
     try {
       await app.start();
       await app.whenIdle();
-      const slower = compiled(
-        compileKeymap(
-          [{ id: "page.Catalogue", title: "open catalogue", source: "application", keys: "F3" }],
-          { timeoutMs: 5_000 },
-        ),
-      );
+      await secondStrokeAfter(5_000);
+      expect(calls).toEqual([]);
 
-      expect(() => app.setKeymap(slower)).toThrow(
-        expect.objectContaining({ code: "SYTUI_KEYMAP_TIMING_CHANGED" }),
-      );
+      await rebind(10_000);
+      await secondStrokeAfter(5_000);
+      expect(calls).toEqual(["Catalogue"]);
+
+      await rebind(0);
+      await secondStrokeAfter(3_600_000);
+      expect(calls).toEqual(["Catalogue", "Catalogue"]);
+
       expect(() =>
         app.setKeymap([{ id: "page.Catalogue", title: "x", source: "application", keys: "" }]),
       ).toThrow(expect.objectContaining({ code: "interaction-command-invalid" }));
-
-      await app.interaction.dispatchAsync(press("F2"));
-      expect(calls).toEqual(["Catalogue"]);
     } finally {
       await app.close();
+      clock.mockRestore();
     }
   });
 });
