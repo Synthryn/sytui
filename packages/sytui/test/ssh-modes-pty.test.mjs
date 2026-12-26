@@ -124,7 +124,7 @@ test("SSH with a silent terminal still draws and keeps the modes inert", testOpt
 });
 
 test(
-  "SSH with mouseCapture passthrough leaves mouse and paste reporting off",
+  "SSH with mouseCapture passthrough leaves the mouse off and pastes still delimited",
   testOptions,
   async (t) => {
     assert.ok(nodePty, "node-pty is required");
@@ -148,7 +148,8 @@ test(
         () => session.output.includes("clicked"),
         () => tail(session),
       );
-      for (const mode of [MOUSE, SGR, PASTE]) assert.ok(!session.output.includes(mode), mode);
+      for (const mode of [MOUSE, SGR]) assert.ok(!session.output.includes(mode), mode);
+      assert.ok(session.output.includes(PASTE), "a pasted line break would arrive as Enter");
     } finally {
       session.terminal.kill();
     }

@@ -40,7 +40,8 @@ const DIRECT_MODES = Object.freeze({
 });
 
 // SGR mouse and bracketed paste are requested even through a mux or SSH: a terminal without a
-// private mode ignores its DECSET. `capabilities` or `mouseCapture: "passthrough"` turn them off.
+// private mode ignores its DECSET. `capabilities` turns either off; `mouseCapture: "passthrough"`
+// turns off the mouse alone.
 const MUX_MODES = Object.freeze({
   alternateScreen: true,
   bracketedPaste: true,
