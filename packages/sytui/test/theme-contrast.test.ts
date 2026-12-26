@@ -156,6 +156,11 @@ describe("built-in theme contrast", () => {
     expect(themesBelow("--color-ring", "--color-secondary", 3)).toEqual([]);
   });
 
+  it("keeps links readable on the page and on a card", () => {
+    expect(themesBelow("--color-ring", "--color-background", 4.5)).toEqual([]);
+    expect(themesBelow("--color-ring", "--color-card", 4.5)).toEqual([]);
+  });
+
   it("keeps plain text readable on a secondary surface", () => {
     expect(themesBelow("--color-foreground", "--color-secondary", 4.5)).toEqual([]);
   });
