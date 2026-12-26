@@ -652,3 +652,48 @@ fn a_lone_ctrl_c_ends_the_discard_of_a_broken_paste() {
         }
     }
 }
+
+fn decoded_keys(bytes: &[u8]) -> Vec<(Key, u16)> {
+    let mut parser = InputParser::new();
+    parser
+        .feed(bytes, 1)
+        .events
+        .iter()
+        .filter_map(|event| match &event.event {
+            InputEvent::Key(key) => Some((key.key.clone(), key.modifiers.bits())),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn kitty_lock_bits_on_legacy_form_keys_are_ignored() {
+    // Bytes recorded from Kitty 0.32.2 with flag 1 set and Num Lock (128) or Caps Lock (64) on.
+    assert_eq!(
+        decoded_keys(b"\x1b[1;129A\x1b[1;65B\x1b[5;129~\x1b[15;65~\x1b[1;133A\x1b[3;129~"),
+        vec![
+            (Key::Up, 0),
+            (Key::Down, 0),
+            (Key::PageUp, 0),
+            (Key::Function(5), 0),
+            (Key::Up, Modifiers::CONTROL),
+            (Key::Delete, 0),
+        ]
+    );
+}
+
+#[test]
+fn kitty_f1_f2_f4_csi_forms_decode() {
+    // Kitty with flag 1 sends F1 as CSI P, F2 as CSI Q, F4 as CSI S (F3 stays CSI 13 ~).
+    assert_eq!(
+        decoded_keys(b"\x1b[P\x1b[Q\x1b[13~\x1b[S\x1b[1;5P\x1b[1;129P"),
+        vec![
+            (Key::Function(1), 0),
+            (Key::Function(2), 0),
+            (Key::Function(3), 0),
+            (Key::Function(4), 0),
+            (Key::Function(1), Modifiers::CONTROL),
+            (Key::Function(1), 0),
+        ]
+    );
+}

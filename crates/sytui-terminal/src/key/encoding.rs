@@ -54,6 +54,11 @@ pub(super) fn csi_key(final_byte: char) -> Option<Key> {
         'H' => Some(Key::Home),
         'F' => Some(Key::End),
         'Z' => Some(Key::Tab),
+        // Kitty sends F1, F2 and F4 as CSI P, Q and S; xterm sends CSI 1;5 P for Ctrl+F1. CSI R
+        // is the cursor report, so F3 is read in `finish_csi_input`.
+        'P' => Some(Key::Function(1)),
+        'Q' => Some(Key::Function(2)),
+        'S' => Some(Key::Function(4)),
         _ => None,
     }
 }
