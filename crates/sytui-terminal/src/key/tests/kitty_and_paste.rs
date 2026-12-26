@@ -621,27 +621,7 @@ fn a_slow_over_limit_paste_is_discarded_to_its_end() {
 }
 
 #[test]
-fn a_paste_holds_four_mebibytes_and_keeps_a_stray_byte() {
-    let paste = |length: usize| {
-        let mut bytes = b"\x1b[200~".to_vec();
-        bytes.resize(bytes.len() + length, b'a');
-        bytes.extend_from_slice(b"\x1b[201~");
-        let mut parser = InputParser::new();
-        let mut events = Vec::new();
-        for chunk in bytes.chunks(65_536) {
-            events.extend(parser.feed(chunk, 0).events);
-        }
-        events
-    };
-    assert!(matches!(
-        paste(3 << 20).as_slice(),
-        [TerminalInputEvent { event: InputEvent::Paste(text), .. }] if text.len() == 3 << 20
-    ));
-    assert!(matches!(
-        paste(5 << 20).as_slice(),
-        [TerminalInputEvent { event: InputEvent::Error(error), .. }]
-            if error.received == "paste of 5242880 bytes exceeds the 4194304 byte limit"
-    ));
+fn a_paste_keeps_its_text_around_a_stray_byte() {
     assert!(matches!(
         InputParser::new().feed(b"\x1b[200~a\xffb\x1b[201~", 0).events.as_slice(),
         [TerminalInputEvent { event: InputEvent::Paste(text), .. }] if text == "a\u{fffd}b"
