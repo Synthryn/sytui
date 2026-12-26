@@ -1,6 +1,10 @@
 import { createElement, useState, type ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
-import type { DirectPointerEvent } from "../src/direct-event-types.ts";
+import type {
+  DirectPointerEvent,
+  DirectPressEvent,
+  DirectStateEvent,
+} from "../src/direct-event-types.ts";
 import { render, type RenderResult } from "../src/testing.ts";
 
 let mounted: RenderResult | null = null;
@@ -85,6 +89,52 @@ describe("pointer events", () => {
       "pointerup track @5,1 local 5,0 mouse/primary",
     ]);
     expect(presses).toBe(1);
+  });
+
+  it("tells held buttons and modifiers, and sends the click events", async () => {
+    const log: string[] = [];
+    const push = (event: DirectPointerEvent): void => {
+      log.push(`${event.type} ${String(event.buttons)}`);
+    };
+    const { user } = await mount(
+      track({
+        onPointerDown: push,
+        onPointerUp: push,
+        onContextMenu: push,
+        onDoubleClick: push,
+        onAuxClick: push,
+        onPress: (event: DirectPressEvent) => log.push(`press shift=${String(event.shiftKey)}`),
+        onHoverStart: (event: DirectStateEvent) => log.push(`hover ${String(event.pointerType)}`),
+      }),
+    );
+    const at = { column: 5, row: 1 };
+    await user.pointer({ ...at, action: "down", modifiers: ["shift"] });
+    await user.pointer({ ...at, action: "up", modifiers: ["shift"] });
+    await user.pointer({ ...at, clickCount: 2 });
+    await user.pointer({ ...at, action: "down", button: "secondary" });
+    await user.pointer({ ...at, action: "up", button: "secondary" });
+    // Released outside the element: no auxclick.
+    await user.pointer({ ...at, action: "down", button: "middle" });
+    await user.pointer({ column: 39, row: 7, action: "up", button: "middle" });
+    expect(log).toEqual([
+      "hover mouse",
+      "pointerdown 1",
+      "pointerup 0",
+      "press shift=true",
+      "pointerdown 1",
+      "pointerup 0",
+      "press shift=false",
+      "pointerdown 1",
+      "pointerup 0",
+      "press shift=false",
+      "dblclick 0",
+      "pointerdown 2",
+      "contextmenu 2",
+      "pointerup 0",
+      "auxclick 0",
+      "pointerdown 4",
+      "pointerup 0",
+    ]);
   });
 
   it("keeps delivering move, up to the pressed element after the pointer left it", async () => {

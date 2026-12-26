@@ -102,6 +102,12 @@ interface HtmlProps extends Omit<UICommonProps, "children" | "style">, UIRespons
   readonly onPointerMove?: (event: DirectPointerEvent) => void;
   readonly onPointerUp?: (event: DirectPointerEvent) => void;
   readonly onPointerCancel?: (event: DirectPointerEvent) => void;
+  /** The second click of a double click. */
+  readonly onDoubleClick?: (event: DirectPointerEvent) => void;
+  /** The secondary button went down. */
+  readonly onContextMenu?: (event: DirectPointerEvent) => void;
+  /** A click with the middle or secondary button. */
+  readonly onAuxClick?: (event: DirectPointerEvent) => void;
   /** The element's placement or scroll state changed after an accepted commit. */
   readonly onLayoutChange?: (event: DirectLayoutEvent) => void;
   readonly onScroll?: (event: DirectScrollEvent) => void;

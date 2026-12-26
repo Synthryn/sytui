@@ -39,7 +39,10 @@ import {
   pointerOfRecord,
   type NativeKey,
   type NativePointer,
+  modifierKeys,
 } from "./direct-event-records.ts";
+import type { InputModifier } from "./host/input-types.ts";
+import { HeldButtons, underPointer } from "./direct-pointer-buttons.ts";
 import { MULTI_CLICK_MS } from "./controllers/shared.ts";
 import { createDirectInput, type DirectInput } from "./direct-input.ts";
 import { createDirectScroll, type DirectScroll } from "./direct-scroll.ts";
@@ -53,7 +56,7 @@ import {
   propFunction,
 } from "./direct-interaction-props.ts";
 
-const NO_MODIFIERS: readonly string[] = Object.freeze([]);
+const NO_MODIFIERS: readonly InputModifier[] = Object.freeze([]);
 
 /** Earlier focus targets kept to restore from when the focused element unmounts. */
 const RETURN_FOCUS_DEPTH = 16;
@@ -88,8 +91,7 @@ class Events implements DirectInputHooks {
   readonly #lastAt = new Map<number, NativePointer>();
   /** Pointers whose press an observer consumed, until their release or cancel. */
   readonly #consumed = new Set<number>();
-  /** The button that began each pointer's gesture, until its release or cancel. */
-  readonly #held = new Map<number, string>();
+  readonly #held = new HeldButtons();
   #hovered: readonly DirectInstance[] = [];
   /** The hover owner and pressed node bridge subtrees are styled from (native node ids). */
   #styleHover: bigint | null = null;
@@ -429,7 +431,7 @@ class Events implements DirectInputHooks {
     type: DirectPressEvent["type"] | DirectStateEvent["type"],
     pointerType?: DirectPressEvent["pointerType"],
     source: DirectInstance = instance,
-    modifiers: readonly string[] = NO_MODIFIERS,
+    modifiers: readonly InputModifier[] = NO_MODIFIERS,
   ): void {
     const handler = propFunction(instance, name);
     if (
@@ -441,11 +443,11 @@ class Events implements DirectInputHooks {
     }
     const target = publicInstanceOf(source);
     const event = Object.freeze(
-      pointerType !== undefined
-        ? { type, pointerType, target, modifiers }
+      type === "press" || type === "pressstart" || type === "pressend"
+        ? { type, pointerType, target, modifiers, ...modifierKeys(modifiers) }
         : type === "focus" || type === "blur" || type === "focuswithin"
           ? { type, target, focusVisible: type !== "blur" && this.#keyboardFocus }
-          : { type, target },
+          : { type, pointerType: "mouse" as const, target },
     );
     this.#batch(() => handler(event));
   }
@@ -744,6 +746,15 @@ class Events implements DirectInputHooks {
     if (done) this.#captured.delete(input.pointer);
     if (receiver === null) return;
     const { type, name } = POINTER_EVENTS[input.phase];
+    this.#sendPointer(receiver, type, name, input);
+  }
+
+  #sendPointer(
+    receiver: DirectInstance,
+    type: DirectPointerEvent["type"],
+    name: string,
+    input: NativePointer,
+  ): void {
     const handler = propFunction(receiver, name);
     if (
       handler === null ||
@@ -761,6 +772,7 @@ class Events implements DirectInputHooks {
       localRow: input.row - (rect?.row ?? 0),
       pointerType: "mouse",
       button: input.button,
+      buttons: this.#held.mask(input.pointer),
       modifiers: input.modifiers,
       clickCount: this.#click?.count ?? 0,
       target: publicInstanceOf(receiver),
@@ -817,24 +829,11 @@ class Events implements DirectInputHooks {
     );
   }
 
-  /** True for a button other than the one that began the gesture going down or up. */
-  #chorded(input: NativePointer): boolean {
-    const first = this.#held.get(input.pointer);
-    if (input.phase === "press") {
-      if (first === undefined) this.#held.set(input.pointer, input.button);
-      return first !== undefined && first !== input.button;
-    }
-    if (input.phase !== "release" && input.phase !== "cancel") return false;
-    if (input.phase === "release" && first !== undefined && first !== input.button) return true;
-    this.#held.delete(input.pointer);
-    return false;
-  }
-
   #postPointer(input: NativePointer | null, receipt: InputInteractionReceipt | null): void {
     this.syncFocus();
     if (input === null) return;
     // A button added to or lifted from a held one changes nothing but the set of held buttons.
-    if (this.#chorded(input)) return;
+    if (this.#held.chorded(input)) return;
     if (input.phase === "press") this.#pointerFocus = this.#graph.focusedNode();
     // A move that names no held button after a press: the terminal lost the release.
     if (input.phase === "move" && input.button === "none") this.#cancelPointer(input.pointer);
@@ -855,6 +854,10 @@ class Events implements DirectInputHooks {
     this.#pointerEvents(input);
     if (this.#input.pointer(input, this.#click?.count ?? 1)) this.#requestFrame?.();
     if (input.phase === "press") {
+      if (input.button === "secondary") {
+        const menu = this.#pointerReceiver(input.target, ["onContextMenu"]);
+        if (menu !== null) this.#sendPointer(menu, "contextmenu", "onContextMenu", input);
+      }
       if (input.button !== "primary" || receipt?.route !== "pointer") return;
       const instance = this.#pressTarget(input.target);
       if (instance === null) return;
@@ -864,6 +867,17 @@ class Events implements DirectInputHooks {
     }
     if (input.phase !== "release" && input.phase !== "cancel") return;
     this.#endPress(input.pointer, input.phase === "release", receipt, input.modifiers);
+    if (input.phase === "release" && last !== undefined) this.#finishClick(last, input);
+  }
+
+  /** `onDoubleClick` or `onAuxClick` for a press and release that were both on the element. */
+  #finishClick(down: NativePointer, up: NativePointer): void {
+    const primary = up.button === "primary";
+    if (primary && this.#click?.count !== 2) return;
+    const name = primary ? "onDoubleClick" : "onAuxClick";
+    const receiver = this.#pointerReceiver(down.target, [name]);
+    if (receiver === null || !underPointer(this.#scroll.rect(receiver.handle.node), up)) return;
+    this.#sendPointer(receiver, primary ? "dblclick" : "auxclick", name, up);
   }
 
   /** Ends the press of `pointer`; `onPress` follows only a release the route turned into the press command. */
@@ -871,7 +885,7 @@ class Events implements DirectInputHooks {
     pointer: number,
     released: boolean,
     receipt: InputInteractionReceipt | null,
-    modifiers: readonly string[] = NO_MODIFIERS,
+    modifiers: readonly InputModifier[] = NO_MODIFIERS,
   ): void {
     const instance = this.#pressed.get(pointer);
     if (instance === undefined) return;
@@ -892,7 +906,7 @@ class Events implements DirectInputHooks {
   }
 
   #cancelPointer(pointer: number): void {
-    this.#held.delete(pointer);
+    this.#held.forget(pointer);
     if (!this.#captured.has(pointer) && !this.#pressed.has(pointer) && !this.#lastAt.has(pointer)) {
       return;
     }

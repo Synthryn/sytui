@@ -1,0 +1,45 @@
+import type { NativePointer } from "./direct-event-records.ts";
+import type { DirectRect } from "./react/index.ts";
+
+const BUTTON_BITS: Readonly<Record<string, number>> = { primary: 1, secondary: 2, middle: 4 };
+
+/** Each pointer's held buttons, and the one that began its gesture. */
+export class HeldButtons {
+  /** `first` is null once the button that began the gesture is up. */
+  readonly #held = new Map<number, { first: string | null; mask: number }>();
+
+  /** The buttons still down, as the DOM's `buttons` bit set. */
+  mask(pointer: number): number {
+    return this.#held.get(pointer)?.mask ?? 0;
+  }
+
+  forget(pointer: number): void {
+    this.#held.delete(pointer);
+  }
+
+  /** True for a button other than the one that began the gesture going down or up. */
+  chorded({ phase, button, pointer }: NativePointer): boolean {
+    if (phase === "cancel") this.#held.delete(pointer);
+    if (phase !== "press" && phase !== "release") return false;
+    const held = this.#held.get(pointer) ?? { first: null, mask: 0 };
+    const bit = BUTTON_BITS[button] ?? 0;
+    held.mask = phase === "press" ? held.mask | bit : held.mask & ~bit;
+    if (phase === "press") held.first ??= button;
+    const chorded = held.first !== null && held.first !== button;
+    if (phase === "release" && !chorded) held.first = null;
+    if (held.mask === 0) this.#held.delete(pointer);
+    else this.#held.set(pointer, held);
+    return chorded;
+  }
+}
+
+/** Whether the pointer's cell is in the rectangle; true for an element with no placement yet. */
+export function underPointer(rect: DirectRect | null, { column, row }: NativePointer): boolean {
+  return (
+    rect === null ||
+    (column >= rect.column &&
+      column < rect.column + rect.width &&
+      row >= rect.row &&
+      row < rect.row + rect.height)
+  );
+}
