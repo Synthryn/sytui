@@ -4,7 +4,10 @@ import type { TestHandle } from "./testing-screen.ts";
 const TYPE_BURST = 128;
 const MAX_U32 = 4_294_967_295;
 
-export type PointerAction = "move" | "down" | "up" | "click";
+/** `drag` presses at the target, moves with the button held to `to` and releases there. */
+export type PointerAction = "move" | "down" | "up" | "click" | "drag";
+
+export type PointerModifier = "shift" | "alt" | "ctrl";
 
 export type PointerButton = "primary" | "middle" | "secondary";
 
@@ -16,6 +19,12 @@ export interface PointerInput {
   readonly action?: PointerAction;
   /** The button for `down`, `up` and `click`; defaults to `primary`. A `move` holds no button. */
   readonly button?: PointerButton;
+  /** Keys held during the whole action. */
+  readonly modifiers?: readonly PointerModifier[];
+  /** Presses of a `click` or before a `drag`: 2 double-clicks, 3 triple-clicks. Default 1. */
+  readonly clickCount?: number;
+  /** Where a `drag` ends. */
+  readonly to?: Pick<PointerInput, "target" | "column" | "row">;
 }
 
 /** Simulated user input; every call resolves once the application has settled its frame. */
@@ -182,11 +191,26 @@ const BUTTON_CODES: Readonly<Record<PointerButton, number>> = {
   secondary: 2,
 };
 
-/** SGR mouse report for a zero-based cell. */
-function mouse(action: PointerAction, column: number, row: number, button: PointerButton): string {
+/** Modifier bits of an SGR mouse report: not those of a key. */
+const POINTER_MODIFIER_BITS: Readonly<Record<PointerModifier, number>> = {
+  shift: 4,
+  alt: 8,
+  ctrl: 16,
+};
+
+/** SGR mouse report for a zero-based cell; `held` is a move with the button down. */
+function mouse(
+  action: "move" | "held" | "down" | "up",
+  column: number,
+  row: number,
+  button: PointerButton,
+  modifiers: readonly PointerModifier[],
+): string {
   const at = `${String(column + 1)};${String(row + 1)}`;
-  if (action === "move") return `\u001b[<35;${at}M`;
-  const code = String(BUTTON_CODES[button]);
+  const bits = modifiers.reduce((mask, name) => mask | POINTER_MODIFIER_BITS[name], 0);
+  if (action === "move") return `\u001b[<${String(35 + bits)};${at}M`;
+  if (action === "held") return `\u001b[<${String(32 + BUTTON_CODES[button] + bits)};${at}M`;
+  const code = String(BUTTON_CODES[button] + bits);
   return `\u001b[<${code};${at}${action === "down" ? "M" : "m"}`;
 }
 
@@ -195,7 +219,10 @@ function wheel(down: boolean, column: number, row: number): string {
   return `\u001b[<${down ? "65" : "64"};${String(column + 1)};${String(row + 1)}M`;
 }
 
-function cellOf(input: PointerInput): { column: number; row: number } {
+function cellOf(input: Pick<PointerInput, "target" | "column" | "row">): {
+  column: number;
+  row: number;
+} {
   const column = input.target?.column ?? input.column;
   const row = input.target?.row ?? input.row;
   if (column === undefined || column === null || row === undefined || row === null) {
@@ -208,18 +235,53 @@ export function createUser(
   input: { feed(bytes: string): void; columns: number; rows: number },
   output: { emit(event: string): boolean; columns: number; rows: number },
   settle: () => Promise<void>,
-  clock: { advanceClock: (millis: number) => void; frame: () => Promise<void> },
+  clock: {
+    advanceClock: (millis: number) => void;
+    frame: () => Promise<void>;
+    /** Separates this pointer action from the last, so two calls are never one double click. */
+    nextGesture: () => void;
+  },
 ): User {
   const send = async (bytes: string): Promise<void> => {
     input.feed(bytes);
     await settle();
   };
+  // Like a terminal: a move between "down" and "up" names the held button.
+  let pressed: PointerButton | null = null;
   const pointer = async (event: PointerInput): Promise<void> => {
     const { column, row } = cellOf(event);
-    const action = event.action ?? "click";
+    const { action = "click", button = "primary", modifiers = [], clickCount = 1 } = event;
+    if (!Number.isSafeInteger(clickCount) || clickCount < 1) {
+      throw new Error("user.pointer: clickCount must be a positive integer");
+    }
+    const report = (step: Parameters<typeof mouse>[0], at = { column, row }): Promise<void> => {
+      const held = step === "move" && pressed !== null;
+      const bytes = held
+        ? mouse("held", at.column, at.row, pressed ?? button, modifiers)
+        : mouse(step, at.column, at.row, button, modifiers);
+      if (step === "down") pressed = button;
+      else if (step === "up") pressed = null;
+      return send(bytes);
+    };
+    if (action !== "up") clock.nextGesture();
+    if (action !== "click" && action !== "drag") return report(action);
     // Hover first so the press lands on the node the pointer is actually over.
-    const steps: PointerAction[] = action === "click" ? ["move", "down", "up"] : [action];
-    for (const step of steps) await send(mouse(step, column, row, event.button ?? "primary"));
+    await report("move");
+    for (let click = 1; click < clickCount; click += 1) {
+      await report("down");
+      await report("up");
+    }
+    await report("down");
+    if (action === "click") return report("up");
+    if (event.to === undefined) throw new Error("user.pointer: a drag needs `to`");
+    const end = cellOf(event.to);
+    // A terminal reports the cells in between; one of them is enough to start a drag.
+    await report("held", {
+      column: Math.round((column + end.column) / 2),
+      row: Math.round((row + end.row) / 2),
+    });
+    await report("held", end);
+    return report("up", end);
   };
   return Object.freeze({
     press: (target: TestHandle) => pointer({ target }),

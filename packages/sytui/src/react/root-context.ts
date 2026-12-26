@@ -184,6 +184,8 @@ export interface AppServices extends AppControls {
   readonly terminalText?: boolean;
   /** Offers the host a terminal reply; true when it answered one of the application's own queries. */
   readonly onTerminalReply?: (reply: TerminalReplyRecord) => boolean;
+  /** True while the first strokes of a key sequence wait for the next one. */
+  readonly chordPending?: () => boolean;
 }
 
 /** The inline screen of the running application, or null where no `run()` application hosts the root. */

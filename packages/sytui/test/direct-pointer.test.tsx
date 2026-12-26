@@ -79,8 +79,7 @@ describe("pointer events", () => {
     await user.pointer({ column: 33, row: 6, action: "move" });
     await user.pointer({ column: 39, row: 7, action: "up" });
     expect(seen).toEqual([
-      // `user.pointer` reports motion without the held button.
-      "pointermove track @33,6 local 33,5 mouse/none",
+      "pointermove track @33,6 local 33,5 mouse/primary",
       "pointerup track @39,7 local 39,6 mouse/primary",
     ]);
   });

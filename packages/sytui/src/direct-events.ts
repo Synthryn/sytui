@@ -21,17 +21,18 @@ import {
 } from "./react/index.ts";
 import type { DirectInteractionGraph } from "./direct-interaction-graph.ts";
 import type { CommandContext } from "./core/interaction-shared.ts";
-import { tabStep } from "./direct-focus.ts";
+import { hasArea, reachable, tabStep } from "./direct-focus.ts";
 import {
   KeyEvent,
   keyOf,
+  scopeDismissals,
   keyOfRecord,
   pointerOf,
   pointerOfRecord,
   type NativeKey,
   type NativePointer,
 } from "./direct-event-records.ts";
-import { createDirectInput, type DirectInput } from "./direct-input.ts";
+import { createDirectInput, type InputCaretQuery, type DirectInput } from "./direct-input.ts";
 import { createDirectScroll, type DirectScroll, type ScrollFeel } from "./direct-scroll.ts";
 import {
   hasHandler,
@@ -112,8 +113,14 @@ export interface DirectEventsOptions {
   readonly requestFrame?: () => void;
   /** The clock and constants of wheel acceleration and gliding; the defaults suit a terminal. */
   readonly scrollFeel?: ScrollFeel;
+  /** Where the text of an input is under a window cell, read from the applied frame; null over no text. */
+  readonly caretAt?: InputCaretQuery;
+  /** Milliseconds on a monotonic clock, for click counts; default `performance.now`. */
+  readonly now?: () => number;
   /** Offered every terminal reply (an answer to a query the app sent); true consumes it. */
   readonly onReply?: (reply: TerminalReplyRecord) => boolean;
+  /** True while a key sequence waits for its next stroke: that stroke belongs to the keymap, not to the focused input. */
+  readonly chordPending?: () => boolean;
 }
 
 /** The event `onKeyDown`/`onKeyUp` (and their `Capture` variants) receive. */
@@ -142,6 +149,8 @@ export interface DirectPasteEvent {
 export interface DirectPressEvent {
   readonly type: "press" | "pressstart" | "pressend";
   readonly pointerType: "keyboard" | "mouse";
+  /** The keys held during a mouse press; empty for a keyboard press, whose stroke `onKeyDown` saw. */
+  readonly modifiers: readonly string[];
   readonly target: DirectHandle;
 }
 
@@ -172,25 +181,20 @@ export interface DirectPointerEvent {
   readonly localRow: number;
   readonly pointerType: "keyboard" | "mouse";
   readonly button: string;
+  /** Held keys as the terminal reports them: `shift`, `alt`, `ctrl`. Most terminals keep Shift for their own selection. */
+  readonly modifiers: readonly string[];
+  /** 1 for a single click, 2 for a double, counting on: the DOM's `detail`. The count of the last press on moves and releases. */
+  readonly clickCount: number;
   /** The element receiving the event: the capturing one while captured. */
   readonly target: DirectHandle;
 }
 
+/** Two presses this close in time and place are one double click, as desktops default to. */
+const MULTI_CLICK_MS = 500;
+const NO_MODIFIERS: readonly string[] = Object.freeze([]);
+
 /** Earlier focus targets kept to restore from when the focused element unmounts. */
 const RETURN_FOCUS_DEPTH = 16;
-/** Not hidden, and inside the open modal when one is open: where native focus can land. */
-function reachable(instance: DirectInstance, modal: DirectInstance | undefined): boolean {
-  let inModal = modal === undefined;
-  for (
-    let at: DirectInstance | undefined = instance;
-    at !== undefined;
-    at = at.parent ?? undefined
-  ) {
-    if (at.hidden) return false;
-    if (at === modal) inModal = true;
-  }
-  return inModal;
-}
 
 const KEY_DOWN = Object.freeze({ capture: "onKeyDownCapture", bubble: "onKeyDown" });
 const KEY_UP = Object.freeze({ capture: "onKeyUpCapture", bubble: "onKeyUp" });
@@ -224,6 +228,7 @@ class Events implements DirectInputHooks {
   #styleActive: bigint | null = null;
   readonly #onStyleNodes: (() => void) | undefined;
   readonly #onReply: DirectEventsOptions["onReply"];
+  readonly #chordPending: () => boolean;
   readonly #requestFrame: (() => void) | undefined;
   #focused: bigint | null;
   /** The nodes focus left most recently, oldest first: where it returns when its holder unmounts. */
@@ -231,6 +236,9 @@ class Events implements DirectInputHooks {
   /** The node a publication is about to focus, until a commit settles it. */
   #ahead: bigint | null = null;
   #pointerFocus: bigint | null = null;
+  /** The last press and how many came in a row: at most a cell and `MULTI_CLICK_MS` apart. */
+  #click: { button: string; column: number; row: number; at: number; count: number } | null = null;
+  readonly #now: () => number;
   readonly #input: DirectInput;
   readonly #scroll: DirectScroll;
   /** What each `onLayoutChange` watcher last saw, as a comparable string. */
@@ -250,13 +258,17 @@ class Events implements DirectInputHooks {
     this.#focused = this.#graph.focusedNode();
     this.#onStyleNodes = options.onStyleNodes;
     this.#onReply = options.onReply;
+    this.#chordPending = options.chordPending ?? ((): boolean => false);
     this.#requestFrame = options.requestFrame;
+    this.#now = options.now ?? ((): number => performance.now());
     this.#input = createDirectInput({
       graph: options.graph,
       batch: this.#batch,
       focusTarget: () => this.#focusTarget(),
       ...(options.isInputBound === undefined ? {} : { isBound: options.isInputBound }),
       contentSize: (node) => this.#scroll.contentSize(node),
+      contentRect: (node) => this.#scroll.contentRect(node),
+      ...(options.caretAt === undefined ? {} : { caretAt: options.caretAt }),
       ...(options.setInputCaret === undefined ? {} : { setCaret: options.setInputCaret }),
       ...(options.setInputValue === undefined ? {} : { setValue: options.setInputValue }),
     });
@@ -516,6 +528,7 @@ class Events implements DirectInputHooks {
     type: DirectPressEvent["type"] | DirectStateEvent["type"],
     pointerType?: DirectPressEvent["pointerType"],
     source: DirectInstance = instance,
+    modifiers: readonly string[] = NO_MODIFIERS,
   ): void {
     const handler = propFunction(instance, name);
     if (
@@ -528,7 +541,7 @@ class Events implements DirectInputHooks {
     const target = publicInstanceOf(source);
     const event = Object.freeze(
       pointerType !== undefined
-        ? { type, pointerType, target }
+        ? { type, pointerType, target, modifiers }
         : type === "focus" || type === "blur" || type === "focuswithin"
           ? { type, target, focusVisible: type !== "blur" && this.#keyboardFocus }
           : { type, target },
@@ -542,6 +555,17 @@ class Events implements DirectInputHooks {
    * and focuses its successor), so keys pressed in between are not dropped.
    */
   #focusTarget(): DirectInstance | undefined {
+    // A handler earlier in this read may have moved focus. The move lands with the next publication,
+    // but the keys behind it already belong to the new element, as in a browser.
+    const asked = this.#graph.pendingFocusTarget();
+    const next = asked === null ? undefined : this.#graph.resolve(asked);
+    if (
+      next !== undefined &&
+      isFocusable(next) &&
+      reachable(next, this.#graph.topModal()) &&
+      hasArea(next)
+    )
+      return next;
     const node = this.#graph.focusedNode();
     const focused = node === null ? undefined : this.#graph.resolve(node);
     if (focused !== undefined) return focused;
@@ -598,9 +622,17 @@ class Events implements DirectInputHooks {
     const event = new KeyEvent(input, target);
     const names = input.phase === "release" ? KEY_UP : KEY_DOWN;
     this.#batch(() => this.#graph.dispatch(target.handle.node, names, event));
+    // A child that stopped Escape keeps it: popping the scope here would leave React drawing a dialog the host thinks is closed.
+    const kept =
+      input.key.toLowerCase() === "escape" &&
+      event.propagationStopped &&
+      !scopeDismissals.has(event) &&
+      this.#graph.topModalScopeId() !== null;
     const consumed =
+      kept ||
       event.defaultPrevented ||
-      this.#input.key(input, insertText) ||
+      ((input.phase === "release" || !this.#chordPending()) &&
+        this.#input.key(input, insertText)) ||
       this.#tab(input) ||
       this.#scrollByKey(input, target);
     // A consumed key skips the post-route hook, which is where focus moves made by handlers publish.
@@ -648,12 +680,25 @@ class Events implements DirectInputHooks {
     }
     this.#setKeyboardFocus(true);
     let kept = "";
+    let rest = event.text;
     for (const character of event.text) {
+      rest = rest.slice(character.length);
       const input: NativeKey = { key: character, text: character, modifiers: [], phase: "press" };
       const keyEvent = new KeyEvent(input, target);
       this.#batch(() => this.#graph.dispatch(target.handle.node, KEY_DOWN, keyEvent));
-      if (!keyEvent.defaultPrevented) kept += character;
+      const types = !keyEvent.defaultPrevented;
+      if (this.#focusTarget() === target) {
+        if (types) kept += character;
+        continue;
+      }
+      // The handler moved focus: this character and the rest land where focus is now.
+      if (kept.length > 0) this.#input.text({ ...event, text: kept }, target);
+      if (types) this.#input.text({ ...event, text: character });
+      if (rest.length > 0) this.#text({ ...event, text: rest });
+      this.syncFocus();
+      return true;
     }
+    if (kept === event.text && this.#chordPending()) return false;
     const inserted = kept.length > 0 && this.#input.text({ ...event, text: kept });
     const consumed = kept !== event.text || inserted;
     if (consumed) this.syncFocus();
@@ -739,9 +784,7 @@ class Events implements DirectInputHooks {
   }
 
   /**
-   * A wheel nobody claimed through a binding scrolls the innermost container under the pointer.
-   * A report the host refused carries no claim of its own: it stays with the command that claimed
-   * the last report routed at its cell, and scrolls the container when none did.
+   * An unclaimed wheel scrolls what is under it; a refused report keeps the last claim there.
    */
   #scrollByWheel(input: NativePointer, receipt: InputInteractionReceipt | null): void {
     if (receipt !== null) this.#claimedWheel = (receipt.command ?? null) === null ? null : input;
@@ -768,10 +811,11 @@ class Events implements DirectInputHooks {
       if (!isDisabled(receiver)) this.#batch(() => handler(event));
       return;
     }
-    this.#scroll.wheel(input.target, input.deltaRow);
+    if (!this.#input.wheel(input.target, input.deltaRow))
+      this.#scroll.wheel(input.target, input.deltaRow);
   }
 
-  /** Pointer events: the press picks and captures the receiver, later reports of that pointer follow it. */
+  /** The press picks and captures the receiver; later reports of that pointer follow it. */
   #pointerEvents(input: NativePointer): void {
     if (input.phase === "wheel") return;
     const done = input.phase === "release" || input.phase === "cancel";
@@ -802,9 +846,25 @@ class Events implements DirectInputHooks {
       localRow: input.row - (rect?.row ?? 0),
       pointerType: "mouse",
       button: input.button,
+      modifiers: input.modifiers,
+      clickCount: this.#click?.count ?? 0,
       target: publicInstanceOf(receiver),
     });
     this.#batch(() => handler(event));
+  }
+
+  /** How many presses in a row this one is. */
+  #countClick(input: NativePointer): void {
+    const at = this.#now();
+    const last = this.#click;
+    const again =
+      last !== null &&
+      last.button === input.button &&
+      last.row === input.row &&
+      Math.abs(last.column - input.column) <= 1 &&
+      at - last.at <= MULTI_CLICK_MS;
+    const { button, column, row } = input;
+    this.#click = { button, column, row, at, count: again ? last.count + 1 : 1 };
   }
 
   /** The nearest element at or above the native target with one of the handlers. */
@@ -847,11 +907,14 @@ class Events implements DirectInputHooks {
     this.syncFocus();
     if (input === null) return;
     if (input.phase === "press") this.#pointerFocus = this.#graph.focusedNode();
+    // A move that names no held button after a press: the terminal lost the release.
+    if (input.phase === "move" && input.button === "none") this.#cancelPointer(input.pointer);
     const swallowed = this.#observe(input);
     this.#trackStyleNodes(input, receipt);
     if (input.phase !== "wheel") this.#hover(input.target);
     else this.#scrollByWheel(input, receipt);
     if (swallowed) return;
+    if (input.phase === "press") this.#countClick(input);
     const last = this.#lastAt.get(input.pointer);
     if (input.phase === "press") this.#lastAt.set(input.pointer, input);
     // A move reports no held button: a cancel carries the one that was pressed.
@@ -861,40 +924,54 @@ class Events implements DirectInputHooks {
       this.#lastAt.delete(input.pointer);
     }
     this.#pointerEvents(input);
+    if (this.#input.pointer(input, this.#click?.count ?? 1)) this.#requestFrame?.();
     if (input.phase === "press") {
       if (input.button !== "primary" || receipt?.route !== "pointer") return;
       const instance = this.#pressTarget(input.target);
       if (instance === null) return;
       this.#pressed.set(input.pointer, instance);
-      this.#fire(instance, "onPressStart", "pressstart", "mouse");
+      this.#fire(instance, "onPressStart", "pressstart", "mouse", instance, input.modifiers);
       return;
     }
     if (input.phase !== "release" && input.phase !== "cancel") return;
-    this.#endPress(input.pointer, input.phase === "release", receipt);
+    this.#endPress(input.pointer, input.phase === "release", receipt, input.modifiers);
   }
 
   /** Ends the press of `pointer`; `onPress` follows only a release the route turned into the press command. */
-  #endPress(pointer: number, released: boolean, receipt: InputInteractionReceipt | null): void {
+  #endPress(
+    pointer: number,
+    released: boolean,
+    receipt: InputInteractionReceipt | null,
+    modifiers: readonly string[] = NO_MODIFIERS,
+  ): void {
     const instance = this.#pressed.get(pointer);
     if (instance === undefined) return;
     this.#pressed.delete(pointer);
-    this.#fire(instance, "onPressEnd", "pressend", "mouse");
+    this.#fire(instance, "onPressEnd", "pressend", "mouse", instance, modifiers);
     if (released && receipt?.command?.commandId === pressCommandId(instance.handle.node)) {
-      this.#fire(instance, "onPress", "press", "mouse");
+      this.#fire(instance, "onPress", "press", "mouse", instance, modifiers);
     }
   }
 
   /** The surface changed under the pointers: like the web, every captured pointer and press is cancelled, with no `onPress`. */
   cancelPointers(): void {
+    this.#input.cancelPointer();
+    this.#click = null;
     const pointers = new Set([...this.#captured.keys(), ...this.#pressed.keys()]);
-    for (const pointer of pointers) {
-      const last = this.#lastAt.get(pointer);
-      this.#lastAt.delete(pointer);
-      this.#consumed.delete(pointer);
-      if (last !== undefined) this.#pointerEvents({ ...last, phase: "cancel", deltaRow: 0 });
-      else this.#captured.delete(pointer);
-      this.#endPress(pointer, false, null);
+    for (const pointer of pointers) this.#cancelPointer(pointer);
+    this.#setStyleNodes(this.#styleHover, null);
+  }
+
+  #cancelPointer(pointer: number): void {
+    if (!this.#captured.has(pointer) && !this.#pressed.has(pointer) && !this.#lastAt.has(pointer)) {
+      return;
     }
+    const last = this.#lastAt.get(pointer);
+    this.#lastAt.delete(pointer);
+    this.#consumed.delete(pointer);
+    if (last !== undefined) this.#pointerEvents({ ...last, phase: "cancel", deltaRow: 0 });
+    else this.#captured.delete(pointer);
+    this.#endPress(pointer, false, null);
     this.#setStyleNodes(this.#styleHover, null);
   }
 }

@@ -210,6 +210,7 @@ async function kittyRoute(): Promise<Route> {
         throw new Error("a real terminal session has no test motion clock");
       },
       frame: () => Promise.resolve(),
+      nextGesture: () => undefined,
     },
   );
   return {

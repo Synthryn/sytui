@@ -10,7 +10,7 @@ import { hasNonContiguousModifier, hasPrimaryModifier } from "./modifiers.ts";
 import type { CollectionSelectionManager } from "./use-selectable-collection.ts";
 import { VirtualFocusContext, holdSlot, virtualItemId } from "./virtual-focus.ts";
 
-/** What selects an item: a press, with the modifiers held (a pointer press carries none until the host reports them). */
+/** What selects an item: a press, with the modifiers held. */
 export interface SelectGesture {
   pointerType: "keyboard" | "mouse";
   modifiers?: readonly string[] | undefined;
@@ -135,7 +135,7 @@ export function useSelectableItem(props: UseSelectableItemProps): SelectableItem
   const select = (event: PressEvent): void => {
     selectItem(manager, selectionKey, {
       pointerType: event.pointerType,
-      modifiers: event.pointerType === "keyboard" ? stroke.current.modifiers : undefined,
+      modifiers: event.pointerType === "keyboard" ? stroke.current.modifiers : event.modifiers,
     });
   };
   const { pressProps, isPressed } = usePress({

@@ -24,6 +24,7 @@ import {
   createSytuiInteractionLifecycle,
   createInterruptLifecycle,
 } from "./app-lifecycle.ts";
+import type { InputCaretHit } from "./direct-input.ts";
 import type { DirectFrameHost, FrameSource, SourceAppOptions } from "./host-source.ts";
 import { adaptPublicFailure } from "./error-boundary.ts";
 import { adaptPublicApp } from "./public-app-boundary.ts";
@@ -59,6 +60,45 @@ export function createSourceApp<State>(options: SourceAppOptions<State>): SytuiA
   return createSourceAppInternal(options, false);
 }
 
+/** The character boundary nearest a window cell in the text the applied frame shows for `node`. */
+function caretInFrame(
+  session: NativeSessionHandle | null,
+  node: bigint,
+  column: number,
+  row: number,
+  value: string,
+): InputCaretHit | null {
+  const hitTest = session?.hitTest?.(column, row) ?? null;
+  if (session === null || hitTest === null || hitTest.target.node !== node.toString(10)) {
+    return null;
+  }
+  try {
+    const caret = session.inputCaretAt?.({
+      hitTest,
+      expectedTarget: hitTest.target,
+      expectedDisplayedValue: value,
+    });
+    if (caret !== null && caret !== undefined) {
+      return { offset: caret.sourceOffsetUtf16, affinity: caret.affinity };
+    }
+  } catch {
+    // A commit was applied between the two reads: the receipt names the frame before it.
+    return null;
+  }
+  // PROTOTYPE ONLY: the native query refuses every input of a React tree until it stops asking for
+  // native semantics. The frame tables hold the same spans, at the price of building them all.
+  const spans = session.lastAppliedCommit?.()?.nativeFrame?.spans ?? [];
+  for (const span of spans) {
+    if (span.row !== row || column < span.column || column >= span.column + span.width) continue;
+    if (span.sourceNode !== hitTest.target.node) return null;
+    if (span.sourceStart === null || span.sourceEnd === null) return null;
+    return column - span.column < Math.ceil(span.width / 2)
+      ? { offset: span.sourceStart, affinity: "leading" }
+      : { offset: span.sourceEnd, affinity: "trailing" };
+  }
+  return null;
+}
+
 /** Tells the direct React source about the running host: its focus, `ref.focus()` and presentation inputs. */
 function bindDirectHost<State>(
   source: Pick<FrameSource<State>, "direct" | "invalidate">,
@@ -67,8 +107,10 @@ function bindDirectHost<State>(
   { theme }: { readonly theme?: PublicTypes.SytuiTheme | undefined },
   { interactionOptions }: Pick<SourceAppOptions<State>, "interactionOptions">,
   inputBindings: readonly SytuiInputBinding[],
+  session: () => NativeSessionHandle | null,
 ): void {
   source.direct.bind({
+    caretAt: (node, column, row, value) => caretInFrame(session(), node, column, row, value),
     isInputBound: (node) => inputBindings.some((binding) => binding.nodeId === node),
     defaultFocusTarget: () => interactionOptions?.defaultFocusTarget?.() ?? null,
     focusedNode: () => interactionState.current?.snapshot.focusedNodeId ?? null,
@@ -330,6 +372,7 @@ export function createSourceAppInternal<State>(
       interactionState,
       measured.recordArtifacts,
     );
+    const sessionLease: { session: NativeSessionHandle | null } = { session: null };
     bindDirectHost(
       source,
       interactionState,
@@ -337,6 +380,7 @@ export function createSourceAppInternal<State>(
       canonicalRenderOptions,
       options,
       explicitInputBindings,
+      () => sessionLease.session,
     );
     const { dimensions, terminalDimensions } = preparePublicViewport(options, render);
     let nativeResize: NativeResize | null = null,
@@ -368,7 +412,6 @@ export function createSourceAppInternal<State>(
       textSelection,
     });
     interactionState.current = interactionAssembly.publicInteraction;
-    const sessionLease: { session: NativeSessionHandle | null } = { session: null };
     const acceptedCommit = directAcceptedCommit(source.direct, measured, options.inline);
     const { app: attachedApp, resize } = assemblePublicApp({
       advanced,

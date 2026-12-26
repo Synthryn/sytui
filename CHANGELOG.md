@@ -8,6 +8,14 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Added
 
+- In a text field a click places the caret, a drag selects, a double click selects a word and
+  a triple click a line, and typing replaces the selection. The wheel scrolls a `TextArea`.
+  Pointer and press events carry `modifiers`, pointer events a `clickCount`.
+- Home, End, Ctrl+A and Ctrl+E act on the line in a `TextArea`; Ctrl+Home and Ctrl+End reach
+  the ends of the text.
+- A click beside an open dialog no longer ends the app, fast keys follow a focus move made by a
+  handler, and Escape never leaves a dialog drawn that the app believes is closed. Keys pressed
+  in a `TextField` now reach its ancestors.
 - `ErrorBoundary` component, and the `run` options `onError`, `strictHandlers` and
   `advanced.interrupts.failures`.
 - `Badge`, `Card` with its header, title, description, content and footer, and `DialogHeader`,

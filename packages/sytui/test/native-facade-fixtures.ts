@@ -359,6 +359,7 @@ function directSource(
     isInputBound: () => false,
     blur: () => undefined,
     focus: () => undefined,
+    caretAt: () => null,
     style: () => FIXTURE_STYLE,
   });
   const tracked = trackNativeRoot(assembly.renderRoot);

@@ -197,6 +197,17 @@ function asciiBoundaries(length: number): readonly number[] {
   return Object.freeze(boundaries);
 }
 
+/** Clusters a browser's Backspace removes whole: emoji, flags, keycaps, joined and toned sequences. */
+const WHOLE_CLUSTER = /[\p{Extended_Pictographic}\p{Regional_Indicator}\u20E3\r\n]/u;
+
+/** Where Backspace starts to delete: the whole cluster for emoji, else its last code point. */
+export function backspaceStart(value: string, clusterStart: number, cursor: number): number {
+  const cluster = value.slice(clusterStart, cursor);
+  if (WHOLE_CLUSTER.test(cluster)) return clusterStart;
+  const last = Array.from(cluster).at(-1) ?? "";
+  return cursor - last.length;
+}
+
 export function previousBoundary(boundaries: readonly number[], cursor: number): number {
   return boundaries[lowerBound(boundaries, cursor) - 1] ?? 0;
 }

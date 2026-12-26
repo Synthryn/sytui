@@ -248,6 +248,8 @@ export function SliderTrack(props: SliderTrackProps): ReactElement {
   const handle = useRef<DirectHandle | null>(null);
   const ref = useMergedRefProp<DirectHandle>(handle, props);
   const dragging = useRef<number | null>(null);
+  /** The cell along the track last acted on. */
+  const reached = useRef(0);
   const { hoverProps, isHovered } = useHover({ isDisabled });
 
   /** Where along the track the pointer is, 0 to 1 from the minimum, by cell index; null before the track is placed. */
@@ -279,6 +281,7 @@ export function SliderTrack(props: SliderTrackProps): ReactElement {
     });
     if (index === -1) return;
     dragging.current = index;
+    reached.current = at.cell;
     state.setThumbDragging(index, true);
     thumbs.get(index)?.focus();
     // A press on the thumb's own cell grabs it where it is rather than snapping it to the cell centre.
@@ -290,13 +293,21 @@ export function SliderTrack(props: SliderTrackProps): ReactElement {
     const index = dragging.current;
     if (index === null) return;
     const at = locate(event);
-    if (at !== null) state.setThumbPercent(index, at.fraction);
+    if (at === null) return;
+    reached.current = at.cell;
+    state.setThumbPercent(index, at.fraction);
   });
   const release = useEvent((): void => {
     const index = dragging.current;
     if (index === null) return;
     dragging.current = null;
     state.setThumbDragging(index, false);
+  });
+  // The release says where the drag ended: Kitty reports no motion outside its window.
+  const onPointerUp = useEvent((event: PointerEvent): void => {
+    // A release where the last move was must not report the same value twice.
+    if (locate(event)?.cell !== reached.current) onPointerMove(event);
+    release();
   });
   useLayoutEffect(() => {
     if (isDisabled) release();
@@ -351,7 +362,7 @@ export function SliderTrack(props: SliderTrackProps): ReactElement {
       className: `relative ${resolved.className ?? ""}${paint === undefined ? "" : ` ${paint}`}`,
       onPointerDown,
       onPointerMove,
-      onPointerUp: release,
+      onPointerUp,
       onPointerCancel: release,
       ref,
     }),

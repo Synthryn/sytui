@@ -10,6 +10,7 @@ import {
   type TextInputNavigationCache,
   type TextLineRange,
   type TextInputWordPolicy,
+  lineIndexAt,
   visualClusterWidth,
   wordRangeAt,
 } from "./text-input-navigation.ts";
@@ -17,6 +18,18 @@ import type { TextInputMetricsCache } from "./text-input-metrics.ts";
 import type { TextInputSnapshot } from "./text-input.ts";
 import { failure } from "../runtime/result.ts";
 import { lowerBound } from "./text-input-graphemes.ts";
+
+/** What a press selected: a drag from it grows by the same unit and never shrinks below it. */
+export interface TextInputPointerOrigin {
+  readonly start: number;
+  readonly end: number;
+  readonly unit: "character" | "word" | "line";
+}
+
+interface PointerHit {
+  readonly offset: number;
+  readonly affinity: "leading" | "trailing";
+}
 
 interface TextInputPointerPosition {
   readonly column: number;
@@ -30,9 +43,9 @@ export interface TextInputPointerContext {
   readonly lines: readonly TextLineRange[];
   readonly wordPolicy: TextInputWordPolicy;
   readonly anchor: number;
-  readonly pointerAnchor: number | undefined;
+  readonly pointerOrigin: TextInputPointerOrigin | undefined;
   readonly pointerDragging: boolean;
-  readonly setPointerAnchor: (anchor: number | undefined) => void;
+  readonly setPointerOrigin: (origin: TextInputPointerOrigin | undefined) => void;
   readonly setPointerDragging: (dragging: boolean) => void;
   readonly setAnchor: (anchor: number) => void;
   readonly setPreferredColumn: (column: number | undefined) => void;
@@ -65,25 +78,32 @@ export function dispatchTextInputPointer(
   }
   if (phase === "cancel") {
     context.setPointerDragging(false);
-    context.setPointerAnchor(undefined);
+    context.setPointerOrigin(undefined);
     return textInputDispatchResult("input.pointer", before, before);
   }
   if (phase === "release" && !context.pointerDragging) {
     return textInputDispatchResult("input.pointer", before, before);
   }
-  const offset = pointerOffset(context, input.column, input.row);
-  if (offset === undefined) {
+  const hit = pointerHit(context, input);
+  if (hit === undefined) {
     return failure(
       invalidInput(
         "input.pointer",
         `${String(input.column)},${String(input.row)}`,
-        "non-negative cell-relative pointer coordinates",
+        "cell-relative pointer coordinates",
       ),
     );
   }
-  if (phase === "press") return dispatchPointerPress(context, input, offset, before);
-  if (phase === "move") return dispatchPointerMove(context, offset, before);
-  return dispatchPointerRelease(context, offset, before);
+  if (phase === "press") return dispatchPointerPress(context, input, hit, before);
+  if (phase === "move" && !context.pointerDragging) {
+    return textInputDispatchResult("input.pointer", before, before);
+  }
+  const extended = extendTo(context, hit, before);
+  if (phase === "release") {
+    context.setPointerDragging(false);
+    context.setPointerOrigin(undefined);
+  }
+  return extended;
 }
 
 function validatePointerInput(input: TextInputPointer) {
@@ -122,65 +142,86 @@ function pointerPhase(value: TextInputPointer["phase"]): TextInputPointerPhase |
 function dispatchPointerPress(
   context: TextInputPointerContext,
   input: TextInputPointer,
-  offset: number,
+  hit: PointerHit,
   before: TextInputSnapshot,
 ): ControllerResult<ControllerDispatch<TextInputSnapshot>> {
   if (input.gesture !== "activate" && input.gesture !== "drag") {
     return failure(invalidInput("input.pointer", input.gesture, "activate or drag"));
   }
-  const modifiers = input.modifiers ?? [];
-  const doubleClick = (input.clickCount ?? 1) >= 2;
-  const word = doubleClick
-    ? wordRangeAt(
-        context.snapshot.value,
-        offset,
-        context.navigation.words(context.snapshot.value),
-        context.wordPolicy,
-      )
-    : undefined;
-  const anchor =
-    word === undefined ? (modifiers.includes("shift") ? context.anchor : offset) : word.start;
-  const cursor = word?.end ?? offset;
-  context.setPointerAnchor(anchor);
+  const extending = (input.modifiers ?? []).includes("shift");
+  const clicks = extending ? 1 : (input.clickCount ?? 1);
+  const unit = clicks >= 3 ? "line" : clicks === 2 ? "word" : "character";
+  const origin: TextInputPointerOrigin = extending
+    ? { start: context.anchor, end: context.anchor, unit }
+    : { ...unitRangeAt(context, hit, unit), unit };
+  context.setPointerOrigin(origin);
   context.setPointerDragging(true);
-  context.setAnchor(anchor);
-  context.setPreferredColumn(undefined);
-  const next = context.commitState(context.textState(context.snapshot.value, cursor, anchor, true));
-  if (!next.ok) return next;
-  return textInputDispatchResult("input.pointer", before, next.value);
+  return selectFrom(context, origin, extending ? hit.offset : origin.end, before, true);
 }
 
-function dispatchPointerMove(
+/** Selects from the press to the unit under the pointer, keeping the whole unit first pressed. */
+function extendTo(
   context: TextInputPointerContext,
-  offset: number,
+  hit: PointerHit,
   before: TextInputSnapshot,
 ): ControllerResult<ControllerDispatch<TextInputSnapshot>> {
-  if (!context.pointerDragging) return textInputDispatchResult("input.pointer", before, before);
-  const anchor = context.pointerAnchor ?? context.anchor;
+  const origin = context.pointerOrigin ?? {
+    start: context.anchor,
+    end: context.anchor,
+    unit: "character",
+  };
+  const reached = unitRangeAt(context, hit, origin.unit);
+  const cursor = reached.start < origin.start ? reached.start : Math.max(origin.end, reached.end);
+  return selectFrom(context, origin, cursor, before, context.snapshot.focused);
+}
+
+function selectFrom(
+  context: TextInputPointerContext,
+  origin: TextInputPointerOrigin,
+  cursor: number,
+  before: TextInputSnapshot,
+  focused: boolean,
+): ControllerResult<ControllerDispatch<TextInputSnapshot>> {
+  const anchor = cursor < origin.start ? origin.end : origin.start;
   context.setAnchor(anchor);
   context.setPreferredColumn(undefined);
   const next = context.commitState(
-    context.textState(context.snapshot.value, offset, anchor, context.snapshot.focused),
+    context.textState(context.snapshot.value, cursor, anchor, focused),
   );
   if (!next.ok) return next;
   return textInputDispatchResult("input.pointer", before, next.value);
 }
 
-function dispatchPointerRelease(
+function unitRangeAt(
   context: TextInputPointerContext,
-  offset: number,
-  before: TextInputSnapshot,
-): ControllerResult<ControllerDispatch<TextInputSnapshot>> {
-  const anchor = context.pointerAnchor ?? context.anchor;
-  context.setPointerDragging(false);
-  context.setPointerAnchor(undefined);
-  context.setAnchor(anchor);
-  context.setPreferredColumn(undefined);
-  const next = context.commitState(
-    context.textState(context.snapshot.value, offset, anchor, context.snapshot.focused),
-  );
-  if (!next.ok) return next;
-  return textInputDispatchResult("input.pointer", before, next.value);
+  { offset, affinity }: PointerHit,
+  unit: TextInputPointerOrigin["unit"],
+): Readonly<{ readonly start: number; readonly end: number }> {
+  const point = { start: offset, end: offset };
+  if (unit === "character") return point;
+  const { value } = context.snapshot;
+  // The unit is that of the character under the pointer, which ends at a trailing offset.
+  const probe = affinity === "trailing" ? Math.max(0, offset - 1) : offset;
+  if (unit === "word") {
+    return wordRangeAt(value, probe, context.navigation.words(value), context.wordPolicy) ?? point;
+  }
+  const lines = context.navigation.lines(value);
+  return lines[lineIndexAt(lines, probe)] ?? point;
+}
+
+function pointerHit(
+  context: TextInputPointerContext,
+  input: TextInputPointer,
+): PointerHit | undefined {
+  if (input.offset !== undefined) {
+    if (!isFiniteInteger(input.offset) || input.offset < 0) return undefined;
+    return { offset: input.offset, affinity: input.affinity ?? "leading" };
+  }
+  // Only a running drag may leave the viewport: it scrolls the text under the pointer.
+  const outside = (input.column ?? 0) < 0 || (input.row ?? 0) < 0;
+  if (outside && (input.phase === "press" || !context.pointerDragging)) return undefined;
+  const offset = pointerOffset(context, input.column, input.row);
+  return offset === undefined ? undefined : { offset, affinity: "leading" };
 }
 
 function pointerOffset(
@@ -202,7 +243,7 @@ function pointerOffset(
   );
 }
 
-// Coordinates are viewport-relative; the caller has already hit-tested the region.
+// Coordinates are viewport-relative and may lie outside it while a drag scrolls the text.
 function textInputOffsetAt(
   position: TextInputPointerPosition,
   viewport: Readonly<{
@@ -220,21 +261,22 @@ function textInputOffsetAt(
     !Number.isSafeInteger(position.row) ||
     !Number.isSafeInteger(viewport.topLine) ||
     !Number.isSafeInteger(viewport.leftColumn) ||
-    position.column < 0 ||
-    position.row < 0 ||
     viewport.topLine < 0 ||
     viewport.leftColumn < 0
   ) {
     return undefined;
   }
-  const lineIndex = Math.min(lines.length - 1, viewport.topLine + position.row);
-  const line = lines[Math.max(0, lineIndex)];
+  const lineIndex = Math.max(0, Math.min(lines.length - 1, viewport.topLine + position.row));
+  const line = lines[lineIndex];
   if (line === undefined) return boundaries[boundaries.length - 1];
   const first = lowerBound(boundaries, line.start);
   const last = lowerBound(boundaries, line.end);
   if (first > last || last >= boundaries.length) return undefined;
-  const visibleStart = Math.min(last, first + viewport.leftColumn);
-  if (position.column === 0 || visibleStart === last) return boundaries[visibleStart];
+  const visibleStart = Math.min(
+    last,
+    Math.max(first, first + viewport.leftColumn + Math.min(0, position.column)),
+  );
+  if (position.column <= 0 || visibleStart === last) return boundaries[visibleStart];
 
   let cell = 0;
   for (let index = visibleStart; index < last; index += 1) {

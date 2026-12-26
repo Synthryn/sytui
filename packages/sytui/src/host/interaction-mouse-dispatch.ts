@@ -36,16 +36,26 @@ import {
   pointerCommandTarget,
 } from "./interaction-mouse-utils.ts";
 import { needsPointerCommand } from "./interaction-pointer-state.ts";
-import { hoverTarget, validateMouseEvent } from "./interaction-mouse-validation.ts";
+import { hoverTarget, lostRelease, validateMouseEvent } from "./interaction-mouse-validation.ts";
+import {
+  dispatchPointerCancellation,
+  dispatchPointerCancellationAsync,
+} from "./interaction-mouse-capture.ts";
 import { prepareMouseEvent, prepareMouseEventAsync } from "./interaction-mouse-normalization.ts";
 import { success, failure } from "../runtime/result.ts";
 
 export function dispatchMouseEvent<Receipt>(
-  options: MouseDispatchOptions<Receipt>,
+  input: MouseDispatchOptions<Receipt>,
   event: InputMouseEvent,
   wheelDelta: number = event.delta,
   wheelDeltaColumn: number = event.deltaColumn ?? 0,
 ): InteractionResult<Receipt> {
+  let options = input;
+  if (lostRelease(options.activePointer, event)) {
+    const cancelled = dispatchPointerCancellation(options, null);
+    if (!cancelled.ok) return cancelled;
+    options = { ...options, activePointer: null };
+  }
   const validation = validateMouseEvent(options.activePointer, event, wheelDelta, wheelDeltaColumn);
   if (validation.kind === "error") return failure(validation.error);
   if (validation.kind === "receipt") return options.receipt(event, false, null, null, null);
@@ -60,11 +70,17 @@ export function dispatchMouseEvent<Receipt>(
 }
 
 export async function dispatchMouseEventAsync<Receipt>(
-  options: MouseDispatchOptions<Receipt>,
+  input: MouseDispatchOptions<Receipt>,
   event: InputMouseEvent,
   wheelDelta: number = event.delta,
   wheelDeltaColumn: number = event.deltaColumn ?? 0,
 ): Promise<InteractionResult<Receipt>> {
+  let options = input;
+  if (lostRelease(options.activePointer, event)) {
+    const cancelled = await dispatchPointerCancellationAsync(options, null);
+    if (!cancelled.ok) return cancelled;
+    options = { ...options, activePointer: null };
+  }
   if (options.isCurrent?.() === false) {
     return options.receipt(event, false, null, null, null);
   }

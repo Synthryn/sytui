@@ -446,7 +446,8 @@ export function dispatchInteractionText(
     : context.onTextAsync !== undefined;
   const result = dispatchTextEvent(
     event,
-    isFocusedTextInput(context.artifactSnapshot, context.focus.state.focusedNodeId),
+    isFocusedTextInput(context.artifactSnapshot, context.focus.state.focusedNodeId) &&
+      (context.keyboard.compositeInspection?.pending.length ?? 0) === 0,
     context.dispatchKey,
     handler,
     asyncHandlerConfigured,
@@ -479,7 +480,8 @@ export async function dispatchInteractionTextAsync(
     : (context.onTextAsync ?? context.onText);
   const result = await dispatchTextEventAsync(
     event,
-    isFocusedTextInput(context.artifactSnapshot, context.focus.state.focusedNodeId),
+    isFocusedTextInput(context.artifactSnapshot, context.focus.state.focusedNodeId) &&
+      (context.keyboard.compositeInspection?.pending.length ?? 0) === 0,
     context.dispatchKeyAsync,
     handler,
     context.focus.state.focusedNodeId,

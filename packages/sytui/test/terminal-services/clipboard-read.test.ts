@@ -78,8 +78,9 @@ function terminal(
       if (text.includes("[?5522$p") && mode !== null) {
         queueMicrotask(() => reader.acceptReply(modeReport(mode)));
       }
-      const id = /type=read(?::loc=primary)?:id=([^;]+);/u.exec(text)?.[1];
-      if (id !== undefined) {
+      const id = /type=read(?::loc=primary)?:id=([^;:]+)/u.exec(text)?.[1];
+      // The type listing that probes a terminal without mode 5522 goes unanswered here.
+      if (id !== undefined && id !== "probe") {
         queueMicrotask(() => {
           for (const packet of reply(id)) reader.acceptReply(packet);
         });
@@ -96,6 +97,25 @@ const png = (id: string): readonly TerminalReply[] => [
   data(id, "image/png", PNG.subarray(8)),
   done(id),
 ];
+
+// Kitty before mode 5522: the mode query says no, the type listing and the reads are answered.
+function listingOnlyTerminal(): Terminal {
+  const sent: string[] = [];
+  const reader: ClipboardReader = new ClipboardReader({
+    environment: () => detectEnvironment({ environment: {} }),
+    send: (sequence) => {
+      const text = latin1(sequence);
+      sent.push(text);
+      const id = /:id=([^;:]+)/u.exec(text)?.[1];
+      queueMicrotask(() => {
+        const replies = id === undefined ? [modeReport(0)] : png(id);
+        for (const packet of replies) reader.acceptReply(packet);
+      });
+      return Promise.resolve({ written: true });
+    },
+  });
+  return { reader, sent };
+}
 
 function oversizedThenPng(id: string): readonly TerminalReply[] {
   const big = Buffer.alloc(4096, 7);
@@ -163,16 +183,24 @@ describe("ClipboardReader.read", () => {
         code: "SYTUI_CLIPBOARD_UNSUPPORTED",
       });
     }
-    expect(refusing.sent).toHaveLength(1);
+    // The mode query, then the type listing.
+    expect(refusing.sent).toHaveLength(2);
     const silent = terminal(null, png);
     expect(await silent.reader.read({ probeTimeoutMs: 20 })).toMatchObject({
       code: "SYTUI_CLIPBOARD_UNSUPPORTED",
     });
-    expect(silent.sent).toHaveLength(1);
+    expect(silent.sent).toHaveLength(2);
     const supporting = terminal(2, png);
     await supporting.reader.read();
     await supporting.reader.read();
     expect(supporting.sent.filter((text) => text.includes("[?5522$p"))).toHaveLength(1);
+  });
+
+  it("reads from a terminal that denies the mode but answers a type listing", async () => {
+    const { reader, sent } = listingOnlyTerminal();
+    expect(await reader.read()).toMatchObject({ ok: true });
+    expect(sent).toHaveLength(3);
+    expect(sent[2]).toContain(":pw=");
   });
 
   it.each([

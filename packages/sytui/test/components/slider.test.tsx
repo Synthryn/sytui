@@ -258,7 +258,7 @@ describe("Slider", () => {
     await view.user.pointer({ column: 0, row: row + 3, action: "move" });
     expect(value(view)).toBe("0");
     await view.user.pointer({ column: 99, row, action: "up" });
-    expect(value(view)).toBe("0");
+    expect(value(view)).toBe("100");
   });
 
   it("emits one change per distinct value across 200 rapid pointer moves", async () => {
@@ -273,7 +273,7 @@ describe("Slider", () => {
     for (let move = 0; move < 200; move += 1) {
       await view.user.pointer({ column: Math.floor(move / 5), row, action: "move" });
     }
-    await view.user.pointer({ column: 0, row, action: "up" });
+    await view.user.pointer({ column: 39, row, action: "up" });
     expect(changes).toHaveLength(width - 1);
     expect(changes).toEqual([...changes].toSorted((left, right) => Number(left) - Number(right)));
     expect(new Set(changes).size).toBe(changes.length);

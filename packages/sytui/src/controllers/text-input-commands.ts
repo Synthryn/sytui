@@ -86,8 +86,8 @@ const COMMAND_KINDS: Readonly<
   "input.select-document-end": "document-end",
   "input.select-up": "up",
   "input.select-down": "down",
-  "input.home": "document-home",
-  "input.end": "document-end",
+  "input.home": "home",
+  "input.end": "end",
   "input.line-home": "home",
   "input.line-end": "end",
   "input.document-home": "document-home",
@@ -167,10 +167,10 @@ const KEY_ALIASES: Readonly<Record<string, string>> = Object.freeze({
 });
 
 const CONTROL_EDIT_COMMANDS: Readonly<Record<string, MovementKind | DeleteKind>> = Object.freeze({
-  a: "document-home",
+  a: "home",
   b: "left",
   d: "delete-forward",
-  e: "document-end",
+  e: "end",
   f: "right",
   h: "delete-backward",
   k: "delete-line-forward",
@@ -371,8 +371,10 @@ function keyboardNavigation(
         : "down";
     return { kind, commandId: COMMAND_IDS[kind], extend: shift };
   }
+  // Ctrl+Home and Ctrl+End reach the ends of the text; the plain keys act on the line.
   if (key === "Home" || key === "End") {
-    const kind = key === "Home" ? "document-home" : "document-end";
+    const line = !movementModifier;
+    const kind = key === "Home" ? (line ? "home" : "document-home") : line ? "end" : "document-end";
     return { kind, commandId: COMMAND_IDS[kind], extend: shift };
   }
   return undefined;

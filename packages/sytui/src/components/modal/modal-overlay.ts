@@ -119,6 +119,7 @@ function ModalOverlayInner(props: OverlayInnerProps): ReactElement {
     isDismissable,
     isKeyboardDismissDisabled,
     shouldCloseOnInteractOutside: (target) => !inSystemLayer(target),
+    ownsModalScope: true,
   });
   const ref = useMergedRefProp<DirectHandle>(root, props);
   const manager = useFocusManagerRef(root);

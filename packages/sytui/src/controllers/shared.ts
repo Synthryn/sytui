@@ -50,6 +50,10 @@ export type ControllerInput =
       readonly deltaColumn?: number;
       readonly modifiers?: readonly KeyModifier[];
       readonly clickCount?: number;
+      /** UTF-16 offset the host read from the drawn text; `column` and `row` then only say where the pointer was. */
+      readonly offset?: number;
+      /** `trailing`: the pointer was over the second half of the character that ends at `offset`. */
+      readonly affinity?: "leading" | "trailing";
       readonly pointerId?: number;
       readonly expectedRevision?: bigint;
       readonly revision?: bigint;

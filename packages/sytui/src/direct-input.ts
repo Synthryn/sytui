@@ -1,6 +1,7 @@
 import { TextInputController } from "./controllers/index.ts";
 import type { InputPasteEvent, InputTextEvent } from "./host/index.ts";
-import type { DirectInputCaret, DirectInstance } from "./react/index.ts";
+import type { NativePointer } from "./direct-event-records.ts";
+import type { DirectInputCaret, DirectInstance, DirectRect } from "./react/index.ts";
 import type { DirectInteractionGraph } from "./direct-interaction-graph.ts";
 import { isDisabled, propFunction } from "./direct-interaction-props.ts";
 import {
@@ -19,6 +20,20 @@ interface DirectInputKey {
   readonly phase: "press" | "repeat" | "release";
 }
 
+/** The text boundary nearest a window cell: `trailing` when the pointer was past the middle of the character before it. */
+export interface InputCaretHit {
+  readonly offset: number;
+  readonly affinity: "leading" | "trailing";
+}
+
+/** Asks the applied frame which character of `value` the input `node` shows at a window cell. */
+export type InputCaretQuery = (
+  node: bigint,
+  column: number,
+  row: number,
+  value: string,
+) => InputCaretHit | null;
+
 export interface DirectInputOptions {
   readonly graph: DirectInteractionGraph;
   /** Wraps `onChange`, so React applies the state update before the edit is judged. */
@@ -35,6 +50,10 @@ export interface DirectInputOptions {
   readonly contentSize?: (
     node: bigint,
   ) => { readonly width: number; readonly height: number } | null;
+  /** The content box of a node as of the last commit, in window cells. */
+  readonly contentRect?: (node: bigint) => DirectRect | null;
+  /** Without it a pointer is mapped by cell widths, which is wrong for proportional text. */
+  readonly caretAt?: InputCaretQuery;
 }
 
 /**
@@ -46,9 +65,15 @@ export interface DirectInputOptions {
 export interface DirectInput {
   /** True when the key edited the focused input and host routing must skip it. */
   key(input: DirectInputKey, insertText: boolean): boolean;
-  /** True when the text (or IME composition) event edited the focused input. */
-  text(event: InputTextEvent): boolean;
+  /** True when the text (or IME composition) event edited the focused input, or `into` when focus has left it since. */
+  text(event: InputTextEvent, into?: DirectInstance): boolean;
   paste(event: InputPasteEvent): boolean;
+  /** Scrolls a multiline input under the wheel; false when `node` is none or it is at that end already. */
+  wheel(node: bigint, rows: number): boolean;
+  /** Places the caret at a primary press, extends the selection as it drags; true when it moved either. */
+  pointer(input: NativePointer, clicks: number): boolean;
+  /** Ends a drag whose release will not come. */
+  cancelPointer(): void;
   /** Focuses the input that took native focus, so its caret shows before the first key. */
   focus(node: bigint): void;
   /**
@@ -87,9 +112,15 @@ class Input implements DirectInput {
   readonly #setValue: ((instance: DirectInstance, value: string) => void) | undefined;
   readonly #controllers = new WeakMap<DirectInstance, TextInputController>();
   readonly #setCaret: DirectInputOptions["setCaret"];
+  readonly #drawnLine = new WeakMap<DirectInstance, number>();
   readonly #contentSize: DirectInputOptions["contentSize"];
   readonly #isBound: (node: bigint) => boolean;
   readonly #focusTarget: (() => DirectInstance | undefined) | undefined;
+  readonly #contentRect: DirectInputOptions["contentRect"];
+  readonly #caretAt: InputCaretQuery | undefined;
+  /** The input the primary button went down in, until its release, and the last cell reported. */
+  #dragging: { readonly instance: DirectInstance; readonly pointer: number; cell: string } | null =
+    null;
 
   constructor(options: DirectInputOptions) {
     this.#graph = options.graph;
@@ -99,6 +130,8 @@ class Input implements DirectInput {
     this.#contentSize = options.contentSize;
     this.#isBound = options.isBound ?? ((): boolean => false);
     this.#focusTarget = options.focusTarget;
+    this.#contentRect = options.contentRect;
+    this.#caretAt = options.caretAt;
   }
 
   key(input: DirectInputKey, insertText: boolean): boolean {
@@ -116,8 +149,8 @@ class Input implements DirectInput {
     return command !== undefined && this.#edit(target, command);
   }
 
-  text(event: InputTextEvent): boolean {
-    const target = this.#target();
+  text(event: InputTextEvent, into?: DirectInstance): boolean {
+    const target = into === undefined ? this.#target() : this.#editable(into.handle.node);
     return target !== null && this.#edit(target, textControllerInput(event));
   }
 
@@ -127,6 +160,109 @@ class Input implements DirectInput {
       target !== null &&
       this.#edit(target, { kind: "command", commandId: "input.paste", text: event.text })
     );
+  }
+
+  pointer(input: NativePointer, clicks: number): boolean {
+    const cell = `${String(input.column)},${String(input.row)}`;
+    if (input.phase === "press") {
+      const pressed = input.button === "primary" && input.target !== null;
+      const target =
+        pressed && input.target !== null
+          ? (this.#editable(input.target) ?? this.#boxed(input.target))
+          : null;
+      if (target === null) return false;
+      this.#dragging = { instance: target, pointer: input.pointer, cell };
+    }
+    const instance = this.#dragging?.instance;
+    if (instance === undefined || input.phase === "wheel") return false;
+    if (input.pointer !== this.#dragging?.pointer) return false;
+    // The text may have scrolled under a still pointer: a release there must not select more of it.
+    const still = input.phase === "release" && this.#dragging.cell === cell;
+    this.#dragging.cell = cell;
+    if (input.phase === "release" || input.phase === "cancel") this.#dragging = null;
+    if (this.#editable(instance.handle.node) !== instance) {
+      this.#dragging = null;
+      return false;
+    }
+    const controller = this.#controller(instance);
+    const current = controlled(instance);
+    if (current !== null && current !== controller.snapshot.value) {
+      this.#restore(controller, current, current.length);
+    }
+    const before = controller.snapshot;
+    controller.dispatch({
+      kind: "pointer",
+      gesture: input.phase === "press" ? "activate" : "drag",
+      phase: still ? "cancel" : input.phase,
+      clickCount: clicks,
+      modifiers: input.modifiers.includes("shift") ? ["shift"] : [],
+      ...this.#pointerPosition(instance, controller, input),
+    });
+    this.#publish(instance, controller);
+    this.#reportSelection(instance, before, controller);
+    return controller.snapshot !== before;
+  }
+
+  wheel(node: bigint, rows: number): boolean {
+    const instance = this.#editable(node);
+    if (instance === null || instance.props.multiline !== true) return false;
+    const controller = this.#controller(instance);
+    // Scrolls from the line on screen: sizing a box laid out since may have moved the controller.
+    const drawn = this.#drawnLine.get(instance) ?? 0;
+    const current = controlled(instance);
+    if (current !== null && current !== controller.snapshot.value) {
+      this.#restore(controller, current, current.length);
+    }
+    controller.scrollViewport(Math.max(0, drawn + rows));
+    if (controller.snapshot.viewport.topLine === drawn) return false;
+    this.#publish(instance, controller);
+    return true;
+  }
+
+  cancelPointer(): void {
+    const held = this.#dragging;
+    this.#dragging = null;
+    if (held === null) return;
+    const controller = this.#controllers.get(held.instance);
+    if (controller === undefined) return;
+    controller.dispatch({ kind: "pointer", gesture: "drag", phase: "cancel" });
+  }
+
+  /**
+   * Where the pointer is in the text. Inside the box the applied frame says which character is
+   * drawn there: it knows the real advances of proportional text. Outside it (a drag past an edge)
+   * and without an answer the controller counts cells from its viewport, which scrolls it.
+   */
+  #pointerPosition(
+    instance: DirectInstance,
+    controller: TextInputController,
+    input: NativePointer,
+  ): { column: number; row: number; offset?: number; affinity?: "leading" | "trailing" } {
+    const node = instance.handle.node;
+    const box = this.#contentRect?.(node);
+    if (box === null || box === undefined) return { column: 0, row: 0 };
+    let column = input.column - box.column;
+    let row = input.row - box.row;
+    // A press in the padding belongs to the nearest text; only a drag reaches past the edges.
+    if (input.phase === "press") {
+      column = Math.min(Math.max(0, column), box.width - 1);
+      row = Math.min(Math.max(0, row), box.height - 1);
+    }
+    const inside = column >= 0 && column < box.width && row >= 0 && row < box.height;
+    const value = controller.snapshot.value;
+    if (!inside || value === "" || this.#caretAt === undefined) return { column, row };
+    const at = (x: number): InputCaretHit | null =>
+      this.#caretAt?.(node, box.column + x, box.row + row, value) ?? null;
+    const hit = at(column);
+    if (hit !== null) return { column, row, ...hit };
+    // Blank: past the end of the line, or before the start of an aligned one.
+    for (let x = column - 1; x >= 0; x -= 1) {
+      if (at(x) !== null) return { column: Number.MAX_SAFE_INTEGER, row };
+    }
+    for (let x = column + 1; x < box.width; x += 1) {
+      if (at(x) !== null) return { column: 0, row };
+    }
+    return { column, row };
   }
 
   focus(node: bigint): void {
@@ -169,6 +305,9 @@ class Input implements DirectInput {
   #publish(instance: DirectInstance, controller: TextInputController): void {
     const measured = this.#fit(instance, controller);
     const { focused, cursor, selectionStart, selectionEnd, viewport } = controller.snapshot;
+    if (measured || instance.props.multiline === true) {
+      this.#drawnLine.set(instance, viewport.topLine);
+    }
     this.#setCaret?.(instance, {
       // A read-only input takes focus and keys but is not a place to type: it shows no caret.
       focused: focused && instance.props.readOnly !== true,
@@ -191,6 +330,12 @@ class Input implements DirectInput {
   #target(): DirectInstance | null {
     const node = this.#focusTarget?.()?.handle.node ?? this.#graph.focusedNode();
     return node === null ? null : this.#editable(node);
+  }
+
+  /** The input a press on the padding of its box has just focused. */
+  #boxed(box: bigint): DirectInstance | null {
+    const focused = this.#target();
+    return focused?.parent?.handle.node === box ? focused : null;
   }
 
   #editable(node: bigint): DirectInstance | null {
@@ -275,11 +420,20 @@ class Input implements DirectInput {
       else if (settled !== after) this.#restore(controller, settled, cursor);
     }
     this.#publish(instance, controller);
+    this.#reportSelection(instance, { cursor, selectionStart, selectionEnd }, controller);
+    return true;
+  }
+
+  #reportSelection(
+    instance: DirectInstance,
+    before: Readonly<{ cursor: number; selectionStart: number; selectionEnd: number }>,
+    controller: TextInputController,
+  ): void {
     const now = controller.snapshot;
     if (
-      now.cursor !== cursor ||
-      now.selectionStart !== selectionStart ||
-      now.selectionEnd !== selectionEnd
+      now.cursor !== before.cursor ||
+      now.selectionStart !== before.selectionStart ||
+      now.selectionEnd !== before.selectionEnd
     ) {
       const onSelectionChange = propFunction(instance, "onSelectionChange");
       const event = Object.freeze({
@@ -289,7 +443,6 @@ class Input implements DirectInput {
       });
       if (onSelectionChange !== null) this.#batch(() => onSelectionChange(event));
     }
-    return true;
   }
 }
 

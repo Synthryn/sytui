@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { startTimer } from "../runtime/timers.ts";
 import type {
@@ -44,6 +45,8 @@ export interface TerminalReply {
 export interface ClipboardReaderDeps {
   readonly send: (sequence: Uint8Array) => Promise<SequenceWriteOutcome>;
   readonly environment: () => SytuiEnvironment;
+  /** Shown in the terminal's permission prompt. */
+  readonly appName?: string;
 }
 
 type Failure = Extract<SytuiClipboardReadReceipt, { ok: false }>;
@@ -71,6 +74,9 @@ export class ClipboardReader {
   #draining: string | null = null;
   #queue: Promise<unknown> = Promise.resolve();
   #counter = 0;
+  /** One secret per run: a person who answers "Always" is not asked again in this session. */
+  readonly #password = randomUUID();
+  #listing: ((supported: boolean) => void) | null = null;
 
   constructor(deps: ClipboardReaderDeps) {
     this.#deps = deps;
@@ -114,6 +120,13 @@ export class ClipboardReader {
       return true;
     }
     if (reply.kind !== "osc" || reply.command !== "5522") return false;
+    if (this.#listing !== null) {
+      // Any answer to the type listing proves the protocol; DONE or an error ends it.
+      const packet = decodeClipboardPacket(reply.payload);
+      if (packet !== null && packet.status !== "OK" && packet.status !== "DATA")
+        this.#listing(true);
+      return true;
+    }
     const packet = decodeClipboardPacket(reply.payload);
     const pending = this.#pending;
     if (
@@ -159,7 +172,13 @@ export class ClipboardReader {
     const id = `sytui-${(this.#counter += 1).toString(36)}`;
     let request: Uint8Array;
     try {
-      request = wrapForMultiplexer(encodeClipboardRead(mimeTypes, target, id), wrap);
+      request = wrapForMultiplexer(
+        encodeClipboardRead(mimeTypes, target, id, {
+          password: this.#password,
+          name: this.#deps.appName ?? "Terminal app",
+        }),
+        wrap,
+      );
     } catch (cause: unknown) {
       return failure(
         "SYTUI_CLIPBOARD_READ_FAILED",
@@ -192,8 +211,19 @@ export class ClipboardReader {
         written.message,
       );
     }
-    const supported = await withTimeout(answered, timeoutMs, false);
+    let supported = await withTimeout(answered, timeoutMs, false);
     this.#probe = null;
+    if (!supported) {
+      // Kitty before mode 5522 existed answers 0 here and still serves reads. Listing the types needs no permission.
+      const listed = new Promise<boolean>((resolve) => {
+        this.#listing = resolve;
+      });
+      const asked = await this.#deps.send(
+        wrapForMultiplexer(encodeClipboardRead(["."], "clipboard", "probe"), wrap),
+      );
+      supported = asked.written && (await withTimeout(listed, timeoutMs, false));
+      this.#listing = null;
+    }
     this.#supported = supported;
     return supported;
   }

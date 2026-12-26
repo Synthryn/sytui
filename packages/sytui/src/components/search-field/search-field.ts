@@ -54,7 +54,10 @@ export function SearchField(props: SearchFieldProps): ReactElement {
     input.onKeyDown?.(event);
     if (event.key === "Escape" && event.modifiers.length === 0) {
       if (state.value === "" || !editable) event.continuePropagation();
-      else clear();
+      else {
+        event.preventDefault();
+        clear();
+      }
     } else if (event.key === "Enter" && event.modifiers.length === 0 && !event.defaultPrevented) {
       if (merged.isDisabled !== true) merged.onSubmit?.(state.value);
       state.submitOnEnter(event);

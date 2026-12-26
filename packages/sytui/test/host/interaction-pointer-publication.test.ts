@@ -97,7 +97,7 @@ function mouse(action: InputMouseEvent["action"]): InputMouseEvent {
   return {
     type: "mouse",
     action,
-    button: action === "press" ? "primary" : "none",
+    button: action === "release" ? "none" : "primary",
     column: 1,
     row: 1,
     delta: 0,
@@ -322,6 +322,15 @@ function preparationOrThrow(host: InputInteractionHost): RenderPublicationAttemp
 }
 
 describe("pointer capture publication invalidation", () => {
+  it("cancels a press whose release the terminal never sent", () => {
+    const calls: Parameters<InputInteractionCommandHandler>[0][] = [];
+    const host = fixture(calls);
+    expect(host.replaceArtifacts(artifacts([target(1n)], [region(1n)])).ok).toBe(true);
+    startCapturedDrag(host);
+    expect(host.dispatch({ ...mouse("move"), button: "none" }).ok).toBe(true);
+    expect(calls.map((call) => call.pointer?.phase)).toEqual(["press", "cancel"]);
+  });
+
   it("keeps capture over unchanged background but cancels for a new occluder", () => {
     const calls: Parameters<InputInteractionCommandHandler>[0][] = [];
     const host = fixture(calls);
