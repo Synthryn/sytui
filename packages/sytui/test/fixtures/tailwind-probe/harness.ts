@@ -480,8 +480,8 @@ const exclusionOf = (route: RouteName, row: Row): string | null =>
 
 /** The rows the route measures. */
 export function probedRows(route: RouteName): readonly Row[] {
-  assert.equal(inventory.length, 209);
-  assert.equal(new Set(inventory.map((row) => row.className)).size, 209);
+  assert.equal(inventory.length, 208);
+  assert.equal(new Set(inventory.map((row) => row.className)).size, 208);
   return inventory.filter((row) => exclusionOf(route, row) === null);
 }
 
