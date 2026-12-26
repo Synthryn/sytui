@@ -2,7 +2,8 @@
 // Bundles the package's tsc output into `dist/<name>.bundle.js` entries and flat `dist/chunk-*.js`
 // files. Bare imports stay external so each package keeps one runtime identity, and the bundles sit
 // at the same depth as the tsc modules so `new URL("../", import.meta.url)` still finds the package
-// root. The per-module tsc output remains for in-repo deep imports; only the bundles are published.
+// root. The per-module tsc output is published too: bundlers take it (the `module` export condition),
+// because they can drop unused modules of it and cannot drop parts of a merged chunk.
 
 import { build } from "esbuild";
 import { execFileSync } from "node:child_process";
@@ -60,8 +61,6 @@ export async function bundlePackage(packageDirectory) {
     packages: "external",
     // Workspace `paths` aliases point at sources; bare imports must stay package specifiers.
     tsconfigRaw: {},
-    // Honor module-level side effects (e.g. catalogue registrations) despite `sideEffects` hints.
-    ignoreAnnotations: true,
     legalComments: "none",
     // One non-ASCII character makes V8 hold a whole file as a two-byte string, which is slower to
     // decode and hash at every load; escaped, the bundles stay one-byte.
@@ -118,8 +117,9 @@ function bootstrap(name, exported) {
   if (exported.includes("default")) lines.push("export default body.default;");
   return [
     "// Generated: enables the V8 compile cache before the bundle body is loaded.",
-    'import { enableCompileCache } from "node:module";',
-    "enableCompileCache?.();",
+    // A namespace import: a runtime without `enableCompileCache` (Deno) still links.
+    'import * as nodeModule from "node:module";',
+    "nodeModule.enableCompileCache?.();",
     `const body = await import("./${name}.body.js");`,
     ...lines,
     "",

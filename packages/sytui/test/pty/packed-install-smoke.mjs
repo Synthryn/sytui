@@ -152,10 +152,14 @@ async function main() {
     }
 
     const probe = `
+      import { createRequire } from "node:module";
       import { run } from "@synthryn/sytui";
 
       if (typeof run !== "function") {
         throw new Error("packed run entry point is not callable");
+      }
+      if (createRequire(import.meta.url)("@synthryn/sytui").run !== run) {
+        throw new Error("require() and import load different packed instances");
       }
     `;
     const probePath = join(temporaryDirectory, "probe.mjs");

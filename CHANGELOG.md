@@ -8,6 +8,12 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Added
 
+- Every package entry loads with `require()`, and the package imports under Deno.
+- `@synthryn/sytui/bundler` with `writeRuntimeAssets`, which makes a bundled application run from
+  its output directory. A bundler now takes unbundled modules and drops the ones an app does not use.
+- A Node newer than the tested range runs with a warning instead of being refused, and the native
+  packages no longer declare `engines`, so an install on an unsupported Node is repaired by
+  switching Node.
 - `ErrorBoundary` component, and the `run` options `onError`, `strictHandlers` and
   `advanced.interrupts.failures`.
 - `Badge`, `Card` with its header, title, description, content and footer, and `DialogHeader`,

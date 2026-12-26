@@ -229,24 +229,33 @@ test("keeps the facade export map on its canonical public roots", () => {
     ".",
     "./starter",
     "./testing",
+    "./bundler",
     "./jsx-runtime",
     "./jsx-dev-runtime",
     "./package.json",
   ]);
   assert.deepEqual(facade.exports["."], {
     types: "./dist/index.d.ts",
+    module: "./dist/index.js",
+    require: "./dist/index.body.js",
     import: "./dist/index.bundle.js",
   });
   assert.deepEqual(facade.exports["./testing"], {
     types: "./dist/testing.d.ts",
+    module: "./dist/testing.js",
+    require: "./dist/testing.body.js",
     import: "./dist/testing.bundle.js",
   });
   assert.deepEqual(facade.exports["./jsx-runtime"], {
     types: "./dist/jsx-runtime.d.ts",
+    module: "./dist/jsx-runtime.js",
+    require: "./dist/jsx-runtime.body.js",
     import: "./dist/jsx-runtime.bundle.js",
   });
   assert.deepEqual(facade.exports["./jsx-dev-runtime"], {
     types: "./dist/jsx-dev-runtime.d.ts",
+    module: "./dist/jsx-dev-runtime.js",
+    require: "./dist/jsx-dev-runtime.body.js",
     import: "./dist/jsx-dev-runtime.bundle.js",
   });
   assert.equal(facade.exports["./_internal/docs"], undefined);

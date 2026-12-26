@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { BUNDLED_REMEDY } from "../runtime/bundled-remedy.ts";
 
 // The package location is a fact of the installed files, the same for every app.
 let cachedRoot: string | undefined;
@@ -18,18 +19,23 @@ function isSytuiManifest(path: string): boolean {
 /**
  * The installed `@synthryn/sytui` package root. Modules sit at different depths in tsc output
  * (`dist/host/`) and in the bundle (`dist/`), so the root is found by walking up to the
- * manifest instead of counting `../`.
+ * manifest instead of counting `../`. An application bundled into one directory has it in that
+ * directory's `node_modules` (`writeRuntimeAssets`).
  */
 export function packageRoot(): string {
   if (cachedRoot !== undefined) return cachedRoot;
   let directory = dirname(fileURLToPath(import.meta.url));
   for (;;) {
-    if (isSytuiManifest(join(directory, "package.json"))) {
-      cachedRoot = directory;
-      return directory;
+    for (const root of [directory, join(directory, "node_modules/@synthryn/sytui")]) {
+      if (isSytuiManifest(join(root, "package.json"))) {
+        cachedRoot = root;
+        return root;
+      }
     }
     const parent = dirname(directory);
-    if (parent === directory) throw new Error("the sytui package root cannot be located");
+    if (parent === directory) {
+      throw new Error(`the sytui package root cannot be located: ${BUNDLED_REMEDY}`);
+    }
     directory = parent;
   }
 }
