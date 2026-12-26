@@ -83,7 +83,7 @@ export function useControl(own: ControlSize | undefined): Control {
  * How a field shows its edge, always inside its box, so that a field is painted exactly as tall as a button.
  * With pixels the edge is an inner ring. On cells an outline runs through the middle of the outer cells and
  * would look smaller than a filled button, so there a field is a fill, and only the focused one shows its border.
- * A disabled field drops the fill (a disabled one keeps only an outline): cells ignore a text alpha.
+ * A disabled field there is an outline without a fill: a placeholder is already dim, so dim text alone would not show it.
  */
 export function fieldOutline(
   { drawing, size }: Control,

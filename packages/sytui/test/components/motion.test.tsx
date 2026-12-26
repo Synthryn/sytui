@@ -104,6 +104,7 @@ describe("docs", () => {
   ])("%s matches its module", async (dir, doc) => {
     const file = new URL(`../../../../showcase/src/docs/${dir}/${dir}.doc.tsx`, import.meta.url)
       .pathname;
-    expect((await checkDoc(doc, file)).size).toBeGreaterThan(0);
+    const documented = doc.dataAttributes.map((attribute) => attribute.name);
+    expect([...(await checkDoc(doc, file))]).toEqual(documented);
   });
 });
