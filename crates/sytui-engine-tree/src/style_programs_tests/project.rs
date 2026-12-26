@@ -233,13 +233,10 @@ fn text_shadow_retains_its_first_layer_and_none_clears_it() {
 
 #[test]
 fn values_without_a_retained_field_are_still_reported() {
-    let winners = [
-        declaration("cursor", LoweredValue::Keyword("pointer")),
-        declaration("outline-offset", LoweredValue::Length(Length::Auto)),
-    ];
+    let winners = [declaration("outline-offset", LoweredValue::Length(Length::Auto))];
     let projection = project_winners(winners.iter());
     let keys: Vec<_> = projection.unretained.iter().map(|entry| entry.1).collect();
-    assert_eq!(keys, ["cursor", "outline-offset"]);
+    assert_eq!(keys, ["outline-offset"]);
 }
 
 #[test]
@@ -343,6 +340,15 @@ fn pointer_events_keywords_are_retained_for_hit_testing() {
     let projection = project_winners(winners.iter());
     assert_eq!(text(&projection, "pointer-events").as_deref(), Some("none"));
     assert_eq!(projection.unretained.len(), 0);
+}
+
+#[test]
+fn cursor_keywords_are_retained_for_the_pointer_shape() {
+    let winners = [declaration("cursor", LoweredValue::Keyword("not-allowed"))];
+    let projection = project_winners(winners.iter());
+    assert_eq!(text(&projection, "cursor").as_deref(), Some("not-allowed"));
+    assert_eq!(projection.unretained.len(), 0);
+    assert_eq!(projection.limits.len(), 0);
 }
 
 /// The limitation ids a projection raises for declarations the page lists.
