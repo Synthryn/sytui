@@ -1,5 +1,5 @@
 import type { InputInteractionReceipt } from "./host/index.ts";
-import { shortcutKey } from "./layout-fallback-key.ts";
+import { shortcutKey } from "./runtime/layout-fallback-key.ts";
 import { startEngineTimer, type Timer } from "./runtime/timers.ts";
 
 /** A full repaint sends every image again, so requests closer together than this share one. */

@@ -40,11 +40,12 @@ function lineSettings(pid) {
   );
 }
 
+const MODE_CHANGE = new RegExp(`${String.fromCodePoint(0x1b)}\\[([?<>=]?)([\\d;]*)([hlu])`, "gu");
+
 /** Terminal modes that are on after `output`, plus "cursor-hidden" and "keyboard" when so. */
 function modesLeftOn(output) {
   const on = new Set();
-  // eslint-disable-next-line no-control-regex
-  for (const [, prefix, numbers, final] of output.matchAll(/\u001b\[([?<>=]?)([\d;]*)([hlu])/gu)) {
+  for (const [, prefix, numbers, final] of output.matchAll(MODE_CHANGE)) {
     if (prefix === "?" && final !== "u") {
       for (const mode of numbers.split(";")) {
         if (mode === "25") on[final === "l" ? "add" : "delete"]("cursor-hidden");

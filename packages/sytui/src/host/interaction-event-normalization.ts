@@ -6,7 +6,7 @@ import {
   type KeyStroke,
   type PointerEventMetadata,
 } from "../core/interaction-shared.ts";
-import { layoutFallbackKey } from "../layout-fallback-key.ts";
+import { layoutFallbackKey } from "../runtime/layout-fallback-key.ts";
 import type { InputInteractionArtifactSnapshot } from "./interaction-artifacts.ts";
 import type { InputKeyEvent, InputModifier, InputMouseEvent, InputTextEvent } from "./index.ts";
 

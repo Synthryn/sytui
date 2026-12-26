@@ -51,7 +51,7 @@ import { pressCommandNode } from "./direct-interaction-props.ts";
 import { inputFailure } from "./input-binding-errors.ts";
 import { logEvent } from "./core/logging.ts";
 import { copyKeySequence } from "./input-binding-sequence.ts";
-import { layoutFallbackKey } from "./layout-fallback-key.ts";
+import { layoutFallbackKey } from "./runtime/layout-fallback-key.ts";
 export type {
   SytuiInputClipboard,
   SytuiInputClipboardCapability,

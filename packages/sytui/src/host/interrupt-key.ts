@@ -1,4 +1,4 @@
-import { layoutFallbackKey } from "../layout-fallback-key.ts";
+import { layoutFallbackKey } from "../runtime/layout-fallback-key.ts";
 
 interface InterruptKeyEvent {
   readonly key: string;

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { isCtrlCInterruptKey } from "../src/host/interrupt-key.ts";
 import { keyboardControllerInput } from "../src/input-binding.ts";
-import { layoutFallbackKey, shortcutKey } from "../src/layout-fallback-key.ts";
+import { layoutFallbackKey, shortcutKey } from "../src/runtime/layout-fallback-key.ts";
 
 const press = (key: string, baseLayoutKey: string) =>
   keyboardControllerInput(

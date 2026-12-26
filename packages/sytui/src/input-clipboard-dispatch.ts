@@ -17,7 +17,7 @@ import {
 } from "./input-clipboard-boundary.ts";
 import { clipboardOperationOptions } from "./input-clipboard-lifecycle.ts";
 import type { ClipboardBindingLifecycle } from "./input-clipboard.ts";
-import { layoutFallbackKey } from "./layout-fallback-key.ts";
+import { layoutFallbackKey } from "./runtime/layout-fallback-key.ts";
 
 interface SytuiControllerDispatchResult {
   readonly ok: boolean;
