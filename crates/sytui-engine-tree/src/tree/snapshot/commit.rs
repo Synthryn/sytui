@@ -6,6 +6,8 @@ use super::{
     reserve_paint_cache, retained_paint_bytes,
 };
 
+use crate::{ROOT_THEME_SCOPE, SelectionColors, ansi_text_color};
+
 /// Rasterized surfaces (`None` for a cell fallback) with the plan that places them.
 type PlannedFrame = (
     (GraphicsFramePlan, Option<crate::retained_render::PlannedRasters>),
@@ -27,15 +29,26 @@ impl Engine {
     /// # Errors
     ///
     /// Returns an error when layout, diff, or ANSI output cannot be built.
-    #[expect(
-        clippy::needless_pass_by_value,
-        reason = "A frame build consumes one immutable option snapshot at its boundary."
-    )]
     pub fn commit_frame_with_options(
         &mut self,
-        options: FramePipelineOptions,
+        mut options: FramePipelineOptions,
     ) -> Result<CommittedFrame, FramePipelineError> {
+        self.theme_selection(&mut options);
         self.commit_cells_with_rich_budget(&options, None)
+    }
+
+    /// Selected cells take the root theme's selection pair where it declares one.
+    fn theme_selection(&self, options: &mut FramePipelineOptions) {
+        let color = |name: &str, fallback| {
+            let scopes = self.state.programs.scopes();
+            let value = scopes.resolve_variable(ROOT_THEME_SCOPE, name).ok().and_then(|r| r.value);
+            value.as_deref().and_then(ansi_text_color).unwrap_or(fallback)
+        };
+        let fallback = SelectionColors::default();
+        options.ansi.selection_colors = SelectionColors {
+            background: color("--color-selection", fallback.background),
+            foreground: color("--color-selection-foreground", fallback.foreground),
+        };
     }
 
     fn commit_cells_with_rich_budget(
@@ -158,11 +171,12 @@ impl Engine {
     )]
     pub fn commit_frame_with_pixel_geometry_profile_and_budget(
         &mut self,
-        options: FramePipelineOptions,
+        mut options: FramePipelineOptions,
         geometry: PixelGeometry,
         profile: RasterPromotionProfile,
         budget: GraphicsBudget,
     ) -> Result<CommittedFrame, FramePipelineError> {
+        self.theme_selection(&mut options);
         self.commit_graphics_with_rich_budget(
             &options,
             &geometry,
@@ -176,17 +190,14 @@ impl Engine {
     ///
     /// # Errors
     /// Refuses quota exhaustion as an execution error, never a cell-fallback diagnostic.
-    #[expect(
-        clippy::needless_pass_by_value,
-        reason = "public entry point; native-session callers hand over their per-frame options"
-    )]
     pub fn commit_frame_with_rich_budget(
         &mut self,
-        options: FramePipelineOptions,
+        mut options: FramePipelineOptions,
         geometry: Option<&PixelGeometry>,
         budget: &mut dyn crate::RichStyleBudget,
         deferral: &dyn crate::GraphicsDeferral,
     ) -> Result<CommittedFrame, FramePipelineError> {
+        self.theme_selection(&mut options);
         if let Some(geometry) = geometry {
             return self.commit_graphics_with_rich_budget(
                 &options,

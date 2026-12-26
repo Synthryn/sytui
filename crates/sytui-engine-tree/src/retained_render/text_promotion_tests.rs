@@ -7,7 +7,7 @@ use super::planning::align_to_cells;
 use crate::{
     CommittedFrame, Engine, FramePipelineOptions, LayoutViewport, PaintNode, PaintRect,
     PixelDimensions, PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration,
-    PixelGeometryWitness,
+    PixelGeometryWitness, ScreenPoint, ScreenSelection,
 };
 
 const COLUMNS: u16 = 20;
@@ -86,6 +86,10 @@ fn card_under(
 
 /// Applies the mutations to a new engine and commits a frame for a terminal with pixel graphics.
 fn frame_of(mutations: Vec<Mutation>) -> CommittedFrame {
+    frame_under(FramePipelineOptions::new(COLUMNS), mutations)
+}
+
+fn frame_under(options: FramePipelineOptions, mutations: Vec<Mutation>) -> CommittedFrame {
     let mut engine = Engine::new();
     engine
         .apply_batch(&MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations).expect("batch"))
@@ -110,9 +114,7 @@ fn frame_of(mutations: Vec<Mutation>) -> CommittedFrame {
     let geometry = PixelGeometry::from_observed(&layout, Some(&witness), &generation)
         .expect("geometry")
         .expect("observed geometry");
-    engine
-        .commit_frame_with_pixel_geometry(FramePipelineOptions::new(COLUMNS), geometry)
-        .expect("graphics frame")
+    engine.commit_frame_with_pixel_geometry(options, geometry).expect("graphics frame")
 }
 
 /// Bounds and placement order of every text anchor, in source order.
@@ -307,4 +309,39 @@ fn the_same_words_aligned_two_ways_are_two_surfaces() {
     let widths = ink_widths(&frame_of(mutations));
     let [start, end] = widths[..] else { panic!("two surfaces: {widths:?}") };
     assert!(start < end, "the start line ends at {start} px, the end line at {end} px");
+}
+
+#[test]
+fn selected_words_are_drawn_in_the_selection_pair() {
+    let mut mutations = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        style(1, "width", PropertyValue::Integer(i64::from(COLUMNS))),
+        style(1, "height", PropertyValue::Integer(i64::from(ROWS))),
+        word(1, "flex-direction", "column"),
+    ];
+    mutations.extend(line(2, 1, "Settings"));
+    mutations.push(Mutation::SetProperty {
+        handle: handle(2),
+        name: text("selectable"),
+        value: PropertyValue::Bool(true),
+    });
+    mutations.push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
+    let mut options = FramePipelineOptions::new(COLUMNS);
+    options.selection = Some(ScreenSelection::new(ScreenPoint::new(0, 0), ScreenPoint::new(0, 3)));
+
+    let frame = frame_under(options, mutations);
+    let surface = &frame.graphics().resources()[0];
+    let row = usize::try_from(surface.width()).expect("width") * 4;
+    let first_line: Vec<(usize, [u8; 4])> = surface
+        .rgba()
+        .chunks_exact(row)
+        .take(CELL.1 as usize)
+        .flat_map(|pixels| pixels.as_chunks::<4>().0.iter().copied().enumerate())
+        .collect();
+    let selected = (CELL.0 * 4) as usize;
+    assert!(first_line.iter().any(|(x, pixel)| *x < selected && *pixel == [59, 79, 156, 255]));
+    assert!(first_line.iter().any(|(x, pixel)| *x < selected && *pixel == [255, 255, 255, 255]));
+    // Past the selection the words keep their own color and nothing is filled.
+    assert!(first_line.iter().all(|(x, pixel)| *x < selected || *pixel != [59, 79, 156, 255]));
+    assert!(first_line.iter().any(|(x, pixel)| *x >= selected && pixel[3] > 0));
 }

@@ -20,16 +20,18 @@ use sytui_engine_core::{
     reserve_rich_vector, vector_bytes,
 };
 use sytui_engine_css::style_css;
+#[cfg(test)]
+use sytui_engine_frame::ScreenPoint;
 use sytui_engine_frame::{
     AnsiColor, AnsiColorDepth, AnsiStyle, AnsiStyleTable, COMPACT_STYLE_MARKER, CommittedFrame,
     CompactColor, CompositeClip, CompositeFrame, DefaultColors, Fade, FrameDiagnostics,
     FramePaintSnapshot, FramePhase, FramePhaseTrace, FramePipelineError, FramePipelineOptions,
     FrameProducerInspection, FrameWarning, HitRegion, HitTestIndex, HitTestResult,
     MAX_SCREEN_MEMORY_BYTES, PaintSurface, RasterCanvas, RasterClipShape, RenderCache,
-    RenderCacheKey, RenderCacheStats, Veil, VisualLayer, clip_mask, compact_color,
-    compact_palette_style, compact_reverse_style, compact_rgb_style, compact_style_from_parts,
-    compose, finish_frame, property_text, shadow_effect_bounds, truecolor_rgba, with_text_scale2,
-    without_text_scale,
+    RenderCacheKey, RenderCacheStats, ScreenSelection, SelectionColors, Veil, VisualLayer,
+    ansi_rgb, ansi_text_color, clip_mask, compact_color, compact_palette_style,
+    compact_reverse_style, compact_rgb_style, compact_style_from_parts, compose, finish_frame,
+    property_text, shadow_effect_bounds, truecolor_rgba, with_text_scale2, without_text_scale,
 };
 #[cfg(test)]
 use sytui_engine_graphics::*;
@@ -105,9 +107,9 @@ use sytui_engine_style_runtime::{
 use sytui_engine_text::{
     CellGrid, CellSpan, CursorShape, DecodedImage, FontFamily, FontRequest, FontSystem, GlyphAtlas,
     ImageDecodeError, ImageDecodeLimits, MAX_LINE_COLUMNS, MAX_TEXT_CELLS, MAX_TEXT_ROWS,
-    MAX_UNICODE_INPUT_BYTES, ShapeError, ShapedText, SourceMapRange, TextAlign, TextCell,
-    TextCursor, TextFrame, TextLayoutOptions, TextRun, TextRunBuffer, TextRunError, TextSelection,
-    TextStyle, UnicodeClusterKind, UnicodeProfile, bundled_covers, decode_image,
+    MAX_UNICODE_INPUT_BYTES, RasterText, ShapeError, ShapedText, SourceMapRange, TextAlign,
+    TextCell, TextCursor, TextFrame, TextLayoutOptions, TextRun, TextRunBuffer, TextRunError,
+    TextSelection, TextStyle, UnicodeClusterKind, UnicodeProfile, bundled_covers, decode_image,
     default_unicode_profile, rasterize, segment_utf8, try_segment_utf8, validate_unicode_profile,
 };
 

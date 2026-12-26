@@ -54,6 +54,8 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Changed
 
+- Selected text takes the theme's `--color-selection` and `--color-selection-foreground` colors,
+  on cells and on pixels, and keeps bold and italic. Inverse video is used only without colors.
 - `THIRD-PARTY-NOTICES` carries the licence texts of the syntax grammars built into the native
   module, and the CJK font licence opens with its copyright line.
 - One name per key: Shift+Tab is `Tab` with `shift` (no `Previous`), and keypad keys carry their
@@ -90,6 +92,7 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Fixed
 
+- A drag that starts on a button or other pressable element no longer selects text.
 - Streamed `Markdown` draws exactly what the finished text draws: a table or a list no longer
   shows as raw text partway through, and a link whose definition arrives later resolves at once.
   Streamed code is highlighted from its last line instead of from the top.

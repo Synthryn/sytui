@@ -281,7 +281,7 @@ fn encode_replacement(
             close_link(context.output.output, &mut carry.link);
         }
         write_cursor(context.output.output, cursor, row, column);
-        let style = ansi_patch_style(options.styles.get(patch.style), patch.selected);
+        let style = ansi_patch_style(options.styles.get(patch.style), patch.selected, options);
         write_style(context.output.output, &mut carry.pen, style, depth);
         write_link(context.output.output, &mut carry.link, patch_link(options, patch, style));
         let byte_start = context.output.output.len();
@@ -403,7 +403,8 @@ fn encode_non_positioned_replacement(
     }
     plain_position(context.output, context.plain_cursor, row, column);
     if let Some(patch) = new {
-        let patch_style = ansi_patch_style(options.styles.get(patch.style), patch.selected);
+        let patch_style =
+            ansi_patch_style(options.styles.get(patch.style), patch.selected, options);
         let style = style_sequence(patch_style, options.capabilities.color_depth);
         if active.as_deref() != Some(style.as_str()) {
             context.output.push_str(&style);
