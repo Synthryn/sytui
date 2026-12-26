@@ -8,7 +8,7 @@ use super::*;
 pub(super) fn late_cursor_reply_admits_the_first_commit_and_silence_falls_back_to_plain()
 -> Result<(), Box<dyn std::error::Error>> {
     for late in [true, false] {
-        let output = run_cursor_challenge_child(late)?;
+        let output = run_cursor_challenge_child(late, false)?;
         let challenge = find_bytes(&output.master, b"\x1b[6n").ok_or_else(|| {
             format!(
                 "no challenge: {:?} / {}",
@@ -28,7 +28,28 @@ pub(super) fn late_cursor_reply_admits_the_first_commit_and_silence_falls_back_t
             sequence.trim_start_matches(|c: char| c.is_ascii_digit() || c == ';').starts_with('H')
         });
         assert_eq!(addressed, late, "late={late}: {text:?}");
+        // The first positioned frame draws the whole screen, so the second commit adds no clear.
+        assert_eq!(text.matches("\x1b[2J").count(), usize::from(late), "late={late}: {text:?}");
     }
+    Ok(())
+}
+
+/// A host that vouches for its route draws the first frame before the terminal answers. That
+/// frame is already complete, so the answer must not clear the screen again.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+pub(super) fn cursor_reply_after_a_host_admitted_frame_adds_no_second_clear()
+-> Result<(), Box<dyn std::error::Error>> {
+    let output = run_cursor_challenge_child(true, true)?;
+    let text = String::from_utf8_lossy(&output.master);
+    assert!(output.stderr.contains("CURSOR_COMMIT:ok"), "{}", output.stderr);
+    let clears: Vec<_> = text.match_indices("\x1b[2J").map(|(at, _)| at).collect();
+    let [clear] = clears[..] else {
+        return Err(format!("{} clears: {text:?}", clears.len()).into());
+    };
+    // Graphics probing starts once the challenge is answered.
+    let answered = text.find("\x1b[14t").ok_or("the challenge never settled")?;
+    assert!(clear < answered, "the frame waited for the answer: {text:?}");
     Ok(())
 }
 
@@ -73,6 +94,7 @@ pub(super) fn last_cup_before(bytes: &[u8], end: usize) -> (u32, u32) {
 )]
 pub(super) fn run_cursor_challenge_child(
     late: bool,
+    host_route: bool,
 ) -> Result<CursorChallengeRun, Box<dyn std::error::Error>> {
     use super::mouse_mode::open_pty;
     use std::io::{Read, Write};
@@ -89,6 +111,7 @@ pub(super) fn run_cursor_challenge_child(
         .args(["--exact", CHILD_TEST, "--quiet"])
         .env("SYTUI_TEST_CURSOR_CHILD", "1")
         .env("SYTUI_TEST_REAL_CLOCK", "1")
+        .envs(host_route.then_some(("SYTUI_TEST_CURSOR_HOST", "1")))
         .env("TERM", "xterm-256color")
         .env_remove("TMUX")
         .env_remove("ZELLIJ")
@@ -120,27 +143,31 @@ pub(super) fn run_cursor_challenge_child(
     // tracked, after a delay, or never.
     let responder = std::thread::spawn(move || {
         let mut seen = Vec::new();
-        let mut answered = false;
+        let mut answered = 0;
         let mut chunk = [0_u8; 4096];
         loop {
             match master_file.read(&mut chunk) {
                 Ok(0) | Err(_) => break,
                 Ok(count) => seen.extend_from_slice(&chunk[..count]),
             }
-            let query = if answered { None } else { find_bytes(&seen, b"\x1b[6n") };
-            if let Some(query) = query {
-                answered = true;
-                if late {
-                    let (row, column) = last_cup_before(&seen, query);
+            while let Some(offset) = find_bytes(&seen[answered..], b"\x1b[6n") {
+                let query = answered + offset;
+                let first = answered == 0;
+                answered = query + b"\x1b[6n".len();
+                if !late {
+                    continue;
+                }
+                let (row, column) = last_cup_before(&seen, query);
+                if first {
                     // Kept as a sleep: the delay is the behavior under test, a terminal that
                     // answers after the challenge window.
                     std::thread::sleep(std::time::Duration::from_millis(400));
-                    #[expect(
-                        clippy::let_underscore_must_use,
-                        reason = "the outcome is asserted separately; this only drains pending state"
-                    )]
-                    let _ = reply_master.write_all(format!("\x1b[{row};{column}R").as_bytes());
                 }
+                #[expect(
+                    clippy::let_underscore_must_use,
+                    reason = "the outcome is asserted separately; this only drains pending state"
+                )]
+                let _ = reply_master.write_all(format!("\x1b[{row};{column}R").as_bytes());
             }
         }
         seen
@@ -220,9 +247,35 @@ pub(super) fn run_cursor_challenge_child_body() -> Result<(), String> {
             }
         }
     });
-    // No cursor authority: only the challenge can admit positioned output.
+    // Without a host route only the challenge can admit positioned output.
+    let host_route = crate::config::test_variable("SYTUI_TEST_CURSOR_HOST").is_some();
+    if host_route {
+        session
+            .bind_host_route_witness_handle(Some(NativeHostRouteWitness {
+                route: String::from("direct"),
+                route_generation: String::from("1"),
+                epoch: String::from("0"),
+            }))
+            .map_err(|error| error.message().to_owned())?;
+    }
+    let commit_context = |transaction| {
+        let mut commit = context(transaction);
+        commit.capability_snapshot = host_route.then(|| NativeCapabilitySnapshot {
+            route: Some(String::from("direct")),
+            route_generation: String::from("1"),
+            evidence: vec![NativeCapabilityEvidence {
+                feature: String::from("cursor"),
+                state: String::from("observed"),
+                source: String::from("probe"),
+                route_generation: String::from("1"),
+                recognition: String::from("confirmed"),
+                conflict: false,
+            }],
+        });
+        commit
+    };
     session
-        .commit_with_context_handle(&root_batch(1), context(1))
+        .commit_with_context_handle(&root_batch(1), commit_context(1))
         .map_err(|error| error.message().to_owned())?;
     if !crate::test_wait::wait_until(|| {
         session.pending_ready_events_handle().is_ok_and(|pending| pending > 0)
@@ -231,8 +284,25 @@ pub(super) fn run_cursor_challenge_child_body() -> Result<(), String> {
     }
     // Let the probe chain that follows the settled challenge reach the terminal. Kept as a sleep:
     // the chain writes to the PTY and raises no event this child can wait on.
-    std::thread::sleep(std::time::Duration::from_millis(500));
-    let outcome = match session.drain_events_handle(1) {
+    std::thread::sleep(std::time::Duration::from_millis(if host_route { 1_000 } else { 500 }));
+    let first = session.drain_events_handle(1);
+    let unchanged = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![Mutation::Commit {
+            transaction: TransactionId::new(2).map_err(|error| error.to_string())?,
+        }],
+    )
+    .and_then(|batch| batch.encode())
+    .map_err(|error| error.to_string())?;
+    session
+        .commit_with_context_handle(&unchanged, commit_context(2))
+        .map_err(|error| error.message().to_owned())?;
+    if !crate::test_wait::wait_until(|| {
+        session.pending_ready_events_handle().is_ok_and(|pending| pending > 0)
+    }) {
+        return Err(String::from("the second commit never settled"));
+    }
+    let outcome = match first.and_then(|_| session.drain_events_handle(1)) {
         Ok(_) => String::from("ok"),
         Err(error) => format!("err {}", error.message()),
     };

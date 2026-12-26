@@ -60,10 +60,7 @@ impl NativeTerminal {
     }
 
     pub(crate) fn mark_positioned_output_committed(&mut self) {
-        if self.has_current_physical_cursor_proof() {
-            self.positioned_output_committed =
-                Some((self.probe_generation(), self.resize_generation));
-        }
+        self.positioned_output_committed = Some((self.probe_generation(), self.resize_generation));
     }
 
     /// Return graphics evidence captured by the native terminal probe path.

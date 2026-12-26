@@ -479,16 +479,16 @@ fn changed_fill_style(
     let CellRole::Continuation { head_column } = cell.role() else {
         return changed_empty_style(previous, next, row, column);
     };
-    if next.cell(row, head_column)?.style() == cell.style() {
-        return None;
-    }
-    let unchanged = previous.is_some_and(|previous| {
-        previous
-            .cell(row, column)
-            .is_some_and(|old| old.role() == cell.role() && old.style() == cell.style())
-            && span_patch(previous, row, head_column) == span_patch(next, row, head_column)
+    let head = next.cell(row, head_column)?;
+    let kept = previous.filter(|previous| {
+        span_patch(previous, row, head_column) == span_patch(next, row, head_column)
     });
-    (!unchanged).then_some(cell.style())
+    // An unchanged span is not written again, so only this cell's own change repaints it.
+    let shown = match kept {
+        Some(previous) => previous.cell(row, column)?.style(),
+        None => head.style(),
+    };
+    (shown != cell.style()).then_some(cell.style())
 }
 
 fn changed_empty_style(

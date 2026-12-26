@@ -8,13 +8,13 @@ const KEPT: &[u8] = b"\x1bP1$r0;38:2:1:2:3m\x1b\\";
 const ROUNDED: &[u8] = b"\x1bP1$r0;38:5:16m\x1b\\";
 
 #[test]
-fn a_kept_24_bit_colour_raises_the_depth_unless_the_environment_forbids_it()
+fn a_kept_24_bit_colour_raises_the_depth_unless_the_terminal_misreads_the_question()
 -> Result<(), Box<dyn std::error::Error>> {
     for (answer, variable, asked, depth) in [
         (KEPT, None, true, "truecolor"),
         (ROUNDED, None, true, "ansi256"),
         (&b""[..], None, true, "ansi256"),
-        (KEPT, Some(("NO_COLOR", "1")), false, "monochrome"),
+        (KEPT, Some(("NO_COLOR", "1")), true, "truecolor"),
         (KEPT, Some(("STY", "1.pts-0.host")), false, "ansi256"),
         (KEPT, Some(("TERM_PROGRAM", "Apple_Terminal")), false, "ansi256"),
     ] {

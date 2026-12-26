@@ -471,8 +471,9 @@ The component tokens are shadcn/ui's: `background`, `foreground`, `card`,
 `destructive`, `destructive-foreground`, `chart-1` to `chart-5` and the
 `sidebar` family (`sidebar`, `sidebar-foreground`, `sidebar-primary`,
 `sidebar-primary-foreground`, `sidebar-accent`, `sidebar-accent-foreground`,
-`sidebar-border`, `sidebar-ring`). SyTUI adds `success` (added lines, positive
-marks) and `scrim` (the layer dimming the page behind a modal; its alpha is the
+`sidebar-border`, `sidebar-ring`). SyTUI adds `hover` (the row under the
+pointer), `ring-foreground` (text on a focused row), `success` (added lines,
+positive marks) and `scrim` (the layer dimming the page behind a modal; its alpha is the
 dimming, default `#000000cc`). `--radius` and one set of motion defaults
 (`--default-transition-duration`, `--ease-enter`, `--ease-exit`, `--ease-move`
 and the `--motion-*` durations) come with them.
@@ -495,7 +496,11 @@ await run(<span className="text-success">ready</span>, { tailwind: { theme } }).
 
 The app-wide `theme` option of `run` sets the matching component tokens at the
 root (`canvas` is `background`, `text` is `foreground`, and so on), and wins
-over the built-in values on light and dark terminals alike.
+over the built-in values on light and dark terminals alike. `hover` is mixed from
+the theme's `text` and `surface` unless the theme names it.
+
+A `ring` color set anywhere without `ring-foreground` gets black or white text,
+whichever reads better on it.
 
 ### A web stylesheet
 

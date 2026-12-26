@@ -15,7 +15,7 @@ import {
   skip,
 } from "./pty-app.mjs";
 
-const { COMPONENT_DOCS, THEMES } = await import("sytui-showcase");
+const { COMPONENT_DOCS, completeTheme, THEMES } = await import("sytui-showcase");
 const { componentThemeCss } = await import("@synthryn/sytui");
 
 const count = (text, part) => text.split(part).length - 1;
@@ -217,7 +217,7 @@ void describe("showcase terminal smoke", { concurrency: 3 }, () => {
     await app.scrollAndClick("Copy @theme");
     await app.until("Copied the @theme block");
     assert.ok(
-      app.output.includes(osc52(componentThemeCss(THEMES.dark))),
+      app.output.includes(osc52(componentThemeCss(completeTheme(THEMES.dark)))),
       "Copy @theme emits the dark theme block",
     );
     assert.equal((await app.quit()).exitCode, 0);
@@ -233,7 +233,8 @@ void describe("showcase terminal smoke", { concurrency: 3 }, () => {
       const rows = plain.screen().split("\n");
       const header = rows.findIndex((line) => line.includes("kitty"));
       assert.ok(header >= 0, "the header shows the renderer switch");
-      const column = rows[header].indexOf("cell") + 2;
+      // The last letter: the button starts a little further right when it is drawn in pixels.
+      const column = rows[header].indexOf("cell") + "cell".length;
       assert.equal((await plain.quit()).exitCode, 0);
 
       // The switch shows the route drawn: only a terminal that draws pixels can leave them.

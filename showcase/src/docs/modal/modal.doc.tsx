@@ -32,7 +32,7 @@ const doc: ComponentDoc = {
     {
       name: "className",
       type: "string | function",
-      description: "Classes of the surface; a string replaces the defaults.",
+      description: "Classes added to the surface's defaults; a function replaces them.",
     },
     {
       name: "style",

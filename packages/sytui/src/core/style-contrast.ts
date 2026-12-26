@@ -46,6 +46,25 @@ export function styleContrastRatio(foreground: string, background: string): numb
   return assessStyleContrast(foreground, background).ratio;
 }
 
+/** Black or white, whichever reads better on `background`; `null` when its color is not known. */
+export function readableTextOn(background: string): "#000000" | "#ffffff" | null {
+  const black = styleContrastRatio("#000000", background);
+  const white = styleContrastRatio("#ffffff", background);
+  if (black === null || white === null) return null;
+  return black > white ? "#000000" : "#ffffff";
+}
+
+/** `share` of `above` over `under`, as `#rrggbb`; `null` when either color is not known. */
+export function mixStyleColors(above: string, under: string, share: number): string | null {
+  const top = colorForContrast(above);
+  const base = colorForContrast(under);
+  if (top === null || base === null) return null;
+  const { red, green, blue } = mix({ ...top, alpha: top.alpha * share }, base);
+  return `#${[red, green, blue]
+    .map((channel) => Math.round(channel).toString(16).padStart(2, "0"))
+    .join("")}`;
+}
+
 export interface ThemeContrastResult extends StyleContrastResult {
   /** Token names without `--color-`; `foreground` and `background` hold their values. */
   readonly foregroundToken: string;
@@ -66,6 +85,8 @@ const TEXT_PAIRS = [
   ["muted-foreground", "background"],
   ["muted-foreground", "card"],
   ["muted-foreground", "muted"],
+  ["ring-foreground", "ring"],
+  ["foreground", "hover"],
   ["sidebar-foreground", "sidebar"],
   ["sidebar-primary-foreground", "sidebar-primary"],
   ["sidebar-accent-foreground", "sidebar-accent"],

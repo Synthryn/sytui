@@ -2,6 +2,7 @@
 
 use std::sync::atomic::AtomicBool;
 
+use super::ahead::AskedAhead;
 use super::{
     Arc, BindingError, BindingResult, CapabilityEvidence, DEVICE_ATTRIBUTES_QUERY, GeometryProbe,
     GeometryProbeKind, GraphicsEncoding, KittyFrameEnvelope, KittyGraphicsProbe,
@@ -71,6 +72,7 @@ impl NativeTerminal {
             return Ok(());
         }
         self.host_route_witness = witness;
+        self.asked_ahead = AskedAhead::default();
         self.trusted_graphics = None;
         self.positioned_output_committed = None;
         self.geometry_probe = None;
@@ -184,6 +186,7 @@ impl NativeTerminal {
         if self.start_cursor_probe(at_ms)? {
             return Ok(());
         }
+        self.ask_ahead()?;
         if self.start_sync_probe(at_ms)? {
             return Ok(());
         }
@@ -244,9 +247,12 @@ impl NativeTerminal {
         if !matches!(probe.status(), sytui_terminal::KittyProbeStatus::Pending) {
             return self.start_next_static_probe(generation, at_ms);
         }
-        let request = probe.start(generation).map_err(|error| {
-            BindingError::invalid_state(format!("native Kitty probe setup failed: {error}"))
-        })?;
+        let request = match self.asked_ahead.take_kitty_request() {
+            Some(request) => request,
+            None => probe.start(generation).map_err(|error| {
+                BindingError::invalid_state(format!("native Kitty probe setup failed: {error}"))
+            })?,
+        };
         let start =
             self.start_probe_submission(ProbeSubmission::new(request.spec, request.query), at_ms)?;
         if let Some(probe) = self.kitty_probe.as_mut() {
@@ -288,18 +294,7 @@ impl NativeTerminal {
             self.release_static_probe();
         }
         if self.kitty_static_probe.is_none() {
-            let mut probe = sytui_terminal::KittyStaticProbe::new(generation).map_err(|error| {
-                BindingError::invalid_state(format!(
-                    "native Kitty static probe setup failed: {error}"
-                ))
-            })?;
-            probe = probe.with_feature_answer(self.identity.kitty_features());
-            probe = probe.with_cursor_proof(self.identity.version(), self.session_size());
-            // A temporary file only works when the terminal shares this host's filesystem.
-            if self.graphics_route.transfer_route() == sytui_terminal::TransferRoute::Local {
-                probe = probe.with_temp_file();
-            }
-            self.kitty_static_probe = Some(probe);
+            self.kitty_static_probe = Some(self.new_static_probe(generation)?);
         }
         let Some(probe) = self.kitty_static_probe.as_mut() else { return Ok(()) };
         if probe.is_finished() {
@@ -335,6 +330,23 @@ impl NativeTerminal {
             })?;
         }
         self.write_probe_query(&start, true)
+    }
+
+    pub(super) fn new_static_probe(
+        &self,
+        generation: ProbeGeneration,
+    ) -> BindingResult<sytui_terminal::KittyStaticProbe> {
+        let probe = sytui_terminal::KittyStaticProbe::new(generation)
+            .map_err(|error| {
+                BindingError::invalid_state(format!(
+                    "native Kitty static probe setup failed: {error}"
+                ))
+            })?
+            .with_feature_answer(self.identity.kitty_features())
+            .with_cursor_proof(self.identity.version(), self.session_size());
+        // A temporary file only works when the terminal shares this host's filesystem.
+        let local = self.graphics_route.transfer_route() == sytui_terminal::TransferRoute::Local;
+        Ok(if local { probe.with_temp_file() } else { probe })
     }
 
     /// Stop the static proof early, deleting its image first when one may remain.
@@ -423,6 +435,9 @@ impl NativeTerminal {
     /// and the startup chain can move on without waiting out its deadline. A terminal known to
     /// answer every question gets the query alone.
     pub(crate) fn write_probe_query_with_da1(&mut self, start: &ProbeStart) -> BindingResult<()> {
+        if self.asked_ahead.holds(&start.query) {
+            return Ok(());
+        }
         let mut query = start.query.clone();
         let fenced = !self.answers_every_question();
         if fenced {
@@ -493,6 +508,9 @@ impl NativeTerminal {
         start: &ProbeStart,
         da1_ends_it: bool,
     ) -> BindingResult<()> {
+        if self.asked_ahead.holds(&start.query) {
+            return Ok(());
+        }
         let mut query = start.query.clone();
         let mut fenced = query.ends_with(DEVICE_ATTRIBUTES_QUERY);
         if fenced && self.answers_every_question() {
@@ -621,6 +639,9 @@ impl NativeTerminal {
                 | sytui_terminal::ProbeEvent::Closed { .. }
         ) {
             self.probe_due_ms = None;
+            if !matches!(event, sytui_terminal::ProbeEvent::Completed { .. }) {
+                self.asked_ahead.ask_again();
+            }
         }
         if matches!(event, sytui_terminal::ProbeEvent::Completed { .. })
             && let Some(started) = self.probe_started_ms.take()
@@ -654,6 +675,7 @@ impl NativeTerminal {
     }
 
     pub(crate) fn disable_graphics_probes(&mut self) {
+        self.asked_ahead = AskedAhead::default();
         self.geometry_probe = None;
         self.kitty_probe = None;
         self.clear_cursor_probe();
@@ -665,6 +687,7 @@ impl NativeTerminal {
     pub(crate) fn restart_graphics_probes(&mut self) -> BindingResult<()> {
         self.cancel_graphics_retry();
         self.fence_open_size_queries()?;
+        self.asked_ahead = AskedAhead::default();
         self.da1_requests_before_resize = self.unanswered_da1_probes.len();
         self.trusted_graphics = None;
         self.positioned_output_committed = None;

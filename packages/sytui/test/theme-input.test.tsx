@@ -3,6 +3,7 @@ import { createElement, type ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 
 import { defineTheme, type SytuiTheme } from "../src/index.ts";
+import { styleContrastRatio } from "../src/core/style-contrast.ts";
 import { createHostedApp } from "../src/react-app.ts";
 import { at } from "../src/runtime/indexed.ts";
 import { ThemeProvider } from "../src/theme-provider/index.ts";
@@ -42,6 +43,19 @@ const SWATCHES = createElement(
   createElement("div", { className: "bg-primary text-card-foreground" }, "c"),
   createElement("div", { className: "bg-background text-muted-foreground" }, "d"),
 );
+
+const ROWS = createElement(
+  "div",
+  { className: "flex flex-col w-4" },
+  createElement("div", { className: "bg-ring text-ring-foreground" }, "a"),
+  createElement("div", { className: "bg-hover text-foreground" }, "b"),
+);
+
+/** The contrast of a painted cell, whose colours read `rgb(r,g,b)`. */
+const contrastOf = (cell: Awaited<ReturnType<typeof cells>>[number] | undefined): number =>
+  typeof cell?.fg === "string" && typeof cell.bg === "string"
+    ? (styleContrastRatio(cell.fg, cell.bg) ?? 0)
+    : 0;
 
 async function cells(element: ReactNode, options: { theme?: SytuiTheme; css?: string } = {}) {
   const output = new TestOutput();
@@ -106,6 +120,29 @@ describe("theme input", () => {
     expect(input?.bg).toBe("rgb(255,0,0)");
     expect(primary).toMatchObject({ bg: "rgb(255,0,0)", fg: "rgb(255,0,0)" });
     expect(background).toMatchObject({ bg: "rgb(32,0,0)", fg: "rgb(255,0,0)" });
+  });
+
+  it("keeps focused and hovered rows readable under the stock shadcn stylesheet", async () => {
+    const element = createElement(
+      ThemeProvider,
+      { mode: "light" },
+      createElement(ThemeProvider, { theme: SHADCN_CSS }, ROWS),
+    );
+    for (const painted of [await cells(ROWS, { css: SHADCN_CSS }), await cells(element)]) {
+      expect(contrastOf(painted[0])).toBeGreaterThanOrEqual(4.5);
+      expect(contrastOf(painted[1])).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("keeps focused and hovered rows readable under a theme of the other lightness", async () => {
+    const paper = defineTheme({
+      ...RED,
+      id: "paper",
+      tokens: { ...RED.tokens, surface: "#ffffff", text: "#000000", focus: "#ffee88" },
+    } satisfies SytuiTheme);
+    const [focused, hovered] = await cells(ROWS, { theme: paper });
+    expect(focused).toMatchObject({ bg: "rgb(255,238,136)", fg: "rgb(0,0,0)" });
+    expect(hovered).toMatchObject({ bg: "rgb(204,204,204)", fg: "rgb(0,0,0)" });
   });
 
   it("renders a provider that only sets a mode", async () => {

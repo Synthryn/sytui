@@ -53,7 +53,7 @@ const doc: ComponentDoc = {
     {
       name: "className",
       type: "string | function",
-      description: "Classes; a string replaces the defaults.",
+      description: "Classes added to the defaults; a function replaces them.",
     },
     { name: "style", type: "CSSProperties | function", description: "Inline style." },
     { name: "children", type: "ReactNode | function", description: "The text." },

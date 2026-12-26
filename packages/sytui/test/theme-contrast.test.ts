@@ -27,6 +27,17 @@ const NO_TEXT: ReadonlySet<string> = new Set([
   "slider/slider.ts",
 ]);
 
+/** Themes whose two tokens are less than `minimum` to 1 apart, or that leave one out. */
+function themesBelow(first: string, second: string, minimum: number): readonly string[] {
+  return Object.entries(themes)
+    .filter(([, theme]) => {
+      const [one, other] = [theme[first], theme[second]];
+      if (one === undefined || other === undefined) return true;
+      return assessStyleContrast(one, other, minimum).readable !== true;
+    })
+    .map(([name]) => name);
+}
+
 type Utility = Readonly<{ token: string; alpha: number }>;
 type State = Partial<Record<"bg" | "text", Utility>>;
 
@@ -135,6 +146,14 @@ describe("built-in theme contrast", () => {
         .filter(({ id }) => ALLOWED[id] === undefined),
     );
     expect(failing).toEqual([]);
+  });
+
+  it("tells a focused primary control from an unfocused one", () => {
+    expect(themesBelow("--color-ring", "--color-primary", 1.4)).toEqual([]);
+  });
+
+  it("keeps plain text readable on a secondary surface", () => {
+    expect(themesBelow("--color-foreground", "--color-secondary", 4.5)).toEqual([]);
   });
 
   it("holds for every state of the component default classes", () => {

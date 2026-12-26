@@ -145,13 +145,17 @@ pub(crate) fn write_commit_output(
     }
     match runtime.terminal.take_output(usize::MAX) {
         Ok(output) => {
-            if context.full_frame && runtime.terminal.needs_positioned_repaint() {
+            // The first frame clears the screen without the host asking for a full frame. It can
+            // be admitted by the host's route alone, before the cursor proof arrives.
+            let positioned = frame.ansi().clears_screen();
+            let complete = context.full_frame || positioned;
+            if positioned || (complete && runtime.terminal.needs_positioned_repaint()) {
                 runtime.terminal.mark_positioned_output_committed();
             }
             if expected_bytes.is_some() {
                 runtime.terminal.commit_cell_bytes(frame.ansi().bytes());
             }
-            if runtime.terminal.note_painted_frame(route, context.full_frame) {
+            if runtime.terminal.note_painted_frame(route, complete) {
                 publish_terminal_observation(state, runtime);
             }
             Ok(output)

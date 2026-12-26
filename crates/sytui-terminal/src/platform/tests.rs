@@ -359,7 +359,6 @@ fn terminal_name_normalization_does_not_enable_optional_modes() {
         TerminalEnvironment {
             terminal_type: Some("  VT100  "),
             color_terminal: None,
-            no_color: false,
             color_host: ColorHost::Other,
             terminfo_truecolor: false,
             locale_available: true,
@@ -386,7 +385,6 @@ fn term_256_color_matching_uses_normalized_name() {
         TerminalEnvironment {
             terminal_type: Some(" XTERM-256COLOR "),
             color_terminal: None,
-            no_color: false,
             color_host: ColorHost::Other,
             terminfo_truecolor: false,
             locale_available: false,
@@ -398,7 +396,7 @@ fn term_256_color_matching_uses_normalized_name() {
 }
 
 #[test]
-fn terminfo_truecolor_requires_positive_evidence_and_respects_no_color() {
+fn terminfo_truecolor_requires_positive_evidence() {
     let terminfo_truecolor = capabilities_from_environment_values(
         true,
         true,
@@ -406,7 +404,6 @@ fn terminfo_truecolor_requires_positive_evidence_and_respects_no_color() {
         TerminalEnvironment {
             terminal_type: Some("xterm-kitty"),
             color_terminal: None,
-            no_color: false,
             color_host: ColorHost::Other,
             terminfo_truecolor: true,
             locale_available: true,
@@ -421,28 +418,12 @@ fn terminfo_truecolor_requires_positive_evidence_and_respects_no_color() {
         TerminalEnvironment {
             terminal_type: Some("unknown"),
             color_terminal: None,
-            no_color: false,
             color_host: ColorHost::Other,
             terminfo_truecolor: false,
             locale_available: true,
         },
     );
     assert_eq!(unknown_terminal.color_depth, TerminalColorDepth::Monochrome);
-
-    let no_color = capabilities_from_environment_values(
-        true,
-        true,
-        CapabilityEvidence::Supported,
-        TerminalEnvironment {
-            terminal_type: Some("xterm-kitty"),
-            color_terminal: None,
-            no_color: true,
-            color_host: ColorHost::Other,
-            terminfo_truecolor: true,
-            locale_available: true,
-        },
-    );
-    assert_eq!(no_color.color_depth, TerminalColorDepth::Monochrome);
 }
 
 #[test]
@@ -450,7 +431,6 @@ fn color_depth_follows_the_terminal_that_draws() {
     let bare = TerminalEnvironment {
         terminal_type: Some("xterm-256color"),
         color_terminal: None,
-        no_color: false,
         color_host: ColorHost::Other,
         terminfo_truecolor: false,
         locale_available: true,
@@ -465,10 +445,6 @@ fn color_depth_follows_the_terminal_that_draws() {
     assert_eq!(depth(named("xterm-ghostty")), TerminalColorDepth::TrueColor);
     let windows = TerminalEnvironment { color_host: ColorHost::WindowsTerminal, ..bare };
     assert_eq!(depth(windows), TerminalColorDepth::TrueColor);
-    assert_eq!(
-        depth(TerminalEnvironment { no_color: true, ..windows }),
-        TerminalColorDepth::Monochrome
-    );
     assert_eq!(
         depth(TerminalEnvironment { terminal_type: Some("dumb"), ..windows }),
         TerminalColorDepth::Monochrome

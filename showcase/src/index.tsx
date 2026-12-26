@@ -60,6 +60,7 @@ export { COMPONENT_DOCS } from "./docs/docs-registry.ts";
 export { filterDocs } from "./filter.ts";
 export { APP_PAGES } from "./pages.tsx";
 export {
+  completeTheme,
   THEME_IDS,
   THEME_INFO,
   THEMES,

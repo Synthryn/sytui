@@ -3,7 +3,7 @@ import { ScrollPanel } from "@synthryn/sytui";
 
 // #region demo
 const Demo = () => (
-  <div className="flex flex-col h-[128px]">
+  <div className="flex flex-col w-[24ch] h-[128px]">
     <ScrollPanel>
       {Array.from({ length: 30 }, (_, row) => (
         <span key={row}>Line {row + 1}</span>
@@ -51,7 +51,7 @@ const doc: ComponentDoc = {
     ],
   },
   source: `const Demo = () => (
-  <div className="flex flex-col h-[128px]">
+  <div className="flex flex-col w-[24ch] h-[128px]">
     <ScrollPanel>
       {Array.from({ length: 30 }, (_, row) => (
         <span key={row}>Line {row + 1}</span>

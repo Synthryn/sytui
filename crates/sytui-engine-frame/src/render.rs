@@ -270,9 +270,16 @@ pub struct AnsiFrame {
     columns: u16,
     rows: u16,
     spans: Vec<AnsiFrameSpan>,
+    clears_screen: bool,
 }
 
 impl AnsiFrame {
+    /// Whether the frame clears the screen and then draws every cell.
+    #[must_use]
+    pub const fn clears_screen(&self) -> bool {
+        self.clears_screen
+    }
+
     /// Return the encoded output as text.
     #[must_use]
     pub fn as_str(&self) -> &str {

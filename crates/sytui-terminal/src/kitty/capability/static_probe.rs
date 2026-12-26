@@ -303,7 +303,7 @@ impl KittyStaticProbe {
         if self.is_pending() {
             return Ok(None);
         }
-        if stage == KittyStaticStage::TemporaryFile {
+        if stage == KittyStaticStage::TemporaryFile && self.temp_file_object.is_none() {
             // A refused file leaves the route on the in-band transfer; nothing else depends on it.
             let Ok(object) = KittyTempFile::create(&[0; 4]) else {
                 self.abandon();
@@ -343,6 +343,34 @@ impl KittyStaticProbe {
             self.image_released = false;
         }
         Ok(Some(prepared))
+    }
+
+    /// The queries of every stage in the order [`Self::next_request`] prepares them, so that they
+    /// can be written at once; each stage is still judged on its own reply. Empty when the proof
+    /// draws, or when a query cannot be encoded.
+    pub fn queries_ahead(&mut self) -> Vec<Vec<u8>> {
+        if !self.upload_only || self.stage != Some(KittyStaticStage::FrameEdit) {
+            return Vec::new();
+        }
+        let mut stages = vec![KittyStaticStage::FrameEdit, KittyStaticStage::Cleanup];
+        if self.temp_file_enabled
+            && let Ok(object) = KittyTempFile::create(&[0; 4])
+        {
+            self.temp_file_object = Some(object);
+            stages.push(KittyStaticStage::TemporaryFile);
+        }
+        // The delete is encoded only for an image that may exist.
+        let released = core::mem::replace(&mut self.image_released, false);
+        let queries = stages
+            .into_iter()
+            .map(|stage| {
+                let mut query = self.stage_commands(stage)?;
+                query.extend_from_slice(KITTY_DEVICE_ATTRIBUTES_QUERY);
+                Ok(query)
+            })
+            .collect::<Result<Vec<_>, KittyProbeError>>();
+        self.image_released = released;
+        queries.unwrap_or_default()
     }
 
     /// The column both cursor stages start on. It follows the image id, so a late report of an

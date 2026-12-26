@@ -134,3 +134,26 @@ fn a_resized_box_drops_the_half_column() {
     amend(&mut engine, width(8));
     assert_eq!(seat(&mut engine, 4), (4, -32));
 }
+
+/// The caret stands on a cell, so what is typed must not move half a column away from it.
+#[test]
+fn a_centred_input_stays_on_its_caret_column() {
+    // Controlled inputs carry `value`, uncontrolled ones only the focus marker.
+    for (name, value) in [("value", text("M")), ("inputFocused", PropertyValue::Bool(false))] {
+        let mut engine = row(8, "center", &["M"]);
+        amend(
+            &mut engine,
+            vec![
+                // Layout only flows an input's text when it authors a text style.
+                style(handle(4), "white-space", text("pre")),
+                Mutation::SetProperty {
+                    handle: handle(4),
+                    name: BoundedText::try_from_str(name, MAX_TEXT_BYTES).expect("name"),
+                    value,
+                },
+            ],
+        );
+        assert_eq!(seat(&mut engine, 4).1, -32, "{name}");
+        assert_eq!(surfaces(&kitty_frame(&mut engine)), vec![], "{name}");
+    }
+}

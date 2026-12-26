@@ -94,6 +94,45 @@ describe("component tokens and the terminal's scheme", () => {
     expect(scopes.get(1)).toEqual({ ...DEFAULT_COMPONENT_THEME, ...DARK });
   });
 
+  describe("text on a ring color of the application's own", () => {
+    const RING_TEXT = "--color-ring-foreground";
+    const PALE = { "--color-ring": "oklch(0.708 0 0)" };
+    const DEEP = { "--color-ring": "oklch(0.3 0 0)" };
+
+    it("reads on the ring of an `@theme` source in both schemes", () => {
+      const { scheme, scopes } = schemeOver("@theme { --color-ring: var(--r); --r: #eeeeee; }");
+      expect(scopes.get(0)).toEqual({ [RING_TEXT]: "#000000" });
+      scheme.follow("light");
+      expect(scopes.get(0)).toHaveProperty(RING_TEXT, "#000000");
+      scheme.apply(provider(1, 0, LIGHT));
+      expect(scopes.get(1)).toHaveProperty(RING_TEXT, "#000000");
+    });
+
+    it("keeps the text color the application declares", () => {
+      const { scheme, scopes } = schemeOver("@theme { --color-ring-foreground: red; }");
+      scheme.apply(provider(1, 0, PALE));
+      expect(scopes.get(1)).toEqual(PALE);
+    });
+
+    it("follows the ring of each provider, and an enclosing provider's text color wins", () => {
+      const { scheme, scopes } = schemeOver("");
+      scheme.apply(provider(1, 0, PALE));
+      scheme.apply(provider(2, 1, DEEP));
+      expect(scopes.get(1)).toEqual({ ...PALE, [RING_TEXT]: "#000000" });
+      expect(scopes.get(2)).toEqual({ ...DEEP, [RING_TEXT]: "#ffffff" });
+      scheme.apply(provider(1, 0, { ...PALE, [RING_TEXT]: "red" }));
+      expect(scopes.get(2)).toEqual(DEEP);
+    });
+
+    it("leaves an enclosing provider's ring and its text together under a new mode", () => {
+      const { scheme, scopes } = schemeOver("");
+      scheme.apply(provider(1, 0, PALE));
+      scheme.apply(provider(2, 1, LIGHT));
+      expect(scopes.get(2)).not.toHaveProperty("--color-ring");
+      expect(scopes.get(2)).not.toHaveProperty(RING_TEXT);
+    });
+  });
+
   it("keeps a token an enclosing provider declares, and follows when it stops", () => {
     const { scheme, scopes } = schemeOver("");
     scheme.apply(provider(1, 0, { "--color-primary": "red" }));

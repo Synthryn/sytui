@@ -152,12 +152,7 @@ function resolveColorEnvironment(
     nativeHeadless || (selection.kind === "plain" && !nativePhysicalOutput)
       ? "monochrome"
       : termColorDepth(hostEnvironment.colorTerm, hostEnvironment.term);
-  // The native observation reports no colour under NO_COLOR, which says nothing about the glyphs
-  // the terminal draws or the colours an explicit setting may use.
-  const physicalColorDepth =
-    hostEnvironment.noColor === true && observedColorDepth === "monochrome"
-      ? routeColorDepth
-      : (observedColorDepth ?? routeColorDepth);
+  const physicalColorDepth = observedColorDepth ?? routeColorDepth;
   const conservativeAscii =
     (!outputIsTTY && !nativePhysicalOutput) ||
     (hostEnvironment.term === "dumb" && !nativePhysicalOutput) ||

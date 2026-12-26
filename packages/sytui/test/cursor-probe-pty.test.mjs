@@ -12,6 +12,7 @@ const MARKER_PREFIX = "\u001b]9;sytui-cursor-probe:";
 const MARKER_SUFFIX = "\u0007";
 const DEVICE_ATTRIBUTES_REPLY = "\u001b[?62;22c";
 const ESCAPE = "\u001b";
+const CLEAR_SCREEN = new RegExp(`${ESCAPE}\\[[02]?J`, "gu");
 const CHILD = fileURLToPath(new URL("./cursor-probe-pty-child.mjs", import.meta.url));
 
 const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
@@ -26,7 +27,7 @@ afterEach(() => {
 });
 
 test(
-  "a terminal proven after its first frame repaints fully once, then updates incrementally",
+  "a terminal proven after its first frame clears the screen once, then updates incrementally",
   testOptions,
   async () => {
     // The report waits for the first frame; an earlier one would let that frame use the proof.
@@ -41,9 +42,12 @@ test(
     assert.deepEqual(run.markerNames(), ["settled", "updated-a", "updated-b", "closed"]);
     const firstFrame = run.before("settled");
     assert.equal(firstFrame.split("stable-header").length - 1, 1, "one complete first frame");
+    // The first frame cleared the screen and placed every cell, so the proof leaves nothing to redraw.
     const transition = run.between("settled", "updated-a");
     assert.ok(transition.includes("aaaaaa"), run.summary());
-    assert.equal(transition.split("stable-header").length - 1, 1, "one transition repaint");
+    assert.ok(!transition.includes("stable-header"), "the proof does not repaint the screen");
+    const started = run.before("updated-b");
+    assert.equal(started.match(CLEAR_SCREEN)?.length, 1, run.summary());
     const incremental = run.between("updated-a", "updated-b");
     assert.ok(incremental.includes("bbbbbb"), run.summary());
     assert.ok(!incremental.includes("stable-header"), "later updates repaint only what changed");

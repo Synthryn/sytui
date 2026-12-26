@@ -30,13 +30,13 @@ import {
   type SytuiInteractionLifecycle,
 } from "./app-lifecycle.ts";
 import { createNativeVectorGraphicsEvidenceSource } from "./capabilities.ts";
+import { CONSERVATIVE_NATIVE_OBSERVATION } from "./native-style-environment.ts";
 import type { DirectInputHooks } from "./direct-events.ts";
 import type { TextSelectionController } from "./controllers/index.ts";
 import { createActionInteractionOptions } from "./input-binding.ts";
 import {
   attachPublicNativeApp,
   type PublicNativeAppOptions,
-  CONSERVATIVE_NATIVE_OBSERVATION,
   publicNativeTerminalOwnership,
   resolvePublicNativeSession,
   type PublicNativeSessionConfiguration,

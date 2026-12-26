@@ -233,11 +233,9 @@ pub(crate) fn capabilities_from_environment(
 ) -> TerminalCapabilities {
     let terminal_type = crate::config::term();
     let color_terminal = crate::config::color_terminal();
-    let no_color = crate::config::no_color();
     let color_host = crate::config::color_host();
     #[cfg(unix)]
     let terminfo_truecolor = output_is_terminal
-        && !no_color
         && color_host == ColorHost::Other
         && !color_terminal.as_deref().is_some_and(is_truecolor_declaration)
         && !terminal_type.as_deref().map(str::trim).is_some_and(is_truecolor_terminal_name)
@@ -257,7 +255,6 @@ pub(crate) fn capabilities_from_environment(
         TerminalEnvironment {
             terminal_type: terminal_type.as_deref(),
             color_terminal: color_terminal.as_deref(),
-            no_color,
             color_host,
             terminfo_truecolor,
             locale_available,
@@ -270,7 +267,6 @@ pub(crate) fn capabilities_from_environment(
 struct TerminalEnvironment<'a> {
     terminal_type: Option<&'a str>,
     color_terminal: Option<&'a str>,
-    no_color: bool,
     color_host: ColorHost,
     terminfo_truecolor: bool,
     locale_available: bool,
@@ -560,7 +556,7 @@ fn capabilities_from_environment_values(
         .map(str::to_ascii_lowercase);
     let vt_output = output_is_terminal
         && terminal_type.as_deref().is_some_and(|term| term != "dumb" && term != "unknown");
-    let color_depth = if !vt_output || environment.no_color {
+    let color_depth = if !vt_output {
         None
     } else if environment.color_host != ColorHost::GnuScreen
         && (environment.color_terminal.is_some_and(is_truecolor_declaration)
