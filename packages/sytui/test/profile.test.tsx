@@ -122,6 +122,7 @@ function stubHooks(): DirectInputHooks {
     postRouteRecord: () => undefined,
     syncFocus: () => undefined,
     cancelPointers: () => undefined,
+    releasePointers: () => undefined,
     focusAhead: () => undefined,
     blurCovered: () => undefined,
     takeScroll: () => undefined,

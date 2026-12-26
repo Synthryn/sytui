@@ -433,7 +433,12 @@ be stopped, the app takes the terminal back and keeps running.
 `useApp().repaint()` sets the terminal modes again and draws the whole screen,
 images included. Ctrl+L does the same when no handler takes the key, and so does
 a terminal that reports an unchanged size, as `dtach -r winch` does. In tmux with Kitty
-graphics the app asks tmux for that signal on every attach. Before an
+graphics the app asks tmux for that signal on every attach. `useApp().setMouseReporting(false)` (also on the app) hands the mouse back to the
+terminal while the app runs, so the terminal's own selection works; hover and held
+pointers are cancelled, keys and bracketed paste are unaffected, and suspend and
+resume keep the choice. `true` takes the mouse again. It does nothing where the
+app reports no mouse.
+Before an
 owned fatal signal or uncaught process failure is re-raised, SyTUI closes the
 app and restores modes owned by the app. Borrowed native modes remain
 caller-owned and require explicit native-session disposal after app cleanup.

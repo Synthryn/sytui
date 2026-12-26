@@ -51,6 +51,8 @@ export interface DirectInputHooks {
   syncFocus(): void;
   /** The surface changed under the pointers: every captured pointer and press is cancelled, with no `onPress`. */
   cancelPointers(): void;
+  /** The terminal stops reporting the pointer: nothing stays hovered, pressed or captured. */
+  releasePointers(): void;
   /** Fires the focus move a publication is about to make, before its frame is taken. */
   focusAhead(node: bigint): void;
   /** Blurs the focused element when an open modal covers it. */

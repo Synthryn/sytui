@@ -918,6 +918,13 @@ class Events implements DirectInputHooks {
     this.#setStyleNodes(this.#styleHover, null);
   }
 
+  releasePointers(): void {
+    this.cancelPointers();
+    this.#follow.pointerAt = null;
+    this.#hover(null);
+    this.#setStyleNodes(null, null);
+  }
+
   #cancelPointer(pointer: number): void {
     this.#held.forget(pointer);
     if (!this.#captured.has(pointer) && !this.#presses.has(pointer) && !this.#lastAt.has(pointer)) {

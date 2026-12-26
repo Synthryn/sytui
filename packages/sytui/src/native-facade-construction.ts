@@ -35,6 +35,7 @@ import { nativeOutputContext } from "./native-facade-context.ts";
 import { createNativeFacadeSourceBoundary } from "./native-facade-source.ts";
 import { createNativeFacadeResizeHandler } from "./native-facade-resize.ts";
 import type { createNativeFacadeReconciler } from "./native-facade-reconciler.ts";
+import { NativeMouseReporting } from "./native-mouse-reporting.ts";
 import { ScreenRepaint } from "./screen-repaint.ts";
 import {
   recordNativeFacadeRuntimeError,
@@ -104,6 +105,9 @@ export class NativeFacadeRuntime<State> {
   removeRootCommit: (() => void) | null = null;
   removeInputIngress: (() => void) | null = null;
   nativeMouseModeLeaseRelease: (() => Promise<void>) | null = null;
+  readonly mouseReporting = new NativeMouseReporting((cause) => {
+    if (!this.disposed && !this.disposing) this.recordError(cause);
+  });
   notifySourceCommit: ((source: string) => void) | null = null;
   readonly motionWake = new NativeMotionWake(
     () => !this.disposed && !this.disposing,

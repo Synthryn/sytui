@@ -148,6 +148,7 @@ export class NativeFacadeOperations<State> {
     const runtime = this.#runtime;
     assertNativeFacadeRuntimeHealthy(runtime);
     if (!runtime.started || runtime.orchestrator === null || runtime.session === null) return;
+    await runtime.mouseReporting.settled();
     await runtime.rootCommitTail;
     await runtime.orchestrator.flush();
     await runtime.rootCommitTail;
@@ -167,6 +168,12 @@ export class NativeFacadeOperations<State> {
 
   repaint(): void {
     this.#runtime.screenRepaint.request();
+  }
+
+  setMouseReporting(reporting: boolean): void {
+    const runtime = this.#runtime;
+    if (runtime.disposed || runtime.disposeRequested) return;
+    runtime.mouseReporting.set(reporting);
   }
 
   resize(columns: number, rows: number): void {
@@ -312,6 +319,7 @@ export class NativeFacadeOperations<State> {
       setNativeMouseModeLeaseRelease: (release) => {
         runtime.nativeMouseModeLeaseRelease = release;
       },
+      mouseReporting: runtime.mouseReporting,
       setNativeRouteBridge: (bridge) => (runtime.nativeRouteBridge = bridge),
       setNativeReconciler: (reconciler) => (runtime.nativeReconciler = reconciler),
       setOrchestrator: (orchestrator) => (runtime.orchestrator = orchestrator),

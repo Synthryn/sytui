@@ -151,6 +151,7 @@ function createSourceApp(): SytuiApp<null> {
     invalidate: () => Promise.resolve(writeReceipt),
     suspend: () => undefined,
     repaint: () => undefined,
+    setMouseReporting: () => undefined,
     whenIdle: () => Promise.resolve(),
     dispose: () => Promise.resolve(closeReport),
   };

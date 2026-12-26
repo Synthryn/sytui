@@ -649,6 +649,12 @@ export interface SytuiApp<State> {
    * takes the key. Calls close together share one repaint.
    */
   repaint(): void;
+  /**
+   * `false` hands the mouse back to the terminal, so its own selection works; `true` takes it
+   * again. Paste and keys are unaffected, and suspend and resume keep the choice. Calling it
+   * before the app starts holds from the start. Does nothing where the app reports no mouse.
+   */
+  setMouseReporting(reporting: boolean): void;
 }
 
 export type SytuiRenderRoot = (
