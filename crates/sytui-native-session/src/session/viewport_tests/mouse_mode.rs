@@ -434,7 +434,7 @@ pub(super) const MOUSE_ACK_MARKER: &[u8] = b"SYTUI_TEST_MOUSE_ACK";
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 fn assert_mouse_mode_transcript(output: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
     let track_enable = b"\x1b[?1003h";
-    let sgr_enable = b"\x1b[?1006h\x1b[?2004h\x1b[>4;1m";
+    let sgr_enable = b"\x1b[?1006h";
     let track_enable_at = output
         .windows(track_enable.len())
         .position(|window| window == track_enable)
@@ -444,7 +444,7 @@ fn assert_mouse_mode_transcript(output: &[u8]) -> Result<(), Box<dyn std::error:
         .position(|window| window == sgr_enable)
         .ok_or("PTY did not receive DEC SGR enable")?;
     let track_disable = b"\x1b[?1003l";
-    let sgr_disable = b"\x1b[?1006l\x1b[?2004l\x1b[>4m";
+    let sgr_disable = b"\x1b[?1006l";
     let ack_at = output
         .windows(MOUSE_ACK_MARKER.len())
         .position(|window| window == MOUSE_ACK_MARKER)
@@ -465,6 +465,8 @@ fn assert_mouse_mode_transcript(output: &[u8]) -> Result<(), Box<dyn std::error:
     let alternate_enter = offsets(b"\x1b[?1049h");
     assert_eq!(alternate_enter.len(), 1, "the physical owner enters the alternate screen once");
     assert!(alternate_enter[0] < track_enable_at);
+    // Paste delimiting is taken with the terminal, not with the mouse.
+    assert!(offsets(b"\x1b[?2004h").first().is_some_and(|&at| at < track_enable_at));
     assert_eq!(track_enable_offsets.len(), 2);
     assert_eq!(sgr_enable_offsets.len(), 2);
     assert_eq!(track_disable_offsets.len(), 1);

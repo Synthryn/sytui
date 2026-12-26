@@ -153,6 +153,10 @@ impl NativeTerminal {
             session.acquire_focus_reporting().map_err(|error| {
                 BindingError::invalid_state(format!("native focus reporting failed: {error}"))
             })?;
+            // Pasted text arrives delimited whether or not the mouse is ever tracked.
+            session.acquire_input_lease().map_err(|error| {
+                BindingError::invalid_state(format!("native input setup failed: {error}"))
+            })?;
         }
         // PhysicalTerminal owns the process-monotonic epoch. Share it with
         // the probe coordinator before any reply can be trusted.

@@ -30,7 +30,7 @@ fn physical_mouse_mode_write_failure_child() {
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 fn count_sgr_disables(transcript: &[Vec<u8>]) -> usize {
-    transcript.iter().filter(|bytes| bytes.as_slice() == b"\x1b[?1006l\x1b[?2004l\x1b[>4m").count()
+    transcript.iter().filter(|bytes| bytes.as_slice() == b"\x1b[?1006l").count()
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]

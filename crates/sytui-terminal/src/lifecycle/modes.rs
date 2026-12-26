@@ -101,6 +101,7 @@ where
             physical_mode_session: true,
             mouse_tracking: false,
             sgr_mouse: false,
+            input_lease: false,
             keyboard_confirmed: false,
             focus_reporting: false,
             color_scheme_reports: false,
@@ -212,6 +213,7 @@ where
             physical_mode_session: false,
             mouse_tracking: false,
             sgr_mouse: false,
+            input_lease: false,
             keyboard_confirmed: false,
             focus_reporting: false,
             color_scheme_reports: false,
@@ -622,8 +624,9 @@ where
         if snapshot.intent.cursor_hidden {
             self.write_cursor_visibility(false)?;
         }
-        if snapshot.mouse_tracking || snapshot.sgr_mouse {
-            self.set_mouse_modes(snapshot.mouse_tracking, snapshot.sgr_mouse)?;
+        let (mouse_tracking, sgr_mouse) = snapshot.mouse_modes;
+        if mouse_tracking || sgr_mouse {
+            self.set_mouse_modes(mouse_tracking, sgr_mouse)?;
         }
         if snapshot.input_modes.focus_reporting {
             self.acquire_focus_reporting()?;
@@ -633,6 +636,9 @@ where
         }
         if snapshot.input_modes.enhanced_keyboard {
             self.acquire_enhanced_keyboard()?;
+        }
+        if snapshot.input_lease {
+            self.acquire_input_lease()?;
         }
         Ok(())
     }

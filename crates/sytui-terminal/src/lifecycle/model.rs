@@ -197,8 +197,9 @@ pub(super) struct SuspendedInputModes {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct SuspendSnapshot {
     pub(super) intent: RestoreIntent,
-    pub(super) mouse_tracking: bool,
-    pub(super) sgr_mouse: bool,
+    /// Mouse tracking and SGR mouse reports.
+    pub(super) mouse_modes: (bool, bool),
+    pub(super) input_lease: bool,
     pub(super) input_modes: SuspendedInputModes,
     pub(super) output_fenced: bool,
 }
@@ -252,14 +253,15 @@ pub(super) struct ControlWriteError {
     pub(super) accepted: usize,
 }
 
-pub(super) const RETRY_SYNCHRONIZED_OUTPUT: u8 = 1;
-pub(super) const RETRY_CURSOR: u8 = 1 << 1;
-pub(super) const RETRY_OUTPUT: u8 = 1 << 2;
-pub(super) const RETRY_MOUSE_TRACKING: u8 = 1 << 3;
-pub(super) const RETRY_SGR_MOUSE: u8 = 1 << 4;
-pub(super) const RETRY_FOCUS_REPORTING: u8 = 1 << 5;
-pub(super) const RETRY_ENHANCED_KEYBOARD: u8 = 1 << 6;
-pub(super) const RETRY_COLOR_SCHEME_REPORTS: u8 = 1 << 7;
+pub(super) const RETRY_SYNCHRONIZED_OUTPUT: u16 = 1;
+pub(super) const RETRY_CURSOR: u16 = 1 << 1;
+pub(super) const RETRY_OUTPUT: u16 = 1 << 2;
+pub(super) const RETRY_MOUSE_TRACKING: u16 = 1 << 3;
+pub(super) const RETRY_SGR_MOUSE: u16 = 1 << 4;
+pub(super) const RETRY_FOCUS_REPORTING: u16 = 1 << 5;
+pub(super) const RETRY_ENHANCED_KEYBOARD: u16 = 1 << 6;
+pub(super) const RETRY_COLOR_SCHEME_REPORTS: u16 = 1 << 7;
+pub(super) const RETRY_INPUT_LEASE: u16 = 1 << 8;
 pub(super) const MAX_PROBE_INPUT_QUEUE: usize = 512;
 pub(super) const MAX_PROBE_INPUT_RECORD_BYTES: usize = 16_384;
 pub(super) const MAX_PROBE_INPUT_BYTES: usize = 1_048_576;
@@ -451,12 +453,13 @@ pub struct TerminalSession<IO: TerminalIo, PLATFORM: TerminalPlatform> {
     pub(super) physical_mode_session: bool,
     pub(super) mouse_tracking: bool,
     pub(super) sgr_mouse: bool,
+    pub(super) input_lease: bool,
     /// The terminal answered the keyboard-protocol question.
     pub(super) keyboard_confirmed: bool,
     pub(super) focus_reporting: bool,
     pub(super) color_scheme_reports: bool,
     pub(super) enhanced_keyboard: bool,
-    pub(super) control_retry: u8,
+    pub(super) control_retry: u16,
     pub(super) control_retry_deadline_ms: u64,
     pub(super) cleanup_retry_deadline_ms: u64,
     pub(super) control_cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
