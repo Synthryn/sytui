@@ -11,6 +11,7 @@ import {
   selectionRow,
   unitAt,
 } from "./text-selection-geometry.ts";
+import { holdScrolledFrame, installScrolledFrame, moveScrolled } from "./text-selection-scroll.ts";
 import {
   commitTextSelection,
   createTextSelectionSnapshot,
@@ -97,6 +98,7 @@ export function setTextSelectionFrameSource(
   source: () => TextSelectionFrame | null,
 ): TextSelectionSnapshot {
   if (state.disposed) return createTextSelectionSnapshot(state);
+  if (holdScrolledFrame(state, source)) return createTextSelectionSnapshot(state);
   if (state.selection !== null) return setTextSelectionFrame(state, source());
   state.frameSlot = lazySelectionFrame(source);
   state.dragAnchor = null;
@@ -130,6 +132,7 @@ export function setTextSelection(
 ): TextSelectionSnapshot {
   if (state.disposed) return createTextSelectionSnapshot(state);
   state.selection = normalizeSelection(selection, state.frame);
+  state.scrolled = null;
   state.dragAnchor = null;
   state.dragRange = null;
   state.dragging = false;
@@ -252,6 +255,9 @@ function pressSelection(
   state.dragAnchor = state.selection.anchor;
   state.dragRange = state.selection;
   state.dragging = true;
+  state.dragPointer = point;
+  state.dragArea = state.scroller?.at(point)?.node ?? null;
+  state.scrolled = null;
   state.clicked = clickCount === 1 && anchor === null;
   state.active = true;
   state.focused = true;
@@ -288,6 +294,12 @@ export function pointerTextSelection(
     state.lastClick = null;
     state.lastClickCount = 0;
     state.clicked = false;
+    state.dragPointer = point;
+    if (state.scrolled !== null) {
+      installScrolledFrame(state);
+      moveScrolled(state, point);
+      return createTextSelectionSnapshot(state);
+    }
     state.selection = selectionBetween(
       state.frame,
       state.dragRange?.anchor ?? state.dragAnchor,
@@ -298,14 +310,17 @@ export function pointerTextSelection(
     return commitTextSelection(state);
   }
   if (action === "release") {
+    installScrolledFrame(state);
     if (!state.dragging) return createTextSelectionSnapshot(state);
-    state.selection = selectionBetween(
-      state.frame,
-      state.dragRange?.anchor ?? state.dragAnchor ?? point,
-      point,
-      state.granularity,
-      state.wordPolicy,
-    );
+    if (state.scrolled !== null) moveScrolled(state, point);
+    else
+      state.selection = selectionBetween(
+        state.frame,
+        state.dragRange?.anchor ?? state.dragAnchor ?? point,
+        point,
+        state.granularity,
+        state.wordPolicy,
+      );
     state.dragging = false;
     state.dragAnchor = null;
     state.dragRange = null;

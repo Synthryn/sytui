@@ -227,7 +227,7 @@ function layoutGap(left: SelectionUnit, right: SelectionUnit): string {
  * Where a drag is when the pointer is on no selectable text: the last one at or before it in its
  * row, else the end of the nearest row above, else the start of the nearest row below.
  */
-function nearestSelectable(
+export function nearestSelectable(
   frame: TextSelectionFrame,
   point: TextSelectionPoint,
 ): TextSelectionPoint | null {

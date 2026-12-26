@@ -6,6 +6,7 @@ import {
   type ControllerResult,
 } from "./shared.ts";
 import { extractSelection, withinBox } from "./text-selection-geometry.ts";
+import { scrolledText } from "./text-selection-scrolled-text.ts";
 import type { TextSelectionFrame } from "./text-selection-frame.ts";
 import type { TextInputWordPolicy } from "./text-input-navigation.ts";
 import type { TextSelectionRuntime } from "./text-selection-state.ts";
@@ -93,7 +94,10 @@ export function createTextSelectionSnapshot(state: TextSelectionRuntime): TextSe
     extent: selection?.extent ?? null,
     granularity: state.granularity,
     selectedText:
-      selection === null || frame === null ? "" : extractSelection(frame, selection, state.source),
+      selection === null || frame === null
+        ? ""
+        : (scrolledText(state, state.selection ?? selection, state.source) ??
+          extractSelection(frame, selection, state.source)),
     hasSelection: selection !== null,
     dragging: state.dragging,
     clicked: state.clicked,

@@ -1,3 +1,4 @@
+import type { TextSelectionScroller } from "./controllers/text-selection-scroll.ts";
 import type {
   InputInteractionReceipt,
   InputKeyEvent,
@@ -57,6 +58,8 @@ export interface DirectInputHooks {
   acceptCommit(commit: NativeAppliedCommit | null): void;
   /** The scroll gestures queued since the last commit, to ride its context; Rust does the scrolling. */
   takeScroll(): NativeScrollInput | undefined;
+  /** The scroll areas a selection drag can scroll, once a commit has been accepted. */
+  readonly selectionScroller?: TextSelectionScroller | undefined;
   /** Whether the last accepted commit moved a scroll offset. */
   scrollMoved(): boolean;
   /** Whether a pointer is down: pressed and not yet released or cancelled. */
