@@ -42,6 +42,16 @@ describe("terminal model SGR", () => {
   it("refuses a truncated 24-bit colour", () => {
     expect(() => writes(`${ESC}[38;2;1;2m`)).toThrow("malformed terminal model SGR truecolor");
   });
+
+  it("keeps the style when the modified-key mode changes", () => {
+    const [on, off] = writes(`${ESC}[1m${ESC}[>4;1ma${ESC}[>4mb`);
+    expect(on?.style.attributes).toEqual(["bold"]);
+    expect(off?.style.attributes).toEqual(["bold"]);
+  });
+
+  it("refuses any other prefixed SGR", () => {
+    expect(() => writes(`${ESC}[>1m`)).toThrow("malformed terminal model SGR parameter");
+  });
 });
 
 describe("terminal model erasing", () => {
