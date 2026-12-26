@@ -2,6 +2,7 @@ import {
   createElement,
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useReducer,
   useState,
@@ -187,6 +188,7 @@ export function DiffView(props: DiffViewProps): ReactElement {
     [],
   );
   const rowContext = {
+    id: useId(),
     classes,
     highlighted,
     lineNumbers: merged.lineNumbers ?? DIFF_VIEW_DEFAULTS.lineNumbers,

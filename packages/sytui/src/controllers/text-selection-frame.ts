@@ -20,6 +20,10 @@ interface TextSelectionSpan {
   readonly selected?: boolean;
   /** Renderer-wide selection, as opposed to a widget's own. */
   readonly rendererSelected?: boolean;
+  /** The text node this came from and where in its text, in UTF-16 units; absent when untracked. */
+  readonly sourceNode?: string | null;
+  readonly sourceStart?: number | null;
+  readonly sourceEnd?: number | null;
 }
 
 interface TextSelectionCell {
@@ -144,6 +148,15 @@ function normalizeSpan(span: TextSelectionSpan): TextSelectionSpan {
     selectable: span.selectable !== false,
     selected: span.selected === true,
     rendererSelected: span.rendererSelected === true,
+    ...(typeof span.sourceNode === "string" &&
+    typeof span.sourceStart === "number" &&
+    typeof span.sourceEnd === "number"
+      ? {
+          sourceNode: span.sourceNode,
+          sourceStart: span.sourceStart,
+          sourceEnd: span.sourceEnd,
+        }
+      : {}),
   });
 }
 

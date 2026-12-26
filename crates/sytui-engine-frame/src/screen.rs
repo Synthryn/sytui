@@ -58,13 +58,21 @@ impl ScreenPoint {
 pub struct ScreenSelection {
     anchor: ScreenPoint,
     extent: ScreenPoint,
+    columns: (usize, usize),
 }
 
 impl ScreenSelection {
     /// Construct a selection from its stable anchor and moving extent.
     #[must_use]
     pub const fn new(anchor: ScreenPoint, extent: ScreenPoint) -> Self {
-        Self { anchor, extent }
+        Self { anchor, extent, columns: (0, usize::MAX) }
+    }
+
+    /// Take only columns `left` to `right` of each row, for a selection inside one box.
+    #[must_use]
+    pub const fn with_columns(mut self, left: usize, right: usize) -> Self {
+        self.columns = (left, right);
+        self
     }
 
     /// Return the inclusive ordered start point.
@@ -96,7 +104,9 @@ impl ScreenSelection {
     pub const fn contains(self, row: usize, column: usize) -> bool {
         let start = self.start();
         let end = self.end();
-        (row > start.row || (row == start.row && column >= start.column))
+        column >= self.columns.0
+            && column <= self.columns.1
+            && (row > start.row || (row == start.row && column >= start.column))
             && (row < end.row || (row == end.row && column <= end.column))
     }
 }

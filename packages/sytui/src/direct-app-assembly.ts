@@ -406,6 +406,20 @@ function themedOptions(tailwind: DirectAppAssemblyOptions["tailwind"]): Readonly
   return { options, sheet, source: sheet === null ? css : theme };
 }
 
+/** The source text a painted node came from, with the line and the box that hold it. */
+function sourceTextOf(graph: ReturnType<typeof createHostLink>["graph"], node: string) {
+  const instance = graph.resolve(BigInt(node));
+  if (instance === undefined || instance.text === null) return undefined;
+  let line: string | null = null;
+  let box: string | null = null;
+  for (let up = instance.parent; up !== null; up = up.parent) {
+    if (up.props["data-text-line"] !== undefined) line ??= up.handle.node.toString(10);
+    const name: unknown = up.props["data-selection-box"];
+    if (typeof name === "string") box ??= name;
+  }
+  return { text: instance.text, line, box };
+}
+
 export function createDirectAppAssembly(options: DirectAppAssemblyOptions): DirectAppAssembly {
   const sessionGeneration = options.sessionGeneration ?? 1n;
   const transactionAllocator = new NativeMutationTransactionAllocator();
@@ -501,6 +515,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     defaultFocusTarget,
     pendingFocus: graph.pendingFocusTarget.bind(graph),
     testIdOf: (node) => testIdOf(graph.resolve(node)),
+    sourceTextOf: (node) => sourceTextOf(graph, node),
     renderRoot,
     bind: hostLink.bind,
     profiler,

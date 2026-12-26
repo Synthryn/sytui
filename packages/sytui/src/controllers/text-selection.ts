@@ -15,6 +15,7 @@ import {
   setTextSelectionFrame,
   setTextSelectionFrameSource,
   setTextSelectionGranularity,
+  setTextSelectionSource,
 } from "./text-selection-command.ts";
 import { createTextSelectionRuntime, type TextSelectionRuntime } from "./text-selection-state.ts";
 import type { TextSelectionFrame } from "./text-selection-frame.ts";
@@ -31,6 +32,7 @@ import {
   type TextSelectionRange,
   type TextSelectionSnapshot,
 } from "./text-selection-snapshot.ts";
+import type { TextSelectionSourceLookup } from "./text-selection-source.ts";
 import type { ControllerError, ControllerResult } from "./shared.ts";
 
 export type { TextSelectionFrame } from "./text-selection-frame.ts";
@@ -101,6 +103,11 @@ export class TextSelectionController {
    */
   setFrameSource(source: () => TextSelectionFrame | null): TextSelectionSnapshot {
     return setTextSelectionFrameSource(this.#state, source);
+  }
+
+  /** Where copied text comes from; without it, it is read off the screen. */
+  setSource(source: TextSelectionSourceLookup | undefined): void {
+    setTextSelectionSource(this.#state, source);
   }
 
   setGranularity(granularity: TextSelectionGranularity): TextSelectionSnapshot {

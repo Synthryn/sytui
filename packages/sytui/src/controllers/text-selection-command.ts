@@ -26,6 +26,7 @@ import {
   readySelectionFrame,
   type TextSelectionRuntime,
 } from "./text-selection-state.ts";
+import type { TextSelectionSourceLookup } from "./text-selection-source.ts";
 import {
   checkedPoint,
   normalizeGranularity,
@@ -101,6 +102,14 @@ export function setTextSelectionFrameSource(
   state.dragRange = null;
   state.dragging = false;
   return commitTextSelection(state);
+}
+
+/** Copied text is rebuilt from what `source` says each text node was given. */
+export function setTextSelectionSource(
+  state: TextSelectionRuntime,
+  source: TextSelectionSourceLookup | undefined,
+): void {
+  state.source = source;
 }
 
 export function setTextSelectionGranularity(
@@ -218,6 +227,36 @@ export function dispatchTextSelectionPointer(
   });
 }
 
+function pressSelection(
+  state: TextSelectionRuntime,
+  frame: NonNullable<TextSelectionRuntime["frame"]>,
+  input: TextSelectionPointerInput,
+  point: NonNullable<ReturnType<typeof checkedPoint>>,
+): TextSelectionSnapshot {
+  const clickCount = clickCountFor(input, point, state.lastClick, state.lastClickCount);
+  const granularity = clickCount >= 3 ? "line" : clickCount >= 2 ? "word" : "cell";
+  state.granularity = granularity;
+  const shift = hasModifier(input.modifiers, "shift");
+  const clickedUnit = unitAt(selectionRow(frame, point.row).units, point.column);
+  if (clickedUnit === undefined || !clickedUnit.unit.selectable) {
+    return createTextSelectionSnapshot(state);
+  }
+  const anchor = shift && state.selection !== null ? state.selection.anchor : null;
+  state.selection =
+    anchor === null
+      ? selectionAt(frame, point, granularity, state.wordPolicy)
+      : selectionBetween(frame, anchor, point, granularity, state.wordPolicy);
+  state.dragAnchor = state.selection.anchor;
+  state.dragRange = state.selection;
+  state.dragging = true;
+  state.clicked = clickCount === 1 && anchor === null;
+  state.active = true;
+  state.focused = true;
+  state.lastClick = point;
+  state.lastClickCount = clickCount;
+  return commitTextSelection(state);
+}
+
 export function pointerTextSelection(
   state: TextSelectionRuntime,
   input: TextSelectionPointerInput,
@@ -236,33 +275,15 @@ export function pointerTextSelection(
   }
   const point = checkedPoint({ column: input.column, row: input.row }, state.frame);
   if (point === null) return createTextSelectionSnapshot(state);
-  if (action === "press") {
-    const clickCount = clickCountFor(input, point, state.lastClick, state.lastClickCount);
-    const granularity = clickCount >= 3 ? "line" : clickCount >= 2 ? "word" : "cell";
-    state.granularity = granularity;
-    const shift = hasModifier(input.modifiers, "shift");
-    const clickedUnit = unitAt(selectionRow(state.frame, point.row).units, point.column);
-    if (clickedUnit === undefined || !clickedUnit.unit.selectable) {
-      return createTextSelectionSnapshot(state);
-    }
-    const anchor = shift && state.selection !== null ? state.selection.anchor : null;
-    state.selection =
-      anchor === null
-        ? selectionAt(state.frame, point, granularity, state.wordPolicy)
-        : selectionBetween(state.frame, anchor, point, granularity, state.wordPolicy);
-    state.dragAnchor = state.selection.anchor;
-    state.dragRange = state.selection;
-    state.dragging = true;
-    state.active = true;
-    state.focused = true;
-    state.lastClick = point;
-    state.lastClickCount = clickCount;
-    return commitTextSelection(state);
-  }
+  if (action === "press") return pressSelection(state, state.frame, input, point);
   if (action === "move") {
     if (!state.dragging || state.dragAnchor === null) return createTextSelectionSnapshot(state);
+    // A terminal reports a move for every cell; one inside the pressed cell is not a drag.
+    if (state.lastClick?.column === point.column && state.lastClick.row === point.row)
+      return createTextSelectionSnapshot(state);
     state.lastClick = null;
     state.lastClickCount = 0;
+    state.clicked = false;
     state.selection = selectionBetween(
       state.frame,
       state.dragRange?.anchor ?? state.dragAnchor,

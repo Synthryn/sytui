@@ -39,6 +39,10 @@ const alertClass = (classes: MarkdownClasses, kind: string): string | undefined 
     caution: classes.alertCaution,
   })[kind];
 
+/** Marks a block whose runs a copy joins into one line; one with a hard break keeps its rows. */
+const textLine = (nodes: readonly MarkdownNode[]): { "data-text-line"?: "" } =>
+  nodes.some((node) => node.kind === "hardBreak") ? {} : { "data-text-line": "" };
+
 const alignClass = (classes: MarkdownClasses, align: string | undefined): string =>
   align === "center"
     ? classes.alignCenter
@@ -65,6 +69,7 @@ function tableElement(
             alignClass(classes, aligns[column]),
           ),
           "data-markdown": "tableCell",
+          ...textLine(cell.children),
           ...(aligns[column] === undefined ? {} : { "data-align": aligns[column] }),
         },
         ...inline(cell.children, options),
@@ -271,6 +276,7 @@ function block(
           key,
           className: headingClass(classes, node.level),
           "data-markdown": "heading",
+          ...textLine(node.children),
           ...(node.level <= (options.scaleHeadings ?? 0) ? { textScale: 2 } : {}),
         },
         ...inline(node.children, options),
@@ -313,7 +319,12 @@ function block(
   // A paragraph, or a stray inline node at block level, still shows its text.
   return createElement(
     "p",
-    { key, className: classes.paragraph, "data-markdown": "paragraph" },
+    {
+      key,
+      className: classes.paragraph,
+      "data-markdown": "paragraph",
+      ...textLine(node.kind === "paragraph" ? node.children : [node]),
+    },
     ...(node.kind === "paragraph" ? inline(node.children, options) : inline([node], options)),
   );
 }

@@ -5,7 +5,7 @@ import {
   MAX_CONTROLLER_LISTENERS,
   type ControllerResult,
 } from "./shared.ts";
-import { extractSelection } from "./text-selection-geometry.ts";
+import { extractSelection, withinBox } from "./text-selection-geometry.ts";
 import type { TextSelectionFrame } from "./text-selection-frame.ts";
 import type { TextInputWordPolicy } from "./text-input-navigation.ts";
 import type { TextSelectionRuntime } from "./text-selection-state.ts";
@@ -21,6 +21,9 @@ export interface TextSelectionPoint {
 export interface TextSelectionRange {
   readonly anchor: TextSelectionPoint;
   readonly extent: TextSelectionPoint;
+  /** The first and last column taken in each row, when the selection stays in one box. */
+  readonly left?: number;
+  readonly right?: number;
 }
 
 export interface TextSelectionSnapshot {
@@ -33,6 +36,8 @@ export interface TextSelectionSnapshot {
   readonly selectedText: string;
   readonly hasSelection: boolean;
   readonly dragging: boolean;
+  /** Whether the last gesture was a single press and release in place, which selects nothing to copy. */
+  readonly clicked: boolean;
   readonly active: boolean;
   readonly focused: boolean;
 }
@@ -70,11 +75,14 @@ export interface TextSelectionDispatch {
 }
 
 export function createTextSelectionSnapshot(state: TextSelectionRuntime): TextSelectionSnapshot {
-  const selection = state.selection;
   // The slot is captured, so a later frame never changes this snapshot, and a snapshot nobody
   // reads the frame from does not materialize it.
   const slot = state.frameSlot;
-  const frame = selection === null ? null : slot.read();
+  const frame = state.selection === null ? null : slot.read();
+  const selection =
+    state.selection === null || frame === null
+      ? state.selection
+      : withinBox(frame, state.selection, state.source);
   return Object.freeze({
     revision: state.revision,
     get frame() {
@@ -84,9 +92,11 @@ export function createTextSelectionSnapshot(state: TextSelectionRuntime): TextSe
     anchor: selection?.anchor ?? null,
     extent: selection?.extent ?? null,
     granularity: state.granularity,
-    selectedText: selection === null || frame === null ? "" : extractSelection(frame, selection),
+    selectedText:
+      selection === null || frame === null ? "" : extractSelection(frame, selection, state.source),
     hasSelection: selection !== null,
     dragging: state.dragging,
+    clicked: state.clicked,
     active: state.active,
     focused: state.focused,
   });

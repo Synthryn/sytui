@@ -7,6 +7,8 @@ import { sideOf, tokensOf, type Highlighted, type Side } from "./diff-view-highl
 
 /** What drawing a row needs besides the row. */
 export interface RowContext {
+  /** Names the view, so each side of a split diff is a selection box of its own. */
+  readonly id: string;
   readonly classes: DiffViewClasses;
   readonly highlighted: Highlighted;
   readonly lineNumbers: boolean;
@@ -41,7 +43,7 @@ function code(hunk: DiffHunk, line: DiffLine, side: Side, context: RowContext): 
   const { classes } = context;
   return createElement(
     "div",
-    { key: "code", className: classes.code },
+    { key: "code", className: classes.code, "data-text-line": "" },
     ...tokensOf(context.highlighted, hunk, line, side).map((token, index) =>
       createElement(
         "span",
@@ -75,6 +77,7 @@ function splitSide(
     {
       key: which,
       className: `${classes.side} ${tint(line, classes)}`.trimEnd(),
+      "data-selection-box": `${context.id}:${which}`,
       ...(line === null ? {} : { "data-op": line.op }),
     },
     line === null

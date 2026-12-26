@@ -235,7 +235,7 @@ describe("Markdown element structure", () => {
 
   it("keeps raw HTML as text and never as an element", () => {
     const [paragraph] = build("a <b>x</b> c");
-    expect(elementsOf(paragraph)).toEqual([]);
+    expect(elementsOf(paragraph).map((element) => element.type)).toEqual(["span"]);
     expect(textOf(paragraph)).toBe("a <b>x</b> c");
   });
 });
@@ -309,5 +309,20 @@ describe("Markdown copy text", () => {
     expect(markdownRenderedText(blocks, MARKDOWN_DEFAULTS.markers)).toBe(
       "Title\n\nSome bold and code.\n\n\u2022 a\n[x] b\n\nh1\th2\n1\t2\n\nx = 1",
     );
+  });
+});
+
+function isTextSpan(element: ReactElement): boolean {
+  return element.type === "span" && typeof propsOf(element).children === "string";
+}
+
+describe("Markdown selection", () => {
+  it("lets every run of a paragraph be selected and joins its rows into one line", () => {
+    const elements: ReactElement[] = [];
+    for (const block of build("a **b** `c` d")) walk(block, (element) => elements.push(element));
+    expect(elements.some((element) => propsOf(element)["data-text-line"] === "")).toBe(true);
+    const runs = elements.filter(isTextSpan);
+    expect(runs.length).toBeGreaterThan(2);
+    expect(runs.every((run) => propsOf(run).selectable === true)).toBe(true);
   });
 });

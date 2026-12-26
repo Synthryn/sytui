@@ -70,7 +70,7 @@ pub(super) fn source_units_for_run(
             normalized_offset,
             source_offset,
             source_utf16_offset,
-            run.source_owner(),
+            run,
         );
     };
     let source = run.source_bytes();
@@ -96,8 +96,10 @@ fn source_units_for_decoded_run(
     normalized_offset: usize,
     source_offset: usize,
     source_utf16_offset: usize,
-    source_owner: Option<u64>,
+    run: &TextRun,
 ) -> Result<Vec<SourceUnit>, TextRunError> {
+    let source_owner = run.source_owner();
+    let mut breaks = run.soft_breaks().iter().peekable();
     let mut source_utf16_cursor = 0usize;
     let mut units = Vec::with_capacity(decoded.units.len());
     for unit in &decoded.units {
@@ -105,7 +107,10 @@ fn source_units_for_decoded_run(
             .text
             .get(unit.normalized_start..unit.normalized_end)
             .ok_or(TextRunError::InvalidSourceMap)?;
-        let character_utf16_length = character.encode_utf16().count();
+        let character_utf16_length = match breaks.next_if(|&&(at, _)| at == unit.normalized_start) {
+            Some(&(_, units)) => units,
+            None => character.encode_utf16().count(),
+        };
         let source_utf16_start = source_utf16_cursor;
         source_utf16_cursor = source_utf16_cursor.checked_add(character_utf16_length).ok_or(
             TextRunError::InputTooLarge { actual: usize::MAX, maximum: MAX_TEXT_BUFFER_BYTES },

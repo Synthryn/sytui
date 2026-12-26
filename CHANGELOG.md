@@ -83,6 +83,10 @@ All notable changes to SyTUI are documented here. The format follows
   of `true`. New `assessThemeContrast(theme)` checks the colour pairs of a theme.
 - A missing or self-referencing `var()` in a `@theme` passed as `tailwind.theme` now leaves that
   colour at its default.
+- Text copied from a selection is the source text: tabs stay tabs, a soft-wrapped line is one line
+  and the screen's indentation is not added. A click that selects only the cell under it no longer
+  replaces the clipboard. Markdown paragraphs can be selected, and in a split diff a drag within one
+  side copies that side.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 

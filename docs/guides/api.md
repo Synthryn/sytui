@@ -799,8 +799,8 @@ one envelope per 512 bytes. The receipt reports
 `transport: "osc52" | "osc52-tmux" | "osc52-screen" | "tmux-buffer"` and
 `acceptance: "unconfirmed"`: terminals send no reply.
 
-`copyOnSelect` (`auto`, `true` or `false`) copies the pointer selection when a drag ends on a
-non-empty selection. `auto` skips the hosts in `copyHosts` (default `tmux`, `rex`, `herdr`), which
+`copyOnSelect` (`auto`, `true` or `false`) copies the pointer selection when a drag, or a double or triple
+click, ends on a selection. A click that selected only the cell under it copies nothing. `auto` skips the hosts in `copyHosts` (default `tmux`, `rex`, `herdr`), which
 already copy a selection themselves; `true` and `false` decide outright.
 
 ### Clipboard reads, pasted files and images

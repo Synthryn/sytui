@@ -1,0 +1,179 @@
+import { describe, expect, it } from "vitest";
+
+import { TextSelectionController, type TextSelectionFrame } from "../../src/controllers/index.ts";
+import { installCopyOnSelect } from "../../src/terminal-services/copy-on-select.ts";
+import type { SytuiClipboard } from "../../src/capabilities.ts";
+
+const UNICODE_PROFILE_ID = "sytui-unicode-17-narrow-v1";
+
+type Run = Readonly<{
+  node: string;
+  row: number;
+  column: number;
+  start?: number;
+  text: string;
+  selectable?: boolean;
+}>;
+
+/** One span per character, as the engine reports them; a tab is drawn as four blanks. */
+function frame(columns: number, rows: number, runs: readonly Run[]): TextSelectionFrame {
+  const spans = runs.flatMap(({ node, row, column, start = 0, text, selectable = true }) => {
+    let at = column;
+    return Array.from(text, (character, index) => {
+      const shown = character === "\t" ? "    " : character;
+      const span = {
+        row,
+        column: at,
+        width: shown.length,
+        text: shown,
+        selectable,
+        sourceNode: node,
+        sourceStart: start + index,
+        sourceEnd: start + index + 1,
+      };
+      at += shown.length;
+      return span;
+    });
+  });
+  return { unicodeProfile: UNICODE_PROFILE_ID, columns, rows, spans };
+}
+
+const TEXTS: Readonly<Record<string, readonly [text: string, line: string | null]>> = {
+  a: ["def f():", "line1"],
+  b: ["    if x:", "line2"],
+  blank: [" ", "line3"],
+  c: ["\treturn ", "line4"],
+  d: ["'long text here'", "line4"],
+  g1: ["1 ", "row1"],
+  g2: ["2 ", "row2"],
+  p: ["one two\nthree four", null],
+};
+
+function controller(value: TextSelectionFrame): TextSelectionController {
+  const selection = new TextSelectionController({ frame: value });
+  selection.setSource((node) => {
+    const entry = TEXTS[node];
+    return entry === undefined ? undefined : { text: entry[0], line: entry[1], box: null };
+  });
+  return selection;
+}
+
+function drag(
+  selection: TextSelectionController,
+  from: readonly [number, number],
+  to: readonly [number, number],
+): string {
+  selection.pointer({ action: "press", button: "primary", column: from[0], row: from[1] });
+  selection.pointer({ action: "move", button: "primary", column: to[0], row: to[1] });
+  selection.pointer({ action: "release", button: "primary", column: to[0], row: to[1] });
+  return selection.copy();
+}
+
+const code = frame(24, 7, [
+  { node: "g1", row: 1, column: 1, text: "1 ", selectable: false },
+  { node: "a", row: 1, column: 3, text: "def f():" },
+  { node: "g2", row: 2, column: 1, text: "2 ", selectable: false },
+  { node: "b", row: 2, column: 3, text: "    if x:" },
+  { node: "blank", row: 3, column: 3, text: " " },
+  { node: "c", row: 4, column: 3, text: "\treturn " },
+  // The next run did not fit: it starts a row, then wraps after "long" and swallows the blank.
+  { node: "d", row: 5, column: 3, text: "'long text" },
+  { node: "d", row: 6, column: 3, start: 11, text: "here'" },
+]);
+
+describe("copied text", () => {
+  it("is the source: no padding or gutter, tabs as tabs, soft wraps joined", () => {
+    expect(drag(controller(code), [3, 1], [7, 6])).toBe(
+      "def f():\n    if x:\n\n\treturn 'long text here'",
+    );
+  });
+
+  it("starts at the pressed column of the first row", () => {
+    expect(drag(controller(code), [7, 1], [9, 2])).toBe("f():\n    if");
+  });
+
+  it("keeps hard breaks and the blank a soft wrap swallowed in one text node", () => {
+    const prose = frame(10, 3, [
+      { node: "p", row: 0, column: 1, text: "one two" },
+      { node: "p", row: 1, column: 1, start: 8, text: "three" },
+      { node: "p", row: 2, column: 1, start: 14, text: "four" },
+    ]);
+    expect(drag(controller(prose), [1, 0], [4, 2])).toBe("one two\nthree four");
+  });
+
+  it("falls back to rows and columns when a node's text changed since the frame", () => {
+    const stale = frame(10, 2, [
+      { node: "p", row: 0, column: 1, text: "old txt" },
+      { node: "p", row: 1, column: 1, start: 8, text: "lines" },
+    ]);
+    expect(drag(controller(stale), [1, 0], [5, 1])).toBe("old txt\nlines");
+  });
+
+  it("extends to the end of the line when the pointer is right of it", () => {
+    expect(drag(controller(code), [3, 1], [22, 2])).toBe("def f():\n    if x:");
+  });
+});
+
+const written = (): Readonly<{ texts: string[]; selection: TextSelectionController }> => {
+  const texts: string[] = [];
+  const clipboard: Pick<SytuiClipboard, "write"> = {
+    write: (text) => {
+      texts.push(text);
+      return Promise.resolve({ ok: true, transport: "osc52", acceptance: "expected" });
+    },
+  };
+  const selection = controller(code);
+  installCopyOnSelect(selection, clipboard, () => true);
+  return { texts, selection };
+};
+
+describe("copy on select", () => {
+  const at = { button: "primary", column: 4, row: 1 } as const;
+
+  it("leaves the clipboard alone after a click, also when the mouse reports a move in place", () => {
+    const { texts, selection } = written();
+    selection.pointer({ action: "press", ...at });
+    selection.pointer({ action: "move", ...at });
+    selection.pointer({ action: "release", ...at });
+    expect(texts).toEqual([]);
+  });
+
+  it("copies a drag, a double click and a shifted click", () => {
+    const { texts, selection } = written();
+    drag(selection, [3, 1], [5, 1]);
+    selection.pointer({ action: "press", ...at, clickCount: 2 });
+    selection.pointer({ action: "release", ...at });
+    selection.pointer({ action: "press", ...at, column: 9, clickCount: 1, modifiers: ["shift"] });
+    selection.pointer({ action: "release", ...at, column: 9 });
+    expect(texts).toEqual(["def", "def", "def f()"]);
+  });
+});
+
+describe("selection boxes", () => {
+  const sides = frame(20, 2, [
+    { node: "old1", row: 0, column: 0, text: "one" },
+    { node: "new1", row: 0, column: 10, text: "uno" },
+    { node: "old2", row: 1, column: 0, text: "two" },
+    { node: "new2", row: 1, column: 10, text: "dos" },
+  ]);
+  const boxed = (): TextSelectionController => {
+    const selection = new TextSelectionController({ frame: sides });
+    selection.setSource((node) => ({
+      text: { old1: "one", new1: "uno", old2: "two", new2: "dos" }[node] ?? "",
+      line: node,
+      box: node.startsWith("old") ? "old" : "new",
+    }));
+    return selection;
+  };
+
+  it("copies and marks one side only when a drag stays in it", () => {
+    const selection = boxed();
+    expect(drag(selection, [0, 0], [2, 1])).toBe("one\ntwo");
+    expect(selection.snapshot.selection).toMatchObject({ left: 0, right: 2 });
+    expect(drag(boxed(), [10, 0], [12, 1])).toBe("uno\ndos");
+  });
+
+  it("takes both sides when a drag crosses them", () => {
+    expect(drag(boxed(), [0, 0], [12, 0])).toBe("one       uno");
+  });
+});

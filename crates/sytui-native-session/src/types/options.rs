@@ -61,6 +61,10 @@ pub struct NativeTextSelection {
     pub anchor: NativeTextSelectionPoint,
     /// Cell where the selection currently ends.
     pub extent: NativeTextSelectionPoint,
+    /// First column selected in each row, when the selection stays inside one box.
+    pub left: Option<u32>,
+    /// Last column selected in each row, when the selection stays inside one box.
+    pub right: Option<u32>,
 }
 
 /// Mode evidence selected by the owning host for one native frame.
