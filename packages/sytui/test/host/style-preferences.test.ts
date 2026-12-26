@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { environmentPreferences, querySystemPreferences } from "../../src/env/preferences.ts";
+import { querySystemPreferences } from "../../src/env/preferences.ts";
 import {
   resolveStyleEnvironment,
   type TerminalAppHostEnvironment,
@@ -55,7 +55,8 @@ describe("preference switches", () => {
   });
 
   it("name the variable when a value is wrong", () => {
-    expect(() => environmentPreferences({ SYTUI_CONTRAST: "high" })).toThrow("SYTUI_CONTRAST");
+    vi.stubEnv("SYTUI_CONTRAST", "high");
+    expect(() => resolveStyleEnvironment({ environment: terminal })).toThrow("SYTUI_CONTRAST");
   });
 });
 

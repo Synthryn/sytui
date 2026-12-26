@@ -1,6 +1,5 @@
 // Motion, contrast and scheme preferences: the SYTUI_* switches, then the desktop's settings.
 import { execFile } from "node:child_process";
-import { configError } from "../config/validate.ts";
 import type { Environment } from "./env.ts";
 
 export interface Preferences {
@@ -9,8 +8,22 @@ export interface Preferences {
   readonly colorScheme?: "dark" | "light";
 }
 
+/** Makes the caller's own error for a switch with a wrong value. */
+export type InvalidPreference = (name: string, expected: string) => Error;
+
 /** The `SYTUI_REDUCED_MOTION`, `SYTUI_CONTRAST` and `SYTUI_COLOR_SCHEME` switches. */
-export function environmentPreferences(env: Environment): Preferences {
+export function environmentPreferences(env: Environment, invalid: InvalidPreference): Preferences {
+  const choice = <const Value extends string>(
+    name: string,
+    value: string | undefined,
+    allowed: readonly Value[],
+  ): Value | undefined => {
+    if (value === undefined || value === "") return undefined;
+    const found = allowed.find((candidate) => candidate === value);
+    if (found === undefined)
+      throw invalid(name, `expected one of ${allowed.map((v) => `"${v}"`).join(", ")}`);
+    return found;
+  };
   const motion = choice("SYTUI_REDUCED_MOTION", env.SYTUI_REDUCED_MOTION, [
     "1",
     "0",
@@ -24,18 +37,6 @@ export function environmentPreferences(env: Environment): Preferences {
     ...(contrast === undefined ? {} : { contrast }),
     ...(colorScheme === undefined ? {} : { colorScheme }),
   };
-}
-
-function choice<const Value extends string>(
-  name: string,
-  value: string | undefined,
-  allowed: readonly Value[],
-): Value | undefined {
-  if (value === undefined || value === "") return undefined;
-  const found = allowed.find((candidate) => candidate === value);
-  if (found === undefined)
-    throw configError(name, `expected one of ${allowed.map((v) => `"${v}"`).join(", ")}`);
-  return found;
 }
 
 let known: Preferences = {};

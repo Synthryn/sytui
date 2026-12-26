@@ -85,7 +85,7 @@ export function configFromEnvironment(env: Environment): SytuiConfig {
       throw configError("SYTUI_TEXT", 'expected one of "pixel", "terminal"');
     layer.text = text;
   }
-  const { colorScheme } = environmentPreferences(env);
+  const { colorScheme } = environmentPreferences(env, configError);
   if (colorScheme !== undefined) layer.colorScheme = colorScheme;
   if (env.SYTUI_RENDERER !== undefined && env.SYTUI_RENDERER !== "")
     layer.renderer = env.SYTUI_RENDERER;

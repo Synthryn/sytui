@@ -81,7 +81,7 @@ export function resolveStyleEnvironment(
   const preferred: Preferences = {
     ...(reportedScheme === null ? {} : { colorScheme: reportedScheme }),
     ...systemPreferences(),
-    ...environmentPreferences(processEnvironment()),
+    ...environmentPreferences(processEnvironment(), invalidPreference),
   };
   const defaults: StyleEnvironment = Object.freeze({
     ascii: conservativeAscii,
@@ -353,6 +353,15 @@ function validateStyleOverride(
   if (override.ascii === false && defaults.ascii === true) {
     throw incoherentStyleOverride("ascii=false cannot override a conservative ASCII terminal");
   }
+}
+
+function invalidPreference(name: string, expected: string): TerminalAppError {
+  return new TerminalAppError(
+    "SYTUI_APP_INVALID_STATE",
+    expected,
+    `${name}: ${expected}`,
+    "correct or unset this environment variable",
+  );
 }
 
 function incoherentStyleOverride(received: string): TerminalAppError {
