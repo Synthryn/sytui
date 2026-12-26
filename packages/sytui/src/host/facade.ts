@@ -156,7 +156,7 @@ export class TerminalAppFacade<State, Root> {
   readonly #styleEnvironmentState: { value: Readonly<StyleEnvironment> };
   readonly #nativeObservationResolver:
     | ((
-        observation: NativeTerminalObservation,
+        observation: NativeTerminalObservation | undefined,
         witness?: NativeSshColorWitness,
       ) => Readonly<StyleEnvironment>)
     | undefined;
@@ -179,7 +179,7 @@ export class TerminalAppFacade<State, Root> {
     beforeSourceCleanup?: () => void | Promise<void>,
     styleEnvironmentState: { value: Readonly<StyleEnvironment> } = { value: styleEnvironment },
     nativeObservationResolver?: (
-      observation: NativeTerminalObservation,
+      observation: NativeTerminalObservation | undefined,
       witness?: NativeSshColorWitness,
     ) => Readonly<StyleEnvironment>,
   ) {
@@ -248,8 +248,9 @@ export class TerminalAppFacade<State, Root> {
     return this.#styleEnvironment;
   }
 
+  /** Reads the style environment again; without an observation, from the host's own facts. */
   setNativeObservation(
-    observation: NativeTerminalObservation,
+    observation: NativeTerminalObservation | undefined,
     witness?: NativeSshColorWitness,
   ): void {
     const next = this.#nativeObservationResolver?.(observation, witness);
@@ -552,10 +553,9 @@ export function createTerminalAppFacade<State, Root>(
     styleEnvironmentState,
     (nativeObservation, witness) =>
       resolveStyleEnvironment(
-        {
-          ...options,
-          environment: { ...options.environment, nativeObservation },
-        },
+        nativeObservation === undefined
+          ? options
+          : { ...options, environment: { ...options.environment, nativeObservation } },
         witness,
       ),
   );

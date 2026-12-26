@@ -710,6 +710,7 @@ async function refreshStyleEnvironment<State>(
   bridge: NativeFacadeBridge<State>,
   witness: NodeTerminalApp<State, PublicTypes.UIElement>["capabilities"]["snapshot"],
   syncRoute: () => boolean,
+  terminalOwnership: NodeTerminalOutputOwnership,
 ): Promise<boolean> {
   const current = assembled.capabilities.snapshot;
   if (
@@ -722,7 +723,13 @@ async function refreshStyleEnvironment<State>(
   )
     return false;
   const before = assembled.app.styleEnvironment;
-  updatePublicNativeStyleEnvironment(session, assembled, bridge, syncRoute);
+  if (terminalOwnership === "native") {
+    updatePublicNativeStyleEnvironment(session, assembled, bridge, syncRoute);
+  } else {
+    // The session only paints for the host writer, so it knows nothing about the terminal.
+    assembled.app.setNativeObservation(undefined);
+    bridge.setStyleEnvironment(assembled.app.styleEnvironment);
+  }
   const after = assembled.app.styleEnvironment;
   if (STYLE_KEYS.some((key) => before[key] !== after[key])) {
     await assembled.app.invalidate();
@@ -746,6 +753,7 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
   readonly resize: (columns: number, rows: number) => void;
 }> {
   const noteCells = createCellSettleWatch(() => options.nativeVectorGraphicsEvidence.refresh());
+  const nativeSession = resolvePublicNativeSession(options.nativeSession);
   let firstFrameChecked = false;
   const backendWatch = createBackendWatch(
     () => backendRepaint.check(),
@@ -761,7 +769,7 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
     consumeInterrupts: options.consumeInterrupts,
     theme: options.theme,
     styleEnvironment: options.styleEnvironment,
-    nativeSession: resolvePublicNativeSession(options.nativeSession),
+    nativeSession,
     nativeVectorGraphicsEvidence: options.nativeVectorGraphicsEvidence,
     textSelection: options.textSelection,
     onAcceptedAppliedCommit: (commit) => {
@@ -798,6 +806,7 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
           bridge,
           witness,
           options.nativeVectorGraphicsEvidence.syncRoute,
+          nativeSession.terminalOwnership,
         ),
       )
       .then((refreshed) => {
@@ -839,7 +848,10 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
       if (options.assembled.selection.route === "ssh") refreshStyle();
     },
     resize: (columns: number, rows: number): void => {
-      if (options.assembled.selection.route === "ssh") {
+      if (
+        nativeSession.terminalOwnership === "native" &&
+        options.assembled.selection.route === "ssh"
+      ) {
         dropColorProof(options.assembled.app);
         options.assembled.app.setNativeObservation(CONSERVATIVE_NATIVE_OBSERVATION);
         bridge.setStyleEnvironment(options.assembled.app.styleEnvironment);
