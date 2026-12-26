@@ -155,7 +155,8 @@ void describe("showcase terminal smoke", { concurrency: 3 }, () => {
       await app.keys(["s", "l", "\r"]);
       await app.until("Picks a number or a range");
       // The source sits under the live example, with its Copy button beside it.
-      await app.click("Copy");
+      // With its icon: the footer says Copy too, and is on screen before the button is.
+      await app.click("◘  Copy");
       await app.until("Copied");
       const source = COMPONENT_DOCS.find((doc) => doc.slug === "slider")?.source;
       assert.ok(source, "the Slider doc has a source");
