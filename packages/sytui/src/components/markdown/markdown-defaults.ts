@@ -105,7 +105,7 @@ export const MARKDOWN_CLASSES: MarkdownClasses = Object.freeze({
   alertTitle: "font-bold",
   alertNote: "text-ring",
   alertTip: "text-ring",
-  alertImportant: "text-primary",
+  alertImportant: "text-ring",
   alertWarning: "text-destructive",
   alertCaution: "text-destructive",
   list: "flex flex-col",

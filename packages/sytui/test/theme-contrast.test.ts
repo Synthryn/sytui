@@ -38,6 +38,10 @@ function themesBelow(first: string, second: string, minimum: number): readonly s
     .map(([name]) => name);
 }
 
+const componentTokens: ReadonlySet<string> = new Set(
+  Object.keys(DEFAULT_COMPONENT_THEME).map((name) => name.slice("--color-".length)),
+);
+
 type Utility = Readonly<{ token: string; alpha: number }>;
 type State = Partial<Record<"bg" | "text", Utility>>;
 
@@ -83,14 +87,11 @@ function componentSources(): [string, string][] {
 
 /** `file [state] text/bg` for each state pair under its minimum, with the themes it fails in. */
 function failingStates(): Map<string, string[]> {
-  const tokens = new Set(
-    Object.keys(DEFAULT_COMPONENT_THEME).map((name) => name.slice("--color-".length)),
-  );
   const failing = new Map<string, string[]>();
   for (const [path, source] of componentSources()) {
     if (NO_TEXT.has(path)) continue;
     for (const [, , classes] of source.matchAll(/(["'`])((?:(?!\1)[^\n])*)\1/gu)) {
-      const found = states(classes ?? "", tokens);
+      const found = states(classes ?? "", componentTokens);
       for (const [key, own] of found) {
         // Inactive controls are exempt from the text rule, but their words still have to show.
         const minimum = key.includes("disabled") ? 1.5 : 4.5;
@@ -159,6 +160,26 @@ describe("built-in theme contrast", () => {
   it("keeps links readable on the page and on a card", () => {
     expect(themesBelow("--color-ring", "--color-background", 4.5)).toEqual([]);
     expect(themesBelow("--color-ring", "--color-card", 4.5)).toEqual([]);
+  });
+
+  it("keeps code, Markdown and palette words readable where they have no fill", () => {
+    const files = ["code-block/code-block", "markdown/markdown", "command-palette/command-palette"];
+    const used = files.flatMap((file) => {
+      const path = `../src/components/${file}-defaults.ts`;
+      const source = readFileSync(new URL(path, import.meta.url), "utf8");
+      return [...source.matchAll(/"([^"\n]*)"/gu)]
+        .map(([, classes]) => states(classes ?? "", componentTokens).get(""))
+        .flatMap((state) => (state?.text && !state.bg ? [state.text.token] : []));
+    });
+    expect(new Set(used)).toContain("ring");
+    const failing = [...new Set(used)].flatMap((token) =>
+      ["background", "card"].flatMap((surface) =>
+        themesBelow(`--color-${token}`, `--color-${surface}`, 4.5).map(
+          (theme) => `${theme} ${token}/${surface}`,
+        ),
+      ),
+    );
+    expect(failing).toEqual([]);
   });
 
   it("keeps plain text readable on a secondary surface", () => {

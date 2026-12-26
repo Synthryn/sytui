@@ -58,7 +58,7 @@ export const COMMAND_PALETTE_CLASSES: CommandPaletteClasses = Object.freeze({
   item: "flex flex-row gap-1 px-2 rounded-md text-foreground data-[hovered]:bg-hover data-[pressed]:bg-secondary data-[pressed]:text-secondary-foreground data-[focus-visible]:bg-ring data-[hovered]:data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[disabled]:text-muted-foreground",
   header: "text-muted-foreground px-2 pt-1",
   label: "flex flex-row flex-1",
-  match: "text-primary font-bold underline",
+  match: "font-bold underline",
   description: "text-muted-foreground",
   owner: "text-muted-foreground italic",
   shortcut: "rounded-md bg-muted px-2 text-muted-foreground",
