@@ -1,3 +1,4 @@
+import type { InputCaretQuery } from "./direct-input.ts";
 import type { NativeStyleProblem, StyleEvidenceMap } from "./react/index.ts";
 import type { InlineBridge } from "./inline-bridge.ts";
 import type { TextSelectionSourceLookup } from "./controllers/text-selection-source.ts";
@@ -31,6 +32,8 @@ export interface DirectHostBindings {
   readonly defaultFocusTarget: () => bigint | null;
   /** True for a node an explicit input binding owns: its controller edits it, the direct `input` leaves its keys, text and paste alone. */
   readonly isInputBound: (node: bigint) => boolean;
+  /** The character an input shows at a window cell, from the applied native frame. */
+  readonly caretAt: InputCaretQuery;
   /** Moves host focus to a native node (`ref.focus()`); throws when refused. */
   readonly focus: (node: bigint) => void;
   /** Leaves nothing focused (`ref.blur()`). */

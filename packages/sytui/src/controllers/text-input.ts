@@ -68,6 +68,7 @@ import {
   cursorBoundary,
   floorGraphemeBoundary,
   nextBoundary,
+  backspaceStart,
   previousBoundary,
 } from "./text-input-graphemes.ts";
 import {
@@ -88,7 +89,7 @@ import {
   setTextInputValue,
   type TextInputEditContext,
 } from "./text-input-edit-operations.ts";
-import { dispatchTextInputPointer } from "./text-input-pointer.ts";
+import { dispatchTextInputPointer, type TextInputPointerOrigin } from "./text-input-pointer.ts";
 import { success, failure } from "../runtime/result.ts";
 
 export interface TextInputSnapshot extends ControllerSnapshot {
@@ -175,11 +176,13 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
   #navigation: TextInputNavigationCache;
   #anchor = 0;
   #preferredColumn: number | undefined;
+  /** Where Home put the caret, until it moves or the text changes. */
+  #homeOffset: number | undefined;
   #history: TextInputHistory;
   #viewport: TextInputViewport;
   readonly #wrap: TextInputWrap;
   #composition: ActiveTextInputComposition | null = null;
-  #pointerAnchor: number | undefined;
+  #pointerOrigin: TextInputPointerOrigin | undefined;
   #pointerDragging = false;
   readonly #wordPolicy: TextInputWordPolicy;
   #historySnapshot = (): TextHistory =>
@@ -348,10 +351,10 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
           lines: this.layoutLines(this.snapshot.value),
           wordPolicy: this.#wordPolicy,
           anchor: this.#anchor,
-          pointerAnchor: this.#pointerAnchor,
+          pointerOrigin: this.#pointerOrigin,
           pointerDragging: this.#pointerDragging,
-          setPointerAnchor: (anchor) => {
-            this.#pointerAnchor = anchor;
+          setPointerOrigin: (origin) => {
+            this.#pointerOrigin = origin;
           },
           setPointerDragging: (dragging) => {
             this.#pointerDragging = dragging;
@@ -442,7 +445,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     }
     if (!focused) {
       this.#pointerDragging = false;
-      this.#pointerAnchor = undefined;
+      this.#pointerOrigin = undefined;
     }
     const next =
       focused || this.#composition === null
@@ -486,13 +489,11 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
   private move(kind: MovementKind, extend: boolean): ControllerResult<TextInputSnapshot> {
     const { cursor, selectionStart, selectionEnd, value } = this.snapshot;
     const hasSelection = selectionStart !== selectionEnd;
-    if (!extend && hasSelection) {
-      const collapseToStart =
-        kind === "left" ||
-        kind === "word-left" ||
-        kind === "home" ||
-        kind === "document-home" ||
-        kind === "up";
+    // Home and End name a place, so they go there; the arrows only leave the selection.
+    const named =
+      kind === "home" || kind === "end" || kind === "document-home" || kind === "document-end";
+    if (!extend && hasSelection && !named) {
+      const collapseToStart = kind === "left" || kind === "word-left" || kind === "up";
       const target = collapseToStart ? selectionStart : selectionEnd;
       this.#anchor = target;
       this.#preferredColumn = undefined;
@@ -510,9 +511,11 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
       target = findWordForward(value, cursor, this.#navigation.words(value), this.#wordPolicy);
     else if (kind === "home" || kind === "end") {
       const lines = this.layoutLines(value);
+      // A soft wrap gives the end of one row and the start of the next the same offset. That offset
+      // counts as the end of the upper row, except where Home has just put the caret.
       const line =
         lines[
-          this.#wrap
+          this.#wrap && cursor !== this.#homeOffset
             ? visualLineIndexAt(this.visualRows(value), cursor)
             : lineIndexAt(lines, cursor)
         ];
@@ -543,7 +546,9 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
 
     const anchor = extend ? this.#anchor : target;
     if (!extend) this.#anchor = target;
-    return this.commitState(this.textState(value, target, anchor, true, boundaries));
+    const next = this.textState(value, target, anchor, true, boundaries);
+    this.#homeOffset = kind === "home" ? target : undefined;
+    return this.commitState(next);
   }
 
   private delete(kind: DeleteKind): ControllerResult<TextInputSnapshot> {
@@ -552,7 +557,8 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     let end = selectionEnd;
     const boundaries = this.#metrics.get(value).boundaries;
     if (start === end) {
-      if (kind === "delete-backward") start = previousBoundary(boundaries, cursor);
+      if (kind === "delete-backward")
+        start = backspaceStart(this.snapshot.value, previousBoundary(boundaries, cursor), cursor);
       else if (kind === "delete-forward") end = nextBoundary(boundaries, cursor);
       else if (kind === "delete-word-backward") {
         start = findWordBackward(value, cursor, this.#navigation.words(value), this.#wordPolicy);
@@ -567,7 +573,8 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
         }
       }
     }
-    start = floorGraphemeBoundary(boundaries, start);
+    // Backspace may stop inside a cluster (it takes one accent, not the letter).
+    if (kind !== "delete-backward") start = floorGraphemeBoundary(boundaries, start);
     end =
       kind === "delete-line-forward"
         ? floorGraphemeBoundary(boundaries, end)
@@ -703,6 +710,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
   ): TextInputSnapshot {
     const normalizedCursor = cursorBoundary(boundaries, cursor);
     const normalizedAnchor = cursorBoundary(boundaries, anchor);
+    this.#homeOffset = undefined;
     const selectionStart = Math.min(normalizedAnchor, normalizedCursor);
     const selectionEnd = Math.max(normalizedAnchor, normalizedCursor);
     const metrics = this.#metrics.get(value);

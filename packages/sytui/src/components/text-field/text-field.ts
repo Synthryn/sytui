@@ -174,6 +174,7 @@ export function TextField(props: TextFieldProps): ReactElement {
       provide(InputContext, {
         ...input,
         onKeyDown: (event: KeyboardEvent) => {
+          event.continuePropagation();
           onKeyDown?.(event);
           state.submitOnEnter(event);
         },

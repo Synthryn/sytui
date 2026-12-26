@@ -39,6 +39,22 @@ export function validateMouseEvent(
   return { kind: "dispatch" };
 }
 
+/**
+ * A mouse motion report that names no held button, while a press is still open: the terminal never
+ * sent the release (Kitty before 0.34 drops one outside its window). The press has ended.
+ */
+export function lostRelease(active: ActivePointerState | null, event: InputMouseEvent): boolean {
+  return (
+    active !== null &&
+    // Terminal reports carry the device "unknown"; touch and pen contacts have their own lifecycle.
+    active.device !== "touch" &&
+    active.device !== "pen" &&
+    active.device === (event.device ?? "mouse") &&
+    event.action === "move" &&
+    event.button === "none"
+  );
+}
+
 function isIgnoredMove(activePointer: ActivePointerState | null, event: InputMouseEvent): boolean {
   return event.action === "move" && !hasActivePointerForRoute(activePointer, event);
 }

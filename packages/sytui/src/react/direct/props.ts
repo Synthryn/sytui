@@ -206,7 +206,9 @@ function isReserved(kind: DirectKind, name: string): boolean {
 
 /** Scalar semantics of an input, as native snapshots read them. */
 function semanticProperties(semantics: unknown): Map<string, SlicePropertyValue> {
-  const out = new Map<string, SlicePropertyValue>();
+  const out = new Map<string, SlicePropertyValue>([
+    ["semanticRole", { kind: "text", value: "textbox" }],
+  ]);
   if (typeof semantics !== "object" || semantics === null || Array.isArray(semantics)) return out;
   const record = semantics as Readonly<Record<string, unknown>>;
   const text = (source: string, name: string): void => {

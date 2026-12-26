@@ -77,6 +77,8 @@ export interface DirectAppAssemblyOptions {
   readonly profile?: ResolvedProfile;
   /** Wheel acceleration and gliding; the defaults suit a terminal, tests inject a clock. */
   readonly scrollFeel?: ScrollFeel;
+  /** The clock click counts read; tests inject one. */
+  readonly clickClock?: () => number;
   /** Fit the native root to its content height, with the viewport rows as the cap (inline footer). */
   readonly fitHeight?: boolean;
   /** Told of what event handlers throw or reject with. */
@@ -151,6 +153,8 @@ function createHostLink(onHandlerError: HandlerErrorReporter | undefined) {
   const focusedNode = (): bigint | null => host?.focusedNode() ?? null;
   const defaultFocusTarget = (): bigint | null => host?.defaultFocusTarget() ?? null;
   const isInputBound = (node: bigint): boolean => host?.isInputBound(node) ?? false;
+  const caretAt: DirectHostBindings["caretAt"] = (node, column, row, value) =>
+    host?.caretAt(node, column, row, value) ?? null;
   const style = (): ReturnType<DirectHostBindings["style"]> => {
     if (host === null) throw new TypeError("the direct source is not bound to a running host");
     return host.style();
@@ -171,6 +175,7 @@ function createHostLink(onHandlerError: HandlerErrorReporter | undefined) {
     focusedNode,
     defaultFocusTarget,
     isInputBound,
+    caretAt,
     style,
     ascii,
     graph,
@@ -283,6 +288,7 @@ function createNodeAllocator(): { next(): SliceHandle } {
 interface EventsHost {
   readonly graph: Parameters<typeof createDirectEvents>[0]["graph"];
   readonly isInputBound: (node: bigint) => boolean;
+  readonly caretAt: DirectHostBindings["caretAt"];
   readonly style: DirectHostBindings["style"];
 }
 
@@ -292,14 +298,16 @@ function assemblyEvents(
   root: ReturnType<typeof createDirectRoot>,
   requestFrame: () => void,
   profiler: FrameProfiler | undefined,
-  { graph, isInputBound }: EventsHost,
-  { scrollFeel, app }: DirectAppAssemblyOptions,
+  { graph, isInputBound, caretAt }: EventsHost,
+  { scrollFeel, clickClock, app }: DirectAppAssemblyOptions,
   onHandlerError: HandlerErrorReporter | undefined,
 ): DirectInputHooks {
   const onReply = app?.onTerminalReply;
   const events = createDirectEvents({
     graph,
     isInputBound,
+    caretAt,
+    ...(clickClock === undefined ? {} : { now: clickClock }),
     batch: (run) =>
       env.flushSync(
         onHandlerError === undefined ? run : () => containHandlerErrors(run, onHandlerError),
@@ -315,6 +323,7 @@ function assemblyEvents(
     requestFrame,
     ...(scrollFeel === undefined ? {} : { scrollFeel }),
     ...(onReply === undefined ? {} : { onReply }),
+    ...(app?.chordPending === undefined ? {} : { chordPending: app.chordPending }),
   });
   return profiler === undefined ? events : profileEvents(events, profiler);
 }

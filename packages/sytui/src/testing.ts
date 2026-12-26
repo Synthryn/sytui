@@ -17,7 +17,13 @@ import { createScreen, frameText, type Screen } from "./testing-screen.ts";
 import { TestInputStream, TestOutputStream } from "./testing-streams.ts";
 import { createUser, type User } from "./testing-user.ts";
 
-export type { PointerAction, PointerButton, PointerInput, User } from "./testing-user.ts";
+export type {
+  PointerAction,
+  PointerButton,
+  PointerInput,
+  PointerModifier,
+  User,
+} from "./testing-user.ts";
 export type { ScrollFeel } from "./direct-scroll.ts";
 export type {
   RoleQueryOptions,
@@ -107,6 +113,27 @@ async function listening(input: TestInputStream): Promise<void> {
   throw new Error("render: the application did not start reading input");
 }
 
+/** Moves the motion clock. Clicks count by it too, not by how fast the machine runs the test. */
+function createTestClock(motion: () => ((millis: number) => void) | undefined): {
+  now: () => number;
+  advanceClock: (millis: number) => void;
+  nextGesture: () => void;
+} {
+  let now = 0;
+  return {
+    now: () => now,
+    advanceClock: (millis) => {
+      const advance = motion();
+      if (advance === undefined) throw new Error("user.advanceTime: no native session");
+      advance(millis);
+      now += millis;
+    },
+    nextGesture: () => {
+      now += 1000;
+    },
+  };
+}
+
 /**
  * Mount a React tree on the direct path of a real native session behind scripted
  * terminal streams, and return the queries and user events that drive it.
@@ -137,6 +164,8 @@ export async function render(
       },
     },
   });
+  let advanceClock: ((millis: number) => void) | undefined;
+  const clock = createTestClock(() => advanceClock);
   const assembly = createDirectAppAssembly({
     ...(options.theme === undefined ? {} : { theme: options.theme }),
     app: createAppServices({
@@ -149,6 +178,7 @@ export async function render(
     ...(options.strictUtilities === undefined ? {} : { strictUtilities: options.strictUtilities }),
     ...(options.tailwind === undefined ? {} : { tailwind: options.tailwind }),
     scrollFeel: options.scrollFeel ?? { notchRows: 1, animate: false },
+    clickClock: clock.now,
     ...(options.onError === undefined ? {} : { onError: options.onError }),
   });
   await assembly.ready.catch((cause: unknown) => {
@@ -156,7 +186,6 @@ export async function render(
     throw cause;
   });
   assembly.render(element);
-  let advanceClock: ((millis: number) => void) | undefined;
   const app: SytuiApp<null> = createSourceApp({
     inline,
     advanced: {
@@ -217,10 +246,7 @@ export async function render(
   const screen = createScreen(app, settled);
   return Object.freeze({
     user: createUser(input, output, settled, {
-      advanceClock: (millis) => {
-        if (advanceClock === undefined) throw new Error("user.advanceTime: no native session");
-        advanceClock(millis);
-      },
+      ...clock,
       frame: async () => void (await app.invalidate()),
     }),
     screen,

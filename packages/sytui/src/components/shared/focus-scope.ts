@@ -136,12 +136,32 @@ export function useFocusScope(
     if (key !== "tab" && key !== "previous") return;
     if (event.modifiers.some((name) => name !== "shift")) return;
     if (inNestedOverlay(root.current, event.target)) return;
+    if (inNestedContain(root.current, event.target)) return;
     event.preventDefault();
     const walk = { wrap: true, accept: tabStop };
     if (shift) manager.focusPrevious(walk);
     else manager.focusNext(walk);
   };
+  useLayoutEffect(() => {
+    const instance = root.current === null ? undefined : instanceOfHandle(root.current);
+    if (!contain || instance === undefined) return undefined;
+    CONTAINING.add(instance);
+    return () => {
+      CONTAINING.delete(instance);
+    };
+  }, [contain, root]);
   return contain ? { onKeyDownCapture } : {};
+}
+
+/** The roots of the mounted containing scopes. */
+const CONTAINING = new Set<object>();
+
+/** Whether `target` sits inside a containing scope nested in `root` (the innermost scope owns Tab). */
+function inNestedContain(root: DirectHandle | null, target: DirectHandle): boolean {
+  const outer = root === null ? undefined : instanceOfHandle(root);
+  for (let at = instanceOfHandle(target) ?? null; at !== null && at !== outer; at = at.parent)
+    if (CONTAINING.has(at)) return true;
+  return false;
 }
 
 /** Whether `target` sits inside an overlay that is itself inside `root` (that overlay owns its Tab). */

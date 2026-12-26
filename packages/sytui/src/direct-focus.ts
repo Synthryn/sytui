@@ -59,6 +59,20 @@ export function topModal(host: DirectFocusHost): DirectInstance | undefined {
   return openModals(host).at(-1);
 }
 
+/** Not hidden, and inside the open modal when one is open: where native focus can land. */
+export function reachable(instance: DirectInstance, modal: DirectInstance | undefined): boolean {
+  let inModal = modal === undefined;
+  for (
+    let at: DirectInstance | undefined = instance;
+    at !== undefined;
+    at = at.parent ?? undefined
+  ) {
+    if (at.hidden) return false;
+    if (at === modal) inModal = true;
+  }
+  return inModal;
+}
+
 /** The open modal overlays in tree order; the snapshot opens their scopes in this order. */
 function openModals(host: DirectFocusHost): DirectInstance[] {
   const modals: DirectInstance[] = [];
@@ -103,9 +117,15 @@ function walk(
     if (outside && !wrap) return null;
     index = ((index % all.length) + all.length) % all.length;
     const candidate = all[index];
-    if (candidate !== undefined && take(candidate)) return candidate;
+    if (candidate !== undefined && hasArea(candidate) && take(candidate)) return candidate;
   }
   return null;
+}
+
+/** The host refuses focus on a node without area, so a walk must step over it. */
+export function hasArea(instance: DirectInstance): boolean {
+  const rect = publicInstanceOf(instance).getRect();
+  return rect === null || (rect.width > 0 && rect.height > 0);
 }
 
 function hostFor(root: DirectHandle | undefined): {

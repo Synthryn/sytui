@@ -347,7 +347,7 @@ describe("SyTUI input interaction host", () => {
     ]);
   });
 
-  it("keeps drag and context ownership when motion or release omits the button", () => {
+  it("keeps drag and context ownership when a release omits the button", () => {
     const invocations: CommandInvocation[] = [];
     const { commands, host } = hostFixture({
       onCommand: (invocation) => {
@@ -380,7 +380,7 @@ describe("SyTUI input interaction host", () => {
       host.dispatch({
         type: "mouse",
         action: "move",
-        button: "none",
+        button: "primary",
         column: 4,
         row: 2,
         delta: 0,

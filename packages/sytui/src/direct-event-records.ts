@@ -27,7 +27,11 @@ export type NativePointer = Readonly<{
   target: bigint | null;
   /** Wheel rows, positive downward; zero for every other phase. */
   deltaRow: number;
+  modifiers: readonly string[];
 }>;
+
+/** Escape events an overlay with a modal scope of its own stopped so that only the host closes that scope. */
+export const scopeDismissals = new WeakSet<object>();
 
 export class KeyEvent implements DirectKeyEvent, PropagatingEvent {
   readonly type: "keydown" | "keyup";
@@ -73,12 +77,17 @@ export class KeyEvent implements DirectKeyEvent, PropagatingEvent {
   }
 }
 
+/** The app-facing name of a modifier: the protocol says `control`. */
+function modifierName(modifier: string): string {
+  return modifier === "control" ? "ctrl" : modifier;
+}
+
 export function keyOf(event: SemanticEvent): NativeKey | null {
   if (event.kind !== "key") return null;
   return {
     key: event.key,
     text: event.text,
-    modifiers: event.modifiers.map((modifier) => (modifier === "control" ? "ctrl" : modifier)),
+    modifiers: event.modifiers.map(modifierName),
     phase: event.phase,
   };
 }
@@ -134,6 +143,7 @@ export function pointerOf(
     row: event.row,
     target,
     deltaRow: event.deltaRow,
+    modifiers: Object.freeze(event.modifiers.map(modifierName)),
   };
 }
 
@@ -158,5 +168,6 @@ export function pointerOfRecord(
     row: event.row,
     target,
     deltaRow: event.delta,
+    modifiers: event.modifiers,
   };
 }

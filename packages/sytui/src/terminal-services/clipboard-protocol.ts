@@ -12,19 +12,23 @@ const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/u;
 /** The Kitty id alphabet; anything else is stripped by the terminal, so it never goes out. */
 const ID = /^[A-Za-z0-9_+.-]+$/u;
 
+const base64 = (text: string): string => Buffer.from(text, "utf8").toString("base64");
+
 /** One read request: `ESC ] 5522 ; type=read[:loc=primary]:id=<id> ; <base64 mime list> ESC \`. */
 export function encodeClipboardRead(
   mimeTypes: readonly string[],
   target: SytuiClipboardTarget,
   id: string,
+  grant?: Readonly<{ readonly password: string; readonly name: string }>,
 ): Uint8Array {
   if (!ID.test(id)) throw new RangeError("a clipboard request id uses letters, digits and _+.-");
   if (mimeTypes.length === 0 || mimeTypes.some((mime) => !/^[^\s;]+$/u.test(mime))) {
     throw new RangeError("clipboard MIME types are non-empty words without spaces");
   }
   const location = target === "primary" ? ":loc=primary" : "";
-  const list = Buffer.from(mimeTypes.join(" "), "utf8").toString("base64");
-  return ENCODER.encode(`${ESC}]5522;type=read${location}:id=${id};${list}${ST}`);
+  const list = base64(mimeTypes.join(" "));
+  const who = grant === undefined ? "" : `:pw=${base64(grant.password)}:name=${base64(grant.name)}`;
+  return ENCODER.encode(`${ESC}]5522;type=read${location}:id=${id}${who};${list}${ST}`);
 }
 
 /** The DECRQM query for the paste-events mode, which a terminal answers only when it speaks OSC 5522. */

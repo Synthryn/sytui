@@ -985,7 +985,10 @@ over the live frame and accessibility snapshot), `rerender`, `unmount` and
 `hover`, `scroll`, `advanceTime` and `resize`; each resolves once the frame has
 settled. `pointer({ target, action, button })` takes `button: "primary"`
 (the default), `"middle"` or `"secondary"`, so `button: "secondary"` simulates a
-right-click. Always `unmount()` in a `finally` block.
+right-click. `action: "drag"` with `to` drags, `clickCount` double- or triple-clicks and
+`modifiers` holds keys. The testing API publishes a frame before layout callbacks run;
+under `run()` they may not have run yet when a key arrives, so do not rely on that order.
+Always `unmount()` in a `finally` block.
 
 ```tsx
 import assert from "node:assert/strict";

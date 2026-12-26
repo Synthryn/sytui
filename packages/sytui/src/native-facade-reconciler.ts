@@ -230,7 +230,11 @@ function reconcileDirectFrame<State>(
       // Other focus waits for the release, then reveals.
       revealFocus:
         !host.events.pointerHeld() &&
-        takeFocusReveal(options.interaction, artifacts, host.events.pointerFocus()),
+        takeFocusReveal(
+          options.interaction,
+          changed ? artifacts : null,
+          host.events.pointerFocus(),
+        ),
       styleStates: cache.styleStates(
         targetBindings,
         artifacts,
@@ -285,11 +289,14 @@ function reconcileDirectFrame<State>(
 
 function takeFocusReveal(
   interaction: NativeFacadeReconcilerOptions<unknown>["interaction"],
-  artifacts: InputInteractionArtifactSnapshot | null | undefined,
+  built: InputInteractionArtifactSnapshot | null,
   pointerFocus: bigint | null,
 ): boolean {
-  const focused = artifacts?.accessibility.focusedNodeId;
-  const nodeId = typeof focused === "string" && /^\d+$/u.test(focused) ? BigInt(focused) : null;
+  // The host's focus first: artifacts follow it only at the next React commit, and a plain control
+  // just changes style on focus. A new tree names the control it is about to focus itself.
+  const next = built?.accessibility.focusedNodeId;
+  const predicted = typeof next === "string" && /^\d+$/u.test(next) ? BigInt(next) : null;
+  const nodeId = interaction?.snapshot.focusedNodeId ?? predicted;
   const owed = interaction?.takeFocusReveal(nodeId) ?? false;
   return owed && nodeId !== pointerFocus;
 }

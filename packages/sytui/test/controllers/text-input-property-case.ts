@@ -1,7 +1,8 @@
 import { graphemeSegments, TextInputController } from "../../src/controllers/index.ts";
 
 function dispatch(controller: TextInputController, key: string): void {
-  const result = controller.dispatch({ kind: "keyboard", key });
+  const modifiers = key === "Home" ? (["control"] as const) : [];
+  const result = controller.dispatch({ kind: "keyboard", key, modifiers });
   if (!result.ok) throw new Error(result.error.code);
 }
 
@@ -74,7 +75,12 @@ export function runMixedEdits(iterations: number): {
     } else if (kind === 3 && boundary > 0) {
       dispatch(controller, "Backspace");
       const start = path[path.indexOf(boundary) - 1] ?? 0;
-      state = `${state.slice(0, start)}${state.slice(boundary)}`;
+      // Backspace removes an emoji, flag or line break whole, else the last code point of a cluster.
+      const cluster = state.slice(start, boundary);
+      const removed = /[\p{Extended_Pictographic}\p{Regional_Indicator}\u20E3\r\n]/u.test(cluster)
+        ? cluster
+        : (Array.from(cluster).at(-1) ?? "");
+      state = `${state.slice(0, boundary - removed.length)}${state.slice(boundary)}`;
     }
     if (controller.snapshot.value !== state) {
       throw new Error("incremental edit changed text outside the requested grapheme");

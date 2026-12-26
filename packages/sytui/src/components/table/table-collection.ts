@@ -119,7 +119,7 @@ export class TableKeyboardDelegate<Item> implements KeyboardDelegate {
     const node = this.#collection.getItem(key);
     switch (node?.type) {
       case "item":
-        return this.#rows.getKeyAbove(key);
+        return this.#rows.getKeyAbove(key) ?? this.#header(0);
       case "cell": {
         const above = this.#rows.getKeyAbove(node.parentKey ?? key);
         return above === null

@@ -15,9 +15,9 @@ import {
   publicInstanceOf,
   unbindInstanceFocus,
 } from "./react/index.ts";
-import { hasHandler, isDisabled, propFunction } from "./direct-interaction-props.ts";
+import { hasHandler, isDisabled, isFocusable, propFunction } from "./direct-interaction-props.ts";
 import { watchHandlerResult, type HandlerErrorReporter } from "./handler-errors.ts";
-import { topModal, topModalScopeId } from "./direct-focus.ts";
+import { hasArea, reachable, topModal, topModalScopeId } from "./direct-focus.ts";
 import { buildSnapshot, instanceTarget, type SnapshotMemo } from "./direct-interaction-snapshot.ts";
 
 const LAYOUT_PROPS: readonly string[] = ["onLayoutChange", "onScroll"];
@@ -250,6 +250,18 @@ class Graph implements DirectInteractionGraph {
   }
 
   focused(): DirectInstance | undefined {
+    // A request waiting for its publication already counts, as `document.activeElement` does right
+    // after `focus()`: otherwise a second mover in the same frame would override it. One behind an
+    // open modal does not: the page there is inert.
+    const pending = this.pendingFocusTarget();
+    const next = pending === null ? undefined : this.resolve(pending);
+    if (
+      next !== undefined &&
+      isFocusable(next) &&
+      reachable(next, this.topModal()) &&
+      hasArea(next)
+    )
+      return next;
     const node = this.focusedNode();
     return node === null ? undefined : this.resolve(node);
   }

@@ -37,6 +37,7 @@ export function createAppServices(request: {
       started().notify({ route: request.notifications(), ...notification }),
     terminalTitle: async (title) => started().terminalTitle(title),
     onTerminalReply: (reply) => acceptClipboardReply(started().clipboard, reply),
+    chordPending: () => (started().interaction.snapshot.keySequence?.pending.length ?? 0) > 0,
     environment: stableReader(() => detectEnvironment({ capabilities: started().capabilities })),
     capabilitySnapshot: stableReader(() => started().capabilities.snapshot),
     capabilities: {
