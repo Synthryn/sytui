@@ -156,6 +156,7 @@ function createHostLink(onHandlerError: HandlerErrorReporter | undefined) {
   const isInputBound = (node: bigint): boolean => host?.isInputBound(node) ?? false;
   const caretAt: DirectHostBindings["caretAt"] = (node, column, row, value) =>
     host?.caretAt(node, column, row, value) ?? null;
+  const nodeAt: DirectHostBindings["nodeAt"] = (column, row) => host?.nodeAt(column, row) ?? null;
   const style = (): ReturnType<DirectHostBindings["style"]> => {
     if (host === null) throw new TypeError("the direct source is not bound to a running host");
     return host.style();
@@ -177,6 +178,7 @@ function createHostLink(onHandlerError: HandlerErrorReporter | undefined) {
     defaultFocusTarget,
     isInputBound,
     caretAt,
+    nodeAt,
     style,
     ascii,
     graph,
@@ -290,6 +292,7 @@ interface EventsHost {
   readonly graph: Parameters<typeof createDirectEvents>[0]["graph"];
   readonly isInputBound: (node: bigint) => boolean;
   readonly caretAt: DirectHostBindings["caretAt"];
+  readonly nodeAt: DirectHostBindings["nodeAt"];
   readonly style: DirectHostBindings["style"];
 }
 
@@ -299,7 +302,7 @@ function assemblyEvents(
   root: ReturnType<typeof createDirectRoot>,
   requestFrame: () => void,
   profiler: FrameProfiler | undefined,
-  { graph, isInputBound, caretAt }: EventsHost,
+  { graph, isInputBound, caretAt, nodeAt }: EventsHost,
   { scrollFeel, clickClock, app }: DirectAppAssemblyOptions,
   onHandlerError: HandlerErrorReporter | undefined,
 ): DirectInputHooks {
@@ -308,6 +311,7 @@ function assemblyEvents(
     graph,
     isInputBound,
     caretAt,
+    nodeAt,
     ...(clickClock === undefined ? {} : { now: clickClock }),
     batch: (run) =>
       env.flushSync(

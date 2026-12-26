@@ -111,6 +111,10 @@ function bindDirectHost<State>(
 ): void {
   source.direct.bind({
     caretAt: (node, column, row, value) => caretInFrame(session(), node, column, row, value),
+    nodeAt: (column, row) => {
+      const node = session()?.hitTest?.(column, row)?.target.node;
+      return node === undefined ? null : BigInt(node);
+    },
     isInputBound: (node) => inputBindings.some((binding) => binding.nodeId === node),
     defaultFocusTarget: () => interactionOptions?.defaultFocusTarget?.() ?? null,
     focusedNode: () => interactionState.current?.snapshot.focusedNodeId ?? null,

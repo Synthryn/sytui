@@ -119,6 +119,8 @@ describe("direct overlay host", () => {
     expect(before).toBeGreaterThan(0);
     await view.user.scroll(view.getByText("row0"), 2);
     expect(popoverRow(view)).toBe(before - 2);
+    // Two notches, once: planning the overlay must not replay the wheel.
+    expect(view.frame().split("\n")[0]).toContain("open");
   });
 
   it("places an overlay below its anchor", async () => {

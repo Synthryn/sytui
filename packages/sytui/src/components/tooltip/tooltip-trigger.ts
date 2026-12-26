@@ -9,10 +9,11 @@ import {
   type ReactElement,
   type ReactNode,
   type Ref,
+  type RefObject,
 } from "react";
 import { useTooltipTriggerState } from "../shared/lazy-stately.ts";
-import type { TooltipTriggerProps } from "react-stately";
-import type { DirectHandle } from "../../react/index.ts";
+import type { TooltipTriggerProps, TooltipTriggerState } from "react-stately";
+import { focusHostOf, instanceOfHandle, type DirectHandle } from "../../react/index.ts";
 import { ButtonContext, type ButtonProps } from "../button/button.ts";
 import { LinkContext } from "../link/link.ts";
 import { ToggleButtonContext } from "../toggle-button/toggle-button.ts";
@@ -76,6 +77,23 @@ function mergeTrigger<Props extends TriggerProps>(
   return merge(outer);
 }
 
+/** As in a browser, scrolling what holds the trigger closes its tooltip. */
+function useCloseOnScroll(
+  triggerRef: RefObject<DirectHandle | null>,
+  state: TooltipTriggerState,
+): void {
+  useEffect(() => {
+    const handle = triggerRef.current;
+    const instance = !state.isOpen || handle === null ? undefined : instanceOfHandle(handle);
+    if (instance === undefined) return undefined;
+    return focusHostOf(instance)?.subscribeScroll((scrolled) => {
+      let at = instance.parent;
+      while (at !== null && at !== scrolled) at = at.parent;
+      if (at !== null) state.close(true);
+    });
+  });
+}
+
 /**
  * Hover shows the tooltip after `delay`, keyboard focus at once; leave, blur, a press or Escape
  * hide it. The trigger reports it through `aria-describedby`.
@@ -94,6 +112,7 @@ export function TooltipTrigger(given: TooltipTriggerComponentProps): ReactElemen
   useEffect(() => {
     if (isDisabled && state.isOpen) state.close(true);
   });
+  useCloseOnScroll(triggerRef, state);
   const buttonOuter = useContext(ButtonContext);
   const toggleOuter = useContext(ToggleButtonContext);
   const linkOuter = useContext(LinkContext);

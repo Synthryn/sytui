@@ -40,7 +40,10 @@ import {
   type NativeKey,
   type NativePointer,
   modifierKeys,
+  POINTER_EVENTS,
+  POINTER_PROPS,
 } from "./direct-event-records.ts";
+import { ScrollFollow } from "./direct-scroll-follow.ts";
 import type { InputModifier } from "./host/input-types.ts";
 import { HeldButtons, underPointer } from "./direct-pointer-buttons.ts";
 import { MULTI_CLICK_MS } from "./controllers/shared.ts";
@@ -65,19 +68,6 @@ function typesInto(target: DirectInstance | undefined, key: string): boolean {
 }
 
 const HOVER_PROPS: readonly string[] = ["onHoverStart", "onHoverEnd"];
-const POINTER_PROPS: readonly string[] = [
-  "onPointerDown",
-  "onPointerMove",
-  "onPointerUp",
-  "onPointerCancel",
-];
-const POINTER_EVENTS = Object.freeze({
-  press: Object.freeze({ type: "pointerdown", name: "onPointerDown" }),
-  move: Object.freeze({ type: "pointermove", name: "onPointerMove" }),
-  release: Object.freeze({ type: "pointerup", name: "onPointerUp" }),
-  cancel: Object.freeze({ type: "pointercancel", name: "onPointerCancel" }),
-} as const);
-
 class Events implements DirectInputHooks {
   readonly #graph: DirectInteractionGraph;
   readonly #batch: (run: () => void) => void;
@@ -92,6 +82,7 @@ class Events implements DirectInputHooks {
   #hovered: readonly DirectInstance[] = [];
   /** The hover owner and pressed node bridge subtrees are styled from (native node ids). */
   #styleHover: bigint | null = null;
+  readonly #follow: ScrollFollow;
   #styleActive: bigint | null = null;
   readonly #onStyleNodes: (() => void) | undefined;
   readonly #onReply: DirectEventsOptions["onReply"];
@@ -147,6 +138,17 @@ class Events implements DirectInputHooks {
       ...(options.requestFrame === undefined ? {} : { requestFrame: options.requestFrame }),
       ...(options.scrollFeel === undefined ? {} : { feel: options.scrollFeel }),
     });
+    this.#follow = new ScrollFollow({
+      graph: options.graph,
+      scroll: this.#scroll,
+      batch: this.#batch,
+      nodeAt: options.nodeAt,
+      held: () => this.#lastAt.size > 0,
+      hover: (node) => {
+        this.#hover(node);
+        this.#setStyleNodes(node, this.#styleActive);
+      },
+    });
     this.#presses = new PointerPresses({
       graph: options.graph,
       rect: (node) => this.#scroll.rect(node),
@@ -194,6 +196,7 @@ class Events implements DirectInputHooks {
     this.#graph.flushFocus();
     if (this.#input.sync()) this.#requestFrame?.();
     this.#fireLayoutChanges();
+    this.#follow.accept();
   }
 
   /** Once per accepted commit, `onLayoutChange` on each watcher whose placement or scroll state differs from what it last saw. */
@@ -262,7 +265,7 @@ class Events implements DirectInputHooks {
   }
 
   scrollMoved(): boolean {
-    return this.#scroll.moved();
+    return this.#scroll.scrolled().length > 0;
   }
 
   pointerHeld(): boolean {
@@ -308,6 +311,7 @@ class Events implements DirectInputHooks {
       if (!event.focused) this.#hover(null);
     }
     if (event.type === "resize" || (event.type === "focus" && !event.focused)) {
+      this.#follow.pointerAt = null;
       this.#setStyleNodes(null, null);
       if (event.type === "resize") this.cancelPointers();
     }
@@ -836,6 +840,7 @@ class Events implements DirectInputHooks {
     const swallowed = this.#observe(input);
     this.#trackStyleNodes(input, receipt);
     // A release or cancel the route refused names no target: it says nothing about hover.
+    if (receipt !== null) this.#follow.pointerAt = input;
     if (input.phase !== "wheel") {
       if (receipt !== null) this.#hover(input.target);
     } else this.#scrollByWheel(input, receipt);

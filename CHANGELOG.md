@@ -94,6 +94,8 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Fixed
 
+- A scroll closes the tooltip of a scrolled-away trigger and moves hover to what is now under the
+  pointer. A wheel step no longer runs twice when an anchored overlay follows its trigger.
 - A second mouse button pressed during a drag no longer breaks the first press.
 - Clicks and drags work in terminals without any-motion mouse reporting.
 - The Back and Forward mouse buttons are ignored instead of clicking like the left and middle ones.

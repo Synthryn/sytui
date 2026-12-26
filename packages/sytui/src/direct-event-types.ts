@@ -91,6 +91,8 @@ export interface DirectEventsOptions {
   readonly scrollFeel?: ScrollFeel;
   /** Where the text of an input is under a window cell, read from the applied frame; null over no text. */
   readonly caretAt?: InputCaretQuery;
+  /** The node under a window cell, read from the applied frame; hover follows a scroll with it. */
+  readonly nodeAt?: (column: number, row: number) => bigint | null;
   /** Milliseconds on a monotonic clock, for click counts; default `performance.now`. */
   readonly now?: () => number;
   /** Offered every terminal reply (an answer to a query the app sent); true consumes it. */

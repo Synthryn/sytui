@@ -200,3 +200,16 @@ export function pointerOfRecord(
     ...(record.arrivedAtMs === undefined ? {} : { at: record.arrivedAtMs }),
   };
 }
+
+export const POINTER_PROPS: readonly string[] = [
+  "onPointerDown",
+  "onPointerMove",
+  "onPointerUp",
+  "onPointerCancel",
+];
+export const POINTER_EVENTS = Object.freeze({
+  press: Object.freeze({ type: "pointerdown", name: "onPointerDown" }),
+  move: Object.freeze({ type: "pointermove", name: "onPointerMove" }),
+  release: Object.freeze({ type: "pointerup", name: "onPointerUp" }),
+  cancel: Object.freeze({ type: "pointercancel", name: "onPointerCancel" }),
+} as const);
