@@ -76,6 +76,10 @@ function stagedManifest(manifest, { registry, source, natives = [] }) {
   delete staged.private;
   delete staged.scripts;
   delete staged.devDependencies;
+  // A package manager skips an optional dependency whose `engines` refuse the running Node, and
+  // pnpm keeps it skipped after Node changes. The main package states the range, and loading
+  // names it, so the platform packages must always install.
+  if (manifest.name !== MAIN_NAME) delete staged.engines;
   return withNativeOptionalDependencies(staged, natives, manifest.version);
 }
 

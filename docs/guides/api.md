@@ -10,6 +10,7 @@ SyTUI is alpha; see [getting started](../getting-started.md#install) to install 
 | `@synthryn/sytui`         | `run`, components, `ThemeProvider`, `cx`, config, keymaps, hooks and types |
 | `@synthryn/sytui/testing` | `render` and `user`: deterministic component tests (test files only)       |
 | `@synthryn/sytui/starter` | The deterministic starter generator                                        |
+| `@synthryn/sytui/bundler` | `writeRuntimeAssets`, for bundled applications                             |
 
 Set `jsx` to `"react-jsx"` and `jsxImportSource` to `"@synthryn/sytui"` in the consumer
 project's `tsconfig.json`; TypeScript selects the React runtime without
@@ -18,6 +19,25 @@ per-file JSX comments. The intrinsic elements are HTML tags
 exported from `@synthryn/sytui`.
 
 Implementation subpaths are not part of the contract.
+
+Every entry also loads with `require()`.
+
+### Bundled applications
+
+SyTUI loads a native binary and several packages from disk. Keep it external in your bundler
+(`--external:@synthryn/sytui` and `--external:react` in esbuild) and install the dependencies
+where the application runs. To ship one directory with no install step, keep `react` external and
+call `writeRuntimeAssets` after the bundler:
+
+```ts
+import { writeRuntimeAssets } from "@synthryn/sytui/bundler";
+
+writeRuntimeAssets("./out");
+```
+
+It writes SyTUI, React and their dependencies to `./out/node_modules`, so the bundle may include
+SyTUI or leave it external. The result runs on the platform it was built on. One-file executables
+are not supported.
 
 ## Application lifecycle
 

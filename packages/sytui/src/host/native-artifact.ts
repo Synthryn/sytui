@@ -130,6 +130,19 @@ function satisfiesBounds(version: string, range: string): boolean {
   );
 }
 
+function isAboveRuntimeRange(version: string, range: string): boolean {
+  const versionValue = versionParts(version);
+  return (
+    versionValue !== null &&
+    range.split("||").every((alternative) => {
+      const upper = versionParts(RANGE_PATTERN.exec(alternative)?.[2] ?? "");
+      return upper !== null && compareVersions(versionValue, upper) >= 0;
+    })
+  );
+}
+
+let warnedUntestedRuntime = false;
+
 function readJson(path: string, fail: Failure): unknown {
   try {
     return JSON.parse(readFileSync(path, "utf8")) as unknown;
@@ -605,12 +618,21 @@ export function assertRuntimeSupported(
   fail: Failure,
 ): void {
   const range = manifest.apiRanges[selection.runtime];
-  if (!satisfiesRuntimeRange(selection.runtimeVersion, range)) {
-    throw fail(
-      "SYTUI_NATIVE_API_UNSUPPORTED",
-      `${selection.runtime} ${selection.runtimeVersion} is outside the native API range ${range}; use a supported runtime`,
-    );
+  if (satisfiesRuntimeRange(selection.runtimeVersion, range)) return;
+  // Node-API is stable, so a Node newer than the tested range runs with a warning.
+  if (selection.runtime === "node" && isAboveRuntimeRange(selection.runtimeVersion, range)) {
+    if (!warnedUntestedRuntime) {
+      warnedUntestedRuntime = true;
+      process.emitWarning(
+        `SyTUI is not tested on Node ${selection.runtimeVersion} (tested range ${range})`,
+      );
+    }
+    return;
   }
+  throw fail(
+    "SYTUI_NATIVE_API_UNSUPPORTED",
+    `${selection.runtime} ${selection.runtimeVersion} is outside the native API range ${range}; use a supported runtime`,
+  );
 }
 
 export function selectedArtifact(

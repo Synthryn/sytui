@@ -26,9 +26,7 @@
     "sytui": "./dist/cli.bundle.js"
   },
   "files": [
-    "dist/*.bundle.js",
-    "dist/*.body.js",
-    "dist/chunk-*.js",
+    "dist/**/*.js",
     "dist/**/*.d.ts",
     "!dist/host/native-test-helper.*",
     "!dist/host/native-test-helper-provenance.*",
@@ -48,22 +46,38 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
+      "module": "./dist/index.js",
+      "require": "./dist/index.body.js",
       "import": "./dist/index.bundle.js"
     },
     "./starter": {
       "types": "./dist/starter.d.ts",
+      "module": "./dist/starter.js",
+      "require": "./dist/starter.body.js",
       "import": "./dist/starter.bundle.js"
     },
     "./testing": {
       "types": "./dist/testing.d.ts",
+      "module": "./dist/testing.js",
+      "require": "./dist/testing.body.js",
       "import": "./dist/testing.bundle.js"
+    },
+    "./bundler": {
+      "types": "./dist/bundler.d.ts",
+      "module": "./dist/bundler.js",
+      "require": "./dist/bundler.body.js",
+      "import": "./dist/bundler.bundle.js"
     },
     "./jsx-runtime": {
       "types": "./dist/jsx-runtime.d.ts",
+      "module": "./dist/jsx-runtime.js",
+      "require": "./dist/jsx-runtime.body.js",
       "import": "./dist/jsx-runtime.bundle.js"
     },
     "./jsx-dev-runtime": {
       "types": "./dist/jsx-dev-runtime.d.ts",
+      "module": "./dist/jsx-dev-runtime.js",
+      "require": "./dist/jsx-dev-runtime.body.js",
       "import": "./dist/jsx-dev-runtime.bundle.js"
     },
     "./package.json": "./package.json"
@@ -89,6 +103,7 @@
     "runtime:smoke": "pnpm run runtime:smoke:node",
     "runtime:smoke:node": "node test/host/runtime-smoke.mjs",
     "runtime:smoke:bun": "bun test/host/runtime-smoke.mjs",
+    "runtime:smoke:deno": "deno run -A test/host/runtime-smoke.mjs",
     "runtime:smoke:slice:node": "node test/host/native-slice-smoke.mjs",
     "runtime:smoke:slice:bun": "bun test/host/native-slice-smoke.mjs",
     "runtime:smoke:packed-slice:node": "node test/host/packed-native-slice-smoke.mjs node",

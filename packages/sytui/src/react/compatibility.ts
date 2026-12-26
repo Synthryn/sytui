@@ -1,7 +1,16 @@
 import { createRequire } from "node:module";
 import { version } from "react";
+import { BUNDLED_REMEDY } from "../runtime/bundled-remedy.ts";
 
-const reconcilerMetadata: unknown = createRequire(import.meta.url)("react-reconciler/package.json");
+function readReconcilerMetadata(): unknown {
+  try {
+    return createRequire(import.meta.url)("react-reconciler/package.json");
+  } catch (cause) {
+    throw new Error(`SyTUI cannot find react-reconciler: ${BUNDLED_REMEDY}`, { cause });
+  }
+}
+
+const reconcilerMetadata = readReconcilerMetadata();
 const reconcilerVersion =
   typeof reconcilerMetadata === "object" &&
   reconcilerMetadata !== null &&

@@ -656,6 +656,19 @@ function explicitArtifactPath(artifactPath: string | URL, root: string): string 
   return isAbsolute(artifactPath) ? artifactPath : resolve(root, artifactPath);
 }
 
+/** `nativeTrustRoot`, naming an unsupported runtime ahead of the missing package it causes. */
+function trustRoot(
+  selection: ReturnType<typeof currentPlatformSelection>,
+  artifactPath: string | URL | null | undefined,
+): string {
+  try {
+    return nativeTrustRoot(PACKAGE_ROOT, nativeCell(selection), artifactPath);
+  } catch (error: unknown) {
+    assertRuntimeSupported(nativeArtifactManifest(PACKAGE_ROOT), selection, nativeArtifactFailure);
+    throw error;
+  }
+}
+
 function resolveCheckedArtifactPath(
   root: string,
   artifactPath: string | URL | null | undefined,
@@ -683,7 +696,7 @@ export function resolveNativeArtifactPath(
   options: NativeLoaderOptions = {},
 ): string {
   const selection = currentPlatformSelection(options);
-  const root = nativeTrustRoot(PACKAGE_ROOT, nativeCell(selection), artifactPath);
+  const root = trustRoot(selection, artifactPath);
   const manifest = nativeArtifactManifest(root);
   assertRuntimeSupported(manifest, selection, nativeArtifactFailure);
   return resolveCheckedArtifactPath(root, artifactPath, selection, manifest);
@@ -708,7 +721,7 @@ function loadVerifiedBinding(options: NativeLoaderOptions): NativeBinding {
   const cached = nativeBindingCache.get(cacheKey);
   if (cached !== undefined) return cached;
 
-  const root = nativeTrustRoot(PACKAGE_ROOT, nativeCell(selection), requestedArtifactPath);
+  const root = trustRoot(selection, requestedArtifactPath);
   const manifestAdmission = nativeManifestAdmission(root, nativeArtifactFailure);
   const manifest = nativeArtifactManifest(root);
   assertRuntimeSupported(manifest, selection, nativeArtifactFailure);

@@ -410,11 +410,15 @@ describe("host native loader", () => {
         runtimeVersion: "21.0.0",
       }),
     ).toThrowError(/SYTUI_NATIVE_API_UNSUPPORTED/u);
-    for (const runtimeVersion of ["23.0.0", "24.14.1", "25.0.0", "27.0.0"]) {
+    for (const runtimeVersion of ["23.0.0", "24.14.1", "25.0.0"]) {
       expect(() =>
         resolveNativeArtifactPath(undefined, { runtime: "node", runtimeVersion }),
       ).toThrowError(/SYTUI_NATIVE_API_UNSUPPORTED/u);
     }
+    // Above the tested range is a warning, not a refusal.
+    expect(() =>
+      resolveNativeArtifactPath(undefined, { runtime: "node", runtimeVersion: "27.0.0" }),
+    ).not.toThrow();
     expect(() =>
       resolveNativeArtifactPath(undefined, {
         platform: "linux",

@@ -331,14 +331,6 @@ export function assertPackedArchive(
   if ([...files].some((file) => /(?:^|\/)src(?:\/|$)/u.test(file))) {
     throw new Error(`packed ${name} includes source files`);
   }
-  const unbundled = [...files].find(
-    (file) =>
-      /^package\/dist\/.+\.js$/u.test(file) &&
-      !/^package\/dist\/(?:chunk-[^/]+|[^/]+\.(?:bundle|body))\.js$/u.test(file) &&
-      !file.startsWith("package/dist/native/"),
-  );
-  if (unbundled !== undefined)
-    throw new Error(`packed ${name} includes unbundled module ${unbundled}`);
   if ([...files].some((file) => /(?:^|\/)native-test/u.test(file))) {
     throw new Error(`packed ${name} includes the private native test helper`);
   }
