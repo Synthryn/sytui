@@ -78,13 +78,9 @@ export function transportParserLimits(
 export function parseKeySequence(
   source: string,
 ): PublicResult<readonly PublicTypes.SytuiKeyStroke[]> {
-  try {
-    return adaptResult(parseCoreKeySequence(source), (sequence) =>
-      Object.freeze(sequence.map(copyKeyStroke)),
-    );
-  } catch (cause: unknown) {
-    return publicFailure("SYTUI_KEYMAP_PARSE_FAILED", "parse a key sequence", cause);
-  }
+  return adaptResult(parseCoreKeySequence(source), (sequence) =>
+    Object.freeze(sequence.map(copyKeyStroke)),
+  );
 }
 
 export function formatKeySequence(
@@ -252,7 +248,7 @@ function toCoreContext(context: PublicTypes.SytuiCommandContext): CommandContext
 }
 
 function normalizePublicSequence(
-  input: readonly PublicTypes.SytuiKeyStroke[],
+  input: KeyStrokeInputs,
 ): PublicResult<readonly PublicTypes.SytuiKeyStroke[]> {
   if (!isKeyStrokeArray(input)) {
     return publicFailure("SYTUI_KEYMAP_CANONICALIZE_FAILED", "canonicalize a key sequence", input);
@@ -422,11 +418,14 @@ function isPublicKeyModifier(value: string): value is PublicKeyModifier {
   );
 }
 
-function isPublicKeyStroke(value: unknown): value is PublicTypes.SytuiKeyStroke {
+function isPublicKeyStroke(value: unknown): value is KeyStrokeInputs[number] {
   if (value === null || typeof value !== "object" || !("key" in value)) return false;
   if (typeof value.key !== "string") return false;
   if (!("modifiers" in value) || value.modifiers === undefined) return true;
-  return Array.isArray(value.modifiers) && value.modifiers.every(isPublicKeyModifier);
+  return (
+    Array.isArray(value.modifiers) &&
+    value.modifiers.every((name) => name === "ctrl" || isPublicKeyModifier(name))
+  );
 }
 
 function isKeymapCommandArray(
@@ -435,14 +434,22 @@ function isKeymapCommandArray(
   return Array.isArray(value);
 }
 
-function isKeyStrokeArray(value: unknown): value is readonly PublicTypes.SytuiKeyStroke[] {
+function isKeyStrokeArray(value: unknown): value is KeyStrokeInputs {
   return Array.isArray(value);
 }
 
-function toCoreKeyStroke(stroke: PublicTypes.SytuiKeyStroke): CoreKeyStroke {
+type KeyStrokeInputs = Exclude<PublicTypes.SytuiKeySequenceInput, string>;
+
+function toCoreKeyStroke(stroke: KeyStrokeInputs[number]): CoreKeyStroke {
   return Object.freeze({
     key: stroke.key,
-    ...(stroke.modifiers === undefined ? {} : { modifiers: Object.freeze([...stroke.modifiers]) }),
+    ...(stroke.modifiers === undefined
+      ? {}
+      : {
+          modifiers: Object.freeze(
+            stroke.modifiers.map((name) => (name === "ctrl" ? "control" : name)),
+          ),
+        }),
   });
 }
 

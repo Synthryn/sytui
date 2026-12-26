@@ -575,12 +575,6 @@
     "remedy": ""
   },
   {
-    "code": "SYTUI_KEYMAP_PARSE_FAILED",
-    "area": "KEYMAP",
-    "file": "packages/sytui/src/keymap.ts",
-    "remedy": ""
-  },
-  {
     "code": "SYTUI_KEYMAP_TIMING_CHANGED",
     "area": "KEYMAP",
     "file": "packages/sytui/src/keymap.ts",

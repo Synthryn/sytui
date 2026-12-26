@@ -157,7 +157,12 @@ export interface SytuiCompiledKeymap {
   inspect(context?: SytuiCommandContext): SytuiKeymapInspection;
 }
 
-export type SytuiKeySequenceInput = string | readonly SytuiKeyStroke[];
+/** `ctrl` is read as `control`. */
+export type SytuiKeySequenceInput =
+  | string
+  | readonly (Omit<SytuiKeyStroke, "modifiers"> & {
+      readonly modifiers?: readonly (NonNullable<SytuiKeyStroke["modifiers"]>[number] | "ctrl")[];
+    })[];
 
 export interface SytuiCanonicalKeySequence {
   readonly input: string;

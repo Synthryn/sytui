@@ -580,10 +580,6 @@
       "cause": "A key sequence could not be formatted for display.",
       "fix": "Pass normalized key strokes."
     },
-    "SYTUI_KEYMAP_PARSE_FAILED": {
-      "cause": "A key sequence string could not be parsed.",
-      "fix": "Use the documented key syntax, such as `ctrl+k`."
-    },
     "SYTUI_MANIFEST_MALFORMED": {
       "cause": "A manifest file is malformed.",
       "fix": "Validate it against the schema and fix the reported field."

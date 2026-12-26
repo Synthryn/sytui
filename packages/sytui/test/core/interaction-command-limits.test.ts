@@ -14,7 +14,7 @@ function commandWithBindings(id: string, count: number) {
   return {
     ...commandDefinition(id),
     keyboardRoutes: Array.from({ length: count }, (_, index) => ({
-      keys: [{ key: `limit-key-${index}`, modifiers: [] }],
+      keys: [{ key: String.fromCodePoint(0x4e00 + index), modifiers: [] }],
     })),
   };
 }
