@@ -152,9 +152,10 @@ fn lift_pixels(record: &PlacementPaint) -> i32 {
     device(record.scale.device(f64::from(record.placement.paint_lift) / 4.0))
 }
 
-/// The placement's `column_shift` in device pixels; zero where text is drawn as cells.
+/// The placement's `column_shift` in device pixels; zero where text is drawn as cells
+/// and in an input.
 fn column_pixels(state: &crate::EngineState, record: &PlacementPaint, cell_width: u32) -> f64 {
-    if !record.pixel || !state.pixel_text {
+    if !record.pixel || !state.pixel_text || is_input(state, record) {
         return 0.0;
     }
     f64::from(record.placement.column_shift) / 64.0 * f64::from(cell_width)
@@ -186,11 +187,17 @@ fn holds_input(
     index: usize,
 ) -> bool {
     let Some(record) = records.get(index) else { return false };
+    is_input(state, record)
+        || children.get(&record.placement.id).is_some_and(|inside| {
+            inside.iter().any(|&child| holds_input(state, records, children, child))
+        })
+}
+
+/// Whether the caret can stand in this box: it only stands on whole cells.
+fn is_input(state: &crate::EngineState, record: &PlacementPaint) -> bool {
     // An uncontrolled input has no `value`, only the focus marker.
     state.nodes.get(&record.node_id).is_some_and(|node| {
         node.properties.contains_key("value") || node.properties.contains_key("inputFocused")
-    }) || children.get(&record.placement.id).is_some_and(|inside| {
-        inside.iter().any(|&child| holds_input(state, records, children, child))
     })
 }
 
