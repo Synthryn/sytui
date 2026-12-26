@@ -310,7 +310,6 @@ fn key_text(key: &Key) -> (String, Option<String>) {
         Key::Delete => (String::from("Delete"), None),
         Key::PageUp => (String::from("PageUp"), None),
         Key::PageDown => (String::from("PageDown"), None),
-        Key::Previous => (String::from("Previous"), None),
         Key::Function(number) => (format!("F{number}"), None),
         Key::Control(character) => (format!("Control-{character}"), None),
         Key::Named(name) => (name.clone(), None),

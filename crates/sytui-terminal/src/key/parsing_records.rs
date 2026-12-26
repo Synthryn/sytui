@@ -12,8 +12,8 @@ use super::model::{
 };
 use super::parsing::InputParser;
 use super::{
-    csi_key, csi_modifiers, kitty_key, kitty_text_only, modify_other_keys, parse_csi,
-    parse_sgr_mouse, safe_payload, tilde_key, without_shift,
+    csi_key, csi_modifiers, keypad_key, kitty_key, kitty_text_only, modify_other_keys, parse_csi,
+    parse_sgr_mouse, safe_payload, tilde_key,
 };
 
 impl InputParser {
@@ -155,10 +155,13 @@ impl InputParser {
             && parsed.subparameters.len() <= 2
             && let Some((modifiers, phase)) = csi_modifiers(parsed, true)
         {
-            let previous = key == Key::Tab
-                && (parsed.parameters.is_empty() || modifiers.contains(Modifiers::SHIFT));
-            let key = if previous { Key::Previous } else { key };
-            let modifiers = if previous { without_shift(modifiers) } else { modifiers };
+            // `CSI Z` is Shift+Tab whether or not it says so.
+            let modifiers = if final_byte == 'Z' {
+                Modifiers::new(modifiers.bits() | Modifiers::SHIFT)
+                    .unwrap_or_else(|_| Modifiers::empty())
+            } else {
+                modifiers
+            };
             self.emit_key(
                 events,
                 KeyEvent {
@@ -169,8 +172,24 @@ impl InputParser {
                     shifted_key: None,
                     base_layout_key: None,
                     text: None,
+                    keypad: false,
                 },
             );
+            return;
+        }
+        // Every cursor query starts below row 1, so a modified report from there is xterm's
+        // F3 with modifiers, not an answer.
+        if final_byte == 'R'
+            && parsed.private_marker.is_none()
+            && parsed.parameters.len() == 2
+            && parsed.parameters[0] == Some(1)
+            && let Some((modifiers, phase)) = csi_modifiers(parsed, true)
+            && modifiers.bits() != 0
+        {
+            let mut key = KeyEvent::plain(Key::Function(3));
+            key.modifiers = modifiers;
+            key.phase = phase;
+            self.emit_key(events, key);
             return;
         }
         if matches!(final_byte, 'c' | 'n' | 'R')
@@ -257,6 +276,7 @@ impl InputParser {
                         shifted_key: None,
                         base_layout_key: None,
                         text: None,
+                        keypad: false,
                     },
                 );
                 return true;
@@ -295,7 +315,20 @@ impl InputParser {
         self.flush_text(events);
         self.emit_with_sequence_start(events, InputEvent::Mouse(mouse));
     }
-    pub(super) fn emit_key(&mut self, events: &mut Vec<TerminalInputEvent>, key: KeyEvent) {
+    pub(super) fn emit_key(&mut self, events: &mut Vec<TerminalInputEvent>, mut key: KeyEvent) {
+        if let Key::Named(name) = &key.key
+            && let Some(main) = keypad_key(name)
+        {
+            let chord = Modifiers::CONTROL | Modifiers::ALT | Modifiers::SUPER;
+            if let Key::Character(character) = main
+                && key.text.is_none()
+                && key.modifiers.bits() & chord == 0
+            {
+                key.text = Some(character.to_string());
+            }
+            key.key = main;
+            key.keypad = true;
+        }
         self.flush_text(events);
         self.emit_with_sequence_start(events, InputEvent::Key(key));
     }

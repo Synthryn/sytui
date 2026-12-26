@@ -102,6 +102,8 @@ export interface DirectEventsOptions {
 export interface DirectKeyEvent {
   readonly type: "keydown" | "keyup";
   readonly key: string;
+  /** The key to compare with a shortcut: the US key when Ctrl or Alt is held on a non-Latin layout. */
+  readonly shortcutKey: string;
   readonly text: string | null;
   readonly modifiers: readonly string[];
   readonly repeat: boolean;

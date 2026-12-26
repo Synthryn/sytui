@@ -32,6 +32,10 @@ All notable changes to SyTUI are documented here. The format follows
   in a `TextField` now reach its ancestors.
 - A [threat model](docs/threat-model.md): what leaves your machine, what is trusted and the known
   limits.
+- Key events carry `shortcutKey`: the key to compare with your own shortcuts, the US key at the
+  pressed position when a modifier other than Shift is held on a non-Latin layout.
+- `SYTUI_ESCAPE_TIMEOUT_MS` sets how long a lone Escape waits for the rest of a key sequence, for
+  slow SSH links.
 - `ErrorBoundary` component, and the `run` options `onError`, `strictHandlers` and
   `advanced.interrupts.failures`.
 - `Badge`, `Card` with its header, title, description, content and footer, and `DialogHeader`,
@@ -52,6 +56,9 @@ All notable changes to SyTUI are documented here. The format follows
 
 - `THIRD-PARTY-NOTICES` carries the licence texts of the syntax grammars built into the native
   module, and the CJK font licence opens with its copyright line.
+- One name per key: Shift+Tab is `Tab` with `shift` (no `Previous`), and keypad keys carry their
+  main names (`Enter`, `ArrowLeft`, `7`) with `location: "numpad"` (no `kp-` names, except
+  `kp-begin`).
 - A string `className` on a library component now adds to its default classes instead of replacing
   them. To replace them, pass a function (`className={() => "..."}`);
   `python3 scripts/string-classes.py SRC --fix`, from the SyTUI repository, rewrites a source tree to
@@ -102,6 +109,14 @@ All notable changes to SyTUI are documented here. The format follows
   instead of closing it.
 - Closing the terminal no longer reports that its modes could not be restored.
 - A long table with a sticky header settles under the wheel instead of flipping between positions.
+- Ctrl and Alt shortcuts, Ctrl+C included, work on Russian, Greek and other non-Latin keyboard
+  layouts. Dvorak and Colemak keep their own letters.
+- A bare terminal without the Kitty keyboard protocol reports Alt+Enter, Alt+Backspace, Alt+Tab,
+  Ctrl+Alt+letter, the keypad's Enter, Menu, modified F3 and Ctrl+Space as keys, and `Ctrl+X` is no
+  longer read out of Konsole's Super prefix. Where the protocol is on, a slow link no longer splits
+  a key into an Escape press.
+- With the Kitty keyboard protocol on, arrows and other function keys work while Caps Lock or Num
+  Lock is on, and F1, F2 and F4 are no longer dropped.
 - `process.exit()`, or an app that ends at once, leaves the terminal usable: modes are reset and
   start-up replies no longer appear at the prompt.
 - Negative percentage offsets such as `-left-1/3` are no longer treated as zero.

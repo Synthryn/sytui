@@ -165,7 +165,7 @@ function handleEdgeOrPage(context: KeyContext, key: string, event: KeyboardEvent
 
 function handleSelectionKey(context: KeyContext, key: string, event: KeyboardEvent): boolean {
   const { manager } = context;
-  if (key === "a") {
+  if (key === "a" || event.shortcutKey.toLowerCase() === "a") {
     if (
       !hasPrimaryModifier(event.modifiers) ||
       manager.selectionMode !== "multiple" ||

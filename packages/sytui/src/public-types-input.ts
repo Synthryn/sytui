@@ -119,6 +119,8 @@ export interface SytuiInputKeyEvent extends SytuiInputEventBase {
   readonly eventType?: SytuiInputKeyEventType;
   readonly shiftedKey?: string;
   readonly baseLayoutKey?: string;
+  /** `"numpad"` when the key was pressed on the numeric keypad. */
+  readonly location?: "numpad";
   readonly text?: string;
 }
 export interface SytuiInputTextEvent extends SytuiInputEventBase {

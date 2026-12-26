@@ -28,6 +28,9 @@ pub(super) const RELEASED_ESCAPE_STRING_GATE_MS: u64 = 20;
 
 /// Default ambiguity window for a standalone Escape key (50 milliseconds).
 pub const DEFAULT_STANDALONE_ESCAPE_TIMEOUT_MS: u64 = 50;
+/// The window in place of the default while the terminal reports Escape itself as a sequence, so a
+/// bare `ESC` byte only ever starts one.
+pub(super) const DISAMBIGUATED_ESCAPE_TIMEOUT_MS: u64 = 1000;
 
 /// One bounded terminal key after escape-sequence interpretation.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -62,8 +65,6 @@ pub enum Key {
     PageUp,
     /// The Page Down key.
     PageDown,
-    /// The back-tab key (Shift+Tab).
-    Previous,
     /// A function key, numbered from one.
     Function(u8),
     /// A control-modified character.
@@ -94,6 +95,8 @@ pub struct KeyEvent {
     pub base_layout_key: Option<char>,
     /// Associated text, including composed text, when reported by Kitty.
     pub text: Option<String>,
+    /// The key was pressed on the numeric keypad; [`Self::key`] carries its main name.
+    pub keypad: bool,
 }
 
 impl KeyEvent {
@@ -106,6 +109,7 @@ impl KeyEvent {
             shifted_key: None,
             base_layout_key: None,
             text: None,
+            keypad: false,
         }
     }
 }

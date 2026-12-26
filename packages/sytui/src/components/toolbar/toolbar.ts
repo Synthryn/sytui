@@ -70,10 +70,10 @@ export function Toolbar(props: ToolbarProps): ReactElement {
       // A right-to-left locale walks a horizontal toolbar from the right.
       const arrows =
         direction === "rtl" && orientation === "horizontal" ? RTL_ARROWS : ARROWS[orientation];
-      const shift = key === "previous" || event.modifiers.includes("shift");
+      const shift = event.modifiers.includes("shift");
       event.continuePropagation();
       if (event.modifiers.some((name) => name !== "shift")) return;
-      if (key === "tab" || key === "previous") {
+      if (key === "tab") {
         // Focus the end Tab would leave from, then let the host's own Tab step past it.
         if (shift) focus.focusFirst();
         else focus.focusLast();

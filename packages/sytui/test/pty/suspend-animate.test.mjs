@@ -151,10 +151,11 @@ void test(
         const leftAt = output.lastIndexOf("\u001b[?1049l");
         assert.ok(leftAt >= from, `cycle ${cycle}: the alternate screen was not left`);
         assert.equal(
-          // eslint-disable-next-line no-control-regex
           output
             .slice(leftAt)
-            .replaceAll(/\u001b\[[?<>=]?[\d;:]*[ -/]?[@-~]|\u001b./gu, "")
+            .split("\u001b")
+            .map((part) => part.replace(/^(?:\[[?<>=]?[\d;:]*[ -/]?[@-~]|.)/u, ""))
+            .join("")
             .trim(),
           "",
           `cycle ${cycle}: text reached the shell's screen`,

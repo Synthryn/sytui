@@ -1,3 +1,5 @@
+import { layoutFallbackKey } from "../layout-fallback-key.ts";
+
 interface InterruptKeyEvent {
   readonly key: string;
   readonly baseLayoutKey?: string;
@@ -12,7 +14,7 @@ export function isCtrlCInterruptKey(event: InterruptKeyEvent): boolean {
   const controlPrefix = "Control-";
   const hasControlPrefix = event.key.startsWith(controlPrefix);
   const key = (hasControlPrefix ? event.key.slice(controlPrefix.length) : event.key).toLowerCase();
-  const baseLayoutKey = event.baseLayoutKey?.toLowerCase();
+  const baseLayoutKey = layoutFallbackKey(event)?.toLowerCase();
   return (
     (key === "c" || baseLayoutKey === "c") &&
     (hasControlPrefix || event.modifiers.includes("ctrl") || event.modifiers.includes("control"))

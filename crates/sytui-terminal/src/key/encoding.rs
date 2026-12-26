@@ -54,6 +54,11 @@ pub(super) fn csi_key(final_byte: char) -> Option<Key> {
         'H' => Some(Key::Home),
         'F' => Some(Key::End),
         'Z' => Some(Key::Tab),
+        // Kitty sends F1, F2 and F4 as CSI P, Q and S; xterm sends CSI 1;5 P for Ctrl+F1. CSI R
+        // is the cursor report, so F3 is read in `finish_csi_input`.
+        'P' => Some(Key::Function(1)),
+        'Q' => Some(Key::Function(2)),
+        'S' => Some(Key::Function(4)),
         _ => None,
     }
 }
@@ -71,6 +76,7 @@ pub(super) fn modify_other_keys(parsed: &ParsedCsi) -> Option<KeyEvent> {
         shifted_key: None,
         base_layout_key: None,
         text: None,
+        keypad: false,
     })
 }
 
@@ -121,6 +127,7 @@ pub(super) fn kitty_key(parsed: &ParsedCsi) -> Option<KeyEvent> {
         shifted_key,
         base_layout_key,
         text,
+        keypad: false,
     })
 }
 
@@ -250,6 +257,31 @@ pub(super) fn text_char_from_codepoint(code: u32) -> Option<char> {
 pub(super) fn kitty_text_char(code: u32) -> Option<char> {
     if code == 0x09 { Some('\t') } else { text_char_from_codepoint(code) }
 }
+/// The main key behind a numeric-keypad name; `kp-begin` has none.
+pub(super) fn keypad_key(name: &str) -> Option<Key> {
+    Some(match name.strip_prefix("kp-")? {
+        "enter" => Key::Enter,
+        "left" => Key::Left,
+        "right" => Key::Right,
+        "up" => Key::Up,
+        "down" => Key::Down,
+        "pageup" => Key::PageUp,
+        "pagedown" => Key::PageDown,
+        "home" => Key::Home,
+        "end" => Key::End,
+        "insert" => Key::Insert,
+        "delete" => Key::Delete,
+        "decimal" => Key::Character('.'),
+        "divide" => Key::Character('/'),
+        "multiply" => Key::Character('*'),
+        "subtract" => Key::Character('-'),
+        "add" => Key::Character('+'),
+        "equal" => Key::Character('='),
+        "separator" => Key::Character(','),
+        digit => Key::Character(digit.chars().next().filter(char::is_ascii_digit)?),
+    })
+}
+
 pub(super) fn tilde_key(value: u32) -> Option<Key> {
     match value {
         1 | 7 => Some(Key::Home),
@@ -261,6 +293,7 @@ pub(super) fn tilde_key(value: u32) -> Option<Key> {
         11..=15 => Some(Key::Function(u8::try_from(value - 10).ok()?)),
         17..=21 => Some(Key::Function(u8::try_from(value - 11).ok()?)),
         23 | 24 => Some(Key::Function(u8::try_from(value - 12).ok()?)),
+        29 => Some(Key::Named(String::from("menu"))),
         _ => None,
     }
 }

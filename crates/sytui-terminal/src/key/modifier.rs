@@ -23,7 +23,10 @@ pub(super) fn csi_modifiers(
     if !(1..=256).contains(&code) || !(1..=3).contains(&event_code) {
         return None;
     }
-    let modifier_bits = code.saturating_sub(1);
+    // A Kitty-protocol terminal adds the lock bits (64 = Caps Lock, 128 = Num Lock)
+    // to functional keys that keep their legacy CSI form (arrows, Home/End, PageUp/PageDown, F-keys).
+    // xterm's own modifier parameter never exceeds 16, so masking them cannot change a classic report.
+    let modifier_bits = code.saturating_sub(1) & !(64 | 128);
     // Legacy CSI/SS3 modifiers use the xterm four-bit shape. Kitty's
     // CSI-u reports use a different mask and are decoded separately below.
     if modifier_bits & !0x0f != 0 {
@@ -80,10 +83,6 @@ pub(super) fn kitty_modifiers(parsed: &ParsedCsi) -> Option<(Modifiers, KeyPhase
         _ => KeyPhase::Press,
     };
     Some((modifiers, phase))
-}
-
-pub(super) fn without_shift(modifiers: Modifiers) -> Modifiers {
-    Modifiers::new(modifiers.bits() & !Modifiers::SHIFT).unwrap_or_else(|_| Modifiers::empty())
 }
 
 pub(super) fn mouse_modifiers(code: u32) -> Modifiers {

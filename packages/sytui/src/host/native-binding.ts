@@ -32,7 +32,7 @@ import { admitNativeMessages } from "./native-messages.ts";
 import { nativeChildProcessProvider } from "./native-child-process.ts";
 import { nativeMarkupProvider } from "./native-markup.ts";
 import { nativeTextWrapProvider } from "./native-text-wrap.ts";
-import { logSetting, rendererSetting } from "../env/env.ts";
+import { escapeTimeoutSetting, logSetting, rendererSetting } from "../env/env.ts";
 type NativeSessionConstructor = new () => unknown;
 
 const defineProperty = Object.defineProperty;
@@ -482,10 +482,12 @@ export function asNativeBinding(
       }
       const renderer = options?.renderer ?? rendererSetting();
       const log = options?.log ?? logSetting();
+      const escapeTimeout = timeoutMs ?? escapeTimeoutSetting();
       const nativeOptions: NativeSessionOptions = {
         ...options,
         ...(renderer === undefined ? {} : { renderer }),
         ...(log === undefined ? {} : { log }),
+        ...(escapeTimeout === undefined ? {} : { standaloneEscapeTimeoutMs: escapeTimeout }),
       };
       return nativeSessionHandle(
         create.call(null, nativeOptions),

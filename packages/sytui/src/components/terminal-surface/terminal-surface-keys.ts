@@ -9,6 +9,8 @@ export interface ChildInputModes {
 
 export interface ChildKey {
   readonly key: string;
+  /** The US key on a non-Latin layout; `key` when absent. */
+  readonly shortcutKey?: string;
   readonly text: string | null;
   readonly modifiers: readonly string[];
 }
@@ -100,7 +102,8 @@ export function encodeChildKey(event: ChildKey, modes: ChildInputModes): Uint8Ar
   if (codePoint === undefined || key.length !== (codePoint > 0xffff ? 2 : 1)) return null;
   const character = key;
   if (event.modifiers.includes("ctrl")) {
-    const byte = controlByte(character);
+    // On a non-Latin layout the child gets the control byte of the US key at that position.
+    const byte = controlByte(event.shortcutKey ?? character);
     return byte === undefined ? null : UTF8.encode(`${alt}${String.fromCharCode(byte)}`);
   }
   return UTF8.encode(`${alt}${event.text ?? character}`);

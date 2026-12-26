@@ -108,21 +108,28 @@ therefore covers a different number of cells on different terminals (a 48 px tar
   marks `works` or `partial`. Utilities the table marks `no effect` or `rejected`
   are not guaranteed.
 
+### Non-Latin layouts
+
+Shortcuts match the US key at the pressed position only where the terminal reports it (Kitty
+keyboard protocol). Punctuation shortcuts such as Ctrl+/ still follow the typed character, so on a
+Russian layout they do not fire. Plain letters such as `j` and `k` are matched as typed.
+
 ### Super and Cmd
 
-SyTUI enables the Kitty keyboard protocol (`CSI > 31 u`) and decodes Super (modifier bit 8) into the
+SyTUI enables the Kitty keyboard protocol (`CSI = 5 ; 1 u`) and decodes Super (modifier bit 8) into the
 `super` modifier. A key chord spells it `super+shift+p`; `cmd` and `command` are aliases of `super`,
 and `meta` stays a separate modifier. What reaches the app depends on the terminal:
 
-| Terminal                     | Super/Cmd chords                                                                                                         |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Kitty                        | Delivered, except chords Kitty binds itself (Cmd+C, Cmd+V, Cmd+T, Cmd+N, Cmd+W and the like on macOS).                   |
-| Ghostty                      | Delivered for chords Ghostty does not bind; Cmd chords it binds (Cmd+C, Cmd+V, Cmd+T, Cmd+N, Cmd+W) never reach the app. |
-| iTerm2, foot, Alacritty      | Speak the protocol; the terminal's own shortcuts win, so treat Super as `unbound-only`.                                  |
-| WezTerm                      | The protocol is off unless `enable_kitty_keyboard = true`; without it Super does not arrive.                             |
-| Apple Terminal, VTE, Konsole | No Kitty keyboard protocol: Super never arrives. Bind another modifier.                                                  |
-| tmux, screen, Mosh           | They do not relay the Kitty keyboard protocol: Super never arrives, whatever the outer terminal is.                      |
-| Linux desktops               | The window manager often owns Super; a chord it binds never reaches the terminal.                                        |
+| Terminal                | Super/Cmd chords                                                                                                         |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Kitty                   | Delivered, except chords Kitty binds itself (Cmd+C, Cmd+V, Cmd+T, Cmd+N, Cmd+W and the like on macOS).                   |
+| Ghostty                 | Delivered for chords Ghostty does not bind; Cmd chords it binds (Cmd+C, Cmd+V, Cmd+T, Cmd+N, Cmd+W) never reach the app. |
+| iTerm2, foot, Alacritty | Speak the protocol; the terminal's own shortcuts win, so treat Super as `unbound-only`.                                  |
+| WezTerm                 | The protocol is off unless `enable_kitty_keyboard = true`; without it Super does not arrive.                             |
+| Apple Terminal, VTE     | No Kitty keyboard protocol: Super never arrives. Bind another modifier.                                                  |
+| Konsole                 | No Kitty keyboard protocol. Its Super prefix is read as Super with a printable key when both arrive in one read.         |
+| tmux, screen, Mosh      | They do not relay the Kitty keyboard protocol: Super never arrives, whatever the outer terminal is.                      |
+| Linux desktops          | The window manager often owns Super; a chord it binds never reaches the terminal.                                        |
 
 `useEnvironment().superKey` reports `unbound-only`, `unavailable` or `unknown` from the same
 evidence. Pick a Super binding only as an addition to a chord every terminal delivers.

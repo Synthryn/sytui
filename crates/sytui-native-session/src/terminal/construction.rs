@@ -337,6 +337,14 @@ impl NativeTerminal {
         self.cleanup_preparation_failure_hook = Some(hook);
     }
 
+    /// Whether the terminal holds the keyboard flags that make Escape a sequence of its own.
+    pub(crate) fn keys_disambiguated(&self) -> bool {
+        match &self.backend {
+            NativeTerminalBackend::Physical { session, .. } => session.keys_disambiguated(),
+            NativeTerminalBackend::Injected { session, .. } => session.keys_disambiguated(),
+        }
+    }
+
     pub(crate) fn capabilities(&self) -> TerminalCapabilities {
         match &self.backend {
             NativeTerminalBackend::Physical { session, .. } => session.capabilities(),

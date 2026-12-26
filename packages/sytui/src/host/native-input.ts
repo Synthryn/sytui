@@ -473,6 +473,7 @@ function parserKeyEvent(
   const eventType = optionalString(raw, "eventType", artifactPath, invalid);
   const shiftedKey = optionalString(raw, "shiftedKey", artifactPath, invalid);
   const baseLayoutKey = optionalString(raw, "baseLayoutKey", artifactPath, invalid);
+  const location = optionalString(raw, "location", artifactPath, invalid);
   const text = optionalString(raw, "text", artifactPath, invalid);
   return Object.freeze({
     type: "key",
@@ -491,6 +492,11 @@ function parserKeyEvent(
         }),
     ...(shiftedKey === undefined ? {} : { shiftedKey }),
     ...(baseLayoutKey === undefined ? {} : { baseLayoutKey }),
+    ...(location === undefined
+      ? {}
+      : {
+          location: enumValue(location, ["numpad"] as const, "key location", artifactPath, invalid),
+        }),
     ...(text === undefined ? {} : { text }),
     routeGeneration,
   } satisfies InputKeyEvent);

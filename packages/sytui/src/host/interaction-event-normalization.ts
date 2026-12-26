@@ -6,6 +6,7 @@ import {
   type KeyStroke,
   type PointerEventMetadata,
 } from "../core/interaction-shared.ts";
+import { layoutFallbackKey } from "../layout-fallback-key.ts";
 import type { InputInteractionArtifactSnapshot } from "./interaction-artifacts.ts";
 import type { InputKeyEvent, InputModifier, InputMouseEvent, InputTextEvent } from "./index.ts";
 
@@ -164,15 +165,9 @@ export function dispatchKeyboardWithBaseLayout<Value>(
   hasCommand: (value: Value) => boolean,
 ): InteractionResult<Value> {
   const primary = dispatch(event.key);
-  if (
-    !primary.ok ||
-    hasCommand(primary.value) ||
-    event.baseLayoutKey === undefined ||
-    event.baseLayoutKey === event.key
-  ) {
-    return primary;
-  }
-  const fallback = dispatch(event.baseLayoutKey);
+  const fallbackKey = layoutFallbackKey(event);
+  if (!primary.ok || hasCommand(primary.value) || fallbackKey === undefined) return primary;
+  const fallback = dispatch(fallbackKey);
   return !fallback.ok || hasCommand(fallback.value) ? fallback : primary;
 }
 

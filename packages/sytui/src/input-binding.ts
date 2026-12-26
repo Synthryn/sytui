@@ -51,6 +51,7 @@ import { pressCommandNode } from "./direct-interaction-props.ts";
 import { inputFailure } from "./input-binding-errors.ts";
 import { logEvent } from "./core/logging.ts";
 import { copyKeySequence } from "./input-binding-sequence.ts";
+import { layoutFallbackKey } from "./layout-fallback-key.ts";
 export type {
   SytuiInputClipboard,
   SytuiInputClipboardCapability,
@@ -512,8 +513,8 @@ export function keyboardControllerInput(
   if (modifiers === null) return undefined;
   if (event.text !== undefined && event.text.length > 0) return undefined;
   const key = controllerKey(
-    modifiers.includes("control")
-      ? (event.baseLayoutKey ?? event.shiftedKey ?? event.key)
+    modifiers.length > 0
+      ? (layoutFallbackKey(event) ?? event.shiftedKey ?? event.key)
       : (event.shiftedKey ?? event.key),
   );
   const newline = key === "Enter" ? onlyShift(modifiers) : key === "j" && onlyControl(modifiers);

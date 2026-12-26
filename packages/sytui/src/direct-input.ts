@@ -16,6 +16,7 @@ import { startTimer, type Timer } from "./runtime/timers.ts";
 /** A key as the router decoded it; `insertText` says whether `text` is the characters to insert. */
 interface DirectInputKey {
   readonly key: string;
+  readonly baseLayoutKey?: string;
   readonly text: string | null;
   readonly modifiers: readonly string[];
   readonly phase: "press" | "repeat" | "release";
@@ -104,6 +105,7 @@ function keyEvent(input: DirectInputKey): SytuiInputKeyEvent {
     type: "key",
     routeGeneration: "",
     key: input.key,
+    ...(input.baseLayoutKey === undefined ? {} : { baseLayoutKey: input.baseLayoutKey }),
     modifiers: input.modifiers.filter(isModifier),
     eventType: input.phase,
   };

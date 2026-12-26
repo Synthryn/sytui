@@ -276,6 +276,7 @@ function adaptInputKeyEvent(value: unknown, routeGeneration?: string): PublicInp
   const eventType = optionalField(event, "eventType");
   const shiftedKey = optionalField(event, "shiftedKey");
   const baseLayoutKey = optionalField(event, "baseLayoutKey");
+  const location = optionalField(event, "location");
   const text = optionalField(event, "text");
   return Object.freeze({
     routeGeneration: generation,
@@ -295,6 +296,9 @@ function adaptInputKeyEvent(value: unknown, routeGeneration?: string): PublicInp
     ...(baseLayoutKey === undefined
       ? {}
       : { baseLayoutKey: requiredString(baseLayoutKey, "base layout key") }),
+    ...(location === undefined
+      ? {}
+      : { location: requiredEnum(location, ["numpad"] as const, "key location") }),
     ...(text === undefined ? {} : { text: requiredString(text, "key text") }),
   });
 }

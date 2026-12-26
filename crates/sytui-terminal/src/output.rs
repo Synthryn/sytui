@@ -249,7 +249,8 @@ impl OutputState {
             self.cursor_hidden = final_byte == b'l';
         }
 
-        if final_byte == b'm' {
+        // `CSI > 4 ; 1 m` and its kin set keyboard modes, not colors.
+        if final_byte == b'm' && !matches!(csi.bytes[0], b'<'..=b'?') {
             self.style_dirty = !csi.is(b"0") && !csi.is(b"");
         }
 

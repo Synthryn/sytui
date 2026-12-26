@@ -165,6 +165,7 @@ fn pending_event(engine: &Engine, mut event: SemanticEvent) -> PendingInput {
                 phase: KeyPhase::Press,
                 shifted_key: None,
                 base_layout_key: None,
+                keypad: false,
                 text: None,
             }),
         },
