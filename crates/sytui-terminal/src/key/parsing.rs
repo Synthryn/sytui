@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use crate::{MouseEncoding, TerminalSignal, TerminalSize};
+use crate::{MouseEncoding, MousePixels, TerminalSignal, TerminalSize};
 
 use super::model::{
     CONTROL_STRING_TIMEOUT_MS, CompositionPhase, DEFAULT_STANDALONE_ESCAPE_TIMEOUT_MS,
@@ -35,6 +35,9 @@ pub struct InputParser {
     pub(super) csi_intermediates: Vec<u8>,
     pub(super) x10_bytes: Vec<u8>,
     pub(super) mouse_encoding: MouseEncoding,
+    pub(super) mouse_pixels: Option<MousePixels>,
+    /// Presses not yet released; a leave report during a drag is not the pointer going away.
+    pub(super) held_buttons: u8,
     pub(super) paste_bytes: PasteBuffer,
     pub(super) paste_candidate: Vec<u8>,
     /// Bytes of the over-limit paste being discarded, not yet reported.
@@ -201,6 +204,8 @@ impl InputParser {
             csi_intermediates: Vec::new(),
             x10_bytes: Vec::new(),
             mouse_encoding: MouseEncoding::Sgr,
+            mouse_pixels: None,
+            held_buttons: 0,
             paste_bytes: PasteBuffer::default(),
             paste_candidate: Vec::new(),
             paste_dropped: 0,
@@ -294,6 +299,11 @@ impl InputParser {
     /// reports. Pixel units are never inferred from coordinates alone.
     pub fn set_mouse_encoding(&mut self, encoding: MouseEncoding) {
         self.mouse_encoding = encoding;
+    }
+
+    /// Read SGR reports as pixel positions, or as cells with `None`.
+    pub fn set_mouse_pixels(&mut self, pixels: Option<MousePixels>) {
+        self.mouse_pixels = pixels;
     }
 
     /// Return the active route generation.

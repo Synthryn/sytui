@@ -13,8 +13,8 @@ use super::super::super::types::{
     commit_context_allocated_bytes,
 };
 use super::super::super::{
-    AuthoritySnapshot, CellDimensions, CompactNativeAppliedCommit, CompactNativeEvent, HostHandle,
-    KittyFrameGeometry, NativeFrameWarning, NativeInputDispatcher, ProbeGeneration,
+    AuthoritySnapshot, CompactNativeAppliedCommit, CompactNativeEvent, HostHandle,
+    NativeFrameWarning, NativeInputDispatcher,
 };
 use super::super::clocks::{NativeReadyPublicationClock, NativeWorkerCompletionReceipt};
 use super::super::deferred_uploads::DeferredUploads;
@@ -43,7 +43,6 @@ struct PublicationPlan {
     applied_context: Arc<CommitContext>,
     context_allocated_bytes: usize,
     warnings: Vec<NativeFrameWarning>,
-    pixel_mouse_geometry: Option<KittyFrameGeometry>,
     recovering: bool,
 }
 
@@ -124,7 +123,6 @@ impl CommitExecution<'_> {
         let reserved_bytes = written.reserved_bytes;
         let Some(plan) = PublicationPlan::new(
             reporter,
-            runtime,
             self.pending,
             &self.frame,
             written,
@@ -188,7 +186,6 @@ impl CommitExecution<'_> {
                 return;
             }
         }
-        set_assembler_mouse_geometry(&mut guard, plan.pixel_mouse_geometry.as_ref());
         guard.motion_hold = runtime.terminal.motion_hold();
         refresh_input_witnesses(
             &mut guard,
@@ -224,7 +221,6 @@ impl PublicationPlan {
     /// `None` after the reserved event bytes were released and the failure published.
     fn new(
         reporter: CommitReporter<'_>,
-        runtime: &WorkerRuntime,
         pending: PendingCommit,
         frame: &CommittedFrame,
         written: WrittenFrame,
@@ -233,7 +229,6 @@ impl PublicationPlan {
     ) -> Option<Self> {
         let transaction = reporter.transaction;
         let warnings = frame_warnings(frame);
-        let pixel_mouse_geometry = runtime.terminal.trusted_graphics_geometry();
         let output_len = written.output.len();
         let output_frame = pending.context.frame.clone().unwrap_or_else(|| {
             applied_witness.map_or_else(
@@ -278,7 +273,6 @@ impl PublicationPlan {
             applied_context,
             context_allocated_bytes,
             warnings,
-            pixel_mouse_geometry,
             recovering,
         })
     }
@@ -377,27 +371,6 @@ fn install_applied_commit(
     let _ = frame;
     Ok(())
 }
-
-fn set_assembler_mouse_geometry(guard: &mut SessionState, geometry: Option<&KittyFrameGeometry>) {
-    let Some(assembler) = guard.assembler.as_mut() else {
-        return;
-    };
-    if let Some(geometry) = geometry {
-        if let Ok(generation) =
-            ProbeGeneration::new(geometry.session_generation, geometry.route_generation.clone())
-        {
-            assembler.set_mouse_geometry(
-                generation,
-                CellDimensions::new(geometry.cell_width, geometry.cell_height),
-            );
-        } else {
-            assembler.clear_mouse_geometry();
-        }
-    } else {
-        assembler.clear_mouse_geometry();
-    }
-}
-
 fn refresh_input_witnesses(
     guard: &mut SessionState,
     candidate: &Engine,

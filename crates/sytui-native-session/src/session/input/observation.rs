@@ -1,5 +1,7 @@
 //! Conversion of terminal input records into native input events and hit-test receipts.
 
+use sytui_terminal::MouseEvent;
+
 use super::{
     BindingError, BindingResult, HitTestResult, HostHandle, InputErrorClass, InputErrorCode,
     InputEvent, Key, MouseAction, MouseButton, NativeHitTestReceipt, NativeHitTestWitness,
@@ -179,6 +181,8 @@ pub(crate) fn blank_native_input_event(
         button: None,
         column: None,
         row: None,
+        offset_column: None,
+        offset_row: None,
         delta: None,
         delta_column: None,
         focused: None,
@@ -233,32 +237,7 @@ pub(crate) fn populate_native_input_event(
             native.kind = String::from("paste");
             native.text = Some(text.clone());
         }
-        InputEvent::Mouse(mouse) => {
-            native.kind = String::from("mouse");
-            native.action = Some(match mouse.action {
-                MouseAction::Press => String::from("press"),
-                MouseAction::Release => String::from("release"),
-                MouseAction::Motion => String::from("move"),
-                MouseAction::Wheel { .. } => String::from("wheel"),
-            });
-            native.button = Some(match mouse.button {
-                MouseButton::None => String::from("none"),
-                MouseButton::Primary => String::from("primary"),
-                MouseButton::Middle => String::from("middle"),
-                MouseButton::Secondary => String::from("secondary"),
-            });
-            native.column = Some(u32::from(mouse.column));
-            native.row = Some(u32::from(mouse.row));
-            let (delta, delta_column) = match mouse.action {
-                MouseAction::Wheel { delta, delta_column } => {
-                    (i32::from(delta), i32::from(delta_column))
-                }
-                MouseAction::Press | MouseAction::Release | MouseAction::Motion => (0, 0),
-            };
-            native.delta = Some(delta);
-            native.delta_column = Some(delta_column);
-            native.modifiers = Some(modifier_names(mouse.modifiers.bits()));
-        }
+        InputEvent::Mouse(mouse) => populate_native_mouse_event(native, mouse),
         InputEvent::Focus(focused) => {
             native.kind = String::from("focus");
             native.focused = Some(*focused);
@@ -305,4 +284,34 @@ pub(crate) fn populate_native_input_event(
         }
     }
     Ok(())
+}
+
+fn populate_native_mouse_event(native: &mut NativeInputEvent, mouse: &MouseEvent) {
+    native.kind = String::from("mouse");
+    native.action = Some(match mouse.action {
+        MouseAction::Press => String::from("press"),
+        MouseAction::Release => String::from("release"),
+        MouseAction::Motion => String::from("move"),
+        MouseAction::Wheel { .. } => String::from("wheel"),
+        MouseAction::Leave => String::from("cancel"),
+    });
+    native.button = Some(match mouse.button {
+        MouseButton::None => String::from("none"),
+        MouseButton::Primary => String::from("primary"),
+        MouseButton::Middle => String::from("middle"),
+        MouseButton::Secondary => String::from("secondary"),
+    });
+    native.column = Some(u32::from(mouse.column));
+    native.row = Some(u32::from(mouse.row));
+    native.offset_column = Some(u32::from(mouse.offset_column));
+    native.offset_row = Some(u32::from(mouse.offset_row));
+    let (delta, delta_column) = match mouse.action {
+        MouseAction::Wheel { delta, delta_column } => (i32::from(delta), i32::from(delta_column)),
+        MouseAction::Press | MouseAction::Release | MouseAction::Motion | MouseAction::Leave => {
+            (0, 0)
+        }
+    };
+    native.delta = Some(delta);
+    native.delta_column = Some(delta_column);
+    native.modifiers = Some(modifier_names(mouse.modifiers.bits()));
 }

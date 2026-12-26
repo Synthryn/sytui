@@ -13,6 +13,9 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Added
 
+- Where the terminal reports the mouse in pixels (Kitty, xterm, foot and others that answer for mode 1016),
+  sliders, colour areas and small targets follow the pointer within a cell. Pointer events carry
+  `columnFraction` and `rowFraction`.
 - `setMouseReporting` on the app and `useApp()` hands the mouse back to the terminal and takes it
   again while the app runs.
 - `SYTUI_SHIFT_CLICK=1` asks the terminal for Shift+click, which otherwise stays with the terminal's

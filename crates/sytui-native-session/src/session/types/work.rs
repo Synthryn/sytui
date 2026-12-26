@@ -44,6 +44,16 @@ pub(crate) struct PendingInput {
     pub(crate) resident_bytes: usize,
 }
 
+impl PendingInput {
+    /// Where in its cell a pointer record points, in 256ths across and down.
+    pub(crate) fn cell_offset(&self) -> (u8, u8) {
+        match &self.record.event {
+            InputEvent::Mouse(mouse) => (mouse.offset_column, mouse.offset_row),
+            _ => (0, 0),
+        }
+    }
+}
+
 #[derive(Debug)]
 pub(crate) enum InFlightWork {
     // `published` changes under the session lock in the same section as the

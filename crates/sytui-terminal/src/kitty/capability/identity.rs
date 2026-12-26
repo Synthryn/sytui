@@ -22,6 +22,9 @@ struct FeatureQuestion {
     answer: KittyFeatureAnswer,
 }
 
+const COLOR_SCHEME_REPORTS: u8 = 1;
+const PIXEL_MOUSE: u8 = 2;
+
 /// The identity questions of one session and their answers.
 #[derive(Debug, Default)]
 pub struct TerminalIdentity {
@@ -33,7 +36,8 @@ pub struct TerminalIdentity {
     true_color: bool,
     default_foreground: Option<[u8; 3]>,
     default_background: Option<[u8; 3]>,
-    color_scheme_reports: bool,
+    /// DEC private modes the terminal answered it can switch.
+    switchable_modes: u8,
     // Unicode placeholders, then placement relative to a parent below text.
     features: [FeatureQuestion; 2],
 }
@@ -49,6 +53,9 @@ pub const DEFAULT_COLORS_QUERY: &[u8] = b"\x1b]10;?\x1b\\\x1b]11;?\x1b\\";
 /// Ask whether the terminal can report a change of its colour scheme (DECRQM 2031).
 const COLOR_SCHEME_REPORTS_QUERY: &[u8] = b"\x1b[?2031$p";
 
+/// Ask whether the terminal can report the mouse in pixels (DECRQM 1016).
+const PIXEL_MOUSE_QUERY: &[u8] = b"\x1b[?1016$p";
+
 impl TerminalIdentity {
     /// The version, secondary-attributes, keyboard and default-colour questions, plus the Sixel
     /// size and graphics feature questions when `graphics` and the 24-bit colour question when
@@ -59,6 +66,7 @@ impl TerminalIdentity {
         let mut query = b"\x1b[>q\x1b[>c\x1b[?u".to_vec();
         query.extend_from_slice(DEFAULT_COLORS_QUERY);
         query.extend_from_slice(COLOR_SCHEME_REPORTS_QUERY);
+        query.extend_from_slice(PIXEL_MOUSE_QUERY);
         if true_color {
             query.extend_from_slice(TRUE_COLOR_QUERY);
         }
@@ -107,9 +115,18 @@ impl TerminalIdentity {
                 true
             }
             InputReplyKind::Csi if command == "y" => {
-                let Some(state) = payload.strip_prefix("2031;") else { return false };
+                let Some((mode, state)) = payload.split_once(';') else { return false };
+                let mode = match mode {
+                    "1016" => PIXEL_MOUSE,
+                    "2031" => COLOR_SCHEME_REPORTS,
+                    _ => return false,
+                };
                 // Set or reset: the mode exists and can be switched.
-                self.color_scheme_reports = matches!(state.trim_end_matches('$'), "1" | "2");
+                if matches!(state.trim_end_matches('$'), "1" | "2") {
+                    self.switchable_modes |= mode;
+                } else {
+                    self.switchable_modes &= !mode;
+                }
                 true
             }
             InputReplyKind::Csi if command == "S" => {
@@ -210,7 +227,13 @@ impl TerminalIdentity {
     /// Whether the terminal can report a change of its colour scheme.
     #[must_use]
     pub const fn color_scheme_reports(&self) -> bool {
-        self.color_scheme_reports
+        self.switchable_modes & COLOR_SCHEME_REPORTS != 0
+    }
+
+    /// Whether the terminal can report the mouse in pixels.
+    #[must_use]
+    pub const fn pixel_mouse(&self) -> bool {
+        self.switchable_modes & PIXEL_MOUSE != 0
     }
 
     /// Whether the terminal's background is dark; `None` until it reported one.

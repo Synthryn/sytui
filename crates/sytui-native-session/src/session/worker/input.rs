@@ -34,6 +34,7 @@ pub(crate) fn execute_input(
     // A keyboard reply or a mouse mode change decides how long a bare `ESC` may stand for Escape.
     if let Ok(mut guard) = lock_state(state) {
         guard.input_parser.set_keys_disambiguated(runtime.terminal.keys_disambiguated());
+        guard.input_parser.set_mouse_pixels(runtime.terminal.mouse_pixels());
     }
     let settled = runtime.terminal.settle_pending_frame();
     // The device-attributes reply closes the identity questions, whose answers the host reads even
@@ -50,10 +51,12 @@ pub(crate) fn execute_input(
         ProtocolSemanticEvent::Focus { target, .. } => *target,
         _ => None,
     });
+    let offset = pending.cell_offset();
     if let Some(event) = pending.protocol_event.as_mut() {
         match resolve_input_target(
             &runtime.engine,
             event,
+            offset,
             &pending.context.target_bindings,
             runtime.focused_node,
         ) {
@@ -72,7 +75,7 @@ pub(crate) fn execute_input(
         }
     }
     pending.hit_test = match pending.protocol_event.as_ref() {
-        Some(event) => match resolve_hit_test(&runtime.engine, event) {
+        Some(event) => match resolve_hit_test(&runtime.engine, event, offset) {
             Ok(hit_test) => with_press_selectability(state, event, hit_test),
             Err(error) => {
                 publish_input_error(
@@ -199,6 +202,7 @@ pub(crate) fn refresh_native_graphics_evidence(
 pub(crate) fn resolve_input_target(
     engine: &Engine,
     event: &mut ProtocolSemanticEvent,
+    offset: (u8, u8),
     target_bindings: &[TargetBinding],
     focused_node: Option<HostHandle>,
 ) -> BindingResult<Option<InputTarget>> {
@@ -244,10 +248,11 @@ pub(crate) fn resolve_input_target(
     }
     if let ProtocolSemanticEvent::Pointer { target, pointer, column, row, .. } = event {
         let resolved = engine
-            .resolve_pointer_target(pointer.get(), i64::from(*column), i64::from(*row))
+            .resolve_pointer_hit_within(pointer.get(), i64::from(*column), i64::from(*row), offset)
             .map_err(|error| {
                 BindingError::invalid_input(format!("pointer targeting failed: {error}"))
-            })?;
+            })?
+            .map(|hit| hit.target());
         let public_target =
             resolved.map(|target| bound_target_handle(target, target_bindings)).transpose()?;
         *target = public_target;
@@ -283,10 +288,11 @@ fn with_press_selectability(
 pub(crate) fn resolve_hit_test(
     engine: &Engine,
     event: &ProtocolSemanticEvent,
+    offset: (u8, u8),
 ) -> BindingResult<Option<HitTestResult>> {
     match event {
         ProtocolSemanticEvent::Pointer { pointer, column, row, .. } => engine
-            .resolve_pointer_hit(pointer.get(), i64::from(*column), i64::from(*row))
+            .resolve_pointer_hit_within(pointer.get(), i64::from(*column), i64::from(*row), offset)
             .map_err(|error| {
                 BindingError::invalid_input(format!("pointer receipt query failed: {error}"))
             }),
@@ -323,6 +329,7 @@ pub(crate) fn bound_target_handle(
 pub(crate) fn refresh_input_target(
     engine: &Engine,
     event: &mut ProtocolSemanticEvent,
+    offset: (u8, u8),
     target_bindings: &[TargetBinding],
     focused_node: Option<HostHandle>,
 ) -> BindingResult<Option<InputTarget>> {
@@ -333,5 +340,5 @@ pub(crate) fn refresh_input_target(
         }
         _ => {}
     }
-    resolve_input_target(engine, event, target_bindings, focused_node)
+    resolve_input_target(engine, event, offset, target_bindings, focused_node)
 }

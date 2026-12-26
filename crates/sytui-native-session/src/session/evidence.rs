@@ -151,7 +151,7 @@ impl NativeSession {
         };
         applied
             .hit_test
-            .resolve_pointer_hit(pointer_id.unwrap_or(0), i64::from(column), i64::from(row))
+            .resolve_pointer_hit(pointer_id.unwrap_or(0), i64::from(column), i64::from(row), (0, 0))
             .map_err(|error| {
                 BindingError::invalid_input(format!("native hit-test query failed: {error}"))
             })?

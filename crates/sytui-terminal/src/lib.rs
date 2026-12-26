@@ -249,8 +249,8 @@ pub use probe_limits::{
     ProbeLimitKind, ProbeLimits, ProbeMode, ProbeRequest, ProbeToken, StartupBudget,
 };
 pub use records::{
-    MouseAction, MouseButton, MouseCoordinateUnit, MouseEncoding, MouseEvent, RecordParseError,
-    parse_mouse, parse_mouse_with_encoding,
+    MouseAction, MouseButton, MouseCoordinateUnit, MouseEncoding, MouseEvent, MousePixels,
+    RecordParseError, parse_mouse, parse_mouse_with_encoding,
 };
 pub use route::{
     CAPABILITY_IMAGES, DEFAULT_SCREEN_FOOTER_HEIGHT, TerminalGraphicsCapabilities,

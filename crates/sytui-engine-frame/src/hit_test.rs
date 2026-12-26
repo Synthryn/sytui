@@ -11,8 +11,8 @@ mod store;
 
 use crate::{InteractionRect, MAX_HIT_REGIONS};
 use geometry::{
-    contains, distance_to, has_area, has_queryable_area, is_higher, keep_nearest, region_allowed,
-    visible_rect, with_slop,
+    approach, contains, distance_to, has_area, has_queryable_area, is_higher, keep_nearest,
+    region_allowed, visible_rect, with_slop,
 };
 use store::RegionStore;
 
@@ -524,6 +524,21 @@ impl HitTestIndex {
     ///
     /// Returns an error when the coordinates are negative or the index is invalid.
     pub fn hit_test(&self, column: i64, row: i64) -> EngineResult<Option<HitTestResult>> {
+        self.hit_test_within(column, row, (0, 0))
+    }
+
+    /// [`Self::hit_test`] for a pointer whose position inside the cell is known, in 256ths from
+    /// its left and top edges, zero meaning unknown. It decides between equally near slop areas.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the coordinates are negative or the index is invalid.
+    pub fn hit_test_within(
+        &self,
+        column: i64,
+        row: i64,
+        (offset_column, offset_row): (u8, u8),
+    ) -> EngineResult<Option<HitTestResult>> {
         if column < 0 || row < 0 {
             return Err(EngineError::invalid_input(
                 "hit-test coordinates must be non-negative integers",
@@ -531,7 +546,7 @@ impl HitTestIndex {
         }
         let mut selected: Option<HitTestResult> = None;
         let mut selected_actionable: Option<HitTestResult> = None;
-        let mut slop: Option<(i64, HitTestResult)> = None;
+        let mut slop: Option<((i64, i64), HitTestResult)> = None;
         for region in self.regions.iter() {
             if !self.region_allowed(region) {
                 continue;
@@ -556,7 +571,10 @@ impl HitTestIndex {
                         actionable: region.actionable,
                         selectable_text: true,
                     };
-                    let distance = distance_to(visible_rect, column, row);
+                    let distance = (
+                        distance_to(visible_rect, column, row),
+                        approach(visible_rect, column, row, offset_column, offset_row),
+                    );
                     keep_nearest(&mut slop, distance, &candidate);
                 }
                 continue;
@@ -617,6 +635,7 @@ impl HitTestIndex {
         pointer_id: u64,
         column: i64,
         row: i64,
+        offset: (u8, u8),
     ) -> EngineResult<Option<HitTestResult>> {
         if pointer_id != 0
             && let Some(target) = self.captured(pointer_id)
@@ -653,7 +672,7 @@ impl HitTestIndex {
                 return Ok(selected);
             }
         }
-        self.hit_test(column, row)
+        self.hit_test_within(column, row, offset)
     }
 
     fn region_allowed(&self, region: &HitRegion) -> bool {

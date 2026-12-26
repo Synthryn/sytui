@@ -207,6 +207,10 @@ pub struct NativeInputEvent {
     pub column: Option<u32>,
     /// Mouse row, for mouse events.
     pub row: Option<u32>,
+    /// Position inside the cell from its left edge, in 256ths; zero when only the cell is known.
+    pub offset_column: Option<u32>,
+    /// Position inside the cell from its top edge, in 256ths; zero when only the cell is known.
+    pub offset_row: Option<u32>,
     /// Vertical wheel steps, for wheel events.
     pub delta: Option<i32>,
     /// Horizontal wheel steps, for wheel events.

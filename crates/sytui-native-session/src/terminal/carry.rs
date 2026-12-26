@@ -41,6 +41,24 @@ fn keeps_cell_size(report: WindowReport, size: TerminalSize, cell: CellDimension
 }
 
 impl NativeTerminal {
+    /// How to read pixel mouse reports; `None` while the terminal cannot report pixels or the
+    /// size of its cells is unknown.
+    pub(crate) fn mouse_pixels(&self) -> Option<sytui_terminal::MousePixels> {
+        if !self.identity.pixel_mouse() {
+            return None;
+        }
+        let report = self.window_report()?;
+        let size = self.session_size();
+        let cell_width = u32::from(report.width).checked_div(u32::from(size.columns))?;
+        let cell_height = u32::from(report.height).checked_div(u32::from(size.rows))?;
+        let kitty = self.identity.version().is_some_and(|version| version.starts_with("kitty"));
+        (cell_width > 0 && cell_height > 0).then_some(sytui_terminal::MousePixels {
+            cell_width,
+            cell_height,
+            origin: u32::from(!kitty),
+        })
+    }
+
     fn window_report(&self) -> Option<WindowReport> {
         match &self.backend {
             #[cfg(unix)]

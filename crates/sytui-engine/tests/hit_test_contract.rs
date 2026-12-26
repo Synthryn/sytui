@@ -186,7 +186,7 @@ fn capture_requires_an_eligible_target_and_terminates_when_it_is_hidden() {
     assert_eq!(index.captured(1), Some(target));
     assert!(
         index
-            .resolve_pointer_hit(1, 50, 50)
+            .resolve_pointer_hit(1, 50, 50, (0, 0))
             .expect("captured hit")
             .expect("captured target")
             .captured()
@@ -454,6 +454,24 @@ fn a_click_outside_a_control_but_inside_its_slop_hits_the_control() {
         let hit = index.hit_test(column, row).expect("hit").expect("target");
         assert_eq!(hit.target(), handle(1, 1), "({column}, {row})");
     }
+}
+
+#[test]
+fn a_pointer_inside_a_shared_gap_goes_to_the_nearer_control() {
+    let mut index = HitTestIndex::new();
+    index
+        .replace(&[
+            slop_control(2, InteractionRect::new(10, 5, 1, 1), 2),
+            slop_control(3, InteractionRect::new(10, 7, 1, 1), 3),
+        ])
+        .expect("index");
+    let target = |offset| {
+        index.hit_test_within(10, 6, (128, offset)).expect("hit").expect("target").target()
+    };
+    assert_eq!(target(16), handle(2, 1));
+    assert_eq!(target(240), handle(3, 1));
+    // Known only to the cell: the control painted later keeps it.
+    assert_eq!(target(0), handle(3, 1));
 }
 
 #[test]

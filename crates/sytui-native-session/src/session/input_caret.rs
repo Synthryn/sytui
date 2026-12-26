@@ -191,6 +191,7 @@ fn validate_input_caret_receipt(
             witness.pointer_id,
             i64::from(query.hit_test.column),
             i64::from(query.hit_test.row),
+            (0, 0),
         )
         .map_err(|error| {
             BindingError::invalid_input(format!("native input caret hit receipt failed: {error}"))
