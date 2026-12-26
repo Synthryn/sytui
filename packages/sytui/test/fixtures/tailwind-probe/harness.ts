@@ -396,7 +396,11 @@ async function verify(
     "no effect",
     "active variant differs from control",
   );
-  check(seen.inactive.shape === controlOff.shape, "partial", "inactive variant equals the control");
+  check(
+    seen.inactive.shape === controlOff.shape,
+    "partial",
+    `inactive variant equals the control${firstDifference(controlOff.shape, seen.inactive.shape)}`,
+  );
   const live = await toggle(route, row, spec, row.className);
   if (live === null) return;
   seen.restored = live.restored;
