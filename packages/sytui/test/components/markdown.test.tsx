@@ -81,10 +81,12 @@ describe("Markdown", () => {
     expect(unchecked).toContain("ship the docs");
     // The checked box is filled with the primary colour, the open one with the border colour.
     expect(checked.background).not.toEqual(view.cellAt(1, 1).background);
-    // Each box fills both of its cells: the two are the same width, with no half cells at the ends.
+    // The list is indented one cell. Each box then fills two whole cells, with no half cells.
     for (const row of [0, 1]) {
-      expect(view.cellAt(row, 0).background).toEqual(view.cellAt(row, 1).background);
-      expect(view.cellAt(row, 1).background).not.toEqual(view.cellAt(row, 2).background);
+      const [before, left, right, after] = [0, 1, 2, 3].map((x) => view.cellAt(row, x).background);
+      expect(left).not.toEqual(before);
+      expect(right).toEqual(left);
+      expect(after).not.toEqual(right);
     }
   });
 

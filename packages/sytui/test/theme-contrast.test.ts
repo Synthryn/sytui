@@ -135,6 +135,17 @@ function mixed(color: string, alpha: number, under: string): string {
     .join("")}`;
 }
 
+/** The text tokens that these components' default classes use without a fill of their own. */
+function unfilledTextTokens(files: readonly string[]): string[] {
+  return files.flatMap((file) => {
+    const path = `../src/components/${file}-defaults.ts`;
+    const source = readFileSync(new URL(path, import.meta.url), "utf8");
+    return [...source.matchAll(/"([^"\n]*)"/gu)]
+      .map(([, classes]) => states(classes ?? "", componentTokens).get(""))
+      .flatMap((state) => (state?.text && !state.bg ? [state.text.token] : []));
+  });
+}
+
 describe("built-in theme contrast", () => {
   it("holds for the token pairs of every theme", () => {
     const failing = Object.entries(themes).flatMap(([name, theme]) =>
@@ -163,14 +174,11 @@ describe("built-in theme contrast", () => {
   });
 
   it("keeps code, Markdown and palette words readable where they have no fill", () => {
-    const files = ["code-block/code-block", "markdown/markdown", "command-palette/command-palette"];
-    const used = files.flatMap((file) => {
-      const path = `../src/components/${file}-defaults.ts`;
-      const source = readFileSync(new URL(path, import.meta.url), "utf8");
-      return [...source.matchAll(/"([^"\n]*)"/gu)]
-        .map(([, classes]) => states(classes ?? "", componentTokens).get(""))
-        .flatMap((state) => (state?.text && !state.bg ? [state.text.token] : []));
-    });
+    const used = unfilledTextTokens([
+      "code-block/code-block",
+      "markdown/markdown",
+      "command-palette/command-palette",
+    ]);
     expect(new Set(used)).toContain("ring");
     const failing = [...new Set(used)].flatMap((token) =>
       ["background", "card"].flatMap((surface) =>
