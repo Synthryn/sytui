@@ -40,11 +40,12 @@ boxes, and `imageLabel` and `alertTitle` for the generated text. The defaults li
 
 ## Streaming
 
-With `streaming`, text appended to `source` parses only the trailing open block. Every block
-but the last is closed: later text cannot change it, so it keeps its parsed form and its
-elements. An edit inside the closed text parses the whole source again. Turn `streaming` off
-when the text stops growing: that parses the whole source once, so a reference-style link
-whose definition came last resolves.
+With `streaming`, text appended to `source` parses only the trailing open blocks, and the
+result is the same as parsing the whole text at once. A block that did not change keeps its
+parsed form and its elements. A last line that is only a pipe, a number or a list marker is
+held back until what it becomes is known. A source with a link definition is parsed whole on
+every update, and so is an edit inside the closed text. A code block whose code only grew is
+highlighted again from its last line.
 
 The engine lays out every mounted node on every frame, so frame cost grows with what is
 mounted. A view over a very long answer mounts only the blocks it shows with `range`, and

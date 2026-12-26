@@ -87,7 +87,8 @@ export class RenderContextStore {
       Object.defineProperty(snapshot, key, {
         enumerable: true,
         get: (): unknown => {
-          if (this.#mode === "eager") this.#staleRead = true;
+          // The markup provider is loaded once per app and never changes, so no reader needs a second render.
+          if (this.#mode === "eager" && key !== "markup") this.#staleRead = true;
           return Reflect.get(this.#latest, key);
         },
       });

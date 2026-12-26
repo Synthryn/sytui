@@ -57,6 +57,14 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Fixed
 
+- Streamed `Markdown` draws exactly what the finished text draws: a table or a list no longer
+  shows as raw text partway through, and a link whose definition arrives later resolves at once.
+  Streamed code is highlighted from its last line instead of from the top.
+- `VirtualFeed` keeps a reader where they scroll: a jump no longer moves them back, several
+  `scrollBy` calls in a row add up, and a jump to the newest item stays at the tail while a reply
+  arrives.
+- `Markdown` wraps a word wider than the line (a path, a URL, a hash) in paragraphs, headings,
+  lists, quotes, tables, links and styled text instead of cutting it.
 - `process.exit()`, or an app that ends at once, leaves the terminal usable: modes are reset and
   start-up replies no longer appear at the prompt.
 - Negative percentage offsets such as `-left-1/3` are no longer treated as zero.

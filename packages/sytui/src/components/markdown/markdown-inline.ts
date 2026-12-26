@@ -74,7 +74,8 @@ function link(
   tabIndex?: number,
 ): ReactElement {
   const { classes } = options;
-  const className = node.kind === "image" ? classes.image : classes.link;
+  // `min-w-0` on every wrapper: one that cannot shrink keeps the word inside it from breaking.
+  const className = `${node.kind === "image" ? classes.image : classes.link} min-w-0`;
   // Only addresses the terminal-safe link policy admits become links; anything else stays text.
   // A view, not a text leaf: what it holds is an element.
   if (
@@ -125,8 +126,9 @@ const MAX_STYLE_WRAPS = 3;
 // `min-w-0`: a flex item never shrinks below its longest word, so without it a word wider than
 // the line (a long code span, with `break-words` below) overflows instead of breaking.
 const WORD = "flex flex-row min-w-0";
-const BREAKABLE = "min-w-0 break-words";
-const LITERAL = "whitespace-pre";
+export const BREAKABLE = "min-w-0 break-words";
+// A word keeps the space joined to it; one wider than the line (a path, a URL, a hash) still breaks.
+const LITERAL = `whitespace-pre-wrap ${BREAKABLE}`;
 
 const literal = (text: string): ReactElement => createElement("span", { className: LITERAL }, text);
 
@@ -207,7 +209,11 @@ function flatten(
     } else if (style !== null && wraps.length < MAX_STYLE_WRAPS) {
       const [tag, className] = style;
       const wrap: Wrap = (child) =>
-        createElement(tag, { className, "data-markdown": node.kind }, child);
+        createElement(
+          tag,
+          { className: `${className} min-w-0`, "data-markdown": node.kind },
+          child,
+        );
       flatten(node.children, [...wraps, wrap], options, pressed, out);
     } else if (style !== null) {
       flatten(node.children, wraps, options, pressed, out);

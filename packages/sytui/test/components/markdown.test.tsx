@@ -46,6 +46,21 @@ describe("Markdown", () => {
     ).toBeGreaterThan(0);
   });
 
+  it("never shows a growing table or list as text", async () => {
+    const answer = "Table:\n\n| Name |\n| --- |\n| one |\n| two |\n\n1. a\n2. b";
+    const view = await mount(h(Markdown, { source: "", streaming: true }), SIZE);
+    const frames: string[] = [];
+    for (let end = 1; end <= answer.length; end += 1) {
+      await view.rerender(h(Markdown, { source: answer.slice(0, end), streaming: true }));
+      frames.push(view.frame());
+    }
+    // A row that is only its first pipe, or an item that is only its number, stays unshown.
+    const lines = frames.flatMap((frame) => frame.split("\n").map((line) => line.trim()));
+    expect(lines.filter((line) => ["2.", "2"].includes(line))).toEqual([]);
+    const rows = frames.slice(answer.indexOf("| one")).join("\n").split("\n");
+    expect(rows.filter((line) => line.trim() === "|")).toEqual([]);
+  });
+
   it("draws every construct of the answer as text in document order", async () => {
     const view = await mount(h(Markdown, { source: ANSWER }), SIZE);
     const frame = view.frame();
@@ -234,6 +249,26 @@ describe("Markdown", () => {
     );
     await view.user.keyboard("{Tab}y");
     expect(copied).toEqual([]);
+  });
+
+  it("wraps a word wider than the line in every shape instead of cutting it", async () => {
+    const word = "/usr/local/lib/abcdefghijklmnopqrstuvwxyz0123456789/END";
+    const shapes = {
+      paragraph: word,
+      heading: `# ${word}`,
+      list: `- ${word}`,
+      quote: `> ${word}`,
+      bold: `**${word}**`,
+      link: `[${word}](https://example.com)`,
+      table: `| a |\n| - |\n| ${word} |`,
+    };
+    for (const [shape, source] of Object.entries(shapes)) {
+      const view = await mount(h(Markdown, { source }), { ...SIZE, columns: 24 });
+      // Borders, markers and padding sit between the rows of one word.
+      const drawn = view.frame().replace(/[^a-zA-Z0-9/]/gu, "");
+      expect(drawn, shape).toContain(word);
+      await unmountAll();
+    }
   });
 
   it("grows by streaming: appended text appears and earlier blocks stay drawn", async () => {

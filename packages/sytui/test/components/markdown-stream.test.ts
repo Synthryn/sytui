@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { loadNativeMarkup } from "../../src/host/index.ts";
 import { MarkdownStream } from "../../src/components/markdown/index.ts";
+import { RenderContextStore } from "../../src/react/root-context.ts";
 import type { MarkupProvider } from "../../src/jsx/index.ts";
 
 const real = (() => {
@@ -133,13 +134,41 @@ describe("MarkdownStream", () => {
     ]);
   });
 
-  it("resolves a reference link whose definition arrives last once streaming ends", () => {
-    const stream = new MarkdownStream(real);
-    stream.update("see [docs][d]\n\nmore text", true);
-    const text = "see [docs][d]\n\nmore text\n\n[d]: https://x.y";
-    const during = stream.update(text, true).blocks[0]?.children.map((node) => node.kind);
-    expect(during).toEqual(["text"]);
-    const done = stream.update(text, false).blocks[0]?.children.map((node) => node.kind);
-    expect(done).toEqual(["text", "link"]);
+  it.each([
+    "1. one\n2. two\n\n3. three\n\nafter",
+    "- a\n\n- b\n-c\n",
+    "| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n\ntext",
+    "intro\nhead | er\n--- | ---\n",
+    "paragraph\n#1 is not a heading\n# heading\nsetext\n---\n",
+    "see [docs][d]\n\nmore text\n\n[d]: https://x.y\n",
+    "- see [d]\n\n  [d]: https://x.y\n\ntail",
+    "[a\\]b]\n\n> [a\\]b]: /u\n\nend",
+    "one\r\rtwo\r\r- three\r\n\r\nfour",
+    "a \u{1f600} b\n\n```ts\nconst a = 1;\n\n```\n<div>\n\n</div>\n> q\nlazy\n",
+  ])("equals a whole parse of every prefix of %j", (document) => {
+    for (const step of [1, 2, 3, 7, 13]) {
+      const stream = new MarkdownStream(real);
+      const ends = Array.from(
+        { length: Math.ceil(document.length / step) },
+        (_, i) => (i + 1) * step,
+      );
+      for (const source of ends
+        .map((end) => document.slice(0, end))
+        .filter((text) => text.isWellFormed())) {
+        expect(stream.update(source, true).blocks, JSON.stringify(source)).toEqual(
+          real.parseMarkdown(source),
+        );
+      }
+    }
+  });
+});
+
+describe("RenderContextStore", () => {
+  it("renders the reader of the markup provider once", () => {
+    const store = new RenderContextStore();
+    const context = { viewport: { columns: 80, rows: 24 }, markup: real };
+    store.update(context);
+    store.runRender("eager", () => store.get().markup);
+    expect(store.update(context)).toBe(false);
   });
 });

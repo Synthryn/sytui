@@ -431,3 +431,22 @@ fn appending_to_the_code_reuses_the_prefix_and_matches_a_fresh_parse() {
     assert_eq!(reused, fresh);
     assert!(reused.last().is_some_and(|l| l.iter().any(|t| t.text == "let")));
 }
+
+#[test]
+fn code_that_grows_resumes_from_its_last_line() {
+    let line = |index: usize| format!("const value{index} = `open ${{{index}}}\n  and closed`;\n");
+    let code: String = (0..40).map(line).collect();
+    let mut previous = 0;
+    for end in (1..code.len()).step_by(7) {
+        let full = highlight("ts", &code[..end], ALL);
+        let tail = highlight("ts", &code[..end], Window { first_line: previous, ..ALL });
+        assert_eq!(tail.lines, full.lines[previous..], "at byte {end}");
+        previous = full.total_lines - 1;
+    }
+    // Line 599 is 87 lines past the last periodic checkpoint: only the remembered tail reaches it
+    // with no parse budget.
+    let long: String = (0..300).map(line).collect();
+    let last = Window { first_line: 599, line_limit: 2, parse_budget: 0 };
+    assert!(highlight("ts", &long, ALL).complete);
+    assert!(highlight("ts", &format!("{long}let more = 1;"), last).complete);
+}

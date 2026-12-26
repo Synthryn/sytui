@@ -3,7 +3,7 @@ import { CodeBlock, type CodeBlockProps } from "../code-block/index.ts";
 import type { MarkdownNode } from "../../jsx/index.ts";
 import { graphemeMetrics } from "../../controllers/text-input-graphemes.ts";
 import { TaskMark } from "../shared/selection-marks.ts";
-import { inline, plainText } from "./markdown-inline.ts";
+import { BREAKABLE, inline, plainText } from "./markdown-inline.ts";
 import type { MarkdownClasses, MarkdownDefaults, MarkdownMarkers } from "./markdown-defaults.ts";
 
 /** What the renderer needs besides the tree. */
@@ -15,6 +15,27 @@ export interface MarkdownRenderOptions {
   readonly scaleHeadings?: number;
   readonly appLinkSchemes?: readonly string[];
   readonly codeBlock: Partial<CodeBlockProps>;
+  /** Elements of list items and table rows by node, so an unchanged part of an open block renders once. */
+  readonly parts?: WeakMap<MarkdownNode, Part>;
+}
+
+interface Part {
+  /** Everything besides the node the element was made from. */
+  readonly from: string;
+  readonly element: ReactElement;
+}
+
+function part(
+  node: MarkdownNode,
+  from: string,
+  options: MarkdownRenderOptions,
+  make: () => ReactElement,
+): ReactElement {
+  const kept = options.parts?.get(node);
+  if (kept?.from === from) return kept.element;
+  const element = make();
+  options.parts?.set(node, { from, element });
+  return element;
 }
 
 const joined = (...names: readonly (string | undefined)[]): string =>
@@ -63,6 +84,7 @@ function tableElement(
           className: joined(
             header ? classes.tableHeaderCell : classes.tableCell,
             alignClass(classes, aligns[column]),
+            BREAKABLE,
           ),
           "data-markdown": "tableCell",
           ...(aligns[column] === undefined ? {} : { "data-align": aligns[column] }),
@@ -86,7 +108,9 @@ function tableElement(
     createElement(
       "tbody",
       { key: "body", className: classes.tableBody },
-      ...body.map((rowNode, index) => row(rowNode, index + 1)),
+      ...body.map((rowNode, index) =>
+        part(rowNode, `${node.info} ${String(index)}`, options, () => row(rowNode, index + 1)),
+      ),
     ),
   );
 }
@@ -126,17 +150,26 @@ const TASK_BOX_CELLS = 2;
 
 /** The cells of the widest marker of a list: every item's marker column is this wide. */
 function markerCells(list: MarkdownNode, depth: number, markers: MarkdownMarkers): number {
-  return Math.max(
-    0,
-    ...list.children.map((item, index) =>
-      taskBox(item, markers)
-        ? TASK_BOX_CELLS
-        : graphemeMetrics(marker(list, item, index, depth, markers)).widths.reduce(
-            (sum, width) => sum + width,
-            0,
-          ),
-    ),
-  );
+  // Items share a few markers; of the numbers the last is the widest.
+  const texts = new Set<string>();
+  let cells = 0;
+  let numbered = false;
+  for (let index = list.children.length - 1; index >= 0; index -= 1) {
+    const item = list.children[index];
+    if (item === undefined) continue;
+    if (taskBox(item, markers)) cells = TASK_BOX_CELLS;
+    else if (item.info !== "" || !list.flag || !numbered) {
+      numbered ||= list.flag && item.info === "";
+      texts.add(marker(list, item, index, depth, markers));
+    }
+  }
+  for (const text of texts) {
+    cells = Math.max(
+      cells,
+      graphemeMetrics(text).widths.reduce((sum, width) => sum + width, 0),
+    );
+  }
+  return cells;
 }
 
 // The adapter limits element depth from the app root; past this, quotes and lists draw flat.
@@ -159,7 +192,7 @@ function flatList(
     const text = `${marker(node, item, index, depth, options.markers)} `;
     const line = createElement(
       "p",
-      { key: `${String(index)}-line`, className: options.classes.paragraph },
+      { key: `${String(index)}-line`, className: joined(options.classes.paragraph, BREAKABLE) },
       ...inline(
         [{ ...node, kind: "text", text, children: [] }, ...(lead?.children ?? [])],
         options,
@@ -189,25 +222,32 @@ function listElement(
     classes.itemMarker,
     `w-[${String(markerCells(node, depth, options.markers))}ch] shrink-0 text-right`,
   );
+  const place = `${String(depth)} ${String(levels)} ${markerClass}`;
   const items = node.children.map((item, index) =>
-    createElement(
-      "li",
-      {
-        key: index,
-        className: classes.item,
-        "data-markdown": "item",
-        ...(item.info === "" ? {} : { "data-task": item.info }),
-      },
-      createElement(
-        taskBox(item, options.markers) ? "div" : "span",
-        { key: "marker", className: markerClass, "data-markdown": "itemMarker" },
-        drawnMarker(node, item, index, depth, options.markers),
-      ),
-      createElement(
-        "div",
-        { key: "body", className: classes.itemBody },
-        ...blocks(item.children, options, depth + 1, levels + LIST_LEVELS),
-      ),
+    part(
+      item,
+      `${place} ${marker(node, item, index, depth, options.markers)} ${String(index)}`,
+      options,
+      () =>
+        createElement(
+          "li",
+          {
+            key: index,
+            className: classes.item,
+            "data-markdown": "item",
+            ...(item.info === "" ? {} : { "data-task": item.info }),
+          },
+          createElement(
+            taskBox(item, options.markers) ? "div" : "span",
+            { key: "marker", className: markerClass, "data-markdown": "itemMarker" },
+            drawnMarker(node, item, index, depth, options.markers),
+          ),
+          createElement(
+            "div",
+            { key: "body", className: joined(classes.itemBody, "min-w-0") },
+            ...blocks(item.children, options, depth + 1, levels + LIST_LEVELS),
+          ),
+        ),
     ),
   );
   return createElement(
@@ -269,7 +309,7 @@ function block(
         `h${String(Math.min(6, Math.max(1, node.level)))}`,
         {
           key,
-          className: headingClass(classes, node.level),
+          className: joined(headingClass(classes, node.level), BREAKABLE),
           "data-markdown": "heading",
           ...(node.level <= (options.scaleHeadings ?? 0) ? { textScale: 2 } : {}),
         },
@@ -313,7 +353,7 @@ function block(
   // A paragraph, or a stray inline node at block level, still shows its text.
   return createElement(
     "p",
-    { key, className: classes.paragraph, "data-markdown": "paragraph" },
+    { key, className: joined(classes.paragraph, BREAKABLE), "data-markdown": "paragraph" },
     ...(node.kind === "paragraph" ? inline(node.children, options) : inline([node], options)),
   );
 }
