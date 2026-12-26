@@ -12,6 +12,7 @@ import {
   type DirectScrollInfo,
   type DirectScrollIntoViewOptions,
   type InteractionGraph,
+  publicInstanceOf,
   unbindInstanceFocus,
 } from "./react/index.ts";
 import { hasHandler, isDisabled, propFunction } from "./direct-interaction-props.ts";
@@ -79,6 +80,8 @@ export interface DirectInteractionGraph
    * a request the node cannot satisfy then is dropped, as is one for a node that unmounted.
    */
   flushFocus(): void;
+  /** Focuses the mounted element with this `id` prop or native node id; false when there is none. */
+  focusTarget(target: bigint | string): boolean;
   /** What a key goes to when nothing is focused, as `document.body` does: the first mounted top-level element, whose capture handlers still run. */
   body(): DirectInstance | undefined;
   /** The mounted node whose refused focus request `flushFocus` would apply now; null when none is pending or it went stale. */
@@ -249,6 +252,22 @@ class Graph implements DirectInteractionGraph {
   focused(): DirectInstance | undefined {
     const node = this.focusedNode();
     return node === null ? undefined : this.resolve(node);
+  }
+
+  focusTarget(target: bigint | string): boolean {
+    let instance: DirectInstance | undefined;
+    for (const candidate of this.#mounted.values()) {
+      if (!candidate.hidden && candidate.kind !== "scope" && candidate.props.id === target) {
+        instance = candidate;
+        break;
+      }
+    }
+    if (instance === undefined && (typeof target === "bigint" || /^\d+$/u.test(target))) {
+      instance = this.#mounted.get(BigInt(target));
+    }
+    if (instance === undefined) return false;
+    publicInstanceOf(instance).focus();
+    return true;
   }
 
   resolve(node: bigint): DirectInstance | undefined {

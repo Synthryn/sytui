@@ -224,6 +224,8 @@ export interface SytuiNotifyOptions {
   readonly id?: string;
   /** Overrides the `notifications` setting for this call. */
   readonly route?: SytuiNotificationSetting;
+  /** Send even while the terminal window reports it has the focus. Default false. */
+  readonly always?: boolean;
 }
 
 /**
@@ -240,7 +242,13 @@ export type SytuiNotifyReceipt =
     }>
   | Readonly<{
       readonly emitted: false;
-      readonly reason: "disabled" | "failed" | "invalid" | "unavailable" | "unsupported";
+      readonly reason:
+        | "disabled"
+        | "failed"
+        | "focused"
+        | "invalid"
+        | "unavailable"
+        | "unsupported";
       readonly message: string;
     }>;
 

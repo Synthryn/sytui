@@ -12,6 +12,7 @@ import {
   wrapForMultiplexer,
 } from "./sequences.ts";
 import { writeSequence, type SequenceSessionSource } from "./send.ts";
+import { terminalFocus } from "../runtime/terminal-focus.ts";
 
 type Refusal = Extract<SytuiNotifyReceipt, { readonly emitted: false }>;
 
@@ -51,6 +52,9 @@ export function nativeNotify(
     if (setting === "off") return refused("disabled", "notifications are off");
     const invalid = invalidFields(options);
     if (invalid !== null) return refused("invalid", invalid);
+    if (options.always !== true && terminalFocus() === true) {
+      return refused("focused", "the terminal window has the focus");
+    }
     const detected = environment();
     const route = setting === "auto" ? detected.notifications.value : setting;
     if (route === "none") {

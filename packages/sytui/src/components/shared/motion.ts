@@ -1,8 +1,11 @@
 import { createElement, useCallback, useEffect, useState, type ReactElement } from "react";
 import type { DirectHandle } from "../../react/index.ts";
+import { onTerminalFocusChange, terminalFocus } from "../../runtime/terminal-focus.ts";
 import { startInterval } from "../../runtime/timers.ts";
 
 const FRAME_MS = 80;
+/** While the window has lost the focus only every fourth frame is drawn: about three a second. */
+const BACKGROUND_DIVISOR = 4;
 
 /**
  * A counter that advances every 80 ms while `active` and motion is allowed. Render `probe` inside
@@ -17,11 +20,24 @@ export function useMotionFrame(active: boolean): {
   const [moving, setMoving] = useState(false);
   const [node, setNode] = useState<DirectHandle | null>(null);
   useEffect(() => {
-    const timer =
-      active && moving
-        ? startInterval(() => setFrame((previous) => previous + 1), FRAME_MS, { unref: true })
-        : null;
-    return () => timer?.cancel();
+    if (!active || !moving) return;
+    let ticks = 0;
+    const advance = (): void => setFrame((previous) => previous + 1);
+    const timer = startInterval(
+      () => {
+        ticks += 1;
+        if (terminalFocus() !== false || ticks % BACKGROUND_DIVISOR === 0) advance();
+      },
+      FRAME_MS,
+      { unref: true },
+    );
+    const off = onTerminalFocusChange((focused) => {
+      if (focused) advance();
+    });
+    return () => {
+      timer.cancel();
+      off();
+    };
   }, [active, moving]);
   const measure = useCallback(() => setMoving((node?.getRect()?.width ?? 0) > 0), [node]);
   // Every prop is this file's own, so none needs filtering.

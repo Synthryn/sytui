@@ -3,6 +3,7 @@ import {
   type NativeSshColorWitness,
   type TerminalAppHostEnvironment,
 } from "./facade-style-environment.ts";
+import { omitUndefinedFor } from "../runtime/optional.ts";
 import { fireAndReport } from "../runtime/promise-observation.ts";
 import { waitForScheduledTerminalAppRender } from "./app-render-publication.ts";
 import { assertInteractionQueueWait, isInteractionOperationOwner } from "./interaction-handlers.ts";
@@ -100,37 +101,37 @@ export function createFacadeInteractionHost(
   viewport: Readonly<{ readonly columns: number; readonly rows: number }> = DEFAULT_SOURCE_VIEWPORT,
   routeGeneration = "1",
 ): InputInteractionHost {
-  const interaction = new InputInteractionHost({
-    commands: options.commands ?? new CommandRegistry(),
-    dispatcher: options.dispatcher ?? new EventDispatcher(),
-    focus: options.focus ?? new FocusManager(),
-    hitTester: options.hitTester ?? new HitTester(),
-    ...(options.onCommand === undefined ? {} : { onCommand: options.onCommand }),
-    ...(options.onCommandAsync === undefined ? {} : { onCommandAsync: options.onCommandAsync }),
-    ...(options.onKey === undefined ? {} : { onKey: options.onKey }),
-    ...(options.onKeyAsync === undefined ? {} : { onKeyAsync: options.onKeyAsync }),
-    ...(options.onMouse === undefined ? {} : { onMouse: options.onMouse }),
-    ...(options.onMouseAsync === undefined ? {} : { onMouseAsync: options.onMouseAsync }),
-    ...(options.onPointerContinuation === undefined
-      ? {}
-      : { onPointerContinuation: options.onPointerContinuation }),
-    ...(options.onPaste === undefined ? {} : { onPaste: options.onPaste }),
-    ...(options.onPasteAsync === undefined ? {} : { onPasteAsync: options.onPasteAsync }),
-    ...(options.onResize === undefined ? {} : { onResize: options.onResize }),
-    ...(options.onText === undefined ? {} : { onText: options.onText }),
-    ...(options.onTextAsync === undefined ? {} : { onTextAsync: options.onTextAsync }),
-    ...(options.onLifecycleInvalidate === undefined
-      ? {}
-      : { onLifecycleInvalidate: options.onLifecycleInvalidate }),
-    ...(options.lifecycle === undefined ? {} : { lifecycle: options.lifecycle }),
-    ...(options.compositeKeyRouterOptions === undefined
-      ? {}
-      : { compositeKeyRouterOptions: options.compositeKeyRouterOptions }),
-    ...(options.keyboardContext === undefined ? {} : { keyboardContext: options.keyboardContext }),
-    ...(options.defaultFocusTarget === undefined
-      ? {}
-      : { defaultFocusTarget: options.defaultFocusTarget }),
-  });
+  const interaction = new InputInteractionHost(
+    omitUndefinedFor<ConstructorParameters<typeof InputInteractionHost>[0]>({
+      commands: options.commands ?? new CommandRegistry(),
+      dispatcher: options.dispatcher ?? new EventDispatcher(),
+      focus: options.focus ?? new FocusManager(),
+      hitTester: options.hitTester ?? new HitTester(),
+      onCommand: options.onCommand,
+      onCommandAsync: options.onCommandAsync,
+      onKey: options.onKey,
+      onKeyAsync: options.onKeyAsync,
+      onMouse: options.onMouse,
+      onMouseAsync: options.onMouseAsync,
+      onPointerContinuation: options.onPointerContinuation,
+      onPaste: options.onPaste,
+      onPasteAsync: options.onPasteAsync,
+      onResize: options.onResize,
+      onText: options.onText,
+      onTextAsync: options.onTextAsync,
+      onComposition: options.onComposition,
+      onCompositionAsync: options.onCompositionAsync,
+      onFocus: options.onFocus,
+      onFocusAsync: options.onFocusAsync,
+      onSignal: options.onSignal,
+      onSignalAsync: options.onSignalAsync,
+      onLifecycleInvalidate: options.onLifecycleInvalidate,
+      lifecycle: options.lifecycle,
+      compositeKeyRouterOptions: options.compositeKeyRouterOptions,
+      keyboardContext: options.keyboardContext,
+      defaultFocusTarget: options.defaultFocusTarget,
+    }),
+  );
   const seeded = interaction.dispatch({
     type: "resize",
     columns: viewport.columns,

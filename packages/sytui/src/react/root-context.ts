@@ -376,7 +376,7 @@ export function useFocusRequest(): (nodeId: bigint | string) => void {
       if (request === undefined) {
         throw new TypeError("this host does not accept focus requests");
       }
-      request(typeof nodeId === "bigint" ? nodeId : BigInt(nodeId));
+      request(nodeId);
     },
     [context],
   );

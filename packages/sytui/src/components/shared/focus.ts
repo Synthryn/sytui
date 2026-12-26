@@ -21,6 +21,7 @@ export interface FocusRingResult {
   focusProps: {
     onFocus?: (event: StateEvent) => void;
     onBlur?: (event: StateEvent) => void;
+    onFocusVisibleChange?: (event: StateEvent) => void;
   };
   isFocused: boolean;
   isFocusVisible: boolean;
@@ -40,9 +41,13 @@ export function useFocusRing(props: UseFocusRingProps = {}): FocusRingResult {
     watchHandlerResult(props.onFocusChange?.(false));
     setState({ focused: false, visible: false });
   });
+  // The user turned to the keys while the element was focused.
+  const onFocusVisibleChange = useEvent((): void => {
+    setState((current) => (current.focused ? { focused: true, visible: true } : current));
+  });
   if (isDisabled && state.focused) setState({ focused: false, visible: false });
   return {
-    focusProps: isDisabled ? {} : { onFocus, onBlur },
+    focusProps: isDisabled ? {} : { onFocus, onBlur, onFocusVisibleChange },
     isFocused: state.focused && !isDisabled,
     isFocusVisible: state.focused && state.visible && !isDisabled,
   };

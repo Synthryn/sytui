@@ -90,7 +90,7 @@ it("useAction is retired with the environment", () => {
 
 it("useFocusRequest forwards to the host and refuses when the host does not accept requests", () => {
   const { environment, harness, render } = mount();
-  const requested: bigint[] = [];
+  const requested: (bigint | string)[] = [];
   let request: ((nodeId: bigint | string) => void) | undefined;
   function Probe(): ReactElement {
     request = useFocusRequest();
@@ -102,13 +102,13 @@ it("useFocusRequest forwards to the host and refuses when the host does not acce
     expect(() => request?.(3n)).toThrow(/does not accept focus requests/u);
     environment.store.update({
       viewport: { columns: 80, rows: 24 },
-      requestFocus: (nodeId: bigint) => requested.push(nodeId),
+      requestFocus: (target: bigint | string) => requested.push(target),
     });
     harness.root.flush();
     request?.(3n);
-    // An action context carries the id as a canonical decimal string.
+    // A string is an element id or a decimal node id; the host resolves it.
     request?.("2");
-    expect(requested).toEqual([3n, 2n]);
+    expect(requested).toEqual([3n, "2"]);
   } finally {
     harness.root.unmount();
     environment.dispose();

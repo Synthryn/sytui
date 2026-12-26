@@ -96,7 +96,8 @@ export interface RenderContext {
    * eligible then and the user has not moved focus since. Safe during render
    * and in effects; the host renders a frame to apply it.
    */
-  readonly requestFocus?: (nodeId: bigint) => void;
+  /** Focuses the element with this `id` prop or native node id. */
+  readonly requestFocus?: (target: bigint | string) => void;
   /**
    * Rust-canonical text wrapping from the host's native engine; absent when
    * the host has no native wrapping, in which case wrapped text fails closed.

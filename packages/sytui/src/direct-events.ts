@@ -7,6 +7,7 @@ import type {
   NativeInputRecord,
   SemanticEvent,
 } from "./host/index.ts";
+import { reportTerminalFocus, resetTerminalFocus } from "./runtime/terminal-focus.ts";
 import {
   instanceOfHandle,
   publicInstanceOf,
@@ -194,6 +195,10 @@ function reachable(instance: DirectInstance, modal: DirectInstance | undefined):
 
 const KEY_DOWN = Object.freeze({ capture: "onKeyDownCapture", bubble: "onKeyDown" });
 const KEY_UP = Object.freeze({ capture: "onKeyUpCapture", bubble: "onKeyUp" });
+function typesInto(target: DirectInstance | undefined, key: string): boolean {
+  return target?.kind === "input" && key !== "tab";
+}
+
 const HOVER_PROPS: readonly string[] = ["onHoverStart", "onHoverEnd"];
 const POINTER_PROPS: readonly string[] = [
   "onPointerDown",
@@ -414,6 +419,11 @@ class Events implements DirectInputHooks {
 
   postRouteRecord(record: NativeInputRecord, receipt: InputInteractionReceipt | null): void {
     const { event } = record;
+    if (event.type === "focus") {
+      reportTerminalFocus(event.focused);
+      // The pointer is elsewhere: end hover, so a tooltip does not stay up.
+      if (!event.focused) this.#hover(null);
+    }
     if (event.type === "resize" || (event.type === "focus" && !event.focused)) {
       this.#setStyleNodes(null, null);
       if (event.type === "resize") this.cancelPointers();
@@ -443,10 +453,13 @@ class Events implements DirectInputHooks {
     };
   }
 
-  #setKeyboardFocus(value: boolean): void {
+  /** `typing` is text going into a field, which shows no focus ring of its own. */
+  #setKeyboardFocus(value: boolean, typing = false): void {
     if (value === this.#keyboardFocus) return;
     this.#keyboardFocus = value;
     this.#onStyleNodes?.();
+    const target = value && !typing ? this.#focusTarget() : undefined;
+    if (target !== undefined) this.#fire(target, "onFocusVisibleChange", "focus");
   }
 
   syncFocus = (): void => {
@@ -588,7 +601,9 @@ class Events implements DirectInputHooks {
 
   #preRoute(input: NativeKey | null, insertText: boolean): boolean {
     if (input === null) return false;
-    if (input.phase !== "release") this.#setKeyboardFocus(true);
+    if (input.phase !== "release") {
+      this.#setKeyboardFocus(true, typesInto(this.#focusTarget(), input.key));
+    }
     const target = this.#focusTarget();
     if (this.#observeKey(input, target)) {
       this.syncFocus();
@@ -646,7 +661,7 @@ class Events implements DirectInputHooks {
     if (event.composition !== undefined || target === undefined || event.text.length === 0) {
       return this.#input.text(event);
     }
-    this.#setKeyboardFocus(true);
+    this.#setKeyboardFocus(true, typesInto(target, ""));
     let kept = "";
     for (const character of event.text) {
       const input: NativeKey = { key: character, text: character, modifiers: [], phase: "press" };
@@ -900,5 +915,6 @@ class Events implements DirectInputHooks {
 }
 
 export function createDirectEvents(options: DirectEventsOptions): DirectInputHooks {
+  resetTerminalFocus();
   return new Events(options);
 }
