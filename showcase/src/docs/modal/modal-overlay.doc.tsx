@@ -35,7 +35,7 @@ const doc: ComponentDoc = {
       name: "className",
       type: "string | function",
       description:
-        "Classes of the overlay root; a string replaces the default, which centres the Modal and sizes the root to the viewport.",
+        "Classes added to the overlay root's defaults; a function replaces them. The defaults centre the Modal and size the root to the viewport.",
     },
     { name: "style", type: "CSSProperties | function", description: "Inline style of the root." },
     { name: "children", type: "ReactNode | function", description: "A Modal." },
