@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync, readlinkSync } from "node:fs";
+import { readlinkSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
 import { setTimeout as pause } from "node:timers/promises";
@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { createTerminalModel } from "../../../../showcase/test/terminal-model.mjs";
 import { until } from "../support/until.mjs";
 import { loadGuardedNodePty } from "./node-pty-test-helper.mjs";
-import { procStatState } from "./process-liveness.mjs";
+import { stopped } from "./process-liveness.mjs";
 import { PTY_ROOT } from "./pty-constants.mjs";
 
 const nodePty = await loadGuardedNodePty();
@@ -17,19 +17,6 @@ const CYCLES = 8;
 
 function ps(field, pid) {
   return execFileSync("ps", ["-o", `${field}=`, "-p", String(pid)], { encoding: "utf8" }).trim();
-}
-
-function stopped(pid) {
-  try {
-    // Containers often ship without ps.
-    const state = linux
-      ? procStatState(readFileSync(`/proc/${pid}/stat`, "utf8"))
-      : ps("stat", pid);
-    return state.startsWith("T");
-  } catch (cause) {
-    if (linux ? cause.code === "ENOENT" : cause.status === 1) return false;
-    throw cause;
-  }
 }
 
 /** The line settings of the app's terminal, as `stty -a` words. */

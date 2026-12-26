@@ -2,8 +2,8 @@
 export type ApplyMouseReporting = (reporting: boolean) => Promise<void>;
 
 /**
- * Whether the app wants the terminal to report the mouse. The wish holds from before the session
- * starts until it closes; suspend and resume leave it alone.
+ * Whether the app wants the terminal to report the mouse. It may be set before the session starts;
+ * suspend and resume leave it alone.
  */
 export class NativeMouseReporting {
   #wanted = true;
@@ -29,10 +29,6 @@ export class NativeMouseReporting {
   bind(apply: ApplyMouseReporting): Promise<void> {
     this.#apply = apply;
     return this.#run(apply);
-  }
-
-  unbind(): void {
-    this.#apply = null;
   }
 
   /** Resolves once every change so far has reached the terminal or failed. */

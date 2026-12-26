@@ -227,8 +227,7 @@ export function adaptPublicApp<State>(
       ),
     suspend: (): void => adaptPublicSync(() => app.suspend()),
     repaint: (): void => adaptPublicSync(() => app.repaint()),
-    setMouseReporting: (reporting): void =>
-      adaptPublicSync(() => app.setMouseReporting(reporting)),
+    setMouseReporting: (reporting): void => adaptPublicSync(() => app.setMouseReporting(reporting)),
     whenIdle: (): ReturnType<SytuiApp<State>["whenIdle"]> =>
       adaptPublicCall(() =>
         admitted === null ? app.whenIdle() : admitted.then(() => app.whenIdle()),

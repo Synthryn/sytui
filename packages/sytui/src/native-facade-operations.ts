@@ -372,7 +372,6 @@ export class NativeFacadeOperations<State> {
     const runtime = this.#runtime;
     runtime.disposing = true;
     runtime.screenRepaint.close();
-    runtime.mouseReporting.unbind();
     runtime.stopAttachSignal?.();
     runtime.nativeInputCallbacks.cancelDeferredRoutes(new Error("native facade bridge disposed"));
     const releaseNativeMouseModeLease = runtime.nativeMouseModeLeaseRelease;

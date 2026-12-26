@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { createTerminalModel } from "../../../../showcase/test/terminal-model.mjs";
 import { until } from "../support/until.mjs";
 import { loadGuardedNodePty } from "./node-pty-test-helper.mjs";
+import { stopped } from "./process-liveness.mjs";
 import { PTY_ROOT } from "./pty-constants.mjs";
 
 const nodePty = await loadGuardedNodePty();
@@ -49,16 +50,19 @@ void test(
     });
     const screen = () => model.snapshot().join("\n");
     const since = () => bytes.slice(mark);
-    const wait = (done) =>
-      until(
-        t.signal,
-        () => exit !== null || done(),
-        () => `${screen()}\n${JSON.stringify(since().slice(-2000))}`,
-      );
+    let pid;
+    const describe = () =>
+      `pid ${pid} stopped ${pid !== undefined && stopped(pid)}\n${screen()}\n${JSON.stringify(bytes.slice(-2000))}`;
+    const wait = async (done) => {
+      // Inside the test timeout, so a wait that never ends says what it saw.
+      const signal = AbortSignal.any([t.signal, AbortSignal.timeout(20_000)]);
+      await until(signal, () => done() || exit !== null, describe);
+      assert.ok(done(), `the app exited first:\n${describe()}`);
+    };
     try {
       await wait(() => screen().includes("pointer idle") && bytes.includes(TRACKING_ON));
       assert.ok(bytes.includes(PASTE_ON));
-      const pid = Number(/pid (\d+)/.exec(screen())[1]);
+      pid = Number(/pid (\d+)/.exec(screen())[1]);
 
       terminal.write("\u001b[<35;2;1M");
       await wait(() => screen().includes("pointer over"));
@@ -74,7 +78,8 @@ void test(
 
       mark = bytes.length;
       terminal.write("Z");
-      await wait(() => since().includes(PASTE_OFF));
+      // The modes are restored before the app stops itself; a SIGCONT sent earlier is lost.
+      await wait(() => since().includes(PASTE_OFF) && stopped(pid));
       mark = bytes.length;
       process.kill(pid, "SIGCONT");
       await wait(() => since().includes(PASTE_ON));
@@ -91,6 +96,7 @@ void test(
 
       mark = bytes.length;
       terminal.write("Q");
+      await wait(() => exit !== null);
       assert.equal((await exited).exitCode, 0);
       assert.ok(since().includes(TRACKING_OFF) && since().includes(PASTE_OFF), since());
     } finally {

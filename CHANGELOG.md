@@ -8,6 +8,8 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Added
 
+- `setMouseReporting` on the app and `useApp()` hands the mouse back to the terminal and takes it
+  again while the app runs.
 - `SYTUI_SHIFT_CLICK=1` asks the terminal for Shift+click, which otherwise stays with the terminal's
   own selection.
 - Pointer events report held `buttons`; `onDoubleClick`, `onContextMenu` and `onAuxClick` are new; press and key events have `shiftKey`, `ctrlKey`, `altKey` and `metaKey`, hover events `pointerType`, and `modifiers` is typed as the six modifier names.

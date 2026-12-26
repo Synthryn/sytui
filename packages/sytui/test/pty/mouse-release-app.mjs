@@ -33,7 +33,7 @@ function Screen() {
     h("textarea", {
       autoFocus: true,
       value,
-      onChange: (event) => setValue(event.target.value),
+      onChange: setValue,
       onSubmit: () => setSubmits((count) => count + 1),
     }),
   );
