@@ -90,6 +90,7 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Fixed
 
+- Clicks and drags work in terminals without any-motion mouse reporting.
 - The Back and Forward mouse buttons are ignored instead of clicking like the left and middle ones.
 - Streamed `Markdown` draws exactly what the finished text draws: a table or a list no longer
   shows as raw text partway through, and a link whose definition arrives later resolves at once.

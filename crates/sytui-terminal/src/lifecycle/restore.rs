@@ -12,6 +12,10 @@ use crate::output::{
 };
 use crate::{PlatformError, TerminalIo, TerminalIoError, TerminalPlatform};
 
+/// Click, drag and any-motion reporting. A terminal keeps the last of these it knows, so one that
+/// lacks any-motion still reports clicks and drags.
+const MOUSE_TRACKING_ENABLE: &[u8] = b"\x1b[?1000h\x1b[?1002h\x1b[?1003h";
+const MOUSE_TRACKING_DISABLE: &[u8] = b"\x1b[?1003l\x1b[?1002l\x1b[?1000l";
 /// SGR mouse encoding, bracketed paste and Kitty keyboard disambiguation share one lease: an
 /// application that takes pointer reports also wants pasted text delimited and modified Enter, Tab
 /// and Backspace told apart from the plain keys, and all are released together. `CSI = flags ; 1 u`
@@ -244,7 +248,7 @@ where
         [
             (self.intent.alternate_screen, ALTERNATE_SCREEN_REPLAY),
             (self.intent.cursor_hidden, &b"\x1b[?25l"[..]),
-            (self.mouse_tracking, &b"\x1b[?1003h"[..]),
+            (self.mouse_tracking, MOUSE_TRACKING_ENABLE),
             (self.sgr_mouse, self.sgr_mouse_bytes(true)),
             (self.focus_reporting, FOCUS_REPORTING_ENABLE),
             (self.color_scheme_reports, COLOR_SCHEME_REPORTS_ENABLE),
@@ -283,7 +287,12 @@ where
 
     fn set_mouse_mode(&mut self, tracking: bool, enabled: bool) -> Result<(), SessionError> {
         let (current, retry, enable_bytes, disable_bytes) = if tracking {
-            (self.mouse_tracking, RETRY_MOUSE_TRACKING, &b"\x1b[?1003h"[..], &b"\x1b[?1003l"[..])
+            (
+                self.mouse_tracking,
+                RETRY_MOUSE_TRACKING,
+                MOUSE_TRACKING_ENABLE,
+                MOUSE_TRACKING_DISABLE,
+            )
         } else {
             (
                 self.sgr_mouse,
@@ -591,7 +600,7 @@ where
             }
         }
         if self.mouse_tracking || self.control_retry & RETRY_MOUSE_TRACKING != 0 {
-            match self.write_control(b"\x1b[?1003l") {
+            match self.write_control(MOUSE_TRACKING_DISABLE) {
                 Ok(()) => {
                     self.mouse_tracking = false;
                     self.control_retry &= !RETRY_MOUSE_TRACKING;

@@ -568,5 +568,5 @@ fn back_and_forward_buttons_are_not_primary_or_middle_presses() {
         assert_eq!(parser.feed(bytes, 0).events, Vec::new(), "{bytes:?}");
     }
     let next = parser.feed(b"\x1b[<0;5;5M", 0).events;
-    assert!(matches!(&next[..], [TerminalInputEvent { event: InputEvent::Mouse(_), .. }]));
+    assert!(matches!(&*next, [TerminalInputEvent { event: InputEvent::Mouse(_), .. }]));
 }
