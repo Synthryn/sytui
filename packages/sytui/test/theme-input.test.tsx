@@ -52,8 +52,10 @@ const ROWS = createElement(
 );
 
 /** The contrast of a painted cell, whose colours read `rgb(r,g,b)`. */
-const contrastOf = (cell: { fg: string | null; bg: string | null } | undefined): number =>
-  styleContrastRatio(cell?.fg ?? "", cell?.bg ?? "") ?? 0;
+const contrastOf = (cell: Awaited<ReturnType<typeof cells>>[number] | undefined): number =>
+  typeof cell?.fg === "string" && typeof cell.bg === "string"
+    ? (styleContrastRatio(cell.fg, cell.bg) ?? 0)
+    : 0;
 
 async function cells(element: ReactNode, options: { theme?: SytuiTheme; css?: string } = {}) {
   const output = new TestOutput();
