@@ -347,6 +347,49 @@ fn selected_words_are_drawn_in_the_selection_pair() {
 }
 
 #[test]
+fn a_field_draws_the_letters_selected_in_its_own_value() {
+    let filled = |selection: (i64, i64)| {
+        let mut mutations = vec![
+            Mutation::CreateRoot { handle: handle(1) },
+            style(1, "width", PropertyValue::Integer(i64::from(COLUMNS))),
+            style(1, "height", PropertyValue::Integer(i64::from(ROWS))),
+            word(1, "flex-direction", "column"),
+        ];
+        mutations.extend(line(2, 1, "Settings"));
+        for (name, value) in [
+            ("inputSelectionStart", selection.0),
+            ("inputSelectionEnd", selection.1),
+            ("inputCursor", selection.1),
+        ] {
+            mutations.push(Mutation::SetProperty {
+                handle: handle(2),
+                name: text(name),
+                value: PropertyValue::Integer(value),
+            });
+        }
+        mutations
+            .push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
+        let frame = frame_of(mutations);
+        let surface = &frame.graphics().resources()[0];
+        let row = usize::try_from(surface.width()).expect("width") * 4;
+        let columns: Vec<usize> = surface
+            .rgba()
+            .chunks_exact(row)
+            .flat_map(|pixels| pixels.as_chunks::<4>().0.iter().enumerate())
+            .filter(|(_, pixel)| **pixel == [59, 79, 156, 255])
+            .map(|(x, _)| x)
+            .collect();
+        (columns.iter().min().copied(), columns.iter().max().copied())
+    };
+
+    let (first, second) = (filled((0, 4)), filled((4, 8)));
+    assert_eq!(first.0, Some(0), "the first letters are filled from the edge");
+    assert!(second.0 > first.0, "the later letters leave the first ones alone: {second:?}");
+    assert!(second.1 > first.1, "the fill reaches the later letters: {first:?} {second:?}");
+    assert_eq!(filled((4, 4)), (None, None), "a bare caret selects nothing");
+}
+
+#[test]
 fn a_long_field_value_scrolls_to_its_caret_without_shrinking() {
     let field = |value: &str, caret: bool| {
         let mut mutations = vec![

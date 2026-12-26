@@ -417,7 +417,7 @@ impl<'a> TextRaster<'a> {
         }
         self.resolve(anchor).map_or_else(String::new, |(node, placement)| {
             format!(
-                "{:?}{:?}{:?}{:?}{:?}{:?}{:?}{:?}",
+                "{:?}{:?}{:?}{:?}{:?}{:?}{:?}{:?}{:?}",
                 text_paint(self.state, node),
                 glyph_scale(node),
                 align_share(node),
@@ -426,6 +426,7 @@ impl<'a> TextRaster<'a> {
                 inherited_scale(self.state, node),
                 placement.text_lead,
                 self.selection_across(anchor),
+                self.input_selection(node),
             )
         })
     }

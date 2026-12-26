@@ -2,15 +2,29 @@
 
 use tiny_skia::Mask;
 
+use sytui_protocol::PropertyValue;
+
 use super::{Run, TextRaster, fill_run_cells};
 use crate::{
-    FramePipelineError, GlyphAtlas, RasterCanvas, RasterText, ShapedText, TextFrame, ansi_rgb,
-    rasterize,
+    FramePipelineError, GlyphAtlas, RasterCanvas, RasterText, SelectionColors, ShapedText,
+    TextFrame, ansi_rgb, rasterize,
 };
 
 impl TextRaster<'_> {
-    /// The device rectangles of `run` that lie in the selection, one per selected stretch of a
-    /// screen row, for a run at `left`, `top` whose frame cells are `cell` pixels.
+    /// The range an input has selected in its own value and the colors it is drawn in. A bare
+    /// caret selects nothing, so moving it leaves the drawn text as it is.
+    pub(super) fn input_selection<'a>(
+        &self,
+        node: &'a crate::node::RetainedNode,
+    ) -> Option<(&'a PropertyValue, &'a PropertyValue, SelectionColors)> {
+        let start = node.properties.get("inputSelectionStart")?;
+        let end = node.properties.get("inputSelectionEnd")?;
+        (start != end).then_some((start, end, self.options.ansi.selection_colors))
+    }
+
+    /// The device rectangles of `run` that are selected, by the input that holds it or by the
+    /// screen selection, for a run at `left`, `top` whose frame cells are `cell` pixels. An
+    /// input's selection covers the run's own row; the screen selection covers screen rows.
     pub(super) fn selected_areas(
         &self,
         frame: &TextFrame,
@@ -18,34 +32,35 @@ impl TextRaster<'_> {
         (left, top): (i64, i64),
         (cell_width, cell_height): (i64, i64),
     ) -> Vec<(i64, i64, i64, i64)> {
-        let Some(selection) = self.options.selection else { return Vec::new() };
-        let (width, height) = (i64::from(self.cell.width()), i64::from(self.cell.height()));
-        let mut areas: Vec<(i64, i64, i64, i64)> = Vec::new();
+        let mut areas = Vec::new();
         let start = i64::try_from(run.column).unwrap_or(0);
         let mut spans: Vec<_> = frame
             .spans()
             .iter()
-            .filter(|span| span.row() == run.row && span.selectable())
+            .filter(|span| span.row() == run.row)
             .filter(|span| (run.column..run.column + run.width).contains(&span.column()))
             .collect();
         spans.sort_by_key(|span| span.column());
+        let across = |column: usize, columns: usize| {
+            let from = left + (i64::try_from(column).unwrap_or(0) - start) * cell_width;
+            (from, i64::try_from(columns).unwrap_or(0) * cell_width)
+        };
+        for span in spans.iter().filter(|span| span.selected()) {
+            let (from, wide) = across(span.column(), span.width());
+            push_area(&mut areas, (from, top, wide, cell_height));
+        }
+        let Some(selection) = self.options.selection else { return areas };
+        let (width, height) = (i64::from(self.cell.width()), i64::from(self.cell.height()));
         for row in top / height..(top + cell_height + height - 1) / height {
-            for span in &spans {
-                let from = left + (i64::try_from(span.column()).unwrap_or(0) - start) * cell_width;
-                let to = from + i64::try_from(span.width()).unwrap_or(0) * cell_width;
-                let Ok(screen_row) = usize::try_from(row) else { continue };
-                let selected = (from / width..(to + width - 1) / width).any(|column| {
+            let Ok(screen_row) = usize::try_from(row) else { continue };
+            for span in spans.iter().filter(|span| span.selectable()) {
+                let (from, wide) = across(span.column(), span.width());
+                let selected = (from / width..(from + wide + width - 1) / width).any(|column| {
                     usize::try_from(column)
                         .is_ok_and(|column| selection.contains(screen_row, column))
                 });
-                if !selected {
-                    continue;
-                }
-                match areas.last_mut() {
-                    Some(area) if area.1 == row * height && area.0 + area.2 == from => {
-                        area.2 += to - from;
-                    }
-                    _ => areas.push((from, row * height, to - from, height)),
+                if selected {
+                    push_area(&mut areas, (from, row * height, wide, height));
                 }
             }
         }
@@ -77,6 +92,14 @@ impl TextRaster<'_> {
             canvas.draw_text(&image, left, top, mask);
         }
         Ok(())
+    }
+}
+
+/// Add `area`, joined to the last one where it continues the same row.
+fn push_area(areas: &mut Vec<(i64, i64, i64, i64)>, area: (i64, i64, i64, i64)) {
+    match areas.last_mut() {
+        Some(last) if last.1 == area.1 && last.0 + last.2 == area.0 => last.2 += area.2,
+        _ => areas.push(area),
     }
 }
 
