@@ -167,7 +167,7 @@ fn cursor_takes_the_css_shape_names_only() -> TestResult {
         assert_eq!(value(&lower(&[("cursor", word)]), "cursor")?, &kw(word), "{word}");
     }
     let set = lower(&[("cursor", "hand")]);
-    assert!(set.declarations.is_empty());
+    assert_eq!(set.declarations, []);
     assert_eq!(set.diagnostics.len(), 1);
     Ok(())
 }
