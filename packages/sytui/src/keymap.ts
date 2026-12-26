@@ -11,10 +11,14 @@ import {
   type CommandKeymapInspection,
   formatPointerSignature,
 } from "./core/interaction-keymap.ts";
-import { normalizeKeyStroke } from "./core/interaction-commands-normalization.ts";
+import {
+  normalizeKeyStroke,
+  normalizeModifierAlias,
+} from "./core/interaction-commands-normalization.ts";
 import {
   type CommandContext,
   type CommandDefinition,
+  type KeyModifier,
   type KeyStroke as CoreKeyStroke,
 } from "./core/interaction-shared.ts";
 import { SytuiAppError } from "./errors.ts";
@@ -424,7 +428,7 @@ function isPublicKeyStroke(value: unknown): value is KeyStrokeInputs[number] {
   if (!("modifiers" in value) || value.modifiers === undefined) return true;
   return (
     Array.isArray(value.modifiers) &&
-    value.modifiers.every((name) => name === "ctrl" || isPublicKeyModifier(name))
+    value.modifiers.every((name) => name === "ctrl" || name === "mod" || isPublicKeyModifier(name))
   );
 }
 
@@ -447,7 +451,8 @@ function toCoreKeyStroke(stroke: KeyStrokeInputs[number]): CoreKeyStroke {
       ? {}
       : {
           modifiers: Object.freeze(
-            stroke.modifiers.map((name) => (name === "ctrl" ? "control" : name)),
+            // An unknown name passes through for the core to refuse.
+            stroke.modifiers.map((name) => (normalizeModifierAlias(name) ?? name) as KeyModifier),
           ),
         }),
   });

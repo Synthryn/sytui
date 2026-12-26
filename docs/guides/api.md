@@ -220,6 +220,10 @@ before starting the app.
 An upper-case letter means Shift plus the letter: `G` is `shift+g`, and `g g` and
 `G` are different commands.
 
+`mod` is the platform's primary shortcut modifier: Ctrl on Linux and Windows, Command (`super`) on
+macOS. Many macOS terminals keep Command for themselves and never send it, so bind `ctrl` as well
+where a command has to work in any terminal.
+
 Multi-stroke routes accept spaces or `>` between strokes and use the bounded
 `keymapOptions.timeoutMs` setting. Equal-precedence conflicts fail compilation;
 a route that is a prefix of another,

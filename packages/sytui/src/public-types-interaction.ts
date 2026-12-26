@@ -157,11 +157,15 @@ export interface SytuiCompiledKeymap {
   inspect(context?: SytuiCommandContext): SytuiKeymapInspection;
 }
 
-/** `ctrl` is read as `control`. */
+/** `ctrl` is read as `control`, and `mod` as Command (`super`) on macOS, `control` elsewhere. */
 export type SytuiKeySequenceInput =
   | string
   | readonly (Omit<SytuiKeyStroke, "modifiers"> & {
-      readonly modifiers?: readonly (NonNullable<SytuiKeyStroke["modifiers"]>[number] | "ctrl")[];
+      readonly modifiers?: readonly (
+        | NonNullable<SytuiKeyStroke["modifiers"]>[number]
+        | "ctrl"
+        | "mod"
+      )[];
     })[];
 
 export interface SytuiCanonicalKeySequence {

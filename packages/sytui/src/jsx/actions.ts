@@ -7,7 +7,10 @@ import {
 } from "../core/interaction-shared.ts";
 import { safeErrorName } from "../runtime/text.ts";
 import { isSafeHyperlinkUri } from "../core/link-policy.ts";
-import { normalizeKeyStroke } from "../core/interaction-commands-normalization.ts";
+import {
+  normalizeKeyStroke,
+  normalizeModifierAlias,
+} from "../core/interaction-commands-normalization.ts";
 import type { ActionBinding, SceneSnapshot } from "../spec/index.ts";
 import { success, failure } from "../runtime/result.ts";
 import { pointerAxis } from "../core/interaction-pointer-metadata.ts";
@@ -496,16 +499,6 @@ interface BindingMatch {
 
 type UIActionKey = string | KeyStroke;
 
-const MODIFIER_ALIASES: Readonly<Record<string, KeyModifier>> = Object.freeze({
-  alt: "alt",
-  command: "meta",
-  control: "control",
-  ctrl: "control",
-  meta: "meta",
-  option: "alt",
-  shift: "shift",
-});
-
 function matchingBinding(
   bindings: readonly ActionBinding[],
   input: UIActionInput,
@@ -607,10 +600,7 @@ function parseKeyString(value: string): KeyStroke | null {
   if (key === undefined || key.length === 0) return { key: token };
   const modifiers: KeyModifier[] = [];
   for (const part of parts.slice(0, -1)) {
-    const modifierName = part.toLowerCase();
-    const modifier = Object.hasOwn(MODIFIER_ALIASES, modifierName)
-      ? MODIFIER_ALIASES[modifierName]
-      : undefined;
+    const modifier = normalizeModifierAlias(part);
     if (modifier === undefined || modifiers.includes(modifier)) return { key: token };
     modifiers.push(modifier);
   }

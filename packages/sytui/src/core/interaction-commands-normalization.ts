@@ -71,6 +71,9 @@ export function normalizeModifierAlias(modifier: unknown): KeyModifier | undefin
       return "control";
     case "meta":
       return "meta";
+    // The platform's primary shortcut modifier: Command on macOS, Ctrl elsewhere.
+    case "mod":
+      return process.platform === "darwin" ? "super" : "control";
     case "cmd":
     case "command":
     case "super":

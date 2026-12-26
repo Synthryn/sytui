@@ -52,7 +52,7 @@ export interface CompiledKeymap {
   readonly inspect: (context?: CommandContext) => CommandKeymapInspection;
 }
 
-/** Parses a key sequence such as `ctrl+x ctrl+s` or `g g`; `mod` means `meta`. */
+/** Parses a key sequence such as `ctrl+x ctrl+s` or `g g`; `mod` is Command on macOS, Ctrl elsewhere. */
 export function parseKeySequence(source: string): InteractionResult<readonly KeyStroke[]> {
   if (typeof source !== "string" || source.trim().length === 0) {
     return invalidKeymap("a non-empty key sequence", source);
@@ -77,7 +77,7 @@ export function parseKeySequence(source: string): InteractionResult<readonly Key
     }
     const modifiers: KeyModifier[] = [];
     for (const part of parts) {
-      const modifier = part.toLowerCase() === "mod" ? "meta" : normalizeModifierAlias(part);
+      const modifier = normalizeModifierAlias(part);
       if (modifier === undefined) {
         return invalidKeymap("ctrl, alt, meta, super, cmd, mod, or shift modifiers", part);
       }
