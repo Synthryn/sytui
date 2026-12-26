@@ -78,25 +78,12 @@ function caretInFrame(
       expectedTarget: hitTest.target,
       expectedDisplayedValue: value,
     });
-    if (caret !== null && caret !== undefined) {
-      return { offset: caret.sourceOffsetUtf16, affinity: caret.affinity };
-    }
+    if (caret === null || caret === undefined) return null;
+    return { offset: caret.sourceOffsetUtf16, affinity: caret.affinity };
   } catch {
     // A commit was applied between the two reads: the receipt names the frame before it.
     return null;
   }
-  // PROTOTYPE ONLY: the native query refuses every input of a React tree until it stops asking for
-  // native semantics. The frame tables hold the same spans, at the price of building them all.
-  const spans = session.lastAppliedCommit?.()?.nativeFrame?.spans ?? [];
-  for (const span of spans) {
-    if (span.row !== row || column < span.column || column >= span.column + span.width) continue;
-    if (span.sourceNode !== hitTest.target.node) return null;
-    if (span.sourceStart === null || span.sourceEnd === null) return null;
-    return column - span.column < Math.ceil(span.width / 2)
-      ? { offset: span.sourceStart, affinity: "leading" }
-      : { offset: span.sourceEnd, affinity: "trailing" };
-  }
-  return null;
 }
 
 /** Tells the direct React source about the running host: its focus, `ref.focus()` and presentation inputs. */

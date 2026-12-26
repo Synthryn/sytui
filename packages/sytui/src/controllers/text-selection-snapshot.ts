@@ -17,6 +17,12 @@ export type TextSelectionGranularity = "cell" | "word" | "line";
 export interface TextSelectionPoint {
   readonly column: number;
   readonly row: number;
+  /**
+   * Where a selected word starts and ends in the text of this cell. Narrow proportional letters
+   * share a cell, and the neighbours of a word's first or last letter are not part of the word.
+   */
+  readonly textStart?: number;
+  readonly textEnd?: number;
 }
 
 export interface TextSelectionRange {

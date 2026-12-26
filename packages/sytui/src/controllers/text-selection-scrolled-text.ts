@@ -31,7 +31,7 @@ export function scrolledText(
     rows: Math.max(...keys) - first + 1,
     spans,
   };
-  const shift = (point: TextSelectionPoint) => ({ column: point.column, row: point.row - first });
+  const shift = (point: TextSelectionPoint) => ({ ...point, row: point.row - first });
   const range = { anchor: shift(scrolled.anchor), extent: shift(scrolled.focus) };
   return extractSelection(frame, withinBox(frame, range, source), source);
 }

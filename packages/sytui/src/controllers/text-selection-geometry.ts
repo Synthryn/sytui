@@ -44,12 +44,17 @@ export function selectionAt(
     const row = selectionRow(frame, point.row);
     const unit = unitAt(row.units, point.column);
     if (unit !== undefined) {
-      const range = wordRangeAt(row.text, unit.start, undefined, policy);
+      const range = wordRangeAt(
+        row.text,
+        unit.start + wordOffset(unit.unit.text),
+        undefined,
+        policy,
+      );
       if (range !== undefined) {
         const selected = row.units.filter(
           (candidate) => candidate.start < range.end && range.start < candidate.end,
         );
-        if (selected.length > 0) return rangeForUnits(selected, point);
+        if (selected.length > 0) return rangeForUnits(selected, range, point);
       }
     }
   }
@@ -81,17 +86,31 @@ export function selectionBetween(
   return base;
 }
 
+/** Where to look for the word in a cell: at its first letter, when several graphemes share it. */
+function wordOffset(text: string): number {
+  return Math.max(0, text.search(/[\p{L}\p{N}]/u));
+}
+
 function rangeForUnits(
   units: readonly SelectionRowUnit[],
+  range: Readonly<{ start: number; end: number }>,
   fallback: TextSelectionPoint,
 ): TextSelectionRange {
-  const first = units[0]?.unit;
-  const last = units.at(-1)?.unit;
+  const first = units[0];
+  const last = units.at(-1);
   if (first === undefined || last === undefined)
     return Object.freeze({ anchor: fallback, extent: fallback });
   return Object.freeze({
-    anchor: Object.freeze({ column: first.column, row: first.row }),
-    extent: Object.freeze({ column: last.column + last.width - 1, row: last.row }),
+    anchor: Object.freeze({
+      column: first.unit.column,
+      row: first.unit.row,
+      ...(range.start > first.start ? { textStart: range.start - first.start } : {}),
+    }),
+    extent: Object.freeze({
+      column: last.unit.column + last.unit.width - 1,
+      row: last.unit.row,
+      ...(range.end < last.end ? { textEnd: range.end - last.start } : {}),
+    }),
   });
 }
 
@@ -207,12 +226,28 @@ export function extractSelection(
       if (tab && previous?.span === unit.span) continue;
       if (previous !== undefined && previous.span !== unit.span)
         text += reader.between(previous.span, unit.span) ?? layoutGap(previous, unit);
-      text += tab ? "\t" : unit.text;
+      text += tab ? "\t" : textWithin(unit, start, end);
       previous = unit;
     }
   }
   // An empty line of a code block is one drawn blank; no copied line ends in blanks.
   return text.replaceAll(/[ \t]+$/gmu, "");
+}
+
+/** The part of a unit the selection takes: all of it, but for a word that starts or ends inside. */
+function textWithin(
+  unit: SelectionUnit,
+  start: TextSelectionPoint,
+  end: TextSelectionPoint,
+): string {
+  const holds = (point: TextSelectionPoint): boolean =>
+    point.row === unit.row &&
+    point.column >= unit.column &&
+    point.column < unit.column + unit.width;
+  return unit.text.slice(
+    holds(start) ? start.textStart : undefined,
+    holds(end) ? end.textEnd : undefined,
+  );
 }
 
 const noSource: TextSelectionSourceLookup = () => undefined;

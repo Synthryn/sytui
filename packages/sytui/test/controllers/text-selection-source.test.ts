@@ -47,6 +47,7 @@ const TEXTS: Readonly<Record<string, readonly [text: string, line: string | null
   g1: ["1 ", "row1"],
   g2: ["2 ", "row2"],
   p: ["one two\nthree four", null],
+  narrow: ["all if (five) or", null],
 };
 
 function controller(value: TextSelectionFrame): TextSelectionController {
@@ -80,6 +81,61 @@ const code = frame(24, 7, [
   { node: "d", row: 5, column: 3, text: "'long text" },
   { node: "d", row: 6, column: 3, start: 11, text: "here'" },
 ]);
+
+/** "all if (five) or": narrow letters share a cell with their neighbours. */
+const narrow: TextSelectionFrame = {
+  unicodeProfile: UNICODE_PROFILE_ID,
+  columns: 10,
+  rows: 1,
+  spans: ["a", "ll", " if", " (f", "iv", "e) ", "or"].map((text, column, all) => {
+    const start = all.slice(0, column).join("").length;
+    return {
+      row: 0,
+      column,
+      width: 1,
+      text,
+      selectable: true,
+      sourceNode: "narrow",
+      sourceStart: start,
+      sourceEnd: start + text.length,
+    };
+  }),
+};
+
+function doubleClick(selection: TextSelectionController, column: number): string {
+  const at = { button: "primary", column, row: 0, clickCount: 2 } as const;
+  selection.pointer({ ...at, action: "press" });
+  selection.pointer({ ...at, action: "release" });
+  return selection.copy();
+}
+
+describe("a double click where letters share a cell", () => {
+  it.each([
+    [0, "all"],
+    [1, "all"],
+    [2, "if"],
+    [3, "five"],
+    [4, "five"],
+    [5, "five"],
+    [6, "or"],
+  ])("takes only the word under column %i", (column, word) => {
+    expect(doubleClick(controller(narrow), column)).toBe(word);
+  });
+
+  it("takes whole words when it is dragged, either way", () => {
+    for (const [from, to] of [
+      [2, 4],
+      [4, 2],
+    ] as const) {
+      const selection = controller(narrow);
+      const at = { button: "primary", row: 0, clickCount: 2 } as const;
+      selection.pointer({ ...at, action: "press", column: from });
+      selection.pointer({ ...at, action: "move", column: to });
+      selection.pointer({ ...at, action: "release", column: to });
+      expect(selection.copy()).toBe("if (five");
+    }
+  });
+});
 
 describe("copied text", () => {
   it("is the source: no padding or gutter, tabs as tabs, soft wraps joined", () => {
