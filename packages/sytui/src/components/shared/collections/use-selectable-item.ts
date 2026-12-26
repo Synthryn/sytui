@@ -126,7 +126,19 @@ export function useSelectableItem(props: UseSelectableItemProps): SelectableItem
     isDisabled,
     excludeFromTabOrder: !isTabStop,
     ref: props.ref,
-    onFocus: () => manager.setFocusedKey(key),
+    onFocus: (event) => {
+      // Focus entering a collection whose selection follows it selects the focused item.
+      if (
+        replaces &&
+        allowsSelection &&
+        event.focusVisible === true &&
+        !manager.isFocused &&
+        manager.isEmpty
+      ) {
+        manager.replaceSelection(selectionKey);
+      }
+      manager.setFocusedKey(key);
+    },
     onKeyDown: (event: KeyboardEvent) => {
       stroke.current = { key: event.key.toLowerCase(), modifiers: event.modifiers };
       event.continuePropagation();
