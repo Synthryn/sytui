@@ -95,6 +95,8 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Fixed
 
+- An app that exits through `process.exit()` or an uncaught error also switches colour-scheme
+  reports off again.
 - Streamed `Markdown` draws exactly what the finished text draws: a table or a list no longer
   shows as raw text partway through, and a link whose definition arrives later resolves at once.
   Streamed code is highlighted from its last line instead of from the top.

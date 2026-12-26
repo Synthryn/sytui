@@ -108,6 +108,8 @@ void test(
       await shows(/tick [1-9]\d/u, "the animation never started");
       const pid = Number(/pid (\d+)/u.exec(screen())[1]);
       const wrapper = Number(/wrapper (\d+)/u.exec(screen())[1]);
+      // Without this, "no modes left on" below would not cover focus reports.
+      assert.ok(modesLeftOn(output).includes("1004"), "focus reports were never on");
       let typed = 0;
       for (let cycle = 0; cycle < CYCLES; cycle += 1) {
         const from = output.length;
