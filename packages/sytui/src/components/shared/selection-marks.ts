@@ -1,5 +1,5 @@
 import { createElement, type ReactElement, type ReactNode } from "react";
-import type { Drawing } from "../../react/root-context.ts";
+import { useDrawing, type Drawing } from "../../react/root-context.ts";
 import { Icon } from "../icon/icon.ts";
 
 export interface MarkState {
@@ -86,14 +86,18 @@ export function checkboxMark(
   );
 }
 
-/** A Markdown task box: read-only, and two cells wide on both routes to fit the list marker column. */
-export function taskMark(isSelected: boolean): ReactElement {
+/**
+ * A Markdown task box: read-only, and two cells wide on both routes to fit the list marker column.
+ * Square on cells: rounded ends there take half of each cell, which is half of this box.
+ */
+export function TaskMark({ isSelected }: { readonly isSelected: boolean }): ReactElement {
+  const corners = useDrawing() === "cells" ? "" : "rounded-md ";
   return createElement(
     "div",
     {
       key: "indicator",
       "aria-hidden": true,
-      className: `flex shrink-0 flex-row w-[2ch] justify-start rounded-md ${isSelected ? "bg-primary text-primary-foreground" : "bg-border text-foreground"}`,
+      className: `flex shrink-0 flex-row w-[2ch] justify-start ${corners}${isSelected ? "bg-primary text-primary-foreground" : "bg-border text-foreground"}`,
     },
     createElement("span", { className: "translate-x-[0.5ch]" }, isSelected ? "✓" : " "),
   );

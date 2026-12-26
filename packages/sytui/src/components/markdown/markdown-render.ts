@@ -2,7 +2,7 @@ import { Fragment, createElement, type ReactElement, type ReactNode } from "reac
 import { CodeBlock, type CodeBlockProps } from "../code-block/index.ts";
 import type { MarkdownNode } from "../../jsx/index.ts";
 import { graphemeMetrics } from "../../controllers/text-input-graphemes.ts";
-import { taskMark } from "../shared/selection-marks.ts";
+import { TaskMark } from "../shared/selection-marks.ts";
 import { inline, plainText } from "./markdown-inline.ts";
 import type { MarkdownClasses, MarkdownDefaults, MarkdownMarkers } from "./markdown-defaults.ts";
 
@@ -103,7 +103,7 @@ function drawnMarker(
   markers: MarkdownMarkers,
 ): ReactNode {
   if (taskBox(item, markers)) {
-    return taskMark(item.info === "checked");
+    return createElement(TaskMark, { isSelected: item.info === "checked" });
   }
   return marker(parent, item, index, depth, markers);
 }
@@ -121,7 +121,7 @@ function marker(
   return markers.bullets[Math.min(depth, markers.bullets.length - 1)] ?? "";
 }
 
-/** The cells a task box takes: `w-[2ch]` in `taskMark`. */
+/** The cells a task box takes: `w-[2ch]` in `TaskMark`. */
 const TASK_BOX_CELLS = 2;
 
 /** The cells of the widest marker of a list: every item's marker column is this wide. */

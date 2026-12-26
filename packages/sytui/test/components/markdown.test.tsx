@@ -81,6 +81,11 @@ describe("Markdown", () => {
     expect(unchecked).toContain("ship the docs");
     // The checked box is filled with the primary colour, the open one with the border colour.
     expect(checked.background).not.toEqual(view.cellAt(1, 1).background);
+    // Each box fills both of its cells: the two are the same width, with no half cells at the ends.
+    for (const row of [0, 1]) {
+      expect(view.cellAt(row, 0).background).toEqual(view.cellAt(row, 1).background);
+      expect(view.cellAt(row, 1).background).not.toEqual(view.cellAt(row, 2).background);
+    }
   });
 
   it("draws a fenced block as a code card with its digits intact and a copy button", async () => {

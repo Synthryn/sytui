@@ -186,10 +186,7 @@ describe("Markdown element structure", () => {
     const items = elementsOf(list);
     expect(items.map((li) => propsOf(li)["data-task"])).toEqual(["checked", "unchecked"]);
     const boxes = items.map((li) => elementsOf(elementsOf(li)[0])[0]);
-    expect(boxes.map(textOf)).toEqual(["\u2713", " "]);
-    const [on, off] = boxes.map((box) => String(propsOf(box).className));
-    expect(on).toContain("bg-primary");
-    expect(off).not.toContain("bg-primary");
+    expect(boxes.map((box) => propsOf(box).isSelected)).toEqual([true, false]);
     expect(items.map((li) => propsOf(elementsOf(li)[0])["data-markdown"])).toEqual([
       "itemMarker",
       "itemMarker",
