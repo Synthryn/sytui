@@ -1,6 +1,7 @@
 import { createElement as h } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Markdown } from "../../src/components/markdown/index.ts";
+import { getFocused } from "../../src/direct-focus.ts";
 import doc from "../../../../showcase/src/docs/markdown/markdown.doc.tsx";
 import { checkDoc } from "./check-doc.ts";
 import { mount, unmountAll } from "./support.ts";
@@ -33,6 +34,20 @@ const ANSWER = [
 
 describe("Markdown", () => {
   afterEach(unmountAll);
+  it("keeps links out of the Tab order without onOpenLink", async () => {
+    const view = await mount(
+      h(
+        "view",
+        { className: "flex-col" },
+        h("view", { id: "lead", focusable: true }, h("text", null, "lead")),
+        h(Markdown, { source: "[docs](https://example.com)", copyable: false }),
+        h("view", { id: "tail", focusable: true }, h("text", null, "tail")),
+      ),
+    );
+    // Tab from "lead" goes straight to "tail": the link between them is no stop.
+    await view.user.keyboard("{Tab}");
+    expect(getFocused()?.id).toBe("tail");
+  });
 
   it("matches its doc module", async () => {
     expect(

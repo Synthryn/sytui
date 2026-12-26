@@ -40,13 +40,15 @@ function MarkdownAnchor({
   children,
 }: AnchorProps): ReactElement {
   const open = useContext(OpenLinkContext);
+  // Without a handler a link does nothing from the keyboard, so Tab skips it.
+  const order = open === undefined ? -1 : tabIndex;
   return createElement(
     "a",
     {
       className,
       href,
       ...(title === "" ? {} : { title }),
-      ...(tabIndex === undefined ? {} : { tabIndex }),
+      ...(order === undefined ? {} : { tabIndex: order }),
       ...(open === undefined ? {} : { onClick: () => open(href) }),
       "data-markdown": kind,
     },
