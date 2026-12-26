@@ -26,7 +26,7 @@ describe("CodeCache", () => {
         parseMarkdown: (source) => real.parseMarkdown(source),
         diff: (before, after) => real.diff(before, after),
         highlight: (request) => {
-          asked.push(Number(request.firstLine));
+          asked.push(request.firstLine);
           return real.highlight(request);
         },
       };

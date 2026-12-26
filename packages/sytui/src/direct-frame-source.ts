@@ -80,13 +80,14 @@ export function createDirectFrameSource(options: DirectFrameSourceOptions): Fram
     wanted = options.focusTarget(target) ? null : target;
     signals.requestFrame();
   };
-  /** Renders until no work is left, up to `MAX_FRAME_PASSES`; what remains wakes a frame of its own. */
+  /** Renders until no work is left, up to `MAX_FRAME_PASSES`; what remains wakes a frame of its own. Throws what a component threw. */
   const flushPasses = (): void => {
     for (let pass = 0; pass < MAX_FRAME_PASSES; pass += 1) {
       signals.wake = false;
       env.store.runRender("frame", () => root.flush());
       if (!signals.wake) break;
     }
+    if (signals.failure !== null) throw signals.failure.error;
   };
   /** Publication focuses the first focusable control when nothing is focused; the second take joins the first. */
   let refused: Pick<
@@ -113,7 +114,6 @@ export function createDirectFrameSource(options: DirectFrameSourceOptions): Fram
     // `onFocus` state (focus rings, `isFocused` render props) renders into this frame too.
     events.focusAhead(predicted);
     flushPasses();
-    if (signals.failure !== null) throw signals.failure.error;
     publisher.restage(takeAt());
     publisher.paintFocus(predicted);
     signals.wake = outstanding;
@@ -133,7 +133,6 @@ export function createDirectFrameSource(options: DirectFrameSourceOptions): Fram
     const outstanding = signals.wake;
     events.focusAhead(node);
     flushPasses();
-    if (signals.failure !== null) throw signals.failure.error;
     publisher.restage(takeAt());
     signals.wake = outstanding;
   };
@@ -157,12 +156,13 @@ export function createDirectFrameSource(options: DirectFrameSourceOptions): Fram
         if (context !== undefined) env.store.update({ ...context, requestFocus });
         options.onContext();
         flushPasses();
-        if (signals.failure !== null) throw signals.failure.error;
         if (wanted !== null) {
           const target = wanted;
           wanted = null;
           options.focusTarget(target);
         }
+        events.blurCovered();
+        flushPasses();
         const takeAt = (): DirectCommit | null => root.take();
         publisher.stage(takeAt());
         settleInitialFocus(takeAt);

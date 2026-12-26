@@ -245,7 +245,7 @@ describe("drag and drop", () => {
         .split("\n")
         .slice(-2)
         .map((line) => line.trim()),
-    ).toEqual(["Beta", "Alpha"]);
+    ).toEqual(["Beta", "▐Alpha"]);
   });
 
   it("Escape cancels a keyboard drag", async () => {

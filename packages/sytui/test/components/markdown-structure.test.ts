@@ -91,7 +91,8 @@ function inlineElementsOf(element: ReactElement | undefined): ReactElement[] {
     if (child.type === "div" && propsOf(child).className === "flex flex-row min-w-0") {
       return inlineElementsOf(child);
     }
-    return child.type === "span" && propsOf(child).className === "whitespace-pre-wrap min-w-0 break-words"
+    return child.type === "span" &&
+      propsOf(child).className === "whitespace-pre-wrap min-w-0 break-words"
       ? []
       : [child];
   });

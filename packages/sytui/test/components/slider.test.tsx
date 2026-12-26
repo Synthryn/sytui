@@ -45,7 +45,7 @@ const thumbColumns = (view: Mounted): number[] =>
   view
     .frame()
     .split("\n")
-    .flatMap((line) => [...line.matchAll(/█/gu)].map((match) => match.index));
+    .flatMap((line) => [...line.matchAll(/[█◆]/gu)].map((match) => match.index));
 
 function placed(track: Track): { column: number; row: number; width: number; height: number } {
   const rect = track.handle?.getRect();

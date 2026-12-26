@@ -54,6 +54,7 @@ export function profileEvents(events: DirectInputHooks, profiler: FrameProfiler)
     syncFocus: () => events.syncFocus(),
     cancelPointers: () => events.cancelPointers(),
     focusAhead: (node) => events.focusAhead(node),
+    blurCovered: () => events.blurCovered(),
     styleNodes: () => events.styleNodes(),
     takeScroll: () => events.takeScroll(),
     scrollMoved: () => events.scrollMoved(),

@@ -20,7 +20,7 @@ export function useMotionFrame(active: boolean): {
   const [moving, setMoving] = useState(false);
   const [node, setNode] = useState<DirectHandle | null>(null);
   useEffect(() => {
-    if (!active || !moving) return;
+    if (!active || !moving) return undefined;
     let ticks = 0;
     const advance = (): void => setFrame((previous) => previous + 1);
     const timer = startInterval(

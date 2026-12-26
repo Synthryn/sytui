@@ -36,7 +36,7 @@ const thumbColumn = (view: Mounted): number =>
   view
     .frame()
     .split("\n")
-    .map((line) => line.indexOf("█"))
+    .map((line) => line.search(/[█◆]/u))
     .find((column) => column >= 0) ?? -1;
 
 const focusAfter = async (view: Mounted, keys: string): Promise<string | null | undefined> => {

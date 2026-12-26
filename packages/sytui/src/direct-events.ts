@@ -77,6 +77,8 @@ export interface DirectInputHooks {
   cancelPointers(): void;
   /** Fires the focus move a publication is about to make, before its frame is taken. */
   focusAhead(node: bigint): void;
+  /** Blurs the focused element when an open modal covers it. */
+  blurCovered(): void;
   /** The hover owner and pressed node as the pointer routes last left them. */
   styleNodes(): DirectStyleNodes;
   /** Hands over the geometry of an accepted commit: the extents and offsets `onScroll` and `onLayoutChange` read. */
@@ -236,6 +238,7 @@ class Events implements DirectInputHooks {
   readonly #chordPending: () => boolean;
   readonly #requestFrame: (() => void) | undefined;
   #focused: bigint | null;
+  #coveringModal: DirectInstance | undefined;
   /** The nodes focus left most recently, oldest first: where it returns when its holder unmounts. */
   readonly #returnTo: bigint[] = [];
   /** The node a publication is about to focus, until a commit settles it. */
@@ -253,6 +256,7 @@ class Events implements DirectInputHooks {
   /** The last routed wheel report, while a command claimed it. */
   #claimedWheel: NativePointer | null = null;
   #keyboardFocus = false;
+  #unannounced: bigint | null = null;
   readonly #scrollTo: (instance: DirectInstance, row: number, smooth: boolean) => void;
   /** `scrollIntoView` calls for elements no accepted commit had placed yet, by native node. */
   readonly #unplaced = new Map<bigint, DirectScrollIntoViewOptions>();
@@ -465,13 +469,24 @@ class Events implements DirectInputHooks {
     };
   }
 
+  /**
+   * Tells the element that had the focus when the key arrived, once the key is handled and only if
+   * it kept the focus: one that lost it needs no ring.
+   */
+  #announceKeyboardFocus(): void {
+    const node = this.#unannounced;
+    this.#unannounced = null;
+    if (node === null || this.#focusTarget()?.handle.node !== node) return;
+    const target = this.#graph.resolve(node);
+    if (target !== undefined) this.#fire(target, "onFocusVisibleChange", "focus");
+  }
+
   /** `typing` is text going into a field, which shows no focus ring of its own. */
   #setKeyboardFocus(value: boolean, typing = false): void {
     if (value === this.#keyboardFocus) return;
     this.#keyboardFocus = value;
     this.#onStyleNodes?.();
-    const target = value && !typing ? this.#focusTarget() : undefined;
-    if (target !== undefined) this.#fire(target, "onFocusVisibleChange", "focus");
+    this.#unannounced = value && !typing ? (this.#focusTarget()?.handle.node ?? null) : null;
   }
 
   syncFocus = (): void => {
@@ -490,6 +505,17 @@ class Events implements DirectInputHooks {
   focusAhead = (node: bigint): void => {
     this.#ahead = node;
     this.#moveFocus(node);
+  };
+
+  /** Publication takes focus off an element a new modal covers: its `onBlur` state joins the frame that opens the modal. */
+  blurCovered = (): void => {
+    const modal = this.#graph.topModal();
+    // Once per modal: one that is closing stays on top after focus has gone back to its trigger.
+    if (modal === this.#coveringModal) return;
+    this.#coveringModal = modal;
+    if (modal === undefined || this.#focused === null) return;
+    const focused = this.#graph.resolve(this.#focused);
+    if (focused !== undefined && !reachable(focused, modal)) this.#moveFocus(null);
   };
 
   #moveFocus(now: bigint | null): void {
@@ -624,6 +650,12 @@ class Events implements DirectInputHooks {
   }
 
   #preRoute(input: NativeKey | null, insertText: boolean): boolean {
+    const consumed = this.#routeKey(input, insertText);
+    this.#announceKeyboardFocus();
+    return consumed;
+  }
+
+  #routeKey(input: NativeKey | null, insertText: boolean): boolean {
     if (input === null) return false;
     if (input.phase !== "release") {
       this.#setKeyboardFocus(true, typesInto(this.#focusTarget(), input.key));
@@ -689,6 +721,12 @@ class Events implements DirectInputHooks {
    * `preventDefault()` drops that character. IME composition is not key input and goes straight to the input.
    */
   #text(event: InputTextEvent): boolean {
+    const consumed = this.#routeText(event);
+    this.#announceKeyboardFocus();
+    return consumed;
+  }
+
+  #routeText(event: InputTextEvent): boolean {
     const target = this.#focusTarget();
     if (event.composition !== undefined || target === undefined || event.text.length === 0) {
       return this.#input.text(event);
