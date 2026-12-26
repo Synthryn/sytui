@@ -2,8 +2,7 @@ use std::sync::{Arc, Condvar, Mutex, TryLockError};
 
 use super::super::CompactNativeEvent;
 use super::super::types::{
-    CompletedCommit, NativeTerminalControl, PendingWork, PreparedPresentation, SessionState,
-    WorkerOperationKind,
+    CompletedCommit, PreparedPresentation, SessionState, WorkerOperationKind,
 };
 use super::dispatch::WakeNotifier;
 use super::outcome::{finish_in_flight, mark_in_flight_published};
@@ -81,12 +80,7 @@ pub(super) fn await_presentation_decision(
         if guard.disposed {
             return Err(());
         }
-        let control_queued = guard.work.iter().any(|queued| {
-            matches!(
-                queued,
-                PendingWork::TerminalControl { command: NativeTerminalControl::Suspend { .. }, .. }
-            )
-        });
+        let control_queued = guard.suspend_queued();
         let prepared = guard.prepared_presentation.as_mut().ok_or(())?;
         if let Some((discard, completion)) = prepared.decision.take() {
             guard.prepared_presentation = None;

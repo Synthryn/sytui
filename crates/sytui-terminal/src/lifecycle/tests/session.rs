@@ -337,3 +337,14 @@ fn restoring_session_closes_probes_and_keeps_cell_mode() {
     assert_eq!(session.probe_mode(), ProbeMode::Cell);
     assert_eq!(session.outstanding_probes(), 0);
 }
+
+#[test]
+fn a_hung_up_terminal_has_no_modes_left_to_restore() {
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let mut platform = RecordingPlatform::new(calls);
+    platform.hung_up = true;
+    let mut session =
+        TerminalSession::open(FakeTerminalIo::default(), platform).expect("fake platform opens");
+
+    assert_eq!(session.restore(), Ok(RestoreOutcome::Restored));
+}

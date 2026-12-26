@@ -215,6 +215,12 @@ impl<'a> CommitExecution<'a> {
                 reporter.fail(error);
                 return false;
             }
+            // Only the host drains these events, and a queued suspend or resume holds it until the
+            // worker answers: waiting would never end. This one frame goes over the limit.
+            if guard.suspend_queued() {
+                guard.completed_event_bytes = guard.completed_event_bytes.saturating_add(bytes);
+                return true;
+            }
             let Ok(guard) = reporter.signal.wait(guard) else {
                 return false;
             };

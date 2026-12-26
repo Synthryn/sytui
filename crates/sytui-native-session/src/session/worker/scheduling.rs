@@ -381,10 +381,16 @@ fn execute_terminal_control(
                     runtime.terminal.set_mouse_mode_lease(lease.enabled())
                 }
                 NativeTerminalControl::Suspend { suspended: true, .. } => {
+                    runtime.terminal_released = true;
                     runtime.terminal.suspend(cancel)
                 }
+                // A suspend that timed out was withdrawn: the terminal was never given back.
                 NativeTerminalControl::Suspend { suspended: false, .. } => {
-                    runtime.terminal.resume()
+                    if std::mem::take(&mut runtime.terminal_released) {
+                        runtime.terminal.resume()
+                    } else {
+                        Ok(())
+                    }
                 }
                 NativeTerminalControl::SequenceWrite { payload, .. } => {
                     runtime.terminal.write_control_sequence(payload, cancel)

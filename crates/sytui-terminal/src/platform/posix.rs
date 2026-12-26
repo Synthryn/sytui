@@ -222,6 +222,10 @@ impl TerminalIo for PhysicalTerminalIo {
 }
 
 impl TerminalPlatform for PhysicalTerminalPlatform {
+    fn hung_up(&self) -> bool {
+        self.state.lock().is_ok_and(|state| hung_up(&state.output))
+    }
+
     fn capabilities(&self) -> TerminalCapabilities {
         self.state
             .lock()
@@ -394,6 +398,15 @@ fn wait_writable(descriptor: impl AsFd, timeout: Duration) -> bool {
     }
 }
 
+/// A terminal whose other side closed reports a hangup on every descriptor open on it.
+fn hung_up(descriptor: impl AsFd) -> bool {
+    use rustix::event::{PollFd, PollFlags, Timespec, poll};
+
+    let mut descriptors = [PollFd::new(&descriptor, PollFlags::IN | PollFlags::OUT)];
+    poll(&mut descriptors, Some(&Timespec { tv_sec: 0, tv_nsec: 0 })).is_ok()
+        && descriptors[0].revents().contains(PollFlags::HUP)
+}
+
 /// Restore the saved terminal mode and discard unread input.
 ///
 /// `TCSAFLUSH` also waits for queued output to drain, which never ends on a
@@ -475,7 +488,7 @@ mod tests {
     use rustix::io::Errno;
     use rustix::pty::{grantpt, ptsname, unlockpt};
 
-    use super::write_all_within;
+    use super::{hung_up, write_all_within};
     use crate::PlatformError;
 
     /// A pty whose slave queue is full to the byte and whose master nobody reads.
@@ -511,6 +524,15 @@ mod tests {
             }
         }
         Ok((master, slave))
+    }
+
+    #[test]
+    fn a_terminal_whose_other_side_closed_is_hung_up() -> Result<(), Box<dyn std::error::Error>> {
+        let (master, slave) = full_terminal()?;
+        assert!(!hung_up(&slave), "a terminal that only stopped draining is still there");
+        drop(master);
+        assert!(hung_up(&slave));
+        Ok(())
     }
 
     /// A control sequence bound for a terminal that stopped reading must fail

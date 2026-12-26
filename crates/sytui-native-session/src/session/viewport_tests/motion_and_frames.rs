@@ -570,3 +570,31 @@ pub(super) fn geometry_heavy_completed_event_backpressure_releases_on_event_drai
     drop(state);
     session.dispose_handle().expect("dispose");
 }
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn a_queued_suspend_releases_a_frame_waiting_for_event_room() {
+    let session = NativeSession::with_event_limit(4);
+    session.commit_with_context_handle(&root_batch(1), context(1)).expect("root admission");
+    wait_for_ready_event(&session);
+    {
+        let mut state = session.state.lock().expect("state lock");
+        state.maximum_completed_event_bytes = state.completed_event_bytes.saturating_mul(2);
+    }
+    session
+        .commit_with_context_handle(&geometry_heavy_batch(2, 2), context(2))
+        .expect("geometry admission");
+    assert!(crate::test_wait::wait_until(
+        || session.state.lock().expect("state lock").in_flight > 0
+    ));
+    mark_test_terminal_physical(&session);
+
+    // The host blocks in the suspend call, so it drains nothing until the terminal is released.
+    session
+        .suspend_terminal_handle(true)
+        .expect("suspend queued")
+        .wait_handle()
+        .expect("the frame does not hold the suspend");
+    assert_eq!(session.pending_ready_events_handle().expect("ready event query"), 2);
+    session.dispose_handle().expect("dispose");
+}

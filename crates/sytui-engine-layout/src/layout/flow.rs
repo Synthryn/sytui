@@ -472,7 +472,9 @@ pub(super) fn committed_scroll_anchors(
                     node,
                     owner.content_rect,
                     node.children.iter().filter_map(|child| {
-                        if !child.is_in_flow() {
+                        // A sticky child keeps its screen row while the content moves under it, so it
+                        // cannot tell how far the content moved: never anchor to it.
+                        if !child.is_in_flow() || child.position == LayoutPosition::Sticky {
                             return None;
                         }
                         let placement = placement_of(child.id)?;

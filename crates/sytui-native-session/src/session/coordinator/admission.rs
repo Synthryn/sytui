@@ -236,6 +236,31 @@ impl NativeSession {
         Ok(NativeTerminalControlCompletion::new(completion_receiver, Arc::clone(&self.state)))
     }
 
+    /// Take a queued suspend back. `false` when the worker already took it.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the session state is unavailable.
+    pub fn withdraw_suspend_handle(&self) -> BindingResult<bool> {
+        let mut state = lock_state(&self.state)?;
+        let Some(index) = state.work.iter().position(|work| {
+            matches!(
+                work,
+                PendingWork::TerminalControl {
+                    command: NativeTerminalControl::Suspend { suspended: true, .. },
+                    ..
+                }
+            )
+        }) else {
+            return Ok(false);
+        };
+        if let Some(PendingWork::TerminalControl { resident_bytes, .. }) = state.work.remove(index)
+        {
+            state.release_pending_work(resident_bytes)?;
+        }
+        Ok(true)
+    }
+
     fn queue_sequence_control(
         &self,
         payload_len: usize,

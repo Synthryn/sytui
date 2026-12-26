@@ -95,6 +95,13 @@ All notable changes to SyTUI are documented here. The format follows
   trackpad streams move one row per report.
 - Clicks pass through the children of a `pointer-events-none` box, and a restyle that changes
   stacking, visibility or `pointer-events` takes effect for the next click.
+- Suspending with `Ctrl+Z` stops the whole process group, so a wrapper such as a package script
+  stops with the app and the shell gets its prompt back.
+- A suspend requested while a frame waits for the host to drain events no longer hangs.
+- A suspend that cannot finish, or a process that cannot be stopped, leaves the app running
+  instead of closing it.
+- Closing the terminal no longer reports that its modes could not be restored.
+- A long table with a sticky header settles under the wheel instead of flipping between positions.
 - `process.exit()`, or an app that ends at once, leaves the terminal usable: modes are reset and
   start-up replies no longer appear at the prompt.
 - Negative percentage offsets such as `-left-1/3` are no longer treated as zero.

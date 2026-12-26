@@ -147,6 +147,12 @@ export class StdioLifecycle {
       this.#jobControlPhase = "suspended";
       this.#jobControlStop?.();
     } catch (cause: unknown) {
+      // The stop did not happen: take every mode back and keep running. Only a terminal that
+      // cannot be taken back ends the session.
+      if (this.#jobControlPhase === "suspended") {
+        this.#onContinueSignal();
+        return;
+      }
       this.#failAndClose(`stdio suspend failed: ${describeCause(cause)}`);
     }
   };

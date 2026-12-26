@@ -145,6 +145,34 @@ fn committed_visible_child_anchor_tracks_reflow_and_rejects_stale_geometry() {
 }
 
 #[test]
+fn a_sticky_child_is_no_scroll_anchor() {
+    let (mut engine, _, children) = measured_scroll_engine();
+    let header = children[0];
+    engine
+        .apply_batch(&batch(
+            2,
+            vec![
+                Mutation::SetStyle {
+                    handle: header,
+                    name: text("position"),
+                    value: PropertyValue::Text(text("sticky")),
+                },
+                Mutation::SetStyle { handle: header, name: text("top"), value: PropertyValue::Integer(0) },
+            ],
+        ))
+        .expect("sticky header");
+    let result = engine.layout(LayoutViewport { columns: 20, rows: 4 }).expect("sticky layout");
+    let anchor = engine
+        .visible_scroll_anchors(&result)
+        .and_then(|anchors| anchors.first())
+        .copied()
+        .expect("a scrolled row anchors");
+
+    // The header stays on the top row at every offset, so only a row that moves can anchor.
+    assert_ne!(anchor.child_id, 2, "node 2 is the sticky header");
+}
+
+#[test]
 fn a_child_showing_only_in_the_padding_is_no_scroll_anchor() {
     let (mut engine, root, children) = measured_scroll_engine();
     // Four rows with two of padding on each side leave no row that scrolls.

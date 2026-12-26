@@ -465,6 +465,14 @@ where
             }
         }
 
+        // A closed terminal keeps no modes, so failing to write to it is not a failure to restore.
+        if !preserve_probes && self.platform.hung_up() {
+            self.state = LifecycleState::Restored;
+            self.close_probes();
+            self.suspend_snapshot = None;
+            return Ok(RestoreOutcome::Restored);
+        }
+
         let remaining = self.pending_restore_intent();
         let (mouse_tracking, sgr_mouse) = self.pending_mouse_modes();
         let (focus_reporting, enhanced_keyboard) = self.pending_input_modes();

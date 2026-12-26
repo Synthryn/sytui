@@ -634,3 +634,24 @@ fn suspend_wait_fails_closed_when_the_worker_is_stuck_behind_a_frame() {
     hook.release.wait();
     completion.wait_until_complete_handle().expect("the queued suspend still settles");
 }
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn a_withdrawn_suspend_never_runs_and_resume_keeps_the_session_usable() {
+    let hook = RenderDelayHook::new();
+    let session = NativeSession::with_event_limit_and_render_hook(4, Arc::clone(&hook));
+    session.commit_with_context_handle(&dense_text_batch(1), context(1)).expect("commit accepted");
+    hook.entered.wait();
+    mark_test_terminal_physical(&session);
+
+    session.suspend_terminal_handle(true).expect("suspend queued");
+    assert!(session.withdraw_suspend_handle().expect("withdraw"), "the queued suspend is removed");
+    assert!(!session.withdraw_suspend_handle().expect("withdraw"), "only once");
+    hook.release.wait();
+    session
+        .suspend_terminal_handle(false)
+        .expect("resume queued")
+        .wait_until_complete_handle()
+        .expect("nothing was released, so nothing has to be taken back");
+    session.dispose_handle().expect("dispose");
+}

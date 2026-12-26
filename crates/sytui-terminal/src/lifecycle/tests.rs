@@ -23,11 +23,12 @@ mod writer;
 struct RecordingPlatform {
     inner: FakeTerminalPlatform,
     calls: Arc<Mutex<Vec<FakePlatformOperation>>>,
+    hung_up: bool,
 }
 
 impl RecordingPlatform {
     fn new(calls: Arc<Mutex<Vec<FakePlatformOperation>>>) -> Self {
-        Self { inner: FakeTerminalPlatform::default(), calls }
+        Self { inner: FakeTerminalPlatform::default(), calls, hung_up: false }
     }
 
     fn record(&self, operation: FakePlatformOperation) {
@@ -38,6 +39,10 @@ impl RecordingPlatform {
 }
 
 impl TerminalPlatform for RecordingPlatform {
+    fn hung_up(&self) -> bool {
+        self.hung_up
+    }
+
     fn capabilities(&self) -> TerminalCapabilities {
         self.inner.capabilities()
     }
@@ -63,6 +68,9 @@ impl TerminalPlatform for RecordingPlatform {
 
     fn leave_alternate_screen(&mut self) -> Result<(), PlatformError> {
         self.record(FakePlatformOperation::LeaveAlternateScreen);
+        if self.hung_up {
+            return Err(PlatformError::Failed);
+        }
         self.inner.leave_alternate_screen()
     }
 }

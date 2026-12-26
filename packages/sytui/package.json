@@ -90,7 +90,7 @@
     "lint": "oxlint --type-aware --deny-warnings src test scripts",
     "format": "oxfmt --config ../../.oxfmtrc.json --write src test scripts",
     "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test scripts",
-    "test:pty-harness": "node --test --test-concurrency=1 --test-timeout=300000 test/pty/pty-smoke.test.mjs test/pty/owned-pty-guardian.test.mjs test/pty/feed-tail.test.mjs test/pty/suspend-key.test.mjs test/pty/feed-follow-resize.test.mjs",
+    "test:pty-harness": "node --test --test-concurrency=1 --test-timeout=300000 test/pty/pty-smoke.test.mjs test/pty/owned-pty-guardian.test.mjs test/pty/feed-tail.test.mjs test/pty/suspend-key.test.mjs test/pty/suspend-animate.test.mjs test/pty/feed-follow-resize.test.mjs",
     "pack:install:node": "node test/pty/packed-install-smoke.mjs node",
     "pack:install:bun": "bun test/pty/packed-install-smoke.mjs bun",
     "pack:conpty:node": "node test/pty/packed-conpty-smoke.mjs node",

@@ -32,6 +32,8 @@ pub(crate) struct WorkerRuntime {
     pub(crate) pending_authority: Option<AuthoritySnapshot>,
     pub(crate) input_dispatcher: NativeInputDispatcher,
     pub(crate) terminal: NativeTerminal,
+    /// Whether a suspend gave the terminal back and no resume has taken it again.
+    pub(crate) terminal_released: bool,
     /// The context of the last commit; detached paints derive their style options from it.
     pub(crate) detached_context: Option<crate::session::types::CommitContext>,
     pub(crate) frame_columns: u16,
@@ -142,6 +144,7 @@ impl WorkerRuntime {
             detached_context: None,
             frame_columns: DEFAULT_COLUMNS,
             frame_rows: DEFAULT_ROWS,
+            terminal_released: false,
             focused_node: None,
             deferred_uploads: None,
             encoded_color_depth: None,
