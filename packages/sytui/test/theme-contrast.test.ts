@@ -152,6 +152,10 @@ describe("built-in theme contrast", () => {
     expect(themesBelow("--color-ring", "--color-primary", 1.4)).toEqual([]);
   });
 
+  it("shows the focus ring on the fill a field has in cells", () => {
+    expect(themesBelow("--color-ring", "--color-secondary", 3)).toEqual([]);
+  });
+
   it("keeps plain text readable on a secondary surface", () => {
     expect(themesBelow("--color-foreground", "--color-secondary", 4.5)).toEqual([]);
   });
