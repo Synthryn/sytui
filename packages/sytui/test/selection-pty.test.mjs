@@ -24,17 +24,8 @@ async function waitFor(t, session, predicate, describe) {
   );
 }
 
-function sgrParameters(text) {
-  const parameters = [];
-  let index = text.indexOf("\u001b[");
-  while (index >= 0) {
-    const end = text.indexOf("m", index);
-    const body = end < 0 ? "" : text.slice(index + 2, end);
-    if (/^[0-9;]*$/u.test(body)) parameters.push(...body.split(";"));
-    index = text.indexOf("\u001b[", index + 2);
-  }
-  return parameters;
-}
+// The background the default theme gives selected text (`--color-selection`).
+const SELECTION_BACKGROUND = "48;2;59;79;156";
 
 test("a mouse text selection repaints through native-owned output", testOptions, async (t) => {
   assert.ok(nodePty, "node-pty is required");
@@ -64,11 +55,11 @@ test("a mouse text selection repaints through native-owned output", testOptions,
     // Press on "selectable", drag across "words", release.
     terminal.write("\u001b[<0;1;1M");
     terminal.write("\u001b[<32;16;1M");
-    // The selected cells are repainted with the selection style (reverse video).
+    // The selected cells are repainted with the theme's selection color.
     await waitFor(
       t,
       session,
-      () => sgrParameters(session.output.slice(before)).includes("7"),
+      () => session.output.slice(before).includes(SELECTION_BACKGROUND),
       () => `no selection repaint: ${JSON.stringify(session.output.slice(before, before + 400))}`,
     );
     terminal.write("\u001b[<0;16;1m");

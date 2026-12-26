@@ -14,6 +14,7 @@ fn console_sets_no_term() -> bool {
     std::env::var_os("TERM").is_none_or(|term| term.is_empty())
 }
 
+#[cfg(any(unix, windows))]
 pub(crate) fn term() -> Option<String> {
     #[cfg(windows)]
     if console_sets_no_term() {
@@ -22,6 +23,7 @@ pub(crate) fn term() -> Option<String> {
     std::env::var("TERM").ok()
 }
 
+#[cfg(any(unix, windows))]
 pub(crate) fn color_terminal() -> Option<String> {
     #[cfg(windows)]
     if console_sets_no_term() && std::env::var_os("COLORTERM").is_none_or(|value| value.is_empty())
@@ -32,6 +34,7 @@ pub(crate) fn color_terminal() -> Option<String> {
 }
 
 /// The program between this process and the screen, where it decides the colour depth.
+#[cfg(any(unix, windows))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ColorHost {
     /// GNU screen passes on the outer terminal's `COLORTERM` but not its colours.
@@ -41,6 +44,7 @@ pub(crate) enum ColorHost {
     Other,
 }
 
+#[cfg(any(unix, windows))]
 pub(crate) fn color_host() -> ColorHost {
     let present = |name| std::env::var_os(name).is_some_and(|value| !value.is_empty());
     if present("STY") {
@@ -58,6 +62,7 @@ pub(crate) fn shift_click_reported() -> bool {
 }
 
 /// A locale is declared by `LC_ALL`, `LC_CTYPE` or `LANG`, in that order of precedence.
+#[cfg(any(unix, windows))]
 pub(crate) fn locale_declared() -> bool {
     std::env::var_os("LC_ALL")
         .or_else(|| std::env::var_os("LC_CTYPE"))

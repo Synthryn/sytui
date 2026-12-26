@@ -20,7 +20,6 @@ mod child_vt;
 mod child_vt_model;
 mod child_vt_surface;
 mod clock;
-#[cfg(any(unix, windows))]
 mod config;
 mod cursor_position_probe;
 mod events;
