@@ -40,7 +40,9 @@ impl NativeTerminal {
 
     pub(super) fn clear_cursor_probe(&mut self) {
         self.cursor_probe = None;
-        self.cursor_proof = None;
+        if self.cursor_proof.take().is_some() {
+            self.positioned_output_committed = None;
+        }
         self.probe_due_ms = None;
     }
 

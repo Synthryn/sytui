@@ -60,13 +60,16 @@ impl NativeTerminal {
     }
 
     pub(crate) fn update_trusted_graphics(&mut self) {
+        let was_trusted = self.trusted_graphics.is_some();
         if !self.trusts_carried_proof() {
             self.trusted_graphics = self.resolve_trusted_graphics();
         }
         // Losing graphics evidence only invalidates positioned output that graphics proved;
         // a cursor challenge proves absolute addressing independently, and this runs on every
         // input record, so clearing it here repainted the whole screen after every keystroke.
-        if self.trusted_graphics.is_none() && !self.has_current_cursor_proof() {
+        // A frame the host's route admitted before any proof stays complete, so only losing
+        // evidence clears it, not the lack of any.
+        if was_trusted && self.trusted_graphics.is_none() && !self.has_current_cursor_proof() {
             self.positioned_output_committed = None;
         }
         self.log_route_change();

@@ -32,7 +32,7 @@ fn losing_graphics_evidence_keeps_positioned_output_proved_by_the_cursor_challen
     terminal.positioned_output_committed = Some(committed.clone());
     terminal.update_trusted_graphics();
     assert_eq!(terminal.positioned_output_committed, Some(committed));
-    terminal.cursor_proof = None;
+    terminal.clear_cursor_probe();
     terminal.update_trusted_graphics();
     assert!(terminal.positioned_output_committed.is_none());
 }

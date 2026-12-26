@@ -35,7 +35,7 @@ pub(super) fn late_cursor_reply_admits_the_first_commit_and_silence_falls_back_t
 }
 
 /// A host that vouches for its route draws the first frame before the terminal answers. That
-/// frame is already complete, so the answer must not clear the screen again.
+/// frame is already complete, so neither other input nor the answer may clear the screen again.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 #[test]
 pub(super) fn cursor_reply_after_a_host_admitted_frame_adds_no_second_clear()
@@ -161,7 +161,14 @@ pub(super) fn run_cursor_challenge_child(
                 if first {
                     // Kept as a sleep: the delay is the behavior under test, a terminal that
                     // answers after the challenge window.
-                    std::thread::sleep(std::time::Duration::from_millis(400));
+                    std::thread::sleep(std::time::Duration::from_millis(200));
+                    // Another answer arrives first and proves nothing about the cursor.
+                    #[expect(
+                        clippy::let_underscore_must_use,
+                        reason = "the outcome is asserted separately; this only drains pending state"
+                    )]
+                    let _ = reply_master.write_all(b"\x1b[?2026;2$y");
+                    std::thread::sleep(std::time::Duration::from_millis(200));
                 }
                 #[expect(
                     clippy::let_underscore_must_use,
