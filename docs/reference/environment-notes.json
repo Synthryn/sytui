@@ -20,6 +20,11 @@
       "default": "50; 1000 where the Kitty keyboard protocol is on",
       "effect": "How long a lone Escape byte waits for the rest of a key sequence. Raise it over a slow SSH link when arrow or function keys turn into Escape and letters."
     },
+    "SYTUI_SHIFT_CLICK": {
+      "values": "`1`",
+      "default": "off: the terminal keeps Shift+click for its own selection",
+      "effect": "Asks the terminal to report Shift+click to the app (XTSHIFTESCAPE), so it extends a selection in a text field. Shift then no longer selects terminal text. xterm and Ghostty honour it; Kitty cannot be changed."
+    },
     "SYTUI_TEXT": {
       "values": "`pixel`, `terminal`",
       "default": "`pixel`",

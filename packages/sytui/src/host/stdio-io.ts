@@ -1,3 +1,4 @@
+import { shiftClickSetting } from "../env/env.ts";
 import { CapturedOutput, createOutputWriter } from "./captured-output.ts";
 import { ModeLeaseManager, type ModeController, type ModeLeaseError } from "./mode-lease.ts";
 import { fromTerminalMode, toTerminalMode, type StdioTerminalMode } from "./stdio-mode.ts";
@@ -214,7 +215,10 @@ export class StdioOutputIo {
         }
         const stdioMode = fromTerminalMode(mode);
         if (stdioMode === null) throw new Error(`stdio mode is not supported: ${mode}`);
-        const sequence = MODE_SEQUENCES[stdioMode][enabled ? "enable" : "disable"];
+        let sequence = MODE_SEQUENCES[stdioMode][enabled ? "enable" : "disable"];
+        if (stdioMode === "mouse" && shiftClickSetting()) {
+          sequence = enabled ? `${sequence}\u001b[>1s` : `\u001b[>0s${sequence}`;
+        }
         const bytes = new TextEncoder().encode(sequence);
         if (this.#modeBatch !== null) {
           this.#modeBatch.push(bytes);
