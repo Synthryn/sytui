@@ -163,13 +163,18 @@ export function compileKeymap(
   const prefixConflict = inspection.diagnostics.find(
     (diagnostic) => diagnostic.input === "keyboard" && diagnostic.kind === "prefix",
   );
-  if (options.prefixConflicts === "reject" && prefixConflict !== undefined) {
+  if ((options.prefixConflicts ?? "reject") === "reject" && prefixConflict !== undefined) {
     return failure(
       errorRecord(
         "interaction-command-conflict",
         "interaction.keymap.compile",
         ["routes without an exact/prefix overlap"],
-        [prefixConflict.signature, prefixConflict.conflictingSignature ?? ""],
+        [
+          prefixConflict.winner,
+          prefixConflict.loser,
+          prefixConflict.signature,
+          prefixConflict.conflictingSignature ?? "",
+        ],
         "choose a distinct route or set prefixConflicts to diagnose",
       ),
     );

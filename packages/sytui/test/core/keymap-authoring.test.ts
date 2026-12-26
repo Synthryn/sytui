@@ -164,15 +164,18 @@ describe("bounded keymap authoring", () => {
         keys: "ctrl+k",
       },
     ];
-    expect(compileKeymap(routes)).toMatchObject({
+    expect(compileKeymap(routes, { prefixConflicts: "diagnose" })).toMatchObject({
       ok: true,
       value: { inspection: { diagnostics: [{ kind: "prefix" }] } },
     });
+    expect(compileKeymap(routes)).toMatchObject({ ok: false });
     expect(compileKeymap(routes, { prefixConflicts: "reject" })).toMatchObject({
       ok: false,
       error: { code: "interaction-command-conflict" },
     });
-    const diagnostic = firstOf(valueOf(compileKeymap(routes)).inspection.diagnostics);
+    const diagnostic = firstOf(
+      valueOf(compileKeymap(routes, { prefixConflicts: "diagnose" })).inspection.diagnostics,
+    );
     expect(formatCommandConflict(diagnostic)).toContain("prefix Ctrl+K");
     expect(formatKeySignature("control+k>p")).toBe("Ctrl+K P");
     expect(formatKeySignature("control+k>p>q>r>s>t>u>v>z")).toBe("?");

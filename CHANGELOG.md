@@ -54,6 +54,7 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Changed
 
+- A keymap in which one route is a prefix of another, such as `ctrl+k` beside `ctrl+k ctrl+s`, fails to compile and names both commands. Pass `prefixConflicts: "diagnose"` to keep it.
 - `THIRD-PARTY-NOTICES` carries the licence texts of the syntax grammars built into the native
   module, and the CJK font licence opens with its copyright line.
 - One name per key: Shift+Tab is `Tab` with `shift` (no `Previous`), and keypad keys carry their

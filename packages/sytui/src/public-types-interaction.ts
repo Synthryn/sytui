@@ -84,7 +84,10 @@ export interface SytuiKeymapCompileOptions {
   readonly maxCommands?: number;
   readonly maxBindings?: number;
   readonly maxLayers?: number;
-  /** Prefix overlaps can be retained as diagnostics or rejected at admission. */
+  /**
+   * A route that is a prefix of another hides it until the chord times out. `"reject"`, the default,
+   * fails compilation with both command IDs; the other values keep the overlap as a diagnostic.
+   */
   readonly prefixConflicts?: "allow" | "diagnose" | "reject";
   /** Maximum wait for an incomplete multi-stroke route, in milliseconds. */
   readonly timeoutMs?: number;

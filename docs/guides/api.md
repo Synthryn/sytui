@@ -219,8 +219,10 @@ before starting the app.
 
 Multi-stroke routes accept spaces or `>` between strokes and use the bounded
 `keymapOptions.timeoutMs` setting. Equal-precedence conflicts fail compilation;
-prefix conflicts are reported in `inspection.diagnostics` or rejected with
-`prefixConflicts: "reject"`.
+a route that is a prefix of another,
+such as `ctrl+k` beside `ctrl+k ctrl+s`, also fails compilation and names both
+commands. `prefixConflicts: "diagnose"` keeps the overlap and reports it in
+`inspection.diagnostics`.
 
 ```tsx
 import { compileKeymap, run, useAction } from "@synthryn/sytui";
