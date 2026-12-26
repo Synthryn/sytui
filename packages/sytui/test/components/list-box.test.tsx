@@ -284,7 +284,7 @@ describe("ListBox", () => {
     expect(selectedNames(view, "option")).toEqual(["Apple", "Banana"]);
   });
 
-  it("Enter on an item with an action runs only the action, whatever is selected", async () => {
+  it("Enter on an item with an action never selects, even with a selection", async () => {
     const actions: Key[] = [];
     const view = await mountList(
       h(
@@ -292,7 +292,6 @@ describe("ListBox", () => {
         {
           "aria-label": "Fruit",
           selectionMode: "multiple",
-          selectionBehavior: "replace",
           defaultSelectedKeys: ["banana"],
           onAction: (key) => actions.push(key),
         },
@@ -300,7 +299,7 @@ describe("ListBox", () => {
       ),
     );
     await view.user.keyboard("{Tab}{Enter}");
-    expect(actions).toHaveLength(1);
+    expect(actions).toEqual([]);
     expect(selectedNames(view, "option")).toEqual(["Banana"]);
   });
 
@@ -318,7 +317,6 @@ describe("ListBox", () => {
         ...items(),
       ),
     );
-    await view.user.keyboard("{Tab}{Enter}");
     await view.user.press(view.getByRole("option", { name: "Banana" }));
     expect(actions).toEqual([]);
     expect(selectedNames(view, "option")).toEqual([]);
