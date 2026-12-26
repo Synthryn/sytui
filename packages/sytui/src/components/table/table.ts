@@ -1,4 +1,3 @@
-import * as React from "react";
 import { omitUndefined } from "../../runtime/optional.ts";
 import {
   createElement,
@@ -311,21 +310,11 @@ function WindowedTable(props: TableViewProps): ReactElement {
     layout: layoutOf(useVirtualizerContext()?.layout),
     persistedKeys: [focusRow, manager.firstSelectedKey, collection.getFirstKey()],
   });
-  // The header sticks over the top rows of the viewport, so a row is revealed below it.
-  const revealRow = React.useEffectEvent((target: Key | null) => {
-    const position = target === null ? null : virtual.model.positionOf(target);
-    if (position === null) return;
-    const header = virtual.views
-      .filter((view) => view.node.type === "headerrow")
-      .reduce((rows, view) => rows + view.height, 0);
-    const { row, rows } = virtual.viewport();
-    if (position.y - header < row) virtual.scrollToRow(position.y - header);
-    else if (position.y + position.height > row + rows) {
-      virtual.scrollToRow(position.y + position.height - rows);
-    }
-  });
   // Only a move of the focused row scrolls; scrolling by hand must not snap back.
-  useLayoutEffect(() => revealRow(focusRow), [focusRow]);
+  const { scrollToKey } = virtual;
+  useLayoutEffect(() => {
+    if (focusRow !== null) scrollToKey(focusRow);
+  }, [focusRow, scrollToKey]);
   const { ref } = virtual.scrollProps;
   const merged = useMergedRefs<DirectHandle>(forwardedRef, ref);
   return createElement(TableContent, { ...props, forwardedRef: merged, virtual });

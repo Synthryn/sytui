@@ -120,6 +120,7 @@ export function useVirtualCollection<T>(
     return next;
   }, [LayoutClass, rowHeight, headingHeight, padding, collection, viewportRows]);
   const [range, setRange] = useState<Range>({ start: 0, end: FIRST_FRAME_ROWS, rows: 0 });
+  const views = model.views(range.start, range.end, options.persistedKeys ?? []);
   const handle = useRef<DirectHandle | null>(null);
 
   const follow = useCallback(
@@ -150,8 +151,12 @@ export function useVirtualCollection<T>(
     const position = model.positionOf(key);
     if (position === null) return false;
     const { top, rows } = viewportRows;
+    // A table's header sticks over the top rows of the viewport, so a row is revealed below it.
+    const covered = views
+      .filter((view) => view.node.type === "headerrow")
+      .reduce((total, view) => total + view.height, 0);
     if (rows === 0) pendingKey.current = key;
-    else if (position.y < top) scrollToRow(position.y);
+    else if (position.y - covered < top) scrollToRow(position.y - covered);
     else if (position.y + position.height > top + rows) {
       scrollToRow(position.y + position.height - rows);
     }
@@ -183,7 +188,6 @@ export function useVirtualCollection<T>(
       limit: MAX_VIRTUAL_ROWS,
     });
   }
-  const views = model.views(range.start, range.end, options.persistedKeys ?? []);
   return { views, model, itemLayout: model, scrollProps, viewport, scrollToRow, scrollToKey };
 }
 

@@ -107,16 +107,16 @@ describe("wheel acceleration", () => {
     clock.advance(100);
     await user.scroll(getByText("row02"), 1);
     expect(topLine(result)).toBe(6);
-    // A burst in one instant: the first report is a notch, the rest are a stream of single rows.
+    // A burst in one instant: up to three reports are one notch, the rest are single rows.
     clock.advance(100);
     await user.scroll(getByText("row05"), 5);
-    expect(topLine(result)).toBe(6 + 3 + 4);
+    expect(topLine(result)).toBe(6 + 3 + 2);
     // Reports a frame apart stay a stream.
     for (let report = 0; report < 4; report += 1) {
       clock.advance(16);
       await user.scroll(overPointer(result), 1);
     }
-    expect(topLine(result)).toBe(13 + 4);
+    expect(topLine(result)).toBe(11 + 4);
   });
 
   it("treats a reversal as a notch of its own and clamps at both ends", async () => {
