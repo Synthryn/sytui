@@ -793,11 +793,14 @@ formed. Inside tmux a clipboard write runs `tmux -S <socket> load-buffer -w -` (
 the socket from `TMUX`, no shell, the text on stdin, killed after two seconds): tmux fills its paste
 buffer and sends the OSC 52 to the outer terminal itself, which works with the default
 `set-clipboard external` and without `allow-passthrough`. When tmux is older, the command fails, or
-the write targets `"primary"`, the sequence is wrapped in a DCS passthrough with every ESC doubled
-(tmux forwards that only with `allow-passthrough on`); behind screen it is wrapped in a plain DCS,
+the write targets `"primary"`, the sequence is sent plain and again in a DCS passthrough with every
+ESC doubled (tmux forwards that only with `allow-passthrough on`); such a write above 786,420 bytes
+of text fails, because tmux would drop it. Behind screen it is wrapped in a plain DCS,
 one envelope per 512 bytes. The receipt reports
 `transport: "osc52" | "osc52-tmux" | "osc52-screen" | "tmux-buffer"` and
-`acceptance: "unconfirmed"`: terminals send no reply.
+`acceptance`: `expected` where the terminal is known to take writes, else `unconfirmed`. Terminals
+send no reply, so neither is a confirmation; on `unconfirmed` say the text was sent to the terminal,
+not that it was copied.
 
 `copyOnSelect` (`auto`, `true` or `false`) copies the pointer selection when a drag, or a double or triple
 click, ends on a selection. A click that selected only the cell under it copies nothing. `auto` skips the hosts in `copyHosts` (default `tmux`, `rex`, `herdr`), which
@@ -811,6 +814,10 @@ through the terminal, so it works over SSH. It first asks once with the DECRQM q
 `CSI ? 5522 $ p` whether the terminal speaks the protocol; a terminal that answers 0 or 4, or does not
 answer within `probeTimeoutMs`, gets `SYTUI_CLIPBOARD_UNSUPPORTED` and nothing else is sent. Call it
 from a paste event or an explicit action: the terminal may ask the user for permission.
+
+With `localHelper: true`, a terminal without the protocol is not the end: outside SSH and Mosh the
+read asks `wl-paste` (Wayland), `xclip` (X11), `pbpaste` (macOS) or PowerShell (Windows), without a
+shell and with a time-out, and reports `transport: "local-helper"`. The last two read text only.
 
 `clipboard.receivePaste(text, options)` turns the text of a paste event into files:
 
@@ -864,6 +871,7 @@ Options of `read` and `receivePaste`:
 | `timeoutMs`        | 15000                                           | Wait for the terminal, including the time it asks the user.               |
 | `probeTimeoutMs`   | 750                                             | Wait for the terminal to say it speaks the protocol.                      |
 | `consent`          | none                                            | Called before anything is sent; `false` is `SYTUI_CLIPBOARD_DENIED`.      |
+| `localHelper`      | `false`                                         | Read with a program of this machine where the terminal offers no read.    |
 | `target`           | `clipboard`                                     | `primary` reads the primary selection.                                    |
 | `maxFiles` (paste) | 32                                              | Most paths taken from one paste.                                          |
 

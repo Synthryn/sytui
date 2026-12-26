@@ -74,18 +74,19 @@ const doc: ComponentDoc = {
       type: "boolean",
       default: "false",
       description:
-        "Adds a button that copies the code without line numbers and reads Copied for two seconds.",
+        "Adds a button that copies the code without line numbers and reads Copied, or Sent where the terminal may not take it, for two seconds.",
     },
     {
       name: "copyLabel",
-      type: "(copied: boolean) => string",
-      description: "The label of the copy button, also its accessible name.",
+      type: "(state: CodeCopyState) => string",
+      description:
+        "The label of the copy button, also its accessible name. The state is idle, copied, sent or failed.",
     },
     {
       name: "copyIcon",
-      type: "(copied: boolean) => string",
+      type: "(state: CodeCopyState) => string",
       description:
-        "The icon before the label: a copy glyph, then a check once copied. Return an empty string for none.",
+        "The icon before the label: a copy glyph, then a check once copied or sent. Return an empty string for none.",
     },
     {
       name: "onCopy",

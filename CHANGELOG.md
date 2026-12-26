@@ -21,6 +21,8 @@ All notable changes to SyTUI are documented here. The format follows
 - `Spinner`: a one-cell activity glyph, still under reduced motion.
 - `Skeleton`: a pulsing placeholder for content that is still loading.
 - The bar of an indeterminate `ProgressBar` moves, and stays still under reduced motion.
+- `useClipboard().read({ localHelper: true })` asks a program of the local machine (`wl-paste`,
+  `xclip`, `pbpaste`, PowerShell) where the terminal offers no clipboard read.
 
 ### Changed
 
@@ -48,6 +50,10 @@ All notable changes to SyTUI are documented here. The format follows
   `NO_COLOR`; `forced-colors:` still does.
 - `SYTUI_REDUCED_MOTION`, `SYTUI_CONTRAST`, `SYTUI_COLOR_SCHEME` and the macOS or GNOME
   accessibility settings are honoured.
+- A clipboard write receipt says whether the terminal is known to take it (`acceptance`:
+  `expected` or `unconfirmed`), and `CodeBlock`'s copy button reads Sent or reports failure instead
+  of Copied. `copyLabel` and `copyIcon` receive that state instead of a boolean. Konsole is no longer
+  counted as taking OSC 52.
 
 ### Fixed
 
@@ -87,6 +93,8 @@ All notable changes to SyTUI are documented here. The format follows
   and the screen's indentation is not added. A click that selects only the cell under it no longer
   replaces the clipboard. Markdown paragraphs can be selected, and in a split diff a drag within one
   side copies that side.
+- Inside tmux a clipboard write also reaches `set-clipboard on` when `load-buffer` fails, and a
+  write tmux would silently drop fails.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 

@@ -132,13 +132,15 @@ Hyper is still refused before command matching: handle the raw key event instead
 ### Clipboard, notifications and multiplexers
 
 - **OSC 52.** Terminals accept clipboard writes by default (Kitty, Ghostty, WezTerm, Alacritty,
-  foot, Windows Terminal, Konsole), gate them behind a setting (iTerm2: "Applications in terminal
+  foot, Windows Terminal), may take one without setting the clipboard (Konsole, xterm), gate them behind a setting (iTerm2: "Applications in terminal
   may access clipboard"; VS Code), or ignore them (Apple Terminal, VTE). Over SSH the local
-  terminal receives the sequence, so the clipboard it fills is the local one. Mosh drops it.
+  terminal receives the sequence, so the clipboard it fills is the local one. Mosh drops it. No
+  terminal confirms a write.
 - **tmux.** A write to the system clipboard runs `tmux load-buffer -w` (tmux 3.2 or newer), which
   works with the default `set-clipboard external`. Notifications, `"primary"` writes and the fallback
   when that command fails use a DCS passthrough, which tmux forwards only with
-  `set -g allow-passthrough on` (tmux 3.3 or newer).
+  `set -g allow-passthrough on` (tmux 3.3 or newer). A failed `load-buffer` also sends the plain
+  sequence, which `set-clipboard on` reads; tmux drops either above 786,420 bytes of text.
 - **screen.** Sequences go through a plain DCS split into 512-byte envelopes; screen concatenates
   them.
 - **Zellij, Herdr, Rex, cmux.** SyTUI writes the bare sequence: these hosts either forward OSC 52,

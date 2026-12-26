@@ -169,11 +169,11 @@ const OSC52: readonly SytuiTerminalName[] = [
   "foot",
   "ghostty",
   "kitty",
-  "konsole",
   "rex",
   "wezterm",
   "windows-terminal",
 ];
+// Konsole takes some writes without setting the clipboard, so it is left unknown.
 // iTerm2 gates OSC 52 behind a profile setting and VS Code's terminal behind a user setting.
 const OSC52_UNAVAILABLE: readonly SytuiTerminalName[] = ["apple", "vte"];
 

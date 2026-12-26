@@ -12,6 +12,7 @@ import {
 import {
   CODE_BLOCK_CLASSES,
   CODE_BLOCK_DEFAULTS,
+  type CodeCopyState,
   type CodeBlockClasses,
   type CodeBlockDefaults,
 } from "./code-block-defaults.ts";
@@ -101,7 +102,11 @@ function codeLine(
   const runs = tokens.length === 0 ? [{ text: " ", class: "plain" as const }] : tokens;
   return createElement(
     "div",
-    { key, className: `${classes.code} ${clipped ? classes.codeClipped : classes.codeWrapped}` },
+    {
+      key,
+      className: `${classes.code} ${clipped ? classes.codeClipped : classes.codeWrapped}`,
+      "data-text-line": "",
+    },
     ...runs.map((token, index) =>
       createElement(
         "span",
@@ -143,7 +148,7 @@ export function CodeBlock(props: CodeBlockProps): ReactElement {
   if (markup === undefined) throw new MarkupUnavailableError();
   const [, again] = useReducer((tick: number) => tick + 1, 0);
   const clipboard = useOptionalClipboard();
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<CodeCopyState>("idle");
   const {
     code,
     language = "",
@@ -176,14 +181,17 @@ export function CodeBlock(props: CodeBlockProps): ReactElement {
     return () => timer.cancel();
   }, [result]);
   useEffect(() => {
-    if (!copied) return undefined;
-    const timer = startTimer(() => setCopied(false), CODE_BLOCK_DEFAULTS.copiedForMs);
+    if (copied === "idle") return undefined;
+    const timer = startTimer(() => setCopied("idle"), CODE_BLOCK_DEFAULTS.copiedForMs);
     return () => timer.cancel();
   }, [copied]);
   const copy = (): void => {
     if (clipboard === undefined) return;
-    void clipboard.write(code);
-    setCopied(true);
+    void clipboard
+      .write(code)
+      .then((receipt) =>
+        setCopied(!receipt.ok ? "failed" : receipt.acceptance === "expected" ? "copied" : "sent"),
+      );
     merged.onCopy?.(code);
   };
   const named = showLanguage && result.language !== "";
