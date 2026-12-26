@@ -74,7 +74,7 @@ describe("Link", () => {
     const view = await mount(
       h("view", { className: "flex-col" }, stop("lead"), h(Link, { children: ringText })),
     );
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     view.getByText("focused-visible");
     await view.user.keyboard("{Tab}");
     await view.user.press(view.getByText("idle"));
@@ -146,7 +146,7 @@ describe("Link", () => {
       ),
     );
     await view.user.press(view.getByText("Off"));
-    await view.user.keyboard("{Tab}{Enter}");
+    await view.user.keyboard("{Tab}{Tab}{Enter}");
     expect(getFocused()?.id).toBe("tail");
     expect(presses).toEqual([]);
   });

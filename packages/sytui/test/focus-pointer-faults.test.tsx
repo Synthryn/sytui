@@ -165,6 +165,7 @@ describe("focus and pointer faults the testing API did not show", () => {
           ),
         ),
       );
+      await user.keyboard("{Tab}");
       for (let step = 0; step < 8; step += 1) await user.keyboard("{Tab}");
       for (let step = 0; step < 20; step += 1) await user.advanceTime(16);
       expect((box as DirectHandle | null)?.getScroll()?.offset.row).toBe(4);

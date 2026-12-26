@@ -86,7 +86,7 @@ describe("DatePicker", () => {
       ),
       SIZE,
     );
-    await view.user.keyboard("{Tab}{Tab}{Tab}{Tab}{Enter}");
+    await view.user.keyboard("{Tab}{Tab}{Tab}{Tab}{Tab}{Enter}");
     expect(data).toEqual({ day: "2026-06-10" });
   });
 
@@ -196,7 +196,7 @@ describe("DatePicker behaviour", () => {
         ),
         SIZE,
       );
-      await view.user.keyboard("{Tab}{Tab}{Tab}");
+      await view.user.keyboard("{Tab}{Tab}{Tab}{Tab}");
       expect(firstLine(view)).toBe("6/10/2026");
       await pressText(view, "Birthday");
       expect(firstLine(view)).toBe("[6]/10/2026");
@@ -277,7 +277,7 @@ describe("DatePicker behaviour", () => {
         { columns: 60, rows: 20 },
       );
       expect(view.frame()).not.toContain("Value must be");
-      await view.user.keyboard("{Tab}{Tab}{Tab}{Tab}{Enter}");
+      await view.user.keyboard("{Tab}{Tab}{Tab}{Tab}{Tab}{Enter}");
       expect(submitted).toEqual([]);
       expect(view.frame()).toContain("Value must be 6/10/2026 or earlier.");
       expect(firstLine(view)).toContain("[6]");
@@ -372,7 +372,7 @@ describe("DatePicker behaviour", () => {
         }),
         { columns: 60, rows: 20 },
       );
-      await view.user.keyboard("{Tab}{Tab}{Tab}");
+      await view.user.keyboard("{Tab}{Tab}{Tab}{Tab}");
       await view.user.keyboard("9");
       expect(seen.at(-1)).toBe("2026-06-10T09:30:00");
     });

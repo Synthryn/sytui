@@ -157,7 +157,7 @@ describe("keyboard focus is painted", () => {
   it.each(FAMILIES)("Tab onto a %s changes the cells it paints", async (_name, control) => {
     const view = await mounted(control);
     const before = paint(view);
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     expect(paint(view)).not.toBe(before);
   });
 
@@ -171,7 +171,7 @@ describe("keyboard focus is painted", () => {
         h(ListBoxItem, { id: "c" }, "Cherry"),
       ),
     );
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     const first = paint(view);
     await view.user.keyboard("{ArrowDown}");
     const second = paint(view);
@@ -201,7 +201,7 @@ describe("keyboard focus is painted", () => {
       ),
     );
     // Past the previous and next buttons, onto the focused date.
-    await view.user.keyboard("{Tab}{Tab}{Tab}");
+    await view.user.keyboard("{Tab}{Tab}{Tab}{Tab}");
     const first = paint(view);
     await view.user.keyboard("{ArrowRight}");
     const second = paint(view);
@@ -229,7 +229,7 @@ describe("keyboard focus is painted", () => {
         ),
       ),
     );
-    await view.user.keyboard("{Tab}{Enter}");
+    await view.user.keyboard("{Tab}{Tab}{Enter}");
     const first = paint(view);
     await view.user.keyboard("{ArrowDown}");
     const second = paint(view);

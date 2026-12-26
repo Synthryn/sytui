@@ -137,7 +137,7 @@ describe("Table", () => {
 
   it("walks rows and cells with the keyboard", async () => {
     const view = await mountList(table());
-    expect(await focusAfter(view, "{Tab}")).toContain("Ann");
+    expect(await focusAfter(view, "{Tab}{Tab}")).toContain("Ann");
     expect(await focusAfter(view, "{ArrowDown}")).toContain("Bob");
     expect(await focusAfter(view, "{ArrowRight}")).toBe("Bob");
     expect(await focusAfter(view, "{ArrowRight}")).toBe("42");
@@ -148,7 +148,7 @@ describe("Table", () => {
 
   it("Home, End, PageUp, PageDown and Ctrl+Home/End move along the row, the rows and the table", async () => {
     const view = await mountList(table(), { columns: 40, rows: 8 });
-    expect(await focusAfter(view, "{Tab}")).toContain("Ann");
+    expect(await focusAfter(view, "{Tab}{Tab}")).toContain("Ann");
     expect(await focusAfter(view, "{End}")).toContain("Cy");
     expect(await focusAfter(view, "{Home}")).toContain("Ann");
     expect(await focusAfter(view, "{PageDown}")).toContain("Cy");
@@ -163,7 +163,7 @@ describe("Table", () => {
 
   it("mirrors Left and Right in a right-to-left locale", async () => {
     const view = await mountList(h(I18nProvider, { locale: "ar-EG" }, table()));
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     expect(await focusAfter(view, "{ArrowLeft}")).toBe("Ann");
     expect(await focusAfter(view, "{ArrowLeft}")).toBe("31");
     expect(await focusAfter(view, "{ArrowRight}")).toBe("Ann");
@@ -186,7 +186,7 @@ describe("Table", () => {
       expect(sorts()).toEqual(["ascending", undefined]);
       view.getByRole("columnheader", { name: "Name", sort: "ascending" });
       expect(view.queryByRole("columnheader", { name: "Age", sort: "ascending" })).toBeNull();
-      await view.user.keyboard("{Tab}{ArrowRight}{ArrowUp}");
+      await view.user.keyboard("{Tab}{Tab}{ArrowRight}{ArrowUp}");
       expect(focusedText()).toBe("Name▲");
       await view.user.keyboard("{Enter}");
       expect(log).toEqual([{ column: "name", direction: "descending" }]);
@@ -230,7 +230,7 @@ describe("Table", () => {
       // The checkbox column has no cell node of its own: the checkbox is published in its row.
       expect(nodes(view, "gridcell")).toHaveLength(6);
       expect(nodes(view, "checkbox")).toHaveLength(4);
-      await view.user.keyboard("{Tab}{Space}");
+      await view.user.keyboard("{Tab}{Tab}{Space}");
       expect(selectedRows(view)).toHaveLength(1);
       expect(log.map(keysOf)).toEqual([["ann"]]);
       await view.user.keyboard("{ArrowDown}{Space}");
@@ -272,7 +272,7 @@ describe("Table", () => {
         table({ selectionMode: "multiple", selectionBehavior: "replace" }),
       );
       expect(nodes(view, "gridcell")).toHaveLength(6);
-      await view.user.keyboard("{Tab}{Space}{Shift>}{ArrowDown}{ArrowDown}{/Shift}");
+      await view.user.keyboard("{Tab}{Tab}{Space}{Shift>}{ArrowDown}{ArrowDown}{/Shift}");
       expect(selectedRows(view)).toHaveLength(3);
     });
 
@@ -286,7 +286,7 @@ describe("Table", () => {
   it("onRowAction runs for Enter and a press, with the row's key", async () => {
     const actions: Key[] = [];
     const view = await mountList(table({ onRowAction: (key: Key) => actions.push(key) }));
-    await view.user.keyboard("{Tab}{Enter}{ArrowDown}{Enter}");
+    await view.user.keyboard("{Tab}{Tab}{Enter}{ArrowDown}{Enter}");
     expect(actions).toEqual(["ann", "bob"]);
     await view.user.press(view.getByText("Cy"));
     expect(actions).toEqual(["ann", "bob", "cy"]);

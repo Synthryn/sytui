@@ -150,6 +150,25 @@ describe("public receipt boundary diagnostics", () => {
     );
   });
 
+  it("names the limit when a pre-edit is too long", () => {
+    const preedit = "a".repeat(20_000);
+    const event = { routeGeneration: "0", type: "text" as const, text: preedit, preedit };
+    const receipt = {
+      input: {
+        error: null,
+        events: [{ ...event, composition: "update" as const }],
+        outcome: "events" as const,
+      },
+      output: null,
+      events: [],
+      outcome: "events" as const,
+    };
+
+    expect(() => adaptStepReceipt(receipt)).toThrowError(
+      "composition pre-edit is 20000 UTF-16 units; the limit is 16384",
+    );
+  });
+
   it("bounds nested diagnostic arrays rather than materializing unbounded input", () => {
     expect(() =>
       adaptInteractionDispatchResult({

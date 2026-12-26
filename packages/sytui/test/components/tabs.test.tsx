@@ -96,7 +96,7 @@ describe("Tabs", () => {
   it("is one Tab stop at the selected tab; the arrows wrap and select (automatic)", async () => {
     const changes: Key[] = [];
     const view = await mountList(tabsOf({ onSelectionChange: (key: Key) => changes.push(key) }));
-    expect(await focusAfter(view, "{Tab}")).toBe("Alpha");
+    expect(await focusAfter(view, "{Tab}{Tab}")).toBe("Alpha");
     expect(await focusAfter(view, "{ArrowRight}")).toBe("Beta");
     expect(selectedNames(view, "tab")).toEqual(["Beta"]);
     expect(shown(view)).toEqual(["b"]);
@@ -113,14 +113,14 @@ describe("Tabs", () => {
 
   it("returns to the selected tab with Shift+Tab", async () => {
     const view = await mountList(tabsOf());
-    await view.user.keyboard("{Tab}{ArrowRight}");
+    await view.user.keyboard("{Tab}{Tab}{ArrowRight}");
     await view.user.keyboard("{Tab}");
     expect(await focusAfter(view, "{Shift+Tab}")).toBe("Beta");
   });
 
   it("moves focus without selecting in manual activation; Enter and Space select", async () => {
     const view = await mountList(tabsOf({ keyboardActivation: "manual" }));
-    expect(await focusAfter(view, "{Tab}")).toBe("Alpha");
+    expect(await focusAfter(view, "{Tab}{Tab}")).toBe("Alpha");
     expect(await focusAfter(view, "{ArrowRight}")).toBe("Beta");
     expect(selectedNames(view, "tab")).toEqual(["Alpha"]);
     expect(shown(view)).toEqual(["a"]);
@@ -145,7 +145,7 @@ describe("Tabs", () => {
   it("walks a vertical list with Up and Down and stacks the tabs beside the panel", async () => {
     const view = await mountList(tabsOf({ orientation: "vertical" }));
     view.getByRole("tablist", { orientation: "vertical" });
-    expect(await focusAfter(view, "{Tab}")).toBe("Alpha");
+    expect(await focusAfter(view, "{Tab}{Tab}")).toBe("Alpha");
     expect(await focusAfter(view, "{ArrowDown}")).toBe("Beta");
     expect(await focusAfter(view, "{ArrowRight}")).toBe("Beta");
     expect(await focusAfter(view, "{ArrowUp}")).toBe("Alpha");
@@ -154,7 +154,7 @@ describe("Tabs", () => {
 
   it("mirrors Left and Right in a right-to-left locale", async () => {
     const view = await mountList(h(I18nProvider, { locale: "ar-EG" }, tabsOf()));
-    expect(await focusAfter(view, "{Tab}")).toBe("Alpha");
+    expect(await focusAfter(view, "{Tab}{Tab}")).toBe("Alpha");
     expect(await focusAfter(view, "{ArrowLeft}")).toBe("Beta");
     expect(await focusAfter(view, "{ArrowRight}")).toBe("Alpha");
     expect(await focusAfter(view, "{ArrowRight}")).toBe("Gamma");
@@ -162,7 +162,7 @@ describe("Tabs", () => {
 
   it("skips a disabled tab and cannot select it with a press", async () => {
     const view = await mountList(tabsOf({ disabledKeys: ["b"] }));
-    expect(await focusAfter(view, "{Tab}")).toBe("Alpha");
+    expect(await focusAfter(view, "{Tab}{Tab}")).toBe("Alpha");
     expect(await focusAfter(view, "{ArrowRight}")).toBe("Gamma");
     await view.user.press(view.getByRole("tab", { name: "Beta" }));
     expect(selectedNames(view, "tab")).toEqual(["Gamma"]);
@@ -178,7 +178,7 @@ describe("Tabs", () => {
     const view = await mountList(tabsOf({ isDisabled: true, defaultSelectedKey: "b" }));
     expect(selectedNames(view, "tab")).toEqual(["Beta"]);
     expect(shown(view)).toEqual(["b"]);
-    expect(await focusAfter(view, "{Tab}")).toBe("after");
+    expect(await focusAfter(view, "{Tab}{Tab}")).toBe("after");
     await view.user.press(view.getByRole("tab", { name: "Gamma" }));
     expect(selectedNames(view, "tab")).toEqual(["Beta"]);
   });
@@ -203,7 +203,7 @@ describe("Tabs", () => {
       );
     }
     const view = await mountList(h(Controlled));
-    await view.user.keyboard("{Tab}{ArrowRight}");
+    await view.user.keyboard("{Tab}{Tab}{ArrowRight}");
     expect(shown(view)).toEqual(["b"]);
     await view.user.keyboard("{ArrowRight}");
     // The parent refused "c": the selection did not move.
@@ -236,7 +236,7 @@ describe("Tabs", () => {
       ),
     );
     expect(view.getByText("Only panel")).toMatchObject({ text: "Only panel" });
-    await view.user.keyboard("{Tab}{ArrowRight}");
+    await view.user.keyboard("{Tab}{Tab}{ArrowRight}");
     expect(view.getByRole("tabpanel", { name: "Beta" })).toMatchObject({
       role: "tabpanel",
       name: "Beta",

@@ -75,7 +75,7 @@ describe("GridList", () => {
 
   it("is one Tab stop; arrows move between rows; Left and Right walk the row's buttons", async () => {
     const view = await mountList(h(GridList, { "aria-label": "Fruit" }, ...rows()));
-    expect(await focusAfter(view, "{Tab}")).toContain("Apple");
+    expect(await focusAfter(view, "{Tab}{Tab}")).toContain("Apple");
     expect(await focusAfter(view, "{ArrowRight}")).toBe("OpenA");
     expect(await focusAfter(view, "{ArrowRight}")).toBe("DropA");
     expect(await focusAfter(view, "{ArrowRight}")).toBe("DropA");
@@ -94,7 +94,7 @@ describe("GridList", () => {
     const view = await mountList(
       h(I18nProvider, { locale: "ar-EG" }, h(GridList, { "aria-label": "Fruit" }, ...rows())),
     );
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     expect(await focusAfter(view, "{ArrowLeft}")).toBe("OpenA");
     expect(await focusAfter(view, "{ArrowRight}")).toContain("Apple");
   });
@@ -119,7 +119,7 @@ describe("GridList", () => {
         ),
       ),
     );
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     expect(await focusAfter(view, "{Tab}")).toBe("after");
     await view.user.keyboard("{Shift+Tab}{ArrowRight}");
     expect(focusedText()).toBe("[ ]");
@@ -194,7 +194,7 @@ describe("GridList", () => {
         h(GridListItem, { id: "b" }, "Beta"),
       ),
     );
-    await view.user.keyboard("{Tab}{Enter}{ArrowDown}{Enter}");
+    await view.user.keyboard("{Tab}{Tab}{Enter}{ArrowDown}{Enter}");
     expect(actions).toEqual(["a", "b"]);
     expect(own).toEqual(["a"]);
     await view.user.press(view.getByText("Beta"));

@@ -116,7 +116,7 @@ describe("Sheet", () => {
     const view = await mount(element, SIZE);
     // The scrim takes the page's text out of the frame, so it is found before the sheet opens.
     const underlay = view.getByText("underlay");
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     expect(getFocused()?.id).toBe("open");
     await view.user.keyboard("{Enter}");
     expect(getFocused()?.id).toBe("inner");

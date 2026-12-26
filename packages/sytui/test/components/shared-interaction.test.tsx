@@ -333,7 +333,7 @@ describe("useFocusable", () => {
         h(Focusable, { id: "a", log }),
       ),
     );
-    await user.keyboard("{Tab}");
+    await user.keyboard("{Tab}{Tab}");
     getByText("a-focused-visible");
     expect(log).toEqual(["a:focus", "a:change:true"]);
     await user.keyboard("{Tab}");
@@ -369,7 +369,7 @@ describe("useFocusable", () => {
     await user.press(getByText("tool"));
     expect(log).toEqual(["tool"]);
     expect(getFocused()?.id).toBe("lead");
-    await user.keyboard("{Tab}");
+    await user.keyboard("{Tab}{Tab}");
     expect(getFocused()?.id).toBe("tool");
     await user.press(getByText("other"));
     expect(getFocused()?.id).toBe("other");
@@ -399,7 +399,7 @@ describe("useFocusable", () => {
         h(Focusable, { id: "c" }),
       ),
     );
-    await user.keyboard("{Tab}");
+    await user.keyboard("{Tab}{Tab}");
     expect(getByText("c-focused-visible")).toMatchObject({ text: "c-focused-visible" });
     expect(getByText("b-idle")).toMatchObject({ text: "b-idle" });
   });
@@ -414,7 +414,7 @@ describe("useFocusable", () => {
         h(Focusable, { id: "b" }),
       ),
     );
-    await user.keyboard("{Tab}");
+    await user.keyboard("{Tab}{Tab}");
     expect(getByText("b-focused-visible")).toMatchObject({ text: "b-focused-visible" });
   });
 });
@@ -469,7 +469,7 @@ describe("FocusScope", () => {
         stop("after"),
       ),
     );
-    await user.keyboard("{Tab}");
+    await user.keyboard("{Tab}{Tab}");
     expect(getFocused()?.id).toBe("one");
     await user.keyboard("{Tab}");
     expect(getFocused()?.id).toBe("two");
@@ -557,7 +557,7 @@ describe("FocusScope", () => {
         stop("outer2"),
       ),
     );
-    await user.keyboard("{Tab}");
+    await user.keyboard("{Tab}{Tab}");
     expect(getFocused()?.id).toBe("inner1");
     await user.keyboard("{Tab}{Tab}");
     expect(getFocused()?.id).toBe("inner1");

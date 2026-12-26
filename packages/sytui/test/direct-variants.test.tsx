@@ -363,7 +363,7 @@ describe("direct variants on a real native cell session", () => {
     expect(observed.cell("F").background).toEqual(R);
     expect(observed.cell("W").background).toEqual(B);
     await result.user.press(result.getByText("O"));
-    await result.user.keyboard("{Tab}");
+    await result.user.keyboard("{Tab}{Tab}");
     expect(observed.cell("F").background).toEqual(B);
   });
 
@@ -402,7 +402,7 @@ describe("direct variants on a real native cell session", () => {
     };
     await result.user.press(result.getByText("Go"));
     const idle = edge();
-    await result.user.keyboard("{Tab}");
+    await result.user.keyboard("{Tab}{Tab}");
     const ringed = edge();
     await result.user.press(result.getByText("Go"));
     expect(idle).toBeTypeOf("string");

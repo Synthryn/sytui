@@ -143,7 +143,7 @@ describe("ListBox", () => {
       ),
     );
     expect(focusedText()).toBe("lead");
-    expect(await focusAfter(view, "{Tab}")).toBe("Apple");
+    expect(await focusAfter(view, "{Tab}{Tab}")).toBe("Apple");
     expect(await focusAfter(view, "{ArrowDown}")).toBe("Cherry");
     expect(await focusAfter(view, "{End}")).toBe("Elderberry");
     expect(await focusAfter(view, "{ArrowDown}")).toBe("Apple");
@@ -163,7 +163,7 @@ describe("ListBox", () => {
       ),
       { rows: 10 },
     );
-    expect(await focusAfter(view, "{Tab}")).toBe("Row 0");
+    expect(await focusAfter(view, "{Tab}{Tab}")).toBe("Row 0");
     expect(await focusAfter(view, "{PageDown}")).toBe("Row 4");
     expect(await focusAfter(view, "{PageDown}")).toBe("Row 8");
     expect(await focusAfter(view, "{PageUp}")).toBe("Row 4");
@@ -171,13 +171,13 @@ describe("ListBox", () => {
 
   it("typeahead focuses the matching item", async () => {
     const view = await mountList(h(ListBox, { "aria-label": "Fruit" }, ...items()));
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     expect(await focusAfter(view, "e")).toBe("Elderberry");
     expect(await focusAfter(view, "{Home}")).toBe("Apple");
     const off = await mountList(
       h(ListBox, { "aria-label": "Fruit", disallowTypeAhead: true }, ...items()),
     );
-    await off.user.keyboard("{Tab}");
+    await off.user.keyboard("{Tab}{Tab}");
     expect(await focusAfter(off, "d")).toBe("Apple");
   });
 
@@ -208,7 +208,7 @@ describe("ListBox", () => {
         ...items(),
       ),
     );
-    await view.user.keyboard("{Tab}{Space}{ArrowDown}{Space}");
+    await view.user.keyboard("{Tab}{Tab}{Space}{ArrowDown}{Space}");
     expect(selectedNames(view, "option")).toEqual(["Apple", "Banana"]);
     await view.user.keyboard("{Escape}");
     expect(selectedNames(view, "option")).toEqual([]);
@@ -226,7 +226,7 @@ describe("ListBox", () => {
         ...items(),
       ),
     );
-    await view.user.keyboard("{Tab}{ArrowDown}");
+    await view.user.keyboard("{Tab}{Tab}{ArrowDown}");
     expect(selectedNames(view, "option")).toEqual(["Banana"]);
     await view.user.keyboard("{Shift+ArrowDown}");
     expect(selectedNames(view, "option")).toEqual(["Banana", "Cherry"]);
@@ -245,7 +245,7 @@ describe("ListBox", () => {
         h(ListBoxItem, { id: "b" }, "Beta"),
       ),
     );
-    await view.user.keyboard("{Tab}{Enter}{ArrowDown}{Enter}");
+    await view.user.keyboard("{Tab}{Tab}{Enter}{ArrowDown}{Enter}");
     expect(actions).toEqual(["a", "b"]);
     expect(own).toEqual(["a"]);
     await view.user.press(view.getByRole("option", { name: "Beta" }));
@@ -361,7 +361,7 @@ describe("ListBox", () => {
         ...items(),
       ),
     );
-    await view.user.keyboard("{Tab}{ArrowDown}");
+    await view.user.keyboard("{Tab}{Tab}{ArrowDown}");
     expect(focusedText()).toBe("Banana");
     await view.user.keyboard("{Space}");
     expect(log).toEqual([]);
@@ -379,7 +379,7 @@ describe("ListBox", () => {
         h(ListBoxItem, { id: "c" }, "Gamma"),
       ),
     );
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     expect(await focusAfter(view, "{ArrowDown}")).toBe("Gamma");
     const beta = view.accessibility().nodes.find((node) => node.name === "Beta");
     expect(beta?.state?.disabled).toBe(true);
@@ -402,7 +402,7 @@ describe("ListBox", () => {
       }),
     );
     expect(names(view, "option")).toEqual(["Xray", "* Yankee"]);
-    expect(await focusAfter(view, "{Tab}")).toBe("* Yankee");
+    expect(await focusAfter(view, "{Tab}{Tab}")).toBe("* Yankee");
     expect(await focusAfter(view, "x")).toBe("Xray");
   });
 
@@ -428,7 +428,7 @@ describe("ListBox", () => {
     );
     view.getByRole("group", { name: "First" });
     view.getByRole("group", { name: "Second" });
-    expect(await focusAfter(view, "{Tab}")).toBe("Alpha");
+    expect(await focusAfter(view, "{Tab}{Tab}")).toBe("Alpha");
     expect(await focusAfter(view, "{ArrowDown}")).toBe("Beta");
     expect(await focusAfter(view, "{ArrowDown}{ArrowDown}")).toBe("Gamma");
     expect(await focusAfter(view, "{ArrowUp}{ArrowUp}")).toBe("Alpha");
@@ -455,13 +455,13 @@ describe("ListBox", () => {
 
   it("horizontal lists navigate with Left/Right and mirror in a right-to-left locale", async () => {
     const ltr = await mountList(list());
-    await ltr.user.keyboard("{Tab}");
+    await ltr.user.keyboard("{Tab}{Tab}");
     expect(await focusAfter(ltr, "{ArrowRight}")).toBe("Banana");
     expect(await focusAfter(ltr, "{ArrowDown}")).toBe("Banana");
     expect(await focusAfter(ltr, "{ArrowLeft}")).toBe("Apple");
     await ltr.unmount();
     const rtl = await mountList(h(I18nProvider, { locale: "ar-EG" }, list()));
-    await rtl.user.keyboard("{Tab}");
+    await rtl.user.keyboard("{Tab}{Tab}");
     expect(await focusAfter(rtl, "{ArrowLeft}")).toBe("Banana");
     expect(await focusAfter(rtl, "{ArrowRight}")).toBe("Apple");
     const mirrored = rtl
@@ -474,7 +474,7 @@ describe("ListBox", () => {
 
   it("moves focus on when the focused item is removed", async () => {
     const view = await mountList(h(ListBox, { "aria-label": "Fruit" }, ...items()));
-    await view.user.keyboard("{Tab}{ArrowDown}");
+    await view.user.keyboard("{Tab}{Tab}{ArrowDown}");
     expect(focusedText()).toBe("Banana");
     await view.rerender(
       between(h(ListBox, { "aria-label": "Fruit" }, ...items().filter((_, i) => i !== 1))),
@@ -493,7 +493,7 @@ describe("ListBox", () => {
       }),
       { rows: 10 },
     );
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     for (let step = 0; step < 3; step += 1) await view.user.keyboard("{ArrowDown}");
     expect(focusedText()).toBe("r3");
     await view.user.keyboard("{End}");
@@ -521,7 +521,7 @@ describe("ListBox", () => {
         ...items(),
       ),
     );
-    expect(await focusAfter(view, "{Tab}")).toBe("Banana");
+    expect(await focusAfter(view, "{Tab}{Tab}")).toBe("Banana");
     await view.user.keyboard("{ArrowDown}");
     const option = view.getByRole("option", { name: "Cherry" });
     await view.user.hover(option);

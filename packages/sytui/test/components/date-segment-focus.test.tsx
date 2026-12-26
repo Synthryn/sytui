@@ -57,14 +57,14 @@ describe("date segment focus", () => {
   it("Tab and Shift+Tab leave the field from the last and the first segment", async () => {
     const view = await form();
     await press(view, "30");
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     expect(focused(view)).toMatch(/^[AP]M$/u);
     await view.user.keyboard("{Tab}");
     expect(focused(view)).toBeNull();
     await view.user.keyboard("{Shift+Tab}");
     expect(focused(view)).toMatch(/^[AP]M$/u);
     await press(view, "2");
-    await view.user.keyboard("{Shift+Tab}");
+    await view.user.keyboard("{Shift+Tab}{Shift+Tab}");
     expect(focused(view)).toBeNull();
   });
 
@@ -113,7 +113,7 @@ describe("date segment focus", () => {
     );
     await press(view, "10");
     expect(focused(view)).toBe("10");
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     expect(focused(view)).toBe("2026");
     await view.user.keyboard("{Tab}");
     expect(focused(view)).toBeNull();

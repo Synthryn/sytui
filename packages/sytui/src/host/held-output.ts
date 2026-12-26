@@ -5,11 +5,12 @@ import { loadNativeBinding } from "./native-loader.ts";
 import type { HeldStderr } from "./native-session-types.ts";
 
 /**
- * Off: synchronized output, every mouse mode, focus reports, alternate scroll, bracketed paste,
+ * Off: synchronized output, every mouse mode, focus and colour-scheme reports, alternate scroll,
+ * bracketed paste,
  * the kitty keyboard flags and styles. On: the cursor.
  */
 export const RESTORE_MODES =
-  "\u001b[?2026l\u001b[?1000l\u001b[?1002l\u001b[?1003l\u001b[?1004l\u001b[?1006l\u001b[?1007l\u001b[?2004l\u001b[<u\u001b[=0;1u\u001b[>4m\u001b[0m\u001b[?25h";
+  "\u001b[?2026l\u001b[?1000l\u001b[?1002l\u001b[?1003l\u001b[?1004l\u001b[?1006l\u001b[?1007l\u001b[?2004l\u001b[?2031l\u001b[<u\u001b[=0;1u\u001b[>4m\u001b[0m\u001b[?25h";
 
 /** The newest held bytes an app prints after it gives the terminal back. */
 export const MAX_HELD_BYTES = 1_048_576;

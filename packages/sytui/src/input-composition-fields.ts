@@ -1,7 +1,6 @@
+import { MAX_COMPOSITION_TEXT_LENGTH } from "./controllers/shared.ts";
 import type { SytuiInputCompositionPhase } from "./public-types.ts";
 import { optionalField, nonNegativeInteger, requiredEnum } from "./receipt-boundary-validation.ts";
-
-const MAX_COMPOSITION_TEXT_LENGTH = 1_048_576;
 
 export interface InputTextCompositionFields {
   readonly composition?: SytuiInputCompositionPhase;
@@ -29,6 +28,14 @@ export function adaptInputTextCompositionFields(
     "composition selection start",
   );
   const resolvedSelectionEnd = optionalInteger(event, "selectionEnd", "composition selection end");
+  if (resolvedComposition !== undefined || resolvedPreedit !== undefined) {
+    const { length } = resolvedPreedit ?? text;
+    if (length > MAX_COMPOSITION_TEXT_LENGTH) {
+      throw new TypeError(
+        `composition pre-edit is ${length} UTF-16 units; the limit is ${MAX_COMPOSITION_TEXT_LENGTH}`,
+      );
+    }
+  }
   if (resolvedComposition !== undefined) {
     const compositionText = resolvedPreedit ?? text;
     if (
@@ -72,7 +79,7 @@ function validCompositionOffset(value: string, offset: number): boolean {
 }
 
 function requiredString(value: unknown, label: string): string {
-  if (typeof value !== "string" || value.length > MAX_COMPOSITION_TEXT_LENGTH) {
+  if (typeof value !== "string") {
     throw new TypeError(`invalid ${label}`);
   }
   return value;

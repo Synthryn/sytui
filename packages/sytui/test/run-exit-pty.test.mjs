@@ -17,6 +17,27 @@ const testOptions = Object.freeze({
   skip,
 });
 
+/** A terminal that supports colour-scheme reports, so the app switches them on. */
+function answerColorSchemeQuery(terminal) {
+  let seen = "";
+  const reply = terminal.onData((chunk) => {
+    seen += chunk;
+    if (seen.includes("\u001b[?2031$p")) {
+      reply.dispose();
+      terminal.write("\u001b[?2031;2$y\u001b[?62;22c");
+    }
+  });
+}
+
+/** Focus and colour-scheme reports were both on, and are both off again. */
+function assertReportsOff(output, summary, modes = ["1004", "2031"]) {
+  for (const mode of modes) {
+    const enabled = output.lastIndexOf(`\u001b[?${mode}h`);
+    assert.ok(enabled >= 0, `mode ${mode} was never on: ${summary}`);
+    assert.ok(output.lastIndexOf(`\u001b[?${mode}l`) > enabled, `mode ${mode} left on: ${summary}`);
+  }
+}
+
 test(
   "run() renders a tiny app and useApp().exit() ends it with the terminal restored",
   testOptions,
@@ -104,46 +125,56 @@ test("run() renders a 5,000-row list and exits cleanly", testOptions, async (t) 
   assert.ok(output.indexOf("large-list-ready") < output.lastIndexOf(LEAVE_ALT), output);
 });
 
-test("process.exit() in a running app gives the terminal back", testOptions, async (t) => {
-  assert.ok(nodePty, "node-pty is required");
-  const command = [
-    "stty sane",
-    "before=$(stty -g)",
-    '"$SYTUI_TEST_RUN_NODE" "$SYTUI_TEST_RUN_CHILD"',
-    "echo SYTUI_STATUS:$?:",
-    'if [ "$before" = "$(stty -g)" ]; then echo SYTUI_TERMIOS:yes; else echo SYTUI_TERMIOS:no; fi',
-  ].join("; ");
-  const terminal = nodePty.spawn("sh", ["-c", command], {
-    cols: 60,
-    rows: 10,
-    cwd: fileURLToPath(new URL("../../..", import.meta.url)),
-    env: {
-      ...process.env,
-      TERM: "xterm-256color",
-      SYTUI_TEST_RUN_NODE: process.execPath,
-      SYTUI_TEST_RUN_CHILD: CHILD,
-      SYTUI_TEST_RUN_STAY: "1",
-      SYTUI_TEST_RUN_PROCESS_EXIT: "1",
-    },
-    name: "xterm-256color",
+for (const [ending, variable, status] of [
+  ["process.exit()", "SYTUI_TEST_RUN_PROCESS_EXIT", 3],
+  ["an uncaught error", "SYTUI_TEST_RUN_CRASH", 1],
+]) {
+  test(`${ending} in a running app gives the terminal back`, testOptions, async (t) => {
+    assert.ok(nodePty, "node-pty is required");
+    const command = [
+      "stty sane",
+      "before=$(stty -g)",
+      '"$SYTUI_TEST_RUN_NODE" "$SYTUI_TEST_RUN_CHILD"',
+      "echo SYTUI_STATUS:$?:",
+      'if [ "$before" = "$(stty -g)" ]; then echo SYTUI_TERMIOS:yes; else echo SYTUI_TERMIOS:no; fi',
+    ].join("; ");
+    const terminal = nodePty.spawn("sh", ["-c", command], {
+      cols: 60,
+      rows: 10,
+      cwd: fileURLToPath(new URL("../../..", import.meta.url)),
+      env: {
+        ...process.env,
+        TERM: "xterm-256color",
+        SYTUI_TEST_RUN_NODE: process.execPath,
+        SYTUI_TEST_RUN_CHILD: CHILD,
+        SYTUI_TEST_RUN_STAY: "1",
+        [variable]: "1",
+      },
+      name: "xterm-256color",
+    });
+    let output = "";
+    terminal.onData((chunk) => {
+      output += chunk;
+    });
+    answerColorSchemeQuery(terminal);
+    t.after(() => terminal.kill("SIGKILL"));
+    await until(
+      t.signal,
+      () => /SYTUI_TERMIOS:\w+/u.test(output),
+      () => `the app never exited: ${JSON.stringify(output.slice(-400))}`,
+    );
+    const summary = JSON.stringify(output.slice(-400));
+    assert.ok(output.includes(`SYTUI_STATUS:${status}:`), summary);
+    assertReportsOff(output, summary);
+    assert.ok(output.includes("SYTUI_TERMIOS:yes"), `termios not restored: ${summary}`);
+    const left = output.lastIndexOf(LEAVE_ALT);
+    assert.ok(
+      left > output.lastIndexOf(ENTER_ALT),
+      `the alternate screen was not left: ${summary}`,
+    );
+    assert.ok(output.lastIndexOf("\u001b[?25h") > output.lastIndexOf("\u001b[?25l"), summary);
   });
-  let output = "";
-  terminal.onData((chunk) => {
-    output += chunk;
-  });
-  t.after(() => terminal.kill("SIGKILL"));
-  await until(
-    t.signal,
-    () => /SYTUI_TERMIOS:\w+/u.test(output),
-    () => `the app never exited: ${JSON.stringify(output.slice(-400))}`,
-  );
-  const summary = JSON.stringify(output.slice(-400));
-  assert.ok(output.includes("SYTUI_STATUS:3:"), summary);
-  assert.ok(output.includes("SYTUI_TERMIOS:yes"), `termios not restored: ${summary}`);
-  const left = output.lastIndexOf(LEAVE_ALT);
-  assert.ok(left > output.lastIndexOf(ENTER_ALT), `the alternate screen was not left: ${summary}`);
-  assert.ok(output.lastIndexOf("\u001b[?25h") > output.lastIndexOf("\u001b[?25l"), summary);
-});
+}
 
 for (const [signal, status] of [
   ["SIGHUP", 129],
@@ -191,5 +222,6 @@ for (const [signal, status] of [
     assert.ok(output.includes(`SYTUI_STATUS:${status}:`), summary);
     assert.ok(output.includes("SYTUI_TERMIOS:yes"), `termios not restored: ${summary}`);
     assert.ok(output.includes(LEAVE_ALT), `the alternate screen was not left: ${summary}`);
+    assertReportsOff(output, summary, ["1004"]);
   });
 }
