@@ -50,6 +50,7 @@ import type { InputModifier } from "./host/input-types.ts";
 import { ClickCount, HeldButtons, underPointer } from "./direct-pointer-buttons.ts";
 import { NO_MODIFIERS, PointerPresses } from "./direct-press.ts";
 import { createDirectInput, type DirectInput } from "./direct-input.ts";
+import type { TextSelectionScroller } from "./controllers/text-selection-scroll.ts";
 import { createDirectScroll, type DirectScroll } from "./direct-scroll.ts";
 import {
   hasHandler,
@@ -265,6 +266,10 @@ class Events implements DirectInputHooks {
 
   takeScroll(): NativeScrollInput | undefined {
     return this.#scroll.take();
+  }
+
+  get selectionScroller(): TextSelectionScroller {
+    return this.#scroll.selectionScroller;
   }
 
   scrollMoved(): boolean {

@@ -37,6 +37,9 @@ impl TextFrame {
     /// `columns` is scaled down to fit, as the glyphs are drawn. `row_scale` stretches rows
     /// that are several cells tall.
     ///
+    /// `clip` is for a field's value: its rows are never scaled down. Graphemes past `columns`
+    /// are dropped, and the cursor's row starts late enough to show the cursor.
+    ///
     /// # Errors
     ///
     /// Returns [`TextRunError`] when the new frame exceeds the cell bounds.
@@ -46,6 +49,7 @@ impl TextFrame {
         row_scale: usize,
         alignment: TextAlign,
         lead: Option<f32>,
+        clip: bool,
         positions: Positions<'_>,
     ) -> Result<Self, TextRunError> {
         let row_scale = row_scale.max(1);
@@ -59,6 +63,10 @@ impl TextFrame {
         let mut cursor = self.cursor;
         for (row, row_spans) in by_row.iter_mut().enumerate() {
             row_spans.sort_by_key(|span| span.column);
+            if clip {
+                let at = cursor.filter(|cursor| cursor.row == row).map(|cursor| cursor.column);
+                clip_row(row_spans, columns, at, positions);
+            }
             let placed = Row::new(row_spans, columns, lead, positions);
             let offset =
                 placed.as_ref().map_or(0, |placed| alignment.offset(columns, placed.total));
@@ -144,21 +152,7 @@ impl Row {
         lead: Option<f32>,
         positions: Positions<'_>,
     ) -> Option<Self> {
-        if spans.is_empty() {
-            return None;
-        }
-        let mut text = String::new();
-        let mut offsets = Vec::with_capacity(spans.len() + 1);
-        offsets.push(0);
-        for span in spans {
-            text.push_str(&span.text);
-            offsets.push(text.len());
-        }
-        let mut positions = positions(&text, &offsets)?;
-        if positions.len() != spans.len() + 1 || positions.windows(2).any(|pair| pair[1] < pair[0])
-        {
-            return None;
-        }
+        let mut positions = shaped(spans, positions)?;
         let end = positions.last().copied().unwrap_or(0.0);
         let columns_f = f32::saturating_from(columns);
         let (shift, scale) = match lead {
@@ -222,6 +216,44 @@ impl Row {
         let boundary = spans.iter().position(|span| span.column >= column).unwrap_or(spans.len());
         rounded(self.positions[boundary])
     }
+}
+
+/// The position in cells of every span boundary of a row, from its shaped text.
+fn shaped(spans: &[&CellSpan], positions: Positions<'_>) -> Option<Vec<f32>> {
+    if spans.is_empty() {
+        return None;
+    }
+    let mut text = String::new();
+    let mut offsets = Vec::with_capacity(spans.len() + 1);
+    offsets.push(0);
+    for span in spans {
+        text.push_str(&span.text);
+        offsets.push(text.len());
+    }
+    let positions = positions(&text, &offsets)?;
+    let ordered = positions.windows(2).all(|pair| pair[0] <= pair[1]);
+    (positions.len() == spans.len() + 1 && ordered).then_some(positions)
+}
+
+/// Keep the graphemes of a row that fit `columns` at their shaped size, scrolled from the
+/// start only as far as the unit column `cursor` needs.
+fn clip_row(
+    spans: &mut Vec<&CellSpan>,
+    columns: usize,
+    cursor: Option<usize>,
+    positions: Positions<'_>,
+) {
+    let Some(at) = shaped(spans, positions) else { return };
+    // A hair of slack, as in seating, keeps an exact fit.
+    let room = f32::saturating_from(columns) + 1e-3;
+    let first = cursor.map_or(0, |column| {
+        let boundary = spans.iter().position(|span| span.column >= column).unwrap_or(spans.len());
+        // The cursor takes a cell of its own after the text before it.
+        at.iter().position(|start| at[boundary] - start <= room - 1.0).unwrap_or(boundary)
+    });
+    let end = at.iter().rposition(|position| position - at[first] <= room).unwrap_or(first);
+    spans.truncate(end);
+    spans.drain(..first.min(end));
 }
 
 /// The cell a position in cells rounds to.

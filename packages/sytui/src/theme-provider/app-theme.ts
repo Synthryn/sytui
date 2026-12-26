@@ -1,5 +1,5 @@
 import { parseTerminalColor } from "../core/style-validation-primitives.ts";
-import { assessStyleContrast, mixStyleColors } from "../core/style-contrast.ts";
+import { assessStyleContrast, mixStyleColors, readableTextOn } from "../core/style-contrast.ts";
 import { DEFAULT_THEME, resolveTheme } from "../core/style-theme.ts";
 import type { StyleTheme } from "../core/style-types.ts";
 import {
@@ -22,7 +22,7 @@ const SEMANTIC_TOKENS: Readonly<Record<string, readonly string[]>> = {
   ],
   muted: ["muted-foreground"],
   accent: ["primary", "sidebar-primary"],
-  selection: ["accent", "sidebar-accent"],
+  selection: ["accent", "sidebar-accent", "selection"],
   focus: ["ring", "sidebar-ring"],
   border: ["border", "input", "sidebar-border"],
   success: ["success"],
@@ -63,6 +63,15 @@ export function appThemeVariables(
     if (SEMANTIC_TOKENS[token] !== undefined) continue;
     const color = colorOf(token);
     if (color !== undefined) variables[`--color-${token}`] = color;
+  }
+  const selection = variables["--color-selection"];
+  if (selection !== undefined && variables["--color-selection-foreground"] === undefined) {
+    const text = variables["--color-foreground"];
+    const readable =
+      text !== undefined && assessStyleContrast(text, selection).readable === true
+        ? text
+        : readableTextOn(selection);
+    if (readable !== null) variables["--color-selection-foreground"] = readable;
   }
   const hover = hoverFill(variables, scheme);
   return hover === null ? variables : { "--color-hover": hover, ...variables };

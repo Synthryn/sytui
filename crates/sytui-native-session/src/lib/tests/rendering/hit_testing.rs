@@ -149,13 +149,14 @@ fn native_hit_receipt_routes_decorative_overlap_and_gates_selection_start() {
             Mutation::CreateRoot { handle: handle(1) },
             style(1, "width", PropertyValue::Integer(8)),
             style(1, "height", PropertyValue::Integer(4)),
-            // 2: actionable button (owns a callback) with a plain text label 3.
+            // 2: pressable button with a plain text label 3.
             Mutation::CreateView { handle: handle(2), parent: handle(1) },
             style(2, "width", PropertyValue::Integer(8)),
             style(2, "height", PropertyValue::Integer(1)),
-            Mutation::CallbackToken {
+            Mutation::SetProperty {
                 handle: handle(2),
-                token: sytui_protocol::CallbackToken::new(7).expect("callback token"),
+                name: bounded_text("actionable"),
+                value: PropertyValue::Bool(true),
             },
             Mutation::CreateText { handle: handle(3), parent: handle(2), text: bounded_text("OK") },
             // 4: plain, selectable text outside every actionable.

@@ -22,9 +22,10 @@ use crate::{
     FontSystem, FramePipelineError, FramePipelineOptions, GlyphAtlas, LayoutPlacement,
     LayoutResult, NativeTextAnchor, PaintClipShape, PaintNode, PaintOrder, PaintOrderEntry,
     PaintRect, PaintStackingScope, PaintTransform, PixelDimensions, RasterPromotionReason,
-    ShapeError, ShapedText, TextFrame, bundled_covers, rasterize,
+    ScreenSelection, SelectionColors, ShapeError, ShapedText, TextFrame, bundled_covers, rasterize,
 };
 mod fonts;
+mod selection;
 
 use fonts::fitted_size;
 pub(crate) use fonts::{LineStyle, ProportionalText, ShapedLine, TextFonts};
@@ -416,16 +417,31 @@ impl<'a> TextRaster<'a> {
         }
         self.resolve(anchor).map_or_else(String::new, |(node, placement)| {
             format!(
-                "{:?}{:?}{:?}{:?}{:?}{:?}{:?}",
+                "{:?}{:?}{:?}{:?}{:?}{:?}{:?}{:?}",
                 text_paint(self.state, node),
                 glyph_scale(node),
                 align_share(node),
                 paint_policy(node),
                 self.cell,
                 inherited_scale(self.state, node),
-                placement.text_lead
+                placement.text_lead,
+                self.selection_across(anchor),
             )
         })
+    }
+
+    /// The selection and its colors when it reaches the anchor's rows.
+    fn selection_across(
+        &self,
+        anchor: &NativeTextAnchor,
+    ) -> Option<(ScreenSelection, SelectionColors)> {
+        let selection = self.options.selection?;
+        let height = i64::from(self.cell.height());
+        let top = i64::from(anchor.bounds.y);
+        let bottom = top + i64::from(anchor.bounds.height) - 1;
+        let row = |pixel: i64| usize::try_from(pixel / height).unwrap_or(0);
+        (selection.start().row() <= row(bottom) && selection.end().row() >= row(top))
+            .then_some((selection, self.options.ansi.selection_colors))
     }
 
     fn frame_for(
@@ -516,10 +532,7 @@ impl<'a> TextRaster<'a> {
                     None => fitted_size(system, &paint.request, nominal, &run.text)
                         .map_err(|error| shape_error(&error))?,
                 };
-                Rc::new(ShapedLine {
-                    fitted,
-                    shaped: shape_text(system, &run.text, &paint.request, fitted)?,
-                })
+                shape_line(system, &run.text, &paint.request, fitted)?
             };
             // The face is proportional, the cells are not: a run never draws
             // wider than the cells that hold (and conceal) its text, so its
@@ -547,10 +560,7 @@ impl<'a> TextRaster<'a> {
             if wide > room && room > 0.0 {
                 let fitted = line.fitted * room / wide;
                 let (system, _) = fonts.parts();
-                line = Rc::new(ShapedLine {
-                    fitted,
-                    shaped: shape_text(system, &run.text, &paint.request, fitted)?,
-                });
+                line = shape_line(system, &run.text, &paint.request, fitted)?;
             }
             let top = i64::from(anchor.bounds.y)
                 + across_y(i64::try_from(run.row).unwrap_or(0) * cell_height);
@@ -573,6 +583,8 @@ impl<'a> TextRaster<'a> {
                 y.saturating_add(image.origin_y),
                 mask,
             );
+            let areas = self.selected_areas(&frame, &run, (left, top), (cell_width, cell_height));
+            self.draw_selected(canvas, atlas, (shaped, ink_scale, x, y), &areas, mask)?;
             // Glyph pixels carry no decoration the cells would have drawn.
             let across = i64::saturating_from((shaped.advance() * ink_scale).round());
             let span = (left + inset, i64::from(y), across);
@@ -679,6 +691,16 @@ fn runs(frame: &TextFrame) -> Vec<Run> {
 
 /// The size a monospace request is drawn at so its advance is `advance` logical pixels; `None`
 /// for any other family.
+fn shape_line(
+    system: &mut FontSystem,
+    text: &str,
+    request: &FontRequest,
+    fitted: f32,
+) -> Result<Rc<ShapedLine>, FramePipelineError> {
+    let shaped = shape_text(system, text, request, fitted)?;
+    Ok(Rc::new(ShapedLine { fitted, shaped }))
+}
+
 fn mono_font_size(
     fonts: &mut TextFonts,
     request: &FontRequest,

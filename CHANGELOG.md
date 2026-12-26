@@ -86,6 +86,8 @@ All notable changes to SyTUI are documented here. The format follows
   inputs take line breaks as spaces), one paste may be 4 MiB, and malformed UTF-8 arrives as U+FFFD.
 - `parsePastedPaths` reads Windows, UNC and escaped forms correctly, and `receivePaste` reads one
   unquoted path per line when the files exist.
+- Selected text takes the theme's `--color-selection` and `--color-selection-foreground` colors,
+  on cells and on pixels, and keeps bold and italic. Inverse video is used only without colors.
 - `THIRD-PARTY-NOTICES` carries the licence texts of the syntax grammars built into the native
   module, and the CJK font licence opens with its copyright line.
 - One name per key: Shift+Tab is `Tab` with `shift` (no `Previous`), and keypad keys carry their
@@ -129,6 +131,11 @@ All notable changes to SyTUI are documented here. The format follows
 - The Back and Forward mouse buttons are ignored instead of clicking like the left and middle ones.
 - With mouse tracking off, pasted text still arrives as one paste, and Shift+Enter and the other
   modified keys are still told apart.
+- On terminals that draw text as pixels, a field value longer than its box keeps its size and
+  scrolls to the caret instead of shrinking to fit.
+- A drag that starts on a button or other pressable element no longer selects text.
+- A selection drag held past the edge of a scrolling area scrolls it, so text out of view can be
+  selected and copied.
 - Streamed `Markdown` draws exactly what the finished text draws: a table or a list no longer
   shows as raw text partway through, and a link whose definition arrives later resolves at once.
   Streamed code is highlighted from its last line instead of from the top.

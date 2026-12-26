@@ -59,6 +59,7 @@ describe("HTML element vocabulary", () => {
       "prop n13 role=button",
       "prop n13 tabIndex=0",
       "prop n13 isDisabled=true",
+      "prop n13 actionable=true",
       'create-text n14 in n13 "Go"',
       'create-text n15 in n2 "x"',
       "prop n15 value=x",

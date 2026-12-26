@@ -336,6 +336,12 @@ pub fn property_text(value: &PropertyValue) -> Option<&str> {
     }
 }
 
+/// The terminal color a CSS color string names; `None` when unrecognised or the default.
+#[must_use]
+pub fn ansi_text_color(value: &str) -> Option<AnsiColor> {
+    compact_color(value).map(ansi_color).filter(|color| *color != AnsiColor::Default)
+}
+
 /// Parse a CSS color string into a compact color, or `None` when unrecognised.
 pub fn compact_color(value: &str) -> Option<CompactColor> {
     let normalized = value.to_ascii_lowercase();

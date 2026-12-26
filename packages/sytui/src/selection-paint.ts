@@ -323,7 +323,8 @@ export class NativeSelectionPaintTicket {
     this.assertCurrent();
     if (frame === null || frame !== this.#frame)
       throw new Error("native paint delivered a foreign selection frame");
-    if (!controller.snapshot.dragging) controller.setFrame(frame);
+    if (!controller.holdDragFrame(() => frame) && !controller.snapshot.dragging)
+      controller.setFrame(frame);
   }
 
   finish(): void {
