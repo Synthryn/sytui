@@ -20,7 +20,6 @@ pub(crate) fn key_name(key: &Key) -> String {
         Key::Delete => String::from("Delete"),
         Key::PageUp => String::from("PageUp"),
         Key::PageDown => String::from("PageDown"),
-        Key::Previous => String::from("Previous"),
         Key::Function(number) => format!("F{number}"),
         Key::Control(value) => format!("Control-{value}"),
         Key::Named(value) => value.clone(),

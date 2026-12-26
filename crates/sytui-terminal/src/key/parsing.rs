@@ -5,8 +5,9 @@ use std::sync::Arc;
 use crate::{MouseEncoding, TerminalSignal, TerminalSize};
 
 use super::model::{
-    CONTROL_STRING_TIMEOUT_MS, CompositionPhase, InputErrorClass, InputErrorCode, InputEvent,
-    InputFeedResult, InputParserLimits, InputParserState, InputStringKind, KeyParseError,
+    CONTROL_STRING_TIMEOUT_MS, CompositionPhase, DEFAULT_STANDALONE_ESCAPE_TIMEOUT_MS,
+    DISAMBIGUATED_ESCAPE_TIMEOUT_MS, InputErrorClass, InputErrorCode, InputEvent, InputFeedResult,
+    InputParserLimits, InputParserState, InputStringKind, KeyParseError,
     RELEASED_ESCAPE_STRING_GATE_MS, TerminalInputEvent,
 };
 use super::valid_utf16_offset;
@@ -24,6 +25,8 @@ pub struct InputParser {
     pub(super) current_byte_offset: u64,
     pub(super) sequence_start_offset: Option<u64>,
     pub(super) event_sequence_offsets: Vec<(usize, u64)>,
+    /// Whether the terminal holds the keyboard flags that tell Escape apart from a prefix.
+    keys_disambiguated: bool,
     pub(super) sequence_started_at: Option<u64>,
     pub(super) sequence_bytes: usize,
     pub(super) sequence_kind: Option<InputStringKind>,
@@ -187,6 +190,7 @@ impl InputParser {
             current_byte_offset: 0,
             sequence_start_offset: None,
             event_sequence_offsets: Vec::new(),
+            keys_disambiguated: false,
             sequence_started_at: None,
             sequence_bytes: 0,
             sequence_kind: None,
@@ -269,6 +273,13 @@ impl InputParser {
         Ok(())
     }
 
+    /// Say whether the terminal reports the Escape key as its own sequence. While it does, the
+    /// default ambiguity window is one second, so a slow link cannot split a sequence into an
+    /// Escape press; a window the host set stays as it is.
+    pub fn set_keys_disambiguated(&mut self, disambiguated: bool) {
+        self.keys_disambiguated = disambiguated;
+    }
+
     /// Return the encoding and coordinate unit assigned to parsed mouse
     /// reports.
     #[must_use]
@@ -334,7 +345,12 @@ impl InputParser {
                     (InputParserState::Escape, 1) | (InputParserState::Ss3, 2)
                 ) =>
             {
-                self.limits.standalone_escape_timeout_ms
+                let configured = self.limits.standalone_escape_timeout_ms;
+                if self.keys_disambiguated && configured == DEFAULT_STANDALONE_ESCAPE_TIMEOUT_MS {
+                    DISAMBIGUATED_ESCAPE_TIMEOUT_MS
+                } else {
+                    configured
+                }
             }
             InputParserState::Ground
                 if self.utf8_bytes.is_empty() && self.paste_recovery.is_none() =>
@@ -441,6 +457,12 @@ impl InputParser {
         while offset < admitted {
             if events.len() + 1 >= self.limits.max_events_per_feed {
                 break;
+            }
+            let chord = self.konsole_super(&bytes[offset..admitted], &mut events);
+            if chord > 0 {
+                offset += chord;
+                self.stream_offset = self.stream_offset.saturating_add(chord as u64);
+                continue;
             }
             let Some(next_stream_offset) = self.stream_offset.checked_add(1) else {
                 self.emit_error(

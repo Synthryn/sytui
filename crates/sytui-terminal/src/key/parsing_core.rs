@@ -17,6 +17,31 @@ use super::{
 };
 
 impl InputParser {
+    /// Konsole writes its Super key as `Ctrl+X @ s` ahead of the key. All of it arriving in one
+    /// read is no typing: the key is that chord, and `Ctrl+X` is never delivered. Returns the
+    /// number of bytes taken.
+    pub(super) fn konsole_super(
+        &mut self,
+        bytes: &[u8],
+        events: &mut Vec<TerminalInputEvent>,
+    ) -> usize {
+        if self.state != InputParserState::Ground
+            || !self.utf8_bytes.is_empty()
+            || !bytes.starts_with(b"\x18@s")
+        {
+            return 0;
+        }
+        self.current_byte_offset = self.stream_offset;
+        // Anything but a printable key is left to be read for itself.
+        let Some(&key @ 0x20..=0x7e) = bytes.get(3) else {
+            return 3;
+        };
+        let mut chord = KeyEvent::plain(Key::Character(char::from(key)));
+        chord.modifiers = Modifiers::new(Modifiers::SUPER).unwrap_or_else(|_| Modifiers::empty());
+        self.emit_key(events, chord);
+        4
+    }
+
     pub(super) fn process_byte(
         &mut self,
         byte: u8,
@@ -175,12 +200,11 @@ impl InputParser {
             return true;
         }
         match byte {
-            0x00 => self.emit_control(events, InputControlKind::C0, "nul", true),
             0x03 => self.emit_key(events, KeyEvent::plain(Key::Control('c'))),
             0x08 | 0x7f => self.emit_key(events, KeyEvent::plain(Key::Backspace)),
             0x09 => self.emit_key(events, KeyEvent::plain(Key::Tab)),
             0x0d => self.emit_key(events, KeyEvent::plain(Key::Enter)),
-            0x01..=0x1a | 0x1c..=0x1f => self.emit_key(events, Self::control_key(byte)),
+            0x00..=0x1a | 0x1c..=0x1f => self.emit_key(events, Self::control_key(byte)),
             _ => self.emit_control(
                 events,
                 InputControlKind::C0,
@@ -193,6 +217,7 @@ impl InputParser {
 
     pub(super) fn control_key(byte: u8) -> KeyEvent {
         let key = match byte {
+            0x00 => ' ',
             0x1c => '\\',
             0x1d => ']',
             0x1e => '^',
@@ -207,6 +232,7 @@ impl InputParser {
             shifted_key: None,
             base_layout_key: None,
             text: None,
+            keypad: false,
         }
     }
 
@@ -220,6 +246,7 @@ impl InputParser {
             shifted_key: None,
             base_layout_key: None,
             text: None,
+            keypad: false,
         }
     }
 
@@ -271,6 +298,20 @@ impl InputParser {
                 self.abort_pending();
                 self.sequence_start_offset = Some(self.current_byte_offset);
                 self.emit_key(events, KeyEvent::plain(Key::Control('c')));
+                true
+            }
+            // The classic form of Alt with Backspace, Tab, Enter or a control letter.
+            0x01..=0x1a | 0x7f => {
+                self.abort_pending();
+                let mut key = match byte {
+                    0x08 | 0x7f => KeyEvent::plain(Key::Backspace),
+                    0x09 => KeyEvent::plain(Key::Tab),
+                    0x0d => KeyEvent::plain(Key::Enter),
+                    _ => Self::control_key(byte),
+                };
+                key.modifiers = Modifiers::new(key.modifiers.bits() | Modifiers::ALT)
+                    .unwrap_or_else(|_| Modifiers::empty());
+                self.emit_key(events, key);
                 true
             }
             _ => {
@@ -341,6 +382,14 @@ impl InputParser {
                 "discard the malformed SS3 sequence",
             );
             self.abort_pending();
+            return true;
+        }
+        // The keypad's Enter in application keypad mode.
+        if byte == b'M' {
+            self.abort_pending();
+            let mut key = KeyEvent::plain(Key::Enter);
+            key.keypad = true;
+            self.emit_key(events, key);
             return true;
         }
         let key = match byte {

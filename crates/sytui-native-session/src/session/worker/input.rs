@@ -9,6 +9,7 @@ use super::super::{focusable_node, native_input_dispatch, native_input_observati
 use super::dispatch::WakeNotifier;
 use super::outcome::{publish_input_error, publish_input_event};
 use super::runtime::WorkerRuntime;
+use crate::session::types::lock_state;
 use crate::{BindingError, BindingResult, TargetBinding};
 use sytui_engine::{Engine, HitTestResult};
 use sytui_protocol::{
@@ -29,6 +30,10 @@ pub(crate) fn execute_input(
         runtime.terminal.observe_probe_record_arrived(&pending.record, pending.arrived_at_ms)
     {
         runtime.terminal.disable_graphics_probes_after(&error);
+    }
+    // A keyboard reply or a mouse mode change decides how long a bare `ESC` may stand for Escape.
+    if let Ok(mut guard) = lock_state(state) {
+        guard.input_parser.set_keys_disambiguated(runtime.terminal.keys_disambiguated());
     }
     let settled = runtime.terminal.settle_pending_frame();
     // The device-attributes reply closes the identity questions, whose answers the host reads even

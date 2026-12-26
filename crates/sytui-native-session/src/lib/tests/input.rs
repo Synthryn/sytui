@@ -169,7 +169,7 @@ fn native_provenance_drain_preserves_rich_terminal_records() {
 
     assert_eq!(session.feed_input_handle(b"x").expect("text input"), 1);
     assert_eq!(session.feed_input_handle(b"\x1b[200~draft\x1b[201~").expect("paste input"), 1);
-    assert_eq!(session.feed_input_handle(b"\x1b[1;2R").expect("reply input"), 1);
+    assert_eq!(session.feed_input_handle(b"\x1b[2;2R").expect("reply input"), 1);
     assert_eq!(session.feed_input_handle(b"\x1b[1;17A").expect("control input"), 1);
     assert_eq!(session.feed_input_handle(b"\xff").expect("parser error input"), 1);
     assert_eq!(session.signal_handle("suspend").expect("signal input").count, 1);

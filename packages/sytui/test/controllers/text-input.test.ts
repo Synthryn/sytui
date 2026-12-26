@@ -177,7 +177,7 @@ describe("TextInputController Unicode editing", () => {
 
     const aliases = new TextInputController({ value: "ab" });
     key(aliases, "home");
-    key(aliases, "kp-right");
+    key(aliases, "right");
     key(aliases, "del");
     expect(aliases.snapshot.value).toBe("a");
 

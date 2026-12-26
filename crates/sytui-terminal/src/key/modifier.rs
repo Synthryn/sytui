@@ -85,10 +85,6 @@ pub(super) fn kitty_modifiers(parsed: &ParsedCsi) -> Option<(Modifiers, KeyPhase
     Some((modifiers, phase))
 }
 
-pub(super) fn without_shift(modifiers: Modifiers) -> Modifiers {
-    Modifiers::new(modifiers.bits() & !Modifiers::SHIFT).unwrap_or_else(|_| Modifiers::empty())
-}
-
 pub(super) fn mouse_modifiers(code: u32) -> Modifiers {
     let mut bits = 0;
     if code & 4 != 0 {

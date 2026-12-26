@@ -52,6 +52,12 @@ export function rendererSetting(): string | undefined {
   return process.env.SYTUI_RENDERER;
 }
 
+/** `SYTUI_ESCAPE_TIMEOUT_MS`: how long a bare Escape waits for more bytes; other values are ignored. */
+export function escapeTimeoutSetting(): number | undefined {
+  const value = Number(process.env.SYTUI_ESCAPE_TIMEOUT_MS);
+  return Number.isInteger(value) && value > 0 && value <= 0xffff_ffff ? value : undefined;
+}
+
 /** `SYTUI_PROFILE`: `1`, `0` or a frame budget in milliseconds. */
 export function profileSetting(): string | undefined {
   return process.env.SYTUI_PROFILE;

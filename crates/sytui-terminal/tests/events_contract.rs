@@ -147,6 +147,7 @@ fn key_assembly_preserves_modifiers_and_phase() {
             phase: KeyPhase::Repeat,
             shifted_key: None,
             base_layout_key: None,
+            keypad: false,
             text: None,
         })
         .expect("key");

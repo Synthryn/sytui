@@ -130,10 +130,8 @@ export function useFocusScope(
     [restoreTo, contain, root],
   );
   const onKeyDownCapture = (event: DirectKeyEvent): void => {
-    // The host names keys in lower case; a terminal's Shift+Tab arrives as `previous`.
-    const key = event.key.toLowerCase();
-    const shift = key === "previous" || event.modifiers.includes("shift");
-    if (key !== "tab" && key !== "previous") return;
+    const shift = event.modifiers.includes("shift");
+    if (event.key.toLowerCase() !== "tab") return;
     if (event.modifiers.some((name) => name !== "shift")) return;
     if (inNestedOverlay(root.current, event.target)) return;
     event.preventDefault();

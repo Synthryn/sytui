@@ -8,6 +8,8 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Added
 
+- `SYTUI_ESCAPE_TIMEOUT_MS` sets how long a lone Escape waits for the rest of a key sequence, for
+  slow SSH links.
 - `ErrorBoundary` component, and the `run` options `onError`, `strictHandlers` and
   `advanced.interrupts.failures`.
 - `Badge`, `Card` with its header, title, description, content and footer, and `DialogHeader`,
@@ -24,6 +26,9 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Changed
 
+- One name per key: Shift+Tab is `Tab` with `shift` (no `Previous`), and keypad keys carry their
+  main names (`Enter`, `ArrowLeft`, `7`) with `location: "numpad"` (no `kp-` names, except
+  `kp-begin`).
 - A string `className` on a library component now adds to its default classes instead of replacing
   them. To replace them, pass a function (`className={() => "..."}`);
   `python3 scripts/string-classes.py SRC --fix`, from the SyTUI repository, rewrites a source tree to
@@ -51,6 +56,10 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Fixed
 
+- A bare terminal without the Kitty keyboard protocol reports Alt+Enter, Alt+Backspace, Alt+Tab,
+  Ctrl+Alt+letter, the keypad's Enter, Menu, modified F3 and Ctrl+Space as keys, and `Ctrl+X` is no
+  longer read out of Konsole's Super prefix. Where the protocol is on, a slow link no longer splits
+  a key into an Escape press.
 - With the Kitty keyboard protocol on, arrows and other function keys work while Caps Lock or Num
   Lock is on, and F1, F2 and F4 are no longer dropped.
 - `process.exit()`, or an app that ends at once, leaves the terminal usable: modes are reset and

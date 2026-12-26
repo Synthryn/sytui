@@ -195,6 +195,8 @@ pub struct NativeInputEvent {
     pub shifted_key: Option<String>,
     /// Base-layout physical key, for enhanced key events.
     pub base_layout_key: Option<String>,
+    /// `"numpad"` when the key was pressed on the numeric keypad.
+    pub location: Option<String>,
     /// Text, for text, paste and key events.
     pub text: Option<String>,
     /// Mouse action, for mouse events.

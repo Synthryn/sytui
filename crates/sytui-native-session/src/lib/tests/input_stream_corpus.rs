@@ -52,7 +52,7 @@ fn caller_fed_bytes_decode_to_the_corpus_events() {
         (b"\x1b[1;5C", &["key ArrowRight press [ctrl] text=None"]),
         (b"\x1b[3~", &["key Delete press [] text=None"]),
         (b"\x1bOP", &["key F1 press [] text=None"]),
-        (b"\x1b[Z", &["key Previous press [] text=None"]),
+        (b"\x1b[Z", &["key Tab press [shift] text=None"]),
         (b"\x1bx", &["key x press [alt] text=None"]),
         (b"\x1b[97;5u", &["key a press [ctrl] text=None"]),
         (b"\x1b[13;2u", &["key Enter press [shift] text=None"]),

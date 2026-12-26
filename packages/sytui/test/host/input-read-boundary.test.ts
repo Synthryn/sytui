@@ -68,13 +68,12 @@ describe("SyTUI classic input read boundary", () => {
     expect(receipt).toEqual({
       outcome: "events",
       events: [
-        {
-          type: "control",
-          kind: "c0",
-          command: "escape-0e",
-          recognized: false,
+        expect.objectContaining({
+          type: "key",
+          key: "n",
+          modifiers: ["alt", "ctrl"],
           routeGeneration: "1",
-        },
+        }),
       ],
       error: null,
     });

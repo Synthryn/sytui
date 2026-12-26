@@ -385,12 +385,12 @@ fn keyboard_flags_wait_for_the_terminal_to_answer_the_keyboard_question() {
         TerminalSession::open(FakeTerminalIo::default(), FakeTerminalPlatform::default())
             .expect("fake platform opens");
     session.acquire_mouse_mode_lease().expect("mouse lease acquired");
-    let unasked = b"\x1b[?1003h\x1b[?1006h\x1b[?2004h";
+    let unasked = b"\x1b[?1003h\x1b[?1006h\x1b[?2004h\x1b[>4;1m";
     assert_eq!(session.io().output(), unasked);
 
     session.confirm_keyboard_protocol().expect("the flags are written");
     session.confirm_keyboard_protocol().expect("a repeated answer writes nothing");
-    assert_eq!(session.io().output(), [&unasked[..], b"\x1b[=1;1u"].concat());
+    assert_eq!(session.io().output(), [&unasked[..], b"\x1b[>4m\x1b[=1;1u"].concat());
 
     session.release_mouse_mode_lease().expect("mouse lease released");
     assert!(session.io().output().ends_with(b"\x1b[=0;1u\x1b[?1003l"));

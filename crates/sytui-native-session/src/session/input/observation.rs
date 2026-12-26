@@ -173,6 +173,7 @@ pub(crate) fn blank_native_input_event(
         event_type: None,
         shifted_key: None,
         base_layout_key: None,
+        location: None,
         text: None,
         action: None,
         button: None,
@@ -225,6 +226,7 @@ pub(crate) fn populate_native_input_event(
             native.event_type = Some(key_phase_name(key.phase));
             native.shifted_key = key.shifted_key.map(|value| value.to_string());
             native.base_layout_key = key.base_layout_key.map(|value| value.to_string());
+            native.location = key.keypad.then(|| String::from("numpad"));
             native.text.clone_from(&key.text);
         }
         InputEvent::Paste(text) => {

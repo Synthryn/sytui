@@ -499,3 +499,64 @@ fn parser_reads_wheel_left_and_right_as_horizontal() {
         );
     }
 }
+
+#[test]
+fn classic_chords_have_one_name_each() {
+    const CTRL: u16 = Modifiers::CONTROL;
+    const ALT: u16 = Modifiers::ALT;
+    const SHIFT: u16 = Modifiers::SHIFT;
+    let cases: [(&[u8], Key, u16, bool); 13] = [
+        (b"\x1b\r", Key::Enter, ALT, false),
+        (b"\x1b\x7f", Key::Backspace, ALT, false),
+        (b"\x1b\x08", Key::Backspace, ALT, false),
+        (b"\x1b\t", Key::Tab, ALT, false),
+        (b"\x1b\x01", Key::Control('a'), CTRL | ALT, false),
+        (b"\x1bOM", Key::Enter, 0, true),
+        (b"\x1b[57414u", Key::Enter, 0, true),
+        (b"\x1b[29~", Key::Named(String::from("menu")), 0, false),
+        (b"\x1b[1;2R", Key::Function(3), SHIFT, false),
+        (b"\x1b[Z", Key::Tab, SHIFT, false),
+        (b"\x1b[1;5Z", Key::Tab, CTRL | SHIFT, false),
+        (b"\x00", Key::Control(' '), CTRL, false),
+        (b"\x1b[57400u", Key::Character('1'), 0, true),
+    ];
+    for (bytes, key, modifiers, keypad) in cases {
+        // Whole, and split at every byte boundary.
+        for split in 1..=bytes.len() {
+            let mut parser = InputParser::new();
+            let mut events = parser.feed(&bytes[..split], 0).events;
+            events.extend(parser.feed(&bytes[split..], 1).events);
+            assert!(
+                matches!(events.as_slice(), [TerminalInputEvent { event: InputEvent::Key(event), .. }]
+                    if event.key == key && event.modifiers.bits() == modifiers
+                        && event.keypad == keypad),
+                "{bytes:?} split at {split}: {events:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn konsoles_super_prefix_never_reads_as_control_x() {
+    let mut parser = InputParser::new();
+    let events = parser.feed(b"\x18@sk", 0).events;
+    assert!(matches!(events.as_slice(), [TerminalInputEvent { event: InputEvent::Key(event), .. }]
+        if event.key == Key::Character('k') && event.modifiers.bits() == Modifiers::SUPER));
+
+    // Ctrl+X typed on its own, with the same characters in a later read, is itself.
+    let events = InputParser::new().feed(b"\x18", 0).events;
+    assert!(matches!(events.as_slice(), [TerminalInputEvent { event: InputEvent::Key(event), .. }]
+        if event.key == Key::Control('x')));
+}
+
+#[test]
+fn a_disambiguating_terminal_gets_a_longer_escape_window() {
+    let mut parser = InputParser::new();
+    parser.set_keys_disambiguated(true);
+    assert_eq!(parser.feed(b"\x1b", 0).events, []);
+    assert_eq!(parser.advance(900), []);
+    assert!(matches!(
+        parser.feed(b"[A", 901).events.as_slice(),
+        [TerminalInputEvent { event: InputEvent::Key(event), .. }] if event.key == Key::Up
+    ));
+}

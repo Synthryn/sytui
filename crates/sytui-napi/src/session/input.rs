@@ -175,6 +175,7 @@ impl NativeSession {
                         event_type: event.event_type,
                         shifted_key: event.shifted_key,
                         base_layout_key: event.base_layout_key,
+                        location: event.location,
                         text: event.text,
                         action: event.action,
                         button: event.button,
