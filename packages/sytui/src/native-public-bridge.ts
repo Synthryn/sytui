@@ -47,11 +47,7 @@ import {
   refreshStyleEnvironment,
   updatePublicNativeStyleEnvironment,
 } from "./native-style-environment.ts";
-import {
-  createBackendRepaint,
-  createBackendWatch,
-  createCellSettleWatch,
-} from "./native-backend-watch.ts";
+import { createBackendRepaint, createBackendWatch } from "./native-backend-watch.ts";
 
 type NativeVectorGraphicsEvidenceSource = ReturnType<
   typeof createNativeVectorGraphicsEvidenceSource
@@ -592,7 +588,6 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
   readonly requestSelectionPaint: (decision: SelectionInputDecision) => void;
   readonly resize: (columns: number, rows: number) => void;
 }> {
-  const noteCells = createCellSettleWatch(() => options.nativeVectorGraphicsEvidence.refresh());
   const nativeSession = resolvePublicNativeSession(options.nativeSession);
   let firstFrameChecked = false;
   const backendWatch = createBackendWatch(
@@ -664,7 +659,8 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
     app: options.assembled.app,
     onObserved: (observed) => {
       reportLostPixelsInDevelopment(observed.graphicsLossReason);
-      noteCells(observed.graphicsProof === "cells");
+      // A proof that needs no repaint is followed by no commit, so the app hears of it here.
+      options.nativeVectorGraphicsEvidence.refresh();
       // Over SSH every read refreshes the style; here only the terminal's late colour answers can.
       const depth = observed.colorDepth ?? null;
       const scheme = observed.colorScheme ?? null;

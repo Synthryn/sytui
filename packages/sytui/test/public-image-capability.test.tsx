@@ -394,6 +394,31 @@ describe("public image capability", () => {
     expect(states).toEqual(["unknown", "unsupported", "observed"]);
   });
 
+  it("hears of a proof that arrives with a read and causes no commit", async () => {
+    const native = nativeVectorGraphicsSession();
+    const input = new TestInput();
+    const app = createSourceApp({
+      ...nativeAppOptions(input, new TestOutput(), { nativeSession: native.session }),
+    });
+    cleanups.push(async () => {
+      try {
+        await app.close();
+      } finally {
+        native.session.dispose();
+      }
+    });
+    await app.start();
+    const witness = requireWitness(native.witness());
+    native.setProof(null);
+    await app.invalidate();
+    const states: string[] = [];
+    app.capabilities.subscribe(() => states.push(app.capabilities.get("images").state));
+
+    native.setProof(nativeGraphicsProof(witness));
+    input.emit("data", new TextEncoder().encode("x"));
+    await vi.waitFor(() => expect(states).toEqual(["observed"]));
+  });
+
   it("fails closed for missing proof, SSH, and NO_COLOR", async () => {
     const unknown = new FramedFakeNativeSession();
     registerLoadedNativeSession(unknown);

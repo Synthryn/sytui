@@ -40,16 +40,6 @@ export function createBackendWatch(
   });
 }
 
-/** A proof that settles on cells changes no backend, so no commit reports it: calls `onChange` then. */
-export function createCellSettleWatch(onChange: () => void): (unavailable: boolean) => void {
-  let last = false;
-  return (unavailable) => {
-    if (unavailable === last) return;
-    last = unavailable;
-    onChange();
-  };
-}
-
 interface BackendRepaintOptions {
   readonly bridge: Readonly<{
     readonly disposed: boolean;
