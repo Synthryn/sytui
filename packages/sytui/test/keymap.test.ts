@@ -138,28 +138,31 @@ describe("public keymap facade", () => {
 
   it("evaluates context predicates in inspection without poisoning the public result", () => {
     const compiled = valueOf(
-      compileKeymap([
-        {
-          id: "editor.only",
-          title: "editor-only action",
-          source: "focused-component",
-          focusScopeId: "editor",
-          contextPredicate: (context) => context.values?.mode === "edit",
-          keys: "ctrl+e",
-        },
-        {
-          id: "leader.open",
-          title: "open palette",
-          source: "application",
-          keys: "ctrl+k ctrl+p",
-        },
-        {
-          id: "leader.toggle",
-          title: "toggle palette",
-          source: "application",
-          keys: "ctrl+k",
-        },
-      ]),
+      compileKeymap(
+        [
+          {
+            id: "editor.only",
+            title: "editor-only action",
+            source: "focused-component",
+            focusScopeId: "editor",
+            contextPredicate: (context) => context.values?.mode === "edit",
+            keys: "ctrl+e",
+          },
+          {
+            id: "leader.open",
+            title: "open palette",
+            source: "application",
+            keys: "ctrl+k ctrl+p",
+          },
+          {
+            id: "leader.toggle",
+            title: "toggle palette",
+            source: "application",
+            keys: "ctrl+k",
+          },
+        ],
+        { prefixConflicts: "diagnose" },
+      ),
     );
     const context: SytuiCommandContext = {
       focusedNodeId: null,
