@@ -1,6 +1,6 @@
 use sytui_terminal::{
-    CapabilityEvidence, GeometryProbeKind, InputEvent, InputReplyKind, KittyFrameEnvelope,
-    KittyStaticFeature, TerminalInputEvent,
+    CapabilityEvidence, GeometryProbeKind, InputEvent, InputReplyKind, KittyStaticFeature,
+    TerminalInputEvent,
 };
 
 use super::super::{GraphicsRoute, NativeTerminal};
@@ -251,74 +251,24 @@ fn a_changed_route_is_repainted_whole_and_only_once() {
     assert!(!terminal.route_needs_repaint(), "one complete frame is enough");
 }
 
-/// Let the device attributes overtake queries until one containing `wanted` is written.
-fn silent_until(terminal: &mut NativeTerminal, wanted: &str) -> Option<String> {
-    for _ in 0..32 {
-        let output = terminal.take_output(1 << 20).expect("query");
-        let text = String::from_utf8_lossy(&output);
-        if text.contains(wanted) {
-            return Some(text.into_owned());
-        }
-        observe(terminal, InputReplyKind::Csi, "c", "62;22");
-    }
-    None
-}
-
-/// Answer a cursor stage the way a terminal that placed (or freed) the picture does.
-fn report_cursor(terminal: &mut NativeTerminal, query: &str, down: u16, right: u16) {
-    let position = query.split("\x1b7\x1b[").nth(1).and_then(|rest| rest.split('H').next());
-    let (row, column) = position.and_then(|at| at.split_once(';')).expect("known cell");
-    let row = row.parse::<u16>().expect("row") + down;
-    let column = column.parse::<u16>().expect("column") + right;
-    observe(terminal, InputReplyKind::Csi, "R", &format!("{row};{column}"));
-}
-
 #[test]
-fn a_silent_wezterm_is_proven_by_the_cursor_and_waited_for_no_longer() {
+fn a_wezterm_that_answers_no_placement_stays_on_cells() {
     let mut terminal = bound_probing_terminal();
     observe(&mut terminal, InputReplyKind::Dcs, ">|WezTerm 20240203", "");
     observe(&mut terminal, InputReplyKind::Csi, "c", "62;22");
     observe(&mut terminal, InputReplyKind::Csi, "y", "2026;2");
     observe(&mut terminal, InputReplyKind::Csi, "t", "4;384;640");
     observe(&mut terminal, InputReplyKind::Csi, "t", "6;16;8");
-    // It answers the graphics queries and then nothing about the placements.
-    for _ in 0..8 {
+    let mut placed = false;
+    for _ in 0..32 {
         let output = terminal.take_output(1 << 20).expect("query");
-        if String::from_utf8_lossy(&output).contains("\x1b_Ga=T,") {
-            break;
-        }
-        match kitty_reply_command(&output) {
+        placed |= String::from_utf8_lossy(&output).contains("\x1b_Ga=T,");
+        match kitty_reply_command(&output).filter(|_| !placed) {
             Some(command) => observe(&mut terminal, InputReplyKind::Apc, &command, "OK"),
             None => observe(&mut terminal, InputReplyKind::Csi, "c", "62;22"),
         }
     }
-    let place = silent_until(&mut terminal, "\x1b[6n\x1b8").expect("cursor stage");
-    assert!(!terminal.renders_kitty_graphics());
-    report_cursor(&mut terminal, &place, 2, 8);
-    let cleanup = silent_until(&mut terminal, "\x1b[6n\x1b8").expect("cleanup stage");
-    report_cursor(&mut terminal, &cleanup, 0, 0);
-    assert!(terminal.renders_kitty_graphics());
-
-    let frame = KittyFrameEnvelope::new(b"\x1b_Ga=T,i=7,p=1;AAAA\x1b\\".to_vec());
-    let bridge = terminal.graphics.clone();
-    terminal.retain_runtime_kitty_frame(&frame, bridge.clone(), bridge).expect("frame");
-    assert!(terminal.runtime_kitty_frames.is_empty(), "no answer is expected");
-    let now = terminal.runtime_kitty_clock.now_ms();
-    terminal.set_runtime_kitty_time_for_test(now + 10_000);
-    terminal.poll_overdue_probe_deadline();
-    assert!(terminal.renders_kitty_graphics());
-
-    // Until the new size is proven, answers are waited for again.
-    terminal.resize(100, 30).expect("resize");
-    let bridge = terminal.graphics.clone();
-    terminal.retain_runtime_kitty_frame(&frame, bridge.clone(), bridge).expect("frame");
-    assert!(!terminal.runtime_kitty_frames.is_empty());
-}
-
-#[test]
-fn a_silent_terminal_without_that_name_stays_on_cells() {
-    let (mut terminal, _display) = terminal_at_first_static_stage();
-    assert_eq!(silent_until(&mut terminal, "\x1b[6n\x1b8"), None);
+    assert!(placed, "the placement was asked about");
     assert!(!terminal.renders_kitty_graphics());
 }
 
