@@ -11,7 +11,11 @@ SyTUI, SyPi and the SyPi plugins share one version. SyTUI publishes first; SyPi 
 Changes move `dev` → `staging` → `master` through pull requests. Once a pull request's
 `green gate` check passes, an admin fast-forwards the target branch to it
 (`git push origin dev:staging`), and GitHub marks the pull request merged. The branches keep the same
-commits; the merge buttons are not used, because rebase and squash create new commits. `dev` publishes nothing. Both workflows need the repository secret `NPM_TOKEN`.
+commits; the merge buttons are not used, because rebase and squash create new commits. `dev` publishes nothing.
+
+The publish jobs run npm 11.21.3, which publishes through a trusted publisher entry on npmjs.com (one
+per package and workflow) and needs no token then. Where a package has no entry, npm uses the
+repository secret `NPM_TOKEN`. Both workflows audit the JavaScript lockfiles before publishing.
 
 The source manifests stay `private`, so nothing can be published from the tree.
 `scripts/release/npm-stage.mjs` removes that in a throwaway copy and adds the platform packages as

@@ -89,6 +89,10 @@ jobs:
           pattern: npm-*
           path: dist/npm
           merge-multiple: true
+      - run: pnpm run audit:npm
+      # npm 11.15 or later can publish through a trusted publisher entry, with no stored token.
+      - run: npm install --global npm@11.21.3
+        working-directory: ${{ runner.temp }}
       - run: pnpm run build:typescript
       - run: node scripts/release/npm-stage.mjs main --out=dist/npm --require-all --source="$GITHUB_SHA"
       - run: node scripts/release/npm-stage.mjs verify --out=dist/npm

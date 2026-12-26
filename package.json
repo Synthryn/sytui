@@ -46,7 +46,7 @@
     "check": "node scripts/check/check-parallel.mjs",
     "check:serial": "pnpm run version:check && pnpm run check:dependencies && pnpm run knip && pnpm --filter=@synthryn/sytui run protocol:check && pnpm run native:authoring-data:check && pnpm run build && pnpm run typecheck && pnpm run lint && pnpm run lint:tests && pnpm run check:rust-lines && pnpm run check:suppressions && pnpm run check:todo-markers && pnpm run check:comments && pnpm run check:rust-docs && pnpm run format:check && pnpm run tailwind:property-order:check && pnpm run tailwind:property-order:validate && pnpm run tailwind:support:check && pnpm run docs:examples:check && pnpm run docs:reference:check && pnpm run spec:hashes && pnpm run test:prepared && pnpm run pack",
     "tailwind:property-order:check": "node scripts/build/generate-tailwind-property-order.mjs --check",
-    "audit:npm": "pnpm audit --prod --audit-level=high",
+    "audit:npm": "pnpm audit --prod --audit-level=high && pnpm --dir web audit --audit-level=high",
     "check:deny": "cargo deny --locked check",
     "check:machete": "cargo machete",
     "audit:cargo": "cargo audit --deny warnings",

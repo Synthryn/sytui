@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { tmpdir } from "node:os";
 import test from "node:test";
 import {
@@ -8,6 +9,7 @@ import {
   generateNativeDependencyInventory,
   nativeProducerTargets,
   renderNativeNotice,
+  syntaxAcknowledgements,
 } from "./native-provenance-inventory.mjs";
 
 const REPOSITORY_ROOT = resolve(import.meta.dirname, "../../..");
@@ -125,4 +127,45 @@ test("native inventory fetches locked sources in a clean Cargo home without chan
   const generated = generateNativeDependencyInventory();
   assert.deepEqual(generated, expected);
   assert.deepEqual(readFileSync(lockfilePath), lockfileBefore);
+});
+
+function cargo(...args) {
+  return execFileSync("cargo", [...args, "--locked"], {
+    cwd: REPOSITORY_ROOT,
+    encoding: "utf8",
+    maxBuffer: 1 << 26,
+  });
+}
+
+test("native notices carry every compiled-in grammar licence and the font copyrights", () => {
+  const notice = readFileSync(NOTICE_PATH, "utf8");
+  const metadata = JSON.parse(cargo("metadata", "--format-version", "1"));
+  const twoFace = metadata.packages.find((candidate) => candidate.name === "two-face");
+  assert.ok(twoFace);
+  const grammars = syntaxAcknowledgements(dirname(twoFace.manifest_path));
+  assert.ok(grammars.length >= 70, `${grammars.length}`);
+  for (const { path, license } of grammars) assert.ok(notice.includes(license), path);
+  assert.match(notice, /Copyright \(c\) 2018-2021 bat-developers/u);
+  assert.match(notice, /## NotoSansCJK [^\n]*\n\n© 2014-2021 Adobe /u);
+});
+
+test("native build inputs name every workspace crate compiled into the module", () => {
+  const schema = JSON.parse(
+    readFileSync(join(HOST_ROOT, "native-provenance-schema.json"), "utf8"),
+  );
+  const tree = cargo("tree", "-p", "sytui-napi", "-e", "normal", "--prefix", "none", "-f", "{p}");
+  const crates = [
+    ...new Set(
+      tree.split("\n").flatMap((line) => {
+        const path = line.match(/\(([^()]+)\)(?: \(\*\))?$/u)?.[1];
+        return path?.startsWith(`${REPOSITORY_ROOT}${sep}`)
+          ? [relative(REPOSITORY_ROOT, path).replaceAll(sep, "/")]
+          : [];
+      }),
+    ),
+  ].toSorted();
+  for (const key of ["nativeBuildInputRoots", "nativeBuildInputDirectoryRoots"]) {
+    const listed = schema.paths[key].filter((root) => root.startsWith("crates/")).toSorted();
+    assert.deepEqual(listed, crates, key);
+  }
 });

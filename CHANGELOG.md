@@ -24,6 +24,8 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Changed
 
+- `THIRD-PARTY-NOTICES` carries the licence texts of the syntax grammars built into the native
+  module, and the CJK font licence opens with its copyright line.
 - A string `className` on a library component now adds to its default classes instead of replacing
   them. To replace them, pass a function (`className={() => "..."}`);
   `python3 scripts/string-classes.py SRC --fix`, from the SyTUI repository, rewrites a source tree to

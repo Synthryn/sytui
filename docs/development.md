@@ -110,6 +110,7 @@ and a headless Kitty screenshot tool in `VKSHOT=<directory>`, which is not part 
 
 ## Dependency advisories
 
-`pnpm run audit:npm` and `pnpm run audit:cargo` are part of the heavy tier. A failure needs a
+`pnpm run audit:npm` and `pnpm run audit:cargo` are part of the heavy tier, and the nightly and release
+workflows run `audit:npm` before they publish. A failure needs a
 dependency update. When no fixed release exists, add the advisory to `.cargo/audit.toml` with why it
 does not apply, and remove it once you can upgrade.
