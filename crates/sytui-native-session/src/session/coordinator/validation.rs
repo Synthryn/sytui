@@ -165,7 +165,7 @@ type OwnPointerEvents = Option<PointerEvents>;
 struct NodeFacts {
     generation: u64,
     parent: Option<u64>,
-    callback: bool,
+    actionable: bool,
     /// The node's own `pointer-events` style; unset inherits the parent's.
     pointer_events: Option<OwnPointerEvents>,
     /// Whether the node's own `visibility` hides it; unset inherits the parent's.
@@ -206,7 +206,8 @@ impl HitNodeFacts {
                 NodeFacts {
                     generation: node.handle().generation().get(),
                     parent: node.parent_id().map(NodeId::get),
-                    callback: node.callback_token().is_some(),
+                    actionable: node.callback_token().is_some()
+                        || property_bool(node.properties(), "actionable"),
                     pointer_events,
                     hidden: match node.styles().get("visibility") {
                         Some(PropertyValue::Text(value)) => Some(value.as_str() == "hidden"),
@@ -260,8 +261,8 @@ impl HitNodeFacts {
         None
     }
 
-    /// An element is actionable when it, its semantic owner, or an ancestor owns a
-    /// callback; decorative nodes only paint and pass the pointer through.
+    /// An element is actionable when it, its semantic owner, or an ancestor takes a press or
+    /// owns a callback; decorative nodes only paint and pass the pointer through.
     fn within_actionable(&mut self, target: HostHandle, owner: HostHandle) -> bool {
         [target, owner].into_iter().any(|start| self.chain(start))
     }
@@ -280,7 +281,7 @@ impl HitNodeFacts {
             }
             walked.push(id);
             let Some(node) = self.nodes.get(&id) else { break };
-            if node.callback {
+            if node.actionable {
                 found = true;
                 break;
             }
