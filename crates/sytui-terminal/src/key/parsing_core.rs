@@ -334,7 +334,9 @@ impl InputParser {
         if (0x40..=0x7e).contains(&byte) {
             return self.finish_csi(char::from(byte), events);
         }
-        if (0x30..=0x3f).contains(&byte) {
+        if (0x30..=0x3f).contains(&byte)
+            || (byte == b'-' && self.csi_parameters.first() == Some(&b'<'))
+        {
             self.csi_parameters.push(byte);
             if self.csi_parameters.len() <= self.limits.max_csi_bytes {
                 return true;
@@ -533,6 +535,8 @@ impl InputParser {
                 modifiers: mouse_modifiers(u32::from(code)),
                 encoding: MouseEncoding::X10,
                 coordinate_unit: MouseCoordinateUnit::Cell,
+                offset_column: 0,
+                offset_row: 0,
             },
         );
         true

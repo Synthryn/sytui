@@ -97,6 +97,15 @@ impl NativeTerminal {
     }
 
     pub(super) fn apply_terminal_identity(&mut self) -> BindingResult<()> {
+        // Pixel reports are asked for only once their cell size is known, or they could not be
+        // read.
+        if self.mouse_pixels().is_some()
+            && let NativeTerminalBackend::Physical { session, .. } = &mut self.backend
+        {
+            session.acquire_pixel_mouse().map_err(|error| {
+                BindingError::invalid_state(format!("native pixel mouse failed: {error}"))
+            })?;
+        }
         // An injected session owns no terminal modes to switch.
         if self.identity.color_scheme_reports()
             && let NativeTerminalBackend::Physical { session, .. } = &mut self.backend

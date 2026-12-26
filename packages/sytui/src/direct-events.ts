@@ -45,6 +45,7 @@ import {
   modifierKeys,
   POINTER_EVENTS,
   POINTER_PROPS,
+  pointerEvent,
 } from "./direct-event-records.ts";
 import { KEY_DOWN, KEY_UP, contextAt, tabDirection, typesInto } from "./direct-key-strokes.ts";
 import { ScrollFollow } from "./direct-scroll-follow.ts";
@@ -797,16 +798,8 @@ class Events implements DirectInputHooks {
       return;
     }
     const rect = this.#scroll.rect(receiver.handle.node);
-    const event: DirectPointerEvent = Object.freeze({
-      type,
-      column: input.column,
-      row: input.row,
-      localColumn: input.column - (rect?.column ?? 0),
-      localRow: input.row - (rect?.row ?? 0),
-      pointerType: "mouse",
-      button: input.button,
+    const event = pointerEvent(type, input, rect, {
       buttons: this.#held.mask(input.pointer),
-      modifiers: input.modifiers,
       clickCount: this.#clicks.count,
       target: publicInstanceOf(receiver),
     });

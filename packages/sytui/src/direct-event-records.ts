@@ -9,7 +9,11 @@ import type { InputModifier } from "./host/input-types.ts";
 import { nativeRecordSuperseded } from "./host/native-input-private.ts";
 import { publicInstanceOf, type DirectHandle, type DirectInstance } from "./react/index.ts";
 import type { PropagatingEvent } from "./direct-interaction-graph.ts";
-import type { DirectKeyEvent, DirectModifierKeys } from "./direct-event-types.ts";
+import type {
+  DirectKeyEvent,
+  DirectModifierKeys,
+  DirectPointerEvent,
+} from "./direct-event-types.ts";
 import { shortcutKey } from "./runtime/layout-fallback-key.ts";
 
 type KeyPhase = "press" | "repeat" | "release";
@@ -29,6 +33,8 @@ export type NativePointer = Readonly<{
   pointer: number;
   column: number;
   row: number;
+  columnFraction?: number;
+  rowFraction?: number;
   target: bigint | null;
   /** Wheel rows, positive downward; zero for every other phase. */
   deltaRow: number;
@@ -154,6 +160,17 @@ function pointerTarget(
   return receipt.pointer?.targetId ?? receipt.targetId ?? null;
 }
 
+/** The wire carries 256ths of a cell, with zero for a report that only named the cell. */
+function cellFractions(event: { readonly offsetColumn?: number; readonly offsetRow?: number }): {
+  columnFraction?: number;
+  rowFraction?: number;
+} {
+  const { offsetColumn, offsetRow } = event;
+  return offsetColumn && offsetRow
+    ? { columnFraction: offsetColumn / 256, rowFraction: offsetRow / 256 }
+    : {};
+}
+
 export function pointerOf(
   event: SemanticEvent,
   receipt: InputInteractionReceipt | null,
@@ -197,11 +214,35 @@ export function pointerOfRecord(
     pointer: event.pointerId ?? 0,
     column: event.column,
     row: event.row,
+    ...cellFractions(event),
     target,
     deltaRow: event.delta,
     modifiers: event.modifiers,
     ...(record.arrivedAtMs === undefined ? {} : { at: record.arrivedAtMs }),
   };
+}
+
+/** The event a pointer handler receives, placed against the receiver's drawn rectangle. */
+export function pointerEvent(
+  type: DirectPointerEvent["type"],
+  input: NativePointer,
+  rect: { readonly column: number; readonly row: number } | null | undefined,
+  held: Pick<DirectPointerEvent, "buttons" | "clickCount" | "target">,
+): DirectPointerEvent {
+  const { column, row, columnFraction, rowFraction, button, modifiers } = input;
+  return Object.freeze({
+    type,
+    column,
+    row,
+    ...(columnFraction === undefined ? {} : { columnFraction }),
+    ...(rowFraction === undefined ? {} : { rowFraction }),
+    localColumn: column - (rect?.column ?? 0),
+    localRow: row - (rect?.row ?? 0),
+    pointerType: "mouse",
+    button,
+    modifiers,
+    ...held,
+  });
 }
 
 export const POINTER_PROPS: readonly string[] = [

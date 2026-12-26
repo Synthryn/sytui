@@ -1,6 +1,7 @@
 mod control;
 mod model;
 mod modes;
+mod mouse_encoding;
 mod pointer;
 mod restore;
 mod shutdown;

@@ -290,7 +290,23 @@ impl Engine {
         column: i64,
         row: i64,
     ) -> EngineResult<Option<HitTestResult>> {
-        self.state.resolve_pointer_hit(pointer_id, column, row)
+        self.state.resolve_pointer_hit(pointer_id, column, row, (0, 0))
+    }
+
+    /// [`Self::resolve_pointer_hit`] for a pointer whose position inside the cell is known, see
+    /// `hit_test_within`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the coordinates or retained hit map are invalid.
+    pub fn resolve_pointer_hit_within(
+        &self,
+        pointer_id: u64,
+        column: i64,
+        row: i64,
+        offset: (u8, u8),
+    ) -> EngineResult<Option<HitTestResult>> {
+        self.state.resolve_pointer_hit(pointer_id, column, row, offset)
     }
 
     /// Resolve one pointer target, honoring capture before modal/hit geometry.
@@ -410,8 +426,10 @@ impl EngineState {
         pointer_id: u64,
         column: i64,
         row: i64,
+        offset: (u8, u8),
     ) -> EngineResult<Option<HitTestResult>> {
-        let Some(result) = self.hit_test.resolve_pointer_hit(pointer_id, column, row)? else {
+        let Some(result) = self.hit_test.resolve_pointer_hit(pointer_id, column, row, offset)?
+        else {
             return Ok(None);
         };
         self.require_handle(result.target())?;

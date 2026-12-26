@@ -205,6 +205,12 @@ export interface DirectPointerEvent {
   /** The pointer's cell in the terminal window. */
   readonly column: number;
   readonly row: number;
+  /**
+   * Where inside that cell the pointer is, from 0 at its left or top edge to 1. Absent when the
+   * terminal reports cells only.
+   */
+  readonly columnFraction?: number;
+  readonly rowFraction?: number;
   /** The cell relative to the receiving element's border box (the window cell until that element has a placement). Negative or past the size outside it. */
   readonly localColumn: number;
   readonly localRow: number;

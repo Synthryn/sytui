@@ -35,6 +35,8 @@ pub enum MouseAction {
         /// Horizontal steps; positive is right.
         delta_column: i8,
     },
+    /// The pointer left the window. Only terminals that report pixels say so.
+    Leave,
 }
 
 impl MouseAction {
@@ -122,6 +124,10 @@ pub struct MouseEvent {
     pub encoding: MouseEncoding,
     /// Coordinate unit proven for this report.
     pub coordinate_unit: MouseCoordinateUnit,
+    /// Position inside the reported cell from its left edge, in 256ths; zero when only the cell is known.
+    pub offset_column: u8,
+    /// Position inside the reported cell from its top edge, in 256ths; zero when only the cell is known.
+    pub offset_row: u8,
 }
 
 /// Errors returned by bounded mouse/resize decoders.
@@ -236,6 +242,8 @@ fn parse_sgr_mouse(bytes: &[u8], encoding: MouseEncoding) -> Result<MouseEvent, 
         } else {
             MouseCoordinateUnit::Unknown
         },
+        offset_column: 0,
+        offset_row: 0,
     })
 }
 
@@ -268,6 +276,8 @@ fn parse_x10_mouse(bytes: &[u8]) -> Result<MouseEvent, RecordParseError> {
         modifiers: mouse_modifiers(u16::from(code)),
         encoding: MouseEncoding::X10,
         coordinate_unit: MouseCoordinateUnit::Cell,
+        offset_column: 0,
+        offset_row: 0,
     })
 }
 
@@ -297,4 +307,26 @@ fn parse_u16(bytes: &[u8]) -> Result<u16, RecordParseError> {
             .ok_or(RecordParseError::InvalidValue)?;
     }
     Ok(value)
+}
+
+/// How to read pixel mouse reports (mode 1016): the cell size and the terminal's first pixel.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct MousePixels {
+    /// Cell width in pixels; not zero.
+    pub cell_width: u32,
+    /// Cell height in pixels; not zero.
+    pub cell_height: u32,
+    /// Number the terminal gives the first pixel: 0 in Kitty, 1 in xterm and foot.
+    pub origin: u32,
+}
+
+impl MousePixels {
+    /// The cell holding a reported position and where the middle of that pixel sits inside the
+    /// cell, in 256ths. The offset is never zero, which stands for "only the cell is known".
+    pub(crate) fn cell(self, position: u32, size: u32) -> Option<(u16, u8)> {
+        let pixel = position.saturating_sub(self.origin);
+        let cell = u16::try_from(pixel.checked_div(size)?).unwrap_or(u16::MAX);
+        let offset = (u64::from(pixel % size) * 2 + 1) * 128 / u64::from(size);
+        Some((cell, u8::try_from(offset.max(1)).unwrap_or(u8::MAX)))
+    }
 }

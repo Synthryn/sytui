@@ -438,6 +438,11 @@ terminal while the app runs, so the terminal's own selection works; hover and he
 pointers are cancelled, keys and bracketed paste are unaffected, and suspend and
 resume keep the choice. `true` takes the mouse again. It does nothing where the
 app reports no mouse.
+
+Mouse positions are whole cells. Where the terminal reports them in pixels, pointer events also carry
+`columnFraction` and `rowFraction`, from 0 at the left or top edge of the cell to 1, and sliders, colour
+areas and hit regions use them; elsewhere both are absent. A drag that leaves the window is cancelled.
+
 Before an
 owned fatal signal or uncaught process failure is re-raised, SyTUI closes the
 app and restores modes owned by the app. Borrowed native modes remain

@@ -86,6 +86,9 @@ export interface InputMouseEvent extends InputEventBase {
   readonly button: InputMouseButton;
   readonly column: number;
   readonly row: number;
+  /** Position inside the cell in 256ths; absent or zero when only the cell is known. */
+  readonly offsetColumn?: number;
+  readonly offsetRow?: number;
   /** Horizontal wheel delta; omitted for legacy vertical and non-wheel reports. */
   readonly deltaColumn?: -1 | 0 | 1;
   readonly delta: -1 | 0 | 1;

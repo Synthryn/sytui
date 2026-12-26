@@ -162,9 +162,19 @@ fn translate_and_scale_lower_to_canonical_numbers() -> TestResult {
 }
 
 #[test]
+fn cursor_takes_the_css_shape_names_only() -> TestResult {
+    for word in ["pointer", "not-allowed", "text", "auto"] {
+        assert_eq!(value(&lower(&[("cursor", word)]), "cursor")?, &kw(word), "{word}");
+    }
+    let set = lower(&[("cursor", "hand")]);
+    assert!(set.declarations.is_empty());
+    assert_eq!(set.diagnostics.len(), 1);
+    Ok(())
+}
+
+#[test]
 fn unsupported_properties_produce_complete_diagnostics() {
     for (property, css) in [
-        ("cursor", "pointer"),
         ("transform", "translateX(1px)"),
         ("rotate", "45deg"),
         ("clip-path", "circle(50%)"),
@@ -200,13 +210,13 @@ fn every_declaration_is_lowered_or_diagnosed_and_custom_properties_are_environme
     let set = lower(&[
         ("--my-var", "3px"),
         ("display", "flex"),
-        ("cursor", "pointer"),
+        ("rotate", "45deg"),
         ("width", "var(--missing)"),
         ("height", "var(--my-var)"),
     ]);
     assert_eq!(keys(&set), ["display", "height"]);
     let properties: Vec<_> = set.diagnostics.iter().map(|d| d.property.as_str()).collect();
-    assert_eq!(properties, ["cursor", "width"]);
+    assert_eq!(properties, ["rotate", "width"]);
 }
 
 #[test]

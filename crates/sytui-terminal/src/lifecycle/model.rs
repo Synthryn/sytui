@@ -459,6 +459,7 @@ pub struct TerminalSession<IO: TerminalIo, PLATFORM: TerminalPlatform> {
     pub(super) keyboard_confirmed: bool,
     pub(super) focus_reporting: bool,
     pub(super) color_scheme_reports: bool,
+    pub(super) pixel_mouse: bool,
     pub(super) enhanced_keyboard: bool,
     /// The OSC 22 name the terminal holds; empty while it shows its own pointer.
     pub(super) pointer_shape: &'static str,
