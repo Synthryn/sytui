@@ -470,6 +470,12 @@ impl TerminalPlatform for PhysicalSessionPlatform {
         }
     }
 
+    fn ask_closing_question(&mut self, earlier: usize) {
+        if let Some(platform) = crate::lock::lock(&self.platform).as_mut() {
+            platform.ask_closing_question(earlier);
+        }
+    }
+
     fn hung_up(&self) -> bool {
         crate::lock::lock(&self.platform).as_ref().is_some_and(TerminalPlatform::hung_up)
     }

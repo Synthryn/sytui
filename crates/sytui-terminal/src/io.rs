@@ -119,6 +119,11 @@ pub trait TerminalPlatform {
     /// Leaving raw mode first waits up to `window` for replies that are still on the way.
     fn expect_replies_within(&mut self, _window: std::time::Duration) {}
 
+    /// Leaving raw mode next asks for the terminal's status and briefly waits for the answer, so
+    /// no reply reaches the shell. `earlier` status questions are answered before it. Platforms
+    /// that cannot be suspended ignore it.
+    fn ask_closing_question(&mut self, _earlier: usize) {}
+
     /// Whether the terminal itself is gone, closed or disconnected, so no mode is left to restore.
     fn hung_up(&self) -> bool {
         false

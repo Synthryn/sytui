@@ -97,6 +97,7 @@ impl NativeTerminal {
         self.write_split_footer_exit(cancel)?;
         self.drop_open_probes_for_suspend();
         self.await_status_answers_before_release();
+        self.ask_closing_question_before_release();
         let result = match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => session.suspend(),
             NativeTerminalBackend::Injected { session, .. } => session.suspend(),
