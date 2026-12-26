@@ -229,8 +229,9 @@ const focus = async (mounted: Actor, on: boolean): Promise<void> => {
 };
 const press = async (mounted: Actor, on: boolean): Promise<void> =>
   mounted.user.pointer({ column: 1, row: 1, action: on ? "down" : "up" });
+// Notches accelerate with their timing, so the way back takes more of them and stops at the top.
 const scrolled = async (mounted: Actor, on: boolean): Promise<void> => {
-  await mounted.user.keyboard((on ? WHEEL_DOWN : WHEEL_UP).repeat(3));
+  await mounted.user.keyboard(on ? WHEEL_DOWN.repeat(3) : WHEEL_UP.repeat(24));
 };
 
 const SIZES: Readonly<Record<string, readonly [number, number]>> = {

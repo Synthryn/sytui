@@ -52,6 +52,7 @@ class TerminalScreen:
         self.column = 0
         self.state = "ground"
         self.sequence = bytearray()
+        self.character = bytearray()
         self.saved_cursor = (0, 0)
 
     def resize(self, columns, rows):
@@ -76,8 +77,17 @@ class TerminalScreen:
                 elif byte == 0x08:
                     self.column = max(0, self.column - 1)
                 elif 0x20 <= byte < 0x7F:
-                    self.cells[self.row][self.column] = chr(byte)
-                    self.column = min(self.columns - 1, self.column + 1)
+                    self.put(chr(byte))
+                elif byte >= 0x80:
+                    self.character.append(byte)
+                    try:
+                        character = self.character.decode("utf-8")
+                    except UnicodeDecodeError as error:
+                        if error.reason != "unexpected end of data":
+                            raise
+                    else:
+                        self.character.clear()
+                        self.put(character)
             elif self.state == "escape":
                 if byte == ord("["):
                     self.state = "csi"
@@ -105,6 +115,11 @@ class TerminalScreen:
                     self.state = "osc-escape"
             elif self.state == "osc-escape":
                 self.state = "ground" if byte == ord("\\") else "osc"
+
+    def put(self, character):
+        """Every character the app draws, marks and lines included, is one cell wide."""
+        self.cells[self.row][self.column] = character
+        self.column = min(self.columns - 1, self.column + 1)
 
     def apply_csi(self, sequence, final):
         private = sequence.startswith("?")
@@ -153,11 +168,11 @@ class TerminalScreen:
         return "\n".join("".join(row) for row in self.cells)
 
     def find_line(self, text):
-        """The 1-based position of the first character of the row whose trimmed text is `text`."""
+        """The 1-based position of `text` on the row that shows it alone, fill ends aside."""
         for index, row in enumerate(self.cells):
             line = "".join(row)
-            if line.strip() == text:
-                return {"column": len(line) - len(line.lstrip()) + 1, "row": index + 1}
+            if line.strip(" \u2590\u258c") == text:
+                return {"column": line.index(text) + 1, "row": index + 1}
         return None
 
 

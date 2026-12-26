@@ -122,10 +122,11 @@ describe("sidebar", () => {
 
   it("walks the list with Tab, the arrow keys and Enter", async () => {
     const view = await mount(100);
-    // The filter field has focus; Tab passes the appearance switches in the top bar and reaches
-    // the component list, whose arrows move between links.
+    // The first Tab shows focus on the filter field, which has it from the start; the next two pass
+    // the appearance switches in the top bar and reach the component list, whose arrows move
+    // between links.
     const steps = ENTRIES.findIndex((doc) => doc.name === "ToggleButton");
-    await view.user.keyboard(`{Tab}{Tab}${"{ArrowDown}".repeat(steps)}{Enter}`);
+    await view.user.keyboard(`{Tab}{Tab}{Tab}${"{ArrowDown}".repeat(steps)}{Enter}`);
     expect(page(view, "ToggleButton")).toBe(true);
   });
 });
@@ -179,7 +180,7 @@ describe("appearance", () => {
 
   it("opens the theme dropdown and picks a theme from the keyboard", async () => {
     const view = await mount(100, 60);
-    await view.user.keyboard("{Tab}{Enter}");
+    await view.user.keyboard("{Tab}{Tab}{Enter}");
     expect(view.queryByRole("option", { name: "Gruvbox" })).not.toBeNull();
     await view.user.keyboard("{ArrowDown}{Enter}");
     expect(view.queryByRole("option", { name: "Gruvbox" })).toBeNull();
