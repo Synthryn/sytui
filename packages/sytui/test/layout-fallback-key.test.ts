@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+
+import { isCtrlCInterruptKey } from "../src/host/interrupt-key.ts";
+import { keyboardControllerInput } from "../src/input-binding.ts";
+import { layoutFallbackKey, shortcutKey } from "../src/layout-fallback-key.ts";
+
+const press = (key: string, baseLayoutKey: string) =>
+  keyboardControllerInput(
+    { type: "key", key, baseLayoutKey, modifiers: ["ctrl"], routeGeneration: "test" },
+    false,
+  );
+
+const chordName = (key: string, baseLayoutKey: string, ...modifiers: string[]) =>
+  shortcutKey({ key, baseLayoutKey, modifiers });
+
+describe("layoutFallbackKey", () => {
+  it.each([
+    ["Russian physical C", "с", "c", "c"],
+    ["Greek physical K", "κ", "k", "k"],
+    ["French digit row", "&", "1", "1"],
+    ["Dvorak physical C gives j", "j", "c", undefined],
+    ["French physical Q gives a", "a", "q", undefined],
+    ["German physical Y gives z", "z", "y", undefined],
+    ["a named key", "Enter", "Enter", undefined],
+  ])("%s", (_name, key, baseLayoutKey, expected) => {
+    expect(layoutFallbackKey({ key, baseLayoutKey })).toBe(expected);
+  });
+
+  it("has nothing to offer without a base key", () => {
+    expect(layoutFallbackKey({ key: "a" })).toBeUndefined();
+  });
+
+  it("interrupts on Russian Ctrl+C but not on Dvorak Ctrl+J", () => {
+    expect(isCtrlCInterruptKey({ key: "с", baseLayoutKey: "c", modifiers: ["ctrl"] })).toBe(true);
+    expect(isCtrlCInterruptKey({ key: "j", baseLayoutKey: "c", modifiers: ["ctrl"] })).toBe(false);
+  });
+
+  it("edits by the letter on Dvorak and by the position on Russian", () => {
+    expect(press("a", "a")).toMatchObject({ key: "a" });
+    expect(press("ф", "a")).toMatchObject({ key: "a" });
+    expect(press("e", "d")).toMatchObject({ key: "e" });
+  });
+});
+
+describe("shortcutKey", () => {
+  it("names the US key for a chord on a non-Latin layout, and the typed key everywhere else", () => {
+    expect(chordName("л", "k", "ctrl")).toBe("k");
+    expect(chordName("κ", "k", "alt", "shift")).toBe("k");
+    // Typing is not a chord.
+    expect(chordName("л", "k")).toBe("л");
+    expect(chordName("л", "k", "shift")).toBe("л");
+    // Dvorak keeps the printed letter.
+    expect(chordName("t", "k", "ctrl")).toBe("t");
+  });
+});

@@ -21,6 +21,7 @@ function handled(event: DirectKeyEvent, run: (event: KeyboardEvent) => unknown):
   const wrapped: KeyboardEvent = {
     type: event.type,
     key: event.key,
+    shortcutKey: event.shortcutKey,
     text: event.text,
     modifiers: event.modifiers,
     repeat: event.repeat,

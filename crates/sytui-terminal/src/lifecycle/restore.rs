@@ -15,16 +15,17 @@ use crate::{PlatformError, TerminalIo, TerminalIoError, TerminalPlatform};
 /// SGR mouse encoding, bracketed paste and Kitty keyboard disambiguation share one lease: an
 /// application that takes pointer reports also wants pasted text delimited and modified Enter, Tab
 /// and Backspace told apart from the plain keys, and all are released together. `CSI = flags ; 1 u`
-/// sets (not pushes) flag 1 so a retried write stays idempotent; the alternate screen has its own
+/// sets (not pushes) flags 1 and 4 so a retried write stays idempotent; flag 4
+/// adds the US key at the pressed position, which shortcuts need on Cyrillic and Greek layouts; the alternate screen has its own
 /// flag stack, and terminals without the protocol ignore the sequence. A terminal that has not
 /// answered the keyboard question gets xterm's `modifyOtherKeys` level 1 instead (`CSI > 4 ; 1 m`,
 /// reset by `CSI > 4 m`), which reports Shift+Enter and leaves typed text alone.
 const SGR_MOUSE_AND_PASTE_ENABLE: &[u8] = b"\x1b[?1006h\x1b[?2004h\x1b[>4;1m";
 const SGR_MOUSE_AND_PASTE_DISABLE: &[u8] = b"\x1b[?1006l\x1b[?2004l\x1b[>4m";
 // The same controls with the keyboard flags, for a terminal that answered the keyboard question.
-const SGR_MOUSE_PASTE_AND_KEYS_ENABLE: &[u8] = b"\x1b[?1006h\x1b[?2004h\x1b[=1;1u";
+const SGR_MOUSE_PASTE_AND_KEYS_ENABLE: &[u8] = b"\x1b[?1006h\x1b[?2004h\x1b[=5;1u";
 const SGR_MOUSE_PASTE_AND_KEYS_DISABLE: &[u8] = b"\x1b[?1006l\x1b[?2004l\x1b[=0;1u";
-const KEYBOARD_DISAMBIGUATE: &[u8] = b"\x1b[>4m\x1b[=1;1u";
+const KEYBOARD_DISAMBIGUATE: &[u8] = b"\x1b[>4m\x1b[=5;1u";
 /// DEC focus reporting (`?1004h` / `?1004l`).
 const FOCUS_REPORTING_ENABLE: &[u8] = b"\x1b[?1004h";
 const FOCUS_REPORTING_DISABLE: &[u8] = b"\x1b[?1004l";

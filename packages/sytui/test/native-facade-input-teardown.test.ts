@@ -67,12 +67,14 @@ describe("native public facade bridge", () => {
     });
     expect(routeBridge.publish(nativeInputEvidence())).toEqual({ ok: true, value: true });
     const records = [
-      nativeInputKeyRecord("1"),
+      nativeInputKeyRecord("1", { key: "с" }),
       nativeInputKeyRecord("2", omitUndefined({ key: "C", baseLayoutKey: undefined })),
       nativeInputKeyRecord("3", { key: "Control-c", modifiers: [] }),
-      nativeInputKeyRecord("4", { modifiers: [] }),
-      nativeInputKeyRecord("5", { eventType: "release" }),
-      nativeInputKeyRecord("6", { baseLayoutKey: "d" }),
+      nativeInputKeyRecord("4", { key: "с", modifiers: [] }),
+      nativeInputKeyRecord("5", { key: "с", eventType: "release" }),
+      nativeInputKeyRecord("6", { key: "в", baseLayoutKey: "d" }),
+      // Dvorak: the key that types "j" sits where a US keyboard has "c".
+      nativeInputKeyRecord("7", { key: "j" }),
     ] as const;
     const admissions = records.map((record) => ({
       sequence: record.sequence,
@@ -95,7 +97,7 @@ describe("native public facade bridge", () => {
       admissions,
     );
 
-    expect(keys).toEqual(["a", "a"]);
+    expect(keys).toEqual(["с", "в", "j"]);
   });
 
   it("attaches production host reads to native input admission", async () => {

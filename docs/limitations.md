@@ -108,9 +108,15 @@ therefore covers a different number of cells on different terminals (a 48 px tar
   marks `works` or `partial`. Utilities the table marks `no effect` or `rejected`
   are not guaranteed.
 
+### Non-Latin layouts
+
+Shortcuts match the US key at the pressed position only where the terminal reports it (Kitty
+keyboard protocol). Punctuation shortcuts such as Ctrl+/ still follow the typed character, so on a
+Russian layout they do not fire. Plain letters such as `j` and `k` are matched as typed.
+
 ### Super and Cmd
 
-SyTUI enables the Kitty keyboard protocol (`CSI > 31 u`) and decodes Super (modifier bit 8) into the
+SyTUI enables the Kitty keyboard protocol (`CSI = 5 ; 1 u`) and decodes Super (modifier bit 8) into the
 `super` modifier. A key chord spells it `super+shift+p`; `cmd` and `command` are aliases of `super`,
 and `meta` stays a separate modifier. What reaches the app depends on the terminal:
 

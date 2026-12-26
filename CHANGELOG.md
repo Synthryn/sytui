@@ -8,6 +8,8 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Added
 
+- Key events carry `shortcutKey`: the key to compare with your own shortcuts, the US key at the
+  pressed position when a modifier other than Shift is held on a non-Latin layout.
 - `SYTUI_ESCAPE_TIMEOUT_MS` sets how long a lone Escape waits for the rest of a key sequence, for
   slow SSH links.
 - `ErrorBoundary` component, and the `run` options `onError`, `strictHandlers` and
@@ -56,6 +58,8 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Fixed
 
+- Ctrl and Alt shortcuts, Ctrl+C included, work on Russian, Greek and other non-Latin keyboard
+  layouts. Dvorak and Colemak keep their own letters.
 - A bare terminal without the Kitty keyboard protocol reports Alt+Enter, Alt+Backspace, Alt+Tab,
   Ctrl+Alt+letter, the keypad's Enter, Menu, modified F3 and Ctrl+Space as keys, and `Ctrl+X` is no
   longer read out of Konsole's Super prefix. Where the protocol is on, a slow link no longer splits

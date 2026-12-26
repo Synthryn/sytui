@@ -17,6 +17,7 @@ import {
 } from "./input-clipboard-boundary.ts";
 import { clipboardOperationOptions } from "./input-clipboard-lifecycle.ts";
 import type { ClipboardBindingLifecycle } from "./input-clipboard.ts";
+import { layoutFallbackKey } from "./layout-fallback-key.ts";
 
 interface SytuiControllerDispatchResult {
   readonly ok: boolean;
@@ -164,7 +165,7 @@ function clipboardOperation(event: SytuiInputKeyEvent): "copy" | "cut" | "paste"
   ) {
     return undefined;
   }
-  const key = (event.baseLayoutKey ?? event.shiftedKey ?? event.key).toLowerCase();
+  const key = (layoutFallbackKey(event) ?? event.shiftedKey ?? event.key).toLowerCase();
   if (key === "c") return "copy";
   if (key === "x") return "cut";
   if (key === "v") return "paste";

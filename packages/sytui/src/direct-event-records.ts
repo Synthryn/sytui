@@ -8,11 +8,14 @@ import { nativeRecordSuperseded } from "./host/native-input-private.ts";
 import { publicInstanceOf, type DirectHandle, type DirectInstance } from "./react/index.ts";
 import type { PropagatingEvent } from "./direct-interaction-graph.ts";
 import type { DirectKeyEvent } from "./direct-events.ts";
+import { shortcutKey } from "./layout-fallback-key.ts";
 
 type KeyPhase = "press" | "repeat" | "release";
 
 export type NativeKey = Readonly<{
   key: string;
+  /** The US key at the pressed position, when the terminal reports it. */
+  baseLayoutKey?: string;
   text: string | null;
   modifiers: readonly string[];
   phase: KeyPhase;
@@ -32,6 +35,7 @@ export type NativePointer = Readonly<{
 export class KeyEvent implements DirectKeyEvent, PropagatingEvent {
   readonly type: "keydown" | "keyup";
   readonly key: string;
+  readonly shortcutKey: string;
   readonly text: string | null;
   readonly modifiers: readonly string[];
   readonly repeat: boolean;
@@ -44,6 +48,7 @@ export class KeyEvent implements DirectKeyEvent, PropagatingEvent {
   constructor(input: NativeKey, target: DirectInstance) {
     this.type = input.phase === "release" ? "keyup" : "keydown";
     this.key = input.key;
+    this.shortcutKey = shortcutKey(input);
     this.text = input.text;
     this.modifiers = Object.freeze([...input.modifiers]);
     this.repeat = input.phase === "repeat";
@@ -92,6 +97,7 @@ export function keyOfRecord(event: InputEvent): NativeKey | null {
   return {
     key: event.key,
     text: event.text ?? null,
+    ...(event.baseLayoutKey === undefined ? {} : { baseLayoutKey: event.baseLayoutKey }),
     modifiers: event.modifiers,
     phase: event.eventType ?? "press",
   };
