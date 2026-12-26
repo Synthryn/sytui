@@ -32,6 +32,8 @@ export interface ScrollFeel {
 
 /** Most gestures one frame carries; Rust refuses a commit with more (`MAX_SCROLL_COMMANDS`). */
 const MAX_COMMANDS = 1024;
+/** The engine's `NOTCH_GAP_MICROS`: wheel reports closer than this are one stream. */
+const NOTCH_GAP_MS = 32;
 
 export interface DirectScroll {
   /** Records the accepted commit's geometry, the only source of scroll extents and offsets. */
@@ -98,6 +100,8 @@ class Scroll implements DirectScroll {
   /** Built on the first read of a commit: reads are rare next to commits. */
   #index: ReadonlyMap<string, NativeGeometryPlacement> | null = null;
   #commands: NativeScrollCommand[] = [];
+  /** When wheel reports were last handed to a commit, and how long the event loop had idled then. */
+  #wheeled: { readonly at: number; readonly idle: number } | undefined;
   #moved = false;
 
   constructor(options: DirectScrollOptions) {
@@ -125,9 +129,9 @@ class Scroll implements DirectScroll {
   }
 
   take(): NativeScrollInput | undefined {
-    const commands = this.#commands;
     const feel = this.#feel;
-    if (feel === undefined && commands.length === 0) return undefined;
+    if (feel === undefined && this.#commands.length === 0) return undefined;
+    const commands = this.#spreadWheel(this.#commands);
     this.#commands = [];
     return {
       ...(feel === undefined
@@ -140,6 +144,30 @@ class Scroll implements DirectScroll {
           }),
       commands,
     };
+  }
+
+  /**
+   * Wheel reports that piled up while the event loop was blocked are read at one instant, which
+   * would make them one notch. When the loop was mostly busy since the last wheel reports, their
+   * times are spread over that interval.
+   */
+  #spreadWheel(commands: NativeScrollCommand[]): NativeScrollCommand[] {
+    const count = commands.reduce((sum, command) => sum + Number(command.kind === "wheel"), 0);
+    if (count === 0) return commands;
+    const at = this.#now();
+    const idle = performance.eventLoopUtilization?.().idle ?? 0;
+    const last = this.#wheeled;
+    this.#wheeled = { at, idle };
+    if (count === 1 || last === undefined) return commands;
+    const span = at - last.at;
+    const busy = span - (idle - last.idle);
+    if (busy < NOTCH_GAP_MS || busy * 2 < span) return commands;
+    let seen = 0;
+    return commands.map((command) =>
+      command.kind === "wheel"
+        ? { ...command, atMillis: last.at + (span * ++seen) / count }
+        : command,
+    );
   }
 
   rect(node: bigint): DirectRect | null {

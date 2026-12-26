@@ -51,6 +51,8 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Fixed
 
+- A mouse wheel notch that a terminal reports as several events scrolls three rows again, and fast
+  trackpad streams move one row per report.
 - Clicks pass through the children of a `pointer-events-none` box, and a restyle that changes
   stacking, visibility or `pointer-events` takes effect for the next click.
 - `process.exit()`, or an app that ends at once, leaves the terminal usable: modes are reset and
