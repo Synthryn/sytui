@@ -59,7 +59,12 @@ pub fn encode_frame_diff_with_options(
     // graphics route focus changes are images, so the caret can leave with an empty cell diff.
     let reparks_cursor =
         diff.caret_changed() && options.capabilities.cursor && !options.plain_output;
-    let writes = !diff.is_noop() || options.full_frame || reparks_cursor;
+    // Text drawn as pixels can change colour without changing a cell.
+    let recolors_caret = options.caret_color
+        && diff.cursor_color() != diff.previous_cursor_color()
+        && options.capabilities.cursor
+        && !options.plain_output;
+    let writes = !diff.is_noop() || options.full_frame || reparks_cursor || recolors_caret;
     // The clear belongs inside the synchronized block so the blank frame is never shown.
     let cleared = writes && full_frame && !options.plain_output && options.capabilities.cursor;
     if writes {
@@ -99,7 +104,9 @@ pub fn encode_frame_diff_with_options(
                     replacement_context.output.output.push_str(CARET_SHAPE_BAR);
                     replacement_context.output.output.push_str(&cursor_position(row, column));
                     replacement_context.output.output.push_str(SHOW_CURSOR);
-                    if options.caret_color && diff.cursor_color() != diff.previous_cursor_color() {
+                    // Restated while unchanged: a terminal's own theme change replaces the
+                    // cursor colour without telling the application.
+                    if options.caret_color && (diff.cursor_color().is_some() || recolors_caret) {
                         push_cursor_color(replacement_context.output.output, diff.cursor_color());
                     }
                 }

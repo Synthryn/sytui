@@ -552,17 +552,29 @@ fn caret_color_sets_the_cursor_colour_after_the_cursor_is_shown() {
 }
 
 #[test]
-fn caret_color_is_not_resent_while_unchanged_and_reset_when_dropped() {
+fn caret_color_is_restated_with_the_caret_and_reset_when_dropped() {
     let before = screen("ab", 4, 1, caret(0));
     let after = screen("ac", 4, 1, caret(0));
     let orange = Some([0xff, 0x88, 0x00]);
-    let unchanged = encode_colored(&before, &after, (orange, orange), true);
-    assert!(!unchanged.contains("\x1b]12;"), "{unchanged:?}");
+    let restated = encode_colored(&before, &after, (orange, orange), true);
+    assert_eq!(restated.matches("\x1b]12;#ff8800\x1b\\").count(), 1, "{restated:?}");
     let dropped = encode_colored(&before, &after, (None, orange), true);
     assert!(dropped.contains("\x1b]112\x1b\\"), "{dropped:?}");
     let hidden = screen("ac", 4, 1, TextLayoutOptions::default());
     let left = encode_colored(&before, &hidden, (None, orange), true);
     assert!(left.contains("\x1b[?25l") && left.contains("\x1b]112\x1b\\"), "{left:?}");
+}
+
+#[test]
+fn a_caret_that_only_changes_colour_is_written_and_an_idle_one_is_not() {
+    let still = screen("ab", 4, 1, caret(0));
+    let (light, dark) = (Some([0xf4, 0xf4, 0xf5]), Some([0x18, 0x18, 0x1b]));
+    let recolored = encode_colored(&still, &still, (dark, light), true);
+    assert!(recolored.contains("\x1b]12;#18181b\x1b\\"), "{recolored:?}");
+    let dropped = encode_colored(&still, &still, (None, light), true);
+    assert!(dropped.contains("\x1b]112\x1b\\"), "{dropped:?}");
+    assert_eq!(encode_colored(&still, &still, (light, light), true), "");
+    assert_eq!(encode_colored(&still, &still, (dark, light), false), "");
 }
 
 #[test]
