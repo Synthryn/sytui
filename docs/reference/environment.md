@@ -19,7 +19,7 @@ CI and release tooling (`SYTUI_TEST_*`, `SYTUI_QUAL_*`, `SYTUI_BENCH_*`, `SYTUI_
 | `SYTUI_IMAGE_COLOR_SPACE` | rust | `srgb`, `display-p3` | Display P3 on Ghostty on macOS, otherwise sRGB | Color space of uploaded image samples. |
 | `SYTUI_DEV` | typescript | `1` | unset | Set by `sytui dev` on the app it restarts; apps can read it to know they run under the dev command. |
 | `SYTUI_DEVTOOLS` | typescript | `1` | unset | With `sytui dev`, connects react-devtools-core to the child. |
-| `NO_COLOR` | rust, typescript | any non-empty value | unset | Disables color. |
+| `NO_COLOR` | typescript | any non-empty value | unset | Disables color. |
 | `TERM` | rust, typescript | terminal name | unset | Capability evidence and terminal identity (`xterm-kitty`, `xterm-ghostty`, `foot`, `alacritty`, `wezterm`, `tmux*`, `screen*`); `TERM=dumb` disables control sequences. |
 | `COLORTERM` | rust, typescript | `truecolor`, `24bit`, ... | unset | Color depth evidence. |
 | `TERM_PROGRAM` | rust | terminal program name | unset | Terminal identity evidence for capability decisions and `useEnvironment()`; `tmux` names the multiplexer, not the terminal; `rex` names Rex. |

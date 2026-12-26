@@ -8,6 +8,8 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Added
 
+- A [threat model](docs/threat-model.md): what leaves your machine, what is trusted and the known
+  limits.
 - `ErrorBoundary` component, and the `run` options `onError`, `strictHandlers` and
   `advanced.interrupts.failures`.
 - `Badge`, `Card` with its header, title, description, content and footer, and `DialogHeader`,

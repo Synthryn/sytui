@@ -1,0 +1,91 @@
+# Threat model
+
+What SyTUI protects, what it does not, and what leaves your machine. It describes the current source of the library.
+An app built on SyTUI adds its own risks, which this page does not cover.
+
+## What is trusted
+
+SyTUI is a library inside your Node process. It is not a sandbox.
+
+- **Your app and its dependencies** run with all of your user's rights.
+- **Your environment** is trusted: `PATH` decides which `tmux` and `gsettings` run, and `SYTUI_*`
+  [variables](reference/environment.md) change how an app behaves.
+- **The terminal**, and everything that can write to its input (a remote host, a multiplexer), is trusted to report keys
+  and replies truthfully.
+- **Text your app draws** is not assumed to be safe. The sections below say how far that goes.
+
+## What leaves the machine
+
+SyTUI's own source opens no network connection. It has no update check, telemetry, crash reporting or font download.
+Installing the package runs no install script and downloads nothing beyond the packages npm resolves.
+
+Data can still leave through these routes:
+
+- **The terminal.** Everything drawn is sent to it, over SSH if that is how you connect.
+- **The clipboard.** Copying sends the text to the terminal (OSC 52) or to the tmux paste buffer. Selecting text can copy
+  it too (`copyOnSelect`, `auto` by default).
+- **Notifications and the window title.** Their text goes to the terminal, which may show it outside the window.
+- **Programs you start** through the `<Terminal>` element have whatever network access your user has.
+- **`sytui dev` with `SYTUI_DEVTOOLS=1`** loads `react-devtools-core` from your project and connects it to a DevTools
+  server, by default on this machine. Do not use it with data you would not show in DevTools.
+
+## Programs SyTUI runs
+
+- `tmux`, inside tmux, to ask about the terminal and to fill the paste buffer. Where images pass through tmux, the app
+  also adds a hook to the tmux server while it runs, so that an attaching client gets a redraw.
+- `/usr/bin/tput`, to read terminal capabilities.
+- `defaults` on macOS and `gsettings` on Linux, to read accessibility preferences.
+- `/bin/sh`, to print held error output if the app dies, and to kill a `<Terminal>` child that ignores a hangup.
+- `sytui dev` builds and runs your project's code, with your project's `esbuild`.
+
+A `<Terminal>` child **inherits your app's whole environment**, including any keys or tokens in it. Only the variables
+that identify the outer terminal are changed. Its title, clipboard, link and other string control sequences are
+discarded and do not reach your terminal.
+
+## Files SyTUI writes
+
+- **Logs**, only when `SYTUI_LOG` or the app configuration asks. The default place is your user's state directory, the
+  file is created for you alone, and a symbolic link at the path is refused (not on Windows). A log can contain text written to stderr during a run, so read it before you share it.
+- **A style cache**, readable by you alone and ignored if another user could have written it.
+- **Temporary files** for held error output and, on some graphics routes, for passing images to the terminal.
+
+## Text from outside
+
+**Drawn by SyTUI.** Control characters and direction controls in element text are drawn as visible escapes, so they
+cannot send commands to the terminal. Window titles and notifications have control characters removed.
+
+**Links** are written only for `http`, `https`, `mailto` and `file` addresses without control characters, spaces or
+direction overrides, and `http(s)` addresses with a user name are refused.
+
+**`console.log` and stderr.** Only the split footer filters them, as they are written above the footer: title,
+clipboard, link and other string sequences are dropped, and only a limited set of cursor and style sequences passes. In
+the other screen modes they are not filtered.
+
+**The embedded terminal** interprets its child's output itself and draws the result.
+
+## Known limits
+
+Do not rely on SyTUI for these today. Where you show text that someone else controls, for example a command the user is
+asked to approve, clean it first.
+
+- **A line can be hidden.** A carriage return, vertical tab, form feed, U+0085, U+2028 or U+2029 inside a line hides the
+  rest of that line. Replace them before drawing.
+- **Invisible and look-alike characters are drawn as they are**, apart from the controls named above.
+- **Unfiltered output.** On the main screen, output goes straight to the terminal. On the alternate screen it is held
+  and printed as it was written once the app leaves, and so is error output held until exit. Writes that bypass Node's
+  streams (`fs.writeSync`, native code, other processes) are never filtered. The split footer keeps direction controls.
+- **A link's label need not match its target.** A `file:` link may name another host, and what opens on a click is up to
+  your terminal.
+- **Terminal replies are not authenticated.** They are recognised by their shape. The graphics check uses fixed
+  identifiers, so input that imitates a reply can change how SyTUI draws, and a size report in the input is taken as the
+  terminal's new size.
+- **Pasted file paths** are checked for control characters before a `file://` address is decoded, so an encoded control
+  character can be in the returned path. Validate paths before you use them.
+- **Ctrl+C can be swallowed** for up to a second after an unterminated control string
+  ([issue 3](https://github.com/Synthryn/sytui/issues/3)).
+- **The native add-on's checksum ships in the same package.** It catches a damaged install, not a package that someone
+  replaced.
+
+## Reporting
+
+Report vulnerabilities privately, as [SECURITY.md](https://github.com/Synthryn/sytui/blob/master/SECURITY.md) says.
