@@ -134,6 +134,13 @@ impl NativeTerminal {
         std::mem::replace(&mut self.painted_route, painted) != painted
     }
 
+    /// Whether the screen was painted for another route than the next frame uses. That frame has
+    /// to be complete: a partial one uploads its images, and the repaint after it uploads them
+    /// a second time.
+    pub(crate) fn route_needs_repaint(&self) -> bool {
+        self.painted_route.is_some_and(|painted| painted != self.graphics_route())
+    }
+
     /// Whether a frame with cell fallbacks painted now should leave them blank: the first frames
     /// of a local terminal whose startup can still prove graphics, which would replace them.
     /// The window opens with the first frame and is bounded, so a terminal that never answers

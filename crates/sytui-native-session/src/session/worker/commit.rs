@@ -41,6 +41,7 @@ pub(crate) fn execute_commit(
         && runtime.encoded_color_depth.is_some_and(|encoded| encoded != depth);
     if runtime.terminal.needs_positioned_repaint()
         || runtime.terminal.split_footer_needs_repaint()
+        || runtime.terminal.route_needs_repaint()
         || depth_changed
     {
         pending.context.full_frame = true;

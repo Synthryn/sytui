@@ -236,6 +236,21 @@ fn a_partial_frame_on_another_route_leaves_the_screen_unpainted_for_every_route(
     assert_eq!(painted(pixels, true).as_deref(), Some("kitty"));
 }
 
+#[test]
+fn a_changed_route_is_repainted_whole_and_only_once() {
+    let mut terminal = bound_probing_terminal();
+    assert!(!terminal.route_needs_repaint(), "nothing is painted yet");
+    let cells = terminal.graphics_route();
+    terminal.note_painted_frame(cells, true);
+    assert!(!terminal.route_needs_repaint());
+
+    terminal.graphics_reupload_generation += 1;
+    assert!(terminal.route_needs_repaint());
+    let again = terminal.graphics_route();
+    terminal.note_painted_frame(again, true);
+    assert!(!terminal.route_needs_repaint(), "one complete frame is enough");
+}
+
 /// Let the device attributes overtake queries until one containing `wanted` is written.
 fn silent_until(terminal: &mut NativeTerminal, wanted: &str) -> Option<String> {
     for _ in 0..32 {
