@@ -167,7 +167,7 @@ describe("DiffView", () => {
         "view",
         { className: "flex flex-col" },
         h("view", { focusable: true }, h("text", null, "lead")),
-        h(doc.Demo!),
+        h(doc.Demo),
       ),
       SIZE,
     );

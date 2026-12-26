@@ -416,10 +416,8 @@ describe("VirtualFeed", () => {
 
   it("paints keyboard focus, also when the author adds a className", async () => {
     const view = await mount(
-      <view className="flex flex-col h-full w-full">
-        <view focusable>
-          <text>lead</text>
-        </view>
+      <div className="flex flex-col h-full w-full">
+        <button type="button">lead</button>
         <VirtualFeed
           aria-label="feed"
           className="flex-1"
@@ -427,7 +425,7 @@ describe("VirtualFeed", () => {
           getKey={(message) => message.id}
           renderItem={body}
         />
-      </view>,
+      </div>,
       { columns: 20, rows: 8, painted: true },
     );
     const before = view.cellAt(3, 0);

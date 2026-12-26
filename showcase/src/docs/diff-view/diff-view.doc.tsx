@@ -186,8 +186,12 @@ const doc: ComponentDoc = {
   <DiffView
     fileName="greet.ts"
     context={1}
-    oldText={'import { log } from "./log";\\n\\nlog("start");\\nconst name = "world";\\nconsole.log("hello " + name);\\n'}
-    newText={'import { log } from "./log";\\n\\nlog("start");\\nconst name = "SyTUI";\\nconsole.log(\`hello \${name}\`);\\n'}
+    oldText={
+      'import { log } from "./log";\\n\\nlog("start");\\nconst name = "world";\\nconsole.log("hello " + name);\\n'
+    }
+    newText={
+      'import { log } from "./log";\\n\\nlog("start");\\nconst name = "SyTUI";\\nconsole.log(\`hello \${name}\`);\\n'
+    }
   />
 );`,
 };
