@@ -262,6 +262,7 @@ impl InputParser {
             format!("{:?}", self.state),
             "discard the stale sequence and retry the input",
         );
+        self.report_dropped_paste(events);
         let paste = matches!(self.state, InputParserState::Paste | InputParserState::PasteDiscard);
         // A cut answer may have got no further than `G`.
         let late_graphics = (self.sequence_kind == Some(InputStringKind::Apc)
@@ -374,7 +375,11 @@ impl InputParser {
     /// not cut there: the rest of a control string is still discarded up to its terminator. A
     /// lone ESC stays pending: it may be the Escape key, so its own window decides, and the read
     /// after it may still complete its sequence.
-    pub(super) fn abort_pending_in_stream(&mut self, at_ms: u64) {
+    pub(super) fn abort_pending_in_stream(
+        &mut self,
+        at_ms: u64,
+        events: &mut Vec<TerminalInputEvent>,
+    ) {
         if self.state == InputParserState::Escape && self.sequence_bytes == 1 {
             return;
         }
@@ -388,6 +393,7 @@ impl InputParser {
             }
             _ => None,
         };
+        self.report_dropped_paste(events);
         let (kind, started_at, bytes) =
             (self.sequence_kind, self.sequence_started_at, self.sequence_bytes);
         let provisional = self.provisional.take();
@@ -405,13 +411,18 @@ impl InputParser {
 
     /// A broken paste is discarded until the input falls silent, which typing never does: a read
     /// that is only Ctrl+C ends the discard and is then read as that key.
-    pub(super) fn end_paste_discard_on_interrupt(&mut self, bytes: &[u8]) {
+    pub(super) fn end_paste_discard_on_interrupt(
+        &mut self,
+        bytes: &[u8],
+        events: &mut Vec<TerminalInputEvent>,
+    ) {
         let discarding = self.state == InputParserState::PasteDiscard;
         if (self.paste_recovery.is_none() && !discarding) || !is_lone_interrupt(bytes) {
             return;
         }
         self.paste_recovery = None;
         if discarding {
+            self.report_dropped_paste(events);
             self.abort_pending();
         }
     }

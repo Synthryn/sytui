@@ -71,7 +71,7 @@ impl InputParser {
         }
         if self.state == InputParserState::PasteDiscard {
             self.sequence_started_at = Some(timestamp);
-            return self.process_paste_discard_byte(byte);
+            return self.process_paste_discard_byte(byte, events);
         }
         if self.state == InputParserState::X10Mouse {
             return self.process_x10_byte(byte, events);
@@ -544,17 +544,10 @@ impl InputParser {
         if self.paste_candidate == PASTE_END_BYTES {
             let bytes = self.paste_bytes.take_bytes();
             self.abort_pending();
-            match String::from_utf8(bytes) {
-                Ok(text) => self.emit(events, InputEvent::Paste(text)),
-                Err(_) => self.emit_error(
-                    events,
-                    InputErrorCode::MalformedUtf8,
-                    InputErrorClass::InvalidInput,
-                    "well-formed UTF-8 paste payload",
-                    "malformed UTF-8",
-                    "replace or remove malformed paste bytes",
-                ),
-            }
+            // A stray byte must not cost the whole paste: it arrives as U+FFFD.
+            let text = String::from_utf8(bytes)
+                .unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned());
+            self.emit(events, InputEvent::Paste(text));
             return true;
         }
         if is_prefix(&self.paste_candidate, PASTE_END_BYTES) {
@@ -564,16 +557,10 @@ impl InputParser {
         {
             let byte = self.paste_candidate.remove(0);
             if self.paste_bytes.len() >= self.limits.max_paste_bytes {
-                self.emit_error(
-                    events,
-                    InputErrorCode::LimitExceeded,
-                    InputErrorClass::ResourceLimit,
-                    "bounded paste payload",
-                    "paste exceeds max_paste_bytes",
-                    "discard the paste and retry with a smaller payload",
-                );
+                self.paste_dropped = self.paste_bytes.len() + 1;
+                self.paste_bytes.clear();
                 self.state = InputParserState::PasteDiscard;
-                self.paste_candidate.clear();
+                self.discard_paste_prefix();
                 return true;
             }
             self.paste_bytes.push(byte);
@@ -581,17 +568,45 @@ impl InputParser {
         true
     }
 
-    pub(super) fn process_paste_discard_byte(&mut self, byte: u8) -> bool {
+    pub(super) fn process_paste_discard_byte(
+        &mut self,
+        byte: u8,
+        events: &mut Vec<TerminalInputEvent>,
+    ) -> bool {
         self.paste_candidate.push(byte);
         if self.paste_candidate == PASTE_END_BYTES {
+            self.report_dropped_paste(events);
             self.abort_pending();
             return true;
         }
+        self.discard_paste_prefix();
+        true
+    }
+
+    /// Count and drop what can no longer start the end marker.
+    fn discard_paste_prefix(&mut self) {
         while !self.paste_candidate.is_empty() && !is_prefix(&self.paste_candidate, PASTE_END_BYTES)
         {
             self.paste_candidate.remove(0);
+            self.paste_dropped = self.paste_dropped.saturating_add(1);
         }
-        true
+    }
+
+    /// Say once that an over-limit paste was dropped, with its size as far as it was read.
+    pub(super) fn report_dropped_paste(&mut self, events: &mut Vec<TerminalInputEvent>) {
+        let size = std::mem::take(&mut self.paste_dropped);
+        if size == 0 {
+            return;
+        }
+        let limit = self.limits.max_paste_bytes;
+        self.emit_error(
+            events,
+            InputErrorCode::LimitExceeded,
+            InputErrorClass::ResourceLimit,
+            "bounded paste payload",
+            format!("paste of {size} bytes exceeds the {limit} byte limit"),
+            "discard the paste and retry with a smaller payload",
+        );
     }
 
     pub(super) fn process_discard_byte(&mut self, byte: u8) -> bool {

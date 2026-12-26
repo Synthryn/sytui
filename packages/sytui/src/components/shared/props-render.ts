@@ -141,6 +141,7 @@ function monochromeCue(values: RenderValues, noColor: boolean, hasCaret: boolean
 
 const INTRINSIC_KEYS: ReadonlySet<string> = new Set([
   "id",
+  "rawPaste",
   "role",
   "className",
   "style",

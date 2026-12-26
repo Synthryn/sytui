@@ -68,7 +68,12 @@ export {
   useTerminalTitle,
 } from "./react/root-context.ts";
 export type { AppControls, AppServices } from "./react/root-context.ts";
-export type { DirectPointerEvent, DirectStateEvent } from "./direct-event-types.ts";
+export type {
+  DirectInputCutEvent,
+  DirectPasteEvent,
+  DirectPointerEvent,
+  DirectStateEvent,
+} from "./direct-event-types.ts";
 export type {
   DirectHandle,
   DirectLayoutEvent,

@@ -1,12 +1,15 @@
 import type {
   InputInteractionReceipt,
+  InputErrorEvent,
   InputKeyEvent,
+  InputPasteEvent,
   InputTextEvent,
   NativeAppliedCommit,
   NativeScrollInput,
   NativeInputRecord,
   SemanticEvent,
 } from "./host/index.ts";
+import { normalizePaste, reportInputCut } from "./paste-text.ts";
 import { reportTerminalFocus, resetTerminalFocus } from "./runtime/terminal-focus.ts";
 import {
   instanceOfHandle,
@@ -94,6 +97,7 @@ class Events implements DirectInputHooks {
   #styleActive: bigint | null = null;
   readonly #onStyleNodes: (() => void) | undefined;
   readonly #onReply: DirectEventsOptions["onReply"];
+  readonly #notify: DirectEventsOptions["notify"];
   readonly #chordPending: () => boolean;
   readonly #requestFrame: (() => void) | undefined;
   #focused: bigint | null;
@@ -126,6 +130,7 @@ class Events implements DirectInputHooks {
     this.#focused = this.#graph.focusedNode();
     this.#onStyleNodes = options.onStyleNodes;
     this.#onReply = options.onReply;
+    this.#notify = options.notify;
     this.#chordPending = options.chordPending ?? ((): boolean => false);
     this.#requestFrame = options.requestFrame;
     this.#clock = options.now;
@@ -140,6 +145,7 @@ class Events implements DirectInputHooks {
       ...(options.requestFrame === undefined ? {} : { requestFrame: options.requestFrame }),
       ...(options.setInputCaret === undefined ? {} : { setCaret: options.setInputCaret }),
       ...(options.setInputValue === undefined ? {} : { setValue: options.setInputValue }),
+      ...(options.notify === undefined ? {} : { notify: options.notify }),
     });
     this.#scroll = createDirectScroll({
       graph: options.graph,
@@ -276,7 +282,8 @@ class Events implements DirectInputHooks {
     if (event.type === "mouse" && event.action === "press") this.#setKeyboardFocus(false);
     if (event.type === "text") return this.#text(event);
     if (event.type === "reply") return this.#onReply?.(event) ?? false;
-    if (event.type === "paste") return this.#input.paste(event) || this.#elementPaste(event.text);
+    if (event.type === "paste") return this.#paste(event);
+    if (event.type === "error") return this.#pasteTooLarge(event);
     return this.#preRoute(keyOfRecord(event), false);
   }
 
@@ -547,13 +554,46 @@ class Events implements DirectInputHooks {
     return consumed;
   }
 
-  /** A paste no input took goes to the focused element's `onPaste`; true when it had one. */
-  #elementPaste(text: string): boolean {
+  /**
+   * The focused element's `onPaste` sees the whole text first and may take it over; else the
+   * focused input inserts it. True when either had it.
+   */
+  #paste(event: InputPasteEvent): boolean {
     const target = this.#focusTarget();
+    const text =
+      target?.props.rawPaste === true
+        ? event.text
+        : normalizePaste(event.text, this.#input.singleLine());
     const handler = target === undefined ? null : propFunction(target, "onPaste");
-    if (target === undefined || handler === null) return false;
-    const event: DirectPasteEvent = { type: "paste", text, target: publicInstanceOf(target) };
-    this.#batch(() => handler(event));
+    if (target !== undefined && handler !== null) {
+      let taken = false;
+      const seen: DirectPasteEvent = {
+        type: "paste",
+        text,
+        target: publicInstanceOf(target),
+        preventDefault: () => {
+          taken = true;
+        },
+      };
+      this.#batch(() => handler(seen));
+      if (taken) {
+        this.syncFocus();
+        return true;
+      }
+    }
+    if (this.#input.paste({ ...event, text })) return true;
+    if (handler !== null) this.syncFocus();
+    return handler !== null;
+  }
+
+  /** The parser discards a paste over its limit whole; true when `event` reports one. */
+  #pasteTooLarge(event: InputErrorEvent): boolean {
+    const sizes = /paste of (\d+) bytes exceeds the (\d+) byte limit/.exec(
+      event.received.join(" "),
+    );
+    if (sizes === null) return false;
+    const cut = { droppedBytes: Number(sizes[1]), limitBytes: Number(sizes[2]) };
+    reportInputCut(this.#focusTarget(), cut, this.#batch, this.#notify);
     this.syncFocus();
     return true;
   }
