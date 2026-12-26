@@ -10,4 +10,5 @@ export {
   CODE_BLOCK_DEFAULTS,
   type CodeBlockClasses,
   type CodeBlockDefaults,
+  type CodeCopyState,
 } from "./code-block-defaults.ts";

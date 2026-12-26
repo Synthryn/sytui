@@ -240,3 +240,21 @@ fn glyph_text_budget_rejects_a_new_glyph_before_mutating_the_screen() {
     assert_eq!(screen.cell(0, 0).expect("large glyph"), before);
     assert_eq!(screen.glyph_count(), 1);
 }
+
+#[test]
+fn selection_held_to_columns_leaves_the_neighbouring_box_alone() {
+    let run =
+        TextRun::new("ab cd\nef gh", TextStyle::new(9)).expect("bounded run").with_selectable(true);
+    let frame = TextRunBuffer::new(&[run], default_unicode_profile())
+        .expect("text buffer")
+        .layout(5, TextLayoutOptions::default())
+        .expect("text frame");
+    let mut screen = ScreenBuffer::from_frame(&frame).expect("screen");
+    let selection =
+        ScreenSelection::new(ScreenPoint::new(0, 0), ScreenPoint::new(1, 1)).with_columns(0, 1);
+    screen.apply_selection(Some(selection));
+
+    assert!(screen.cell(0, 1).expect("in the box").selected());
+    assert!(!screen.cell(0, 3).expect("beside the box").selected());
+    assert_eq!(screen.copy_selection(selection), "ab\nef");
+}

@@ -1,5 +1,6 @@
 import type { NativeStyleProblem, StyleEvidenceMap } from "./react/index.ts";
 import type { InlineBridge } from "./inline-bridge.ts";
+import type { TextSelectionSourceLookup } from "./controllers/text-selection-source.ts";
 import type { DirectOverlays } from "./direct-overlay-plan.ts";
 import type { NativeMutationTransactionAllocator } from "./host/index.ts";
 import type { NativeLoaderOptions } from "./host/native-public-types.ts";
@@ -61,6 +62,8 @@ export interface DirectFrameHost {
   styleNodes(): DirectStyleNodes;
   /** The `data-testid` of a live node, undefined when it has none. */
   testIdOf(node: bigint): string | undefined;
+  /** The text a live text node was given and the text line it is a run of, by decimal native id. */
+  readonly sourceTextOf?: TextSelectionSourceLookup;
   /** Replaces the semantic render root: yields each frame's artifacts and mutations. */
   readonly renderRoot: SytuiRenderRoot;
   /** Raw key, press, hover and focus handlers around the host input route. */

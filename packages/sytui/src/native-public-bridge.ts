@@ -34,6 +34,7 @@ import type {
 } from "./facade-types.ts";
 import { SytuiAppError } from "./errors.ts";
 import type { TextSelectionController } from "./controllers/index.ts";
+import type { TextSelectionSourceLookup } from "./controllers/text-selection-source.ts";
 import { retainedNativeFrame } from "./host/native-frame.ts";
 import type { createNativeVectorGraphicsEvidenceSource } from "./capabilities.ts";
 import type { PublicNativePointerAdmission } from "./public-interaction.ts";
@@ -410,7 +411,7 @@ function createPublicNativeBridge<State>({
       capabilitySnapshot: () =>
         currentNativeCapabilitySnapshot(assembled, nativeVectorGraphicsEvidence.syncRoute),
       modes: assembled.selection.modes satisfies NativeTerminalModes,
-      ...publicSelectionOptions(textSelection, source),
+      ...publicSelectionOptions(textSelection, source, source.direct.sourceTextOf),
       consumeInterrupts,
       inputIngressHost: assembled.host,
       selectionPaintHost: {
@@ -700,9 +701,11 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
 export function publicSelectionOptions(
   controller: TextSelectionController | undefined,
   source: Readonly<{ getSnapshot: () => unknown }>,
+  sourceTextOf?: TextSelectionSourceLookup,
 ): Pick<NativeFacadeBridgeOptions<unknown>, "selection" | "selectionFrame" | "selectionDragging"> {
   if (controller === undefined) return {};
   let frameSource: unknown;
+  controller.setSource(sourceTextOf);
   return {
     selection: () => controller.snapshot.selection ?? undefined,
     selectionDragging: () => controller.snapshot.dragging,

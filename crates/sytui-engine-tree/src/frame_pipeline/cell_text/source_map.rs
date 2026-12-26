@@ -34,3 +34,40 @@ fn parse_source_offset(value: Option<&str>) -> Result<usize, FramePipelineError>
 fn invalid_source_map_error() -> FramePipelineError {
     FramePipelineError::Text(TextRunError::InvalidSourceMap)
 }
+
+/// The line breaks of `painted` that wrapping made, as `TextRun::with_soft_breaks` takes them.
+/// Stops where the two texts differ in anything else (collapsed, transformed or cut text): the
+/// offsets before that point stay right.
+pub(super) fn soft_breaks(source: &str, painted: &str) -> Vec<(usize, usize)> {
+    let mut breaks = Vec::new();
+    let mut rest = source;
+    for (at, character) in painted.char_indices() {
+        if let Some(after) = rest.strip_prefix(character) {
+            rest = after;
+        } else if character == '\n' {
+            let after = rest.trim_start_matches(' ');
+            let blanks = rest.len() - after.len();
+            if blanks != 1 {
+                breaks.push((at, blanks));
+            }
+            rest = after;
+        } else {
+            break;
+        }
+    }
+    breaks
+}
+
+#[cfg(test)]
+mod tests {
+    use super::soft_breaks;
+
+    #[test]
+    fn only_breaks_that_are_not_one_source_character_are_named() {
+        // A swallowed blank and a hard break are one source character each.
+        assert_eq!(soft_breaks("one two\nthree", "one\ntwo\nthree"), []);
+        // A cut word adds a break the source does not have; two swallowed blanks are two.
+        assert_eq!(soft_breaks("abcdef  gh", "abc\ndef\ngh"), [(3, 0), (7, 2)]);
+        assert_eq!(soft_breaks("abcdef", "ABC\ndef"), []);
+    }
+}

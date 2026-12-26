@@ -161,6 +161,8 @@ export interface NativeTextSelectionPoint {
 
 /** Inclusive renderer-wide selection in composed cell coordinates. */
 export interface NativeTextSelection {
+  readonly left?: number;
+  readonly right?: number;
   readonly anchor: NativeTextSelectionPoint;
   readonly extent: NativeTextSelectionPoint;
 }

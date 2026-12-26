@@ -14,6 +14,8 @@ import { encodeOsc52Write, passthroughFor, wrapForMultiplexer } from "./sequence
 import { writeSequence, type SequenceSessionSource } from "./send.ts";
 
 const NO_TERMINAL = "clipboard access needs a native physical terminal";
+/** The longest text either escape-sequence form carries through tmux 3.4 and 3.9 (measured). */
+const TMUX_MAX_TEXT_BYTES = 786_420;
 const detached = new ClipboardReader({
   send: () => Promise.resolve({ written: false, available: false, message: NO_TERMINAL }),
   environment: detectEnvironment,
@@ -35,8 +37,8 @@ export const UNAVAILABLE_CLIPBOARD: SytuiClipboard = Object.freeze({
 
 /**
  * OSC 52 writes through the bridge's current native session, wrapped for the detected route. Inside
- * tmux, a system-clipboard write goes through `tmux load-buffer -w` first, and the DCS passthrough is
- * the fallback when that fails.
+ * tmux, a system-clipboard write goes through `tmux load-buffer -w` first. When that fails, the
+ * sequence is sent both plain and in the DCS passthrough.
  */
 export function nativeClipboard(
   bridge: SequenceSessionSource,
@@ -55,9 +57,9 @@ export function nativeClipboard(
       options: SytuiClipboardWriteOptions = {},
     ): Promise<SytuiClipboardWriteReceipt> => {
       const wrap = passthroughFor(environment());
-      let sequence: Uint8Array;
+      let plain: Uint8Array;
       try {
-        sequence = wrapForMultiplexer(encodeOsc52Write(text, options.target ?? "clipboard"), wrap);
+        plain = encodeOsc52Write(text, options.target ?? "clipboard");
       } catch (cause: unknown) {
         return Object.freeze({
           ok: false,
@@ -65,15 +67,30 @@ export function nativeClipboard(
           message: cause instanceof Error ? cause.message : "clipboard text cannot be encoded",
         });
       }
+      const known: "expected" | "unconfirmed" =
+        environment().clipboard.value === "osc52" ? "expected" : "unconfirmed";
       if (wrap === "tmux" && options.target !== "primary" && (await tmuxBuffer(text))) {
-        return Object.freeze({ ok: true, transport: "tmux-buffer", acceptance: "unconfirmed" });
+        return Object.freeze({ ok: true, transport: "tmux-buffer", acceptance: known });
       }
+      // tmux silently drops a longer sequence, wrapped or not.
+      if (wrap === "tmux" && Buffer.byteLength(text) > TMUX_MAX_TEXT_BYTES) {
+        return Object.freeze({
+          ok: false,
+          code: "SYTUI_CLIPBOARD_WRITE_FAILED",
+          message: `tmux drops a clipboard write above ${TMUX_MAX_TEXT_BYTES} bytes`,
+        });
+      }
+      // Inside tmux both forms go out: `set-clipboard on` reads the plain one, `allow-passthrough`
+      // forwards the wrapped one.
+      const wrapped = wrapForMultiplexer(plain, wrap);
+      const sequence = wrap === "tmux" ? Buffer.concat([plain, wrapped]) : wrapped;
       const outcome = await writeSequence(bridge, sequence);
       if (outcome.written) {
         return Object.freeze({
           ok: true,
           transport: wrap === null ? "osc52" : `osc52-${wrap}`,
-          acceptance: "unconfirmed",
+          // A multiplexer may drop what was wrapped for it.
+          acceptance: wrap === null ? known : "unconfirmed",
         });
       }
       return Object.freeze({

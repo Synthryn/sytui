@@ -4,11 +4,18 @@ import type {
   SytuiClipboard,
   SytuiClipboardReadOptions,
   SytuiClipboardReadReceipt,
+  SytuiClipboardTarget,
   SytuiEnvironment,
   SytuiPasteOptions,
   SytuiPasteReceipt,
   SytuiReceivedFile,
 } from "../capabilities.ts";
+import {
+  HELPER_TIMEOUT_MS,
+  localClipboardHelper,
+  type ClipboardHelper,
+} from "./clipboard-helper.ts";
+import { processEnvironment } from "../env/env.ts";
 import {
   CLIPBOARD_FAILURES,
   CLIPBOARD_PROTOCOL_QUERY,
@@ -44,6 +51,7 @@ export interface TerminalReply {
 export interface ClipboardReaderDeps {
   readonly send: (sequence: Uint8Array) => Promise<SequenceWriteOutcome>;
   readonly environment: () => SytuiEnvironment;
+  readonly helper?: ClipboardHelper;
 }
 
 type Failure = Extract<SytuiClipboardReadReceipt, { ok: false }>;
@@ -144,6 +152,8 @@ export class ClipboardReader {
       return failure("SYTUI_CLIPBOARD_DENIED", "the application did not allow a clipboard read");
     }
     const environment = this.#deps.environment();
+    // A helper reads the machine the app runs on, which is the user's only without SSH or Mosh.
+    const local = options.localHelper === true && !environment.ssh.value && !environment.mosh.value;
     if (environment.mosh.value) {
       return failure("SYTUI_CLIPBOARD_UNSUPPORTED", "Mosh drops clipboard protocol sequences");
     }
@@ -151,6 +161,7 @@ export class ClipboardReader {
     const supported = await this.#support(wrap, options.probeTimeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS);
     if (supported !== true) {
       if (supported !== false) return supported;
+      if (local) return this.#readLocally(mimeTypes, target, options);
       return failure(
         "SYTUI_CLIPBOARD_UNSUPPORTED",
         CLIPBOARD_FAILURES.SYTUI_CLIPBOARD_UNSUPPORTED.message,
@@ -171,6 +182,27 @@ export class ClipboardReader {
     return Object.freeze({
       ok: true,
       transport: wrap === null ? "osc5522" : `osc5522-${wrap}`,
+      items: Object.freeze(outcome.items),
+    });
+  }
+
+  async #readLocally(
+    mimeTypes: readonly string[],
+    target: SytuiClipboardTarget,
+    options: SytuiClipboardReadOptions,
+  ): Promise<SytuiClipboardReadReceipt> {
+    const helper = this.#deps.helper ?? localClipboardHelper(processEnvironment);
+    const outcome = await helper({
+      mimeTypes,
+      target,
+      maxBytes: options.maxBytes ?? DEFAULT_MAX_BYTES,
+      maxItems: options.maxItems ?? DEFAULT_MAX_ITEMS,
+      timeoutMs: options.timeoutMs ?? HELPER_TIMEOUT_MS,
+    });
+    if (!outcome.ok) return Object.freeze(outcome);
+    return Object.freeze({
+      ok: true,
+      transport: "local-helper",
       items: Object.freeze(outcome.items),
     });
   }

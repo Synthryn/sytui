@@ -271,7 +271,7 @@ fn lay_out_cells(
         return Ok(None);
     }
     let painted = painted_flow_text(node, text, (width, false), None)?;
-    let run = text_run_for_node(node, painted.as_deref().unwrap_or(text))?;
+    let run = painted_run(node, text, painted.as_deref())?;
     let buffer = TextRunBuffer::new(&[run], profile)?;
     let alignment = text_alignment(node)?;
     let layout_options = input_layout_options(node, text, buffer.source_length())?;
@@ -321,7 +321,7 @@ impl ProportionalShape<'_> {
         let flow_width = if lead.is_some() { width + 1 } else { width };
         let painted = painted_flow_text(node, text, (flow_width, lead.is_some()), Some(&measure))?;
         let shown = painted.as_deref().unwrap_or(text);
-        let run = text_run_for_node(node, shown)?;
+        let run = painted_run(node, text, painted.as_deref())?;
         let buffer = TextRunBuffer::new(&[run], profile)?;
         // Layout has seated a run of a longer line, so an inherited alignment does not move it again.
         let alignment = if lead.is_some() { TextAlign::Start } else { text_alignment(node)? };
@@ -367,6 +367,19 @@ impl ProportionalShape<'_> {
     fn key(&self) -> u64 {
         self.proportional.key(&self.style)
     }
+}
+
+/// The run of a node that draws `painted` in place of its `text`; its source offsets stay those
+/// of `text` across the line breaks wrapping added.
+fn painted_run(
+    node: &crate::node::RetainedNode,
+    text: &str,
+    painted: Option<&str>,
+) -> Result<TextRun, FramePipelineError> {
+    let Some(painted) = painted else {
+        return text_run_for_node(node, text);
+    };
+    Ok(text_run_for_node(node, painted)?.with_soft_breaks(source_map::soft_breaks(text, painted)))
 }
 
 /// Text rewritten by the flow policy layout measured (clip, ellipsis, line-clamp, and for
@@ -438,7 +451,7 @@ fn overlay_text_frame(
             shape.frame(node, text, (plan.width, height), None, profile, Some(plan.max_rows))?
         } else {
             let painted = painted_flow_text(node, text, (plan.width, false), None)?;
-            let run = text_run_for_node(node, painted.as_deref().unwrap_or(text))?;
+            let run = painted_run(node, text, painted.as_deref())?;
             let buffer = TextRunBuffer::new(&[run], profile)?;
             buffer.layout_with_row_limit_and_alignment(
                 plan.width,

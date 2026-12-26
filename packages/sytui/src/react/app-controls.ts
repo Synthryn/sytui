@@ -78,8 +78,9 @@ export interface SytuiClipboardWriteOptions {
 }
 
 /**
- * Outcome of one clipboard write. OSC 52 has no reply, so acceptance by the
- * terminal is never confirmed. `tmux-buffer` means the text went through
+ * Outcome of one clipboard write. OSC 52 has no reply, so no write is confirmed. `acceptance` is
+ * `expected` where the terminal is known to take writes, and `unconfirmed` where it only may:
+ * say "sent to the terminal" then, not "copied". `tmux-buffer` means the text went through
  * `tmux load-buffer -w`: tmux filled its paste buffer and sent the OSC 52 itself, which
  * needs no `allow-passthrough`. `osc52-tmux` and `osc52-screen` mean the route is that
  * multiplexer and the sequence was wrapped in a DCS passthrough, which tmux forwards
@@ -89,7 +90,7 @@ export type SytuiClipboardWriteReceipt =
   | Readonly<{
       readonly ok: true;
       readonly transport: "osc52" | "osc52-screen" | "osc52-tmux" | "tmux-buffer";
-      readonly acceptance: "unconfirmed";
+      readonly acceptance: "expected" | "unconfirmed";
     }>
   | Readonly<{
       readonly ok: false;
@@ -104,7 +105,15 @@ export interface SytuiClipboardItem {
 }
 
 export interface SytuiClipboardReadOptions {
-  /** The MIME types to ask for. Default: PNG, JPEG, WebP and GIF images and `text/uri-list`. */
+  /**
+   * Where the terminal offers no read, ask a helper program of this machine: `wl-paste`, `xclip`,
+   * `pbpaste` or PowerShell. Never used over SSH or Mosh. Default false.
+   */
+  readonly localHelper?: boolean;
+  /**
+   * The MIME types to ask for. Default: PNG, JPEG, WebP and GIF images and `text/uri-list`. Text is
+   * not asked for by default: a text read names `text/plain`.
+   */
   readonly mimeTypes?: readonly string[];
   /** Default `clipboard`. */
   readonly target?: SytuiClipboardTarget;
@@ -141,7 +150,7 @@ export type SytuiClipboardReadFailure =
 export type SytuiClipboardReadReceipt =
   | Readonly<{
       readonly ok: true;
-      readonly transport: "osc5522" | "osc5522-screen" | "osc5522-tmux";
+      readonly transport: "local-helper" | "osc5522" | "osc5522-screen" | "osc5522-tmux";
       readonly items: readonly SytuiClipboardItem[];
     }>
   | Readonly<{

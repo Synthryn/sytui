@@ -9,6 +9,7 @@ import { directOverlayRequest } from "./direct-overlay-followup.ts";
 import { predictedFocus } from "./direct-style-states.ts";
 import type { DirectInputHooks } from "./direct-events.ts";
 import type { SytuiRenderRoot } from "./facade-types.ts";
+import type { TextSelectionSourceLookup } from "./controllers/text-selection-source.ts";
 import type { DirectHostBindings, FrameSource } from "./host-source.ts";
 import type * as PublicTypes from "./public-types.ts";
 import type { FrameProfiler } from "./profile/index.ts";
@@ -58,6 +59,7 @@ export interface DirectFrameSourceOptions {
   readonly pendingFocus: () => bigint | null;
   readonly focusTarget: (target: bigint | string) => boolean;
   readonly testIdOf: (node: bigint) => string | undefined;
+  readonly sourceTextOf: TextSelectionSourceLookup;
 
   readonly bind: (host: DirectHostBindings) => void;
   readonly prepare: () => Promise<void>;
@@ -190,6 +192,7 @@ export function createDirectFrameSource(options: DirectFrameSourceOptions): Fram
             ],
       styleNodes: () => events.styleNodes(),
       testIdOf: options.testIdOf,
+      sourceTextOf: options.sourceTextOf,
       styleEvidence: () => root.styleEvidence,
       reportStyleDiagnostics: (problems: readonly NativeStyleProblem[]) =>
         root.reportStyleDiagnostics(problems),

@@ -130,7 +130,8 @@ export const BREAKABLE = "min-w-0 break-words";
 // A word keeps the space joined to it; one wider than the line (a path, a URL, a hash) still breaks.
 const LITERAL = `whitespace-pre-wrap ${BREAKABLE}`;
 
-const literal = (text: string): ReactElement => createElement("span", { className: LITERAL }, text);
+const literal = (text: string): ReactElement =>
+  createElement("span", { className: LITERAL, selectable: true }, text);
 
 const around = (wraps: readonly Wrap[], leaf: ReactElement): ReactElement =>
   wraps.reduceRight((child, wrap) => wrap(child), leaf);
@@ -180,7 +181,11 @@ function flatten(
             // than the line is the only one that breaks, at `/`, `-`, `_` or `.`, each line a chip.
             createElement(
               "span",
-              { className: `${classes.inlineCode} ${BREAKABLE}`, "data-markdown": "inlineCode" },
+              {
+                className: `${classes.inlineCode} ${BREAKABLE}`,
+                selectable: true,
+                "data-markdown": "inlineCode",
+              },
               node.text,
             ),
           ),
@@ -254,7 +259,8 @@ export function inline(
   options: MarkdownInlineOptions,
 ): ReactNode[] {
   if (nodes.every((node) => node.kind === "text" || node.kind === "softBreak")) {
-    return nodes.map((node) => (node.kind === "text" ? node.text : " "));
+    const text = nodes.map((node) => (node.kind === "text" ? node.text : " ")).join("");
+    return [createElement("span", { key: 0, selectable: true }, text)];
   }
   const pieces: Piece[] = [];
   flatten(nodes, [], options, new Set(), pieces);

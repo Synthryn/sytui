@@ -30,6 +30,8 @@ export interface CodeBlockClasses {
   readonly tokens: Readonly<Record<HighlightClass, string>>;
 }
 
+export type CodeCopyState = "idle" | "copied" | "sent" | "failed";
+
 /** Every default of `CodeBlock`; a prop, when given, replaces the value of the same name. */
 export interface CodeBlockDefaults {
   /** Draw a line-number gutter. */
@@ -40,10 +42,13 @@ export interface CodeBlockDefaults {
   readonly showLanguage: boolean;
   /** Draw a button above the lines that copies the whole code. */
   readonly copyButton: boolean;
-  /** The label of the copy button; `copied` is true for a moment after a copy. */
-  readonly copyLabel: (copied: boolean) => string;
+  /**
+   * The label of the copy button, for a moment after a copy: `copied` where the terminal is known
+   * to take clipboard writes, `sent` where it only may.
+   */
+  readonly copyLabel: (state: CodeCopyState) => string;
   /** The icon before the copy label, drawn in its own run so the label keeps the interface face; `""` for none. */
-  readonly copyIcon: (copied: boolean) => string;
+  readonly copyIcon: (state: CodeCopyState) => string;
   /** How long the copy button reads as copied, in milliseconds. */
   readonly copiedForMs: number;
   /** The number of the first line in the gutter. */
@@ -102,8 +107,15 @@ export const CODE_BLOCK_DEFAULTS: CodeBlockDefaults = Object.freeze({
   wrap: false,
   showLanguage: false,
   copyButton: false,
-  copyLabel: (copied: boolean) => (copied ? "Copied" : "Copy"),
-  copyIcon: (copied: boolean) => (copied ? "√" : "◘"),
+  copyLabel: (state: CodeCopyState) =>
+    state === "idle"
+      ? "Copy"
+      : state === "copied"
+        ? "Copied"
+        : state === "sent"
+          ? "Sent"
+          : "Failed",
+  copyIcon: (state: CodeCopyState) => (state === "idle" ? "◘" : state === "failed" ? "×" : "√"),
   copiedForMs: 2000,
   firstLineNumber: 1,
   maxLines: 500,

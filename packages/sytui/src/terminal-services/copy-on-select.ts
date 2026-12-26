@@ -16,19 +16,20 @@ export function copiesOnSelect(
 }
 
 /**
- * Copy the selection to the clipboard each time a pointer drag ends on a non-empty selection, when
+ * Copy the selection to the clipboard each time a pointer drag, or a double or triple click, ends on a selection, when
  * `enabled()` says so at that moment. Returns the function that stops listening.
  */
 export function installCopyOnSelect(
   selection: TextSelectionController,
-  clipboard: SytuiClipboard,
+  clipboard: Pick<SytuiClipboard, "write">,
   enabled: () => boolean,
 ): () => void {
   let dragging = selection.snapshot.dragging;
   return selection.subscribe((snapshot) => {
     const ended = dragging && !snapshot.dragging;
     dragging = snapshot.dragging;
-    if (ended && snapshot.selectedText !== "" && enabled()) {
+    // A click selects the cell under it, and replacing the clipboard with that is never meant.
+    if (ended && !snapshot.clicked && snapshot.selectedText !== "" && enabled()) {
       // A failed write is reported by the receipt; the selection stays either way.
       void clipboard.write(snapshot.selectedText);
     }

@@ -1,6 +1,7 @@
 import { graphemeMetrics } from "./text-input-graphemes.ts";
 import { wordRangeAt, type TextInputWordPolicy } from "./text-input-navigation.ts";
 import type { TextSelectionFrame } from "./text-selection-frame.ts";
+import { SelectionSourceReader, type TextSelectionSourceLookup } from "./text-selection-source.ts";
 import type {
   TextSelectionGranularity,
   TextSelectionPoint,
@@ -13,6 +14,7 @@ interface SelectionUnit {
   readonly width: number;
   readonly text: string;
   readonly selectable: boolean;
+  readonly span: TextSelectionFrame["spans"][number];
 }
 
 export interface SelectionRowUnit {
@@ -67,9 +69,9 @@ export function selectionBetween(
   policy: TextInputWordPolicy,
 ): TextSelectionRange {
   const base = selectionAt(frame, anchor, granularity, policy);
-  const targetUnit = unitAt(selectionRow(frame, point.row).units, point.column);
-  if (targetUnit === undefined || !targetUnit.unit.selectable) return base;
-  const target = selectionAt(frame, point, granularity, policy);
+  const reached = nearestSelectable(frame, point);
+  if (reached === null) return base;
+  const target = selectionAt(frame, reached, granularity, policy);
   if (comparePoint(target.extent, base.anchor) < 0) {
     return Object.freeze({ anchor: base.extent, extent: target.anchor });
   }
@@ -130,6 +132,7 @@ export function selectionRow(frame: TextSelectionFrame, row: number): SelectionR
         width,
         text: value,
         selectable: span.selectable !== false,
+        span,
       });
       const unitStart = text.length;
       text += value;
@@ -148,27 +151,98 @@ export function unitAt(
   return units.find(({ unit }) => column >= unit.column && column < unit.column + unit.width);
 }
 
-export function extractSelection(frame: TextSelectionFrame, selection: TextSelectionRange): string {
+/**
+ * The selection held to the columns of one box, when it begins and ends in that box: the two
+ * sides of a split diff are two boxes, and a drag down one must not take the other.
+ */
+export function withinBox(
+  frame: TextSelectionFrame,
+  selection: TextSelectionRange,
+  lookup: TextSelectionSourceLookup | undefined,
+): TextSelectionRange {
+  if (lookup === undefined) return selection;
+  const boxAt = (point: TextSelectionPoint): string | null => {
+    const node = unitAt(selectionRow(frame, point.row).units, point.column)?.unit.span.sourceNode;
+    return typeof node === "string" ? (lookup(node)?.box ?? null) : null;
+  };
+  const box = boxAt(selection.anchor);
+  if (box === null || boxAt(selection.extent) !== box) return selection;
+  let left = frame.columns;
+  let right = 0;
+  for (const span of frame.spans) {
+    if (typeof span.sourceNode !== "string" || lookup(span.sourceNode)?.box !== box) continue;
+    left = Math.min(left, span.column);
+    right = Math.max(right, span.column + span.width - 1);
+  }
+  return Object.freeze({ anchor: selection.anchor, extent: selection.extent, left, right });
+}
+
+/**
+ * The text a selection copies. Rows and columns decide which graphemes are in it; what stands
+ * between them comes from the source, so padding, gutters and soft wraps add nothing.
+ */
+export function extractSelection(
+  frame: TextSelectionFrame,
+  selection: TextSelectionRange,
+  lookup?: TextSelectionSourceLookup,
+): string {
   const [start, end] =
     comparePoint(selection.anchor, selection.extent) <= 0
       ? [selection.anchor, selection.extent]
       : [selection.extent, selection.anchor];
-  const lines: string[] = [];
+  const reader = new SelectionSourceReader(
+    frame.spans,
+    (row) => row >= start.row && row <= end.row,
+    lookup ?? noSource,
+  );
+  let text = "";
+  let previous: SelectionUnit | undefined;
   for (let row = start.row; row <= end.row; row += 1) {
-    const left = row === start.row ? start.column : 0;
-    const right = row === end.row ? end.column : frame.columns - 1;
-    const line: string[] = [];
-    let cursor = left;
-    for (const entry of selectionRow(frame, row).units) {
-      const unit = entry.unit;
+    const left = Math.max(row === start.row ? start.column : 0, selection.left ?? 0);
+    const last = row === end.row ? end.column : frame.columns - 1;
+    const right = Math.min(last, selection.right ?? last);
+    for (const { unit } of selectionRow(frame, row).units) {
       if (!unit.selectable || unit.column + unit.width <= left || unit.column > right) continue;
-      if (unit.column > cursor) line.push(" ".repeat(unit.column - cursor));
-      line.push(unit.text);
-      cursor = Math.max(cursor, unit.column + unit.width);
+      const tab = reader.isTab(unit.span);
+      if (tab && previous?.span === unit.span) continue;
+      if (previous !== undefined && previous.span !== unit.span)
+        text += reader.between(previous.span, unit.span) ?? layoutGap(previous, unit);
+      text += tab ? "\t" : unit.text;
+      previous = unit;
     }
-    lines.push(line.join("").trimEnd());
   }
-  return lines.join("\n");
+  // An empty line of a code block is one drawn blank; no copied line ends in blanks.
+  return text.replaceAll(/[ \t]+$/gmu, "");
+}
+
+const noSource: TextSelectionSourceLookup = () => undefined;
+
+/** Between two texts with nothing in common but the screen: line breaks for rows, blanks for columns. */
+function layoutGap(left: SelectionUnit, right: SelectionUnit): string {
+  if (left.row !== right.row) return "\n".repeat(right.row - left.row);
+  return " ".repeat(Math.max(0, right.column - left.column - left.width));
+}
+
+/**
+ * Where a drag is when the pointer is on no selectable text: the last one at or before it in its
+ * row, else the end of the nearest row above, else the start of the nearest row below.
+ */
+function nearestSelectable(
+  frame: TextSelectionFrame,
+  point: TextSelectionPoint,
+): TextSelectionPoint | null {
+  const units = selectionRow(frame, point.row).units.filter(({ unit }) => unit.selectable);
+  const unit = units.findLast((entry) => entry.unit.column <= point.column) ?? units[0];
+  if (unit !== undefined) return Object.freeze({ column: unit.unit.column, row: point.row });
+  for (let row = point.row - 1; row >= 0; row -= 1) {
+    const last = lastPointOnRow(frame, row);
+    if (last !== null) return last;
+  }
+  for (let row = point.row + 1; row < frame.rows; row += 1) {
+    const first = firstPointOnRow(frame, row);
+    if (first !== null) return first;
+  }
+  return null;
 }
 
 function comparePoint(left: TextSelectionPoint, right: TextSelectionPoint): number {

@@ -77,6 +77,8 @@ fn stale_selection_is_clamped_and_ordered_in_shrunken_commit_viewport() {
         NativeTextSelection {
             anchor: NativeTextSelectionPoint { column: 5, row: 50 },
             extent: NativeTextSelectionPoint { column: 3, row: 60 },
+            left: None,
+            right: None,
         },
         20,
         40,

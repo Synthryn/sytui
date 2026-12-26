@@ -91,7 +91,7 @@ describe("nativeClipboard", () => {
       expect(await clipboard.write("hi")).toEqual({
         ok: true,
         transport: "osc52",
-        acceptance: "unconfirmed",
+        acceptance: "expected",
       });
       expect(written).toEqual(["\x1b]52;c;aGk=\x07"]);
     });
@@ -99,7 +99,7 @@ describe("nativeClipboard", () => {
     it("wraps for tmux with doubled escapes", async () => {
       const { clipboard, written } = session({ TMUX: "/tmp/tmux-1/default,1,0" });
       expect(await clipboard.write("hi")).toMatchObject({ ok: true, transport: "osc52-tmux" });
-      expect(written).toEqual(["\x1bPtmux;\x1b\x1b]52;c;aGk=\x07\x1b\\"]);
+      expect(written).toEqual(["\x1b]52;c;aGk=\x07\x1bPtmux;\x1b\x1b]52;c;aGk=\x07\x1b\\"]);
     });
 
     it("writes through the tmux buffer inside tmux and sends no passthrough", async () => {

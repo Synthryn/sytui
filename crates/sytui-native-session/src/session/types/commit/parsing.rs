@@ -33,7 +33,10 @@ pub(crate) fn parse_text_selection(
         let column = point.column.min(u32::from(columns).saturating_sub(1)) as usize;
         ScreenPoint::new(row, column)
     };
-    ScreenSelection::new(point(value.anchor), point(value.extent))
+    ScreenSelection::new(point(value.anchor), point(value.extent)).with_columns(
+        value.left.map_or(0, |column| column as usize),
+        value.right.map_or(usize::MAX, |column| column as usize),
+    )
 }
 
 pub(crate) fn parse_unicode_profile(value: &str) -> BindingResult<UnicodeProfile> {

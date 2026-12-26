@@ -75,7 +75,7 @@ pub struct TextRun {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum TextRunSource {
-    SelfText { tracked: bool },
+    SelfText { tracked: bool, breaks: Vec<(usize, usize)> },
     Mapped { text: Vec<u8>, ranges: Vec<SourceMapRange> },
 }
 
@@ -135,9 +135,27 @@ impl TextRun {
             text: admit(text)?,
             style,
             selectable: true,
-            source: TextRunSource::SelfText { tracked },
+            source: TextRunSource::SelfText { tracked, breaks: Vec::new() },
             source_owner: None,
         })
+    }
+
+    /// Name the line breaks of the text that wrapping made: each is the byte offset of a newline
+    /// and how many UTF-16 units of the source it stands for (none for a cut word, one for a
+    /// swallowed blank), in ascending order. Source offsets then count the source, not the wraps.
+    #[must_use]
+    pub fn with_soft_breaks(mut self, soft: Vec<(usize, usize)>) -> Self {
+        if let TextRunSource::SelfText { breaks, .. } = &mut self.source {
+            *breaks = soft;
+        }
+        self
+    }
+
+    pub(super) fn soft_breaks(&self) -> &[(usize, usize)] {
+        match &self.source {
+            TextRunSource::SelfText { breaks, .. } => breaks,
+            TextRunSource::Mapped { .. } => &[],
+        }
     }
 
     /// Return the run with a caller-supplied source owner attached.
@@ -183,8 +201,11 @@ impl TextRun {
 
     pub(super) fn source_utf16_length(&self) -> Result<usize, TextRunError> {
         match &self.source {
-            TextRunSource::SelfText { .. } => {
-                Ok(crate::unicode::decode_utf8(&self.text).text.encode_utf16().count())
+            TextRunSource::SelfText { breaks, .. } => {
+                let drawn = crate::unicode::decode_utf8(&self.text).text.encode_utf16().count();
+                Ok(breaks.iter().fold(drawn, |length, &(_, units)| {
+                    length.saturating_sub(1).saturating_add(units)
+                }))
             }
             TextRunSource::Mapped { text, .. } => {
                 let source =
@@ -196,7 +217,7 @@ impl TextRun {
 
     pub(super) fn source_tracked(&self) -> bool {
         match self.source {
-            TextRunSource::SelfText { tracked } => tracked,
+            TextRunSource::SelfText { tracked, .. } => tracked,
             TextRunSource::Mapped { .. } => true,
         }
     }
