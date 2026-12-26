@@ -51,6 +51,7 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Fixed
 
+- A long table with a sticky header settles under the wheel instead of flipping between positions.
 - `process.exit()`, or an app that ends at once, leaves the terminal usable: modes are reset and
   start-up replies no longer appear at the prompt.
 - Negative percentage offsets such as `-left-1/3` are no longer treated as zero.
