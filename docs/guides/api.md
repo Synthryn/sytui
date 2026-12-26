@@ -858,8 +858,12 @@ shell and with a time-out, and reports `transport: "local-helper"`. The last two
   `local: false` and `source: "paths"`.
 - Any other text is `source: "text"` with no files and never reaches the terminal.
 
-`parsePastedPaths(text)` is the path parser alone; it returns `[]` for text that is not entirely
-absolute paths.
+`parsePastedPaths(text, limit, exists)` is the path parser alone. It returns the absolute paths the
+text consists of: POSIX, drive-letter and UNC paths and `file://` URLs, separated by whitespace,
+quoted or backslash-escaped. It returns `[]` when any word is something else, or there are more than
+`limit` paths (32). A word that starts with `/` counts as a path whether or not it exists, so a
+pasted `/help` comes back as one. Pass `exists` (`receivePaste` checks the local disk) to also read
+one unquoted path with spaces per line.
 
 ```tsx
 import { useClipboard } from "@synthryn/sytui";

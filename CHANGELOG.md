@@ -61,6 +61,41 @@ All notable changes to SyTUI are documented here. The format follows
   tracking off.
 - Pasted text is normalised (line endings become LF, control characters are removed, single-line
   inputs take line breaks as spaces), one paste may be 4 MiB, and malformed UTF-8 arrives as U+FFFD.
+- `parsePastedPaths` reads Windows, UNC and escaped forms correctly, and `receivePaste` reads one
+  unquoted path per line when the files exist.
+- `THIRD-PARTY-NOTICES` carries the licence texts of the syntax grammars built into the native
+  module, and the CJK font licence opens with its copyright line.
+- One name per key: Shift+Tab is `Tab` with `shift` (no `Previous`), and keypad keys carry their
+  main names (`Enter`, `ArrowLeft`, `7`) with `location: "numpad"` (no `kp-` names, except
+  `kp-begin`).
+- A string `className` on a library component now adds to its default classes instead of replacing
+  them. To replace them, pass a function (`className={() => "..."}`);
+  `python3 scripts/string-classes.py SRC --fix`, from the SyTUI repository, rewrites a source tree to
+  keep its screens as they were.
+- Controls of one size now share one height and are lower on pixel terminals. `Input` is a box around
+  its text field. The sizes are named `small`, `default`, `large` and `icon`, which
+  replace `sm`, `md` and `lg`.
+- A positioned box now paints above its plain siblings, as in a browser. A fill written before its
+  text now covers the text; give the text `relative` to keep it on top.
+- A fixed width or height now shrinks in a row or column that is too small, as in a browser; add
+  `shrink-0` to keep it.
+- An app ended by an error now prints why and exits with status 1. An app that relied on ignoring
+  such failures now sees them.
+- `advanced.interrupts.enabled: false` no longer turns off the handling of uncaught errors.
+- An error in an event handler no longer ends the app.
+- A second `run()` on a terminal that already has an app throws.
+- On the alternate screen, stdout writes are now held and printed after the app leaves it. An app
+  that writes its own escape codes needs `advanced.externalOutputMode: "passthrough"`.
+- `NO_COLOR` now removes colour only: borders stay Unicode unless ASCII is asked for, and an
+  explicit colour setting outranks it.
+- `contrast-more:` and `contrast-less:` follow a contrast preference and no longer match under
+  `NO_COLOR`; `forced-colors:` still does.
+- `SYTUI_REDUCED_MOTION`, `SYTUI_CONTRAST`, `SYTUI_COLOR_SCHEME` and the macOS or GNOME
+  accessibility settings are honoured.
+- A clipboard write receipt says whether the terminal is known to take it (`acceptance`:
+  `expected` or `unconfirmed`), and `CodeBlock`'s copy button reads Sent or reports failure instead
+  of Copied. `copyLabel` and `copyIcon` receive that state instead of a boolean. Konsole is no longer
+  counted as taking OSC 52.
 
 ### Fixed
 
