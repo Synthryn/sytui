@@ -164,6 +164,10 @@ const doc: ComponentDoc = {
     { key: "Home / End", action: "Moves focus to the first or last item." },
     { key: "Enter / Space", action: "Runs the item's action or selects it, then closes the menu." },
     {
+      key: "Tab / Shift+Tab",
+      action: "Closes every menu and moves on from the trigger, as the ARIA menu pattern does.",
+    },
+    {
       key: "A letter",
       action: "Moves focus to the next item whose text starts with what was typed.",
     },

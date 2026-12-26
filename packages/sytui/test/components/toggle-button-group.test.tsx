@@ -13,7 +13,7 @@ const buttons = (): ReactElement[] =>
 const selected = (view: Mounted): string[] =>
   view
     .accessibility()
-    .nodes.filter((node) => node.role === "button" && node.state?.selected)
+    .nodes.filter((node) => node.state?.selected === true || node.state?.checked === true)
     .map((node) => node.name ?? "");
 
 function Controlled(): ReactElement {
@@ -50,9 +50,9 @@ describe("ToggleButtonGroup", () => {
 
   it("publishes a named group that parents its buttons", async () => {
     const view = await mount(h(ToggleButtonGroup, { "aria-label": "Style" }, ...buttons()));
-    view.getByRole("group", { name: "Style" });
+    view.getByRole("radiogroup", { name: "Style" });
     const nodes = view.accessibility().nodes;
-    const group = nodes.find((node) => node.role === "group");
+    const group = nodes.find((node) => node.role === "radiogroup");
     expect(nodes.filter((node) => node.parentId === group?.id)).toHaveLength(3);
   });
 
@@ -67,7 +67,7 @@ describe("ToggleButtonGroup", () => {
     );
     await view.user.keyboard("{Enter}");
     expect(selected(view)).toEqual(["bold"]);
-    await view.user.keyboard("{Tab}{Enter}");
+    await view.user.keyboard("{ArrowRight}{Enter}");
     expect(selected(view)).toEqual(["italic"]);
     await view.user.keyboard("{Enter}");
     expect(selected(view)).toEqual([]);
@@ -112,11 +112,30 @@ describe("ToggleButtonGroup", () => {
     expect(selected(view)).toEqual(["underline"]);
   });
 
-  it("keeps Tab per button, with no arrow-key roving", async () => {
-    const view = await mount(h(ToggleButtonGroup, { "aria-label": "Style" }, ...buttons()));
-    expect(getFocused()?.id).toBe("bold");
+  it("is one Tab stop: arrows move, Tab leaves and returns to the checked radio", async () => {
+    const view = await mount(
+      h(
+        "view",
+        { className: "flex-col" },
+        h(ToggleButtonGroup, { "aria-label": "Style" }, ...buttons()),
+        h("view", { id: "tail", focusable: true }, h("text", null, "tail")),
+      ),
+    );
+    view.getByRole("radiogroup", { name: "Style" });
+    await view.user.keyboard("{ArrowRight}{Enter}{ArrowRight}");
+    expect(getFocused()?.id).toBe("underline");
     await view.user.keyboard("{Tab}");
+    expect(getFocused()?.id).toBe("tail");
+    await view.user.keyboard("\u001b[Z");
     expect(getFocused()?.id).toBe("italic");
+  });
+
+  it("multiple selection keeps the group and button roles, with the same keys", async () => {
+    const view = await mount(
+      h(ToggleButtonGroup, { "aria-label": "Style", selectionMode: "multiple" }, ...buttons()),
+    );
+    view.getByRole("group", { name: "Style" });
+    view.getByRole("button", { name: "italic" });
     await view.user.keyboard("{ArrowRight}");
     expect(getFocused()?.id).toBe("italic");
   });
@@ -135,7 +154,7 @@ describe("ToggleButtonGroup", () => {
     expect(selected(view)).toEqual(["bold"]);
     const nodes = view.accessibility().nodes;
     expect(
-      nodes.filter((node) => node.role === "button").every((node) => node.state?.disabled),
+      nodes.filter((node) => node.role === "radio").every((node) => node.state?.disabled),
     ).toBe(true);
   });
 

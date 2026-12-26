@@ -78,6 +78,7 @@ export function ToggleButton(props: ToggleButtonProps): ReactElement {
   }
   const isSelected = group === null ? own.isSelected : group.selectedKeys.has(merged.id ?? "");
   const isDisabled = (merged.isDisabled ?? false) || (group?.isDisabled ?? false);
+  const radio = group?.selectionMode === "single";
   const toggle = useEvent((): void => {
     if (group === null) own.toggle();
     else group.toggleKey(merged.id ?? "");
@@ -124,7 +125,7 @@ export function ToggleButton(props: ToggleButtonProps): ReactElement {
       "aria-label": merged["aria-label"],
       "aria-labelledby": merged["aria-labelledby"],
       "aria-describedby": merged["aria-describedby"],
-      "aria-selected": isSelected,
+      ...(radio ? { "aria-checked": isSelected } : { "aria-selected": isSelected }),
       hitSlop: HIT_SLOP,
       ...rest,
       className: isolated(resolved.className),
@@ -132,7 +133,7 @@ export function ToggleButton(props: ToggleButtonProps): ReactElement {
       ...hoverProps,
       ...pressProps,
       ...focusableProps,
-      role: "button",
+      role: radio ? "radio" : "button",
       ref: focusRef,
     }),
   );

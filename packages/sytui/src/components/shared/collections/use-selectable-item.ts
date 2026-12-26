@@ -119,12 +119,26 @@ export function useSelectableItem(props: UseSelectableItemProps): SelectableItem
   // The key stroke a keyboard press comes from: the host reports a press without it.
   const stroke = useRef<{ key: string; modifiers: readonly string[] }>({ key: "", modifiers: [] });
   const isFocusedKey = manager.focusedKey === key;
+  // A mouse press acts only when the action was primary before the press changed the selection.
+  const hadPrimaryAction = useRef(false);
 
   const focusable = useFocusable({
     isDisabled,
     excludeFromTabOrder: !isTabStop,
     ref: props.ref,
-    onFocus: () => manager.setFocusedKey(key),
+    onFocus: (event) => {
+      // Focus entering a collection whose selection follows it selects the focused item.
+      if (
+        replaces &&
+        allowsSelection &&
+        event.focusVisible === true &&
+        !manager.isFocused &&
+        manager.isEmpty
+      ) {
+        manager.replaceSelection(selectionKey);
+      }
+      manager.setFocusedKey(key);
+    },
     onKeyDown: (event: KeyboardEvent) => {
       stroke.current = { key: event.key.toLowerCase(), modifiers: event.modifiers };
       event.continuePropagation();
@@ -142,8 +156,11 @@ export function useSelectableItem(props: UseSelectableItemProps): SelectableItem
     isDisabled: !allowsSelection && !allowsActions,
     onPressStart: (event) => {
       if (event.pointerType === "keyboard") {
-        if ((!hasAction || isSpace(stroke.current.key)) && allowsSelection) select(event);
+        // Enter never selects an item that has an action; only Space does.
+        const acts = shouldSelectOnPressUp ? hasAction : allowsActions;
+        if ((!acts || isSpace(stroke.current.key)) && allowsSelection) select(event);
       } else {
+        hadPrimaryAction.current = hasPrimaryAction;
         if (!shouldUseVirtualFocus) manager.setFocusedKey(key);
         if (!shouldSelectOnPressUp && allowsSelection && !hasPrimaryAction) select(event);
       }
@@ -156,7 +173,7 @@ export function useSelectableItem(props: UseSelectableItemProps): SelectableItem
           ? actionKeys.includes("space") && !allowsSelection
           : pressed === "enter";
         if (hasAction && runs) act();
-      } else if (hasPrimaryAction) act();
+      } else if (hadPrimaryAction.current && hasPrimaryAction) act();
       else if (shouldSelectOnPressUp && allowsSelection) select(event);
     },
   });
@@ -192,6 +209,8 @@ export function useSelectableItem(props: UseSelectableItemProps): SelectableItem
   return {
     itemProps: {
       hitSlop: HIT_SLOP,
+      // The host gives a collection item a Ctrl+Space press route, which adds it to the selection.
+      collectionItem: true,
       ...focusable.focusableProps,
       ...(virtual === null ? {} : { id: virtualItemId(virtual.idPrefix, key) }),
       ...(shouldUseVirtualFocus ? { focusable: false } : {}),

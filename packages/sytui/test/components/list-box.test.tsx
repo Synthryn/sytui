@@ -267,6 +267,61 @@ describe("ListBox", () => {
     expect(actions).toEqual(["b"]);
   });
 
+  it("Tab into a replace-mode list with nothing selected selects the focused item", async () => {
+    const view = await mountList(
+      h(
+        ListBox,
+        { "aria-label": "Fruit", selectionMode: "multiple", selectionBehavior: "replace" },
+        ...items(),
+      ),
+    );
+    expect(selectedNames(view, "option")).toEqual([]);
+    await view.user.keyboard("{Tab}");
+    expect(selectedNames(view, "option")).toEqual(["Apple"]);
+    // Ctrl+Down moves without selecting; Ctrl+Space (NUL on a legacy terminal) adds the row.
+    await view.user.keyboard("{Control>}{ArrowDown}{/Control}");
+    await view.user.keyboard("\u001b[32;5u");
+    expect(selectedNames(view, "option")).toEqual(["Apple", "Banana"]);
+  });
+
+  it("Enter on an item with an action never selects, even with a selection", async () => {
+    const actions: Key[] = [];
+    const view = await mountList(
+      h(
+        ListBox,
+        {
+          "aria-label": "Fruit",
+          selectionMode: "multiple",
+          defaultSelectedKeys: ["banana"],
+          onAction: (key) => actions.push(key),
+        },
+        ...items(),
+      ),
+    );
+    await view.user.keyboard("{Tab}{Enter}");
+    expect(actions).toEqual([]);
+    expect(selectedNames(view, "option")).toEqual(["Banana"]);
+  });
+
+  it("a click that deselects the last row does not run the action", async () => {
+    const actions: Key[] = [];
+    const view = await mountList(
+      h(
+        ListBox,
+        {
+          "aria-label": "Fruit",
+          selectionMode: "multiple",
+          defaultSelectedKeys: ["banana"],
+          onAction: (key) => actions.push(key),
+        },
+        ...items(),
+      ),
+    );
+    await view.user.press(view.getByRole("option", { name: "Banana" }));
+    expect(actions).toEqual([]);
+    expect(selectedNames(view, "option")).toEqual([]);
+  });
+
   it("disallowEmptySelection keeps the last selected item", async () => {
     const view = await mountList(
       h(

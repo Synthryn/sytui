@@ -267,9 +267,9 @@ describe("SharedElement and SelectionIndicator", () => {
       { columns: 30, rows: 4, painted: true },
     );
     const at = (name: string): boolean =>
-      view.cellAt(0, columnOf(view.getByRole("button", { name }))).background !== null;
+      view.cellAt(0, columnOf(view.getByRole("radio", { name }))).background !== null;
     expect([at("left"), at("right")]).toEqual([true, false]);
-    await view.user.press(view.getByRole("button", { name: "right" }));
+    await view.user.press(view.getByRole("radio", { name: "right" }));
     await eventually(() => expect([at("left"), at("right")]).toEqual([false, true]));
   });
 

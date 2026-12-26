@@ -62,6 +62,15 @@ All notable changes to SyTUI are documented here. The format follows
 - `app.setKeymap` accepts a keymap with another chord time-out and applies it at once;
   `SYTUI_KEYMAP_TIMING_CHANGED` is gone. A time-out of `0` waits for the next stroke.
   `transportTimeoutMs` now defaults to 1000 ms instead of following `timeoutMs`.
+- Enter on a collection item that has an action runs only the action; it no longer also selects
+  the item.
+- `ToggleButtonGroup` is one Tab stop and the arrow keys move between its buttons. In single
+  mode it is a `radiogroup` of `radio`s.
+- Tab into a list whose selection follows focus selects the focused item when nothing is selected.
+- Ctrl+Space toggles the focused collection item in the selection.
+- Markdown links are not Tab stops when the document has no `onOpenLink`.
+- Tab in an open menu closes it and moves on; in an open select it also chooses the focused
+  option.
 - `THIRD-PARTY-NOTICES` carries the licence texts of the syntax grammars built into the native
   module, and the CJK font licence opens with its copyright line.
 - One name per key: Shift+Tab is `Tab` with `shift` (no `Previous`), and keypad keys carry their

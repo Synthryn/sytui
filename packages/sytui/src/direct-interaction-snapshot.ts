@@ -25,6 +25,15 @@ const PRESS_KEYS = Object.freeze([
   Object.freeze({ keys: Object.freeze([Object.freeze({ key: "Enter" })]) }),
   Object.freeze({ keys: Object.freeze([Object.freeze({ key: "Space" })]) }),
 ]);
+/** A collection item is also pressed by Ctrl+Space, which toggles it in the selection. */
+const ITEM_PRESS_KEYS = Object.freeze([
+  ...PRESS_KEYS,
+  Object.freeze({
+    keys: Object.freeze([
+      Object.freeze({ key: "Space", modifiers: Object.freeze(["control" as const]) }),
+    ]),
+  }),
+]);
 const PRESS_POINTER = Object.freeze([
   Object.freeze({ gesture: "activate" as const, button: "primary" as const }),
 ]);
@@ -484,12 +493,14 @@ class SnapshotBuilder {
     const title = typeof label === "string" && label.length > 0 ? commandTitle(label) : "Press";
     const knownBinding = this.#previous?.bindings[known];
     const knownCommand = this.#previous?.commandTargets?.[known];
+    const keyboardRoutes = instance.props.collectionItem === true ? ITEM_PRESS_KEYS : PRESS_KEYS;
     // Everything else in both records follows from the node.
     if (
       knownBinding !== undefined &&
       knownCommand !== undefined &&
       knownBinding.targetId === node &&
       knownBinding.title === title &&
+      knownBinding.keyboardRoutes === keyboardRoutes &&
       knownCommand.nodeId === node
     ) {
       this.bindings.push(knownBinding);
@@ -501,7 +512,7 @@ class SnapshotBuilder {
       Object.freeze({
         actionId: node,
         id: commandId,
-        keyboardRoutes: PRESS_KEYS,
+        keyboardRoutes,
         pointerRoutes: PRESS_POINTER,
         source: "focused-component" as const,
         targetId: node,

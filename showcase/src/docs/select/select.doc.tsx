@@ -284,6 +284,11 @@ const doc: ComponentDoc = {
       key: "Enter / Space in the list",
       action: "Chooses the focused option and closes the list.",
     },
+    {
+      key: "Tab / Shift+Tab in the list",
+      action:
+        "Chooses the focused option, closes the list and moves on from the button, as the ARIA select-only combobox pattern does.",
+    },
     { key: "Escape", action: "Closes the list without choosing and focuses the button." },
   ],
   a11y: {

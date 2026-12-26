@@ -13,9 +13,9 @@ import { useOverlayTriggerState } from "../shared/lazy-stately.ts";
 import type { OverlayTriggerState } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
 import type { PlacementSide } from "../../overlay-placement.ts";
-import { getFocused } from "../../direct-focus.ts";
+import { focusNext, focusPrevious, getFocused } from "../../direct-focus.ts";
 import { ButtonContext } from "../button/button.ts";
-import type { LayoutEvent } from "../shared/events.ts";
+import type { KeyboardEvent, LayoutEvent } from "../shared/events.ts";
 import { tabStop, useFocusManagerRef, useFocusScope } from "../shared/focus-scope.ts";
 import { isWithin } from "../shared/list-collection.ts";
 import { useOverlay } from "../shared/overlay/use-overlay.ts";
@@ -32,7 +32,11 @@ import {
 import { Provider, createSlotContext, provide, useContextProps } from "../shared/slots.ts";
 import { POPUP_OFFSET } from "../shared/spacing.ts";
 import { useEvent, useMergedRefProp, useRefProp } from "../shared/utils.ts";
-import { OverlayModalContext, OverlayTriggerStateContext } from "./overlay-trigger-state.ts";
+import {
+  OverlayModalContext,
+  OverlayTriggerStateContext,
+  TabDismissContext,
+} from "./overlay-trigger-state.ts";
 
 export interface PopoverRenderProps extends RenderValues {
   /** The side of the trigger the popover is on, after flipping. */
@@ -125,6 +129,20 @@ function PopoverOverlay(props: PopoverOverlayProps): ReactElement {
     isKeyboardDismissDisabled: props.isKeyboardDismissDisabled,
   });
   const scopeProps = useFocusScope(root, { contain: !isNonModal, restoreFocus: true });
+  const tabDismiss = useContext(TabDismissContext);
+  const onTab = (event: KeyboardEvent): void => {
+    if (event.key.toLowerCase() !== "tab") return;
+    if (event.modifiers.some((name) => name !== "shift")) return;
+    event.preventDefault();
+    const forward = event.modifiers.length === 0;
+    tabDismiss?.trigger.current?.focus();
+    tabDismiss?.close();
+    // Step on once the popup is gone: while it is mounted, Tab stays inside it.
+    queueMicrotask(() => {
+      const step = forward ? focusNext : focusPrevious;
+      step(undefined, { wrap: true, accept: tabStop });
+    });
+  };
   // The overlay's content only exists natively once the host placed it, so focus moves in on the
   // first placement, unless something inside (a calendar's date) already took it.
   const focused = useRef(isNonModal);
@@ -156,7 +174,7 @@ function PopoverOverlay(props: PopoverOverlayProps): ReactElement {
         ...resolved,
         ...position.overlayProps,
         ...overlayProps,
-        ...scopeProps,
+        ...(tabDismiss === null ? scopeProps : { onKeyDownCapture: onTab }),
         onLayoutChange,
         layer: "popover",
         role: "group",

@@ -150,6 +150,7 @@ const INTRINSIC_KEYS: ReadonlySet<string> = new Set([
   "focusable",
   "pointerEvents",
   "hitSlop",
+  "collectionItem",
   "isDisabled",
   "isInvalid",
   "excludeFromTabOrder",

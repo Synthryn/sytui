@@ -25,7 +25,7 @@ import {
 import { LabelContext } from "../label/label.ts";
 import { ListBoxContext, ListStateContext, type ListBoxProps } from "../list-box/list-box.ts";
 import { findListBox } from "../list-box/find-list-box.ts";
-import { OverlayTriggerStateContext } from "../popover/overlay-trigger-state.ts";
+import { OverlayTriggerStateContext, TabDismissContext } from "../popover/overlay-trigger-state.ts";
 import { PopoverContext, type PopoverProps } from "../popover/popover.ts";
 import { TextContext } from "../text/text.ts";
 import {
@@ -325,6 +325,12 @@ export function Select(props: SelectProps): ReactElement {
       ? { "aria-labelledby": naming["aria-labelledby"] ?? triggerId }
       : { "aria-label": naming["aria-label"] }),
   };
+  // Tab in the open list chooses the focused option and moves on.
+  const chooseAndClose = (): void => {
+    const { focusedKey, disabledKeys } = state.selectionManager;
+    if (focusedKey !== null && !disabledKeys.has(focusedKey)) state.setSelectedKey(focusedKey);
+    state.close();
+  };
   const values: SelectRenderProps = {
     isOpen: state.isOpen,
     isDisabled: merged.isDisabled === true,
@@ -356,6 +362,7 @@ export function Select(props: SelectProps): ReactElement {
           validationErrors: validation.displayValidation.validationErrors,
         }),
         provide(SelectStateContext, state),
+        provide(TabDismissContext, { trigger: triggerRef, close: chooseAndClose }),
         provide(OverlayTriggerStateContext, state),
         provide(ButtonContext, triggerProps),
         provide(SelectValueContext, valueProps),

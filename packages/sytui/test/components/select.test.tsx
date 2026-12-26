@@ -216,6 +216,14 @@ describe("Select", () => {
     expect(view.getByText("Element auswählen")).toMatchObject({ text: "Element auswählen" });
   });
 
+  it("Tab in the open list chooses the focused option, closes and moves on", async () => {
+    const view = await mount(page(), SIZE);
+    await pressKeys(view, "{Tab}", "{Enter}", "{ArrowDown}", "{Tab}");
+    expect(names(view, "listbox")).toEqual([]);
+    expect(nodeOf(view, "combobox", "Banana Fruit")).toBeDefined();
+    expect(getFocused()?.id).not.toBe("trigger");
+  });
+
   describe("forms", () => {
     it("submits the selected key under its name", async () => {
       const submitted: unknown[] = [];

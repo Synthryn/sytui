@@ -1,7 +1,14 @@
 import { omitUndefined } from "../../runtime/optional.ts";
-import { createContext, createElement, type ReactElement, type Ref } from "react";
+import {
+  createContext,
+  createElement,
+  useContext,
+  useRef,
+  type ReactElement,
+  type Ref,
+} from "react";
 import { useToggleGroupState, type ToggleGroupState } from "../shared/lazy-stately.ts";
-import type { DirectHandle } from "../../react/index.ts";
+import { instanceOfHandle, type DirectHandle } from "../../react/index.ts";
 import { SharedElementTransition } from "../shared-element-transition/index.ts";
 import {
   useRenderProps,
@@ -10,7 +17,9 @@ import {
   type RenderValues,
 } from "../shared/props-render.ts";
 import { mirrorRow, useLocale } from "../shared/i18n.ts";
+import { InToolbarContext, useRovingFocus } from "../shared/roving-focus.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
+import { useMergedRefs } from "../shared/utils.ts";
 
 export interface ToggleButtonGroupRenderProps extends RenderValues {
   isDisabled: boolean;
@@ -19,7 +28,7 @@ export interface ToggleButtonGroupRenderProps extends RenderValues {
 
 export interface ToggleButtonGroupProps extends RenderProps<ToggleButtonGroupRenderProps> {
   id?: string;
-  /** `"single"` selects at most one button, `"multiple"` any number. Default `"single"`. */
+  /** `"single"` selects at most one button; its buttons are radios. Default `"single"`. */
   selectionMode?: "single" | "multiple";
   selectedKeys?: Iterable<string>;
   defaultSelectedKeys?: Iterable<string>;
@@ -50,6 +59,12 @@ function strings(keys: Set<string | number>): Set<string> {
   return new Set([...keys].map(String));
 }
 
+/** A radio entering by keyboard is the checked one. */
+function isChecked(handle: DirectHandle): boolean {
+  return instanceOfHandle(handle)?.props["aria-checked"] === true;
+}
+
+/** One Tab stop: arrow keys move between the buttons. Inside a `Toolbar`, its keys do. */
 export function ToggleButtonGroup(props: ToggleButtonGroupProps): ReactElement {
   const [merged, ref] = useContextProps(props, ToggleButtonGroupContext);
   const orientation = merged.orientation ?? "horizontal";
@@ -67,6 +82,11 @@ export function ToggleButtonGroup(props: ToggleButtonGroupProps): ReactElement {
           : (keys: Set<string | number>) => merged.onSelectionChange?.(strings(keys)),
     }),
   );
+  const single = state.selectionMode === "single";
+  const root = useRef<DirectHandle | null>(null);
+  const rootRef = useMergedRefs<DirectHandle>(root, ref);
+  const roving = useRovingFocus(root, orientation, single ? isChecked : undefined);
+  const inToolbar = useContext(InToolbarContext);
   const values: ToggleButtonGroupRenderProps = { isDisabled: state.isDisabled, orientation };
   const resolved = useRenderProps({
     ...merged,
@@ -88,8 +108,9 @@ export function ToggleButtonGroup(props: ToggleButtonGroupProps): ReactElement {
           "aria-orientation": orientation,
           ...(state.isDisabled ? { isDisabled: true } : {}),
           ...resolved,
-          role: "group",
-          ref,
+          ...(inToolbar ? {} : roving),
+          role: single ? "radiogroup" : "group",
+          ref: rootRef,
         }),
       ),
     ),
