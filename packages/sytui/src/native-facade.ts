@@ -98,6 +98,10 @@ export class NativeFacadeBridge<State> {
     this.#operations.repaint();
   }
 
+  setMouseReporting(reporting: boolean): void {
+    this.#operations.setMouseReporting(reporting);
+  }
+
   resize(columns: number, rows: number): void {
     this.#operations.resize(columns, rows);
   }

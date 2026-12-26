@@ -53,6 +53,7 @@ export function profileEvents(events: DirectInputHooks, profiler: FrameProfiler)
     keyboardContext: (published) => events.keyboardContext(published),
     syncFocus: () => events.syncFocus(),
     cancelPointers: () => events.cancelPointers(),
+    releasePointers: () => events.releasePointers(),
     focusAhead: (node) => events.focusAhead(node),
     blurCovered: () => events.blurCovered(),
     styleNodes: () => events.styleNodes(),

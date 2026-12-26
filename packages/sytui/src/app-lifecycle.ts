@@ -482,6 +482,8 @@ function exposeLifecycle<State>(
     whenIdle: (): Promise<void> => facade.whenIdle(),
     suspend,
     repaint,
+    // The native facade owns the mouse and answers this.
+    setMouseReporting: () => undefined,
     dispose: close,
   });
 }

@@ -55,6 +55,7 @@ export function attachNativeFacade<State>(
     },
     suspend: () => app.suspend(),
     repaint: () => app.repaint(),
+    setMouseReporting: (reporting) => bridge.setMouseReporting(reporting),
     start: async () => {
       try {
         bridge.prepare();

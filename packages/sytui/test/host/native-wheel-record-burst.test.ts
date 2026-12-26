@@ -176,6 +176,7 @@ describe("native wheel record bursts", () => {
           },
           syncFocus: () => undefined,
           cancelPointers: () => undefined,
+          releasePointers: () => undefined,
           focusAhead: () => undefined,
           blurCovered: () => undefined,
           takeScroll: () => undefined,

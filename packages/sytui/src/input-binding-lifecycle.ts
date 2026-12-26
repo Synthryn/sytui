@@ -68,6 +68,7 @@ export function bindInputBindingLifecycle<State>(
     invalidate: (): ReturnType<SytuiApp<State>["invalidate"]> => app.invalidate(),
     suspend: (): void => app.suspend(),
     repaint: (): void => app.repaint(),
+    setMouseReporting: (reporting): void => app.setMouseReporting(reporting),
     whenIdle: (): ReturnType<SytuiApp<State>["whenIdle"]> => app.whenIdle(),
     dispose: async (): ReturnType<SytuiApp<State>["dispose"]> => {
       const cleanupFailures: unknown[] = [];
