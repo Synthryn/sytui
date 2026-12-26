@@ -217,6 +217,9 @@ command fires the handler that a component registered with `useAction` (from
 option. Use `compileKeymap` (or `defineKeymap`) to validate and inspect a map
 before starting the app.
 
+An upper-case letter means Shift plus the letter: `G` is `shift+g`, and `g g` and
+`G` are different commands.
+
 Multi-stroke routes accept spaces or `>` between strokes and use the bounded
 `keymapOptions.timeoutMs` setting. Equal-precedence conflicts fail compilation;
 a route that is a prefix of another,

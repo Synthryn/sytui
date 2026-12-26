@@ -54,6 +54,7 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Changed
 
+- An upper-case letter in a key binding or key event means Shift plus the letter, so `g g` and `G` are different commands. A binding on `g` no longer fires for Shift+G.
 - A keymap in which one route is a prefix of another, such as `ctrl+k` beside `ctrl+k ctrl+s`, fails to compile and names both commands. Pass `prefixConflicts: "diagnose"` to keep it.
 - `THIRD-PARTY-NOTICES` carries the licence texts of the syntax grammars built into the native
   module, and the CJK font licence opens with its copyright line.
