@@ -39,21 +39,24 @@ import {
   pointerOfRecord,
   type NativeKey,
   type NativePointer,
+  modifierKeys,
+  POINTER_EVENTS,
+  POINTER_PROPS,
 } from "./direct-event-records.ts";
+import { ScrollFollow } from "./direct-scroll-follow.ts";
+import type { InputModifier } from "./host/input-types.ts";
+import { HeldButtons, underPointer } from "./direct-pointer-buttons.ts";
 import { MULTI_CLICK_MS } from "./controllers/shared.ts";
+import { NO_MODIFIERS, PointerPresses } from "./direct-press.ts";
 import { createDirectInput, type DirectInput } from "./direct-input.ts";
 import { createDirectScroll, type DirectScroll } from "./direct-scroll.ts";
 import {
   hasHandler,
   isDisabled,
   isFocusable,
-  isPressable,
-  pressCommandId,
   pressCommandNode,
   propFunction,
 } from "./direct-interaction-props.ts";
-
-const NO_MODIFIERS: readonly string[] = Object.freeze([]);
 
 /** Earlier focus targets kept to restore from when the focused element unmounts. */
 const RETURN_FOCUS_DEPTH = 16;
@@ -65,32 +68,21 @@ function typesInto(target: DirectInstance | undefined, key: string): boolean {
 }
 
 const HOVER_PROPS: readonly string[] = ["onHoverStart", "onHoverEnd"];
-const POINTER_PROPS: readonly string[] = [
-  "onPointerDown",
-  "onPointerMove",
-  "onPointerUp",
-  "onPointerCancel",
-];
-const POINTER_EVENTS = Object.freeze({
-  press: Object.freeze({ type: "pointerdown", name: "onPointerDown" }),
-  move: Object.freeze({ type: "pointermove", name: "onPointerMove" }),
-  release: Object.freeze({ type: "pointerup", name: "onPointerUp" }),
-  cancel: Object.freeze({ type: "pointercancel", name: "onPointerCancel" }),
-} as const);
-
 class Events implements DirectInputHooks {
   readonly #graph: DirectInteractionGraph;
   readonly #batch: (run: () => void) => void;
-  readonly #pressed = new Map<number, DirectInstance>();
+  readonly #presses: PointerPresses;
   /** The element each pressed pointer is captured by until its release or cancel. */
   readonly #captured = new Map<number, DirectInstance>();
   /** Where each pressed pointer last was, so a cancel carries a position. */
   readonly #lastAt = new Map<number, NativePointer>();
   /** Pointers whose press an observer consumed, until their release or cancel. */
   readonly #consumed = new Set<number>();
+  readonly #held = new HeldButtons();
   #hovered: readonly DirectInstance[] = [];
   /** The hover owner and pressed node bridge subtrees are styled from (native node ids). */
   #styleHover: bigint | null = null;
+  readonly #follow: ScrollFollow;
   #styleActive: bigint | null = null;
   readonly #onStyleNodes: (() => void) | undefined;
   readonly #onReply: DirectEventsOptions["onReply"];
@@ -146,6 +138,23 @@ class Events implements DirectInputHooks {
       ...(options.requestFrame === undefined ? {} : { requestFrame: options.requestFrame }),
       ...(options.scrollFeel === undefined ? {} : { feel: options.scrollFeel }),
     });
+    this.#follow = new ScrollFollow({
+      graph: options.graph,
+      scroll: this.#scroll,
+      batch: this.#batch,
+      nodeAt: options.nodeAt,
+      held: () => this.#lastAt.size > 0,
+      hover: (node) => {
+        this.#hover(node);
+        this.#setStyleNodes(node, this.#styleActive);
+      },
+    });
+    this.#presses = new PointerPresses({
+      graph: options.graph,
+      rect: (node) => this.#scroll.rect(node),
+      fire: (instance, name, type, modifiers) =>
+        this.#fire(instance, name, type, "mouse", instance, modifiers),
+    });
     options.graph.bindGeometry((node) => this.#scroll.rect(node));
     options.subscribeCommits?.(() => this.#input.sync());
     const scrollTo = (instance: DirectInstance, row: number, smooth: boolean): void => {
@@ -187,6 +196,7 @@ class Events implements DirectInputHooks {
     this.#graph.flushFocus();
     if (this.#input.sync()) this.#requestFrame?.();
     this.#fireLayoutChanges();
+    this.#follow.accept();
   }
 
   /** Once per accepted commit, `onLayoutChange` on each watcher whose placement or scroll state differs from what it last saw. */
@@ -255,7 +265,7 @@ class Events implements DirectInputHooks {
   }
 
   scrollMoved(): boolean {
-    return this.#scroll.moved();
+    return this.#scroll.scrolled().length > 0;
   }
 
   pointerHeld(): boolean {
@@ -301,6 +311,7 @@ class Events implements DirectInputHooks {
       if (!event.focused) this.#hover(null);
     }
     if (event.type === "resize" || (event.type === "focus" && !event.focused)) {
+      this.#follow.pointerAt = null;
       this.#setStyleNodes(null, null);
       if (event.type === "resize") this.cancelPointers();
     }
@@ -427,7 +438,7 @@ class Events implements DirectInputHooks {
     type: DirectPressEvent["type"] | DirectStateEvent["type"],
     pointerType?: DirectPressEvent["pointerType"],
     source: DirectInstance = instance,
-    modifiers: readonly string[] = NO_MODIFIERS,
+    modifiers: readonly InputModifier[] = NO_MODIFIERS,
   ): void {
     const handler = propFunction(instance, name);
     if (
@@ -439,11 +450,11 @@ class Events implements DirectInputHooks {
     }
     const target = publicInstanceOf(source);
     const event = Object.freeze(
-      pointerType !== undefined
-        ? { type, pointerType, target, modifiers }
+      type === "press" || type === "pressstart" || type === "pressend"
+        ? { type, pointerType, target, modifiers, ...modifierKeys(modifiers) }
         : type === "focus" || type === "blur" || type === "focuswithin"
           ? { type, target, focusVisible: type !== "blur" && this.#keyboardFocus }
-          : { type, target },
+          : { type, pointerType: "mouse" as const, target },
     );
     this.#batch(() => handler(event));
   }
@@ -637,13 +648,6 @@ class Events implements DirectInputHooks {
     return this.#scroll.key(target.handle.node, input.key);
   }
 
-  /** The nearest element at or above the native target that has a press callback. */
-  #pressTarget(node: bigint | null): DirectInstance | null {
-    let at = node === null ? undefined : this.#graph.resolve(node);
-    while (at !== undefined && !isPressable(at)) at = at.parent ?? undefined;
-    return at ?? null;
-  }
-
   #hover(node: bigint | null): void {
     const next: DirectInstance[] = [];
     let at = node === null ? undefined : this.#graph.resolve(node);
@@ -742,6 +746,15 @@ class Events implements DirectInputHooks {
     if (done) this.#captured.delete(input.pointer);
     if (receiver === null) return;
     const { type, name } = POINTER_EVENTS[input.phase];
+    this.#sendPointer(receiver, type, name, input);
+  }
+
+  #sendPointer(
+    receiver: DirectInstance,
+    type: DirectPointerEvent["type"],
+    name: string,
+    input: NativePointer,
+  ): void {
     const handler = propFunction(receiver, name);
     if (
       handler === null ||
@@ -759,6 +772,7 @@ class Events implements DirectInputHooks {
       localRow: input.row - (rect?.row ?? 0),
       pointerType: "mouse",
       button: input.button,
+      buttons: this.#held.mask(input.pointer),
       modifiers: input.modifiers,
       clickCount: this.#click?.count ?? 0,
       target: publicInstanceOf(receiver),
@@ -818,64 +832,75 @@ class Events implements DirectInputHooks {
   #postPointer(input: NativePointer | null, receipt: InputInteractionReceipt | null): void {
     this.syncFocus();
     if (input === null) return;
+    // A button added to or lifted from a held one changes nothing but the set of held buttons.
+    if (this.#held.chorded(input)) return;
     if (input.phase === "press") this.#pointerFocus = this.#graph.focusedNode();
     // A move that names no held button after a press: the terminal lost the release.
     if (input.phase === "move" && input.button === "none") this.#cancelPointer(input.pointer);
     const swallowed = this.#observe(input);
     this.#trackStyleNodes(input, receipt);
-    if (input.phase !== "wheel") this.#hover(input.target);
-    else this.#scrollByWheel(input, receipt);
+    // A release or cancel the route refused names no target: it says nothing about hover.
+    if (receipt !== null) this.#follow.pointerAt = input;
+    if (input.phase !== "wheel") {
+      if (receipt !== null) this.#hover(input.target);
+    } else this.#scrollByWheel(input, receipt);
     if (swallowed) return;
     if (input.phase === "press") this.#countClick(input);
     const last = this.#lastAt.get(input.pointer);
     if (input.phase === "press") this.#lastAt.set(input.pointer, input);
     // A move reports no held button: a cancel carries the one that was pressed.
     else if (input.phase === "move" && last !== undefined) {
-      this.#lastAt.set(input.pointer, { ...input, button: last.button });
+      this.#lastAt.set(input.pointer, { ...input, button: last.button, target: last.target });
     } else if (input.phase === "release" || input.phase === "cancel") {
       this.#lastAt.delete(input.pointer);
     }
+    // The release below ends the capture, so where the pressed pointer is gets read first.
+    const over = this.#presses.over(input, this.#captured.has(input.pointer));
     this.#pointerEvents(input);
     if (this.#input.pointer(input, this.#click?.count ?? 1)) this.#requestFrame?.();
     if (input.phase === "press") {
-      if (input.button !== "primary" || receipt?.route !== "pointer") return;
-      const instance = this.#pressTarget(input.target);
-      if (instance === null) return;
-      this.#pressed.set(input.pointer, instance);
-      this.#fire(instance, "onPressStart", "pressstart", "mouse", instance, input.modifiers);
+      this.#pressDown(input, receipt);
       return;
     }
+    if (input.phase === "move") this.#presses.track(input, over);
     if (input.phase !== "release" && input.phase !== "cancel") return;
-    this.#endPress(input.pointer, input.phase === "release", receipt, input.modifiers);
+    // A release the route refused (the cell under the pointer changed while it was held) still presses.
+    const released = input.phase === "release" && over;
+    this.#presses.end(input.pointer, released, receipt, input.modifiers);
+    if (input.phase === "release" && last !== undefined) this.#finishClick(last, input);
   }
 
-  /** Ends the press of `pointer`; `onPress` follows only a release the route turned into the press command. */
-  #endPress(
-    pointer: number,
-    released: boolean,
-    receipt: InputInteractionReceipt | null,
-    modifiers: readonly string[] = NO_MODIFIERS,
-  ): void {
-    const instance = this.#pressed.get(pointer);
-    if (instance === undefined) return;
-    this.#pressed.delete(pointer);
-    this.#fire(instance, "onPressEnd", "pressend", "mouse", instance, modifiers);
-    if (released && receipt?.command?.commandId === pressCommandId(instance.handle.node)) {
-      this.#fire(instance, "onPress", "press", "mouse", instance, modifiers);
+  /** A secondary press opens a context menu; a primary one the route took as a press starts it. */
+  #pressDown(input: NativePointer, receipt: InputInteractionReceipt | null): void {
+    if (input.button === "secondary") {
+      const menu = this.#pointerReceiver(input.target, ["onContextMenu"]);
+      if (menu !== null) this.#sendPointer(menu, "contextmenu", "onContextMenu", input);
     }
+    if (input.button === "primary" && receipt?.route === "pointer") this.#presses.start(input);
+  }
+
+  /** `onDoubleClick` or `onAuxClick` for a press and release that were both on the element. */
+  #finishClick(down: NativePointer, up: NativePointer): void {
+    const primary = up.button === "primary";
+    if (primary && this.#click?.count !== 2) return;
+    const name = primary ? "onDoubleClick" : "onAuxClick";
+    const receiver = this.#pointerReceiver(down.target, [name]);
+    if (receiver === null || !underPointer(this.#scroll.rect(receiver.handle.node), up)) return;
+    this.#sendPointer(receiver, primary ? "dblclick" : "auxclick", name, up);
   }
 
   /** The surface changed under the pointers: like the web, every captured pointer and press is cancelled, with no `onPress`. */
   cancelPointers(): void {
     this.#input.cancelPointer();
     this.#click = null;
-    const pointers = new Set([...this.#captured.keys(), ...this.#pressed.keys()]);
+    const pointers = new Set([...this.#captured.keys(), ...this.#presses.pointers()]);
     for (const pointer of pointers) this.#cancelPointer(pointer);
     this.#setStyleNodes(this.#styleHover, null);
   }
 
   #cancelPointer(pointer: number): void {
-    if (!this.#captured.has(pointer) && !this.#pressed.has(pointer) && !this.#lastAt.has(pointer)) {
+    this.#held.forget(pointer);
+    if (!this.#captured.has(pointer) && !this.#presses.has(pointer) && !this.#lastAt.has(pointer)) {
       return;
     }
     const last = this.#lastAt.get(pointer);
@@ -883,7 +908,7 @@ class Events implements DirectInputHooks {
     this.#consumed.delete(pointer);
     if (last !== undefined) this.#pointerEvents({ ...last, phase: "cancel", deltaRow: 0 });
     else this.#captured.delete(pointer);
-    this.#endPress(pointer, false, null);
+    this.#presses.end(pointer, false, null);
     this.#setStyleNodes(this.#styleHover, null);
   }
 }

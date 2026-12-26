@@ -34,6 +34,8 @@ export interface DirectHostBindings {
   readonly isInputBound: (node: bigint) => boolean;
   /** The character an input shows at a window cell, from the applied native frame. */
   readonly caretAt: InputCaretQuery;
+  /** The node under a window cell, from the applied native frame. */
+  readonly nodeAt: (column: number, row: number) => bigint | null;
   /** Moves host focus to a native node (`ref.focus()`); throws when refused. */
   readonly focus: (node: bigint) => void;
   /** Leaves nothing focused (`ref.blur()`). */

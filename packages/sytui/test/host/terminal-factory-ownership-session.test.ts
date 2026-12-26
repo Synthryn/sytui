@@ -263,7 +263,7 @@ describe("terminal app factory", () => {
     });
     await expect(runtime.host.open()).resolves.toMatchObject({ state: "active" });
     expect(new TextDecoder().decode(Uint8Array.from(output.bytes))).toContain(
-      "\u001b[?1003h\u001b[?1006h",
+      "\u001b[?1000h\u001b[?1002h\u001b[?1003h\u001b[?1006h",
     );
 
     const pendingRead = runtime.host.read();
@@ -643,11 +643,11 @@ describe("terminal app factory", () => {
     await expect(runtime.host.open()).resolves.toMatchObject({ state: "active" });
     expect(runtime.selection.modes.mouse).toBe(true);
     const openedBytes = new TextDecoder().decode(Uint8Array.from(output.bytes));
-    expect(openedBytes).toContain("\u001b[?1003h\u001b[?1006h");
+    expect(openedBytes).toContain("\u001b[?1000h\u001b[?1002h\u001b[?1003h\u001b[?1006h");
 
     await expect(runtime.host.close()).resolves.toMatchObject({ outcome: "closed" });
     const closedBytes = new TextDecoder().decode(Uint8Array.from(output.bytes));
-    expect(closedBytes).toContain("\u001b[?1006l\u001b[?1003l");
+    expect(closedBytes).toContain("\u001b[?1006l\u001b[?1003l\u001b[?1002l\u001b[?1000l");
   });
 
   it("collects TTY facts from the default stdio streams", () => {

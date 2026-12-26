@@ -4,10 +4,12 @@ import type {
   NativeInputRecord,
   SemanticEvent,
 } from "./host/index.ts";
+import type { SemanticEventModifier } from "./host/event-decoder.ts";
+import type { InputModifier } from "./host/input-types.ts";
 import { nativeRecordSuperseded } from "./host/native-input-private.ts";
 import { publicInstanceOf, type DirectHandle, type DirectInstance } from "./react/index.ts";
 import type { PropagatingEvent } from "./direct-interaction-graph.ts";
-import type { DirectKeyEvent } from "./direct-event-types.ts";
+import type { DirectKeyEvent, DirectModifierKeys } from "./direct-event-types.ts";
 import { shortcutKey } from "./runtime/layout-fallback-key.ts";
 
 type KeyPhase = "press" | "repeat" | "release";
@@ -17,7 +19,7 @@ export type NativeKey = Readonly<{
   /** The US key at the pressed position, when the terminal reports it. */
   baseLayoutKey?: string;
   text: string | null;
-  modifiers: readonly string[];
+  modifiers: readonly InputModifier[];
   phase: KeyPhase;
 }>;
 
@@ -30,7 +32,7 @@ export type NativePointer = Readonly<{
   target: bigint | null;
   /** Wheel rows, positive downward; zero for every other phase. */
   deltaRow: number;
-  modifiers: readonly string[];
+  modifiers: readonly InputModifier[];
   /** When a mouse report arrived from the terminal. */
   at?: number;
 }>;
@@ -43,7 +45,11 @@ export class KeyEvent implements DirectKeyEvent, PropagatingEvent {
   readonly key: string;
   readonly shortcutKey: string;
   readonly text: string | null;
-  readonly modifiers: readonly string[];
+  readonly modifiers: readonly InputModifier[];
+  readonly shiftKey: boolean;
+  readonly ctrlKey: boolean;
+  readonly altKey: boolean;
+  readonly metaKey: boolean;
   readonly repeat: boolean;
   readonly target: DirectHandle;
   defaultPrevented = false;
@@ -57,6 +63,11 @@ export class KeyEvent implements DirectKeyEvent, PropagatingEvent {
     this.shortcutKey = shortcutKey(input);
     this.text = input.text;
     this.modifiers = Object.freeze([...input.modifiers]);
+    const keys = modifierKeys(this.modifiers);
+    this.shiftKey = keys.shiftKey;
+    this.ctrlKey = keys.ctrlKey;
+    this.altKey = keys.altKey;
+    this.metaKey = keys.metaKey;
     this.repeat = input.phase === "repeat";
     this.target = publicInstanceOf(target);
     this.#current = this.target;
@@ -85,8 +96,17 @@ export class KeyEvent implements DirectKeyEvent, PropagatingEvent {
 }
 
 /** The app-facing name of a modifier: the protocol says `control`. */
-function modifierName(modifier: string): string {
+function modifierName(modifier: SemanticEventModifier): InputModifier {
   return modifier === "control" ? "ctrl" : modifier;
+}
+
+export function modifierKeys(modifiers: readonly InputModifier[]): DirectModifierKeys {
+  return {
+    shiftKey: modifiers.includes("shift"),
+    ctrlKey: modifiers.includes("ctrl"),
+    altKey: modifiers.includes("alt"),
+    metaKey: modifiers.includes("meta") || modifiers.includes("super"),
+  };
 }
 
 export function keyOf(event: SemanticEvent): NativeKey | null {
@@ -180,3 +200,16 @@ export function pointerOfRecord(
     ...(record.arrivedAtMs === undefined ? {} : { at: record.arrivedAtMs }),
   };
 }
+
+export const POINTER_PROPS: readonly string[] = [
+  "onPointerDown",
+  "onPointerMove",
+  "onPointerUp",
+  "onPointerCancel",
+];
+export const POINTER_EVENTS = Object.freeze({
+  press: Object.freeze({ type: "pointerdown", name: "onPointerDown" }),
+  move: Object.freeze({ type: "pointermove", name: "onPointerMove" }),
+  release: Object.freeze({ type: "pointerup", name: "onPointerUp" }),
+  cancel: Object.freeze({ type: "pointercancel", name: "onPointerCancel" }),
+} as const);

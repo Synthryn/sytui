@@ -52,6 +52,11 @@ pub(crate) fn color_host() -> ColorHost {
     }
 }
 
+/// `SYTUI_SHIFT_CLICK=1`: the app takes Shift+click from the terminal.
+pub(crate) fn shift_click_reported() -> bool {
+    std::env::var_os("SYTUI_SHIFT_CLICK").is_some_and(|value| value == "1")
+}
+
 /// A locale is declared by `LC_ALL`, `LC_CTYPE` or `LANG`, in that order of precedence.
 pub(crate) fn locale_declared() -> bool {
     std::env::var_os("LC_ALL")

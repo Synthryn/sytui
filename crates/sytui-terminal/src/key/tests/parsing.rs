@@ -560,3 +560,13 @@ fn a_disambiguating_terminal_gets_a_longer_escape_window() {
         [TerminalInputEvent { event: InputEvent::Key(event), .. }] if event.key == Key::Up
     ));
 }
+
+#[test]
+fn back_and_forward_buttons_are_not_primary_or_middle_presses() {
+    let mut parser = InputParser::new();
+    for bytes in [&b"\x1b[<128;5;5M"[..], b"\x1b[<129;5;5M", b"\x1b[<128;5;5m", b"\x1b[M\xa0%%"] {
+        assert_eq!(parser.feed(bytes, 0).events, Vec::new(), "{bytes:?}");
+    }
+    let next = parser.feed(b"\x1b[<0;5;5M", 0).events;
+    assert!(matches!(&*next, [TerminalInputEvent { event: InputEvent::Mouse(_), .. }]));
+}

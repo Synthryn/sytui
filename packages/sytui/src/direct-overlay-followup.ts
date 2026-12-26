@@ -86,9 +86,11 @@ export function directOverlayFollowup(options: {
       overlays: options.overlays,
       plan,
     });
+    const { scroll: _ran, ...context } = options.context;
     return Object.freeze({
       bytes: options.emptyCommit(),
-      context: Object.freeze({ ...options.context, overlays: plan.overlays }),
+      // The natural commit already ran the scroll gestures; running them again would scroll twice.
+      context: Object.freeze({ ...context, overlays: plan.overlays }),
       artifacts: options.artifacts,
       nativeOverlayPlan: plan,
     });

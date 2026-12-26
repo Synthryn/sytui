@@ -132,6 +132,13 @@ describe("pointer authorization and host state", () => {
         active,
         mouse("move", { pointerId: 7, device: "touch", button: "secondary" }),
       ),
+    ).toBe(true);
+    // Only the button that began the gesture ends it.
+    expect(
+      hasActivePointerForRoute(
+        active,
+        mouse("release", { pointerId: 7, device: "touch", button: "secondary" }),
+      ),
     ).toBe(false);
 
     expect(

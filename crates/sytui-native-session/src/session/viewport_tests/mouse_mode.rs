@@ -433,7 +433,7 @@ pub(super) const MOUSE_ACK_MARKER: &[u8] = b"SYTUI_TEST_MOUSE_ACK";
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 fn assert_mouse_mode_transcript(output: &[u8]) -> Result<(), Box<dyn std::error::Error>> {
-    let track_enable = b"\x1b[?1003h";
+    let track_enable = b"\x1b[?1000h\x1b[?1002h\x1b[?1003h";
     let sgr_enable = b"\x1b[?1006h\x1b[?2004h\x1b[>4;1m";
     let track_enable_at = output
         .windows(track_enable.len())
@@ -443,7 +443,7 @@ fn assert_mouse_mode_transcript(output: &[u8]) -> Result<(), Box<dyn std::error:
         .windows(sgr_enable.len())
         .position(|window| window == sgr_enable)
         .ok_or("PTY did not receive DEC SGR enable")?;
-    let track_disable = b"\x1b[?1003l";
+    let track_disable = b"\x1b[?1003l\x1b[?1002l\x1b[?1000l";
     let sgr_disable = b"\x1b[?1006l\x1b[?2004l\x1b[>4m";
     let ack_at = output
         .windows(MOUSE_ACK_MARKER.len())

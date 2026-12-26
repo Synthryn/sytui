@@ -169,12 +169,15 @@ fn interrupted_frame_cleanup_preserves_the_mouse_mode_lease() {
 
     assert!(session.mouse_tracking);
     assert!(session.sgr_mouse);
-    assert_eq!(session.io().output(), b"\x1b[?1003h\x1b[?1006h\x1b[?2004h\x1b[=5;1u\x1b[3\x1b[0m");
+    assert_eq!(
+        session.io().output(),
+        b"\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1006h\x1b[?2004h\x1b[=5;1u\x1b[3\x1b[0m"
+    );
     session.write_frame(b"next").expect("frame output resumes after cleanup");
     session.close().expect("close releases the mouse lease");
     assert_eq!(
         session.io().output(),
-        b"\x1b[?1003h\x1b[?1006h\x1b[?2004h\x1b[=5;1u\x1b[3\x1b[0mnext\x1b[?1006l\x1b[?2004l\x1b[=0;1u\x1b[?1003l"
+        b"\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1006h\x1b[?2004h\x1b[=5;1u\x1b[3\x1b[0mnext\x1b[?1006l\x1b[?2004l\x1b[=0;1u\x1b[?1003l\x1b[?1002l\x1b[?1000l"
     );
 }
 

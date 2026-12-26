@@ -230,7 +230,11 @@ impl InputParser {
                 && let Some(mouse) =
                     parse_sgr_mouse(&parsed.parameters, final_byte == 'm', self.mouse_encoding)
             {
-                self.emit_mouse(events, mouse);
+                // Buttons 8 to 11 (Back, Forward) have no pointer event: as button `None` they
+                // would read as a press, or as the release of the button already held.
+                if parsed.parameters[0].is_none_or(|code| code & 128 == 0) {
+                    self.emit_mouse(events, mouse);
+                }
                 return true;
             }
         }

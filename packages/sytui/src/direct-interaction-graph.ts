@@ -66,6 +66,8 @@ export interface DirectInteractionGraph
   observeKey(event: DirectKeyObservation): void;
   /** Hands one pointer report to the global observers, in subscription order. */
   observePointer(event: DirectPointerObservation): void;
+  /** Hands one scrolled container to the scroll observers. */
+  observeScroll(scrolled: DirectInstance): void;
   /** The mounted elements with an `onLayoutChange` or `onScroll` handler, by native node. */
   layoutWatchers(): ReadonlyMap<bigint, DirectInstance>;
   /** The modal overlay on top in the live tree, ahead of the commit that publishes it; undefined when none is open. */
@@ -129,6 +131,7 @@ class Graph implements DirectInteractionGraph {
   readonly #modals = new Set<DirectInstance>();
   readonly #keyListeners = new Set<(event: DirectKeyObservation) => void>();
   readonly #pointerListeners = new Set<(event: DirectPointerObservation) => void>();
+  readonly #scrollListeners = new Set<(scrolled: DirectInstance) => void>();
 
   constructor(options: DirectInteractionGraphOptions) {
     this.#options = options;
@@ -234,6 +237,13 @@ class Graph implements DirectInteractionGraph {
     };
   }
 
+  subscribeScroll(listener: (scrolled: DirectInstance) => void): () => void {
+    this.#scrollListeners.add(listener);
+    return () => {
+      this.#scrollListeners.delete(listener);
+    };
+  }
+
   subscribeKey(listener: (event: DirectKeyObservation) => void): () => void {
     this.#keyListeners.add(listener);
     return () => {
@@ -247,6 +257,10 @@ class Graph implements DirectInteractionGraph {
 
   observePointer(event: DirectPointerObservation): void {
     for (const listener of Array.from(this.#pointerListeners)) listener(event);
+  }
+
+  observeScroll(scrolled: DirectInstance): void {
+    for (const listener of Array.from(this.#scrollListeners)) listener(scrolled);
   }
 
   focused(): DirectInstance | undefined {

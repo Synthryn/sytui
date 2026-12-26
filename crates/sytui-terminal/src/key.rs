@@ -28,9 +28,10 @@ pub use validation::parse_key;
 
 #[cfg(test)]
 use encoding::key_from_codepoint;
+pub(crate) use encoding::mouse_button;
 use encoding::{
-    csi_key, keypad_key, kitty_key, kitty_text_only, modify_other_keys, mouse_button, parse_csi,
-    parse_sgr_mouse, tilde_key,
+    csi_key, keypad_key, kitty_key, kitty_text_only, modify_other_keys, parse_csi, parse_sgr_mouse,
+    tilde_key,
 };
 use modifier::{csi_modifiers, kitty_modifiers, mouse_modifiers};
 use validation::{

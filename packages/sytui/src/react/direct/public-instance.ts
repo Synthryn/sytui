@@ -136,6 +136,8 @@ export interface DirectFocusHost {
   focused(): DirectInstance | undefined;
   /** Observes every pointer report, in subscription order, ahead of the elements; returns the unsubscribe. */
   subscribePointer(listener: (event: DirectPointerObservation) => void): () => void;
+  /** Observes every container that scrolled, after the commit that moved it; returns the unsubscribe. */
+  subscribeScroll(listener: (scrolled: DirectInstance) => void): () => void;
   /** Observes every key stroke, in subscription order, ahead of the elements; returns the unsubscribe. */
   subscribeKey(listener: (event: DirectKeyObservation) => void): () => void;
 }

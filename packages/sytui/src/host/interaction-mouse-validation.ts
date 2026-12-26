@@ -29,6 +29,8 @@ export function validateMouseEvent(
     return { error: MULTI_CONTACT_POINTER_ERROR, kind: "error" };
   }
   if (event.action === "press" && activePointer !== null) {
+    // A second button of a held pointer is part of the same gesture, not a second contact.
+    if (isChordedPress(activePointer, event)) return { kind: "receipt" };
     return { error: ACTIVE_POINTER_ERROR, kind: "error" };
   }
   if (isMismatchedActiveLifecycle(activePointer, event)) return { kind: "receipt" };
@@ -52,6 +54,13 @@ export function lostRelease(active: ActivePointerState | null, event: InputMouse
     active.device === (event.device ?? "mouse") &&
     event.action === "move" &&
     event.button === "none"
+  );
+}
+
+function isChordedPress(active: ActivePointerState, event: InputMouseEvent): boolean {
+  return (
+    active.button !== event.button &&
+    hasActivePointerForRoute(active, { ...event, button: active.button })
   );
 }
 

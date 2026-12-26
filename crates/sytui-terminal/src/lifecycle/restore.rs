@@ -6,12 +6,30 @@ use super::model::{
     RETRY_SYNCHRONIZED_OUTPUT, RestoreError, RestoreOutcome, SessionError, SuspendSnapshot,
     SuspendedInputModes, TerminalSession,
 };
+use crate::config::shift_click_reported;
 use crate::output::{
     END_SYNCHRONIZED_OUTPUT, PendingControl, RESET_CURSOR_COLOR, RESET_CURSOR_SHAPE, RESET_STYLE,
     SHOW_CURSOR, STRING_TERMINATOR,
 };
 use crate::{PlatformError, TerminalIo, TerminalIoError, TerminalPlatform};
 
+/// Click, drag and any-motion reporting. A terminal keeps the last of these it knows, so one that
+/// lacks any-motion still reports clicks and drags.
+const MOUSE_TRACKING_ENABLE: &[u8] = b"\x1b[?1000h\x1b[?1002h\x1b[?1003h";
+const MOUSE_TRACKING_DISABLE: &[u8] = b"\x1b[?1003l\x1b[?1002l\x1b[?1000l";
+// The same modes around XTSHIFTESCAPE, which asks for Shift+click instead of leaving it to the
+// terminal's own selection.
+const MOUSE_AND_SHIFT_ENABLE: &[u8] = b"\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[>1s";
+const MOUSE_AND_SHIFT_DISABLE: &[u8] = b"\x1b[>0s\x1b[?1003l\x1b[?1002l\x1b[?1000l";
+
+fn mouse_tracking_bytes(enabled: bool, shift_click: bool) -> &'static [u8] {
+    match (enabled, shift_click) {
+        (true, false) => MOUSE_TRACKING_ENABLE,
+        (false, false) => MOUSE_TRACKING_DISABLE,
+        (true, true) => MOUSE_AND_SHIFT_ENABLE,
+        (false, true) => MOUSE_AND_SHIFT_DISABLE,
+    }
+}
 /// SGR mouse encoding, bracketed paste and Kitty keyboard disambiguation share one lease: an
 /// application that takes pointer reports also wants pasted text delimited and modified Enter, Tab
 /// and Backspace told apart from the plain keys, and all are released together. `CSI = flags ; 1 u`
@@ -244,7 +262,7 @@ where
         [
             (self.intent.alternate_screen, ALTERNATE_SCREEN_REPLAY),
             (self.intent.cursor_hidden, &b"\x1b[?25l"[..]),
-            (self.mouse_tracking, &b"\x1b[?1003h"[..]),
+            (self.mouse_tracking, mouse_tracking_bytes(true, shift_click_reported())),
             (self.sgr_mouse, self.sgr_mouse_bytes(true)),
             (self.focus_reporting, FOCUS_REPORTING_ENABLE),
             (self.color_scheme_reports, COLOR_SCHEME_REPORTS_ENABLE),
@@ -283,7 +301,12 @@ where
 
     fn set_mouse_mode(&mut self, tracking: bool, enabled: bool) -> Result<(), SessionError> {
         let (current, retry, enable_bytes, disable_bytes) = if tracking {
-            (self.mouse_tracking, RETRY_MOUSE_TRACKING, &b"\x1b[?1003h"[..], &b"\x1b[?1003l"[..])
+            (
+                self.mouse_tracking,
+                RETRY_MOUSE_TRACKING,
+                mouse_tracking_bytes(true, shift_click_reported()),
+                mouse_tracking_bytes(false, shift_click_reported()),
+            )
         } else {
             (
                 self.sgr_mouse,
@@ -591,7 +614,7 @@ where
             }
         }
         if self.mouse_tracking || self.control_retry & RETRY_MOUSE_TRACKING != 0 {
-            match self.write_control(b"\x1b[?1003l") {
+            match self.write_control(mouse_tracking_bytes(false, shift_click_reported())) {
                 Ok(()) => {
                     self.mouse_tracking = false;
                     self.control_retry &= !RETRY_MOUSE_TRACKING;
@@ -720,5 +743,17 @@ where
         self.output.mark_cleanup_complete();
         self.control_retry &= !RETRY_OUTPUT;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod shift_click_tests {
+    use super::mouse_tracking_bytes;
+
+    #[test]
+    fn shift_reporting_is_asked_for_only_when_on_and_given_back_first() {
+        assert!(!mouse_tracking_bytes(true, false).ends_with(b"s"));
+        assert!(mouse_tracking_bytes(true, true).ends_with(b"\x1b[>1s"));
+        assert!(mouse_tracking_bytes(false, true).starts_with(b"\x1b[>0s"));
     }
 }

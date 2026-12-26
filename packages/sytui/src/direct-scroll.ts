@@ -38,8 +38,8 @@ const NOTCH_GAP_MS = 32;
 export interface DirectScroll {
   /** Records the accepted commit's geometry, the only source of scroll extents and offsets. */
   accept(commit: NativeAppliedCommit | null): void;
-  /** Whether the last accepted commit moved any container's offset: what anchored overlays were planned from is stale. */
-  moved(): boolean;
+  /** The containers whose scroll row the last accepted commit moved: what was planned from their rows is stale. */
+  scrolled(): readonly string[];
   /** Queues a wheel report of `delta` rows over `node`; Rust picks the container, the notch and the glide. */
   wheel(node: bigint, delta: number): void;
   /** Queues the scroll a plain navigation key performs from `node`; false when the key is no scroll key or no container at or above `node` can move that way, so it stays free. */
@@ -102,7 +102,7 @@ class Scroll implements DirectScroll {
   #commands: NativeScrollCommand[] = [];
   /** When wheel reports were last handed to a commit, and how long the event loop had idled then. */
   #wheeled: { readonly at: number; readonly idle: number } | undefined;
-  #moved = false;
+  #scrolled: readonly string[] = [];
 
   constructor(options: DirectScrollOptions) {
     this.#graph = options.graph;
@@ -113,13 +113,13 @@ class Scroll implements DirectScroll {
 
   accept(commit: NativeAppliedCommit | null): void {
     const placements = commit?.geometry?.placements ?? [];
-    this.#moved = scrollMoved(this.#placements, placements);
+    this.#scrolled = scrolledNodes(this.#placements, placements);
     this.#placements = placements;
     this.#index = null;
   }
 
-  moved(): boolean {
-    return this.#moved;
+  scrolled(): readonly string[] {
+    return this.#scrolled;
   }
 
   cancel(node: bigint): void {
@@ -299,22 +299,30 @@ class Scroll implements DirectScroll {
 }
 
 /**
- * Whether a placement present in both commits changed its scroll row. A commit that replaced a few
- * placements of the last one is compared at those positions alone.
+ * The nodes of placements present in both commits whose scroll row changed. A commit that replaced a
+ * few placements of the last one is compared at those positions alone.
  */
-function scrollMoved(
+function scrolledNodes(
   before: readonly NativeGeometryPlacement[],
   after: readonly NativeGeometryPlacement[],
-): boolean {
+): readonly string[] {
+  const moved: string[] = [];
+  const compare = (known: NativeGeometryPlacement | undefined, next: NativeGeometryPlacement) => {
+    if (known !== undefined && known.scrollOffset.rows !== next.scrollOffset.rows) {
+      moved.push(next.nativeNode);
+    }
+  };
   const changed = patchedPositions(after, before);
   if (changed?.every((at) => before[at]?.nativeNode === after[at]?.nativeNode) === true) {
-    return changed.some((at) => before[at]?.scrollOffset.rows !== after[at]?.scrollOffset.rows);
+    for (const at of changed) {
+      const next = after[at];
+      if (next !== undefined) compare(before[at], next);
+    }
+  } else {
+    const earlier = new Map(before.map((placement) => [placement.nativeNode, placement]));
+    for (const placement of after) compare(earlier.get(placement.nativeNode), placement);
   }
-  const earlier = new Map(before.map((placement) => [placement.nativeNode, placement]));
-  return after.some((placement) => {
-    const known = earlier.get(placement.nativeNode);
-    return known !== undefined && known.scrollOffset.rows !== placement.scrollOffset.rows;
-  });
+  return moved;
 }
 
 function insets(value: DirectScrollInsets | undefined): { top: number; bottom: number } {

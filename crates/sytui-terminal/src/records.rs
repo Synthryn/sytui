@@ -4,6 +4,8 @@ use core::fmt;
 
 use sytui_protocol::Modifiers;
 
+use crate::key::mouse_button;
+
 /// Mouse button identified by a terminal report.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum MouseButton {
@@ -207,16 +209,7 @@ fn parse_sgr_mouse(bytes: &[u8], encoding: MouseEncoding) -> Result<MouseEvent, 
     let motion = code & 32 != 0;
     let wheel = code & 64 != 0;
     let button_code = code & 3;
-    let button = if wheel {
-        MouseButton::None
-    } else {
-        match button_code {
-            0 => MouseButton::Primary,
-            1 => MouseButton::Middle,
-            2 => MouseButton::Secondary,
-            _ => MouseButton::None,
-        }
-    };
+    let button = if wheel { MouseButton::None } else { mouse_button(u32::from(code)) };
     let action = if wheel {
         MouseAction::wheel(u32::from(code))
     } else if release == b'm' {
@@ -255,12 +248,7 @@ fn parse_x10_mouse(bytes: &[u8]) -> Result<MouseEvent, RecordParseError> {
     let row = bytes[5].checked_sub(33).ok_or(RecordParseError::InvalidValue)?;
     let motion = code & 32 != 0;
     let button_code = code & 3;
-    let button = match button_code {
-        0 => MouseButton::Primary,
-        1 => MouseButton::Middle,
-        2 => MouseButton::Secondary,
-        _ => MouseButton::None,
-    };
+    let button = mouse_button(u32::from(code));
     let wheel = code & 64 != 0;
     let action = if wheel {
         MouseAction::wheel(u32::from(code))

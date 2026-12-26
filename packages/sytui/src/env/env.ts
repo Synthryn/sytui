@@ -58,6 +58,11 @@ export function escapeTimeoutSetting(): number | undefined {
   return Number.isInteger(value) && value > 0 && value <= 0xffff_ffff ? value : undefined;
 }
 
+/** `SYTUI_SHIFT_CLICK=1`: the app takes Shift+click from the terminal (XTSHIFTESCAPE). */
+export function shiftClickSetting(): boolean {
+  return process.env.SYTUI_SHIFT_CLICK === "1";
+}
+
 /** `SYTUI_PROFILE`: `1`, `0` or a frame budget in milliseconds. */
 export function profileSetting(): string | undefined {
   return process.env.SYTUI_PROFILE;

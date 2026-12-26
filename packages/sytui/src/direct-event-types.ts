@@ -1,3 +1,4 @@
+import type { InputModifier } from "./host/input-types.ts";
 import type {
   InputInteractionReceipt,
   InputKeyEvent,
@@ -90,6 +91,8 @@ export interface DirectEventsOptions {
   readonly scrollFeel?: ScrollFeel;
   /** Where the text of an input is under a window cell, read from the applied frame; null over no text. */
   readonly caretAt?: InputCaretQuery;
+  /** The node under a window cell, read from the applied frame; hover follows a scroll with it. */
+  readonly nodeAt?: (column: number, row: number) => bigint | null;
   /** Milliseconds on a monotonic clock, for click counts; default `performance.now`. */
   readonly now?: () => number;
   /** Offered every terminal reply (an answer to a query the app sent); true consumes it. */
@@ -98,14 +101,22 @@ export interface DirectEventsOptions {
   readonly chordPending?: () => boolean;
 }
 
+/** The modifier booleans of a DOM event. `metaKey` is Command or the Windows key. */
+export interface DirectModifierKeys {
+  readonly shiftKey: boolean;
+  readonly ctrlKey: boolean;
+  readonly altKey: boolean;
+  readonly metaKey: boolean;
+}
+
 /** The event `onKeyDown`/`onKeyUp` (and their `Capture` variants) receive. */
-export interface DirectKeyEvent {
+export interface DirectKeyEvent extends DirectModifierKeys {
   readonly type: "keydown" | "keyup";
   readonly key: string;
   /** The key to compare with a shortcut: the US key when Ctrl or Alt is held on a non-Latin layout. */
   readonly shortcutKey: string;
   readonly text: string | null;
-  readonly modifiers: readonly string[];
+  readonly modifiers: readonly InputModifier[];
   readonly repeat: boolean;
   readonly target: DirectHandle;
   readonly currentTarget: DirectHandle;
@@ -123,11 +134,11 @@ export interface DirectPasteEvent {
 }
 
 /** The event `onPress`, `onPressStart` and `onPressEnd` receive. */
-export interface DirectPressEvent {
+export interface DirectPressEvent extends DirectModifierKeys {
   readonly type: "press" | "pressstart" | "pressend";
   readonly pointerType: "keyboard" | "mouse";
   /** The keys held during a mouse press; empty for a keyboard press, whose stroke `onKeyDown` saw. */
-  readonly modifiers: readonly string[];
+  readonly modifiers: readonly InputModifier[];
   readonly target: DirectHandle;
 }
 
@@ -137,19 +148,33 @@ export interface DirectPressEvent {
  */
 export interface DirectStateEvent {
   readonly type: "hoverstart" | "hoverend" | "focus" | "blur" | "focuswithin" | "blurwithin";
+  /** On `hoverstart` and `hoverend`. */
+  readonly pointerType?: "mouse";
   readonly target: DirectHandle;
   /** On `focus` and `focuswithin`: whether the last input was the keyboard (the host's `focus-visible`); false on `blur`. */
   readonly focusVisible?: boolean;
 }
 
 /**
- * The event `onPointerDown/Move/Up/Cancel` receive. A pointer press goes to the nearest element
+ * The event `onPointerDown/Move/Up/Cancel`, `onDoubleClick`, `onContextMenu` and `onAuxClick`
+ * receive. A pointer press goes to the nearest element
  * at or above the hit one that has any pointer handler, and that element captures the pointer:
  * `Move`, `Up` and `Cancel` follow to it until release, wherever the pointer is. Without a
  * capture, `Move` goes to the nearest element under the pointer with `onPointerMove`.
+ *
+ * The click events go to the nearest element with that handler: `contextmenu` when the secondary
+ * button goes down, `dblclick` after the second primary click and `auxclick` after a middle or
+ * secondary click, the last two only when press and release are both on it.
  */
 export interface DirectPointerEvent {
-  readonly type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel";
+  readonly type:
+    | "pointerdown"
+    | "pointermove"
+    | "pointerup"
+    | "pointercancel"
+    | "dblclick"
+    | "contextmenu"
+    | "auxclick";
   /** The pointer's cell in the terminal window. */
   readonly column: number;
   readonly row: number;
@@ -158,8 +183,10 @@ export interface DirectPointerEvent {
   readonly localRow: number;
   readonly pointerType: "keyboard" | "mouse";
   readonly button: string;
+  /** The buttons still down, as the DOM's bit set: 1 primary, 2 secondary, 4 middle. */
+  readonly buttons: number;
   /** Held keys as the terminal reports them: `shift`, `alt`, `ctrl`. Most terminals keep Shift for their own selection. */
-  readonly modifiers: readonly string[];
+  readonly modifiers: readonly InputModifier[];
   /** 1 for a single click, 2 for a double, counting on: the DOM's `detail`. The count of the last press on moves and releases. */
   readonly clickCount: number;
   /** The element receiving the event: the capturing one while captured. */

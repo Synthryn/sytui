@@ -1,3 +1,4 @@
+import { shiftClickSetting } from "../env/env.ts";
 import { writeSync } from "node:fs";
 import { logEvent } from "../core/logging.ts";
 import { loadNativeBinding } from "./native-loader.ts";
@@ -71,7 +72,8 @@ export function holdStderr(alternateScreen: boolean): void {
   void process.stderr;
   try {
     const held = loadNativeBinding().heldStderr;
-    const leave = alternate ? `${RESTORE_MODES}\u001b[?1049l` : RESTORE_MODES;
+    const modes = shiftClickSetting() ? `\u001b[>0s${RESTORE_MODES}` : RESTORE_MODES;
+    const leave = alternate ? `${modes}\u001b[?1049l` : modes;
     if (held?.hold(leave) !== true) return;
     stderr = held;
     redirectStreamWrites();

@@ -47,7 +47,7 @@ fn suspend_resume_reacquires_the_mouse_mode_lease() {
 
     assert_eq!(
         session.io().output(),
-        b"\x1b[?1003h\x1b[?1006h\x1b[?2004h\x1b[=5;1u\x1b[?1006l\x1b[?2004l\x1b[=0;1u\x1b[?1003l\x1b[?1003h\x1b[?1006h\x1b[?2004h\x1b[=5;1u\x1b[?1006l\x1b[?2004l\x1b[=0;1u\x1b[?1003l"
+        b"\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1006h\x1b[?2004h\x1b[=5;1u\x1b[?1006l\x1b[?2004l\x1b[=0;1u\x1b[?1003l\x1b[?1002l\x1b[?1000l\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1006h\x1b[?2004h\x1b[=5;1u\x1b[?1006l\x1b[?2004l\x1b[=0;1u\x1b[?1003l\x1b[?1002l\x1b[?1000l"
     );
 }
 
@@ -149,7 +149,7 @@ fn a_mode_replay_repeats_only_the_modes_the_session_holds() {
     session.acquire_mouse_mode_lease().expect("mouse lease acquired");
     let replay = session.mode_replay();
     let holds = |mode: &[u8]| replay.windows(mode.len()).any(|bytes| bytes == mode);
-    assert!(holds(b"\x1b[?1003h"));
+    assert!(holds(b"\x1b[?1000h\x1b[?1002h\x1b[?1003h"));
     assert!(holds(b"\x1b[?1006h"));
     assert!(holds(b"\x1b[?2004h"));
     assert!(!holds(b"\x1b[?25l"), "a visible cursor stays visible");

@@ -360,6 +360,7 @@ function directSource(
     blur: () => undefined,
     focus: () => undefined,
     caretAt: () => null,
+    nodeAt: () => null,
     style: () => FIXTURE_STYLE,
   });
   const tracked = trackNativeRoot(assembly.renderRoot);

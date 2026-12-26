@@ -8,6 +8,12 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Added
 
+- `SYTUI_SHIFT_CLICK=1` asks the terminal for Shift+click, which otherwise stays with the terminal's
+  own selection.
+- Pointer events report held `buttons`; `onDoubleClick`, `onContextMenu` and `onAuxClick` are new; press and key events have `shiftKey`, `ctrlKey`, `altKey` and `metaKey`, hover events `pointerType`, and `modifiers` is typed as the six modifier names.
+- A mouse press ends when the pointer leaves the element and starts again when it returns;
+  `useHover` ends when disabled and `usePress` when unmounted; a held click is no longer lost when
+  the cell under the pointer changes between text and padding.
 - Every package entry loads with `require()`, and the package imports under Deno.
 - `@synthryn/sytui/bundler` with `writeRuntimeAssets`, which makes a bundled application run from
   its output directory. A bundler now takes unbundled modules and drops the ones an app does not use.
@@ -107,6 +113,11 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Fixed
 
+- A scroll closes the tooltip of a scrolled-away trigger and moves hover to what is now under the
+  pointer. A wheel step no longer runs twice when an anchored overlay follows its trigger.
+- A second mouse button pressed during a drag no longer breaks the first press.
+- Clicks and drags work in terminals without any-motion mouse reporting.
+- The Back and Forward mouse buttons are ignored instead of clicking like the left and middle ones.
 - Streamed `Markdown` draws exactly what the finished text draws: a table or a list no longer
   shows as raw text partway through, and a link whose definition arrives later resolves at once.
   Streamed code is highlighted from its last line instead of from the top.
