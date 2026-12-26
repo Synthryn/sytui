@@ -1,8 +1,6 @@
 import { createElement, useRef, type ReactElement, type Ref } from "react";
 import type { DirectHandle } from "../../react/index.ts";
-import type { KeyboardEvent, StateEvent } from "../shared/events.ts";
-import { useFocusManagerRef } from "../shared/focus-scope.ts";
-import { useKeyboard } from "../shared/keyboard.ts";
+import { InToolbarContext, useRovingFocus } from "../shared/roving-focus.ts";
 import {
   useRenderProps,
   toIntrinsicProps,
@@ -11,7 +9,7 @@ import {
 } from "../shared/props-render.ts";
 import { mirrorRow, useLocale } from "../shared/i18n.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
-import { useEvent, useMergedRefs } from "../shared/utils.ts";
+import { useMergedRefs } from "../shared/utils.ts";
 import { ControlSizeContext, useControl, type ControlSize } from "../shared/control.ts";
 
 export interface ToolbarRenderProps extends RenderValues {
@@ -38,13 +36,6 @@ const TOOLBAR_CLASS_NAMES = {
   vertical: "flex flex-col gap-1",
 } as const;
 
-const RTL_ARROWS = { next: "arrowleft", previous: "arrowright" } as const;
-
-const ARROWS = {
-  horizontal: { next: "arrowright", previous: "arrowleft" },
-  vertical: { next: "arrowdown", previous: "arrowup" },
-} as const;
-
 /** Arrow keys move between the controls; Tab leaves the toolbar and returns to the last one. */
 export function Toolbar(props: ToolbarProps): ReactElement {
   const [merged, ref] = useContextProps(props, ToolbarContext);
@@ -52,41 +43,7 @@ export function Toolbar(props: ToolbarProps): ReactElement {
   const { direction } = useLocale();
   const root = useRef<DirectHandle | null>(null);
   const rootRef = useMergedRefs<DirectHandle>(root, ref);
-  const focus = useFocusManagerRef(root);
-  // The control that held focus when it left the toolbar: Tab comes back to it.
-  const last = useRef<DirectHandle | null>(null);
-  const onBlurWithin = useEvent((event: StateEvent): void => {
-    last.current = event.target;
-  });
-  const onFocusWithin = useEvent((event: StateEvent): void => {
-    const remembered = last.current;
-    // Only a keyboard entry lands on an end control; a click focuses what it hit.
-    if (remembered === null || event.focusVisible !== true || event.target === remembered) return;
-    focus.focusFirst({ accept: (handle) => handle === remembered });
-  });
-  const { keyboardProps } = useKeyboard({
-    onKeyDown: (event: KeyboardEvent) => {
-      const key = event.key.toLowerCase();
-      // A right-to-left locale walks a horizontal toolbar from the right.
-      const arrows =
-        direction === "rtl" && orientation === "horizontal" ? RTL_ARROWS : ARROWS[orientation];
-      const shift = event.modifiers.includes("shift");
-      event.continuePropagation();
-      if (event.modifiers.some((name) => name !== "shift")) return;
-      if (key === "tab") {
-        // Focus the end Tab would leave from, then let the host's own Tab step past it.
-        if (shift) focus.focusFirst();
-        else focus.focusLast();
-        return;
-      }
-      // Arrow keys belong to a text field's caret.
-      if (event.target.kind === "input" || event.modifiers.length > 0) return;
-      if (key !== arrows.next && key !== arrows.previous) return;
-      event.preventDefault();
-      if (key === arrows.next) focus.focusNext({ wrap: true });
-      else focus.focusPrevious({ wrap: true });
-    },
-  });
+  const roving = useRovingFocus(root, orientation);
   const { size } = useControl(merged.size);
   const resolved = useRenderProps({
     ...merged,
@@ -101,12 +58,14 @@ export function Toolbar(props: ToolbarProps): ReactElement {
       "aria-labelledby": merged["aria-labelledby"],
       "aria-orientation": orientation,
       ...resolved,
-      ...keyboardProps,
-      onFocusWithin,
-      onBlurWithin,
+      ...roving,
       role: "toolbar",
       ref: rootRef,
     }),
   );
-  return createElement(ControlSizeContext.Provider, { value: size }, bar);
+  return createElement(
+    ControlSizeContext.Provider,
+    { value: size },
+    createElement(InToolbarContext.Provider, { value: true }, bar),
+  );
 }

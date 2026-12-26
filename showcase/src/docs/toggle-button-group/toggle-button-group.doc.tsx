@@ -58,7 +58,7 @@ const doc: ComponentDoc = {
   slug: "toggle-button-group",
   group: "Actions",
   description:
-    "Groups ToggleButtons and keeps their selection, one at a time or many. Tab visits each button.",
+    "Groups ToggleButtons and keeps their selection, one at a time (as radio buttons) or many. It is one Tab stop; the arrow keys move between the buttons.",
   Demo,
   variants: [
     {
@@ -83,7 +83,7 @@ const doc: ComponentDoc = {
       name: "selectionMode",
       type: '"single" | "multiple"',
       default: '"single"',
-      description: "Whether one button or any number can be selected.",
+      description: "Whether one button (the buttons are radios) or any number can be selected.",
     },
     {
       name: "selectedKeys",
@@ -155,15 +155,16 @@ const doc: ComponentDoc = {
     { name: "data-orientation", description: "The layout axis, horizontal or vertical." },
   ],
   keys: [
-    { key: "Tab", action: "Moves to the next button; each button is a tab stop." },
+    { key: "Tab / Shift+Tab", action: "Leaves the group; it is one tab stop." },
+    { key: "Arrow keys", action: "Move between the buttons along the orientation, wrapping." },
     { key: "Enter / Space", action: "Toggles the focused button." },
   ],
   a11y: {
-    role: "group",
+    role: "radiogroup",
     name: "aria-label",
     states: ["disabled"],
     notes: [
-      "Published as a group in both modes; a single-selection group is not a radiogroup.",
+      "A single-selection group is a radiogroup of radios; a multiple-selection group is a group of buttons.",
       "A group with neither aria-label nor text is not published.",
     ],
   },

@@ -56,6 +56,8 @@ All notable changes to SyTUI are documented here. The format follows
 
 - Enter on a collection item that has an action runs only the action; it no longer also selects
   the item.
+- `ToggleButtonGroup` is one Tab stop and the arrow keys move between its buttons. In single
+  mode it is a `radiogroup` of `radio`s.
 - `THIRD-PARTY-NOTICES` carries the licence texts of the syntax grammars built into the native
   module, and the CJK font licence opens with its copyright line.
 - One name per key: Shift+Tab is `Tab` with `shift` (no `Previous`), and keypad keys carry their
