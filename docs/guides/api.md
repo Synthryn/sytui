@@ -278,6 +278,12 @@ next frame commits, if the target is visible, enabled and focusable and the
 user has not moved focus since the call; otherwise focus stays where it was.
 `ref.blur()` on the focused element leaves nothing focused until focus is given again.
 
+`FocusScope` wraps a group of elements (a panel, a custom popup): `contain` keeps Tab inside it,
+`autoFocus` focuses its first element on mount and `restoreFocus` returns focus on unmount. Inside
+it, `useFocusManager()` returns `focusNext`, `focusPrevious`, `focusFirst` and `focusLast`.
+
+Where the terminal reports window focus, `onFocus` is told of each change.
+
 ### Pointer and touch input
 
 `SytuiInputMouseEvent` is the compatibility spelling for all cell-based

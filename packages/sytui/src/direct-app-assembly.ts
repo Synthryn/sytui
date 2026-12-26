@@ -491,6 +491,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     }
   };
   const source = createDirectFrameSource({
+    focusTarget: (target) => graph.focusTarget(target),
     root,
     env,
     signals,

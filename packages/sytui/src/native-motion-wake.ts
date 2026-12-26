@@ -1,8 +1,11 @@
 import { startTimer, type Timer } from "./runtime/timers.ts";
 import type { NativeAppliedCommit } from "./host/index.ts";
+import { onTerminalFocusChange, terminalFocus } from "./runtime/terminal-focus.ts";
 
 /** How soon a held wake asks again. */
 const HELD_RETRY_MILLIS = 25;
+/** The least time between wakes while the window has lost the focus. */
+const BACKGROUND_MILLIS = 250;
 
 /**
  * Schedules the next transition or animation frame only while the last applied commit reports a
@@ -16,6 +19,7 @@ export class NativeMotionWake {
   readonly #held: () => boolean;
   #timer: Timer | null = null;
   #anchor: number | null = null;
+  #unwatch: (() => void) | null = null;
 
   constructor(live: () => boolean, wake: () => void, held: () => boolean) {
     this.#live = live;
@@ -26,11 +30,15 @@ export class NativeMotionWake {
   schedule(commit: Pick<NativeAppliedCommit, "motionWakeDelayMicros"> | null): void {
     this.#timer?.cancel();
     this.#timer = null;
+    this.#unwatch?.();
     const anchor = this.#anchor;
     this.#anchor = null;
     const delay = commit?.motionWakeDelayMicros;
     if (delay === undefined || !this.#live()) return;
-    const interval = Number(delay) / 1000;
+    const interval = Math.max(
+      Number(delay) / 1000,
+      terminalFocus() === false ? BACKGROUND_MILLIS : 0,
+    );
     const now = performance.now();
     // An anchor older than two intervals belongs to an earlier wake, not this commit.
     const base = anchor !== null && now - anchor < 2 * interval ? anchor : now;
@@ -40,9 +48,20 @@ export class NativeMotionWake {
   }
 
   #start(due: number, millis: number): void {
+    this.#unwatch?.();
+    // Regaining the focus draws the pending frame at once.
+    this.#unwatch =
+      terminalFocus() === false
+        ? onTerminalFocusChange((focused) => {
+            if (!focused) return;
+            this.#timer?.cancel();
+            this.#start(performance.now() + 1, 1);
+          })
+        : null;
     this.#timer = startTimer(
       () => {
         this.#timer = null;
+        this.#unwatch?.();
         if (!this.#live()) return;
         if (this.#held()) {
           this.#start(performance.now() + HELD_RETRY_MILLIS, HELD_RETRY_MILLIS);

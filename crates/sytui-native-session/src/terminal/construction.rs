@@ -149,6 +149,10 @@ impl NativeTerminal {
                     "native physical terminal could not hide its cursor: {error}"
                 ))
             })?;
+            // No mode query: a terminal without focus reports ignores this and stays "focused".
+            session.acquire_focus_reporting().map_err(|error| {
+                BindingError::invalid_state(format!("native focus reporting failed: {error}"))
+            })?;
         }
         // PhysicalTerminal owns the process-monotonic epoch. Share it with
         // the probe coordinator before any reply can be trusted.

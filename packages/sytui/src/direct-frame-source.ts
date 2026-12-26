@@ -56,6 +56,7 @@ export interface DirectFrameSourceOptions {
   readonly defaultFocusTarget: () => bigint | null;
   /** The node a refused `ref.focus()` waits to focus once publication creates it. */
   readonly pendingFocus: () => bigint | null;
+  readonly focusTarget: (target: bigint | string) => boolean;
   readonly testIdOf: (node: bigint) => string | undefined;
 
   readonly bind: (host: DirectHostBindings) => void;
@@ -71,6 +72,12 @@ export interface DirectFrameSourceOptions {
 /** The frame source the host drives: it flushes React, then stages the commit `renderRoot` publishes. */
 export function createDirectFrameSource(options: DirectFrameSourceOptions): FrameSource<null> {
   const { root, env, signals, publisher, events } = options;
+  // A request for an element that is not mounted yet waits for the frame that mounts it.
+  let wanted: bigint | string | null = null;
+  const requestFocus = (target: bigint | string): void => {
+    wanted = options.focusTarget(target) ? null : target;
+    signals.requestFrame();
+  };
   /** Renders until no work is left, up to `MAX_FRAME_PASSES`; what remains wakes a frame of its own. */
   const flushPasses = (): void => {
     for (let pass = 0; pass < MAX_FRAME_PASSES; pass += 1) {
@@ -145,10 +152,15 @@ export function createDirectFrameSource(options: DirectFrameSourceOptions): Fram
       signals.framing = true;
       options.profiler?.renderBegin();
       try {
-        if (context !== undefined) env.store.update(context);
+        if (context !== undefined) env.store.update({ ...context, requestFocus });
         options.onContext();
         flushPasses();
         if (signals.failure !== null) throw signals.failure.error;
+        if (wanted !== null) {
+          const target = wanted;
+          wanted = null;
+          options.focusTarget(target);
+        }
         const takeAt = (): DirectCommit | null => root.take();
         publisher.stage(takeAt());
         settleInitialFocus(takeAt);

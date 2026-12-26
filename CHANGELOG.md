@@ -8,6 +8,11 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Added
 
+- The terminal window's focus is followed: `onFocus` receives its reports, `notify` stays quiet while
+  the window has the focus (`always: true` sends anyway), animations slow to a few frames a second
+  in a background window, and hover ends when it loses the focus.
+- `useFocusRequest` moves focus by element `id`, and `isFocusVisible` turns on when the user
+  switches to the keys.
 - `ErrorBoundary` component, and the `run` options `onError`, `strictHandlers` and
   `advanced.interrupts.failures`.
 - `Badge`, `Card` with its header, title, description, content and footer, and `DialogHeader`,
