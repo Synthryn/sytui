@@ -102,7 +102,7 @@ export const LIGHT_COMPONENT_THEME: Readonly<Record<`--color-${ComponentToken}`,
     "--color-muted-foreground": "#4f4f5a",
     "--color-border": "#81818b",
     "--color-input": "#81818b",
-    "--color-ring": "#4338ca",
+    "--color-ring": "#2563eb",
     "--color-ring-foreground": "#ffffff",
     "--color-hover": "#acacba",
     "--color-destructive": "#b91c1c",
@@ -121,7 +121,7 @@ export const LIGHT_COMPONENT_THEME: Readonly<Record<`--color-${ComponentToken}`,
     "--color-sidebar-accent": "#c7d0ff",
     "--color-sidebar-accent-foreground": "#18181b",
     "--color-sidebar-border": "#81818b",
-    "--color-sidebar-ring": "#4338ca",
+    "--color-sidebar-ring": "#2563eb",
   });
 
 /** The non-color defaults every `@theme` starts from: shadcn's radius and one set of motion. */

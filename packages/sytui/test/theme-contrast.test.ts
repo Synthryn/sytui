@@ -137,6 +137,28 @@ describe("built-in theme contrast", () => {
     expect(failing).toEqual([]);
   });
 
+  it("tells a focused primary control from an unfocused one", () => {
+    const same = Object.entries(themes)
+      .filter(([, theme]) => {
+        const ring = theme["--color-ring"] ?? "";
+        const primary = theme["--color-primary"] ?? "";
+        return assessStyleContrast(ring, primary, 1.4).readable !== true;
+      })
+      .map(([name]) => name);
+    expect(same).toEqual([]);
+  });
+
+  it("keeps plain text readable on a secondary surface", () => {
+    const unreadable = Object.entries(themes)
+      .filter(([, theme]) => {
+        const text = theme["--color-foreground"] ?? "";
+        const surface = theme["--color-secondary"] ?? "";
+        return assessStyleContrast(text, surface).readable !== true;
+      })
+      .map(([name]) => name);
+    expect(unreadable).toEqual([]);
+  });
+
   it("holds for every state of the component default classes", () => {
     expect(Object.fromEntries(failingStates())).toEqual({});
   });
