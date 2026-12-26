@@ -423,3 +423,19 @@ describe("Menu", () => {
     ).rejects.toThrow(/MenuTrigger/u);
   });
 });
+
+describe("Menu item paint", () => {
+  afterEach(unmountAll);
+
+  it("keeps the focus fill under the pointer, so the focus text colour stays readable", async () => {
+    const view = await mount(h(Menu, { "aria-label": "m" }, h(MenuItem, { id: "a" }, "Alpha")), {
+      columns: 20,
+      rows: 3,
+      painted: true,
+    });
+    await view.user.keyboard("{Tab}");
+    const focused = view.cellAt(0, 0).background;
+    await view.user.pointer({ column: 0, row: 0, action: "move" });
+    expect(view.cellAt(0, 0).background).toEqual(focused);
+  });
+});

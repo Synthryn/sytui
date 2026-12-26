@@ -27,7 +27,7 @@ export interface RowProps<Column = object> extends Omit<ListItemProps, "children
 }
 
 export const ROW_CLASS_NAME =
-  "flex flex-row min-h-[48px] border-b border-border last:border-transparent text-foreground data-[hovered]:bg-hover data-[pressed]:bg-secondary data-[pressed]:text-secondary-foreground data-[selected]:bg-accent data-[selected]:text-accent-foreground data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[selected]:data-[focus-visible]:bg-ring data-[selected]:data-[focus-visible]:text-ring-foreground data-[selected]:data-[focus-visible]:font-bold data-[disabled]:text-muted-foreground data-[dragging]:text-muted-foreground data-[drop-target]:bg-muted data-[drop-target]:underline";
+  "flex flex-row min-h-[48px] border-b border-border last:border-transparent text-foreground data-[hovered]:bg-hover data-[pressed]:bg-secondary data-[pressed]:text-secondary-foreground data-[selected]:bg-accent data-[selected]:text-accent-foreground data-[focus-visible]:bg-ring data-[hovered]:data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[selected]:data-[focus-visible]:bg-ring data-[selected]:data-[focus-visible]:text-ring-foreground data-[selected]:data-[focus-visible]:font-bold data-[disabled]:text-muted-foreground data-[dragging]:text-muted-foreground data-[drop-target]:bg-muted data-[drop-target]:underline";
 
 function keyOf(column: unknown): Key | undefined {
   if (typeof column !== "object" || column === null) return undefined;

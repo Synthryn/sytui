@@ -27,11 +27,15 @@ describe("selection marks", () => {
     expect(drawn(radioMark(off, "cells"))).toContain("( )");
   });
 
-  it("gives every pixel mark content, so that an off or dotted mark has a height and a centre", () => {
-    for (const isSelected of [false, true]) {
-      const state = { isSelected, isDisabled: false, isInvalid: false };
-      expect(drawn(radioMark(state, "pixels"))).toContain(isSelected ? "●" : '" "');
-    }
+  it.each([
+    [false, '" "'],
+    [true, "●"],
+  ])("gives a pixel radio content so that it has a height, selected %s", (isSelected, content) => {
+    const state = { isSelected, isDisabled: false, isInvalid: false };
+    expect(drawn(radioMark(state, "pixels"))).toContain(content);
+  });
+
+  it("gives an off pixel box content so that it has a height", () => {
     const off = { isSelected: false, isDisabled: false, isInvalid: false };
     expect(drawn(checkboxMark(off, false, "pixels"))).toContain('" "');
   });
