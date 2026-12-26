@@ -21,6 +21,9 @@ const MOUSE_OFF = "\u001b[?1003l";
 const SHOW_CURSOR = "\u001b[?25h";
 /** Longer than every bounded wait of a run: the exit controls and a queued terminal command. */
 const LONG_STALL_MS = 6_000;
+/** Inside the 5 s a suspend waits for the terminal, and well past it. */
+const STALL_WITHIN_SUSPEND_LIMIT_MS = 1_500;
+const STALL_PAST_SUSPEND_LIMIT_MS = 8_000;
 /** How long the reader stays away at startup. */
 const STARTUP_STALL_MS = 400;
 const CHILD = fileURLToPath(new URL("./stalled-output-pty-child.mjs", import.meta.url));
@@ -44,16 +47,43 @@ test("a terminal that stops reading during a storm pauses the run", { skip }, as
   assert.ok(run.alive(), run.summary());
 });
 
-test("suspend and resume outwait a terminal that stopped reading", { skip }, async (t) => {
+test("suspend and resume outwait a short stall", { skip }, async (t) => {
   const run = await startChild(t, "live");
   await run.until(() => run.progress() >= 5, "the live view never made progress");
   await stall(run);
+  const before = run.output().length;
   run.signal("SIGTSTP");
   // lint-tests-allow no-real-sleep: how long the reader stays away is what is tested
-  await sleep(LONG_STALL_MS);
+  await sleep(STALL_WITHIN_SUSPEND_LIMIT_MS);
   assert.ok(run.alive(), run.summary());
-  const before = run.output().length;
   run.resume();
+  await suspendedThenContinued(run, before);
+});
+
+test("a suspend past its limit is dropped and the next one works", { skip }, async (t) => {
+  const run = await startChild(t, "live");
+  await run.until(() => run.progress() >= 5, "the live view never made progress");
+  await stall(run);
+  const stalled = run.output().length;
+  run.signal("SIGTSTP");
+  // lint-tests-allow no-real-sleep: how long the reader stays away is what is tested
+  await sleep(STALL_PAST_SUSPEND_LIMIT_MS);
+  assert.ok(run.alive(), run.summary());
+  const resumed = run.progress();
+  run.resume();
+  await run.until(
+    () => run.progress() >= resumed + 10 || !run.alive(),
+    "the app did not keep running after the dropped suspend",
+  );
+  assert.ok(run.alive(), run.summary());
+  assert.equal(run.output().indexOf(LEAVE_ALT, stalled), -1, "the dropped suspend still ran");
+  const before = run.output().length;
+  run.signal("SIGTSTP");
+  await suspendedThenContinued(run, before);
+});
+
+/** The screen is released after `before`, and SIGCONT brings the frames back. */
+async function suspendedThenContinued(run, before) {
   await run.until(
     () => run.output().indexOf(LEAVE_ALT, before) !== -1 || !run.alive(),
     "suspending never released the screen",
@@ -66,7 +96,7 @@ test("suspend and resume outwait a terminal that stopped reading", { skip }, asy
   }, "progress did not resume after suspend");
   assert.equal(run.lastEvent("run-error"), null, run.summary());
   assert.ok(run.alive(), run.summary());
-});
+}
 
 test("SYTUI_WRITE_RETRY_MS ends a run whose terminal stops reading", { skip }, async (t) => {
   const run = await startChild(t, "live", { SYTUI_WRITE_RETRY_MS: "500" });
