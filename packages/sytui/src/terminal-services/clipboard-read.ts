@@ -45,8 +45,6 @@ export interface TerminalReply {
 export interface ClipboardReaderDeps {
   readonly send: (sequence: Uint8Array) => Promise<SequenceWriteOutcome>;
   readonly environment: () => SytuiEnvironment;
-  /** Shown in the terminal's permission prompt. */
-  readonly appName?: string;
 }
 
 type Failure = Extract<SytuiClipboardReadReceipt, { ok: false }>;
@@ -175,7 +173,7 @@ export class ClipboardReader {
       request = wrapForMultiplexer(
         encodeClipboardRead(mimeTypes, target, id, {
           password: this.#password,
-          name: this.#deps.appName ?? "Terminal app",
+          name: "Terminal app",
         }),
         wrap,
       );
