@@ -86,6 +86,8 @@ describe("direct press", () => {
     expect(fixture.host.snapshot.focusedNodeId).toBe(fixture.node("b"));
     expect(fixture.events.pointerFocus()).toBe(fixture.node("b"));
     await fixture.key("Tab");
+    expect(fixture.host.snapshot.focusedNodeId).toBe(fixture.node("b"));
+    await fixture.key("Tab");
     expect(fixture.host.snapshot.focusedNodeId).toBe(fixture.node("a"));
     expect(fixture.events.pointerFocus()).toBeNull();
   });
@@ -323,6 +325,7 @@ describe("direct hover and focus", () => {
     });
     fixture.render(h("view", null, h("view", watched("a")), h("view", watched("b"))));
     expect(log).toEqual(["a:focus"]);
+    await fixture.key("Tab");
     await fixture.key("Tab");
     expect(log).toEqual(["a:focus", "a:blur", "b:focus"]);
   });

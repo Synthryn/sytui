@@ -33,6 +33,7 @@ import { hasArea, reachable, tabStep } from "./direct-focus.ts";
 import {
   KeyEvent,
   keyOf,
+  focusReveals,
   scopeDismissals,
   keyOfRecord,
   pointerOf,
@@ -60,8 +61,18 @@ const RETURN_FOCUS_DEPTH = 16;
 
 const KEY_DOWN = Object.freeze({ capture: "onKeyDownCapture", bubble: "onKeyDown" });
 const KEY_UP = Object.freeze({ capture: "onKeyUpCapture", bubble: "onKeyUp" });
+/** Tab and `previous` walk forward and back, as does Shift+Tab; null for any other stroke. */
+function tabDirection(input: NativeKey): "forward" | "back" | null {
+  if (input.phase === "release") return null;
+  const key = input.key.toLowerCase();
+  if (input.modifiers.length === 0) {
+    return key === "tab" ? "forward" : key === "previous" ? "back" : null;
+  }
+  const shift = input.modifiers.length === 1 && input.modifiers[0] === "shift";
+  return shift && key === "tab" ? "back" : null;
+}
 function typesInto(target: DirectInstance | undefined, key: string): boolean {
-  return target?.kind === "input" && key !== "tab";
+  return target?.kind === "input" && key.toLowerCase() !== "tab";
 }
 
 const HOVER_PROPS: readonly string[] = ["onHoverStart", "onHoverEnd"];
@@ -115,6 +126,8 @@ class Events implements DirectInputHooks {
   /** The last routed wheel report, while a command claimed it. */
   #claimedWheel: NativePointer | null = null;
   #keyboardFocus = false;
+  /** Elements that have had the focus while keyboard focus showed. */
+  readonly #revealed = new WeakSet<DirectInstance>();
   #unannounced: bigint | null = null;
   readonly #scrollTo: (instance: DirectInstance, row: number, smooth: boolean) => void;
   /** `scrollIntoView` calls for elements no accepted commit had placed yet, by native node. */
@@ -346,7 +359,9 @@ class Events implements DirectInputHooks {
     if (value === this.#keyboardFocus) return;
     this.#keyboardFocus = value;
     this.#onStyleNodes?.();
-    this.#unannounced = value && !typing ? (this.#focusTarget()?.handle.node ?? null) : null;
+    const target = value ? this.#focusTarget() : undefined;
+    if (target !== undefined) this.#revealed.add(target);
+    this.#unannounced = typing ? null : (target?.handle.node ?? null);
   }
 
   syncFocus = (): void => {
@@ -392,6 +407,7 @@ class Events implements DirectInputHooks {
     const focusing = now === null ? undefined : this.#graph.resolve(now);
     const leaving = blurred?.handle.node === before ? blurred : undefined;
     const entering = focusing?.handle.node === now ? focusing : undefined;
+    if (this.#keyboardFocus && entering !== undefined) this.#revealed.add(entering);
     // One commit for the whole move: blur and focus handlers each setting state must not render twice.
     this.#batch(() => {
       if (leaving !== undefined) this.#fire(leaving, "onBlur", "blur");
@@ -517,6 +533,8 @@ class Events implements DirectInputHooks {
 
   #routeKey(input: NativeKey | null, insertText: boolean): boolean {
     if (input === null) return false;
+    // The first Tab on a control that never showed the keyboard shows it there and moves nothing.
+    const reveals = this.#hidesKeyboard(input);
     if (input.phase !== "release") {
       this.#setKeyboardFocus(true, typesInto(this.#focusTarget(), input.key));
     }
@@ -527,6 +545,7 @@ class Events implements DirectInputHooks {
     }
     if (target === undefined) return false;
     const event = new KeyEvent(input, target);
+    if (reveals) focusReveals.add(event);
     const names = input.phase === "release" ? KEY_UP : KEY_DOWN;
     this.#batch(() => this.#graph.dispatch(target.handle.node, names, event));
     // A child that stopped Escape keeps it: popping the scope here would leave React drawing a dialog the host thinks is closed.
@@ -540,6 +559,7 @@ class Events implements DirectInputHooks {
       event.defaultPrevented ||
       ((input.phase === "release" || !this.#chordPending()) &&
         this.#input.key(input, insertText)) ||
+      reveals ||
       this.#tab(input) ||
       this.#scrollByKey(input, target);
     // A consumed key skips the post-route hook, which is where focus moves made by handlers publish.
@@ -618,15 +638,18 @@ class Events implements DirectInputHooks {
     return consumed;
   }
 
+  /** A Tab that finds the focused control still hiding the focus it holds. */
+  #hidesKeyboard(input: NativeKey): boolean {
+    if (this.#keyboardFocus || tabDirection(input) === null || this.#chordPending()) return false;
+    const node = this.#graph.focusedNode();
+    const target = this.#focusTarget();
+    return target !== undefined && target.handle.node === node && !this.#revealed.has(target);
+  }
+
   /** Tab and Shift+Tab, when elements kept out of the tab order mean native focus movement would land on them. */
   #tab(input: NativeKey): boolean {
-    if (input.phase === "release") return false;
-    const key = input.key.toLowerCase();
-    const shift = input.modifiers.length === 1 && input.modifiers[0] === "shift";
-    if (key === "tab" && (input.modifiers.length === 0 || shift)) {
-      return tabStep(this.#graph, !shift);
-    }
-    return key === "previous" && input.modifiers.length === 0 && tabStep(this.#graph, false);
+    const direction = tabDirection(input);
+    return direction !== null && tabStep(this.#graph, direction === "forward");
   }
 
   /** Navigation keys scroll the container around the focused node, unless the node edits text with them. */

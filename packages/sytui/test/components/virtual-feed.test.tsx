@@ -481,7 +481,7 @@ describe("VirtualFeed", () => {
       { columns: 20, rows: 8, painted: true },
     );
     const before = view.cellAt(3, 0);
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     expect(view.cellAt(3, 0)).not.toEqual(before);
     await unmountAll();
   });

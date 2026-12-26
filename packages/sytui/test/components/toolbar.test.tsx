@@ -46,7 +46,7 @@ describe("Toolbar", () => {
 
   it("moves focus with Left and Right, wrapping at both ends", async () => {
     const view = await mount(page(h(Toolbar, { "aria-label": "T" }, ...buttons())));
-    expect(await focusAfter(view, "{Tab}")).toBe("a");
+    expect(await focusAfter(view, "{Tab}{Tab}")).toBe("a");
     expect(await focusAfter(view, "{ArrowRight}")).toBe("b");
     expect(await focusAfter(view, "{ArrowRight}")).toBe("c");
     expect(await focusAfter(view, "{ArrowRight}")).toBe("a");
@@ -59,7 +59,7 @@ describe("Toolbar", () => {
       page(h(Toolbar, { "aria-label": "T", orientation: "vertical" }, ...buttons())),
     );
     view.getByRole("toolbar", { name: "T", orientation: "vertical" });
-    expect(await focusAfter(view, "{Tab}")).toBe("a");
+    expect(await focusAfter(view, "{Tab}{Tab}")).toBe("a");
     expect(await focusAfter(view, "{ArrowDown}")).toBe("b");
     expect(await focusAfter(view, "{ArrowRight}")).toBe("b");
     expect(await focusAfter(view, "{ArrowUp}{ArrowUp}")).toBe("c");
@@ -67,7 +67,7 @@ describe("Toolbar", () => {
 
   it("leaves with Tab or Shift+Tab and re-enters on the last-focused control", async () => {
     const view = await mount(page(h(Toolbar, { "aria-label": "T" }, ...buttons())));
-    await view.user.keyboard("{Tab}{ArrowRight}");
+    await view.user.keyboard("{Tab}{Tab}{ArrowRight}");
     expect(getFocused()?.id).toBe("b");
     expect(await focusAfter(view, "{Tab}")).toBe("tail");
     expect(await focusAfter(view, "\u001b[Z")).toBe("b");
@@ -88,7 +88,7 @@ describe("Toolbar", () => {
         ),
       ),
     );
-    expect(await focusAfter(view, "{Tab}")).toBe("a");
+    expect(await focusAfter(view, "{Tab}{Tab}")).toBe("a");
     expect(await focusAfter(view, "{ArrowRight}")).toBe("c");
     await view.user.keyboard("{Enter}");
     expect(view.accessibility().nodes.find((node) => node.name === "c")?.state?.selected).toBe(
@@ -137,7 +137,7 @@ describe("Toolbar", () => {
 
   it("survives 200 rapid arrow keys with the right final focus", async () => {
     const view = await mount(page(h(Toolbar, { "aria-label": "T" }, ...buttons())));
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     for (let count = 0; count < 200; count += 1) await view.user.keyboard("{ArrowRight}");
     expect(getFocused()?.id).toBe("c");
   });

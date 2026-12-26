@@ -117,7 +117,7 @@ describe("CheckboxGroup", () => {
       ),
     );
     expect(getFocused()?.id).toBe("a");
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     expect(getFocused()?.id).toBe("b");
     await view.user.keyboard("{Space}");
     expect(seen).toEqual([["b"]]);
@@ -225,7 +225,7 @@ describe("CheckboxGroup", () => {
       ),
     );
     expect(log.at(-1)).toBe("false");
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     expect(log.at(-1)).toBe("true");
   });
 

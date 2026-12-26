@@ -1,5 +1,6 @@
 import { createElement, useRef, type ReactElement, type Ref } from "react";
 import type { DirectHandle } from "../../react/index.ts";
+import { focusReveals } from "../../direct-event-records.ts";
 import type { KeyboardEvent, StateEvent } from "../shared/events.ts";
 import { useFocusManagerRef } from "../shared/focus-scope.ts";
 import { useKeyboard } from "../shared/keyboard.ts";
@@ -74,6 +75,7 @@ export function Toolbar(props: ToolbarProps): ReactElement {
       event.continuePropagation();
       if (event.modifiers.some((name) => name !== "shift")) return;
       if (key === "tab") {
+        if (focusReveals.has(event)) return;
         // Focus the end Tab would leave from, then let the host's own Tab step past it.
         if (shift) focus.focusFirst();
         else focus.focusLast();

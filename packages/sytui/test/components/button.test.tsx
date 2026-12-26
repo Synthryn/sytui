@@ -121,7 +121,7 @@ describe("Button", () => {
       h("view", { className: "flex-col" }, stop("lead"), h(Button, { children: ringText })),
     );
     expect(getFocused()?.id).toBe("lead");
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     view.getByText("focused-visible");
     await view.user.keyboard("{Tab}");
     view.getByText("idle");
@@ -209,7 +209,7 @@ describe("Button", () => {
     );
     await view.user.hover(view.getByText("Off"));
     await view.user.press(view.getByText("Off"));
-    await view.user.keyboard("{Tab}{Enter}");
+    await view.user.keyboard("{Tab}{Tab}{Enter}");
     expect(getFocused()?.id).toBe("tail");
     expect(log.filter((entry) => !entry.startsWith("class:"))).toEqual([]);
     expect(log.at(-1)).toBe("class:true");

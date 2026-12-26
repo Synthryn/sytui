@@ -115,7 +115,7 @@ describe("ToggleButtonGroup", () => {
   it("keeps Tab per button, with no arrow-key roving", async () => {
     const view = await mount(h(ToggleButtonGroup, { "aria-label": "Style" }, ...buttons()));
     expect(getFocused()?.id).toBe("bold");
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     expect(getFocused()?.id).toBe("italic");
     await view.user.keyboard("{ArrowRight}");
     expect(getFocused()?.id).toBe("italic");

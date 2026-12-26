@@ -314,7 +314,7 @@ describe("drag and drop", () => {
       columns: 50,
       rows: 10,
     });
-    await view.user.keyboard(`${FOCUS_FIRST}{Shift+Tab}`);
+    await view.user.keyboard(FOCUS_FIRST);
     await view.user.keyboard("{Enter}");
     await view.user.keyboard("{Tab}");
     expect(spoken(view)).toContain("Insert before Red");

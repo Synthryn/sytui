@@ -6,6 +6,11 @@ All notable changes to SyTUI are documented here. The format follows
 
 ## Unreleased
 
+### Changed
+
+- The first Tab or Shift+Tab on a control that has never shown `focus-visible`, such as the one
+  that holds focus at start, shows it there and moves nothing; the next one moves on.
+
 ### Added
 
 - Every package entry loads with `require()`, and the package imports under Deno.

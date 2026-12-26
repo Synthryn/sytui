@@ -1,3 +1,4 @@
+import { focusReveals } from "../../direct-event-records.ts";
 import { watchHandlerResult } from "../../handler-errors.ts";
 import type { DirectKeyEvent } from "../../direct-event-types.ts";
 import type { KeyboardEvent } from "./events.ts";
@@ -37,6 +38,7 @@ function handled(event: DirectKeyEvent, run: (event: KeyboardEvent) => unknown):
       continued = true;
     },
   };
+  if (focusReveals.has(event)) focusReveals.add(wrapped);
   watchHandlerResult(run(wrapped));
   if (!continued) event.stopPropagation();
 }

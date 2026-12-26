@@ -135,7 +135,7 @@ describe("focus model", () => {
     handle("a").focus();
     await flush();
     expect(focusedId()).toBe("a");
-    await result.user.keyboard("{Tab}");
+    await result.user.keyboard("{Tab}{Tab}");
     expect(focusedId()).toBe("c");
     await result.user.keyboard("{Tab}");
     expect(focusedId()).toBe("a");
@@ -151,7 +151,7 @@ describe("focus model", () => {
     expect(focusedId()).toBe("x");
     await result.rerender(labelledTree("two"));
     expect(focusedId()).toBe("x");
-    await result.user.keyboard("{Tab}");
+    await result.user.keyboard("{Tab}{Tab}");
     expect(focusedId()).toBe("c");
     handle("x").focus();
     await flush();
@@ -165,7 +165,7 @@ describe("focus model", () => {
     );
     handle("a").focus();
     await flush();
-    await result.user.keyboard("{Tab}");
+    await result.user.keyboard("{Tab}{Tab}");
     expect(focusedId()).toBe("b");
     await result.user.keyboard("{Tab}");
     expect(focusedId()).toBe("a");
@@ -285,7 +285,7 @@ describe("focus model", () => {
     );
     handle("a").focus();
     await flush();
-    await result.user.keyboard("{Tab}");
+    await result.user.keyboard("{Tab}{Tab}");
     expect(seen).toEqual([true]);
   });
 

@@ -120,7 +120,7 @@ describe("Select", () => {
   it("shows the selected item and marks it in the list", async () => {
     const view = await mount(page({ defaultSelectedKey: "banana" }), SIZE);
     expect(nodeOf(view, "combobox", "Banana Fruit")).toMatchObject({ role: "combobox" });
-    await pressKeys(view, "{Tab}");
+    await pressKeys(view, "{Tab}{Tab}");
     await pressKeys(view, "{Enter}");
     expect(selectedNames(view, "option")).toEqual(["Banana"]);
     expect(focusedText()).toBe("Banana");
@@ -128,7 +128,7 @@ describe("Select", () => {
 
   it("opens on Enter at the first option, and on ArrowDown and ArrowUp at the first and last", async () => {
     const view = await mount(page(), SIZE);
-    await pressKeys(view, "{Tab}");
+    await pressKeys(view, "{Tab}{Tab}");
     await pressKeys(view, "{Enter}");
     expect(focusedText()).toBe("Apple");
     await pressKeys(view, "{Escape}");

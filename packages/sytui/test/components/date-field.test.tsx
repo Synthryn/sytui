@@ -167,7 +167,7 @@ describe("DateField", () => {
   it("focuses the first segment on mount, so a leading Tab lands on the second", async () => {
     const view = await open({ defaultValue: june10 });
     expect(shown(view)).toBe("[6]/10/2026");
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     expect(shown(view)).toBe("6/[10]/2026");
     await view.user.keyboard("{Shift+Tab}");
     expect(shown(view)).toBe("[6]/10/2026");
@@ -298,7 +298,7 @@ describe("DateField", () => {
     });
     expect(shown(view)).toBe("[6]/10/2026, 2:30 PM");
     expect(Object.keys(spoken(view))).toEqual(["Month", "Day", "Year", "Hour", "Minute", "AM/PM"]);
-    await view.user.keyboard("{Tab}{Tab}{Tab}{ArrowUp}");
+    await view.user.keyboard("{Tab}{Tab}{Tab}{Tab}{ArrowUp}");
     expect(shown(view)).toBe("6/10/2026, [3]:30 PM");
     expect(changes.at(-1)).toEqual(new CalendarDateTime(2026, 6, 10, 15, 30));
   });
@@ -346,7 +346,7 @@ describe("DateField", () => {
         hourCycle: 12,
         onChange: (value) => changes.push(value),
       });
-      await view.user.keyboard("{Tab}{Tab}{Tab}");
+      await view.user.keyboard("{Tab}{Tab}{Tab}{Tab}");
       await view.user.keyboard("3");
       expect(changes.at(-1)).toEqual(new CalendarDateTime(2026, 6, 10, 3, 5));
       await view.user.keyboard("{ArrowLeft}1");
@@ -362,7 +362,7 @@ describe("DateField", () => {
         hourCycle: 12,
         onChange: (value) => changes.push(value),
       });
-      await view.user.keyboard("{Tab}{Tab}{Tab}");
+      await view.user.keyboard("{Tab}{Tab}{Tab}{Tab}");
       await view.user.keyboard("5");
       expect(changes.at(-1)).toEqual(new CalendarDateTime(2026, 6, 10, 17, 30));
     });
@@ -373,7 +373,7 @@ describe("DateField", () => {
         defaultValue: new CalendarDateTime(2026, 6, 10, 9, 30),
         onChange: (value) => changes.push(value),
       });
-      await view.user.keyboard("{Tab}{Tab}{Tab}{Tab}{Tab}");
+      await view.user.keyboard("{Tab}{Tab}{Tab}{Tab}{Tab}{Tab}");
       expect(shown(view)).toContain("[AM]");
       await view.user.keyboard("p");
       expect(changes.at(-1)).toEqual(new CalendarDateTime(2026, 6, 10, 21, 30));
@@ -403,7 +403,7 @@ describe("DateField", () => {
         minValue: new CalendarDate(2026, 6, 8),
         maxValue: new CalendarDate(2026, 6, 12),
       });
-      await view.user.keyboard("{Tab}{ArrowUp}{ArrowUp}{ArrowUp}");
+      await view.user.keyboard("{Tab}{Tab}{ArrowUp}{ArrowUp}{ArrowUp}");
       // The day is limited by the range through validity only; the segment itself runs to 31.
       expect(shown(view)).toBe("6/[13]/2026");
     });
@@ -600,7 +600,7 @@ describe("DateField", () => {
         onChange: (v) => changes.push(v),
       });
       expect(shown(view)).toBe("[3]/7/5 BC");
-      await view.user.keyboard("{Tab}{Tab}{Tab}a");
+      await view.user.keyboard("{Tab}{Tab}{Tab}{Tab}a");
       expect(changes.at(-1)).toEqual(new CalendarDate(5, 3, 7));
     });
   });
@@ -621,7 +621,7 @@ describe("DateField", () => {
         { columns: 60, rows: 8 },
       );
       expect(view.frame()).not.toContain("Value must be");
-      await view.user.keyboard("{Tab}{Tab}{Tab}{Enter}");
+      await view.user.keyboard("{Tab}{Tab}{Tab}{Tab}{Enter}");
       expect(submitted).toEqual([]);
       expect(invalid).toEqual([
         [{ name: "day", validationErrors: ["Value must be 6/10/2026 or earlier."] }],
@@ -657,7 +657,7 @@ describe("DateField", () => {
         formed("native", [], [], { defaultValue: new CalendarDate(2026, 6, 20) }),
         { columns: 60, rows: 8 },
       );
-      await view.user.keyboard("{Tab}{Tab}{Tab}{Enter}");
+      await view.user.keyboard("{Tab}{Tab}{Tab}{Tab}{Enter}");
       expect(view.frame()).toContain("Value must be");
       await view.user.keyboard("{ArrowUp}");
       expect(shown(view)).toContain("[7]/20/2026");

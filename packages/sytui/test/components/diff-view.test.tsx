@@ -174,7 +174,7 @@ describe("DiffView", () => {
     const cells = (): string =>
       JSON.stringify(Array.from({ length: SIZE.columns }, (_, column) => view.cellAt(5, column)));
     const before = cells();
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     expect(cells()).not.toBe(before);
   });
 

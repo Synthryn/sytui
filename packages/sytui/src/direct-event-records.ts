@@ -38,6 +38,9 @@ export type NativePointer = Readonly<{
 /** Escape events an overlay with a modal scope of its own stopped so that only the host closes that scope. */
 export const scopeDismissals = new WeakSet<object>();
 
+/** Tab strokes that only show where the keyboard already is: nothing may move focus for them. */
+export const focusReveals = new WeakSet<object>();
+
 export class KeyEvent implements DirectKeyEvent, PropagatingEvent {
   readonly type: "keydown" | "keyup";
   readonly key: string;
