@@ -93,8 +93,8 @@ All notable changes to SyTUI are documented here. The format follows
   lists, quotes, tables, links and styled text instead of cutting it.
 - A mouse wheel notch that a terminal reports as several events scrolls three rows again, and fast
   trackpad streams move one row per report.
-- Clicks pass through the children of a `pointer-events-none` box, and a restyle that changes
-  stacking, visibility or `pointer-events` takes effect for the next click.
+- Clicks pass through `invisible` elements and the children of a `pointer-events-none` box, and a
+  restyle that changes stacking, visibility or `pointer-events` takes effect for the next click.
 - Suspending with `Ctrl+Z` stops the whole process group, so a wrapper such as a package script
   stops with the app and the shell gets its prompt back.
 - A suspend requested while a frame waits for the host to drain events no longer hangs.

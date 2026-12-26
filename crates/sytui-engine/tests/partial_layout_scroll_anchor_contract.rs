@@ -157,7 +157,11 @@ fn a_sticky_child_is_no_scroll_anchor() {
                     name: text("position"),
                     value: PropertyValue::Text(text("sticky")),
                 },
-                Mutation::SetStyle { handle: header, name: text("top"), value: PropertyValue::Integer(0) },
+                Mutation::SetStyle {
+                    handle: header,
+                    name: text("top"),
+                    value: PropertyValue::Integer(0),
+                },
             ],
         ))
         .expect("sticky header");

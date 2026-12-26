@@ -168,6 +168,8 @@ struct NodeFacts {
     callback: bool,
     /// The node's own `pointer-events` style; unset inherits the parent's.
     pointer_events: Option<OwnPointerEvents>,
+    /// Whether the node's own `visibility` hides it; unset inherits the parent's.
+    hidden: Option<bool>,
     disabled: bool,
     slop_pixels: Option<u32>,
 }
@@ -183,17 +185,17 @@ impl HitNodeFacts {
     fn of(engine: &Engine) -> Self {
         let mut nodes = IdMap::default();
         engine.visit_nodes(|node| {
-            let pointer_events = ["pointerEvents", "pointer-events"].iter().find_map(|name| {
-                match node.styles().get(*name) {
+            let pointer_events = ["pointerEvents", "pointer-events"]
+                .iter()
+                .find_map(|name| match node.styles().get(*name) {
                     Some(PropertyValue::Text(value)) => Some(value.as_str()),
                     _ => None,
-                }
-            })
-            .map(|value| match value {
-                "auto" => Some(PointerEvents::Auto),
-                "none" => Some(PointerEvents::None),
-                _ => None,
-            });
+                })
+                .map(|value| match value {
+                    "auto" => Some(PointerEvents::Auto),
+                    "none" => Some(PointerEvents::None),
+                    _ => None,
+                });
             let slop_pixels = match node.properties().get("hitSlop") {
                 Some(PropertyValue::Integer(pixels)) => u32::try_from(*pixels).ok(),
                 _ => None,
@@ -206,6 +208,10 @@ impl HitNodeFacts {
                     parent: node.parent_id().map(NodeId::get),
                     callback: node.callback_token().is_some(),
                     pointer_events,
+                    hidden: match node.styles().get("visibility") {
+                        Some(PropertyValue::Text(value)) => Some(value.as_str() == "hidden"),
+                        _ => None,
+                    },
                     disabled: property_bool(node.styles(), "disabled")
                         || property_bool(node.properties(), "disabled"),
                     slop_pixels,
@@ -230,16 +236,28 @@ impl HitNodeFacts {
         Ok(node)
     }
 
-    /// `pointer-events` of `target` as CSS inherits it: the nearest declaration on the way up.
+    /// `pointer-events` of `target` as CSS inherits it. A hidden node takes no pointer.
     fn pointer_events(&self, target: HostHandle) -> Option<PointerEvents> {
+        if self.nearest(target, |node| node.hidden).unwrap_or(false) {
+            return Some(PointerEvents::None);
+        }
+        self.nearest(target, |node| node.pointer_events).unwrap_or(Some(PointerEvents::Auto))
+    }
+
+    /// The nearest declaration of an inherited style, from `target` on the way up.
+    fn nearest<T>(
+        &self,
+        target: HostHandle,
+        declared: impl Fn(&NodeFacts) -> Option<T>,
+    ) -> Option<T> {
         let mut current = self.nodes.get(&target.node().get());
         while let Some(node) = current {
-            if let Some(declared) = node.pointer_events {
-                return declared;
+            if let Some(value) = declared(node) {
+                return Some(value);
             }
             current = node.parent.and_then(|parent| self.nodes.get(&parent));
         }
-        Some(PointerEvents::Auto)
+        None
     }
 
     /// An element is actionable when it, its semantic owner, or an ancestor owns a

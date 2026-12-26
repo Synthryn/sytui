@@ -362,8 +362,8 @@ pub(in crate::session) fn apply_pending_commit(
     // alone, so only it can share the previous geometry. A gesture or a glide in flight moves
     // containers the text solve did not, so it never shares.
     let patchable = patchable_batch(&pending.batch);
-    let text_only = patchable == Some(PatchableBatch::Text)
-        && candidate.hit_style_revision() == hit_styles;
+    let text_only =
+        patchable == Some(PatchableBatch::Text) && candidate.hit_style_revision() == hit_styles;
     let solved_nothing = solves_after.solves > solves_before.solves
         && solves_after.solves - solves_before.solves
             == solves_after.no_op_solves - solves_before.no_op_solves;
@@ -371,12 +371,11 @@ pub(in crate::session) fn apply_pending_commit(
         pending.context.scroll.commands.is_empty() && !candidate.scroll_feel_is_active();
     layout = scroll::run_gestures(candidate, pending, transaction, layout, rich_budget)?;
     layout = scroll::step_glides(candidate, pending, transaction, layout, rich_budget)?;
-    let reused_geometry =
-        if text_only && solved_nothing && scroll_idle {
-            previous.reusable_geometry(&pending.context).map(std::sync::Arc::clone)
-        } else {
-            None
-        };
+    let reused_geometry = if text_only && solved_nothing && scroll_idle {
+        previous.reusable_geometry(&pending.context).map(std::sync::Arc::clone)
+    } else {
+        None
+    };
     let geometry = if let Some(shared) = reused_geometry.as_ref() {
         // The retained hit map and modal scope of the cloned engine are still current. This
         // entry-less header carries the witness; the worker swaps in the shared snapshot.

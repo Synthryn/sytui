@@ -119,7 +119,30 @@ fn a_child_of_a_pointer_events_none_box_lets_the_click_through() {
 }
 
 #[test]
-fn a_state_restyle_of_stacking_rebuilds_the_hit_regions() {
+fn a_hidden_box_lets_the_click_through_and_its_visible_child_takes_it() {
+    let scene = |child: Option<&str>| {
+        let mut scene = button(2, 1, "relative");
+        scene.push(label(3, 2, "A"));
+        scene.push(Mutation::CreateView { handle: handle(4), parent: handle(1) });
+        scene.push(style(4, "position", PropertyValue::Text(text("absolute"))));
+        scene.push(style(4, "visibility", PropertyValue::Text(text("hidden"))));
+        scene.extend(button(5, 4, "relative"));
+        scene.extend(child.map(|value| style(5, "visibility", PropertyValue::Text(text(value)))));
+        scene.push(label(6, 5, "B"));
+        scene
+    };
+
+    let (painted, hit) = painted_and_hit(scene(None), 6);
+    assert_eq!(painted, "9003", "the hidden button paints nothing");
+    assert_eq!(hit, painted, "the click reaches the button that shows");
+
+    let (painted, hit) = painted_and_hit(scene(Some("visible")), 6);
+    assert_eq!(painted, "9006", "the child shows itself again");
+    assert_eq!(hit, painted);
+}
+
+#[test]
+fn a_state_restyle_of_pointer_events_rebuilds_the_hit_regions() {
     let mut scene = vec![
         Mutation::CreateRoot { handle: handle(1) },
         style(1, "width", PropertyValue::Integer(8)),

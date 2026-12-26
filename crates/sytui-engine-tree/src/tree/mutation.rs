@@ -474,13 +474,14 @@ pub(super) fn property_dirty_flags(
 }
 
 /// The styles that decide which node a pointer hits.
-const HIT_STYLES: [&str; 7] = [
+const HIT_STYLES: [&str; 8] = [
     "display",
     "isolation",
     "opacity",
     "pointer-events",
     "pointerEvents",
     "position",
+    "visibility",
     "z-index",
 ];
 
