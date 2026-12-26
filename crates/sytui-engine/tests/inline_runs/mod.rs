@@ -38,6 +38,11 @@ fn bounded(value: &str) -> BoundedText {
 /// A row of `runs` on the pixel route; run `index` is node `10 + index` (a box's text is `50 +
 /// index`).
 fn row(runs: &[Run<'_>]) -> Engine {
+    row_with(runs, |_| Vec::new())
+}
+
+/// [`row`], with `extra` mutations for the text of every boxed run.
+fn row_with(runs: &[Run<'_>], extra: impl Fn(HostHandle) -> Vec<Mutation>) -> Engine {
     let (root, row) = (handle(1), handle(2));
     let mut mutations = vec![
         Mutation::CreateRoot { handle: root },
@@ -73,6 +78,7 @@ fn row(runs: &[Run<'_>]) -> Engine {
                     text: bounded(label),
                 });
                 mutations.push(ink(content));
+                mutations.extend(extra(content));
             }
         }
     }
@@ -240,6 +246,25 @@ fn graphemes_of_runs_sit_on_the_cells_the_same_text_in_one_run_gives_them() {
         for (a, b) in one.iter().zip(&many) {
             assert!(a.abs_diff(*b) <= 1, "a grapheme seats at {a} in one run, {b} in several");
         }
+    }
+}
+
+#[test]
+fn an_editable_run_of_a_line_keeps_every_grapheme() {
+    // A date segment is focusable like a field, but the line decides its box, which can be
+    // narrower than its text by what rounding left.
+    for date in [["6", "8", "2026"], ["6", "12", "2026"], ["11", "11", "2011"]] {
+        let [month, day, year] = date;
+        let runs = [month, "/", day, "/", year].map(Run::Boxed);
+        let mut engine = row_with(&runs, |content| {
+            vec![Mutation::SetProperty {
+                handle: content,
+                name: bounded("inputFocused"),
+                value: PropertyValue::Bool(false),
+            }]
+        });
+        let held: String = row_cells(&frame(&mut engine)).split_whitespace().collect();
+        assert_eq!(held, date.join("/"));
     }
 }
 
