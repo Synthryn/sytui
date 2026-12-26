@@ -16,12 +16,6 @@ fn physical_terminal_probe_child_truecolor() {
     physical_terminal_probe_child_for(TerminalColorDepth::TrueColor);
 }
 
-#[test]
-#[ignore = "launched in an isolated child PTY by the outer probe tests"]
-fn physical_terminal_probe_child_monochrome() {
-    physical_terminal_probe_child_for(TerminalColorDepth::Monochrome);
-}
-
 fn physical_terminal_probe_child_for(expected: TerminalColorDepth) {
     let terminal = PhysicalTerminal::open().expect("physical PTY terminal");
     assert_eq!(terminal.observation().capabilities.color_depth, expected);
@@ -48,17 +42,10 @@ fn run_color_probe(expected: &str, no_color: Option<&str>) {
     assert!(snapshot.exit.is_some_and(|exit| exit.success()));
 }
 
+/// `NO_COLOR` is a preference the application may outrank, not a limit of the terminal.
 #[test]
-fn missing_no_color_preserves_truecolor_host_evidence() {
-    run_color_probe("truecolor", None);
-}
-
-#[test]
-fn nonempty_no_color_overrides_truecolor_host_evidence() {
-    run_color_probe("monochrome", Some("1"));
-}
-
-#[test]
-fn empty_no_color_does_not_override_truecolor_host_evidence() {
-    run_color_probe("truecolor", Some(""));
+fn no_color_does_not_change_the_reported_terminal_depth() {
+    for no_color in [None, Some(""), Some("1")] {
+        run_color_probe("truecolor", no_color);
+    }
 }

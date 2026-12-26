@@ -52,11 +52,6 @@ pub(crate) fn color_host() -> ColorHost {
     }
 }
 
-/// `NO_COLOR` is set to a non-empty value.
-pub(crate) fn no_color() -> bool {
-    std::env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty())
-}
-
 /// A locale is declared by `LC_ALL`, `LC_CTYPE` or `LANG`, in that order of precedence.
 pub(crate) fn locale_declared() -> bool {
     std::env::var_os("LC_ALL")
