@@ -160,6 +160,7 @@ export function useSelectableItem(props: UseSelectableItemProps): SelectableItem
         const acts = shouldSelectOnPressUp ? hasAction : allowsActions;
         if ((!acts || isSpace(stroke.current.key)) && allowsSelection) select(event);
       } else {
+        hadPrimaryAction.current = hasPrimaryAction;
         if (!shouldUseVirtualFocus) manager.setFocusedKey(key);
         if (!shouldSelectOnPressUp && allowsSelection && !hasPrimaryAction) select(event);
       }
@@ -172,8 +173,7 @@ export function useSelectableItem(props: UseSelectableItemProps): SelectableItem
           ? actionKeys.includes("space") && !allowsSelection
           : pressed === "enter";
         if (hasAction && runs) act();
-        hadPrimaryAction.current = hasPrimaryAction;
-      } else if (hasPrimaryAction) act();
+      } else if (hadPrimaryAction.current && hasPrimaryAction) act();
       else if (shouldSelectOnPressUp && allowsSelection) select(event);
     },
   });
@@ -209,6 +209,8 @@ export function useSelectableItem(props: UseSelectableItemProps): SelectableItem
   return {
     itemProps: {
       hitSlop: HIT_SLOP,
+      // The host gives a collection item a Ctrl+Space press route, which adds it to the selection.
+      collectionItem: true,
       ...focusable.focusableProps,
       ...(virtual === null ? {} : { id: virtualItemId(virtual.idPrefix, key) }),
       ...(shouldUseVirtualFocus ? { focusable: false } : {}),

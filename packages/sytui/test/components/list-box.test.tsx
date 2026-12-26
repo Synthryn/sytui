@@ -267,6 +267,23 @@ describe("ListBox", () => {
     expect(actions).toEqual(["b"]);
   });
 
+  it("Tab into a replace-mode list with nothing selected selects the focused item", async () => {
+    const view = await mountList(
+      h(
+        ListBox,
+        { "aria-label": "Fruit", selectionMode: "multiple", selectionBehavior: "replace" },
+        ...items(),
+      ),
+    );
+    expect(selectedNames(view, "option")).toEqual([]);
+    await view.user.keyboard("{Tab}");
+    expect(selectedNames(view, "option")).toEqual(["Apple"]);
+    // Ctrl+Down moves without selecting; Ctrl+Space (NUL on a legacy terminal) adds the row.
+    await view.user.keyboard("{Control>}{ArrowDown}{/Control}");
+    await view.user.keyboard("\u001b[32;5u");
+    expect(selectedNames(view, "option")).toEqual(["Apple", "Banana"]);
+  });
+
   it("Enter on an item with an action runs only the action, whatever is selected", async () => {
     const actions: Key[] = [];
     const view = await mountList(
