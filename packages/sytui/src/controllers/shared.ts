@@ -147,6 +147,8 @@ function activeError(operation: string): ControllerError {
 // recognised by value rather than by identity.
 export const TEXT_LIMIT_EXPECTED = "text within maxLength";
 export const COMPOSITION_LIMIT_PREFIX = "well-formed text no longer than ";
+/** The longest pre-edit an input method may hand over, in UTF-16 units. */
+export const MAX_COMPOSITION_TEXT_LENGTH = 16_384;
 
 export function invalidInput(
   operation: string,

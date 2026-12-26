@@ -756,7 +756,7 @@ describe("ColorSwatchPicker", () => {
       palette({ defaultValue: "#30a46c", onChange: (next: Color) => changes.push(next) }),
       { columns: 30, rows: 6 },
     );
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     expect(focusedName()).toBe(parseColor("#30a46c").getColorName("en-US"));
     await view.user.keyboard("{ArrowRight}");
     expect(focusedName()).toBe(parseColor("#3b82f6").getColorName("en-US"));
@@ -870,7 +870,7 @@ describe("ColorPicker", () => {
 
   it("the field edits the colour the slider shows", async () => {
     const view = await mount(picker(), { columns: 40, rows: 8 });
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     expect(getFocused()?.kind).toBe("input");
     await view.user.keyboard(`${clear}#ff0000{Enter}`);
     expect(spoken(view)).toMatch(/^0°/u);

@@ -35,7 +35,7 @@ const selectedDays = (view: Mounted): number[] =>
   selectedNames(view).map((name) => Number(/(\d+), 2026$/u.exec(name)?.[1]));
 
 /** Two Tabs pass the previous and next buttons and land on the focused date. */
-const intoGrid = (view: Mounted): Promise<void> => view.user.keyboard("{Tab}{Tab}");
+const intoGrid = (view: Mounted): Promise<void> => view.user.keyboard("{Tab}{Tab}{Tab}");
 
 const days = (from: number, to: number): number[] =>
   Array.from({ length: to - from + 1 }, (_, index) => from + index);

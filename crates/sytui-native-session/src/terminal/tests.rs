@@ -1,4 +1,5 @@
 mod bench;
+mod caret;
 mod carry;
 mod color_space;
 mod graphics;

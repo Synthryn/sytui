@@ -151,7 +151,7 @@ describe("Tree", () => {
 
   it("Tab reaches one stop; arrows and Home/End walk the visible rows only", async () => {
     const view = await mountList(tree({ defaultExpandedKeys: ["docs"] }));
-    expect(await focusAfter(view, "{Tab}")).toBe("-Docs");
+    expect(await focusAfter(view, "{Tab}{Tab}")).toBe("-Docs");
     expect(await afterKeys(view, "{ArrowDown}")).toBe("Notes");
     expect(await afterKeys(view, "{ArrowDown}")).toBe("Plan");
     expect(await afterKeys(view, "{ArrowDown}")).toBe("Media");
@@ -163,7 +163,7 @@ describe("Tree", () => {
 
   it("Right expands, then steps to the first child; Left steps to the parent, then collapses", async () => {
     const view = await mountList(tree());
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     expect(await afterKeys(view, "{ArrowRight}")).toBe("Docs");
     expect(labels(view)).toEqual(["Docs", "Notes", "Plan", "Media", "Readme"]);
     expect(await afterKeys(view, "{ArrowRight}")).toBe("Notes");
@@ -183,7 +183,7 @@ describe("Tree", () => {
 
   it("is mirrored in a right-to-left locale", async () => {
     const view = await mountList(h(I18nProvider, { locale: "ar-EG" }, tree()));
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     await view.user.keyboard("{ArrowLeft}");
     expect(labels(view)).toEqual(["Docs", "Notes", "Plan", "Media", "Readme"]);
     expect(await afterKeys(view, "{ArrowLeft}")).toBe("Notes");
@@ -196,12 +196,12 @@ describe("Tree", () => {
 
   it("typeahead finds a visible row and skips collapsed ones", async () => {
     const view = await mountList(tree({ defaultExpandedKeys: ["docs"] }));
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     expect(await afterKeys(view, "p")).toBe("Plan");
     expect(await afterKeys(view, "{Home}")).toBe("Docs");
     expect(await afterKeys(view, "d")).toBe("Docs");
     const other = await mountList(tree());
-    await other.user.keyboard("{Tab}");
+    await other.user.keyboard("{Tab}{Tab}");
     expect(await afterKeys(other, "r")).toBe("Readme");
   });
 
@@ -213,7 +213,7 @@ describe("Tree", () => {
         onExpandedChange: (keys: Set<Key>) => changes.push([...keys]),
       }),
     );
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     await view.user.keyboard("{ArrowLeft}");
     expect(changes).toEqual([[]]);
     expect(labels(view)).toEqual(["Docs", "Notes", "Plan", "Media", "Readme"]);
@@ -228,7 +228,7 @@ describe("Tree", () => {
     const view = await mountList(
       tree({ onExpandedChange: (keys: Set<Key>) => changes.push([...keys]) }),
     );
-    await view.user.keyboard("{Tab}{ArrowRight}{ArrowLeft}{ArrowDown}{ArrowRight}");
+    await view.user.keyboard("{Tab}{Tab}{ArrowRight}{ArrowLeft}{ArrowDown}{ArrowRight}");
     expect(changes).toEqual([["docs"], [], ["media"]]);
   });
 
@@ -302,7 +302,7 @@ describe("Tree", () => {
 
   it("collapsing an ancestor of the focused row moves focus to the ancestor", async () => {
     const view = await mountList(tree({ defaultExpandedKeys: ["docs"] }));
-    await view.user.keyboard("{Tab}{ArrowDown}");
+    await view.user.keyboard("{Tab}{Tab}{ArrowDown}");
     expect(focusedLabel()).toBe("Notes");
     await pressChevron(view, "Docs");
     expect(labels(view)).toEqual(["Docs", "Media", "Readme"]);

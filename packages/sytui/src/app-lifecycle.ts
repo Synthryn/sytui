@@ -342,6 +342,7 @@ export function createSytuiInteractionSurface(
     event: InternalInputEvent,
     dispatch: () => ReturnType<InputInteractionHost["dispatch"]>,
   ): ReturnType<InputInteractionHost["dispatch"]> => {
+    if (event.type === "text" || event.type === "paste") directKeys?.revealByText();
     if (directKeys === undefined || event.type !== "key") return dispatch();
     return directKeys.preRouteKey(event)
       ? consumedKeyResult(host, event)
@@ -351,6 +352,7 @@ export function createSytuiInteractionSurface(
     event: InternalInputEvent,
     dispatch: () => ReturnType<InputInteractionHost["dispatchAsync"]>,
   ): ReturnType<InputInteractionHost["dispatchAsync"]> => {
+    if (event.type === "text" || event.type === "paste") directKeys?.revealByText();
     if (directKeys === undefined || event.type !== "key") return dispatch();
     return directKeys.preRouteKey(event)
       ? consumedKeyResult(host, event)

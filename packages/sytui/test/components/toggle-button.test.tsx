@@ -101,7 +101,7 @@ describe("ToggleButton", () => {
     const view = await mount(
       h("view", { className: "flex-col" }, stop("lead"), h(ToggleButton, { children: flags })),
     );
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     expect(view.getByText("focused+focusvisible")).toMatchObject({ text: "focused+focusvisible" });
     await view.user.keyboard("{Tab}");
     await view.user.hover(view.getByText("idle"));
@@ -125,7 +125,7 @@ describe("ToggleButton", () => {
       ),
     );
     await view.user.press(view.getByText("Off"));
-    await view.user.keyboard("{Tab}{Enter}");
+    await view.user.keyboard("{Tab}{Tab}{Enter}");
     expect(getFocused()?.id).toBe("tail");
     expect(changes).toEqual([]);
     expect(selectedNode(view, "Off")?.state).toMatchObject({ disabled: true, selected: false });

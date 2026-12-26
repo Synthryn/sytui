@@ -58,7 +58,7 @@ describe("Group", () => {
     expect(log.at(-1)).toBe("false/false");
     await view.user.hover(view.getByText("Bold"));
     expect(log.at(-1)).toBe("true/false");
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     expect(getFocused()?.id).toBe("a");
     expect(log.at(-1)).toBe("true/true");
     await view.user.hover(view.getByText("Outside"));

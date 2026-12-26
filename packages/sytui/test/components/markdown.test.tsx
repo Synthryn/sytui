@@ -44,8 +44,8 @@ describe("Markdown", () => {
         h("view", { id: "tail", focusable: true }, h("text", null, "tail")),
       ),
     );
-    // Tab from "lead" goes straight to "tail": the link between them is no stop.
-    await view.user.keyboard("{Tab}");
+    // The first Tab shows "lead"; the next goes straight to "tail": the link is no stop.
+    await view.user.keyboard("{Tab}{Tab}");
     expect(getFocused()?.id).toBe("tail");
   });
 

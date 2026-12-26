@@ -6,6 +6,11 @@ All notable changes to SyTUI are documented here. The format follows
 
 ## Unreleased
 
+### Changed
+
+- The first Tab or Shift+Tab on a control that has never shown `focus-visible`, such as the one
+  that holds focus at start, shows it there and moves nothing; the next one moves on.
+
 ### Added
 
 - `SYTUI_SHIFT_CLICK=1` asks the terminal for Shift+click, which otherwise stays with the terminal's
@@ -136,6 +141,8 @@ All notable changes to SyTUI are documented here. The format follows
 - A drag that starts on a button or other pressable element no longer selects text.
 - A selection drag held past the edge of a scrolling area scrolls it, so text out of view can be
   selected and copied.
+- An app that exits through `process.exit()` or an uncaught error also switches colour-scheme
+  reports off again.
 - Streamed `Markdown` draws exactly what the finished text draws: a table or a list no longer
   shows as raw text partway through, and a link whose definition arrives later resolves at once.
   Streamed code is highlighted from its last line instead of from the top.

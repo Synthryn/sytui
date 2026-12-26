@@ -475,6 +475,21 @@ fn a_sibling_visible_bounds_win_over_a_neighbours_slop() {
 }
 
 #[test]
+fn plain_text_beside_a_control_keeps_its_clicks_from_the_slop() {
+    let mut index = HitTestIndex::new();
+    let mut parent = region(handle(1, 1), InteractionRect::new(0, 0, 40, 20));
+    parent.paint_order = 1;
+    let mut text = region(handle(3, 1), InteractionRect::new(10, 4, 5, 1));
+    text.paint_order = 2;
+    index
+        .replace(&[parent, text, slop_control(2, InteractionRect::new(10, 5, 1, 1), 3)])
+        .expect("index");
+    assert_eq!(index.hit_test(10, 4).expect("hit").expect("target").target(), handle(3, 1));
+    assert_eq!(index.hit_test(10, 5).expect("hit").expect("target").target(), handle(2, 1));
+    assert_eq!(index.hit_test(10, 6).expect("hit").expect("target").target(), handle(2, 1));
+}
+
+#[test]
 fn overlapping_slops_go_to_the_nearer_control() {
     let mut index = HitTestIndex::new();
     index

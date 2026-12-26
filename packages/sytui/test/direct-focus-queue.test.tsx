@@ -99,7 +99,7 @@ describe("focus requests made before publication", () => {
 
   it("restores focus on unmount to a node that still exists", async () => {
     const result = await mount(column(anchor, createElement(Scope)));
-    await result.user.keyboard("{Tab}");
+    await result.user.keyboard("{Tab}{Tab}");
     expect(getFocused()?.id).toBe("b");
     await result.rerender(column(anchor, stop("c")));
     expect(getFocused()?.id).toBe("a");

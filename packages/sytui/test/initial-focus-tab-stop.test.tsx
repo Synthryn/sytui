@@ -34,7 +34,7 @@ describe("initial focus goes to the first tab stop", () => {
       ),
     );
     expect(getFocused()?.id).toBe("b");
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     expect(getFocused()?.id).toBe("c");
   });
 
@@ -47,7 +47,7 @@ describe("initial focus goes to the first tab stop", () => {
       ),
     );
     expect(focusedText()).toBe("lead");
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     expect(focusedText()).toBe("Banana");
     expect(dataAttributesOf("listbox", "Banana")).toEqual(
       expect.arrayContaining(["data-focused", "data-focus-visible"]),

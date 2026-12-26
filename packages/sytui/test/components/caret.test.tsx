@@ -164,7 +164,7 @@ describe("caret follows selection and focus", () => {
     );
     // The first focusable element holds focus from the start.
     expect(view.cursor().visible).toBe(true);
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     expect(view.cursor().visible).toBe(false);
   });
 
