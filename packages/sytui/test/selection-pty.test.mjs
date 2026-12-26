@@ -29,11 +29,19 @@ const SELECTION_BACKGROUND = "48;2;59;79;156";
 
 test("a mouse text selection repaints through native-owned output", testOptions, async (t) => {
   assert.ok(nodePty, "node-pty is required");
+  const env = {
+    ...process.env,
+    COLORTERM: "truecolor",
+    TERM: "xterm-256color",
+    SYTUI_RENDERER: "cell",
+  };
+  // A caller's NO_COLOR would remove the color this test looks for.
+  delete env.NO_COLOR;
   const terminal = nodePty.spawn(process.execPath, [CHILD], {
     cols: 40,
     rows: 4,
     cwd: fileURLToPath(new URL("../../..", import.meta.url)),
-    env: { ...process.env, COLORTERM: "truecolor", TERM: "xterm-256color", SYTUI_RENDERER: "cell" },
+    env,
     name: "xterm-256color",
   });
   const session = { output: "", exited: null };
