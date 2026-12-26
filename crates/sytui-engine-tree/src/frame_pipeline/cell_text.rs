@@ -358,7 +358,9 @@ impl ProportionalShape<'_> {
         }
         let rows_per_line = usize::try_from(display_size(node)).unwrap_or(1);
         let lead = lead.map(|lead| f32::saturating_from(lead) / 64.0);
-        Ok(unit.proportional(width, rows_per_line, alignment, lead, &mut |row, offsets| {
+        // A field's value keeps its glyph size and scrolls under its box.
+        let clip = node.properties.contains_key("inputFocused");
+        Ok(unit.proportional(width, rows_per_line, alignment, lead, clip, &mut |row, offsets| {
             self.proportional.boundary_cells(row, offsets, &self.style)
         })?)
     }

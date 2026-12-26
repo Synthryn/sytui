@@ -92,6 +92,8 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Fixed
 
+- On terminals that draw text as pixels, a field value longer than its box keeps its size and
+  scrolls to the caret instead of shrinking to fit.
 - A drag that starts on a button or other pressable element no longer selects text.
 - Streamed `Markdown` draws exactly what the finished text draws: a table or a list no longer
   shows as raw text partway through, and a link whose definition arrives later resolves at once.

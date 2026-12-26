@@ -345,3 +345,52 @@ fn selected_words_are_drawn_in_the_selection_pair() {
     assert!(first_line.iter().all(|(x, pixel)| *x < selected || *pixel != [59, 79, 156, 255]));
     assert!(first_line.iter().any(|(x, pixel)| *x >= selected && pixel[3] > 0));
 }
+
+#[test]
+fn a_long_field_value_scrolls_to_its_caret_without_shrinking() {
+    let field = |value: &str, caret: bool| {
+        let mut mutations = vec![
+            Mutation::CreateRoot { handle: handle(1) },
+            style(1, "width", PropertyValue::Integer(i64::from(COLUMNS))),
+            style(1, "height", PropertyValue::Integer(i64::from(ROWS))),
+            word(1, "flex-direction", "column"),
+        ];
+        mutations.extend(line(2, 1, value));
+        mutations.push(style(2, "width", PropertyValue::Integer(i64::from(COLUMNS))));
+        mutations.push(style(2, "height", PropertyValue::Integer(1)));
+        let property = |name: &str, value| Mutation::SetProperty {
+            handle: handle(2),
+            name: text(name),
+            value,
+        };
+        mutations.push(property("inputFocused", PropertyValue::Bool(caret)));
+        if caret {
+            let end = i64::try_from(value.len()).expect("length");
+            mutations.push(property("inputCursor", PropertyValue::Integer(end)));
+            // The viewport the host keeps counts cells, one for each grapheme.
+            let left = end - i64::from(COLUMNS) + 1;
+            mutations.push(property("inputViewportTopLine", PropertyValue::Integer(0)));
+            mutations.push(property("inputViewportLeftColumn", PropertyValue::Integer(left.max(0))));
+            mutations.push(property("inputWrap", PropertyValue::Bool(false)));
+        }
+        mutations
+            .push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
+        frame_of(mutations)
+    };
+    // How many rows the tallest ink spans: a shrunk line is shorter.
+    let height = |frame: &CommittedFrame| {
+        let surface = &frame.graphics().resources()[0];
+        let row = usize::try_from(surface.width()).expect("width") * 4;
+        surface
+            .rgba()
+            .chunks_exact(row)
+            .filter(|pixels| pixels.as_chunks::<4>().0.iter().any(|pixel| pixel[3] > 0))
+            .count()
+    };
+    // Only the last graphemes hold a descender, so a taller line means the end is showing.
+    let long = "H".repeat(80) + "gHHHHHHHH";
+    // Unfocused, the field shows its start at full size.
+    assert_eq!(height(&field(&long, false)), height(&field("HHHH", false)));
+    // With the caret at the end, it shows the end at full size.
+    assert_eq!(height(&field(&long, true)), height(&field("HHgH", false)));
+}
