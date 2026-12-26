@@ -342,8 +342,7 @@ impl NativeTerminal {
                     "native Kitty static probe setup failed: {error}"
                 ))
             })?
-            .with_feature_answer(self.identity.kitty_features())
-            .with_cursor_proof(self.identity.version(), self.session_size());
+            .with_feature_answer(self.identity.kitty_features());
         // A temporary file only works when the terminal shares this host's filesystem.
         let local = self.graphics_route.transfer_route() == sytui_terminal::TransferRoute::Local;
         Ok(if local { probe.with_temp_file() } else { probe })

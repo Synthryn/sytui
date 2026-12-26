@@ -20,8 +20,6 @@ pub(super) struct TrustedGraphicsEvidence {
     pub(super) graphics: KittyProbeCapabilities,
     pub(super) resize_generation: u64,
     pub(super) host_route_witness: Option<crate::NativeHostRouteWitness>,
-    /// The proof showed that this terminal answers no placement or upload.
-    pub(super) replies_silent: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -328,7 +326,6 @@ impl NativeTerminal {
             graphics,
             resize_generation: 1,
             host_route_witness: self.host_route_witness.clone(),
-            replies_silent: false,
         });
         Ok(())
     }
@@ -437,7 +434,6 @@ impl NativeTerminal {
             graphics,
             resize_generation: self.resize_generation,
             host_route_witness: self.host_route_witness.clone(),
-            replies_silent: false,
         });
     }
 

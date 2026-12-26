@@ -1,7 +1,6 @@
 use crate::{
-    CURSOR_POSITION_REPLY_COMMAND, KittyAction, KittyCommand, KittyCursorMovement,
-    KittyDeleteTarget, KittyField, KittyFormat, KittyQuiet, KittyTempFile, KittyTransmission,
-    TerminalSize,
+    KittyAction, KittyCommand, KittyCursorMovement, KittyDeleteTarget, KittyField, KittyFormat,
+    KittyQuiet, KittyTempFile, KittyTransmission,
 };
 
 /// Ordered stages of the static-operation proof; each waits for one correlated reply.
@@ -20,13 +19,6 @@ enum KittyStaticStage {
     Cleanup,
     /// Query a one-pixel RGBA image named by a temporary file the terminal must read.
     TemporaryFile,
-    /// Taken only when [`Self::Display`] got no reply at all: place the invisible image twice
-    /// with the cursor free to move, then read the cursor. It moves past both placements only in
-    /// a terminal that stored the image and placed it.
-    CursorDisplay,
-    /// Free the image, then place it again: the cursor stays where it was only when the image is
-    /// gone.
-    CursorCleanup,
 }
 
 impl KittyStaticStage {
@@ -36,8 +28,8 @@ impl KittyStaticStage {
             Self::Display => 2,
             Self::Cleanup => 3,
             Self::TemporaryFile => 4,
-            // Answered under the frame number or by a cursor report: never addressed by one.
-            Self::FrameEdit | Self::CursorDisplay | Self::CursorCleanup => 0,
+            // Answered under the frame number, not a placement: never addressed by one.
+            Self::FrameEdit => 0,
         }
     }
 }
@@ -45,14 +37,6 @@ impl KittyStaticStage {
 const KITTY_STATIC_PROBE_NAME: &str = "graphics.kitty.static";
 /// The transparent one-pixel RGBA payload; placing it never paints visible pixels.
 const KITTY_STATIC_PROBE_PAYLOAD: &[u8] = b"AAAAAA==";
-/// Cells each placement of the cursor proof covers.
-const CURSOR_PROOF_COLUMNS: u16 = 4;
-const CURSOR_PROOF_ROWS: u16 = 2;
-/// Rows the cursor stages start on, clear of the rows the plain cursor challenge uses.
-const CURSOR_PROOF_DISPLAY_ROW: u16 = 5;
-const CURSOR_PROOF_CLEANUP_ROW: u16 = 8;
-/// The smallest grid in which neither cursor stage can scroll the screen or wrap a line.
-const CURSOR_PROOF_MINIMUM: (u16, u16) = (20, 10);
 
 /// One bounded static-operation query prepared for the shared dispatcher.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -61,16 +45,6 @@ pub struct KittyStaticProbeRequest {
     pub query: Vec<u8>,
     /// Matcher/specification to pass to [`crate::ProbeReplyCoordinator::start`].
     pub spec: ProbeSpec,
-}
-
-/// Where the cursor proof of placements stands.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum CursorProof {
-    NotAllowed,
-    /// A silent first stage is followed by it.
-    Allowed,
-    /// It passed, so this terminal answers no placement.
-    Passed,
 }
 
 /// Live proof of the static Kitty operations used by retained pixel placements.
@@ -95,7 +69,6 @@ pub struct KittyStaticProbe {
     temp_file_object: Option<KittyTempFile>,
     upload_only: bool,
     frame_edit: CapabilityEvidenceRecord,
-    cursor_proof: CursorProof,
 }
 
 impl Drop for KittyStaticProbe {
@@ -126,28 +99,6 @@ impl KittyStaticProbe {
         self.stage = self.upload_only.then_some(KittyStaticStage::FrameEdit);
         self.record_drawn(evidence);
         self
-    }
-
-    /// Allow the cursor proof after a first stage that got no reply at all, for a terminal whose
-    /// version answer names `WezTerm`: it draws pictures and answers no placement. The name picks
-    /// the test and the test decides.
-    #[must_use]
-    pub fn with_cursor_proof(mut self, version: Option<&str>, size: TerminalSize) -> Self {
-        let (columns, rows) = CURSOR_PROOF_MINIMUM;
-        if size.columns >= columns
-            && size.rows >= rows
-            && version.is_some_and(|version| version.starts_with("WezTerm"))
-        {
-            self.cursor_proof = CursorProof::Allowed;
-        }
-        self
-    }
-
-    /// Return whether the cursor proved the placements: the terminal answers none of them, so
-    /// none of its replies is to be waited for.
-    #[must_use]
-    pub fn replies_silent(&self) -> bool {
-        self.cursor_proof == CursorProof::Passed
     }
 
     fn record_drawn(&mut self, evidence: CapabilityEvidence) {
@@ -193,7 +144,6 @@ impl KittyStaticProbe {
             temp_file_object: None,
             frame_edit: CapabilityEvidenceRecord::unknown(session),
             upload_only: false,
-            cursor_proof: CursorProof::NotAllowed,
         })
     }
 
@@ -322,23 +272,14 @@ impl KittyStaticProbe {
             }
             KittyStaticStage::FrameEdit => format!("Gi={},r=1", self.image.get()),
             KittyStaticStage::TemporaryFile => format!("Gi={}", self.image.get()),
-            KittyStaticStage::CursorDisplay | KittyStaticStage::CursorCleanup => {
-                CURSOR_POSITION_REPLY_COMMAND.to_owned()
-            }
         };
-        let matcher = match self.cursor_answer(stage) {
-            Some(answer) => {
-                ProbeMatcher::new(InputReplyKind::Csi, command)?.with_payload_prefix(answer)?
-            }
-            None => ProbeMatcher::new(InputReplyKind::Apc, command)?,
-        };
+        let matcher = ProbeMatcher::new(InputReplyKind::Apc, command)?;
         let request =
             ProbeRequest { query_bytes: query.len(), deadline_ms: KITTY_STATIC_PROBE_DEADLINE_MS };
         let spec = ProbeSpec::new(KITTY_STATIC_PROBE_NAME, request, matcher)?;
         let prepared = KittyStaticProbeRequest { query, spec };
         self.request = Some(prepared.clone());
-        if matches!(stage, KittyStaticStage::Display | KittyStaticStage::CursorDisplay)
-            || (stage == KittyStaticStage::FrameEdit && self.upload_only)
+        if stage == KittyStaticStage::Display || (stage == KittyStaticStage::FrameEdit && self.upload_only)
         {
             self.image_released = false;
         }
@@ -371,104 +312,6 @@ impl KittyStaticProbe {
             .collect::<Result<Vec<_>, KittyProbeError>>();
         self.image_released = released;
         queries.unwrap_or_default()
-    }
-
-    /// The column both cursor stages start on. It follows the image id, so a late report of an
-    /// earlier proof cannot answer this one.
-    fn cursor_column(&self) -> u16 {
-        5 + u16::try_from(self.image.get() % 7).unwrap_or(0)
-    }
-
-    /// The only cursor report that proves a cursor stage.
-    fn cursor_answer(&self, stage: KittyStaticStage) -> Option<String> {
-        let column = self.cursor_column();
-        match stage {
-            // Each placement leaves the cursor on its last row, four columns on.
-            KittyStaticStage::CursorDisplay => Some(format!(
-                "{};{}",
-                CURSOR_PROOF_DISPLAY_ROW + 2 * (CURSOR_PROOF_ROWS - 1),
-                column + 2 * CURSOR_PROOF_COLUMNS
-            )),
-            KittyStaticStage::CursorCleanup => Some(format!("{CURSOR_PROOF_CLEANUP_ROW};{column}")),
-            _ => None,
-        }
-    }
-
-    /// Run `commands` from a known cell and report the cursor, keeping the caller's cursor.
-    fn at_known_cell(&self, row: u16, commands: &[u8]) -> Vec<u8> {
-        let mut bytes = format!("\x1b7\x1b[{row};{}H", self.cursor_column()).into_bytes();
-        bytes.extend_from_slice(commands);
-        bytes.extend_from_slice(b"\x1b[6n\x1b8");
-        bytes
-    }
-
-    /// The two cursor stages: placements sent from a known cell, then a cursor report.
-    fn cursor_commands(&self, stage: KittyStaticStage) -> Result<Vec<u8>, KittyProbeError> {
-        let encode =
-            |command: KittyCommand| command.encode().map_err(|_| KittyProbeError::InvalidId);
-        let image = KittyField::ImageId(self.image);
-        Ok(match stage {
-            KittyStaticStage::CursorDisplay => {
-                let columns = KittyField::Columns(CURSOR_PROOF_COLUMNS.into());
-                let rows = KittyField::Rows(CURSOR_PROOF_ROWS.into());
-                let quiet = KittyField::Quiet(KittyQuiet::SuppressFailure);
-                let mut bytes = encode(
-                    KittyCommand::new(KittyAction::TransmitAndDisplay)
-                        .with_field(KittyField::Format(KittyFormat::Rgba))
-                        .with_field(KittyField::Transmission(KittyTransmission::Direct))
-                        .with_field(KittyField::Width(1))
-                        .with_field(KittyField::Height(1))
-                        .with_field(image.clone())
-                        .with_field(KittyField::PlacementId(KittyQueryId::new(1)?))
-                        .with_field(quiet.clone())
-                        .with_field(columns.clone())
-                        .with_field(rows.clone())
-                        .with_field(KittyField::ZIndex(-1))
-                        .with_payload(KITTY_STATIC_PROBE_PAYLOAD)
-                        .map_err(|_| KittyProbeError::InvalidId)?,
-                )?;
-                bytes.extend(encode(
-                    KittyCommand::new(KittyAction::Put)
-                        .with_field(image)
-                        .with_field(KittyField::PlacementId(KittyQueryId::new(2)?))
-                        .with_field(quiet)
-                        .with_field(columns)
-                        .with_field(rows)
-                        .with_field(KittyField::ZIndex(1)),
-                )?);
-                self.at_known_cell(CURSOR_PROOF_DISPLAY_ROW, &bytes)
-            }
-            KittyStaticStage::CursorCleanup => {
-                let mut bytes = self.cleanup_bytes().ok_or(KittyProbeError::NotPrepared)?;
-                bytes.extend(encode(
-                    KittyCommand::new(KittyAction::Put)
-                        .with_field(image)
-                        .with_field(KittyField::PlacementId(KittyQueryId::new(3)?))
-                        .with_field(KittyField::Quiet(KittyQuiet::SuppressFailure))
-                        .with_field(KittyField::Columns(CURSOR_PROOF_COLUMNS.into()))
-                        .with_field(KittyField::Rows(CURSOR_PROOF_ROWS.into())),
-                )?);
-                self.at_known_cell(CURSOR_PROOF_CLEANUP_ROW, &bytes)
-            }
-            _ => return Err(KittyProbeError::NotPrepared),
-        })
-    }
-
-    /// Ask whether the terminal reads the temporary file.
-    fn temp_file_query(&self) -> Result<Vec<u8>, KittyProbeError> {
-        let object = self.temp_file_object.as_ref().ok_or(KittyProbeError::NotPrepared)?;
-        let mut name = Vec::new();
-        crate::kitty_framing::encode_base64(object.path_bytes(), &mut name);
-        KittyCommand::new(KittyAction::Query)
-            .with_field(KittyField::Format(KittyFormat::Rgba))
-            .with_field(KittyField::Transmission(KittyTransmission::TemporaryFile))
-            .with_field(KittyField::Width(1))
-            .with_field(KittyField::Height(1))
-            .with_field(KittyField::ImageId(self.image))
-            .with_payload(&name)
-            .map_err(|_| KittyProbeError::InvalidId)?
-            .encode()
-            .map_err(|_| KittyProbeError::InvalidId)
     }
 
     fn stage_commands(&self, stage: KittyStaticStage) -> Result<Vec<u8>, KittyProbeError> {
@@ -557,10 +400,21 @@ impl KittyStaticProbe {
                 )?);
                 Ok(bytes)
             }
-            KittyStaticStage::CursorDisplay | KittyStaticStage::CursorCleanup => {
-                self.cursor_commands(stage)
+            KittyStaticStage::TemporaryFile => {
+                let object = self.temp_file_object.as_ref().ok_or(KittyProbeError::NotPrepared)?;
+                let mut name = Vec::new();
+                crate::kitty_framing::encode_base64(object.path_bytes(), &mut name);
+                encode(
+                    KittyCommand::new(KittyAction::Query)
+                        .with_field(KittyField::Format(KittyFormat::Rgba))
+                        .with_field(KittyField::Transmission(KittyTransmission::TemporaryFile))
+                        .with_field(KittyField::Width(1))
+                        .with_field(KittyField::Height(1))
+                        .with_field(image)
+                        .with_payload(&name)
+                        .map_err(|_| KittyProbeError::InvalidId)?,
+                )
             }
-            KittyStaticStage::TemporaryFile => self.temp_file_query(),
         }
     }
 
@@ -593,13 +447,7 @@ impl KittyStaticProbe {
                     && name == KITTY_STATIC_PROBE_NAME
                     && *generation == self.generation =>
             {
-                // A cursor stage's matcher checks a prefix; only the exact position proves it.
-                Some(match self.cursor_answer(stage) {
-                    Some(answer) => {
-                        (*payload == answer).then_some(KittyProbeReply::Success { id: self.image })
-                    }
-                    None => parse_payload(self.image, payload).ok(),
-                })
+                Some(parse_payload(self.image, payload).ok())
             }
             ProbeEvent::TimedOut { token, name, generation }
             | ProbeEvent::Cancelled { token, name, generation }
@@ -616,15 +464,6 @@ impl KittyStaticProbe {
         let Some(reply) = outcome else { return };
         self.request = None;
         self.token = None;
-        // A cancel means the device attributes came back with no reply before them: the terminal
-        // is silent. A deadline passing may only mean that it is slow.
-        if self.cursor_proof == CursorProof::Allowed
-            && stage == KittyStaticStage::Display
-            && matches!(event, ProbeEvent::Cancelled { .. })
-        {
-            self.stage = Some(KittyStaticStage::CursorDisplay);
-            return;
-        }
         self.settle(stage, reply.as_ref());
     }
 
@@ -662,16 +501,6 @@ impl KittyStaticProbe {
                     self.frame_edit = observed(evidence);
                 }
                 Some(KittyStaticStage::Cleanup)
-            }
-            (KittyStaticStage::CursorDisplay, Some(evidence)) => {
-                self.record_drawn(evidence);
-                self.cursor_proof = CursorProof::Passed;
-                Some(KittyStaticStage::CursorCleanup)
-            }
-            (KittyStaticStage::CursorCleanup, Some(evidence)) => {
-                self.profile = record(profile, &[KittyStaticFeature::Cleanup], evidence);
-                self.image_released = true;
-                self.temp_file_enabled.then_some(KittyStaticStage::TemporaryFile)
             }
             (KittyStaticStage::Cleanup, Some(evidence)) => {
                 // The image was freed exactly when the follow-up placement is refused.

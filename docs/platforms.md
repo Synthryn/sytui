@@ -31,11 +31,7 @@ page back; a new tab or window starts clean. None of this has been run on a Wind
 ## Terminals and routes
 
 The route (Kitty graphics or cells) is chosen from what the terminal answers, never from its
-name. One case uses the name to pick the test. A terminal that answers the version question with
-`WezTerm` but says nothing at all about the first placement is asked where its cursor went after
-placing and after freeing an invisible picture. Both positions must be exact, the window at least
-20 columns by 10 rows, and a late or refused answer never starts this test. Proven that way, no
-reply to a picture is waited for, so a picture WezTerm fails to draw goes unnoticed. Rows dated 2026-12-23 and 2026-12-24 are measurement runs made before this release; later
+name. Rows dated 2026-12-23 and 2026-12-24 are measurement runs made before this release; later
 changes to the route have not been re-run on them.
 
 | Terminal and host                               | Route          | Result                                                                                                   |
@@ -50,6 +46,7 @@ changes to the route have not been re-run on them.
 | WezTerm 20240203 on Windows 11, over SSH        | Cell           | It answers the graphics question but not the placement proof. The app ran elsewhere.                     |
 | WezTerm 20240203 through the old Windows ConPTY | Cell           | The graphics question is dropped on its way out.                                                         |
 | WezTerm nightly, WSL2, 2026-12-24               | Cell           | Does not answer placements.                                                                              |
+| WezTerm nightly on Windows 11, 2026-12-26       | Cell           | Pictures were tried and left off: fast typing drove its memory to about 4 GB and froze its window.       |
 | Rex, WSL2, 2026-12-24                           | Cell           | Cells by rule; pixels drew correctly when asked for.                                                     |
 | Windows Terminal 1.25 and conhost, 2026-12-24   | Cell           | Measured from WSL2.                                                                                      |
 | VS Code terminal, default settings              | Cell           | Complete page.                                                                                           |
