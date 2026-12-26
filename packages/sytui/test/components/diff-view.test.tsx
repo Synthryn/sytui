@@ -161,6 +161,23 @@ describe("DiffView", () => {
     expect(text.some((row) => row.includes("line 30"))).toBe(false);
   });
 
+  it("the showcase demo has a folded run that Tab reaches and paints", async () => {
+    const view = await mount(
+      h(
+        "view",
+        { className: "flex flex-col" },
+        h("view", { focusable: true }, h("text", null, "lead")),
+        h(doc.Demo!),
+      ),
+      SIZE,
+    );
+    const cells = (): string =>
+      JSON.stringify(Array.from({ length: SIZE.columns }, (_, column) => view.cellAt(5, column)));
+    const before = cells();
+    await view.user.keyboard("{Tab}");
+    expect(cells()).not.toBe(before);
+  });
+
   it("folds nothing when context is Infinity", async () => {
     const view = await mount(
       h(DiffView, { oldText: lines(30), newText: lines(30, 15), context: Infinity }),

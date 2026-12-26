@@ -9,6 +9,7 @@ import {
 } from "../../src/components/virtual-feed/index.ts";
 import doc from "../../../../showcase/src/docs/virtual-feed/virtual-feed.doc.tsx";
 import { render, type RenderResult } from "../../src/testing.ts";
+import { mount, unmountAll } from "./support.ts";
 import { checkDoc } from "./check-doc.ts";
 
 interface Message {
@@ -80,7 +81,12 @@ async function mountFeed(
   return { result, handle, probe, rendered, update: (list) => result.rerender(element(list)) };
 }
 
-const lines = (result: RenderResult): string[] => result.frame().split("\n");
+/** The frame rows without the column the focus bar reserves. */
+const lines = (result: RenderResult): string[] =>
+  result
+    .frame()
+    .split("\n")
+    .map((line) => line.slice(1));
 const tick = async (): Promise<void> => {
   await mounted?.user.advanceTime(0);
 };
@@ -406,6 +412,28 @@ describe("VirtualFeed", () => {
     const { result } = await mountFeed(mixed(1000), { initialPosition: "head" });
     await tick();
     expect(firstId(result)).toBe(0);
+  });
+
+  it("paints keyboard focus, also when the author adds a className", async () => {
+    const view = await mount(
+      <view className="flex flex-col h-full w-full">
+        <view focusable>
+          <text>lead</text>
+        </view>
+        <VirtualFeed
+          aria-label="feed"
+          className="flex-1"
+          items={mixed(100)}
+          getKey={(message) => message.id}
+          renderItem={body}
+        />
+      </view>,
+      { columns: 20, rows: 8, painted: true },
+    );
+    const before = view.cellAt(3, 0);
+    await view.user.keyboard("{Tab}");
+    expect(view.cellAt(3, 0)).not.toEqual(before);
+    await unmountAll();
   });
 
   it("documents itself", async () => {

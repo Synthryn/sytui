@@ -7,8 +7,9 @@ export const VIRTUAL_FEED_DEFAULTS = {
   initialItems: 24,
   initialPosition: "tail",
   followTail: true,
+  // A bar, not a ring: on cells a ring is painted under the rows that fill the feed.
   className:
-    "flex flex-col h-full w-full data-[focus-visible]:ring-2 data-[focus-visible]:ring-ring",
+    "flex flex-col h-full w-full border-l-2 border-transparent data-[focus-visible]:border-ring",
 } as const;
 
 export type VirtualFeedAlign = "start" | "center" | "end" | "nearest";
@@ -59,7 +60,7 @@ export interface VirtualFeedProps<T> {
   onStartReached?: () => void;
   /** The items in the viewport changed. */
   onVisibleRangeChange?: (range: VirtualFeedVisibleRange) => void;
-  /** Replaces the default class of the scroll container. */
+  /** Utilities added to the default class of the scroll container; conflicting ones win. */
   className?: string;
   id?: string;
   "aria-label"?: string;
