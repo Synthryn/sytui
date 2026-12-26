@@ -289,6 +289,42 @@ fn a_concealed_wide_span_is_drawn_again_where_the_old_span_is_cleared() {
 }
 
 #[test]
+fn a_fill_that_leaves_half_of_a_concealed_wide_span_is_repainted() {
+    use super::{CompactColor, compact_style_from_parts};
+    let color = |red, green| CompactColor::TrueColor { red, green, blue: 0 };
+    let words = compact_style_from_parts(None, color(9, 9), CompactColor::Default);
+    let composite = |right: CompactColor| {
+        let run = TextRun::new("\u{4e16}", words).expect("text run");
+        let glyph = TextRunBuffer::new(&[run], default_unicode_profile())
+            .expect("text buffer")
+            .layout(2, TextLayoutOptions::default())
+            .expect("text frame");
+        let fill = |x, background, order| {
+            PaintSurface::new(frame("", 2), VisualLayer::Content, order).with_background(
+                LayoutRect { x, y: 0, width: 1, height: 1 },
+                compact_style_from_parts(None, CompactColor::Default, background),
+            )
+        };
+        let surfaces = [
+            fill(0, color(10, 20), 0),
+            fill(1, right, 1),
+            PaintSurface::new(glyph, VisualLayer::Content, 2).with_concealed(),
+        ];
+        compose(2, 1, &surfaces).expect("composite")
+    };
+    let (even, uneven) = (composite(color(10, 20)), composite(color(200, 0)));
+    for (before, after, painted) in
+        [(&uneven, &even, "48;2;10;20;0"), (&even, &uneven, "48;2;200;0;0")]
+    {
+        let diff = crate::diff_frames(Some(before.screen()), after.screen()).expect("diff");
+        let ansi = crate::encode_frame_diff(&diff).expect("ansi");
+        assert!(ansi.as_str().contains(painted), "{painted} missing: {:?}", ansi.as_str());
+    }
+    let diff = crate::diff_frames(Some(even.screen()), even.screen()).expect("diff");
+    assert_eq!(diff.operations(), [], "an unchanged frame writes nothing");
+}
+
+#[test]
 fn reduced_colors_never_use_the_entries_a_terminal_theme_replaces() {
     use super::color::nearest_ansi256;
     for (color, index) in
