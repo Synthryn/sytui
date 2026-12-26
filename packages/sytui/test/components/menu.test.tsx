@@ -252,6 +252,18 @@ describe("Menu", () => {
     expect(getFocused()?.id).toBe("trigger");
   });
 
+  it("Tab and Shift+Tab close the menu and move on from the trigger", async () => {
+    const view = await mount(page(), SIZE);
+    await pressKeys(view, "{Enter}", "{Tab}");
+    expect(names(view, "menu")).toEqual([]);
+    expect(focusedText()).not.toBe("Cut");
+    expect(getFocused()?.id).toBe("beside");
+    getFocused()?.blur();
+    await view.user.press(view.getByText("Actions"));
+    await view.user.keyboard("{Shift>}{Tab}{/Shift}");
+    expect(names(view, "menu")).toEqual([]);
+  });
+
   describe("submenus", () => {
     it("ArrowRight opens, focusing the first item, and ArrowLeft closes back to the trigger item", async () => {
       const view = await mount(page(), SIZE);

@@ -3,7 +3,7 @@ import { createElement, useId, type ReactElement, type ReactNode } from "react";
 import { useMenuTriggerState } from "../shared/lazy-stately.ts";
 import type { OverlayTriggerProps } from "react-stately";
 import { ButtonContext, type ButtonProps } from "../button/button.ts";
-import { OverlayTriggerStateContext } from "../popover/overlay-trigger-state.ts";
+import { OverlayTriggerStateContext, TabDismissContext } from "../popover/overlay-trigger-state.ts";
 import { PopoverContext, type PopoverProps } from "../popover/popover.ts";
 import type { KeyboardEvent, PressEvent } from "../shared/events.ts";
 import { Provider, provide } from "../shared/slots.ts";
@@ -58,6 +58,7 @@ export function MenuTrigger(given: MenuTriggerProps): ReactElement {
       values: [
         provide(OverlayTriggerStateContext, state),
         provide(RootMenuTriggerStateContext, state),
+        provide(TabDismissContext, { trigger: triggerRef, close: state.close }),
         provide(ButtonContext, triggerProps),
         provide(PopoverContext, popoverProps),
         provide(MenuContext, menuProps),

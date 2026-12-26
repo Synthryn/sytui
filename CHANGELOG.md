@@ -61,6 +61,8 @@ All notable changes to SyTUI are documented here. The format follows
 - Tab into a list whose selection follows focus selects the focused item when nothing is selected.
 - Ctrl+Space toggles the focused collection item in the selection.
 - Markdown links are not Tab stops when the document has no `onOpenLink`.
+- Tab in an open menu closes it and moves on; in an open select it also chooses the focused
+  option.
 - `THIRD-PARTY-NOTICES` carries the licence texts of the syntax grammars built into the native
   module, and the CJK font licence opens with its copyright line.
 - One name per key: Shift+Tab is `Tab` with `shift` (no `Previous`), and keypad keys carry their
