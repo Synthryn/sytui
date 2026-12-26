@@ -460,7 +460,9 @@ describe("SyTUI stdio terminal boundary", () => {
 
     expect(handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
     expect(input.rawCalls).toEqual([true]);
-    expect(output.writes).toEqual([textBytes("\u001b[?1000h\u001b[?1002h\u001b[?1003h\u001b[?1006h")]);
+    expect(output.writes).toEqual([
+      textBytes("\u001b[?1000h\u001b[?1002h\u001b[?1003h\u001b[?1006h"),
+    ]);
     expect(handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
     expect(input.rawCalls).toEqual([true, false]);
   });
@@ -475,7 +477,9 @@ describe("SyTUI stdio terminal boundary", () => {
     });
 
     expect(handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
-    expect(output.writes).toEqual([textBytes("\u001b[?1000h\u001b[?1002h\u001b[?1003h\u001b[?1006h\u001b[?2004h")]);
+    expect(output.writes).toEqual([
+      textBytes("\u001b[?1000h\u001b[?1002h\u001b[?1003h\u001b[?1006h\u001b[?2004h"),
+    ]);
 
     input.emit("data", Uint8Array.from([0x1b, 0x5b, 0x3c]));
     expect(output.writes).toHaveLength(1);
@@ -628,11 +632,15 @@ describe("SyTUI stdio terminal boundary", () => {
 
     expect(handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
     expect(output.writes).toEqual([
-      textBytes("\u001b[?1049h\u001b[?25l\u001b[?1000h\u001b[?1002h\u001b[?1003h\u001b[?1006h\u001b[?2004h"),
+      textBytes(
+        "\u001b[?1049h\u001b[?25l\u001b[?1000h\u001b[?1002h\u001b[?1003h\u001b[?1006h\u001b[?2004h",
+      ),
     ]);
     expect(handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
     expect(concatTestBytes(output.writes.slice(1))).toEqual(
-      textBytes("\u001b[?2004l\u001b[?1006l\u001b[?1003l\u001b[?1002l\u001b[?1000l\u001b[?25h\u001b[?1049l"),
+      textBytes(
+        "\u001b[?2004l\u001b[?1006l\u001b[?1003l\u001b[?1002l\u001b[?1000l\u001b[?25h\u001b[?1049l",
+      ),
     );
   });
 
