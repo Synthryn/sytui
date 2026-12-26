@@ -236,6 +236,26 @@ describe("Markdown", () => {
     expect(copied).toEqual([]);
   });
 
+  it("wraps a word wider than the line in every shape instead of cutting it", async () => {
+    const word = "/usr/local/lib/abcdefghijklmnopqrstuvwxyz0123456789/END";
+    const shapes = {
+      paragraph: word,
+      heading: `# ${word}`,
+      list: `- ${word}`,
+      quote: `> ${word}`,
+      bold: `**${word}**`,
+      link: `[${word}](https://example.com)`,
+      table: `| a |\n| - |\n| ${word} |`,
+    };
+    for (const [shape, source] of Object.entries(shapes)) {
+      const view = await mount(h(Markdown, { source }), { ...SIZE, columns: 24 });
+      // Borders, markers and padding sit between the rows of one word.
+      const drawn = view.frame().replace(/[^a-zA-Z0-9/]/gu, "");
+      expect(drawn, shape).toContain(word);
+      await unmountAll();
+    }
+  });
+
   it("grows by streaming: appended text appears and earlier blocks stay drawn", async () => {
     const view = await mount(
       h(Markdown, { source: "# Title\n\nfirst paragraph", streaming: true }),

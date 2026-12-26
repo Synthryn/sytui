@@ -155,6 +155,58 @@ describe("VirtualFeed", () => {
     expect(lines(result)[0]).toBe("m0");
   });
 
+  it("adds up scrollBy calls made before the first one is on screen", async () => {
+    const { result, handle } = await mountFeed(mixed(1000));
+    handle.current?.scrollToIndex(500, "start");
+    await tick();
+    const top = lines(result);
+    handle.current?.scrollBy(3);
+    handle.current?.scrollBy(3);
+    await tick();
+    expect(lines(result).slice(0, -6)).toEqual(top.slice(6));
+  });
+
+  it("stays at the tail when a reply arrives while a jump to the newest item is checked", async () => {
+    const list = mixed(20);
+    const { result, handle, update } = await mountFeed(list);
+    await tick();
+    handle.current?.scrollBy(-30);
+    await tick();
+    const next = [...list, { id: 20, lines: 2 }];
+    await update(next);
+    handle.current?.scrollToIndex(20, "end");
+    await update([...next, { id: 21, lines: 8 }]);
+    await update([...next, { id: 21, lines: 14 }]);
+    await tick();
+    expect(lines(result).at(-1)).toBe("m21.13");
+  });
+
+  it("does not move the reader back when they press PageUp right after a jump", async () => {
+    const list = mixed(20);
+    const { result, handle, update } = await mountFeed(list);
+    await tick();
+    const next = [...list, { id: 20, lines: 2 }];
+    await update(next);
+    handle.current?.scrollToIndex(20, "end");
+    await result.user.keyboard("{Tab}{PageUp}");
+    await update([...next, { id: 21, lines: 8 }]);
+    await tick();
+    expect(lines(result).join("\n")).not.toContain("m21");
+  });
+
+  it("does not move the reader back when they turn the wheel right after a jump", async () => {
+    const list = mixed(100);
+    const { result, handle, update } = await mountFeed(list);
+    await tick();
+    const next = [...list, { id: 100, lines: 2 }];
+    await update(next);
+    handle.current?.scrollToIndex(100, "end");
+    await result.user.scroll(result.getByText("m100.1"), -20);
+    await update([...next, { id: 101, lines: 8 }]);
+    await tick();
+    expect(lines(result).join("\n")).not.toContain("m101");
+  });
+
   it("reaches any item of 100,000, past the 32,768-row native ceiling", async () => {
     const { result, handle } = await mountFeed(mixed(100_000));
     for (const target of [60_000, 99_000, 40_001, 0]) {

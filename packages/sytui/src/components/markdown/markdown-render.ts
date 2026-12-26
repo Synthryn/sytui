@@ -3,7 +3,7 @@ import { CodeBlock, type CodeBlockProps } from "../code-block/index.ts";
 import type { MarkdownNode } from "../../jsx/index.ts";
 import { graphemeMetrics } from "../../controllers/text-input-graphemes.ts";
 import { TaskMark } from "../shared/selection-marks.ts";
-import { inline, plainText } from "./markdown-inline.ts";
+import { BREAKABLE, inline, plainText } from "./markdown-inline.ts";
 import type { MarkdownClasses, MarkdownDefaults, MarkdownMarkers } from "./markdown-defaults.ts";
 
 /** What the renderer needs besides the tree. */
@@ -63,6 +63,7 @@ function tableElement(
           className: joined(
             header ? classes.tableHeaderCell : classes.tableCell,
             alignClass(classes, aligns[column]),
+            BREAKABLE,
           ),
           "data-markdown": "tableCell",
           ...(aligns[column] === undefined ? {} : { "data-align": aligns[column] }),
@@ -159,7 +160,7 @@ function flatList(
     const text = `${marker(node, item, index, depth, options.markers)} `;
     const line = createElement(
       "p",
-      { key: `${String(index)}-line`, className: options.classes.paragraph },
+      { key: `${String(index)}-line`, className: joined(options.classes.paragraph, BREAKABLE) },
       ...inline(
         [{ ...node, kind: "text", text, children: [] }, ...(lead?.children ?? [])],
         options,
@@ -205,7 +206,7 @@ function listElement(
       ),
       createElement(
         "div",
-        { key: "body", className: classes.itemBody },
+        { key: "body", className: joined(classes.itemBody, "min-w-0") },
         ...blocks(item.children, options, depth + 1, levels + LIST_LEVELS),
       ),
     ),
@@ -269,7 +270,7 @@ function block(
         `h${String(Math.min(6, Math.max(1, node.level)))}`,
         {
           key,
-          className: headingClass(classes, node.level),
+          className: joined(headingClass(classes, node.level), BREAKABLE),
           "data-markdown": "heading",
           ...(node.level <= (options.scaleHeadings ?? 0) ? { textScale: 2 } : {}),
         },
@@ -313,7 +314,7 @@ function block(
   // A paragraph, or a stray inline node at block level, still shows its text.
   return createElement(
     "p",
-    { key, className: classes.paragraph, "data-markdown": "paragraph" },
+    { key, className: joined(classes.paragraph, BREAKABLE), "data-markdown": "paragraph" },
     ...(node.kind === "paragraph" ? inline(node.children, options) : inline([node], options)),
   );
 }
