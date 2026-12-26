@@ -3,11 +3,10 @@ import {
   COMPOSITION_LIMIT_PREFIX,
   invalidInput,
   isFiniteInteger,
+  MAX_COMPOSITION_TEXT_LENGTH,
   type ControllerResult,
 } from "./shared.ts";
 import { success, failure } from "../runtime/result.ts";
-
-const MAX_TEXT_INPUT_COMPOSITION_LENGTH = 16_384;
 
 export interface TextInputComposition {
   readonly start: number;
@@ -41,12 +40,12 @@ export function validateCompositionCursor(
   cursor: number,
   operation: string,
 ): ControllerResult<number> {
-  if (!text.isWellFormed() || text.length > MAX_TEXT_INPUT_COMPOSITION_LENGTH) {
+  if (!text.isWellFormed() || text.length > MAX_COMPOSITION_TEXT_LENGTH) {
     return failure(
       invalidInput(
         operation,
         String(text.length),
-        `${COMPOSITION_LIMIT_PREFIX}${MAX_TEXT_INPUT_COMPOSITION_LENGTH}`,
+        `${COMPOSITION_LIMIT_PREFIX}${MAX_COMPOSITION_TEXT_LENGTH}`,
       ),
     );
   }
