@@ -548,7 +548,7 @@ fn metric_text_properties_close_over_layout_text_paint_and_hit_test() {
 #[test]
 fn unsupported_browser_semantics_are_not_silent_fallbacks() {
     let catalog = StyleCatalog::try_canonical().expect("canonical catalog");
-    for name in ["float", "font-feature-settings", "font-variant", "content", "cursor"] {
+    for name in ["float", "font-feature-settings", "font-variant", "content"] {
         let entry = catalog.get_by_name(STYLE_CORE_NAMESPACE, name).expect(name);
         assert!(entry.is_unsupported());
         assert_eq!(entry.fallback(), StyleFallbackCategory::Unsupported);

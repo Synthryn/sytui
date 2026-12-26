@@ -210,8 +210,8 @@ pub use kitty_temp_file::{
     KittyTempFile, KittyTempFileError, KittyTempFileLedger, MAX_PENDING_KITTY_TEMP_FILES,
 };
 pub use lifecycle::{
-    LifecycleState, OpenError, Operation, RestoreError, RestoreIntent, RestoreOutcome,
-    SessionError, TerminalSession, WritePolicy, WriteReceipt,
+    LifecycleState, OpenError, Operation, PointerShapeNames, RestoreError, RestoreIntent,
+    RestoreOutcome, SessionError, TerminalSession, WritePolicy, WriteReceipt, pointer_shape_name,
 };
 pub use motion::{
     DEFAULT_MOTION_DEADLINE_ENTRIES, HIGH_LATENCY_MOTION_FRAME_INTERVAL_MS,

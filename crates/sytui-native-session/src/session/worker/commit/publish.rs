@@ -21,6 +21,7 @@ use super::super::deferred_uploads::DeferredUploads;
 use super::super::outcome::{
     finish_in_flight, mark_in_flight_published, release_reserved_completed_event,
 };
+use super::super::pointer_shape::refresh_pointer_shape;
 use super::super::presentation::PresentationDecision;
 use super::super::runtime::WorkerRuntime;
 use super::super::witness::{refresh_completed_input_witness, refresh_pending_input_witness};
@@ -499,6 +500,7 @@ fn adopt_presented_state(
     runtime.authority = Some(authority);
     runtime.pending_authority = None;
     runtime.focused_node = focused_node;
+    refresh_pointer_shape(runtime);
 }
 
 fn settle_presentation(presentation: Option<&PresentationDecision>, result: BindingResult<()>) {

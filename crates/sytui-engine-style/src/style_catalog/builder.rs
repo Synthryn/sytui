@@ -475,6 +475,7 @@ pub(crate) fn retained_style_lowers_property(name: &str) -> bool {
                 | "min-width"
                 | "min-height"
                 | "pointer-events"
+                | "cursor"
                 | "glyph-profile"
                 | "font-weight"
                 | "font-style"

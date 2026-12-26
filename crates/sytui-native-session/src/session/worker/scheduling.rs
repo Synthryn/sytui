@@ -26,6 +26,7 @@ use super::input::{
 use super::outcome::{
     WorkerOutcome, fail_terminal_control_held, finish_control, publish_worker_outcome,
 };
+use super::pointer_shape::refresh_pointer_shape;
 use super::runtime::WorkerRuntime;
 use crate::terminal::GraphicsRoute;
 use crate::{BindingError, BindingResult};
@@ -387,7 +388,7 @@ fn execute_terminal_control(
                 // A suspend that timed out was withdrawn: the terminal was never given back.
                 NativeTerminalControl::Suspend { suspended: false, .. } => {
                     if std::mem::take(&mut runtime.terminal_released) {
-                        runtime.terminal.resume()
+                        runtime.terminal.resume().inspect(|()| refresh_pointer_shape(runtime))
                     } else {
                         Ok(())
                     }

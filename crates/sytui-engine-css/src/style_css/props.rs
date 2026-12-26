@@ -56,6 +56,50 @@ fn kw(key: &'static str, tokens: &[Tok], table: &[(&str, &'static str)]) -> Res<
     one(key, LoweredValue::Keyword(keyword(tokens, table)?))
 }
 
+/// The CSS pointer shapes, each lowered under its own name.
+fn cursor(tokens: &[Tok]) -> Res<Fields> {
+    const SHAPES: [&str; 36] = [
+        "alias",
+        "all-scroll",
+        "auto",
+        "cell",
+        "col-resize",
+        "context-menu",
+        "copy",
+        "crosshair",
+        "default",
+        "e-resize",
+        "ew-resize",
+        "grab",
+        "grabbing",
+        "help",
+        "move",
+        "n-resize",
+        "ne-resize",
+        "nesw-resize",
+        "no-drop",
+        "none",
+        "not-allowed",
+        "ns-resize",
+        "nw-resize",
+        "nwse-resize",
+        "pointer",
+        "progress",
+        "row-resize",
+        "s-resize",
+        "se-resize",
+        "sw-resize",
+        "text",
+        "vertical-text",
+        "w-resize",
+        "wait",
+        "zoom-in",
+        "zoom-out",
+    ];
+    let table = SHAPES.map(|shape| (shape, shape));
+    kw("cursor", tokens, &table)
+}
+
 /// Numeric token run (number or math evaluating to a number).
 pub(super) fn number(tokens: &[Tok]) -> Res<f64> {
     match tokens {
@@ -316,6 +360,7 @@ fn lower_box(property: &str, tokens: &[Tok]) -> Res<Fields> {
 /// Text and typography properties, plus pointer events and visibility.
 fn lower_text(property: &str, tokens: &[Tok]) -> Res<Fields> {
     match property {
+        "cursor" => cursor(tokens),
         "pointer-events" => kw("pointer-events", tokens, &[("auto", "auto"), ("none", "none")]),
         "glyph-profile" => {
             kw("glyph-profile", tokens, &[("unicode", "unicode"), ("ascii", "ascii")])

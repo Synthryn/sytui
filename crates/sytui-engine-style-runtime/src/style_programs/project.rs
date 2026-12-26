@@ -352,6 +352,7 @@ const fn keyword_key(key: &str) -> Option<&'static str> {
         b"overflow-y" => "overflow-y",
         b"visibility" => "visibility",
         b"pointer-events" => "pointer-events",
+        b"cursor" => "cursor",
         // The retained key the glyph-profile inheritance reads.
         b"glyph-profile" => "glyphProfile",
         b"isolation" => "isolation",

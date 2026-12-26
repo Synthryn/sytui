@@ -6,6 +6,7 @@ mod dispatch;
 mod input;
 mod lifecycle;
 mod outcome;
+mod pointer_shape;
 mod presentation;
 mod rich_budget;
 mod runtime;

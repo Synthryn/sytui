@@ -85,6 +85,17 @@ impl NativeTerminal {
         }
     }
 
+    /// Shows the shape of the CSS `cursor` keyword, in terminals that take pointer shapes.
+    pub(crate) fn set_pointer_shape(&mut self, cursor: &str) {
+        if let Some(names) = self.identity.pointer_shape_names()
+            && let NativeTerminalBackend::Physical { session, .. } = &mut self.backend
+        {
+            // A failed write is retried by the next change and reset by the restore.
+            let name = sytui_terminal::pointer_shape_name(cursor, names);
+            let _written = session.set_pointer_shape(name).is_ok();
+        }
+    }
+
     pub(super) fn apply_terminal_identity(&mut self) -> BindingResult<()> {
         // An injected session owns no terminal modes to switch.
         if self.identity.color_scheme_reports()

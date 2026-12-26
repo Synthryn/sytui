@@ -124,11 +124,6 @@ const NO_TERMINAL_FEATURE: Limit = dropped(limit(
     "HARD",
     "SVG masks and print stylesheets have no counterpart in a terminal",
 ));
-const CURSOR: Limit = limit(
-    "SYTUI_LIMIT_ENGINE_POINTER_SHAPE",
-    "ENGINE",
-    "the terminal has no pointer shape, so cursor-* is accepted and changes nothing",
-);
 const DECORATION: Limit = dropped(limit(
     "SYTUI_LIMIT_ENGINE_TEXT_DECORATION",
     "ENGINE",
@@ -144,7 +139,6 @@ pub(crate) fn for_property(property: &str) -> Option<&'static Limit> {
         "transition-behavior" => &TRANSITION_BEHAVIOR,
         "background-image" => &IMAGE_BACKGROUND,
         "mask-type" => &NO_TERMINAL_FEATURE,
-        "cursor" => &CURSOR,
         "text-decoration-thickness" | "text-decoration-color" | "text-underline-offset" => {
             &DECORATION
         }
@@ -182,7 +176,7 @@ pub(crate) fn for_property(property: &str) -> Option<&'static Limit> {
 mod tests {
     use super::*;
 
-    const ALL: [&Limit; 18] = [
+    const ALL: [&Limit; 17] = [
         &FONT_SIZE_UNIT,
         &SHADOW_DROP,
         &SHADOW_TEXT,
@@ -193,7 +187,6 @@ mod tests {
         &TRANSFORM,
         &WEB_LAYOUT,
         &WEB_HINT,
-        &CURSOR,
         &DECORATION,
         &CARET_COLOR,
         &TRANSITION_BEHAVIOR,

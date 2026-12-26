@@ -262,6 +262,7 @@ pub(super) const RETRY_FOCUS_REPORTING: u16 = 1 << 5;
 pub(super) const RETRY_ENHANCED_KEYBOARD: u16 = 1 << 6;
 pub(super) const RETRY_COLOR_SCHEME_REPORTS: u16 = 1 << 7;
 pub(super) const RETRY_INPUT_LEASE: u16 = 1 << 8;
+pub(super) const RETRY_POINTER_SHAPE: u16 = 1 << 9;
 pub(super) const MAX_PROBE_INPUT_QUEUE: usize = 512;
 pub(super) const MAX_PROBE_INPUT_RECORD_BYTES: usize = 16_384;
 pub(super) const MAX_PROBE_INPUT_BYTES: usize = 1_048_576;
@@ -459,6 +460,8 @@ pub struct TerminalSession<IO: TerminalIo, PLATFORM: TerminalPlatform> {
     pub(super) focus_reporting: bool,
     pub(super) color_scheme_reports: bool,
     pub(super) enhanced_keyboard: bool,
+    /// The OSC 22 name the terminal holds; empty while it shows its own pointer.
+    pub(super) pointer_shape: &'static str,
     pub(super) control_retry: u16,
     pub(super) control_retry_deadline_ms: u64,
     pub(super) cleanup_retry_deadline_ms: u64,
