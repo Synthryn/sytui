@@ -343,6 +343,14 @@ interface Outcome {
   readonly restored?: Evidence;
 }
 
+/** Where two shapes part, for a failure only a slow machine shows. */
+function firstDifference(before: string, after: string): string {
+  let at = 0;
+  while (at < before.length && before[at] === after[at]) at += 1;
+  const around = (shape: string): string => shape.slice(Math.max(0, at - 200), at + 400);
+  return `; at ${String(at)} before: ${around(before)} after: ${around(after)}`;
+}
+
 async function verify(
   route: Route,
   row: Row,
@@ -392,7 +400,11 @@ async function verify(
   if (live === null) return;
   seen.restored = live.restored;
   check(differs(live.on, live.off, spec.channel), "partial", "live activation changes evidence");
-  check(live.restored.shape === live.off.shape, "partial", "variant restores the inactive frame");
+  check(
+    live.restored.shape === live.off.shape,
+    "partial",
+    `variant restores the inactive frame${firstDifference(live.off.shape, live.restored.shape)}`,
+  );
 }
 
 async function probeRow(
