@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createReleaseEnvironment } from "./release-check.mjs";
@@ -16,12 +16,6 @@ export const NATIVE_CELL_MUTATIONS = [
       ),
   ],
 ];
-
-export function changeAggregateDuringPack(fixture, _command, _args, _root, label) {
-  if (label === "pack") {
-    writeFileSync(join(fixture, "packages/sytui/dist/native/manifest.json"), "changed\n");
-  }
-}
 
 export function aggregateSnapshot(fixture) {
   const outputDirectory = join(fixture, "packages/sytui/dist/native");

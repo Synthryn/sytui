@@ -81,6 +81,7 @@ jobs:
           # Hosted runners are not shared. Three cold builds at one job each took 41 min on Intel.
           SYTUI_NATIVE_CARGO_JOBS: "4"
           SOURCE_DATE_EPOCH: "0"
+          SYTUI_NATIVE_VERIFY_REPRODUCIBLE: "1"
         run: bash scripts/ci/hermetic.sh pnpm run build
       - run: node scripts/release/npm-stage.mjs natives --out=dist/npm --source="${{ needs.plan.outputs.sha }}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -89,9 +90,27 @@ jobs:
           path: dist/npm/*.tgz
           if-no-files-found: error
 
+  # Runs every night, with or without something to publish: an advisory needs no code change.
+  audit:
+    name: Audit JavaScript dependencies
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          cache: "false"
+          rust: "false"
+          gnu-closure: "false"
+      - run: pnpm run audit:npm
+
   publish:
     name: Publish to npm
-    needs: [plan, native]
+    needs: [plan, native, audit]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -113,6 +132,9 @@ jobs:
           pattern: npm-*
           path: dist/npm
           merge-multiple: true
+      # npm 11.15 or later can publish through a trusted publisher entry, with no stored token.
+      - run: npm install --global npm@11.21.3
+        working-directory: ${{ runner.temp }}
       - run: pnpm run build:typescript
       - run: node scripts/release/npm-stage.mjs main --out=dist/npm --require-all --source="${{ needs.plan.outputs.sha }}"
       - run: node scripts/release/npm-stage.mjs verify --out=dist/npm

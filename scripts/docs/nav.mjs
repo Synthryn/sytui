@@ -53,6 +53,7 @@ export function sidebar(componentGroups) {
       items: [
         page("Platforms and terminals", "platforms.md"),
         page("Environment variables", "reference/environment.md"),
+        page("Threat model", "threat-model.md"),
       ],
     },
     { text: "Performance", items: [page("Performance", "performance.md")] },

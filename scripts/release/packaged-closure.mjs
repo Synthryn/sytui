@@ -402,8 +402,8 @@ export function archiveTextContents(compressed, files) {
     }
     seen.add(path);
     if (ARCHIVE_TEXT_FILE.test(path)) {
-      // Matches the output bound of reading one member through tar.
-      if (type === 53 || size > 1024 * 1024) return undefined;
+      // Bundles pass 1 MiB; anything past this bound is read through tar.
+      if (type === 53 || size > 16 * 1024 * 1024) return undefined;
       contents.set(path, bytes.subarray(offset + 512, offset + 512 + size));
     }
     offset += 512 + Math.ceil(size / 512) * 512;
@@ -766,6 +766,11 @@ export function createPackagedClosure({
   };
   const packageEntries = entries(root, PACKAGED_CLOSURE_PACKAGE_DIRECTORY);
   const showcaseEntries = entries(root, PACKAGED_CLOSURE_SHOWCASE_DIRECTORY);
+  for (const { directory, manifest } of showcaseEntries) {
+    if (manifest.files?.includes("dist") && !existsSync(join(directory, "dist"))) {
+      throw new Error(`packaged closure ${manifest.name} is not built: dist is missing`);
+    }
+  }
   const packageRecords = packageEntries.map((entry) =>
     archiveRecord(entry, packEntry(entry, packageOutput, environment), environment, output),
   );

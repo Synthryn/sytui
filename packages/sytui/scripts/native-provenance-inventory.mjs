@@ -3,6 +3,7 @@ import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
+import { inflateSync } from "node:zlib";
 import provenanceSchema from "../native-provenance-schema.json" with { type: "json" };
 import {
   activatedFeatures,
@@ -356,6 +357,50 @@ function crateFiles(directory) {
   return { licenseFiles, copyrightFiles };
 }
 
+/**
+ * The grammars `two-face` compiles into the module keep their own licences, which the crate ships
+ * as data instead of licence files: bincode 1, a list of (u32 licence kind, text, path).
+ */
+export function syntaxAcknowledgements(directory) {
+  const data = inflateSync(readFileSync(join(directory, "generated/acknowledgements_full.bin")));
+  let at = 0;
+  const size = () => {
+    const value = Number(data.readBigUInt64LE(at));
+    at += 8;
+    return value;
+  };
+  const text = () => {
+    const length = size();
+    at += length;
+    return data.toString("utf8", at - length, at);
+  };
+  const list = () =>
+    Array.from({ length: size() }, () => {
+      at += 4;
+      const license = text();
+      return { path: text(), license: license.replaceAll("\r\n", "\n").trimEnd() };
+    });
+  const syntaxes = list();
+  list(); // Themes are not compiled in.
+  if (at !== data.length || syntaxes.length === 0)
+    throw new Error("native provenance two-face acknowledgements have an unexpected layout");
+  return syntaxes;
+}
+
+/** Attribution `two-face` owes beyond its own licence files: its grammars and `bat`'s notice. */
+function embeddedSyntaxFiles(directory) {
+  const readme = readFileSync(join(directory, "README.md"), "utf8");
+  const at = readme.indexOf("### `bat`'s NOTICE");
+  if (at < 0) throw new Error("native provenance two-face README lost the bat notice");
+  const grammars = syntaxAcknowledgements(directory)
+    .map(({ path, license }) => `##### ${path}\n\n${license}`)
+    .join("\n\n");
+  return [
+    ["README.md (bat notice)", readme.slice(at).trimEnd()],
+    ["generated/acknowledgements_full.bin (bundled syntax definitions)", grammars],
+  ].map(([path, text]) => Object.freeze({ path, sha256: sha256(Buffer.from(text)), text }));
+}
+
 function licenseFileIds(file, expression) {
   const lower = file.path.toLowerCase();
   if (lower.includes("0bsd")) return ["0BSD"];
@@ -494,7 +539,10 @@ function packageRecord(manifestEntry, dependencies, features, checksums) {
     dependencies: dependencies.get(`${entry.name}@${entry.version}`) ?? [],
     features: features.get(`${entry.name}@${entry.version}`) ?? [],
     licenseFiles: packageLicenseFiles(entry, files),
-    copyrightFiles: files.copyrightFiles,
+    copyrightFiles:
+      entry.name === "two-face"
+        ? [...files.copyrightFiles, ...embeddedSyntaxFiles(directory)]
+        : files.copyrightFiles,
   };
 }
 

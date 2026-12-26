@@ -27,6 +27,8 @@ All notable changes to SyTUI are documented here. The format follows
 - A click beside an open dialog no longer ends the app, fast keys follow a focus move made by a
   handler, and Escape never leaves a dialog drawn that the app believes is closed. Keys pressed
   in a `TextField` now reach its ancestors.
+- A [threat model](docs/threat-model.md): what leaves your machine, what is trusted and the known
+  limits.
 - `ErrorBoundary` component, and the `run` options `onError`, `strictHandlers` and
   `advanced.interrupts.failures`.
 - `Badge`, `Card` with its header, title, description, content and footer, and `DialogHeader`,
@@ -45,6 +47,8 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Changed
 
+- `THIRD-PARTY-NOTICES` carries the licence texts of the syntax grammars built into the native
+  module, and the CJK font licence opens with its copyright line.
 - A string `className` on a library component now adds to its default classes instead of replacing
   them. To replace them, pass a function (`className={() => "..."}`);
   `python3 scripts/string-classes.py SRC --fix`, from the SyTUI repository, rewrites a source tree to

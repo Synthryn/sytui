@@ -1,10 +1,5 @@
-#!/usr/bin/env node
-
-import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
-import { pathToFileURL } from "node:url";
-import { assertCleanReleaseSource } from "./release-check-git.mjs";
 import {
   assertSupportedReleaseHost,
   createReleaseEnvironment,
@@ -18,12 +13,7 @@ import {
   CANONICAL_NODE_ENGINE,
   CANONICAL_RELEASE_PACKAGE_NAMES,
 } from "./release-package-contract.mjs";
-import {
-  assertAggregateSnapshot,
-  assertNativeAggregateCandidate,
-  assertNativeConfig,
-  aggregateFileSnapshot,
-} from "./release-native-aggregate.mjs";
+import { assertNativeAggregateCandidate, assertNativeConfig } from "./release-native-aggregate.mjs";
 import { nativeConfig } from "./release-native-aggregate-preserved.mjs";
 import {
   ROOT,
@@ -33,7 +23,6 @@ import {
   assertExact,
 } from "./release-native-aggregate-support.mjs";
 import { assertRustLegalAssets } from "./release-rust-legal.mjs";
-import { assertSpecHashes } from "../spec/spec-hashes.mjs";
 import { canonicalJson } from "../lib/canonical-json.mjs";
 import { readWorkspacePatterns } from "../check/workspace-patterns.mjs";
 
@@ -45,7 +34,6 @@ const FORBIDDEN_RELEASE_SWITCHES = Object.freeze([
   "SYTUI_LEGACY",
   "SYTUI_MIGRATION",
 ]);
-const PNPM_COMMAND = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
 function readJson(path, label, root = ROOT) {
   let metadata;
   try {
@@ -447,144 +435,4 @@ export function assertReleaseContract(root = ROOT, { rustExecution } = {}) {
     channel: metadata.currentChannel,
     nativeCells: packageSet.packageNames.includes(NATIVE_PACKAGE_NAME) ? native.cells.length : 0,
   });
-}
-
-export function parseArguments(argumentsList) {
-  const args = [...argumentsList];
-  if (args.length === 0) return Object.freeze({ help: false, publishDryRun: false });
-  if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
-    return Object.freeze({ help: true, publishDryRun: false });
-  }
-  if (
-    args.length === 2 &&
-    args.includes("--publish-dry-run") &&
-    (args.includes("--help") || args.includes("-h"))
-  ) {
-    return Object.freeze({ help: true, publishDryRun: true });
-  }
-  if (args.length === 1 && args[0] === "--publish-dry-run") {
-    return Object.freeze({ help: false, publishDryRun: true });
-  }
-  throw new Error(`unknown release option: ${args.join(" ")}`);
-}
-
-export function releaseHelp() {
-  return [
-    "Usage:",
-    "  pnpm run release:check       Validate an existing aggregate release candidate",
-    "  pnpm run publish:dry-run     Run the same gate without publishing",
-    "  pnpm run release:check --help",
-    "  pnpm run publish:dry-run --help",
-    "",
-    "The publish dry-run never publishes and forces npm registry requests offline.",
-    "It builds the TypeScript closure and packs it; lint, typecheck, tests and Rust run in the CI gate.",
-    "The gate is read-only over a complete aggregate, verifies canonical reproducibility,",
-    "and allows pack checks to use only their ephemeral loopback registry.",
-    "The gate resolves and verifies cargo/rustc from the repository toolchain file.",
-    "Release checks support Linux and macOS; Windows fails closed until its MSVC/SDK environment is validated.",
-    "The source worktree must be clean; only declared build output directories may differ.",
-    "Repository-local Git credential helpers and authorization extraheaders are rejected.",
-    "Child processes are not an operating-system network sandbox.",
-  ].join("\n");
-}
-
-function runCommand(command, args, root, label, environment) {
-  const result = spawnSync(command, args, {
-    cwd: root,
-    env: environment,
-    stdio: "inherit",
-    windowsHide: true,
-    shell: process.platform === "win32" && command === PNPM_COMMAND,
-  });
-  if (result.error !== undefined)
-    throw new Error(`release ${label} failed: ${result.error.message}`);
-  if (result.status !== 0)
-    throw new Error(`release ${label} failed with code ${String(result.status)}`);
-}
-
-// Lint, typecheck, tests and Rust run in the CI gate on the same commit. The closure step is
-// `pack:closure`, not `pack:check`: staged `native/*` packages never match a merged aggregate.
-const gateSteps = (execution) =>
-  Object.freeze([
-    Object.freeze({ label: "check:dependencies", args: ["run", "check:dependencies"] }),
-    Object.freeze({ label: "build:typescript", args: ["run", "build:typescript"] }),
-    Object.freeze({
-      label: "pack",
-      args: ["run", "pack:closure", join(execution.environment.TMPDIR, "packaged-closure")],
-    }),
-  ]);
-
-export function runReleaseCheck({
-  root = ROOT,
-  publishDryRun = false,
-  execute = runCommand,
-  temporaryRoot,
-} = {}) {
-  const source = assertCleanReleaseSource(root);
-  const execution = createReleaseEnvironment(process.env, root, { temporaryRoot });
-  try {
-    const contract = assertReleaseContract(root, { rustExecution: execution });
-    assertSpecHashes(root);
-    const aggregate = assertNativeAggregateCandidate(root);
-    const candidateSnapshot = aggregateFileSnapshot(aggregate.directory, root);
-    assertCleanReleaseSource(root, source);
-    process.stdout.write(
-      `release: ${String(contract.packageNames.length)} private packages, ${String(aggregate.cells)} native cells\n`,
-    );
-    process.stdout.write("release: native provenance\n");
-    execute(
-      process.execPath,
-      [join(root, "packages/sytui/scripts/native-provenance.mjs"), "--verify-all"],
-      root,
-      "native provenance",
-      execution.environment,
-    );
-    assertCleanReleaseSource(root, source);
-    assertAggregateSnapshot(candidateSnapshot, aggregate.directory, root);
-    for (const step of gateSteps(execution)) {
-      process.stdout.write(`release: ${step.label}\n`);
-      execute(PNPM_COMMAND, step.args, root, step.label, execution.environment);
-      assertCleanReleaseSource(root, source);
-      assertAggregateSnapshot(candidateSnapshot, aggregate.directory, root);
-    }
-    assertNativeAggregateCandidate(root);
-    process.stdout.write("release: native provenance (final)\n");
-    execute(
-      process.execPath,
-      [join(root, "packages/sytui/scripts/native-provenance.mjs"), "--verify-all"],
-      root,
-      "native provenance (final)",
-      execution.environment,
-    );
-    assertCleanReleaseSource(root, source);
-    assertNativeAggregateCandidate(root);
-    assertAggregateSnapshot(candidateSnapshot, aggregate.directory, root);
-    if (publishDryRun) {
-      process.stdout.write(
-        `publish:dry-run: ${String(contract.packageNames.length)} private packages; no publish; npm registry offline\n`,
-      );
-    } else {
-      process.stdout.write("release: check complete\n");
-    }
-    return contract;
-  } finally {
-    execution.cleanup();
-  }
-}
-
-const invokedPath =
-  process.argv[1] === undefined ? undefined : pathToFileURL(resolve(process.argv[1])).href;
-if (invokedPath === import.meta.url) {
-  try {
-    const options = parseArguments(process.argv.slice(2));
-    if (options.help) {
-      process.stdout.write(`${releaseHelp()}\n`);
-    } else {
-      runReleaseCheck(options);
-    }
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    process.stderr.write(`release: ${message}\n`);
-    process.exitCode = 1;
-  }
 }

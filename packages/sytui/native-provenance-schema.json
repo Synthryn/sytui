@@ -528,6 +528,7 @@
       "scripts/release/release-toolchain.mjs",
       "scripts/release/release-toolchain-commands.mjs",
       "scripts/build/windows-producer.mjs",
+      "crates/sytui-frontend",
       "crates/sytui-protocol",
       "crates/sytui-engine",
       "crates/sytui-engine-tree",
@@ -585,6 +586,7 @@
       "packages/sytui/native-provenance-schema.json"
     ],
     "nativeBuildInputDirectoryRoots": [
+      "crates/sytui-frontend",
       "crates/sytui-protocol",
       "crates/sytui-engine",
       "crates/sytui-engine-tree",

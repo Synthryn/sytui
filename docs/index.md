@@ -45,6 +45,7 @@ per route.
 - Guides: [product guide](guides/product-guide.md), [API](guides/api.md),
   [size, width and words](guides/sizing.md), [slow links](guides/slow-links.md).
 - [Platforms](platforms.md): which platforms and terminals have been built, tested and recorded.
+- [Threat model](threat-model.md): what leaves your machine, what is trusted and the known limits.
 - Reference: [environment variables](reference/environment.md), [error codes](reference/error-codes.md).
 - [Advanced options](guides/api.md#advanced-options): route knobs and custom
   surfaces. Getting started never needs them.

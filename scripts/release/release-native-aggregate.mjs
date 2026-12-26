@@ -182,64 +182,6 @@ function assertRegularFile(path, label, root) {
   }
 }
 
-export function aggregateFileSnapshot(outputDirectory, root) {
-  let metadata;
-  try {
-    metadata = lstatSync(outputDirectory);
-  } catch (error) {
-    throw new Error(
-      `release native aggregate directory is missing: ${relative(root, outputDirectory)}`,
-      { cause: error },
-    );
-  }
-  if (metadata.isSymbolicLink() || !metadata.isDirectory()) {
-    throw new Error(
-      `release native aggregate directory is missing: ${relative(root, outputDirectory)}`,
-    );
-  }
-  const files = new Map();
-  function visit(directory) {
-    for (const entry of readdirSync(directory, { withFileTypes: true }).toSorted((left, right) =>
-      left.name.localeCompare(right.name),
-    )) {
-      const path = join(directory, entry.name);
-      if (entry.isDirectory()) {
-        visit(path);
-        continue;
-      }
-      if (!entry.isFile()) {
-        throw new Error(
-          `release native aggregate contains a non-file entry: ${relative(root, path)}`,
-        );
-      }
-      const bytes = readFileSync(path);
-      files.set(relative(outputDirectory, path), {
-        bytes: bytes.byteLength,
-        sha256: createHash("sha256").update(bytes).digest("hex"),
-      });
-    }
-  }
-  visit(outputDirectory);
-  return files;
-}
-
-export function assertAggregateSnapshot(snapshot, outputDirectory, root) {
-  const current = aggregateFileSnapshot(outputDirectory, root);
-  if (current.size !== snapshot.size) {
-    throw new Error("release native aggregate changed while the gate was running");
-  }
-  for (const [path, expected] of snapshot) {
-    const actual = current.get(path);
-    if (
-      actual === undefined ||
-      actual.bytes !== expected.bytes ||
-      actual.sha256 !== expected.sha256
-    ) {
-      throw new Error(`release native aggregate changed while the gate was running: ${path}`);
-    }
-  }
-}
-
 function assertCompatibilityAttestation(packageRoot, outputDirectory, config, cells, root) {
   const compatibilityCell = cells.find((cell) => cell.artifact === config.compatibilityArtifact);
   if (compatibilityCell === undefined) return false;

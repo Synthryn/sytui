@@ -6,3 +6,6 @@ allowBuilds:
   esbuild: true
   sharp: false
   workerd: false
+
+overrides:
+  vite: ^6.4.6

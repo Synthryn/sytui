@@ -2,18 +2,10 @@ import assert from "node:assert/strict";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import {
-  assertReleaseContract,
-  assertNativeAggregateCandidate,
-  runReleaseCheck,
-} from "./release-check.mjs";
+import { assertReleaseContract, assertNativeAggregateCandidate } from "./release-check.mjs";
 import { writeMinimalReleaseFixture } from "./release-check-fixture.mjs";
 import { writeAggregateCandidate } from "./release-check-fixture-aggregate.mjs";
-import {
-  NATIVE_CELL_MUTATIONS,
-  changeAggregateDuringPack,
-  withRustExecution,
-} from "./release-check-test-support.mjs";
+import { NATIVE_CELL_MUTATIONS, withRustExecution } from "./release-check-test-support.mjs";
 
 void test("rejects aggregate native cell additions, removals, and substitutions", () => {
   for (const [label, mutate] of NATIVE_CELL_MUTATIONS) {
@@ -55,37 +47,25 @@ void test("rejects native cell config changes instead of deriving a new release 
   }
 });
 
-void test("fails when a child gate changes an aggregate file", () => {
+void test("requires every declared native artifact in the aggregate candidate", () => {
   const fixture = writeMinimalReleaseFixture();
   try {
-    assert.throws(
-      () =>
-        runReleaseCheck({
-          root: fixture,
-          execute: changeAggregateDuringPack.bind(null, fixture),
-        }),
-      /aggregate changed while the gate was running/u,
-    );
+    writeAggregateCandidate(fixture);
+    rmSync(join(fixture, "packages/sytui/dist/native/sytui-napi-win32-x64.node"));
+    assert.throws(() => assertNativeAggregateCandidate(fixture), /win32-x64 artifact is missing/u);
   } finally {
     rmSync(fixture, { force: true, recursive: true });
   }
 });
 
-void test("requires a complete aggregate candidate before executing the gate", () => {
+void test("rejects a candidate that is not an aggregate", () => {
   const fixture = writeMinimalReleaseFixture();
   try {
     const manifestPath = join(fixture, "packages/sytui/dist/native/manifest.json");
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
     manifest.aggregate = false;
     writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`);
-    assert.throws(
-      () => runReleaseCheck({ root: fixture, execute() {} }),
-      /candidate must be an aggregate/u,
-    );
-
-    writeAggregateCandidate(fixture);
-    rmSync(join(fixture, "packages/sytui/dist/native/sytui-napi-win32-x64.node"));
-    assert.throws(() => assertNativeAggregateCandidate(fixture), /win32-x64 artifact is missing/u);
+    assert.throws(() => assertNativeAggregateCandidate(fixture), /candidate must be an aggregate/u);
   } finally {
     rmSync(fixture, { force: true, recursive: true });
   }
