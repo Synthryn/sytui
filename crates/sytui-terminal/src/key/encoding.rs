@@ -337,7 +337,11 @@ pub(super) fn parse_sgr_mouse(
         },
     })
 }
-pub(super) fn mouse_button(code: u32) -> MouseButton {
+pub(crate) fn mouse_button(code: u32) -> MouseButton {
+    // Buttons 8 to 11 set bit 128 over the same two low bits.
+    if code & 128 != 0 {
+        return MouseButton::None;
+    }
     match code & 3 {
         0 => MouseButton::Primary,
         1 => MouseButton::Middle,

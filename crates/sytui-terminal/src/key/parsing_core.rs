@@ -506,6 +506,9 @@ impl InputParser {
             self.emit_control(events, InputControlKind::Csi, "M", false);
             return true;
         }
+        if code & 128 != 0 {
+            return true;
+        }
         let action = if code & 64 != 0 {
             MouseAction::wheel(u32::from(code))
         } else if code & 32 != 0 {

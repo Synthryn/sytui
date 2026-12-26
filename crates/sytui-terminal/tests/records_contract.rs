@@ -124,3 +124,9 @@ fn streaming_parser_keeps_buttonless_motion_distinct_from_release() {
         [MouseAction::Motion, MouseAction::Release, MouseAction::Motion, MouseAction::Release]
     );
 }
+
+#[test]
+fn extended_buttons_do_not_decode_as_primary() {
+    let event = parse_mouse(b"\x1b[<128;5;5M").expect("SGR mouse");
+    assert_eq!(event.button, MouseButton::None);
+}
