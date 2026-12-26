@@ -348,6 +348,7 @@ pub(in crate::session) fn apply_pending_commit(
     completion: &mut Option<FramePhaseTrace>,
 ) -> BindingResult<AppliedPendingCommit> {
     let transaction = commit_transaction(&pending.batch)?;
+    let hit_styles = candidate.hit_style_revision();
     prepare_candidate(candidate, pending, terminal, rich_budget, completion)?;
     let style_diagnostics = take_style_diagnostics(candidate);
     if let Some(feel) = pending.context.scroll.feel {
@@ -356,10 +357,13 @@ pub(in crate::session) fn apply_pending_commit(
     let solves_before = candidate.layout_work_stats();
     let mut layout = solve_layout(candidate, pending.viewport, &pending.context)?;
     let solves_after = candidate.layout_work_stats();
-    // A patchable batch leaves structure and callbacks alone; only a text rewrite also leaves
-    // paint order and hit regions alone, so only it can share the previous geometry. A gesture or
-    // a glide in flight moves containers the text solve did not, so it never shares.
+    // A patchable batch leaves structure and callbacks alone; only a text rewrite with no hover,
+    // focus or press restyle of stacking or visibility also leaves paint order and hit regions
+    // alone, so only it can share the previous geometry. A gesture or a glide in flight moves
+    // containers the text solve did not, so it never shares.
     let patchable = patchable_batch(&pending.batch);
+    let text_only = patchable == Some(PatchableBatch::Text)
+        && candidate.hit_style_revision() == hit_styles;
     let solved_nothing = solves_after.solves > solves_before.solves
         && solves_after.solves - solves_before.solves
             == solves_after.no_op_solves - solves_before.no_op_solves;
@@ -368,7 +372,7 @@ pub(in crate::session) fn apply_pending_commit(
     layout = scroll::run_gestures(candidate, pending, transaction, layout, rich_budget)?;
     layout = scroll::step_glides(candidate, pending, transaction, layout, rich_budget)?;
     let reused_geometry =
-        if patchable == Some(PatchableBatch::Text) && solved_nothing && scroll_idle {
+        if text_only && solved_nothing && scroll_idle {
             previous.reusable_geometry(&pending.context).map(std::sync::Arc::clone)
         } else {
             None
@@ -379,7 +383,7 @@ pub(in crate::session) fn apply_pending_commit(
         shared.without_entries(pending.context.geometry_witness(transaction, layout.viewport.rows))
     } else {
         // Text edits leave every node's hit state alone, so only placements can have moved.
-        let base = (patchable == Some(PatchableBatch::Text)
+        let base = (text_only
             && pending.context.overlays.is_empty()
             && pending.context.overlay_backdrops.is_empty())
         .then(|| previous.comparable_geometry(&pending.context))

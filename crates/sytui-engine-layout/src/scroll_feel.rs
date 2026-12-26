@@ -15,6 +15,10 @@ pub const DEFAULT_NOTCH_ROWS: u32 = 3;
 pub const MAX_SCROLL_COMMANDS: usize = 1024;
 /// Wheel reports closer than this are one stream (a trackpad, a spinning wheel), not notches.
 pub const NOTCH_GAP_MICROS: u64 = 32_000;
+/// Reports this close to the notch that opened a burst are the same notch (Ghostty sends three).
+const NOTCH_BURST_MICROS: u64 = 2_000;
+/// Most reports one notch is; more than that at once is a stream that moves a row a report.
+const NOTCH_BURST_REPORTS: u32 = 3;
 /// A glide steps at the frame rate the host commits at.
 pub const GLIDE_FRAME_MICROS: u64 = 16_000;
 /// A jump of fewer rows is just made.
@@ -113,7 +117,7 @@ struct Glide {
 #[derive(Clone, Debug, Default)]
 pub struct ScrollFeel {
     config: ScrollFeelConfig,
-    wheel: Option<(u64, i32)>,
+    wheel: Option<(u64, i32, u64, u32)>,
     recent: Option<(u64, u8)>,
     glides: BTreeMap<u64, Glide>,
 }
@@ -197,15 +201,27 @@ impl ScrollFeel {
         self.is_active().then_some(GLIDE_FRAME_MICROS)
     }
 
-    /// The rows a wheel report moves: a notch after a pause or a reversal, one row a report in a
-    /// dense run. No delta says how far a wheel turned, so the gap between reports tells.
+    /// The rows a wheel report moves: a notch after a pause or a reversal, nothing for the rest of
+    /// that notch's burst, one row a report in a dense run. No delta says how far a wheel turned,
+    /// so the gap between reports tells.
     pub fn wheel_rows(&mut self, at_micros: u64, delta: i32) -> i32 {
         let heading = delta.signum();
-        let notch = self.wheel.is_none_or(|(at, last)| {
+        let pause = self.wheel.is_none_or(|(at, last, _, _)| {
             last != heading || at_micros.saturating_sub(at) >= NOTCH_GAP_MICROS
         });
-        self.wheel = Some((at_micros, heading));
-        if notch {
+        let (opened, reports) = match self.wheel {
+            Some((_, _, opened, reports)) if !pause => (opened, reports.saturating_add(1)),
+            _ => (at_micros, 1),
+        };
+        self.wheel = Some((at_micros, heading, opened, reports));
+        if !pause
+            && self.config.notch_rows > 1
+            && reports <= NOTCH_BURST_REPORTS
+            && at_micros.saturating_sub(opened) <= NOTCH_BURST_MICROS
+        {
+            return 0;
+        }
+        if pause {
             delta.saturating_mul(i32::try_from(self.config.notch_rows).unwrap_or(i32::MAX))
         } else {
             delta
@@ -476,6 +492,8 @@ mod tests {
         assert_eq!(feel.wheel_rows(132 * MS, 2), 2);
         assert_eq!(feel.wheel_rows(164 * MS, 1), 3);
         assert_eq!(feel.wheel_rows(180 * MS, -1), -3, "a reversal is a notch of its own");
+        let burst = [300 * MS, 300 * MS + 1, 302 * MS].map(|at| feel.wheel_rows(at, 1));
+        assert_eq!(burst, [3, 0, 0], "one notch reported three times");
     }
 
     #[test]
@@ -491,7 +509,7 @@ mod tests {
         let mut feel = ScrollFeel::default();
         let burst: Vec<ScrollCommand> = (0..30).map(|i| wheel(2, 1, i)).collect();
         let requests = feel.run(&burst, &list(0), false, 0);
-        assert_eq!(rows_of(&requests), vec![3 + 29]);
+        assert_eq!(rows_of(&requests), vec![3 + 27]);
         let end = feel.run(&[wheel(2, 500, 1_000)], &list(0), false, 0);
         assert_eq!(rows_of(&end), vec![50]);
         let up = feel.run(&[wheel(2, -500, 2_000)], &list(50), false, 0);

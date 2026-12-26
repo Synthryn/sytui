@@ -102,3 +102,89 @@ fn a_negative_z_index_child_loses_the_hit_to_the_context_text_painted_over_it() 
     assert_eq!(painted, "9003", "the card's text paints over its negative child");
     assert_eq!(hit, painted);
 }
+
+#[test]
+fn a_child_of_a_pointer_events_none_box_lets_the_click_through() {
+    let mut scene = button(2, 1, "relative");
+    scene.push(label(3, 2, "A"));
+    scene.push(Mutation::CreateView { handle: handle(4), parent: handle(1) });
+    scene.push(style(4, "position", PropertyValue::Text(text("absolute"))));
+    scene.push(style(4, "pointer-events", PropertyValue::Text(text("none"))));
+    scene.extend(button(5, 4, "relative"));
+    scene.push(label(6, 5, "B"));
+
+    let (painted, hit) = painted_and_hit(scene, 6);
+    assert_eq!(painted, "9006", "the see-through box paints on top");
+    assert_eq!(hit, "9003", "the click reaches the button beneath");
+}
+
+#[test]
+fn a_state_restyle_of_stacking_rebuilds_the_hit_regions() {
+    let mut scene = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        style(1, "width", PropertyValue::Integer(8)),
+        style(1, "height", PropertyValue::Integer(2)),
+    ];
+    scene.extend(button(2, 1, "relative"));
+    scene.push(label(3, 2, "A"));
+    scene.extend(button(4, 1, "absolute"));
+    scene.push(Mutation::SetStyleClasses {
+        handle: handle(4),
+        source: text(r"data-\[state\=open\]:pointer-events-none"),
+    });
+    scene.push(label(5, 4, "B"));
+
+    let session = NativeSession::with_event_limit(4);
+    let commit = |transaction: u64, mut mutations: Vec<Mutation>, open: bool| {
+        mutations.push(Mutation::Commit {
+            transaction: TransactionId::new(transaction).assert_value("transaction"),
+        });
+        let batch = MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations)
+            .assert_value("batch")
+            .encode()
+            .assert_value("encoded batch");
+        let mut context = commit_context("1", "1", 8, 2);
+        context.target_bindings = Some(
+            (1..=5)
+                .map(|node| crate::NativeTargetBinding {
+                    public_node: node.to_string(),
+                    native_node: node.to_string(),
+                    generation: String::from("1"),
+                })
+                .collect(),
+        );
+        context.style_states = open.then(|| {
+            vec![crate::NativeStyleStateEvidence {
+                node: String::from("4"),
+                generation: String::from("1"),
+                hover: None,
+                focus: None,
+                focus_visible: None,
+                focus_within: None,
+                active: None,
+                selected: None,
+                disabled: None,
+                checked: None,
+                expanded: None,
+                data_states: Some(vec![crate::NativeStyleDataState {
+                    key: String::from("state"),
+                    value: String::from("open"),
+                }]),
+                aria: None,
+                groups: None,
+                peers: None,
+                container: None,
+                dir: None,
+            }]
+        });
+        session.commit_with_context_handle(&batch, context).assert_value("commit accepted");
+        drain_ready_events(&session, 1);
+        let hit = session.hit_test_handle(0, 0, None).assert_value("hit query");
+        hit.assert_value("hit receipt").target.node
+    };
+
+    let closed = commit(1, scene, false);
+    let open = commit(2, Vec::new(), true);
+    session.dispose_handle().assert_value("dispose");
+    assert_ne!(closed, open, "the button on top stopped taking the click");
+}

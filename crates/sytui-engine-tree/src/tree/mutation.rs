@@ -473,7 +473,28 @@ pub(super) fn property_dirty_flags(
     default
 }
 
+/// The styles that decide which node a pointer hits.
+const HIT_STYLES: [&str; 7] = [
+    "display",
+    "isolation",
+    "opacity",
+    "pointer-events",
+    "pointerEvents",
+    "position",
+    "z-index",
+];
+
+/// Rebuilds the effective styles and reports whether one of [`HIT_STYLES`] changed.
 pub(super) fn rebuild_styles(
+    node: &mut RetainedNode,
+    budget: &mut Option<&mut dyn RichStyleBudget>,
+) -> EngineResult<bool> {
+    let before = HIT_STYLES.map(|name| node.styles.get(name).cloned());
+    merge_styles(node, budget)?;
+    Ok(HIT_STYLES.iter().zip(&before).any(|(name, value)| node.styles.get(*name) != value.as_ref()))
+}
+
+fn merge_styles(
     node: &mut RetainedNode,
     budget: &mut Option<&mut dyn RichStyleBudget>,
 ) -> EngineResult<()> {

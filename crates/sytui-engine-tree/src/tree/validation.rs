@@ -225,7 +225,7 @@ impl EngineState {
             };
             node.class_styles = styles;
             crate::release_rich(budget, previous)?;
-            rebuild_styles(node, budget)?;
+            self.hit_style_revision += u64::from(rebuild_styles(node, budget)?);
             pending_dirty
                 .entry((handle.node(), handle.generation()))
                 .and_modify(|flags| *flags |= STYLE_CLASS_DIRTY_FLAGS)

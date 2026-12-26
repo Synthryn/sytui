@@ -133,7 +133,7 @@ impl EngineState {
             if flags == DirtyFlags::NONE {
                 continue;
             }
-            rebuild_styles(node, budget)?;
+            self.hit_style_revision += u64::from(rebuild_styles(node, budget)?);
             self.intrinsic_measurements
                 .invalidate_identity(crate::layout_mapping::SYNTHETIC_LAYOUT_ROOT_ID);
             self.invalidate_intrinsic_node_and_ancestors(node_id);

@@ -1,6 +1,6 @@
 /** @jsxImportSource @synthryn/sytui */
 import { createElement, useState, type ReactElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DirectScrollEvent, DirectScrollInfo } from "../src/react/index.ts";
 import { render, type RenderResult } from "../src/testing.ts";
 import { eventually } from "./support/eventually.ts";
@@ -57,6 +57,31 @@ describe("direct scrolling", () => {
     expect(shown(result)).toEqual(["row03", "row04", "row05", "row06"]);
     await user.scroll(getByText("row03"), -50);
     expect(shown(result)).toEqual(["row00", "row01", "row02", "row03"]);
+  });
+
+  it("counts notches that piled up behind a blocked loop, and one burst as one notch", async () => {
+    let now = 1_000;
+    let idle = 0;
+    const loop = vi
+      .spyOn(performance, "eventLoopUtilization")
+      .mockImplementation(() => ({ idle, active: 0, utilization: 0 }));
+    mounted = await render(
+      createElement("view", { className: "h-[64px] overflow-y-auto" }, lines(40)),
+      { columns: 30, rows: 10, scrollFeel: { notchRows: 3, animate: false, now: () => now } },
+    );
+    const { user, getByText } = mounted;
+    await user.scroll(getByText("row00"), 1);
+    expect(shown(mounted)[0]).toBe("row03");
+    // The loop slept the whole time: two reports read at once are one notch.
+    now += 300;
+    idle += 300;
+    await user.scroll(getByText("row03"), 2);
+    expect(shown(mounted)[0]).toBe("row06");
+    // The loop was busy the whole time: the same two reports are two notches.
+    now += 300;
+    await user.scroll(getByText("row06"), 2);
+    expect(shown(mounted)[0]).toBe("row12");
+    loop.mockRestore();
   });
 
   it("a flick of reports written at once moves every report's rows, then clamps", async () => {
