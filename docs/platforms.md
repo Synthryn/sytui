@@ -13,7 +13,7 @@ has been run. "Read" means worked out from source code or documentation, not run
 | `darwin-x64`      | Yes      | Not checked                                         | None                                                               |
 | `linux-arm64-gnu` | Yes      | Not checked                                         | None                                                               |
 | Linux musl        | No       | Not checked                                         | None                                                               |
-| Windows (native)  | No       | A CI job builds and smoke-tests it; no terminal run | None                                                               |
+| Windows (native)  | No       | A CI job builds and smoke-tests it; input by script | Windows Terminal, the classic console, WezTerm                     |
 
 An untested platform may work or may not.
 
@@ -28,8 +28,10 @@ example when Node runs out of memory) or ended by a native fault runs no code, s
 keep raw mode and code page 65001. `chcp 437` (use the number `chcp` showed before) puts the code
 page back; a new tab or window starts clean.
 
-The mouse and bracketed paste are on, as on the other platforms. None of this has been run on a
-Windows PC yet.
+The mouse and bracketed paste are on, as on the other platforms. Hover, clicks, a drag selection,
+the wheel, fast typing, a two-line paste and Ctrl+C were run on Windows 11 on 2026-12-26 in Windows
+Terminal, the classic console and WezTerm. The classic console pastes from its window menu
+(Edit > Paste); by default it passes Ctrl+Shift+V to the app instead of pasting.
 
 ## Terminals and routes
 
