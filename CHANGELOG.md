@@ -9,6 +9,9 @@ All notable changes to SyTUI are documented here. The format follows
 ### Added
 
 - Pointer events report held `buttons`; `onDoubleClick`, `onContextMenu` and `onAuxClick` are new; press and key events have `shiftKey`, `ctrlKey`, `altKey` and `metaKey`, hover events `pointerType`, and `modifiers` is typed as the six modifier names.
+- A mouse press ends when the pointer leaves the element and starts again when it returns;
+  `useHover` ends when disabled and `usePress` when unmounted; a held click is no longer lost when
+  the cell under the pointer changes between text and padding.
 - Every package entry loads with `require()`, and the package imports under Deno.
 - `@synthryn/sytui/bundler` with `writeRuntimeAssets`, which makes a bundled application run from
   its output directory. A bundler now takes unbundled modules and drops the ones an app does not use.

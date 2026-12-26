@@ -1,5 +1,5 @@
 import { watchHandlerResult } from "../../handler-errors.ts";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { StateEvent } from "./events.ts";
 import { useEvent } from "./utils.ts";
 
@@ -22,17 +22,26 @@ export interface HoverResult {
 export function useHover(props: UseHoverProps): HoverResult {
   const { isDisabled = false } = props;
   const [hovered, setHovered] = useState(false);
+  const hovering = useRef<StateEvent | null>(null);
   const onHoverStart = useEvent((event: StateEvent): void => {
+    hovering.current = event;
     watchHandlerResult(props.onHoverStart?.(event));
     watchHandlerResult(props.onHoverChange?.(true));
     setHovered(true);
   });
   const onHoverEnd = useEvent((event: StateEvent): void => {
+    hovering.current = null;
     watchHandlerResult(props.onHoverEnd?.(event));
     watchHandlerResult(props.onHoverChange?.(false));
     setHovered(false);
   });
-  if (isDisabled && hovered) setHovered(false);
+  // The host drops the handlers of a disabled element, so the hover must end from here.
+  useEffect(() => {
+    const start = hovering.current;
+    if (isDisabled && start !== null) {
+      onHoverEnd(Object.freeze({ ...start, type: "hoverend" }));
+    }
+  }, [isDisabled, onHoverEnd]);
   return {
     hoverProps: isDisabled ? {} : { onHoverStart, onHoverEnd },
     isHovered: hovered && !isDisabled,

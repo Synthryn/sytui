@@ -55,6 +55,8 @@ export function usePress(props: UsePressProps): PressResult {
   useEffect(() => {
     if (isDisabled) cancel();
   }, [isDisabled, cancel]);
+  // Nor can the host tell an unmounted element that its press is over.
+  useEffect(() => cancel, [cancel]);
   return {
     pressProps: isDisabled ? {} : { onPressStart, onPressEnd, onPress },
     isPressed: pressed && !isDisabled,
