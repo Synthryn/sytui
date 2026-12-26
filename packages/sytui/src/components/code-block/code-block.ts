@@ -6,9 +6,9 @@ import { createSlotContext, useContextProps } from "../shared/slots.ts";
 import {
   HIGHLIGHT_MAX_WINDOW_LINES,
   MarkupUnavailableError,
-  type HighlightResult,
   type HighlightToken,
 } from "../../jsx/index.ts";
+import { CodeCache } from "./code-cache.ts";
 import {
   CODE_BLOCK_CLASSES,
   CODE_BLOCK_DEFAULTS,
@@ -161,7 +161,8 @@ export function CodeBlock(props: CodeBlockProps): ReactElement {
   const classes = mergedClasses(merged.classes);
   const first = merged.range?.first ?? 0;
   const limit = Math.min(merged.range?.count ?? maxLines, HIGHLIGHT_MAX_WINDOW_LINES);
-  const result: HighlightResult = markup.highlight({
+  const [cache] = useState(() => new CodeCache());
+  const result = cache.highlight(markup, {
     language,
     code,
     firstLine: first,
@@ -190,7 +191,8 @@ export function CodeBlock(props: CodeBlockProps): ReactElement {
   const isMarked = marked(merged.highlightLines);
   const lastNumber = firstLineNumber + first + result.lines.length - 1;
   const width = String(Math.max(lastNumber, 1)).length;
-  const lines = result.lines.map((tokens, index) => {
+  const look = JSON.stringify([merged.classes, wrap, lineNumbers, firstLineNumber, width]);
+  const lines = cache.lines(look, result.lines, first, merged.highlightLines, (tokens, index) => {
     const number = firstLineNumber + first + index;
     const key = String(first + index);
     const body = codeLine(tokens, classes, !wrap, "code");

@@ -11,6 +11,7 @@ import {
   type MarkdownDefaults,
   type MarkdownMarkers,
 } from "./markdown-defaults.ts";
+import { useEvent } from "../shared/utils.ts";
 import { normalizeAppLinkSchemes } from "../../core/link-policy.ts";
 import { OpenLinkContext } from "./markdown-inline.ts";
 import { renderBlock, renderedText, type MarkdownRenderOptions } from "./markdown-render.ts";
@@ -28,7 +29,7 @@ export interface MarkdownProps {
   id?: string;
   /** The Markdown text: CommonMark plus GFM tables, task lists, strikethrough and autolinks. */
   source: string;
-  /** The source may still grow; only its trailing open block is parsed again. Default `MARKDOWN_DEFAULTS.streaming`. */
+  /** The source may still grow; only its trailing open blocks are parsed again. Default `MARKDOWN_DEFAULTS.streaming`. */
   streaming?: boolean;
   /** What copying returns, `source` Markdown or `rendered` text. Default `MARKDOWN_DEFAULTS.copyAs`. */
   copyAs?: MarkdownDefaults["copyAs"];
@@ -121,6 +122,7 @@ interface Chunk {
  */
 class ElementCache {
   #options: MarkdownRenderOptions | null = null;
+  #drawn: MarkdownRenderOptions | null = null;
   #elements = new WeakMap<MarkdownNode, ReactElement>();
   #chunks = new Map<number, Chunk>();
 
@@ -131,10 +133,11 @@ class ElementCache {
   ): ReactElement[] {
     if (this.#options === null || !same(this.#options, options)) {
       this.#options = options;
+      this.#drawn = { ...options, parts: new WeakMap() };
       this.#elements = new WeakMap();
       this.#chunks.clear();
     }
-    const used = this.#options;
+    const used = this.#drawn ?? options;
     const out: ReactElement[] = [];
     const end = first + nodes.length;
     for (let start = first - (first % CHUNK); start < end; start += CHUNK) {
@@ -181,11 +184,20 @@ function sameRun(
   return true;
 }
 
+/** A last line that is only a pipe, a number or a list marker so far: what it becomes is unknown. */
+const UNDECIDED = /^[ \t]*(?:\||\d{1,9}[.)]?|[-*+])[ \t]*$/u;
+
+/** `source` without an undecided last line, so a growing table or list never flashes as text. */
+function settled(source: string): string {
+  const start = source.lastIndexOf("\n") + 1;
+  return UNDECIDED.test(source.slice(start)) ? source.slice(0, start) : source;
+}
+
 /**
  * Markdown drawn as SyTUI elements. The block tree comes from the native parser; headings,
  * lists, quotes, tables and the rest are HTML-vocabulary elements whose Tailwind classes all come
  * from one class map (`classes`), and fenced code goes to `CodeBlock`. With `streaming`, text
- * appended to `source` parses only the trailing open block.
+ * appended to `source` parses only the trailing open blocks.
  */
 export function Markdown(props: MarkdownProps): ReactElement {
   const [merged, ref] = useContextProps(props, MarkdownContext);
@@ -207,7 +219,9 @@ export function Markdown(props: MarkdownProps): ReactElement {
     onBlockCount,
     range,
   } = merged;
-  const parsed = stream.update(source, streaming);
+  // One function for the life of the document: a new handler must not render every link again.
+  const open = useEvent(onOpenLink);
+  const parsed = stream.update(streaming ? settled(source) : source, streaming);
   const blockCount = parsed.blocks.length;
   useEffect(() => {
     onBlockCount?.(blockCount);
@@ -245,6 +259,10 @@ export function Markdown(props: MarkdownProps): ReactElement {
       "data-copy-as": copyAs,
       ...(copyable ? { tabIndex: 0, onKeyDown } : {}),
     },
-    createElement(OpenLinkContext.Provider, { value: onOpenLink }, ...elements),
+    createElement(
+      OpenLinkContext.Provider,
+      { value: onOpenLink === undefined ? undefined : open },
+      ...elements,
+    ),
   );
 }

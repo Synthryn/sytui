@@ -338,7 +338,9 @@ pub fn highlight(language: &str, code: &str, window: Window) -> Highlight {
             lines: plain_lines(code, &range),
         };
     };
-    let remembering = total_lines >= CACHE_MIN_LINES;
+    let large = total_lines >= CACHE_MIN_LINES;
+    // A window past the first line of a small input is the open end of code that grows.
+    let remembering = large || range.start > 0;
     let mut cache = CACHE.lock().unwrap_or_else(PoisonError::into_inner);
     let from = if remembering { cache.resume(&syntax.name, code, range.start) } else { None };
     let (mut line_index, mut byte, mut parser) = from.map_or_else(
@@ -351,14 +353,17 @@ pub fn highlight(language: &str, code: &str, window: Window) -> Highlight {
         if line_index >= range.end {
             break;
         }
-        if remembering && line_index > start_line && line_index % INTERVAL == 0 {
+        if large && line_index > start_line && line_index % INTERVAL == 0 {
             cache.remember(line_index, byte, &parser);
+        }
+        if remembering && line_index + 1 == total_lines {
+            cache.remember_tail(line_index, byte, &parser);
         }
         if range.contains(&line_index) {
             let mut tokens = Vec::new();
             parse_line(&mut parser, line, Some(&mut tokens));
             lines.push(tokens);
-        } else if remembering && line_index - start_line >= window.parse_budget {
+        } else if large && line_index - start_line >= window.parse_budget {
             cache.remember(line_index, byte, &parser);
             let name = syntax.name.clone();
             return Highlight {

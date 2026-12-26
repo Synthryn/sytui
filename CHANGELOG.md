@@ -51,6 +51,9 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Fixed
 
+- Streamed `Markdown` draws exactly what the finished text draws: a table or a list no longer
+  shows as raw text partway through, and a link whose definition arrives later resolves at once.
+  Streamed code is highlighted from its last line instead of from the top.
 - `VirtualFeed` keeps a reader where they scroll: a jump no longer moves them back, several
   `scrollBy` calls in a row add up, and a jump to the newest item stays at the tail while a reply
   arrives.

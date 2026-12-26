@@ -18,6 +18,8 @@ struct Entry {
     language: String,
     code: String,
     points: Vec<Checkpoint>,
+    /// State at the start of the last line, where highlighting code that grew resumes.
+    tail: Option<Checkpoint>,
 }
 
 /// Checkpoints of the most recently highlighted inputs.
@@ -44,23 +46,43 @@ impl CheckpointCache {
         let position = self.entries.iter().position(|entry| entry.language == language);
         let mut entry = match position {
             Some(index) => self.entries.remove(index),
-            None => {
-                Entry { language: language.to_owned(), code: String::new(), points: Vec::new() }
-            }
+            None => Entry {
+                language: language.to_owned(),
+                code: String::new(),
+                points: Vec::new(),
+                tail: None,
+            },
         };
         let common = common_prefix(entry.code.as_bytes(), code.as_bytes());
         entry.points.retain(|point| point.byte <= common);
+        entry.tail.take_if(|point| point.byte > common);
         if entry.code != code {
             code.clone_into(&mut entry.code);
         }
-        let best = entry.points.iter().rev().find(|point| point.line <= first_line).map(|point| {
-            Checkpoint { line: point.line, byte: point.byte, parser: point.parser.clone() }
+        let reaches = |point: &&Checkpoint| point.line <= first_line;
+        let best = entry.points.iter().rev().find(reaches);
+        let best = best.into_iter().chain(entry.tail.iter().filter(reaches));
+        let best = best.max_by_key(|point| point.line).map(|point| Checkpoint {
+            line: point.line,
+            byte: point.byte,
+            parser: point.parser.clone(),
         });
         self.entries.push(entry);
         if self.entries.len() > ENTRIES {
             self.entries.remove(0);
         }
         best
+    }
+
+    /// Remember the parser state at the start of the last line of the current entry.
+    pub(crate) fn remember_tail(
+        &mut self,
+        line: usize,
+        byte: usize,
+        parser: &(ParseState, ScopeStack),
+    ) {
+        let Some(entry) = self.entries.last_mut() else { return };
+        entry.tail = Some(Checkpoint { line, byte, parser: parser.clone() });
     }
 
     /// Remember the parser state at the start of `line` for the current entry.
