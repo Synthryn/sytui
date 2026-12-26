@@ -167,6 +167,7 @@ describe("native wheel record bursts", () => {
           preRouteEvent: () => false,
           preRouteRecord: () => false,
           preRouteKey: () => false,
+          revealByText: () => undefined,
           keyboardContext: (published) => published,
           focusedNode: (published) => published,
           postRouteKey: () => undefined,

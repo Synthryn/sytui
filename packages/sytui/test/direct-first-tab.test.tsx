@@ -79,4 +79,20 @@ describe("the first Tab", () => {
     expect(view.frame()).toContain("hi");
     expect(view.frame()).toContain("go focused+");
   });
+
+  it("leaves the first field after a paste into it", async () => {
+    view = await render(
+      h(
+        "view",
+        { className: "flex-col" },
+        h("input", { "aria-label": "name" }),
+        h(Button, ring("go")),
+      ),
+      { columns: 30, rows: 6 },
+    );
+    await view.user.keyboard("\u001b[200~Ada\u001b[201~");
+    await view.user.keyboard("{Tab}");
+    expect(view.frame()).toContain("Ada");
+    expect(view.frame()).toContain("go focused+");
+  });
 });

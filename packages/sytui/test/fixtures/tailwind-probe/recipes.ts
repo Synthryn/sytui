@@ -218,10 +218,10 @@ const CONTROLS: Readonly<Record<string, string>> = {
 const hover = async (mounted: Actor, on: boolean): Promise<void> =>
   mounted.user.pointer({ column: on ? 1 : 70, row: on ? 1 : 20, action: "move" });
 const unhover = async (mounted: Actor, on: boolean): Promise<void> => hover(mounted, !on);
-/** Focus moves to the probe with Tab and back to the spacer before it by pressing the spacer. */
+/** Enter shows the spacer's focus, so Tab moves it to the probe from any state; pressing the spacer moves it back. */
 const focus = async (mounted: Actor, on: boolean): Promise<void> => {
   if (on) {
-    await mounted.user.keyboard("{Tab}");
+    await mounted.user.keyboard("{Enter}{Tab}");
     return;
   }
   await mounted.user.pointer({ column: 0, row: 0, action: "down" });

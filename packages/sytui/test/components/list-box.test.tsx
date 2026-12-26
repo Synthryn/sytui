@@ -276,7 +276,7 @@ describe("ListBox", () => {
       ),
     );
     expect(selectedNames(view, "option")).toEqual([]);
-    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("{Tab}{Tab}");
     expect(selectedNames(view, "option")).toEqual(["Apple"]);
     // Ctrl+Down moves without selecting; Ctrl+Space (NUL on a legacy terminal) adds the row.
     await view.user.keyboard("{Control>}{ArrowDown}{/Control}");

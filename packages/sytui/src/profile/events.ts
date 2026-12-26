@@ -46,6 +46,7 @@ export function profileEvents(events: DirectInputHooks, profiler: FrameProfiler)
       }
       return events.preRouteKey(event);
     },
+    revealByText: () => events.revealByText(),
     postRouteKey: (event, receipt) => events.postRouteKey(event, receipt),
     postRouteEvent: (event, receipt) => events.postRouteEvent(event, receipt),
     postRouteRecord: (record, receipt) => events.postRouteRecord(record, receipt),

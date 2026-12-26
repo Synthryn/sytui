@@ -218,7 +218,7 @@ describe("Select", () => {
 
   it("Tab in the open list chooses the focused option, closes and moves on", async () => {
     const view = await mount(page(), SIZE);
-    await pressKeys(view, "{Tab}", "{Enter}", "{ArrowDown}", "{Tab}");
+    await pressKeys(view, "{Tab}{Tab}", "{Enter}", "{ArrowDown}", "{Tab}");
     expect(names(view, "listbox")).toEqual([]);
     expect(names(view, "combobox")).toEqual(["Banana Fruit"]);
     expect(getFocused()?.id).not.toBe("trigger");

@@ -290,6 +290,7 @@ class Events implements DirectInputHooks {
   preRouteRecord(record: NativeInputRecord): boolean {
     const event = record.event;
     if (event.type === "mouse" && event.action === "press") this.#setKeyboardFocus(false);
+    if (event.type === "text" || event.type === "paste") this.revealByText();
     if (event.type === "text") return this.#text(event);
     if (event.type === "reply") return this.#onReply?.(event) ?? false;
     if (event.type === "paste") return this.#paste(event);
@@ -299,6 +300,12 @@ class Events implements DirectInputHooks {
 
   preRouteKey(event: InputKeyEvent): boolean {
     return this.#preRoute(keyOfRecord(event), false);
+  }
+
+  /** Text going into the focused control shows where the keyboard is, so the next Tab moves on. */
+  revealByText(): void {
+    const target = this.#focusTarget();
+    if (target !== undefined) this.#revealed.add(target);
   }
 
   postRouteKey(event: InputKeyEvent, receipt: InputInteractionReceipt | null): void {
