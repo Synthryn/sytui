@@ -22,9 +22,12 @@ use super::{
 use crate::config::Renderer;
 use crate::{BindingError, BindingResult, NativeHostRouteWitness, NativeTerminalObservation};
 
+mod ahead;
 mod identity;
 mod probes;
 mod route;
+
+pub(super) use ahead::AskedAhead;
 
 /// DA1 request appended to cursor and geometry queries.
 const DEVICE_ATTRIBUTES_QUERY: &[u8] = b"\x1b[c";
@@ -246,6 +249,7 @@ impl NativeTerminal {
             probe_due_ms: None,
             unanswered_da1_probes: VecDeque::new(),
             da1_requests_before_resize: 0,
+            asked_ahead: AskedAhead::default(),
             ask_again_on_resume: false,
             identity: sytui_terminal::TerminalIdentity::default(),
             identity_asked: false,
