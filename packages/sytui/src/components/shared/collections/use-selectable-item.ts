@@ -119,6 +119,8 @@ export function useSelectableItem(props: UseSelectableItemProps): SelectableItem
   // The key stroke a keyboard press comes from: the host reports a press without it.
   const stroke = useRef<{ key: string; modifiers: readonly string[] }>({ key: "", modifiers: [] });
   const isFocusedKey = manager.focusedKey === key;
+  // A mouse press acts only when the action was primary before the press changed the selection.
+  const hadPrimaryAction = useRef(false);
 
   const focusable = useFocusable({
     isDisabled,
@@ -142,7 +144,9 @@ export function useSelectableItem(props: UseSelectableItemProps): SelectableItem
     isDisabled: !allowsSelection && !allowsActions,
     onPressStart: (event) => {
       if (event.pointerType === "keyboard") {
-        if ((!hasAction || isSpace(stroke.current.key)) && allowsSelection) select(event);
+        // Enter never selects an item that has an action; only Space does.
+        const acts = shouldSelectOnPressUp ? hasAction : allowsActions;
+        if ((!acts || isSpace(stroke.current.key)) && allowsSelection) select(event);
       } else {
         if (!shouldUseVirtualFocus) manager.setFocusedKey(key);
         if (!shouldSelectOnPressUp && allowsSelection && !hasPrimaryAction) select(event);
@@ -156,6 +160,7 @@ export function useSelectableItem(props: UseSelectableItemProps): SelectableItem
           ? actionKeys.includes("space") && !allowsSelection
           : pressed === "enter";
         if (hasAction && runs) act();
+        hadPrimaryAction.current = hasPrimaryAction;
       } else if (hasPrimaryAction) act();
       else if (shouldSelectOnPressUp && allowsSelection) select(event);
     },

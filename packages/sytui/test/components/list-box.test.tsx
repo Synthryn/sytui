@@ -267,6 +267,46 @@ describe("ListBox", () => {
     expect(actions).toEqual(["b"]);
   });
 
+  it("Enter on an item with an action runs only the action, whatever is selected", async () => {
+    const actions: Key[] = [];
+    const view = await mountList(
+      h(
+        ListBox,
+        {
+          "aria-label": "Fruit",
+          selectionMode: "multiple",
+          selectionBehavior: "replace",
+          defaultSelectedKeys: ["banana"],
+          onAction: (key) => actions.push(key),
+        },
+        ...items(),
+      ),
+    );
+    await view.user.keyboard("{Tab}{Enter}");
+    expect(actions).toHaveLength(1);
+    expect(selectedNames(view, "option")).toEqual(["Banana"]);
+  });
+
+  it("a click that deselects the last row does not run the action", async () => {
+    const actions: Key[] = [];
+    const view = await mountList(
+      h(
+        ListBox,
+        {
+          "aria-label": "Fruit",
+          selectionMode: "multiple",
+          defaultSelectedKeys: ["banana"],
+          onAction: (key) => actions.push(key),
+        },
+        ...items(),
+      ),
+    );
+    await view.user.keyboard("{Tab}{Enter}");
+    await view.user.press(view.getByRole("option", { name: "Banana" }));
+    expect(actions).toEqual([]);
+    expect(selectedNames(view, "option")).toEqual([]);
+  });
+
   it("disallowEmptySelection keeps the last selected item", async () => {
     const view = await mountList(
       h(
