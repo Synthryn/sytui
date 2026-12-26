@@ -71,9 +71,11 @@ describe("useFocusRequest", () => {
     }
     const app = await render(createElement(App));
     controls.request?.("two");
-    await expect(app.findByText("focus two")).resolves.toBeDefined();
+    await app.findByText("focus two");
+    expect(app.frame()).toContain("focus two");
     controls.showLate?.();
-    await expect(app.findByText("focus late")).resolves.toBeDefined();
+    await app.findByText("focus late");
+    expect(app.frame()).toContain("focus late");
     await app.unmount();
   });
 });
@@ -91,9 +93,11 @@ describe("keys after a click", () => {
       }),
     );
     await app.user.press(app.getByText("visible false"));
-    await expect(app.findByText("visible false")).resolves.toBeDefined();
+    await app.findByText("visible false");
+    expect(app.frame()).toContain("visible false");
     await app.user.keyboard("a");
-    await expect(app.findByText("visible true")).resolves.toBeDefined();
+    await app.findByText("visible true");
+    expect(app.frame()).toContain("visible true");
     await app.unmount();
   });
 });

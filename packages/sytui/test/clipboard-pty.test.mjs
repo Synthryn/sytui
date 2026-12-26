@@ -74,7 +74,7 @@ test(
 );
 
 test(
-  "app.clipboard.write wraps OSC 52 in a tmux passthrough on a tmux route and says so",
+  "app.clipboard.write sends OSC 52 plain and in a tmux passthrough on a tmux route and says so",
   testOptions,
   async () => {
     assert.ok(nodePty, "node-pty is required");
@@ -88,9 +88,11 @@ test(
       output.includes("\u001bPtmux;\u001b\u001b]52;c;Y29waWVk\u0007\u001b\\"),
       "the sequence reaches tmux inside a DCS passthrough with its ESC doubled",
     );
-    // Every OSC 52 on a tmux route sits inside the passthrough, behind its doubled ESC.
-    assert.equal(output.split(OSC52).length, 2);
-    assert.equal(output[output.indexOf(OSC52) - 1], "\u001b");
+    // tmux reads the plain form with `set-clipboard on` and forwards the wrapped one with
+    // `allow-passthrough`: one of each, the wrapped one behind its doubled ESC.
+    assert.equal(output.split(OSC52).length, 3);
+    assert.notEqual(output[output.indexOf(OSC52) - 1], "\u001b");
+    assert.equal(output[output.lastIndexOf(OSC52) - 1], "\u001b");
     assert.deepEqual(receiptOf(output), {
       ok: true,
       transport: "osc52-tmux",

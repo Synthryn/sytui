@@ -1,6 +1,6 @@
 /** @jsxImportSource @synthryn/sytui */
 import { createElement, useState, type ReactElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DirectHandle } from "../src/react/index.ts";
 import type { ScrollFeel } from "../src/direct-scroll.ts";
 import { render, type RenderResult, type TestHandle } from "../src/testing.ts";
@@ -11,9 +11,17 @@ interface ManualClock {
   advance: (ms: number) => void;
 }
 
-/** The host stamps each gesture with this clock; Rust reads the gaps between stamps. */
+/**
+ * The host stamps each gesture with this clock; Rust reads the gaps between stamps. The event loop
+ * counts as idle for all of its time, so reports read together arrived together.
+ */
 function manualClock(): ManualClock {
   let now = 0;
+  vi.spyOn(performance, "eventLoopUtilization").mockImplementation(() => ({
+    idle: now,
+    active: 0,
+    utilization: 0,
+  }));
   return {
     feel: { now: () => now },
     advance: (ms) => {
@@ -24,6 +32,7 @@ function manualClock(): ManualClock {
 
 let mounted: RenderResult | null = null;
 async function unmountList(): Promise<void> {
+  vi.restoreAllMocks();
   await mounted?.unmount();
   mounted = null;
 }

@@ -9,7 +9,7 @@ export const HELPER_TIMEOUT_MS = 5_000;
 /** A listing of clipboard types is a few hundred bytes. */
 const MAX_LIST_BYTES = 65_536;
 
-export interface ClipboardHelperRequest {
+interface ClipboardHelperRequest {
   readonly mimeTypes: readonly string[];
   readonly target: SytuiClipboardTarget;
   readonly maxBytes: number;

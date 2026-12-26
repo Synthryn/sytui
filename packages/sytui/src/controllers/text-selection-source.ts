@@ -1,7 +1,7 @@
 import type { TextSelectionFrame } from "./text-selection-frame.ts";
 
 /** What a native text node was given, and the node whose runs are one line of text, if it is in one. */
-export interface TextSelectionSource {
+interface TextSelectionSource {
   readonly text: string;
   readonly line: string | null;
   /** The `data-selection-box` it is in: a drag within one box copies that box only. */

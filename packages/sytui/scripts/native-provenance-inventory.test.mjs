@@ -150,9 +150,7 @@ test("native notices carry every compiled-in grammar licence and the font copyri
 });
 
 test("native build inputs name every workspace crate compiled into the module", () => {
-  const schema = JSON.parse(
-    readFileSync(join(HOST_ROOT, "native-provenance-schema.json"), "utf8"),
-  );
+  const schema = JSON.parse(readFileSync(join(HOST_ROOT, "native-provenance-schema.json"), "utf8"));
   const tree = cargo("tree", "-p", "sytui-napi", "-e", "normal", "--prefix", "none", "-f", "{p}");
   const crates = [
     ...new Set(

@@ -63,6 +63,7 @@ describe("HTML element vocabulary", () => {
       'create-text n15 in n2 "x"',
       "prop n15 value=x",
       "prop n15 inputFocused=false",
+      "prop n15 semanticRole=textbox",
       "create-view n16 in n2",
       "prop n16 role=dialog",
       'create-text n17 in n16 "closed"',
