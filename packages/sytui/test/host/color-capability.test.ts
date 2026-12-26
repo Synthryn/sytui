@@ -176,6 +176,7 @@ describe("effective color capability", () => {
   it("lets an explicit colour setting outrank NO_COLOR", () => {
     const runtime = createColorApp(
       {
+        colorTerm: "truecolor",
         inputIsTTY: true,
         noColor: true,
         outputIsTTY: true,
