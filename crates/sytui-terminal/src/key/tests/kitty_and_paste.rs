@@ -328,10 +328,7 @@ fn malformed_and_oversized_paste_are_bounded_and_recover() {
     let malformed_result = malformed.feed(&malformed_bytes, 1);
     assert!(matches!(
         malformed_result.events.as_slice(),
-        [TerminalInputEvent {
-            event: InputEvent::Error(InputParserError { code: InputErrorCode::MalformedUtf8, .. }),
-            ..
-        }]
+        [TerminalInputEvent { event: InputEvent::Paste(text), .. }] if text == "\u{fffd}"
     ));
     assert_eq!(malformed.state(), InputParserState::Ground);
     assert!(matches!(
@@ -616,11 +613,39 @@ fn a_slow_over_limit_paste_is_discarded_to_its_end() {
     assert!(matches!(
         events.as_slice(),
         [TerminalInputEvent {
-            event: InputEvent::Error(InputParserError { code: InputErrorCode::LimitExceeded, .. }),
+            event: InputEvent::Error(InputParserError { code: InputErrorCode::LimitExceeded, received, .. }),
             ..
-        }]
+        }] if received == "paste of 19 bytes exceeds the 3 byte limit"
     ));
     assert_eq!(parser.state(), InputParserState::Ground);
+}
+
+#[test]
+fn a_paste_holds_four_mebibytes_and_keeps_a_stray_byte() {
+    let paste = |length: usize| {
+        let mut bytes = b"\x1b[200~".to_vec();
+        bytes.resize(bytes.len() + length, b'a');
+        bytes.extend_from_slice(b"\x1b[201~");
+        let mut parser = InputParser::new();
+        let mut events = Vec::new();
+        for chunk in bytes.chunks(65_536) {
+            events.extend(parser.feed(chunk, 0).events);
+        }
+        events
+    };
+    assert!(matches!(
+        paste(3 << 20).as_slice(),
+        [TerminalInputEvent { event: InputEvent::Paste(text), .. }] if text.len() == 3 << 20
+    ));
+    assert!(matches!(
+        paste(5 << 20).as_slice(),
+        [TerminalInputEvent { event: InputEvent::Error(error), .. }]
+            if error.received == "paste of 5242880 bytes exceeds the 4194304 byte limit"
+    ));
+    assert!(matches!(
+        InputParser::new().feed(b"\x1b[200~a\xffb\x1b[201~", 0).events.as_slice(),
+        [TerminalInputEvent { event: InputEvent::Paste(text), .. }] if text == "a\u{fffd}b"
+    ));
 }
 
 #[test]
@@ -637,7 +662,9 @@ fn a_lone_ctrl_c_ends_the_discard_of_a_broken_paste() {
         .expect("limits");
         over_limit.feed(b"\x1b[200~abcd", 6_000);
         for parser in [&mut stalled, &mut over_limit] {
-            let events = parser.feed(ctrl_c, 6_001).events;
+            let mut events = parser.feed(ctrl_c, 6_001).events;
+            // The over-limit paste is reported as it ends.
+            events.retain(|event| !matches!(event.event, InputEvent::Error(_)));
             assert!(
                 matches!(
                     events.as_slice(),

@@ -2,7 +2,7 @@
 
 use super::model::{
     LifecycleState, Operation, RETRY_COLOR_SCHEME_REPORTS, RETRY_CURSOR, RETRY_ENHANCED_KEYBOARD,
-    RETRY_FOCUS_REPORTING, RETRY_MOUSE_TRACKING, RETRY_OUTPUT, RETRY_SGR_MOUSE,
+    RETRY_FOCUS_REPORTING, RETRY_INPUT_LEASE, RETRY_MOUSE_TRACKING, RETRY_OUTPUT, RETRY_SGR_MOUSE,
     RETRY_SYNCHRONIZED_OUTPUT, RestoreError, RestoreOutcome, SessionError, SuspendSnapshot,
     SuspendedInputModes, TerminalSession,
 };
@@ -30,19 +30,21 @@ fn mouse_tracking_bytes(enabled: bool, shift_click: bool) -> &'static [u8] {
         (false, true) => MOUSE_AND_SHIFT_DISABLE,
     }
 }
-/// SGR mouse encoding, bracketed paste and Kitty keyboard disambiguation share one lease: an
-/// application that takes pointer reports also wants pasted text delimited and modified Enter, Tab
-/// and Backspace told apart from the plain keys, and all are released together. `CSI = flags ; 1 u`
-/// sets (not pushes) flags 1 and 4 so a retried write stays idempotent; flag 4
-/// adds the US key at the pressed position, which shortcuts need on Cyrillic and Greek layouts; the alternate screen has its own
-/// flag stack, and terminals without the protocol ignore the sequence. A terminal that has not
-/// answered the keyboard question gets xterm's `modifyOtherKeys` level 1 instead (`CSI > 4 ; 1 m`,
-/// reset by `CSI > 4 m`), which reports Shift+Enter and leaves typed text alone.
-const SGR_MOUSE_AND_PASTE_ENABLE: &[u8] = b"\x1b[?1006h\x1b[?2004h\x1b[>4;1m";
-const SGR_MOUSE_AND_PASTE_DISABLE: &[u8] = b"\x1b[?1006l\x1b[?2004l\x1b[>4m";
-// The same controls with the keyboard flags, for a terminal that answered the keyboard question.
-const SGR_MOUSE_PASTE_AND_KEYS_ENABLE: &[u8] = b"\x1b[?1006h\x1b[?2004h\x1b[=5;1u";
-const SGR_MOUSE_PASTE_AND_KEYS_DISABLE: &[u8] = b"\x1b[?1006l\x1b[?2004l\x1b[=0;1u";
+/// SGR mouse encoding, held only while the mouse is tracked.
+const SGR_MOUSE_ENABLE: &[u8] = b"\x1b[?1006h";
+const SGR_MOUSE_DISABLE: &[u8] = b"\x1b[?1006l";
+/// The input lease, held whenever the application owns input, mouse or not: pasted text is
+/// delimited, and modified Enter, Tab and Backspace are told apart from the plain keys.
+/// `CSI = flags ; 1 u` sets (not pushes) flags 1 and 4 so a retried write stays idempotent; flag 4
+/// adds the US key at the pressed position, which shortcuts need on Cyrillic and Greek layouts; the
+/// alternate screen has its own flag stack, and terminals without the protocol ignore the sequence.
+/// A terminal that has not answered the keyboard question gets xterm's `modifyOtherKeys` level 1
+/// instead (`CSI > 4 ; 1 m`, reset by `CSI > 4 m`), which reports Shift+Enter and leaves typed text
+/// alone.
+const PASTE_ENABLE: &[u8] = b"\x1b[?2004h\x1b[>4;1m";
+const PASTE_DISABLE: &[u8] = b"\x1b[?2004l\x1b[>4m";
+const PASTE_AND_KEYS_ENABLE: &[u8] = b"\x1b[?2004h\x1b[=5;1u";
+const PASTE_AND_KEYS_DISABLE: &[u8] = b"\x1b[?2004l\x1b[=0;1u";
 const KEYBOARD_DISAMBIGUATE: &[u8] = b"\x1b[>4m\x1b[=5;1u";
 /// DEC focus reporting (`?1004h` / `?1004l`).
 const FOCUS_REPORTING_ENABLE: &[u8] = b"\x1b[?1004h";
@@ -215,8 +217,37 @@ where
         }
     }
 
+    /// Acquires the input lease: bracketed paste and the keyboard flags. Release, suspend, and
+    /// restore give it back.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError::Platform`] for headless sessions, or an IO error
+    /// when the control write fails.
+    pub fn acquire_input_lease(&mut self) -> Result<(), SessionError> {
+        if !self.physical_mode_session {
+            return Err(SessionError::Platform(PlatformError::Unsupported));
+        }
+        self.ensure_control_ready(Operation::Write, RETRY_INPUT_LEASE)?;
+        if self.input_lease && self.control_retry & RETRY_INPUT_LEASE == 0 {
+            return Ok(());
+        }
+        match self.write_control_for(self.input_lease_bytes(true), true) {
+            Ok(()) => {
+                self.input_lease = true;
+                self.control_retry &= !RETRY_INPUT_LEASE;
+                Ok(())
+            }
+            Err(error) => {
+                self.input_lease |= error.accepted > 0;
+                self.control_retry |= RETRY_INPUT_LEASE;
+                Err(SessionError::Io(error.error))
+            }
+        }
+    }
+
     /// Records that the terminal answered the keyboard-protocol question. Only then does the
-    /// mouse and paste lease also set the keyboard flags, starting with one already held.
+    /// input lease set the keyboard flags, starting with one already held.
     ///
     /// # Errors
     ///
@@ -226,25 +257,25 @@ where
             return Ok(());
         }
         self.keyboard_confirmed = true;
-        if !self.sgr_mouse {
+        if !self.input_lease {
             return Ok(());
         }
-        self.ensure_control_ready(Operation::Write, RETRY_SGR_MOUSE)?;
+        self.ensure_control_ready(Operation::Write, RETRY_INPUT_LEASE)?;
         self.write_control(KEYBOARD_DISAMBIGUATE).map_err(|error| SessionError::Io(error.error))
     }
 
     /// Whether the keyboard flags are set, so the terminal sends Escape as its own sequence.
     #[must_use]
     pub const fn keys_disambiguated(&self) -> bool {
-        self.keyboard_confirmed && self.sgr_mouse
+        self.keyboard_confirmed && self.input_lease
     }
 
-    const fn sgr_mouse_bytes(&self, enabled: bool) -> &'static [u8] {
+    const fn input_lease_bytes(&self, enabled: bool) -> &'static [u8] {
         match (enabled, self.keyboard_confirmed) {
-            (true, true) => SGR_MOUSE_PASTE_AND_KEYS_ENABLE,
-            (true, false) => SGR_MOUSE_AND_PASTE_ENABLE,
-            (false, true) => SGR_MOUSE_PASTE_AND_KEYS_DISABLE,
-            (false, false) => SGR_MOUSE_AND_PASTE_DISABLE,
+            (true, true) => PASTE_AND_KEYS_ENABLE,
+            (true, false) => PASTE_ENABLE,
+            (false, true) => PASTE_AND_KEYS_DISABLE,
+            (false, false) => PASTE_DISABLE,
         }
     }
 
@@ -263,7 +294,8 @@ where
             (self.intent.alternate_screen, ALTERNATE_SCREEN_REPLAY),
             (self.intent.cursor_hidden, &b"\x1b[?25l"[..]),
             (self.mouse_tracking, mouse_tracking_bytes(true, shift_click_reported())),
-            (self.sgr_mouse, self.sgr_mouse_bytes(true)),
+            (self.sgr_mouse, SGR_MOUSE_ENABLE),
+            (self.input_lease, self.input_lease_bytes(true)),
             (self.focus_reporting, FOCUS_REPORTING_ENABLE),
             (self.color_scheme_reports, COLOR_SCHEME_REPORTS_ENABLE),
             (self.enhanced_keyboard, ENHANCED_KEYBOARD_SET),
@@ -308,12 +340,7 @@ where
                 mouse_tracking_bytes(false, shift_click_reported()),
             )
         } else {
-            (
-                self.sgr_mouse,
-                RETRY_SGR_MOUSE,
-                self.sgr_mouse_bytes(true),
-                self.sgr_mouse_bytes(false),
-            )
+            (self.sgr_mouse, RETRY_SGR_MOUSE, SGR_MOUSE_ENABLE, SGR_MOUSE_DISABLE)
         };
         if current == enabled && self.control_retry & retry == 0 {
             return Ok(());
@@ -448,8 +475,8 @@ where
             let (focus_reporting, enhanced_keyboard) = self.pending_input_modes();
             self.suspend_snapshot = Some(SuspendSnapshot {
                 intent: self.pending_restore_intent(),
-                mouse_tracking,
-                sgr_mouse,
+                mouse_modes: (mouse_tracking, sgr_mouse),
+                input_lease: self.pending_input_lease(),
                 input_modes: SuspendedInputModes {
                     focus_reporting,
                     color_scheme_reports: self.pending_color_scheme_reports(),
@@ -514,6 +541,7 @@ where
             && !focus_reporting
             && !self.pending_color_scheme_reports()
             && !enhanced_keyboard
+            && !self.pending_input_lease()
             && !self.output.needs_cleanup()
             && self.control_retry == 0
         {
@@ -602,13 +630,25 @@ where
             }
         }
         if self.sgr_mouse || self.control_retry & RETRY_SGR_MOUSE != 0 {
-            match self.write_control(self.sgr_mouse_bytes(false)) {
+            match self.write_control(SGR_MOUSE_DISABLE) {
                 Ok(()) => {
                     self.sgr_mouse = false;
                     self.control_retry &= !RETRY_SGR_MOUSE;
                 }
                 Err(error) => {
                     self.control_retry |= RETRY_SGR_MOUSE;
+                    return Err(error.error);
+                }
+            }
+        }
+        if self.pending_input_lease() {
+            match self.write_control(self.input_lease_bytes(false)) {
+                Ok(()) => {
+                    self.input_lease = false;
+                    self.control_retry &= !RETRY_INPUT_LEASE;
+                }
+                Err(error) => {
+                    self.control_retry |= RETRY_INPUT_LEASE;
                     return Err(error.error);
                 }
             }

@@ -62,6 +62,7 @@ export function createFixture(
     /** Commands the app declares beside the tree's own, published with each render. */
     readonly bindings?: readonly CommandDefinition[];
     readonly onCommand?: (invocation: CommandInvocation) => undefined;
+    readonly notify?: (message: string) => void;
   } = {},
 ): DirectFixture {
   let host!: InputInteractionHost;
@@ -103,6 +104,7 @@ export function createFixture(
     setInputValue: (instance, value) => root.setInputValue(instance, value),
     setInputCaret: (instance, caret) => root.setInputCaret(instance, caret),
     subscribeCommits: (listener) => root.subscribe(listener),
+    ...(options.notify === undefined ? {} : { notify: options.notify }),
   });
   const bridge = createNativeInteractionRouteBridge({
     interaction: host,

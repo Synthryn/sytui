@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use super::*;
 
-const RELEASE: &[u8] = b"\x1b[?1006l\x1b[?2004l\x1b[=0;1u\x1b[?1003l\x1b[?1002l\x1b[?1000l";
+const RELEASE: &[u8] = b"\x1b[?1006l\x1b[?1003l\x1b[?1002l\x1b[?1000l";
 
 fn stalled_session(
     refusals: usize,

@@ -39,7 +39,7 @@ impl crate::TerminalIo for SocketIo {
     }
 }
 
-const LEASE: &[u8] = b"\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1006h\x1b[?2004h\x1b[=5;1u";
+const LEASE: &[u8] = b"\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1006h";
 
 #[test]
 fn a_mouse_lease_waits_out_a_reader_that_stalled_and_is_delivered() -> std::io::Result<()> {

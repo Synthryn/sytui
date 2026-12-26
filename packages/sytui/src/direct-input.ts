@@ -1,4 +1,5 @@
 import { TextInputController } from "./controllers/index.ts";
+import { reportInputCut } from "./paste-text.ts";
 import type { InputPasteEvent, InputTextEvent } from "./host/index.ts";
 import type { NativePointer } from "./direct-event-records.ts";
 import type { DirectInputCaret, DirectInstance, DirectRect } from "./react/index.ts";
@@ -44,6 +45,8 @@ export interface DirectInputOptions {
   readonly setValue?: (instance: DirectInstance, value: string) => void;
   /** Reports the caret of an input whenever its focus, caret or selection may have changed (`DirectRoot.setInputCaret`). */
   readonly setCaret?: (instance: DirectInstance, caret: DirectInputCaret) => void;
+  /** Shows the default notice of an input that dropped text. */
+  readonly notify?: (message: string) => void;
   /** Where keys go when native focus is not yet where they should (see `DirectEvents`); defaults to the focused node. */
   readonly focusTarget?: () => DirectInstance | undefined;
   /** True for a node an explicit input binding owns: it is never edited here, so its controller gets the input. */
@@ -72,6 +75,8 @@ export interface DirectInput {
   /** True when the text (or IME composition) event edited the focused input, or `into` when focus has left it since. */
   text(event: InputTextEvent, into?: DirectInstance): boolean;
   paste(event: InputPasteEvent): boolean;
+  /** Whether the focused input holds one line; false when no input is focused. */
+  singleLine(): boolean;
   /** Scrolls a multiline input under the wheel; false when `node` is none or it is at that end already. */
   wheel(node: bigint, rows: number): boolean;
   /** Places the caret at a primary press, extends the selection as it drags; true when it moved either. */
@@ -120,6 +125,7 @@ class Input implements DirectInput {
   readonly #setValue: ((instance: DirectInstance, value: string) => void) | undefined;
   readonly #controllers = new WeakMap<DirectInstance, TextInputController>();
   readonly #setCaret: DirectInputOptions["setCaret"];
+  readonly #notify: DirectInputOptions["notify"];
   readonly #drawnLine = new WeakMap<DirectInstance, number>();
   readonly #contentSize: DirectInputOptions["contentSize"];
   readonly #isBound: (node: bigint) => boolean;
@@ -137,6 +143,7 @@ class Input implements DirectInput {
     this.#batch = options.batch;
     this.#setValue = options.setValue;
     this.#setCaret = options.setCaret;
+    this.#notify = options.notify;
     this.#contentSize = options.contentSize;
     this.#isBound = options.isBound ?? ((): boolean => false);
     this.#focusTarget = options.focusTarget;
@@ -163,6 +170,11 @@ class Input implements DirectInput {
   text(event: InputTextEvent, into?: DirectInstance): boolean {
     const target = into === undefined ? this.#target() : this.#editable(into.handle.node);
     return target !== null && this.#edit(target, textControllerInput(event));
+  }
+
+  singleLine(): boolean {
+    const target = this.#target();
+    return target !== null && target.props.multiline !== true;
   }
 
   paste(event: InputPasteEvent): boolean {
@@ -438,10 +450,14 @@ class Input implements DirectInput {
     }
     const before = controller.snapshot.value;
     const { cursor, selectionStart, selectionEnd } = controller.snapshot;
-    const fitted = fittingInsertion(
+    const { fitted, droppedBytes } = fittingInsertion(
       command,
       before.slice(0, selectionStart) + before.slice(selectionEnd),
     );
+    if (droppedBytes > 0) {
+      const cut = { droppedBytes, limitBytes: DIRECT_INPUT_MAX_BYTES };
+      reportInputCut(instance, cut, this.#batch, this.#notify);
+    }
     if (fitted === null) {
       this.#publish(instance, controller);
       return true;
@@ -489,29 +505,34 @@ class Input implements DirectInput {
  */
 export const DIRECT_INPUT_MAX_BYTES = 16_384;
 
-const utf8 = new TextEncoder();
-
 /**
- * `command` with the text it inserts cut to the room `retained` leaves, at a whole character;
- * null when nothing fits. A paste larger than the field keeps its beginning.
+ * `command` with the text it inserts cut to the room `retained` leaves, at a whole character, and
+ * the bytes that left out; `fitted` is null when nothing fits. A large paste keeps its beginning.
  */
 function fittingInsertion(
   command: SytuiControllerInput,
   retained: string,
-): SytuiControllerInput | null {
-  if (command.kind !== "command" || typeof command.text !== "string") return command;
-  if (command.commandId !== "input.insert" && command.commandId !== "input.paste") return command;
-  let room = DIRECT_INPUT_MAX_BYTES - utf8.encode(retained).byteLength;
+): { readonly fitted: SytuiControllerInput | null; readonly droppedBytes: number } {
+  const whole = { fitted: command, droppedBytes: 0 };
+  if (command.kind !== "command" || typeof command.text !== "string") return whole;
+  if (command.commandId !== "input.insert" && command.commandId !== "input.paste") return whole;
+  const room = DIRECT_INPUT_MAX_BYTES - Buffer.byteLength(retained);
   // Three bytes is the most one UTF-16 unit costs, so text this short always fits.
-  if (command.text.length * 3 <= room) return command;
-  let kept = "";
+  if (command.text.length * 3 <= room) return whole;
+  const bytes = Buffer.byteLength(command.text);
+  if (bytes <= room) return whole;
+  let used = 0;
+  let end = 0;
   for (const character of command.text) {
-    room -= utf8.encode(character).byteLength;
-    if (room < 0) break;
-    kept += character;
+    const size = Buffer.byteLength(character);
+    if (used + size > room) break;
+    used += size;
+    end += character.length;
   }
-  if (kept === command.text) return command;
-  return kept === "" ? null : { ...command, text: kept };
+  return {
+    fitted: end === 0 ? null : { ...command, text: command.text.slice(0, end) },
+    droppedBytes: bytes - used,
+  };
 }
 
 export function createDirectInput(options: DirectInputOptions): DirectInput {

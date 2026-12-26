@@ -37,6 +37,8 @@ pub struct InputParser {
     pub(super) mouse_encoding: MouseEncoding,
     pub(super) paste_bytes: PasteBuffer,
     pub(super) paste_candidate: Vec<u8>,
+    /// Bytes of the over-limit paste being discarded, not yet reported.
+    pub(super) paste_dropped: usize,
     pub(super) utf8_bytes: Vec<u8>,
     pub(super) utf8_expected: usize,
     pub(super) text: String,
@@ -201,6 +203,7 @@ impl InputParser {
             mouse_encoding: MouseEncoding::Sgr,
             paste_bytes: PasteBuffer::default(),
             paste_candidate: Vec::new(),
+            paste_dropped: 0,
             utf8_bytes: Vec::new(),
             utf8_expected: 0,
             text: String::new(),
@@ -450,7 +453,7 @@ impl InputParser {
         if !self.continue_lone_escape(bytes, at_ms) {
             self.check_timeout(at_ms, &mut events);
         }
-        self.end_paste_discard_on_interrupt(bytes);
+        self.end_paste_discard_on_interrupt(bytes, &mut events);
         let admitted = bytes.len().min(self.limits.max_input_bytes);
         let mut offset = 0;
         let mut stream_offset_exhausted = false;
@@ -650,7 +653,7 @@ impl InputParser {
             );
         } else {
             self.flush_text(&mut events);
-            self.abort_pending_in_stream(at_ms);
+            self.abort_pending_in_stream(at_ms, &mut events);
             self.emit(&mut events, InputEvent::Resize(TerminalSize::new(columns, rows)));
             // Keep the resize record's provenance, then fence replies emitted
             // after the viewport changes under the next generation.
@@ -669,7 +672,7 @@ impl InputParser {
             return events;
         }
         self.flush_text(&mut events);
-        self.abort_pending_in_stream(at_ms);
+        self.abort_pending_in_stream(at_ms, &mut events);
         if signal == TerminalSignal::Suspend {
             self.emit_composition_cancel(&mut events);
         }
@@ -723,7 +726,7 @@ impl InputParser {
             return events;
         }
         self.flush_text(&mut events);
-        self.abort_pending_in_stream(at_ms);
+        self.abort_pending_in_stream(at_ms, &mut events);
         self.timeout_recovery = None;
         self.emit(
             &mut events,

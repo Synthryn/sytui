@@ -870,8 +870,12 @@ shell and with a time-out, and reports `transport: "local-helper"`. The last two
   `local: false` and `source: "paths"`.
 - Any other text is `source: "text"` with no files and never reaches the terminal.
 
-`parsePastedPaths(text)` is the path parser alone; it returns `[]` for text that is not entirely
-absolute paths.
+`parsePastedPaths(text, limit, exists)` is the path parser alone. It returns the absolute paths the
+text consists of: POSIX, drive-letter and UNC paths and `file://` URLs, separated by whitespace,
+quoted or backslash-escaped. It returns `[]` when any word is something else, or there are more than
+`limit` paths (32). A word that starts with `/` counts as a path whether or not it exists, so a
+pasted `/help` comes back as one. Pass `exists` (`receivePaste` checks the local disk) to also read
+one unquoted path with spaces per line.
 
 ```tsx
 import { useClipboard } from "@synthryn/sytui";
@@ -898,8 +902,8 @@ export function Attach(props: { readonly onFile: (name: string, bytes: Uint8Arra
 }
 ```
 
-A focused `div`, `button` or other element receives the paste through `onPaste`; a focused `input`
-or `textarea` takes it as text, so pass its value to `receivePaste` when the user submits.
+A focused element receives the paste through `onPaste`. A focused `input` or `textarea` then inserts
+it as text unless the handler calls `event.preventDefault()`.
 
 Options of `read` and `receivePaste`:
 
@@ -982,7 +986,15 @@ likely to meet:
 | Width or height of one box    | 32,768 cells          |
 | Text held by one `Input`      | 16,384 bytes of UTF-8 |
 
-An `Input` keeps the beginning of a paste that is larger than it can hold. Text the engine
+An `Input` keeps the beginning of a paste that is larger than it can hold. It never cuts silently:
+`onInputCut` receives `droppedBytes` and `limitBytes`, and a notice is shown unless the handler calls
+`preventDefault()`. One paste holds at most 4 MiB; a longer one is dropped whole and reported the same
+way. While it is held, a paste takes up to 4 MiB in the parser (12 MiB if its bytes are not UTF-8).
+
+`onPaste` on an input receives the whole text before it is inserted; `preventDefault()` takes the
+paste over. Pasted text is normalised: CR and CRLF become LF, control characters other than tab and
+LF are removed, and a single-line input turns line breaks into spaces. `rawPaste` turns this off for
+one field. Text the engine
 measures is laid out no wider than the box bound. A frame that passes the other bounds is refused
 and the app ends with an error naming the bound, so show long content through `Virtualizer` or a
 window of it, not as one element. A conversation of any length, with items of

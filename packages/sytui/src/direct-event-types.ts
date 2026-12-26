@@ -97,6 +97,8 @@ export interface DirectEventsOptions {
   readonly now?: () => number;
   /** Offered every terminal reply (an answer to a query the app sent); true consumes it. */
   readonly onReply?: (reply: TerminalReplyRecord) => boolean;
+  /** Shows the default notice of an input that dropped text. */
+  readonly notify?: (message: string) => void;
   /** True while a key sequence waits for its next stroke: that stroke belongs to the keymap, not to the focused input. */
   readonly chordPending?: () => boolean;
 }
@@ -126,11 +128,29 @@ export interface DirectKeyEvent extends DirectModifierKeys {
   stopImmediatePropagation(): void;
 }
 
-/** The event the focused element's `onPaste` receives for a paste no input took. */
+/**
+ * The event the focused element's `onPaste` receives, with the whole pasted text. On an input it
+ * arrives before the text is inserted, and `preventDefault()` takes the paste over.
+ */
 export interface DirectPasteEvent {
   readonly type: "paste";
   readonly text: string;
   readonly target: DirectHandle;
+  preventDefault(): void;
+}
+
+/**
+ * The event `onInputCut` receives when an input could not take all of an insertion or a paste.
+ * `preventDefault()` withholds the default notice.
+ */
+export interface DirectInputCutEvent {
+  readonly type: "inputcut";
+  /** Bytes of UTF-8 that did not arrive. */
+  readonly droppedBytes: number;
+  /** The bound that cut them: of the field, or of one paste. */
+  readonly limitBytes: number;
+  readonly target: DirectHandle;
+  preventDefault(): void;
 }
 
 /** The event `onPress`, `onPressStart` and `onPressEnd` receive. */

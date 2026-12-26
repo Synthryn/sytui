@@ -62,3 +62,5 @@ CI and release tooling (`SYTUI_TEST_*`, `SYTUI_QUAL_*`, `SYTUI_BENCH_*`, `SYTUI_
 | `KONSOLE_VERSION` | - | version | unset | Terminal identity evidence: Konsole. |
 | `VTE_VERSION` | - | version | unset | Terminal identity evidence: a VTE terminal such as GNOME Terminal. |
 | `SYTUI_WRITE_RETRY_MS` | rust | milliseconds | no limit; 1500 at exit | How long a write waits for a terminal that takes no bytes; every drained byte renews the wait. Unset, frames, probes, setup and controls wait until the terminal reads again, and restoring at exit waits 1500. Set, it limits the first and can shorten the second, and a run that reaches it fails and restores the terminal. |
+| `WAYLAND_DISPLAY` | typescript | Wayland socket name | unset | Reads the clipboard with `wl-paste` when the terminal cannot answer. |
+| `DISPLAY` | typescript | X display name | unset | Reads the clipboard with `xclip` when the terminal cannot answer and `WAYLAND_DISPLAY` is unset. |

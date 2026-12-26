@@ -394,28 +394,75 @@ describe("ClipboardReader.receivePaste", () => {
 });
 
 describe("parsePastedPaths", () => {
-  it.each([
-    ["/a/b.png", ["/a/b.png"]],
-    ["/a/my\\ shot.png /b/c.txt", ["/a/my shot.png", "/b/c.txt"]],
-    ["'/a/my shot.png' \"/b/c d.txt\"", ["/a/my shot.png", "/b/c d.txt"]],
-    ["/a/b.png\n/c/d.png\r\n", ["/a/b.png", "/c/d.png"]],
-    ["file:///a/my%20shot.png", ["/a/my shot.png"]],
-    ["C:\\Users\\me\\a.png", ["C:\\Users\\me\\a.png"]],
-    ["/a/b\\(1\\).png", ["/a/b(1).png"]],
+  const S = String.raw;
+  it.each<[string, string[]]>([
+    ["/tmp/a.png", ["/tmp/a.png"]],
+    ["/tmp/a.png ", ["/tmp/a.png"]],
+    [S`/tmp/my\ file.png`, ["/tmp/my file.png"]],
+    ["'/tmp/my file.png'", ["/tmp/my file.png"]],
+    ['"/tmp/my file.png"', ["/tmp/my file.png"]],
+    ["/tmp/a.png /tmp/b.png", ["/tmp/a.png", "/tmp/b.png"]],
+    ["/tmp/a.png\n/tmp/b.png", ["/tmp/a.png", "/tmp/b.png"]],
+    ["/tmp/a.png\r/tmp/b.png", ["/tmp/a.png", "/tmp/b.png"]],
+    ["'/tmp/a b.png''/tmp/c d.png'", ["/tmp/a b.png/tmp/c d.png"]],
+    [S`'/tmp/it'\''s.png'`, ["/tmp/it's.png"]],
+    [`'/tmp/it'"'"'s.png'`, ["/tmp/it's.png"]],
+    [S`"/tmp/a\$b.png"`, ["/tmp/a$b.png"]],
+    [S`"/tmp/a\"b.png"`, ['/tmp/a"b.png']],
+    [S`$'/tmp/a\tb.png'`, []],
+    ["/tmp/é日本.png", ["/tmp/é日本.png"]],
+    [S`/tmp/a\=b\,c\+d\@e\:f\%g.png`, ["/tmp/a=b,c+d@e:f%g.png"]],
+    ["/tmp/my file.png", []],
+    ["/tmp/my a.png\n/tmp/my b.png", []],
+    ["file:///tmp/a.png", ["/tmp/a.png"]],
+    ["file:///tmp/my%20file%23.png", ["/tmp/my file#.png"]],
+    ["file://localhost/tmp/a.png", ["/tmp/a.png"]],
+    ["file://nas/share/a.png", []],
+    ["FILE:///tmp/a.png", ["/tmp/a.png"]],
+    ["file:///tmp/a.png\r\nfile:///tmp/b.png\r\n", ["/tmp/a.png", "/tmp/b.png"]],
+    ["file:///C:/Users/me/a.png", [S`C:\Users\me\a.png`]],
+    [S`C:\Users\me\a.png`, [S`C:\Users\me\a.png`]],
+    [S`"C:\Users\me\my file.png"`, [S`C:\Users\me\my file.png`]],
+    [S`C:\Users\me\(draft)\a.png`, [S`C:\Users\me\(draft)\a.png`]],
+    [S`C:\$Recycle.Bin\a.png`, [S`C:\$Recycle.Bin\a.png`]],
+    [S`D:\[2026]\a.png`, [S`D:\[2026]\a.png`]],
+    [S`D:\~tmp\a.png`, [S`D:\~tmp\a.png`]],
+    [S`D:\#x\!y\&z\{w}\a.png`, [S`D:\#x\!y\&z\{w}\a.png`]],
+    [S`"C:\Users\me\(my draft)\a.png"`, [S`C:\Users\me\(my draft)\a.png`]],
+    [S`C:\Users\O'Brien\a.png`, [S`C:\Users\O'Brien\a.png`]],
+    [S`C:\one\ C:\two`, ["C:\\one\\", S`C:\two`]],
+    ["C:/Users/me/a.png", ["C:/Users/me/a.png"]],
+    [S`\\nas\share\a.png`, [S`\\nas\share\a.png`]],
+    [S`"\\nas\my share\a.png"`, [S`\\nas\my share\a.png`]],
+    [S`\\wsl.localhost\Ubuntu\home\me\a.png`, [S`\\wsl.localhost\Ubuntu\home\me\a.png`]],
+    [S`\\wsl$\Ubuntu\home\me\a.png`, [S`\\wsl$\Ubuntu\home\me\a.png`]],
+    [S`\\?\C:\a.png`, [S`\\?\C:\a.png`]],
+    ["/c/Users/me/a.png", ["/c/Users/me/a.png"]],
+    ["~/a.png", []],
+    ["./a.png", []],
+    ["see /tmp/a.png please", []],
+    ["/help", ["/help"]],
+    ["/model /clear", ["/model", "/clear"]],
+    ["// ", ["//"]],
+    ["/^a+$/", ["/^a+$/"]],
+    ["", []],
+    [Array.from({ length: 33 }, (_, index) => `/tmp/${String(index)}`).join(" "), []],
   ])("reads %j", (text, paths) => {
     expect(parsePastedPaths(text)).toEqual(paths);
   });
 
-  it.each([
-    "",
-    "hello",
-    "see /a/b.png",
-    "relative/path.png",
-    "'/unclosed",
-    "file://remote-host/a.png",
-    "/a/\u0007b.png",
-  ])("takes %j for text", (text) => {
-    expect(parsePastedPaths(text)).toEqual([]);
+  it.each(["hello", "relative/path.png", "'/unclosed", "/a/\u0007b.png"])(
+    "takes %j for text",
+    (text) => {
+      expect(parsePastedPaths(text)).toEqual([]);
+    },
+  );
+
+  it.each<[string, string[]]>([
+    ["/tmp/my file.png", ["/tmp/my file.png"]],
+    ["/tmp/my a.png\n/tmp/it's (1).txt", ["/tmp/my a.png", "/tmp/it's (1).txt"]],
+  ])("reads the existing files of %j", (text, paths) => {
+    expect(parsePastedPaths(text, 32, (path) => paths.includes(path))).toEqual(paths);
   });
 
   it("takes a paste of more paths than the limit for text", () => {

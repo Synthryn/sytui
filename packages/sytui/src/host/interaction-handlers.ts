@@ -8,6 +8,7 @@ import type {
   InputKeyEvent,
   InputTextEvent,
   InputMouseEvent,
+  InputErrorEvent,
   InputPasteEvent,
   InputSignalEvent,
 } from "./input-types.ts";
@@ -400,6 +401,7 @@ export function rejectInteractionOnAbort<Value>(
 type HandlerResult = boolean | void;
 type InputHandlerOperation =
   | "composition"
+  | "error"
   | "focus"
   | "key"
   | "mouse"
@@ -586,6 +588,8 @@ export interface InputInteractionHostOptions {
   readonly onPointerContinuation?: InputInteractionMouseHandler;
   readonly onPaste?: InputInteractionPasteHandler;
   readonly onPasteAsync?: InputInteractionAsyncPasteHandler;
+  /** Told of input the parser refused, such as a paste over its byte limit. */
+  readonly onInputError?: (event: InputErrorEvent) => void;
   readonly onResize?: (event: InputResizeEvent) => void;
   readonly onComposition?: InputInteractionCompositionHandler;
   readonly onCompositionAsync?: InputInteractionAsyncCompositionHandler;
@@ -619,6 +623,7 @@ export interface InputInteractionHostOptions {
 
 export type InputInteractionRoute =
   | "focus"
+  | "error"
   | "ignored"
   | "keyboard"
   | "paste"

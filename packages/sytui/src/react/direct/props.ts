@@ -21,6 +21,7 @@ const NOT_PROPERTIES = new Set([
   "id",
   "key",
   "lifecycleMotion",
+  "rawPaste",
   "ref",
   "responsive",
   "selection",

@@ -1,6 +1,7 @@
 import { createElement, useCallback, useContext, useRef, type ReactElement, type Ref } from "react";
 import { useControlledState } from "react-stately/useControlledState";
 import type { DirectHandle } from "../../react/index.ts";
+import type { DirectInputCutEvent, DirectPasteEvent } from "../../direct-event-types.ts";
 import type { KeyboardEvent, StateEvent } from "../shared/events.ts";
 import { useFocusable } from "../shared/focus.ts";
 import { FieldGroupContext, fieldBox, type FieldSize } from "../shared/field-surface.ts";
@@ -50,6 +51,12 @@ export interface InputProps extends RenderProps<InputRenderProps> {
   onBlur?: (event: StateEvent) => void;
   onFocusChange?: (isFocused: boolean) => void;
   onKeyDown?: (event: KeyboardEvent) => void;
+  /** The whole pasted text, before it is inserted; `preventDefault()` takes the paste over. */
+  onPaste?: (event: DirectPasteEvent) => void;
+  /** Part of a paste or an insertion did not fit; `preventDefault()` withholds the default notice. */
+  onInputCut?: (event: DirectInputCutEvent) => void;
+  /** Keep pasted line ends and control characters as they arrive. Pasted bytes are untrusted. */
+  rawPaste?: boolean;
   onKeyUp?: (event: KeyboardEvent) => void;
   onHoverStart?: (event: StateEvent) => void;
   onHoverEnd?: (event: StateEvent) => void;

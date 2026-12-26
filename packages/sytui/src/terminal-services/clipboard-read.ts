@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { startTimer } from "../runtime/timers.ts";
@@ -96,7 +97,7 @@ export class ClipboardReader {
 
   async receivePaste(text: string, options: SytuiPasteOptions = {}): Promise<SytuiPasteReceipt> {
     // `?? undefined` sends an untyped caller's `null` to the default limit.
-    const paths = parsePastedPaths(text, options.maxFiles ?? undefined);
+    const paths = parsePastedPaths(text, options.maxFiles ?? undefined, existsSync);
     const files = await Promise.all(paths.map(pathFile));
     // Ordinary text never asks the terminal, which may prompt the user.
     if (files.length === 0 && text.trim() !== "") {

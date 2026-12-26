@@ -69,7 +69,9 @@ export {
 } from "./react/root-context.ts";
 export type { AppControls, AppServices } from "./react/root-context.ts";
 export type {
+  DirectInputCutEvent,
   DirectModifierKeys,
+  DirectPasteEvent,
   DirectPointerEvent,
   DirectStateEvent,
 } from "./direct-event-types.ts";

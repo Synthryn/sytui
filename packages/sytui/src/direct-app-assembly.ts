@@ -21,6 +21,7 @@ import { DirectFramePublisher } from "./direct-frame-publisher.ts";
 
 import { DirectFrameSignals, createDirectFrameSource } from "./direct-frame-source.ts";
 import { createDirectEvents } from "./direct-events.ts";
+import { createInputNotice } from "./input-notice.ts";
 import type { DirectInputHooks } from "./direct-event-types.ts";
 import type { ScrollFeel } from "./direct-scroll.ts";
 import { createDirectInteractionGraph } from "./direct-interaction-graph.ts";
@@ -305,6 +306,7 @@ function assemblyEvents(
   { graph, isInputBound, caretAt, nodeAt }: EventsHost,
   { scrollFeel, clickClock, app }: DirectAppAssemblyOptions,
   onHandlerError: HandlerErrorReporter | undefined,
+  notify: (message: string) => void,
 ): DirectInputHooks {
   const onReply = app?.onTerminalReply;
   const events = createDirectEvents({
@@ -326,6 +328,7 @@ function assemblyEvents(
       requestFrame();
     },
     requestFrame,
+    notify,
     ...(scrollFeel === undefined ? {} : { scrollFeel }),
     ...(onReply === undefined ? {} : { onReply }),
     ...(app?.chordPending === undefined ? {} : { chordPending: app.chordPending }),
@@ -483,6 +486,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
   const themeHost = createThemeScopeHost(componentScheme);
   const requestFrame = (): void => queueMicrotask(signals.notify);
   hostLink.onFocusRequest(requestFrame);
+  const notice = createInputNotice();
   const events = assemblyEvents(
     env,
     root,
@@ -491,6 +495,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     hostLink,
     options,
     onHandlerError,
+    notice.notify,
   );
   const publisher = new DirectFramePublisher({
     graph,
@@ -545,12 +550,11 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     profiler,
     root,
     events,
-
     actionRegistry: env.actionRegistry,
     source,
     renderRoot,
     ready: renderer.ready,
-    render: renderer.render,
+    render: (element) => renderer.render(notice.wrap(element)),
     unmount,
   };
 }

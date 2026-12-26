@@ -14,6 +14,9 @@ All notable changes to SyTUI are documented here. The format follows
 - A mouse press ends when the pointer leaves the element and starts again when it returns;
   `useHover` ends when disabled and `usePress` when unmounted; a held click is no longer lost when
   the cell under the pointer changes between text and padding.
+- `onPaste` on an input receives the whole paste before it is inserted and can take it over;
+  `onInputCut` reports text a field or the 4 MiB paste limit dropped, with a default notice;
+  `rawPaste` keeps a field's pasted text as it arrived.
 - Every package entry loads with `require()`, and the package imports under Deno.
 - `@synthryn/sytui/bundler` with `writeRuntimeAssets`, which makes a bundled application run from
   its output directory. A bundler now takes unbundled modules and drops the ones an app does not use.
@@ -77,6 +80,12 @@ All notable changes to SyTUI are documented here. The format follows
 - Markdown links are not Tab stops when the document has no `onOpenLink`.
 - Tab in an open menu closes it and moves on; in an open select it also chooses the focused
   option.
+- Bracketed paste and the enhanced keyboard flags are on whenever the app owns input, also with mouse
+  tracking off.
+- Pasted text is normalised (line endings become LF, control characters are removed, single-line
+  inputs take line breaks as spaces), one paste may be 4 MiB, and malformed UTF-8 arrives as U+FFFD.
+- `parsePastedPaths` reads Windows, UNC and escaped forms correctly, and `receivePaste` reads one
+  unquoted path per line when the files exist.
 - `THIRD-PARTY-NOTICES` carries the licence texts of the syntax grammars built into the native
   module, and the CJK font licence opens with its copyright line.
 - One name per key: Shift+Tab is `Tab` with `shift` (no `Previous`), and keypad keys carry their
@@ -118,6 +127,8 @@ All notable changes to SyTUI are documented here. The format follows
 - A second mouse button pressed during a drag no longer breaks the first press.
 - Clicks and drags work in terminals without any-motion mouse reporting.
 - The Back and Forward mouse buttons are ignored instead of clicking like the left and middle ones.
+- With mouse tracking off, pasted text still arrives as one paste, and Shift+Enter and the other
+  modified keys are still told apart.
 - Streamed `Markdown` draws exactly what the finished text draws: a table or a list no longer
   shows as raw text partway through, and a link whose definition arrives later resolves at once.
   Streamed code is highlighted from its last line instead of from the top.

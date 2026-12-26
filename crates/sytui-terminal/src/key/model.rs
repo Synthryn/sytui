@@ -325,7 +325,8 @@ pub struct InputParserLimits {
     pub max_dcs_bytes: usize,
     /// Most bytes in one APC string.
     pub max_apc_bytes: usize,
-    /// Most bytes in one bracketed paste.
+    /// Most bytes in one bracketed paste. A longer one is dropped whole and reported. A held
+    /// paste is this many bytes, three times it once malformed bytes became U+FFFD.
     pub max_paste_bytes: usize,
     /// Most bytes in one text event.
     pub max_text_bytes: usize,
@@ -345,7 +346,7 @@ impl Default for InputParserLimits {
             max_osc_bytes: 8_192,
             max_dcs_bytes: 4_096,
             max_apc_bytes: 4_096,
-            max_paste_bytes: 1_048_576,
+            max_paste_bytes: 4_194_304,
             max_text_bytes: 65_536,
             sequence_timeout_ms: DEFAULT_SEQUENCE_TIMEOUT_MS,
             standalone_escape_timeout_ms: DEFAULT_STANDALONE_ESCAPE_TIMEOUT_MS,

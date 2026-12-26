@@ -13,14 +13,16 @@ import type {
   InputKeyEvent,
   InputMouseEvent,
   InputEvent,
+  InputErrorEvent,
 } from "./index.ts";
 import type {
   InputInteractionAsyncPasteHandler,
   InputInteractionAsyncMouseHandler,
   InputInteractionMouseHandler,
+  InputInteractionHostOptions,
   InputInteractionPasteHandler,
 } from "./interaction-host.ts";
-import type { InputInteractionLifecycle } from "./interaction-handlers.ts";
+import { invokeInputSync, type InputInteractionLifecycle } from "./interaction-handlers.ts";
 import {
   ASYNC_INTERACTION_ABORTED,
   dispatchInteractionFocus,
@@ -81,6 +83,7 @@ export interface InteractionHostDispatchContext {
   readonly onMouseAsync: InputInteractionAsyncMouseHandler | undefined;
   readonly onPaste: InputInteractionPasteHandler | undefined;
   readonly onPasteAsync: InputInteractionAsyncPasteHandler | undefined;
+  readonly onInputError: InputInteractionHostOptions["onInputError"];
   readonly onPointerContinuation: InputInteractionMouseHandler | undefined;
   readonly operations: InputInteractionHostOperations;
   readonly pointer: PointerRouter;
@@ -175,9 +178,11 @@ export function dispatchHostEvent(
         break;
       case "control":
       case "eof":
-      case "error":
       case "reply":
         result = context.receipt(event, "ignored", false, null, null, null);
+        break;
+      case "error":
+        result = dispatchHostError(context, event);
         break;
       case "signal":
         if (event.signal === "suspend") {
@@ -191,6 +196,18 @@ export function dispatchHostEvent(
   } finally {
     context.nativeHitTest.set(previousNativeHitTest);
   }
+}
+
+function dispatchHostError(
+  context: InteractionHostDispatchContext,
+  event: InputErrorEvent,
+): InteractionResult<InputInteractionReceipt> {
+  const handler = context.onInputError;
+  if (handler === undefined) {
+    return context.receipt(event, "ignored", false, null, null, null);
+  }
+  const handled = invokeInputSync("error", handler, event);
+  return handled.ok ? context.receipt(event, "error", handled.value, null, null, null) : handled;
 }
 
 function currentDispatch(
@@ -268,9 +285,10 @@ export async function dispatchHostEventAsync(
           );
         case "control":
         case "eof":
-        case "error":
         case "reply":
           return context.receipt(event, "ignored", false, null, null, null);
+        case "error":
+          return dispatchHostError(context, event);
         case "signal":
         default:
           if (event.signal === "suspend") {

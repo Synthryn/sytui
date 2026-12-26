@@ -1,4 +1,5 @@
 import { actionPointerForInvocation, UIActionRegistry } from "./jsx/index.ts";
+import { normalizePaste } from "./paste-text.ts";
 import { COMPOSITION_LIMIT_PREFIX, TEXT_LIMIT_EXPECTED } from "./controllers/shared.ts";
 import type { SytuiAppOptions } from "./facade-types.ts";
 import type {
@@ -6,6 +7,7 @@ import type {
   SytuiInputKeyEvent,
   SytuiInputFocusEvent,
   SytuiInputMouseEvent,
+  SytuiInputErrorEvent,
   SytuiInputPasteEvent,
   SytuiInputResizeEvent,
   SytuiInputSignalEvent,
@@ -153,6 +155,8 @@ export interface SytuiInputInteractionOptions {
   readonly onPaste?: (event: SytuiInputPasteEvent) => boolean | void;
   readonly onPasteAsync?: SytuiInputAsyncHandler<SytuiInputPasteEvent, boolean | void>;
   readonly onResize?: (event: SytuiInputResizeEvent) => void;
+  /** Told of input the parser refused, such as a paste over its byte limit. */
+  readonly onInputError?: (event: SytuiInputErrorEvent) => void;
   readonly onComposition?: (event: SytuiInputTextEvent) => boolean | void;
   readonly onCompositionAsync?: SytuiInputAsyncHandler<SytuiInputTextEvent, boolean | void>;
   readonly onFocus?: (event: SytuiInputFocusEvent) => void;
@@ -329,7 +333,7 @@ function addInputBindingInteractionOptions(
         dispatchInputController(binding.controller, {
           kind: "command",
           commandId: "input.paste",
-          text: event.text,
+          text: normalizePaste(event.text, binding.multiline !== true),
         }))
     );
   };
@@ -397,7 +401,7 @@ function installAsyncInputHandlers(
           dispatchInputController(binding.controller, {
             kind: "command",
             commandId: "input.paste",
-            text: event.text,
+            text: normalizePaste(event.text, binding.multiline !== true),
           }))
       );
     };

@@ -133,6 +133,7 @@ export class InputInteractionHost {
   readonly #onPointerContinuation: Handlers.InputInteractionMouseHandler | undefined;
   readonly #onPaste: Handlers.InputInteractionPasteHandler | undefined;
   readonly #onPasteAsync: Handlers.InputInteractionAsyncPasteHandler | undefined;
+  readonly #onInputError: Handlers.InputInteractionHostOptions["onInputError"];
   readonly #onResize: Handlers.InputInteractionHostOptions["onResize"];
   readonly #onComposition: Handlers.InputInteractionCompositionHandler | undefined;
   readonly #onCompositionAsync: Handlers.InputInteractionAsyncCompositionHandler | undefined;
@@ -248,6 +249,7 @@ export class InputInteractionHost {
     this.#onPointerContinuation = options.onPointerContinuation;
     this.#onPaste = options.onPaste;
     this.#onPasteAsync = options.onPasteAsync;
+    this.#onInputError = options.onInputError;
     this.#onResize = options.onResize;
     this.#onComposition = options.onComposition;
     this.#onCompositionAsync = options.onCompositionAsync;
@@ -393,6 +395,7 @@ export class InputInteractionHost {
       onMouseAsync: this.#onMouseAsync,
       onPaste: this.#onPaste,
       onPasteAsync: this.#onPasteAsync,
+      onInputError: this.#onInputError,
       onPointerContinuation: this.#onPointerContinuation,
       operations: this.#operations,
       pointer: this.#pointer,

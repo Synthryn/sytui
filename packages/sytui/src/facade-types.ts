@@ -185,6 +185,7 @@ export interface SytuiInteractionSnapshot {
 
 export type SytuiInteractionRoute =
   | "focus"
+  | "error"
   | "ignored"
   | "keyboard"
   | "paste"
