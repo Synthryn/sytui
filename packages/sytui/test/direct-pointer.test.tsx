@@ -72,6 +72,21 @@ describe("pointer events", () => {
     expect(seen).toEqual(["pointerdown track @5,1 local 5,0 mouse/primary"]);
   });
 
+  it("reports one down and one up when a second button chords into a held one", async () => {
+    let presses = 0;
+    const { user } = await mount(track({ ...pointerProps(), onPress: () => (presses += 1) }));
+    const at = { column: 5, row: 1 };
+    await user.pointer({ ...at, action: "down" });
+    await user.pointer({ ...at, action: "down", button: "secondary" });
+    await user.pointer({ ...at, action: "up", button: "secondary" });
+    await user.pointer({ ...at, action: "up" });
+    expect(seen).toEqual([
+      "pointerdown track @5,1 local 5,0 mouse/primary",
+      "pointerup track @5,1 local 5,0 mouse/primary",
+    ]);
+    expect(presses).toBe(1);
+  });
+
   it("keeps delivering move, up to the pressed element after the pointer left it", async () => {
     const { user } = await mount(track(pointerProps()));
     await user.pointer({ column: 5, row: 1, action: "down" });

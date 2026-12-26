@@ -43,7 +43,8 @@ export function hasActivePointerForRoute(
     activePointer.routeGeneration === event.routeGeneration &&
     activePointer.pointerId === (event.pointerId ?? 0) &&
     activePointer.device === pointerDevice(event) &&
-    (activePointer.button === event.button || event.button === "none")
+    // A move names whichever held button the terminal picked, not the one that began the gesture.
+    (activePointer.button === event.button || event.button === "none" || event.action === "move")
   );
 }
 

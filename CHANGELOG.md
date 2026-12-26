@@ -90,6 +90,7 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Fixed
 
+- A second mouse button pressed during a drag no longer breaks the first press.
 - Clicks and drags work in terminals without any-motion mouse reporting.
 - The Back and Forward mouse buttons are ignored instead of clicking like the left and middle ones.
 - Streamed `Markdown` draws exactly what the finished text draws: a table or a list no longer

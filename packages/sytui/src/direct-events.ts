@@ -88,6 +88,8 @@ class Events implements DirectInputHooks {
   readonly #lastAt = new Map<number, NativePointer>();
   /** Pointers whose press an observer consumed, until their release or cancel. */
   readonly #consumed = new Set<number>();
+  /** The button that began each pointer's gesture, until its release or cancel. */
+  readonly #held = new Map<number, string>();
   #hovered: readonly DirectInstance[] = [];
   /** The hover owner and pressed node bridge subtrees are styled from (native node ids). */
   #styleHover: bigint | null = null;
@@ -815,9 +817,24 @@ class Events implements DirectInputHooks {
     );
   }
 
+  /** True for a button other than the one that began the gesture going down or up. */
+  #chorded(input: NativePointer): boolean {
+    const first = this.#held.get(input.pointer);
+    if (input.phase === "press") {
+      if (first === undefined) this.#held.set(input.pointer, input.button);
+      return first !== undefined && first !== input.button;
+    }
+    if (input.phase !== "release" && input.phase !== "cancel") return false;
+    if (input.phase === "release" && first !== undefined && first !== input.button) return true;
+    this.#held.delete(input.pointer);
+    return false;
+  }
+
   #postPointer(input: NativePointer | null, receipt: InputInteractionReceipt | null): void {
     this.syncFocus();
     if (input === null) return;
+    // A button added to or lifted from a held one changes nothing but the set of held buttons.
+    if (this.#chorded(input)) return;
     if (input.phase === "press") this.#pointerFocus = this.#graph.focusedNode();
     // A move that names no held button after a press: the terminal lost the release.
     if (input.phase === "move" && input.button === "none") this.#cancelPointer(input.pointer);
@@ -875,6 +892,7 @@ class Events implements DirectInputHooks {
   }
 
   #cancelPointer(pointer: number): void {
+    this.#held.delete(pointer);
     if (!this.#captured.has(pointer) && !this.#pressed.has(pointer) && !this.#lastAt.has(pointer)) {
       return;
     }
