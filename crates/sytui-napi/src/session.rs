@@ -501,8 +501,8 @@ impl NativeSession {
     }
 
     /// Restores the terminal modes this session owns for job-control suspend and returns once
-    /// they are restored. It blocks: a SIGTSTP handler must finish before the process stops, so with
-    /// a terminal that takes no bytes it waits until the terminal reads again or closes.
+    /// they are restored. It blocks: a SIGTSTP handler must finish before the process stops. Once
+    /// the worker has taken the command, the wait lasts until the terminal reads again or closes.
     ///
     /// # Errors
     ///

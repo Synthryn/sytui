@@ -748,8 +748,10 @@ the run with an error instead after that long with zero bytes drained; every dra
 the wait. A closed terminal or an I/O error ends the run at once. Ctrl+C, SIGTERM and closing the
 app still end it within a few seconds while the terminal is stopped, unless the app turned the
 interrupt key off. Closing then waits half a second for the last frame and drops the rest of it, also
-on a link that is slow but still reading. Suspending (SIGTSTP) and resuming (SIGCONT) wait until the
-terminal reads again or closes, and Ctrl+C and SIGTERM have no effect during that wait.
+on a link that is slow but still reading. Suspending (SIGTSTP) waits up to 5 seconds for the terminal
+to read again. After that the suspend is dropped and the app keeps running; suspend again once the
+terminal reads. Resuming (SIGCONT) waits until the terminal reads again or closes. Ctrl+C and SIGTERM
+have no effect during either wait.
 Restoring modes at exit (mouse, cursor and the alternate screen) waits up to 1500 ms without
 progress, or `SYTUI_WRITE_RETRY_MS`, so a terminal that is slow but draining is always restored and
 the run ends clean, even after Ctrl+C. Once the terminal has shown it stopped draining, restoring
