@@ -623,7 +623,7 @@ describe("SyTUI platform adapters", () => {
       adapter: CONPTY_ADAPTER,
       profile: { kind: "ansi" },
       rawMode: true,
-      modes: { alternateScreen: true, bracketedPaste: false, cursor: true, mouse: false },
+      modes: { alternateScreen: true, bracketedPaste: true, cursor: true, mouse: true },
     });
     expect(Object.hasOwn(conpty.profile, "kitty")).toBe(false);
     expect(

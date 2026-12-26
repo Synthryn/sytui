@@ -81,9 +81,9 @@ const SCREEN_MODES = Object.freeze({
 
 const WINDOWS_MODES = Object.freeze({
   alternateScreen: true,
-  bracketedPaste: false,
+  bracketedPaste: true,
   cursor: true,
-  mouse: false,
+  mouse: true,
 });
 
 const VT100_MODES = Object.freeze({
