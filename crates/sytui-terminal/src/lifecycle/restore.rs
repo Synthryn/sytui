@@ -303,6 +303,7 @@ where
         .into_iter()
         .filter(|(held, _)| *held)
         .flat_map(|(_, bytes)| bytes.iter().copied())
+        .chain(self.pointer_shape_replay())
         .collect()
     }
 
@@ -541,6 +542,7 @@ where
             && !focus_reporting
             && !self.pending_color_scheme_reports()
             && !enhanced_keyboard
+            && !self.pending_pointer_shape()
             && !self.pending_input_lease()
             && !self.output.needs_cleanup()
             && self.control_retry == 0
@@ -555,12 +557,6 @@ where
             self.state = LifecycleState::RestorePending;
             Err(RestoreError { alternate_screen, raw_mode, output, remaining })
         }
-    }
-
-    fn close_probes(&mut self) {
-        self.probes.close();
-        self.probe_input.clear();
-        self.probe_input_bytes = 0;
     }
 
     pub(super) fn abort_interrupted_output(&mut self, made_progress: bool) {
@@ -593,6 +589,7 @@ where
 
     // Lease cleanup belongs to session restoration, not recoverable frame cleanup.
     fn cleanup_mouse_modes(&mut self) -> Result<(), TerminalIoError> {
+        self.reset_pointer_shape()?;
         if self.enhanced_keyboard || self.control_retry & RETRY_ENHANCED_KEYBOARD != 0 {
             match self.write_control(ENHANCED_KEYBOARD_POP) {
                 Ok(()) => {

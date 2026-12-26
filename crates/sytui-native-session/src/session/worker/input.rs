@@ -8,6 +8,7 @@ use super::super::types::{InputTarget, PendingInput, SessionState, WorkerOperati
 use super::super::{focusable_node, native_input_dispatch, native_input_observation};
 use super::dispatch::WakeNotifier;
 use super::outcome::{publish_input_error, publish_input_event};
+use super::pointer_shape::follow_pointer;
 use super::runtime::WorkerRuntime;
 use crate::session::types::lock_state;
 use crate::{BindingError, BindingResult, TargetBinding};
@@ -88,6 +89,7 @@ pub(crate) fn execute_input(
         },
         None => None,
     };
+    follow_pointer(runtime, pending.protocol_event.as_ref());
     if let Some(ProtocolSemanticEvent::Focus { focused, .. }) = pending.protocol_event.as_ref() {
         if *focused {
             if let Some(target) = native_focus_target {

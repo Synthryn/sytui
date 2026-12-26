@@ -13,6 +13,8 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Added
 
+- In terminals that take pointer shapes, the pointer is a hand over a link or button, a beam over a
+  text field and "not allowed" over a disabled control; every `cursor-*` class sets it.
 - `SYTUI_SHIFT_CLICK=1` asks the terminal for Shift+click, which otherwise stays with the terminal's
   own selection.
 - Pointer events report held `buttons`; `onDoubleClick`, `onContextMenu` and `onAuxClick` are new; press and key events have `shiftKey`, `ctrlKey`, `altKey` and `metaKey`, hover events `pointerType`, and `modifiers` is typed as the six modifier names.

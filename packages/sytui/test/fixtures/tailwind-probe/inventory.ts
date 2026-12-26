@@ -67,7 +67,7 @@ const families: readonly (readonly [string, string])[] = [
   ["Important/negation", "!p-4 p-4! -translate-x-2 *:p-2 **:text-sm"],
   [
     "Other families",
-    "columns-2 float-right object-cover snap-x snap-mandatory select-none pointer-events-none list-disc decoration-2 supports-[display:grid]:flex sr-only table-fixed cursor-pointer resize appearance-none placeholder:text-red-500 selection:bg-red-500 marker:text-red-500 file:p-2 inert nth-3:bg-red-500 landscape:hidden",
+    "columns-2 float-right object-cover snap-x snap-mandatory select-none pointer-events-none list-disc decoration-2 supports-[display:grid]:flex sr-only table-fixed resize appearance-none placeholder:text-red-500 selection:bg-red-500 marker:text-red-500 file:p-2 inert nth-3:bg-red-500 landscape:hidden",
   ],
 ];
 
@@ -120,7 +120,6 @@ export const limitIds: Readonly<Record<string, string>> = {
   "select-none": WEB_HINT,
   resize: WEB_HINT,
   "appearance-none": WEB_HINT,
-  "cursor-pointer": "SYTUI_LIMIT_ENGINE_POINTER_SHAPE",
   "decoration-2": "SYTUI_LIMIT_ENGINE_TEXT_DECORATION",
   "placeholder:text-red-500": PSEUDO,
   "selection:bg-red-500": PSEUDO,

@@ -6,6 +6,12 @@ where
     IO: TerminalIo,
     PLATFORM: TerminalPlatform,
 {
+    pub(super) fn close_probes(&mut self) {
+        self.probes.close();
+        self.probe_input.clear();
+        self.probe_input_bytes = 0;
+    }
+
     /// Hand automatic restoration to a separate terminal-mode owner.
     ///
     /// After this call, `Drop` does not attempt restoration. The caller must

@@ -183,7 +183,6 @@
   "supports-[display:grid]:flex": "partial",
   "sr-only": "rejected",
   "table-fixed": "rejected",
-  "cursor-pointer": "no effect",
   "resize": "no effect",
   "appearance-none": "no effect",
   "placeholder:text-red-500": "rejected",

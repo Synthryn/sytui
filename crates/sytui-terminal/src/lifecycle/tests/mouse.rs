@@ -426,3 +426,46 @@ fn paste_and_keyboard_modes_are_held_without_mouse_tracking() {
     session.restore().expect("restore");
     assert!(session.io().output().ends_with(b"\x1b[?2004l\x1b[=0;1u"));
 }
+
+#[test]
+fn a_pointer_shape_is_written_on_change_and_reset_on_suspend_and_exit() {
+    let mut session =
+        TerminalSession::open(FakeTerminalIo::default(), FakeTerminalPlatform::default())
+            .expect("fake platform opens");
+
+    session.set_pointer_shape("").expect("the terminal's own pointer writes nothing");
+    session.set_pointer_shape("pointer").expect("shape");
+    session.set_pointer_shape("pointer").expect("the same shape writes nothing");
+    assert_eq!(session.io().output(), b"\x1b]22;pointer\x1b\\");
+    assert!(session.mode_replay().ends_with(b"\x1b]22;pointer\x1b\\"));
+
+    session.suspend().expect("suspend");
+    assert!(session.io().output().ends_with(b"\x1b]22;\x1b\\"));
+    session.reacquire().expect("reacquire");
+    session.set_pointer_shape("text").expect("set again after resume");
+    session.restore().expect("restore");
+    assert_eq!(
+        session.io().output(),
+        b"\x1b]22;pointer\x1b\\\x1b]22;\x1b\\\x1b]22;text\x1b\\\x1b]22;\x1b\\"
+    );
+}
+
+#[test]
+fn cursor_keywords_are_named_as_each_terminal_reads_them() {
+    use crate::{PointerShapeNames, pointer_shape_name};
+    for (cursor, css, x11) in [
+        ("pointer", "pointer", "hand2"),
+        ("text", "text", "xterm"),
+        ("not-allowed", "not-allowed", "X_cursor"),
+        ("auto", "", ""),
+        ("col-resize", "ew-resize", "sb_h_double_arrow"),
+        ("row-resize", "ns-resize", "sb_v_double_arrow"),
+        ("all-scroll", "move", "fleur"),
+        ("context-menu", "default", "left_ptr"),
+        ("none", "default", ""),
+        ("unheard-of", "", ""),
+    ] {
+        assert_eq!(pointer_shape_name(cursor, PointerShapeNames::Css), css, "{cursor}");
+        assert_eq!(pointer_shape_name(cursor, PointerShapeNames::X11), x11, "{cursor}");
+    }
+}
