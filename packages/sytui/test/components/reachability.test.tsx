@@ -50,17 +50,17 @@ function controls(): DirectHandle[] {
   return found;
 }
 
-interface Node {
-  readonly text?: string;
-  readonly children?: readonly Node[];
-}
-const textOf = (node: Node): string => node.text ?? node.children?.map(textOf).join("") ?? "";
+type Instance = NonNullable<ReturnType<typeof instanceOfHandle>>;
+const textOf = (node: Instance): string => node.text ?? node.children.map(textOf).join("");
+const written = (value: unknown): string | undefined =>
+  typeof value === "string" ? value : undefined;
 
 function describeControl(handle: DirectHandle): string {
   const instance = instanceOfHandle(handle);
-  const role = instance?.props["role"] ?? instance?.kind;
-  const name = instance?.props["aria-label"] ?? textOf((instance ?? {}) as Node).slice(0, 30);
-  return `${String(role)} "${String(name)}"`;
+  if (instance === undefined) return "gone";
+  const role = written(instance.props["role"]) ?? instance.kind;
+  const name = written(instance.props["aria-label"]) ?? textOf(instance).slice(0, 30);
+  return `${role} "${name}"`;
 }
 
 /** Whether `from` is `to` or inside it. */

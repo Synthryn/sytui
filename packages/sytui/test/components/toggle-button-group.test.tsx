@@ -13,7 +13,7 @@ const buttons = (): ReactElement[] =>
 const selected = (view: Mounted): string[] =>
   view
     .accessibility()
-    .nodes.filter((node) => node.state?.selected === true || node.state?.checked === true)
+    .nodes.filter((node) => (node.state?.selected ?? false) || node.state?.checked === true)
     .map((node) => node.name ?? "");
 
 function Controlled(): ReactElement {

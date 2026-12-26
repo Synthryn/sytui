@@ -11,14 +11,10 @@ import {
   type CommandKeymapInspection,
   formatPointerSignature,
 } from "./core/interaction-keymap.ts";
-import {
-  normalizeKeyStroke,
-  normalizeModifierAlias,
-} from "./core/interaction-commands-normalization.ts";
+import { normalizeKeyStroke } from "./core/interaction-commands-normalization.ts";
 import {
   type CommandContext,
   type CommandDefinition,
-  type KeyModifier,
   type KeyStroke as CoreKeyStroke,
 } from "./core/interaction-shared.ts";
 import type * as PublicTypes from "./public-types.ts";
@@ -251,7 +247,7 @@ function normalizePublicSequence(
         stroke,
       );
     }
-    const normalized = normalizeKeyStroke(toCoreKeyStroke(stroke));
+    const normalized = normalizeKeyStroke(stroke);
     if (!normalized.ok) return failureFromCore(normalized.error);
     sequence.push(copyKeyStroke(normalized.value));
   }
@@ -397,7 +393,7 @@ function copyKeyStroke(
 
 type PublicKeyModifier = NonNullable<PublicTypes.SytuiKeyStroke["modifiers"]>[number];
 
-function isPublicKeyModifier(value: string): value is PublicKeyModifier {
+function isPublicKeyModifier(value: unknown): value is PublicKeyModifier {
   return (
     value === "alt" ||
     value === "control" ||
@@ -413,7 +409,9 @@ function isPublicKeyStroke(value: unknown): value is KeyStrokeInputs[number] {
   if (!("modifiers" in value) || value.modifiers === undefined) return true;
   return (
     Array.isArray(value.modifiers) &&
-    value.modifiers.every((name) => name === "ctrl" || name === "mod" || isPublicKeyModifier(name))
+    value.modifiers.every(
+      (name: unknown) => name === "ctrl" || name === "mod" || isPublicKeyModifier(name),
+    )
   );
 }
 
@@ -428,20 +426,6 @@ function isKeyStrokeArray(value: unknown): value is KeyStrokeInputs {
 }
 
 type KeyStrokeInputs = Exclude<PublicTypes.SytuiKeySequenceInput, string>;
-
-function toCoreKeyStroke(stroke: KeyStrokeInputs[number]): CoreKeyStroke {
-  return Object.freeze({
-    key: stroke.key,
-    ...(stroke.modifiers === undefined
-      ? {}
-      : {
-          modifiers: Object.freeze(
-            // An unknown name passes through for the core to refuse.
-            stroke.modifiers.map((name) => (normalizeModifierAlias(name) ?? name) as KeyModifier),
-          ),
-        }),
-  });
-}
 
 function normalizedTimeout(value: number | undefined): number {
   if (value === undefined || !Number.isFinite(value)) return DEFAULT_KEYMAP_TIMEOUT_MS;

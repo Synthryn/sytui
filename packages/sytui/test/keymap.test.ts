@@ -208,15 +208,15 @@ describe("public keymap facade", () => {
         { prefixConflicts: "reject" },
       ),
     ).toMatchObject({ ok: false, error: { code: "interaction-command-conflict" } });
-    expect(
-      compileKeymap([
-        { id: "leader.short", title: "short", source: "application", keys: "ctrl+k" },
-        { id: "leader.long", title: "long", source: "application", keys: "ctrl+k ctrl+s" },
-      ]),
-    ).toMatchObject({
-      ok: false,
-      error: { received: expect.arrayContaining(["leader.short", "leader.long"]) },
-    });
+    const compiled = compileKeymap([
+      { id: "leader.short", title: "short", source: "application", keys: "ctrl+k" },
+      { id: "leader.long", title: "long", source: "application", keys: "ctrl+k ctrl+s" },
+    ]);
+    expect(compiled).toMatchObject({ ok: false });
+    expect(compiled).toHaveProperty(
+      "error.received",
+      expect.arrayContaining(["leader.short", "leader.long"]),
+    );
   });
 
   it("publishes an authored keymap on the app facade", async () => {
