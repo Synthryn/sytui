@@ -395,6 +395,8 @@ export interface NativeInputRecord {
   readonly routeGeneration: string;
   /** Native parser sequence-start byte offset; null when the event has no stream offset. */
   readonly inputOffset?: string | null;
+  /** When the report's first byte was read from the terminal. */
+  readonly arrivedAtMs?: number;
   readonly event: InputEvent;
   readonly target: NativeInputTarget | null;
 }

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { normalizeFrame } from "../../src/controllers/text-selection-frame.ts";
 import { selectionRow } from "../../src/controllers/text-selection-geometry.ts";
@@ -37,6 +37,24 @@ describe("TextSelectionController", () => {
       anchor: { column: 1, row: 0 },
       extent: { column: 2, row: 1 },
     });
+  });
+
+  it("forgets a click once the double-click time has passed", () => {
+    const now = vi.spyOn(performance, "now").mockReturnValue(1000);
+    const controller = new TextSelectionController({ frame });
+    const click = (): void => {
+      controller.pointer({ action: "press", button: "primary", column: 0, row: 0 });
+      controller.pointer({ action: "release", button: "primary", column: 0, row: 0 });
+    };
+
+    click();
+    now.mockReturnValue(5000);
+    click();
+    expect(controller.snapshot.granularity).toBe("cell");
+    now.mockReturnValue(5100);
+    click();
+    expect(controller.snapshot.granularity).toBe("word");
+    now.mockRestore();
   });
 
   it("promotes repeated clicks to word and line selection", () => {

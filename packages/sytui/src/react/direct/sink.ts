@@ -296,6 +296,7 @@ export class DirectSink {
     ]);
     if (caret.focused) {
       next.set("inputCursor", offset(caret.cursor));
+      next.set("inputCursorStartsRow", { kind: "bool", value: caret.startsRow === true });
       next.set("inputSelectionStart", offset(caret.selectionStart));
       next.set("inputSelectionEnd", offset(caret.selectionEnd));
     }

@@ -11,6 +11,7 @@ import {
 } from "./input-binding.ts";
 import { textControllerInput } from "./input-binding-composition.ts";
 import type { SytuiInputKeyEvent, SytuiInputModifier } from "./public-types.ts";
+import { startTimer, type Timer } from "./runtime/timers.ts";
 
 /** A key as the router decoded it; `insertText` says whether `text` is the characters to insert. */
 interface DirectInputKey {
@@ -54,6 +55,8 @@ export interface DirectInputOptions {
   readonly contentRect?: (node: bigint) => DirectRect | null;
   /** Without it a pointer is mapped by cell widths, which is wrong for proportional text. */
   readonly caretAt?: InputCaretQuery;
+  /** Draws what a repeating drag changed: nothing else would commit it. */
+  readonly requestFrame?: () => void;
 }
 
 /**
@@ -106,6 +109,9 @@ function keyEvent(input: DirectInputKey): SytuiInputKeyEvent {
   };
 }
 
+/** How often a drag held past an edge of its field reaches further. */
+const DRAG_REPEAT_MS = 50;
+
 class Input implements DirectInput {
   readonly #graph: DirectInteractionGraph;
   readonly #batch: (run: () => void) => void;
@@ -118,6 +124,8 @@ class Input implements DirectInput {
   readonly #focusTarget: (() => DirectInstance | undefined) | undefined;
   readonly #contentRect: DirectInputOptions["contentRect"];
   readonly #caretAt: InputCaretQuery | undefined;
+  readonly #requestFrame: (() => void) | undefined;
+  #repeat: Timer | undefined;
   /** The input the primary button went down in, until its release, and the last cell reported. */
   #dragging: { readonly instance: DirectInstance; readonly pointer: number; cell: string } | null =
     null;
@@ -132,6 +140,7 @@ class Input implements DirectInput {
     this.#focusTarget = options.focusTarget;
     this.#contentRect = options.contentRect;
     this.#caretAt = options.caretAt;
+    this.#requestFrame = options.requestFrame;
   }
 
   key(input: DirectInputKey, insertText: boolean): boolean {
@@ -164,6 +173,7 @@ class Input implements DirectInput {
 
   pointer(input: NativePointer, clicks: number): boolean {
     const cell = `${String(input.column)},${String(input.row)}`;
+    if (input.pointer === this.#dragging?.pointer) this.#repeat?.cancel();
     if (input.phase === "press") {
       const pressed = input.button === "primary" && input.target !== null;
       const target =
@@ -200,7 +210,29 @@ class Input implements DirectInput {
     });
     this.#publish(instance, controller);
     this.#reportSelection(instance, before, controller);
-    return controller.snapshot !== before;
+    const changed = controller.snapshot !== before;
+    // Held past an edge, the drag keeps selecting while it still gets further.
+    if (changed && input.phase === "move" && this.#outside(instance, input)) {
+      this.#repeat = startTimer(
+        () => {
+          if (this.pointer(input, clicks)) this.#requestFrame?.();
+        },
+        DRAG_REPEAT_MS,
+        { unref: true },
+      );
+    }
+    return changed;
+  }
+
+  #outside(instance: DirectInstance, { column, row }: NativePointer): boolean {
+    const box = this.#contentRect?.(instance.handle.node);
+    if (box === null || box === undefined) return false;
+    return (
+      column < box.column ||
+      column >= box.column + box.width ||
+      row < box.row ||
+      row >= box.row + box.height
+    );
   }
 
   wheel(node: bigint, rows: number): boolean {
@@ -220,6 +252,7 @@ class Input implements DirectInput {
   }
 
   cancelPointer(): void {
+    this.#repeat?.cancel();
     const held = this.#dragging;
     this.#dragging = null;
     if (held === null) return;
@@ -314,6 +347,7 @@ class Input implements DirectInput {
       cursor,
       selectionStart,
       selectionEnd,
+      startsRow: controller.caretStartsRow,
       // A single-line input scrolls only once its width is known; before that it shows its start.
       ...(measured || instance.props.multiline === true
         ? { viewport: { topLine: viewport.topLine, leftColumn: viewport.leftColumn } }

@@ -57,6 +57,7 @@ export interface TextSelectionRuntime {
   dragging: boolean;
   lastClick: TextSelectionPoint | null;
   lastClickCount: number;
+  lastClickAt: number;
   active: boolean;
   focused: boolean;
   revision: bigint;
@@ -95,6 +96,7 @@ export function createTextSelectionRuntime(
     dragging: false,
     lastClick: null,
     lastClickCount: 0,
+    lastClickAt: 0,
     active,
     focused,
     revision: 0n,

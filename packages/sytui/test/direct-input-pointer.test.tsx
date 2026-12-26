@@ -177,6 +177,23 @@ describe("pointer in a text input", () => {
     });
   });
 
+  it("keeps selecting while a drag is held past the edge", async () => {
+    const { user } = await mount(
+      createElement(
+        "div",
+        { className: "pl-[30ch]" },
+        createElement(Field, { initial: "abcdefghijklmnopqrstuvwxyz", className: "w-[10ch]" }),
+      ),
+    );
+    await user.keyboard("{End}");
+    await user.pointer({ column: 36, row: 0, action: "down" });
+    await user.pointer({ column: 27, row: 0, action: "move" });
+    const reached = Number(selection?.selectionStart);
+    // No further report arrives: the selection still grows.
+    await expect.poll(() => selection?.selectionStart).toBeLessThan(reached);
+    await user.pointer({ column: 27, row: 0, action: "up" });
+  });
+
   it("works in a TextField's padding and border", async () => {
     function Name(): ReactElement {
       const [text, setText] = useState("hello brave");

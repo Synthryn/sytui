@@ -67,6 +67,7 @@ export interface NativeInputRouteState {
   readonly inputAdmissions: NativeInputAdmission[];
   readonly consumeInterrupts: boolean;
   readonly admitPointerRecord?: ((offset: string | null | undefined) => boolean) | null;
+  readonly arrivedAt?: (offset: string | null | undefined) => number | undefined;
   readonly suppressNativeResize: ((operation: () => Promise<void>) => Promise<void>) | undefined;
   readonly setPending: (pending: PendingNativeInput | null) => void;
   /** The direct React path's event seams; absent (inert) for every other root. */
@@ -120,9 +121,15 @@ export async function routeNativeInput(
 
 export async function routeNativeInputRecords(
   state: NativeInputRouteState,
-  records: readonly NativeInputRecord[],
+  received: readonly NativeInputRecord[],
   admissions?: readonly NativeInputAdmission[],
 ): Promise<void> {
+  // A click is timed by when it arrived, not by when a busy app gets to it.
+  const records = received.map((record) => {
+    if (record.event.type !== "mouse") return record;
+    const arrivedAtMs = state.arrivedAt?.(record.inputOffset);
+    return arrivedAtMs === undefined ? record : { ...record, arrivedAtMs };
+  });
   const routeBridge = state.routeBridge;
   if (routeBridge === null) throw new Error("native input arrived without an interaction host");
   const pendingAtStart = state.pending;

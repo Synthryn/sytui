@@ -272,19 +272,27 @@ pub struct TextCursor {
     pub(super) shape: CursorShape,
     pub(super) visible: bool,
     pub(super) color: Option<[u8; 3]>,
+    pub(super) starts_row: bool,
 }
 
 impl TextCursor {
     /// Construct a cursor at a source boundary.
     #[must_use]
     pub const fn new(offset: usize, shape: CursorShape, visible: bool) -> Self {
-        Self { offset, shape, visible, color: None }
+        Self { offset, shape, visible, color: None, starts_row: false }
     }
 
     /// Return this cursor with an RGB colour for the terminal cursor.
     #[must_use]
     pub const fn with_color(mut self, color: Option<[u8; 3]>) -> Self {
         self.color = color;
+        self
+    }
+
+    /// Where a soft wrap gives the offset two places, draw the cursor on the lower row.
+    #[must_use]
+    pub const fn starting_row(mut self, starts_row: bool) -> Self {
+        self.starts_row = starts_row;
         self
     }
 

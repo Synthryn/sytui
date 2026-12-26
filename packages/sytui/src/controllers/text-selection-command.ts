@@ -1,4 +1,5 @@
 import { normalizeFrame, type TextSelectionFrame } from "./text-selection-frame.ts";
+import { MULTI_CLICK_MS } from "./shared.ts";
 import {
   adjacentPoint,
   firstPoint,
@@ -237,7 +238,9 @@ export function pointerTextSelection(
   const point = checkedPoint({ column: input.column, row: input.row }, state.frame);
   if (point === null) return createTextSelectionSnapshot(state);
   if (action === "press") {
-    const clickCount = clickCountFor(input, point, state.lastClick, state.lastClickCount);
+    const at = performance.now();
+    const previous = at - state.lastClickAt <= MULTI_CLICK_MS ? state.lastClick : null;
+    const clickCount = clickCountFor(input, point, previous, state.lastClickCount);
     const granularity = clickCount >= 3 ? "line" : clickCount >= 2 ? "word" : "cell";
     state.granularity = granularity;
     const shift = hasModifier(input.modifiers, "shift");
@@ -256,6 +259,7 @@ export function pointerTextSelection(
     state.active = true;
     state.focused = true;
     state.lastClick = point;
+    state.lastClickAt = at;
     state.lastClickCount = clickCount;
     return commitTextSelection(state);
   }

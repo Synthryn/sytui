@@ -493,7 +493,7 @@ function attachNativeInputIngress<State>(
     host?.attachNativeInputIngress({
       feedInput: (bytes, ranges) => {
         arrivalGate?.record(bytes, ranges);
-        return context.nativeInputCallbacks.feedNativeInput(bytes);
+        return context.nativeInputCallbacks.feedNativeInput(bytes, ranges);
       },
       ...(inputCapabilities.pendingInputDeadline === undefined
         ? {}

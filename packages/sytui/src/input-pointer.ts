@@ -1,4 +1,5 @@
 import { graphemeMetrics, lineRanges } from "./controllers/index.ts";
+import { MULTI_CLICK_MS } from "./controllers/shared.ts";
 
 import { SytuiAppError } from "./errors.ts";
 import type { SytuiInputBinding, SytuiTextInputController } from "./input-binding.ts";
@@ -44,6 +45,7 @@ export interface PointerSelectionState {
         readonly column: number;
         readonly row: number;
         readonly nodeId: bigint;
+        readonly at: number;
       }>
     | undefined;
 }
@@ -145,6 +147,7 @@ function handlePointerPress(
   };
   const isDoubleClick =
     state.lastClick?.nodeId === binding.nodeId &&
+    performance.now() - state.lastClick.at <= MULTI_CLICK_MS &&
     state.lastClick.column === event.column &&
     state.lastClick.row === event.row;
   if (isDoubleClick && !event.modifiers.includes("shift")) {
@@ -218,6 +221,7 @@ function handleActivePointer(
         column: event.column,
         row: event.row,
         nodeId: binding.nodeId,
+        at: performance.now(),
       });
   return true;
 }
