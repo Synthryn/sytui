@@ -6,6 +6,7 @@ import type {
   SytuiClipboard,
   SytuiEnvironment,
   SytuiNotify,
+  SytuiProgramStatusSupport,
   SytuiTerminalTitle,
 } from "./app-controls.ts";
 import type { RenderContext, UIActionHandler, UIActionResult } from "../jsx/index.ts";
@@ -181,6 +182,8 @@ export interface AppServices extends AppControls {
   readonly notify: SytuiNotify;
   /** Terminal window title; reports unavailable until the application is running. */
   readonly terminalTitle: SytuiTerminalTitle;
+  /** Whether the terminal keeps program status; false until the application is running. */
+  readonly programStatusSupport: SytuiProgramStatusSupport;
   /** The detected terminal environment; the same object while nothing detected has changed. */
   readonly environment: () => SytuiEnvironment;
   /** The capability evidence, the same object while nothing recorded has changed. */
@@ -285,6 +288,11 @@ export function useNotify(): SytuiNotify {
 /** The terminal window title of the running application; `null` restores the person's own. */
 export function useTerminalTitle(): SytuiTerminalTitle {
   return useAppServices("useTerminalTitle").terminalTitle;
+}
+
+/** Asks whether the terminal of the running application keeps program status (`OSC 7501`). */
+export function useProgramStatusSupport(): SytuiProgramStatusSupport {
+  return useAppServices("useProgramStatusSupport").programStatusSupport;
 }
 
 /**

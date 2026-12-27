@@ -45,6 +45,7 @@ export type {
   SytuiNotifyReceipt,
   SytuiPasteOptions,
   SytuiPasteReceipt,
+  SytuiProgramStatusSupport,
   SytuiReceivedFile,
   SytuiTerminalName,
   SytuiTerminalReplies,

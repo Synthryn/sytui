@@ -1001,6 +1001,14 @@ title also saves the person's own on the terminal's title stack (`ESC [ 22 ; 2 t
 `terminalTitle(null)` restores it (`ESC [ 23 ; 2 t`), and so does closing the app. The sequence is
 never wrapped for tmux or screen, which read it as the pane title.
 
+### `useProgramStatusSupport()`
+
+`programStatusSupport()` resolves to `true` when the terminal keeps the status programs report with
+`OSC 7501`, such as working or done, and `false` when it does not answer within 750 ms or cannot be
+asked. The first call writes `ESC ] 7501 ; ? ESC \`; later calls share the answer, and one that
+arrives late makes the next call `true`. tmux is asked directly, without passthrough, so send it
+status records unwrapped as well. GNU screen and Mosh are never asked.
+
 ## Limits
 
 A frame is bounded, so one screen cannot grow without end. These are the bounds an app is most

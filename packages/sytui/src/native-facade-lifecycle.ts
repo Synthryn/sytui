@@ -4,6 +4,7 @@ import { NativeInputIdleError } from "./host/native-input-publication-private.ts
 import { nativeClipboard } from "./terminal-services/clipboard.ts";
 import { detectEnvironment } from "./terminal-services/environment.ts";
 import { nativeNotify } from "./terminal-services/notify.ts";
+import { nativeProgramStatusSupport } from "./terminal-services/program-status.ts";
 import { nativeTerminalTitle } from "./terminal-services/title.ts";
 import type { SytuiApp, SytuiCloseReport } from "./facade-types.ts";
 import type { SytuiEnvironment } from "./capabilities.ts";
@@ -52,6 +53,7 @@ export function attachNativeFacade<State>(
     clipboard: nativeClipboard(bridge, environment),
     notify: nativeNotify(bridge, environment),
     terminalTitle: title.terminalTitle,
+    programStatusSupport: nativeProgramStatusSupport(bridge, environment),
     get keymap() {
       return app.keymap;
     },

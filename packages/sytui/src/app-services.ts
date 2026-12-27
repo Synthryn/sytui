@@ -3,6 +3,7 @@ import type { SytuiApp } from "./facade-types.ts";
 import type { InlineBridge } from "./inline-bridge.ts";
 import type { AppServices } from "./react/index.ts";
 import { acceptClipboardReply } from "./terminal-services/clipboard-read.ts";
+import { acceptProgramStatusReply } from "./terminal-services/program-status.ts";
 import { detectEnvironment, stableReader } from "./terminal-services/environment.ts";
 
 /** `started` is read lazily: the app does not exist yet when this is built. */
@@ -39,7 +40,10 @@ export function createAppServices(request: {
     notify: async (notification) =>
       started().notify({ route: request.notifications(), ...notification }),
     terminalTitle: async (title) => started().terminalTitle(title),
-    onTerminalReply: (reply) => acceptClipboardReply(started().clipboard, reply),
+    programStatusSupport: async () => started().programStatusSupport(),
+    onTerminalReply: (reply) =>
+      acceptClipboardReply(started().clipboard, reply) ||
+      acceptProgramStatusReply(started().programStatusSupport, reply),
     chordPending: () => (started().interaction.snapshot.keySequence?.pending.length ?? 0) > 0,
     environment: stableReader(() => detectEnvironment({ capabilities: started().capabilities })),
     capabilitySnapshot: stableReader(() => started().capabilities.snapshot),

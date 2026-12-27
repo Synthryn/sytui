@@ -285,6 +285,14 @@ export type SytuiTerminalTitleReceipt =
 export type SytuiTerminalTitle = (title: string | null) => Promise<SytuiTerminalTitleReceipt>;
 
 /**
+ * Whether the terminal keeps the status programs report with `OSC 7501` (working, done and so on).
+ * The first call asks it; later calls share the answer. `false` means it did not answer within
+ * 750 ms or could not be asked; an answer that comes later makes the next call `true`. tmux is asked
+ * directly; GNU screen and Mosh never are.
+ */
+export type SytuiProgramStatusSupport = () => Promise<boolean>;
+
+/**
  * How sure a detection is:
  * - `observed`: the terminal reported it (probe reply or live behaviour recorded in the capability ledger);
  * - `declared`: an environment variable names exactly this value, such as `TMUX` or `KITTY_WINDOW_ID`;

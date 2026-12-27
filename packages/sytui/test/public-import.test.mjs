@@ -363,6 +363,7 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "useLocale",
     "useNotify",
     "usePress",
+    "useProgramStatusSupport",
     "useRenderContext",
     "useRenderProps",
     "useScrollPanelWidth",

@@ -28,6 +28,7 @@ export function bindInputBindingLifecycle<State>(
     clipboard: app.clipboard,
     notify: app.notify,
     terminalTitle: app.terminalTitle,
+    programStatusSupport: app.programStatusSupport,
     get styleEnvironment(): SytuiApp<State>["styleEnvironment"] {
       return app.styleEnvironment;
     },

@@ -1,4 +1,5 @@
 import { UNAVAILABLE_NOTIFY } from "../src/terminal-services/notify.ts";
+import { UNAVAILABLE_PROGRAM_STATUS_SUPPORT } from "../src/terminal-services/program-status.ts";
 import { UNAVAILABLE_TERMINAL_TITLE } from "../src/terminal-services/title.ts";
 import { expect, vi } from "vitest";
 import {
@@ -576,6 +577,7 @@ function appFixture(
     capabilities,
     notify: UNAVAILABLE_NOTIFY,
     terminalTitle: UNAVAILABLE_TERMINAL_TITLE,
+    programStatusSupport: UNAVAILABLE_PROGRAM_STATUS_SUPPORT,
     clipboard: {
       ...UNAVAILABLE_CLIPBOARD,
       write: () =>

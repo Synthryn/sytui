@@ -13,6 +13,8 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Added
 
+- `useProgramStatusSupport()` and `programStatusSupport` on the app ask the terminal whether it keeps
+  the status a program reports with `OSC 7501`.
 - On Windows the mouse and bracketed paste are requested by default, as on Linux and macOS.
 - On Windows an app follows a window resize in Windows Terminal and WezTerm, not only in the classic
   console.

@@ -301,7 +301,8 @@ async function pathFile(path: string): Promise<SytuiReceivedFile> {
   return Object.freeze({ kind: "path", path, mime: mimeForPath(path), local });
 }
 
-async function withTimeout<Value>(
+/** The promise's value, or `onTimeout` once `ms` have passed. */
+export async function withTimeout<Value>(
   promise: Promise<Value>,
   ms: number,
   onTimeout: Value,

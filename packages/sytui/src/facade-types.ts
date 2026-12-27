@@ -7,6 +7,7 @@ import type {
   SytuiCapabilityInspection,
   SytuiClipboard,
   SytuiNotify,
+  SytuiProgramStatusSupport,
   SytuiTerminalTitle,
 } from "./capabilities.ts";
 import type { TextSelectionController } from "./controllers/index.ts";
@@ -613,6 +614,8 @@ export interface SytuiApp<State> {
   readonly notify: SytuiNotify;
   /** Terminal window title, available on a physical native terminal; `null` restores the person's own. */
   readonly terminalTitle: SytuiTerminalTitle;
+  /** Asks whether the terminal keeps program status (`OSC 7501`); `false` without a physical native terminal. */
+  readonly programStatusSupport: SytuiProgramStatusSupport;
   /** The application keymap published alongside scene bindings: the one set last. */
   readonly keymap: PublicTypes.SytuiCompiledKeymap | null;
   /**

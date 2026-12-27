@@ -65,6 +65,7 @@ export {
   useFocusRequest,
   useNotify,
   useRenderContext,
+  useProgramStatusSupport,
   useTerminalTitle,
 } from "./react/root-context.ts";
 export type { AppControls, AppServices } from "./react/root-context.ts";
