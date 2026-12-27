@@ -35,7 +35,8 @@ export function createWindowsResizeSource(output: StdioOutputStream): StdioResiz
     on: (): void => {
       check ??= startInterval(
         () => {
-          if (READ_SIZE in output && typeof output[READ_SIZE] === "function") output[READ_SIZE]();
+          if (READ_SIZE in output && typeof output[READ_SIZE] === "function")
+            Reflect.apply(output[READ_SIZE], output, []);
         },
         WINDOWS_SIZE_CHECK_MS,
         { unref: true },
