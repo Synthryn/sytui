@@ -1,4 +1,11 @@
-import { createElement, type ReactElement, type ReactNode } from "react";
+import {
+  createElement,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { CalendarDate } from "@internationalized/date";
 import {
@@ -12,6 +19,7 @@ import {
   Modal,
   SearchField,
   TextField,
+  TextArea,
 } from "../src/index.ts";
 import { getFocused } from "../src/direct-focus.ts";
 import type { DirectHandle } from "../src/react/index.ts";
@@ -50,6 +58,41 @@ const modalPage = (dismissable: boolean, log: string[]): ReactElement =>
       ),
     ),
   );
+
+/** Step 1 swaps in a search field that takes the focus; every other step focuses the key field. */
+function Steps({ log }: { readonly log: string[] }): ReactElement {
+  const [step, setStep] = useState(0);
+  const keys = useRef<DirectHandle>(null);
+  const search = useRef<DirectHandle>(null);
+  useLayoutEffect(() => (search.current ?? keys.current)?.focus());
+  const next = (from: string): void => {
+    log.push(from);
+    void Promise.resolve().then(() => setStep((at) => at + 1));
+  };
+  return (
+    <div>
+      <TextArea
+        ref={keys}
+        aria-label="Keys"
+        isReadOnly
+        value=""
+        onKeyDown={(event) => {
+          event.preventDefault();
+          next("keys");
+        }}
+      />
+      {step === 1 ? (
+        <SearchField
+          aria-label="Search"
+          onChange={(value) => log.push(value)}
+          onSubmit={() => next("search")}
+        >
+          <Input ref={search} />
+        </SearchField>
+      ) : null}
+    </div>
+  );
+}
 
 describe("focus and pointer faults the testing API did not show", () => {
   afterEach(async () => {
@@ -147,6 +190,29 @@ describe("focus and pointer faults the testing API did not show", () => {
       );
       await user.type("ab-cd");
       expect(typed).toEqual({ one: "ab", two: "cd" });
+    });
+  });
+
+  describe("keys of one read after a handler changed the step in a promise callback", () => {
+    it("delivers every key, each to the step that is current when it arrives", async () => {
+      const log: string[] = [];
+      const { user } = await mount(createElement(Steps, { log }));
+      await user.keyboard("{Enter}{Enter}{Enter}{Enter}");
+      expect(log).toEqual(["keys", "search", "keys", "keys"]);
+    });
+
+    it("types into the field the new step focuses", async () => {
+      const log: string[] = [];
+      const { user } = await mount(createElement(Steps, { log }));
+      await user.keyboard("{Enter}a{Enter}{Enter}");
+      expect(log).toEqual(["keys", "a", "search", "keys"]);
+    });
+
+    it("pastes into the field the new step focuses", async () => {
+      const log: string[] = [];
+      const { user } = await mount(createElement(Steps, { log }));
+      await user.keyboard("{Enter}\u001b[200~pasted\u001b[201~{Enter}");
+      expect(log).toEqual(["keys", "pasted", "search"]);
     });
   });
 

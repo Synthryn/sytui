@@ -305,6 +305,7 @@ class Events implements DirectInputHooks {
 
   /** Text going into the focused control shows where the keyboard is, so the next Tab moves on. */
   revealByText(): void {
+    this.#commitPending();
     const target = this.#focusTarget();
     if (target !== undefined) this.#revealed.add(target);
   }
@@ -529,7 +530,14 @@ class Events implements DirectInputHooks {
     return contextAt(published, focused, this.#graph.topModalScopeId());
   }
 
+  /**
+   * Commits state the previous key set after its handler returned (in a promise callback, say).
+   * Left pending, it would commit while this input is delivered and could unmount its target.
+   */
+  readonly #commitPending = (): void => this.#batch(() => undefined);
+
   #preRoute(input: NativeKey | null, insertText: boolean): boolean {
+    if (input !== null) this.#commitPending();
     const consumed = this.#routeKey(input, insertText);
     this.#announceKeyboardFocus();
     return consumed;
