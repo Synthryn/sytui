@@ -96,8 +96,6 @@ describe("terminal colors", () => {
   it("reads several pairs in one reply and ignores bad entries", async () => {
     const { read, answer } = asking();
     const colors = read();
-    answer("10", "rgb:ff/ff/ff");
-    answer("11", "rgb:00/00/00");
     const pairs = PALETTE.map(
       (index) => `${index};rgb:aa/00/${index.toString(16).padStart(2, "0")}`,
     );
@@ -105,6 +103,8 @@ describe("terminal colors", () => {
       "4",
       ["16;rgb:00/00/00", "300;rgb:11/11/11", "x;y", "-1;rgb:11/11/11", ...pairs].join(";"),
     );
+    answer("10", "rgb:ff/ff/ff");
+    answer("11", "rgb:00/00/00");
     expect(await colors).toEqual({
       foreground: "#ffffff",
       background: "#000000",
