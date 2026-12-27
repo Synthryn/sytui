@@ -3,7 +3,7 @@ import type { TerminalReplyRecord } from "../react/index.ts";
 import { withTimeout } from "./clipboard-read.ts";
 import { writeSequence, type SequenceSessionSource } from "./send.ts";
 
-/** `OSC 7501 ; ?`; a terminal that keeps program status echoes it. */
+/** `OSC 7501 ; ?`; a terminal that keeps program status answers with `?` first. */
 const PROGRAM_STATUS_QUERY = new TextEncoder().encode("\x1b]7501;?\x1b\\");
 const ANSWER_TIMEOUT_MS = 750;
 
@@ -48,8 +48,9 @@ export function acceptProgramStatusReply(
   support: SytuiProgramStatusSupport,
   reply: TerminalReplyRecord,
 ): boolean {
-  if (reply.kind !== "osc" || reply.command !== "7501" || reply.payload.trim() !== "?")
-    return false;
+  // The answer may go on to list what the terminal accepts: `?:states=idle,working:kinds=question`.
+  const answers = reply.payload.split(":", 1)[0]?.trim() === "?";
+  if (reply.kind !== "osc" || reply.command !== "7501" || !answers) return false;
   const accept = ACCEPTORS.get(support);
   accept?.();
   return accept !== undefined;

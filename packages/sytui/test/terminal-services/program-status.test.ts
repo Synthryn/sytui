@@ -51,6 +51,15 @@ describe("program status support", () => {
     expect(written).toEqual([QUERY]);
   });
 
+  it("is true when the answer also lists the states and kinds the terminal accepts", async () => {
+    const { support } = asking();
+    const answered = support();
+    await vi.advanceTimersByTimeAsync(10);
+    const payload = "?:states=idle,working,done,blocked,error:kinds=permission,question,auth";
+    expect(acceptProgramStatusReply(support, { ...ANSWER, payload })).toBe(true);
+    expect(await answered).toBe(true);
+  });
+
   it("is false when nothing answers, and true on the next call after a late answer", async () => {
     const { support, written } = asking();
     const first = support();
