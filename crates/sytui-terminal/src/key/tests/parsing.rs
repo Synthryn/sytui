@@ -428,6 +428,21 @@ fn parser_keeps_mouse_encoding_and_coordinate_provenance() {
 }
 
 #[test]
+fn parser_reads_a_buttonless_move_ending_in_m_as_motion_and_a_drag_end_as_release() {
+    let mut parser = InputParser::new();
+    let update = parser.feed(b"\x1b[<35;13;19m\x1b[<32;13;19m\x1b[<0;13;19m", 1);
+    let actions: Vec<_> = update
+        .events
+        .iter()
+        .filter_map(|event| match &event.event {
+            InputEvent::Mouse(mouse) => Some(mouse.action),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(actions, [MouseAction::Motion, MouseAction::Release, MouseAction::Release]);
+}
+
+#[test]
 fn parser_uses_one_wheel_direction_for_sgr_and_x10_reports() {
     let mut parser = InputParser::new();
     let sgr = parser.feed(b"\x1b[<64;2;3M\x1b[<65;2;3M", 1);

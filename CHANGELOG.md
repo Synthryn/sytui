@@ -13,6 +13,9 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Added
 
+- On Windows the mouse and bracketed paste are requested by default, as on Linux and macOS.
+- On Windows an app follows a window resize in Windows Terminal and WezTerm, not only in the classic
+  console.
 - Where the terminal reports the mouse in pixels (Kitty, xterm, foot and others that answer for mode 1016),
   sliders, colour areas and small targets follow the pointer within a cell. Pointer events carry
   `columnFraction` and `rowFraction`.

@@ -218,11 +218,10 @@ fn parse_sgr_mouse(bytes: &[u8], encoding: MouseEncoding) -> Result<MouseEvent, 
     let button = if wheel { MouseButton::None } else { mouse_button(u32::from(code)) };
     let action = if wheel {
         MouseAction::wheel(u32::from(code))
-    } else if release == b'm' {
-        MouseAction::Release
-    } else if motion {
+    } else if motion && (release == b'M' || button_code == 3) {
+        // The Windows console host ends a move with no button held in `m`.
         MouseAction::Motion
-    } else if button_code == 3 {
+    } else if release == b'm' || button_code == 3 {
         MouseAction::Release
     } else {
         MouseAction::Press

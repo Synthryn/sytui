@@ -31,9 +31,12 @@ fn sgr_mouse_decodes_wheel_release_and_motion() {
     let wheel = parse_mouse(b"\x1b[<65;2;2M").expect("wheel down");
     assert_eq!(wheel.button, MouseButton::None);
     assert_eq!(wheel.action, MouseAction::Wheel { delta: 1, delta_column: 0 });
-    let release = parse_mouse(b"\x1b[<35;2;2m").expect("release");
+    let release = parse_mouse(b"\x1b[<32;2;2m").expect("release");
     assert_eq!(release.action, MouseAction::Release);
     assert!(release.motion);
+    let hover = parse_mouse(b"\x1b[<35;2;2m").expect("console host move");
+    assert_eq!(hover.action, MouseAction::Motion);
+    assert_eq!(hover.button, MouseButton::None);
 }
 
 #[test]

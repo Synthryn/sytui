@@ -327,11 +327,10 @@ pub(super) fn parse_sgr_mouse(
         MouseAction::Leave
     } else if code & 64 != 0 {
         MouseAction::wheel(code)
-    } else if release {
-        MouseAction::Release
-    } else if code & 32 != 0 {
+    } else if code & 32 != 0 && (!release || code & 3 == 3) {
+        // The Windows console host ends a move with no button held in `m`.
         MouseAction::Motion
-    } else if code & 3 == 3 {
+    } else if release || code & 3 == 3 {
         MouseAction::Release
     } else {
         MouseAction::Press
