@@ -49,7 +49,7 @@ const app = run(h(Screen), {
   advanced: {
     onRead(receipt) {
       for (const event of receipt.events) if (event.type === "text") typed += event.text;
-      if (typed.endsWith("q")) setTimeout(() => app.unmount(), 0);
+      if (typed.endsWith("q")) setTimeout(() => app.exit(), 0);
     },
   },
 });

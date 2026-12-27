@@ -163,6 +163,21 @@ function createSourceApp(): SytuiApp<null> {
   };
 }
 
+/** Gives `source` a terminal that lends and returns without touching anything. */
+function lendableTerminal(source: SytuiApp<null>): AppTerminalLoan {
+  const loan = new AppTerminalLoan(
+    { lend: () => Promise.resolve({ run: async (work) => work(), end: () => true }) },
+    {
+      snapshot: { state: "active" },
+      holdFrames: () => Promise.resolve(),
+      releaseFrames: () => undefined,
+      repaintInFull: () => undefined,
+    },
+  );
+  registerAppTerminalLoan(source, loan);
+  return loan;
+}
+
 describe("public error boundary", () => {
   afterEach(() => vi.unstubAllEnvs());
 
@@ -396,23 +411,18 @@ describe("public error boundary", () => {
 
   it("refuses calls a lent terminal cannot serve without reaching the app", async () => {
     const reached: string[] = [];
+    const reach = <Value>(name: string, value: Value): Promise<Value> => {
+      reached.push(name);
+      return Promise.resolve(value);
+    };
     const source: SytuiApp<null> = {
       ...createSourceApp(),
-      step: async () => (reached.push("step"), stepReceipt),
-      run: async () => (reached.push("run"), runReceipt),
-      invalidate: async () => (reached.push("invalidate"), writeReceipt),
-      whenIdle: async () => void reached.push("whenIdle"),
+      step: () => reach("step", stepReceipt),
+      run: () => reach("run", runReceipt),
+      invalidate: () => reach("invalidate", writeReceipt),
+      whenIdle: () => reach("whenIdle", undefined),
     };
-    const loan = new AppTerminalLoan(
-      { lend: async () => ({ run: async (work) => work(), end: () => true }) },
-      {
-        snapshot: { state: "active" },
-        holdFrames: async () => undefined,
-        releaseFrames: () => undefined,
-        repaintInFull: () => undefined,
-      },
-    );
-    registerAppTerminalLoan(source, loan);
+    const loan = lendableTerminal(source);
     const app = adaptPublicApp(source);
     const lent = { code: "SYTUI_APP_TERMINAL_LENT" };
 
@@ -433,16 +443,7 @@ describe("public error boundary", () => {
     const working = Promise.withResolvers<void>();
     const { promise: started, resolve: start } = Promise.withResolvers<void>();
     const source = createSourceApp();
-    const loan = new AppTerminalLoan(
-      { lend: async () => ({ run: async (work) => work(), end: () => true }) },
-      {
-        snapshot: { state: "active" },
-        holdFrames: async () => undefined,
-        releaseFrames: () => undefined,
-        repaintInFull: () => undefined,
-      },
-    );
-    registerAppTerminalLoan(source, loan);
+    const loan = lendableTerminal(source);
     const lending = loan.withTerminal(async () => {
       start();
       await working.promise;

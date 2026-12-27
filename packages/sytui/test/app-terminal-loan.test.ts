@@ -9,27 +9,30 @@ function setup(end: () => boolean = () => true) {
   const snapshot = { state: "active" };
   const app: LoanableApp = {
     snapshot,
-    holdFrames: async () => void events.push("hold"),
+    holdFrames: () => {
+      events.push("hold");
+      return Promise.resolve();
+    },
     releaseFrames: () => void events.push("release"),
     repaintInFull: () => void events.push("repaint"),
   };
   const lender: TerminalLender = {
-    lend: async () => {
+    lend: () => {
       events.push("lend");
-      return {
+      return Promise.resolve({
         run: async (work) => work(),
         end: () => {
           events.push("end");
           return end();
         },
-      };
+      });
     },
   };
   return { app, events, lender, loan: new AppTerminalLoan(lender, app), snapshot };
 }
 
 function terminal(loan: AppTerminalLoan) {
-  const write = vi.fn<(sequence: Uint8Array) => Promise<void>>(async () => undefined);
+  const write = vi.fn<(sequence: Uint8Array) => Promise<void>>(() => Promise.resolve());
   return { source: { session: { writeTerminalSequence: write }, gate: loan }, write };
 }
 
@@ -176,7 +179,10 @@ describe("FrameHold", () => {
       events.push("first");
     });
     const held = frames.hold().then(() => events.push("held"));
-    const later = frames.draw(async () => void events.push("later"));
+    const later = frames.draw(() => {
+      events.push("later");
+      return Promise.resolve();
+    });
 
     first.resolve();
     await Promise.all([drawing, held]);
@@ -190,7 +196,7 @@ describe("FrameHold", () => {
   it("lets waiting frames through once closed, and holds none after", async () => {
     const frames = new FrameHold();
     await frames.hold();
-    const waiting = frames.draw(async () => "drawn");
+    const waiting = frames.draw(() => Promise.resolve("drawn"));
     frames.close();
     await expect(waiting).resolves.toBe("drawn");
 

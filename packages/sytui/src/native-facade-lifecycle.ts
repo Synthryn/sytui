@@ -52,7 +52,8 @@ function terminalCommands<State>(app: SytuiApp<State>, bridge: NativeFacadeBridg
         bridge.setMouseReporting(reporting);
         return;
       }
-      const apply = async (): Promise<void> => bridge.setMouseReporting(reporting);
+      const apply = (): Promise<void> =>
+        Promise.resolve().then(() => bridge.setMouseReporting(reporting));
       observeRejection(loan.write(apply, undefined, undefined));
     },
   };

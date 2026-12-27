@@ -4,7 +4,7 @@ import type { NativeSessionHandle } from "../host/native-public-types.ts";
 const WRITE_ATTEMPTS = 3;
 
 /** Holds a write back while another program has the terminal. */
-export interface TerminalWriteGate {
+interface TerminalWriteGate {
   write<Outcome>(
     send: () => Promise<Outcome>,
     accepted: Outcome,
