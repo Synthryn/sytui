@@ -42,13 +42,22 @@ interface InteractionActualWork {
   readonly pending: Set<Promise<void>>;
   readonly failures: Map<unknown, unknown>;
   failureReport: Error | null;
+  /** Resolves once running work is no longer waited for. */
+  readonly abandoned: PromiseWithResolvers<void>;
+  isAbandoned: boolean;
 }
 const ACTUAL_WORK = new WeakMap<object, InteractionActualWork>();
 
 function actualWorkFor(owner: object): InteractionActualWork {
   let work = ACTUAL_WORK.get(owner);
   if (work === undefined) {
-    work = { pending: new Set(), failures: new Map(), failureReport: null };
+    work = {
+      pending: new Set(),
+      failures: new Map(),
+      failureReport: null,
+      abandoned: Promise.withResolvers<void>(),
+      isAbandoned: false,
+    };
     ACTUAL_WORK.set(owner, work);
   }
   return work;
@@ -85,7 +94,7 @@ export async function joinInteractionWork(owner: object): Promise<void> {
   const work = actualWorkFor(owner);
   // A reentrant close can arrive before the current callback returns its promise.
   await Promise.resolve();
-  while (work.pending.size > 0) await Promise.all(work.pending);
+  await Promise.race([settlePending(work), work.abandoned.promise]);
   if (work.failures.size > 0) {
     const [first] = work.failures.values();
     work.failureReport ??=
@@ -94,6 +103,20 @@ export async function joinInteractionWork(owner: object): Promise<void> {
         : new AggregateError([...work.failures.values()], "asynchronous interaction work failed");
     throw work.failureReport;
   }
+}
+
+async function settlePending(work: InteractionActualWork): Promise<void> {
+  while (work.pending.size > 0 && !work.isAbandoned) await Promise.all(work.pending);
+}
+
+/**
+ * Stop waiting for the owner's running work, now and in joins already waiting. The work keeps
+ * running and its failures are still kept.
+ */
+export function abandonInteractionWork(owner: object): void {
+  const work = actualWorkFor(owner);
+  work.isAbandoned = true;
+  work.abandoned.resolve();
 }
 
 export class ReentrantQueueWaitError extends Error {
@@ -340,6 +363,8 @@ export interface InputInteractionLifecycle {
   readonly beginCallback: () => () => void;
   /** Join callbacks according to the embedding lifecycle's cancellation contract. */
   readonly joinCallbacks?: () => Promise<void>;
+  /** Stop `joinCallbacks` from waiting for callbacks that are still running. */
+  readonly abandonCallbacks?: () => void;
 }
 
 type InputInteractionAsyncHandler<Event, Result = boolean | void> = (

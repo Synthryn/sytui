@@ -26,6 +26,7 @@ import {
 import {
   assertInteractionQueueWait,
   joinInteractionWork,
+  abandonInteractionWork,
   bindInteractionCallbackSignal,
   retainInteractionWorkFailure,
   requestInteractionClose,
@@ -230,6 +231,8 @@ export class InputInteractionHost {
     return createInteractionHostLifecycleContext(options, dispatchGeneration);
   }
 
+  readonly #abandonInherited: (() => void) | undefined;
+
   constructor(options: Handlers.InputInteractionHostOptions) {
     this.#commands = options.commands;
     this.#dispatcher = options.dispatcher;
@@ -263,6 +266,7 @@ export class InputInteractionHost {
     this.#elementLifecycle = new InputInteractionElementLifecycle(options.onLifecycleInvalidate);
     this.#dispatchQueue = createAsyncInteractionDispatchQueue(this.#dispatchAbort.signal);
     const inheritedLifecycle = options.lifecycle;
+    this.#abandonInherited = inheritedLifecycle?.abandonCallbacks;
     this.#lifecycle = {
       signal: inheritedLifecycle?.signal ?? this.#dispatchAbort.signal,
       beginCallback: () => inheritedLifecycle?.beginCallback() ?? (() => undefined),
@@ -530,6 +534,12 @@ export class InputInteractionHost {
   /** Dispose retained element hooks synchronously for deterministic renderers. */
   disposeElementLifecycle(): readonly unknown[] {
     return Object.freeze(this.#elementLifecycle.dispose());
+  }
+
+  /** Teardown from here on does not wait for application callbacks that are still running. */
+  abandonCallbacks(): void {
+    abandonInteractionWork(this.#dispatchAbort.signal);
+    this.#abandonInherited?.();
   }
 
   /** Cancel queued input without retiring low-level registries. */

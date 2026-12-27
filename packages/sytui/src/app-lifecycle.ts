@@ -91,11 +91,12 @@ export function createSytuiInteractionLifecycle(
   const controller = new AbortController();
   let activeCallbacks = 0;
   let closing = false;
+  let abandoned = false;
   let closeOperation: Promise<void> | null = null;
   let releaseJoin: (() => void) | null = null;
 
   const join = (): Promise<void> => {
-    if (activeCallbacks === 0) return Promise.resolve();
+    if (activeCallbacks === 0 || abandoned) return Promise.resolve();
     const { promise, resolve } = Promise.withResolvers<void>();
     releaseJoin = resolve;
     startTimer(resolve, joinTimeoutMs);
@@ -116,6 +117,10 @@ export function createSytuiInteractionLifecycle(
       };
     },
     joinCallbacks: () => lifecycle.close(),
+    abandonCallbacks: () => {
+      abandoned = true;
+      releaseJoin?.();
+    },
     close: (): Promise<void> => {
       if (closeOperation !== null) return closeOperation;
       closing = true;
