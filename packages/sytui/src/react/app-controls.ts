@@ -292,6 +292,24 @@ export type SytuiTerminalTitle = (title: string | null) => Promise<SytuiTerminal
  */
 export type SytuiProgramStatusSupport = () => Promise<boolean>;
 
+/** The terminal's own colours, as it answered `OSC 10`, `OSC 11` and `OSC 4`. */
+export interface SytuiTerminalColors {
+  /** Default text colour as `#rrggbb`, or null when not answered. */
+  readonly foreground: string | null;
+  /** Default background as `#rrggbb`, or null when not answered. */
+  readonly background: string | null;
+  /** Palette entries 0 to 15 as `#rrggbb`; null when the terminal did not answer all sixteen. */
+  readonly palette: readonly string[] | null;
+}
+
+/**
+ * Asks the terminal for its own colours; every call asks again, and calls made while a question is
+ * out share it. Resolves when all is answered, else after 750 ms with what arrived, or `null` when
+ * nothing was answered or the terminal could not be asked. tmux is asked directly; GNU screen and
+ * Mosh never are.
+ */
+export type SytuiTerminalColorsRead = () => Promise<SytuiTerminalColors | null>;
+
 /**
  * How sure a detection is:
  * - `observed`: the terminal reported it (probe reply or live behaviour recorded in the capability ledger);

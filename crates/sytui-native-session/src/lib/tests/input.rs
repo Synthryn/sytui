@@ -400,3 +400,26 @@ fn an_introducer_typed_after_the_escape_gate_closed_is_text_at_once() {
         [None, Some("_"), Some("ab")]
     );
 }
+
+#[test]
+fn colour_answers_are_reply_records_for_the_host_and_type_nothing() {
+    let session = NativeSession::with_event_limit(16);
+    let bytes = b"\x1b]10;rgb:ffff/ffff/ffff\x07\x1b]11;rgb:0000/0000/0000\x1b\\\
+        \x1b]4;1;rgb:cc/00/00;2;rgb:00/cc/00\x07";
+
+    assert_eq!(session.feed_input_handle(bytes).expect("input"), 3);
+    let drain = drain_ready_input(&session, 3);
+    let answers = drain
+        .events
+        .iter()
+        .map(|event| (event.kind.as_str(), event.command.as_deref(), event.payload.as_deref()))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        answers,
+        [
+            ("reply", Some("10"), Some("rgb:ffff/ffff/ffff")),
+            ("reply", Some("11"), Some("rgb:0000/0000/0000")),
+            ("reply", Some("4"), Some("1;rgb:cc/00/00;2;rgb:00/cc/00")),
+        ]
+    );
+}

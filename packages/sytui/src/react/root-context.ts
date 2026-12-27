@@ -7,6 +7,7 @@ import type {
   SytuiEnvironment,
   SytuiNotify,
   SytuiProgramStatusSupport,
+  SytuiTerminalColorsRead,
   SytuiTerminalTitle,
 } from "./app-controls.ts";
 import type { RenderContext, UIActionHandler, UIActionResult } from "../jsx/index.ts";
@@ -184,6 +185,8 @@ export interface AppServices extends AppControls {
   readonly terminalTitle: SytuiTerminalTitle;
   /** Whether the terminal keeps program status; false until the application is running. */
   readonly programStatusSupport: SytuiProgramStatusSupport;
+  /** The terminal's own colours; null until the application is running. */
+  readonly terminalColors: SytuiTerminalColorsRead;
   /** The detected terminal environment; the same object while nothing detected has changed. */
   readonly environment: () => SytuiEnvironment;
   /** The capability evidence, the same object while nothing recorded has changed. */
@@ -293,6 +296,14 @@ export function useTerminalTitle(): SytuiTerminalTitle {
 /** Asks whether the terminal of the running application keeps program status (`OSC 7501`). */
 export function useProgramStatusSupport(): SytuiProgramStatusSupport {
   return useAppServices("useProgramStatusSupport").programStatusSupport;
+}
+
+/**
+ * The app's `terminalColors`: asks the terminal for its own foreground, background and first
+ * sixteen palette colours.
+ */
+export function useTerminalColors(): SytuiTerminalColorsRead {
+  return useAppServices("useTerminalColors").terminalColors;
 }
 
 /**

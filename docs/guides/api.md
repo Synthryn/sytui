@@ -1009,6 +1009,47 @@ asked. The first call writes `ESC ] 7501 ; ? ESC \`; later calls share the answe
 arrives late makes the next call `true`. tmux is asked directly, without passthrough, so send it
 status records unwrapped as well. GNU screen and Mosh are never asked.
 
+### `useTerminalColors()`
+
+`terminalColors()` asks the terminal for its own colours, to build a theme from them. It resolves to
+`{ foreground, background, palette }`, each colour as `#rrggbb`: `palette` holds entries 0 to 15 and
+is `null` unless all sixteen were answered, and either default colour is `null` when unanswered. It
+resolves as soon as everything is answered, else after 750 ms with what arrived, and to `null` when
+nothing was answered. Every call asks again (calls made while one is out share it). One write asks
+`OSC 10`, `OSC 11` and `OSC 4`, led by one more `OSC 4` entry from 16 to 255 that marks where its
+answers start, so late palette answers to an earlier call are not mixed in. tmux is asked directly
+and answers for its pane; GNU screen and Mosh are never asked.
+
+```tsx
+import { useEffect, useState, type ReactNode } from "react";
+import { ThemeProvider, useEnvironment, useTerminalColors } from "@synthryn/sytui";
+
+export function TerminalTheme({ children }: { readonly children: ReactNode }) {
+  const terminalColors = useTerminalColors();
+  const scheme = useEnvironment().evidence.replies?.colorScheme;
+  const [theme, setTheme] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let stale = false;
+    void terminalColors().then((colors) => {
+      if (stale || colors === null) return;
+      const { foreground, background, palette } = colors;
+      setTheme({
+        ...(foreground && { "--color-text": foreground }),
+        ...(background && { "--color-surface": background }),
+        ...(palette && { "--color-accent": palette[4] ?? "" }),
+      });
+    });
+    return () => {
+      stale = true;
+    };
+  }, [terminalColors, scheme]);
+  return <ThemeProvider theme={theme}>{children}</ThemeProvider>;
+}
+```
+
+`scheme` changes only when a terminal that reports it switches between dark and light; a switch
+between two themes of the same kind is picked up by the next call.
+
 ## Limits
 
 A frame is bounded, so one screen cannot grow without end. These are the bounds an app is most

@@ -47,6 +47,8 @@ export type {
   SytuiPasteReceipt,
   SytuiProgramStatusSupport,
   SytuiReceivedFile,
+  SytuiTerminalColors,
+  SytuiTerminalColorsRead,
   SytuiTerminalName,
   SytuiTerminalReplies,
   SytuiTerminalTitle,

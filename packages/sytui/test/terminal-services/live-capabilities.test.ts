@@ -28,6 +28,7 @@ function services(ledger: CapabilityLedger): AppServices {
     notify: () => Promise.reject(new Error("unused")),
     terminalTitle: () => Promise.reject(new Error("unused")),
     programStatusSupport: () => Promise.reject(new Error("unused")),
+    terminalColors: () => Promise.reject(new Error("unused")),
     capabilities,
     environment: stableReader(() => detectEnvironment({ environment: {}, capabilities })),
     capabilitySnapshot: stableReader(() => capabilities.snapshot),

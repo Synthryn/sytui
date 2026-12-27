@@ -4,6 +4,7 @@ import type { InlineBridge } from "./inline-bridge.ts";
 import type { AppServices } from "./react/index.ts";
 import { acceptClipboardReply } from "./terminal-services/clipboard-read.ts";
 import { acceptProgramStatusReply } from "./terminal-services/program-status.ts";
+import { acceptTerminalColorsReply } from "./terminal-services/terminal-colors.ts";
 import { detectEnvironment, stableReader } from "./terminal-services/environment.ts";
 
 /** `started` is read lazily: the app does not exist yet when this is built. */
@@ -41,9 +42,11 @@ export function createAppServices(request: {
       started().notify({ route: request.notifications(), ...notification }),
     terminalTitle: async (title) => started().terminalTitle(title),
     programStatusSupport: async () => started().programStatusSupport(),
+    terminalColors: async () => started().terminalColors(),
     onTerminalReply: (reply) =>
       acceptClipboardReply(started().clipboard, reply) ||
-      acceptProgramStatusReply(started().programStatusSupport, reply),
+      acceptProgramStatusReply(started().programStatusSupport, reply) ||
+      acceptTerminalColorsReply(started().terminalColors, reply),
     chordPending: () => (started().interaction.snapshot.keySequence?.pending.length ?? 0) > 0,
     environment: stableReader(() => detectEnvironment({ capabilities: started().capabilities })),
     capabilitySnapshot: stableReader(() => started().capabilities.snapshot),

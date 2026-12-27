@@ -5,12 +5,24 @@ import { nativeClipboard } from "./terminal-services/clipboard.ts";
 import { detectEnvironment } from "./terminal-services/environment.ts";
 import { nativeNotify } from "./terminal-services/notify.ts";
 import { nativeProgramStatusSupport } from "./terminal-services/program-status.ts";
+import { nativeTerminalColors } from "./terminal-services/terminal-colors.ts";
 import { nativeTerminalTitle } from "./terminal-services/title.ts";
 import type { SytuiApp, SytuiCloseReport } from "./facade-types.ts";
 import type { SytuiEnvironment } from "./capabilities.ts";
 import type { NativeFacadeBridge } from "./native-facade.ts";
 import { nativeFacadeDisposalStatus } from "./native-facade-disposal.ts";
 import { isNativeError, nativeFailure } from "./runtime/native-safe.ts";
+
+/** The members that ask the terminal a question and wait for its reply. */
+function terminalQueries<State>(
+  bridge: NativeFacadeBridge<State>,
+  environment: () => SytuiEnvironment,
+) {
+  return {
+    programStatusSupport: nativeProgramStatusSupport(bridge, environment),
+    terminalColors: nativeTerminalColors(bridge, environment),
+  };
+}
 
 /** The runtime commands that rewrite terminal modes. The native facade owns the mouse. */
 function terminalCommands<State>(app: SytuiApp<State>, bridge: NativeFacadeBridge<State>) {
@@ -53,7 +65,7 @@ export function attachNativeFacade<State>(
     clipboard: nativeClipboard(bridge, environment),
     notify: nativeNotify(bridge, environment),
     terminalTitle: title.terminalTitle,
-    programStatusSupport: nativeProgramStatusSupport(bridge, environment),
+    ...terminalQueries(bridge, environment),
     get keymap() {
       return app.keymap;
     },
