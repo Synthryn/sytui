@@ -160,6 +160,11 @@ export interface AppControls {
    */
   repaint(): void;
   /**
+   * Give the terminal to another program, such as an editor or a pager, until `work` settles, then
+   * draw everything again. See `SytuiApp.withTerminal`.
+   */
+  withTerminal<Result>(work: () => Promise<Result> | Result): Promise<Result>;
+  /**
    * `false` hands the mouse back to the terminal, so its own selection works; `true` takes it
    * again. Calling it twice is harmless. See `SytuiApp.setMouseReporting`.
    */

@@ -1,3 +1,4 @@
+import { FrameHold } from "./frame-hold.ts";
 import { observeRejection } from "../runtime/promise-observation.ts";
 import {
   APP_ERROR_CAUSES,
@@ -18,7 +19,8 @@ import {
   writeTerminalNativeOnly,
   type TerminalPresentation,
 } from "./render-publication-private.ts";
-import { admitHostInput, describeCause } from "./app-support.ts";
+import { admitHostInput } from "./app-support.ts";
+import { writeAppFrame } from "./app-frame-write.ts";
 import { RenderCoverage } from "./app-render-coverage.ts";
 import {
   type TerminalAppRenderReason,
@@ -41,7 +43,7 @@ import type {
 } from "./host-node.ts";
 import { getRenderPublicationControl } from "./render-publication-control.ts";
 import { type InputInteractionHost, type InputInteractionReceipt } from "./interaction-host.ts";
-import type { CellFrame, ResourceProfile, TerminalTransaction } from "../spec/index.ts";
+import type { CellFrame, ResourceProfile } from "../spec/index.ts";
 import type { InputEvent } from "./index.ts";
 import { LayoutHeight } from "./layout-height.ts";
 import {
@@ -142,6 +144,7 @@ export class TerminalApp {
   #requestRenderRerun = false;
   #requestRenderDispatchWait = false;
   readonly #coverage = new RenderCoverage();
+  readonly #frames = new FrameHold();
   #renderTail: Promise<void> = Promise.resolve();
   #renderFailure: Readonly<{ cause: unknown }> | null = null;
   #runOperation: Promise<TerminalAppRunReceipt> | null = null;
@@ -358,6 +361,15 @@ export class TerminalApp {
     return tracked;
   }
 
+  /** Start no more frames; resolves once the one being drawn is done. */
+  holdFrames(): Promise<void> {
+    return this.#frames.hold();
+  }
+
+  releaseFrames(): void {
+    this.#frames.release();
+  }
+
   /** Require a complete frame after a synchronous terminal suspend/resume. */
   invalidateForTerminalRecovery(): void {
     this.#frame = null;
@@ -386,6 +398,9 @@ export class TerminalApp {
     this.#closeReason = reason;
     if (!preserveFailureState) this.#state = "closing";
     this.#lifecycleAbort.abort();
+    // A handler that lent the terminal may wait for the other program long after this close.
+    if (this.#frames.held) this.#interaction.abandonCallbacks();
+    this.#frames.close();
     this.#deferredInputRender.reject(this.lifecycleCancellation("requestRender"));
     const interactionClose =
       reason === "requested"
@@ -703,7 +718,13 @@ export class TerminalApp {
     return Object.freeze(routed);
   }
 
-  private async renderFrame(
+  private renderFrame(
+    ...frame: Parameters<TerminalApp["drawFrame"]>
+  ): Promise<NodeHostWriteReceipt | null> {
+    return this.#frames.draw(() => this.drawFrame(...frame));
+  }
+
+  private async drawFrame(
     reason: TerminalAppRenderReason,
     events: readonly InputInteractionReceipt[],
     lifecycleGeneration = this.#lifecycleGeneration,
@@ -770,7 +791,7 @@ export class TerminalApp {
         signal: this.#lifecycleAbort.signal,
         writeNativeOnly: (transaction) =>
           writeTerminalNativeOnly(this.#host, transaction, execution.createError),
-        writeFrame: (transaction) => this.writeFrame(transaction),
+        writeFrame: (transaction) => writeAppFrame(this.#host, transaction),
       };
       const output = await trackFrame(this.#interaction, executeTerminalRender(execution));
       const repaint = this.#focusRepaint && focusRepaints > 0;
@@ -778,7 +799,7 @@ export class TerminalApp {
       // Paint the committed focus once; the bound stops a render that keeps moving focus.
       if (!repaint) return output;
       const again = reason === "initial" ? "refresh" : reason;
-      return await this.renderFrame(again, events, lifecycleGeneration, undefined, 0);
+      return await this.drawFrame(again, events, lifecycleGeneration, undefined, 0);
     } catch (cause: unknown) {
       const cancellation = this.renderCancellation(cause, reason, lifecycleGeneration);
       if (cancellation !== null) throw cancellation;
@@ -799,20 +820,6 @@ export class TerminalApp {
     const cancellation = this.lifecycleCancellation(renderOperation(reason), lifecycleGeneration);
     cancellation.cause = cause;
     return cancellation;
-  }
-
-  private async writeFrame(transaction: TerminalTransaction): Promise<NodeHostWriteReceipt> {
-    try {
-      return await this.#host.write(transaction);
-    } catch (cause: unknown) {
-      if (isOwnedNativeCursorCapabilityError(cause)) throw cause;
-      throw new TerminalAppError(
-        "SYTUI_APP_WRITE_FAILURE",
-        "a terminal host that accepts the encoded transaction",
-        describeCause(cause),
-        "repair the terminal host transaction boundary before writing again",
-      );
-    }
   }
 
   private queueWaitFailure(operation: string): Error | null {

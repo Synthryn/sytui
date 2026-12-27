@@ -295,6 +295,10 @@
       "cause": "The host rejected the interaction artifacts of a render: they were missing after an earlier complete publication, their scene revision or session generation did not match the frame or app, or they failed validation.",
       "fix": "Derive the frame and its interaction artifacts from the same scene and session; set `reuseArtifacts` only when the scene revision is unchanged."
     },
+    "SYTUI_APP_CLOSED": {
+      "cause": "`withTerminal` was called on an app that is closing or closed.",
+      "fix": "Call it only while the app is running."
+    },
     "SYTUI_APP_ENCODE_FAILURE": {
       "cause": "The app could not encode a frame into terminal output.",
       "fix": "Report it with the frame content; it usually means a value the encoder cannot represent."
@@ -311,9 +315,25 @@
       "cause": "A call was made in an app lifecycle state that does not allow it, such as input while the app is closing or closed, or an app option conflicts with the call (`clearScrollback` without `screenMode: \"split-footer\"`).",
       "fix": "Read the message; await pending work, and do not use an app after it closes."
     },
+    "SYTUI_APP_NOT_STARTED": {
+      "cause": "`withTerminal` was called before the app drew its first frame.",
+      "fix": "Call it once the app has started, for example from a key handler."
+    },
     "SYTUI_APP_RENDER_FAILURE": {
       "cause": "The app could not be assembled or rendered with the given options.",
       "fix": "Read the message for the invalid option and correct it."
+    },
+    "SYTUI_APP_TERMINAL_LENT": {
+      "cause": "`withTerminal`, `step()` or `run()` was called while another program had the terminal.",
+      "fix": "Await the running `withTerminal` call first, and do not nest calls."
+    },
+    "SYTUI_APP_TERMINAL_NOT_RETURNED": {
+      "cause": "The app could not take the terminal back after `withTerminal`.",
+      "fix": "Close the app and start a new one; the error's cause says what failed."
+    },
+    "SYTUI_APP_TERMINAL_UNAVAILABLE": {
+      "cause": "The app has no terminal it can give to another program: it is headless, runs on Windows or does not own its terminal now.",
+      "fix": "Call `withTerminal` from an app running in the foreground of an interactive terminal on macOS or Linux."
     },
     "SYTUI_APP_WRITE_FAILURE": {
       "cause": "Writing to the terminal failed, or the terminal has no usable cursor addressing.",
@@ -338,6 +358,10 @@
     "SYTUI_BOUNDARY_MALFORMED_JSON": {
       "cause": "A document at a trust boundary is not valid JSON.",
       "fix": "Fix the JSON syntax."
+    },
+    "SYTUI_BOUNDARY_MALFORMED_VALUE": {
+      "cause": "A value crossing the public boundary has the wrong shape.",
+      "fix": "Pass a plain value of the documented type."
     },
     "SYTUI_BOUNDARY_UNSAFE_NUMBER": {
       "cause": "A number is not finite or not a safe integer where one is required.",
@@ -414,6 +438,10 @@
     "SYTUI_CONTRACT_REVISION_UNSUPPORTED": {
       "cause": "A style bundle or extension was built for a contract revision this build does not support.",
       "fix": "Rebuild the bundle with the matching SyTUI version."
+    },
+    "SYTUI_CROSS_REFERENCE_INVALID": {
+      "cause": "A value refers to a node or item that does not exist, or refers to one twice.",
+      "fix": "Make every reference point to one existing item."
     },
     "SYTUI_CSS_INVALID_VALUE": {
       "cause": "A CSS value is malformed for its property.",
@@ -831,9 +859,17 @@
       "cause": "A callback awaited the queue that is running it, which would deadlock.",
       "fix": "Return from the callback before awaiting that work."
     },
+    "SYTUI_REQUIRED_FEATURE_UNAVAILABLE": {
+      "cause": "The value needs a terminal feature that this session does not have.",
+      "fix": "Provide a fallback, or run in a terminal that supports the feature."
+    },
     "SYTUI_REVISION_MALFORMED": {
       "cause": "A revision field is not a valid revision number.",
       "fix": "Use the revision values the package publishes."
+    },
+    "SYTUI_SCHEMA_VALIDATION_FAILED": {
+      "cause": "A value did not match its contract schema.",
+      "fix": "Correct the field named in the error and send the value again."
     },
     "SYTUI_SESSION_CLOSED": {
       "cause": "The terminal session was used after it closed.",
@@ -1002,22 +1038,6 @@
     "SYTUI_WRITER_TRANSACTION_LIMIT": {
       "cause": "A write transaction is larger than the limit.",
       "fix": "Split the output into smaller transactions."
-    },
-    "SYTUI_SCHEMA_VALIDATION_FAILED": {
-      "cause": "A value did not match its contract schema.",
-      "fix": "Correct the field named in the error and send the value again."
-    },
-    "SYTUI_BOUNDARY_MALFORMED_VALUE": {
-      "cause": "A value crossing the public boundary has the wrong shape.",
-      "fix": "Pass a plain value of the documented type."
-    },
-    "SYTUI_CROSS_REFERENCE_INVALID": {
-      "cause": "A value refers to a node or item that does not exist, or refers to one twice.",
-      "fix": "Make every reference point to one existing item."
-    },
-    "SYTUI_REQUIRED_FEATURE_UNAVAILABLE": {
-      "cause": "The value needs a terminal feature that this session does not have.",
-      "fix": "Provide a fallback, or run in a terminal that supports the feature."
     }
   }
 }

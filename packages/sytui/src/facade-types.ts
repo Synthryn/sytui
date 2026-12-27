@@ -656,6 +656,14 @@ export interface SytuiApp<State> {
    */
   repaint(): void;
   /**
+   * Give the terminal to another program, such as an editor or a pager, and take it back when `work`
+   * settles: the app leaves the screen, reads no input and draws nothing until then, then takes a
+   * new window size and draws everything again, images included. Settles as `work` does. Ctrl+C
+   * reaches the other program only. Rejects with `SytuiAppError` before the app has started, once it
+   * is closing, during another call, and where the app has no terminal to lend (headless, Windows).
+   */
+  withTerminal<Result>(work: () => Promise<Result> | Result): Promise<Result>;
+  /**
    * `false` hands the mouse back to the terminal, so its own selection works; `true` takes it
    * again. Paste and keys are unaffected, and suspend and resume keep the choice. Calling it
    * before the app starts holds from the start. Does nothing where the app reports no mouse.

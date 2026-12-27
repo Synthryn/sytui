@@ -439,6 +439,34 @@ pointers are cancelled, keys and bracketed paste are unaffected, and suspend and
 resume keep the choice. `true` takes the mouse again. It does nothing where the
 app reports no mouse.
 
+`useApp().withTerminal(work)` (also on the app) gives the terminal to another program and takes it
+back when `work` settles. Start the program inside `work` with `stdio: "inherit"`:
+
+```tsx
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { run, useApp } from "@synthryn/sytui";
+
+function EditButton({ file }: { readonly file: string }) {
+  const app = useApp();
+  const edit = () =>
+    app.withTerminal(async () => {
+      const editor = spawn(process.env.EDITOR ?? "vi", [file], { stdio: "inherit" });
+      await once(editor, "close");
+    });
+  return <button onClick={edit}>Edit</button>;
+}
+
+await run(<EditButton file="notes.txt" />).waitUntilExit();
+```
+
+Until `work` settles the app reads no input and draws nothing; state changes, titles, clipboard
+writes and notifications wait. Then it takes a new window size and draws the whole screen, images
+included. The call settles as `work` does, with its result or its own error. Ctrl+C reaches the other
+program and does not end the app. The call rejects with `SytuiAppError` before the app has started,
+once it is closing, while another call runs, and where there is no terminal to give: headless apps
+and Windows.
+
 Mouse positions are whole cells. Where the terminal reports them in pixels, pointer events also carry
 `columnFraction` and `rowFraction`, from 0 at the left or top edge of the cell to 1, and sliders, colour
 areas and hit regions use them; elsewhere both are absent. A drag that leaves the window is cancelled.
@@ -481,7 +509,8 @@ Two adapters let an application keep ownership of an external tool and report it
 They read no credentials, spawn nothing and open no paths.
 
 - `createSytuiExternalEditorAdapter` validates a bounded UTF-8 request, hands it to your callback
-  and returns a bounded receipt. SyTUI never starts a shell or editor.
+  and returns a bounded receipt. SyTUI never starts a shell or editor. The adapter does not release
+  the terminal: for an editor that runs in it, call `withTerminal` in your callback.
 - `runSytuiTransaction` returns a receipt for commit, rollback or failure. A failed action runs the
   optional rollback, and callback failures surface as redacted `SytuiError` values.
 

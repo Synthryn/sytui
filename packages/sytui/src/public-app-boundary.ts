@@ -229,6 +229,8 @@ export function adaptPublicApp<State>(
       ),
     suspend: (): void => adaptPublicSync(() => app.suspend()),
     repaint: (): void => adaptPublicSync(() => app.repaint()),
+    // Not adapted: a failure of the caller's own work has to reach the caller as it was thrown.
+    withTerminal: (work) => app.withTerminal(work),
     setMouseReporting: (reporting): void => adaptPublicSync(() => app.setMouseReporting(reporting)),
     whenIdle: (): ReturnType<SytuiApp<State>["whenIdle"]> =>
       adaptPublicCall(() =>

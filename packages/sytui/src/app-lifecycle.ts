@@ -33,6 +33,7 @@ import { UNAVAILABLE_NOTIFY } from "./terminal-services/notify.ts";
 import { UNAVAILABLE_PROGRAM_STATUS_SUPPORT } from "./terminal-services/program-status.ts";
 import { UNAVAILABLE_TERMINAL_COLORS } from "./terminal-services/terminal-colors.ts";
 import { UNAVAILABLE_TERMINAL_TITLE } from "./terminal-services/title.ts";
+import { AppTerminalLoan, registerAppTerminalLoan } from "./app-terminal-loan.ts";
 import { bindInputBindingLifecycle } from "./input-binding-lifecycle.ts";
 import { isTerminatingRunSignal } from "./run-signal-boundary.ts";
 import {
@@ -440,12 +441,14 @@ function exposeLifecycle<State>(
   textSelection: TextSelectionController,
   suspend: () => void,
   repaint: () => void,
+  loan: AppTerminalLoan,
   ownsTextSelection = false,
 ): SytuiApp<State> {
   const disposeOwnedTextSelection = (): void => {
     if (ownsTextSelection) textSelection.dispose();
   };
   const close = async (): Promise<NodeHostCloseReport> => {
+    loan.close();
     try {
       const closing = facade.close();
       await interactionLifecycle.close();
@@ -477,8 +480,14 @@ function exposeLifecycle<State>(
       return facade.lastError;
     },
     start: (): Promise<TerminalAppSnapshot> => facade.start(),
-    step: (): Promise<TerminalAppStepReceipt> => facade.app.step(),
+    step: async (): Promise<TerminalAppStepReceipt> => {
+      const refusal = loan.inputRefusal();
+      if (refusal !== null) throw refusal;
+      return facade.app.step();
+    },
     run: async (): Promise<SytuiRunReceipt> => {
+      const refusal = loan.inputRefusal();
+      if (refusal !== null) throw refusal;
       try {
         const receipt = await facade.run();
         await interactionLifecycle.close();
@@ -492,7 +501,11 @@ function exposeLifecycle<State>(
     invalidate: (): Promise<NodeHostWriteReceipt | null> => facade.invalidate(),
     whenIdle: (): Promise<void> => facade.whenIdle(),
     suspend,
-    repaint,
+    // A loan ends with a complete frame of its own.
+    repaint: () => {
+      if (!loan.lent) repaint();
+    },
+    withTerminal: (work) => loan.withTerminal(work),
     // The native facade owns the mouse and answers this.
     setMouseReporting: () => undefined,
     dispose: close,
@@ -545,9 +558,18 @@ export function bindAssembledPublicApp<State>(
   repaint: () => void,
   ownsTextSelection = false,
 ): SytuiApp<State> {
-  return bindInputBindingLifecycle(
-    exposeLifecycle(
-      assembled.app,
+  const host = assembled.app;
+  const loan = new AppTerminalLoan(assembled.lender, {
+    get snapshot(): TerminalAppSnapshot {
+      return host.snapshot;
+    },
+    holdFrames: () => host.app.holdFrames(),
+    releaseFrames: () => host.app.releaseFrames(),
+    repaintInFull: () => host.repaintInFull(),
+  });
+  const app = bindInputBindingLifecycle(
+    exposeLifecycle<State>(
+      host,
       interaction,
       keymap,
       createCapabilityInspection(
@@ -568,10 +590,13 @@ export function bindAssembledPublicApp<State>(
       textSelection,
       suspend,
       repaint,
+      loan,
       ownsTextSelection,
     ),
     interactionOptions,
   );
+  registerAppTerminalLoan(app, loan);
+  return app;
 }
 
 function assertFacadeHealthy(facade: { readonly lastError: unknown }): void {

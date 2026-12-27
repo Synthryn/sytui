@@ -1,3 +1,4 @@
+import { appTerminalLoan } from "./app-terminal-loan.ts";
 import { SytuiAppError } from "./errors.ts";
 import { startEngineTimer } from "./runtime/timers.ts";
 import { NativeInputIdleError } from "./host/native-input-publication-private.ts";
@@ -7,20 +8,34 @@ import { nativeNotify } from "./terminal-services/notify.ts";
 import { nativeProgramStatusSupport } from "./terminal-services/program-status.ts";
 import { nativeTerminalColors } from "./terminal-services/terminal-colors.ts";
 import { nativeTerminalTitle } from "./terminal-services/title.ts";
+import type { SequenceSessionSource } from "./terminal-services/send.ts";
 import type { SytuiApp, SytuiCloseReport } from "./facade-types.ts";
 import type { SytuiEnvironment } from "./capabilities.ts";
 import type { NativeFacadeBridge } from "./native-facade.ts";
 import { nativeFacadeDisposalStatus } from "./native-facade-disposal.ts";
 import { isNativeError, nativeFailure } from "./runtime/native-safe.ts";
+import { observeRejection } from "./runtime/promise-observation.ts";
 
-/** The members that ask the terminal a question and wait for its reply. */
-function terminalQueries<State>(
-  bridge: NativeFacadeBridge<State>,
-  environment: () => SytuiEnvironment,
-) {
+/** The members that send the terminal a sequence, some of which wait for its reply. */
+function terminalServices(terminal: SequenceSessionSource, environment: () => SytuiEnvironment) {
   return {
-    programStatusSupport: nativeProgramStatusSupport(bridge, environment),
-    terminalColors: nativeTerminalColors(bridge, environment),
+    clipboard: nativeClipboard(terminal, environment),
+    notify: nativeNotify(terminal, environment),
+    programStatusSupport: nativeProgramStatusSupport(terminal, environment),
+    terminalColors: nativeTerminalColors(terminal, environment),
+  };
+}
+
+/** The bridge's current session, with writes held while `app` has lent the terminal. */
+function gatedTerminal<State>(
+  app: SytuiApp<State>,
+  bridge: NativeFacadeBridge<State>,
+): SequenceSessionSource {
+  return {
+    get session() {
+      return bridge.session;
+    },
+    gate: appTerminalLoan(app),
   };
 }
 
@@ -29,7 +44,17 @@ function terminalCommands<State>(app: SytuiApp<State>, bridge: NativeFacadeBridg
   return {
     suspend: (): void => app.suspend(),
     repaint: (): void => app.repaint(),
-    setMouseReporting: (reporting: boolean): void => bridge.setMouseReporting(reporting),
+    withTerminal: <Result>(work: () => Promise<Result> | Result): Promise<Result> =>
+      app.withTerminal(work),
+    setMouseReporting: (reporting: boolean): void => {
+      const loan = appTerminalLoan(app);
+      if (loan?.lent !== true) {
+        bridge.setMouseReporting(reporting);
+        return;
+      }
+      const apply = async (): Promise<void> => bridge.setMouseReporting(reporting);
+      observeRejection(loan.write(apply, undefined, undefined));
+    },
   };
 }
 
@@ -53,7 +78,8 @@ export function attachNativeFacade<State>(
     activeRuns += 1;
   };
   const environment = (): SytuiEnvironment => detectEnvironment({ capabilities: app.capabilities });
-  const title = nativeTerminalTitle(bridge);
+  const terminal = gatedTerminal(app, bridge);
+  const title = nativeTerminalTitle(terminal);
   bridge.dispose = createNativeFacadeDisposer(bridge, app, () => activeRuns, title.restore);
   return Object.freeze({
     get snapshot() {
@@ -62,10 +88,8 @@ export function attachNativeFacade<State>(
     interaction: app.interaction,
     ...(app.textSelection === undefined ? {} : { textSelection: app.textSelection }),
     capabilities: app.capabilities,
-    clipboard: nativeClipboard(bridge, environment),
-    notify: nativeNotify(bridge, environment),
     terminalTitle: title.terminalTitle,
-    ...terminalQueries(bridge, environment),
+    ...terminalServices(terminal, environment),
     get keymap() {
       return app.keymap;
     },

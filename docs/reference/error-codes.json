@@ -20,6 +20,12 @@
     "remedy": "repair the rendered interaction artifacts and run it again"
   },
   {
+    "code": "SYTUI_APP_CLOSED",
+    "area": "APP",
+    "file": "packages/sytui/src/app-terminal-loan.ts",
+    "remedy": ""
+  },
+  {
     "code": "SYTUI_APP_ENCODE_FAILURE",
     "area": "APP",
     "file": "packages/sytui/src/error-boundary.ts",
@@ -47,11 +53,35 @@
     "remedy": "finish the current lifecycle and create a fresh app when required"
   },
   {
+    "code": "SYTUI_APP_NOT_STARTED",
+    "area": "APP",
+    "file": "packages/sytui/src/app-terminal-loan.ts",
+    "remedy": ""
+  },
+  {
     "code": "SYTUI_APP_RENDER_FAILURE",
     "area": "APP",
     "file": "packages/sytui/src/error-boundary.ts",
     "message": "terminal app render failed",
     "remedy": "repair the terminal app boundary and run it again"
+  },
+  {
+    "code": "SYTUI_APP_TERMINAL_LENT",
+    "area": "APP",
+    "file": "packages/sytui/src/app-terminal-loan.ts",
+    "remedy": ""
+  },
+  {
+    "code": "SYTUI_APP_TERMINAL_NOT_RETURNED",
+    "area": "APP",
+    "file": "packages/sytui/src/app-terminal-loan.ts",
+    "remedy": ""
+  },
+  {
+    "code": "SYTUI_APP_TERMINAL_UNAVAILABLE",
+    "area": "APP",
+    "file": "packages/sytui/src/app-terminal-loan.ts",
+    "remedy": ""
   },
   {
     "code": "SYTUI_APP_WRITE_FAILURE",

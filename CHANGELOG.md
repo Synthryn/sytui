@@ -13,6 +13,8 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Added
 
+- `withTerminal` on the app and `useApp()` gives the terminal to another program, such as `$EDITOR`
+  or a pager, and draws the app again when it is done.
 - `useProgramStatusSupport()` and `programStatusSupport` on the app ask the terminal whether it keeps
   the status a program reports with `OSC 7501`.
 - `useTerminalColors()` and `terminalColors` on the app read the terminal's own foreground,

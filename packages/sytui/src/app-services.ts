@@ -29,6 +29,7 @@ export function createAppServices(request: {
     repaint: () => {
       started().repaint();
     },
+    withTerminal: async (work) => started().withTerminal(work),
     setMouseReporting: (reporting) => {
       started().setMouseReporting(reporting);
     },

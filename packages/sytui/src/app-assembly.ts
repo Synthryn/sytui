@@ -1,3 +1,4 @@
+import { appTerminalLoan } from "./app-terminal-loan.ts";
 import { createSelectionInputRelay } from "./selection-paint.ts";
 import { createNodeTerminalApp } from "./host/terminal-factory.ts";
 import { streamIsTTY } from "./host/stdio-utils.ts";
@@ -458,6 +459,8 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
       throw new Error("application selection binding is unavailable");
     selectionPaint.bind(nativeApp.requestSelectionPaint);
     forceNativeFullFrameAfterNextRoot = nativeApp.forceNativeFullFrameAfterNextRoot;
+    const loan = appTerminalLoan(interactionApp);
+    if (loan !== undefined) loan.beforeRepaint = nativeApp.forceNativeFullFrameAfterNextRoot;
     refreshAfterNativeRead = nativeApp.refreshAfterNativeRead;
     repaint = nativeApp.repaint;
     return Object.freeze({ app: nativeApp.app, resize: nativeApp.resize });
