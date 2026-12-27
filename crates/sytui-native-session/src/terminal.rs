@@ -379,6 +379,8 @@ pub(super) struct NativeTerminal {
     split_footer: Option<split_footer::SplitFooter>,
     /// The footer moved or the screen was cleared under it: the next frame repaints it whole.
     split_footer_repaint: bool,
+    /// The terminal was given back and something else may be drawing on it.
+    released: bool,
     /// Background SGR of the last complete footer frame's first cell; empty for the default.
     split_footer_background: Vec<u8>,
     graphics_reupload_generation: u64,

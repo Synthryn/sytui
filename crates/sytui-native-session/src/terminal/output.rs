@@ -105,6 +105,7 @@ impl NativeTerminal {
         result.map_err(|error| {
             BindingError::invalid_state(format!("native terminal suspend failed: {error}"))
         })?;
+        self.released = true;
         self.forget_discarded_answers()
     }
 
@@ -119,6 +120,7 @@ impl NativeTerminal {
         result.map_err(|error| {
             BindingError::invalid_state(format!("native terminal resume failed: {error}"))
         })?;
+        self.released = false;
         self.split_footer_repaint = self.split_footer.is_some();
         // The shell drew over the screen meanwhile: the next frame must reach the terminal even
         // when its bytes equal the last ones written.
@@ -336,6 +338,39 @@ impl NativeTerminal {
         }
     }
 
+    fn remove_images_before_close(&mut self, cancel: &AtomicBool) -> BindingResult<()> {
+        self.release_static_probe_unless(cancel);
+        let maximum_writes = self.maximum_output()?.max(1);
+        self.recover_graphics_cleanup(maximum_writes, cancel)?;
+        if self.graphics.has_state() {
+            let maximum_output = self.maximum_output()?;
+            let generation = self.probe_generation();
+            let (candidate, envelope) = self
+                .graphics
+                .prepare_cleanup_for_generation(&[], maximum_output, &generation)
+                .map_err(|error| {
+                    BindingError::invalid_input(format!("native graphics cleanup failed: {error}"))
+                })?;
+            match self.write_envelope(&envelope, None, maximum_writes, cancel) {
+                Ok(_) => self.graphics = candidate,
+                Err(error) => {
+                    let generation = self.probe_generation();
+                    self.graphics_cleanup = Some(KittyGraphicsCleanup {
+                        source_route_generation: generation.route().to_owned(),
+                        candidate,
+                        envelope,
+                    });
+                    return Err(error);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Restore the terminal and end the session.
+    ///
+    /// After [`Self::suspend`] the modes are already restored and the screen is not ours, so
+    /// nothing is written.
     pub(crate) fn close(&mut self) -> BindingResult<()> {
         if self.restoration_owner.mouse_restore_failed() {
             self.transfer_session_restoration_to_owner();
@@ -350,35 +385,14 @@ impl NativeTerminal {
         self.clear_cursor_probe();
         self.clear_runtime_kitty_frames();
         let cancel = AtomicBool::new(false);
-        self.release_static_probe_unless(&cancel);
-        let maximum_writes = self.maximum_output()?.max(1);
-        self.recover_graphics_cleanup(maximum_writes, &cancel)?;
-        if self.graphics.has_state() {
-            let maximum_output = self.maximum_output()?;
-            let generation = self.probe_generation();
-            let (candidate, envelope) = self
-                .graphics
-                .prepare_cleanup_for_generation(&[], maximum_output, &generation)
-                .map_err(|error| {
-                    BindingError::invalid_input(format!("native graphics cleanup failed: {error}"))
-                })?;
-            match self.write_envelope(&envelope, None, maximum_writes, &cancel) {
-                Ok(_) => self.graphics = candidate,
-                Err(error) => {
-                    let generation = self.probe_generation();
-                    self.graphics_cleanup = Some(KittyGraphicsCleanup {
-                        source_route_generation: generation.route().to_owned(),
-                        candidate,
-                        envelope,
-                    });
-                    return Err(error);
-                }
-            }
+        if !self.released {
+            self.remove_images_before_close(&cancel)?;
+            self.await_status_answers_before_release();
         }
-        self.await_status_answers_before_release();
         // Hand raw/alternate restoration back to the shared owner if one retry failed.
         let mouse_release = self.set_mouse_mode_lease_with_confirmation(false, false);
-        let exit_footer = self.write_split_footer_exit(&cancel);
+        let exit_footer =
+            if self.released { Ok(()) } else { self.write_split_footer_exit(&cancel) };
         let terminal_restore = if self.restoration_owner.mouse_restore_failed() {
             self.transfer_session_restoration_to_owner();
             Err(BindingError::invalid_state("native mouse mode restoration is unknown"))

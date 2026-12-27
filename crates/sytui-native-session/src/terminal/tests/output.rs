@@ -36,6 +36,55 @@ fn split_footer_suspend_leaves_the_footer_and_resume_repaints_in_full() {
     assert!(terminal.split_footer_needs_repaint());
 }
 
+/// A terminal showing one image above a footer, and a record of every byte it is sent.
+fn image_above_a_footer() -> (NativeTerminal, Arc<OutputDelayHook>) {
+    let mut terminal =
+        NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+    terminal
+        .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+        .expect("trusted test evidence");
+    let plan = committed_graphics_fixture(0);
+    terminal
+        .write_committed_graphics_frame(b"", Some(&plan), 8, &AtomicBool::new(false))
+        .expect("graphics frame");
+    terminal.observe_probe_record(&kitty_reply(7, "kitty", "Gi=1", "OK")).expect("upload answer");
+    terminal.observe_probe_record(&sign_of_life(7, "kitty")).expect("placement answer");
+    assert!(terminal.runtime_kitty_frames.is_empty(), "the terminal confirmed the image");
+    assert!(terminal.graphics.has_state(), "the terminal shows the image");
+    terminal.enable_split_footer(3);
+    let written = OutputDelayHook::new();
+    written.armed.store(false, Ordering::Release);
+    terminal.set_output_delay_hook(Arc::clone(&written));
+    (terminal, written)
+}
+
+#[test]
+fn closing_a_suspended_terminal_writes_nothing_over_its_borrower() {
+    let (mut terminal, written) = image_above_a_footer();
+    terminal.suspend(&AtomicBool::new(false)).expect("suspend");
+    let before = written.transcript();
+    assert!(!before.is_empty(), "the suspend itself leaves the footer");
+    assert!(terminal.graphics.has_state(), "an image is still on the terminal");
+
+    terminal.close().expect("close while suspended");
+    drop(terminal);
+    assert_eq!(written.transcript(), before);
+}
+
+#[test]
+fn closing_a_resumed_terminal_still_removes_its_images_and_footer() {
+    let (mut terminal, written) = image_above_a_footer();
+    terminal.suspend(&AtomicBool::new(false)).expect("suspend");
+    terminal.resume().expect("resume");
+    let before = written.transcript().len();
+
+    terminal.close().expect("close after the resume");
+    let output = written.transcript().split_off(before).concat();
+    assert!(output.windows(4).any(|window| window == b"a=d,"), "images are deleted: {output:?}");
+    let footer_exit = b"\x1b[0m\x1b[?6l\x1b[r\x1b[5;1H\r\n";
+    assert!(output.windows(footer_exit.len()).any(|window| window == footer_exit), "{output:?}");
+}
+
 #[test]
 fn native_close_completes_session_restore_after_mouse_release_failure() {
     let mut terminal = NativeTerminal::new_injected(80, 24, 1024).expect("injected terminal");

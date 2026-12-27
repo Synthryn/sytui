@@ -274,6 +274,7 @@ impl NativeTerminal {
             resize_generation: 0,
             split_footer: None,
             split_footer_repaint: false,
+            released: false,
             split_footer_background: Vec::new(),
             graphics_reupload_generation: 0,
             painted_route: None,
