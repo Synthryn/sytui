@@ -132,7 +132,7 @@ export function nativeTerminalColors(
 
 /**
  * Offer a terminal reply to the colour question of a running app; true when it is a colour answer.
- * Late answers are taken too once the app has asked, so they never reach its input handlers.
+ * Answers with no question out are taken too, so a late one never reaches the input handlers.
  */
 export function acceptTerminalColorsReply(
   read: SytuiTerminalColorsRead,
