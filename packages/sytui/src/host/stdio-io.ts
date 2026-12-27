@@ -146,6 +146,11 @@ export class StdioOutputIo {
     this.#capturedOutput.restore(this.#output);
   }
 
+  /** Handle what was written to stdout while the terminal was lent. */
+  returnOutput(): void {
+    this.#capturedOutput.returnFromLoan();
+  }
+
   restoreWhenSettled(
     restoreModes: () => Error | undefined,
     restoreInput: () => Error | undefined,

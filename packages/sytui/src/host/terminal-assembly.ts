@@ -1,5 +1,8 @@
 import { defaultResizeSource } from "./resize-source.ts";
+import { TerminalAppError } from "./app-error.ts";
 import { releaseHeldOutput } from "./held-output.ts";
+import type { TerminalLender, TerminalLoan } from "./terminal-loan.ts";
+import type { StdioLoanHooks } from "./stdio-lifecycle.ts";
 import { omitUndefined } from "../runtime/optional.ts";
 import { startTimer, type Timer } from "../runtime/timers.ts";
 import { CommandRegistry } from "../core/interaction-commands.ts";
@@ -44,6 +47,7 @@ import { isRecognizedTerminalFamily } from "./platform-selection.ts";
 import { terminfoAddressesCursor } from "./terminfo-cursor.ts";
 import {
   createStdioTerminal,
+  lendStdioTerminal,
   type StdioJobControlSignalSource,
   type StdioInputStream,
   type StdioInputOwnership,
@@ -204,6 +208,8 @@ export interface NodeTerminalApp<State, Root> {
   readonly selection: PlatformProfileSelection;
   readonly session: TerminalSession;
   readonly stdio: StdioTerminal | null;
+  /** Lends the terminal to another program; absent when the app does not own one. */
+  readonly lender?: TerminalLender;
   readonly screen: TerminalScreenOptions;
   readonly writer: SerializedWriter;
   /** Inline footer controls; they reject unless the app owns a split-footer stdio terminal. */
@@ -243,7 +249,7 @@ export function assembleNodeTerminalApp<State, Root>(
     input,
     output,
   );
-  const { hostModes, rawMode, screen, sessionRef, stdio } = terminal;
+  const { hostModes, lender, rawMode, screen, sessionRef, stdio } = terminal;
   const adapter = selection.adapter;
   const routeConfiguration = requirePlatformRouteConfiguration(
     route,
@@ -325,6 +331,7 @@ export function assembleNodeTerminalApp<State, Root>(
     host,
     inline: createInlineScreen(app, session, stdio),
     interaction,
+    ...(lender === undefined ? {} : { lender }),
     probes,
     selection,
     session,
@@ -450,6 +457,7 @@ interface StandardTerminalBoundary {
   readonly screen: TerminalScreenOptions;
   readonly sessionRef: { current: TerminalSession | null };
   readonly stdio: StdioTerminal;
+  readonly lender?: TerminalLender;
 }
 
 function createStandardTerminalBoundary<State, Root>(
@@ -473,6 +481,18 @@ function createStandardTerminalBoundary<State, Root>(
   const resizeSource = resolveResizeSource(options, environment, output);
   const jobControl = options.jobControl === true && selection.kind === "posix-tty";
   const sessionRef = { current: null as TerminalSession | null };
+  const suspendOwner = (): void => {
+    const report = requireJobControlSession(sessionRef.current).suspendSync();
+    const error = report.errors[0];
+    if (error !== undefined) throw error;
+    options.jobControlSuspended?.();
+  };
+  const resumeOwner = (): void => {
+    const report = requireJobControlSession(sessionRef.current).resumeSync();
+    const error = report.errors[0];
+    if (error !== undefined) throw error;
+    options.jobControlResume?.();
+  };
   const stdio = createStdioTerminal(
     omitUndefined({
       clock: options.clock,
@@ -497,19 +517,9 @@ function createStandardTerminalBoundary<State, Root>(
       ...(jobControl
         ? {
             jobControl: true,
-            jobControlResume: () => {
-              const current = requireJobControlSession(sessionRef.current);
-              const report = current.resumeSync();
-              const error = report.errors[0];
-              if (error !== undefined) throw error;
-              options.jobControlResume?.();
-            },
+            jobControlResume: resumeOwner,
             jobControlStop: () => {
-              const current = requireJobControlSession(sessionRef.current);
-              const report = current.suspendSync();
-              const error = report.errors[0];
-              if (error !== undefined) throw error;
-              options.jobControlSuspended?.();
+              suspendOwner();
               // After the screen is given back and before the process stops.
               releaseHeldOutput();
               options.jobControlStop?.();
@@ -518,7 +528,16 @@ function createStandardTerminalBoundary<State, Root>(
         : {}),
     }),
   );
+  const lender =
+    selection.kind === "plain"
+      ? undefined
+      : createLender(selection.kind, sessionRef, stdio, {
+          suspend: suspendOwner,
+          resume: resumeOwner,
+          stop: () => options.jobControlStop?.(),
+        });
   return Object.freeze({
+    ...(lender === undefined ? {} : { lender }),
     hostModes,
     rawMode,
     screen: {
@@ -674,6 +693,33 @@ function refreshStandardViewport(
 function renderDimensions(terminal: StdioTerminal["handle"]): TerminalDimensions {
   const geometry = terminal.geometry;
   return Object.freeze({ columns: geometry.renderWidth, rows: geometry.renderHeight });
+}
+
+function createLender(
+  kind: PlatformProfileSelection["kind"],
+  sessionRef: { readonly current: TerminalSession | null },
+  stdio: StdioTerminal,
+  hooks: StdioLoanHooks,
+): TerminalLender {
+  return Object.freeze({
+    lend: async (): Promise<TerminalLoan> => {
+      const refused =
+        kind !== "posix-tty"
+          ? "lending is not supported on Windows"
+          : sessionRef.current?.snapshot.state === "suspended"
+            ? "the terminal session is suspended"
+            : null;
+      if (refused !== null) {
+        throw new TerminalAppError(
+          "SYTUI_APP_INVALID_STATE",
+          "a POSIX terminal with an active session",
+          refused,
+          "run the program outside the app, or resume the session first",
+        );
+      }
+      return await lendStdioTerminal(stdio.handle, hooks);
+    },
+  });
 }
 
 function requireJobControlSession(session: TerminalSession | null): TerminalSession {

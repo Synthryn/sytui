@@ -8,7 +8,8 @@ import type {
 import { resizeDimensions, sameDimensions } from "./stdio-dimensions.ts";
 import { StdioInputLifecycle } from "./stdio-input-lifecycle.ts";
 import { StdioInputFraming } from "./stdio-framing.ts";
-import { StdioLifecycle } from "./stdio-lifecycle.ts";
+import { StdioLifecycle, type StdioLoanHooks } from "./stdio-lifecycle.ts";
+import type { TerminalLoan } from "./terminal-loan.ts";
 import { StdioOutputIo } from "./stdio-io.ts";
 import type { StdioProcessSignal } from "./stdio-signals.ts";
 import { StalledInterruptWatch } from "./stalled-interrupt-watch.ts";
@@ -151,6 +152,18 @@ export interface StdioTerminal {
   readonly sink: WriterSink;
 }
 
+/** Kept off the public handle; lending goes through `lendStdioTerminal`. */
+const LIFECYCLES = new WeakMap<object, StdioLifecycle>();
+
+export function lendStdioTerminal(
+  handle: StdioTerminalHandle,
+  hooks: StdioLoanHooks,
+): Promise<TerminalLoan> {
+  const lifecycle = LIFECYCLES.get(handle);
+  if (lifecycle === undefined) return Promise.reject(new Error("unknown stdio terminal handle"));
+  return lifecycle.lend(hooks);
+}
+
 export class StdioTerminalHandle implements NodeTerminalHandle {
   readonly #input: StdioInputStream;
   readonly #inputFlow: StdioInputLifecycle;
@@ -215,6 +228,7 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
       signalSource: configuration.signalSource,
       surfaceId: configuration.surfaceId,
     });
+    LIFECYCLES.set(this, this.#lifecycle);
   }
 
   get sink(): WriterSink {

@@ -594,12 +594,8 @@ function assemblePublicNodeApp<State>(
       ? {}
       : { jobControlSource: request.jobControlSource }),
     ...(request.jobControlStop === undefined ? {} : { jobControlStop: request.jobControlStop }),
-    ...(request.jobControl
-      ? {
-          jobControlResume: request.jobControlResume,
-          jobControlSuspended: request.jobControlSuspended,
-        }
-      : {}),
+    jobControlResume: request.jobControlResume,
+    jobControlSuspended: request.jobControlSuspended,
     interaction: request.interaction,
     renderRoot: request.renderRoot,
     resourceProfile: request.resourceProfile,

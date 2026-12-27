@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { shiftClickSetting } from "../env/env.ts";
 import { writeSync } from "node:fs";
 import { logEvent } from "../core/logging.ts";
@@ -61,6 +62,33 @@ export function releaseHeldOutput(): void {
 
 let stderr: HeldStderr | null = null;
 let alternate = false;
+/** What standard error held or was sent while the terminal was lent. */
+const keptStderr = new HeldBytes();
+
+const loanScope = new AsyncLocalStorage<object>();
+let loan: object | null = null;
+
+/**
+ * Name the loan that has the terminal, once its modes are restored; `null` before they are taken
+ * back. Until then nothing may write mode bytes.
+ */
+export function markTerminalLent(token: object | null): void {
+  loan = token;
+}
+
+export function terminalLent(): boolean {
+  return loan !== null;
+}
+
+/** Run a loan's work, whose own output reaches the terminal. */
+export function runForLoan<Result>(token: object, work: () => Result): Result {
+  return loanScope.run(token, work);
+}
+
+/** Whether the caller is the work of the loan that has the terminal. */
+export function writesForLoan(): boolean {
+  return loan !== null && loanScope.getStore() === loan;
+}
 
 /**
  * Keep descriptor 2 away from the terminal until `releaseStderr`, so that a panic or a fatal error
@@ -69,6 +97,7 @@ let alternate = false;
 export function holdStderr(alternateScreen: boolean): void {
   alternate = alternateScreen;
   if (stderr !== null) return;
+  restoreStreamWrites();
   // Node builds the stream from the descriptor's kind, which has to be the terminal.
   void process.stderr;
   try {
@@ -96,6 +125,28 @@ function redirectStreamWrites(): void {
   });
 }
 
+function restoreStreamWrites(): void {
+  const write: unknown = Reflect.get(process.stderr, "write");
+  if (write === writeHeld || write === writeLent) Reflect.deleteProperty(process.stderr, "write");
+}
+
+/** During a loan only its work writes to the terminal; everything else waits. */
+function writeLent(
+  chunk: string | Uint8Array,
+  encoding?: BufferEncoding | (() => void),
+  callback?: () => void,
+): boolean {
+  if (writesForLoan()) return writeHeld(chunk, encoding, callback);
+  keptStderr.add(
+    typeof chunk === "string"
+      ? Buffer.from(chunk, typeof encoding === "string" ? encoding : undefined)
+      : chunk,
+  );
+  const done = typeof encoding === "function" ? encoding : callback;
+  if (done !== undefined) queueMicrotask(done);
+  return true;
+}
+
 function writeHeld(
   chunk: string | Uint8Array,
   encoding?: BufferEncoding | (() => void),
@@ -112,22 +163,40 @@ function writeHeld(
   return true;
 }
 
-/** Give descriptor 2 back and print what was written to it; call once the terminal is restored. */
-export function releaseStderr(): void {
+/** Give descriptor 2 back and keep what was written to it. */
+function takeStderr(): void {
   const held = stderr;
   if (held === null) return;
   stderr = null;
-  if (Reflect.get(process.stderr, "write") === writeHeld) {
-    Reflect.deleteProperty(process.stderr, "write");
-  }
+  restoreStreamWrites();
   try {
     const text = held.release();
-    if (text === null || text === "") return;
-    logEvent("warn", "terminal.held_stderr", { text });
-    writeAll(2, Buffer.from(text));
+    if (text !== null && text !== "") keptStderr.add(Buffer.from(text));
   } catch (cause: unknown) {
     logEvent("error", "terminal.stderr_release_failed", { cause: String(cause) });
   }
+}
+
+/** Give descriptor 2 to a loan: its work writes there, and what was held stays held. */
+export function lendStderr(): void {
+  if (stderr === null) return;
+  takeStderr();
+  if (Object.hasOwn(process.stderr, "write")) return;
+  Object.defineProperty(process.stderr, "write", {
+    configurable: true,
+    writable: true,
+    value: writeLent,
+  });
+}
+
+/** Give descriptor 2 back and print what was written to it; call once the terminal is restored. */
+export function releaseStderr(): void {
+  takeStderr();
+  restoreStreamWrites();
+  const bytes = keptStderr.take();
+  if (bytes === null) return;
+  logEvent("warn", "terminal.held_stderr", { text: Buffer.from(bytes).toString() });
+  writeAll(2, bytes);
 }
 
 /** A terminal descriptor may be non-blocking; what a closed one refuses has nowhere else to go. */

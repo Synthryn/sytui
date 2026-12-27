@@ -1,4 +1,12 @@
-import { HeldBytes, onHeldOutputExit, writeAll, plainRow } from "./held-output.ts";
+import {
+  HeldBytes,
+  onHeldOutputExit,
+  writeAll,
+  plainRow,
+  terminalLent,
+  writesForLoan,
+} from "./held-output.ts";
+import { capturedEnvelope, encode, frameEnvelope, toCapturedBytes } from "./captured-bytes.ts";
 import { completeFrameBackground } from "./canvas-background.ts";
 import { RegionSafeOutput } from "./region-safe-output.ts";
 import {
@@ -98,6 +106,8 @@ export class CapturedOutput {
   #releaseInput: (() => Error | undefined) | null = null;
   /** Writes that would draw over an alternate screen, printed once it is left. */
   readonly #held = new HeldBytes();
+  /** What others wrote while the terminal was lent. */
+  readonly #lentWrites = new HeldBytes();
   /** Where a natively owned split footer takes captured rows; `"ended"` once it stops. */
   #route: CaptureRoute | "ended" | null = null;
   #routed: Promise<void> = Promise.resolve();
@@ -327,6 +337,7 @@ export class CapturedOutput {
     this.#forgetExit?.();
     this.#forgetExit = null;
     if (processCapture.current === this) delete processCapture.current;
+    this.#detachOutputSettlement();
     if (CAPTURE_LEASES.get(output) !== this.#owner) {
       throw new Error("stdio output capture lease is stale");
     }
@@ -347,6 +358,12 @@ export class CapturedOutput {
     this.#descriptor = undefined;
     this.#patched = false;
     this.#printHeld((bytes) => void this.#writeOutput(bytes));
+  }
+
+  /** Handle what others wrote while the terminal was lent. */
+  returnFromLoan(): void {
+    const bytes = this.#lentWrites.take();
+    if (bytes !== null) this.#capture([bytes]);
   }
 
   /** Hold what is written from now on; resolves once the rows already sent have settled. */
@@ -372,6 +389,8 @@ export class CapturedOutput {
   #printHeld(write: (bytes: Uint8Array) => void): void {
     this.#held.add(encode(plainRow(this.#partialRow)));
     this.#partialRow = "";
+    const lent = this.#lentWrites.take();
+    if (lent !== null) this.#held.add(lent);
     const bytes = this.#held.take();
     if (bytes !== null) write(bytes);
   }
@@ -461,6 +480,12 @@ export class CapturedOutput {
     const chunk = arguments_[0];
     const encoding = typeof arguments_[1] === "string" ? arguments_[1] : undefined;
     const bytes = chunk === undefined ? new Uint8Array() : toCapturedBytes(chunk, encoding);
+    if (terminalLent()) {
+      if (writesForLoan()) return this.#writeOutput(bytes, callback);
+      this.#lentWrites.add(bytes);
+      if (callback !== undefined) queueMicrotask(() => callback());
+      return true;
+    }
     if (holding) {
       if (typeof this.#route === "function") this.#sendRows(bytes);
       else this.#held.add(bytes);
@@ -821,47 +846,6 @@ function inheritedWrite(output: object): unknown {
 
 function isOutputWriteMethod(value: unknown): value is OutputWriteMethod {
   return typeof value === "function";
-}
-
-function toCapturedBytes(value: unknown, encoding: unknown): Uint8Array {
-  if (value instanceof Uint8Array) return Uint8Array.from(value);
-  if (value instanceof ArrayBuffer) return new Uint8Array(value.slice(0));
-  if (typeof value !== "string") throw new TypeError("stdio captured output must be bytes or text");
-  if (encoding === undefined || encoding === "utf8" || encoding === "utf-8") {
-    return new TextEncoder().encode(value);
-  }
-  if (encoding === "base64" || encoding === "hex") {
-    return Uint8Array.from(Buffer.from(value, encoding));
-  }
-  throw new TypeError("stdio captured output encoding is unsupported");
-}
-
-function capturedEnvelope(
-  bytes: Uint8Array,
-  geometry: TerminalScreenGeometry,
-  screen: TerminalScreenOptions,
-): Uint8Array {
-  const { renderOffset } = geometry;
-  if (screen.screenMode !== "split-footer") return bytes;
-  return concatBytes([
-    encode(`\u001b[1;${renderOffset || geometry.terminalHeight}r\u001b[?6h\u001b[H`),
-    bytes,
-    encode("\u001b[0m\u001b[?6l\u001b[r"),
-  ]);
-}
-
-function frameEnvelope(bytes: Uint8Array, geometry: TerminalScreenGeometry): Uint8Array {
-  const { renderOffset, terminalHeight } = geometry;
-  const footerTop = renderOffset + 1;
-  return concatBytes([
-    encode(`\u001b[${footerTop};${terminalHeight}r\u001b[?6h\u001b[H`),
-    bytes,
-    encode("\u001b[0m\u001b[?6l\u001b[r"),
-  ]);
-}
-
-function encode(value: string): Uint8Array {
-  return new TextEncoder().encode(value);
 }
 
 function asOutputError(cause: unknown, fallback: string): Error {

@@ -1,5 +1,14 @@
-import { holdStderr, releaseStderr } from "./held-output.ts";
-import { type Timer, whenProcessIdle } from "../runtime/timers.ts";
+import { logEvent } from "../core/logging.ts";
+import { toAppError, TerminalAppError } from "./app-error.ts";
+import {
+  holdStderr,
+  lendStderr,
+  markTerminalLent,
+  releaseStderr,
+  runForLoan,
+} from "./held-output.ts";
+import { ignore, ignoreInterrupts, INTERRUPTS, type IgnoredInterrupts } from "./loan-signals.ts";
+import { startImmediate, type Timer, whenProcessIdle } from "../runtime/timers.ts";
 import type {
   NodeTerminalHandleCloseResult,
   NodeTerminalHandleOpenResult,
@@ -27,6 +36,7 @@ import type {
 } from "./stdio.ts";
 import type { StdioProcessSignal } from "./stdio-signals.ts";
 import type { StdioTerminalMode } from "./stdio-mode.ts";
+import type { TerminalLoan } from "./terminal-loan.ts";
 import type { ScreenMode } from "./screen.ts";
 
 export type StdioHandleState = "closed" | "closing" | "new" | "open";
@@ -51,6 +61,22 @@ export interface StdioLifecycleOptions {
   readonly screenMode: ScreenMode;
   readonly signalSource: StdioSignalSource | null;
   readonly surfaceId: string;
+}
+
+/** What the owner of the handle does around lending the terminal. */
+export interface StdioLoanHooks {
+  /** Give the session's and the native modes back. */
+  readonly suspend: () => void;
+  /** Take them again. */
+  readonly resume: () => void;
+  /** Stop the process for the shell; nothing is restored again. */
+  readonly stop: () => void;
+}
+
+interface ActiveLoan {
+  readonly hooks: StdioLoanHooks;
+  /** Null when the signals are not the process's own. */
+  interrupts: IgnoredInterrupts | null;
 }
 
 /** Owns stream listeners, terminal mode transitions, and close restoration. */
@@ -81,6 +107,7 @@ export class StdioLifecycle {
   #idleEnd: Timer | undefined;
   #jobControlAttached = false;
   #jobControlPhase: "active" | "suspended" | "suspending" | "resuming" = "active";
+  #loan: ActiveLoan | null = null;
   #openRawMode = false;
   #openInteractive = false;
   #state: StdioHandleState = "new";
@@ -136,12 +163,11 @@ export class StdioLifecycle {
 
   readonly #onSuspendSignal = (): void => {
     if (this.#state !== "open" || this.#jobControlPhase !== "active") return;
+    if (this.#loan !== null) return this.#stopWhileLent(this.#loan);
     this.#jobControlPhase = "suspending";
     try {
-      const report = this.#outputIo.modes.suspendSync();
-      if (report.errors.length > 0)
-        return this.#failAndClose(describeModeReport("stdio suspend failed", report));
-      this.#input.pause();
+      const failed = this.#giveBackModes();
+      if (failed !== null) return this.#failAndClose(failed);
       // Mark suspended before calling the owner, which may deliver another signal while it stops
       // the process; that signal must not replay restoration.
       this.#jobControlPhase = "suspended";
@@ -157,21 +183,139 @@ export class StdioLifecycle {
     }
   };
 
+  /** A lent terminal stays suspended through SIGCONT: the phase is still active. */
   readonly #onContinueSignal = (): void => {
     if (this.#state !== "open" || this.#jobControlPhase !== "suspended") return;
     this.#jobControlPhase = "resuming";
     try {
-      const report = this.#outputIo.modes.resumeSync();
-      if (report.errors.length > 0)
-        return this.#failAndClose(describeModeReport("stdio resume failed", report));
-      this.#jobControlResume?.();
-      this.#holdStderr();
-      this.#input.resume();
+      const failed = this.#takeBack(this.#jobControlResume);
+      if (failed !== null) return this.#failAndClose(failed);
       this.#jobControlPhase = "active";
     } catch (cause: unknown) {
       this.#failAndClose(`stdio resume failed: ${describeCause(cause)}`);
     }
   };
+
+  /** Restore the handle's modes and stop reading; returns why that failed. */
+  #giveBackModes(): string | null {
+    const report = this.#outputIo.modes.suspendSync();
+    if (report.errors.length > 0) return describeModeReport("stdio suspend failed", report);
+    this.#input.pause();
+    return null;
+  }
+
+  /** Take the modes, the owner's state and the input back; returns why that failed. */
+  #takeBack(resumeOwner: (() => void) | null): string | null {
+    const report = this.#outputIo.modes.resumeSync();
+    if (report.errors.length > 0) return describeModeReport("stdio resume failed", report);
+    resumeOwner?.();
+    this.#holdStderr();
+    this.#input.resume();
+    return null;
+  }
+
+  #stopWhileLent(loan: ActiveLoan): void {
+    try {
+      loan.hooks.stop();
+    } catch (cause: unknown) {
+      logEvent("warn", "terminal.stop_failed", { cause: String(cause) });
+    }
+  }
+
+  /** Give the terminal away without stopping the process. */
+  async lend(hooks: StdioLoanHooks): Promise<TerminalLoan> {
+    this.#assertLendable();
+    const loan: ActiveLoan = { hooks, interrupts: null };
+    this.#loan = loan;
+    let ownerSuspended = false;
+    try {
+      const failed = this.#giveBackModes();
+      if (failed !== null) throw new Error(failed);
+      ownerSuspended = true;
+      hooks.suspend();
+      lendStderr();
+      this.#listenForInterrupts(false);
+    } catch (cause: unknown) {
+      this.#loan = null;
+      this.#listenForInterrupts(true);
+      this.#abortLoan(ownerSuspended ? hooks.resume : null);
+      throw toAppError("terminal lend", cause);
+    }
+    markTerminalLent(loan);
+    if (this.#signalSource === null || this.#signalSource === process) {
+      loan.interrupts = ignoreInterrupts();
+    }
+    // A paused stdin stops reading one turn later.
+    await new Promise<void>((resolve) => void startImmediate(resolve));
+    let returned: boolean | undefined;
+    return Object.freeze({
+      run: async <Result>(work: () => Promise<Result> | Result): Promise<Result> =>
+        await runForLoan(loan, async () => await work()),
+      end: (): boolean => {
+        if (returned !== undefined) return returned;
+        returned = false;
+        returned = this.#endLoan(loan);
+        return returned;
+      },
+    });
+  }
+
+  #assertLendable(): void {
+    const refused =
+      this.#state !== "open"
+        ? "the terminal is not open"
+        : !this.#openInteractive
+          ? "the terminal is not owned"
+          : this.#jobControlPhase !== "active"
+            ? "the terminal is suspended"
+            : this.#loan !== null
+              ? "the terminal is already lent"
+              : null;
+    if (refused === null) return;
+    throw new TerminalAppError(
+      "SYTUI_APP_INVALID_STATE",
+      "an open, owned terminal that is neither suspended nor lent",
+      refused,
+      "lend a running app's terminal once at a time",
+    );
+  }
+
+  /** Undo a partial give-back; a terminal that cannot be taken back ends the session. */
+  #abortLoan(resumeOwner: (() => void) | null): void {
+    try {
+      const failed = this.#takeBack(resumeOwner);
+      if (failed !== null) this.#failAndClose(failed);
+    } catch (cause: unknown) {
+      this.#failAndClose(`stdio resume failed: ${describeCause(cause)}`);
+    }
+  }
+
+  #endLoan(loan: ActiveLoan): boolean {
+    this.#loan = null;
+    markTerminalLent(null);
+    // The app closed during the loan: the modes are already restored, only held output is left.
+    if (this.#state !== "open") {
+      loan.interrupts?.release();
+      this.#outputIo.releaseOutput();
+      releaseStderr();
+      return false;
+    }
+    let failed: string | null;
+    try {
+      failed = this.#takeBack(loan.hooks.resume);
+    } catch (cause: unknown) {
+      failed = `stdio resume failed: ${describeCause(cause)}`;
+    }
+    loan.interrupts?.release();
+    this.#listenForInterrupts(true);
+    if (failed !== null) {
+      this.#failAndClose(failed);
+      throw toAppError("terminal return", new Error(failed));
+    }
+    this.#outputIo.returnOutput();
+    this.#onResize();
+    return true;
+  }
 
   /** While the app owns the process terminal, stray stderr must not draw over it. */
   #holdStderr(): void {
@@ -181,7 +325,8 @@ export class StdioLifecycle {
   }
 
   readonly #onResize = (...arguments_: unknown[]): void => {
-    this.#onResizeCallback(...arguments_);
+    // The size is read again when a lent terminal returns.
+    if (this.#loan === null) this.#onResizeCallback(...arguments_);
   };
 
   constructor(options: StdioLifecycleOptions) {
@@ -303,9 +448,12 @@ export class StdioLifecycle {
     this.#state = "closing";
     this.#idleEnd?.cancel();
     const failures: CleanupFailure[] = [];
+    const lent = this.#loan !== null;
+    // Before this handle and the app detach their own listeners.
+    this.#loan?.interrupts?.reattach();
     this.#detachSignal(failures);
-    this.#detachStreams(failures, this.#screenMode === "split-footer");
-    recordCleanupFailure(failures, "output", () => this.#outputIo.flush());
+    this.#detachStreams(failures, !lent && this.#screenMode === "split-footer");
+    if (!lent) recordCleanupFailure(failures, "output", () => this.#outputIo.flush());
     recordCleanupFailure(failures, "pause", () => this.#inputFlow.release());
     this.#restoreAfterOutput(failures);
     const printed = this.#outputIo.printHeldFrame();
@@ -317,7 +465,7 @@ export class StdioLifecycle {
     }
     // Split-footer restoration rides behind in-flight writes, including its own
     // exit bytes; the close is confirmed once those writes settle.
-    if (this.#screenMode === "split-footer" && this.#outputIo.pending) {
+    if (!lent && this.#screenMode === "split-footer" && this.#outputIo.pending) {
       this.#closing = this.#outputIo.whenRestored().then(() => this.#settleClose(failures));
       return this.#closing;
     }
@@ -338,7 +486,8 @@ export class StdioLifecycle {
       failures.length === 0
         ? Object.freeze({ outcome: "closed" })
         : Object.freeze({ outcome: "uncertain", reason: describeCleanupFailures(failures) });
-    releaseStderr();
+    // A lent terminal's held output waits for the loan to end.
+    if (this.#loan === null) releaseStderr();
     this.#state = "closed";
     if (result.outcome === "closed") this.#closeResult = result;
     this.#framing.close();
@@ -347,10 +496,12 @@ export class StdioLifecycle {
   }
 
   #restoreAfterOutput(failures: CleanupFailure[]): void {
-    if (this.#screenMode !== "split-footer") {
+    const lent = this.#loan !== null;
+    if (lent || this.#screenMode !== "split-footer") {
+      // Suspended modes release without writing, and a lent stdout stays captured until `end`.
       recordCleanupFailure(failures, "mode", () => this.#outputIo.restoreModes(this.#activeModes));
       recordCleanupFailure(failures, "raw", () => this.#outputIo.restoreInput());
-      recordCleanupFailure(failures, "output", () => this.#outputIo.releaseOutput());
+      if (!lent) recordCleanupFailure(failures, "output", () => this.#outputIo.releaseOutput());
       return;
     }
     this.#outputIo.restoreWhenSettled(
@@ -424,6 +575,21 @@ export class StdioLifecycle {
       } catch (cause: unknown) {
         failures.push({ cause, stage: "detach" });
       }
+    }
+  }
+
+  /**
+   * Ctrl+C and Ctrl+\\ from an injected source are dropped while the terminal is lent. A listener
+   * stays attached so a source backed by the process cannot fall back to ending it. The process's
+   * own listeners are all set aside by `ignoreInterrupts` instead.
+   */
+  #listenForInterrupts(listen: boolean): void {
+    const source = this.#signalSource;
+    if (source === null || source === process) return;
+    for (const signal of INTERRUPTS) {
+      if (!this.#attachedSignals.has(signal)) continue;
+      source.on(signal, listen ? this.#onSignal : ignore);
+      source.removeListener(signal, listen ? ignore : this.#onSignal);
     }
   }
 
