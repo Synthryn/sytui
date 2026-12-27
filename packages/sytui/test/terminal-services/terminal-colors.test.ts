@@ -159,6 +159,17 @@ describe("terminal colors", () => {
     expect(answer("4", "0;rgb:aa/00/00")).toBe(true);
   });
 
+  it("drops default colours that arrived before its own answers began", async () => {
+    const { read, answer } = asking();
+    const colors = read();
+    answer("10", "rgb:11/11/11");
+    answer("11", "rgb:22/22/22");
+    answer("4", "16;rgb:00/00/00");
+    answer("11", "rgb:33/33/33");
+    await vi.advanceTimersByTimeAsync(750);
+    expect(await colors).toEqual({ foreground: null, background: "#333333", palette: null });
+  });
+
   it.each<[string, Record<string, string>]>([
     ["screen", { STY: "1.pts-0.host", TERM: "screen" }],
     ["Mosh", { MOSH_CONNECTION: "1" }],

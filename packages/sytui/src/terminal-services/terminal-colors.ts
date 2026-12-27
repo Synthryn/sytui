@@ -55,7 +55,6 @@ class Question {
   }
 
   accept({ command, payload }: TerminalReplyRecord): void {
-    // The newest answer wins, so a late one to an earlier question is replaced by this one's.
     if (command === "10") this.#foreground = hexColor(payload) ?? this.#foreground;
     else if (command === "11") this.#background = hexColor(payload) ?? this.#background;
     else this.#acceptPalette(payload.split(";"));
@@ -71,8 +70,12 @@ class Question {
       const field = fields[at] ?? "";
       if (!INDEX.test(field)) continue;
       const index = Number(field);
-      if (index === this.#marker) this.#marked = true;
-      else if (this.#marked && index < PALETTE_SIZE) {
+      if (index === this.#marker) {
+        this.#marked = true;
+        // This question's own default colours follow the marker; any held now are older.
+        this.#foreground = null;
+        this.#background = null;
+      } else if (this.#marked && index < PALETTE_SIZE) {
         const color = hexColor(fields[at + 1] ?? "");
         if (color !== null) this.#palette.set(index, color);
       }
