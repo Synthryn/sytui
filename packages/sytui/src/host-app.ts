@@ -94,8 +94,13 @@ function bindDirectHost<State>(
   { theme }: { readonly theme?: PublicTypes.SytuiTheme | undefined },
   { interactionOptions }: Pick<SourceAppOptions<State>, "interactionOptions">,
   inputBindings: readonly SytuiInputBinding[],
-  session: () => NativeSessionHandle | null,
+  leased: () => NativeSessionHandle | null,
 ): void {
+  // Work queued by the last commit can run after the exit: a closed session shows no frame.
+  const session = (): NativeSessionHandle | null => {
+    const current = leased();
+    return current === null || current.isDisposed() ? null : current;
+  };
   source.direct.bind({
     caretAt: (node, column, row, value) => caretInFrame(session(), node, column, row, value),
     nodeAt: (column, row) => {
