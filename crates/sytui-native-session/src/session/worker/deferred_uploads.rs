@@ -268,7 +268,10 @@ fn fail_closed(
 
 #[cfg(test)]
 mod tests {
+    use super::super::scheduling::timed_duties;
     use super::*;
+    use crate::TestValueExt;
+    use crate::terminal::NativeTerminalMode;
 
     #[expect(
         clippy::disallowed_methods,
@@ -286,6 +289,29 @@ mod tests {
             remaining,
             due: Instant::now(),
         }
+    }
+
+    #[test]
+    fn a_lent_terminal_has_no_timed_duty_and_gets_the_follow_up_back() {
+        let clock = Arc::new(Mutex::new(None));
+        let mut runtime = WorkerRuntime::new(
+            NativeTerminalMode::Headless,
+            clock,
+            &Arc::new(AtomicBool::new(false)),
+            None,
+            None,
+            None,
+            None,
+            None,
+            false,
+        )
+        .assert_value("headless runtime");
+        runtime.deferred_uploads = Some(owed(3, 2));
+
+        runtime.terminal_released = true;
+        assert_eq!(timed_duties(&runtime), (None, None));
+        runtime.terminal_released = false;
+        assert!(timed_duties(&runtime).1.is_some());
     }
 
     #[test]

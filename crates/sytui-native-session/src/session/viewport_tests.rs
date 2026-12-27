@@ -12,6 +12,7 @@ mod headless_output;
 mod motion_and_frames;
 mod mouse_mode;
 mod physical_child;
+mod released_terminal;
 mod resize_probes;
 mod startup_resize;
 mod style_evidence;

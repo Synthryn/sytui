@@ -155,10 +155,7 @@ pub(crate) fn execute_resize(
     // The terminal may have clipped or reflowed its screen; a frame at another size that was never
     // drawn leaves the baseline at this size, so the next frame must not diff against it.
     if !unchanged {
-        runtime.engine.reset_frame_baseline();
-        if let Some(pending) = runtime.pending_engine.as_mut() {
-            pending.reset_frame_baseline();
-        }
+        runtime.reset_frame_baselines();
     }
     runtime.frame_columns = columns;
     runtime.frame_rows = rows;

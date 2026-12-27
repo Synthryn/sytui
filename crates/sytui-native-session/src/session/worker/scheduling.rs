@@ -5,6 +5,7 @@ use std::sync::{
     Arc, Condvar, Mutex,
     atomic::{AtomicBool, Ordering},
 };
+use std::time::Duration;
 
 use super::super::coordinator::frame_options;
 #[cfg(test)]
@@ -143,6 +144,17 @@ fn pick_work(
     guard: &mut SessionState,
     runtime: &WorkerRuntime,
 ) -> Result<Option<PendingWork>, CursorWait> {
+    // The terminal is lent out: only giving it back or releasing it again may run. Everything else
+    // keeps its place in the queue.
+    if runtime.terminal_released {
+        let index = guard.work.iter().position(|work| {
+            matches!(
+                work,
+                PendingWork::TerminalControl { command: NativeTerminalControl::Suspend { .. }, .. }
+            )
+        });
+        return Ok(index.and_then(|index| guard.work.remove(index)));
+    }
     let work = if guard.output_desynchronized {
         guard
             .work
@@ -204,6 +216,18 @@ fn register_in_flight(guard: &mut SessionState, work: &PendingWork) {
     }
 }
 
+/// How long until the next reply poll and the next deferred upload. A lent terminal has neither,
+/// so the worker sleeps until it is notified.
+pub(super) fn timed_duties(runtime: &WorkerRuntime) -> (Option<Duration>, Option<Duration>) {
+    if runtime.terminal_released {
+        return (None, None);
+    }
+    (
+        runtime.terminal.next_runtime_kitty_reply_deadline(),
+        runtime.deferred_uploads.as_ref().map(DeferredUploads::wait),
+    )
+}
+
 /// Waits on the nearest timed duty (reply poll, deferred upload) or for a
 /// notification, running the duty that came due; `None` ends the worker.
 fn wait_for_idle_work<'a>(
@@ -214,8 +238,7 @@ fn wait_for_idle_work<'a>(
     runtime: &mut WorkerRuntime,
     cancel: &Arc<AtomicBool>,
 ) -> Option<std::sync::MutexGuard<'a, SessionState>> {
-    let reply_deadline = runtime.terminal.next_runtime_kitty_reply_deadline();
-    let deferred_wait = runtime.deferred_uploads.as_ref().map(DeferredUploads::wait);
+    let (reply_deadline, deferred_wait) = timed_duties(runtime);
     let Some(wait) = reply_deadline.into_iter().chain(deferred_wait).min() else {
         return signal.wait(guard).ok();
     };
@@ -381,14 +404,22 @@ fn execute_terminal_control(
                 NativeTerminalControl::MouseModeLease(lease) => {
                     runtime.terminal.set_mouse_mode_lease(lease.enabled())
                 }
+                // Releasing again would write to whoever holds the terminal now.
                 NativeTerminalControl::Suspend { suspended: true, .. } => {
-                    runtime.terminal_released = true;
-                    runtime.terminal.suspend(cancel)
+                    if std::mem::replace(&mut runtime.terminal_released, true) {
+                        Ok(())
+                    } else {
+                        runtime.terminal.suspend(cancel)
+                    }
                 }
                 // A suspend that timed out was withdrawn: the terminal was never given back.
                 NativeTerminalControl::Suspend { suspended: false, .. } => {
                     if std::mem::take(&mut runtime.terminal_released) {
-                        runtime.terminal.resume().inspect(|()| refresh_pointer_shape(runtime))
+                        runtime.terminal.resume().inspect(|()| {
+                            // The borrower drew over the screen: the next frame must be complete.
+                            runtime.reset_frame_baselines();
+                            refresh_pointer_shape(runtime);
+                        })
                     } else {
                         Ok(())
                     }

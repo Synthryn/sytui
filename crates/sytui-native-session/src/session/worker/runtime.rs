@@ -160,6 +160,14 @@ impl WorkerRuntime {
         Ok(runtime)
     }
 
+    /// Makes the next frame complete, for a screen that does not show what the engines diff against.
+    pub(crate) fn reset_frame_baselines(&mut self) {
+        self.engine.reset_frame_baseline();
+        if let Some(pending) = self.pending_engine.as_mut() {
+            pending.reset_frame_baseline();
+        }
+    }
+
     #[cfg(test)]
     pub(crate) fn wait_for_render_release(&self) {
         if let Some(hook) = self.render_delay_hook.as_ref() {
