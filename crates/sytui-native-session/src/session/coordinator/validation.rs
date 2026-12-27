@@ -145,6 +145,7 @@ fn native_hit_region(
     })?;
     hit.modal_backdrop = region.backdrop;
     hit.actionable = facts.within_actionable(target, owner);
+    hit.surface = facts.nearest(target, |node| node.overlay);
     hit.modal_scope = bind_modal_scope
         .then_some(region.modal_scope.as_ref())
         .flatten()
@@ -166,6 +167,8 @@ struct NodeFacts {
     generation: u64,
     parent: Option<u64>,
     actionable: bool,
+    /// The node's own ID when it is an overlay.
+    overlay: Option<NodeId>,
     /// The node's own `pointer-events` style; unset inherits the parent's.
     pointer_events: Option<OwnPointerEvents>,
     /// Whether the node's own `visibility` hides it; unset inherits the parent's.
@@ -208,6 +211,8 @@ impl HitNodeFacts {
                     parent: node.parent_id().map(NodeId::get),
                     actionable: node.callback_token().is_some()
                         || property_bool(node.properties(), "actionable"),
+                    overlay: property_bool(node.properties(), "overlay")
+                        .then(|| node.handle().node()),
                     pointer_events,
                     hidden: match node.styles().get("visibility") {
                         Some(PropertyValue::Text(value)) => Some(value.as_str() == "hidden"),

@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use sytui_protocol::HostHandle;
+use sytui_protocol::{HostHandle, NodeId};
 
 use crate::{EngineError, EngineResult};
 
@@ -107,8 +107,10 @@ pub struct HitRegion {
     /// A backdrop remains eligible while its modal scope is active.
     pub modal_backdrop: bool,
     /// The region belongs to an actionable element; it captures the pointer
-    /// while decorative regions above it pass the pointer through.
+    /// while decorative regions above it on the same surface pass the pointer through.
     pub actionable: bool,
+    /// The nearest overlay (popover, menu, toast) the region is inside; `None` on the page itself.
+    pub surface: Option<NodeId>,
     /// Optional exact rounded coverage used after the rectangular clip test.
     pub rounded_mask: Option<crate::CrossPlaneClipMask>,
     /// An optional hit area, in viewport coordinates, larger than the visible region. A point
@@ -136,6 +138,7 @@ impl HitRegion {
             modal_scope: None,
             modal_backdrop: false,
             actionable: false,
+            surface: None,
             rounded_mask: None,
             slop: None,
         }
@@ -221,6 +224,7 @@ pub struct HitTestResult {
     paint_order: u64,
     captured: bool,
     actionable: bool,
+    surface: Option<NodeId>,
     /// Whether the cell under the pointer shows selectable text; `true` until a frame says otherwise.
     selectable_text: bool,
 }
@@ -569,6 +573,7 @@ impl HitTestIndex {
                         paint_order: region.paint_order,
                         captured: false,
                         actionable: region.actionable,
+                        surface: region.surface,
                         selectable_text: true,
                     };
                     let distance = (
@@ -597,6 +602,7 @@ impl HitTestIndex {
                 paint_order: region.paint_order,
                 captured: false,
                 actionable: region.actionable,
+                surface: region.surface,
                 selectable_text: true,
             };
             if region.actionable
@@ -612,11 +618,15 @@ impl HitTestIndex {
         // painted behind its control that contains the whole control (its container).
         selected = with_slop(selected, slop.map(|(_, hit)| hit));
         // A decorative region passes the pointer through to an actionable
-        // region beneath it in the same layer; a higher layer (modal backdrop,
-        // popover) still blocks everything below. A slop area is not beneath it:
-        // text beside a control keeps its own clicks.
+        // region beneath it on the same surface; a higher layer (modal backdrop) or another
+        // overlay (popover, submenu) still blocks everything below. A slop area is not
+        // beneath it: text beside a control keeps its own clicks.
         Ok(match (selected, selected_actionable) {
-            (Some(top), Some(actionable)) if !top.actionable && top.layer == actionable.layer => {
+            (Some(top), Some(actionable))
+                if !top.actionable
+                    && top.layer == actionable.layer
+                    && top.surface == actionable.surface =>
+            {
                 Some(actionable)
             }
             (top, _) => top,
@@ -662,6 +672,7 @@ impl HitTestIndex {
                     paint_order: region.paint_order,
                     captured: true,
                     actionable: region.actionable,
+                    surface: region.surface,
                     selectable_text: true,
                 };
                 if selected.as_ref().is_none_or(|current| is_higher(&candidate, current)) {

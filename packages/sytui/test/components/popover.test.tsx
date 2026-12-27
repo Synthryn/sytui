@@ -477,3 +477,59 @@ describe("Popover", () => {
     await expect(mount(h(NoIdPage), SIZE)).rejects.toThrow("needs an id");
   });
 });
+
+/** A page of buttons in a scroll box, with an open bordered popover over it. */
+function CoveredPage(props: { refs: Refs; onPagePress: () => void }): ReactElement {
+  const anchor = useHandleRef();
+  const names = Array.from({ length: 12 }, (_, index) => String(index));
+  return h(
+    "view",
+    { className: "flex-col w-full h-full" },
+    h("view", { id: "covered", ref: anchor, focusable: true }, h("text", null, "anchor")),
+    h(
+      "view",
+      { ref: refTo(props.refs, "page"), className: "flex-col w-full h-[160px] overflow-y-auto" },
+      ...names.map((name) =>
+        h(Button, { key: name, className: "w-full", onPress: props.onPagePress }, `behind ${name}`),
+      ),
+    ),
+    h(
+      Popover,
+      { triggerRef: anchor, isOpen: true, isNonModal: true, placement: "bottom start" },
+      h(
+        "view",
+        {
+          ref: refTo(props.refs, "box"),
+          className: "flex-col w-[20ch] h-[96px] border border-border overflow-y-auto",
+        },
+        ...names.map((name) => h("text", { key: name }, `item ${name}`)),
+      ),
+    ),
+  );
+}
+
+describe("Popover over a page of controls", () => {
+  afterEach(unmountAll);
+
+  it("keeps the wheel and presses on its border", async () => {
+    const refs: Refs = {};
+    let presses = 0;
+    const covered = (): ReactElement =>
+      h(CoveredPage, {
+        refs,
+        onPagePress: () => {
+          presses += 1;
+        },
+      });
+    const view = await mount(covered(), SIZE);
+    await view.rerender(covered());
+    const box = rect(refs, "box");
+    const border = { ...view.getByText("item 1"), row: box.row + 2, column: box.column };
+    await view.user.scroll(border, 3);
+    await view.rerender(covered());
+    expect(view.frame()).not.toContain("item 0");
+    expect(view.frame()).toContain("item 3");
+    await view.user.press(border);
+    expect(presses).toBe(0);
+  });
+});

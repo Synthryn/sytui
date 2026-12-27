@@ -151,6 +151,8 @@ All notable changes to SyTUI are documented here. The format follows
   pointer. A wheel step no longer runs twice when an anchored overlay follows its trigger.
 - Arrow keys that scroll a menu, or a list with `shouldFocusOnHover`, under a resting pointer keep the
   focus they set. `hoverstart` events carry `keyboardScroll` when that is why they fired.
+- The wheel and clicks on the border or padding of a popover, menu or toast stay with it instead of
+  reaching a control behind it.
 - A second mouse button pressed during a drag no longer breaks the first press.
 - Clicks and drags work in terminals without any-motion mouse reporting.
 - The Back and Forward mouse buttons are ignored instead of clicking like the left and middle ones.

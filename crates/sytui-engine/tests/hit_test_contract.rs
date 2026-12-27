@@ -406,6 +406,30 @@ fn actionable_region_above_decorative_captures_and_higher_layers_still_block() {
 }
 
 #[test]
+fn decorative_region_of_an_overlay_blocks_what_is_beneath_the_overlay() {
+    let rect = InteractionRect::new(0, 0, 4, 1);
+    let menu = NodeId::new(10).expect("menu");
+    let submenu = NodeId::new(11).expect("submenu");
+    let page_button = actionable_region(2, rect, 1);
+    let mut menu_item = actionable_region(3, rect, 2);
+    menu_item.surface = Some(menu);
+    let mut border = region(handle(4, 1), rect);
+    border.paint_order = 3;
+    let mut index = HitTestIndex::new();
+    let mut target = |regions: &[HitRegion]| {
+        index.replace(regions).expect("regions");
+        index.hit_test(1, 0).expect("hit").expect("target").target()
+    };
+
+    border.surface = Some(menu);
+    assert_eq!(target(&[page_button.clone(), border.clone()]), handle(4, 1));
+    assert_eq!(target(&[page_button.clone(), menu_item.clone(), border.clone()]), handle(3, 1));
+
+    border.surface = Some(submenu);
+    assert_eq!(target(&[page_button, menu_item, border]), handle(4, 1));
+}
+
+#[test]
 fn selection_start_is_blocked_inside_actionables_and_allowed_in_plain_text() {
     let mut index = HitTestIndex::new();
     index
