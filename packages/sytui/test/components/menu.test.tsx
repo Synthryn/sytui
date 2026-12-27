@@ -19,7 +19,7 @@ import sectionDoc from "../../../../showcase/src/docs/menu/menu-section.doc.tsx"
 import triggerDoc from "../../../../showcase/src/docs/menu/menu-trigger.doc.tsx";
 import submenuDoc from "../../../../showcase/src/docs/menu/submenu-trigger.doc.tsx";
 import { checkDoc } from "./check-doc.ts";
-import { focusedText, names } from "./list-support.ts";
+import { focusAfter, focusedText, names } from "./list-support.ts";
 import { defineLeafCells } from "./matrix.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 
@@ -433,6 +433,49 @@ describe("Menu", () => {
         SIZE,
       ),
     ).rejects.toThrow(/MenuTrigger/u);
+  });
+});
+
+describe("Menu taller than its box", () => {
+  afterEach(unmountAll);
+
+  const rows = Array.from({ length: 12 }, (_, index) => `Row ${String(index)}`);
+  const tall = (): ReactElement =>
+    h(
+      "view",
+      { className: "h-[80px] w-full overflow-y-auto flex-col" },
+      h(
+        Menu,
+        { "aria-label": "Rows" },
+        ...rows.map((name) => h(MenuItem, { id: name, key: name }, name)),
+      ),
+    );
+
+  it("arrow keys walk every item while the pointer rests on the menu", async () => {
+    const view = await mount(tall(), { rows: 12 });
+    await view.user.hover(view.getByRole("menuitem", { name: "Row 2" }));
+    const seen = [focusedText()];
+    for (let i = 0; i < 9; i += 1) seen.push(await focusAfter(view, "{ArrowDown}"));
+    expect(seen).toEqual(rows.slice(2));
+  });
+
+  it("the pointer takes focus back when it moves to another item after the keys", async () => {
+    const view = await mount(tall(), { rows: 12 });
+    await view.user.hover(view.getByRole("menuitem", { name: "Row 2" }));
+    for (let i = 0; i < 6; i += 1) await view.user.keyboard("{ArrowDown}");
+    expect(focusedText()).toBe("Row 8");
+    await view.user.hover(view.getByRole("menuitem", { name: "Row 7" }));
+    expect(focusedText()).toBe("Row 7");
+  });
+
+  it("the wheel moves focus to the item it brings under the pointer, also after a key", async () => {
+    const view = await mount(tall(), { rows: 12 });
+    const first = view.getByRole("menuitem", { name: "Row 0" });
+    await view.user.hover(first);
+    await view.user.keyboard("{ArrowDown}");
+    await view.user.scroll(first, 3);
+    await view.rerender(tall());
+    expect(focusedText()).toBe("Row 3");
   });
 });
 

@@ -20,6 +20,8 @@ export interface ScrollFollowOptions {
 export class ScrollFollow {
   /** Where the terminal last reported the pointer; null once it left the terminal or the grid changed. */
   pointerAt: NativePointer | null = null;
+  /** Whether the last input was a key: the pointer rests, and hover follows only the scroll. */
+  afterKey = false;
   #rehover = false;
   #focusAtCommit: bigint | null = null;
   readonly #options: ScrollFollowOptions;

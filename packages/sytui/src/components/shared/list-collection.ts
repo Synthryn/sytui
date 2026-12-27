@@ -299,7 +299,7 @@ export function useListItem(input: ListItemInput): ListItem {
     omitUndefined({
       isDisabled: selectable.isDisabled,
       onHoverStart: (event: StateEvent) => {
-        if (input.focusOnHover === true) {
+        if (input.focusOnHover === true && event.keyboardScroll !== true) {
           manager.setFocused(true);
           manager.setFocusedKey(node.key);
         }

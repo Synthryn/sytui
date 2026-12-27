@@ -129,9 +129,12 @@ function MenuItemView(props: OptionProps & { submenu?: SubmenuLink }): ReactElem
     omitUndefined({
       isDisabled: selectable.isDisabled,
       onHoverStart: (event: StateEvent) => {
-        // Hovering an item focuses it, as moving the arrow keys does.
-        manager.setFocused(true);
-        manager.setFocusedKey(node.key);
+        // Hovering an item focuses it, as moving the arrow keys does; a list the arrow keys scroll
+        // under a resting pointer keeps the focus they set.
+        if (event.keyboardScroll !== true) {
+          manager.setFocused(true);
+          manager.setFocusedKey(node.key);
+        }
         itemProps.onHoverStart?.(event);
       },
       onHoverEnd: itemProps.onHoverEnd,

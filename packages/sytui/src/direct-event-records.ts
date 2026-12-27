@@ -13,6 +13,8 @@ import type {
   DirectKeyEvent,
   DirectModifierKeys,
   DirectPointerEvent,
+  DirectPressEvent,
+  DirectStateEvent,
 } from "./direct-event-types.ts";
 import { shortcutKey } from "./runtime/layout-fallback-key.ts";
 
@@ -109,7 +111,7 @@ function modifierName(modifier: SemanticEventModifier): InputModifier {
   return modifier === "control" ? "ctrl" : modifier;
 }
 
-export function modifierKeys(modifiers: readonly InputModifier[]): DirectModifierKeys {
+function modifierKeys(modifiers: readonly InputModifier[]): DirectModifierKeys {
   return {
     shiftKey: modifiers.includes("shift"),
     ctrlKey: modifiers.includes("ctrl"),
@@ -257,3 +259,44 @@ export const POINTER_EVENTS = Object.freeze({
   release: Object.freeze({ type: "pointerup", name: "onPointerUp" }),
   cancel: Object.freeze({ type: "pointercancel", name: "onPointerCancel" }),
 } as const);
+
+/** What a press, hover or focus event reports besides its type and target. */
+interface FiredFacts {
+  readonly pointerType: DirectPressEvent["pointerType"] | undefined;
+  readonly modifiers: readonly InputModifier[];
+  /** Whether keyboard focus shows. */
+  readonly focusVisible: boolean;
+  /** Whether the last input was a key, so a hover came from a scroll under a resting pointer. */
+  readonly keyboardScroll: boolean;
+}
+
+/** The event a press, hover or focus handler receives. */
+export function firedEvent(
+  type: DirectPressEvent["type"] | DirectStateEvent["type"],
+  target: DirectHandle,
+  facts: FiredFacts,
+): object {
+  if (type === "press" || type === "pressstart" || type === "pressend") {
+    const { pointerType, modifiers } = facts;
+    return Object.freeze({ type, pointerType, target, modifiers, ...modifierKeys(modifiers) });
+  }
+  if (type === "focus" || type === "blur" || type === "focuswithin") {
+    return Object.freeze({ type, target, focusVisible: type !== "blur" && facts.focusVisible });
+  }
+  const scrolled = type === "hoverstart" && facts.keyboardScroll ? { keyboardScroll: true } : {};
+  return Object.freeze({ type, pointerType: "mouse", target, ...scrolled });
+}
+
+/** `from` and its ancestors that do not also hold `other`, innermost first. */
+export function leftBehind(
+  from: DirectInstance | undefined,
+  other: DirectInstance | undefined,
+): DirectInstance[] {
+  const stays = new Set<DirectInstance>();
+  for (let at = other; at !== undefined; at = at.parent ?? undefined) stays.add(at);
+  const left: DirectInstance[] = [];
+  for (let at = from; at !== undefined; at = at.parent ?? undefined) {
+    if (!stays.has(at)) left.push(at);
+  }
+  return left;
+}

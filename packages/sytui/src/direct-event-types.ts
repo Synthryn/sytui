@@ -177,6 +177,8 @@ export interface DirectStateEvent {
   readonly type: "hoverstart" | "hoverend" | "focus" | "blur" | "focuswithin" | "blurwithin";
   /** On `hoverstart` and `hoverend`. */
   readonly pointerType?: "mouse";
+  /** On `hoverstart`: a scroll after a key press put the element under a pointer that did not move. */
+  readonly keyboardScroll?: boolean;
   readonly target: DirectHandle;
   /** On `focus` and `focuswithin`: whether the last input was the keyboard (the host's `focus-visible`); false on `blur`. */
   readonly focusVisible?: boolean;

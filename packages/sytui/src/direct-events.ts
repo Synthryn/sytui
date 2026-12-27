@@ -42,7 +42,8 @@ import {
   pointerOfRecord,
   type NativeKey,
   type NativePointer,
-  modifierKeys,
+  firedEvent,
+  leftBehind,
   POINTER_EVENTS,
   POINTER_PROPS,
   pointerEvent,
@@ -439,16 +440,7 @@ class Events implements DirectInputHooks {
     name: string,
     type: DirectStateEvent["type"],
   ): void {
-    if (target === undefined) return;
-    const stays = new Set<DirectInstance>();
-    for (let at = other; at !== undefined; at = at.parent ?? undefined) stays.add(at);
-    for (
-      let at: DirectInstance | undefined = target;
-      at !== undefined;
-      at = at.parent ?? undefined
-    ) {
-      if (!stays.has(at)) this.#fire(at, name, type, undefined, target);
-    }
+    for (const at of leftBehind(target, other)) this.#fire(at, name, type, undefined, target);
   }
 
   #fire(
@@ -467,14 +459,12 @@ class Events implements DirectInputHooks {
     ) {
       return;
     }
-    const target = publicInstanceOf(source);
-    const event = Object.freeze(
-      type === "press" || type === "pressstart" || type === "pressend"
-        ? { type, pointerType, target, modifiers, ...modifierKeys(modifiers) }
-        : type === "focus" || type === "blur" || type === "focuswithin"
-          ? { type, target, focusVisible: type !== "blur" && this.#keyboardFocus }
-          : { type, pointerType: "mouse" as const, target },
-    );
+    const event = firedEvent(type, publicInstanceOf(source), {
+      pointerType,
+      modifiers,
+      focusVisible: this.#keyboardFocus,
+      keyboardScroll: this.#follow.afterKey,
+    });
     this.#batch(() => handler(event));
   }
 
@@ -537,7 +527,10 @@ class Events implements DirectInputHooks {
   readonly #commitPending = (): void => this.#batch(() => undefined);
 
   #preRoute(input: NativeKey | null, insertText: boolean): boolean {
-    if (input !== null) this.#commitPending();
+    if (input !== null) {
+      this.#follow.afterKey = true;
+      this.#commitPending();
+    }
     const consumed = this.#routeKey(input, insertText);
     this.#announceKeyboardFocus();
     return consumed;
@@ -853,6 +846,7 @@ class Events implements DirectInputHooks {
   #postPointer(input: NativePointer | null, receipt: InputInteractionReceipt | null): void {
     this.syncFocus();
     if (input === null) return;
+    this.#follow.afterKey = false;
     // A button added to or lifted from a held one changes nothing but the set of held buttons.
     if (this.#held.chorded(input)) return;
     if (input.phase === "press") this.#pointerFocus = this.#graph.focusedNode();

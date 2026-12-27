@@ -548,6 +548,26 @@ describe("ListBox hover and scrolling focus", () => {
     expect(dataAttributesOf("listbox", "Date")).toContain("data-focused");
   });
 
+  it("arrow keys keep the focus they set when they scroll the list under a resting pointer", async () => {
+    const many = Array.from({ length: 12 }, (_, index) => `Row ${String(index)}`);
+    const view = await mountList(
+      h(
+        ListBox,
+        {
+          "aria-label": "Rows",
+          shouldFocusOnHover: true,
+          className: "h-[80px] overflow-y-auto flex-col",
+        },
+        ...many.map((name) => h(ListBoxItem, { id: name, key: name }, name)),
+      ),
+      { rows: 12 },
+    );
+    await view.user.hover(view.getByRole("option", { name: "Row 2" }));
+    const seen = [];
+    for (let i = 0; i < 9; i += 1) seen.push(await focusAfter(view, "{ArrowDown}"));
+    expect(seen).toEqual(many.slice(3));
+  });
+
   it("a hover leaves focus alone without the option", async () => {
     const view = await mountList(h(ListBox, { "aria-label": "Fruit" }, ...items()));
     await view.user.hover(view.getByRole("option", { name: "Cherry" }));
