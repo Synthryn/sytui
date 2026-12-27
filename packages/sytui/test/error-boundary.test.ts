@@ -4,6 +4,7 @@ import { UNAVAILABLE_TERMINAL_TITLE } from "../src/terminal-services/title.ts";
 import { UNAVAILABLE_TERMINAL_COLORS } from "../src/terminal-services/terminal-colors.ts";
 import { at } from "../src/runtime/indexed.ts";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { AppTerminalLoan, registerAppTerminalLoan } from "../src/app-terminal-loan.ts";
 import { adaptPublicFailure } from "../src/error-boundary.ts";
 import { adaptPublicApp, adaptPublicPromise } from "../src/public-app-boundary.ts";
 import { NativeLoaderError, type NativeLoaderErrorCode } from "../src/host/index.ts";
@@ -391,6 +392,66 @@ describe("public error boundary", () => {
       expect(requirePublicError((await app.step()).output?.probeError).code).toBe(code);
       expect(requirePublicError((await app.invalidate())?.probeError).code).toBe(code);
     }
+  });
+
+  it("refuses calls a lent terminal cannot serve without reaching the app", async () => {
+    const reached: string[] = [];
+    const source: SytuiApp<null> = {
+      ...createSourceApp(),
+      step: async () => (reached.push("step"), stepReceipt),
+      run: async () => (reached.push("run"), runReceipt),
+      invalidate: async () => (reached.push("invalidate"), writeReceipt),
+      whenIdle: async () => void reached.push("whenIdle"),
+    };
+    const loan = new AppTerminalLoan(
+      { lend: async () => ({ run: async (work) => work(), end: () => true }) },
+      {
+        snapshot: { state: "active" },
+        holdFrames: async () => undefined,
+        releaseFrames: () => undefined,
+        repaintInFull: () => undefined,
+      },
+    );
+    registerAppTerminalLoan(source, loan);
+    const app = adaptPublicApp(source);
+    const lent = { code: "SYTUI_APP_TERMINAL_LENT" };
+
+    await loan.withTerminal(async () => {
+      await expect(app.step()).rejects.toMatchObject(lent);
+      await expect(app.run()).rejects.toMatchObject(lent);
+      await expect(app.invalidate()).rejects.toMatchObject(lent);
+      await expect(app.whenIdle()).rejects.toMatchObject(lent);
+    });
+    expect(reached).toEqual([]);
+
+    await app.invalidate();
+    await app.step();
+    expect(reached).toEqual(["invalidate", "step"]);
+  });
+
+  it("lets a frame asked for outside the work wait for the terminal", async () => {
+    const working = Promise.withResolvers<void>();
+    const { promise: started, resolve: start } = Promise.withResolvers<void>();
+    const source = createSourceApp();
+    const loan = new AppTerminalLoan(
+      { lend: async () => ({ run: async (work) => work(), end: () => true }) },
+      {
+        snapshot: { state: "active" },
+        holdFrames: async () => undefined,
+        releaseFrames: () => undefined,
+        repaintInFull: () => undefined,
+      },
+    );
+    registerAppTerminalLoan(source, loan);
+    const lending = loan.withTerminal(async () => {
+      start();
+      await working.promise;
+    });
+    await started;
+
+    await expect(adaptPublicApp(source).invalidate()).resolves.not.toBeNull();
+    working.resolve();
+    await lending;
   });
 
   it("adapts synchronous throws from asynchronous facade methods", async () => {

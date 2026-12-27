@@ -55,6 +55,16 @@ export class AppTerminalLoan {
     );
   }
 
+  /** Refuses `work` a wait for the next frame, which is only drawn after `work` settles. */
+  frameRefusal(): SytuiAppError | null {
+    if (!this.lent || this.#inWork.getStore() !== true) return null;
+    return new SytuiAppError(
+      "SYTUI_APP_TERMINAL_LENT",
+      "the app draws nothing while its terminal is lent",
+      "do not wait for a frame inside withTerminal; the app draws again when it settles",
+    );
+  }
+
   /**
    * Sends now, or once the terminal is back. A caller inside `work` gets `accepted` at once;
    * an app that closes first gives `dropped` and writes nothing.
@@ -187,4 +197,11 @@ export function registerAppTerminalLoan(app: object, loan: AppTerminalLoan): voi
 
 export function appTerminalLoan(app: object): AppTerminalLoan | undefined {
   return LOANS.get(app);
+}
+
+/** Gives `facade` the loan of the app it wraps. */
+export function shareAppTerminalLoan<Facade extends object>(app: object, facade: Facade): Facade {
+  const loan = appTerminalLoan(app);
+  if (loan !== undefined) registerAppTerminalLoan(facade, loan);
+  return facade;
 }

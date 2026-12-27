@@ -1,3 +1,4 @@
+import { appTerminalLoan } from "./app-terminal-loan.ts";
 import { requestInteractionClose } from "./host/render-publication-private.ts";
 import type { SytuiApp } from "./index.ts";
 import { adaptInteractionArtifacts } from "./artifact-boundary.ts";
@@ -43,6 +44,13 @@ function adaptPublicCall<Value>(
   } catch (cause: unknown) {
     return Promise.reject(adaptRejection(cause));
   }
+}
+
+function unlessRefused<Value>(
+  refusal: SytuiAppError | null | undefined,
+  operation: () => Promise<Value>,
+): Promise<Value> {
+  return refusal === null || refusal === undefined ? operation() : Promise.reject(refusal);
 }
 
 function adaptPublicResult<Value, Result>(
@@ -160,6 +168,8 @@ export function adaptPublicApp<State>(
   const prepare = (): Promise<void> => direct?.prepare() ?? Promise.resolve();
   let admitted: Promise<void> | null = null;
   const interaction = adaptPublicInteraction(app);
+  // Refused here because the layers below close the app when one of these calls fails.
+  const loan = appTerminalLoan(app);
 
   return Object.freeze({
     get snapshot(): SytuiApp<State>["snapshot"] {
@@ -205,8 +215,13 @@ export function adaptPublicApp<State>(
     start: (): ReturnType<SytuiApp<State>["start"]> =>
       adaptPublicResult(() => prepare().then(() => app.start()), adaptAppSnapshot),
     step: (): ReturnType<SytuiApp<State>["step"]> =>
-      adaptPublicResult(() => app.step(), adaptStepReceipt),
+      adaptPublicResult(
+        () => unlessRefused(loan?.inputRefusal(), () => app.step()),
+        adaptStepReceipt,
+      ),
     run: (): ReturnType<SytuiApp<State>["run"]> => {
+      const refusal = loan?.inputRefusal() ?? null;
+      if (refusal !== null) return Promise.reject(refusal);
       const ready = prepare();
       const running = ready.then(() => app.run());
       // Registered after the line above: settles once `app.run()` was called, or preparing failed.
@@ -224,7 +239,7 @@ export function adaptPublicApp<State>(
       ),
     invalidate: (): ReturnType<SytuiApp<State>["invalidate"]> =>
       adaptPublicResult(
-        () => app.invalidate(),
+        () => unlessRefused(loan?.frameRefusal(), () => app.invalidate()),
         (receipt) => (receipt === null ? null : adaptWriteReceipt(receipt)),
       ),
     suspend: (): void => adaptPublicSync(() => app.suspend()),
@@ -234,7 +249,9 @@ export function adaptPublicApp<State>(
     setMouseReporting: (reporting): void => adaptPublicSync(() => app.setMouseReporting(reporting)),
     whenIdle: (): ReturnType<SytuiApp<State>["whenIdle"]> =>
       adaptPublicCall(() =>
-        admitted === null ? app.whenIdle() : admitted.then(() => app.whenIdle()),
+        unlessRefused(loan?.frameRefusal(), () =>
+          admitted === null ? app.whenIdle() : admitted.then(() => app.whenIdle()),
+        ),
       ),
     dispose: (): ReturnType<SytuiApp<State>["dispose"]> =>
       requestInteractionClose(null, () =>

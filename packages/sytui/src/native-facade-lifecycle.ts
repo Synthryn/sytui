@@ -1,4 +1,4 @@
-import { appTerminalLoan } from "./app-terminal-loan.ts";
+import { appTerminalLoan, shareAppTerminalLoan } from "./app-terminal-loan.ts";
 import { SytuiAppError } from "./errors.ts";
 import { startEngineTimer } from "./runtime/timers.ts";
 import { NativeInputIdleError } from "./host/native-input-publication-private.ts";
@@ -81,7 +81,7 @@ export function attachNativeFacade<State>(
   const terminal = gatedTerminal(app, bridge);
   const title = nativeTerminalTitle(terminal);
   bridge.dispose = createNativeFacadeDisposer(bridge, app, () => activeRuns, title.restore);
-  return Object.freeze({
+  const facade: SytuiApp<State> = Object.freeze({
     get snapshot() {
       return app.snapshot;
     },
@@ -177,6 +177,7 @@ export function attachNativeFacade<State>(
         reportedNativeFailure,
       ),
   });
+  return shareAppTerminalLoan(app, facade);
 }
 
 /** Held from the first run's admission until that run has started, so a close can wait for it. */

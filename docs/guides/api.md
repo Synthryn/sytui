@@ -462,7 +462,10 @@ await run(<EditButton file="notes.txt" />).waitUntilExit();
 
 Until `work` settles the app reads no input and draws nothing; state changes, titles, clipboard
 writes and notifications wait. Then it takes a new window size and draws the whole screen, images
-included. The call settles as `work` does, with its result or its own error. Ctrl+C reaches the other
+included. The call settles as `work` does, with its result or its own error. If the terminal cannot be taken
+back, it rejects with `SYTUI_APP_TERMINAL_NOT_RETURNED`, or with an `AggregateError` of both failures.
+Inside `work`, do not wait for the app: `invalidate()`, `whenIdle()`, `step()` and `run()` reject.
+Ctrl+C reaches the other
 program and does not end the app. The call rejects with `SytuiAppError` before the app has started,
 once it is closing, while another call runs, and where there is no terminal to give: headless apps
 and Windows.

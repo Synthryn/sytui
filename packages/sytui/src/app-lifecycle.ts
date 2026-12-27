@@ -480,14 +480,8 @@ function exposeLifecycle<State>(
       return facade.lastError;
     },
     start: (): Promise<TerminalAppSnapshot> => facade.start(),
-    step: async (): Promise<TerminalAppStepReceipt> => {
-      const refusal = loan.inputRefusal();
-      if (refusal !== null) throw refusal;
-      return facade.app.step();
-    },
+    step: (): Promise<TerminalAppStepReceipt> => facade.app.step(),
     run: async (): Promise<SytuiRunReceipt> => {
-      const refusal = loan.inputRefusal();
-      if (refusal !== null) throw refusal;
       try {
         const receipt = await facade.run();
         await interactionLifecycle.close();

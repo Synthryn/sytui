@@ -6,11 +6,11 @@ import { run, useApp } from "@synthryn/sytui";
 // The other program: says what it was sent, line by line, until told to stop.
 const PROGRAM = `
 process.on("SIGINT", () => console.log("program interrupted"));
+process.stdout.on("resize", () => console.log("program sees " + process.stdout.columns));
 console.log("program ready");
 require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
   console.log("program got <" + line + ">");
   if (line === "done") process.exit(0);
-  if (line === "size") console.log("program sees " + process.stdout.columns);
 });
 `;
 

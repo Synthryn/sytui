@@ -64,7 +64,6 @@ void test(
       await until(t.signal, () => session.output.includes("program interrupted"), session.describe);
       terminal.resize(80, 24);
       session.model = createTerminalModel(80, 24);
-      terminal.write("size\r");
       await until(t.signal, () => session.output.includes("program sees 80"), session.describe);
       assert.equal(session.exit, null, session.describe());
       assert.ok(!session.output.includes("\x1b"), `the app wrote meanwhile: ${session.describe()}`);
