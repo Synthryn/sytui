@@ -142,12 +142,15 @@ impl<'e> Walk<'e> {
         };
         self.deps.insert(Dep::Children(parent));
         let siblings = self.engine.children_of(parent);
-        let Some(position) = siblings.iter().position(|id| *id == subject) else {
+        // As in CSS, only elements count: loose text between them is not a sibling.
+        let mut elements =
+            siblings.iter().copied().filter(|id| *id == subject || !self.engine.is_text(*id));
+        let Some(position) = elements.position(|id| id == subject) else {
             return Tri::Unknown;
         };
         Tri::of(match state {
             ConditionState::First => position == 0,
-            ConditionState::Last => position + 1 == siblings.len(),
+            ConditionState::Last => elements.next().is_none(),
             ConditionState::Odd => position % 2 == 0,
             _ => position % 2 == 1,
         })

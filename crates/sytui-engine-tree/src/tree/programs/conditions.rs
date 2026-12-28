@@ -45,11 +45,18 @@ impl EngineState {
                             parent: parent_node,
                         })
                         .map_err(condition_error)?;
+                    self.mark_text_condition(child);
                     stack.push(child);
                 }
             }
         }
         Ok(())
+    }
+
+    fn mark_text_condition(&mut self, id: NodeId) {
+        if self.nodes.get(&id).is_some_and(|node| node.kind == NodeKind::Text) {
+            self.program_eval.conditions.mark_text(id);
+        }
     }
 
     /// Changes pile up only while the topology is current; past a bound a rebuild is cheaper than
@@ -130,9 +137,16 @@ impl EngineState {
             };
             let deleted_subtree =
                 deleted.map_or_default(|id| self.program_eval.conditions.subtree_ids(id));
+            let created = match &step {
+                StyleRelationshipMutation::CreateChild { node, .. } => Some(node.id()),
+                _ => None,
+            };
             let invalidation =
                 self.program_eval.conditions.apply_topology(step).map_err(condition_error)?;
             dirty.extend(invalidation.dirty);
+            if let Some(id) = created {
+                self.mark_text_condition(id);
+            }
             for id in deleted_subtree {
                 self.program_eval.forget_node(id);
                 forced.remove(&id);

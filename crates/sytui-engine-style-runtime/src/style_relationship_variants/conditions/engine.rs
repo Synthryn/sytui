@@ -60,6 +60,8 @@ struct NodeRecord {
     container_columns: Option<u32>,
     container_frame: u64,
     container_updates: u8,
+    /// Loose text, which sibling selectors do not count.
+    text: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -236,8 +238,20 @@ impl StyleConditionEngine {
                 container_columns: None,
                 container_frame: 0,
                 container_updates: 0,
+                text: false,
             },
         );
+    }
+
+    /// Records that a node is loose text, which `first:`, `last:`, `odd:` and `even:` skip over.
+    pub fn mark_text(&mut self, node: NodeId) {
+        if let Some(record) = self.nodes.get_mut(&node) {
+            record.text = true;
+        }
+    }
+
+    pub(super) fn is_text(&self, node: NodeId) -> bool {
+        self.nodes.get(&node).is_some_and(|record| record.text)
     }
 
     /// The node and its descendants as the condition topology holds them.

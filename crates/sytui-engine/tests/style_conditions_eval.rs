@@ -190,6 +190,16 @@ fn unknown_is_absorbed_only_by_a_decisive_sibling() {
 }
 
 #[test]
+fn loose_text_is_not_a_sibling_of_an_element() {
+    let mut engine = family();
+    engine.mark_text(node(2).id());
+    engine.mark_text(node(4).id());
+    for name in ["first", "last", "odd"] {
+        assert!(active(&mut engine, 3, &state(name)), "{name}");
+    }
+}
+
+#[test]
 fn structural_states_derive_from_sibling_position() {
     let mut engine = family();
     let expectations = [
