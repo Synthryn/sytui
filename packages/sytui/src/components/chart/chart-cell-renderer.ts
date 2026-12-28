@@ -17,6 +17,7 @@ import {
   MAX_CHART_SERIES,
   scaleChartValue,
   type ChartModel,
+  chartSeriesMarker,
 } from "./chart-model.ts";
 
 export type ChartCellMode = "text" | "blocks" | "braille" | "table";
@@ -47,6 +48,8 @@ export function boundChartModel(model: ChartModel): ChartModel {
         maxOutputPoints: MAX_CHART_POINTS_PER_SERIES,
       });
 }
+
+const ASCII_MARKERS = Object.freeze(["*", "+", "x", "o"]);
 
 const BRAILLE_DOTS = Object.freeze([
   [0, 0, 1],
@@ -212,9 +215,18 @@ function renderBlocks(
     const layer = blankGrid(width, height);
     if (series.kind === "bar") {
       drawSeriesBars(layer, sequence, series, model, geometry, ascii ? "#" : "█");
-    } else if (series.kind === "area") {
-      drawArea(layer, sequence, plot, ascii ? "*" : "•", fill);
-    } else drawLines(layer, sequence, ascii ? "*" : "•");
+    } else {
+      const point = ascii ? "*" : "•";
+      if (series.kind === "area") drawArea(layer, sequence, plot, point, fill);
+      else drawLines(layer, sequence, point);
+      const marker = chartSeriesMarker(model, index);
+      if (marker !== undefined) {
+        const mark = ascii ? (ASCII_MARKERS[index % ASCII_MARKERS.length] ?? point) : marker;
+        for (const sample of sequence) {
+          if (sample !== null) paintCell(layer, sample.y, sample.x, mark);
+        }
+      }
+    }
     for (const [y, row] of layer.entries()) {
       for (const [x, glyph] of row.entries()) {
         // An area's fill never covers what an earlier series or the axes drew.

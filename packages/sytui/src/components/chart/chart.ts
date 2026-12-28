@@ -45,6 +45,7 @@ export interface ChartProps extends Omit<RenderProps<ChartRenderProps>, "childre
   id?: string;
   /** One bar series; `series` and `model` take precedence. */
   points?: readonly ChartPointInput[];
+  /** Several series: `[{ id: "visits", type: "line", points: [{ label: "Jan", value: 3 }] }]`. */
   series?: readonly ChartSeriesInput[];
   /** A model built with `normalizeChart`. */
   model?: ChartModel;

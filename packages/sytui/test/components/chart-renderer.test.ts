@@ -102,9 +102,11 @@ describe("chart renderer", () => {
       [false, true], // axes
       [false, true], // ticks
       [false, true], // line
+      [true, false], // line markers
       [true, false], // bars
       [true, false], // area fill
       [false, true], // area outline
+      [true, false], // area markers
     ]);
     const pairs = shapes
       .flatMap(commandsOf)
@@ -151,7 +153,7 @@ describe("chart renderer", () => {
 
     expect(geometry.plot).toMatchObject({ height: 6, left: 4, top: 1 });
     expect(labelRows(labels, 40, 8)).toEqual([
-      "    ■ Visits  ■ Sign-ups",
+      "    ● Visits  ◆ Sign-ups",
       "",
       "300",
       "200",
@@ -180,7 +182,7 @@ describe("chart renderer", () => {
 
     const unlabelled = chartCanvas(chartModel(), 16, 6, { marginTop: 1, showLegend: true });
     expect(labelRows(unlabelled.labels, 16, 6).at(-1)).toBe("");
-    expect(labelRows(unlabelled.labels, 16, 6)[0]).toBe("  ■ line  ■ bars");
+    expect(labelRows(unlabelled.labels, 16, 6)[0]).toBe("  ● line  ■ bars");
   });
 
   it("breaks the line at a missing sample instead of inventing a value", () => {

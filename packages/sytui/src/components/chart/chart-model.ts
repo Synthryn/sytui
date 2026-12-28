@@ -684,3 +684,14 @@ export function clampUnit(value: number): number {
 export function canonicalZero(value: number): number {
   return value === 0 ? 0 : value;
 }
+
+/**
+ * The mark of the line or area series at `index`, which tells series apart without colour; the
+ * legend shows the same one. A chart of one series needs none.
+ */
+export function chartSeriesMarker(model: ChartModel, index: number): string | undefined {
+  if (model.series.length < 2 || model.series[index]?.kind === "bar") return undefined;
+  return SERIES_MARKERS[index % SERIES_MARKERS.length];
+}
+
+const SERIES_MARKERS = Object.freeze(["●", "◆", "▲", "■"]);

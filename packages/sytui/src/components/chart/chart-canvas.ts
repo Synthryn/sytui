@@ -18,6 +18,7 @@ import {
   type ChartModel,
   type ChartPoint,
   type ChartSeries,
+  chartSeriesMarker,
 } from "./chart-model.ts";
 
 /** Logical pixels per terminal cell column and row on the retained canvas. */
@@ -58,6 +59,9 @@ export function chartSeriesColor(index: number): string {
 const MAX_CHART_CANVAS_COMMANDS = Math.min(MAX_CANVAS_COMMANDS, 3_000);
 const COMMANDS_PER_BAR = 5;
 const DOT_LENGTH_PX = 0.01;
+/** A series draws at most this many markers, each one closed path of at most this many commands. */
+const MAX_SERIES_MARKERS = 12;
+const COMMANDS_PER_MARKER = 9;
 
 export interface ChartCanvasOptions extends Pick<ChartGeometryOptions, "marginTop"> {
   readonly showAxes?: boolean;
@@ -155,7 +159,7 @@ function legendLabels(model: ChartModel, geometry: ChartGeometry): ChartCanvasLa
     const end = column + 2 + textWidth(series.label);
     if (end > geometry.width) break;
     labels.push(
-      { color: chartSeriesColor(index), column, row, text: "■" },
+      { color: chartSeriesColor(index), column, row, text: chartSeriesMarker(model, index) ?? "■" },
       { column: column + 2, row, text: series.label },
     );
     column = end + 2;
@@ -217,7 +221,11 @@ function categoryLabels(model: ChartModel, geometry: ChartGeometry): ChartCanvas
 function boundedSeriesPoints(model: ChartModel): ChartModel {
   const perSeries = Math.max(
     2,
-    Math.floor(MAX_CHART_CANVAS_COMMANDS / (COMMANDS_PER_BAR * Math.max(1, model.series.length))),
+    Math.floor(
+      (MAX_CHART_CANVAS_COMMANDS / Math.max(1, model.series.length) -
+        MAX_SERIES_MARKERS * COMMANDS_PER_MARKER) /
+        COMMANDS_PER_BAR,
+    ),
   );
   return model.series.some((series) => series.points.length > perSeries)
     ? decimateChartModel(model, { maxOutputPoints: perSeries })
@@ -306,14 +314,62 @@ function seriesShapes(
     stroke: line,
     strokeWidth: 2,
   });
-  if (series.kind === "line") return outline.length === 0 ? [] : [stroke(color)];
+  const marker = chartSeriesMarker(model, index);
+  const marks: CanvasShape[] =
+    marker === undefined ? [] : [{ fill: color, path: markerCommands(sequence, marker) }];
+  if (series.kind === "line") return outline.length === 0 ? [] : [stroke(color), ...marks];
   if (series.kind === "bar") {
     const bars = barCommands(sequence, series, plot, model, geometry);
     return bars.length === 0 ? [] : [{ fill: color, path: bars }];
   }
   const area = areaCommands(sequence, plot);
   if (area.length === 0) return [];
-  return [{ fill: translucent(color, AREA_ALPHA), path: area }, stroke(color)];
+  return [{ fill: translucent(color, AREA_ALPHA), path: area }, stroke(color), ...marks];
+}
+
+/** Corners of each series marker around its sample, in pixels. */
+const MARKER_CORNERS: Readonly<Record<string, readonly (readonly [number, number])[]>> = {
+  "●": [
+    [-1.5, -3.5],
+    [1.5, -3.5],
+    [3.5, -1.5],
+    [3.5, 1.5],
+    [1.5, 3.5],
+    [-1.5, 3.5],
+    [-3.5, 1.5],
+    [-3.5, -1.5],
+  ],
+  "◆": [
+    [0, -5],
+    [5, 0],
+    [0, 5],
+    [-5, 0],
+  ],
+  "▲": [
+    [0, -4.5],
+    [4.5, 3.5],
+    [-4.5, 3.5],
+  ],
+  "■": [
+    [-3.5, -3.5],
+    [3.5, -3.5],
+    [3.5, 3.5],
+    [-3.5, 3.5],
+  ],
+};
+
+function markerCommands(points: readonly (PixelPoint | null)[], marker: string): CanvasCommand[] {
+  const samples = points.filter((point) => point !== null);
+  const stride = Math.max(1, Math.ceil(samples.length / MAX_SERIES_MARKERS));
+  return samples.flatMap((point, index) => {
+    if (index % stride !== 0) return [];
+    const [first = [0, 0], ...rest] = MARKER_CORNERS[marker] ?? [];
+    return [
+      ["M", point.x + first[0], point.y + first[1]] satisfies CanvasCommand,
+      ...rest.map(([x, y]): CanvasCommand => ["L", point.x + x, point.y + y]),
+      ["Z"] satisfies CanvasCommand,
+    ];
+  });
 }
 
 /**
