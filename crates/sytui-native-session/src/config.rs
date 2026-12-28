@@ -11,7 +11,7 @@
 
 use std::ffi::OsString;
 
-use crate::terminal::SplitFooterSettings;
+pub use crate::terminal::SplitFooterSettings;
 
 /// The renderer the user chose, as configuration from the host.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
