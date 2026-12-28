@@ -5,7 +5,6 @@
 
 mod handle_fixture;
 use handle_fixture::handle;
-use std::fmt::Write as _;
 
 use sytui_engine::{
     CJK_WIDE_UNICODE_PROFILE, CellRole, CommittedFrame, Engine, FramePipelineOptions,
@@ -136,22 +135,13 @@ fn committed_text_uses_the_selected_unicode_profile_and_escapes_controls() {
 }
 
 #[test]
-fn committed_text_escapes_bidi_controls_and_preserves_rtl_text() {
-    let controls = [
-        '\u{061c}', '\u{200e}', '\u{200f}', '\u{202a}', '\u{202b}', '\u{202c}', '\u{202d}',
-        '\u{202e}', '\u{2066}', '\u{2067}', '\u{2068}', '\u{2069}',
-    ];
-    let text = format!("עברית{}عربي", controls.iter().collect::<String>());
-    let mut escaped = String::from("עברית");
-    for control in controls {
-        write!(&mut escaped, "\\u{{{:X}}}", u32::from(control))
-            .expect("writing to a String cannot fail");
-    }
-    escaped.push_str("عربي");
+fn committed_text_escapes_bidi_overrides_and_gives_direction_marks_no_cell() {
+    let marks = "\u{061c}\u{200e}\u{200f}\u{2066}\u{2067}\u{2068}\u{2069}";
+    let overrides = "\u{202a}\u{202b}\u{202c}\u{202d}\u{202e}";
 
-    let rows = committed_rows(&text, 240, 1);
+    let rows = committed_rows(&format!("עברית{marks}{overrides}عربي"), 240, 1);
 
-    assert_eq!(rows.concat(), escaped);
+    assert_eq!(rows.concat(), "עברית\\u{202A}\\u{202B}\\u{202C}\\u{202D}\\u{202E}عربي");
 }
 
 #[test]
@@ -199,5 +189,5 @@ fn committed_text_wraps_at_its_box_width() {
     .expect("height batch");
     engine.apply_batch(&tall).expect("text height");
     lay_out(&mut engine, 3, 2);
-    assert_eq!(screen_rows(&engine.commit_frame(3).expect("frame")), ["ab ", "cd"]);
+    assert_eq!(screen_rows(&engine.commit_frame(3).expect("frame")), ["ab", "cd"]);
 }

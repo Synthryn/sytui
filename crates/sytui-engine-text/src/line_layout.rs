@@ -363,3 +363,29 @@ mod tests {
         assert_eq!(truncate_text("abc界", 4, profile).expect("wide overshoot"), "a...");
     }
 }
+
+/// Split one logical line at its line-break opportunities (UAX #14), trailing spaces staying with
+/// the piece before them. As in browsers, a line does not end after a slash; nor at a soft
+/// hyphen, which would not show. With `keep_all` (`word-break: keep-all`) only spaces and CJK
+/// punctuation end a piece.
+#[must_use]
+pub fn break_segments(line: &str, profile: UnicodeProfile, keep_all: bool) -> Vec<&str> {
+    let segmented = crate::unicode::segment_utf8(line.as_bytes(), profile);
+    let clusters = segmented.clusters();
+    let boundaries = break_classification::classify_boundaries(clusters);
+    let mut pieces = Vec::new();
+    let mut start = 0;
+    for (cluster, boundary) in clusters.iter().zip(boundaries) {
+        let text = cluster.text.as_str();
+        let allowed = boundary != LineBreakOpportunity::Prohibited
+            && !matches!(text, "/" | "\u{ad}")
+            && (!keep_all
+                || matches!(text, " " | "\u{3001}" | "\u{3002}" | "\u{ff0c}" | "\u{ff0e}"));
+        if allowed && cluster.source_end < line.len() {
+            pieces.push(&line[start..cluster.source_end]);
+            start = cluster.source_end;
+        }
+    }
+    pieces.push(&line[start..]);
+    pieces
+}

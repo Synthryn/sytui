@@ -15,8 +15,8 @@ use sytui_engine_core::GraphicsResourceContentHash;
 pub use image_decode::{DecodedImage, ImageDecodeError, ImageDecodeLimits, decode_image};
 pub use line_layout::{
     LineBreakOpportunity, LineLayoutError, MAX_LINE_COLUMNS, MAX_WRAP_WINDOW_ROWS, WrapWindow,
-    WrapWindowRequest, WrapWindowRow, WrappedLine, hard_bound, truncate_text, truncate_to_cells,
-    wrap_row_count, wrap_text, wrap_text_at, wrap_window,
+    WrapWindowRequest, WrapWindowRow, WrappedLine, break_segments, hard_bound, truncate_text,
+    truncate_to_cells, wrap_row_count, wrap_text, wrap_text_at, wrap_window,
 };
 pub use links::{MAX_LINK_BYTES, MAX_LINK_TARGETS, intern_link, link_target};
 pub use text_raster::{
