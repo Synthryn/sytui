@@ -12,7 +12,6 @@ const LOOKS = ["variant", "size"];
  * Pages with a `variant` or a `size` that have no grid yet. The list may only get shorter: a new
  * page with sizes and no grid fails, and so does a page that has gained its grid and is still here.
  */
-const WITHOUT_GRID: ReadonlySet<string> = new Set(["badge", "group"]);
 
 /** The values of a documented string union: `"small" | "default"`. */
 const valuesOf = (type: string): string[] =>
@@ -31,7 +30,7 @@ describe("state grids", () => {
     const missing = COMPONENT_DOCS.filter(
       (doc) => looksOf(doc).length > 0 && doc.axes === undefined,
     ).map((doc) => doc.slug);
-    expect(missing.toSorted()).toEqual([...WITHOUT_GRID].toSorted());
+    expect(missing).toEqual([]);
   });
 
   const grids = COMPONENT_DOCS.flatMap((doc) =>

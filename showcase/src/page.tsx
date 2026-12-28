@@ -318,6 +318,17 @@ function Preview({
           </Section>
         </>
       )}
+      {(doc.parts ?? []).map((part) =>
+        part.axes === undefined ? null : (
+          <Section
+            key={part.slug}
+            title={`${part.name} sizes and states`}
+            note={countOf(part.axes)}
+          >
+            <StateGrid axes={part.axes} name={part.name} />
+          </Section>
+        ),
+      )}
       {examples.length === 0 ? null : (
         <Section title="Examples">
           <Gallery items={examples} fill={fill} />

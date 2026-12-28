@@ -1,4 +1,5 @@
 import type { ComponentDoc, ComponentGroup } from "./shared/doc.ts";
+import { AXES } from "./axes/index.ts";
 import { withImports } from "./shared/imports.ts";
 import virtualFeedDoc from "./virtual-feed/virtual-feed.doc.tsx";
 import canvasDoc from "./canvas/canvas.doc.tsx";
@@ -127,6 +128,16 @@ const withParts = (page: ComponentDoc, ...parts: ComponentDoc[]): ComponentDoc =
   parts,
 });
 
+/** A page or part with its grid, unless it declares its own. */
+function withAxes(doc: ComponentDoc): ComponentDoc {
+  const axes = doc.axes ?? AXES[doc.slug];
+  return {
+    ...doc,
+    ...(axes === undefined ? {} : { axes }),
+    ...(doc.parts === undefined ? {} : { parts: doc.parts.map(withAxes) }),
+  };
+}
+
 /** One page per component family, in group then name order: the showcase renders its pages from this list. */
 export const COMPONENT_DOCS: readonly ComponentDoc[] = [
   badgeDoc,
@@ -202,6 +213,7 @@ export const COMPONENT_DOCS: readonly ComponentDoc[] = [
     (a, b) =>
       GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group) || a.name.localeCompare(b.name),
   )
+  .map(withAxes)
   .map(withImports);
 
 /** Every doc module: each page followed by the parts it owns. */

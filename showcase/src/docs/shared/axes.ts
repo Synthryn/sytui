@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import { createElement, Fragment, type ReactElement } from "react";
 
 /** What a state adds to a control. The `data-*` marks are the ones the library sets itself. */
 export interface StateProps {
@@ -10,6 +10,7 @@ export interface StateProps {
   readonly isInvalid?: true;
   readonly isReadOnly?: true;
   readonly isSelected?: true;
+  readonly isKeyboardDismissDisabled?: true;
 }
 
 export interface AxisValue {
@@ -100,3 +101,50 @@ export const statesOf =
       ];
     }),
   ];
+
+/** The attributes that switch on a state, as they are written in code: ` isDisabled`. */
+export const flagsOf = (props: StateProps): string =>
+  Object.keys(props)
+    .filter((name) => !name.startsWith("data-"))
+    .map((name) => ` ${name}`)
+    .join("");
+
+interface Plain {
+  readonly rowName?: string;
+  /** Default: one row, not named in the grid. */
+  readonly rows?: readonly AxisValue[];
+  /** Default: one size. */
+  readonly sizes?: readonly AxisValue[];
+  /** Default: the resting state only. */
+  readonly states?: readonly StateValue[];
+  readonly omitted?: Readonly<Record<string, Omitted>>;
+  readonly across?: "states" | "rows";
+  readonly cell: number;
+  /** One specimen; `live` on the playground's stage, where it takes the Tab key. */
+  readonly draw: (
+    row: string,
+    size: string,
+    props: StateProps,
+    live: boolean,
+  ) => ReactElement | null;
+  readonly code: (row: string, size: string, props: StateProps) => string;
+}
+
+/** Axes from one drawing function, for a component whose states are all props or `data-*` marks. */
+export const axesOf = (plain: Plain): StateAxes => ({
+  rowName: plain.rowName ?? "Variant",
+  rows: plain.rows ?? [{ id: "default", label: "Component" }],
+  sizes: plain.sizes ?? [{ id: "default", label: "Default" }],
+  states: plain.states ?? [REST],
+  cell: plain.cell,
+  ...(plain.omitted === undefined ? {} : { omitted: plain.omitted }),
+  ...(plain.across === undefined ? {} : { across: plain.across }),
+  render: (at) => plain.draw(at.row, at.size, at.state.props, false),
+  stage: (at, props) => plain.draw(at.row, at.size, props, true) ?? createElement(Fragment),
+  code: (at, props) => plain.code(at.row, at.size, props),
+});
+
+/** An open layer would cover its neighbours, so a grid shows the trigger. */
+export const PRESS_TO_OPEN: Readonly<Record<string, Omitted>> = {
+  isOpen: { omit: "Press the trigger to open it." },
+};

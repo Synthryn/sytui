@@ -1,4 +1,14 @@
-import { useCallback, useEffect, useRef, useState, type ReactElement, type RefObject } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { COMPONENT_DOCS } from "./docs/docs-registry.ts";
 import {
   ScrollPanel,
@@ -94,22 +104,60 @@ export interface ShowcaseProps {
   onRendererChange?: (next: Renderer, state: ShowcaseState) => void;
 }
 
-/** The component library's own pages: an overview, every component, whole screens, and tools. */
-export function Showcase(props: ShowcaseProps = {}): ReactElement {
-  const [slug, setSlug] = useState(props.initialSlug ?? ENTRIES[0]?.slug ?? "");
-  const [mode, setMode] = useState<ThemeMode>(props.initialMode ?? "dark");
-  const [tokens, setTokens] = useState(props.initialTokens ?? THEMES);
+/** The sidebar; in a narrow window it is the menu, which also holds what left the top bar. */
+function SiteMenu({
+  slug,
+  open,
+  place,
+  go,
+  navKey,
+  theme,
+  narrow,
+  tools,
+}: {
+  slug: string;
+  open: (target: Entry) => void;
+  place: Place;
+  go: (target: Place) => void;
+  navKey: PageKey;
+  theme: ComponentProps<typeof Sidebar>["theme"];
+  narrow: boolean;
+  tools: readonly ReactNode[];
+}): ReactElement {
+  const head = (
+    <div className="flex flex-col gap-4">
+      <PlaceNav place={place} go={go} onKeyDown={navKey} vertical />
+      {tools.length === 0 ? null : (
+        <div className="flex flex-row items-center gap-[2ch] px-2">
+          {tools.map((tool, at) => (
+            <Fragment key={at}>{tool}</Fragment>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+  return (
+    <Sidebar
+      entries={COMPONENT_DOCS}
+      slug={slug}
+      open={open}
+      onKeyDown={navKey}
+      theme={theme}
+      {...(narrow ? { head } : {})}
+    />
+  );
+}
+
+/** Which page is open, what is typed in the search box, and the keys that move between them. */
+function useNavigation(initialSlug: string | undefined) {
+  const [slug, setSlug] = useState(initialSlug ?? ENTRIES[0]?.slug ?? "");
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState(0);
   // Counts page openings, so opening the page already shown starts it at the top again.
   const [visit, setVisit] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
-  const { columns, rows } = useRenderContext().viewport;
   const matches = query.trim() === "" ? [] : filterDocs(ENTRIES, query);
   const doc = ENTRIES.find((entry) => entry.slug === slug) ?? ENTRIES[0];
-  const place = placeOf(doc);
-  const wide = columns >= SIDEBAR_FROM;
-  const pixels = drawnRenderer(props) === "kitty";
   const pageRef = useRef<DirectHandle>(null);
   const pageKey = usePageKey(pageRef);
   const searchField = useRef<DirectHandle>(null);
@@ -139,27 +187,77 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
     const first = ENTRIES.find((entry) => placeOf(entry) === target);
     if (first !== undefined) open(first);
   };
+  return {
+    doc,
+    slug,
+    query,
+    picked,
+    setPicked,
+    matches,
+    search,
+    visit,
+    menuOpen,
+    setMenuOpen,
+    pageRef,
+    pageKey,
+    searchField,
+    navKey,
+    open,
+    openSlug,
+    go,
+  };
+}
+
+/** The choice of renderer, for a host that can change it. */
+function rendererSwitch(
+  props: ShowcaseProps,
+  at: { slug: string; mode: ThemeMode; tokens: typeof THEMES },
+): ReactElement | null {
+  return props.onRendererChange === undefined ? null : (
+    <Segments
+      label="Renderer"
+      choices={RENDERERS}
+      value={drawnRenderer(props)}
+      onChange={(next) => props.onRendererChange?.(next === "cell" ? "cell" : "kitty", at)}
+    />
+  );
+}
+
+/** The component library's own pages: an overview, every component, whole screens, and tools. */
+export function Showcase(props: ShowcaseProps = {}): ReactElement {
+  const [mode, setMode] = useState<ThemeMode>(props.initialMode ?? "dark");
+  const [tokens, setTokens] = useState(props.initialTokens ?? THEMES);
+  const { columns, rows } = useRenderContext().viewport;
+  const {
+    doc,
+    slug,
+    query,
+    picked,
+    setPicked,
+    matches,
+    search,
+    visit,
+    menuOpen,
+    setMenuOpen,
+    pageRef,
+    pageKey,
+    searchField,
+    navKey,
+    open,
+    openSlug,
+    go,
+  } = useNavigation(props.initialSlug);
+  const place = placeOf(doc);
+  const wide = columns >= SIDEBAR_FROM;
   const theme = completeTheme(tokens[mode]);
-  const route =
-    props.onRendererChange === undefined ? null : (
-      <Segments
-        label="Renderer"
-        choices={RENDERERS}
-        value={drawnRenderer(props)}
-        onChange={(next) =>
-          props.onRendererChange?.(next === "cell" ? "cell" : "kitty", {
-            slug: doc?.slug ?? slug,
-            mode,
-            tokens,
-          })
-        }
-      />
-    );
+  const route = rendererSwitch(props, { slug: doc?.slug ?? slug, mode, tokens });
   const themeSelect = <ThemeSelect mode={mode} setMode={setMode} />;
   const showMenu = !wide && menuOpen;
   return (
     <ThemeProvider theme={theme} mode={THEME_INFO[mode].scheme}>
-      <LookContext.Provider value={{ pixels, width: columns - 6 }}>
+      <LookContext.Provider
+        value={{ pixels: drawnRenderer(props) === "kitty", width: columns - 6 }}
+      >
         <div className="flex flex-col h-full w-full bg-background text-foreground">
           <TopBar
             columns={columns}
@@ -188,27 +286,15 @@ export function Showcase(props: ShowcaseProps = {}): ReactElement {
           />
           <div className="flex flex-row flex-1 min-h-0">
             {(wide && place === "Components") || showMenu ? (
-              <Sidebar
-                entries={COMPONENT_DOCS}
+              <SiteMenu
                 slug={doc?.slug ?? ""}
                 open={open}
-                onKeyDown={navKey}
+                place={place}
+                go={go}
+                navKey={navKey}
                 theme={theme}
-                {...(showMenu
-                  ? {
-                      head: (
-                        <div className="flex flex-col gap-4">
-                          <PlaceNav place={place} go={go} onKeyDown={navKey} vertical />
-                          {columns < 72 ? (
-                            <div className="flex flex-row items-center gap-[2ch] px-2">
-                              {themeSelect}
-                              {route}
-                            </div>
-                          ) : null}
-                        </div>
-                      ),
-                    }
-                  : {})}
+                narrow={showMenu}
+                tools={columns < 72 ? [themeSelect, route] : []}
               />
             ) : null}
             {/* Hidden, not removed: the menu must not throw away what was typed on the page. */}
