@@ -7,6 +7,7 @@ import {
   brokenLinks,
   escapeTags,
   rewriteLinks,
+  sidebarJson,
   siteMap,
   stageSite,
   writeAgentFiles,
@@ -29,6 +30,11 @@ void test("links between sources become site-relative; links out of the site bec
     rewriteLinks("[g](../getting-started.md)", "docs/guides/api.md", map),
     "[g](../getting-started.md)",
   );
+});
+
+void test("every sidebar link is rooted, so pager and current-page marks match", () => {
+  const sidebar = sidebarJson([{ text: "A", items: [{ text: "B", link: "guides/api.md#x" }] }]);
+  assert.equal(JSON.parse(sidebar)[0].items[0].link, "/guides/api.md#x");
 });
 
 void test("brokenLinks reports a missing page and a missing heading", () => {
