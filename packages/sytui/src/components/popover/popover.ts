@@ -76,7 +76,7 @@ export interface PopoverProps extends RenderProps<PopoverRenderProps> {
 /** Slot context of `Popover`: `DialogTrigger` provides `triggerRef` and `trigger`. */
 export const PopoverContext = createSlotContext<PopoverProps, DirectHandle>();
 
-const POPOVER_CLASS_NAME = "flex flex-col border border-border rounded-lg bg-card text-foreground";
+const POPOVER_CLASS_NAME = "flex flex-col overflow-y-auto border border-border rounded-lg bg-card text-foreground";
 
 /** What an `OverlayArrow` reads from its popover or tooltip. */
 export interface ArrowPlacement {
@@ -158,7 +158,7 @@ function PopoverOverlay(props: PopoverOverlayProps): ReactElement {
     isEntering: false,
     isExiting: false,
   };
-  const { children, ...resolved } = useRenderProps({
+  const { children, style, ...resolved } = useRenderProps({
     ...props,
     values,
     defaultClassName: POPOVER_CLASS_NAME,
@@ -172,6 +172,8 @@ function PopoverOverlay(props: PopoverOverlayProps): ReactElement {
         "aria-label": props["aria-label"],
         "aria-labelledby": props["aria-labelledby"],
         ...resolved,
+        // The author's own `style.maxHeight` wins.
+        style: { maxHeight: position.maxHeight, ...style },
         ...position.overlayProps,
         ...overlayProps,
         ...(tabDismiss === null ? scopeProps : { onKeyDownCapture: onTab }),
