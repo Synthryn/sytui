@@ -2,6 +2,20 @@
 
 Setup and the native build requirements are in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
+## Building on Windows
+
+No Windows package is released, so build it from a checkout. You need the Node.js and Rust versions
+named in [CONTRIBUTING.md](../CONTRIBUTING.md) and the Visual Studio C++ build tools. In PowerShell:
+
+```sh
+corepack enable
+pnpm install --frozen-lockfile
+pnpm run build:typescript
+node scripts/build/native-packages.mjs notices
+pnpm --filter=@synthryn/sytui run build:native
+node packages/sytui/test/host/windows-native-smoke.mjs
+```
+
 ## Checks
 
 ```sh
