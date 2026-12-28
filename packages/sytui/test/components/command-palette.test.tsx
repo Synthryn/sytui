@@ -86,6 +86,18 @@ describe("CommandPalette", () => {
     ).toBeGreaterThan(0);
   });
 
+  it("shows every source when an earlier one alone would fill the list", async () => {
+    const files: CommandPaletteSource = {
+      id: "files",
+      items: Array.from({ length: 30 }, (_, at) => ({ id: `f${at}`, label: `open ${at}` })),
+    };
+    const view = await mount(palette({ sources: [files, SESSIONS], maxResults: 5 }), SIZE);
+    await view.user.keyboard("s");
+    await view.user.keyboard("{Backspace}");
+    expect(options(view)).toHaveLength(5);
+    expect(options(view).at(-1)).toContain("New parser session");
+  });
+
   it("opens with the input focused and every item grouped under its source's title", async () => {
     const view = await mount(palette(), SIZE);
     expect(getFocused()?.kind).toBe("input");

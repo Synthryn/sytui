@@ -140,6 +140,20 @@ export function useLoaded(
   return loaded;
 }
 
+/** How many of each list to show: one each in turn, so that no long list crowds out the others. */
+function shares(lists: readonly (readonly Result[])[], limit: number): number[] {
+  const taken = lists.map(() => 0);
+  let left = limit;
+  for (let round = 0; left > 0 && lists.some((list) => list.length > round); round += 1) {
+    lists.forEach((list, index) => {
+      if (left === 0 || list.length <= round) return;
+      taken[index] = round + 1;
+      left -= 1;
+    });
+  }
+  return taken;
+}
+
 /** The results of every source, grouped by title in source order, at most `maxResults` in all. */
 export function useGroups(
   sources: readonly CommandPaletteSource[],
@@ -149,27 +163,24 @@ export function useGroups(
 ): Group[] {
   return useMemo(() => {
     const byTitle = new Map<string, Group>();
-    let count = 0;
-    for (const source of sources) {
+    const lists = sources.map((source): Result[] => {
       const state = loaded.get(source.id);
-      let found: Result[] = [];
-      if (typeof source.items !== "function") {
-        found = rankStatic(source, source.items, query);
-      } else if (state?.state === "ready") {
-        found = state.items.map((item) => ({
-          key: keyOf(source, item),
-          item,
-          source,
-          positions: [],
-        }));
-      }
-      for (const result of found) {
-        if (count >= maxResults) break;
-        const title = result.item.group ?? source.title ?? "";
+      if (typeof source.items !== "function") return rankStatic(source, source.items, query);
+      if (state?.state !== "ready") return [];
+      return state.items.map((item) => ({
+        key: keyOf(source, item),
+        item,
+        source,
+        positions: [],
+      }));
+    });
+    const taken = shares(lists, maxResults);
+    for (const [index, list] of lists.entries()) {
+      for (const result of list.slice(0, taken[index])) {
+        const title = result.item.group ?? sources[index]?.title ?? "";
         const group = byTitle.get(title) ?? { title, results: [] };
         byTitle.set(title, group);
         group.results.push(result);
-        count += 1;
       }
     }
     return [...byTitle.values()];
