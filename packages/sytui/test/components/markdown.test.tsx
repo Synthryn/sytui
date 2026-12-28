@@ -4,6 +4,7 @@ import { Markdown } from "../../src/components/markdown/index.ts";
 import { getFocused } from "../../src/direct-focus.ts";
 import doc from "../../../../showcase/src/docs/markdown/markdown.doc.tsx";
 import { checkDoc } from "./check-doc.ts";
+import { eventually } from "../support/eventually.ts";
 import { mount, unmountAll } from "./support.ts";
 
 const SIZE = { painted: true, columns: 60, rows: 30 } as const;
@@ -160,6 +161,15 @@ describe("Markdown", () => {
     expect(header).toBeGreaterThanOrEqual(0);
     expect(body).toBeGreaterThan(header);
     expect(rows[header]?.indexOf("Kind")).toBe(rows[body]?.indexOf("Dev"));
+  });
+
+  it("stacks the cells under their headings when the columns do not fit", async () => {
+    const view = await mount(
+      h(Markdown, { source: "| Name | Kind |\n| --- | --- |\n| Ada | Dev |" }),
+      { painted: true, columns: 9, rows: 8 },
+    );
+    await eventually(() => expect(view.frame()).toContain("Kind: Dev"));
+    expect(view.frame()).toContain("Name: Ada");
   });
 
   it("calls onOpenLink with the address of a pressed link", async () => {

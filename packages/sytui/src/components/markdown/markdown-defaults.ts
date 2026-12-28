@@ -42,6 +42,8 @@ export interface MarkdownClasses {
   readonly tableHead: string;
   readonly tableBody: string;
   readonly tableRow: string;
+  /** A body row, its cells under each other, in a table too narrow for columns. */
+  readonly tableStackedRow: string;
   readonly tableHeaderCell: string;
   readonly tableCell: string;
   /** Added to a cell in a column aligned left, center or right. */
@@ -118,6 +120,7 @@ export const MARKDOWN_CLASSES: MarkdownClasses = Object.freeze({
   tableHead: "flex flex-col border-b border-border",
   tableBody: "flex flex-col",
   tableRow: "flex flex-row items-start gap-3",
+  tableStackedRow: "flex flex-col pb-1",
   tableHeaderCell: "basis-0 font-bold",
   tableCell: "basis-0",
   alignLeft: "justify-start",

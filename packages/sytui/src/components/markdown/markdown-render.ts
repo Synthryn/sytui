@@ -1,4 +1,12 @@
-import { Fragment, createElement, type ReactElement, type ReactNode } from "react";
+import {
+  Fragment,
+  createElement,
+  useCallback,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
+import type { LayoutEvent } from "../shared/events.ts";
 import { CodeBlock, type CodeBlockProps } from "../code-block/index.ts";
 import type { MarkdownNode } from "../../jsx/index.ts";
 import { graphemeMetrics } from "../../controllers/text-input-graphemes.ts";
@@ -86,12 +94,51 @@ function columnShares(rows: readonly MarkdownNode[]): readonly number[] {
   return shares;
 }
 
-function tableElement(
-  node: MarkdownNode,
+/** The cells between two columns: `gap-3` in `tableRow`. */
+const COLUMN_GAP = 3;
+
+/** A body row of a table too narrow for its columns: every cell on its own lines, after its heading. */
+function stackedRow(
+  row: MarkdownNode,
+  head: MarkdownNode,
   key: number,
   options: MarkdownRenderOptions,
 ): ReactElement {
   const { classes } = options;
+  const cells = row.children.map((cell, column) => {
+    const heading = plainText(head.children[column]?.children ?? []);
+    const text: MarkdownNode = { ...cell, kind: "text", text: `${heading}: `, children: [] };
+    return createElement(
+      "td",
+      {
+        key: column,
+        className: joined(classes.paragraph, BREAKABLE),
+        "data-markdown": "tableCell",
+        ...textLine(cell.children),
+      },
+      ...inline([{ ...text, kind: "strong", children: [text] }, ...cell.children], options),
+    );
+  });
+  return createElement(
+    "tr",
+    { key, className: classes.tableStackedRow, "data-markdown": "tableRow" },
+    ...cells,
+  );
+}
+
+function Table({
+  node,
+  options,
+}: {
+  node: MarkdownNode;
+  options: MarkdownRenderOptions;
+}): ReactElement {
+  const { classes } = options;
+  const [width, setWidth] = useState<number | null>(null);
+  const onLayoutChange = useCallback(
+    (event: LayoutEvent): void => setWidth(event.contentRect.width),
+    [],
+  );
   const aligns = node.info === "" ? [] : node.info.split(",");
   const shares = columnShares(node.children);
   const row = (rowNode: MarkdownNode, index: number): ReactElement => {
@@ -121,17 +168,22 @@ function tableElement(
     );
   };
   const [head, ...body] = node.children;
+  // Below this, a column is too narrow for a short word.
+  const needed = shares.length * MIN_SHARE + Math.max(0, shares.length - 1) * COLUMN_GAP;
+  const stacked = head !== undefined && body.length > 0 && width !== null && width < needed;
   return createElement(
     "table",
-    { key, className: classes.table, "data-markdown": "table" },
-    head === undefined
+    { className: classes.table, "data-markdown": "table", onLayoutChange },
+    head === undefined || stacked
       ? null
       : createElement("thead", { key: "head", className: classes.tableHead }, row(head, 0)),
     createElement(
       "tbody",
       { key: "body", className: classes.tableBody },
       ...body.map((rowNode, index) =>
-        part(rowNode, `${node.info} ${String(index)}`, options, () => row(rowNode, index + 1)),
+        part(rowNode, `${node.info} ${String(index)} ${String(stacked)}`, options, () =>
+          stacked ? stackedRow(rowNode, head, index + 1, options) : row(rowNode, index + 1),
+        ),
       ),
     ),
   );
@@ -357,7 +409,7 @@ function block(
         "data-markdown": "thematicBreak",
       });
     case "table":
-      return tableElement(node, key, options);
+      return createElement(Table, { key, node, options });
     case "footnote":
       return createElement(
         "div",
