@@ -71,44 +71,44 @@ describe("official fixtures via the shipped compiler", () => {
 });
 
 describe("condition mapping", () => {
-  it("maps the query scale at one column per rem", () => {
-    const scale = { sm: 40, md: 48, lg: 64, xl: 80, "2xl": 96 };
+  it("maps the query scale at two columns per rem", () => {
+    const scale = { sm: 80, md: 96, lg: 128, xl: 160, "2xl": 192 };
     for (const [name, columns] of Object.entries(scale)) {
       expect(conditionsOf(tw, `${name}:flex`)).toEqual([
         { kind: "media", feature: "min-columns", value: columns },
       ]);
     }
     expect(conditionsOf(tw, "max-md:flex")).toEqual([
-      { kind: "media", feature: "max-columns", value: 48 },
+      { kind: "media", feature: "max-columns", value: 96 },
     ]);
     expect(conditionsOf(tw, "min-[30rem]:flex")).toEqual([
-      { kind: "media", feature: "min-columns", value: 30 },
+      { kind: "media", feature: "min-columns", value: 60 },
     ]);
     expect(conditionsOf(tw, "min-[320px]:flex")).toEqual([
-      { kind: "media", feature: "min-columns", value: 20 },
+      { kind: "media", feature: "min-columns", value: 40 },
     ]);
   });
 
   it("keeps both bounds of stacked responsive variants", () => {
     expect(conditionsOf(tw, "sm:max-md:flex")).toEqual(
       expect.arrayContaining([
-        { kind: "media", feature: "min-columns", value: 40 },
-        { kind: "media", feature: "max-columns", value: 48 },
+        { kind: "media", feature: "min-columns", value: 80 },
+        { kind: "media", feature: "max-columns", value: 96 },
       ]),
     );
   });
 
   it("maps container queries, named and ranged", () => {
     expect(conditionsOf(tw, "@md:flex")).toEqual([
-      { kind: "container", name: "", minColumns: 28, maxColumns: 0xffffffff },
+      { kind: "container", name: "", minColumns: 56, maxColumns: 0xffffffff },
     ]);
     expect(conditionsOf(tw, "@max-md/side:flex")).toEqual([
-      { kind: "container", name: "side", minColumns: 0, maxColumns: 28 },
+      { kind: "container", name: "side", minColumns: 0, maxColumns: 56 },
     ]);
     expect(conditionsOf(tw, "@min-md:@max-lg:flex")).toEqual(
       expect.arrayContaining([
-        { kind: "container", name: "", minColumns: 28, maxColumns: 0xffffffff },
-        { kind: "container", name: "", minColumns: 0, maxColumns: 32 },
+        { kind: "container", name: "", minColumns: 56, maxColumns: 0xffffffff },
+        { kind: "container", name: "", minColumns: 0, maxColumns: 64 },
       ]),
     );
   });
@@ -414,7 +414,7 @@ describe("theme and custom variants", () => {
       { kind: "attr", namespace: "data", name: "loud", op: "present", value: "" },
     ]);
     expect(conditionsOf(custom, "wide:flex")).toEqual([
-      { kind: "media", feature: "min-columns", value: 20 },
+      { kind: "media", feature: "min-columns", value: 40 },
     ]);
   });
 });

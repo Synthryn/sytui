@@ -316,7 +316,9 @@ function columns(text: string): number {
   const m = LENGTH.exec(text.trim());
   if (m === null) return unsupported(`length ${text}`);
   const n = Number(m[1]);
-  return m[2] === "px" ? n / 16 : n;
+  // A cell is 8px wide and `1ch`; a rem of 16px is two columns, as for a width.
+  if (m[2] === "ch") return n;
+  return m[2] === "px" ? n / 8 : n * 2;
 }
 
 interface Range {
