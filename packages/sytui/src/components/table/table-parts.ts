@@ -1,3 +1,4 @@
+import { cn } from "../../jsx/class-names.ts";
 import * as React from "react";
 import {
   createElement,
@@ -10,7 +11,7 @@ import {
 } from "react";
 import type { Key, Node, SortDescriptor } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
-import { getFocused } from "../../direct-focus.ts";
+import { focusFirst, getFocused } from "../../direct-focus.ts";
 import { ButtonContext } from "../button/button.ts";
 import { Checkbox, CheckboxContext } from "../checkbox/checkbox.ts";
 import { useSelectableItem, type CollectionSelectionManager } from "../shared/collections/index.ts";
@@ -83,9 +84,11 @@ function TableCell(props: CellViewProps): ReactElement {
             own?.();
             collection?.(row.key);
           },
-    // Focus already inside the cell (a button) stays where it is.
+    // A cell with a control hands focus to it; focus already inside stays where it is.
     focus: () => {
-      if (!isWithin(getFocused(), handle.current)) handle.current?.focus();
+      const cell = handle.current;
+      if (cell === null || isWithin(getFocused(), cell)) return;
+      if (focusFirst(cell, { accept: (other) => other !== cell }) === null) cell.focus();
     },
     ref: handle,
   });
@@ -122,7 +125,8 @@ function TableCell(props: CellViewProps): ReactElement {
     // A button in a cell is as tall as the cell's text (one row); the cell centres it.
     provide(ButtonContext, {
       slots: {
-        [DEFAULT_SLOT]: { size: "small" },
+        // The table is one Tab stop: a cell's controls are reached with the arrow keys.
+        [DEFAULT_SLOT]: { size: "small", excludeFromTabOrder: true },
         ...(props.drag === undefined
           ? {}
           : {
@@ -334,6 +338,7 @@ function HeaderCell(props: HeaderCellProps): ReactElement {
 }
 
 export interface HeaderRowProps extends Omit<HeaderCellProps, "node" | "isTabStop"> {
+  className: string | undefined;
   node: Node<unknown>;
   tabStopKey: Key | null;
   /** Rows of a windowed header row; null in a table that renders every row. */
@@ -344,12 +349,12 @@ export interface HeaderRowProps extends Omit<HeaderCellProps, "node" | "isTabSto
 
 export function HeaderRow(props: HeaderRowProps): ReactElement {
   const { direction } = useLocale();
-  const { node, height, top, tabStopKey, ...rest } = props;
+  const { node, height, top, tabStopKey, className, ...rest } = props;
   return createElement(
     "div",
     toIntrinsicProps({
       role: "row",
-      className: mirrorRow(TABLE_HEADER_CLASS_NAME, direction),
+      className: cn(mirrorRow(TABLE_HEADER_CLASS_NAME, direction), className),
       style: {
         position: "sticky",
         top: `${String(top)}ch`,

@@ -2,6 +2,8 @@ import type { ReactElement, ReactNode } from "react";
 import { defineTableItem, tablePartials, type TableNodes } from "./table-build.ts";
 
 export interface TableHeaderProps<Column = object> {
+  /** Utilities added to the header row. */
+  className?: string;
   /** The objects `children` renders as columns, when it is a function. */
   columns?: Iterable<Column>;
   /** The `Column`s, or a function of each of `columns`. */
