@@ -12,7 +12,7 @@ const Demo = () => (
             <span>Details</span>
           </div>
         </Button>
-        <DisclosurePanel>Built on Tuesday, 4 files changed</DisclosurePanel>
+        <DisclosurePanel className="pl-[5ch]">Built on Tuesday, 4 files changed</DisclosurePanel>
       </>
     )}
   </Disclosure>
@@ -30,7 +30,7 @@ const CollapsedExample = () => (
             <span>More</span>
           </div>
         </Button>
-        <DisclosurePanel>Hidden until opened</DisclosurePanel>
+        <DisclosurePanel className="pl-[5ch]">Hidden until opened</DisclosurePanel>
       </>
     )}
   </Disclosure>
@@ -48,7 +48,7 @@ const DisabledExample = () => (
             <span>Locked</span>
           </div>
         </Button>
-        <DisclosurePanel>Not reachable</DisclosurePanel>
+        <DisclosurePanel className="pl-[5ch]">Not reachable</DisclosurePanel>
       </>
     )}
   </Disclosure>
@@ -76,7 +76,7 @@ const doc: ComponentDoc = {
             <span>More</span>
           </div>
         </Button>
-        <DisclosurePanel>Hidden until opened</DisclosurePanel>
+        <DisclosurePanel className="pl-[5ch]">Hidden until opened</DisclosurePanel>
       </>
     )}
   </Disclosure>
@@ -95,7 +95,7 @@ const doc: ComponentDoc = {
             <span>Locked</span>
           </div>
         </Button>
-        <DisclosurePanel>Not reachable</DisclosurePanel>
+        <DisclosurePanel className="pl-[5ch]">Not reachable</DisclosurePanel>
       </>
     )}
   </Disclosure>
@@ -174,7 +174,7 @@ const doc: ComponentDoc = {
             <span>Details</span>
           </div>
         </Button>
-        <DisclosurePanel>Built on Tuesday, 4 files changed</DisclosurePanel>
+        <DisclosurePanel className="pl-[5ch]">Built on Tuesday, 4 files changed</DisclosurePanel>
       </>
     )}
   </Disclosure>

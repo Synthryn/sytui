@@ -27,7 +27,7 @@ const KEYWORDS = new Set([
 // Order matters: comments and strings first, so their contents are never read as code; then JSX
 // text between a tag's `>` and the next `<` on the line, so a child like `Save` is not a tag name.
 const PATTERN =
-  /(\/\/.*$)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)|(>[^<>{}]+(?=<))|(\b\d+(?:\.\d+)?\b)|(\b[A-Z][A-Za-z0-9]*\b)|(\b[a-z][A-Za-z0-9]*\b)/gu;
+  /(\/\/.*$)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)|(>[^<>{}]+(?=<))|(\b\d+(?:\.\d+)?\b)|((?<=<\/?|\b(?:class|const|function|interface|type)\s+|^\s*import\b[^"\x27]*)\b[A-Z][A-Za-z0-9]*\b)|(\b[a-z][A-Za-z0-9]*\b)/gu;
 
 interface Captures {
   readonly comment: string | undefined;
