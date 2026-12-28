@@ -8,6 +8,8 @@ export interface ChildProcessOptions {
   readonly cwd?: string;
   readonly columns: number;
   readonly rows: number;
+  /** Whether the scheme the child is told when it asks is light; read again at every poll. */
+  readonly lightScheme?: () => boolean;
 }
 
 export type ChildProcessState = "running" | "exited" | "failed" | "closed";
@@ -20,6 +22,12 @@ export interface ChildProcessStatus {
   readonly exitCode: number | null;
   readonly signal: number | null;
   readonly error: string | null;
+  /** The newest window title the child set since the previous poll. */
+  readonly title: string | null;
+  /** The newest text the child asked to put on the clipboard since the previous poll. */
+  readonly clipboard: string | null;
+  /** How often the child rang the bell since the previous poll. */
+  readonly bells: number;
 }
 
 /** A style with colours resolved to `default`, an ANSI name (`red`, `bright-red`) or `#rrggbb`. */
@@ -50,6 +58,10 @@ export interface ChildScreen {
   /** Pointer reporting: 0 off, 1000 press and release, 1002 drag, 1003 any motion. */
   readonly mouse: 0 | 1000 | 1002 | 1003;
   readonly mouseSgr: boolean;
+  /** Rows of history above the live screen. */
+  readonly historyRows: number;
+  /** How many of those rows this view is scrolled back by; 0 is the live screen. */
+  readonly scrolledRows: number;
   readonly styles: readonly ChildScreenStyle[];
   readonly lines: readonly (readonly ChildScreenRun[])[];
 }
@@ -57,7 +69,8 @@ export interface ChildScreen {
 export interface ChildProcessHandle {
   /** Consumes pending child output without blocking. */
   poll(): ChildProcessStatus;
-  screen(): ChildScreen;
+  /** The screen, scrolled back by at most `scrolledRows` rows of history. */
+  screen(scrolledRows?: number): ChildScreen;
   write(bytes: Uint8Array): void;
   resize(columns: number, rows: number): void;
   /** Ends the child's process group (SIGHUP, then SIGKILL after a grace period). Idempotent. */

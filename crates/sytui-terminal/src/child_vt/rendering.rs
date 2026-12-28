@@ -4,7 +4,7 @@ use super::validation::{one_param, sgr_supported};
 use super::{
     ChildVtControlFamily, ChildVtCursor, ChildVtDiagnosticKind, ChildVtEdit, ChildVtErase,
     ChildVtFeed, ChildVtMode, ChildVtOperation, ChildVtParser, ChildVtReport, ChildVtStyle,
-    FLAG_OPERATION_LIMIT_REPORTED, FLAG_TEXT_LIMIT_REPORTED,
+    ChildVtTab, FLAG_OPERATION_LIMIT_REPORTED, FLAG_TEXT_LIMIT_REPORTED,
 };
 
 impl ChildVtParser {
@@ -55,6 +55,14 @@ impl ChildVtParser {
             b'G' | b'`' => self.cursor_position_one(params, true, result),
             b'd' => self.cursor_position_one(params, false, result),
             b'H' | b'f' => self.cursor_position(params, result),
+            b'I' => self.tab(params, ChildVtTab::Forward, result),
+            b'Z' => self.tab(params, ChildVtTab::Back, result),
+            b'g' if params.is_empty() || params == [0] => {
+                self.operation(ChildVtOperation::Tab(ChildVtTab::Clear), result);
+            }
+            b'g' if params == [3] => {
+                self.operation(ChildVtOperation::Tab(ChildVtTab::ClearAll), result);
+            }
             b'J' => self.erase_display(params, result),
             b'K' => self.erase_line(params, result),
             b'X' => self.erase_characters(params, result),
@@ -115,6 +123,19 @@ impl ChildVtParser {
     ) {
         if let Some(value) = one_param(params, 1) {
             self.operation(ChildVtOperation::Cursor(constructor(value)), result);
+        } else {
+            unsupported_csi(result);
+        }
+    }
+
+    fn tab(
+        &mut self,
+        params: &[u32],
+        constructor: fn(u32) -> ChildVtTab,
+        result: &mut ChildVtFeed,
+    ) {
+        if let Some(value) = one_param(params, 1) {
+            self.operation(ChildVtOperation::Tab(constructor(value)), result);
         } else {
             unsupported_csi(result);
         }
@@ -217,7 +238,7 @@ impl ChildVtParser {
         if private && matches!(mode, 47 | 1047 | 1049) {
             self.operation(ChildVtOperation::AlternateScreen { enabled }, result);
         } else if (private
-            && matches!(mode, 1 | 25 | 1000 | 1002 | 1003 | 1006 | 1015 | 1016 | 2004))
+            && matches!(mode, 1 | 6 | 7 | 25 | 1000 | 1002 | 1003 | 1006 | 1015 | 1016 | 2004))
             || (!private && matches!(mode, 4 | 20))
         {
             self.operation(ChildVtOperation::Mode(ChildVtMode { private, mode, enabled }), result);

@@ -161,6 +161,12 @@ describe("CodeBlock", () => {
     expect(rowsOf(custom)[10]).toBe("+20");
   });
 
+  it("shows the hidden lines when the note under them is pressed", async () => {
+    const view = await mount(h(CodeBlock, { code: "a\nb\nc", maxLines: 2 }), SIZE);
+    await view.user.press(view.getByRole("button", { name: "\u2026 1 more line" }));
+    expect(rowsOf(view)).toEqual(["a", "b", "c"]);
+  });
+
   it("draws only the range it is given and numbers it from its own position", async () => {
     const code = Array.from({ length: 5000 }, (_, i) => `line ${String(i + 1)}`).join("\n");
     const view = await mount(

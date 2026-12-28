@@ -41,6 +41,12 @@ pub struct NativeChildPtyStatus {
     pub signal: Option<i32>,
     /// Failure text for a `failed` child.
     pub error: Option<String>,
+    /// The newest window title the child set since the previous poll.
+    pub title: Option<String>,
+    /// The newest text the child asked to put on the clipboard since the previous poll.
+    pub clipboard: Option<String>,
+    /// How often the child rang the bell since the previous poll.
+    pub bells: u32,
 }
 
 /// A resolved style of the child screen.
@@ -83,6 +89,10 @@ pub struct NativeChildScreen {
     pub columns: u32,
     /// Cells high.
     pub rows: u32,
+    /// Rows of history above the live screen.
+    pub history_rows: u32,
+    /// How many of those rows the view is scrolled back by.
+    pub scrolled_rows: u32,
     /// Cursor row, when the cursor is visible.
     pub cursor_row: Option<u32>,
     /// Cursor column, when the cursor is visible.
@@ -117,7 +127,8 @@ const EXIT_DRAIN_LIMIT: Duration = Duration::from_millis(250);
     reason = "a field holds a trait object or foreign handle without Debug"
 )]
 pub struct NativeChildPty {
-    inner: ChildPty,
+    /// Absent once closed.
+    inner: Option<ChildPty>,
     exit_seen: Option<Instant>,
 }
 
@@ -144,11 +155,7 @@ fn fail(error: impl std::fmt::Display) -> napi::Error {
 /// A write the PTY could not take yet stays queued in the owner and drains on a later poll.
 fn queued(result: Result<usize, ChildPtyError>) -> napi::Result<()> {
     match result {
-        Ok(_)
-        | Err(
-            ChildPtyError::InputBackpressure { .. }
-            | ChildPtyError::Write(std::io::ErrorKind::WouldBlock),
-        ) => Ok(()),
+        Ok(_) | Err(ChildPtyError::Write(std::io::ErrorKind::WouldBlock)) => Ok(()),
         Err(error) => Err(fail(error)),
     }
 }
@@ -157,9 +164,12 @@ fn queued(result: Result<usize, ChildPtyError>) -> napi::Result<()> {
 /// answer; its exit is reported by a later poll, so a reply that cannot arrive is no pane failure.
 fn replied(result: Result<usize, ChildPtyError>) -> napi::Result<()> {
     match result {
-        Err(ChildPtyError::Closed | ChildPtyError::InputPoisoned | ChildPtyError::Write(_)) => {
-            Ok(())
-        }
+        Err(
+            ChildPtyError::Closed
+            | ChildPtyError::InputPoisoned
+            | ChildPtyError::InputBackpressure { .. }
+            | ChildPtyError::Write(_),
+        ) => Ok(()),
         result => queued(result),
     }
 }
@@ -185,14 +195,28 @@ impl NativeChildPty {
             ChildPtyOptions::new(options.executable, size(options.columns, options.rows)?);
         spawn.command.args = options.args;
         spawn.command.cwd = options.cwd.map(Into::into);
-        Ok(Self { inner: ChildPty::spawn(spawn).map_err(fail)?, exit_seen: None })
+        Ok(Self { inner: Some(ChildPty::spawn(spawn).map_err(fail)?), exit_seen: None })
     }
 
-    /// Consumes the child's pending output without blocking.
+    /// Consumes the child's pending output without blocking. `light_scheme` is the colour scheme
+    /// the child is told when it asks; dark when absent.
     #[napi(catch_unwind)]
-    pub fn poll(&mut self) -> napi::Result<NativeChildPtyStatus> {
-        let progress = self.inner.poll().map_err(fail)?;
-        let snapshot = self.inner.snapshot();
+    pub fn poll(&mut self, light_scheme: Option<bool>) -> napi::Result<NativeChildPtyStatus> {
+        let Some(inner) = self.inner.as_mut() else {
+            return Ok(NativeChildPtyStatus {
+                state: String::from("closed"),
+                changed: false,
+                exit_code: None,
+                signal: None,
+                error: None,
+                title: None,
+                clipboard: None,
+                bells: 0,
+            });
+        };
+        inner.set_light_scheme(light_scheme.unwrap_or(false));
+        let progress = inner.poll().map_err(fail)?;
+        let snapshot = inner.snapshot();
         let finished = matches!(
             snapshot.state,
             ChildPtyState::Exited | ChildPtyState::Failed | ChildPtyState::Closed
@@ -209,8 +233,9 @@ impl NativeChildPty {
             _ => "running",
         };
         if snapshot.input_pending_bytes > 0 {
-            replied(self.inner.drain_input())?;
+            replied(inner.drain_input())?;
         }
+        let notices = inner.take_notices();
         Ok(NativeChildPtyStatus {
             state: state.to_owned(),
             changed: progress.output_bytes > 0,
@@ -220,17 +245,23 @@ impl NativeChildPty {
                 .error
                 .filter(|_| snapshot.exit.is_none())
                 .map(|error| error.to_string()),
+            title: notices.title,
+            clipboard: notices.clipboard,
+            bells: notices.bells,
         })
     }
 
-    /// The child's drawable screen.
+    /// The child's drawable screen, scrolled back by at most `scrolled_rows` of history.
     #[napi(catch_unwind)]
-    #[must_use]
-    pub fn screen(&self) -> NativeChildScreen {
-        let view = ChildScreenView::of(self.inner.model());
-        NativeChildScreen {
+    pub fn screen(&self, scrolled_rows: Option<u32>) -> napi::Result<NativeChildScreen> {
+        let inner = self.inner.as_ref().ok_or_else(|| fail(ChildPtyError::Closed))?;
+        let scrolled = usize::try_from(scrolled_rows.unwrap_or(0)).unwrap_or(usize::MAX);
+        let view = ChildScreenView::of(inner.model(), scrolled);
+        Ok(NativeChildScreen {
             columns: index(view.columns),
             rows: index(view.rows),
+            history_rows: index(view.history_rows),
+            scrolled_rows: index(view.scrolled_rows),
             cursor_row: view.cursor.map(|(row, _)| index(row)),
             cursor_column: view.cursor.map(|(_, column)| index(column)),
             alternate: view.alternate,
@@ -260,19 +291,30 @@ impl NativeChildPty {
                         .collect()
                 })
                 .collect(),
+        })
+    }
+
+    /// Sets the colour scheme the child is told when it asks.
+    #[napi(catch_unwind)]
+    pub fn set_light_scheme(&mut self, light: bool) {
+        if let Some(inner) = self.inner.as_mut() {
+            inner.set_light_scheme(light);
         }
     }
 
     /// Writes already-encoded input bytes to the child.
     #[napi(catch_unwind)]
     pub fn write(&mut self, bytes: Buffer) -> napi::Result<()> {
-        queued(self.inner.write_input(&bytes))
+        let inner = self.inner.as_mut().ok_or_else(|| fail(ChildPtyError::Closed))?;
+        queued(inner.write_input(&bytes))
     }
 
     /// Resizes the PTY and the screen model together. A child that has ended keeps its last screen.
     #[napi(catch_unwind)]
     pub fn resize(&mut self, columns: u32, rows: u32) -> napi::Result<()> {
-        match self.inner.resize(size(columns, rows)?) {
+        let size = size(columns, rows)?;
+        let Some(inner) = self.inner.as_mut() else { return Ok(()) };
+        match inner.resize(size) {
             Ok(_) | Err(ChildPtyError::Closed) => Ok(()),
             Err(error) => Err(fail(error)),
         }
@@ -280,8 +322,10 @@ impl NativeChildPty {
 
     /// Ends the child's process group (SIGHUP, then SIGKILL after a grace period) and releases the PTY.
     #[napi(catch_unwind)]
-    pub fn close(&mut self) -> napi::Result<()> {
-        self.inner.close().map(|_| ()).map_err(fail)
+    pub fn close(&mut self) {
+        if let Some(inner) = self.inner.take() {
+            inner.close_in_background();
+        }
     }
 }
 
@@ -316,13 +360,13 @@ mod tests {
             rows: 2,
         })
         .expect("the shell starts");
-        while child.poll().expect("polling a live or ended child").state == "running" {
+        while child.poll(None).expect("polling a live or ended child").state == "running" {
             std::thread::yield_now();
         }
 
         child.resize(30, 4).expect("the child has only ended");
 
-        let screen = child.screen();
+        let screen = child.screen(None).expect("the last screen stays readable");
         assert_eq!((screen.columns, screen.rows), (20, 2));
         assert_eq!(screen.lines[0][0].text.trim_end(), "bye");
     }

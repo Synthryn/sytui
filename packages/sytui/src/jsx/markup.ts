@@ -21,7 +21,8 @@ export type MarkdownNodeKind =
   | "thematicBreak"
   | "table"
   | "tableRow"
-  | "tableCell";
+  | "tableCell"
+  | "footnote";
 
 export interface MarkdownNode {
   readonly kind: MarkdownNodeKind;

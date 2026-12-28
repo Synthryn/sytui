@@ -22,6 +22,11 @@ export interface ChildSessionOptions {
   readonly args: readonly string[];
   readonly cwd: string | undefined;
   readonly onExit: (exit: { readonly code: number | null; readonly signal: number | null }) => void;
+  /** The child could not start, or its terminal failed. */
+  readonly onError: (message: string) => void;
+  readonly onTitle: (title: string) => void;
+  readonly onBell: () => void;
+  readonly onClipboardWrite: (text: string) => void;
 }
 
 /** One child process as an external store; `dispose` ends its process group. */
@@ -31,6 +36,8 @@ export class ChildSession {
   #snapshot: ChildSnapshot = { state: "loading", screen: undefined, error: undefined };
   #child: ChildProcessHandle | undefined;
   #timer: Timer | undefined;
+  /** Rows the view is scrolled back by; 0 follows the live screen. */
+  #scrolled = 0;
 
   constructor(options: ChildSessionOptions) {
     this.#options = options;
@@ -53,11 +60,9 @@ export class ChildSession {
   start(columns: number, rows: number): void {
     const { provider, executable, args, cwd } = this.#options;
     if (provider === undefined) {
-      this.#publish({
-        state: "unsupported",
-        screen: undefined,
-        error: new ChildProcessUnavailableError().message,
-      });
+      const error = new ChildProcessUnavailableError().message;
+      this.#publish({ state: "unsupported", screen: undefined, error });
+      this.#options.onError(error);
       return;
     }
     let screen: ChildScreen;
@@ -80,6 +85,34 @@ export class ChildSession {
     }, POLL_MS);
   }
 
+  /** The rows in view; output that arrives while scrolled back does not move them. */
+  #view(child: ChildProcessHandle): ChildScreen {
+    const before = this.#snapshot.screen?.historyRows ?? 0;
+    let screen = child.screen(this.#scrolled);
+    const grown = screen.historyRows - before;
+    if (this.#scrolled > 0 && grown > 0) screen = child.screen(this.#scrolled + grown);
+    this.#scrolled = screen.scrolledRows;
+    return screen;
+  }
+
+  /** Scrolls the history by `rows`: negative is back, positive is towards the live screen. */
+  scrollBy(rows: number): void {
+    const child = this.#child;
+    const shown = this.#snapshot.screen;
+    if (child === undefined || shown === undefined) return;
+    const target = Math.min(Math.max(this.#scrolled - rows, 0), shown.historyRows);
+    if (target === this.#scrolled) return;
+    this.#scrolled = target;
+    let screen: ChildScreen;
+    try {
+      screen = this.#view(child);
+    } catch (cause: unknown) {
+      this.#fail(cause);
+      return;
+    }
+    this.#publish({ ...this.#snapshot, screen });
+  }
+
   #poll(): void {
     const child = this.#child;
     if (child === undefined) return;
@@ -87,23 +120,29 @@ export class ChildSession {
     let screen: ChildScreen | undefined;
     try {
       status = child.poll();
-      if (status.state !== "running" || status.changed) screen = child.screen();
+      if (status.state !== "running" || status.changed) screen = this.#view(child);
     } catch (cause: unknown) {
       this.#fail(cause);
       return;
     }
     if (status.state === "running") {
       if (screen !== undefined) this.#publish({ state: "running", screen, error: undefined });
+      this.#notify(status);
       return;
     }
     this.#timer?.cancel();
-    const failed = status.state === "failed";
-    this.#publish({
-      state: failed ? "failed" : "exited",
-      screen,
-      error: failed ? (status.error ?? "child terminal failed") : undefined,
-    });
-    if (!failed) this.#options.onExit({ code: status.exitCode, signal: status.signal });
+    const error = status.state === "failed" ? (status.error ?? "child terminal failed") : undefined;
+    this.#publish({ state: error === undefined ? "exited" : "failed", screen, error });
+    this.#notify(status);
+    if (error === undefined) {
+      this.#options.onExit({ code: status.exitCode, signal: status.signal });
+    } else this.#options.onError(error);
+  }
+
+  #notify(status: ReturnType<ChildProcessHandle["poll"]>): void {
+    if (status.title !== null) this.#options.onTitle(status.title);
+    if (status.clipboard !== null) this.#options.onClipboardWrite(status.clipboard);
+    if (status.bells > 0) this.#options.onBell();
   }
 
   /**
@@ -115,6 +154,7 @@ export class ChildSession {
     this.#close();
     const error = cause instanceof Error ? cause.message : String(cause);
     this.#publish({ state: "failed", screen: this.#snapshot.screen, error });
+    this.#options.onError(error);
   }
 
   #close(): void {
@@ -133,7 +173,7 @@ export class ChildSession {
     let screen: ChildScreen;
     try {
       child.resize(columns, rows);
-      screen = child.screen();
+      screen = this.#view(child);
     } catch (cause: unknown) {
       // The snapshot learns of an exit only on the next poll, so a fresh poll decides.
       this.#poll();

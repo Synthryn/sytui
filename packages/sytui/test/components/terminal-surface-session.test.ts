@@ -16,6 +16,8 @@ const SCREEN: ChildScreen = {
   bracketedPaste: false,
   mouse: 0,
   mouseSgr: false,
+  historyRows: 0,
+  scrolledRows: 0,
   styles: [],
   lines: [[]],
 };
@@ -34,7 +36,10 @@ function child(nativeState: ChildProcessState) {
       changed: false,
       exitCode: state.native === "exited" ? 4 : null,
       signal: null,
-      error: null,
+      error: state.native === "failed" ? "PTY read failed" : null,
+      title: null,
+      clipboard: null,
+      bells: 0,
     }),
     screen: () => SCREEN,
     write: (bytes) => {
@@ -46,13 +51,24 @@ function child(nativeState: ChildProcessState) {
   };
   const provider: ChildProcessProvider = { spawn: () => handle };
   const onExit = vi.fn<(exit: { code: number | null; signal: number | null }) => void>();
-  const session = new ChildSession({ provider, executable: "x", args: [], cwd: undefined, onExit });
+  const onError = vi.fn<(message: string) => void>();
+  const session = new ChildSession({
+    provider,
+    executable: "x",
+    args: [],
+    cwd: undefined,
+    onExit,
+    onError,
+    onTitle: () => undefined,
+    onBell: () => undefined,
+    onClipboardWrite: () => undefined,
+  });
   session.start(40, 1);
   const end = (): void => {
     state.ended = true;
     state.native = nativeState;
   };
-  return { session, onExit, writes, end, closed };
+  return { session, onExit, onError, writes, end, closed };
 }
 
 describe("ChildSession reaching a child that has just ended", () => {
@@ -107,6 +123,16 @@ describe("ChildSession reaching a child that has just ended", () => {
       error: t.closed.message,
     });
     expect(t.session.write(new Uint8Array([5]))).toBe(false);
+    expect(t.onExit).not.toHaveBeenCalled();
+    expect(t.onError).toHaveBeenCalledExactlyOnceWith(t.closed.message);
+  });
+
+  it("reports a terminal that failed as an error, not as an exit", () => {
+    const t = child("failed");
+    sessions.push(t.session);
+    t.end();
+    t.session.write(new Uint8Array([6]));
+    expect(t.onError).toHaveBeenCalledExactlyOnceWith("PTY read failed");
     expect(t.onExit).not.toHaveBeenCalled();
   });
 });

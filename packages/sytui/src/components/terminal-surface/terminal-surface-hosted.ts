@@ -37,13 +37,24 @@ export interface TerminalSurfaceProcessProps {
   /** Working directory of the child. Default: the app's. */
   cwd?: string;
   /**
-   * The one chord a focused surface does not send to the child. Default `"ctrl+\"`, which a
+   * The one chord a focused surface does not send to the child: it leaves the surface. Ctrl+C goes
+   * to the running child, so quitting the app from here is this chord, then Ctrl+C. Default `"ctrl+\"`, which a
    * terminal without the Kitty keyboard protocol delivers as the control byte 0x1c.
    */
   escapeChord?: string;
   onEscape?: () => void;
   /** Called once when the child ends by itself, with its exit code or the signal that ended it. */
   onExit?: (exit: { readonly code: number | null; readonly signal: number | null }) => void;
+  /** Called with the reason when the command cannot start or its terminal fails. */
+  onError?: (message: string) => void;
+  /** The child set its window title. */
+  onTitle?: (title: string) => void;
+  /** The child rang the bell; rings that arrive together are one call. */
+  onBell?: () => void;
+  /** The child asked to put text on the clipboard. Nothing is copied unless this does it. */
+  onClipboardWrite?: (text: string) => void;
+  /** The child did not take `bytes` of typed or pasted input: too much is already waiting. */
+  onInputRefused?: (bytes: number) => void;
 }
 
 export interface HostedChild {
@@ -67,6 +78,10 @@ export function useHostedChild(
   const provider = useRenderContext().childProcess;
   const args = useContentStable(props.args ?? NO_ARGS);
   const onExit = useEvent(props.onExit);
+  const onError = useEvent(props.onError);
+  const onTitle = useEvent(props.onTitle);
+  const onBell = useEvent(props.onBell);
+  const onClipboardWrite = useEvent(props.onClipboardWrite);
   const size = useEvent(() => ({ columns, rows }));
   const { command, cwd } = props;
   const session = useMemo(
@@ -79,8 +94,12 @@ export function useHostedChild(
             args,
             cwd,
             onExit: (exit) => onExit?.(exit),
+            onError: (message) => onError?.(message),
+            onTitle: (title) => onTitle?.(title),
+            onBell: () => onBell?.(),
+            onClipboardWrite: (text) => onClipboardWrite?.(text),
           }),
-    [provider, command, args, cwd, onExit],
+    [provider, command, args, cwd, onExit, onError, onTitle, onBell, onClipboardWrite],
   );
   // A namespace read: React 17 lacks the hook, and a named import would fail before the version guard.
   const snapshot = React.useSyncExternalStore(
@@ -98,7 +117,7 @@ export function useHostedChild(
   useEffect(() => {
     session?.resize(columns, rows);
   }, [session, columns, rows]);
-  const handlers = useChildHandlers(props, session, snapshot.screen);
+  const handlers = useChildHandlers(props, session, snapshot.screen, snapshot.state === "running");
   if (session === undefined) return null;
   return { state: snapshot.state, screen: snapshot.screen, error: snapshot.error, handlers };
 }
@@ -107,12 +126,21 @@ function useChildHandlers(
   props: TerminalSurfaceProcessProps,
   session: ChildSession | undefined,
   screen: ChildScreen | undefined,
+  running: boolean,
 ): Record<string, unknown> {
   const chord = useMemo(
     () => parseChord(props.escapeChord ?? DEFAULT_ESCAPE_CHORD),
     [props.escapeChord],
   );
   const onEscape = useEvent(props.onEscape);
+  const onInputRefused = useEvent(props.onInputRefused);
+  const type = (child: ChildSession, bytes: Uint8Array): void => {
+    // Typing returns a scrolled-back view to the prompt it types at.
+    child.scrollBy(Number.MAX_SAFE_INTEGER);
+    if (!child.write(bytes) && child.getSnapshot().state === "running") {
+      onInputRefused?.(bytes.length);
+    }
+  };
   const onKeyDown = useEvent((event: DirectKeyEvent): void => {
     if (session === undefined || screen === undefined) return;
     event.preventDefault();
@@ -122,7 +150,7 @@ function useChildHandlers(
       return;
     }
     const bytes = encodeChildKey(event, screen);
-    if (bytes !== null) session.write(bytes);
+    if (bytes !== null) type(session, bytes);
   });
   // Moves name no button and wheel events carry no cell, so the last press and cell are kept here.
   const held = useRef<string | undefined>(undefined);
@@ -139,28 +167,32 @@ function useChildHandlers(
       ...cell.current,
       button: phase === "move" ? (held.current ?? "primary") : event.button,
       pressed: held.current !== undefined,
-      modifiers: [],
+      modifiers: event.modifiers,
     });
     if (phase === "up") held.current = undefined;
   });
   const onWheel = useEvent((event: DirectWheelEvent): void => {
     if (session === undefined || screen === undefined || event.deltaRow === 0) return;
+    if (screen.mouse === 0) {
+      session.scrollBy(event.deltaRow);
+      return;
+    }
     send(session, screen, {
       phase: "wheel",
       ...cell.current,
       button: "primary",
       wheelRows: event.deltaRow,
       pressed: false,
-      modifiers: [],
+      modifiers: event.modifiers,
     });
   });
   const onPaste = useEvent((event: DirectPasteEvent): void => {
     if (session === undefined || screen === undefined) return;
-    session.write(encodeChildPaste(event.text, screen));
+    type(session, encodeChildPaste(event.text, screen));
   });
   return {
     focusable: session !== undefined && screen !== undefined,
-    rawInterrupt: true,
+    rawInterrupt: running,
     onKeyDown,
     onPaste,
     onPointerDown: (event: DirectPointerEvent) => {

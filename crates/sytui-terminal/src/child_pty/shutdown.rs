@@ -385,6 +385,35 @@ impl ChildPty {
         }
         cleanup_error.map_or(Ok(()), Err)
     }
+
+    /// Signals the child's process group now and leaves the waits for its tasks to a thread, for an
+    /// owner that must not block.
+    ///
+    /// The signal is sent here, so it is delivered even when the process ends right after. When no
+    /// thread can start, the waits happen here too.
+    pub fn close_in_background(mut self) {
+        if !self.cleanup_pending() {
+            return;
+        }
+        // An exiting leader waits for every master descriptor, so they are released before the signal.
+        self.cancelled.store(true, Ordering::Release);
+        self.writer = None;
+        self.resizer = None;
+        if let Some(reader_wake) = self.reader_wake.as_ref() {
+            reader_wake.unpark();
+        }
+        self.stop_reason.get_or_insert(ChildPtyStopReason::Shutdown);
+        self.state = ChildPtyState::Stopping;
+        let signalled = self.killer.as_ref().is_none_or(|killer| killer.kill().is_ok());
+        let release = move || {
+            // A failed signal is tried again here; `Drop` covers whatever is still pending.
+            if self.terminate_resources(!signalled).is_ok() {
+                self.state = ChildPtyState::Closed;
+            }
+        };
+        // A closure that no thread took is dropped by the failed call, which ends the child too.
+        drop(thread::Builder::new().name(String::from("sytui-child-close")).spawn(release));
+    }
 }
 
 impl Drop for ChildPty {

@@ -53,6 +53,10 @@ pub struct ChildScreenView {
     pub columns: usize,
     /// Cells high.
     pub rows: usize,
+    /// Rows of history above the live screen.
+    pub history_rows: usize,
+    /// How many of those rows the view is scrolled back by; 0 shows the live screen.
+    pub scrolled_rows: usize,
     /// Visible cursor as `(row, column)`.
     pub cursor: Option<(usize, usize)>,
     /// Whether the alternate screen is showing.
@@ -66,26 +70,39 @@ pub struct ChildScreenView {
 }
 
 impl ChildScreenView {
-    /// Project the active screen of `model`.
+    /// Project the active screen of `model`, scrolled back by at most `scrolled_rows` of history.
     #[must_use]
-    pub fn of(model: &ChildVtModel) -> Self {
+    pub fn of(model: &ChildVtModel, scrolled_rows: usize) -> Self {
         let frame = model.frame();
         let columns = frame.columns();
         let cursor = frame.cursor();
-        let cursor = cursor.visible.then_some((cursor.row, cursor.column));
-        let mut styles: Vec<ChildScreenStyle> = frame.styles().iter().map(resolve_style).collect();
+        let history = frame.scrollback();
+        let scrolled_rows = scrolled_rows.min(history.len());
+        let cursor_row = cursor.row + scrolled_rows;
+        let cursor =
+            (cursor.visible && cursor_row < frame.rows()).then_some((cursor_row, cursor.column));
+        let source = frame.styles();
+        let mut styles: Vec<ChildScreenStyle> = Vec::new();
+        // The view's index of each model style it has used so far.
+        let mut shown = vec![None; source.len()];
         let mut lines = Vec::with_capacity(frame.rows());
         for row in 0..frame.rows() {
             let mut runs: Vec<ChildScreenRun> = Vec::new();
-            for (column, cell) in
-                frame.cells()[row * columns..(row + 1) * columns].iter().enumerate()
-            {
+            let cells = match row.checked_sub(scrolled_rows) {
+                Some(live) => &frame.cells()[live * columns..(live + 1) * columns],
+                None => history[history.len() - scrolled_rows + row].as_slice(),
+            };
+            for (column, cell) in cells.iter().enumerate() {
                 let text = match cell.role() {
                     ChildVtCellRole::Empty => " ",
                     ChildVtCellRole::Head { .. } => cell.display_text(),
                     ChildVtCellRole::Continuation { .. } => continue,
                 };
-                let mut style = cell.style().value();
+                let id = cell.style().value();
+                let mut style = *shown[id].get_or_insert_with(|| {
+                    styles.push(resolve_style(&source[id]));
+                    styles.len() - 1
+                });
                 // The cursor is its cell with colours swapped, in one extra style.
                 if cursor == Some((row, column)) {
                     let mut derived = styles[style].clone();
@@ -103,6 +120,8 @@ impl ChildScreenView {
         Self {
             columns,
             rows: frame.rows(),
+            history_rows: history.len(),
+            scrolled_rows,
             cursor,
             alternate: frame.screen() == ChildVtScreenKind::Alternate,
             styles,
@@ -209,7 +228,38 @@ mod tests {
     fn view(bytes: &[u8]) -> ChildScreenView {
         let mut model = ChildVtModel::new(6, 2).expect("model");
         model.apply_feed(parse_child_vt(bytes)).expect("feed");
-        ChildScreenView::of(&model)
+        ChildScreenView::of(&model, 0)
+    }
+
+    fn row_text(view: &ChildScreenView, row: usize) -> String {
+        view.lines[row]
+            .iter()
+            .map(|run| run.text.as_str())
+            .collect::<String>()
+            .trim_end()
+            .to_owned()
+    }
+
+    #[test]
+    fn scrolling_back_shows_history_with_its_colours_and_stops_at_the_oldest_row() {
+        let mut model = ChildVtModel::new(6, 2).expect("model");
+        model
+            .apply_feed(parse_child_vt(b"\x1b[31mone\x1b[0m\r\ntwo\r\nthree\r\nfour"))
+            .expect("feed");
+
+        let live = ChildScreenView::of(&model, 0);
+        assert_eq!((live.history_rows, live.scrolled_rows), (2, 0));
+        assert_eq!([row_text(&live, 0), row_text(&live, 1)], ["three", "four"]);
+        assert_eq!(live.cursor, Some((1, 4)));
+
+        let back = ChildScreenView::of(&model, 1);
+        assert_eq!([row_text(&back, 0), row_text(&back, 1)], ["two", "three"]);
+        assert_eq!(back.cursor, None);
+
+        let oldest = ChildScreenView::of(&model, usize::MAX);
+        assert_eq!(oldest.scrolled_rows, 2);
+        assert_eq!([row_text(&oldest, 0), row_text(&oldest, 1)], ["one", "two"]);
+        assert_eq!(oldest.styles[oldest.lines[0][0].style].foreground, "red");
     }
 
     #[test]

@@ -71,6 +71,21 @@ const alignClass = (classes: MarkdownClasses, align: string | undefined): string
       ? classes.alignRight
       : classes.alignLeft;
 
+/** Column shares follow their text, within bounds that keep a short column readable. */
+const MIN_SHARE = 4;
+const MAX_SHARE = 24;
+
+function columnShares(rows: readonly MarkdownNode[]): readonly number[] {
+  const shares: number[] = [];
+  for (const row of rows) {
+    for (const [column, cell] of row.children.entries()) {
+      const length = Math.min(MAX_SHARE, plainText(cell.children).length);
+      shares[column] = Math.max(shares[column] ?? MIN_SHARE, length);
+    }
+  }
+  return shares;
+}
+
 function tableElement(
   node: MarkdownNode,
   key: number,
@@ -78,6 +93,7 @@ function tableElement(
 ): ReactElement {
   const { classes } = options;
   const aligns = node.info === "" ? [] : node.info.split(",");
+  const shares = columnShares(node.children);
   const row = (rowNode: MarkdownNode, index: number): ReactElement => {
     const header = rowNode.flag;
     const cells = rowNode.children.map((cell, column) =>
@@ -87,6 +103,7 @@ function tableElement(
           key: column,
           className: joined(
             header ? classes.tableHeaderCell : classes.tableCell,
+            `grow-${String(shares[column] ?? MIN_SHARE)}`,
             alignClass(classes, aligns[column]),
             BREAKABLE,
           ),
@@ -341,6 +358,17 @@ function block(
       });
     case "table":
       return tableElement(node, key, options);
+    case "footnote":
+      return createElement(
+        "div",
+        { key, className: classes.item, "data-markdown": "footnote" },
+        createElement("span", { key: "label", className: classes.itemMarker }, `[${node.info}]`),
+        createElement(
+          "div",
+          { key: "body", className: joined(classes.itemBody, "min-w-0") },
+          ...blocks(node.children, options, depth, levels + LIST_LEVELS),
+        ),
+      );
     case "paragraph":
     case "text":
     case "inlineCode":
@@ -403,6 +431,9 @@ export function renderedText(
 function blockText(node: MarkdownNode, markers: MarkdownMarkers, depth: number): string {
   if (node.kind === "codeBlock") return node.text.replace(/\n$/u, "");
   if (node.kind === "thematicBreak") return "";
+  if (node.kind === "footnote") {
+    return `[${node.info}] ${renderedText(node.children, markers, depth)}`;
+  }
   if (node.kind === "blockQuote") return renderedText(node.children, markers, depth);
   if (node.kind === "table") {
     return node.children

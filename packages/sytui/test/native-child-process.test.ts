@@ -30,4 +30,32 @@ describe("child process bytes", () => {
     expect(received[0]).not.toBe(shared);
     expect(received[1]).toBe(plain);
   });
+
+  it("tells the child the scheme in use at each poll", () => {
+    const told: unknown[] = [];
+    const Native = class {
+      poll(light: unknown): unknown {
+        told.push(light);
+        return { state: "running", bells: 0 };
+      }
+      screen(): void {}
+      resize(): void {}
+      close(): void {}
+      write(): void {}
+    };
+    let light = false;
+    const child = nativeChildProcessProvider(Native, "artifact").spawn({
+      executable: "sh",
+      args: [],
+      columns: 80,
+      rows: 24,
+      lightScheme: () => light,
+    });
+
+    child.poll();
+    light = true;
+    child.poll();
+
+    expect(told).toStrictEqual([false, true]);
+  });
 });

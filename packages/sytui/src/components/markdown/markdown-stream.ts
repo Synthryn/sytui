@@ -11,6 +11,9 @@ export interface MarkdownBlocks {
 const NESTED_DEFINITION =
   /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*[ \t>]*\[(?:\\[\s\S]|[^\]\\])+\]:/mu;
 
+/** A footnote's definition turns earlier text into its reference. */
+const FOOTNOTE_DEFINITION = /^[ \t>]*\[\^[^\]\s]+\]:/mu;
+
 /**
  * Parses a growing Markdown source without parsing it all again. The result always equals a parse
  * of the whole source.
@@ -104,6 +107,7 @@ function lineStart(source: string, offset: number): number {
 
 /** Whether the text from `from` holds a link definition: text no block covers, or one in a container. */
 function defines(source: string, from: number, blocks: readonly MarkdownNode[]): boolean {
+  if (FOOTNOTE_DEFINITION.test(source.slice(from))) return true;
   let cursor = from;
   for (const { kind, start, end } of blocks) {
     if (/\S/u.test(source.slice(cursor, start))) return true;

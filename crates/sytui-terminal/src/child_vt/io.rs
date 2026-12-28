@@ -1,9 +1,11 @@
 //! Byte feeding of the child VT parser: controls, strings and discard recovery.
 
 use super::model::{DiscardKind, StringKind};
+use super::notices::awaits_continuation;
+use super::validation::split_colons;
 use super::{
     ChildVtControl, ChildVtControlFamily, ChildVtCursor, ChildVtDiagnosticKind, ChildVtFeed,
-    ChildVtOperation, ChildVtParser, ChildVtParserState, FLAG_CSI_CURRENT_STARTED,
+    ChildVtOperation, ChildVtParser, ChildVtParserState, ChildVtTab, FLAG_CSI_CURRENT_STARTED,
     FLAG_CSI_SAW_SEPARATOR, MAX_INTERMEDIATES,
 };
 
@@ -106,7 +108,10 @@ impl ChildVtParser {
             return;
         }
         let control = match byte {
-            0x07 => Some(ChildVtControl::Bell),
+            0x07 => {
+                result.notices.bells = result.notices.bells.saturating_add(1);
+                Some(ChildVtControl::Bell)
+            }
             0x08 => Some(ChildVtControl::Backspace),
             0x09 => Some(ChildVtControl::HorizontalTab),
             0x0A => Some(ChildVtControl::LineFeed),
@@ -187,6 +192,10 @@ impl ChildVtParser {
                 self.operation(ChildVtOperation::Cursor(ChildVtCursor::NextLine(1)), result);
                 self.reset_state();
             }
+            b'H' => {
+                self.operation(ChildVtOperation::Tab(ChildVtTab::Set), result);
+                self.reset_state();
+            }
             b'M' => {
                 self.operation(ChildVtOperation::Cursor(ChildVtCursor::ReverseIndex), result);
                 self.reset_state();
@@ -258,7 +267,7 @@ impl ChildVtParser {
         match byte {
             0x18 | 0x1A => self.reset_state(),
             b'0'..=b'9' => self.csi_digit(byte - b'0'),
-            b';' => self.csi_separator(),
+            b';' | b':' => self.csi_separator(byte == b':'),
             0x3C..=0x3F => {
                 if self.csi_private.is_some()
                     || self.flags & FLAG_CSI_CURRENT_STARTED != 0
@@ -297,11 +306,12 @@ impl ChildVtParser {
         }
     }
 
-    fn csi_separator(&mut self) {
+    fn csi_separator(&mut self, joined: bool) {
         if self.csi_intermediate_len != 0 {
             self.csi_invalid = Some(ChildVtDiagnosticKind::Malformed);
         }
         self.push_csi_param();
+        self.csi_next_joined = joined;
         self.flags |= FLAG_CSI_SAW_SEPARATOR;
     }
 
@@ -309,6 +319,7 @@ impl ChildVtParser {
         if self.csi_params.len() >= self.limits.max_params {
             self.csi_invalid = Some(ChildVtDiagnosticKind::ParameterLimit);
         } else {
+            self.csi_joined.push(self.csi_next_joined);
             self.csi_params.push(if self.flags & FLAG_CSI_CURRENT_STARTED != 0 {
                 self.csi_current
             } else {
@@ -325,12 +336,26 @@ impl ChildVtParser {
         }
         let private = self.csi_private;
         let has_intermediates = self.csi_intermediate_len != 0;
-        let params = core::mem::take(&mut self.csi_params);
+        let mut params = core::mem::take(&mut self.csi_params);
+        let joined = core::mem::take(&mut self.csi_joined);
         let invalid = self.csi_invalid.take();
         self.reset_state();
         if let Some(kind) = invalid {
             result.diagnose(kind, ChildVtControlFamily::Csi, Some(final_byte));
             return;
+        }
+        if joined.contains(&true) {
+            let Some(split) =
+                (final_byte == b'm').then(|| split_colons(&params, &joined)).flatten()
+            else {
+                result.diagnose(
+                    ChildVtDiagnosticKind::Unsupported,
+                    ChildVtControlFamily::Csi,
+                    Some(final_byte),
+                );
+                return;
+            };
+            params = split;
         }
         self.dispatch_csi(private, has_intermediates, &params, final_byte, result);
     }
@@ -362,6 +387,7 @@ impl ChildVtParser {
             self.reset_state();
             return;
         };
+        let limit = self.string_limit();
         if self.string_escape {
             self.sequence_len = self.sequence_len.saturating_add(1);
             if byte == b'\\'
@@ -369,16 +395,18 @@ impl ChildVtParser {
                 || (kind == StringKind::Osc && byte == 0x07)
                 || matches!(byte, 0x18 | 0x1A)
             {
-                if self.sequence_len > self.limits.max_escape_bytes {
-                    self.sequence_len = self.limits.max_escape_bytes;
+                if self.sequence_len > limit {
+                    self.sequence_len = limit;
                     result.diagnose(ChildVtDiagnosticKind::SequenceLimit, kind.family(), None);
+                } else if !matches!(byte, 0x18 | 0x1A) {
+                    self.finish_string(result);
                 }
                 self.reset_state();
                 return;
             }
             self.string_escape = byte == 0x1B;
-            if self.sequence_len > self.limits.max_escape_bytes {
-                self.sequence_len = self.limits.max_escape_bytes;
+            if self.sequence_len > limit {
+                self.sequence_len = limit;
                 self.mark_discard(
                     DiscardKind::String(kind),
                     ChildVtDiagnosticKind::SequenceLimit,
@@ -392,8 +420,8 @@ impl ChildVtParser {
             }
         } else if byte == 0x1B {
             self.sequence_len = self.sequence_len.saturating_add(1);
-            if self.sequence_len > self.limits.max_escape_bytes {
-                self.sequence_len = self.limits.max_escape_bytes;
+            if self.sequence_len > limit {
+                self.sequence_len = limit;
                 self.mark_discard(
                     DiscardKind::String(kind),
                     ChildVtDiagnosticKind::SequenceLimit,
@@ -408,29 +436,37 @@ impl ChildVtParser {
         }
         if kind == StringKind::Osc && byte == 0x07 {
             self.sequence_len = self.sequence_len.saturating_add(1);
-            if self.sequence_len > self.limits.max_escape_bytes {
+            if self.sequence_len > limit {
                 result.diagnose(ChildVtDiagnosticKind::SequenceLimit, kind.family(), Some(byte));
+            } else {
+                self.finish_string(result);
             }
             self.reset_state();
             return;
         }
-        if matches!(byte, 0x18 | 0x1A | 0x9C) {
+        if matches!(byte, 0x18 | 0x1A) {
+            self.reset_state();
+            return;
+        }
+        // 0x9C is also a continuation byte: a title may hold U+672C, which is E6 9C AC.
+        if byte == 0x9C && !awaits_continuation(&self.string) {
+            self.finish_string(result);
             self.reset_state();
             return;
         }
         self.sequence_len = self.sequence_len.saturating_add(1);
         self.string_len = self.string_len.saturating_add(1);
-        if self.sequence_len > self.limits.max_escape_bytes
-            || self.string_len > self.limits.max_escape_bytes
-        {
-            self.sequence_len = self.limits.max_escape_bytes;
-            self.string_len = self.limits.max_escape_bytes;
+        if self.sequence_len > limit || self.string_len > limit {
+            self.sequence_len = limit;
+            self.string_len = limit;
             self.mark_discard(
                 DiscardKind::String(kind),
                 ChildVtDiagnosticKind::SequenceLimit,
                 kind.family(),
                 result,
             );
+        } else if kind == StringKind::Osc {
+            self.string.push(byte);
         }
     }
 

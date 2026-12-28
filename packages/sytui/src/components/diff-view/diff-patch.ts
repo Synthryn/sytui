@@ -14,6 +14,8 @@ export interface DiffLine {
   readonly oldIndex: number;
   /** Zero-based index among the hunk's new-side lines; -1 for a removal. */
   readonly newIndex: number;
+  /** The file ends here without a line break. */
+  readonly noNewline?: boolean;
 }
 
 /** One `@@` hunk with the code of each side joined, ready for the highlighter. */
@@ -32,6 +34,8 @@ export interface DiffFile {
   readonly oldName: string;
   readonly newName: string;
   readonly hunks: readonly DiffHunk[];
+  /** What the patch says besides lines: `renamed`, `binary`, `new file`, `mode 100644 -> 100755`. */
+  readonly notes: readonly string[];
 }
 
 const HUNK = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
@@ -58,7 +62,10 @@ function parseHunk(lines: readonly string[], start: number): { hunk: DiffHunk; n
   while (at < lines.length && (oldLeft > 0 || newLeft > 0)) {
     const raw = lines[at] ?? "";
     at += 1;
-    if (raw.startsWith("\\")) continue;
+    if (raw.startsWith("\\")) {
+      endsBare(body);
+      continue;
+    }
     const marker = raw.charAt(0);
     const text = raw.slice(1);
     if (marker === "-") {
@@ -102,40 +109,86 @@ function parseHunk(lines: readonly string[], start: number): { hunk: DiffHunk; n
       newLeft -= 1;
     }
   }
-  while (lines[at]?.startsWith("\\") === true) at += 1;
+  while (lines[at]?.startsWith("\\") === true) {
+    endsBare(body);
+    at += 1;
+  }
   return {
     hunk: { header, lines: body, oldCode: oldLines.join("\n"), newCode: newLines.join("\n") },
     next: at,
   };
 }
 
+/** Marks the last line read as one without a line break at its end. */
+function endsBare(body: DiffLine[]): void {
+  const last = body.at(-1);
+  if (last !== undefined) body[body.length - 1] = { ...last, noNewline: true };
+}
+
+/** Header lines of `git diff` that say something no hunk does. */
+function note(line: string, file: Draft): void {
+  const [, word, value] =
+    /^(rename from|rename to|copy from|copy to|old mode|new mode|new file mode|deleted file mode) (.*)$/.exec(
+      line,
+    ) ?? [];
+  if (word === "rename from" || word === "copy from") file.oldName = value ?? "";
+  else if (word === "rename to" || word === "copy to") {
+    file.newName = value ?? "";
+    file.notes.push(word === "rename to" ? "renamed" : "copied");
+  } else if (word === "new file mode") file.notes.push("new file");
+  else if (word === "deleted file mode") file.notes.push("deleted");
+  else if (word === "old mode") file.notes.push(`mode ${value ?? ""}`);
+  else if (word === "new mode") file.notes.push(`${file.notes.pop() ?? "mode"} -> ${value ?? ""}`);
+  else if (/^(Binary files .* differ|GIT binary patch)$/.test(line)) file.notes.push("binary");
+}
+
+interface Draft {
+  oldName: string;
+  newName: string;
+  hunks: DiffHunk[];
+  notes: string[];
+}
+
 /**
- * Reads unified-diff text (`git diff`, `diff -u`, or one bare hunk) into files and hunks. Text
- * outside a `---`/`+++` header pair or an `@@` hunk is ignored; hunks before any file header
- * belong to an unnamed file.
+ * Reads unified-diff text (`git diff`, `diff -u`, or one bare hunk) into files and hunks. A file
+ * git names without any hunk (a rename, a binary file, a mode change) is kept with its notes;
+ * hunks before any file header belong to an unnamed file.
  */
 export function parsePatch(patch: string): readonly DiffFile[] {
   const lines = patch.split("\n");
-  const files: { oldName: string; newName: string; hunks: DiffHunk[] }[] = [];
-  let current: { oldName: string; newName: string; hunks: DiffHunk[] } | null = null;
+  const files: Draft[] = [];
+  let current: Draft | null = null;
+  let header = false;
+  const open = (oldName: string, newName: string): Draft => {
+    const file: Draft = { oldName, newName, hunks: [], notes: [] };
+    files.push(file);
+    return file;
+  };
   let at = 0;
   while (at < lines.length) {
     const line = lines[at] ?? "";
     const next = lines[at + 1] ?? "";
     if (line.startsWith("--- ") && next.startsWith("+++ ")) {
-      current = { oldName: fileName(line.slice(4)), newName: fileName(next.slice(4)), hunks: [] };
-      files.push(current);
+      const [oldName, newName] = [fileName(line.slice(4)), fileName(next.slice(4))];
+      if (header && current !== null) Object.assign(current, { oldName, newName });
+      else current = open(oldName, newName);
+      header = false;
       at += 2;
     } else if (HUNK.test(line)) {
-      if (current === null) {
-        current = { oldName: "", newName: "", hunks: [] };
-        files.push(current);
-      }
+      current ??= open("", "");
       const parsed = parseHunk(lines, at);
       current.hunks.push(parsed.hunk);
+      header = false;
       at = parsed.next;
     } else {
-      if (line.startsWith("diff ")) current = null;
+      if (line.startsWith("diff --git ")) {
+        // `a/x b/x`: both names are the same unless a rename line follows and replaces them.
+        const names = line.slice(11);
+        const name = names.slice(names.length / 2 + 1).replace(/^b\//u, "");
+        current = open(name, name);
+        header = true;
+      } else if (line.startsWith("diff ")) current = null;
+      else if (header && current !== null) note(line, current);
       at += 1;
     }
   }

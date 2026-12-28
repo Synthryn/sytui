@@ -313,7 +313,7 @@ fn sequence_limits_recover_at_final_and_string_terminators() {
 #[test]
 fn malformed_and_eof_input_do_not_poison_the_next_feed() {
     let mut parser = ChildVtParser::new();
-    let malformed = parser.feed(b"\x1b[31:");
+    let malformed = parser.feed(b"\x1b[31<");
     assert!(malformed.diagnostics.is_empty(), "an incomplete CSI waits for more input");
     let eof = parser.end_of_stream();
     assert_eq!(eof.diagnostics[0].kind, ChildVtDiagnosticKind::Malformed);

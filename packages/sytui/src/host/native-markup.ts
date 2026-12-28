@@ -39,6 +39,7 @@ const NODE_KINDS: ReadonlySet<unknown> = new Set<MarkdownNodeKind>([
   "table",
   "tableRow",
   "tableCell",
+  "footnote",
 ]);
 const TOKEN_CLASSES: ReadonlySet<unknown> = new Set<HighlightClass>(HIGHLIGHT_CLASSES);
 

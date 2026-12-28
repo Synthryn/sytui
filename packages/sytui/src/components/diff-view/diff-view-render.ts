@@ -3,6 +3,7 @@ import { Button } from "../button/index.ts";
 import { DIFF_VIEW_DEFAULTS, type DiffViewClasses } from "./diff-view-defaults.ts";
 import type { DiffFile, DiffHunk, DiffLine } from "./diff-patch.ts";
 import type { DiffRow } from "./diff-rows.ts";
+import { changedWords, cut } from "./diff-words.ts";
 import { sideOf, tokensOf, type Highlighted, type Side } from "./diff-view-highlight.ts";
 
 /** What drawing a row needs besides the row. */
@@ -12,6 +13,7 @@ export interface RowContext {
   readonly classes: DiffViewClasses;
   readonly highlighted: Highlighted;
   readonly lineNumbers: boolean;
+  readonly wrap: boolean;
   /** Digits of the widest line number. */
   readonly numberWidth: number;
   readonly collapsedLabel: (hidden: number) => string;
@@ -40,22 +42,31 @@ function marker(line: DiffLine, classes: DiffViewClasses): ReactElement {
 }
 
 function code(hunk: DiffHunk, line: DiffLine, side: Side, context: RowContext): ReactElement {
-  const { classes } = context;
+  const { classes, wrap } = context;
+  const word = line.op === "add" ? classes.wordAdded : classes.wordRemoved;
   return createElement(
     "div",
-    { key: "code", className: classes.code, "data-text-line": "" },
-    ...tokensOf(context.highlighted, hunk, line, side).map((token, index) =>
-      createElement(
-        "span",
-        {
-          key: index,
-          className: `${classes.token} ${classes.tokens[token.class]}`,
-          selectable: true,
-          "data-token": token.class,
-        },
-        token.text,
-      ),
+    {
+      key: "code",
+      className: `${classes.code} ${wrap ? classes.codeWrapped : classes.codeClipped}`,
+      "data-text-line": "",
+    },
+    ...cut(tokensOf(context.highlighted, hunk, line, side), changedWords(hunk).get(line) ?? []).map(
+      ({ token, text, changed }, index) =>
+        createElement(
+          "span",
+          {
+            key: index,
+            className: `${classes.token} ${classes.tokens[token.class]}${wrap ? ` ${classes.tokenWrapped}` : ""}${changed ? ` ${word}` : ""}`,
+            selectable: true,
+            "data-token": token.class,
+          },
+          text,
+        ),
     ),
+    line.noNewline === true
+      ? createElement("span", { key: "eof", className: classes.noNewline }, " no newline at end")
+      : null,
   );
 }
 
@@ -90,7 +101,12 @@ function splitSide(
   );
 }
 
-function fileLabel({ oldName, newName }: DiffFile): string {
+function fileLabel(file: DiffFile): string {
+  const notes = file.notes.length === 0 ? "" : `  (${file.notes.join(", ")})`;
+  return names(file) + notes;
+}
+
+function names({ oldName, newName }: DiffFile): string {
   if (oldName === newName || oldName === "") return newName;
   return newName === "" ? oldName : `${oldName} -> ${newName}`;
 }

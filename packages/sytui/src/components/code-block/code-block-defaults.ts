@@ -59,7 +59,7 @@ export interface CodeBlockDefaults {
   readonly parseBudget: number;
   /** Text between the gutter and the code. */
   readonly gutterGap: string;
-  /** The note under a capped block; receives the hidden line count. */
+  /** The note under a capped block, which a press opens; receives the hidden line count. */
   readonly moreLabel: (hidden: number) => string;
 }
 
@@ -69,8 +69,8 @@ const TOKEN_CLASSES: Readonly<Record<HighlightClass, string>> = Object.freeze({
   comment: "text-muted-foreground italic",
   string: "text-success",
   escape: "text-success font-bold",
-  number: "text-destructive",
-  constant: "text-destructive italic",
+  number: "text-warning",
+  constant: "text-warning italic",
   keyword: "text-ring font-bold",
   operator: "text-muted-foreground",
   punctuation: "text-muted-foreground",
@@ -92,13 +92,13 @@ export const CODE_BLOCK_CLASSES: CodeBlockClasses = Object.freeze({
   label: "flex-1 min-w-0 text-muted-foreground",
   line: "flex flex-row",
   lineHighlighted: "bg-accent forced-colors:underline",
-  gutter: "text-muted-foreground text-right",
-  code: "flex-1 flex flex-row",
+  gutter: "shrink-0 font-mono text-muted-foreground text-right",
+  code: "grow min-w-0 flex flex-row",
   token: "font-mono",
   codeClipped: "flex-nowrap overflow-hidden",
   codeWrapped: "flex-wrap min-w-0",
   tokenWrapped: "min-w-0 break-words",
-  more: "text-muted-foreground italic",
+  more: "text-muted-foreground italic data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[hovered]:bg-hover data-[hovered]:text-foreground",
   tokens: TOKEN_CLASSES,
 });
 
@@ -121,5 +121,5 @@ export const CODE_BLOCK_DEFAULTS: CodeBlockDefaults = Object.freeze({
   maxLines: 500,
   parseBudget: 1000,
   gutterGap: " ",
-  moreLabel: (hidden: number) => `\u2026 ${String(hidden)} more lines`,
+  moreLabel: (hidden: number) => `\u2026 ${String(hidden)} more ${hidden === 1 ? "line" : "lines"}`,
 });

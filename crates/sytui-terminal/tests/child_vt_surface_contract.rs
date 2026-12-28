@@ -129,3 +129,16 @@ fn input_and_style_limits_are_admitted_before_mutation() {
     );
     assert_eq!(surface.model().style_at(0, 0), Some(&ChildVtStyle { params: vec![31] }));
 }
+
+#[test]
+fn styles_no_cell_shows_are_reclaimed_so_new_colours_keep_working() {
+    let mut surface = ChildVtSurface::new(4, 2).expect("surface");
+    for colour in 0..6_000_u32 {
+        let sgr = format!("\r\x1b[38;2;{};{};0mx", colour / 256, colour % 256);
+        surface.feed(sgr.as_bytes()).expect("true colour");
+    }
+    assert_eq!(
+        surface.model().style_at(0, 0),
+        Some(&ChildVtStyle { params: vec![38, 2, 23, 111, 0] })
+    );
+}

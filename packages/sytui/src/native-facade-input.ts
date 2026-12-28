@@ -157,7 +157,7 @@ export async function routeNativeInputRecords(
       }
       consumed.push(
         shouldConsumeNativeRecord(
-          state.consumeInterrupts && state.directEvents?.capturesInterrupt() !== true,
+          interruptsConsumed(state),
           record,
           pendingAtStart,
           belongsToRead,
@@ -228,6 +228,11 @@ function resolveNativeRecordAdmissions(
   );
 }
 
+/** Ctrl+C closes the app instead of being routed, unless the focused element takes it. */
+function interruptsConsumed(state: NativeInputRouteState): boolean {
+  return state.consumeInterrupts && state.directEvents?.capturesInterrupt() !== true;
+}
+
 function shouldConsumeNativeRecord(
   consumeInterrupts: boolean,
   record: NativeInputRecord,
@@ -285,7 +290,7 @@ function collectNativeInputRouteWork(
       (event.kind === "pointer" &&
         state.admitPointerRecord !== null &&
         state.admitPointerRecord !== undefined) ||
-        shouldConsumeNativeEvent(state.consumeInterrupts, event, pending, belongsToRead),
+        shouldConsumeNativeEvent(interruptsConsumed(state), event, pending, belongsToRead),
     );
     eventBelongsToRead.push(belongsToRead);
   }

@@ -351,8 +351,7 @@ impl ChildVtSurfaceError {
                 ChildVtModelError::InvalidDimensions { .. } => {
                     Some(CellSurfaceErrorKind::InvalidShape)
                 }
-                ChildVtModelError::StyleLimitExceeded { .. }
-                | ChildVtModelError::StyleParametersExceeded { .. }
+                ChildVtModelError::StyleParametersExceeded { .. }
                 | ChildVtModelError::CellLimitExceeded { .. }
                 | ChildVtModelError::ByteLimitExceeded { .. }
                 | ChildVtModelError::TextLimitExceeded { .. } => {

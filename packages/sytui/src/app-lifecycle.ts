@@ -289,9 +289,12 @@ export function createInterruptCloser(close: () => Promise<unknown> | undefined)
   };
 }
 
-function interruptSignal(events: readonly InternalInputEvent[]): SytuiRunSignal | null {
+function interruptSignal(
+  events: readonly InternalInputEvent[],
+  keysInterrupt = true,
+): SytuiRunSignal | null {
   for (const event of events) {
-    if (event.type === "key" && isCtrlCInterruptKey(event)) {
+    if (keysInterrupt && event.type === "key" && isCtrlCInterruptKey(event)) {
       return "interrupt";
     }
     if (event.type === "signal" && (event.signal === "interrupt" || event.signal === "terminate")) {
@@ -310,9 +313,9 @@ export function createReadHandler(
   if (interrupts?.enabled === false && onRead === undefined) return undefined;
   return (receipt: NodeHostReadReceipt): void => {
     if (interrupts?.enabled !== false) {
-      const signal = interruptSignal(receipt.events);
-      // A focused terminal pane hands Ctrl+C to its child; a `terminate` request still ends the app.
-      if (signal !== null && (signal !== "interrupt" || !captured())) onInterrupt(signal);
+      // A focused terminal pane hands the Ctrl+C key to its child; signals still end the app.
+      const signal = interruptSignal(receipt.events, !captured());
+      if (signal !== null) onInterrupt(signal);
     }
     onRead?.(receipt);
   };

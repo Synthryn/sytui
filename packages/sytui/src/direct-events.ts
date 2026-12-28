@@ -758,6 +758,7 @@ class Events implements DirectInputHooks {
       const event: DirectWheelEvent = Object.freeze({
         type: "wheel",
         deltaRow: input.deltaRow,
+        modifiers: input.modifiers,
         target: publicInstanceOf(receiver),
         scroll: (scroller: DirectHandle): void => {
           const instance = instanceOfHandle(scroller);
