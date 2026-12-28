@@ -144,6 +144,16 @@ function simpleConditions(s: Simple, owner: string): Condition[] {
       if (s.element) return unsupported(`pseudo-element ::${s.name}`);
       const state = STATE_BY_PSEUDO[s.name];
       if (state !== undefined && s.args === undefined) return [{ kind: "state", name: state }];
+      // `:enabled` is every node without the disabled state; `:only-child` is both ends at once.
+      if (s.name === "enabled" && s.args === undefined) {
+        return [{ kind: "not", inner: { kind: "state", name: "disabled" } }];
+      }
+      if (s.name === "only-child" && s.args === undefined) {
+        return [
+          { kind: "state", name: "first" },
+          { kind: "state", name: "last" },
+        ];
+      }
       if (s.name === "nth-child") {
         const arg = s.raw.trim().toLowerCase();
         if (arg === "odd" || arg === "even") return [{ kind: "state", name: arg }];

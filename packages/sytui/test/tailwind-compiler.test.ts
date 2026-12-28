@@ -130,6 +130,16 @@ describe("condition mapping", () => {
     ]);
   });
 
+  it("maps enabled: to not disabled and only: to first and last", () => {
+    expect(conditionsOf(tw, "enabled:flex")).toEqual([
+      { kind: "not", inner: { kind: "state", name: "disabled" } },
+    ]);
+    expect(conditionsOf(tw, "only:flex")).toEqual([
+      { kind: "state", name: "first" },
+      { kind: "state", name: "last" },
+    ]);
+  });
+
   it("maps pseudo-class states, including the structural ones", () => {
     const states: Record<string, string> = {
       "first:flex": "first",

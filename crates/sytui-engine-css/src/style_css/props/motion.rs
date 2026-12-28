@@ -65,8 +65,13 @@ pub(super) fn timing_text(tokens: &[Tok]) -> Res<String> {
         [Tok::Func(name, args)] if name == "steps" => {
             let groups = split_commas(args);
             let count = number(groups.first().copied().unwrap_or_default())?;
-            let start = matches!(groups.get(1), Some([Tok::Ident(word)]) if word == "start" || word == "jump-start");
-            Ok(format!("steps({count},{})", if start { "start" } else { "end" }))
+            let position = match groups.get(1) {
+                None => "end",
+                Some([Tok::Ident(word)]) if word == "start" || word == "jump-start" => "start",
+                Some([Tok::Ident(word)]) if word == "end" || word == "jump-end" => "end",
+                Some(_) => return unsupported("this step position is not built; use start or end"),
+            };
+            Ok(format!("steps({count},{position})"))
         }
         _ => unsupported("timing function is not a bounded named curve, cubic-bezier or steps"),
     }
