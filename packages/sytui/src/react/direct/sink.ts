@@ -69,6 +69,8 @@ function namesAccessibility(instance: DirectInstance): boolean {
   return false;
 }
 
+const SHOW_LESS = "show fewer elements at once: page the list or use a virtual list";
+
 function writtenIn(instance: DirectInstance): string {
   return `<${instance.tag}>${instance.owner === "" ? "" : ` (in ${instance.owner})`}`;
 }
@@ -179,7 +181,7 @@ export class DirectSink {
     if (child.parent === parent) parent.children.splice(parent.children.indexOf(child), 1);
     else {
       if (parent.children.length >= MAX_CHILDREN) {
-        throw new ReactHostError("element child count exceeds the limit");
+        throw new ReactHostError("element child count exceeds the limit", SHOW_LESS);
       }
       if (child.parent !== null) {
         child.parent.children.splice(child.parent.children.indexOf(child), 1);
@@ -213,7 +215,7 @@ export class DirectSink {
       throw nestedInText(parent, child);
     }
     if (parent.children.length >= MAX_CHILDREN) {
-      throw new ReactHostError("element child count exceeds the limit");
+      throw new ReactHostError("element child count exceeds the limit", SHOW_LESS);
     }
     child.parent = parent;
     parent.children.push(child);
@@ -567,7 +569,11 @@ export class DirectSink {
 
   /** Creates the native nodes of a detached subtree, parents before children. */
   #emit(instance: DirectInstance, parent: DirectInstance, depth: number): void {
-    if (depth > MAX_DEPTH) throw new ReactHostError("element tree depth exceeds the limit");
+    if (depth > MAX_DEPTH)
+      throw new ReactHostError(
+        `element tree depth exceeds the limit of ${MAX_DEPTH} at ${writtenIn(instance)}`,
+        "nest fewer elements: flatten wrappers or bound the recursion",
+      );
     if (instance.kind === "scope") {
       // A theme scope has no node: its members go straight under the native parent.
       instance.emitted = true;
@@ -689,6 +695,7 @@ export class DirectSink {
       const owner = instance.owner === "" ? "" : ` in ${instance.owner}`;
       throw new ReactHostError(
         `one element holds at most ${PROGRAM_LIMITS.programs} style programs, <${instance.type}>${owner} has ${programs.length}; use fewer classes or split it`,
+        "use fewer classes on the element, or split it",
       );
     }
     const previous = instance.programs;
