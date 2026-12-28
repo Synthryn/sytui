@@ -11,15 +11,21 @@ pub(super) fn input_layout_options(
     text: &str,
     source_length: usize,
 ) -> Result<TextLayoutOptions, FramePipelineError> {
-    let selection_start = input_offset(node, "inputSelectionStart", source_length)?;
-    let selection_end = input_offset(node, "inputSelectionEnd", source_length)?;
+    // Offsets arrive in the value's bytes; a masked field lays out bullets instead.
+    let masked = node.masked_value();
+    let limit = masked.map_or(source_length, str::len);
+    let shown = |offset| {
+        masked.map_or(offset, |value| crate::node::RetainedNode::masked_offset(value, offset))
+    };
+    let selection_start = input_offset(node, "inputSelectionStart", limit)?;
+    let selection_end = input_offset(node, "inputSelectionEnd", limit)?;
     let selection = match (selection_start, selection_end) {
-        (Some(start), Some(end)) => Some(TextSelection::new(start, end)?),
+        (Some(start), Some(end)) => Some(TextSelection::new(shown(start), shown(end))?),
         _ => None,
     };
     let focused = matches!(node.properties.get("inputFocused"), Some(PropertyValue::Bool(true)));
     let cursor = if focused {
-        let offset = input_offset(node, "inputCursor", source_length)?.unwrap_or(source_length);
+        let offset = input_offset(node, "inputCursor", limit)?.map_or(source_length, shown);
         Some(
             TextCursor::new(offset, crate::CursorShape::Bar, true)
                 .with_color(caret_color(node))

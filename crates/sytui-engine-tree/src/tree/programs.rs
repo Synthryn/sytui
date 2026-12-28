@@ -128,6 +128,7 @@ impl EngineState {
             }
             if let Some(text) = text {
                 node.text = Some(text);
+                node.remask();
                 flags |= DirtyFlags::TEXT | DirtyFlags::LAYOUT | DirtyFlags::PAINT;
             }
             if flags == DirtyFlags::NONE {

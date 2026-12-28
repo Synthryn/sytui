@@ -335,8 +335,14 @@ class Input implements DirectInput {
     const inside = column >= 0 && column < box.width && row >= 0 && row < box.height;
     const value = controller.snapshot.value;
     if (!inside || value === "" || this.#caretAt === undefined) return { column, row };
-    const at = (x: number): InputCaretHit | null =>
-      this.#caretAt?.(node, box.column + x, box.row + row, value) ?? null;
+    // A masked field shows one bullet per grapheme, so a hit counts graphemes of the value.
+    const clear = controller.masked ? graphemeBoundaries(value) : undefined;
+    const shown = clear === undefined ? value : "\u2022".repeat(clear.length - 1);
+    const at = (x: number): InputCaretHit | null => {
+      const hit = this.#caretAt?.(node, box.column + x, box.row + row, shown) ?? null;
+      if (hit === null || clear === undefined) return hit;
+      return { offset: clear[hit.offset] ?? value.length, affinity: hit.affinity };
+    };
     const hit = at(column);
     if (hit !== null) return { column, row, ...hit };
     // Blank: past the end of the line, or before the start of an aligned one.
@@ -433,12 +439,14 @@ class Input implements DirectInput {
   #controller(instance: DirectInstance): TextInputController {
     const multiline = instance.props.multiline === true;
     const wordWrap = multiline && instance.props.wordWrap === true;
+    const masked = instance.props.inputMask === true;
     let controller = this.#controllers.get(instance);
     // The line model is fixed at construction: a flipped `multiline` or `wordWrap` starts over from the current text.
     if (
       controller === undefined ||
       controller.snapshot.wrap !== multiline ||
-      controller.snapshot.wordWrap !== wordWrap
+      controller.snapshot.wordWrap !== wordWrap ||
+      controller.masked !== masked
     ) {
       const initial =
         controller?.snapshot.value ?? controlled(instance) ?? instance.props.defaultValue;
@@ -446,6 +454,7 @@ class Input implements DirectInput {
         value: typeof initial === "string" ? initial : "",
         multiline,
         wordWrap,
+        masked,
       });
       this.#controllers.set(instance, controller);
     }

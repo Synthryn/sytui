@@ -142,7 +142,7 @@ impl LayoutMapper {
 
     pub(crate) fn node_text(node: &RetainedNode) -> Option<&str> {
         match node.kind {
-            NodeKind::Root | NodeKind::Text => node.text.as_deref(),
+            NodeKind::Root | NodeKind::Text => node.shown_text(),
             NodeKind::View => node.properties.get("text").and_then(|value| match value {
                 PropertyValue::Text(value) => Some(value.as_str()),
                 _ => None,

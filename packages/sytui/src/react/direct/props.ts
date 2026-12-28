@@ -207,10 +207,15 @@ function isReserved(kind: DirectKind, name: string): boolean {
 }
 
 /** Scalar semantics of an input, as native snapshots read them. */
-function semanticProperties(semantics: unknown): Map<string, SlicePropertyValue> {
+function semanticProperties(
+  semantics: unknown,
+  masked: unknown,
+): Map<string, SlicePropertyValue> {
   const out = new Map<string, SlicePropertyValue>([
     ["semanticRole", { kind: "text", value: "textbox" }],
   ]);
+  // A masked field's value never reaches the accessibility tree.
+  if (masked === true) out.set("semanticSensitive", { kind: "bool", value: true });
   if (typeof semantics !== "object" || semantics === null || Array.isArray(semantics)) return out;
   const record = semantics as Readonly<Record<string, unknown>>;
   const text = (source: string, name: string): void => {
@@ -220,10 +225,10 @@ function semanticProperties(semantics: unknown): Map<string, SlicePropertyValue>
   text("role", "semanticRole");
   text("name", "semanticName");
   text("description", "semanticDescription");
-  if (typeof record.sensitive === "boolean") {
+  if (typeof record.sensitive === "boolean" && masked !== true) {
     out.set("semanticSensitive", { kind: "bool", value: record.sensitive });
   }
-  if (record.sensitive !== true) text("value", "semanticValue");
+  if (record.sensitive !== true && masked !== true) text("value", "semanticValue");
   const state = record.state;
   if (typeof state === "object" && state !== null && !Array.isArray(state)) {
     for (const [source, name] of [
@@ -284,7 +289,12 @@ export function emitCreateProperties(
     operations.push({ kind: "set-property", handle, name: "overlay", value: TRUE });
   if (kind === "input") {
     operations.push({ kind: "set-property", handle, name: "inputFocused", value: FALSE });
-    diffMaps(handle, new Map(), semanticProperties(props.semantics), operations);
+    diffMaps(
+      handle,
+      new Map(),
+      semanticProperties(props.semantics, props.inputMask),
+      operations,
+    );
   }
 }
 
@@ -333,11 +343,14 @@ export function emitUpdateProperties(
         : { kind: "remove-property", handle, name: "actionable" },
     );
   }
-  if (kind === "input" && previous.semantics !== next.semantics) {
+  if (
+    kind === "input" &&
+    (previous.semantics !== next.semantics || previous.inputMask !== next.inputMask)
+  ) {
     diffMaps(
       handle,
-      semanticProperties(previous.semantics),
-      semanticProperties(next.semantics),
+      semanticProperties(previous.semantics, previous.inputMask),
+      semanticProperties(next.semantics, next.inputMask),
       operations,
     );
   }

@@ -162,7 +162,7 @@ All notable changes to SyTUI are documented here. The format follows
   that holds focus at start, shows it there and moves nothing; the next one moves on.
 - Breaking: in split-footer mode, mouse capture defaults to `"passthrough"`.
 - Breaking: `"main-screen"` is refused with a visible message before the terminal is touched.
-- Breaking: `type="password"` is refused instead of being drawn in clear text.
+- `type="password"` on `Input` and `<input>` draws bullets, copies nothing and keeps the value out of the accessibility tree; it was drawn in clear text before.
 - Breaking: the unused extension manifest and stylesheet packet are gone.
 - `ctrl+k` in a keymap means Ctrl+K, whatever the letter's case.
 - Table rows are compact, and a table is one Tab stop whose arrow keys reach controls in cells.

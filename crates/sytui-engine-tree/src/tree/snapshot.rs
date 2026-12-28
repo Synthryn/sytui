@@ -488,7 +488,7 @@ impl EngineState {
             kind: node.kind,
             parent,
             children,
-            text: node.text.clone(),
+            text: node.shown_text().map(str::to_owned),
             callback: node.callback,
             properties: node.properties.clone(),
             styles: node.styles.clone(),

@@ -129,6 +129,8 @@ export interface TextInputControllerOptions {
   readonly maxHistoryBytes?: number;
   readonly wordPolicy?: TextInputWordPolicy;
   readonly unicodeProfile?: UnicodeProfileId;
+  /** The value is shown as one bullet per grapheme and never leaves through copy or cut. */
+  readonly masked?: boolean;
 }
 
 export type TextInputClipboardWriter = (text: string) => boolean | undefined;
@@ -185,6 +187,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
   #pointerOrigin: TextInputPointerOrigin | undefined;
   #pointerDragging = false;
   readonly #wordPolicy: TextInputWordPolicy;
+  readonly masked: boolean;
   #historySnapshot = (): TextHistory =>
     textHistoryState(
       this.snapshot.value,
@@ -227,7 +230,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
       throw new ControllerInputError("initial text must be well-formed UTF-16 text");
     }
     const cursor = value.length;
-    const metricsCache = new TextInputMetricsCache(options.unicodeProfile);
+    const metricsCache = new TextInputMetricsCache(options.unicodeProfile, options.masked === true);
     const metrics = metricsCache.get(value);
     const navigation = new TextInputNavigationCache();
     const initial = initialTextInputViewport(
@@ -271,6 +274,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     this.#history = history;
     this.#metrics = metricsCache;
     this.#wrap = wrap;
+    this.masked = options.masked === true;
     this.#anchor = cursor;
   }
   setValue(value: string): ControllerResult<TextInputSnapshot> {
@@ -300,9 +304,10 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     return pasteTextInput(this.editContext(), text);
   }
   copy(): ControllerResult<string> {
-    return copyTextInput(this.editContext());
+    return this.masked ? { ok: true, value: "" } : copyTextInput(this.editContext());
   }
   cut(writer: TextInputClipboardWriter): ControllerResult<TextInputSnapshot> {
+    if (this.masked) return { ok: true, value: this.snapshot };
     return cutTextInput(this.editContext(), writer);
   }
   startComposition(

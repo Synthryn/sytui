@@ -39,6 +39,8 @@ export interface InputProps extends RenderProps<InputRenderProps> {
   defaultValue?: string;
   onChange?: (value: string) => void;
   size?: FieldSize;
+  /** `password` draws bullets for the value and keeps it out of copies and the accessibility tree. */
+  type?: "text" | "password";
   placeholder?: string;
   isDisabled?: boolean;
   isReadOnly?: boolean;
@@ -91,6 +93,7 @@ const INPUT_EXTRA = [
   "multiline",
   "wordWrap",
   "readOnly",
+  "inputMask",
 ] as const;
 
 /** Keys the handler ignores must still reach ancestors (Escape, shortcuts, Tab). */
@@ -106,12 +109,6 @@ export function continuingKeys<P extends { onKeyDown?: (event: KeyboardEvent) =>
       handler(event);
     },
   };
-}
-
-function refusePassword(props: object): void {
-  if ("type" in props && props.type === "password") {
-    throw new Error('type="password" is not supported: the value would be drawn in clear text');
-  }
 }
 
 interface InputElementOptions {
@@ -143,7 +140,6 @@ function useInputParts(
   /** For the box around a `boxed` text. */
   hoverProps: HoverResult["hoverProps"];
 } {
-  refusePassword(props);
   const [value, setValue] = useControlledState(
     props.value,
     props.defaultValue ?? "",
@@ -209,6 +205,7 @@ function useInputParts(
         multiline: options.multiline ? true : undefined,
         wordWrap: options.multiline && options.wordWrap ? true : undefined,
         readOnly: isReadOnly ? true : undefined,
+        inputMask: props.type === "password" ? true : undefined,
         isInvalid: isInvalid ? true : undefined,
         // Both always published: `valid:` and `optional:` match on the explicit `false`.
         "aria-invalid": isInvalid,

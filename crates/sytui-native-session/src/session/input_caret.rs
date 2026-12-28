@@ -120,9 +120,11 @@ fn input_caret_displayed_value_matches(
     let Some(semantic) = applied.observables.semantic_node(native_node) else {
         return false;
     };
+    // A masked field publishes no value; its caller may only name the bullets it shows.
+    let bullets = expected_displayed_value.chars().all(|c| c == '\u{2022}');
     if semantic.role != "textbox"
-        || semantic.redacted
-        || semantic.value.as_deref() != Some(expected_displayed_value)
+        || (semantic.redacted && !bullets)
+        || (!semantic.redacted && semantic.value.as_deref() != Some(expected_displayed_value))
     {
         return false;
     }
