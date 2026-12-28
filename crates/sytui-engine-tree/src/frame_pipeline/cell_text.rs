@@ -21,6 +21,7 @@ use crate::{
     TextLayoutOptions, TextRun, TextRunBuffer, TextStyle, UnicodeProfile, VisualLayer,
 };
 
+mod ellipsis;
 mod input;
 mod memo;
 mod overlay_budget;
@@ -104,6 +105,7 @@ pub(crate) fn build_cell_sidecar(
     let mut materialized_frame_bytes = 0_usize;
     let metadata_bytes = overlay_metadata_bytes(layout, overlay_plans.len())?;
     let mut sidecar = CellSidecar::default();
+    let ellipses = ellipsis::Ellipses::find(state, layout)?;
     let mut memo = text_frames.borrow_mut().begin();
     for (placement, visibility) in layout.placements.iter().zip(&visibilities) {
         if !placement.visible || placement.rect.width == 0 || placement.rect.height == 0 {
@@ -148,7 +150,11 @@ pub(crate) fn build_cell_sidecar(
         // An edited input needs its caret, selection and scroll offset, which the shared overlay
         // frames leave out.
         let is_shared = placement.is_overlay && !node.properties.contains_key("inputFocused");
-        let frame = if is_shared {
+        let frame = if visibility.is_some()
+            && let Some(cut) = ellipses.frame(state, placement, options.profile)?
+        {
+            Some(cut)
+        } else if is_shared {
             let text = visibility.and_then(|_| {
                 text_for_node(node).filter(|text| {
                     !text.is_empty()

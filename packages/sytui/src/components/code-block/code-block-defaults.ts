@@ -95,7 +95,7 @@ export const CODE_BLOCK_CLASSES: CodeBlockClasses = Object.freeze({
   gutter: "shrink-0 font-mono text-muted-foreground text-right",
   code: "grow min-w-0 flex flex-row",
   token: "font-mono",
-  codeClipped: "flex-nowrap overflow-hidden",
+  codeClipped: "flex-nowrap overflow-hidden text-ellipsis",
   codeWrapped: "flex-wrap min-w-0",
   tokenWrapped: "min-w-0 break-words",
   more: "text-muted-foreground italic data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[hovered]:bg-hover data-[hovered]:text-foreground",

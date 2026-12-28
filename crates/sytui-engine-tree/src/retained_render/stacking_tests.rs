@@ -692,3 +692,26 @@ fn a_pixel_icon_is_redrawn_when_the_surrounding_text_color_changes() {
         .expect("batch applies");
     assert_ne!(pixels(&mut engine).graphics().placements()[0].resource(), before);
 }
+
+#[test]
+fn a_clipped_row_of_runs_ends_in_an_ellipsis() {
+    let mut mutations = root();
+    mutations.extend(view(2, 1));
+    mutations.push(word(2, "flex-direction", "row"));
+    mutations.push(word(2, "overflow", "hidden"));
+    mutations.push(style(2, "truncate", PropertyValue::Bool(true)));
+    for (id, value) in [(3, "abcd"), (4, "efgh")] {
+        mutations.push(Mutation::CreateText {
+            handle: handle(id),
+            parent: handle(2),
+            text: text(value),
+        });
+        mutations.push(Mutation::Append { parent: handle(2), child: handle(id) });
+        mutations.push(style(id, "flex-shrink", PropertyValue::Integer(0)));
+    }
+    let frame = cells(&mut engine(mutations));
+    let row: String = (0..COLUMNS)
+        .map(|column| frame.screen().text_at(0, usize::from(column)).unwrap_or(" "))
+        .collect();
+    assert_eq!(row, "abcde\u{2026}");
+}
