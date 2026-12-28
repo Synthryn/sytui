@@ -20,7 +20,7 @@ export interface WebStylesheet {
 
 const DEFAULTS: ReadonlySet<string> = new Set(COMPONENT_TOKENS.map((token) => `--color-${token}`));
 
-/** A bare `H S% L%` triplet, which only means something inside an `hsl()` the sheet writes itself. */
+/** A bare `H S% L%` triplet, the older shadcn form, which only means something inside `hsl()`. */
 const HSL_TRIPLET = /^[\d.]+(?:deg)?[ ,]+[\d.]+%[ ,]+[\d.]+%/u;
 
 /**
@@ -29,8 +29,11 @@ const HSL_TRIPLET = /^[\d.]+(?:deg)?[ ,]+[\d.]+%[ ,]+[\d.]+%/u;
  * or `.dark` rule, which the caller reads as before.
  */
 export function readWebStylesheet(source: string): WebStylesheet | null {
-  const root = parseCss(source);
-  const isWeb = root.nodes.some(
+  // The older form declares `:root` and `.dark` inside `@layer base`.
+  const nodes = parseCss(source).nodes.flatMap((node) =>
+    node.type === "atrule" && node.name === "layer" ? (node.nodes ?? []) : [node],
+  );
+  const isWeb = nodes.some(
     (node) =>
       node.type === "rule" &&
       node.selectors.some((selector) => selector === ":root" || selector === ".dark"),
@@ -42,7 +45,7 @@ export function readWebStylesheet(source: string): WebStylesheet | null {
   const declared = new Set<string>();
   const kept: string[] = [];
 
-  for (const node of root.nodes) {
+  for (const node of nodes) {
     if (node.type === "comment") continue;
     if (node.type === "rule") {
       const toLight = node.selectors.includes(":root");
@@ -83,12 +86,13 @@ export function readWebStylesheet(source: string): WebStylesheet | null {
     if (value === undefined || declared.has(name)) continue;
     const own = new Set([name, `--${token}`]);
     // A broken mapping would paint nothing; left unmapped, the token keeps its default.
-    if (HSL_TRIPLET.test(value) || !resolves(value, light, declared, own)) {
+    if (!resolves(value, light, declared, own)) {
       skip(":root", `--${token}: ${value}`);
       continue;
     }
-    mapped.push(`  ${name}: var(--${token});`);
-    light[name] = `var(--${token})`;
+    const mapping = HSL_TRIPLET.test(value) ? `hsl(var(--${token}))` : `var(--${token})`;
+    mapped.push(`  ${name}: ${mapping};`);
+    light[name] = mapping;
     const darkValue = dark[`--${token}`];
     if (darkValue !== undefined && !resolves(darkValue, { ...light, ...dark }, declared, own)) {
       skip(".dark", `--${token}: ${darkValue}`);
