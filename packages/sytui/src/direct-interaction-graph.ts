@@ -62,6 +62,7 @@ export interface DirectInteractionGraph
     scrollTo: (instance: DirectInstance, row: number, smooth: boolean) => void,
     scrollIntoView: (instance: DirectInstance, options: DirectScrollIntoViewOptions) => void,
   ): void;
+  bindSelection(select: (instance: DirectInstance, start: number, end: number) => void): void;
   /** Hands one key stroke to the global observers, in subscription order. */
   observeKey(event: DirectKeyObservation): void;
   /** Hands one pointer report to the global observers, in subscription order. */
@@ -126,6 +127,7 @@ class Graph implements DirectInteractionGraph {
   #scrollTo: (instance: DirectInstance, row: number, smooth: boolean) => void = () => {};
   #scrollIntoView: (instance: DirectInstance, options: DirectScrollIntoViewOptions) => void =
     () => {};
+  #select: (instance: DirectInstance, start: number, end: number) => void = () => {};
   readonly #layoutWatchers = new Map<bigint, DirectInstance>();
   /** Mounted overlays on the modal layer: empty for most of a session, which spares `topModal` its tree walk. */
   readonly #modals = new Set<DirectInstance>();
@@ -212,6 +214,10 @@ class Graph implements DirectInteractionGraph {
     this.#scrollOf = scrollOf;
     this.#scrollTo = scrollTo;
     this.#scrollIntoView = scrollIntoView;
+  }
+
+  bindSelection(select: (instance: DirectInstance, start: number, end: number) => void): void {
+    this.#select = select;
   }
 
   layoutWatchers(): ReadonlyMap<bigint, DirectInstance> {
@@ -339,6 +345,7 @@ class Graph implements DirectInteractionGraph {
       scroll: (): DirectScrollInfo | null => this.#scrollOf(node),
       scrollTo: (row: number, smooth: boolean): void => this.#scrollTo(instance, row, smooth),
       scrollIntoView: (options): void => this.#scrollIntoView(instance, options),
+      setSelection: (start, end): void => this.#select(instance, start, end),
       host: this,
     });
     this.#syncListeners(instance);

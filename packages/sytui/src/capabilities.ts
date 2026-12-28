@@ -47,12 +47,14 @@ export type {
   SytuiPasteReceipt,
   SytuiProgramStatusSupport,
   SytuiReceivedFile,
+  SytuiSequenceReceipt,
   SytuiTerminalColors,
   SytuiTerminalColorsRead,
   SytuiTerminalName,
   SytuiTerminalReplies,
   SytuiTerminalTitle,
   SytuiTerminalTitleReceipt,
+  SytuiWriteSequence,
 } from "./react/index.ts";
 export type { DetectEnvironmentOptions } from "./terminal-services/environment.ts";
 

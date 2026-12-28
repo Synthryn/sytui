@@ -1041,6 +1041,19 @@ title also saves the person's own on the terminal's title stack (`ESC [ 22 ; 2 t
 `terminalTitle(null)` restores it (`ESC [ 23 ; 2 t`), and so does closing the app. The sequence is
 never wrapped for tmux or screen, which read it as the pane title.
 
+### `useApp().writeSequence(sequence)`
+
+`writeSequence` (also on the app) sends the app's own OSC strings, such as progress (`OSC 9;4`) or
+program status (`OSC 7501`), in order with frames. It resolves to `{ written: true }` or
+`{ written: false, reason, message }` with `reason` one of `invalid`, `unavailable`, `failed`.
+
+- It takes one or more complete OSC strings, each ended by BEL or ST, bare or in tmux passthrough.
+  Anything else, such as CSI, plain text or an unfinished string, is `invalid` and writes nothing.
+  So is more than 2 MiB.
+- The bytes go out as given. Wrap them for tmux and check that the terminal supports them yourself.
+- During `withTerminal` the bytes wait until the terminal is back. After the app closes it is
+  `unavailable`.
+
 ### `useProgramStatusSupport()`
 
 `programStatusSupport()` resolves to `true` when the terminal keeps the status programs report with

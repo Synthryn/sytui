@@ -10,6 +10,7 @@ import type {
   SytuiProgramStatusSupport,
   SytuiTerminalColorsRead,
   SytuiTerminalTitle,
+  SytuiWriteSequence,
 } from "./capabilities.ts";
 import type { TextSelectionController } from "./controllers/index.ts";
 
@@ -630,6 +631,11 @@ export interface SytuiApp<State> {
   readonly notify: SytuiNotify;
   /** Terminal window title, available on a physical native terminal; `null` restores the person's own. */
   readonly terminalTitle: SytuiTerminalTitle;
+  /**
+   * Writes the app's own OSC strings in order with frames, available on a physical native terminal.
+   * During `withTerminal` the bytes wait until the terminal is back.
+   */
+  readonly writeSequence: SytuiWriteSequence;
   /** Asks whether the terminal keeps program status (`OSC 7501`); `false` without a physical native terminal. */
   readonly programStatusSupport: SytuiProgramStatusSupport;
   /** The terminal's own colours, asked at each call; null when it cannot be asked or is silent. */

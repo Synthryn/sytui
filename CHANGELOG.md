@@ -14,6 +14,9 @@ All notable changes to SyTUI are documented here. The format follows
   the status a program reports with `OSC 7501`.
 - `useTerminalColors()` and `terminalColors` on the app read the terminal's own foreground,
   background and first sixteen palette colours.
+- `writeSequence` on the app and `useApp()` sends the app's own OSC strings, such as progress or
+  program status, in order with frames.
+- `select()` and `setSelectionRange(start, end)` on the ref of an input select its text.
 - On Windows the mouse and bracketed paste are requested by default, as on Linux and macOS.
 - On Windows an app follows a window resize in Windows Terminal and WezTerm, not only in the classic
   console.

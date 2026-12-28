@@ -9,6 +9,7 @@ import type {
   SytuiProgramStatusSupport,
   SytuiTerminalColorsRead,
   SytuiTerminalTitle,
+  SytuiWriteSequence,
 } from "./app-controls.ts";
 import type { RenderContext, UIActionHandler, UIActionResult } from "../jsx/index.ts";
 
@@ -188,6 +189,8 @@ export interface AppControls {
    * again. Calling it twice is harmless. See `SytuiApp.setMouseReporting`.
    */
   setMouseReporting(reporting: boolean): void;
+  /** Writes the app's own OSC strings to the terminal, in order with frames. See `SytuiApp.writeSequence`. */
+  readonly writeSequence: SytuiWriteSequence;
 }
 
 /** A reply the terminal sent to a query: the reply family, its command word and its payload. */

@@ -29,6 +29,7 @@ function services(ledger: CapabilityLedger): AppServices {
     clipboard: { ...UNAVAILABLE_CLIPBOARD, write: () => Promise.reject(new Error("unused")) },
     notify: () => Promise.reject(new Error("unused")),
     terminalTitle: () => Promise.reject(new Error("unused")),
+    writeSequence: () => Promise.reject(new Error("unused")),
     programStatusSupport: () => Promise.reject(new Error("unused")),
     terminalColors: () => Promise.reject(new Error("unused")),
     capabilities,

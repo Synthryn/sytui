@@ -1,4 +1,9 @@
 import { TextInputController } from "./controllers/index.ts";
+import {
+  cursorBoundary,
+  graphemeBoundaries,
+  previousBoundary,
+} from "./controllers/text-input-graphemes.ts";
 import { reportInputCut } from "./paste-text.ts";
 import type { InputPasteEvent, InputTextEvent } from "./host/index.ts";
 import type { NativePointer } from "./direct-event-records.ts";
@@ -116,6 +121,20 @@ function keyEvent(input: DirectInputKey): SytuiInputKeyEvent {
   };
 }
 
+/** `start` and `end` inside `value`, in order and widened to whole characters; a caret stays a caret. */
+function wholeCharacters(value: string, start: number, end: number): readonly [number, number] {
+  const inside = (offset: number): number =>
+    Math.min(Math.max(0, Math.trunc(offset) || 0), value.length);
+  const last = inside(end);
+  const first = Math.min(inside(start), last);
+  const boundaries = graphemeBoundaries(value);
+  const to = cursorBoundary(boundaries, last);
+  if (first === last) return [to, to];
+  const from =
+    cursorBoundary(boundaries, first) === first ? first : previousBoundary(boundaries, first);
+  return [from, to];
+}
+
 /** How often a drag held past an edge of its field reaches further. */
 const DRAG_REPEAT_MS = 50;
 
@@ -150,6 +169,24 @@ class Input implements DirectInput {
     this.#contentRect = options.contentRect;
     this.#caretAt = options.caretAt;
     this.#requestFrame = options.requestFrame;
+    options.graph.bindSelection((instance, start, end) => {
+      this.#select(instance, start, end);
+    });
+  }
+
+  #select(instance: DirectInstance, start: number, end: number): void {
+    if (this.#editable(instance.handle.node) !== instance) return;
+    const controller = this.#controller(instance);
+    const current = controlled(instance);
+    if (current !== null && current !== controller.snapshot.value) {
+      this.#restore(controller, current, current.length);
+    }
+    const before = controller.snapshot;
+    controller.setSelection(...wholeCharacters(before.value, start, end));
+    if (controller.snapshot === before) return;
+    this.#publish(instance, controller);
+    this.#reportSelection(instance, before, controller);
+    this.#requestFrame?.();
   }
 
   key(input: DirectInputKey, insertText: boolean): boolean {

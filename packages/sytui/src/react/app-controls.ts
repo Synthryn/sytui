@@ -284,6 +284,22 @@ export type SytuiTerminalTitleReceipt =
  */
 export type SytuiTerminalTitle = (title: string | null) => Promise<SytuiTerminalTitleReceipt>;
 
+/** Outcome of one `writeSequence`. `written` means the bytes went out, not that the terminal acted on them. */
+export type SytuiSequenceReceipt =
+  | Readonly<{ readonly written: true }>
+  | Readonly<{
+      readonly written: false;
+      readonly reason: "failed" | "invalid" | "unavailable";
+      readonly message: string;
+    }>;
+
+/**
+ * Writes one or more complete OSC strings, each ended by BEL or ST, bare or in tmux passthrough.
+ * The bytes go out as given, in order with rendered frames: nothing is wrapped for a multiplexer
+ * and no support is checked. Anything else, and more than 2 MiB, is refused as `invalid`.
+ */
+export type SytuiWriteSequence = (sequence: string) => Promise<SytuiSequenceReceipt>;
+
 /**
  * Whether the terminal keeps the status programs report with `OSC 7501` (working, done and so on).
  * The first call asks it; later calls share the answer. `false` means it did not answer within

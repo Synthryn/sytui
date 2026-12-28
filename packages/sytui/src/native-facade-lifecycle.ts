@@ -8,6 +8,7 @@ import { nativeNotify } from "./terminal-services/notify.ts";
 import { nativeProgramStatusSupport } from "./terminal-services/program-status.ts";
 import { nativeTerminalColors } from "./terminal-services/terminal-colors.ts";
 import { nativeTerminalTitle } from "./terminal-services/title.ts";
+import { nativeWriteSequence } from "./terminal-services/write-sequence.ts";
 import type { SequenceSessionSource } from "./terminal-services/send.ts";
 import type { SytuiApp, SytuiCloseReport } from "./facade-types.ts";
 import type { SytuiEnvironment } from "./capabilities.ts";
@@ -23,6 +24,7 @@ function terminalServices(terminal: SequenceSessionSource, environment: () => Sy
     notify: nativeNotify(terminal, environment),
     programStatusSupport: nativeProgramStatusSupport(terminal, environment),
     terminalColors: nativeTerminalColors(terminal, environment),
+    writeSequence: nativeWriteSequence(terminal),
   };
 }
 

@@ -101,6 +101,15 @@ export interface DirectHandle extends ReactPrimitiveHandle {
    * moves; its own ancestors are left where they are.
    */
   scrollIntoView(options?: DirectScrollIntoViewOptions): void;
+  /** Selects all text of an `input`, as `HTMLInputElement.select` does. Does not move focus. */
+  select(): void;
+  /**
+   * Selects the text of an `input` from `start` to `end` with the caret at `end`, as
+   * `HTMLInputElement.setSelectionRange` does. Offsets are UTF-16 units; they are clamped to the text
+   * and widened to whole characters. Does not move focus. Nothing happens on any other element, on a
+   * disabled field or during IME composition.
+   */
+  setSelectionRange(start: number, end: number): void;
 }
 
 /** One pointer report as global observers see it, before any element receives it. */
@@ -152,6 +161,7 @@ export interface DirectFocusTarget {
   scroll(): DirectScrollInfo | null;
   scrollTo(row: number, smooth: boolean): void;
   scrollIntoView(options: DirectScrollIntoViewOptions): void;
+  setSelection(start: number, end: number): void;
   readonly host: DirectFocusHost;
 }
 
@@ -217,6 +227,9 @@ export function publicInstanceOf(instance: DirectInstance): DirectHandle {
       focusTargets.get(instance)?.scrollTo(row, options?.smooth === true),
     scrollIntoView: (options?: DirectScrollIntoViewOptions): void =>
       focusTargets.get(instance)?.scrollIntoView(options ?? {}),
+    select: (): void => focusTargets.get(instance)?.setSelection(0, Number.POSITIVE_INFINITY),
+    setSelectionRange: (start: number, end: number): void =>
+      focusTargets.get(instance)?.setSelection(start, end),
   });
   handles.set(instance, handle);
   instances.set(handle, instance);

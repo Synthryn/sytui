@@ -1,6 +1,7 @@
 import { UNAVAILABLE_NOTIFY } from "../src/terminal-services/notify.ts";
 import { UNAVAILABLE_PROGRAM_STATUS_SUPPORT } from "../src/terminal-services/program-status.ts";
 import { UNAVAILABLE_TERMINAL_TITLE } from "../src/terminal-services/title.ts";
+import { UNAVAILABLE_WRITE_SEQUENCE } from "../src/terminal-services/write-sequence.ts";
 import { UNAVAILABLE_TERMINAL_COLORS } from "../src/terminal-services/terminal-colors.ts";
 import { describe, expect, it } from "vitest";
 
@@ -164,6 +165,7 @@ function createHarness(): Harness {
     capabilities,
     notify: UNAVAILABLE_NOTIFY,
     terminalTitle: UNAVAILABLE_TERMINAL_TITLE,
+    writeSequence: UNAVAILABLE_WRITE_SEQUENCE,
     programStatusSupport: UNAVAILABLE_PROGRAM_STATUS_SUPPORT,
     terminalColors: UNAVAILABLE_TERMINAL_COLORS,
     clipboard: {
