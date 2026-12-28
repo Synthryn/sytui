@@ -444,14 +444,14 @@ impl LayoutTree {
         let SyncedKids { kids, prior_kids, resynced, kid_cache } =
             self.sync_children(node, own, depth, overlays_before, visited)?;
         let style = lower_style(node, parent, root);
-        match Refine::of(node) {
+        // A node that leaves refinement still has its solved size in the runtime style.
+        let unrefined = match Refine::of(node) {
             Some(refine) => {
                 self.refined.insert(node.id, refine);
+                false
             }
-            None => {
-                self.refined.remove(&node.id);
-            }
-        }
+            None => self.refined.remove(&node.id).is_some(),
+        };
         let leaf = kids.is_empty().then(|| Leaf {
             id: node.id,
             generation: node.generation,
@@ -497,7 +497,7 @@ impl LayoutTree {
             entry.overlays.clear();
             entry.overlays.extend_from_slice(&self.overlays[overlays_before..]);
             entry.kid_cache = kid_cache;
-            if entry.style != style {
+            if unrefined || entry.style != style {
                 Self::runtime(self.tree.set_style(entry.node, style.clone()))?;
                 entry.style = style;
             }

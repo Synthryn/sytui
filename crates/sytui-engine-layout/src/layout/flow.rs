@@ -3,11 +3,11 @@
 use std::collections::BTreeMap;
 
 use super::context::SolveContext;
-use super::helpers::{IdMap, scroll_axes};
+use super::helpers::{IdMap, overflow_axes, scroll_axes};
 use super::limits::LayoutError;
 use super::model::{
-    LayoutInset, LayoutNode, LayoutPlacement, LayoutPosition, LayoutRect, LayoutVisibleChildAnchor,
-    PERCENT_BASIS_POINTS_PER_HUNDRED,
+    LayoutInset, LayoutNode, LayoutOverflow, LayoutPlacement, LayoutPosition, LayoutRect,
+    LayoutVisibleChildAnchor, PERCENT_BASIS_POINTS_PER_HUNDRED,
 };
 use super::paths::node_at_path;
 use super::reuse::Run;
@@ -339,6 +339,14 @@ impl SolveContext<'_, '_> {
         // sits inside the leading padding, and only the part beyond it becomes scrollable.
         bounds.min_x = (bounds.min_x + i64::from(node.padding.left)).min(0);
         bounds.min_y = (bounds.min_y + i64::from(node.padding.top)).min(0);
+        // A hidden or clipped box cannot be scrolled back to what lies before its origin.
+        let (overflow_x, overflow_y) = overflow_axes(node);
+        if overflow_x != LayoutOverflow::Scroll {
+            bounds.min_x = 0;
+        }
+        if overflow_y != LayoutOverflow::Scroll {
+            bounds.min_y = 0;
+        }
         let mut geometry =
             bounds.geometry(node.scroll, content.width, content.height, scroll_axes(node))?;
         if self.scroll_intents.contains(&(node.id, node.generation)) {

@@ -89,7 +89,7 @@ const CORNER_KEYS: [&str; 4] = [
 ];
 const RADIUS_KEYS: [&str; 4] =
     ["radiusTopLeft", "radiusTopRight", "radiusBottomRight", "radiusBottomLeft"];
-const NO_CELL_EFFECT: [&str; 5] = [
+const NO_CELL_EFFECT: [&str; 6] = [
     "line-height",
     "letter-spacing",
     "fill",
@@ -97,6 +97,7 @@ const NO_CELL_EFFECT: [&str; 5] = [
     // The container marker: the host publishes container evidence for every node, so there
     // is nothing to retain; `@md:` conditions read that evidence.
     "container-type",
+    "container-name",
 ];
 const ZERO_WIDTH: &str = "sum(0,0,0,0,0,0)";
 /// Retained keys of the shadow layers (value, inset flag).
@@ -728,11 +729,20 @@ impl<'a> Projector<'a> {
                 out.styles.extend(corner.map(|px| (key.to_owned(), PropertyValue::Integer(px))));
             }
         }
-        // The retained border has one colour: the first side's, with differing sides reported.
+        // Cells draw one border colour, the first side's, with differing sides reported.
+        // Pixels draw each side in its own.
         if let Some((_, _, first)) = self.border_colors.iter().flatten().next().cloned() {
             for (program_id, key, color) in self.border_colors.iter().flatten() {
                 if *color != first {
                     out.unretained.push((*program_id, key, color.clone()));
+                }
+            }
+            if self.border_colors.iter().flatten().any(|(_, _, color)| *color != first) {
+                for (side, color) in SIDES.into_iter().zip(&self.border_colors) {
+                    if let Some((_, _, color)) = color {
+                        let key = format!("border-{side}-color");
+                        out.styles.extend(text(color).map(|v| (key, v)));
+                    }
                 }
             }
             out.styles.extend(text(first).map(|v| ("border".to_owned(), v)));
