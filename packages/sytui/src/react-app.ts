@@ -22,6 +22,7 @@ import { publishAppLog, processEnvironment, profileSetting } from "./env/env.ts"
 import { copiesOnSelect, installCopyOnSelect } from "./terminal-services/copy-on-select.ts";
 import { detectEnvironment } from "./terminal-services/environment.ts";
 import { hyperlinksEnabled, withHyperlinks } from "./terminal-services/hyperlinks.ts";
+import { linearOptions } from "./linear-output.ts";
 import { textSizingEnabled, withTextSizing } from "./terminal-services/text-sizing.ts";
 import { reportRunFailure } from "./run-failure.ts";
 import { checkRequestedLog } from "./core/logging.ts";
@@ -46,6 +47,12 @@ export interface RunOptions extends SytuiAppOptions, SytuiConfig {
    * text is drawn at the normal size.
    */
   readonly textSizing?: boolean;
+  /**
+   * For terminal screen readers: draw nothing, and write one plain line when focus moves or a
+   * control's state changes, and one for each new text of a live region. Keys work as usual.
+   * `SYTUI_LINEAR=1` turns it on when the option is absent.
+   */
+  readonly linear?: boolean;
   /**
    * How padding, margin and gap round a part of a cell, default `up`. Sizes and borders are not
    * affected. A subtree overrides it with the `--density` variable of a `ThemeProvider`.
@@ -79,6 +86,7 @@ const RUN_OPTION_NAMES: Readonly<Record<keyof RunOptions, true>> = {
   interactionOptions: true,
   keymap: true,
   keymapOptions: true,
+  linear: true,
   locale: true,
   logging: true,
   mouse: true,
@@ -323,6 +331,8 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
   let pending = element;
   let mounted: MountedRoot | null = null;
   let stopCopyOnSelect: (() => void) | null = null;
+  const linear = options.linear ?? processEnvironment().SYTUI_LINEAR === "1";
+  const shown = linear ? linearOptions(options, output) : options;
   const start = (file: SytuiConfig | undefined): Promise<SytuiRunReceipt> => {
     const config = mergeConfig(options, file, localeFromSystem(processEnvironment()));
     rememberDigestsIn(options.nativeTrustCache);
@@ -330,7 +340,7 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
     notifications = config.notifications;
     terminalText = config.text === "terminal";
     const restoreLog = publishAppLog(id, settings.log ?? "");
-    mounted = createReactRoot(applyConfig(options, config), { services, inline }, config.locale);
+    mounted = createReactRoot(applyConfig(shown, config), { services, inline }, config.locale);
     const root = mounted;
     configured.resolve(config);
     return runSourceApp({ ...root.hostOptions, nativeSettings: settings }, (running) => {
