@@ -283,6 +283,14 @@ export interface ListItem {
   resolved: ResolvedRenderProps;
 }
 
+const both = (a?: () => void, b?: () => void): (() => void) | undefined =>
+  a === undefined || b === undefined
+    ? (a ?? b)
+    : () => {
+        a();
+        b();
+      };
+
 export function useListItem(input: ListItemInput): ListItem {
   const { manager, node, props } = input;
   const own = props.onAction;
@@ -342,7 +350,10 @@ export function useListItem(input: ListItemInput): ListItem {
       ...selectable.itemProps,
       ...hoverProps,
       ...input.dnd?.hostProps,
-      onLayoutChange: selectable.isFocused ? input.onFocusedLayout : undefined,
+      onLayoutChange: both(
+        selectable.isFocused ? input.onFocusedLayout : undefined,
+        input.dnd?.hostProps["onLayoutChange"] as (() => void) | undefined,
+      ),
     },
     ref: selectable.ref,
     values,

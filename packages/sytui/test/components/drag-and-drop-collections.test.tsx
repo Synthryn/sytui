@@ -226,8 +226,12 @@ describe("drag and drop in Tree, Table and windowed lists", () => {
     await view.user.pointer({ column: 2, row: 4, action: "move" });
     expect(labels(view)).toContain("Insert before n4");
     expect(names(view, "option").slice(0, 6)).toEqual(["n0", "n1", "n2", "n3", "n4", "n5"]);
+    // The wheel moves the rows under the resting pointer: the target follows.
+    await view.user.scroll(view.getByText("n8"), 3);
+    await view.user.advanceTime(0);
+    expect(labels(view)).toContain("Insert before n7");
     await view.user.pointer({ column: 2, row: 4, action: "up" });
-    expect(dropped).toEqual(["before n4"]);
+    expect(dropped).toEqual(["before n7"]);
   });
 });
 
