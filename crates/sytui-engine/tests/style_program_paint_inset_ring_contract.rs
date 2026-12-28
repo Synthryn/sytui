@@ -258,6 +258,22 @@ fn a_translucent_text_colour_composites_over_the_boxs_own_background() {
 }
 
 #[test]
+fn an_opacity_modifier_on_a_text_colour_fades_it_towards_the_background_behind() {
+    let mixed = "color-mix(in srgb, #fb2c36 50%, transparent)";
+    let program = record(106, "text-red-500/50", &[("color", mixed)]);
+    let mut scene = boxed(6, 1);
+    scene.push(Mutation::SetProperty {
+        handle: handle(2),
+        name: text("text"),
+        value: PropertyValue::Text(text("hi")),
+    });
+    scene.push(style(2, "background", word("truecolor:2b7fff")));
+    let mut engine = engine_for(vec![program], scene, &[(2, &[106])], 20, 8);
+    let frame = commit(&mut engine, 20);
+    assert_eq!(foreground(&frame, 0, 0), rgb(composite(RED_500, BLUE_500, 128)));
+}
+
+#[test]
 fn text_transform_programs_retain_every_keyword_for_layout_and_paint() {
     for word in ["uppercase", "lowercase", "capitalize"] {
         let program = record(105, word, &[("text-transform", word)]);
