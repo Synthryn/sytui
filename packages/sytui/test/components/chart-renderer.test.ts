@@ -353,19 +353,20 @@ describe("chart bars", () => {
 
   it("stand on zero, hang below it for a negative value and stand side by side", () => {
     const { shapes } = chartCanvas(two, 24, 8, { showAxes: false });
-    const [first, second] = shapes
+    const boxes = shapes
       .filter((shape) => shape.fill !== undefined)
       .map((shape) =>
-        (shape.path ?? [])
+        commandsOf(shape)
           .filter((command) => command.length === 3)
           .map((command) => ({ x: Number(command[1]), y: Number(command[2]) })),
       );
-    const bottoms = (first ?? []).filter((_, index) => index % 4 === 2).map((point) => point.y);
-    const tops = (first ?? []).filter((_, index) => index % 4 === 0).map((point) => point.y);
+    const first = at(boxes, 0);
+    const bottoms = first.filter((_, index) => index % 4 === 2).map((point) => point.y);
+    const tops = first.filter((_, index) => index % 4 === 0).map((point) => point.y);
 
     expect(tops[1]).toBe(bottoms[0]);
     expect(bottoms[1]).toBeGreaterThan(Number(bottoms[0]));
-    expect(first?.[1]?.x).toBeLessThanOrEqual(Number(second?.[0]?.x));
+    expect(first.at(1)?.x).toBeLessThanOrEqual(Number(at(boxes, 1).at(0)?.x));
   });
 
   it("are drawn for the smallest value on cells", () => {
