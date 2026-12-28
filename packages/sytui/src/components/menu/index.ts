@@ -4,3 +4,4 @@ export { MenuSection, type MenuSectionProps, type MenuSectionRenderProps } from 
 export { RootMenuTriggerStateContext } from "./menu-state.ts";
 export { MenuTrigger, type MenuTriggerProps } from "./menu-trigger.ts";
 export { SubmenuTrigger, type SubmenuTriggerProps } from "./submenu-trigger.ts";
+export { ContextMenuTrigger, type ContextMenuTriggerProps } from "./context-menu-trigger.ts";

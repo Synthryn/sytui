@@ -34,6 +34,8 @@ export interface CommandPaletteProps extends Pick<
   closeOnAction?: boolean;
   /** Default `COMMAND_PALETTE_DEFAULTS.isDismissable`. */
   isDismissable?: boolean;
+  /** The pointer moves the focused result, so Enter runs the hovered one. Default false. */
+  shouldFocusOnHover?: boolean;
   /** Default `COMMAND_PALETTE_DEFAULTS.placeholder`. */
   placeholder?: string;
   /** Default `COMMAND_PALETTE_DEFAULTS.title`. */
@@ -186,6 +188,7 @@ function PaletteBody(props: BodyProps): ReactElement {
           "aria-label": title,
           className: classes.list,
           onAction: (key: Key) => run(byKey.get(String(key))),
+          shouldFocusOnHover: props.shouldFocusOnHover === true,
           renderEmptyState: () =>
             loading ? null : createElement("span", { className: classes.empty }, emptyLabel),
         },

@@ -3,20 +3,17 @@ import {
   createContext,
   createElement,
   useContext,
-  useEffect,
   useRef,
-  useState,
   type ReactElement,
   type Ref,
   type RefObject,
 } from "react";
-import { startTimer } from "../../runtime/timers.ts";
 import { instanceOfHandle, type DirectHandle } from "../../react/index.ts";
 import { useOverlayTriggerState } from "../shared/lazy-stately.ts";
 import type { OverlayTriggerProps, OverlayTriggerState } from "react-stately";
 import { getFocused } from "../../direct-focus.ts";
-import { ButtonContext } from "../button/button.ts";
 import type { LayoutEvent } from "../shared/events.ts";
+import { swallowKey, useExitPresence } from "../shared/overlay/use-presence.ts";
 import { AutoFocusClaimContext } from "../shared/focus.ts";
 import { tabStop, useFocusManagerRef, useFocusScope } from "../shared/focus-scope.ts";
 import { useOverlay } from "../shared/overlay/use-overlay.ts";
@@ -33,6 +30,7 @@ import {
   OverlayTriggerStateContext,
 } from "../popover/overlay-trigger-state.ts";
 import { PopoverContext } from "../popover/popover.ts";
+import { overlayReset } from "../shared/overlay/reset.ts";
 
 export interface ModalOverlayRenderProps extends RenderValues {
   /** Reserved for enter animations; always false. */
@@ -153,6 +151,8 @@ function ModalOverlayInner(props: OverlayInnerProps): ReactElement {
         ...resolved,
         ...scopeProps,
         ...overlayProps,
+        // A panel on its way out takes no more keys: Enter would press a button that has closed.
+        ...(props.isExiting ? { onKeyDownCapture: swallowKey } : {}),
         onLayoutChange,
         layer: "modal",
         invokerId: props.invokerId,
@@ -171,7 +171,7 @@ function ModalOverlayInner(props: OverlayInnerProps): ReactElement {
           provide(ModalExitingContext, props.isExiting),
           provide(ModalSurfaceContext, surface),
           provide(AutoFocusClaimContext, claimFocus),
-          provide(ButtonContext, null),
+          ...overlayReset(),
           provide(PopoverContext, null),
           provide(ModalContext, null),
         ],
@@ -194,19 +194,8 @@ export function ModalOverlay(props: ModalOverlayProps): ReactElement | null {
   const own = merged.isOpen !== undefined || merged.defaultOpen !== undefined;
   const state = own || contextState === null ? localState : contextState;
   const { exitDuration = 0 } = merged;
-  const [wasOpen, setWasOpen] = useState(state.isOpen);
-  const [leaving, setLeaving] = useState(false);
-  if (wasOpen !== state.isOpen) {
-    setWasOpen(state.isOpen);
-    setLeaving(wasOpen && exitDuration > 0);
-  }
-  useEffect(() => {
-    if (!leaving) return undefined;
-    const timer = startTimer(() => setLeaving(false), exitDuration);
-    return () => timer.cancel();
-  }, [leaving, exitDuration]);
-  const isExiting = leaving && !state.isOpen;
-  return state.isOpen || isExiting
+  const { isPresent, isExiting } = useExitPresence(state.isOpen, exitDuration);
+  return isPresent
     ? createElement(ModalOverlayInner, omitUndefined({ ...merged, state, ref, isExiting }))
     : null;
 }

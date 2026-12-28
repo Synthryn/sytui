@@ -1,0 +1,38 @@
+import { createElement as h } from "react";
+import { afterEach, describe, expect, it } from "vitest";
+import { Button } from "../../src/components/button/index.ts";
+import { Menu, MenuItem, MenuTrigger } from "../../src/components/menu/index.ts";
+import { Popover } from "../../src/components/popover/index.ts";
+import { mount, unmountAll } from "./support.ts";
+
+describe("a menu taller than the window", () => {
+  afterEach(unmountAll);
+
+  it("scrolls to the focused item and runs it", async () => {
+    const log: string[] = [];
+    const view = await mount(
+      h(
+        MenuTrigger,
+        null,
+        h(Button, { id: "trigger" }, "Actions"),
+        h(
+          Popover,
+          null,
+          h(
+            Menu,
+            { "aria-label": "Actions", onAction: (key) => log.push(String(key)) },
+            Array.from({ length: 20 }, (_, index) =>
+              h(MenuItem, { key: index, id: `k${String(index)}` }, `item ${String(index)}`),
+            ),
+          ),
+        ),
+      ),
+      { columns: 40, rows: 10, painted: true },
+    );
+    await view.user.keyboard("{Enter}");
+    await view.user.keyboard("{End}");
+    expect(() => view.cell("item 19")).not.toThrow();
+    await view.user.keyboard("{Enter}");
+    expect(log).toEqual(["k19"]);
+  });
+});

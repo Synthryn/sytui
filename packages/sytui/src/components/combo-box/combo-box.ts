@@ -379,8 +379,9 @@ function usePopup(
  * `children` or both). Typing filters the options (`defaultFilter`); focus stays in the input
  * while ArrowDown and ArrowUp move a virtual focus through the list, published as
  * `aria-activedescendant`. Enter chooses the focused option, Escape reverts the text to the
- * choice. Put the `ListBox` in a `Virtualizer` to window large option sets, and bound its height
- * (`className="flex flex-col overflow-y-auto max-h-20"`): the popup has none, so every row would show.
+ * choice. The popup is at most as tall as the room beside the field and the list scrolls inside it.
+ * Put the `ListBox` in a `Virtualizer` to window large option sets, and bound its height there
+ * (`className="flex flex-col overflow-y-auto max-h-20"`).
  */
 export function ComboBox(props: ComboBoxProps): ReactElement {
   const [merged, ref] = useContextProps(props, ComboBoxContext);

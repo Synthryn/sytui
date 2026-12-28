@@ -14,6 +14,8 @@ export interface Rect {
  */
 export interface ItemLayout {
   getItemRect(key: Key): Rect | null;
+  /** False for an item that can never be scrolled into view; keys never move to it. */
+  isReachable?: (key: Key) => boolean;
   getVisibleRect?: () => Rect;
   getContentSize?: () => { width: number; height: number };
 }
@@ -92,7 +94,8 @@ export class ListKeyboardDelegate implements KeyboardDelegate {
     let key = start;
     while (key !== null) {
       const node = this.#collection.getItem(key);
-      if (node?.type === "item" && !this.#isDisabled(node)) return key;
+      const reachable = this.#itemLayout?.isReachable?.(key) ?? true;
+      if (node?.type === "item" && reachable && !this.#isDisabled(node)) return key;
       key = step(key);
     }
     return null;

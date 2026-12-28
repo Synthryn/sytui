@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { startTimer, type Timer } from "../../runtime/timers.ts";
 import { fuzzyMatch } from "./fuzzy.ts";
 
 /** One command, file, session or any other result the palette can run. */
@@ -37,6 +38,8 @@ export interface CommandPaletteSource {
   readonly items:
     | CommandPaletteItems
     | ((query: string, signal: AbortSignal) => CommandPaletteItems | Promise<CommandPaletteItems>);
+  /** Milliseconds the query must rest before a function source is asked. Default 0. */
+  readonly debounce?: number;
 }
 
 export interface Result {
@@ -132,12 +135,36 @@ export function useLoaded(
     const settle: Settle = (id, value) => {
       if (!signal.aborted) setLoaded((now) => new Map(now).set(id, value));
     };
+    const timers: Timer[] = [];
     for (const source of sources) {
-      if (typeof source.items === "function") ask(source.id, source.items, query, signal, settle);
+      const { id, items, debounce = 0 } = source;
+      if (typeof items !== "function") continue;
+      if (debounce <= 0) ask(id, items, query, signal, settle);
+      else {
+        settle(id, { state: "loading" });
+        timers.push(startTimer(() => ask(id, items, query, signal, settle), debounce));
+      }
     }
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      for (const timer of timers) timer.cancel();
+    };
   }, [sources, query]);
   return loaded;
+}
+
+/** How many of each list to show: one each in turn, so that no long list crowds out the others. */
+function shares(lists: readonly (readonly Result[])[], limit: number): number[] {
+  const taken = lists.map(() => 0);
+  let left = limit;
+  for (let round = 0; left > 0 && lists.some((list) => list.length > round); round += 1) {
+    for (const [index, list] of lists.entries()) {
+      if (left === 0 || list.length <= round) continue;
+      taken[index] = round + 1;
+      left -= 1;
+    }
+  }
+  return taken;
 }
 
 /** The results of every source, grouped by title in source order, at most `maxResults` in all. */
@@ -149,27 +176,24 @@ export function useGroups(
 ): Group[] {
   return useMemo(() => {
     const byTitle = new Map<string, Group>();
-    let count = 0;
-    for (const source of sources) {
+    const lists = sources.map((source): Result[] => {
       const state = loaded.get(source.id);
-      let found: Result[] = [];
-      if (typeof source.items !== "function") {
-        found = rankStatic(source, source.items, query);
-      } else if (state?.state === "ready") {
-        found = state.items.map((item) => ({
-          key: keyOf(source, item),
-          item,
-          source,
-          positions: [],
-        }));
-      }
-      for (const result of found) {
-        if (count >= maxResults) break;
-        const title = result.item.group ?? source.title ?? "";
+      if (typeof source.items !== "function") return rankStatic(source, source.items, query);
+      if (state?.state !== "ready") return [];
+      return state.items.map((item) => ({
+        key: keyOf(source, item),
+        item,
+        source,
+        positions: [],
+      }));
+    });
+    const taken = shares(lists, maxResults);
+    for (const [index, list] of lists.entries()) {
+      for (const result of list.slice(0, taken[index])) {
+        const title = result.item.group ?? sources[index]?.title ?? "";
         const group = byTitle.get(title) ?? { title, results: [] };
         byTitle.set(title, group);
         group.results.push(result);
-        count += 1;
       }
     }
     return [...byTitle.values()];

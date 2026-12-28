@@ -1,6 +1,8 @@
 import { omitUndefined } from "../../runtime/optional.ts";
 import { createElement, useContext, type ReactElement } from "react";
+import { useEntering } from "../shared/overlay/use-presence.ts";
 import {
+  ModalExitingContext,
   ModalSurfaceContext,
   ModalContext,
   ModalOverlay,
@@ -18,9 +20,9 @@ import { useMergedRefProp } from "../shared/utils.ts";
 const MODAL_CLASS_NAME = "flex flex-col border border-border rounded-lg bg-card text-foreground";
 
 export interface ModalRenderProps extends RenderValues {
-  /** Reserved for enter animations; always false. */
+  /** True on the first render, to start an enter transition from. */
   isEntering: boolean;
-  /** Reserved for exit animations; always false. */
+  /** Closed, and kept for `exitDuration` milliseconds. */
   isExiting: boolean;
 }
 
@@ -31,7 +33,9 @@ export interface ModalProps
 
 function ModalSurface(props: ModalProps): ReactElement {
   const surface = useContext(ModalSurfaceContext);
-  const values: ModalRenderProps = { isEntering: false, isExiting: false };
+  const isExiting = useContext(ModalExitingContext);
+  const isEntering = useEntering();
+  const values: ModalRenderProps = { isEntering, isExiting };
   const { children, ...resolved } = useRenderProps({
     ...props,
     values,
@@ -55,7 +59,7 @@ export function Modal(props: ModalProps): ReactElement {
   const content = createElement(ModalSurface, omitUndefined({ ...merged, ref }));
   if (inside) return content;
   const { isOpen, defaultOpen, onOpenChange, isDismissable, isKeyboardDismissDisabled } = merged;
-  const { initialFocus } = merged;
+  const { initialFocus, exitDuration } = merged;
   return createElement(
     ModalOverlay,
     omitUndefined({
@@ -65,6 +69,7 @@ export function Modal(props: ModalProps): ReactElement {
       isDismissable,
       isKeyboardDismissDisabled,
       initialFocus,
+      exitDuration,
     }),
     content,
   );

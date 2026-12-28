@@ -188,6 +188,11 @@ export function useListBehavior<Item>(
     const scrolled = root.current?.getScroll();
     if (!pendingReveal.current || !box || !row || !scrolled) return;
     pendingReveal.current = false;
+    // A list that shows all of itself may sit in a box that scrolls, such as its popover.
+    if (scrolled.extent.height <= box.height) {
+      handles.get(focusedKey)?.scrollIntoView({ block: "nearest" });
+      return;
+    }
     // Positions inside the scrolled content: a key press ahead of the last frame still lands the row.
     const top = row.row - box.row + scrolled.offset.row;
     const bottom = top + row.height;
@@ -457,6 +462,7 @@ export function useListDnd<Item>(
     root: () => behavior.root.current,
     textOf: (key) => state.collection.getItem(key)?.textValue ?? String(key),
     isDisabled: (key) => state.selectionManager.isDisabled(key),
+    parentOf: (key) => state.collection.getItem(key)?.parentKey ?? null,
     hasAction: (key) => {
       const node = state.collection.getItem(key);
       return (

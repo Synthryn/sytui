@@ -1,10 +1,13 @@
 import { omitUndefined } from "../../runtime/optional.ts";
 import {
+  useLayoutEffect,
   createContext,
   createElement,
   useContext,
+  useEffect,
   useMemo,
   useRef,
+  useState,
   type ReactElement,
   type Ref,
   type RefObject,
@@ -14,7 +17,6 @@ import type { OverlayTriggerState } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
 import type { PlacementSide } from "../../overlay-placement.ts";
 import { focusNext, focusPrevious, getFocused } from "../../direct-focus.ts";
-import { ButtonContext } from "../button/button.ts";
 import type { KeyboardEvent, LayoutEvent } from "../shared/events.ts";
 import { tabStop, useFocusManagerRef, useFocusScope } from "../shared/focus-scope.ts";
 import { isWithin } from "../shared/list-collection.ts";
@@ -37,13 +39,15 @@ import {
   OverlayTriggerStateContext,
   TabDismissContext,
 } from "./overlay-trigger-state.ts";
+import { overlayReset } from "../shared/overlay/reset.ts";
+import { swallowKey, useEntering, useExitPresence } from "../shared/overlay/use-presence.ts";
 
 export interface PopoverRenderProps extends RenderValues {
   /** The side of the trigger the popover is on, after flipping. */
   placement: PlacementSide;
-  /** Reserved for enter animations; always false. */
+  /** True on the first render, to start an enter transition from. */
   isEntering: boolean;
-  /** Reserved for exit animations; always false. */
+  /** Closed, and kept for `exitDuration` milliseconds. */
   isExiting: boolean;
 }
 
@@ -64,6 +68,8 @@ export interface PopoverProps extends RenderProps<PopoverRenderProps> {
   isOpen?: boolean;
   defaultOpen?: boolean;
   onOpenChange?: (isOpen: boolean) => void;
+  /** Milliseconds the popover stays, `isExiting`, after it closes. Default 0. */
+  exitDuration?: number;
   /** A non-modal popover keeps focus where it is and lets presses outside through. */
   isNonModal?: boolean;
   isKeyboardDismissDisabled?: boolean;
@@ -76,11 +82,14 @@ export interface PopoverProps extends RenderProps<PopoverRenderProps> {
 /** Slot context of `Popover`: `DialogTrigger` provides `triggerRef` and `trigger`. */
 export const PopoverContext = createSlotContext<PopoverProps, DirectHandle>();
 
-const POPOVER_CLASS_NAME = "flex flex-col border border-border rounded-lg bg-card text-foreground";
+const POPOVER_CLASS_NAME =
+  "flex flex-col overflow-y-auto border border-border rounded-lg bg-card text-foreground";
 
 /** What an `OverlayArrow` reads from its popover or tooltip. */
 export interface ArrowPlacement {
   placement: PlacementSide;
+  /** Set by an overlay with no border to put the arrow on: it then keeps a gap for it. */
+  register?: () => () => void;
 }
 
 export const ArrowContext = createContext<ArrowPlacement | null>(null);
@@ -97,6 +106,7 @@ const HOST_PROPS = [
 
 interface PopoverInnerProps extends PopoverProps {
   state: OverlayTriggerState;
+  isExiting: boolean;
 }
 
 /** Resolves the trigger's id (known after commit), then mounts the overlay anchored to it. */
@@ -118,14 +128,15 @@ interface PopoverOverlayProps extends PopoverInnerProps {
 }
 
 function PopoverOverlay(props: PopoverOverlayProps): ReactElement {
-  const { state, position, isNonModal = false } = props;
+  const { state, position, isExiting, isNonModal = false } = props;
+  const isEntering = useEntering();
   const root = useRef<DirectHandle | null>(null);
   const ref = useMergedRefProp<DirectHandle>(root, props);
   const manager = useFocusManagerRef(root);
   const { overlayProps } = useOverlay({
     ref: root,
     onClose: () => state.close(),
-    isDismissable: !isNonModal,
+    isDismissable: !isNonModal && !isExiting,
     isKeyboardDismissDisabled: props.isKeyboardDismissDisabled,
   });
   const scopeProps = useFocusScope(root, { contain: !isNonModal, restoreFocus: true });
@@ -146,19 +157,28 @@ function PopoverOverlay(props: PopoverOverlayProps): ReactElement {
   // The overlay's content only exists natively once the host placed it, so focus moves in on the
   // first placement, unless something inside (a calendar's date) already took it.
   const focused = useRef(isNonModal);
+  // A popover with nothing to focus holds focus itself, so Escape and Tab still reach it.
+  const [holdsFocus, setHoldsFocus] = useState(false);
+  useEffect(() => {
+    if (holdsFocus) root.current?.focus();
+  }, [holdsFocus]);
   const onLayoutChange = useEvent((event: LayoutEvent): void => {
     position.onLayoutChange(event);
     if (!focused.current) {
       focused.current = true;
-      if (!isWithin(getFocused(), root.current)) manager.focusFirst({ accept: tabStop });
+      if (!isWithin(getFocused(), root.current)) {
+        if (manager.focusFirst({ accept: tabStop }) === null && manager.focusFirst() === null) {
+          setHoldsFocus(true);
+        }
+      }
     }
   });
   const values: PopoverRenderProps = {
     placement: position.placement,
-    isEntering: false,
-    isExiting: false,
+    isEntering,
+    isExiting,
   };
-  const { children, ...resolved } = useRenderProps({
+  const { children, style, ...resolved } = useRenderProps({
     ...props,
     values,
     defaultClassName: POPOVER_CLASS_NAME,
@@ -172,10 +192,14 @@ function PopoverOverlay(props: PopoverOverlayProps): ReactElement {
         "aria-label": props["aria-label"],
         "aria-labelledby": props["aria-labelledby"],
         ...resolved,
+        // The author's own `style.maxHeight` wins.
+        style: { maxHeight: position.maxHeight, ...style },
         ...position.overlayProps,
         ...overlayProps,
         ...(tabDismiss === null ? scopeProps : { onKeyDownCapture: onTab }),
+        ...(isExiting ? { onKeyDownCapture: swallowKey } : {}),
         onLayoutChange,
+        ...(holdsFocus ? { tabIndex: -1 } : {}),
         layer: "popover",
         role: "group",
         "data-placement": position.placement,
@@ -190,7 +214,7 @@ function PopoverOverlay(props: PopoverOverlayProps): ReactElement {
         values: [
           provide(OverlayTriggerStateContext, state),
           provide(OverlayModalContext, false),
-          provide(ButtonContext, null),
+          ...overlayReset(),
           provide(PopoverContext, null),
           provide(ArrowContext, arrow),
         ],
@@ -212,8 +236,9 @@ export function Popover(props: PopoverProps): ReactElement | null {
   const localState = useOverlayTriggerState(merged);
   const own = merged.isOpen !== undefined || merged.defaultOpen !== undefined;
   const state = own || contextState === null ? localState : contextState;
-  return state.isOpen
-    ? createElement(PopoverInner, omitUndefined({ ...merged, state, ref }))
+  const { isPresent, isExiting } = useExitPresence(state.isOpen, merged.exitDuration ?? 0);
+  return isPresent
+    ? createElement(PopoverInner, omitUndefined({ ...merged, state, ref, isExiting }))
     : null;
 }
 
@@ -242,6 +267,8 @@ export function OverlayArrow(props: OverlayArrowProps): ReactElement | null {
   const refProp = useRefProp(props);
   const arrow = useContext(ArrowContext);
   const placement = arrow?.placement ?? "bottom";
+  const register = arrow?.register;
+  useLayoutEffect(() => register?.(), [register]);
   const resolved = useRenderProps({
     ...props,
     values: { placement },

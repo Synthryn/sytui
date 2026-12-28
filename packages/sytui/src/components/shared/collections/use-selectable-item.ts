@@ -61,6 +61,8 @@ export interface UseSelectableItemProps {
   shouldUseVirtualFocus?: boolean | undefined;
   /** The item's primary or secondary action (see `hasAction`). */
   onAction?: (() => void) | undefined;
+  /** The action runs on every press, also of an item the press selects: menu items. */
+  actsWithSelection?: boolean | undefined;
   /** Keys that run the action of an item that has one. Default `["enter"]`; menus add `"space"`. */
   actionKeys?: readonly ("enter" | "space")[] | undefined;
   /** Moves native focus to the item. Default: `ref.focus()`; rows with focusable cells override. */
@@ -89,6 +91,34 @@ function isSpace(key: string): boolean {
   return key === " " || key === "space";
 }
 
+/** Moves focus to the item when its collection's focused key is the item's. */
+function useFocusKeyedItem(
+  focusable: ReturnType<typeof useFocusable>,
+  focus: (() => void) | undefined,
+  manager: { readonly isFocused: boolean; readonly childFocusStrategy: unknown },
+  wanted: boolean,
+): void {
+  const handle = focusable.handle;
+  // The strategy is only a trigger: a change of it focuses the item again.
+  const focusItem = React.useEffectEvent((_strategy: unknown) => {
+    if (focus !== undefined) focus();
+    else if (!focusable.isFocused) handle.current?.focus();
+  });
+  useEffect(() => {
+    // A pointer press already focused the item natively; a second focus() mid-press drops its release.
+    if (!wanted || !manager.isFocused) return;
+    focusItem(manager.childFocusStrategy);
+  }, [wanted, manager.isFocused, manager.childFocusStrategy]);
+}
+
+/** What Enter does to the focused item when the input that holds focus forwards it. */
+function useVirtualPress(
+  virtual: { readonly press: Parameters<typeof holdSlot>[0] } | null,
+  press: () => void,
+): void {
+  useEffect(() => (virtual === null ? undefined : holdSlot(virtual.press, press)));
+}
+
 /**
  * Press, selection and focus of one collection item (react-aria's `useSelectableItem`).
  * Roving focus: only the tab stop is in the tab order, and moving the collection's focused
@@ -113,9 +143,15 @@ export function useSelectableItem(props: UseSelectableItemProps): SelectableItem
   const allowsSelection = !isDisabled && manager.canSelectItem(selectionKey);
   const allowsActions = onAction !== undefined && !isDisabled;
   const replaces = manager.selectionBehavior === "replace";
+  const alongside = props.actsWithSelection === true;
   const hasPrimaryAction =
-    allowsActions && (replaces ? !allowsSelection : !allowsSelection || manager.isEmpty);
-  const hasAction = hasPrimaryAction || (allowsActions && allowsSelection && replaces);
+    allowsActions &&
+    !alongside &&
+    (replaces ? !allowsSelection : !allowsSelection || manager.isEmpty);
+  const hasAction =
+    hasPrimaryAction ||
+    (allowsActions && allowsSelection && replaces) ||
+    (allowsActions && alongside);
   // The key stroke a keyboard press comes from: the host reports a press without it.
   const stroke = useRef<{ key: string; modifiers: readonly string[] }>({ key: "", modifiers: [] });
   const isFocusedKey = manager.focusedKey === key;
@@ -158,7 +194,7 @@ export function useSelectableItem(props: UseSelectableItemProps): SelectableItem
       if (event.pointerType === "keyboard") {
         // Enter never selects an item that has an action; only Space does.
         const acts = shouldSelectOnPressUp ? hasAction : allowsActions;
-        if ((!acts || isSpace(stroke.current.key)) && allowsSelection) select(event);
+        if ((alongside || !acts || isSpace(stroke.current.key)) && allowsSelection) select(event);
       } else {
         hadPrimaryAction.current = hasPrimaryAction;
         if (!shouldUseVirtualFocus) manager.setFocusedKey(key);
@@ -166,7 +202,12 @@ export function useSelectableItem(props: UseSelectableItemProps): SelectableItem
       }
     },
     onPress: (event) => {
-      if (event.pointerType === "keyboard") {
+      if (alongside) {
+        if (shouldSelectOnPressUp && allowsSelection && event.pointerType !== "keyboard") {
+          select(event);
+        }
+        if (allowsActions) act();
+      } else if (event.pointerType === "keyboard") {
         const pressed = stroke.current.key;
         // Space selects what can be selected; it acts only on an item that cannot.
         const runs = isSpace(pressed)
@@ -178,33 +219,17 @@ export function useSelectableItem(props: UseSelectableItemProps): SelectableItem
     },
   });
 
-  const handle = focusable.handle;
-  // The strategy is only a trigger: a change of it focuses the item again.
-  const focusItem = React.useEffectEvent((_strategy: unknown) => {
-    if (props.focus !== undefined) props.focus();
-    else if (!focusable.isFocused) handle.current?.focus();
-  });
-  useEffect(() => {
-    // A pointer press already focused the item natively; a second focus() mid-press drops its release.
-    if (!isFocusedKey || !manager.isFocused || shouldUseVirtualFocus || isDisabled) return;
-    focusItem(manager.childFocusStrategy);
-  }, [
-    isFocusedKey,
-    manager.isFocused,
-    manager.childFocusStrategy,
-    shouldUseVirtualFocus,
-    isDisabled,
-  ]);
+  useFocusKeyedItem(
+    focusable,
+    props.focus,
+    manager,
+    isFocusedKey && !shouldUseVirtualFocus && !isDisabled,
+  );
 
   const isFocused = isFocusedKey && manager.isFocused;
-  // What Enter does to the focused item when the input that holds focus forwards it.
-  useEffect(() => {
-    if (virtual === null || !isFocusedKey) return undefined;
-    const press = (): void => {
-      if (hasAction) act();
-      else if (allowsSelection) selectItem(manager, selectionKey, { pointerType: "keyboard" });
-    };
-    return holdSlot(virtual.press, press);
+  useVirtualPress(isFocusedKey ? virtual : null, () => {
+    if (hasAction) act();
+    else if (allowsSelection) selectItem(manager, selectionKey, { pointerType: "keyboard" });
   });
   return {
     itemProps: {

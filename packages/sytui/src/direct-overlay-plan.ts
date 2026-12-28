@@ -8,6 +8,7 @@ import type {
 import type { DirectInstance } from "./react/index.ts";
 import { isFocusable } from "./direct-interaction-props.ts";
 import {
+  type PlacementSide,
   arrowCell,
   parsePlacement,
   placeOverlay,
@@ -265,31 +266,41 @@ function layerOf(root: DirectInstance): number {
   }
 }
 
-/** When each shown overlay root opened; a root forgets it while it is detached or hidden. */
-const opened = new WeakMap<DirectInstance, number>();
+/** When each shown overlay root opened: roots that open together share a number, and a root forgets it while detached or hidden. */
+const openedAt = new WeakMap<DirectInstance, number>();
 let openings = 0;
 
 /**
- * Emitted overlay roots that are attached and shown, in paint order: the one opened last is on top,
- * and roots that open together keep their tree order.
+ * Emitted overlay roots that are attached and shown, in paint order: the order they opened in, so
+ * that a confirm opened from a dialog is above it wherever it sits in the tree. Roots that opened
+ * together keep tree order, which puts a parent below its child.
  */
 function orderedRoots(roots: Iterable<DirectInstance>): DirectInstance[] {
-  const shown: { readonly root: DirectInstance; readonly path: readonly number[] }[] = [];
+  const shown: {
+    readonly root: DirectInstance;
+    readonly path: readonly number[];
+    readonly opened: number;
+  }[] = [];
+  openings += 1;
   for (const root of roots) {
     const path = pathOf(root);
-    if (path === null) opened.delete(root);
-    else shown.push({ root, path });
+    if (path === null) {
+      openedAt.delete(root);
+      continue;
+    }
+    const opened = openedAt.get(root) ?? openings;
+    openedAt.set(root, opened);
+    shown.push({ root, path, opened });
   }
   shown.sort((a, b) => {
+    if (a.opened !== b.opened) return a.opened - b.opened;
     for (let index = 0; index < Math.min(a.path.length, b.path.length); index += 1) {
       const delta = (a.path[index] ?? 0) - (b.path[index] ?? 0);
       if (delta !== 0) return delta;
     }
     return a.path.length - b.path.length;
   });
-  const ordered = shown.map(({ root }) => root);
-  for (const root of ordered) if (!opened.has(root)) opened.set(root, (openings += 1));
-  return ordered.toSorted((a, b) => (opened.get(a) ?? 0) - (opened.get(b) ?? 0));
+  return shown.map(({ root }) => root);
 }
 
 /** Child indices from the container down to `instance`; null when it is detached, hidden or not emitted. */
@@ -304,6 +315,13 @@ function pathOf(instance: DirectInstance): readonly number[] | null {
   }
   return path.toReversed();
 }
+
+const GAP_STEP: Readonly<Record<PlacementSide, readonly [number, number]>> = {
+  bottom: [0, -1],
+  top: [0, 1],
+  right: [-1, 0],
+  left: [1, 0],
+};
 
 function cells(value: unknown, name: string): number | undefined {
   if (value === undefined) return undefined;
@@ -456,6 +474,12 @@ function solveArrowOrigin(
   const placed = rectOf(host.handle.node.toString(10));
   if (placed === undefined)
     throw new Error(`native overlay ${host.handle.node} is missing natural geometry`);
-  const cell = arrowCell(placed, trigger, placedSide(placed, trigger, requested));
+  const side = placedSide(placed, trigger, requested);
+  const cell = arrowCell(placed, trigger, side);
+  // With no border to sit on, the arrow takes the free cell between the overlay and its trigger.
+  if (host.props["data-arrow-gap"] === true && (cells(host.props.offset, "offset") ?? 0) > 0) {
+    const [columns, rows] = GAP_STEP[side];
+    return { x: cell.column + columns, y: cell.row + rows };
+  }
   return { x: cell.column, y: cell.row };
 }

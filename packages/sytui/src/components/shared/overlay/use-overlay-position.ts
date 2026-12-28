@@ -26,6 +26,8 @@ export interface OverlayPosition {
   /** False until the trigger is mounted and its `id` known (read after commit); render the overlay only once true. */
   isAnchored: boolean;
   overlayProps: Record<string, unknown>;
+  /** The most rows the overlay has on the side it can take, as a CSS length; absent until anchored. */
+  maxHeight: string | undefined;
   /** Put on the `overlay` element: it reads where the host placed it. */
   onLayoutChange: (event: LayoutEvent) => void;
 }
@@ -47,6 +49,28 @@ export function resolvePlacement(placement: string, direction: Direction): strin
   return aligned === undefined ? physical : `${physical} ${aligned}`;
 }
 
+/** Fewer rows than this would hide the overlay rather than fit it; the host clamps it on screen. */
+const LEAST_ROWS = 3;
+
+/**
+ * The rows free above or below the trigger (the larger of the two when the overlay may flip), or
+ * the window's height beside it. `vh` keeps it right across resizes without reading the size.
+ */
+function roomRows(
+  side: PlacementSide,
+  trigger: { row: number; height: number },
+  offset: number,
+  padding: number,
+  flips: boolean,
+): string {
+  if (side === "left" || side === "right") return `calc(100vh - ${String(2 * padding)}lh)`;
+  const used = trigger.row + trigger.height + offset + padding;
+  const below = `calc(100vh - ${String(used)}lh)`;
+  const above = `${String(Math.max(LEAST_ROWS, trigger.row - offset - padding))}lh`;
+  if (flips) return `max(${below}, ${above})`;
+  return side === "bottom" ? `max(${below}, ${String(LEAST_ROWS)}lh)` : above;
+}
+
 /**
  * The host places the overlay; a flip is derived from the rects `onLayoutChange` reports.
  * An `OverlayArrow` is placed by the overlay plan, not from them.
@@ -56,6 +80,7 @@ export function useOverlayPosition(props: UseOverlayPositionProps): OverlayPosit
   const { direction } = useLocale();
   const placement = resolvePlacement(props.placement ?? "bottom", direction);
   const [anchorId, setAnchorId] = useState<string | null>(null);
+  const [span, setSpan] = useState<{ row: number; height: number } | null>(null);
   const [rects, setRects] = useState<{ overlay: DirectRect; trigger: DirectRect } | null>(null);
   // Runs after every commit on purpose: the trigger ref can point at another element at any time.
   const syncAnchor = React.useEffectEvent(() => {
@@ -64,6 +89,10 @@ export function useOverlayPosition(props: UseOverlayPositionProps): OverlayPosit
       throw new Error("an overlay's trigger needs an id to anchor to");
     }
     setAnchorId(trigger?.id ?? null);
+    const rect = trigger?.getRect() ?? null;
+    if (rect !== null && (rect.row !== span?.row || rect.height !== span.height)) {
+      setSpan({ row: rect.row, height: rect.height });
+    }
   });
   useLayoutEffect(() => syncAnchor());
   const onLayoutChange = useEvent((event: LayoutEvent): void => {
@@ -75,6 +104,10 @@ export function useOverlayPosition(props: UseOverlayPositionProps): OverlayPosit
   return {
     placement: side,
     isAnchored: anchorId !== null,
+    maxHeight:
+      span === null
+        ? undefined
+        : roomRows(requested, span, offset ?? 0, containerPadding ?? 0, shouldFlip !== false),
     overlayProps: { anchorId, placement, offset, crossOffset, shouldFlip, containerPadding },
     onLayoutChange,
   };

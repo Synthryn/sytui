@@ -11,6 +11,7 @@ import {
   type RefObject,
 } from "react";
 import type { Key } from "react-stately";
+import { cn } from "../../jsx/class-names.ts";
 
 type Handler = (...args: never[]) => unknown;
 
@@ -142,7 +143,7 @@ export function useRefProp<Value>(props: { ref?: Ref<Value> | undefined }): {
 }
 
 /**
- * Merges two prop bags, `b` over `a`: handlers chain (`a` first), `className` concatenates,
+ * Merges two prop bags, `b` over `a`: handlers chain (`a` first), `className` lists join with the later one winning,
  * `style` objects merge, and for every other key `b` wins when it is defined.
  */
 export function mergeProps<A extends object, B extends object>(a: A, b: B): A & B {
@@ -153,7 +154,7 @@ export function mergeProps<A extends object, B extends object>(a: A, b: B): A & 
     if (isHandler(left) && isHandler(right) && /^on[A-Z]/u.test(key)) {
       merged[key] = chain<never[]>(left, right);
     } else if (key === "className" && typeof left === "string" && typeof right === "string") {
-      merged[key] = `${left} ${right}`;
+      merged[key] = cn(left, right);
     } else if (
       key === "style" &&
       typeof left === "object" &&

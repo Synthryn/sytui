@@ -1,4 +1,3 @@
-import * as React from "react";
 import {
   Fragment,
   createElement,
@@ -15,7 +14,9 @@ import {
   focusHostOf,
   instanceOfHandle,
   latestFocusHost,
+  publicInstanceOf,
   type DirectHandle,
+  type DirectInstance,
 } from "../../react/index.ts";
 import { focusFirst } from "../../direct-focus.ts";
 import type { StateEvent } from "../shared/events.ts";
@@ -27,15 +28,16 @@ import {
   type RenderProps,
   type RenderValues,
 } from "../shared/props-render.ts";
-import { useMergedRefs } from "../shared/utils.ts";
+import { useMergedRefs, useEvent } from "../shared/utils.ts";
 import { Provider, createSlotContext, provide, useContextProps } from "../shared/slots.ts";
 import { defineStrings } from "../shared/strings.ts";
 import { ToastStateContext } from "./toast-state.ts";
+import { useToastTimers } from "./toast-timers.ts";
 
 export { ToastQueue };
 
 export interface ToastRegionRenderProps<Content> extends RenderValues {
-  /** The toasts on screen, oldest first. */
+  /** The toasts of the queue, newest first. */
   visibleToasts: QueuedToast<Content>[];
 }
 
@@ -67,21 +69,44 @@ export const ToastRegionContext = createSlotContext<ToastRegionProps<never>, Dir
 
 /** A centred stack spans the width, so the region lets presses through and only the stack takes them. */
 const TOAST_REGION_CLASS_NAMES = {
-  corner: "flex flex-col",
+  corner: "flex flex-col gap-1",
   center: "flex flex-col w-full items-center pointer-events-none",
 } as const;
 
-const TOAST_STACK_CLASS_NAME = "flex flex-col pointer-events-auto";
+const TOAST_STACK_CLASS_NAME = "flex flex-col gap-1 pointer-events-auto";
+
+/** Toasts drawn at once; the rest wait, their time not running, behind a count of them. */
+const MAX_TOASTS = 5;
 
 const regionString = defineStrings("toast", {
-  en: { label: "Notifications" },
-  de: { label: "Benachrichtigungen" },
-  ja: { label: "通知" },
-  he: { label: "התראות" },
+  en: { label: "Notifications", more: "+{count} more" },
+  de: { label: "Benachrichtigungen", more: "+{count} weitere" },
+  ja: { label: "通知", more: "他{count}件" },
+  he: { label: "התראות", more: "עוד {count}" },
 });
+
+/** The drawn toasts of a region, in the order shown. */
+function toastsIn(region: DirectHandle): DirectInstance[] {
+  const found: DirectInstance[] = [];
+  const visit = (instance: DirectInstance): void => {
+    if (instance.props["role"] === "alert") found.push(instance);
+    else instance.children.forEach(visit);
+  };
+  const root = instanceOfHandle(region);
+  if (root !== undefined) visit(root);
+  return found;
+}
+
+/** Focuses `handle` if it is still mounted. */
+function giveBack(handle: DirectHandle | null): boolean {
+  if (handle === null || instanceOfHandle(handle) === undefined) return false;
+  handle.focus();
+  return true;
+}
 
 /**
  * Render it directly in the application root. Hover or focus inside pauses every toast's timeout.
+ * Shows at most five toasts and counts the rest; `new ToastQueue({ maxVisibleToasts })` sets a lower cap.
  */
 export function ToastRegion<Content>(props: ToastRegionProps<Content>): ReactElement | null {
   const [merged, contextRef] = useContextProps(props, ToastRegionContext);
@@ -95,19 +120,27 @@ export function ToastRegion<Content>(props: ToastRegionProps<Content>): ReactEle
   const trailing = (horizontal === "end") !== (direction === "rtl");
   const [hovered, setHovered] = useState(false);
   const [within, setWithin] = useState(false);
-  // Timers only run while resumed: pause first so a running one is not started twice. A new toast
-  // (or the pointer leaving) restarts them; hover and focus inside hold them.
   const { visibleToasts } = state;
-  const restartTimers = React.useEffectEvent(
-    (held: boolean, _toasts: readonly QueuedToast<Content>[]) => {
-      state.pauseAll();
-      if (!held) state.resumeAll();
-    },
-  );
-  useLayoutEffect(
-    () => restartTimers(hovered || within, visibleToasts),
-    [hovered, within, visibleToasts],
-  );
+  const toastsOnScreen = visibleToasts.slice(0, MAX_TOASTS);
+  const held = hovered || within;
+  useToastTimers(toastsOnScreen, held, state.close);
+  /** Where F6 came from. */
+  const origin = useRef<DirectHandle | null>(null);
+  /** The position of the toast that holds focus, so that closing it hands focus on. */
+  const focusedAt = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const at = focusedAt.current;
+    const own = region.current;
+    if (at === null || own === null || visibleToasts.length === 0) {
+      // The last toast took the region with it.
+      if (at !== null) giveBack(origin.current);
+      focusedAt.current = null;
+      return;
+    }
+    const toasts = toastsIn(own);
+    const next = toasts[Math.min(at, toasts.length - 1)];
+    if (next !== undefined) focusFirst(publicInstanceOf(next));
+  }, [visibleToasts]);
   const shown = visibleToasts.length > 0;
   // F6 is the landmark key: from outside it moves focus into the region, from inside it returns
   // to where it came from.
@@ -116,35 +149,42 @@ export function ToastRegion<Content>(props: ToastRegionProps<Content>): ReactEle
     const instance = handle === null ? undefined : instanceOfHandle(handle);
     const host = (instance === undefined ? undefined : focusHostOf(instance)) ?? latestFocusHost();
     if (!shown || host === undefined) return undefined;
-    let origin: DirectHandle | null = null;
     return host.subscribeKey((event) => {
       const own = region.current;
       if (own === null || event.phase === "release" || event.key.toLowerCase() !== "f6") return;
       if (event.modifiers.some((modifier) => modifier !== "shift")) return;
       if (isWithin(event.target, own)) {
-        if (origin === null || instanceOfHandle(origin) === undefined) return;
-        origin.focus();
+        if (!giveBack(origin.current)) return;
       } else {
         const entered = focusFirst(own);
         if (entered === null) return;
-        origin = event.target;
+        origin.current = event.target;
       }
       event.consume();
     });
   }, [shown]);
-  const onHoverStart = (): void => {
+  const onHoverStart = useEvent((): void => {
     setHovered(true);
-  };
-  const onHoverEnd = (): void => {
+  });
+  const onHoverEnd = useEvent((): void => {
     setHovered(false);
-  };
+  });
   // Only keyboard focus holds the timers: the host's initial focus on a close button must not.
-  const onFocusWithin = (event: StateEvent): void => {
+  const onFocusWithin = useEvent((event: StateEvent): void => {
+    const own = region.current;
+    const inside = event.target;
+    const at =
+      own === null
+        ? -1
+        : toastsIn(own).findIndex((toast) => isWithin(inside, publicInstanceOf(toast)));
+    focusedAt.current = at === -1 ? null : at;
     setWithin(event.focusVisible === true);
-  };
-  const onBlurWithin = (): void => {
+  });
+  const onBlurWithin = useEvent((event: StateEvent): void => {
+    // A toast that is being closed loses focus too; only focus that moved elsewhere forgets it.
+    if (instanceOfHandle(event.target) !== undefined) focusedAt.current = null;
     setWithin(false);
-  };
+  });
   const values: ToastRegionRenderProps<Content> = {
     visibleToasts: state.visibleToasts,
     isHovered: hovered,
@@ -158,9 +198,14 @@ export function ToastRegion<Content>(props: ToastRegionProps<Content>): ReactEle
   });
   if (state.visibleToasts.length === 0) return null;
   const pointerProps = { onHoverStart, onHoverEnd, onFocusWithin, onBlurWithin };
-  const toasts = state.visibleToasts.map((toast) =>
+  const toasts = toastsOnScreen.map((toast) =>
     createElement(Fragment, { key: toast.key }, props.children({ toast })),
   );
+  const more = visibleToasts.length - toastsOnScreen.length;
+  if (more > 0) {
+    const label = regionString(locale, "more").replace("{count}", String(more));
+    toasts.push(createElement("span", { key: "more", className: "text-muted-foreground" }, label));
+  }
   return createElement(
     "overlay",
     toIntrinsicProps(

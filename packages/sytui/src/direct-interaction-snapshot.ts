@@ -2,6 +2,7 @@ import {
   createAccessibilitySnapshot,
   type AccessibilitySourceNode,
   announcedAlready,
+  MAX_ACCESSIBILITY_NODES,
 } from "./core/accessibility.ts";
 import { type CommandDefinition } from "./core/interaction-shared.ts";
 import { type FocusScopeDefinition } from "./core/interaction-focus.ts";
@@ -257,6 +258,33 @@ function commandTitle(label: string): string {
   if (label.length <= MAX_COMMAND_TITLE) return label;
   const head = label.slice(0, MAX_COMMAND_TITLE - 1);
   return `${/[\ud800-\udbff]$/u.test(head) ? head.slice(0, -1) : head}…`;
+}
+
+let warnedNodeLimit = false;
+
+/**
+ * The first nodes in tree order, up to what one snapshot holds, always with the focused node and
+ * its ancestors. A list that long stays usable; assistive output leaves out the rest.
+ */
+function withinNodeLimit(
+  records: AccessibilitySourceNode[],
+  focused: bigint | null,
+): AccessibilitySourceNode[] {
+  if (records.length <= MAX_ACCESSIBILITY_NODES) return records;
+  if (!warnedNodeLimit) {
+    warnedNodeLimit = true;
+    process.emitWarning(
+      `${String(records.length)} accessibility nodes, over the limit of ${String(MAX_ACCESSIBILITY_NODES)}: the rest are not published. Put long lists in a Virtualizer.`,
+      { code: "SYTUI_ACCESSIBILITY_NODE_LIMIT" },
+    );
+  }
+  const byId = new Map(records.map((record) => [record.id, record]));
+  const chain = new Set<bigint>();
+  for (let id = focused; id !== null && !chain.has(id); id = byId.get(id)?.parentId ?? null) {
+    chain.add(id);
+  }
+  let room = MAX_ACCESSIBILITY_NODES - chain.size;
+  return records.filter((record) => chain.has(record.id) || room-- > 0);
 }
 
 class SnapshotBuilder {
@@ -534,14 +562,17 @@ class SnapshotBuilder {
   }
 
   /** The records with relationships and `activeDescendant` cut down to the nodes that are published (the projection rejects others). */
-  publishedAccessibility(): AccessibilitySourceNode[] {
-    const needsCut = this.accessibility.some(
-      (record) =>
-        (record.relationships?.length ?? 0) > 0 || record.state.activeDescendant !== undefined,
-    );
-    if (!needsCut) return this.accessibility;
-    const ids = new Set(this.accessibility.map((record) => record.id));
-    return this.accessibility.map((record) => {
+  publishedAccessibility(focused: bigint | null): AccessibilitySourceNode[] {
+    const published = withinNodeLimit(this.accessibility, focused);
+    const needsCut =
+      published.length < this.accessibility.length ||
+      published.some(
+        (record) =>
+          (record.relationships?.length ?? 0) > 0 || record.state.activeDescendant !== undefined,
+      );
+    if (!needsCut) return published;
+    const ids = new Set(published.map((record) => record.id));
+    return published.map((record) => {
       const { activeDescendant, ...state } = record.state;
       const dropActive = activeDescendant !== undefined && !ids.has(BigInt(activeDescendant));
       const cutRelationships =
@@ -607,6 +638,8 @@ function restampedAccessibility(
   sessionGeneration: bigint,
 ): InputInteractionArtifactSnapshot["accessibility"] | null {
   if (memo === undefined || !sameItems(sources, memo.sources)) return null;
+  // Past the limit the published nodes depend on the focus, so a focus change projects again.
+  if (sources.length > MAX_ACCESSIBILITY_NODES) return null;
   const known = memo.snapshot.accessibility;
   if (
     known.sessionGeneration !== sessionGeneration.toString(10) ||
@@ -661,7 +694,7 @@ export function buildSnapshot(
     const projected = createAccessibilitySnapshot({
       focusedNodeId: focused,
       ...(previous === undefined ? {} : { previousSnapshot: previous.accessibility }),
-      nodes: builder.publishedAccessibility(),
+      nodes: builder.publishedAccessibility(focused),
       revision,
       sessionGeneration,
     });

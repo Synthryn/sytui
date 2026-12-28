@@ -160,6 +160,11 @@ export class VirtualModel<T = unknown> implements ItemLayout {
     return position === null ? null : { x: 0, y: position.y, width: 0, height: position.height };
   }
 
+  isReachable(key: Key): boolean {
+    const position = this.positionOf(key);
+    return position === null || position.y < this.reachable;
+  }
+
   getVisibleRect(): Rect {
     return { x: 0, y: this.visible.top, width: 0, height: this.visible.rows };
   }

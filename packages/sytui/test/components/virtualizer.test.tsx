@@ -242,6 +242,7 @@ describe("virtualizer in cells", () => {
       await tick();
       const shown = names(result);
       expect(shown.at(-1)).toBe(MAX_VIRTUAL_ROWS - 1);
+      expect(api.current?.virtual.model.isReachable(`r${MAX_VIRTUAL_ROWS}`)).toBe(false);
       expect(consecutive(shown)).toBe(true);
       const records = readFileSync(log, "utf8")
         .split("\n")

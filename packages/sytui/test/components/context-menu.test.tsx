@@ -1,0 +1,95 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  Button,
+  ContextMenuTrigger,
+  Menu,
+  MenuItem,
+  MenuTrigger,
+  Popover,
+  SubmenuTrigger,
+} from "../../src/components/index.ts";
+import { createElement as h } from "react";
+import { render } from "../../src/testing.ts";
+import { focusedText } from "./list-support.ts";
+
+describe("ContextMenuTrigger", () => {
+  it("opens on Shift+F10, runs the chosen item and gives focus back", async () => {
+    const chosen: string[] = [];
+    const view = await render(
+      h(
+        ContextMenuTrigger,
+        null,
+        h(Button, { autoFocus: true }, "file.ts"),
+        h(
+          Popover,
+          null,
+          h(
+            Menu,
+            { "aria-label": "File", onAction: (key) => chosen.push(String(key)) },
+            h(MenuItem, { id: "rename" }, "Rename"),
+          ),
+        ),
+      ),
+      { columns: 40, rows: 12 },
+    );
+    await view.user.keyboard("{Shift>}{F10}{/Shift}");
+    expect(view.queryByText("Rename")).not.toBeNull();
+    await view.user.keyboard("{Enter}");
+    expect(chosen).toEqual(["rename"]);
+    expect(view.queryByText("Rename")).toBeNull();
+    expect(focusedText()).toBe("file.ts");
+  });
+});
+
+describe("Menu", () => {
+  it("runs the action of an item it also selects", async () => {
+    const chosen: string[] = [];
+    const view = await render(
+      h(
+        Menu,
+        {
+          "aria-label": "Sort",
+          selectionMode: "single",
+          defaultSelectedKeys: ["name"],
+          autoFocus: "first",
+          onAction: (key) => chosen.push(String(key)),
+        },
+        h(MenuItem, { id: "size" }, "Size"),
+        h(MenuItem, { id: "name" }, "Name"),
+      ),
+    );
+    await view.user.keyboard("{ArrowUp}{Enter}");
+    expect(chosen).toEqual(["size"]);
+    expect(view.getByRole("menuitemradio", { name: /Size/ })).not.toBeNull();
+  });
+
+  it("opens a submenu under a resting pointer and closes it on another item", async () => {
+    const view = await render(
+      h(
+        MenuTrigger,
+        { defaultOpen: true },
+        h(Button, null, "Actions"),
+        h(
+          Popover,
+          null,
+          h(
+            Menu,
+            { "aria-label": "Actions" },
+            h(
+              SubmenuTrigger,
+              null,
+              h(MenuItem, { id: "share" }, "Share"),
+              h(Popover, null, h(Menu, null, h(MenuItem, { id: "mail" }, "Mail"))),
+            ),
+            h(MenuItem, { id: "delete" }, "Delete"),
+          ),
+        ),
+      ),
+      { columns: 60, rows: 14 },
+    );
+    await view.user.hover(view.getByText("Share"));
+    await vi.waitFor(() => expect(view.queryByText("Mail")).not.toBeNull());
+    await view.user.hover(view.getByText("Delete"));
+    await vi.waitFor(() => expect(view.queryByText("Mail")).toBeNull());
+  });
+});

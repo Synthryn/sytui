@@ -48,8 +48,41 @@ describe("Tooltip", () => {
     await tick(view, element, 250);
     view.getByText("tip-a");
     await view.user.pointer({ ...away, action: "move" });
-    await tick(view, element, 50);
+    await tick(view, element, 250);
     expect(view.queryByText("tip-a")).toBeNull();
+  });
+
+  it("stays open while the pointer is on it, and wraps long text", async () => {
+    const text = "a tooltip long enough that one line of the screen cannot hold it";
+    const element = h(
+      "view",
+      { className: "flex-col" },
+      h("text", null, " "),
+      h("text", null, " "),
+      h("text", null, " "),
+      h(TooltipTrigger, null, h(Button, { id: "a" }, "alpha"), h(Tooltip, null, text)),
+    );
+    const view = await mount(element, SIZE);
+    vi.useFakeTimers(FROZEN_CLOCK);
+    await view.user.hover(view.getByText("alpha"));
+    await tick(view, element, 600);
+    expect(view.queryByText("cannot hold it", { exact: false })).not.toBeNull();
+    await view.user.hover(view.getByText("a tooltip long", { exact: false }));
+    await tick(view, element, 1000);
+    expect(view.queryByText("a tooltip long", { exact: false })).not.toBeNull();
+  });
+
+  it("closes on Escape while focus is elsewhere", async () => {
+    const element = page();
+    const view = await mount(element, SIZE);
+    await view.user.keyboard("{Tab}");
+    vi.useFakeTimers(FROZEN_CLOCK);
+    await view.user.hover(view.getByText("beta"));
+    await tick(view, element, 600);
+    view.getByText("tip-b");
+    await view.user.keyboard("{Escape}");
+    await tick(view, element, 50);
+    expect(view.queryByText("tip-b")).toBeNull();
   });
 
   it("honours delay and closeDelay", async () => {

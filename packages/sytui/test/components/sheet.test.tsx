@@ -7,6 +7,7 @@ import { DialogTrigger } from "../../src/components/popover/index.ts";
 import { Sheet, type SheetSide } from "../../src/components/sheet/index.ts";
 import { getFocused } from "../../src/direct-focus.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
+import { PixelRouteContext } from "../../src/components/shared/route.ts";
 
 const SIZE = { columns: 40, rows: 14 };
 
@@ -181,21 +182,26 @@ describe("Sheet", () => {
     ["bottom", "0px 100%"],
   ] as const)("slides back out through the %s edge on close, then unmounts", async (side, to) => {
     const seen: { exiting: boolean; style: CSSProperties | undefined }[] = [];
+    // Only the pixel route draws the slide; cells close at once.
     const sheet = (): ReactElement =>
       h(
-        DialogTrigger,
-        null,
-        h(Button, { id: "open" }, "open"),
+        PixelRouteContext.Provider,
+        { value: true },
         h(
-          Sheet,
-          {
-            side,
-            style: ({ isExiting, defaultStyle }) => {
-              seen.push({ exiting: isExiting, style: defaultStyle });
-              return { ...defaultStyle };
+          DialogTrigger,
+          null,
+          h(Button, { id: "open" }, "open"),
+          h(
+            Sheet,
+            {
+              side,
+              style: ({ isExiting, defaultStyle }) => {
+                seen.push({ exiting: isExiting, style: defaultStyle });
+                return { ...defaultStyle };
+              },
             },
-          },
-          h(Dialog, { "aria-label": "Panel" }, h(Button, { slot: "close" }, "Close")),
+            h(Dialog, { "aria-label": "Panel" }, h(Button, { slot: "close" }, "Close")),
+          ),
         ),
       );
     const view = await mount(sheet(), SIZE);

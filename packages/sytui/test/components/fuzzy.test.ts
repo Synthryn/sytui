@@ -36,3 +36,14 @@ describe("fuzzyMatch", () => {
     );
   });
 });
+
+describe("fuzzyMatch over written text", () => {
+  it("finds accented text and marks whole characters", () => {
+    expect(fuzzyMatch("resume", "Résumé")?.positions).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(fuzzyMatch("🚀", "Go 🚀")?.positions).toEqual([3, 4]);
+  });
+
+  it("aligns with a word start rather than the first letters that fit", () => {
+    expect(fuzzyMatch("git", "Digital: Git blame")?.positions).toEqual([9, 10, 11]);
+  });
+});

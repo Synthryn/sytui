@@ -49,7 +49,10 @@ const PADDING: Readonly<Record<ControlSize, string>> = {
 export const focusRing = ({ drawing, size }: Control): string =>
   drawing === "cells" && size === "small"
     ? "data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[selected]:data-[focus-visible]:bg-ring data-[selected]:data-[focus-visible]:text-ring-foreground data-[focus-visible]:underline"
-    : "data-[focus-visible]:ring-2 data-[focus-visible]:ring-ring";
+    : `data-[focus-visible]:ring-2 data-[focus-visible]:ring-ring${
+        // On cells the ring is drawn on the control's own fill, so a filled one rings in its text colour.
+        drawing === "cells" ? " data-[selected]:data-[focus-visible]:ring-primary-foreground" : ""
+      }`;
 
 /** A control whose label stands in the middle, whatever height or width the author gives it. */
 export const CENTRED = "flex shrink-0 flex-row items-center justify-center text-center";
@@ -93,8 +96,8 @@ export function fieldOutline(
     return `inset-ring-1 inset-ring-border data-[hovered]:bg-hover data-[pressed]:bg-accent data-[readonly]:bg-muted data-[readonly]:inset-ring-border/50 ${focus}:inset-ring-2 ${focus}:inset-ring-ring data-[disabled]:inset-ring-border/50 data-[invalid]:inset-ring-destructive data-[disabled]:text-muted-foreground`;
   }
   if (size === "small")
-    return `bg-secondary text-secondary-foreground forced-colors:border-x forced-colors:border-border data-[hovered]:bg-hover data-[hovered]:text-foreground data-[pressed]:bg-accent data-[pressed]:text-accent-foreground data-[readonly]:bg-muted data-[readonly]:text-foreground ${focus}:bg-ring ${focus}:text-ring-foreground ${focus}:underline data-[disabled]:bg-transparent data-[invalid]:bg-destructive data-[invalid]:text-destructive-foreground data-[disabled]:text-muted-foreground`;
-  return `bg-secondary text-secondary-foreground border border-secondary data-[hovered]:bg-hover data-[hovered]:text-foreground data-[hovered]:border-hover data-[pressed]:bg-accent data-[pressed]:text-accent-foreground data-[pressed]:border-accent data-[readonly]:bg-muted data-[readonly]:text-foreground data-[readonly]:border-muted ${focus}:border-ring data-[disabled]:bg-transparent data-[disabled]:border-border data-[invalid]:border-destructive data-[disabled]:text-muted-foreground`;
+    return `data-[hovered]:${focus}:bg-ring data-[hovered]:${focus}:text-ring-foreground bg-secondary text-secondary-foreground forced-colors:border-x forced-colors:border-border data-[hovered]:bg-hover data-[hovered]:text-foreground data-[pressed]:bg-accent data-[pressed]:text-accent-foreground data-[readonly]:bg-muted data-[readonly]:text-foreground ${focus}:bg-ring ${focus}:text-ring-foreground ${focus}:underline data-[disabled]:bg-transparent data-[invalid]:bg-destructive data-[invalid]:text-destructive-foreground data-[disabled]:text-muted-foreground`;
+  return `data-[hovered]:${focus}:border-ring bg-secondary text-secondary-foreground border border-secondary data-[hovered]:bg-hover data-[hovered]:text-foreground data-[hovered]:border-hover data-[pressed]:bg-accent data-[pressed]:text-accent-foreground data-[pressed]:border-accent data-[readonly]:bg-muted data-[readonly]:text-foreground data-[readonly]:border-muted ${focus}:border-ring data-[disabled]:bg-transparent data-[disabled]:border-border data-[invalid]:border-destructive data-[disabled]:text-muted-foreground`;
 }
 
 /** Padding of a field: on cells the border already takes a column on each side. */

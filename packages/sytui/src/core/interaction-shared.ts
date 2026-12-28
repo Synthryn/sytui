@@ -2,8 +2,8 @@ import { success, failure } from "../runtime/result.ts";
 export type ActionId = bigint;
 export type NodeId = bigint;
 
-export const MAX_INTERACTION_COMMANDS = 4_096;
-export const MAX_INTERACTION_BINDINGS = 8_192;
+export const MAX_INTERACTION_COMMANDS = 65_536;
+export const MAX_INTERACTION_BINDINGS = 65_536;
 export const MAX_INTERACTION_TARGETS = 65_536;
 export const MAX_INTERACTION_DEPTH = 256;
 export const MAX_FOCUS_SCOPES = 256;
