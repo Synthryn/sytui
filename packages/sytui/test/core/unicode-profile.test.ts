@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
 import {
@@ -64,5 +66,17 @@ describe("Unicode profile widths", () => {
       5, 4, 6, 6,
     ]);
     expect(graphemeWidths("\u0085", DEFAULT_UNICODE_PROFILE)).toEqual([0]);
+  });
+});
+
+describe("widths shared with the engine", () => {
+  const rows = readFileSync(new URL("./width-strings.tsv", import.meta.url), "utf8")
+    .trimEnd()
+    .split("\n")
+    .map((row) => row.split("\t"));
+
+  it.each(rows)("gives %s the width %s", (value, width) => {
+    const widths = graphemeWidths(value ?? "", DEFAULT_UNICODE_PROFILE);
+    expect(widths.reduce((total, next) => total + next, 0)).toBe(Number(width));
   });
 });

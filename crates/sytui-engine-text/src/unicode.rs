@@ -121,9 +121,16 @@ impl UnicodeProfile {
             || grapheme.contains('\u{20e3}')
             || grapheme.contains('\u{fe0f}')
             || grapheme.chars().filter(|character| is_regional_indicator(*character)).count() >= 2;
+        // One letter with marks takes one cell, though the width tables count some marks on their
+        // own. A conjunct of several letters of an Indian script takes two.
+        // shortcut: other scripts with conjuncts (Khmer, Balinese) stay at one cell, as the width
+        // tables treat their subscripts in ways the JavaScript side cannot mirror.
+        let letters = grapheme.chars().filter(|c| self.character_width(*c) > 0).count();
+        let conjunct =
+            letters > 1 && grapheme.starts_with(|c| ('\u{0900}'..='\u{0d7f}').contains(&c));
         let width = if self.ambiguous_width == 2 { grapheme.width_cjk() } else { grapheme.width() };
         if has_zero_width_component && component_width <= 1 && !has_emoji_ligature {
-            1.min(width)
+            width.min(if conjunct { 2 } else { 1 })
         } else {
             width
         }

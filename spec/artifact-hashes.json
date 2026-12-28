@@ -32,7 +32,7 @@
     "spec/sytui/stylesheet-syntax.json": "ad4a1a6f18c0679f9981de5180993e9cccc8603ce35215cdd35c45e8ee744138",
     "spec/sytui/tailwind-records.json": "a6353a6a7e63665bd1d78a957f64ac99ad1630170114f618063feba675948b42",
     "spec/sytui/unicode/GraphemeBreakTest-17.0.0.txt": "e2d134d2c52919bace503ebb6a551c1855fe1a1faec18478c78fff254a1793ec",
-    "spec/sytui/unicode/GraphemeWidthTest-17.0.0.txt": "22d15fc8da47e21cc82f1c495a46817346e45dc99873a91e9a6485cbd5283b27",
+    "spec/sytui/unicode/GraphemeWidthTest-17.0.0.txt": "eea0d7220514d636cf8a6b01d01e138ab8d6bd4b4c7ffeec8ca8f6a6d2df5a61",
     "spec/sytui/unicode/LineBreak-17.0.0.txt": "e6a18fa91f8f6a6f8e534b1d3f128c21ada45bfe152eb6b1bcc5e15fd8ac92e6",
     "spec/sytui/unicode/UNICODE-LICENSE.txt": "e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96",
     "spec/tailwind-compat-tailwind-utilities.ts": "97e27404f8ebc8b860bd86ec3d266a717d45dcb2592dfe8d263771be3531a685",

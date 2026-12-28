@@ -32,7 +32,7 @@ interface UnicodeWidthState {
   width: number;
   componentWidth: number;
   hasZeroWidthComponent: boolean;
-  visible: boolean;
+  letters: number;
   regionalIndicators: number;
   previousBaseCodePoint: number | undefined;
   previousBaseWidth: number;
@@ -58,9 +58,11 @@ export function unicodeProfileCellWidth(value: string, profile: UnicodeProfileId
     hasEmojiVariationSelector(value) ||
     state.regionalIndicators >= 2;
   if (state.hasZeroWidthComponent && state.componentWidth <= 1 && !emojiLigature) {
-    state.width = Math.min(1, state.width);
+    const first = value.codePointAt(0) ?? 0;
+    const conjunct = state.letters > 1 && first >= 0x0900 && first <= 0x0d7f;
+    state.width = Math.min(conjunct ? 2 : 1, state.width);
   }
-  return state.visible ? state.width : 1;
+  return state.letters > 0 ? state.width : 1;
 }
 
 function unicodeProfileStringWidth(value: string, profile: UnicodeProfileId): UnicodeWidthState {
@@ -68,7 +70,7 @@ function unicodeProfileStringWidth(value: string, profile: UnicodeProfileId): Un
     width: 0,
     componentWidth: 0,
     hasZeroWidthComponent: false,
-    visible: false,
+    letters: 0,
     regionalIndicators: 0,
     previousBaseCodePoint: undefined,
     previousBaseWidth: 0,
@@ -91,7 +93,7 @@ function updateUnicodeWidthState(
   const characterWidth = unicodeProfileCharacterWidth(codePoint, profile);
   state.componentWidth = Math.max(state.componentWidth, characterWidth);
   state.hasZeroWidthComponent ||= characterWidth === 0;
-  if (characterWidth > 0) state.visible = true;
+  if (characterWidth > 0) state.letters += 1;
   if (isRegionalIndicator(codePoint)) state.regionalIndicators += 1;
   // The emoji variation selector widens only the character right before it; a combining mark
   // or joiner in between leaves the base as it was.

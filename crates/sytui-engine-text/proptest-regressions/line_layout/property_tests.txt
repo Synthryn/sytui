@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 819b3f8dea439bd269996107c5875823e3a9d67ddbc495bed415f21e1fab6ca0 # shrinks to text = "/\u{2060}", profile = UnicodeProfile { id: "sytui-unicode-17-narrow-v1", unicode_version: "17.0.0", grapheme_revision: "47", line_break_revision: "55", east_asian_width_revision: "44", ambiguous_width: 1, tab_size: 4, hash: "cd006bbe3a24d5834634e93e0dd679d8f04f050371d7aa8f07e553642d8a9a47" }
