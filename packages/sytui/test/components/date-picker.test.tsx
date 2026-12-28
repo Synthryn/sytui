@@ -452,3 +452,16 @@ describe("DatePicker behaviour", () => {
     });
   });
 });
+
+describe("DatePicker calendar on cells", () => {
+  it("takes one row per week, so it does not cover the field", async () => {
+    const view = await mount(picker({ defaultValue: june10 }), { columns: 80, rows: 24 });
+    await view.user.keyboard("{Tab}{Tab}{Tab}");
+    await view.user.press(view.getByRole("button", { name: "Calendar Date" }));
+    view.getByRole("dialog");
+    const lines = view.frame().split("\n");
+    const rowOf = (text: RegExp): number => lines.findIndex((line) => text.test(line));
+    expect(rowOf(/14 +15 +16/)).toBe(rowOf(/ 7 +8 +9/) + 1);
+    expect(view.frame()).toContain("6/10/2026");
+  });
+});

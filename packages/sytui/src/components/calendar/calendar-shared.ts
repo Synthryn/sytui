@@ -44,6 +44,9 @@ export interface GridParts {
   readonly weekdayStyle: "narrow" | "short" | "long";
 }
 
+/** True inside a picker's popover, where a calendar on cells takes one row per week. */
+export const CompactCalendarContext = createContext(false);
+
 export const GridPartsContext = createContext<GridParts | null>(null);
 
 export function useGridParts(part: string): GridParts {
