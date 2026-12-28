@@ -9,6 +9,7 @@ import {
 } from "./held-output.ts";
 import { ignore, ignoreInterrupts, INTERRUPTS, type IgnoredInterrupts } from "./loan-signals.ts";
 import { startImmediate, type Timer, whenProcessIdle } from "../runtime/timers.ts";
+import { noteSuspension } from "../runtime/suspension.ts";
 import type {
   NodeTerminalHandleCloseResult,
   NodeTerminalHandleOpenResult,
