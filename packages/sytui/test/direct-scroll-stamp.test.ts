@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DirectInteractionGraph } from "../src/direct-interaction-graph.ts";
+import type { DirectInteractionGraph } from "../src/direct-interaction-graph.ts";
 import { createDirectScroll } from "../src/direct-scroll.ts";
 
 const graph = { topModal: () => undefined } as unknown as DirectInteractionGraph;
