@@ -13,6 +13,17 @@ export interface SpinnerProps {
   ref?: Ref<DirectHandle>;
 }
 
+/** The turning glyph alone, for a control that already says it is busy. Hidden from readers. */
+export function SpinnerGlyph(props: { className: string }): ReactElement {
+  const { frame, probe } = useMotionFrame(true);
+  return createElement(
+    "div",
+    { className: props.className, "aria-hidden": true },
+    createElement("span", null, FRAMES[frame % FRAMES.length]),
+    probe,
+  );
+}
+
 /** Work of unknown length: a one-cell glyph that turns every 80 ms, still under reduced motion. */
 export function Spinner(props: SpinnerProps): ReactElement {
   const { frame, probe } = useMotionFrame(true);

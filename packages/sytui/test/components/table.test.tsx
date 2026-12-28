@@ -319,8 +319,8 @@ describe("Table", () => {
         );
       }
       expect(headers.every((rect) => rect.row === 1)).toBe(true);
-      // Every row is three cells tall, its divider on the last.
-      expect(cells.map((rect) => rect.row)).toEqual([4, 4, 4, 7, 7, 7]);
+      // Every row is its text and its divider, so the text sits midway between two lines.
+      expect(cells.map((rect) => rect.row)).toEqual([3, 3, 3, 5, 5, 5]);
     });
 
     it("respects percentages, minWidth and maxWidth", async () => {
