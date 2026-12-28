@@ -223,12 +223,6 @@ jobs:
           set -euo pipefail
           cargo install cargo-audit --locked --version 0.23.0
           pnpm --dir web install --frozen-lockfile # docs:build
-      # The package closure packs the showcase as built; the unit shard, not this one, tests it.
-      - name: Build the showcase for the package closure
-        if: matrix.shard == 'artifact' || startsWith(matrix.shard, 'runtime-')
-        run: |
-          bash scripts/ci/hermetic.sh pnpm run build:typescript
-          bash scripts/ci/hermetic.sh pnpm --dir showcase run build
       - name: Run the tier shard
         run: bash scripts/ci/hermetic.sh pnpm run "check:$TIER" --shard "$SHARD"
 

@@ -135,6 +135,16 @@ void test("a shard runs its prerequisites first and nothing else", () => {
   }
 });
 
+// A build step empties the showcase output, so it must be rebuilt before anything packs it.
+void test("the showcase is built between every package build and the closure", () => {
+  for (const shard of [undefined, "artifact", "runtime-node", "runtime-bun"]) {
+    const ids = shardSteps("heavy", shard).map(({ id }) => id);
+    const lastBuild = Math.max(ids.indexOf("build"), ids.indexOf("native-artifact"));
+    const showcase = ids.indexOf("showcase-build");
+    assert.ok(lastBuild < showcase && showcase < ids.indexOf("package-closure"), String(shard));
+  }
+});
+
 void test("a sanitizer shard changes only the cargo targets of the full run", () => {
   const full = sanitizerStepArgv(undefined);
   const at = full.indexOf("--workspace");
