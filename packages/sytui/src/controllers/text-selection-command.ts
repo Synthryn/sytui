@@ -254,12 +254,13 @@ function pressSelection(
   const clickCount = clickCountFor(input, point, previous, state.lastClickCount);
   const granularity = clickCount >= 3 ? "line" : clickCount >= 2 ? "word" : "cell";
   state.granularity = granularity;
-  const shift = hasModifier(input.modifiers, "shift");
+  // Terminals keep Shift+click for their own selection, so Ctrl+click extends too.
+  const extend = hasModifier(input.modifiers, "shift") || hasModifier(input.modifiers, "control");
   const clickedUnit = unitAt(selectionRow(frame, point.row).units, point.column);
   if (clickedUnit === undefined || !clickedUnit.unit.selectable) {
     return createTextSelectionSnapshot(state);
   }
-  const anchor = shift && state.selection !== null ? state.selection.anchor : null;
+  const anchor = extend && state.selection !== null ? state.selection.anchor : null;
   state.selection =
     anchor === null
       ? selectionAt(frame, point, granularity, state.wordPolicy)

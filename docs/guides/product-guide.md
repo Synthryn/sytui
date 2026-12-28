@@ -141,6 +141,11 @@ object to keep alive or dispose.
 
 ## Selection and large data
 
+Terminals keep Shift+click for their own text selection, so in a field or on page
+text use Ctrl+click to extend the selection. `SYTUI_SHIFT_CLICK=1` asks the
+terminal to send Shift+click to the app instead (xterm and Ghostty do; Kitty
+cannot).
+
 `Select`, `ListBox`, `GridList`, `Table` and `Tree` take their items as
 children or from a collection: pass an array of items and a render function.
 A `Table` supports sortable

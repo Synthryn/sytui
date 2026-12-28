@@ -149,7 +149,10 @@ function dispatchPointerPress(
   if (input.gesture !== "activate" && input.gesture !== "drag") {
     return failure(invalidInput("input.pointer", input.gesture, "activate or drag"));
   }
-  const extending = (input.modifiers ?? []).includes("shift");
+  // Terminals keep Shift+click for their own selection, so Ctrl+click extends too.
+  const extending = (input.modifiers ?? []).some(
+    (modifier) => modifier === "shift" || modifier === "control" || modifier === "ctrl",
+  );
   const clicks = extending ? 1 : (input.clickCount ?? 1);
   const unit = clicks >= 3 ? "line" : clicks === 2 ? "word" : "character";
   const origin: TextInputPointerOrigin = extending
