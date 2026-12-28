@@ -3,11 +3,13 @@
 //! Raw HTML never becomes markup: an inline tag is literal text and an HTML block is a code
 //! block of language `html`.
 
+use std::borrow::Cow;
+
 use pulldown_cmark::{
     Alignment, BlockQuoteKind, CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd,
 };
 
-use crate::autolink::split_autolinks;
+use crate::autolink::{hide_address_stars, restore_stars, split_autolinks};
 
 /// The kinds of node a parsed document holds.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -165,7 +167,8 @@ pub fn parse(source: &str) -> Vec<Node> {
     let mut offsets = Utf16Offsets::new(source);
     let mut depth = 0_usize;
     let mut span = (0_usize, 0_usize);
-    for (event, range) in Parser::new_ext(source, options()).into_offset_iter() {
+    let parsed = hide_address_stars(source);
+    for (event, range) in Parser::new_ext(&parsed, options()).into_offset_iter() {
         if depth == 0 {
             span = (range.start, range.end);
         }
@@ -183,7 +186,11 @@ pub fn parse(source: &str) -> Vec<Node> {
             }
         }
     }
-    builder.finish()
+    let mut blocks = builder.finish();
+    if matches!(parsed, Cow::Owned(_)) {
+        restore_stars(&mut blocks);
+    }
+    blocks
 }
 
 /// Converts ascending UTF-8 byte offsets to UTF-16 code-unit offsets in one forward pass.
@@ -513,6 +520,55 @@ const fn alignment_name(alignment: Alignment) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The tree as `kind=literal(children)`.
+    fn outline(nodes: &[Node]) -> String {
+        nodes
+            .iter()
+            .map(|node| {
+                let mut out = node.kind.name().to_owned();
+                if !node.text.is_empty() {
+                    out = format!("{out}={}", node.text);
+                }
+                if !node.children.is_empty() {
+                    out = format!("{out}({})", outline(&node.children));
+                }
+                out
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    #[test]
+    fn a_bare_address_keeps_its_stars() {
+        assert_eq!(
+            outline(&parse("https://a.io/x*y*z and **www.b.io/q**")),
+            "paragraph(link=https://a.io/x*y*z(text=https://a.io/x*y*z) text= and  \
+             strong(link=http://www.b.io/q(text=www.b.io/q)))"
+        );
+    }
+
+    /// The GFM extensions, on examples after the specification's.
+    #[test]
+    fn gfm_extensions_parse_as_specified() {
+        for (source, expected) in [
+            ("~~Hi~~ there", "paragraph(strikethrough(text=Hi) text= there)"),
+            ("Not ~~~this~~~.", "paragraph(text=Not ~~~this~~~.)"),
+            (
+                "| a |\n| - |\n| b \\| c |\nd",
+                "table(tableRow(tableCell(text=a)) tableRow(tableCell(text=b | c)) \
+                 tableRow(tableCell(text=d)))",
+            ),
+            ("- [ ] a\n- [x] b", "list(item(paragraph(text=a)) item(paragraph(text=b)))"),
+            (
+                "(www.a.com/q+(b)) www.a.com.",
+                "paragraph(text=( link=http://www.a.com/q+(b)(text=www.a.com/q+(b)) text=)  \
+                 link=http://www.a.com(text=www.a.com) text=.)",
+            ),
+        ] {
+            assert_eq!(outline(&parse(source)), expected, "{source:?}");
+        }
+    }
 
     /// Wiki links open a link from text the author never marked as one, so model output must not
     /// get them. `Options::all()` would turn them on as well.

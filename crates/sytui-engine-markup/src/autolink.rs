@@ -1,6 +1,44 @@
+use std::borrow::Cow;
+
 use crate::markdown::{Kind, Node};
 
 const SCHEMES: [&str; 3] = ["https://", "http://", "www."];
+
+/// Stands for a `*` inside a bare address while the source is parsed. It is one byte and one
+/// UTF-16 unit, like the star, so source offsets hold.
+const STAR: char = '\u{1}';
+
+/// Keep the parser from reading the stars inside a bare address as emphasis. The source comes
+/// back borrowed when there is nothing to hide; otherwise pass the tree to [`restore_stars`].
+pub(crate) fn hide_address_stars(source: &str) -> Cow<'_, str> {
+    let mut out = Cow::Borrowed(source);
+    if !source.contains('*') || source.contains(STAR) {
+        return out;
+    }
+    let mut search = 0;
+    while let Some((start, end)) = next_address(source, search) {
+        search = end;
+        for (at, _) in source[start..end].match_indices('*') {
+            let at = start + at;
+            if !source[..at].ends_with('\\') {
+                out.to_mut().replace_range(at..=at, "\u{1}");
+            }
+        }
+    }
+    out
+}
+
+/// Put back the stars [`hide_address_stars`] replaced.
+pub(crate) fn restore_stars(nodes: &mut [Node]) {
+    for node in nodes {
+        for value in [&mut node.text, &mut node.info] {
+            if value.contains(STAR) {
+                *value = value.replace(STAR, "*");
+            }
+        }
+        restore_stars(&mut node.children);
+    }
+}
 
 /// Split `text` into text and link nodes around its bare web and email addresses.
 pub(crate) fn split_autolinks(text: &str) -> Vec<Node> {
