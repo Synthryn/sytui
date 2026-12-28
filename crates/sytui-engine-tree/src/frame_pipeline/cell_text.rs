@@ -456,7 +456,7 @@ fn overlay_text_frame(
     } else {
         let frame = if let Some(shape) = &shape {
             let height = usize::try_from(placement.content_rect.height).unwrap_or(usize::MAX);
-            shape.frame(node, text, (plan.width, height), None, profile, Some(plan.max_rows))?
+            shape.frame(node, text, (plan.width, height), key.lead, profile, Some(plan.max_rows))?
         } else {
             let painted = painted_flow_text(node, text, (plan.width, false), None)?;
             let run = painted_run(node, text, painted.as_deref())?;
@@ -501,6 +501,7 @@ struct OverlayPaintKey {
     width: usize,
     profile_id: &'static str,
     alignment: TextAlign,
+    lead: Option<i32>,
     /// The face and cell proportional text was laid out in; 0 for unit text.
     proportional: u64,
 }
@@ -557,6 +558,7 @@ fn plan_overlay_paint(
             width,
             profile_id: profile.id,
             alignment: text_alignment(node)?,
+            lead: placement.text_lead,
             proportional: 0,
         };
         let entry = plans.entry(key).or_insert(OverlayPaintPlan {
@@ -653,6 +655,7 @@ fn overlay_paint_key(
         width,
         profile_id: profile.id,
         alignment: text_alignment(node)?,
+        lead: placement.text_lead,
         proportional: 0,
     })
 }
