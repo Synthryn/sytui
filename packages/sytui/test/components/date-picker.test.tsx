@@ -204,15 +204,15 @@ describe("DatePicker behaviour", () => {
   });
 
   describe("RTL", () => {
-    it("he-IL: segments run right to left and the dialog is named in Hebrew", async () => {
+    it("he-IL: the date reads day.month.year and the dialog is named in Hebrew", async () => {
       const view = await mount(inLocale("he-IL", picker({ defaultValue: june10 })), SIZE);
-      expect(firstLine(view)).toContain("2026.6.");
+      expect(firstLine(view)).toContain("10].6.2026");
       view.getByRole("button", { name: "לוח שנה Date" });
       await view.user.keyboard("{Alt+ArrowDown}");
       view.getByRole("dialog", { name: "לוח שנה Date" });
       expect(focusedDay(view)).toBe("10");
       await view.user.keyboard("{ArrowLeft}{Enter}");
-      expect(firstLine(view)).toBe("2026.6.[11]");
+      expect(firstLine(view)).toBe("[11].6.2026");
     });
   });
 
@@ -450,5 +450,33 @@ describe("DatePicker behaviour", () => {
       view.getByRole("dialog");
       expect(firstLine(view)).toContain("6/11/2026");
     });
+  });
+});
+
+describe("DatePicker calendar on cells", () => {
+  it("takes one row per week, so it does not cover the field", async () => {
+    const view = await mount(picker({ defaultValue: june10 }), { columns: 80, rows: 24 });
+    await view.user.keyboard("{Tab}{Tab}{Tab}");
+    await view.user.press(view.getByRole("button", { name: "Calendar Date" }));
+    view.getByRole("dialog");
+    const lines = view.frame().split("\n");
+    const rowOf = (text: RegExp): number => lines.findIndex((line) => text.test(line));
+    expect(rowOf(/14 +15 +16/)).toBe(rowOf(/ 7 +8 +9/) + 1);
+    expect(view.frame()).toContain("6/10/2026");
+  });
+});
+
+describe("Group inside a picker popover", () => {
+  it("does not take the field's identity", async () => {
+    const view = await mount(
+      h(
+        DatePicker<DateValue>,
+        { "aria-label": "Date", defaultOpen: true },
+        h(Group, null, input()),
+        h(Popover, null, h(Dialog, null, h(Group, null, h("text", null, "inside")))),
+      ),
+      SIZE,
+    );
+    expect(view.frame()).toContain("inside");
   });
 });

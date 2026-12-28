@@ -556,14 +556,14 @@ describe("DateField", () => {
       expect(shown(view)).toBe("[2026]/6/10 14:30");
     });
 
-    it("he-IL (right to left): the segments run right to left, and ArrowLeft goes on to the next", async () => {
+    it("he-IL (right to left): the date stays day.month.year from the left", async () => {
       const view = await open({ defaultValue: june10 }, "he-IL");
-      expect(shown(view)).toBe("2026.6.[10]");
+      expect(shown(view)).toBe("[10].6.2026");
       expect(spoken(view)).toEqual({ יום: "10", חודש: "6 – יוני", שנה: "2026" });
+      await view.user.keyboard("{ArrowRight}");
+      expect(shown(view)).toBe("10.[6].2026");
       await view.user.keyboard("{ArrowLeft}");
-      expect(shown(view)).toBe("2026.[6].10");
-      await view.user.keyboard("{ArrowRight}{ArrowRight}");
-      expect(shown(view)).toBe("2026.6.[10]");
+      expect(shown(view)).toBe("[10].6.2026");
     });
   });
 
@@ -697,5 +697,42 @@ describe("DateField", () => {
     it("reads its state from a DateField only", async () => {
       await expect(mount(h(DateInput, null))).rejects.toThrow("DateInput must be rendered inside");
     });
+  });
+});
+
+describe("a press on the padding of a date field", () => {
+  afterEach(unmountAll);
+
+  it("focuses the part of the date nearest to the pointer", async () => {
+    const view = await open();
+    const row = view
+      .frame()
+      .split("\n")
+      .findIndex((line) => line.includes("yyyy"));
+    await view.user.pointer({ row, column: 30 });
+    expect(shown(view)).toContain("[yyyy]");
+  });
+});
+
+describe("a date and time in a right-to-left locale", () => {
+  afterEach(unmountAll);
+
+  const at = new CalendarDateTime(2026, 6, 10, 14, 5);
+
+  it("keeps each number left to right and moves the arrows as drawn", async () => {
+    const view = await open({ defaultValue: at }, "he-IL");
+
+    expect(shown(view)).toContain("14:05");
+    expect(shown(view)).toContain("10].6.2026");
+
+    await view.user.keyboard("{ArrowRight}");
+
+    expect(shown(view)).toContain("[6]");
+  });
+
+  it("prints no direction marks in an Arabic date", async () => {
+    const view = await open({ defaultValue: at }, "ar-EG");
+
+    expect(shown(view)).not.toContain("200F");
   });
 });

@@ -41,10 +41,11 @@ describe("chart series, domain, and scale model", () => {
       { id: "first", label: "First", x: 0, value: 10, state: "valid" },
       { id: "last", label: "Last", x: 2, value: 30, state: "valid" },
     ]);
-    expect(model.domain).toEqual({ x: { min: 0, max: 2 }, y: { min: 10, max: 30 } });
+    // The bar series measures from zero and keeps half a slot free at each end.
+    expect(model.domain).toEqual({ x: { min: -1, max: 3 }, y: { min: 0, max: 30 } });
     expect(model.scales).toEqual({
-      x: { kind: "linear", domain: { min: 0, max: 2 } },
-      y: { kind: "linear", domain: { min: 10, max: 30 } },
+      x: { kind: "linear", domain: { min: -1, max: 3 } },
+      y: { kind: "linear", domain: { min: 0, max: 30 } },
     });
     expect(model.truncated).toBe(false);
   });

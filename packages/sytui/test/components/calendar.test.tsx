@@ -1,5 +1,7 @@
 import { createElement as h, type ReactElement } from "react";
 import {
+  getLocalTimeZone,
+  today,
   CalendarDate,
   CalendarDateTime,
   getDayOfWeek,
@@ -357,6 +359,22 @@ describe("Calendar", () => {
 
     expect(cell.background).not.toBeNull();
     expect(cell.foreground).not.toBe(cell.background);
+  });
+
+  it("shows today as selected once it is picked", async () => {
+    const chosen = today(getLocalTimeZone());
+    const paint = async (value: CalendarDate | null) => {
+      const view = await mount(calendar({ defaultValue: value, defaultFocusedValue: chosen }), {
+        columns: 40,
+        rows: 26,
+        painted: true,
+      });
+      return view.cell(String(chosen.day)).background;
+    };
+
+    const unpicked = await paint(null);
+    unmountAll();
+    expect(await paint(chosen)).not.toBe(unpicked);
   });
 
   it("ignores every key and press while disabled", async () => {

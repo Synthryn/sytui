@@ -11,13 +11,14 @@ import {
   type ChartGeometryOptions,
 } from "./chart-axes.ts";
 import { textWidth } from "./chart-axes-labels.ts";
-import { truncateChartText } from "./chart-cell-renderer.ts";
+import { chartBarSlot, truncateChartText } from "./chart-cell-renderer.ts";
 import {
   decimateChartModel,
   scaleChartValue,
   type ChartModel,
   type ChartPoint,
   type ChartSeries,
+  chartSeriesMarker,
 } from "./chart-model.ts";
 
 /** Logical pixels per terminal cell column and row on the retained canvas. */
@@ -34,24 +35,33 @@ const translucent = (color: CanvasColorObject, alpha: number): CanvasColorObject
 const AXIS_COLOR = rgb(140, 140, 150);
 const TICK_COLOR = rgb(128, 128, 138);
 const GRID_ALPHA = 48;
-const AREA_ALPHA = 72;
+const AREA_ALPHA = 40;
 
+/** Each keeps 3:1 against both the dark and the light default surface. */
 const SERIES_COLORS: readonly CanvasColorObject[] = Object.freeze([
   rgb(99, 102, 241),
-  rgb(45, 212, 191),
-  rgb(245, 158, 11),
-  rgb(244, 114, 182),
-  rgb(96, 165, 250),
+  rgb(12, 142, 130),
+  rgb(180, 100, 8),
+  rgb(219, 39, 119),
+  rgb(2, 132, 199),
 ]);
 
 function seriesColor(index: number): CanvasColorObject {
   return at(SERIES_COLORS, index % SERIES_COLORS.length);
 }
 
+/** The `#rrggbb` of the series at `index`, for cell text that goes with the plot. */
+export function chartSeriesColor(index: number): string {
+  return hex(seriesColor(index));
+}
+
 /** One chart may spend at most this many path commands; the canvas payload cap is the binding limit. */
 const MAX_CHART_CANVAS_COMMANDS = Math.min(MAX_CANVAS_COMMANDS, 3_000);
 const COMMANDS_PER_BAR = 5;
 const DOT_LENGTH_PX = 0.01;
+/** A series draws at most this many markers, each one closed path of at most this many commands. */
+const MAX_SERIES_MARKERS = 12;
+const COMMANDS_PER_MARKER = 9;
 
 export interface ChartCanvasOptions extends Pick<ChartGeometryOptions, "marginTop"> {
   readonly showAxes?: boolean;
@@ -149,7 +159,7 @@ function legendLabels(model: ChartModel, geometry: ChartGeometry): ChartCanvasLa
     const end = column + 2 + textWidth(series.label);
     if (end > geometry.width) break;
     labels.push(
-      { color: hex(seriesColor(index)), column, row, text: "■" },
+      { color: chartSeriesColor(index), column, row, text: chartSeriesMarker(model, index) ?? "■" },
       { column: column + 2, row, text: series.label },
     );
     column = end + 2;
@@ -199,7 +209,7 @@ function categoryLabels(model: ChartModel, geometry: ChartGeometry): ChartCanvas
     if (ratio === null || generated) continue;
     const width = textWidth(point.label);
     const centre = plot.left + Math.round(ratio * Math.max(0, plot.width - 1));
-    const column = Math.min(geometry.width - width, centre - Math.floor(width / 2));
+    const column = Math.max(0, Math.min(geometry.width - width, centre - Math.floor(width / 2)));
     if (column < free) continue;
     labels.push({ align: "center", column, row: plot.top + plot.height, text: point.label });
     free = column + width + 1;
@@ -211,7 +221,11 @@ function categoryLabels(model: ChartModel, geometry: ChartGeometry): ChartCanvas
 function boundedSeriesPoints(model: ChartModel): ChartModel {
   const perSeries = Math.max(
     2,
-    Math.floor(MAX_CHART_CANVAS_COMMANDS / (COMMANDS_PER_BAR * Math.max(1, model.series.length))),
+    Math.floor(
+      (MAX_CHART_CANVAS_COMMANDS / Math.max(1, model.series.length) -
+        MAX_SERIES_MARKERS * COMMANDS_PER_MARKER) /
+        COMMANDS_PER_BAR,
+    ),
   );
   return model.series.some((series) => series.points.length > perSeries)
     ? decimateChartModel(model, { maxOutputPoints: perSeries })
@@ -222,7 +236,8 @@ function plotPixels(geometry: ChartGeometry): Plot {
   const left = geometry.plot.left * CHART_CELL_WIDTH_PX;
   const top = geometry.plot.top * CHART_CELL_HEIGHT_PX;
   return {
-    bottom: top + geometry.plot.height * CHART_CELL_HEIGHT_PX,
+    // The centre of the lowest row, where a value of the domain's minimum is drawn.
+    bottom: top + (geometry.plot.height - 0.5) * CHART_CELL_HEIGHT_PX,
     left,
     right: left + geometry.plot.width * CHART_CELL_WIDTH_PX,
     top,
@@ -250,6 +265,12 @@ function samplePoint(
   };
 }
 
+/** The pixel row of a value's place on the axis, not rounded to a cell. */
+function tickY(ratio: number, geometry: ChartGeometry): number {
+  const { top, height } = geometry.plot;
+  return (top + (1 - ratio) * Math.max(0, height - 1) + 0.5) * CHART_CELL_HEIGHT_PX;
+}
+
 function tickCommands(geometry: ChartGeometry, plot: Plot): CanvasCommand[] {
   const commands: CanvasCommand[] = [];
   for (const tick of geometry.xAxis.ticks) {
@@ -259,7 +280,7 @@ function tickCommands(geometry: ChartGeometry, plot: Plot): CanvasCommand[] {
   }
   for (const tick of geometry.yAxis.ticks) {
     if (!tick.visible) continue;
-    const y = plot.top + (tick.position + 0.5) * CHART_CELL_HEIGHT_PX;
+    const y = tickY(tick.ratio, geometry);
     commands.push(["M", plot.left, y], ["L", plot.left + CHART_CELL_WIDTH_PX, y]);
   }
   return commands;
@@ -269,7 +290,7 @@ function gridCommands(geometry: ChartGeometry, plot: Plot): CanvasCommand[] {
   const commands: CanvasCommand[] = [];
   for (const tick of geometry.yAxis.ticks) {
     if (!tick.visible) continue;
-    const y = plot.top + (tick.position + 0.5) * CHART_CELL_HEIGHT_PX;
+    const y = tickY(tick.ratio, geometry);
     commands.push(["M", plot.left, y], ["L", plot.right, y]);
   }
   return commands;
@@ -293,14 +314,62 @@ function seriesShapes(
     stroke: line,
     strokeWidth: 2,
   });
-  if (series.kind === "line") return outline.length === 0 ? [] : [stroke(color)];
+  const marker = chartSeriesMarker(model, index);
+  const marks: CanvasShape[] =
+    marker === undefined ? [] : [{ fill: color, path: markerCommands(sequence, marker) }];
+  if (series.kind === "line") return outline.length === 0 ? [] : [stroke(color), ...marks];
   if (series.kind === "bar") {
-    const bars = barCommands(sequence, plot, model, geometry);
+    const bars = barCommands(sequence, series, plot, model, geometry);
     return bars.length === 0 ? [] : [{ fill: color, path: bars }];
   }
   const area = areaCommands(sequence, plot);
   if (area.length === 0) return [];
-  return [{ fill: translucent(color, AREA_ALPHA), path: area }, stroke(color)];
+  return [{ fill: translucent(color, AREA_ALPHA), path: area }, stroke(color), ...marks];
+}
+
+/** Corners of each series marker around its sample, in pixels. */
+const MARKER_CORNERS: Readonly<Record<string, readonly (readonly [number, number])[]>> = {
+  "●": [
+    [-1.5, -3.5],
+    [1.5, -3.5],
+    [3.5, -1.5],
+    [3.5, 1.5],
+    [1.5, 3.5],
+    [-1.5, 3.5],
+    [-3.5, 1.5],
+    [-3.5, -1.5],
+  ],
+  "◆": [
+    [0, -5],
+    [5, 0],
+    [0, 5],
+    [-5, 0],
+  ],
+  "▲": [
+    [0, -4.5],
+    [4.5, 3.5],
+    [-4.5, 3.5],
+  ],
+  "■": [
+    [-3.5, -3.5],
+    [3.5, -3.5],
+    [3.5, 3.5],
+    [-3.5, 3.5],
+  ],
+};
+
+function markerCommands(points: readonly (PixelPoint | null)[], marker: string): CanvasCommand[] {
+  const samples = points.filter((point) => point !== null);
+  const stride = Math.max(1, Math.ceil(samples.length / MAX_SERIES_MARKERS));
+  return samples.flatMap((point, index) => {
+    if (index % stride !== 0) return [];
+    const [first = [0, 0], ...rest] = MARKER_CORNERS[marker] ?? [];
+    return [
+      ["M", point.x + first[0], point.y + first[1]] satisfies CanvasCommand,
+      ...rest.map(([x, y]): CanvasCommand => ["L", point.x + x, point.y + y]),
+      ["Z"] satisfies CanvasCommand,
+    ];
+  });
 }
 
 /**
@@ -353,26 +422,23 @@ function areaCommands(points: readonly (PixelPoint | null)[], plot: Plot): Canva
   return commands;
 }
 
+/** The bar series of a slot stand side by side, centred on its sample. */
 function barCommands(
   points: readonly (PixelPoint | null)[],
+  series: ChartSeries,
   plot: Plot,
   model: ChartModel,
   geometry: ChartGeometry,
 ): CanvasCommand[] {
-  const valid = points.flatMap((point) => (point === null ? [] : [point]));
-  if (valid.length === 0) return [];
   const baseline = scaleChartValue(0, model.scales.y);
-  const baselineY =
-    baseline === null
-      ? plot.bottom
-      : (geometry.plot.top + (1 - baseline) * Math.max(0, geometry.plot.height - 1) + 0.5) *
-        CHART_CELL_HEIGHT_PX;
-  const barWidth =
-    Math.max(1, Math.floor(geometry.plot.width / Math.max(1, valid.length * 2))) *
-    CHART_CELL_WIDTH_PX;
+  const baselineY = baseline === null ? plot.bottom : tickY(baseline, geometry);
+  const { index, count, width } = chartBarSlot(series, model, geometry.plot.width);
+  const barWidth = width * CHART_CELL_WIDTH_PX;
   const commands: CanvasCommand[] = [];
-  for (const point of valid) {
-    const left = Math.max(plot.left, point.x - barWidth / 2);
+  for (const point of points) {
+    if (point === null) continue;
+    const centre = point.x + (index - (count - 1) / 2) * barWidth;
+    const left = Math.max(plot.left, centre - barWidth / 2);
     const right = Math.min(plot.right, left + barWidth);
     commands.push(
       ...rectangle(left, Math.min(point.y, baselineY), right, Math.max(point.y, baselineY)),

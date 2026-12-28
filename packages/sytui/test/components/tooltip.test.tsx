@@ -1,6 +1,7 @@
 import { createElement as h } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Button } from "../../src/components/button/index.ts";
+import { OverlayArrow } from "../../src/components/popover/index.ts";
 import { Tooltip, TooltipTrigger } from "../../src/components/tooltip/index.ts";
 import { getFocused } from "../../src/direct-focus.ts";
 import { FROZEN_CLOCK, mount, unmountAll, type Mounted } from "./support.ts";
@@ -36,6 +37,25 @@ describe("Tooltip", () => {
     if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(5000);
     vi.useRealTimers();
     await unmountAll();
+  });
+
+  it("draws an arrow on the border of a bordered tooltip", async () => {
+    const element = h(
+      TooltipTrigger,
+      { isOpen: true },
+      h(Button, null, "alpha"),
+      h(
+        Tooltip,
+        { placement: "bottom", className: "border" },
+        h(OverlayArrow),
+        h("text", null, "tip"),
+      ),
+    );
+    const view = await mount(element, SIZE);
+    const lines = view.frame().split("\n");
+    const arrowRow = lines.findIndex((line) => line.includes("▲"));
+    expect(arrowRow).toBeGreaterThanOrEqual(0);
+    expect(arrowRow).toBeLessThan(lines.findIndex((line) => line.includes("tip")));
   });
 
   it("shows after the hover delay and hides when the pointer leaves", async () => {

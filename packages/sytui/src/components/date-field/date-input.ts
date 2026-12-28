@@ -3,6 +3,7 @@ import {
   createElement,
   Fragment,
   useContext,
+  useMemo,
   useRef,
   useState,
   type ReactElement,
@@ -23,15 +24,19 @@ import {
   type RenderValues,
 } from "../shared/props-render.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
+import type { PointerEvent } from "../shared/events.ts";
+import { pressFieldSurface } from "../group/surface-press.ts";
 import { useMergedRefs, useEvent } from "../shared/utils.ts";
 import { DateFieldContext, useDateFieldOf } from "./date-field.ts";
 import {
   DateFieldStateContext,
   DateInputFocusContext,
   DateInputPeersContext,
+  FilledDateInputContext,
   useDateFieldStateOf,
 } from "./date-field-shared.ts";
 import { DateSegment } from "./date-segment.ts";
+import { DateRowContext, focusBeside, leftToRightRuns } from "./date-runs.ts";
 
 export interface DateInputRenderProps extends RenderValues {
   isHovered: boolean;
@@ -92,6 +97,26 @@ interface DateInputRowProps extends DateInputProps {
   naming?: Record<string, unknown>;
 }
 
+/**
+ * The parts of the row. A right-to-left row is mirrored, but each run that reads left to right (a
+ * number like 10.6.2026, or an isolated time) is one left-to-right box inside it.
+ */
+function orderedParts(
+  segments: readonly DateSegmentData[],
+  direction: "ltr" | "rtl",
+  render: (segment: DateSegmentData) => ReactNode,
+): ReactElement[] {
+  const parts = segments.map((segment, index) =>
+    createElement(Fragment, { key: `${segment.type}-${index}` }, render(segment)),
+  );
+  if (direction === "ltr") return parts;
+  return leftToRightRuns(segments).map(([start, end]) =>
+    end - start === 1
+      ? createElement(Fragment, { key: start }, parts[start])
+      : createElement("div", { key: start, className: "flex flex-row" }, parts.slice(start, end)),
+  );
+}
+
 function DateInputRow(props: DateInputRowProps): ReactElement {
   const { naming, ...own } = props;
   const [merged, ref] = useContextProps(own, DateInputContext);
@@ -118,8 +143,14 @@ function DateInputRow(props: DateInputRowProps): ReactElement {
   };
   const { children = defaultSegment, size: ownSize, ...styling } = merged;
   const control = useControl(ownSize);
+  const grouped = useContext(FieldGroupContext);
+  const moveBeside = useEvent(
+    (from: DirectHandle, right: boolean) =>
+      root.current !== null && focusBeside(root.current, from, right),
+  );
+  const onPointerDown = useEvent((event: PointerEvent) => pressFieldSurface(root.current, event));
   // Inside a `Group` that draws the surface: only the segments. The start of a range stays as wide as its text, so the end fills the box.
-  const defaultClassName = useContext(FieldGroupContext)
+  const defaultClassName = grouped
     ? `flex flex-row ${merged.slot === "start" ? "" : "flex-1"}`
     : fieldBox(control, "focus-within");
   const resolved = useRenderProps({
@@ -127,22 +158,30 @@ function DateInputRow(props: DateInputRowProps): ReactElement {
     values,
     defaultClassName: mirrorRow(defaultClassName, direction),
   });
+  const filled = useMemo(
+    () => (control.drawing === "cells" && control.size === "small" ? { within } : null),
+    [control.drawing, control.size, within],
+  );
+  const row = createElement(
+    "div",
+    toIntrinsicProps({
+      ...resolved,
+      ...naming,
+      ...hoverProps,
+      onFocusWithin,
+      onBlurWithin,
+      children: orderedParts(state.segments, direction, children),
+      ref: hostRef,
+      ...(grouped ? {} : { onPointerDown }),
+    }),
+  );
   return createElement(
     DateInputFocusContext.Provider,
     { value: focus },
     createElement(
-      "div",
-      toIntrinsicProps({
-        ...resolved,
-        ...naming,
-        ...hoverProps,
-        onFocusWithin,
-        onBlurWithin,
-        children: state.segments.map((segment, index) =>
-          createElement(Fragment, { key: `${segment.type}-${index}` }, children(segment)),
-        ),
-        ref: hostRef,
-      }),
+      DateRowContext.Provider,
+      { value: moveBeside },
+      createElement(FilledDateInputContext.Provider, { value: filled }, row),
     ),
   );
 }

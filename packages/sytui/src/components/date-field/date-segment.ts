@@ -15,7 +15,12 @@ import {
   type RenderValues,
 } from "../shared/props-render.ts";
 import { formatterFor } from "../calendar/calendar-shared.ts";
-import { DateInputFocusContext, useDateFieldStateOf } from "./date-field-shared.ts";
+import {
+  DateInputFocusContext,
+  FilledDateInputContext,
+  useDateFieldStateOf,
+} from "./date-field-shared.ts";
+import { DateRowContext } from "./date-runs.ts";
 import { clearEntered, handleSegmentKey, type SegmentEditing } from "./date-segment-keys.ts";
 import { dateString } from "./date-strings.ts";
 import { useRefProp } from "../shared/utils.ts";
@@ -42,7 +47,13 @@ export interface DateSegmentProps extends RenderProps<DateSegmentRenderProps> {
 }
 
 const DATE_SEGMENT_CLASS_NAME =
-  "text-foreground data-[hovered]:bg-hover data-[hovered]:text-foreground data-[placeholder]:text-muted-foreground data-[focused]:bg-ring data-[focused]:text-ring-foreground data-[invalid]:text-destructive data-[disabled]:text-muted-foreground";
+  "text-foreground data-[hovered]:bg-hover data-[hovered]:text-foreground data-[placeholder]:text-muted-foreground data-[focused]:bg-ring data-[focused]:text-ring-foreground data-[invalid]:text-destructive data-[disabled]:text-muted-foreground data-[invalid]:data-[focused]:text-ring-foreground data-[invalid]:data-[disabled]:text-muted-foreground";
+
+/**
+ * On the fill of a small field on cells the parts take the box's text colour (ring or invalid),
+ * and the focused part is the ring pair reversed.
+ */
+const FILLED_SEGMENT_CLASS_NAME = "data-[focused]:bg-ring-foreground data-[focused]:text-ring";
 
 /** What a screen reader says for the segment: the month by name, the hour as a time, "Empty" while unfilled. */
 function spokenValue(
@@ -74,6 +85,7 @@ export function DateSegment(props: DateSegmentProps): ReactElement {
   const { segment } = props;
   const state = useDateFieldStateOf("DateSegment");
   const focus = useContext(DateInputFocusContext);
+  const filled = useContext(FilledDateInputContext);
   const { locale, direction } = useLocale();
   const entered = useRef("");
   const isDisabled = state.isDisabled;
@@ -81,8 +93,13 @@ export function DateSegment(props: DateSegmentProps): ReactElement {
   const { type } = segment;
   // The locale's bidi isolates (around a time) are controls a terminal has no use for, and U+202F
   // (before AM/PM) is missing from terminal fonts (a tofu box), so it is shown as a plain space.
-  const shownText = segment.text.replaceAll(/[\u2066-\u2069]/gu, "").replaceAll("\u202f", " ");
+  const shownText = segment.text
+    .replaceAll(/[\u061c\u200e\u200f\u2066-\u2069]/gu, "")
+    .replaceAll("\u202f", " ");
+  const beside = useContext(DateRowContext);
   const editing: SegmentEditing = {
+    moveBeside: (right) =>
+      beside !== null && handle.current !== null && beside(handle.current, right),
     segment,
     state,
     focus,
@@ -94,7 +111,7 @@ export function DateSegment(props: DateSegmentProps): ReactElement {
   };
 
   const { hoverProps, isHovered } = useHover({ isDisabled });
-  const { focusableProps, ref, isFocused, isFocusVisible } = useFocusable({
+  const { focusableProps, ref, handle, isFocused, isFocusVisible } = useFocusable({
     isDisabled: isDisabled || !segment.isEditable,
     onKeyDown: (event) => handleSegmentKey(editing, event),
     onBlur: () => clearEntered(editing),
@@ -116,7 +133,12 @@ export function DateSegment(props: DateSegmentProps): ReactElement {
   const resolved = useRenderProps({
     ...props,
     values,
-    defaultClassName: DATE_SEGMENT_CLASS_NAME,
+    defaultClassName:
+      filled === null
+        ? DATE_SEGMENT_CLASS_NAME
+        : filled.within || state.isInvalid
+          ? FILLED_SEGMENT_CLASS_NAME
+          : `${FILLED_SEGMENT_CLASS_NAME} data-[placeholder]:text-muted-foreground data-[hovered]:bg-hover`,
     defaultChildren: shownText,
   });
   const valueText = spokenValue(segment, state.dateValue, locale, state.dateFormatter);

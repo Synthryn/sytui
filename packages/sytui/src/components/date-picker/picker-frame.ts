@@ -1,3 +1,4 @@
+import { CompactCalendarContext } from "../calendar/calendar-shared.ts";
 import * as React from "react";
 import { FIELD_STACK } from "../shared/spacing.ts";
 import {
@@ -294,6 +295,7 @@ export function PickerFrame(input: PickerFrameInput): ReactElement {
           provide(ButtonContext, buttonProps),
           provide(PopoverContext, popoverProps),
           provide(DialogContext, dialogProps),
+          provide(CompactCalendarContext, true),
           ...provided,
         ],
         children: createElement(

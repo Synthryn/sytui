@@ -1,4 +1,6 @@
 import * as React from "react";
+import { mirrorRow } from "../shared/i18n.ts";
+import { useDrawing } from "../../react/root-context.ts";
 import {
   createContext,
   createElement,
@@ -38,6 +40,7 @@ import {
   flag,
   formatDay,
   formatterFor,
+  CompactCalendarContext,
   GridPartsContext,
   isRangeState,
   useCalendarParts,
@@ -52,11 +55,17 @@ const CALENDAR_GRID_BODY_CLASS_NAME = "flex-col";
 /** One day column: a square of five cells by three rows (a cell is 8px by 16px), so the one-row number sits centred. */
 const CALENDAR_HEADER_CELL_CLASS_NAME = "flex flex-col items-stretch w-[5ch] text-muted-foreground";
 const CALENDAR_CELL_CLASS_NAME =
-  "flex flex-col items-stretch justify-center w-[5ch] h-12 rounded-md text-foreground data-[today]:bg-accent data-[today]:text-accent-foreground data-[outside-month]:text-muted-foreground data-[band-middle]:rounded-none data-[band-middle]:bg-accent data-[band-middle]:text-accent-foreground data-[band-start]:rounded-r-none data-[band-end]:rounded-l-none data-[hovered]:bg-hover data-[pressed]:bg-secondary data-[pressed]:text-secondary-foreground data-[selected]:bg-primary data-[selected]:text-primary-foreground data-[focus-visible]:bg-ring data-[hovered]:data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[selected]:data-[focus-visible]:bg-background data-[selected]:data-[focus-visible]:text-foreground data-[selected]:data-[focus-visible]:font-bold data-[selected]:data-[focus-visible]:ring-2 data-[selected]:data-[focus-visible]:ring-primary data-[unavailable]:text-destructive data-[disabled]:text-muted-foreground data-[invalid]:bg-destructive data-[invalid]:text-destructive-foreground data-[invalid]:data-[unavailable]:text-destructive-foreground";
+  "flex flex-col items-stretch justify-center w-[5ch] rounded-md text-foreground data-[today]:bg-accent data-[today]:text-accent-foreground data-[outside-month]:text-muted-foreground data-[band-middle]:rounded-none data-[band-middle]:bg-accent data-[band-middle]:text-accent-foreground data-[band-start]:rounded-r-none data-[band-end]:rounded-l-none data-[hovered]:bg-hover data-[pressed]:bg-secondary data-[pressed]:text-secondary-foreground data-[selected]:bg-primary data-[selected]:text-primary-foreground data-[focus-visible]:bg-ring data-[hovered]:data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[selected]:data-[focus-visible]:bg-background data-[selected]:data-[focus-visible]:text-foreground data-[selected]:data-[focus-visible]:font-bold data-[selected]:data-[focus-visible]:ring-2 data-[selected]:data-[focus-visible]:ring-primary data-[unavailable]:text-destructive data-[disabled]:text-muted-foreground data-[invalid]:bg-destructive data-[invalid]:text-destructive-foreground data-[invalid]:data-[unavailable]:text-destructive-foreground data-[invalid]:data-[disabled]:bg-transparent data-[invalid]:data-[disabled]:text-muted-foreground data-[today]:data-[hovered]:bg-hover data-[today]:data-[hovered]:text-foreground data-[today]:data-[pressed]:bg-secondary data-[today]:data-[pressed]:text-secondary-foreground data-[today]:data-[selected]:bg-primary data-[today]:data-[selected]:text-primary-foreground data-[today]:data-[focus-visible]:bg-ring data-[today]:data-[focus-visible]:text-ring-foreground data-[today]:data-[selected]:data-[focus-visible]:bg-background data-[today]:data-[selected]:data-[focus-visible]:text-foreground";
 /** A day's text spans its block and centres inside it, down to the part of a cell its width leaves over. */
 const centred = (children: ReactNode): ReactElement =>
   createElement("span", { className: "text-center" }, children);
-const BLANK_CELL_CLASS_NAME = "w-[5ch] h-12";
+const BLANK_CELL_CLASS_NAME = "w-[5ch]";
+
+/** A week takes three rows, or one in a picker on cells, where three would cover the field. */
+function useRowHeight(): string {
+  const compact = useContext(CompactCalendarContext);
+  return useDrawing() === "cells" && compact ? "h-4" : "h-12";
+}
 
 export interface CalendarGridProps extends RenderProps<RenderValues> {
   id?: string;
@@ -154,7 +163,7 @@ export interface CalendarGridHeaderProps extends Omit<RenderProps<RenderValues>,
 /** The row of weekday names; `children` is called once per weekday. */
 export function CalendarGridHeader(props: CalendarGridHeaderProps): ReactElement {
   const refProp = useRefProp(props);
-  const { state, locale, firstDayOfWeek } = useCalendarParts("CalendarGridHeader");
+  const { state, locale, direction, firstDayOfWeek } = useCalendarParts("CalendarGridHeader");
   const { weekdayStyle } = useGridParts("CalendarGridHeader");
   const { timeZone } = state;
   const days = useMemo(() => {
@@ -171,7 +180,7 @@ export function CalendarGridHeader(props: CalendarGridHeaderProps): ReactElement
     className: props.className,
     style: props.style,
     values: {},
-    defaultClassName: CALENDAR_GRID_HEADER_CLASS_NAME,
+    defaultClassName: mirrorRow(`flex-row ${CALENDAR_GRID_HEADER_CLASS_NAME}`, direction),
   });
   const cells = days.map(({ text, name }, index) =>
     createElement(HeaderNameContext.Provider, { key: index, value: name }, props.children?.(text)),
@@ -216,8 +225,9 @@ export interface CalendarGridBodyProps extends Omit<RenderProps<RenderValues>, "
 /** The weeks of the month: one `row` per week, `children` called per date. */
 export function CalendarGridBody(props: CalendarGridBodyProps): ReactElement {
   const refProp = useRefProp(props);
-  const { state } = useCalendarParts("CalendarGridBody");
+  const { state, direction } = useCalendarParts("CalendarGridBody");
   const { startDate } = useGridParts("CalendarGridBody");
+  const rowHeight = useRowHeight();
   const resolved = useRenderProps({
     ...forwardedAttributes(props),
     className: props.className,
@@ -228,14 +238,15 @@ export function CalendarGridBody(props: CalendarGridBodyProps): ReactElement {
   const weeks = Array.from({ length: state.getWeeksInMonth(startDate) }, (_, weekIndex) =>
     createElement(
       "div",
-      { key: weekIndex, role: "row", className: "flex" },
-      state
-        .getDatesInWeek(weekIndex, startDate)
-        .map((date, index) =>
-          date === null
-            ? createElement("div", { key: index, className: BLANK_CELL_CLASS_NAME })
-            : createElement(Fragment, { key: index }, props.children?.(date)),
-        ),
+      { key: weekIndex, role: "row", className: mirrorRow("flex flex-row", direction) },
+      state.getDatesInWeek(weekIndex, startDate).map((date, index) =>
+        date === null
+          ? createElement("div", {
+              key: index,
+              className: `${BLANK_CELL_CLASS_NAME} ${rowHeight}`,
+            })
+          : createElement(Fragment, { key: index }, props.children?.(date)),
+      ),
     ),
   );
   return createElement("div", toIntrinsicProps({ ...resolved, children: weeks, ...refProp }));
@@ -279,7 +290,8 @@ export interface CalendarCellProps extends RenderProps<CalendarCellRenderProps> 
  */
 export function CalendarCell(props: CalendarCellProps): ReactElement {
   const refProp = useRefProp(props);
-  const { state, locale } = useCalendarParts("CalendarCell");
+  const { state, locale, beginDrag, dragTo } = useCalendarParts("CalendarCell");
+  const rowHeight = useRowHeight();
   const { startDate } = useGridParts("CalendarCell");
   const { date } = props;
   const { timeZone, visibleRange } = state;
@@ -302,13 +314,16 @@ export function CalendarCell(props: CalendarCellProps): ReactElement {
   const { hoverProps, isHovered } = useHover({
     isDisabled,
     onHoverStart: () => {
-      if (isRangeState(state)) state.highlightDate(date);
+      if (isRangeState(state) && !dragTo(date)) state.highlightDate(date);
     },
   });
   const { pressProps, isPressed } = usePress({
     isDisabled,
     // The focused date (the one Tab stop) moves when the press ends: moving it earlier would change the
     // tab order between press and release, and the host then drops the release.
+    onPressStart: (event) => {
+      if (isSelectable && event.pointerType === "mouse") beginDrag(date, event.target);
+    },
     onPressEnd: () => state.setFocusedDate(date),
     onPress: () => {
       if (isSelectable) state.selectDate(date);
@@ -354,7 +369,7 @@ export function CalendarCell(props: CalendarCellProps): ReactElement {
   const resolved = useRenderProps({
     ...props,
     values,
-    defaultClassName: CALENDAR_CELL_CLASS_NAME,
+    defaultClassName: `${CALENDAR_CELL_CLASS_NAME} ${rowHeight}`,
     defaultChildren: formattedDate,
   });
   const name = describeDate(date, locale, timeZone);

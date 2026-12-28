@@ -379,13 +379,13 @@ describe("TimeField", () => {
       expect(Object.keys(spoken(view))).toEqual(["時", "分"]);
     });
 
-    it("he-IL (right to left): the hour is on the right and ArrowLeft goes on to the minute", async () => {
+    it("he-IL (right to left): the time stays hour:minute from the left", async () => {
       const view = await open({ defaultValue: afternoon }, "he-IL");
-      expect(shown(view)).toBe("30:[14]");
-      await view.user.keyboard("{ArrowLeft}");
-      expect(shown(view)).toBe("[30]:14");
+      expect(shown(view)).toBe("[14]:30");
       await view.user.keyboard("{ArrowRight}");
-      expect(shown(view)).toBe("30:[14]");
+      expect(shown(view)).toBe("14:[30]");
+      await view.user.keyboard("{ArrowLeft}");
+      expect(shown(view)).toBe("[14]:30");
     });
   });
 });

@@ -12,6 +12,7 @@ import {
   boundChartModel,
   padChartText,
   renderChartCells,
+  renderChartRuns,
   truncateChartText,
 } from "../../src/components/chart/chart-cell-renderer.ts";
 import {
@@ -101,9 +102,11 @@ describe("chart renderer", () => {
       [false, true], // axes
       [false, true], // ticks
       [false, true], // line
+      [true, false], // line markers
       [true, false], // bars
       [true, false], // area fill
       [false, true], // area outline
+      [true, false], // area markers
     ]);
     const pairs = shapes
       .flatMap(commandsOf)
@@ -150,7 +153,7 @@ describe("chart renderer", () => {
 
     expect(geometry.plot).toMatchObject({ height: 6, left: 4, top: 1 });
     expect(labelRows(labels, 40, 8)).toEqual([
-      "    ■ Visits  ■ Sign-ups",
+      "    ● Visits  ◆ Sign-ups",
       "",
       "300",
       "200",
@@ -159,7 +162,7 @@ describe("chart renderer", () => {
       "",
       "   Mon   Tue   Wed   Thu  Fri   Sat  Sun",
     ]);
-    expect(labels.map((label) => label.color).filter(Boolean)).toEqual(["#6366f1", "#2dd4bf"]);
+    expect(labels.map((label) => label.color).filter(Boolean)).toEqual(["#6366f1", "#0c8e82"]);
   });
 
   it("aligns the value ticks to the right and the point labels on their sample, so wider or narrower glyphs stay in place", () => {
@@ -179,7 +182,7 @@ describe("chart renderer", () => {
 
     const unlabelled = chartCanvas(chartModel(), 16, 6, { marginTop: 1, showLegend: true });
     expect(labelRows(unlabelled.labels, 16, 6).at(-1)).toBe("");
-    expect(labelRows(unlabelled.labels, 16, 6)[0]).toBe("  ■ line  ■ bars");
+    expect(labelRows(unlabelled.labels, 16, 6)[0]).toBe("  ● line  ■ bars");
   });
 
   it("breaks the line at a missing sample instead of inventing a value", () => {
@@ -343,3 +346,35 @@ function chartModel(): ChartModel {
     },
   ]);
 }
+
+describe("chart bars", () => {
+  const two = normalizeChart([
+    { id: "a", points: [{ value: 4 }, { value: -2 }] },
+    { id: "b", points: [{ value: 2 }, { value: 4 }] },
+  ]);
+
+  it("stand on zero, hang below it for a negative value and stand side by side", () => {
+    const { shapes } = chartCanvas(two, 24, 8, { showAxes: false });
+    const boxes = shapes
+      .filter((shape) => shape.fill !== undefined)
+      .map((shape) =>
+        commandsOf(shape)
+          .filter((command) => command.length === 3)
+          .map((command) => ({ x: Number(command[1]), y: Number(command[2]) })),
+      );
+    const first = at(boxes, 0);
+    const bottoms = first.filter((_, index) => index % 4 === 2).map((point) => point.y);
+    const tops = first.filter((_, index) => index % 4 === 0).map((point) => point.y);
+
+    expect(tops[1]).toBe(bottoms[0]);
+    expect(bottoms[1]).toBeGreaterThan(Number(bottoms[0]));
+    expect(first.at(1)?.x).toBeLessThanOrEqual(Number(at(boxes, 1).at(0)?.x));
+  });
+
+  it("are drawn for the smallest value on cells", () => {
+    const rows = renderChartRuns(two, { width: 24, height: 8 });
+    const coloured = rows.flat().filter((run) => run.series === 1);
+
+    expect(coloured.map((run) => run.text).join("")).toContain("█");
+  });
+});

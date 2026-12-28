@@ -1,4 +1,4 @@
-import { createElement, useState, type ReactElement, type Ref } from "react";
+import { createElement, useRef, useState, type ReactElement, type Ref } from "react";
 import {
   FieldGroupContext,
   FieldSizeContext,
@@ -15,7 +15,9 @@ import {
   type RenderValues,
 } from "../shared/props-render.ts";
 import { createSlotContext, useContextProps, useSlottedContext } from "../shared/slots.ts";
-import { useEvent } from "../shared/utils.ts";
+import { useEvent, useMergedRefs } from "../shared/utils.ts";
+import type { PointerEvent } from "../shared/events.ts";
+import { pressFieldSurface } from "./surface-press.ts";
 
 export interface GroupRenderProps extends RenderValues {
   isHovered: boolean;
@@ -59,6 +61,9 @@ export function Group(props: GroupProps): ReactElement {
     (useSlottedContext(GroupContext, props.slot) ?? null) !== null &&
     typeof merged.className !== "function";
   const control = useControl(merged.size);
+  const root = useRef<DirectHandle | null>(null);
+  const hostRef = useMergedRefs<DirectHandle>(root, ref);
+  const onPointerDown = useEvent((event: PointerEvent) => pressFieldSurface(root.current, event));
   const { hoverProps, isHovered } = useHover({ isDisabled });
   const [within, setWithin] = useState(false);
   const onFocusWithin = useEvent(() => setWithin(true));
@@ -86,7 +91,8 @@ export function Group(props: GroupProps): ReactElement {
       onFocusWithin,
       onBlurWithin,
       role: "group",
-      ref,
+      ref: hostRef,
+      ...(isSurface && !isDisabled ? { onPointerDown } : {}),
     }),
   );
   return createElement(

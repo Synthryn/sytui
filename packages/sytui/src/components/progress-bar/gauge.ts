@@ -62,8 +62,11 @@ export function Gauge(
   const { role, allowIndeterminate, defaultClassName } = props;
   const minValue = props.minValue ?? 0;
   const maxValue = props.maxValue ?? 100;
-  const indeterminate = allowIndeterminate && props.isIndeterminate === true;
-  const value = Math.min(maxValue, Math.max(minValue, props.value ?? 0));
+  const given = props.value ?? 0;
+  // A value that is not a number (`0 / 0` of an empty download) is unknown, not a place on the bar.
+  const known = Number.isFinite(given);
+  const indeterminate = allowIndeterminate && (props.isIndeterminate === true || !known);
+  const value = known ? Math.min(maxValue, Math.max(minValue, given)) : minValue;
   const span = maxValue - minValue;
   const percentage = indeterminate ? undefined : span > 0 ? ((value - minValue) / span) * 100 : 0;
   const { formatOptions } = props;
@@ -99,11 +102,11 @@ export function Gauge(
         "div",
         {
           key: "track",
-          className: pixel ? "flex flex-row" : "flex flex-row rounded-full overflow-hidden",
+          className: pixel ? "flex flex-row min-w-0" : "flex flex-row rounded-full overflow-hidden",
         },
         createElement(BarTrack),
       ),
-      indeterminate
+      indeterminate && typeof props.valueLabel !== "string"
         ? null
         : createElement(
             "span",
@@ -126,7 +129,8 @@ export function Gauge(
         ...resolved,
         ...field.fieldProps,
         role,
-        ...(indeterminate ? {} : { "aria-valuenow": value, "aria-valuetext": valueText }),
+        ...(indeterminate ? {} : { "aria-valuenow": value }),
+        ...(valueText === "" ? {} : { "aria-valuetext": valueText }),
         "aria-valuemin": minValue,
         "aria-valuemax": maxValue,
       }),

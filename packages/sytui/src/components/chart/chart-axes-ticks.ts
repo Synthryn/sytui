@@ -34,7 +34,7 @@ export function createChartTicks(
     boundedLabelWidth(options.labelWidth ?? defaultLabelWidth(orientation, length)),
     orientation === "x" ? length : MAX_CHART_AXIS_LABEL_LENGTH,
   );
-  const values = tickValues(domain);
+  const values = orientation === "y" ? rowTicks(domain, length) : tickValues(domain);
   const step = tickStep(values, domain);
   const labels = labelsForTicks(values, step, labelWidth);
   const ticks = values.map((value, index) => {
@@ -94,11 +94,21 @@ export function boundedDimension(value: number): number {
     : 1;
 }
 
-function tickValues(domain: ChartNumericDomain): readonly number[] {
+/** The densest ticks that each get their own row; the full set when none do. */
+function rowTicks(domain: ChartNumericDomain, rows: number): readonly number[] {
+  for (let count = CHART_AXIS_TICKS; count >= 2; count -= 1) {
+    const values = tickValues(domain, count);
+    const taken = new Set(values.map((value) => Math.round(ratioFor(value, domain) * (rows - 1))));
+    if (taken.size === values.length) return values;
+  }
+  return tickValues(domain);
+}
+
+function tickValues(domain: ChartNumericDomain, count = CHART_AXIS_TICKS): readonly number[] {
   if (domain.min === domain.max) return [domain.min];
   const span = domain.max - domain.min;
   if (!Number.isFinite(span)) return uniformTickValues(domain);
-  return buildNiceTickValues(domain, niceStep(span / (CHART_AXIS_TICKS - 1)));
+  return buildNiceTickValues(domain, niceStep(span / (count - 1)));
 }
 
 function buildNiceTickValues(domain: ChartNumericDomain, step: number): readonly number[] {
