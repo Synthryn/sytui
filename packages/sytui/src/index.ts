@@ -39,6 +39,7 @@ export type {
   SytuiTextInputController,
 } from "./input-binding.ts";
 export * from "./theme.ts";
+export { accessibility } from "./core/accessibility.ts";
 export { ThemeProvider, useThemeScope } from "./theme-provider/index.ts";
 export * from "./components/index.ts";
 export type { SpacingDensity, ThemeProviderProps, ThemeVariables } from "./theme-provider/index.ts";

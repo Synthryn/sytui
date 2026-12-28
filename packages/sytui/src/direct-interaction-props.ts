@@ -3,6 +3,10 @@ import { isSemanticRole, semanticRoleSemantics, type SemanticRole } from "./spec
 import type { DirectInstance } from "./react/index.ts";
 
 const MAX_NAME = 512;
+/** Longest text one announcement carries: the accessibility schema's bound for a live update. */
+const MAX_LIVE_TEXT = 16_384;
+/** Landmarks whose content is not their name. */
+const UNNAMED_BY_CONTENT: ReadonlySet<SemanticRole> = new Set(["form", "navigation"]);
 const PRESS_COMMAND = /^sytui\/(\d+)\/press$/u;
 
 function isHandler(value: unknown): value is (event: unknown) => unknown {
@@ -250,14 +254,26 @@ export function accessibilitySource(
           : null);
   if (role === null) return null;
   const input = instance.kind === "input";
+  const content = UNNAMED_BY_CONTENT.has(role) ? role : null;
   const name = (
-    labelledBy.text.length > 0 ? labelledBy.text : (label ?? textOf(instance, { left: MAX_NAME }))
+    labelledBy.text.length > 0
+      ? labelledBy.text
+      : (label ?? content ?? textOf(instance, { left: MAX_NAME }))
   )
     .slice(0, MAX_NAME)
     .trim();
   if (name.length === 0 && !input) return null;
   const focusable = isFocusable(instance);
-  const live = props["aria-live"];
+  const politeness = props["aria-live"];
+  const live =
+    politeness === "polite" || politeness === "assertive" || politeness === "off"
+      ? politeness
+      : null;
+  // A live region announces what it holds, not what it is called.
+  const announced =
+    (live ?? semanticRoleSemantics(role).defaultLive) === "off"
+      ? ""
+      : textOf(instance, { left: MAX_LIVE_TEXT }).slice(0, MAX_LIVE_TEXT).trim();
   return {
     id: instance.handle.node,
     parentId,
@@ -272,7 +288,8 @@ export function accessibilitySource(
     value: valueText(instance),
     state: accessibilityState(instance, role, lookup),
     relationships: Object.freeze([...labelledBy.nodes, ...describedBy.nodes]),
-    ...(live === "polite" || live === "assertive" || live === "off" ? { live } : {}),
+    ...(live === null ? {} : { live }),
+    ...(announced === "" ? {} : { text: announced }),
     actions: Object.freeze([
       ...(pressable ? (["activate"] as const) : []),
       ...(focusable ? (["focus"] as const) : []),

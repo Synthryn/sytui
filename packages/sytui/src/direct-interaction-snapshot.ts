@@ -1,4 +1,8 @@
-import { createAccessibilitySnapshot, type AccessibilitySourceNode } from "./core/accessibility.ts";
+import {
+  createAccessibilitySnapshot,
+  type AccessibilitySourceNode,
+  announcedAlready,
+} from "./core/accessibility.ts";
 import { type CommandDefinition } from "./core/interaction-shared.ts";
 import { type FocusScopeDefinition } from "./core/interaction-focus.ts";
 import { type InteractionTarget } from "./core/interaction-events.ts";
@@ -612,7 +616,7 @@ function restampedAccessibility(
     return null;
   }
   return Object.freeze({
-    ...known,
+    ...announcedAlready(known),
     revision: revision.toString(10),
     focusedNodeId: focused === null ? null : focused.toString(10),
   });
@@ -656,7 +660,6 @@ export function buildSnapshot(
   if (accessibility === null) {
     const projected = createAccessibilitySnapshot({
       focusedNodeId: focused,
-      fullResync: true,
       ...(previous === undefined ? {} : { previousSnapshot: previous.accessibility }),
       nodes: builder.publishedAccessibility(),
       revision,

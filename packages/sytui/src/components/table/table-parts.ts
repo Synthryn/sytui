@@ -202,7 +202,7 @@ export const TableRow = memo(function TableRow(props: RowViewProps): ReactElemen
     toIntrinsicProps({
       ...item.hostProps,
       ...data,
-      "aria-label": rowProps["aria-label"],
+      "aria-label": rowProps["aria-label"] ?? (props.rowText || undefined),
       "aria-selected": manager.selectionMode === "none" ? undefined : item.values.isSelected,
       className,
       style:
