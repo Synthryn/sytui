@@ -13,6 +13,7 @@ import { useEvent } from "../shared/utils.ts";
 import {
   FormStateContext,
   type FormField,
+  type FormValue,
   type FormStateValue,
   type ValidationBehavior,
 } from "./form-context.ts";
@@ -20,9 +21,12 @@ import {
 export type FormRenderProps = RenderValues;
 
 /** What `onSubmit` receives: the value of every registered field that has a `name` (see `Form`). */
+export type { FormValue };
+
 export interface FormSubmitEvent {
   readonly type: "submit";
-  readonly data: Readonly<Record<string, string>>;
+  /** A `CheckboxGroup` holds the list of its selected values. */
+  readonly data: Readonly<Record<string, FormValue>>;
 }
 
 export interface FormResetEvent {
@@ -70,8 +74,9 @@ export function Form(props: FormProps): ReactElement {
   const { validationBehavior = "native", validationErrors } = merged;
   const [fields] = useState(() => new Set<FormField>());
   const submit = useEvent((): void => {
-    const all = [...fields];
-    const results = all.map((field) => ({ field, ...field.commit() }));
+    const all = [...fields].filter((field) => field.isDisabled !== true);
+    const judged = all.filter((field) => field.isReadOnly !== true);
+    const results = judged.map((field) => ({ field, ...field.commit() }));
     const invalid = results.filter(
       (result) => result.isInvalid && result.field.validationBehavior === "native",
     );
@@ -86,8 +91,11 @@ export function Form(props: FormProps): ReactElement {
       invalid[0]?.field.focus();
       return;
     }
-    const data: Record<string, string> = {};
-    for (const field of all) if (field.name !== undefined) data[field.name] = field.value();
+    const data: Record<string, FormValue> = {};
+    for (const field of all) {
+      const value = field.value();
+      if (field.name !== undefined && value !== undefined) data[field.name] = value;
+    }
     merged.onSubmit?.({ type: "submit", data });
   });
   const reset = useEvent((): void => {

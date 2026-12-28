@@ -1,3 +1,5 @@
+import type { ValidationBehavior } from "../form/form-context.ts";
+import { useValueField } from "../form/use-value-field.ts";
 import { omitUndefined } from "../../runtime/optional.ts";
 import { FIELD_STACK } from "../shared/spacing.ts";
 import { createElement, useState, type ReactElement, type Ref } from "react";
@@ -60,6 +62,9 @@ export interface NumberFieldProps extends RenderProps<NumberFieldRenderProps> {
   "aria-label"?: string;
   "aria-labelledby"?: string;
   "aria-describedby"?: string;
+  /** The key of the value in the data of a `Form`. */
+  name?: string;
+  validationBehavior?: ValidationBehavior;
   slot?: string | null;
   ref?: Ref<DirectHandle>;
 }
@@ -158,7 +163,26 @@ export function NumberField(props: NumberFieldProps): ReactElement {
   const inherited = useLocale();
   const locale = merged.locale ?? inherited.locale;
   const state = useNumberFieldState(stateOptions(merged, locale));
-  const validation = state.displayValidation;
+  const validity = useValueField({
+    name: merged.name,
+    validationBehavior: merged.validationBehavior,
+    isDisabled,
+    isReadOnly,
+    isRequired,
+    isInvalid: merged.isInvalid,
+    value: Number.isNaN(state.numberValue) ? "" : String(state.numberValue),
+    verdict: state.realtimeValidation,
+    onCommit: () => {
+      state.commit();
+      state.commitValidation();
+    },
+    reset: () => {
+      if (merged.value === undefined) state.setNumberValue(state.defaultNumberValue);
+      state.resetValidation();
+    },
+    focus: () => context.focusControl(),
+  });
+  const validation = validity.isInvalid ? validity : state.displayValidation;
   const isInvalid = merged.isInvalid === true || validation.isInvalid;
   const { labelProps, fieldProps, descriptionProps, errorMessageProps, context } = useField({
     "aria-label": merged["aria-label"],
@@ -247,7 +271,7 @@ export function NumberField(props: NumberFieldProps): ReactElement {
         }),
         provide(FieldErrorContext, {
           isInvalid,
-          validationErrors: validation.validationErrors,
+          validationErrors: [...validation.validationErrors],
         }),
         provide(GroupContext, { isDisabled, isInvalid, isReadOnly, isRequired }),
         provide(InputContext, input),

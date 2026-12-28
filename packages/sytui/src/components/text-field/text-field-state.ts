@@ -84,10 +84,14 @@ export function useTextFieldState(props: TextFieldStateProps): TextFieldState {
   });
   useFormField(form, {
     name: props.name,
+    isDisabled: props.isDisabled === true,
+    isReadOnly: props.isReadOnly === true,
     validationBehavior: behavior,
     value: () => value,
     commit: () => {
-      validation.commitValidation();
+      commit();
+      // An error already shown stays: a submit did not fix it (a server error clears on an edit).
+      if (!validation.displayValidation.isInvalid) validation.commitValidation();
       return validation.realtimeValidation;
     },
     reset: () => {

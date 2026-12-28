@@ -74,6 +74,8 @@ export function DateFieldFrame(input: DateFieldFrameInput): ReactElement {
   useLayoutEffect(() => autoFocus(), []);
   useFormField(useContext(FormStateContext), {
     name: props.name,
+    isDisabled,
+    isReadOnly: state.isReadOnly,
     validationBehavior: useValidationBehavior(props.validationBehavior),
     value: () => formValue,
     commit: () => {

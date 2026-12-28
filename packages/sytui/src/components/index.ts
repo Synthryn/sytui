@@ -109,6 +109,7 @@ export {
   type FormRenderProps,
   type FormResetEvent,
   type FormSubmitEvent,
+  type FormValue,
   type FormStateValue,
   type ValidationBehavior,
 } from "./form/index.ts";

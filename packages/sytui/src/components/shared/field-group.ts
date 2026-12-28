@@ -15,6 +15,7 @@ export interface UseFieldGroupInput {
   "aria-describedby"?: string | undefined;
   isDisabled: boolean;
   isInvalid: boolean;
+  validationErrors?: readonly string[] | undefined;
   /** The group's label ends in the required marker. */
   isRequired?: boolean | undefined;
   ref: Ref<DirectHandle> | undefined;
@@ -74,7 +75,10 @@ export function useFieldGroup(input: UseFieldGroupInput): FieldGroup {
           errorMessage: field.errorMessageProps,
         },
       }),
-      provide(FieldErrorContext, { isInvalid: input.isInvalid, validationErrors: [] }),
+      provide(FieldErrorContext, {
+        isInvalid: input.isInvalid,
+        validationErrors: [...(input.validationErrors ?? [])],
+      }),
     ],
     isFocusWithin: within && !input.isDisabled,
     root,

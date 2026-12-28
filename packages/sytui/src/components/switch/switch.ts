@@ -1,3 +1,4 @@
+import { useValueField } from "../form/use-value-field.ts";
 import { useDrawing } from "../../react/root-context.ts";
 import { createElement, type ReactElement, type Ref } from "react";
 import { switchMark } from "../shared/selection-marks.ts";
@@ -41,6 +42,10 @@ export interface SwitchProps extends SelectionInteractionProps, RenderProps<Swit
   "aria-label"?: string;
   "aria-labelledby"?: string;
   "aria-describedby"?: string;
+  /** The key of the value in the data of a `Form`. */
+  name?: string;
+  /** What a `Form` submits while it is on; default `"on"`. */
+  value?: string;
   slot?: string | null;
   ref?: Ref<DirectHandle>;
 }
@@ -66,6 +71,17 @@ export function Switch(props: SwitchProps): ReactElement {
     isDisabled,
     onActivate: () => toggle.toggle(),
     ref,
+  });
+  useValueField({
+    name: merged.name,
+    isDisabled,
+    isReadOnly,
+    isRequired: false,
+    value: isSelected ? (merged.value ?? "on") : undefined,
+    reset: () => {
+      if (merged.isSelected === undefined) toggle.setSelected(toggle.defaultSelected);
+    },
+    focus: () => control.handle.current?.focus(),
   });
   const values: SwitchRenderProps = {
     isSelected,

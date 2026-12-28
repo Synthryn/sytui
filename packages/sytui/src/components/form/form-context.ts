@@ -3,13 +3,20 @@ import { createContext, useLayoutEffect, useMemo, useRef } from "react";
 /** How a field reports invalidity: `"native"` holds it back until the user commits (blur, Enter, submit) and blocks submit; `"aria"` shows it live and never blocks submit. */
 export type ValidationBehavior = "native" | "aria";
 
+/** One field's entry in the data of a submit. */
+export type FormValue = string | readonly string[];
+
 /** What a field tells its `Form`; a field registers one while mounted. */
 export interface FormField {
   /** The key of the field's value in the submitted data. */
   readonly name: string | undefined;
   /** `"native"` fields block a submit while invalid; `"aria"` fields never do. */
   readonly validationBehavior: ValidationBehavior;
-  readonly value: () => string;
+  /** A disabled field is not judged and is left out of the data; a read-only one is only not judged. */
+  readonly isDisabled?: boolean;
+  readonly isReadOnly?: boolean;
+  /** `undefined` leaves the field out of the data; a field with several values returns a list. */
+  readonly value: () => FormValue | undefined;
   /** Commits the field's pending validation so the user sees it, then reports whether the field is invalid. */
   readonly commit: () => { isInvalid: boolean; validationErrors: readonly string[] };
   /** Restores the field's default value and clears its validation. */
@@ -42,6 +49,12 @@ export function useFormField(form: FormStateValue | null, field: FormField): voi
       },
       get validationBehavior() {
         return latest.current.validationBehavior;
+      },
+      get isDisabled() {
+        return latest.current.isDisabled === true;
+      },
+      get isReadOnly() {
+        return latest.current.isReadOnly === true;
       },
       value: () => latest.current.value(),
       commit: () => latest.current.commit(),

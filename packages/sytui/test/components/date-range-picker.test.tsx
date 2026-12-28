@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Button } from "../../src/components/button/button.ts";
 import { Dialog } from "../../src/components/dialog/dialog.ts";
 import { FieldError } from "../../src/components/field-error/field-error.ts";
-import { Form } from "../../src/components/form/form.ts";
+import { Form, type FormSubmitEvent } from "../../src/components/form/form.ts";
 import { Label } from "../../src/components/label/label.ts";
 import { Group } from "../../src/components/group/group.ts";
 import { Popover } from "../../src/components/popover/popover.ts";
@@ -77,7 +77,7 @@ describe("DateRangePicker", () => {
   });
 
   it("submits the start and end under their names", async () => {
-    let data: Record<string, string> = {};
+    let data: FormSubmitEvent["data"] = {};
     const view = await mount(
       h(
         Form,

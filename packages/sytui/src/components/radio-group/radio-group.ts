@@ -1,3 +1,6 @@
+import { focusFirst } from "../../direct-focus.ts";
+import type { ValidationBehavior } from "../form/form-context.ts";
+import { useValueField } from "../form/use-value-field.ts";
 import { createElement, useMemo, type ReactElement, type Ref } from "react";
 import { omitUndefined } from "../../runtime/optional.ts";
 import { useRadioGroupState } from "../shared/lazy-stately.ts";
@@ -41,6 +44,9 @@ export interface RadioGroupProps extends RenderProps<RadioGroupRenderProps> {
   "aria-label"?: string;
   "aria-labelledby"?: string;
   "aria-describedby"?: string;
+  /** The key of the value in the data of a `Form`. */
+  name?: string;
+  validationBehavior?: ValidationBehavior;
   slot?: string | null;
   ref?: Ref<DirectHandle>;
 }
@@ -74,7 +80,24 @@ export function RadioGroup(props: RadioGroupProps): ReactElement {
       onChange: merged.onChange,
     }),
   );
-  const group = useFieldGroup({ ...merged, isDisabled, isInvalid: state.isInvalid, ref });
+  const validity = useValueField({
+    name: merged.name,
+    validationBehavior: merged.validationBehavior,
+    isDisabled,
+    isReadOnly: state.isReadOnly,
+    isRequired: state.isRequired,
+    isInvalid: merged.isInvalid,
+    value: state.selectedValue ?? undefined,
+    reset: () => {
+      if (merged.value === undefined) state.setSelectedValue(state.defaultSelectedValue);
+    },
+    focus: () => {
+      if (group.root.current !== null) focusFirst(group.root.current);
+    },
+  });
+  const isInvalid = state.isInvalid || validity.isInvalid;
+  const { validationErrors } = validity;
+  const group = useFieldGroup({ ...merged, isDisabled, isInvalid, validationErrors, ref });
   const members = useMemo(() => new WeakMap<DirectHandle, string>(), []);
   const move = useEvent((forward: boolean): DirectHandle | null => {
     const root = group.root.current;
@@ -91,7 +114,7 @@ export function RadioGroup(props: RadioGroupProps): ReactElement {
     isDisabled,
     isReadOnly: state.isReadOnly,
     isRequired: state.isRequired,
-    isInvalid: state.isInvalid,
+    isInvalid,
     isFocusWithin: group.isFocusWithin,
   };
   const resolved = useRenderProps({
@@ -119,7 +142,7 @@ export function RadioGroup(props: RadioGroupProps): ReactElement {
           "aria-orientation": orientation,
           ...group.hostProps,
           ...resolved,
-          ...(state.isInvalid ? { isInvalid: true, "aria-invalid": true } : {}),
+          ...(isInvalid ? { isInvalid: true, "aria-invalid": true } : {}),
           ...(state.isRequired ? { "aria-required": true } : {}),
           ...(isDisabled ? { isDisabled: true } : {}),
         }),

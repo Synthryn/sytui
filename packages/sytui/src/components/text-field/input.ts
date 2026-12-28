@@ -137,6 +137,9 @@ function useInputParts(
   /** For the box around a `boxed` text. */
   hoverProps: HoverResult["hoverProps"];
 } {
+  if ("type" in props && props.type === "password") {
+    throw new Error('type="password" is not supported: the value would be drawn in clear text');
+  }
   const [value, setValue] = useControlledState(
     props.value,
     props.defaultValue ?? "",

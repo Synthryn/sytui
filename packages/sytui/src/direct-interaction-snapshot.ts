@@ -24,6 +24,11 @@ import {
 const PRESS_KEYS = Object.freeze([
   Object.freeze({ keys: Object.freeze([Object.freeze({ key: "Enter" })]) }),
   Object.freeze({ keys: Object.freeze([Object.freeze({ key: "Space" })]) }),
+  Object.freeze({
+    keys: Object.freeze([
+      Object.freeze({ key: "Space", modifiers: Object.freeze(["control"] as const) }),
+    ]),
+  }),
 ]);
 /** A collection item is also pressed by Ctrl+Space, which toggles it in the selection. */
 const ITEM_PRESS_KEYS = Object.freeze([

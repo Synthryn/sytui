@@ -162,6 +162,11 @@ export function hostElementOf(type: string, props: Props): HostElement {
   if (rejected !== undefined) {
     throw new ReactHostError(`<${type}> needs a browser engine and is not supported: ${rejected}.`);
   }
+  if (type === "input" && props.type === "password") {
+    throw new ReactHostError(
+      'type="password" is not supported: the value would be drawn in clear text',
+    );
+  }
   const entry = TABLE.get(type);
   if (entry === undefined) return { type, props };
   // React never mutates a props object, and the host config asks about the same one several times

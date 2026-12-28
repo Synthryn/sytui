@@ -138,6 +138,8 @@ function usePickerForm(input: PickerFrameInput, segments: FocusManager): void {
   const [first, second] = input.entries;
   useFormField(form, {
     name: first.name,
+    isDisabled: input.isDisabled,
+    isReadOnly: input.isReadOnly,
     validationBehavior: input.validationBehavior,
     value: () => first.value,
     commit: () => {

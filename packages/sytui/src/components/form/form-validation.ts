@@ -1,4 +1,4 @@
-import { useContext, useMemo, useState } from "react";
+import { useContext, useMemo, useState, useRef } from "react";
 import { formValidationContext } from "../shared/lazy-stately.ts";
 import type { ValidationBehavior } from "./form-context.ts";
 
@@ -76,9 +76,10 @@ export function useFormValidationState(props: UseFormValidationStateProps): Form
     setServerCleared(false);
   }
   const server = invalidWith(serverCleared ? [] : serverMessages);
+  // The errors a commit cleared, so a submit in the same turn no longer judges them.
+  const clearedErrors = useRef<typeof serverErrors | null>(null);
   const [shown, setShown] = useState<FormValidation>(VALID);
   const [commitQueued, setCommitQueued] = useState(false);
-  const realtime = controlled ?? server ?? client ?? builtinValidation ?? VALID;
   // A queued commit shows what this render validates, so a value changed in the same event counts.
   if (commitQueued) {
     setCommitQueued(false);
@@ -90,10 +91,14 @@ export function useFormValidationState(props: UseFormValidationStateProps): Form
       ? (controlled ?? server ?? shown)
       : (controlled ?? server ?? client ?? builtinValidation ?? shown);
   return {
-    realtimeValidation: realtime,
+    get realtimeValidation() {
+      const judged = clearedErrors.current === serverErrors ? null : server;
+      return controlled ?? judged ?? client ?? builtinValidation ?? VALID;
+    },
     displayValidation: display,
     commitValidation: () => {
       if (validationBehavior === "native") setCommitQueued(true);
+      clearedErrors.current = serverErrors;
       setServerCleared(true);
     },
     resetValidation: () => {

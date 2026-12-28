@@ -1,3 +1,5 @@
+import { useValueField } from "../form/use-value-field.ts";
+import type { ValidationBehavior } from "../form/form-context.ts";
 import { omitUndefined } from "../../runtime/optional.ts";
 import { createContext, createElement, useContext, type ReactElement, type Ref } from "react";
 import { checkboxMark } from "../shared/selection-marks.ts";
@@ -52,6 +54,9 @@ export interface CheckboxProps extends SelectionInteractionProps, RenderProps<Ch
   "aria-label"?: string;
   "aria-labelledby"?: string;
   "aria-describedby"?: string;
+  /** The key of the value in the data of a `Form`; a checkbox in a `CheckboxGroup` leaves it to the group. */
+  name?: string;
+  validationBehavior?: ValidationBehavior;
   slot?: string | null;
   ref?: Ref<DirectHandle>;
 }
@@ -74,7 +79,6 @@ export function Checkbox(props: CheckboxProps): ReactElement {
   const value = merged.value;
   const isDisabled = merged.isDisabled === true || group?.isDisabled === true;
   const isReadOnly = merged.isReadOnly === true || group?.isReadOnly === true;
-  const isInvalid = merged.isInvalid === true || group?.isInvalid === true;
   const isRequired = merged.isRequired === true || group?.isRequired === true;
   const toggle = useToggleState(
     omitUndefined({
@@ -99,6 +103,21 @@ export function Checkbox(props: CheckboxProps): ReactElement {
     onActivate: () => toggle.toggle(),
     ref,
   });
+  // A box of a group is the group's value; only a box on its own is a field.
+  const validity = useValueField({
+    name: group === null ? merged.name : undefined,
+    validationBehavior: merged.validationBehavior,
+    isDisabled: group !== null || isDisabled,
+    isReadOnly,
+    isRequired: group === null && isRequired,
+    isInvalid: merged.isInvalid,
+    value: group === null && isSelected ? (value ?? "on") : undefined,
+    reset: () => {
+      if (merged.isSelected === undefined) toggle.setSelected(toggle.defaultSelected);
+    },
+    focus: () => control.handle.current?.focus(),
+  });
+  const isInvalid = merged.isInvalid === true || group?.isInvalid === true || validity.isInvalid;
   const values: CheckboxRenderProps = {
     isSelected,
     isIndeterminate,

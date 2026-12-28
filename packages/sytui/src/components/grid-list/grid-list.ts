@@ -146,7 +146,7 @@ function GridListRow(props: {
     "div",
     toIntrinsicProps({
       ...item.hostProps,
-      "aria-label": itemProps["aria-label"],
+      "aria-label": itemProps["aria-label"] ?? (node.textValue || undefined),
       "aria-selected": manager.selectionMode === "none" ? undefined : item.values.isSelected,
       ...resolved,
       // Focus inside the row (a click on its button) makes it the collection's focused row.

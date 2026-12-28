@@ -201,10 +201,26 @@ function useSelectTrigger(
       if (key === "arrowdown" || key === "arrowup") {
         event.preventDefault();
         openList(key === "arrowdown" ? "first" : "last", false);
+      } else if (key === "arrowleft" || key === "arrowright") {
+        event.preventDefault();
+        stepSelection(state, key === "arrowleft" ? "getKeyBefore" : "getKeyAfter");
       } else if (typeSelectProps.onKeyDown?.(event) !== true) event.continuePropagation();
     },
   };
   return triggerProps;
+}
+
+/** Left and Right on the closed trigger choose the option before or after, as in a native select. */
+function stepSelection(state: SelectState<unknown>, step: "getKeyBefore" | "getKeyAfter"): void {
+  const { collection, selectedKey } = state;
+  let key = selectedKey === null ? collection.getFirstKey() : collection[step](selectedKey);
+  while (key !== null) {
+    if (collection.getItem(key)?.type === "item" && !state.disabledKeys.has(key)) {
+      state.setSelectedKey(key);
+      return;
+    }
+    key = collection[step](key);
+  }
 }
 
 /** Validation of the choice and its registration with the enclosing `Form`. */
@@ -237,10 +253,12 @@ function useSelectValidation(
   useEffect(() => commit(selectedKey), [selectedKey, commit]);
   useFormField(form, {
     name: merged.name,
+    isDisabled: merged.isDisabled === true,
     validationBehavior: behavior,
     value: () => value,
     commit: () => {
-      validation.commitValidation();
+      // An error already shown stays: a submit did not fix it (a server error clears on an edit).
+      if (!validation.displayValidation.isInvalid) validation.commitValidation();
       return validation.realtimeValidation;
     },
     reset: () => {

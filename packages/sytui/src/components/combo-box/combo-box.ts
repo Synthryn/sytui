@@ -284,10 +284,12 @@ function useComboBoxValidation(
   useEffect(() => commit(selectedKey), [selectedKey, commit]);
   useFormField(form, {
     name: merged.name,
+    isDisabled: merged.isDisabled === true,
     validationBehavior: behavior,
     value: () => value,
     commit: () => {
-      validation.commitValidation();
+      // An error already shown stays: a submit did not fix it (a server error clears on an edit).
+      if (!validation.displayValidation.isInvalid) validation.commitValidation();
       return validation.realtimeValidation;
     },
     reset: () => {
