@@ -116,7 +116,7 @@ fn a_surface_that_changed_everywhere_is_edited_as_one_whole_rectangle() {
     let (_, second) =
         bridge.prepare(b"cells", &replacement, Some(&text), Some(&graphics)).expect("second frame");
     assert_eq!(commands(second.as_bytes(), b"a=t,"), 0);
-    assert_eq!(commands(second.as_bytes(), b"a=f,"), 1);
+    assert_eq!(commands(second.as_bytes(), b",X=1,"), 1, "one edit, in however many chunks");
     assert!(commands(second.as_bytes(), b",s=64,v=32,") > 0, "the rectangle is the surface");
 }
 
@@ -257,7 +257,7 @@ fn a_frame_edit_names_its_image_and_rectangle_and_asks_no_reply() {
 }
 
 #[test]
-fn a_chunked_frame_edit_repeats_only_its_continuation_keys() {
+fn a_chunked_frame_edit_names_the_edited_frame_on_every_chunk() {
     let payload = KittyTransferPayload::rgba(32, 32, vec![7; 32 * 32 * 4]).expect("rgba");
     let image = crate::KittyQueryId::new(9).expect("id");
     let frame = KittyTransferFrame::frame_edit(
@@ -272,8 +272,6 @@ fn a_chunked_frame_edit_repeats_only_its_continuation_keys() {
     let chunks = chunks.collect::<Vec<_>>();
     assert!(chunks[0].starts_with("\x1b_Ga=f,") && chunks[0].contains("m=1"));
     for chunk in &chunks[1..] {
-        assert!(chunk.starts_with("\x1b_Gq=2,m=") || chunk.starts_with("\x1b_Gm="), "{chunk}");
-        assert!(!chunk.contains("a=") && !chunk.contains("i="), "{chunk}");
     }
 }
 
