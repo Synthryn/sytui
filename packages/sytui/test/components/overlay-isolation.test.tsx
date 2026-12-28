@@ -21,7 +21,11 @@ describe("context at an overlay boundary", () => {
           DialogTrigger,
           { defaultOpen: true },
           h(Button, null, "Open"),
-          h(Popover, null, h(Dialog, { "aria-label": "Form" }, h(Input, { "aria-label": "Inner" }))),
+          h(
+            Popover,
+            null,
+            h(Dialog, { "aria-label": "Form" }, h(Input, { "aria-label": "Inner" })),
+          ),
         ),
       ),
       { columns: 40, rows: 14 },

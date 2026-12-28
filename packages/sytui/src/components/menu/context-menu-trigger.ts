@@ -72,7 +72,8 @@ export function ContextMenuTrigger(given: ContextMenuTriggerProps): ReactElement
               openAt({ x: event.column, y: event.row, width: 1, height: 1 }, null),
             onKeyDown: (event: DirectKeyEvent): void => {
               const key = event.key.toLowerCase();
-              const menuKey = key === "menu" || (key === "f10" && event.modifiers.includes("shift"));
+              const menuKey =
+                key === "menu" || (key === "f10" && event.modifiers.includes("shift"));
               const rect = menuKey ? event.target.getRect() : null;
               if (rect === null) return;
               event.preventDefault();

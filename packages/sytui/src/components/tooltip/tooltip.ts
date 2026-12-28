@@ -1,5 +1,7 @@
 import { omitUndefined } from "../../runtime/optional.ts";
 import {
+  useState,
+  useCallback,
   createElement,
   useContext,
   useMemo,
@@ -26,13 +28,14 @@ import {
 import { Provider, createSlotContext, provide, useContextProps } from "../shared/slots.ts";
 import { TooltipTriggerStateContext } from "./tooltip-state.ts";
 import { useRefProp } from "../shared/utils.ts";
+import { useEntering, useExitPresence } from "../shared/overlay/use-presence.ts";
 
 export interface TooltipRenderProps extends RenderValues {
   /** The side of the trigger the tooltip is on, after flipping. */
   placement: PlacementSide;
-  /** Reserved for enter animations; always false. */
+  /** True on the first render, to start an enter transition from. */
   isEntering: boolean;
-  /** Reserved for exit animations; always false. */
+  /** Closed, and kept for `exitDuration` milliseconds. */
   isExiting: boolean;
 }
 
@@ -43,6 +46,8 @@ export interface TooltipProps extends RenderProps<TooltipRenderProps>, OverlayTr
   /** Default `"top"`; see `Popover`. */
   placement?: string;
   offset?: number;
+  /** Milliseconds the tooltip stays, `isExiting`, after it closes. Default 0. */
+  exitDuration?: number;
   crossOffset?: number;
   /** Use the opposite side when the preferred one overflows. Default true. */
   shouldFlip?: boolean;
@@ -65,21 +70,32 @@ const HOST_PROPS = [
   "containerPadding",
 ];
 
-function TooltipOverlay(props: TooltipProps & { position: OverlayPosition }): ReactElement {
+interface TooltipOverlayProps extends TooltipProps {
+  isExiting: boolean;
+  position: OverlayPosition;
+  registerArrow: () => () => void;
+  hasArrow: boolean;
+}
+
+function TooltipOverlay(props: TooltipOverlayProps): ReactElement {
   const refProp = useRefProp(props);
   const { position } = props;
   const trigger = useContext(TooltipTriggerStateContext);
   const values: TooltipRenderProps = {
     placement: position.placement,
-    isEntering: false,
-    isExiting: false,
+    isEntering: useEntering(),
+    isExiting: props.isExiting,
   };
   const { children, ...resolved } = useRenderProps({
     ...props,
     values,
     defaultClassName: TOOLTIP_CLASS_NAME,
   });
-  const arrow = useMemo(() => ({ placement: position.placement }), [position.placement]);
+  const { registerArrow } = props;
+  const arrow = useMemo(
+    () => ({ placement: position.placement, register: registerArrow }),
+    [position.placement, registerArrow],
+  );
   return createElement(
     "overlay",
     toIntrinsicProps(
@@ -94,6 +110,7 @@ function TooltipOverlay(props: TooltipProps & { position: OverlayPosition }): Re
         onHoverStart: () => trigger?.open(true),
         onHoverEnd: () => trigger?.close(),
         "data-placement": position.placement,
+        "data-arrow-gap": props.hasArrow,
         ...refProp,
       },
       HOST_PROPS,
@@ -106,17 +123,25 @@ function TooltipOverlay(props: TooltipProps & { position: OverlayPosition }): Re
   );
 }
 
-function TooltipInner(props: TooltipProps): ReactElement | null {
+function TooltipInner(props: TooltipProps & { isExiting: boolean }): ReactElement | null {
   const { triggerRef } = props;
   if (triggerRef === undefined) {
     throw new Error("Tooltip needs a triggerRef, or a TooltipTrigger around it");
   }
+  const [hasArrow, setArrow] = useState(false);
+  const registerArrow = useCallback(() => {
+    setArrow(true);
+    return () => setArrow(false);
+  }, []);
   const position = useOverlayPosition({
     ...props,
     triggerRef,
     placement: props.placement ?? "top",
+    offset: props.offset ?? (hasArrow ? 1 : 0),
   });
-  return position.isAnchored ? createElement(TooltipOverlay, { ...props, position }) : null;
+  return position.isAnchored
+    ? createElement(TooltipOverlay, { ...props, position, registerArrow, hasArrow })
+    : null;
 }
 
 /** Stays open while the pointer is on it. Opened by the enclosing `TooltipTrigger`, or controlled by `isOpen`. */
@@ -126,5 +151,8 @@ export function Tooltip(props: TooltipProps): ReactElement | null {
   const localState = useOverlayTriggerState(merged);
   const own = merged.isOpen !== undefined || merged.defaultOpen !== undefined;
   const isOpen = own || contextState === null ? localState.isOpen : contextState.isOpen;
-  return isOpen ? createElement(TooltipInner, omitUndefined({ ...merged, ref })) : null;
+  const { isPresent, isExiting } = useExitPresence(isOpen, merged.exitDuration ?? 0);
+  return isPresent
+    ? createElement(TooltipInner, omitUndefined({ ...merged, ref, isExiting }))
+    : null;
 }

@@ -342,7 +342,8 @@ function validateProjectionInput(input: AccessibilityProjectionInput): void {
   if (input === null || typeof input !== "object")
     invalid("an accessibility projection input", "non-object");
   const { nodes } = input;
-  if (!Array.isArray(input.nodes)) invalid(`at most ${MAX_ACCESSIBILITY_NODES} accessibility nodes`, "non-array");
+  if (!Array.isArray(input.nodes))
+    invalid(`at most ${MAX_ACCESSIBILITY_NODES} accessibility nodes`, "non-array");
   const over = nodes[MAX_ACCESSIBILITY_NODES];
   if (over !== undefined) {
     const named = over.sensitive === true || over.name === "" ? "" : ` "${over.name}"`;

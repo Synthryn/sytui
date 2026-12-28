@@ -16,7 +16,7 @@ export function useCollator(options: Intl.CollatorOptions = {}): Intl.Collator {
   );
 }
 
-const NOT_ASCII = /[^\u0000-\u007f]/u;
+const NOT_ASCII = /\P{ASCII}/u;
 
 /** Locale-aware string matching (RAC `useFilter`): `string` has `substring` at its start, end or anywhere. */
 export interface Filter {

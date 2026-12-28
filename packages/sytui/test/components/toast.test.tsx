@@ -295,7 +295,7 @@ describe("Toast queue", () => {
 
   it("hands focus to the next toast when the focused one is closed", async () => {
     const queue = new ToastQueue<Content>();
-    const pressed = vi.fn();
+    const pressed = vi.fn<() => void>();
     const page = h(
       "view",
       { className: "w-full h-full flex-col" },

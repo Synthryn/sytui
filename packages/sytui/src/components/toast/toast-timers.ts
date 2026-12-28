@@ -13,7 +13,7 @@ interface Clock {
 function stop(timer: Timer, clock: Clock): void {
   if (clock.since === null) return;
   timer.pause();
-  clock.left -= Date.now() - clock.since;
+  clock.left -= performance.now() - clock.since;
   clock.since = null;
 }
 
@@ -41,7 +41,7 @@ export function useToastTimers<Content>(
       if (clock.left <= 0) close(key);
       else {
         timer.resume();
-        clock.since = Date.now();
+        clock.since = performance.now();
         running.add(timer);
       }
     }

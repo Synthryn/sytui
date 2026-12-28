@@ -1,4 +1,3 @@
-import * as React from "react";
 import {
   Fragment,
   createElement,
@@ -29,7 +28,7 @@ import {
   type RenderProps,
   type RenderValues,
 } from "../shared/props-render.ts";
-import { useMergedRefs } from "../shared/utils.ts";
+import { useMergedRefs, useEvent } from "../shared/utils.ts";
 import { Provider, createSlotContext, provide, useContextProps } from "../shared/slots.ts";
 import { defineStrings } from "../shared/strings.ts";
 import { ToastStateContext } from "./toast-state.ts";
@@ -132,7 +131,7 @@ export function ToastRegion<Content>(props: ToastRegionProps<Content>): ReactEle
   useLayoutEffect(() => {
     const at = focusedAt.current;
     const own = region.current;
-    if (at === null || own === null) {
+    if (at === null || own === null || visibleToasts.length === 0) {
       // The last toast took the region with it.
       if (at !== null) giveBack(origin.current);
       focusedAt.current = null;
@@ -164,27 +163,28 @@ export function ToastRegion<Content>(props: ToastRegionProps<Content>): ReactEle
       event.consume();
     });
   }, [shown]);
-  const onHoverStart = (): void => {
+  const onHoverStart = useEvent((): void => {
     setHovered(true);
-  };
-  const onHoverEnd = (): void => {
+  });
+  const onHoverEnd = useEvent((): void => {
     setHovered(false);
-  };
+  });
   // Only keyboard focus holds the timers: the host's initial focus on a close button must not.
-  const onFocusWithin = (event: StateEvent): void => {
+  const onFocusWithin = useEvent((event: StateEvent): void => {
     const own = region.current;
     const inside = event.target;
-    const at = own === null ? -1 : toastsIn(own).findIndex((toast) =>
-      isWithin(inside, publicInstanceOf(toast)),
-    );
+    const at =
+      own === null
+        ? -1
+        : toastsIn(own).findIndex((toast) => isWithin(inside, publicInstanceOf(toast)));
     focusedAt.current = at === -1 ? null : at;
     setWithin(event.focusVisible === true);
-  };
-  const onBlurWithin = (event: StateEvent): void => {
+  });
+  const onBlurWithin = useEvent((event: StateEvent): void => {
     // A toast that is being closed loses focus too; only focus that moved elsewhere forgets it.
     if (instanceOfHandle(event.target) !== undefined) focusedAt.current = null;
     setWithin(false);
-  };
+  });
   const values: ToastRegionRenderProps<Content> = {
     visibleToasts: state.visibleToasts,
     isHovered: hovered,

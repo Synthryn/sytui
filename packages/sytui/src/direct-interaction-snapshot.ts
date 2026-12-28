@@ -558,10 +558,12 @@ class SnapshotBuilder {
   /** The records with relationships and `activeDescendant` cut down to the nodes that are published (the projection rejects others). */
   publishedAccessibility(focused: bigint | null): AccessibilitySourceNode[] {
     const published = withinNodeLimit(this.accessibility, focused);
-    const needsCut = published.length < this.accessibility.length || published.some(
-      (record) =>
-        (record.relationships?.length ?? 0) > 0 || record.state.activeDescendant !== undefined,
-    );
+    const needsCut =
+      published.length < this.accessibility.length ||
+      published.some(
+        (record) =>
+          (record.relationships?.length ?? 0) > 0 || record.state.activeDescendant !== undefined,
+      );
     if (!needsCut) return published;
     const ids = new Set(published.map((record) => record.id));
     return published.map((record) => {

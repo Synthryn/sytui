@@ -1,3 +1,4 @@
+import { startInterval, type Timer } from "../../../runtime/timers.ts";
 import { watchHandlerProps } from "../../../handler-errors.ts";
 import { at } from "../../../runtime/indexed.ts";
 import * as React from "react";
@@ -124,7 +125,7 @@ interface Session {
   point: { column: number; row: number };
   readonly unsubscribe: () => void;
   /** Scrolls on while the pointer is held at an edge of a collection. */
-  edge: ReturnType<typeof setInterval> | null;
+  edge: Timer | null;
 }
 
 /** One drag at a time per process: the drag source and the drop targets share this state. */
@@ -164,6 +165,37 @@ function inRect(
 
 function fill(template: string, values: Readonly<Record<string, string>>): string {
   return template.replaceAll(/\{(\w+)\}/gu, (_, name: string) => values[name] ?? "");
+}
+
+/** Where on a hovered item the pointer is, in cells from its start. */
+interface ItemHit {
+  readonly key: Key;
+  readonly inner: number;
+  readonly extent: number;
+  readonly column: number;
+  readonly vertical: boolean;
+}
+
+/** The drop the pointer means on one item: before it, on it or after it. */
+function dropWithin(
+  hit: ItemHit,
+  find: (key: Key, dropPosition: ItemDropTarget["dropPosition"]) => DropTarget | null,
+  after: () => DropTarget | null,
+): DropTarget | null {
+  const { inner, extent } = hit;
+  const hasOn = find(hit.key, "on") !== null;
+  if (hasOn && extent >= 3) {
+    if (inner === 0) return find(hit.key, "before");
+    if (inner === extent - 1) return after();
+    return find(hit.key, "on");
+  }
+  const before = find(hit.key, "before");
+  if (hasOn && before === null) return find(hit.key, "on");
+  // One row offers both: its first columns insert before it, the rest drops on it.
+  if (hasOn && extent === 1 && hit.vertical) {
+    return hit.column < INSERT_COLUMNS ? before : find(hit.key, "on");
+  }
+  return inner < extent / 2 ? before : after();
 }
 
 /** The drag and drop state of one collection: its items' drag props, drop targets and what it renders while a drag is under way. */
@@ -357,8 +389,8 @@ export class CollectionDnd {
     // A dragged item is no target (dropping next to itself changes nothing), nor is anything inside it.
     const skipped = (key: Key): boolean => {
       if (!internal) return false;
-      for (let at: Key | null = key; at !== null; at = this.adapter.parentOf(at)) {
-        if (s.keys.has(at)) return true;
+      for (let node: Key | null = key; node !== null; node = this.adapter.parentOf(node)) {
+        if (s.keys.has(node)) return true;
       }
       return false;
     };
@@ -407,20 +439,8 @@ export class CollectionDnd {
       const extent = vertical ? item.height : item.width;
       const start = begin >= shownAt ? begin - shift : begin;
       if (point < start || point >= start + extent) continue;
-      const inner = point - start;
-      const hasOn = find(key, "on") !== null;
-      if (hasOn && extent >= 3) {
-        if (inner === 0) return find(key, "before");
-        if (inner === extent - 1) return after(index);
-        return find(key, "on");
-      }
-      const before = find(key, "before");
-      if (hasOn && before === null) return find(key, "on");
-      // One row offers both: its first columns insert before it, the rest drops on it.
-      if (hasOn && extent === 1 && vertical) {
-        return column < item.column + INSERT_COLUMNS ? before : find(key, "on");
-      }
-      return inner < extent / 2 ? before : after(index);
+      const hit = { key, inner: point - start, extent, column: column - item.column, vertical };
+      return dropWithin(hit, find, () => after(index));
     }
     // Past the last item (or an empty collection).
     const root = list.find((t) => t.type === "root") ?? null;
@@ -626,17 +646,16 @@ function cancel(speak = true): void {
 }
 
 function stopEdge(s: Session): void {
-  if (s.edge !== null) clearInterval(s.edge);
+  s.edge?.cancel();
   s.edge = null;
 }
 
 /** Keeps scrolling while the pointer is held at an edge of the collection it is over. */
 function watchEdge(s: Session): void {
   stopEdge(s);
-  const scroll = (): boolean =>
-    (s.over?.dnd ?? s.source).scrollAtEdge(s.point.column, s.point.row);
+  const scroll = (): boolean => (s.over?.dnd ?? s.source).scrollAtEdge(s.point.column, s.point.row);
   if (!scroll()) return;
-  s.edge = setInterval(() => {
+  s.edge = startInterval(() => {
     if (!scroll()) return stopEdge(s);
     pick(s);
     emit();

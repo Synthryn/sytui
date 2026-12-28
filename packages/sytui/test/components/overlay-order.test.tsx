@@ -41,9 +41,9 @@ function Confirm(props: { readonly onYes: () => void }): ReactElement {
   );
 }
 
-afterEach(unmountAll);
-
 describe("overlay order", () => {
+  afterEach(unmountAll);
+
   it("puts the overlay opened last on top, wherever it sits in the tree", async () => {
     let confirmed = 0;
     const view = await mount(h(Confirm, { onYes: () => (confirmed += 1) }), {

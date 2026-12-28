@@ -221,19 +221,28 @@ describe("drag and drop in Tree, Table and windowed lists", () => {
   });
 });
 
+const item = (name: string, ...children: ReactElement[]): ReactElement =>
+  h(
+    TreeItem,
+    { id: name, key: name, textValue: name },
+    h(TreeItemContent, null, h("text", null, name)),
+    ...children,
+  );
+
+const drag = async (view: Mounted, from: string, to: string, column: number): Promise<void> => {
+  const start = view.getByText(from);
+  const end = view.getByText(to);
+  await view.user.pointer({ column: Number(start.column), row: Number(start.row), action: "down" });
+  await view.user.pointer({ column, row: Number(end.row), action: "move" });
+  await view.user.pointer({ column, row: Number(end.row), action: "up" });
+};
+
 function Files({ drops }: { drops: string[] }): ReactElement {
   const { dragAndDropHooks } = useDragAndDrop({
     getItems: (keys) => [...keys].map((key) => ({ "text/plain": String(key) })),
     onReorder: ({ target }) => drops.push(`${target.dropPosition} ${String(target.key)}`),
     onItemDrop: ({ target }) => drops.push(`${target.dropPosition} ${String(target.key)}`),
   });
-  const item = (name: string, ...children: ReactElement[]): ReactElement =>
-    h(
-      TreeItem,
-      { id: name, key: name, textValue: name },
-      h(TreeItemContent, null, h("text", null, name)),
-      ...children,
-    );
   return h(
     Tree,
     { "aria-label": "Files", dragAndDropHooks, defaultExpandedKeys: ["dir"] },
@@ -244,14 +253,6 @@ function Files({ drops }: { drops: string[] }): ReactElement {
 
 describe("drag and drop onto one-row items", () => {
   afterEach(unmountAll);
-
-  const drag = async (view: Mounted, from: string, to: string, column: number): Promise<void> => {
-    const start = view.getByText(from);
-    const end = view.getByText(to);
-    await view.user.pointer({ column: Number(start.column), row: Number(start.row), action: "down" });
-    await view.user.pointer({ column, row: Number(end.row), action: "move" });
-    await view.user.pointer({ column, row: Number(end.row), action: "up" });
-  };
 
   it("drops on an item, and inserts before it from its first columns", async () => {
     const drops: string[] = [];

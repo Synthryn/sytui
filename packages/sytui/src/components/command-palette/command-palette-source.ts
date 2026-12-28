@@ -158,11 +158,11 @@ function shares(lists: readonly (readonly Result[])[], limit: number): number[] 
   const taken = lists.map(() => 0);
   let left = limit;
   for (let round = 0; left > 0 && lists.some((list) => list.length > round); round += 1) {
-    lists.forEach((list, index) => {
-      if (left === 0 || list.length <= round) return;
+    for (const [index, list] of lists.entries()) {
+      if (left === 0 || list.length <= round) continue;
       taken[index] = round + 1;
       left -= 1;
-    });
+    }
   }
   return taken;
 }

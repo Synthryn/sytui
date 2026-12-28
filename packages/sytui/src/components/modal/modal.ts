@@ -1,6 +1,6 @@
 import { omitUndefined } from "../../runtime/optional.ts";
-import { createElement, useContext, useEffect, useState, type ReactElement } from "react";
-import { startTimer } from "../../runtime/timers.ts";
+import { createElement, useContext, type ReactElement } from "react";
+import { useEntering } from "../shared/overlay/use-presence.ts";
 import {
   ModalExitingContext,
   ModalSurfaceContext,
@@ -34,11 +34,7 @@ export interface ModalProps
 function ModalSurface(props: ModalProps): ReactElement {
   const surface = useContext(ModalSurfaceContext);
   const isExiting = useContext(ModalExitingContext);
-  const [isEntering, setEntering] = useState(true);
-  useEffect(() => {
-    const timer = startTimer(() => setEntering(false), 0);
-    return () => timer.cancel();
-  }, []);
+  const isEntering = useEntering();
   const values: ModalRenderProps = { isEntering, isExiting };
   const { children, ...resolved } = useRenderProps({
     ...props,

@@ -66,10 +66,10 @@ describe("Tooltip", () => {
     vi.useFakeTimers(FROZEN_CLOCK);
     await view.user.hover(view.getByText("alpha"));
     await tick(view, element, 600);
-    view.getByText("cannot hold it", { exact: false });
+    expect(view.queryByText("cannot hold it", { exact: false })).not.toBeNull();
     await view.user.hover(view.getByText("a tooltip long", { exact: false }));
     await tick(view, element, 1000);
-    view.getByText("a tooltip long", { exact: false });
+    expect(view.queryByText("a tooltip long", { exact: false })).not.toBeNull();
   });
 
   it("closes on Escape while focus is elsewhere", async () => {

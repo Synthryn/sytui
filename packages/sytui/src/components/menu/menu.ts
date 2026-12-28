@@ -1,5 +1,6 @@
 import { omitUndefined } from "../../runtime/optional.ts";
 import {
+  useState,
   Fragment,
   createElement,
   useContext,
@@ -10,6 +11,7 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
+import { startTimer, type Timer } from "../../runtime/timers.ts";
 import { useSubmenuTriggerState } from "../shared/lazy-stately.ts";
 import type { Key, ListState, Node } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
@@ -108,6 +110,58 @@ interface SubmenuLink {
 const SUBMENU_CHEVRON = "\u203a";
 const SUBMENU_CHEVRON_RTL = "\u2039";
 
+type HoverProps = Pick<
+  Parameters<typeof useHover>[0],
+  "onHoverStart" | "onHoverEnd" | "onHoverChange"
+>;
+
+/**
+ * Hovering an item focuses it, as moving the arrow keys does, and opens its submenu after a moment; a
+ * list the arrow keys scroll under a resting pointer keeps the focus they set.
+ */
+function useItemHover(
+  own: HoverProps,
+  isDisabled: boolean,
+  focus: () => void,
+  open: (() => void) | undefined,
+): ReturnType<typeof useHover> {
+  const delay = useDelay(SUBMENU_HOVER_MS);
+  return useHover(
+    omitUndefined({
+      isDisabled,
+      onHoverStart: (event: StateEvent) => {
+        if (event.keyboardScroll !== true) {
+          focus();
+          if (open !== undefined && !isDisabled) delay.start(open);
+        }
+        own.onHoverStart?.(event);
+      },
+      onHoverEnd: (event: StateEvent) => {
+        delay.cancel();
+        own.onHoverEnd?.(event);
+      },
+      onHoverChange: own.onHoverChange,
+    }),
+  );
+}
+
+/** One pending call at a time, `ms` after the last `start`; dropped on unmount. */
+function useDelay(ms: number): { start: (run: () => void) => void; cancel: () => void } {
+  const [delay] = useState(() => {
+    let timer: Timer | undefined;
+    const cancel = (): void => timer?.cancel();
+    return {
+      start: (run: () => void): void => {
+        cancel();
+        timer = startTimer(run, ms);
+      },
+      cancel,
+    };
+  });
+  useEffect(() => delay.cancel, [delay]);
+  return delay;
+}
+
 function MenuItemView(props: OptionProps & { submenu?: SubmenuLink }): ReactElement {
   const { node, state, submenu } = props;
   const manager = state.selectionManager;
@@ -120,8 +174,6 @@ function MenuItemView(props: OptionProps & { submenu?: SubmenuLink }): ReactElem
   const acts =
     own !== undefined || menuAction !== undefined || isTrigger || manager.selectionMode === "none";
   const holdParent = useContext(SubmenuHoldContext);
-  const hoverTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(hoverTimer.current), []);
   const selectable = useSelectableItem({
     selectionManager: manager,
     key: node.key,
@@ -137,29 +189,15 @@ function MenuItemView(props: OptionProps & { submenu?: SubmenuLink }): ReactElem
       : undefined,
     ref: props.itemRef,
   });
-  const { hoverProps, isHovered } = useHover(
-    omitUndefined({
-      isDisabled: selectable.isDisabled,
-      onHoverStart: (event: StateEvent) => {
-        // Hovering an item focuses it, as moving the arrow keys does; a list the arrow keys scroll
-        // under a resting pointer keeps the focus they set.
-        if (event.keyboardScroll !== true) {
-          holdParent?.();
-          if (submenu !== undefined && !selectable.isDisabled) {
-            clearTimeout(hoverTimer.current);
-            hoverTimer.current = setTimeout(() => submenu.state.open(null), SUBMENU_HOVER_MS);
-          }
-          manager.setFocused(true);
-          manager.setFocusedKey(node.key);
-        }
-        itemProps.onHoverStart?.(event);
-      },
-      onHoverEnd: (event: StateEvent) => {
-        clearTimeout(hoverTimer.current);
-        itemProps.onHoverEnd?.(event);
-      },
-      onHoverChange: itemProps.onHoverChange,
-    }),
+  const { hoverProps, isHovered } = useItemHover(
+    itemProps,
+    selectable.isDisabled,
+    () => {
+      holdParent?.();
+      manager.setFocused(true);
+      manager.setFocusedKey(node.key);
+    },
+    submenu === undefined ? undefined : () => submenu.state.open(null),
   );
   const isOpen = submenu?.state.isOpen ?? false;
   const values: MenuItemRenderProps = {
@@ -259,8 +297,8 @@ function SubmenuOption(props: OptionProps): ReactElement {
   const close = useEvent(() => submenu.close());
   useEffect(() => {
     if (!strayed) return undefined;
-    const timer = setTimeout(close, SUBMENU_HOVER_MS);
-    return () => clearTimeout(timer);
+    const timer = startTimer(close, SUBMENU_HOVER_MS);
+    return () => timer.cancel();
   }, [strayed, close]);
   // Non-modal: the root menu's popover dismisses on an outside press, and Escape closes one level.
   const popoverProps: PopoverProps = {

@@ -10,7 +10,7 @@ describe("a menu taller than the window", () => {
 
   it("scrolls to the focused item and runs it", async () => {
     const log: string[] = [];
-        const view = await mount(
+    const view = await mount(
       h(
         MenuTrigger,
         null,

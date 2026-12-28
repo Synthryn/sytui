@@ -86,7 +86,8 @@ const SLIDE: CSSProperties = {
   transitionTimingFunction: "ease-out",
 };
 
-const SHEET_CLASS_NAME = "flex flex-col overflow-y-auto border border-border rounded-lg bg-card text-foreground";
+const SHEET_CLASS_NAME =
+  "flex flex-col overflow-y-auto border border-border rounded-lg bg-card text-foreground";
 
 function SheetPanel(props: SheetProps): ReactElement {
   const surface = useContext(ModalSurfaceContext);

@@ -8,6 +8,7 @@ import type {
 import type { DirectInstance } from "./react/index.ts";
 import { isFocusable } from "./direct-interaction-props.ts";
 import {
+  type PlacementSide,
   arrowCell,
   parsePlacement,
   placeOverlay,
@@ -312,6 +313,13 @@ function pathOf(instance: DirectInstance): readonly number[] | null {
   return path.toReversed();
 }
 
+const GAP_STEP: Readonly<Record<PlacementSide, readonly [number, number]>> = {
+  bottom: [0, -1],
+  top: [0, 1],
+  right: [-1, 0],
+  left: [1, 0],
+};
+
 function cells(value: unknown, name: string): number | undefined {
   if (value === undefined) return undefined;
   if (typeof value !== "number" || !Number.isSafeInteger(value)) {
@@ -463,6 +471,12 @@ function solveArrowOrigin(
   const placed = rectOf(host.handle.node.toString(10));
   if (placed === undefined)
     throw new Error(`native overlay ${host.handle.node} is missing natural geometry`);
-  const cell = arrowCell(placed, trigger, placedSide(placed, trigger, requested));
+  const side = placedSide(placed, trigger, requested);
+  const cell = arrowCell(placed, trigger, side);
+  // With no border to sit on, the arrow takes the free cell between the overlay and its trigger.
+  if (host.props["data-arrow-gap"] === true && (cells(host.props.offset, "offset") ?? 0) > 0) {
+    const [columns, rows] = GAP_STEP[side];
+    return { x: cell.column + columns, y: cell.row + rows };
+  }
   return { x: cell.column, y: cell.row };
 }

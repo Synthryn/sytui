@@ -3,20 +3,17 @@ import {
   createContext,
   createElement,
   useContext,
-  useEffect,
   useRef,
-  useState,
   type ReactElement,
   type Ref,
   type RefObject,
 } from "react";
-import { startTimer } from "../../runtime/timers.ts";
 import { instanceOfHandle, type DirectHandle } from "../../react/index.ts";
 import { useOverlayTriggerState } from "../shared/lazy-stately.ts";
 import type { OverlayTriggerProps, OverlayTriggerState } from "react-stately";
 import { getFocused } from "../../direct-focus.ts";
-import type { DirectKeyEvent } from "../../direct-event-types.ts";
 import type { LayoutEvent } from "../shared/events.ts";
+import { swallowKey, useExitPresence } from "../shared/overlay/use-presence.ts";
 import { AutoFocusClaimContext } from "../shared/focus.ts";
 import { tabStop, useFocusManagerRef, useFocusScope } from "../shared/focus-scope.ts";
 import { useOverlay } from "../shared/overlay/use-overlay.ts";
@@ -110,11 +107,6 @@ function inSystemLayer(target: DirectHandle | null): boolean {
   return false;
 }
 
-function swallowKey(event: DirectKeyEvent): void {
-  event.preventDefault();
-  event.stopPropagation();
-}
-
 function ModalOverlayInner(props: OverlayInnerProps): ReactElement {
   const { state, isDismissable = false, isKeyboardDismissDisabled = false } = props;
   const root = useRef<DirectHandle | null>(null);
@@ -202,19 +194,8 @@ export function ModalOverlay(props: ModalOverlayProps): ReactElement | null {
   const own = merged.isOpen !== undefined || merged.defaultOpen !== undefined;
   const state = own || contextState === null ? localState : contextState;
   const { exitDuration = 0 } = merged;
-  const [wasOpen, setWasOpen] = useState(state.isOpen);
-  const [leaving, setLeaving] = useState(false);
-  if (wasOpen !== state.isOpen) {
-    setWasOpen(state.isOpen);
-    setLeaving(wasOpen && exitDuration > 0);
-  }
-  useEffect(() => {
-    if (!leaving) return undefined;
-    const timer = startTimer(() => setLeaving(false), exitDuration);
-    return () => timer.cancel();
-  }, [leaving, exitDuration]);
-  const isExiting = leaving && !state.isOpen;
-  return state.isOpen || isExiting
+  const { isPresent, isExiting } = useExitPresence(state.isOpen, exitDuration);
+  return isPresent
     ? createElement(ModalOverlayInner, omitUndefined({ ...merged, state, ref, isExiting }))
     : null;
 }
