@@ -531,7 +531,7 @@ impl<'a> TextRaster<'a> {
                 let (system, _) = fonts.parts();
                 let fitted = match mono_size {
                     Some(size) => size,
-                    None => fitted_size(system, &paint.request, nominal, &run.text)
+                    None => fitted_size(system, &paint.request, nominal)
                         .map_err(|error| shape_error(&error))?,
                 };
                 shape_line(system, &run.text, &paint.request, fitted)?
