@@ -19,7 +19,9 @@ import {
   DIFF_VIEW_CLASSES,
   DIFF_VIEW_DEFAULTS,
   type DiffViewClasses,
+  diffString,
 } from "./diff-view-defaults.ts";
+import { useLocale } from "../shared/i18n.ts";
 import { parsePatch, type DiffFile, type DiffHunk } from "./diff-patch.ts";
 import { diffRows } from "./diff-rows.ts";
 import { highlightRows } from "./diff-view-highlight.ts";
@@ -167,8 +169,9 @@ export function DiffView(props: DiffViewProps): ReactElement {
     maxRows = DIFF_VIEW_DEFAULTS.maxRows,
     parseBudget = DIFF_VIEW_DEFAULTS.parseBudget,
     moreLabel = DIFF_VIEW_DEFAULTS.moreLabel,
-    emptyLabel = DIFF_VIEW_DEFAULTS.emptyLabel,
   } = merged;
+  const { locale } = useLocale();
+  const emptyLabel = merged.emptyLabel ?? diffString(locale, "empty");
   const classes = useMemo(() => mergedClasses(merged.classes), [merged.classes]);
   const { patch, oldText, newText, fileName } = merged;
   const files = useMemo(
@@ -217,11 +220,22 @@ export function DiffView(props: DiffViewProps): ReactElement {
       lineNumbers,
       wrap,
       numberWidth,
-      collapsedLabel,
+      collapsedLabel: (hidden: number) => collapsedLabel(hidden, locale),
       expand: (run: string): void => setExpanded((now) => new Set(now).add(run)),
     };
     return rows.map((row, index) => renderRow(row, String(first + index), rowContext));
-  }, [id, classes, highlighted, lineNumbers, wrap, numberWidth, collapsedLabel, rows, first]);
+  }, [
+    id,
+    classes,
+    highlighted,
+    lineNumbers,
+    wrap,
+    numberWidth,
+    collapsedLabel,
+    locale,
+    rows,
+    first,
+  ]);
   const hidden = merged.range === undefined ? Math.max(0, all.length - first - rows.length) : 0;
   const rootClass = cn(classes.root, merged.className);
   return createElement(
@@ -238,7 +252,7 @@ export function DiffView(props: DiffViewProps): ReactElement {
       ? null
       : createElement("span", { key: "empty", className: classes.empty }, emptyLabel),
     hidden > 0
-      ? createElement("span", { key: "more", className: classes.more }, moreLabel(hidden))
+      ? createElement("span", { key: "more", className: classes.more }, moreLabel(hidden, locale))
       : null,
   );
 }

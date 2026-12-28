@@ -17,6 +17,7 @@ import {
   type CodeBlockClasses,
   type CodeBlockDefaults,
 } from "./code-block-defaults.ts";
+import { useLocale } from "../shared/i18n.ts";
 
 /** A line or an inclusive range of lines, numbered from 1 as the gutter shows them. */
 export type CodeBlockLineSelector = number | readonly [first: number, last: number];
@@ -150,6 +151,7 @@ export function CodeBlock(props: CodeBlockProps): ReactElement {
   const [, again] = useReducer((tick: number) => tick + 1, 0);
   const clipboard = useOptionalClipboard();
   const [copied, setCopied] = useState<CodeCopyState>("idle");
+  const { locale } = useLocale();
   const {
     code,
     language = "",
@@ -248,7 +250,7 @@ export function CodeBlock(props: CodeBlockProps): ReactElement {
             { key: "label", className: classes.label },
             named ? result.language : "",
           ),
-          copyButton ? copyControl(copyLabel(copied), copyIcon(copied), copy) : null,
+          copyButton ? copyControl(copyLabel(copied, locale), copyIcon(copied), copy) : null,
         )
       : null,
     ...lines,
@@ -256,7 +258,7 @@ export function CodeBlock(props: CodeBlockProps): ReactElement {
       ? createElement(
           Button,
           { key: "more", look: classes.more, onPress: () => showAll(true) },
-          moreLabel(hidden),
+          moreLabel(hidden, locale),
         )
       : null,
   );

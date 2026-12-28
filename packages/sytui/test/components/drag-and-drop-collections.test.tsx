@@ -148,6 +148,16 @@ describe("drag and drop in Tree, Table and windowed lists", () => {
     expect(rowNames(view, "row")).toEqual(["Apple", "Date", "Banana", "Cherry"]);
   });
 
+  it("reorders a GridList by keyboard", async () => {
+    const log: Log = { targets: [] };
+    const view = await mount(h(GridDemo, { log }), { columns: 30, rows: 10 });
+    await view.user.keyboard("{Tab}{Enter}");
+    expect(live(view)).toContain("Started dragging Apple.");
+    await view.user.keyboard("{ArrowDown}{Enter}");
+    expect(log.targets).toEqual(["before Cherry"]);
+    expect(rowNames(view, "row")).toEqual(["Banana", "Apple", "Cherry", "Date"]);
+  });
+
   it("reorders a Table by pointer", async () => {
     const log: Log = { targets: [] };
     const view = await mount(h(TableDemo, { log }), { columns: 30, rows: 20 });
@@ -216,8 +226,12 @@ describe("drag and drop in Tree, Table and windowed lists", () => {
     await view.user.pointer({ column: 2, row: 4, action: "move" });
     expect(labels(view)).toContain("Insert before n4");
     expect(names(view, "option").slice(0, 6)).toEqual(["n0", "n1", "n2", "n3", "n4", "n5"]);
+    // The wheel moves the rows under the resting pointer: the target follows.
+    await view.user.scroll(view.getByText("n8"), 3);
+    await view.user.advanceTime(0);
+    expect(labels(view)).toContain("Insert before n7");
     await view.user.pointer({ column: 2, row: 4, action: "up" });
-    expect(dropped).toEqual(["before n4"]);
+    expect(dropped).toEqual(["before n7"]);
   });
 });
 

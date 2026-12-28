@@ -12,7 +12,9 @@ import {
   COMMAND_PALETTE_CLASSES,
   COMMAND_PALETTE_DEFAULTS,
   type CommandPaletteClasses,
+  paletteString,
 } from "./command-palette-defaults.ts";
+import { useLocale } from "../shared/i18n.ts";
 import {
   useGroups,
   useLoaded,
@@ -138,13 +140,16 @@ function PaletteBody(props: BodyProps): ReactElement {
     onAction,
     close,
     closeOnAction = COMMAND_PALETTE_DEFAULTS.closeOnAction,
-    placeholder = COMMAND_PALETTE_DEFAULTS.placeholder,
-    title = COMMAND_PALETTE_DEFAULTS.title,
     maxResults = COMMAND_PALETTE_DEFAULTS.maxResults,
-    emptyLabel = COMMAND_PALETTE_DEFAULTS.emptyLabel,
-    loadingLabel = COMMAND_PALETTE_DEFAULTS.loadingLabel,
     failedLabel = COMMAND_PALETTE_DEFAULTS.failedLabel,
-    hints = COMMAND_PALETTE_DEFAULTS.hints,
+  } = props;
+  const { locale } = useLocale();
+  const {
+    placeholder = paletteString(locale, "placeholder"),
+    title = paletteString(locale, "title"),
+    emptyLabel = paletteString(locale, "empty"),
+    loadingLabel = paletteString(locale, "loading"),
+    hints = paletteString(locale, "hints"),
   } = props;
   const classes = { ...COMMAND_PALETTE_CLASSES, ...props.classes };
   const [query, setQuery] = useState("");
@@ -169,7 +174,7 @@ function PaletteBody(props: BodyProps): ReactElement {
   const failed = sources.filter((source) => loaded.get(source.id)?.state === "failed");
   const status = [
     ...(loading ? [loadingLabel] : []),
-    ...failed.map((source) => failedLabel(source.title ?? source.id)),
+    ...failed.map((source) => failedLabel(source.title ?? source.id, locale)),
   ];
   return createElement(
     "div",
@@ -212,6 +217,7 @@ function PaletteBody(props: BodyProps): ReactElement {
  */
 export function CommandPalette(given: CommandPaletteProps): ReactElement {
   const props = watchHandlerProps(given);
+  const { locale } = useLocale();
   const classes = { ...COMMAND_PALETTE_CLASSES, ...props.classes };
   const { isOpen, defaultOpen, onOpenChange } = props;
   return createElement(
@@ -226,7 +232,7 @@ export function CommandPalette(given: CommandPaletteProps): ReactElement {
       Modal,
       { className: classes.modal },
       createElement(Dialog, {
-        "aria-label": props.title ?? COMMAND_PALETTE_DEFAULTS.title,
+        "aria-label": props.title ?? paletteString(locale, "title"),
         className: "flex flex-col",
         children: ({ close }) => createElement(PaletteBody, { ...props, close }),
       }),

@@ -13,7 +13,7 @@ import { useOverlayTriggerState } from "../shared/lazy-stately.ts";
 import type { OverlayTriggerProps, OverlayTriggerState } from "react-stately";
 import { getFocused } from "../../direct-focus.ts";
 import type { LayoutEvent } from "../shared/events.ts";
-import { swallowKey, useExitPresence } from "../shared/overlay/use-presence.ts";
+import { swallowKey, useEntering, useExitPresence } from "../shared/overlay/use-presence.ts";
 import { AutoFocusClaimContext } from "../shared/focus.ts";
 import { tabStop, useFocusManagerRef, useFocusScope } from "../shared/focus-scope.ts";
 import { useOverlay } from "../shared/overlay/use-overlay.ts";
@@ -137,7 +137,7 @@ function ModalOverlayInner(props: OverlayInnerProps): ReactElement {
     if (contains(root.current, getFocused())) return;
     if (manager.focusFirst({ accept: tabStop }) === null) manager.focusFirst();
   });
-  const values: ModalOverlayRenderProps = { isEntering: false, isExiting: props.isExiting };
+  const values: ModalOverlayRenderProps = { isEntering: useEntering(), isExiting: props.isExiting };
   const { children, ...resolved } = useRenderProps({
     ...props,
     values,

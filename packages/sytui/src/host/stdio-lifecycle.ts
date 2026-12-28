@@ -9,6 +9,7 @@ import {
 } from "./held-output.ts";
 import { ignore, ignoreInterrupts, INTERRUPTS, type IgnoredInterrupts } from "./loan-signals.ts";
 import { startImmediate, type Timer, whenProcessIdle } from "../runtime/timers.ts";
+import { noteSuspension } from "../runtime/suspension.ts";
 import type {
   NodeTerminalHandleCloseResult,
   NodeTerminalHandleOpenResult,
@@ -163,6 +164,7 @@ export class StdioLifecycle {
 
   readonly #onSuspendSignal = (): void => {
     if (this.#state !== "open" || this.#jobControlPhase !== "active") return;
+    noteSuspension(true);
     if (this.#loan !== null) return this.#stopWhileLent(this.#loan);
     this.#jobControlPhase = "suspending";
     try {
@@ -185,6 +187,7 @@ export class StdioLifecycle {
 
   /** A lent terminal stays suspended through SIGCONT: the phase is still active. */
   readonly #onContinueSignal = (): void => {
+    noteSuspension(false);
     if (this.#state !== "open" || this.#jobControlPhase !== "suspended") return;
     this.#jobControlPhase = "resuming";
     try {

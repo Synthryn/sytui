@@ -21,8 +21,15 @@ export interface SytuiStringTables {
     | "items";
   gridList: "select";
   searchField: "clear";
-  select: "placeholder";
+  select: "placeholder" | "valueMissing";
   spinner: "loading";
+  codeBlock: "copy" | "copied" | "sent" | "failed" | "moreLine" | "moreLines";
+  commandPalette: "placeholder" | "title" | "empty" | "loading" | "failed" | "hints";
+  diffView: "unchanged" | "moreRow" | "moreRows" | "empty";
+  errorBoundary: "failed" | "retry";
+  image: "name" | "loading" | "pending" | "error" | "failed";
+  numberField: "increase" | "decrease";
+  terminalSurface: "loading" | "failed" | "exited" | "unsupported" | "closed";
   table: "select" | "selectAll";
   tagGroup: "remove";
   toast: "label" | "more";

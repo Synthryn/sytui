@@ -27,6 +27,8 @@ import {
   type RenderProps,
   type RenderValues,
 } from "../shared/props-render.ts";
+import { useLocale } from "../shared/i18n.ts";
+import { defineStrings } from "../shared/strings.ts";
 
 export { MAX_TERMINAL_SURFACE_COLUMNS, MAX_TERMINAL_SURFACE_ROWS };
 export type { CellSurface, CellSurfaceFrame, TerminalSurfaceState };
@@ -150,19 +152,53 @@ function textRow(text: string, key: string): ReactElement {
   );
 }
 
+const surfaceString = defineStrings("terminalSurface", {
+  en: {
+    loading: "loading terminal...",
+    failed: "terminal unavailable",
+    exited: "terminal exited",
+    unsupported: "terminal unsupported",
+    closed: "terminal closed",
+  },
+  de: {
+    loading: "Terminal wird geladen...",
+    failed: "Terminal nicht verfügbar",
+    exited: "Terminal beendet",
+    unsupported: "Terminal nicht unterstützt",
+    closed: "Terminal geschlossen",
+  },
+  ja: {
+    loading: "端末を読み込み中...",
+    failed: "端末を利用できません",
+    exited: "端末は終了しました",
+    unsupported: "端末はサポートされていません",
+    closed: "端末は閉じられました",
+  },
+  he: {
+    loading: "טוען מסוף...",
+    failed: "המסוף אינו זמין",
+    exited: "המסוף נסגר",
+    unsupported: "המסוף אינו נתמך",
+    closed: "המסוף סגור",
+  },
+});
+
 function statusLine(
   props: TerminalSurfaceProps,
   state: TerminalSurfaceState,
   hasFrame: boolean,
+  locale: string,
 ): string | undefined {
   if (state === "loading" || (state === "running" && !hasFrame)) {
-    return safeText(props.loadingLabel, "loading terminal...");
+    return safeText(props.loadingLabel, surfaceString(locale, "loading"));
   }
   if (state === "failed")
-    return safeText(props.error, safeText(props.errorLabel, "terminal unavailable"));
-  if (state === "exited" && !hasFrame) return safeText(props.exitedLabel, "terminal exited");
-  if (state === "unsupported") return safeText(props.unsupportedLabel, "terminal unsupported");
-  if (state === "closed") return safeText(props.closedLabel, "terminal closed");
+    return safeText(props.error, safeText(props.errorLabel, surfaceString(locale, "failed")));
+  if (state === "exited" && !hasFrame)
+    return safeText(props.exitedLabel, surfaceString(locale, "exited"));
+  if (state === "unsupported")
+    return safeText(props.unsupportedLabel, surfaceString(locale, "unsupported"));
+  if (state === "closed") return safeText(props.closedLabel, surfaceString(locale, "closed"));
   return undefined;
 }
 
@@ -175,12 +211,13 @@ function bodyRows(
   state: TerminalSurfaceState,
   rows: number,
   hosted: HostedChild | null,
+  locale: string,
 ): ReactNode[] {
   if (hosted?.screen !== undefined && (state === "running" || state === "exited")) {
     return screenRows(hosted.screen).slice(0, rows);
   }
   if (frame === null || (state !== "running" && state !== "exited")) {
-    const line = statusLine(props, state, frame !== null);
+    const line = statusLine(props, state, frame !== null, locale);
     return line === undefined ? [] : [textRow(line, "status")];
   }
   const scrollback = snapshot?.scrollback ?? props.scrollback ?? [];
@@ -219,6 +256,7 @@ function suppliedSource(props: TerminalSurfaceProps): {
  * whose process lives exactly as long as the surface is mounted.
  */
 export function TerminalSurface(props: TerminalSurfaceProps): ReactElement {
+  const { locale } = useLocale();
   const { snapshot, surface, frame } = suppliedSource(props);
   const label = safeText(props.label, "terminal", 16_384);
   const columns = boundedCells(
@@ -243,6 +281,7 @@ export function TerminalSurface(props: TerminalSurfaceProps): ReactElement {
     state,
     rows,
     hosted,
+    locale,
   );
   const resolved = useRenderProps({
     ...props,

@@ -29,7 +29,7 @@ import { Autocomplete } from "../../src/components/autocomplete/index.ts";
 import { SearchField } from "../../src/components/search-field/index.ts";
 import { Input } from "../../src/components/text-field/index.ts";
 import { Virtualizer } from "../../src/components/shared/virtualizer/index.ts";
-import { OVERSCAN_PAGES } from "../../src/components/shared/virtualizer/layouts.ts";
+import { LEAD_PAGES, OVERSCAN_PAGES } from "../../src/components/shared/virtualizer/layouts.ts";
 import { mount, unmountAll, withoutCaps, type Mounted } from "./support.ts";
 import { omitUndefined } from "../../src/runtime/optional.ts";
 
@@ -628,7 +628,7 @@ describe("ListBox in a Virtualizer", () => {
       }),
     );
   /** Three pages of rows, plus the focused, selected and first rows kept mounted outside them. */
-  const WINDOW = 10 * (1 + 2 * OVERSCAN_PAGES) + 3;
+  const WINDOW = 10 * (1 + OVERSCAN_PAGES + LEAD_PAGES) + 3;
 
   it("mounts only the rows near the viewport of 10,000 items and keeps the focused row visible", async () => {
     const view = await mount(windowed(), { columns: 20, rows: 10 });

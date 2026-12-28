@@ -1,4 +1,5 @@
 import type { HighlightClass } from "../../jsx/index.ts";
+import { defineStrings } from "../shared/strings.ts";
 
 /** The classes of every element a `CodeBlock` draws; each is replaceable through `classes`. */
 export interface CodeBlockClasses {
@@ -46,7 +47,7 @@ export interface CodeBlockDefaults {
    * The label of the copy button, for a moment after a copy: `copied` where the terminal is known
    * to take clipboard writes, `sent` where it only may.
    */
-  readonly copyLabel: (state: CodeCopyState) => string;
+  readonly copyLabel: (state: CodeCopyState, locale?: string) => string;
   /** The icon before the copy label, drawn in its own run so the label keeps the interface face; `""` for none. */
   readonly copyIcon: (state: CodeCopyState) => string;
   /** How long the copy button reads as copied, in milliseconds. */
@@ -60,7 +61,7 @@ export interface CodeBlockDefaults {
   /** Text between the gutter and the code. */
   readonly gutterGap: string;
   /** The note under a capped block, which a press opens; receives the hidden line count. */
-  readonly moreLabel: (hidden: number) => string;
+  readonly moreLabel: (hidden: number, locale?: string) => string;
 }
 
 /** Default token classes: theme tokens only, so one `@theme` re-skins every code block. */
@@ -102,24 +103,54 @@ export const CODE_BLOCK_CLASSES: CodeBlockClasses = Object.freeze({
   tokens: TOKEN_CLASSES,
 });
 
+const codeString = defineStrings("codeBlock", {
+  en: {
+    copy: "Copy",
+    copied: "Copied",
+    sent: "Sent",
+    failed: "Failed",
+    moreLine: "\u2026 {count} more line",
+    moreLines: "\u2026 {count} more lines",
+  },
+  de: {
+    copy: "Kopieren",
+    copied: "Kopiert",
+    sent: "Gesendet",
+    failed: "Fehlgeschlagen",
+    moreLine: "\u2026 {count} weitere Zeile",
+    moreLines: "\u2026 {count} weitere Zeilen",
+  },
+  ja: {
+    copy: "コピー",
+    copied: "コピーしました",
+    sent: "送信しました",
+    failed: "失敗しました",
+    moreLine: "\u2026 他{count}行",
+    moreLines: "\u2026 他{count}行",
+  },
+  he: {
+    copy: "העתק",
+    copied: "הועתק",
+    sent: "נשלח",
+    failed: "נכשל",
+    moreLine: "\u2026 עוד שורה {count}",
+    moreLines: "\u2026 עוד {count} שורות",
+  },
+});
+
 export const CODE_BLOCK_DEFAULTS: CodeBlockDefaults = Object.freeze({
   lineNumbers: false,
   wrap: false,
   showLanguage: false,
   copyButton: false,
-  copyLabel: (state: CodeCopyState) =>
-    state === "idle"
-      ? "Copy"
-      : state === "copied"
-        ? "Copied"
-        : state === "sent"
-          ? "Sent"
-          : "Failed",
+  copyLabel: (state: CodeCopyState, locale = "en") =>
+    codeString(locale, state === "idle" ? "copy" : state),
   copyIcon: (state: CodeCopyState) => (state === "idle" ? "◘" : state === "failed" ? "×" : "√"),
   copiedForMs: 2000,
   firstLineNumber: 1,
   maxLines: 500,
   parseBudget: 1000,
   gutterGap: " ",
-  moreLabel: (hidden: number) => `\u2026 ${String(hidden)} more ${hidden === 1 ? "line" : "lines"}`,
+  moreLabel: (hidden: number, locale = "en") =>
+    codeString(locale, hidden === 1 ? "moreLine" : "moreLines").replace("{count}", String(hidden)),
 });

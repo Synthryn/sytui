@@ -1,5 +1,14 @@
 import { Component, createElement, type ReactNode } from "react";
 import { logEvent } from "../../core/logging.ts";
+import { useLocale } from "../shared/i18n.ts";
+import { defineStrings } from "../shared/strings.ts";
+
+const boundaryString = defineStrings("errorBoundary", {
+  en: { failed: "This part of the app failed", retry: "Try again" },
+  de: { failed: "Dieser Teil der App ist fehlgeschlagen", retry: "Erneut versuchen" },
+  ja: { failed: "アプリのこの部分でエラーが発生しました", retry: "再試行" },
+  he: { failed: "חלק זה של היישום נכשל", retry: "נסה שוב" },
+});
 
 export interface ErrorBoundaryProps {
   readonly children?: ReactNode;
@@ -19,6 +28,7 @@ function DefaultFallback(props: {
   readonly error: unknown;
   readonly retry: () => void;
 }): ReactNode {
+  const { locale } = useLocale();
   const message = props.error instanceof Error ? props.error.message : String(props.error);
   return createElement(
     "div",
@@ -26,9 +36,13 @@ function DefaultFallback(props: {
       role: "alert",
       className: "flex flex-col gap-0 border border-destructive bg-background text-foreground px-1",
     },
-    createElement("span", { className: "font-bold" }, "This part of the app failed"),
+    createElement("span", { className: "font-bold" }, boundaryString(locale, "failed")),
     createElement("span", null, message),
-    createElement("button", { className: "w-fit underline", onClick: props.retry }, "Try again"),
+    createElement(
+      "button",
+      { className: "w-fit underline", onClick: props.retry },
+      boundaryString(locale, "retry"),
+    ),
   );
 }
 

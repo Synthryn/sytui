@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   Button,
   DialogTrigger,
+  ModalOverlay,
   OverlayArrow,
   Popover,
   Tooltip,
@@ -28,6 +29,19 @@ describe("overlay exit and arrow", () => {
     expect(view.queryByText("exiting true")).not.toBeNull();
     await view.user.keyboard("{Enter}");
     expect(pressed).not.toHaveBeenCalled();
+  });
+
+  it("renders a modal overlay entering once, then settled", async () => {
+    const seen: boolean[] = [];
+    await mount(
+      <ModalOverlay defaultOpen>
+        {({ isEntering }) => {
+          seen.push(isEntering);
+          return <Button>ok</Button>;
+        }}
+      </ModalOverlay>,
+    );
+    expect([seen[0], seen.at(-1)]).toEqual([true, false]);
   });
 
   it("puts a tooltip's arrow between the tooltip and its trigger", async () => {

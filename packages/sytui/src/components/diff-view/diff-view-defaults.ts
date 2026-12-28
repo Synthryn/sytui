@@ -1,5 +1,6 @@
 import type { HighlightClass } from "../../jsx/index.ts";
 import { CODE_BLOCK_CLASSES } from "../code-block/index.ts";
+import { defineStrings } from "../shared/strings.ts";
 
 /** The classes of every element a `DiffView` draws; each is replaceable through `classes`. */
 export interface DiffViewClasses {
@@ -70,12 +71,39 @@ export interface DiffViewDefaults {
   /** Text between a gutter and what follows. */
   readonly gutterGap: string;
   /** The label of a collapsed run; receives the hidden line count. */
-  readonly collapsedLabel: (hidden: number) => string;
+  readonly collapsedLabel: (hidden: number, locale?: string) => string;
   /** The note under a capped view; receives the hidden row count. */
-  readonly moreLabel: (hidden: number) => string;
+  readonly moreLabel: (hidden: number, locale?: string) => string;
   /** The note of a diff with no changed line. */
   readonly emptyLabel: string;
 }
+
+export const diffString = defineStrings("diffView", {
+  en: {
+    unchanged: "... {count} unchanged lines",
+    moreRow: "... {count} more row",
+    moreRows: "... {count} more rows",
+    empty: "No changes",
+  },
+  de: {
+    unchanged: "... {count} unveränderte Zeilen",
+    moreRow: "... {count} weitere Zeile",
+    moreRows: "... {count} weitere Zeilen",
+    empty: "Keine Änderungen",
+  },
+  ja: {
+    unchanged: "... 変更のない{count}行",
+    moreRow: "... 他{count}行",
+    moreRows: "... 他{count}行",
+    empty: "変更はありません",
+  },
+  he: {
+    unchanged: "... {count} שורות ללא שינוי",
+    moreRow: "... עוד שורה {count}",
+    moreRows: "... עוד {count} שורות",
+    empty: "אין שינויים",
+  },
+});
 
 export const DIFF_VIEW_CLASSES: DiffViewClasses = Object.freeze({
   root: "flex flex-col w-full min-w-0 bg-card rounded-lg px-2 py-1",
@@ -115,7 +143,9 @@ export const DIFF_VIEW_DEFAULTS: DiffViewDefaults = Object.freeze({
   maxRows: 500,
   parseBudget: 1000,
   gutterGap: " ",
-  collapsedLabel: (hidden: number) => `... ${String(hidden)} unchanged lines`,
-  moreLabel: (hidden: number) => `... ${String(hidden)} more ${hidden === 1 ? "row" : "rows"}`,
-  emptyLabel: "No changes",
+  collapsedLabel: (hidden: number, locale = "en") =>
+    diffString(locale, "unchanged").replace("{count}", String(hidden)),
+  moreLabel: (hidden: number, locale = "en") =>
+    diffString(locale, hidden === 1 ? "moreRow" : "moreRows").replace("{count}", String(hidden)),
+  emptyLabel: diffString("en", "empty"),
 });

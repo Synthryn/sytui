@@ -291,6 +291,8 @@ export class CollectionDnd {
         this.#pending = null;
         if (session?.source === this && session.mode === "pointer") cancel();
       },
+      // A wheel step moves the items under a resting pointer.
+      onLayoutChange: (): void => repickSoon(),
       // Enter starts the drag unless it runs the item's action, which Alt+Enter then keeps for the drag.
       onKeyDownCapture: (event: KeyboardEvent): void => {
         if (event.key.toLowerCase() !== "enter") return;
@@ -655,6 +657,20 @@ function watchEdge(s: Session): void {
     pick(s);
     emit();
   }, EDGE_SCROLL_MS);
+}
+
+let repicking = false;
+
+/** Picks the pointer drag's target again, once for the items one commit moved. */
+function repickSoon(): void {
+  if (repicking || session?.mode !== "pointer") return;
+  repicking = true;
+  queueMicrotask(() => {
+    repicking = false;
+    if (session?.mode !== "pointer") return;
+    pick(session);
+    emit();
+  });
 }
 
 /** Moves the keyboard drag to the next or previous target of the collection it is over. */

@@ -2,6 +2,8 @@ import { useContext, useRef } from "react";
 import { useControlledState } from "react-stately/useControlledState";
 import type { KeyboardEvent, StateEvent } from "../shared/events.ts";
 import { useEvent } from "../shared/utils.ts";
+import { useLocale } from "../shared/i18n.ts";
+import { requiredString } from "../date-field/required-validation.ts";
 import { useFormValidationState, type ValidationResult } from "../form/form-validation.ts";
 import {
   FormStateContext,
@@ -23,12 +25,6 @@ export interface TextFieldStateProps {
   name?: string | undefined;
   focus: () => void;
 }
-
-/** What a browser says about a required empty field. */
-const VALUE_MISSING = {
-  isInvalid: true,
-  validationErrors: ["Please fill out this field."],
-} as const;
 
 export interface TextFieldState {
   readonly value: string;
@@ -54,6 +50,7 @@ export function useTextFieldState(props: TextFieldStateProps): TextFieldState {
   const behavior = props.validationBehavior ?? form?.validationBehavior ?? "native";
   const defaultValue = props.defaultValue ?? "";
   const [value, setValue] = useControlledState(props.value, defaultValue, props.onChange);
+  const { locale } = useLocale();
   const validation = useFormValidationState({
     isInvalid: props.isInvalid,
     validate: props.validate,
@@ -61,7 +58,12 @@ export function useTextFieldState(props: TextFieldStateProps): TextFieldState {
     name: props.name,
     value,
     ...(behavior === "native" && props.isRequired === true && value === ""
-      ? { builtinValidation: VALUE_MISSING }
+      ? {
+          builtinValidation: {
+            isInvalid: true,
+            validationErrors: [requiredString(locale, "valueMissing")],
+          },
+        }
       : {}),
   });
   const dirty = useRef(false);
