@@ -218,7 +218,8 @@ option. Use `compileKeymap` (or `defineKeymap`) to validate and inspect a map
 before starting the app.
 
 An upper-case letter means Shift plus the letter: `G` is `shift+g`, and `g g` and
-`G` are different commands.
+`G` are different commands. Written with a modifier, the case of the letter does not matter:
+`Ctrl+K` is `ctrl+k`, and Shift is spelled out as `ctrl+shift+k`.
 
 `mod` is the platform's primary shortcut modifier: Ctrl on Linux and Windows, Command (`super`) on
 macOS. Many macOS terminals keep Command for themselves and never send it, so bind `ctrl` as well
