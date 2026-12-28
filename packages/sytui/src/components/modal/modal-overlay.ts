@@ -15,6 +15,7 @@ import { instanceOfHandle, type DirectHandle } from "../../react/index.ts";
 import { useOverlayTriggerState } from "../shared/lazy-stately.ts";
 import type { OverlayTriggerProps, OverlayTriggerState } from "react-stately";
 import { getFocused } from "../../direct-focus.ts";
+import type { DirectKeyEvent } from "../../direct-event-types.ts";
 import type { LayoutEvent } from "../shared/events.ts";
 import { AutoFocusClaimContext } from "../shared/focus.ts";
 import { tabStop, useFocusManagerRef, useFocusScope } from "../shared/focus-scope.ts";
@@ -109,6 +110,11 @@ function inSystemLayer(target: DirectHandle | null): boolean {
   return false;
 }
 
+function swallowKey(event: DirectKeyEvent): void {
+  event.preventDefault();
+  event.stopPropagation();
+}
+
 function ModalOverlayInner(props: OverlayInnerProps): ReactElement {
   const { state, isDismissable = false, isKeyboardDismissDisabled = false } = props;
   const root = useRef<DirectHandle | null>(null);
@@ -153,6 +159,8 @@ function ModalOverlayInner(props: OverlayInnerProps): ReactElement {
         ...resolved,
         ...scopeProps,
         ...overlayProps,
+        // A panel on its way out takes no more keys: Enter would press a button that has closed.
+        ...(props.isExiting ? { onKeyDownCapture: swallowKey } : {}),
         onLayoutChange,
         layer: "modal",
         invokerId: props.invokerId,

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { startTimer, type Timer } from "../../runtime/timers.ts";
 import { fuzzyMatch } from "./fuzzy.ts";
 
 /** One command, file, session or any other result the palette can run. */
@@ -37,6 +38,8 @@ export interface CommandPaletteSource {
   readonly items:
     | CommandPaletteItems
     | ((query: string, signal: AbortSignal) => CommandPaletteItems | Promise<CommandPaletteItems>);
+  /** Milliseconds the query must rest before a function source is asked. Default 0. */
+  readonly debounce?: number;
 }
 
 export interface Result {
@@ -132,10 +135,20 @@ export function useLoaded(
     const settle: Settle = (id, value) => {
       if (!signal.aborted) setLoaded((now) => new Map(now).set(id, value));
     };
+    const timers: Timer[] = [];
     for (const source of sources) {
-      if (typeof source.items === "function") ask(source.id, source.items, query, signal, settle);
+      const { id, items, debounce = 0 } = source;
+      if (typeof items !== "function") continue;
+      if (debounce <= 0) ask(id, items, query, signal, settle);
+      else {
+        settle(id, { state: "loading" });
+        timers.push(startTimer(() => ask(id, items, query, signal, settle), debounce));
+      }
     }
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      for (const timer of timers) timer.cancel();
+    };
   }, [sources, query]);
   return loaded;
 }

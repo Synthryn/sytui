@@ -265,14 +265,31 @@ function layerOf(root: DirectInstance): number {
   }
 }
 
-/** Emitted overlay roots that are attached and shown, in tree (paint) order. */
+/** When each overlay root was first shown; roots that appear together share a number. */
+const openedAt = new WeakMap<DirectInstance, number>();
+let openings = 0;
+
+/**
+ * Emitted overlay roots that are attached and shown, in paint order: the order they opened in, so
+ * that a confirm opened from a dialog is above it wherever it sits in the tree. Roots that opened
+ * together keep tree order, which puts a parent below its child.
+ */
 function orderedRoots(roots: Iterable<DirectInstance>): DirectInstance[] {
-  const shown: { readonly root: DirectInstance; readonly path: readonly number[] }[] = [];
+  const shown: {
+    readonly root: DirectInstance;
+    readonly path: readonly number[];
+    readonly opened: number;
+  }[] = [];
+  openings += 1;
   for (const root of roots) {
     const path = pathOf(root);
-    if (path !== null) shown.push({ root, path });
+    if (path === null) continue;
+    const opened = openedAt.get(root) ?? openings;
+    openedAt.set(root, opened);
+    shown.push({ root, path, opened });
   }
   shown.sort((a, b) => {
+    if (a.opened !== b.opened) return a.opened - b.opened;
     for (let index = 0; index < Math.min(a.path.length, b.path.length); index += 1) {
       const delta = (a.path[index] ?? 0) - (b.path[index] ?? 0);
       if (delta !== 0) return delta;

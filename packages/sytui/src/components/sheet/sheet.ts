@@ -22,6 +22,7 @@ import {
   type RenderProps,
   type RenderValues,
 } from "../shared/props-render.ts";
+import { usePixelRoute } from "../shared/route.ts";
 import { Provider, provide } from "../shared/slots.ts";
 import { useMergedRefProp } from "../shared/utils.ts";
 
@@ -120,6 +121,7 @@ function SheetPanel(props: SheetProps): ReactElement {
 /** A `ModalOverlay` with a panel of its own, docked to one edge and half as deep by default. */
 export function Sheet(props: SheetProps): ReactElement | null {
   const { isOpen, defaultOpen, onOpenChange, isDismissable, isKeyboardDismissDisabled } = props;
+  const pixel = usePixelRoute();
   return createElement(
     ModalOverlay,
     omitUndefined({
@@ -130,7 +132,8 @@ export function Sheet(props: SheetProps): ReactElement | null {
       isKeyboardDismissDisabled,
       initialFocus: props.initialFocus,
       invokerId: props.invokerId,
-      exitDuration: SLIDE_MS,
+      // Cells ignore translate, so there is no slide to wait for.
+      exitDuration: pixel ? SLIDE_MS : 0,
       className: OVERLAY_CLASS_NAMES[props.side ?? "right"],
     }),
     createElement(SheetPanel, props),

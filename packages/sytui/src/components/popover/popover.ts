@@ -3,8 +3,10 @@ import {
   createContext,
   createElement,
   useContext,
+  useEffect,
   useMemo,
   useRef,
+  useState,
   type ReactElement,
   type Ref,
   type RefObject,
@@ -146,11 +148,20 @@ function PopoverOverlay(props: PopoverOverlayProps): ReactElement {
   // The overlay's content only exists natively once the host placed it, so focus moves in on the
   // first placement, unless something inside (a calendar's date) already took it.
   const focused = useRef(isNonModal);
+  // A popover with nothing to focus holds focus itself, so Escape and Tab still reach it.
+  const [holdsFocus, setHoldsFocus] = useState(false);
+  useEffect(() => {
+    if (holdsFocus) root.current?.focus();
+  }, [holdsFocus]);
   const onLayoutChange = useEvent((event: LayoutEvent): void => {
     position.onLayoutChange(event);
     if (!focused.current) {
       focused.current = true;
-      if (!isWithin(getFocused(), root.current)) manager.focusFirst({ accept: tabStop });
+      if (!isWithin(getFocused(), root.current)) {
+        if (manager.focusFirst({ accept: tabStop }) === null && manager.focusFirst() === null) {
+          setHoldsFocus(true);
+        }
+      }
     }
   });
   const values: PopoverRenderProps = {
@@ -178,6 +189,7 @@ function PopoverOverlay(props: PopoverOverlayProps): ReactElement {
         ...overlayProps,
         ...(tabDismiss === null ? scopeProps : { onKeyDownCapture: onTab }),
         onLayoutChange,
+        ...(holdsFocus ? { tabIndex: -1 } : {}),
         layer: "popover",
         role: "group",
         "data-placement": position.placement,
