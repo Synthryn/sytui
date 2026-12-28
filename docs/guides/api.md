@@ -1032,7 +1032,7 @@ forces `bell`, `osc99`, `osc9` or `osc777`, or turns notifications `off`:
 | `bell`   | `BEL`                                                                                            | not carried         |
 
 A Kitty title or body over 2,048 bytes is split into several chunks, `appName` is sent as its
-application name, and inside screen the chunks end with BEL.
+application name, and inside screen the text is sent as base64 and the chunks end with BEL.
 
 The bell rings where the terminal has no notification sequence, and beside one that may not arrive:
 in tmux, which drops it unless `allow-passthrough` is on, and in Windows Terminal, which shows one
@@ -1041,7 +1041,8 @@ on one call, turns it off.
 
 The title is at most 256 characters and the body 4096; control characters become spaces and invisible
 ones such as bidi overrides are removed, so text cannot reorder itself or end the sequence early. Under GNU screen, titles and notification text are printable ASCII
-(`?` for the rest), because screen would read some characters as escape codes. Native OS delivery stays in the application.
+(`?` for the rest; Kitty notifications keep theirs as base64), because screen would read some characters as
+escape codes. Native OS delivery stays in the application.
 
 ### `useTerminalTitle()`
 

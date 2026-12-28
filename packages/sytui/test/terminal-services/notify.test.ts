@@ -72,7 +72,7 @@ describe("notify routes", () => {
     const { notify, written } = notifier({ STY: "1", KITTY_WINDOW_ID: "1" });
     await notify(message);
     expect(written).toEqual([
-      "\x1bP\x1b]99;i=n1:d=0:u=1;Build\x07\x1b]99;i=n1:d=1:p=body;done\x07\x1b\\",
+      "\x1bP\x1b]99;i=n1:d=0:u=1:e=1;QnVpbGQ=\x07\x1b]99;i=n1:d=1:p=body:e=1;ZG9uZQ==\x07\x1b\\",
     ]);
   });
 

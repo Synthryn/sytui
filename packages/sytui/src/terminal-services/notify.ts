@@ -83,18 +83,21 @@ export function nativeNotify(
     if (route !== "bell") {
       notificationCounter += 1;
       // Screen parses the text also when nothing is wrapped (under Mosh).
+      // Kitty takes its text as base64, so there nothing has to be replaced.
       const screen = detected.multiplexer.value === "screen";
+      const replace = screen && route !== "osc99";
       sequence = wrapForMultiplexer(
         encodeNotification(
           route,
           {
-            title: screen ? screenSafe(options.title) : options.title,
-            body: screen ? screenSafe(options.body ?? "") : (options.body ?? ""),
+            title: replace ? screenSafe(options.title) : options.title,
+            body: replace ? screenSafe(options.body ?? "") : (options.body ?? ""),
             urgency: options.urgency ?? "normal",
             id: options.id ?? `sytui-${notificationCounter}`,
             appName: options.appName,
           },
           screen ? "\x07" : undefined,
+          screen,
         ),
         wrap,
       );

@@ -118,6 +118,8 @@ export function encodeNotification(
   fields: NotificationFields,
   /** Ends a Kitty chunk. Inside screen's envelope the ST would end the envelope, so BEL. */
   end: string = ST,
+  /** Sends Kitty payloads as base64, which keeps any text whole through GNU screen. */
+  base64 = false,
 ): Uint8Array {
   const title = plain(fields.title);
   const body = plain(fields.body);
@@ -134,7 +136,9 @@ export function encodeNotification(
       chunks
         .map(({ text, part }, index) => {
           const done = index < chunks.length - 1 ? ":d=0" : index > 0 ? ":d=1" : "";
-          return `${ESC}]99;i=${id}${done}${index === 0 ? head : ""}${part};${text}${end}`;
+          const metadata = `i=${id}${done}${index === 0 ? head : ""}${part}${base64 ? ":e=1" : ""}`;
+          const payload = base64 ? Buffer.from(text).toString("base64") : text;
+          return `${ESC}]99;${metadata};${payload}${end}`;
         })
         .join(""),
     );
