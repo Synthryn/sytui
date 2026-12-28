@@ -3,7 +3,18 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Button } from "../../src/components/button/index.ts";
 import { Menu, MenuItem, MenuTrigger } from "../../src/components/menu/index.ts";
 import { Popover } from "../../src/components/popover/index.ts";
-import { mount, unmountAll } from "./support.ts";
+import { mount, unmountAll, type Mounted } from "./support.ts";
+
+function paintedItems(view: Mounted, count: number): number[] {
+  return Array.from({ length: count }, (_, index) => index).filter((index) => {
+    try {
+      view.cell(`item ${String(index)}.`);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+}
 
 describe("a menu taller than the window", () => {
   afterEach(unmountAll);
@@ -63,20 +74,10 @@ describe("a menu taller than the window", () => {
     );
     await view.user.keyboard("{Enter}");
     const seen = new Set<number>();
-    const painted = (index: number): boolean => {
-      try {
-        view.cell(`item ${String(index)}.`);
-        seen.add(index);
-        return true;
-      } catch {
-        return false;
-      }
-    };
-    for (let turn = 0; turn < 40; turn++) {
-      const visible = items.map((_, index) => index).filter(painted);
-      const last = visible.at(-1);
-      if (last === undefined) break;
-      await view.user.scroll(view.getByText(`item ${String(last)}.`), 2);
+    for (let turn = 0; turn < 12; turn++) {
+      const visible = paintedItems(view, items.length);
+      for (const index of visible) seen.add(index);
+      await view.user.scroll(view.getByText(`item ${String(visible.at(-1))}.`), 3);
     }
     expect(seen.size).toBe(12);
   });
