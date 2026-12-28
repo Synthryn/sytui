@@ -79,6 +79,11 @@ impl Engine {
         self.state.program_eval.motion.set_frame_micros(micros);
     }
 
+    /// Say whether frames are drawn as cells, which paces fades and loops down.
+    pub fn set_motion_cell_frames(&mut self, cells: bool) {
+        self.state.program_eval.motion.set_cell_frames(cells);
+    }
+
     /// Microseconds until the next frame a transition, animation or scroll glide needs; `None`
     /// when nothing visible plays, so the host schedules no work. `visible` says whether a node
     /// shows on screen in the solved layout; an animation nobody can see does not wake the host.
