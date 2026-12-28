@@ -2,7 +2,7 @@ import { lstatSync, type BigIntStats } from "node:fs";
 import { resolve } from "node:path";
 
 import { type NativeArtifactErrorCode } from "./native-artifact.ts";
-import { mapGet, mapSet, mapValuesMatch, nativeMap } from "./native-map.ts";
+import { mapSet, mapValuesMatch, nativeMap } from "./native-map.ts";
 
 export interface NativeBindingAdmissionSnapshot {
   readonly paths: readonly string[];
@@ -12,6 +12,20 @@ export interface NativeBindingAdmissionSnapshot {
 }
 
 const OPTIONAL_FILE_MISSING = "missing";
+const INPUTS_CHANGED = "native package manifest inputs changed during admission";
+
+/**
+ * Runs an admission again when a package file changed under it. A hard link a package manager makes
+ * elsewhere moves only the change time; every run reads and checks the files from the start.
+ */
+export function admitDespiteTouchedFiles<T>(admit: () => T, attempts = 3): T {
+  try {
+    return admit();
+  } catch (error: unknown) {
+    if (attempts <= 1 || !(error instanceof Error) || error.message !== INPUTS_CHANGED) throw error;
+    return admitDespiteTouchedFiles(admit, attempts - 1);
+  }
+}
 
 function statsFingerprint(stats: BigIntStats): string {
   return [stats.dev, stats.ino, stats.mode, stats.size, stats.mtimeNs, stats.ctimeNs]
@@ -29,16 +43,6 @@ export function nativeFileFingerprint(path: string, optional = false): string | 
     // An unreadable artifact has no fingerprint; the loader treats null as "do not trust".
     return null;
   }
-}
-
-export function nativeBindingHasConcreteOptionalFingerprints(
-  fingerprints: ReadonlyMap<string, string>,
-  optionalPaths: readonly string[],
-): boolean {
-  return optionalPaths.every((path) => {
-    const fingerprint = mapGet(fingerprints, path);
-    return typeof fingerprint === "string" && fingerprint !== OPTIONAL_FILE_MISSING;
-  });
 }
 
 function nativeBindingAdmissionFingerprints(
@@ -96,11 +100,7 @@ export function nativeBindingAdmissionSnapshotForPaths(
       admission.fingerprints === null ||
       !nativeBindingFingerprintsMatch(expected, admission.fingerprints))
   ) {
-    throw failure(
-      "SYTUI_NATIVE_ARTIFACT_INVALID",
-      "native package manifest inputs changed during admission",
-      paths[0],
-    );
+    throw failure("SYTUI_NATIVE_ARTIFACT_INVALID", INPUTS_CHANGED, paths[0]);
   }
   return { paths, optionalPaths, ...admission };
 }

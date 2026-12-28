@@ -22,7 +22,10 @@ import {
 } from "./native-artifact.ts";
 import { nativeBindingCacheKey } from "./native-cache-key.ts";
 import { loadVerifiedNativeArtifact } from "./native-artifact-load-loading.ts";
-import { nativeBindingManifestAdmissionSnapshot as nativeManifestAdmission } from "./native-artifact-load-manifest.ts";
+import {
+  admitDespiteTouchedFiles,
+  nativeBindingManifestAdmissionSnapshot as nativeManifestAdmission,
+} from "./native-artifact-load-manifest.ts";
 import {
   createNativeBindingCache,
   nativeBindingAdmissionSnapshot as nativeAdmission,
@@ -710,7 +713,9 @@ export function nativeArtifactUrl(
 }
 
 export function loadNativeBinding(options: NativeLoaderOptions = {}): NativeBinding {
-  return withDigestMemo(options.trustCache, () => loadVerifiedBinding(options));
+  return withDigestMemo(options.trustCache, () =>
+    admitDespiteTouchedFiles(() => loadVerifiedBinding(options)),
+  );
 }
 
 function loadVerifiedBinding(options: NativeLoaderOptions): NativeBinding {

@@ -16,6 +16,10 @@ import { describe, expect, it, vi } from "vitest";
 
 import { loadVerifiedNativeArtifact } from "../../src/host/native-artifact-load-loading.ts";
 import {
+  admitDespiteTouchedFiles,
+  nativeBindingAdmissionSnapshotForPaths,
+} from "../../src/host/native-artifact-load-manifest.ts";
+import {
   createNativeBindingCache,
   nativeBindingAdmissionSnapshot,
   nativeBindingFileFingerprints,
@@ -132,7 +136,7 @@ describe("native artifact loading", () => {
     }
   });
 
-  it("revalidates required bytes when compatibility provenance is absent", () => {
+  it("keeps a binding until an absent provenance file appears or a required byte changes", () => {
     const root = mkdtempSync(join(tmpdir(), "sytui-native-binding-cache-optional-"));
     const nativeDirectory = join(root, "dist/native");
     const compatibilityPath = join(root, NATIVE_PROVENANCE_SCHEMA.paths.compatibilityAttestation);
@@ -171,9 +175,10 @@ describe("native artifact loading", () => {
         absentAdmission.paths,
         absentAdmission.optionalPaths,
       );
-      expect(cache.get("linux-cell")).toBeUndefined();
+      expect(cache.get("linux-cell")).toBe(binding);
 
       writeFileSync(compatibilityPath, "verified");
+      expect(cache.get("linux-cell")).toBeUndefined();
       const partialAdmission = nativeBindingAdmissionSnapshot(root, artifactPath, descriptor);
       expect(partialAdmission.fingerprints).not.toBeNull();
       cache.admit(
@@ -183,7 +188,7 @@ describe("native artifact loading", () => {
         partialAdmission.paths,
         partialAdmission.optionalPaths,
       );
-      expect(cache.get("linux-cell")).toBeUndefined();
+      expect(cache.get("linux-cell")).toBe(binding);
 
       expect(
         readVerifiedNativeArtifact(
@@ -331,5 +336,45 @@ describe("native artifact loading", () => {
     expect(loadVerifiedNativeArtifact("direct-load", artifactPath)).toBe(exports);
     expect(loadVerifiedNativeArtifact("direct-load", artifactPath)).toBe(exports);
     expect(dlopen).toHaveBeenCalledExactlyOnceWith(expect.anything(), artifactPath);
+  });
+});
+
+/** An admission whose file changes during its first `runs` runs. */
+const touchedFor = (runs: number) => {
+  const root = mkdtempSync(join(tmpdir(), "sytui-native-admission-touched-"));
+  const paths = [join(root, "manifest.json")];
+  writeFileSync(paths[0] ?? root, "verified");
+  let run = 0;
+  const admit = () => {
+    run += 1;
+    const before = nativeBindingAdmissionSnapshotForPaths(paths);
+    if (run <= runs) writeFileSync(paths[0] ?? root, `verified ${"!".repeat(run)}`);
+    nativeBindingAdmissionSnapshotForPaths(
+      paths,
+      (_code, message) => new Error(message),
+      before.fingerprints,
+    );
+    return run;
+  };
+  return { admit, remove: () => rmSync(root, { force: true, recursive: true }) };
+};
+
+describe("admission of package files that are touched during a start", () => {
+  it("checks the files again after one change", () => {
+    const start = touchedFor(1);
+    try {
+      expect(admitDespiteTouchedFiles(start.admit)).toBe(2);
+    } finally {
+      start.remove();
+    }
+  });
+
+  it("refuses files that keep changing", () => {
+    const start = touchedFor(Number.POSITIVE_INFINITY);
+    try {
+      expect(() => admitDespiteTouchedFiles(start.admit)).toThrow(/changed during admission/u);
+    } finally {
+      start.remove();
+    }
   });
 });
