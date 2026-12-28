@@ -198,6 +198,8 @@ pub struct ProgramEval {
     /// Colour and opacity transitions and keyframe animations of the nodes that declare them.
     pub motion: super::ProgramMotion,
     seen: BTreeSet<(u32, String)>,
+    /// Programs whose property-level refusals were reported while their conditions were off.
+    pub refusals_checked: BTreeSet<u32>,
     /// Diagnostics reported so far.
     pub diagnostics: Vec<StyleDiagnostic>,
     /// Evaluation counters.
@@ -225,6 +227,7 @@ impl Default for ProgramEval {
             projected: BTreeSet::new(),
             motion: super::ProgramMotion::default(),
             seen: BTreeSet::new(),
+            refusals_checked: BTreeSet::new(),
             diagnostics: Vec::new(),
             stats: ProgramStyleStats::default(),
         }

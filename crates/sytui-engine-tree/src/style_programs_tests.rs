@@ -337,3 +337,53 @@ fn a_density_scope_tightens_spacing_on_commit_and_a_subtree_scope_overrides_it()
     run(&mut engine, vec![scope(0, 0, &[])]).expect("default again");
     assert_eq!(rects(&mut engine), [(1, 1), (3, 1)]);
 }
+
+/// A program declaring `property` on the node itself only while the node is hovered.
+fn hover_program(id: u32, property: &str, value: &str) -> Vec<u8> {
+    fn push_text(out: &mut Vec<u8>, value: &str) {
+        out.extend(u32::try_from(value.len()).expect("length").to_le_bytes());
+        out.extend(value.as_bytes());
+    }
+    let mut out = b"SYTP\0\0\x04\0".to_vec();
+    out.extend(id.to_le_bytes());
+    push_text(&mut out, "class");
+    push_text(&mut out, "hover:candidate");
+    out.extend(1_u32.to_le_bytes());
+    push_text(&mut out, property);
+    push_text(&mut out, value);
+    out.push(0);
+    push_text(&mut out, "utilities");
+    for part in [0_u32, 1, 0, 1] {
+        out.extend(part.to_le_bytes());
+    }
+    out.push(3);
+    push_text(&mut out, "hover");
+    push_text(&mut out, "self");
+    out.push(0);
+    out.extend(0_u32.to_le_bytes());
+    out.extend(0_u32.to_le_bytes());
+    push_text(&mut out, "tailwindcss@4.3.5");
+    push_text(&mut out, "");
+    push_text(&mut out, "");
+    out
+}
+
+#[test]
+fn a_refused_property_behind_a_condition_is_reported_before_the_condition_holds() {
+    let mut engine = scene();
+    run(
+        &mut engine,
+        vec![
+            Mutation::RegisterPrograms { packets: vec![hover_program(90, "float", "left")] },
+            attach(2, &[90], 0),
+        ],
+    )
+    .expect("attach");
+
+    let diagnostics = engine.take_style_diagnostics();
+
+    assert!(
+        diagnostics.iter().any(|d| d.program_id == 90 && d.property == "float"),
+        "{diagnostics:?}"
+    );
+}

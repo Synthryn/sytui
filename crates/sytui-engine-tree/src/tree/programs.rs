@@ -12,7 +12,7 @@ use crate::{
     StyleRelationshipMutation, ThemeScopeId, cascade_rank, condition_evidence, project_winners,
     release_rich, reserve_rich,
     style_css::{
-        LoweredDeclaration, LoweredSet,
+        LoweredDeclaration, LoweredSet, Reason,
         contract::{Condition, ProgramRecord, Subject},
         declared_custom_properties, lower_programs,
     },
