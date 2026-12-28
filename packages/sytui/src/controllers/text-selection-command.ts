@@ -2,6 +2,7 @@ import { normalizeFrame, type TextSelectionFrame } from "./text-selection-frame.
 import { MULTI_CLICK_MS } from "./shared.ts";
 import {
   adjacentPoint,
+  extractSelection,
   firstPoint,
   firstPointOnRow,
   lastPoint,
@@ -10,6 +11,7 @@ import {
   selectionBetween,
   selectionRow,
   unitAt,
+  withinBox,
 } from "./text-selection-geometry.ts";
 import { holdScrolledFrame, installScrolledFrame, moveScrolled } from "./text-selection-scroll.ts";
 import {
@@ -81,12 +83,22 @@ export function setTextSelectionFrame(
 ): TextSelectionSnapshot {
   if (state.disposed) return createTextSelectionSnapshot(state);
   const normalized = normalizeFrame(frame);
+  const marked = markedText(state);
   state.frameSlot = readySelectionFrame(normalized);
   state.selection = normalizeSelection(state.selection, normalized);
+  // The text scrolled or changed away: keeping the screen cells would mark something else.
+  if (marked !== null && markedText(state) !== marked) state.selection = null;
   state.dragAnchor = null;
   state.dragRange = null;
   state.dragging = false;
   return commitTextSelection(state);
+}
+
+/** What a finished selection covers on the current frame. */
+function markedText(state: TextSelectionRuntime): string | null {
+  const frame = state.selection === null || state.dragging ? null : state.frameSlot.read();
+  if (frame === null || state.selection === null) return null;
+  return extractSelection(frame, withinBox(frame, state.selection, state.source), state.source);
 }
 
 /**
