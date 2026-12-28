@@ -292,6 +292,8 @@ impl LayoutMapper {
                         PropertyValue::Text(text)
                             if matches!(text.as_str(), "fit-content" | "max-content" | "min-content")
                     );
+                node.shrink_to_fit |=
+                    matches!(value, PropertyValue::Text(text) if text.as_str() == "fit-content");
                 node.width = self.length_on(value, key, low, Width)?;
                 node.calc.width =
                     Self::calc_on(value, low.context, Width, low.containing_available);
@@ -310,7 +312,11 @@ impl LayoutMapper {
                     set_margin(node, *index, side);
                 }
             }
-            "display" => node.display = parse_display(value)?,
+            "display" => {
+                let (display, inline) = parse_display(value)?;
+                node.display = display;
+                node.shrink_to_fit |= inline;
+            }
             "box-sizing" => node.content_box = parse_box_sizing(value)?,
             "order" => {
                 let PropertyValue::Integer(order) = value else {

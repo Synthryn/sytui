@@ -383,7 +383,9 @@ impl EngineState {
             styles.extend(text("block").map(|value| ("display".to_owned(), value)));
         }
         let flex = match styles.get("display").or_else(|| node.inline_styles.get("display")) {
-            Some(sytui_protocol::PropertyValue::Text(display)) => display.as_str() == "flex",
+            Some(sytui_protocol::PropertyValue::Text(display)) => {
+                matches!(display.as_str(), "flex" | "inline-flex")
+            }
             _ => false,
         };
         if flex

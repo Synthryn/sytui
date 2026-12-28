@@ -735,3 +735,22 @@ fn an_absolute_child_is_clipped_by_its_containing_block_and_not_by_a_parent_in_b
     let menu = result.placements.iter().find(|placement| placement.id == 3).expect("menu");
     assert!(menu.visible);
 }
+
+#[test]
+fn a_shrink_to_fit_child_of_a_block_is_only_as_wide_as_its_content() {
+    let mut root = LayoutNode::new(1);
+    root.display = LayoutDisplay::Block;
+    let mut boxed = LayoutNode::new(2);
+    boxed.display = LayoutDisplay::Flex;
+    boxed.shrink_to_fit = true;
+    let mut label = LayoutNode::new(3);
+    label.width = LayoutLength::fixed(4);
+    label.height = LayoutLength::fixed(1);
+    boxed.push_child(label);
+    root.push_child(boxed);
+    let result = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 20, rows: 4 }, root))
+        .expect("layout");
+    let boxed = result.placements.iter().find(|placement| placement.id == 2).expect("box");
+    assert_eq!(boxed.rect.width, 4);
+}

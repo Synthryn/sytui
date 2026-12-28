@@ -420,6 +420,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         fingerprint_layout_align(&mut hash, node.align);
         fingerprint_layout_align(&mut hash, node.align_content);
         fingerprint_option_layout_align(&mut hash, node.align_self);
+        fingerprint_bool(&mut hash, node.shrink_to_fit);
         fingerprint_bool(&mut hash, node.overlay);
         fingerprint_bool(&mut hash, node.cell_fallback);
         fingerprint_layout_overflow(&mut hash, node.overflow);
