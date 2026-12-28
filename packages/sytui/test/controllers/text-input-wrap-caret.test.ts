@@ -2,18 +2,18 @@ import { describe, expect, it } from "vitest";
 
 import { TextInputController } from "../../src/controllers/text-input.ts";
 
-describe("the caret at a soft wrap", () => {
-  const atSecondRow = () => {
-    const controller = new TextInputController({
-      value: "abcdefgh",
-      multiline: true,
-      viewport: { width: 3, height: 3 },
-    });
-    controller.setCaret(1);
-    controller.dispatch({ kind: "command", commandId: "input.down" });
-    return controller;
-  };
+const atSecondRow = () => {
+  const controller = new TextInputController({
+    value: "abcdefgh",
+    multiline: true,
+    viewport: { width: 3, height: 3 },
+  });
+  controller.setCaret(1);
+  controller.dispatch({ kind: "command", commandId: "input.down" });
+  return controller;
+};
 
+describe("the caret at a soft wrap", () => {
   it("goes down to column 0 and stays on that row", () => {
     const controller = atSecondRow();
     controller.dispatch({ kind: "command", commandId: "input.home" });

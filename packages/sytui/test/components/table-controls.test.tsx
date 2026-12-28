@@ -47,9 +47,7 @@ describe("controls in table cells", () => {
   });
 
   it("lets Tab into the header of an empty table", async () => {
-    const { user } = await mountList(
-      h(Table, { "aria-label": "E" }, header, h(TableBody, null)),
-    );
+    const { user } = await mountList(h(Table, { "aria-label": "E" }, header, h(TableBody, null)));
     await user.keyboard("{Tab}");
     await user.keyboard("{Tab}");
     expect(focusedText()).toBe("Name");

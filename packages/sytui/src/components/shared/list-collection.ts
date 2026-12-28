@@ -184,13 +184,14 @@ export function useListBehavior<Item>(
   const shownCollection = useRef(state.collection);
   const reveal = useEvent((): void => {
     const box = root.current?.getRect();
-    const row = focusedKey === null ? undefined : handles.get(focusedKey)?.getRect();
+    const item = focusedKey === null ? undefined : handles.get(focusedKey);
+    const row = item?.getRect();
     const scrolled = root.current?.getScroll();
     if (!pendingReveal.current || !box || !row || !scrolled) return;
     pendingReveal.current = false;
     // A list that shows all of itself may sit in a box that scrolls, such as its popover.
     if (scrolled.extent.height <= box.height) {
-      handles.get(focusedKey)?.scrollIntoView({ block: "nearest" });
+      item?.scrollIntoView({ block: "nearest" });
       return;
     }
     // Positions inside the scrolled content: a key press ahead of the last frame still lands the row.

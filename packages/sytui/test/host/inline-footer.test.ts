@@ -112,6 +112,7 @@ const committed = (view: ScrollingTerminal): string[] =>
   [...view.scrollback, ...view.lines()].filter((line) => line !== "");
 
 const SGR = new RegExp(String.raw`\u001b\[([0-9;]*)m`, "g");
+const SCROLL_REGION = new RegExp(String.raw`\u001b\[(\d+);(\d+)r`, "g");
 
 /** The SGR in effect when a row is scrolled in or erased: the last one written before it. */
 const backgroundBefore = (text: string, marker: RegExp): string[] =>
@@ -273,7 +274,7 @@ describe("inline split-footer", () => {
     await terminal.handle.setFooterHeight(1);
     await frame("only");
     const written = output.writes.map((bytes) => new TextDecoder().decode(bytes)).join("");
-    const regions = [...written.matchAll(/\u001b\[(\d+);(\d+)r/g)];
+    const regions = [...written.matchAll(SCROLL_REGION)];
     expect(regions.filter(([, top, bottom]) => top === bottom)).toEqual([]);
     expect(written).toContain("\u001b[10;1H\n");
   });

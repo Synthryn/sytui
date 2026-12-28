@@ -11,16 +11,16 @@ const frame = (rows: readonly string[]) => ({
   ),
 });
 
-describe("a finished selection when the next frame arrives", () => {
-  function selected() {
-    const selection = new TextSelectionController({ active: true });
-    selection.setFrame(frame(["alpha", "beta"]));
-    selection.dispatchPointer({ column: 0, row: 0, action: "press" });
-    selection.dispatchPointer({ column: 4, row: 0, action: "move" });
-    selection.dispatchPointer({ column: 4, row: 0, action: "release" });
-    return selection;
-  }
+function selected() {
+  const selection = new TextSelectionController({ active: true });
+  selection.setFrame(frame(["alpha", "beta"]));
+  selection.dispatchPointer({ column: 0, row: 0, action: "press" });
+  selection.dispatchPointer({ column: 4, row: 0, action: "move" });
+  selection.dispatchPointer({ column: 4, row: 0, action: "release" });
+  return selection;
+}
 
+describe("a finished selection when the next frame arrives", () => {
   it("stays while the marked text stays", () => {
     const selection = selected();
     selection.setFrame(frame(["alpha", "gamma"]));

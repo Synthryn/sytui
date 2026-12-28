@@ -198,7 +198,7 @@ export function ToastRegion<Content>(props: ToastRegionProps<Content>): ReactEle
   });
   if (state.visibleToasts.length === 0) return null;
   const pointerProps = { onHoverStart, onHoverEnd, onFocusWithin, onBlurWithin };
-  const toasts = toastsOnScreen.map((toast) =>
+  const toasts: ReactElement[] = toastsOnScreen.map((toast) =>
     createElement(Fragment, { key: toast.key }, props.children({ toast })),
   );
   const more = visibleToasts.length - toastsOnScreen.length;

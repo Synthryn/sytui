@@ -1,8 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { Button } from "../src/components/button/button.ts";
 import { mount, unmountAll } from "./components/support.ts";
 import { createElement as h, useState } from "react";
-import { afterEach } from "vitest";
 
 function Status() {
   const [count, setCount] = useState(0);

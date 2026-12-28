@@ -227,9 +227,8 @@ export function NumberField(props: NumberFieldProps): ReactElement {
   const validation = validity.isInvalid ? validity : state.displayValidation;
   const isInvalid = merged.isInvalid === true || validation.isInvalid;
   const { within, onFocusWithin, onBlurWithin } = useFocusWithin();
-  const isFocusWithin = within && !isDisabled;
   const values: NumberFieldRenderProps = {
-    isFocusWithin,
+    isFocusWithin: within && !isDisabled,
     isDisabled,
     isInvalid,
     isReadOnly,

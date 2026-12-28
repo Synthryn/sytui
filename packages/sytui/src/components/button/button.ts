@@ -1,10 +1,4 @@
-import {
-  createElement,
-  useContext,
-  type ReactElement,
-  type ReactNode,
-  type Ref,
-} from "react";
+import { createElement, useContext, type ReactElement, type ReactNode, type Ref } from "react";
 import { SpinnerGlyph } from "../spinner/spinner.ts";
 import { useNoColorBrackets } from "../shared/no-color-brackets.ts";
 import type { DirectHandle } from "../../react/index.ts";

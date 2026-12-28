@@ -46,7 +46,7 @@ export function ContextMenuTrigger(given: ContextMenuTriggerProps): ReactElement
   const openAt = (at: DirectRect, strategy: "first" | null): void => {
     const origin = box.current?.getRect();
     if (origin === undefined || origin === null) return;
-    setAnchor({ left: at.x - origin.x, top: at.y - origin.y, height: at.height });
+    setAnchor({ left: at.column - origin.column, top: at.row - origin.row, height: at.height });
     state.open(strategy);
   };
   const popoverProps: PopoverProps = {
@@ -69,7 +69,7 @@ export function ContextMenuTrigger(given: ContextMenuTriggerProps): ReactElement
         ? {}
         : {
             onContextMenu: (event: DirectPointerEvent): void =>
-              openAt({ x: event.column, y: event.row, width: 1, height: 1 }, null),
+              openAt({ column: event.column, row: event.row, width: 1, height: 1 }, null),
             onKeyDown: (event: DirectKeyEvent): void => {
               const key = event.key.toLowerCase();
               const menuKey =

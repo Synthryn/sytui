@@ -25,7 +25,7 @@ export interface SytuiStringTables {
   spinner: "loading";
   table: "select" | "selectAll";
   tagGroup: "remove";
-  toast: "label";
+  toast: "label" | "more";
   tree: "expand" | "collapse";
   validation: "valueMissing";
 }

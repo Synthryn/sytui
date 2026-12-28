@@ -224,6 +224,10 @@ function accessibilityState(
   });
 }
 
+function livePoliteness(value: unknown): "polite" | "assertive" | "off" | null {
+  return value === "polite" || value === "assertive" || value === "off" ? value : null;
+}
+
 /**
  * The accessibility record of one element, or null when it has no role or no
  * name to publish. `role`/`aria-*` follow the web names; `isDisabled` wins.
@@ -264,11 +268,7 @@ export function accessibilitySource(
     .trim();
   if (name.length === 0 && !input) return null;
   const focusable = isFocusable(instance);
-  const politeness = props["aria-live"];
-  const live =
-    politeness === "polite" || politeness === "assertive" || politeness === "off"
-      ? politeness
-      : null;
+  const live = livePoliteness(props["aria-live"]);
   // A live region announces what it holds, not what it is called.
   const announced =
     (live ?? semanticRoleSemantics(role).defaultLive) === "off"

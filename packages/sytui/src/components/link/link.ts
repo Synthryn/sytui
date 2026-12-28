@@ -90,20 +90,23 @@ export function Link(props: LinkProps): ReactElement {
   const resolved = useRenderProps({ ...merged, values, defaultClassName: LINK_CLASS_NAME });
   return createElement(
     merged.href === undefined ? "div" : "a",
-    toIntrinsicProps({
-      id: merged.id,
-      href: merged.href,
-      "aria-current": current,
-      "aria-label": merged["aria-label"],
-      "aria-labelledby": merged["aria-labelledby"],
-      "aria-describedby": merged["aria-describedby"],
-      ...(isCurrent ? { "data-current": "true" } : {}),
-      ...resolved,
-      ...hoverProps,
-      ...pressProps,
-      ...focusableProps,
-      role: "link",
-      ref: focusRef,
-    }, ["href"]),
+    toIntrinsicProps(
+      {
+        id: merged.id,
+        href: merged.href,
+        "aria-current": current,
+        "aria-label": merged["aria-label"],
+        "aria-labelledby": merged["aria-labelledby"],
+        "aria-describedby": merged["aria-describedby"],
+        ...(isCurrent ? { "data-current": "true" } : {}),
+        ...resolved,
+        ...hoverProps,
+        ...pressProps,
+        ...focusableProps,
+        role: "link",
+        ref: focusRef,
+      },
+      ["href"],
+    ),
   );
 }

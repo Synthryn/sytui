@@ -368,7 +368,7 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
   const linear = options.linear ?? processEnvironment().SYTUI_LINEAR === "1";
   const shown = linear ? linearOptions(options, output) : options;
   const start = (loaded: SytuiConfig | undefined): Promise<SytuiRunReceipt> => {
-    const config = mergeConfig(options, loaded, localeFromSystem(processEnvironment()));
+    const config = mergeConfig(options, loaded, systemLocale());
     rememberDigestsIn(options.nativeTrustCache);
     const settings = nativeSettings(config);
     notifications = config.notifications;
