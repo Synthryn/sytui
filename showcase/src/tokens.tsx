@@ -196,7 +196,7 @@ export function TokenEditor(props: AppPageProps): ReactElement {
               <div className="flex flex-row gap-1 items-center">
                 <ColorSwatch
                   color={tokens[name]}
-                  className="w-3 h-1 rounded-md ring-1 ring-border"
+                  className="w-[3ch] h-1 rounded-md ring-1 ring-border"
                 />
                 <span>{label(name)}</span>
               </div>

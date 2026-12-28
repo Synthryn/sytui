@@ -96,7 +96,7 @@ export function TerminalEnvironment(props: AppPageProps): ReactElement {
         <div className="flex flex-row gap-2 text-muted-foreground" role="row">
           <span className="w-[20ch] shrink-0">Field</span>
           <span className="w-[14ch] shrink-0">Value</span>
-          <span className="w-[10ch] shrink-0">Confidence</span>
+          <span className="w-[12ch] shrink-0">Confidence</span>
           {wide ? <span className="flex-1 min-w-0">Source</span> : null}
         </div>
         {rows(environment).map(({ field, detection }) => (
@@ -107,7 +107,7 @@ export function TerminalEnvironment(props: AppPageProps): ReactElement {
           >
             <span className="w-[20ch] shrink-0 text-foreground font-bold">{field}</span>
             <span className="w-[14ch] shrink-0 text-foreground">{String(detection.value)}</span>
-            <span className={`w-[10ch] shrink-0 ${CONFIDENCE_TONE[detection.confidence]}`}>
+            <span className={`w-[12ch] shrink-0 ${CONFIDENCE_TONE[detection.confidence]}`}>
               {detection.confidence}
             </span>
             <span

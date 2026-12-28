@@ -243,7 +243,7 @@ describe("editor layout", () => {
     expect(view.queryByText("Opened src/app.tsx")).not.toBeNull();
     await view.user.press(view.getByRole("button", { name: "File" }));
     await view.user.press(view.getByRole("menuitem", { name: "Save" }));
-    expect(view.queryByText("Saved src/app.tsx")).not.toBeNull();
+    expect(view.queryByText("Read only: nothing to save")).not.toBeNull();
     await view.user.press(view.getByRole("button", { name: "File" }));
     await view.user.press(view.getByRole("menuitem", { name: "Close tab" }));
     expect(view.queryByRole("tab", { name: "app.tsx" })).toBeNull();

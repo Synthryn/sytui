@@ -48,7 +48,7 @@ function Card(props: {
       className={`flex ${props.wide ? "flex-row gap-4" : "flex-col gap-[16px]"} bg-background rounded-xl border border-border px-4 py-[16px]`}
     >
       <div className={`flex flex-col ${props.wide ? "w-[26ch] shrink-0" : ""}`}>
-        <Heading level={2} className="text-foreground font-bold">
+        <Heading level={2} className="text-base text-foreground font-bold">
           {props.title}
         </Heading>
         <span className={PROSE}>{props.description}</span>
@@ -239,9 +239,11 @@ export function SettingsForm(props: AppPageProps): ReactElement {
               </Radio>
             ))}
           </RadioGroup>
-          <Checkbox isSelected={showEmail} onChange={setShowEmail}>
-            Show my email on the profile
-          </Checkbox>
+          <div className="flex flex-col pt-4">
+            <Checkbox isSelected={showEmail} onChange={setShowEmail}>
+              Show my email on the profile
+            </Checkbox>
+          </div>
         </Card>
         <div className="flex flex-row justify-end gap-2 px-3">
           <Button type="reset" variant="secondary">

@@ -101,12 +101,14 @@ describe("page grouping", () => {
     expect(filterDocs(ENTRIES, "TableBody")[0]?.slug).toBe("table");
   });
 
-  it("leads the Menu page with a trigger that opens the menu", async () => {
+  it("opens the menu from the trigger on the Menu page", async () => {
     const view = await mount(110, 60, "menu");
-    // The page's variants show open menus with the same items, so the trigger's own state is the proof.
-    expect(view.queryByRole("button", { name: "Edit", expanded: true })).toBeNull();
-    await view.user.press(view.getByRole("button", { name: "Edit", expanded: false }));
-    expect(view.queryByRole("button", { name: "Edit", expanded: true })).not.toBeNull();
+    // The first "Actions" drawn is the playground's trigger; the grid repeats the name below.
+    const lines = view.frame().split("\n");
+    const row = lines.findIndex((line) => line.includes("Actions▌"));
+    expect(view.queryByRole("menuitem", { name: "Rename" })).toBeNull();
+    await view.user.pointer({ action: "click", row, column: lines[row]?.indexOf("Actions▌") ?? 0 });
+    expect(view.queryByRole("menuitem", { name: "Rename" })).not.toBeNull();
   });
 });
 
