@@ -20,7 +20,7 @@ impl NativeTerminal {
 
     /// Ask who the terminal is before any graphics question: answers come back in order, so
     /// they are in before a proof has to choose.
-    pub(super) fn ask_terminal_identity(&mut self) -> BindingResult<()> {
+    pub(in crate::terminal) fn ask_terminal_identity(&mut self) -> BindingResult<()> {
         if self.identity_asked {
             return Ok(());
         }

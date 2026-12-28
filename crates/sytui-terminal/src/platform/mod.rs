@@ -246,7 +246,7 @@ pub(crate) fn capabilities_from_environment(
         });
     #[cfg(not(unix))]
     let terminfo_truecolor = false;
-    let locale_available = crate::config::locale_declared();
+    let locale_available = crate::config::locale_shows_unicode();
 
     capabilities_from_environment_values(
         input_is_terminal,
