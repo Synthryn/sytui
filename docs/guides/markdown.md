@@ -66,7 +66,9 @@ an OSC 8 hyperlink, so no terminal tries to open it. Schemes that are malformed 
 list above are ignored; `http` links keep both the OSC 8 hyperlink and `onOpenLink`.
 
 The engine also writes the address into the terminal as an OSC 8 hyperlink around the label,
-so a terminal that opens links on its own opens it with a click. Any element with an `href`
+so a terminal that opens links on its own opens it with a click. That needs the label to be
+terminal text: where it is drawn as pixels (the Kitty graphics route) the terminal has nothing to
+attach the link to, and `onOpenLink` is what opens it. SyTUI itself never launches a program. Any element with an `href`
 property links the text beneath it. The link is written only when the output profile sets
 `osc8` and the capability snapshot reports `osc-8` as observed; terminals without OSC 8 never
 receive the sequence. `run()` sets both for terminals known to support it; the `hyperlinks` setting
