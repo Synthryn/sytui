@@ -97,22 +97,22 @@ fn rich_style_retains_physical_border_widths_and_inline_precedence() {
     );
     // A 16-pixel cell height makes one logical pixel one device pixel.
     assert_eq!(
-        border_rects(&style, PaintRect::new(0, 0, 10, 6), LengthScale::new(16)),
+        border_rects(&style, PaintRect::new(0, 0, 10, 12), LengthScale::new(16)),
         vec![
             (BorderEdge::Top, PaintRect::new(0, 0, 10, 5)),
-            (BorderEdge::Bottom, PaintRect::new(0, 3, 10, 3)),
-            (BorderEdge::Left, PaintRect::new(0, 0, 4, 6)),
-            (BorderEdge::Right, PaintRect::new(8, 0, 2, 6)),
+            (BorderEdge::Bottom, PaintRect::new(0, 9, 10, 3)),
+            (BorderEdge::Left, PaintRect::new(0, 5, 4, 4)),
+            (BorderEdge::Right, PaintRect::new(8, 5, 2, 4)),
         ]
     );
     // A 32-pixel cell height doubles every edge, clamped to the bounds.
     assert_eq!(
-        border_rects(&style, PaintRect::new(0, 0, 20, 12), LengthScale::new(32)),
+        border_rects(&style, PaintRect::new(0, 0, 20, 24), LengthScale::new(32)),
         vec![
             (BorderEdge::Top, PaintRect::new(0, 0, 20, 10)),
-            (BorderEdge::Bottom, PaintRect::new(0, 6, 20, 6)),
-            (BorderEdge::Left, PaintRect::new(0, 0, 8, 12)),
-            (BorderEdge::Right, PaintRect::new(16, 0, 4, 12)),
+            (BorderEdge::Bottom, PaintRect::new(0, 18, 20, 6)),
+            (BorderEdge::Left, PaintRect::new(0, 10, 8, 8)),
+            (BorderEdge::Right, PaintRect::new(16, 10, 4, 8)),
         ]
     );
 }

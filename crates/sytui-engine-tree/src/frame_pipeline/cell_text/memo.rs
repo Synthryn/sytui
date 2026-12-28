@@ -17,6 +17,8 @@ struct Shape {
     visible: bool,
     profile: UnicodeProfile,
     cell: Option<PixelDimensions>,
+    /// Proportional text is laid out only once the terminal has reported its foreground.
+    foreground_known: bool,
 }
 
 #[derive(Debug)]
@@ -70,6 +72,7 @@ impl FrameMemo {
             visible,
             profile,
             cell: proportional.map(ProportionalText::cell),
+            foreground_known: proportional.is_some_and(ProportionalText::foreground_known),
         };
         let entry = match self.previous.remove(&id) {
             Some(entry) if entry.shape == shape && Arc::ptr_eq(&entry.node, node) => entry,
