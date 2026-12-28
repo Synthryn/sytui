@@ -5,6 +5,7 @@ use super::{
     GraphicsBudget, GraphicsFramePlan, PixelGeometry, RasterPromotionProfile, RenderCacheKey,
     reserve_paint_cache, retained_paint_bytes,
 };
+use sytui_engine_css::style_css::{Rgba, css_color};
 
 use crate::{ROOT_THEME_SCOPE, SelectionColors, ansi_text_color};
 
@@ -42,7 +43,15 @@ impl Engine {
         let color = |name: &str, fallback| {
             let scopes = self.state.programs.scopes();
             let value = scopes.resolve_variable(ROOT_THEME_SCOPE, name).ok().and_then(|r| r.value);
-            value.as_deref().and_then(ansi_text_color).unwrap_or(fallback)
+            value
+                .as_deref()
+                .and_then(|value| {
+                    ansi_text_color(value).or_else(|| {
+                        let Rgba { r, g, b, .. } = css_color(value)?;
+                        ansi_text_color(&format!("truecolor:{r:02x}{g:02x}{b:02x}"))
+                    })
+                })
+                .unwrap_or(fallback)
         };
         let fallback = SelectionColors::default();
         options.ansi.selection_colors = SelectionColors {
