@@ -167,7 +167,11 @@ const ariaDataTree = (on: boolean, state: string): ReactElement =>
     label("A", "aria-selected:font-bold", { "aria-selected": on }),
     label("D", "bg-red-500 data-[state=open]:bg-blue-500", { "data-state": state }),
     label("E", "bg-red-500 data-[busy]:bg-blue-500", on ? { "data-busy": "" } : {}),
-    label("W", "bg-red-500 data-[rows=two_words]:bg-blue-500", on ? { "data-rows": "two words" } : {}),
+    label(
+      "W",
+      "bg-red-500 data-[rows=two_words]:bg-blue-500",
+      on ? { "data-rows": "two words" } : {},
+    ),
     label("O", "bg-red-500 open:bg-blue-500", { open: on }),
     ...swatches,
   );

@@ -399,10 +399,10 @@ describe("theme and custom variants", () => {
         ".y, .z { height: 1lh; }",
       ].join("\n"),
     });
-    const [later, earlier] = themed.compileClasses("x").records;
-    expect(later?.declarations[0]?.specificity[0]).toBeGreaterThan(
-      earlier?.declarations[0]?.specificity[0] ?? 0,
-    );
+    const [later, earlier] = themed
+      .compileClasses("x")
+      .records.map((record) => Number(record.declarations[0]?.specificity[0]));
+    expect(later).toBeGreaterThan(Number(earlier));
     expect(themed.compileClasses("y z").records).toHaveLength(2);
   });
 
