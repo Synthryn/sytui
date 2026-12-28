@@ -294,7 +294,8 @@ pub(crate) fn encode_vacated_cells(
     cells.into_bytes()
 }
 
-/// Encode the placeholder cells that show `image_id`/`placement_id` over `rect`.
+/// Encode the placeholder cells that show `image_id`/`placement_id` over `rect`. `origin` is the
+/// column and row of the virtual placement's box that the first cell of `rect` shows.
 ///
 /// Each run of cells is positioned absolutely, so the caller brackets the result with
 /// cursor save/restore. Columns past the diacritic table carry no marks and
@@ -311,10 +312,13 @@ pub(crate) fn encode_placeholder_cells(
     image_id: u32,
     placement_id: u32,
     rect: PlaceholderRect,
+    origin: (u32, u32),
     backdrop: Option<&KittyPlaceholderBackdrop>,
 ) -> Result<Vec<u8>, &'static str> {
     let table = &KITTY_PLACEHOLDER_DIACRITICS;
-    if !usize::try_from(rect.rows).is_ok_and(|rows| rows <= table.len()) {
+    let last_row = origin.1.checked_add(rect.rows);
+    if !last_row.and_then(|rows| usize::try_from(rows).ok()).is_some_and(|rows| rows <= table.len())
+    {
         return Err("Kitty placeholder placement has more rows than the diacritic table");
     }
     if placement_id > 0x00ff_ffff {
@@ -336,7 +340,7 @@ pub(crate) fn encode_placeholder_cells(
     let mut current = None;
     for row in 0..rect.rows {
         let mut positioned = false;
-        let row_mark = usize::try_from(row)
+        let row_mark = usize::try_from(origin.1 + row)
             .ok()
             .and_then(|index| table.get(index))
             .and_then(|mark| char::from_u32(*mark));
@@ -366,7 +370,7 @@ pub(crate) fn encode_placeholder_cells(
                 current = Some(background);
             }
             cells.push(KITTY_PLACEHOLDER);
-            let column_mark = usize::try_from(column)
+            let column_mark = usize::try_from(origin.0.saturating_add(column))
                 .ok()
                 .and_then(|index| table.get(index))
                 .and_then(|mark| char::from_u32(*mark));

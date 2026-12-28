@@ -219,6 +219,20 @@ pub(crate) fn lower_crop(
     }))
 }
 
+impl KittyCropResult {
+    /// The same placement with nothing clipped away: the box of a virtual placement, which the
+    /// placeholder cells of the visible part pick from. Its footprint may start off the screen.
+    pub(crate) fn unclipped(
+        &self,
+        resource: crate::GraphicsDimensions,
+        crop: Option<CropRect>,
+    ) -> Result<Option<Self>, KittyCropError> {
+        let geometry =
+            KittyPixelGeometry::new(self.destination, self.cell)?.with_generation(self.generation);
+        lower_crop(&KittyCropRequest { resource, crop, geometry })
+    }
+}
+
 /// Assemble one Kitty placement command from an already lowered crop result.
 ///
 /// `extra_fields` adds sub-cell offsets; a key the base fields already hold is rejected.

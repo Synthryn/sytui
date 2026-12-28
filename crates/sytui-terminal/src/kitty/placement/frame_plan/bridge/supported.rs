@@ -377,6 +377,14 @@ impl KittyFrameBridge {
             };
             let changed =
                 !self.placement_matches(placement.id, image, result, entry.effective_z_index());
+            // A virtual placement holds the whole box, and the cells choose the visible part by
+            // their row and column marks. Terminals do not agree on cropping one.
+            // shortcut: a box with more rows or columns than there are marks is cropped instead.
+            let (boxed, origin) = if placeholder {
+                whole_box(result, image.dimensions(), placement.crop)?
+            } else {
+                (result, (0, 0))
+            };
             let token = self.upsert_placement(
                 placement,
                 image,
@@ -387,7 +395,7 @@ impl KittyFrameBridge {
             )?;
             let mut command = assemble_kitty_geometry(
                 token,
-                result,
+                boxed,
                 frame.geometry,
                 Some(frame.graphics),
                 frame.plan.geometry.session_generation,
@@ -430,6 +438,7 @@ impl KittyFrameBridge {
                                 token.image_id().get(),
                                 token.id().get(),
                                 rect,
+                                origin,
                                 self.placeholder_backdrop.as_deref(),
                             )
                         })
@@ -622,6 +631,28 @@ impl KittyFrameBridge {
         self.resource_ids.insert(id);
         Ok(key)
     }
+}
+
+/// The box of the virtual placement for `visible`, and the column and row of it that the first
+/// visible cell shows.
+fn whole_box(
+    visible: KittyCropResult,
+    dimensions: GraphicsDimensions,
+    crop: Option<crate::CropRect>,
+) -> Result<(KittyCropResult, (u32, u32)), KittyFramePlanError> {
+    let whole = visible.unclipped(dimensions, crop).map_err(|error| {
+        KittyFramePlanError::new(KittyFramePlanErrorKind::Geometry, error.to_string())
+    })?;
+    let marks = crate::kitty_placeholder::KITTY_PLACEHOLDER_DIACRITICS.len();
+    let fits = |cells: u32| usize::try_from(cells).is_ok_and(|cells| cells <= marks);
+    Ok(whole
+        .filter(|whole| fits(whole.footprint.columns) && fits(whole.footprint.rows))
+        .and_then(|whole| {
+            let column = u32::try_from(visible.footprint.x - whole.footprint.x).ok()?;
+            let row = u32::try_from(visible.footprint.y - whole.footprint.y).ok()?;
+            Some((whole, (column, row)))
+        })
+        .unwrap_or((visible, (0, 0))))
 }
 
 /// A virtual placement shows nothing by itself. It has no placement id, so no delete of a real
