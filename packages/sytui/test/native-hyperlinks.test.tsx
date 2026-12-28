@@ -174,7 +174,16 @@ describe("OSC 8 hyperlinks", () => {
     for (const bad of ["javascript:alert(1)", "https://example.test/\u001b]8;;x", "ssh://host/x"]) {
       expect(isSafeHyperlinkUri(bad)).toBe(false);
     }
+    for (const disguised of [
+      "file://other.example/x",
+      "https://exa\u200bmple.test/",
+      "https://exa\u061cmple.test/",
+      "https://example.test/\u{e0041}",
+    ]) {
+      expect(isSafeHyperlinkUri(disguised)).toBe(false);
+    }
     expect(isSafeHyperlinkUri("file:///tmp/notes.txt")).toBe(true);
+    expect(isSafeHyperlinkUri("https://example.test/\u{1f469}\u200d\u{1f4bb}")).toBe(true);
     const first = pick(
       await outputs([
         <div key="a">

@@ -17,8 +17,41 @@ struct LinkTable {
 
 static LINKS: Mutex<LinkTable> = Mutex::new(LinkTable { urls: Vec::new(), ids: BTreeMap::new() });
 
+/// Characters Unicode lets a renderer draw as nothing (`Default_Ignorable_Code_Point`).
+const fn is_ignorable(character: char) -> bool {
+    matches!(
+        character,
+        '\u{ad}'
+            | '\u{34f}'
+            | '\u{61c}'
+            | '\u{115f}'
+            | '\u{1160}'
+            | '\u{17b4}'
+            | '\u{17b5}'
+            | '\u{180b}'..='\u{180f}'
+            | '\u{200b}'..='\u{200f}'
+            | '\u{202a}'..='\u{202e}'
+            | '\u{2060}'..='\u{206f}'
+            | '\u{3164}'
+            | '\u{fe00}'..='\u{fe0f}'
+            | '\u{feff}'
+            | '\u{ffa0}'
+            | '\u{fff0}'..='\u{fff8}'
+            | '\u{1bca0}'..='\u{1bca3}'
+            | '\u{1d173}'..='\u{1d17a}'
+            | '\u{e0000}'..='\u{e0fff}'
+    )
+}
+
+/// The part of a hierarchical address that names the host.
+fn authority(rest: &str) -> Option<&str> {
+    rest.strip_prefix("//").map(|tail| tail.split(['/', '?', '#']).next().unwrap_or_default())
+}
+
 /// Whether `url` may be written into an OSC 8 sequence: a bounded `http`, `https`, `mailto` or
-/// `file` address with no control character, whitespace or bidi override.
+/// local `file` address that reads as what it is. Controls, white space, direction controls and
+/// tag characters are refused anywhere; other invisible characters in the host and in `mailto`.
+/// A path may hold joiners and variation selectors, as pasted emoji and Persian words do.
 fn is_safe(url: &str) -> bool {
     if url.is_empty() || url.len() > MAX_LINK_BYTES {
         return false;
@@ -26,7 +59,15 @@ fn is_safe(url: &str) -> bool {
     if url.chars().any(|ch| {
         ch.is_control()
             || ch.is_whitespace()
-            || matches!(ch, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+            || matches!(
+                ch,
+                '\u{61c}'
+                    | '\u{200e}'
+                    | '\u{200f}'
+                    | '\u{202a}'..='\u{202e}'
+                    | '\u{2066}'..='\u{2069}'
+                    | '\u{e0000}'..='\u{e007f}'
+            )
     }) {
         return false;
     }
@@ -36,14 +77,13 @@ fn is_safe(url: &str) -> bool {
         return false;
     }
     match scheme.as_str() {
-        "http" | "https" => {
-            let authority = rest
-                .strip_prefix("//")
-                .map(|tail| tail.split(['/', '?', '#']).next().unwrap_or_default());
-            authority.is_some_and(|value| !value.is_empty() && !value.contains('@'))
-        }
-        "file" => rest.starts_with("//"),
-        _ => !rest.is_empty() && !rest.starts_with("//"),
+        "http" | "https" => authority(rest).is_some_and(|host| {
+            !host.is_empty() && !host.contains('@') && !host.chars().any(is_ignorable)
+        }),
+        // Another host would have the terminal open a file on that machine.
+        "file" => authority(rest)
+            .is_some_and(|host| host.is_empty() || host.eq_ignore_ascii_case("localhost")),
+        _ => !rest.is_empty() && !rest.starts_with("//") && !rest.chars().any(is_ignorable),
     }
 }
 
@@ -99,9 +139,16 @@ mod tests {
             "https:example.test",
             "ssh://example.test",
             "https://\u{202e}example.test",
+            "file://other.example/x",
+            "https://exa\u{200b}mple.test/",
+            "https://exa\u{61c}mple.test/",
+            "https://example.test/\u{e0041}",
+            "mailto:a\u{ad}@example.test",
         ] {
             assert_eq!(intern_link(url), None, "{url:?}");
         }
         assert!(intern_link("file:///tmp/a.txt").is_some());
+        assert!(intern_link("file://localhost/tmp/a.txt").is_some());
+        assert!(intern_link("https://example.test/\u{1f469}\u{200d}\u{1f4bb}\u{fe0f}").is_some());
     }
 }
