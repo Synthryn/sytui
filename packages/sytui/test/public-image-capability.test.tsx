@@ -458,23 +458,30 @@ describe("public image capability", () => {
       source: "probe",
     });
 
-    for (const environment of [
+    for (const { state, environment } of [
       {
-        inputIsTTY: true,
-        noColor: false,
-        outputIsTTY: true,
-        platform: process.platform,
-        rawModeAvailable: true,
-        route: "ssh" as const,
-        term: "xterm-256color",
+        state: "unknown",
+        environment: {
+          inputIsTTY: true,
+          noColor: false,
+          outputIsTTY: true,
+          platform: process.platform,
+          rawModeAvailable: true,
+          route: "ssh" as const,
+          term: "xterm-256color",
+        },
       },
       {
-        inputIsTTY: true,
-        noColor: true,
-        outputIsTTY: true,
-        platform: process.platform,
-        rawModeAvailable: true,
-        term: "xterm-256color",
+        // Without colour the app is drawn in cells: that is an answer, not an open question.
+        state: "unsupported",
+        environment: {
+          inputIsTTY: true,
+          noColor: true,
+          outputIsTTY: true,
+          platform: process.platform,
+          rawModeAvailable: true,
+          term: "xterm-256color",
+        },
       },
     ]) {
       const native = nativeVectorGraphicsSession();
@@ -494,8 +501,7 @@ describe("public image capability", () => {
       await app.start();
       expect(app.capabilities.supports("images")).toBe(false);
       expect(app.capabilities.get("images")).toMatchObject({
-        // Without colour the app is drawn in cells: that is an answer, not an open question.
-        state: environment.noColor ? "unsupported" : "unknown",
+        state,
         source: "probe",
       });
     }
