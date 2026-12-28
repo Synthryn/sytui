@@ -1,4 +1,5 @@
 import { shiftClickSetting } from "../env/env.ts";
+import { startImmediate } from "../runtime/timers.ts";
 import { CapturedOutput, createOutputWriter } from "./captured-output.ts";
 import { ModeLeaseManager, type ModeController, type ModeLeaseError } from "./mode-lease.ts";
 import { fromTerminalMode, toTerminalMode, type StdioTerminalMode } from "./stdio-mode.ts";
@@ -171,11 +172,14 @@ export class StdioOutputIo {
     const text = new TextDecoder().decode(held).replace(/ +$/gmu, "").replace(/\n+$/u, "");
     if (text === "") return null;
     const { promise, resolve, reject } = Promise.withResolvers<void>();
-    // Stays attached: an EPIPE that arrives after the callback must not become uncaught.
+    // Stays attached after a failure: an EPIPE must not become uncaught.
     this.#output.on("error", reject);
     this.#capturedOutput.writeFinal(new TextEncoder().encode(`${text}\n`), (error) => {
-      if (error === undefined || error === null) resolve();
-      else reject(error);
+      if (error === undefined || error === null) {
+        resolve();
+        // A stream reports a failure after its callback but before the next turn of the loop.
+        startImmediate(() => this.#output.off("error", reject));
+      } else reject(error);
     });
     return promise;
   }
