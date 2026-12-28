@@ -166,6 +166,9 @@ const ariaDataTree = (on: boolean, state: string): ReactElement =>
   column(
     label("A", "aria-selected:font-bold", { "aria-selected": on }),
     label("D", "bg-red-500 data-[state=open]:bg-blue-500", { "data-state": state }),
+    label("E", "bg-red-500 data-[busy]:bg-blue-500", on ? { "data-busy": "" } : {}),
+    label("W", "bg-red-500 data-[rows=two_words]:bg-blue-500", on ? { "data-rows": "two words" } : {}),
+    label("O", "bg-red-500 open:bg-blue-500", { open: on }),
     ...swatches,
   );
 
@@ -282,9 +285,14 @@ describe("direct variants on a real native cell session", () => {
     const { R, B } = swatchColors(observed);
     expect(observed.cell("A").bold).toBe(false);
     expect(observed.cell("D").background).toEqual(R);
+    expect(observed.cell("E").background).toEqual(R);
+    expect(observed.cell("O").background).toEqual(R);
     await result.rerender(ariaDataTree(true, "open"));
     expect(observed.cell("A").bold).toBe(true);
     expect(observed.cell("D").background).toEqual(B);
+    expect(observed.cell("E").background).toEqual(B);
+    expect(observed.cell("O").background).toEqual(B);
+    expect(observed.cell("W").background).toEqual(B);
   });
 
   it("paints the inverse and dim utilities, combined, inherited and variant-gated", async () => {
