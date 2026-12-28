@@ -380,6 +380,32 @@ describe("theme and custom variants", () => {
     expect(tw.compileClasses("bg-brand").unknown).toEqual(["bg-brand"]);
   });
 
+  it("orders cascade layers and keeps the usable rules beside a selector list", async () => {
+    const themed = await createTailwindCompiler({
+      theme: [
+        "@layer aa, bb;",
+        "@layer bb { .x { width: 1ch; } }",
+        "@layer aa { .x { width: 2ch; } }",
+        ".y, .z { height: 1lh; }",
+      ].join("\n"),
+    });
+    const [later, earlier] = themed.compileClasses("x").records;
+    expect(later?.declarations[0]?.specificity[0]).toBeGreaterThan(
+      earlier?.declarations[0]?.specificity[0] ?? 0,
+    );
+    expect(themed.compileClasses("y z").records).toHaveLength(2);
+  });
+
+  it("accepts a theme that imports tailwindcss and names what it cannot load", async () => {
+    const themed = await createTailwindCompiler({
+      theme: '@import "tailwindcss";\n@theme { --color-brand: #09f; }',
+    });
+    expect(themed.compileClasses("bg-brand").records).toHaveLength(1);
+    await expect(createTailwindCompiler({ theme: '@plugin "daisyui";' })).rejects.toThrow(
+      '@plugin "daisyui"',
+    );
+  });
+
   it("registers custom variants through the same condition mapping", async () => {
     const custom = await createTailwindCompiler({
       customVariants: { loud: "&[data-loud]", wide: "@media (width >= 20rem)" },

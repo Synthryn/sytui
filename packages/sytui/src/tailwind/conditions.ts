@@ -218,15 +218,43 @@ function holds(compound: Compound, candidate: string): boolean {
   return compound.some((s) => s.t === "class" && s.name === candidate);
 }
 
+/** Every alternative of a selector list that carries the candidate, each with its own specificity. */
+export function mapSelectors(
+  selector: string,
+  candidate: string,
+): { mapped: MappedSelector[]; refused: string[] } {
+  const list = parseSelectorList(selector);
+  const mapped: MappedSelector[] = [];
+  const refused: string[] = [];
+  for (const complex of list) {
+    if (list.length > 1 && !mentions(complex, candidate)) continue;
+    try {
+      const one = mapComplex(complex, candidate);
+      if (one !== undefined) mapped.push(one);
+    } catch (error) {
+      if (!(error instanceof UnsupportedError)) throw error;
+      refused.push(error.message);
+    }
+  }
+  return { mapped, refused };
+}
+
+function mentions(complex: Complex, candidate: string): boolean {
+  return complex.parts.some((compound) =>
+    compound.some(
+      (s) =>
+        (s.t === "class" && s.name === candidate) ||
+        (s.t === "pseudo" && s.args?.some((arg) => mentions(arg, candidate)) === true),
+    ),
+  );
+}
+
 /**
  * Maps a resolved, single-complex official selector. The candidate's class sits on the subject
  * (`.x:hover`) or on the parent of the subject (`.space-x-2 > :not(:last-child)`, `.x *`).
  * Returns `undefined` when the rule is not owned by the candidate (only a group/peer marker).
  */
-export function mapSelector(selector: string, candidate: string): MappedSelector | undefined {
-  const list = parseSelectorList(selector);
-  if (list.length !== 1) return unsupported("selector list");
-  const original = at(list, 0);
+function mapComplex(original: Complex, candidate: string): MappedSelector | undefined {
   const complex = flatten(original);
   const last = complex.parts.length - 1;
   let owner = last;

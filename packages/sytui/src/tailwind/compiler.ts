@@ -4,7 +4,7 @@ import { at } from "../runtime/indexed.ts";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { atRuleConditions, mapSelector, UnsupportedError } from "./conditions.ts";
+import { atRuleConditions, mapSelectors, UnsupportedError } from "./conditions.ts";
 import {
   RECORD_LIMITS,
   RecordContractError,
@@ -179,6 +179,12 @@ interface Index {
   readonly byClass: Map<string, RuleRef[]>;
   /** Every official custom-property default of the sheet, in document order. */
   readonly defaults: ReadonlyMap<string, Default>;
+  readonly layers: LayerOrder;
+}
+/** Cascade layers of the sheet: full name per `@layer` block and rank (1 = weakest) per full name. */
+interface LayerOrder {
+  readonly nameOf: ReadonlyMap<TreeBlock, string>;
+  readonly rank: ReadonlyMap<string, number>;
 }
 interface Entry {
   readonly name: string;
@@ -224,15 +230,123 @@ function usedDefaults(
   return [...defaults.values()].filter((entry) => used.has(entry.name));
 }
 
+/** Whether a comma outside brackets and parentheses splits the selector into alternatives. */
+function isSelectorList(selector: string): boolean {
+  let depth = 0;
+  for (const char of selector) {
+    if (char === "(" || char === "[") depth += 1;
+    else if (char === ")" || char === "]") depth -= 1;
+    else if (char === "," && depth === 0) return true;
+  }
+  return false;
+}
+
+/**
+ * The app's theme without its `tailwindcss` imports, whose theme and utilities are already part of
+ * the compiled source (there is no preflight). Other files and modules cannot be loaded.
+ */
+function appTheme(theme: string): string {
+  const own = theme
+    .replaceAll(/\/\*[\s\S]*?\*\//g, "")
+    .replaceAll(/@import\s+(?:url\()?["']tailwindcss(?:\/[\w.-]+)?["']\)?[^;]*;/g, "");
+  const unsupported = /@(?:import|plugin|config)\s[^;{]*/.exec(own);
+  if (unsupported !== null) {
+    throw new RangeError(
+      `tailwind.theme cannot use "${unsupported[0].trim()}": only tailwindcss can be imported`,
+    );
+  }
+  return own;
+}
+
 function resolveSelector(rule: TreeRule): string {
   const parent = rule.parent;
   if (parent?.type !== "rule") return rule.selector;
   const outer = resolveSelector(parent);
-  if (outer.includes(",") || rule.selector.includes(",")) return rule.selector;
+  if (isSelectorList(outer) || isSelectorList(rule.selector)) return rule.selector;
   return rule.selector.includes("&")
     ? rule.selector.replaceAll("&", outer)
     : `${outer} ${rule.selector}`;
 }
+
+function hasClassRule(block: TreeBlock): boolean {
+  return block.nodes.some(
+    (node) =>
+      (node.type === "rule" && node.selector.includes(".")) ||
+      (node.type === "atrule" && node.name !== "layer" && hasClassRule(node)),
+  );
+}
+
+/** CSS Cascade 5: layers rank by first appearance; a layer's own rules outrank its nested layers. */
+function layerOrder(tree: readonly TreeNode[]): LayerOrder {
+  const nameOf = new Map<TreeBlock, string>();
+  const children = new Map<string, string[]>([["", []]]);
+  let anonymous = 0;
+  const declare = (parent: string, path: string): string => {
+    let full = parent;
+    for (const part of path.split(".")) {
+      const next = full === "" ? part : `${full}.${part}`;
+      if (!children.has(next)) {
+        children.set(next, []);
+        children.get(full)?.push(next);
+      }
+      full = next;
+    }
+    return full;
+  };
+  const visit = (nodes: readonly TreeNode[], parent: string): void => {
+    for (const node of nodes) {
+      if (node.type === "decl") continue;
+      if (node.type !== "atrule" || node.name !== "layer") {
+        visit(node.nodes, parent);
+        continue;
+      }
+      const names = node.params.split(",").map((name) => name.trim());
+      if (node.nodes.length === 0) for (const name of names) declare(parent, name);
+      else {
+        const full = declare(parent, names[0] === "" ? `(anonymous-${++anonymous})` : at(names, 0));
+        nameOf.set(node, full);
+        visit(node.nodes, full);
+      }
+    }
+  };
+  visit(tree, "");
+  const rank = new Map<string, number>();
+  const number = (name: string): void => {
+    for (const child of children.get(name) ?? []) number(child);
+    if (name !== "") rank.set(name, rank.size + 1);
+  };
+  number("");
+  // A sheet whose classes all sit in one layer (Tailwind's own utilities) has nothing to order.
+  const styled = new Set(
+    [...nameOf].filter(([block]) => hasClassRule(block)).map(([, name]) => name),
+  );
+  if (styled.size < 2) rank.clear();
+  return { nameOf, rank };
+}
+
+/**
+ * The engine compares specificity before rule order and knows only layered against unlayered, so the
+ * layer's rank travels in the high byte of the id count (which the contract bounds at 65535).
+ */
+function layeredSpecificity(
+  { rank }: LayerOrder,
+  layer: string,
+  important: boolean,
+  [ids, classes, types]: Specificity,
+): Specificity {
+  const own = rank.get(layer);
+  if (own === undefined || rank.size > 254) return [ids, classes, types];
+  return [(important ? rank.size + 1 - own : own) * 256 + Math.min(ids, 255), classes, types];
+}
+
+/** Whether an at-rule other than `@layer` encloses the rule (`:root` inside `@media` is not a constant). */
+function conditional(rule: TreeRule): boolean {
+  for (let p: TreeBlock | undefined = rule.parent; p !== undefined; p = p.parent)
+    if (p.type === "atrule" && p.name !== "layer") return true;
+  return false;
+}
+
+const ROOT_SELECTORS = new Set([":root", ":host", ":root, :host", "html"]);
 
 /** Official emitted order = document pre-order over every rule, exactly as postcss walks it. */
 function buildIndex(tree: readonly TreeNode[]): Index {
@@ -250,7 +364,7 @@ function buildIndex(tree: readonly TreeNode[]): Index {
     }
   });
   walkTree(tree, (node) => {
-    if (node.type === "rule" && node.selector === ":root, :host") {
+    if (node.type === "rule" && ROOT_SELECTORS.has(node.selector) && node.parent?.type !== "rule" && !conditional(node)) {
       walkTree(node.nodes, (d) => {
         if (d.type === "decl" && d.prop.startsWith("--"))
           defaults.set(d.prop, { name: d.prop, value: d.value, inherits: true });
@@ -270,7 +384,7 @@ function buildIndex(tree: readonly TreeNode[]): Index {
   });
   if (defaults.size > RECORD_LIMITS.defaults)
     throw new RecordContractError("tailwind_record.limit");
-  return { tree, byClass, defaults };
+  return { tree, byClass, defaults, layers: layerOrder(tree) };
 }
 
 /** The index of `css`, from its stored rule tree when the snapshot carries one, else parsed. */
@@ -292,23 +406,40 @@ interface Walk {
 }
 
 /** Enclosing at-rules of a rule, innermost first, as the cascade reads them outward. */
-function enclosing(rule: TreeRule): Walk {
+function enclosing(rule: TreeRule, layers: LayerOrder): Walk {
   const extra: Condition[] = [];
   let layer = "";
   for (let p: TreeBlock | undefined = rule.parent; p !== undefined; p = p.parent) {
     if (p.type !== "atrule") continue;
-    if (p.name === "layer") layer = p.params + (layer === "" ? "" : `.${layer}`);
+    if (p.name === "layer") layer ||= layers.nameOf.get(p) ?? p.params;
     else extra.push(...atRuleConditions(p.name, p.params));
   }
   return { extra, layer };
 }
 
-function derive(name: string, refs: RuleRef[], nextId: () => number, reuse: Branch[]): Branch[] {
+/** One unusable rule is reported and skipped; the candidate's other rules still apply, as in CSS. */
+function derive(
+  name: string,
+  refs: RuleRef[],
+  nextId: () => number,
+  reuse: Branch[],
+  layers: LayerOrder,
+): { branches: Branch[]; refused: string[] } {
   const branches: Branch[] = [];
-  refs.forEach((ref, slot) => {
-    const mapped = mapSelector(ref.selector, name);
-    if (mapped === undefined) return;
-    const outer = enclosing(ref.rule);
+  const refused: string[] = [];
+  const attempt = (work: () => void): void => {
+    try {
+      work();
+    } catch (error) {
+      if (!(error instanceof UnsupportedError)) throw error;
+      refused.push(error.message);
+    }
+  };
+  refs.forEach((ref, slot) => attempt(() => {
+    const { mapped: all, refused: skipped } = mapSelectors(ref.selector, name);
+    refused.push(...skipped);
+    const outer = enclosing(ref.rule, layers);
+    for (const mapped of all) {
     const emit = (node: TreeBlock, walk: Walk): void => {
       const declarations: Declared[] = [];
       for (const child of node.nodes) {
@@ -336,7 +467,7 @@ function derive(name: string, refs: RuleRef[], nextId: () => number, reuse: Bran
       for (const child of node.nodes) {
         if (child.type !== "atrule") continue;
         if (child.name === "layer") {
-          const layer = walk.layer === "" ? child.params : `${walk.layer}.${child.params}`;
+          const layer = layers.nameOf.get(child) ?? child.params;
           emit(child, { extra: walk.extra, layer });
         } else {
           const extra = [...atRuleConditions(child.name, child.params), ...walk.extra];
@@ -345,8 +476,9 @@ function derive(name: string, refs: RuleRef[], nextId: () => number, reuse: Bran
       }
     };
     emit(ref.rule, outer);
-  });
-  return branches;
+    }
+  }));
+  return { branches, refused };
 }
 
 function hash(text: string): string {
@@ -374,7 +506,12 @@ class Session implements TailwindCompiler {
   private readonly candidates = new Map<string, Entry>();
   private readonly strings = new Map<string, CachedString>();
   private readonly retired: number[] = [];
-  private index: Index = { tree: [], byClass: new Map(), defaults: new Map() };
+  private index: Index = {
+    tree: [],
+    byClass: new Map(),
+    defaults: new Map(),
+    layers: { nameOf: new Map(), rank: new Map() },
+  };
   private sheet = "";
   private generation = 0;
   private builds = 0;
@@ -452,7 +589,7 @@ class Session implements TailwindCompiler {
         value: d.value,
         important: d.important,
         cssLayer: b.layer,
-        specificity: b.specificity,
+        specificity: layeredSpecificity(this.index.layers, b.layer, d.important, b.specificity),
         ruleOrder: at(refs, b.slot).order,
       })),
       conditions: b.conditions,
@@ -469,9 +606,16 @@ class Session implements TailwindCompiler {
     if (refs === undefined) return this.hold(name, "unknown");
     let entry: Entry;
     try {
-      const branches = derive(name, refs, this.nextId, previous?.branches ?? []);
+      const { branches, refused } = derive(
+        name,
+        refs,
+        this.nextId,
+        previous?.branches ?? [],
+        this.index.layers,
+      );
       // Official rules that only mention the class as a group/peer marker are not CSS for it.
-      entry = this.hold(name, branches.length === 0 ? "unknown" : "records");
+      const empty = refused.length > 0 ? "unsupported" : "unknown";
+      entry = this.hold(name, branches.length === 0 ? empty : "records", refused.join("; "));
       entry.branches = branches;
       entry.selectors = refs.map((r) => r.selector);
       this.materialize(entry);
@@ -765,7 +909,10 @@ class Session implements TailwindCompiler {
       if (entry.status === "unknown") unknown.push(token);
       else if (entry.status === "unsupported") {
         unsupported.push({ candidate: token, reason: entry.reason });
-      } else records.push(...entry.records);
+      } else {
+        records.push(...entry.records);
+        if (entry.reason !== "") unsupported.push({ candidate: token, reason: entry.reason });
+      }
     }
     const generation = this.generation;
     const result: TailwindCompileResult = { records, unknown, unsupported, generation };
@@ -815,7 +962,7 @@ export function tailwindSource(options: TailwindCompilerOptions): {
   const variants = Object.entries(options.customVariants ?? {})
     .map(([name, definition]) => `@custom-variant ${name} (${definition});`)
     .join("\n");
-  const extras = [options.theme ?? "", variants].filter((part) => part !== "");
+  const extras = [appTheme(options.theme ?? ""), variants].filter((part) => part !== "");
   const stylesheet = [
     "theme.css",
     ...(options.theme === undefined ? [] : [`theme[${hash(options.theme)}]`]),
