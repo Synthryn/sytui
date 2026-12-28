@@ -24,6 +24,11 @@ export interface LinkRenderProps extends RenderValues {
 
 export interface LinkProps extends RenderProps<LinkRenderProps> {
   id?: string;
+  /**
+   * The address. A terminal that opens hyperlinks gets it with the text (`hyperlinks` run option);
+   * a press still calls `onPress`, and nothing else opens the address.
+   */
+  href?: string;
   isDisabled?: boolean;
   autoFocus?: boolean;
   excludeFromTabOrder?: boolean;
@@ -84,9 +89,10 @@ export function Link(props: LinkProps): ReactElement {
   };
   const resolved = useRenderProps({ ...merged, values, defaultClassName: LINK_CLASS_NAME });
   return createElement(
-    "div",
+    merged.href === undefined ? "div" : "a",
     toIntrinsicProps({
       id: merged.id,
+      href: merged.href,
       "aria-current": current,
       "aria-label": merged["aria-label"],
       "aria-labelledby": merged["aria-labelledby"],
@@ -98,6 +104,6 @@ export function Link(props: LinkProps): ReactElement {
       ...focusableProps,
       role: "link",
       ref: focusRef,
-    }),
+    }, ["href"]),
   );
 }
