@@ -1,5 +1,6 @@
-import { useLayoutEffect, useState } from "react";
+import { useCallback, useLayoutEffect, useState } from "react";
 import type { QueuedToast } from "react-stately";
+import { onSuspensionChange } from "../../runtime/suspension.ts";
 
 type Timer = NonNullable<QueuedToast<unknown>["timer"]>;
 
@@ -52,14 +53,23 @@ export function useToastTimers<Content>(
       running.delete(timer);
     }
   });
-  useLayoutEffect(
-    () => () => {
-      for (const timer of running) {
-        const clock = clocks.get(timer);
-        if (clock !== undefined) stop(timer, clock);
-      }
-      running.clear();
-    },
-    [clocks, running],
-  );
+  // Time the process spends stopped by Ctrl+Z does not count.
+  const [, setResumed] = useState(0);
+  const stopAll = useCallback((): void => {
+    for (const timer of running) {
+      const clock = clocks.get(timer);
+      if (clock !== undefined) stop(timer, clock);
+    }
+    running.clear();
+  }, [clocks, running]);
+  useLayoutEffect(() => {
+    const unsubscribe = onSuspensionChange((suspended) => {
+      if (suspended) stopAll();
+      else setResumed((count) => count + 1);
+    });
+    return () => {
+      unsubscribe();
+      stopAll();
+    };
+  }, [stopAll]);
 }

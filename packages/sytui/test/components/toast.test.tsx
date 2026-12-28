@@ -12,6 +12,7 @@ import {
   ToastRegion,
   type ToastPlacement,
 } from "../../src/components/toast/index.ts";
+import { noteSuspension } from "../../src/runtime/suspension.ts";
 import { publicInstanceOf, type DirectInstance, type DirectRect } from "../../src/react/index.ts";
 import { focusedText } from "./list-support.ts";
 import { mountedInstances } from "./media-support.ts";
@@ -151,6 +152,23 @@ describe("Toast", () => {
     queue.add({ title: "Saved" }, { timeout: 1000 });
     await view.rerender(app(queue));
     await tick(view, queue, 800);
+    view.getByText("Saved", { exact: false });
+    await tick(view, queue, 400);
+    expect(view.queryByText("Saved", { exact: false })).toBeNull();
+  });
+
+  it("does not count time spent suspended", async () => {
+    const queue = new ToastQueue<Content>();
+    const view = await mount(app(queue), SIZE);
+    vi.useFakeTimers(FROZEN_CLOCK);
+    queue.add({ title: "Saved" }, { timeout: 1000 });
+    await view.rerender(app(queue));
+    await tick(view, queue, 400);
+    noteSuspension(true);
+    await tick(view, queue, 5000);
+    noteSuspension(false);
+    await view.rerender(app(queue));
+    await tick(view, queue, 400);
     view.getByText("Saved", { exact: false });
     await tick(view, queue, 400);
     expect(view.queryByText("Saved", { exact: false })).toBeNull();
