@@ -25,8 +25,19 @@ export interface DiffViewClasses {
   readonly marker: string;
   readonly markerAdded: string;
   readonly markerRemoved: string;
+  /** Added to the changed words of an edited line. */
+  readonly wordAdded: string;
+  readonly wordRemoved: string;
+  /** The note after a last line without a line break. */
+  readonly noNewline: string;
   /** The code of one line. */
   readonly code: string;
+  /** Added to `code` when long lines are clipped. */
+  readonly codeClipped: string;
+  /** Added to `code` with `wrap`. */
+  readonly codeWrapped: string;
+  /** Added to every token run with `wrap`, so a run wider than the line breaks. */
+  readonly tokenWrapped: string;
   /** Added to every token run: code stays in the monospace face wherever `tokens` are replaced. */
   readonly token: string;
   /** The button standing for a folded run of unchanged lines. */
@@ -48,6 +59,8 @@ export interface DiffViewDefaults {
   /** Unchanged lines kept around a change; longer runs fold. `Infinity` folds nothing. */
   readonly context: number;
   readonly lineNumbers: boolean;
+  /** Fold long lines onto further rows; off clips them. */
+  readonly wrap: boolean;
   /** Draw a row naming each file of a patch. */
   readonly fileHeaders: boolean;
   /** Most rows drawn when no `range` is given. */
@@ -69,15 +82,21 @@ export const DIFF_VIEW_CLASSES: DiffViewClasses = Object.freeze({
   file: "text-foreground font-bold",
   hunk: "text-muted-foreground",
   line: "flex flex-row",
-  side: "flex flex-row flex-1 min-w-0",
+  side: "flex flex-row flex-1 min-w-0 pr-1",
   lineAdded: "bg-success/6",
   lineRemoved: "bg-destructive/6",
   sideEmpty: "bg-muted",
-  gutter: "font-mono text-muted-foreground text-right",
+  gutter: "shrink-0 font-mono text-muted-foreground text-right",
   marker: "font-mono text-muted-foreground",
   markerAdded: "font-mono text-success font-bold",
   markerRemoved: "font-mono text-destructive font-bold",
-  code: "flex-1 flex flex-row flex-nowrap overflow-hidden",
+  wordAdded: "bg-success/20",
+  wordRemoved: "bg-destructive/20",
+  noNewline: "text-muted-foreground italic",
+  code: "flex-1 flex flex-row",
+  codeClipped: "flex-nowrap overflow-hidden",
+  codeWrapped: "flex-wrap min-w-0",
+  tokenWrapped: "min-w-0 break-words",
   token: "font-mono",
   collapsed:
     "text-muted-foreground italic data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[hovered]:bg-hover data-[hovered]:text-foreground data-[pressed]:bg-secondary data-[pressed]:text-secondary-foreground",
@@ -91,11 +110,12 @@ export const DIFF_VIEW_DEFAULTS: DiffViewDefaults = Object.freeze({
   splitMinWidth: 80,
   context: 3,
   lineNumbers: true,
+  wrap: false,
   fileHeaders: true,
   maxRows: 500,
   parseBudget: 1000,
   gutterGap: " ",
   collapsedLabel: (hidden: number) => `... ${String(hidden)} unchanged lines`,
-  moreLabel: (hidden: number) => `... ${String(hidden)} more rows`,
+  moreLabel: (hidden: number) => `... ${String(hidden)} more ${hidden === 1 ? "row" : "rows"}`,
   emptyLabel: "No changes",
 });

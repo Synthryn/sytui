@@ -2,6 +2,7 @@ import { createElement, useEffect, useReducer, useState, type ReactElement, type
 import { useOptionalClipboard, useRenderContext, type DirectHandle } from "../../react/index.ts";
 import { Button } from "../button/index.ts";
 import { startTimer } from "../../runtime/timers.ts";
+import { cn } from "../../jsx/class-names.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
 import {
   HIGHLIGHT_MAX_WINDOW_LINES,
@@ -165,7 +166,11 @@ export function CodeBlock(props: CodeBlockProps): ReactElement {
   } = merged;
   const classes = mergedClasses(merged.classes);
   const first = merged.range?.first ?? 0;
-  const limit = Math.min(merged.range?.count ?? maxLines, HIGHLIGHT_MAX_WINDOW_LINES);
+  const [all, showAll] = useState(false);
+  const limit = Math.min(
+    merged.range?.count ?? (all ? HIGHLIGHT_MAX_WINDOW_LINES : maxLines),
+    HIGHLIGHT_MAX_WINDOW_LINES,
+  );
   const [cache] = useState(() => new CodeCache());
   const result = cache.highlight(markup, {
     language,
@@ -225,8 +230,7 @@ export function CodeBlock(props: CodeBlockProps): ReactElement {
   });
   const hidden =
     merged.range === undefined ? Math.max(0, result.totalLines - first - result.lines.length) : 0;
-  const rootClass =
-    merged.className === undefined ? classes.root : `${classes.root} ${merged.className}`;
+  const rootClass = cn(classes.root, merged.className);
   return createElement(
     "div",
     {
@@ -249,7 +253,11 @@ export function CodeBlock(props: CodeBlockProps): ReactElement {
       : null,
     ...lines,
     hidden > 0
-      ? createElement("span", { key: "more", className: classes.more }, moreLabel(hidden))
+      ? createElement(
+          Button,
+          { key: "more", look: classes.more, onPress: () => showAll(true) },
+          moreLabel(hidden),
+        )
       : null,
   );
 }

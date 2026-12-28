@@ -2,6 +2,7 @@ import { Fragment, createElement, useEffect, useState, type ReactElement, type R
 import { useOptionalClipboard, useRenderContext, type DirectHandle } from "../../react/index.ts";
 import { MarkupUnavailableError, type MarkdownNode } from "../../jsx/index.ts";
 import type { DirectKeyEvent } from "../../direct-event-types.ts";
+import { cn } from "../../jsx/class-names.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
 import type { CodeBlockProps } from "../code-block/index.ts";
 import {
@@ -253,8 +254,7 @@ export function Markdown(props: MarkdownProps): ReactElement {
     {
       ...(merged.id === undefined ? {} : { id: merged.id }),
       ref,
-      className:
-        merged.className === undefined ? classes.root : `${classes.root} ${merged.className}`,
+      className: cn(classes.root, merged.className),
       "data-markdown": "document",
       "data-copy-as": copyAs,
       ...(copyable ? { tabIndex: 0, onKeyDown } : {}),

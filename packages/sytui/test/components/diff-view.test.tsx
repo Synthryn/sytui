@@ -147,6 +147,28 @@ describe("DiffView", () => {
     expect(text.some((row) => row.includes("CHANGED"))).toBe(true);
   });
 
+  it("lists a renamed file and says when a last line has no line break", async () => {
+    const patch = [
+      "diff --git a/old.ts b/new.ts",
+      "similarity index 100%",
+      "rename from old.ts",
+      "rename to new.ts",
+      "diff --git a/c.txt b/c.txt",
+      "--- a/c.txt",
+      "+++ b/c.txt",
+      "@@ -1 +1 @@",
+      "-before",
+      "+after",
+      "\\ No newline at end of file",
+      "",
+    ].join("\n");
+    const view = await mount(h(DiffView, { patch }), SIZE);
+    expect(view.frame()).toContain("renamed");
+    expect(view.frame()).toContain("new.ts");
+    expect(view.frame()).not.toContain("No changes");
+    expect(view.frame()).toContain("no newline at end");
+  });
+
   it("expands a folded run when its button is pressed", async () => {
     const view = await mount(
       h(DiffView, { oldText: lines(30), newText: lines(30, 15), fileName: "x.txt" }),

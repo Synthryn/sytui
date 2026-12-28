@@ -13,6 +13,7 @@ import { useRenderContext, type DirectHandle } from "../../react/index.ts";
 import { startTimer } from "../../runtime/timers.ts";
 import { MarkupUnavailableError, type MarkupProvider } from "../../jsx/index.ts";
 import type { LayoutEvent } from "../shared/events.ts";
+import { cn } from "../../jsx/class-names.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
 import {
   DIFF_VIEW_CLASSES,
@@ -52,6 +53,8 @@ export interface DiffViewProps {
   context?: number;
   /** Default `DIFF_VIEW_DEFAULTS.lineNumbers`. */
   lineNumbers?: boolean;
+  /** Folds long lines instead of clipping them. Default `DIFF_VIEW_DEFAULTS.wrap`. */
+  wrap?: boolean;
   /** Default `DIFF_VIEW_DEFAULTS.fileHeaders`. */
   fileHeaders?: boolean;
   /** Draw only this window of rows; the rest are neither drawn nor highlighted. */
@@ -104,7 +107,7 @@ function filesOf(
   }
   const [file] = parsePatch(markup.diff(oldText, newText));
   const hunks = file?.hunks ?? [];
-  return [{ oldName: fileName, newName: fileName, hunks }];
+  return [{ oldName: fileName, newName: fileName, hunks, notes: [] }];
 }
 
 /** The language of every hunk: `language`, else the extension of its file's name. */
@@ -136,7 +139,11 @@ function widestNumber(files: readonly DiffFile[]): number {
 }
 
 const hasChange = (files: readonly DiffFile[]): boolean =>
-  files.some((file) => file.hunks.some((hunk) => hunk.lines.some((line) => line.op !== "context")));
+  files.some(
+    (file) =>
+      file.notes.length > 0 ||
+      file.hunks.some((hunk) => hunk.lines.some((line) => line.op !== "context")),
+  );
 
 /**
  * A diff of a unified patch, or of two texts the native engine diffs, drawn one element per
@@ -149,7 +156,7 @@ export function DiffView(props: DiffViewProps): ReactElement {
   const [merged, ref] = useContextProps(props, DiffViewContext);
   const markup = useRenderContext().markup;
   if (markup === undefined) throw new MarkupUnavailableError();
-  const [, again] = useReducer((tick: number) => tick + 1, 0);
+  const [pass, again] = useReducer((count: number) => count + 1, 0);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [width, setWidth] = useState<number | null>(null);
   const {
@@ -162,7 +169,7 @@ export function DiffView(props: DiffViewProps): ReactElement {
     moreLabel = DIFF_VIEW_DEFAULTS.moreLabel,
     emptyLabel = DIFF_VIEW_DEFAULTS.emptyLabel,
   } = merged;
-  const classes = mergedClasses(merged.classes);
+  const classes = useMemo(() => mergedClasses(merged.classes), [merged.classes]);
   const { patch, oldText, newText, fileName } = merged;
   const files = useMemo(
     () => filesOf(markup, patch, oldText, newText, fileName),
@@ -174,9 +181,18 @@ export function DiffView(props: DiffViewProps): ReactElement {
     [files, split, context, expanded, fileHeaders],
   );
   const first = merged.range?.first ?? 0;
-  const rows = all.slice(first, first + (merged.range?.count ?? maxRows));
+  const count = merged.range?.count ?? maxRows;
+  const rows = useMemo(() => all.slice(first, first + count), [all, first, count]);
   const languages = useMemo(() => languagesOf(files, merged.language), [files, merged.language]);
-  const highlighted = highlightRows(markup, rows, languages, parseBudget);
+  // A new `pass` asks again for a window the last call's budget did not reach.
+  const request = useMemo(
+    () => ({ pass, rows, languages, parseBudget }),
+    [pass, rows, languages, parseBudget],
+  );
+  const highlighted = useMemo(
+    () => highlightRows(markup, request.rows, request.languages, request.parseBudget),
+    [markup, request],
+  );
   // Reaching a window far into a huge hunk takes several budgeted calls, as in `CodeBlock`.
   useEffect(() => {
     if (highlighted.complete) return undefined;
@@ -187,18 +203,27 @@ export function DiffView(props: DiffViewProps): ReactElement {
     (event: LayoutEvent): void => setWidth(event.contentRect.width),
     [],
   );
-  const rowContext = {
-    id: useId(),
-    classes,
-    highlighted,
-    lineNumbers: merged.lineNumbers ?? DIFF_VIEW_DEFAULTS.lineNumbers,
-    numberWidth: widestNumber(files),
-    collapsedLabel: merged.collapsedLabel ?? DIFF_VIEW_DEFAULTS.collapsedLabel,
-    expand: (id: string): void => setExpanded((now) => new Set(now).add(id)),
-  };
+  const id = useId();
+  const numberWidth = useMemo(() => widestNumber(files), [files]);
+  const lineNumbers = merged.lineNumbers ?? DIFF_VIEW_DEFAULTS.lineNumbers;
+  const wrap = merged.wrap ?? DIFF_VIEW_DEFAULTS.wrap;
+  const collapsedLabel = merged.collapsedLabel ?? DIFF_VIEW_DEFAULTS.collapsedLabel;
+  // Unchanged rows stay the same elements, so a parent that renders again costs no row work.
+  const elements = useMemo(() => {
+    const rowContext = {
+      id,
+      classes,
+      highlighted,
+      lineNumbers,
+      wrap,
+      numberWidth,
+      collapsedLabel,
+      expand: (run: string): void => setExpanded((now) => new Set(now).add(run)),
+    };
+    return rows.map((row, index) => renderRow(row, String(first + index), rowContext));
+  }, [id, classes, highlighted, lineNumbers, wrap, numberWidth, collapsedLabel, rows, first]);
   const hidden = merged.range === undefined ? Math.max(0, all.length - first - rows.length) : 0;
-  const rootClass =
-    merged.className === undefined ? classes.root : `${classes.root} ${merged.className}`;
+  const rootClass = cn(classes.root, merged.className);
   return createElement(
     "div",
     {
@@ -208,7 +233,7 @@ export function DiffView(props: DiffViewProps): ReactElement {
       onLayoutChange,
       "data-diff-view": split ? "split" : "unified",
     },
-    ...rows.map((row, index) => renderRow(row, String(first + index), rowContext)),
+    ...elements,
     hasChange(files)
       ? null
       : createElement("span", { key: "empty", className: classes.empty }, emptyLabel),
