@@ -1,5 +1,7 @@
 /** The class-rule index of a compiled sheet and the records derived from it. */
+import type { ChildNode } from "postcss";
 import { logSuppressedFailure } from "../core/logging.ts";
+import { parseCss } from "../runtime/css-parse.ts";
 import { at } from "../runtime/indexed.ts";
 import { atRuleConditions, UnsupportedError, mapSelectors } from "./conditions.ts";
 import {
@@ -80,15 +82,26 @@ export function usedDefaults(
   return [...defaults.values()].filter((entry) => used.has(entry.name));
 }
 
-/** Whether a comma outside brackets and parentheses splits the selector into alternatives. */
-function isSelectorList(selector: string): boolean {
+/** The selector's alternatives: it splits at commas outside brackets and parentheses. */
+function alternatives(selector: string): string[] {
+  const out: string[] = [];
   let depth = 0;
-  for (const char of selector) {
+  let start = 0;
+  for (let index = 0; index < selector.length; index += 1) {
+    const char = selector[index];
     if (char === "(" || char === "[") depth += 1;
     else if (char === ")" || char === "]") depth -= 1;
-    else if (char === "," && depth === 0) return true;
+    else if (char === "," && depth === 0) {
+      out.push(selector.slice(start, index).trim());
+      start = index + 1;
+    }
   }
-  return false;
+  out.push(selector.slice(start).trim());
+  return out;
+}
+
+function isSelectorList(selector: string): boolean {
+  return alternatives(selector).length > 1;
 }
 
 function resolveSelector(rule: TreeRule): string {
@@ -180,6 +193,37 @@ function conditional(rule: TreeRule): boolean {
 }
 
 const ROOT_SELECTORS = new Set([":root", ":host", ":root, :host", "html"]);
+/** At-rules whose blocks are not style rules of the page. */
+const NOT_STYLE_RULES = /^(?:theme|utility|custom-variant|property|font-face|(?:-\w+-)?keyframes)$/u;
+
+/**
+ * Rules of a hand-written sheet that no element can match, because nothing in them names a class.
+ * A `:root` block that declares custom properties is read for their values and is not one.
+ */
+export function unmatchedRules(css: string): { selector: string; line: number }[] {
+  const out: { selector: string; line: number }[] = [];
+  const visit = (nodes: readonly ChildNode[]): void => {
+    for (const node of nodes) {
+      if (node.type === "atrule") {
+        if (!NOT_STYLE_RULES.test(node.name)) visit(node.nodes ?? []);
+        continue;
+      }
+      if (node.type !== "rule") continue;
+      const variables = node.nodes.some((d) => d.type === "decl" && d.prop.startsWith("--"));
+      if (variables && ROOT_SELECTORS.has(node.selector)) continue;
+      let nested = false;
+      node.walkRules((rule) => {
+        nested ||= rule.selector.includes(".");
+      });
+      if (nested) continue;
+      for (const selector of alternatives(node.selector)) {
+        if (!selector.includes(".")) out.push({ selector, line: node.source?.start?.line ?? 0 });
+      }
+    }
+  };
+  if (css.includes("{")) visit(parseCss(css).nodes);
+  return out;
+}
 
 /** Official emitted order = document pre-order over every rule, exactly as postcss walks it. */
 function buildIndex(tree: readonly TreeNode[]): Index {

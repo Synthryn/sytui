@@ -12,10 +12,11 @@ let defaultCompiler: Promise<TailwindCompiler> | undefined;
  * component resolves without configuration. The application's own `@theme` comes after and wins.
  */
 export function withComponentTheme(options: TailwindCompilerOptions = {}): TailwindCompilerOptions {
-  const tokens = componentThemeCss();
+  // On the app's first line, so the line numbers of reports stay those of its own file.
+  const tokens = componentThemeCss().replaceAll("\n", " ");
   return {
     ...options,
-    theme: options.theme === undefined ? tokens : `${tokens}\n${options.theme}`,
+    theme: options.theme === undefined ? tokens : `${tokens} ${options.theme}`,
   };
 }
 

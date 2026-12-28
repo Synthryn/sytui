@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createTailwindCompiler, type TailwindCompiler } from "../src/tailwind/compiler.js";
 import { eventually } from "./support/eventually.ts";
+import { unmatchedRules } from "../src/tailwind/rule-index.ts";
 import {
   decodeProgramRecord,
   encodeProgramRecord,
@@ -414,6 +415,27 @@ describe("theme and custom variants", () => {
     await expect(createTailwindCompiler({ theme: '@plugin "daisyui";' })).rejects.toThrow(
       '@plugin "daisyui"',
     );
+  });
+
+  it("finds rules that no element can match, at their own lines", () => {
+    const sheet = [
+      ":root { --radius: 1px; }",
+      "@theme { --color-brand: #09f; }",
+      "@keyframes k { from { opacity: 0; } }",
+      "body, .x { color: red; }",
+      "@layer base { * { border-color: red; } }",
+      ".card { & p { color: red; } }",
+    ].join("\n");
+    expect(unmatchedRules(sheet)).toEqual([
+      { selector: "body", line: 4 },
+      { selector: "*", line: 5 },
+    ]);
+  });
+
+  it("refuses a theme that would rename or drop the components' classes", async () => {
+    for (const theme of ['@import "tailwindcss" prefix(tw);', "@theme { --*: initial; }"]) {
+      await expect(createTailwindCompiler({ theme })).rejects.toThrow("SyTUI's components");
+    }
   });
 
   it("registers custom variants through the same condition mapping", async () => {

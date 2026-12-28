@@ -607,6 +607,10 @@ the theme's `text` and `surface` unless the theme names it.
 A `ring` color set anywhere without `ring-foreground` gets black or white text,
 whichever reads better on it.
 
+Styles come from class names. A rule in `tailwind.theme` whose selector has none is logged at
+start as `sytui.tailwind.rule-never-applies`, with its selector and line. `prefix(...)` and
+`--*: initial` are refused, because the built-in components would lose their classes.
+
 ### A web stylesheet
 
 `tailwind.theme` and a provider's `theme` also take a shadcn/ui `globals.css` as
