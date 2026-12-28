@@ -11,7 +11,7 @@ scenarios. Some of them:
 | Scenario                                     | Budget          |
 | -------------------------------------------- | --------------- |
 | Key press in a 10,000-row list, p50 and p95  | 33 ms and 50 ms |
-| Streaming append to 5,000 mounted lines, p95 | 16 ms frame     |
+| Append to a windowed 5,000-line feed, p95    | 16 ms frame     |
 | Cold start of a counter app to first frame   | 300 ms          |
 | CPU time of that start                       | 300 ms          |
 | Idle CPU of a counter app                    | at most 1 %     |
@@ -29,6 +29,15 @@ What is checked where:
   medium check tier reports a difference without failing.
 - Times are judged only on the machine named in `budgets.json`, at a load average of at most 1.0.
 - Memory is judged on the highest of five starts, idle CPU on the median, on every machine.
+
+## Hard limits
+
+- At most 65,536 elements are mounted at once. Past it, mounting throws a `RangeError`.
+- Native work that has not yet reached the terminal is held in at most 64 MiB. Past it, the
+  commit is refused.
+
+A short Markdown line is about 15 elements, so a long transcript mounted whole reaches these
+limits, and costs memory long before: window it.
 
 ## Keep your app fast
 
