@@ -4,8 +4,17 @@ import {
   type ControllerError,
   type ControllerResult,
 } from "./shared.ts";
-import { cursorBoundary } from "./text-input-graphemes.ts";
 import {
+  backspaceStart,
+  cursorBoundary,
+  floorGraphemeBoundary,
+  nextBoundary,
+  previousBoundary,
+} from "./text-input-graphemes.ts";
+import type { DeleteKind } from "./text-input-commands.ts";
+import {
+  findWordBackward,
+  findWordForward,
   lineIndexAt,
   type TextInputNavigationCache,
   type TextInputWordPolicy,
@@ -287,4 +296,46 @@ function isCursorBoundary(offset: number, length: number, boundaries: readonly n
     offset <= length &&
     cursorBoundary(boundaries, offset) === offset
   );
+}
+
+/** The text a delete command takes: the selection, else what `kind` names from the caret. */
+export function deletionRange(
+  kind: DeleteKind,
+  snapshot: TextInputSnapshot,
+  boundaries: readonly number[],
+  {
+    navigation,
+    wordPolicy,
+  }: Readonly<{
+    readonly navigation: TextInputNavigationCache;
+    readonly wordPolicy: TextInputWordPolicy;
+  }>,
+): Readonly<{ readonly start: number; readonly end: number }> {
+  const { cursor, selectionStart, selectionEnd, value } = snapshot;
+  let start = selectionStart;
+  let end = selectionEnd;
+  if (start === end) {
+    if (kind === "delete-backward")
+      start = backspaceStart(value, previousBoundary(boundaries, cursor), cursor);
+    else if (kind === "delete-forward") end = nextBoundary(boundaries, cursor);
+    else if (kind === "delete-word-backward") {
+      start = findWordBackward(value, cursor, navigation.words(value), wordPolicy);
+    } else if (kind === "delete-word-forward") {
+      end = findWordForward(value, cursor, navigation.words(value), wordPolicy);
+    } else {
+      const lines = navigation.lines(value);
+      const line = lines[lineIndexAt(lines, cursor)];
+      if (line !== undefined) {
+        if (kind === "delete-line-backward") start = line.start;
+        else end = line.end;
+      }
+    }
+  }
+  // Backspace may stop inside a cluster (it takes one accent, not the letter).
+  if (kind !== "delete-backward") start = floorGraphemeBoundary(boundaries, start);
+  end =
+    kind === "delete-line-forward"
+      ? floorGraphemeBoundary(boundaries, end)
+      : cursorBoundary(boundaries, end);
+  return { start, end };
 }

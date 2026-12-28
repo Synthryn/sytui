@@ -272,10 +272,15 @@ export function visualLineRanges(
   return Object.freeze(visual);
 }
 
-/** A wrap boundary belongs to the preceding row. */
-export function visualLineIndexAt(lines: readonly TextVisualLineRange[], cursor: number): number {
+/** A wrap boundary belongs to the preceding row, unless the caret stands at the lower row's start. */
+export function visualLineIndexAt(
+  lines: readonly TextVisualLineRange[],
+  cursor: number,
+  startsRow = false,
+): number {
   if (lines.length === 0) return 0;
   let index = lineIndexAt(lines, cursor);
+  if (startsRow) return index;
   while (
     index > 0 &&
     lines[index - 1]?.end === cursor &&
@@ -295,30 +300,17 @@ export function moveVerticallyVisual(
   preferredColumn: number | undefined,
   value = "",
   columns = Number.MAX_SAFE_INTEGER,
-): VerticalCursor {
-  let currentLine = visualLineIndexAt(lines, cursor);
-  const wrappedBoundary =
-    direction === 1 &&
-    lines[currentLine + 1]?.start === cursor &&
-    lines[currentLine + 1]?.logicalLine === lines[currentLine]?.logicalLine;
-  if (wrappedBoundary) currentLine += 1;
+  startsRow = false,
+): VerticalCursor & { readonly startsRow: boolean } {
+  const currentLine = visualLineIndexAt(lines, cursor, startsRow);
   const current = lines[currentLine];
-  if (current === undefined) return { cursor, column: preferredColumn ?? 0 };
-  const currentColumn = lineCellColumn(
-    boundaries,
-    widths,
-    wrappedBoundary ? (lines[currentLine - 1] ?? current) : current,
-    cursor,
-    value,
-    columns,
-  );
+  if (current === undefined) return { cursor, column: preferredColumn ?? 0, startsRow };
+  const currentColumn = lineCellColumn(boundaries, widths, current, cursor, value, columns);
   const column = preferredColumn ?? currentColumn;
   const targetLine = lines[currentLine + direction];
-  if (targetLine === undefined) return { cursor, column };
-  return {
-    cursor: cursorAtCellColumn(boundaries, widths, targetLine, column, value, columns),
-    column,
-  };
+  if (targetLine === undefined) return { cursor, column, startsRow };
+  const moved = cursorAtCellColumn(boundaries, widths, targetLine, column, value, columns);
+  return { cursor: moved, column, startsRow: moved === targetLine.start };
 }
 
 export function visualClusterWidth(
