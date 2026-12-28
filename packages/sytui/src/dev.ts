@@ -287,7 +287,8 @@ class DevRunner {
   }
 
   #nodeArguments(): string[] {
-    const nodeArguments = ["--enable-source-maps"];
+    // A 4 MB young generation keeps a UI app's heap small; released apps set it on their first line.
+    const nodeArguments = ["--enable-source-maps", "--max-semi-space-size=4"];
     if (this.#env.SYTUI_DEVTOOLS !== "1") return nodeArguments;
     const directory = dirname(this.#entry);
     if (resolveOptional(join(directory, "noop.js"), "react-devtools-core") === null) {

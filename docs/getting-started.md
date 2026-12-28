@@ -155,7 +155,7 @@ and a demo.
 npx sytui dev src/main.tsx [--watch ../shared] [-- <app arguments>]
 ```
 
-`sytui dev` runs the entry under Node with `--enable-source-maps`, watches the
+`sytui dev` runs the entry under Node with `--enable-source-maps` and `--max-semi-space-size=4`, watches the
 entry's directory (plus any `--watch` path) and restarts the app on every
 change. The old process gets `SIGTERM`, so `run()` restores the terminal before
 the new one starts. Ctrl+C ends the session; so does the app exiting cleanly.

@@ -33,6 +33,8 @@ What is checked where:
 ## Keep your app fast
 
 - Run released apps with `NODE_ENV=production`, so React uses its production build.
+- Cap V8's young generation to use less memory: start the app's entry file with
+  `#!/usr/bin/env -S node --max-semi-space-size=4`. `sytui dev` already passes the flag.
 - Use `VirtualFeed` or a `Virtualizer` for long content instead of mounting every row.
 - Precompile Tailwind to skip compiling at start: see
   [Starting without compiling Tailwind](guides/api.md#starting-without-compiling-tailwind).
