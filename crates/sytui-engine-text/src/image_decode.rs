@@ -269,10 +269,60 @@ fn decode_jpeg(
     if !bytes.windows(2).any(|pair| pair == b"\xff\xd9") {
         return Err(ImageDecodeError::TruncatedData);
     }
+    let orientation = decoder.exif().map_or(1, |exif| exif_orientation(exif));
     if decoder.output_buffer_size() != Some(size) {
         return Err(ImageDecodeError::CorruptData);
     }
     let mut rgba = buffer(size)?;
     decoder.decode_into(&mut rgba).map_err(|error| jpeg_error(&error))?;
-    Ok((width, height, rgba))
+    orient(width, height, rgba, orientation)
+}
+
+/// The EXIF `Orientation` tag (1 to 8) of a TIFF block; 1, upright, when it has none.
+fn exif_orientation(exif: &[u8]) -> u16 {
+    let little = exif.starts_with(b"II");
+    let number = |at: usize, length: usize| -> Option<usize> {
+        let bytes = exif.get(at..at.checked_add(length)?)?;
+        let digit = |value: usize, byte: &u8| value << 8 | usize::from(*byte);
+        Some(if little { bytes.iter().rev().fold(0, digit) } else { bytes.iter().fold(0, digit) })
+    };
+    let tag = || {
+        let directory = number(4, 4)?;
+        let entry = (0..number(directory, 2)?)
+            .map(|index| directory + 2 + index * 12)
+            .find(|entry| number(*entry, 2) == Some(0x0112))?;
+        u16::try_from(number(entry + 8, 2)?).ok()
+    };
+    tag().filter(|value| (1..=8).contains(value)).unwrap_or(1)
+}
+
+/// Turn and mirror the stored pixels the way `orientation` says the picture is to be seen.
+fn orient(
+    width: u32,
+    height: u32,
+    rgba: Vec<u8>,
+    orientation: u16,
+) -> Result<(u32, u32, Vec<u8>), ImageDecodeError> {
+    if orientation == 1 {
+        return Ok((width, height, rgba));
+    }
+    // 5 to 8 turn the picture by a quarter, so its sides swap.
+    let (out_width, out_height) = if orientation >= 5 { (height, width) } else { (width, height) };
+    let (columns, rows) = (width as usize, height as usize);
+    let mut turned = buffer(rgba.len())?;
+    for (index, pixel) in turned.chunks_exact_mut(4).enumerate() {
+        let (x, y) = (index % out_width as usize, index / out_width as usize);
+        let (column, row) = match orientation {
+            2 => (columns - 1 - x, y),
+            3 => (columns - 1 - x, rows - 1 - y),
+            4 => (x, rows - 1 - y),
+            5 => (y, x),
+            6 => (y, rows - 1 - x),
+            7 => (columns - 1 - y, rows - 1 - x),
+            _ => (columns - 1 - y, x),
+        };
+        let at = (row * columns + column) * 4;
+        pixel.copy_from_slice(&rgba[at..at + 4]);
+    }
+    Ok((out_width, out_height, turned))
 }
