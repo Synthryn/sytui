@@ -1,6 +1,8 @@
 import { createElement as h, type ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { Button } from "../../src/components/button/index.ts";
+import { Checkbox } from "../../src/components/checkbox/index.ts";
+import { Switch } from "../../src/components/switch/index.ts";
 import { Group } from "../../src/components/group/group.ts";
 import { Input } from "../../src/components/text-field/input.ts";
 import { Meter } from "../../src/components/meter/index.ts";
@@ -305,7 +307,23 @@ describe("layout mirroring", () => {
 const logicalRow = (name: string): ReactElement =>
   h("view", { className: "flex flex-col w-[12ch]" }, h("text", { className: name }, "ab"));
 
+describe("a selection control in a right-to-left locale", () => {
+  afterEach(unmountAll);
+
+  it.each([
+    ["checkbox", h(Checkbox, null, "Label")],
+    ["switch", h(Switch, null, "Label")],
+    ["radio", h(RadioGroup, { "aria-label": "R" }, h(Radio, { value: "a" }, "Label"))],
+  ])("puts the box of a %s at the right of its label", async (_name, control) => {
+    const view = await mount(within("ar-EG", control), { columns: 20, rows: 3 });
+
+    expect(view.frame().split("\n")[0]?.trimEnd()).toMatch(/^ *Label \S/u);
+  });
+});
+
 describe("logical edges and alignment", () => {
+  afterEach(unmountAll);
+
   it.each([
     ["en-US", "ps-[2ch]", "  ab"],
     ["ar-EG", "ps-[2ch]", "ab"],
@@ -313,15 +331,15 @@ describe("logical edges and alignment", () => {
     ["en-US", "text-end", "          ab"],
     ["ar-EG", "text-end", "ab"],
     ["ar-EG", "text-start", "          ab"],
-  ])("resolves %s %s by the reading direction", (locale, name, first) => {
-    const view = mount(within(locale, logicalRow(name)), { columns: 20, rows: 3 });
+  ])("resolves %s %s by the reading direction", async (locale, name, first) => {
+    const view = await mount(within(locale, logicalRow(name)), { columns: 20, rows: 3 });
 
     expect(view.frame().split("\n")[0]?.trimEnd()).toBe(first);
   });
 
-  it("follows a locale that changes under a mounted app", () => {
-    const view = mount(within("en-US", logicalRow("ps-[2ch]")), { columns: 20, rows: 3 });
-    view.rerender(within("ar-EG", logicalRow("ps-[2ch]")));
+  it("follows a locale that changes under a mounted app", async () => {
+    const view = await mount(within("en-US", logicalRow("ps-[2ch]")), { columns: 20, rows: 3 });
+    await view.rerender(within("ar-EG", logicalRow("ps-[2ch]")));
 
     expect(view.frame().split("\n")[0]?.trimEnd()).toBe("ab");
   });
