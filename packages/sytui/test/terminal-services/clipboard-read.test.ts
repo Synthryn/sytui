@@ -190,6 +190,9 @@ describe("ClipboardReader.read", () => {
       code: "SYTUI_CLIPBOARD_UNSUPPORTED",
     });
     expect(silent.sent).toHaveLength(2);
+    // Silence may only mean the terminal was busy, so the next read asks again.
+    await silent.reader.read({ probeTimeoutMs: 20 });
+    expect(silent.sent).toHaveLength(4);
     const supporting = terminal(2, png);
     await supporting.reader.read();
     await supporting.reader.read();
