@@ -131,6 +131,15 @@ fn a_resize_gives_the_new_proof_its_retries_back() {
 }
 
 #[test]
+fn a_resize_asks_again_after_the_last_retry_was_used() {
+    let mut terminal = bound_probing_terminal();
+    terminal.disable_graphics_probes();
+    terminal.note_graphics_lost("native Kitty upload reply rejected");
+    terminal.resize(100, 30).expect("resize");
+    assert!(terminal.graphics_retry_wait_ms().is_some());
+}
+
+#[test]
 fn a_stage_without_a_picture_answer_ends_at_its_device_attributes() {
     let (mut terminal, display) = terminal_at_first_static_stage();
     let command = kitty_reply_command(&display).expect("display query");
