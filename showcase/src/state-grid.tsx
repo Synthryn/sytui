@@ -6,7 +6,7 @@ const longest = (values: readonly AxisValue[]): number =>
   values.reduce((most, value) => Math.max(most, value.label.length), 0);
 
 /** `values` in bands of equal length, as few as fit `per` a band. */
-export function bandsOf<T>(values: readonly T[], per: number): T[][] {
+function bandsOf<T>(values: readonly T[], per: number): T[][] {
   const bands = Math.ceil(values.length / Math.max(1, per));
   const size = Math.ceil(values.length / bands);
   return Array.from({ length: bands }, (_, at) => values.slice(at * size, (at + 1) * size));

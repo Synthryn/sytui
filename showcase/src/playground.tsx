@@ -23,10 +23,8 @@ export function Playground(props: {
   const [open, setOpen] = useState(false);
   const held = axes.opens === true ? { isOpen: open, onOpenChange: setOpen } : {};
   const flags = axes.states.filter((state) => state.kind === "prop");
-  const set: StateProps = Object.assign(
-    {},
-    ...flags.filter((flag) => on[flag.id] === true).map((flag) => flag.props),
-  );
+  let set: StateProps = {};
+  for (const flag of flags) if (on[flag.id] === true) set = { ...set, ...flag.props };
   const at = { row, size };
   const rest = axes.states[0];
   const specimen =

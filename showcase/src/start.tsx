@@ -173,7 +173,7 @@ const PEOPLE = [
   { name: "Mara Lind", email: "mara@example.com", role: "Viewer", tint: "bg-amber-500/20" },
 ] as const;
 
-export function Initials({ name, tint }: { name: string; tint: string }): ReactElement {
+function Initials({ name, tint }: { name: string; tint: string }): ReactElement {
   const { pixels } = useLook();
   const letters = name
     .split(" ")

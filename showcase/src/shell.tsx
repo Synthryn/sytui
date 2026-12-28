@@ -26,7 +26,7 @@ export type Entry = ComponentDoc | AppPage;
 export type PageKey = NonNullable<LinkProps["onKeyDown"]>;
 
 /** The four parts of the showcase, as the top bar names them. */
-export const PLACES = [
+const PLACES = [
   { id: "Start", label: "Overview" },
   { id: "Components", label: "Components" },
   { id: "Workflows", label: "Blocks" },
