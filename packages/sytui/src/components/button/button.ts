@@ -11,7 +11,13 @@ import type { DirectHandle } from "../../react/index.ts";
 import type { KeyboardEvent, PressEvent, StateEvent } from "../shared/events.ts";
 import { FormStateContext } from "../form/form-context.ts";
 import { useFocusable } from "../shared/focus.ts";
-import { CENTRED, focusRing, useControl, type ControlSize } from "../shared/control.ts";
+import {
+  CENTRED,
+  focusRing,
+  useControl,
+  type Control,
+  type ControlSize,
+} from "../shared/control.ts";
 import { HIT_SLOP } from "../shared/sizing.ts";
 import { variants } from "../shared/variants.ts";
 import { useHover } from "../shared/hover.ts";
@@ -48,6 +54,15 @@ export interface ButtonRenderProps extends RenderValues {
 }
 
 type ButtonVariant = "primary" | "secondary" | "destructive" | "quiet";
+
+/** On cells the focus ring of a box lies on the button's fill, where the ring colour can vanish. */
+function filledRing({ drawing, size }: Control, variant: ButtonVariant | undefined): string {
+  if (drawing !== "cells" || size === "small") return "";
+  if (variant === "destructive") return " data-[focus-visible]:ring-destructive-foreground";
+  return variant === "secondary" || variant === "quiet"
+    ? ""
+    : " data-[focus-visible]:ring-primary-foreground";
+}
 
 /** `small`, `default`, `large` or `icon`: the same heights as every other control. */
 export type ButtonSize = ControlSize;
@@ -157,7 +172,7 @@ export function Button(props: ButtonProps): ReactElement {
     values,
     defaultClassName:
       merged.look ??
-      `${buttonVariants({ variant: merged.variant })} ${focusRing(control)} ${control.box} ${control.padding}${placement}${isPending ? " relative" : ""}`,
+      `${buttonVariants({ variant: merged.variant })} ${focusRing(control)}${filledRing(control, merged.variant)} ${control.box} ${control.padding}${placement}${isPending ? " relative" : ""}`,
   });
   const { children, ...rest } = resolved;
   const labelled = useNoColorBrackets(children);

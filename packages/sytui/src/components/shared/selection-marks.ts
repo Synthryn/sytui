@@ -21,7 +21,8 @@ function fill(state: MarkState, rest: string): string {
   if (state.isReadOnly === true) {
     return state.isSelected
       ? "bg-secondary text-secondary-foreground"
-      : "bg-transparent text-muted-foreground";
+      : // An empty mark keeps its outline, or it does not look like an option at all.
+        `${rest.startsWith("inset-ring") ? `${rest} inset-ring-border/50` : "bg-transparent"} text-muted-foreground`;
   }
   const { isSelected, isInvalid, isHovered, isPressed } = state;
   if (isInvalid) {
@@ -117,7 +118,9 @@ function thumbColor(state: MarkState, drawing: Drawing): string {
   if (state.isDisabled) return "bg-border";
   if (state.isFocusVisible === true && drawing === "cells") return "bg-ring-foreground";
   if (state.isReadOnly === true) return "bg-muted-foreground";
-  return state.isSelected ? "bg-primary-foreground" : "bg-muted-foreground";
+  // On cells the knob's end reaches past the track, where a white one vanishes into a white card.
+  if (state.isSelected) return drawing === "cells" ? "bg-foreground" : "bg-primary-foreground";
+  return "bg-muted-foreground";
 }
 
 export function switchMark(state: MarkState, drawing: Drawing): ReactElement {
