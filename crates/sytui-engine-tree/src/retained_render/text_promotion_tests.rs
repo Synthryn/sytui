@@ -481,3 +481,42 @@ fn a_field_that_scrolls_without_new_text_draws_its_new_position() {
     assert_ne!(after, before);
     assert_eq!(after, pixels(&frame_of(field(0))));
 }
+
+#[test]
+fn a_selected_tall_line_is_marked_over_its_whole_height() {
+    let mut mutations = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        style(1, "width", PropertyValue::Integer(i64::from(COLUMNS))),
+        style(1, "height", PropertyValue::Integer(i64::from(ROWS))),
+        word(1, "flex-direction", "column"),
+    ];
+    mutations.extend(line(2, 1, "Settings"));
+    mutations.push(style(2, "fontSize", PropertyValue::Integer(2)));
+    mutations.push(Mutation::SetProperty {
+        handle: handle(2),
+        name: text("selectable"),
+        value: PropertyValue::Bool(true),
+    });
+    mutations.push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
+    let mut options = FramePipelineOptions::new(COLUMNS);
+    options.selection = Some(ScreenSelection::new(ScreenPoint::new(0, 0), ScreenPoint::new(0, 3)));
+
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(&MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations).expect("batch"))
+        .expect("batch applies");
+    engine.set_cell_pixel_metrics(PixelDimensions::try_new(CELL.0, CELL.1).ok());
+    // The first commit tells the engine its text is pixels; the next layout sizes rows for it.
+    commit(&mut engine, FramePipelineOptions::new(COLUMNS));
+    let frame = commit(&mut engine, options);
+    let surface = &frame.graphics().resources()[0];
+    let width = usize::try_from(surface.width()).expect("width");
+    let second_row = surface
+        .rgba()
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .skip(width * (CELL.1 as usize + CELL.1 as usize / 2))
+        .take(width);
+    assert!(second_row.into_iter().any(|pixel| *pixel == [59, 79, 156, 255]));
+}

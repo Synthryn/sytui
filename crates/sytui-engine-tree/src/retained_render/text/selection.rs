@@ -30,7 +30,7 @@ impl TextRaster<'_> {
         frame: &TextFrame,
         run: &Run,
         (left, top): (i64, i64),
-        (cell_width, cell_height): (i64, i64),
+        (cell_width, cell_height, box_height): (i64, i64, i64),
     ) -> Vec<(i64, i64, i64, i64)> {
         let mut areas = Vec::new();
         let start = i64::try_from(run.column).unwrap_or(0);
@@ -47,11 +47,20 @@ impl TextRaster<'_> {
         };
         for span in spans.iter().filter(|span| span.selected()) {
             let (from, wide) = across(span.column(), span.width());
-            push_area(&mut areas, (from, top, wide, cell_height));
+            push_area(&mut areas, (from, top, wide, box_height));
         }
         let Some(selection) = self.options.selection else { return areas };
         let (width, height) = (i64::from(self.cell.width()), i64::from(self.cell.height()));
-        for row in top / height..(top + cell_height + height - 1) / height {
+        // Text taller than a cell row is selected through its first row, where the screen holds it,
+        // and marked over its whole box.
+        let tall = box_height > height;
+        let marked = if tall { box_height } else { height };
+        let rows = if tall {
+            top / height..top / height + 1
+        } else {
+            top / height..(top + cell_height + height - 1) / height
+        };
+        for row in rows {
             let Ok(screen_row) = usize::try_from(row) else { continue };
             for span in spans.iter().filter(|span| span.selectable()) {
                 let (from, wide) = across(span.column(), span.width());
@@ -60,7 +69,7 @@ impl TextRaster<'_> {
                         .is_ok_and(|column| selection.contains(screen_row, column))
                 });
                 if selected {
-                    push_area(&mut areas, (from, row * height, wide, height));
+                    push_area(&mut areas, (from, row * height, wide, marked));
                 }
             }
         }
