@@ -162,6 +162,8 @@ pub(super) struct Basis {
     columns: i128,
     rows: i128,
     rounding: SpacingRounding,
+    /// Whether `min()` and `max()` skip a part whose percentage basis is unknown.
+    lenient: bool,
 }
 
 impl Basis {
@@ -181,7 +183,14 @@ impl Basis {
             columns: i128::from(context.viewport.columns),
             rows: i128::from(context.viewport.rows),
             rounding: SpacingRounding::Up,
+            lenient: false,
         }
+    }
+
+    /// For an upper bound and a grid track: the known parts of `min()` and `max()` answer until
+    /// the solve, so `min(100%, 40rem)` still bounds a box at 40rem.
+    pub(super) fn lenient(self) -> Self {
+        Self { lenient: true, ..self }
     }
 
     /// The basis for padding, margins and gaps: a percentage of an unknown size counts as zero,
@@ -200,8 +209,7 @@ impl Basis {
     }
 }
 
-/// `None` where the value needs a percentage basis that is not known yet. `min()` and `max()` go by
-/// the parts that are known, so `min(100%, 40rem)` still bounds a box at 40rem.
+/// `None` where the value needs a percentage basis that is not known yet.
 fn evaluate(expr: &Expr, basis: &Basis) -> Option<i128> {
     match expr {
         Expr::Sum([px, percent, vw, vh, em, ch]) => {
@@ -212,9 +220,21 @@ fn evaluate(expr: &Expr, basis: &Basis) -> Option<i128> {
             }
             Some(total)
         }
-        Expr::Min(parts) => parts.iter().filter_map(|part| evaluate(part, basis)).min(),
-        Expr::Max(parts) => parts.iter().filter_map(|part| evaluate(part, basis)).max(),
+        Expr::Min(parts) => extreme(parts, basis, Iterator::min),
+        Expr::Max(parts) => extreme(parts, basis, Iterator::max),
     }
+}
+
+fn extreme(
+    parts: &[Expr],
+    basis: &Basis,
+    pick: impl FnOnce(std::vec::IntoIter<i128>) -> Option<i128>,
+) -> Option<i128> {
+    let known: Vec<i128> = parts.iter().filter_map(|part| evaluate(part, basis)).collect();
+    if !basis.lenient && known.len() < parts.len() {
+        return None;
+    }
+    pick(known.into_iter())
 }
 
 /// Resolve a fixed-point cell value with the layout length resolution.
@@ -252,18 +272,49 @@ pub(super) fn resolve(parsed: &Parsed, basis: &Basis) -> Resolved {
     }
 }
 
-/// The `calc()` of a length that is [`Resolved::Unknown`] on `basis`.
-pub(super) fn calc(parsed: &Parsed, basis: &Basis) -> Option<LayoutCalcLength> {
-    let Parsed::Expr(Expr::Sum([px, percent, vw, vh, em, ch])) = parsed else {
+/// The length the solver finishes: one that names a percentage which `basis` cannot resolve, or,
+/// with `always`, any percentage.
+///
+/// A plain percentage is left to the solver's own percentages unless `always` is set. `scale` is
+/// the cells the property's axis takes for one cell of the basis' axis, as a fraction.
+pub(super) fn calc(
+    parsed: &Parsed,
+    basis: &Basis,
+    always: bool,
+    scale: (i128, i128),
+) -> Option<LayoutCalcLength> {
+    let Parsed::Expr(expr) = parsed else {
         return None;
     };
-    if *percent == 0 || basis.percent_of.is_some() {
+    let plain = matches!(expr, Expr::Sum([0, _, 0, 0, 0, 0]));
+    if !has_percent(expr) || (!always && (plain || basis.percent_of.is_some())) {
         return None;
     }
-    let offset = evaluate(&Expr::Sum([*px, 0, *vw, *vh, *em, *ch]), basis)?;
-    Some(LayoutCalcLength {
-        basis_points: i32::try_from((percent + 500 * percent.signum()) / 1000).ok()?,
-        offset: i64::try_from(offset).ok()?,
+    calc_length(expr, basis, scale)
+}
+
+fn has_percent(expr: &Expr) -> bool {
+    match expr {
+        Expr::Sum(parts) => parts[1] != 0,
+        Expr::Min(parts) | Expr::Max(parts) => parts.iter().any(has_percent),
+    }
+}
+
+fn calc_length(expr: &Expr, basis: &Basis, scale: (i128, i128)) -> Option<LayoutCalcLength> {
+    let parts = |parts: &[Expr]| {
+        parts.iter().map(|part| calc_length(part, basis, scale)).collect::<Option<_>>()
+    };
+    Some(match expr {
+        Expr::Sum([px, percent, vw, vh, em, ch]) => {
+            let offset = evaluate(&Expr::Sum([*px, 0, *vw, *vh, *em, *ch]), basis)?;
+            let percent = percent * scale.0 / scale.1;
+            LayoutCalcLength::Sum {
+                basis_points: i32::try_from((percent + 500 * percent.signum()) / 1000).ok()?,
+                offset: i64::try_from(offset).ok()?,
+            }
+        }
+        Expr::Min(list) => LayoutCalcLength::Min(parts(list)?),
+        Expr::Max(list) => LayoutCalcLength::Max(parts(list)?),
     })
 }
 
@@ -472,7 +523,8 @@ mod tests {
 
     fn cells(text: &str, metric: i128) -> Resolved {
         let rounding = SpacingRounding::Up;
-        let basis = Basis { metric, percent_of: Some(40), columns: 80, rows: 24, rounding };
+        let basis =
+            Basis { metric, percent_of: Some(40), columns: 80, rows: 24, rounding, lenient: false };
         resolve(&parse(text).expect("lowered length"), &basis)
     }
 
@@ -538,8 +590,16 @@ mod tests {
         let text = "min(sum(160,0,0,0,0,0),sum(0,5,0,0,0,0))";
         let parsed = parse(text).expect("lowered length");
         let rounding = SpacingRounding::Up;
-        let unknown = || Basis { metric: 8, percent_of: None, columns: 80, rows: 24, rounding };
-        assert_eq!(resolve(&parsed, &unknown()), Resolved::Cells(20));
+        let unknown = || Basis {
+            metric: 8,
+            percent_of: None,
+            columns: 80,
+            rows: 24,
+            rounding,
+            lenient: false,
+        };
+        assert_eq!(resolve(&parsed, &unknown()), Resolved::Unknown);
+        assert_eq!(resolve(&parsed, &unknown().lenient()), Resolved::Cells(20));
         assert_eq!(resolve(&parsed, &unknown().or_zero()), Resolved::Cells(0));
         let sum = parse("sum(8,5,0,0,0,0)").expect("lowered length");
         assert_eq!(resolve(&sum, &unknown()), Resolved::Unknown);

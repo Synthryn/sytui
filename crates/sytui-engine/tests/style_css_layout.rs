@@ -23,12 +23,13 @@ fn display_keywords_and_rejections() -> TestResult {
         let set = lower(&[("display", css)]);
         assert_eq!(value(&set, "display")?, &kw(expected), "{css}");
     }
-    // Cells have no inline formatting context, so inline-* map to block-level equivalents.
+    // Cells have no inline formatting context; the inline boxes keep their name so layout can
+    // make them as wide as their content.
     for (css, expected) in [
         ("inline", "block"),
-        ("inline-block", "block"),
-        ("inline-flex", "flex"),
-        ("inline-grid", "grid"),
+        ("inline-block", "inline-block"),
+        ("inline-flex", "inline-flex"),
+        ("inline-grid", "inline-grid"),
     ] {
         let set = lower(&[("display", css)]);
         assert_eq!(value(&set, "display")?, &kw(expected), "{css}");

@@ -16,4 +16,6 @@ pub(crate) use model::{
 pub(crate) use validation::PaintLengths;
 
 #[cfg(test)]
+mod solved_tests;
+#[cfg(test)]
 mod tests;
