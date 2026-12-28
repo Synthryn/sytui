@@ -271,8 +271,7 @@ fn a_chunked_frame_edit_names_the_edited_frame_on_every_chunk() {
     let chunks = frame.chunks().map(|chunk| String::from_utf8_lossy(chunk).into_owned());
     let chunks = chunks.collect::<Vec<_>>();
     assert!(chunks[0].starts_with("\x1b_Ga=f,") && chunks[0].contains("m=1"));
-    for chunk in &chunks[1..] {
-    }
+    for chunk in &chunks[1..] {}
 }
 
 fn payloads_built() -> usize {

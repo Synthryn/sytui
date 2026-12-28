@@ -572,7 +572,12 @@ impl NativeTerminal {
         if self.may_change_default_colors(record) {
             self.ask_default_colors()?;
         }
+        let scaled = self.identity.draws_scaled_text();
         if self.identity.observe(record) {
+            // A host repaints on this count: the frames so far asked for text sizing.
+            if scaled != self.identity.draws_scaled_text() {
+                self.graphics_reupload_generation += 1;
+            }
             self.apply_terminal_identity()?;
             return runtime_error.map_or(Ok(()), Err);
         }

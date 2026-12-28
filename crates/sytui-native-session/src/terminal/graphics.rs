@@ -118,6 +118,10 @@ impl NativeTerminal {
         !self.terminal_text && self.renders_kitty_graphics()
     }
 
+    pub(crate) fn draws_scaled_text(&self) -> bool {
+        self.identity.draws_scaled_text()
+    }
+
     pub(crate) fn graphics_route(&self) -> GraphicsRoute {
         GraphicsRoute {
             renders_kitty: self.renders_kitty_graphics(),

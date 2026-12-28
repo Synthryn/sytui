@@ -229,7 +229,8 @@ fn prepare_candidate(
     let (foreground, background) = terminal.default_colors();
     candidate.set_default_colors(foreground, background);
     candidate.set_pixel_text(terminal.draws_pixel_text());
-    candidate.set_text_sizing(text_sizing_enabled(&pending.context));
+    candidate
+        .set_text_sizing(terminal.draws_scaled_text() && text_sizing_enabled(&pending.context));
     candidate.set_program_environment(sytui_engine::ProgramEnvironment {
         dark: pending.context.dark,
         reduced_motion: pending.context.reduced_motion,
