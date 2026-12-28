@@ -15,7 +15,11 @@ import {
   type RenderValues,
 } from "../shared/props-render.ts";
 import { formatterFor } from "../calendar/calendar-shared.ts";
-import { DateInputFocusContext, useDateFieldStateOf } from "./date-field-shared.ts";
+import {
+  DateInputFocusContext,
+  FilledDateInputContext,
+  useDateFieldStateOf,
+} from "./date-field-shared.ts";
 import { clearEntered, handleSegmentKey, type SegmentEditing } from "./date-segment-keys.ts";
 import { dateString } from "./date-strings.ts";
 import { useRefProp } from "../shared/utils.ts";
@@ -42,7 +46,13 @@ export interface DateSegmentProps extends RenderProps<DateSegmentRenderProps> {
 }
 
 const DATE_SEGMENT_CLASS_NAME =
-  "text-foreground data-[hovered]:bg-hover data-[hovered]:text-foreground data-[placeholder]:text-muted-foreground data-[focused]:bg-ring data-[focused]:text-ring-foreground data-[invalid]:text-destructive data-[disabled]:text-muted-foreground";
+  "text-foreground data-[hovered]:bg-hover data-[hovered]:text-foreground data-[placeholder]:text-muted-foreground data-[focused]:bg-ring data-[focused]:text-ring-foreground data-[invalid]:text-destructive data-[disabled]:text-muted-foreground data-[invalid]:data-[focused]:text-ring-foreground data-[invalid]:data-[disabled]:text-muted-foreground";
+
+/**
+ * On the fill of a small field on cells the parts take the box's text colour (ring or invalid),
+ * and the focused part is the ring pair reversed.
+ */
+const FILLED_SEGMENT_CLASS_NAME = "data-[focused]:bg-ring-foreground data-[focused]:text-ring";
 
 /** What a screen reader says for the segment: the month by name, the hour as a time, "Empty" while unfilled. */
 function spokenValue(
@@ -74,6 +84,7 @@ export function DateSegment(props: DateSegmentProps): ReactElement {
   const { segment } = props;
   const state = useDateFieldStateOf("DateSegment");
   const focus = useContext(DateInputFocusContext);
+  const filled = useContext(FilledDateInputContext);
   const { locale, direction } = useLocale();
   const entered = useRef("");
   const isDisabled = state.isDisabled;
@@ -116,7 +127,12 @@ export function DateSegment(props: DateSegmentProps): ReactElement {
   const resolved = useRenderProps({
     ...props,
     values,
-    defaultClassName: DATE_SEGMENT_CLASS_NAME,
+    defaultClassName:
+      filled === null
+        ? DATE_SEGMENT_CLASS_NAME
+        : filled.within || state.isInvalid
+          ? FILLED_SEGMENT_CLASS_NAME
+          : `${FILLED_SEGMENT_CLASS_NAME} data-[placeholder]:text-muted-foreground data-[hovered]:bg-hover`,
     defaultChildren: shownText,
   });
   const valueText = spokenValue(segment, state.dateValue, locale, state.dateFormatter);

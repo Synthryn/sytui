@@ -8,6 +8,9 @@ export const DateFieldStateContext = createContext<DateFieldState | null>(null);
 /** Moves focus between the segments of a `DateInput`; the segments of other inputs are not reached. */
 export const DateInputFocusContext = createContext<FocusManager | null>(null);
 
+/** Set by a `DateInput` drawn as a filled small field on cells; `within` while it holds focus. */
+export const FilledDateInputContext = createContext<{ readonly within: boolean } | null>(null);
+
 /**
  * Moves focus between the segments of every input of a date picker (a range picker has two), so
  * typing or arrowing past the last segment of the start date lands on the end date. A `DateInput`

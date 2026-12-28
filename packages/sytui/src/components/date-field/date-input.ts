@@ -3,6 +3,7 @@ import {
   createElement,
   Fragment,
   useContext,
+  useMemo,
   useRef,
   useState,
   type ReactElement,
@@ -31,6 +32,7 @@ import {
   DateFieldStateContext,
   DateInputFocusContext,
   DateInputPeersContext,
+  FilledDateInputContext,
   useDateFieldStateOf,
 } from "./date-field-shared.ts";
 import { DateSegment } from "./date-segment.ts";
@@ -131,23 +133,28 @@ function DateInputRow(props: DateInputRowProps): ReactElement {
     values,
     defaultClassName: mirrorRow(defaultClassName, direction),
   });
+  const filled = useMemo(
+    () => (control.drawing === "cells" && control.size === "small" ? { within } : null),
+    [control.drawing, control.size, within],
+  );
+  const row = createElement(
+    "div",
+    toIntrinsicProps({
+      ...resolved,
+      ...naming,
+      ...hoverProps,
+      onFocusWithin,
+      onBlurWithin,
+      children: state.segments.map((segment, index) =>
+        createElement(Fragment, { key: `${segment.type}-${index}` }, children(segment)),
+      ),
+      ref: hostRef,
+      ...(grouped ? {} : { onPointerDown }),
+    }),
+  );
   return createElement(
     DateInputFocusContext.Provider,
     { value: focus },
-    createElement(
-      "div",
-      toIntrinsicProps({
-        ...resolved,
-        ...naming,
-        ...hoverProps,
-        onFocusWithin,
-        onBlurWithin,
-        children: state.segments.map((segment, index) =>
-          createElement(Fragment, { key: `${segment.type}-${index}` }, children(segment)),
-        ),
-        ref: hostRef,
-        ...(grouped ? {} : { onPointerDown }),
-      }),
-    ),
+    createElement(FilledDateInputContext.Provider, { value: filled }, row),
   );
 }
