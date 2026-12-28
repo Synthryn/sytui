@@ -31,6 +31,9 @@ export class InlineBridge implements InlineScrollback {
   #footerRows = 0;
   #retain = 0;
   #columns: number | null = null;
+  /** Rows written for each item a rebuild may replace, and the disturbances already accounted for. */
+  readonly #painted = new Map<number, readonly string[]>();
+  #undisturbed = 0;
   #queue: Promise<void> = Promise.resolve();
 
   constructor(options: InlineBridgeOptions = {}) {
@@ -76,6 +79,7 @@ export class InlineBridge implements InlineScrollback {
       );
     }
     for (const source of this.#sources) source.reset();
+    this.#painted.clear();
     return this.#enqueue(() => this.#screen(link).clearScrollback());
   }
 
@@ -103,10 +107,16 @@ export class InlineBridge implements InlineScrollback {
     const session = link.session();
     if (session?.paintDetached === undefined) return;
     const rows: string[] = [];
+    const replaced: string[] = [];
+    const painted: (readonly [number, readonly string[]])[] = [];
     try {
       for (const source of this.#sources) {
         for (const entry of source.retained()) {
-          if (entry.target !== null) rows.push(...session.paintDetached(entry.target, columns));
+          if (entry.target === null) continue;
+          const lines = session.paintDetached(entry.target, columns);
+          replaced.push(...(this.#painted.get(entry.index) ?? []));
+          rows.push(...lines);
+          painted.push([entry.index, lines]);
         }
       }
     } catch (cause) {
@@ -115,10 +125,17 @@ export class InlineBridge implements InlineScrollback {
       return;
     }
     this.#columns = columns;
+    for (const [index, lines] of painted) this.#painted.set(index, lines);
     this.#enqueue(async () => {
       const screen = this.#screen(link);
+      // Only one history's items can be swapped in place, and only while nothing else moved them.
+      if (this.#sources.size === 1 && screen.disturbances() === this.#undisturbed) {
+        await screen.rewriteAbove(replaced, rows, 0);
+        return;
+      }
       await screen.clearScrollback();
       await screen.writeAbove(rows);
+      this.#undisturbed = screen.disturbances();
     }).catch(reportFailure);
   }
 
@@ -129,11 +146,14 @@ export class InlineBridge implements InlineScrollback {
     const paint = session.paintDetached.bind(session);
     for (const source of this.#sources) {
       const rows: string[] = [];
+      const first = this.#painted.size === 0;
       let claimed = -1;
       for (const entry of source.pending()) {
         if (entry.target === null) break;
         try {
-          rows.push(...paint(entry.target, columns));
+          const lines = paint(entry.target, columns);
+          rows.push(...lines);
+          if (this.#retain > 0) this.#remember(entry.index, lines);
         } catch {
           // A view this commit has not carried yet is retried on the next applied commit.
           break;
@@ -143,10 +163,20 @@ export class InlineBridge implements InlineScrollback {
       if (claimed < 0) continue;
       source.claim(claimed);
       this.#enqueue(async () => {
-        await this.#screen(link).writeAbove(rows);
+        const screen = this.#screen(link);
+        // Rows written before the first item never sit between items.
+        const clean = first || screen.disturbances() === this.#undisturbed;
+        const writing = screen.writeAbove(rows);
+        if (clean) this.#undisturbed = screen.disturbances();
+        await writing;
         source.emitted(claimed);
       }).catch(reportFailure);
     }
+  }
+
+  #remember(index: number, lines: readonly string[]): void {
+    this.#painted.set(index, lines);
+    this.#painted.delete(index - this.#retain);
   }
 
   #screen(link: InlineHostLink): InlineScreen {

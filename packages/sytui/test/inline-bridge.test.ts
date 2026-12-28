@@ -25,9 +25,16 @@ function wrap(item: string, columns: number): string[] {
 
 function harness(retain: number, limit = text.length) {
   const log: string[] = [];
+  let disturbances = 0;
   const screen: InlineScreen = {
+    disturbances: () => disturbances,
     setFooterRows: () => Promise.resolve(),
+    rewriteAbove: (replaced, rows) => {
+      log.push(`<replace ${replaced.length}>`, ...rows);
+      return Promise.resolve();
+    },
     writeAbove: (rows) => {
+      disturbances += 1;
       log.push(...rows);
       return Promise.resolve();
     },
@@ -77,17 +84,28 @@ function harness(retain: number, limit = text.length) {
       rows,
       contentRows: 1,
     });
-  return { bridge, log, commit };
+  return { bridge, log, commit, screen };
 }
 
 const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("InlineBridge resize rebuild", () => {
-  it("clears the scrollback and replays the items at the new width, in order", async () => {
+  it("rewrites the items at the new width, in place of the old rows", async () => {
     const { log, commit } = harness(10);
     commit(40);
     await tick();
     expect(log).toEqual(["alpha beta gamma delta", "two", "three"]);
+    log.length = 0;
+    commit(12);
+    await tick();
+    expect(log).toEqual(["<replace 3>", "alpha beta", "gamma delta", "two", "three"]);
+  });
+
+  it("clears instead when other output was written after the items", async () => {
+    const { log, commit, screen } = harness(10);
+    commit(40);
+    await tick();
+    await screen.writeAbove(["a console line"]);
     log.length = 0;
     commit(12);
     await tick();
@@ -122,7 +140,7 @@ describe("InlineBridge resize rebuild", () => {
     log.length = 0;
     commit(12);
     await tick();
-    expect(log).toEqual(["<clear>"]);
+    expect(log).toEqual(["<replace 0>"]);
   });
 
   it("replays only the most recent items up to the limit", async () => {
@@ -132,6 +150,6 @@ describe("InlineBridge resize rebuild", () => {
     log.length = 0;
     commit(12);
     await tick();
-    expect(log).toEqual(["<clear>", "two", "three"]);
+    expect(log).toEqual(["<replace 2>", "two", "three"]);
   });
 });

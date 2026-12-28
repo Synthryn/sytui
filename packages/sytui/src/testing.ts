@@ -158,6 +158,8 @@ export async function render(
         footerRows = next;
         return Promise.resolve();
       },
+      disturbances: () => 0,
+      rewriteAbove: () => Promise.resolve(),
       clearScrollback: () => {
         written.length = 0;
         return Promise.resolve();
