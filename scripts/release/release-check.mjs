@@ -411,10 +411,8 @@ function assertReleasePackages(root, entries, workspaceEntries, packageSet) {
   }
 }
 
-export function assertReleaseContract(root = ROOT, { rustExecution } = {}) {
-  if (!isAuthenticatedReleaseRustExecution(rustExecution)) {
-    throw new Error("release contract requires an authenticated pinned Rust execution");
-  }
+/** Every check that needs no Rust toolchain: manifests, lockfile, scripts, specs, legal files. */
+export function assertReleaseTree(root = ROOT) {
   const rootManifest = assertReleaseRootManifest(root);
   const { metadata, packageSet } = assertReleaseMetadata(root, rootManifest.version);
 
@@ -425,7 +423,6 @@ export function assertReleaseContract(root = ROOT, { rustExecution } = {}) {
   assertPackageLock(root, rootManifest, workspaceEntries, entries);
   assertPackageClosure(metadata, entries);
   assertLegalAssets(root, entries);
-  assertRustLegalAssets(root, rustExecution);
   assertNoMigrationSwitches(root, entries);
   const native = assertNativeConfig(nativeConfig(root));
 
@@ -435,4 +432,13 @@ export function assertReleaseContract(root = ROOT, { rustExecution } = {}) {
     channel: metadata.currentChannel,
     nativeCells: packageSet.packageNames.includes(NATIVE_PACKAGE_NAME) ? native.cells.length : 0,
   });
+}
+
+export function assertReleaseContract(root = ROOT, { rustExecution } = {}) {
+  if (!isAuthenticatedReleaseRustExecution(rustExecution)) {
+    throw new Error("release contract requires an authenticated pinned Rust execution");
+  }
+  const tree = assertReleaseTree(root);
+  assertRustLegalAssets(root, rustExecution);
+  return tree;
 }
