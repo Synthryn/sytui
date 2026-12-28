@@ -1,3 +1,5 @@
+import { environmentValue } from "../env/env.ts";
+
 const URI_SCHEME_PATTERN = /^([A-Za-z][A-Za-z0-9+.-]*):/u;
 const SAFE_URI_SCHEMES: ReadonlySet<string> = new Set<string>(["http", "https", "mailto", "file"]);
 
@@ -106,6 +108,8 @@ function hasSafeUriShape(uri: string, scheme: string): boolean {
     return host.length > 0 && !host.includes("@") && !IGNORABLE.test(host);
   }
   if (scheme === "file") {
+    // A click opens whatever the address names on this machine, so the app or user opts in.
+    if (environmentValue("SYTUI_FILE_LINKS") !== "1") return false;
     // Another host would have the terminal open a file on that machine.
     const host = authorityOf(payload).toLowerCase();
     return payload.startsWith("//") && (host === "" || host === "localhost");
