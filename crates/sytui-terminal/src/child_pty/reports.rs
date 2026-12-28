@@ -29,8 +29,8 @@ impl ChildPty {
         match report {
             ChildVtReport::Status => String::from("\x1b[0n"),
             ChildVtReport::CursorPosition => {
-                let cursor = self.model.cursor();
-                format!("\x1b[{};{}R", cursor.row + 1, cursor.column + 1)
+                let (row, column) = self.model.reported_cursor();
+                format!("\x1b[{row};{column}R")
             }
             ChildVtReport::DeviceAttributes => String::from("\x1b[?62;22c"),
             // Always dark: the child is shown on a surface the host paints, not queried for one.

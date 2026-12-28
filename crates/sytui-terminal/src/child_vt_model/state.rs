@@ -16,8 +16,9 @@ use crate::{
 use super::{
     ChildVtCell, ChildVtCellRole, ChildVtModel, ChildVtModelError, ChildVtScreen,
     ChildVtScreenKind, ChildVtStyleId, MAX_CHILD_VT_OPERATIONS,
-    model::SavedCursor,
+    model::{AUTOWRAP_MODE, ORIGIN_MODE, SavedCursor},
     parsing::merge_style,
+    tabs::TabStops,
     validation::{as_usize, checked_dimensions, one_based, screens_totals},
 };
 
@@ -162,6 +163,7 @@ impl ChildVtModel {
         }
         self.primary = primary;
         self.alternate = alternate;
+        self.tabs.resize(columns);
         self.retained_cells = retained_cells;
         self.retained_bytes = retained_bytes;
         Ok(())
@@ -174,6 +176,7 @@ impl ChildVtModel {
         self.active = ChildVtScreenKind::Primary;
         self.cursor_visible = true;
         self.modes.clear();
+        self.tabs = TabStops::new(self.primary.columns);
         let styles = Arc::make_mut(&mut self.styles);
         styles.truncate(1);
         styles[0] = ChildVtStyle::default();
@@ -195,6 +198,13 @@ impl ChildVtModel {
             ChildVtOperation::Text(text) => self.write_text(text),
             ChildVtOperation::Control(control) => self.apply_control(*control),
             ChildVtOperation::Cursor(cursor) => self.apply_cursor(*cursor),
+            ChildVtOperation::Tab(tab) => {
+                let column = self.active_screen().cursor_column;
+                let column = self.tabs.apply(*tab, column);
+                let screen = self.active_mut();
+                screen.cursor_column = column;
+                screen.wrap_pending = false;
+            }
             ChildVtOperation::Erase(erase) => self.apply_erase(*erase),
             ChildVtOperation::Style(style) => self.apply_style_unchecked(style),
             ChildVtOperation::Mode(mode) => self.apply_mode_unchecked(*mode),
@@ -251,8 +261,13 @@ impl ChildVtModel {
         if self.active_screen().wrap_pending {
             self.line_feed(true);
         }
+        let autowrap = self.autowrap();
         if self.active_screen().cursor_column.saturating_add(width) > self.columns() {
-            self.line_feed(true);
+            if autowrap {
+                self.line_feed(true);
+            } else {
+                self.active_mut().cursor_column = self.columns().saturating_sub(width);
+            }
         }
         let row = self.active_screen().cursor_row;
         let column = self.active_screen().cursor_column;
@@ -278,7 +293,7 @@ impl ChildVtModel {
         }
         if column.saturating_add(width) >= screen.columns {
             screen.cursor_column = screen.columns.saturating_sub(1);
-            screen.wrap_pending = true;
+            screen.wrap_pending = autowrap;
         } else {
             screen.cursor_column = screen.cursor_column.saturating_add(width);
             screen.wrap_pending = false;
@@ -338,9 +353,9 @@ impl ChildVtModel {
                 screen.wrap_pending = false;
             }
             ChildVtControl::HorizontalTab => {
+                let column = self.tabs.forward(self.active_screen().cursor_column, 1);
                 let screen = self.active_mut();
-                let next = (screen.cursor_column / 8).saturating_add(1).saturating_mul(8);
-                screen.cursor_column = next.min(screen.columns.saturating_sub(1));
+                screen.cursor_column = column;
                 screen.wrap_pending = false;
             }
             ChildVtControl::LineFeed | ChildVtControl::VerticalTab | ChildVtControl::FormFeed => {
@@ -440,13 +455,13 @@ impl ChildVtModel {
                 screen.wrap_pending = false;
             }
             ChildVtCursor::Row(row) => {
-                let value = one_based(row, self.rows());
+                let value = self.addressed_row(row);
                 let screen = self.active_mut();
                 screen.cursor_row = value;
                 screen.wrap_pending = false;
             }
             ChildVtCursor::Position { row, column } => {
-                let row = one_based(row, self.rows());
+                let row = self.addressed_row(row);
                 let column = one_based(column, self.columns());
                 let screen = self.active_mut();
                 screen.cursor_row = row;
@@ -454,17 +469,26 @@ impl ChildVtModel {
                 screen.wrap_pending = false;
             }
             ChildVtCursor::Save => {
+                let origin = self.mode(true, ORIGIN_MODE);
                 let screen = self.active_mut();
                 screen.saved_cursor = Some(SavedCursor {
                     row: screen.cursor_row,
                     column: screen.cursor_column,
                     style: screen.style,
+                    origin,
                 });
                 screen.wrap_pending = false;
             }
             ChildVtCursor::Restore => {
+                let saved = self.active_screen().saved_cursor.clone();
+                if let Some(saved) = &saved
+                    && let Some(mode) =
+                        self.modes.iter_mut().find(|mode| mode.private && mode.mode == ORIGIN_MODE)
+                {
+                    mode.enabled = saved.origin;
+                }
                 let screen = self.active_mut();
-                if let Some(saved) = screen.saved_cursor.clone() {
+                if let Some(saved) = saved {
                     screen.cursor_row = saved.row.min(screen.rows.saturating_sub(1));
                     screen.cursor_column = saved.column.min(screen.columns.saturating_sub(1));
                     screen.style = saved.style;
@@ -488,10 +512,16 @@ impl ChildVtModel {
         let amount = as_usize(amount);
         let screen = self.active_mut();
         if up {
-            screen.cursor_row = screen.cursor_row.saturating_sub(amount);
+            // A cursor inside the scroll region stops at its edge.
+            let first = if screen.cursor_row >= screen.scroll_top { screen.scroll_top } else { 0 };
+            screen.cursor_row = screen.cursor_row.saturating_sub(amount).max(first);
         } else {
-            screen.cursor_row =
-                screen.cursor_row.saturating_add(amount).min(screen.rows.saturating_sub(1));
+            let last = if screen.cursor_row <= screen.scroll_bottom {
+                screen.scroll_bottom
+            } else {
+                screen.rows.saturating_sub(1)
+            };
+            screen.cursor_row = screen.cursor_row.saturating_add(amount).min(last);
         }
         screen.wrap_pending = false;
     }
@@ -608,6 +638,43 @@ impl ChildVtModel {
         if mode.private && mode.mode == 25 {
             self.cursor_visible = mode.enabled;
         }
+        if mode.private && mode.mode == ORIGIN_MODE {
+            self.home_cursor();
+        }
+        if mode.private && mode.mode == AUTOWRAP_MODE && !mode.enabled {
+            self.active_mut().wrap_pending = false;
+        }
+    }
+
+    /// Whether text past the last column continues on the next row; on until the child turns it off.
+    pub(super) fn autowrap(&self) -> bool {
+        !self.modes.iter().any(|mode| mode.private && mode.mode == AUTOWRAP_MODE && !mode.enabled)
+    }
+
+    /// The row a one-based address names: counted from the scroll region in origin mode.
+    fn addressed_row(&self, row: u32) -> usize {
+        if !self.mode(true, ORIGIN_MODE) {
+            return one_based(row, self.rows());
+        }
+        let screen = self.active_screen();
+        let height = screen.scroll_bottom.saturating_add(1).saturating_sub(screen.scroll_top);
+        screen.scroll_top.saturating_add(one_based(row, height))
+    }
+
+    /// The one-based cursor position a child is told, counted as it addresses rows.
+    pub(crate) fn reported_cursor(&self) -> (usize, usize) {
+        let screen = self.active_screen();
+        let first = if self.mode(true, ORIGIN_MODE) { screen.scroll_top } else { 0 };
+        let row = screen.cursor_row.saturating_sub(first).saturating_add(1);
+        (row, screen.cursor_column.saturating_add(1))
+    }
+
+    pub(super) fn home_cursor(&mut self) {
+        let row = self.addressed_row(1);
+        let screen = self.active_mut();
+        screen.cursor_row = row;
+        screen.cursor_column = 0;
+        screen.wrap_pending = false;
     }
 
     fn set_alternate_screen(&mut self, enabled: bool) {

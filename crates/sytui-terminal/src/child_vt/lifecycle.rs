@@ -44,6 +44,8 @@ impl ChildVtParser {
             csi_intermediates: [0; MAX_INTERMEDIATES],
             csi_intermediate_len: 0,
             csi_params: Vec::new(),
+            csi_joined: Vec::new(),
+            csi_next_joined: false,
             csi_current: 0,
             flags: 0,
             csi_invalid: None,
@@ -151,6 +153,8 @@ impl ChildVtParser {
         self.csi_intermediates = [0; MAX_INTERMEDIATES];
         self.csi_intermediate_len = 0;
         self.csi_params.clear();
+        self.csi_joined.clear();
+        self.csi_next_joined = false;
         self.csi_current = 0;
         self.flags &= !(FLAG_CSI_CURRENT_STARTED | FLAG_CSI_SAW_SEPARATOR);
         self.csi_invalid = None;

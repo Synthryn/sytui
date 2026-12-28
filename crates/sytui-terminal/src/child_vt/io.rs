@@ -1,9 +1,10 @@
 //! Byte feeding of the child VT parser: controls, strings and discard recovery.
 
 use super::model::{DiscardKind, StringKind};
+use super::validation::split_colons;
 use super::{
     ChildVtControl, ChildVtControlFamily, ChildVtCursor, ChildVtDiagnosticKind, ChildVtFeed,
-    ChildVtOperation, ChildVtParser, ChildVtParserState, FLAG_CSI_CURRENT_STARTED,
+    ChildVtOperation, ChildVtParser, ChildVtParserState, ChildVtTab, FLAG_CSI_CURRENT_STARTED,
     FLAG_CSI_SAW_SEPARATOR, MAX_INTERMEDIATES,
 };
 
@@ -187,6 +188,10 @@ impl ChildVtParser {
                 self.operation(ChildVtOperation::Cursor(ChildVtCursor::NextLine(1)), result);
                 self.reset_state();
             }
+            b'H' => {
+                self.operation(ChildVtOperation::Tab(ChildVtTab::Set), result);
+                self.reset_state();
+            }
             b'M' => {
                 self.operation(ChildVtOperation::Cursor(ChildVtCursor::ReverseIndex), result);
                 self.reset_state();
@@ -258,7 +263,7 @@ impl ChildVtParser {
         match byte {
             0x18 | 0x1A => self.reset_state(),
             b'0'..=b'9' => self.csi_digit(byte - b'0'),
-            b';' => self.csi_separator(),
+            b';' | b':' => self.csi_separator(byte == b':'),
             0x3C..=0x3F => {
                 if self.csi_private.is_some()
                     || self.flags & FLAG_CSI_CURRENT_STARTED != 0
@@ -297,11 +302,12 @@ impl ChildVtParser {
         }
     }
 
-    fn csi_separator(&mut self) {
+    fn csi_separator(&mut self, joined: bool) {
         if self.csi_intermediate_len != 0 {
             self.csi_invalid = Some(ChildVtDiagnosticKind::Malformed);
         }
         self.push_csi_param();
+        self.csi_next_joined = joined;
         self.flags |= FLAG_CSI_SAW_SEPARATOR;
     }
 
@@ -309,6 +315,7 @@ impl ChildVtParser {
         if self.csi_params.len() >= self.limits.max_params {
             self.csi_invalid = Some(ChildVtDiagnosticKind::ParameterLimit);
         } else {
+            self.csi_joined.push(self.csi_next_joined);
             self.csi_params.push(if self.flags & FLAG_CSI_CURRENT_STARTED != 0 {
                 self.csi_current
             } else {
@@ -325,12 +332,26 @@ impl ChildVtParser {
         }
         let private = self.csi_private;
         let has_intermediates = self.csi_intermediate_len != 0;
-        let params = core::mem::take(&mut self.csi_params);
+        let mut params = core::mem::take(&mut self.csi_params);
+        let joined = core::mem::take(&mut self.csi_joined);
         let invalid = self.csi_invalid.take();
         self.reset_state();
         if let Some(kind) = invalid {
             result.diagnose(kind, ChildVtControlFamily::Csi, Some(final_byte));
             return;
+        }
+        if joined.contains(&true) {
+            let Some(split) =
+                (final_byte == b'm').then(|| split_colons(&params, &joined)).flatten()
+            else {
+                result.diagnose(
+                    ChildVtDiagnosticKind::Unsupported,
+                    ChildVtControlFamily::Csi,
+                    Some(final_byte),
+                );
+                return;
+            };
+            params = split;
         }
         self.dispatch_csi(private, has_intermediates, &params, final_byte, result);
     }

@@ -75,3 +75,29 @@ pub(super) fn sgr_supported(params: &[u32]) -> bool {
     }
     true
 }
+
+/// Rewrites colon-joined SGR parameters as the separate parameters the style grammar reads.
+///
+/// `None` means a joined group is not a known colour or underline form.
+pub(super) fn split_colons(params: &[u32], joined: &[bool]) -> Option<Vec<u32>> {
+    let mut out = Vec::with_capacity(params.len());
+    let mut start = 0;
+    while start < params.len() {
+        let length = 1 + joined[start + 1..].iter().take_while(|joined| **joined).count();
+        match &params[start..start + length] {
+            [single] => out.push(*single),
+            [4, 0] => out.push(24),
+            [4, 2] => out.push(21),
+            [4, 1 | 3..=5] => out.push(4),
+            [38 | 48 | 58, 5, _] => out.extend_from_slice(&params[start..start + 3]),
+            // The longer form carries a colour space before the channels.
+            [target @ (38 | 48 | 58), 2, red, green, blue]
+            | [target @ (38 | 48 | 58), 2, _, red, green, blue, ..] => {
+                out.extend_from_slice(&[*target, 2, *red, *green, *blue]);
+            }
+            _ => return None,
+        }
+        start += length;
+    }
+    Some(out)
+}

@@ -32,9 +32,13 @@ pub(super) const fn unsupported_platform_name() -> &'static str {
 
 /// Variables that name the terminal or multiplexer the host runs in.
 #[cfg(unix)]
-const HOST_TERMINAL_VARIABLES: [&str; 17] = [
+const HOST_TERMINAL_VARIABLES: [&str; 21] = [
     "TERM_PROGRAM",
     "TERM_PROGRAM_VERSION",
+    "LC_TERMINAL",
+    "KONSOLE_VERSION",
+    "KITTY_LISTEN_ON",
+    "KITTY_INSTALLATION_DIR",
     "KITTY_WINDOW_ID",
     "KITTY_PID",
     "KITTY_PUBLIC_KEY",
@@ -101,7 +105,6 @@ fn spawn_posix(
         .map_err(|error| ChildPtyError::Spawn(error.kind()))?;
     let slave = File::from(slave);
     let ctty = slave.try_clone().map_err(|error| ChildPtyError::Spawn(error.kind()))?;
-    mark_cloexec(&ctty).map_err(|error| ChildPtyError::Spawn(error.kind()))?;
     let stdin = slave.try_clone().map_err(|error| ChildPtyError::Spawn(error.kind()))?;
     let stdout = slave.try_clone().map_err(|error| ChildPtyError::Spawn(error.kind()))?;
     let stderr = slave;
@@ -187,7 +190,16 @@ fn open_master() -> io::Result<rustix::fd::OwnedFd> {
     Ok(master)
 }
 
-#[cfg(unix)]
+#[cfg(all(
+    unix,
+    not(any(
+        target_vendor = "apple",
+        target_os = "linux",
+        target_os = "android",
+        target_os = "freebsd",
+        target_os = "netbsd"
+    ))
+))]
 fn mark_cloexec<Fd: rustix::fd::AsFd>(fd: Fd) -> io::Result<()> {
     let mut flags = rustix::io::fcntl_getfd(&fd)?;
     flags.insert(rustix::io::FdFlags::CLOEXEC);

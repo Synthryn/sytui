@@ -4,6 +4,8 @@ use std::{fmt, sync::Arc};
 
 use crate::{ChildVtMode, ChildVtStyle};
 
+use super::tabs::TabStops;
+
 use super::validation::checked_dimensions;
 
 /// Default width of a nested child surface.
@@ -39,6 +41,11 @@ pub const MAX_CHILD_VT_OPERATIONS: usize = 65_536;
 pub const MAX_CHILD_VT_STYLE_PARAMS: usize = 64;
 /// Hard maximum explicitly tracked mode entries.
 pub const MAX_CHILD_VT_MODES: usize = 16;
+
+/// DEC private mode: row addresses count from the scroll region.
+pub(super) const ORIGIN_MODE: u32 = 6;
+/// DEC private mode: text past the last column continues on the next row.
+pub(super) const AUTOWRAP_MODE: u32 = 7;
 
 /// Limits applied before a nested child screen allocates or retains state.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -290,6 +297,7 @@ pub(super) struct SavedCursor {
     pub(super) row: usize,
     pub(super) column: usize,
     pub(super) style: ChildVtStyleId,
+    pub(super) origin: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -297,6 +305,10 @@ pub(super) struct AdmissionCursor {
     pub(super) row: usize,
     pub(super) column: usize,
     pub(super) wrap_pending: bool,
+}
+
+impl AdmissionCursor {
+    pub(super) const HOME: Self = Self { row: 0, column: 0, wrap_pending: false };
 }
 
 /// One isolated child screen, including its own cursor, wrap state, and scrollback.
@@ -354,6 +366,7 @@ pub struct ChildVtModel {
     pub(super) active: ChildVtScreenKind,
     pub(super) cursor_visible: bool,
     pub(super) modes: Vec<ChildVtMode>,
+    pub(super) tabs: TabStops,
     pub(super) styles: Arc<Vec<ChildVtStyle>>,
     pub(super) retained_cells: usize,
     pub(super) retained_bytes: usize,
@@ -391,6 +404,7 @@ impl ChildVtModel {
             active: ChildVtScreenKind::Primary,
             cursor_visible: true,
             modes: Vec::new(),
+            tabs: TabStops::new(columns),
             styles: Arc::new(vec![ChildVtStyle::default()]),
             retained_cells: 0,
             retained_bytes: 0,

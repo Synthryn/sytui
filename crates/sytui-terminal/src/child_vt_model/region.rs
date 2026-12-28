@@ -45,9 +45,7 @@ impl ChildVtModel {
         let screen = self.active_mut();
         screen.scroll_top = top - 1;
         screen.scroll_bottom = bottom - 1;
-        screen.cursor_row = 0;
-        screen.cursor_column = 0;
-        screen.wrap_pending = false;
+        self.home_cursor();
     }
 
     pub(super) fn shift_region_rows(&mut self, up: bool, amount: usize) {

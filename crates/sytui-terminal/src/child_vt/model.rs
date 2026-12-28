@@ -180,6 +180,21 @@ pub enum ChildVtCursor {
     ReverseIndex,
 }
 
+/// Tab movement or a change of the tab stops.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ChildVtTab {
+    /// Move right by a bounded number of tab stops.
+    Forward(u32),
+    /// Move left by a bounded number of tab stops.
+    Back(u32),
+    /// Set a stop at the cursor column.
+    Set,
+    /// Clear the stop at the cursor column.
+    Clear,
+    /// Clear every stop.
+    ClearAll,
+}
+
 /// Erase operation produced by the accepted child CSI grammar.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ChildVtErase {
@@ -249,6 +264,8 @@ pub enum ChildVtOperation {
     Control(ChildVtControl),
     /// A cursor movement or save/restore operation.
     Cursor(ChildVtCursor),
+    /// A tab movement or a change of the tab stops.
+    Tab(ChildVtTab),
     /// An erase operation.
     Erase(ChildVtErase),
     /// An SGR/style operation.
@@ -367,6 +384,9 @@ pub struct ChildVtParser {
     pub(super) csi_intermediates: [u8; MAX_INTERMEDIATES],
     pub(super) csi_intermediate_len: usize,
     pub(super) csi_params: Vec<u32>,
+    /// For each parameter, whether a colon joins it to the one before.
+    pub(super) csi_joined: Vec<bool>,
+    pub(super) csi_next_joined: bool,
     pub(super) csi_current: u32,
     pub(super) flags: u8,
     pub(super) csi_invalid: Option<ChildVtDiagnosticKind>,

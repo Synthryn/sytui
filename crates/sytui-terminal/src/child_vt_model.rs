@@ -11,6 +11,8 @@ const _: () = assert!(unicode_width::UNICODE_VERSION.0 == 17);
 const _: () = assert!(unicode_width::UNICODE_VERSION.1 == 0);
 const _: () = assert!(unicode_width::UNICODE_VERSION.2 == 0);
 
+#[cfg(test)]
+mod mode_tests;
 mod model;
 mod parsing;
 mod projection;
@@ -19,6 +21,7 @@ mod region;
 mod region_tests;
 mod state;
 mod styles;
+mod tabs;
 #[cfg(test)]
 mod tests;
 mod validation;

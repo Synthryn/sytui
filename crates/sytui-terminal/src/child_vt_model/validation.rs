@@ -11,7 +11,10 @@ use super::{
     ChildVtCell, ChildVtModel, ChildVtModelError, ChildVtModelLimits, ChildVtScreen,
     ChildVtScreenKind, MAX_CHILD_VT_BYTES, MAX_CHILD_VT_CELLS, MAX_CHILD_VT_COLUMNS,
     MAX_CHILD_VT_MODES, MAX_CHILD_VT_ROWS, MAX_CHILD_VT_SCROLLBACK, MAX_CHILD_VT_STYLE_PARAMS,
-    MAX_CHILD_VT_STYLES, MAX_CHILD_VT_TEXT_BYTES, model::AdmissionCursor, parsing::merge_style,
+    MAX_CHILD_VT_STYLES, MAX_CHILD_VT_TEXT_BYTES,
+    model::{AUTOWRAP_MODE, AdmissionCursor, ORIGIN_MODE},
+    parsing::merge_style,
+    tabs::TabStops,
 };
 
 impl ChildVtModelLimits {
@@ -48,11 +51,15 @@ impl ChildVtModel {
         let mut state = Admission::new(self);
         for operation in operations {
             self.admit_operation(&mut state, operation)?;
-            if let ChildVtOperation::Mode(mode) = operation
-                && !mode.private
-                && mode.mode == 20
-            {
-                state.newline_mode = mode.enabled;
+            if let ChildVtOperation::Mode(mode) = operation {
+                match (mode.private, mode.mode) {
+                    (false, 20) => state.line.newline = mode.enabled,
+                    (true, AUTOWRAP_MODE) => state.line.autowrap = mode.enabled,
+                    (true, ORIGIN_MODE) => {
+                        state.cursors[screen_index(state.active)] = AdmissionCursor::HOME;
+                    }
+                    _ => {}
+                }
             }
         }
         if state.potential_cells > self.limits.max_cells {
@@ -93,7 +100,7 @@ impl ChildVtModel {
                 if *enabled {
                     state.alternate_style = ChildVtStyle::default();
                     state.scroll.rows[1] = 0;
-                    state.cursors[1] = AdmissionCursor { row: 0, column: 0, wrap_pending: false };
+                    state.cursors[1] = AdmissionCursor::HOME;
                     state.saved_cursors[1] = None;
                 }
             }
@@ -107,6 +114,11 @@ impl ChildVtModel {
                     &mut state.scroll,
                 );
                 state.add_potential(cells, bytes);
+            }
+            ChildVtOperation::Tab(tab) => {
+                let cursor = &mut state.cursors[screen_index(state.active)];
+                cursor.column = state.line.tabs.apply(*tab, cursor.column);
+                cursor.wrap_pending = false;
             }
             ChildVtOperation::Erase(ChildVtErase::Display(3)) => {
                 state.scroll.rows[screen_index(state.active)] = 0;
@@ -141,7 +153,7 @@ impl ChildVtModel {
             state.active,
             &mut state.cursors[screen_index(state.active)],
             &mut state.scroll,
-            state.newline_mode,
+            &state.line,
         );
         state.add_potential(cells, bytes);
         Ok(())
@@ -153,7 +165,7 @@ impl ChildVtModel {
             state.active,
             &mut state.cursors[screen_index(state.active)],
             &mut state.scroll,
-            state.newline_mode,
+            &state.line,
         );
         state.add_potential(cells, bytes);
     }
@@ -189,12 +201,10 @@ impl ChildVtModel {
         state.potential_cells = self.columns().saturating_mul(self.rows()).saturating_mul(2);
         state.modes.clear();
         state.active = ChildVtScreenKind::Primary;
-        state.cursors = [
-            AdmissionCursor { row: 0, column: 0, wrap_pending: false },
-            AdmissionCursor { row: 0, column: 0, wrap_pending: false },
-        ];
+        state.cursors = [AdmissionCursor::HOME, AdmissionCursor::HOME];
         state.saved_cursors = [None, None];
-        state.newline_mode = false;
+        state.line =
+            LineRules { newline: false, autowrap: true, tabs: TabStops::new(self.columns()) };
     }
 
     fn potential_text(
@@ -203,7 +213,7 @@ impl ChildVtModel {
         active: ChildVtScreenKind,
         cursor: &mut AdmissionCursor,
         scroll: &mut Scroll,
-        newline_mode: bool,
+        line: &LineRules,
     ) -> (usize, usize) {
         let mut printable = String::new();
         let mut cells: usize = 0;
@@ -211,7 +221,7 @@ impl ChildVtModel {
         for character in text.chars() {
             if character.is_control() {
                 let (added_cells, added_bytes) =
-                    self.potential_graphemes(&printable, active, cursor, scroll);
+                    self.potential_graphemes(&printable, active, cursor, scroll, line.autowrap);
                 cells = cells.saturating_add(added_cells);
                 bytes = bytes.saturating_add(added_bytes);
                 printable.clear();
@@ -226,7 +236,7 @@ impl ChildVtModel {
                     active,
                     cursor,
                     scroll,
-                    newline_mode,
+                    line,
                 );
                 cells = cells.saturating_add(added_cells);
                 bytes = bytes.saturating_add(added_bytes);
@@ -235,7 +245,7 @@ impl ChildVtModel {
             }
         }
         let (added_cells, added_bytes) =
-            self.potential_graphemes(&printable, active, cursor, scroll);
+            self.potential_graphemes(&printable, active, cursor, scroll, line.autowrap);
         (cells.saturating_add(added_cells), bytes.saturating_add(added_bytes))
     }
 
@@ -245,12 +255,17 @@ impl ChildVtModel {
         active: ChildVtScreenKind,
         cursor: &mut AdmissionCursor,
         scroll: &mut Scroll,
+        autowrap: bool,
     ) -> (usize, usize) {
         let mut cells: usize = 0;
         let mut bytes: usize = 0;
         for grapheme in text.graphemes(true) {
             let width = grapheme.width();
             if width == 0 || width > self.columns() {
+                continue;
+            }
+            if !autowrap {
+                cursor.column = cursor.column.saturating_add(width).min(self.columns() - 1);
                 continue;
             }
             if cursor.wrap_pending || cursor.column.saturating_add(width) > self.columns() {
@@ -275,12 +290,12 @@ impl ChildVtModel {
         active: ChildVtScreenKind,
         cursor: &mut AdmissionCursor,
         scroll: &mut Scroll,
-        newline_mode: bool,
+        line: &LineRules,
     ) -> (usize, usize) {
         match control {
             ChildVtControl::LineFeed | ChildVtControl::VerticalTab | ChildVtControl::FormFeed => {
                 let result = self.potential_line_feed(active, cursor, scroll, false);
-                if newline_mode {
+                if line.newline {
                     cursor.column = 0;
                 }
                 result
@@ -296,7 +311,7 @@ impl ChildVtModel {
                 (0, 0)
             }
             ChildVtControl::HorizontalTab => {
-                cursor.column = (((cursor.column / 8) + 1) * 8).min(self.columns() - 1);
+                cursor.column = line.tabs.forward(cursor.column, 1);
                 cursor.wrap_pending = false;
                 (0, 0)
             }
@@ -457,7 +472,10 @@ pub(super) fn screens_totals(primary: &ChildVtScreen, alternate: &ChildVtScreen)
 
 fn validate_mode(mode: ChildVtMode) -> Result<(), ChildVtModelError> {
     let supported = (mode.private
-        && matches!(mode.mode, 1 | 25 | 1000 | 1002 | 1003 | 1006 | 1015 | 1016 | 2004))
+        && matches!(
+            mode.mode,
+            1 | ORIGIN_MODE | AUTOWRAP_MODE | 25 | 1000 | 1002 | 1003 | 1006 | 1015 | 1016 | 2004
+        ))
         || (!mode.private && matches!(mode.mode, 4 | 20));
     if supported {
         Ok(())
@@ -472,6 +490,13 @@ struct Scroll {
     row_bytes: [usize; 2],
 }
 
+/// What decides where a control or a full row moves the cursor.
+struct LineRules {
+    newline: bool,
+    autowrap: bool,
+    tabs: TabStops,
+}
+
 /// Mutable shadow state the admission pass advances while it simulates the operations.
 struct Admission {
     active: ChildVtScreenKind,
@@ -484,7 +509,7 @@ struct Admission {
     scroll: Scroll,
     potential_cells: usize,
     potential_scroll_bytes: usize,
-    newline_mode: bool,
+    line: LineRules,
 }
 
 impl Admission {
@@ -517,7 +542,11 @@ impl Admission {
             },
             potential_cells: model.retained_cells,
             potential_scroll_bytes: 0,
-            newline_mode: model.mode(false, 20),
+            line: LineRules {
+                newline: model.mode(false, 20),
+                autowrap: model.autowrap(),
+                tabs: model.tabs.clone(),
+            },
         }
     }
 
