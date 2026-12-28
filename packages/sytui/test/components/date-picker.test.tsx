@@ -204,15 +204,15 @@ describe("DatePicker behaviour", () => {
   });
 
   describe("RTL", () => {
-    it("he-IL: segments run right to left and the dialog is named in Hebrew", async () => {
+    it("he-IL: the date reads day.month.year and the dialog is named in Hebrew", async () => {
       const view = await mount(inLocale("he-IL", picker({ defaultValue: june10 })), SIZE);
-      expect(firstLine(view)).toContain("2026.6.");
+      expect(firstLine(view)).toContain("10].6.2026");
       view.getByRole("button", { name: "לוח שנה Date" });
       await view.user.keyboard("{Alt+ArrowDown}");
       view.getByRole("dialog", { name: "לוח שנה Date" });
       expect(focusedDay(view)).toBe("10");
       await view.user.keyboard("{ArrowLeft}{Enter}");
-      expect(firstLine(view)).toBe("2026.6.[11]");
+      expect(firstLine(view)).toBe("[11].6.2026");
     });
   });
 

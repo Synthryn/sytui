@@ -99,7 +99,7 @@ export function Gauge(
         "div",
         {
           key: "track",
-          className: pixel ? "flex flex-row" : "flex flex-row rounded-full overflow-hidden",
+          className: pixel ? "flex flex-row min-w-0" : "flex flex-row rounded-full overflow-hidden",
         },
         createElement(BarTrack),
       ),

@@ -418,11 +418,11 @@ export function SliderThumb(props: SliderThumbProps): ReactElement {
       const increase = mirrored ? "ArrowLeft" : "ArrowRight";
       const decrease = mirrored ? "ArrowRight" : "ArrowLeft";
       // Shift makes an arrow key as large as a Page key.
-      const big = event.modifiers.includes("shift") ? state.pageSize : undefined;
+      const by = event.modifiers.includes("shift") ? state.pageSize : state.step;
       if (event.key === increase || event.key === "ArrowUp")
-        move(() => state.incrementThumb(index, big));
+        move(() => state.incrementThumb(index, by));
       else if (event.key === decrease || event.key === "ArrowDown")
-        move(() => state.decrementThumb(index, big));
+        move(() => state.decrementThumb(index, by));
       else if (event.key === "PageUp") move(() => state.incrementThumb(index, state.pageSize));
       else if (event.key === "PageDown") move(() => state.decrementThumb(index, state.pageSize));
       else if (event.key === "Home")

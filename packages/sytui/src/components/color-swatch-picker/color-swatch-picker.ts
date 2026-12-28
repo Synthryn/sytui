@@ -6,6 +6,8 @@ import {
   useState,
   type ReactElement,
   type Ref,
+  useCallback,
+  useLayoutEffect,
 } from "react";
 import type { DirectHandle } from "../../react/index.ts";
 import { useControlledState } from "react-stately/useControlledState";
@@ -61,6 +63,9 @@ interface PickerState {
   selected: Color | null;
   /** The item that last held focus: the one Tab lands on. */
   activeKey: string | null;
+  /** Whether an enabled swatch shows the picked colour. */
+  hasSelectedItem: boolean;
+  countSelectedItem(change: 1 | -1): void;
   isDisabled: boolean;
   select(color: Color): void;
   setActive(key: string | null): void;
@@ -84,6 +89,11 @@ export function ColorSwatchPicker(props: ColorSwatchPickerProps): ReactElement {
     (next) => merged.onChange?.(next),
   );
   const [activeKey, setActive] = useState<string | null>(null);
+  const [selectedItems, setSelectedItems] = useState(0);
+  const countSelectedItem = useCallback(
+    (change: 1 | -1) => setSelectedItems((count) => count + change),
+    [],
+  );
   const root = useRef<DirectHandle | null>(null);
   const rootRef = useMergedRefs<DirectHandle>(root, ref);
   const focus = useFocusManagerRef(root);
@@ -105,7 +115,16 @@ export function ColorSwatchPicker(props: ColorSwatchPickerProps): ReactElement {
       }
     },
   });
-  const state: PickerState = { selected, activeKey, isDisabled, select, setActive };
+  const hasSelectedItem = selectedItems > 0;
+  const state: PickerState = {
+    selected,
+    activeKey,
+    hasSelectedItem,
+    countSelectedItem,
+    isDisabled,
+    select,
+    setActive,
+  };
   const resolved = useRenderProps({
     ...merged,
     values: { layout, isDisabled },
@@ -165,6 +184,12 @@ export function ColorSwatchPickerItem(props: ColorSwatchPickerItemProps): ReactE
   const isSelected = picker.selected !== null && sameColor(picker.selected, color);
   const isDisabled = picker.isDisabled || props.isDisabled === true;
   const { locale } = useLocale();
+  const { countSelectedItem } = picker;
+  useLayoutEffect(() => {
+    if (!isSelected || isDisabled) return undefined;
+    countSelectedItem(1);
+    return () => countSelectedItem(-1);
+  }, [isSelected, isDisabled, countSelectedItem]);
   const { hoverProps, isHovered } = useHover({ isDisabled });
   const { pressProps, isPressed } = usePress({ isDisabled, onPress: () => picker.select(color) });
   const { focusableProps, ref, isFocused, isFocusVisible } = useFocusable({
@@ -174,9 +199,7 @@ export function ColorSwatchPickerItem(props: ColorSwatchPickerItemProps): ReactE
     },
     // The one swatch Tab lands on: the last focused, else the picked one; with neither, all of them.
     excludeFromTabOrder:
-      picker.activeKey === null
-        ? picker.selected !== null && !isSelected
-        : picker.activeKey !== key,
+      picker.activeKey === null ? picker.hasSelectedItem && !isSelected : picker.activeKey !== key,
     ...refProp,
   });
   const values: ColorSwatchPickerItemRenderProps = {

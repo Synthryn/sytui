@@ -66,6 +66,8 @@ function commonPrefixLength(words: readonly string[]): number {
 
 /** What one `DateSegment` hands its key handling: the segment, the field and the digits typed so far. */
 export interface SegmentEditing {
+  /** Focuses the part drawn right or left of this one; false when there is none. */
+  moveBeside(right: boolean): boolean;
   segment: DateSegmentData;
   state: DateFieldState;
   /** Moves between the segments of the input; `null` outside a `DateInput`. */
@@ -188,6 +190,8 @@ export function handleSegmentKey(editing: SegmentEditing, event: KeyboardEvent):
     const forward = (key === "ArrowRight") !== (direction === "rtl");
     handled(() => {
       clearEntered(editing);
+      // A mirrored row holds left-to-right runs, so the screen, not the tree, says what is beside.
+      if (direction === "rtl" && editing.moveBeside(key === "ArrowRight")) return;
       if (forward) focus?.focusNext();
       else focus?.focusPrevious();
     });

@@ -36,6 +36,7 @@ import {
   useDateFieldStateOf,
 } from "./date-field-shared.ts";
 import { DateSegment } from "./date-segment.ts";
+import { DateRowContext, focusBeside, leftToRightRuns } from "./date-runs.ts";
 
 export interface DateInputRenderProps extends RenderValues {
   isHovered: boolean;
@@ -96,6 +97,26 @@ interface DateInputRowProps extends DateInputProps {
   naming?: Record<string, unknown>;
 }
 
+/**
+ * The parts of the row. A right-to-left row is mirrored, but each run that reads left to right (a
+ * number like 10.6.2026, or an isolated time) is one left-to-right box inside it.
+ */
+function orderedParts(
+  segments: readonly DateSegmentData[],
+  direction: "ltr" | "rtl",
+  render: (segment: DateSegmentData) => ReactNode,
+): ReactElement[] {
+  const parts = segments.map((segment, index) =>
+    createElement(Fragment, { key: `${segment.type}-${index}` }, render(segment)),
+  );
+  if (direction === "ltr") return parts;
+  return leftToRightRuns(segments).map(([start, end]) =>
+    end - start === 1
+      ? createElement(Fragment, { key: start }, parts[start])
+      : createElement("div", { key: start, className: "flex flex-row" }, parts.slice(start, end)),
+  );
+}
+
 function DateInputRow(props: DateInputRowProps): ReactElement {
   const { naming, ...own } = props;
   const [merged, ref] = useContextProps(own, DateInputContext);
@@ -123,6 +144,10 @@ function DateInputRow(props: DateInputRowProps): ReactElement {
   const { children = defaultSegment, size: ownSize, ...styling } = merged;
   const control = useControl(ownSize);
   const grouped = useContext(FieldGroupContext);
+  const moveBeside = useEvent(
+    (from: DirectHandle, right: boolean) =>
+      root.current !== null && focusBeside(root.current, from, right),
+  );
   const onPointerDown = useEvent((event: PointerEvent) => pressFieldSurface(root.current, event));
   // Inside a `Group` that draws the surface: only the segments. The start of a range stays as wide as its text, so the end fills the box.
   const defaultClassName = grouped
@@ -145,9 +170,7 @@ function DateInputRow(props: DateInputRowProps): ReactElement {
       ...hoverProps,
       onFocusWithin,
       onBlurWithin,
-      children: state.segments.map((segment, index) =>
-        createElement(Fragment, { key: `${segment.type}-${index}` }, children(segment)),
-      ),
+      children: orderedParts(state.segments, direction, children),
       ref: hostRef,
       ...(grouped ? {} : { onPointerDown }),
     }),
@@ -155,6 +178,10 @@ function DateInputRow(props: DateInputRowProps): ReactElement {
   return createElement(
     DateInputFocusContext.Provider,
     { value: focus },
-    createElement(FilledDateInputContext.Provider, { value: filled }, row),
+    createElement(
+      DateRowContext.Provider,
+      { value: moveBeside },
+      createElement(FilledDateInputContext.Provider, { value: filled }, row),
+    ),
   );
 }
