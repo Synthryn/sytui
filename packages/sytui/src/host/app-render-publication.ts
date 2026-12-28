@@ -705,7 +705,9 @@ async function publishTerminalRender(
     throw options.createError(
       "SYTUI_APP_WRITE_FAILURE",
       "a completed terminal frame write",
-      output.session.outcome,
+      output.session.writer.error === null
+        ? output.session.outcome
+        : `${output.session.outcome}: ${output.session.writer.error.message}`,
       "restore terminal output and submit a complete frame",
     );
   }
