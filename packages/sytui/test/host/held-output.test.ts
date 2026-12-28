@@ -1,6 +1,11 @@
-import { assert, describe, expect, it } from "vitest";
+import { assert, describe, expect, it, vi } from "vitest";
 
-import { HeldBytes, MAX_HELD_BYTES } from "../../src/host/held-output.ts";
+import {
+  HeldBytes,
+  holdStderr,
+  MAX_HELD_BYTES,
+  releaseStderr,
+} from "../../src/host/held-output.ts";
 
 describe("HeldBytes", () => {
   it("keeps the newest bytes up to the bound, cutting the oldest write", () => {
@@ -23,5 +28,31 @@ describe("HeldBytes", () => {
     assert(bytes !== null);
     expect(bytes.byteLength).toBe(MAX_HELD_BYTES);
     expect(Array.from(bytes.subarray(-2))).toEqual([7, 8]);
+  });
+});
+
+vi.mock("../../src/host/native-loader.ts", () => ({
+  loadNativeBinding: () => ({ heldStderr: { hold: () => false, release: () => null } }),
+}));
+
+describe("holdStderr on Windows", () => {
+  it("keeps stream writes until release when the descriptor cannot be held", () => {
+    const platform = Object.getOwnPropertyDescriptor(process, "platform");
+    const tty = Object.getOwnPropertyDescriptor(process.stderr, "isTTY");
+    assert(platform !== undefined);
+    Object.defineProperty(process, "platform", { ...platform, value: "win32" });
+    Object.defineProperty(process.stderr, "isTTY", { configurable: true, value: true });
+    const written = vi.fn<() => void>();
+    try {
+      holdStderr(true);
+      expect(Object.hasOwn(process.stderr, "write")).toBe(true);
+      process.stderr.write("", written);
+    } finally {
+      releaseStderr();
+      Object.defineProperty(process, "platform", platform);
+      if (tty === undefined) Reflect.deleteProperty(process.stderr, "isTTY");
+      else Object.defineProperty(process.stderr, "isTTY", tty);
+    }
+    expect(Object.hasOwn(process.stderr, "write")).toBe(false);
   });
 });

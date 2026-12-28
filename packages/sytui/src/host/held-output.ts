@@ -104,7 +104,10 @@ export function holdStderr(alternateScreen: boolean): void {
     const held = loadNativeBinding().heldStderr;
     const modes = shiftClickSetting() ? `\u001b[>0s${RESTORE_MODES}` : RESTORE_MODES;
     const leave = alternate ? `${modes}\u001b[?1049l` : modes;
-    if (held?.hold(leave) !== true) return;
+    if (held?.hold(leave) !== true) {
+      holdStreamWrites();
+      return;
+    }
     stderr = held;
     redirectStreamWrites();
   } catch (cause: unknown) {
@@ -122,6 +125,24 @@ function redirectStreamWrites(): void {
     configurable: true,
     writable: true,
     value: writeHeld,
+  });
+}
+
+/**
+ * Windows has no descriptor hold, so what goes through `process.stderr` waits in memory. Native
+ * writes and a crash still reach the console there.
+ */
+function holdStreamWrites(): void {
+  if (process.platform !== "win32" || !process.stderr.isTTY) return;
+  keepStreamWrites();
+}
+
+function keepStreamWrites(): void {
+  if (Object.hasOwn(process.stderr, "write")) return;
+  Object.defineProperty(process.stderr, "write", {
+    configurable: true,
+    writable: true,
+    value: writeLent,
   });
 }
 
@@ -181,12 +202,7 @@ function takeStderr(): void {
 export function lendStderr(): void {
   if (stderr === null) return;
   takeStderr();
-  if (Object.hasOwn(process.stderr, "write")) return;
-  Object.defineProperty(process.stderr, "write", {
-    configurable: true,
-    writable: true,
-    value: writeLent,
-  });
+  keepStreamWrites();
 }
 
 /** Give descriptor 2 back and print what was written to it; call once the terminal is restored. */
