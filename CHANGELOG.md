@@ -8,6 +8,9 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Added
 
+- Tailwind variants `cell:` and `pixel:` follow the drawn route, and `open:`, `enabled:`, `only:`,
+  `vi` and `vb` work. Grid lines can be counted from the end, and attribute variants match empty and
+  multi-word values.
 - `withTerminal` on the app and `useApp()` gives the terminal to another program, such as `$EDITOR`
   or a pager, and draws the app again when it is done.
 - `useProgramStatusSupport()` and `programStatusSupport` on the app ask the terminal whether it keeps
@@ -100,6 +103,8 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Changed
 
+- Tailwind breakpoints use two columns per rem: `sm:` starts at 80 columns and `md:` at 96.
+- `inline-block`, `inline-flex`, `inline-grid` and `w-fit` are as wide as their content.
 - An upper-case letter in a key binding or key event means Shift plus the letter, so `g g` and `G` are different commands. A binding on `g` no longer fires for Shift+G.
 - A keymap in which one route is a prefix of another, such as `ctrl+k` beside `ctrl+k ctrl+s`, fails to compile and names both commands. Pass `prefixConflicts: "diagnose"` to keep it.
 - A keymap is refused for an unknown key name and for `ctrl-k`, `C-k` or `^k`; the error names the command and the key. `plus` names the `+` key, `ctrl` works in object form and a command may have no keys. `run()` refuses an option it does not have, and the error code `SYTUI_KEYMAP_PARSE_FAILED` is gone.
@@ -172,6 +177,14 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Fixed
 
+- Long text without spaces no longer freezes the app; lines break where a browser breaks them, and
+  every line-break character ends a line.
+- In hand-written CSS, layer order, selector lists, `:root`, `:host` and `html` variables and
+  `@import "tailwindcss"` work, and one unusable rule no longer drops the others.
+- Boxes no longer keep an old size after a flex child or `calc()` goes away, fractional columns no
+  longer lose a last line, and an absolute box is clipped by its containing block only.
+- A transition turned back part way takes only the time already played.
+- A pending style snapshot is kept when a signal ends the app.
 - Bar charts start at zero, place series side by side and hang negative bars below zero. Value ticks
   are evenly labelled, and series differ in colour and mark on cells.
 - Date and time fields respond to clicks on their whole box, and right-to-left dates, times and
