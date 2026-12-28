@@ -123,7 +123,7 @@ impl KittyTransferFrame {
         payload: &KittyTransferPayload,
         limits: TransferLimits,
     ) -> Result<Self, KittyFramingError> {
-        Self::new_with_quiet(payload, limits, None, KittyAction::Transmit, Vec::new())
+        Self::new_with_quiet(payload, limits, None, KittyAction::Transmit, Vec::new(), "")
     }
 
     /// Build a transfer that replaces the rectangle of image `image_id`'s root frame whose
@@ -154,6 +154,9 @@ impl KittyTransferFrame {
             Some(KittyQuiet::SuppressFailure),
             KittyAction::EditFrame,
             fields,
+            // Kitty before 0.49 reads a later chunk without these keys as a whole-image
+            // upload, so every chunk of an edit names the frame it changes.
+            &format!("a=f,i={},r=1,", image_id.get()),
         )
     }
 
@@ -212,6 +215,7 @@ impl KittyTransferFrame {
         quiet: Option<KittyQuiet>,
         action: KittyAction,
         extra: Vec<KittyField>,
+        continuation: &str,
     ) -> Result<Self, KittyFramingError> {
         let chunks = chunk_ranges(payload.len(), limits)?;
         let mut first_fields = payload.fields();
@@ -232,7 +236,7 @@ impl KittyTransferFrame {
                     .and_then(|length| length.checked_add(encoded))
                     .ok_or(KittyFramingError::ArithmeticOverflow)?
             } else {
-                continuation_len(quiet)
+                continuation_len(quiet, continuation)
                     .checked_add(encoded)
                     .ok_or(KittyFramingError::ArithmeticOverflow)?
             };
@@ -264,7 +268,8 @@ impl KittyTransferFrame {
                     .write_to(&mut output)
                     .map_err(KittyFramingError::Command)?;
             } else {
-                write_continuation(&mut output, quiet, index + 1 != chunks.len(), &encoded);
+                let more = index + 1 != chunks.len();
+                write_continuation(&mut output, continuation, quiet, more, &encoded);
             }
             serialized_chunks.push(start..output.len());
         }
@@ -433,12 +438,19 @@ fn chunk_ranges(
     Ok(ranges)
 }
 
-fn continuation_len(quiet: Option<KittyQuiet>) -> usize {
-    3 + usize::from(quiet.is_some()) * 4 + 4 + 2
+fn continuation_len(quiet: Option<KittyQuiet>, keys: &str) -> usize {
+    keys.len() + 3 + usize::from(quiet.is_some()) * 4 + 4 + 2
 }
 
-fn write_continuation(output: &mut Vec<u8>, quiet: Option<KittyQuiet>, more: bool, encoded: &[u8]) {
+fn write_continuation(
+    output: &mut Vec<u8>,
+    keys: &str,
+    quiet: Option<KittyQuiet>,
+    more: bool,
+    encoded: &[u8],
+) {
     output.extend_from_slice(crate::KITTY_APC_PREFIX);
+    output.extend_from_slice(keys.as_bytes());
     if let Some(quiet) = quiet {
         output.extend_from_slice(b"q=");
         output.push(b'0' + quiet.wire());
@@ -562,9 +574,20 @@ mod tests {
             Some(KittyQuiet::SuppressSuccess),
             KittyAction::Transmit,
             Vec::new(),
+            "",
         )
         .unwrap_or_else(|_| panic!("frame"));
         assert_eq!(frame.chunks().nth(1), Some(b"\x1b_Gq=1,m=0;Yg==\x1b\\".as_slice()));
+    }
+
+    #[test]
+    fn every_chunk_of_an_edit_names_the_edited_frame() {
+        let payload =
+            KittyTransferPayload::rgba(1, 1, b"foob").unwrap_or_else(|_| panic!("valid RGBA"));
+        let image = KittyQueryId::new(9).expect("id");
+        let frame = KittyTransferFrame::frame_edit(&payload, limits(4), image, (2, 3))
+            .unwrap_or_else(|_| panic!("frame"));
+        assert_eq!(frame.chunks().nth(1), Some(b"\x1b_Ga=f,i=9,r=1,q=2,m=0;Yg==\x1b\\".as_slice()));
     }
 
     #[test]

@@ -15,7 +15,7 @@ use super::{
     csi_key, csi_modifiers, keypad_key, kitty_key, kitty_text_only, modify_other_keys, parse_csi,
     parse_sgr_mouse, safe_payload, tilde_key,
 };
-use crate::records::MouseAction;
+use crate::records::{MouseAction, MouseButton};
 
 impl InputParser {
     pub(super) fn finish_csi(
@@ -77,19 +77,9 @@ impl InputParser {
             return true;
         }
         if final_byte == 'O' && parsed.parameters.is_empty() {
+            // A release made while another window had the focus is never reported.
+            self.held_buttons = 0;
             self.emit_with_sequence_start(events, InputEvent::Focus(false));
-            return true;
-        }
-        if final_byte == 't'
-            && parsed.private_marker.is_none()
-            && parsed.parameters.len() == 3
-            && parsed.parameters[0] == Some(8)
-            && let (Some(rows), Some(columns)) = (parsed.parameters[1], parsed.parameters[2])
-            && let (Ok(columns), Ok(rows)) = (u16::try_from(columns), u16::try_from(rows))
-            && columns > 0
-            && rows > 0
-        {
-            self.emit(events, InputEvent::Resize(TerminalSize::new(columns, rows)));
             return true;
         }
         self.finish_csi_input(final_byte, &parsed, &raw, events);
@@ -108,8 +98,7 @@ impl InputParser {
         }
         if final_byte == 'E'
             && parsed.private_marker.is_none()
-            && parsed.parameters == [Some(1)]
-            && parsed.subparameters == [vec![Some(1)]]
+            && matches!(parsed.parameters.as_slice(), [] | [Some(1)])
         {
             self.emit_key(events, KeyEvent::plain(Key::Named(String::from("kp-begin"))));
             return;
@@ -243,6 +232,10 @@ impl InputParser {
                 match mouse.action {
                     MouseAction::Press => self.held_buttons = self.held_buttons.saturating_add(1),
                     MouseAction::Release => self.held_buttons = self.held_buttons.saturating_sub(1),
+                    // A move with no button down shows that a release was lost.
+                    MouseAction::Motion if mouse.button == MouseButton::None => {
+                        self.held_buttons = 0;
+                    }
                     _ => {}
                 }
                 if parsed.parameters[0].is_none_or(|code| code & 128 == 0)

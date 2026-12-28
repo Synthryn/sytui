@@ -194,6 +194,17 @@ impl TerminalIdentity {
         self.version.as_deref()
     }
 
+    /// Whether the terminal may draw text sizing (OSC 66): all but a Kitty older than 0.40,
+    /// which drops the text.
+    #[must_use]
+    pub fn draws_scaled_text(&self) -> bool {
+        let Some(version) = self.version().and_then(|name| name.strip_prefix("kitty(")) else {
+            return true;
+        };
+        let mut parts = version.split(['.', ')']).map(str::parse::<u32>);
+        !matches!((parts.next(), parts.next()), (Some(Ok(0)), Some(Ok(minor))) if minor < 40)
+    }
+
     /// The parameters of the device-attributes reply.
     #[must_use]
     pub fn device_attributes(&self) -> Option<&str> {
@@ -359,6 +370,20 @@ mod identity_tests {
         for record in replies(bytes) {
             identity.observe(&record);
         }
+    }
+
+    #[test]
+    fn only_a_kitty_before_0_40_is_refused_text_sizing() {
+        let drawn = |version: &str| {
+            let mut identity = TerminalIdentity::default();
+            identity.version = Some(version.into());
+            identity.draws_scaled_text()
+        };
+        assert!(!drawn("kitty(0.32.2)"));
+        assert!(!drawn("kitty(0.39.1)"));
+        assert!(drawn("kitty(0.40.0)"));
+        assert!(drawn("kitty(1.0.0)"));
+        assert!(TerminalIdentity::default().draws_scaled_text());
     }
 
     #[test]

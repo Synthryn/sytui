@@ -464,6 +464,10 @@ fn a_surface_with_a_deferred_band_places_no_band_until_every_band_is_resident() 
 
     let bridge = KittyFrameBridge::new();
     assert_eq!(bridge.deferred_source_orders(&plan), BTreeSet::from([0]));
+    // Pixels sent through temporary files cost the link nothing, so both halves fit one frame.
+    let mut files = KittyFrameBridge::new();
+    files.set_file_uploads(true);
+    assert!(files.deferred_source_orders(&plan).is_empty());
     let (bridge, first) =
         bridge.prepare(b"cells", &plan, Some(&text), Some(&graphics)).expect("first frame");
     assert!(first.as_bytes().windows(4).any(|window| window == b"a=t,"), "bands still upload");

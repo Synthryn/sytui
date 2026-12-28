@@ -20,7 +20,7 @@ impl NativeTerminal {
 
     /// Ask who the terminal is before any graphics question: answers come back in order, so
     /// they are in before a proof has to choose.
-    pub(super) fn ask_terminal_identity(&mut self) -> BindingResult<()> {
+    pub(in crate::terminal) fn ask_terminal_identity(&mut self) -> BindingResult<()> {
         if self.identity_asked {
             return Ok(());
         }
@@ -132,6 +132,11 @@ impl NativeTerminal {
                 NativeTerminalBackend::Physical { session, .. } => session.confirm_true_color(),
                 NativeTerminalBackend::Injected { session, .. } => session.confirm_true_color(),
             }
+        }
+        // Kitty's version answer keeps uploaded images alive where TERM did not name it.
+        if self.identity.version().is_some_and(|version| version.starts_with("kitty(")) {
+            self.graphics =
+                std::mem::take(&mut self.graphics).with_virtual_placements_on_upload(true);
         }
         let cells = self.identity.draws_no_text_beside_pictures()
             || (self.identity.is_rex() && !self.kitty_opt_in);

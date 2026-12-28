@@ -328,6 +328,9 @@ impl NativeTerminal {
                 .direct_placement_unsupported(&trusted_graphics.generation),
             screen,
         );
+        self.graphics.set_file_uploads(
+            trusted_graphics.transfer.supports(sytui_terminal::TransferMedia::TemporaryFile),
+        );
         let source = self.graphics.clone();
         self.reserve_graphics_upload().map_err(CommittedFrameError::Preparation)?;
         let prepared = match uploads.as_ref() {

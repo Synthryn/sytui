@@ -3,8 +3,7 @@
 
 use super::{GraphicsRoute, NativeTerminal};
 
-/// Pauses before the next question. A silent terminal gets one, since nothing gives up on its
-/// silence; one that answers the question but not its uploads gets this many.
+/// Pauses before each further question after a fall for want of an answer or a refused upload.
 const GRAPHICS_RETRY_PAUSES_MS: [u64; 3] = [2_000, 10_000, 30_000];
 /// The longest observation field the host accepts.
 const MAX_REASON_BYTES: usize = 128;
@@ -35,10 +34,15 @@ impl NativeTerminal {
         self.geometry_probe = None;
         self.kitty_probe = None;
         self.release_static_probe();
+        self.arm_graphics_retry();
+        self.note_graphics_lost(reason);
+    }
+
+    /// Schedule the next question, while there is a pause left.
+    fn arm_graphics_retry(&mut self) {
         self.graphics_loss.retry_at_ms = GRAPHICS_RETRY_PAUSES_MS
             .get(self.graphics_loss.retries)
             .map(|pause| self.runtime_kitty_clock.now_ms().saturating_add(*pause));
-        self.note_graphics_lost(reason);
     }
 
     /// Why the session draws cells after having drawn pixels, if it does: one short printable
@@ -88,6 +92,10 @@ impl NativeTerminal {
         if self.graphics_retry_wait_ms() != Some(0) {
             return;
         }
+        if self.renders_kitty_graphics() {
+            self.cancel_graphics_retry();
+            return;
+        }
         self.graphics_loss.retries += 1;
         tracing::info!(
             event = "sytui.terminal.graphics-retry",
@@ -98,6 +106,9 @@ impl NativeTerminal {
         self.unanswered_da1_probes.clear();
         if let Err(error) = self.restart_graphics_probes() {
             self.disable_graphics_probes_after(&error);
+        } else {
+            // This question may go unanswered too.
+            self.arm_graphics_retry();
         }
     }
 

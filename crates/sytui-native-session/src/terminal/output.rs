@@ -198,7 +198,12 @@ impl NativeTerminal {
         let controls = if capability.is_some() { 16 } else { 0 };
         let policy = WritePolicy::new(maximum_bytes.saturating_add(controls), maximum_writes);
         let policy = if matches!(self.backend, NativeTerminalBackend::Physical { .. }) {
-            policy.with_retry_deadline_ms(crate::config::frame_write_deadline_ms())
+            // A closing session waits no longer than the restore does.
+            policy.with_retry_deadline_ms(if self.graphics_evidence_closed {
+                crate::config::write_retry_deadline_ms()
+            } else {
+                crate::config::frame_write_deadline_ms()
+            })
         } else {
             policy
         };
@@ -386,8 +391,12 @@ impl NativeTerminal {
         self.clear_runtime_kitty_frames();
         let cancel = AtomicBool::new(false);
         if !self.released {
-            self.remove_images_before_close(&cancel)?;
+            // Freeing the images must never hold up the restore: a terminal that stopped
+            // reading keeps them, and its own quota takes them back.
+            let _ = self.remove_images_before_close(&cancel);
             self.await_status_answers_before_release();
+            // Without it an answer still on the way is typed into the shell.
+            self.ask_closing_question_before_release();
         }
         // Hand raw/alternate restoration back to the shared owner if one retry failed.
         let mouse_release = self.set_mouse_mode_lease_with_confirmation(false, false);

@@ -689,7 +689,7 @@ fn query_answers_from_before_a_reupload_do_not_vouch_for_the_new_images() {
 }
 
 #[test]
-fn a_terminal_given_up_on_is_asked_once_more_and_not_again_while_it_is_silent() {
+fn a_terminal_given_up_on_is_asked_again_a_bounded_number_of_times() {
     let mut terminal = NativeTerminal::new_probing_for_test();
     terminal.disable_graphics_probes();
     terminal

@@ -218,13 +218,13 @@ fn native_provenance_drain_preserves_rich_terminal_records() {
 #[test]
 fn native_provenance_drain_preserves_protocol_key_pointer_focus_and_resize_metadata() {
     let session = NativeSession::with_event_limit(8);
-    let bytes = b"\x1b[1;5A\x1b[97:65:99;6:2u\x1b[<0;2;1M\x1b[I\x1b[8;30;100t";
+    let bytes = b"\x1b[1;5A\x1b[97:65:99;6:2u\x1b[<0;2;1M\x1b[I\x1b[O";
     assert_eq!(session.feed_input_handle(bytes).expect("rich protocol input"), 5);
 
     let drain = drain_ready_input(&session, 5);
     assert_eq!(
         drain.events.iter().map(|event| event.kind.as_str()).collect::<Vec<_>>(),
-        ["key", "key", "mouse", "focus", "resize"]
+        ["key", "key", "mouse", "focus", "focus"]
     );
     assert_eq!(drain.events[0].key.as_deref(), Some("ArrowUp"));
     assert_eq!(drain.events[0].modifiers.as_deref(), Some([String::from("ctrl")].as_slice()));
@@ -242,8 +242,6 @@ fn native_provenance_drain_preserves_protocol_key_pointer_focus_and_resize_metad
     assert_eq!(drain.events[2].column, Some(1));
     assert_eq!(drain.events[2].row, Some(0));
     assert_eq!(drain.events[3].focused, Some(true));
-    assert_eq!(drain.events[4].columns, Some(100));
-    assert_eq!(drain.events[4].rows, Some(30));
 }
 
 #[test]

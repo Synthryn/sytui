@@ -383,7 +383,7 @@ impl NativeTerminal {
         ));
         self.invalidate_graphics_after_runtime_failure(&frames)?;
         self.clear_runtime_kitty_frames();
-        self.note_graphics_lost(error.message());
+        self.give_up_graphics_for_now(error.message());
         Ok(Some(error))
     }
 

@@ -114,12 +114,13 @@ pub(super) fn image_color_space(
     match declared {
         Some("display-p3") => sytui_terminal::KittyImageColorSpace::DisplayP3,
         Some("srgb") => sytui_terminal::KittyImageColorSpace::Srgb,
-        _ if macos && terminal_program == Some("ghostty") => {
-            sytui_terminal::KittyImageColorSpace::DisplayP3
-        }
-        // Kitty blends images in linear light; Ghostty blends as a browser does.
+        // Kitty blends images in linear light; Ghostty blends as a browser does. TERM names
+        // Kitty also in a window started from Ghostty, which inherits its TERM_PROGRAM.
         None if term == Some("xterm-kitty") => {
             sytui_terminal::KittyImageColorSpace::SrgbLinearBlend
+        }
+        _ if macos && terminal_program == Some("ghostty") => {
+            sytui_terminal::KittyImageColorSpace::DisplayP3
         }
         _ => sytui_terminal::KittyImageColorSpace::Srgb,
     }

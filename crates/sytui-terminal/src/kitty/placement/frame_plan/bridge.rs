@@ -40,7 +40,8 @@ pub(super) use uploads::PAYLOADS_BUILT;
 /// is accepted by the terminal session.
 ///
 /// Each frame admits at most 4 MiB of decoded uploads (8 MiB framed), keeping
-/// packing/compression bounded even for highly compressible resources. Deferred
+/// packing/compression bounded even for highly compressible resources, or 32 MiB
+/// when the pixels go through temporary files. Deferred
 /// placements leave the caller's cell fallback intact and retry on later frames.
 /// A 64 MiB decoded-image quota retains visible resources, smallest first, ahead of LRU overscan;
 /// eviction deletes placements before freeing their terminal image.

@@ -242,6 +242,8 @@ fn start(profile: Profile) -> (NativeTerminal, FakeTerminal) {
     let generation =
         sytui_terminal::ProbeGeneration::new(1, "recorded".to_owned()).expect("generation");
     terminal.bind_host_route_witness(None, &generation).expect("new generation");
+    terminal.identity_asked = false;
+    terminal.ask_terminal_identity().expect("identity questions");
     terminal.start_real_graphics_probes().expect("probes restarted");
     for _ in 0..32 {
         let output = terminal.take_output(1 << 20).expect("startup output");
@@ -267,9 +269,8 @@ fn recorded_terminals_take_their_route() {
         ("wezterm", WEZTERM, false),
         ("ghostty", GHOSTTY, true),
         ("vscode, images off", VSCODE_DEFAULT, false),
-        // xterm.js passes the proof although it draws images over the labels. Refusing it by its
-        // version reply is not in yet; this row becomes `false` with it.
-        ("vscode, images on", VSCODE_IMAGES, true),
+        // xterm.js passes the proof but draws images over the labels: its version reply refuses it.
+        ("vscode, images on", VSCODE_IMAGES, false),
     ] {
         let (terminal, _) = start(profile);
         assert_eq!(terminal.renders_kitty_graphics(), pixels, "{name}");

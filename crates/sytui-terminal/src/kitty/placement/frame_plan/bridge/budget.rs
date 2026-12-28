@@ -10,6 +10,9 @@ use super::KittyFrameBridge;
 use sytui_protocol::ClipRect;
 
 const MAX_FRAME_UPLOAD_BYTES: usize = crate::MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES;
+/// Pixels that go through a temporary file are neither compressed nor sent over the terminal
+/// link, so a whole window of changed surfaces lands in one frame instead of flashing to cells.
+const MAX_FRAME_FILE_UPLOAD_BYTES: usize = 8 * MAX_FRAME_UPLOAD_BYTES;
 /// Decoded image bytes the terminal may hold for one bridge: the resource ledger's ceiling, far
 /// under the storage quota Kitty-protocol terminals grant (320 MiB), and room for a full
 /// retina-size window of layered rounded surfaces.
@@ -26,12 +29,13 @@ pub(in crate::kitty::placement::frame_plan) struct KittyResourceBudget {
     pub(in crate::kitty::placement::frame_plan) quota: usize,
     /// Set while the terminal is behind with its answers: no image is admitted that it lacks.
     uploads_held: bool,
+    file_uploads: bool,
 }
 
 impl KittyResourceBudget {
     /// An empty record under the same quota, holding nothing back.
     pub(super) fn cleared(&self) -> Self {
-        Self { quota: self.quota, ..Self::default() }
+        Self { quota: self.quota, file_uploads: self.file_uploads, ..Self::default() }
     }
 }
 
@@ -42,11 +46,17 @@ impl Default for KittyResourceBudget {
             clock: 0,
             quota: MAX_RESIDENT_BYTES,
             uploads_held: false,
+            file_uploads: false,
         }
     }
 }
 
 impl KittyFrameBridge {
+    /// Say whether uploads go through temporary files, which widens the per-frame budget.
+    pub fn set_file_uploads(&mut self, file_uploads: bool) {
+        self.resource_budget.file_uploads = file_uploads;
+    }
+
     /// Hold back or resume image uploads. While held, frames keep showing resident images and
     /// leave every other surface to cells.
     pub fn hold_uploads(&mut self, held: bool) {
@@ -93,6 +103,11 @@ impl KittyFrameBridge {
                 key,
             )
         });
+        let upload_budget = if self.resource_budget.file_uploads {
+            MAX_FRAME_FILE_UPLOAD_BYTES
+        } else {
+            MAX_FRAME_UPLOAD_BYTES
+        };
         let mut upload_bytes = 0;
         let mut resident_bytes = 0;
         let mut admitted = BTreeSet::new();
@@ -104,7 +119,7 @@ impl KittyFrameBridge {
                 resource.rgba.len()
             };
             if (upload > 0 && self.resource_budget.uploads_held)
-                || upload > MAX_FRAME_UPLOAD_BYTES.saturating_sub(upload_bytes)
+                || upload > upload_budget.saturating_sub(upload_bytes)
                 || resource.rgba.len() > self.resource_budget.quota.saturating_sub(resident_bytes)
                 || admitted.len() >= self.images.limits().max_residencies
             {

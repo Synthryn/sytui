@@ -61,11 +61,37 @@ pub(crate) fn shift_click_reported() -> bool {
     std::env::var_os("SYTUI_SHIFT_CLICK").is_some_and(|value| value == "1")
 }
 
-/// A locale is declared by `LC_ALL`, `LC_CTYPE` or `LANG`, in that order of precedence.
+/// Whether the declared locale lets the terminal show Unicode. It is declared by `LC_ALL`,
+/// `LC_CTYPE` or `LANG`, in that order; one that names another character set does not.
 #[cfg(any(unix, windows))]
-pub(crate) fn locale_declared() -> bool {
+pub(crate) fn locale_shows_unicode() -> bool {
     std::env::var_os("LC_ALL")
-        .or_else(|| std::env::var_os("LC_CTYPE"))
+        .filter(|locale| !locale.is_empty())
+        .or_else(|| std::env::var_os("LC_CTYPE").filter(|locale| !locale.is_empty()))
         .or_else(|| std::env::var_os("LANG"))
-        .is_some_and(|locale| !locale.is_empty())
+        .is_some_and(|locale| names_unicode(&locale.to_string_lossy()))
+}
+
+#[cfg(any(unix, windows))]
+fn names_unicode(locale: &str) -> bool {
+    let name = locale.split('@').next().unwrap_or_default();
+    match name.split_once('.') {
+        Some((_, charset)) => {
+            charset.eq_ignore_ascii_case("utf-8") || charset.eq_ignore_ascii_case("utf8")
+        }
+        None => !name.is_empty(),
+    }
+}
+
+#[cfg(all(test, any(unix, windows)))]
+mod tests {
+    #[test]
+    fn only_a_locale_that_names_another_character_set_loses_unicode() {
+        for locale in ["en_US.UTF-8", "C.utf8", "de_DE", "de_DE.UTF-8@euro"] {
+            assert!(super::names_unicode(locale), "{locale}");
+        }
+        for locale in ["de_DE.ISO-8859-1", "ja_JP.eucJP", ""] {
+            assert!(!super::names_unicode(locale), "{locale}");
+        }
+    }
 }
