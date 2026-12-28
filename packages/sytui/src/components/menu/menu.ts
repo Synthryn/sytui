@@ -3,6 +3,7 @@ import {
   Fragment,
   createElement,
   useContext,
+  useEffect,
   useId,
   useRef,
   type ReactElement,
@@ -39,7 +40,11 @@ import { OverlayTriggerStateContext } from "../popover/overlay-trigger-state.ts"
 import { PopoverContext, type PopoverProps } from "../popover/popover.ts";
 import { MENU_ITEM_CLASS_NAME, type MenuItemRenderProps } from "./menu-item.ts";
 import { MENU_SECTION_CLASS_NAME, type MenuSectionProps } from "./menu-section.ts";
-import { RootMenuTriggerStateContext, SubmenuStateContext } from "./menu-state.ts";
+import {
+  RootMenuTriggerStateContext,
+  SubmenuHoldContext,
+  SubmenuStateContext,
+} from "./menu-state.ts";
 import type { SubmenuItemProps } from "./submenu-trigger.ts";
 import { inNestedOverlay } from "../shared/focus-scope.ts";
 
@@ -90,6 +95,9 @@ interface OptionProps {
   onFocusedLayout: () => void;
 }
 
+/** How long a pointer rests on an item before its submenu opens, and may stray off it after. */
+export const SUBMENU_HOVER_MS = 200;
+
 interface SubmenuLink {
   state: ReturnType<typeof useSubmenuTriggerState>;
   /** The id of the item the submenu is anchored to. */
@@ -111,12 +119,16 @@ function MenuItemView(props: OptionProps & { submenu?: SubmenuLink }): ReactElem
   // An item with nothing to select still presses (and closes the menu).
   const acts =
     own !== undefined || menuAction !== undefined || isTrigger || manager.selectionMode === "none";
+  const holdParent = useContext(SubmenuHoldContext);
+  const hoverTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(hoverTimer.current), []);
   const selectable = useSelectableItem({
     selectionManager: manager,
     key: node.key,
     isTabStop: props.tabStopKey === node.key,
     shouldSelectOnPressUp: true,
     actionKeys: ["enter", "space"],
+    actsWithSelection: true,
     onAction: acts
       ? () => {
           own?.();
@@ -132,12 +144,20 @@ function MenuItemView(props: OptionProps & { submenu?: SubmenuLink }): ReactElem
         // Hovering an item focuses it, as moving the arrow keys does; a list the arrow keys scroll
         // under a resting pointer keeps the focus they set.
         if (event.keyboardScroll !== true) {
+          holdParent?.();
+          if (submenu !== undefined && !selectable.isDisabled) {
+            clearTimeout(hoverTimer.current);
+            hoverTimer.current = setTimeout(() => submenu.state.open(null), SUBMENU_HOVER_MS);
+          }
           manager.setFocused(true);
           manager.setFocusedKey(node.key);
         }
         itemProps.onHoverStart?.(event);
       },
-      onHoverEnd: itemProps.onHoverEnd,
+      onHoverEnd: (event: StateEvent) => {
+        clearTimeout(hoverTimer.current);
+        itemProps.onHoverEnd?.(event);
+      },
       onHoverChange: itemProps.onHoverChange,
     }),
   );
@@ -233,6 +253,15 @@ function SubmenuOption(props: OptionProps): ReactElement {
   const anchor = useHandleRef();
   const itemRef = useMergedRefs<DirectHandle>(anchor, props.itemRef);
   const popover = propsOf<SubmenuItemProps>(props.node).submenu;
+  const manager = props.state.selectionManager;
+  // Focus that moves to another item closes the submenu, after time to reach it with the pointer.
+  const strayed = submenu.isOpen && manager.focusedKey !== props.node.key;
+  const close = useEvent(() => submenu.close());
+  useEffect(() => {
+    if (!strayed) return undefined;
+    const timer = setTimeout(close, SUBMENU_HOVER_MS);
+    return () => clearTimeout(timer);
+  }, [strayed, close]);
   // Non-modal: the root menu's popover dismisses on an outside press, and Escape closes one level.
   const popoverProps: PopoverProps = {
     triggerRef: anchor,
@@ -257,6 +286,7 @@ function SubmenuOption(props: OptionProps): ReactElement {
           provide(SubmenuStateContext, submenu),
           provide(PopoverContext, popoverProps),
           provide(MenuContext, menuProps),
+          provide(SubmenuHoldContext, () => manager.setFocusedKey(props.node.key)),
         ],
       },
       popover,

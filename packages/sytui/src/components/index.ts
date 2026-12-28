@@ -225,6 +225,7 @@ export {
   MenuSection,
   MenuTrigger,
   SubmenuTrigger,
+  ContextMenuTrigger,
   RootMenuTriggerStateContext,
   type MenuProps,
   type MenuRenderProps,
@@ -233,6 +234,7 @@ export {
   type MenuSectionProps,
   type MenuSectionRenderProps,
   type MenuTriggerProps,
+  type ContextMenuTriggerProps,
   type SubmenuTriggerProps,
 } from "./menu/index.ts";
 export {

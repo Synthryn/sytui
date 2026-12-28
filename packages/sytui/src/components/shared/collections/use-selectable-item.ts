@@ -61,6 +61,8 @@ export interface UseSelectableItemProps {
   shouldUseVirtualFocus?: boolean | undefined;
   /** The item's primary or secondary action (see `hasAction`). */
   onAction?: (() => void) | undefined;
+  /** The action runs on every press, also of an item the press selects: menu items. */
+  actsWithSelection?: boolean | undefined;
   /** Keys that run the action of an item that has one. Default `["enter"]`; menus add `"space"`. */
   actionKeys?: readonly ("enter" | "space")[] | undefined;
   /** Moves native focus to the item. Default: `ref.focus()`; rows with focusable cells override. */
@@ -113,9 +115,13 @@ export function useSelectableItem(props: UseSelectableItemProps): SelectableItem
   const allowsSelection = !isDisabled && manager.canSelectItem(selectionKey);
   const allowsActions = onAction !== undefined && !isDisabled;
   const replaces = manager.selectionBehavior === "replace";
+  const alongside = props.actsWithSelection === true;
   const hasPrimaryAction =
-    allowsActions && (replaces ? !allowsSelection : !allowsSelection || manager.isEmpty);
-  const hasAction = hasPrimaryAction || (allowsActions && allowsSelection && replaces);
+    allowsActions &&
+    !alongside &&
+    (replaces ? !allowsSelection : !allowsSelection || manager.isEmpty);
+  const hasAction =
+    hasPrimaryAction || (allowsActions && allowsSelection && replaces) || (allowsActions && alongside);
   // The key stroke a keyboard press comes from: the host reports a press without it.
   const stroke = useRef<{ key: string; modifiers: readonly string[] }>({ key: "", modifiers: [] });
   const isFocusedKey = manager.focusedKey === key;
@@ -158,7 +164,7 @@ export function useSelectableItem(props: UseSelectableItemProps): SelectableItem
       if (event.pointerType === "keyboard") {
         // Enter never selects an item that has an action; only Space does.
         const acts = shouldSelectOnPressUp ? hasAction : allowsActions;
-        if ((!acts || isSpace(stroke.current.key)) && allowsSelection) select(event);
+        if ((alongside || !acts || isSpace(stroke.current.key)) && allowsSelection) select(event);
       } else {
         hadPrimaryAction.current = hasPrimaryAction;
         if (!shouldUseVirtualFocus) manager.setFocusedKey(key);
@@ -166,7 +172,12 @@ export function useSelectableItem(props: UseSelectableItemProps): SelectableItem
       }
     },
     onPress: (event) => {
-      if (event.pointerType === "keyboard") {
+      if (alongside) {
+        if (shouldSelectOnPressUp && allowsSelection && event.pointerType !== "keyboard") {
+          select(event);
+        }
+        if (allowsActions) act();
+      } else if (event.pointerType === "keyboard") {
         const pressed = stroke.current.key;
         // Space selects what can be selected; it acts only on an item that cannot.
         const runs = isSpace(pressed)
