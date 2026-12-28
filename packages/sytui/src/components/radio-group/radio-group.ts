@@ -1,4 +1,3 @@
-import { focusFirst } from "../../direct-focus.ts";
 import type { ValidationBehavior } from "../form/form-context.ts";
 import { useValueField } from "../form/use-value-field.ts";
 import { createElement, useMemo, type ReactElement, type Ref } from "react";

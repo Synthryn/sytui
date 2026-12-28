@@ -108,6 +108,12 @@ export function continuingKeys<P extends { onKeyDown?: (event: KeyboardEvent) =>
   };
 }
 
+function refusePassword(props: object): void {
+  if ("type" in props && props.type === "password") {
+    throw new Error('type="password" is not supported: the value would be drawn in clear text');
+  }
+}
+
 interface InputElementOptions {
   multiline: boolean;
   wordWrap?: boolean;
@@ -137,9 +143,7 @@ function useInputParts(
   /** For the box around a `boxed` text. */
   hoverProps: HoverResult["hoverProps"];
 } {
-  if ("type" in props && props.type === "password") {
-    throw new Error('type="password" is not supported: the value would be drawn in clear text');
-  }
+  refusePassword(props);
   const [value, setValue] = useControlledState(
     props.value,
     props.defaultValue ?? "",

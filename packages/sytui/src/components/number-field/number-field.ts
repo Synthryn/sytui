@@ -1,3 +1,5 @@
+import type { NumberFieldState } from "react-stately/useNumberFieldState";
+import type { FormValidation } from "../form/form-validation.ts";
 import type { ValidationBehavior } from "../form/form-context.ts";
 import { useValueField } from "../form/use-value-field.ts";
 import { omitUndefined } from "../../runtime/optional.ts";
@@ -149,21 +151,24 @@ function stateOptions(
   });
 }
 
-/**
- * A text field for a number: `NumberField` > `Group` > `Input` + `Button slot="decrement"` and
- * `Button slot="increment"`, plus `Label`, `Text slot="description"` and `FieldError`. It owns
- * the input text and the stepping; React Stately owns the parsing. The `Input` is a
- * `spinbutton` whose text is Stately's `inputValue`: edits the locale cannot start a number
- * with are refused, the rest stay as typed until blur or Enter.
- */
-export function NumberField(props: NumberFieldProps): ReactElement {
-  const [merged, ref] = useContextProps(props, NumberFieldContext);
-  const { isDisabled = false, isReadOnly = false, isRequired = false } = merged;
-  const { formatOptions, step } = merged;
-  const inherited = useLocale();
-  const locale = merged.locale ?? inherited.locale;
-  const state = useNumberFieldState(stateOptions(merged, locale));
-  const validity = useValueField({
+function useFocusWithin() {
+  const [within, setWithin] = useState(false);
+  const onFocusWithin = useEvent(() => setWithin(true));
+  const onBlurWithin = useEvent(() => setWithin(false));
+  return { within, onFocusWithin, onBlurWithin };
+}
+
+/** The number field's entry in an enclosing `Form`: Stately judges the number, the form `isRequired`. */
+function useNumberFormField(input: {
+  merged: NumberFieldProps;
+  state: NumberFieldState;
+  isDisabled: boolean;
+  isReadOnly: boolean;
+  isRequired: boolean;
+  focus: () => void;
+}): FormValidation {
+  const { merged, state, isDisabled, isReadOnly, isRequired, focus } = input;
+  return useValueField({
     name: merged.name,
     validationBehavior: merged.validationBehavior,
     isDisabled,
@@ -180,18 +185,40 @@ export function NumberField(props: NumberFieldProps): ReactElement {
       if (merged.value === undefined) state.setNumberValue(state.defaultNumberValue);
       state.resetValidation();
     },
-    focus: () => context.focusControl(),
+    focus,
   });
-  const validation = validity.isInvalid ? validity : state.displayValidation;
-  const isInvalid = merged.isInvalid === true || validation.isInvalid;
+}
+
+/**
+ * A text field for a number: `NumberField` > `Group` > `Input` + `Button slot="decrement"` and
+ * `Button slot="increment"`, plus `Label`, `Text slot="description"` and `FieldError`. It owns
+ * the input text and the stepping; React Stately owns the parsing. The `Input` is a
+ * `spinbutton` whose text is Stately's `inputValue`: edits the locale cannot start a number
+ * with are refused, the rest stay as typed until blur or Enter.
+ */
+export function NumberField(props: NumberFieldProps): ReactElement {
+  const [merged, ref] = useContextProps(props, NumberFieldContext);
+  const { isDisabled = false, isReadOnly = false, isRequired = false } = merged;
+  const { formatOptions, step } = merged;
+  const inherited = useLocale();
+  const locale = merged.locale ?? inherited.locale;
+  const state = useNumberFieldState(stateOptions(merged, locale));
   const { labelProps, fieldProps, descriptionProps, errorMessageProps, context } = useField({
     "aria-label": merged["aria-label"],
     "aria-labelledby": merged["aria-labelledby"],
     "aria-describedby": merged["aria-describedby"],
   });
-  const [within, setWithin] = useState(false);
-  const onFocusWithin = useEvent(() => setWithin(true));
-  const onBlurWithin = useEvent(() => setWithin(false));
+  const validity = useNumberFormField({
+    merged,
+    state,
+    isDisabled,
+    isReadOnly,
+    isRequired,
+    focus: () => context.focusControl(),
+  });
+  const validation = validity.isInvalid ? validity : state.displayValidation;
+  const isInvalid = merged.isInvalid === true || validation.isInvalid;
+  const { within, onFocusWithin, onBlurWithin } = useFocusWithin();
   const values: NumberFieldRenderProps = {
     isFocusWithin: within && !isDisabled,
     isDisabled,
