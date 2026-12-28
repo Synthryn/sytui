@@ -153,6 +153,15 @@ impl Row {
         positions: Positions<'_>,
     ) -> Option<Self> {
         let mut positions = shaped(spans, positions)?;
+        if !ordered(&positions) {
+            // shortcut: a right-to-left row is seated on one span, so every letter is drawn but the
+            // row takes the first span's style; seat by visual slots when styled or selected
+            // right-to-left text has to show.
+            let end = positions.iter().copied().fold(0.0_f32, f32::max);
+            let total = usize::saturating_from(f64::from(end - 1e-3).ceil().max(1.0)).min(columns);
+            positions.iter_mut().for_each(|position| *position += lead.unwrap_or(0.0));
+            return Some(Self { total, groups: vec![(0, 0..spans.len())], positions });
+        }
         let end = positions.last().copied().unwrap_or(0.0);
         let columns_f = f32::saturating_from(columns);
         let (shift, scale) = match lead {
@@ -231,8 +240,12 @@ fn shaped(spans: &[&CellSpan], positions: Positions<'_>) -> Option<Vec<f32>> {
         offsets.push(text.len());
     }
     let positions = positions(&text, &offsets)?;
-    let ordered = positions.windows(2).all(|pair| pair[0] <= pair[1]);
-    (positions.len() == spans.len() + 1 && ordered).then_some(positions)
+    (positions.len() == spans.len() + 1).then_some(positions)
+}
+
+/// Whether the text runs left to right from end to end.
+fn ordered(positions: &[f32]) -> bool {
+    positions.windows(2).all(|pair| pair[0] <= pair[1])
 }
 
 /// Keep the graphemes of a row that fit `columns` at their shaped size, scrolled from the
@@ -243,7 +256,7 @@ fn clip_row(
     cursor: Option<usize>,
     positions: Positions<'_>,
 ) {
-    let Some(at) = shaped(spans, positions) else { return };
+    let Some(at) = shaped(spans, positions).filter(|at| ordered(at)) else { return };
     // A hair of slack, as in seating, keeps an exact fit.
     let room = f32::saturating_from(columns) + 1e-3;
     let first = cursor.map_or(0, |column| {
