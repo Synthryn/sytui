@@ -27,6 +27,9 @@ export const UNAVAILABLE_NOTIFY: SytuiNotify = () =>
 
 let notificationCounter = 0;
 
+const BELL = 0x07;
+const BELL_INTERVAL_MS = 1000;
+
 function invalidFields(options: SytuiNotifyOptions): string | null {
   if (typeof options.title !== "string" || options.title.trim() === "") {
     return "a notification needs a non-empty title";
@@ -48,6 +51,7 @@ export function nativeNotify(
   bridge: SequenceSessionSource,
   environment: () => SytuiEnvironment,
 ): SytuiNotify {
+  let lastBell = -BELL_INTERVAL_MS;
   return async (options) => {
     const setting = options.route ?? "auto";
     if (setting === "off") return refused("disabled", "notifications are off");
@@ -57,29 +61,58 @@ export function nativeNotify(
       return refused("focused", "the terminal window has the focus");
     }
     const detected = environment();
-    const route = setting === "auto" ? detected.notifications.value : setting;
+    const audible = options.bell !== false;
+    let route = setting === "auto" ? detected.notifications.value : setting;
+    if (route === "none" && audible) route = "bell";
     if (route === "none") {
       return refused(
         "unsupported",
         `the ${detected.terminal.value} terminal has no notification sequence`,
       );
     }
-    notificationCounter += 1;
-    const wrap = passthroughFor(detected);
-    // Screen parses the text also when nothing is wrapped (under Mosh).
-    const screen = detected.multiplexer.value === "screen";
-    const sequence = wrapForMultiplexer(
-      encodeNotification(route, {
-        title: screen ? screenSafe(options.title) : options.title,
-        body: screen ? screenSafe(options.body ?? "") : (options.body ?? ""),
-        urgency: options.urgency ?? "normal",
-        id: options.id ?? `sytui-${notificationCounter}`,
-      }),
-      wrap,
-    );
+    if (route === "bell" && !audible) return refused("disabled", "the bell is off");
+    const wrap = route === "bell" ? null : passthroughFor(detected);
+    // Also beside a sequence that may not arrive: Windows Terminal shows one only when a setting
+    // is on, and tmux drops it unless `allow-passthrough` is on. Neither can be read from here.
+    const rings =
+      audible &&
+      (route === "bell" || wrap === "tmux" || detected.terminal.value === "windows-terminal") &&
+      performance.now() - lastBell >= BELL_INTERVAL_MS;
+    if (route === "bell" && !rings) return refused("rate-limited", "the bell rang a moment ago");
+    let sequence: Uint8Array = new Uint8Array();
+    if (route !== "bell") {
+      notificationCounter += 1;
+      // Screen parses the text also when nothing is wrapped (under Mosh).
+      const screen = detected.multiplexer.value === "screen";
+      sequence = wrapForMultiplexer(
+        encodeNotification(
+          route,
+          {
+            title: screen ? screenSafe(options.title) : options.title,
+            body: screen ? screenSafe(options.body ?? "") : (options.body ?? ""),
+            urgency: options.urgency ?? "normal",
+            id: options.id ?? `sytui-${notificationCounter}`,
+            appName: options.appName,
+          },
+          screen ? "\x07" : undefined,
+        ),
+        wrap,
+      );
+    }
+    // The bell stays outside the envelope, so the multiplexer itself hears it.
+    if (rings) {
+      lastBell = performance.now();
+      sequence = Buffer.concat([sequence, Uint8Array.of(BELL)]);
+    }
     const outcome = await writeSequence(bridge, sequence);
     if (outcome.written) {
-      return Object.freeze({ emitted: true, route, wrap, acceptance: "unconfirmed" });
+      return Object.freeze({
+        emitted: true,
+        route,
+        wrap,
+        bell: rings,
+        acceptance: "unconfirmed",
+      });
     }
     return refused(outcome.available ? "failed" : "unavailable", outcome.message);
   };

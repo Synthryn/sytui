@@ -1,3 +1,4 @@
+import { writeSync } from "node:fs";
 import type {
   SytuiEnvironment,
   SytuiTerminalTitle,
@@ -7,7 +8,7 @@ import {
   encodeTerminalTitle,
   MAX_TERMINAL_TITLE,
   screenSafe,
-  POP_TERMINAL_TITLE,
+  encodeTitleRestore,
   PUSH_TERMINAL_TITLE,
   sanitizeTerminalTitle,
 } from "./sequences.ts";
@@ -37,10 +38,24 @@ export function nativeTerminalTitle(
   readonly restore: () => Promise<void>;
 } {
   let pushed = false;
+  const restoreBytes = (): Uint8Array => encodeTitleRestore(environment?.().terminal.value);
+  // `process.exit()` closes nothing, so the person's title is put back here.
+  const atExit = (): void => {
+    try {
+      writeSync(1, restoreBytes());
+    } catch {
+      // The terminal is gone, and the process is ending.
+    }
+  };
+  const setPushed = (value: boolean): void => {
+    pushed = value;
+    process.removeListener("exit", atExit);
+    if (value) process.on("exit", atExit);
+  };
   const pop = async (): Promise<SytuiTerminalTitleReceipt> => {
     if (!pushed) return SET;
-    pushed = false;
-    const outcome = await writeSequence(bridge, POP_TERMINAL_TITLE);
+    setPushed(false);
+    const outcome = await writeSequence(bridge, restoreBytes());
     if (outcome.written) return SET;
     return refused(outcome.available ? "failed" : "unavailable", outcome.message);
   };
@@ -53,7 +68,7 @@ export function nativeTerminalTitle(
       return refused("invalid", `a terminal title is at most ${MAX_TERMINAL_TITLE} characters`);
     }
     const push = !pushed;
-    pushed = true;
+    setPushed(true);
     const screen = environment?.().multiplexer.value === "screen";
     const body = encodeTerminalTitle(screen ? screenSafe(text) : text);
     const sequence = new Uint8Array(push ? PUSH_TERMINAL_TITLE.length + body.length : body.length);
@@ -61,7 +76,7 @@ export function nativeTerminalTitle(
     sequence.set(body, push ? PUSH_TERMINAL_TITLE.length : 0);
     const outcome = await writeSequence(bridge, sequence);
     if (outcome.written) return SET;
-    if (push) pushed = false;
+    if (push) setPushed(false);
     return refused(outcome.available ? "failed" : "unavailable", outcome.message);
   };
   return { terminalTitle, restore: async () => void (await pop()) };

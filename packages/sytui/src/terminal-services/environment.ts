@@ -286,7 +286,7 @@ const NOTIFICATION_ROUTES: Readonly<
   foot: ["osc777", "foot reads OSC 777"],
   apple: ["none", "apple has no notification sequence"],
   vscode: ["none", "vscode has no notification sequence"],
-  "windows-terminal": ["none", "windows-terminal has no notification sequence"],
+  "windows-terminal": ["osc777", "windows-terminal reads OSC 777 from 1.26, when enabled"],
   mlterm: ["osc777", "fallback: terminals that do not read it ignore it"],
   rio: ["osc777", "fallback: terminals that do not read it ignore it"],
   warp: ["osc777", "fallback: terminals that do not read it ignore it"],

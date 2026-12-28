@@ -78,10 +78,12 @@ export interface SytuiConfig {
    * hosts in `copyHosts`, which already copy. Default `auto`.
    */
   readonly copyOnSelect?: boolean | "auto";
-  /** The multiplexers and hosts that copy a selection themselves, so `copyOnSelect: "auto"` leaves it to them. Default `tmux`, `rex`, `herdr`. */
+  /** The multiplexers and hosts that copy a selection themselves, so `copyOnSelect: "auto"` leaves it to them. Default `rex`, `herdr`. */
   readonly copyHosts?: readonly SytuiMultiplexer[];
   /** The notification sequence `notify` uses: `auto` follows the detected terminal, `off` emits nothing. Default `auto`. */
   readonly notifications?: SytuiNotificationSetting;
+  /** Whether `notify` may ring the terminal bell. Default true. */
+  readonly bell?: boolean;
   /**
    * Write `href` text as OSC 8 hyperlinks. `auto` enables them for terminals known to support
    * them (Kitty, Ghostty, WezTerm, iTerm2, VTE 0.50+, foot, Windows Terminal, Konsole, and tmux
@@ -111,5 +113,6 @@ export interface SytuiResolvedConfig {
   readonly copyOnSelect: boolean | "auto";
   readonly copyHosts: readonly SytuiMultiplexer[];
   readonly notifications: SytuiNotificationSetting;
+  readonly bell: boolean;
   readonly hyperlinks: boolean | "auto";
 }

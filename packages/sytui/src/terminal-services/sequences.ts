@@ -2,6 +2,7 @@ import type {
   SytuiClipboardTarget,
   SytuiEnvironment,
   SytuiNotificationRoute,
+  SytuiTerminalName,
   SytuiNotificationUrgency,
 } from "../react/index.ts";
 
@@ -68,7 +69,7 @@ function plain(text: string): string {
     else if (!control) output += " ";
     control = isControl;
   }
-  return output.trim();
+  return output.replace(INVISIBLE, "").trim();
 }
 
 /** The identifier characters the Kitty notification protocol allows. */
@@ -76,11 +77,34 @@ function identifier(id: string): string {
   return id.replaceAll(/[^A-Za-z0-9_+.-]/gu, "-");
 }
 
+/** Kitty takes at most this much payload, before encoding, in one chunk. */
+const KITTY_PAYLOAD_BYTES = 2048;
+
+function kittyPayloads(text: string): string[] {
+  const parts: string[] = [];
+  let part = "";
+  let bytes = 0;
+  for (const character of text) {
+    const size = Buffer.byteLength(character);
+    if (bytes + size > KITTY_PAYLOAD_BYTES) {
+      parts.push(part);
+      part = "";
+      bytes = 0;
+    }
+    part += character;
+    bytes += size;
+  }
+  parts.push(part);
+  return parts;
+}
+
 export interface NotificationFields {
   readonly title: string;
   readonly body: string;
   readonly urgency: SytuiNotificationUrgency;
   readonly id: string;
+  /** Only the Kitty protocol carries it. */
+  readonly appName?: string | undefined;
 }
 
 /**
@@ -90,21 +114,35 @@ export interface NotificationFields {
  * - `osc777`: `ESC ] 777 ; notify ; <title> ; <body> BEL`, where a `;` in the title would split the field.
  */
 export function encodeNotification(
-  route: SytuiNotificationRoute,
+  route: Exclude<SytuiNotificationRoute, "bell">,
   fields: NotificationFields,
+  /** Ends a Kitty chunk. Inside screen's envelope the ST would end the envelope, so BEL. */
+  end: string = ST,
 ): Uint8Array {
   const title = plain(fields.title);
   const body = plain(fields.body);
   if (route === "osc99") {
     const id = identifier(fields.id);
-    const urgency = URGENCY_CODE[fields.urgency];
-    if (body === "") return ENCODER.encode(`${ESC}]99;i=${id}:u=${urgency};${title}${ST}`);
+    const chunks = [
+      ...kittyPayloads(title).map((text) => ({ text, part: "" })),
+      ...(body === "" ? [] : kittyPayloads(body).map((text) => ({ text, part: ":p=body" }))),
+    ];
+    const application =
+      fields.appName === undefined ? "" : `:f=${Buffer.from(fields.appName).toString("base64")}`;
+    const head = `:u=${URGENCY_CODE[fields.urgency]}${application}`;
     return ENCODER.encode(
-      `${ESC}]99;i=${id}:d=0:u=${urgency};${title}${ST}${ESC}]99;i=${id}:d=1:p=body;${body}${ST}`,
+      chunks
+        .map(({ text, part }, index) => {
+          const done = index < chunks.length - 1 ? ":d=0" : index > 0 ? ":d=1" : "";
+          return `${ESC}]99;i=${id}${done}${index === 0 ? head : ""}${part};${text}${end}`;
+        })
+        .join(""),
     );
   }
   if (route === "osc9") {
-    return ENCODER.encode(`${ESC}]9;${body === "" ? title : `${title}: ${body}`}${BEL}`);
+    const message = body === "" ? title : `${title}: ${body}`;
+    // ConEmu-style terminals read a leading digit as a subcommand, `4` as progress.
+    return ENCODER.encode(`${ESC}]9;${/^\d/u.test(message) ? " " : ""}${message}${BEL}`);
   }
   return ENCODER.encode(`${ESC}]777;notify;${title.replaceAll(";", ",")};${body}${BEL}`);
 }
@@ -139,15 +177,28 @@ export function wrapForMultiplexer(sequence: Uint8Array, wrap: PassthroughWrap |
 
 /** Save the terminal's window title on its title stack (xterm `CSI 22 ; 2 t`). */
 export const PUSH_TERMINAL_TITLE = ENCODER.encode(`${ESC}[22;2t`);
-/** Restore the title saved by {@link PUSH_TERMINAL_TITLE} (xterm `CSI 23 ; 2 t`). */
-export const POP_TERMINAL_TITLE = ENCODER.encode(`${ESC}[23;2t`);
+/**
+ * Restore the title saved by {@link PUSH_TERMINAL_TITLE} (xterm `CSI 23 ; 2 t`). Terminals without
+ * a title stack are first given an empty title, which returns their own; WezTerm needs its name.
+ */
+export function encodeTitleRestore(terminal: SytuiTerminalName | undefined): Uint8Array {
+  const fallback = terminal === "wezterm" ? "wezterm" : "";
+  return ENCODER.encode(`${ESC}]2;${fallback}${BEL}${ESC}[23;2t`);
+}
 
 /** C0, DEL and C1 controls; ESC and BEL among them would end or open a sequence. */
 const TITLE_CONTROLS = /\p{Cc}/gu;
 
-/** The title text with control characters removed. */
+/**
+ * Bidi controls and other characters that draw nothing, which can reorder or hide text. Kept: ZWNJ,
+ * which spelling needs, and the joiner and tags that hold one emoji together.
+ */
+const INVISIBLE =
+  /(?!\u200c)(?!(?<=[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f])\u200d(?=\p{Extended_Pictographic}))(?!(?<=\u{1f3f4}[\u{e0020}-\u{e007e}]*)[\u{e0020}-\u{e007f}])\p{Cf}/gu;
+
+/** The title text with control and invisible characters removed. */
 export function sanitizeTerminalTitle(title: string): string {
-  return title.replace(TITLE_CONTROLS, "");
+  return title.replace(TITLE_CONTROLS, "").replace(INVISIBLE, "");
 }
 
 /** `ESC ] 2 ; <title> BEL`; the caller passes a sanitized title. A multiplexer reads this itself, so it is never wrapped. */

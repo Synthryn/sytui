@@ -11,7 +11,7 @@ const COLOR_DEPTHS = ["monochrome", "ansi16", "ansi256", "truecolor"] as const;
 const COLOR_SCHEMES = ["auto", "dark", "light"] as const;
 const MOUSE_POLICIES = ["auto", "capture", "passthrough"] as const;
 const AUTO = ["auto"] as const;
-const NOTIFICATIONS = ["auto", "off", "osc99", "osc9", "osc777"] as const;
+const NOTIFICATIONS = ["auto", "off", "bell", "osc99", "osc9", "osc777"] as const;
 const COPY_HOSTS = ["cmux", "herdr", "rex", "screen", "tmux", "zellij"] as const;
 const MAX_TEXT = 4096;
 
@@ -30,6 +30,7 @@ const CONFIG_KEYS = [
   "copyOnSelect",
   "copyHosts",
   "notifications",
+  "bell",
   "hyperlinks",
 ] as const;
 
@@ -169,6 +170,7 @@ export function validateConfig(value: unknown, root = "config"): SytuiConfig {
         ? input.hyperlinks
         : oneOf(input.hyperlinks, `${root}.hyperlinks`, AUTO);
   }
+  if (input.bell !== undefined) out.bell = boolean(input.bell, `${root}.bell`);
   if (input.notifications !== undefined)
     out.notifications = oneOf(input.notifications, `${root}.notifications`, NOTIFICATIONS);
   return out;

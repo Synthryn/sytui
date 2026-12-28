@@ -92,6 +92,7 @@ const RUN_OPTION_NAMES: Readonly<Record<keyof RunOptions, true>> = {
   mouse: true,
   nativeTrustCache: true,
   notifications: true,
+  bell: true,
   onCommitted: true,
   onError: true,
   onFrameAccessibility: true,
@@ -350,12 +351,13 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
   const services = createAppServices({
     exit,
     started,
-    notifications: () => notifications,
+    notifications: () => ({ route: notifications, bell }),
     inline,
     terminalText: () => terminalText,
   });
   let terminalText = false;
   let notifications: SytuiResolvedConfig["notifications"] = "auto";
+  let bell = true;
   const configured = Promise.withResolvers<SytuiResolvedConfig>();
   observeRejection(configured.promise);
   const startedApp = Promise.withResolvers<SytuiApp<null> | null>();
@@ -372,6 +374,7 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
     rememberDigestsIn(options.nativeTrustCache);
     const settings = nativeSettings(config);
     notifications = config.notifications;
+    bell = config.bell;
     terminalText = config.text === "terminal";
     const { root, restoreLog } = createLoggedRoot(id, settings.log ?? "", () =>
       createReactRoot(applyConfig(shown, config), { services, inline }, config.locale),

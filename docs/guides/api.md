@@ -764,7 +764,7 @@ export default defineConfig({
   frameBudgetMs: 16,
   mouse: "auto", // auto | capture | passthrough
   copyOnSelect: "auto", // auto | true | false
-  copyHosts: ["tmux", "rex", "herdr"], // hosts that copy a selection themselves
+  copyHosts: ["rex", "herdr"], // hosts that copy a selection themselves
   notifications: "auto", // auto | off | osc99 | osc9 | osc777
   hyperlinks: "auto", // auto | true | false
 });
@@ -910,8 +910,9 @@ send no reply, so neither is a confirmation; on `unconfirmed` say the text was s
 not that it was copied.
 
 `copyOnSelect` (`auto`, `true` or `false`) copies the pointer selection when a drag, or a double or triple
-click, ends on a selection. A click that selected only the cell under it copies nothing. `auto` skips the hosts in `copyHosts` (default `tmux`, `rex`, `herdr`), which
-already copy a selection themselves; `true` and `false` decide outright.
+click, ends on a selection. A click that selected only the cell under it copies nothing. `auto` skips the hosts in `copyHosts` (default `rex`, `herdr`), which
+already copy a selection themselves; `true` and `false` decide outright. tmux is not one of them: it
+passes a drag on to an app that captures the mouse, so the app copies.
 
 ### Clipboard reads, pasted files and images
 

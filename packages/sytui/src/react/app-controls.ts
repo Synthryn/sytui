@@ -211,8 +211,8 @@ export interface SytuiClipboard {
   receivePaste(text: string, options?: SytuiPasteOptions): Promise<SytuiPasteReceipt>;
 }
 
-/** The desktop-notification sequences a terminal may understand. */
-export type SytuiNotificationRoute = "osc777" | "osc9" | "osc99";
+/** The desktop-notification sequences a terminal may understand, or the bell for one that has none. */
+export type SytuiNotificationRoute = "bell" | "osc777" | "osc9" | "osc99";
 
 /**
  * Which notification sequence `notify` uses: `auto` picks the one the detected terminal reads,
@@ -233,6 +233,10 @@ export interface SytuiNotifyOptions {
   readonly id?: string;
   /** Overrides the `notifications` setting for this call. */
   readonly route?: SytuiNotificationSetting;
+  /** Whether the bell may ring, at most once a second. Default: the `bell` setting, else true. */
+  readonly bell?: boolean;
+  /** The application's name, shown by the Kitty notification protocol (`osc99`) only. */
+  readonly appName?: string;
   /** Send even while the terminal window reports it has the focus. Default false. */
   readonly always?: boolean;
 }
@@ -247,6 +251,8 @@ export type SytuiNotifyReceipt =
       readonly emitted: true;
       readonly route: SytuiNotificationRoute;
       readonly wrap: "screen" | "tmux" | null;
+      /** Whether the bell rang: alone, or beside a notification that may not arrive. */
+      readonly bell: boolean;
       readonly acceptance: "unconfirmed";
     }>
   | Readonly<{
@@ -256,6 +262,7 @@ export type SytuiNotifyReceipt =
         | "failed"
         | "focused"
         | "invalid"
+        | "rate-limited"
         | "unavailable"
         | "unsupported";
       readonly message: string;

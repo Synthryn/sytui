@@ -11,7 +11,10 @@ import { detectEnvironment, stableReader } from "./terminal-services/environment
 export function createAppServices(request: {
   readonly exit: () => void;
   readonly started: () => SytuiApp<null>;
-  readonly notifications: () => SytuiResolvedConfig["notifications"];
+  readonly notifications: () => {
+    readonly route: SytuiResolvedConfig["notifications"];
+    readonly bell: boolean;
+  };
   readonly inline: InlineBridge;
   readonly terminalText?: () => boolean;
 }): AppServices {
@@ -43,7 +46,7 @@ export function createAppServices(request: {
         started().clipboard.receivePaste(text, pasteOptions),
     },
     notify: async (notification) =>
-      started().notify({ route: request.notifications(), ...notification }),
+      started().notify({ ...request.notifications(), ...notification }),
     terminalTitle: async (title) => started().terminalTitle(title),
     writeSequence: async (sequence) => started().writeSequence(sequence),
     programStatusSupport: async () => started().programStatusSupport(),

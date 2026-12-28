@@ -182,7 +182,7 @@ export async function render(
     app: createAppServices({
       exit: () => undefined,
       started: () => app,
-      notifications: () => "auto",
+      notifications: () => ({ route: "auto", bell: true }),
       inline,
     }),
     ...(options.footerHeight === "auto" ? { fitHeight: true } : {}),
