@@ -89,6 +89,11 @@ describe("Menu", () => {
     );
     await view.user.hover(view.getByText("Share"));
     await vi.waitFor(() => expect(view.queryByText("Mail")).not.toBeNull());
+    // A diagonal move crosses the next item and arrives: the submenu stays.
+    await view.user.hover(view.getByText("Delete"));
+    await view.user.hover(view.getByText("Mail"));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(view.queryByText("Mail")).not.toBeNull();
     await view.user.hover(view.getByText("Delete"));
     await vi.waitFor(() => expect(view.queryByText("Mail")).toBeNull());
   });
