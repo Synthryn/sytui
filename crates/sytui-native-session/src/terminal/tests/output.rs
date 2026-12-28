@@ -60,6 +60,8 @@ fn image_above_a_footer() -> (NativeTerminal, Arc<OutputDelayHook>) {
     assert!(terminal.runtime_kitty_frames.is_empty(), "the terminal confirmed the image");
     assert!(terminal.graphics.has_state(), "the terminal shows the image");
     terminal.enable_split_footer(SplitFooterSettings { rows: 3, ..SplitFooterSettings::default() });
+    terminal.write_above(&["item".to_owned()], &AtomicBool::new(false)).expect("footer on screen");
+    terminal.split_footer_frame(b"frame").expect("a painted footer");
     let written = OutputDelayHook::new();
     written.armed.store(false, Ordering::Release);
     terminal.set_output_delay_hook(Arc::clone(&written));
@@ -84,12 +86,13 @@ fn closing_a_resumed_terminal_still_removes_its_images_and_footer() {
     let (mut terminal, written) = image_above_a_footer();
     terminal.suspend(&AtomicBool::new(false)).expect("suspend");
     terminal.resume().expect("resume");
+    terminal.split_footer_frame(b"frame").expect("the footer painted again");
     let before = written.transcript().len();
 
     terminal.close().expect("close after the resume");
     let output = written.transcript().split_off(before).concat();
     assert!(output.windows(4).any(|window| window == b"a=d,"), "images are deleted: {output:?}");
-    let footer_exit = b"\x1b[0m\x1b[?6l\x1b[r\x1b[5;1H\r\n";
+    let footer_exit = b"\x1b[2B\r\n";
     assert!(output.windows(footer_exit.len()).any(|window| window == footer_exit), "{output:?}");
 }
 

@@ -78,7 +78,7 @@
   "text-current": "works",
   "fill-current": "no effect",
   "accent-pink-500": "no effect",
-  "caret-blue-500": "no effect",
+  "caret-blue-500": "works",
   "border": "works",
   "border-2": "works",
   "border-t": "works",

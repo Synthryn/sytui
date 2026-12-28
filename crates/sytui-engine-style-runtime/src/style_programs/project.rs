@@ -481,7 +481,6 @@ impl<'a> Projector<'a> {
         if key == "caret-color" {
             if let LoweredValue::Color(Color::Rgba(rgba)) = &declaration.value {
                 self.out.styles.extend(text(rgba_text(*rgba)).map(|v| (key.to_owned(), v)));
-                self.out.limits.push((declaration.program_id, key, &limits::CARET_COLOR));
             }
             return true;
         }

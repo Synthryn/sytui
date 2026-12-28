@@ -10,7 +10,7 @@ import {
   type ValidationBehavior,
 } from "./form-context.ts";
 
-export interface ValueFieldProps {
+interface ValueFieldProps {
   /** The key of the value in the data of the enclosing `Form`. */
   name?: string | undefined;
   validationBehavior?: ValidationBehavior | undefined;

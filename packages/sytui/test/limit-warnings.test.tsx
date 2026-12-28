@@ -92,7 +92,6 @@ const EXPECTED: Readonly<Record<string, string>> = {
   "nth-3:bg-red-500": "SYTUI_LIMIT_ENGINE_NTH_CHILD",
   "starting:opacity-0": "SYTUI_LIMIT_ENGINE_MOTION_STARTING",
   "transition-discrete": "SYTUI_LIMIT_ENGINE_TRANSITION_BEHAVIOR",
-  "caret-blue-500": "SYTUI_LIMIT_DESIGN_CARET_COLOR",
   "marker:text-red-500": "SYTUI_LIMIT_ENGINE_PSEUDO_ELEMENTS",
   "file:p-2": "SYTUI_LIMIT_ENGINE_PSEUDO_ELEMENTS",
   "transform-gpu": "SYTUI_LIMIT_ENGINE_TRANSFORM",

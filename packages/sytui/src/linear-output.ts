@@ -10,11 +10,11 @@ function describeNode(node: FrameNode): string {
   return [
     node.name,
     node.role,
-    state?.disabled === true ? "disabled" : "",
-    state?.pressed === true ? "pressed" : "",
-    state?.checked === true ? "checked" : "",
-    state?.selected === true ? "selected" : "",
-    state?.expanded === true ? "expanded" : "",
+    state.disabled ? "disabled" : "",
+    state.pressed === true ? "pressed" : "",
+    state.checked === true ? "checked" : "",
+    state.selected ? "selected" : "",
+    state.expanded === true ? "expanded" : "",
   ]
     .filter((part) => part !== "")
     .join(", ");
@@ -66,9 +66,9 @@ export function linearOptions(options: RunOptions, terminal: SytuiOutputStream):
     isTTY: terminal.isTTY === true,
     on: (event, listener) => terminal.on(event, listener),
     removeListener: (event, listener) => terminal.removeListener(event, listener),
-    write: (_bytes, ...rest: unknown[]) => {
-      const done = rest.find((entry) => typeof entry === "function");
-      if (done !== undefined) queueMicrotask(() => done());
+    write: (_bytes, encoding?: string | (() => void), callback?: () => void) => {
+      const done = typeof encoding === "function" ? encoding : callback;
+      if (done !== undefined) queueMicrotask(done);
       return true;
     },
   };

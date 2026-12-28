@@ -378,7 +378,7 @@ fn declarations_a_limitation_keeps_from_acting_raise_its_id() {
     );
     assert_eq!(
         limit_ids(&[declaration("caret-color", LoweredValue::Color(rgba(0xff, 0x88, 0x00, 255)))]),
-        ["SYTUI_LIMIT_DESIGN_CARET_COLOR"]
+        Vec::<&str>::new()
     );
     assert_eq!(
         limit_ids(&[declaration(

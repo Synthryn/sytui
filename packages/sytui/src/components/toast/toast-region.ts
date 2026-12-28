@@ -123,7 +123,7 @@ export function ToastRegion<Content>(props: ToastRegionProps<Content>): ReactEle
   const { visibleToasts } = state;
   const toastsOnScreen = visibleToasts.slice(0, MAX_TOASTS);
   const held = hovered || within;
-  useToastTimers(toastsOnScreen, held, state.close);
+  useToastTimers(toastsOnScreen, held, (key) => state.close(key));
   /** Where F6 came from. */
   const origin = useRef<DirectHandle | null>(null);
   /** The position of the toast that holds focus, so that closing it hands focus on. */

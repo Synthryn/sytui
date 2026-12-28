@@ -170,7 +170,7 @@ half a column: `px-1` and `px-2` add one column, `px-4` two. Setting `@theme { -
 | `text-current` | works | works |  |  |
 | `fill-current` | no effect | no effect | UNKNOWN `SYTUI_LIMIT_UNKNOWN_COLOR_UTILITIES` |  |
 | `accent-pink-500` | no effect | no effect | UNKNOWN `SYTUI_LIMIT_UNKNOWN_COLOR_UTILITIES` |  |
-| `caret-blue-500` | no effect | works | Cell: DESIGN `SYTUI_LIMIT_DESIGN_CARET_COLOR` |  |
+| `caret-blue-500` | works | works |  |  |
 
 ## Borders/radius
 

@@ -656,7 +656,7 @@ fn caret_engine(extra: &[(&str, &str)]) -> Engine {
 }
 
 #[test]
-fn styled_caret_color_reaches_the_frame_diff_and_only_kitty_routes_emit_it() {
+fn styled_caret_color_reaches_the_frame_diff_and_is_written_only_when_asked_for() {
     let mut kitty = FramePipelineOptions::new(20);
     kitty.ansi.caret_color = true;
     let frame = caret_engine(&[("caret-color", "truecolor:ff8800")])

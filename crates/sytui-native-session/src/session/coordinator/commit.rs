@@ -463,6 +463,12 @@ pub(in crate::session) fn apply_pending_commit(
     ))
 }
 
+/// Whether a cell frame sets the cursor's colour. A caret colour is exact RGB, so a terminal
+/// drawn in its own sixteen colours, or in none, keeps the cursor its user configured.
+const fn cells_color_caret(depth: sytui_engine::AnsiColorDepth) -> bool {
+    matches!(depth, sytui_engine::AnsiColorDepth::Ansi256 | sytui_engine::AnsiColorDepth::TrueColor)
+}
+
 /// Assemble the next frame of a laid-out candidate. A graphics-only follow-up
 /// reuses this with the context of the commit it continues. The flag reports
 /// whether the output needs a physical cursor proof before it is written.
@@ -495,8 +501,8 @@ pub(in crate::session) fn commit_frame_for(
         .then(|| terminal.layout_graphics_geometry())
         .flatten()
         .and_then(|trusted| pixel_geometry_from_trusted(layout, &trusted).ok().flatten());
-    // The cell route keeps the terminal's own cursor colour; only the graphics route sets one.
-    options.ansi.caret_color = pixel_geometry.is_some();
+    let cells_color_caret = cells_color_caret(options.ansi.capabilities.color_depth);
+    options.ansi.caret_color = pixel_geometry.is_some() || cells_color_caret;
     // Graphics degrade, never crash: a frame whose graphics planning does not fit the
     // resident limit is shed to cells, which need none of that planning storage.
     let frame = match candidate.commit_frame_with_rich_budget(
@@ -508,7 +514,7 @@ pub(in crate::session) fn commit_frame_for(
         Err(error)
             if pixel_geometry.is_some() && error.to_string().contains(RESIDENT_LIMIT_REFUSAL) =>
         {
-            options.ansi.caret_color = false;
+            options.ansi.caret_color = cells_color_caret;
             candidate.commit_frame_with_rich_budget(options, None, rich_budget, terminal)
         }
         result => result,

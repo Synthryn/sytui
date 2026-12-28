@@ -98,7 +98,7 @@ interface OptionProps {
 }
 
 /** How long a pointer rests on an item before its submenu opens, and may stray off it after. */
-export const SUBMENU_HOVER_MS = 200;
+const SUBMENU_HOVER_MS = 200;
 
 interface SubmenuLink {
   state: ReturnType<typeof useSubmenuTriggerState>;

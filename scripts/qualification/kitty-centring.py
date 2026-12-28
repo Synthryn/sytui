@@ -25,6 +25,12 @@ def luminance(p):
     return 0.3 * p[0] + 0.59 * p[1] + 0.11 * p[2]
 
 
+def start_as(kitty):
+    """Kitty before 0.35 cannot start hidden."""
+    text = subprocess.run([kitty, "--help"], capture_output=True, text=True, check=True).stdout
+    return "hidden" if "hidden" in text.split("--start-as", 1)[1][:600] else "minimized"
+
+
 def measure(image, rects, limit):
     """One line per control, and what is wrong with the page."""
     px = image.load()

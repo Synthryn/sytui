@@ -7,7 +7,7 @@ const frame = (rows: readonly string[]) => ({
   rows: rows.length,
   unicodeProfile: "sytui-unicode-17-narrow-v1" as const,
   spans: rows.flatMap((text, row) =>
-    [...text].map((letter, column) => ({ row, column, width: 1, text: letter })),
+    Array.from(text).map((letter, column) => ({ row, column, width: 1, text: letter })),
   ),
 });
 

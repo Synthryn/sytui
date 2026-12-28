@@ -153,7 +153,6 @@ export const limitIds: Readonly<Record<string, string>> = {
   "tracking-wide": TEXT_STYLE,
   "fill-current": COLOUR,
   "accent-pink-500": COLOUR,
-  "caret-blue-500": "SYTUI_LIMIT_DESIGN_CARET_COLOR",
   "transition-discrete": "SYTUI_LIMIT_ENGINE_TRANSITION_BEHAVIOR",
 };
 

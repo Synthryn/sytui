@@ -1,9 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { createReadHandler } from "../src/app-lifecycle.ts";
+import type { NodeHostReadReceipt } from "../src/host/host-node-contracts.ts";
 
-const ctrlC = {
-  events: [{ type: "key", key: "c", modifiers: ["ctrl"], eventType: "press" }],
+const ctrlC: NodeHostReadReceipt = {
+  error: null,
+  events: [
+    { type: "key", key: "c", modifiers: ["ctrl"], eventType: "press", routeGeneration: "0" },
+  ],
+  outcome: "events",
 };
 
 describe("Ctrl+C with a pane that takes it", () => {
@@ -14,7 +19,7 @@ describe("Ctrl+C with a pane that takes it", () => {
     const close = vi.fn<() => void>();
     const read = createReadHandler(undefined, undefined, close, () => captured);
     expect(read).toBeDefined();
-    Reflect.apply(Object(read), undefined, [ctrlC]);
+    read?.(ctrlC);
     expect(close).toHaveBeenCalledTimes(closes);
   });
 });

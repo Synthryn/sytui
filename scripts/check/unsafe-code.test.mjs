@@ -24,8 +24,8 @@ function documented() {
   return Object.fromEntries(Array.from(rows, ([, file, uses]) => [file, Number(uses)]));
 }
 
-describe("unsafe code", () => {
-  test("matches the table in docs/development.md", () => {
+void describe("unsafe code", () => {
+  void test("matches the table in docs/development.md", () => {
     assert.deepEqual(counted(), documented());
   });
 });

@@ -151,6 +151,11 @@ function ThemeCard(props: {
   );
 }
 
+/** What a one-value field submitted. */
+function entry(value: string | readonly string[] = ""): string {
+  return typeof value === "string" ? value : value.join(" ");
+}
+
 export function SettingsForm(props: AppPageProps): ReactElement {
   const [queue] = useState(() => new ToastQueue<Note>());
   const [news, setNews] = useState(true);
@@ -165,7 +170,7 @@ export function SettingsForm(props: AppPageProps): ReactElement {
         aria-label="Account settings"
         className="flex flex-col gap-[16px]"
         onSubmit={(event) => {
-          const summary = `${event.data.name ?? ""} <${event.data.email ?? ""}>`;
+          const summary = `${entry(event.data.name)} <${entry(event.data.email)}>`;
           setSaved(`Saved ${summary}`);
           queue.add({ title: "Settings saved", description: summary }, { timeout: 6000 });
         }}

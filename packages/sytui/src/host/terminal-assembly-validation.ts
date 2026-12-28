@@ -216,9 +216,10 @@ export function rejectUnsupportedNodeScreenMode(
 ): void {
   if (terminalOwnership !== "native" || options.screenMode === undefined) return;
   if (options.screenMode === "alternate-screen" || options.screenMode === "split-footer") return;
+  const mode = typeof options.screenMode === "string" ? options.screenMode : "this screen mode";
   throw factoryError(
     "alternate-screen or split-footer for native terminal ownership",
-    `native terminal ownership does not support ${options.screenMode}`,
+    `native terminal ownership does not support ${mode}`,
   );
 }
 

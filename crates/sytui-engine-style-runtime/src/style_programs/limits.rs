@@ -69,11 +69,6 @@ pub(crate) const COLOR_UTILITY: Limit = limit(
     "UNKNOWN",
     "fill and accent colours only reach components that read them; on a plain element they change nothing",
 );
-pub(crate) const CARET_COLOR: Limit = cell_only(limit(
-    "SYTUI_LIMIT_DESIGN_CARET_COLOR",
-    "DESIGN",
-    "the cell route keeps the terminal's own cursor colour; the Kitty route sets it while an input is focused",
-));
 pub(crate) const CELL_TRANSFORM: Limit = cell_only(limit(
     "SYTUI_LIMIT_DESIGN_CELL_TRANSFORM",
     "DESIGN",
@@ -176,7 +171,7 @@ pub(crate) fn for_property(property: &str) -> Option<&'static Limit> {
 mod tests {
     use super::*;
 
-    const ALL: [&Limit; 17] = [
+    const ALL: [&Limit; 16] = [
         &FONT_SIZE_UNIT,
         &SHADOW_DROP,
         &SHADOW_TEXT,
@@ -188,7 +183,6 @@ mod tests {
         &WEB_LAYOUT,
         &WEB_HINT,
         &DECORATION,
-        &CARET_COLOR,
         &TRANSITION_BEHAVIOR,
         &IMAGE_BACKGROUND,
         &NO_TERMINAL_FEATURE,
