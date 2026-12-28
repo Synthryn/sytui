@@ -10,7 +10,7 @@ import {
 } from "../../src/components/shared/collections/index.ts";
 import { I18nProvider } from "../../src/components/shared/i18n.ts";
 import { Virtualizer } from "../../src/components/shared/virtualizer/index.ts";
-import { OVERSCAN_PAGES } from "../../src/components/shared/virtualizer/layouts.ts";
+import { LEAD_PAGES, OVERSCAN_PAGES } from "../../src/components/shared/virtualizer/layouts.ts";
 import {
   Tree,
   TreeItem,
@@ -453,7 +453,7 @@ describe("Tree at scale", () => {
     expect(names(view, "treeitem")).toHaveLength(109);
   });
 
-  const WINDOW = 10 * (1 + 2 * OVERSCAN_PAGES) + 3;
+  const WINDOW = 10 * (1 + OVERSCAN_PAGES + LEAD_PAGES) + 3;
 
   it("mounts only the rows near the viewport of 10,000 nodes and keeps the focused row visible", async () => {
     const view = await mount(h(Virtualizer, null, dynamic(100, 99)), { columns: 20, rows: 10 });

@@ -159,9 +159,12 @@ describe("virtualizer in cells", () => {
     await tick();
     expect((api.current?.renders ?? 0) - before).toBeLessThanOrEqual(2);
     expect(names(result)).toEqual(Array.from({ length: 10 }, (_, i) => 200 + i));
+    // Fifteen rows are ready ahead of the way it went, five behind.
+    expect(api.current?.mounted).toEqual(expect.arrayContaining(["r195", "r224"]));
     await result.user.scroll(result.getByText("Row 205"), -57);
     await tick();
     expect(names(result)).toEqual(Array.from({ length: 10 }, (_, i) => 143 + i));
+    expect(api.current?.mounted).toEqual(expect.arrayContaining(["r128", "r157"]));
     expect(api.current?.mounted.length).toBeLessThanOrEqual(31);
   });
 

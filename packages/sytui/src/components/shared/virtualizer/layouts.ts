@@ -7,6 +7,9 @@ export const MAX_VIRTUAL_ROWS = 32_768;
 /** Pages mounted above and below the viewport: every mounted row adds to the work of each frame. */
 export const OVERSCAN_PAGES = 0.5;
 
+/** Pages mounted ahead of a viewport that has moved: a fast scroll runs into rows before React commits. */
+export const LEAD_PAGES = 1.5;
+
 /** Sizes of a layout, in terminal cells. Whole numbers of at least 1 (padding at least 0). */
 export interface ListLayoutOptions {
   /** Height of one item. Default 1. */

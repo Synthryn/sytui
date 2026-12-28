@@ -9,7 +9,7 @@ import { TableBody } from "../../src/components/table/table-body.ts";
 import { TableHeader } from "../../src/components/table/table-header.ts";
 import { I18nProvider } from "../../src/components/shared/i18n.ts";
 import { Virtualizer } from "../../src/components/shared/virtualizer/index.ts";
-import { OVERSCAN_PAGES } from "../../src/components/shared/virtualizer/layouts.ts";
+import { LEAD_PAGES, OVERSCAN_PAGES } from "../../src/components/shared/virtualizer/layouts.ts";
 import cellDoc from "../../../../showcase/src/docs/table/cell.doc.tsx";
 import columnDoc from "../../../../showcase/src/docs/table/column.doc.tsx";
 import rowDoc from "../../../../showcase/src/docs/table/row.doc.tsx";
@@ -405,7 +405,7 @@ describe("Table in a Virtualizer", () => {
         }),
       ),
     );
-  const WINDOW = 1 + 10 * (1 + 2 * OVERSCAN_PAGES) + 3;
+  const WINDOW = 1 + 10 * (1 + OVERSCAN_PAGES + LEAD_PAGES) + 3;
 
   it("mounts a bounded window of 10,000 rows, scrolls with the focus and keeps the header on top", async () => {
     const view = await mount(windowed({ selectionMode: "none" }), { columns: 30, rows: 10 });

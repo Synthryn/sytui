@@ -1,6 +1,7 @@
 export {
   ListLayout,
   MAX_VIRTUAL_ROWS,
+  LEAD_PAGES,
   OVERSCAN_PAGES,
   TableLayout,
   VirtualModel,

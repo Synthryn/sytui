@@ -18,6 +18,7 @@ import type { ItemLayout } from "../collections/index.ts";
 import {
   ListLayout,
   MAX_VIRTUAL_ROWS,
+  LEAD_PAGES,
   OVERSCAN_PAGES,
   type ListLayoutOptions,
   Viewport,
@@ -103,7 +104,7 @@ interface Range {
 
 const warned = new WeakSet<object>();
 
-/** The window has half a page of overscan each way, so React renders about once per half page. */
+/** Half a page of overscan each way, more on the side the viewport is moving to. */
 export function useVirtualCollection<T>(
   options: VirtualCollectionOptions<T>,
 ): VirtualCollection<T> {
@@ -125,14 +126,16 @@ export function useVirtualCollection<T>(
 
   const follow = useCallback(
     (top: number, rows: number): void => {
+      const moved = top - viewportRows.top;
       viewportRows.report(top, rows);
       const margin = Math.ceil(rows * OVERSCAN_PAGES);
+      const lead = Math.ceil(rows * LEAD_PAGES);
       setRange((previous) =>
         previous.rows === rows && previous.start <= top && previous.end >= top + rows
           ? previous
           : {
-              start: Math.max(0, top - margin),
-              end: top + rows + margin,
+              start: Math.max(0, top - (moved < 0 ? lead : margin)),
+              end: top + rows + (moved > 0 ? lead : margin),
               rows,
             },
       );
