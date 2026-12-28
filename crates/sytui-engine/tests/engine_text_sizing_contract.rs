@@ -55,7 +55,7 @@ fn scaled_text_is_one_osc_66_run_and_pushes_later_text_down_two_rows() {
     let mut engine = engine("Hi", true, 1);
     engine.set_text_sizing(true);
     let output = frame_ansi(&mut engine);
-    assert!(output.contains("\x1b]66;s=2;H\x1b\\\x1b]66;s=2;i\x1b\\"), "{output:?}");
+    assert!(output.contains("\x1b]66;s=2:w=1;H\x1b\\\x1b]66;s=2:w=1;i\x1b\\"), "{output:?}");
     assert!(output.contains("\x1b[3;1Htail"), "{output:?}");
 }
 
@@ -92,7 +92,7 @@ fn a_diff_frame_redraws_only_the_changed_block_and_never_the_rows_under_it() {
     .expect("update");
     engine.apply_batch(&update).expect("update applies");
     let output = frame_ansi(&mut engine);
-    assert!(output.contains("\x1b]66;s=2;o\x1b\\"), "{output:?}");
+    assert!(output.contains("\x1b]66;s=2:w=1;o\x1b\\"), "{output:?}");
     assert!(!output.contains("\x1b[2;"), "{output:?}");
     assert!(!output.contains("tail"), "{output:?}");
 }
@@ -104,7 +104,16 @@ fn a_full_repaint_after_a_resize_never_writes_under_a_scaled_block() {
     frame_ansi(&mut engine);
     let output = frame_ansi_at(&mut engine, COLUMNS + 4);
     assert!(output.contains("\x1b[2J"), "{output:?}");
-    assert!(output.contains("\x1b]66;s=2;H\x1b\\"), "{output:?}");
+    assert!(output.contains("\x1b]66;s=2:w=1;H\x1b\\"), "{output:?}");
     assert!(!output.contains("\x1b[2;"), "{output:?}");
     assert!(output.contains("\x1b[3;1Htail"), "{output:?}");
+}
+
+#[test]
+fn a_joined_emoji_heading_states_its_width() {
+    let mut engine = engine("\u{1f468}\u{200d}\u{1f469}", true, 1);
+    engine.set_text_sizing(true);
+    let output = frame_ansi(&mut engine);
+    assert!(output.contains("\x1b]66;s=2:w=2;\u{1f468}\u{200d}\u{1f469}\x1b\\"), "{output:?}");
+    assert!(!output.contains("]66;s=2;"), "{output:?}");
 }

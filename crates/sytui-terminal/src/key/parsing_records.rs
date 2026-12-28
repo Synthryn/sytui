@@ -80,18 +80,6 @@ impl InputParser {
             self.emit_with_sequence_start(events, InputEvent::Focus(false));
             return true;
         }
-        if final_byte == 't'
-            && parsed.private_marker.is_none()
-            && parsed.parameters.len() == 3
-            && parsed.parameters[0] == Some(8)
-            && let (Some(rows), Some(columns)) = (parsed.parameters[1], parsed.parameters[2])
-            && let (Ok(columns), Ok(rows)) = (u16::try_from(columns), u16::try_from(rows))
-            && columns > 0
-            && rows > 0
-        {
-            self.emit(events, InputEvent::Resize(TerminalSize::new(columns, rows)));
-            return true;
-        }
         self.finish_csi_input(final_byte, &parsed, &raw, events);
         true
     }

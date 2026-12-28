@@ -63,8 +63,16 @@ struct KittyWireIdNamespace {
 
 impl KittyWireIdNamespace {
     fn new() -> Self {
-        Self { next_probe_id: KITTY_GRAPHICS_QUERY_ID, ..Self::default() }
+        Self { next_probe_id: unpredictable_first_probe_id(), ..Self::default() }
     }
+}
+
+/// A different first id in every process, so a reply typed ahead or printed by a remote host
+/// cannot name a question before it is asked. Ids below 65536 stay free for images.
+fn unpredictable_first_probe_id() -> u32 {
+    use std::hash::{BuildHasher, RandomState};
+    let random = RandomState::new().hash_one(std::process::id());
+    (1 << 16) + u32::try_from(random % (1 << 30)).unwrap_or_default()
 }
 
 static PROCESS_KITTY_WIRE_IDS: LazyLock<std::sync::Mutex<KittyWireIdNamespace>> =
