@@ -2,7 +2,6 @@ import { startTimer } from "./runtime/timers.ts";
 import { SytuiAppError, type SytuiError } from "./errors.ts";
 import {
   adapterFailure,
-  DEFAULT_EDITOR_TIMEOUT_MS,
   editorAdapterClosed,
   editorCancelled,
   editorReceipt,
@@ -135,8 +134,9 @@ export function createSytuiExternalEditorAdapter(
       remedy: "provide a caller-owned editor handoff function",
     });
   }
-  const timeout = readEditorTimeout(options.timeoutMs ?? DEFAULT_EDITOR_TIMEOUT_MS);
-  if (!timeout.ok) throw new SytuiAppError(timeout.error);
+  // A person edits at their own pace: no limit unless the app sets one.
+  const limit = options.timeoutMs === undefined ? null : readEditorTimeout(options.timeoutMs);
+  if (limit !== null && !limit.ok) throw new SytuiAppError(limit.error);
   if (options.signal !== undefined && !isAbortSignal(options.signal)) {
     throw new SytuiAppError({
       code: "SYTUI_EDITOR_SIGNAL_INVALID",
@@ -161,16 +161,20 @@ export function createSytuiExternalEditorAdapter(
           "wait for the active editor handoff to finish before retrying",
         );
       }
-      const checkedOptions = readEditorHandoffOptions(handoffOptions, timeout.value);
+      const checkedOptions = readEditorHandoffOptions(handoffOptions, limit?.value);
       if (!checkedOptions.ok) return checkedOptions;
       const { abortReason, controller, detachSignals } = createEditorAbortState(
         options.signal,
         checkedOptions.value.signal,
       );
-      const timeoutHandle = startTimer(() => {
-        abortReason.value ??= "timeout";
-        controller.abort();
-      }, checkedOptions.value.timeoutMs);
+      const { timeoutMs } = checkedOptions.value;
+      const timeoutHandle =
+        timeoutMs === undefined
+          ? null
+          : startTimer(() => {
+              abortReason.value ??= "timeout";
+              controller.abort();
+            }, timeoutMs);
       const completionPromise = Promise.resolve()
         .then(() => handoff(checked.value, { signal: controller.signal }))
         .then(
@@ -219,7 +223,7 @@ export function createSytuiExternalEditorAdapter(
           );
         }
       } finally {
-        timeoutHandle.cancel();
+        timeoutHandle?.cancel();
         for (const detach of detachSignals) detach();
       }
     },
