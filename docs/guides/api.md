@@ -930,7 +930,7 @@ shell and with a time-out, and reports `transport: "local-helper"`. The last two
 
 - A drag and drop pastes file paths, which terminals quote, backslash-escape or give as `file://`
   URLs. Paths that exist on the machine the app runs on come back as `{ kind: "path", path, mime,
-  local: true }` and nothing is sent to the terminal.
+  local: true }` and nothing is sent to the terminal. A folder's `mime` is `inode/directory`.
 - Paths that do not exist here (a drop on another machine over SSH) and an empty paste (many terminals
   paste nothing for an image) ask the clipboard. The result is `{ kind: "bytes", mime, bytes }` items
   with `source: "clipboard"`. When the terminal cannot deliver them the paths come back with
@@ -1029,7 +1029,8 @@ forces `osc99`, `osc9` or `osc777`, or turns notifications `off`:
 | `osc777` | `ESC ] 777 ; notify ; <title> ; <body> BEL` (a `;` in the title becomes `,`)                     | not carried         |
 
 The title is at most 256 characters and the body 4096; control characters become spaces so text
-cannot end the sequence early. Native OS delivery stays in the application.
+cannot end the sequence early. Under GNU screen, titles and notification text are printable ASCII
+(`?` for the rest), because screen would read some characters as escape codes. Native OS delivery stays in the application.
 
 ### `useTerminalTitle()`
 
@@ -1051,6 +1052,8 @@ program status (`OSC 7501`), in order with frames. It resolves to `{ written: tr
   Anything else, such as CSI, plain text or an unfinished string, is `invalid` and writes nothing.
   So is more than 2 MiB.
 - The bytes go out as given. Wrap them for tmux and check that the terminal supports them yourself.
+  Under GNU screen every character outside printable ASCII, other than the string ends, is sent as
+  `?`, because screen would read some of them as escape codes.
 - During `withTerminal` the bytes wait until the terminal is back. After the app closes it is
   `unavailable`.
 

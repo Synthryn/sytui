@@ -24,7 +24,7 @@ function terminalServices(terminal: SequenceSessionSource, environment: () => Sy
     notify: nativeNotify(terminal, environment),
     programStatusSupport: nativeProgramStatusSupport(terminal, environment),
     terminalColors: nativeTerminalColors(terminal, environment),
-    writeSequence: nativeWriteSequence(terminal),
+    writeSequence: nativeWriteSequence(terminal, environment),
   };
 }
 

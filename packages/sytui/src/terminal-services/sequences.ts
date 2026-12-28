@@ -51,8 +51,10 @@ export function encodeOsc52Write(text: string, target: SytuiClipboardTarget): Ui
 }
 
 /** GNU screen may read other bytes as the end of its own string, so only printable ASCII passes. */
-export function screenSafe(text: string): string {
-  return text.replace(/[^\x20-\x7e]/gu, "?");
+export function screenSafe(text: string, keep = ""): string {
+  return text.replace(/[^\x20-\x7e]/gu, (character) =>
+    keep.includes(character) ? character : "?",
+  );
 }
 
 /** Control characters would end or corrupt the sequence they are embedded in; they become spaces. */

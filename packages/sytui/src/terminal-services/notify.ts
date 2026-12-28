@@ -66,10 +66,12 @@ export function nativeNotify(
     }
     notificationCounter += 1;
     const wrap = passthroughFor(detected);
+    // Screen parses the text also when nothing is wrapped (under Mosh).
+    const screen = detected.multiplexer.value === "screen";
     const sequence = wrapForMultiplexer(
       encodeNotification(route, {
-        title: wrap === "screen" ? screenSafe(options.title) : options.title,
-        body: wrap === "screen" ? screenSafe(options.body ?? "") : (options.body ?? ""),
+        title: screen ? screenSafe(options.title) : options.title,
+        body: screen ? screenSafe(options.body ?? "") : (options.body ?? ""),
         urgency: options.urgency ?? "normal",
         id: options.id ?? `sytui-${notificationCounter}`,
       }),

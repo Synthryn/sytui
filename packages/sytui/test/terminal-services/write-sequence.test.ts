@@ -3,6 +3,7 @@ import {
   nativeWriteSequence,
   UNAVAILABLE_WRITE_SEQUENCE,
 } from "../../src/terminal-services/write-sequence.ts";
+import { detectEnvironment } from "../../src/terminal-services/environment.ts";
 
 function writer(failure?: string) {
   const written: string[] = [];
@@ -54,6 +55,23 @@ describe("application-written terminal sequences", () => {
     const { write, written } = writer();
     expect(await write(sequence)).toMatchObject({ written: false, reason: "invalid" });
     expect(written).toEqual([]);
+  });
+
+  it("sends only ASCII text under GNU screen, keeping the string ends", async () => {
+    const written: string[] = [];
+    const write = nativeWriteSequence(
+      {
+        session: {
+          writeTerminalSequence: (sequence: Uint8Array): Promise<void> => {
+            written.push(Buffer.from(sequence).toString("utf8"));
+            return Promise.resolve();
+          },
+        },
+      },
+      () => detectEnvironment({ environment: { TERM: "screen", STY: "1.pts" } }),
+    );
+    await write(`\x1b]2;a\u4e1b\u4e07\x07${STATUS}`);
+    expect(written).toEqual([`\x1b]2;a??\x07${STATUS}`]);
   });
 
   it("reports a failed write and a missing terminal", async () => {

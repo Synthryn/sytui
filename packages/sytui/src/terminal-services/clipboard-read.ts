@@ -296,11 +296,10 @@ export class ClipboardReader {
 }
 
 async function pathFile(path: string): Promise<SytuiReceivedFile> {
-  const local = await stat(path).then(
-    (info) => info.isFile(),
-    () => false,
-  );
-  return Object.freeze({ kind: "path", path, mime: mimeForPath(path), local });
+  const info = await stat(path).catch(() => null);
+  const folder = info?.isDirectory() === true;
+  const mime = folder ? "inode/directory" : mimeForPath(path);
+  return Object.freeze({ kind: "path", path, mime, local: folder || info?.isFile() === true });
 }
 
 /** The promise's value, or `onTimeout` once `ms` have passed. */

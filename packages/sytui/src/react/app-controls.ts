@@ -165,9 +165,9 @@ export type SytuiReceivedFile =
   | Readonly<{
       readonly kind: "path";
       readonly path: string;
-      /** From the extension; `application/octet-stream` when unknown. */
+      /** From the extension; `application/octet-stream` when unknown, `inode/directory` for a folder. */
       readonly mime: string;
-      /** Whether the path names a file on the machine the app runs on; false for a drop on another machine over SSH. */
+      /** Whether the path names a file or folder on the machine the app runs on; false for a drop on another machine over SSH. */
       readonly local: boolean;
     }>;
 
