@@ -5,6 +5,7 @@ use super::{
     ClipRect, CrossPlaneClipError, InteractionRect, LayoutRect, PaintClipChain, PaintPoint,
     PaintRect, PaintTransform,
 };
+use sytui_engine_paint::MAX_PAINT_DIMENSION;
 
 pub(super) fn transformed_rounded_shape(
     bounds: PaintRect,
@@ -207,7 +208,22 @@ pub(super) fn layout_from_edges(edges: Edges) -> Option<LayoutRect> {
     })
 }
 
+/// A layout box longer than the paint domain keeps the part near the screen: an unbroken line of
+/// text or a very tall box must not fail the frame.
+fn clamp_span(start: i32, length: u32) -> (i32, u32) {
+    let reach = i64::from(MAX_PAINT_DIMENSION / 2);
+    if length <= MAX_PAINT_DIMENSION {
+        return (start, length);
+    }
+    let from = i64::from(start).max(-reach);
+    let to = (i64::from(start) + i64::from(length)).min(reach);
+    (i32::try_from(from).unwrap_or(start), u32::try_from(to - from).unwrap_or(0))
+}
+
 pub(super) fn paint_rect_from_layout(rect: LayoutRect) -> Result<PaintRect, CrossPlaneClipError> {
+    let (x, width) = clamp_span(rect.x, rect.width);
+    let (y, height) = clamp_span(rect.y, rect.height);
+    let rect = LayoutRect { x, y, width, height };
     if rect.width == 0 || rect.height == 0 {
         return Ok(PaintRect::new(rect.x, rect.y, rect.width, rect.height));
     }

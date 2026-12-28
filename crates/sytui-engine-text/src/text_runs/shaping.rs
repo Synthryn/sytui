@@ -292,7 +292,12 @@ impl TextRunBuffer {
         alignment: TextAlign,
         word_wrap: bool,
     ) -> Result<TextFrame, TextRunError> {
+        // A line wider than a grid can be is cut at the widest one.
+        let columns = columns.min(crate::MAX_LINE_COLUMNS);
         validate_layout_options(columns, options, self.source_length)?;
+        // Rows past the cell budget are cut off: oversized text must not fail the frame.
+        let most = (MAX_TEXT_CELLS / columns.max(1)).clamp(1, MAX_TEXT_ROWS);
+        let row_limit = Some(row_limit.map_or(most, |limit| limit.min(most)));
         let mut state = LayoutState::default();
         for (index, atom) in self.atoms.iter().enumerate() {
             if word_wrap && !state.wrap_before_word(&self.atoms, index, columns, row_limit) {
