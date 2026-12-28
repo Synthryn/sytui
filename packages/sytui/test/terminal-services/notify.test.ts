@@ -30,6 +30,7 @@ describe("notify routes", () => {
       emitted: true,
       route: "osc99",
       wrap: null,
+      bell: false,
       acceptance: "unconfirmed",
     });
     expect(written).toEqual(["\x1b]99;i=n1:d=0:u=2;Build\x1b\\\x1b]99;i=n1:d=1:p=body;done\x1b\\"]);
@@ -58,7 +59,7 @@ describe("notify routes", () => {
       route: "osc99",
       wrap: "tmux",
     });
-    expect(written).toEqual(["\x1bPtmux;\x1b\x1b]99;i=n1:u=1;Build\x1b\x1b\\\x1b\\"]);
+    expect(written).toEqual(["\x1bPtmux;\x1b\x1b]99;i=n1:u=1;Build\x1b\x1b\\\x1b\\\x07"]);
   });
 
   it("wraps for screen and reports the wrap", async () => {
@@ -67,11 +68,59 @@ describe("notify routes", () => {
     expect(written).toEqual(["\x1bP\x1b]9;Build: done\x07\x1b\\"]);
   });
 
-  it("emits nothing where the terminal has no notification sequence", async () => {
+  it("ends Kitty chunks with BEL inside screen, so none of them closes the envelope", async () => {
+    const { notify, written } = notifier({ STY: "1", KITTY_WINDOW_ID: "1" });
+    await notify(message);
+    expect(written).toEqual([
+      "\x1bP\x1b]99;i=n1:d=0:u=1;Build\x07\x1b]99;i=n1:d=1:p=body;done\x07\x1b\\",
+    ]);
+  });
+
+  it("splits a long Kitty body at 2048 bytes and names the application", async () => {
+    const { notify, written } = notifier({ KITTY_WINDOW_ID: "1" });
+    await notify({ title: "t", body: "é".repeat(1500), id: "n1", appName: "Sy" });
+    const chunks = (written[0] ?? "").split("\x1b\\").filter(Boolean);
+    expect(chunks[0]).toBe("\x1b]99;i=n1:d=0:u=1:f=U3k=;t");
+    expect(chunks.slice(1).map((chunk) => chunk.split(";").at(-1))).toEqual([
+      "é".repeat(1024),
+      "é".repeat(476),
+    ]);
+  });
+
+  it("keeps a leading digit from reading as a ConEmu command, and drops invisible characters", async () => {
+    const { notify, written } = notifier({ TERM_PROGRAM: "ghostty" });
+    await notify({ title: "4;\u202e1\u200b;50", body: "\u200d👩\u200d💻" });
+    expect(written).toEqual(["\x1b]9; 4;1;50: 👩\u200d💻\x07"]);
+  });
+
+  it("rings the bell where there is no sequence, at most once a second", async () => {
     const apple = notifier({ TERM_PROGRAM: "Apple_Terminal" });
-    expect(await apple.notify(message)).toMatchObject({ emitted: false, reason: "unsupported" });
+    expect(await apple.notify(message)).toMatchObject({ emitted: true, route: "bell", bell: true });
+    expect(await apple.notify(message)).toMatchObject({ emitted: false, reason: "rate-limited" });
+    expect(apple.written).toEqual(["\x07"]);
+  });
+
+  it("sends the bell with OSC 777 on Windows Terminal, and not when it is turned off", async () => {
+    const windows = notifier({ WT_SESSION: "g" });
+    expect(await windows.notify(message)).toMatchObject({ route: "osc777", bell: true });
+    expect(await windows.notify({ ...message, bell: false })).toMatchObject({ bell: false });
+    expect(windows.written).toEqual([
+      "\x1b]777;notify;Build;done\x07\x07",
+      "\x1b]777;notify;Build;done\x07",
+    ]);
+  });
+
+  it("emits nothing where there is no sequence and the bell is off", async () => {
+    const apple = notifier({ TERM_PROGRAM: "Apple_Terminal" });
+    expect(await apple.notify({ ...message, bell: false })).toMatchObject({
+      emitted: false,
+      reason: "unsupported",
+    });
     const mosh = notifier({ KITTY_WINDOW_ID: "1", MOSH_IP: "x" });
-    expect(await mosh.notify(message)).toMatchObject({ emitted: false, reason: "unsupported" });
+    expect(await mosh.notify({ ...message, bell: false })).toMatchObject({
+      emitted: false,
+      reason: "unsupported",
+    });
     expect([...apple.written, ...mosh.written]).toEqual([]);
   });
 });

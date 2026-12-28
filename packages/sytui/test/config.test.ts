@@ -125,6 +125,7 @@ describe("config", () => {
         copyOnSelect: "auto",
         copyHosts: ["rex", "herdr"],
         notifications: "auto",
+        bell: true,
         hyperlinks: "auto",
       });
     });

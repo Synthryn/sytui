@@ -260,7 +260,7 @@ describe("notifications", () => {
     [{ TERM: "foot" }, "osc777"],
     [{ TERM_PROGRAM: "Apple_Terminal" }, "none"],
     [{ TERM_PROGRAM: "vscode" }, "none"],
-    [{ WT_SESSION: "g" }, "none"],
+    [{ WT_SESSION: "g" }, "osc777"],
     [{ MOSH_IP: "x", KITTY_WINDOW_ID: "1" }, "none"],
     [{}, "osc777"],
   ])("uses %j -> %s", (environment, value) => {

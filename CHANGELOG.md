@@ -8,6 +8,7 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Added
 
+- `notify` rings the bell where the terminal shows no notification (`bell` setting, on by default).
 - `withTerminal` on the app and `useApp()` gives the terminal to another program, such as `$EDITOR`
   or a pager, and draws the app again when it is done.
 - `useProgramStatusSupport()` and `programStatusSupport` on the app ask the terminal whether it keeps

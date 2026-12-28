@@ -765,7 +765,8 @@ export default defineConfig({
   mouse: "auto", // auto | capture | passthrough
   copyOnSelect: "auto", // auto | true | false
   copyHosts: ["rex", "herdr"], // hosts that copy a selection themselves
-  notifications: "auto", // auto | off | osc99 | osc9 | osc777
+  notifications: "auto", // auto | off | bell | osc99 | osc9 | osc777
+  bell: true, // whether notify may ring the terminal bell
   hyperlinks: "auto", // auto | true | false
 });
 ```
@@ -890,7 +891,7 @@ change, so a memoized child sees it. `subscribe` is the same signal for code out
 | `keyboardProtocol`  | `kitty`, `legacy`, `unknown`                                                                                                           | Inferred from the terminal; tmux, screen and Mosh are `legacy`. No probe reply reaches TypeScript, so this is never `observed`.                                                                                                                             |
 | `superKey`          | `unbound-only`, `unavailable`, `unknown`                                                                                               | `unbound-only`: Super/Cmd chords arrive through the Kitty keyboard protocol except the ones the terminal binds itself. See [Limitations](../limitations.md#super-and-cmd).                                                                                  |
 | `clipboard`         | `osc52`, `unavailable`, `unknown`                                                                                                      | The `clipboard` capability when observed; otherwise a per-terminal table.                                                                                                                                                                                   |
-| `notifications`     | `osc99`, `osc9`, `osc777`, `none`                                                                                                      | Kitty reads OSC 99; Ghostty, WezTerm, iTerm2 and Rex read OSC 9; foot reads OSC 777; Apple Terminal, VS Code, Windows Terminal and Mosh have none. Unidentified terminals fall back to OSC 777 (`unknown`).                                                 |
+| `notifications`     | `osc99`, `osc9`, `osc777`, `none`                                                                                                      | Kitty reads OSC 99; Ghostty, WezTerm, iTerm2 and Rex read OSC 9; foot and Windows Terminal (1.26) read OSC 777; Apple Terminal, VS Code and Mosh have none. Unidentified terminals fall back to OSC 777 (`unknown`).                                                 |
 
 ### `useClipboard()`
 
@@ -1017,20 +1018,29 @@ sequence. `hyperlinks: true` or `false` forces them on or off. A caller that pas
 ### `useNotify()`
 
 `notify({ title, body, urgency })` writes one desktop-notification sequence and resolves to
-`{ emitted: true, route, wrap, acceptance: "unconfirmed" }` or `{ emitted: false, reason, message }`
-with `reason` one of `disabled`, `unsupported`, `invalid`, `unavailable`, `failed`. `emitted`
+`{ emitted: true, route, wrap, bell, acceptance: "unconfirmed" }` or `{ emitted: false, reason, message }`
+with `reason` one of `disabled`, `unsupported`, `invalid`, `unavailable`, `failed`, `focused`, `rate-limited`. `emitted`
 means the sequence reached the terminal, not that it was shown. The route follows
 `environment.notifications` unless the `notifications` setting (or the `route` option of one call)
-forces `osc99`, `osc9` or `osc777`, or turns notifications `off`:
+forces `bell`, `osc99`, `osc9` or `osc777`, or turns notifications `off`:
 
 | Route    | Bytes                                                                                            | Urgency             |
 | -------- | ------------------------------------------------------------------------------------------------ | ------------------- |
 | `osc99`  | `ESC ] 99 ; i=<id>:d=0:u=<n> ; <title> ESC \` then `ESC ] 99 ; i=<id>:d=1:p=body ; <body> ESC \` | `u=0`, `u=1`, `u=2` |
-| `osc9`   | `ESC ] 9 ; <title>: <body> BEL`                                                                  | not carried         |
+| `osc9`   | `ESC ] 9 ; <title>: <body> BEL` (a space before a leading digit)                                 | not carried         |
 | `osc777` | `ESC ] 777 ; notify ; <title> ; <body> BEL` (a `;` in the title becomes `,`)                     | not carried         |
+| `bell`   | `BEL`                                                                                            | not carried         |
 
-The title is at most 256 characters and the body 4096; control characters become spaces so text
-cannot end the sequence early. Under GNU screen, titles and notification text are printable ASCII
+A Kitty title or body over 2,048 bytes is split into several chunks, `appName` is sent as its
+application name, and inside screen the chunks end with BEL.
+
+The bell rings where the terminal has no notification sequence, and beside one that may not arrive:
+in tmux, which drops it unless `allow-passthrough` is on, and in Windows Terminal, which shows one
+from 1.26 on with its setting enabled. It rings at most once a second. The `bell` setting, or `bell`
+on one call, turns it off.
+
+The title is at most 256 characters and the body 4096; control characters become spaces and invisible
+ones such as bidi overrides are removed, so text cannot reorder itself or end the sequence early. Under GNU screen, titles and notification text are printable ASCII
 (`?` for the rest), because screen would read some characters as escape codes. Native OS delivery stays in the application.
 
 ### `useTerminalTitle()`
@@ -1038,9 +1048,11 @@ cannot end the sequence early. Under GNU screen, titles and notification text ar
 `terminalTitle(title)` sets the terminal window or tab title with `ESC ] 2 ; <title> BEL` and
 resolves to `{ set: true }` or `{ set: false, reason, message }` with `reason` one of `invalid`,
 `unavailable`, `failed`. `set` means the sequence reached the terminal, not that the title changed.
-Control characters are removed; a title over 256 characters is refused as `invalid`. The first
+Control and invisible characters are removed; a title over 256 characters is refused as `invalid`. The first
 title also saves the person's own on the terminal's title stack (`ESC [ 22 ; 2 t`);
-`terminalTitle(null)` restores it (`ESC [ 23 ; 2 t`), and so does closing the app. The sequence is
+`terminalTitle(null)` restores it, and so does closing the app or ending the process: an empty title
+(for WezTerm, `wezterm`) for terminals without a title stack, then `ESC [ 23 ; 2 t`. A title you set
+by hand in such a terminal is lost. The sequence is
 never wrapped for tmux or screen, which read it as the pane title.
 
 ### `useApp().writeSequence(sequence)`

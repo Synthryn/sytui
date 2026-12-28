@@ -8,16 +8,19 @@ import { terminalSafe } from "../../src/terminal-services/terminal-safe.ts";
 
 const text = (bytes: Uint8Array): string => Buffer.from(bytes).toString("utf8");
 
-function titled(failure?: string) {
+function titled(failure?: string, environment?: Record<string, string>) {
   const written: string[] = [];
-  const title = nativeTerminalTitle({
-    session: {
-      writeTerminalSequence: (sequence: Uint8Array): Promise<void> => {
-        written.push(text(sequence));
-        return failure === undefined ? Promise.resolve() : Promise.reject(new Error(failure));
+  const title = nativeTerminalTitle(
+    {
+      session: {
+        writeTerminalSequence: (sequence: Uint8Array): Promise<void> => {
+          written.push(text(sequence));
+          return failure === undefined ? Promise.resolve() : Promise.reject(new Error(failure));
+        },
       },
     },
-  });
+    environment === undefined ? undefined : () => detectEnvironment({ environment }),
+  );
   return { ...title, written };
 }
 
@@ -48,7 +51,7 @@ describe("terminal title", () => {
     await terminalTitle(null);
     await terminalTitle(null);
     await restore();
-    expect(written).toEqual(["\x1b[22;2t\x1b]2;t\x07", "\x1b[23;2t"]);
+    expect(written).toEqual(["\x1b[22;2t\x1b]2;t\x07", "\x1b]2;\x07\x1b[23;2t"]);
   });
 
   it("restore on close pops a pushed title, and a set after null pushes again", async () => {
@@ -56,7 +59,17 @@ describe("terminal title", () => {
     await terminalTitle("t");
     await restore();
     await terminalTitle("u");
-    expect(written).toEqual(["\x1b[22;2t\x1b]2;t\x07", "\x1b[23;2t", "\x1b[22;2t\x1b]2;u\x07"]);
+    expect(written).toEqual(["\x1b[22;2t\x1b]2;t\x07", "\x1b]2;\x07\x1b[23;2t", "\x1b[22;2t\x1b]2;u\x07"]);
+  });
+
+  it("restores WezTerm by name, and restores on process exit only while pushed", async () => {
+    const listeners = process.listenerCount("exit");
+    const { terminalTitle, restore, written } = titled(undefined, { TERM_PROGRAM: "WezTerm" });
+    await terminalTitle("t");
+    expect(process.listenerCount("exit")).toBe(listeners + 1);
+    await restore();
+    expect(process.listenerCount("exit")).toBe(listeners);
+    expect(written[1]).toBe("\x1b]2;wezterm\x07\x1b[23;2t");
   });
 
   it("a failed first write leaves nothing pushed", async () => {
