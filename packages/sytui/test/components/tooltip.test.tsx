@@ -39,17 +39,21 @@ describe("Tooltip", () => {
     await unmountAll();
   });
 
-  it("draws an arrow that points at its trigger", async () => {
+  it("draws an arrow on the border of a bordered tooltip", async () => {
     const element = h(
       TooltipTrigger,
       { isOpen: true },
       h(Button, null, "alpha"),
-      h(Tooltip, { placement: "bottom" }, h(OverlayArrow), h("text", null, "tip")),
+      h(
+        Tooltip,
+        { placement: "bottom", className: "border" },
+        h(OverlayArrow),
+        h("text", null, "tip"),
+      ),
     );
     const view = await mount(element, SIZE);
     const lines = view.frame().split("\n");
     const arrowRow = lines.findIndex((line) => line.includes("▲"));
-    console.log(view.frame());
     expect(arrowRow).toBeGreaterThanOrEqual(0);
     expect(arrowRow).toBeLessThan(lines.findIndex((line) => line.includes("tip")));
   });

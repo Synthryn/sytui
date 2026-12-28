@@ -465,3 +465,18 @@ describe("DatePicker calendar on cells", () => {
     expect(view.frame()).toContain("6/10/2026");
   });
 });
+
+describe("Group inside a picker popover", () => {
+  it("does not take the field's identity", async () => {
+    const view = await mount(
+      h(
+        DatePicker<DateValue>,
+        { "aria-label": "Date", defaultOpen: true },
+        h(Group, null, input()),
+        h(Popover, null, h(Dialog, null, h(Group, null, h("text", null, "inside")))),
+      ),
+      SIZE,
+    );
+    expect(view.frame()).toContain("inside");
+  });
+});

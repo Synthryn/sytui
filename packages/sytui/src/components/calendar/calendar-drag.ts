@@ -1,6 +1,6 @@
 import type { CalendarDate } from "@internationalized/date";
 import { useRef } from "react";
-import { focusHostOf, instanceOfHandle } from "../../react/index.ts";
+import { focusHostOf, instanceOfHandle, type DirectHandle } from "../../react/index.ts";
 import { useEvent } from "../shared/utils.ts";
 import type { AnyCalendarState, CalendarParts } from "./calendar-shared.ts";
 
@@ -19,7 +19,7 @@ export function useRangeDrag(state: AnyCalendarState): Pick<CalendarParts, "begi
     state.selectDate(dragged.to);
     state.setFocusedDate(dragged.to);
   });
-  const beginDrag = useEvent<CalendarParts["beginDrag"]>((date, target) => {
+  const beginDrag = useEvent((date: CalendarDate, target: DirectHandle): void => {
     const instance = instanceOfHandle(target);
     const host = instance === undefined ? undefined : focusHostOf(instance);
     if (host === undefined || !("highlightDate" in state) || state.anchorDate !== null) return;
@@ -30,7 +30,7 @@ export function useRangeDrag(state: AnyCalendarState): Pick<CalendarParts, "begi
       finish();
     });
   });
-  const dragTo = useEvent<CalendarParts["dragTo"]>((date) => {
+  const dragTo = useEvent((date: CalendarDate): boolean => {
     const dragged = drag.current;
     if (dragged === null || !("highlightDate" in state)) return false;
     // The press becomes a range only once it reaches another day, so a click stays a click.

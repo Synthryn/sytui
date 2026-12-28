@@ -1,6 +1,6 @@
 import { omitUndefined } from "../../runtime/optional.ts";
 import { createElement, useState, type ReactElement, type ReactNode, type Ref } from "react";
-import type { LayoutEvent } from "../../react/direct/public-instance.ts";
+import type { LayoutEvent } from "../shared/events.ts";
 import type { DirectHandle } from "../../react/index.ts";
 import { chartCanvas, chartSeriesColor, type ChartCanvasLabel } from "./chart-canvas.ts";
 import { textWidth } from "./chart-axes-labels.ts";

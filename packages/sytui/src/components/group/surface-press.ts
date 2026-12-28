@@ -1,8 +1,8 @@
 import type { DirectInstance } from "../../react/direct/contract.ts";
+import type { DirectRect } from "../../react/index.ts";
 import { instanceOfHandle, publicInstanceOf } from "../../react/direct/public-instance.ts";
 import { isFocusable, isPressable } from "../../direct-interaction-props.ts";
 import type { DirectHandle, PointerEvent } from "../shared/events.ts";
-import type { DirectRect } from "../../direct-event-types.ts";
 
 /** The focusable elements of a field box, in tree order. */
 function focusables(root: DirectInstance): DirectInstance[] {

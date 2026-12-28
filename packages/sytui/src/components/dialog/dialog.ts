@@ -1,3 +1,4 @@
+import { GroupContext } from "../group/group.ts";
 import * as React from "react";
 import {
   createElement,
@@ -99,6 +100,8 @@ export function Dialog(props: DialogProps): ReactElement {
       Provider,
       {
         values: [
+          // An outer field's group props stop here: a Group in a picker's popover would take its id.
+          provide(GroupContext, null),
           provide(HeadingContext, {
             slots: { [DEFAULT_SLOT]: {}, title: { id: titleId, level: 2 } },
           }),

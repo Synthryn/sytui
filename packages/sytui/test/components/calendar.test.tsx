@@ -363,13 +363,13 @@ describe("Calendar", () => {
 
   it("shows today as selected once it is picked", async () => {
     const chosen = today(getLocalTimeZone());
-    const paint = async (value: CalendarDate | null): Promise<string> => {
+    const paint = async (value: CalendarDate | null) => {
       const view = await mount(calendar({ defaultValue: value, defaultFocusedValue: chosen }), {
         columns: 40,
         rows: 26,
         painted: true,
       });
-      return view.cell(String(chosen.day)).background ?? "";
+      return view.cell(String(chosen.day)).background;
     };
 
     const unpicked = await paint(null);
