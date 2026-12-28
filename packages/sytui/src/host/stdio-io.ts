@@ -178,7 +178,7 @@ export class StdioOutputIo {
       if (error === undefined || error === null) {
         resolve();
         // A stream reports a failure after its callback but before the next turn of the loop.
-        startImmediate(() => this.#output.off("error", reject));
+        startImmediate(() => this.#output.removeListener("error", reject));
       } else reject(error);
     });
     return promise;
