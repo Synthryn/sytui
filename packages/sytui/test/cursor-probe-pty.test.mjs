@@ -240,6 +240,13 @@ async function runChild({ answer, authority = "configured", environment = {}, re
     held.push(reply);
     if (run.headerAt !== null) releaseReplies();
   };
+  // One challenge at session start and one when the host binds its route; a resize adds one.
+  let settleKeySent = false;
+  const sendSettleKey = () => {
+    if (settleKeySent || held.length > 0 || run.probes.length < (resize ? 3 : 2)) return;
+    settleKeySent = true;
+    terminal.write("s");
+  };
   const releaseReplies = () => {
     for (const reply of held.splice(0)) {
       run.firstReplyAt ??= performance.now();
@@ -306,6 +313,7 @@ async function runChild({ answer, authority = "configured", environment = {}, re
       }
       consume();
       if (run.headerAt !== null) releaseReplies();
+      sendSettleKey();
       scanMarkers();
       if (run.markers.some((marker) => marker.name === "closed")) {
         terminal.kill();
