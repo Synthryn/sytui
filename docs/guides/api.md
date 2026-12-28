@@ -737,9 +737,9 @@ reflows inside whatever pane holds it:
 </aside>
 ```
 
-A `rem` of the breakpoint is one column: `@xs` is 20 cells, `@sm` 24, `@md` 28, `@lg` 32, `@xl` 36,
-and a bound is inclusive (`@md` applies at 28 cells). The viewport variants `sm:` (40 cells), `md:`
-(48), `lg:` (64) still measure the terminal. Name a container with `@container/name` and address it with `@md/name:`.
+A `rem` of the breakpoint is two columns: `@xs` is 40 cells, `@sm` 48, `@md` 56, `@lg` 64, `@xl` 72,
+and a bound is inclusive (`@md` applies at 56 cells). The viewport variants `sm:` (80 cells), `md:`
+(96), `lg:` (128) still measure the terminal. Name a container with `@container/name` and address it with `@md/name:`.
 
 ## Configuration
 

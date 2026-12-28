@@ -130,9 +130,9 @@ impl SolveContext<'_, '_> {
             scrollbar_gutters(node) != (0, 0),
         );
         let absolute_containing_block = if node.position == LayoutPosition::Static {
-            containing_block.unwrap_or(geometry.content)
+            containing_block.unwrap_or((geometry.content, child_clip))
         } else {
-            geometry.content
+            (geometry.content, child_clip)
         };
         let axes = scroll_axes(node);
         let is_port = axes.columns || axes.rows;

@@ -115,6 +115,7 @@ const KID_CACHE_MIN_CHILDREN: usize = 16;
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct ParentContext {
     flex: bool,
+    block: bool,
     axis: LayoutAxis,
     scrolls_main: bool,
     align: LayoutAlign,
@@ -122,6 +123,7 @@ struct ParentContext {
 
 const FRAME: ParentContext = ParentContext {
     flex: false,
+    block: false,
     axis: LayoutAxis::Column,
     scrolls_main: false,
     align: LayoutAlign::Stretch,
@@ -177,6 +179,7 @@ fn parent_context(node: &LayoutNode) -> ParentContext {
     let (horizontal, vertical) = super::helpers::overflow_axes(node);
     ParentContext {
         flex: node.display == LayoutDisplay::Flex,
+        block: node.display == LayoutDisplay::Block,
         axis: node.direction,
         scrolls_main: match node.direction {
             LayoutAxis::Row => horizontal,
@@ -444,14 +447,14 @@ impl LayoutTree {
         let SyncedKids { kids, prior_kids, resynced, kid_cache } =
             self.sync_children(node, own, depth, overlays_before, visited)?;
         let style = lower_style(node, parent, root);
-        match Refine::of(node) {
+        // A node that leaves refinement still has its solved size in the runtime style.
+        let unrefined = match Refine::of(node) {
             Some(refine) => {
                 self.refined.insert(node.id, refine);
+                false
             }
-            None => {
-                self.refined.remove(&node.id);
-            }
-        }
+            None => self.refined.remove(&node.id).is_some(),
+        };
         let leaf = kids.is_empty().then(|| Leaf {
             id: node.id,
             generation: node.generation,
@@ -497,7 +500,7 @@ impl LayoutTree {
             entry.overlays.clear();
             entry.overlays.extend_from_slice(&self.overlays[overlays_before..]);
             entry.kid_cache = kid_cache;
-            if entry.style != style {
+            if unrefined || entry.style != style {
                 Self::runtime(self.tree.set_style(entry.node, style.clone()))?;
                 entry.style = style;
             }

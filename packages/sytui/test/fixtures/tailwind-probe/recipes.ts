@@ -235,20 +235,20 @@ const scrolled = async (mounted: Actor, on: boolean): Promise<void> => {
 };
 
 const SIZES: Readonly<Record<string, readonly [number, number]>> = {
-  "sm:flex": [40, 24],
-  "md:grid-cols-2": [48, 24],
-  "lg:p-8": [64, 24],
-  "max-md:hidden": [47, 24],
-  "min-[40rem]:flex": [40, 24],
+  "sm:flex": [80, 24],
+  "md:grid-cols-2": [96, 24],
+  "lg:p-8": [128, 24],
+  "max-md:hidden": [95, 24],
+  "min-[40rem]:flex": [80, 24],
   "portrait:hidden": [30, 24],
   "landscape:hidden": [80, 24],
 };
 const OFF_SIZE: Readonly<Record<string, readonly [number, number]>> = {
-  "sm:flex": [39, 24],
-  "md:grid-cols-2": [47, 24],
-  "lg:p-8": [63, 24],
-  "max-md:hidden": [48, 24],
-  "min-[40rem]:flex": [39, 24],
+  "sm:flex": [79, 24],
+  "md:grid-cols-2": [95, 24],
+  "lg:p-8": [127, 24],
+  "max-md:hidden": [96, 24],
+  "min-[40rem]:flex": [79, 24],
   "portrait:hidden": [80, 24],
   "landscape:hidden": [30, 24],
 };

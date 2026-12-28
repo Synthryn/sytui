@@ -25,8 +25,8 @@ pub(super) fn dimension(value: f64, unit: &str) -> Option<LengthSum> {
         "em" => sum.em = value,
         // A terminal line is one cell high and a character is one cell wide.
         "ch" | "lh" | "rlh" => sum.ch = value,
-        "vw" | "svw" | "lvw" | "dvw" => sum.vw = value,
-        "vh" | "svh" | "lvh" | "dvh" => sum.vh = value,
+        "vw" | "svw" | "lvw" | "dvw" | "vi" => sum.vw = value,
+        "vh" | "svh" | "lvh" | "dvh" | "vb" => sum.vh = value,
         "in" => sum.px = value * 96.0,
         "cm" => sum.px = value * 96.0 / 2.54,
         "mm" => sum.px = value * 96.0 / 25.4,

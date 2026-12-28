@@ -246,6 +246,7 @@ impl EngineState {
         dirty.extend(engine.set_forced_colors(environment.forced_colors).dirty);
         dirty.extend(engine.set_contrast(environment.contrast).dirty);
         dirty.extend(engine.set_portrait(portrait).dirty);
+        dirty.extend(engine.set_grid(Some(!self.pixel_text)).dirty);
         self.program_eval.environment_fed = Some((columns, environment));
 
         let wanted = self.program_eval.container_columns.clone();
@@ -382,7 +383,9 @@ impl EngineState {
             styles.extend(text("block").map(|value| ("display".to_owned(), value)));
         }
         let flex = match styles.get("display").or_else(|| node.inline_styles.get("display")) {
-            Some(sytui_protocol::PropertyValue::Text(display)) => display.as_str() == "flex",
+            Some(sytui_protocol::PropertyValue::Text(display)) => {
+                matches!(display.as_str(), "flex" | "inline-flex")
+            }
             _ => false,
         };
         if flex

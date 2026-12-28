@@ -166,6 +166,13 @@ const ariaDataTree = (on: boolean, state: string): ReactElement =>
   column(
     label("A", "aria-selected:font-bold", { "aria-selected": on }),
     label("D", "bg-red-500 data-[state=open]:bg-blue-500", { "data-state": state }),
+    label("E", "bg-red-500 data-[busy]:bg-blue-500", on ? { "data-busy": "" } : {}),
+    label(
+      "W",
+      "bg-red-500 data-[rows=two_words]:bg-blue-500",
+      on ? { "data-rows": "two words" } : {},
+    ),
+    label("O", "bg-red-500 open:bg-blue-500", { open: on }),
     ...swatches,
   );
 
@@ -253,12 +260,12 @@ describe("direct variants on a real native cell session", () => {
     ).not.toHaveLength(0);
   });
 
-  it("hides md:hidden exactly at 48 columns", async () => {
-    const result = await mount(column(label("responsive", "md:hidden")), { columns: 47 });
+  it("hides md:hidden exactly at 96 columns", async () => {
+    const result = await mount(column(label("responsive", "md:hidden")), { columns: 95 });
     expect(result.queryByText("responsive")).not.toBeNull();
-    await result.user.resize(48, 24);
+    await result.user.resize(96, 24);
     expect(result.queryByText("responsive")).toBeNull();
-    await result.user.resize(47, 24);
+    await result.user.resize(95, 24);
     expect(result.queryByText("responsive")).not.toBeNull();
   });
 
@@ -282,9 +289,14 @@ describe("direct variants on a real native cell session", () => {
     const { R, B } = swatchColors(observed);
     expect(observed.cell("A").bold).toBe(false);
     expect(observed.cell("D").background).toEqual(R);
+    expect(observed.cell("E").background).toEqual(R);
+    expect(observed.cell("O").background).toEqual(R);
     await result.rerender(ariaDataTree(true, "open"));
     expect(observed.cell("A").bold).toBe(true);
     expect(observed.cell("D").background).toEqual(B);
+    expect(observed.cell("E").background).toEqual(B);
+    expect(observed.cell("O").background).toEqual(B);
+    expect(observed.cell("W").background).toEqual(B);
   });
 
   it("paints the inverse and dim utilities, combined, inherited and variant-gated", async () => {
@@ -626,7 +638,7 @@ describe("live restyle of a mounted screen", () => {
   });
 });
 
-// A rem is one column: @md is 28rem (28 cells) and the viewport md is 48rem (48 cells); a cell is 8 px wide.
+// A rem is two columns: @md is 28rem (56 cells) and the viewport md is 48rem (96 cells); a cell is 8 px wide.
 const pane = (cells: number): ReactElement =>
   column(
     h(
@@ -646,13 +658,13 @@ describe("container variants inside a pane", () => {
   afterEach(cleanup);
 
   it.each([
-    [27, "B"],
-    [28, "R"],
+    [55, "B"],
+    [56, "R"],
   ] as const)(
     "a %i-cell pane paints the container variant as %s while the viewport variant stays on",
     async (cells, expected) => {
       const observed = observe();
-      await mount(pane(cells), { columns: 100 });
+      await mount(pane(cells), { columns: 100, rows: 24 });
       const colors = swatchColors(observed);
       const { R } = colors;
       expect(observed.cell("C").background).toEqual(colors[expected]);
@@ -684,7 +696,7 @@ describe("container variants inside a pane", () => {
     const result = await mount(pane(20), { columns: 100 });
     const { R, B } = swatchColors(observed);
     expect(observed.cell("C").background).toEqual(B);
-    await result.rerender(pane(40));
+    await result.rerender(pane(64));
     expect(observed.cell("C").background).toEqual(R);
     await result.rerender(pane(20));
     expect(observed.cell("C").background).toEqual(B);

@@ -11,7 +11,7 @@ use super::model::{
 use super::overlay::{matches_presentation, presentation_result};
 use super::paths::node_at_path;
 use super::solver::LayoutTree;
-use super::types::{NodeBox, SolveWork};
+use super::types::{ContainingBlock, SolveWork};
 
 /// The previous mapping of a retained tree and the nodes that changed since it was made.
 #[derive(Clone, Copy, Debug)]
@@ -251,7 +251,7 @@ pub(crate) struct LayoutSnapshot {
     pub(crate) placement_ranges: Arc<IdMap<u64, (usize, usize)>>,
     pub(crate) visible_scroll_anchors: Vec<LayoutVisibleChildAnchor>,
     pub(crate) inherited_clips: IdMap<u64, Option<LayoutRect>>,
-    pub(crate) containing_blocks: IdMap<u64, Option<NodeBox>>,
+    pub(crate) containing_blocks: IdMap<u64, Option<ContainingBlock>>,
 }
 
 /// Whether every dirty text leaf still fits its retained content box on one measured extent: its

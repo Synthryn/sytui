@@ -41,12 +41,11 @@ function attributes(props: Props, prefix: string): Entries {
     const key = name.slice(prefix.length);
     const value = textOf(props[name]);
     if (key === "" || key.length > MAX_KEY || value === null) continue;
+    // An empty value still counts: `data-[open]:` matches on presence.
     if (value.length > MAX_VALUE) continue;
-    // The host rejects whitespace and control characters in an evidence value; a label or a file
-    // name must not fail the commit.
-    if (/[\s\p{Cc}]/u.test(value)) continue;
-    // An empty attribute (`data-open=""`) is present; the host takes no empty value.
-    entries.push({ key, value: value === "" ? "true" : value });
+    // The host rejects control characters; a multi-line `aria-label` must not fail the commit.
+    if (/\p{Cc}/u.test(value)) continue;
+    entries.push({ key, value });
   }
   return entries.toSorted((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }

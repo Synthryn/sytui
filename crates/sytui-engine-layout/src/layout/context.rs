@@ -21,7 +21,7 @@ use super::model::{
 use super::overlay_model::{LayoutOverlay, LayoutOverlayGeometry};
 use super::solver::LayoutTree;
 use super::style::{LayoutGridBound, LayoutGridLine, MAX_LAYOUT_GRID_TRACKS};
-use super::types::{NodeBox, SolveWork};
+use super::types::{ContainingBlock, NodeBox, SolveWork};
 use super::work::LayoutSnapshot;
 
 fn fingerprint_style_fields(hash: &mut u64, node: &LayoutNode) {
@@ -127,7 +127,7 @@ pub(crate) struct SolveContext<'cache, 'previous> {
     /// and a node missing from `subtree_dirty` sits in such a subtree and is unchanged.
     pub(crate) skipping: bool,
     pub(crate) inherited_clips: IdMap<u64, Option<LayoutRect>>,
-    pub(crate) containing_blocks: IdMap<u64, Option<NodeBox>>,
+    pub(crate) containing_blocks: IdMap<u64, Option<ContainingBlock>>,
     pub(crate) seen: IdSet<u64>,
     pub(crate) node_count: usize,
     pub(crate) placements: Vec<LayoutPlacement>,
@@ -420,6 +420,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         fingerprint_layout_align(&mut hash, node.align);
         fingerprint_layout_align(&mut hash, node.align_content);
         fingerprint_option_layout_align(&mut hash, node.align_self);
+        fingerprint_bool(&mut hash, node.shrink_to_fit);
         fingerprint_bool(&mut hash, node.overlay);
         fingerprint_bool(&mut hash, node.cell_fallback);
         fingerprint_layout_overflow(&mut hash, node.overflow);

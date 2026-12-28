@@ -735,7 +735,7 @@ function isValidKeyValueStates(value: unknown): boolean {
     if (
       !isNonEmptyString(key) ||
       key.length > MAX_NATIVE_STYLE_DATA_KEY_LENGTH ||
-      !isNonEmptyString(text) ||
+      typeof text !== "string" ||
       text.length > MAX_NATIVE_STYLE_DATA_VALUE_LENGTH
     ) {
       return false;

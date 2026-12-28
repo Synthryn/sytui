@@ -30,6 +30,7 @@ import { SytuiAppError } from "./errors.ts";
 import type { SytuiRenderRoot } from "./facade-types.ts";
 import type { SytuiActionHandlers } from "./input-binding.ts";
 import type { DirectHostBindings, FrameSource } from "./host-source.ts";
+import { runExitSaves } from "./core/exit-saves.ts";
 import { logEvent } from "./core/logging.ts";
 import {
   containHandlerErrors,
@@ -40,7 +41,6 @@ import { assertThemeTokens } from "./theme-diagnostics.ts";
 
 import {
   createTailwindCompiler,
-  savePendingSnapshots,
   type TailwindCompiler,
   type TailwindCompilerOptions,
 } from "./tailwind/compiler.ts";
@@ -292,7 +292,7 @@ function createUnmount(parts: {
     } finally {
       parts.root.release();
       parts.env.dispose();
-      savePendingSnapshots();
+      runExitSaves();
     }
   };
 }

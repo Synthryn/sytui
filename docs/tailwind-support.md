@@ -272,12 +272,15 @@ variant catalogue in `style_catalog/variants/unsupported.rs`. That list is only 
 and inspection routes, so its `supported: false` rows (`dark`, `data`, `aria`, `max`, `min`, ...) do not
 stop a class that works here. Measured by mounting a view and comparing the indent of its text with the
 variant on and off: `dark:` (with a dark colour scheme), `max-md:`, `aria-*` and `data-*` activate.
-A breakpoint `rem` is one column: `sm:` and `min-[40rem]:` apply from 40 columns, `md:` from 48, and
-`max-[40rem]:` below 40.
+A breakpoint `rem` is two columns, as for a width: `sm:` and `min-[40rem]:` apply from 80 columns,
+`md:` from 96, and `max-[40rem]:` below 80.
 `print:` and `pointer-coarse:` never activate (a terminal is not printed and has no touch pointer);
 `min-[60ch]:` switches at 60 columns; `portrait:` and `landscape:` follow the viewport; `ltr:` and `rtl:`
 follow the nearest `dir`; `supports-[...]` is decided by the supported-property catalogue; `has-[...]`
 tracks its descendants. See `docs/limitations.md`, "Media and environment variants".
+
+`cell:` applies while frames are drawn on terminal cells and `pixel:` while they are drawn as
+pixels, so `cell:h-3 pixel:h-2` follows the route, also when it changes during a session.
 
 | Utility | Cell route | Kitty route | Cause | Note |
 | --- | --- | --- | --- | --- |

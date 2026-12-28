@@ -1,15 +1,15 @@
 /** Official Tailwind v4 `compile()` output to contract records: no scanner, preflight or terminal resolution. */
+import { cancelExitSave, saveAtExit } from "../core/exit-saves.ts";
 import { logEvent, logSuppressedFailure } from "../core/logging.ts";
 import { at } from "../runtime/indexed.ts";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { atRuleConditions, mapSelector, UnsupportedError } from "./conditions.ts";
+import { UnsupportedError } from "./conditions.ts";
 import {
   RECORD_LIMITS,
   RecordContractError,
   validateProgramRecord,
-  type Condition,
   type ProgramRecord,
 } from "./contract.ts";
 import { isProduction } from "../env/env.ts";
@@ -22,15 +22,15 @@ import {
   type Official,
 } from "./official.ts";
 import {
-  readTree,
-  treeOf,
-  wireOf,
-  walkTree,
-  type TreeNode,
-  type TreeBlock,
-  type TreeRule,
-} from "./rule-tree.ts";
-import { unescapeIdent, type Specificity } from "./selector.ts";
+  type Branch,
+  type Index,
+  usedDefaults,
+  layeredSpecificity,
+  indexOfSheet,
+  derive,
+} from "./rule-index.ts";
+import { wireOf, type TreeNode } from "./rule-tree.ts";
+
 import {
   isTailwindSnapshot,
   readSnapshotFile,
@@ -114,8 +114,13 @@ export interface TailwindCompiler {
 
 const COMPILER = "tailwindcss@4.3.5";
 /** SyTUI terminal emphasis: Tailwind has no `inverse` or `dim`; the engine lowers these properties. */
-const SYTUI_UTILITIES =
-  "@utility inverse { text-inverse: inverse; }\n@utility dim { text-intensity: dim; }";
+const SYTUI_UTILITIES = [
+  "@utility inverse { text-inverse: inverse; }",
+  "@utility dim { text-intensity: dim; }",
+  // The route frames are drawn on: terminal cells, or pixels.
+  "@custom-variant cell (@media (grid));",
+  "@custom-variant pixel (@media not (grid));",
+].join("\n");
 const UTILITIES = "@layer utilities { @tailwind utilities; }";
 const DEFAULT_MAX_CANDIDATES = 1024;
 const DEFAULT_MAX_STRINGS = 512;
@@ -131,54 +136,6 @@ type SnapshotStore = (
   tree: readonly TreeNode[],
 ) => void;
 
-const pendingSaves = new Set<() => void>();
-let exitHooked = false;
-
-/** Saves what still waits for its quiet moment. An app a signal ends never reaches `exit`. */
-export function savePendingSnapshots(): void {
-  pendingSaves.forEach((pending) => pending());
-}
-
-/** Runs `save` when the process exits unless it ran before; saving is synchronous, as exit requires. */
-function saveAtExit(save: () => void): void {
-  if (!exitHooked) {
-    exitHooked = true;
-    process.once("exit", savePendingSnapshots);
-  }
-  pendingSaves.add(save);
-}
-
-const CLASS_TOKEN = /\.((?:\\[0-9a-fA-F]{1,6}\s?|\\.|[^\s.#[\]:>+~,()*&\\])+)/gu;
-
-interface Declared {
-  readonly property: string;
-  readonly value: string;
-  readonly important: boolean;
-}
-interface Branch {
-  id: number;
-  /** Position of the owning rule in the candidate's rule list, for `ruleOrder` refresh. */
-  readonly slot: number;
-  readonly selector: string;
-  readonly conditions: Condition;
-  readonly subject: ProgramRecord["subject"];
-  readonly filter: Condition;
-  readonly layer: string;
-  readonly specificity: Specificity;
-  readonly declarations: readonly Declared[];
-}
-interface RuleRef {
-  readonly rule: TreeRule;
-  readonly selector: string;
-  readonly order: number;
-}
-type Default = ProgramRecord["customPropertyDefaults"][number];
-interface Index {
-  readonly tree: readonly TreeNode[];
-  readonly byClass: Map<string, RuleRef[]>;
-  /** Every official custom-property default of the sheet, in document order. */
-  readonly defaults: ReadonlyMap<string, Default>;
-}
 interface Entry {
   readonly name: string;
   readonly status: "records" | "unknown" | "unsupported";
@@ -198,154 +155,21 @@ interface CachedString {
   readonly result: TailwindCompileResult;
 }
 
-const VAR_REF = /var\(\s*(--[^\s,)]+)/gu;
-
-/** Only the defaults the declarations reference, directly or through other defaults. */
-function usedDefaults(
-  declared: readonly Declared[],
-  defaults: ReadonlyMap<string, Default>,
-): Default[] {
-  const used = new Set<string>();
-  const queue: string[] = [];
-  const scan = (text: string): void => {
-    for (const match of text.matchAll(VAR_REF)) {
-      const name = match[1];
-      if (name !== undefined && defaults.has(name) && !used.has(name)) {
-        used.add(name);
-        queue.push(name);
-      }
-    }
-  };
-  for (const declaration of declared) scan(declaration.value);
-  for (let cursor = 0; cursor < queue.length; cursor += 1) {
-    scan(defaults.get(queue[cursor] ?? "")?.value ?? "");
+/**
+ * The app's theme without its `tailwindcss` imports, whose theme and utilities are already part of
+ * the compiled source (there is no preflight). Other files and modules cannot be loaded.
+ */
+function appTheme(theme: string): string {
+  const own = theme
+    .replaceAll(/\/\*[\s\S]*?\*\//g, "")
+    .replaceAll(/@import\s+(?:url\()?["']tailwindcss(?:\/[\w.-]+)?["']\)?[^;]*;/g, "");
+  const unsupported = /@(?:import|plugin|config)\s[^;{]*/.exec(own);
+  if (unsupported !== null) {
+    throw new RangeError(
+      `tailwind.theme cannot use "${unsupported[0].trim()}": only tailwindcss can be imported`,
+    );
   }
-  return [...defaults.values()].filter((entry) => used.has(entry.name));
-}
-
-function resolveSelector(rule: TreeRule): string {
-  const parent = rule.parent;
-  if (parent?.type !== "rule") return rule.selector;
-  const outer = resolveSelector(parent);
-  if (outer.includes(",") || rule.selector.includes(",")) return rule.selector;
-  return rule.selector.includes("&")
-    ? rule.selector.replaceAll("&", outer)
-    : `${outer} ${rule.selector}`;
-}
-
-/** Official emitted order = document pre-order over every rule, exactly as postcss walks it. */
-function buildIndex(tree: readonly TreeNode[]): Index {
-  const byClass = new Map<string, RuleRef[]>();
-  let order = 0;
-  const defaults = new Map<string, Default>();
-  walkTree(tree, (node) => {
-    if (node.type !== "rule") return;
-    const ref: RuleRef = { rule: node, selector: resolveSelector(node), order: order++ };
-    for (const match of ref.selector.matchAll(CLASS_TOKEN)) {
-      const name = unescapeIdent(at(match, 1));
-      const list = byClass.get(name);
-      if (list === undefined) byClass.set(name, [ref]);
-      else if (list[list.length - 1] !== ref) list.push(ref);
-    }
-  });
-  walkTree(tree, (node) => {
-    if (node.type === "rule" && node.selector === ":root, :host") {
-      walkTree(node.nodes, (d) => {
-        if (d.type === "decl" && d.prop.startsWith("--"))
-          defaults.set(d.prop, { name: d.prop, value: d.value, inherits: true });
-      });
-    }
-  });
-  walkTree(tree, (node) => {
-    if (node.type !== "atrule" || node.name !== "property") return;
-    let value = "initial";
-    let inherits = false;
-    walkTree(node.nodes, (d) => {
-      if (d.type !== "decl") return;
-      if (d.prop === "initial-value") value = d.value;
-      if (d.prop === "inherits") inherits = d.value === "true";
-    });
-    defaults.set(node.params, { name: node.params, value, inherits });
-  });
-  if (defaults.size > RECORD_LIMITS.defaults)
-    throw new RecordContractError("tailwind_record.limit");
-  return { tree, byClass, defaults };
-}
-
-/** The index of `css`, from its stored rule tree when the snapshot carries one, else parsed. */
-function indexOfSheet(css: string, tree?: readonly unknown[]): Index {
-  if (tree !== undefined) {
-    try {
-      return buildIndex(readTree(tree));
-    } catch (error: unknown) {
-      // The sheet is still good: parsing it gives the same index.
-      logSuppressedFailure("sytui.tailwind.snapshot-tree-unreadable", error);
-    }
-  }
-  return buildIndex(treeOf(css));
-}
-
-interface Walk {
-  readonly extra: readonly Condition[];
-  readonly layer: string;
-}
-
-/** Enclosing at-rules of a rule, innermost first, as the cascade reads them outward. */
-function enclosing(rule: TreeRule): Walk {
-  const extra: Condition[] = [];
-  let layer = "";
-  for (let p: TreeBlock | undefined = rule.parent; p !== undefined; p = p.parent) {
-    if (p.type !== "atrule") continue;
-    if (p.name === "layer") layer = p.params + (layer === "" ? "" : `.${layer}`);
-    else extra.push(...atRuleConditions(p.name, p.params));
-  }
-  return { extra, layer };
-}
-
-function derive(name: string, refs: RuleRef[], nextId: () => number, reuse: Branch[]): Branch[] {
-  const branches: Branch[] = [];
-  refs.forEach((ref, slot) => {
-    const mapped = mapSelector(ref.selector, name);
-    if (mapped === undefined) return;
-    const outer = enclosing(ref.rule);
-    const emit = (node: TreeBlock, walk: Walk): void => {
-      const declarations: Declared[] = [];
-      for (const child of node.nodes) {
-        if (child.type === "decl") {
-          declarations.push({
-            property: child.prop,
-            value: child.value,
-            important: child.important,
-          });
-        }
-      }
-      if (declarations.length > 0) {
-        branches.push({
-          id: reuse[branches.length]?.id ?? nextId(),
-          slot,
-          selector: ref.rule.selector,
-          conditions: { kind: "and", children: [...mapped.conditions, ...walk.extra] },
-          subject: mapped.subject,
-          filter: { kind: "and", children: mapped.filter },
-          layer: walk.layer,
-          specificity: mapped.specificity,
-          declarations,
-        });
-      }
-      for (const child of node.nodes) {
-        if (child.type !== "atrule") continue;
-        if (child.name === "layer") {
-          const layer = walk.layer === "" ? child.params : `${walk.layer}.${child.params}`;
-          emit(child, { extra: walk.extra, layer });
-        } else {
-          const extra = [...atRuleConditions(child.name, child.params), ...walk.extra];
-          emit(child, { extra, layer: walk.layer });
-        }
-      }
-    };
-    emit(ref.rule, outer);
-  });
-  return branches;
+  return own;
 }
 
 function hash(text: string): string {
@@ -373,7 +197,12 @@ class Session implements TailwindCompiler {
   private readonly candidates = new Map<string, Entry>();
   private readonly strings = new Map<string, CachedString>();
   private readonly retired: number[] = [];
-  private index: Index = { tree: [], byClass: new Map(), defaults: new Map() };
+  private index: Index = {
+    tree: [],
+    byClass: new Map(),
+    defaults: new Map(),
+    layers: { nameOf: new Map(), rank: new Map() },
+  };
   private sheet = "";
   private generation = 0;
   private builds = 0;
@@ -451,7 +280,7 @@ class Session implements TailwindCompiler {
         value: d.value,
         important: d.important,
         cssLayer: b.layer,
-        specificity: b.specificity,
+        specificity: layeredSpecificity(this.index.layers, b.layer, d.important, b.specificity),
         ruleOrder: at(refs, b.slot).order,
       })),
       conditions: b.conditions,
@@ -468,9 +297,16 @@ class Session implements TailwindCompiler {
     if (refs === undefined) return this.hold(name, "unknown");
     let entry: Entry;
     try {
-      const branches = derive(name, refs, this.nextId, previous?.branches ?? []);
+      const { branches, refused } = derive(
+        name,
+        refs,
+        this.nextId,
+        previous?.branches ?? [],
+        this.index.layers,
+      );
       // Official rules that only mention the class as a group/peer marker are not CSS for it.
-      entry = this.hold(name, branches.length === 0 ? "unknown" : "records");
+      const empty = refused.length > 0 ? "unsupported" : "unknown";
+      entry = this.hold(name, branches.length === 0 ? empty : "records", refused.join("; "));
       entry.branches = branches;
       entry.selectors = refs.map((r) => r.selector);
       this.materialize(entry);
@@ -556,7 +392,7 @@ class Session implements TailwindCompiler {
   private readonly save = (): void => {
     this.saveTimer?.cancel();
     this.saveTimer = undefined;
-    pendingSaves.delete(this.save);
+    cancelExitSave(this.save);
     const tokens = new Set([...this.base, ...this.candidates.keys()]);
     if (tokens.size <= SNAPSHOT_MAX_TOKENS) this.store?.([...tokens], this.sheet, this.index.tree);
   };
@@ -764,7 +600,10 @@ class Session implements TailwindCompiler {
       if (entry.status === "unknown") unknown.push(token);
       else if (entry.status === "unsupported") {
         unsupported.push({ candidate: token, reason: entry.reason });
-      } else records.push(...entry.records);
+      } else {
+        records.push(...entry.records);
+        if (entry.reason !== "") unsupported.push({ candidate: token, reason: entry.reason });
+      }
     }
     const generation = this.generation;
     const result: TailwindCompileResult = { records, unknown, unsupported, generation };
@@ -814,7 +653,7 @@ export function tailwindSource(options: TailwindCompilerOptions): {
   const variants = Object.entries(options.customVariants ?? {})
     .map(([name, definition]) => `@custom-variant ${name} (${definition});`)
     .join("\n");
-  const extras = [options.theme ?? "", variants].filter((part) => part !== "");
+  const extras = [appTheme(options.theme ?? ""), variants].filter((part) => part !== "");
   const stylesheet = [
     "theme.css",
     ...(options.theme === undefined ? [] : [`theme[${hash(options.theme)}]`]),

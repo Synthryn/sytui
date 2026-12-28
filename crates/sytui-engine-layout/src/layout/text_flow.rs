@@ -5,8 +5,8 @@ use std::borrow::Cow;
 
 use sytui_engine_core::SaturatingFrom;
 
-use crate::break_segments;
-use crate::{UnicodeClusterKind, default_unicode_profile, segment_utf8};
+use crate::{MAX_LINE_COLUMNS, break_segments, is_line_break, wrap_text};
+use crate::{UnicodeCluster, UnicodeClusterKind, default_unicode_profile, segment_utf8};
 
 use super::style::{
     LayoutOverflowWrap, LayoutTextPolicy, LayoutTextTransform, LayoutTextWrap, LayoutWhiteSpace,
@@ -43,27 +43,41 @@ fn width(text: &str, measure: Option<&TextMeasure>) -> usize {
     }
 }
 
-/// The longest prefix of `line`, cut at a grapheme boundary, that takes at most `columns` cells.
-fn fitting_prefix(line: &str, columns: usize, measure: Option<&TextMeasure>) -> usize {
-    let segmented = segment_utf8(line.as_bytes(), default_unicode_profile());
-    let Some(measure) = measure else {
-        // Count source bytes, not display bytes: a control character is drawn as an escape
-        // (`\u{202E}`) that is longer than its source, and a tab as several spaces.
-        let mut used = 0_usize;
-        let mut end = 0_usize;
-        for cluster in segmented.clusters() {
-            used = used.saturating_add(cluster.width);
-            if cluster.kind == UnicodeClusterKind::HardBreak || used > columns.max(1) {
-                break;
-            }
-            end = cluster.source_end;
-        }
-        return end;
-    };
-    let ends: Vec<usize> = segmented.clusters().iter().map(|cluster| cluster.source_end).collect();
-    // Widths grow with the prefix, so the widest prefix that fits is a binary search.
-    let count = ends.partition_point(|end| width(&line[..*end], Some(measure)) <= columns);
-    count.checked_sub(1).map_or(0, |index| ends[index])
+/// How many leading `clusters` take at most `columns` cells.
+fn fitting_cells(clusters: &[UnicodeCluster], columns: usize) -> usize {
+    let tab_size = default_unicode_profile().tab_size.max(1);
+    let mut used = 0_usize;
+    clusters
+        .iter()
+        .take_while(|cluster| {
+            // A tab runs to the next stop of the piece it is on.
+            used = used.saturating_add(if cluster.kind == UnicodeClusterKind::Tab {
+                tab_size - used % tab_size
+            } else {
+                cluster.width
+            });
+            cluster.kind != UnicodeClusterKind::HardBreak && used <= columns.max(1)
+        })
+        .count()
+}
+
+/// How many leading `clusters` of `line[start..]` take at most `columns` cells of proportional
+/// text. Widths grow with the prefix: the search doubles up to the first prefix too wide, so
+/// every probe is about one piece long.
+fn fitting_advance(
+    line: &str,
+    start: usize,
+    clusters: &[UnicodeCluster],
+    columns: usize,
+    measure: &TextMeasure,
+) -> usize {
+    let fits = |end: usize| width(&line[start..end], Some(measure)) <= columns;
+    let mut high = 1_usize;
+    while high <= clusters.len() && fits(clusters[high - 1].source_end) {
+        high = high.saturating_mul(2);
+    }
+    let low = high / 2;
+    low + clusters[low..high.min(clusters.len())].partition_point(|c| fits(c.source_end))
 }
 
 fn wraps(policy: &LayoutTextPolicy) -> bool {
@@ -94,17 +108,49 @@ fn collapse_spaces(line: &str) -> String {
     out
 }
 
+/// `text` split at every mandatory line break; CR LF is one break.
+fn broken_lines(text: &str) -> impl Iterator<Item = &str> {
+    let mut rest = Some(text);
+    std::iter::from_fn(move || {
+        let line = rest?;
+        let Some(at) = line.find(is_line_break) else {
+            rest = None;
+            return Some(line);
+        };
+        let tail = &line[at..];
+        let skip = if tail.starts_with("\r\n") {
+            2
+        } else {
+            tail.chars().next().map_or(1, char::len_utf8)
+        };
+        rest = Some(&tail[skip..]);
+        Some(&line[..at])
+    })
+}
+
+/// The lines of `pre-line` text: spaces collapse and none stays beside a line break.
+fn pre_lines(text: &str) -> Vec<String> {
+    let mut lines: Vec<String> = broken_lines(text).map(collapse_spaces).collect();
+    let last = lines.len().saturating_sub(1);
+    for (index, line) in lines.iter_mut().enumerate() {
+        if index > 0 && line.starts_with(' ') {
+            line.remove(0);
+        }
+        if index < last && line.ends_with(' ') {
+            line.pop();
+        }
+    }
+    lines
+}
+
 fn logical_lines(text: &str, policy: &LayoutTextPolicy) -> Vec<String> {
     match policy.white_space {
         LayoutWhiteSpace::Unauthored | LayoutWhiteSpace::Pre | LayoutWhiteSpace::PreWrap => {
-            text.split('\n').map(str::to_owned).collect()
+            broken_lines(text).map(str::to_owned).collect()
         }
-        LayoutWhiteSpace::PreLine => text
-            .split('\n')
-            .map(|line| collapse_spaces(line).trim_matches(' ').to_owned())
-            .collect(),
+        LayoutWhiteSpace::PreLine => pre_lines(text),
         LayoutWhiteSpace::Normal | LayoutWhiteSpace::NoWrap => {
-            let collapsed = collapse_spaces(&text.replace('\n', " "));
+            let collapsed = collapse_spaces(&text.replace("\r\n", " ").replace(is_line_break, " "));
             let trimmed = if policy.keep_edge_spaces {
                 collapsed
             } else {
@@ -126,24 +172,30 @@ fn chunk(
     break_after: &[char],
     measure: Option<&TextMeasure>,
 ) -> Vec<String> {
-    let mut rest = line;
+    // Segmented once: a long run without spaces costs its length, not its square.
+    let segmented = segment_utf8(line.as_bytes(), default_unicode_profile());
+    let clusters = segmented.clusters();
+    let (mut first, mut start) = (0_usize, 0_usize);
     let mut out = Vec::new();
-    while !rest.is_empty() {
-        let mut head = fitting_prefix(rest, columns, measure);
-        if head == 0 {
-            // A glyph wider than the box still advances one cluster.
-            head = segment_utf8(rest.as_bytes(), default_unicode_profile())
-                .clusters()
-                .first()
-                .map_or(0, |cluster| cluster.source_end);
-        }
+    while first < clusters.len() {
+        let rest = &clusters[first..];
+        let fitting = match measure {
+            Some(measure) => fitting_advance(line, start, rest, columns, measure),
+            None => fitting_cells(rest, columns),
+        };
+        // A glyph wider than the box still advances one cluster.
+        let mut count = fitting.max(1);
+        let mut end = rest[count - 1].source_end;
         // A separator in the first cell would leave a piece of that cell alone.
-        let separator = rest[..head].rfind(break_after).filter(|at| *at > 0 && head < rest.len());
+        let separator =
+            line[start..end].rfind(break_after).filter(|at| *at > 0 && end < line.len());
         if let Some(at) = separator {
-            head = at + rest[at..].chars().next().map_or(1, char::len_utf8);
+            count = rest.partition_point(|cluster| cluster.source_end <= start + at + 1).max(1);
+            end = rest[count - 1].source_end;
         }
-        out.push(rest[..head].to_owned());
-        rest = &rest[head..];
+        out.push(line[start..end].to_owned());
+        first += count;
+        start = end;
     }
     out
 }
@@ -154,10 +206,9 @@ fn pieces<'a>(line: &'a str, policy: &LayoutTextPolicy) -> Vec<&'a str> {
     break_segments(line, default_unicode_profile(), keep_all)
 }
 
-/// Greedy wrapping at line-break opportunities. An over-long word overflows its own line, or with `cut_long` is
+/// Greedy wrapping between pieces. An over-long word overflows its own line, or with `cut_long` is
 /// cut at separators, its last piece starting the line the next words join.
 fn words_wrap(
-    line: &str,
     words: &[&str],
     columns: usize,
     cut_long: bool,
@@ -167,7 +218,7 @@ fn words_wrap(
     let mut current = String::new();
     let mut used = 0.0_f32;
     let room = f32::saturating_from(columns) + 1e-3;
-    for word in words {
+    for &word in words {
         let trimmed = word.trim_end_matches(' ');
         let trimmed_advance = advance(trimmed, measure);
         if !current.is_empty() && used + trimmed_advance > room {
@@ -189,9 +240,6 @@ fn words_wrap(
         used += advance(word, measure);
     }
     lines.push(current.trim_end_matches(' ').to_owned());
-    if lines.len() == 1 && lines[0].is_empty() && !line.is_empty() {
-        lines[0] = line.trim_end_matches(' ').to_owned();
-    }
     lines
 }
 
@@ -207,10 +255,18 @@ fn wrap_line(
     if policy.word_break == LayoutWordBreak::BreakAll {
         return chunk(line, columns, &[], measure);
     }
-    // A word wider than the box breaks only once nothing else fits, and only if the author
-    // lets words be cut.
+    // A word wider than the box breaks only once nothing else fits, and only when allowed.
     let cut_long = policy.overflow_wrap != LayoutOverflowWrap::Normal;
-    words_wrap(line, &pieces(line, policy), columns, cut_long, measure)
+    // Tabs run to the next stop of the whole line, which pieces measured alone cannot tell.
+    if measure.is_none()
+        && cut_long
+        && line.contains('\t')
+        && let Ok(lines) =
+            wrap_text(line, columns.clamp(1, MAX_LINE_COLUMNS), default_unicode_profile())
+    {
+        return lines.into_iter().map(|wrapped| wrapped.text).collect();
+    }
+    words_wrap(&pieces(line, policy), columns, cut_long, measure)
 }
 
 /// Whether the author lets a word be cut to fit (`break-words`, `break-all`); without it a word
@@ -224,9 +280,9 @@ fn breaks_inside_words(policy: &LayoutTextPolicy) -> bool {
 }
 
 fn longest_word(text: &str, policy: &LayoutTextPolicy, measure: Option<&TextMeasure>) -> usize {
-    text.split('\n')
+    broken_lines(text)
         .flat_map(|line| pieces(line, policy))
-        .map(|word| width(word.trim_end_matches(collapsible), measure))
+        .map(|piece| width(piece.trim_end_matches(collapsible), measure))
         .max()
         .unwrap_or(0)
 }
@@ -356,7 +412,15 @@ fn clip(line: &str, columns: usize, measure: Option<&TextMeasure>) -> String {
     if width(line, measure) <= columns {
         return line.to_owned();
     }
-    line[..fitting_prefix(line, columns, measure)].to_owned()
+    let segmented = segment_utf8(line.as_bytes(), default_unicode_profile());
+    let clusters = segmented.clusters();
+    let count = match measure {
+        Some(measure) => fitting_advance(line, 0, clusters, columns, measure),
+        None => fitting_cells(clusters, columns),
+    };
+    count
+        .checked_sub(1)
+        .map_or_else(String::new, |last| line[..clusters[last].source_end].to_owned())
 }
 
 /// Cut `line` to `columns` cells and end it with `marker`; `force` appends the
@@ -422,6 +486,38 @@ mod tests {
 
     const TEXT: &str =
         "Folder of user themes, one .json file per theme; empty means <home>/themes.";
+
+    #[test]
+    fn a_very_long_word_is_cut_without_reading_the_rest_for_every_piece() {
+        let word = "x".repeat(200_000);
+        let policy =
+            LayoutTextPolicy { overflow_wrap: LayoutOverflowWrap::BreakWord, ..Default::default() };
+        assert_eq!(flow_lines(&word, &policy, 40, None).len(), 5_000);
+        let inline = LayoutTextPolicy { inline: true, ..policy };
+        assert_eq!(flow_lines(&word, &inline, 0, None).len(), 200_000);
+    }
+
+    #[test]
+    fn every_mandatory_break_is_one_row() {
+        let policy = LayoutTextPolicy { white_space: LayoutWhiteSpace::Pre, ..Default::default() };
+        for line_break in ["\n", "\r\n", "\r", "\u{b}", "\u{c}", "\u{85}", "\u{2028}", "\u{2029}"] {
+            let text = format!("first{line_break}second");
+            assert_eq!(flow_lines(&text, &policy, 40, None), ["first", "second"], "{line_break:?}");
+        }
+    }
+
+    #[test]
+    fn element_text_breaks_where_a_browser_breaks_it() {
+        let policy = LayoutTextPolicy::default();
+        let japanese = "日本語の長い文章";
+        assert_eq!(flow_lines(japanese, &policy, 8, None), ["日本語の", "長い文章"]);
+        assert_eq!(measure(japanese, &policy, 0, None).0, 2);
+        assert_eq!(flow_lines("a well-known", &policy, 8, None), ["a well-", "known"]);
+        assert_eq!(flow_lines("see https://x.dev", &policy, 13, None), ["see", "https://x.dev"]);
+        let pre_line =
+            LayoutTextPolicy { white_space: LayoutWhiteSpace::PreLine, ..Default::default() };
+        assert_eq!(flow_lines("one \n two", &pre_line, 20, None), ["one", "two"]);
+    }
 
     #[test]
     fn a_no_break_space_holds_its_words_together_in_collapsed_text() {

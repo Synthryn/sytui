@@ -214,7 +214,7 @@ impl EngineState {
             .any(|record| record.declarations.iter().any(|d| d.property == "display"));
         let block = matches!(
             styles.get("display"),
-            Some(sytui_protocol::PropertyValue::Text(display)) if display.as_str() == "block"
+            Some(sytui_protocol::PropertyValue::Text(display)) if matches!(display.as_str(), "block" | "inline-block")
         );
         if block && !display_authored {
             for key in FLEX_ONLY_PROPERTIES {

@@ -23,7 +23,7 @@ pub(crate) struct SolveOutput {
     pub(crate) counts: IdMap<(u64, u64), usize>,
     pub(crate) sticky: IdSet<(u64, u64)>,
     pub(crate) inherited_clips: IdMap<u64, Option<LayoutRect>>,
-    pub(crate) containing_blocks: IdMap<u64, Option<NodeBox>>,
+    pub(crate) containing_blocks: IdMap<u64, Option<ContainingBlock>>,
 }
 
 /// Integer border box in absolute cell coordinates.
@@ -43,11 +43,15 @@ pub(crate) struct NodeGeometry {
     pub(crate) content: NodeBox,
 }
 
+/// What an absolute child is placed in: the box of the nearest positioned ancestor (or the root's
+/// content) and the clip that applies there.
+pub(crate) type ContainingBlock = (NodeBox, Option<LayoutRect>);
+
 #[derive(Clone, Copy)]
 pub(crate) struct NodePlacement {
     pub(crate) owner_id: Option<u64>,
     pub(crate) inherited_clip: Option<LayoutRect>,
-    pub(crate) containing_block: Option<NodeBox>,
+    pub(crate) containing_block: Option<ContainingBlock>,
 }
 
 /// Extent of everything a container's children occupy, relative to its content origin.

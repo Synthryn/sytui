@@ -144,6 +144,16 @@ function simpleConditions(s: Simple, owner: string): Condition[] {
       if (s.element) return unsupported(`pseudo-element ::${s.name}`);
       const state = STATE_BY_PSEUDO[s.name];
       if (state !== undefined && s.args === undefined) return [{ kind: "state", name: state }];
+      // `:enabled` is every node without the disabled state; `:only-child` is both ends at once.
+      if (s.name === "enabled" && s.args === undefined) {
+        return [{ kind: "not", inner: { kind: "state", name: "disabled" } }];
+      }
+      if (s.name === "only-child" && s.args === undefined) {
+        return [
+          { kind: "state", name: "first" },
+          { kind: "state", name: "last" },
+        ];
+      }
       if (s.name === "nth-child") {
         const arg = s.raw.trim().toLowerCase();
         if (arg === "odd" || arg === "even") return [{ kind: "state", name: arg }];
@@ -218,15 +228,43 @@ function holds(compound: Compound, candidate: string): boolean {
   return compound.some((s) => s.t === "class" && s.name === candidate);
 }
 
+/** Every alternative of a selector list that carries the candidate, each with its own specificity. */
+export function mapSelectors(
+  selector: string,
+  candidate: string,
+): { mapped: MappedSelector[]; refused: string[] } {
+  const list = parseSelectorList(selector);
+  const mapped: MappedSelector[] = [];
+  const refused: string[] = [];
+  for (const complex of list) {
+    if (list.length > 1 && !mentions(complex, candidate)) continue;
+    try {
+      const one = mapComplex(complex, candidate);
+      if (one !== undefined) mapped.push(one);
+    } catch (error) {
+      if (!(error instanceof UnsupportedError)) throw error;
+      refused.push(error.message);
+    }
+  }
+  return { mapped, refused };
+}
+
+function mentions(complex: Complex, candidate: string): boolean {
+  return complex.parts.some((compound) =>
+    compound.some(
+      (s) =>
+        (s.t === "class" && s.name === candidate) ||
+        (s.t === "pseudo" && s.args?.some((arg) => mentions(arg, candidate)) === true),
+    ),
+  );
+}
+
 /**
  * Maps a resolved, single-complex official selector. The candidate's class sits on the subject
  * (`.x:hover`) or on the parent of the subject (`.space-x-2 > :not(:last-child)`, `.x *`).
  * Returns `undefined` when the rule is not owned by the candidate (only a group/peer marker).
  */
-export function mapSelector(selector: string, candidate: string): MappedSelector | undefined {
-  const list = parseSelectorList(selector);
-  if (list.length !== 1) return unsupported("selector list");
-  const original = at(list, 0);
+function mapComplex(original: Complex, candidate: string): MappedSelector | undefined {
   const complex = flatten(original);
   const last = complex.parts.length - 1;
   let owner = last;
@@ -288,7 +326,9 @@ function columns(text: string): number {
   const m = LENGTH.exec(text.trim());
   if (m === null) return unsupported(`length ${text}`);
   const n = Number(m[1]);
-  return m[2] === "px" ? n / 16 : n;
+  // A cell is 8px wide and `1ch`; a rem of 16px is two columns, as for a width.
+  if (m[2] === "ch") return n;
+  return m[2] === "px" ? n / 8 : n * 2;
 }
 
 interface Range {
@@ -364,6 +404,11 @@ function media(params: string): Condition[] {
       continue;
     }
     if (width(feature, range)) continue;
+    // Media Queries: a character-cell device is a grid device.
+    if (feature === "(grid)") {
+      out.push({ kind: "media", feature: "grid", value: 1 });
+      continue;
+    }
     const m = /^\(\s*([a-z-]+)\s*:\s*([a-z-]+)\s*\)$/u.exec(feature);
     const known = BOOLEAN_FEATURES.find(
       (f) => f.query === m?.[1] && (f.yes === m[2] || f.no === m[2]),

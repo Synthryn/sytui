@@ -1,0 +1,322 @@
+/** The class-rule index of a compiled sheet and the records derived from it. */
+import { logSuppressedFailure } from "../core/logging.ts";
+import { at } from "../runtime/indexed.ts";
+import { atRuleConditions, UnsupportedError, mapSelectors } from "./conditions.ts";
+import {
+  type Condition,
+  type ProgramRecord,
+  RECORD_LIMITS,
+  RecordContractError,
+} from "./contract.ts";
+import {
+  type TreeBlock,
+  type TreeNode,
+  type TreeRule,
+  readTree,
+  treeOf,
+  walkTree,
+} from "./rule-tree.ts";
+import { type Specificity, unescapeIdent } from "./selector.ts";
+
+const CLASS_TOKEN = /\.((?:\\[0-9a-fA-F]{1,6}\s?|\\.|[^\s.#[\]:>+~,()*&\\])+)/gu;
+
+interface Declared {
+  readonly property: string;
+  readonly value: string;
+  readonly important: boolean;
+}
+export interface Branch {
+  id: number;
+  /** Position of the owning rule in the candidate's rule list, for `ruleOrder` refresh. */
+  readonly slot: number;
+  readonly selector: string;
+  readonly conditions: Condition;
+  readonly subject: ProgramRecord["subject"];
+  readonly filter: Condition;
+  readonly layer: string;
+  readonly specificity: Specificity;
+  readonly declarations: readonly Declared[];
+}
+interface RuleRef {
+  readonly rule: TreeRule;
+  readonly selector: string;
+  readonly order: number;
+}
+type Default = ProgramRecord["customPropertyDefaults"][number];
+export interface Index {
+  readonly tree: readonly TreeNode[];
+  readonly byClass: Map<string, RuleRef[]>;
+  /** Every official custom-property default of the sheet, in document order. */
+  readonly defaults: ReadonlyMap<string, Default>;
+  readonly layers: LayerOrder;
+}
+/** Cascade layers of the sheet: full name per `@layer` block and rank (1 = weakest) per full name. */
+interface LayerOrder {
+  readonly nameOf: ReadonlyMap<TreeBlock, string>;
+  readonly rank: ReadonlyMap<string, number>;
+}
+const VAR_REF = /var\(\s*(--[^\s,)]+)/gu;
+
+/** Only the defaults the declarations reference, directly or through other defaults. */
+export function usedDefaults(
+  declared: readonly Declared[],
+  defaults: ReadonlyMap<string, Default>,
+): Default[] {
+  const used = new Set<string>();
+  const queue: string[] = [];
+  const scan = (text: string): void => {
+    for (const match of text.matchAll(VAR_REF)) {
+      const name = match[1];
+      if (name !== undefined && defaults.has(name) && !used.has(name)) {
+        used.add(name);
+        queue.push(name);
+      }
+    }
+  };
+  for (const declaration of declared) scan(declaration.value);
+  for (let cursor = 0; cursor < queue.length; cursor += 1) {
+    scan(defaults.get(queue[cursor] ?? "")?.value ?? "");
+  }
+  return [...defaults.values()].filter((entry) => used.has(entry.name));
+}
+
+/** Whether a comma outside brackets and parentheses splits the selector into alternatives. */
+function isSelectorList(selector: string): boolean {
+  let depth = 0;
+  for (const char of selector) {
+    if (char === "(" || char === "[") depth += 1;
+    else if (char === ")" || char === "]") depth -= 1;
+    else if (char === "," && depth === 0) return true;
+  }
+  return false;
+}
+
+function resolveSelector(rule: TreeRule): string {
+  const parent = rule.parent;
+  if (parent?.type !== "rule") return rule.selector;
+  const outer = resolveSelector(parent);
+  if (isSelectorList(outer) || isSelectorList(rule.selector)) return rule.selector;
+  return rule.selector.includes("&")
+    ? rule.selector.replaceAll("&", outer)
+    : `${outer} ${rule.selector}`;
+}
+
+function hasClassRule(block: TreeBlock): boolean {
+  return block.nodes.some(
+    (node) =>
+      (node.type === "rule" && node.selector.includes(".")) ||
+      (node.type === "atrule" && node.name !== "layer" && hasClassRule(node)),
+  );
+}
+
+/** CSS Cascade 5: layers rank by first appearance; a layer's own rules outrank its nested layers. */
+function layerOrder(tree: readonly TreeNode[]): LayerOrder {
+  const nameOf = new Map<TreeBlock, string>();
+  const children = new Map<string, string[]>([["", []]]);
+  let anonymous = 0;
+  const declare = (parent: string, path: string): string => {
+    let full = parent;
+    for (const part of path.split(".")) {
+      const next = full === "" ? part : `${full}.${part}`;
+      if (!children.has(next)) {
+        children.set(next, []);
+        children.get(full)?.push(next);
+      }
+      full = next;
+    }
+    return full;
+  };
+  const visit = (nodes: readonly TreeNode[], parent: string): void => {
+    for (const node of nodes) {
+      if (node.type === "decl") continue;
+      if (node.type !== "atrule" || node.name !== "layer") {
+        visit(node.nodes, parent);
+        continue;
+      }
+      const names = node.params.split(",").map((name) => name.trim());
+      if (node.nodes.length === 0) for (const name of names) declare(parent, name);
+      else {
+        const full = declare(parent, names[0] === "" ? `(anonymous-${++anonymous})` : at(names, 0));
+        nameOf.set(node, full);
+        visit(node.nodes, full);
+      }
+    }
+  };
+  visit(tree, "");
+  const rank = new Map<string, number>();
+  const number = (name: string): void => {
+    for (const child of children.get(name) ?? []) number(child);
+    if (name !== "") rank.set(name, rank.size + 1);
+  };
+  number("");
+  // A sheet whose classes all sit in one layer (Tailwind's own utilities) has nothing to order.
+  const styled = new Set(
+    [...nameOf].filter(([block]) => hasClassRule(block)).map(([, name]) => name),
+  );
+  if (styled.size < 2) rank.clear();
+  return { nameOf, rank };
+}
+
+/**
+ * The engine compares specificity before rule order and knows only layered against unlayered, so the
+ * layer's rank travels in the high byte of the id count (which the contract bounds at 65535).
+ */
+export function layeredSpecificity(
+  { rank }: LayerOrder,
+  layer: string,
+  important: boolean,
+  [ids, classes, types]: Specificity,
+): Specificity {
+  const own = rank.get(layer);
+  if (own === undefined || rank.size > 254) return [ids, classes, types];
+  return [(important ? rank.size + 1 - own : own) * 256 + Math.min(ids, 255), classes, types];
+}
+
+/** Whether an at-rule other than `@layer` encloses the rule (`:root` inside `@media` is not a constant). */
+function conditional(rule: TreeRule): boolean {
+  for (let p: TreeBlock | undefined = rule.parent; p !== undefined; p = p.parent)
+    if (p.type === "atrule" && p.name !== "layer") return true;
+  return false;
+}
+
+const ROOT_SELECTORS = new Set([":root", ":host", ":root, :host", "html"]);
+
+/** Official emitted order = document pre-order over every rule, exactly as postcss walks it. */
+function buildIndex(tree: readonly TreeNode[]): Index {
+  const byClass = new Map<string, RuleRef[]>();
+  let order = 0;
+  const defaults = new Map<string, Default>();
+  walkTree(tree, (node) => {
+    if (node.type !== "rule") return;
+    const ref: RuleRef = { rule: node, selector: resolveSelector(node), order: order++ };
+    for (const match of ref.selector.matchAll(CLASS_TOKEN)) {
+      const name = unescapeIdent(at(match, 1));
+      const list = byClass.get(name);
+      if (list === undefined) byClass.set(name, [ref]);
+      else if (list[list.length - 1] !== ref) list.push(ref);
+    }
+  });
+  walkTree(tree, (node) => {
+    if (
+      node.type === "rule" &&
+      ROOT_SELECTORS.has(node.selector) &&
+      node.parent?.type !== "rule" &&
+      !conditional(node)
+    ) {
+      walkTree(node.nodes, (d) => {
+        if (d.type === "decl" && d.prop.startsWith("--"))
+          defaults.set(d.prop, { name: d.prop, value: d.value, inherits: true });
+      });
+    }
+  });
+  walkTree(tree, (node) => {
+    if (node.type !== "atrule" || node.name !== "property") return;
+    let value = "initial";
+    let inherits = false;
+    walkTree(node.nodes, (d) => {
+      if (d.type !== "decl") return;
+      if (d.prop === "initial-value") value = d.value;
+      if (d.prop === "inherits") inherits = d.value === "true";
+    });
+    defaults.set(node.params, { name: node.params, value, inherits });
+  });
+  if (defaults.size > RECORD_LIMITS.defaults)
+    throw new RecordContractError("tailwind_record.limit");
+  return { tree, byClass, defaults, layers: layerOrder(tree) };
+}
+
+/** The index of `css`, from its stored rule tree when the snapshot carries one, else parsed. */
+export function indexOfSheet(css: string, tree?: readonly unknown[]): Index {
+  if (tree !== undefined) {
+    try {
+      return buildIndex(readTree(tree));
+    } catch (error: unknown) {
+      // The sheet is still good: parsing it gives the same index.
+      logSuppressedFailure("sytui.tailwind.snapshot-tree-unreadable", error);
+    }
+  }
+  return buildIndex(treeOf(css));
+}
+
+interface Walk {
+  readonly extra: readonly Condition[];
+  readonly layer: string;
+}
+
+/** Enclosing at-rules of a rule, innermost first, as the cascade reads them outward. */
+function enclosing(rule: TreeRule, layers: LayerOrder): Walk {
+  const extra: Condition[] = [];
+  let layer = "";
+  for (let p: TreeBlock | undefined = rule.parent; p !== undefined; p = p.parent) {
+    if (p.type !== "atrule") continue;
+    if (p.name === "layer") layer ||= layers.nameOf.get(p) ?? p.params;
+    else extra.push(...atRuleConditions(p.name, p.params));
+  }
+  return { extra, layer };
+}
+
+/** One unusable rule is reported and skipped; the candidate's other rules still apply, as in CSS. */
+export function derive(
+  name: string,
+  refs: RuleRef[],
+  nextId: () => number,
+  reuse: Branch[],
+  layers: LayerOrder,
+): { branches: Branch[]; refused: string[] } {
+  const branches: Branch[] = [];
+  const refused: string[] = [];
+  const attempt = (work: () => void): void => {
+    try {
+      work();
+    } catch (error) {
+      if (!(error instanceof UnsupportedError)) throw error;
+      refused.push(error.message);
+    }
+  };
+  refs.forEach((ref, slot) =>
+    attempt(() => {
+      const { mapped: all, refused: skipped } = mapSelectors(ref.selector, name);
+      refused.push(...skipped);
+      const outer = enclosing(ref.rule, layers);
+      for (const mapped of all) {
+        const emit = (node: TreeBlock, walk: Walk): void => {
+          const declarations: Declared[] = [];
+          for (const child of node.nodes) {
+            if (child.type === "decl") {
+              declarations.push({
+                property: child.prop,
+                value: child.value,
+                important: child.important,
+              });
+            }
+          }
+          if (declarations.length > 0) {
+            branches.push({
+              id: reuse[branches.length]?.id ?? nextId(),
+              slot,
+              selector: ref.rule.selector,
+              conditions: { kind: "and", children: [...mapped.conditions, ...walk.extra] },
+              subject: mapped.subject,
+              filter: { kind: "and", children: mapped.filter },
+              layer: walk.layer,
+              specificity: mapped.specificity,
+              declarations,
+            });
+          }
+          for (const child of node.nodes) {
+            if (child.type !== "atrule") continue;
+            if (child.name === "layer") {
+              const layer = layers.nameOf.get(child) ?? child.params;
+              emit(child, { extra: walk.extra, layer });
+            } else {
+              const extra = [...atRuleConditions(child.name, child.params), ...walk.extra];
+              emit(child, { extra, layer: walk.layer });
+            }
+          }
+        };
+        emit(ref.rule, outer);
+      }
+    }),
+  );
+  return { branches, refused };
+}

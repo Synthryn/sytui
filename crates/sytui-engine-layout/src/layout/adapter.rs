@@ -20,7 +20,7 @@ use super::model::{
 use super::overlay::presentation_result;
 use super::paths::{build_node_paths, build_placement_ranges};
 use super::solver::LayoutTree;
-use super::types::{NodeBox, NodePlacement, SolveOutput, SolveWork};
+use super::types::{ContainingBlock, NodeBox, NodePlacement, SolveOutput, SolveWork};
 use super::work::{LayoutCache, LayoutSnapshot};
 
 /// Solves layout requests within fixed limits.
@@ -532,7 +532,7 @@ fn requested_scroll_intent_set(
 }
 
 /// Clip rectangles and boxes rebuilt for a changed topology.
-type RebuiltMetadata = (IdMap<u64, Option<LayoutRect>>, IdMap<u64, Option<NodeBox>>);
+type RebuiltMetadata = (IdMap<u64, Option<LayoutRect>>, IdMap<u64, Option<ContainingBlock>>);
 
 /// Solve products that outlive one `solve_incremental_in` call.
 struct SnapshotParts {

@@ -88,6 +88,10 @@ pub(super) fn lower_style(
     style.align_self = node.align_self.map(item_alignment);
     style.justify_items = item_alignment(node.justify_items);
     style.justify_self = node.justify_self.map(item_alignment);
+    // Block layout stretches an automatic width unless the child is justified to one side.
+    if node.shrink_to_fit && parent.block && node.justify_self.is_none() {
+        style.justify_self = Some(AlignItems::START);
+    }
     lower_grid(&mut style, node);
 
     lower_flex_item(&mut style, node, parent);

@@ -426,6 +426,8 @@ pub struct LayoutNode {
     pub align_content: LayoutAlign,
     /// Optional per-node cross-axis alignment override.
     pub align_self: Option<LayoutAlign>,
+    /// An inline box or `w-fit`: in a block parent its automatic width follows its content.
+    pub shrink_to_fit: bool,
     /// Whether this retained node is admitted as an intrinsically sized overlay source.
     pub overlay: bool,
     /// Display-only out-of-flow child filling its immediate parent's content box.
@@ -529,6 +531,7 @@ impl LayoutNode {
             align: LayoutAlign::default(),
             align_content: LayoutAlign::default(),
             align_self: None,
+            shrink_to_fit: false,
             overlay: false,
             cell_fallback: false,
             overflow: LayoutOverflow::default(),

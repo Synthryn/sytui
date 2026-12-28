@@ -274,6 +274,7 @@ impl<'a> Reader<'a> {
                 feature: self.choice(&[
                     "min-columns",
                     "max-columns",
+                    "grid",
                     "prefers-reduced-motion",
                     "dark",
                     "hover",

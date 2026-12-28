@@ -631,3 +631,126 @@ fn a_sibling_after_a_half_row_box_stays_below_it_at_a_fractional_ancestor() {
     assert_eq!((tall.y, tall.height), (21, 4));
     assert_eq!(next.y, 25);
 }
+
+#[test]
+fn a_content_sized_row_follows_its_text_when_the_flex_child_goes_away() {
+    let adapter = LayoutAdapter::new();
+    let request = |flex: bool| {
+        let mut label = LayoutNode::new(3);
+        let text = |content: &str| {
+            Some(LayoutText {
+                content: content.into(),
+                policy: LayoutTextPolicy::default(),
+                size: 1,
+                measure: None,
+            })
+        };
+        label.text = text("Saved the file");
+        label.content_revision = u64::from(!flex);
+        if flex {
+            label.width = LayoutLength::flex(1, 1);
+            label.text = text("ok");
+        }
+        let mut row = LayoutNode::new(2);
+        row.direction = LayoutAxis::Row;
+        row.push_child(label);
+        let mut root = LayoutNode::new(1);
+        root.direction = LayoutAxis::Row;
+        root.push_child(row);
+        LayoutRequest::new(LayoutViewport { columns: 40, rows: 5 }, root)
+    };
+    let mut cache = LayoutCache::new();
+    adapter.solve_incremental(&request(true), &mut cache, &[1, 2, 3]).expect("flex layout");
+    let updated =
+        adapter.solve_incremental(&request(false), &mut cache, &[1, 2, 3]).expect("update");
+    assert_eq!(updated, adapter.solve(&request(false)).expect("fresh layout"));
+}
+
+#[test]
+fn text_in_a_fractional_column_is_measured_at_the_width_it_is_painted_in() {
+    let mut root = LayoutNode::new(4);
+    root.direction = LayoutAxis::Row;
+    root.gap = 2;
+    for id in [2, 3] {
+        let mut column = LayoutNode::new(id);
+        column.width = LayoutLength::flex(1, 1);
+        column.text = Some(LayoutText {
+            content: format!("{} b", "a".repeat(36)).into(),
+            policy: LayoutTextPolicy::default(),
+            size: 1,
+            measure: None,
+        });
+        root.push_child(column);
+    }
+    let mut page = LayoutNode::new(1);
+    page.push_child(root);
+    let result = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 77, rows: 8 }, page))
+        .expect("layout");
+    for placement in result.placements.iter().filter(|placement| [2, 3].contains(&placement.id)) {
+        let rows = if placement.rect.width >= 38 { 1 } else { 2 };
+        assert!(placement.rect.height >= rows, "a line lost its end: {:?}", placement.rect);
+    }
+}
+
+#[test]
+fn a_decoration_above_a_hidden_card_does_not_push_its_content_down() {
+    let mut card = LayoutNode::new(1);
+    card.overflow = LayoutOverflow::Hidden;
+    card.width = LayoutLength::fixed(10);
+    card.height = LayoutLength::fixed(3);
+    let mut decoration = LayoutNode::new(2);
+    decoration.position = LayoutPosition::Absolute;
+    decoration.inset.top = LayoutInset::Signed(-1);
+    decoration.width = LayoutLength::fixed(2);
+    decoration.height = LayoutLength::fixed(1);
+    card.push_child(decoration);
+    let mut title = LayoutNode::new(3);
+    title.height = LayoutLength::fixed(1);
+    card.push_child(title);
+    let result = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 10, rows: 3 }, card))
+        .expect("layout");
+    let title = result.placements.iter().find(|placement| placement.id == 3).expect("title");
+    assert_eq!(title.rect.y, 0);
+}
+
+#[test]
+fn an_absolute_child_is_clipped_by_its_containing_block_and_not_by_a_parent_in_between() {
+    let mut root = LayoutNode::new(1);
+    root.position = LayoutPosition::Relative;
+    let mut clipper = LayoutNode::new(2);
+    clipper.overflow = LayoutOverflow::Hidden;
+    clipper.height = LayoutLength::fixed(1);
+    let mut menu = LayoutNode::new(3);
+    menu.position = LayoutPosition::Absolute;
+    menu.inset.top = LayoutInset::Signed(3);
+    menu.width = LayoutLength::fixed(4);
+    menu.height = LayoutLength::fixed(1);
+    clipper.push_child(menu);
+    root.push_child(clipper);
+    let result = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 10, rows: 8 }, root))
+        .expect("layout");
+    let menu = result.placements.iter().find(|placement| placement.id == 3).expect("menu");
+    assert!(menu.visible);
+}
+
+#[test]
+fn a_shrink_to_fit_child_of_a_block_is_only_as_wide_as_its_content() {
+    let mut root = LayoutNode::new(1);
+    root.display = LayoutDisplay::Block;
+    let mut boxed = LayoutNode::new(2);
+    boxed.display = LayoutDisplay::Flex;
+    boxed.shrink_to_fit = true;
+    let mut label = LayoutNode::new(3);
+    label.width = LayoutLength::fixed(4);
+    label.height = LayoutLength::fixed(1);
+    boxed.push_child(label);
+    root.push_child(boxed);
+    let result = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 20, rows: 4 }, root))
+        .expect("layout");
+    let boxed = result.placements.iter().find(|placement| placement.id == 2).expect("box");
+    assert_eq!(boxed.rect.width, 4);
+}

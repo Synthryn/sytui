@@ -105,17 +105,17 @@ fn unconditional_programs_project_styles_that_layout_executes() {
 fn viewport_columns_gate_the_responsive_program_at_its_threshold() {
     let mut engine = group_scene();
     run(&mut engine, vec![attach(2, &[MD_FLEX], 0)]).expect("attach");
-    viewport(&mut engine, 47);
+    viewport(&mut engine, 95);
     commit(&mut engine);
     assert_eq!(
         style(&engine, 2, "display").as_deref(),
         Some("block"),
-        "md starts at 48 columns; a view is display:block otherwise"
+        "md starts at 96 columns; a view is display:block otherwise"
     );
-    viewport(&mut engine, 48);
+    viewport(&mut engine, 96);
     commit(&mut engine);
     assert_eq!(style(&engine, 2, "display").as_deref(), Some("flex"));
-    viewport(&mut engine, 47);
+    viewport(&mut engine, 95);
     commit(&mut engine);
     assert_eq!(style(&engine, 2, "display").as_deref(), Some("block"));
 }

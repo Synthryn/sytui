@@ -185,6 +185,8 @@ Behaviour the components and engine guarantee, or do not.
 
 The terminal is the user agent, and the engine evaluates these against it.
 
+- `cell:` and `pixel:` follow the route frames are drawn on (`@media (grid)` in hand-written CSS),
+  also when it changes during a session.
 - `print:` never applies. `portrait:` and `landscape:` compare the viewport in pixels (default
   cell 1:2), so they follow a resize. `min-[60ch]:` and `max-[60ch]:` switch at 60 columns.
 - `pointer-fine:` and `any-pointer-fine:` hold while the terminal reports the mouse; `pointer-none:`

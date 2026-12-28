@@ -110,12 +110,18 @@ pub(super) fn set_margin(node: &mut LayoutNode, side: usize, value: MarginSide) 
     }
 }
 
-pub(super) fn parse_display(value: &PropertyValue) -> Result<LayoutDisplay, LayoutMappingError> {
+/// The layout kind, and whether the box is inline and so only as wide as its content.
+pub(super) fn parse_display(
+    value: &PropertyValue,
+) -> Result<(LayoutDisplay, bool), LayoutMappingError> {
     match text_of(value, "display")? {
-        "flex" => Ok(LayoutDisplay::Flex),
-        "block" => Ok(LayoutDisplay::Block),
-        "grid" => Ok(LayoutDisplay::Grid),
-        "none" => Ok(LayoutDisplay::None),
+        "flex" => Ok((LayoutDisplay::Flex, false)),
+        "block" => Ok((LayoutDisplay::Block, false)),
+        "grid" => Ok((LayoutDisplay::Grid, false)),
+        "none" => Ok((LayoutDisplay::None, false)),
+        "inline-flex" => Ok((LayoutDisplay::Flex, true)),
+        "inline-block" => Ok((LayoutDisplay::Block, true)),
+        "inline-grid" => Ok((LayoutDisplay::Grid, true)),
         other => Err(LayoutMappingError::invalid(format!(
             "display must be block, flex, grid, or none, not {other:?}"
         ))),

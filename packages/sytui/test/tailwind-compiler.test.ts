@@ -71,44 +71,44 @@ describe("official fixtures via the shipped compiler", () => {
 });
 
 describe("condition mapping", () => {
-  it("maps the query scale at one column per rem", () => {
-    const scale = { sm: 40, md: 48, lg: 64, xl: 80, "2xl": 96 };
+  it("maps the query scale at two columns per rem", () => {
+    const scale = { sm: 80, md: 96, lg: 128, xl: 160, "2xl": 192 };
     for (const [name, columns] of Object.entries(scale)) {
       expect(conditionsOf(tw, `${name}:flex`)).toEqual([
         { kind: "media", feature: "min-columns", value: columns },
       ]);
     }
     expect(conditionsOf(tw, "max-md:flex")).toEqual([
-      { kind: "media", feature: "max-columns", value: 48 },
+      { kind: "media", feature: "max-columns", value: 96 },
     ]);
     expect(conditionsOf(tw, "min-[30rem]:flex")).toEqual([
-      { kind: "media", feature: "min-columns", value: 30 },
+      { kind: "media", feature: "min-columns", value: 60 },
     ]);
     expect(conditionsOf(tw, "min-[320px]:flex")).toEqual([
-      { kind: "media", feature: "min-columns", value: 20 },
+      { kind: "media", feature: "min-columns", value: 40 },
     ]);
   });
 
   it("keeps both bounds of stacked responsive variants", () => {
     expect(conditionsOf(tw, "sm:max-md:flex")).toEqual(
       expect.arrayContaining([
-        { kind: "media", feature: "min-columns", value: 40 },
-        { kind: "media", feature: "max-columns", value: 48 },
+        { kind: "media", feature: "min-columns", value: 80 },
+        { kind: "media", feature: "max-columns", value: 96 },
       ]),
     );
   });
 
   it("maps container queries, named and ranged", () => {
     expect(conditionsOf(tw, "@md:flex")).toEqual([
-      { kind: "container", name: "", minColumns: 28, maxColumns: 0xffffffff },
+      { kind: "container", name: "", minColumns: 56, maxColumns: 0xffffffff },
     ]);
     expect(conditionsOf(tw, "@max-md/side:flex")).toEqual([
-      { kind: "container", name: "side", minColumns: 0, maxColumns: 28 },
+      { kind: "container", name: "side", minColumns: 0, maxColumns: 56 },
     ]);
     expect(conditionsOf(tw, "@min-md:@max-lg:flex")).toEqual(
       expect.arrayContaining([
-        { kind: "container", name: "", minColumns: 28, maxColumns: 0xffffffff },
-        { kind: "container", name: "", minColumns: 0, maxColumns: 32 },
+        { kind: "container", name: "", minColumns: 56, maxColumns: 0xffffffff },
+        { kind: "container", name: "", minColumns: 0, maxColumns: 64 },
       ]),
     );
   });
@@ -120,6 +120,23 @@ describe("condition mapping", () => {
     ]);
     expect(conditionsOf(tw, "not-dark:flex")).toEqual([
       { kind: "not", inner: { kind: "media", feature: "dark", value: 1 } },
+    ]);
+  });
+
+  it("maps cell: and pixel: to the grid media feature", () => {
+    expect(conditionsOf(tw, "cell:h-3")).toEqual([{ kind: "media", feature: "grid", value: 1 }]);
+    expect(conditionsOf(tw, "pixel:h-2")).toEqual([
+      { kind: "not", inner: { kind: "media", feature: "grid", value: 1 } },
+    ]);
+  });
+
+  it("maps enabled: to not disabled and only: to first and last", () => {
+    expect(conditionsOf(tw, "enabled:flex")).toEqual([
+      { kind: "not", inner: { kind: "state", name: "disabled" } },
+    ]);
+    expect(conditionsOf(tw, "only:flex")).toEqual([
+      { kind: "state", name: "first" },
+      { kind: "state", name: "last" },
     ]);
   });
 
@@ -373,6 +390,32 @@ describe("theme and custom variants", () => {
     expect(tw.compileClasses("bg-brand").unknown).toEqual(["bg-brand"]);
   });
 
+  it("orders cascade layers and keeps the usable rules beside a selector list", async () => {
+    const themed = await createTailwindCompiler({
+      theme: [
+        "@layer aa, bb;",
+        "@layer bb { .x { width: 1ch; } }",
+        "@layer aa { .x { width: 2ch; } }",
+        ".y, .z { height: 1lh; }",
+      ].join("\n"),
+    });
+    const [later, earlier] = themed
+      .compileClasses("x")
+      .records.map((record) => Number(record.declarations[0]?.specificity[0]));
+    expect(later).toBeGreaterThan(Number(earlier));
+    expect(themed.compileClasses("y z").records).toHaveLength(2);
+  });
+
+  it("accepts a theme that imports tailwindcss and names what it cannot load", async () => {
+    const themed = await createTailwindCompiler({
+      theme: '@import "tailwindcss";\n@theme { --color-brand: #09f; }',
+    });
+    expect(themed.compileClasses("bg-brand").records).toHaveLength(1);
+    await expect(createTailwindCompiler({ theme: '@plugin "daisyui";' })).rejects.toThrow(
+      '@plugin "daisyui"',
+    );
+  });
+
   it("registers custom variants through the same condition mapping", async () => {
     const custom = await createTailwindCompiler({
       customVariants: { loud: "&[data-loud]", wide: "@media (width >= 20rem)" },
@@ -381,7 +424,7 @@ describe("theme and custom variants", () => {
       { kind: "attr", namespace: "data", name: "loud", op: "present", value: "" },
     ]);
     expect(conditionsOf(custom, "wide:flex")).toEqual([
-      { kind: "media", feature: "min-columns", value: 20 },
+      { kind: "media", feature: "min-columns", value: 40 },
     ]);
   });
 });

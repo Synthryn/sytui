@@ -115,10 +115,10 @@ export function StarterApp(): ReactElement {
         aria-label="starter navigation"
         className="flex flex-row gap-1 px-1 bg-muted"
       >
-        <span className="text-primary font-bold sm:hidden">sytui</span>
-        <span className="hidden text-primary font-bold sm:block">sytui / starter</span>
-        <span className="text-muted-foreground sm:hidden">workspace</span>
-        <span className="hidden text-muted-foreground sm:block">workspace {">"} inbox</span>
+        <span className="text-primary font-bold min-[40ch]:hidden">sytui</span>
+        <span className="hidden text-primary font-bold min-[40ch]:block">sytui / starter</span>
+        <span className="text-muted-foreground min-[40ch]:hidden">workspace</span>
+        <span className="hidden text-muted-foreground min-[40ch]:block">workspace {">"} inbox</span>
       </div>
       <div className="flex flex-col flex-1 min-h-0 gap-1 overflow-y-auto px-1">
         <Tabs selectedKey={state.activeTab} onSelectionChange={select}>
@@ -133,8 +133,8 @@ export function StarterApp(): ReactElement {
             <span>{activePanel}</span>
           </TabPanel>
         </Tabs>
-        <span className="text-muted-foreground sm:hidden">left/right tabs</span>
-        <span className="hidden text-muted-foreground sm:block">left/right tabs · esc cancel</span>
+        <span className="text-muted-foreground min-[40ch]:hidden">left/right tabs</span>
+        <span className="hidden text-muted-foreground min-[40ch]:block">left/right tabs · esc cancel</span>
         <div {...ROLE.region} aria-label="task composer" className={CARD}>
           <span className="text-primary font-bold">new task</span>
           <TextField
@@ -175,9 +175,9 @@ export function StarterApp(): ReactElement {
         <div
           {...ROLE.region}
           aria-label="dashboard cards"
-          className="flex flex-col gap-1 sm:flex-row"
+          className="flex flex-col gap-1 min-[40ch]:flex-row"
         >
-          <div {...ROLE.region} aria-label="overview card" className={CARD + " sm:flex-1"}>
+          <div {...ROLE.region} aria-label="overview card" className={CARD + " min-[40ch]:flex-1"}>
             <span className="text-foreground font-bold">overview</span>
             <span className="text-muted-foreground">{activePanel}</span>
             <span className="text-success">
@@ -187,7 +187,7 @@ export function StarterApp(): ReactElement {
                 " tracked"}
             </span>
           </div>
-          <div {...ROLE.region} aria-label="activity card" className={CARD + " sm:flex-1"}>
+          <div {...ROLE.region} aria-label="activity card" className={CARD + " min-[40ch]:flex-1"}>
             <span className="text-foreground font-bold">activity</span>
             <span className="text-muted-foreground">
               {state.tasks.length === 0 ? "No activity yet." : "added " + state.tasks.at(-1)}
@@ -199,10 +199,10 @@ export function StarterApp(): ReactElement {
       <div
         {...ROLE.status}
         aria-label="starter status"
-        className="flex flex-col px-1 bg-muted sm:flex-row sm:gap-2"
+        className="flex flex-col px-1 bg-muted min-[40ch]:flex-row min-[40ch]:gap-2"
       >
-        <span className={STATUS_TONE[state.statusKind] + " sm:hidden"}>{state.status}</span>
-        <span className={STATUS_TONE[state.statusKind] + " hidden sm:block"}>
+        <span className={STATUS_TONE[state.statusKind] + " min-[40ch]:hidden"}>{state.status}</span>
+        <span className={STATUS_TONE[state.statusKind] + " hidden min-[40ch]:block"}>
           {"status: " + state.status}
         </span>
         <span className="text-muted-foreground">{"tasks: " + String(state.tasks.length)}</span>

@@ -75,7 +75,9 @@ impl Measure<'_> {
             // `known` is the border box; `available` already holds the content box of it (padding,
             // border and scrollbar gutter taken off), which is the width the text wraps in.
             let width = match available.width {
-                AvailableSpace::Definite(value) => Some(columns(value)),
+                // Down to whole cells: rounding the box's two edges can leave it one cell
+                // narrower than its solved width, and a line wrapped wider loses its end.
+                AvailableSpace::Definite(value) => Some(columns((value + 0.01).floor())),
                 AvailableSpace::MinContent => Some(0),
                 AvailableSpace::MaxContent => None,
             };

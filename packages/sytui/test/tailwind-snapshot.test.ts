@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createTailwindCompiler, savePendingSnapshots } from "../src/tailwind/compiler.js";
+import { runExitSaves } from "../src/core/exit-saves.js";
+import { createTailwindCompiler } from "../src/tailwind/compiler.js";
 import { compileTailwindSnapshot, tailwindSnapshotKey } from "../src/tailwind/snapshot-compile.js";
 import { parseTailwindSnapshot } from "../src/tailwind/snapshot.js";
 import { withComponentTheme } from "../src/tailwind/default-compiler.js";
@@ -290,7 +291,7 @@ describe("snapshot file kept by the compiler", () => {
     const [source = ""] = covered;
     const compiler = await createTailwindCompiler({ ...tailwind, snapshotFile: file });
     shaped(compiler, source);
-    savePendingSnapshots();
+    runExitSaves();
     expect((await start(source)).compiler.stats.builds).toBe(0);
   });
 

@@ -38,7 +38,7 @@ fn filled_width(node: &LayoutNode, container: Option<u32>, auto_width: AutoWidth
     let in_flow =
         !node.overlay && !matches!(node.position, LayoutPosition::Absolute | LayoutPosition::Fixed);
     let fills = match auto_width {
-        AutoWidth::Block => node.align_self != Some(LayoutAlign::Start),
+        AutoWidth::Block => node.align_self != Some(LayoutAlign::Start) && !node.shrink_to_fit,
         AutoWidth::Column(align) => {
             node.align_self.unwrap_or(align) == LayoutAlign::Stretch
                 && !node.margin_auto.left

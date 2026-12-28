@@ -184,6 +184,11 @@ pub(super) fn parse_placement(tokens: &[Tok]) -> Res<String> {
     match tokens {
         [Tok::Ident(word)] if word == "auto" => Ok("auto".to_owned()),
         [Tok::Num(value)] => Ok(line(*value)?.to_string()),
+        // Tailwind writes a line counted from the end as `calc(2 * -1)`.
+        [Tok::Func(name, args)] if name == "calc" => match args.as_slice() {
+            [Tok::Num(value), Tok::Star, Tok::Num(sign)] => Ok(line(value * sign)?.to_string()),
+            _ => invalid("a grid line calc() is a number times -1"),
+        },
         [Tok::Ident(word), Tok::Num(value)] if word == "span" => {
             if *value < 1.0 {
                 return invalid("span must be a positive integer");
@@ -194,5 +199,16 @@ pub(super) fn parse_placement(tokens: &[Tok]) -> Res<String> {
             "named grid line or area `{word}` is not lowered; use numeric lines or span"
         )),
         _ => invalid("expected auto, a line number, or `span N`"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_line_counted_from_the_end_lowers_to_a_negative_line() {
+        let calc = Tok::Func("calc".to_owned(), vec![Tok::Num(1.0), Tok::Star, Tok::Num(-1.0)]);
+        assert_eq!(parse_placement(&[calc]).ok().as_deref(), Some("-1"));
     }
 }

@@ -428,11 +428,11 @@ fn validate_key(key: &str, label: &str) -> Result<(), StyleLocalVariantError> {
 }
 
 fn validate_value(value: &str, label: &str) -> Result<(), StyleLocalVariantError> {
-    validate_component(value, MAX_STYLE_DATA_STATE_VALUE_BYTES, label)?;
-    if value.bytes().any(|byte| byte.is_ascii_whitespace()) {
-        return Err(StyleLocalVariantError::limit(format!("{label} must not contain whitespace")));
+    // An attribute may be present and empty, and may hold several words.
+    if value.is_empty() {
+        return Ok(());
     }
-    Ok(())
+    validate_component(value, MAX_STYLE_DATA_STATE_VALUE_BYTES, label)
 }
 
 fn validate_component(
