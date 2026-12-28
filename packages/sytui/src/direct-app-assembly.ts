@@ -40,6 +40,7 @@ import { assertThemeTokens } from "./theme-diagnostics.ts";
 
 import {
   createTailwindCompiler,
+  savePendingSnapshots,
   type TailwindCompiler,
   type TailwindCompilerOptions,
 } from "./tailwind/compiler.ts";
@@ -270,6 +271,29 @@ function createCompilerSlot(tailwind: TailwindCompilerOptions | undefined) {
       }
       return building;
     },
+  };
+}
+
+/** Takes the React tree down once. A closing app, signalled or not, passes through here. */
+function createUnmount(parts: {
+  readonly renderer: ReturnType<typeof createDeferredRenderer>;
+  readonly signals: { readonly listeners: { clear(): void } };
+  readonly root: { unmount(): void; release(): void };
+  readonly env: { dispose(): void };
+}): () => void {
+  let unmounted = false;
+  return (): void => {
+    if (unmounted) return;
+    unmounted = true;
+    parts.renderer.stop();
+    parts.signals.listeners.clear();
+    try {
+      parts.root.unmount();
+    } finally {
+      parts.root.release();
+      parts.env.dispose();
+      savePendingSnapshots();
+    }
   };
 }
 
@@ -512,19 +536,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     return publisher.publish(context);
   };
   const renderer = createDeferredRenderer({ env, root, themeHost, profiler, compilers });
-  let unmounted = false;
-  const unmount = (): void => {
-    if (unmounted) return;
-    unmounted = true;
-    renderer.stop();
-    signals.listeners.clear();
-    try {
-      root.unmount();
-    } finally {
-      root.release();
-      env.dispose();
-    }
-  };
+  const unmount = createUnmount({ renderer, signals, root, env });
   const source = createDirectFrameSource({
     focusTarget: (target) => graph.focusTarget(target),
     root,

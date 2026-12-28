@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createTailwindCompiler } from "../src/tailwind/compiler.js";
+import { createTailwindCompiler, savePendingSnapshots } from "../src/tailwind/compiler.js";
 import { compileTailwindSnapshot, tailwindSnapshotKey } from "../src/tailwind/snapshot-compile.js";
 import { parseTailwindSnapshot } from "../src/tailwind/snapshot.js";
 import { withComponentTheme } from "../src/tailwind/default-compiler.js";
@@ -284,6 +284,14 @@ describe("snapshot file kept by the compiler", () => {
     expect(second.records).toEqual(first.records);
     expect((await resolved(second.compiler, outside)).records.length).toBeGreaterThan(0);
     expect(second.compiler.stats.builds).toBe(1);
+  });
+
+  it("saves what is still waiting when the app closes before the quiet moment", async () => {
+    const [source = ""] = covered;
+    const compiler = await createTailwindCompiler({ ...tailwind, snapshotFile: file });
+    shaped(compiler, source);
+    savePendingSnapshots();
+    expect((await start(source)).compiler.stats.builds).toBe(0);
   });
 
   it("learns the classes a later run adds and keeps the earlier ones", async () => {
