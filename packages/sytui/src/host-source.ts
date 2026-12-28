@@ -1,3 +1,4 @@
+import type { HandlerErrorReporter } from "./handler-errors.ts";
 import type { InputCaretQuery } from "./direct-input.ts";
 import type { NativeStyleProblem, StyleEvidenceMap } from "./react/index.ts";
 import type { InlineBridge } from "./inline-bridge.ts";
@@ -120,6 +121,8 @@ export interface SourceAppOptions<State> extends SytuiAppOptions {
   readonly source: FrameSource<State>;
   /** The renderer and log settings this app's native session is created with. */
   readonly nativeSettings?: NativeSettings;
+  /** Takes what an author's handler threw; absent when `strictHandlers` lets it end the app. */
+  readonly onHandlerError?: HandlerErrorReporter | undefined;
   /** Internal: connects `<Scrollback>` and the auto-height footer to the split-footer host. */
   readonly inline?: InlineBridge;
 }

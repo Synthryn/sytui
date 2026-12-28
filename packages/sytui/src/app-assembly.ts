@@ -1,3 +1,4 @@
+import type { HandlerErrorReporter } from "./handler-errors.ts";
 import { appTerminalLoan } from "./app-terminal-loan.ts";
 import { createSelectionInputRelay } from "./selection-paint.ts";
 import { createNodeTerminalApp } from "./host/terminal-factory.ts";
@@ -261,6 +262,7 @@ export function createSytuiAppInteraction<State>(
     readonly invalidate: () => void;
     readonly currentKeymap: () => PublicTypes.SytuiCompiledKeymap | null;
     readonly lifecycle: InterruptLifecycle;
+    readonly onHandlerError: HandlerErrorReporter | undefined;
     readonly onNativeResize: (columns: number, rows: number) => void;
     readonly textSelection: TextSelectionController;
   }>,
@@ -281,6 +283,7 @@ export function createSytuiAppInteraction<State>(
     options.currentArtifacts,
     options.currentFocusedNodeId,
     () => ({ signal: options.interactionLifecycle.signal }),
+    options.onHandlerError,
   );
   const [
     publicInteraction,

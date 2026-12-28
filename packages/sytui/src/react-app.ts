@@ -18,12 +18,12 @@ import type { SytuiConfig, SytuiResolvedConfig } from "./config/types.ts";
 import { discoverConfigFile, loadConfigFile } from "./config/load.ts";
 import { configFromEnvironment, localeFromSystem, resolveConfig } from "./config/resolve.ts";
 import { configError, validateConfigArgument } from "./config/validate.ts";
-import { publishAppLog, processEnvironment, profileSetting } from "./env/env.ts";
+import { publishAppLog, processEnvironment, profileSetting, logSetting } from "./env/env.ts";
 import { copiesOnSelect, installCopyOnSelect } from "./terminal-services/copy-on-select.ts";
 import { detectEnvironment } from "./terminal-services/environment.ts";
 import { hyperlinksEnabled, withHyperlinks } from "./terminal-services/hyperlinks.ts";
 import { textSizingEnabled, withTextSizing } from "./terminal-services/text-sizing.ts";
-import { reportRunFailure } from "./run-failure.ts";
+import { reportHandlerFailure, reportRunFailure } from "./run-failure.ts";
 import { checkRequestedLog } from "./core/logging.ts";
 import { SytuiAppError, type SytuiAppErrorOptions } from "./errors.ts";
 
@@ -130,8 +130,11 @@ interface MountedRoot {
   readonly hostOptions: SourceAppOptions<null>;
   readonly render: (element: ReactNode) => void;
   readonly unmount: () => void;
-  /** Writes the profile summary, when profiling; call after the terminal is restored. */
-  readonly finishProfile: () => void;
+  /**
+   * Writes the profile summary, when profiling, and prints the first handler error nobody was told
+   * of; call after the terminal is restored.
+   */
+  readonly finish: () => void;
 }
 
 /** Merge the layers for one run: the options argument, the environment, then the project file. */
@@ -220,6 +223,13 @@ function createReactRoot(
     ...hostOptions
   } = options;
   const resolvedProfile = resolveProfile(profile, profileSetting());
+  // Without `onError` the first handler error is kept, to be printed if nothing else records it.
+  let unheard: { readonly error: unknown } | null = null;
+  const report =
+    onError ??
+    ((error: unknown) => {
+      unheard ??= { error };
+    });
   const assembly = createDirectAppAssembly({
     ...(options.theme === undefined ? {} : { theme: options.theme }),
     ...(actions === undefined ? {} : { actions }),
@@ -228,20 +238,23 @@ function createReactRoot(
     ...(tailwind === undefined ? {} : { tailwind }),
     ...(density === undefined ? {} : { density }),
     ...(onCommitted === undefined ? {} : { onCommitted }),
-    ...(onError === undefined ? {} : { onError }),
+    onError: report,
     ...(strictHandlers === undefined ? {} : { strictHandlers }),
     ...(options.advanced?.footerHeight === "auto" ? { fitHeight: true } : {}),
     ...(resolvedProfile === null ? {} : { profile: resolvedProfile }),
   });
   return {
-    finishProfile: () => {
+    finish: () => {
       assembly.profiler?.finish();
+      const log = logSetting() ?? "";
+      if (unheard !== null && (log === "" || log === "off")) reportHandlerFailure(unheard.error);
     },
     hostOptions: {
       ...hostOptions,
       ...(app === undefined ? {} : { inline: app.inline }),
       actions: assembly.actionRegistry,
       source: assembly.source,
+      onHandlerError: assembly.onHandlerError,
     },
     render: (element) => assembly.render(createElement(I18nProvider, { locale }, element)),
     unmount: assembly.unmount,
@@ -353,7 +366,7 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
       .finally(() => {
         stopCopyOnSelect?.();
         root.unmount();
-        root.finishProfile();
+        root.finish();
         restoreLog();
       });
   };

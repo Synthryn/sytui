@@ -52,6 +52,7 @@ import { isPrintableControllerKey } from "./runtime/text.ts";
 import { pressCommandNode } from "./direct-interaction-props.ts";
 import { inputFailure } from "./input-binding-errors.ts";
 import { logEvent } from "./core/logging.ts";
+import { runContained, type HandlerErrorReporter } from "./handler-errors.ts";
 import { copyKeySequence } from "./input-binding-sequence.ts";
 import { layoutFallbackKey } from "./runtime/layout-fallback-key.ts";
 export type {
@@ -189,6 +190,7 @@ export function createActionInteractionOptions(
   getArtifacts: () => SytuiInputInteractionArtifactSnapshot | null,
   getFocusedNodeId: () => bigint | null,
   getInteractionContext?: () => SytuiInteractionContext,
+  onHandlerError?: HandlerErrorReporter,
 ): Partial<SytuiInputInteractionOptions> | undefined {
   const resolvedActionPolicy = actionPolicy ?? "strict";
   const getInputBindings =
@@ -241,7 +243,8 @@ export function createActionInteractionOptions(
     }
     if (invalidLinkTarget) return;
     if (typeof handler === "function") {
-      await handler(context, interactionContext ?? getInteractionContext?.());
+      const scope = interactionContext ?? getInteractionContext?.();
+      await runContained(() => handler(context, scope), onHandlerError);
     } else if (canFocusBinding) {
       dispatchInputController(binding.controller, {
         kind: "command",

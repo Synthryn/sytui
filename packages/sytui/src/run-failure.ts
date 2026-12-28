@@ -24,6 +24,14 @@ function describe(error: unknown): string {
   return printable(`${detail}\n\n  code    ${error.code}\n  remedy  ${error.remedy}`);
 }
 
+/** Say, once the terminal is restored, that a handler failed while nothing was listening. */
+export function reportHandlerFailure(error: unknown): void {
+  const detail = error instanceof Error ? (error.stack ?? String(error)) : String(error);
+  process.stderr.write(
+    `\nAn event handler failed while the app ran. Set onError or SYTUI_LOG to see every failure.\n\n${printable(detail)}\n`,
+  );
+}
+
 /** Say why the app ended, once the terminal is restored, and make the process fail. */
 export function reportRunFailure(error: unknown): void {
   process.stderr.write(`\nThe terminal app ended because of an error.\n\n${describe(error)}\n`);

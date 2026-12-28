@@ -105,6 +105,8 @@ export interface DirectAppAssembly {
   readonly renderRoot: SytuiRenderRoot;
   /** Present only when profiling is on. */
   readonly profiler: FrameProfiler | undefined;
+  /** Takes what an author's handler threw; absent under `strictHandlers`. */
+  readonly onHandlerError: HandlerErrorReporter | undefined;
   /** Settles once the application's Tailwind compiler exists; trees rendered before it wait for it. */
   readonly ready: Promise<void>;
   readonly render: (element: ReactNode) => void;
@@ -548,6 +550,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
   });
   return {
     profiler,
+    onHandlerError,
     root,
     events,
     actionRegistry: env.actionRegistry,

@@ -1,3 +1,4 @@
+import { containCallbacks } from "./handler-errors.ts";
 import { CommandRegistry } from "./core/interaction-commands.ts";
 import { EventDispatcher } from "./core/interaction-events.ts";
 import { FocusManager } from "./core/interaction-focus.ts";
@@ -29,7 +30,7 @@ import type { DirectFrameHost, FrameSource, SourceAppOptions } from "./host-sour
 import { adaptPublicFailure } from "./error-boundary.ts";
 import { adaptPublicApp } from "./public-app-boundary.ts";
 import { SytuiAppError } from "./errors.ts";
-import { type SytuiApp, type SytuiInteractionOptions } from "./facade-types.ts";
+import { type SytuiApp } from "./facade-types.ts";
 import { frameObservation } from "./frame-accessibility.ts";
 import { normalizePublicCommandInvocation, normalizePublicMouseEvent } from "./pointer-metadata.ts";
 import { createApplicationRenderRoot } from "./render-root.ts";
@@ -87,6 +88,21 @@ function caretInFrame(
 }
 
 /** Tells the direct React source about the running host: its focus, `ref.focus()` and presentation inputs. */
+/** The app's own focus: a command routed against it is checked against the same node. */
+function routedFocus<State>(
+  direct: DirectFrameHost,
+  interactionState: FacadeState<State>,
+  measured: ReturnType<typeof prepareSourceAppInputs<State>>["measured"],
+): bigint | null {
+  const published = interactionState.current?.snapshot.focusedNodeId ?? null;
+  const focused = direct.events.focusedNode(published);
+  if (focused === published || focused === null) return focused;
+  // A node the visible frame lacks (a repaint still being written) takes no input yet.
+  const artifacts = interactionState.current?.artifacts ?? measured.artifacts;
+  const id = focused.toString(10);
+  return artifacts?.accessibility.nodes.some((node) => node.id === id) ? focused : published;
+}
+
 function bindDirectHost<State>(
   source: Pick<FrameSource<State>, "direct" | "invalidate">,
   interactionState: FacadeState<State>,
@@ -386,19 +402,11 @@ export function createSourceAppInternal<State>(
       actionPolicy,
       bindings: () => explicitInputBindings,
       currentArtifacts: () => interactionState.current?.artifacts ?? measured.artifacts,
-      // The app's own focus: a command routed against it is checked against the same node.
-      currentFocusedNodeId: () => {
-        const published = interactionState.current?.snapshot.focusedNodeId ?? null;
-        const focused = source.direct.events.focusedNode(published);
-        if (focused === published || focused === null) return focused;
-        // A node the visible frame lacks (a repaint still being written) takes no input yet.
-        const artifacts = interactionState.current?.artifacts ?? measured.artifacts;
-        const id = focused.toString(10);
-        return artifacts?.accessibility.nodes.some((node) => node.id === id) ? focused : published;
-      },
+      currentFocusedNodeId: () => routedFocus(source.direct, interactionState, measured),
       directKeys: source.direct.events,
       dimensions,
-      existingInteractionOptions: materializeInteractionOptions(options.interactionOptions),
+      existingInteractionOptions: materializeInteractionOptions(options),
+      onHandlerError: options.onHandlerError,
       initiallyAdmitted: jobControlOptions.terminalOwnership !== "native",
       interactionLifecycle,
       invalidate: () => source.invalidate?.("controller"),
@@ -494,10 +502,12 @@ function isCompiledKeymap(
   );
 }
 
-function materializeInteractionOptions(
-  options: SytuiInteractionOptions | undefined,
-): InputInteractionHostOptions | undefined {
-  if (options === undefined) return undefined;
+function materializeInteractionOptions({
+  interactionOptions: authored,
+  onHandlerError: report,
+}: SourceAppOptions<never>): InputInteractionHostOptions | undefined {
+  if (authored === undefined) return undefined;
+  const options = report === undefined ? authored : containCallbacks(authored, report);
   const { onCommand, onCommandAsync, onMouse, onMouseAsync, ...handlers } = options;
   return {
     commands: new CommandRegistry(),
