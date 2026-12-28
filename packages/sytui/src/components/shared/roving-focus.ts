@@ -2,7 +2,7 @@ import { createContext, useRef } from "react";
 import { focusReveals } from "../../direct-event-records.ts";
 import type { DirectHandle } from "../../react/index.ts";
 import type { KeyboardEvent, StateEvent } from "./events.ts";
-import { useFocusManagerRef } from "./focus-scope.ts";
+import { inNestedOverlay, useFocusManagerRef } from "./focus-scope.ts";
 import { useLocale } from "./i18n.ts";
 import { useKeyboard } from "./keyboard.ts";
 import { useEvent } from "./utils.ts";
@@ -31,11 +31,11 @@ export function useRovingFocus(
   // The control that held focus when it left the group: Tab comes back to it.
   const last = useRef<DirectHandle | null>(null);
   const onBlurWithin = useEvent((event: StateEvent): void => {
-    last.current = event.target;
+    if (!inNestedOverlay(root.current, event.target)) last.current = event.target;
   });
   const onFocusWithin = useEvent((event: StateEvent): void => {
     // Only a keyboard entry moves focus; a click focuses what it hit.
-    if (event.focusVisible !== true) return;
+    if (event.focusVisible !== true || inNestedOverlay(root.current, event.target)) return;
     if (entry !== undefined && focus.focusFirst({ accept: entry }) !== null) return;
     const remembered = last.current;
     if (remembered === null || event.target === remembered) return;
@@ -50,6 +50,8 @@ export function useRovingFocus(
       const shift = event.modifiers.includes("shift");
       event.continuePropagation();
       if (event.modifiers.some((name) => name !== "shift")) return;
+      // A control that used the key keeps it, and an open overlay owns its own keys.
+      if (event.defaultPrevented || inNestedOverlay(root.current, event.target)) return;
       if (key === "tab") {
         if (focusReveals.has(event)) return;
         // Focus the end Tab would leave from, then let the host's own Tab step past it.

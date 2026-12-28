@@ -99,6 +99,8 @@ export function Radio(props: RadioProps): ReactElement {
       rtl && (key === "arrowright" || key === "right" || key === "arrowleft" || key === "left");
     const forward = FORWARD_KEYS.has(key) !== flipped;
     if (!FORWARD_KEYS.has(key) && !BACKWARD_KEYS.has(key)) return;
+    // The group used the arrow: an enclosing toolbar must not move focus with it too.
+    event.stopPropagation();
     // No preventDefault: the host publishes focus changes (and the focus ring) only for keys it routes.
     const target = roving.move(forward);
     const next = target === null ? undefined : roving.values.get(target);
