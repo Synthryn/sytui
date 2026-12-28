@@ -144,6 +144,20 @@ export function compileKeymap(
         ? {}
         : { prefixConflicts: options.prefixConflicts }),
     };
+    if (!isKeymapShape(input)) {
+      return Object.freeze({
+        ok: false as const,
+        error: Object.freeze({
+          code: "interaction-command-invalid",
+          operation: "interaction.keymap.compile",
+          expected: Object.freeze(["an array of commands or { layers: [{ id, commands }] }"]),
+          received: Object.freeze(["a keymap of another shape"]),
+          remedy: "pass a list of commands, or layers that each have a commands array",
+          severity: "error" as const,
+          redacted: true as const,
+        }),
+      });
+    }
     const compiled = compileCoreKeymap(toCoreInput(input), coreOptions);
     if (!compiled.ok) return failureFromCore(compiled.error);
     const coreValue = compiled.value;
@@ -185,6 +199,22 @@ export function compileKeymap(
   }
 }
 
+function isKeymapShape(input: unknown): boolean {
+  if (Array.isArray(input)) return input.every((spec) => typeof spec === "object" && spec !== null);
+  if (typeof input !== "object" || input === null || !("layers" in input)) return false;
+  const { layers } = input;
+  return (
+    Array.isArray(layers) &&
+    layers.every(
+      (layer: unknown) =>
+        typeof layer === "object" &&
+        layer !== null &&
+        "commands" in layer &&
+        isKeymapShape(layer.commands),
+    )
+  );
+}
+
 function toCoreInput(input: PublicTypes.SytuiKeymapInput): CoreKeymapInput {
   if (isKeymapCommandArray(input)) return Object.freeze(input.map(toCoreCommandSpec));
   return Object.freeze({
@@ -205,7 +235,8 @@ function toCoreCommandSpec(spec: PublicTypes.SytuiKeymapCommandSpec): CoreKeymap
     id: spec.id,
     title: spec.title,
     source: spec.source,
-    keys: typeof spec.keys === "string" ? spec.keys : Object.freeze([...spec.keys]),
+    // A missing or mistyped `keys` goes through as it is: the core names the command.
+    keys: Array.isArray(spec.keys) ? Object.freeze([...spec.keys]) : (spec.keys as string),
     ...(spec.actionId === undefined ? {} : { actionId: spec.actionId }),
     ...(spec.layer === undefined ? {} : { layer: spec.layer }),
     ...(spec.focusScopeId === undefined ? {} : { focusScopeId: spec.focusScopeId }),
