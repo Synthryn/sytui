@@ -153,6 +153,7 @@ function useTableDnd(
     root: () => behavior.root.current,
     textOf: (key) => collection.getTextValue?.(key) ?? String(key),
     isDisabled: (key) => state.selectionManager.isDisabled(key),
+    parentOf: (key) => collection.getItem(key)?.parentKey ?? null,
     hasAction: (key) => {
       const node = collection.getItem(key);
       return (

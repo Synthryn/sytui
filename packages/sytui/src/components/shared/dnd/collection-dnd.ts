@@ -98,6 +98,8 @@ export interface DndAdapter {
   root(): DirectHandle | null;
   textOf(key: Key): string;
   isDisabled(key: Key): boolean;
+  /** The item `key` is nested in, or null. */
+  parentOf(key: Key): Key | null;
   manager: CollectionSelectionManager;
   orientation: "vertical" | "horizontal";
   /** The collection's name, for announcing a drop on it. */
@@ -109,6 +111,10 @@ export interface DndAdapter {
 
 type Mode = "pointer" | "keyboard";
 
+const EDGE_SCROLL_MS = 100;
+/** The leading columns of a one-row item that insert before it when it also takes a drop. */
+const INSERT_COLUMNS = 4;
+
 interface Session {
   readonly source: CollectionDnd;
   readonly keys: ReadonlySet<Key>;
@@ -117,6 +123,8 @@ interface Session {
   over: { readonly dnd: CollectionDnd; readonly target: DropTarget } | null;
   point: { column: number; row: number };
   readonly unsubscribe: () => void;
+  /** Scrolls on while the pointer is held at an edge of a collection. */
+  edge: ReturnType<typeof setInterval> | null;
 }
 
 /** One drag at a time per process: the drag source and the drop targets share this state. */
@@ -346,8 +354,14 @@ export class CollectionDnd {
     const insert = (internal && options.onReorder !== undefined) || options.onInsert !== undefined;
     const keys = this.adapter.keys();
     const out: DropTarget[] = [];
-    // A dragged item is no target: dropping next to itself changes nothing.
-    const skipped = (key: Key): boolean => internal && s.keys.has(key);
+    // A dragged item is no target (dropping next to itself changes nothing), nor is anything inside it.
+    const skipped = (key: Key): boolean => {
+      if (!internal) return false;
+      for (let at: Key | null = key; at !== null; at = this.adapter.parentOf(at)) {
+        if (s.keys.has(at)) return true;
+      }
+      return false;
+    };
     for (const key of keys) {
       if (skipped(key)) continue;
       if (insert) out.push({ type: "item", key, dropPosition: "before" });
@@ -400,7 +414,13 @@ export class CollectionDnd {
         if (inner === extent - 1) return after(index);
         return find(key, "on");
       }
-      return inner < extent / 2 ? find(key, "before") : after(index);
+      const before = find(key, "before");
+      if (hasOn && before === null) return find(key, "on");
+      // One row offers both: its first columns insert before it, the rest drops on it.
+      if (hasOn && extent === 1 && vertical) {
+        return column < item.column + INSERT_COLUMNS ? before : find(key, "on");
+      }
+      return inner < extent / 2 ? before : after(index);
     }
     // Past the last item (or an empty collection).
     const root = list.find((t) => t.type === "root") ?? null;
@@ -429,6 +449,7 @@ export class CollectionDnd {
       over: null,
       point: point ?? { column: 0, row: 0 },
       unsubscribe,
+      edge: null,
     };
     session = started;
     this.#pending = null;
@@ -442,7 +463,7 @@ export class CollectionDnd {
     announce(this, text);
     if (mode === "keyboard") {
       const first = [this, ...droppables]
-        .map((dnd) => ({ dnd, target: dnd.targets(started)[0] }))
+        .map((dnd) => ({ dnd, target: dnd.firstTarget(started, key) }))
         .find((entry) => entry.target !== undefined);
       if (first?.target !== undefined) {
         setOver(first.dnd, first.target, false);
@@ -451,6 +472,46 @@ export class CollectionDnd {
     }
     emit();
     return true;
+  }
+
+  /** Where a keyboard drag of `from` starts: the first target after it, so that nothing jumps far. */
+  firstTarget(s: Session, from: Key): DropTarget | undefined {
+    const list = this.targets(s);
+    if (s.source !== this) return list[0];
+    const keys = this.adapter.keys();
+    const origin = keys.indexOf(from);
+    const next = list.find((t) => t.type === "item" && keys.indexOf(t.key) > origin);
+    return next ?? list.at(-1);
+  }
+
+  /** Scrolls the item beyond the edge the pointer is on into view; false when it is on none. */
+  scrollAtEdge(column: number, row: number): boolean {
+    const rect = this.adapter.root()?.getRect() ?? null;
+    if (rect === null || !inRect(rect, column, row)) return false;
+    const vertical = this.adapter.orientation === "vertical";
+    const point = vertical ? row : column;
+    const start = vertical ? rect.row : rect.column;
+    const end = start + (vertical ? rect.height : rect.width) - 1;
+    const delta = point === start ? -1 : point === end ? 1 : 0;
+    if (delta === 0) return false;
+    const keys = this.adapter.keys();
+    const index = keys.findIndex((key) => {
+      const item = this.adapter.handleOf(key)?.getRect() ?? null;
+      return item !== null && inRect(item, column, row);
+    });
+    const next = index === -1 ? undefined : keys[index + delta];
+    if (next === undefined) return false;
+    this.adapter.handleOf(next)?.scrollIntoView({ block: "nearest" });
+    return true;
+  }
+
+  /** Brings the keyboard drag's target into view. */
+  revealTarget(): void {
+    const s = session;
+    const target = s?.mode === "keyboard" ? this.target : null;
+    if (target?.type !== "item") return;
+    const shown = this.indicatorRef.current ?? this.adapter.handleOf(target.key);
+    shown?.scrollIntoView({ block: "nearest" });
   }
 
   #pointerMove(event: PointerEvent): void {
@@ -463,6 +524,7 @@ export class CollectionDnd {
     if (s === null || s.source !== this || s.mode !== "pointer") return;
     s.point = { column: event.column, row: event.row };
     pick(s);
+    watchEdge(s);
     emit();
   }
 
@@ -524,6 +586,7 @@ function finish(isDropped: boolean): void {
   if (s === null) return;
   session = null;
   s.unsubscribe();
+  stopEdge(s);
   s.source.options.onDragEnd?.({ keys: s.keys, isDropped });
 }
 
@@ -560,6 +623,24 @@ function cancel(speak = true): void {
   if (speak) announce(s.source, dndString(s.source.adapter.locale, "cancelled"));
   finish(false);
   emit();
+}
+
+function stopEdge(s: Session): void {
+  if (s.edge !== null) clearInterval(s.edge);
+  s.edge = null;
+}
+
+/** Keeps scrolling while the pointer is held at an edge of the collection it is over. */
+function watchEdge(s: Session): void {
+  stopEdge(s);
+  const scroll = (): boolean =>
+    (s.over?.dnd ?? s.source).scrollAtEdge(s.point.column, s.point.row);
+  if (!scroll()) return;
+  s.edge = setInterval(() => {
+    if (!scroll()) return stopEdge(s);
+    pick(s);
+    emit();
+  }, EDGE_SCROLL_MS);
 }
 
 /** Moves the keyboard drag to the next or previous target of the collection it is over. */
@@ -606,8 +687,13 @@ function onKey(event: DirectKeyObservation): void {
     if (event.phase === "press" && s.over !== null) drop(s);
     return;
   }
+  const page = (s.over?.dnd ?? s.source).adapter.root()?.getRect()?.height ?? 1;
   if (key === "arrowdown" || key === "arrowright") step(s, 1);
   else if (key === "arrowup" || key === "arrowleft") step(s, -1);
+  else if (key === "pagedown") step(s, page);
+  else if (key === "pageup") step(s, -page);
+  else if (key === "end") step(s, Number.MAX_SAFE_INTEGER);
+  else if (key === "home") step(s, -Number.MAX_SAFE_INTEGER);
   else if (key === "tab") stepCollection(s, shift ? -1 : 1);
   else return;
   emit();
@@ -623,6 +709,8 @@ export function useCollectionDnd(adapter: DndAdapter): CollectionDnd {
   dnd.adapter = adapter;
   const enabled = dnd.enabled;
   useLayoutEffect(() => (enabled ? dnd.register() : undefined), [dnd, enabled]);
+  // After the render that shows the indicator, so that it is scrolled to as well.
+  useLayoutEffect(() => dnd.revealTarget());
   // A namespace read: React 17 lacks the hook, and a named import would fail before the version guard.
   React.useSyncExternalStore(enabled ? subscribe : noopSubscribe, () =>
     enabled ? dnd.signature() : "",

@@ -132,7 +132,7 @@ describe("drag and drop in Tree, Table and windowed lists", () => {
     expect(rowNames(view, "treeitem")).toEqual(["Banana", "Apple", "Cherry", "Date"]);
     await view.user.keyboard("{Tab}{Enter}");
     expect(live(view)).toContain("Started dragging Apple.");
-    await view.user.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+    await view.user.keyboard("{ArrowDown}{Enter}");
     expect(log.targets).toEqual(["before Cherry", "before Date"]);
     expect(rowNames(view, "treeitem")).toEqual(["Banana", "Cherry", "Apple", "Date"]);
   });
@@ -218,5 +218,53 @@ describe("drag and drop in Tree, Table and windowed lists", () => {
     expect(names(view, "option").slice(0, 6)).toEqual(["n0", "n1", "n2", "n3", "n4", "n5"]);
     await view.user.pointer({ column: 2, row: 4, action: "up" });
     expect(dropped).toEqual(["before n4"]);
+  });
+});
+
+function Files({ drops }: { drops: string[] }): ReactElement {
+  const { dragAndDropHooks } = useDragAndDrop({
+    getItems: (keys) => [...keys].map((key) => ({ "text/plain": String(key) })),
+    onReorder: ({ target }) => drops.push(`${target.dropPosition} ${String(target.key)}`),
+    onItemDrop: ({ target }) => drops.push(`${target.dropPosition} ${String(target.key)}`),
+  });
+  const item = (name: string, ...children: ReactElement[]): ReactElement =>
+    h(
+      TreeItem,
+      { id: name, key: name, textValue: name },
+      h(TreeItemContent, null, h("text", null, name)),
+      ...children,
+    );
+  return h(
+    Tree,
+    { "aria-label": "Files", dragAndDropHooks, defaultExpandedKeys: ["dir"] },
+    item("file"),
+    item("dir", item("child")),
+  );
+}
+
+describe("drag and drop onto one-row items", () => {
+  afterEach(unmountAll);
+
+  const drag = async (view: Mounted, from: string, to: string, column: number): Promise<void> => {
+    const start = view.getByText(from);
+    const end = view.getByText(to);
+    await view.user.pointer({ column: Number(start.column), row: Number(start.row), action: "down" });
+    await view.user.pointer({ column, row: Number(end.row), action: "move" });
+    await view.user.pointer({ column, row: Number(end.row), action: "up" });
+  };
+
+  it("drops on an item, and inserts before it from its first columns", async () => {
+    const drops: string[] = [];
+    const view = await mount(h(Files, { drops }), { columns: 30, rows: 8 });
+    await drag(view, "file", "dir", 10);
+    await drag(view, "child", "file", 1);
+    expect(drops).toEqual(["on dir", "before file"]);
+  });
+
+  it("never drops an item into itself", async () => {
+    const drops: string[] = [];
+    const view = await mount(h(Files, { drops }), { columns: 30, rows: 8 });
+    await drag(view, "dir", "child", 10);
+    expect(drops).toEqual([]);
   });
 });

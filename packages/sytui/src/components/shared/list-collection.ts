@@ -462,6 +462,7 @@ export function useListDnd<Item>(
     root: () => behavior.root.current,
     textOf: (key) => state.collection.getItem(key)?.textValue ?? String(key),
     isDisabled: (key) => state.selectionManager.isDisabled(key),
+    parentOf: (key) => state.collection.getItem(key)?.parentKey ?? null,
     hasAction: (key) => {
       const node = state.collection.getItem(key);
       return (
