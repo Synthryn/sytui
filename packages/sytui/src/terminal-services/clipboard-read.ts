@@ -242,8 +242,9 @@ export class ClipboardReader {
         written.message,
       );
     }
-    let supported = await withTimeout(answered, timeoutMs, false);
+    const replied = await withTimeout<boolean | null>(answered, timeoutMs, null);
     this.#probe = null;
+    let supported = replied ?? false;
     if (!supported) {
       // Kitty before mode 5522 existed answers 0 here and still serves reads. Listing the types needs no permission.
       const listed = new Promise<boolean>((resolve) => {
@@ -255,7 +256,8 @@ export class ClipboardReader {
       supported = asked.written && (await withTimeout(listed, timeoutMs, false));
       this.#listing = null;
     }
-    this.#supported = supported;
+    // Silence is not an answer: the terminal may be lent to another program, so ask again next time.
+    if (supported || replied !== null) this.#supported = supported;
     return supported;
   }
 

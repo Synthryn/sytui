@@ -18,9 +18,10 @@ export function textInputCaretFor(
   lines: readonly TextLineRange[],
   width: number,
   visualLines: readonly TextVisualLineRange[] | undefined,
+  startsRow = false,
 ): TextInputCaret {
   if (visualLines === undefined) return textInputCaret(value, boundaries, cursor, lines);
-  const lineIndex = visualLineIndexAt(visualLines, cursor);
+  const lineIndex = visualLineIndexAt(visualLines, cursor, startsRow);
   const line = visualLines[lineIndex] ?? ({ start: 0, end: value.length } satisfies TextLineRange);
   return Object.freeze({
     line: lineIndex,

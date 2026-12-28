@@ -419,6 +419,24 @@ describe("public image capability", () => {
     await vi.waitFor(() => expect(states).toEqual(["observed"]));
   });
 
+  it("tells the app of a proof announced while it is still opening", async () => {
+    const native = nativeVectorGraphicsSession();
+    const app = createSourceApp({
+      ...nativeAppOptions(new TestInput(), new TestOutput(), { nativeSession: native.session }),
+    });
+    cleanups.push(async () => {
+      try {
+        await app.close();
+      } finally {
+        native.session.dispose();
+      }
+    });
+    const atAnnouncement: boolean[] = [];
+    app.capabilities.subscribe(() => atAnnouncement.push(app.capabilities.supports("images")));
+    await app.start();
+    await vi.waitFor(() => expect(atAnnouncement.at(-1)).toBe(true));
+  });
+
   it("fails closed for missing proof, SSH, and NO_COLOR", async () => {
     const unknown = new FramedFakeNativeSession();
     registerLoadedNativeSession(unknown);
@@ -435,27 +453,35 @@ describe("public image capability", () => {
     await unknownApp.start();
     expect(unknownApp.capabilities.supports("images")).toBe(false);
     expect(unknownApp.capabilities.get("images")).toMatchObject({
-      state: "unknown",
+      // This stand-in terminal reports no colour, so the app draws in cells.
+      state: "unsupported",
       source: "probe",
     });
 
-    for (const environment of [
+    for (const { state, environment } of [
       {
-        inputIsTTY: true,
-        noColor: false,
-        outputIsTTY: true,
-        platform: process.platform,
-        rawModeAvailable: true,
-        route: "ssh" as const,
-        term: "xterm-256color",
+        state: "unknown",
+        environment: {
+          inputIsTTY: true,
+          noColor: false,
+          outputIsTTY: true,
+          platform: process.platform,
+          rawModeAvailable: true,
+          route: "ssh" as const,
+          term: "xterm-256color",
+        },
       },
       {
-        inputIsTTY: true,
-        noColor: true,
-        outputIsTTY: true,
-        platform: process.platform,
-        rawModeAvailable: true,
-        term: "xterm-256color",
+        // Without colour the app is drawn in cells: that is an answer, not an open question.
+        state: "unsupported",
+        environment: {
+          inputIsTTY: true,
+          noColor: true,
+          outputIsTTY: true,
+          platform: process.platform,
+          rawModeAvailable: true,
+          term: "xterm-256color",
+        },
       },
     ]) {
       const native = nativeVectorGraphicsSession();
@@ -475,7 +501,7 @@ describe("public image capability", () => {
       await app.start();
       expect(app.capabilities.supports("images")).toBe(false);
       expect(app.capabilities.get("images")).toMatchObject({
-        state: "unknown",
+        state,
         source: "probe",
       });
     }

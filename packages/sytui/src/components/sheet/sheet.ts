@@ -65,6 +65,14 @@ const SIZE_CLASS_NAMES: Readonly<Record<SheetSide, string>> = {
   bottom: "h-1/2",
 };
 
+/** Only the edge that faces the page: the others sit on the window's own edges. */
+const EDGE_CLASS_NAMES: Readonly<Record<SheetSide, string>> = {
+  left: "border-r",
+  right: "border-l",
+  top: "border-b",
+  bottom: "border-t",
+};
+
 const OFFSCREEN: Readonly<Record<SheetSide, CSSProperties>> = {
   left: { translate: "-100% 0px" },
   right: { translate: "100% 0px" },
@@ -85,7 +93,7 @@ const SLIDE: CSSProperties = {
   transitionTimingFunction: "ease-out",
 };
 
-const SHEET_CLASS_NAME = "flex flex-col border border-border rounded-lg bg-card text-foreground";
+const SHEET_CLASS_NAME = "flex flex-col border-border bg-card text-foreground";
 
 function SheetPanel(props: SheetProps): ReactElement {
   const surface = useContext(ModalSurfaceContext);
@@ -100,7 +108,7 @@ function SheetPanel(props: SheetProps): ReactElement {
   const { children, className, ...resolved } = useRenderProps({
     ...props,
     values,
-    defaultClassName: `${SHEET_CLASS_NAME} ${SIZE_CLASS_NAMES[side]}`,
+    defaultClassName: `${SHEET_CLASS_NAME} ${SIZE_CLASS_NAMES[side]} ${EDGE_CLASS_NAMES[side]}`,
     defaultStyle: isExiting ? { ...SLIDE, ...OFFSCREEN[side] } : entered ? SLIDE : OFFSCREEN[side],
   });
   const ref = useMergedRefProp(surface, props);

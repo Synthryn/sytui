@@ -1,3 +1,4 @@
+import { containCallbacks } from "./handler-errors.ts";
 import { CommandRegistry } from "./core/interaction-commands.ts";
 import { EventDispatcher } from "./core/interaction-events.ts";
 import { FocusManager } from "./core/interaction-focus.ts";
@@ -29,7 +30,7 @@ import type { DirectFrameHost, FrameSource, SourceAppOptions } from "./host-sour
 import { adaptPublicFailure } from "./error-boundary.ts";
 import { adaptPublicApp } from "./public-app-boundary.ts";
 import { SytuiAppError } from "./errors.ts";
-import { type SytuiApp, type SytuiInteractionOptions } from "./facade-types.ts";
+import { type SytuiApp } from "./facade-types.ts";
 import { frameObservation } from "./frame-accessibility.ts";
 import { normalizePublicCommandInvocation, normalizePublicMouseEvent } from "./pointer-metadata.ts";
 import { createApplicationRenderRoot } from "./render-root.ts";
@@ -42,6 +43,7 @@ import {
   resolvePublicTerminalPolicy,
   type PublicAppAssemblyRequest,
 } from "./app-assembly.ts";
+import { disposeNativeSessionWithRetry } from "./host/native-session-dispose.ts";
 import { withDefaultNativeSession } from "./native-public-bridge.ts";
 import { observeRenderFeedback } from "./feedback-loop-source.ts";
 import { trackNativeRoot } from "./native-facade.ts";
@@ -87,6 +89,21 @@ function caretInFrame(
 }
 
 /** Tells the direct React source about the running host: its focus, `ref.focus()` and presentation inputs. */
+/** The app's own focus: a command routed against it is checked against the same node. */
+function routedFocus<State>(
+  direct: DirectFrameHost,
+  interactionState: FacadeState<State>,
+  measured: ReturnType<typeof prepareSourceAppInputs<State>>["measured"],
+): bigint | null {
+  const published = interactionState.current?.snapshot.focusedNodeId ?? null;
+  const focused = direct.events.focusedNode(published);
+  if (focused === published || focused === null) return focused;
+  // A node the visible frame lacks (a repaint still being written) takes no input yet.
+  const artifacts = interactionState.current?.artifacts ?? measured.artifacts;
+  const id = focused.toString(10);
+  return artifacts?.accessibility.nodes.some((node) => node.id === id) ? focused : published;
+}
+
 function bindDirectHost<State>(
   source: Pick<FrameSource<State>, "direct" | "invalidate">,
   interactionState: FacadeState<State>,
@@ -206,17 +223,22 @@ function abandonApp<State>(
   interactionState: FacadeState<State>,
   assemblyState: AssemblyState<State>,
   ownedTextSelection: TextSelectionController | null,
+  openedSession: NativeSessionHandle | null,
 ): void {
   ownedTextSelection?.dispose();
-  void (interactionState.app?.dispose() ?? assemblyState.assembled?.app.close())?.catch(
-    () => undefined,
-  );
+  const closing = interactionState.app?.dispose() ?? assemblyState.assembled?.app.close();
+  // No app yet to close the terminal session opened for it: without this the error stays unseen.
+  if (closing === undefined && openedSession !== null) {
+    disposeNativeSessionWithRetry(openedSession);
+  }
+  void closing?.catch(() => undefined);
 }
 
 function prepareSourceAppInputs<State>(
   options: SourceAppOptions<State>,
   runOwnedJobControl: boolean,
-  processBoundaryExplicit?: boolean,
+  processBoundaryExplicit: boolean | undefined,
+  onSessionOpened: (session: NativeSessionHandle) => void,
 ) {
   const configuredKeymap = resolveConfiguredKeymap(options.keymap, options.keymapOptions);
   const {
@@ -229,7 +251,7 @@ function prepareSourceAppInputs<State>(
     theme,
   } = observeRenderFeedback(options);
   const advanced = profileNativeSession(
-    withDefaultNativeSession(options.advanced, options.nativeSettings),
+    withDefaultNativeSession(options.advanced, options.nativeSettings, onSessionOpened),
     configuredSource.direct.profile,
   );
   const jobControlOptions = resolvePublicTerminalPolicy(
@@ -339,6 +361,7 @@ export function createSourceAppInternal<State>(
   const interactionState: FacadeState<State> = { app: null };
   const ownsTextSelection = options.textSelection === undefined;
   const textSelection = options.textSelection ?? new TextSelectionController();
+  const opened: { session: NativeSessionHandle | null } = { session: null };
   try {
     const {
       actionPolicy,
@@ -351,7 +374,9 @@ export function createSourceAppInternal<State>(
       measured,
       render,
       theme,
-    } = prepareSourceAppInputs(options, runOwnedJobControl, processBoundaryExplicit);
+    } = prepareSourceAppInputs(options, runOwnedJobControl, processBoundaryExplicit, (session) => {
+      opened.session = session;
+    });
     const source = ownInputBindings(configuredSource, explicitInputBindings);
     const keymap = createAppKeymap(configuredKeymap, interactionState);
     const interactionLifecycle = createSytuiInteractionLifecycle();
@@ -386,19 +411,11 @@ export function createSourceAppInternal<State>(
       actionPolicy,
       bindings: () => explicitInputBindings,
       currentArtifacts: () => interactionState.current?.artifacts ?? measured.artifacts,
-      // The app's own focus: a command routed against it is checked against the same node.
-      currentFocusedNodeId: () => {
-        const published = interactionState.current?.snapshot.focusedNodeId ?? null;
-        const focused = source.direct.events.focusedNode(published);
-        if (focused === published || focused === null) return focused;
-        // A node the visible frame lacks (a repaint still being written) takes no input yet.
-        const artifacts = interactionState.current?.artifacts ?? measured.artifacts;
-        const id = focused.toString(10);
-        return artifacts?.accessibility.nodes.some((node) => node.id === id) ? focused : published;
-      },
+      currentFocusedNodeId: () => routedFocus(source.direct, interactionState, measured),
       directKeys: source.direct.events,
       dimensions,
-      existingInteractionOptions: materializeInteractionOptions(options.interactionOptions),
+      existingInteractionOptions: materializeInteractionOptions(options),
+      onHandlerError: options.onHandlerError,
       initiallyAdmitted: jobControlOptions.terminalOwnership !== "native",
       interactionLifecycle,
       invalidate: () => source.invalidate?.("controller"),
@@ -434,7 +451,9 @@ export function createSourceAppInternal<State>(
         interactionAssembly.publicInteraction,
       ),
 
-      ...interruptCallbacks(advanced, lifecycle.requestClose),
+      ...interruptCallbacks(advanced, lifecycle.requestClose, () =>
+        source.direct.events.capturesInterrupt(),
+      ),
       parserLimits: transportParserLimits(configuredKeymap),
       renderRoot: trackedRoot.renderRoot,
       source,
@@ -449,7 +468,8 @@ export function createSourceAppInternal<State>(
     nativeResize = resize;
     return publicApp(lifecycle, attachedApp, source.direct);
   } catch (cause: unknown) {
-    abandonApp(interactionState, assemblyState, ownsTextSelection ? textSelection : null);
+    const ownedSelection = ownsTextSelection ? textSelection : null;
+    abandonApp(interactionState, assemblyState, ownedSelection, opened.session);
     throw adaptPublicFailure(cause);
   }
 }
@@ -457,9 +477,10 @@ export function createSourceAppInternal<State>(
 function interruptCallbacks(
   advanced: PublicAppAssemblyRequest<unknown>["advanced"],
   requestClose: ReturnType<typeof createInterruptLifecycle>["requestClose"],
+  captured: () => boolean,
 ): Pick<PublicAppAssemblyRequest<unknown>, "onRead" | "onStalledInterrupt"> {
   return {
-    onRead: createReadHandler(advanced?.interrupts, advanced?.onRead, requestClose),
+    onRead: createReadHandler(advanced?.interrupts, advanced?.onRead, requestClose, captured),
     onStalledInterrupt:
       advanced?.interrupts?.enabled === false ? undefined : () => requestClose("interrupt"),
   };
@@ -494,10 +515,14 @@ function isCompiledKeymap(
   );
 }
 
-function materializeInteractionOptions(
-  options: SytuiInteractionOptions | undefined,
-): InputInteractionHostOptions | undefined {
-  if (options === undefined) return undefined;
+function materializeInteractionOptions({
+  interactionOptions: authored,
+  onHandlerError: report,
+}: Pick<SourceAppOptions<never>, "interactionOptions" | "onHandlerError">):
+  | InputInteractionHostOptions
+  | undefined {
+  if (authored === undefined) return undefined;
+  const options = report === undefined ? authored : containCallbacks(authored, report);
   const { onCommand, onCommandAsync, onMouse, onMouseAsync, ...handlers } = options;
   return {
     commands: new CommandRegistry(),

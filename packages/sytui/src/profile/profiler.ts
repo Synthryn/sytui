@@ -227,9 +227,14 @@ export class FrameProfiler {
   /** A native commit was accepted: its frame's record is complete. */
   applied(transaction: string): void {
     const now = performance.now();
-    const done = this.#pending.get(transaction);
+    // A commit that has no record of its own (an overlay's) closes the newest one made before it.
+    const key = this.#pending.has(transaction)
+      ? transaction
+      : this.#newestPendingBelow(transaction);
+    if (key === null) return;
+    const done = this.#pending.get(key);
     if (done === undefined) return;
-    this.#pending.delete(transaction);
+    this.#pending.delete(key);
     let receipt: NativePhases | null = null;
     try {
       receipt = this.#session?.completionReceipt?.(transaction) ?? null;
@@ -237,13 +242,22 @@ export class FrameProfiler {
       logSuppressedFailure("sytui.profile.receipt-failed", error);
     }
     // Older transactions never reached the native session (an aborted frame); report them without it.
-    for (const [key, stale] of this.#pending) {
-      if (BigInt(key) < BigInt(transaction)) {
-        this.#pending.delete(key);
+    for (const [older, stale] of this.#pending) {
+      if (BigInt(older) < BigInt(key)) {
+        this.#pending.delete(older);
         this.#emit(stale, null, null);
       }
     }
     this.#emit(done, receipt, now);
+  }
+
+  #newestPendingBelow(transaction: string): string | null {
+    let newest: string | null = null;
+    for (const key of this.#pending.keys()) {
+      if (BigInt(key) >= BigInt(transaction)) continue;
+      if (newest === null || BigInt(key) > BigInt(newest)) newest = key;
+    }
+    return newest;
   }
 
   /** Writes the exit summary (log and stderr) once the terminal is restored. */

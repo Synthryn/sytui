@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { dropBrokenTokens } from "../src/theme-provider/web-stylesheet.ts";
+import { dropBrokenTokens, readWebStylesheet } from "../src/theme-provider/web-stylesheet.ts";
 
 describe("a plain @theme with a broken var()", () => {
   it("drops a component token whose reference is missing or comes back to itself", () => {
@@ -20,5 +20,26 @@ describe("a plain @theme with a broken var()", () => {
       "--color-border",
       "--color-muted",
     ]);
+  });
+});
+
+describe("an older shadcn stylesheet", () => {
+  it("reads :root inside @layer and wraps bare triplets in hsl()", () => {
+    const sheet = readWebStylesheet(`@layer base {
+      :root { --primary: 222 47% 11%; }
+      .dark { --primary: 210 40% 98%; }
+    }`);
+    expect(sheet?.css).toContain("--color-primary: hsl(var(--primary));");
+    expect(sheet?.dark).toEqual({ "--primary": "210 40% 98%" });
+  });
+});
+
+describe("a class rule beside :root", () => {
+  it("stays in the stylesheet while element rules are skipped", () => {
+    const sheet = readWebStylesheet(`:root { --brand: #09f; }
+      .card { padding: 1rem; }
+      body { margin: 0; }`);
+    expect(sheet?.css).toContain(".card");
+    expect(sheet?.css).not.toContain("body");
   });
 });

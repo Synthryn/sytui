@@ -87,7 +87,9 @@ export function parseKeySequence(source: string): InteractionResult<readonly Key
       modifiers.push(modifier);
     }
     const name = sourceKey.toLowerCase();
-    const key = name === "leader" || name === "<leader>" ? "space" : sourceKey;
+    // `Ctrl+K` is how shortcuts are written and means the K key; only a lone `G` means Shift+G.
+    const typed = modifiers.length > 0 && sourceKey.length === 1 ? name : sourceKey;
+    const key = name === "leader" || name === "<leader>" ? "space" : typed;
     if (!isKnownKeyName(key)) {
       return invalidKeymap(
         "a key name such as k, enter, f1 or plus, joined to modifiers by +",

@@ -104,7 +104,7 @@ describe("TextInputController multiline wrapping", () => {
 
     command(controller, "input.document-home");
     key(controller, "ArrowDown");
-    expect(controller.snapshot).toMatchObject({ cursor: 3, caret: { line: 0, column: 3 } });
+    expect(controller.snapshot).toMatchObject({ cursor: 3, caret: { line: 1, column: 0 } });
     key(controller, "ArrowDown");
     expect(controller.snapshot).toMatchObject({ cursor: 7, caret: { line: 2, column: 0 } });
     expect(controller.snapshot.value).toBe(value);

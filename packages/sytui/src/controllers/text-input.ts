@@ -68,7 +68,6 @@ import {
   cursorBoundary,
   floorGraphemeBoundary,
   nextBoundary,
-  backspaceStart,
   previousBoundary,
 } from "./text-input-graphemes.ts";
 import {
@@ -80,6 +79,7 @@ import {
   copyTextInput,
   cutTextInput,
   deleteTextInputRange,
+  deletionRange,
   insertTextInput,
   pasteTextInput,
   selectTextInputLineAt,
@@ -285,7 +285,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
   setCaret(offset: number): ControllerResult<TextInputSnapshot> {
     return this.setSelection(offset, offset);
   }
-  /** At a soft wrap: whether the caret is at the start of the lower row, not the end of the upper. */
+  /** At a soft wrap: the caret is at the lower row's start, not the upper row's end. */
   get caretStartsRow(): boolean {
     return this.#rowStartOffset === this.snapshot.cursor;
   }
@@ -513,6 +513,8 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     const boundaries = this.#metrics.get(value).boundaries;
     if (kind !== "up" && kind !== "down") this.#preferredColumn = undefined;
     let target = cursor;
+    // Left, Right and Home onto a wrap offset mean the lower row; Up and Down say which row they took.
+    let startsRow = kind === "home" || kind === "left" || kind === "right";
     if (kind === "left") target = previousBoundary(boundaries, cursor);
     else if (kind === "right") target = nextBoundary(boundaries, cursor);
     else if (kind === "word-left")
@@ -521,12 +523,10 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
       target = findWordForward(value, cursor, this.#navigation.words(value), this.#wordPolicy);
     else if (kind === "home" || kind === "end") {
       const lines = this.layoutLines(value);
-      // A soft wrap gives the end of one row and the start of the next the same offset. That offset
-      // counts as the end of the upper row, except where Home has just put the caret.
       const line =
         lines[
-          this.#wrap && cursor !== this.#rowStartOffset
-            ? visualLineIndexAt(this.visualRows(value), cursor)
+          this.#wrap
+            ? visualLineIndexAt(this.visualRows(value), cursor, this.caretStartsRow)
             : lineIndexAt(lines, cursor)
         ];
       if (line !== undefined) {
@@ -537,58 +537,49 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     } else if (kind === "document-end") {
       target = value.length;
     } else {
-      const lines = this.layoutLines(value);
-      const vertical = this.#wrap
-        ? moveVerticallyVisual(
-            this.visualRows(value),
-            boundaries,
-            this.#metrics.get(value).widths,
-            cursor,
-            kind === "up" ? -1 : 1,
-            this.#preferredColumn,
-            value,
-            this.#viewport.width,
-          )
-        : moveVertically(lines, boundaries, cursor, kind === "up" ? -1 : 1, this.#preferredColumn);
-      target = vertical.cursor;
-      this.#preferredColumn = vertical.column;
+      const moved = this.verticalMove(kind === "up" ? -1 : 1, value, cursor);
+      target = moved.cursor;
+      this.#preferredColumn = moved.column;
+      startsRow = moved.startsRow;
     }
-
     const anchor = extend ? this.#anchor : target;
     if (!extend) this.#anchor = target;
-    const next = this.textState(value, target, anchor, true, boundaries);
-    this.#rowStartOffset = kind === "home" ? target : undefined;
-    return this.commitState(next);
+    return this.commitState(
+      this.textState(value, target, anchor, true, boundaries, undefined, true, startsRow),
+    );
+  }
+
+  private verticalMove(
+    direction: -1 | 1,
+    value: string,
+    cursor: number,
+  ): { readonly cursor: number; readonly column: number; readonly startsRow: boolean } {
+    const { boundaries, widths } = this.#metrics.get(value);
+    const column = this.#preferredColumn;
+    if (!this.#wrap) {
+      const lines = this.layoutLines(value);
+      return { ...moveVertically(lines, boundaries, cursor, direction, column), startsRow: false };
+    }
+    return moveVerticallyVisual(
+      this.visualRows(value),
+      boundaries,
+      widths,
+      cursor,
+      direction,
+      column,
+      value,
+      this.#viewport.width,
+      this.caretStartsRow,
+    );
   }
 
   private delete(kind: DeleteKind): ControllerResult<TextInputSnapshot> {
-    const { cursor, selectionStart, selectionEnd, value } = this.snapshot;
-    let start = selectionStart;
-    let end = selectionEnd;
+    const { selectionStart, selectionEnd, value } = this.snapshot;
     const boundaries = this.#metrics.get(value).boundaries;
-    if (start === end) {
-      if (kind === "delete-backward")
-        start = backspaceStart(this.snapshot.value, previousBoundary(boundaries, cursor), cursor);
-      else if (kind === "delete-forward") end = nextBoundary(boundaries, cursor);
-      else if (kind === "delete-word-backward") {
-        start = findWordBackward(value, cursor, this.#navigation.words(value), this.#wordPolicy);
-      } else if (kind === "delete-word-forward") {
-        end = findWordForward(value, cursor, this.#navigation.words(value), this.#wordPolicy);
-      } else {
-        const lines = this.#navigation.lines(value);
-        const line = lines[lineIndexAt(lines, cursor)];
-        if (line !== undefined) {
-          if (kind === "delete-line-backward") start = line.start;
-          else end = line.end;
-        }
-      }
-    }
-    // Backspace may stop inside a cluster (it takes one accent, not the letter).
-    if (kind !== "delete-backward") start = floorGraphemeBoundary(boundaries, start);
-    end =
-      kind === "delete-line-forward"
-        ? floorGraphemeBoundary(boundaries, end)
-        : cursorBoundary(boundaries, end);
+    const { start, end } = deletionRange(kind, this.snapshot, boundaries, {
+      navigation: this.#navigation,
+      wordPolicy: this.#wordPolicy,
+    });
     if (start === end) return success(this.snapshot);
     // Only a single character taken at the caret joins a run of deletes.
     const run =
@@ -722,10 +713,11 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
     boundaries = this.#metrics.get(value).boundaries,
     composition: TextInputComposition | null = snapshotComposition(this.#composition),
     revealCaret = true,
+    startsRow = false,
   ): TextInputSnapshot {
     const normalizedCursor = cursorBoundary(boundaries, cursor);
     const normalizedAnchor = cursorBoundary(boundaries, anchor);
-    this.#rowStartOffset = undefined;
+    this.#rowStartOffset = startsRow ? normalizedCursor : undefined;
     const selectionStart = Math.min(normalizedAnchor, normalizedCursor);
     const selectionEnd = Math.max(normalizedAnchor, normalizedCursor);
     const metrics = this.#metrics.get(value);
@@ -739,6 +731,7 @@ export class TextInputController extends ControllerBase<TextInputSnapshot> {
       lines,
       this.#viewport.width,
       rows,
+      startsRow,
     );
     if (revealCaret) {
       const revealed = revealTextInputCaret(

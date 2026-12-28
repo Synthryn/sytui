@@ -157,7 +157,7 @@ export async function routeNativeInputRecords(
       }
       consumed.push(
         shouldConsumeNativeRecord(
-          state.consumeInterrupts,
+          state.consumeInterrupts && state.directEvents?.capturesInterrupt() !== true,
           record,
           pendingAtStart,
           belongsToRead,

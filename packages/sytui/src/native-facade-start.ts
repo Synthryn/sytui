@@ -65,7 +65,11 @@ const NATIVE_MOUSE_MODE_RELEASE_ACK_TIMEOUT_MS = 5_000;
 const MAX_NATIVE_INPUT_OFFSET = (1n << 64n) - 1n;
 
 interface PointerArrivalGate {
-  readonly record: (bytes: Uint8Array, ranges: readonly InputArrivalRange[] | undefined) => void;
+  /** Counts fed bytes; the returned function takes them back when the feed is refused. */
+  readonly record: (
+    bytes: Uint8Array,
+    ranges: readonly InputArrivalRange[] | undefined,
+  ) => () => void;
   /** Open the gate to bytes that arrive after `watermark`, the last one before the lease request. */
   readonly open: (watermark: bigint | null) => void;
   readonly admit: (offset: string | null | undefined) => boolean;
@@ -89,7 +93,11 @@ function createPointerArrivalGate(): PointerArrivalGate {
       else openedAfter = watermark;
     },
     record: (bytes, ranges) => {
-      if (bytes.byteLength === 0 || unknown) return;
+      const before = { nextOffset, firstAllowedOffset, lastArrival, unknown };
+      const takeBack = (): void => {
+        ({ nextOffset, firstAllowedOffset, lastArrival, unknown } = before);
+      };
+      if (bytes.byteLength === 0 || unknown) return takeBack;
       let end = 0;
       for (const range of ranges ?? []) {
         if (
@@ -104,7 +112,7 @@ function createPointerArrivalGate(): PointerArrivalGate {
             range.sequenceStartArrival <= openedAfter)
         ) {
           unknown = true;
-          return;
+          return takeBack;
         }
         if (
           firstAllowedOffset === null &&
@@ -118,9 +126,10 @@ function createPointerArrivalGate(): PointerArrivalGate {
       }
       if (end !== bytes.byteLength || nextOffset + BigInt(end) > MAX_NATIVE_INPUT_OFFSET) {
         unknown = true;
-        return;
+        return takeBack;
       }
       nextOffset += BigInt(end);
+      return takeBack;
     },
     admit: (offset) =>
       !unknown &&
@@ -511,8 +520,13 @@ function attachNativeInputIngress<State>(
   context.setRemoveInputIngress(
     host?.attachNativeInputIngress({
       feedInput: (bytes, ranges) => {
-        arrivalGate?.record(bytes, ranges);
-        return context.nativeInputCallbacks.feedNativeInput(bytes, ranges);
+        const refused = arrivalGate?.record(bytes, ranges);
+        try {
+          return context.nativeInputCallbacks.feedNativeInput(bytes, ranges);
+        } catch (error: unknown) {
+          refused?.();
+          throw error;
+        }
       },
       ...(inputCapabilities.pendingInputDeadline === undefined
         ? {}

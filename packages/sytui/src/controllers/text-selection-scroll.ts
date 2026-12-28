@@ -57,6 +57,8 @@ export function stepSelectionScroll(
   const scroller = state.scroller;
   if (state.disposed || !state.dragging || scroller === undefined || state.dragArea === null)
     return false;
+  // A press that has not left its cell is a click, not a drag toward the edge.
+  if (state.lastClick !== null) return false;
   installScrolledFrame(state);
   const frame = state.frame;
   const area = scroller.area(state.dragArea);

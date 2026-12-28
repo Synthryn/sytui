@@ -40,6 +40,7 @@ import { assertThemeTokens } from "./theme-diagnostics.ts";
 
 import {
   createTailwindCompiler,
+  savePendingSnapshots,
   type TailwindCompiler,
   type TailwindCompilerOptions,
 } from "./tailwind/compiler.ts";
@@ -105,6 +106,8 @@ export interface DirectAppAssembly {
   readonly renderRoot: SytuiRenderRoot;
   /** Present only when profiling is on. */
   readonly profiler: FrameProfiler | undefined;
+  /** Takes what an author's handler threw; absent under `strictHandlers`. */
+  readonly onHandlerError: HandlerErrorReporter | undefined;
   /** Settles once the application's Tailwind compiler exists; trees rendered before it wait for it. */
   readonly ready: Promise<void>;
   readonly render: (element: ReactNode) => void;
@@ -271,6 +274,29 @@ function createCompilerSlot(tailwind: TailwindCompilerOptions | undefined) {
   };
 }
 
+/** Takes the React tree down once. A closing app, signalled or not, passes through here. */
+function createUnmount(parts: {
+  readonly renderer: ReturnType<typeof createDeferredRenderer>;
+  readonly signals: { readonly listeners: { clear(): void } };
+  readonly root: { unmount(): void; release(): void };
+  readonly env: { dispose(): void };
+}): () => void {
+  let unmounted = false;
+  return (): void => {
+    if (unmounted) return;
+    unmounted = true;
+    parts.renderer.stop();
+    parts.signals.listeners.clear();
+    try {
+      parts.root.unmount();
+    } finally {
+      parts.root.release();
+      parts.env.dispose();
+      savePendingSnapshots();
+    }
+  };
+}
+
 /**
  * One direct React root wired for a running application: shared node and transaction
  * ids, the unsupported-class policy, the interaction graph and events, and
@@ -416,11 +442,28 @@ function themedOptions(tailwind: DirectAppAssemblyOptions["tailwind"]): Readonly
 }> {
   const theme = tailwind?.theme;
   if (theme === undefined) return { options: tailwind, sheet: null, source: "" };
-  const sheet = readWebStylesheet(theme);
-  // A web stylesheet drops its own broken mappings; a plain `@theme` source is checked here.
-  const css = sheet?.css ?? dropBrokenTokens(theme);
+  const { sheet, css } = readThemeSource(theme);
   const options = css === theme ? tailwind : { ...tailwind, theme: css };
   return { options, sheet, source: sheet === null ? css : theme };
+}
+
+/** A syntax error in the theme text names the setting and the place, without postcss's colour codes. */
+function readThemeSource(theme: string): { sheet: WebStylesheet | null; css: string } {
+  try {
+    const sheet = readWebStylesheet(theme);
+    // A web stylesheet drops its own broken mappings; a plain `@theme` source is checked here.
+    return { sheet, css: sheet?.css ?? dropBrokenTokens(theme) };
+  } catch (cause: unknown) {
+    if (!(cause instanceof Error) || cause.name !== "CssSyntaxError") throw cause;
+    const reason: unknown = Reflect.get(cause, "reason");
+    const line: unknown = Reflect.get(cause, "line");
+    const column: unknown = Reflect.get(cause, "column");
+    throw new SytuiAppError({
+      code: "SYTUI_THEME_INVALID",
+      message: `tailwind.theme is not valid CSS: ${String(reason)} at line ${String(line)}, column ${String(column)}`,
+      remedy: "fix the CSS passed as tailwind.theme",
+    });
+  }
 }
 
 /** The source text a painted node came from, with the line and the box that hold it. */
@@ -510,19 +553,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     return publisher.publish(context);
   };
   const renderer = createDeferredRenderer({ env, root, themeHost, profiler, compilers });
-  let unmounted = false;
-  const unmount = (): void => {
-    if (unmounted) return;
-    unmounted = true;
-    renderer.stop();
-    signals.listeners.clear();
-    try {
-      root.unmount();
-    } finally {
-      root.release();
-      env.dispose();
-    }
-  };
+  const unmount = createUnmount({ renderer, signals, root, env });
   const source = createDirectFrameSource({
     focusTarget: (target) => graph.focusTarget(target),
     root,
@@ -548,6 +579,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
   });
   return {
     profiler,
+    onHandlerError,
     root,
     events,
     actionRegistry: env.actionRegistry,

@@ -134,11 +134,16 @@ type SnapshotStore = (
 const pendingSaves = new Set<() => void>();
 let exitHooked = false;
 
+/** Saves what still waits for its quiet moment. An app a signal ends never reaches `exit`. */
+export function savePendingSnapshots(): void {
+  pendingSaves.forEach((pending) => pending());
+}
+
 /** Runs `save` when the process exits unless it ran before; saving is synchronous, as exit requires. */
 function saveAtExit(save: () => void): void {
   if (!exitHooked) {
     exitHooked = true;
-    process.once("exit", () => pendingSaves.forEach((pending) => pending()));
+    process.once("exit", savePendingSnapshots);
   }
   pendingSaves.add(save);
 }

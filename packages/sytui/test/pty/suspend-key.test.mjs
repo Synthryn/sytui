@@ -4,6 +4,7 @@ import process from "node:process";
 import { test } from "node:test";
 import { createTerminalModel } from "../../../../showcase/test/terminal-model.mjs";
 import { until } from "../support/until.mjs";
+import { jobControlShell } from "./job-control-shell.mjs";
 import { loadGuardedNodePty } from "./node-pty-test-helper.mjs";
 import { stopped } from "./process-liveness.mjs";
 import { PTY_ROOT } from "./pty-constants.mjs";
@@ -25,7 +26,7 @@ for (const mode of ["full-screen", "split-footer"]) {
       const size = { columns: 100, rows: 30 };
       const args = [join(PTY_ROOT, "suspend-key-app.mjs")];
       if (mode === "split-footer") args.push("--split-footer");
-      const terminal = nodePty.spawn(process.execPath, args, {
+      const terminal = nodePty.spawn("bash", jobControlShell([process.execPath, ...args]), {
         cols: size.columns,
         rows: size.rows,
         cwd: PTY_ROOT,
@@ -52,7 +53,7 @@ for (const mode of ["full-screen", "split-footer"]) {
           () => `the app never stopped:\n${screen()}`,
         );
         assert.equal(exit, null, `the app exited instead of stopping:\n${screen()}`);
-        process.kill(pid, "SIGCONT");
+        terminal.write("\r");
         // The frame queued by the suspending key lands after the terminal is taken back.
         await until(
           t.signal,
@@ -80,13 +81,17 @@ void test(
           : false,
   },
   async (t) => {
-    const terminal = nodePty.spawn(process.execPath, [join(PTY_ROOT, "suspend-key-app.mjs")], {
-      cols: 100,
-      rows: 30,
-      cwd: PTY_ROOT,
-      env: { ...process.env, TERM: "xterm-256color" },
-      name: "xterm-256color",
-    });
+    const terminal = nodePty.spawn(
+      "bash",
+      jobControlShell([process.execPath, join(PTY_ROOT, "suspend-key-app.mjs")]),
+      {
+        cols: 100,
+        rows: 30,
+        cwd: PTY_ROOT,
+        env: { ...process.env, TERM: "xterm-256color" },
+        name: "xterm-256color",
+      },
+    );
     const model = createTerminalModel(100, 30);
     const screen = () => model.snapshot().join("\n");
     let output = "";

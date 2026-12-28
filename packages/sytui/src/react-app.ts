@@ -18,12 +18,12 @@ import type { SytuiConfig, SytuiResolvedConfig } from "./config/types.ts";
 import { discoverConfigFile, loadConfigFile } from "./config/load.ts";
 import { configFromEnvironment, localeFromSystem, resolveConfig } from "./config/resolve.ts";
 import { configError, validateConfigArgument } from "./config/validate.ts";
-import { publishAppLog, processEnvironment, profileSetting } from "./env/env.ts";
+import { publishAppLog, processEnvironment, profileSetting, logSetting } from "./env/env.ts";
 import { copiesOnSelect, installCopyOnSelect } from "./terminal-services/copy-on-select.ts";
 import { detectEnvironment } from "./terminal-services/environment.ts";
 import { hyperlinksEnabled, withHyperlinks } from "./terminal-services/hyperlinks.ts";
 import { textSizingEnabled, withTextSizing } from "./terminal-services/text-sizing.ts";
-import { reportRunFailure } from "./run-failure.ts";
+import { reportHandlerFailure, reportRunFailure } from "./run-failure.ts";
 import { checkRequestedLog } from "./core/logging.ts";
 import { SytuiAppError, type SytuiAppErrorOptions } from "./errors.ts";
 
@@ -130,8 +130,11 @@ interface MountedRoot {
   readonly hostOptions: SourceAppOptions<null>;
   readonly render: (element: ReactNode) => void;
   readonly unmount: () => void;
-  /** Writes the profile summary, when profiling; call after the terminal is restored. */
-  readonly finishProfile: () => void;
+  /**
+   * Writes the profile summary, when profiling, and prints the first handler error nobody was told
+   * of; call after the terminal is restored.
+   */
+  readonly finish: () => void;
 }
 
 /** Merge the layers for one run: the options argument, the environment, then the project file. */
@@ -220,6 +223,13 @@ function createReactRoot(
     ...hostOptions
   } = options;
   const resolvedProfile = resolveProfile(profile, profileSetting());
+  // Without `onError` the first handler error is kept, to be printed if nothing else records it.
+  let unheard: { readonly error: unknown } | null = null;
+  const report =
+    onError ??
+    ((error: unknown) => {
+      unheard ??= { error };
+    });
   const assembly = createDirectAppAssembly({
     ...(options.theme === undefined ? {} : { theme: options.theme }),
     ...(actions === undefined ? {} : { actions }),
@@ -228,20 +238,23 @@ function createReactRoot(
     ...(tailwind === undefined ? {} : { tailwind }),
     ...(density === undefined ? {} : { density }),
     ...(onCommitted === undefined ? {} : { onCommitted }),
-    ...(onError === undefined ? {} : { onError }),
+    onError: report,
     ...(strictHandlers === undefined ? {} : { strictHandlers }),
     ...(options.advanced?.footerHeight === "auto" ? { fitHeight: true } : {}),
     ...(resolvedProfile === null ? {} : { profile: resolvedProfile }),
   });
   return {
-    finishProfile: () => {
+    finish: () => {
       assembly.profiler?.finish();
+      const log = logSetting() ?? "";
+      if (unheard !== null && (log === "" || log === "off")) reportHandlerFailure(unheard.error);
     },
     hostOptions: {
       ...hostOptions,
       ...(app === undefined ? {} : { inline: app.inline }),
       actions: assembly.actionRegistry,
       source: assembly.source,
+      onHandlerError: assembly.onHandlerError,
     },
     render: (element) => assembly.render(createElement(I18nProvider, { locale }, element)),
     unmount: assembly.unmount,
@@ -255,6 +268,17 @@ function isTerminal(output: object): boolean {
 const runningIds = new Set<string>();
 /** The outputs a run holds: two apps cannot draw on one terminal. */
 const runningOutputs = new Map<object, string>();
+
+/** Takes the terminal for one run and returns its config file, if it has one. */
+function claimTerminal(id: string, output: object): string | null {
+  requireFreeTerminal(output);
+  // Whatever can throw comes before the claim: a claim left behind refuses every later run.
+  checkRequestedLog();
+  const file = discoverConfigFile({ entry: process.argv[1] });
+  runningIds.add(id);
+  runningOutputs.set(output, id);
+  return file;
+}
 
 function requireFreeTerminal(output: object): void {
   const holder = runningOutputs.get(output);
@@ -281,10 +305,8 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
   const id = options.id ?? randomUUID();
   if (runningIds.has(id)) throw new TypeError(`an application with id "${id}" is already running`);
   const output = options.advanced?.output ?? process.stdout;
-  requireFreeTerminal(output);
-  runningIds.add(id);
-  runningOutputs.set(output, id);
-  checkRequestedLog();
+  // Without a config file the app starts synchronously; with one it starts after the import.
+  const file = claimTerminal(id, output);
   let app: SytuiApp<null> | null = null;
   let exitRequested = false;
   // A keymap replaced before the app exists applies as soon as it does.
@@ -322,16 +344,19 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
   observeRejection(startedApp.promise);
   let pending = element;
   let mounted: MountedRoot | null = null;
+  // Once the run is over nothing may mount again: its effects would never be cleaned up.
+  let ended = false;
   let stopCopyOnSelect: (() => void) | null = null;
-  const start = (file: SytuiConfig | undefined): Promise<SytuiRunReceipt> => {
-    const config = mergeConfig(options, file, localeFromSystem(processEnvironment()));
+  const start = (loaded: SytuiConfig | undefined): Promise<SytuiRunReceipt> => {
+    const config = mergeConfig(options, loaded, localeFromSystem(processEnvironment()));
     rememberDigestsIn(options.nativeTrustCache);
     const settings = nativeSettings(config);
     notifications = config.notifications;
     terminalText = config.text === "terminal";
-    const restoreLog = publishAppLog(id, settings.log ?? "");
-    mounted = createReactRoot(applyConfig(options, config), { services, inline }, config.locale);
-    const root = mounted;
+    const { root, restoreLog } = createLoggedRoot(id, settings.log ?? "", () =>
+      createReactRoot(applyConfig(options, config), { services, inline }, config.locale),
+    );
+    mounted = root;
     configured.resolve(config);
     return runSourceApp({ ...root.hostOptions, nativeSettings: settings }, (running) => {
       app = running;
@@ -351,14 +376,14 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
         return receipt;
       })
       .finally(() => {
+        ended = true;
+        mounted = null;
         stopCopyOnSelect?.();
         root.unmount();
-        root.finishProfile();
+        root.finish();
         restoreLog();
       });
   };
-  // Without a config file the app starts synchronously; with one it starts after the import.
-  const file = discoverConfigFile({ entry: process.argv[1] });
   const begin = (loaded: SytuiConfig | undefined): Promise<SytuiRunReceipt> => {
     try {
       return start(loaded);
@@ -389,17 +414,43 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
       observed = true;
       return exited;
     },
-    whenIdle: async () => {
-      await (await startedApp.promise)?.whenIdle();
-    },
+    whenIdle: () => whenRunIdle(startedApp.promise, () => ended),
     setKeymap: (next: RunOptions["keymap"] | null) => {
       if (app !== null) app.setKeymap(next ?? null);
       else replacedKeymap = { keymap: next ?? null };
     },
     rerender: (next: ReactNode) => {
+      if (ended) return;
       pending = next;
       mounted?.render(next);
     },
+  });
+}
+
+/** The log is on only while a run uses it, so a root that fails to assemble switches it off. */
+function createLoggedRoot(
+  id: string,
+  log: string,
+  create: () => MountedRoot,
+): { readonly root: MountedRoot; readonly restoreLog: () => void } {
+  const restoreLog = publishAppLog(id, log);
+  try {
+    return { root: create(), restoreLog };
+  } catch (cause: unknown) {
+    restoreLog();
+    throw cause;
+  }
+}
+
+async function whenRunIdle(
+  started: Promise<SytuiApp<null> | null>,
+  ended: () => boolean,
+): Promise<void> {
+  const running = await started;
+  if (running === null || ended()) return;
+  await running.whenIdle().catch((cause: unknown) => {
+    // The run closing while it was waited for leaves nothing to wait for.
+    if (!ended()) throw cause;
   });
 }
 

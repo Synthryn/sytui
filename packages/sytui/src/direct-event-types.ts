@@ -29,6 +29,8 @@ export interface DirectStyleNodes {
 }
 
 export interface DirectInputHooks {
+  /** The focused element takes Ctrl+C itself (`rawInterrupt`), so it must not end the app. */
+  capturesInterrupt(): boolean;
   /** Runs raw key handlers before command routing; true when one called `preventDefault()` and host routing must skip the event. */
   preRouteEvent(event: SemanticEvent): boolean;
   preRouteRecord(record: NativeInputRecord): boolean;

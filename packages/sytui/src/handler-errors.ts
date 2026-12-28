@@ -20,6 +20,44 @@ export function handlerErrorReporter(
   };
 }
 
+/**
+ * `callbacks` with every `on*` function contained: what it throws or rejects with goes to `report`,
+ * and the call answers `undefined`, which an input handler reads as "not handled".
+ */
+export function containCallbacks<Callbacks extends object>(
+  callbacks: Callbacks,
+  report: HandlerErrorReporter,
+): Callbacks {
+  const contained = { ...callbacks };
+  for (const [key, value] of Object.entries(callbacks)) {
+    if (!isHandlerProp(key, value)) continue;
+    const guarded: Handler = (...args) => {
+      try {
+        const result = value(...args);
+        return isThenable(result) ? result.then(undefined, report) : result;
+      } catch (error: unknown) {
+        report(error);
+        return undefined;
+      }
+    };
+    Reflect.set(contained, key, guarded);
+  }
+  return contained;
+}
+
+/** Runs one handler, sync or async; without a reporter its failure stays the caller's. */
+export async function runContained(
+  run: () => unknown,
+  report: HandlerErrorReporter | undefined,
+): Promise<void> {
+  try {
+    await run();
+  } catch (error: unknown) {
+    if (report === undefined) throw error;
+    report(error);
+  }
+}
+
 /** The reporter of the app whose event is being delivered; `null` outside of a delivery. */
 let delivering: HandlerErrorReporter | null = null;
 /** A component hands a handler's promise on to the element above it, so one promise arrives twice. */

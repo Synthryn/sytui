@@ -6,9 +6,13 @@ export const MAX_PROPS = 256;
 export const MAX_STRING_LENGTH = 1_048_576;
 
 export class ReactHostError extends Error {
-  constructor(message: string) {
+  /** What to change, when an error boundary cannot help. */
+  declare readonly remedy?: string;
+
+  constructor(message: string, remedy?: string) {
     super(message);
     this.name = "ReactHostError";
+    if (remedy !== undefined) this.remedy = remedy;
   }
 }
 

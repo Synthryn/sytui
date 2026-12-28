@@ -160,6 +160,7 @@ function useChildHandlers(
   });
   return {
     focusable: session !== undefined && screen !== undefined,
+    rawInterrupt: true,
     onKeyDown,
     onPaste,
     onPointerDown: (event: DirectPointerEvent) => {

@@ -392,24 +392,9 @@ A SyTUI starter app. SyTUI is alpha software: APIs can change between releases.
 
 ## Install
 
-SyTUI is not on npm yet, so a plain \`npm install\` fails. Install it from a
-SyTUI checkout that already has its development dependencies:
-
 \`\`\`sh
-set -eu
-SYTUI_ROOT=/absolute/path/to/sytui
-APP_ROOT=/absolute/path/to/generated-app
-PACK_DIR="$(mktemp -d)"
-pnpm --silent --dir "$SYTUI_ROOT/packages/sytui" run build
-(cd "$SYTUI_ROOT/packages/sytui" && npm pack \\
-  --ignore-scripts --pack-destination "$PACK_DIR" --silent
-)
-npm --prefix "$APP_ROOT" install --offline --ignore-scripts --no-audit --no-fund \\
-  --package-lock=false --no-save "$PACK_DIR"/synthryn-sytui-[0-9]*.tgz
+npm install
 \`\`\`
-
-The install is offline: npm's cache must already hold the dependencies of
-\`@synthryn/sytui\`.
 
 ## Start
 

@@ -14,8 +14,8 @@ const MAX_ADAPTER_ID_LENGTH = 128;
 const MAX_ADAPTER_LABEL_LENGTH = 256;
 const MAX_EDITOR_CONTENT_BYTES = 4 * 1024 * 1024;
 const DEFAULT_EDITOR_CONTENT_BYTES = 1024 * 1024;
-export const DEFAULT_EDITOR_TIMEOUT_MS = 120_000;
-const MAX_EDITOR_TIMEOUT_MS = 300_000;
+// The longest delay a timer takes.
+const MAX_EDITOR_TIMEOUT_MS = 2_147_483_647;
 export type EditorAbortReason = "cancelled" | "disposed" | "timeout";
 
 export interface ActiveEditorHandoff {
@@ -64,18 +64,20 @@ export function readEditorTimeout(value: unknown): SytuiAdapterResult<number> {
 
 export function readEditorHandoffOptions(
   value: unknown,
-  defaultTimeoutMs: number,
-): SytuiAdapterResult<SytuiExternalEditorHandoffOptions & { readonly timeoutMs: number }> {
+  defaultTimeoutMs: number | undefined,
+): SytuiAdapterResult<SytuiExternalEditorHandoffOptions> {
   try {
     if (!isRecord(value)) return malformed("editor handoff options");
     const signal = value.signal;
     if (signal !== undefined && !isAbortSignal(signal)) return malformed("editor handoff signal");
-    const timeout = readEditorTimeout(
-      value.timeoutMs === undefined ? defaultTimeoutMs : value.timeoutMs,
-    );
-    if (!timeout.ok) return timeout;
+    const requested = value.timeoutMs ?? defaultTimeoutMs;
+    const timeout = requested === undefined ? null : readEditorTimeout(requested);
+    if (timeout !== null && !timeout.ok) return timeout;
     return success(
-      Object.freeze({ ...(signal === undefined ? {} : { signal }), timeoutMs: timeout.value }),
+      Object.freeze({
+        ...(signal === undefined ? {} : { signal }),
+        ...(timeout === null ? {} : { timeoutMs: timeout.value }),
+      }),
     );
   } catch {
     return malformed("editor handoff options");

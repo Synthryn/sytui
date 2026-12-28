@@ -11,7 +11,7 @@ import type { HeldStderr } from "./native-session-types.ts";
  * the kitty keyboard flags and styles. On: the cursor.
  */
 export const RESTORE_MODES =
-  "\u001b[?2026l\u001b[?1000l\u001b[?1002l\u001b[?1003l\u001b[?1004l\u001b[?1016l\u001b[?1006l\u001b[?1007l\u001b[?2004l\u001b[?2031l\u001b]22;\u001b\\\u001b[<u\u001b[=0;1u\u001b[>4m\u001b[0m\u001b[?25h";
+  "\u001b[?2026l\u001b[?1000l\u001b[?1002l\u001b[?1003l\u001b[?1004l\u001b[?1016l\u001b[?1006l\u001b[?1007l\u001b[?2004l\u001b[?2031l\u001b]22;\u001b\\\u001b[0 q\u001b]112\u001b\\\u001b[<u\u001b[=0;1u\u001b[>4m\u001b[0m\u001b[?25h";
 
 /** The newest held bytes an app prints after it gives the terminal back. */
 export const MAX_HELD_BYTES = 1_048_576;
@@ -104,7 +104,10 @@ export function holdStderr(alternateScreen: boolean): void {
     const held = loadNativeBinding().heldStderr;
     const modes = shiftClickSetting() ? `\u001b[>0s${RESTORE_MODES}` : RESTORE_MODES;
     const leave = alternate ? `${modes}\u001b[?1049l` : modes;
-    if (held?.hold(leave) !== true) return;
+    if (held?.hold(leave) !== true) {
+      holdStreamWrites();
+      return;
+    }
     stderr = held;
     redirectStreamWrites();
   } catch (cause: unknown) {
@@ -122,6 +125,24 @@ function redirectStreamWrites(): void {
     configurable: true,
     writable: true,
     value: writeHeld,
+  });
+}
+
+/**
+ * Windows has no descriptor hold, so what goes through `process.stderr` waits in memory. Native
+ * writes and a crash still reach the console there.
+ */
+function holdStreamWrites(): void {
+  if (process.platform !== "win32" || !process.stderr.isTTY) return;
+  keepStreamWrites();
+}
+
+function keepStreamWrites(): void {
+  if (Object.hasOwn(process.stderr, "write")) return;
+  Object.defineProperty(process.stderr, "write", {
+    configurable: true,
+    writable: true,
+    value: writeLent,
   });
 }
 
@@ -181,12 +202,7 @@ function takeStderr(): void {
 export function lendStderr(): void {
   if (stderr === null) return;
   takeStderr();
-  if (Object.hasOwn(process.stderr, "write")) return;
-  Object.defineProperty(process.stderr, "write", {
-    configurable: true,
-    writable: true,
-    value: writeLent,
-  });
+  keepStreamWrites();
 }
 
 /** Give descriptor 2 back and print what was written to it; call once the terminal is restored. */

@@ -310,6 +310,12 @@ const projectRecord = (record: CapabilityLedgerRecordLike): SytuiCapabilityRecor
     contactPolicy: contactPolicy(record.feature),
   });
 
+export function unsupportedImageRecord(
+  snapshot: CapabilityLedgerSnapshotLike,
+): SytuiCapabilityRecord {
+  return imageCapabilityRecord(hostRouteWitness(snapshot), "unsupported");
+}
+
 export function createCapabilityInspection(
   ledger: CapabilityLedgerLike,
   imageRecord: (snapshot: CapabilityLedgerSnapshotLike) => SytuiCapabilityRecord = (snapshot) =>

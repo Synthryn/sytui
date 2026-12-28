@@ -59,14 +59,8 @@ const INFERRED_MUX_MODES = Object.freeze({
   mouse: false,
 });
 
-const ANSI_MODES = Object.freeze({
-  alternateScreen: false,
-  bracketedPaste: false,
-  cursor: false,
-  mouse: false,
-});
-
-const LINUX_MODES = Object.freeze({
+/** Cursor addressing only; terminfo or the position probe still decides whether the app can draw. */
+const BASIC_MODES = Object.freeze({
   alternateScreen: false,
   bracketedPaste: false,
   cursor: true,
@@ -85,13 +79,6 @@ const WINDOWS_MODES = Object.freeze({
   bracketedPaste: true,
   cursor: true,
   mouse: true,
-});
-
-const VT100_MODES = Object.freeze({
-  alternateScreen: false,
-  bracketedPaste: false,
-  cursor: false,
-  mouse: false,
 });
 
 const POSIX_PLATFORMS = new Set<string>([
@@ -557,13 +544,11 @@ function sameTerminalModes(
 
 interface PosixTerminalProfile {
   readonly modes:
-    | typeof ANSI_MODES
     | typeof DIRECT_MODES
-    | typeof LINUX_MODES
+    | typeof BASIC_MODES
     | typeof INFERRED_MUX_MODES
     | typeof MUX_MODES
-    | typeof SCREEN_MODES
-    | typeof VT100_MODES;
+    | typeof SCREEN_MODES;
   readonly route?: PlatformRouteHint;
 }
 
@@ -591,9 +576,9 @@ function posixProfile(
   if (inferredRoute === "tmux") return { modes: INFERRED_MUX_MODES };
   if (inferredRoute === "screen") return { modes: SCREEN_MODES };
   if (inferredRoute === "zellij") return { modes: INFERRED_MUX_MODES };
-  if (terminalFamily(normalized, "linux")) return { modes: LINUX_MODES };
-  if (terminalFamily(normalized, "ansi")) return { modes: ANSI_MODES };
-  if (terminalFamily(normalized, "vt100")) return { modes: VT100_MODES };
+  if (["linux", "ansi", "vt100"].some((family) => terminalFamily(normalized, family))) {
+    return { modes: BASIC_MODES };
+  }
   return { modes: DIRECT_MODES };
 }
 
