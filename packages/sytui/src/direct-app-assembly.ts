@@ -442,11 +442,28 @@ function themedOptions(tailwind: DirectAppAssemblyOptions["tailwind"]): Readonly
 }> {
   const theme = tailwind?.theme;
   if (theme === undefined) return { options: tailwind, sheet: null, source: "" };
-  const sheet = readWebStylesheet(theme);
-  // A web stylesheet drops its own broken mappings; a plain `@theme` source is checked here.
-  const css = sheet?.css ?? dropBrokenTokens(theme);
+  const { sheet, css } = readThemeSource(theme);
   const options = css === theme ? tailwind : { ...tailwind, theme: css };
   return { options, sheet, source: sheet === null ? css : theme };
+}
+
+/** A syntax error in the theme text names the setting and the place, without postcss's colour codes. */
+function readThemeSource(theme: string): { sheet: WebStylesheet | null; css: string } {
+  try {
+    const sheet = readWebStylesheet(theme);
+    // A web stylesheet drops its own broken mappings; a plain `@theme` source is checked here.
+    return { sheet, css: sheet?.css ?? dropBrokenTokens(theme) };
+  } catch (cause: unknown) {
+    if (!(cause instanceof Error) || cause.name !== "CssSyntaxError") throw cause;
+    const reason: unknown = Reflect.get(cause, "reason");
+    const line: unknown = Reflect.get(cause, "line");
+    const column: unknown = Reflect.get(cause, "column");
+    throw new SytuiAppError({
+      code: "SYTUI_THEME_INVALID",
+      message: `tailwind.theme is not valid CSS: ${String(reason)} at line ${String(line)}, column ${String(column)}`,
+      remedy: "fix the CSS passed as tailwind.theme",
+    });
+  }
 }
 
 /** The source text a painted node came from, with the line and the box that hold it. */
