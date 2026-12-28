@@ -257,6 +257,11 @@ impl NativeTerminal {
             return None;
         }
 
+        // A terminal that draws cells gives the host no pixel geometry to lay out for.
+        if !self.renders_kitty_graphics() {
+            return None;
+        }
+
         let witness = self.host_route_witness.as_ref()?;
         let evidence = self.trusted_graphics_evidence()?;
         if evidence.host_route_witness.as_ref() != Some(witness) {

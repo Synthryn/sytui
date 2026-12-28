@@ -395,6 +395,8 @@ impl NativeTerminal {
             // reading keeps them, and its own quota takes them back.
             let _ = self.remove_images_before_close(&cancel);
             self.await_status_answers_before_release();
+            // Without it an answer still on the way is typed into the shell.
+            self.ask_closing_question_before_release();
         }
         // Hand raw/alternate restoration back to the shared owner if one retry failed.
         let mouse_release = self.set_mouse_mode_lease_with_confirmation(false, false);
