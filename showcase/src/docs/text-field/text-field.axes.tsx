@@ -24,6 +24,7 @@ import {
   type AxisValue,
   type Specimen,
   type StateAxes,
+  type OpenProps,
   type StateProps,
   type StateValue,
 } from "../shared/axes.ts";
@@ -121,6 +122,8 @@ function Field(props: {
   state: StateProps;
   /** On the stage: a label and room to type; in the grid one box, off the Tab walk. */
   live?: boolean;
+  /** For the one kind with a popup. */
+  open?: OpenProps;
   /** What a specimen without a visible label is called. */
   name?: string;
 }): ReactElement {
@@ -147,6 +150,7 @@ function Field(props: {
     return (
       <Select
         {...flags}
+        {...props.open}
         size={size}
         placeholder={hint}
         {...(filled ? { defaultSelectedKey: value } : {})}
@@ -286,8 +290,8 @@ const axesFor = (rows: readonly AxisValue[], states: readonly StateValue[]): Sta
   ...(rows.length > 1 ? { across: "rows" } : {}),
   cell: 19,
   render,
-  stage: ({ row, size }, props) => (
-    <Field key={row} kind={kindOf(row)} size={sizeOf(size)} filled state={props} live />
+  stage: ({ row, size }, props, open) => (
+    <Field key={row} kind={kindOf(row)} size={sizeOf(size)} filled state={props} open={open} live />
   ),
   code: ({ row, size }, props) =>
     CODE[kindOf(row)](
@@ -300,9 +304,12 @@ const axesFor = (rows: readonly AxisValue[], states: readonly StateValue[]): Sta
 export const fieldAxes: StateAxes = axesFor(kinds, fieldStates);
 
 /** `Select` alone: it can be pressed, and it has no read-only state. */
-export const selectAxes: StateAxes = axesFor(
-  kinds.filter((kind) => kind.id === "select"),
-  fieldStates.flatMap((state) =>
-    state.id === "isReadOnly" ? [] : state.id === "isHovered" ? [state, PRESSED] : [state],
+export const selectAxes: StateAxes = {
+  ...axesFor(
+    kinds.filter((kind) => kind.id === "select"),
+    fieldStates.flatMap((state) =>
+      state.id === "isReadOnly" ? [] : state.id === "isHovered" ? [state, PRESSED] : [state],
+    ),
   ),
-);
+  opens: true,
+};

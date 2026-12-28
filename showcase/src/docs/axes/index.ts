@@ -44,6 +44,7 @@ export const AXES: Readonly<Record<string, StateAxes>> = {
   "list-box": collections.listBoxAxes,
   markdown: display.markdownAxes,
   menu: collections.menuAxes,
+  "menu-trigger": overlay.menuTriggerAxes,
   meter: values.meterAxes,
   modal: overlay.modalAxes,
   "number-field": values.numberFieldAxes,

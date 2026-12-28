@@ -3,15 +3,11 @@ import { render, type RenderResult } from "@synthryn/sytui/testing";
 import { componentThemeCss } from "@synthryn/sytui";
 import { COMPONENT_DOCS } from "../src/docs/docs-registry.ts";
 import type { ComponentDoc } from "../src/docs/shared/doc.ts";
+import { Playground } from "../src/playground.tsx";
 import { countOf, StateGrid } from "../src/state-grid.tsx";
 
 /** Props whose every value belongs in the grid. */
 const LOOKS = ["variant", "size"];
-
-/**
- * Pages with a `variant` or a `size` that have no grid yet. The list may only get shorter: a new
- * page with sizes and no grid fails, and so does a page that has gained its grid and is still here.
- */
 
 /** The values of a documented string union: `"small" | "default"`. */
 const valuesOf = (type: string): string[] =>
@@ -64,5 +60,23 @@ describe("state grids", () => {
       ({ label: text }) => axes.rows.length > 1 || text !== axes.rows[0]?.label,
     ))
       expect(view.frame()).toContain(label);
+  });
+});
+
+describe("the playground", () => {
+  it.each(
+    COMPONENT_DOCS.flatMap((doc) =>
+      doc.axes?.opens === true ? [[doc.name, doc.axes] as const] : [],
+    ),
+  )("%s can be shown open without pressing its trigger", async (name, axes) => {
+    const view = await render(<Playground axes={axes} name={name} clipboard={undefined} />, {
+      columns: 140,
+      rows: 48,
+      tailwind: { theme: componentThemeCss() },
+    });
+    mounted.push(view);
+    const shut = view.frame();
+    await view.user.press(view.getByRole("switch", { name: "Open" }));
+    expect(view.frame()).not.toBe(shut);
   });
 });

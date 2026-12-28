@@ -13,6 +13,12 @@ export interface StateProps {
   readonly isKeyboardDismissDisabled?: true;
 }
 
+/** Holds the layer of an overlay or a picker open or shut; empty, the component decides. */
+export interface OpenProps {
+  readonly isOpen?: boolean;
+  readonly onOpenChange?: (isOpen: boolean) => void;
+}
+
 export interface AxisValue {
   readonly id: string;
   readonly label: string;
@@ -42,6 +48,8 @@ export interface StateAxes {
   readonly states: readonly StateValue[];
   /** Documented values with no place in the grid, each with its reason. */
   readonly omitted?: Readonly<Record<string, Omitted>>;
+  /** The component opens a layer, which the playground can hold open. */
+  readonly opens?: true;
   /** What runs across the grid. Default `"states"`; `"rows"` suits a few wide members with many states. */
   readonly across?: "states" | "rows";
   /** The narrowest column that shows a specimen whole. */
@@ -49,7 +57,7 @@ export interface StateAxes {
   /** One specimen; `null` where the component has no such state, which the grid shows as a dash. */
   readonly render: (at: Specimen) => ReactElement | null;
   /** The specimen on the playground's stage, live and with room; `render` without it. */
-  readonly stage?: (at: Specimen, props: StateProps) => ReactElement;
+  readonly stage?: (at: Specimen, props: StateProps, open: OpenProps) => ReactElement;
   /** The code of the playground's specimen. */
   readonly code: (at: Pick<Specimen, "row" | "size">, props: StateProps) => string;
 }
@@ -118,6 +126,7 @@ interface Plain {
   /** Default: the resting state only. */
   readonly states?: readonly StateValue[];
   readonly omitted?: Readonly<Record<string, Omitted>>;
+  readonly opens?: true;
   readonly across?: "states" | "rows";
   readonly cell: number;
   /** One specimen; `live` on the playground's stage, where it takes the Tab key. */
@@ -126,6 +135,7 @@ interface Plain {
     size: string,
     props: StateProps,
     live: boolean,
+    open: OpenProps,
   ) => ReactElement | null;
   readonly code: (row: string, size: string, props: StateProps) => string;
 }
@@ -138,13 +148,15 @@ export const axesOf = (plain: Plain): StateAxes => ({
   states: plain.states ?? [REST],
   cell: plain.cell,
   ...(plain.omitted === undefined ? {} : { omitted: plain.omitted }),
+  ...(plain.opens === undefined ? {} : { opens: plain.opens }),
   ...(plain.across === undefined ? {} : { across: plain.across }),
-  render: (at) => plain.draw(at.row, at.size, at.state.props, false),
-  stage: (at, props) => plain.draw(at.row, at.size, props, true) ?? createElement(Fragment),
+  render: (at) => plain.draw(at.row, at.size, at.state.props, false, {}),
+  stage: (at, props, open) =>
+    plain.draw(at.row, at.size, props, true, open) ?? createElement(Fragment),
   code: (at, props) => plain.code(at.row, at.size, props),
 });
 
 /** An open layer would cover its neighbours, so a grid shows the trigger. */
 export const PRESS_TO_OPEN: Readonly<Record<string, Omitted>> = {
-  isOpen: { omit: "Press the trigger to open it." },
+  isOpen: { omit: "Press the trigger, or switch on Open in the example." },
 };

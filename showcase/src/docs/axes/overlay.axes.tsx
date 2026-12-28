@@ -9,6 +9,7 @@ import {
   Input,
   Menu,
   MenuItem,
+  MenuTrigger,
   Modal,
   Popover,
   SearchField,
@@ -24,7 +25,7 @@ import {
   Label,
 } from "@synthryn/sytui";
 import { useState, type ReactElement, type ReactNode } from "react";
-import { axesOf, every, flagsOf, REST, PRESS_TO_OPEN } from "../shared/axes.ts";
+import { axesOf, every, flagsOf, REST, PRESS_TO_OPEN, type OpenProps } from "../shared/axes.ts";
 
 // Overlays are drawn as their triggers: a grid of open layers would cover itself.
 const dialog = (title: string): ReactElement => (
@@ -38,9 +39,9 @@ const opener = (live: boolean, label: string): ReactElement => (
     {label}
   </Button>
 );
-const trigger = (live: boolean, label: string, layer: ReactNode): ReactElement => (
-  <DialogTrigger>
-    {opener(live, label)}
+const trigger = (live: boolean, open: OpenProps, layer: ReactNode): ReactElement => (
+  <DialogTrigger {...open}>
+    {opener(live, "Open")}
     {layer}
   </DialogTrigger>
 );
@@ -59,23 +60,25 @@ const dismissProps = (
 
 export const modalAxes = axesOf({
   omitted: PRESS_TO_OPEN,
+  opens: true,
   rowName: "Dismissal",
   rows: dismissal,
   cell: 16,
-  draw: (row, _size, _props, live) =>
-    trigger(live, "Open", <Modal {...dismissProps(row)}>{dialog("Modal")}</Modal>),
+  draw: (row, _size, _props, live, open) =>
+    trigger(live, open, <Modal {...dismissProps(row)}>{dialog("Modal")}</Modal>),
   code: (row) => `<Modal ${row === "modal" ? "" : row}>…</Modal>`,
 });
 
 export const dialogAxes = axesOf({
   omitted: PRESS_TO_OPEN,
+  opens: true,
   rowName: "Role",
   rows: every<"dialog" | "alertdialog">()({ dialog: "Dialog", alertdialog: "Alert dialog" }),
   cell: 16,
-  draw: (row, _size, _props, live) =>
+  draw: (row, _size, _props, live, open) =>
     trigger(
       live,
-      "Open",
+      open,
       <Modal>
         <Dialog role={row === "alertdialog" ? "alertdialog" : "dialog"}>
           <Heading slot="title">Delete the file?</Heading>
@@ -97,6 +100,7 @@ const sideOf = (row: string): "left" | "right" | "top" | "bottom" =>
 
 export const sheetAxes = axesOf({
   omitted: PRESS_TO_OPEN,
+  opens: true,
   rowName: "Side",
   rows: sides,
   states: [
@@ -109,10 +113,10 @@ export const sheetAxes = axesOf({
     },
   ],
   cell: 16,
-  draw: (row, _size, props, live) =>
+  draw: (row, _size, props, live, open) =>
     trigger(
       live,
-      "Open",
+      open,
       <Sheet
         side={sideOf(row)}
         isDismissable
@@ -134,6 +138,7 @@ const placements = [
 
 export const popoverAxes = axesOf({
   omitted: PRESS_TO_OPEN,
+  opens: true,
   rowName: "Placement",
   rows: [
     ...placements,
@@ -141,10 +146,10 @@ export const popoverAxes = axesOf({
     { id: "isKeyboardDismissDisabled", label: "Esc switched off" },
   ],
   cell: 16,
-  draw: (row, _size, _props, live) =>
+  draw: (row, _size, _props, live, open) =>
     trigger(
       live,
-      "Open",
+      open,
       <Popover
         placement={placements.some((place) => place.id === row) ? row : "bottom"}
         isNonModal={row === "isNonModal"}
@@ -161,6 +166,7 @@ export const popoverAxes = axesOf({
 
 export const tooltipAxes = axesOf({
   omitted: PRESS_TO_OPEN,
+  opens: true,
   rowName: "Placement",
   rows: placements,
   states: [
@@ -168,8 +174,8 @@ export const tooltipAxes = axesOf({
     { id: "isDisabled", label: "Disabled", kind: "prop", props: { isDisabled: true } },
   ],
   cell: 16,
-  draw: (row, _size, props, live) => (
-    <TooltipTrigger delay={0} {...props}>
+  draw: (row, _size, props, live, open) => (
+    <TooltipTrigger delay={0} {...props} {...open}>
       {opener(live, "Hint")}
       <Tooltip placement={row}>Writes the file</Tooltip>
     </TooltipTrigger>
@@ -286,4 +292,22 @@ export const formAxes = axesOf({
     props.isInvalid === true
       ? '<Form validationErrors={{ email: "Already taken" }}>…</Form>'
       : "<Form>…</Form>",
+});
+
+export const menuTriggerAxes = axesOf({
+  omitted: PRESS_TO_OPEN,
+  opens: true,
+  cell: 16,
+  draw: (_row, _size, _props, live, open) => (
+    <MenuTrigger {...open}>
+      {opener(live, "Actions")}
+      <Popover>
+        <Menu aria-label="Actions">
+          <MenuItem id="rename">Rename</MenuItem>
+          <MenuItem id="delete">Delete</MenuItem>
+        </Menu>
+      </Popover>
+    </MenuTrigger>
+  ),
+  code: () => "<MenuTrigger>…</MenuTrigger>",
 });

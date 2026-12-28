@@ -140,10 +140,17 @@ export const timeFieldAxes = axesOf({
 
 export const datePickerAxes = axesOf({
   omitted: PRESS_TO_OPEN,
+  opens: true,
   states: [...EDITABLE, UNAVAILABLE],
   cell: 28,
-  draw: (_row, _size, props, live) => (
-    <DatePicker aria-label="Day" defaultValue={day} isDateUnavailable={weekend} {...props}>
+  draw: (_row, _size, props, live, open) => (
+    <DatePicker
+      aria-label="Day"
+      defaultValue={day}
+      isDateUnavailable={weekend}
+      {...props}
+      {...open}
+    >
       <Group>
         <DateInput />
         <Button excludeFromTabOrder={!live}>Pick</Button>
@@ -156,10 +163,17 @@ export const datePickerAxes = axesOf({
 
 export const dateRangePickerAxes = axesOf({
   omitted: PRESS_TO_OPEN,
+  opens: true,
   states: [...EDITABLE, UNAVAILABLE],
   cell: 40,
-  draw: (_row, _size, props, live) => (
-    <DateRangePicker aria-label="Stay" defaultValue={range} isDateUnavailable={weekend} {...props}>
+  draw: (_row, _size, props, live, open) => (
+    <DateRangePicker
+      aria-label="Stay"
+      defaultValue={range}
+      isDateUnavailable={weekend}
+      {...props}
+      {...open}
+    >
       <Group>
         <DateInput slot="start" />
         <DateInput slot="end" />

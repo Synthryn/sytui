@@ -325,6 +325,15 @@ function Preview({
             title={`${part.name} sizes and states`}
             note={countOf(part.axes)}
           >
+            {/* A grid cannot show a layer open, so a part that has one gets an example of its own. */}
+            {part.axes.opens === true ? (
+              <Playground
+                axes={part.axes}
+                name={part.name}
+                label={`${part.name} playground`}
+                clipboard={clipboard}
+              />
+            ) : null}
             <StateGrid axes={part.axes} name={part.name} />
           </Section>
         ),

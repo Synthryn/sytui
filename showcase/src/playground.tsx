@@ -13,12 +13,16 @@ export function Playground(props: {
   axes: StateAxes;
   name: string;
   clipboard: Clipboard | undefined;
+  /** For a second playground on one page; the page's own is "Example". */
+  label?: string;
 }): ReactElement {
   const { axes } = props;
   const { pixels, width } = useLook();
   const [row, setRow] = useState(axes.rows[0]?.id ?? "");
   const [size, setSize] = useState("default");
   const [on, setOn] = useState<Readonly<Record<string, boolean>>>({});
+  const [open, setOpen] = useState(false);
+  const held = axes.opens === true ? { isOpen: open, onOpenChange: setOpen } : {};
   const flags = axes.states.filter((state) => state.kind === "prop");
   const set: StateProps = Object.assign(
     {},
@@ -31,12 +35,12 @@ export function Playground(props: {
       ? null
       : axes.stage === undefined
         ? axes.render({ ...at, state: { ...rest, props: set } })
-        : axes.stage({ ...at, state: rest }, set);
+        : axes.stage({ ...at, state: rest }, set, held);
   const code = axes.code(at, set);
   const split = width >= SPLIT_FROM;
   const label = pixels ? "text-xs text-muted-foreground" : "text-muted-foreground";
   return (
-    <Panel label="Example" className="overflow-hidden">
+    <Panel label={props.label ?? "Example"} className="overflow-hidden">
       <div className={`flex ${split ? "flex-row" : "flex-col"}`}>
         <div className="flex flex-col flex-1 min-w-0">
           <div className="flex flex-col flex-1 justify-center min-h-[8lh] px-4 py-4">
@@ -78,10 +82,15 @@ export function Playground(props: {
               <Segments label="Size" choices={axes.sizes} value={size} onChange={setSize} wrap />
             </div>
           )}
-          {flags.length === 0 ? null : (
+          {flags.length === 0 && axes.opens !== true ? null : (
             <div className="flex flex-col">
               <span className={label}>State</span>
               <div className="flex flex-row flex-wrap gap-x-4 gap-y-4">
+                {axes.opens === true ? (
+                  <Switch isSelected={open} onChange={setOpen} className={pixels ? "text-sm" : ""}>
+                    Open
+                  </Switch>
+                ) : null}
                 {flags.map((flag) => (
                   <Switch
                     key={flag.id}
