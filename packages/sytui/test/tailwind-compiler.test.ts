@@ -70,6 +70,11 @@ describe("official fixtures via the shipped compiler", () => {
   });
 });
 
+const declaredBy = (candidate: string): string[] =>
+  tw
+    .compileClasses(candidate)
+    .records.map((r) => r.declarations.map((d) => `${d.property} ${d.value}`).join(";"));
+
 describe("condition mapping", () => {
   it("maps the query scale at one column per rem", () => {
     const scale = { sm: 40, md: 48, lg: 64, xl: 80, "2xl": 96 };
@@ -276,14 +281,10 @@ describe("candidate classification", () => {
   });
 
   it("states logical edges and alignment physically for each reading direction", () => {
-    const physical = (candidate: string): string[] =>
-      tw
-        .compileClasses(candidate)
-        .records.map((r) => r.declarations.map((d) => `${d.property} ${d.value}`).join(";"));
-    expect(physical("ps-2")[1]).toMatch(/^padding-right /u);
-    expect(physical("start-0")[1]).toMatch(/^right /u);
-    expect(physical("text-start")).toEqual(["text-align left", "text-align right"]);
-    expect(physical("px-2")).toHaveLength(1);
+    expect(declaredBy("ps-2")[1]).toMatch(/^padding-right /u);
+    expect(declaredBy("start-0")[1]).toMatch(/^right /u);
+    expect(declaredBy("text-start")).toEqual(["text-align left", "text-align right"]);
+    expect(declaredBy("px-2")).toHaveLength(1);
   });
 
   it("maps child, descendant, ancestor and descendant-state selectors to subjects and relations", () => {

@@ -302,10 +302,10 @@ describe("layout mirroring", () => {
   });
 });
 
-describe("logical edges and alignment", () => {
-  const row = (name: string): ReactElement =>
-    h("view", { className: "flex flex-col w-[12ch]" }, h("text", { className: name }, "ab"));
+const logicalRow = (name: string): ReactElement =>
+  h("view", { className: "flex flex-col w-[12ch]" }, h("text", { className: name }, "ab"));
 
+describe("logical edges and alignment", () => {
   it.each([
     ["en-US", "ps-[2ch]", "  ab"],
     ["ar-EG", "ps-[2ch]", "ab"],
@@ -314,14 +314,14 @@ describe("logical edges and alignment", () => {
     ["ar-EG", "text-end", "ab"],
     ["ar-EG", "text-start", "          ab"],
   ])("resolves %s %s by the reading direction", (locale, name, first) => {
-    const view = mount(within(locale, row(name)), { columns: 20, rows: 3 });
+    const view = mount(within(locale, logicalRow(name)), { columns: 20, rows: 3 });
 
     expect(view.frame().split("\n")[0]?.trimEnd()).toBe(first);
   });
 
   it("follows a locale that changes under a mounted app", () => {
-    const view = mount(within("en-US", row("ps-[2ch]")), { columns: 20, rows: 3 });
-    view.rerender(within("ar-EG", row("ps-[2ch]")));
+    const view = mount(within("en-US", logicalRow("ps-[2ch]")), { columns: 20, rows: 3 });
+    view.rerender(within("ar-EG", logicalRow("ps-[2ch]")));
 
     expect(view.frame().split("\n")[0]?.trimEnd()).toBe("ab");
   });
