@@ -4,6 +4,7 @@ import type { ReactElement } from "react";
 import type { NativeCommitContext } from "../src/host/index.ts";
 import type { MarkdownNode } from "../src/jsx/index.ts";
 import { isSafeHyperlinkUri } from "../src/core/link-policy.ts";
+import { Link } from "../src/components/link/link.ts";
 import { MARKDOWN_CLASSES, MARKDOWN_DEFAULTS } from "../src/components/markdown/index.ts";
 import { renderBlock } from "../src/components/markdown/markdown-render.ts";
 import { createNativeTestHarness } from "./support/conformance/native-harness.ts";
@@ -195,5 +196,29 @@ describe("OSC 8 hyperlinks", () => {
     );
     expect(first).toContain("docs");
     expect(first).not.toContain("\u001b]8;");
+  });
+});
+
+describe("Link with an address", () => {
+  it("writes the address around the label, and none while disabled", async () => {
+    const enabled = pick(
+      await outputs([
+        <Link key="a" href={URL}>
+          docs
+        </Link>,
+      ]),
+      0,
+    );
+    expect(enabled).toContain(OPEN(URL));
+    const disabled = pick(
+      await outputs([
+        <Link key="a" href={URL} isDisabled>
+          docs
+        </Link>,
+      ]),
+      0,
+    );
+    expect(disabled).toContain("docs");
+    expect(disabled).not.toContain(OPEN(URL));
   });
 });

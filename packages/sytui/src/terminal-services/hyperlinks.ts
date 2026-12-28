@@ -5,6 +5,7 @@ import type { SytuiTerminalEnvironment } from "../facade-types.ts";
 // VTE added OSC 8 in 0.50, which VTE_VERSION encodes as 5000.
 const VTE_OSC8_VERSION = 5000;
 const OSC8_TERMINALS: readonly SytuiEnvironment["terminal"]["value"][] = [
+  "alacritty",
   "ghostty",
   "iterm",
   "kitty",

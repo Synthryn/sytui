@@ -24,6 +24,11 @@ export interface LinkRenderProps extends RenderValues {
 
 export interface LinkProps extends RenderProps<LinkRenderProps> {
   id?: string;
+  /**
+   * The address. A terminal that opens hyperlinks gets it with the text (`hyperlinks` run option);
+   * a press still calls `onPress`, and nothing else opens the address.
+   */
+  href?: string;
   isDisabled?: boolean;
   autoFocus?: boolean;
   excludeFromTabOrder?: boolean;
@@ -83,21 +88,27 @@ export function Link(props: LinkProps): ReactElement {
     isCurrent,
   };
   const resolved = useRenderProps({ ...merged, values, defaultClassName: LINK_CLASS_NAME });
+  // A disabled link keeps no address, so the terminal cannot open it either.
+  const href = isDisabled ? undefined : merged.href;
   return createElement(
-    "div",
-    toIntrinsicProps({
-      id: merged.id,
-      "aria-current": current,
-      "aria-label": merged["aria-label"],
-      "aria-labelledby": merged["aria-labelledby"],
-      "aria-describedby": merged["aria-describedby"],
-      ...(isCurrent ? { "data-current": "true" } : {}),
-      ...resolved,
-      ...hoverProps,
-      ...pressProps,
-      ...focusableProps,
-      role: "link",
-      ref: focusRef,
-    }),
+    href === undefined ? "div" : "a",
+    toIntrinsicProps(
+      {
+        id: merged.id,
+        href,
+        "aria-current": current,
+        "aria-label": merged["aria-label"],
+        "aria-labelledby": merged["aria-labelledby"],
+        "aria-describedby": merged["aria-describedby"],
+        ...(isCurrent ? { "data-current": "true" } : {}),
+        ...resolved,
+        ...hoverProps,
+        ...pressProps,
+        ...focusableProps,
+        role: "link",
+        ref: focusRef,
+      },
+      ["href"],
+    ),
   );
 }
