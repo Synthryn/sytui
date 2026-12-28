@@ -1,3 +1,5 @@
+import { defineStrings } from "../shared/strings.ts";
+
 /** The classes of every element a `CommandPalette` draws; each is replaceable through `classes`. */
 export interface CommandPaletteClasses {
   /** The modal surface holding the palette. */
@@ -44,7 +46,7 @@ export interface CommandPaletteDefaults {
   readonly emptyLabel: string;
   readonly loadingLabel: string;
   /** The status of a source whose items failed to load; receives the source's title or id. */
-  readonly failedLabel: (source: string) => string;
+  readonly failedLabel: (source: string, locale?: string) => string;
   /** Key hints under the results; empty hides the line. */
   readonly hints: string;
 }
@@ -67,14 +69,50 @@ export const COMMAND_PALETTE_CLASSES: CommandPaletteClasses = Object.freeze({
   hints: "text-muted-foreground px-2",
 });
 
+export const paletteString = defineStrings("commandPalette", {
+  en: {
+    placeholder: "Type a command",
+    title: "Command palette",
+    empty: "No matching commands",
+    loading: "Loading\u2026",
+    failed: "{source} could not load",
+    hints: "\u2191\u2193 move  Enter run  Esc close",
+  },
+  de: {
+    placeholder: "Befehl eingeben",
+    title: "Befehlspalette",
+    empty: "Keine passenden Befehle",
+    loading: "Wird geladen\u2026",
+    failed: "{source} konnte nicht geladen werden",
+    hints: "\u2191\u2193 bewegen  Enter ausführen  Esc schließen",
+  },
+  ja: {
+    placeholder: "コマンドを入力",
+    title: "コマンドパレット",
+    empty: "一致するコマンドがありません",
+    loading: "読み込み中\u2026",
+    failed: "{source}を読み込めませんでした",
+    hints: "\u2191\u2193 移動  Enter 実行  Esc 閉じる",
+  },
+  he: {
+    placeholder: "הקלד פקודה",
+    title: "לוח פקודות",
+    empty: "אין פקודות תואמות",
+    loading: "טוען\u2026",
+    failed: "טעינת {source} נכשלה",
+    hints: "\u2191\u2193 תנועה  Enter הפעלה  Esc סגירה",
+  },
+});
+
 export const COMMAND_PALETTE_DEFAULTS: CommandPaletteDefaults = Object.freeze({
-  placeholder: "Type a command",
-  title: "Command palette",
+  placeholder: paletteString("en", "placeholder"),
+  title: paletteString("en", "title"),
   maxResults: 100,
   closeOnAction: true,
   isDismissable: true,
-  emptyLabel: "No matching commands",
-  loadingLabel: "Loading\u2026",
-  failedLabel: (source: string) => `${source} could not load`,
-  hints: "\u2191\u2193 move  Enter run  Esc close",
+  emptyLabel: paletteString("en", "empty"),
+  loadingLabel: paletteString("en", "loading"),
+  failedLabel: (source: string, locale = "en") =>
+    paletteString(locale, "failed").replace("{source}", () => source),
+  hints: paletteString("en", "hints"),
 });

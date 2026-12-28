@@ -41,6 +41,7 @@ import {
 import type { KeyboardEvent, StateEvent } from "../shared/events.ts";
 import { FieldContext, useField } from "../shared/field.ts";
 import { useLocale } from "../shared/i18n.ts";
+import { requiredString } from "../date-field/required-validation.ts";
 import {
   toIntrinsicProps,
   useRenderProps,
@@ -139,12 +140,6 @@ const comboBoxString = defineStrings("comboBox", {
   ja: { showSuggestions: "候補を表示" },
   he: { showSuggestions: "הצג הצעות" },
 });
-
-/** What a browser says about a required empty field. */
-const VALUE_MISSING = {
-  isInvalid: true,
-  validationErrors: ["Please fill out this field."],
-} as const;
 
 interface ComboBoxInputOptions {
   merged: ComboBoxProps;
@@ -267,6 +262,7 @@ function useComboBoxValidation(
     (merged.formValue ?? (merged.allowsCustomValue === true ? "text" : "key")) === "text";
   const value = asText ? inputValue : selectedKey === null ? "" : String(selectedKey);
   const { validate } = merged;
+  const { locale } = useLocale();
   const validation = useFormValidationState({
     isInvalid: merged.isInvalid,
     validate: validate === undefined ? undefined : () => validate({ inputValue, selectedKey }),
@@ -274,7 +270,12 @@ function useComboBoxValidation(
     name: merged.name,
     value,
     ...(behavior === "native" && merged.isRequired === true && value === ""
-      ? { builtinValidation: VALUE_MISSING }
+      ? {
+          builtinValidation: {
+            isInvalid: true,
+            validationErrors: [requiredString(locale, "valueMissing")],
+          },
+        }
       : {}),
   });
   // A choice is what the user commits: its validation shows once the new value has rendered.

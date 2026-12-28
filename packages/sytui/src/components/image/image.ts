@@ -15,6 +15,8 @@ import {
   type RenderProps,
   type RenderValues,
 } from "../shared/props-render.ts";
+import { useLocale } from "../shared/i18n.ts";
+import { defineStrings } from "../shared/strings.ts";
 
 export type { MediaSource };
 export type ImageFit = "contain" | "cover" | "fill" | "none" | "scale-down";
@@ -24,6 +26,37 @@ export interface ImageCrop {
   readonly width: number;
   readonly height: number;
 }
+
+const imageString = defineStrings("image", {
+  en: {
+    name: "image",
+    loading: "loading: {alt}",
+    pending: "image loading",
+    error: "error: {error}",
+    failed: "image error: {error}",
+  },
+  de: {
+    name: "Bild",
+    loading: "Wird geladen: {alt}",
+    pending: "Bild wird geladen",
+    error: "Fehler: {error}",
+    failed: "Bildfehler: {error}",
+  },
+  ja: {
+    name: "画像",
+    loading: "読み込み中: {alt}",
+    pending: "画像を読み込み中",
+    error: "エラー: {error}",
+    failed: "画像のエラー: {error}",
+  },
+  he: {
+    name: "תמונה",
+    loading: "טוען: {alt}",
+    pending: "התמונה נטענת",
+    error: "שגיאה: {error}",
+    failed: "שגיאת תמונה: {error}",
+  },
+});
 
 const IMAGE_FITS: Readonly<Record<ImageFit, true>> = {
   contain: true,
@@ -156,9 +189,10 @@ function admittedSource(source: ImageProps["source"]): {
  */
 export function Image(props: ImageProps): ReactElement {
   const { loading = false, fit = "contain" } = props;
+  const { locale } = useLocale();
   // Empty alt text marks a decorative picture: a terminal without graphics prints nothing for it.
   const printed = safeText(props.alt, "", MAX_MEDIA_ALT_LENGTH);
-  const alt = printed === "" ? "image" : printed;
+  const alt = printed === "" ? imageString(locale, "name") : printed;
   const bounds = checkedBounds(props.bounds);
   const { source, rejected } = admittedSource(props.source);
   // `includes` compares identity; a key lookup would coerce `["cover"]` to "cover".
@@ -169,17 +203,23 @@ export function Image(props: ImageProps): ReactElement {
   const error = props.error ?? rejected;
   const failed = typeof error === "string" && error.trim().length > 0;
   const placeholder = failed
-    ? safeText(props.errorLabel, `error: ${safeText(error, "")}`)
+    ? safeText(
+        props.errorLabel,
+        imageString(locale, "error").replace("{error}", () => safeText(error, "")),
+      )
     : loading
-      ? safeText(props.loadingLabel, `loading: ${alt}`)
+      ? safeText(
+          props.loadingLabel,
+          imageString(locale, "loading").replace("{alt}", () => alt),
+        )
       : props.cellFallback === undefined
         ? printed
         : props.cellFallback;
   const description = failed
-    ? `image error: ${safeText(error, "")}`
+    ? imageString(locale, "failed").replace("{error}", () => safeText(error, ""))
     : loading
-      ? "image loading"
-      : "image";
+      ? imageString(locale, "pending")
+      : imageString(locale, "name");
   const resolved = useRenderProps({
     ...props,
     children: undefined,

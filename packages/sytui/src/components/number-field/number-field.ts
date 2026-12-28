@@ -23,6 +23,7 @@ import {
 } from "../shared/slots.ts";
 import { useLocale } from "../shared/i18n.ts";
 import { useStepperRepeat, type StepperRepeat } from "../shared/stepper-repeat.ts";
+import { defineStrings } from "../shared/strings.ts";
 import { useEvent } from "../shared/utils.ts";
 import type { KeyboardEvent } from "../shared/events.ts";
 import { ButtonContext, type ButtonProps } from "../button/button.ts";
@@ -74,6 +75,13 @@ export interface NumberFieldProps extends RenderProps<NumberFieldRenderProps> {
 export const NumberFieldContext = createSlotContext<NumberFieldProps, DirectHandle>();
 
 const NUMBER_FIELD_CLASS_NAME = `${FIELD_STACK} w-full`;
+
+const numberString = defineStrings("numberField", {
+  en: { increase: "Increase", decrease: "Decrease" },
+  de: { increase: "Erhöhen", decrease: "Verringern" },
+  ja: { increase: "増やす", decrease: "減らす" },
+  he: { increase: "הגדל", decrease: "הקטן" },
+});
 
 /** PageUp and PageDown move ten steps. */
 const PAGE_STEPS = 10;
@@ -309,8 +317,8 @@ export function NumberField(props: NumberFieldProps): ReactElement {
         provide(ButtonContext, {
           slots: {
             [DEFAULT_SLOT]: {},
-            increment: stepper(increase, "Increase", "+", state.canIncrement),
-            decrement: stepper(decrease, "Decrease", "-", state.canDecrement),
+            increment: stepper(increase, numberString(locale, "increase"), "+", state.canIncrement),
+            decrement: stepper(decrease, numberString(locale, "decrease"), "-", state.canDecrement),
           },
         }),
       ],

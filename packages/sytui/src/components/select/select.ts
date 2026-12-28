@@ -111,17 +111,14 @@ export const SelectContext = createSlotContext<SelectProps, DirectHandle>();
 const SELECT_CLASS_NAME = FIELD_STACK;
 
 const selectString = defineStrings("select", {
-  en: { placeholder: "Select an item" },
-  de: { placeholder: "Element auswählen" },
-  ja: { placeholder: "項目を選択" },
-  he: { placeholder: "בחר פריט" },
+  en: { placeholder: "Select an item", valueMissing: "Please select an item in the list." },
+  de: {
+    placeholder: "Element auswählen",
+    valueMissing: "Bitte wählen Sie ein Element aus der Liste aus.",
+  },
+  ja: { placeholder: "項目を選択", valueMissing: "リスト内の項目を選択してください。" },
+  he: { placeholder: "בחר פריט", valueMissing: "נא לבחור פריט מהרשימה." },
 });
-
-/** What a browser says about a required empty field. */
-const VALUE_MISSING = {
-  isInvalid: true,
-  validationErrors: ["Please select an item in the list."],
-} as const;
 
 interface TriggerInput {
   merged: SelectProps;
@@ -235,6 +232,7 @@ function useSelectValidation(
   const { selectedKey } = state;
   const value = selectedKey === null ? "" : String(selectedKey);
   const { validate } = merged;
+  const { locale } = useLocale();
   const validation = useFormValidationState({
     isInvalid: merged.isInvalid,
     validate:
@@ -243,7 +241,12 @@ function useSelectValidation(
     name: merged.name,
     value,
     ...(behavior === "native" && merged.isRequired === true && value === ""
-      ? { builtinValidation: VALUE_MISSING }
+      ? {
+          builtinValidation: {
+            isInvalid: true,
+            validationErrors: [selectString(locale, "valueMissing")],
+          },
+        }
       : {}),
   });
   // A choice is what the user commits: its validation shows once the new value has rendered.
