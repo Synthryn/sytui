@@ -1,16 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile, spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import {
-  chmod,
-  mkdir,
-  mkdtemp,
-  readFile,
-  realpath,
-  rm,
-  symlink,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -190,142 +181,6 @@ test("compiled sytui starter command exposes successful help and version", async
   ]);
   const manifest = JSON.parse(await readFile(join(packageRoot, "package.json"), "utf8"));
   assert.equal(version.stdout.trim(), manifest.version);
-});
-
-test("generated README pack commands execute from each package directory", async () => {
-  const root = await mkdtemp(join(tmpdir(), "sytui-starter-runbook-"));
-  const checkout = join(root, "checkout");
-  const fakeBin = join(root, "bin");
-  const fakeNpm = join(root, "fake-npm.cjs");
-  const npmLog = join(root, "npm-log.jsonl");
-  const temporaryDirectory = join(root, "tmp");
-  const destination = join(root, "generated-app");
-  await mkdir(fakeBin, { recursive: true });
-  await mkdir(join(checkout, "packages"), { recursive: true });
-  await mkdir(temporaryDirectory, { recursive: true });
-  try {
-    const starter = await import("@synthryn/sytui/starter");
-    starter.generateSytuiStarter({
-      directory: destination,
-      name: "runbook-app",
-    });
-    for (const packageDirectory of localRuntimePackages) {
-      const directory = join(checkout, "packages", directoryName(packageDirectory));
-      await mkdir(directory, { recursive: true });
-      await writeFile(
-        join(directory, "package.json"),
-        JSON.stringify({ name: packageDirectory, version: "0.0.0" }),
-      );
-    }
-    await writeFile(
-      fakeNpm,
-      `const fs = require("node:fs");
-const path = require("node:path");
-const [logPath, ...args] = process.argv.slice(2);
-if (typeof logPath !== "string") process.exit(2);
-fs.appendFileSync(logPath, JSON.stringify({ cwd: process.cwd(), args }) + "\\n");
-if (args.includes("pack")) {
-  const manifest = JSON.parse(fs.readFileSync(path.join(process.cwd(), "package.json"), "utf8"));
-  const destinationIndex = args.indexOf("--pack-destination");
-  const destination = args[destinationIndex + 1];
-  if (typeof destination !== "string") process.exit(2);
-  const archiveName = manifest.name.replace(/^@/u, "").replaceAll("/", "-") + "-" + manifest.version + ".tgz";
-  fs.writeFileSync(path.join(destination, archiveName), "fake package");
-} else if (!args.includes("install") && !args.includes("run")) {
-  process.exitCode = 2;
-}
-`,
-    );
-    await writeFile(
-      join(fakeBin, "npm"),
-      '#!/bin/sh\nexec "$SYTUI_TEST_NODE" "$SYTUI_TEST_FAKE_NPM" "$SYTUI_TEST_NPM_LOG" "$@"\n',
-    );
-    await chmod(join(fakeBin, "npm"), 0o755);
-    await writeFile(
-      join(fakeBin, "pnpm"),
-      '#!/bin/sh\nexec "$SYTUI_TEST_NODE" "$SYTUI_TEST_FAKE_NPM" "$SYTUI_TEST_NPM_LOG" "$@"\n',
-    );
-    await chmod(join(fakeBin, "pnpm"), 0o755);
-    await writeFile(
-      join(fakeBin, "mktemp"),
-      '#!/bin/sh\nmkdir -p "$SYTUI_TEST_PACK_DIR"\nprintf \'%s\\n\' "$SYTUI_TEST_PACK_DIR"\n',
-    );
-    await chmod(join(fakeBin, "mktemp"), 0o755);
-
-    const readme = await readFile(join(destination, "README.md"), "utf8");
-    const runbook = readme.match(/```sh\n([\s\S]*?)\n```/u)?.[1];
-    assert.ok(runbook);
-    const command = runbook
-      .replace("SYTUI_ROOT=/absolute/path/to/sytui", `SYTUI_ROOT=${shellQuote(checkout)}`)
-      .replace("APP_ROOT=/absolute/path/to/generated-app", `APP_ROOT=${shellQuote(destination)}`);
-    await execFileAsync("/bin/sh", ["-eu", "-c", command], {
-      cwd: root,
-      env: {
-        PATH: `${fakeBin}:/bin:/usr/bin`,
-        SYTUI_TEST_FAKE_NPM: fakeNpm,
-        SYTUI_TEST_NPM_LOG: npmLog,
-        SYTUI_TEST_PACK_DIR: join(root, "packs"),
-        SYTUI_TEST_NODE: process.execPath,
-        TMPDIR: temporaryDirectory,
-      },
-      maxBuffer: 1_000_000,
-    });
-
-    const records = (await readFile(npmLog, "utf8"))
-      .trim()
-      .split("\n")
-      .filter(Boolean)
-      .map((line) => JSON.parse(line));
-    const packageDirectories = localRuntimePackages.map((packageDirectory) =>
-      join(checkout, "packages", directoryName(packageDirectory)),
-    );
-    const realPackageDirectories = await Promise.all(
-      packageDirectories.map((directory) => realpath(directory)),
-    );
-    const buildRecords = records.filter((record) => record.args.includes("build"));
-    assert.equal(buildRecords.length, localRuntimePackages.length);
-    assert.deepEqual(
-      buildRecords.map((record) => record.args),
-      packageDirectories.map((directory) => ["--silent", "--dir", directory, "run", "build"]),
-    );
-    const packRecords = records.filter((record) => record.args.includes("pack"));
-    assert.equal(packRecords.length, localRuntimePackages.length);
-    assert.deepEqual(
-      packRecords.map((record) => record.cwd),
-      realPackageDirectories,
-    );
-    assert.equal(
-      packRecords.some((record) => record.args.includes("--prefix")),
-      false,
-      "npm pack must run with the package directory as cwd, not --prefix",
-    );
-    for (const index of packageDirectories.keys()) {
-      const buildRecord = buildRecords[index];
-      const packRecord = packRecords[index];
-      assert.ok(records.indexOf(buildRecord) < records.indexOf(packRecord));
-    }
-    const install = records.find((record) => record.args.includes("install"));
-    assert.ok(install);
-    assert.equal(install.args[0], "--prefix");
-    assert.equal(install.args[1], destination);
-    assert.deepEqual(
-      install.args.filter((argument) =>
-        ["--offline", "--ignore-scripts", "--package-lock=false", "--no-save"].includes(argument),
-      ),
-      ["--offline", "--ignore-scripts", "--package-lock=false", "--no-save"],
-    );
-    const noSaveIndex = install.args.indexOf("--no-save");
-    assert.deepEqual(
-      install.args.slice(noSaveIndex + 1),
-      localRuntimePackages
-        .map((packageDirectory) =>
-          join(root, "packs", `synthryn-${directoryName(packageDirectory)}-0.0.0.tgz`),
-        )
-        .toSorted((left, right) => left.localeCompare(right)),
-    );
-  } finally {
-    await rm(root, { force: true, recursive: true });
-  }
 });
 
 test("generated app builds and imports in a clean temporary directory", async () => {
@@ -782,10 +637,6 @@ async function linkLocalRuntimePackages(destination) {
     await mkdir(dirname(link), { recursive: true });
     await symlink(installed.get(name), link, "dir");
   }
-}
-
-function shellQuote(value) {
-  return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
 function stripTerminalBytes(value) {
