@@ -65,7 +65,7 @@ interface PickerState {
   activeKey: string | null;
   /** Whether an enabled swatch shows the picked colour. */
   hasSelectedItem: boolean;
-  countSelectedItem(change: 1 | -1): void;
+  readonly countSelectedItem: (change: 1 | -1) => void;
   isDisabled: boolean;
   select(color: Color): void;
   setActive(key: string | null): void;

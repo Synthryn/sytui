@@ -360,7 +360,7 @@ describe("chart bars", () => {
       .map((shape) =>
         commandsOf(shape)
           .filter((command) => command.length === 3)
-          .map((command) => ({ x: Number(command[1]), y: Number(command[2]) })),
+          .map((command) => ({ x: command[1], y: command[2] })),
       );
     const first = at(boxes, 0);
     const bottoms = first.filter((_, index) => index % 4 === 2).map((point) => point.y);

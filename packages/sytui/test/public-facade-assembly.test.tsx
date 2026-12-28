@@ -88,6 +88,7 @@ describe("sytui public facade", () => {
       "textSelection",
       "whenIdle",
       "withTerminal",
+      "writeSequence",
     ]);
     await app.dispose();
   });

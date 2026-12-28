@@ -342,6 +342,7 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "runSytuiTransaction",
     "styleContrastRatio",
     "tailwindSnapshotKey",
+    "terminalSafe",
     "toIntrinsicProps",
     "token",
     "useAction",

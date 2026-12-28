@@ -373,7 +373,7 @@ describe("Calendar", () => {
     };
 
     const unpicked = await paint(null);
-    unmountAll();
+    await unmountAll();
     expect(await paint(chosen)).not.toBe(unpicked);
   });
 
