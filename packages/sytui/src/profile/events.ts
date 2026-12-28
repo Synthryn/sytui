@@ -39,6 +39,7 @@ export function profileEvents(events: DirectInputHooks, profiler: FrameProfiler)
       }
       return events.preRouteRecord(record);
     },
+    takesInterrupt: () => events.takesInterrupt(),
     preRouteKey: (event) => {
       profiler.input("key");
       if (event.eventType !== "release" && profiler.handleKey(event.key, event.modifiers)) {

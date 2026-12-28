@@ -34,6 +34,8 @@ export interface DirectInputHooks {
   preRouteRecord(record: NativeInputRecord): boolean;
   /** `preRouteRecord` for a key stroke that `interaction.dispatch*` delivers instead of the terminal. */
   preRouteKey(event: InputKeyEvent): boolean;
+  /** Whether the focused element takes Ctrl+C itself, so the key must not close the app. */
+  takesInterrupt(): boolean;
   /** Before text or a paste that `interaction.dispatch*` delivers to the focused control. */
   revealByText(): void;
   /** Runs press/hover/focus callbacks from what the host route decided; `receipt` is null when the route produced none. */

@@ -288,9 +288,12 @@ export function createInterruptCloser(close: () => Promise<unknown> | undefined)
   };
 }
 
-function interruptSignal(events: readonly InternalInputEvent[]): SytuiRunSignal | null {
+function interruptSignal(
+  events: readonly InternalInputEvent[],
+  keysInterrupt = true,
+): SytuiRunSignal | null {
   for (const event of events) {
-    if (event.type === "key" && isCtrlCInterruptKey(event)) {
+    if (keysInterrupt && event.type === "key" && isCtrlCInterruptKey(event)) {
       return "interrupt";
     }
     if (event.type === "signal" && (event.signal === "interrupt" || event.signal === "terminate")) {
@@ -304,11 +307,12 @@ export function createReadHandler(
   interrupts: SytuiInterruptOptions | undefined,
   onRead: ((receipt: NodeHostReadReceipt) => void) | undefined,
   onInterrupt: (signal: SytuiRunSignal) => void,
+  focusTakesInterrupt: () => boolean,
 ): ((receipt: NodeHostReadReceipt) => void) | undefined {
   if (interrupts?.enabled === false && onRead === undefined) return undefined;
   return (receipt: NodeHostReadReceipt): void => {
     if (interrupts?.enabled !== false) {
-      const signal = interruptSignal(receipt.events);
+      const signal = interruptSignal(receipt.events, !focusTakesInterrupt());
       if (signal !== null) onInterrupt(signal);
     }
     onRead?.(receipt);

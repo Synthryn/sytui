@@ -502,6 +502,16 @@ export class TerminalAppFacade<State, Root> {
   }
 }
 
+/** Children are told the colour scheme the application itself draws in. */
+function withLightScheme(
+  provider: ChildProcessProvider | undefined,
+  lightScheme: () => boolean,
+): ChildProcessProvider | undefined {
+  return provider === undefined
+    ? undefined
+    : { spawn: (options) => provider.spawn({ ...options, lightScheme }) };
+}
+
 export function createTerminalAppFacade<State, Root>(
   options: TerminalAppFacadeOptions<State, Root>,
 ): TerminalAppFacade<State, Root> {
@@ -521,7 +531,10 @@ export function createTerminalAppFacade<State, Root>(
       if (!textWrapLoaded) {
         textWrap = loadNativeTextWrap();
         markup = loadNativeMarkup();
-        childProcess = loadNativeChildProcess();
+        childProcess = withLightScheme(
+          loadNativeChildProcess(),
+          () => styleEnvironmentState.value.colorScheme === "light",
+        );
         textWrapLoaded = true;
       }
       const sourceContext: TerminalFrameRenderContext = {

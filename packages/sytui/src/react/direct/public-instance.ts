@@ -49,6 +49,8 @@ export interface DirectScrollEvent {
 export interface DirectWheelEvent {
   readonly type: "wheel";
   readonly deltaRow: number;
+  /** Held modifiers, named as in pointer events. */
+  readonly modifiers: readonly string[];
   readonly target: DirectHandle;
   /** Scrolls `scroller` (or the container above it) as the wheel would have scrolled it, with the same acceleration. */
   scroll(scroller: DirectHandle): void;

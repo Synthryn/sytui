@@ -304,6 +304,10 @@ class Events implements DirectInputHooks {
     return this.#preRoute(keyOfRecord(event), false);
   }
 
+  takesInterrupt(): boolean {
+    return this.#focusTarget()?.props.capturesInterrupt === true;
+  }
+
   /** Text going into the focused control shows where the keyboard is, so the next Tab moves on. */
   revealByText(): void {
     this.#commitPending();
@@ -754,6 +758,7 @@ class Events implements DirectInputHooks {
       const event: DirectWheelEvent = Object.freeze({
         type: "wheel",
         deltaRow: input.deltaRow,
+        modifiers: input.modifiers,
         target: publicInstanceOf(receiver),
         scroll: (scroller: DirectHandle): void => {
           const instance = instanceOfHandle(scroller);

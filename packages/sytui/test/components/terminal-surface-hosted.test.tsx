@@ -110,4 +110,50 @@ describe("TerminalSurface running a child process", () => {
     );
     await eventually(() => expect(view.frame()).toMatch(/NotFound|No such|spawn/iu));
   });
+
+  it("calls onError when the command cannot start", async () => {
+    const onError = vi.fn<(message: string) => void>();
+    await mount(
+      h(TerminalSurface, { command: "/nonexistent/sytui-no-such-command", rows: 3, onError }),
+    );
+    await eventually(() => expect(onError).toHaveBeenCalledTimes(1));
+    expect(onError.mock.calls[0]?.[0]).toMatch(/NotFound|No such|spawn/iu);
+  });
+
+  it("reports the title, a bell and a clipboard write", async () => {
+    const onTitle = vi.fn<(title: string) => void>();
+    const onBell = vi.fn<() => void>();
+    const onClipboardWrite = vi.fn<(text: string) => void>();
+    const script =
+      "printf '\\033]2;build\\007'; printf '\\007'; printf '\\033]52;c;aMOp\\007'; read done";
+    await mount(surface(script, { onTitle, onBell, onClipboardWrite }));
+    await eventually(() => {
+      expect(onTitle).toHaveBeenLastCalledWith("build");
+      expect(onBell).toHaveBeenCalledTimes(1);
+      expect(onClipboardWrite).toHaveBeenCalledExactlyOnceWith("h\u00e9");
+    });
+  });
+
+  it("scrolls the history with the wheel and returns to the prompt on typing", async () => {
+    const script = "for n in 1 2 3 4 5 6 7 8 9; do echo row$n; done; cat";
+    const view = await mount(surface(script, { rows: 4 }));
+    await eventually(() => expect(view.frame()).toContain("row9"));
+    expect(view.frame()).not.toContain("row4");
+    const region = view.getByRole("region", { name: "terminal" });
+    await view.user.scroll(region, -3);
+    await eventually(() => expect(view.frame()).toContain("row4"));
+    expect(view.frame()).not.toContain("row9");
+    await view.user.press(region);
+    await view.user.keyboard("x");
+    await eventually(() => expect(view.frame()).toContain("row9"));
+  });
+
+  it("sends Ctrl+C to the focused child", async () => {
+    const script = "trap 'echo CAUGHT' INT; echo READY; while :; do read line; done";
+    const view = await mount(surface(script));
+    await eventually(() => expect(view.frame()).toContain("READY"));
+    await view.user.press(view.getByRole("region", { name: "terminal" }));
+    await view.user.keyboard("{Ctrl+c}");
+    await eventually(() => expect(view.frame()).toContain("CAUGHT"));
+  });
 });

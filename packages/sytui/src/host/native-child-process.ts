@@ -60,8 +60,8 @@ export function nativeChildProcessProvider(
       let closed = false;
       return Object.freeze({
         poll(): ChildProcessStatus {
-          const raw = native.poll();
-          if (!isRecord(raw) || !isState(raw.state)) {
+          const raw = native.poll(options.lightScheme?.() === true);
+          if (!isRecord(raw) || !isState(raw.state) || !isCount(raw.bells)) {
             throw invalid("the artifact returned an invalid child process status");
           }
           return {
@@ -70,10 +70,13 @@ export function nativeChildProcessProvider(
             exitCode: typeof raw.exitCode === "number" ? raw.exitCode : null,
             signal: typeof raw.signal === "number" ? raw.signal : null,
             error: typeof raw.error === "string" ? raw.error : null,
+            title: typeof raw.title === "string" ? raw.title : null,
+            clipboard: typeof raw.clipboard === "string" ? raw.clipboard : null,
+            bells: raw.bells,
           };
         },
-        screen(): ChildScreen {
-          return checkedScreen(native.screen(), invalid);
+        screen(scrolledRows = 0): ChildScreen {
+          return checkedScreen(native.screen(scrolledRows), invalid);
         },
         write(bytes: Uint8Array): void {
           native.write(ownedBytes(bytes));
@@ -127,6 +130,8 @@ function checkedScreen(raw: unknown, invalid: (message: string) => Error): Child
     !isRecord(raw) ||
     !isCount(raw.columns) ||
     !isCount(raw.rows) ||
+    !isCount(raw.historyRows) ||
+    !isCount(raw.scrolledRows) ||
     !Array.isArray(raw.styles) ||
     !Array.isArray(raw.lines) ||
     raw.lines.length !== raw.rows ||
@@ -161,6 +166,8 @@ function checkedScreen(raw: unknown, invalid: (message: string) => Error): Child
     bracketedPaste: raw.bracketedPaste === true,
     mouse: raw.mouse,
     mouseSgr: raw.mouseSgr === true,
+    historyRows: raw.historyRows,
+    scrolledRows: raw.scrolledRows,
     styles: goodStyles,
     lines: goodLines.flatMap((line) => (line === undefined ? [] : [line])),
   };

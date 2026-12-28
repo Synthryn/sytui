@@ -250,7 +250,8 @@ export function TerminalSurface(props: TerminalSurfaceProps): ReactElement {
     values: { isDisabled: !shown, state },
     defaultClassName: TERMINAL_SURFACE_CLASS_NAME,
   });
-  const history = (snapshot?.scrollback ?? props.scrollback ?? []).length;
+  const history =
+    hosted?.screen?.historyRows ?? (snapshot?.scrollback ?? props.scrollback ?? []).length;
   return createElement(
     "custom-surface",
     {
@@ -258,6 +259,11 @@ export function TerminalSurface(props: TerminalSurfaceProps): ReactElement {
         ...props,
         onEscape: undefined,
         onExit: undefined,
+        onError: undefined,
+        onTitle: undefined,
+        onBell: undefined,
+        onClipboardWrite: undefined,
+        onInputRefused: undefined,
         ...resolved,
         ...hosted?.handlers,
         role: "region",
