@@ -35,12 +35,14 @@ use super::validation::{
 };
 use super::{LayoutMappingError, SYNTHETIC_LAYOUT_ROOT_ID};
 use crate::MappingBase;
+use text_row::{is_input, keep_a_text_row};
 
 mod inline;
 mod keys;
 mod measure;
 mod style_lowering;
 mod text;
+mod text_row;
 pub(super) use keys::*;
 use style_lowering::StyleLowering;
 pub(crate) use text::*;
@@ -136,6 +138,7 @@ impl LayoutMapper {
             MappingContext {
                 depth: 0,
                 parent_axis: root.direction,
+                parent_align: LayoutAlign::Stretch,
                 containing: Containing::viewport(viewport),
                 auto_width: AutoWidth::Content,
                 container: None,
@@ -273,6 +276,7 @@ impl LayoutMapper {
                         context.containing
                     };
                 earlier.direction == node.direction
+                    && earlier.align == node.align
                     && AutoWidth::of(earlier) == AutoWidth::of(&node)
                     && containing_of(earlier, earlier_containing)? == child_containing
                     && declared_content_size(earlier, earlier_containing.known())?
@@ -288,6 +292,7 @@ impl LayoutMapper {
             MappingContext {
                 depth: context.depth + 1,
                 parent_axis: node.direction,
+                parent_align: node.align,
                 containing: child_containing,
                 auto_width: AutoWidth::of(&node),
                 container: child_container,
@@ -342,12 +347,15 @@ impl LayoutMapper {
         self.map_styles_for_parent_with_context(
             &retained.styles,
             &mut node,
-            context.parent_axis,
+            (context.parent_axis, context.parent_align),
             &style_context,
             containing.axes(),
         )?;
         if context.auto_width == AutoWidth::Grid {
             Self::defer_grid_calc(&retained.styles, &mut node, &style_context);
+        }
+        if is_input(retained) {
+            keep_a_text_row(&mut node);
         }
         if context.depth == 0
             && !is_overlay
@@ -458,7 +466,7 @@ impl LayoutMapper {
         self.map_styles_for_parent_with_context(
             styles,
             node,
-            parent_axis,
+            (parent_axis, LayoutAlign::Stretch),
             &StyleResolutionContext::default(),
             KnownAxes::BOTH,
         )
@@ -468,11 +476,12 @@ impl LayoutMapper {
         &self,
         styles: &BTreeMap<String, PropertyValue>,
         node: &mut LayoutNode,
-        parent_axis: LayoutAxis,
+        (parent_axis, parent_align): (LayoutAxis, LayoutAlign),
         context: &StyleResolutionContext,
         containing_available: KnownAxes,
     ) -> Result<(), LayoutMappingError> {
         let mut low = StyleLowering::new(context, parent_axis, containing_available);
+        low.parent_stretches = parent_align == LayoutAlign::Stretch;
         for (key, value) in styles {
             let key = key.as_str();
             let handled = self.lower_placement_key(key, value, node, &mut low)?
