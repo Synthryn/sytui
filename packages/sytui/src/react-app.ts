@@ -295,9 +295,13 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
   if (runningIds.has(id)) throw new TypeError(`an application with id "${id}" is already running`);
   const output = options.advanced?.output ?? process.stdout;
   requireFreeTerminal(output);
+  // Whatever can throw comes before the terminal is claimed: a claim left behind refuses every
+  // later run.
+  checkRequestedLog();
+  // Without a config file the app starts synchronously; with one it starts after the import.
+  const file = discoverConfigFile({ entry: process.argv[1] });
   runningIds.add(id);
   runningOutputs.set(output, id);
-  checkRequestedLog();
   let app: SytuiApp<null> | null = null;
   let exitRequested = false;
   // A keymap replaced before the app exists applies as soon as it does.
@@ -335,6 +339,8 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
   observeRejection(startedApp.promise);
   let pending = element;
   let mounted: MountedRoot | null = null;
+  // Once the run is over nothing may mount again: its effects would never be cleaned up.
+  let ended = false;
   let stopCopyOnSelect: (() => void) | null = null;
   const start = (file: SytuiConfig | undefined): Promise<SytuiRunReceipt> => {
     const config = mergeConfig(options, file, localeFromSystem(processEnvironment()));
@@ -343,8 +349,14 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
     notifications = config.notifications;
     terminalText = config.text === "terminal";
     const restoreLog = publishAppLog(id, settings.log ?? "");
-    mounted = createReactRoot(applyConfig(options, config), { services, inline }, config.locale);
-    const root = mounted;
+    let root: MountedRoot;
+    try {
+      root = createReactRoot(applyConfig(options, config), { services, inline }, config.locale);
+    } catch (cause: unknown) {
+      restoreLog();
+      throw cause;
+    }
+    mounted = root;
     configured.resolve(config);
     return runSourceApp({ ...root.hostOptions, nativeSettings: settings }, (running) => {
       app = running;
@@ -364,14 +376,14 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
         return receipt;
       })
       .finally(() => {
+        ended = true;
+        mounted = null;
         stopCopyOnSelect?.();
         root.unmount();
         root.finish();
         restoreLog();
       });
   };
-  // Without a config file the app starts synchronously; with one it starts after the import.
-  const file = discoverConfigFile({ entry: process.argv[1] });
   const begin = (loaded: SytuiConfig | undefined): Promise<SytuiRunReceipt> => {
     try {
       return start(loaded);
@@ -403,13 +415,19 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
       return exited;
     },
     whenIdle: async () => {
-      await (await startedApp.promise)?.whenIdle();
+      const running = await startedApp.promise;
+      if (running === null || ended) return;
+      await running.whenIdle().catch((cause: unknown) => {
+        // The run closing while it was waited for leaves nothing to wait for.
+        if (!ended) throw cause;
+      });
     },
     setKeymap: (next: RunOptions["keymap"] | null) => {
       if (app !== null) app.setKeymap(next ?? null);
       else replacedKeymap = { keymap: next ?? null };
     },
     rerender: (next: ReactNode) => {
+      if (ended) return;
       pending = next;
       mounted?.render(next);
     },
