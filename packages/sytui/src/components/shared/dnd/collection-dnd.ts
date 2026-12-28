@@ -23,19 +23,9 @@ import type {
   ItemDropTarget,
 } from "./types.ts";
 
-const dndString = defineStrings<
-  | "start"
-  | "startKeyboard"
-  | "before"
-  | "after"
-  | "on"
-  | "root"
-  | "dropHere"
-  | "dropped"
-  | "cancelled"
-  | "items"
->({
+const dndString = defineStrings("dragAndDrop", {
   en: {
+    drag: "Drag {item}",
     start: "Started dragging {item}.",
     startKeyboard:
       "Started dragging {item}. Press Arrow Up or Arrow Down to choose a drop target, Enter to drop, Escape to cancel.",
@@ -49,6 +39,7 @@ const dndString = defineStrings<
     items: "{count} items",
   },
   de: {
+    drag: "{item} ziehen",
     start: "{item} wird gezogen.",
     startKeyboard:
       "{item} wird gezogen. Mit Pfeil nach oben oder unten ein Ziel wählen, mit der Eingabetaste ablegen, mit Escape abbrechen.",
@@ -62,6 +53,7 @@ const dndString = defineStrings<
     items: "{count} Elemente",
   },
   ja: {
+    drag: "{item}をドラッグ",
     start: "{item}のドラッグを開始しました。",
     startKeyboard:
       "{item}のドラッグを開始しました。上下の矢印キーでドロップ先を選び、Enterで確定、Escapeで取り消します。",
@@ -75,6 +67,7 @@ const dndString = defineStrings<
     items: "{count}件",
   },
   he: {
+    drag: "גרירת {item}",
     start: "התחלת גרירה של {item}.",
     startKeyboard:
       "התחלת גרירה של {item}. לחצו על חץ למעלה או למטה לבחירת יעד, Enter להצבה, Escape לביטול.",
@@ -275,7 +268,9 @@ export class CollectionDnd {
   dragButtonProps(key: Key): Record<string, unknown> {
     return {
       isDisabled: !this.canDrag(key),
-      "aria-label": `Drag ${this.adapter.textOf(key)}`.trim(),
+      "aria-label": dndString(this.adapter.locale, "drag")
+        .replace("{item}", this.adapter.textOf(key))
+        .trim(),
       onPress: (event: { pointerType: string }): void => {
         if (event.pointerType === "keyboard") this.begin(key, "keyboard");
       },

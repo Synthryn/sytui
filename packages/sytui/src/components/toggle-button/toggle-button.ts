@@ -125,7 +125,7 @@ export function ToggleButton(props: ToggleButtonProps): ReactElement {
       "aria-label": merged["aria-label"],
       "aria-labelledby": merged["aria-labelledby"],
       "aria-describedby": merged["aria-describedby"],
-      ...(radio ? { "aria-checked": isSelected } : { "aria-selected": isSelected }),
+      ...(radio ? { "aria-checked": isSelected } : { "aria-pressed": isSelected }),
       hitSlop: HIT_SLOP,
       ...rest,
       className: isolated(resolved.className),

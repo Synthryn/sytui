@@ -252,7 +252,7 @@ function ColorFieldFrame(options: {
     isRequired,
     isInvalid: mode.isInvalid,
     ...(merged.autoFocus === undefined ? {} : { autoFocus: merged.autoFocus }),
-    style: { flexGrow: 1, minWidth: 8 },
+    style: { flexGrow: 1, minWidth: "8ch" },
   });
   return createElement(
     FieldContext.Provider,

@@ -281,6 +281,12 @@ function hasChangedLiveUpdate(
   return currentTextByNodeId.get(update.nodeId) !== previousText;
 }
 
+/** `snapshot` carried into a later frame: what it announced is not announced again. */
+export function announcedAlready(snapshot: AccessibilitySnapshot): AccessibilitySnapshot {
+  if (!snapshot.fullResync && snapshot.liveUpdates.length === 0) return snapshot;
+  return Object.freeze({ ...snapshot, liveUpdates: Object.freeze([]), fullResync: false });
+}
+
 export function openAccessibilityView(
   snapshot: AccessibilitySnapshot,
   options: AccessibilityOpenViewOptions = {},

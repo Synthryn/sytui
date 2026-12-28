@@ -1,3 +1,7 @@
+import type { ToggleState } from "react-stately/useToggleState";
+import type { FormValidation } from "../form/form-validation.ts";
+import { useValueField } from "../form/use-value-field.ts";
+import type { ValidationBehavior } from "../form/form-context.ts";
 import { omitUndefined } from "../../runtime/optional.ts";
 import { createContext, createElement, useContext, type ReactElement, type Ref } from "react";
 import { checkboxMark } from "../shared/selection-marks.ts";
@@ -10,6 +14,7 @@ import { createSlotContext, useContextProps } from "../shared/slots.ts";
 import {
   SELECTION_GLYPHS,
   useSelectionControl,
+  type SelectionControl,
   useSelectionRoot,
   type SelectionGlyphSet,
   type SelectionInteractionProps,
@@ -52,6 +57,9 @@ export interface CheckboxProps extends SelectionInteractionProps, RenderProps<Ch
   "aria-label"?: string;
   "aria-labelledby"?: string;
   "aria-describedby"?: string;
+  /** The key of the value in the data of a `Form`; a checkbox in a `CheckboxGroup` leaves it to the group. */
+  name?: string;
+  validationBehavior?: ValidationBehavior;
   slot?: string | null;
   ref?: Ref<DirectHandle>;
 }
@@ -64,6 +72,33 @@ export const CheckboxGroupStateContext = createContext<CheckboxGroupState | null
 const CHECKBOX_CLASS_NAME =
   "flex flex-row items-center gap-1 text-foreground data-[focus-visible]:underline data-[invalid]:text-destructive data-[disabled]:text-muted-foreground";
 
+/** A box of a group is the group's value; only a box on its own is a field. */
+function useCheckboxFormField(input: {
+  merged: CheckboxProps;
+  toggle: ToggleState;
+  group: CheckboxGroupState | null;
+  control: SelectionControl;
+  isDisabled: boolean;
+  isReadOnly: boolean;
+  isRequired: boolean;
+}): FormValidation {
+  const { merged, toggle, control } = input;
+  const grouped = input.group !== null;
+  return useValueField({
+    name: grouped ? undefined : merged.name,
+    validationBehavior: merged.validationBehavior,
+    isDisabled: grouped || input.isDisabled,
+    isReadOnly: input.isReadOnly,
+    isRequired: !grouped && input.isRequired,
+    isInvalid: merged.isInvalid,
+    value: !grouped && toggle.isSelected ? (merged.value ?? "on") : undefined,
+    reset: () => {
+      if (merged.isSelected === undefined) toggle.setSelected(toggle.defaultSelected);
+    },
+    focus: () => control.handle.current?.focus(),
+  });
+}
+
 /** A box that is on, off or mixed; Space toggles it, a click toggles it. Inside a `CheckboxGroup` its `value` joins the group's. */
 export function Checkbox(props: CheckboxProps): ReactElement {
   const [merged, ref] = useContextProps(props, CheckboxContext);
@@ -74,7 +109,6 @@ export function Checkbox(props: CheckboxProps): ReactElement {
   const value = merged.value;
   const isDisabled = merged.isDisabled === true || group?.isDisabled === true;
   const isReadOnly = merged.isReadOnly === true || group?.isReadOnly === true;
-  const isInvalid = merged.isInvalid === true || group?.isInvalid === true;
   const isRequired = merged.isRequired === true || group?.isRequired === true;
   const toggle = useToggleState(
     omitUndefined({
@@ -99,6 +133,16 @@ export function Checkbox(props: CheckboxProps): ReactElement {
     onActivate: () => toggle.toggle(),
     ref,
   });
+  const validity = useCheckboxFormField({
+    merged,
+    toggle,
+    group,
+    control,
+    isDisabled,
+    isReadOnly,
+    isRequired,
+  });
+  const isInvalid = merged.isInvalid === true || group?.isInvalid === true || validity.isInvalid;
   const values: CheckboxRenderProps = {
     isSelected,
     isIndeterminate,

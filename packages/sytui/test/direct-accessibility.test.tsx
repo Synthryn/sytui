@@ -28,6 +28,13 @@ describe("direct accessibility publication", () => {
     });
   });
 
+  it("keeps running when a label holds a control character, as a hostile file name can", async () => {
+    const { getByRole } = await mount(
+      h("view", { "aria-label": "x\u001b[2Jy", role: "group" }, h("text", null, "x")),
+    );
+    expect(getByRole("group")).toMatchObject({ role: "group" });
+  });
+
   it("names an input from aria-labelledby, before its placeholder", async () => {
     const { getByRole } = await mount(
       h(

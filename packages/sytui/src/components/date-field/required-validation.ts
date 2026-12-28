@@ -4,7 +4,7 @@ import type { ValidationBehavior } from "../form/form-context.ts";
 import { useLocale } from "../shared/i18n.ts";
 import { defineStrings } from "../shared/strings.ts";
 
-const requiredString = defineStrings<"valueMissing">({
+export const requiredString = defineStrings("validation", {
   en: { valueMissing: "Please fill out this field." },
   de: { valueMissing: "Bitte füllen Sie dieses Feld aus." },
   ja: { valueMissing: "このフィールドを入力してください。" },
@@ -80,7 +80,9 @@ export function useRequired<S extends ValidatedState>(state: S, input: RequiredI
     ...state,
     isInvalid: displayValidation.isInvalid,
     displayValidation,
-    realtimeValidation: merge(state.realtimeValidation, required.realtimeValidation),
+    get realtimeValidation() {
+      return merge(state.realtimeValidation, required.realtimeValidation);
+    },
     commitValidation: () => {
       state.commitValidation();
       required.commitValidation();

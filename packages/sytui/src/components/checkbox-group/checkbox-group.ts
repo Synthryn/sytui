@@ -1,3 +1,6 @@
+import { focusFirst } from "../../direct-focus.ts";
+import type { ValidationBehavior } from "../form/form-context.ts";
+import { useValueField } from "../form/use-value-field.ts";
 import { createElement, type ReactElement, type Ref } from "react";
 import { useCheckboxGroupState } from "../shared/lazy-stately.ts";
 import { FIELD_STACK } from "../shared/spacing.ts";
@@ -33,6 +36,9 @@ export interface CheckboxGroupProps extends RenderProps<CheckboxGroupRenderProps
   "aria-label"?: string;
   "aria-labelledby"?: string;
   "aria-describedby"?: string;
+  /** The key of the value in the data of a `Form`. */
+  name?: string;
+  validationBehavior?: ValidationBehavior;
   slot?: string | null;
   ref?: Ref<DirectHandle>;
 }
@@ -59,8 +65,24 @@ export function CheckboxGroup(props: CheckboxGroupProps): ReactElement {
     ...(merged.defaultValue === undefined ? {} : { defaultValue: [...merged.defaultValue] }),
     ...(merged.onChange === undefined ? {} : { onChange: merged.onChange }),
   });
-  const isInvalid = state.isInvalid;
-  const group = useFieldGroup({ ...merged, isDisabled, isInvalid, ref });
+  const validity = useValueField({
+    name: merged.name,
+    validationBehavior: merged.validationBehavior,
+    isDisabled,
+    isReadOnly,
+    isRequired,
+    isInvalid: merged.isInvalid,
+    value: state.value.length === 0 ? undefined : state.value,
+    reset: () => {
+      if (merged.value === undefined) state.setValue([...(merged.defaultValue ?? [])]);
+    },
+    focus: () => {
+      if (group.root.current !== null) focusFirst(group.root.current);
+    },
+  });
+  const isInvalid = state.isInvalid || validity.isInvalid;
+  const { validationErrors } = validity;
+  const group = useFieldGroup({ ...merged, isDisabled, isInvalid, validationErrors, ref });
   const values: CheckboxGroupRenderProps = {
     isDisabled,
     isReadOnly,

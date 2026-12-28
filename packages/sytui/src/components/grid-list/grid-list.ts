@@ -71,7 +71,7 @@ const GRID_LIST_CLASS_NAME = "flex flex-col min-w-[20ch] rounded-lg bg-card over
 /** The cell holding a row's content. */
 const GRID_CELL_CLASS_NAME = "flex flex-row items-center gap-1";
 
-const gridListString = defineStrings<"select">({
+const gridListString = defineStrings("gridList", {
   en: { select: "Select" },
   de: { select: "Auswählen" },
   ja: { select: "選択" },
@@ -146,7 +146,7 @@ function GridListRow(props: {
     "div",
     toIntrinsicProps({
       ...item.hostProps,
-      "aria-label": itemProps["aria-label"],
+      "aria-label": itemProps["aria-label"] ?? (node.textValue || undefined),
       "aria-selected": manager.selectionMode === "none" ? undefined : item.values.isSelected,
       ...resolved,
       // Focus inside the row (a click on its button) makes it the collection's focused row.

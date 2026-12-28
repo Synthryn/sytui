@@ -101,7 +101,7 @@ export interface PickerFrameInput {
   provided: readonly ProvidedValue[];
 }
 
-const pickerString = defineStrings<"calendar">({
+const pickerString = defineStrings("datePicker", {
   en: { calendar: "Calendar" },
   de: { calendar: "Kalender" },
   ja: { calendar: "カレンダー" },
@@ -138,6 +138,8 @@ function usePickerForm(input: PickerFrameInput, segments: FocusManager): void {
   const [first, second] = input.entries;
   useFormField(form, {
     name: first.name,
+    isDisabled: input.isDisabled,
+    isReadOnly: input.isReadOnly,
     validationBehavior: input.validationBehavior,
     value: () => first.value,
     commit: () => {
@@ -219,6 +221,7 @@ export function PickerFrame(input: PickerFrameInput): ReactElement {
     size: "small",
     // Part of the field, not the primary action of its form.
     variant: "quiet",
+    className: "text-inherit",
     "aria-haspopup": "dialog",
     "aria-expanded": state.isOpen,
     isDisabled: isDisabled || isReadOnly,

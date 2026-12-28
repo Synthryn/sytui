@@ -2,6 +2,8 @@ import type { ReactElement, ReactNode } from "react";
 import { defineTableItem, tablePartials, type TableNodes } from "./table-build.ts";
 
 export interface TableHeaderProps<Column = object> {
+  /** Utilities added to the header row. */
+  className?: string;
   /** The objects `children` renders as columns, when it is a function. */
   columns?: Iterable<Column>;
   /** The `Column`s, or a function of each of `columns`. */
@@ -9,7 +11,7 @@ export interface TableHeaderProps<Column = object> {
 }
 
 export const TABLE_HEADER_CLASS_NAME =
-  "flex flex-row min-h-[48px] border-b border-border bg-background text-muted-foreground";
+  "flex flex-row border-b border-border bg-background text-muted-foreground";
 
 function* headerNodes(props: TableHeaderProps<never>, context: { columns: unknown[] }): TableNodes {
   // Rows read the leaf columns from the context while the builder visits them; a rebuild starts over.

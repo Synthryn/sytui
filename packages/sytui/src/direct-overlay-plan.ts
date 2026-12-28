@@ -265,12 +265,20 @@ function layerOf(root: DirectInstance): number {
   }
 }
 
-/** Emitted overlay roots that are attached and shown, in tree (paint) order. */
+/** When each shown overlay root opened; a root forgets it while it is detached or hidden. */
+const opened = new WeakMap<DirectInstance, number>();
+let openings = 0;
+
+/**
+ * Emitted overlay roots that are attached and shown, in paint order: the one opened last is on top,
+ * and roots that open together keep their tree order.
+ */
 function orderedRoots(roots: Iterable<DirectInstance>): DirectInstance[] {
   const shown: { readonly root: DirectInstance; readonly path: readonly number[] }[] = [];
   for (const root of roots) {
     const path = pathOf(root);
-    if (path !== null) shown.push({ root, path });
+    if (path === null) opened.delete(root);
+    else shown.push({ root, path });
   }
   shown.sort((a, b) => {
     for (let index = 0; index < Math.min(a.path.length, b.path.length); index += 1) {
@@ -279,7 +287,9 @@ function orderedRoots(roots: Iterable<DirectInstance>): DirectInstance[] {
     }
     return a.path.length - b.path.length;
   });
-  return shown.map(({ root }) => root);
+  const ordered = shown.map(({ root }) => root);
+  for (const root of ordered) if (!opened.has(root)) opened.set(root, (openings += 1));
+  return ordered.toSorted((a, b) => (opened.get(a) ?? 0) - (opened.get(b) ?? 0));
 }
 
 /** Child indices from the container down to `instance`; null when it is detached, hidden or not emitted. */

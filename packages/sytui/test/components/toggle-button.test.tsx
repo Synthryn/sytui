@@ -60,9 +60,9 @@ describe("ToggleButton", () => {
   it("toggles with Enter, Space and a click, and publishes the selected state", async () => {
     const changes: boolean[] = [];
     const view = await mount(h(ToggleButton, { onChange: (on) => changes.push(on) }, "Bold"));
-    expect(selectedNode(view, "Bold")?.state).toMatchObject({ selected: false });
+    expect(selectedNode(view, "Bold")?.state).toMatchObject({ pressed: false });
     await view.user.keyboard("{Enter}");
-    expect(selectedNode(view, "Bold")?.state).toMatchObject({ selected: true });
+    expect(selectedNode(view, "Bold")?.state).toMatchObject({ pressed: true });
     await view.user.keyboard(" ");
     await view.user.press(view.getByText("Bold"));
     expect(changes).toEqual([true, false, true]);
@@ -128,7 +128,7 @@ describe("ToggleButton", () => {
     await view.user.keyboard("{Tab}{Tab}{Enter}");
     expect(getFocused()?.id).toBe("tail");
     expect(changes).toEqual([]);
-    expect(selectedNode(view, "Off")?.state).toMatchObject({ disabled: true, selected: false });
+    expect(selectedNode(view, "Off")?.state).toMatchObject({ disabled: true, pressed: false });
   });
 
   it("takes className, style and children functions and slot context props", async () => {
@@ -146,12 +146,12 @@ describe("ToggleButton", () => {
       ),
     );
     expect(seen.at(-1)).toBe(true);
-    expect(selectedNode(view, "Bold")?.state).toMatchObject({ selected: true });
+    expect(selectedNode(view, "Bold")?.state).toMatchObject({ pressed: true });
   });
 
   it("survives 200 rapid toggles with the right final state", async () => {
     const view = await mount(h(ToggleButton, null, "Bold"));
     for (let count = 0; count < 200; count += 1) await view.user.keyboard("{Enter}");
-    expect(selectedNode(view, "Bold")?.state).toMatchObject({ selected: false });
+    expect(selectedNode(view, "Bold")?.state).toMatchObject({ pressed: false });
   });
 });

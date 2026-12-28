@@ -1,3 +1,5 @@
+import { defineStrings } from "../shared/strings.ts";
+import { useLocale } from "../shared/i18n.ts";
 import { FIELD_STACK } from "../shared/spacing.ts";
 import type { ReactElement } from "react";
 import type { DirectHandle } from "../../react/index.ts";
@@ -33,12 +35,20 @@ export const SearchFieldContext = createSlotContext<SearchFieldProps, DirectHand
 
 const SEARCH_FIELD_CLASS_NAME = FIELD_STACK;
 
+const searchString = defineStrings("searchField", {
+  en: { clear: "Clear search" },
+  de: { clear: "Suche löschen" },
+  ja: { clear: "検索をクリア" },
+  he: { clear: "נקה חיפוש" },
+});
+
 /**
  * A text field for queries: Escape clears a non-empty value (an empty one lets Escape travel on),
  * Enter calls `onSubmit` (and submits the enclosing `Form`), and a `Button` inside it clears (`ButtonContext` gives it the clear press, `aria-label="Clear search"` and no Tab stop).
  * Put the `Input` and the `Button` in a `Group` to draw them as one box.
  */
 export function SearchField(props: SearchFieldProps): ReactElement {
+  const { locale } = useLocale();
   const [merged, ref] = useContextProps(props, SearchFieldContext);
   const field = useField({ ...merged, ref: undefined });
   const state = useTextFieldState({ ...merged, focus: field.context.focusControl });
@@ -59,7 +69,7 @@ export function SearchField(props: SearchFieldProps): ReactElement {
         clear();
       }
     } else if (event.key === "Enter" && event.modifiers.length === 0 && !event.defaultPrevented) {
-      if (merged.isDisabled !== true) merged.onSubmit?.(state.value);
+      if (editable) merged.onSubmit?.(state.value);
       state.submitOnEnter(event);
     }
   };
@@ -81,10 +91,11 @@ export function SearchField(props: SearchFieldProps): ReactElement {
         size: "small",
         // Part of the field, not an action of its form.
         variant: "quiet",
+        className: "text-inherit",
         onPress: clear,
         isDisabled: !editable,
         excludeFromTabOrder: true,
-        "aria-label": "Clear search",
+        "aria-label": searchString(locale, "clear"),
       }),
     ],
   });

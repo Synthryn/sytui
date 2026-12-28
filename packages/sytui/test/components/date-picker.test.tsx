@@ -5,7 +5,7 @@ import { Button } from "../../src/components/button/button.ts";
 import { Calendar } from "../../src/components/calendar/index.ts";
 import { Dialog } from "../../src/components/dialog/dialog.ts";
 import { FieldError } from "../../src/components/field-error/field-error.ts";
-import { Form } from "../../src/components/form/form.ts";
+import { Form, type FormSubmitEvent } from "../../src/components/form/form.ts";
 import { Label } from "../../src/components/label/label.ts";
 import { Group } from "../../src/components/group/group.ts";
 import { Popover } from "../../src/components/popover/popover.ts";
@@ -76,7 +76,7 @@ describe("DatePicker", () => {
   });
 
   it("submits the ISO value in a form", async () => {
-    let data: Record<string, string> = {};
+    let data: FormSubmitEvent["data"] = {};
     const view = await mount(
       h(
         Form,

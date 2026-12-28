@@ -62,7 +62,7 @@ export const DateRangePickerContext = createSlotContext<
 export const DateRangePickerStateContext = createContext<DateRangePickerState | null>(null);
 
 /** The names of the two inputs. */
-const rangeString = defineStrings<"startDate" | "endDate">({
+const rangeString = defineStrings("dateRangePicker", {
   en: { startDate: "Start Date", endDate: "End Date" },
   de: { startDate: "Startdatum", endDate: "Enddatum" },
   ja: { startDate: "開始日", endDate: "終了日" },

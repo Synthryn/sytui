@@ -60,7 +60,7 @@ import {
   type TableCollectionOf,
 } from "./table-collection.ts";
 import { HeaderRow, TableRow } from "./table-parts.ts";
-import { TableHeader } from "./table-header.ts";
+import { TableHeader, type TableHeaderProps } from "./table-header.ts";
 import type { ColumnProps } from "./column.ts";
 import type { RowProps } from "./row.ts";
 
@@ -134,6 +134,7 @@ function rowSignature(manager: CollectionSelectionManager, key: Key, hasFocus: b
 }
 
 interface TableViewProps {
+  headerClassName: string | undefined;
   props: TableProps;
   state: TableState<object>;
   forwardedRef: Ref<DirectHandle> | undefined;
@@ -225,7 +226,9 @@ function TableContent(
       key: node.key,
       node,
       manager: state.selectionManager,
-      tabStopKey: behavior.tabStopKey,
+      // With no rows the header is what Tab reaches.
+      tabStopKey: behavior.tabStopKey ?? collection.columns[0]?.key ?? null,
+      className: props.headerClassName,
       sizings,
       sortDescriptor: state.sortDescriptor,
       sort,
@@ -334,6 +337,7 @@ function OwnedTable(props: {
     dependencies: merged.dependencies,
   });
   const children = useMemo(() => tableChildren(source.children), [source.children]);
+  const headerClassName = (children[0].props as TableHeaderProps).className;
   const selectionMode = merged.selectionMode ?? "none";
   const state = useTableState<object>(
     omitUndefined({
@@ -352,7 +356,12 @@ function OwnedTable(props: {
     }),
   );
   useMemo(() => assertUniqueKeys(state.collection), [state.collection]);
-  return createElement(TableView, { props: merged, state, forwardedRef: props.forwardedRef });
+  return createElement(TableView, {
+    props: merged,
+    state,
+    forwardedRef: props.forwardedRef,
+    headerClassName,
+  });
 }
 
 /**

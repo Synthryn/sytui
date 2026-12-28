@@ -37,7 +37,7 @@ export interface CalendarFrameProps extends RenderProps<CalendarRenderProps> {
 
 const CALENDAR_CLASS_NAME = "flex-col w-fit";
 
-const calendarString = defineStrings<"previous" | "next">({
+const calendarString = defineStrings("calendar", {
   en: { previous: "Previous", next: "Next" },
   de: { previous: "Zurück", next: "Weiter" },
   ja: { previous: "前へ", next: "次へ" },

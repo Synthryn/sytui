@@ -133,7 +133,7 @@ export const ComboBoxContext = createSlotContext<ComboBoxProps, DirectHandle>();
 
 const COMBO_BOX_CLASS_NAME = FIELD_STACK;
 
-const comboBoxString = defineStrings<"showSuggestions">({
+const comboBoxString = defineStrings("comboBox", {
   en: { showSuggestions: "Show suggestions" },
   de: { showSuggestions: "Vorschläge anzeigen" },
   ja: { showSuggestions: "候補を表示" },
@@ -284,10 +284,12 @@ function useComboBoxValidation(
   useEffect(() => commit(selectedKey), [selectedKey, commit]);
   useFormField(form, {
     name: merged.name,
+    isDisabled: merged.isDisabled === true,
     validationBehavior: behavior,
     value: () => value,
     commit: () => {
-      validation.commitValidation();
+      // An error already shown stays: a submit did not fix it (a server error clears on an edit).
+      if (!validation.displayValidation.isInvalid) validation.commitValidation();
       return validation.realtimeValidation;
     },
     reset: () => {
@@ -312,6 +314,7 @@ function useToggleButtonProps(input: ToggleInput): ButtonProps {
   const { state, inputRef, openOnBlur } = input;
   return {
     variant: "quiet",
+    className: "text-inherit",
     size: "small",
     excludeFromTabOrder: true,
     isDisabled: input.isUnavailable,

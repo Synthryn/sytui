@@ -103,7 +103,7 @@ const TREE_CLASS_NAME = "flex flex-col min-w-[20ch] rounded-lg bg-card overflow-
 
 const INDENT_CELLS = 2;
 
-const treeString = defineStrings<"expand" | "collapse">({
+const treeString = defineStrings("tree", {
   en: { expand: "Expand", collapse: "Collapse" },
   de: { expand: "Erweitern", collapse: "Reduzieren" },
   ja: { expand: "展開", collapse: "折りたたむ" },

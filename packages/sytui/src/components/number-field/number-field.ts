@@ -1,3 +1,7 @@
+import type { NumberFieldState } from "react-stately/useNumberFieldState";
+import type { FormValidation } from "../form/form-validation.ts";
+import type { ValidationBehavior } from "../form/form-context.ts";
+import { useValueField } from "../form/use-value-field.ts";
 import { omitUndefined } from "../../runtime/optional.ts";
 import { FIELD_STACK } from "../shared/spacing.ts";
 import { createElement, useState, type ReactElement, type Ref } from "react";
@@ -60,6 +64,9 @@ export interface NumberFieldProps extends RenderProps<NumberFieldRenderProps> {
   "aria-label"?: string;
   "aria-labelledby"?: string;
   "aria-describedby"?: string;
+  /** The key of the value in the data of a `Form`. */
+  name?: string;
+  validationBehavior?: ValidationBehavior;
   slot?: string | null;
   ref?: Ref<DirectHandle>;
 }
@@ -144,6 +151,52 @@ function stateOptions(
   });
 }
 
+/** What PageUp and PageDown move by. */
+function pageStepOf(
+  step: number | undefined,
+  format: Intl.NumberFormatOptions | undefined,
+): number {
+  return step ?? (format?.style === "percent" ? 0.01 : 1);
+}
+
+function useFocusWithin() {
+  const [within, setWithin] = useState(false);
+  const onFocusWithin = useEvent(() => setWithin(true));
+  const onBlurWithin = useEvent(() => setWithin(false));
+  return { within, onFocusWithin, onBlurWithin };
+}
+
+/** The number field's entry in an enclosing `Form`: Stately judges the number, the form `isRequired`. */
+function useNumberFormField(input: {
+  merged: NumberFieldProps;
+  state: NumberFieldState;
+  isDisabled: boolean;
+  isReadOnly: boolean;
+  isRequired: boolean;
+  focus: () => void;
+}): FormValidation {
+  const { merged, state, isDisabled, isReadOnly, isRequired, focus } = input;
+  return useValueField({
+    name: merged.name,
+    validationBehavior: merged.validationBehavior,
+    isDisabled,
+    isReadOnly,
+    isRequired,
+    isInvalid: merged.isInvalid,
+    value: Number.isNaN(state.numberValue) ? "" : String(state.numberValue),
+    verdict: state.realtimeValidation,
+    onCommit: () => {
+      state.commit();
+      state.commitValidation();
+    },
+    reset: () => {
+      if (merged.value === undefined) state.setNumberValue(state.defaultNumberValue);
+      state.resetValidation();
+    },
+    focus,
+  });
+}
+
 /**
  * A text field for a number: `NumberField` > `Group` > `Input` + `Button slot="decrement"` and
  * `Button slot="increment"`, plus `Label`, `Text slot="description"` and `FieldError`. It owns
@@ -158,31 +211,33 @@ export function NumberField(props: NumberFieldProps): ReactElement {
   const inherited = useLocale();
   const locale = merged.locale ?? inherited.locale;
   const state = useNumberFieldState(stateOptions(merged, locale));
-  const validation = state.displayValidation;
-  const isInvalid = merged.isInvalid === true || validation.isInvalid;
   const { labelProps, fieldProps, descriptionProps, errorMessageProps, context } = useField({
     "aria-label": merged["aria-label"],
     "aria-labelledby": merged["aria-labelledby"],
     "aria-describedby": merged["aria-describedby"],
   });
-  const [within, setWithin] = useState(false);
-  const onFocusWithin = useEvent(() => setWithin(true));
-  const onBlurWithin = useEvent(() => setWithin(false));
+  const validity = useNumberFormField({
+    merged,
+    state,
+    isDisabled,
+    isReadOnly,
+    isRequired,
+    focus: () => context.focusControl(),
+  });
+  const validation = validity.isInvalid ? validity : state.displayValidation;
+  const isInvalid = merged.isInvalid === true || validation.isInvalid;
+  const { within, onFocusWithin, onBlurWithin } = useFocusWithin();
+  const isFocusWithin = within && !isDisabled;
   const values: NumberFieldRenderProps = {
-    isFocusWithin: within && !isDisabled,
+    isFocusWithin,
     isDisabled,
     isInvalid,
     isReadOnly,
     isRequired,
   };
   const resolved = useRenderProps({ ...merged, values, defaultClassName: NUMBER_FIELD_CLASS_NAME });
-
   const onKeyDown = (event: KeyboardEvent): void =>
-    handleKey(state, event, {
-      isReadOnly,
-      isDisabled,
-      pageStep: step ?? (formatOptions?.style === "percent" ? 0.01 : 1),
-    });
+    handleKey(state, event, { isReadOnly, isDisabled, pageStep: pageStepOf(step, formatOptions) });
   const { ref: inputRef, ...naming } = fieldProps;
   const input: InputProps = omitUndefined({
     ...naming,
@@ -200,7 +255,7 @@ export function NumberField(props: NumberFieldProps): ReactElement {
     onKeyDown,
     onBlur: () => state.commit(),
     // The text needs room in the group even when a className replaces the defaults.
-    style: { flexGrow: 1, minWidth: 8 },
+    style: { flexGrow: 1, minWidth: "8ch" },
   });
 
   // A press steps and leaves the caret in the text.
@@ -226,6 +281,7 @@ export function NumberField(props: NumberFieldProps): ReactElement {
   ): ButtonProps => ({
     ...repeat,
     variant: "quiet",
+    className: "text-inherit",
     size: "small",
     "aria-label": label,
     children: glyph,
@@ -247,7 +303,7 @@ export function NumberField(props: NumberFieldProps): ReactElement {
         }),
         provide(FieldErrorContext, {
           isInvalid,
-          validationErrors: validation.validationErrors,
+          validationErrors: [...validation.validationErrors],
         }),
         provide(GroupContext, { isDisabled, isInvalid, isReadOnly, isRequired }),
         provide(InputContext, input),

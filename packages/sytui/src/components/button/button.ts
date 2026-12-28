@@ -1,11 +1,11 @@
 import {
   createElement,
-  Fragment,
   useContext,
   type ReactElement,
   type ReactNode,
   type Ref,
 } from "react";
+import { SpinnerGlyph } from "../spinner/spinner.ts";
 import { useNoColorBrackets } from "../shared/no-color-brackets.ts";
 import type { DirectHandle } from "../../react/index.ts";
 import type { KeyboardEvent, PressEvent, StateEvent } from "../shared/events.ts";
@@ -24,17 +24,13 @@ import {
 } from "../shared/props-render.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
 
-/** A pending button keeps its label and width: the spinner turns in the left padding, over no text. */
+/** A pending button keeps its label and width: the spinner turns just before the label, in the padding. */
 function pendingContent(label: ReactNode): ReactNode {
   return createElement(
-    Fragment,
-    null,
+    "div",
+    { className: "relative flex flex-row items-center justify-center" },
+    createElement(SpinnerGlyph, { className: "absolute right-full mr-px" }),
     label,
-    createElement(
-      "div",
-      { className: "absolute inset-y-0 left-0 flex items-center" },
-      createElement("span", { className: "animate-spin" }, "◜"),
-    ),
   );
 }
 
@@ -157,7 +153,7 @@ export function Button(props: ButtonProps): ReactElement {
     values,
     defaultClassName:
       merged.look ??
-      `${buttonVariants({ variant: merged.variant })} ${focusRing(control)} ${control.box} ${control.padding}${placement}${isPending ? " relative" : ""}`,
+      `${buttonVariants({ variant: merged.variant })} ${focusRing(control)} ${control.box} ${control.padding}${placement}`,
   });
   const { children, ...rest } = resolved;
   const labelled = useNoColorBrackets(children);

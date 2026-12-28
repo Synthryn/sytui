@@ -1,4 +1,5 @@
 import { DEFAULT_TERMINAL_DIMENSIONS } from "./host/platform-adapter.ts";
+import { announcedAlready } from "./core/accessibility.ts";
 import type {
   InputInteractionArtifactSnapshot,
   NativeMutationTransactionAllocator,
@@ -169,7 +170,10 @@ export class DirectFramePublisher {
     return Object.freeze({
       ...this.#previous,
       sceneRevision: stamp,
-      accessibility: Object.freeze({ ...this.#previous.accessibility, revision: stamp }),
+      accessibility: Object.freeze({
+        ...announcedAlready(this.#previous.accessibility),
+        revision: stamp,
+      }),
       unchanged: this.#previous.sceneRevision,
     });
   }

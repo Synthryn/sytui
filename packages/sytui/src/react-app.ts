@@ -22,6 +22,7 @@ import { publishAppLog, processEnvironment, profileSetting, logSetting } from ".
 import { copiesOnSelect, installCopyOnSelect } from "./terminal-services/copy-on-select.ts";
 import { detectEnvironment } from "./terminal-services/environment.ts";
 import { hyperlinksEnabled, withHyperlinks } from "./terminal-services/hyperlinks.ts";
+import { linearOptions } from "./linear-output.ts";
 import { textSizingEnabled, withTextSizing } from "./terminal-services/text-sizing.ts";
 import { reportHandlerFailure, reportRunFailure } from "./run-failure.ts";
 import { checkRequestedLog } from "./core/logging.ts";
@@ -46,6 +47,12 @@ export interface RunOptions extends SytuiAppOptions, SytuiConfig {
    * text is drawn at the normal size.
    */
   readonly textSizing?: boolean;
+  /**
+   * For terminal screen readers: draw nothing, and write one plain line when focus moves or a
+   * control's state changes, and one for each new text of a live region. Keys work as usual.
+   * `SYTUI_LINEAR=1` turns it on when the option is absent.
+   */
+  readonly linear?: boolean;
   /**
    * How padding, margin and gap round a part of a cell, default `up`. Sizes and borders are not
    * affected. A subtree overrides it with the `--density` variable of a `ThemeProvider`.
@@ -79,6 +86,7 @@ const RUN_OPTION_NAMES: Readonly<Record<keyof RunOptions, true>> = {
   interactionOptions: true,
   keymap: true,
   keymapOptions: true,
+  linear: true,
   locale: true,
   logging: true,
   mouse: true,
@@ -291,6 +299,20 @@ function requireFreeTerminal(output: object): void {
   });
 }
 
+const systemLocale = (): string | undefined =>
+  localeFromSystem(processEnvironment(), () => Intl.DateTimeFormat().resolvedOptions().locale);
+
+function closeAfterDraw(running: SytuiApp<null>, output: object): void {
+  // The first effects run before the app does: a turn later the close finds it running.
+  // A failed close surfaces through the run that `waitUntilExit` returns.
+  queueMicrotask(() => {
+    // Without a terminal the last frame is all there is: draw the state being exited from.
+    const drawn = isTerminal(output) ? Promise.resolve() : running.whenIdle();
+    const close = () => running.close();
+    observeRejection(drawn.then(close, close));
+  });
+}
+
 /**
  * Start one application and own the process boundary: signal handlers,
  * fatal-failure cleanup and terminal restoration, per the default interrupt
@@ -313,16 +335,7 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
   let replacedKeymap: { readonly keymap: RunOptions["keymap"] | null } | null = null;
   const exit = (): void => {
     exitRequested = true;
-    const running = app;
-    if (running === null) return;
-    // The first effects run before the app does: a turn later the close finds it running.
-    // A failed close surfaces through the run that `waitUntilExit` returns.
-    queueMicrotask(() => {
-      // Without a terminal the last frame is all there is: draw the state being exited from.
-      const drawn = isTerminal(output) ? Promise.resolve() : running.whenIdle();
-      const close = () => running.close();
-      observeRejection(drawn.then(close, close));
-    });
+    if (app !== null) closeAfterDraw(app, output);
   };
   const started = (): SytuiApp<null> => {
     if (app === null) throw new TypeError("the application has not started");
@@ -347,6 +360,8 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
   // Once the run is over nothing may mount again: its effects would never be cleaned up.
   let ended = false;
   let stopCopyOnSelect: (() => void) | null = null;
+  const linear = options.linear ?? processEnvironment().SYTUI_LINEAR === "1";
+  const shown = linear ? linearOptions(options, output) : options;
   const start = (loaded: SytuiConfig | undefined): Promise<SytuiRunReceipt> => {
     const config = mergeConfig(options, loaded, localeFromSystem(processEnvironment()));
     rememberDigestsIn(options.nativeTrustCache);
@@ -354,7 +369,7 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
     notifications = config.notifications;
     terminalText = config.text === "terminal";
     const { root, restoreLog } = createLoggedRoot(id, settings.log ?? "", () =>
-      createReactRoot(applyConfig(options, config), { services, inline }, config.locale),
+      createReactRoot(applyConfig(shown, config), { services, inline }, config.locale),
     );
     mounted = root;
     configured.resolve(config);

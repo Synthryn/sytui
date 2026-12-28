@@ -55,7 +55,7 @@ const TAG_LIST_CLASS_NAME = "flex flex-row flex-wrap gap-1";
 
 const TAG_CELL_CLASS_NAME = "flex flex-row items-center self-stretch gap-1";
 
-const tagString = defineStrings<"remove">({
+const tagString = defineStrings("tagGroup", {
   en: { remove: "Remove" },
   de: { remove: "Entfernen" },
   ja: { remove: "削除" },
@@ -69,6 +69,8 @@ function TagRow(props: {
   itemRef: Ref<DirectHandle>;
   onFocusedLayout: () => void;
   remove: ((key: Key) => void) | undefined;
+  /** The remove button takes its own tag, whatever is selected. */
+  removeOne: ((key: Key) => void) | undefined;
 }): ReactElement {
   const { node, state } = props;
   const { direction, locale } = useLocale();
@@ -109,7 +111,7 @@ function TagRow(props: {
         excludeFromTabOrder: true,
         "aria-label": label,
         isDisabled: item.values.isDisabled || remove === undefined,
-        onPress: () => remove?.(node.key),
+        onPress: () => props.removeOne?.(node.key),
       },
     },
   });
@@ -117,7 +119,7 @@ function TagRow(props: {
     "div",
     toIntrinsicProps({
       ...item.hostProps,
-      "aria-label": tagProps["aria-label"],
+      "aria-label": tagProps["aria-label"] ?? (node.textValue || undefined),
       "aria-selected":
         state.selectionManager.selectionMode === "none" ? undefined : item.values.isSelected,
       ...resolved,
@@ -153,7 +155,7 @@ function TagListView<T>(props: {
       orientation: "both",
       layout: "grid",
       autoFocus: settings.autoFocus,
-      shouldFocusWrap: settings.shouldFocusWrap,
+      shouldFocusWrap: settings.shouldFocusWrap ?? true,
       escapeKeyBehavior: settings.escapeKeyBehavior,
       disallowTypeAhead: settings.disallowTypeAhead,
       disallowSelectAll: settings.disallowSelectAll,
@@ -212,6 +214,7 @@ function TagListView<T>(props: {
         itemRef: behavior.itemRef(node.key),
         onFocusedLayout: behavior.onFocusedLayout,
         remove,
+        removeOne: onRemove === undefined ? undefined : (key) => onRemove(new Set([key])),
       }),
     );
   }

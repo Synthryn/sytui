@@ -109,6 +109,7 @@ export {
   type FormRenderProps,
   type FormResetEvent,
   type FormSubmitEvent,
+  type FormValue,
   type FormStateValue,
   type ValidationBehavior,
 } from "./form/index.ts";
@@ -137,6 +138,7 @@ export {
   type I18nProviderProps,
   type Locale,
 } from "./shared/i18n.ts";
+export { defineLocale, type SytuiStrings } from "./shared/strings.ts";
 export {
   Collection,
   Header,

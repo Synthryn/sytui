@@ -73,7 +73,7 @@ const TOAST_REGION_CLASS_NAMES = {
 
 const TOAST_STACK_CLASS_NAME = "flex flex-col pointer-events-auto";
 
-const regionString = defineStrings<"label">({
+const regionString = defineStrings("toast", {
   en: { label: "Notifications" },
   de: { label: "Benachrichtigungen" },
   ja: { label: "通知" },
