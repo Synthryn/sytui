@@ -35,7 +35,7 @@ export const SearchFieldContext = createSlotContext<SearchFieldProps, DirectHand
 
 const SEARCH_FIELD_CLASS_NAME = FIELD_STACK;
 
-const searchString = defineStrings<"clear">({
+const searchString = defineStrings("searchField", {
   en: { clear: "Clear search" },
   de: { clear: "Suche löschen" },
   ja: { clear: "検索をクリア" },

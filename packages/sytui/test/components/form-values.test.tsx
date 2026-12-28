@@ -19,7 +19,7 @@ async function submitted(...fields: ReactElement[]): Promise<FormSubmitEvent["da
       h(Button, { type: "submit" }, "Go"),
     ),
   );
-  await view.user.pointer(view.getByRole("button", { name: "Go" }));
+  await view.user.press(view.getByRole("button", { name: "Go" }));
   return submits;
 }
 

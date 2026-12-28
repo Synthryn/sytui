@@ -1,3 +1,5 @@
+import { useLocale } from "../shared/i18n.ts";
+import { defineStrings } from "../shared/strings.ts";
 import { createElement, type ReactElement, type Ref } from "react";
 import type { DirectHandle } from "../../react/index.ts";
 import { useRefProp } from "../shared/utils.ts";
@@ -5,6 +7,13 @@ import { toIntrinsicProps, useRenderProps } from "../shared/props-render.ts";
 import { useMotionFrame } from "../shared/motion.ts";
 
 const FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"] as const;
+
+const spinnerString = defineStrings("spinner", {
+  en: { loading: "Loading" },
+  de: { loading: "Wird geladen" },
+  ja: { loading: "読み込み中" },
+  he: { loading: "טוען" },
+});
 
 export interface SpinnerProps {
   className?: string;
@@ -26,6 +35,7 @@ export function SpinnerGlyph(props: { className: string }): ReactElement {
 
 /** Work of unknown length: a one-cell glyph that turns every 80 ms, still under reduced motion. */
 export function Spinner(props: SpinnerProps): ReactElement {
+  const { locale } = useLocale();
   const { frame, probe } = useMotionFrame(true);
   const refProp = useRefProp(props);
   const resolved = useRenderProps({
@@ -39,7 +49,7 @@ export function Spinner(props: SpinnerProps): ReactElement {
       ...resolved,
       ...refProp,
       role: "progressbar",
-      "aria-label": props["aria-label"] ?? "Loading",
+      "aria-label": props["aria-label"] ?? spinnerString(locale, "loading"),
       children: [createElement("span", { key: "glyph" }, FRAMES[frame % FRAMES.length]), probe],
     }),
   );

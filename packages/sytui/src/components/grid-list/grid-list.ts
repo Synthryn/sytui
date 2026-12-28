@@ -71,7 +71,7 @@ const GRID_LIST_CLASS_NAME = "flex flex-col min-w-[20ch] rounded-lg bg-card over
 /** The cell holding a row's content. */
 const GRID_CELL_CLASS_NAME = "flex flex-row items-center gap-1";
 
-const gridListString = defineStrings<"select">({
+const gridListString = defineStrings("gridList", {
   en: { select: "Select" },
   de: { select: "Auswählen" },
   ja: { select: "選択" },

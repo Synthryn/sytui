@@ -90,8 +90,8 @@ function Headed(): ReactElement {
 const spoken = (view: Mounted): string =>
   view
     .accessibility()
-    .liveUpdates.filter((update) => update.politeness === "assertive")
-    .map((update) => update.text)
+    .nodes.filter((node) => node.role === "status")
+    .map((node) => node.name)
     .join(" ");
 
 const FOCUS_FIRST = "{Tab}";

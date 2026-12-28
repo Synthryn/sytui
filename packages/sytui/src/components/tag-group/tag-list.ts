@@ -55,7 +55,7 @@ const TAG_LIST_CLASS_NAME = "flex flex-row flex-wrap gap-1";
 
 const TAG_CELL_CLASS_NAME = "flex flex-row items-center self-stretch gap-1";
 
-const tagString = defineStrings<"remove">({
+const tagString = defineStrings("tagGroup", {
   en: { remove: "Remove" },
   de: { remove: "Entfernen" },
   ja: { remove: "削除" },

@@ -4,7 +4,7 @@ import type { ValidationBehavior } from "../form/form-context.ts";
 import { useLocale } from "../shared/i18n.ts";
 import { defineStrings } from "../shared/strings.ts";
 
-export const requiredString = defineStrings<"valueMissing">({
+export const requiredString = defineStrings("validation", {
   en: { valueMissing: "Please fill out this field." },
   de: { valueMissing: "Bitte füllen Sie dieses Feld aus." },
   ja: { valueMissing: "このフィールドを入力してください。" },

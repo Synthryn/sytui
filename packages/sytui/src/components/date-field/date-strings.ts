@@ -1,8 +1,7 @@
-import type { DateSegmentType } from "react-stately/useDateFieldState";
 import { defineStrings } from "../shared/strings.ts";
 
 /** The names a date segment is announced by and the value text of an unfilled one. */
-export const dateString = defineStrings<DateSegmentType | "empty">({
+export const dateString = defineStrings("dateSegment", {
   en: {
     era: "Era",
     year: "Year",

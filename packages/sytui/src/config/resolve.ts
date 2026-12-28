@@ -18,12 +18,25 @@ function profileEnabled(layer: SytuiConfig): boolean | undefined {
 const DEFAULT_BUDGET_MS = 16;
 const DEFAULT_COPY_HOSTS: readonly SytuiMultiplexer[] = Object.freeze(["tmux", "rex", "herdr"]);
 
+const SCRIPTS: Readonly<Record<string, string>> = { latin: "Latn", cyrillic: "Cyrl" };
+
+/** A POSIX name (`sr_RS.UTF-8@latin`) as a BCP 47 tag (`sr-Latn-RS`); a BCP 47 tag is unchanged. */
+function tagOfPosix(value: string): string {
+  const [name = "", modifier] = value.split("@");
+  const [language = "", ...rest] = name.replace(/\..*$/u, "").split("_");
+  const script = modifier === undefined ? undefined : SCRIPTS[modifier];
+  return [language, ...(script === undefined ? [] : [script]), ...rest].join("-");
+}
+
 /** The terminal environment's locale (`LC_ALL`, `LC_MESSAGES`, `LANG`, such as `de_DE.UTF-8`) as a BCP 47 tag, if it names one. */
-export function localeFromSystem(env: Environment): string | undefined {
+export function localeFromSystem(
+  env: Environment,
+  platformLocale?: () => string,
+): string | undefined {
   for (const name of ["LC_ALL", "LC_MESSAGES", "LANG"]) {
     const value = env[name];
     if (value === undefined || value === "") continue;
-    const tag = value.replace(/[.@].*$/u, "").replace("_", "-");
+    const tag = tagOfPosix(value);
     // "C" and "POSIX" mean no locale: stop, as the C library does.
     if (tag === "C" || tag === "POSIX") return undefined;
     try {
@@ -33,7 +46,8 @@ export function localeFromSystem(env: Environment): string | undefined {
       throw error;
     }
   }
-  return undefined;
+  // Windows, and shells that set no variable: the platform knows the user's locale.
+  return platformLocale?.();
 }
 
 /**
@@ -74,7 +88,7 @@ export function configFromEnvironment(env: Environment): SytuiConfig {
   const tag = env.SYTUI_LOCALE;
   if (tag !== undefined && tag !== "") {
     try {
-      layer.locale = Intl.getCanonicalLocales(tag)[0];
+      layer.locale = Intl.getCanonicalLocales(tagOfPosix(tag))[0];
     } catch (cause: unknown) {
       throw configError("SYTUI_LOCALE", 'expected a BCP 47 language tag such as "de-DE"', cause);
     }

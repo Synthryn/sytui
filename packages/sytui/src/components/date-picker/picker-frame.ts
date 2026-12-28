@@ -101,7 +101,7 @@ export interface PickerFrameInput {
   provided: readonly ProvidedValue[];
 }
 
-const pickerString = defineStrings<"calendar">({
+const pickerString = defineStrings("datePicker", {
   en: { calendar: "Calendar" },
   de: { calendar: "Kalender" },
   ja: { calendar: "カレンダー" },

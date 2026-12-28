@@ -275,6 +275,20 @@ function requireFreeTerminal(output: object): void {
   });
 }
 
+const systemLocale = (): string | undefined =>
+  localeFromSystem(processEnvironment(), () => Intl.DateTimeFormat().resolvedOptions().locale);
+
+function closeAfterDraw(running: SytuiApp<null>, output: object): void {
+  // The first effects run before the app does: a turn later the close finds it running.
+  // A failed close surfaces through the run that `waitUntilExit` returns.
+  queueMicrotask(() => {
+    // Without a terminal the last frame is all there is: draw the state being exited from.
+    const drawn = isTerminal(output) ? Promise.resolve() : running.whenIdle();
+    const close = () => running.close();
+    observeRejection(drawn.then(close, close));
+  });
+}
+
 /**
  * Start one application and own the process boundary: signal handlers,
  * fatal-failure cleanup and terminal restoration, per the default interrupt
@@ -299,16 +313,7 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
   let replacedKeymap: { readonly keymap: RunOptions["keymap"] | null } | null = null;
   const exit = (): void => {
     exitRequested = true;
-    const running = app;
-    if (running === null) return;
-    // The first effects run before the app does: a turn later the close finds it running.
-    // A failed close surfaces through the run that `waitUntilExit` returns.
-    queueMicrotask(() => {
-      // Without a terminal the last frame is all there is: draw the state being exited from.
-      const drawn = isTerminal(output) ? Promise.resolve() : running.whenIdle();
-      const close = () => running.close();
-      observeRejection(drawn.then(close, close));
-    });
+    if (app !== null) closeAfterDraw(app, output);
   };
   const started = (): SytuiApp<null> => {
     if (app === null) throw new TypeError("the application has not started");
@@ -334,7 +339,7 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
   const linear = options.linear ?? processEnvironment().SYTUI_LINEAR === "1";
   const shown = linear ? linearOptions(options, output) : options;
   const start = (file: SytuiConfig | undefined): Promise<SytuiRunReceipt> => {
-    const config = mergeConfig(options, file, localeFromSystem(processEnvironment()));
+    const config = mergeConfig(options, file, systemLocale());
     rememberDigestsIn(options.nativeTrustCache);
     const settings = nativeSettings(config);
     notifications = config.notifications;

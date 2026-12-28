@@ -179,6 +179,10 @@ describe("config", () => {
       expect(localeFromSystem({ LC_ALL: "C", LANG: "de_DE.UTF-8" })).toBeUndefined();
       expect(localeFromSystem({ LANG: "POSIX" })).toBeUndefined();
       expect(localeFromSystem({ LANG: "" })).toBeUndefined();
+      expect(localeFromSystem({ LANG: "sr_RS.UTF-8@latin" })).toBe("sr-Latn-RS");
+      expect(localeFromSystem({}, () => "de-AT")).toBe("de-AT");
+      expect(localeFromSystem({ LANG: "C" }, () => "de-AT")).toBeUndefined();
+      expect(configFromEnvironment({ SYTUI_LOCALE: "fr_FR" }).locale).toBe("fr-FR");
     });
     it("takes argument, then SYTUI_LOCALE, then file, then the system, then en-US", () => {
       const env = configFromEnvironment({ SYTUI_LOCALE: "fr-FR" });

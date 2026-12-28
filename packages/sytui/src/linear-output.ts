@@ -58,10 +58,10 @@ export function linearOptions(options: RunOptions, terminal: SytuiOutputStream):
   const speak = frameSpeaker((line) => terminal.write(`${line}\r\n`));
   const output: SytuiOutputStream = {
     get columns() {
-      return terminal.columns;
+      return terminal.columns ?? 80;
     },
     get rows() {
-      return terminal.rows;
+      return terminal.rows ?? 24;
     },
     isTTY: terminal.isTTY === true,
     on: (event, listener) => terminal.on(event, listener),

@@ -36,7 +36,7 @@ import { ROW_CLASS_NAME, type RowProps } from "./row.ts";
 import { TABLE_HEADER_CLASS_NAME } from "./table-header.ts";
 import { cellStyle, columnSpan, columnStart, type Sizing } from "./table-collection.ts";
 
-const tableString = defineStrings<"select" | "selectAll">({
+const tableString = defineStrings("table", {
   en: { select: "Select", selectAll: "Select all" },
   de: { select: "Auswählen", selectAll: "Alle auswählen" },
   ja: { select: "選択", selectAll: "すべて選択" },

@@ -110,7 +110,7 @@ export const SelectContext = createSlotContext<SelectProps, DirectHandle>();
 
 const SELECT_CLASS_NAME = FIELD_STACK;
 
-const selectString = defineStrings<"placeholder">({
+const selectString = defineStrings("select", {
   en: { placeholder: "Select an item" },
   de: { placeholder: "Element auswählen" },
   ja: { placeholder: "項目を選択" },

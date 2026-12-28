@@ -4,7 +4,7 @@ import { createElement, useMemo, type ReactElement, type Ref } from "react";
 import { omitUndefined } from "../../runtime/optional.ts";
 import { useRadioGroupState } from "../shared/lazy-stately.ts";
 import type { DirectHandle } from "../../react/index.ts";
-import { focusNext, focusPrevious } from "../../direct-focus.ts";
+import { focusFirst, focusNext, focusPrevious } from "../../direct-focus.ts";
 import { useFieldGroup } from "../shared/field-group.ts";
 import { SharedElementTransition } from "../shared-element-transition/index.ts";
 import {

@@ -133,7 +133,7 @@ export const ComboBoxContext = createSlotContext<ComboBoxProps, DirectHandle>();
 
 const COMBO_BOX_CLASS_NAME = FIELD_STACK;
 
-const comboBoxString = defineStrings<"showSuggestions">({
+const comboBoxString = defineStrings("comboBox", {
   en: { showSuggestions: "Show suggestions" },
   de: { showSuggestions: "Vorschläge anzeigen" },
   ja: { showSuggestions: "候補を表示" },

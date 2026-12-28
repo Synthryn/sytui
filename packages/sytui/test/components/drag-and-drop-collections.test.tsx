@@ -47,8 +47,8 @@ function useReorder(order: readonly string[], setOrder: (order: string[]) => voi
 const live = (view: Mounted): string =>
   view
     .accessibility()
-    .liveUpdates.filter((update) => update.politeness === "assertive")
-    .map((update) => update.text)
+    .nodes.filter((node) => node.role === "status")
+    .map((node) => node.name)
     .join(" ");
 const labels = (view: Mounted): string[] => view.accessibility().nodes.map((node) => node.name);
 
@@ -151,12 +151,12 @@ describe("drag and drop in Tree, Table and windowed lists", () => {
   it("reorders a Table by pointer", async () => {
     const log: Log = { targets: [] };
     const view = await mount(h(TableDemo, { log }), { columns: 30, rows: 20 });
-    // Row 0 is the border, rows 1 to 3 the header; each body row is three rows: Apple 4-6, Banana 7-9, Cherry 10-12.
-    await view.user.pointer({ column: 8, row: 5, action: "down" });
-    await view.user.pointer({ column: 8, row: 8, action: "move" });
-    await view.user.pointer({ column: 8, row: 10, action: "move" });
+    // Row 0 is the border, rows 1 and 2 the header; each body row is two rows: Apple 3-4, Banana 5-6, Cherry 7-8.
+    await view.user.pointer({ column: 8, row: 3, action: "down" });
+    await view.user.pointer({ column: 8, row: 5, action: "move" });
+    await view.user.pointer({ column: 8, row: 7, action: "move" });
     expect(labels(view)).toContain("Insert before Cherry");
-    await view.user.pointer({ column: 8, row: 10, action: "up" });
+    await view.user.pointer({ column: 8, row: 7, action: "up" });
     expect(rowNames(view, "row").slice(1)).toEqual(["Banana", "Apple", "Cherry", "Date"]);
   });
 
@@ -180,9 +180,9 @@ describe("drag and drop in Tree, Table and windowed lists", () => {
     expect(rowNames(tree, "treeitem")).toEqual(ORDER);
     await unmountAll();
     const table = await mount(h(TableDemo, { log }), { columns: 30, rows: 24 });
-    await table.user.pointer({ column: 8, row: 5, action: "down" });
-    await table.user.pointer({ column: 8, row: 8, action: "move" });
-    await table.user.pointer({ column: 8, row: 10, action: "move" });
+    await table.user.pointer({ column: 8, row: 3, action: "down" });
+    await table.user.pointer({ column: 8, row: 5, action: "move" });
+    await table.user.pointer({ column: 8, row: 7, action: "move" });
     expect(labels(table)).toContain("Insert before Cherry");
     await table.user.pointer({ column: 8, row: 22, action: "move" });
     await table.user.pointer({ column: 8, row: 22, action: "up" });
