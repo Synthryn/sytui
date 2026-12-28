@@ -49,6 +49,15 @@ describe("ProgressBar", () => {
     long: h(ProgressBar, { "aria-label": "P", value: 50, barWidth: 200 }),
   });
 
+  it("treats a value that is not a number as unknown and keeps the given label", async () => {
+    const view = await mount(
+      h(ProgressBar, { "aria-label": "Upload", value: Number.NaN, valueLabel: "waiting" }),
+    );
+    view.getByText("waiting", { exact: false });
+    expect(view.queryByText("NaN", { exact: false })).toBeNull();
+    expect(node(view)?.value).toBe("waiting");
+  });
+
   it("publishes role, name and the value text", async () => {
     const view = await mount(
       h(ProgressBar, { "aria-label": "Upload", value: 42, locale: "en-US" }),

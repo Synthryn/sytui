@@ -55,6 +55,23 @@ export function offsetStyle(from: DirectRect, to: DirectRect): CSSProperties {
   return { translate: `${dx}ch ${dy}ch`, scale: `${sx} ${sy}` };
 }
 
+/**
+ * Where a box moving from `from` to `to` is drawn `progress` (0 to 1) of the way through its
+ * ease-in-out: what a move that interrupts it starts from.
+ */
+export function movingRect(from: DirectRect, to: DirectRect, progress: number): DirectRect {
+  const t = Math.min(1, Math.max(0, progress));
+  // Smoothstep: within a hundredth of the `ease-in-out` curve's shape, without solving a Bezier.
+  const eased = t * t * (3 - 2 * t);
+  const at = (start: number, end: number): number => start + (end - start) * eased;
+  return {
+    column: at(from.column, to.column),
+    row: at(from.row, to.row),
+    width: at(from.width, to.width),
+    height: at(from.height, to.height),
+  };
+}
+
 const transition = (ms: number): CSSProperties => ({
   transitionProperty: MOVED,
   transitionDuration: `${ms}ms`,
@@ -82,6 +99,15 @@ export function SharedElement(props: SharedElementProps): ReactElement {
   const [offset, setOffset] = useState<CSSProperties | null>(null);
   const placed = useRef<DirectRect | null>(null);
   const origin = useRef<DirectRect | null>(null);
+  // The move in progress: where it started, and when its release was committed.
+  const move = useRef<{ from: DirectRect; releasedAt: number | null } | null>(null);
+  const presented = useEvent((to: DirectRect): DirectRect => {
+    const moving = move.current;
+    if (moving === null) return to;
+    const { releasedAt } = moving;
+    const progress = releasedAt === null ? 0 : (performance.now() - releasedAt) / duration;
+    return movingRect(moving.from, to, progress);
+  });
   const arrive = useEvent((): void => {
     if (store === null) return;
     const previous = store.departed.get(name);
@@ -100,26 +126,31 @@ export function SharedElement(props: SharedElementProps): ReactElement {
       const rect = placed.current;
       if (rect === null) return;
       if (store.placed.get(name) === rect) store.placed.delete(name);
-      store.departed.set(name, rect);
+      const left = presented(rect);
+      store.departed.set(name, left);
       // A departure only counts for arrivals in the same commit.
       queueMicrotask(() => {
-        if (store.departed.get(name) === rect) store.departed.delete(name);
+        if (store.departed.get(name) === left) store.departed.delete(name);
       });
     };
-  }, [store, name, arrive]);
+  }, [store, name, arrive, presented]);
   const onLayoutChange = useEvent((event: LayoutEvent): void => {
     placed.current = event.rect;
     store?.placed.set(name, event.rect);
     const from = origin.current;
     if (from === null) return;
     origin.current = null;
+    move.current = { from, releasedAt: null };
     setOffset(offsetStyle(from, event.rect));
     setPhase("offset");
   });
   // The offset commit is the one that has to reach the engine before the last one is made.
   useEffect(() => {
     if (phase !== "offset") return undefined;
-    const timer = startTimer(() => setPhase("settle"), 0);
+    const timer = startTimer(() => {
+      if (move.current !== null) move.current.releasedAt = performance.now();
+      setPhase("settle");
+    }, 0);
     return () => timer.cancel();
   }, [phase]);
   const defaultStyle: CSSProperties | undefined =
