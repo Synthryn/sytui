@@ -113,7 +113,7 @@
       "metric": "frame.p95",
       "max": 16,
       "unit": "ms",
-      "label": "streaming append p95 (5,000 mounted lines, last block only, JS+native frame)"
+      "label": "streaming append p95 (5,000 windowed lines, last block only, JS+native frame)"
     },
     {
       "scenario": "feed-10k",

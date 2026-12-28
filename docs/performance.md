@@ -8,14 +8,14 @@ encoding. State changes such as hover or focus restyle in the engine without run
 `scripts/bench/budgets.json` holds the budgets the project checks with real terminal (PTY)
 scenarios. Some of them:
 
-| Scenario                                     | Budget          |
-| -------------------------------------------- | --------------- |
-| Key press in a 10,000-row list, p50 and p95  | 33 ms and 50 ms |
-| Streaming append to 5,000 mounted lines, p95 | 16 ms frame     |
-| Cold start of a counter app to first frame   | 300 ms          |
-| CPU time of that start                       | 300 ms          |
-| Idle CPU of a counter app                    | at most 1 %     |
-| Peak memory of a counter app                 | at most 150 MB  |
+| Scenario                                      | Budget          |
+| --------------------------------------------- | --------------- |
+| Key press in a 10,000-row list, p50 and p95   | 33 ms and 50 ms |
+| Streaming append to 5,000 windowed lines, p95 | 16 ms frame     |
+| Cold start of a counter app to first frame    | 300 ms          |
+| CPU time of that start                        | 300 ms          |
+| Idle CPU of a counter app                     | at most 1 %     |
+| Peak memory of a counter app                  | at most 150 MB  |
 
 These are limits for a warm, unloaded development machine, not guarantees for your terminal,
 link or hardware. Over SSH, frames are paced for the slower link,

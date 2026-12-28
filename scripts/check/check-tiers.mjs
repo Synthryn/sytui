@@ -103,6 +103,7 @@ const OWN_STEPS = {
     // Every package build empties the showcase output, and the closure packs the showcase as built.
     step("showcase-build", ["pnpm", "--dir", "showcase", "run", "build"]),
     step("package-closure", pnpm("pack:closure", "dist/packaged-closure")),
+    step("clean-consumer", pnpm("check:clean-consumer")),
     ...["node", "bun"].flatMap((runtime) => [
       step(`runtime-host-${runtime}`, [
         "pnpm",
@@ -220,7 +221,9 @@ export const SHARDS = Object.freeze({
   tsan: { steps: ["rust-tsan"] },
   miri: { steps: ["rust-miri"] },
   memcheck: { needs: ["build"], steps: ["node-memcheck"] },
-  artifact: { steps: ["native-artifact", "showcase-build", "package-closure"] },
+  artifact: {
+    steps: ["native-artifact", "showcase-build", "package-closure", "clean-consumer"],
+  },
   "runtime-node": runtimeShard("node"),
   "runtime-bun": runtimeShard("bun"),
   "docs-audit": { steps: ["docs-build", "audit-npm", "audit-cargo"] },

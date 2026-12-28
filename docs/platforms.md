@@ -35,8 +35,8 @@ Terminal, the classic console and WezTerm. The classic console pastes from its w
 
 ## Terminals and routes
 
-The route (Kitty graphics or cells) is chosen from what the terminal answers, never from its
-name. Rows dated 2026-12-23 and 2026-12-24 are measurement runs made before this release; later
+The route (Kitty graphics or cells) is chosen from what the terminal answers, with three exceptions
+by name: Rex and xterm.js (VS Code) get cells, and so does Apple Terminal. Rows dated 2026-12-23 and 2026-12-24 are measurement runs made before this release; later
 changes to the route have not been re-run on them.
 
 | Terminal and host                               | Route          | Result                                                                                                   |
