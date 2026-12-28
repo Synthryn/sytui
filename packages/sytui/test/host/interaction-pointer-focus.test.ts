@@ -133,16 +133,20 @@ describe("SyTUI pointer focus transaction", () => {
     });
   });
 
-  it("starts a new press when the old release was lost when the release was lost and a new press arrives", () => {
+  it("starts a new press when the old release was lost", () => {
     const { focus, host } = fixture();
 
-    expect(host.dispatch(mouse("press", 3, 1))).toMatchObject({ ok: true, value: { targetId: 2n } });
-    expect(host.dispatch(mouse("press", 9, 1))).toMatchObject({ ok: true, value: { targetId: 3n } });
+    expect(host.dispatch(mouse("press", 3, 1))).toMatchObject({
+      ok: true,
+      value: { targetId: 2n },
+    });
+    expect(host.dispatch(mouse("press", 9, 1))).toMatchObject({
+      ok: true,
+      value: { targetId: 3n },
+    });
     expect(focus.state.focusedNodeId).toBe(3n);
 
     expect(host.dispatch(mouse("release", 9, 1))).toMatchObject({
-      ok: true,
-      value: { targetId: 3n, pointer: { activated: )).toMatchObject({
       ok: true,
       value: { targetId: 3n, pointer: { activated: true } },
     });
