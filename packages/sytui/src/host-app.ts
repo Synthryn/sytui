@@ -505,7 +505,9 @@ function isCompiledKeymap(
 function materializeInteractionOptions({
   interactionOptions: authored,
   onHandlerError: report,
-}: SourceAppOptions<never>): InputInteractionHostOptions | undefined {
+}: Pick<SourceAppOptions<never>, "interactionOptions" | "onHandlerError">):
+  | InputInteractionHostOptions
+  | undefined {
   if (authored === undefined) return undefined;
   const options = report === undefined ? authored : containCallbacks(authored, report);
   const { onCommand, onCommandAsync, onMouse, onMouseAsync, ...handlers } = options;
