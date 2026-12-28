@@ -61,7 +61,7 @@ impl ChildVtScreen {
         for row in self.scrollback.iter() {
             let mut resized = row.iter().take(columns).cloned().collect::<Vec<_>>();
             resized.resize(columns, ChildVtCell::empty());
-            Arc::make_mut(&mut next.scrollback).push(resized);
+            Arc::make_mut(&mut next.scrollback).push_back(resized);
         }
         next.normalize_all_rows();
         next
@@ -410,7 +410,7 @@ impl ChildVtModel {
                 let scrollback = Arc::make_mut(&mut screen.scrollback);
                 let excess = (scrollback.len().saturating_add(1)).saturating_sub(max_scrollback);
                 scrollback.drain(..excess);
-                scrollback.push(outgoing);
+                scrollback.push_back(outgoing);
             }
         }
         self.shift_region_rows(true, 1);

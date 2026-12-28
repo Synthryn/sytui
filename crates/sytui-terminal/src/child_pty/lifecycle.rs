@@ -133,6 +133,7 @@ pub struct ChildPty {
     pub(super) input_pending: Vec<u8>,
     pub(super) input_backpressured: bool,
     pub(super) input_poisoned: bool,
+    pub(super) light_scheme: bool,
 }
 
 impl ChildPty {
@@ -282,6 +283,7 @@ impl ChildPty {
             input_pending: Vec::new(),
             input_backpressured: false,
             input_poisoned: false,
+            light_scheme: false,
         })
     }
 

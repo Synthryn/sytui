@@ -1,6 +1,6 @@
 //! Read-only projection of the child VT model: dimensions, active screen and cell frames.
 
-use std::sync::Arc;
+use std::{collections::VecDeque, sync::Arc};
 
 use crate::ChildVtStyle;
 
@@ -65,8 +65,8 @@ impl ChildVtScreen {
 
     /// Return the screen's scrolled-off rows from oldest to newest.
     #[must_use]
-    pub fn scrollback(&self) -> &[Vec<ChildVtCell>] {
-        self.scrollback.as_slice()
+    pub fn scrollback(&self) -> &VecDeque<Vec<ChildVtCell>> {
+        &self.scrollback
     }
 
     /// Return the number of retained scrolled-off rows.
@@ -134,8 +134,8 @@ impl ChildVtCellFrame {
 
     /// Return detached scrollback rows.
     #[must_use]
-    pub fn scrollback(&self) -> &[Vec<ChildVtCell>] {
-        self.scrollback.as_slice()
+    pub fn scrollback(&self) -> &VecDeque<Vec<ChildVtCell>> {
+        &self.scrollback
     }
 
     /// Return all styles in stable insertion order.
@@ -227,7 +227,7 @@ impl ChildVtCellFrame {
             rows: height,
             cells: Arc::new(cells),
             cursor,
-            scrollback: Arc::new(Vec::new()),
+            scrollback: Arc::new(VecDeque::new()),
             screen: self.screen,
             styles: Arc::clone(&self.styles),
         })
@@ -312,7 +312,7 @@ impl ChildVtModel {
 
     /// Return active screen scrollback.
     #[must_use]
-    pub fn scrollback(&self) -> &[Vec<ChildVtCell>] {
+    pub fn scrollback(&self) -> &VecDeque<Vec<ChildVtCell>> {
         self.active_screen().scrollback()
     }
 

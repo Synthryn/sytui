@@ -32,7 +32,7 @@ pub(super) const fn unsupported_platform_name() -> &'static str {
 
 /// Variables that name the terminal or multiplexer the host runs in.
 #[cfg(unix)]
-const HOST_TERMINAL_VARIABLES: [&str; 31] = [
+const HOST_TERMINAL_VARIABLES: [&str; 35] = [
     "TERM_PROGRAM",
     "TERM_PROGRAM_VERSION",
     "LC_TERMINAL",
@@ -64,6 +64,10 @@ const HOST_TERMINAL_VARIABLES: [&str; 31] = [
     "STY",
     "ZELLIJ",
     "ZELLIJ_SESSION_NAME",
+    "REX_BLOCK",
+    "REX_SERVER",
+    "REX_SESSION",
+    "TERMINFO",
 ];
 
 #[cfg(unix)]

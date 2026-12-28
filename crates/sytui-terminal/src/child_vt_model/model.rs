@@ -1,6 +1,6 @@
 //! Child VT model: limits, screens, cells, errors and the defaults of each.
 
-use std::{fmt, sync::Arc};
+use std::{collections::VecDeque, fmt, sync::Arc};
 
 use crate::{ChildVtMode, ChildVtStyle};
 
@@ -317,7 +317,7 @@ pub struct ChildVtScreen {
     pub(super) columns: usize,
     pub(super) rows: usize,
     pub(super) cells: Arc<Vec<ChildVtCell>>,
-    pub(super) scrollback: Arc<Vec<Vec<ChildVtCell>>>,
+    pub(super) scrollback: Arc<VecDeque<Vec<ChildVtCell>>>,
     pub(super) cursor_row: usize,
     pub(super) cursor_column: usize,
     pub(super) saved_cursor: Option<SavedCursor>,
@@ -334,7 +334,7 @@ impl ChildVtScreen {
             columns,
             rows,
             cells: Arc::new(vec![ChildVtCell::empty(); columns * rows]),
-            scrollback: Arc::new(Vec::new()),
+            scrollback: Arc::new(VecDeque::new()),
             cursor_row: 0,
             cursor_column: 0,
             saved_cursor: None,
@@ -353,7 +353,7 @@ pub struct ChildVtCellFrame {
     pub(super) rows: usize,
     pub(super) cells: Arc<Vec<ChildVtCell>>,
     pub(super) cursor: ChildVtCursorState,
-    pub(super) scrollback: Arc<Vec<Vec<ChildVtCell>>>,
+    pub(super) scrollback: Arc<VecDeque<Vec<ChildVtCell>>>,
     pub(super) screen: ChildVtScreenKind,
     pub(super) styles: Arc<Vec<ChildVtStyle>>,
 }
