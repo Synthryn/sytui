@@ -269,6 +269,17 @@ const runningIds = new Set<string>();
 /** The outputs a run holds: two apps cannot draw on one terminal. */
 const runningOutputs = new Map<object, string>();
 
+/** Takes the terminal for one run and returns its config file, if it has one. */
+function claimTerminal(id: string, output: object): string | null {
+  requireFreeTerminal(output);
+  // Whatever can throw comes before the claim: a claim left behind refuses every later run.
+  checkRequestedLog();
+  const file = discoverConfigFile({ entry: process.argv[1] });
+  runningIds.add(id);
+  runningOutputs.set(output, id);
+  return file;
+}
+
 function requireFreeTerminal(output: object): void {
   const holder = runningOutputs.get(output);
   if (holder === undefined) return;
@@ -294,14 +305,8 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
   const id = options.id ?? randomUUID();
   if (runningIds.has(id)) throw new TypeError(`an application with id "${id}" is already running`);
   const output = options.advanced?.output ?? process.stdout;
-  requireFreeTerminal(output);
-  // Whatever can throw comes before the terminal is claimed: a claim left behind refuses every
-  // later run.
-  checkRequestedLog();
   // Without a config file the app starts synchronously; with one it starts after the import.
-  const file = discoverConfigFile({ entry: process.argv[1] });
-  runningIds.add(id);
-  runningOutputs.set(output, id);
+  const file = claimTerminal(id, output);
   let app: SytuiApp<null> | null = null;
   let exitRequested = false;
   // A keymap replaced before the app exists applies as soon as it does.
@@ -342,20 +347,15 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
   // Once the run is over nothing may mount again: its effects would never be cleaned up.
   let ended = false;
   let stopCopyOnSelect: (() => void) | null = null;
-  const start = (file: SytuiConfig | undefined): Promise<SytuiRunReceipt> => {
-    const config = mergeConfig(options, file, localeFromSystem(processEnvironment()));
+  const start = (loaded: SytuiConfig | undefined): Promise<SytuiRunReceipt> => {
+    const config = mergeConfig(options, loaded, localeFromSystem(processEnvironment()));
     rememberDigestsIn(options.nativeTrustCache);
     const settings = nativeSettings(config);
     notifications = config.notifications;
     terminalText = config.text === "terminal";
-    const restoreLog = publishAppLog(id, settings.log ?? "");
-    let root: MountedRoot;
-    try {
-      root = createReactRoot(applyConfig(options, config), { services, inline }, config.locale);
-    } catch (cause: unknown) {
-      restoreLog();
-      throw cause;
-    }
+    const { root, restoreLog } = createLoggedRoot(id, settings.log ?? "", () =>
+      createReactRoot(applyConfig(options, config), { services, inline }, config.locale),
+    );
     mounted = root;
     configured.resolve(config);
     return runSourceApp({ ...root.hostOptions, nativeSettings: settings }, (running) => {
@@ -414,14 +414,7 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
       observed = true;
       return exited;
     },
-    whenIdle: async () => {
-      const running = await startedApp.promise;
-      if (running === null || ended) return;
-      await running.whenIdle().catch((cause: unknown) => {
-        // The run closing while it was waited for leaves nothing to wait for.
-        if (!ended) throw cause;
-      });
-    },
+    whenIdle: () => whenRunIdle(startedApp.promise, () => ended),
     setKeymap: (next: RunOptions["keymap"] | null) => {
       if (app !== null) app.setKeymap(next ?? null);
       else replacedKeymap = { keymap: next ?? null };
@@ -431,6 +424,33 @@ export function run(element: ReactNode, options: RunOptions = {}): SytuiHandle {
       pending = next;
       mounted?.render(next);
     },
+  });
+}
+
+/** The log is on only while a run uses it, so a root that fails to assemble switches it off. */
+function createLoggedRoot(
+  id: string,
+  log: string,
+  create: () => MountedRoot,
+): { readonly root: MountedRoot; readonly restoreLog: () => void } {
+  const restoreLog = publishAppLog(id, log);
+  try {
+    return { root: create(), restoreLog };
+  } catch (cause: unknown) {
+    restoreLog();
+    throw cause;
+  }
+}
+
+async function whenRunIdle(
+  started: Promise<SytuiApp<null> | null>,
+  ended: () => boolean,
+): Promise<void> {
+  const running = await started;
+  if (running === null || ended()) return;
+  await running.whenIdle().catch((cause: unknown) => {
+    // The run closing while it was waited for leaves nothing to wait for.
+    if (!ended()) throw cause;
   });
 }
 
