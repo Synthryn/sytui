@@ -134,6 +134,7 @@ function nativeSessionSkipReason(advanced: SytuiAdvancedAppOptions | undefined):
 export function withDefaultNativeSession(
   advanced: SytuiAdvancedAppOptions | undefined,
   settings: NativeSettings = {},
+  onCreated?: (session: NativeSessionHandle) => void,
 ): SytuiAdvancedAppOptions | undefined {
   const skipped = nativeSessionSkipReason(advanced);
   if (skipped !== null) {
@@ -156,6 +157,7 @@ export function withDefaultNativeSession(
     disposeNativeSessionWithRetry(session);
     return advanced;
   }
+  onCreated?.(session);
   return { ...advanced, nativeSession: () => session };
 }
 

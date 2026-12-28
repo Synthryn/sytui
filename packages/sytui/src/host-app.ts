@@ -43,6 +43,7 @@ import {
   resolvePublicTerminalPolicy,
   type PublicAppAssemblyRequest,
 } from "./app-assembly.ts";
+import { disposeNativeSessionWithRetry } from "./host/native-session-dispose.ts";
 import { withDefaultNativeSession } from "./native-public-bridge.ts";
 import { observeRenderFeedback } from "./feedback-loop-source.ts";
 import { trackNativeRoot } from "./native-facade.ts";
@@ -222,17 +223,22 @@ function abandonApp<State>(
   interactionState: FacadeState<State>,
   assemblyState: AssemblyState<State>,
   ownedTextSelection: TextSelectionController | null,
+  openedSession: NativeSessionHandle | null,
 ): void {
   ownedTextSelection?.dispose();
-  void (interactionState.app?.dispose() ?? assemblyState.assembled?.app.close())?.catch(
-    () => undefined,
-  );
+  const closing = interactionState.app?.dispose() ?? assemblyState.assembled?.app.close();
+  // No app yet to close the terminal session opened for it: without this the error stays unseen.
+  if (closing === undefined && openedSession !== null) {
+    disposeNativeSessionWithRetry(openedSession);
+  }
+  void closing?.catch(() => undefined);
 }
 
 function prepareSourceAppInputs<State>(
   options: SourceAppOptions<State>,
   runOwnedJobControl: boolean,
-  processBoundaryExplicit?: boolean,
+  processBoundaryExplicit: boolean | undefined,
+  onSessionOpened: (session: NativeSessionHandle) => void,
 ) {
   const configuredKeymap = resolveConfiguredKeymap(options.keymap, options.keymapOptions);
   const {
@@ -245,7 +251,7 @@ function prepareSourceAppInputs<State>(
     theme,
   } = observeRenderFeedback(options);
   const advanced = profileNativeSession(
-    withDefaultNativeSession(options.advanced, options.nativeSettings),
+    withDefaultNativeSession(options.advanced, options.nativeSettings, onSessionOpened),
     configuredSource.direct.profile,
   );
   const jobControlOptions = resolvePublicTerminalPolicy(
@@ -355,6 +361,7 @@ export function createSourceAppInternal<State>(
   const interactionState: FacadeState<State> = { app: null };
   const ownsTextSelection = options.textSelection === undefined;
   const textSelection = options.textSelection ?? new TextSelectionController();
+  const opened: { session: NativeSessionHandle | null } = { session: null };
   try {
     const {
       actionPolicy,
@@ -367,7 +374,9 @@ export function createSourceAppInternal<State>(
       measured,
       render,
       theme,
-    } = prepareSourceAppInputs(options, runOwnedJobControl, processBoundaryExplicit);
+    } = prepareSourceAppInputs(options, runOwnedJobControl, processBoundaryExplicit, (session) => {
+      opened.session = session;
+    });
     const source = ownInputBindings(configuredSource, explicitInputBindings);
     const keymap = createAppKeymap(configuredKeymap, interactionState);
     const interactionLifecycle = createSytuiInteractionLifecycle();
@@ -457,7 +466,8 @@ export function createSourceAppInternal<State>(
     nativeResize = resize;
     return publicApp(lifecycle, attachedApp, source.direct);
   } catch (cause: unknown) {
-    abandonApp(interactionState, assemblyState, ownsTextSelection ? textSelection : null);
+    const ownedSelection = ownsTextSelection ? textSelection : null;
+    abandonApp(interactionState, assemblyState, ownedSelection, opened.session);
     throw adaptPublicFailure(cause);
   }
 }

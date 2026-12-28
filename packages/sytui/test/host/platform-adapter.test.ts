@@ -305,7 +305,7 @@ describe("SyTUI platform adapters", () => {
       adapter: POSIX_TTY_ADAPTER,
       profile: { kind: "terminfo", name: "vt100" },
       rawMode: true,
-      modes: { alternateScreen: false, bracketedPaste: false, cursor: false, mouse: false },
+      modes: { alternateScreen: false, bracketedPaste: false, cursor: true, mouse: false },
     });
     expect(
       selectPlatformProfile({
