@@ -21,6 +21,7 @@ export interface WebStylesheet {
 const DEFAULTS: ReadonlySet<string> = new Set(COMPONENT_TOKENS.map((token) => `--color-${token}`));
 
 /** A bare `H S% L%` triplet, the older shadcn form, which only means something inside `hsl()`. */
+const CLASS_SELECTOR = /\.-?[A-Za-z_]/u;
 const HSL_TRIPLET = /^[\d.]+(?:deg)?[ ,]+[\d.]+%[ ,]+[\d.]+%/u;
 
 /**
@@ -51,7 +52,9 @@ export function readWebStylesheet(source: string): WebStylesheet | null {
       const toLight = node.selectors.includes(":root");
       const toDark = node.selectors.includes(".dark");
       if (!toLight && !toDark) {
-        skipAll(node, node.selector);
+        // A class rule is the app's own style; only element and universal rules are web page resets.
+        if (CLASS_SELECTOR.test(node.selector)) kept.push(node.toString());
+        else skipAll(node, node.selector);
         continue;
       }
       for (const child of node.nodes) {

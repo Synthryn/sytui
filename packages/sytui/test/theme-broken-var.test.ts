@@ -33,3 +33,13 @@ describe("an older shadcn stylesheet", () => {
     expect(sheet?.dark).toEqual({ "--primary": "210 40% 98%" });
   });
 });
+
+describe("a class rule beside :root", () => {
+  it("stays in the stylesheet while element rules are skipped", () => {
+    const sheet = readWebStylesheet(`:root { --brand: #09f; }
+      .card { padding: 1rem; }
+      body { margin: 0; }`);
+    expect(sheet?.css).toContain(".card");
+    expect(sheet?.css).not.toContain("body");
+  });
+});
