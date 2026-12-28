@@ -249,7 +249,7 @@ function pressSelection(
   input: TextSelectionPointerInput,
   point: NonNullable<ReturnType<typeof checkedPoint>>,
 ): TextSelectionSnapshot {
-  const at = performance.now();
+  const at = input.arrivedAtMs ?? performance.now();
   const previous = at - state.lastClickAt <= MULTI_CLICK_MS ? state.lastClick : null;
   const clickCount = clickCountFor(input, point, previous, state.lastClickCount);
   const granularity = clickCount >= 3 ? "line" : clickCount >= 2 ? "word" : "cell";

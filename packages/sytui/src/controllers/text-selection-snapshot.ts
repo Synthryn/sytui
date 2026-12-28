@@ -67,6 +67,8 @@ export interface TextSelectionPointerInput {
   readonly row: number;
   readonly clickCount?: number;
   readonly modifiers?: readonly string[];
+  /** When the report arrived; multi-clicks count by it, not by when the app got to it. */
+  readonly arrivedAtMs?: number;
 }
 
 export interface TextSelectionKeyboardInput {

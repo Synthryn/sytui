@@ -128,7 +128,9 @@ export async function routeNativeInputRecords(
   const records = received.map((record) => {
     if (record.event.type !== "mouse") return record;
     const arrivedAtMs = state.arrivedAt?.(record.inputOffset);
-    return arrivedAtMs === undefined ? record : { ...record, arrivedAtMs };
+    return arrivedAtMs === undefined
+      ? record
+      : { ...record, arrivedAtMs, event: { ...record.event, arrivedAtMs } };
   });
   const routeBridge = state.routeBridge;
   if (routeBridge === null) throw new Error("native input arrived without an interaction host");

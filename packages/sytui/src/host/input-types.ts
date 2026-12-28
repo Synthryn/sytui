@@ -93,6 +93,8 @@ export interface InputMouseEvent extends InputEventBase {
   readonly deltaColumn?: -1 | 0 | 1;
   readonly delta: -1 | 0 | 1;
   readonly modifiers: readonly InputModifier[];
+  /** When the report arrived, on the host's monotonic clock. */
+  readonly arrivedAtMs?: number;
   /** Physical source; omitted only on legacy hand-authored events. */
   readonly device?: InputPointerDevice;
   /** Stable host-assigned identity; legacy events default to zero. */
