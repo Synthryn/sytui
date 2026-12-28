@@ -156,7 +156,9 @@ function admittedSource(source: ImageProps["source"]): {
  */
 export function Image(props: ImageProps): ReactElement {
   const { loading = false, fit = "contain" } = props;
-  const alt = safeText(props.alt, "image", MAX_MEDIA_ALT_LENGTH);
+  // Empty alt text marks a decorative picture: a terminal without graphics prints nothing for it.
+  const printed = safeText(props.alt, "", MAX_MEDIA_ALT_LENGTH);
+  const alt = printed === "" ? "image" : printed;
   const bounds = checkedBounds(props.bounds);
   const { source, rejected } = admittedSource(props.source);
   // `includes` compares identity; a key lookup would coerce `["cover"]` to "cover".
@@ -171,7 +173,7 @@ export function Image(props: ImageProps): ReactElement {
     : loading
       ? safeText(props.loadingLabel, `loading: ${alt}`)
       : props.cellFallback === undefined
-        ? alt
+        ? printed
         : props.cellFallback;
   const description = failed
     ? `image error: ${safeText(error, "")}`
@@ -200,7 +202,7 @@ export function Image(props: ImageProps): ReactElement {
       ),
       "aria-valuetext": description,
       "aria-live": failed ? "assertive" : loading ? "polite" : undefined,
-      "image.alt": alt,
+      "image.alt": printed,
       "image.fit": fit,
       "image.rendering": props.rendering === "pixelated" ? "pixelated" : undefined,
       "image.source": source === undefined || loading || failed ? undefined : sourceBytes(source),

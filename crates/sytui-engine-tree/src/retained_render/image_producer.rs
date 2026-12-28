@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use sytui_engine_core::SaturatingFrom;
 
@@ -14,28 +13,29 @@ const FNV_OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
 const FNV_PRIME: u64 = 0x0100_0000_01b3;
 type Entry = Result<Arc<DecodedImage>, ImageDecodeError>;
 
-/// Shared immutable pixels are retained across transactional state clones.
+/// Shared immutable pixels are retained across transactional state clones, least recently used first.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct ImageCache(Arc<Mutex<BTreeMap<GraphicsResourceContentHash, Entry>>>);
+pub(crate) struct ImageCache(Arc<Mutex<Vec<(GraphicsResourceContentHash, Entry)>>>);
 
 impl ImageCache {
     pub(crate) fn get(&self, bytes: &[u8]) -> Entry {
         let key = GraphicsResourceContentHash::from_bytes(bytes);
         let mut entries = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(entry) = entries.get(&key) {
-            return entry.clone();
+        if let Some(at) = entries.iter().position(|(held, _)| *held == key) {
+            let used = entries.remove(at);
+            let entry = used.1.clone();
+            entries.push(used);
+            return entry;
         }
         let image = crate::decode_image(bytes, ImageDecodeLimits::default()).map(Arc::new);
         let size = image.as_ref().map_or(0, |image| image.rgba.len());
-        let used: usize = entries
-            .values()
-            .filter_map(|entry| entry.as_ref().ok())
-            .map(|image| image.rgba.len())
-            .sum();
-        if entries.len() >= CACHE_ENTRIES || used + size > CACHE_BYTES {
-            entries.clear();
+        let held = |entry: &Entry| entry.as_ref().map_or(0, |image| image.rgba.len());
+        let mut used: usize = entries.iter().map(|(_, entry)| held(entry)).sum();
+        // The pictures drawn most recently stay decoded; only the oldest make room.
+        while !entries.is_empty() && (entries.len() >= CACHE_ENTRIES || used + size > CACHE_BYTES) {
+            used -= held(&entries.remove(0).1);
         }
-        entries.insert(key, image.clone());
+        entries.push((key, image.clone()));
         image
     }
 }
