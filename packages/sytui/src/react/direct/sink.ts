@@ -146,6 +146,8 @@ export class DirectSink {
     const scopeId = props.scopeId;
     if (
       kind === "scope" &&
+      // A direction scope states `dir` only and names no theme.
+      !(scopeId === undefined && "dir" in props) &&
       !(
         typeof scopeId === "number" &&
         Number.isInteger(scopeId) &&
@@ -239,6 +241,7 @@ export class DirectSink {
       if (previous.scopeId !== next.scopeId) {
         throw new ReactHostError("a theme scope keeps its identity for its whole life");
       }
+      if (previous.dir !== next.dir) this.#redirect(instance);
       return;
     }
     checkPropCount(next);
@@ -519,7 +522,7 @@ export class DirectSink {
   /** The theme scope the nearest enclosing `ThemeProvider` names (0 = session root). */
   #scopeOf(instance: DirectInstance): number {
     for (let at = instance.parent; at !== null; at = at.parent) {
-      if (at.kind === "scope") return at.props.scopeId as number;
+      if (at.kind === "scope" && at.props.scopeId !== undefined) return at.props.scopeId as number;
     }
     return 0;
   }
@@ -657,8 +660,23 @@ export class DirectSink {
     return text;
   }
 
+  /** Publishes a changed direction on the elements directly under a scope. */
+  #redirect(scope: DirectInstance): void {
+    for (const child of scope.children) {
+      if (child.kind !== "scope") {
+        if (child.emitted) this.#noteEvidence(child);
+      } else if (child.props.dir === undefined) this.#redirect(child);
+    }
+  }
+
   #noteEvidence(instance: DirectInstance): void {
-    const evidence = styleEvidenceOf(instance.props);
+    // A direction scope has no node: the elements directly under it carry its `dir`.
+    let dir = instance.props.dir;
+    for (let at = instance.parent; dir === undefined && at?.kind === "scope"; at = at.parent)
+      dir = at.props.dir;
+    const evidence = styleEvidenceOf(
+      dir === instance.props.dir ? instance.props : { ...instance.props, dir },
+    );
     if (evidence === null) this.styleEvidence.delete(instance.handle.node);
     else this.styleEvidence.set(instance.handle.node, evidence);
   }

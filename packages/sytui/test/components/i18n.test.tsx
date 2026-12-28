@@ -301,3 +301,28 @@ describe("layout mirroring", () => {
     expect(labelsOf(view).replace(/[^a-c]/gu, "")).toBe("cba");
   });
 });
+
+describe("logical edges and alignment", () => {
+  const row = (name: string): ReactElement =>
+    h("view", { className: "flex flex-col w-[12ch]" }, h("text", { className: name }, "ab"));
+
+  it.each([
+    ["en-US", "ps-[2ch]", "  ab"],
+    ["ar-EG", "ps-[2ch]", "ab"],
+    ["ar-EG", "pe-[2ch]", "  ab"],
+    ["en-US", "text-end", "          ab"],
+    ["ar-EG", "text-end", "ab"],
+    ["ar-EG", "text-start", "          ab"],
+  ])("resolves %s %s by the reading direction", (locale, name, first) => {
+    const view = mount(within(locale, row(name)), { columns: 20, rows: 3 });
+
+    expect(view.frame().split("\n")[0]?.trimEnd()).toBe(first);
+  });
+
+  it("follows a locale that changes under a mounted app", () => {
+    const view = mount(within("en-US", row("ps-[2ch]")), { columns: 20, rows: 3 });
+    view.rerender(within("ar-EG", row("ps-[2ch]")));
+
+    expect(view.frame().split("\n")[0]?.trimEnd()).toBe("ab");
+  });
+});

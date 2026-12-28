@@ -275,10 +275,24 @@ describe("candidate classification", () => {
     expect(result.unsupported.map((u) => u.candidate)).toEqual(["placeholder:p-1"]);
   });
 
+  it("states logical edges and alignment physically for each reading direction", () => {
+    const physical = (candidate: string): string[] =>
+      tw
+        .compileClasses(candidate)
+        .records.map((r) => r.declarations.map((d) => `${d.property} ${d.value}`).join(";"));
+    expect(physical("ps-2")[1]).toMatch(/^padding-right /u);
+    expect(physical("start-0")[1]).toMatch(/^right /u);
+    expect(physical("text-start")).toEqual(["text-align left", "text-align right"]);
+    expect(physical("px-2")).toHaveLength(1);
+  });
+
   it("maps child, descendant, ancestor and descendant-state selectors to subjects and relations", () => {
     const space = twRecord("space-x-2");
     expect(space.subject).toBe("child");
-    expect(space.conditions).toEqual({ kind: "and", children: [] });
+    expect(space.conditions).toEqual({
+      kind: "and",
+      children: [{ kind: "attr", namespace: "html", name: "dir", op: "equal", value: "ltr" }],
+    });
     expect(space.filter).toEqual({
       kind: "and",
       children: [{ kind: "not", inner: { kind: "state", name: "last" } }],
