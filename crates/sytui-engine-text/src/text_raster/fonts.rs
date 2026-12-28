@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError};
 
 use fontdb::{Database, Family, ID, Query, Source, Stretch, Style, Weight};
 use harfrust::Tag;
@@ -151,6 +151,9 @@ struct BundledFamilies {
     emoji: String,
 }
 
+/// What an installed face was picked for: characters, color glyphs, weight and italic.
+type FallbackKey = (Box<[char]>, bool, u16, bool);
+
 /// Font database with bundled faces, user paths and optional system fonts.
 #[expect(
     missing_debug_implementations,
@@ -163,7 +166,7 @@ pub struct FontSystem {
     faces: HashMap<FaceKey, Arc<LoadedFace>>,
     /// Bytes of every font file a face was loaded from, shared by the faces of one collection.
     files: HashMap<PathBuf, FileBytes>,
-    system_fallback: HashMap<(char, bool), Option<ID>>,
+    system_fallback: HashMap<FallbackKey, Option<ID>>,
     system_loaded: bool,
     system_on_demand: bool,
     /// Optical size of the text being shaped, in whole pixels; 0 when it is not set.
@@ -362,11 +365,12 @@ impl FontSystem {
             .ok_or(FontError::NoFace)
     }
 
-    /// First system face covering `ch`, when system fonts are enabled; with
-    /// `color` only faces that carry color glyphs qualify.
+    /// Best system face covering all of `chars`, when system fonts are enabled: sans before
+    /// serif, then the closest style and weight; with `color` only faces that carry color glyphs
+    /// qualify.
     pub(super) fn system_face_for(
         &mut self,
-        ch: char,
+        chars: &[char],
         weight: u16,
         italic: bool,
         color: bool,
@@ -377,16 +381,18 @@ impl FontSystem {
         if !self.system_loaded {
             return None;
         }
-        let found = if let Some(found) = self.system_fallback.get(&(ch, color)) {
+        let key = (Box::<[char]>::from(chars), color, weight, italic);
+        let found = if let Some(found) = self.system_fallback.get(&key) {
             *found
         } else {
             let wanted_style = if italic { Style::Italic } else { Style::Normal };
             let mut covering: Vec<(u32, ID)> = self
                 .db
                 .faces()
-                .filter(|info| self.file_covers(info.id, ch, color))
+                .filter(|info| file_covers(&self.db, info.id, chars, color))
                 .map(|info| {
-                    let rank = u32::from(info.style != wanted_style) * 1000
+                    let rank = u32::from(is_serif(&info.post_script_name)) * 10_000
+                        + u32::from(info.style != wanted_style) * 1000
                         + u32::from(info.weight.0).abs_diff(u32::from(weight)) / 10;
                     (rank, info.id)
                 })
@@ -395,25 +401,10 @@ impl FontSystem {
             // Only the winner is read and kept; the next one stands in if it cannot be loaded.
             let found =
                 covering.into_iter().map(|(_, id)| id).find(|id| self.load(*id, weight).is_some());
-            self.system_fallback.insert((ch, color), found);
+            self.system_fallback.insert(key, found);
             found
         };
         self.load(found?, weight)
-    }
-
-    /// Whether the face maps `ch` (and, with `color`, carries color glyphs), read through a
-    /// memory map that is dropped again, so scanning every installed font keeps none of them.
-    fn file_covers(&self, id: ID, ch: char, color: bool) -> bool {
-        self.db
-            .with_face_data(id, |data, index| {
-                FontRef::from_index(data, index).is_ok_and(|font| {
-                    font.charmap().map(ch).is_some_and(|glyph| glyph.to_u32() != 0)
-                        && (!color
-                            || !font.bitmap_strikes().is_empty()
-                            || font.table_data(Tag::new(b"COLR")).is_some())
-                })
-            })
-            .unwrap_or(false)
     }
 
     /// Loads a face instance; variable weight axes are set for `weight`.
@@ -466,6 +457,51 @@ impl FontSystem {
     }
 }
 
+/// Whether the face maps all of `chars` (and, with `color`, carries color glyphs), read through a
+/// memory map that is dropped again, so scanning every installed font keeps none of them.
+fn file_covers(db: &Database, id: ID, chars: &[char], color: bool) -> bool {
+    db.with_face_data(id, |data, index| {
+        FontRef::from_index(data, index).is_ok_and(|font| {
+            let map = font.charmap();
+            chars.iter().all(|ch| map.map(*ch).is_some_and(|glyph| glyph.to_u32() != 0))
+                && (!color
+                    || !font.bitmap_strikes().is_empty()
+                    || font.table_data(Tag::new(b"COLR")).is_some())
+        })
+    })
+    .unwrap_or(false)
+}
+
+/// Whether pixels can draw the letter `ch`: a bundled face has it, or it belongs to a script
+/// (symbols and marks such as ticks and spinners stay with the terminal's font) that an
+/// installed face has. Installed fonts are read once, on the first letter no bundled face has.
+#[must_use]
+pub fn pixels_draw(ch: char) -> bool {
+    static INSTALLED: LazyLock<Mutex<(Database, HashMap<char, bool>)>> = LazyLock::new(|| {
+        let mut db = Database::new();
+        db.load_system_fonts();
+        Mutex::new((db, HashMap::new()))
+    });
+    if bundled_covers(ch) {
+        return true;
+    }
+    if !(ch < '\u{2000}' || ch.is_alphabetic()) {
+        return false;
+    }
+    let mut installed = INSTALLED.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(known) = installed.1.get(&ch) {
+        return *known;
+    }
+    let found = installed.0.faces().any(|info| file_covers(&installed.0, info.id, &[ch], false));
+    installed.1.insert(ch, found);
+    found
+}
+
+/// Fonts name their serif cuts; a sans serif one also says sans.
+fn is_serif(post_script_name: &str) -> bool {
+    post_script_name.contains("Serif") && !post_script_name.contains("Sans")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -475,8 +511,36 @@ mod tests {
         // Stands in for the installed fonts: every face here is covered by the search.
         let mut fonts = FontSystem::new();
         fonts.system_loaded = true;
-        assert!(fonts.system_face_for('a', 400, false, false).is_some());
+        assert!(fonts.system_face_for(&['a'], 400, false, false).is_some());
         assert_eq!(fonts.faces.len(), 1);
+    }
+
+    #[test]
+    fn a_cluster_takes_one_installed_face_that_has_all_of_it() {
+        let mut fonts = FontSystem::new();
+        fonts.system_loaded = true;
+        // No bundled face has Latin with Arabic vowel marks and Han together.
+        assert!(
+            fonts.system_face_for(&['a', '\u{4e00}', '\u{1f600}'], 400, false, false).is_none()
+        );
+        assert!(is_serif("NotoSerif-Regular"));
+        assert!(!is_serif("NotoSansSerif-Regular") && !is_serif("Menlo-Regular"));
+    }
+
+    #[test]
+    fn symbols_stay_with_the_terminal_font() {
+        assert!(pixels_draw('a'));
+        assert!(!pixels_draw('\u{2714}') && !pixels_draw('\u{280b}'));
+    }
+
+    #[test]
+    fn a_fallback_face_does_not_move_the_line() {
+        let mut fonts = FontSystem::new();
+        let mut metrics = |text| {
+            let shaped = fonts.shape(text, &FontRequest::sans(), 16.0, &[]).expect("shape");
+            (shaped.ascent(), shaped.descent())
+        };
+        assert_eq!(metrics("ab"), metrics("ab \u{4e2d} \u{1f600}"));
     }
 
     #[test]
