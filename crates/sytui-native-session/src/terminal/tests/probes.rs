@@ -645,13 +645,20 @@ fn a_return_of_focus_asks_only_a_terminal_that_tells_colors_but_not_their_change
 
 /// Answer as Kitty does: every question by itself, DA1 requests included.
 fn answer_like_kitty(terminal: &mut NativeTerminal, written: &str) {
+    answer_as(terminal, written, "kitty(0.49.2)", None);
+}
+
+/// Answer as a terminal called `name` that ignores the question `ignored`.
+fn answer_as(terminal: &mut NativeTerminal, written: &str, name: &str, ignored: Option<&str>) {
     use std::fmt::Write as _;
 
     let mut replies = String::new();
     let mut cursor = "1;1";
+    let mut deleted = false;
     for query in written.split('\x1b') {
-        if query == "[>q" {
-            replies.push_str("\x1bP>|kitty(0.49.2)\x1b\\");
+        if ignored.is_some_and(|ignored| query.strip_prefix('[') == Some(ignored)) {
+        } else if query == "[>q" {
+            write!(replies, "\x1bP>|{name}\x1b\\").expect("reply");
         } else if query == "[c" {
             replies.push_str("\x1b[?62;52c");
         } else if let Some(position) = query.strip_prefix('[').and_then(|q| q.strip_suffix('H')) {
@@ -669,13 +676,15 @@ fn answer_like_kitty(terminal: &mut NativeTerminal, written: &str) {
         } else if let Some(graphics) = query.strip_prefix("_G") {
             let keys = graphics.split(';').next().unwrap_or_default();
             let key = |name| keys.split(',').find(|key: &&str| key.starts_with(name));
+            deleted |= keys.starts_with("a=d");
             if let Some(image) = key("i=") {
                 let placement = key("p=").map(|placement| format!(",{placement}"));
                 let placement = placement.unwrap_or_default();
                 // Kitty repeats the keys of a feature question, which is how it says it knows them.
                 let feature = keys.split_once(",e=").map(|(_, keys)| format!(",e={keys}"));
                 let feature = feature.unwrap_or_default();
-                write!(replies, "\x1b_Gi={}{placement}{feature};OK\x1b\\", &image[2..])
+                let answer = if deleted && keys.starts_with("a=p") { "ENOENT" } else { "OK" };
+                write!(replies, "\x1b_Gi={}{placement}{feature};{answer}\x1b\\", &image[2..])
                     .expect("reply");
             }
         }
@@ -784,4 +793,31 @@ fn a_resize_over_an_open_size_query_on_kitty_marks_where_the_old_answers_end() {
     }
     let geometry = terminal.geometry_probe.as_ref().expect("geometry probe");
     assert!(geometry.window_pixels().is_some());
+}
+
+#[test]
+#[cfg(not(windows))]
+fn a_terminal_that_may_ignore_a_question_gets_them_together_each_with_its_own_da1() {
+    for ignored in [None, Some("16t")] {
+        let mut terminal = NativeTerminal::new_probing_for_test();
+        let mut all = String::new();
+        let mut writes = 0;
+        terminal.unanswered_da1_probes.push_front(None);
+        for _ in 0..32 {
+            let written = terminal.take_output(usize::MAX).expect("output");
+            if written.is_empty() {
+                break;
+            }
+            let written = String::from_utf8_lossy(&written).into_owned();
+            answer_as(&mut terminal, &written, "WezTerm 20240203", ignored);
+            all.push_str(&written);
+            writes += 1;
+        }
+        assert!(writes <= 3, "{ignored:?}: {writes} question writes: {all:?}");
+        for question in ["\x1b[14t", "\x1b[16t", "e=T", "o=z", "a=f", "t=t"] {
+            assert_eq!(all.matches(question).count(), 1, "{ignored:?} {question:?}: {all:?}");
+        }
+        assert!(terminal.next_probe_deadline().is_none(), "{ignored:?}: the start settles");
+        assert!(terminal.kitty_static_probe.as_ref().is_some_and(|probe| probe.is_complete()));
+    }
 }

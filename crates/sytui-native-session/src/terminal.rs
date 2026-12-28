@@ -353,6 +353,8 @@ pub(super) struct NativeTerminal {
     unanswered_da1_probes: VecDeque<Option<sytui_terminal::ProbeToken>>,
     /// How many of those requests, from the oldest on, were written before the last resize.
     da1_requests_before_resize: usize,
+    /// DA1 requests ever counted: numbers the open ones.
+    da1_requests_sent: u64,
     asked_ahead: construction::AskedAhead,
     /// Suspending discarded the answers to open probes, so resuming asks again.
     ask_again_on_resume: bool,

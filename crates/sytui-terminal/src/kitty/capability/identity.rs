@@ -44,6 +44,8 @@ pub struct TerminalIdentity {
     switchable_modes: u8,
     // Unicode placeholders, then placement relative to a parent below text.
     features: [FeatureQuestion; 2],
+    /// Set by any answer to a feature question, a refusal included.
+    answered_graphics: bool,
 }
 
 const FEATURE_KEYS: [&str; 2] = ["e=T,U=1", "e=p,z=-1"];
@@ -185,6 +187,7 @@ impl TerminalIdentity {
         } else {
             KittyFeatureAnswer::Unknown
         };
+        self.answered_graphics = true;
         true
     }
 
@@ -192,6 +195,15 @@ impl TerminalIdentity {
     #[must_use]
     pub fn version(&self) -> Option<&str> {
         self.version.as_deref()
+    }
+
+    /// Whether the terminal has shown that it reads Kitty graphics commands: it answered a
+    /// feature question, or it is one known to.
+    #[must_use]
+    pub fn speaks_graphics(&self) -> bool {
+        const KNOWN: [&str; 4] = ["kitty(", "ghostty", "WezTerm", "Konsole"];
+        self.answered_graphics
+            || self.version().is_some_and(|version| KNOWN.iter().any(|name| version.starts_with(name)))
     }
 
     /// Whether the terminal may draw text sizing (OSC 66): all but a Kitty older than 0.40,

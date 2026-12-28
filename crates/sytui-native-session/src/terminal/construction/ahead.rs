@@ -16,6 +16,9 @@ pub(in crate::terminal) struct AskedAhead {
     queries: VecDeque<Vec<u8>>,
     /// The prepared request of the current graphics probe, which can be prepared only once.
     kitty: Option<KittyProbeRequest>,
+    /// Set when each question went out with its own DA1 request: the number of the request
+    /// behind the front question.
+    fence: Option<u64>,
 }
 
 impl AskedAhead {
@@ -24,27 +27,41 @@ impl AskedAhead {
         self.queries.clear();
     }
 
+    /// Whether a DA1 request stands behind each question, so that one left unanswered says
+    /// nothing about the later ones.
+    pub(super) fn is_fenced(&self) -> bool {
+        self.fence.is_some()
+    }
+
     pub(super) fn take_kitty_request(&mut self) -> Option<KittyProbeRequest> {
         self.kitty.take()
     }
 
-    /// Whether `query` is the next one on the wire, so that it must not be written again.
-    pub(super) fn holds(&mut self, query: &[u8]) -> bool {
+    /// Whether `query` is the next one on the wire, so that it must not be written again; the
+    /// inner value numbers the DA1 request that went out behind it.
+    pub(super) fn take(&mut self, query: &[u8]) -> Option<Option<u64>> {
         if self.queries.front().is_some_and(|asked| asked == query) {
             self.queries.pop_front();
-            return true;
+            let fence = self.fence;
+            self.fence = fence.map(|number| number + 1);
+            return Some(fence);
         }
         self.queries.clear();
-        false
+        None
     }
 }
 
 impl NativeTerminal {
-    /// Write every question that is left once the cursor is proven, in the order the probes start.
-    /// Only for a terminal that answers each of them. The closing device-attributes request makes
-    /// an exit wait for the answers and marks the size reports a resize makes stale.
+    /// Write every question that is left once the cursor is proven, in the order the probes start,
+    /// for a terminal that reads graphics commands. One that answers every question gets a single
+    /// device-attributes request at the end, which makes an exit wait for the answers and marks
+    /// the size reports a resize makes stale; any other gets one behind each question.
     pub(super) fn ask_ahead(&mut self) -> BindingResult<()> {
-        if !self.answers_every_question()
+        let every = self.answers_every_question();
+        // tmux and the Windows console host answer DA1 themselves, ahead of the terminal.
+        let fenced =
+            !every && !self.behind_tmux && !cfg!(windows) && self.identity.speaks_graphics();
+        if !(every || fenced)
             || self.sync_probe.as_ref().is_some_and(SynchronizedOutputProbe::is_active)
         {
             return Ok(());
@@ -90,13 +107,22 @@ impl NativeTerminal {
         let mut bytes = Vec::new();
         for query in &queries {
             bytes.extend_from_slice(query.strip_suffix(DEVICE_ATTRIBUTES_QUERY).unwrap_or(query));
+            if fenced {
+                bytes.extend_from_slice(DEVICE_ATTRIBUTES_QUERY);
+            }
         }
-        bytes.extend_from_slice(DEVICE_ATTRIBUTES_QUERY);
-        self.asked_ahead = AskedAhead { queries, kitty: Some(request) };
+        if !fenced {
+            bytes.extend_from_slice(DEVICE_ATTRIBUTES_QUERY);
+        }
+        let requests = if fenced { queries.len() } else { 1 };
+        let fence = fenced.then_some(self.da1_requests_sent);
+        self.asked_ahead = AskedAhead { queries, kitty: Some(request), fence };
         let envelope = KittyFrameEnvelope::new(bytes);
         let cancel = Arc::clone(&self.cancel);
         self.write_envelope(&envelope, None, envelope.len().max(1), &cancel)?;
-        self.track_da1(None);
+        for _ in 0..requests {
+            self.track_da1(None);
+        }
         Ok(())
     }
 }
