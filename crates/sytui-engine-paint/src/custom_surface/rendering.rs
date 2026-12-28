@@ -237,13 +237,16 @@ fn render_cell(
     })?;
     if segmented.clusters().len() != 1
         || cluster.kind == UnicodeClusterKind::HardBreak
-        || cluster.width == 0
         || cluster.width > 2
     {
         return Err(CustomSurfaceError::structured(
             CellSurfaceErrorKind::InvalidShape,
             "cell text must contain one bounded non-breaking grapheme",
         ));
+    }
+    if cluster.width == 0 {
+        // A direction mark or a zero-width space on its own draws nothing.
+        return Ok(());
     }
     let width = u32::try_from(cluster.width).map_err(|_| {
         CustomSurfaceError::structured(

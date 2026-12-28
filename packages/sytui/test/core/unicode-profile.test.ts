@@ -80,3 +80,10 @@ describe("widths shared with the engine", () => {
     expect(widths.reduce((total, next) => total + next, 0)).toBe(Number(width));
   });
 });
+
+describe("characters that draw nothing", () => {
+  it("gives a zero-width space and a direction mark no cell", () => {
+    expect(unicodeProfileCellWidth("\u200b")).toBe(0);
+    expect(unicodeProfileCellWidth("\u200e")).toBe(0);
+  });
+});

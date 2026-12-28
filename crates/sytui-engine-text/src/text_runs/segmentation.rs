@@ -283,9 +283,11 @@ pub(super) fn materialize_atoms(
     style_ranges: &[TextStyleRange],
     profile: UnicodeProfile,
 ) -> Vec<TextAtom> {
-    let mut atoms = Vec::with_capacity(segmented.clusters().len());
+    let mut atoms = Vec::<TextAtom>::with_capacity(segmented.clusters().len());
     let mut style_index = 0usize;
     let mut source_unit_index = 0usize;
+    // Where unseen characters that open the text begin, for the cluster after them.
+    let mut unseen_start = None;
     for cluster in segmented.clusters() {
         while source_units
             .get(source_unit_index)
@@ -328,6 +330,22 @@ pub(super) fn materialize_atoms(
             debug_assert!(false, "segmented cluster must start inside a style run");
             continue;
         }
+        if cluster.width == 0 && cluster.kind != UnicodeClusterKind::HardBreak {
+            // A character that takes no cell belongs to the one before it, so offsets and copied
+            // text keep it.
+            match atoms.last_mut() {
+                Some(last) if last.kind != UnicodeClusterKind::HardBreak => {
+                    last.source_end = source_end;
+                    last.source_utf16_end = source_utf16_end;
+                }
+                _ => {
+                    unseen_start.get_or_insert((source_start, source_utf16_start));
+                }
+            }
+            continue;
+        }
+        let (source_start, source_utf16_start) =
+            unseen_start.take().unwrap_or((source_start, source_utf16_start));
         atoms.push(TextAtom {
             text: if cluster.kind == UnicodeClusterKind::HardBreak {
                 String::new()
@@ -340,11 +358,7 @@ pub(super) fn materialize_atoms(
             source_utf16_end,
             source_tracked: style_range.source_tracked,
             source_owner,
-            width: if cluster.kind == UnicodeClusterKind::HardBreak {
-                0
-            } else {
-                cluster.width.max(1)
-            },
+            width: if cluster.kind == UnicodeClusterKind::HardBreak { 0 } else { cluster.width },
             kind: if replacement { UnicodeClusterKind::Replacement } else { cluster.kind },
             style: style_range.style,
             selectable: style_range.selectable,

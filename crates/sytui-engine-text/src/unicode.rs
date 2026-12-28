@@ -406,15 +406,16 @@ fn materialize_cluster(
             kind: UnicodeClusterKind::Tab,
         });
     }
-    if grapheme.chars().all(is_directional_mark) {
-        // A mark or an isolate changes nothing that is drawn: it keeps its place in the source
-        // (copying, caret offsets) and takes no cell.
+    let marks = grapheme.chars().all(is_directional_mark);
+    if marks || grapheme.chars().all(is_zero_width_format) {
+        // Nothing of it is drawn: it keeps its place in the source (copying, caret offsets) and
+        // takes no cell.
         return Some(UnicodeCluster {
-            text: String::new(),
+            text: if marks { String::new() } else { grapheme.to_owned() },
             source_start,
             source_end,
             width: 0,
-            kind: UnicodeClusterKind::Control,
+            kind: if marks { UnicodeClusterKind::Control } else { UnicodeClusterKind::Text },
         });
     }
     if grapheme.chars().all(|character| character.is_control() || is_bidi_control(character)) {
@@ -462,6 +463,11 @@ const fn is_directional_mark(character: char) -> bool {
     matches!(character, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2066}'..='\u{2069}')
 }
 
+/// Zero-width space, non-joiner, joiner, word joiner and byte order mark standing on their own.
+const fn is_zero_width_format(character: char) -> bool {
+    matches!(character, '\u{200b}'..='\u{200d}' | '\u{2060}' | '\u{feff}')
+}
+
 fn is_bidi_control(character: char) -> bool {
     // The same set the diagnostic sanitizer escapes; other format characters stay.
     matches!(
@@ -488,6 +494,14 @@ mod tests {
         CJK_WIDE_UNICODE_PROFILE, DEFAULT_UNICODE_PROFILE, UnicodeClusterKind, UnicodeProfile,
         default_unicode_profile, segment_utf8_at,
     };
+
+    #[test]
+    fn a_zero_width_space_takes_no_cell_and_keeps_its_place() {
+        let value = super::segment_utf8("a\u{200b}b".as_bytes(), default_unicode_profile());
+        let widths = value.clusters().iter().map(|c| c.width).collect::<Vec<_>>();
+        assert_eq!(widths, [1, 0, 1]);
+        assert_eq!(value.clusters()[1].source_end, 4);
+    }
 
     #[test]
     fn marks_and_isolates_take_no_cell_and_overrides_stay_visible() {

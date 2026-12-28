@@ -62,8 +62,12 @@ export function unicodeProfileCellWidth(value: string, profile: UnicodeProfileId
     const conjunct = state.letters > 1 && first >= 0x0900 && first <= 0x0d7f;
     state.width = Math.min(conjunct ? 2 : 1, state.width);
   }
-  return state.letters > 0 ? state.width : 1;
+  if (state.letters > 0) return state.width;
+  // A direction mark or a zero-width format character on its own draws nothing.
+  return UNSEEN_PATTERN.test(value) ? 0 : 1;
 }
+
+const UNSEEN_PATTERN = /^[\u061c\u200b-\u200f\u2060\u2066-\u2069\ufeff]+$/u;
 
 function unicodeProfileStringWidth(value: string, profile: UnicodeProfileId): UnicodeWidthState {
   const state: UnicodeWidthState = {
