@@ -148,6 +148,16 @@ describe("drag and drop in Tree, Table and windowed lists", () => {
     expect(rowNames(view, "row")).toEqual(["Apple", "Date", "Banana", "Cherry"]);
   });
 
+  it("reorders a GridList by keyboard", async () => {
+    const log: Log = { targets: [] };
+    const view = await mount(h(GridDemo, { log }), { columns: 30, rows: 10 });
+    await view.user.keyboard("{Tab}{Enter}");
+    expect(live(view)).toContain("Started dragging Apple.");
+    await view.user.keyboard("{ArrowDown}{Enter}");
+    expect(log.targets).toEqual(["before Cherry"]);
+    expect(rowNames(view, "row")).toEqual(["Banana", "Apple", "Cherry", "Date"]);
+  });
+
   it("reorders a Table by pointer", async () => {
     const log: Log = { targets: [] };
     const view = await mount(h(TableDemo, { log }), { columns: 30, rows: 20 });
