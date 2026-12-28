@@ -41,10 +41,12 @@ function attributes(props: Props, prefix: string): Entries {
     const key = name.slice(prefix.length);
     const value = textOf(props[name]);
     if (key === "" || key.length > MAX_KEY || value === null) continue;
-    if (value === "" || value.length > MAX_VALUE) continue;
-    // The host rejects whitespace in an evidence value; `aria-label="Two words"` must not fail the commit.
-    if (/\s/u.test(value)) continue;
-    entries.push({ key, value });
+    if (value.length > MAX_VALUE) continue;
+    // The host rejects whitespace and control characters in an evidence value; a label or a file
+    // name must not fail the commit.
+    if (/[\s\p{Cc}]/u.test(value)) continue;
+    // An empty attribute (`data-open=""`) is present; the host takes no empty value.
+    entries.push({ key, value: value === "" ? "true" : value });
   }
   return entries.toSorted((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }
@@ -98,7 +100,10 @@ export function styleEvidenceOf(props: Props): DirectStyleEvidence | null {
   const aria = attributes(props, "aria-");
   const data = attributes(props, "data-");
   const checked = props.checked ?? props.isChecked ?? props["aria-checked"];
-  const expanded = props.isExpanded ?? props["aria-expanded"];
+  const expanded =
+    props.isExpanded ??
+    props["aria-expanded"] ??
+    (typeof props.open === "boolean" ? props.open : undefined);
   const disabled = flag(
     props.disabled ??
       props.isDisabled ??

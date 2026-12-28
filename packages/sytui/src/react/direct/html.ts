@@ -1,3 +1,4 @@
+import { OVERRIDES } from "../../jsx/class-names.ts";
 import { ReactHostError } from "../host-props.ts";
 
 type Props = Readonly<Record<string, unknown>>;
@@ -17,6 +18,9 @@ const flow = (className = "", props?: Props): Entry => ({
   className: className === "" ? FLOW : `${FLOW} ${className}`,
   ...(props === undefined ? {} : { props }),
 });
+/** Flowing text whose long words and addresses break instead of running out of the box. */
+const prose = (className = "", props?: Props): Entry =>
+  flow(className === "" ? "min-w-0 break-words" : `min-w-0 break-words ${className}`, props);
 const block = (className = "", props?: Props): Entry => ({
   host: "view",
   className,
@@ -38,29 +42,29 @@ const TABLE: ReadonlyMap<string, Entry> = new Map<string, Entry>([
   ["legend", flow("font-bold")],
   ["ul", block("", { role: "list" })],
   ["ol", block("", { role: "list" })],
-  ["li", flow("pl-2", { role: "listitem" })],
+  ["li", prose("pl-2", { role: "listitem" })],
   ["table", block("flex flex-col", { role: "table" })],
   ["thead", block("flex flex-col", { role: "rowgroup" })],
   ["tbody", block("flex flex-col", { role: "rowgroup" })],
   ["tfoot", block("flex flex-col", { role: "rowgroup" })],
   ["tr", block("flex flex-row gap-1", { role: "row" })],
-  ["th", flow("flex-1 font-bold", { role: "columnheader" })],
-  ["td", flow("flex-1", { role: "cell" })],
+  ["th", prose("flex-1 font-bold", { role: "columnheader" })],
+  ["td", prose("flex-1", { role: "cell" })],
   ["details", block("", { role: "group" })],
-  ["summary", flow("font-bold")],
+  ["summary", prose("font-bold")],
   ["dialog", block("", { role: "dialog" })],
   ["select", block("", { role: "listbox" })],
   ["option", flow("", { role: "option", ...focusable })],
-  ["p", flow()],
+  ["p", prose()],
   ["span", { host: "text", className: "" }],
-  ["label", flow()],
-  ["h1", flow("font-bold", { role: "heading", "aria-level": 1 })],
-  ["h2", flow("font-bold", { role: "heading", "aria-level": 2 })],
-  ["h3", flow("font-bold", { role: "heading", "aria-level": 3 })],
-  ["h4", flow("font-bold", { role: "heading", "aria-level": 4 })],
-  ["h5", flow("font-bold", { role: "heading", "aria-level": 5 })],
-  ["h6", flow("font-bold", { role: "heading", "aria-level": 6 })],
-  ["a", flow("underline", { role: "link" })],
+  ["label", prose()],
+  ["h1", prose("font-bold", { role: "heading", "aria-level": 1 })],
+  ["h2", prose("font-bold", { role: "heading", "aria-level": 2 })],
+  ["h3", prose("font-bold", { role: "heading", "aria-level": 3 })],
+  ["h4", prose("font-bold", { role: "heading", "aria-level": 4 })],
+  ["h5", prose("font-bold", { role: "heading", "aria-level": 5 })],
+  ["h6", prose("font-bold", { role: "heading", "aria-level": 6 })],
+  ["a", prose("underline", { role: "link" })],
   ["button", flow("", { role: "button", ...focusable })],
   ["strong", flow("font-bold")],
   ["b", flow("font-bold")],
@@ -193,7 +197,10 @@ function lower(type: string, props: Props, entry: Entry): HostElement {
   const hidden = props.hidden === true || (type === "dialog" && props.open !== true);
   delete out.hidden;
   const author = typeof props.className === "string" ? props.className : "";
-  const className = [entry.className, author, hidden ? "hidden" : ""].filter(Boolean).join(" ");
+  // The tag's defaults never beat the author's class, as in a browser.
+  const className = [entry.className, author, hidden ? "hidden" : ""]
+    .filter(Boolean)
+    .join(` ${OVERRIDES} `);
   if (className === "") delete out.className;
   else out.className = className;
 
