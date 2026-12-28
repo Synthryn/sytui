@@ -44,10 +44,12 @@ export function nativeClipboard(
   bridge: SequenceSessionSource,
   environment: () => SytuiEnvironment,
   tmuxBuffer: TmuxBufferWriter = tmuxBufferWriter(processEnvironment),
+  appName?: () => string | undefined,
 ): SytuiClipboard {
   const reader = new ClipboardReader({
     send: (sequence) => writeSequence(bridge, sequence),
     environment,
+    ...(appName === undefined ? {} : { appName }),
   });
   const clipboard: SytuiClipboard = Object.freeze({
     read: (options?: SytuiClipboardReadOptions) => reader.read(options),

@@ -185,7 +185,7 @@ export class ClipboardReader {
       request = wrapForMultiplexer(
         encodeClipboardRead(mimeTypes, target, id, {
           password: this.#password,
-          name: "Terminal app",
+          name: this.#deps.appName?.() ?? "Terminal app",
         }),
         wrap,
       );

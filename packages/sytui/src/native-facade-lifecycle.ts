@@ -18,9 +18,13 @@ import { isNativeError, nativeFailure } from "./runtime/native-safe.ts";
 import { observeRejection } from "./runtime/promise-observation.ts";
 
 /** The members that send the terminal a sequence, some of which wait for its reply. */
-function terminalServices(terminal: SequenceSessionSource, environment: () => SytuiEnvironment) {
+function terminalServices(
+  terminal: SequenceSessionSource,
+  environment: () => SytuiEnvironment,
+  appName: () => string | undefined,
+) {
   return {
-    clipboard: nativeClipboard(terminal, environment),
+    clipboard: nativeClipboard(terminal, environment, undefined, appName),
     notify: nativeNotify(terminal, environment),
     programStatusSupport: nativeProgramStatusSupport(terminal, environment),
     terminalColors: nativeTerminalColors(terminal, environment),
@@ -83,6 +87,8 @@ export function attachNativeFacade<State>(
   const environment = (): SytuiEnvironment => detectEnvironment({ capabilities: app.capabilities });
   const terminal = gatedTerminal(app, bridge);
   const title = nativeTerminalTitle(terminal, environment);
+  // The title the app gives its window is the name a clipboard permission prompt shows.
+  let windowTitle: string | undefined;
   bridge.dispose = createNativeFacadeDisposer(bridge, app, () => activeRuns, title.restore);
   const facade: SytuiApp<State> = Object.freeze({
     get snapshot() {
@@ -91,8 +97,11 @@ export function attachNativeFacade<State>(
     interaction: app.interaction,
     ...(app.textSelection === undefined ? {} : { textSelection: app.textSelection }),
     capabilities: app.capabilities,
-    terminalTitle: title.terminalTitle,
-    ...terminalServices(terminal, environment),
+    terminalTitle: (text: string | null) => {
+      windowTitle = text ?? undefined;
+      return title.terminalTitle(text);
+    },
+    ...terminalServices(terminal, environment, () => windowTitle),
     get keymap() {
       return app.keymap;
     },
