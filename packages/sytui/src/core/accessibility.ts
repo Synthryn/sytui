@@ -13,7 +13,7 @@ import {
 } from "../spec/index.ts";
 
 const UINT64_MAX = 18_446_744_073_709_551_615n;
-const MAX_NODES = 4096;
+export const MAX_ACCESSIBILITY_NODES = 4096;
 const MAX_TEXT = 65_536;
 const MAX_LINES = 4096;
 const MAX_DIMENSION = 32_768;
@@ -342,13 +342,13 @@ function validateProjectionInput(input: AccessibilityProjectionInput): void {
   if (input === null || typeof input !== "object")
     invalid("an accessibility projection input", "non-object");
   const { nodes } = input;
-  if (!Array.isArray(input.nodes)) invalid(`at most ${MAX_NODES} accessibility nodes`, "non-array");
-  const over = nodes[MAX_NODES];
+  if (!Array.isArray(input.nodes)) invalid(`at most ${MAX_ACCESSIBILITY_NODES} accessibility nodes`, "non-array");
+  const over = nodes[MAX_ACCESSIBILITY_NODES];
   if (over !== undefined) {
     const named = over.sensitive === true || over.name === "" ? "" : ` "${over.name}"`;
     invalid(
-      `at most ${MAX_NODES} accessibility nodes`,
-      `${nodes.length} accessibility nodes, over the limit of ${MAX_NODES}; the first one over is a ${over.role}${named}`,
+      `at most ${MAX_ACCESSIBILITY_NODES} accessibility nodes`,
+      `${nodes.length} accessibility nodes, over the limit of ${MAX_ACCESSIBILITY_NODES}; the first one over is a ${over.role}${named}`,
     );
   }
   uint64(input.sessionGeneration, "session generation");

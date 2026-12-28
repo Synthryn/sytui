@@ -1093,6 +1093,10 @@ likely to meet:
 | All text painted in one frame | 262,144 bytes         |
 | Width or height of one box    | 32,768 cells          |
 | Text held by one `Input`      | 16,384 bytes of UTF-8 |
+| Accessibility nodes           | 4,096                 |
+
+Past 4,096 accessibility nodes the app keeps running: the nodes after the limit are left out of what
+assistive output reads (the focused element always stays in), and a warning is printed once.
 
 An `Input` keeps the beginning of a paste that is larger than it can hold. It never cuts silently:
 `onInputCut` receives `droppedBytes` and `limitBytes`, and a notice is shown unless the handler calls
