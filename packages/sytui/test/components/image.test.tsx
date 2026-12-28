@@ -74,6 +74,14 @@ describe("Image", () => {
     expect(withProp("image.alt").props["image.alt"]).toBe("x");
   });
 
+  it("says a truncated file is cut short instead of showing only its alt text", async () => {
+    const data = btoa(atob(PNG).slice(0, -20));
+    const view = await mount(
+      h(Image, { alt: "Swatch", bounds, source: { mimeType: "image/png", data } }),
+    );
+    expect(view.screen.getByText(/cut short/u)).toBeDefined();
+  });
+
   it("keeps the sibling and says why when a 2049 x 2048 picture is refused", async () => {
     const view = await mount(
       h(

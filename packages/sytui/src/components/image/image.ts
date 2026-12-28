@@ -135,6 +135,13 @@ function checkedBounds(bounds: ImageBounds): ImageBounds {
   return bounds;
 }
 
+/** Whether the file stops before its end marker: the engine could only draw the alt text for it. */
+function cutShort({ data, mimeType }: MediaSource): boolean {
+  // Some writers append bytes after the marker, so the last few kilobytes are searched.
+  const tail = atob(data.slice(-5464));
+  return !tail.includes(mimeType === "image/png" ? "IEND" : "\xff\xd9");
+}
+
 /** The checked source, or why it was refused: bytes from outside must not end the app. */
 function admittedSource(source: ImageProps["source"]): {
   readonly source?: MediaSource;
@@ -142,7 +149,10 @@ function admittedSource(source: ImageProps["source"]): {
 } {
   if (source === undefined) return {};
   try {
-    return { source: createMediaSource(source) };
+    const checked = createMediaSource(source);
+    return cutShort(checked)
+      ? { rejected: "the picture file is cut short; read it again" }
+      : { source: checked };
   } catch (cause: unknown) {
     if (!(cause instanceof MediaInputError)) throw cause;
     return { rejected: `${cause.received}; ${cause.remedy}` };
