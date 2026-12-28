@@ -221,6 +221,7 @@ export function PickerFrame(input: PickerFrameInput): ReactElement {
     size: "small",
     // Part of the field, not the primary action of its form.
     variant: "quiet",
+    className: "text-inherit",
     "aria-haspopup": "dialog",
     "aria-expanded": state.isOpen,
     isDisabled: isDisabled || isReadOnly,

@@ -91,6 +91,7 @@ export function SearchField(props: SearchFieldProps): ReactElement {
         size: "small",
         // Part of the field, not an action of its form.
         variant: "quiet",
+        className: "text-inherit",
         onPress: clear,
         isDisabled: !editable,
         excludeFromTabOrder: true,

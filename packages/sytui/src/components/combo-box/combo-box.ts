@@ -314,6 +314,7 @@ function useToggleButtonProps(input: ToggleInput): ButtonProps {
   const { state, inputRef, openOnBlur } = input;
   return {
     variant: "quiet",
+    className: "text-inherit",
     size: "small",
     excludeFromTabOrder: true,
     isDisabled: input.isUnavailable,

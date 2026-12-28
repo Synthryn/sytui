@@ -255,7 +255,7 @@ export function NumberField(props: NumberFieldProps): ReactElement {
     onKeyDown,
     onBlur: () => state.commit(),
     // The text needs room in the group even when a className replaces the defaults.
-    style: { flexGrow: 1, minWidth: 8 },
+    style: { flexGrow: 1, minWidth: "8ch" },
   });
 
   // A press steps and leaves the caret in the text.
@@ -281,6 +281,7 @@ export function NumberField(props: NumberFieldProps): ReactElement {
   ): ButtonProps => ({
     ...repeat,
     variant: "quiet",
+    className: "text-inherit",
     size: "small",
     "aria-label": label,
     children: glyph,
