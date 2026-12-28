@@ -37,8 +37,8 @@ fn filter_compact(color: CompactColor, node: &RetainedNode) -> CompactColor {
 }
 
 /// The foreground a text node draws with. A translucent `truecolor:rrggbbaa` composites over
-/// the node's own opaque background; with none, the text style cannot know what lies behind
-/// (the cell compositor owns that), so the color shows as authored.
+/// the nearest opaque background at or above the node; with none, what lies behind is unknown
+/// here (the cell compositor owns that), so the color shows as authored.
 pub(crate) fn compact_foreground_for_node(node: &RetainedNode) -> Option<CompactColor> {
     let value = node
         .resolved_foreground
@@ -47,7 +47,7 @@ pub(crate) fn compact_foreground_for_node(node: &RetainedNode) -> Option<Compact
     let Some((red, green, blue, alpha)) = truecolor_rgba(value) else {
         return compact_color(value);
     };
-    let backdrop = match compact_background_color_for_node(node) {
+    let backdrop = match node.resolved_backdrop {
         Some(CompactColor::TrueColor { red, green, blue }) => Some((red, green, blue)),
         Some(CompactColor::Ansi16(index) | CompactColor::Ansi256(index)) => {
             Some(crate::style_color::ansi256_rgb(index))
@@ -72,7 +72,7 @@ pub(crate) fn compact_foreground_for_node(node: &RetainedNode) -> Option<Compact
     })
 }
 
-fn compact_background_color_for_node(node: &RetainedNode) -> Option<CompactColor> {
+pub(crate) fn compact_background_color_for_node(node: &RetainedNode) -> Option<CompactColor> {
     if matches!(node.styles.get("opacity"), Some(PropertyValue::Integer(value)) if *value != i64::from(u8::MAX))
     {
         return None;
