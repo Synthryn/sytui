@@ -310,11 +310,19 @@ function writeStarterFile(directory: string, file: StarterFile): void {
   fs.writeFileSync(output, file.contents, { encoding: "utf8", flag: "wx" });
 }
 
+const AGENT_NOTES = `# Notes for coding agents
+
+This app is built with SyTUI. Before writing UI code, read
+\`node_modules/@synthryn/sytui/skills/sytui/SKILL.md\`. The guides are in
+\`node_modules/@synthryn/sytui/docs/\`.
+`;
+
 function starterFiles(packageName: string): readonly StarterFile[] {
   return Object.freeze([
     { path: "package.json", contents: packageManifest(packageName) },
     { path: "tsconfig.json", contents: projectTypeScriptConfig() },
     { path: "README.md", contents: projectReadme(packageName) },
+    { path: "AGENTS.md", contents: AGENT_NOTES },
     { path: ".gitignore", contents: "dist/\nnode_modules/\n" },
     { path: "sytui.config.ts", contents: starterConfigSource() },
     { path: "src/app.tsx", contents: starterAppSource() },
