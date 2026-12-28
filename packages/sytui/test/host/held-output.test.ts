@@ -50,8 +50,7 @@ describe("holdStderr on Windows", () => {
     } finally {
       releaseStderr();
       Object.defineProperty(process, "platform", platform);
-      if (tty === undefined) Reflect.deleteProperty(process.stderr, "isTTY");
-      else Object.defineProperty(process.stderr, "isTTY", tty);
+      Object.defineProperty(process.stderr, "isTTY", { configurable: true, value: tty?.value });
     }
     expect(Object.hasOwn(process.stderr, "write")).toBe(false);
   });
