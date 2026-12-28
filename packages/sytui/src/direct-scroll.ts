@@ -38,6 +38,8 @@ export interface ScrollFeel {
 const MAX_COMMANDS = 1024;
 /** The engine's `NOTCH_GAP_MICROS`: wheel reports closer than this are one stream. */
 const NOTCH_GAP_MS = 32;
+/** The most reports one notch sends (Ghostty sends three). */
+const NOTCH_REPORTS = 3;
 
 export interface DirectScroll {
   /** Records the accepted commit's geometry, the only source of scroll extents and offsets. */
@@ -108,6 +110,10 @@ class Scroll implements DirectScroll {
   #commands: NativeScrollCommand[] = [];
   /** When wheel reports were last handed to a commit, and how long the event loop had idled then. */
   #wheeled: { readonly at: number; readonly idle: number } | undefined;
+  /** One time for every wheel report routed in the same turn: they were read together. */
+  #readAt: number | undefined;
+  /** The fewest reports seen arriving alone, which is what one notch of this terminal sends. */
+  #notchReports = NOTCH_REPORTS;
   #scrolled: readonly string[] = [];
 
   readonly selectionScroller: TextSelectionScroller = {
@@ -178,7 +184,7 @@ class Scroll implements DirectScroll {
   /**
    * Wheel reports that piled up while the event loop was blocked are read at one instant, which
    * would make them one notch. When the loop was mostly busy since the last wheel reports, their
-   * times are spread over that interval.
+   * times are spread over that interval, notch by notch.
    */
   #spreadWheel(commands: NativeScrollCommand[]): NativeScrollCommand[] {
     const count = commands.reduce((sum, command) => sum + Number(command.kind === "wheel"), 0);
@@ -187,14 +193,19 @@ class Scroll implements DirectScroll {
     const idle = performance.eventLoopUtilization?.().idle ?? 0;
     const last = this.#wheeled;
     this.#wheeled = { at, idle };
-    if (count === 1 || last === undefined) return commands;
-    const span = at - last.at;
-    const busy = span - (idle - last.idle);
-    if (busy < NOTCH_GAP_MS || busy * 2 < span) return commands;
+    const span = last === undefined ? 0 : at - last.at;
+    const busy = last === undefined ? 0 : span - (idle - last.idle);
+    if (last === undefined || busy < NOTCH_GAP_MS || busy * 2 < span) {
+      this.#notchReports = Math.min(this.#notchReports, count);
+      return commands;
+    }
+    const size = this.#notchReports;
+    const notches = Math.ceil(count / size);
+    if (notches === 1) return commands;
     let seen = 0;
     return commands.map((command) =>
       command.kind === "wheel"
-        ? { ...command, atMillis: last.at + (span * ++seen) / count }
+        ? { ...command, atMillis: last.at + (span * (Math.floor(seen++ / size) + 1)) / notches }
         : command,
     );
   }
@@ -315,10 +326,20 @@ class Scroll implements DirectScroll {
     const modal = this.#graph.topModal();
     this.#commands.push({
       ...command,
-      atMillis: this.#now(),
+      atMillis: command.kind === "wheel" ? this.#readTime() : this.#now(),
       ...(modal === undefined ? {} : { scope: String(modal.handle.node) }),
     });
     this.#requestFrame?.();
+  }
+
+  #readTime(): number {
+    if (this.#readAt === undefined) {
+      this.#readAt = this.#now();
+      queueMicrotask(() => {
+        this.#readAt = undefined;
+      });
+    }
+    return this.#readAt;
   }
 
   #lookup(): ReadonlyMap<string, NativeGeometryPlacement> {
