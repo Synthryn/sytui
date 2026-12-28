@@ -19,7 +19,7 @@ const DropZone = () => <DropIndicator target={{ type: "root" }} />;
 const CustomContent = () => (
   <DropIndicator
     target={{ type: "item", key: "banana", dropPosition: "after" }}
-    className="text-primary"
+    className="text-ring"
   >
     <span>──── drop here ────</span>
   </DropIndicator>
@@ -45,7 +45,7 @@ const doc: ComponentDoc = {
       source: `const CustomContent = () => (
   <DropIndicator
     target={{ type: "item", key: "banana", dropPosition: "after" }}
-    className="text-primary"
+    className="text-ring"
   >
     <span>──── drop here ────</span>
   </DropIndicator>
@@ -63,7 +63,7 @@ const doc: ComponentDoc = {
       name: "className",
       type: "string | (values) => string",
       default:
-        '"h-0 border-t-2 border-primary" | "w-0 h-full border-l-2 border-primary" | "px-2 text-primary"',
+        '"h-0 border-t-2 border-primary" | "w-0 h-full border-l-2 border-primary" | "px-2 text-ring"',
       description: "Replaces the default utilities.",
     },
     {

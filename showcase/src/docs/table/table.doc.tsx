@@ -84,6 +84,7 @@ const Empty = () => (
 
 const doc: ComponentDoc = {
   name: "Table",
+  stage: "wide",
   slug: "table",
   group: "Selection",
   description:

@@ -32,8 +32,12 @@ export interface AppPage {
   readonly Page: (props: AppPageProps) => ReactElement;
 }
 
-/** The columns a terminal this wide leaves for a page: the sidebar (from 90 columns), the card and its padding. */
-export const pageWidth = (columns: number): number => columns - (columns < 90 ? 0 : 28) - 14;
+/** The columns a terminal this wide leaves for a page without the component list: the margins and the scroll bar. */
+export const pageWidth = (columns: number): number => Math.min(132, columns - 6);
 
-/** Rows an app screen may fill: the terminal less the header, the page title and description, the card and the legend. */
-export const screenRows = (rows: number): number => Math.max(8, rows - 13);
+/** A window this low shows an app screen without the sentence under its title. */
+export const isLow = (rows: number): boolean => rows < 28;
+
+/** Rows an app screen may fill: the terminal less the bar, the page title and tabs, and the footer. */
+export const screenRows = (rows: number): number =>
+  isLow(rows) ? Math.max(8, rows - 12) : rows - 16;

@@ -1,0 +1,124 @@
+import type { ReactElement } from "react";
+import type { AxisValue, StateAxes } from "./docs/shared/axes.ts";
+import { CAPTION, Hairline, Panel, useLook } from "./chrome.tsx";
+
+const longest = (values: readonly AxisValue[]): number =>
+  values.reduce((most, value) => Math.max(most, value.label.length), 0);
+
+/** `values` in bands of equal length, as few as fit `per` a band. */
+export function bandsOf<T>(values: readonly T[], per: number): T[][] {
+  const bands = Math.ceil(values.length / Math.max(1, per));
+  const size = Math.ceil(values.length / bands);
+  return Array.from({ length: bands }, (_, at) => values.slice(at * size, (at + 1) * size));
+}
+
+const ch = (cells: number): { width: string } => ({ width: `${String(cells)}ch` });
+
+interface Columns {
+  readonly row: number;
+  readonly cell: number;
+}
+
+/** One size: its name and the column heads, then a line for each row. The heads stay near their columns. */
+function Block(props: {
+  title: string;
+  size: AxisValue;
+  across: readonly AxisValue[];
+  down: readonly AxisValue[];
+  columns: Columns;
+  first: boolean;
+  specimen: (size: AxisValue, across: AxisValue, down: AxisValue) => ReactElement | null;
+}): ReactElement {
+  const { size, across, down, columns } = props;
+  const { pixels } = useLook();
+  const small = pixels ? "text-sm" : "";
+  // On cells the focus ring of a tall control takes the row above and below it: two rings need two rows.
+  const gap = pixels || size.id === "small" ? "gap-4" : "gap-[2lh]";
+  return (
+    <div className="relative flex flex-col">
+      {props.first ? null : <Hairline edge="top" />}
+      <div className={`relative flex flex-row items-center px-4 ${pixels ? "h-8" : "h-12"}`}>
+        <Hairline edge="bottom" />
+        <div className="shrink-0" style={ch(columns.row)}>
+          <span className={`font-medium text-foreground ${small}`}>{props.title}</span>
+        </div>
+        {across.map((head) => (
+          <div key={head.id} className="shrink-0" style={ch(columns.cell)}>
+            <span className={pixels ? CAPTION : "text-muted-foreground"}>{head.label}</span>
+          </div>
+        ))}
+      </div>
+      <div className={`flex flex-col px-4 ${gap} ${pixels ? "py-4" : "pb-4"}`}>
+        {down.map((line) => (
+          <div key={line.id} className="flex flex-row items-center">
+            <div className="shrink-0" style={ch(columns.row)}>
+              <span className={`text-muted-foreground ${small}`}>
+                {down.length > 1 ? line.label : ""}
+              </span>
+            </div>
+            {across.map((head) => (
+              <div
+                key={head.id}
+                className="flex flex-row shrink-0 pr-[2ch]"
+                style={ch(columns.cell)}
+              >
+                {props.specimen(size, head, line) ?? (
+                  <span className="text-muted-foreground">–</span>
+                )}
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Rows times sizes times states, all of them, side by side. A narrow window folds the columns into bands. */
+export function StateGrid({ axes, name }: { axes: StateAxes; name: string }): ReactElement {
+  const { width } = useLook();
+  const turned = axes.across === "rows";
+  const across = turned ? axes.rows : axes.states;
+  const down = turned ? axes.states : axes.rows;
+  const row = Math.max(longest(axes.sizes), down.length > 1 ? longest(down) : 0) + 4;
+  const room = width - 4 - row;
+  const bands = bandsOf(across, Math.floor(room / axes.cell));
+  const cell = Math.max(axes.cell, Math.floor(room / (bands[0]?.length ?? 1)));
+  const specimen = (at: AxisValue, head: AxisValue, line: AxisValue): ReactElement | null => {
+    const state = axes.states.find((candidate) => candidate.id === (turned ? line : head).id);
+    return state === undefined
+      ? null
+      : axes.render({ row: (turned ? head : line).id, size: at.id, state });
+  };
+  return (
+    <Panel label={`${name} states`}>
+      {axes.sizes.flatMap((size, order) =>
+        bands.map((columns, at) => (
+          <Block
+            key={`${size.id}-${String(at)}`}
+            title={at === 0 ? size.label : ""}
+            size={size}
+            across={columns}
+            down={down}
+            columns={{ row, cell }}
+            first={order === 0 && at === 0}
+            specimen={specimen}
+          />
+        )),
+      )}
+    </Panel>
+  );
+}
+
+const part = (count: number, one: string, many: string): string =>
+  `${String(count)} ${count === 1 ? one : many}`;
+
+/** "4 variants, 4 sizes, 6 states": what the grid holds. */
+export function countOf(axes: StateAxes): string {
+  const row = axes.rowName.toLowerCase();
+  return [
+    ...(axes.rows.length === 1 ? [] : [part(axes.rows.length, row, `${row}s`)]),
+    part(axes.sizes.length, "size", "sizes"),
+    part(axes.states.length, "state", "states"),
+  ].join(" · ");
+}

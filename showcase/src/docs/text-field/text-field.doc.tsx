@@ -1,5 +1,6 @@
 import type { ComponentDoc } from "../shared/doc.ts";
 import { FieldError, Input, Label, Text, TextField } from "@synthryn/sytui";
+import { fieldAxes } from "./text-field.axes.tsx";
 
 // #region demo
 const Demo = () => (
@@ -78,6 +79,7 @@ const doc: ComponentDoc = {
   description:
     "A labelled single-line text entry that composes Label, Input, a description and FieldError. Enter submits the enclosing Form.",
   Demo,
+  axes: fieldAxes,
   variants: [
     {
       title: "States",

@@ -34,7 +34,7 @@ const Custom = () => (
   <Markdown
     source={"## Themed\n\nA `chip` and a [link](https://example.com)."}
     classes={{
-      heading2: "text-xl font-bold text-primary",
+      heading2: "text-xl font-bold text-ring",
       inlineCode: "bg-accent text-accent-foreground px-1",
     }}
   />
@@ -62,7 +62,7 @@ const doc: ComponentDoc = {
   <Markdown
     source={"## Themed\\n\\nA \`chip\` and a [link](https://example.com)."}
     classes={{
-      heading2: "text-xl font-bold text-primary",
+      heading2: "text-xl font-bold text-ring",
       inlineCode: "bg-accent text-accent-foreground px-1",
     }}
   />

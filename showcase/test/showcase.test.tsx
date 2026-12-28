@@ -29,7 +29,12 @@ async function mount(columns: number, rows = 60, slug?: string): Promise<RenderR
     },
   };
   const view = await render(
-    <Showcase clipboard={clipboard} {...(slug === undefined ? {} : { initialSlug: slug })} />,
+    // `frame()` is a frame of cells, so the page is laid out for cells.
+    <Showcase
+      renderer="cell"
+      clipboard={clipboard}
+      {...(slug === undefined ? {} : { initialSlug: slug })}
+    />,
     {
       columns,
       rows,
@@ -46,9 +51,15 @@ function twoLetterQuery(doc: Entry): string | undefined {
   return queries.find((query) => filterDocs(ENTRIES, query)[0] === doc);
 }
 
+/** Go to the search field and type. */
+async function search(view: RenderResult, query: string): Promise<void> {
+  await view.user.press(view.getByRole("searchbox", { name: "Search components" }));
+  await view.user.keyboard(query);
+}
+
 /** Type a query, then press Enter as its own keystroke. */
 async function submit(view: RenderResult, query: string): Promise<void> {
-  await view.user.keyboard(query);
+  await search(view, query);
   await view.user.keyboard("{Enter}");
 }
 
@@ -58,6 +69,9 @@ describe("filter", () => {
   it("keeps the registry order for a blank query and finds nothing for noise", () => {
     expect(filterDocs(ENTRIES, "  ")).toEqual([...ENTRIES]);
     expect(filterDocs(ENTRIES, "qzx")).toEqual([]);
+    expect(filterDocs(ENTRIES, "scroll area")[0]?.name).toBe("ScrollPanel");
+    expect(filterDocs(ENTRIES, "draw")[0]?.name).toBe("Sheet");
+    expect(filterDocs(ENTRIES, "collaps").map((doc) => doc.name)).toContain("Disclosure");
   });
 
   it("reaches every component with at most two letters and Enter", () => {
@@ -98,7 +112,7 @@ describe("page grouping", () => {
 
 describe("sidebar", () => {
   it("lists one entry per page and none for the parts it owns", async () => {
-    const view = await mount(100, 90);
+    const view = await mount(120, 120, "button");
     for (const family of COMPONENT_DOCS) {
       expect(view.queryByRole("link", { name: family.name }), family.name).not.toBeNull();
       for (const part of family.parts ?? [])
@@ -107,7 +121,7 @@ describe("sidebar", () => {
   });
 
   it("heads every group that has components", async () => {
-    const view = await mount(100, 90);
+    const view = await mount(120, 120, "button");
     for (const group of GROUP_ORDER) {
       if (!COMPONENT_DOCS.some((doc) => doc.group === group)) continue;
       expect(view.queryByRole("heading", { name: group }), group).not.toBeNull();
@@ -115,18 +129,18 @@ describe("sidebar", () => {
   });
 
   it("opens a page with a click", async () => {
-    const view = await mount(100, 120);
+    const view = await mount(120, 120, "button");
     await view.user.press(view.getByRole("link", { name: "Slider" }));
     expect(page(view, "Slider")).toBe(true);
   });
 
-  it("walks the list with Tab, the arrow keys and Enter", async () => {
-    const view = await mount(100);
-    // The first Tab shows focus on the filter field, which has it from the start; the next two pass
-    // the appearance switches in the top bar and reach the component list, whose arrows move
-    // between links.
-    const steps = ENTRIES.findIndex((doc) => doc.name === "ToggleButton");
-    await view.user.keyboard(`{Tab}{Tab}{Tab}${"{ArrowDown}".repeat(steps)}{Enter}`);
+  it("walks the list with the arrow keys and Enter", async () => {
+    const view = await mount(120, 60, "button");
+    // The press opens the page it is on and leaves the focus in the list, whose arrows move between links.
+    await view.user.press(view.getByRole("link", { name: "Button" }));
+    const from = COMPONENT_DOCS.findIndex((doc) => doc.name === "Button");
+    const steps = COMPONENT_DOCS.findIndex((doc) => doc.name === "ToggleButton") - from;
+    await view.user.keyboard(`${"{ArrowDown}".repeat(steps)}{Enter}`);
     expect(page(view, "ToggleButton")).toBe(true);
   });
 });
@@ -148,12 +162,20 @@ describe("filter field", () => {
   );
 
   it("lists the matches while typing and clears with Escape", async () => {
-    const view = await mount(100);
-    await view.user.keyboard("text");
-    expect(view.queryByRole("link", { name: /^› Text$/u })).not.toBeNull();
+    const view = await mount(100, 60, "button");
+    await search(view, "text");
+    expect(view.queryByRole("link", { name: "Text" })).not.toBeNull();
     expect(view.queryByRole("link", { name: "Toolbar" })).toBeNull();
     await view.user.keyboard("{Escape}");
-    expect(view.queryByRole("link", { name: "Toolbar" })).not.toBeNull();
+    expect(view.queryByRole("link", { name: "Text" })).toBeNull();
+  });
+
+  it("takes the focus on /, from anywhere outside a field", async () => {
+    const view = await mount(120, 60, "button");
+    await view.user.press(view.getByRole("link", { name: "Button" }));
+    await view.user.keyboard("/");
+    await view.user.keyboard("slider{Enter}");
+    expect(page(view, "Slider")).toBe(true);
   });
 
   it("says when nothing matches and Enter keeps the page", async () => {
@@ -161,7 +183,7 @@ describe("filter field", () => {
     await submit(view, "qzx");
     expect(view.queryByText("No component matches.")).not.toBeNull();
     await view.user.keyboard("{Escape}");
-    expect(page(view, "Start here")).toBe(true);
+    expect(page(view, "Overview")).toBe(true);
   });
 });
 
@@ -180,6 +202,8 @@ describe("appearance", () => {
 
   it("opens the theme dropdown and picks a theme from the keyboard", async () => {
     const view = await mount(100, 60);
+    // The first Tab shows the focus on the field, the next one reaches the theme.
+    await view.user.press(view.getByRole("searchbox", { name: "Search components" }));
     await view.user.keyboard("{Tab}{Tab}{Enter}");
     expect(view.queryByRole("option", { name: "Gruvbox" })).not.toBeNull();
     await view.user.keyboard("{ArrowDown}{Enter}");
@@ -191,20 +215,23 @@ describe("appearance", () => {
 describe("copy source", () => {
   it("writes the source of the page to the clipboard", async () => {
     const view = await mount(150, 120, "button");
-    await view.user.press(view.getByRole("button", { name: "Copy source" }));
+    await view.user.press(view.getByRole("tab", { name: "Code" }));
+    await view.user.press(view.getByRole("button", { name: "Copy Usage source" }));
     const doc = COMPONENT_DOCS.find((entry) => entry.slug === "button");
     expect(written).toEqual([doc?.source]);
-    expect(view.queryByText(/Copied \d+ characters \(OSC 52, unconfirmed\)/u)).not.toBeNull();
+    expect(view.queryByText("Copied")).not.toBeNull();
   });
 });
 
 describe("short terminals", () => {
   it("keeps the footer visible and scrolls the page to its last section", async () => {
     const view = await mount(80, 24, "slider");
-    expect(view.frame()).toContain("^C quit");
+    expect(view.frame()).toContain("Ctrl C quit");
+    await view.user.press(view.getByRole("tab", { name: "Keyboard and access" }));
     const doc = view.getByRole("document", { name: "Slider" });
     for (let step = 0; step < 6; step += 1) await view.user.scroll(doc, 50);
     expect(view.frame()).toContain("Accessibility");
+    expect(view.frame()).toContain("Ctrl C quit");
   });
 });
 
@@ -215,16 +242,14 @@ describe("top bar", () => {
       .frame()
       .split("\n", 6)
       .flatMap((line, row) =>
-        ["SyTUI showcase", "Search components", "Dark"].some((text) => line.includes(text))
-          ? [row]
-          : [],
+        ["SyTUI", "Search", "Dark"].some((text) => line.includes(text)) ? [row] : [],
       );
     expect(new Set(rows).size).toBe(1);
   });
 });
 
 describe("narrow terminals", () => {
-  it("collapses the sidebar behind Menu below 90 columns", async () => {
+  it("collapses the sidebar behind Menu below 110 columns", async () => {
     const view = await mount(40, 40);
     expect(view.queryByRole("link", { name: "Link" })).toBeNull();
     await view.user.press(view.getByRole("button", { name: "Menu" }));
@@ -248,30 +273,31 @@ describe("narrow terminals", () => {
     const view = await mount(100, 24, "slider");
     const lead = "Picks a number or a range";
     expect(view.frame()).toContain(lead);
+    await view.user.press(view.getByRole("searchbox", { name: "Search components" }));
     await view.user.keyboard("{PageDown}");
     expect(view.frame()).not.toContain(lead);
   });
 
   it("shows the matches of a typed filter and opens the first with Enter", async () => {
     const view = await mount(40, 40);
-    await view.user.keyboard("sw");
-    expect(view.queryByRole("link", { name: /^› Switch$/u })).not.toBeNull();
+    await search(view, "sw");
+    expect(view.queryByRole("link", { name: "Switch" })).not.toBeNull();
     await view.user.keyboard("{Enter}");
     expect(page(view, "Switch")).toBe(true);
   });
 
   it("opens the first match when the query and Enter arrive in one call", async () => {
     const view = await mount(80, 60);
-    await view.user.keyboard("b{Enter}");
+    await search(view, "b{Enter}");
     const first = filterDocs(ENTRIES, "b")[0];
     expect(page(view, first?.name ?? "")).toBe(true);
   });
 
   it("reflows when the terminal is resized", async () => {
-    const view = await mount(150, 60);
+    const view = await mount(150, 60, "button");
     await view.user.resize(40, 40);
     expect(view.queryByRole("link", { name: "Slider" })).toBeNull();
-    await view.user.resize(100, 60);
+    await view.user.resize(120, 60);
     expect(view.queryByRole("link", { name: "Slider" })).not.toBeNull();
   });
 });
@@ -282,28 +308,28 @@ describe.each(SIZES)("every documentation page at %i columns", (columns) => {
     async (_name, doc) => {
       const view = await mount(columns, 200, doc.slug);
       expect(page(view, doc.name), doc.name).toBe(true);
-      const present = [
-        ["Example", true],
-        ["Props", doc.props.length > 0],
-        ["Keyboard", doc.keys.length > 0],
-        ["Accessibility", true],
-        ["Render props", doc.renderProps.length > 0],
-        ["Data attributes", doc.dataAttributes.length > 0],
-      ] as const;
-      // An empty section is left out of the page instead of printing "No ...".
-      for (const [section, shown] of present)
-        expect(
-          view.queryByRole("region", { name: section }) !== null,
-          `${doc.name} ${section}`,
-        ).toBe(shown);
       expect(view.frame().includes(doc.description.slice(0, 20)), doc.name).toBe(true);
-      // Each part is a section of its page, with its own example.
-      for (const part of doc.parts ?? []) {
-        expect(view.queryByRole("region", { name: part.name }), part.name).not.toBeNull();
+      expect(view.queryByRole("region", { name: "Example" }), doc.name).not.toBeNull();
+      // Each part has its own example on the first tab.
+      for (const part of doc.parts ?? [])
         expect(
           view.queryByRole("region", { name: `${part.name} example` }),
           part.name,
         ).not.toBeNull();
+      const tabs = [
+        ["Props", ["Props", doc.props.length > 0]],
+        ["Props", ["Render props", doc.renderProps.length > 0]],
+        ["Props", ["Data attributes", doc.dataAttributes.length > 0]],
+        ["Keyboard and access", ["Keyboard", doc.keys.length > 0]],
+        ["Keyboard and access", ["Accessibility", true]],
+      ] as const;
+      // An empty section is left out of its tab instead of printing "No ...".
+      for (const [tab, [section, shown]] of tabs) {
+        await view.user.press(view.getByRole("tab", { name: tab }));
+        expect(
+          view.queryByRole("region", { name: section }) !== null,
+          `${doc.name} ${section}`,
+        ).toBe(shown);
       }
     },
   );
@@ -311,21 +337,22 @@ describe.each(SIZES)("every documentation page at %i columns", (columns) => {
 
 describe("popups", () => {
   it("opens a Select beside its trigger without scrolling the page under it", async () => {
-    // A short viewport shows only the first example, so its trigger is the one match.
-    const view = await mount(110, 26, "select");
+    // The first match is the live one on the stage; the grid below repeats its value.
+    const view = await mount(110, 40, "select");
     const lead = "A labelled choice of one option";
     expect(view.frame()).toContain(lead);
-    await view.user.press(view.getByText("Select an item"));
-    view.getByRole("option", { name: "Banana" });
+    // The one on the stage is the only one with a visible label; those in the grid also say their size and state.
+    await view.user.press(view.getByRole("combobox", { name: /Priority$/u }));
+    view.getByRole("option", { name: "Urgent" });
     // The top of the page and the trigger are where they were: only the list is new.
     expect(view.frame()).toContain(lead);
-    expect(view.frame()).toContain("Select an item");
+    expect(view.frame()).toContain("Priority");
   });
 });
 
 describe("start page and search", () => {
   it("opens on the install command and links to every application", async () => {
-    const view = await mount(120, 60);
+    const view = await mount(120, 200);
     expect(view.frame()).toContain("npm i @synthryn/sytui react");
     await view.user.press(view.getByRole("link", { name: "Open Editor layout" }));
     expect(page(view, "Editor layout")).toBe(true);
@@ -342,7 +369,7 @@ describe("start page and search", () => {
   it("opens the result chosen with the arrow keys", async () => {
     const view = await mount(120);
     const second = filterDocs(ENTRIES, "button")[1];
-    await view.user.keyboard("button{ArrowDown}{Enter}");
+    await search(view, "button{ArrowDown}{Enter}");
     expect(page(view, second?.name ?? "")).toBe(true);
   });
 });
