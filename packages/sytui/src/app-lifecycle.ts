@@ -38,6 +38,7 @@ import { bindInputBindingLifecycle } from "./input-binding-lifecycle.ts";
 import { isTerminatingRunSignal } from "./run-signal-boundary.ts";
 import {
   createCapabilityInspection,
+  unsupportedImageRecord,
   type SytuiCapabilityInspection,
   type createNativeVectorGraphicsEvidenceSource,
 } from "./capabilities.ts";
@@ -569,13 +570,17 @@ export function bindAssembledPublicApp<State>(
       createCapabilityInspection(
         assembled.capabilities,
         (snapshot) =>
-          nativeVectorGraphicsEvidence.record(
-            snapshot,
-            assembled.selection.route !== "ssh" &&
-              assembled.app.snapshot.state === "active" &&
-              assembled.app.lastError === null &&
-              assembled.app.styleEnvironment.noColor !== true,
-          ),
+          // Without colour the app is drawn in cells: that is an answer, not an open question.
+          assembled.app.styleEnvironment.noColor === true
+            ? unsupportedImageRecord(snapshot)
+            : nativeVectorGraphicsEvidence.record(
+                snapshot,
+                assembled.selection.route !== "ssh" &&
+                  // A proof can be announced while the app is still opening, and only once.
+                  (assembled.app.snapshot.state === "active" ||
+                    assembled.app.snapshot.state === "opening") &&
+                  assembled.app.lastError === null,
+              ),
         nativeVectorGraphicsEvidence.subscribe,
         nativeVectorGraphicsEvidence.replies,
       ),
