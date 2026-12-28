@@ -7,8 +7,8 @@ describe("custom binding double click", () => {
     const selections: unknown[] = [];
     const controller = {
       snapshot: { focused: true, value: "hello world", cursor: 0 },
-      dispatch: (input: unknown) => {
-        selections.push(input);
+      setSelection: (start: number, end: number) => {
+        selections.push([start, end]);
         return { ok: true };
       },
     };
