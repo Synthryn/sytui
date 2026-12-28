@@ -13,6 +13,7 @@ import {
   hostMismatch,
   rowFails,
   loadRefusal,
+  verdict,
 } from "./check-budgets.mjs";
 
 const valid = {
@@ -169,4 +170,13 @@ void test("timing rows are not gated off the baseline machine; memory and CPU ro
   assert.match(renderTable(off), /not gated +latency +99 ms/);
   const timingOnly = evaluate(medians, budgets.slice(0, 1), false);
   assert.equal(timingOnly.filter(rowFails).length, 0);
+});
+
+void test("a run that did not judge timing never reports that all budgets are met", () => {
+  const rows = [{ gated: false }, { gated: true }];
+  assert.equal(
+    verdict(rows, 0, false),
+    "perf: judged budgets met; 1 timing row(s) were measured, not judged",
+  );
+  assert.equal(verdict(rows, 0, true), "perf: all budgets met");
 });

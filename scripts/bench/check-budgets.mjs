@@ -158,6 +158,14 @@ export function evaluate(medians, budgets, gateTiming = true) {
   });
 }
 
+/** The last line of a run. It never reads as a full pass while timing went unjudged. */
+export function verdict(rows, failed, gateTiming) {
+  if (failed > 0) return `perf: ${failed} budget failure(s)`;
+  if (gateTiming) return "perf: all budgets met";
+  const unjudged = rows.filter((row) => !row.gated).length;
+  return `perf: judged budgets met; ${unjudged} timing row(s) were measured, not judged`;
+}
+
 /** A row fails the run when it is over budget and gated, or was not measured at all. */
 export const rowFails = (row) => !row.ok && (row.gated || row.value === null);
 
@@ -366,9 +374,7 @@ async function main() {
   if (regressions.length > 0) process.stdout.write(`${renderRegressions(regressions)}\n`);
   for (const failure of failures) process.stdout.write(`perf: ${failure}\n`);
   const failed = rows.filter(rowFails).length + regressions.length + failures.size;
-  process.stdout.write(
-    failed === 0 ? "perf: all budgets met\n" : `perf: ${failed} budget failure(s)\n`,
-  );
+  process.stdout.write(`${verdict(rows, failed, gateTiming)}\n`);
   process.exitCode = failed === 0 ? 0 : 1;
 }
 
