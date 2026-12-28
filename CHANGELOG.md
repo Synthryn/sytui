@@ -6,11 +6,6 @@ All notable changes to SyTUI are documented here. The format follows
 
 ## Unreleased
 
-### Changed
-
-- The first Tab or Shift+Tab on a control that has never shown `focus-visible`, such as the one
-  that holds focus at start, shows it there and moves nothing; the next one moves on.
-
 ### Added
 
 - `withTerminal` on the app and `useApp()` gives the terminal to another program, such as `$EDITOR`
@@ -81,6 +76,23 @@ All notable changes to SyTUI are documented here. The format follows
 - The bar of an indeterminate `ProgressBar` moves, and stays still under reduced motion.
 - `useClipboard().read({ localHelper: true })` asks a program of the local machine (`wl-paste`,
   `xclip`, `pbpaste`, PowerShell) where the terminal offers no clipboard read.
+- `TerminalSurface` has `onTitle`, `onBell`, `onClipboardWrite` and `onError`, scrolls back with the
+  wheel, and tells its program whether the app is light or dark.
+- Split-footer options `footerAnchor`, `footerMaxHeight`, `exitFooter`, `shellIntegration`,
+  `resizeScrollback` and `resizeScrollbackLimit`, a footer one row high, `<Scrollback mark>`, and
+  `setWorkingDirectory` on `useApp()`.
+- A linear mode for screen readers: `run({ linear: true })` or `SYTUI_LINEAR=1`.
+- `ContextMenuTrigger`; submenus open on hover.
+- `Link` takes `href`, which the terminal can open.
+- Apps can supply the words components use, and POSIX and system locales are read.
+- `Checkbox`, `Switch`, `RadioGroup` and `NumberField` take part in forms.
+- Diffs list renamed, binary and mode-only files, mark changed words, note a missing final newline,
+  and wrap long lines with `wrap`.
+- `Markdown` draws footnotes, links localhost and email addresses, and sizes table columns by
+  content. Capped code blocks can be opened.
+- The command palette shows results from every source and supports a debounce and hover focus.
+- The npm package ships the documentation and the agent skill, and new projects get an `AGENTS.md`
+  that points to them.
 
 ### Changed
 
@@ -142,6 +154,17 @@ All notable changes to SyTUI are documented here. The format follows
   `expected` or `unconfirmed`), and `CodeBlock`'s copy button reads Sent or reports failure instead
   of Copied. `copyLabel` and `copyIcon` receive that state instead of a boolean. Konsole is no longer
   counted as taking OSC 52.
+- The first Tab or Shift+Tab on a control that has never shown `focus-visible`, such as the one
+  that holds focus at start, shows it there and moves nothing; the next one moves on.
+- Breaking: in split-footer mode, mouse capture defaults to `"passthrough"`.
+- Breaking: `"main-screen"` is refused with a visible message before the terminal is touched.
+- Breaking: `type="password"` is refused instead of being drawn in clear text.
+- Breaking: the unused extension manifest and stylesheet packet are gone.
+- `ctrl+k` in a keymap means Ctrl+K, whatever the letter's case.
+- Table rows are compact, and a table is one Tab stop whose arrow keys reach controls in cells.
+- Selectable menu items also run their action.
+- The external editor has no time limit unless one is set.
+- `sytui dev` limits V8's young generation to use less memory.
 
 ### Fixed
 
@@ -230,6 +253,58 @@ All notable changes to SyTUI are documented here. The format follows
   side copies that side.
 - Inside tmux a clipboard write also reaches `set-clipboard on` when `load-buffer` fails, and a
   write tmux would silently drop fails.
+- Errors thrown by commands, `useAction` handlers and `onKey` no longer end the app.
+- A control character or odd value in an ARIA attribute, or a screen with many thousands of list
+  items, no longer ends the app.
+- Suspend is refused when no shell could continue the app.
+- A package file touched while the app runs no longer refuses the start; the native library is
+  checked once per start.
+- Apps start with `TERM=vt100` and `TERM=ansi`, and a locale with a non-UTF-8 character set gets
+  ASCII drawing.
+- A failed run releases the terminal and its log. After exit, `rerender` does nothing and `whenIdle`
+  resolves.
+- Cursor shape and colour are restored on `process.exit()`, and `caret-*` colours the caret in cells
+  too.
+- An unanswered clipboard probe no longer turns clipboard reads off.
+- A focused `TerminalSurface` receives Ctrl+C. It keeps new colours after many styles, queues input
+  instead of dropping it, stays responsive under fast output, and does not hold up the app when it
+  closes.
+- Clicking the edge of a scroll area no longer scrolls it, and a selection is dropped when its text
+  moves away.
+- On Windows, stderr no longer writes over the page.
+- Themes read older shadcn HSL triplets, keep class rules beside `:root`, and name `tailwind.theme`
+  in CSS syntax errors.
+- Redirected runs no longer leak stdout listeners, and the profiler reports frames while overlays
+  are open.
+- Disabled fields are neither submitted nor block a form, and a corrected form submits on one Enter.
+- A tag's remove button removes only that tag.
+- Live region text is announced once, when it changes; toggle buttons report whether they are
+  pressed.
+- Split footer no longer erases earlier terminal output when it starts or leaves its first footer in
+  history.
+- Tall menus, lists and popovers stay inside the window and scroll to the focused item.
+- Overlays stack in the order they opened, and a closing modal ignores keys.
+- Tab and arrow keys work in popovers and in controls placed inside a `Toolbar`.
+- Popover and modal content no longer inherits size or field state from its trigger.
+- Toasts all close on time, keep keyboard focus among them and are capped with a count of the rest.
+- Long tooltips wrap, stay while hovered and close on Escape.
+- Items can be dropped onto one-row items, and a tree item cannot be dropped into its own child.
+- Search finds accented text and prefers word starts.
+- Long code and diffs are highlighted once instead of on every render, and large pictures are no
+  longer decoded on every frame.
+- Changed pictures sent through temporary files update in one frame instead of flashing to plain
+  cells.
+- Kitty before 0.40 shows headings at normal size instead of dropping them.
+- A stray size report no longer repaints the screen without end, and a lost button release no longer
+  leaves hover stuck.
+- Closing an app on a terminal that stopped reading ends promptly.
+- Terminals that fail a picture check are laid out for cells; a refused upload is tried again a few
+  times.
+- Scrolled fields redraw their picture, and focused date and time parts keep their first character.
+- Text colour opacity applies, and the spinner of a pending button turns on terminals that draw
+  pixels.
+- Tabs no longer collapse, large corner radii are honoured, and translucent borders paint evenly.
+- Copied selections leave out drawn lines.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 
