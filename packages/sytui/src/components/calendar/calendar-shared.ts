@@ -1,3 +1,4 @@
+import type { DirectHandle } from "../../react/index.ts";
 import { createContext, useContext } from "react";
 import type { CalendarDate, DateFormatter } from "@internationalized/date";
 import { newDateFormatter } from "../shared/lazy-stately.ts";
@@ -17,6 +18,10 @@ export interface CalendarParts {
   readonly firstDayOfWeek: FirstDayOfWeek | undefined;
   /** The calendar's own `aria-label`; each grid appends the months it shows. */
   readonly label: string | undefined;
+  /** Starts following a pointer press on a day of a range, which may turn into a drag. */
+  readonly beginDrag: (date: CalendarDate, target: DirectHandle) => void;
+  /** Extends the dragged range to `date`; false when no drag is being followed. */
+  readonly dragTo: (date: CalendarDate) => boolean;
 }
 
 export const CalendarPartsContext = createContext<CalendarParts | null>(null);

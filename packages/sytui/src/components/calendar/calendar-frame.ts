@@ -13,6 +13,7 @@ import {
 import { DEFAULT_SLOT, provide, Provider } from "../shared/slots.ts";
 import { defineStrings } from "../shared/strings.ts";
 import { TextContext } from "../text/text.ts";
+import { useRangeDrag } from "./calendar-drag.ts";
 import {
   CalendarPartsContext,
   visibleRangeDescription,
@@ -73,7 +74,10 @@ export function CalendarFrame<State extends AnyCalendarState>(
     values: { isDisabled: state.isDisabled, isInvalid: state.isValueInvalid },
     defaultClassName: CALENDAR_CLASS_NAME,
   });
+  const { beginDrag, dragTo } = useRangeDrag(state);
   const parts: CalendarParts = {
+    beginDrag,
+    dragTo,
     state,
     locale,
     direction,

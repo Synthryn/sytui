@@ -280,7 +280,7 @@ export interface CalendarCellProps extends RenderProps<CalendarCellRenderProps> 
  */
 export function CalendarCell(props: CalendarCellProps): ReactElement {
   const refProp = useRefProp(props);
-  const { state, locale } = useCalendarParts("CalendarCell");
+  const { state, locale, beginDrag, dragTo } = useCalendarParts("CalendarCell");
   const { startDate } = useGridParts("CalendarCell");
   const { date } = props;
   const { timeZone, visibleRange } = state;
@@ -303,13 +303,16 @@ export function CalendarCell(props: CalendarCellProps): ReactElement {
   const { hoverProps, isHovered } = useHover({
     isDisabled,
     onHoverStart: () => {
-      if (isRangeState(state)) state.highlightDate(date);
+      if (isRangeState(state) && !dragTo(date)) state.highlightDate(date);
     },
   });
   const { pressProps, isPressed } = usePress({
     isDisabled,
     // The focused date (the one Tab stop) moves when the press ends: moving it earlier would change the
     // tab order between press and release, and the host then drops the release.
+    onPressStart: (event) => {
+      if (isSelectable && event.pointerType === "mouse") beginDrag(date, event.target);
+    },
     onPressEnd: () => state.setFocusedDate(date),
     onPress: () => {
       if (isSelectable) state.selectDate(date);
