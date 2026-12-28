@@ -472,12 +472,14 @@ function sourceTextOf(graph: ReturnType<typeof createHostLink>["graph"], node: s
   if (instance === undefined || instance.text === null) return undefined;
   let line: string | null = null;
   let box: string | null = null;
+  let cell: string | null = null;
   for (let up = instance.parent; up !== null; up = up.parent) {
+    if (up.tag === "td" || up.tag === "th") cell ??= up.handle.node.toString(10);
     if (up.props["data-text-line"] !== undefined) line ??= up.handle.node.toString(10);
     const name: unknown = up.props["data-selection-box"];
     if (typeof name === "string") box ??= name;
   }
-  return { text: instance.text, line, box };
+  return { text: instance.text, line, box, cell };
 }
 
 export function createDirectAppAssembly(options: DirectAppAssemblyOptions): DirectAppAssembly {
