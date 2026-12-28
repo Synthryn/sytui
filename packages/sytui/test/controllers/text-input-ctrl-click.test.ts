@@ -7,18 +7,14 @@ describe("Ctrl+click in a field", () => {
       value: "hello world",
       viewport: { width: 20, height: 1 },
     });
-    const press = (column: number, modifiers: string[]) =>
-      input.dispatch({
-        kind: "pointer",
-        phase: "press",
-        gesture: "activate",
-        column,
-        row: 0,
-        modifiers,
-      });
+    const click = (column: number, modifiers: string[]) => {
+      for (const phase of ["press", "release"] as const) {
+        input.dispatch({ kind: "pointer", phase, gesture: "activate", column, row: 0, modifiers });
+      }
+    };
 
-    press(2, []);
-    press(8, ["ctrl"]);
+    click(2, []);
+    click(8, ["control"]);
 
     const { selectionStart, selectionEnd } = input.snapshot;
     expect([selectionStart, selectionEnd]).toEqual([2, 8]);

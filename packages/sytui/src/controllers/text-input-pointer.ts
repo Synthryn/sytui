@@ -151,7 +151,7 @@ function dispatchPointerPress(
   }
   // Terminals keep Shift+click for their own selection, so Ctrl+click extends too.
   const extending = (input.modifiers ?? []).some(
-    (modifier) => modifier === "shift" || modifier === "control" || modifier === "ctrl",
+    (modifier) => modifier === "shift" || modifier === "control",
   );
   const clicks = extending ? 1 : (input.clickCount ?? 1);
   const unit = clicks >= 3 ? "line" : clicks === 2 ? "word" : "character";
