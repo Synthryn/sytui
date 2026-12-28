@@ -6,6 +6,8 @@
 
 use std::fmt::Write as _;
 
+use sytui_engine::{default_unicode_profile, segment_utf8};
+
 /// Far enough to reach any screen edge with a relative move, which stops there.
 const EDGE: u32 = 9999;
 
@@ -94,6 +96,41 @@ pub(super) fn print_lines(out: &mut Vec<u8>, lines: &[String], background: &[u8]
         out.extend_from_slice(line.as_bytes());
         out.extend_from_slice(b"\r\n");
     }
+}
+
+/// Screen rows a printed line takes at `columns`: escape sequences take no cells, and a wide
+/// character that does not fit starts the next row.
+pub(super) fn screen_rows(line: &str, columns: u16) -> usize {
+    let mut text = String::with_capacity(line.len());
+    let mut characters = line.chars();
+    while let Some(character) = characters.next() {
+        if character != '\x1b' {
+            text.push(character);
+            continue;
+        }
+        match characters.next() {
+            // A control sequence ends at its first byte in `@..~`.
+            Some('[') => _ = characters.find(|next| ('@'..='~').contains(next)),
+            // A command string (link, mark) ends at BEL or `ESC \`.
+            Some(']') => {
+                if characters.find(|next| matches!(next, '\x07' | '\x1b')) == Some('\x1b') {
+                    characters.next();
+                }
+            }
+            _ => {}
+        }
+    }
+    let columns = usize::from(columns.max(1));
+    let mut rows = 1;
+    let mut used = 0;
+    for cluster in segment_utf8(text.as_bytes(), default_unicode_profile()).clusters() {
+        if used + cluster.width > columns {
+            rows += 1;
+            used = 0;
+        }
+        used += cluster.width;
+    }
+    rows
 }
 
 /// Where a frame left the cursor, as footer-relative zero-based cells.

@@ -204,23 +204,43 @@ impl SplitFooter {
         out
     }
 
-    /// Replace the `erase` rows right above the footer with `lines`, leaving history alone.
-    fn rewrite_above(&mut self, size: (u16, u16), erase: u16, lines: &[String]) -> Vec<u8> {
+    /// Swap the `replaced` rows right above the footer for `lines[kept..]`, leaving history alone.
+    /// Rows the terminal no longer shows cannot be reached, so then everything is cleared and all
+    /// of `lines` written again.
+    fn rewrite_above(
+        &mut self,
+        size: (u16, u16),
+        replaced: &[String],
+        lines: &[String],
+        kept: usize,
+    ) -> Vec<u8> {
+        let (columns, rows) = size;
+        let room = usize::from(rows - self.height(rows));
+        let fresh = &lines[kept.min(lines.len())..];
+        let count = |lines: &[String]| -> usize {
+            lines.iter().map(|line| bytes::screen_rows(line, columns)).sum()
+        };
+        let erase = count(replaced);
+        if erase > room || count(fresh) > room {
+            let mut out = self.clear_scrollback(size);
+            out.extend_from_slice(&self.write_above(size, lines));
+            return out;
+        }
         let mut out = BEGIN_SYNCHRONIZED.to_vec();
         match self.placed {
-            Some((columns, rows)) if (columns, rows) != size => {
-                self.home_after_resize(&mut out, columns, size.0);
+            Some(placed) if placed != size => {
+                self.home_after_resize(&mut out, placed.0, columns);
             }
-            Some(_) => self.home(&mut out, size.1),
+            Some(_) => self.home(&mut out, rows),
             None => self.settle(&mut out, size),
         }
         self.placed = Some(size);
-        csi(&mut out, u32::from(erase), 'A');
+        csi(&mut out, u32::try_from(erase).unwrap_or(u32::MAX), 'A');
         out.extend_from_slice(b"\x1b[0m");
         out.extend_from_slice(CLEAR_BELOW);
-        bytes::print_lines(&mut out, lines, &self.background);
+        bytes::print_lines(&mut out, fresh, &self.background);
         let bottom = !self.settings.anchor_cursor;
-        bytes::reserve(&mut out, self.height(size.1), bottom);
+        bytes::reserve(&mut out, self.height(rows), bottom);
         self.at_bottom = bottom;
         self.cursor = Cell::default();
         self.repaint = true;
@@ -403,15 +423,18 @@ impl NativeTerminal {
         self.footer_operation(cancel, |footer, size| footer.write_above(size, rows))
     }
 
-    /// Replace the `erase` rows above the footer with `rows`.
+    /// Lay the rows above the footer out again after the width changed.
     pub(crate) fn rewrite_above(
         &mut self,
-        erase: u16,
+        replaced: &[String],
         rows: &[String],
+        kept: usize,
         cancel: &AtomicBool,
     ) -> BindingResult<()> {
         self.retire_footer_graphics(cancel)?;
-        self.footer_operation(cancel, |footer, size| footer.rewrite_above(size, erase, rows))
+        self.footer_operation(cancel, |footer, size| {
+            footer.rewrite_above(size, replaced, rows, kept)
+        })
     }
 
     pub(crate) fn clear_scrollback(&mut self, cancel: &AtomicBool) -> BindingResult<()> {

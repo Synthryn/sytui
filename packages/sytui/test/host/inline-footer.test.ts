@@ -257,14 +257,24 @@ describe("inline split-footer", () => {
     await frame("f1", "f2", "f3");
     expect(terminal.handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
     flush();
-    const exit = new TextDecoder().decode(
-      output.writes.find((bytes) => new TextDecoder().decode(bytes).includes("\u001b[10;1H")),
-    );
+    const exit = output.writes
+      .map((bytes) => new TextDecoder().decode(bytes))
+      .findLast((text) => text.includes("\u001b[10;1H"));
     expect(exit).toBe("\u001b[0m\u001b[?6l\u001b[r\u001b[10;1H\r\n");
     expect(view.lines().slice(6, 9)).toEqual(["f1", "f2", "f3"]);
     expect(view.row).toBe(9);
     expect(view.column).toBe(0);
     expect(view.origin).toBe(false);
     expect([view.top, view.bottom]).toEqual([0, 9]);
+  });
+
+  it("scrolls earlier output up before the first frame and sets no one-row region", async () => {
+    const { output, terminal, frame } = setup();
+    await terminal.handle.setFooterHeight(1);
+    await frame("only");
+    const written = output.writes.map((bytes) => new TextDecoder().decode(bytes)).join("");
+    const regions = [...written.matchAll(/\u001b\[(\d+);(\d+)r/g)];
+    expect(regions.filter(([, top, bottom]) => top === bottom)).toEqual([]);
+    expect(written).toContain("\u001b[10;1H\n");
   });
 });

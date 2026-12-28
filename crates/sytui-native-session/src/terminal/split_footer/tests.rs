@@ -74,4 +74,27 @@ mod split_footer {
         terminal.clear_scrollback(&AtomicBool::new(false)).expect("clear");
         assert!(written(&mut terminal).contains("\x1b[2J\x1b[3J"));
     }
+
+    #[test]
+    fn rows_that_still_fit_are_laid_out_again_without_clearing_anything() {
+        let mut terminal = footer(SplitFooterSettings { rows: ROWS, ..Default::default() });
+        first_write(&mut terminal);
+        // Twelve columns of output on ten: the old row now takes two screen rows.
+        let old = vec!["\x1b[1mabcdefghijkl".to_owned()];
+        let new = vec!["kept".to_owned(), "abcdefghij".to_owned()];
+        terminal.rewrite_above(&old, &new, 1, &AtomicBool::new(false)).expect("rewrite");
+        let output = written(&mut terminal);
+
+        assert!(output.contains("\x1b[2A\x1b[0m\x1b[J"), "{output:?}");
+        assert!(!output.contains("\x1b[2J") && !output.contains("kept"), "{output:?}");
+    }
+
+    #[test]
+    fn rows_that_left_the_screen_are_replaced_by_a_full_clear() {
+        let mut terminal = footer(SplitFooterSettings { rows: ROWS, ..Default::default() });
+        first_write(&mut terminal);
+        let rows = vec!["row".to_owned(); 6];
+        terminal.rewrite_above(&rows, &rows, 0, &AtomicBool::new(false)).expect("rewrite");
+        assert!(written(&mut terminal).contains("\x1b[2J\x1b[3J"));
+    }
 }
