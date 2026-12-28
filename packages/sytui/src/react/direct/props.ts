@@ -207,10 +207,7 @@ function isReserved(kind: DirectKind, name: string): boolean {
 }
 
 /** Scalar semantics of an input, as native snapshots read them. */
-function semanticProperties(
-  semantics: unknown,
-  masked: unknown,
-): Map<string, SlicePropertyValue> {
+function semanticProperties(semantics: unknown, masked: unknown): Map<string, SlicePropertyValue> {
   const out = new Map<string, SlicePropertyValue>([
     ["semanticRole", { kind: "text", value: "textbox" }],
   ]);
@@ -289,12 +286,7 @@ export function emitCreateProperties(
     operations.push({ kind: "set-property", handle, name: "overlay", value: TRUE });
   if (kind === "input") {
     operations.push({ kind: "set-property", handle, name: "inputFocused", value: FALSE });
-    diffMaps(
-      handle,
-      new Map(),
-      semanticProperties(props.semantics, props.inputMask),
-      operations,
-    );
+    diffMaps(handle, new Map(), semanticProperties(props.semantics, props.inputMask), operations);
   }
 }
 
