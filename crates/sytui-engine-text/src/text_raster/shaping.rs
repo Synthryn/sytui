@@ -357,7 +357,9 @@ impl ShapedText {
             if text.as_bytes().get(start) == Some(&b'\t') {
                 let tab_stop = step * f32::saturating_from(SYTUI_TAB_SIZE);
                 if tab_stop > 0.0 {
-                    step = tab_stop - pen.rem_euclid(tab_stop);
+                    let rest = tab_stop - pen.rem_euclid(tab_stop);
+                    // A pen that float error left just short of a stop goes on to the next one.
+                    step = if rest < step / 2.0 { rest + tab_stop } else { rest };
                 }
             }
             pen += step;
