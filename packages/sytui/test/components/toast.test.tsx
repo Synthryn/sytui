@@ -275,3 +275,41 @@ describe("Toast", () => {
     },
   );
 });
+
+describe("Toast queue", () => {
+  afterEach(async () => {
+    vi.useRealTimers();
+    await unmountAll();
+  });
+
+  it("closes every toast added in the same tick with the same timeout", async () => {
+    const queue = new ToastQueue<Content>();
+    const view = await mount(app(queue), SIZE);
+    vi.useFakeTimers(FROZEN_CLOCK);
+    queue.add({ title: "First" }, { timeout: 5000 });
+    queue.add({ title: "Second" }, { timeout: 5000 });
+    await tick(view, queue, 0);
+    await tick(view, queue, 6000);
+    expect(queue.visibleToasts).toHaveLength(0);
+  });
+
+  it("hands focus to the next toast when the focused one is closed", async () => {
+    const queue = new ToastQueue<Content>();
+    const pressed = vi.fn();
+    const page = h(
+      "view",
+      { className: "w-full h-full flex-col" },
+      h(Button, { onPress: pressed }, "Approve"),
+      h(ToastRegion<Content>, { queue, children: Item }),
+    );
+    const view = await mount(page, SIZE);
+    queue.add({ title: "First" });
+    queue.add({ title: "Second" });
+    await view.rerender(page);
+    await view.user.keyboard("{F6}");
+    await view.user.keyboard("{Enter}");
+    await view.user.keyboard("{Enter}");
+    expect(queue.visibleToasts).toHaveLength(0);
+    expect(pressed).not.toHaveBeenCalled();
+  });
+});
