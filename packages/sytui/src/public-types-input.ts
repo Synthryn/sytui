@@ -164,6 +164,8 @@ export interface SytuiInputMouseEvent extends SytuiInputEventBase {
   readonly isPrimary?: boolean;
   readonly contactCount?: number;
   readonly contactPolicy?: SytuiPointerContactPolicy;
+  /** When the report arrived, on the host's monotonic clock. */
+  readonly arrivedAtMs?: number;
 }
 
 export type SytuiInputPointerEvent = SytuiInputMouseEvent &
