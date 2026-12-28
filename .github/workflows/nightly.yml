@@ -83,6 +83,12 @@ jobs:
           SOURCE_DATE_EPOCH: "0"
           SYTUI_NATIVE_VERIFY_REPRODUCIBLE: "1"
         run: bash scripts/ci/hermetic.sh pnpm run build
+      - name: Draw a frame from the packed packages
+        run: node scripts/release/dry-run.mjs
+      # The check tiers run on neither of these platforms.
+      - name: Unit tests
+        if: matrix.cell == 'linux-arm64-gnu' || matrix.cell == 'darwin-x64'
+        run: pnpm --filter=@synthryn/sytui run test:unit
       - run: node scripts/release/npm-stage.mjs natives --out=dist/npm --source="${{ needs.plan.outputs.sha }}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

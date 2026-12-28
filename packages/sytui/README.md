@@ -11,8 +11,9 @@ npm i @synthryn/sytui react
 ```
 
 Alpha: APIs can change between releases. Requires Node.js 22.22.1+ (22.x), 24.15+ (24.x) or 26,
-and React 19.3 or newer. Native packages cover macOS and Linux (glibc), arm64 and x64. Windows is
-not supported. In `tsconfig.json`, set `"jsx": "react-jsx"` and
+and React 19.3 or newer. Native packages cover macOS and Linux (glibc), arm64 and x64. No Windows
+package is released yet; SyTUI can be built from source there (see the repository's development
+guide). In `tsconfig.json`, set `"jsx": "react-jsx"` and
 `"jsxImportSource": "@synthryn/sytui"`.
 
 ## Example

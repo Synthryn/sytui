@@ -162,6 +162,10 @@ Hyper is still refused before command matching: handle the raw key event instead
 
 ## Behaviour notes
 
+- **Long documents.** An element tree holds at most 65,536 elements; past that the app ends with a
+  render error. Decoded pictures are kept within 64 MiB. Put long content in `VirtualFeed` or a
+  `Virtualizer`, which mount only the visible rows.
+
 Behaviour the components and engine guarantee, or do not.
 
 ### Units, grid items and the root

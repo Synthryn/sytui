@@ -35,8 +35,8 @@ Terminal, the classic console and WezTerm. The classic console pastes from its w
 
 ## Terminals and routes
 
-The route (Kitty graphics or cells) is chosen from what the terminal answers, never from its
-name. Rows dated 2026-12-23 and 2026-12-24 are measurement runs made before this release; later
+The route (Kitty graphics or cells) is chosen from what the terminal answers, with three exceptions
+by name: Rex and xterm.js (VS Code) get cells, and so does Apple Terminal. Rows dated 2026-12-23 and 2026-12-24 are measurement runs made before this release; later
 changes to the route have not been re-run on them.
 
 | Terminal and host                               | Route          | Result                                                                                                   |
@@ -55,7 +55,7 @@ changes to the route have not been re-run on them.
 | Rex, WSL2, 2026-12-24                           | Cell           | Cells by rule; pixels drew correctly when asked for.                                                     |
 | Windows Terminal 1.25 and conhost, 2026-12-24   | Cell           | Measured from WSL2.                                                                                      |
 | VS Code terminal, default settings              | Cell           | Complete page.                                                                                           |
-| VS Code terminal with images on                 | Kitty graphics | Broken: all labels vanish.                                                                               |
+| VS Code terminal with images on                 | Cell           | Cells by rule: it hides the text beside pictures.                                                        |
 | Apple Terminal                                  | Cell           | No pictures, no frame marks, and it prints picture commands as text. Set `SYTUI_RENDERER=cell`.          |
 | tmux (3.4, 3.7c, next-3.9)                      | Cell           | No graphics by default. The opt-in is experimental: see below.                                           |
 | Zellij 0.45.1 and 0.46.1                        | Cell           | Cells are correct. 0.46.1 accepts placements but not frame edits; SyTUI uses cells in Zellij either way. |

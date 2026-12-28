@@ -2,7 +2,8 @@
 
 `sytui-frontend` routes already-typed `SemanticEvent` values to callbacks owned
 by the application. It owns no renderer, component model, layout algorithm or
-terminal I/O.
+terminal I/O. Apps written in Rust alone, and extensions, are not goals of the
+first stable line.
 
 ## Semantic callbacks
 

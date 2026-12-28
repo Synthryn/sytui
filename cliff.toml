@@ -50,6 +50,7 @@ tag_pattern = "^v[0-9]+\\.[0-9]+\\.[0-9]+(-alpha\\.[0-9]+)?$"
 # Drop internal tracker codes, issue numbers and release markers from subjects.
 commit_preprocessors = [
   { pattern = '[ \t]*\((?:(?:[A-Z]-?[0-9]+|#[0-9]+)(?:, *)?)+\)', replace = "" },
+  { pattern = '^([a-z]+(?:\([^)\n]*\))?!?: )S[0-9]+: ', replace = "${1}" },
   { pattern = '^([a-z]+(?:\([^)\n]*\))?!?: )ALPHA ', replace = "${1}" },
 ]
 sort_commits = "oldest"

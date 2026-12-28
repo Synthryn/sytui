@@ -6,6 +6,8 @@ language grammars, and map the result to HTML-vocabulary elements styled with Ta
 Every class, marker, label and default is configuration, so an app re-skins them without
 touching a component.
 
+<!-- docs-example: skip -->
+
 ```tsx
 import { Markdown } from "@synthryn/sytui";
 
@@ -78,6 +80,8 @@ the app's `textSelection` controller sees.
 
 ## CodeBlock
 
+<!-- docs-example: skip -->
+
 ```tsx
 <CodeBlock language="ts" code={source} lineNumbers highlightLines={[3, [7, 9]]} />
 ```
@@ -99,6 +103,8 @@ window far into a huge input shows plain text for the render that cannot reach i
 `parseBudget` lines, and the block asks again until it fills in.
 
 ## DiffView
+
+<!-- docs-example: skip -->
 
 ```tsx
 <DiffView patch={gitDiff} mode="split" />

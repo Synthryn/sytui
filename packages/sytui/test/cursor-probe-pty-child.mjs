@@ -8,8 +8,13 @@ import { run } from "../dist/index.js";
 // which phase the bytes after them belong to.
 const marker = (name, detail = {}) =>
   process.stdout.write(`\u001b]9;sytui-cursor-probe:${JSON.stringify({ name, ...detail })}\u0007`);
-const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 const authority = process.env.SYTUI_TEST_CURSOR_AUTHORITY ?? "configured";
+
+// The parent types a key after it has dealt with the challenges. Input is read in order, so the
+// replies before the key are applied once it arrives. A multiplexer or dumb route never probes.
+const probes = !process.env.TMUX && process.env.TERM !== "dumb";
+let settle = () => undefined;
+const settled = new Promise((resolve) => (settle = resolve));
 
 let setLine;
 function Screen() {
@@ -17,7 +22,7 @@ function Screen() {
   setLine = update;
   return createElement(
     "view",
-    { className: "flex flex-col" },
+    { className: "flex flex-col", focusable: true, autoFocus: true, onKeyDown: () => settle() },
     createElement("text", null, "stable-header"),
     createElement("text", null, line),
   );
@@ -57,8 +62,7 @@ const running = handle.waitUntilExit().then(
     return cause;
   },
 );
-// lint-tests-allow no-real-sleep: the startup probes end on host deadlines that expose no event
-await Promise.race([sleep(2_000), running]);
+if (probes) await Promise.race([settled, running]);
 try {
   if (runFailure !== null) throw runFailure;
   marker("settled");

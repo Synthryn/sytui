@@ -15,6 +15,8 @@ export const DOCUMENTS = Object.freeze([
   "docs/guides/api.md",
   "docs/guides/product-guide.md",
   "docs/guides/sizing.md",
+  "docs/guides/markdown.md",
+  "skills/sytui/SKILL.md",
 ]);
 
 /** The `ts`/`tsx` fenced blocks of one Markdown source, with the line each starts on. */

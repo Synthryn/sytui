@@ -2,6 +2,20 @@
 
 Setup and the native build requirements are in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
+## Building on Windows
+
+No Windows package is released, so build it from a checkout. You need the Node.js and Rust versions
+named in [CONTRIBUTING.md](../CONTRIBUTING.md) and the Visual Studio C++ build tools. In PowerShell:
+
+```sh
+corepack enable
+pnpm install --frozen-lockfile
+pnpm run build:typescript
+node scripts/build/native-packages.mjs notices
+pnpm --filter=@synthryn/sytui run build:native
+node packages/sytui/test/host/windows-native-smoke.mjs
+```
+
 ## Checks
 
 ```sh
@@ -89,6 +103,20 @@ To change a budget, take at least five warm runs on a quiet machine and set it t
 times 1.2, rounded up. A budget the current code meets stays as it is; a budget a change makes you
 miss is a regression. After an intentional frame-bench change, run
 `node scripts/bench/check-budgets.mjs --write-baseline`.
+
+## Unsafe code
+
+The workspace denies `unsafe_code`; each exception carries `#[expect(unsafe_code, reason = ..)]`.
+`scripts/check/unsafe-code.test.mjs` fails when the counts differ from this table, so a new use
+shows up in review.
+
+| File                                                     | Uses | Why                                 |
+| -------------------------------------------------------- | ---- | ----------------------------------- |
+| `crates/sytui-engine/benches/frame_bench.rs`             | 7    | counting allocator of the benchmark |
+| `crates/sytui-native-session/src/types/frame_napi.rs`    | 2    | Node-API value traits               |
+| `crates/sytui-native-session/src/types/geometry_napi.rs` | 12   | Node-API value traits               |
+| `crates/sytui-terminal/src/child_pty/process.rs`         | 1    | child process set-up                |
+| `crates/sytui-terminal/src/platform/windows.rs`          | 11   | Win32 console calls                 |
 
 ## Documentation
 

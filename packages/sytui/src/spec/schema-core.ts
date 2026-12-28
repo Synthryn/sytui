@@ -139,29 +139,6 @@ const SCENE_NODE = object(
   ["id", "kind", "children", "props", "style", "semantics", "bindings", "portalTarget"],
 );
 
-const EXTENSION_MANIFEST = object({
-  manifestRevision: literal("0.1"),
-  packageId: reference("Identifier"),
-  artifactVersion: string({ minLength: 1, maxLength: 128 }),
-  artifactDigest: reference("Sha256"),
-  contractId: literal("sytui.core"),
-  contractRevision: literal("0.15"),
-  semanticHash: reference("Sha256"),
-  contributionId: reference("Identifier"),
-  displayName: string({ minLength: 1, maxLength: 256 }),
-  extensionClass: enumeration("backend", "component", "declarative", "library"),
-  capabilityRequests: array(reference("CapabilityRequest"), { maxItems: 256 }),
-  resourceProfile: reference("ResourceProfile"),
-  stateSchemaRevision: reference("Uint64"),
-  platforms: array(reference("Identifier"), { maxItems: 64, uniqueItems: true }),
-  licenseExpression: string({ minLength: 1, maxLength: 256 }),
-  publisher: object({
-    name: string({ minLength: 1, maxLength: 256 }),
-    source: string({ minLength: 1, maxLength: 2048 }),
-  }),
-  provenanceDigest: nullable(reference("Sha256")),
-});
-
 const TASK_OUTCOME: JsonSchemaNode = {
   oneOf: [
     object({
@@ -224,7 +201,6 @@ export const CORE_SCHEMA: JsonSchemaDocument = document(
     CompatibilityAxes: COMPATIBILITY_AXES,
     ContractArtifactDigests: CONTRACT_ARTIFACT_DIGESTS,
     ContractManifest: CONTRACT_MANIFEST,
-    ExtensionManifest: EXTENSION_MANIFEST,
     FailureRecord: FAILURE_RECORD,
     TaskOutcome: TASK_OUTCOME,
   },

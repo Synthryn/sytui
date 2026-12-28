@@ -257,21 +257,20 @@ def protocol() -> None:
         data = bytes.fromhex(vector["hex"])
         mode = 1 if data[:4] == b"SYTE" else 0
         write("protocol", bytes([mode]) + data)
-    for mode, name in ((2, "style_authoring"), (3, "stylesheet_syntax")):
-        path = os.path.join(ROOT, "crates/sytui-protocol/src", name, "generated.rs")
-        with open(path) as handle:
-            source = handle.read()
-        magic = re.search(r'MAGIC: &\[u8; 4\] = b"(....)"', source).group(1).encode()
-        digest = re.search(r"DIGEST: \[u8; 32\] = \[(.*?)\];", source, re.S).group(1)
-        digest = bytes(int(part, 0) for part in digest.replace("\n", " ").split(",") if part.strip())
-        major = int(re.search(r"MAJOR: u16 = (\d+)", source).group(1))
-        minor = int(re.search(r"MINOR: u16 = (\d+)", source).group(1))
-        header = magic + struct.pack("<HH", major, minor) + digest
-        write("protocol", bytes([mode]) + header)
-        write("protocol", bytes([mode]) + header + b"\x01" + b"\0" * 16)
-        write("protocol", bytes([mode]) + header + struct.pack("<I", 9) + b"a{b:c;}\n " + b"\0" * 8)
-    write("protocol", b"\x04\x01" + b"\0" * 12)
-    write("protocol", b"\x04\x01\x01\x00\x00\x00\x01" + struct.pack("<ffff", 1.0, 2.0, 30.0, 40.0))
+    path = os.path.join(ROOT, "crates/sytui-protocol/src/style_authoring/generated.rs")
+    with open(path) as handle:
+        source = handle.read()
+    magic = re.search(r'MAGIC: &\[u8; 4\] = b"(....)"', source).group(1).encode()
+    digest = re.search(r"DIGEST: \[u8; 32\] = \[(.*?)\];", source, re.S).group(1)
+    digest = bytes(int(part, 0) for part in digest.replace("\n", " ").split(",") if part.strip())
+    major = int(re.search(r"MAJOR: u16 = (\d+)", source).group(1))
+    minor = int(re.search(r"MINOR: u16 = (\d+)", source).group(1))
+    header = magic + struct.pack("<HH", major, minor) + digest
+    write("protocol", bytes([2]) + header)
+    write("protocol", bytes([2]) + header + b"\x01" + b"\0" * 16)
+    write("protocol", bytes([2]) + header + struct.pack("<I", 9) + b"a{b:c;}\n " + b"\0" * 8)
+    write("protocol", b"\x03\x01" + b"\0" * 12)
+    write("protocol", b"\x03\x01\x01\x00\x00\x00\x01" + struct.pack("<ffff", 1.0, 2.0, 30.0, 40.0))
 
 
 def main() -> None:

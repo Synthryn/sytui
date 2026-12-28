@@ -83,16 +83,21 @@ def settle(path, quiet=2.0, limit=30.0):
         time.sleep(0.1)
 
 
+def start_as(kitty):
+    """Kitty before 0.35 cannot start hidden."""
+    text = subprocess.run([kitty, "--help"], capture_output=True, text=True, check=True).stdout
+    return "hidden" if "hidden" in text.split("--start-as", 1)[1][:600] else "minimized"
+
+
 def run(kitty, out, scenario):
     log = os.path.join(out, scenario + ".log")
     socket = "unix:" + os.path.join(tempfile.mkdtemp(prefix="sytui-kitty-"), "s")
     env = {k: v for k, v in os.environ.items() if not re.match(r"KITTY_|TMUX|ZELLIJ|STY$|SSH_|REX_|SYTUI_|NO_COLOR", k)}
     terminal = subprocess.Popen(
-        [kitty, "--config=NONE", "--start-as=hidden", "-o", "allow_remote_control=yes", "-o", "font_size=12",
+        [kitty, "--config=NONE", f"--start-as={start_as(kitty)}", "-o", "allow_remote_control=yes", "-o", "font_size=12",
          "--listen-on", socket, "--", sys.executable, os.path.abspath(__file__), "--relay", log,
          "node", os.path.join(HERE, "release-app.mjs")],
         env=env,
-        stderr=subprocess.DEVNULL,
     )
     remote = lambda *args: subprocess.run([kitty, "@", "--to", socket, *args], check=True, capture_output=True)
     key = lambda name: (remote("send-key", name), settle(log))

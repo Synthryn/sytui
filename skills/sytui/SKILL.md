@@ -82,6 +82,7 @@ Vertical padding comes in whole rows. `Button`, text fields, selects and pickers
 
 ```tsx
 import { render } from "@synthryn/sytui/testing";
+import { App } from "./app.tsx";
 
 const view = await render(<App />, { columns: 40, rows: 10 });
 try {

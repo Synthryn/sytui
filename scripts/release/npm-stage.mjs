@@ -83,18 +83,19 @@ function stagedManifest(manifest, { registry, source, natives = [] }) {
   return withNativeOptionalDependencies(staged, natives, manifest.version);
 }
 
-function pack(directory, out, options, { exclude } = {}) {
+// `extras` are repository directories that ship in the package under the same name.
+function pack(directory, out, options, { exclude, extras = [] } = {}) {
   const work = mkdtempSync(join(tmpdir(), "sytui-npm-stage-"));
   try {
     cpSync(directory, work, {
       recursive: true,
       filter: (path) => !path.endsWith(`${sep}node_modules`) && path !== exclude,
     });
+    for (const name of extras) cpSync(join(ROOT, name), join(work, name), { recursive: true });
     const manifestPath = join(work, "package.json");
-    writeFileSync(
-      manifestPath,
-      `${JSON.stringify(stagedManifest(readJson(manifestPath), options), null, 2)}\n`,
-    );
+    const staged = stagedManifest(readJson(manifestPath), options);
+    if (extras.length > 0) staged.files = [...staged.files, ...extras];
+    writeFileSync(manifestPath, `${JSON.stringify(staged, null, 2)}\n`);
     // npm 10 reports an array, npm 12 an object keyed by package name.
     const [{ filename }] = Object.values(
       JSON.parse(
@@ -164,6 +165,8 @@ function stageMain(out, { requireAll, ...options }) {
     { ...options, natives: cells.map(nativeName) },
     {
       exclude: join(HOST, "dist/native"),
+      // The skill names these paths, so an agent finds them in node_modules.
+      extras: ["docs", "skills"],
     },
   );
 }

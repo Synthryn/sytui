@@ -100,7 +100,10 @@ const OWN_STEPS = {
     step("native-artifact", pnpm("build"), {
       env: { SYTUI_NATIVE_VERIFY_REPRODUCIBLE: "1", SOURCE_DATE_EPOCH: "0" },
     }),
+    // Every package build empties the showcase output, and the closure packs the showcase as built.
+    step("showcase-build", ["pnpm", "--dir", "showcase", "run", "build"]),
     step("package-closure", pnpm("pack:closure", "dist/packaged-closure")),
+    step("clean-consumer", pnpm("check:clean-consumer")),
     ...["node", "bun"].flatMap((runtime) => [
       step(`runtime-host-${runtime}`, [
         "pnpm",
@@ -165,7 +168,7 @@ export function tierSteps(tier) {
 }
 
 const runtimeShard = (runtime) => ({
-  needs: ["build", "package-closure"],
+  needs: ["build", "showcase-build", "package-closure"],
   steps: [`runtime-host-${runtime}`, `runtime-slice-${runtime}`, `runtime-showcase-${runtime}`],
 });
 const asanShard = (...targets) => ({ steps: ["rust-sanitizer"], targets });
@@ -218,7 +221,9 @@ export const SHARDS = Object.freeze({
   tsan: { steps: ["rust-tsan"] },
   miri: { steps: ["rust-miri"] },
   memcheck: { needs: ["build"], steps: ["node-memcheck"] },
-  artifact: { steps: ["native-artifact", "package-closure"] },
+  artifact: {
+    steps: ["native-artifact", "showcase-build", "package-closure", "clean-consumer"],
+  },
   "runtime-node": runtimeShard("node"),
   "runtime-bun": runtimeShard("bun"),
   "docs-audit": { steps: ["docs-build", "audit-npm", "audit-cargo"] },

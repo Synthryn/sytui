@@ -156,6 +156,10 @@ function llmsTxt(sections, pages) {
   ].join("\n")}`;
 }
 
+/** The sidebar as VitePress reads it: a link without a leading slash resolves against the current page. */
+export const sidebarJson = (sections) =>
+  JSON.stringify(sections, (key, value) => (key === "link" ? `/${value}` : value));
+
 export function writeAgentFiles(siteDir, sections, pages) {
   const put = (path, text) => {
     mkdirSync(dirname(join(siteDir, path)), { recursive: true });
@@ -192,7 +196,7 @@ async function writeStage() {
     mkdirSync(dirname(join(STAGE, site)), { recursive: true });
     writeFileSync(join(STAGE, site), escapeTags(text));
   }
-  writeFileSync(join(STAGE, "sidebar.json"), JSON.stringify(staged.sections));
+  writeFileSync(join(STAGE, "sidebar.json"), sidebarJson(staged.sections));
   for (const directory of ["web/public", "docs/public"])
     if (existsSync(join(ROOT, directory)))
       cpSync(join(ROOT, directory), join(STAGE, "public"), { recursive: true });

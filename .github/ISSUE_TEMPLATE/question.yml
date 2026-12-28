@@ -1,0 +1,17 @@
+name: Question
+description: Ask how to do something with SyTUI
+labels: ["question"]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+      description: What are you trying to do, and what have you tried? Never include credentials or tokens.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: SyTUI version
+    validations:
+      required: false

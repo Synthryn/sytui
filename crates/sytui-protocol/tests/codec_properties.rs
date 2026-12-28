@@ -4,7 +4,7 @@
 use proptest::prelude::*;
 use sytui_protocol::{
     CURRENT_PROTOCOL_REVISION, EventBatch, EventSequence, Mutation, MutationBatch, SemanticEvent,
-    TransactionId, decode_style_authoring, decode_stylesheet_syntax,
+    TransactionId, decode_style_authoring,
 };
 
 fn check(bytes: &[u8]) -> Result<(), TestCaseError> {
@@ -20,7 +20,6 @@ fn check(bytes: &[u8]) -> Result<(), TestCaseError> {
         prop_assert_eq!(EventBatch::decode(&encoded), Ok(batch));
     }
     let _style = decode_style_authoring(bytes);
-    let _syntax = decode_stylesheet_syntax(bytes);
     Ok(())
 }
 

@@ -10,20 +10,6 @@ const mode = process.argv[2] ?? "--write";
 if (mode !== "--write" && mode !== "--check") throw new Error("expected --write or --check");
 const contracts = [
   {
-    name: "stylesheet-syntax",
-    typescript: false,
-    id: "sytui.stylesheet.syntax",
-    magic: "SYCS",
-    prefix: "STYLESHEET_SYNTAX",
-    directory: "spec",
-    groups: [
-      ["limits", "LIMIT"],
-      ["nodeTags", "NODE"],
-      ["atRuleTags", "AT_RULE"],
-      ["tokenTags", "TOKEN"],
-    ],
-  },
-  {
     name: "style-authoring",
     id: "sytui.style.authoring",
     magic: "SYSA",
@@ -97,7 +83,7 @@ function generate(contract) {
     );
     execFileSync("rustfmt", ["--edition", "2021", generatedRust], { cwd: root, stdio: "inherit" });
     for (const [generated, checked] of [
-      ...(contract.typescript === false ? [] : [[generatedTs, tsPath]]),
+      [generatedTs, tsPath],
       [generatedRust, rustPath],
       [generatedManifest, manifestPath],
     ]) {

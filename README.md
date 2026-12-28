@@ -19,7 +19,8 @@ Alpha, pre-release: APIs can change between releases.
 ## Install
 
 You need Node.js 22.22.1+ (22.x), 24.15+ (24.x) or 26 and React 19.3 or newer. Native packages cover macOS and Linux
-(glibc), arm64 and x64. Windows is not supported. See [platforms](docs/platforms.md) for the
+(glibc), arm64 and x64. No Windows package is released yet; on Windows SyTUI is
+[built from source](docs/development.md#building-on-windows). See [platforms](docs/platforms.md) for the
 terminals that have been tested.
 
 ```sh

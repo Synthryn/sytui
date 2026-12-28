@@ -11,7 +11,8 @@ This page covers install, a first app and tests; every component has its own pag
 
 - Node.js 22.22.1+ (22.x), 24.15+ (24.x) or 26
 - React 19.3 or newer
-- macOS or Linux (glibc), arm64 or x64. Windows is not supported.
+- macOS or Linux (glibc), arm64 or x64. No Windows package is released yet; Windows users
+  [build from source](development.md#building-on-windows).
 - A terminal. Kitty graphics terminals (such as Kitty and Ghostty) get the
   graphical route; any other terminal gets the cell route with the same layout.
 
@@ -154,7 +155,7 @@ and a demo.
 npx sytui dev src/main.tsx [--watch ../shared] [-- <app arguments>]
 ```
 
-`sytui dev` runs the entry under Node with `--enable-source-maps`, watches the
+`sytui dev` runs the entry under Node with `--enable-source-maps` and `--max-semi-space-size=4`, watches the
 entry's directory (plus any `--watch` path) and restarts the app on every
 change. The old process gets `SIGTERM`, so `run()` restores the terminal before
 the new one starts. Ctrl+C ends the session; so does the app exiting cleanly.

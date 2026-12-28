@@ -99,10 +99,9 @@ def photograph(kitty, out, page):
         "window_padding_width=0", "window_margin_width=0", "placement_strategy=top-left", "cursor_blink_interval=0",
     ]
     terminal = subprocess.Popen(
-        [kitty, "--config=NONE", "--start-as=hidden", *(a for o in options for a in ("-o", o)),
+        [kitty, "--config=NONE", f"--start-as={start_as(kitty)}", *(a for o in options for a in ("-o", o)),
          "--listen-on", socket, "--", "node", os.path.join(HERE, "centring-app.mjs"), page, rects],
         env=env,
-        stderr=subprocess.DEVNULL,
     )
     try:
         wait_for(rects)

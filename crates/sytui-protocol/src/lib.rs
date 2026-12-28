@@ -19,7 +19,6 @@ mod semantic;
 mod style_authoring;
 mod style_paint;
 mod style_parameter;
-mod stylesheet_syntax;
 mod value;
 
 pub use bounds::{
@@ -89,11 +88,6 @@ pub use style_parameter::{
     STYLE_PARAMETER_VALUE_TAG_LENGTH, STYLE_PARAMETER_VALUE_TAG_SEMANTIC_COLOR,
     STYLE_PARAMETER_VALUE_TAG_TEXT, StyleParameterId, StyleParameterLength,
     StyleParameterSemanticColor, StyleParameterValue,
-};
-pub use stylesheet_syntax::{
-    StylesheetSyntax, StylesheetSyntaxError, StylesheetSyntaxErrorKind, StylesheetSyntaxStats,
-    SyntaxAtRule, SyntaxBlock, SyntaxNode, SyntaxNodes, SyntaxSelector, SyntaxSelectors,
-    SyntaxSpan, SyntaxToken, SyntaxTokenKind, SyntaxTokens, decode_stylesheet_syntax,
 };
 pub use value::{
     CallbackToken, EventSequence, HostHandle, NodeGeneration, NodeId, PointerId, SessionId,

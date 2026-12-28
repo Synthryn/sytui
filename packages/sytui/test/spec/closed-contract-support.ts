@@ -422,7 +422,6 @@ export const expectedEntrypoints = {
     "CompatibilityAxes",
     "ContractManifest",
     "ContractRevisionRecord",
-    "ExtensionManifest",
     "FailureRecord",
     "FeatureRevision",
     "ResourceProfile",
