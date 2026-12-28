@@ -213,7 +213,14 @@ export class CapturedOutput {
       this.#releaseStderr = this.#captureStderr();
       this.#route = processCapture.route ?? null;
     }
-    this.#forgetExit = onHeldOutputExit(() => this.#printHeld(writeToStdout));
+    this.#forgetExit = onHeldOutputExit(() => {
+      // Lines still waiting for a frame would end with the process.
+      for (const operation of this.#queue) {
+        if (operation.kind === "captured") this.#held.add(operation.bytes);
+      }
+      for (const chunk of this.#chunks) this.#held.add(chunk);
+      this.#printHeld(writeToStdout);
+    });
   }
 
   flush(): void {
