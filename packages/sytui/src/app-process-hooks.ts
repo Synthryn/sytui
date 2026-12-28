@@ -1,4 +1,5 @@
 import { constants } from "node:os";
+import { runExitSaves } from "./core/exit-saves.ts";
 import { TerminalAppError } from "./host/app-error.ts";
 import type {
   SytuiInterruptOptions,
@@ -63,6 +64,8 @@ function defaultProcessHooks(): SytuiProcessHooks {
       // Windows cannot send itself SIGHUP or SIGBREAK, and what it can send ends the process
       // without the exit listeners that put the console back.
       if (process.platform === "win32") process.exit(128 + constants.signals[signal]);
+      // A signal that kills the process skips the `exit` listeners.
+      runExitSaves();
       process.kill(process.pid, signal);
     },
     onFailure: (event, listener): unknown => process.on(event, listener),

@@ -1,4 +1,5 @@
 /** Official Tailwind v4 `compile()` output to contract records: no scanner, preflight or terminal resolution. */
+import { cancelExitSave, saveAtExit } from "../core/exit-saves.ts";
 import { logEvent, logSuppressedFailure } from "../core/logging.ts";
 import { at } from "../runtime/indexed.ts";
 import { createHash } from "node:crypto";
@@ -134,18 +135,6 @@ type SnapshotStore = (
   css: string,
   tree: readonly TreeNode[],
 ) => void;
-
-const pendingSaves = new Set<() => void>();
-let exitHooked = false;
-
-/** Runs `save` when the process exits unless it ran before; saving is synchronous, as exit requires. */
-function saveAtExit(save: () => void): void {
-  if (!exitHooked) {
-    exitHooked = true;
-    process.once("exit", () => pendingSaves.forEach((pending) => pending()));
-  }
-  pendingSaves.add(save);
-}
 
 interface Entry {
   readonly name: string;
@@ -403,7 +392,7 @@ class Session implements TailwindCompiler {
   private readonly save = (): void => {
     this.saveTimer?.cancel();
     this.saveTimer = undefined;
-    pendingSaves.delete(this.save);
+    cancelExitSave(this.save);
     const tokens = new Set([...this.base, ...this.candidates.keys()]);
     if (tokens.size <= SNAPSHOT_MAX_TOKENS) this.store?.([...tokens], this.sheet, this.index.tree);
   };
