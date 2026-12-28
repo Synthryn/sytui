@@ -451,7 +451,9 @@ export function createSourceAppInternal<State>(
         interactionAssembly.publicInteraction,
       ),
 
-      ...interruptCallbacks(advanced, lifecycle.requestClose),
+      ...interruptCallbacks(advanced, lifecycle.requestClose, () =>
+        source.direct.events.capturesInterrupt(),
+      ),
       parserLimits: transportParserLimits(configuredKeymap),
       renderRoot: trackedRoot.renderRoot,
       source,
@@ -475,9 +477,10 @@ export function createSourceAppInternal<State>(
 function interruptCallbacks(
   advanced: PublicAppAssemblyRequest<unknown>["advanced"],
   requestClose: ReturnType<typeof createInterruptLifecycle>["requestClose"],
+  captured: () => boolean,
 ): Pick<PublicAppAssemblyRequest<unknown>, "onRead" | "onStalledInterrupt"> {
   return {
-    onRead: createReadHandler(advanced?.interrupts, advanced?.onRead, requestClose),
+    onRead: createReadHandler(advanced?.interrupts, advanced?.onRead, requestClose, captured),
     onStalledInterrupt:
       advanced?.interrupts?.enabled === false ? undefined : () => requestClose("interrupt"),
   };

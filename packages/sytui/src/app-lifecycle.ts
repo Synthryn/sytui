@@ -305,12 +305,14 @@ export function createReadHandler(
   interrupts: SytuiInterruptOptions | undefined,
   onRead: ((receipt: NodeHostReadReceipt) => void) | undefined,
   onInterrupt: (signal: SytuiRunSignal) => void,
+  captured: () => boolean = () => false,
 ): ((receipt: NodeHostReadReceipt) => void) | undefined {
   if (interrupts?.enabled === false && onRead === undefined) return undefined;
   return (receipt: NodeHostReadReceipt): void => {
     if (interrupts?.enabled !== false) {
       const signal = interruptSignal(receipt.events);
-      if (signal !== null) onInterrupt(signal);
+      // A focused terminal pane hands Ctrl+C to its child; a `terminate` request still ends the app.
+      if (signal !== null && (signal !== "interrupt" || !captured())) onInterrupt(signal);
     }
     onRead?.(receipt);
   };

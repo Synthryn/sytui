@@ -113,6 +113,7 @@ function stubHooks(): DirectInputHooks {
     acceptCommit: () => undefined,
     preRouteEvent: () => false,
     preRouteRecord: () => false,
+    capturesInterrupt: () => false,
     preRouteKey: () => false,
     revealByText: () => undefined,
     keyboardContext: (published) => published,

@@ -284,6 +284,10 @@ class Events implements DirectInputHooks {
     return this.#pointerFocus;
   }
 
+  capturesInterrupt(): boolean {
+    return this.#focusTarget()?.props.rawInterrupt === true;
+  }
+
   preRouteEvent(event: SemanticEvent): boolean {
     if (event.kind === "pointer" && event.phase === "press") this.#setKeyboardFocus(false);
     return this.#preRoute(keyOf(event), true);
