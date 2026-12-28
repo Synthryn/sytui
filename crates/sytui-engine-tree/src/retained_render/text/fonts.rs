@@ -64,7 +64,7 @@ impl TextFonts {
             return Ok(Rc::clone(line));
         }
         let system = self.system.get_or_insert_with(open_fonts);
-        let fitted = fitted_size(system, &style.request, LOGICAL_CELL_HEIGHT * style.glyph, text)?;
+        let fitted = fitted_size(system, &style.request, LOGICAL_CELL_HEIGHT * style.glyph)?;
         let shaped = system.shape(text, &style.request, fitted, &[])?;
         let line = Rc::new(ShapedLine { fitted, shaped });
         if self.cached_lines >= LINE_MEMO_ENTRIES {
@@ -221,14 +221,14 @@ impl ProportionalText {
     }
 }
 
-/// The size at which a non-monospace face's line height fills `nominal`.
+/// The size at which a non-monospace face's line height fills `nominal`. Measured on a Latin
+/// probe, so a fallback face taller than the requested one (CJK) does not shrink its whole line.
 pub(super) fn fitted_size(
     system: &mut FontSystem,
     request: &FontRequest,
     nominal: f32,
-    text: &str,
 ) -> Result<f32, ShapeError> {
-    let line = system.shape(text, request, nominal, &[])?;
+    let line = system.shape("x", request, nominal, &[])?;
     let line = line.ascent() + line.descent();
     Ok(if line > 0.0 { nominal * nominal / line } else { nominal })
 }

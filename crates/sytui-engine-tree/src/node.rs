@@ -218,6 +218,9 @@ pub(crate) struct RetainedNode {
     /// CSS `color` after inheritance: the node's own `foreground` unless it is absent or
     /// `inherit`, then the parent's. Maintained by the tree whenever styles or topology change.
     pub(crate) resolved_foreground: Option<String>,
+    /// The nearest opaque background at or above this node, which a translucent text color mixes
+    /// with. Maintained with `resolved_foreground`.
+    pub(crate) resolved_backdrop: Option<crate::CompactColor>,
     /// CSS `filter` chain that paints this node: its own functions, then each ancestor's (a
     /// filter applies to the element and all its descendants). `None` when no ancestor-or-self
     /// filters. Maintained with `resolved_foreground`.
@@ -264,6 +267,7 @@ impl RetainedNode {
             authoring: None,
             custom_paint: None,
             resolved_foreground: None,
+            resolved_backdrop: None,
             resolved_filter: None,
             resolved_emphasis: None,
             resolved_link: 0,

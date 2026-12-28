@@ -16,26 +16,50 @@ type Entry = Result<Arc<DecodedImage>, ImageDecodeError>;
 
 /// Shared immutable pixels are retained across transactional state clones.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct ImageCache(Arc<Mutex<BTreeMap<GraphicsResourceContentHash, Entry>>>);
+pub(crate) struct ImageCache(Arc<Mutex<Cached>>);
+
+#[derive(Debug, Default)]
+struct Cached {
+    frame: u64,
+    /// Each picture with the frame that last drew it.
+    entries: BTreeMap<GraphicsResourceContentHash, (Entry, u64)>,
+}
+
+fn decoded_bytes(entry: &Entry) -> usize {
+    entry.as_ref().map_or(0, |image| image.rgba.len())
+}
 
 impl ImageCache {
+    pub(super) fn next_frame(&self) {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).frame += 1;
+    }
+
     pub(crate) fn get(&self, bytes: &[u8]) -> Entry {
         let key = GraphicsResourceContentHash::from_bytes(bytes);
-        let mut entries = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(entry) = entries.get(&key) {
+        let mut cache = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let frame = cache.frame;
+        if let Some((entry, used)) = cache.entries.get_mut(&key) {
+            *used = frame;
             return entry.clone();
         }
         let image = crate::decode_image(bytes, ImageDecodeLimits::default()).map(Arc::new);
-        let size = image.as_ref().map_or(0, |image| image.rgba.len());
-        let used: usize = entries
-            .values()
-            .filter_map(|entry| entry.as_ref().ok())
-            .map(|image| image.rgba.len())
-            .sum();
-        if entries.len() >= CACHE_ENTRIES || used + size > CACHE_BYTES {
-            entries.clear();
+        let size = decoded_bytes(&image);
+        let mut used: usize = cache.entries.values().map(|(entry, _)| decoded_bytes(entry)).sum();
+        // The least recently drawn go first. A picture this frame draws stays, even over the
+        // limit, so it is not decoded again on every frame.
+        while cache.entries.len() >= CACHE_ENTRIES || used + size > CACHE_BYTES {
+            let oldest = cache
+                .entries
+                .iter()
+                .filter(|(_, (_, drawn))| *drawn < frame)
+                .min_by_key(|(_, (_, drawn))| *drawn)
+                .map(|(key, _)| *key);
+            let Some(oldest) = oldest else { break };
+            if let Some((entry, _)) = cache.entries.remove(&oldest) {
+                used -= decoded_bytes(&entry);
+            }
         }
-        entries.insert(key, image.clone());
+        cache.entries.insert(key, (image.clone(), frame));
         image
     }
 }

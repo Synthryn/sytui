@@ -610,7 +610,9 @@ impl Lowering<'_> {
                     self.note_box(order, rect.bounds);
                     let caps = self.caps(order, scope, rect.bounds, rect.fill, rect.cell_caps);
                     self.fill(order, z_index, scope, rect.bounds, rect.fill);
-                    self.draw_caps(order, z_index, rect.bounds, rect.fill, caps)?;
+                    let mut ink = rect.fill;
+                    ink.alpha = mul255(ink.alpha, scope.alpha);
+                    self.draw_caps(order, z_index, rect.bounds, ink, caps)?;
                 } else if let Some(ring) = self.border(
                     order,
                     false,

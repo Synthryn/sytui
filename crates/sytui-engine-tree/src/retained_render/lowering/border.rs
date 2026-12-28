@@ -10,12 +10,11 @@ pub(super) fn device_radii(
     scale: super::super::model::LengthScale,
 ) -> crate::CornerRadii {
     let radii = style.paint().radii();
-    let limit = bounds.width.min(bounds.height) / 2;
     crate::CornerRadii {
-        top_left: scale.px(radii.top_left).min(limit),
-        top_right: scale.px(radii.top_right).min(limit),
-        bottom_right: scale.px(radii.bottom_right).min(limit),
-        bottom_left: scale.px(radii.bottom_left).min(limit),
+        top_left: scale.px(radii.top_left),
+        top_right: scale.px(radii.top_right),
+        bottom_right: scale.px(radii.bottom_right),
+        bottom_left: scale.px(radii.bottom_left),
     }
     .fitted(bounds.width, bounds.height)
 }
@@ -371,6 +370,10 @@ fn edge_rects(
     let bottom = i32::try_from(bounds.height).ok().and_then(|height| bounds.y.checked_add(height));
     let Some(right) = right else { return Vec::new() };
     let Some(bottom) = bottom else { return Vec::new() };
+    // The sides run between the top and bottom edges, so a translucent corner is painted once.
+    let inset = i32::try_from(widths.top).unwrap_or(i32::MAX);
+    let side_y = bounds.y.saturating_add(inset);
+    let side_height = bounds.height.saturating_sub(widths.top).saturating_sub(widths.bottom);
     [
         (
             crate::BorderEdge::Top,
@@ -387,15 +390,15 @@ fn edge_rects(
         ),
         (
             crate::BorderEdge::Left,
-            PaintRect::new(bounds.x, bounds.y, widths.left.min(bounds.width), bounds.height),
+            PaintRect::new(bounds.x, side_y, widths.left.min(bounds.width), side_height),
         ),
         (
             crate::BorderEdge::Right,
             PaintRect::new(
                 right.saturating_sub(i32::try_from(widths.right).unwrap_or(i32::MAX)),
-                bounds.y,
+                side_y,
                 widths.right.min(bounds.width),
-                bounds.height,
+                side_height,
             ),
         ),
     ]

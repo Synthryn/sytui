@@ -138,6 +138,10 @@ impl EngineState {
                 .invalidate_identity(crate::layout_mapping::SYNTHETIC_LAYOUT_ROOT_ID);
             self.invalidate_intrinsic_node_and_ancestors(node_id);
             self.collect_dirty(handle, flags, pending_dirty);
+            // A changed glyph is new text, which the pixel route draws from this cache.
+            if flags.contains(DirtyFlags::TEXT) {
+                self.native_text_sources.forget(node_id);
+            }
         }
         Ok(())
     }

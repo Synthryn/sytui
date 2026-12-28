@@ -310,7 +310,7 @@ fn spawn_worker(
     if fail_spawn {
         return Err(std::io::Error::other("injected native worker thread spawn failure"));
     }
-    std::thread::Builder::new().spawn(worker)
+    std::thread::Builder::new().name(String::from("sytui-session")).spawn(worker)
 }
 
 fn receive_worker_startup(

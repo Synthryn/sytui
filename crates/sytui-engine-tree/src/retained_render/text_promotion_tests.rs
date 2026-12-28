@@ -94,7 +94,10 @@ fn frame_under(options: FramePipelineOptions, mutations: Vec<Mutation>) -> Commi
     engine
         .apply_batch(&MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations).expect("batch"))
         .expect("batch applies");
+    commit(&mut engine, options)
+}
 
+fn commit(engine: &mut Engine, options: FramePipelineOptions) -> CommittedFrame {
     let layout =
         engine.layout(LayoutViewport { columns: u32::from(COLUMNS), rows: ROWS }).expect("layout");
     let generation = PixelGeometryGeneration::new(1, "kitty", 1).expect("generation");
@@ -437,4 +440,44 @@ fn a_long_field_value_scrolls_to_its_caret_without_shrinking() {
     assert_eq!(height(&field(&long, false)), height(&field("HHHH", false)));
     // With the caret at the end, it shows the end at full size.
     assert_eq!(height(&field(&long, true)), height(&field("HHgH", false)));
+}
+
+#[test]
+fn a_field_that_scrolls_without_new_text_draws_its_new_position() {
+    let batch = |mutations: Vec<Mutation>| {
+        MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations).expect("batch")
+    };
+    let commit_mark = |id| Mutation::Commit { transaction: TransactionId::new(id).expect("id") };
+    let property = |name: &str, value| Mutation::SetProperty {
+        handle: handle(2),
+        name: text(name),
+        value: PropertyValue::Integer(value),
+    };
+    let field = |left| {
+        let mut mutations = vec![
+            Mutation::CreateRoot { handle: handle(1) },
+            style(1, "width", PropertyValue::Integer(i64::from(COLUMNS))),
+            style(1, "height", PropertyValue::Integer(i64::from(ROWS))),
+            word(1, "flex-direction", "column"),
+        ];
+        mutations.extend(line(2, 1, "the quick brown fox jumps over the lazy dog"));
+        mutations.push(style(2, "width", PropertyValue::Integer(i64::from(COLUMNS))));
+        mutations.push(style(2, "height", PropertyValue::Integer(1)));
+        mutations.push(property("inputViewportTopLine", 0));
+        mutations.push(property("inputViewportLeftColumn", left));
+        mutations.push(commit_mark(1));
+        mutations
+    };
+    let pixels = |frame: &CommittedFrame| frame.graphics().resources()[0].rgba().to_vec();
+    let options = || FramePipelineOptions::new(COLUMNS);
+
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch(field(20))).expect("field");
+    let before = pixels(&commit(&mut engine, options()));
+    let home = vec![property("inputViewportLeftColumn", 0), commit_mark(2)];
+    engine.apply_batch(&batch(home)).expect("scroll");
+    let after = pixels(&commit(&mut engine, options()));
+
+    assert_ne!(after, before);
+    assert_eq!(after, pixels(&frame_of(field(0))));
 }

@@ -417,7 +417,7 @@ impl<'a> TextRaster<'a> {
         }
         self.resolve(anchor).map_or_else(String::new, |(node, placement)| {
             format!(
-                "{:?}{:?}{:?}{:?}{:?}{:?}{:?}{:?}{:?}",
+                "{:?}{:?}{:?}{:?}{:?}{:?}{:?}{:?}{:?}{:?}",
                 text_paint(self.state, node),
                 glyph_scale(node),
                 align_share(node),
@@ -427,6 +427,7 @@ impl<'a> TextRaster<'a> {
                 placement.text_lead,
                 self.selection_across(anchor),
                 self.input_selection(node),
+                input_scroll(node),
             )
         })
     }
@@ -530,7 +531,7 @@ impl<'a> TextRaster<'a> {
                 let (system, _) = fonts.parts();
                 let fitted = match mono_size {
                     Some(size) => size,
-                    None => fitted_size(system, &paint.request, nominal, &run.text)
+                    None => fitted_size(system, &paint.request, nominal)
                         .map_err(|error| shape_error(&error))?,
                 };
                 shape_line(system, &run.text, &paint.request, fitted)?
@@ -593,6 +594,21 @@ impl<'a> TextRaster<'a> {
         }
         Ok(())
     }
+}
+
+/// The properties that decide which part of a field's value shows. A field with an explicit
+/// viewport scrolls only with it; one without follows its caret.
+fn input_scroll(node: &crate::node::RetainedNode) -> [Option<&PropertyValue>; 5] {
+    let property = |name| node.properties.get(name);
+    let left = property("inputViewportLeftColumn");
+    let caret = left.is_none().then(|| property("inputCursor")).flatten();
+    [
+        property("inputViewportTopLine"),
+        left,
+        property("inputWrap"),
+        property("inputWordWrap"),
+        caret,
+    ]
 }
 
 fn draw_shadow(

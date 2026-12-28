@@ -251,7 +251,8 @@ pub(super) fn apply(
     // and its content moves the other way. A box that only follows its one filling child leaves
     // that to the child (`filling_child_lift`).
     let mut drop = 0;
-    if lift != 0 && state.pixel_text {
+    // A field's text stays on its cells, where the terminal's caret stands.
+    if lift != 0 && state.pixel_text && !holds_input(state, records, children, index) {
         let follows = matches!(child_indices[..], [only] if records.get(only).is_some_and(|child| {
             child.placement.paint_lift == record.placement.paint_lift
                 && child.placement.rect.height == record.placement.content_rect.height

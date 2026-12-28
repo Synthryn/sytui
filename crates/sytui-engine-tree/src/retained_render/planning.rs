@@ -429,6 +429,7 @@ pub(crate) fn build_retained_paint(
             super::transform::apply(state, &mut records, &linked, index, None);
         }
     }
+    state.decoded_images.next_frame();
     let mut paint_nodes = RichPaintNodes::new();
     // CSS canvas propagation: the root element's background paints every
     // viewport cell that no element paints, beneath all other content.

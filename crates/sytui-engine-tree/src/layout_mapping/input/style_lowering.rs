@@ -44,6 +44,8 @@ pub(super) struct StyleLowering<'a> {
     overflow_y: Option<LayoutOverflow>,
     gap: Option<u32>,
     content_width: bool,
+    /// Whether the parent stretches its children across a column.
+    pub(super) parent_stretches: bool,
     row_gap: Option<u32>,
     column_gap: Option<u32>,
     policy: LayoutTextPolicy,
@@ -76,6 +78,7 @@ impl<'a> StyleLowering<'a> {
             overflow_y: None,
             gap: None,
             content_width: false,
+            parent_stretches: true,
             row_gap: None,
             column_gap: None,
             policy: LayoutTextPolicy::default(),
@@ -519,7 +522,7 @@ impl LayoutMapper {
         }
         // A content-sized width is not `auto`: in a column it does not stretch
         // across the container, as in CSS.
-        if content_width && node.align_self.is_none() {
+        if content_width && pending.parent_stretches && node.align_self.is_none() {
             node.align_self = Some(LayoutAlign::Start);
         }
         if row_gap.is_some() || column_gap.is_some() {

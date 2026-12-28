@@ -178,9 +178,7 @@ impl LayoutMapper {
         if text.is_empty() {
             // Input leaves still need one terminal row for their caret and padding.
             // A controlled input carries `value`; an uncontrolled one only the focus marker every input has.
-            let is_input = node.kind == NodeKind::Text
-                && (matches!(node.properties.get("value"), Some(PropertyValue::Text(_)))
-                    || matches!(node.properties.get("inputFocused"), Some(PropertyValue::Bool(_))));
+            let is_input = super::is_input(node);
             // A focused empty input keeps one cell for its caret.
             let focused =
                 matches!(node.properties.get("inputFocused"), Some(PropertyValue::Bool(true)));

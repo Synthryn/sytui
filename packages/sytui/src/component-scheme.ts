@@ -96,11 +96,19 @@ export function createComponentScheme(
     const text = ring === undefined ? null : readableTextOn(ring);
     return text === null ? {} : { [RING_TEXT]: text };
   };
+  // The engine paints selected text from the root scope, which compiled classes never reach.
+  const selection = Object.fromEntries(
+    ["--color-selection", "--color-selection-foreground"].flatMap((name) => {
+      const value = source.get(name);
+      return value === undefined ? [] : [[name, value]];
+    }),
+  );
   const scopes = new Map<number, Scope>();
   // The compiled defaults are the dark set, so a dark start declares only the application's own.
   let rootScheme: ColorScheme = "dark";
   const rootOf = (scheme: ColorScheme): Record<string, string> => ({
     ...(scheme === "dark" ? {} : Object.fromEntries(tokens(scheme))),
+    ...selection,
     ...application(scheme),
     ...ringText(application(scheme), true),
     ...rootVariables,

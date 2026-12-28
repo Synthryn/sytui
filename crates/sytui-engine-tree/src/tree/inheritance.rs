@@ -186,6 +186,9 @@ impl EngineState {
             let foreground = own_foreground(&node.styles)
                 .map(str::to_owned)
                 .or_else(|| parent.and_then(|parent| parent.resolved_foreground.clone()));
+            let backdrop = crate::node_compact::compact_background_color_for_node(node)
+                .filter(|color| *color != crate::CompactColor::Default)
+                .or_else(|| parent.and_then(|parent| parent.resolved_backdrop));
             let filter = compose_filter(
                 own_filter(&node.styles),
                 parent.and_then(|parent| parent.resolved_filter.as_deref()),
@@ -217,6 +220,7 @@ impl EngineState {
                 compose_type(&node.styles, parent.map(|parent| &parent.resolved_type));
             if node.resolved_type == resolved_type
                 && node.resolved_foreground == foreground
+                && node.resolved_backdrop == backdrop
                 && node.resolved_filter == filter
                 && node.resolved_emphasis == emphasis
                 && node.resolved_link == link
@@ -239,6 +243,7 @@ impl EngineState {
             let children = node.children.clone();
             if let Some(node) = self.node_mut(id) {
                 node.resolved_foreground = foreground;
+                node.resolved_backdrop = backdrop;
                 node.resolved_filter = filter;
                 node.resolved_emphasis = emphasis;
                 node.resolved_link = link;

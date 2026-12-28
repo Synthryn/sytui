@@ -10,13 +10,13 @@ use skrifa::{Font, FontRef, MetadataProvider};
 
 type FileBytes = Arc<dyn AsRef<[u8]> + Send + Sync>;
 
-const INTER: &[u8] = include_bytes!("../../assets/fonts/Inter-Variable.ttf");
-const INTER_ITALIC: &[u8] = include_bytes!("../../assets/fonts/Inter-Variable-Italic.ttf");
-const MONO: &[u8] = include_bytes!("../../assets/fonts/JetBrainsMono-Variable.ttf");
-const MONO_ITALIC: &[u8] = include_bytes!("../../assets/fonts/JetBrainsMono-Variable-Italic.ttf");
-const CJK: &[u8] = include_bytes!("../../assets/fonts/NotoSansSC-Subset.otf");
-const ARABIC: &[u8] = include_bytes!("../../assets/fonts/NotoSansArabic-Subset.ttf");
-const EMOJI: &[u8] = include_bytes!("../../assets/fonts/NotoColorEmoji-Subset.ttf");
+static INTER: &[u8] = include_bytes!("../../assets/fonts/Inter-Variable.ttf");
+static INTER_ITALIC: &[u8] = include_bytes!("../../assets/fonts/Inter-Variable-Italic.ttf");
+static MONO: &[u8] = include_bytes!("../../assets/fonts/JetBrainsMono-Variable.ttf");
+static MONO_ITALIC: &[u8] = include_bytes!("../../assets/fonts/JetBrainsMono-Variable-Italic.ttf");
+static CJK: &[u8] = include_bytes!("../../assets/fonts/NotoSansSC-Subset.otf");
+static ARABIC: &[u8] = include_bytes!("../../assets/fonts/NotoSansArabic-Subset.ttf");
+static EMOJI: &[u8] = include_bytes!("../../assets/fonts/NotoColorEmoji-Subset.ttf");
 
 const MIN_WEIGHT: u16 = 100;
 const MAX_WEIGHT: u16 = 900;

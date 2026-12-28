@@ -20,6 +20,16 @@ pub use filter::{FilterFn, FilterList};
 pub use filter::{MAX_FILTER_FUNCTIONS, apply_chain, chain_text, parse_chain};
 pub use lower::{declared_custom_properties, lower_programs};
 pub use supports::supports_query;
+/// The sRGB colour a CSS value such as `#3b4f9c`, `oklch(...)` or a colour keyword names;
+/// `None` where it is not one concrete colour.
+#[must_use]
+pub fn css_color(text: &str) -> Option<Rgba> {
+    match color::parse_color(&tokens::tokenize(text).ok()?).ok()? {
+        Color::Rgba(color) => Some(color),
+        Color::CurrentColor { .. } => None,
+    }
+}
+
 pub use value::{
     Color, ConicShape, Diagnostic, Gradient, GradientKind, GradientStop, InterpolationSpace,
     Length, LengthExpr, LengthSum, LinearDirection, LoweredDeclaration, LoweredSet, LoweredValue,

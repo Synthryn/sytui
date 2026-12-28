@@ -426,7 +426,8 @@ impl BorderBox {
         layer: VisualLayer,
         profile: UnicodeProfile,
     ) -> Result<PaintSurface, FramePipelineError> {
-        let run = TextRun::new(text, style)?;
+        // A drawn line is not the app's text: a drag neither marks nor copies it.
+        let run = TextRun::new(text, style)?.with_selectable(false);
         let width = usize::try_from(edge.width).map_err(|_| {
             FramePipelineError::Engine(EngineError::invalid_input(
                 "cell border width cannot be represented by the frame pipeline",

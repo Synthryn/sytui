@@ -140,7 +140,7 @@ fn share_equal_surfaces(
         };
         let slot = shared.entry((resource.width(), resource.height(), *digest));
         slot.and_modify(|kept| {
-            if *key < kept.0 && kept.1.rgba() == resource.rgba() {
+            if *key < kept.0 && same_pixels(kept.1, resource) {
                 *kept = (*key, resource);
             }
         })
@@ -152,7 +152,7 @@ fn share_equal_surfaces(
                 let kept = shared
                     .get(&(resource.width(), resource.height(), *digest))
                     .map(|(_, kept)| *kept)
-                    .filter(|kept| kept.rgba() == resource.rgba());
+                    .filter(|kept| same_pixels(kept, resource));
                 RasterOutput::Surface {
                     resource: kept.unwrap_or(resource).clone(),
                     digest: *digest,
@@ -161,6 +161,11 @@ fn share_equal_surfaces(
             Some(RasterOutput::Blank) | None => RasterOutput::Blank,
         })
         .collect()
+}
+
+/// A cached surface is usually the very one it is compared with, so its bytes need no reading.
+fn same_pixels(left: &GraphicsFrameResource, right: &GraphicsFrameResource) -> bool {
+    std::ptr::eq(left.rgba(), right.rgba()) || left.rgba() == right.rgba()
 }
 
 /// One group that paints without text: its key, bounds and holes.
@@ -176,26 +181,39 @@ fn raster_groups(
     let paint = |(key, group, bounds, holes): &Independent<'_, '_>| {
         (*key, raster_graphics_group(group, *bounds, order, budget, None, holes))
     };
-    let hardware = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
-    let workers = groups.len().min(MAX_RASTER_WORKERS).min(hardware);
+    // Asked once per process: on Linux every call reads the cgroup files again.
+    static HARDWARE: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    let mut workers = groups.len().min(MAX_RASTER_WORKERS);
+    if workers > 1 {
+        workers = workers.min(*HARDWARE.get_or_init(|| {
+            std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get)
+        }));
+    }
     if workers < 2 {
         return groups.iter().map(paint).collect();
     }
     let next = AtomicUsize::new(0);
+    let work = || {
+        let mut done = Vec::new();
+        loop {
+            let index = next.fetch_add(1, Ordering::Relaxed);
+            let Some(group) = groups.get(index) else { break };
+            done.push((index, paint(group)));
+        }
+        done
+    };
     let mut results: Vec<_> = std::thread::scope(|scope| {
         let mut handles = Vec::with_capacity(workers);
         for _ in 0..workers {
-            handles.push(scope.spawn(|| {
-                let mut done = Vec::new();
-                loop {
-                    let index = next.fetch_add(1, Ordering::Relaxed);
-                    let Some(group) = groups.get(index) else { break };
-                    done.push((index, paint(group)));
-                }
-                done
-            }));
+            let thread = std::thread::Builder::new().name(String::from("sytui-raster"));
+            // A thread the system refuses leaves its share to the others.
+            let Ok(handle) = thread.spawn_scoped(scope, &work) else { break };
+            handles.push(handle);
         }
         let mut results = Vec::with_capacity(groups.len());
+        if handles.is_empty() {
+            results.extend(work());
+        }
         for handle in handles {
             match handle.join() {
                 Ok(done) => results.extend(done),
