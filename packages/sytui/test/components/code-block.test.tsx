@@ -37,6 +37,11 @@ describe("CodeBlock", () => {
     expect(rowsOf(view).map((row) => row.trimEnd())).toEqual(["if (a) {", "  b();", "}"]);
   });
 
+  it("moves a tab to the next stop of tabSize", async () => {
+    const view = await mount(h(CodeBlock, { code: "\ta\nbc\td", tabSize: 8 }), SIZE);
+    expect(rowsOf(view).map((row) => row.trimEnd())).toEqual(["        a", "bc      d"]);
+  });
+
   it("colours keywords, strings, numbers and comments by the theme tokens of their classes", async () => {
     const view = await mount(h(CodeBlock, { language: "ts", code: SNIPPET }), SIZE);
     const keyword = view.cell("const");
