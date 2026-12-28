@@ -44,7 +44,13 @@ const ALIASES: Readonly<Record<string, readonly string[]>> = {
   dropdown: ["Menu", "Select"],
   accordion: ["Disclosure"],
   notification: ["Toast"],
+  collapsible: ["Disclosure"],
+  drawer: ["Sheet"],
+  scrollarea: ["ScrollPanel"],
 };
+
+/** Names are written without separators, so "scroll area" and "scroll-area" are "scrollarea". */
+const needleOf = (query: string): string => query.toLowerCase().replace(/[\s-]+/gu, "");
 
 /** A match by the letters in order alone; this many better matches leave it out. */
 const SCATTERED = 4;
@@ -55,7 +61,11 @@ const scattered = (at: number): boolean => at % PART_PENALTY === SCATTERED;
 const PART_PENALTY = 5;
 
 function rank(doc: Named, query: string): number | null {
-  const aliased = ALIASES[query]?.includes(doc.name) === true;
+  const aliased =
+    query.length > 1 &&
+    Object.entries(ALIASES).some(
+      ([word, names]) => word.startsWith(query) && names.includes(doc.name),
+    );
   const ranks = [
     aliased ? 2 : rankName(doc.name, query),
     ...(doc.parts ?? []).map((part) => {
@@ -81,7 +91,7 @@ function isPart(doc: Named, docs: readonly Named[]): boolean {
  * component before its parts and the shorter name first among equals, so a name prefix or its initials plus Enter opens the page.
  */
 export function filterDocs<T extends Named>(docs: readonly T[], query: string): T[] {
-  const needle = query.trim().toLowerCase();
+  const needle = needleOf(query);
   if (needle === "") return [...docs];
   const found = docs.flatMap((doc) => {
     const at = rank(doc, needle);

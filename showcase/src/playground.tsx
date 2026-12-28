@@ -6,7 +6,6 @@ import { Code } from "./code.tsx";
 
 const SPLIT_FROM = 100;
 /** Columns of the controls beside the stage: four choices on one line. */
-const RAIL = 50;
 
 /** One live specimen, a control for every axis, and the code that makes it. */
 export function Playground(props: {
@@ -49,7 +48,7 @@ export function Playground(props: {
           <div className="relative flex flex-row items-start px-4 py-4 gap-4">
             <Hairline edge="top" />
             <div className="flex-1 min-w-0">
-              <Code source={code} width={Math.max(24, (split ? width - RAIL : width) - 18)} />
+              <Code source={code} />
             </div>
             <div className="flex flex-col shrink-0">
               <CopyButton

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { useState, type ReactElement } from "react";
-import { useLook, type Clipboard } from "./chrome.tsx";
+import { type Clipboard } from "./chrome.tsx";
 import { CodePanel } from "./code.tsx";
 import { Section } from "./page.tsx";
 
@@ -14,10 +14,9 @@ export function Source(props: {
   clipboard?: Clipboard | undefined;
 }): ReactElement {
   const [source] = useState(() => readFileSync(new URL(props.file, PAGES), "utf8").trimEnd());
-  const { width } = useLook();
   return (
     <Section title="Source">
-      <CodePanel source={source} title={props.file} width={width} clipboard={props.clipboard} />
+      <CodePanel source={source} title={props.file} clipboard={props.clipboard} />
     </Section>
   );
 }

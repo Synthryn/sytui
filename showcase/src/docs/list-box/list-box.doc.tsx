@@ -256,7 +256,7 @@ const doc: ComponentDoc = {
     notes: [
       "Items are options; `aria-multiselectable` is set in multiple mode (published as `multiselectable`).",
       "Roving focus: one item is the Tab stop, the focused one else the first selected else the first.",
-      "Inside `<Virtualizer layout={ListLayout}>` only the rows near the viewport are mounted (the list scrolls itself; give it a height). Rows are one cell high unless `layoutOptions.rowHeight` says otherwise; the focused row, the Tab stop and the first row stay mounted.",
+      "Inside `<Virtualizer layout={ListLayout}>` only the rows near the viewport are mounted (the list scrolls itself; give it a height). Rows are one cell high unless `layoutOptions.rowHeight` says otherwise, and all have that one height (use VirtualFeed for rows of uneven height); the focused row, the Tab stop and the first row stay mounted.",
     ],
   },
   source: `const Demo = () => (

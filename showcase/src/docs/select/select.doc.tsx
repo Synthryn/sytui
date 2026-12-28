@@ -190,7 +190,7 @@ const doc: ComponentDoc = {
       type: '"small" | "default" | "large" | "icon"',
       default: '"default"',
       description:
-        "Height of the trigger Button: small is one row, default two rows as pixels and three as characters, large three. A className on the Button replaces this.",
+        "Height of the trigger Button: small is one row, default two rows as pixels and three as characters, large three. A className on the Button is added to these classes, so a height class such as h-12 overrides the height.",
     },
     { name: "isDisabled", type: "boolean", default: "false", description: "Cannot be opened." },
     {

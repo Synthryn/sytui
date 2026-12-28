@@ -153,7 +153,9 @@ function DocTable({ rows }: { rows: readonly Row[] }): ReactElement {
   const text = width - 4 - names - types;
   return (
     <Panel>
-      <div className={`relative flex flex-row items-center px-4 ${pixels ? "h-8" : "pt-4 pb-4"}`}>
+      <div
+        className={`flex flex-row items-center px-4 ${pixels ? "h-8 border-b border-border/30" : "pt-4 pb-4"}`}
+      >
         <div className="shrink-0" style={column(names)}>
           <span className={caption}>Name</span>
         </div>
@@ -173,10 +175,9 @@ function DocTable({ rows }: { rows: readonly Row[] }): ReactElement {
         return (
           <div
             key={row.name}
-            className={`relative flex flex-row px-4 ${pixels ? "items-center" : ""}`}
+            className={`flex flex-row px-4 ${pixels ? "items-center border-b border-border/30 last:border-b-0" : ""}`}
             style={{ minHeight: `${String(lines + 1)}lh` }}
           >
-            <Hairline edge="top" />
             <div className="shrink-0 pr-2" style={column(names)}>
               <span className={`font-medium text-foreground whitespace-normal ${small}`}>
                 {row.name}
@@ -354,7 +355,6 @@ function Sources({
   doc: ComponentDoc;
   clipboard: Clipboard | undefined;
 }): ReactElement {
-  const { width } = useLook();
   const samples = [doc, ...(doc.parts ?? [])].flatMap((entry) => [
     { title: entry === doc ? "Usage" : entry.name, source: entry.source },
     ...(entry.variants ?? []).flatMap(({ title, source }) =>
@@ -366,7 +366,7 @@ function Sources({
   return (
     <div className="flex flex-col gap-4">
       {samples.map((sample) => (
-        <CodePanel key={sample.title} {...sample} width={width} clipboard={clipboard} />
+        <CodePanel key={sample.title} {...sample} clipboard={clipboard} />
       ))}
     </div>
   );

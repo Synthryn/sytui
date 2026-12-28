@@ -14,7 +14,7 @@ const Demo = () => (
 // #region variant: With text
 const WithText = () => (
   <div className="flex flex-col">
-    <div className="flex flex-row gap-[1ch] text-primary">
+    <div className="flex flex-row gap-[1ch] text-ring">
       <Icon name="check" />
       <span>Saved</span>
     </div>
@@ -39,7 +39,7 @@ const doc: ComponentDoc = {
       Demo: WithText,
       source: `const WithText = () => (
   <div className="flex flex-col">
-    <div className="flex flex-row gap-[1ch] text-primary">
+    <div className="flex flex-row gap-[1ch] text-ring">
       <Icon name="check" />
       <span>Saved</span>
     </div>

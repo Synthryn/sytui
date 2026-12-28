@@ -271,11 +271,9 @@ const lineWith = (view: RenderResult, text: string): string =>
 describe("editor code pane", () => {
   const HEAD = "// Start the app";
   const TAIL = "cut off at the pane edge.";
-  // Where the wheel leaves the head of the line: a pane with rows to spare turns it sideways (gone,
-  // -1), one with lines below the fold scrolls down a row.
-  for (const [columns, rows, afterWheel] of [
-    [80, 24, (row: number) => row - 1],
-    [160, 50, () => -1],
+  for (const [columns, rows] of [
+    [80, 24],
+    [160, 50],
   ] as const) {
     it(`scrolls long lines sideways in ${String(columns)}x${String(rows)}`, async () => {
       const view = await mount("editor-layout", columns, rows);
@@ -298,14 +296,9 @@ describe("editor code pane", () => {
       expect(view.frame()).not.toContain(HEAD);
       await view.user.keyboard("{ArrowLeft}");
       expect(view.frame()).toContain(HEAD);
-      const headRow = (): number =>
-        view
-          .frame()
-          .split("\n")
-          .findIndex((line) => line.includes(HEAD));
-      const atHome = headRow();
+      // The wheel stays the page's: it does not push the code sideways.
       await view.user.scroll(view.getByRole("region", { name: "Code" }), 1);
-      expect(headRow()).toBe(afterWheel(atHome));
+      expect(view.frame()).toContain(HEAD);
     });
   }
 });

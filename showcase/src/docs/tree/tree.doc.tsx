@@ -14,11 +14,11 @@ import {
 const row = (label: string) => (values: TreeItemRenderProps) => (
   <>
     {values.hasChildItems ? (
-      <Button slot="chevron">
+      <Button slot="chevron" className="w-[4ch]">
         <Icon name={values.isExpanded ? "chevron-down" : "chevron-right"} />
       </Button>
     ) : (
-      <span className="w-[2ch]"> </span>
+      <span className="w-[4ch]"> </span>
     )}
     <span>{label}</span>
   </>
@@ -64,11 +64,11 @@ const outlineLabel =
   ({ hasChildItems, isExpanded }: TreeItemRenderProps) => (
     <>
       {hasChildItems ? (
-        <Button slot="chevron">
+        <Button slot="chevron" className="w-[4ch]">
           <Icon name={isExpanded ? "chevron-down" : "chevron-right"} />
         </Button>
       ) : (
-        <span className="w-[2ch]"> </span>
+        <span className="w-[4ch]"> </span>
       )}
       <span>{name}</span>
     </>
@@ -122,11 +122,11 @@ const outlineLabel =
   ({ hasChildItems, isExpanded }: TreeItemRenderProps) => (
     <>
       {hasChildItems ? (
-        <Button slot="chevron">
+        <Button slot="chevron" className="w-[4ch]">
           <Icon name={isExpanded ? "chevron-down" : "chevron-right"} />
         </Button>
       ) : (
-        <span className="w-[2ch]"> </span>
+        <span className="w-[4ch]"> </span>
       )}
       <span>{name}</span>
     </>
@@ -350,11 +350,11 @@ const DynamicItemsAndControlledExpansion = () => <Outline />;`,
   source: `const row = (label: string) => (values: TreeItemRenderProps) => (
   <>
     {values.hasChildItems ? (
-      <Button slot="chevron">
+      <Button slot="chevron" className="w-[4ch]">
         <Icon name={values.isExpanded ? "chevron-down" : "chevron-right"} />
       </Button>
     ) : (
-      <span className="w-[2ch]"> </span>
+      <span className="w-[4ch]"> </span>
     )}
     <span>{label}</span>
   </>

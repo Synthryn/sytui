@@ -29,12 +29,14 @@ const TYPES = [
  */
 function uses(source: string, name: string): boolean {
   if (!source.includes(name)) return false;
+  // A word inside a quoted string is text, not a use.
+  const code = source.replace(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/gu, '""');
   const used = new RegExp(
     `<${name}(?![\\w-])|(?<![\\w.])${name}(?:\\s*\\(|<(?!/)|\\s*\\.\\w)|[{(\\[=:,]\\s*${name}\\s*[})\\],;]`,
     "u",
   );
   const declared = new RegExp(`\\b(?:const|let|function|class)\\s+${name}\\b`, "u");
-  return used.test(source) && !declared.test(source);
+  return used.test(code) && !declared.test(code);
 }
 
 /**

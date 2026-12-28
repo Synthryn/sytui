@@ -15,11 +15,11 @@ const content =
   ({ hasChildItems, isExpanded, level }: TreeItemRenderProps) => (
     <>
       {hasChildItems ? (
-        <Button slot="chevron">
+        <Button slot="chevron" className="w-[4ch]">
           <Icon name={isExpanded ? "chevron-down" : "chevron-right"} />
         </Button>
       ) : (
-        <span className="w-[2ch]"> </span>
+        <span className="w-[4ch]"> </span>
       )}
       <span>{`${name} (level ${String(level)})`}</span>
     </>
@@ -88,11 +88,11 @@ const content =
   ({ hasChildItems, isExpanded, level }: TreeItemRenderProps) => (
     <>
       {hasChildItems ? (
-        <Button slot="chevron">
+        <Button slot="chevron" className="w-[4ch]">
           <Icon name={isExpanded ? "chevron-down" : "chevron-right"} />
         </Button>
       ) : (
-        <span className="w-[2ch]"> </span>
+        <span className="w-[4ch]"> </span>
       )}
       <span>{\`\${name} (level \${String(level)})\`}</span>
     </>

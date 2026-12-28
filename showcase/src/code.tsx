@@ -1,5 +1,6 @@
-import { useMemo, type ReactElement } from "react";
-import { wrapCode, type CodeToken } from "./highlight.ts";
+import type { ReactElement } from "react";
+import { CodeBlock } from "@synthryn/sytui";
+import type { CodeToken } from "./highlight.ts";
 import { CopyButton, Panel, PanelHead, type Clipboard } from "./chrome.tsx";
 
 export const CODE_COLOR: Readonly<Record<CodeToken["kind"], string>> = {
@@ -11,36 +12,15 @@ export const CODE_COLOR: Readonly<Record<CodeToken["kind"], string>> = {
   comment: "text-muted-foreground",
 };
 
-/** Coloured code, folded to `width` columns. */
-export function Code({ source, width }: { source: string; width: number }): ReactElement {
-  const rows = useMemo(
-    () => source.split("\n").flatMap((line) => (line === "" ? [[]] : wrapCode(line, width))),
-    [source, width],
-  );
-  return (
-    <div className="flex flex-col min-w-0 overflow-hidden">
-      {rows.map((tokens, row) => (
-        <div key={row} className="flex flex-row">
-          {tokens.length === 0 ? (
-            <span className="font-mono"> </span>
-          ) : (
-            tokens.map((token, at) => (
-              <span key={at} className={`font-mono whitespace-pre ${CODE_COLOR[token.kind]}`}>
-                {token.text}
-              </span>
-            ))
-          )}
-        </div>
-      ))}
-    </div>
-  );
+/** Sample code in the library's own block, so samples are coloured like the CodeBlock page. */
+export function Code({ source }: { source: string }): ReactElement {
+  return <CodeBlock code={source} language="tsx" wrap className="min-w-0" />;
 }
 
 /** A named file of code: its name and the copy button in a bar of their own, so neither touches a line. */
 export function CodePanel(props: {
   source: string;
   title: string;
-  width: number;
   clipboard: Clipboard | undefined;
 }): ReactElement {
   return (
@@ -53,7 +33,7 @@ export function CodePanel(props: {
         />
       </PanelHead>
       <div className="flex flex-col px-4 py-4">
-        <Code source={props.source} width={props.width - 4} />
+        <Code source={props.source} />
       </div>
     </Panel>
   );

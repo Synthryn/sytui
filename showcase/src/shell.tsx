@@ -254,23 +254,24 @@ export function Sidebar(props: {
   const { pixels } = useLook();
   const list = useRef<DirectHandle>(null);
   const current = useRef<DirectHandle>(null);
-  // Opening a page by search leaves its link wherever the list was scrolled: bring it into view
-  // once, then leave scrolling to the reader.
-  const revealed = useRef<string | null>(null);
+  // Opening a page by search leaves its link wherever the list was scrolled: bring it into view,
+  // again while the layout settles, until the reader scrolls.
+  const revealed = useRef<{ slug: string; row: number } | null>(null);
   const bringIntoView = (): void => {
     const view = list.current?.getRect() ?? null;
     const item = current.current?.getRect() ?? null;
     const scroll = list.current?.getScroll() ?? null;
-    if (revealed.current === props.slug || view === null || item === null || scroll === null)
-      return;
-    revealed.current = props.slug;
+    if (view === null || item === null || scroll === null) return;
+    const last = revealed.current;
+    if (last?.slug === props.slug && last.row !== scroll.offset.row) return;
+    let row = scroll.offset.row;
     const margin = Math.min(3, Math.floor(view.height / 4));
     const at = item.row - view.row;
     if (at < margin || at + item.height > view.height - margin) {
-      list.current?.scrollTo(
-        Math.max(0, scroll.offset.row + at - Math.floor((view.height - item.height) / 2)),
-      );
+      row = Math.max(0, row + at - Math.floor((view.height - item.height) / 2));
+      list.current?.scrollTo(row);
     }
+    revealed.current = { slug: props.slug, row };
   };
   const groups = GROUP_ORDER.map((group) => ({
     group,

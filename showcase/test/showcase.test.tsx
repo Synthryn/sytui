@@ -69,6 +69,9 @@ describe("filter", () => {
   it("keeps the registry order for a blank query and finds nothing for noise", () => {
     expect(filterDocs(ENTRIES, "  ")).toEqual([...ENTRIES]);
     expect(filterDocs(ENTRIES, "qzx")).toEqual([]);
+    expect(filterDocs(ENTRIES, "scroll area")[0]?.name).toBe("ScrollPanel");
+    expect(filterDocs(ENTRIES, "draw")[0]?.name).toBe("Sheet");
+    expect(filterDocs(ENTRIES, "collaps").map((doc) => doc.name)).toContain("Disclosure");
   });
 
   it("reaches every component with at most two letters and Enter", () => {

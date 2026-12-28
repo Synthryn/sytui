@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from "react";
+import { useRef, useState, type ReactElement } from "react";
 import {
   Button,
   ColorField,
@@ -28,10 +28,20 @@ function Editor(props: {
   onChange: (value: string) => void;
 }): ReactElement {
   const [refused, setRefused] = useState("");
+  // What was typed and has not become a colour; leaving the field or Enter says why.
+  const pending = useRef("");
+  const finish = (): void => {
+    const text = pending.current;
+    if (text !== "" && !/^#[0-9a-f]{6}$/iu.test(text)) setRefused(notAColour(text));
+  };
   return (
     <ColorPicker
       value={props.value}
-      onChange={(color) => props.onChange(color.toString("hex").toLowerCase())}
+      onChange={(color) => {
+        pending.current = "";
+        setRefused("");
+        props.onChange(color.toString("hex").toLowerCase());
+      }}
     >
       <div
         className="flex flex-col gap-[16px] flex-1 min-w-0"
@@ -45,7 +55,17 @@ function Editor(props: {
         <ColorField className="flex flex-col" aria-label="Hex value">
           <div className="flex flex-row items-center gap-2">
             <Label className="translate-y-0">Hex</Label>
-            <Input style={{ flexGrow: 1 }} onChange={(text) => setRefused(refusal(text))} />
+            <Input
+              style={{ flexGrow: 1 }}
+              onChange={(text) => {
+                pending.current = text;
+                setRefused(refusal(text));
+              }}
+              onBlur={finish}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") finish();
+              }}
+            />
           </div>
         </ColorField>
         {refused === "" ? null : (
@@ -106,8 +126,11 @@ function lowContrast(token: TokenName, tokens: AppPageProps["tokens"]): readonly
 function refusal(text: string): string {
   const lower = text.toLowerCase();
   if (/^#?[0-9a-f]{0,6}$/u.test(lower) || /^[a-z]+$/u.test(lower)) return "";
-  return `"${text}" is not a colour: type #rrggbb or a colour name. Alpha is not supported.`;
+  return notAColour(text);
 }
+
+const notAColour = (text: string): string =>
+  `"${text}" is not a colour: type #rrggbb or a colour name. Alpha is not supported.`;
 
 function Export(props: { block: string; clipboard?: Clipboard | undefined }): ReactElement {
   const [status, setStatus] = useState("");
@@ -154,7 +177,7 @@ export function TokenEditor(props: AppPageProps): ReactElement {
   return (
     <div className="flex flex-col gap-[16px]">
       <span className="whitespace-pre-wrap text-muted-foreground">
-        {`Pick a token and change its colour: every component re-themes at once. Editing the ${THEME_INFO[mode].name} theme. Only colours can be edited here.`}
+        {`Pick a token and change its colour: every component re-themes at once. Editing the ${THEME_INFO[mode].name} theme. Only colours can be edited here; popover, sidebar, input and some chart colours follow the tokens listed.`}
       </span>
       <div className={`flex ${wide ? "flex-row gap-4" : "flex-col gap-[16px]"}`}>
         <ListBox

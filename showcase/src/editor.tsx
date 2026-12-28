@@ -18,7 +18,7 @@ import {
   type TreeItemRenderProps,
 } from "@synthryn/sytui";
 import { pageWidth, screenRows } from "./app-page.ts";
-import { cellWidth, clipCells, wrapCode } from "./highlight.ts";
+import { cellWidth, clipCells, highlightLine } from "./highlight.ts";
 import { CODE_COLOR, ROLE } from "./page.tsx";
 
 const FILES: Readonly<Record<string, string>> = {
@@ -58,11 +58,11 @@ const baseName = (path: string): string => path.slice(path.lastIndexOf("/") + 1)
 
 const row = (label: string) => (values: TreeItemRenderProps) => [
   values.hasChildItems ? (
-    <Button key="chevron" slot="chevron" className="flex">
+    <Button key="chevron" slot="chevron" className="flex w-[4ch] justify-center">
       {values.isExpanded ? "▾" : "▸"}
     </Button>
   ) : (
-    <span key="chevron"> </span>
+    <span key="chevron" className="w-[4ch]" />
   ),
   <span key="label">{label}</span>,
 ];
@@ -152,14 +152,6 @@ function CodePane(props: { source: string }): ReactElement {
     event.preventDefault();
     moveTo(to);
   };
-  // A pane with nothing to scroll down turns the wheel sideways; otherwise the wheel scrolls down and up.
-  const onWheel = (event: DirectWheelEvent): void => {
-    const scroll = pane.current?.getScroll() ?? null;
-    const view = pane.current?.getRect() ?? null;
-    if (scroll !== null && view !== null && scroll.extent.height > view.height) {
-      if (pane.current !== null) event.scroll(pane.current);
-    } else moveTo(left + Math.sign(event.deltaRow) * KEY_STEP);
-  };
   return (
     <div className="flex flex-col flex-1 min-h-0">
       <div
@@ -167,7 +159,7 @@ function CodePane(props: { source: string }): ReactElement {
         aria-label="Code"
         className="flex flex-col flex-1 min-h-0 overflow-y-auto px-1 py-1"
         tabIndex={0}
-        {...{ ref: pane, onLayoutChange: measure, onKeyDown, onWheel }}
+        {...{ ref: pane, onLayoutChange: measure, onKeyDown }}
       >
         {lines.map((line, index) => (
           <div key={index} className="flex flex-row gap-2">
@@ -175,13 +167,11 @@ function CodePane(props: { source: string }): ReactElement {
               {String(index + 1).padStart(gutter)}
             </span>
             <div className="flex flex-row">
-              {clipCells(wrapCode(line, Number.MAX_SAFE_INTEGER)[0] ?? [], left, left + room).map(
-                (token, at) => (
-                  <span key={at} className={`font-mono whitespace-pre ${CODE_COLOR[token.kind]}`}>
-                    {token.text}
-                  </span>
-                ),
-              )}
+              {clipCells(highlightLine(line), left, left + room).map((token, at) => (
+                <span key={at} className={`font-mono whitespace-pre ${CODE_COLOR[token.kind]}`}>
+                  {token.text}
+                </span>
+              ))}
             </div>
           </div>
         ))}
@@ -242,7 +232,7 @@ export function EditorLayout(): ReactElement {
     setStatus(`Closed ${path}`);
   };
   const menu = (key: string | number): void => {
-    if (key === "save") setStatus(active === "" ? "Nothing to save" : `Saved ${active}`);
+    if (key === "save") setStatus("Read only: nothing to save");
     else if (key === "close" && active === "") setStatus("Nothing to close");
     else if (key === "close") close(active);
     else if (key === "close-all") {
