@@ -7,6 +7,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import { test } from "node:test";
 import { createTerminalModel } from "../../../../showcase/test/terminal-model.mjs";
 import { until } from "../support/until.mjs";
+import { jobControlShell } from "./job-control-shell.mjs";
 import { loadGuardedNodePty } from "./node-pty-test-helper.mjs";
 import { stopped } from "./process-liveness.mjs";
 import { PTY_ROOT } from "./pty-constants.mjs";
@@ -62,13 +63,17 @@ void test(
     // The shell stands for a wrapper such as a package script: it shares the app's process group.
     const command = '"$0" "$1"; exit $?';
     const app = join(PTY_ROOT, "suspend-animate-app.mjs");
-    const terminal = nodePty.spawn("/bin/sh", ["-c", command, process.execPath, app], {
-      cols: size.columns,
-      rows: size.rows,
-      cwd: PTY_ROOT,
-      env: { ...process.env, TERM: "xterm-256color" },
-      name: "xterm-256color",
-    });
+    const terminal = nodePty.spawn(
+      "bash",
+      jobControlShell(["/bin/sh", "-c", command, process.execPath, app]),
+      {
+        cols: size.columns,
+        rows: size.rows,
+        cwd: PTY_ROOT,
+        env: { ...process.env, TERM: "xterm-256color" },
+        name: "xterm-256color",
+      },
+    );
     const model = createTerminalModel(size.columns, size.rows);
     let output = "";
     terminal.onData((chunk) => {
@@ -150,7 +155,7 @@ void test(
           "",
           `cycle ${cycle}: text reached the shell's screen`,
         );
-        process.kill(-wrapper, "SIGCONT");
+        terminal.write("\r");
         const before = tick();
         await until(
           t.signal,

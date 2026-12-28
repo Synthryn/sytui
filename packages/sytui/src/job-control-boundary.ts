@@ -1,6 +1,7 @@
 import type { NodeTerminalOutputOwnership, StdioJobControlSignalSource } from "./host/index.ts";
 import { SytuiAppError } from "./errors.ts";
 import type { SytuiInterruptOptions, SytuiJobControlHooks } from "./facade-types.ts";
+import { hasJobControlShell } from "./job-control-shell.ts";
 
 type JobControlSignal = "SIGCONT" | "SIGTSTP";
 
@@ -11,6 +12,8 @@ export interface JobControlOptions {
   readonly stop?: () => void;
   /** Runs the SIGTSTP listeners attached to `source`, as the signal would. */
   readonly suspend?: () => void;
+  /** Whether a stop would ever be continued; absent when the embedder stops the process itself. */
+  readonly continuable?: () => boolean;
 }
 
 function createJobControlSignalSource(
@@ -75,6 +78,13 @@ export function requestSuspend(options: JobControlOptions, platform: string): vo
       remedy: "set interrupts.jobControl: true on a POSIX terminal",
     });
   }
+  if (options.continuable?.() === false) {
+    throw new SytuiAppError({
+      code: "SYTUI_APP_INVALID_STATE",
+      message: "suspend refused: no shell is there to continue the app",
+      remedy: "start the app from a shell with job control",
+    });
+  }
   options.suspend();
 }
 
@@ -97,11 +107,17 @@ export function resolveJobControlOptions(
     runOwnedJobControl && !hasExplicitProcessBoundary,
   );
   if (signals === undefined) return Object.freeze({ enabled: false, terminalOwnership });
+  const ownStop =
+    interrupts?.jobControlStop === undefined &&
+    runOwnedJobControl &&
+    !hasExplicitProcessBoundary &&
+    interrupts?.jobControlSource === undefined;
   const stop =
     interrupts?.jobControlStop ??
-    (runOwnedJobControl && !hasExplicitProcessBoundary && interrupts?.jobControlSource === undefined
+    (ownStop
       ? (): void => {
-          defaultJobControlStop();
+          // A SIGTSTP sent from outside must not freeze a terminal with no shell either.
+          if (hasJobControlShell()) defaultJobControlStop();
           // SIGSTOP returns once the process is continued, but Node delivers SIGCONT after queued
           // work, such as a frame that would hit the released terminal. Resume first.
           signals.resume();
@@ -113,5 +129,6 @@ export function resolveJobControlOptions(
     source: signals.source,
     suspend: signals.suspend,
     ...(stop === undefined ? {} : { stop }),
+    ...(ownStop ? { continuable: hasJobControlShell } : {}),
   });
 }
