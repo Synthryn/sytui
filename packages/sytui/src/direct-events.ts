@@ -762,14 +762,15 @@ class Events implements DirectInputHooks {
         target: publicInstanceOf(receiver),
         scroll: (scroller: DirectHandle): void => {
           const instance = instanceOfHandle(scroller);
-          if (instance !== undefined) this.#scroll.wheel(instance.handle.node, input.deltaRow);
+          if (instance !== undefined)
+            this.#scroll.wheel(instance.handle.node, input.deltaRow, input.at);
         },
       });
       if (!isDisabled(receiver)) this.#batch(() => handler(event));
       return;
     }
     if (!this.#input.wheel(input.target, input.deltaRow))
-      this.#scroll.wheel(input.target, input.deltaRow);
+      this.#scroll.wheel(input.target, input.deltaRow, input.at);
   }
 
   /** The press picks and captures the receiver; later reports of that pointer follow it. */
