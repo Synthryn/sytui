@@ -80,7 +80,7 @@ export function attachNativeFacade<State>(
   };
   const environment = (): SytuiEnvironment => detectEnvironment({ capabilities: app.capabilities });
   const terminal = gatedTerminal(app, bridge);
-  const title = nativeTerminalTitle(terminal);
+  const title = nativeTerminalTitle(terminal, environment);
   bridge.dispose = createNativeFacadeDisposer(bridge, app, () => activeRuns, title.restore);
   const facade: SytuiApp<State> = Object.freeze({
     get snapshot() {

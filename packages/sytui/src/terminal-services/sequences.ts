@@ -50,6 +50,11 @@ export function encodeOsc52Write(text: string, target: SytuiClipboardTarget): Ui
   return ENCODER.encode(`${ESC}]52;${selection};${Buffer.from(bytes).toString("base64")}${BEL}`);
 }
 
+/** GNU screen may read other bytes as the end of its own string, so only printable ASCII passes. */
+export function screenSafe(text: string): string {
+  return text.replace(/[^\x20-\x7e]/gu, "?");
+}
+
 /** Control characters would end or corrupt the sequence they are embedded in; they become spaces. */
 function plain(text: string): string {
   let output = "";

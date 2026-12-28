@@ -56,6 +56,7 @@ export {
 export { run, type RunOptions, type SytuiHandle } from "./react-app.ts";
 export { detectEnvironment } from "./terminal-services/environment.ts";
 export { parsePastedPaths } from "./terminal-services/pasted-paths.ts";
+export { terminalSafe } from "./terminal-services/terminal-safe.ts";
 export {
   useAction,
   useApp,

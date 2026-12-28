@@ -250,14 +250,25 @@ Static items are fuzzy-ranked and grouped by their source's title; a source that
 of the query is asked on each keystroke and may return a promise. Escape closes it and focus
 returns to what opened it.
 
+A full-screen app owns the screen, and `console.log` is not filtered there. Pass text that came
+from outside the program through `terminalSafe` before you write it to the terminal yourself.
+
 ```tsx
 import { CommandPalette } from "@synthryn/sytui";
 
-export const Palette = ({ open, setOpen }: { open: boolean; setOpen: (open: boolean) => void }) => (
+export const Palette = ({
+  open,
+  setOpen,
+  run,
+}: {
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  run: (id: string) => void;
+}) => (
   <CommandPalette
     isOpen={open}
     onOpenChange={setOpen}
-    onAction={(item) => console.log("run", item.id)}
+    onAction={(item) => run(item.id)}
     sources={[
       {
         id: "commands",
