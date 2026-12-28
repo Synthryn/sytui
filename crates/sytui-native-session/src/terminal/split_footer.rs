@@ -1,217 +1,309 @@
-//! Split-footer output: a live footer on the main screen under rows committed to scrollback.
+//! Split-footer output: the live UI keeps a block of rows on the main screen, and finished content
+//! is appended above it into the terminal's native scrollback.
+//!
+//! Every write here goes through the graphics envelope path, so it is atomic where the terminal
+//! supports synchronized output and ordered with frames on the worker.
+
+mod bytes;
+#[cfg(test)]
+mod tests;
 
 use std::sync::atomic::AtomicBool;
 
 use sytui_terminal::KittyFrameEnvelope;
 
+use self::bytes::{Cell, csi};
 use super::{NativeTerminal, NativeTerminalBackend};
 use crate::{BindingError, BindingResult};
 
-/// The footer of a split-footer terminal; its rows are the requested height before clamping.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) struct SplitFooter {
-    pub(super) rows: u16,
-}
-
-impl SplitFooter {
-    /// Rows the footer occupies on a terminal of `terminal_rows`.
-    fn effective(self, terminal_rows: u16) -> u16 {
-        self.rows.min(terminal_rows).max(1)
-    }
-
-    /// Zero-based row where the footer starts.
-    fn offset(self, terminal_rows: u16) -> u16 {
-        terminal_rows - self.effective(terminal_rows)
-    }
-}
-
 const BEGIN_SYNCHRONIZED: &[u8] = b"\x1b[?2026h";
+const END_SYNCHRONIZED: &[u8] = b"\x1b[?2026l";
 const CLEAR_SCREEN: &[u8] = b"\x1b[2J";
 /// Erase from the cursor to the end of the screen.
 const CLEAR_BELOW: &[u8] = b"\x1b[J";
 
-/// A frame confined to the footer region: origin mode puts the frame's row 0 at the region top.
-/// A complete frame opens by clearing the screen; at the footer that clear stops at the region
-/// top, so the rows above keep what was written there.
-fn frame_bytes(
-    footer: SplitFooter,
-    terminal_rows: u16,
-    frame: &[u8],
-    background: &[u8],
-) -> Vec<u8> {
-    let mut bytes =
-        format!("\x1b[{};{terminal_rows}r\x1b[?6h\x1b[H", footer.offset(terminal_rows) + 1)
-            .into_bytes();
-    let synchronized =
-        usize::from(frame.starts_with(BEGIN_SYNCHRONIZED)) * BEGIN_SYNCHRONIZED.len();
-    match frame[synchronized..].strip_prefix(CLEAR_SCREEN) {
-        Some(rest) => {
-            bytes.extend_from_slice(&frame[..synchronized]);
-            bytes.extend_from_slice(b"\x1b[H");
-            bytes.extend_from_slice(background);
-            bytes.extend_from_slice(CLEAR_BELOW);
-            bytes.extend_from_slice(rest);
+/// How a split footer is placed and what it leaves behind.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SplitFooterSettings {
+    /// Requested footer height in rows.
+    pub rows: u16,
+    /// Start under the cursor instead of at the foot of the screen.
+    pub anchor_cursor: bool,
+    /// Erase the footer on exit instead of leaving it on screen.
+    pub clear_on_exit: bool,
+    /// The application rewrites its rows after a resize, so the footer stays against them.
+    pub rebuilds: bool,
+}
+
+/// The footer's state on the worker.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct SplitFooter {
+    settings: SplitFooterSettings,
+    /// Terminal columns and rows of the last operation; `None` until the footer is on screen.
+    placed: Option<(u16, u16)>,
+    /// Whether the footer's top row is known to be `terminal rows - footer rows`.
+    at_bottom: bool,
+    /// Rows written above since the footer was placed under the cursor; once they cover the area
+    /// above it, the footer is at the foot.
+    pushed: usize,
+    /// The footer cell the terminal cursor rests on.
+    cursor: Cell,
+    background: Vec<u8>,
+    repaint: bool,
+}
+
+impl SplitFooter {
+    fn new(settings: SplitFooterSettings) -> Self {
+        Self { settings, ..Self::default() }
+    }
+
+    /// Rows the footer occupies on a terminal of `terminal_rows`.
+    fn height(&self, terminal_rows: u16) -> u16 {
+        self.settings.rows.min(terminal_rows).max(1)
+    }
+
+    /// Move to the footer's first cell. At the foot of the screen the row is addressed outright, so
+    /// output that moved the cursor cannot shift the footer.
+    fn home(&mut self, out: &mut Vec<u8>, terminal_rows: u16) {
+        if self.at_bottom {
+            let top = terminal_rows - self.height(terminal_rows) + 1;
+            out.extend_from_slice(format!("\x1b[{top};1H").as_bytes());
+        } else {
+            bytes::to_top(out, self.cursor.row);
         }
-        None => bytes.extend_from_slice(frame),
+        self.cursor = Cell::default();
     }
-    bytes.extend_from_slice(b"\x1b[0m\x1b[?6l\x1b[r");
-    // Leaving origin mode and the margins homes the cursor, so a shown caret is parked again at
-    // its absolute cell.
-    if let Some((row, column)) = parked_caret(frame) {
-        let row = usize::from(footer.offset(terminal_rows)) + row;
-        bytes.extend_from_slice(format!("\x1b[{row};{column}H").as_bytes());
-    }
-    bytes
-}
 
-/// The background SGR a complete frame paints its first cell with, or empty for the terminal
-/// default. Rows scrolled in or freed beside the footer take this background, so they match the
-/// painted canvas instead of showing the terminal's own colour.
-fn leading_background(frame: &[u8]) -> Vec<u8> {
-    let mut background: Vec<String> = Vec::new();
-    let mut index = 0;
-    while index < frame.len() {
-        match frame[index] {
-            0x1b if frame.get(index + 1) == Some(&b'[') => {
-                let start = index + 2;
-                let Some(length) =
-                    frame[start..].iter().position(|byte| (0x40..=0x7e).contains(byte))
-                else {
-                    break;
-                };
-                if frame[start + length] == b'm' {
-                    apply_sgr(&frame[start..start + length], &mut background);
-                }
-                index = start + length + 1;
+    /// Move to the top of a footer the terminal reflowed to `columns`.
+    fn home_after_resize(&mut self, out: &mut Vec<u8>, old: u16, columns: u16) {
+        let columns = columns.max(1);
+        let wraps = old.div_ceil(columns).max(1);
+        let row =
+            self.cursor.row.saturating_mul(wraps).saturating_add(self.cursor.column / columns);
+        bytes::to_top(out, row);
+        self.cursor = Cell::default();
+        self.at_bottom = false;
+        self.pushed = 0;
+    }
+
+    /// Put the footer on screen, or take up its new position after the terminal changed size.
+    fn settle(&mut self, out: &mut Vec<u8>, size: (u16, u16)) {
+        let (columns, rows) = size;
+        let height = self.height(rows);
+        match self.placed {
+            Some(placed) if placed == size => return,
+            Some((old_columns, _)) => {
+                self.home_after_resize(out, old_columns, columns);
+                out.extend_from_slice(b"\x1b[0m");
+                out.extend_from_slice(CLEAR_BELOW);
+                let bottom = !self.settings.anchor_cursor && !self.settings.rebuilds;
+                bytes::reserve(out, height, bottom);
+                self.at_bottom = bottom;
+                self.repaint = true;
             }
-            0x1b if frame.get(index + 1) == Some(&b']') => {
-                let rest = &frame[index + 2..];
-                let end = rest.iter().position(|&byte| byte == 0x07 || byte == 0x1b);
-                index += 2 + end.map_or(rest.len(), |end| end + usize::from(rest[end] == 0x07) + 1);
+            None => {
+                let bottom = !self.settings.anchor_cursor;
+                out.extend_from_slice(b"\x1b[0m");
+                bytes::start(out, height, columns, bottom);
+                self.at_bottom = bottom;
+                self.cursor = Cell::default();
+                self.pushed = 0;
+                self.repaint = true;
             }
-            0x1b => index += 2,
-            byte if byte < 0x20 => index += 1,
-            _ => break,
         }
+        self.placed = Some(size);
     }
-    if background.is_empty() {
-        Vec::new()
-    } else {
-        format!("\x1b[{}m", background.join(";")).into_bytes()
-    }
-}
 
-/// Fold one SGR parameter list into the active background parameters.
-fn apply_sgr(parameters: &[u8], background: &mut Vec<String>) {
-    let text = String::from_utf8_lossy(parameters);
-    let mut tokens = text.split(';');
-    while let Some(token) = tokens.next() {
-        match token.parse::<u16>().unwrap_or(0) {
-            0 | 49 => background.clear(),
-            code @ (40..=47 | 100..=107) => *background = vec![code.to_string()],
-            48 => {
-                let kind = tokens.next().unwrap_or_default();
-                let count = if kind == "2" { 3 } else { 1 };
-                let mut next = vec!["48".to_owned(), kind.to_owned()];
-                next.extend(tokens.by_ref().take(count).map(str::to_owned));
-                *background = next;
-            }
-            38 => {
-                let count = if tokens.next() == Some("2") { 3 } else { 1 };
-                tokens.by_ref().take(count).for_each(drop);
-            }
-            _ => {}
+    /// The frame drawn on the footer's rows. A complete frame opens by clearing the screen; on the
+    /// footer that clear covers its rows only, so the rows above keep what was written there.
+    fn frame(&mut self, size: (u16, u16), frame: &[u8]) -> Vec<u8> {
+        let synchronized =
+            usize::from(frame.starts_with(BEGIN_SYNCHRONIZED)) * BEGIN_SYNCHRONIZED.len();
+        let complete = frame[synchronized..].strip_prefix(CLEAR_SCREEN);
+        if let Some(rest) = complete {
+            self.background = bytes::leading_background(rest);
         }
+        let mut out = Vec::with_capacity(frame.len() + 64);
+        self.settle(&mut out, size);
+        self.home(&mut out, size.1);
+        self.cursor = match complete {
+            Some(rest) => {
+                out.extend_from_slice(&frame[..synchronized]);
+                bytes::erase(&mut out, self.height(size.1), &self.background);
+                bytes::relative(&mut out, rest)
+            }
+            None => bytes::relative(&mut out, frame),
+        };
+        out.extend_from_slice(b"\x1b[0m");
+        if !bytes::shows_caret(frame) {
+            bytes::to_top(&mut out, self.cursor.row);
+            self.cursor = Cell::default();
+        }
+        self.repaint = false;
+        out
     }
-}
 
-/// The footer-relative one-based cell where the frame leaves the cursor shown, if it does.
-fn parked_caret(frame: &[u8]) -> Option<(usize, usize)> {
-    const SHOW: &[u8] = b"\x1b[?25h";
-    const HIDE: &[u8] = b"\x1b[?25l";
-    let last = |needle: &[u8]| frame.windows(needle.len()).rposition(|window| window == needle);
-    let show = last(SHOW)?;
-    if last(HIDE).is_some_and(|hide| hide > show) {
-        return None;
+    fn set_rows(&mut self, size: (u16, u16), rows: u16) -> Vec<u8> {
+        let before = self.height(size.1);
+        self.settings.rows = rows;
+        let after = self.height(size.1);
+        let mut out = Vec::new();
+        // A footer not yet on screen is simply placed at its new height.
+        if self.placed.is_none() || before == after {
+            return out;
+        }
+        self.settings.rows = before;
+        out.extend_from_slice(BEGIN_SYNCHRONIZED);
+        self.settle(&mut out, size);
+        self.home(&mut out, size.1);
+        self.settings.rows = rows;
+        out.extend_from_slice(b"\x1b[0m");
+        bytes::erase(&mut out, before, &self.background);
+        if after > before {
+            csi(&mut out, u32::from(before - 1), 'B');
+            out.extend(std::iter::repeat_n(b'\n', usize::from(after - before)));
+            csi(&mut out, u32::from(after - 1), 'A');
+        } else if self.at_bottom {
+            // Lines inserted at the top push the erased rows off the foot of the screen, so the
+            // content above stays against the footer.
+            csi(&mut out, u32::from(size.1), 'A');
+            csi(&mut out, u32::from(before - after), 'L');
+            bytes::reserve(&mut out, 1, false);
+            csi(&mut out, u32::from(size.1), 'B');
+            csi(&mut out, u32::from(after - 1), 'A');
+        }
+        out.extend_from_slice(b"\x1b[0m");
+        out.extend_from_slice(END_SYNCHRONIZED);
+        self.repaint = true;
+        out
     }
-    let before = &frame[..show];
-    let open = before.windows(2).rposition(|window| window == b"\x1b[")?;
-    let position = std::str::from_utf8(before[open + 2..].strip_suffix(b"H")?).ok()?;
-    let (row, column) = position.split_once(';')?;
-    Some((row.parse().ok()?, column.parse().ok()?))
-}
 
-/// Row that closes the area above the footer; the whole screen when the footer fills it.
-fn bottom_above(footer: SplitFooter, terminal_rows: u16) -> u16 {
-    match footer.offset(terminal_rows) {
-        0 => terminal_rows,
-        offset => offset,
+    fn write_above(&mut self, size: (u16, u16), lines: &[String]) -> Vec<u8> {
+        let mut out = BEGIN_SYNCHRONIZED.to_vec();
+        self.settle(&mut out, size);
+        let height = self.height(size.1);
+        let room = usize::from(size.1 - height);
+        if room == 0 {
+            // The footer fills the screen: print over it and place it again below.
+            self.home(&mut out, size.1);
+            out.extend_from_slice(b"\x1b[0m");
+            out.extend_from_slice(CLEAR_BELOW);
+            bytes::print_lines(&mut out, lines, &self.background);
+            bytes::reserve(&mut out, height, !self.settings.anchor_cursor);
+            self.repaint = true;
+        } else {
+            for chunk in lines.chunks(room) {
+                self.home(&mut out, size.1);
+                bytes::insert_above(&mut out, chunk, height, &self.background);
+            }
+            self.pushed = self.pushed.saturating_add(lines.len());
+            self.at_bottom |= self.pushed >= room;
+        }
+        out.extend_from_slice(b"\x1b[0m");
+        out.extend_from_slice(END_SYNCHRONIZED);
+        out
     }
-}
 
-fn resize_bytes(before: u16, after: u16, terminal_rows: u16, background: &[u8]) -> Vec<u8> {
-    let mut bytes = b"\x1b[?2026h\x1b[0m".to_vec();
-    // Scrolled-in and erased rows take the active background, so it is the canvas one.
-    bytes.extend_from_slice(background);
-    if after > before {
-        let above = terminal_rows - before;
-        bytes.extend_from_slice(format!("\x1b[1;{above}r\x1b[{above};1H").as_bytes());
-        bytes.extend(std::iter::repeat_n(b'\n', usize::from(after - before)));
-        bytes.extend_from_slice(b"\x1b[0m\x1b[r");
-    } else {
-        // Scroll the area down so its content stays against the footer; the rows pushed off
-        // the bottom are the freed ones, and the rows that appear at the top take the canvas.
-        let above = terminal_rows - after;
-        bytes.extend_from_slice(
-            format!("\x1b[1;{above}r\x1b[1;1H\x1b[{}T\x1b[r", before - after).as_bytes(),
-        );
+    /// Replace the `erase` rows right above the footer with `lines`, leaving history alone.
+    fn rewrite_above(&mut self, size: (u16, u16), erase: u16, lines: &[String]) -> Vec<u8> {
+        let mut out = BEGIN_SYNCHRONIZED.to_vec();
+        match self.placed {
+            Some((columns, rows)) if (columns, rows) != size => {
+                self.home_after_resize(&mut out, columns, size.0);
+            }
+            Some(_) => self.home(&mut out, size.1),
+            None => self.settle(&mut out, size),
+        }
+        self.placed = Some(size);
+        csi(&mut out, u32::from(erase), 'A');
+        out.extend_from_slice(b"\x1b[0m");
+        out.extend_from_slice(CLEAR_BELOW);
+        bytes::print_lines(&mut out, lines, &self.background);
+        let bottom = !self.settings.anchor_cursor;
+        bytes::reserve(&mut out, self.height(size.1), bottom);
+        self.at_bottom = bottom;
+        self.cursor = Cell::default();
+        self.repaint = true;
+        out.extend_from_slice(b"\x1b[0m");
+        out.extend_from_slice(END_SYNCHRONIZED);
+        out
     }
-    bytes.extend_from_slice(b"\x1b[0m\x1b[?2026l");
-    bytes
-}
 
-fn write_above_bytes(
-    footer: SplitFooter,
-    terminal_rows: u16,
-    rows: &[String],
-    background: &[u8],
-) -> Vec<u8> {
-    let bottom = bottom_above(footer, terminal_rows);
-    let mut bytes = format!("\x1b[?2026h\x1b[0m\x1b[1;{bottom}r\x1b[{bottom};1H").into_bytes();
-    for row in rows {
-        // A row may end in a reset, so the canvas background is set again before each scroll.
-        bytes.extend_from_slice(background);
-        bytes.extend_from_slice(b"\r\n");
-        bytes.extend_from_slice(row.as_bytes());
+    fn clear_scrollback(&mut self, size: (u16, u16)) -> Vec<u8> {
+        let mut out = b"\x1b[?2026h\x1b[0m".to_vec();
+        out.extend_from_slice(&self.background);
+        out.extend_from_slice(b"\x1b[2J\x1b[3J\x1b[H");
+        let bottom = !self.settings.anchor_cursor;
+        bytes::reserve(&mut out, self.height(size.1), bottom);
+        self.placed = Some(size);
+        self.pushed = 0;
+        self.at_bottom = bottom;
+        self.cursor = Cell::default();
+        self.repaint = true;
+        out.extend_from_slice(b"\x1b[0m");
+        out.extend_from_slice(END_SYNCHRONIZED);
+        out
     }
-    bytes.extend_from_slice(b"\x1b[0m\x1b[r\x1b[?2026l");
-    bytes
-}
 
-fn clear_scrollback_bytes(background: &[u8]) -> Vec<u8> {
-    let mut bytes = b"\x1b[?2026h\x1b[0m\x1b[r".to_vec();
-    bytes.extend_from_slice(background);
-    bytes.extend_from_slice(b"\x1b[2J\x1b[3J\x1b[H\x1b[0m\x1b[?2026l");
-    bytes
+    /// Leave the terminal below a kept footer, or on the erased rows of a cleared one.
+    fn leave(&mut self, size: (u16, u16), clear: bool) -> Vec<u8> {
+        let Some((columns, _)) = self.placed else {
+            return Vec::new();
+        };
+        let mut out = b"\x1b[0m".to_vec();
+        if self.placed == Some(size) {
+            self.home(&mut out, size.1);
+        } else {
+            self.home_after_resize(&mut out, columns, size.0);
+        }
+        if clear {
+            out.extend_from_slice(CLEAR_BELOW);
+        } else {
+            csi(&mut out, u32::from(self.height(size.1) - 1), 'B');
+            out.extend_from_slice(b"\r\n");
+        }
+        // Whatever borrows the terminal next draws here, so the footer is placed afresh.
+        self.placed = None;
+        out
+    }
 }
 
 impl NativeTerminal {
-    pub(crate) fn enable_split_footer(&mut self, rows: u16) {
-        self.split_footer = Some(SplitFooter { rows });
+    pub(crate) fn enable_split_footer(&mut self, settings: SplitFooterSettings) {
+        self.split_footer = Some(SplitFooter::new(settings));
     }
 
-    fn terminal_rows(&self) -> u16 {
-        match &self.backend {
-            NativeTerminalBackend::Physical { session, .. } => session.size().rows,
-            NativeTerminalBackend::Injected { session, .. } => session.size().rows,
-        }
+    fn terminal_dimensions(&self) -> (u16, u16) {
+        let size = match &self.backend {
+            NativeTerminalBackend::Physical { session, .. } => session.size(),
+            NativeTerminalBackend::Injected { session, .. } => session.size(),
+        };
+        (size.columns, size.rows)
     }
 
     /// Rows and zero-based first row of the footer region, or `None` outside split-footer mode.
     pub(crate) fn footer_region(&self) -> Option<(u16, u16)> {
-        let footer = self.split_footer?;
-        let rows = self.terminal_rows();
-        Some((footer.effective(rows), footer.offset(rows)))
+        let footer = self.split_footer.as_ref()?;
+        let (_, rows) = self.terminal_dimensions();
+        let height = footer.height(rows);
+        Some((height, rows - height))
+    }
+
+    /// Whether pictures can be placed: they are addressed absolutely, which a footer that starts
+    /// under the cursor does not allow, so it is drawn with cells.
+    pub(crate) fn places_pictures(&self) -> bool {
+        self.split_footer.as_ref().is_none_or(|footer| !footer.settings.anchor_cursor)
+    }
+
+    /// The screen rows above what is being drawn, for pointer reports: zero outside split-footer
+    /// mode, `None` while a footer placed under the cursor has not reached a known row.
+    pub(crate) fn pointer_row_offset(&self) -> Option<u16> {
+        let Some(footer) = &self.split_footer else {
+            return Some(0);
+        };
+        let (_, rows) = self.terminal_dimensions();
+        // shortcut: an unknown row drops pointer reports; a cursor position query would locate it.
+        footer.at_bottom.then(|| rows - footer.height(rows))
     }
 
     /// Retire the footer's Kitty placements before an operation that scrolls or clears the
@@ -229,21 +321,14 @@ impl NativeTerminal {
             })
     }
 
-    /// The frame wrapped for the footer region, or `None` outside split-footer mode.
+    /// The frame drawn on the footer, or `None` outside split-footer mode.
     pub(crate) fn split_footer_frame(&mut self, frame: &[u8]) -> Option<Vec<u8>> {
-        let footer = self.split_footer?;
-        self.split_footer_repaint = false;
-        let synchronized =
-            usize::from(frame.starts_with(BEGIN_SYNCHRONIZED)) * BEGIN_SYNCHRONIZED.len();
-        let complete = frame[synchronized..].strip_prefix(CLEAR_SCREEN);
-        if let Some(rest) = complete {
-            self.split_footer_background = leading_background(rest);
-        }
-        Some(frame_bytes(footer, self.terminal_rows(), frame, &self.split_footer_background))
+        let size = self.terminal_dimensions();
+        self.split_footer.as_mut().map(|footer| footer.frame(size, frame))
     }
 
-    /// The cell bytes to write when they differ from `frame`: confined to the footer region, or
-    /// with a clear that spares the static proof's image. ED 2 frees every image on screen, while
+    /// The cell bytes to write when they differ from `frame`: confined to the footer, or with a
+    /// clear that spares the static proof's image. ED 2 frees every image on screen, while
     /// erasing from the home cell down blanks the same cells and keeps them.
     pub(crate) fn frame_cells(&mut self, frame: &[u8]) -> Option<Vec<u8>> {
         if self.split_footer.is_some() {
@@ -260,37 +345,50 @@ impl NativeTerminal {
 
     /// Whether the footer rows hold something other than the last frame, so a sparse diff would
     /// patch the wrong cells and the next frame must be a complete one.
-    pub(crate) const fn split_footer_needs_repaint(&self) -> bool {
-        self.split_footer_repaint
+    pub(crate) fn split_footer_needs_repaint(&self) -> bool {
+        let size = self.terminal_dimensions();
+        self.split_footer.as_ref().is_some_and(|footer| {
+            footer.repaint || footer.placed.is_some_and(|placed| placed != size)
+        })
+    }
+
+    /// Forget where the footer was: something else used the terminal.
+    pub(crate) fn displace_split_footer(&mut self) {
+        if let Some(footer) = &mut self.split_footer {
+            footer.placed = None;
+            footer.repaint = true;
+        }
     }
 
     fn write_split_bytes(&mut self, bytes: Vec<u8>, cancel: &AtomicBool) -> BindingResult<()> {
+        if bytes.is_empty() {
+            return Ok(());
+        }
         let envelope = KittyFrameEnvelope::new(bytes);
         let maximum_writes = envelope.len().max(1);
         self.write_envelope(&envelope, None, maximum_writes, cancel).map(|_| ())
     }
 
-    fn split_footer_state(&self) -> BindingResult<SplitFooter> {
-        self.split_footer
-            .ok_or_else(|| BindingError::invalid_state("native terminal is not a split footer"))
+    fn footer_operation(
+        &mut self,
+        cancel: &AtomicBool,
+        operation: impl FnOnce(&mut SplitFooter, (u16, u16)) -> Vec<u8>,
+    ) -> BindingResult<()> {
+        let size = self.terminal_dimensions();
+        let footer = self
+            .split_footer
+            .as_mut()
+            .ok_or_else(|| BindingError::invalid_state("native terminal is not a split footer"))?;
+        let bytes = operation(footer, size);
+        self.write_split_bytes(bytes, cancel)
     }
 
     /// Change the footer height, clamped to the terminal; the next frame is a complete one.
     pub(crate) fn set_footer_rows(&mut self, rows: u16, cancel: &AtomicBool) -> BindingResult<()> {
-        let footer = self.split_footer_state()?;
-        let terminal_rows = self.terminal_rows();
-        let before = footer.effective(terminal_rows);
-        let after = SplitFooter { rows }.effective(terminal_rows);
-        if after != before {
+        if self.footer_region().is_some_and(|(height, _)| height != rows) {
             self.retire_footer_graphics(cancel)?;
-            self.write_split_bytes(
-                resize_bytes(before, after, terminal_rows, &self.split_footer_background),
-                cancel,
-            )?;
-            self.split_footer_repaint = true;
         }
-        self.split_footer = Some(SplitFooter { rows });
-        Ok(())
+        self.footer_operation(cancel, |footer, size| footer.set_rows(size, rows))
     }
 
     pub(crate) fn write_above(
@@ -298,264 +396,41 @@ impl NativeTerminal {
         rows: &[String],
         cancel: &AtomicBool,
     ) -> BindingResult<()> {
-        let footer = self.split_footer_state()?;
         // With no area above the footer the rows scroll the whole screen, footer images included.
-        if footer.offset(self.terminal_rows()) == 0 {
+        if self.footer_region().is_some_and(|(_, offset)| offset == 0) {
             self.retire_footer_graphics(cancel)?;
         }
-        let bytes =
-            write_above_bytes(footer, self.terminal_rows(), rows, &self.split_footer_background);
-        self.write_split_bytes(bytes, cancel)
+        self.footer_operation(cancel, |footer, size| footer.write_above(size, rows))
+    }
+
+    /// Replace the `erase` rows above the footer with `rows`.
+    pub(crate) fn rewrite_above(
+        &mut self,
+        erase: u16,
+        rows: &[String],
+        cancel: &AtomicBool,
+    ) -> BindingResult<()> {
+        self.retire_footer_graphics(cancel)?;
+        self.footer_operation(cancel, |footer, size| footer.rewrite_above(size, erase, rows))
     }
 
     pub(crate) fn clear_scrollback(&mut self, cancel: &AtomicBool) -> BindingResult<()> {
-        self.split_footer_state()?;
         self.retire_footer_graphics(cancel)?;
-        let bytes = clear_scrollback_bytes(&self.split_footer_background);
-        self.write_split_bytes(bytes, cancel)?;
-        self.split_footer_repaint = true;
-        Ok(())
+        self.footer_operation(cancel, SplitFooter::clear_scrollback)
     }
 
-    /// Leave the footer on screen with the cursor on a fresh row below it.
-    pub(crate) fn write_split_footer_exit(&mut self, cancel: &AtomicBool) -> BindingResult<()> {
-        if self.split_footer.is_none() {
+    /// Leave the footer as configured, or kept with the cursor below it for a suspension.
+    pub(crate) fn write_split_footer_exit(
+        &mut self,
+        suspending: bool,
+        cancel: &AtomicBool,
+    ) -> BindingResult<()> {
+        let size = self.terminal_dimensions();
+        let Some(footer) = self.split_footer.as_mut() else {
             return Ok(());
-        }
-        let rows = self.terminal_rows();
-        self.write_split_bytes(
-            format!("\x1b[0m\x1b[?6l\x1b[r\x1b[{rows};1H\r\n").into_bytes(),
-            cancel,
-        )
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const FOOTER: SplitFooter = SplitFooter { rows: 3 };
-
-    #[test]
-    fn frame_is_confined_to_the_footer_region() {
-        assert_eq!(
-            frame_bytes(FOOTER, 24, b"X", b""),
-            b"\x1b[22;24r\x1b[?6h\x1b[HX\x1b[0m\x1b[?6l\x1b[r".to_vec()
-        );
-    }
-
-    #[test]
-    fn a_shown_caret_is_parked_again_at_its_absolute_cell_after_the_region_is_left() {
-        assert_eq!(
-            frame_bytes(FOOTER, 24, b"X\x1b[6 q\x1b[2;5H\x1b[?25h\x1b[?2026l", b""),
-            b"\x1b[22;24r\x1b[?6h\x1b[HX\x1b[6 q\x1b[2;5H\x1b[?25h\x1b[?2026l\x1b[0m\x1b[?6l\x1b[r\x1b[23;5H"
-                .to_vec()
-        );
-        assert_eq!(
-            frame_bytes(FOOTER, 24, b"X\x1b[2;5H\x1b[?25h\x1b[?25l", b""),
-            b"\x1b[22;24r\x1b[?6h\x1b[HX\x1b[2;5H\x1b[?25h\x1b[?25l\x1b[0m\x1b[?6l\x1b[r".to_vec()
-        );
-    }
-
-    #[test]
-    fn complete_frame_clears_only_the_footer_region() {
-        assert_eq!(
-            frame_bytes(FOOTER, 24, b"\x1b[?2026h\x1b[2J\x1b[HX", b""),
-            b"\x1b[22;24r\x1b[?6h\x1b[H\x1b[?2026h\x1b[H\x1b[J\x1b[HX\x1b[0m\x1b[?6l\x1b[r"
-                .to_vec()
-        );
-    }
-
-    #[test]
-    fn footer_clamps_to_the_terminal() {
-        assert_eq!(SplitFooter { rows: 99 }.effective(10), 10);
-        assert_eq!(bottom_above(SplitFooter { rows: 99 }, 10), 10);
-        assert_eq!(bottom_above(FOOTER, 24), 21);
-    }
-
-    #[test]
-    fn growing_scrolls_rows_above_into_scrollback() {
-        assert_eq!(
-            resize_bytes(3, 5, 24, b""),
-            b"\x1b[?2026h\x1b[0m\x1b[1;21r\x1b[21;1H\n\n\x1b[0m\x1b[r\x1b[0m\x1b[?2026l".to_vec()
-        );
-    }
-
-    #[test]
-    fn shrinking_scrolls_the_area_down_over_the_freed_rows() {
-        assert_eq!(
-            resize_bytes(5, 3, 24, b""),
-            b"\x1b[?2026h\x1b[0m\x1b[1;21r\x1b[1;1H\x1b[2T\x1b[r\x1b[0m\x1b[?2026l".to_vec()
-        );
-    }
-
-    /// Just enough of a terminal to replay scroll regions, scrolling and text.
-    fn replay(rows: usize, grid: &mut Vec<String>, bytes: &[u8]) {
-        let (mut row, mut top, mut bottom) = (0usize, 0usize, rows - 1);
-        let text = String::from_utf8_lossy(bytes);
-        let mut chars = text.chars().peekable();
-        while let Some(c) = chars.next() {
-            match c {
-                '\x1b' => {
-                    chars.next();
-                    let mut params = String::new();
-                    while let Some(p) = chars.next_if(|p| !p.is_ascii_alphabetic()) {
-                        params.push(p);
-                    }
-                    let end = chars.next().expect("final byte");
-                    let n: Vec<usize> = params.split(';').map(|p| p.parse().unwrap_or(0)).collect();
-                    let one = |i: usize| n.get(i).copied().filter(|&v| v > 0).unwrap_or(1);
-                    match end {
-                        'r' if params.is_empty() => (top, bottom) = (0, rows - 1),
-                        'r' => (top, bottom) = (one(0) - 1, one(1) - 1),
-                        'H' => row = one(0) - 1,
-                        'T' => {
-                            for _ in 0..one(0) {
-                                grid.remove(bottom);
-                                grid.insert(top, String::new());
-                            }
-                        }
-                        'K' => grid[row].clear(),
-                        _ => {}
-                    }
-                }
-                '\n' if row == bottom => {
-                    grid.remove(top);
-                    grid.insert(bottom, String::new());
-                }
-                '\n' => row += 1,
-                '\r' => {}
-                c => grid[row].push(c),
-            }
-        }
-    }
-
-    #[test]
-    fn rows_written_above_after_a_shrink_sit_against_the_footer() {
-        let mut grid = vec![String::new(); 24];
-        for (i, text) in ["old1", "old2", "old3"].into_iter().enumerate() {
-            grid[16 + i] = text.to_owned();
-        }
-        grid[19] = "dialog".to_owned();
-        grid[20] = "dialog".to_owned();
-        for row in &mut grid[21..] {
-            *row = "footer".to_owned();
-        }
-        replay(24, &mut grid, &resize_bytes(5, 3, 24, b""));
-        let rows = ["new".to_owned()];
-        replay(24, &mut grid, &write_above_bytes(SplitFooter { rows: 3 }, 24, &rows, b""));
-        assert_eq!(grid[17..21], ["old1", "old2", "old3", "new"]);
-        assert_eq!(grid[21..], ["footer"; 3]);
-    }
-
-    #[test]
-    fn write_above_appends_rows_at_the_bottom_of_the_area_above() {
-        assert_eq!(
-            write_above_bytes(FOOTER, 24, &["a".to_owned(), "b".to_owned()], b""),
-            b"\x1b[?2026h\x1b[0m\x1b[1;21r\x1b[21;1H\r\na\r\nb\x1b[0m\x1b[r\x1b[?2026l".to_vec()
-        );
-    }
-
-    const CANVAS: &[u8] = b"\x1b[48;2;19;19;22m";
-
-    #[test]
-    fn rows_scrolled_in_or_freed_take_the_canvas_background() {
-        assert_eq!(
-            resize_bytes(3, 5, 24, CANVAS),
-            b"\x1b[?2026h\x1b[0m\x1b[48;2;19;19;22m\x1b[1;21r\x1b[21;1H\n\n\x1b[0m\x1b[r\x1b[0m\x1b[?2026l"
-                .to_vec()
-        );
-        assert_eq!(
-            resize_bytes(5, 3, 24, CANVAS),
-            b"\x1b[?2026h\x1b[0m\x1b[48;2;19;19;22m\x1b[1;21r\x1b[1;1H\x1b[2T\x1b[r\x1b[0m\x1b[?2026l"
-                .to_vec()
-        );
-        assert_eq!(
-            write_above_bytes(FOOTER, 24, &["a".to_owned(), "b".to_owned()], CANVAS),
-            b"\x1b[?2026h\x1b[0m\x1b[1;21r\x1b[21;1H\x1b[48;2;19;19;22m\r\na\x1b[48;2;19;19;22m\r\nb\x1b[0m\x1b[r\x1b[?2026l"
-                .to_vec()
-        );
-        assert!(
-            clear_scrollback_bytes(CANVAS)
-                .windows(CANVAS.len() + 4)
-                .any(|window| window == [CANVAS, b"\x1b[2J"].concat())
-        );
-    }
-
-    #[test]
-    fn the_canvas_is_the_background_a_complete_frame_paints_first() {
-        let first = |frame: &[u8]| leading_background(frame);
-        assert_eq!(first(b"\x1b[H\x1b[0;38;2;1;2;3;48;2;19;19;22mX\x1b[48;5;9mY"), CANVAS);
-        assert_eq!(first(b"\x1b[1;1H\x1b[44m\x1b[1mX"), b"\x1b[44m");
-        assert_eq!(first(b"\x1b[48;5;7m\x1b[0mX"), b"");
-        assert_eq!(first(b"X\x1b[48;5;7m"), b"");
-    }
-
-    #[test]
-    fn a_complete_frame_teaches_the_terminal_its_canvas() {
-        let cancel = AtomicBool::new(false);
-        let mut terminal = injected(24);
-        terminal.split_footer_frame(b"\x1b[2J\x1b[H\x1b[48;2;19;19;22mX").expect("framed");
-        terminal.set_footer_rows(5, &cancel).expect("grow");
-        assert_eq!(drain(&terminal), resize_bytes(3, 5, 24, CANVAS));
-        terminal.split_footer_frame(b"\x1b[48;2;1;1;1mX").expect("sparse");
-        terminal.write_above(&["r".to_owned()], &cancel).expect("above");
-        assert_eq!(
-            drain(&terminal),
-            write_above_bytes(SplitFooter { rows: 5 }, 24, &["r".to_owned()], CANVAS)
-        );
-    }
-
-    fn injected(rows: u16) -> NativeTerminal {
-        let mut terminal =
-            NativeTerminal::new_headless(80, rows, 1 << 16).expect("injected terminal opens");
-        terminal.enable_split_footer(3);
-        terminal
-    }
-
-    fn drain(terminal: &NativeTerminal) -> Vec<u8> {
-        terminal.take_output(usize::MAX).expect("output")
-    }
-
-    #[test]
-    fn terminal_writes_ops_and_exit_in_order() {
-        let cancel = AtomicBool::new(false);
-        let mut terminal = injected(24);
-        terminal.set_footer_rows(5, &cancel).expect("grow");
-        assert_eq!(drain(&terminal), resize_bytes(3, 5, 24, b""));
-        terminal.write_above(&["row".to_owned()], &cancel).expect("above");
-        assert_eq!(
-            drain(&terminal),
-            write_above_bytes(SplitFooter { rows: 5 }, 24, &["row".to_owned()], b"")
-        );
-        terminal.clear_scrollback(&cancel).expect("clear");
-        assert_eq!(drain(&terminal), clear_scrollback_bytes(b""));
-        terminal.write_split_footer_exit(&cancel).expect("exit");
-        assert_eq!(drain(&terminal), b"\x1b[0m\x1b[?6l\x1b[r\x1b[24;1H\r\n".to_vec());
-    }
-
-    #[test]
-    fn moving_or_clearing_the_footer_owes_a_complete_frame() {
-        let cancel = AtomicBool::new(false);
-        let mut terminal = injected(24);
-        terminal.set_footer_rows(3, &cancel).expect("same height");
-        assert!(!terminal.split_footer_needs_repaint());
-        terminal.set_footer_rows(5, &cancel).expect("grow");
-        assert!(terminal.split_footer_needs_repaint());
-        terminal.split_footer_frame(b"x").expect("framed");
-        assert!(!terminal.split_footer_needs_repaint());
-        terminal.set_footer_rows(2, &cancel).expect("shrink");
-        assert!(terminal.split_footer_needs_repaint());
-        terminal.split_footer_frame(b"x").expect("framed");
-        terminal.clear_scrollback(&cancel).expect("clear");
-        assert!(terminal.split_footer_needs_repaint());
-    }
-
-    #[test]
-    fn ops_are_refused_outside_split_footer() {
-        let cancel = AtomicBool::new(false);
-        let mut terminal = NativeTerminal::new_headless(80, 24, 1 << 16).expect("opens");
-        assert!(terminal.write_above(&[], &cancel).is_err());
-        assert!(terminal.split_footer_frame(b"x").is_none());
+        };
+        let clear = !suspending && footer.settings.clear_on_exit;
+        let bytes = footer.leave(size, clear);
+        self.write_split_bytes(bytes, cancel)
     }
 }

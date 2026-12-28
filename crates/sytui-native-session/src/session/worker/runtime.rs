@@ -89,13 +89,13 @@ impl WorkerRuntime {
                 terminal_text,
                 cancel,
             )?,
-            NativeTerminalMode::PhysicalSplitFooter(renderer, rows, terminal_text) => {
+            NativeTerminalMode::PhysicalSplitFooter(renderer, footer, terminal_text) => {
                 NativeTerminal::new(
                     DEFAULT_COLUMNS,
                     DEFAULT_ROWS,
                     DEFAULT_OUTPUT_BYTES,
                     renderer,
-                    Some(rows),
+                    Some(footer),
                     terminal_text,
                     cancel,
                 )?

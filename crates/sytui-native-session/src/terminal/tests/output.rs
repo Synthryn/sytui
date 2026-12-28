@@ -5,7 +5,10 @@ use std::sync::{
 
 use sytui_terminal::TerminalIoError;
 
-use super::super::{NativeMouseModeRestoreStatus, NativeTerminal, OutputDelayHook, TerminalSize};
+use super::super::{
+    NativeMouseModeRestoreStatus, NativeTerminal, OutputDelayHook, SplitFooterSettings,
+    TerminalSize,
+};
 use super::support::*;
 
 #[test]
@@ -21,14 +24,19 @@ fn injected_terminal_rejects_mouse_mode_lease_without_output() {
 #[test]
 fn split_footer_suspend_leaves_the_footer_and_resume_repaints_in_full() {
     let mut terminal = NativeTerminal::new_injected(80, 24, 1024).expect("injected terminal");
-    terminal.enable_split_footer(3);
+    terminal.enable_split_footer(SplitFooterSettings { rows: 3, ..SplitFooterSettings::default() });
     let _ = terminal.take_output(usize::MAX).expect("initial output");
     let cancel = AtomicBool::new(false);
+    terminal.write_above(&["item".to_owned()], &cancel).expect("footer on screen");
+    let _ = terminal.take_output(usize::MAX).expect("footer output");
+
+    terminal.split_footer_frame(b"frame").expect("a painted footer");
 
     terminal.suspend(&cancel).expect("suspend");
     let output = terminal.take_output(usize::MAX).expect("suspend output");
+    let below_footer = b"\x1b[2B\r\n";
     assert!(
-        output.starts_with(b"\x1b[0m\x1b[?6l\x1b[r\x1b[24;1H\r\n"),
+        output.windows(below_footer.len()).any(|bytes| bytes == below_footer),
         "the footer is left with the cursor on a fresh row below it: {output:?}",
     );
     assert!(!terminal.split_footer_needs_repaint());
@@ -51,7 +59,7 @@ fn image_above_a_footer() -> (NativeTerminal, Arc<OutputDelayHook>) {
     terminal.observe_probe_record(&sign_of_life(7, "kitty")).expect("placement answer");
     assert!(terminal.runtime_kitty_frames.is_empty(), "the terminal confirmed the image");
     assert!(terminal.graphics.has_state(), "the terminal shows the image");
-    terminal.enable_split_footer(3);
+    terminal.enable_split_footer(SplitFooterSettings { rows: 3, ..SplitFooterSettings::default() });
     let written = OutputDelayHook::new();
     written.armed.store(false, Ordering::Release);
     terminal.set_output_delay_hook(Arc::clone(&written));

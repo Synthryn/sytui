@@ -11,6 +11,8 @@
 
 use std::ffi::OsString;
 
+use crate::terminal::SplitFooterSettings;
+
 /// The renderer the user chose, as configuration from the host.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Renderer {
@@ -42,8 +44,8 @@ pub struct SessionSettings {
     pub renderer: Renderer,
     /// `<level>[,file=<path>]`; unset or `off` disables diagnostics.
     pub log: Option<String>,
-    /// Footer rows when the terminal is a split footer on the main screen.
-    pub split_footer_rows: Option<u16>,
+    /// Set when the terminal is a split footer on the main screen.
+    pub split_footer: Option<SplitFooterSettings>,
     /// Draw every glyph with the terminal's own font, also where Kitty graphics show pixel
     /// surfaces: boxes, borders and images stay pixels, all text stays cells.
     pub terminal_text: bool,

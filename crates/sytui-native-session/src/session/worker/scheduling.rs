@@ -431,6 +431,9 @@ fn execute_terminal_control(
                 NativeTerminalControl::SplitFooter { operation, .. } => match operation {
                     SplitFooterOp::SetRows(rows) => runtime.terminal.set_footer_rows(*rows, cancel),
                     SplitFooterOp::WriteAbove(rows) => runtime.terminal.write_above(rows, cancel),
+                    SplitFooterOp::RewriteAbove(erase, rows) => {
+                        runtime.terminal.rewrite_above(*erase, rows, cancel)
+                    }
                     SplitFooterOp::ClearScrollback => runtime.terminal.clear_scrollback(cancel),
                 },
             };

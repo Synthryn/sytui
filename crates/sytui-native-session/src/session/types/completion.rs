@@ -63,6 +63,8 @@ pub enum SplitFooterOp {
     SetRows(u16),
     /// Append rows above the footer.
     WriteAbove(Vec<String>),
+    /// Replace that many rows right above the footer, leaving scrollback alone.
+    RewriteAbove(u16, Vec<String>),
     /// Clear the screen and scrollback.
     ClearScrollback,
 }
@@ -71,7 +73,9 @@ impl SplitFooterOp {
     pub(crate) fn len(&self) -> usize {
         match self {
             Self::SetRows(_) | Self::ClearScrollback => 1,
-            Self::WriteAbove(rows) => rows.iter().map(|row| row.len() + 2).sum(),
+            Self::WriteAbove(rows) | Self::RewriteAbove(_, rows) => {
+                rows.iter().map(|row| row.len() + 2).sum()
+            }
         }
     }
 }

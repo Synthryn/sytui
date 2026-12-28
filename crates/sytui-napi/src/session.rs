@@ -559,6 +559,18 @@ impl NativeSession {
         self.split_footer(env, core::SplitFooterOp::WriteAbove(rows))
     }
 
+    /// Replace the `erase` rows right above the split footer, leaving scrollback alone.
+    #[napi(catch_unwind)]
+    pub fn rewrite_above<'env>(
+        &self,
+        env: &'env Env,
+        erase: u32,
+        rows: Vec<String>,
+    ) -> napi::Result<Object<'env>> {
+        let erase = u16::try_from(erase).unwrap_or(u16::MAX);
+        self.split_footer(env, core::SplitFooterOp::RewriteAbove(erase, rows))
+    }
+
     /// Clear the screen and scrollback of a split-footer terminal.
     #[napi(catch_unwind)]
     pub fn clear_scrollback<'env>(&self, env: &'env Env) -> napi::Result<Object<'env>> {

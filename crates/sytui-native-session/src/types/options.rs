@@ -21,6 +21,12 @@ pub struct NativeSessionOptions {
     pub log: Option<String>,
     /// Footer rows when the session owns a split-footer terminal on the main screen.
     pub split_footer_rows: Option<u32>,
+    /// Start the split footer under the cursor instead of at the foot of the screen.
+    pub split_footer_anchor_cursor: Option<bool>,
+    /// Erase the split footer on exit instead of leaving it on screen.
+    pub split_footer_clear_on_exit: Option<bool>,
+    /// The application rewrites its rows above the split footer after a resize.
+    pub split_footer_rebuild: Option<bool>,
     /// Draw all text with the terminal's own font, also over Kitty graphics surfaces.
     pub terminal_text: Option<bool>,
 }

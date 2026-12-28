@@ -1,0 +1,222 @@
+//! The bytes of each split-footer operation.
+//!
+//! The footer is addressed relative to the cell the terminal cursor rests on, so it needs no
+//! scroll region (terminals ignore a one-line one) and no knowledge of where a resize left it.
+//! Between operations the cursor is always on the footer.
+
+use std::fmt::Write as _;
+
+/// Far enough to reach any screen edge with a relative move, which stops there.
+const EDGE: u32 = 9999;
+
+/// Append `CSI count final`; nothing for zero, which terminals would read as one.
+pub(super) fn csi(out: &mut Vec<u8>, count: u32, final_byte: char) {
+    if count > 0 {
+        out.extend_from_slice(format!("\x1b[{count}{final_byte}").as_bytes());
+    }
+}
+
+/// From the footer's row `row` to the first column of its top row.
+pub(super) fn to_top(out: &mut Vec<u8>, row: u16) {
+    out.push(b'\r');
+    csi(out, u32::from(row), 'A');
+}
+
+/// Make `rows` free rows from the cursor down, scrolling what is above them into history when the
+/// screen ends first, and leave the cursor on the first of them. `bottom` then drops them to the
+/// foot of the screen.
+pub(super) fn reserve(out: &mut Vec<u8>, rows: u16, bottom: bool) {
+    let below = u32::from(rows.saturating_sub(1));
+    out.extend(std::iter::repeat_n(b'\n', below as usize));
+    csi(out, below, 'A');
+    if bottom {
+        csi(out, EDGE, 'B');
+        csi(out, below, 'A');
+    }
+    out.push(b'\r');
+}
+
+/// The first placement. At the bottom, what is on screen scrolls up by the footer height; at the
+/// cursor, a line holding unfinished output is closed first.
+pub(super) fn start(out: &mut Vec<u8>, rows: u16, columns: u16, bottom: bool) {
+    if bottom {
+        csi(out, EDGE, 'B');
+        out.extend(std::iter::repeat_n(b'\n', usize::from(rows)));
+        csi(out, u32::from(rows.saturating_sub(1)), 'A');
+        out.push(b'\r');
+    } else {
+        // Spaces to the last column wrap to a new line only when the cursor was not at the first.
+        out.extend(std::iter::repeat_n(b' ', usize::from(columns.saturating_sub(1))));
+        out.push(b'\r');
+        reserve(out, rows, false);
+    }
+}
+
+/// Erase the footer's `rows` rows with `background`, starting and ending on its top row.
+pub(super) fn erase(out: &mut Vec<u8>, rows: u16, background: &[u8]) {
+    out.extend_from_slice(background);
+    for row in 0..rows {
+        if row > 0 {
+            out.extend_from_slice(b"\x1b[B");
+        }
+        out.extend_from_slice(b"\x1b[2K");
+    }
+    csi(out, u32::from(rows.saturating_sub(1)), 'A');
+}
+
+/// Insert `lines` above the footer of `footer_rows` rows, moving the footer down without
+/// repainting it. `lines` must fit beside the footer.
+pub(super) fn insert_above(
+    out: &mut Vec<u8>,
+    lines: &[String],
+    footer_rows: u16,
+    background: &[u8],
+) {
+    let count = u32::try_from(lines.len()).unwrap_or(u32::MAX);
+    let below = u32::from(footer_rows.saturating_sub(1));
+    // Make room under the footer first, so the inserted lines push no footer row off the screen.
+    csi(out, below, 'B');
+    out.extend(std::iter::repeat_n(b'\n', lines.len()));
+    csi(out, below.saturating_add(count), 'A');
+    out.extend_from_slice(b"\x1b[0m");
+    out.extend_from_slice(background);
+    csi(out, count, 'L');
+    print_lines(out, lines, background);
+}
+
+/// Print each line and step to the start of the next one, scrolling at the screen's end.
+pub(super) fn print_lines(out: &mut Vec<u8>, lines: &[String], background: &[u8]) {
+    for line in lines {
+        // A row may end in a reset, so the canvas background is set again for each one.
+        out.extend_from_slice(b"\x1b[0m");
+        out.extend_from_slice(background);
+        out.push(b'\r');
+        out.extend_from_slice(line.as_bytes());
+        out.extend_from_slice(b"\r\n");
+    }
+}
+
+/// Where a frame left the cursor, as footer-relative zero-based cells.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Cell {
+    pub(super) row: u16,
+    pub(super) column: u16,
+}
+
+/// Append `frame` with its absolute cursor addresses (`CSI row ; column H`) turned into moves
+/// relative to the footer's top row, where the cursor starts. Returns where the cursor ends.
+pub(super) fn relative(out: &mut Vec<u8>, frame: &[u8]) -> Cell {
+    let mut cell = Cell::default();
+    let mut index = 0;
+    let mut copied = 0;
+    while index + 1 < frame.len() {
+        if frame[index] != 0x1b || frame[index + 1] != b'[' {
+            index += 1;
+            continue;
+        }
+        let start = index + 2;
+        let Some(length) = frame[start..].iter().position(|byte| (0x40..=0x7e).contains(byte))
+        else {
+            break;
+        };
+        index = start + length + 1;
+        if frame[start + length] != b'H' {
+            continue;
+        }
+        let Some((row, column)) = address(&frame[start..start + length]) else {
+            continue;
+        };
+        out.extend_from_slice(&frame[copied..start - 2]);
+        copied = index;
+        if row > cell.row {
+            csi(out, u32::from(row - cell.row), 'B');
+        } else {
+            csi(out, u32::from(cell.row - row), 'A');
+        }
+        if column == 0 {
+            out.push(b'\r');
+        } else {
+            csi(out, u32::from(column) + 1, 'G');
+        }
+        cell = Cell { row, column };
+    }
+    out.extend_from_slice(&frame[copied..]);
+    cell
+}
+
+/// The zero-based cell of a cursor position parameter list; an omitted value is the first.
+fn address(parameters: &[u8]) -> Option<(u16, u16)> {
+    let text = std::str::from_utf8(parameters).ok()?;
+    let (row, column) = text.split_once(';').unwrap_or((text, ""));
+    let value = |text: &str| {
+        if text.is_empty() { Some(1_u16) } else { text.parse().ok() }
+    };
+    Some((value(row)?.saturating_sub(1), value(column)?.saturating_sub(1)))
+}
+
+/// Whether the frame leaves the cursor shown.
+pub(super) fn shows_caret(frame: &[u8]) -> bool {
+    let last = |needle: &[u8]| frame.windows(needle.len()).rposition(|window| window == needle);
+    last(b"\x1b[?25h").is_some_and(|show| last(b"\x1b[?25l").is_none_or(|hide| hide < show))
+}
+
+/// The background SGR a complete frame paints its first cell with, or empty for the terminal
+/// default. Rows scrolled in or freed beside the footer take this background, so they match the
+/// painted canvas instead of showing the terminal's own colour.
+pub(super) fn leading_background(frame: &[u8]) -> Vec<u8> {
+    let mut background: Vec<String> = Vec::new();
+    let mut index = 0;
+    while index < frame.len() {
+        match frame[index] {
+            0x1b if frame.get(index + 1) == Some(&b'[') => {
+                let start = index + 2;
+                let Some(length) =
+                    frame[start..].iter().position(|byte| (0x40..=0x7e).contains(byte))
+                else {
+                    break;
+                };
+                if frame[start + length] == b'm' {
+                    apply_sgr(&frame[start..start + length], &mut background);
+                }
+                index = start + length + 1;
+            }
+            0x1b if frame.get(index + 1) == Some(&b']') => {
+                let rest = &frame[index + 2..];
+                let end = rest.iter().position(|&byte| byte == 0x07 || byte == 0x1b);
+                index += 2 + end.map_or(rest.len(), |end| end + usize::from(rest[end] == 0x07) + 1);
+            }
+            0x1b => index += 2,
+            byte if byte < 0x20 => index += 1,
+            _ => break,
+        }
+    }
+    let mut sequence = String::new();
+    if !background.is_empty() {
+        let _written = write!(sequence, "\x1b[{}m", background.join(";"));
+    }
+    sequence.into_bytes()
+}
+
+/// Fold one SGR parameter list into the active background parameters.
+fn apply_sgr(parameters: &[u8], background: &mut Vec<String>) {
+    let text = String::from_utf8_lossy(parameters);
+    let mut tokens = text.split(';');
+    while let Some(token) = tokens.next() {
+        match token.parse::<u16>().unwrap_or(0) {
+            0 | 49 => background.clear(),
+            code @ (40..=47 | 100..=107) => *background = vec![code.to_string()],
+            48 => {
+                let kind = tokens.next().unwrap_or_default();
+                let count = if kind == "2" { 3 } else { 1 };
+                let mut next = vec!["48".to_owned(), kind.to_owned()];
+                next.extend(tokens.by_ref().take(count).map(str::to_owned));
+                *background = next;
+            }
+            38 => {
+                let count = if tokens.next() == Some("2") { 3 } else { 1 };
+                tokens.by_ref().take(count).for_each(drop);
+            }
+            _ => {}
+        }
+    }
+}
