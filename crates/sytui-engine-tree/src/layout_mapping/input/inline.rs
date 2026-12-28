@@ -174,6 +174,13 @@ impl LayoutMapper {
         if !is_plain(item) {
             return None;
         }
+        // A spinbutton is highlighted and holds the caret on its own box, which stays on whole
+        // cells, so its text starts there too.
+        let role =
+            NodeId::new(item.id).ok().and_then(|id| state.nodes.get(&id)?.properties.get("role"));
+        if matches!(role, Some(PropertyValue::Text(role)) if role.as_str() == "spinbutton") {
+            return None;
+        }
         match item.children.as_slice() {
             [] => self.text_run(state, measurements, item),
             [only] if item.text.is_none() => self.run_of(state, measurements, only),
