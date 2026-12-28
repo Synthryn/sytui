@@ -17,7 +17,7 @@ import { focusHostOf, instanceOfHandle, type DirectHandle } from "../../react/in
 import { ButtonContext, type ButtonProps } from "../button/button.ts";
 import { LinkContext } from "../link/link.ts";
 import { ToggleButtonContext } from "../toggle-button/toggle-button.ts";
-import type { KeyboardEvent, StateEvent } from "../shared/events.ts";
+import type { StateEvent } from "../shared/events.ts";
 import {
   Provider,
   provide,
@@ -30,12 +30,13 @@ import { TooltipContext, type TooltipProps } from "./tooltip.ts";
 import { TooltipTriggerStateContext } from "./tooltip-state.ts";
 
 export const DEFAULT_TOOLTIP_DELAY = 500;
-const DEFAULT_TOOLTIP_CLOSE_DELAY = 0;
+/** Time for the pointer to travel from the trigger onto the tooltip. */
+const DEFAULT_TOOLTIP_CLOSE_DELAY = 200;
 
 export interface TooltipTriggerComponentProps extends Omit<TooltipTriggerProps, "delay"> {
   /** Milliseconds of hover before the tooltip shows. Default 500. Focus shows it at once. */
   delay?: number;
-  /** Milliseconds before it hides after the pointer leaves. Default 0. */
+  /** Milliseconds before it hides after the pointer leaves. Default 200. */
   closeDelay?: number;
   /** A trigger (`Button`, `ToggleButton` or `Link`), then the `Tooltip`. */
   children?: ReactNode;
@@ -50,7 +51,6 @@ type TriggerProps = Pick<
   | "onFocus"
   | "onBlur"
   | "onPressStart"
-  | "onKeyDown"
 > & { ref?: ButtonProps["ref"] };
 
 function isSlotted<Value>(value: SlottedValue<Value> | Value): value is SlottedValue<Value> {
@@ -77,8 +77,8 @@ function mergeTrigger<Props extends TriggerProps>(
   return merge(outer);
 }
 
-/** As in a browser, scrolling what holds the trigger closes its tooltip. */
-function useCloseOnScroll(
+/** Escape closes an open tooltip wherever focus is; scrolling what holds its trigger does too. */
+function useDismiss(
   triggerRef: RefObject<DirectHandle | null>,
   state: TooltipTriggerState,
 ): void {
@@ -86,11 +86,21 @@ function useCloseOnScroll(
     const handle = triggerRef.current;
     const instance = !state.isOpen || handle === null ? undefined : instanceOfHandle(handle);
     if (instance === undefined) return undefined;
-    return focusHostOf(instance)?.subscribeScroll((scrolled) => {
+    const host = focusHostOf(instance);
+    const stopScroll = host?.subscribeScroll((scrolled) => {
       let at = instance.parent;
       while (at !== null && at !== scrolled) at = at.parent;
       if (at !== null) state.close(true);
     });
+    const stopKeys = host?.subscribeKey((event) => {
+      if (event.phase === "release" || event.key.toLowerCase() !== "escape") return;
+      state.close(true);
+      event.consume();
+    });
+    return () => {
+      stopScroll?.();
+      stopKeys?.();
+    };
   });
 }
 
@@ -112,7 +122,7 @@ export function TooltipTrigger(given: TooltipTriggerComponentProps): ReactElemen
   useEffect(() => {
     if (isDisabled && state.isOpen) state.close(true);
   });
-  useCloseOnScroll(triggerRef, state);
+  useDismiss(triggerRef, state);
   const buttonOuter = useContext(ButtonContext);
   const toggleOuter = useContext(ToggleButtonContext);
   const linkOuter = useContext(LinkContext);
@@ -132,10 +142,6 @@ export function TooltipTrigger(given: TooltipTriggerComponentProps): ReactElemen
     onBlur: () => state.close(true),
     onPressStart: () => {
       if (shouldCloseOnPress) state.close(true);
-    },
-    onKeyDown: (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() === "escape" && state.isOpen) state.close(true);
-      else event.continuePropagation();
     },
   });
   const tooltipProps: TooltipProps = useMemo(

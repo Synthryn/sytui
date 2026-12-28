@@ -53,7 +53,7 @@ export interface TooltipProps extends RenderProps<TooltipRenderProps>, OverlayTr
 
 export const TooltipContext = createSlotContext<TooltipProps, DirectHandle>();
 
-const TOOLTIP_CLASS_NAME = "flex px-2 rounded-md bg-muted text-foreground";
+const TOOLTIP_CLASS_NAME = "flex max-w-[40ch] px-2 rounded-md bg-muted text-foreground";
 
 const HOST_PROPS = [
   "layer",
@@ -68,6 +68,7 @@ const HOST_PROPS = [
 function TooltipOverlay(props: TooltipProps & { position: OverlayPosition }): ReactElement {
   const refProp = useRefProp(props);
   const { position } = props;
+  const trigger = useContext(TooltipTriggerStateContext);
   const values: TooltipRenderProps = {
     placement: position.placement,
     isEntering: false,
@@ -89,8 +90,9 @@ function TooltipOverlay(props: TooltipProps & { position: OverlayPosition }): Re
         onLayoutChange: position.onLayoutChange,
         layer: "popover",
         role: "tooltip",
-        // A tooltip never takes a press or hover from what it covers.
-        pointerEvents: "none",
+        // The pointer may rest on the tooltip, to read it or to copy from it.
+        onHoverStart: () => trigger?.open(true),
+        onHoverEnd: () => trigger?.close(),
         "data-placement": position.placement,
         ...refProp,
       },
@@ -117,7 +119,7 @@ function TooltipInner(props: TooltipProps): ReactElement | null {
   return position.isAnchored ? createElement(TooltipOverlay, { ...props, position }) : null;
 }
 
-/** Never takes pointer input. Opened by the enclosing `TooltipTrigger`, or controlled by `isOpen`. */
+/** Stays open while the pointer is on it. Opened by the enclosing `TooltipTrigger`, or controlled by `isOpen`. */
 export function Tooltip(props: TooltipProps): ReactElement | null {
   const [merged, ref] = useContextProps(props, TooltipContext);
   const contextState = useContext(TooltipTriggerStateContext);
