@@ -30,7 +30,7 @@ fn input_prefix_is_retained_until_drain_before_later_records() {
         ScriptedWrite::Accept(2),
         ScriptedWrite::Error(io::ErrorKind::WouldBlock),
         ScriptedWrite::Accept(2),
-        ScriptedWrite::Accept(2),
+        ScriptedWrite::Accept(4),
     ])));
     let process = FakeProcess::waiting(ChildPtyExit { code: None, signal: Some(9) }, false);
     let spawner =
@@ -39,9 +39,9 @@ fn input_prefix_is_retained_until_drain_before_later_records() {
     let mut child = ChildPty::spawn_with(options, &spawner).expect("input PTY spawn");
     assert_eq!(child.write_input(b"abcdef"), Err(ChildPtyError::Write(io::ErrorKind::WouldBlock)));
     assert_eq!(child.pending_input_bytes(), 4);
-    assert_eq!(child.write_input(b"gh"), Err(ChildPtyError::InputBackpressure { pending: 4 }));
-    assert_eq!(child.drain_input().expect("drain input prefix"), 4);
-    assert_eq!(child.write_input(b"gh").expect("later input"), 2);
+    assert_eq!(child.write_input(b"gh").expect("queued behind the suffix"), 2);
+    assert_eq!(child.pending_input_bytes(), 6);
+    assert_eq!(child.drain_input().expect("drain queued input"), 6);
     assert_eq!(bytes.lock().expect("scripted writer").as_slice(), b"abcdefgh");
     child.cancel().expect("cancel input PTY");
 }

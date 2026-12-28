@@ -144,11 +144,7 @@ fn fail(error: impl std::fmt::Display) -> napi::Error {
 /// A write the PTY could not take yet stays queued in the owner and drains on a later poll.
 fn queued(result: Result<usize, ChildPtyError>) -> napi::Result<()> {
     match result {
-        Ok(_)
-        | Err(
-            ChildPtyError::InputBackpressure { .. }
-            | ChildPtyError::Write(std::io::ErrorKind::WouldBlock),
-        ) => Ok(()),
+        Ok(_) | Err(ChildPtyError::Write(std::io::ErrorKind::WouldBlock)) => Ok(()),
         Err(error) => Err(fail(error)),
     }
 }
@@ -157,9 +153,12 @@ fn queued(result: Result<usize, ChildPtyError>) -> napi::Result<()> {
 /// answer; its exit is reported by a later poll, so a reply that cannot arrive is no pane failure.
 fn replied(result: Result<usize, ChildPtyError>) -> napi::Result<()> {
     match result {
-        Err(ChildPtyError::Closed | ChildPtyError::InputPoisoned | ChildPtyError::Write(_)) => {
-            Ok(())
-        }
+        Err(
+            ChildPtyError::Closed
+            | ChildPtyError::InputPoisoned
+            | ChildPtyError::InputBackpressure { .. }
+            | ChildPtyError::Write(_),
+        ) => Ok(()),
         result => queued(result),
     }
 }

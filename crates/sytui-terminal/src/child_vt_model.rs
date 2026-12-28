@@ -18,6 +18,7 @@ mod region;
 #[cfg(test)]
 mod region_tests;
 mod state;
+mod styles;
 #[cfg(test)]
 mod tests;
 mod validation;

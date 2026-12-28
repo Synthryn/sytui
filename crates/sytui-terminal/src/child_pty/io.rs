@@ -195,8 +195,8 @@ impl ChildPty {
 
     /// Write one bounded, already-encoded input record to the child PTY.
     ///
-    /// A short or backpressured write retains its unwritten suffix and blocks
-    /// later records until [`Self::drain_input`] succeeds. Unrecoverable
+    /// A short or backpressured write retains its unwritten suffix; later records
+    /// queue behind it, up to the input limit, until [`Self::drain_input`] sends them. Unrecoverable
     /// mid-record and flush failures poison the input boundary so a caller
     /// cannot accidentally reorder bytes after an ambiguous write.
     ///
@@ -210,14 +210,19 @@ impl ChildPty {
         if self.input_poisoned {
             return Err(ChildPtyError::InputPoisoned);
         }
-        if !self.input_pending.is_empty() {
-            return Err(ChildPtyError::InputBackpressure { pending: self.input_pending.len() });
-        }
         if bytes.len() > MAX_CHILD_PTY_INPUT_BYTES {
             return Err(ChildPtyError::InputLimit {
                 actual: bytes.len(),
                 maximum: MAX_CHILD_PTY_INPUT_BYTES,
             });
+        }
+        if !self.input_pending.is_empty() {
+            let pending = self.input_pending.len();
+            if pending.saturating_add(bytes.len()) > MAX_CHILD_PTY_INPUT_BYTES {
+                return Err(ChildPtyError::InputBackpressure { pending });
+            }
+            self.input_pending.extend_from_slice(bytes);
+            return Ok(bytes.len());
         }
         if bytes.is_empty() {
             return Ok(0);

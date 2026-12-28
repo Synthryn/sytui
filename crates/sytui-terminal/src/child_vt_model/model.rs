@@ -11,7 +11,7 @@ pub const DEFAULT_CHILD_VT_COLUMNS: usize = 80;
 /// Default height of a nested child surface.
 pub const DEFAULT_CHILD_VT_ROWS: usize = 24;
 /// Default number of styles retained by one child model, including reset.
-pub const DEFAULT_CHILD_VT_MAX_STYLES: usize = 256;
+pub const DEFAULT_CHILD_VT_MAX_STYLES: usize = 4_096;
 /// Default number of scrolled-off rows retained by one child screen.
 pub const DEFAULT_CHILD_VT_MAX_SCROLLBACK: usize = 1_024;
 /// Default total retained cell payload budget across both screens.
@@ -26,7 +26,7 @@ pub const MAX_CHILD_VT_ROWS: usize = 512;
 /// Hard maximum total retained cells across both screens and scrollback.
 pub const MAX_CHILD_VT_CELLS: usize = 262_144;
 /// Hard maximum distinct styles retained by one child model.
-pub const MAX_CHILD_VT_STYLES: usize = 1_024;
+pub const MAX_CHILD_VT_STYLES: usize = 16_384;
 /// Hard maximum scrollback rows retained by one child screen.
 pub const MAX_CHILD_VT_SCROLLBACK: usize = 16_384;
 /// Hard maximum UTF-8 cell payload bytes retained by one child model.
@@ -121,13 +121,6 @@ pub enum ChildVtModelError {
         /// Text bound.
         maximum: usize,
     },
-    /// A new style cannot be retained without exceeding the style bound.
-    StyleLimitExceeded {
-        /// Styles required.
-        actual: usize,
-        /// Style bound.
-        maximum: usize,
-    },
     /// A style operation contains more parameters than the model admits.
     StyleParametersExceeded {
         /// Parameters supplied.
@@ -173,9 +166,6 @@ impl fmt::Display for ChildVtModelError {
             }
             Self::TextLimitExceeded { actual, maximum } => {
                 write!(f, "child VT text exceeds {maximum} bytes (got {actual})")
-            }
-            Self::StyleLimitExceeded { actual, maximum } => {
-                write!(f, "child VT styles exceed {maximum} (got {actual})")
             }
             Self::StyleParametersExceeded { actual, maximum } => {
                 write!(f, "child VT style has {actual} parameters (maximum {maximum})")

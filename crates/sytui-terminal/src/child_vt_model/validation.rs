@@ -9,10 +9,9 @@ use crate::{
 
 use super::{
     ChildVtCell, ChildVtModel, ChildVtModelError, ChildVtModelLimits, ChildVtScreen,
-    ChildVtScreenKind, ChildVtStyleId, MAX_CHILD_VT_BYTES, MAX_CHILD_VT_CELLS,
-    MAX_CHILD_VT_COLUMNS, MAX_CHILD_VT_MODES, MAX_CHILD_VT_ROWS, MAX_CHILD_VT_SCROLLBACK,
-    MAX_CHILD_VT_STYLE_PARAMS, MAX_CHILD_VT_STYLES, MAX_CHILD_VT_TEXT_BYTES,
-    model::AdmissionCursor, parsing::merge_style,
+    ChildVtScreenKind, MAX_CHILD_VT_BYTES, MAX_CHILD_VT_CELLS, MAX_CHILD_VT_COLUMNS,
+    MAX_CHILD_VT_MODES, MAX_CHILD_VT_ROWS, MAX_CHILD_VT_SCROLLBACK, MAX_CHILD_VT_STYLE_PARAMS,
+    MAX_CHILD_VT_STYLES, MAX_CHILD_VT_TEXT_BYTES, model::AdmissionCursor, parsing::merge_style,
 };
 
 impl ChildVtModelLimits {
@@ -92,8 +91,8 @@ impl ChildVtModel {
                     ChildVtScreenKind::Primary
                 };
                 if *enabled {
-                    state.alternate_style = ChildVtStyleId(0);
-                    state.potential_scroll_rows[1] = 0;
+                    state.alternate_style = ChildVtStyle::default();
+                    state.scroll.rows[1] = 0;
                     state.cursors[1] = AdmissionCursor { row: 0, column: 0, wrap_pending: false };
                     state.saved_cursors[1] = None;
                 }
@@ -105,12 +104,12 @@ impl ChildVtModel {
                     &mut state.cursors[index],
                     &mut state.saved_cursors[index],
                     state.active,
-                    &mut state.potential_scroll_rows,
+                    &mut state.scroll,
                 );
                 state.add_potential(cells, bytes);
             }
             ChildVtOperation::Erase(ChildVtErase::Display(3)) => {
-                state.potential_scroll_rows[screen_index(state.active)] = 0;
+                state.scroll.rows[screen_index(state.active)] = 0;
             }
             ChildVtOperation::Erase(_)
             | ChildVtOperation::Edit(_)
@@ -141,7 +140,7 @@ impl ChildVtModel {
             text,
             state.active,
             &mut state.cursors[screen_index(state.active)],
-            &mut state.potential_scroll_rows,
+            &mut state.scroll,
             state.newline_mode,
         );
         state.add_potential(cells, bytes);
@@ -153,7 +152,7 @@ impl ChildVtModel {
             control,
             state.active,
             &mut state.cursors[screen_index(state.active)],
-            &mut state.potential_scroll_rows,
+            &mut state.scroll,
             state.newline_mode,
         );
         state.add_potential(cells, bytes);
@@ -171,31 +170,22 @@ impl ChildVtModel {
             });
         }
         let primary = matches!(state.active, ChildVtScreenKind::Primary);
-        let id = if primary { state.primary_style } else { state.alternate_style };
-        let next = merge_style(&state.styles[id.0], &style.params);
+        let current = if primary { &mut state.primary_style } else { &mut state.alternate_style };
+        let next = merge_style(current, &style.params);
         if next.params.len() > MAX_CHILD_VT_STYLE_PARAMS {
             return Err(ChildVtModelError::StyleParametersExceeded {
                 actual: next.params.len(),
                 maximum: MAX_CHILD_VT_STYLE_PARAMS,
             });
         }
-        let Ok(id) = intern_style(&mut state.styles, next, self.limits.max_styles) else {
-            return Ok(());
-        };
-        if primary {
-            state.primary_style = id;
-        } else {
-            state.alternate_style = id;
-        }
+        *current = next;
         Ok(())
     }
 
     fn admit_reset(&self, state: &mut Admission) {
-        state.styles.clear();
-        state.styles.push(ChildVtStyle::default());
-        state.primary_style = ChildVtStyleId(0);
-        state.alternate_style = ChildVtStyleId(0);
-        state.potential_scroll_rows = [0, 0];
+        state.primary_style = ChildVtStyle::default();
+        state.alternate_style = ChildVtStyle::default();
+        state.scroll.rows = [0, 0];
         state.potential_cells = self.columns().saturating_mul(self.rows()).saturating_mul(2);
         state.modes.clear();
         state.active = ChildVtScreenKind::Primary;
@@ -212,7 +202,7 @@ impl ChildVtModel {
         text: &str,
         active: ChildVtScreenKind,
         cursor: &mut AdmissionCursor,
-        scrollback_rows: &mut [usize; 2],
+        scroll: &mut Scroll,
         newline_mode: bool,
     ) -> (usize, usize) {
         let mut printable = String::new();
@@ -221,7 +211,7 @@ impl ChildVtModel {
         for character in text.chars() {
             if character.is_control() {
                 let (added_cells, added_bytes) =
-                    self.potential_graphemes(&printable, active, cursor, scrollback_rows);
+                    self.potential_graphemes(&printable, active, cursor, scroll);
                 cells = cells.saturating_add(added_cells);
                 bytes = bytes.saturating_add(added_bytes);
                 printable.clear();
@@ -235,7 +225,7 @@ impl ChildVtModel {
                     },
                     active,
                     cursor,
-                    scrollback_rows,
+                    scroll,
                     newline_mode,
                 );
                 cells = cells.saturating_add(added_cells);
@@ -245,7 +235,7 @@ impl ChildVtModel {
             }
         }
         let (added_cells, added_bytes) =
-            self.potential_graphemes(&printable, active, cursor, scrollback_rows);
+            self.potential_graphemes(&printable, active, cursor, scroll);
         (cells.saturating_add(added_cells), bytes.saturating_add(added_bytes))
     }
 
@@ -254,7 +244,7 @@ impl ChildVtModel {
         text: &str,
         active: ChildVtScreenKind,
         cursor: &mut AdmissionCursor,
-        scrollback_rows: &mut [usize; 2],
+        scroll: &mut Scroll,
     ) -> (usize, usize) {
         let mut cells: usize = 0;
         let mut bytes: usize = 0;
@@ -265,7 +255,7 @@ impl ChildVtModel {
             }
             if cursor.wrap_pending || cursor.column.saturating_add(width) > self.columns() {
                 let (added_cells, added_bytes) =
-                    self.potential_line_feed(active, cursor, scrollback_rows, true);
+                    self.potential_line_feed(active, cursor, scroll, true);
                 cells = cells.saturating_add(added_cells);
                 bytes = bytes.saturating_add(added_bytes);
             }
@@ -284,12 +274,12 @@ impl ChildVtModel {
         control: ChildVtControl,
         active: ChildVtScreenKind,
         cursor: &mut AdmissionCursor,
-        scrollback_rows: &mut [usize; 2],
+        scroll: &mut Scroll,
         newline_mode: bool,
     ) -> (usize, usize) {
         match control {
             ChildVtControl::LineFeed | ChildVtControl::VerticalTab | ChildVtControl::FormFeed => {
-                let result = self.potential_line_feed(active, cursor, scrollback_rows, false);
+                let result = self.potential_line_feed(active, cursor, scroll, false);
                 if newline_mode {
                     cursor.column = 0;
                 }
@@ -320,7 +310,7 @@ impl ChildVtModel {
         cursor: &mut AdmissionCursor,
         saved: &mut Option<(usize, usize)>,
         active: ChildVtScreenKind,
-        scrollback_rows: &mut [usize; 2],
+        scroll: &mut Scroll,
     ) -> (usize, usize) {
         let mut result = (0, 0);
         match cursor_operation {
@@ -359,7 +349,7 @@ impl ChildVtModel {
                 }
             }
             ChildVtCursor::Index => {
-                result = self.potential_line_feed(active, cursor, scrollback_rows, false);
+                result = self.potential_line_feed(active, cursor, scroll, false);
             }
             ChildVtCursor::ReverseIndex => cursor.row = cursor.row.saturating_sub(1),
         }
@@ -371,7 +361,7 @@ impl ChildVtModel {
         &self,
         active: ChildVtScreenKind,
         cursor: &mut AdmissionCursor,
-        scrollback_rows: &mut [usize; 2],
+        scroll: &mut Scroll,
         wrapped: bool,
     ) -> (usize, usize) {
         if cursor.row + 1 < self.rows() {
@@ -386,39 +376,19 @@ impl ChildVtModel {
             cursor.column = 0;
         }
         cursor.wrap_pending = false;
-        self.potential_scroll(scrollback_rows, active)
+        self.potential_scroll(scroll, active)
     }
 
-    fn potential_scroll(
-        &self,
-        scrollback_rows: &mut [usize; 2],
-        active: ChildVtScreenKind,
-    ) -> (usize, usize) {
+    fn potential_scroll(&self, scroll: &mut Scroll, active: ChildVtScreenKind) -> (usize, usize) {
         if self.limits.max_scrollback == 0 {
             return (0, 0);
         }
         let index = screen_index(active);
         let maximum = self.scrollback_rows(self.columns(), self.rows());
-        let available = maximum.saturating_sub(scrollback_rows[index]);
+        let available = maximum.saturating_sub(scroll.rows[index]);
         let added = available.min(1).saturating_mul(self.columns());
-        scrollback_rows[index] = scrollback_rows[index].saturating_add(1).min(maximum);
-        (added, self.max_row_bytes(active))
-    }
-
-    fn max_row_bytes(&self, active: ChildVtScreenKind) -> usize {
-        self.screen_for(active)
-            .cells
-            .chunks(self.columns())
-            .map(cells_bytes)
-            .max()
-            .unwrap_or_default()
-    }
-
-    fn screen_for(&self, screen: ChildVtScreenKind) -> &ChildVtScreen {
-        match screen {
-            ChildVtScreenKind::Primary => &self.primary,
-            ChildVtScreenKind::Alternate => &self.alternate,
-        }
+        scroll.rows[index] = scroll.rows[index].saturating_add(1).min(maximum);
+        (added, scroll.row_bytes[index])
     }
 }
 
@@ -459,6 +429,10 @@ pub(super) fn one_based(value: u32, bound: usize) -> usize {
     as_usize(value).saturating_sub(1).min(bound - 1)
 }
 
+fn widest_row_bytes(screen: &ChildVtScreen) -> usize {
+    screen.cells.chunks(screen.columns).map(cells_bytes).max().unwrap_or_default()
+}
+
 fn cells_bytes(cells: &[ChildVtCell]) -> usize {
     cells.iter().filter_map(ChildVtCell::text).map(str::len).fold(0, usize::saturating_add)
 }
@@ -492,17 +466,22 @@ fn validate_mode(mode: ChildVtMode) -> Result<(), ChildVtModelError> {
     }
 }
 
+/// Scrollback the batch may add: rows per screen, each costed at the widest row on it beforehand.
+struct Scroll {
+    rows: [usize; 2],
+    row_bytes: [usize; 2],
+}
+
 /// Mutable shadow state the admission pass advances while it simulates the operations.
 struct Admission {
-    styles: Vec<ChildVtStyle>,
     active: ChildVtScreenKind,
-    primary_style: ChildVtStyleId,
-    alternate_style: ChildVtStyleId,
+    primary_style: ChildVtStyle,
+    alternate_style: ChildVtStyle,
     modes: Vec<ChildVtMode>,
     cursors: [AdmissionCursor; 2],
     saved_cursors: [Option<(usize, usize)>; 2],
     additional_bytes: usize,
-    potential_scroll_rows: [usize; 2],
+    scroll: Scroll,
     potential_cells: usize,
     potential_scroll_bytes: usize,
     newline_mode: bool,
@@ -511,10 +490,9 @@ struct Admission {
 impl Admission {
     fn new(model: &ChildVtModel) -> Self {
         Self {
-            styles: model.styles.as_ref().clone(),
             active: model.active,
-            primary_style: model.primary.style,
-            alternate_style: model.alternate.style,
+            primary_style: model.styles[model.primary.style.0].clone(),
+            alternate_style: model.styles[model.alternate.style.0].clone(),
             modes: model.modes.clone(),
             cursors: [
                 AdmissionCursor {
@@ -533,10 +511,10 @@ impl Admission {
                 model.alternate.saved_cursor.as_ref().map(|saved| (saved.row, saved.column)),
             ],
             additional_bytes: 0,
-            potential_scroll_rows: [
-                model.primary.scrollback.len(),
-                model.alternate.scrollback.len(),
-            ],
+            scroll: Scroll {
+                rows: [model.primary.scrollback.len(), model.alternate.scrollback.len()],
+                row_bytes: [widest_row_bytes(&model.primary), widest_row_bytes(&model.alternate)],
+            },
             potential_cells: model.retained_cells,
             potential_scroll_bytes: 0,
             newline_mode: model.mode(false, 20),
@@ -561,21 +539,4 @@ fn admit_mode(state: &mut Admission, mode: ChildVtMode) -> Result<(), ChildVtMod
         }
     }
     Ok(())
-}
-
-pub(super) fn intern_style(
-    styles: &mut Vec<ChildVtStyle>,
-    style: ChildVtStyle,
-    maximum: usize,
-) -> Result<ChildVtStyleId, ChildVtModelError> {
-    if let Some((index, _)) = styles.iter().enumerate().find(|(_, candidate)| **candidate == style)
-    {
-        return Ok(ChildVtStyleId(index));
-    }
-    let actual = styles.len() + 1;
-    if actual > maximum {
-        return Err(ChildVtModelError::StyleLimitExceeded { actual, maximum });
-    }
-    styles.push(style);
-    Ok(ChildVtStyleId(styles.len() - 1))
 }

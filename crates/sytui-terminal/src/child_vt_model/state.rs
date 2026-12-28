@@ -590,17 +590,9 @@ impl ChildVtModel {
 
     fn apply_style_unchecked(&mut self, style: &ChildVtStyle) {
         let next = merge_style(self.current_style(), &style.params);
-        let id = if let Some((index, _)) =
-            self.styles.iter().enumerate().find(|(_, candidate)| **candidate == next)
-        {
-            ChildVtStyleId(index)
-        } else if self.styles.len() >= self.limits.max_styles {
-            return;
-        } else {
-            Arc::make_mut(&mut self.styles).push(next);
-            ChildVtStyleId(self.styles.len().saturating_sub(1))
-        };
-        self.active_mut().style = id;
+        if let Some(id) = self.intern_style(next) {
+            self.active_mut().style = id;
+        }
     }
 
     fn apply_mode_unchecked(&mut self, mode: ChildVtMode) {
