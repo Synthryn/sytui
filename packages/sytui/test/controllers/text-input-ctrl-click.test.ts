@@ -7,7 +7,7 @@ describe("Ctrl+click in a field", () => {
       value: "hello world",
       viewport: { width: 20, height: 1 },
     });
-    const click = (column: number, modifiers: string[]) => {
+    const click = (column: number, modifiers: ("ctrl" | "shift")[]) => {
       for (const phase of ["press", "release"] as const) {
         input.dispatch({ kind: "pointer", phase, gesture: "activate", column, row: 0, modifiers });
       }

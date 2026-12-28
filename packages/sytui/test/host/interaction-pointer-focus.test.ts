@@ -133,24 +133,18 @@ describe("SyTUI pointer focus transaction", () => {
     });
   });
 
-  it("rejects a duplicate press before changing focus or pointer ownership", () => {
+  it("starts a new press when the old release was lost when the release was lost and a new press arrives", () => {
     const { focus, host } = fixture();
 
-    expect(host.dispatch(mouse("press", 3, 1))).toMatchObject({
-      ok: true,
-      value: { targetId: 2n },
-    });
-    expect(focus.state.focusedNodeId).toBe(2n);
+    expect(host.dispatch(mouse("press", 3, 1))).toMatchObject({ ok: true, value: { targetId: 2n } });
+    expect(host.dispatch(mouse("press", 9, 1))).toMatchObject({ ok: true, value: { targetId: 3n } });
+    expect(focus.state.focusedNodeId).toBe(3n);
 
-    expect(host.dispatch(mouse("press", 9, 1))).toMatchObject({
-      ok: false,
-      error: { code: "interaction-pointer-invalid" },
-    });
-    expect(focus.state.focusedNodeId).toBe(2n);
-
-    expect(host.dispatch(mouse("release", 3, 1))).toMatchObject({
+    expect(host.dispatch(mouse("release", 9, 1))).toMatchObject({
       ok: true,
-      value: { targetId: 2n, pointer: { activated: true } },
+      value: { targetId: 3n, pointer: { activated: )).toMatchObject({
+      ok: true,
+      value: { targetId: 3n, pointer: { activated: true } },
     });
   });
 });

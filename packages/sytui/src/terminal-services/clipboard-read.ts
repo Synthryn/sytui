@@ -54,6 +54,8 @@ export interface ClipboardReaderDeps {
   readonly send: (sequence: Uint8Array) => Promise<SequenceWriteOutcome>;
   readonly environment: () => SytuiEnvironment;
   readonly helper?: ClipboardHelper;
+  /** Shown in the terminal's permission prompt. */
+  readonly appName?: () => string | undefined;
 }
 
 type Failure = Extract<SytuiClipboardReadReceipt, { ok: false }>;

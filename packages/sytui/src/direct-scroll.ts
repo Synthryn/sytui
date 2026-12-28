@@ -45,7 +45,7 @@ export interface DirectScroll {
   /** The containers whose scroll row the last accepted commit moved: what was planned from their rows is stale. */
   scrolled(): readonly string[];
   /** Queues a wheel report of `delta` rows over `node`; Rust picks the container, the notch and the glide. */
-  wheel(node: bigint, delta: number): void;
+  wheel(node: bigint, delta: number, at?: number): void;
   /** Queues the scroll a plain navigation key performs from `node`; false when the key is no scroll key or no container at or above `node` can move that way, so it stays free. */
   key(node: bigint, key: string): boolean;
   /** Queues a move of exactly the container `node` to `row`, gliding when `smooth`; false when `node` is not a placed container that can move there. */
