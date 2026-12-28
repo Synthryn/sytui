@@ -714,3 +714,24 @@ fn a_decoration_above_a_hidden_card_does_not_push_its_content_down() {
     let title = result.placements.iter().find(|placement| placement.id == 3).expect("title");
     assert_eq!(title.rect.y, 0);
 }
+
+#[test]
+fn an_absolute_child_is_clipped_by_its_containing_block_and_not_by_a_parent_in_between() {
+    let mut root = LayoutNode::new(1);
+    root.position = LayoutPosition::Relative;
+    let mut clipper = LayoutNode::new(2);
+    clipper.overflow = LayoutOverflow::Hidden;
+    clipper.height = LayoutLength::fixed(1);
+    let mut menu = LayoutNode::new(3);
+    menu.position = LayoutPosition::Absolute;
+    menu.inset.top = LayoutInset::Signed(3);
+    menu.width = LayoutLength::fixed(4);
+    menu.height = LayoutLength::fixed(1);
+    clipper.push_child(menu);
+    root.push_child(clipper);
+    let result = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 10, rows: 8 }, root))
+        .expect("layout");
+    let menu = result.placements.iter().find(|placement| placement.id == 3).expect("menu");
+    assert!(menu.visible);
+}

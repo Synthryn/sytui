@@ -7,7 +7,7 @@ use super::helpers::{intersect, is_visible};
 use super::limits::LayoutError;
 use super::model::{LayoutNode, LayoutPlacement, LayoutRect};
 use super::paths::node_at_path;
-use super::types::{NodeBox, NodeGeometry, NodePlacement};
+use super::types::{ContainingBlock, NodeBox, NodeGeometry, NodePlacement};
 use super::work::LayoutSnapshot;
 
 /// Whether `node` is an inline run or a chain of boxes that hold nothing but one.
@@ -51,11 +51,13 @@ fn same_box(old: &LayoutPlacement, geometry: &NodeGeometry, shift: (i64, i64)) -
 }
 
 fn same_block(
-    previous: Option<&Option<NodeBox>>,
-    current: Option<NodeBox>,
+    previous: Option<&Option<ContainingBlock>>,
+    current: Option<ContainingBlock>,
     shift: (i64, i64),
 ) -> bool {
-    previous.is_some_and(|block| block.map(|block| translated_box(block, shift)) == current)
+    previous.is_some_and(|block| {
+        block.map(|(block, clip)| (translated_box(block, shift), clip)) == current
+    })
 }
 
 impl<'previous> SolveContext<'_, 'previous> {
@@ -113,7 +115,8 @@ impl SolveContext<'_, '_> {
                 return false;
             };
             self.placements.push(copied);
-            self.containing_blocks.insert(old.id, block.map(|block| translated_box(block, shift)));
+            let moved = block.map(|(block, clip)| (translated_box(block, shift), clip));
+            self.containing_blocks.insert(old.id, moved);
         }
         true
     }
@@ -251,7 +254,7 @@ pub(crate) struct Run<'a> {
     /// What scrolling moves the children by.
     pub(crate) shift: (i64, i64),
     pub(crate) clip: Option<LayoutRect>,
-    pub(crate) block: NodeBox,
+    pub(crate) block: ContainingBlock,
 }
 
 impl SolveContext<'_, '_> {

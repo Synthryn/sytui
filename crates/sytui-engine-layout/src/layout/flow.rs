@@ -12,7 +12,9 @@ use super::model::{
 use super::paths::node_at_path;
 use super::reuse::Run;
 use super::solver::{LayoutTree, SolvedBox};
-use super::types::{NodeBox, NodeGeometry, NodePlacement, ScrollBounds, ScrollGeometry};
+use super::types::{
+    ContainingBlock, NodeBox, NodeGeometry, NodePlacement, ScrollBounds, ScrollGeometry,
+};
 
 #[derive(Clone, Copy)]
 enum ScrollAnchor {
@@ -127,7 +129,7 @@ impl SolveContext<'_, '_> {
         node_box: NodeBox,
         geometry: &NodeGeometry,
         child_clip: Option<LayoutRect>,
-        absolute_containing_block: NodeBox,
+        absolute_containing_block: ContainingBlock,
     ) -> Result<(ScrollGeometry, i32), LayoutError> {
         let content = geometry.content;
         let axes = scroll_axes(node);
@@ -142,11 +144,9 @@ impl SolveContext<'_, '_> {
         let scroll_geometry = self.scroll_geometry(node, &plans, content, bounds)?;
         let shift_x = scroll_geometry.leading_x + i64::from(scroll_geometry.offset.columns);
         let shift_y = scroll_geometry.leading_y + i64::from(scroll_geometry.offset.rows);
-        let child_containing_block = NodeBox {
-            x: absolute_containing_block.x - shift_x,
-            y: absolute_containing_block.y - shift_y,
-            ..absolute_containing_block
-        };
+        let (block, block_clip) = absolute_containing_block;
+        let child_containing_block =
+            (NodeBox { x: block.x - shift_x, y: block.y - shift_y, ..block }, block_clip);
         let prior_children = self.prior_children(node);
         // Runs of children no change touched are copied whole from the previous result.
         let reusable = stacked.as_ref().filter(|stacked| {
@@ -214,7 +214,11 @@ impl SolveContext<'_, '_> {
                 placed,
                 NodePlacement {
                     owner_id: Some(node.id),
-                    inherited_clip: child_clip,
+                    inherited_clip: if child.position == LayoutPosition::Absolute {
+                        block_clip
+                    } else {
+                        child_clip
+                    },
                     containing_block: Some(child_containing_block),
                 },
             )?;
