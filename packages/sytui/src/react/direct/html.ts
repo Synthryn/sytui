@@ -22,9 +22,9 @@ const flow = (className = "", props?: Props): Entry => ({
   className: className === "" ? FLOW : `${FLOW} ${className}`,
   ...(props === undefined ? {} : { props }),
 });
-/** Flowing text whose long words and addresses break instead of running out of the box. */
+/** Flowing text that may shrink below its longest word, which then breaks. */
 const prose = (className = "", props?: Props): Entry =>
-  flow(className === "" ? "min-w-0 break-words" : `min-w-0 break-words ${className}`, props);
+  flow(className === "" ? "min-w-0" : `min-w-0 ${className}`, props);
 const block = (className = "", props?: Props): Entry => ({
   host: "view",
   className,
@@ -86,6 +86,7 @@ const TABLE: ReadonlyMap<string, Entry> = new Map<string, Entry>([
   ["img", { host: "text", className: "", props: { role: "img" } }],
   ["progress", { host: "text", className: "", props: { role: "progressbar" } }],
   ["meter", { host: "text", className: "", props: { role: "meter" } }],
+  ["input", { host: "input", className: "" }],
   ["textarea", { host: "input", className: "", props: { multiline: true } }],
 ]);
 
@@ -199,6 +200,8 @@ function lower(type: string, props: Props, entry: Entry): HostElement {
   }
   if (bar) Object.assign(out, barOf(props, type === "meter"));
   if (type === "input" && props.type === "password") out.inputMask = true;
+  // `optional:` and `required:` both match on an explicit value, as a browser's controls do.
+  if (entry.host === "input") out["aria-required"] ??= props.required === true;
   if (type === "img") out.children = typeof props.alt === "string" ? props.alt : "";
   if (type === "a" && props.href === undefined) delete out.role;
   if (type === "a" && props.href !== undefined) out.tabIndex ??= 0;
