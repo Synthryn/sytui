@@ -41,4 +41,30 @@ describe("dragging a selection past a scroll area", () => {
     expect(selection.copy()).toBe(lines.join("\n"));
     await app.close();
   });
+
+  it("does not scroll on a plain click on the first screen row of the area", async () => {
+    const lines = Array.from({ length: 12 }, (_, index) => `const line${index} = ${index};`);
+    const selection = new TextSelectionController({ active: true });
+    const input = new TestInput();
+    const app = createHostedApp({
+      ...appOptions(input, new TestOutput()),
+      element: createElement(
+        "view",
+        { className: "h-[64px] overflow-y-auto" },
+        createElement(CodeBlock, { code: lines.join("\n"), language: "ts" }),
+      ),
+      textSelection: selection,
+    });
+    await app.start();
+    await app.whenIdle();
+    input.emit("data", Buffer.from(mouse(65, 1, 1)));
+    await app.whenIdle();
+    const rows = () => selection.snapshot.frame?.spans.map((span) => span.text).join("");
+    const before = rows();
+
+    input.emit("data", Buffer.from(mouse(0, 1, 0) + mouse(0, 1, 0, "m")));
+    await app.whenIdle();
+    expect(rows()).toBe(before);
+    await app.close();
+  });
 });
