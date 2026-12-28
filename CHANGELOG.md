@@ -17,6 +17,7 @@ All notable changes to SyTUI are documented here. The format follows
 - `writeSequence` on the app and `useApp()` sends the app's own OSC strings, such as progress or
   program status, in order with frames.
 - `select()` and `setSelectionRange(start, end)` on the ref of an input select its text.
+- Calendar ranges can be selected by dragging, and a `Chart` without a width fills its container.
 - On Windows the mouse and bracketed paste are requested by default, as on Linux and macOS.
 - On Windows an app follows a window resize in Windows Terminal and WezTerm, not only in the classic
   console.
@@ -171,6 +172,13 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Fixed
 
+- Bar charts start at zero, place series side by side and hang negative bars below zero. Value ticks
+  are evenly labelled, and series differ in colour and mark on cells.
+- Date and time fields respond to clicks on their whole box, and right-to-left dates, times and
+  calendars read and navigate correctly.
+- Selected, disabled and focused states stay visible on today and on invalid fields.
+- A `Group` inside a picker's popover no longer ends the app.
+- Sliders move by their step, and progress bars and meters handle values that are not numbers.
 - With pixel graphics, the label of a slider, meter or progress bar lines up with its value instead of
   sitting a few pixels above it.
 - A scroll closes the tooltip of a scrolled-away trigger and moves hover to what is now under the
