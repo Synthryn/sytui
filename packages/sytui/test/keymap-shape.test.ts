@@ -9,15 +9,17 @@ describe("a keymap of the wrong shape", () => {
   it.each([undefined, {}, { layers: {} }, { layers: [{ id: "a" }] }, [null]])(
     "says what a keymap looks like for %j",
     (input) => {
-      const result = compile(input);
-      expect(result.ok ? [] : result.error.expected).toEqual([
-        "an array of commands or { layers: [{ id, commands }] }",
-      ]);
+      expect(compile(input)).toMatchObject({
+        ok: false,
+        error: { expected: ["an array of commands or { layers: [{ id, commands }] }"] },
+      });
     },
   );
 
   it("names the command whose keys are missing", () => {
-    const result = compile([{ id: "app.save", title: "Save", source: "app" }]);
-    expect(result.ok ? [] : result.error.received).toContain("app.save");
+    expect(compile([{ id: "app.save", title: "Save", source: "app" }])).toMatchObject({
+      ok: false,
+      error: { received: expect.arrayContaining(["app.save"]) },
+    });
   });
 });
