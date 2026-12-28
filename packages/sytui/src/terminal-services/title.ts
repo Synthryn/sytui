@@ -1,4 +1,4 @@
-import type { SytuiEnvironment } from "./environment.ts";
+import type { SytuiEnvironment } from "../capabilities.ts";
 import type { SytuiTerminalTitle, SytuiTerminalTitleReceipt } from "../capabilities.ts";
 import {
   encodeTerminalTitle,

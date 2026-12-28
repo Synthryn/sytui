@@ -83,7 +83,7 @@ describe("widths shared with the engine", () => {
 
 describe("characters that draw nothing", () => {
   it("gives a zero-width space and a direction mark no cell", () => {
-    expect(unicodeProfileCellWidth("\u200b")).toBe(0);
-    expect(unicodeProfileCellWidth("\u200e")).toBe(0);
+    expect(unicodeProfileCellWidth("\u200b", DEFAULT_UNICODE_PROFILE)).toBe(0);
+    expect(unicodeProfileCellWidth("\u200e", DEFAULT_UNICODE_PROFILE)).toBe(0);
   });
 });
