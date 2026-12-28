@@ -145,6 +145,13 @@ pub fn diff_text(request: NativeDiffRequest) -> napi::Result<String> {
     core::native_diff_text(request).map_err(Into::into)
 }
 
+/// Decodes one image the way a frame does and returns why it cannot be drawn, or null.
+#[napi(catch_unwind)]
+#[allow(clippy::needless_pass_by_value, reason = "napi hands the buffer over by value")]
+pub fn image_error(data: Buffer) -> Option<String> {
+    core::native_image_error(&data)
+}
+
 /// Highlights one window of code lines into token classes.
 ///
 /// # Errors

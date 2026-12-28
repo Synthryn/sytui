@@ -87,6 +87,7 @@ export interface NativeBindingCandidate extends Readonly<Record<string, unknown>
   readonly markdownParse?: (...args: readonly unknown[]) => unknown;
   readonly highlightCode?: (...args: readonly unknown[]) => unknown;
   readonly diffText?: (...args: readonly unknown[]) => unknown;
+  readonly imageError?: (...args: readonly unknown[]) => unknown;
   readonly NativeChildPty?: NativeChildPtyConstructor;
   readonly nativeMessages?: (...args: readonly unknown[]) => unknown;
 }

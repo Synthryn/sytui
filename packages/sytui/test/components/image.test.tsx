@@ -74,6 +74,18 @@ describe("Image", () => {
     expect(withProp("image.alt").props["image.alt"]).toBe("x");
   });
 
+  it("tells onError once per source that cannot be drawn", async () => {
+    const reasons: string[] = [];
+    const onError = (reason: string): void => {
+      reasons.push(reason);
+    };
+    const broken = { mimeType: "image/png", data: "!!" } as const;
+    const view = await mount(h(Image, { alt: "x", bounds, source: broken, onError }));
+    await view.rerender(h(Image, { alt: "y", bounds, source: broken, onError }));
+    expect(reasons).toHaveLength(1);
+    expect(reasons[0]).not.toBe("");
+  });
+
   it("keeps the sibling and says why when a 2049 x 2048 picture is refused", async () => {
     const view = await mount(
       h(

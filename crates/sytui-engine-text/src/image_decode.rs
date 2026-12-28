@@ -1,8 +1,8 @@
 //! Bounded PNG/JPEG decoding to straight-alpha RGBA8.
 //!
 //! PNG samples are expanded (including tRNS) and 16-bit samples use their high
-//! byte. Gamma, ICC profiles and EXIF orientation are ignored: pixels stay in
-//! encoded order and sample space. APNG uses its default image only. Baseline
+//! byte. Gamma and ICC profiles are ignored: pixels stay in their sample space. A
+//! JPEG's EXIF orientation is applied, so pixels come out as the picture is to be seen. APNG uses its default image only. Baseline
 //! and progressive JPEG support grayscale, RGB and YCbCr; CMYK/YCCK are rejected
 //! rather than applying an ambiguous print-color conversion.
 //!

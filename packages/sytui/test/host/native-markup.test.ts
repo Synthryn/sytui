@@ -24,6 +24,7 @@ function shim(exports: Partial<Exports>): { provider: MarkupProvider; calls: unk
         calls.push(args[0]);
         return exports.diffText === undefined ? "" : exports.diffText(...args);
       },
+      ...(exports.imageError === undefined ? {} : { imageError: exports.imageError }),
       highlightCode: (...args) => {
         calls.push(args[0]);
         return exports.highlightCode === undefined
@@ -54,9 +55,7 @@ const request = { language: "ts", code: "a\nb", firstLine: 0, lineLimit: 2, pars
 describe("native markup shim", () => {
   it("refuses requests before any string crosses the boundary", () => {
     const { provider, calls } = shim({});
-    expect(() => provider.parseMarkdown("a\ud800b")).toThrow(TypeError);
     expect(() => provider.parseMarkdown("x".repeat(MARKDOWN_MAX_BYTES + 1))).toThrow(RangeError);
-    expect(() => provider.highlight({ ...request, code: "a\ud800" })).toThrow(TypeError);
     expect(() => provider.highlight({ ...request, firstLine: -1 })).toThrow(RangeError);
     expect(() => provider.highlight({ ...request, lineLimit: 0 })).toThrow(RangeError);
     expect(() =>
@@ -64,6 +63,12 @@ describe("native markup shim", () => {
     ).toThrow(RangeError);
     expect(() => provider.highlight({ ...request, parseBudget: 1.5 })).toThrow(RangeError);
     expect(calls).toEqual([]);
+  });
+
+  it("sends a string cut through an emoji with U+FFFD in place of the half", () => {
+    const { provider, calls } = shim({});
+    provider.parseMarkdown("a\ud800b");
+    expect(calls).toEqual([{ source: "a\ufffdb" }]);
   });
 
   it("counts the limit in UTF-8 bytes, not UTF-16 units", () => {
@@ -98,10 +103,17 @@ describe("native markup shim", () => {
 
   it("refuses diff texts before they cross the boundary and a non-string result", () => {
     const { provider, calls } = shim({});
-    expect(() => provider.diff("a\ud800", "")).toThrow(TypeError);
     expect(() => provider.diff("", "x".repeat(HIGHLIGHT_MAX_BYTES + 1))).toThrow(RangeError);
     expect(calls).toEqual([]);
     expect(() => shim({ diffText: () => 1 }).provider.diff("a", "b")).toThrow(NativeLoaderError);
+  });
+
+  it("returns why an image cannot be drawn, and nothing for one that can", () => {
+    const reasons = ["corrupt image", null];
+    const { provider } = shim({ imageError: () => reasons.shift() });
+    expect(provider.imageError?.(new Uint8Array(4))).toBe("corrupt image");
+    expect(provider.imageError?.(new Uint8Array(4))).toBeUndefined();
+    expect(shim({}).provider.imageError).toBeUndefined();
   });
 
   it("returns the validated window and refuses a wrong line count or an unknown class", () => {

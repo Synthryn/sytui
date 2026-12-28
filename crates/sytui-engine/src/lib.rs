@@ -120,13 +120,13 @@ pub use sytui_engine_style_runtime::{
 };
 pub use sytui_engine_text::{
     CJK_WIDE_UNICODE_PROFILE, CellRole, CursorLocation, CursorShape, DEFAULT_UNICODE_PROFILE,
-    LineLayoutError, MAX_LINE_COLUMNS, MAX_UNICODE_INPUT_BYTES, MAX_WRAP_WINDOW_ROWS,
-    SYTUI_EAST_ASIAN_WIDTH_REVISION, SYTUI_GRAPHEME_REVISION, SYTUI_LINE_BREAK_REVISION,
-    SYTUI_TAB_SIZE, SYTUI_UNICODE_VERSION, TextCursor, TextFrame, TextLayoutOptions, TextRun,
-    TextRunBuffer, TextRunError, TextSelection, TextStyle, UnicodeClusterKind, UnicodeProfile,
-    WrapWindowRequest, WrapWindowRow, default_unicode_profile, hard_bound, intern_link, rasterize,
-    segment_utf8, segment_utf8_at, truncate_text, try_segment_utf8, unicode_profile,
-    wrap_row_count, wrap_text, wrap_window,
+    ImageDecodeLimits, LineLayoutError, MAX_LINE_COLUMNS, MAX_UNICODE_INPUT_BYTES,
+    MAX_WRAP_WINDOW_ROWS, SYTUI_EAST_ASIAN_WIDTH_REVISION, SYTUI_GRAPHEME_REVISION,
+    SYTUI_LINE_BREAK_REVISION, SYTUI_TAB_SIZE, SYTUI_UNICODE_VERSION, TextCursor, TextFrame,
+    TextLayoutOptions, TextRun, TextRunBuffer, TextRunError, TextSelection, TextStyle,
+    UnicodeClusterKind, UnicodeProfile, WrapWindowRequest, WrapWindowRow, decode_image,
+    default_unicode_profile, hard_bound, intern_link, rasterize, segment_utf8, segment_utf8_at,
+    truncate_text, try_segment_utf8, unicode_profile, wrap_row_count, wrap_text, wrap_window,
 };
 pub use sytui_engine_tree::{
     Engine, NodeKind, NodeSnapshotRef, ScrollThumbEdit, StyleClassCapture,

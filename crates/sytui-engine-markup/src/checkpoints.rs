@@ -54,27 +54,24 @@ impl CheckpointCache {
             .filter(|(_, e)| e.language == language && code.starts_with(e.code.as_str()))
             .max_by_key(|(_, e)| e.code.len())
             .map(|(index, _)| index);
-        let entry = match grown {
-            Some(index) => {
-                let mut entry = self.entries.remove(index);
-                let held = entry.code.len();
-                entry.code.push_str(&code[held..]);
-                entry
-            }
-            None => {
-                let held = self
-                    .entries
-                    .iter()
-                    .filter(|e| e.language == language)
-                    .map(|e| (common_prefix(e.code.as_bytes(), code.as_bytes()), e))
-                    .max_by_key(|(common, _)| *common);
-                let (points, tail) = held.map_or_else(Default::default, |(common, e)| {
-                    let holds = |point: &&Checkpoint| point.byte <= common;
-                    let points = e.points.iter().filter(holds).cloned().collect();
-                    (points, e.tail.iter().find(holds).cloned())
-                });
-                Entry { language: language.to_owned(), code: code.to_owned(), points, tail }
-            }
+        let entry = if let Some(index) = grown {
+            let mut entry = self.entries.remove(index);
+            let held = entry.code.len();
+            entry.code.push_str(&code[held..]);
+            entry
+        } else {
+            let held = self
+                .entries
+                .iter()
+                .filter(|e| e.language == language)
+                .map(|e| (common_prefix(e.code.as_bytes(), code.as_bytes()), e))
+                .max_by_key(|(common, _)| *common);
+            let (points, tail) = held.map_or_else(Default::default, |(common, e)| {
+                let holds = |point: &&Checkpoint| point.byte <= common;
+                let points = e.points.iter().filter(holds).cloned().collect();
+                (points, e.tail.iter().find(holds).cloned())
+            });
+            Entry { language: language.to_owned(), code: code.to_owned(), points, tail }
         };
         let reaches = |point: &&Checkpoint| point.line <= first_line;
         let best = entry.points.iter().rev().find(reaches);
