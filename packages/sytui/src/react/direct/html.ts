@@ -1,3 +1,4 @@
+import { isValidElement } from "react";
 import { OVERRIDES } from "../../jsx/class-names.ts";
 import { ReactHostError } from "../host-props.ts";
 
@@ -153,7 +154,7 @@ export interface HostElement {
 
 /**
  * Lowers an HTML tag to the host element the renderer draws. Tags are a lookup, not a DOM: every
- * element becomes a `view` (strings inside become text) except `span`, `img`, `progress` and
+ * element becomes a `view` (strings inside become text) except `span` (unless it holds an element), `img`, `progress` and
  * `meter`, the text leaves that hold strings only, and `input`/`textarea`, which are the host
  * input. Any other type is returned unchanged.
  */
@@ -167,7 +168,7 @@ export function hostElementOf(type: string, props: Props): HostElement {
       'type="password" is not supported: the value would be drawn in clear text',
     );
   }
-  const entry = TABLE.get(type);
+  const entry = type === "span" && holdsElement(props.children) ? NESTING_SPAN : TABLE.get(type);
   if (entry === undefined) return { type, props };
   // React never mutates a props object, and the host config asks about the same one several times
   // per update (text ownership, create or update, the previous props of the next update).
@@ -176,6 +177,14 @@ export function hostElementOf(type: string, props: Props): HostElement {
   const element = lower(type, props, entry);
   LOWERED.set(props, { source: type, element });
   return element;
+}
+
+/** A span holding elements is an inline flow box: a text host takes text only. */
+const NESTING_SPAN = flow();
+
+function holdsElement(children: unknown): boolean {
+  if (Array.isArray(children)) return children.some(holdsElement);
+  return isValidElement(children) && typeof children.type === "string";
 }
 
 const LOWERED = new WeakMap<Props, { readonly source: string; readonly element: HostElement }>();
