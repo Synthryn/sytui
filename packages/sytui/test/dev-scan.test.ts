@@ -2,12 +2,12 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { snapshotsDiffer, snapshotTree } from "../src/dev-scan.ts";
+import { changedPaths, snapshotTree } from "../src/dev-scan.ts";
 
 async function changed(directory: string, edit: () => void): Promise<boolean> {
   const before = await snapshotTree([directory]);
   edit();
-  return snapshotsDiffer(before, await snapshotTree([directory]));
+  return changedPaths(before, await snapshotTree([directory])).length > 0;
 }
 
 describe("dev source snapshots", () => {
@@ -43,10 +43,10 @@ describe("dev source snapshots", () => {
 
   it("ignores dependency, git and output directories and sees no change when idle", async () => {
     const directory = tree();
-    for (const name of ["node_modules", ".git", ".sytui-dev"]) mkdirSync(join(directory, name));
+    for (const name of ["node_modules", ".git", ".sytui-dev", "dist", "coverage"]) mkdirSync(join(directory, name));
     expect(
       await changed(directory, () => {
-        for (const name of ["node_modules", ".git", ".sytui-dev"])
+        for (const name of ["node_modules", ".git", ".sytui-dev", "dist", "coverage"])
           writeFileSync(join(directory, name, "f"), "x");
       }),
     ).toBe(false);
@@ -57,6 +57,6 @@ describe("dev source snapshots", () => {
     const file = join(directory, "src", "a.ts");
     const before = await snapshotTree([file]);
     writeFileSync(file, "longer content");
-    expect(snapshotsDiffer(before, await snapshotTree([file]))).toBe(true);
+    expect(changedPaths(before, await snapshotTree([file]))).toEqual([file]);
   });
 });

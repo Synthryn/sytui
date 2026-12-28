@@ -1,3 +1,5 @@
+import { devRoot } from "./react/dev-root.ts";
+import { environmentValue } from "./env/env.ts";
 import { observeRejection } from "./runtime/promise-observation.ts";
 import { inspect } from "node:util";
 import { createElement, type ReactNode } from "react";
@@ -383,7 +385,12 @@ function createDeferredRenderer({
   const renderNow = (element: ReactNode): void =>
     env.store.runRender("eager", () => {
       const tree = env.wrap(
-        createElement(ThemeScopeHostContext.Provider, { value: themeHost }, element),
+        createElement(
+          ThemeScopeHostContext.Provider,
+          { value: themeHost },
+          // Under `sytui dev` a throw shows on screen instead of ending the app.
+          environmentValue("SYTUI_DEV") === "1" ? devRoot(element) : element,
+        ),
       );
       root.render(profiler === undefined ? tree : profiledTree(tree, profiler, root));
     });

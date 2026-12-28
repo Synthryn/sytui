@@ -61,7 +61,7 @@ npm i -D esbuild
 npx sytui dev counter.tsx
 ```
 
-`sytui dev` bundles the entry and restarts the app on every change. Press Tab then Enter to count, or
+`sytui dev` runs the entry and picks up every change (install `react-refresh` and `oxc-transform` to keep state across saves). Press Tab then Enter to count, or
 click the button; Ctrl+C quits. For type checking, set `"jsx": "react-jsx"` and
 `"jsxImportSource": "@synthryn/sytui"` in `tsconfig.json`.
 

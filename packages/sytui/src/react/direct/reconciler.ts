@@ -1,4 +1,5 @@
 // First, so an unsupported React is named before the reconciler loads against it.
+import { isProduction } from "../../env/env.ts";
 import { assertReactCompatibility } from "../compatibility.ts";
 import { createContext, type ReactNode } from "react";
 import { startTimer, type Timer } from "../../runtime/timers.ts";
@@ -352,6 +353,8 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
       for (const listener of listeners) listener();
     }),
   );
+  // React DevTools and Fast Refresh find the renderer through this; without their hook it does nothing.
+  if (!isProduction()) reconciler.injectIntoDevTools();
   const ownTransitionHook = reactSharedInternals.S;
   const candidate: unknown = reconciler.createContainer(
     sink.root,
