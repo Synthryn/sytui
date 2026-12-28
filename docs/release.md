@@ -54,6 +54,9 @@ For a terminal nobody has recorded, ask a user to run
    none written, git-cliff writes it from the commits since the last `v*` tag.
 3. Commit to `dev`. Open a pull request from `dev` to `staging`, then one from `staging` to
    `master`, and tag the `master` commit `v<version>`.
+   Tag only a commit whose `green gate` ran the heavy tier and passed.
+4. After publishing, install the release by name on a clean Linux machine and a clean Mac
+   (`npm install @synthryn/sytui react`) and run the README example: it must start and quit cleanly.
 
 A v* tag must be on `master`, or the release fails before building. After publishing, the release
 workflow creates the GitHub release with git-cliff notes.

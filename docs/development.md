@@ -104,6 +104,20 @@ times 1.2, rounded up. A budget the current code meets stays as it is; a budget 
 miss is a regression. After an intentional frame-bench change, run
 `node scripts/bench/check-budgets.mjs --write-baseline`.
 
+## Unsafe code
+
+The workspace denies `unsafe_code`; each exception carries `#[expect(unsafe_code, reason = ..)]`.
+`scripts/check/unsafe-code.test.mjs` fails when the counts differ from this table, so a new use
+shows up in review.
+
+| File                                                     | Uses | Why                                 |
+| -------------------------------------------------------- | ---- | ----------------------------------- |
+| `crates/sytui-engine/benches/frame_bench.rs`             | 7    | counting allocator of the benchmark |
+| `crates/sytui-native-session/src/types/frame_napi.rs`    | 2    | Node-API value traits               |
+| `crates/sytui-native-session/src/types/geometry_napi.rs` | 12   | Node-API value traits               |
+| `crates/sytui-terminal/src/child_pty/process.rs`         | 1    | child process set-up                |
+| `crates/sytui-terminal/src/platform/windows.rs`          | 11   | Win32 console calls                 |
+
 ## Documentation
 
 ```sh
