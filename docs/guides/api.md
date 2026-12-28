@@ -384,9 +384,16 @@ function PreviewPane({
 ```
 
 `advanced.screenMode` selects the owned terminal region. It defaults to
-`"alternate-screen"`, while `"main-screen"` keeps the main buffer and
-`"split-footer"` reserves a footer. Split-footer rendering uses
-`advanced.footerHeight` (12 by default, capped to the terminal height). `advanced.externalOutputMode` says what happens to `console.log` and other writes
+`"alternate-screen"`, while `"split-footer"` reserves a footer under the normal
+shell output. An app that owns the terminal refuses `"main-screen"` before writing
+anything. Split-footer rendering uses `advanced.footerHeight` (12 by default,
+capped to the terminal height). `footerAnchor: "cursor"` starts the footer under
+the shell prompt instead of at the bottom, `exitFooter: "clear"` erases it on exit
+instead of leaving it, and mouse capture defaults to `"passthrough"` so the wheel
+and text selection stay the terminal's. `<Scrollback mark>` marks prompts and
+command output for terminals with shell integration, and
+`useApp().setWorkingDirectory(path)` reports the working directory
+(`shellIntegration: false` turns both off). `advanced.externalOutputMode` says what happens to `console.log` and other writes
 to stdout while the app runs. The default captures them: a split footer prints them
 above itself, and the alternate screen keeps the last 1 MiB and prints it after
 leaving. An app that writes its own escape codes needs `"passthrough"`, which is
