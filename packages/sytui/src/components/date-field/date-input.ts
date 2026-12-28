@@ -23,6 +23,8 @@ import {
   type RenderValues,
 } from "../shared/props-render.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
+import type { PointerEvent } from "../shared/events.ts";
+import { pressFieldSurface } from "../group/surface-press.ts";
 import { useMergedRefs, useEvent } from "../shared/utils.ts";
 import { DateFieldContext, useDateFieldOf } from "./date-field.ts";
 import {
@@ -118,8 +120,10 @@ function DateInputRow(props: DateInputRowProps): ReactElement {
   };
   const { children = defaultSegment, size: ownSize, ...styling } = merged;
   const control = useControl(ownSize);
+  const grouped = useContext(FieldGroupContext);
+  const onPointerDown = useEvent((event: PointerEvent) => pressFieldSurface(root.current, event));
   // Inside a `Group` that draws the surface: only the segments. The start of a range stays as wide as its text, so the end fills the box.
-  const defaultClassName = useContext(FieldGroupContext)
+  const defaultClassName = grouped
     ? `flex flex-row ${merged.slot === "start" ? "" : "flex-1"}`
     : fieldBox(control, "focus-within");
   const resolved = useRenderProps({
@@ -142,6 +146,7 @@ function DateInputRow(props: DateInputRowProps): ReactElement {
           createElement(Fragment, { key: `${segment.type}-${index}` }, children(segment)),
         ),
         ref: hostRef,
+        ...(grouped ? {} : { onPointerDown }),
       }),
     ),
   );

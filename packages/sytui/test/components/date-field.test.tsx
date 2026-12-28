@@ -699,3 +699,14 @@ describe("DateField", () => {
     });
   });
 });
+
+describe("a press on the padding of a date field", () => {
+  afterEach(unmountAll);
+
+  it("focuses the part of the date nearest to the pointer", async () => {
+    const view = await open();
+    const row = view.frame().split("\n").findIndex((line) => line.includes("yyyy"));
+    await view.user.pointer({ row, column: 30 });
+    expect(shown(view)).toContain("[yyyy]");
+  });
+});
