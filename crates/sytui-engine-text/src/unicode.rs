@@ -399,6 +399,17 @@ fn materialize_cluster(
             kind: UnicodeClusterKind::Tab,
         });
     }
+    if grapheme.chars().all(is_directional_mark) {
+        // A mark or an isolate changes nothing that is drawn: it keeps its place in the source
+        // (copying, caret offsets) and takes no cell.
+        return Some(UnicodeCluster {
+            text: String::new(),
+            source_start,
+            source_end,
+            width: 0,
+            kind: UnicodeClusterKind::Control,
+        });
+    }
     if grapheme.chars().all(|character| character.is_control() || is_bidi_control(character)) {
         let text = grapheme.chars().map(escape_control).collect::<String>();
         let width = text.chars().count();
@@ -422,10 +433,26 @@ fn materialize_cluster(
 }
 
 fn is_hard_break(grapheme: &str) -> bool {
+    grapheme == "\r\n" || {
+        let mut characters = grapheme.chars();
+        characters.next().is_some_and(is_line_break) && characters.next().is_none()
+    }
+}
+
+/// A character that always ends a line: the mandatory breaks of UAX #14 (LF, CR, VT, FF, NEL, LS
+/// and PS). Measuring and painting share it, so a box is as tall as the text drawn in it.
+#[must_use]
+pub const fn is_line_break(character: char) -> bool {
     matches!(
-        grapheme,
-        "\r\n" | "\r" | "\n" | "\u{0085}" | "\u{2028}" | "\u{2029}" | "\u{000b}" | "\u{000c}"
+        character,
+        '\n' | '\r' | '\u{000b}' | '\u{000c}' | '\u{0085}' | '\u{2028}' | '\u{2029}'
     )
+}
+
+/// Implicit marks and isolates: ordinary in Arabic and Hebrew text and around the variables of
+/// formatted messages. Embeddings and overrides stay visible, because they can disguise text.
+const fn is_directional_mark(character: char) -> bool {
+    matches!(character, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2066}'..='\u{2069}')
 }
 
 fn is_bidi_control(character: char) -> bool {
@@ -454,6 +481,16 @@ mod tests {
         CJK_WIDE_UNICODE_PROFILE, DEFAULT_UNICODE_PROFILE, UnicodeClusterKind, UnicodeProfile,
         default_unicode_profile, segment_utf8_at,
     };
+
+    #[test]
+    fn marks_and_isolates_take_no_cell_and_overrides_stay_visible() {
+        let profile = default_unicode_profile();
+        let text = "a\u{61c}\u{200e}\u{200f}\u{2066}\u{2069}b";
+        let value = super::segment_utf8(text.as_bytes(), profile);
+        assert_eq!(value.clusters().iter().map(|c| c.width).sum::<usize>(), 2);
+        let value = super::segment_utf8("a\u{202e}b".as_bytes(), profile);
+        assert_eq!(value.clusters()[1].text, "\\u{202E}");
+    }
 
     #[test]
     fn malformed_bytes_are_replaced_one_byte_at_a_time() {
