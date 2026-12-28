@@ -375,8 +375,8 @@ mod identity_tests {
     #[test]
     fn only_a_kitty_before_0_40_is_refused_text_sizing() {
         let drawn = |version: &str| {
-            let identity =
-                TerminalIdentity { version: Some(version.into()), ..TerminalIdentity::default() };
+            let mut identity = TerminalIdentity::default();
+            identity.version = Some(version.into());
             identity.draws_scaled_text()
         };
         assert!(!drawn("kitty(0.32.2)"));

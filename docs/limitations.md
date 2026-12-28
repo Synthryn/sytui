@@ -133,6 +133,9 @@ and `meta` stays a separate modifier. What reaches the app depends on the termin
 `useEnvironment().superKey` reports `unbound-only`, `unavailable` or `unknown` from the same
 evidence. Pick a Super binding only as an addition to a chord every terminal delivers.
 
+Super and Hyper with the arrows, Home, End, Delete, Page Up, Page Down and the function keys give no
+event: their report cannot be told apart from xterm's Meta.
+
 Hyper is still refused before command matching: handle the raw key event instead.
 
 ### Clipboard, notifications and multiplexers

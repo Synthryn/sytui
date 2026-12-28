@@ -585,3 +585,20 @@ fn back_and_forward_buttons_are_not_primary_or_middle_presses() {
     let next = parser.feed(b"\x1b[<0;5;5M", 0).events;
     assert!(matches!(&*next, [TerminalInputEvent { event: InputEvent::Mouse(_), .. }]));
 }
+
+#[test]
+fn a_size_answer_nobody_asked_for_is_not_a_resize_and_a_bare_csi_e_is_keypad_5() {
+    let events = InputParser::new().feed(b"\x1b[8;12;50t\x1b[E", 1).events;
+    assert!(!events.iter().any(|record| matches!(record.event, InputEvent::Resize(_))));
+    assert!(events.iter().any(|record| matches!(
+        &record.event,
+        InputEvent::Key(KeyEvent { key: Key::Named(name), .. }) if name == "kp-begin"
+    )));
+}
+
+#[test]
+fn a_move_without_a_button_forgets_a_lost_release() {
+    // Press, then a move with no button (the release was lost), then the pointer leaves.
+    let events = InputParser::new().feed(b"\x1b[<0;2;1M\x1b[<35;3;1M\x1b[<291;4;1M", 1).events;
+    assert_eq!(events.len(), 3, "the leave report is kept");
+}
