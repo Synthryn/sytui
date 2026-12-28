@@ -103,3 +103,23 @@ describe("public selection frame delivery during a drag", () => {
     expect(controller.snapshot.dragging).toBe(false);
   });
 });
+
+describe("public selection marking", () => {
+  it("marks nothing for a press that has not moved", () => {
+    const controller = new TextSelectionController();
+    const source = { current: "state-1" };
+    const options = publicSelectionOptions(controller, { getSnapshot: () => source.current });
+    frameCallback(controller, source)(rowFrame("alpha-one"));
+
+    controller.dispatchPointer(press);
+    controller.dispatchPointer({ ...press, action: "release" });
+    expect(options.selection?.()).toBeUndefined();
+
+    controller.dispatchPointer({ ...press, column: 2 });
+    controller.dispatchPointer({ ...move, action: "release" });
+    expect(options.selection?.()).toEqual({
+      anchor: { column: 2, row: 0 },
+      extent: { column: 4, row: 0 },
+    });
+  });
+});

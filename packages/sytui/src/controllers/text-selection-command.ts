@@ -144,6 +144,7 @@ export function setTextSelection(
 ): TextSelectionSnapshot {
   if (state.disposed) return createTextSelectionSnapshot(state);
   state.selection = normalizeSelection(selection, state.frame);
+  state.clicked = false;
   state.scrolled = null;
   state.dragAnchor = null;
   state.dragRange = null;
@@ -184,6 +185,7 @@ export function selectTextSelection(
     return createTextSelectionSnapshot(state);
   }
   state.selection = selectionAt(state.frame, checked, state.granularity, state.wordPolicy);
+  state.clicked = false;
   state.dragAnchor = state.selection.anchor;
   state.dragRange = state.selection;
   state.dragging = false;
@@ -199,6 +201,7 @@ export function extendTextSelection(
   const checked = checkedPoint(point, state.frame);
   if (state.frame === null || checked === null) return createTextSelectionSnapshot(state);
   const anchor = state.selection?.anchor ?? checked;
+  state.clicked = false;
   state.selection = selectionBetween(
     state.frame,
     anchor,
@@ -324,6 +327,8 @@ export function pointerTextSelection(
   if (action === "release") {
     installScrolledFrame(state);
     if (!state.dragging) return createTextSelectionSnapshot(state);
+    if (state.lastClick?.column !== point.column || state.lastClick.row !== point.row)
+      state.clicked = false;
     if (state.scrolled !== null) moveScrolled(state, point);
     else
       state.selection = selectionBetween(
@@ -427,6 +432,7 @@ function selectAllTextSelection(state: TextSelectionRuntime): TextSelectionSnaps
   if (first === null || last === null) return createTextSelectionSnapshot(state);
   state.granularity = "cell";
   state.selection = Object.freeze({ anchor: first, extent: last });
+  state.clicked = false;
   state.active = true;
   return commitTextSelection(state);
 }
