@@ -277,6 +277,7 @@ export class DirectSink {
     this.#typed.set(instance, value);
     instance.text = this.#syncText(instance, inputText(instance.props, value));
     this.#emitCaret(instance);
+    if (instance.emitted) this.#noteEvidence(instance);
   }
 
   /** Records the caret the host reports for an input; native offsets are bytes of its current value. */
@@ -658,7 +659,12 @@ export class DirectSink {
   }
 
   #noteEvidence(instance: DirectInstance): void {
-    const evidence = styleEvidenceOf(instance.props);
+    const evidence = styleEvidenceOf(
+      instance.props,
+      instance.kind === "input"
+        ? inputValue(instance.props, this.#typed.get(instance))
+        : undefined,
+    );
     if (evidence === null) this.styleEvidence.delete(instance.handle.node);
     else this.styleEvidence.set(instance.handle.node, evidence);
   }

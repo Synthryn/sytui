@@ -329,6 +329,22 @@ impl EngineState {
                 winners.insert(declaration.key, (rank, declaration));
             }
         }
+        let winner = |key: &str| winners.get(key).map(|(_, declaration)| &declaration.value);
+        let container = match winner("container-type") {
+            None | Some(crate::style_css::LoweredValue::Keyword("normal")) => None,
+            Some(_) => Some(match winner("container-name") {
+                Some(crate::style_css::LoweredValue::Text(name)) => name.clone(),
+                _ => String::new(),
+            }),
+        };
+        if container.as_ref() != self.program_eval.css_containers.get(&node_id) {
+            match container {
+                Some(name) => self.program_eval.css_containers.insert(node_id, name),
+                None => self.program_eval.css_containers.remove(&node_id),
+            };
+            // The next pass publishes the change; measuring the new container starts one.
+            self.program_eval.evidence_synced = false;
+        }
         let mut projection = project_winners(winners.values().map(|(_, declaration)| *declaration));
         self.report_findings(handle, &parsed, &inherited, &set, &mut projection);
 

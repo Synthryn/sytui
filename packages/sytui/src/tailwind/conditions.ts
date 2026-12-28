@@ -148,6 +148,10 @@ function simpleConditions(s: Simple, owner: string): Condition[] {
       if (s.name === "enabled" && s.args === undefined) {
         return [{ kind: "not", inner: { kind: "state", name: "disabled" } }];
       }
+      if ((s.name === "read-only" || s.name === "placeholder-shown") && s.args === undefined) {
+        const name = s.name === "read-only" ? "html-readonly" : "html-placeholder-shown";
+        return [{ kind: "attr", namespace: "aria", name, op: "equal", value: "true" }];
+      }
       if (s.name === "only-child" && s.args === undefined) {
         return [
           { kind: "state", name: "first" },

@@ -1,6 +1,6 @@
 use sytui_protocol::{Mutation, PropertyValue};
 
-use super::{attach, handle, register, run, text};
+use super::{attach, fixture, handle, register, run, text, with_id};
 use crate::{Engine, LayoutViewport, StyleCacheNodeIdentity, StyleLocalVariantContext};
 
 const GRID: u32 = 2;
@@ -115,4 +115,25 @@ fn a_self_sizing_container_oscillation_terminates_with_a_diagnostic() {
         diagnostics.iter().any(|d| d.code == "SYTUI_CONDITION_CONTAINER_LOOP"),
         "{diagnostics:?}"
     );
+}
+
+#[test]
+fn a_resolved_container_type_makes_a_container_without_evidence_from_the_host() {
+    const CONTAINER: u32 = 22;
+    for (width, flips) in [(55, false), (56, true)] {
+        let mut engine = scene_with_items(&format!("cells:{width}"), &[GRID], "cells:10");
+        engine.set_style_state_evidence(&[]).expect("no host evidence");
+        run(
+            &mut engine,
+            vec![
+                Mutation::RegisterPrograms { packets: vec![with_id(fixture(22), CONTAINER)] },
+                attach(2, &[CONTAINER], 0),
+                attach(3, &[GRID, CONTAINER_MD_FLEX], 0),
+            ],
+        )
+        .expect("attach");
+        engine.layout(VIEWPORT).expect("layout");
+        engine.layout(VIEWPORT).expect("layout");
+        assert_eq!(display(&engine).as_deref() == Some("flex"), flips, "width {width}");
+    }
 }

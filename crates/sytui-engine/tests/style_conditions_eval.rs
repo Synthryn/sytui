@@ -118,12 +118,14 @@ fn validity(aria: &[(&str, &str)]) -> StyleConditionEngine {
 fn form_validity_is_published_from_aria_invalid_and_aria_required() {
     type Case = (&'static [(&'static str, &'static str)], &'static [&'static str]);
     let names = ["invalid", "valid", "required", "optional", "user-invalid", "user-valid"];
-    let cases: [Case; 5] = [
+    let cases: [Case; 7] = [
         (&[], &[]),
         (&[("invalid", "true")], &["invalid", "user-invalid"]),
         (&[("invalid", "grammar")], &["invalid", "user-invalid"]),
         (&[("invalid", "false"), ("required", "true")], &["valid", "user-valid", "required"]),
         (&[("required", "false")], &["optional"]),
+        (&[("html-required", "true")], &["required"]),
+        (&[("html-required", "false")], &["optional"]),
     ];
     for (aria, expected) in cases {
         let mut engine = validity(aria);

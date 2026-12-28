@@ -94,9 +94,28 @@ function classMarkers(
   return { groups, peers, container };
 }
 
+/**
+ * What HTML form pseudo-classes read, under `html-` names so `aria-required:` and friends do not
+ * match them. `value` is the text of an input, undefined for another element.
+ */
+function formEntries(props: Props, value: string | undefined): Entries {
+  const entries: Entries = [];
+  const required = flag(props.required);
+  // An input without `required` is `:optional`; other elements are neither.
+  if (required === true || (value !== undefined && props["aria-required"] === undefined)) {
+    entries.push({ key: "html-required", value: String(required === true) });
+  }
+  if (value === undefined) return entries;
+  if (flag(props.readOnly) === true) entries.push({ key: "html-readonly", value: "true" });
+  if (value === "" && typeof props.placeholder === "string") {
+    entries.push({ key: "html-placeholder-shown", value: "true" });
+  }
+  return entries;
+}
+
 /** The evidence of one node's props, or null when it commits none. */
-export function styleEvidenceOf(props: Props): DirectStyleEvidence | null {
-  const aria = attributes(props, "aria-");
+export function styleEvidenceOf(props: Props, value?: string): DirectStyleEvidence | null {
+  const aria = [...attributes(props, "aria-"), ...formEntries(props, value)];
   const data = attributes(props, "data-");
   const checked = props.checked ?? props.isChecked ?? props["aria-checked"];
   const expanded =

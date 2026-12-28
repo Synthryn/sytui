@@ -163,6 +163,11 @@ impl EngineState {
         for (node, (_, context)) in &self.style_state_evidence {
             next.insert(*node, condition_evidence(context).map_err(condition_error)?);
         }
+        for (node, name) in &self.program_eval.css_containers {
+            let mut evidence = next.get(node).cloned().unwrap_or_default();
+            evidence.add_container(name).map_err(condition_error)?;
+            next.insert(*node, evidence);
+        }
         // CSS `:hover`, `:active` and `:focus-within` also match every ancestor of the owner.
         let owners: Vec<(NodeId, [bool; 3])> = next
             .iter()
