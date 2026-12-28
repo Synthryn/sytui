@@ -16,7 +16,18 @@ use sytui_engine::{Engine, HitTestResult};
 use sytui_protocol::{
     HostHandle, NodeGeneration, NodeId, PointerPhase, SemanticEvent as ProtocolSemanticEvent,
 };
-use sytui_terminal::is_device_attributes;
+use sytui_terminal::{InputEvent, is_device_attributes};
+
+/// Turn a pointer report from screen rows into rows of what is drawn. A report while that is
+/// unknown lands off screen, so it hits nothing.
+fn localize_pointer(rows_above: Option<u16>, pending: &mut PendingInput) {
+    if let InputEvent::Mouse(mouse) = &mut pending.record.event {
+        mouse.row = rows_above.map_or(u16::MAX, |above| mouse.row.saturating_sub(above));
+    }
+    if let Some(ProtocolSemanticEvent::Pointer { row, .. }) = pending.protocol_event.as_mut() {
+        *row = rows_above.map_or(-1, |above| row.saturating_sub(i32::from(above)));
+    }
+}
 
 pub(crate) fn execute_input(
     state: &Arc<Mutex<SessionState>>,
@@ -52,6 +63,7 @@ pub(crate) fn execute_input(
         ProtocolSemanticEvent::Focus { target, .. } => *target,
         _ => None,
     });
+    localize_pointer(runtime.terminal.pointer_row_offset(), &mut pending);
     let offset = pending.cell_offset();
     if let Some(event) = pending.protocol_event.as_mut() {
         match resolve_input_target(

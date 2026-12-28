@@ -7,6 +7,7 @@ import { createNativeSession, isLoadedNativeSession } from "./host/native.ts";
 import { routeCapturedOutput } from "./host/captured-output.ts";
 import { bindNativeInlineScreen } from "./host/inline-screen.ts";
 import { footerHeightRows } from "./host/screen.ts";
+import { rejectUnsupportedNodeScreenMode } from "./host/terminal-assembly-validation.ts";
 import { disposeNativeSessionWithRetry } from "./host/native-session-dispose.ts";
 import type {
   NativeSessionHandle,
@@ -141,11 +142,19 @@ export function withDefaultNativeSession(
     logEvent("info", "sytui.native.session-skipped", { reason: skipped });
     return advanced;
   }
+  // Refused before a session takes the terminal, so the message stays on the normal screen.
+  rejectUnsupportedNodeScreenMode(advanced ?? {}, "native");
   let session: NativeSessionHandle;
   try {
     session = createNativeSession(
       advanced?.screenMode === "split-footer"
-        ? { ...settings, splitFooterRows: footerHeightRows(advanced.footerHeight) }
+        ? {
+            ...settings,
+            splitFooterRows: footerHeightRows(advanced.footerHeight),
+            splitFooterAnchorCursor: advanced.footerAnchor === "cursor",
+            splitFooterClearOnExit: advanced.exitFooter === "clear",
+            splitFooterRebuild: advanced.resizeScrollback === "rebuild",
+          }
         : settings,
     );
   } catch (error: unknown) {
@@ -400,7 +409,7 @@ function createPublicNativeBridge<State>({
           else assembled.app.setBeforeFirstRender(refresh);
           // A session that only paints for the host writer cannot write to the terminal.
           bindNativeInlineScreen(assembled.inline, session);
-          stopCapturedRoute = routeSplitFooterOutput(assembled, session);
+          stopCapturedRoute = routeSplitFooterOutput(assembled);
         }
         onSessionLease?.(session);
         nativeSession.markHandedOff?.(session);
@@ -485,10 +494,9 @@ function currentRenderDimensions<State>(
 // The native side owns the terminal, so captured rows go above the footer through it.
 function routeSplitFooterOutput<State>(
   assembled: NodeTerminalApp<State, PublicTypes.UIElement>,
-  session: NativeSessionHandle,
 ): (() => Promise<void>) | null {
   return assembled.session.snapshot.screenMode === "split-footer"
-    ? routeCapturedOutput((rows) => session.writeAbove?.(rows))
+    ? routeCapturedOutput((rows) => assembled.inline.writeAbove(rows))
     : null;
 }
 

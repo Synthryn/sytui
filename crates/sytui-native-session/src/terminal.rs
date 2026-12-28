@@ -16,6 +16,7 @@ mod restoration;
 mod runtime;
 mod runtime_protocol;
 mod split_footer;
+pub use split_footer::SplitFooterSettings;
 mod status_queries;
 mod synchronized;
 #[cfg(test)]
@@ -68,7 +69,7 @@ pub(super) enum NativeTerminalMode {
     /// A physical terminal; the flag keeps all text on the terminal's font over graphics too.
     Physical(Renderer, bool),
     /// A physical terminal whose frames render in a footer of this many rows on the main screen.
-    PhysicalSplitFooter(Renderer, u16, bool),
+    PhysicalSplitFooter(Renderer, SplitFooterSettings, bool),
     Headless,
 }
 
@@ -377,12 +378,8 @@ pub(super) struct NativeTerminal {
     logged_route: Option<(&'static str, &'static str, &'static str)>,
     resize_generation: u64,
     split_footer: Option<split_footer::SplitFooter>,
-    /// The footer moved or the screen was cleared under it: the next frame repaints it whole.
-    split_footer_repaint: bool,
     /// The terminal was given back and something else may be drawing on it.
     released: bool,
-    /// Background SGR of the last complete footer frame's first cell; empty for the default.
-    split_footer_background: Vec<u8>,
     graphics_reupload_generation: u64,
     /// The route the whole screen was last painted for; the host repaints when it is another one.
     painted_route: Option<GraphicsRoute>,

@@ -251,6 +251,19 @@ function installNativeLoadedSplitFooterMethods(
       },
     });
   }
+  if (handle.rewriteAbove !== undefined) {
+    defineProperty(target, "rewriteAbove", {
+      value: function (
+        this: unknown,
+        replaced: readonly string[],
+        rows: readonly string[],
+        kept: number,
+      ) {
+        receiverGuard(this);
+        return handle.rewriteAbove?.(replaced, rows, kept);
+      },
+    });
+  }
   if (handle.clearScrollback !== undefined) {
     defineProperty(target, "clearScrollback", {
       value: function (this: unknown) {

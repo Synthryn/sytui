@@ -31,12 +31,12 @@ impl NativeSession {
         crate::logging::initialize(settings.log.as_deref());
         Self::with_event_limit_and_mode(
             DEFAULT_EVENT_LIMIT,
-            settings.split_footer_rows.map_or(
+            settings.split_footer.map_or(
                 NativeTerminalMode::Physical(settings.renderer, settings.terminal_text),
-                |rows| {
+                |footer| {
                     NativeTerminalMode::PhysicalSplitFooter(
                         settings.renderer,
-                        rows,
+                        footer,
                         settings.terminal_text,
                     )
                 },

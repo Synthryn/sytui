@@ -1,0 +1,100 @@
+use std::sync::atomic::AtomicBool;
+
+use super::SplitFooterSettings;
+use crate::terminal::NativeTerminal;
+
+const ROWS: u16 = 3;
+
+fn footer(settings: SplitFooterSettings) -> NativeTerminal {
+    let mut terminal = NativeTerminal::new_injected(10, 8, 64 * 1024).expect("terminal");
+    terminal.enable_split_footer(settings);
+    terminal
+}
+
+fn text(output: Vec<u8>) -> String {
+    String::from_utf8(output).expect("terminal bytes are text")
+}
+
+fn written(terminal: &mut NativeTerminal) -> String {
+    text(terminal.take_output(usize::MAX).expect("output"))
+}
+
+fn first_write(terminal: &mut NativeTerminal) -> String {
+    terminal.write_above(&["item".to_owned()], &AtomicBool::new(false)).expect("write above");
+    written(terminal)
+}
+
+mod split_footer {
+    use super::*;
+
+    #[test]
+    fn starting_scrolls_the_screen_up_without_erasing_it_or_setting_a_scroll_region() {
+        let mut terminal = footer(SplitFooterSettings { rows: ROWS, ..Default::default() });
+        let output = first_write(&mut terminal);
+
+        assert!(output.contains("\x1b[9999B\n\n\n\x1b[2A"), "{output:?}");
+        assert!(!output.contains("\x1b[2J") && !output.contains("\x1b[J"), "{output:?}");
+        assert!(!output.contains('r'), "no scroll region: {output:?}");
+    }
+
+    #[test]
+    fn a_footer_of_one_row_scrolls_one_line() {
+        let mut terminal = footer(SplitFooterSettings { rows: 1, ..Default::default() });
+        assert!(first_write(&mut terminal).contains("\x1b[9999B\n\r"));
+    }
+
+    #[test]
+    fn a_footer_under_the_cursor_does_not_move_to_the_foot_of_the_screen() {
+        let mut terminal =
+            footer(SplitFooterSettings { rows: ROWS, anchor_cursor: true, ..Default::default() });
+        assert!(!first_write(&mut terminal).contains("\x1b[9999B"));
+        assert_eq!(terminal.pointer_row_offset(), None, "its screen row is unknown");
+
+        let rows = vec!["row".to_owned(); 5];
+        terminal.write_above(&rows, &AtomicBool::new(false)).expect("write above");
+        assert_eq!(terminal.pointer_row_offset(), Some(5), "pushed to the foot");
+    }
+
+    #[test]
+    fn exit_keeps_the_footer_by_default_and_erases_it_when_asked() {
+        for (clear_on_exit, ending) in [(false, "\x1b[2B\r\n"), (true, "\x1b[J")] {
+            let mut terminal =
+                footer(SplitFooterSettings { rows: ROWS, clear_on_exit, ..Default::default() });
+            first_write(&mut terminal);
+            terminal.write_split_footer_exit(false, &AtomicBool::new(false)).expect("exit");
+            let output = written(&mut terminal);
+            assert!(output.ends_with(ending), "{clear_on_exit}: {output:?}");
+        }
+    }
+
+    #[test]
+    fn clearing_scrollback_is_a_full_clear() {
+        let mut terminal = footer(SplitFooterSettings { rows: ROWS, ..Default::default() });
+        first_write(&mut terminal);
+        terminal.clear_scrollback(&AtomicBool::new(false)).expect("clear");
+        assert!(written(&mut terminal).contains("\x1b[2J\x1b[3J"));
+    }
+
+    #[test]
+    fn rows_that_still_fit_are_laid_out_again_without_clearing_anything() {
+        let mut terminal = footer(SplitFooterSettings { rows: ROWS, ..Default::default() });
+        first_write(&mut terminal);
+        // Twelve columns of output on ten: the old row now takes two screen rows.
+        let old = vec!["\x1b[1mabcdefghijkl".to_owned()];
+        let new = vec!["kept".to_owned(), "abcdefghij".to_owned()];
+        terminal.rewrite_above(&old, &new, 1, &AtomicBool::new(false)).expect("rewrite");
+        let output = written(&mut terminal);
+
+        assert!(output.contains("\x1b[2A\x1b[0m\x1b[J"), "{output:?}");
+        assert!(!output.contains("\x1b[2J") && !output.contains("kept"), "{output:?}");
+    }
+
+    #[test]
+    fn rows_that_left_the_screen_are_replaced_by_a_full_clear() {
+        let mut terminal = footer(SplitFooterSettings { rows: ROWS, ..Default::default() });
+        first_write(&mut terminal);
+        let rows = vec!["row".to_owned(); 6];
+        terminal.rewrite_above(&rows, &rows, 0, &AtomicBool::new(false)).expect("rewrite");
+        assert!(written(&mut terminal).contains("\x1b[2J\x1b[3J"));
+    }
+}

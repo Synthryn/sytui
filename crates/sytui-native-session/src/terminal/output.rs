@@ -94,7 +94,7 @@ impl NativeTerminal {
     /// A split footer is left on screen with the cursor below it, so the shell's stop notice and
     /// prompt do not overwrite it.
     pub(crate) fn suspend(&mut self, cancel: &AtomicBool) -> BindingResult<()> {
-        self.write_split_footer_exit(cancel)?;
+        self.write_split_footer_exit(true, cancel)?;
         self.drop_open_probes_for_suspend();
         self.await_status_answers_before_release();
         self.ask_closing_question_before_release();
@@ -121,7 +121,7 @@ impl NativeTerminal {
             BindingError::invalid_state(format!("native terminal resume failed: {error}"))
         })?;
         self.released = false;
-        self.split_footer_repaint = self.split_footer.is_some();
+        self.displace_split_footer();
         // The shell drew over the screen meanwhile: the next frame must reach the terminal even
         // when its bytes equal the last ones written.
         self.graphics.invalidate_cell_cache();
@@ -141,7 +141,7 @@ impl NativeTerminal {
         if !modes.is_empty() {
             self.write_control_sequence(&modes, cancel)?;
         }
-        self.split_footer_repaint = self.split_footer.is_some();
+        self.displace_split_footer();
         self.graphics.invalidate_cell_cache();
         Ok(())
     }
@@ -392,7 +392,7 @@ impl NativeTerminal {
         // Hand raw/alternate restoration back to the shared owner if one retry failed.
         let mouse_release = self.set_mouse_mode_lease_with_confirmation(false, false);
         let exit_footer =
-            if self.released { Ok(()) } else { self.write_split_footer_exit(&cancel) };
+            if self.released { Ok(()) } else { self.write_split_footer_exit(false, &cancel) };
         let terminal_restore = if self.restoration_owner.mouse_restore_failed() {
             self.transfer_session_restoration_to_owner();
             Err(BindingError::invalid_state("native mouse mode restoration is unknown"))

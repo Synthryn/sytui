@@ -5,7 +5,7 @@ import type { NativeSessionHandle } from "./native-public-types.ts";
 
 type NativeInlineSession = Pick<
   NativeSessionHandle,
-  "setFooterRows" | "writeAbove" | "clearScrollback"
+  "setFooterRows" | "writeAbove" | "rewriteAbove" | "clearScrollback" | "writeTerminalSequence"
 >;
 
 /** Screens whose terminal is owned by a native session, which prints on their behalf. */
@@ -22,8 +22,20 @@ export interface InlineScreen {
    * scrollback; shrinking clears the freed rows. The next frame is a complete one at the new size.
    */
   setFooterRows(rows: number): Promise<void>;
+  /**
+   * How many calls so far moved the rows above the footer: every `writeAbove`, and every
+   * `setFooterRows` that shrank the footer and so left blank rows above it.
+   */
+  disturbances(): number;
+  /** Send a sequence that draws nothing, such as a working directory report. */
+  report(sequence: string): Promise<void>;
   /** Append rows at the bottom of the area above the footer, scrolling older rows into scrollback. */
   writeAbove(rows: readonly string[]): Promise<void>;
+  /**
+   * Lay rows written above out again after a width change: `replaced` (on screen) become `rows`
+   * from `kept` on. A terminal that cannot reach them is cleared and given all of `rows`.
+   */
+  rewriteAbove(replaced: readonly string[], rows: readonly string[], kept: number): Promise<void>;
   /** Clear the screen and scrollback, then repaint the footer. */
   clearScrollback(): Promise<void>;
 }
@@ -42,8 +54,11 @@ export function createInlineScreen<State, Root>(
     return stdio.handle;
   };
   let native: NativeInlineSession | null = null;
+  let disturbances = 0;
   const inline: InlineScreen = Object.freeze({
+    disturbances: (): number => disturbances,
     async setFooterRows(rows: number): Promise<void> {
+      if (rows < session.snapshot.requestedFooterHeight) disturbances += 1;
       if (native === null) {
         const terminal = handle();
         session.setFooterHeight(rows);
@@ -55,10 +70,32 @@ export function createInlineScreen<State, Root>(
       }
       app.repaintInFull();
     },
-    writeAbove: (rows: readonly string[]): Promise<void> =>
-      native === null
+    async report(sequence: string): Promise<void> {
+      const bytes = new TextEncoder().encode(sequence);
+      if (native === null) handle().report(bytes);
+      else await native.writeTerminalSequence?.(bytes);
+    },
+    writeAbove(rows: readonly string[]): Promise<void> {
+      disturbances += 1;
+      return native === null
         ? handle().writeAbove(rows)
-        : (native.writeAbove?.(rows) ?? unsupported("writeAbove")),
+        : (native.writeAbove?.(rows) ?? unsupported("writeAbove"));
+    },
+    async rewriteAbove(
+      replaced: readonly string[],
+      rows: readonly string[],
+      kept: number,
+    ): Promise<void> {
+      if (native === null) {
+        await handle().clearScrollback();
+        await handle().writeAbove(rows);
+      } else {
+        await (native.rewriteAbove?.(replaced, rows, kept) ?? unsupported("rewriteAbove"));
+      }
+      // Either way the rows under the footer moved, so the next frame must be complete.
+      session.invalidateBaseline();
+      app.repaintInFull();
+    },
     async clearScrollback(): Promise<void> {
       await (native === null
         ? handle().clearScrollback()

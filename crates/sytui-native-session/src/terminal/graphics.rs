@@ -232,6 +232,9 @@ impl NativeTerminal {
 
     /// Geometry of the layout viewport: the terminal, or the split footer's region of it.
     pub(crate) fn layout_graphics_geometry(&self) -> Option<KittyFrameGeometry> {
+        if !self.places_pictures() {
+            return None;
+        }
         let mut geometry = self.trusted_graphics_geometry()?;
         if let Some((rows, _)) = self.footer_region() {
             geometry.rows = rows;

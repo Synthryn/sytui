@@ -767,7 +767,10 @@ describe("SyTUI stdio terminal boundary", () => {
     });
     const initialFrame = new TextDecoder().decode(output.writes.at(-1));
     expect(initialFrame).not.toContain("\u001b[2J");
-    expect(initialFrame.startsWith("\u001b[29;40r\u001b[?6h\u001b[H")).toBe(true);
+    // The first frame scrolls the screen up by the footer's rows before drawing into them.
+    expect(initialFrame.startsWith(`\u001b[0m\u001b[40;1H${"\n".repeat(12)}\u001b[29;40r`)).toBe(
+      true,
+    );
     expect(initialFrame).toContain("initial");
     expect(initialFrame.endsWith("\u001b[?6l\u001b[r")).toBe(true);
 

@@ -12,6 +12,8 @@ import { instanceOfHandle } from "../../react/direct/public-instance.ts";
 import {
   useInlineBridge,
   type DirectHandle,
+  type ScrollbackEntry,
+  type ScrollbackMark,
   type ScrollbackSource,
   type ScrollbackTarget,
 } from "../../react/index.ts";
@@ -27,6 +29,11 @@ export interface ScrollbackProps<T> {
   items: readonly T[];
   /** Renders one item; it sees the app's context. Called until the item has been written out. */
   children: (item: T, index: number) => ReactNode;
+  /**
+   * The shell integration mark of an item, put on its first row, so the terminal can jump between
+   * prompts and select a command's output. Used in split-footer with `advanced.shellIntegration`.
+   */
+  mark?: (item: T, index: number) => ScrollbackMark | undefined;
 }
 
 /**
@@ -52,7 +59,7 @@ function targetOf(handle: DirectHandle | undefined): ScrollbackTarget | null {
  * above the footer in order, and then leaves the live tree. In any other screen mode the items
  * render in normal flow.
  */
-export function Scrollback<T>({ items, children }: ScrollbackProps<T>): ReactElement {
+export function Scrollback<T>({ items, children, mark }: ScrollbackProps<T>): ReactElement {
   const bridge = useInlineBridge();
   const split = bridge?.active === true;
   const [emitted, setEmitted] = useState(0);
@@ -63,28 +70,37 @@ export function Scrollback<T>({ items, children }: ScrollbackProps<T>): ReactEle
   const floor = useRef(0);
   const count = useRef(items.length);
   const end = Math.min(items.length, emitted + BATCH_ITEMS);
+  const marks = useRef({ items, mark });
   // The host reads the count after a commit, so it is written by the commit that mounted the items.
   useLayoutEffect(() => {
+    marks.current = { items, mark };
     count.current = split ? end : items.length;
   });
 
   useEffect(() => {
     if (bridge === null || !split) return undefined;
+    const entry = (index: number): ScrollbackEntry => {
+      const { items: current, mark: markOf } = marks.current;
+      const item = current[index];
+      return {
+        index,
+        target: targetOf(handles.get(index)),
+        mark: item === undefined ? undefined : markOf?.(item, index),
+      };
+    };
     const source: ScrollbackSource = {
       pending: () =>
-        Array.from({ length: Math.max(0, count.current - claimed.current) }, (_, offset) => {
-          const index = claimed.current + offset;
-          return { index, target: targetOf(handles.get(index)) };
-        }),
+        Array.from({ length: Math.max(0, count.current - claimed.current) }, (_, offset) =>
+          entry(claimed.current + offset),
+        ),
       claim: (upTo) => {
         claimed.current = Math.max(claimed.current, upTo);
       },
       retained: () => {
         const from = Math.max(floor.current, claimed.current - retain);
-        return Array.from({ length: Math.max(0, claimed.current - from) }, (_, offset) => ({
-          index: from + offset,
-          target: targetOf(handles.get(from + offset)),
-        }));
+        return Array.from({ length: Math.max(0, claimed.current - from) }, (_, offset) =>
+          entry(from + offset),
+        );
       },
       reset: () => {
         floor.current = claimed.current;

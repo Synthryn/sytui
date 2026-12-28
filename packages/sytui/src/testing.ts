@@ -1,6 +1,7 @@
 import { stripVTControlCharacters } from "node:util";
 import { observeRejection } from "./runtime/promise-observation.ts";
 import { createAppServices } from "./app-services.ts";
+import type { InlineScreen } from "./host/inline-screen.ts";
 import { InlineBridge } from "./inline-bridge.ts";
 import { setImmediate } from "node:timers/promises";
 import type { ReactNode } from "react";
@@ -134,6 +135,27 @@ function createTestClock(motion: () => ((millis: number) => void) | undefined): 
   };
 }
 
+/** The terminal's side of a split footer: rows written above it are kept as plain text. */
+function recordedScreen(written: string[], setFooterRows: (rows: number) => void): InlineScreen {
+  return {
+    writeAbove: (lines) => {
+      written.push(...lines.map((line) => stripVTControlCharacters(line)));
+      return Promise.resolve();
+    },
+    setFooterRows: (next) => {
+      setFooterRows(next);
+      return Promise.resolve();
+    },
+    disturbances: () => 0,
+    report: () => Promise.resolve(),
+    rewriteAbove: () => Promise.resolve(),
+    clearScrollback: () => {
+      written.length = 0;
+      return Promise.resolve();
+    },
+  };
+}
+
 /**
  * Mount a React tree on the direct path of a real native session behind scripted
  * terminal streams, and return the queries and user events that drive it.
@@ -149,20 +171,9 @@ export async function render(
   // A split footer starts one row tall.
   let footerRows = options.screenMode === "split-footer" ? 1 : 0;
   const inline = new InlineBridge({
-    screen: {
-      writeAbove: (lines) => {
-        written.push(...lines.map((line) => stripVTControlCharacters(line)));
-        return Promise.resolve();
-      },
-      setFooterRows: (next) => {
-        footerRows = next;
-        return Promise.resolve();
-      },
-      clearScrollback: () => {
-        written.length = 0;
-        return Promise.resolve();
-      },
-    },
+    screen: recordedScreen(written, (next) => {
+      footerRows = next;
+    }),
   });
   let advanceClock: ((millis: number) => void) | undefined;
   const clock = createTestClock(() => advanceClock);

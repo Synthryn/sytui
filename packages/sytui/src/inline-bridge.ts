@@ -1,8 +1,15 @@
+import { hostname } from "node:os";
+import { pathToFileURL } from "node:url";
 import { logEvent } from "./core/logging.ts";
 import { SytuiAppError } from "./errors.ts";
 import type { InlineScreen } from "./host/inline-screen.ts";
 import type { NativeAppliedCommit, NativeSessionHandle } from "./host/native-public-types.ts";
-import type { InlineScrollback, ScrollbackSource } from "./react/index.ts";
+import type {
+  InlineScrollback,
+  ScrollbackEntry,
+  ScrollbackMark,
+  ScrollbackSource,
+} from "./react/index.ts";
 
 /** The host side of an inline app: its terminal controls and the native session that paints. */
 export interface InlineHostLink {
@@ -26,11 +33,16 @@ export class InlineBridge implements InlineScrollback {
   readonly #options: InlineBridgeOptions;
   readonly #sources = new Set<ScrollbackSource>();
   #split = false;
+  #shell = false;
+  #announced = false;
   #auto = false;
   #link: InlineHostLink | null = null;
   #footerRows = 0;
   #retain = 0;
   #columns: number | null = null;
+  /** Rows written for each item a rebuild may replace, and the disturbances already accounted for. */
+  readonly #painted = new Map<number, readonly string[]>();
+  #undisturbed = 0;
   #queue: Promise<void> = Promise.resolve();
 
   constructor(options: InlineBridgeOptions = {}) {
@@ -48,8 +60,15 @@ export class InlineBridge implements InlineScrollback {
   }
 
   /** The host decided the screen mode; `auto` is `footerHeight: "auto"`, `retain` the rebuild limit (0: preserve). */
-  configure(split: boolean, auto: boolean, footerRows: number, retain = 0): void {
+  configure(
+    split: boolean,
+    auto: boolean,
+    footerRows: number,
+    retain = 0,
+    shellIntegration = true,
+  ): void {
     this.#split = split;
+    this.#shell = split && shellIntegration;
     this.#auto = split && auto;
     this.#footerRows = footerRows;
     this.#retain = split ? retain : 0;
@@ -76,7 +95,19 @@ export class InlineBridge implements InlineScrollback {
       );
     }
     for (const source of this.#sources) source.reset();
+    this.#painted.clear();
     return this.#enqueue(() => this.#screen(link).clearScrollback());
+  }
+
+  setWorkingDirectory(path: string): void {
+    // A path ends up inside an escape sequence, where a control byte would end it early.
+    if (/\p{Cc}/u.test(path)) {
+      throw new TypeError("setWorkingDirectory: the path contains control characters");
+    }
+    const link = this.#link;
+    if (!this.#shell || link === null) return;
+    const report = `\u001b]7;file://${hostname()}${pathToFileURL(path).pathname}\u001b\\`;
+    this.#enqueue(() => this.#screen(link).report(report)).catch(reportFailure);
   }
 
   onApplied(commit: NativeAppliedCommit | null): void {
@@ -88,6 +119,10 @@ export class InlineBridge implements InlineScrollback {
       this.#enqueue(async () => {
         await this.#screen(link).setFooterRows(Math.max(1, rows));
       }).catch(reportFailure);
+    }
+    if (!this.#announced) {
+      this.#announced = true;
+      this.setWorkingDirectory(process.cwd());
     }
     this.#rebuild(link, commit.columns);
     this.#flush(link, commit.columns);
@@ -103,10 +138,16 @@ export class InlineBridge implements InlineScrollback {
     const session = link.session();
     if (session?.paintDetached === undefined) return;
     const rows: string[] = [];
+    const replaced: string[] = [];
+    const painted: (readonly [number, readonly string[]])[] = [];
     try {
       for (const source of this.#sources) {
         for (const entry of source.retained()) {
-          if (entry.target !== null) rows.push(...session.paintDetached(entry.target, columns));
+          if (entry.target === null) continue;
+          const lines = this.#marked(entry, session.paintDetached(entry.target, columns));
+          replaced.push(...(this.#painted.get(entry.index) ?? []));
+          rows.push(...lines);
+          painted.push([entry.index, lines]);
         }
       }
     } catch (cause) {
@@ -115,10 +156,17 @@ export class InlineBridge implements InlineScrollback {
       return;
     }
     this.#columns = columns;
+    for (const [index, lines] of painted) this.#painted.set(index, lines);
     this.#enqueue(async () => {
       const screen = this.#screen(link);
+      // Only one history's items can be swapped in place, and only while nothing else moved them.
+      if (this.#sources.size === 1 && screen.disturbances() === this.#undisturbed) {
+        await screen.rewriteAbove(replaced, rows, 0);
+        return;
+      }
       await screen.clearScrollback();
       await screen.writeAbove(rows);
+      this.#undisturbed = screen.disturbances();
     }).catch(reportFailure);
   }
 
@@ -129,11 +177,14 @@ export class InlineBridge implements InlineScrollback {
     const paint = session.paintDetached.bind(session);
     for (const source of this.#sources) {
       const rows: string[] = [];
+      const first = this.#painted.size === 0;
       let claimed = -1;
       for (const entry of source.pending()) {
         if (entry.target === null) break;
         try {
-          rows.push(...paint(entry.target, columns));
+          const lines = this.#marked(entry, paint(entry.target, columns));
+          rows.push(...lines);
+          if (this.#retain > 0) this.#remember(entry.index, lines);
         } catch {
           // A view this commit has not carried yet is retried on the next applied commit.
           break;
@@ -143,10 +194,26 @@ export class InlineBridge implements InlineScrollback {
       if (claimed < 0) continue;
       source.claim(claimed);
       this.#enqueue(async () => {
-        await this.#screen(link).writeAbove(rows);
+        const screen = this.#screen(link);
+        // Rows written before the first item never sit between items.
+        const clean = first || screen.disturbances() === this.#undisturbed;
+        const writing = screen.writeAbove(rows);
+        if (clean) this.#undisturbed = screen.disturbances();
+        await writing;
         source.emitted(claimed);
       }).catch(reportFailure);
     }
+  }
+
+  #marked(entry: ScrollbackEntry, lines: readonly string[]): readonly string[] {
+    const [first, ...rest] = lines;
+    if (!this.#shell || entry.mark === undefined || first === undefined) return lines;
+    return [`${markSequence(entry.mark)}${first}`, ...rest];
+  }
+
+  #remember(index: number, lines: readonly string[]): void {
+    this.#painted.set(index, lines);
+    this.#painted.delete(index - this.#retain);
   }
 
   #screen(link: InlineHostLink): InlineScreen {
@@ -164,4 +231,13 @@ function reportFailure(cause: unknown): void {
   logEvent("warn", "sytui.inline.failed", {
     message: cause instanceof Error ? cause.message : String(cause),
   });
+}
+
+function markSequence(mark: ScrollbackMark): string {
+  if (mark === "prompt") return "\u001b]133;A\u001b\\";
+  if (mark === "output") return "\u001b]133;C\u001b\\";
+  if (!Number.isInteger(mark.end) || mark.end < 0 || mark.end > 255) {
+    throw new TypeError("Scrollback mark end must be an exit code from 0 to 255");
+  }
+  return `\u001b]133;D;${mark.end}\u001b\\`;
 }

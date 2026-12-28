@@ -17,6 +17,12 @@ export interface NativeSessionOptions {
   readonly log?: string;
   /** Footer rows when the session owns a split-footer terminal on the main screen. */
   readonly splitFooterRows?: number;
+  /** Start the footer under the cursor instead of at the foot of the screen. */
+  readonly splitFooterAnchorCursor?: boolean;
+  /** Erase the footer on exit instead of leaving it on screen. */
+  readonly splitFooterClearOnExit?: boolean;
+  /** The application rewrites its rows after a resize. */
+  readonly splitFooterRebuild?: boolean;
   /** Draw all text with the terminal's font, also over Kitty graphics surfaces. */
   readonly terminalText?: boolean;
 }
@@ -139,6 +145,7 @@ export interface NativeSessionValue extends Readonly<Record<string, unknown>> {
   readonly writeTerminalSequence?: (...args: readonly unknown[]) => unknown;
   readonly setFooterRows?: (...args: readonly unknown[]) => unknown;
   readonly writeAbove?: (...args: readonly unknown[]) => unknown;
+  readonly rewriteAbove?: (...args: readonly unknown[]) => unknown;
   readonly clearScrollback?: (...args: readonly unknown[]) => unknown;
   readonly suspendTerminal?: (...args: readonly unknown[]) => unknown;
   readonly resumeTerminal?: (...args: readonly unknown[]) => unknown;
@@ -207,6 +214,7 @@ export type NativeOptionalSessionMethods = Pick<
   | "writeTerminalSequence"
   | "setFooterRows"
   | "writeAbove"
+  | "rewriteAbove"
   | "clearScrollback"
   | "suspendTerminal"
   | "resumeTerminal"

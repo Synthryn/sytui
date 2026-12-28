@@ -1,6 +1,6 @@
 use std::sync::atomic::AtomicBool;
 
-use super::super::NativeTerminal;
+use super::super::{NativeTerminal, SplitFooterSettings};
 use super::support::*;
 
 fn footer_terminal(footer_rows: u16) -> NativeTerminal {
@@ -8,7 +8,10 @@ fn footer_terminal(footer_rows: u16) -> NativeTerminal {
     terminal
         .install_trusted_graphics_for_test(7, "kitty", 10, 8, 8, 16, 80, 128)
         .expect("trusted test evidence");
-    terminal.enable_split_footer(footer_rows);
+    terminal.enable_split_footer(SplitFooterSettings {
+        rows: footer_rows,
+        ..SplitFooterSettings::default()
+    });
     terminal
 }
 
@@ -35,8 +38,9 @@ fn footer_image_is_placed_at_the_footer_origin_with_its_half_row_lift() {
     let output = write_fixture(&mut terminal, 5, 8);
 
     assert_eq!(count(&output, b"a=p,"), 1, "the footer takes the pixel route");
-    // The footer starts at terminal row 3 (zero-based); half a row of lift stays in the cell.
-    assert_eq!(count(&output, b"\x1b[4;1H"), 1);
+    // The footer starts at terminal row 3 (zero-based): addressed once for its cells and once for
+    // the placement, whose half row of lift stays in the cell.
+    assert_eq!(count(&output, b"\x1b[4;1H"), 2);
     assert!(String::from_utf8_lossy(&output).contains("Y=8"));
 }
 
@@ -48,12 +52,12 @@ fn footer_resize_retires_the_placements_before_the_region_moves() {
     terminal.set_footer_rows(6, &AtomicBool::new(false)).expect("grow");
     let output = terminal.take_output(usize::MAX).expect("grow output");
     let deleted = output.windows(4).position(|window| window == b"a=d,").expect("delete");
-    let scrolled = output.windows(5).position(|window| window == b"\x1b[1;3").expect("scroll");
-    assert!(deleted < scrolled, "deleted before the area above scrolls");
+    let moved = output.windows(4).position(|window| window == b"\x1b[2K").expect("erase");
+    assert!(deleted < moved, "deleted before the footer rows move");
 
     let output = write_fixture(&mut terminal, 6, 0);
     assert_eq!(count(&output, b"a=p,"), 1);
-    assert_eq!(count(&output, b"\x1b[3;1H"), 1, "re-placed at the grown footer's origin");
+    assert_eq!(count(&output, b"\x1b[3;1H"), 2, "re-placed at the grown footer's origin");
 }
 
 #[test]
@@ -90,7 +94,7 @@ fn full_screen_placement_and_layout_geometry_are_untouched() {
     assert_eq!(count(&output, b"\x1b[1;1H"), 1, "no footer offset in full-screen mode");
     assert!(String::from_utf8_lossy(&output).contains("Y=8"));
 
-    terminal.enable_split_footer(3);
+    terminal.enable_split_footer(SplitFooterSettings { rows: 3, ..SplitFooterSettings::default() });
     let footer = terminal.layout_graphics_geometry().expect("geometry");
     assert_eq!((footer.rows, footer.window_height), (3, 48));
 }

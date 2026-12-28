@@ -390,6 +390,21 @@ export interface SytuiAdvancedAppOptions {
   /** Cap for `footerHeight: "auto"`, in rows. Default: the terminal height. */
   readonly footerMaxHeight?: number;
   /**
+   * Where a split footer starts: at the `"bottom"` of the screen (default), or under the shell
+   * prompt at the `"cursor"`. Needs native terminal ownership, as on a real terminal.
+   */
+  readonly footerAnchor?: "bottom" | "cursor";
+  /**
+   * Whether the footer stays on screen when a split-footer app exits (`"keep"`, default, painted
+   * once without selection) or is erased (`"clear"`). Needs native terminal ownership.
+   */
+  readonly exitFooter?: "keep" | "clear";
+  /**
+   * Send the OSC 133 marks of `<Scrollback mark>` and the working directory (OSC 7) in
+   * split-footer. Default: true.
+   */
+  readonly shellIntegration?: boolean;
+  /**
    * What a split footer does with the scrollback it already wrote when the terminal width changes.
    * `"preserve"` (default) leaves the rows as the terminal reflowed them. `"rebuild"` clears the
    * screen and scrollback and writes the most recent `<Scrollback>` items again at the new width;

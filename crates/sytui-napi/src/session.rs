@@ -559,6 +559,21 @@ impl NativeSession {
         self.split_footer(env, core::SplitFooterOp::WriteAbove(rows))
     }
 
+    /// Lay the rows above the split footer out again, such as after a width change: `replaced`
+    /// rows are swapped for `rows` from `kept` on, or everything is written again when they no
+    /// longer fit on screen.
+    #[napi(catch_unwind)]
+    pub fn rewrite_above<'env>(
+        &self,
+        env: &'env Env,
+        replaced: Vec<String>,
+        rows: Vec<String>,
+        kept: u32,
+    ) -> napi::Result<Object<'env>> {
+        let kept = kept as usize;
+        self.split_footer(env, core::SplitFooterOp::RewriteAbove { replaced, rows, kept })
+    }
+
     /// Clear the screen and scrollback of a split-footer terminal.
     #[napi(catch_unwind)]
     pub fn clear_scrollback<'env>(&self, env: &'env Env) -> napi::Result<Object<'env>> {

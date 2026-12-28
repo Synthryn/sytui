@@ -33,6 +33,12 @@ export interface NativeLoaderOptions extends NativeSelectionOptions {
   readonly log?: string;
   /** Footer rows when the session owns a split-footer terminal on the main screen. */
   readonly splitFooterRows?: number;
+  /** Start the footer under the cursor instead of at the foot of the screen. */
+  readonly splitFooterAnchorCursor?: boolean;
+  /** Erase the footer on exit instead of leaving it on screen. */
+  readonly splitFooterClearOnExit?: boolean;
+  /** The application rewrites its rows after a resize. */
+  readonly splitFooterRebuild?: boolean;
   /** Draw all text with the terminal's font, also over Kitty graphics surfaces. */
   readonly terminalText?: boolean;
   /**
@@ -509,6 +515,16 @@ export interface NativeSessionHandle {
   readonly setFooterRows?: (rows: number) => Promise<void>;
   /** Split-footer terminal only: append finished rows to the scrollback above the footer. */
   readonly writeAbove?: (rows: readonly string[]) => Promise<void>;
+  /**
+   * Split-footer terminal only: after a width change, swap the `replaced` rows above the footer for
+   * `rows` from `kept` on. When they no longer fit on screen, the screen and scrollback are cleared
+   * and all of `rows` written again.
+   */
+  readonly rewriteAbove?: (
+    replaced: readonly string[],
+    rows: readonly string[],
+    kept: number,
+  ) => Promise<void>;
   /** Split-footer terminal only: clear the screen and scrollback. */
   readonly clearScrollback?: () => Promise<void>;
   /** Restores every terminal mode the session owns for job control; blocks until restored. */

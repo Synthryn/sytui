@@ -210,8 +210,8 @@ export function validateScreenConfiguration(
 }
 
 /** Native terminal owners keep the alternate screen or a split footer on the main screen. */
-export function rejectUnsupportedNodeScreenMode<State, Root>(
-  options: NodeTerminalAppFactoryOptions<State, Root>,
+export function rejectUnsupportedNodeScreenMode(
+  options: { readonly screenMode?: unknown },
   terminalOwnership: NodeTerminalOutputOwnership,
 ): void {
   if (terminalOwnership !== "native" || options.screenMode === undefined) return;

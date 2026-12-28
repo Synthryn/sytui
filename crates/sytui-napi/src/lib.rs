@@ -305,9 +305,14 @@ pub fn create(options: Option<NativeSessionOptions>) -> napi::Result<NativeSessi
             core::config::SessionSettings {
                 renderer: core::config::Renderer::from_setting(options.renderer.as_deref()),
                 log: options.log,
-                split_footer_rows: options
-                    .split_footer_rows
-                    .map(|rows| u16::try_from(rows).unwrap_or(u16::MAX)),
+                split_footer: options.split_footer_rows.map(|rows| {
+                    core::config::SplitFooterSettings {
+                        rows: u16::try_from(rows).unwrap_or(u16::MAX),
+                        anchor_cursor: options.split_footer_anchor_cursor == Some(true),
+                        clear_on_exit: options.split_footer_clear_on_exit == Some(true),
+                        rebuilds: options.split_footer_rebuild == Some(true),
+                    }
+                }),
                 terminal_text: options.terminal_text == Some(true),
             },
         ),

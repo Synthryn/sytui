@@ -63,6 +63,17 @@ pub enum SplitFooterOp {
     SetRows(u16),
     /// Append rows above the footer.
     WriteAbove(Vec<String>),
+    /// Lay rows written above the footer out again. `replaced` are those still right above it,
+    /// to be swapped for `rows[kept..]`; when either set no longer fits on screen, the screen
+    /// and scrollback are cleared and all of `rows` written again.
+    RewriteAbove {
+        /// Rows from earlier writes as they are on screen now.
+        replaced: Vec<String>,
+        /// Every retained row at the new width.
+        rows: Vec<String>,
+        /// How many of `rows` scrollback keeps as they are.
+        kept: usize,
+    },
     /// Clear the screen and scrollback.
     ClearScrollback,
 }
@@ -71,7 +82,9 @@ impl SplitFooterOp {
     pub(crate) fn len(&self) -> usize {
         match self {
             Self::SetRows(_) | Self::ClearScrollback => 1,
-            Self::WriteAbove(rows) => rows.iter().map(|row| row.len() + 2).sum(),
+            Self::WriteAbove(rows) | Self::RewriteAbove { rows, .. } => {
+                rows.iter().map(|row| row.len() + 2).sum()
+            }
         }
     }
 }

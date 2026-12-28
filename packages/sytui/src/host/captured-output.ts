@@ -6,7 +6,14 @@ import {
   terminalLent,
   writesForLoan,
 } from "./held-output.ts";
-import { capturedEnvelope, encode, frameEnvelope, toCapturedBytes } from "./captured-bytes.ts";
+import {
+  capturedEnvelope,
+  encode,
+  footerPlacement,
+  frameEnvelope,
+  scrollRegion,
+  toCapturedBytes,
+} from "./captured-bytes.ts";
 import { completeFrameBackground } from "./canvas-background.ts";
 import { RegionSafeOutput } from "./region-safe-output.ts";
 import {
@@ -95,6 +102,7 @@ export class CapturedOutput {
   #scheduledCallbacks = 0;
   #waitingForDrain = false;
   #bufferedWrites = 0;
+  #placed = false;
   #pumping = false;
   /** Background SGR of the last complete frame's first cell; "" for the terminal default. */
   #canvas = "";
@@ -255,7 +263,7 @@ export class CapturedOutput {
         const above = height - before;
         // Line feeds at the region's bottom margin scroll through the terminal's own scrollback path.
         return encode(
-          `\u001b[0m${canvas}\u001b[1;${above}r\u001b[${above};1H${"\n".repeat(after - before)}\u001b[0m\u001b[r`,
+          `\u001b[0m${canvas}${scrollRegion(1, above)}\u001b[${above};1H${"\n".repeat(after - before)}\u001b[0m\u001b[r`,
         );
       }
       let erase = `\u001b[0m${canvas}`;
@@ -282,7 +290,7 @@ export class CapturedOutput {
         const bottom = geometry.renderOffset || geometry.terminalHeight;
         const safe = new RegionSafeOutput().transform(text, bottom, MAX_CAPTURED_OUTPUT_BYTES);
         return concatBytes([
-          encode(`\u001b[0m\u001b[1;${bottom}r\u001b[${bottom};1H`),
+          encode(`\u001b[0m${scrollRegion(1, bottom)}\u001b[${bottom};1H`),
           safe,
           encode("\u001b[0m\u001b[r"),
         ]);
@@ -312,8 +320,16 @@ export class CapturedOutput {
     this.#assertCapacity(size);
     this.#flushCaptured();
     // Terminals without synchronized output ignore the mode, so the wrap is always safe.
-    const build = (geometry: TerminalScreenGeometry): Uint8Array =>
-      concatBytes([encode("\u001b[?2026h"), compose(geometry), encode("\u001b[?2026l")]);
+    const build = (geometry: TerminalScreenGeometry): Uint8Array => {
+      // A first resize only has to place the footer; its scroll is the growth.
+      const placement = this.#place(geometry);
+      return concatBytes([
+        encode("\u001b[?2026h"),
+        ...(placement === null ? [] : [placement]),
+        ...(placement !== null && name === "footer" ? [] : [compose(geometry)]),
+        encode("\u001b[?2026l"),
+      ]);
+    };
     const operation = createOperation(
       new Uint8Array(),
       [],
@@ -606,6 +622,13 @@ export class CapturedOutput {
     this.#maybeRestore();
   }
 
+  /** The bytes that make room for the footer, once, before the first thing drawn around it. */
+  #place(geometry: TerminalScreenGeometry): Uint8Array | null {
+    if (this.#placed || this.#screen.screenMode !== "split-footer") return null;
+    this.#placed = true;
+    return footerPlacement(geometry);
+  }
+
   #envelope(operation: OutputOperation, geometry: TerminalScreenGeometry): Uint8Array {
     if (operation.kind === "control") return operation.bytes;
     const bytes = new RegionSafeOutput().transform(
@@ -615,9 +638,12 @@ export class CapturedOutput {
         : geometry.renderOffset || geometry.terminalHeight,
       MAX_CAPTURED_OUTPUT_BYTES,
     );
-    return operation.kind === "frame"
-      ? frameEnvelope(bytes, geometry)
-      : capturedEnvelope(bytes, geometry, this.#screen);
+    const placement = this.#place(geometry);
+    const enveloped =
+      operation.kind === "frame"
+        ? frameEnvelope(bytes, geometry)
+        : capturedEnvelope(bytes, geometry, this.#screen);
+    return placement === null ? enveloped : concatBytes([placement, enveloped]);
   }
 
   #footerHeight(): number {

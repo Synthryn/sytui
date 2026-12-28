@@ -17,7 +17,7 @@ use super::io::{
 use super::io::{OutputDelayHook, RestorationHook};
 use super::{
     NativeGraphicsRoute, NativeTerminal, NativeTerminalBackend, NativeTerminalRestorationOwner,
-    PendingFrame, RuntimeKittyClock, TrustedGraphicsEvidence,
+    PendingFrame, RuntimeKittyClock, SplitFooterSettings, TrustedGraphicsEvidence,
 };
 use crate::config::Renderer;
 use crate::{BindingError, BindingResult, NativeHostRouteWitness, NativeTerminalObservation};
@@ -66,7 +66,7 @@ impl NativeTerminal {
         rows: u16,
         maximum_output: usize,
         renderer: Renderer,
-        split_footer_rows: Option<u16>,
+        split_footer: Option<SplitFooterSettings>,
         terminal_text: bool,
         cancel: &Arc<AtomicBool>,
     ) -> BindingResult<Self> {
@@ -83,7 +83,7 @@ impl NativeTerminal {
                     &physical,
                     maximum_output,
                     graphics_route,
-                    split_footer_rows,
+                    split_footer,
                     Arc::clone(cancel),
                 )?;
                 terminal.behind_tmux = super::process_behind_tmux();
@@ -126,7 +126,7 @@ impl NativeTerminal {
         physical: &PhysicalTerminal,
         maximum_output: usize,
         graphics_route: NativeGraphicsRoute,
-        split_footer_rows: Option<u16>,
+        split_footer: Option<SplitFooterSettings>,
         cancel: Arc<AtomicBool>,
     ) -> BindingResult<Self> {
         let runtime_kitty_clock = RuntimeKittyClock::new();
@@ -140,7 +140,8 @@ impl NativeTerminal {
                 "native physical terminal output could not open: {error}"
             ))
         })?;
-        let mut session = open_session(io, session_platform, split_footer_rows, &cancel)?;
+        let mut session =
+            open_session(io, session_platform, split_footer.map(|footer| footer.rows), &cancel)?;
         // The terminal cursor shows only where a frame places a caret. Left visible, it rests
         // wherever the last write ended and follows every repaint.
         if vt_controls_allowed {
@@ -187,8 +188,8 @@ impl NativeTerminal {
             terminal.disable_graphics_probes_after(&error);
         }
         terminal.install_declared_graphics();
-        if let Some(rows) = split_footer_rows {
-            terminal.enable_split_footer(rows);
+        if let Some(settings) = split_footer {
+            terminal.enable_split_footer(settings);
         }
         Ok(terminal)
     }
@@ -273,9 +274,7 @@ impl NativeTerminal {
             logged_route: None,
             resize_generation: 0,
             split_footer: None,
-            split_footer_repaint: false,
             released: false,
-            split_footer_background: Vec::new(),
             graphics_reupload_generation: 0,
             painted_route: None,
             first_frame_held_ms: std::cell::Cell::new(None),

@@ -21,6 +21,7 @@ function services(ledger: CapabilityLedger): AppServices {
     exit: () => undefined,
     inline: new InlineBridge(),
     clearScrollback: () => Promise.reject(new Error("unused")),
+    setWorkingDirectory: () => undefined,
     suspend: () => undefined,
     repaint: () => undefined,
     withTerminal: async (work) => work(),
