@@ -1,7 +1,7 @@
 //! Text cells over a placeholder image, written again over the image's colour.
 //!
 //! A cell that holds a glyph shows no placeholder, so its own background would cut a hole into
-//! the image under it. Where the image is one opaque colour over the whole cell, the bridge
+//! the image under it. Where one opaque colour covers most of the cell, the bridge
 //! writes the glyph again over that colour. The engine still believes the cell has its own
 //! background, so the bridge keeps the bytes that put it back and writes them before the cell
 //! bytes of the frame in which the cell stops being tinted.
@@ -148,8 +148,9 @@ fn restore_all(tints: &BTreeMap<(u32, u32), PlaceholderTint>) -> Vec<u8> {
     bracketed(&tints.values().map(|tint| &*tint.restore).collect::<String>())
 }
 
-/// The colour `resource` shows over the whole of one cell of the footprint of `result`, when it
-/// is one opaque colour other than the cell's `own` background.
+/// The colour most of `resource` shows over one cell of the footprint of `result`, when it is
+/// opaque and not the cell's `own` background. A cell without one colour, such as the edge of a
+/// border or button, takes the colour that covers more than half of it.
 fn cell_color(
     resource: &KittyFrameResource,
     result: &KittyCropResult,
@@ -176,24 +177,29 @@ fn cell_color(
             .rgba
             .get(row.checked_add(from)?.checked_mul(4)?..row.checked_add(to)?.checked_mul(4)?)
     };
-    // One pixel settles most cells: text usually sits on a background the image repeats.
-    let middle = usize::midpoint(left, right);
-    let &[red, green, blue, alpha] = pixels(usize::midpoint(top, bottom), middle, middle + 1)?
-    else {
-        return None;
-    };
-    if alpha != u8::MAX || own == KittyPlaceholderBackground::Rgb(red, green, blue) {
-        return None;
-    }
+    // A majority vote: the colour left standing is the one covering over half the cell, if any.
+    let (mut main, mut lead) = ([0_u8; 4], 0_usize);
     for y in top..bottom {
-        if !pixels(y, left, right)?
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .all(|pixel| *pixel == [red, green, blue, alpha])
-        {
-            return None;
+        for pixel in pixels(y, left, right)?.as_chunks::<4>().0 {
+            if lead == 0 {
+                main = *pixel;
+            }
+            if *pixel == main {
+                lead += 1;
+            } else {
+                lead -= 1;
+            }
         }
     }
-    Some((red, green, blue))
+    let mut covered = 0_usize;
+    for y in top..bottom {
+        covered +=
+            pixels(y, left, right)?.as_chunks::<4>().0.iter().filter(|p| **p == main).count();
+    }
+    if covered * 2 <= (bottom - top) * (right - left) {
+        return None;
+    }
+    let [red, green, blue, alpha] = main;
+    (alpha == u8::MAX && own != KittyPlaceholderBackground::Rgb(red, green, blue))
+        .then_some((red, green, blue))
 }

@@ -133,6 +133,11 @@ impl NativeTerminal {
                 NativeTerminalBackend::Injected { session, .. } => session.confirm_true_color(),
             }
         }
+        // Kitty's version answer keeps uploaded images alive where TERM did not name it.
+        if self.identity.version().is_some_and(|version| version.starts_with("kitty(")) {
+            self.graphics =
+                std::mem::take(&mut self.graphics).with_virtual_placements_on_upload(true);
+        }
         let cells = self.identity.draws_no_text_beside_pictures()
             || (self.identity.is_rex() && !self.kitty_opt_in);
         if cells && self.graphics_route.allows_graphics_probe() {

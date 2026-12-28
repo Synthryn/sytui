@@ -131,6 +131,15 @@ impl KittyFrameBridge {
             push_frees(&frees, &mut envelope)?;
         }
         if clears_screen {
+            // A virtual placement keeps its image through the erase, so it has to be freed.
+            if self.virtual_placements_on_upload {
+                let images = self.images.residencies().collect::<Vec<_>>();
+                let mut frees = Vec::new();
+                for image in images {
+                    frees.extend(self.forget_image(image)?);
+                }
+                push_frees(&frees, &mut envelope)?;
+            }
             self.forget_terminal_images()?;
         }
         let placeholder = self.placement_mode.is_placeholder();

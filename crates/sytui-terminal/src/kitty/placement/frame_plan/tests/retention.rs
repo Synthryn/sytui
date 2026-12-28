@@ -111,8 +111,9 @@ fn a_resize_or_erase_frees_kept_images() {
     assert_eq!(frees(&bytes), 1);
     assert_eq!(after.residency_count(), 1);
 
+    // A virtual placement keeps the shown image through the erase, so it is freed too.
     let (after, bytes) = show_plan(&kept, &frame(&[]), b"\x1b[2J");
-    assert_eq!(frees(&bytes), 1);
+    assert_eq!(frees(&bytes), 2);
     assert_eq!(after.residency_count(), 0);
 }
 
