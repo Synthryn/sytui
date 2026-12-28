@@ -23,6 +23,9 @@ export function createAppServices(request: {
     exit,
     inline,
     clearScrollback: () => inline.clearScrollback(),
+    setWorkingDirectory: (path) => {
+      inline.setWorkingDirectory(path);
+    },
     suspend: () => {
       started().suspend();
     },

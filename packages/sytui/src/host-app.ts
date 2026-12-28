@@ -172,6 +172,7 @@ function linkInline<State>(
     advanced?.resizeScrollback === "rebuild"
       ? normalizeRetainLimit(advanced.resizeScrollbackLimit)
       : 0,
+    advanced?.shellIntegration,
   );
   options.inline?.link({ screen: assembled.inline, session });
 }

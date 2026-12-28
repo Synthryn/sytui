@@ -180,7 +180,12 @@ function applyConfig(options: RunOptions, config: SytuiResolvedConfig): RunOptio
     advanced: {
       ...options.advanced,
       ...environmentOption,
-      mouseCapture: options.advanced?.mouseCapture ?? config.mouse,
+      mouseCapture:
+        options.advanced?.mouseCapture ??
+        // A footer leaves the wheel and text selection to the terminal unless asked otherwise.
+        (options.advanced?.screenMode === "split-footer" && config.mouse === "auto"
+          ? "passthrough"
+          : config.mouse),
     },
     styleEnvironment: {
       ...(depth === undefined ? {} : { colorDepth: depth }),

@@ -65,6 +65,10 @@ export class StdioOutputIo {
     return this.#capturedOutput.writeAbove(rows);
   }
 
+  report(sequence: Uint8Array): void {
+    this.#capturedOutput.writeControl(sequence);
+  }
+
   clearScrollback(): Promise<void> {
     return this.#capturedOutput.clearScrollback();
   }

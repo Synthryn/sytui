@@ -51,7 +51,10 @@ export function frameEnvelope(bytes: Uint8Array, geometry: TerminalScreenGeometr
 function onRow(bytes: Uint8Array, row: number): Uint8Array {
   const moved = new TextDecoder()
     .decode(bytes)
-    .replaceAll(/\u001b\[1?(;\d*)?H/g, (_, column: string | undefined) => `\u001b[${row}${column ?? ""}H`);
+    .replaceAll(
+      /\p{Cc}\[1?(;\d*)?H/gu,
+      (_, column: string | undefined) => `\u001b[${row}${column ?? ""}H`,
+    );
   return encode(`\u001b[${row};1H${moved}\u001b[0m`);
 }
 

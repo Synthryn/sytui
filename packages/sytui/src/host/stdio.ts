@@ -284,6 +284,11 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
     return this.#outputIo.writeAbove(rows);
   }
 
+  /** Send a sequence that draws nothing, in order with the other writes. */
+  report(sequence: Uint8Array): void {
+    this.#outputIo.report(sequence);
+  }
+
   /** Clear the screen and scrollback; the caller repaints the footer. */
   clearScrollback(): Promise<void> {
     return this.#outputIo.clearScrollback();

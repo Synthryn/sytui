@@ -5,7 +5,7 @@ import type { NativeSessionHandle } from "./native-public-types.ts";
 
 type NativeInlineSession = Pick<
   NativeSessionHandle,
-  "setFooterRows" | "writeAbove" | "rewriteAbove" | "clearScrollback"
+  "setFooterRows" | "writeAbove" | "rewriteAbove" | "clearScrollback" | "writeTerminalSequence"
 >;
 
 /** Screens whose terminal is owned by a native session, which prints on their behalf. */
@@ -27,6 +27,8 @@ export interface InlineScreen {
    * `setFooterRows` that shrank the footer and so left blank rows above it.
    */
   disturbances(): number;
+  /** Send a sequence that draws nothing, such as a working directory report. */
+  report(sequence: string): Promise<void>;
   /** Append rows at the bottom of the area above the footer, scrolling older rows into scrollback. */
   writeAbove(rows: readonly string[]): Promise<void>;
   /**
@@ -67,6 +69,11 @@ export function createInlineScreen<State, Root>(
           unsupported("setFooterRows"));
       }
       app.repaintInFull();
+    },
+    async report(sequence: string): Promise<void> {
+      const bytes = new TextEncoder().encode(sequence);
+      if (native === null) handle().report(bytes);
+      else await native.writeTerminalSequence?.(bytes);
     },
     writeAbove(rows: readonly string[]): Promise<void> {
       disturbances += 1;

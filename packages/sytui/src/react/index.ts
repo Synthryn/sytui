@@ -15,6 +15,8 @@ export {
 export type {
   AppServices,
   InlineScrollback,
+  ScrollbackEntry,
+  ScrollbackMark,
   ScrollbackSource,
   ScrollbackTarget,
   ReactRootCommittedObserver,

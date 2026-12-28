@@ -116,16 +116,29 @@ export interface ScrollbackTarget {
   readonly generation: string;
 }
 
+/**
+ * What a `<Scrollback>` item is to a terminal that knows shell integration marks (OSC 133):
+ * a prompt, the start of output, or the end of a command with its exit code.
+ */
+export type ScrollbackMark = "prompt" | "output" | { readonly end: number };
+
+/** An item of a `<Scrollback>` that the host is to paint. */
+export interface ScrollbackEntry {
+  readonly index: number;
+  readonly target: ScrollbackTarget | null;
+  readonly mark?: ScrollbackMark | undefined;
+}
+
 /** One `<Scrollback>`: the items it still has to hand to the terminal, in order. */
 export interface ScrollbackSource {
   /** Targets of the live detached views not yet claimed, lowest index first. */
-  pending(): readonly { readonly index: number; readonly target: ScrollbackTarget | null }[];
+  pending(): readonly ScrollbackEntry[];
   /** The first `count` items are in the terminal's scrollback. */
   emitted(count: number): void;
   /** The host claimed items up to `count` (exclusive); they are not offered again. */
   claim(count: number): void;
   /** The painted items still held for a rebuild, oldest first, at most the retention limit. */
-  retained(): readonly { readonly index: number; readonly target: ScrollbackTarget | null }[];
+  retained(): readonly ScrollbackEntry[];
   /** `clearScrollback` ran: the items claimed so far are no longer replayed. */
   reset(): void;
 }
@@ -148,6 +161,12 @@ export interface AppControls {
    * runs `screenMode: "split-footer"`.
    */
   clearScrollback(): Promise<void>;
+  /**
+   * Tell the terminal the app's working directory (OSC 7), so that new tabs and splits start there.
+   * Does nothing outside `screenMode: "split-footer"` or with `advanced.shellIntegration: false`.
+   * Throws for a path with control characters.
+   */
+  setWorkingDirectory(path: string): void;
   /**
    * Restore the terminal and stop the process as Ctrl+Z does in a shell; `fg` re-enters and
    * repaints. Throws unless the app runs with `advanced.interrupts.jobControl: true`, and on Windows.

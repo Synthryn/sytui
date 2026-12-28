@@ -7,6 +7,7 @@ import { createNativeSession, isLoadedNativeSession } from "./host/native.ts";
 import { routeCapturedOutput } from "./host/captured-output.ts";
 import { bindNativeInlineScreen } from "./host/inline-screen.ts";
 import { footerHeightRows } from "./host/screen.ts";
+import { rejectUnsupportedNodeScreenMode } from "./host/terminal-assembly-validation.ts";
 import { disposeNativeSessionWithRetry } from "./host/native-session-dispose.ts";
 import type {
   NativeSessionHandle,
@@ -140,11 +141,19 @@ export function withDefaultNativeSession(
     logEvent("info", "sytui.native.session-skipped", { reason: skipped });
     return advanced;
   }
+  // Refused before a session takes the terminal, so the message stays on the normal screen.
+  rejectUnsupportedNodeScreenMode(advanced ?? {}, "native");
   let session: NativeSessionHandle;
   try {
     session = createNativeSession(
       advanced?.screenMode === "split-footer"
-        ? { ...settings, splitFooterRows: footerHeightRows(advanced.footerHeight) }
+        ? {
+            ...settings,
+            splitFooterRows: footerHeightRows(advanced.footerHeight),
+            splitFooterAnchorCursor: advanced.footerAnchor === "cursor",
+            splitFooterClearOnExit: advanced.exitFooter === "clear",
+            splitFooterRebuild: advanced.resizeScrollback === "rebuild",
+          }
         : settings,
     );
   } catch (error: unknown) {

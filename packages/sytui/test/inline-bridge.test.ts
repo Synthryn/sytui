@@ -1,6 +1,7 @@
+import { hostname } from "node:os";
 import { describe, expect, it } from "vitest";
 import { InlineBridge } from "../src/inline-bridge.ts";
-import type { ScrollbackSource } from "../src/react/index.ts";
+import type { ScrollbackMark, ScrollbackSource } from "../src/react/index.ts";
 import type { InlineScreen } from "../src/host/inline-screen.ts";
 import type { NativeInputTarget } from "../src/host/native-public-types.ts";
 
@@ -23,11 +24,16 @@ function wrap(item: string, columns: number): string[] {
   return [...rows, row];
 }
 
-function harness(retain: number, limit = text.length) {
+function harness(retain: number, limit = text.length, marks: readonly ScrollbackMark[] = []) {
   const log: string[] = [];
   let disturbances = 0;
+  const reports: string[] = [];
   const screen: InlineScreen = {
     disturbances: () => disturbances,
+    report: (sequence) => {
+      reports.push(sequence);
+      return Promise.resolve();
+    },
     setFooterRows: () => Promise.resolve(),
     rewriteAbove: (replaced, rows) => {
       log.push(`<replace ${replaced.length}>`, ...rows);
@@ -57,6 +63,7 @@ function harness(retain: number, limit = text.length) {
       Array.from({ length: Math.max(0, limit - claimed) }, (_, offset) => ({
         index: claimed + offset,
         target: targetOf(claimed + offset),
+        mark: marks[claimed + offset],
       })),
     claim: (upTo) => {
       claimed = Math.max(claimed, upTo);
@@ -84,7 +91,7 @@ function harness(retain: number, limit = text.length) {
       rows,
       contentRows: 1,
     });
-  return { bridge, log, commit, screen };
+  return { bridge, log, commit, screen, reports };
 }
 
 const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
@@ -151,5 +158,31 @@ describe("InlineBridge resize rebuild", () => {
     commit(12);
     await tick();
     expect(log).toEqual(["<replace 2>", "two", "three"]);
+  });
+});
+
+describe("InlineBridge shell integration", () => {
+  it("puts each item's mark on its first row", async () => {
+    const { log, commit } = harness(0, 3, ["prompt", "output", { end: 1 }]);
+    commit(12);
+    await tick();
+    expect(log).toEqual([
+      "\u001b]133;A\u001b\\alpha beta",
+      "gamma delta",
+      "\u001b]133;C\u001b\\two",
+      "\u001b]133;D;1\u001b\\three",
+    ]);
+  });
+
+  it("reports the working directory percent-encoded and refuses control characters", async () => {
+    const { bridge, commit, reports } = harness(0);
+    commit(40);
+    await tick();
+    reports.length = 0;
+    bridge.setWorkingDirectory("/tmp/a b;c");
+    await tick();
+    expect(reports).toEqual([`\u001b]7;file://${hostname()}/tmp/a%20b;c\u001b\\`]);
+    expect(() => bridge.setWorkingDirectory("/tmp/\u001b]0;x")).toThrow(TypeError);
+    expect(reports).toHaveLength(1);
   });
 });
