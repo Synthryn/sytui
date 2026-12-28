@@ -42,8 +42,8 @@ function attributes(props: Props, prefix: string): Entries {
     const value = textOf(props[name]);
     if (key === "" || key.length > MAX_KEY || value === null) continue;
     if (value === "" || value.length > MAX_VALUE) continue;
-    // The host rejects whitespace in an evidence value; `aria-label="Two words"` must not fail the commit.
-    if (/\s/u.test(value)) continue;
+    // The host rejects white space and controls in an evidence value; no label may fail the commit.
+    if (/[\s\p{Cc}]/u.test(value)) continue;
     entries.push({ key, value });
   }
   return entries.toSorted((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));

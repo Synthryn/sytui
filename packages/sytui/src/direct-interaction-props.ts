@@ -3,7 +3,17 @@ import { isSemanticRole, semanticRoleSemantics, type SemanticRole } from "./spec
 import type { DirectInstance } from "./react/index.ts";
 
 const MAX_NAME = 512;
+/** C0, DEL and C1 controls, except the white space a name or value may hold. */
+const HIDDEN_CONTROLS = /(?![\t\n\r])\p{Cc}/gu;
 const PRESS_COMMAND = /^sytui\/(\d+)\/press$/u;
+
+/**
+ * Component text on its way into an accessibility record: a lone surrogate (a slice through an
+ * emoji) becomes U+FFFD and control characters are removed, so no label can fail the frame.
+ */
+function recordText(text: string): string {
+  return text.toWellFormed().replace(HIDDEN_CONTROLS, "");
+}
 
 function isHandler(value: unknown): value is (event: unknown) => unknown {
   return typeof value === "function";
@@ -250,12 +260,16 @@ export function accessibilitySource(
           : null);
   if (role === null) return null;
   const input = instance.kind === "input";
-  const name = (
-    labelledBy.text.length > 0 ? labelledBy.text : (label ?? textOf(instance, { left: MAX_NAME }))
-  )
-    .slice(0, MAX_NAME)
-    .trim();
+  const name = recordText(
+    (labelledBy.text.length > 0
+      ? labelledBy.text
+      : (label ?? textOf(instance, { left: MAX_NAME }))
+    ).slice(0, MAX_NAME),
+  ).trim();
   if (name.length === 0 && !input) return null;
+  const value = valueText(instance);
+  const placeholder =
+    typeof props.placeholder === "string" ? recordText(props.placeholder) : "";
   const focusable = isFocusable(instance);
   const live = props["aria-live"];
   return {
@@ -264,12 +278,12 @@ export function accessibilitySource(
     role,
     name:
       name.length === 0
-        ? typeof props.placeholder === "string" && props.placeholder.trim().length > 0
-          ? props.placeholder
+        ? placeholder.trim().length > 0
+          ? placeholder
           : role
         : name,
-    description: describedBy.text.length > 0 ? describedBy.text : null,
-    value: valueText(instance),
+    description: describedBy.text.length > 0 ? recordText(describedBy.text) : null,
+    value: value === null ? null : recordText(value),
     state: accessibilityState(instance, role, lookup),
     relationships: Object.freeze([...labelledBy.nodes, ...describedBy.nodes]),
     ...(live === "polite" || live === "assertive" || live === "off" ? { live } : {}),
