@@ -14,7 +14,6 @@ import type { OverlayTriggerState } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
 import type { PlacementSide } from "../../overlay-placement.ts";
 import { focusNext, focusPrevious, getFocused } from "../../direct-focus.ts";
-import { ButtonContext } from "../button/button.ts";
 import type { KeyboardEvent, LayoutEvent } from "../shared/events.ts";
 import { tabStop, useFocusManagerRef, useFocusScope } from "../shared/focus-scope.ts";
 import { isWithin } from "../shared/list-collection.ts";
@@ -37,6 +36,7 @@ import {
   OverlayTriggerStateContext,
   TabDismissContext,
 } from "./overlay-trigger-state.ts";
+import { overlayReset } from "../shared/overlay/reset.ts";
 
 export interface PopoverRenderProps extends RenderValues {
   /** The side of the trigger the popover is on, after flipping. */
@@ -192,7 +192,7 @@ function PopoverOverlay(props: PopoverOverlayProps): ReactElement {
         values: [
           provide(OverlayTriggerStateContext, state),
           provide(OverlayModalContext, false),
-          provide(ButtonContext, null),
+          ...overlayReset(),
           provide(PopoverContext, null),
           provide(ArrowContext, arrow),
         ],

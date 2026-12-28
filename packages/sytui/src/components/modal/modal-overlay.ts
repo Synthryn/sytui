@@ -15,7 +15,6 @@ import { instanceOfHandle, type DirectHandle } from "../../react/index.ts";
 import { useOverlayTriggerState } from "../shared/lazy-stately.ts";
 import type { OverlayTriggerProps, OverlayTriggerState } from "react-stately";
 import { getFocused } from "../../direct-focus.ts";
-import { ButtonContext } from "../button/button.ts";
 import type { LayoutEvent } from "../shared/events.ts";
 import { AutoFocusClaimContext } from "../shared/focus.ts";
 import { tabStop, useFocusManagerRef, useFocusScope } from "../shared/focus-scope.ts";
@@ -33,6 +32,7 @@ import {
   OverlayTriggerStateContext,
 } from "../popover/overlay-trigger-state.ts";
 import { PopoverContext } from "../popover/popover.ts";
+import { overlayReset } from "../shared/overlay/reset.ts";
 
 export interface ModalOverlayRenderProps extends RenderValues {
   /** Reserved for enter animations; always false. */
@@ -171,7 +171,7 @@ function ModalOverlayInner(props: OverlayInnerProps): ReactElement {
           provide(ModalExitingContext, props.isExiting),
           provide(ModalSurfaceContext, surface),
           provide(AutoFocusClaimContext, claimFocus),
-          provide(ButtonContext, null),
+          ...overlayReset(),
           provide(PopoverContext, null),
           provide(ModalContext, null),
         ],
