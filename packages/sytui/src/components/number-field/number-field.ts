@@ -151,6 +151,14 @@ function stateOptions(
   });
 }
 
+/** What PageUp and PageDown move by. */
+function pageStepOf(
+  step: number | undefined,
+  format: Intl.NumberFormatOptions | undefined,
+): number {
+  return step ?? (format?.style === "percent" ? 0.01 : 1);
+}
+
 function useFocusWithin() {
   const [within, setWithin] = useState(false);
   const onFocusWithin = useEvent(() => setWithin(true));
@@ -219,21 +227,17 @@ export function NumberField(props: NumberFieldProps): ReactElement {
   const validation = validity.isInvalid ? validity : state.displayValidation;
   const isInvalid = merged.isInvalid === true || validation.isInvalid;
   const { within, onFocusWithin, onBlurWithin } = useFocusWithin();
+  const isFocusWithin = within && !isDisabled;
   const values: NumberFieldRenderProps = {
-    isFocusWithin: within && !isDisabled,
+    isFocusWithin,
     isDisabled,
     isInvalid,
     isReadOnly,
     isRequired,
   };
   const resolved = useRenderProps({ ...merged, values, defaultClassName: NUMBER_FIELD_CLASS_NAME });
-
   const onKeyDown = (event: KeyboardEvent): void =>
-    handleKey(state, event, {
-      isReadOnly,
-      isDisabled,
-      pageStep: step ?? (formatOptions?.style === "percent" ? 0.01 : 1),
-    });
+    handleKey(state, event, { isReadOnly, isDisabled, pageStep: pageStepOf(step, formatOptions) });
   const { ref: inputRef, ...naming } = fieldProps;
   const input: InputProps = omitUndefined({
     ...naming,
