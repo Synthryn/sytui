@@ -6,6 +6,8 @@ import { OVERRIDES } from "../../jsx/class-names.ts";
 
 /** Event name logged once per (token, component) for a candidate the direct path cannot apply. */
 const UNSUPPORTED_CLASS_EVENT = "sytui.style.unsupported";
+/** A picture whose bytes the engine could not decode; reported like a class diagnostic. */
+const IMAGE_FAILED_CODE = "SYTUI_IMAGE_DECODE_FAILED";
 
 const UNKNOWN_CLASS_CODE = "SYTUI_STYLE_UNKNOWN_CLASS";
 const UNREPRESENTABLE_CLASS_CODE = "SYTUI_STYLE_UNSUPPORTED_CLASS";
@@ -276,6 +278,11 @@ function createReporter(
   const warned = new Set<string>();
   return (problem, context) => {
     const { token, code, reason, remedy } = problem;
+    if (code === IMAGE_FAILED_CODE) {
+      const { component, element, owner } = context;
+      log?.("sytui.image.failed", { code, reason, remedy, component, element, owner });
+      return;
+    }
     // Advisory codes describe valid CSS that does nothing here: worth a warning, never a failure.
     const advice = leadsWithLimitId(code);
     if (strict && code !== NO_EFFECT_CLASS_CODE && !advice) {

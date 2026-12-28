@@ -35,6 +35,15 @@ describe("class policy", () => {
     expect(policy.flush().register).toEqual([]);
   });
 
+  it("logs a picture that did not decode, even in strict mode", () => {
+    const { compiler } = scriptedCompiler();
+    const { entries, log } = logs();
+    const policy = createClassPolicy({ compiler, encode, log, strict: true });
+    const problem = { code: "SYTUI_IMAGE_DECODE_FAILED", reason: "bad", remedy: "fix" };
+    policy.report({ token: "image 7", ...problem }, box);
+    expect(entries).toEqual([{ event: "sytui.image.failed", fields: { ...problem, ...box } }]);
+  });
+
   it("pins sources in the compiler until released", () => {
     const { compiler, retained, released } = scriptedCompiler();
     const policy = createClassPolicy({ compiler, encode });

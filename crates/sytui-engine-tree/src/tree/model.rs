@@ -152,6 +152,11 @@ impl Engine {
         self.state.scroll_feel.step(&layout.placements, reduced_motion, now)
     }
 
+    /// Drain the nodes whose picture did not decode, once per node and source.
+    pub fn take_image_failures(&mut self) -> Vec<sytui_protocol::NodeId> {
+        self.state.decoded_images.take_failures()
+    }
+
     /// Drain style diagnostics raised since the last drain, once per `(program, code)`.
     pub fn take_style_diagnostics(&mut self) -> Vec<crate::StyleDiagnostic> {
         std::mem::take(&mut self.state.program_eval.diagnostics)
