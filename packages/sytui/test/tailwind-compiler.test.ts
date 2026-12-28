@@ -123,6 +123,13 @@ describe("condition mapping", () => {
     ]);
   });
 
+  it("maps cell: and pixel: to the grid media feature", () => {
+    expect(conditionsOf(tw, "cell:h-3")).toEqual([{ kind: "media", feature: "grid", value: 1 }]);
+    expect(conditionsOf(tw, "pixel:h-2")).toEqual([
+      { kind: "not", inner: { kind: "media", feature: "grid", value: 1 } },
+    ]);
+  });
+
   it("maps pseudo-class states, including the structural ones", () => {
     const states: Record<string, string> = {
       "first:flex": "first",

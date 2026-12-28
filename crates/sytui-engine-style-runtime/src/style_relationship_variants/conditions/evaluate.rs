@@ -209,6 +209,7 @@ impl<'e> Walk<'e> {
             // Mouse reporting on is a fine, hovering pointer; off is no pointer at all.
             "hover" | "pointer-fine" => (Dep::HoverCapable, env.hover_capable),
             "pointer-none" => (Dep::HoverCapable, env.hover_capable.map(|capable| !capable)),
+            "grid" => (Dep::Grid, env.grid),
             "orientation-portrait" => (Dep::Orientation, env.portrait),
             "forced-colors" => (Dep::ForcedColors, env.forced_colors),
             "prefers-contrast-more" => {

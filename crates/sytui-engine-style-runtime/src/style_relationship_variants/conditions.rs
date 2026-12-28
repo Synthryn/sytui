@@ -369,6 +369,8 @@ pub(super) enum ConditionDependency {
     HoverCapable,
     /// Viewport orientation.
     Orientation,
+    /// Whether frames are drawn on the character grid.
+    Grid,
     /// High-contrast / forced-colors preference.
     ForcedColors,
     Contrast,

@@ -15,6 +15,7 @@ export const RECORD_LIMITS = {
 const MEDIA_FEATURES = [
   "min-columns",
   "max-columns",
+  "grid",
   "prefers-reduced-motion",
   "dark",
   "hover",

@@ -69,6 +69,7 @@ pub(super) struct Environment {
     pub(super) dark: Option<bool>,
     pub(super) hover_capable: Option<bool>,
     pub(super) portrait: Option<bool>,
+    pub(super) grid: Option<bool>,
     pub(super) forced_colors: Option<bool>,
     pub(super) contrast: Option<ContrastPreference>,
     supports: BTreeMap<String, bool>,
@@ -430,6 +431,12 @@ impl StyleConditionEngine {
     pub fn set_portrait(&mut self, value: Option<bool>) -> ConditionInvalidation {
         let changed = std::mem::replace(&mut self.environment.portrait, value) != value;
         self.finish(changed.then_some(Dep::Orientation))
+    }
+
+    /// Commit whether frames are drawn on the character grid rather than as pixels.
+    pub fn set_grid(&mut self, value: Option<bool>) -> ConditionInvalidation {
+        let changed = std::mem::replace(&mut self.environment.grid, value) != value;
+        self.finish(changed.then_some(Dep::Grid))
     }
 
     /// Commit the host's forced-colors state.

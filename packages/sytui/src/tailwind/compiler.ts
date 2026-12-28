@@ -115,7 +115,13 @@ export interface TailwindCompiler {
 const COMPILER = "tailwindcss@4.3.5";
 /** SyTUI terminal emphasis: Tailwind has no `inverse` or `dim`; the engine lowers these properties. */
 const SYTUI_UTILITIES =
-  "@utility inverse { text-inverse: inverse; }\n@utility dim { text-intensity: dim; }";
+  [
+  "@utility inverse { text-inverse: inverse; }",
+  "@utility dim { text-intensity: dim; }",
+  // The route frames are drawn on: terminal cells, or pixels.
+  "@custom-variant cell (@media (grid));",
+  "@custom-variant pixel (@media not (grid));",
+].join("\n");
 const UTILITIES = "@layer utilities { @tailwind utilities; }";
 const DEFAULT_MAX_CANDIDATES = 1024;
 const DEFAULT_MAX_STRINGS = 512;

@@ -364,6 +364,11 @@ function media(params: string): Condition[] {
       continue;
     }
     if (width(feature, range)) continue;
+    // Media Queries: a character-cell device is a grid device.
+    if (feature === "(grid)") {
+      out.push({ kind: "media", feature: "grid", value: 1 });
+      continue;
+    }
     const m = /^\(\s*([a-z-]+)\s*:\s*([a-z-]+)\s*\)$/u.exec(feature);
     const known = BOOLEAN_FEATURES.find(
       (f) => f.query === m?.[1] && (f.yes === m[2] || f.no === m[2]),

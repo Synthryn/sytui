@@ -279,6 +279,9 @@ A breakpoint `rem` is one column: `sm:` and `min-[40rem]:` apply from 40 columns
 follow the nearest `dir`; `supports-[...]` is decided by the supported-property catalogue; `has-[...]`
 tracks its descendants. See `docs/limitations.md`, "Media and environment variants".
 
+`cell:` applies while frames are drawn on terminal cells and `pixel:` while they are drawn as
+pixels, so `cell:h-3 pixel:h-2` follows the route, also when it changes during a session.
+
 | Utility | Cell route | Kitty route | Cause | Note |
 | --- | --- | --- | --- | --- |
 | `hover:bg-blue-500` | works | works |  |  |

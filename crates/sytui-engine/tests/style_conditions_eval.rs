@@ -722,3 +722,13 @@ fn pathological_nested_relations_exhaust_the_visit_budget_inactive() {
     assert!(!outcome.active);
     assert!(outcome.diagnostics.iter().any(|d| d.code == ConditionDiagnosticCode::BudgetExceeded));
 }
+
+#[test]
+fn the_grid_feature_follows_the_drawn_route_when_it_changes() {
+    let mut engine = family();
+    for (grid, cell, pixel) in [(true, true, false), (false, false, true), (true, true, false)] {
+        engine.set_grid(Some(grid));
+        assert_eq!(active(&mut engine, 1, &media("grid", 1)), cell, "cell: on grid {grid}");
+        assert_eq!(active(&mut engine, 1, &not(media("grid", 1))), pixel, "pixel: on grid {grid}");
+    }
+}
