@@ -38,9 +38,10 @@ interface ChartSeriesInputBase {
   readonly points: readonly ChartPointInput[];
 }
 
+/** One series, `{ id, points }`; bars unless `kind` (or `type`) says `"line"` or `"area"`. */
 export type ChartSeriesInput = ChartSeriesInputBase &
   (
-    | { readonly kind: ChartSeriesKind; readonly type?: never }
+    | { readonly kind?: ChartSeriesKind; readonly type?: never }
     | { readonly kind?: never; readonly type: ChartSeriesKind }
   );
 
@@ -349,6 +350,15 @@ export function deriveChartDomain(series: readonly ChartSeries[]): ChartDomain {
       }
     }
   }
+  // Bars are measured from zero, and the first and last get half a slot of room.
+  if (series.some((entry) => entry.kind === "bar") && Number.isFinite(yMin)) {
+    yMin = Math.min(0, yMin);
+    yMax = Math.max(0, yMax);
+    const slots = Math.max(1, ...series.map((entry) => entry.points.length));
+    const half = xMax > xMin ? (xMax - xMin) / Math.max(1, slots - 1) / 2 : 0.5;
+    xMin -= half;
+    xMax += half;
+  }
   return Object.freeze({
     x: numericDomain(xMin, xMax),
     y: numericDomain(yMin, yMax),
@@ -399,7 +409,7 @@ function normalizeSeries(
   index: number,
   limits: Required<ChartModelLimits>,
 ): ChartSeries {
-  const requestedKind = source.kind ?? source.type;
+  const requestedKind = source.kind ?? source.type ?? "bar";
   const validKind = isChartSeriesKind(requestedKind);
   const kind = validKind ? requestedKind : "line";
   const id = sanitizeChartText(String(source.id), limits.maxIdLength, `series-${String(index)}`);

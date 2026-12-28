@@ -12,6 +12,7 @@ import {
   boundChartModel,
   padChartText,
   renderChartCells,
+  renderChartRuns,
   truncateChartText,
 } from "../../src/components/chart/chart-cell-renderer.ts";
 import {
@@ -159,7 +160,7 @@ describe("chart renderer", () => {
       "",
       "   Mon   Tue   Wed   Thu  Fri   Sat  Sun",
     ]);
-    expect(labels.map((label) => label.color).filter(Boolean)).toEqual(["#6366f1", "#2dd4bf"]);
+    expect(labels.map((label) => label.color).filter(Boolean)).toEqual(["#6366f1", "#0c8e82"]);
   });
 
   it("aligns the value ticks to the right and the point labels on their sample, so wider or narrower glyphs stay in place", () => {
@@ -343,3 +344,34 @@ function chartModel(): ChartModel {
     },
   ]);
 }
+
+describe("chart bars", () => {
+  const two = normalizeChart([
+    { id: "a", points: [{ value: 4 }, { value: -2 }] },
+    { id: "b", points: [{ value: 2 }, { value: 4 }] },
+  ]);
+
+  it("stand on zero, hang below it for a negative value and stand side by side", () => {
+    const { shapes } = chartCanvas(two, 24, 8, { showAxes: false });
+    const [first, second] = shapes
+      .filter((shape) => shape.fill !== undefined)
+      .map((shape) =>
+        (shape.path ?? [])
+          .filter((command) => command.length === 3)
+          .map((command) => ({ x: Number(command[1]), y: Number(command[2]) })),
+      );
+    const bottoms = (first ?? []).filter((_, index) => index % 4 === 2).map((point) => point.y);
+    const tops = (first ?? []).filter((_, index) => index % 4 === 0).map((point) => point.y);
+
+    expect(tops[1]).toBe(bottoms[0]);
+    expect(bottoms[1]).toBeGreaterThan(Number(bottoms[0]));
+    expect(first?.[1]?.x).toBeLessThanOrEqual(Number(second?.[0]?.x));
+  });
+
+  it("are drawn for the smallest value on cells", () => {
+    const rows = renderChartRuns(two, { width: 24, height: 8 });
+    const coloured = rows.flat().filter((run) => run.series === 1);
+
+    expect(coloured.map((run) => run.text).join("")).toContain("█");
+  });
+});

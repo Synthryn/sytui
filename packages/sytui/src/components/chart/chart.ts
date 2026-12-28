@@ -1,11 +1,13 @@
 import { omitUndefined } from "../../runtime/optional.ts";
-import { createElement, type ReactElement, type ReactNode, type Ref } from "react";
+import { createElement, useState, type ReactElement, type ReactNode, type Ref } from "react";
+import type { LayoutEvent } from "../../react/direct/public-instance.ts";
 import type { DirectHandle } from "../../react/index.ts";
-import { chartCanvas, type ChartCanvasLabel } from "./chart-canvas.ts";
+import { chartCanvas, chartSeriesColor, type ChartCanvasLabel } from "./chart-canvas.ts";
 import { textWidth } from "./chart-axes-labels.ts";
 import {
   padChartText,
-  renderChartCells,
+  type ChartCellRun,
+  renderChartRuns,
   truncateChartText,
   type ChartCellMode,
   type ChartUnicodeProfile,
@@ -48,7 +50,7 @@ export interface ChartProps extends Omit<RenderProps<ChartRenderProps>, "childre
   model?: ChartModel;
   /** Accessible name. Default `"chart"`. */
   label?: string;
-  /** Cells wide, 1 to 512. Default 40. */
+  /** Cells wide, 1 to 512. Without it the chart is as wide as its container. */
   width?: number;
   /** Cells high of the plot. Default 8, or 1 for `mode="rows"`. */
   height?: number;
@@ -78,7 +80,8 @@ export interface ChartProps extends Omit<RenderProps<ChartRenderProps>, "childre
   ref?: Ref<DirectHandle>;
 }
 
-const CHART_CLASS_NAME = "flex-col overflow-hidden";
+const CHART_CLASS_NAME = "w-full flex-col overflow-hidden";
+/** The width drawn until the first layout says how much room there is. */
 const DEFAULT_WIDTH = 40;
 const DEFAULT_PLOT_HEIGHT = 8;
 const NARROW_COLUMNS = 40;
@@ -126,6 +129,31 @@ function barRows(
   });
 }
 
+/** A cell row, each series' run in the colour of its legend entry. */
+function seriesRow(runs: readonly ChartCellRun[], row: number): ReactElement {
+  return createElement(
+    "div",
+    { key: row, className: "flex flex-row" },
+    runs.map((run, index) =>
+      createElement(
+        "span",
+        run.series === null
+          ? { key: index, className: "shrink-0 whitespace-pre" }
+          : {
+              key: index,
+              className: "shrink-0 whitespace-pre",
+              style: { color: chartSeriesColor(run.series) },
+            },
+        run.text,
+      ),
+    ),
+  );
+}
+
+function textRows(texts: readonly string[]): ReactElement[] {
+  return texts.map((text, index) => createElement("span", { key: index }, text));
+}
+
 const LABEL_ALIGN = {
   start: "justify-start",
   center: "justify-center",
@@ -152,8 +180,8 @@ function chartLabels(labels: readonly ChartCanvasLabel[]): ReactElement {
         createElement(
           "span",
           label.color === undefined
-            ? { className: "shrink-0 text-muted-foreground" }
-            : { className: "shrink-0", style: { color: label.color } },
+            ? { className: "shrink-0 font-mono text-muted-foreground" }
+            : { className: "shrink-0 font-mono", style: { color: label.color } },
           label.text,
         ),
       ),
@@ -204,7 +232,8 @@ function paintedPlot(
  */
 export function Chart(props: ChartProps): ReactElement {
   const label = sanitizeChartText(props.label, 256, "chart");
-  const width = Math.min(MAX_CANVAS_CELLS, Math.max(1, props.width ?? DEFAULT_WIDTH));
+  const [measured, setMeasured] = useState(DEFAULT_WIDTH);
+  const width = Math.min(MAX_CANVAS_CELLS, Math.max(1, props.width ?? measured));
   const suffix = sanitizeChartText(props.valueSuffix, 256);
   const emptyLabel = sanitizeChartText(props.emptyLabel, 256, "no data");
   const invalidLabel = sanitizeChartText(props.invalidLabel, 256, "invalid data");
@@ -225,7 +254,7 @@ export function Chart(props: ChartProps): ReactElement {
   const marginTop = labelled && props.showLegend === true ? 1 : 0;
   const plot =
     status === undefined && mode !== "rows" && plotCells
-      ? renderChartCells(
+      ? renderChartRuns(
           model,
           omitUndefined({
             emptyLabel,
@@ -242,20 +271,15 @@ export function Chart(props: ChartProps): ReactElement {
           }),
         )
       : undefined;
-  const rows =
+  const spans =
     status !== undefined
-      ? [status]
-      : (plot ?? [
+      ? textRows([status])
+      : (plot?.map(seriesRow) ??
+        textRows([
           ...barRows(model, props, width, suffix),
           ...(state === "filtered" ? [filteredLabel] : []),
-        ]);
-  const fallback =
-    props.cellFallback ??
-    createElement(
-      "div",
-      { className: "flex-col" },
-      ...rows.map((row, index) => createElement("span", { key: index }, row)),
-    );
+        ]));
+  const fallback = props.cellFallback ?? createElement("div", { className: "flex-col" }, ...spans);
   const painted =
     drawn && plot !== undefined && model.series.some((series) => series.validPointCount > 0);
   const summary = safeText(
@@ -285,11 +309,20 @@ export function Chart(props: ChartProps): ReactElement {
       "aria-label": label,
       "aria-valuetext": summary,
       children: undefined,
-      style: { ...resolved.style, width: `${String(width)}ch` },
+      style:
+        props.width === undefined
+          ? resolved.style
+          : { ...resolved.style, width: `${String(width)}ch` },
+      onLayoutChange:
+        props.width === undefined
+          ? (event: LayoutEvent): void => {
+              const room = Math.floor(event.contentRect.width);
+              if (room > 0) setMeasured(room);
+            }
+          : undefined,
     }),
     painted
       ? paintedPlot(model, props, { label, width, height, marginTop }, fallback, labelled)
-      : (props.cellFallback ??
-          rows.map((row, index) => createElement("span", { key: index }, row))),
+      : (props.cellFallback ?? spans),
   );
 }
