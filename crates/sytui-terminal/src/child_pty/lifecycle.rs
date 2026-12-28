@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::thread::{self, JoinHandle};
 
-use crate::{ChildVtFeed, ChildVtModel, ChildVtParser, TerminalSize};
+use crate::{ChildVtFeed, ChildVtModel, ChildVtNotices, ChildVtParser, TerminalSize};
 
 use super::io::{
     ChildPtyKiller, ChildPtyParts, ChildPtyProcess, ChildPtyReaderControl, ChildPtyResizer,
@@ -127,6 +127,7 @@ pub struct ChildPty {
     pub(super) error: Option<ChildPtyError>,
     pub(super) output_bytes: usize,
     pub(super) diagnostics: usize,
+    pub(super) notices: ChildVtNotices,
     pub(super) reader_closed: bool,
     pub(super) close_requested: bool,
     pub(super) input_pending: Vec<u8>,
@@ -275,6 +276,7 @@ impl ChildPty {
             error: None,
             output_bytes: 0,
             diagnostics: 0,
+            notices: ChildVtNotices::default(),
             reader_closed: false,
             close_requested: false,
             input_pending: Vec::new(),
@@ -305,6 +307,11 @@ impl ChildPty {
             input_backpressured: self.input_backpressured,
             input_poisoned: self.input_poisoned,
         }
+    }
+
+    /// Take the title, clipboard text and bells reported since the last call.
+    pub fn take_notices(&mut self) -> ChildVtNotices {
+        std::mem::take(&mut self.notices)
     }
 
     /// Return the isolated child VT model.
@@ -535,6 +542,7 @@ impl ChildPty {
         progress.diagnostics = progress.diagnostics.saturating_add(feed.diagnostics.len());
         self.diagnostics =
             self.diagnostics.saturating_add(feed.diagnostics.len()).min(MAX_CHILD_PTY_DIAGNOSTICS);
+        self.notices.merge(feed.notices.clone());
     }
 
     fn finish_if_ready(&mut self) -> Result<(), ChildPtyError> {

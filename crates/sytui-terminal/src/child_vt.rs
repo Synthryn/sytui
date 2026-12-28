@@ -3,7 +3,8 @@
 //! The parser intentionally stops at a small, typed VT grammar.  It never
 //! returns raw escape bytes, so a child cannot accidentally write controls into
 //! the parent terminal.  Unsupported strings (including image protocols) are
-//! consumed to their terminator and reported as diagnostics. The accepted
+//! consumed to their terminator and reported as diagnostics; a window title and
+//! a clipboard write are handed over as decoded text. The accepted
 //! grammar is text, safe C0 controls, cursor movement, erase, SGR, a small
 //! mode allowlist, and alternate-screen transitions; all other controls are
 //! ignored fail-closed.
@@ -37,6 +38,7 @@ const FLAG_TEXT_LIMIT_REPORTED: u8 = 1 << 3;
 mod io;
 mod lifecycle;
 mod model;
+mod notices;
 mod rendering;
 #[cfg(test)]
 mod tests;
@@ -44,8 +46,8 @@ mod validation;
 
 pub use model::{
     ChildVtControl, ChildVtControlFamily, ChildVtCursor, ChildVtDiagnostic, ChildVtDiagnosticKind,
-    ChildVtEdit, ChildVtErase, ChildVtFeed, ChildVtLimits, ChildVtMode, ChildVtOperation,
-    ChildVtParser, ChildVtParserState, ChildVtReport, ChildVtStyle, ChildVtTab,
+    ChildVtEdit, ChildVtErase, ChildVtFeed, ChildVtLimits, ChildVtMode, ChildVtNotices,
+    ChildVtOperation, ChildVtParser, ChildVtParserState, ChildVtReport, ChildVtStyle, ChildVtTab,
 };
 pub use validation::ChildVtError;
 

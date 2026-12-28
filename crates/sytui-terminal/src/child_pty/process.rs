@@ -32,22 +32,32 @@ pub(super) const fn unsupported_platform_name() -> &'static str {
 
 /// Variables that name the terminal or multiplexer the host runs in.
 #[cfg(unix)]
-const HOST_TERMINAL_VARIABLES: [&str; 21] = [
+const HOST_TERMINAL_VARIABLES: [&str; 31] = [
     "TERM_PROGRAM",
     "TERM_PROGRAM_VERSION",
     "LC_TERMINAL",
+    "LC_TERMINAL_VERSION",
+    "TERM_SESSION_ID",
     "KONSOLE_VERSION",
     "KITTY_LISTEN_ON",
     "KITTY_INSTALLATION_DIR",
     "KITTY_WINDOW_ID",
     "KITTY_PID",
     "KITTY_PUBLIC_KEY",
+    "KITTY_SHELL_INTEGRATION",
     "WEZTERM_EXECUTABLE",
     "WEZTERM_PANE",
+    "WEZTERM_UNIX_SOCKET",
+    "WEZTERM_CONFIG_DIR",
+    "WEZTERM_CONFIG_FILE",
     "GHOSTTY_RESOURCES_DIR",
     "GHOSTTY_BIN_DIR",
+    "GHOSTTY_SHELL_FEATURES",
     "ITERM_SESSION_ID",
     "WT_SESSION",
+    "WT_PROFILE_ID",
+    "ALACRITTY_WINDOW_ID",
+    "ALACRITTY_SOCKET",
     "VTE_VERSION",
     "TMUX",
     "TMUX_PANE",

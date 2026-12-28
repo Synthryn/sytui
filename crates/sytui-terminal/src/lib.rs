@@ -110,8 +110,8 @@ pub use child_pty_view::{ChildInputModes, ChildScreenRun, ChildScreenStyle, Chil
 pub use child_vt::{
     ChildVtControl, ChildVtControlFamily, ChildVtCursor, ChildVtDiagnostic, ChildVtDiagnosticKind,
     ChildVtEdit, ChildVtErase, ChildVtError, ChildVtFeed, ChildVtLimits, ChildVtMode,
-    ChildVtOperation, ChildVtParser, ChildVtParserState, ChildVtReport, ChildVtStyle, ChildVtTab,
-    DEFAULT_CHILD_VT_MAX_ESCAPE_BYTES, DEFAULT_CHILD_VT_MAX_INPUT_BYTES,
+    ChildVtNotices, ChildVtOperation, ChildVtParser, ChildVtParserState, ChildVtReport,
+    ChildVtStyle, ChildVtTab, DEFAULT_CHILD_VT_MAX_ESCAPE_BYTES, DEFAULT_CHILD_VT_MAX_INPUT_BYTES,
     DEFAULT_CHILD_VT_MAX_OPERATIONS, DEFAULT_CHILD_VT_MAX_PARAM_VALUE, DEFAULT_CHILD_VT_MAX_PARAMS,
     DEFAULT_CHILD_VT_MAX_TEXT_BYTES, parse_child_vt,
 };

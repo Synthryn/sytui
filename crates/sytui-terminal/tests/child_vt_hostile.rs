@@ -37,7 +37,7 @@ fn replay(name: &str, data: &[u8]) {
     drop(surface.finish());
     let frame = surface.frame();
     assert!(frame.cursor().row < frame.rows(), "{name}: cursor left the grid");
-    assert_eq!(ChildScreenView::of(surface.model()).lines.len(), frame.rows(), "{name}");
+    assert_eq!(ChildScreenView::of(surface.model(), 0).lines.len(), frame.rows(), "{name}");
     drop(surface.copy_region(ChildVtSurfaceRect::new(0, 0, 1, 1)));
 }
 

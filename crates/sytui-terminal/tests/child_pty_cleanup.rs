@@ -33,7 +33,7 @@ fn shell(script: &str) -> ChildPty {
 }
 
 fn screen_text(child: &ChildPty) -> String {
-    let view = ChildScreenView::of(child.model());
+    let view = ChildScreenView::of(child.model(), 0);
     view.lines
         .iter()
         .map(|line| line.iter().map(|run| run.text.as_str()).collect::<String>())

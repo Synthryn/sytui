@@ -1,6 +1,7 @@
 //! Byte feeding of the child VT parser: controls, strings and discard recovery.
 
 use super::model::{DiscardKind, StringKind};
+use super::notices::awaits_continuation;
 use super::validation::split_colons;
 use super::{
     ChildVtControl, ChildVtControlFamily, ChildVtCursor, ChildVtDiagnosticKind, ChildVtFeed,
@@ -107,7 +108,10 @@ impl ChildVtParser {
             return;
         }
         let control = match byte {
-            0x07 => Some(ChildVtControl::Bell),
+            0x07 => {
+                result.notices.bells = result.notices.bells.saturating_add(1);
+                Some(ChildVtControl::Bell)
+            }
             0x08 => Some(ChildVtControl::Backspace),
             0x09 => Some(ChildVtControl::HorizontalTab),
             0x0A => Some(ChildVtControl::LineFeed),
@@ -383,6 +387,7 @@ impl ChildVtParser {
             self.reset_state();
             return;
         };
+        let limit = self.string_limit();
         if self.string_escape {
             self.sequence_len = self.sequence_len.saturating_add(1);
             if byte == b'\\'
@@ -390,16 +395,18 @@ impl ChildVtParser {
                 || (kind == StringKind::Osc && byte == 0x07)
                 || matches!(byte, 0x18 | 0x1A)
             {
-                if self.sequence_len > self.limits.max_escape_bytes {
-                    self.sequence_len = self.limits.max_escape_bytes;
+                if self.sequence_len > limit {
+                    self.sequence_len = limit;
                     result.diagnose(ChildVtDiagnosticKind::SequenceLimit, kind.family(), None);
+                } else if !matches!(byte, 0x18 | 0x1A) {
+                    self.finish_string(result);
                 }
                 self.reset_state();
                 return;
             }
             self.string_escape = byte == 0x1B;
-            if self.sequence_len > self.limits.max_escape_bytes {
-                self.sequence_len = self.limits.max_escape_bytes;
+            if self.sequence_len > limit {
+                self.sequence_len = limit;
                 self.mark_discard(
                     DiscardKind::String(kind),
                     ChildVtDiagnosticKind::SequenceLimit,
@@ -413,8 +420,8 @@ impl ChildVtParser {
             }
         } else if byte == 0x1B {
             self.sequence_len = self.sequence_len.saturating_add(1);
-            if self.sequence_len > self.limits.max_escape_bytes {
-                self.sequence_len = self.limits.max_escape_bytes;
+            if self.sequence_len > limit {
+                self.sequence_len = limit;
                 self.mark_discard(
                     DiscardKind::String(kind),
                     ChildVtDiagnosticKind::SequenceLimit,
@@ -429,29 +436,37 @@ impl ChildVtParser {
         }
         if kind == StringKind::Osc && byte == 0x07 {
             self.sequence_len = self.sequence_len.saturating_add(1);
-            if self.sequence_len > self.limits.max_escape_bytes {
+            if self.sequence_len > limit {
                 result.diagnose(ChildVtDiagnosticKind::SequenceLimit, kind.family(), Some(byte));
+            } else {
+                self.finish_string(result);
             }
             self.reset_state();
             return;
         }
-        if matches!(byte, 0x18 | 0x1A | 0x9C) {
+        if matches!(byte, 0x18 | 0x1A) {
+            self.reset_state();
+            return;
+        }
+        // 0x9C is also a continuation byte: a title may hold U+672C, which is E6 9C AC.
+        if byte == 0x9C && !awaits_continuation(&self.string) {
+            self.finish_string(result);
             self.reset_state();
             return;
         }
         self.sequence_len = self.sequence_len.saturating_add(1);
         self.string_len = self.string_len.saturating_add(1);
-        if self.sequence_len > self.limits.max_escape_bytes
-            || self.string_len > self.limits.max_escape_bytes
-        {
-            self.sequence_len = self.limits.max_escape_bytes;
-            self.string_len = self.limits.max_escape_bytes;
+        if self.sequence_len > limit || self.string_len > limit {
+            self.sequence_len = limit;
+            self.string_len = limit;
             self.mark_discard(
                 DiscardKind::String(kind),
                 ChildVtDiagnosticKind::SequenceLimit,
                 kind.family(),
                 result,
             );
+        } else if kind == StringKind::Osc {
+            self.string.push(byte);
         }
     }
 

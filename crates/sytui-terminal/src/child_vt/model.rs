@@ -293,6 +293,27 @@ pub enum ChildVtOperation {
     Reset,
 }
 
+/// What a child told its terminal without drawing. Only the newest title and clipboard text are
+/// kept, so a child that repeats itself cannot make this grow.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct ChildVtNotices {
+    /// The newest window title (OSC 0 or 2), without control characters.
+    pub title: Option<String>,
+    /// The newest text the child asked to put on the clipboard (OSC 52).
+    pub clipboard: Option<String>,
+    /// How often the child rang the bell.
+    pub bells: u32,
+}
+
+impl ChildVtNotices {
+    /// Adds what a later feed reported.
+    pub fn merge(&mut self, later: Self) {
+        self.title = later.title.or_else(|| self.title.take());
+        self.clipboard = later.clipboard.or_else(|| self.clipboard.take());
+        self.bells = self.bells.saturating_add(later.bells);
+    }
+}
+
 /// Result of one bounded incremental parser feed.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct ChildVtFeed {
@@ -300,6 +321,8 @@ pub struct ChildVtFeed {
     pub operations: Vec<ChildVtOperation>,
     /// Bounded diagnostics in input order.
     pub diagnostics: Vec<ChildVtDiagnostic>,
+    /// What the child told its terminal, beside anything it drew.
+    pub notices: ChildVtNotices,
     /// Number of raw bytes consumed from this feed.
     pub accepted_bytes: usize,
     /// Number of raw bytes rejected because the feed exceeded its byte bound.
@@ -378,6 +401,8 @@ pub struct ChildVtParser {
     pub(super) string_kind: Option<StringKind>,
     pub(super) string_escape: bool,
     pub(super) string_len: usize,
+    /// Text of the OSC being read. Other strings are never kept.
+    pub(super) string: Vec<u8>,
     pub(super) escape_intermediates: [u8; MAX_INTERMEDIATES],
     pub(super) escape_intermediate_len: usize,
     pub(super) csi_private: Option<u8>,

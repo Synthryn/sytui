@@ -38,6 +38,7 @@ impl ChildVtParser {
             string_kind: None,
             string_escape: false,
             string_len: 0,
+            string: Vec::new(),
             escape_intermediates: [0; MAX_INTERMEDIATES],
             escape_intermediate_len: 0,
             csi_private: None,
@@ -147,6 +148,7 @@ impl ChildVtParser {
         self.string_kind = None;
         self.string_escape = false;
         self.string_len = 0;
+        self.string = Vec::new();
         self.escape_intermediates = [0; MAX_INTERMEDIATES];
         self.escape_intermediate_len = 0;
         self.csi_private = None;

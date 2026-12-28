@@ -41,6 +41,12 @@ pub struct NativeChildPtyStatus {
     pub signal: Option<i32>,
     /// Failure text for a `failed` child.
     pub error: Option<String>,
+    /// The newest window title the child set since the previous poll.
+    pub title: Option<String>,
+    /// The newest text the child asked to put on the clipboard since the previous poll.
+    pub clipboard: Option<String>,
+    /// How often the child rang the bell since the previous poll.
+    pub bells: u32,
 }
 
 /// A resolved style of the child screen.
@@ -83,6 +89,10 @@ pub struct NativeChildScreen {
     pub columns: u32,
     /// Cells high.
     pub rows: u32,
+    /// Rows of history above the live screen.
+    pub history_rows: u32,
+    /// How many of those rows the view is scrolled back by.
+    pub scrolled_rows: u32,
     /// Cursor row, when the cursor is visible.
     pub cursor_row: Option<u32>,
     /// Cursor column, when the cursor is visible.
@@ -210,6 +220,7 @@ impl NativeChildPty {
         if snapshot.input_pending_bytes > 0 {
             replied(self.inner.drain_input())?;
         }
+        let notices = self.inner.take_notices();
         Ok(NativeChildPtyStatus {
             state: state.to_owned(),
             changed: progress.output_bytes > 0,
@@ -219,17 +230,23 @@ impl NativeChildPty {
                 .error
                 .filter(|_| snapshot.exit.is_none())
                 .map(|error| error.to_string()),
+            title: notices.title,
+            clipboard: notices.clipboard,
+            bells: notices.bells,
         })
     }
 
-    /// The child's drawable screen.
+    /// The child's drawable screen, scrolled back by at most `scrolled_rows` of history.
     #[napi(catch_unwind)]
     #[must_use]
-    pub fn screen(&self) -> NativeChildScreen {
-        let view = ChildScreenView::of(self.inner.model());
+    pub fn screen(&self, scrolled_rows: Option<u32>) -> NativeChildScreen {
+        let scrolled = usize::try_from(scrolled_rows.unwrap_or(0)).unwrap_or(usize::MAX);
+        let view = ChildScreenView::of(self.inner.model(), scrolled);
         NativeChildScreen {
             columns: index(view.columns),
             rows: index(view.rows),
+            history_rows: index(view.history_rows),
+            scrolled_rows: index(view.scrolled_rows),
             cursor_row: view.cursor.map(|(row, _)| index(row)),
             cursor_column: view.cursor.map(|(_, column)| index(column)),
             alternate: view.alternate,
