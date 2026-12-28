@@ -28,8 +28,6 @@
     "spec/sytui/style-extensions.json": "826238d646f950f9d7cd4c785c654599010dc4f8db2a481b7329edec13a08761",
     "spec/sytui/styleir-layout-catalog.json": "a8b38996effdaba1b7096d9001b78f4b451ca815aa6e3d6d11acc22332d2fd4c",
     "spec/sytui/styleir-registry.json": "f8e12ee7ccd900709b5debc7483ea6a3e0691ef7d36b7acaa7d1a5124bb6094e",
-    "spec/sytui/stylesheet-syntax-vectors.json": "5bcd76f2a6f616ed96cb310158acfd153cca75220a2efa4a5e42b6294ee96498",
-    "spec/sytui/stylesheet-syntax.json": "ad4a1a6f18c0679f9981de5180993e9cccc8603ce35215cdd35c45e8ee744138",
     "spec/sytui/tailwind-records.json": "a6353a6a7e63665bd1d78a957f64ac99ad1630170114f618063feba675948b42",
     "spec/sytui/unicode/GraphemeBreakTest-17.0.0.txt": "e2d134d2c52919bace503ebb6a551c1855fe1a1faec18478c78fff254a1793ec",
     "spec/sytui/unicode/GraphemeWidthTest-17.0.0.txt": "22d15fc8da47e21cc82f1c495a46817346e45dc99873a91e9a6485cbd5283b27",

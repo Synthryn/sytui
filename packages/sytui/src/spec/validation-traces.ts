@@ -1,11 +1,9 @@
 import type { JsonValue } from "./json.ts";
 import {
-  asJsonArray,
   asJsonObject,
   crossReferenceIssue,
   internalShapeIssue,
   numberField,
-  stringField,
   type ValidationIssue,
   uint64Field,
 } from "./validation-shared.ts";
@@ -45,29 +43,6 @@ export function validateBenchmarkResult(value: JsonValue): ValidationIssue | nul
   }
   if (result.status === "unavailable" && samples !== 0) {
     return crossReferenceIssue("$.samples", "zero samples for an unavailable benchmark");
-  }
-  return null;
-}
-
-export function validateExtensionManifest(value: JsonValue): ValidationIssue | null {
-  const manifest = asJsonObject(value);
-  const requests = asJsonArray(manifest?.capabilityRequests);
-  if (manifest === null || requests === null) return internalShapeIssue("$");
-  const identities = new Set<string>();
-  for (let index = 0; index < requests.length; index += 1) {
-    const request = asJsonObject(requests[index]);
-    const capability = stringField(request, "capability");
-    const scope = stringField(request, "scope");
-    if (capability === null || scope === null)
-      return internalShapeIssue(`$.capabilityRequests[${index}]`);
-    const identity = `${capability}\u0000${scope}`;
-    if (identities.has(identity)) {
-      return crossReferenceIssue(
-        `$.capabilityRequests[${index}]`,
-        "unique capability and scope requests",
-      );
-    }
-    identities.add(identity);
   }
   return null;
 }

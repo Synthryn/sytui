@@ -28,7 +28,6 @@ import {
 } from "./validation-terminal.ts";
 import {
   validateBenchmarkResult,
-  validateExtensionManifest,
   validateTraceGap,
   validateTraceRecord,
 } from "./validation-traces.ts";
@@ -83,8 +82,6 @@ function validateCrossReferences(
       return validateTraceRecord(value);
     case "BenchmarkResult":
       return validateBenchmarkResult(value);
-    case "ExtensionManifest":
-      return validateExtensionManifest(value);
     case "ContractManifest":
       return null;
     case "TraceGap":
@@ -160,7 +157,6 @@ function schemaContractId(schemaId: ContractSchemaId): ContractId {
     case "CompatibilityAxes":
     case "ContractManifest":
     case "ContractRevisionRecord":
-    case "ExtensionManifest":
     case "FailureRecord":
     case "FeatureRevision":
     case "ResourceProfile":

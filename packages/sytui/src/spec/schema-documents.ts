@@ -21,7 +21,6 @@ export type ContractSchemaId =
   | "CompatibilityAxes"
   | "ContractManifest"
   | "ContractRevisionRecord"
-  | "ExtensionManifest"
   | "FailureRecord"
   | "FeatureRevision"
   | "ModeLease"
@@ -70,7 +69,6 @@ export const SCHEMA_ENTRYPOINTS: Readonly<{
   CompatibilityAxes: { document: "sytui.core", definition: "CompatibilityAxes" },
   ContractManifest: { document: "sytui.core", definition: "ContractManifest" },
   ContractRevisionRecord: { document: "sytui.core", definition: "ContractRevisionRecord" },
-  ExtensionManifest: { document: "sytui.core", definition: "ExtensionManifest" },
   FailureRecord: { document: "sytui.core", definition: "FailureRecord" },
   FeatureRevision: { document: "sytui.core", definition: "FeatureRevision" },
   ModeLease: { document: "TerminalTransaction", definition: "ModeLease" },

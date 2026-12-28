@@ -358,28 +358,6 @@ function failureRecord() {
   };
 }
 
-function extensionManifest() {
-  return {
-    manifestRevision: "0.1",
-    packageId: "@example/extension",
-    artifactVersion: "1.0.0",
-    artifactDigest: shaA,
-    contractId: "sytui.core",
-    contractRevision: "0.15",
-    semanticHash: shaB,
-    contributionId: "example.extension",
-    displayName: "Example extension",
-    extensionClass: "component",
-    capabilityRequests: [{ capability: "task.timer", required: false, scope: "instance" }],
-    resourceProfile: resourceProfile(),
-    stateSchemaRevision: "0",
-    platforms: ["any"],
-    licenseExpression: "MIT",
-    publisher: { name: "Example", source: "https://example.invalid/source" },
-    provenanceDigest: null,
-  };
-}
-
 function scenario() {
   return {
     spec: { contractId: "scenarios", revision: "0.6" },
@@ -489,7 +467,6 @@ export {
   benchmarkEnvironment,
   benchmarkResult,
   cellFrame,
-  extensionManifest,
   failureRecord,
   resourceProfile,
   routeEvidence,

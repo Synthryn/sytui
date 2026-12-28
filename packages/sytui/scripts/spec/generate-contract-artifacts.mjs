@@ -17,7 +17,6 @@ import {
   benchmarkResult,
   capabilitySnapshot,
   cellFrame,
-  extensionManifest,
   failureRecord,
   resourceProfile,
   routeEvidence,
@@ -92,7 +91,6 @@ const validInputs = [
       value: null,
     },
   ],
-  ["extension-manifest", "ExtensionManifest", extensionManifest()],
   [
     "capability-request",
     "CapabilityRequest",
@@ -370,17 +368,6 @@ const invalidInputs = [
     schemaId: "BenchmarkResult",
     kind: "value",
     value: { ...benchmarkResult(), p95Micros: 5000 },
-    expectedCode: "SYTUI_CROSS_REFERENCE_INVALID",
-  },
-  {
-    id: "duplicate-capability-request",
-    schemaId: "ExtensionManifest",
-    kind: "value",
-    value: (() => {
-      const input = extensionManifest();
-      input.capabilityRequests.push({ ...input.capabilityRequests[0] });
-      return input;
-    })(),
     expectedCode: "SYTUI_CROSS_REFERENCE_INVALID",
   },
   {

@@ -5,11 +5,11 @@
 
 use libfuzzer_sys::fuzz_target;
 use sytui_engine_paint::{PaintRect, canvas_path};
-use sytui_protocol::{EventBatch, MutationBatch, decode_style_authoring, decode_stylesheet_syntax};
+use sytui_protocol::{EventBatch, MutationBatch, decode_style_authoring};
 
 fuzz_target!(|data: &[u8]| {
     let Some((&mode, rest)) = data.split_first() else { return };
-    match mode % 5 {
+    match mode % 4 {
         0 => {
             if let Ok(batch) = MutationBatch::decode(rest) {
                 // Whatever decodes must encode, and decode again to the same value.
@@ -31,11 +31,6 @@ fuzz_target!(|data: &[u8]| {
         2 => {
             if let Ok(authoring) = decode_style_authoring(rest) {
                 let _ = format!("{authoring:?}").len();
-            }
-        }
-        3 => {
-            if let Ok(syntax) = decode_stylesheet_syntax(rest) {
-                let _ = format!("{syntax:?}").len();
             }
         }
         _ => {

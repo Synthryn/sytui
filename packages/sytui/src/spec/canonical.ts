@@ -88,7 +88,6 @@ function schemaRevision(schemaId: ContractSchemaId) {
       "CompatibilityAxes",
       "ContractManifest",
       "ContractRevisionRecord",
-      "ExtensionManifest",
       "FailureRecord",
       "FeatureRevision",
       "ResourceProfile",
