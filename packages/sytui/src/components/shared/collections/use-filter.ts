@@ -16,6 +16,8 @@ export function useCollator(options: Intl.CollatorOptions = {}): Intl.Collator {
   );
 }
 
+const NOT_ASCII = /[^\u0000-\u007f]/u;
+
 /** Locale-aware string matching (RAC `useFilter`): `string` has `substring` at its start, end or anywhere. */
 export interface Filter {
   startsWith: (string: string, substring: string) => boolean;
@@ -31,27 +33,36 @@ export interface Filter {
 export function useFilter(options: Intl.CollatorOptions = {}): Filter {
   const collator = useCollator(options);
   return useMemo(() => {
-    const window = (string: string, from: number, length: number): string =>
-      string.slice(from, from + length);
+    /** Whether a part of `text` that begins at `from(length)` compares equal to `sub`. */
+    const matches = (text: string, sub: string, from: (length: number) => number): boolean => {
+      const equal = (length: number): boolean => {
+        const at = from(length);
+        return (
+          at >= 0 &&
+          at + length <= text.length &&
+          collator.compare(text.slice(at, at + length), sub) === 0
+        );
+      };
+      if (equal(sub.length)) return true;
+      // Text that compares equal need not be equally long ("ß" and "ss"), which ASCII never is.
+      if (!NOT_ASCII.test(text) && !NOT_ASCII.test(sub)) return false;
+      return [-1, 1, -2, 2].some((off) => sub.length + off > 0 && equal(sub.length + off));
+    };
     const startsWith = (string: string, substring: string): boolean => {
-      const text = string.normalize("NFC");
       const sub = substring.normalize("NFC");
-      return sub.length === 0 || collator.compare(window(text, 0, sub.length), sub) === 0;
+      return sub.length === 0 || matches(string.normalize("NFC"), sub, () => 0);
     };
     const endsWith = (string: string, substring: string): boolean => {
       const text = string.normalize("NFC");
       const sub = substring.normalize("NFC");
-      return (
-        sub.length === 0 ||
-        collator.compare(window(text, text.length - sub.length, sub.length), sub) === 0
-      );
+      return sub.length === 0 || matches(text, sub, (length) => text.length - length);
     };
     const contains = (string: string, substring: string): boolean => {
       const text = string.normalize("NFC");
       const sub = substring.normalize("NFC");
       if (sub.length === 0) return true;
-      for (let at = 0; at + sub.length <= text.length; at += 1) {
-        if (collator.compare(window(text, at, sub.length), sub) === 0) return true;
+      for (let at = 0; at < text.length; at += 1) {
+        if (matches(text, sub, () => at)) return true;
       }
       return false;
     };
