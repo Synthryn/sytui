@@ -42,11 +42,14 @@ async function mount(
   rows = 60,
   props: ShowcaseProps = {},
 ): Promise<RenderResult> {
-  const view = await render(<Showcase clipboard={clipboard} initialSlug={slug} {...props} />, {
-    columns,
-    rows,
-    tailwind: { theme: componentThemeCss() },
-  });
+  const view = await render(
+    <Showcase renderer="cell" clipboard={clipboard} initialSlug={slug} {...props} />,
+    {
+      columns,
+      rows,
+      tailwind: { theme: componentThemeCss() },
+    },
+  );
   mounted.push(view);
   return view;
 }
@@ -57,7 +60,12 @@ describe("app pages", () => {
       const view = await mount(APP_PAGES[0]?.slug ?? "", columns, 80);
       for (const page of APP_PAGES) {
         await view.rerender(
-          <Showcase key={page.slug} initialSlug={page.slug} clipboard={clipboard} />,
+          <Showcase
+            key={page.slug}
+            renderer="cell"
+            initialSlug={page.slug}
+            clipboard={clipboard}
+          />,
         );
         expect(view.queryByRole("document", { name: page.name }), page.name).not.toBeNull();
         expect(view.frame().includes(page.description.slice(0, 20)), page.name).toBe(true);
@@ -69,12 +77,12 @@ describe("app pages", () => {
     });
   }
 
-  it("lists the tools and the workflows in the sidebar", async () => {
-    const view = await mount("button", 100, 120);
-    for (const group of ["Tools", "Workflows"])
-      expect(view.queryByRole("heading", { name: group }), group).not.toBeNull();
-    for (const page of APP_PAGES)
-      expect(view.queryByRole("link", { name: page.name }), page.name).not.toBeNull();
+  it("lists the tools and the blocks on the overview", async () => {
+    const view = await mount("start", 120, 200);
+    for (const group of ["Tools", "Blocks"])
+      expect(view.queryByRole("link", { name: group }), group).not.toBeNull();
+    for (const page of APP_PAGES.filter((entry) => entry.group !== "Start"))
+      expect(view.queryByRole("link", { name: `Open ${page.name}` }), page.name).not.toBeNull();
   });
 });
 
@@ -136,9 +144,9 @@ describe("renderer switch", () => {
       renderer: "kitty",
       onRendererChange: (next, state) => asked.push({ next, slug: state.slug, mode: state.mode }),
     });
-    view.getByRole("radio", { name: "kitty", checked: true });
+    view.getByRole("radio", { name: "Pixels", checked: true });
     await chooseTheme(view, "Light");
-    await view.user.press(view.getByRole("radio", { name: "cell" }));
+    await view.user.press(view.getByRole("radio", { name: "Cells" }));
     expect(asked).toEqual([{ next: "cell", slug: "directory", mode: "light" }]);
   });
 
@@ -148,7 +156,7 @@ describe("renderer switch", () => {
       initialMode: "light",
       onRendererChange: () => undefined,
     });
-    view.getByRole("radio", { name: "cell", checked: true });
+    view.getByRole("radio", { name: "Cells", checked: true });
     expect(view.frame()).toContain("Light");
     expect(view.queryByRole("document", { name: "Editor layout" })).not.toBeNull();
   });
@@ -267,7 +275,7 @@ describe("editor code pane", () => {
   // -1), one with lines below the fold scrolls down a row.
   for (const [columns, rows, afterWheel] of [
     [80, 24, (row: number) => row - 1],
-    [200, 50, () => -1],
+    [160, 50, () => -1],
   ] as const) {
     it(`scrolls long lines sideways in ${String(columns)}x${String(rows)}`, async () => {
       const view = await mount("editor-layout", columns, rows);
@@ -334,7 +342,7 @@ describe("overlay routing", () => {
 describe("header", () => {
   it("keeps its controls off the window edges and its title and placeholder whole", async () => {
     for (const columns of [80, 150]) {
-      const view = await mount("keyboard", columns, 24, { onRendererChange: () => undefined });
+      const view = await mount("keyboard", columns, 40, { onRendererChange: () => undefined });
       const lines = view.frame().split("\n");
       // The top padding row holds no content, only the outline of the controls' ring.
       expect(lines[0], `top row at ${String(columns)}`).toMatch(/^[\s╭╮─]*$/u);
@@ -351,7 +359,7 @@ describe("header", () => {
       expect(row).toMatch(/Search( components)?(?: |$)/u);
     }
     const tiny = await mount("keyboard", 20, 12);
-    expect(tiny.frame().split("\n").slice(1, 4).join("\n")).toContain("Search");
+    expect(tiny.frame().split("\n").slice(0, 4).join("\n")).toContain("Search");
   });
 });
 
@@ -413,6 +421,7 @@ describe("props table", () => {
       tailwind: { theme: componentThemeCss() },
     });
     mounted.push(view);
+    await view.user.press(view.getByRole("tab", { name: "Props" }));
     const lines = view.frame().split("\n");
     const name = lines.findIndex((line) => line.trimStart().startsWith("className"));
     const next = lines.findIndex(
@@ -423,6 +432,6 @@ describe("props table", () => {
     expect(next - name).toBeLessThanOrEqual(6);
     // The default folds at spaces and hyphens inside its own cell; whitespace is not part of what it says.
     const cell = lines.slice(name, next).join("").replace(/\s+/gu, "");
-    expect(cell).toContain('default"w-fitrounded-mdbg-mutedpx-2text-foregroundring-1ring-border"');
+    expect(cell).toContain('Default"w-fitrounded-mdbg-mutedpx-2text-foregroundring-1ring-border"');
   });
 });

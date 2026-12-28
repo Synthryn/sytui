@@ -11,6 +11,7 @@ import {
   SelectValue,
   Text,
 } from "@synthryn/sytui";
+import { selectAxes } from "../text-field/text-field.axes.tsx";
 
 // #region demo
 const Demo = () => (
@@ -94,6 +95,7 @@ const doc: ComponentDoc = {
   description:
     "A labelled choice of one option from a popup list. Enter, Space, a press or ArrowDown opens it, typing on the closed button picks a match, and focus returns to the button when it closes.",
   Demo,
+  axes: selectAxes,
   variants: [
     {
       title: "Invalid",

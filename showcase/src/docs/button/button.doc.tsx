@@ -1,5 +1,6 @@
 import type { ComponentDoc } from "../shared/doc.ts";
 import { Button } from "@synthryn/sytui";
+import { buttonAxes } from "./button.axes.tsx";
 
 // #region demo
 const Demo = () => (
@@ -39,6 +40,7 @@ const doc: ComponentDoc = {
   description:
     "A pressable control activated by Enter, Space or a click. It reports hover, press, focus, disabled and pending state for styling.",
   Demo,
+  axes: buttonAxes,
   variants: [
     {
       title: "Disabled and pending",

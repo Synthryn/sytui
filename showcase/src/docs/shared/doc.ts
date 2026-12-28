@@ -1,4 +1,5 @@
 import type { ReactElement } from "react";
+import type { StateAxes } from "./axes.ts";
 
 export type ComponentGroup =
   | "Actions"
@@ -25,12 +26,14 @@ export interface ComponentDoc {
   group: ComponentGroup;
   /** At most two sentences, plain text. */
   description: string;
-  /** `center`: examples at their own width. `fill`: across the card. The default depends on `group`. */
-  stage?: "center" | "fill";
+  /** `center`: at its own width in the middle. `wide`: a card's width in the middle. `fill`: across the stage. */
+  stage?: "center" | "wide" | "fill";
   /** Live and self-contained: no showcase imports; renders at 40, 80 and 150 columns. */
   Demo: () => ReactElement;
   /** A variant's `source` mirrors its `// #region variant: <title>` block. */
   variants?: { title: string; Demo: () => ReactElement; source?: string }[];
+  /** Every row, size and state of the component; the page draws the whole product. */
+  axes?: StateAxes;
   props: { name: string; type: string; default?: string; description: string }[];
   renderProps: { name: string; type: string; description: string }[];
   dataAttributes: { name: string; description: string }[];

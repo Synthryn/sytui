@@ -89,6 +89,7 @@ const DisabledExample = () => (
 
 const doc: ComponentDoc = {
   name: "Calendar",
+  stage: "center",
   slug: "calendar",
   group: "Date and time",
   description:

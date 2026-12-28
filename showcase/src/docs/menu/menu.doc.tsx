@@ -40,6 +40,7 @@ const Empty = () => (
 
 const doc: ComponentDoc = {
   name: "Menu",
+  stage: "center",
   slug: "menu",
   group: "Actions",
   description:

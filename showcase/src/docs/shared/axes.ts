@@ -1,0 +1,102 @@
+import type { ReactElement } from "react";
+
+/** What a state adds to a control. The `data-*` marks are the ones the library sets itself. */
+export interface StateProps {
+  readonly "data-hovered"?: "true";
+  readonly "data-pressed"?: "true";
+  readonly "data-focus-visible"?: "true";
+  readonly isDisabled?: true;
+  readonly isPending?: true;
+  readonly isInvalid?: true;
+  readonly isReadOnly?: true;
+  readonly isSelected?: true;
+}
+
+export interface AxisValue {
+  readonly id: string;
+  readonly label: string;
+}
+
+export interface StateValue extends AxisValue {
+  /** `held`: a state only the pointer or the keyboard can cause, held still here. `prop`: one the author sets. */
+  readonly kind: "rest" | "held" | "prop";
+  readonly props: StateProps;
+}
+
+export interface Specimen {
+  readonly row: string;
+  readonly size: string;
+  readonly state: StateValue;
+}
+
+/**
+ * Every look a component has: rows (its variants, or the members of a family) times sizes times
+ * states. The page draws the whole product, so nothing can be left out by forgetting an example.
+ */
+export interface StateAxes {
+  /** What a row is, for the label of its switch: "Variant", "Field". */
+  readonly rowName: string;
+  readonly rows: readonly AxisValue[];
+  readonly sizes: readonly AxisValue[];
+  readonly states: readonly StateValue[];
+  /** Documented values with no place in the grid, each with its reason. */
+  readonly omitted?: Readonly<Record<string, Omitted>>;
+  /** What runs across the grid. Default `"states"`; `"rows"` suits a few wide members with many states. */
+  readonly across?: "states" | "rows";
+  /** The narrowest column that shows a specimen whole. */
+  readonly cell: number;
+  /** One specimen; `null` where the component has no such state, which the grid shows as a dash. */
+  readonly render: (at: Specimen) => ReactElement | null;
+  /** The specimen on the playground's stage, live and with room; `render` without it. */
+  readonly stage?: (at: Specimen, props: StateProps) => ReactElement;
+  /** The code of the playground's specimen. */
+  readonly code: (at: Pick<Specimen, "row" | "size">, props: StateProps) => string;
+}
+
+/** Why a value or a state has no place in the grid; the reason is read in review, not on the page. */
+export interface Omitted {
+  readonly omit: string;
+}
+
+/**
+ * The members of a string union in the order written. A union that grows stops compiling here, so
+ * a size added to the library cannot be missing from its page.
+ */
+export const every =
+  <Union extends string>() =>
+  (labels: Readonly<Record<Union, string | Omitted>>): readonly AxisValue[] =>
+    Object.entries<string | Omitted>(labels).flatMap(([id, label]) =>
+      typeof label === "string" ? [{ id, label }] : [],
+    );
+
+/** The flags a component always hands its `className` function: `isHovered`, `isPending` ... */
+type Flag<Values> = {
+  [Name in keyof Values]-?: undefined extends Values[Name] ? never : Extract<Name, `is${string}`>;
+}[keyof Values];
+
+const HELD = {
+  isHovered: { "data-hovered": "true" },
+  isPressed: { "data-pressed": "true" },
+  isFocusVisible: { "data-focus-visible": "true" },
+} as const;
+
+export const REST: StateValue = { id: "default", label: "Default", kind: "rest", props: {} };
+
+/**
+ * The states of a component from its own render props: a label for each flag, or the reason it has
+ * none. A new flag stops compiling here.
+ */
+export const statesOf =
+  <Values>() =>
+  (labels: Readonly<Record<Flag<Values>, string | Omitted>>): readonly StateValue[] => [
+    REST,
+    ...Object.entries<string | Omitted>(labels).flatMap(([flag, label]): StateValue[] => {
+      if (typeof label !== "string") return [];
+      const held = Object.entries(HELD).find(([name]) => name === flag)?.[1];
+      return [
+        held === undefined
+          ? { id: flag, label, kind: "prop", props: { [flag]: true } }
+          : { id: flag, label, kind: "held", props: held },
+      ];
+    }),
+  ];

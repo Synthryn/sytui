@@ -1,4 +1,5 @@
 import type { AppPage } from "./app-page.ts";
+import { Dashboard } from "./dashboard.tsx";
 import { TokenEditor } from "./tokens.tsx";
 import { PeopleTable } from "./directory.tsx";
 import { EditorLayout } from "./editor.tsx";
@@ -23,6 +24,15 @@ export const APP_PAGES: readonly AppPage[] = [
       "What useEnvironment() detects: SSH, multiplexer, terminal, graphics, keyboard, clipboard and notifications, each with its confidence and source.",
     file: "environment.tsx",
     Page: TerminalEnvironment,
+  },
+  {
+    name: "Dashboard",
+    slug: "dashboard",
+    group: "Workflows",
+    description:
+      "Navigation, a period switch, four figures, a chart, meters and a table with a search and a filter, from library parts only.",
+    file: "dashboard.tsx",
+    Page: Dashboard,
   },
   {
     name: "Settings form",
