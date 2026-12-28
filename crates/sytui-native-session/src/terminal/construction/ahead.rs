@@ -52,6 +52,25 @@ impl AskedAhead {
 }
 
 impl NativeTerminal {
+    /// Whether `query` is already on the wire. The DA1 request written behind it then settles
+    /// `settles`, as one written now would.
+    pub(super) fn was_asked_ahead(
+        &mut self,
+        query: &[u8],
+        settles: Option<sytui_terminal::ProbeToken>,
+    ) -> bool {
+        let Some(fence) = self.asked_ahead.take(query) else { return false };
+        let oldest = self.da1_requests_sent - self.unanswered_da1_probes.len() as u64;
+        if let Some(open) = fence
+            .and_then(|number| number.checked_sub(oldest))
+            .and_then(|index| usize::try_from(index).ok())
+            .and_then(|index| self.unanswered_da1_probes.get_mut(index))
+        {
+            *open = settles;
+        }
+        true
+    }
+
     /// Write every question that is left once the cursor is proven, in the order the probes start,
     /// for a terminal that reads graphics commands. One that answers every question gets a single
     /// device-attributes request at the end, which makes an exit wait for the answers and marks

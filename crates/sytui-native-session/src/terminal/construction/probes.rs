@@ -452,25 +452,6 @@ impl NativeTerminal {
         Ok(())
     }
 
-    /// Whether `query` is already on the wire. The DA1 request written behind it then settles
-    /// `settles`, as one written now would.
-    fn was_asked_ahead(
-        &mut self,
-        query: &[u8],
-        settles: Option<sytui_terminal::ProbeToken>,
-    ) -> bool {
-        let Some(fence) = self.asked_ahead.take(query) else { return false };
-        let oldest = self.da1_requests_sent - self.unanswered_da1_probes.len() as u64;
-        if let Some(open) = fence
-            .and_then(|number| number.checked_sub(oldest))
-            .and_then(|index| usize::try_from(index).ok())
-            .and_then(|index| self.unanswered_da1_probes.get_mut(index))
-        {
-            *open = settles;
-        }
-        true
-    }
-
     /// Size reports carry no id, so a resize over an open size query written without its DA1
     /// request marks the end of the old answers itself.
     fn fence_open_size_queries(&mut self) -> BindingResult<()> {
