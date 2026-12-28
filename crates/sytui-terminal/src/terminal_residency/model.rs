@@ -1,6 +1,6 @@
 //! Terminal image residency states, entries and ledger statistics.
 
-use std::{collections::BTreeMap, fmt};
+use std::{collections::BTreeMap, fmt, sync::Arc};
 
 use crate::{
     GraphicsDimensions, GraphicsResourceId, GraphicsResourceKey, KittyFormat, KittyQueryId,
@@ -160,7 +160,9 @@ pub struct TerminalImageResidencyLedger {
     pub(super) limits: TerminalImageResidencyLimits,
     pub(super) entries: BTreeMap<TerminalImageResidencyKey, ResidencyEntry>,
     pub(super) by_id: BTreeMap<KittyQueryId, TerminalImageResidencyKey>,
-    pub(super) active_resources: BTreeMap<GraphicsResourceId, GraphicsResourceKey>,
+    /// Highest generation seen for each resource, kept after its picture is gone. Shared, so the
+    /// copy each frame makes of the ledger does not grow with every picture ever shown.
+    pub(super) active_resources: Arc<BTreeMap<GraphicsResourceId, GraphicsResourceKey>>,
     pub(super) session_generation: u64,
     pub(super) next_id: u32,
     pub(super) id_exhausted: bool,

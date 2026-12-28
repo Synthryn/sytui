@@ -588,3 +588,17 @@ fn promotion_reference_budget_rejects_dense_overlapping_promotions() {
         })
     );
 }
+
+#[test]
+fn a_picture_elsewhere_on_the_screen_does_not_renumber_the_others() -> Result<(), KittyStackingError>
+{
+    let away = |identity, x, source_order| {
+        let bounds = KittyStackingBounds::new(x, 0, 1, 1);
+        KittyStackingEntry::new(identity, KittyStackingKind::Image, 0, 0, source_order, bounds)
+    };
+    let plan = lower_kitty_image_only_stacking([away(1, 0, 0), away(2, 8, 1), away(3, 0, 2)])?;
+    let z: Vec<(u64, i32)> =
+        plan.images().map(|image| (image.identity, image.effective_z_index())).collect();
+    assert_eq!(z, [(1, -2), (2, -1), (3, -1)]);
+    Ok(())
+}
