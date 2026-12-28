@@ -34,18 +34,18 @@ const CARET_BLINK_EDGE = new RegExp(
 );
 const clickAt = (column, row) => `\x1b[<0;${column};${row}M\x1b[<0;${column};${row}m`;
 // The showcase title is shaped pixel text on the Kitty route, so its first frame is also marked by
-// its first graphics command.
-const SHOWCASE_READY = `SyTUI showcase|${ESC}_G`;
+// its first picture. The capability query, which is a graphics command too, must not count.
+const SHOWCASE_READY = `SyTUI showcase|${ESC}_G[^;${ESC}]*a=[Tp]`;
 
 // Sidebar rows of seven pages, each with a tag only that page's demo source shows.
 const BURST_PAGES = [
-  [8, "<Link"],
-  [9, "<MenuTrigger"],
-  [10, "<ToggleButton"],
-  [11, "<Toolbar"],
-  [14, "<Checkbox"],
-  [15, "<GridList"],
-  [16, "<ListBox "],
+  [17, "<Link"],
+  [18, "<MenuTrigger"],
+  [19, "<ToggleButton"],
+  [20, "<Toolbar"],
+  [24, "<Checkbox"],
+  [25, "<GridList"],
+  [26, "<ListBox "],
 ];
 
 // The command-graphics transmissions and placements that put a picture on screen (not the probe queries).
@@ -63,7 +63,7 @@ const SCENARIOS = {
   "showcase-page": {
     command: ["showcase/dist/main.js"],
     ready: SHOWCASE_READY,
-    key: (index, at) => clickAt(...(index % 2 === 0 ? at("Button", [5, 7]) : at("Link", [5, 8]))),
+    key: (index, at) => clickAt(...(index % 2 === 0 ? at("Button", [5, 16]) : at("Link", [5, 17]))),
   },
   // A page with nothing animated: what the showcase costs standing still.
   "showcase-idle": {
@@ -96,9 +96,13 @@ const SCENARIOS = {
   "select-spam": {
     command: ["showcase/dist/main.js", "select"],
     ready: SHOWCASE_READY,
-    // The first press opens the list at its chevron (nf-fa-chevron_down).
+    // The first press opens the list at its trigger.
     key: (index, at) =>
-      index === 0 ? clickAt(...at("\uf078")) : (index - 1) % 4 < 2 ? "\x1b[B" : "\x1b[A",
+      index === 0
+        ? clickAt(...at("Select an item", [75, 13]))
+        : (index - 1) % 4 < 2
+          ? "\x1b[B"
+          : "\x1b[A",
   },
   // Press on the plane left of its thumb, then each step sweeps across it in one read.
   "colorarea-drag": {
