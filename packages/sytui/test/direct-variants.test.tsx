@@ -8,7 +8,7 @@ import {
   createVirtualScreen,
   type VirtualCell,
   type VirtualScreen,
-} from "./host/virtual-screen.ts";
+} from "../src/testing-virtual-screen.ts";
 import * as host from "../src/host-app.ts";
 import type { SytuiApp } from "../src/facade-types.ts";
 import { Button, Input, TextField, ThemeProvider } from "../src/index.ts";

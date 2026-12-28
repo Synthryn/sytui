@@ -6,7 +6,7 @@ import {
   createVirtualScreen,
   type VirtualCell,
   type VirtualScreenSnapshot,
-} from "./host/virtual-screen.ts";
+} from "../src/testing-virtual-screen.ts";
 import { createHostedApp } from "../src/react-app.ts";
 import { Button, type SytuiInteractionOptions } from "../src/index.ts";
 import { appOptions, namedNodeId, TestInput, TestOutput } from "./public-facade-fixtures.ts";

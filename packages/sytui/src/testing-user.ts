@@ -41,7 +41,13 @@ export interface User {
   };
   /** Send keys: plain characters and `{Enter}`, `{Tab}`, `{Escape}`, `{ArrowUp}`, `{Ctrl+c}`, `{Shift+Tab}`, or held modifiers (`{Shift>}{Tab}{/Shift}`)... (`{{` is a brace). */
   keyboard: (keys: string) => Promise<void>;
+  /** Paste text as one bracketed paste, into whatever holds focus. */
+  paste: (text: string) => Promise<void>;
+  /** Send raw terminal input bytes, for reports the other calls do not make. */
+  feed: (bytes: string) => Promise<void>;
   pointer: (input: PointerInput) => Promise<void>;
+  dblClick: (target: TestHandle) => Promise<void>;
+  tripleClick: (target: TestHandle) => Promise<void>;
   hover: (target: TestHandle) => Promise<void>;
   /** Wheel over the target: one notch per row, positive scrolls down and negative scrolls up. */
   scroll: (target: TestHandle, rows: number) => Promise<void>;
@@ -54,17 +60,19 @@ export interface User {
   resize: (columns: number, rows: number) => Promise<void>;
 }
 
-const KEYS: Readonly<Record<string, string>> = {
-  enter: "\r",
-  tab: "\t",
+/** `code` is the key's number in the CSI-u form, which carries Shift and Ctrl. */
+const KEYS: Readonly<Record<string, { bytes: string; code: number }>> = {
+  enter: { bytes: "\r", code: 13 },
+  tab: { bytes: "\t", code: 9 },
   // CSI-u, unlike a bare ESC byte, needs no ambiguity wait and never combines with the next key into Alt+key.
-  escape: "\u001b[27u",
-  backspace: "\u007f",
-  space: " ",
+  escape: { bytes: "\u001b[27u", code: 27 },
+  backspace: { bytes: "\u007f", code: 127 },
+  space: { bytes: " ", code: 32 },
 };
 
-/** Cursor and editing keys: the CSI final (with a `1;mod` parameter) or the `~` code (`code;mod~`). */
-const CSI_KEYS: Readonly<Record<string, { final: string; code?: number }>> = {
+/** Cursor, editing and function keys: the CSI final (with a `1;mod` parameter) or the `~` code (`code;mod~`). */
+const CSI_KEYS: Readonly<Record<string, { final: string; code?: number; plain?: string }>> = {
+  insert: { final: "~", code: 2 },
   delete: { final: "~", code: 3 },
   arrowup: { final: "A" },
   arrowdown: { final: "B" },
@@ -74,6 +82,10 @@ const CSI_KEYS: Readonly<Record<string, { final: string; code?: number }>> = {
   end: { final: "F" },
   pageup: { final: "~", code: 5 },
   pagedown: { final: "~", code: 6 },
+  f1: { final: "P", plain: "\u001bOP" },
+  f2: { final: "Q", plain: "\u001bOQ" },
+  f3: { final: "~", code: 13, plain: "\u001bOR" },
+  f4: { final: "S", plain: "\u001bOS" },
   f5: { final: "~", code: 15 },
   f6: { final: "~", code: 17 },
   f7: { final: "~", code: 18 },
@@ -94,6 +106,15 @@ const MODIFIER_BITS: Readonly<Record<string, number>> = {
   control: CTRL,
 };
 const KEY_TOKEN = /\{([^{}]+)\}/gu;
+const KEY_NAMES =
+  "Enter|Tab|Escape|Backspace|Delete|Insert|Arrow(?:Up|Down|Left|Right)|Home|End|PageUp|PageDown|F(?:1[0-2]|[1-9])";
+/** A key token in text to type: `user.type` would write it out letter by letter. */
+const TYPED_KEY_TOKEN = new RegExp(
+  `\\{(?:(?:(?:Ctrl|Control|Shift|Alt)\\+)*(?:${KEY_NAMES}|Space)|(?:Ctrl|Control|Shift|Alt)(?:\\+[^{}]|>)|/(?:Ctrl|Control|Shift|Alt))\\}`,
+  "iu",
+);
+/** A key name without braces: `user.keyboard` would write it out letter by letter. */
+const BARE_KEY = new RegExp(`^(?:${KEY_NAMES}|Space|(?:Ctrl|Control|Shift|Alt)\\+\\S+)$`, "u");
 
 /** Terminal bytes of one key with the `held` modifiers. */
 function keyBytes(name: string, held: readonly string[]): string {
@@ -101,7 +122,9 @@ function keyBytes(name: string, held: readonly string[]): string {
   const bits = held.reduce((mask, modifier) => mask | (MODIFIER_BITS[modifier] ?? 0), 0);
   const csi = CSI_KEYS[key];
   if (csi !== undefined) {
-    if (bits === 0) return `\u001b[${csi.code === undefined ? "" : String(csi.code)}${csi.final}`;
+    if (bits === 0) {
+      return csi.plain ?? `\u001b[${csi.code === undefined ? "" : String(csi.code)}${csi.final}`;
+    }
     const mod = String(1 + bits);
     return csi.code === undefined
       ? `\u001b[1;${mod}${csi.final}`
@@ -109,21 +132,21 @@ function keyBytes(name: string, held: readonly string[]): string {
   }
   if (key === "tab" && bits === SHIFT) return "\u001b[Z";
   const named = KEYS[key];
-  const base = named ?? (name.length === 1 ? name : undefined);
-  if (base === undefined) throw new Error(`user.keyboard: unknown key {${name}}`);
-  if (bits === 0) return base;
-  if (named === undefined || key === "space") {
-    // A printable character: Ctrl makes a control code, Shift upper-cases, Alt prefixes ESC.
-    let character = base;
-    if (bits & CTRL) {
-      if (!/^[a-z]$/u.test(key))
-        throw new Error(`user.keyboard: unsupported key combination {${name}}`);
-      character = String.fromCharCode(key.charCodeAt(0) - 96);
-    } else if (bits & SHIFT) character = base.toUpperCase();
-    return bits & ALT ? `\u001b${character}` : character;
+  if (named !== undefined) {
+    if (bits === 0) return named.bytes;
+    if (bits === ALT) return `\u001b${named.bytes}`;
+    return `\u001b[${String(named.code)};${String(1 + bits)}u`;
   }
-  if (bits === ALT) return `\u001b${named}`;
-  throw new Error(`user.keyboard: unsupported key combination {${name}}`);
+  if (name.length !== 1) throw new Error(`user.keyboard: unknown key {${name}}`);
+  if (bits === 0) return name;
+  // A printable character: Ctrl makes a control code, Shift upper-cases, Alt prefixes ESC.
+  let character = name;
+  if (bits & CTRL) {
+    if (!/^[a-z]$/u.test(key))
+      throw new Error(`user.keyboard: unsupported key combination with Ctrl: {${name}}`);
+    character = String.fromCharCode(key.charCodeAt(0) - 96);
+  } else if (bits & SHIFT) character = name.toUpperCase();
+  return bits & ALT ? `\u001b${character}` : character;
 }
 
 interface KeyChunk {
@@ -156,6 +179,11 @@ function modifierName(name: string): string {
 }
 
 function encodeKeys(keys: string): readonly string[] {
+  if (BARE_KEY.test(keys)) {
+    throw new Error(
+      `user.keyboard: ${JSON.stringify(keys)} would be typed as text; write {${keys}}`,
+    );
+  }
   const chunks: KeyChunk[] = [];
   const held = new Set<string>();
   const text = (run: string): void => {
@@ -231,6 +259,35 @@ function cellOf(input: Pick<PointerInput, "target" | "column" | "row">): {
   return { column, row };
 }
 
+const POINTER_FIELDS: Readonly<Record<keyof PointerInput, true>> = {
+  target: true,
+  column: true,
+  row: true,
+  action: true,
+  button: true,
+  modifiers: true,
+  clickCount: true,
+  to: true,
+};
+
+/** Refuse a wrong pointer input before the first report, so no button stays pressed. */
+function checkPointer(event: PointerInput): void {
+  const unknown = Object.keys(event).find((key) => !Object.hasOwn(POINTER_FIELDS, key));
+  if (unknown !== undefined) throw new Error(`user.pointer: unknown field "${unknown}"`);
+  const { action = "click", clickCount = 1, modifiers = [] } = event;
+  if (!["move", "down", "up", "click", "drag"].includes(action)) {
+    throw new Error(`user.pointer: unknown action "${action}"`);
+  }
+  if (!Number.isSafeInteger(clickCount) || clickCount < 1) {
+    throw new Error("user.pointer: clickCount must be a positive integer");
+  }
+  const modifier = modifiers.find((name) => !Object.hasOwn(POINTER_MODIFIER_BITS, name));
+  if (modifier !== undefined) throw new Error(`user.pointer: unknown modifier "${modifier}"`);
+  if (action === "drag" && event.to === undefined) {
+    throw new Error("user.pointer: a drag needs `to`");
+  }
+}
+
 export function createUser(
   input: { feed(bytes: string): void; columns: number; rows: number },
   output: { emit(event: string): boolean; columns: number; rows: number },
@@ -249,11 +306,10 @@ export function createUser(
   // Like a terminal: a move between "down" and "up" names the held button.
   let pressed: PointerButton | null = null;
   const pointer = async (event: PointerInput): Promise<void> => {
+    checkPointer(event);
     const { column, row } = cellOf(event);
     const { action = "click", button = "primary", modifiers = [], clickCount = 1 } = event;
-    if (!Number.isSafeInteger(clickCount) || clickCount < 1) {
-      throw new Error("user.pointer: clickCount must be a positive integer");
-    }
+    const end = event.to === undefined ? null : cellOf(event.to);
     const report = (step: Parameters<typeof mouse>[0], at = { column, row }): Promise<void> => {
       const held = step === "move" && pressed !== null;
       const bytes = held
@@ -272,9 +328,7 @@ export function createUser(
       await report("up");
     }
     await report("down");
-    if (action === "click") return report("up");
-    if (event.to === undefined) throw new Error("user.pointer: a drag needs `to`");
-    const end = cellOf(event.to);
+    if (action === "click" || end === null) return report("up");
     // A terminal reports the cells in between; one of them is enough to start a drag.
     await report("held", {
       column: Math.round((column + end.column) / 2),
@@ -292,6 +346,12 @@ export function createUser(
       if (!shape || typeof text !== "string") {
         throw new TypeError("user.type: expected (text) or (target, text)");
       }
+      const token = TYPED_KEY_TOKEN.exec(text)?.[0];
+      if (token !== undefined) {
+        throw new Error(
+          `user.type: ${token} would be typed as text; send keys with user.keyboard(${JSON.stringify(token)})`,
+        );
+      }
       if (target !== null) await pointer({ target });
       let pending = 0;
       for (const character of text) {
@@ -307,7 +367,16 @@ export function createUser(
     keyboard: async (keys: string) => {
       for (const bytes of encodeKeys(keys)) await send(bytes);
     },
+    paste: async (text: string) => {
+      if (text.includes("\u001b[201~")) {
+        throw new Error("user.paste: the text holds the end-of-paste sequence");
+      }
+      await send(`\u001b[200~${text}\u001b[201~`);
+    },
+    feed: send,
     pointer,
+    dblClick: (target: TestHandle) => pointer({ target, clickCount: 2 }),
+    tripleClick: (target: TestHandle) => pointer({ target, clickCount: 3 }),
     hover: (target: TestHandle) => pointer({ target, action: "move" }),
     scroll: async (target: TestHandle, rows: number) => {
       if (!Number.isSafeInteger(rows)) throw new Error("user.scroll: rows must be an integer");

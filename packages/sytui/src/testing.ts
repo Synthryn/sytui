@@ -5,11 +5,13 @@ import type { InlineScreen } from "./host/inline-screen.ts";
 import { InlineBridge } from "./inline-bridge.ts";
 import { setImmediate } from "node:timers/promises";
 import type { ReactNode } from "react";
+import type { RunOptions } from "./react-app.ts";
 
 import { observedHeadlessNativeSession } from "./native-public-bridge.ts";
 import { createDirectAppAssembly } from "./direct-app-assembly.ts";
 import type { ScreenMode, SytuiApp, SytuiTerminalDimensions } from "./facade-types.ts";
 import { createSourceApp } from "./host-app.ts";
+import { releaseSessionHolds, startEngineTimer } from "./runtime/timers.ts";
 import type { ScrollFeel } from "./direct-scroll.ts";
 import type { TailwindCompilerOptions } from "./tailwind/compiler.ts";
 import type { SytuiTheme } from "./public-types.ts";
@@ -26,6 +28,8 @@ export type {
   User,
 } from "./testing-user.ts";
 export type { ScrollFeel } from "./direct-scroll.ts";
+export { waitFor, type WaitForOptions } from "./testing-wait.ts";
+export type { VirtualCell as TerminalCell } from "./testing-virtual-screen.ts";
 export type {
   RoleQueryOptions,
   Screen,
@@ -51,6 +55,10 @@ export interface RenderOptions {
    * wheel report and no gliding, so `user.scroll(target, rows)` moves exactly `rows`.
    */
   readonly scrollFeel?: ScrollFeel;
+  /** `run`'s `keymap`. */
+  readonly keymap?: RunOptions["keymap"];
+  /** `run`'s `keymapOptions`. */
+  readonly keymapOptions?: RunOptions["keymapOptions"];
   /** `run`'s `onError`: told of what event handlers throw. */
   readonly onError?: (error: unknown) => void;
   /** `"split-footer"` runs the app as an inline footer under the terminal's own scrollback. */
@@ -70,6 +78,14 @@ export interface RenderResult {
   readonly getByRole: Screen["getByRole"];
   readonly queryByRole: Screen["queryByRole"];
   readonly findByRole: Screen["findByRole"];
+  readonly getAllByText: Screen["getAllByText"];
+  readonly queryAllByText: Screen["queryAllByText"];
+  readonly findAllByText: Screen["findAllByText"];
+  readonly getAllByRole: Screen["getAllByRole"];
+  readonly queryAllByRole: Screen["queryAllByRole"];
+  readonly findAllByRole: Screen["findAllByRole"];
+  readonly focused: Screen["focused"];
+  readonly cellAt: Screen["cellAt"];
   /** Replace the rendered tree; state of components that stay mounted is kept. */
   rerender: (element: ReactNode) => Promise<void>;
   /** End the React tree and close the terminal session. Idempotent. */
@@ -92,6 +108,19 @@ const RESOURCE_PROFILE = {
   terminalOperations: 4_096,
   writeBoundaries: 4_096,
 };
+
+/**
+ * A test app never keeps the process alive by itself, so a test that fails before `unmount` still
+ * ends; work awaited through the harness does.
+ */
+async function holding<Result>(work: () => Promise<Result>): Promise<Result> {
+  const hold = startEngineTimer(() => undefined, 2 ** 31 - 1);
+  try {
+    return await work();
+  } finally {
+    hold.cancel();
+  }
+}
 
 /** Wait until no frame is written for a few event-loop turns. */
 async function settle(app: SytuiApp<null>): Promise<void> {
@@ -221,28 +250,31 @@ export async function render(
       resourceProfile: RESOURCE_PROFILE,
     },
     ...(options.theme === undefined ? {} : { theme: options.theme }),
+    ...(options.keymap === undefined ? {} : { keymap: options.keymap }),
+    ...(options.keymapOptions === undefined ? {} : { keymapOptions: options.keymapOptions }),
     ...(options.styleEnvironment === undefined
       ? {}
       : { render: { styleEnvironment: options.styleEnvironment } }),
     actions: assembly.actionRegistry,
     source: assembly.source,
   });
-  const settled = (): Promise<void> => settle(app);
+  const settled = (): Promise<void> => holding(() => settle(app));
+  const restoreHolds = releaseSessionHolds();
   let closing: Promise<void> | null = null;
   // `start()` alone only primes a few input reads; the run loop keeps reading for the whole session.
   const running = app.run();
   observeRejection(running);
   const unmount = (): Promise<void> => {
-    closing ??= (async () => {
+    closing ??= holding(async () => {
       assembly.unmount();
       await app.close();
       await running;
-    })();
+    }).finally(restoreHolds);
     return closing;
   };
   try {
     // Idle does not cover a session still opening: wait for `start`, which ends with the first frame.
-    await Promise.race([listening(input).then(() => app.start()), running]);
+    await holding(() => Promise.race([listening(input).then(() => app.start()), running]));
     await settled();
     // Freeze the motion clock at its current reading: from here only `user.advanceTime` moves it.
     advanceClock?.(0);
@@ -254,17 +286,17 @@ export async function render(
       (failure: unknown) => failure,
     );
   }
-  const screen = createScreen(app, settled);
+  const screen = createScreen(app, settled, (column, row) => output.cellAt(column, row));
   return Object.freeze({
     user: createUser(input, output, settled, {
       ...clock,
-      frame: async () => void (await app.invalidate()),
+      frame: () => holding(async () => void (await app.invalidate())),
     }),
     screen,
     ...screen,
     rerender: async (next: ReactNode) => {
       assembly.render(next);
-      await app.invalidate();
+      await holding(() => app.invalidate());
       await settled();
     },
     unmount,

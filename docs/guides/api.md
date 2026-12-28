@@ -1138,16 +1138,25 @@ different heights that grow while they stream, is a `VirtualFeed`.
 `render(element, { columns, rows, tailwind, strictUtilities })` from
 `@synthryn/sytui/testing` mounts the tree on a real native session behind scripted
 terminal streams and resolves once the first frame is settled. It returns
-`user`, `screen`, the `getBy*`, `queryBy*` and `findBy*` queries (text and role
-over the live frame and accessibility snapshot), `rerender`, `unmount` and
-`frame()`. `user` offers `press`, `type`, `keyboard("{Enter}")`, `pointer`,
-`hover`, `scroll`, `advanceTime` and `resize`; each resolves once the frame has
-settled. `pointer({ target, action, button })` takes `button: "primary"`
-(the default), `"middle"` or `"secondary"`, so `button: "secondary"` simulates a
-right-click. `action: "drag"` with `to` drags, `clickCount` double- or triple-clicks and
-`modifiers` holds keys. The testing API publishes a frame before layout callbacks run;
-under `run()` they may not have run yet when a key arrives, so do not rely on that order.
-Always `unmount()` in a `finally` block.
+`user`, `screen`, `rerender`, `unmount`, `frame()` and the screen queries, over the live
+frame and accessibility snapshot: `getBy*`, `queryBy*`, `findBy*`, `getAllBy*`,
+`queryAllBy*` and `findAllBy*` for `Text` and `Role`, `focused()` for the node with
+keyboard focus, and `cellAt(column, row)` for a cell's text, colours and attributes. A
+match carries `bounds`, the cells it covers. `findBy*` and `waitFor(callback,
+{ timeout, interval })` wait in real time (1000 ms by default), so they also see what a
+timer or I/O brings.
+
+`user` offers `press`, `type`, `keyboard("{Shift+Enter}")`, `paste`, `pointer`, `hover`,
+`dblClick`, `tripleClick`, `scroll`, `feed` (raw input bytes), `advanceTime` and
+`resize`; each resolves once the frame has settled. `type` refuses key names and
+`keyboard` refuses a bare key name, so neither is written out as text by mistake.
+`pointer({ target, action, button })` takes `button: "primary"` (the default),
+`"middle"` or `"secondary"`, so `button: "secondary"` simulates a right-click.
+`action: "drag"` with `to` drags, `clickCount` double- or triple-clicks and `modifiers`
+holds keys. `render` also takes `keymap` and `keymapOptions`. The testing API publishes a
+frame before layout callbacks run; under `run()` they may not have run yet when a key
+arrives, so do not rely on that order. An app left mounted by a failed test does not keep
+the process alive, but `unmount()` it in a `finally` block.
 
 ```tsx
 import assert from "node:assert/strict";
