@@ -217,3 +217,23 @@ fn a_playing_transition_on_a_node_nobody_sees_schedules_no_wake() {
     assert_eq!(motion.wake_delay(|_| false), None);
     assert_eq!(motion.wake_delay(|_| true), Some(FRAME_MICROS));
 }
+
+#[test]
+fn a_transition_turned_back_half_way_takes_half_the_time() {
+    let mut motion = ProgramMotion::default();
+    let declared = transition("opacity", 100, "linear");
+    let restyle = |motion: &mut ProgramMotion, alpha: i64, painted: i64| {
+        let painted = styled("opacity", PropertyValue::Integer(painted));
+        let mut styles = styled("opacity", PropertyValue::Integer(alpha));
+        motion.restyle(node(), &declared, false, &mut styles, &painted);
+    };
+    restyle(&mut motion, 255, 255);
+    restyle(&mut motion, 0, 255);
+    motion.now_micros = 50_000;
+    restyle(&mut motion, 255, 128);
+    motion.now_micros = 99_000;
+    assert!(motion.wake_delay(|_| true).is_some());
+    motion.now_micros = 101_000;
+    let frames = motion.frames();
+    assert_eq!(shown(&frames[0].1, "opacity"), Some(PropertyValue::Integer(255)));
+}

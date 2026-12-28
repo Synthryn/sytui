@@ -251,6 +251,23 @@ fn mix(from: u8, to: u8, progress: u32) -> u8 {
 
 impl Track {
     /// The value now and whether the track is finished.
+    /// The timing of the track that replaces this one with `to`. A change back to where this
+    /// one started takes only as long as the part already played, as CSS shortens a reversal.
+    fn reversed(&self, to: &Value, timing: MotionTiming, now: u64) -> MotionTiming {
+        if *to != self.from {
+            return timing;
+        }
+        let elapsed_ms = now.saturating_sub(self.start) / 1_000;
+        let Ok(sample) = sample_motion_timing(self.timing, elapsed_ms, false) else {
+            return timing;
+        };
+        let played = u64::from(sample.eased_progress()).min(u64::from(MOTION_PROGRESS_MAX));
+        let duration = u64::from(timing.duration_ms()) * played / u64::from(MOTION_PROGRESS_MAX);
+        MotionTiming::new(u32::try_from(duration).unwrap_or(timing.duration_ms()))
+            .with_delay(timing.delay_ms())
+            .with_easing(timing.easing())
+    }
+
     fn sample(&self, now: u64) -> (Value, bool) {
         let elapsed_ms = now.saturating_sub(self.start) / 1_000;
         let Ok(sample) = sample_motion_timing(self.timing, elapsed_ms, false) else {
@@ -457,10 +474,12 @@ impl ProgramMotion {
                     if from == to {
                         slot.tracks.remove(key);
                     } else {
-                        slot.tracks.insert(
-                            key,
-                            Track { from, to, start: now, timing: slot.declared.timing },
-                        );
+                        let timing = slot.declared.timing;
+                        let timing = slot
+                            .tracks
+                            .get(key)
+                            .map_or(timing, |turned| turned.reversed(&to, timing, now));
+                        slot.tracks.insert(key, Track { from, to, start: now, timing });
                     }
                 }
             } else if !slot.declared.transitions(key) {
