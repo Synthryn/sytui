@@ -1,7 +1,7 @@
 import { createElement, useCallback, useEffect, useState, type ReactElement } from "react";
 import type { DirectHandle } from "../../react/index.ts";
 import { onTerminalFocusChange, terminalFocus } from "../../runtime/terminal-focus.ts";
-import { startInterval } from "../../runtime/timers.ts";
+import { awaitingProcessIdle, startInterval } from "../../runtime/timers.ts";
 
 const FRAME_MS = 80;
 /** While the window has lost the focus only every fourth frame is drawn: about three a second. */
@@ -25,6 +25,7 @@ export function useMotionFrame(active: boolean): {
     const advance = (): void => setFrame((previous) => previous + 1);
     const timer = startInterval(
       () => {
+        if (awaitingProcessIdle()) return;
         ticks += 1;
         if (terminalFocus() !== false || ticks % BACKGROUND_DIVISOR === 0) advance();
       },
