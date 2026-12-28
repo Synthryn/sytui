@@ -4,7 +4,7 @@
 //! [`TokenClass`]; a request names a line window, so a huge input costs only the window plus
 //! the parse from the nearest remembered checkpoint.
 
-use std::sync::{LazyLock, Mutex, PoisonError};
+use std::sync::{LazyLock, Mutex, Once, PoisonError};
 
 use syntect::parsing::{ParseState, Scope, ScopeStack, SyntaxReference, SyntaxSet};
 
@@ -177,6 +177,13 @@ const ALIASES: &[(&str, &str)] = &[
     ("mjs", "javascript"),
     ("cjs", "javascript"),
     ("node", "javascript"),
+    ("jsx", "typescriptreact"),
+    ("jsonl", "json"),
+    ("postgres", "sql"),
+    ("mysql", "sql"),
+    ("fsharp", "f#"),
+    ("batch", "batch file"),
+    ("apache", "apacheconf"),
     ("py", "python"),
     ("python3", "python"),
     ("rs", "rust"),
@@ -191,13 +198,10 @@ const ALIASES: &[(&str, &str)] = &[
     ("json5", "json"),
     ("kt", "kotlin"),
     ("rb", "ruby"),
-    ("ps1", "powershell"),
     ("docker", "dockerfile"),
     ("make", "makefile"),
     ("patch", "diff"),
     ("objc", "objective-c"),
-    ("vue", "html"),
-    ("svelte", "html"),
 ];
 
 fn syntax_for(language: &str) -> Option<&'static SyntaxReference> {
@@ -218,6 +222,40 @@ fn syntax_for(language: &str) -> Option<&'static SyntaxReference> {
 #[must_use]
 pub fn resolve_language(language: &str) -> Option<&'static str> {
     syntax_for(language).map(|syntax| syntax.name.as_str())
+}
+
+/// Text that reaches the constructs most code uses, so their patterns compile.
+const WARM_UP: &[(&str, &str)] = &[
+    (
+        "ts",
+        "import { a } from \"b\";\nexport async function f(x: number = 1): Promise<void> { const s = `t ${x}`; } // c\n",
+    ),
+    ("bash", "for f in \"$@\"; do echo \"$f\" | grep -q 'x' && exit 1; done # c\n"),
+    ("json", "{\"a\": [1, true, null, \"b\"]}\n"),
+    (
+        "python",
+        "import os\nclass A:\n    def f(self, x: int = 1) -> str:\n        return f\"{x}\"  # c\n",
+    ),
+    (
+        "rust",
+        "use a::B;\npub fn f<'a>(x: &'a str) -> u32 { let s = \"t\"; match x { _ => 1 } } // c\n",
+    ),
+];
+
+/// Compile the common grammars on a thread of their own, once per process, so the first code block
+/// does not pay for it on the caller's thread.
+pub(crate) fn warm_up() {
+    static STARTED: Once = Once::new();
+    STARTED.call_once(|| {
+        let run = || {
+            for (language, code) in WARM_UP {
+                let window = Window { first_line: 0, line_limit: 8, parse_budget: 8 };
+                let _ = highlight(language, code, window);
+            }
+        };
+        // Without a thread the grammars compile at first use.
+        drop(std::thread::Builder::new().name("sytui-grammars".into()).spawn(run));
+    });
 }
 
 fn classify(stack: &ScopeStack) -> TokenClass {

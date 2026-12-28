@@ -50,6 +50,8 @@ pub enum Kind {
     TableRow,
     /// One cell inside a table row.
     TableCell,
+    /// A footnote's text; `info` is the label its references show in brackets.
+    Footnote,
 }
 
 impl Kind {
@@ -76,6 +78,7 @@ impl Kind {
             Self::Table => "table",
             Self::TableRow => "tableRow",
             Self::TableCell => "tableCell",
+            Self::Footnote => "footnote",
         }
     }
 
@@ -148,6 +151,7 @@ fn options() -> Options {
         | Options::ENABLE_STRIKETHROUGH
         | Options::ENABLE_TASKLISTS
         | Options::ENABLE_GFM
+        | Options::ENABLE_FOOTNOTES
 }
 
 /// Parse `source` into its top-level blocks.
@@ -156,6 +160,7 @@ fn options() -> Options {
 /// JavaScript string with them.
 #[must_use]
 pub fn parse(source: &str) -> Vec<Node> {
+    crate::highlight::warm_up();
     let mut builder = Builder::default();
     let mut offsets = Utf16Offsets::new(source);
     let mut depth = 0_usize;
@@ -226,6 +231,13 @@ impl Builder {
         while !self.stack.is_empty() {
             self.close();
         }
+        // The notes stand apart from the text above them under a rule.
+        if let Some(first) = self.blocks.iter().position(|b| b.kind == Kind::Footnote) {
+            let mut rule = Node::new(Kind::ThematicBreak);
+            rule.start = self.blocks[first].start;
+            rule.end = rule.start;
+            self.blocks.insert(first, rule);
+        }
         self.blocks
     }
 
@@ -240,6 +252,7 @@ impl Builder {
                 self.push_inline(node);
             }
             Event::InlineHtml(html) | Event::Html(html) => self.text(&html),
+            Event::FootnoteReference(label) => self.text(&format!("[{label}]")),
             Event::SoftBreak => self.push_inline(Node::new(Kind::SoftBreak)),
             Event::HardBreak => self.push_inline(Node::new(Kind::HardBreak)),
             Event::Rule => self.push_block(Node::new(Kind::ThematicBreak)),
@@ -259,7 +272,10 @@ impl Builder {
     fn start(&mut self, tag: Tag<'_>) {
         if self.past_nesting_limit(&tag) {
             self.dropped += 1;
-            if matches!(tag, Tag::BlockQuote(_) | Tag::List(_) | Tag::Item) {
+            if matches!(
+                tag,
+                Tag::BlockQuote(_) | Tag::List(_) | Tag::Item | Tag::FootnoteDefinition(_)
+            ) {
                 self.close_implicit_paragraph();
             }
             return;
@@ -294,6 +310,11 @@ impl Builder {
                 node
             }
             Tag::Item => Node::new(Kind::Item),
+            Tag::FootnoteDefinition(label) => {
+                let mut node = Node::new(Kind::Footnote);
+                node.info = label.into_string();
+                node
+            }
             Tag::Table(aligns) => {
                 let mut node = Node::new(Kind::Table);
                 node.info = aligns.iter().map(|a| alignment_name(*a)).collect::<Vec<_>>().join(",");
@@ -336,6 +357,7 @@ impl Builder {
     fn past_nesting_limit(&mut self, tag: &Tag<'_>) -> bool {
         match tag {
             Tag::BlockQuote(_)
+            | Tag::FootnoteDefinition(_)
             | Tag::Emphasis
             | Tag::Strong
             | Tag::Strikethrough
@@ -355,6 +377,7 @@ impl Builder {
         let nests = matches!(
             end,
             TagEnd::BlockQuote(_)
+                | TagEnd::FootnoteDefinition
                 | TagEnd::List(_)
                 | TagEnd::Item
                 | TagEnd::Emphasis
@@ -365,7 +388,10 @@ impl Builder {
         );
         if nests && self.dropped > 0 {
             self.dropped -= 1;
-            if matches!(end, TagEnd::BlockQuote(_) | TagEnd::List(_) | TagEnd::Item) {
+            if matches!(
+                end,
+                TagEnd::BlockQuote(_) | TagEnd::List(_) | TagEnd::Item | TagEnd::FootnoteDefinition
+            ) {
                 self.close_implicit_paragraph();
             }
             return;
@@ -409,7 +435,11 @@ impl Builder {
 
     fn open_implicit_paragraph(&mut self) {
         // A quote holds bare inline content only where the containers inside it were dropped.
-        if self.stack.last().is_some_and(|n| matches!(n.kind, Kind::Item | Kind::BlockQuote)) {
+        if self
+            .stack
+            .last()
+            .is_some_and(|n| matches!(n.kind, Kind::Item | Kind::BlockQuote | Kind::Footnote))
+        {
             let mut paragraph = Node::new(Kind::Paragraph);
             paragraph.flag = true;
             self.stack.push(paragraph);

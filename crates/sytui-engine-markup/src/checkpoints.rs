@@ -5,9 +5,10 @@ pub(crate) const CACHE_MIN_LINES: usize = 256;
 /// Lines between two remembered checkpoints.
 pub(crate) const INTERVAL: usize = 128;
 /// Inputs remembered at once; the least recently used one is dropped first.
-const ENTRIES: usize = 2;
+const ENTRIES: usize = 8;
 
 /// Parser state at the start of a line.
+#[derive(Clone)]
 pub(crate) struct Checkpoint {
     pub(crate) line: usize,
     pub(crate) byte: usize,
@@ -43,22 +44,38 @@ impl CheckpointCache {
         code: &str,
         first_line: usize,
     ) -> Option<Checkpoint> {
-        let position = self.entries.iter().position(|entry| entry.language == language);
-        let mut entry = match position {
-            Some(index) => self.entries.remove(index),
-            None => Entry {
-                language: language.to_owned(),
-                code: String::new(),
-                points: Vec::new(),
-                tail: None,
-            },
+        // Two inputs of one language (the sides of a diff, two code blocks) each keep their own
+        // progress: only a text that grew from an entry's text takes that entry over. Any other
+        // text starts an entry with a copy of the points that still hold for it.
+        let grown = self
+            .entries
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| e.language == language && code.starts_with(e.code.as_str()))
+            .max_by_key(|(_, e)| e.code.len())
+            .map(|(index, _)| index);
+        let entry = match grown {
+            Some(index) => {
+                let mut entry = self.entries.remove(index);
+                let held = entry.code.len();
+                entry.code.push_str(&code[held..]);
+                entry
+            }
+            None => {
+                let held = self
+                    .entries
+                    .iter()
+                    .filter(|e| e.language == language)
+                    .map(|e| (common_prefix(e.code.as_bytes(), code.as_bytes()), e))
+                    .max_by_key(|(common, _)| *common);
+                let (points, tail) = held.map_or_else(Default::default, |(common, e)| {
+                    let holds = |point: &&Checkpoint| point.byte <= common;
+                    let points = e.points.iter().filter(holds).cloned().collect();
+                    (points, e.tail.iter().find(holds).cloned())
+                });
+                Entry { language: language.to_owned(), code: code.to_owned(), points, tail }
+            }
         };
-        let common = common_prefix(entry.code.as_bytes(), code.as_bytes());
-        entry.points.retain(|point| point.byte <= common);
-        entry.tail.take_if(|point| point.byte > common);
-        if entry.code != code {
-            code.clone_into(&mut entry.code);
-        }
         let reaches = |point: &&Checkpoint| point.line <= first_line;
         let best = entry.points.iter().rev().find(reaches);
         let best = best.into_iter().chain(entry.tail.iter().filter(reaches));

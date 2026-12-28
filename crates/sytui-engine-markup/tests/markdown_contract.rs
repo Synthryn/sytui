@@ -157,7 +157,7 @@ fn bare_addresses_become_links_without_their_trailing_punctuation() {
         doc("(https://x.y/a_(b))"),
         "paragraph(\"(\" link(->https://x.y/a_(b) \"https://x.y/a_(b)\") \")\")"
     );
-    assert_eq!(doc("a.b and http://localhost"), "paragraph(\"a.b and http://localhost\")");
+    assert_eq!(doc("a.b and http://intranet"), "paragraph(\"a.b and http://intranet\")");
     assert_eq!(doc("`https://x.y`"), "paragraph(code\"https://x.y\")");
     assert_eq!(doc("[https://x.y](u)"), "paragraph(link(->u \"https://x.y\"))");
 }
@@ -255,4 +255,11 @@ fn a_link_past_the_nesting_limit_does_not_swallow_later_addresses() {
         format!("> {}[deep](https://deep.example)\n\nhttps://example.com", "- ".repeat(32));
     let last = parse(&source).pop().expect("a paragraph after the quote");
     assert_eq!(last.children.first().map(|node| node.kind), Some(Kind::Link));
+}
+
+#[test]
+fn footnotes_keep_their_text_and_their_labels() {
+    let shown = doc("word[^1]\n\n[^1]: the note");
+    assert!(shown.contains("[1]") && shown.contains("the note"), "{shown}");
+    assert!(!shown.contains("link"), "{shown}");
 }
