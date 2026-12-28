@@ -2,7 +2,7 @@
 
 use sytui_protocol::Modifiers;
 
-use crate::{KeyboardProtocol, MouseEvent, TerminalSize};
+use crate::{KeyboardProtocol, MouseEvent};
 
 use super::encoding::ParsedCsi;
 use super::model::{
