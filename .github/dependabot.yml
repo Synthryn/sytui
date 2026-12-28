@@ -1,0 +1,12 @@
+# Version updates for the pinned actions only; package updates are reviewed by hand.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/*
+    target-branch: dev
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
