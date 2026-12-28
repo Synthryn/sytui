@@ -525,3 +525,9 @@ mod tests {
         }
     }
 }
+
+/// A character that ends a line.
+#[must_use]
+pub const fn is_line_break(c: char) -> bool {
+    matches!(c, '\n' | '\r' | '\u{b}' | '\u{c}' | '\u{85}' | '\u{2028}' | '\u{2029}')
+}

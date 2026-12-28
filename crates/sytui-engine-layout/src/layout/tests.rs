@@ -421,7 +421,7 @@ fn text_with_no_flow_style_wraps_at_words_and_its_content_shrinks_to_the_box() {
     let text = "alpha beta gamma delta epsilon zeta";
     assert_eq!(
         text_flow::flow_lines(text, &policy, 20, None),
-        ["alpha beta gamma ", "delta epsilon zeta"]
+        ["alpha beta gamma", "delta epsilon zeta"]
     );
     // A box of its own never narrows below its longest word, nor does the content of a parent
     // box unless the author lets words break; then one long token breaks at the parent's width.

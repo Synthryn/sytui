@@ -15,8 +15,8 @@ use sytui_engine_core::GraphicsResourceContentHash;
 pub use image_decode::{DecodedImage, ImageDecodeError, ImageDecodeLimits, decode_image};
 pub use line_layout::{
     LineBreakOpportunity, LineLayoutError, MAX_LINE_COLUMNS, MAX_WRAP_WINDOW_ROWS, WrapWindow,
-    WrapWindowRequest, WrapWindowRow, WrappedLine, hard_bound, truncate_text, truncate_to_cells,
-    wrap_row_count, wrap_text, wrap_text_at, wrap_window,
+    WrapWindowRequest, WrapWindowRow, WrappedLine, break_segments, hard_bound, truncate_text,
+    truncate_to_cells, wrap_row_count, wrap_text, wrap_text_at, wrap_window,
 };
 pub use links::{MAX_LINK_BYTES, MAX_LINK_TARGETS, intern_link, link_target};
 pub use text_raster::{
@@ -33,7 +33,7 @@ pub use unicode::{
     MAX_UNICODE_INPUT_BYTES, SYTUI_EAST_ASIAN_WIDTH_REVISION, SYTUI_GRAPHEME_REVISION,
     SYTUI_LINE_BREAK_REVISION, SYTUI_TAB_SIZE, SYTUI_UNICODE_VERSION, UnicodeCluster,
     UnicodeClusterKind, UnicodeInputError, UnicodeProfile, UnicodeText, default_unicode_profile,
-    segment_utf8, segment_utf8_at, try_segment_utf8, unicode_profile,
+    is_line_break, segment_utf8, segment_utf8_at, try_segment_utf8, unicode_profile,
 };
 
 // Used by sibling crates; the `sytui-engine` facade does not re-export these.

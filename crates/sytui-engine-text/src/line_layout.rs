@@ -36,6 +36,24 @@ pub enum LineBreakOpportunity {
     Mandatory,
 }
 
+/// `text` cut at every UAX #14 opportunity; trailing spaces stay with the piece they end.
+#[must_use]
+pub fn break_segments(text: &str) -> Vec<&str> {
+    let segmented = crate::segment_utf8(text.as_bytes(), crate::default_unicode_profile());
+    let clusters = segmented.clusters();
+    let mut out = Vec::new();
+    let mut start = 0;
+    for (cluster, kind) in clusters.iter().zip(classify_boundaries(clusters)) {
+        // Browsers do not break after a slash, which UAX #14 allows.
+        if kind != LineBreakOpportunity::Prohibited && cluster.text != "/" {
+            out.push(&text[start..cluster.source_end]);
+            start = cluster.source_end;
+        }
+    }
+    out.push(&text[start..]);
+    out
+}
+
 /// One deterministic wrapped line.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct WrappedLine {
@@ -223,7 +241,6 @@ mod conformance;
 #[cfg(test)]
 mod property_tests;
 
-#[cfg(test)]
 use break_classification::classify_boundaries;
 
 #[cfg(test)]

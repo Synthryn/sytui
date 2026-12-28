@@ -9,7 +9,8 @@ mod scroll_feel;
 
 use sytui_engine_core::{EngineError, EngineResult};
 use sytui_engine_text::{
-    MAX_LINE_COLUMNS, UnicodeClusterKind, default_unicode_profile, segment_utf8, wrap_text,
+    MAX_LINE_COLUMNS, UnicodeCluster, UnicodeClusterKind, break_segments, default_unicode_profile,
+    is_line_break, segment_utf8, wrap_text,
 };
 
 pub use focus::{
