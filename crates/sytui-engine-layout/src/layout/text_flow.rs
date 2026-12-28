@@ -5,7 +5,7 @@ use std::borrow::Cow;
 
 use sytui_engine_core::SaturatingFrom;
 
-use crate::{MAX_LINE_COLUMNS, wrap_text};
+use crate::break_segments;
 use crate::{UnicodeClusterKind, default_unicode_profile, segment_utf8};
 
 use super::style::{
@@ -99,7 +99,10 @@ fn logical_lines(text: &str, policy: &LayoutTextPolicy) -> Vec<String> {
         LayoutWhiteSpace::Unauthored | LayoutWhiteSpace::Pre | LayoutWhiteSpace::PreWrap => {
             text.split('\n').map(str::to_owned).collect()
         }
-        LayoutWhiteSpace::PreLine => text.split('\n').map(collapse_spaces).collect(),
+        LayoutWhiteSpace::PreLine => text
+            .split('\n')
+            .map(|line| collapse_spaces(line).trim_matches(' ').to_owned())
+            .collect(),
         LayoutWhiteSpace::Normal | LayoutWhiteSpace::NoWrap => {
             let collapsed = collapse_spaces(&text.replace('\n', " "));
             let trimmed = if policy.keep_edge_spaces {
@@ -145,10 +148,17 @@ fn chunk(
     out
 }
 
-/// Greedy whitespace wrapping. An over-long word overflows its own line, or with `cut_long` is
+/// The pieces of `line` a line may end after.
+fn pieces<'a>(line: &'a str, policy: &LayoutTextPolicy) -> Vec<&'a str> {
+    let keep_all = policy.word_break == LayoutWordBreak::KeepAll;
+    break_segments(line, default_unicode_profile(), keep_all)
+}
+
+/// Greedy wrapping at line-break opportunities. An over-long word overflows its own line, or with `cut_long` is
 /// cut at separators, its last piece starting the line the next words join.
 fn words_wrap(
     line: &str,
+    words: &[&str],
     columns: usize,
     cut_long: bool,
     measure: Option<&TextMeasure>,
@@ -157,7 +167,7 @@ fn words_wrap(
     let mut current = String::new();
     let mut used = 0.0_f32;
     let room = f32::saturating_from(columns) + 1e-3;
-    for word in line.split_inclusive(' ') {
+    for word in words {
         let trimmed = word.trim_end_matches(' ');
         let trimmed_advance = advance(trimmed, measure);
         if !current.is_empty() && used + trimmed_advance > room {
@@ -179,6 +189,9 @@ fn words_wrap(
         used += advance(word, measure);
     }
     lines.push(current.trim_end_matches(' ').to_owned());
+    if lines.len() == 1 && lines[0].is_empty() && !line.is_empty() {
+        lines[0] = line.trim_end_matches(' ').to_owned();
+    }
     lines
 }
 
@@ -191,22 +204,13 @@ fn wrap_line(
     if width(line, measure) <= columns {
         return vec![line.to_owned()];
     }
-    if policy.word_break == LayoutWordBreak::BreakAll
-        || policy.overflow_wrap == LayoutOverflowWrap::Anywhere
-    {
+    if policy.word_break == LayoutWordBreak::BreakAll {
         return chunk(line, columns, &[], measure);
     }
-    if policy.overflow_wrap == LayoutOverflowWrap::Normal {
-        return words_wrap(line, columns, false, measure);
-    }
-    if measure.is_some() || longest_word(line, measure) > columns {
-        // A word wider than the box breaks only once nothing else fits.
-        return words_wrap(line, columns, true, measure);
-    }
-    match wrap_text(line, columns.clamp(1, MAX_LINE_COLUMNS), default_unicode_profile()) {
-        Ok(lines) => lines.into_iter().map(|wrapped| wrapped.text).collect(),
-        Err(_) => chunk(line, columns, &[], measure),
-    }
+    // A word wider than the box breaks only once nothing else fits, and only if the author
+    // lets words be cut.
+    let cut_long = policy.overflow_wrap != LayoutOverflowWrap::Normal;
+    words_wrap(line, &pieces(line, policy), columns, cut_long, measure)
 }
 
 /// Whether the author lets a word be cut to fit (`break-words`, `break-all`); without it a word
@@ -219,8 +223,42 @@ fn breaks_inside_words(policy: &LayoutTextPolicy) -> bool {
         )
 }
 
-fn longest_word(text: &str, measure: Option<&TextMeasure>) -> usize {
-    text.split(collapsible).map(|word| width(word, measure)).max().unwrap_or(0)
+fn longest_word(text: &str, policy: &LayoutTextPolicy, measure: Option<&TextMeasure>) -> usize {
+    text.split('\n')
+        .flat_map(|line| pieces(line, policy))
+        .map(|word| width(word.trim_end_matches(collapsible), measure))
+        .max()
+        .unwrap_or(0)
+}
+
+/// The most lines `text-wrap: balance` evens out, as in browsers.
+const BALANCED_LINES: usize = 6;
+
+/// `wrap_line` at the narrowest width that takes no more rows than `columns` does.
+fn balance_line(
+    line: &str,
+    columns: usize,
+    policy: &LayoutTextPolicy,
+    measure: Option<&TextMeasure>,
+) -> Vec<String> {
+    let mut best = wrap_line(line, columns, policy, measure);
+    let rows = best.len();
+    if !(2..=BALANCED_LINES).contains(&rows) {
+        return best;
+    }
+    let mut low = longest_word(line, policy, measure).clamp(1, columns);
+    let mut high = columns;
+    while low < high {
+        let middle = low + (high - low) / 2;
+        let wrapped = wrap_line(line, middle, policy, measure);
+        if wrapped.len() > rows {
+            low = middle + 1;
+        } else {
+            best = wrapped;
+            high = middle;
+        }
+    }
+    best
 }
 
 /// `text` after `text-transform`; borrowed when the policy leaves it unchanged.
@@ -267,11 +305,15 @@ pub(crate) fn flow_lines(
     } else if policy.inline && breaks_inside_words(policy) {
         1
     } else {
-        longest_word(text, measure).max(1)
+        longest_word(text, policy, measure).max(1)
     };
     let mut lines = Vec::new();
     for line in &logical {
-        lines.extend(wrap_line(line, columns, policy, measure));
+        lines.extend(if policy.wrap == LayoutTextWrap::Balance {
+            balance_line(line, columns, policy, measure)
+        } else {
+            wrap_line(line, columns, policy, measure)
+        });
     }
     lines
 }
@@ -503,5 +545,34 @@ mod tests {
             flow_lines("\u{1f44d}\u{1f3fd}x", &policy, 1, None),
             ["\u{1f44d}\u{1f3fd}", "x"]
         );
+    }
+}
+
+#[cfg(test)]
+mod line_break_tests {
+    use super::*;
+
+    fn flow(text: &str, policy: &LayoutTextPolicy, columns: usize) -> Vec<String> {
+        flow_lines(text, policy, columns, None)
+    }
+
+    #[test]
+    fn lines_end_where_a_browser_ends_them() {
+        let normal =
+            LayoutTextPolicy { white_space: LayoutWhiteSpace::Normal, ..Default::default() };
+        assert_eq!(flow("well-known", &normal, 6), ["well-", "known"]);
+        assert_eq!(flow("\u{65e5}\u{672c}\u{8a9e}", &normal, 4), ["\u{65e5}\u{672c}", "\u{8a9e}"]);
+        assert_eq!(flow("See https://x", &normal, 9), ["See", "https://x"]);
+        assert_eq!(flow("a 100\u{a0}km", &normal, 6), ["a", "100\u{a0}km"]);
+        assert_eq!(measure("aaaa bbbb", &normal, 0, None), (4, 2));
+    }
+
+    #[test]
+    fn pre_line_trims_around_newlines_and_balance_evens_the_rows() {
+        let pre_line =
+            LayoutTextPolicy { white_space: LayoutWhiteSpace::PreLine, ..Default::default() };
+        assert_eq!(flow("a  \n  b", &pre_line, 9), ["a", "b"]);
+        let balance = LayoutTextPolicy { wrap: LayoutTextWrap::Balance, ..Default::default() };
+        assert_eq!(flow("aaa bbb ccc ddd e", &balance, 15), ["aaa bbb", "ccc ddd e"]);
     }
 }

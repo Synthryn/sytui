@@ -30,6 +30,15 @@ What is checked where:
 - Times are judged only on the machine named in `budgets.json`, at a load average of at most 1.0.
 - Memory is judged on the highest of five starts, idle CPU on the median, on every machine.
 
+## Hard limits
+
+- At most 65,536 elements are mounted at once. Past it, mounting throws a `RangeError`.
+- Native work that has not yet reached the terminal is held in at most 64 MiB. Past it, the
+  commit is refused.
+
+A short Markdown line is about 15 elements, so a long transcript mounted whole reaches these
+limits, and costs memory long before: window it.
+
 ## Keep your app fast
 
 - Run released apps with `NODE_ENV=production`, so React uses its production build.

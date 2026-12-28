@@ -7,7 +7,17 @@ const MAX_NAME = 512;
 const MAX_LIVE_TEXT = 16_384;
 /** Landmarks whose content is not their name. */
 const UNNAMED_BY_CONTENT: ReadonlySet<SemanticRole> = new Set(["form", "navigation"]);
+/** C0, DEL and C1 controls, except the white space a name or value may hold. */
+const HIDDEN_CONTROLS = /(?![\t\n\r])\p{Cc}/gu;
 const PRESS_COMMAND = /^sytui\/(\d+)\/press$/u;
+
+/**
+ * Component text on its way into an accessibility record: a lone surrogate (a slice through an
+ * emoji) becomes U+FFFD and control characters are removed, so no label can fail the frame.
+ */
+function recordText(text: string): string {
+  return text.toWellFormed().replace(HIDDEN_CONTROLS, "");
+}
 
 function isHandler(value: unknown): value is (event: unknown) => unknown {
   return typeof value === "function";
@@ -259,33 +269,29 @@ export function accessibilitySource(
   if (role === null) return null;
   const input = instance.kind === "input";
   const content = UNNAMED_BY_CONTENT.has(role) ? role : null;
-  const name = (
-    labelledBy.text.length > 0
+  const name = recordText(
+    (labelledBy.text.length > 0
       ? labelledBy.text
       : (label ?? content ?? textOf(instance, { left: MAX_NAME }))
-  )
-    .slice(0, MAX_NAME)
-    .trim();
+    ).slice(0, MAX_NAME),
+  ).trim();
   if (name.length === 0 && !input) return null;
+  const value = valueText(instance);
+  const placeholder = typeof props.placeholder === "string" ? recordText(props.placeholder) : "";
   const focusable = isFocusable(instance);
   const live = livePoliteness(props["aria-live"]);
   // A live region announces what it holds, not what it is called.
   const announced =
     (live ?? semanticRoleSemantics(role).defaultLive) === "off"
       ? ""
-      : textOf(instance, { left: MAX_LIVE_TEXT }).slice(0, MAX_LIVE_TEXT).trim();
+      : recordText(textOf(instance, { left: MAX_LIVE_TEXT }).slice(0, MAX_LIVE_TEXT)).trim();
   return {
     id: instance.handle.node,
     parentId,
     role,
-    name:
-      name.length === 0
-        ? typeof props.placeholder === "string" && props.placeholder.trim().length > 0
-          ? props.placeholder
-          : role
-        : name,
-    description: describedBy.text.length > 0 ? describedBy.text : null,
-    value: valueText(instance),
+    name: name.length === 0 ? (placeholder.trim().length > 0 ? placeholder : role) : name,
+    description: describedBy.text.length > 0 ? recordText(describedBy.text) : null,
+    value: value === null ? null : recordText(value),
     state: accessibilityState(instance, role, lookup),
     relationships: Object.freeze([...labelledBy.nodes, ...describedBy.nodes]),
     ...(live === null ? {} : { live }),

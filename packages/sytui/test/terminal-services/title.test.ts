@@ -3,6 +3,8 @@ import {
   nativeTerminalTitle,
   UNAVAILABLE_TERMINAL_TITLE,
 } from "../../src/terminal-services/title.ts";
+import { detectEnvironment } from "../../src/terminal-services/environment.ts";
+import { terminalSafe } from "../../src/terminal-services/terminal-safe.ts";
 
 const text = (bytes: Uint8Array): string => Buffer.from(bytes).toString("utf8");
 
@@ -71,5 +73,28 @@ describe("terminal title", () => {
       set: false,
       reason: "unavailable",
     });
+  });
+});
+
+describe("hostile text written to a terminal", () => {
+  it("sends only printable ASCII in a title under GNU screen", async () => {
+    const written: string[] = [];
+    const { terminalTitle } = nativeTerminalTitle(
+      {
+        session: {
+          writeTerminalSequence: (sequence: Uint8Array): Promise<void> => {
+            written.push(new TextDecoder().decode(sequence));
+            return Promise.resolve();
+          },
+        },
+      },
+      () => detectEnvironment({ environment: { TERM: "screen", STY: "1.pts" } }),
+    );
+    await terminalTitle("a\u00dc\u001b\\b");
+    expect(written.join("")).toContain("\u001b]2;a?\\b\u0007");
+  });
+
+  it("removes every control but newline and tab from text an app writes itself", () => {
+    expect(terminalSafe("a\u001b[31mb\u009b2J\r\n\tc\u0000\u007f")).toBe("a[31mb2J\n\tc");
   });
 });

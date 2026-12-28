@@ -35,7 +35,7 @@ fn unicode_17_emoji_and_indic_widths_are_atomic() {
     );
     assert_eq!(
         value.clusters().iter().map(|cluster| cluster.width).collect::<Vec<_>>(),
-        [1, 2, 2, 1, 2, 2]
+        [1, 2, 2, 2, 2, 2]
     );
     assert_eq!(default_unicode_profile().cell_width("\u{301}"), 0);
     assert!(
@@ -102,7 +102,7 @@ fn all_mandatory_breaks_reset_tab_columns_and_controls_are_escaped() {
 }
 
 #[test]
-fn bidi_controls_are_escaped_without_changing_rtl_letters() {
+fn embeddings_and_overrides_are_escaped_and_marks_take_no_cell() {
     let controls = [
         '\u{061c}', '\u{200e}', '\u{200f}', '\u{202a}', '\u{202b}', '\u{202c}', '\u{202d}',
         '\u{202e}', '\u{2066}', '\u{2067}', '\u{2068}', '\u{2069}',
@@ -110,7 +110,7 @@ fn bidi_controls_are_escaped_without_changing_rtl_letters() {
     let source = format!("א{}م", controls.iter().collect::<String>());
     let value = segment_utf8(source.as_bytes(), default_unicode_profile());
     let mut expected = String::from("א");
-    for control in controls {
+    for control in ['\u{202a}', '\u{202b}', '\u{202c}', '\u{202d}', '\u{202e}'] {
         write!(&mut expected, "\\u{{{:X}}}", u32::from(control))
             .expect("writing to a String cannot fail");
     }
@@ -123,8 +123,13 @@ fn bidi_controls_are_escaped_without_changing_rtl_letters() {
     assert_eq!(value.clusters().len(), controls.len() + 2);
     for (cluster, control) in value.clusters()[1..=controls.len()].iter().zip(controls) {
         assert_eq!(cluster.kind, UnicodeClusterKind::Control);
-        assert_eq!(cluster.text, format!("\\u{{{:X}}}", u32::from(control)));
-        assert_eq!(cluster.width, cluster.text.chars().count());
+        let shown = if ('\u{202a}'..='\u{202e}').contains(&control) {
+            format!("\\u{{{:X}}}", u32::from(control))
+        } else {
+            String::new()
+        };
+        assert_eq!(cluster.text, shown);
+        assert_eq!(cluster.width, shown.chars().count());
     }
     assert_eq!(value.clusters()[0].text, "א");
     assert_eq!(value.clusters().last().expect("right-to-left text").text, "م");

@@ -6,6 +6,7 @@ import type {
 } from "../capabilities.ts";
 import {
   encodeNotification,
+  screenSafe,
   MAX_NOTIFICATION_BODY,
   MAX_NOTIFICATION_TITLE,
   passthroughFor,
@@ -67,8 +68,8 @@ export function nativeNotify(
     const wrap = passthroughFor(detected);
     const sequence = wrapForMultiplexer(
       encodeNotification(route, {
-        title: options.title,
-        body: options.body ?? "",
+        title: wrap === "screen" ? screenSafe(options.title) : options.title,
+        body: wrap === "screen" ? screenSafe(options.body ?? "") : (options.body ?? ""),
         urgency: options.urgency ?? "normal",
         id: options.id ?? `sytui-${notificationCounter}`,
       }),

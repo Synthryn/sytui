@@ -614,11 +614,6 @@ fn a_row_the_shaper_cannot_place_keeps_its_cells() {
     let frame = unit_frame("abc", 16, TextLayoutOptions::default());
     let none = frame.proportional(8, 1, super::TextAlign::Start, None, false, &mut |_, _| None);
     assert_eq!(seated(&none.expect("proportional")), seated(&frame));
-    // Positions that run backwards (a reordered line) are no better.
-    let backwards = frame.proportional(8, 1, super::TextAlign::Start, None, false, &mut |_, _| {
-        Some(vec![3.0, 2.0, 1.0, 0.0])
-    });
-    assert_eq!(seated(&backwards.expect("proportional")), seated(&frame));
 }
 
 #[test]
@@ -675,4 +670,19 @@ fn a_press_and_a_selection_land_on_the_cells_the_shaped_glyphs_cover() {
     // Selecting the last `W` selects the cells that own it, and no others.
     let selected: Vec<_> = cells[..6].iter().map(super::TextCell::selected).collect();
     assert_eq!(selected, [false, false, true, true, true, false]);
+}
+
+#[test]
+fn a_right_to_left_row_keeps_every_letter_in_a_box_narrower_than_its_cells() {
+    // Arabic text: each boundary lies left of the one before it.
+    let frame = unit_frame("\u{645}\u{631}\u{62d}\u{628}\u{627}", 16, TextLayoutOptions::default());
+    let mut positions = |_: &str, offsets: &[usize]| {
+        let last = u16::try_from(offsets.len()).ok()?;
+        Some((0..last).rev().map(|boundary| f32::from(boundary) / 2.0).collect())
+    };
+    let seated_frame =
+        frame.proportional(3, 1, super::TextAlign::Start, None, false, &mut positions);
+    let text: String =
+        seated_frame.expect("proportional").spans().iter().map(|span| span.text()).collect();
+    assert_eq!(text, "\u{645}\u{631}\u{62d}\u{628}\u{627}");
 }

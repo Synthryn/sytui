@@ -121,9 +121,16 @@ impl UnicodeProfile {
             || grapheme.contains('\u{20e3}')
             || grapheme.contains('\u{fe0f}')
             || grapheme.chars().filter(|character| is_regional_indicator(*character)).count() >= 2;
+        // One letter with marks takes one cell, though the width tables count some marks on their
+        // own. A conjunct of several letters of an Indian script takes two.
+        // shortcut: other scripts with conjuncts (Khmer, Balinese) stay at one cell, as the width
+        // tables treat their subscripts in ways the JavaScript side cannot mirror.
+        let letters = grapheme.chars().filter(|c| self.character_width(*c) > 0).count();
+        let conjunct =
+            letters > 1 && grapheme.starts_with(|c| ('\u{0900}'..='\u{0d7f}').contains(&c));
         let width = if self.ambiguous_width == 2 { grapheme.width_cjk() } else { grapheme.width() };
         if has_zero_width_component && component_width <= 1 && !has_emoji_ligature {
-            1.min(width)
+            width.min(if conjunct { 2 } else { 1 })
         } else {
             width
         }
@@ -399,6 +406,18 @@ fn materialize_cluster(
             kind: UnicodeClusterKind::Tab,
         });
     }
+    let marks = grapheme.chars().all(is_directional_mark);
+    if marks || grapheme.chars().all(is_zero_width_format) {
+        // Nothing of it is drawn: it keeps its place in the source (copying, caret offsets) and
+        // takes no cell.
+        return Some(UnicodeCluster {
+            text: if marks { String::new() } else { grapheme.to_owned() },
+            source_start,
+            source_end,
+            width: 0,
+            kind: if marks { UnicodeClusterKind::Control } else { UnicodeClusterKind::Text },
+        });
+    }
     if grapheme.chars().all(|character| character.is_control() || is_bidi_control(character)) {
         let text = grapheme.chars().map(escape_control).collect::<String>();
         let width = text.chars().count();
@@ -422,10 +441,31 @@ fn materialize_cluster(
 }
 
 fn is_hard_break(grapheme: &str) -> bool {
+    grapheme == "\r\n" || {
+        let mut characters = grapheme.chars();
+        characters.next().is_some_and(is_line_break) && characters.next().is_none()
+    }
+}
+
+/// A character that always ends a line: the mandatory breaks of UAX #14 (LF, CR, VT, FF, NEL, LS
+/// and PS). Measuring and painting share it, so a box is as tall as the text drawn in it.
+#[must_use]
+pub const fn is_line_break(character: char) -> bool {
     matches!(
-        grapheme,
-        "\r\n" | "\r" | "\n" | "\u{0085}" | "\u{2028}" | "\u{2029}" | "\u{000b}" | "\u{000c}"
+        character,
+        '\n' | '\r' | '\u{000b}' | '\u{000c}' | '\u{0085}' | '\u{2028}' | '\u{2029}'
     )
+}
+
+/// Implicit marks and isolates: ordinary in Arabic and Hebrew text and around the variables of
+/// formatted messages. Embeddings and overrides stay visible, because they can disguise text.
+const fn is_directional_mark(character: char) -> bool {
+    matches!(character, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2066}'..='\u{2069}')
+}
+
+/// Zero-width space, non-joiner, joiner, word joiner and byte order mark standing on their own.
+const fn is_zero_width_format(character: char) -> bool {
+    matches!(character, '\u{200b}'..='\u{200d}' | '\u{2060}' | '\u{feff}')
 }
 
 fn is_bidi_control(character: char) -> bool {
@@ -454,6 +494,24 @@ mod tests {
         CJK_WIDE_UNICODE_PROFILE, DEFAULT_UNICODE_PROFILE, UnicodeClusterKind, UnicodeProfile,
         default_unicode_profile, segment_utf8_at,
     };
+
+    #[test]
+    fn a_zero_width_space_takes_no_cell_and_keeps_its_place() {
+        let value = super::segment_utf8("a\u{200b}b".as_bytes(), default_unicode_profile());
+        let widths = value.clusters().iter().map(|c| c.width).collect::<Vec<_>>();
+        assert_eq!(widths, [1, 0, 1]);
+        assert_eq!(value.clusters()[1].source_end, 4);
+    }
+
+    #[test]
+    fn marks_and_isolates_take_no_cell_and_overrides_stay_visible() {
+        let profile = default_unicode_profile();
+        let text = "a\u{61c}\u{200e}\u{200f}\u{2066}\u{2069}b";
+        let value = super::segment_utf8(text.as_bytes(), profile);
+        assert_eq!(value.clusters().iter().map(|c| c.width).sum::<usize>(), 2);
+        let value = super::segment_utf8("a\u{202e}b".as_bytes(), profile);
+        assert_eq!(value.clusters()[1].text, "\\u{202E}");
+    }
 
     #[test]
     fn malformed_bytes_are_replaced_one_byte_at_a_time() {

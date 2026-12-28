@@ -532,9 +532,7 @@ fn close_link(output: &mut String, open: &mut u32) {
 fn push_patch_text(output: &mut String, patch: &SpanPatch, style: AnsiStyle) {
     if text_scale(patch.style) > 1 && !style.conceal && !draws_nothing(&patch.text) {
         // Kitty text sizing: the terminal draws the text in a block twice as wide and tall.
-        output.push_str("\x1b]66;s=2;");
-        output.push_str(&patch.text);
-        output.push_str("\x1b\\");
+        push_sized_text(output, &patch.text);
     } else if style.conceal || draws_nothing(&patch.text) {
         push_blanks(output, patch.width);
     } else if patch.text.len() != patch.width
@@ -546,6 +544,17 @@ fn push_patch_text(output: &mut String, patch: &SpanPatch, style: AnsiStyle) {
         output.push_str(&patch.text);
     } else {
         push_fitting_clusters(output, &patch.text, patch.width);
+    }
+}
+
+/// Kitty text sizing with the width of every cluster stated, so the terminal does not have to
+/// agree with this library about how wide an emoji or a joined script is. `w=` is at most 7.
+fn push_sized_text(output: &mut String, text: &str) {
+    use std::fmt::Write as _;
+    let profile = sytui_engine_text::default_unicode_profile();
+    for cluster in sytui_engine_text::segment_utf8(text.as_bytes(), profile).clusters() {
+        let width = cluster.width.clamp(1, 7);
+        let _ = write!(output, "\x1b]66;s=2:w={width};{}\x1b\\", cluster.text);
     }
 }
 

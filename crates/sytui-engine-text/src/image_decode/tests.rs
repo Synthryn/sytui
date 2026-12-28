@@ -240,3 +240,40 @@ fn rejects_unsupported_truncated_and_corrupt_inputs() -> Result<(), Box<dyn std:
     decode_image(b"\xff\xd8garbage", ImageDecodeLimits::default()).unwrap_err();
     Ok(())
 }
+
+#[test]
+fn a_photo_stored_on_its_side_is_reported_and_drawn_upright() {
+    // Little- and big-endian EXIF blocks asking for a quarter turn, over a 16 by 8 frame.
+    let little = b"Exif\0\0II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0";
+    let big = b"Exif\0\0MM\0*\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0";
+    let mut plain = jpeg_fixture(1, false);
+    let frame = plain.windows(2).position(|pair| pair == [255, 192]).expect("frame header");
+    plain[frame + 7..frame + 9].copy_from_slice(&16_u16.to_be_bytes());
+    // Two blocks now, four zero bits each, then padding.
+    let end = plain.len() - 2;
+    plain[end - 1] = 0;
+    for exif in [little.as_slice(), big.as_slice()] {
+        let mut bytes = vec![255, 216, 255, 225];
+        bytes.extend(u16::try_from(exif.len() + 2).expect("short block").to_be_bytes());
+        bytes.extend_from_slice(exif);
+        bytes.extend_from_slice(&plain[2..]);
+
+        let decoded = decode_image(&bytes, ImageDecodeLimits::default()).expect("JPEG");
+
+        assert_eq!((decoded.width, decoded.height), (8, 16));
+    }
+}
+
+#[test]
+fn a_quarter_turn_moves_the_first_column_to_the_top() {
+    // Two by one: red then blue, to be turned clockwise and counter-clockwise.
+    let stored = vec![255, 0, 0, 255, 0, 0, 255, 255];
+    let top = |orientation| {
+        let (width, height, rgba) = super::orient(2, 1, stored.clone(), orientation).expect("turn");
+        assert_eq!((width, height), (1, 2));
+        rgba[..4].to_vec()
+    };
+
+    assert_eq!(top(6), [255, 0, 0, 255]);
+    assert_eq!(top(8), [0, 0, 255, 255]);
+}

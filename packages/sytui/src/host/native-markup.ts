@@ -68,8 +68,8 @@ export function nativeMarkupProvider(
   const invalid = (message: string): Error => invalidNativeArtifact(message, artifactPath);
   return Object.freeze({
     parseMarkdown(source: string): readonly MarkdownNode[] {
-      admitText(source, "markdown source", MARKDOWN_MAX_BYTES);
-      const output = exports.markdownParse({ source });
+      const wellFormed = admitText(source, "markdown source", MARKDOWN_MAX_BYTES);
+      const output = exports.markdownParse({ source: wellFormed });
       if (!Array.isArray(output)) throw invalid("the artifact returned an invalid markdown tree");
       let cursor = 0;
       return (output as readonly unknown[]).map((raw): MarkdownNode => {
@@ -82,16 +82,17 @@ export function nativeMarkupProvider(
       });
     },
     diff(oldText: string, newText: string): string {
-      admitText(oldText, "diff old text", HIGHLIGHT_MAX_BYTES);
-      admitText(newText, "diff new text", HIGHLIGHT_MAX_BYTES);
-      const output = exports.diffText({ old: oldText, new: newText });
+      const output = exports.diffText({
+        old: admitText(oldText, "diff old text", HIGHLIGHT_MAX_BYTES),
+        new: admitText(newText, "diff new text", HIGHLIGHT_MAX_BYTES),
+      });
       if (typeof output !== "string") throw invalid("the artifact returned an invalid diff");
       return output;
     },
     highlight(request: HighlightRequest): HighlightResult {
       const { language, code, firstLine, lineLimit, parseBudget } = request;
       if (typeof language !== "string") throw new TypeError("highlight language must be a string");
-      admitText(code, "highlight code", HIGHLIGHT_MAX_BYTES);
+      const source = admitText(code, "highlight code", HIGHLIGHT_MAX_BYTES);
       if (!isUint32(firstLine)) throw new RangeError("highlight firstLine must be a uint32");
       if (!isUint32(lineLimit) || lineLimit < 1 || lineLimit > HIGHLIGHT_MAX_WINDOW_LINES) {
         throw new RangeError(
@@ -99,22 +100,29 @@ export function nativeMarkupProvider(
         );
       }
       if (!isUint32(parseBudget)) throw new RangeError("highlight parseBudget must be a uint32");
-      const output = exports.highlightCode({ language, code, firstLine, lineLimit, parseBudget });
+      const output = exports.highlightCode({
+        language,
+        code: source,
+        firstLine,
+        lineLimit,
+        parseBudget,
+      });
       return checkedHighlight(output, firstLine, lineLimit, invalid);
     },
   });
 }
 
-function admitText(text: unknown, label: string, maxBytes: number): asserts text is string {
+/** A lone surrogate (an emoji cut by a string slice) is drawn as U+FFFD, at the same UTF-16 offsets. */
+function admitText(text: unknown, label: string, maxBytes: number): string {
   if (typeof text !== "string") throw new TypeError(`${label} must be a string`);
-  // A lone surrogate cannot cross the UTF-8 boundary without silent replacement.
-  if (!text.isWellFormed()) throw new TypeError(`${label} must be well-formed Unicode`);
-  const bytes = Buffer.byteLength(text);
+  const wellFormed = text.toWellFormed();
+  const bytes = Buffer.byteLength(wellFormed);
   if (bytes > maxBytes) {
     throw new RangeError(
       `${label} is ${String(bytes)} bytes; the native limit is ${String(maxBytes)}`,
     );
   }
+  return wellFormed;
 }
 
 function checkedNode(

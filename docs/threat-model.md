@@ -54,8 +54,9 @@ discarded and do not reach your terminal.
 **Drawn by SyTUI.** Control characters and direction controls in element text are drawn as visible escapes, so they
 cannot send commands to the terminal. Window titles and notifications have control characters removed.
 
-**Links** are written only for `http`, `https`, `mailto` and `file` addresses without control characters, spaces or
-direction overrides, and `http(s)` addresses with a user name are refused.
+**Links** are written only for `http`, `https`, `mailto` and local `file` addresses without control characters, spaces,
+direction controls or tag characters. `http(s)` addresses with a user name are refused, and so are invisible characters
+in a host or a `mailto` address.
 
 **`console.log` and stderr.** Only the split footer filters them, as they are written above the footer: title,
 clipboard, link and other string sequences are dropped, and only a limited set of cursor and style sequences passes. In
@@ -74,11 +75,11 @@ asked to approve, clean it first.
 - **Unfiltered output.** On the main screen, output goes straight to the terminal. On the alternate screen it is held
   and printed as it was written once the app leaves, and so is error output held until exit. Writes that bypass Node's
   streams (`fs.writeSync`, native code, other processes) are never filtered. The split footer keeps direction controls.
-- **A link's label need not match its target.** A `file:` link may name another host, and what opens on a click is up to
-  your terminal.
-- **Terminal replies are not authenticated.** They are recognised by their shape. The graphics check uses fixed
-  identifiers, so input that imitates a reply can change how SyTUI draws, and a size report in the input is taken as the
-  terminal's new size.
+- **A link's label need not match its target.** What opens on a click is up to your terminal. A `file:` link can name
+  any file on this machine.
+- **Terminal replies are not authenticated.** They are recognised by their shape. The graphics check starts at a random
+  identifier in every process, but replies that carry no identifier can be imitated by input, and input typed before
+  the app opened the terminal is read like any other.
 - **Pasted file paths** are checked for control characters before a `file://` address is decoded, so an encoded control
   character can be in the returned path. Validate paths before you use them.
 - **Ctrl+C can be swallowed** for up to a second after an unterminated control string

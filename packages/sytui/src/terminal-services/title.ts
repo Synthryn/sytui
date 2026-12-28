@@ -1,7 +1,12 @@
-import type { SytuiTerminalTitle, SytuiTerminalTitleReceipt } from "../capabilities.ts";
+import type {
+  SytuiEnvironment,
+  SytuiTerminalTitle,
+  SytuiTerminalTitleReceipt,
+} from "../capabilities.ts";
 import {
   encodeTerminalTitle,
   MAX_TERMINAL_TITLE,
+  screenSafe,
   POP_TERMINAL_TITLE,
   PUSH_TERMINAL_TITLE,
   sanitizeTerminalTitle,
@@ -24,7 +29,10 @@ export const UNAVAILABLE_TERMINAL_TITLE: SytuiTerminalTitle = () =>
  * The terminal title through the bridge's current native session. The first set pushes the
  * person's title on the terminal's title stack; `null`, or `restore` when the app closes, pops it.
  */
-export function nativeTerminalTitle(bridge: SequenceSessionSource): {
+export function nativeTerminalTitle(
+  bridge: SequenceSessionSource,
+  environment?: () => SytuiEnvironment,
+): {
   readonly terminalTitle: SytuiTerminalTitle;
   readonly restore: () => Promise<void>;
 } {
@@ -46,7 +54,8 @@ export function nativeTerminalTitle(bridge: SequenceSessionSource): {
     }
     const push = !pushed;
     pushed = true;
-    const body = encodeTerminalTitle(text);
+    const screen = environment?.().multiplexer.value === "screen";
+    const body = encodeTerminalTitle(screen ? screenSafe(text) : text);
     const sequence = new Uint8Array(push ? PUSH_TERMINAL_TITLE.length + body.length : body.length);
     if (push) sequence.set(PUSH_TERMINAL_TITLE);
     sequence.set(body, push ? PUSH_TERMINAL_TITLE.length : 0);

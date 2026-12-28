@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
 import {
@@ -64,5 +66,27 @@ describe("Unicode profile widths", () => {
       5, 4, 6, 6,
     ]);
     expect(graphemeWidths("\u0085", DEFAULT_UNICODE_PROFILE)).toEqual([0]);
+  });
+});
+
+describe("widths shared with the engine", () => {
+  const rows = readFileSync(new URL("./width-strings.tsv", import.meta.url), "utf8")
+    .trimEnd()
+    .split("\n")
+    .map((row): [string, string] => {
+      const [value = "", width = ""] = row.split("\t");
+      return [value, width];
+    });
+
+  it.each(rows)("gives %s the width %s", (value, width) => {
+    const widths = graphemeWidths(value, DEFAULT_UNICODE_PROFILE);
+    expect(widths.reduce((total, next) => total + next, 0)).toBe(Number(width));
+  });
+});
+
+describe("characters that draw nothing", () => {
+  it("gives a zero-width space and a direction mark no cell", () => {
+    expect(unicodeProfileCellWidth("\u200b", DEFAULT_UNICODE_PROFILE)).toBe(0);
+    expect(unicodeProfileCellWidth("\u200e", DEFAULT_UNICODE_PROFILE)).toBe(0);
   });
 });

@@ -12,8 +12,11 @@ interface Entry {
   readonly props?: Props;
 }
 
-/** Inline content flows left to right and wraps, like text runs in a browser. */
-const FLOW = "flex flex-row flex-wrap";
+/**
+ * Inline content flows left to right and wraps, like text runs in a browser. A word too long for
+ * its box breaks: a terminal cannot scroll sideways to the rest of it.
+ */
+const FLOW = "flex flex-row flex-wrap break-words";
 const flow = (className = "", props?: Props): Entry => ({
   host: "view",
   className: className === "" ? FLOW : `${FLOW} ${className}`,

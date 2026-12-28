@@ -4,6 +4,11 @@ const SAFE_URI_SCHEMES: ReadonlySet<string> = new Set<string>(["http", "https", 
 /** Same bound as CellLink URIs in the CellFrame contract. */
 const MAX_HYPERLINK_URI_LENGTH = 16_384;
 
+/** Direction controls and tag characters make an address read as another one. */
+const DISGUISE = /[\u061c\u{e0000}-\u{e007f}]/u;
+/** Characters drawn as nothing: refused where they would hide which host or mailbox is named. */
+const IGNORABLE = /\p{Default_Ignorable_Code_Point}/u;
+
 function isLinkableUri(uri: string, appSchemes: readonly string[]): boolean {
   if (
     typeof uri !== "string" ||
@@ -87,14 +92,23 @@ function hasTerminalControl(value: string): boolean {
   return false;
 }
 
+/** The part of a hierarchical address that names the host. */
+function authorityOf(payload: string): string {
+  return payload.slice(2).split(/[/?#]/u, 1)[0] ?? "";
+}
+
 function hasSafeUriShape(uri: string, scheme: string): boolean {
-  if (/\s/u.test(uri)) return false;
+  if (/\s/u.test(uri) || DISGUISE.test(uri)) return false;
   const payload = uri.slice(scheme.length + 1);
   if (scheme === "http" || scheme === "https") {
     if (!payload.startsWith("//")) return false;
-    const authority = payload.slice(2).split(/[/?#]/u, 1)[0] ?? "";
-    return authority.length > 0 && !authority.includes("@");
+    const host = authorityOf(payload);
+    return host.length > 0 && !host.includes("@") && !IGNORABLE.test(host);
   }
-  if (scheme === "file") return payload.startsWith("//");
-  return payload.length > 0 && !payload.startsWith("//");
+  if (scheme === "file") {
+    // Another host would have the terminal open a file on that machine.
+    const host = authorityOf(payload).toLowerCase();
+    return payload.startsWith("//") && (host === "" || host === "localhost");
+  }
+  return payload.length > 0 && !payload.startsWith("//") && !IGNORABLE.test(payload);
 }

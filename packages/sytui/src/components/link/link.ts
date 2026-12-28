@@ -88,12 +88,14 @@ export function Link(props: LinkProps): ReactElement {
     isCurrent,
   };
   const resolved = useRenderProps({ ...merged, values, defaultClassName: LINK_CLASS_NAME });
+  // A disabled link keeps no address, so the terminal cannot open it either.
+  const href = isDisabled ? undefined : merged.href;
   return createElement(
-    merged.href === undefined ? "div" : "a",
+    href === undefined ? "div" : "a",
     toIntrinsicProps(
       {
         id: merged.id,
-        href: merged.href,
+        href,
         "aria-current": current,
         "aria-label": merged["aria-label"],
         "aria-labelledby": merged["aria-labelledby"],

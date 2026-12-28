@@ -35,6 +35,19 @@ describe("direct accessibility publication", () => {
     expect(getByRole("group")).toMatchObject({ role: "group" });
   });
 
+  it("draws text cut through an emoji and hostile labels without failing the frame", async () => {
+    const view = await mount(
+      h(
+        "view",
+        null,
+        h("view", { role: "button", "aria-label": "a\ud800\u001b[31mb\u009b" }),
+        h("view", { role: "status" }, h("text", null, "cut \ud83d")),
+      ),
+    );
+    expect(view.getByRole("button", { name: "a\ufffd[31mb" })).toBeDefined();
+    expect(view.getByRole("status", { name: "cut \ufffd" })).toBeDefined();
+  });
+
   it("names an input from aria-labelledby, before its placeholder", async () => {
     const { getByRole } = await mount(
       h(
