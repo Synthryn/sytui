@@ -74,9 +74,11 @@ impl Engine {
         self.state.program_eval.motion.now_micros = now_micros;
     }
 
-    /// Pace the frames of playing transitions and animations at `micros`, for a slow route.
+    /// Pace the frames of playing transitions, animations and scroll glides at `micros`, for a
+    /// slow route.
     pub fn set_motion_frame_micros(&mut self, micros: u64) {
         self.state.program_eval.motion.set_frame_micros(micros);
+        self.state.scroll_feel.set_frame_micros(micros);
     }
 
     /// Say whether frames are drawn as cells, which paces fades and loops down.
