@@ -514,10 +514,16 @@ impl ProgramMotion {
             self.nodes.remove(&node);
             return;
         }
-        let first = !self.nodes.contains_key(&node);
+        // A node that showed styles before transitions from them, as CSS has it, though it
+        // declared nothing to play until now.
+        let known = self.nodes.contains_key(&node);
+        let first = !known && shown.is_empty();
         let slot = self.nodes.entry(node).or_insert_with(|| NodeMotion {
             declared: declared.clone(),
-            authored: BTreeMap::new(),
+            authored: REMEMBERED
+                .iter()
+                .filter_map(|&key| Some((key, shown.get(key)?.clone())))
+                .collect(),
             tracks: BTreeMap::new(),
             animation_start: None,
             glyph: None,

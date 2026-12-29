@@ -13,11 +13,13 @@ import {
 import { projectedHitRegion } from "./native-interaction-hit-projection.ts";
 import { carryRegionPairs, regionsReadingArtifacts } from "./native-region-pairs.ts";
 import {
+  isOffScreen,
   isScrollRevealable,
   revealsClipped,
   scrollRevealableNodeIds,
 } from "./native-interaction-reveal.ts";
 import { artifactTarget, projectNativeModalFocusScopes } from "./native-modal-scope.ts";
+import type { NativeGeometryWitness } from "./native-geometry-model.ts";
 import type { NativeInteractionGeometry } from "./native.ts";
 
 interface NativeProjection {
@@ -149,12 +151,13 @@ function patchedTargetsFor(
   base: NativeProjection,
   before: NonNullable<NativeProjection["placements"]>,
   positions: readonly number[],
+  screen: NativeGeometryWitness | undefined,
 ): ProjectedTargets | undefined {
   const shown = changedVisibility(before, placements, positions);
   if (shown === undefined) return undefined;
   return shown.length === 0
     ? { enabledTargetIds: base.enabledTargetIds, targets: base.parts.targets }
-    : patchTargets(artifacts, placements, base, shown);
+    : patchTargets(artifacts, placements, base, shown, screen);
 }
 
 /** The most replaced entries projected one by one before the whole snapshot is projected again. */
@@ -213,6 +216,7 @@ function patchProjection(
       base,
       base.placements,
       placementPositions,
+      evidence.commit.geometry?.witness,
     );
     if (projectedTargets === undefined) continue;
     const published = base.parts.hitRegions;
@@ -398,6 +402,7 @@ function projectTarget(
   target: ProjectedTarget,
   placement: NativeInteractionGeometry["placements"][number] | undefined,
   revealable: boolean,
+  screen: NativeGeometryWitness | undefined,
   placementCount: number,
 ): ProjectedTarget {
   if (placement === undefined) {
@@ -405,8 +410,10 @@ function projectTarget(
       ? Object.freeze({ ...target, focusable: false, visible: false })
       : target;
   }
-  // A node a scroll owner merely clipped stays focusable: focusing it reveals it.
-  if (revealable) return target.visible ? target : Object.freeze({ ...target, visible: true });
+  // A node a scroll owner merely clipped stays focusable (focusing it reveals it), and so does
+  // one that is off the screen altogether.
+  if (revealable || (screen !== undefined && isOffScreen(placement, screen)))
+    return target.visible ? target : Object.freeze({ ...target, visible: true });
   const focusable = target.focusable && placement.visible;
   return focusable === target.focusable && placement.visible === target.visible
     ? target
@@ -425,7 +432,13 @@ function projectNativeTargets(
   const targets = Object.freeze(
     artifacts.targets.map((target) => {
       const node = target.nodeId.toString(10);
-      return projectTarget(target, placements.get(node), revealable.has(node), placements.size);
+      return projectTarget(
+        target,
+        placements.get(node),
+        revealable.has(node),
+        evidence.commit.geometry?.witness,
+        placements.size,
+      );
     }),
   );
   const enabledTargetIds = new Set(
@@ -460,6 +473,7 @@ function patchTargets(
   placements: NativeInteractionGeometry["placements"],
   base: NativeProjection,
   nodes: readonly string[],
+  screen: NativeGeometryWitness | undefined,
 ): ProjectedTargets | undefined {
   const positions = targetPositions(artifacts.targets);
   if (positions === null || base.parts.targets.length !== artifacts.targets.length) {
@@ -478,6 +492,7 @@ function patchTargets(
       source,
       placement,
       placement !== undefined && isScrollRevealable(placement, byNode),
+      screen,
       byNode.size,
     );
     if (projected.focusable === held.focusable && projected.visible === held.visible) continue;
