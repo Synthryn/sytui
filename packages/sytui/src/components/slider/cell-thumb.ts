@@ -17,24 +17,19 @@ export const ThumbTravelContext = createContext<number | null>(null);
 
 /** What a side of the thumb shows: the fill, the disabled fill or the bare track. */
 export type ThumbSide = "fill" | "disabled-fill" | "track";
-export type ThumbTone = "foreground" | "ring" | "disabled";
+export type ThumbTone = "foreground" | "ring";
 
 /** The thumb colour behind a glyph of the side before it, which fills from the left. */
 const BEFORE: Readonly<Record<ThumbTone, Readonly<Record<ThumbSide, string>>>> = {
   foreground: {
     fill: "text-primary bg-foreground",
-    "disabled-fill": "text-border bg-foreground",
-    track: "text-muted bg-foreground",
+    "disabled-fill": "text-muted-foreground bg-foreground",
+    track: "text-border bg-foreground",
   },
   ring: {
     fill: "text-primary bg-ring",
-    "disabled-fill": "text-border bg-ring",
-    track: "text-muted bg-ring",
-  },
-  disabled: {
-    fill: "text-primary bg-muted-foreground",
-    "disabled-fill": "text-border bg-muted-foreground",
-    track: "text-muted bg-muted-foreground",
+    "disabled-fill": "text-muted-foreground bg-ring",
+    track: "text-border bg-ring",
   },
 };
 
@@ -42,18 +37,13 @@ const BEFORE: Readonly<Record<ThumbTone, Readonly<Record<ThumbSide, string>>>> =
 const AFTER: Readonly<Record<ThumbTone, Readonly<Record<ThumbSide, string>>>> = {
   foreground: {
     fill: "text-foreground bg-primary",
-    "disabled-fill": "text-foreground bg-border",
-    track: "text-foreground bg-muted",
+    "disabled-fill": "text-foreground bg-muted-foreground",
+    track: "text-foreground bg-border",
   },
   ring: {
     fill: "text-ring bg-primary",
-    "disabled-fill": "text-ring bg-border",
-    track: "text-ring bg-muted",
-  },
-  disabled: {
-    fill: "text-muted-foreground bg-primary",
-    "disabled-fill": "text-muted-foreground bg-border",
-    track: "text-muted-foreground bg-muted",
+    "disabled-fill": "text-ring bg-muted-foreground",
+    track: "text-ring bg-border",
   },
 };
 

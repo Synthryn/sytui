@@ -58,11 +58,12 @@ export interface BarTrackProps {
   fillClassName?: string;
 }
 
-const BAR_TRACK_CLASS_NAME = "bg-muted";
-const BAR_FILL_CLASS_NAME = "text-primary bg-muted";
+/** `border` keeps the unfilled part visible on the page and on a card in both themes. */
+const BAR_TRACK_CLASS_NAME = "bg-border";
+const BAR_FILL_CLASS_NAME = "text-primary bg-border";
 const ASCII_REST_CLASS_NAME = "text-muted-foreground";
 /** The fill colour behind a glyph of the track colour: the first cell of a segment between columns. */
-const BAR_LEAD_CLASS_NAME = "text-muted bg-primary";
+const BAR_LEAD_CLASS_NAME = "text-border bg-primary";
 /** Eighths of a cell the indeterminate segment slides each motion frame: half a cell. */
 const SLIDE_EIGHTHS = 4;
 

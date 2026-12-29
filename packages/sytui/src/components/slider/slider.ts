@@ -64,11 +64,11 @@ export const SliderContext = createSlotContext<SliderProps, DirectHandle>();
 
 const SLIDER_CLASS_NAME = "flex-col w-full";
 const SLIDER_VERTICAL_CLASS_NAME = "flex flex-col w-full items-center";
-const SLIDER_TRACK_CLASS_NAME = "w-full h-[16px] bg-muted";
-/** `border` keeps the unfilled part visible on a card in both themes. */
+/** `border` keeps the unfilled part visible on the page and on a card in both themes. */
+const SLIDER_TRACK_CLASS_NAME = "w-full h-[16px] bg-border";
 const SLIDER_VERTICAL_TRACK_CLASS_NAME = "w-[16px] h-[128px] bg-border";
 const SLIDER_THUMB_CLASS_NAME =
-  "text-foreground data-[hovered]:text-ring data-[dragging]:text-ring data-[focus-visible]:text-ring data-[disabled]:text-muted-foreground";
+  "text-foreground data-[hovered]:text-ring data-[dragging]:text-ring data-[focus-visible]:text-ring";
 const SLIDER_OUTPUT_CLASS_NAME = "text-foreground";
 
 /**
@@ -271,7 +271,7 @@ export function SliderTrack(props: SliderTrackProps): ReactElement {
   const end = Math.max(...percents);
   const span = percent(end - start);
   const fill = createElement("div", {
-    className: `${horizontal ? "absolute top-0 h-full" : "absolute left-0 w-full"} ${pixel ? "rounded-full " : ""}${isDisabled ? "bg-border" : "bg-primary"}`,
+    className: `${horizontal ? "absolute top-0 h-full" : "absolute left-0 w-full"} ${pixel ? "rounded-full " : ""}${isDisabled ? "bg-muted-foreground" : "bg-primary"}`,
     style: horizontal
       ? { [mirrored ? "right" : "left"]: percent(start), width: span }
       : { bottom: percent(start), height: span },
@@ -396,7 +396,7 @@ export function SliderThumb(props: SliderThumbProps): ReactElement {
     horizontal,
     mirrored,
     isSliderDisabled: sliderDisabled,
-    tone: isDisabled ? "disabled" : thumbTone(values),
+    tone: thumbTone(values),
     // The default look only: an author's class or content keeps to whole cells.
     plain: props.className === undefined && props.children === undefined,
   });
