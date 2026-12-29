@@ -463,6 +463,9 @@ class DevRunner {
     if (message.type === "restart") {
       this.#log(`sytui dev: ${relative(this.#cwd, message.reason)}`);
       this.#queue = this.#queue.then(() => this.#restart());
+    } else if (message.type === "failed") {
+      // The app shows it; the terminal is its screen.
+      this.#options.log?.(`sytui dev: ${message.text}`);
     } else if (!this.#sources.has(message.path)) {
       this.#sources.add(message.path);
       const since = wallClock();
