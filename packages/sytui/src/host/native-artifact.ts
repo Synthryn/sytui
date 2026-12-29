@@ -7,6 +7,7 @@ import {
 import { readFileSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { digestIdentity, digestRemembered, verifiedDigest } from "./native-digest-memo.ts";
+import { processReport } from "./process-report.ts";
 import { cancelPrefetchedDigest, claimPrefetchedDigest } from "./native-digest-prefetch.ts";
 import { isRecord } from "../runtime/guards.ts";
 
@@ -546,7 +547,7 @@ function readGeneratedManifest(
 
 function detectLibc(): NativeLibc | null {
   try {
-    const report: unknown = process.report?.getReport();
+    const report = processReport();
     const header = isRecord(report) ? report.header : undefined;
     if (isRecord(header) && typeof header.glibcVersionRuntime === "string") return "gnu";
   } catch {

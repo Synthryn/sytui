@@ -41,7 +41,9 @@ export function rememberDigestsIn(file: string | undefined): void {
 function loadEntries(file: string): Map<string, string> {
   const entries = nativeMap<string, string>();
   try {
-    const text = readPrivateFile(file);
+    const text = readPrivateFile(file, (reason) =>
+      logSuppressedFailure("sytui.native.digest-memo-refused", reason),
+    );
     if (text === undefined) return entries;
     const value: unknown = JSON.parse(text);
     if (!isRecord(value) || value.version !== MEMO_VERSION || !isRecord(value.files))
