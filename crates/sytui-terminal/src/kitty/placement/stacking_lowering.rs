@@ -41,18 +41,40 @@ fn build_stacking_plan(
     Ok(KittyStackingPlan { entries, promotions, cell_background_promotions })
 }
 
+/// Room left between the values of images that cover one another, so that one can later come
+/// between or above them without renumbering any.
+const Z_GAP: i32 = 1 << 10;
+/// Values below this are numbered anew, long before they could reach the cell backgrounds.
+const LOWEST_KEPT_Z: i32 = -(1 << 29);
+
 /// Number each image by the images it covers or is covered by only, so a picture entering or
-/// leaving elsewhere on the screen does not renumber, and so re-place, the others.
+/// leaving elsewhere on the screen does not renumber, and so re-place, the others. An image keeps
+/// the value its placement has unless it would then stack wrongly.
 fn remap_image_only_below_text_z(ordered: &mut [KittyStackingEntry]) {
     let below = PlacementTextLayer::BelowText;
     let mut placed = Vec::<(KittyStackingBounds, i32)>::new();
-    for entry in ordered.iter_mut().rev() {
-        if entry.kind.is_image() && entry.text_layer == below {
-            let over = placed.iter().filter(|(bounds, _)| entry.bounds.overlaps(*bounds));
-            let z = over.map(|(_, z)| *z).min().unwrap_or(0).saturating_sub(1);
-            placed.push((entry.bounds, z));
-            *entry = entry.with_effective_z_index(z);
+    for index in (0..ordered.len()).rev() {
+        let entry = ordered[index];
+        if !entry.kind.is_image() || entry.text_layer != below {
+            continue;
         }
+        let over = placed.iter().filter(|(bounds, _)| entry.bounds.overlaps(*bounds));
+        let ceiling = over.map(|(_, z)| *z).min().unwrap_or(0);
+        let kept = entry.previous_z_index().filter(|&z| z < ceiling && z > LOWEST_KEPT_Z);
+        let z = kept.unwrap_or_else(|| {
+            let step = ceiling.saturating_sub(Z_GAP);
+            let floor = ordered[..index]
+                .iter()
+                .filter(|under| under.text_layer == below && entry.bounds.overlaps(under.bounds))
+                .filter_map(|under| under.previous_z_index())
+                .max();
+            match floor {
+                Some(floor) if floor < ceiling - 1 => step.max(floor + (ceiling - floor) / 2),
+                _ => step,
+            }
+        });
+        placed.push((entry.bounds, z));
+        ordered[index] = entry.with_effective_z_index(z);
     }
     placed.clear();
     for entry in ordered.iter_mut() {

@@ -75,7 +75,7 @@ fn tmux_wraps_every_kitty_command_but_not_cell_bytes() {
         .with_placement_route(KittyPlacementMode::Direct, true)
         .prepare(b"cells", &plan, Some(&text), Some(&graphics))
         .expect("tmux direct frame");
-    let expected = b"\x1bPtmux;\x1b\x1b_Ga=t,f=32,t=d,s=1,v=1,i=1,m=0,q=2;/////w==\x1b\x1b\\\x1b\\cells\x1b7\x1b[1;1H\x1bPtmux;\x1b\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1,C=1,z=-1,q=2\x1b\x1b\\\x1b\\\x1b8";
+    let expected = b"\x1bPtmux;\x1b\x1b_Ga=t,f=32,t=d,s=1,v=1,i=1,m=0,q=2;/////w==\x1b\x1b\\\x1b\\cells\x1b7\x1b[1;1H\x1bPtmux;\x1b\x1b_Ga=p,i=1,p=1,x=0,y=0,w=1,h=1,c=1,r=1,C=1,z=-1024,q=2\x1b\x1b\\\x1b\\\x1b8";
     assert_eq!(frame.as_bytes(), expected.as_slice());
 }
 
@@ -332,4 +332,49 @@ fn a_clipped_picture_keeps_its_whole_virtual_placement_and_shows_the_cells_in_vi
         frame.contains(&format!("\x1b[1;2H\x1b[49m{KITTY_PLACEHOLDER}{}{}", mark(0), mark(1))),
         "{frame:?}"
     );
+}
+
+#[test]
+fn only_the_placeholder_cells_the_frame_wrote_are_written_again() {
+    let (text, graphics) = proof();
+    // Three cells wide and two tall.
+    let rect = ClipRect::new(0, 0, 24, 32);
+    let plan = bridge_plan(rect, Some(rect));
+    let (bridge, _) = placeholder_bridge(false)
+        .prepare(b"", &plan, Some(&text), Some(&graphics))
+        .expect("first frame");
+    // A glyph changed far from the picture, then one in its second row.
+    let outside = "\x1b[4;2H\x1b[0mx\x1b]8;;\x1b\\y\x1b[?25h";
+    let (bridge, frame) =
+        bridge.prepare(outside.as_bytes(), &plan, Some(&text), Some(&graphics)).expect("outside");
+    assert_eq!(utf8(&frame), outside);
+    let inside = "\x1b[2;2H\x1b[0m ";
+    let (_, frame) =
+        bridge.prepare(inside.as_bytes(), &plan, Some(&text), Some(&graphics)).expect("inside");
+    assert_eq!(
+        utf8(&frame),
+        format!(
+            "{inside}\x1b7\x1b[38;5;1;58;2;0;0;1m\x1b[2;2H\x1b[49m{}\x1b[39;49;59m\x1b8",
+            cell(1, 1)
+        )
+    );
+}
+
+#[test]
+fn a_picture_that_leaves_shows_the_one_under_it_again() {
+    let (text, graphics) = proof();
+    let under = row_plan(0);
+    let mut both = row_plan(0);
+    both.resources.push(KittyFrameResource { id: 2, ..both.resources[0].clone() });
+    both.placements.push(KittyFramePlacement {
+        id: 2,
+        resource_id: 2,
+        source_order: 1,
+        ..both.placements[0]
+    });
+    let (bridge, _) =
+        placeholder_bridge(false).prepare(b"", &both, Some(&text), Some(&graphics)).expect("both");
+    let (_, frame) = bridge.prepare(b"", &under, Some(&text), Some(&graphics)).expect("one left");
+    let frame = utf8(&frame);
+    assert!(frame.contains(&format!("58;2;0;0;1m\x1b[1;1H\x1b[49m{}", cell(0, 0))), "{frame:?}");
 }

@@ -207,6 +207,7 @@ pub struct KittyStackingEntry {
     /// profile-aware lowering. It is ignored for non-image entries.
     pub cell_background: KittyCellBackgroundIntent,
     effective_z_index: Option<i32>,
+    previous_z_index: Option<i32>,
     native_eligible: bool,
 }
 
@@ -232,6 +233,7 @@ impl KittyStackingEntry {
             text_layer: PlacementTextLayer::BelowText,
             cell_background: KittyCellBackgroundIntent::Absent,
             effective_z_index: None,
+            previous_z_index: None,
             native_eligible: true,
         }
     }
@@ -269,6 +271,16 @@ impl KittyStackingEntry {
     pub const fn with_cell_background_intent(mut self, intent: KittyCellBackgroundIntent) -> Self {
         self.cell_background = intent;
         self
+    }
+
+    /// Give the value the terminal holds for this image's placement, so it is kept.
+    pub(crate) const fn with_previous_z_index(mut self, previous: Option<i32>) -> Self {
+        self.previous_z_index = previous;
+        self
+    }
+
+    pub(in crate::kitty::placement::stacking) const fn previous_z_index(self) -> Option<i32> {
+        self.previous_z_index
     }
 
     /// Mark this image as below native text.

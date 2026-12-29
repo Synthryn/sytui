@@ -7,7 +7,7 @@ use std::{
 
 use super::super::model::{KittyFramePlacement, KittyFramePlan, is_uniform};
 use super::KittyFrameBridge;
-use sytui_protocol::ClipRect;
+use super::coverage::with_covered_surfaces;
 
 const MAX_FRAME_UPLOAD_BYTES: usize = crate::MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES;
 /// Pixels that go through a temporary file are neither compressed nor sent over the terminal
@@ -174,56 +174,14 @@ fn unadmitted<'a>(
 }
 
 /// The source orders of the surfaces drawn by cells: those with a visible placement whose image
-/// `admitted` leaves out, and every surface under one of them that shares a cell with it. Images
-/// cover cell backgrounds and text, so a scrim in cells would dim nothing an image shows, and a
-/// popover in cells would vanish behind the card below it.
-///
-/// A surface goes whole: an admitted band of it would draw its text a second time over the cells.
+/// `admitted` leaves out, and those they would be hidden under.
 pub(super) fn deferred_orders(
     plan: &KittyFramePlan,
     admitted: &BTreeSet<(u64, u64)>,
 ) -> BTreeSet<u64> {
-    let mut deferred = unadmitted(plan, admitted)
-        .map(KittyFramePlacement::engine_source_order)
-        .collect::<BTreeSet<_>>();
-    if deferred.is_empty() {
-        return deferred;
-    }
-    let mut surfaces = BTreeMap::<(i32, u64), Vec<ClipRect>>::new();
-    for placement in &plan.placements {
-        if let Some(visible) = placement.visible_destination {
-            surfaces
-                .entry((placement.z_index, placement.engine_source_order()))
-                .or_default()
-                .push(cells_of(visible, plan));
-        }
-    }
-    let mut covered = Vec::<ClipRect>::new();
-    for ((_, order), cells) in surfaces.into_iter().rev() {
-        if deferred.contains(&order)
-            || cells.iter().any(|cell| covered.iter().any(|above| above.intersect(*cell).is_some()))
-        {
-            deferred.insert(order);
-            covered.extend(cells);
-        }
-    }
-    deferred
-}
-
-/// The cells a pixel rectangle touches, as a rectangle counted in cells.
-fn cells_of(pixels: ClipRect, plan: &KittyFramePlan) -> ClipRect {
-    let width = plan.geometry.cell_width.max(1);
-    let height = plan.geometry.cell_height.max(1);
-    let left = pixels.x.div_euclid(width.cast_signed());
-    let top = pixels.y.div_euclid(height.cast_signed());
-    let right = pixels.x.saturating_add_unsigned(pixels.width.saturating_add(width - 1));
-    let bottom = pixels.y.saturating_add_unsigned(pixels.height.saturating_add(height - 1));
-    ClipRect::new(
-        left,
-        top,
-        right.div_euclid(width.cast_signed()).abs_diff(left),
-        bottom.div_euclid(height.cast_signed()).abs_diff(top),
-    )
+    let deferred =
+        unadmitted(plan, admitted).map(KittyFramePlacement::engine_source_order).collect();
+    with_covered_surfaces(plan, deferred)
 }
 
 fn visible_resource_keys(plan: &KittyFramePlan) -> BTreeSet<(u64, u64)> {

@@ -10,6 +10,9 @@
 
 use core::fmt::Write as _;
 
+mod touched;
+pub(crate) use touched::TouchedCells;
+
 /// Character that marks a cell as showing part of a Kitty image.
 pub const KITTY_PLACEHOLDER: char = '\u{10EEEE}';
 
@@ -43,7 +46,7 @@ pub const KITTY_PLACEHOLDER_DIACRITICS: [u32; 297] = [
     0x1D187, 0x1D188, 0x1D189, 0x1D1AA, 0x1D1AB, 0x1D1AC, 0x1D1AD, 0x1D242, 0x1D243, 0x1D244,
 ];
 
-/// How Kitty images reach the screen.
+/// How Kitty images reach the screen. Placeholders are for tmux, which redraws the screen itself.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum KittyPlacementMode {
     /// Cursor-anchored `a=p` placements.
@@ -54,16 +57,6 @@ pub enum KittyPlacementMode {
 }
 
 impl KittyPlacementMode {
-    /// Choose the placement mode for a route.
-    ///
-    /// Placeholders are used behind tmux, and whenever the capability probe
-    /// proved direct placements unsupported. Unknown evidence keeps the direct
-    /// path.
-    #[must_use]
-    pub const fn select(behind_tmux: bool, direct_placement_unsupported: bool) -> Self {
-        if behind_tmux || direct_placement_unsupported { Self::Placeholder } else { Self::Direct }
-    }
-
     /// Whether this mode shows images through placeholder cells.
     #[must_use]
     pub const fn is_placeholder(self) -> bool {
@@ -295,7 +288,8 @@ pub(crate) fn encode_vacated_cells(
 }
 
 /// Encode the placeholder cells that show `image_id`/`placement_id` over `rect`. `origin` is the
-/// column and row of the virtual placement's box that the first cell of `rect` shows.
+/// column and row of the virtual placement's box that the first cell of `rect` shows. Only the
+/// cells in `touched` are written: the others still hold what an earlier frame wrote.
 ///
 /// Each run of cells is positioned absolutely, so the caller brackets the result with
 /// cursor save/restore. Columns past the diacritic table carry no marks and
@@ -314,11 +308,11 @@ pub(crate) fn encode_placeholder_cells(
     rect: PlaceholderRect,
     origin: (u32, u32),
     backdrop: Option<&KittyPlaceholderBackdrop>,
+    touched: &TouchedCells,
 ) -> Result<Vec<u8>, &'static str> {
     let table = &KITTY_PLACEHOLDER_DIACRITICS;
     let last_row = origin.1.checked_add(rect.rows);
-    if !last_row.and_then(|rows| usize::try_from(rows).ok()).is_some_and(|rows| rows <= table.len())
-    {
+    if last_row.and_then(|rows| usize::try_from(rows).ok()).is_none_or(|rows| rows > table.len()) {
         return Err("Kitty placeholder placement has more rows than the diacritic table");
     }
     if placement_id > 0x00ff_ffff {
@@ -345,8 +339,9 @@ pub(crate) fn encode_placeholder_cells(
             .and_then(|index| table.get(index))
             .and_then(|mark| char::from_u32(*mark));
         for column in 0..rect.columns {
-            if backdrop
-                .is_some_and(|backdrop| backdrop.has_glyph(rect.column + column, rect.row + row))
+            let at = (rect.column + column, rect.row + row);
+            if !touched.contains(at.0, at.1)
+                || backdrop.is_some_and(|backdrop| backdrop.has_glyph(at.0, at.1))
             {
                 positioned = false;
                 continue;
@@ -362,9 +357,8 @@ pub(crate) fn encode_placeholder_cells(
                 let _ = write!(cells, "\x1b[{};{}H", rect.row + 1 + row, rect.column + 1 + column);
                 positioned = true;
             }
-            let background = backdrop.map_or(KittyPlaceholderBackground::Default, |backdrop| {
-                backdrop.at(rect.column + column, rect.row + row)
-            });
+            let background = backdrop
+                .map_or(KittyPlaceholderBackground::Default, |backdrop| backdrop.at(at.0, at.1));
             if current != Some(background) {
                 push_background(&mut cells, background);
                 current = Some(background);

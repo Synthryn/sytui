@@ -11,12 +11,13 @@ use super::super::validation::{
     KittyFramePlanError, KittyFramePlanErrorKind, absolute_cursor_position, check_encoded_budget,
     lower_plan_placement, resource_identity, supports_in_place_update,
 };
+use super::placeholder_cells::PlaceholderPlacement;
 use super::uploads::{KittyPreparedUploads, transfer_payload};
 use super::{KittyFrameBridge, KittyUploadSlots};
 use crate::kitty_crop::KittyCropResult;
 use crate::kitty_delete::KittyDeletePlan;
 use crate::kitty_geometry::assemble_kitty_geometry;
-use crate::kitty_placeholder::{PlaceholderRect, encode_placeholder_cells};
+use crate::kitty_placeholder::{PlaceholderRect, TouchedCells};
 use crate::{
     GraphicsContentHash, GraphicsDimensions, GraphicsEncoding, GraphicsResourceId,
     GraphicsResourceInput, GraphicsResourceKey, GraphicsResourceKind, KITTY_SIGN_OF_LIFE_QUERY,
@@ -40,7 +41,6 @@ struct SupportedFrame<'a> {
     geometry: &'a TerminalTextGeometryCapabilities,
     graphics: &'a KittyProbeCapabilities,
     allow_in_place_update: bool,
-    cells_changed: bool,
     clears_screen: bool,
 }
 
@@ -61,7 +61,7 @@ type DesiredPlacements =
 #[derive(Default)]
 struct PlacedImages {
     commands: Vec<(KittyStackingKey, Vec<u8>, KittyCommand)>,
-    placeholder_cells: Vec<(KittyStackingKey, Vec<u8>)>,
+    placeholders: Vec<PlaceholderPlacement>,
     tint_sources: Vec<(KittyStackingKey, KittyCropResult, KittyFramePlacement)>,
 }
 
@@ -144,16 +144,10 @@ impl KittyFrameBridge {
         }
         let placeholder = self.placement_mode.is_placeholder();
         // An erase already emptied the cells earlier placements held.
-        let rects_before =
-            if placeholder && !clears_screen { self.placeholder_rects() } else { Vec::new() };
-        let frame = SupportedFrame {
-            plan,
-            geometry,
-            graphics,
-            allow_in_place_update,
-            cells_changed,
-            clears_screen,
-        };
+        let shown_before =
+            if placeholder && !clears_screen { self.shown_placeholders() } else { Vec::new() };
+        let frame =
+            SupportedFrame { plan, geometry, graphics, allow_in_place_update, clears_screen };
         // A changed surface is edited in place where the terminal proved it can, and where the
         // images it holds are still there to edit.
         let allow_frame_edit = graphics.supports_frame_edit() && !placeholder && !clears_screen;
@@ -201,7 +195,10 @@ impl KittyFrameBridge {
         if has_placements {
             envelope.push_graphics(KITTY_CURSOR_RESTORE);
         }
-        self.push_placeholder_cells(&mut envelope, &rects_before, placed.placeholder_cells, tint);
+        let touched = TouchedCells::in_frame(cell_bytes, cells_changed, clears_screen);
+        let placeholder_cells =
+            self.encode_touched_placeholders(&placed.placeholders, &shown_before, touched)?;
+        self.push_placeholder_cells(&mut envelope, &shown_before, placeholder_cells, tint);
         // Answered after every command before it. Nothing comes back through tmux.
         if has_puts && !self.tmux_passthrough {
             envelope.push_graphics(KITTY_SIGN_OF_LIFE_QUERY);
@@ -260,7 +257,11 @@ impl KittyFrameBridge {
             let admitted = match planned.remove(&(*id, *generation)) {
                 Some(edit) => {
                     edits.insert((*id, *generation), edit.regions);
-                    self.images.adopt(edit.old, key)
+                    let adopted = self.images.adopt(edit.old, key);
+                    if let Ok(image) = adopted {
+                        self.follow_image(edit.old, image)?;
+                    }
+                    adopted
                 }
                 None => match self.revive_image((*id, *generation), key, &mut retired)? {
                     Some(revived) => Ok(revived),
@@ -337,6 +338,17 @@ impl KittyFrameBridge {
             stack_entries.push(entry);
             desired.insert(placement.id, (*placement, image, result));
         }
+        if frame.allow_in_place_update {
+            self.rebind_placements(&desired, deletes)?;
+        }
+        for entry in &mut stack_entries {
+            let previous = self.placement_tokens.get(&entry.identity).filter(|token| {
+                desired
+                    .get(&entry.identity)
+                    .is_some_and(|(_, image, _)| token.image().key() == image.key())
+            });
+            *entry = entry.with_previous_z_index(previous.map(|token| token.z_index()));
+        }
         let stacking = if stack_entries
             .iter()
             .all(|entry| entry.kind.is_image() && entry.cell_background.is_absent())
@@ -349,9 +361,6 @@ impl KittyFrameBridge {
             KittyFramePlanError::new(KittyFramePlanErrorKind::Geometry, error.to_string())
         })?;
 
-        if frame.allow_in_place_update {
-            self.rebind_placements(&desired, deletes)?;
-        }
         let existing_ids = self.placement_tokens.keys().copied().collect::<Vec<_>>();
         for id in existing_ids {
             if !desired.contains_key(&id) {
@@ -431,25 +440,16 @@ impl KittyFrameBridge {
             self.placement_geometry.insert(placement.id, result);
             if placeholder {
                 placed.tint_sources.push((entry.key(), result, placement));
-                if changed || frame.cells_changed {
-                    let cells = PlaceholderRect::of(result.footprint)
-                        .and_then(|rect| {
-                            encode_placeholder_cells(
-                                token.image_id().get(),
-                                token.id().get(),
-                                rect,
-                                origin,
-                                self.placeholder_backdrop.as_deref(),
-                            )
-                        })
-                        .map_err(|reason| {
-                            KittyFramePlanError::new(KittyFramePlanErrorKind::Geometry, reason)
-                        })?;
-                    // Every cell of the footprint may hold text of its own.
-                    if !cells.is_empty() {
-                        placed.placeholder_cells.push((entry.key(), cells));
-                    }
-                }
+                let rect = PlaceholderRect::of(result.footprint).map_err(|reason| {
+                    KittyFramePlanError::new(KittyFramePlanErrorKind::Geometry, reason)
+                })?;
+                placed.placeholders.push(PlaceholderPlacement {
+                    key: entry.key(),
+                    token,
+                    rect,
+                    origin,
+                    changed,
+                });
                 if changed || frame.clears_screen {
                     placed.commands.push((entry.key(), Vec::new(), command));
                 }

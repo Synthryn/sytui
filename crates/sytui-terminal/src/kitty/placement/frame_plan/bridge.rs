@@ -23,7 +23,9 @@ use crate::{
 };
 
 mod budget;
+mod coverage;
 mod kept;
+mod placeholder_cells;
 mod supported;
 mod tint;
 mod uploads;
@@ -143,16 +145,6 @@ impl KittyFrameBridge {
     /// the image's colour where that is one opaque colour. Direct placements ignore them.
     pub fn set_placeholder_backdrop(&mut self, backdrop: Option<crate::KittyPlaceholderBackdrop>) {
         self.placeholder_backdrop = backdrop.map(Arc::new);
-    }
-
-    /// The cells every current placement shows through placeholders.
-    pub(super) fn placeholder_rects(&self) -> Vec<crate::kitty_placeholder::PlaceholderRect> {
-        self.placement_geometry
-            .values()
-            .filter_map(|result| {
-                crate::kitty_placeholder::PlaceholderRect::of(result.footprint).ok()
-            })
-            .collect()
     }
 
     /// Choose how images reach the screen on this route.

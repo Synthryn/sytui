@@ -133,3 +133,10 @@ fn lost_trust_a_new_route_or_session_and_exit_free_kept_images() {
         }
     }
 }
+
+#[test]
+fn a_picture_opening_on_top_places_nothing_under_it_again() {
+    let (bridge, _) = show(&KittyFrameBridge::new(), &[1, 2]);
+    let (_, opened) = show(&bridge, &[1, 2, 3]);
+    assert_eq!(count(&opened, "a=p,"), 1);
+}
