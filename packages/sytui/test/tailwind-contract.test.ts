@@ -147,4 +147,9 @@ describe("official Tailwind record boundary", () => {
     ])
       expect(() => encodeProgramRecord(value)).toThrow("tailwind_record.value");
   });
+
+  it("checks a record once: its own result passes, a copy of it is checked again", () => {
+    expect(validateProgramRecord(base)).toBe(base);
+    expect(() => encodeProgramRecord({ ...base, programId: 0 })).toThrow("tailwind_record.value");
+  });
 });

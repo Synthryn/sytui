@@ -215,7 +215,15 @@ function condition(value: unknown, depth: number, budget: { nodes: number }): Co
       return fail("tailwind_record.value");
   }
 }
+/** Records this module built: they are deeply read-only, so checking one again finds the same. */
+const validated = new WeakSet<object>();
+
+function isValidated(value: unknown): value is ProgramRecord {
+  return typeof value === "object" && value !== null && validated.has(value);
+}
+
 export function validateProgramRecord(value: unknown): ProgramRecord {
+  if (isValidated(value)) return value;
   const v = object(value);
   keys(v, [
     "programId",
@@ -238,7 +246,7 @@ export function validateProgramRecord(value: unknown): ProgramRecord {
   if (subject === "self" && !(filter.kind === "and" && filter.children.length === 0)) {
     fail("tailwind_record.value");
   }
-  return {
+  const record: ProgramRecord = {
     programId,
     origin: choice(v.origin, ["class", "inline"]),
     candidate: text(v.candidate),
@@ -273,6 +281,8 @@ export function validateProgramRecord(value: unknown): ProgramRecord {
       selector: text(source.selector),
     },
   };
+  validated.add(record);
+  return record;
 }
 const KINDS = [
   "and",

@@ -171,6 +171,7 @@ interface OpaqueRoot {
   readonly current: unknown;
 }
 
+  knows: (): boolean => true,
 const NO_CLASSES: ClassPolicy = Object.freeze({
   prime: (): void => undefined,
   admit: (): readonly number[] => [],

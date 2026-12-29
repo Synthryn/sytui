@@ -117,7 +117,7 @@ export class DirectSink {
   /** The caret the host last reported per input, and the `input*` properties sent for it. */
   readonly #carets = new WeakMap<DirectInstance, DirectInputCaret>();
   readonly #sentCarets = new WeakMap<DirectInstance, Map<string, SlicePropertyValue>>();
-  /** Class strings of instances created since the last prime: the compiler builds them in one pass. */
+  /** Class strings rendered since the last prime: the compiler builds them in one pass. */
   readonly #unprimed = new Set<string>();
   #disposed = false;
 
@@ -161,7 +161,11 @@ export class DirectSink {
     if (kind === "text") text = textOfChildren(props.children);
     else if (kind === "input") text = inputText(props);
     const className = classNameOf(props);
-    if (className !== "") this.#unprimed.add(className);
+    if (className !== "") {
+      // React asked `ownsText` parents first; the sheet takes the order of creation, children first.
+      this.#unprimed.delete(className);
+      this.#unprimed.add(className);
+    }
     return createInstance(this.#options.nodeAllocator, type, kind, props, text, owner, tag);
   }
 
@@ -170,6 +174,11 @@ export class DirectSink {
     return createInstance(this.#options.nodeAllocator, "#text", "text", {}, text);
   }
 
+    // React asks this while it renders, for updates as well as mounts: the last chance to learn
+    // every new class of a commit before the first of them is admitted.
+    const className = classNameOf(props);
+    if (className !== "" && !this.#options.classPolicy.knows(className))
+      this.#unprimed.add(className);
   /** Whether React makes no child fibers for these props. */
   ownsText(type: string, props: Props): boolean {
     return type === "text" && isTextContent(props.children);

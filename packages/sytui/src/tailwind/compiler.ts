@@ -163,14 +163,18 @@ interface CachedString {
 function appTheme(theme: string): string {
   const bare = theme.replaceAll(/\/\*[\s\S]*?\*\//g, "");
   // Both take away the class names the library's components are written with.
-  const breaking = /@(?:import|theme)\b[^;{]*\bprefix\([^)]*\)|(?<![\w-])--\*\s*:\s*initial/.exec(bare);
+  const breaking = /@(?:import|theme)\b[^;{]*\bprefix\([^)]*\)|(?<![\w-])--\*\s*:\s*initial/.exec(
+    bare,
+  );
   if (breaking !== null) {
     throw new RangeError(
       `tailwind.theme cannot use "${breaking[0]}": the classes of SyTUI's components would stop resolving`,
     );
   }
-  const own = bare
-    .replaceAll(/@import\s+(?:url\()?["']tailwindcss(?:\/[\w.-]+)?["']\)?[^;]*;/g, "");
+  const own = bare.replaceAll(
+    /@import\s+(?:url\()?["']tailwindcss(?:\/[\w.-]+)?["']\)?[^;]*;/g,
+    "",
+  );
   const unsupported = /@(?:import|plugin|config)\s[^;{]*/.exec(own);
   if (unsupported !== null) {
     throw new RangeError(
@@ -318,7 +322,7 @@ class Session implements TailwindCompiler {
       entry.branches = branches;
       entry.selectors = refs.map((r) => r.selector);
       this.materialize(entry);
-      for (const record of entry.records) validateProgramRecord(record);
+      entry.records = entry.records.map(validateProgramRecord);
     } catch (error) {
       if (error instanceof UnsupportedError) entry = this.hold(name, "unsupported", error.message);
       else if (error instanceof RecordContractError)

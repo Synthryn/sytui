@@ -332,6 +332,21 @@ function reportProblems(
   for (const problem of classProblems(result)) report({ ...problem, source }, context);
 }
 
+/** The packet of a record, encoded once per record object. */
+function packetEncoder<Program extends object>(
+  encode: (record: Program) => Uint8Array,
+): (record: Program) => Uint8Array {
+  const packets = new WeakMap<Program, Uint8Array>();
+  return (record) => {
+    let bytes = packets.get(record);
+    if (bytes === undefined) {
+      bytes = encode(record);
+      packets.set(record, bytes);
+    }
+    return bytes;
+  };
+}
+
 export function createClassPolicy<Program extends ProgramIdentity>(
   options: ClassPolicyOptions<Program>,
 ): ClassPolicy {
@@ -344,7 +359,7 @@ export function createClassPolicy<Program extends ProgramIdentity>(
   const retained = new Map<string, Retained>();
   const inline = new Map<string, Retained>();
   const retiredInline: number[] = [];
-  const packets = new WeakMap<object, Uint8Array>();
+  const packet = packetEncoder(encode);
   let seenGeneration = 0;
   /** The official sheet grew after some retained source was compiled. */
   let stale = false;
@@ -352,15 +367,6 @@ export function createClassPolicy<Program extends ProgramIdentity>(
     stale = true;
     requestFrame?.();
   });
-
-  const packet = (record: Program): Uint8Array => {
-    let bytes = packets.get(record);
-    if (bytes === undefined) {
-      bytes = encode(record);
-      packets.set(record, bytes);
-    }
-    return bytes;
-  };
 
   /** Queues the records the registry lacks and returns the distinct ids in class order. */
   const collect = (records: readonly Program[]): number[] => {
@@ -382,6 +388,7 @@ export function createClassPolicy<Program extends ProgramIdentity>(
       return stale;
     },
     prime: (sources) => compiler.prime(sources),
+    knows: (source) => retained.has(source),
 
     admit(source, context) {
       const result = compiler.compileClasses(source);
