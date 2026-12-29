@@ -55,6 +55,7 @@ pub(in crate::session) fn patch_hit_geometry(
         region.rect = native_interaction_rect(&moved.rect);
         region.clip_rect = moved.clip_rect.as_ref().map(native_interaction_rect);
         region.owner_span = moved.owner_span.as_ref().map(native_interaction_rect);
+        region.parts = moved.parts.as_deref().map(native_parts);
         region.visible = moved.visible;
         updates.push((*index, region));
     }
@@ -127,6 +128,7 @@ fn native_hit_region(
     let mut hit = HitRegion::new(target, owner, native_interaction_rect(&region.rect));
     hit.clip_rect = region.clip_rect.as_ref().map(native_interaction_rect);
     hit.owner_span = region.owner_span.as_ref().map(native_interaction_rect);
+    hit.parts = region.parts.as_deref().map(native_parts);
     hit.scroll_offset = Some(ScrollOffset::new(
         i64::from(region.scroll_offset.columns),
         i64::from(region.scroll_offset.rows),
@@ -349,6 +351,10 @@ pub(in crate::session) fn native_interaction_rect(
     rect: &crate::NativeGeometryRect,
 ) -> InteractionRect {
     InteractionRect::new(i64::from(rect.column), i64::from(rect.row), rect.width, rect.height)
+}
+
+fn native_parts(parts: &[crate::NativeGeometryRect]) -> Vec<InteractionRect> {
+    parts.iter().map(native_interaction_rect).collect()
 }
 
 pub(in crate::session) fn same_geometry_target(

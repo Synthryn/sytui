@@ -460,8 +460,8 @@ function nativeHitRegionForArtifact(
 function nativeHitRegionValues(
   region: InputInteractionArtifactSnapshot["hitRegions"][number],
   nativeHitRegion: NativeGeometryHitRegion | undefined,
-): Pick<NativeInteractionHitRegion, "rect" | "clipRect" | "ownerSpan" | "scrollOffset"> {
-  const { rect, clipRect, ownerSpan } = nativeHitRegion ?? region;
+): Pick<NativeInteractionHitRegion, "rect" | "clipRect" | "ownerSpan" | "parts" | "scrollOffset"> {
+  const { rect, clipRect, ownerSpan, parts } = nativeHitRegion ?? region;
   const scrollOffset =
     nativeHitRegion === undefined
       ? region.scrollOffset
@@ -470,6 +470,7 @@ function nativeHitRegionValues(
     rect: Object.freeze({ ...rect }),
     ...(clipRect === undefined ? {} : { clipRect }),
     ...(ownerSpan === undefined ? {} : { ownerSpan }),
+    ...(parts === undefined ? {} : { parts }),
     ...(scrollOffset === undefined ? {} : { scrollOffset }),
   };
 }
@@ -556,6 +557,7 @@ function buildHitRegionForGeometry(
     rect: Object.freeze({ ...region.rect }),
     ...(region.clipRect === undefined ? {} : { clipRect: region.clipRect }),
     ...(region.ownerSpan === undefined ? {} : { ownerSpan: region.ownerSpan }),
+    ...(region.parts === undefined ? {} : { parts: region.parts }),
     scrollOffset: Object.freeze({
       column: region.scrollOffset.columns,
       row: region.scrollOffset.rows,

@@ -53,10 +53,22 @@ function sameRect(next: OptionalRect, published: OptionalRect): boolean {
   );
 }
 
+function sameParts(
+  next: readonly InteractionRect[] | undefined,
+  published: readonly InteractionRect[] | undefined,
+): boolean {
+  if (next === undefined || published === undefined) return next === published;
+  return (
+    next.length === published.length &&
+    next.every((part, index) => sameRect(part, published[index]))
+  );
+}
+
 /** Whether projecting `region` onto the published `original` would rebuild exactly `original`. */
 function repeatsOriginal(region: NativeInteractionHitRegion, original: ArtifactRegion): boolean {
   return (
     sameRect(region.rect, original.rect) &&
+    sameParts(region.parts, original.parts) &&
     (region.clipRect === undefined || sameRect(region.clipRect, original.clipRect)) &&
     (region.ownerSpan === undefined || sameRect(region.ownerSpan, original.ownerSpan)) &&
     (region.scrollOffset === undefined ||
@@ -103,9 +115,18 @@ export function projectedHitRegion(
       pointerEvents: targetArtifact.pointerEvents,
       disabled: targetArtifact.disabled,
     });
+  // The parts go with the rectangle: without new ones the region covers all of it.
+  const { parts: _, ...whole } = derived;
   const projected = Object.freeze({
-    ...derived,
+    ...whole,
     rect: nativeRect(region.rect, "evidence.hit-region.rect"),
+    ...(region.parts === undefined
+      ? {}
+      : {
+          parts: Object.freeze(
+            region.parts.map((part) => nativeRect(part, "evidence.hit-region.parts")),
+          ),
+        }),
     ...(region.clipRect === undefined
       ? {}
       : {
@@ -128,7 +149,7 @@ export function projectedHitRegion(
     ...(region.paintOrder === undefined ? {} : { paintOrder: region.paintOrder }),
     ...(region.visible === undefined ? {} : { visible: region.visible }),
   });
-  // Every part of `projected` is a primitive, a rectangle frozen above, or taken from `original`:
+  // Every field of `projected` is a primitive, rectangles frozen above, or taken from `original`:
   // it is deeply frozen data when `original` is, and publication need not walk it again.
   if (original === undefined || DEEP_FROZEN.has(original)) DEEP_FROZEN.add(projected);
   // An unchanged region keeps the published (already frozen) record.

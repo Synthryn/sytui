@@ -405,6 +405,7 @@ fn bound_hit_regions(
                 // Layout placements already include every scroll translation; applying this
                 // one's offset again would move the region twice.
                 scroll_offset: NativeGeometryScroll { columns: 0, rows: 0 },
+                parts: None,
                 visible: placement.visible,
                 paint_order,
                 backdrop: placement.backdrop,

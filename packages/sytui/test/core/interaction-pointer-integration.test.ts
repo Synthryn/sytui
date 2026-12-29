@@ -5,6 +5,37 @@ import { HitTester, PointerRouter } from "../../src/core/interaction-pointer.ts"
 import { pointerTarget } from "./interaction-support.ts";
 
 describe("SyTUI pointer interaction integration", () => {
+  it("hits a region with parts on them, and what is behind it between them", () => {
+    const region = { layer: "content", visible: true, pointerEvents: "auto" } as const;
+    const hitTester = new HitTester();
+    hitTester.replace([
+      {
+        ...region,
+        targetId: 1n,
+        ownerId: 1n,
+        rect: { column: 0, row: 0, width: 12, height: 2 },
+        paintOrder: 0,
+      },
+      {
+        ...region,
+        targetId: 2n,
+        ownerId: 2n,
+        rect: { column: 0, row: 0, width: 12, height: 2 },
+        parts: [
+          { column: 4, row: 0, width: 8, height: 1 },
+          { column: 0, row: 1, width: 4, height: 1 },
+        ],
+        paintOrder: 1,
+      },
+    ]);
+    const target = (column: number, row: number) => hitTester.hitTest(column, row);
+    const [behind, broken] = [{ value: { targetId: 1n } }, { value: { targetId: 2n } }];
+    expect(target(3, 0)).toMatchObject(behind);
+    expect(target(4, 0)).toMatchObject(broken);
+    expect(target(3, 1)).toMatchObject(broken);
+    expect(target(4, 1)).toMatchObject(behind);
+  });
+
   it("hits only visible owner spans in final layer/paint order and activates on matching release", () => {
     const hitTester = new HitTester();
     expect(

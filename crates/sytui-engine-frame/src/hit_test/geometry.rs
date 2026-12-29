@@ -140,6 +140,17 @@ pub(super) fn contains(rect: InteractionRect, column: i64, row: i64) -> bool {
     column >= rect.column && column < right && row >= rect.row && row < bottom
 }
 
+/// Whether a point in the rectangle of `region` is on one of its parts, when it has any.
+pub(super) fn in_parts(region: &HitRegion, column: i64, row: i64) -> bool {
+    let Some(parts) = &region.parts else {
+        return true;
+    };
+    let scrolled = region.scroll_offset.map_or((0, 0), |offset| (offset.column, offset.row));
+    let left = region.rect.column.saturating_sub(scrolled.0);
+    let top = region.rect.row.saturating_sub(scrolled.1);
+    parts.iter().any(|part| contains(*part, column - left, row - top))
+}
+
 pub(super) fn is_higher(candidate: &HitTestResult, current: &HitTestResult) -> bool {
     let layer = candidate.layer.rank().cmp(&current.layer.rank());
     if layer != std::cmp::Ordering::Equal {

@@ -123,6 +123,7 @@ function copyHitRegion(value: SytuiHitRegion): SytuiHitRegion {
     rect: copyRect(value.rect),
     ...(value.clipRect === undefined ? {} : { clipRect: copyNullableRect(value.clipRect) }),
     ...(value.ownerSpan === undefined ? {} : { ownerSpan: copyNullableRect(value.ownerSpan) }),
+    ...(value.parts === undefined ? {} : { parts: Object.freeze(value.parts.map(copyRect)) }),
     ...(value.scrollOffset === undefined
       ? {}
       : { scrollOffset: Object.freeze({ ...value.scrollOffset }) }),

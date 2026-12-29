@@ -268,3 +268,97 @@ fn pointer_press_receipt_allows_selection_start_only_on_selectable_text() {
     assert!(!press_allowed(b"\x1b[<0;2;1M"), "plain text is not selectable");
     assert!(press_allowed(b"\x1b[<0;2;2M"), "selectable text starts a selection");
 }
+
+/// Commits "see " + a link + " end" in a block of 12 columns and returns what is under each cell of
+/// its two rows: `L` for the link and `.` for anything else.
+fn link_cells(session: &NativeSession, transaction: u64, label: &str) -> [String; 2] {
+    let style = |node: u64, name: &str, value: &str| Mutation::SetStyle {
+        handle: handle(node),
+        name: bounded_text(name),
+        value: PropertyValue::Text(bounded_text(value)),
+    };
+    let text = |node, parent, value| Mutation::CreateText {
+        handle: handle(node),
+        parent: handle(parent),
+        text: bounded_text(value),
+    };
+    let mutations = if transaction == 1 {
+        vec![
+            Mutation::CreateRoot { handle: handle(1) },
+            Mutation::CreateView { handle: handle(2), parent: handle(1) },
+            style(2, "display", "block"),
+            Mutation::SetStyle {
+                handle: handle(2),
+                name: bounded_text("width"),
+                value: PropertyValue::Integer(12),
+            },
+            text(3, 2, "see "),
+            Mutation::CreateView { handle: handle(4), parent: handle(2) },
+            style(4, "display", "inline"),
+            Mutation::SetProperty {
+                handle: handle(4),
+                name: bounded_text("actionable"),
+                value: PropertyValue::Bool(true),
+            },
+            text(5, 4, label),
+            text(6, 2, " end"),
+        ]
+    } else {
+        vec![Mutation::SetText { handle: handle(5), text: bounded_text(label) }]
+    };
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        mutations
+            .into_iter()
+            .chain([Mutation::Commit {
+                transaction: TransactionId::new(transaction).assert_value("transaction"),
+            }])
+            .collect(),
+    )
+    .assert_value("link batch")
+    .encode()
+    .assert_value("encoded link batch");
+    session
+        .commit_with_context_handle(
+            &batch,
+            crate::NativeCommitContext {
+                session_generation: String::from("9"),
+                target_bindings: Some(
+                    (1..=6).map(|node| target_binding(9000 + node, node, 1)).collect(),
+                ),
+                ..commit_context("4", "2", 12, 2)
+            },
+        )
+        .assert_value("link commit accepted");
+    drain_ready_events(session, 1);
+    [0, 1].map(|row| {
+        (0..12)
+            .map(|column| {
+                let hit = session.hit_test_handle(column, row, None).assert_value("hit query");
+                let on_link =
+                    hit.is_some_and(|hit| ["9004", "9005"].contains(&hit.target.node.as_str()));
+                if on_link { 'L' } else { '.' }
+            })
+            .collect()
+    })
+}
+
+#[test]
+fn a_link_on_two_lines_is_hit_on_either_part_and_not_between() {
+    let session = NativeSession::with_event_limit(2);
+    // see the long
+    // link end
+    assert_eq!(link_cells(&session, 1, "the long link"), ["....LLLLLLLL", "LLLL........"]);
+    // see a longer
+    // link end     (the same rectangle around both parts, other words)
+    assert_eq!(link_cells(&session, 2, "a longer link"), ["....LLLLLLLL", "LLLL........"]);
+    // see one
+    // elephants end
+    assert_eq!(link_cells(&session, 3, "one tusk"), ["....LLLLLLLL", "............"]);
+    // see the
+    // longer link
+    assert_eq!(link_cells(&session, 4, "the longer link"), ["....LLL.....", "LLLLLLLLLLL."]);
+    // see they
+    // longer link  (only the parts changed: the rectangle around them did not)
+    assert_eq!(link_cells(&session, 5, "they longer link"), ["....LLLL....", "LLLLLLLLLLL."]);
+}

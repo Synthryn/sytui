@@ -11,8 +11,8 @@ mod store;
 
 use crate::{InteractionRect, MAX_HIT_REGIONS};
 use geometry::{
-    approach, contains, distance_to, has_area, has_queryable_area, is_higher, keep_nearest,
-    region_allowed, visible_rect, with_slop,
+    approach, contains, distance_to, has_area, has_queryable_area, in_parts, is_higher,
+    keep_nearest, region_allowed, visible_rect, with_slop,
 };
 use store::RegionStore;
 
@@ -90,6 +90,9 @@ pub struct HitRegion {
     pub clip_rect: Option<InteractionRect>,
     /// An optional owner span in viewport coordinates.
     pub owner_span: Option<InteractionRect>,
+    /// The rectangles an inline element on several lines covers, relative to `rect`, which spans
+    /// them all. A point between them is outside the region.
+    pub parts: Option<Vec<InteractionRect>>,
     /// An optional scroll translation applied before clipping.
     pub scroll_offset: Option<ScrollOffset>,
     /// The visual layer used for overlap resolution.
@@ -129,6 +132,7 @@ impl HitRegion {
             rect,
             clip_rect: None,
             owner_span: None,
+            parts: None,
             scroll_offset: None,
             layer: VisualLayer::Content,
             paint_order: 0,
@@ -194,6 +198,9 @@ impl HitRegion {
         }
         if let Some(slop) = self.slop {
             slop.validate()?;
+        }
+        for part in self.parts.iter().flatten() {
+            part.validate()?;
         }
         if let Some(mask) = &self.rounded_mask {
             mask.bounds().validate().map_err(|error| {
@@ -582,6 +589,9 @@ impl HitTestIndex {
                     );
                     keep_nearest(&mut slop, distance, &candidate);
                 }
+                continue;
+            }
+            if !in_parts(region, column, row) {
                 continue;
             }
             if let Some(mask) = &region.rounded_mask {

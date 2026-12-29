@@ -18,6 +18,9 @@ impl ToNapiValue for NativeGeometryPacked {
         if !val.scroll_styles.is_empty() {
             object.set("scrollStyles", Uint32Array::new(val.scroll_styles))?;
         }
+        if !val.hit_region_parts.is_empty() {
+            object.set("hitRegionParts", Uint32Array::new(val.hit_region_parts))?;
+        }
         object.set("shifts", Uint32Array::new(val.shifts))?;
         // SAFETY: `env` is the live environment this trait method was called with and `object` was created in it.
         unsafe { Object::to_napi_value(env, object) }

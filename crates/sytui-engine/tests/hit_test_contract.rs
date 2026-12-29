@@ -543,3 +543,23 @@ fn overlapping_slops_go_to_the_nearer_control() {
     assert_eq!(index.hit_test(11, 5).expect("hit").expect("target").target(), handle(2, 1));
     assert_eq!(index.hit_test(13, 5).expect("hit").expect("target").target(), handle(3, 1));
 }
+
+#[test]
+fn a_region_with_parts_is_hit_on_them_and_not_between() {
+    // Two lines: columns 6..10 of the first row, 0..3 of the second.
+    let (link, text) = (handle(2, 1), handle(3, 1));
+    let mut region = HitRegion::new(link, link, InteractionRect::new(5, 2, 10, 2));
+    region.paint_order = 1;
+    region.actionable = true;
+    region.parts = Some(vec![InteractionRect::new(6, 0, 4, 1), InteractionRect::new(0, 1, 3, 1)]);
+    // The area a coarse pointer may miss it by does not bring the gap back.
+    region.slop = Some(InteractionRect::new(4, 1, 12, 4));
+    let block = HitRegion::new(text, text, InteractionRect::new(0, 0, 20, 6));
+    let mut index = HitTestIndex::new();
+    index.replace(&[block, region]).expect("regions");
+    let target = |column, row| {
+        index.hit_test(column, row).expect("hit test").map(|hit| hit.target().node().get())
+    };
+    assert_eq!([target(10, 2), target(11, 2), target(14, 2)], [Some(3), Some(2), Some(2)]);
+    assert_eq!([target(5, 3), target(7, 3), target(8, 3)], [Some(2), Some(2), Some(3)]);
+}

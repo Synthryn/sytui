@@ -240,7 +240,11 @@ function nativeGeometryHitRegion(
   }
   const clipValue = value.clipRect;
   const ownerSpanValue = value.ownerSpan;
+  const partsValue = value.parts;
   const scrollValue = value.scrollOffset;
+  if (partsValue !== undefined && !Array.isArray(partsValue)) {
+    throw fail(`native hit region ${index} parts are not a list`, artifactPath);
+  }
   if (scrollValue === undefined || typeof value.visible !== "boolean") {
     throw fail(`native hit region ${index} has malformed metadata`, artifactPath);
   }
@@ -293,6 +297,15 @@ function nativeGeometryHitRegion(
             artifactPath,
             fail,
           ),
+    ...(partsValue === undefined
+      ? {}
+      : {
+          parts: Object.freeze(
+            partsValue.map((part: unknown) =>
+              nativeGeometryRect(part, `native hit region ${index} part`, artifactPath, fail),
+            ),
+          ),
+        }),
     scrollOffset: Object.freeze({ columns, rows }),
     visible: value.visible,
     paintOrder,

@@ -3,13 +3,14 @@
 use sytui_engine::{LayoutPlacement, LayoutResult, LayoutVisibleChildAnchor};
 
 use super::super::{
-    NativeGeometryPlacement, NativeGeometryTarget, NativeGeometryVisibleChildAnchor,
-    NativeGeometryWitness, NativeId, NativeInteractionGeometry,
+    NativeGeometryHitRegion, NativeGeometryPlacement, NativeGeometryTarget,
+    NativeGeometryVisibleChildAnchor, NativeGeometryWitness, NativeId, NativeInteractionGeometry,
 };
 use super::geometry::{
     native_geometry_rect, native_scroll_extent, native_scroll_locked, native_scroll_margin,
     native_scroll_offset, native_scroll_padding,
 };
+use super::geometry_parts::region_parts;
 use super::geometry_shift::{optional_shifted_by, rect_shift};
 
 /// The anchors of the scroll owners at these positions, replacing the ones the owners held.
@@ -143,14 +144,19 @@ impl NativeInteractionGeometry {
             } else {
                 (region.rect, region.clip_rect, region.visible)
             };
-            if (rect, clip_rect, visible, span)
-                != (region.rect, region.clip_rect, region.visible, region.owner_span)
-            {
-                let region = hit_regions.get_mut(next_region)?;
-                region.rect = rect;
-                region.clip_rect = clip_rect;
-                region.visible = visible;
-                region.owner_span = span;
+            let mut moved = NativeGeometryHitRegion {
+                rect,
+                clip_rect,
+                visible,
+                owner_span: span,
+                ..region.clone()
+            };
+            // Words can change lines inside a rectangle that stays where it is.
+            if this_moved || region.parts.is_some() {
+                moved.parts = region_parts(&layout.placements, &moved);
+            }
+            if moved != *region {
+                *hit_regions.get_mut(next_region)? = moved;
                 moved_regions.push(next_region);
             }
             next_region += 1;
