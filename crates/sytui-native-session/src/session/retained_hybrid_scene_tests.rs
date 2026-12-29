@@ -2,7 +2,6 @@ use std::sync::atomic::AtomicBool;
 
 use super::{NativeSession, OutputFailureHook};
 use crate::{BindingError, NativeCommitContext, NativeOverlay, NativeTargetBinding};
-use sytui_engine::GraphicsFramePlan;
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch, NodeGeneration,
     NodeId, PropertyValue, SessionId, TransactionId,
@@ -12,6 +11,9 @@ use sytui_terminal::{
 };
 
 mod overlay_planes;
+mod shown;
+
+use shown::ShownPictures;
 
 const INITIAL_COLUMNS: u32 = 10;
 const INITIAL_ROWS: u32 = 5;
@@ -334,43 +336,6 @@ fn split_output(output: &[u8]) -> (Vec<Vec<u8>>, Vec<u8>) {
     (graphics, cells)
 }
 
-fn expected_transfer_chunks(plan: &GraphicsFramePlan, image_ids: &[u32]) -> Vec<Vec<u8>> {
-    let mut frames = Vec::new();
-    for (index, resource) in plan.resources().iter().enumerate() {
-        let payload =
-            KittyTransferPayload::rgba(resource.width(), resource.height(), resource.rgba())
-                .and_then(|payload| payload.compress())
-                .expect("transfer payload");
-        let transfer =
-            KittyTransferFrame::new(&payload, TransferLimits::default_for(TransferMedia::Chunked))
-                .expect("transfer frame")
-                .with_image_id(
-                    KittyQueryId::new(*image_ids.get(index).expect("image id")).expect("image id"),
-                )
-                .expect("image transfer");
-        frames.extend(transfer.chunks().map(ToOwned::to_owned));
-    }
-    frames
-}
-
-fn expected_initial_graphics(plan: &GraphicsFramePlan) -> Vec<Vec<u8>> {
-    let mut frames = expected_transfer_chunks(plan, &[1]);
-    frames.push(
-        b"\x1b[1;1H\x1b_Ga=p,q=1,i=1,p=1,x=0,y=0,w=80,h=80,c=10,r=5,C=1,z=-1024\x1b\\".to_vec(),
-    );
-    frames
-}
-
-fn expected_replacement_graphics(plan: &GraphicsFramePlan) -> Vec<Vec<u8>> {
-    let mut frames = expected_transfer_chunks(plan, &[2]);
-    frames.push(
-        b"\x1b[1;1H\x1b_Ga=p,q=1,i=2,p=2,x=0,y=0,w=80,h=80,c=10,r=5,C=1,z=-1024\x1b\\".to_vec(),
-    );
-    frames.push(b"\x1b_Ga=d,i=1,p=1,d=i\x1b\\".to_vec());
-    frames.push(b"\x1b_Ga=d,i=1,d=I\x1b\\".to_vec());
-    frames
-}
-
 fn graphics_resource_ids(session: &NativeSession) -> Vec<u64> {
     session
         .last_graphics_plan_for_test()
@@ -462,14 +427,14 @@ fn drained_parser_operations_release_every_admitted_pending_work_byte() {
 #[test]
 fn production_native_session_derives_one_hybrid_scene_end_to_end() {
     let session = NativeSession::with_event_limit_and_trusted_graphics(32);
-    let initial_resource_ids = assert_hybrid_scene_initial_frame(&session);
-    assert_hybrid_scene_movement_and_idle(&session, &initial_resource_ids);
-    let panel = assert_hybrid_scene_modal_dismissal(&session);
-    assert_hybrid_scene_reflow_and_forced_cells(&session, panel);
+    let mut pictures = assert_hybrid_scene_initial_frame(&session);
+    assert_hybrid_scene_movement_and_idle(&session, &mut pictures);
+    assert_hybrid_scene_modal_dismissal(&session, &mut pictures);
+    assert_hybrid_scene_reflow_and_forced_cells(&session, &mut pictures);
     assert_hybrid_scene_output_failure_recovery();
 }
 
-fn assert_hybrid_scene_initial_frame(session: &NativeSession) -> Vec<u64> {
+fn assert_hybrid_scene_initial_frame(session: &NativeSession) -> ShownPictures {
     session.resize_handle(INITIAL_COLUMNS, INITIAL_ROWS).expect("initial resize");
     wait_for_ready_input(session);
 
@@ -526,32 +491,19 @@ fn assert_hybrid_scene_initial_frame(session: &NativeSession) -> Vec<u64> {
         .expect("graphics plan")
         .expect("applied graphics plan");
     assert_eq!(initial_plan.damage(), &[sytui_engine::PaintRect::new(0, 0, 80, 80)]);
-    let expected_initial = expected_initial_graphics(&initial_plan);
-    assert_eq!(initial_graphics.len(), expected_initial.len());
-    for (index, (actual, expected)) in
-        initial_graphics.iter().zip(expected_initial.iter()).enumerate()
-    {
-        assert_eq!(
-            actual,
-            expected,
-            "initial graphics frame {index}: actual len {}, expected len {}, actual prefix {:?}, expected prefix {:?}",
-            actual.len(),
-            expected.len(),
-            &actual[..actual.len().min(96)],
-            &expected[..expected.len().min(96)]
-        );
-    }
-    assert_eq!(initial_graphics[0].get(0..3), Some(b"\x1b_G".as_slice()));
-    assert!(initial_graphics.iter().all(|frame| frame.ends_with(b"\x1b\\")));
+    // The panel, the backdrop and the dialog card are translucent groups: each is an image of its
+    // own, the panel below the two images of the backdrop's group and the card above them.
+    assert_eq!(initial_plan.resources().len(), 4);
+    let mut pictures = ShownPictures::default();
+    pictures.draw(&initial_graphics, &initial_plan);
+    pictures.assert_shows(&initial_plan);
     assert_eq!(initial_cells, b"SCROLLABLE\n          \n          \nMOMODA    \n          ");
-    let initial_resource_ids = graphics_resource_ids(session);
-    assert_eq!(initial_resource_ids.len(), 1);
     assert_eq!(pointer_target(session, 3, 4), "6");
     assert_eq!(pointer_target(session, 1, 4), "5");
-    initial_resource_ids
+    pictures
 }
 
-fn assert_hybrid_scene_movement_and_idle(session: &NativeSession, initial_resource_ids: &[u64]) {
+fn assert_hybrid_scene_movement_and_idle(session: &NativeSession, pictures: &mut ShownPictures) {
     session
         .commit_with_context_handle(
             &update_scene(2, 2, true),
@@ -575,26 +527,11 @@ fn assert_hybrid_scene_movement_and_idle(session: &NativeSession, initial_resour
         .expect("movement graphics plan")
         .expect("movement plan");
     assert_eq!(movement_plan.damage(), &[sytui_engine::PaintRect::new(0, 0, 80, 80)]);
-    let expected_movement = expected_replacement_graphics(&movement_plan);
-    assert_eq!(movement_graphics.len(), expected_movement.len());
-    for (index, (actual, expected)) in
-        movement_graphics.iter().zip(expected_movement.iter()).enumerate()
-    {
-        assert_eq!(
-            actual,
-            expected,
-            "movement graphics frame {index}: actual len {}, expected len {}, actual prefix {:?}, expected prefix {:?}",
-            actual.len(),
-            expected.len(),
-            &actual[..actual.len().min(96)],
-            &expected[..expected.len().min(96)]
-        );
-    }
-    assert!(movement_graphics.iter().all(|frame| frame.ends_with(b"\x1b\\")));
+    pictures.draw(&movement_graphics, &movement_plan);
+    pictures.assert_shows(&movement_plan);
     assert!(!movement_cells.is_empty(), "movement repaints the cells");
     // Resources are content-addressed: scrolled content is a new resource.
     let movement_resource_ids = graphics_resource_ids(session);
-    assert_eq!(movement_resource_ids.len(), initial_resource_ids.len());
 
     session
         .commit_with_context_handle(
@@ -608,8 +545,7 @@ fn assert_hybrid_scene_movement_and_idle(session: &NativeSession, initial_resour
     assert_eq!(graphics_resource_ids(session), movement_resource_ids);
 }
 
-/// Returns the image id that shows the panel placement.
-fn assert_hybrid_scene_modal_dismissal(session: &NativeSession) -> u32 {
+fn assert_hybrid_scene_modal_dismissal(session: &NativeSession, pictures: &mut ShownPictures) {
     session
         .commit_with_context_handle(
             &update_scene(4, 2, true),
@@ -638,52 +574,15 @@ fn assert_hybrid_scene_modal_dismissal(session: &NativeSession) -> u32 {
     // shadow only grazes the panel's text, so the two are not merged into one screen surface.
     assert_eq!(dismissed_plan.resources().len(), 2);
     assert_eq!(dismissed_plan.damage(), &[sytui_engine::PaintRect::new(0, 0, 80, 80)]);
-    let unplaced = b"\x1b_Ga=d,i=2,p=2,d=i\x1b\\".to_vec();
-    let freed = b"\x1b_Ga=d,i=2,d=I\x1b\\".to_vec();
-    // Placement ids follow screen order (panel 3 at the top, modal 4 two rows lower). Image ids
-    // 3 and 4 go to the two resources in an order the uploads decide; each placement must name
-    // the image that holds its own resource.
-    let mut placed: Vec<_> =
-        dismissed_plan.placements().iter().filter(|p| p.is_visible()).collect();
-    placed.sort_by_key(|placement| placement.destination().y);
-    let resource_index = |placement: &sytui_engine::GraphicsFramePlacement| {
-        dismissed_plan
-            .resources()
-            .iter()
-            .position(|resource| resource.resource() == placement.resource())
-            .expect("placed resource")
-    };
-    let upload_end = dismissed_graphics.len() - 4;
-    let mut sent = dismissed_graphics[..upload_end].to_vec();
-    sent.sort();
-    let image_ids = [[3, 4], [4, 3]]
-        .into_iter()
-        .find(|ids| {
-            let mut expected = expected_transfer_chunks(&dismissed_plan, ids);
-            expected.sort();
-            expected == sent
-        })
-        .expect("uploads carry the plan's two resources as images 3 and 4");
-    let [panel, modal] =
-        [placed[0], placed[1]].map(|placement| image_ids[resource_index(placement)]);
-    let placements = [
-        format!(
-            "\x1b[1;1H\x1b_Ga=p,q=1,i={panel},p=3,x=0,y=0,w=80,h=48,c=10,r=3,C=1,z=-2048\x1b\\"
-        )
-        .into_bytes(),
-        format!(
-            "\x1b[3;1H\x1b_Ga=p,q=1,i={modal},p=4,x=0,y=0,w=80,h=48,c=10,r=3,C=1,z=-1024\x1b\\"
-        )
-        .into_bytes(),
-    ];
-    // Both uploads first, then the placements. The old placement and its image go last.
-    assert_eq!(dismissed_graphics[upload_end..upload_end + 2], placements);
-    assert_eq!(dismissed_graphics[upload_end + 2..], [unplaced, freed]);
+    pictures.draw(&dismissed_graphics, &dismissed_plan);
+    pictures.assert_shows(&dismissed_plan);
     assert_eq!(pointer_target(session, 1, 1), "4");
-    panel
 }
 
-fn assert_hybrid_scene_reflow_and_forced_cells(session: &NativeSession, panel: u32) {
+fn assert_hybrid_scene_reflow_and_forced_cells(
+    session: &NativeSession,
+    pictures: &mut ShownPictures,
+) {
     session.resize_handle(REFLOW_COLUMNS, REFLOW_ROWS).expect("reflow resize");
     wait_for_ready_input(session);
     session
@@ -700,22 +599,10 @@ fn assert_hybrid_scene_reflow_and_forced_cells(session: &NativeSession, panel: u
     assert!(!reflow_cells.is_empty(), "reflow repaints the cells");
     let reflow_plan =
         session.last_graphics_plan_for_test().expect("reflow graphics plan").expect("reflow plan");
-    // The root canvas paints the whole 12x6-cell viewport, so the surface is the viewport
-    // size (96x96 px) rather than the root box plus the modal's shadow.
-    assert_eq!(reflow_plan.damage(), &[sytui_engine::PaintRect::new(0, 0, 96, 96)]);
-    // Each image is deleted with the placement that showed it, in image-id order.
-    let placement_of = |image: u32| if image == panel { 3 } else { 4 };
-    let mut expected_reflow = vec![
-        format!("\x1b_Ga=d,i=3,p={},d=i\x1b\\", placement_of(3)).into_bytes(),
-        format!("\x1b_Ga=d,i=4,p={},d=i\x1b\\", placement_of(4)).into_bytes(),
-        b"\x1b_Ga=d,i=3,d=I\x1b\\".to_vec(),
-        b"\x1b_Ga=d,i=4,d=I\x1b\\".to_vec(),
-    ];
-    expected_reflow.extend(expected_transfer_chunks(&reflow_plan, &[1]));
-    expected_reflow.push(
-        b"\x1b[1;1H\x1b_Ga=p,q=1,i=1,p=1,x=0,y=0,w=96,h=96,c=12,r=6,C=1,z=-1024\x1b\\".to_vec(),
-    );
-    assert_eq!(reflow_graphics, expected_reflow);
+    // The backdrop's image is the widest: ten columns and the shadow around them.
+    assert_eq!(reflow_plan.damage(), &[sytui_engine::PaintRect::new(0, 0, 88, 96)]);
+    pictures.draw(&reflow_graphics, &reflow_plan);
+    pictures.assert_shows(&reflow_plan);
 
     session
         .commit_with_context_handle(
@@ -729,18 +616,16 @@ fn assert_hybrid_scene_reflow_and_forced_cells(session: &NativeSession, panel: u
     let (forced_graphics, forced_cells) = split_output(&forced_output);
     let forced_plan =
         session.last_graphics_plan_for_test().expect("forced graphics plan").expect("forced plan");
-    assert_eq!(
-        forced_graphics,
-        vec![b"\x1b_Ga=d,i=1,p=1,d=i\x1b\\".to_vec(), b"\x1b_Ga=d,i=1,d=I\x1b\\".to_vec(),]
-    );
+    pictures.draw(&forced_graphics, &forced_plan);
+    pictures.assert_shows(&forced_plan);
     assert_eq!(
         forced_cells,
         b"SCROLLABLE  \n            \n            \nMODAL       \n            \n            "
     );
     assert_eq!(forced_plan.resources(), []);
     assert_eq!(forced_plan.placements(), []);
-    // Clearing the previous viewport-sized root surface damages its full extent.
-    assert_eq!(forced_plan.damage(), &[sytui_engine::PaintRect::new(0, 0, 96, 96)]);
+    // Clearing the previous images damages their full extent.
+    assert_eq!(forced_plan.damage(), &[sytui_engine::PaintRect::new(0, 0, 88, 96)]);
 }
 
 fn assert_hybrid_scene_output_failure_recovery() {
@@ -784,6 +669,8 @@ fn assert_hybrid_scene_output_failure_recovery() {
         .last_graphics_plan_for_test()
         .expect("recovery graphics plan")
         .expect("recovery plan");
-    assert_eq!(recovery_graphics, expected_initial_graphics(&recovery_plan));
+    let mut pictures = ShownPictures::default();
+    pictures.draw(&recovery_graphics, &recovery_plan);
+    pictures.assert_shows(&recovery_plan);
     assert_eq!(recovery_cells, b"SCROLLABLE\n          \n          \nMOMODA    \n          ");
 }

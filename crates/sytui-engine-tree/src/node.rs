@@ -197,6 +197,8 @@ pub(crate) struct ResolvedType {
     pub(crate) size: Option<(i64, Option<i64>)>,
     pub(crate) weight: Option<i64>,
     pub(crate) family: Option<String>,
+    /// `font-variant-numeric: tabular-nums`: every digit takes the same width.
+    pub(crate) tabular_figures: bool,
     pub(crate) align: Option<String>,
 }
 

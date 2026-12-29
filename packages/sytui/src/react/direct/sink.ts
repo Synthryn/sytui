@@ -3,10 +3,11 @@ import type { SliceHandle, SliceMutation, SlicePropertyValue } from "../../jsx/i
 import { StyleEvidenceMap, styleEvidenceOf } from "./style-evidence.ts";
 import { MAX_CHILDREN, MAX_DEPTH, ReactHostError, shownText, validateText } from "../host-props.ts";
 import { PROGRAM_LIMITS } from "../../jsx/program-slice.ts";
+import { PAGE_CLASS_NAME } from "../../jsx/class-names.ts";
+import { contextOf } from "./class-origin.ts";
 import { sameIds } from "./classes.ts";
-import { sealCommit } from "./commit.ts";
+import { sealCommit, rootOperations } from "./commit.ts";
 import type {
-  ClassContext,
   ClassPolicy,
   DirectCommit,
   DirectInputCaret,
@@ -42,6 +43,8 @@ function integer(value: number): SlicePropertyValue {
 }
 
 export interface DirectSinkOptions {
+  /** See `hostElementOf`. */
+  readonly preflight: boolean;
   readonly nodeAllocator: NodeAllocator;
   readonly transactionAllocator: TransactionAllocator;
   readonly classPolicy: ClassPolicy;
@@ -99,8 +102,8 @@ export class DirectSink {
   readonly overlays = new Set<DirectInstance>();
   /** Attribute, group, peer and container evidence of the emitted nodes, by native node id. */
   readonly styleEvidence = new StyleEvidenceMap();
-  /** Who each emitted node's class diagnostics are attributed to, by native node id. */
-  readonly classContexts = new Map<bigint, ClassContext>();
+  /** The emitted elements the native evaluator may raise diagnostics about, by native node id. */
+  readonly classNodes = new Map<bigint, DirectInstance>();
   readonly #options: DirectSinkOptions;
 
   #operations: SliceMutation[] = [];
@@ -125,7 +128,8 @@ export class DirectSink {
 
   constructor(options: DirectSinkOptions) {
     this.#options = options;
-    this.root = createInstance(options.nodeAllocator, "#root", "view", {}, null);
+    const page = options.preflight ? { className: PAGE_CLASS_NAME } : {};
+    this.root = createInstance(options.nodeAllocator, "#root", "view", page, null);
   }
 
   /** Something to send: native operations, or an interaction change that needs publishing. */
@@ -140,6 +144,11 @@ export class DirectSink {
         this.#updated >
         0 || this.#options.classPolicy.dirty
     );
+  }
+
+  /** True when HTML tags are lowered as under Tailwind's reset. */
+  get preflight(): boolean {
+    return this.#options.preflight;
   }
 
   create(type: string, props: Props, owner = "", tag = type): DirectInstance {
@@ -419,6 +428,7 @@ export class DirectSink {
   dispose(): DirectCommit {
     this.#ensureRoot();
     this.#operations.push({ kind: "delete", handle: this.root.handle });
+    if (this.root.classes !== "") this.#options.classPolicy.release(this.root.classes);
     this.#disposed = true;
     return this.#seal();
   }
@@ -477,23 +487,13 @@ export class DirectSink {
   #ensureRoot(): void {
     if (this.root.emitted) return;
     this.root.emitted = true;
-    this.#operations.push({ kind: "create-root", handle: this.root.handle });
-    if (this.#options.fitHeight === true) {
-      this.#operations.push({
-        kind: "set-property",
-        handle: this.root.handle,
-        name: "fitHeight",
-        value: { kind: "bool", value: true },
-      });
-    }
-    if (this.#options.ascii?.() === true) {
-      this.#operations.push({
-        kind: "set-style",
-        handle: this.root.handle,
-        name: "glyphProfile",
-        value: { kind: "text", value: "ascii" },
-      });
-    }
+    this.#operations.push(
+      ...rootOperations(this.root.handle, {
+        fitHeight: this.#options.fitHeight === true,
+        ascii: this.#options.ascii?.() === true,
+      }),
+    );
+    this.#syncClasses(this.root);
   }
 
   #depth(instance: DirectInstance): number {
@@ -632,7 +632,7 @@ export class DirectSink {
     } else {
       this.#syncClasses(instance);
       this.#noteEvidence(instance);
-      this.classContexts.set(handle.node, contextOf(instance));
+      this.classNodes.set(handle.node, instance);
       emitCreateProperties(handle, kind, instance.props, operations, this.#typed.get(instance));
       this.#registerId(instance);
     }
@@ -653,7 +653,7 @@ export class DirectSink {
     this.#stamp += 1;
     instance.placed = this.#stamp;
     this.styleEvidence.delete(instance.handle.node);
-    this.classContexts.delete(instance.handle.node);
+    this.classNodes.delete(instance.handle.node);
     this.#unmounted += 1;
     this.#unregisterId(instance, instance.props.id);
     this.#options.interactionGraph?.unmount(instance);
@@ -754,7 +754,7 @@ export class DirectSink {
    * `null`): their program ids moved with the official rule order, or their theme scope changed.
    */
   #resync(from: DirectInstance, sources: ReadonlySet<string> | null): void {
-    if (from.kind !== "scope" && from.emitted && from !== this.root) {
+    if (from.kind !== "scope" && from.emitted) {
       if (sources === null || sources.has(from.classes)) this.#syncClasses(from, true);
     }
     for (const child of from.children) this.#resync(child, sources);
@@ -788,12 +788,4 @@ export class DirectSink {
     const key = idKey(id);
     if (key !== null && this.handles.get(key) === instance.handle) this.handles.delete(key);
   }
-}
-
-function contextOf(instance: DirectInstance): ClassContext {
-  return {
-    component: instance.type,
-    element: instance.kind,
-    owner: instance.owner,
-  };
 }

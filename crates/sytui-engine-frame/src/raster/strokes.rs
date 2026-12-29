@@ -3,14 +3,14 @@
 use tiny_skia::{FillRule, Mask, Paint, PathBuilder, Stroke, StrokeDash, Transform};
 
 use super::{
-    FramePipelineError, RasterCanvas, coord, corner_coords, push_elliptic_rect, push_rounded_rect,
+    FramePipelineError, RasterCanvas, coord, corner_coords, inset_corners, push_rounded_rect,
     rounded_rect_path, rounded_ring_path, sk_color,
 };
 use sytui_engine_paint::{BorderLineStyle, RoundedRect};
 
 impl RasterCanvas {
-    /// Fill a ring whose sides differ in width: the inner corner radii are the outer ones less
-    /// the widths of the two sides that meet there.
+    /// Fill a ring whose sides differ in width or colour: the inner corner radii are the outer
+    /// ones less the widths of the two sides that meet there.
     pub(super) fn fill_uneven_ring(
         &mut self,
         rect: &RoundedRect,
@@ -22,31 +22,44 @@ impl RasterCanvas {
         }
         let (x, y, width, height) = self.local(rect.bounds)?;
         let [top, right, bottom, left] = widths.map(coord);
-        let radii = corner_coords(rect.radii)
-            .map(|radius| radius.min(width / 2.0).min(height / 2.0).max(0.0));
+        let radii = corner_coords(rect.radii);
         let mut builder = PathBuilder::new();
         if push_rounded_rect(&mut builder, (x, y, width, height), radii).is_none() {
             return Ok(());
         }
         let inner = (x + left, y + top, width - left - right, height - top - bottom);
         if inner.2 > 0.0 && inner.3 > 0.0 {
-            let [tl, tr, br, bl] = radii;
-            let corners = [
-                (tl - left, tl - top),
-                (tr - right, tr - top),
-                (br - right, br - bottom),
-                (bl - left, bl - bottom),
-            ];
-            if push_elliptic_rect(&mut builder, inner, corners).is_none() {
+            let corners = inset_corners(radii, [top, right, bottom, left]);
+            if push_rounded_rect(&mut builder, inner, corners).is_none() {
                 return Ok(());
             }
         }
         let mut paint = Paint::default();
         paint.set_color(sk_color(rect.fill));
         paint.anti_alias = true;
-        if let Some(path) = builder.finish() {
-            self.pixmap.fill_path(&path, &paint, FillRule::EvenOdd, Transform::identity(), mask);
-        }
+        let Some(path) = builder.finish() else { return Ok(()) };
+        let wedges;
+        let mask = if rect.sides == [true; 4] {
+            mask
+        } else {
+            let Some(region) =
+                side_wedges((x, y, width, height), [top, right, bottom, left], rect.sides)
+            else {
+                return Ok(());
+            };
+            let Some(mut covered) = Mask::new(self.pixmap.width(), self.pixmap.height()) else {
+                return Ok(());
+            };
+            covered.fill_path(&region, FillRule::Winding, true, Transform::identity());
+            if let Some(clip) = mask {
+                for (value, clip) in covered.data_mut().iter_mut().zip(clip.data()) {
+                    *value = super::multiply(*value, *clip);
+                }
+            }
+            wedges = covered;
+            Some(&wedges)
+        };
+        self.pixmap.fill_path(&path, &paint, FillRule::EvenOdd, Transform::identity(), mask);
         Ok(())
     }
 
@@ -85,7 +98,7 @@ impl RasterCanvas {
                     } else {
                         (x + offset, y, line, height)
                     };
-                    fill(rounded_rect_path(strip, [0.0; 4]), FillRule::Winding);
+                    fill(rounded_rect_path(strip, [(0.0, 0.0); 4]), FillRule::Winding);
                 }
                 return Ok(());
             }
@@ -95,7 +108,7 @@ impl RasterCanvas {
                 return Ok(());
             }
             let inner = (x + gap, y + gap, width - 2.0 * gap, height - 2.0 * gap);
-            let radii = radii.map(|radius| (radius - gap).max(0.0));
+            let radii = inset_corners(radii, [gap; 4]);
             fill(rounded_ring_path(inner, radii, line), FillRule::EvenOdd);
             return Ok(());
         }
@@ -118,7 +131,7 @@ impl RasterCanvas {
         } else {
             rounded_rect_path(
                 (x + half, y + half, width - thickness, height - thickness),
-                radii.map(|radius| (radius - half).max(0.0)),
+                inset_corners(radii, [half; 4]),
             )
         };
         let stroke = Stroke {
@@ -131,4 +144,52 @@ impl RasterCanvas {
         }
         Ok(())
     }
+}
+
+/// The parts of a box that belong to the painted `sides`. A side meets its neighbour on the line
+/// from their shared outer corner through the inner corner, carried on to the middle of the box,
+/// so a ring rounder than its widths is still shared between all four.
+fn side_wedges(
+    (x, y, width, height): (f32, f32, f32, f32),
+    [top, right, bottom, left]: [f32; 4],
+    sides: [bool; 4],
+) -> Option<tiny_skia::Path> {
+    let (end_x, end_y) = (x + width, y + height);
+    let middle = (x + width / 2.0, y + height / 2.0);
+    // Where the line from a corner, `across` in per `down`, first reaches a middle line.
+    let split = |(corner_x, corner_y): (f32, f32), (toward_x, toward_y), across: f32, down: f32| {
+        let mut reach = f32::INFINITY;
+        if across > 0.0 {
+            reach = reach.min(width / 2.0 / across);
+        }
+        if down > 0.0 {
+            reach = reach.min(height / 2.0 / down);
+        }
+        if reach.is_finite() {
+            (corner_x + toward_x * across * reach, corner_y + toward_y * down * reach)
+        } else {
+            middle
+        }
+    };
+    let corners = [(x, y), (end_x, y), (end_x, end_y), (x, end_y)];
+    let splits = [
+        split(corners[0], (1.0, 1.0), left, top),
+        split(corners[1], (-1.0, 1.0), right, top),
+        split(corners[2], (-1.0, -1.0), right, bottom),
+        split(corners[3], (1.0, -1.0), left, bottom),
+    ];
+    let mut builder = PathBuilder::new();
+    for (side, painted) in sides.into_iter().enumerate() {
+        if !painted {
+            continue;
+        }
+        let next = (side + 1) % 4;
+        builder.move_to(corners[side].0, corners[side].1);
+        builder.line_to(corners[next].0, corners[next].1);
+        builder.line_to(splits[next].0, splits[next].1);
+        builder.line_to(middle.0, middle.1);
+        builder.line_to(splits[side].0, splits[side].1);
+        builder.close();
+    }
+    builder.finish()
 }

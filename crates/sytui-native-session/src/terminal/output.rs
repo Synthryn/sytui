@@ -2,6 +2,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use sytui_engine::ScrollGrid;
 use sytui_terminal::{
     KittyFrameEnvelope, SessionError, TerminalIoError, TerminalSize, WritePolicy, WriteReceipt,
 };
@@ -122,6 +123,8 @@ impl NativeTerminal {
             BindingError::invalid_state(format!("native terminal resume failed: {error}"))
         })?;
         self.released = false;
+        self.note_input_before_questions();
+        self.expect_tmux_clients();
         self.displace_split_footer();
         // The shell drew over the screen meanwhile: the next frame must reach the terminal even
         // when its bytes equal the last ones written.
@@ -139,6 +142,8 @@ impl NativeTerminal {
             NativeTerminalBackend::Physical { session, .. } => session.mode_replay(),
             NativeTerminalBackend::Injected { session, .. } => session.mode_replay(),
         };
+        self.expect_tmux_clients();
+        self.forget_tmux_images()?;
         // Whatever overwrote the screen may have taken the background too.
         self.margin_colour = None;
         if !modes.is_empty() {
@@ -295,7 +300,7 @@ impl NativeTerminal {
     /// The screen's size when the next cell frame may move rows with the terminal's own commands:
     /// it owns the whole alternate screen and no picture lies on it. A split footer shares the
     /// screen with the shell's history.
-    pub(crate) fn scroll_grid(&self) -> Option<(u16, u16)> {
+    pub(crate) fn scroll_grid(&self) -> Option<ScrollGrid> {
         let intent = match &self.backend {
             NativeTerminalBackend::Physical { session, .. } => session.restore_intent(),
             NativeTerminalBackend::Injected { session, .. } => session.restore_intent(),
@@ -307,7 +312,11 @@ impl NativeTerminal {
             && !self.static_probe_image_resident();
         owned.then(|| {
             let size = self.session_size();
-            (size.columns, size.rows)
+            ScrollGrid {
+                columns: size.columns,
+                rows: size.rows,
+                side_margins: self.identity.side_margins(),
+            }
         })
     }
 
@@ -337,6 +346,7 @@ impl NativeTerminal {
             self.clear_runtime_kitty_frames();
             self.graphics.invalidate_cell_cache();
             self.resize_generation = self.resize_generation.saturating_add(1);
+            self.expect_tmux_clients();
             self.install_declared_graphics();
             #[cfg(test)]
             if self.test_graphics {

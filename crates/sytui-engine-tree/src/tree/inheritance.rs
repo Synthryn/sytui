@@ -37,6 +37,10 @@ fn compose_type(
         },
         weight: integer("fontWeight").or_else(|| parent.and_then(|parent| parent.weight)),
         family: word("fontFamily").or_else(|| parent.and_then(|parent| parent.family.clone())),
+        tabular_figures: word("fontVariantNumeric").map_or_else(
+            || parent.is_some_and(|parent| parent.tabular_figures),
+            |variant| variant == "tabular-nums",
+        ),
         align: word("text-align")
             .or_else(|| word("textAlign"))
             .or_else(|| parent.and_then(|parent| parent.align.clone())),
@@ -98,10 +102,13 @@ fn compose_emphasis(own: Option<&str>, parent: Option<&str>) -> Option<String> {
         (None, Some(only)) => Some(only.to_owned()),
         (Some(own), parent) => {
             let upright = own.split_ascii_whitespace().any(|word| word == UPRIGHT);
+            // One line is drawn under the text, in the style the nearest node gave it.
+            let underlines = own.split_ascii_whitespace().any(|word| word.starts_with("underline"));
             let mut words: Vec<&str> = parent
                 .unwrap_or_default()
                 .split_ascii_whitespace()
                 .filter(|word| !(upright && *word == "italic"))
+                .filter(|word| !(underlines && word.starts_with("underline")))
                 .collect();
             for word in own.split_ascii_whitespace().filter(|word| *word != UPRIGHT) {
                 if !words.contains(&word) {

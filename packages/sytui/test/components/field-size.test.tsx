@@ -166,6 +166,27 @@ describe("field size", () => {
     expect([edge(0), edge(2)]).toEqual([focused, focused]);
   });
 
+  it("a tall field on cells is a solid fill at rest, and stops inside its line when focused or invalid", async () => {
+    const view = await mount(
+      column(
+        h(Input, { "aria-label": "Name", defaultValue: "abc" }),
+        h(Input, { "aria-label": "Code", isInvalid: true, defaultValue: "def" }),
+        elsewhere,
+      ),
+      THEME,
+    );
+    // The edge column carries the border line; the fourth column is inside it.
+    const edge = (row: number): unknown => view.cellAt(row, 0).background;
+    const inside = (row: number): unknown => view.cellAt(row, 3).background;
+    const fill = inside(1);
+    expect([edge(0), edge(1), edge(2)]).toEqual([fill, fill, fill]);
+    expect(edge(3)).not.toEqual(inside(4));
+    expect(edge(4)).toEqual(edge(3));
+    await view.user.keyboard("{Tab}{Tab}");
+    expect(edge(1)).not.toEqual(inside(1));
+    expect(edge(0)).toEqual(edge(1));
+  });
+
   it("a field's Group is the three-row box: the steppers sit on the text row and a click on one steps", async () => {
     const view = await mount(column(stepper(), h("text", null, "after")));
     const value = view.getByText("7");

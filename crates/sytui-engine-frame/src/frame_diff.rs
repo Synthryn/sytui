@@ -229,13 +229,16 @@ impl From<ScreenBufferError> for FrameDiffError {
 }
 
 /// Like [`diff_frames`], but lets the terminal move a block of rows that only changed place.
-/// The terminal must show `previous` over its whole screen, at the size of the frames.
+/// The terminal must show `previous` over its whole screen, at the size of the frames, and have
+/// left and right margins for `side_margins`.
 pub(crate) fn diff_frames_scrolling(
     previous: Option<&ScreenBuffer>,
     next: &ScreenBuffer,
+    side_margins: bool,
 ) -> Result<FrameDiff, FrameDiffError> {
     let shift = previous.and_then(|previous| {
-        crate::scroll::detect_shift(previous, next).map(|shift| (previous.scrolled(shift), shift))
+        crate::scroll::detect_shift(previous, next, side_margins)
+            .map(|shift| (previous.scrolled(shift), shift))
     });
     let Some((shown, shift)) = shift else { return diff_frames(previous, next) };
     Ok(FrameDiff { scroll: Some(shift), ..diff_frames(Some(&shown), next)? })

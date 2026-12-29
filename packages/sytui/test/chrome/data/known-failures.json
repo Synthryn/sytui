@@ -17,7 +17,6 @@
     "F2-grid-repeat-09"
   ],
   "positioning": [
-    "abs-21 left-1/2 top-1/2 -translate-1/2 (centred)",
     "abs-24 right-0 top-0 shrink-to-fit text",
     "an-08 flex-col-reverse log: starts at the newest row",
     "an-09 flex-col-reverse log: stays pinned when a row is added at the visual end",
@@ -34,13 +33,7 @@
     "ov-16 overflow-auto both axes, scrolled down 4 and right 8",
     "ov-18 padding inside the scroller counts in the extent",
     "sn-04 snap-start: wheel 2 rows",
-    "st-11 sticky left-0 in a horizontal scroller",
-    "tr-01 translate-x-4",
-    "tr-02 -translate-x-4",
-    "tr-03 translate-x-1/2",
-    "tr-04 -translate-x-1/2",
-    "tr-05 -translate-y-full",
-    "tr-06 translate-y-4"
+    "st-11 sticky left-0 in a horizontal scroller"
   ],
   "css": [
     "css: adjacent-sibling",

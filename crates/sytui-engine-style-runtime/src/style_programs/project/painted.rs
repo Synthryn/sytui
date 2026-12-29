@@ -5,7 +5,8 @@ use sytui_protocol::{
 
 use super::{Projection, Projector, Retention, SHADOW_KEYS, limits, paint_color, rgba_text, text};
 use crate::style_css::{
-    Color, Gradient, GradientKind, LinearDirection, LoweredDeclaration, LoweredValue, Rgba, Shadow,
+    Color, Gradient, GradientKind, LinearDirection, LoweredDeclaration, LoweredValue, RadialRadius,
+    RadialShape, Rgba, Shadow,
 };
 
 /// Whether a radial or conic gradient is placed away from the centre of its box.
@@ -112,6 +113,13 @@ impl<'a> Projector<'a> {
                             &limits::GRADIENT_CENTER,
                         ));
                     }
+                    if let GradientKind::Radial(radial) = lowered.kind {
+                        out.styles.extend(
+                            radial_size(radial)
+                                .and_then(text)
+                                .map(|v| ("gradientRadius".to_owned(), v)),
+                        );
+                    }
                     out.styles.insert("gradient".to_owned(), PropertyValue::Gradient(Some(value)));
                     out.styles.extend(text(shape).map(|v| ("gradientShape".to_owned(), v)));
                     if let Some(direction) = direction {
@@ -193,6 +201,7 @@ impl<'a> Projector<'a> {
         if gradient.is_some() {
             out.styles.remove("gradientShape");
             out.styles.remove("gradientDirection");
+            out.styles.remove("gradientRadius");
         }
         let background = out.styles.remove("background");
         if gradient.is_none() && background.is_none() {
@@ -218,4 +227,20 @@ impl<'a> Projector<'a> {
         }
         out.limits.push((program_id, key, &limits::CLIP_TEXT));
     }
+}
+
+/// The retained size of a radial gradient: two explicit radii, or its shape and extent keyword.
+/// Nothing for the default ellipse to the corners, which a centred closest-corner also is.
+fn radial_size(radial: RadialShape) -> Option<String> {
+    if let Some(size) = radial.size {
+        let [across, down] = size.map(|radius| match radius {
+            RadialRadius::Px(px) => format!("{px}px"),
+            RadialRadius::Percent(percent) => format!("{percent}%"),
+        });
+        return Some(format!("{across} {down}"));
+    }
+    if radial.circle {
+        return Some(format!("circle {}", radial.extent));
+    }
+    radial.extent.ends_with("-side").then(|| format!("ellipse {}", radial.extent))
 }

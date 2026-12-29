@@ -89,8 +89,30 @@ impl Inline {
         self.drain();
     }
 
+    /// Lay `lines` out again over themselves, clearing the scrollback when they left the screen.
+    fn rewrite(&mut self, lines: &[String]) {
+        self.terminal.rewrite_above(lines, lines, 0, &AtomicBool::new(false)).expect("rewrite");
+        let output = self.terminal.take_output(usize::MAX).expect("output");
+        self.screen.apply(&output);
+        if output.windows(4).any(|bytes| bytes == b"\x1b[3J") {
+            self.written = lines.to_vec();
+            self.placements.clear();
+        }
+    }
+
+    fn assert_footer_at_the_foot(&self) {
+        let visible = self.screen.visible();
+        assert!(visible.last().is_some_and(|line| line.starts_with(FOOTER)), "{visible:#?}");
+    }
+
     /// A complete frame of `rows` rows, with the caret on `caret` or hidden.
     fn paint(&mut self, rows: u16, caret: Option<u16>) {
+        let bytes = self.frame(rows, caret);
+        self.screen.apply(&bytes);
+    }
+
+    /// The bytes of a frame, not yet at the terminal.
+    fn frame(&mut self, rows: u16, caret: Option<u16>) -> Vec<u8> {
         let mut frame = "\x1b[2J\x1b[H".to_owned();
         for row in 0..rows {
             write!(frame, "\x1b[{};1H{FOOTER}{}", row + 1, footer_row(row, rows, self.width))
@@ -101,10 +123,9 @@ impl Inline {
             None => write!(frame, "\x1b[?25l"),
         }
         .expect("a string takes text");
-        let bytes = self.terminal.split_footer_frame(frame.as_bytes()).expect("split footer");
-        self.screen.apply(&bytes);
         self.painted = rows;
         self.columns = self.width;
+        self.terminal.split_footer_frame(frame.as_bytes()).expect("split footer")
     }
 
     fn set_rows(&mut self, rows: u16) {
@@ -418,6 +439,47 @@ fn a_rewrite_after_resuming_leaves_the_scrollback_alone() {
             .expect("rewrite");
         inline.drain();
         inline.paint(3, None);
+        inline.check();
+    });
+}
+
+/// An app in rebuild mode paints at the new width before it lays its written rows out again.
+#[test]
+fn a_rewrite_after_the_frame_at_a_new_width_leaves_every_line_once() {
+    // Enough lines that some have left the screen, and few enough that all stay on it.
+    for (count, to) in [(3, 20), (3, 60), (9, 20), (9, 60), (14, 20), (14, 60)] {
+        each(|inline| {
+            inline.terminal.split_footer.as_mut().expect("footer").settings.rebuilds = true;
+            inline.write(count);
+            for columns in [to, COLUMNS, to] {
+                inline.resize(columns, ROWS);
+                inline.paint(3, None);
+                let replaced = inline.written[inline.written.len() - usize::from(count)..].to_vec();
+                inline.rewrite(&replaced);
+                inline.paint(3, None);
+                inline.check();
+                inline.assert_one_footer();
+                if !inline.anchor_cursor {
+                    inline.assert_footer_at_the_foot();
+                }
+            }
+        });
+    }
+}
+
+/// Bytes written for the old width can reach a terminal that has already narrowed.
+#[test]
+fn a_frame_on_its_way_while_the_terminal_narrows_scrolls_nothing() {
+    each(|inline| {
+        inline.write(2);
+        inline.size(8);
+        let frame = inline.frame(8, None);
+        inline.reshape(30, ROWS);
+        let scrolled = inline.screen.scrolled();
+        inline.screen.apply(&frame);
+        assert_eq!(inline.screen.scrolled(), scrolled, "{:#?}", inline.screen.visible());
+        inline.resize(30, ROWS);
+        inline.paint(8, None);
         inline.check();
     });
 }

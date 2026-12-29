@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use super::context::SolveContext;
-use super::helpers::{IdMap, fills_its_box, overflow_escapes, reversed_axes, scroll_axes};
+use super::helpers::{IdMap, overflow_escapes, reversed_axes, scroll_axes};
 use super::inline::{LineFrame, LinePlans};
 use super::limits::LayoutError;
 use super::model::{
@@ -12,7 +12,7 @@ use super::model::{
 };
 use super::overlay::StaticPosition;
 use super::paths::node_at_path;
-use super::reuse::Run;
+use super::reuse::{Run, translated_box};
 use super::solver::{LayoutTree, SolvedBox};
 use super::types::{
     ContainingBlock, NodeBox, NodeGeometry, NodePlacement, ScrollBounds, ScrollGeometry,
@@ -82,15 +82,9 @@ fn shift_of(shifts: &[(usize, i32)], index: usize) -> i32 {
     shifts.binary_search_by_key(&index, |shift| shift.0).map_or(0, |found| shifts[found].1)
 }
 
-/// Whether `child` is text of its parent's own, which has no box to keep: it is as wide as its
-/// lines.
-fn is_bare_text(child: &LayoutNode) -> bool {
-    child.text.as_ref().is_some_and(|text| text.policy.inline) && !fills_its_box(child)
-}
-
 impl ChildPlans {
-    /// Note where `child` sits. In a box that scrolls sideways, `whole_lines` makes text as wide
-    /// as its longest line, so that scrolling shows the end of it.
+    /// Note where `child` sits and how far it reaches. An absolute child adds to what can be
+    /// scrolled to only when `scrolls_absolute`: when its containing block scrolls it.
     fn plan(
         &mut self,
         index: usize,
@@ -98,17 +92,12 @@ impl ChildPlans {
         solved: SolvedBox,
         node_box: NodeBox,
         content: NodeBox,
-        whole_lines: bool,
+        scrolls_absolute: bool,
     ) {
-        let [top, mut right, bottom, left] = solved.reach;
-        let mut width = solved.width;
-        if whole_lines && right > 0 && is_bare_text(child) {
-            width += std::mem::take(&mut right);
-        }
         let child_box = NodeBox {
             x: node_box.x + solved.x,
             y: node_box.y + solved.y,
-            width,
+            width: solved.width,
             height: solved.height,
         };
         let relative =
@@ -124,10 +113,13 @@ impl ChildPlans {
         if child.text.is_some() && solved.column_error != 0.0 {
             self.column_shifts.push((index, if solved.column_error > 0.0 { -32 } else { 32 }));
         }
+        let [top, right, bottom, left] = solved.reach;
         let (columns, rows) = overflow_escapes(child);
         let (top, bottom) = if rows { (top, bottom) } else { (0, 0) };
         let (right, left) = if columns { (right, left) } else { (0, 0) };
-        self.bounds.include_reach(relative, [top, right, bottom, left]);
+        if scrolls_absolute || child.position != LayoutPosition::Absolute {
+            self.bounds.include_reach(relative, [top, right, bottom, left]);
+        }
         if !matches!(child.position, LayoutPosition::Absolute | LayoutPosition::Fixed) {
             self.bounds.include(relative, solved.margin);
         }
@@ -191,6 +183,7 @@ impl SolveContext<'_, '_> {
         let prior_children = self.prior_children(node);
         let scrolled = self.scrolled;
         self.scrolled = (scrolled.0 + shift_x, scrolled.1 + shift_y);
+        self.past_block = self.past_block.map(|past| (past.0 + shift_x, past.1 + shift_y));
         // Runs of children no change touched are copied whole from the previous result.
         let reusable = stacked.as_ref().filter(|stacked| {
             stacked.origin_whole
@@ -237,6 +230,8 @@ impl SolveContext<'_, '_> {
             if child.position == LayoutPosition::Sticky {
                 placed = self.stick(child, placed, sticky_block(content, axes, &scroll_geometry));
             }
+            let child_block;
+            (placed, child_block) = self.unscroll(child, placed, child_containing_block);
             self.prior_node =
                 prior_children.and_then(|prior| prior.get(index)).map(|prior| &**prior);
             let at = self.placements.len();
@@ -250,7 +245,7 @@ impl SolveContext<'_, '_> {
                     } else {
                         child_clip
                     },
-                    containing_block: Some(child_containing_block),
+                    containing_block: Some(child_block),
                 },
             )?;
             // A reused subtree has the shift its old place had.
@@ -290,6 +285,22 @@ impl SolveContext<'_, '_> {
         Ok(true)
     }
 
+    /// `placed` and its containing block without the scrolling around `child` that its containing
+    /// block is outside of; both as they are for anything but such an absolute box.
+    fn unscroll(
+        &mut self,
+        child: &LayoutNode,
+        placed: NodeBox,
+        (block, clip): ContainingBlock,
+    ) -> (NodeBox, ContainingBlock) {
+        let Some(past) = self.past_block.filter(|_| child.position == LayoutPosition::Absolute)
+        else {
+            return (placed, (block, clip));
+        };
+        self.unscrolled.insert(child.id);
+        (translated_box(placed, past), (translated_box(block, past), clip))
+    }
+
     /// Where each child of `node` sits before scrolling, from the mirrored runtime layout, and
     /// the extent they span. A stacked column reads its children's layouts from its stack.
     fn plan_children(
@@ -314,7 +325,7 @@ impl SolveContext<'_, '_> {
             let frame = self.tree.layout_by_id(node.id)?;
             for (index, (child, layout)) in node.children.iter().zip(view.layouts).enumerate() {
                 let solved = LayoutTree::box_of(layout, origin, Some(frame));
-                plans.plan(index, child, solved, node_box, content, self.scrolls_columns);
+                plans.plan(index, child, solved, node_box, content, self.past_block.is_none());
             }
             let whole = origin.x.fract() == 0.0 && origin.y.fract() == 0.0;
             plans.stacked = Some(StackedChildren {
@@ -340,7 +351,7 @@ impl SolveContext<'_, '_> {
             } else {
                 self.tree.solved_below(child.id, origin)?
             };
-            plans.plan(index, child, solved, node_box, content, self.scrolls_columns);
+            plans.plan(index, child, solved, node_box, content, self.past_block.is_none());
         }
         Ok(plans)
     }

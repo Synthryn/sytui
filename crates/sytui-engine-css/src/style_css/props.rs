@@ -193,6 +193,31 @@ fn unsigned_number(value: f64) -> Res<LoweredValue> {
     Ok(LoweredValue::Number(value))
 }
 
+const DECORATION_STYLES: [(&str, &str); 5] = [
+    ("solid", "solid"),
+    ("double", "double"),
+    ("dotted", "dotted"),
+    ("dashed", "dashed"),
+    ("wavy", "wavy"),
+];
+
+/// The shorthand: the lines and, where it does not name one, the straight style.
+fn text_decoration_shorthand(tokens: &[Tok]) -> Res<Fields> {
+    let named = |tok: &Tok| {
+        let Tok::Ident(word) = tok else { return None };
+        DECORATION_STYLES.iter().find(|(name, _)| name == word).map(|(_, style)| *style)
+    };
+    let lines: Vec<Tok> = tokens.iter().filter(|tok| named(tok).is_none()).cloned().collect();
+    let style = tokens.iter().find_map(named).unwrap_or("solid");
+    if tokens.len() > lines.len() + 1 {
+        return invalid("text-decoration takes one style");
+    }
+    Ok(vec![
+        ("text-decoration", LoweredValue::Keyword(text_decoration(&lines)?)),
+        ("text-decoration-style", LoweredValue::Keyword(style)),
+    ])
+}
+
 fn text_decoration(tokens: &[Tok]) -> Res<&'static str> {
     let (mut underline, mut line_through, mut overline) = (false, false, false);
     for tok in tokens {
@@ -400,6 +425,12 @@ fn lower_text(property: &str, tokens: &[Tok]) -> Res<Fields> {
         },
         "font-family" => one("font-family", LoweredValue::Text(font_family(tokens)?)),
         "font-size" => length("font-size", tokens, UNSIGNED),
+        // Only tabular figures are drawn; the other numeric variants have no switch.
+        "font-variant-numeric" => kw(
+            "font-variant-numeric",
+            tokens,
+            &[("normal", "normal"), ("tabular-nums", "tabular-nums")],
+        ),
         "font-weight" => match tokens {
             [Tok::Ident(word)] if word == "normal" => {
                 one("font-weight", LoweredValue::Integer(400))
@@ -435,9 +466,11 @@ fn lower_text(property: &str, tokens: &[Tok]) -> Res<Fields> {
                 ("right", "end"),
             ],
         ),
-        "text-decoration" | "text-decoration-line" => {
+        "text-decoration" => text_decoration_shorthand(tokens),
+        "text-decoration-line" => {
             one("text-decoration", LoweredValue::Keyword(text_decoration(tokens)?))
         }
+        "text-decoration-style" => kw("text-decoration-style", tokens, &DECORATION_STYLES),
         "text-transform" => kw(
             "text-transform",
             tokens,
@@ -487,9 +520,16 @@ fn lower_paint(property: &str, tokens: &[Tok]) -> Res<Fields> {
         "outline-style" => kw("outline-style", tokens, BORDER_STYLES),
         "outline-width" => one("outline-width", LoweredValue::Length(border_width_value(tokens)?)),
         "outline-offset" => length("outline-offset", tokens, SIGNED_NO_PERCENT),
-        "background-clip" | "-webkit-background-clip" => {
-            kw("background-clip", tokens, &[("text", "text")])
-        }
+        "background-clip" | "-webkit-background-clip" => kw(
+            "background-clip",
+            tokens,
+            &[
+                ("text", "text"),
+                ("border-box", "border-box"),
+                ("padding-box", "padding-box"),
+                ("content-box", "content-box"),
+            ],
+        ),
         "background-image" => {
             one("background-image", LoweredValue::Gradient(parse_gradient(tokens)?))
         }

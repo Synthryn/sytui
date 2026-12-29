@@ -7,7 +7,7 @@ use super::{
     AnsiStyle, BEGIN_SYNCHRONIZED_OUTPUT, CARET_SHAPE_BAR, CARET_SHAPE_DEFAULT, CLEAR_AND_HOME,
     DiffOperation, END_LINK, END_SYNCHRONIZED_OUTPUT, FrameDiff, HIDE_CURSOR, RESET_STYLE,
     SHOW_CURSOR, SpanPatch, SpanReplacement, StyleSpanReplacement, ansi_patch_style, color_code,
-    fmt, readable_pair, sgr, style_sequence, text_scale,
+    fmt, push_underline_style, readable_pair, sgr, style_sequence, text_scale,
 };
 
 /// Encode a frame diff with default ANSI capabilities.
@@ -77,7 +77,7 @@ pub fn encode_frame_diff_with_options(
             replacement_context.output.output.push_str(CLEAR_AND_HOME);
         }
         if let Some(shift) = diff.scroll().filter(|_| !options.plain_output) {
-            push_scroll(&mut replacement_context.output, shift, rows);
+            push_scroll(&mut replacement_context.output, shift, (columns, rows));
         }
         for operation in diff.operations() {
             match operation {
@@ -508,17 +508,30 @@ fn reset_pen(output: &mut String, pen: &mut Option<AnsiStyle>) {
 }
 
 /// Move a block of rows with delete or insert line at its top row, which leaves the rows below
-/// the block alone inside a scroll region. The rows left behind take the default background.
-fn push_scroll(context: &mut ReplacementOutput<'_>, shift: ScrollShift, rows: usize) {
+/// the block alone inside a scroll region. The rows left behind take the default background. A
+/// block between side margins scrolls as a whole (SU and SD).
+fn push_scroll(
+    context: &mut ReplacementOutput<'_>,
+    shift: ScrollShift,
+    (columns, rows): (usize, usize),
+) {
     reset_pen(context.output, &mut context.carry.pen);
-    let margins = shift.bottom < rows;
+    let block = shift.right - shift.left < columns;
+    // Delete and insert line start at the cursor, so only a whole block needs its upper margin.
+    let margins = shift.bottom < rows || (block && shift.top > 0);
     if margins {
         let region = format!("\x1b[{};{}r", shift.top + 1, shift.bottom);
         context.output.push_str(&region);
     }
-    context.output.push_str(&cursor_position(shift.top, 0));
-    let final_byte = if shift.lines > 0 { 'M' } else { 'L' };
-    let moved = format!("\x1b[{}{final_byte}", shift.lines.unsigned_abs());
+    let (up, lines) = (shift.lines > 0, shift.lines.unsigned_abs());
+    let moved = if block {
+        let final_byte = if up { 'S' } else { 'T' };
+        let (left, right) = (shift.left + 1, shift.right);
+        format!("\x1b[?69h\x1b[{left};{right}s\x1b[{lines}{final_byte}\x1b[?69l")
+    } else {
+        let final_byte = if up { 'M' } else { 'L' };
+        format!("{}\x1b[{lines}{final_byte}", cursor_position(shift.top, 0))
+    };
     context.output.push_str(&moved);
     if margins {
         context.output.push_str("\x1b[r");
@@ -737,7 +750,7 @@ fn style_delta(active: AnsiStyle, target: AnsiStyle, depth: AnsiColorDepth) -> S
     }
     for (was, now, on, off) in [
         (active.italic, target.italic, "3", "23"),
-        (active.underline, target.underline, "4", "24"),
+        (active.underline.is_some(), target.underline.is_some(), "4", "24"),
         (active.reverse, target.reverse, "7", "27"),
         (active.strikethrough, target.strikethrough, "9", "29"),
         (active.conceal, target.conceal, "8", "28"),
@@ -746,18 +759,31 @@ fn style_delta(active: AnsiStyle, target: AnsiStyle, depth: AnsiColorDepth) -> S
             codes.push(String::from(if now { on } else { off }));
         }
     }
+    let mut delta = String::new();
+    let restyled = target.underline.is_some_and(|style| active.underline != Some(style));
+    if restyled {
+        if active.underline.is_some() {
+            codes.push(String::from("4"));
+        }
+        push_underline_style(&mut delta, &mut codes, target.underline);
+    }
+    // An underline style takes the colours with it.
+    let recolored = !delta.is_empty();
     if depth != AnsiColorDepth::Monochrome {
         for (was, now, background) in [
             (active.foreground, target.foreground, false),
             (active.background, target.background, true),
         ] {
             let code = color_code(now, background, depth);
-            if was != now && code != color_code(was, background, depth) {
+            if recolored || (was != now && code != color_code(was, background, depth)) {
                 codes.push(code);
             }
         }
     }
-    if codes.is_empty() { String::new() } else { sgr(&codes) }
+    if !codes.is_empty() {
+        delta.push_str(&sgr(&codes));
+    }
+    delta
 }
 
 /// OSC 12 sets the cursor colour; OSC 112 returns it to the terminal's configured one.

@@ -48,6 +48,11 @@ pub(super) fn sample_gradient_at(gradient: &crate::Gradient, across: f64, down: 
             let dy = (down - 0.5) / reach;
             dx.hypot(dy)
         }
+        crate::GradientShape::Ellipse { radius_x, radius_y } => {
+            let dx = (across - 0.5) * f64::from(bounds.width) / f64::from(radius_x.max(1));
+            let dy = (down - 0.5) * f64::from(bounds.height) / f64::from(radius_y.max(1));
+            dx.hypot(dy)
+        }
         crate::GradientShape::Conic { from } => {
             // Clockwise turns from straight up; cells are not square, so the angle is taken
             // in the box's own proportions (a CSS conic gradient measures in pixels).
@@ -64,7 +69,8 @@ pub(super) fn sample_gradient_at(gradient: &crate::Gradient, across: f64, down: 
             if length == 0.0 { 0.0 } else { ((px - sx) * lx + (py - sy) * ly) / length }
         }
     };
-    stop_color(&gradient.stops, t.clamp(0.0, 1.0))
+    // Past the last stop the gradient takes its colour, so `t` is not clamped to the line.
+    stop_color(&gradient.stops, t)
 }
 
 /// Interpolate the stops at `t` in `0.0..=1.0`, channel by channel.

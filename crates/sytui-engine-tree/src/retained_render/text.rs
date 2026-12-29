@@ -23,29 +23,26 @@ use crate::retained_render::transform::inherited_scale;
 use crate::{
     AnsiColor, AnsiStyle, AnsiStyleTable, EngineError, EngineState, FontFamily, FontRequest,
     FontSystem, FramePipelineError, FramePipelineOptions, GlyphAtlas, InlineFragment,
-    LayoutPlacement, LayoutResult, NativeTextAnchor, PaintClipShape, PaintNode, PaintOrder,
-    PaintOrderEntry, PaintRect, PaintStackingScope, PaintTransform, PixelDimensions,
-    RasterPromotionReason, ScreenSelection, SelectionColors, ShapeError, ShapedText, TextFrame,
-    pixels_draw, rasterize,
+    LayoutPlacement, LayoutResult, NativeTextAnchor, PaintNode, PaintOrder, PaintOrderEntry,
+    PaintRect, PixelDimensions, RasterPromotionReason, ScreenSelection, SelectionColors,
+    ShapeError, ShapedText, TextFrame, pixels_draw, rasterize,
 };
+mod cut;
 mod fonts;
+mod rules;
 mod seat;
 mod selection;
 
+pub(super) use cut::needs_pixels;
 use fonts::fitted_size;
 pub(crate) use fonts::{LineStyle, ProportionalText, ShapedLine, TextFonts};
+use rules::{Rules, draw_rules};
 pub(super) use seat::run_overhang;
 use seat::{Face, RunGrid, RunSeat, align_share};
 
 /// Logical pixels of one cell's height; shaped text is fitted to it and
 /// scaled by the device's pixels per cell height.
 const LOGICAL_CELL_HEIGHT: f32 = 16.0;
-
-/// Cells draw glyph ink at least this fraction of the cell in from its sides
-/// (1/8 of the width) and top and bottom (1/5 of the height), rounded up to
-/// whole pixels.
-const INK_MARGIN_X_DIVISOR: u32 = 8;
-const INK_MARGIN_Y_DIVISOR: u32 = 5;
 
 /// Whether a glyph scale leaves text at its cell size (scales are exactly 1.0 or a computed ratio).
 fn is_unit_scale(scale: f32) -> bool {
@@ -69,13 +66,6 @@ fn baseline_y(top: i64, height: i64, shaped: &ShapedText, device_scale: f32) -> 
     let (top, height) = (f32::saturating_from(top), f32::saturating_from(height));
     top + (height - (shaped.ascent() + shaped.descent()) * device_scale) / 2.0
         + shaped.ascent() * device_scale
-}
-
-/// The lines pixel text carries that cells would have drawn.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct Rules {
-    underline: bool,
-    strikethrough: bool,
 }
 
 /// How one text node is drawn as pixels.
@@ -245,7 +235,12 @@ pub(crate) fn font_request(
         }
         _ => FontFamily::Mono,
     };
-    FontRequest { family, weight, italic: style.italic }
+    FontRequest {
+        family,
+        weight,
+        italic: style.italic,
+        tabular_figures: node.resolved_type.tabular_figures,
+    }
 }
 
 /// Whether the node's text uses typography terminal cells cannot draw: a family other than
@@ -261,94 +256,6 @@ pub(super) fn has_display_typography(node: &crate::node::RetainedNode) -> bool {
         .is_some_and(|name| !matches!(name, "sans" | "mono" | "monospace"));
     let shadow = matches!(node.styles.get("textShadow"), Some(PropertyValue::Shadow(Some(_))));
     weight || family || shadow || display_size(node) > 1 || !is_unit_scale(glyph_scale(node))
-}
-
-/// Whether terminal cells could not show this text exactly, so a surface that
-/// can draw it should: group opacity or a transform above it, a clip that cuts
-/// into its box (a rounded corner, or any clip it does not fit inside), or
-/// authored display typography. Text fully inside its clips stays on cells.
-///
-/// A rounded corner cuts text only where glyph ink can reach it: cells leave
-/// a margin around their ink, so a one-row label that fills a rounded box
-/// still shows exactly on cells when the arcs stay clear of its glyphs.
-pub(super) fn needs_pixels(
-    order: &PaintOrder<'_>,
-    entry: &PaintOrderEntry<'_>,
-    cell: PixelDimensions,
-) -> bool {
-    let PaintNode::NativeTextAnchor(anchor) = entry.node else { return false };
-    if anchor.promotion.as_ref().is_some_and(|reasons| {
-        reasons.contains(RasterPromotionReason::DisplayTypography)
-            || reasons.contains(RasterPromotionReason::Transform)
-    }) {
-        return true;
-    }
-    let margin =
-        (cell.width().div_ceil(INK_MARGIN_X_DIVISOR), cell.height().div_ceil(INK_MARGIN_Y_DIVISOR));
-    let mut current = Some(entry.context);
-    while let Some(id) = current {
-        let Some(context) = order.context(id) else { return false };
-        if context.opacity() != u8::MAX || context.transform() != PaintTransform::identity() {
-            return true;
-        }
-        let cuts = match context.scope() {
-            Some(PaintStackingScope::Clip(rect)) => !fits(anchor.bounds, rect, [0; 4], margin),
-            Some(PaintStackingScope::ClipChain(chain)) => {
-                chain.clips().iter().any(|clip| match clip.shape() {
-                    PaintClipShape::Rect(rect) => !fits(anchor.bounds, rect, [0; 4], margin),
-                    PaintClipShape::RoundedRect { bounds, radii } => !fits(
-                        anchor.bounds,
-                        bounds,
-                        [radii.top_left, radii.top_right, radii.bottom_right, radii.bottom_left],
-                        margin,
-                    ),
-                    PaintClipShape::Empty => true,
-                })
-            }
-            None => false,
-        };
-        if cuts {
-            return true;
-        }
-        current = context.parent();
-    }
-    false
-}
-
-/// Whether `inner` lies inside `outer` with its corners rounded by `radii`
-/// (top-left, top-right, bottom-right, bottom-left). Each radius is limited to
-/// half the box, as the raster draws it, and a rounded corner only has to clear
-/// the part of `inner` that is `margin` (columns, rows of pixels) in from the
-/// box edges: the glyph ink.
-fn fits(inner: PaintRect, outer: PaintRect, radii: [u32; 4], margin: (u32, u32)) -> bool {
-    let edge = |origin: i32, extent: u32| i64::from(origin) + i64::from(extent);
-    let (left, top) = (i64::from(inner.x), i64::from(inner.y));
-    let (right, bottom) = (edge(inner.x, inner.width), edge(inner.y, inner.height));
-    let (outer_left, outer_top) = (i64::from(outer.x), i64::from(outer.y));
-    let (outer_right, outer_bottom) = (edge(outer.x, outer.width), edge(outer.y, outer.height));
-    if left < outer_left || top < outer_top || right > outer_right || bottom > outer_bottom {
-        return false;
-    }
-    // Ink stays this far inside the box, never past its middle.
-    let ink_x = i64::from(margin.0).min((right - left) / 2);
-    let ink_y = i64::from(margin.1).min((bottom - top) / 2);
-    let (ink_left, ink_top, ink_right, ink_bottom) =
-        (left + ink_x, top + ink_y, right - ink_x, bottom - ink_y);
-    let max_radius = i64::from(outer.width.min(outer.height) / 2);
-    // Each rounded corner leaves out the part of the box beyond its arc.
-    let corners = [
-        ((ink_left, ink_top), (outer_left, outer_top), (1, 1), radii[0]),
-        ((ink_right, ink_top), (outer_right, outer_top), (-1, 1), radii[1]),
-        ((ink_right, ink_bottom), (outer_right, outer_bottom), (-1, -1), radii[2]),
-        ((ink_left, ink_bottom), (outer_left, outer_bottom), (1, -1), radii[3]),
-    ];
-    corners.into_iter().all(|(point, corner, (sign_x, sign_y), radius)| {
-        let radius = i64::from(radius).min(max_radius);
-        let center = (corner.0 + sign_x * radius, corner.1 + sign_y * radius);
-        let (dx, dy) = (center.0 - point.0, center.1 - point.1);
-        // Outside the arc's square the box edge itself bounds the point.
-        dx * sign_x <= 0 || dy * sign_y <= 0 || dx * dx + dy * dy <= radius * radius
-    })
 }
 
 pub(crate) struct TextRaster<'a> {
@@ -652,28 +559,6 @@ fn draw_shadow(
 
 fn shape_error(error: &ShapeError) -> FramePipelineError {
     FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
-}
-
-/// Draw the underline and strike-through the cells would have drawn under pixel glyphs:
-/// `baseline` is the glyph baseline row and `left`, `across` the span of the run.
-fn draw_rules(
-    canvas: &mut RasterCanvas,
-    paint: &TextPaint,
-    shaped: &ShapedText,
-    device_scale: f32,
-    (left, baseline, across): (i64, i64, i64),
-    mask: Option<&Mask>,
-) -> Result<(), FramePipelineError> {
-    let thickness = i64::saturating_from(device_scale.round()).max(1);
-    for (drawn, below) in [
-        (paint.rules.underline, i64::saturating_from((device_scale * 1.5).round()).max(1)),
-        (paint.rules.strikethrough, -i64::saturating_from(shaped.ascent() * device_scale * 0.3)),
-    ] {
-        if drawn {
-            fill_run_cells(canvas, paint.color, (left, baseline + below, across, thickness), mask)?;
-        }
-    }
-    Ok(())
 }
 
 struct Run {

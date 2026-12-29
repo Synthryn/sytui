@@ -10,8 +10,8 @@ use std::collections::BTreeMap;
 
 use sytui_engine::{
     AnsiCapabilities, AnsiColor, AnsiColorDepth, AnsiEncodeOptions, AnsiStyle, AnsiStyleTable,
-    CellRole, ScreenBuffer, TextLayoutOptions, TextRun, TextRunBuffer, TextStyle,
-    default_unicode_profile, diff_frames, encode_frame_diff_with_options,
+    CellRole, ScreenBuffer, TextLayoutOptions, TextRun, TextRunBuffer, TextStyle, UnderlineStyle,
+    UnderlineSupport, default_unicode_profile, diff_frames, encode_frame_diff_with_options,
 };
 
 /// A terminal that interprets cursor addressing, relative moves and SGR into the
@@ -64,6 +64,18 @@ impl Terminal {
 }
 
 fn apply_sgr(mut pen: AnsiStyle, parameters: &str) -> AnsiStyle {
+    // An underline style paints the text black, as in xterm: only a colour after it repairs that.
+    if let Some(number) = parameters.strip_prefix("4:") {
+        pen.underline = Some(match number {
+            "2" => UnderlineStyle::Double,
+            "3" => UnderlineStyle::Wavy,
+            "4" => UnderlineStyle::Dotted,
+            "5" => UnderlineStyle::Dashed,
+            other => unreachable!("unexpected underline style {other}"),
+        });
+        pen.foreground = AnsiColor::Ansi16(0);
+        return pen;
+    }
     let codes: Vec<u32> = if parameters.is_empty() {
         vec![0]
     } else {
@@ -78,12 +90,12 @@ fn apply_sgr(mut pen: AnsiStyle, parameters: &str) -> AnsiStyle {
             1 => pen.bold = true,
             2 => pen.dim = true,
             3 => pen.italic = true,
-            4 => pen.underline = true,
+            4 => pen.underline = Some(UnderlineStyle::Solid),
             7 => pen.reverse = true,
             8 => pen.conceal = true,
             22 => (pen.bold, pen.dim) = (false, false),
             23 => pen.italic = false,
-            24 => pen.underline = false,
+            24 => pen.underline = None,
             27 => pen.reverse = false,
             28 => pen.conceal = false,
             30..=37 => pen.foreground = AnsiColor::Ansi16(u8::try_from(code - 30).expect("16")),
@@ -121,6 +133,7 @@ fn options(styles: AnsiStyleTable) -> AnsiEncodeOptions {
             synchronized_output: true,
             cursor: true,
             osc8: false,
+            underlines: UnderlineSupport::Styled,
         },
         styles,
         ..AnsiEncodeOptions::default()
@@ -311,7 +324,20 @@ fn style_deltas_replay_exactly_for_every_pair_of_styles() {
         AnsiStyle { bold: true, ..AnsiStyle::plain() },
         AnsiStyle { dim: true, ..AnsiStyle::plain() },
         AnsiStyle { bold: true, dim: true, ..AnsiStyle::plain() },
-        AnsiStyle { italic: true, underline: true, ..AnsiStyle::plain() },
+        AnsiStyle { italic: true, underline: Some(UnderlineStyle::Solid), ..AnsiStyle::plain() },
+        AnsiStyle { underline: Some(UnderlineStyle::Wavy), ..AnsiStyle::plain() },
+        AnsiStyle {
+            bold: true,
+            underline: Some(UnderlineStyle::Dotted),
+            foreground: rgb(1, 2, 3),
+            ..AnsiStyle::plain()
+        },
+        AnsiStyle {
+            underline: Some(UnderlineStyle::Double),
+            background: rgb(4, 5, 6),
+            ..AnsiStyle::plain()
+        },
+        AnsiStyle { underline: Some(UnderlineStyle::Dashed), ..AnsiStyle::plain() },
         AnsiStyle { reverse: true, conceal: true, ..AnsiStyle::plain() },
         AnsiStyle { foreground: rgb(200, 0, 0), ..AnsiStyle::plain() },
         AnsiStyle { background: rgb(255, 255, 255), ..AnsiStyle::plain() },

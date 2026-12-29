@@ -14,6 +14,8 @@ interface TextSelectionSpan {
   readonly row: number;
   readonly column: number;
   readonly width: number;
+  /** Rows the drawn text covers, from `row` down: a point in any of them is on it. Default: 1. */
+  readonly rows?: number;
   readonly text: string;
   /** Defaults to true. */
   readonly selectable?: boolean;
@@ -144,6 +146,7 @@ function normalizeSpan(span: TextSelectionSpan): TextSelectionSpan {
     row: span.row,
     column: span.column,
     width: span.width,
+    rows: span.rows ?? 1,
     text: span.text,
     selectable: span.selectable !== false,
     selected: span.selected === true,
@@ -173,6 +176,7 @@ function validSpanShape(span: TextSelectionSpan, columns: number, rows: number):
     span.column < columns &&
     span.width >= 1 &&
     span.width <= columns - span.column &&
+    (span.rows === undefined || (Number.isSafeInteger(span.rows) && span.rows >= 1)) &&
     typeof span.text === "string" &&
     span.text.length > 0 &&
     (span.id === undefined || validId(span.id)) &&

@@ -89,6 +89,7 @@ pub struct CellSpan {
     pub(in crate::text_runs) row: usize,
     pub(in crate::text_runs) column: usize,
     pub(in crate::text_runs) width: usize,
+    pub(in crate::text_runs) rows: u8,
     pub(in crate::text_runs) text: Arc<str>,
     pub(in crate::text_runs) source_start: usize,
     pub(in crate::text_runs) source_end: usize,
@@ -120,6 +121,12 @@ impl CellSpan {
     #[must_use]
     pub const fn width(&self) -> usize {
         self.width
+    }
+
+    /// Return the number of rows the drawn grapheme covers, from the row that holds it down.
+    #[must_use]
+    pub const fn rows(&self) -> u8 {
+        self.rows
     }
 
     /// Return display-ready grapheme text.

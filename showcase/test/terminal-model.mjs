@@ -360,6 +360,9 @@ export function createTerminalModel(columns, rows, observer) {
 }
 
 function parseSgrParameter(parameter) {
+  // A styled underline (`4:3` is curly) counts as an underline here, and `4:0` takes it away.
+  const styled = /^4:([0-5])$/u.exec(parameter);
+  if (styled !== null) return styled[1] === "0" ? 24 : 4;
   if (!/^\d*$/u.test(parameter)) throw new Error("malformed terminal model SGR parameter");
   const value = Number(parameter || "0");
   if (!Number.isSafeInteger(value)) throw new Error("malformed terminal model SGR parameter");

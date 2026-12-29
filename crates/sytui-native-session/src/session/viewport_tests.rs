@@ -7,6 +7,8 @@ use std::sync::{
 mod color_read_back;
 mod commit_acceptance;
 mod cursor_challenge;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod early_input;
 mod fixtures;
 mod headless_output;
 mod motion_and_frames;

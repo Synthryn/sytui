@@ -67,6 +67,8 @@ const CAUSES = [
     "SYTUI_LIMIT_ENGINE_TRANSFORM",
   ],
   [(c) => /^(?:fill|accent|caret)-/u.test(c), "UNKNOWN", "SYTUI_LIMIT_UNKNOWN_COLOR_UTILITIES"],
+  // A move of less than half a cell rounds to none.
+  [(c, r) => r === "cell" && /^-?translate-/u.test(c), "DESIGN", "SYTUI_LIMIT_CELL_QUANTIZATION"],
   [(c, r, note, state) => state === "partial", "UNKNOWN", "SYTUI_LIMIT_UNKNOWN_STATE_PROBE"],
   // Every stand-in in the fidelity table comes from drawing in whole cells.
   [(c, r, note, state) => state === "approximate", "DESIGN", "SYTUI_LIMIT_CELL_QUANTIZATION"],

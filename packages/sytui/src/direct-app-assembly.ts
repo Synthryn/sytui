@@ -46,6 +46,7 @@ import { assertThemeTokens } from "./theme-diagnostics.ts";
 import {
   createTailwindCompiler,
   type TailwindCompiler,
+  type AppTailwindOptions,
   type TailwindCompilerOptions,
 } from "./tailwind/compiler.ts";
 import { encodeProgramRecord } from "./tailwind/contract.ts";
@@ -77,7 +78,7 @@ export interface DirectAppAssemblyOptions {
    * The application's own `@theme` and custom variants. Its compiler is built asynchronously, so
    * the first render waits for `ready`; without it the default-theme compiler serves synchronously.
    */
-  readonly tailwind?: TailwindCompilerOptions;
+  readonly tailwind?: AppTailwindOptions;
   readonly sessionGeneration?: bigint;
   readonly onCommitted?: ReactRootCommittedObserver;
   /** When omitted, no profiler, `Profiler` or timer exists. */
@@ -465,8 +466,8 @@ function componentSchemeOn(
 }
 
 /** The compiler options with the theme source made safe to compile. */
-function themedOptions(tailwind: DirectAppAssemblyOptions["tailwind"]): Readonly<{
-  options: DirectAppAssemblyOptions["tailwind"];
+function themedOptions(tailwind: TailwindCompilerOptions | undefined): Readonly<{
+  options: TailwindCompilerOptions | undefined;
   sheet: WebStylesheet | null;
   source: string;
 }> {
@@ -539,7 +540,9 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
   const sessionGeneration = options.sessionGeneration ?? 1n;
   const transactionAllocator = new NativeMutationTransactionAllocator();
   const nodeAllocator = createNodeAllocator();
-  const { tailwind } = options;
+  const { preflight, ...compilerOptions } = options.tailwind ?? {};
+  // Alone, `preflight` changes no class: the shared default compiler serves.
+  const tailwind = Object.keys(compilerOptions).length === 0 ? undefined : compilerOptions;
   const themed = themedOptions(tailwind);
   const compilers = createCompilerSlot(themed.options);
 
@@ -568,6 +571,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     nodeAllocator,
     transactionAllocator,
     ascii,
+    ...(preflight === undefined ? {} : { preflight }),
     onTextCut: (message) => logEvent("warn", "sytui.react.text-over-limit", { message }),
     ...(options.fitHeight === undefined ? {} : { fitHeight: options.fitHeight }),
     classPolicy: createDirectClassPolicy(

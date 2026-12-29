@@ -5,8 +5,10 @@ use std::sync::Arc;
 
 use super::context::ScratchSlot;
 use super::helpers::{IdMap, IdSet};
+use super::limits::LayoutError;
 use super::model::{
-    LayoutNode, LayoutRect, LayoutRequest, LayoutResult, LayoutViewport, LayoutVisibleChildAnchor,
+    LayoutNode, LayoutPlacement, LayoutRect, LayoutRequest, LayoutResult, LayoutViewport,
+    LayoutVisibleChildAnchor,
 };
 use super::overlay::{matches_presentation, presentation_result};
 use super::paths::node_at_path;
@@ -78,12 +80,49 @@ impl LayoutWorkStats {
 #[derive(Clone, Debug, Default)]
 pub struct LayoutCache {
     pub(crate) snapshot: Option<LayoutSnapshot>,
+    /// How far the boxes drawn away from where layout puts them are moved, by node.
+    pub(crate) shifts: IdMap<u64, LayoutShift>,
+    /// The retained result was solved with other shifts.
+    pub(crate) shifts_changed: bool,
     pub(crate) tree: Option<Rc<LayoutTree>>,
     pub(crate) scratch: ScratchSlot,
     pub(crate) stats: LayoutWorkStats,
 }
 
+/// How far a box is drawn from where layout puts it, and whether it then shows.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct LayoutShift {
+    /// Columns to the right.
+    pub columns: i32,
+    /// Rows down.
+    pub rows: i32,
+    /// Whether any of the moved box is inside its clip.
+    pub visible: bool,
+}
+
 impl LayoutCache {
+    /// Retain where boxes are drawn after layout, for the overlays placed against them; true
+    /// when that differs from what the retained result was solved with.
+    pub fn set_shifts(&mut self, shifts: impl Iterator<Item = (u64, Option<LayoutShift>)>) -> bool {
+        let mut next = IdMap::default();
+        for (node, shift) in shifts {
+            match shift {
+                Some(shift) => next.insert(node, shift),
+                None => next.remove(&node),
+            };
+        }
+        let changed = next != self.shifts;
+        self.shifts = next;
+        self.shifts_changed |= changed;
+        changed
+    }
+
+    /// The node of the retained request that a placement of `id` came from.
+    pub fn node(&self, id: u64, generation: u64) -> Option<&LayoutNode> {
+        let snapshot = self.snapshot.as_ref()?;
+        node_at_path(&snapshot.request.root, snapshot.node_paths.get(&(id, generation))?)
+    }
+
     /// Construct an empty retained layout cache.
     #[must_use]
     pub fn new() -> Self {
@@ -158,9 +197,11 @@ impl LayoutCache {
         request: &LayoutRequest,
         validated_nodes: usize,
     ) -> Option<LayoutResult> {
-        let result = self.snapshot.as_ref().filter(|snapshot| snapshot.request == *request).map(
-            |snapshot| presentation_result(snapshot.result.clone(), &snapshot.request.overlays),
-        )?;
+        let fresh = !self.shifts_changed;
+        let result =
+            self.snapshot.as_ref().filter(|s| fresh && s.request == *request).map(|snapshot| {
+                presentation_result(snapshot.result.clone(), &snapshot.request.overlays)
+            })?;
         self.stats.solves = self.stats.solves.saturating_add(1);
         self.stats.no_op_solves = self.stats.no_op_solves.saturating_add(1);
         self.stats.validated_nodes = self.stats.validated_nodes.saturating_add(validated_nodes);
@@ -184,7 +225,8 @@ impl LayoutCache {
         dirty_ids: &[u64],
     ) -> Option<LayoutResult> {
         let snapshot = self.snapshot.as_mut().filter(|snapshot| {
-            snapshot.request.viewport == request.viewport
+            !self.shifts_changed
+                && snapshot.request.viewport == request.viewport
                 && snapshot.request.conditions == request.conditions
                 && snapshot.request.overlays == request.overlays
                 && same_layout(&snapshot.request.root, &request.root)
@@ -235,6 +277,26 @@ impl LayoutCache {
         matches_presentation(&snapshot.result, result, &snapshot.request.overlays)
             .then_some(snapshot.visible_scroll_anchors.as_slice())
     }
+
+    /// Return the scroll anchors of the retained solve as read off `placements`: the same
+    /// boxes in the same order, moved after layout.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `placements` do not belong to the retained solve.
+    pub fn visible_scroll_anchors_for_moved(
+        &self,
+        placements: &[LayoutPlacement],
+    ) -> Result<Vec<LayoutVisibleChildAnchor>, LayoutError> {
+        let Some(snapshot) = self.snapshot.as_ref() else { return Ok(Vec::new()) };
+        super::flow::committed_scroll_anchors(
+            &snapshot.request.root,
+            placements,
+            &snapshot.placement_ranges,
+            &snapshot.node_paths,
+            &snapshot.request.overlays,
+        )
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -247,6 +309,9 @@ pub(crate) struct LayoutSnapshot {
     /// Nodes with a sticky box at or below them: their placement depends on a scrollport, so
     /// they are never copied from an earlier solve.
     pub(crate) sticky: IdSet<(u64, u64)>,
+    /// Absolute boxes that do not move with a scroll container around them: a subtree that holds
+    /// one is never copied from an earlier solve.
+    pub(crate) unscrolled: IdSet<u64>,
     pub(crate) node_paths: Arc<IdMap<(u64, u64), Vec<usize>>>,
     pub(crate) placement_ranges: Arc<IdMap<u64, (usize, usize)>>,
     pub(crate) visible_scroll_anchors: Vec<LayoutVisibleChildAnchor>,

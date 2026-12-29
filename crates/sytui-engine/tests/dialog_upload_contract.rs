@@ -197,6 +197,28 @@ fn opening_a_dialog_uploads_only_the_dialog_and_scrim() {
     }
 }
 
+/// A faded card, such as a disabled button, is an image of its own: the dialog above it does not
+/// make one image of the whole window.
+#[test]
+fn a_dialog_over_a_faded_card_uploads_only_the_dialog_and_scrim() {
+    let mut engine = scene();
+    let faded = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            style(handle(2), "opacity", PropertyValue::Integer(128)),
+            Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") },
+        ],
+    )
+    .expect("batch");
+    engine.apply_batch(&faded).expect("faded card");
+    let closed = frame(&mut engine, Vec::new());
+    let open = frame(&mut engine, overlays());
+    let scrim = surface_bytes(&open, 480, 192);
+    let dialog = surface_bytes(&open, 240, 96);
+    assert_eq!(dialog, 240 * 96 * 4, "the dialog is one card surface");
+    assert_eq!(uploads(&closed, &open), (2, scrim + dialog));
+}
+
 #[test]
 fn a_dialog_that_stays_open_uploads_nothing() {
     let mut engine = scene();

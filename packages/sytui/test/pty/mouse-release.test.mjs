@@ -4,6 +4,7 @@ import process from "node:process";
 import { test } from "node:test";
 import { createTerminalModel } from "../../../../showcase/test/terminal-model.mjs";
 import { until } from "../support/until.mjs";
+import { jobControlShell } from "./job-control-shell.mjs";
 import { loadGuardedNodePty } from "./node-pty-test-helper.mjs";
 import { stopped } from "./process-liveness.mjs";
 import { PTY_ROOT } from "./pty-constants.mjs";
@@ -27,13 +28,17 @@ void test(
   },
   async (t) => {
     const size = { columns: 100, rows: 30 };
-    const terminal = nodePty.spawn(process.execPath, [join(PTY_ROOT, "mouse-release-app.mjs")], {
-      cols: size.columns,
-      rows: size.rows,
-      cwd: PTY_ROOT,
-      env: { ...process.env, TERM: "xterm-256color" },
-      name: "xterm-256color",
-    });
+    const terminal = nodePty.spawn(
+      "bash",
+      jobControlShell([process.execPath, join(PTY_ROOT, "mouse-release-app.mjs")]),
+      {
+        cols: size.columns,
+        rows: size.rows,
+        cwd: PTY_ROOT,
+        env: { ...process.env, TERM: "xterm-256color" },
+        name: "xterm-256color",
+      },
+    );
     const model = createTerminalModel(size.columns, size.rows);
     let bytes = "";
     let mark = 0;
@@ -78,10 +83,10 @@ void test(
 
       mark = bytes.length;
       terminal.write("Z");
-      // The modes are restored before the app stops itself; a SIGCONT sent earlier is lost.
+      // The modes are restored before the app stops itself; the shell is asked to resume it after.
       await wait(() => since().includes(PASTE_OFF) && stopped(pid));
       mark = bytes.length;
-      process.kill(pid, "SIGCONT");
+      terminal.write("\r");
       await wait(() => since().includes(PASTE_ON));
       // A paste after resume is drawn once the whole mode replay has been written.
       terminal.write("\u001b[200~third\u001b[201~");

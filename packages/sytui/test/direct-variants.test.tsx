@@ -480,9 +480,34 @@ describe("direct variants on a real native cell session", () => {
         .split("\n")
         .map((line): unknown => JSON.parse(line));
       expect(records).toEqual([
-        expect.objectContaining({ code: "SYTUI_STYLE_NO_EFFECT", token: "flex-col" }),
-        expect.objectContaining({ code: "SYTUI_STYLE_NO_EFFECT", token: "gap-1" }),
+        expect.objectContaining({ token: "flex-col", source: "flex-col gap-1" }),
+        expect.objectContaining({ token: "gap-1", source: "flex-col gap-1" }),
       ]);
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("native class diagnostics", () => {
+  afterEach(cleanup);
+
+  it("names the parent's class string when its variant styles a child", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "sytui-class-origin-"));
+    const file = join(directory, "log.jsonl");
+    vi.stubEnv("SYTUI_LOG", `warn,file=${file}`);
+    try {
+      const view = await render(
+        h("view", { className: "p-1 *:tracking-wide" }, h("view", null, label("A", ""))),
+      );
+      mounted.push(view);
+      const record: unknown = JSON.parse(readFileSync(file, "utf8").trim());
+      expect(record).toMatchObject({
+        code: "SYTUI_LIMIT_CELL_TEXT_STYLE",
+        token: "*:tracking-wide",
+        source: "p-1 *:tracking-wide",
+      });
     } finally {
       vi.unstubAllEnvs();
       rmSync(directory, { recursive: true, force: true });

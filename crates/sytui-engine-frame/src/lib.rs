@@ -26,8 +26,8 @@ use sytui_engine_paint::{
 };
 use sytui_engine_text::{
     CellRole, CellSpan, CursorLocation, GlyphId, MAX_LINE_COLUMNS, MAX_TEXT_BUFFER_BYTES,
-    MAX_TEXT_CELLS, MAX_TEXT_ROWS, RasterText, TextCell, TextFrame, TextRunError, TextStyle,
-    UnicodeProfile, default_unicode_profile,
+    MAX_TEXT_CELLS, MAX_TEXT_ROWS, RasterText, TextFrame, TextRunError, TextStyle, UnicodeProfile,
+    default_unicode_profile,
 };
 
 pub use committed_frame::{
@@ -53,10 +53,10 @@ pub use raster::{RasterCanvas, RasterClipShape, clip_mask, shadow_effect_bounds}
 pub use render::{
     AnsiCapabilities, AnsiColor, AnsiColorDepth, AnsiEncodeError, AnsiEncodeOptions, AnsiEncoder,
     AnsiFrame, AnsiFrameSpan, AnsiStyle, AnsiStyleTable, COMPACT_STYLE_MARKER, CellBackground,
-    CompactColor, SelectionColors, ansi_rgb, ansi_text_color, cell_background, compact_color,
-    compact_palette_style, compact_reverse_style, compact_rgb_style, compact_style_from_parts,
-    encode_frame_diff, encode_frame_diff_with_options, property_text, text_scale, truecolor_rgba,
-    with_text_scale2, without_text_scale,
+    CompactColor, ScrollGrid, SelectionColors, UnderlineStyle, UnderlineSupport, ansi_rgb,
+    ansi_text_color, cell_background, compact_color, compact_palette_style, compact_reverse_style,
+    compact_rgb_style, compact_style_from_parts, encode_frame_diff, encode_frame_diff_with_options,
+    property_text, text_scale, truecolor_rgba, with_text_scale2, without_text_scale,
 };
 pub use render_cache::{
     DEFAULT_RENDER_CACHE_ENTRIES, DEFAULT_RENDER_CACHE_WEIGHT, RenderCache, RenderCacheError,

@@ -360,6 +360,8 @@ export function dispatchTextSelectionKeyboard(
     input.eventType !== "release" &&
     engaged(state) &&
     state.selection !== null &&
+    // A plain click marks nothing, so the copy key stays with the app (Ctrl+C interrupts).
+    !state.clicked &&
     (hasModifier(input.modifiers, "control") || hasModifier(input.modifiers, "meta"));
   return Object.freeze({
     handled: handled || after.revision !== before.revision,

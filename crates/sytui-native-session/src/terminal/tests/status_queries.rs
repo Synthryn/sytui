@@ -1,7 +1,10 @@
 use std::sync::atomic::AtomicBool;
 
 use super::support::{committed_graphics_fixture, kitty_reply, sign_of_life};
-use crate::terminal::{MAX_RUNTIME_KITTY_REPLIES, NativeTerminal, RUNTIME_KITTY_GIVE_UP_MS};
+use crate::terminal::{
+    MAX_RUNTIME_KITTY_REPLIES, NativeTerminal, REPLY_READ_GRACE_MS, RUNTIME_KITTY_GIVE_UP_MS,
+    RUNTIME_KITTY_REPLY_DEADLINE_MS,
+};
 
 const UPLOAD_AND_PLACE: &str = "\x1b_Ga=t,i=1;payload\x1b\\\x1b_Ga=p,q=1,i=1,p=1\x1b\\\x1b[5n";
 
@@ -78,6 +81,32 @@ fn a_terminal_that_never_answered_is_not_held_and_is_not_asked_again() {
     assert!(!held(&terminal, RUNTIME_KITTY_GIVE_UP_MS - 1));
     at(&terminal, RUNTIME_KITTY_GIVE_UP_MS);
     assert!(!terminal.asks_after_cell_frames());
+}
+
+/// Some terminals and most scripted ones draw pictures without knowing the status query.
+#[test]
+fn a_terminal_that_answers_uploads_but_no_status_query_keeps_its_pictures() {
+    let mut terminal = slow_terminal();
+    for frame in 1..=20 {
+        let sent_at = frame * RUNTIME_KITTY_REPLY_DEADLINE_MS;
+        at(&terminal, sent_at);
+        pixels(&mut terminal, UPLOAD_AND_PLACE);
+        terminal.observe_probe_record(&kitty_reply(7, "kitty", "Gi=1", "OK")).expect("answer");
+        at(&terminal, sent_at + RUNTIME_KITTY_REPLY_DEADLINE_MS);
+        terminal.poll_runtime_kitty_replies_now().expect("deadline poll");
+        assert!(!terminal.graphics_uploads_held(), "frame {frame}: the next picture may go out");
+        assert!(terminal.renders_kitty_graphics(), "frame {frame}");
+    }
+    assert!(terminal.runtime_kitty_frames.is_empty());
+
+    pixels(&mut terminal, UPLOAD_AND_PLACE);
+    for _ in 0..2 {
+        at(&terminal, terminal.runtime_now_ms() + 2 * RUNTIME_KITTY_GIVE_UP_MS);
+        terminal.poll_runtime_kitty_replies_now().expect("grace period starts");
+        at(&terminal, terminal.runtime_now_ms() + REPLY_READ_GRACE_MS);
+        terminal.poll_runtime_kitty_replies_now().expect("deadline poll");
+    }
+    assert!(!terminal.renders_kitty_graphics(), "an unanswered upload still ends the route");
 }
 
 #[test]

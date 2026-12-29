@@ -43,11 +43,8 @@ pub(super) fn build_paint_nodes(
     let bounds = record.bounds;
     let lines = record.line_boxes();
     // A box on several lines is no shape to clip its content to.
-    let radii = if lines.is_empty() {
-        device_radii(&record.style, bounds, record.scale)
-    } else {
-        crate::CornerRadii::default()
-    };
+    let radii =
+        if lines.is_empty() { corner_radii(node, record) } else { crate::CornerRadii::default() };
     let order = u64::try_from(record.placement.source_order).unwrap_or(u64::MAX);
     let cell = state.cell_pixel_metrics.map_or((8, 16), |cell| (cell.width(), cell.height()));
     let paint = NodePaint {
@@ -76,7 +73,7 @@ pub(super) fn build_paint_nodes(
         decorate(&paint)?;
     }
     for line in &lines {
-        let radii = device_radii(&line.style, line.bounds, line.scale);
+        let radii = corner_radii(node, line);
         decorate(&NodePaint { record: line, radii, ..paint })?;
     }
     paint.push_content(&mut body, rich_budget)?;

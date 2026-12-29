@@ -119,10 +119,10 @@ impl StackingMetadata {
     }
 }
 
-/// The square each rounded corner of `bounds` occupies, with the radius the
-/// rasterizer uses (clamped to half the shorter side).
+/// The rectangle each rounded corner of `bounds` occupies, with the radii the
+/// rasterizer uses (scaled so that neighbouring corners never overlap).
 pub fn corner_squares(bounds: PaintRect, radii: CornerRadii) -> impl Iterator<Item = PaintRect> {
-    let limit = bounds.width.min(bounds.height).div_ceil(2);
+    let radii = radii.fitted(bounds.width, bounds.height);
     [
         (radii.top_left, false, false),
         (radii.top_right, true, false),
@@ -131,19 +131,22 @@ pub fn corner_squares(bounds: PaintRect, radii: CornerRadii) -> impl Iterator<It
     ]
     .into_iter()
     .filter_map(move |(radius, at_right, at_bottom)| {
-        let radius = radius.min(limit);
-        if radius == 0 {
+        if radius.is_zero() {
             return None;
         }
-        let inset = |length: u32| i32::try_from(length - radius).ok();
-        let x = if at_right { bounds.x.checked_add(inset(bounds.width)?)? } else { bounds.x };
-        let y = if at_bottom { bounds.y.checked_add(inset(bounds.height)?)? } else { bounds.y };
-        Some(PaintRect::new(x, y, radius, radius))
+        let inset = |length: u32, radius: u32| i32::try_from(length - radius).ok();
+        let x =
+            if at_right { bounds.x.checked_add(inset(bounds.width, radius.x)?)? } else { bounds.x };
+        let y = if at_bottom {
+            bounds.y.checked_add(inset(bounds.height, radius.y)?)?
+        } else {
+            bounds.y
+        };
+        Some(PaintRect::new(x, y, radius.x, radius.y))
     })
 }
 
-/// Sub-pixel units per device pixel in the arc test: quarters keep the
-/// half-pixel radius clamp exact and leave room for the slack.
+/// Sub-pixel units per device pixel in the arc test: quarters leave room for the slack.
 const ARC_UNITS: i64 = 4;
 
 /// Whether a `bounds` box rounded by `radii` contains `inner`, which lies within `bounds`.
@@ -161,8 +164,7 @@ pub fn arcs_clear_of(bounds: PaintRect, radii: CornerRadii, inner: PaintRect) ->
         (scaled(bounds.x, bounds.width), scaled(bounds.y, bounds.height));
     let ((inner_left, inner_right), (inner_top, inner_bottom)) =
         (scaled(inner.x, inner.width), scaled(inner.y, inner.height));
-    // The rasterizer clamps a radius to half the shorter side.
-    let limit = ARC_UNITS / 2 * i64::from(bounds.width.min(bounds.height));
+    let radii = radii.fitted(bounds.width, bounds.height);
     // A convex shape contains a rectangle when it contains its corners, and
     // only the corner of `inner` nearest an arc can lie beyond it.
     [
@@ -173,14 +175,18 @@ pub fn arcs_clear_of(bounds: PaintRect, radii: CornerRadii, inner: PaintRect) ->
     ]
     .into_iter()
     .all(|(radius, corner_x, corner_y, toward_x, toward_y, x, y)| {
-        let radius = (ARC_UNITS * i64::from(radius)).min(limit);
-        let (center_x, center_y) = (corner_x + toward_x * radius, corner_y + toward_y * radius);
+        if radius.is_zero() {
+            return true;
+        }
+        let (across, down) = (ARC_UNITS * i64::from(radius.x), ARC_UNITS * i64::from(radius.y));
+        let (center_x, center_y) = (corner_x + toward_x * across, corner_y + toward_y * down);
         let (beyond_x, beyond_y) = ((center_x - x) * toward_x, (center_y - y) * toward_y);
         if beyond_x <= 0 || beyond_y <= 0 {
             return true;
         }
-        let reach = radius + 1;
-        beyond_x * beyond_x + beyond_y * beyond_y <= reach * reach
+        let (reach_x, reach_y) = (i128::from(across + 1), i128::from(down + 1));
+        let (x, y) = (i128::from(beyond_x) * reach_y, i128::from(beyond_y) * reach_x);
+        x * x + y * y <= (reach_x * reach_y) * (reach_x * reach_y)
     })
 }
 
@@ -204,7 +210,7 @@ mod arc_tests {
 
     #[test]
     fn only_a_rounded_corner_can_cut() {
-        let radii = CornerRadii { top_left: 20, top_right: 0, bottom_right: 0, bottom_left: 0 };
+        let radii = CornerRadii::circles([20, 0, 0, 0]);
         assert!(arcs_clear_of(BOX, radii, PaintRect::new(90, 0, 10, 10)), "a square corner");
         assert!(!arcs_clear_of(BOX, radii, PaintRect::new(0, 0, 10, 10)), "the rounded one");
     }

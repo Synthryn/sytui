@@ -207,6 +207,11 @@ fn write_paint(writer: &mut CanonicalWriter, value: &StylePaint) {
     match value.gradient_shape {
         crate::GradientShape::Line => writer.u8(0),
         crate::GradientShape::Radial => writer.u8(1),
+        crate::GradientShape::Ellipse { radius_x, radius_y } => {
+            writer.u8(3);
+            writer.u32(radius_x);
+            writer.u32(radius_y);
+        }
         crate::GradientShape::Conic { from } => {
             writer.u8(2);
             writer.u16(from);

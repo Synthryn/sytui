@@ -319,7 +319,7 @@ impl StylePaint {
     pub fn radii(&self) -> crate::CornerRadii {
         let [top_left, top_right, bottom_right, bottom_left] =
             self.corner_radii.map(|corner| corner.unwrap_or(self.radius));
-        crate::CornerRadii { top_left, top_right, bottom_right, bottom_left }
+        crate::CornerRadii::circles([top_left, top_right, bottom_right, bottom_left])
     }
 
     /// Override individual corner radii, clockwise from the top-left.
@@ -338,7 +338,8 @@ impl StylePaint {
     /// slice` cuts them.
     #[must_use]
     pub fn on_line(mut self, first: bool, last: bool) -> Self {
-        let crate::CornerRadii { top_left, top_right, bottom_right, bottom_left } = self.radii();
+        let [top_left, top_right, bottom_right, bottom_left] =
+            self.corner_radii.map(|corner| corner.unwrap_or(self.radius));
         let kept = |radius: u32, keep: bool| Some(if keep { radius } else { 0 });
         self.corner_radii = [
             kept(top_left, first),
@@ -408,7 +409,7 @@ impl StylePaint {
     /// outside the style domain.
     pub fn validate(&self) -> Result<(), StyleError> {
         self.border.validate()?;
-        let radius = self.radii().max().max(self.radius);
+        let radius = self.corner_radii.into_iter().flatten().fold(self.radius, u32::max);
         if radius > MAX_STYLE_RADIUS {
             return Err(StyleError::new(format!(
                 "style radius {radius} exceeds maximum {MAX_STYLE_RADIUS}"

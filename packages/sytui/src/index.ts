@@ -93,6 +93,7 @@ export type {
   DirectScrollPosition,
   DirectScrollToOptions,
 } from "./react/direct/public-instance.ts";
+export type { AppTailwindOptions } from "./tailwind/compiler.ts";
 export { compileTailwindSnapshot, tailwindSnapshotKey } from "./tailwind/snapshot-compile.ts";
 export { parseTailwindSnapshot, type TailwindSnapshot } from "./tailwind/snapshot.ts";
 export { defineConfig } from "./config/index.ts";

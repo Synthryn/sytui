@@ -662,6 +662,31 @@ fn graphics_on_both_sides_of_promoted_text_do_not_widen_its_surface() {
     assert_eq!(promotion.source_orders(), &[2]);
 }
 
+#[test]
+fn a_dialog_over_a_faded_or_moved_label_does_not_take_the_page_into_one_surface() {
+    let label = |id| PaintNode::image(image_resource(id), bounds());
+    for (group, kind) in [
+        (
+            PaintNode::opacity_group(bounds(), 128, vec![text(67, bounds())]),
+            PaintStackingContextKind::Opacity,
+        ),
+        (
+            PaintNode::transform(
+                bounds(),
+                PaintTransform::translation(1, 0),
+                vec![text(67, bounds())],
+            ),
+            PaintStackingContextKind::Transform,
+        ),
+    ] {
+        let paint = PaintIR::from_nodes(vec![label(66), group, label(68)]).expect("paint");
+        let plan = plan_raster_promotions(&paint).expect("plan");
+        assert_eq!(plan.promotions().len(), 1);
+        assert_eq!(plan.promotions()[0].kind(), kind);
+        assert_eq!(plan.promotions()[0].source_orders(), &[2], "{kind:?}: the label only");
+    }
+}
+
 /// Text over an image, with the shadow of the box below it spreading `spread` rows up into it.
 fn text_under_a_neighbouring_shadow(spread: i32) -> RasterPromotionPlan {
     use crate::{PaintColor, PaintPoint, Shadow};

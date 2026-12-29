@@ -309,10 +309,10 @@ pub fn finish_frame(
             diff_frames(None, screen)?
         } else if !recolored && previous.is_some_and(|frame| frame.shares_screen_with(&composite)) {
             crate::FrameDiff::no_op(screen.columns(), screen.rows())
-        } else if options.ansi.scroll_grid.is_some_and(|(columns, rows)| {
-            (usize::from(columns), usize::from(rows)) == (screen.columns(), screen.rows())
+        } else if let Some(grid) = options.ansi.scroll_grid.filter(|grid| {
+            (usize::from(grid.columns), usize::from(grid.rows)) == (screen.columns(), screen.rows())
         }) {
-            crate::frame_diff::diff_frames_scrolling(previous_screen, screen)?
+            crate::frame_diff::diff_frames_scrolling(previous_screen, screen, grid.side_margins)?
         } else {
             crate::frame_diff::diff_screens(previous_screen, screen, recolored)?
         }

@@ -98,6 +98,11 @@ impl NativeTerminal {
         Some(evidence)
     }
 
+    /// Whether frames are drawn with pictures: graphics are proven and the screen admits them.
+    fn draws_pictures(&self) -> bool {
+        self.places_pictures() && self.renders_kitty_graphics()
+    }
+
     /// Whether committed frames can currently lower rich paint to Kitty graphics.
     ///
     /// Mirrors the frame bridge's minimum static proof so the reported backend
@@ -122,9 +127,14 @@ impl NativeTerminal {
         self.identity.draws_scaled_text()
     }
 
+    /// Whether the terminal draws an underline in the style `text-decoration-style` asks for.
+    pub(crate) fn draws_styled_underlines(&self) -> bool {
+        self.identity.draws_styled_underlines()
+    }
+
     pub(crate) fn graphics_route(&self) -> GraphicsRoute {
         GraphicsRoute {
-            renders_kitty: self.renders_kitty_graphics(),
+            renders_kitty: self.draws_pictures(),
             reuploads: self.graphics_reupload_generation,
         }
     }
@@ -174,13 +184,17 @@ impl NativeTerminal {
 
     /// What the host is told about the proof, and with it how the next frame is laid out:
     /// `pending` while frames are laid out for graphics ahead of it, `holding` before the first
-    /// frame while the start questions are out, `cells` once it settled on cells, else `open`.
+    /// frame while the graphics questions are out, `cells` once it settled on cells, else `open`.
     pub(crate) fn graphics_proof(&self) -> &'static str {
+        // Where no picture can be placed, frames are cells whatever a proof says.
+        if !self.places_pictures() {
+            return "cells";
+        }
         if !self.renders_kitty_graphics() {
             match self.pending_frame.get() {
                 PendingFrame::Open { .. } => return "pending",
                 PendingFrame::Unclaimed
-                    if self.painted_route.is_none() && self.startup_probe_in_flight() =>
+                    if self.painted_route.is_none() && self.graphics_probe_in_flight() =>
                 {
                     return "holding";
                 }
@@ -289,7 +303,7 @@ impl NativeTerminal {
         }
 
         // A terminal that draws cells gives the host no pixel geometry to lay out for.
-        if !self.renders_kitty_graphics() {
+        if !self.draws_pictures() {
             return None;
         }
 

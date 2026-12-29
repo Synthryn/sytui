@@ -23,13 +23,15 @@ afterEach(() => {
 });
 
 function runUntilReceipt(extraEnv = {}) {
-  const { TMUX: _tmux, SSH_CONNECTION: _ssh, ...inherited } = process.env;
   const terminal = nodePty.spawn(process.execPath, [CHILD], {
     cols: 40,
     rows: 6,
     cwd: fileURLToPath(new URL("../../..", import.meta.url)),
+    // Nothing of the invoking shell, so no variable names the terminal: with TERM=xterm-256color
+    // it is one that may or may not take the write.
     env: {
-      ...inherited,
+      PATH: process.env.PATH,
+      HOME: process.env.HOME,
       COLORTERM: "truecolor",
       TERM: "xterm-256color",
       SYTUI_RENDERER: "cell",

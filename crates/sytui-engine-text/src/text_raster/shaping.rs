@@ -182,8 +182,11 @@ impl FontSystem {
         }
         self.set_optical_size(size);
         let chain = self.chain(request)?;
-        let features: Vec<Feature> =
-            features.iter().map(|f| Feature::new(Tag::new(&f.tag), f.value, ..)).collect();
+        let tabular = request.tabular_figures.then(|| Feature::new(Tag::new(b"tnum"), 1, ..));
+        let features: Vec<Feature> = tabular
+            .into_iter()
+            .chain(features.iter().map(|f| Feature::new(Tag::new(&f.tag), f.value, ..)))
+            .collect();
         let mut out = ShapedText {
             source: text.to_owned(),
             size,

@@ -140,7 +140,7 @@ impl NativeInteractionGeometry {
                 .map_or(region.owner_span, |found| owners[found].1);
             let placement = if this_moved { placements.get(index)? } else { held };
             let (rect, clip_rect, visible) = if this_moved {
-                (placement.rect, placement.clipped_rect, placement.visible)
+                (placement.hit_rect(), placement.clipped_rect, placement.visible)
             } else {
                 (region.rect, region.clip_rect, region.visible)
             };

@@ -66,6 +66,12 @@ function defaultJobControlStop(): void {
   process.kill(0, "SIGSTOP");
 }
 
+/** Ctrl+Z suspends where `SytuiApp.suspend` could, and is otherwise an ordinary key. */
+export function suspendOnKey(options: JobControlOptions, platform: string): void {
+  if (platform === "win32" || options.continuable?.() === false) return;
+  options.suspend?.();
+}
+
 /** Backs `SytuiApp.suspend`: stops the process the way SIGTSTP would. */
 export function requestSuspend(options: JobControlOptions, platform: string): void {
   if (platform === "win32" || options.suspend === undefined) {

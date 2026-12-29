@@ -495,8 +495,32 @@ describe("inline split-footer", () => {
     terminal.handle.placeFooter({ anchorCursor: false, clearOnExit: true });
     expect(terminal.handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
     flush();
-    expect(view.lines().at(-1)).toBe("s9");
+    // What is written next still follows the shell's last character.
+    view.apply(textBytes("|"));
+    expect(view.lines().at(-1)).toBe("s9|");
   });
+
+  it.each([false, true])(
+    "replays rows after a width change instead of rewriting them in place (cursor %s)",
+    async (anchorCursor) => {
+      const { output, terminal, view, flush, frame } = setup();
+      terminal.handle.placeFooter({ anchorCursor, clearOnExit: false });
+      const items = ["item 1", "item 2"];
+      await frame("f1", "f2", "f3");
+      await terminal.handle.writeAbove(items);
+      output.columns = 16;
+      output.emit("resize");
+      await terminal.handle.read();
+      await frame("f1", "f2", "f3");
+      const before = output.writes.length;
+      await terminal.handle.rewriteAbove(items, items, 0);
+      flush();
+      const written = output.writes.slice(before).map((bytes) => new TextDecoder().decode(bytes));
+      // The terminal rewrapped the old footer, so only a cleared screen holds each row once.
+      expect(written.join("")).toContain("\u001b[2J\u001b[3J");
+      expect(committed(view).filter((line) => line.startsWith("item"))).toEqual(items);
+    },
+  );
 
   it("appends output logged on the process terminal above a cursor footer", async () => {
     const writes: string[] = [];

@@ -28,6 +28,7 @@ export function createHarness(
     interactionGraph?: InteractionGraph;
     fitHeight?: boolean;
     ascii?: () => boolean;
+    preflight?: boolean;
   } = {},
 ): DirectHarness {
   let node = 1n;

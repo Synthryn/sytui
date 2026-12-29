@@ -298,6 +298,7 @@ fn placement_record(
     let clip = style_clip(
         &style,
         bounds,
+        content_bounds,
         clip,
         scale,
         node.styles.contains_key("outline-width") || extra_shadow,
@@ -311,6 +312,7 @@ fn placement_record(
             moved: super::model::Moved::No,
             placement: *placement,
             parts: layout.placements.fragments(placement.id).cloned(),
+            cut_corners: [false; 4],
             node_id,
             style,
             bounds,

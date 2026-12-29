@@ -42,8 +42,9 @@ pub(super) fn reveal_focused_node(
     let mut moved: Vec<ScrollRevealMove> = Vec::new();
     let mut ports = Vec::new();
     for _ in 0..MAX_FOCUS_DEPTH {
-        let Ok(mut adjustments) = FocusGeometry::scroll_into_view(&layout.placements, target)
-        else {
+        let solved = candidate.untranslated_layout(&layout);
+        let placements = &solved.as_ref().unwrap_or(&layout).placements;
+        let Ok(mut adjustments) = FocusGeometry::scroll_into_view(placements, target) else {
             break;
         };
         if let Some(inside) = overlay_scope(candidate, pending.viewport, target) {

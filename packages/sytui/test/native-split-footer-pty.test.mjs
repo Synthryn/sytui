@@ -1,54 +1,188 @@
 import assert from "node:assert/strict";
 import process from "node:process";
-import test from "node:test";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { ptySupport } from "./pty/node-pty-test-helper.mjs";
+import xterm from "@xterm/headless";
+
 import { supportsCanonicalNodeVersion } from "../../../scripts/release/release-package-contract.mjs";
+import { ptySupport } from "./pty/node-pty-test-helper.mjs";
+import { until } from "./support/until.mjs";
 
 const CHILD = fileURLToPath(new URL("./native-split-footer-pty-child.mjs", import.meta.url));
+const COLUMNS = 60;
 const ROWS = 10;
-const FOOTER_ROWS = 3;
+const SHELL = Array.from({ length: 14 }, (_, line) => `shell line ${line + 1}`);
+// A shell that prints its lines, runs the app, and after a stop prints a line and continues it.
+const SCRIPT = `for i in $(seq 1 ${SHELL.length}); do echo "shell line $i"; done
+"$0" "$@"
+while [ -n "$(jobs -s)" ]; do echo STOPPED; read -r _; fg >/dev/null; done
+echo AFTER
+`;
 
 const { nodePty, skip } = await ptySupport(supportsCanonicalNodeVersion(process.versions.node));
 
-test(
-  "a native-owned split footer prints rows above it and is left on screen at exit",
-  { skip },
-  async (t) => {
-    assert.ok(nodePty, "node-pty is required");
-    const terminal = nodePty.spawn(process.execPath, [CHILD], {
-      cols: 60,
+/** A terminal's scrollback and screen, without the blank lines at the end. */
+function createScreen() {
+  const terminal = new xterm.Terminal({ cols: COLUMNS, rows: ROWS, allowProposedApi: true });
+  return {
+    write: (chunk) => terminal.write(chunk),
+    lines() {
+      const buffer = terminal.buffer.active;
+      const lines = Array.from({ length: buffer.length }, (_, row) =>
+        buffer.getLine(row).translateToString(true).trimEnd(),
+      );
+      while (lines.at(-1) === "") lines.pop();
+      return lines;
+    },
+  };
+}
+
+/** Run the app under a shell and hand its screen to `drive`. */
+async function inShell(t, environment, drive) {
+  assert.ok(nodePty, "node-pty is required");
+  const terminal = nodePty.spawn(
+    "bash",
+    ["--norc", "--noprofile", "-i", "-c", `exec 2>&1; ${SCRIPT}`, process.execPath, CHILD],
+    {
+      cols: COLUMNS,
       rows: ROWS,
-      cwd: fileURLToPath(new URL("../../..", import.meta.url)),
-      env: { ...process.env, TERM: "xterm-256color" },
+      cwd: fileURLToPath(new URL("..", import.meta.url)),
+      env: { ...process.env, ...environment, TERM: "xterm-256color" },
       name: "xterm-256color",
-    });
-    let output = "";
-    const exited = new Promise((resolve) => {
-      terminal.onExit((event) => resolve(event.exitCode));
-    });
-    terminal.onData((chunk) => {
-      output += chunk;
-    });
-    t.after(() => terminal.kill("SIGKILL"));
-    const exitCode = await exited;
-    const summary = JSON.stringify(output.slice(-600));
-    assert.equal(exitCode, 0, summary);
-    assert.ok(output.includes("SYTUI_SPLIT_EXIT:closed"), summary);
-    assert.ok(!output.includes("\u001b[?1049h"), "the footer lives on the main screen");
-    // Frames are confined to the footer region.
-    assert.ok(output.includes(`\u001b[${ROWS - FOOTER_ROWS + 1};${ROWS}r`), summary);
-    assert.ok(output.indexOf("footer-ready") >= 0, summary);
-    // Rows above the footer land after the footer exists, in order, above its region.
-    const aboveRegion = `\u001b[1;${ROWS - FOOTER_ROWS}r`;
-    const first = output.indexOf("above-one");
-    const second = output.indexOf("above-two");
-    assert.ok(output.lastIndexOf(aboveRegion, first) >= 0, summary);
-    assert.ok(first > output.indexOf("footer-ready") && first < second, summary);
-    // Exit leaves the footer: nothing clears the screen or scrollback after it was drawn.
-    const tail = output.slice(output.indexOf("footer-ready"));
-    assert.ok(!tail.includes("\u001b[2J") && !tail.includes("\u001b[3J"), summary);
-    assert.ok(tail.indexOf("above-two") < tail.indexOf("SYTUI_SPLIT_EXIT"), summary);
-  },
+    },
+  );
+  const screen = createScreen();
+  let exited = false;
+  terminal.onExit(() => {
+    exited = true;
+  });
+  terminal.onData((chunk) => {
+    screen.write(chunk);
+    // The question a release ends with.
+    if (chunk.includes("\u001b[5n")) terminal.write("\u001b[0n");
+  });
+  t.after(() => {
+    if (!exited) terminal.kill("SIGKILL");
+  });
+  const shows = (text) =>
+    until(
+      t.signal,
+      () => screen.lines().some((line) => line.includes(text)),
+      () => screen.lines().join("\n"),
+    );
+  const last = Number(environment.FOOTER_ROWS) - 1;
+  await shows(`footer ${last || "0 pid"}`);
+  const pid = Number(/pid (\d+)/.exec(screen.lines().findLast((line) => line.includes("pid ")))[1]);
+  await drive({ terminal, screen, shows, pid });
+}
+
+/** Lines of the shell and the app's finished rows, each once and in order. */
+function assertKept(lines) {
+  const written = lines.filter((line) => /^(shell line|item) /.test(line));
+  assert.deepEqual(written, [...SHELL, "item one", "item two"], lines.join("\n"));
+}
+
+/** What the shell printed next starts the row under the kept footer, or where an erased one was. */
+function assertFollows(lines, next, { footerRows, exitFooter }) {
+  const at = lines.findIndex((line) => line.startsWith(next));
+  // A job-control shell announces a stop itself, under a blank row.
+  const before = lines.slice(0, at).findLast((line) => line !== "" && !line.startsWith("[1]"));
+  const expected =
+    exitFooter === "clear"
+      ? "item two"
+      : footerRows === 1
+        ? "footer 0"
+        : `footer ${footerRows - 1}`;
+  assert.ok(before?.startsWith(expected), `${next} is not under ${expected}:\n${lines.join("\n")}`);
+}
+
+const CASES = ["bottom", "cursor"].flatMap((anchor) =>
+  [3, ROWS].flatMap((footerRows) =>
+    ["keep", "clear"].map((exitFooter) => ({ anchor, footerRows, exitFooter })),
+  ),
 );
+
+for (const settings of CASES) {
+  const { anchor, footerRows, exitFooter } = settings;
+  const environment = { ANCHOR: anchor, FOOTER_ROWS: String(footerRows), EXIT_FOOTER: exitFooter };
+  const name = `anchor ${anchor}, ${footerRows} footer rows, ${exitFooter}`;
+
+  void test(`${name}: the shell goes on below an exit`, { skip, timeout: 20_000 }, async (t) => {
+    await inShell(t, { ...environment, ENDING: "exit" }, async ({ screen, shows, pid }) => {
+      process.kill(pid, "SIGUSR2");
+      await shows("AFTER");
+      assertKept(screen.lines());
+      assertFollows(screen.lines(), "AFTER", settings);
+    });
+  });
+
+  void test(
+    `${name}: the shell goes on below a failed app`,
+    { skip, timeout: 20_000 },
+    async (t) => {
+      await inShell(t, { ...environment, ENDING: "error" }, async ({ screen, shows, pid }) => {
+        process.kill(pid, "SIGUSR2");
+        await shows("AFTER");
+        assertKept(screen.lines());
+        // The error is printed first.
+        const lines = screen.lines();
+        const report = lines.findIndex((line) => line.includes("app failed"));
+        const first = lines.findLastIndex(
+          (line, index) => index < report && /^(footer|item) /.test(line),
+        );
+        assertFollows(lines, lines[first + 1], settings);
+      });
+    },
+  );
+
+  void test(
+    `${name}: the shell goes on below a signalled app`,
+    { skip, timeout: 20_000 },
+    async (t) => {
+      await inShell(t, { ...environment, ENDING: "exit" }, async ({ screen, shows, pid }) => {
+        process.kill(pid, "SIGTERM");
+        await shows("AFTER");
+        assertKept(screen.lines());
+        // The shell says first how the app ended.
+        assertFollows(screen.lines(), "Terminated", settings);
+      });
+    },
+  );
+
+  void test(
+    `${name}: the shell goes on below a suspended app`,
+    { skip, timeout: 20_000 },
+    async (t) => {
+      await inShell(t, { ...environment, ENDING: "suspend" }, async (app) => {
+        process.kill(app.pid, "SIGUSR2");
+        await app.shows("STOPPED");
+        assertKept(app.screen.lines());
+        // A suspended footer stays, whatever exit does with it.
+        assertFollows(app.screen.lines(), "STOPPED", { footerRows, exitFooter: "keep" });
+        app.terminal.write("\r");
+        await until(
+          t.signal,
+          () => {
+            const lines = app.screen.lines();
+            return (
+              lines.findLastIndex((line) => line.startsWith("footer")) > lines.indexOf("STOPPED")
+            );
+          },
+          () => app.screen.lines().join("\n"),
+        );
+        const resumed = app.screen.lines().findLastIndex((line) => line.startsWith("footer 0"));
+        process.kill(app.pid, "SIGUSR2");
+        await app.shows("AFTER");
+        const lines = app.screen.lines();
+        assertKept(lines);
+        // Under the kept footer, or on the row where the erased one began.
+        assert.equal(
+          lines.findIndex((line) => line.startsWith("AFTER")),
+          exitFooter === "clear" ? resumed : resumed + footerRows,
+          lines.join("\n"),
+        );
+      });
+    },
+  );
+}

@@ -291,7 +291,7 @@ impl BorderBox {
             self.radii.bottom_left,
             self.radii.bottom_right,
         ]
-        .map(|radius| radius > 0);
+        .map(|radius| !radius.is_zero());
         let [top_set, bottom_set, left_set, right_set] = [
             glyphs(self.styles[0], self.ascii),
             glyphs(self.styles[2], self.ascii),

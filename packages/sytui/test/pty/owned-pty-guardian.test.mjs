@@ -139,6 +139,29 @@ void test("terminate reaps the app group, including an ignored TERM", { skip }, 
   assert.equal(alive(found.child), false);
 });
 
+void test(
+  "an app that writes more than its terminal holds and exits ends the guardian",
+  { skip },
+  async () => {
+    const session = launch("head -c 262144 /dev/zero; exit 3");
+    const exit = await session.exited;
+    assert.equal(exit.exitCode, 3);
+  },
+);
+
+// A killed process stays in its exit while its terminal holds output that nobody reads.
+void test("terminate reaps an app that is still writing", { skip }, async (t) => {
+  const session = launch(`trap '' TERM; echo APP:$$ CHILD:$$; exec yes`);
+  const found = await until(
+    t.signal,
+    () => pids(session.output),
+    () => "timed out waiting for the app pid",
+  );
+  assert.equal(await session.terminal.cleanup(), "ok");
+  await session.exited;
+  assert.equal(alive(found.app), false);
+});
+
 void test("an exited leader does not leave a live same-group child", { skip }, async (t) => {
   const session = launch(REPORT);
   const found = await until(

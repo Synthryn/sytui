@@ -66,24 +66,29 @@ impl NativeTerminal {
         Ok(())
     }
 
+    /// Says the caret's colour again. A theme change replaces it in the terminal without a word,
+    /// and until the next frame the caret can have the page's own colour.
+    pub(super) fn restate_cursor_color(&mut self) -> BindingResult<()> {
+        let color = match &self.backend {
+            NativeTerminalBackend::Physical { session, .. } => session.cursor_color_sequence(),
+            NativeTerminalBackend::Injected { session, .. } => session.cursor_color_sequence(),
+        };
+        let Some(color) = color.filter(|_| !self.released) else { return Ok(()) };
+        let envelope = KittyFrameEnvelope::new(color);
+        let cancel = Arc::clone(&self.cancel);
+        self.write_envelope(&envelope, None, envelope.len().max(1), &cancel).map(|_| ())
+    }
+
     /// Whether `record` says the terminal's colours may have changed: its own report, or the
     /// window coming back into focus where the terminal has no such report.
     pub(super) fn may_change_default_colors(&self, record: &TerminalInputEvent) -> bool {
-        use sytui_terminal::{InputEvent, InputReplyKind};
-        if !self.identity_asked || !self.runs_probe_chain() {
+        if !self.identity_asked || !self.runs_probe_chain() || !colors_may_have_changed(record) {
             return false;
         }
-        match &record.event {
-            InputEvent::Reply { kind: InputReplyKind::Csi, command, payload } => {
-                command == "n" && payload.starts_with("997;")
-            }
-            // A terminal that never told its colours is not asked at every focus.
-            InputEvent::Focus(true) => {
-                !self.identity.color_scheme_reports()
-                    && self.identity.default_background().is_some()
-            }
-            _ => false,
-        }
+        // A terminal that never told its colours is not asked at every focus.
+        !matches!(record.event, sytui_terminal::InputEvent::Focus(_))
+            || (!self.identity.color_scheme_reports()
+                && self.identity.default_background().is_some())
     }
 
     /// Shows the shape of the CSS `cursor` keyword, in terminals that take pointer shapes.
@@ -161,5 +166,18 @@ impl NativeTerminal {
             self.disable_graphics_probes();
         }
         Ok(())
+    }
+}
+
+/// Whether `record` is the terminal's report of another colour scheme, or the window coming back
+/// into focus, which is when a person has changed the theme elsewhere.
+pub(super) fn colors_may_have_changed(record: &TerminalInputEvent) -> bool {
+    use sytui_terminal::{InputEvent, InputReplyKind};
+    match &record.event {
+        InputEvent::Reply { kind: InputReplyKind::Csi, command, payload } => {
+            command == "n" && payload.starts_with("997;")
+        }
+        InputEvent::Focus(focused) => *focused,
+        _ => false,
     }
 }

@@ -266,6 +266,7 @@ fn user_font_file_is_loaded_and_preferred_by_family_name() {
         family: FontFamily::Named("JetBrains Mono".into()),
         weight: 400,
         italic: false,
+        tabular_figures: false,
     };
     let shaped = shape(&mut system, "iW", &named, SANS_16);
     let advance = shaped.glyphs()[1].x - shaped.glyphs()[0].x;
@@ -522,6 +523,7 @@ fn colr_v0_layers_paint_with_their_cpal_colors() {
         family: FontFamily::Named("SyTUI COLR Test".into()),
         weight: 400,
         italic: false,
+        tabular_figures: false,
     };
     let shaped = shape(&mut system, "\u{E000}", &request, 20.0);
     let image =
@@ -583,4 +585,15 @@ fn a_grapheme_no_face_covers_draws_no_missing_glyph_box() {
         let image = rasterize(&mut atlas, &shaped, [255; 4], 2.0).expect("raster");
         assert_eq!(ink(&image), 0, "{text:?} drew a box");
     }
+}
+
+#[test]
+fn tabular_figures_give_every_digit_one_width() {
+    let mut system = FontSystem::new();
+    let mut width = |text, tabular_figures| {
+        let request = FontRequest { tabular_figures, ..FontRequest::sans() };
+        shape(&mut system, text, &request, SANS_16).advance()
+    };
+    assert!(width("1111", false) < width("0000", false), "the face's default figures differ");
+    assert!((width("1111", true) - width("0000", true)).abs() < 0.01);
 }

@@ -11,7 +11,7 @@ import { rememberDigestsIn } from "./host/native-digest-memo.ts";
 import type { NativeSettings, SourceAppOptions } from "./host-source.ts";
 import { createDirectAppAssembly } from "./direct-app-assembly.ts";
 import type { SpacingDensity } from "./theme-provider/index.ts";
-import type { TailwindCompilerOptions } from "./tailwind/compiler.ts";
+import type { AppTailwindOptions } from "./tailwind/compiler.ts";
 import { resolveProfile } from "./profile/index.ts";
 import type { SytuiApp, SytuiAppOptions, SytuiRunReceipt } from "./facade-types.ts";
 import type { SytuiConfig, SytuiResolvedConfig } from "./config/types.ts";
@@ -34,8 +34,11 @@ export interface RunOptions extends SytuiAppOptions, SytuiConfig {
   readonly id?: string;
   /** Observe each committed frame before the host lowers it. */
   readonly onCommitted?: ReactRootCommittedObserver;
-  /** The application's own Tailwind `@theme` and `@custom-variant` entries, added to the default theme. */
-  readonly tailwind?: TailwindCompilerOptions;
+  /**
+   * The application's own Tailwind `@theme` and `@custom-variant` entries, added to the default
+   * theme, and `preflight`.
+   */
+  readonly tailwind?: AppTailwindOptions;
   /**
    * File where the verified digests of the native package files are remembered, so a repeat start
    * does not hash the native binary again while it is unchanged. See `NativeLoaderOptions.trustCache`.

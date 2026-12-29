@@ -25,6 +25,8 @@ pub(super) struct Screen {
     row: usize,
     /// `columns` while a wrap is pending.
     column: usize,
+    /// DEC private mode 7: off, what runs past the last column overwrites it.
+    autowrap: bool,
 }
 
 impl Screen {
@@ -35,12 +37,18 @@ impl Screen {
             lines: vec![Line::default(); usize::from(rows)],
             row: 0,
             column: 0,
+            autowrap: true,
         }
     }
 
     /// Lines as written: wrapped rows joined, trailing blanks dropped.
     pub(super) fn text(&self) -> Vec<String> {
         joined(self.history.iter().chain(&self.lines))
+    }
+
+    /// Rows that have scrolled off the screen.
+    pub(super) fn scrolled(&self) -> usize {
+        self.history.len()
     }
 
     pub(super) fn visible(&self) -> Vec<String> {
@@ -81,6 +89,9 @@ impl Screen {
     }
 
     fn print(&mut self, character: char) {
+        if self.column >= self.columns && !self.autowrap {
+            self.column = self.columns - 1;
+        }
         if self.column >= self.columns {
             self.lines[self.row].wrapped = true;
             self.column = 0;
@@ -104,6 +115,9 @@ impl Screen {
     }
 
     fn control(&mut self, parameters: &str, last: char) {
+        if parameters == "?7" {
+            self.autowrap = last == 'h';
+        }
         if parameters.starts_with(['?', '>', '=']) || parameters.ends_with(' ') {
             return;
         }

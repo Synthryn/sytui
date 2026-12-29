@@ -6,175 +6,142 @@ All notable changes to SyTUI are documented here. The format follows
 
 ## Unreleased
 
+### Breaking changes
+
+- The core contract `sytui.core` is 0.16, and `ExtensionManifest` and the stylesheet packet are gone. Native packages built for 0.15 are refused: install matching package versions.
+- Tailwind breakpoints use two columns per rem: `sm:` starts at 80 columns and `md:` at 96. Check screens that rely on a breakpoint and use a smaller one where needed.
+- `ch` is the width of a column on both axes, so `h-[3ch]` is half as many rows as before and `translate-y` in `ch` moves half as far. Use `lh` for rows.
+- Fixed widths follow the terminal's real cell proportions: `w-md` is 62 columns at a 9 by 20 cell instead of 56. Use `ch` where you need an exact column count.
+- `span`, `a`, `strong` and other inline elements, and Icon, Badge, Chip, Button, Spinner and Link, share a line inside a block parent, so two text elements in a plain `div` no longer stack. Add `flex flex-col` to the parent or `block` to the children.
+- `overflow-hidden` boxes ignore the wheel and the scroll keys, and content before a scroller's start cannot be reached. Use `overflow-y-auto` where a box should scroll; `scrollTo` still works.
+- A box with `overflow-y-auto` also scrolls sideways when its content is too wide. Add `overflow-x-hidden` or let the content wrap.
+- `flex-col-reverse` scrollers open at the newest row and stay there. Remove code that scrolled them to the end.
+- `h-fit`, `h-min` and `h-max` no longer stretch, and `items-baseline` aligns a box without text by its bottom edge. Use `h-full` or set the alignment you want.
+- A positioned box paints above its plain siblings, as in a browser, so a fill written before its text covers the text. Give the text `relative`.
+- A fixed width or height shrinks in a row or column that is too small, as in a browser. Add `shrink-0` to keep it.
+- A string `className` on a library component adds to its default classes instead of replacing them. To replace them, pass a function (`className={() => "..."}`); `python3 scripts/string-classes.py SRC --fix`, from the SyTUI repository, rewrites a source tree to keep its screens as they were.
+- The control sizes are `small`, `default`, `large` and `icon`: rename `sm`, `md` and `lg`. Controls of one size share one height and are lower on pixel terminals, and `Input` is a box around its text field.
+- `CodeBlock`'s `copyLabel` and `copyIcon` receive the copy state (`idle`, `copied`, `sent` or `failed`) instead of a boolean, and `copyIcon` returns a React node. Update custom functions.
+- `ToggleButton` reports `aria-pressed`, or `aria-checked` in a single-selection group, instead of `aria-selected`. Update tests that look for selected toggles.
+- `TagGroup` wraps focus from the last tag to the first by default. Pass `shouldFocusWrap={false}` for the old behaviour.
+- `Image` and `Canvas` without `cellFallback` draw in block glyphs on a terminal without graphics instead of showing `alt`. Pass `cellFallback` to show text.
+- Enter on a collection item that has an action runs only the action and no longer selects the item. Select with Space or Ctrl+Space.
+- An upper-case letter in a key binding or key event means Shift plus the letter, so a binding on `g` no longer fires for Shift+G. Bind `G` for that.
+- One name per key: Shift+Tab is `Tab` with `shift` (no `Previous`), and keypad keys have their main names with `location: "numpad"` (no `kp-` names except `kp-begin`). Update key checks.
+- `mod` in a binding is Ctrl on Linux and Windows and Command (`super`) on macOS, where many terminals keep Command for themselves; it was `meta`. Write `meta` where you meant it.
+- A keymap in which one route is a prefix of another, such as `ctrl+k` beside `ctrl+k ctrl+s`, fails to compile. Change a binding or pass `prefixConflicts: "diagnose"`.
+- A keymap is refused for an unknown key name and for `ctrl-k`, `C-k` or `^k`, and `run()` refuses an option it does not have. Fix the name the error gives.
+- The error codes `SYTUI_KEYMAP_PARSE_FAILED`, `SYTUI_KEYMAP_TIMING_CHANGED` and `SYTUI_SSH_RESIZE_UNAVAILABLE` are gone. Remove checks for them.
+- A chord's `transportTimeoutMs` defaults to 1000 ms instead of following `timeoutMs`. Set it to keep the old value.
+- An app ended by an error prints why and exits with status 1, also with `advanced.interrupts.enabled: false`. Check scripts that relied on ignored failures.
+- A second `run()` on a terminal that already has an app throws. Close the first app before starting another.
+- On the alternate screen, stdout writes are held and printed after the app leaves it. An app that writes its own escape codes needs `advanced.externalOutputMode: "passthrough"`, or `writeSequence` for OSC strings.
+- `screenMode: "main-screen"` is refused with a message before the terminal is touched. Use the alternate screen or `"split-footer"`.
+- In split-footer mode, mouse capture defaults to `"passthrough"`. Set `advanced.mouseCapture` to take the mouse.
+- `file:` addresses are no longer written as links. Set `SYTUI_FILE_LINKS=1` to link local files.
+- `assessStyleContrast` returns `readable: null` instead of `true` when it cannot compute a ratio. Handle `null`.
+- Ctrl+Z suspends a full app when no handler takes the key; a focused text field keeps it for undo.
+  Handle the key and call `preventDefault()` to keep the app in the foreground.
+
 ### Added
 
-- Tailwind variants `cell:` and `pixel:` follow the drawn route, and `open:`, `enabled:`, `only:`,
-  `vi` and `vb` work. Grid lines can be counted from the end, and attribute variants match empty and
-  multi-word values.
-- `notify` rings the bell where the terminal shows no notification (`bell` setting, on by default).
-- `withTerminal` on the app and `useApp()` gives the terminal to another program, such as `$EDITOR`
-  or a pager, and draws the app again when it is done.
-- `useProgramStatusSupport()` and `programStatusSupport` on the app ask the terminal whether it keeps
-  the status a program reports with `OSC 7501`.
-- `useTerminalColors()` and `terminalColors` on the app read the terminal's own foreground,
-  background and first sixteen palette colours.
-- `writeSequence` on the app and `useApp()` sends the app's own OSC strings, such as progress or
-  program status, in order with frames.
-- `select()` and `setSelectionRange(start, end)` on the ref of an input select its text.
-- Calendar ranges can be selected by dragging, and a `Chart` without a width fills its container.
-- On Windows the mouse and bracketed paste are requested by default, as on Linux and macOS.
-- On Windows an app follows a window resize in Windows Terminal and WezTerm, not only in the classic
-  console.
-- Where the terminal reports the mouse in pixels (Kitty, xterm, foot and others that answer for mode 1016),
-  sliders, colour areas and small targets follow the pointer within a cell. Pointer events carry
-  `columnFraction` and `rowFraction`.
-- `setMouseReporting` on the app and `useApp()` hands the mouse back to the terminal and takes it
-  again while the app runs.
-- In terminals that take pointer shapes, the pointer is a hand over a link or button, a beam over a
-  text field and "not allowed" over a disabled control; every `cursor-*` class sets it.
-- `SYTUI_SHIFT_CLICK=1` asks the terminal for Shift+click, which otherwise stays with the terminal's
-  own selection.
-- Pointer events report held `buttons`; `onDoubleClick`, `onContextMenu` and `onAuxClick` are new; press and key events have `shiftKey`, `ctrlKey`, `altKey` and `metaKey`, hover events `pointerType`, and `modifiers` is typed as the six modifier names.
-- A mouse press ends when the pointer leaves the element and starts again when it returns;
-  `useHover` ends when disabled and `usePress` when unmounted; a held click is no longer lost when
-  the cell under the pointer changes between text and padding.
-- `onPaste` on an input receives the whole paste before it is inserted and can take it over;
-  `onInputCut` reports text a field or the 4 MiB paste limit dropped, with a default notice;
-  `rawPaste` keeps a field's pasted text as it arrived.
+- `sytui test` bundles and runs TypeScript tests, and `sytui editor-css` writes a stylesheet for Tailwind class completion.
+- `@synthryn/sytui/lint`, a plugin for oxlint and ESLint with class, focus, keymap and component rules.
+- `sytui starter --template chat|logs|settings` writes a tested example app, and new projects get `dev`, `lint` and `check` scripts, agent notes and the SyTUI skill.
+- `@synthryn/sytui/bundler` with `writeRuntimeAssets`, which makes a bundled application run from its output directory. A bundler now takes unbundled modules and drops the ones an app does not use.
+- Testing: `expectUsable`, queries by test id with their laid-out boxes, `AllBy` and focus queries, paste, tap, sideways `user.scroll`, ANSI and HTML output, cell colours, real-time waiting, and component timers in `user.advanceTime`.
 - Every package entry loads with `require()`, and the package imports under Deno.
-- `@synthryn/sytui/bundler` with `writeRuntimeAssets`, which makes a bundled application run from
-  its output directory. A bundler now takes unbundled modules and drops the ones an app does not use.
-- A Node newer than the tested range runs with a warning instead of being refused, and the native
-  packages no longer declare `engines`, so an install on an unsupported Node is repaired by
-  switching Node.
-- The terminal window's focus is followed: `onFocus` receives its reports, `notify` stays quiet while
-  the window has the focus (`always: true` sends anyway), animations slow to a few frames a second
-  in a background window, and hover ends when it loses the focus.
-- `useFocusRequest` moves focus by element `id`, and `isFocusVisible` turns on when the user
-  switches to the keys.
-- In a text field a click places the caret, a drag selects, a double click selects a word and
-  a triple click a line, and typing replaces the selection. The wheel scrolls a `TextArea`.
-  Pointer and press events carry `modifiers`, pointer events a `clickCount`.
-- Home, End, Ctrl+A and Ctrl+E act on the line in a `TextArea`; Ctrl+Home and Ctrl+End reach
-  the ends of the text.
-- In a field, undo takes back a word or a run of typing instead of one letter, a double click
-  takes the whole word, clicks far apart in time are not a double click, a drag held past the
-  edge keeps selecting, and a click at the start of a wrapped row leaves the caret there.
-- A click beside an open dialog no longer ends the app, fast keys follow a focus move made by a
-  handler, and Escape never leaves a dialog drawn that the app believes is closed. Keys pressed
-  in a `TextField` now reach its ancestors.
-- A [threat model](docs/threat-model.md): what leaves your machine, what is trusted and the known
-  limits.
-- Key events carry `shortcutKey`: the key to compare with your own shortcuts, the US key at the
-  pressed position when a modifier other than Shift is held on a non-Latin layout.
-- `SYTUI_ESCAPE_TIMEOUT_MS` sets how long a lone Escape waits for the rest of a key sequence, for
-  slow SSH links.
-- `ErrorBoundary` component, and the `run` options `onError`, `strictHandlers` and
-  `advanced.interrupts.failures`.
-- `Badge`, `Card` with its header, title, description, content and footer, and `DialogHeader`,
-  `DialogDescription` and `DialogFooter`.
-- `cn` and `variants`: join classes so that a later one replaces an earlier one that sets the same
-  thing.
-- Reopening an unchanged overlay on a Kitty-graphics terminal places the images it already
-  holds instead of uploading them again.
-- `ScrollPanel`: a scrolling column with a scrollbar thumb that can be dragged, and
-  `useScrollPanelWidth`.
-- `Spinner`: a one-cell activity glyph, still under reduced motion.
-- `Skeleton`: a pulsing placeholder for content that is still loading.
-- The bar of an indeterminate `ProgressBar` moves, and stays still under reduced motion.
-- `useClipboard().read({ localHelper: true })` asks a program of the local machine (`wl-paste`,
-  `xclip`, `pbpaste`, PowerShell) where the terminal offers no clipboard read.
-- `TerminalSurface` has `onTitle`, `onBell`, `onClipboardWrite` and `onError`, scrolls back with the
-  wheel, and tells its program whether the app is light or dark.
-- Split-footer options `footerAnchor`, `footerMaxHeight`, `exitFooter`, `shellIntegration`,
-  `resizeScrollback` and `resizeScrollbackLimit`, a footer one row high, `<Scrollback mark>`, and
-  `setWorkingDirectory` on `useApp()`.
-- A linear mode for screen readers: `run({ linear: true })` or `SYTUI_LINEAR=1`.
+- Native packages for Alpine/musl Linux (x64) and Windows (x64).
+- A Node newer than the tested range runs with a warning instead of being refused, and the native packages no longer declare `engines`, so an install on an unsupported Node is repaired by switching Node.
+- The npm package ships the documentation, `llms.txt`, the agent skill and the examples.
+- New guides for CSS, debugging, CI testing, running other programs, updating from outside React, serving over SSH and moving from Ink or the web, and a [threat model](docs/threat-model.md).
+- A linear mode for screen readers: `run({ linear: true })` or `SYTUI_LINEAR=1`. It takes keys and echoes the focused text field, with passwords hidden.
+- `SYTUI_SCREEN_READER=1` draws everything as terminal text with ASCII borders and no animation.
+- `Chip`, `Notice`, `EmptyState`, `ResizablePanelGroup`, `Sidebar`, `TokenField`, `HoverCard` and `Pagination` components, and a `warning` theme colour.
+- `Badge`, `Card` with its header, title, description, content and footer, and `DialogHeader`, `DialogDescription` and `DialogFooter`.
+- `ErrorBoundary` component, and the `run` options `onError`, `strictHandlers` and `advanced.interrupts.failures`.
+- `ScrollPanel`, a scrolling column with a thumb that can be dragged, with `useScrollPanelWidth`; `Spinner`; `Skeleton`; and a moving indeterminate `ProgressBar`.
 - `ContextMenuTrigger`; submenus open on hover.
-- `Link` takes `href`, which the terminal can open.
-- Apps can supply the words components use, and POSIX and system locales are read.
+- `ColumnResizer`, `Column defaultWidth`, `Table onResize` and `size`: resize table columns by dragging or with Shift+Left and Shift+Right.
+- `Select` takes a function child, `Input` takes `maxLength`, `Canvas` takes `fit="contain"` to keep circles round, `CodeBlock` takes `tabSize`, and `DateField` and `TimeField` take increment and decrement buttons.
 - `Checkbox`, `Switch`, `RadioGroup` and `NumberField` take part in forms.
-- Diffs list renamed, binary and mode-only files, mark changed words, note a missing final newline,
-  and wrap long lines with `wrap`.
-- `Markdown` draws footnotes, links localhost and email addresses, and sizes table columns by
-  content. Capped code blocks can be opened.
+- Calendar ranges can be selected by dragging, and a `Chart` without a width fills its container.
+- Diffs list renamed, binary and mode-only files, mark changed words, note a missing final newline, and wrap long lines with `wrap`.
+- `Markdown` draws footnotes, links localhost and email addresses, sizes table columns by content and stacks a table too wide for the screen. Capped code blocks can be opened, and clipped code lines end in an ellipsis.
 - The command palette shows results from every source and supports a debounce and hover focus.
-- The npm package ships the documentation and the agent skill, and new projects get an `AGENTS.md`
-  that points to them.
+- Apps can supply the words components use, and POSIX and system locales are read.
+- `Link` takes `href`, which the terminal can open; where text is drawn as pixels a press opens it.
+- `cn` and `variants` join classes so that a later one replaces an earlier one that sets the same thing.
+- `run(<App />, { density })` and `--density` choose how parts of a cell round.
+- `tailwind: { preflight: true }` drops the default look of plain HTML tags and uses the theme's border, background and text colours.
+- Tailwind variants `cell:` and `pixel:` follow the drawn route, and `open:`, `enabled:`, `only:`, `vi` and `vb` work. Grid lines can be counted from the end, and attribute variants match empty and multi-word values.
+- `nth-*:` and `nth-last-*:` variants, attribute `^=`, `$=` and `*=`, `required:`, `optional:`, `read-only:` and `placeholder-shown:`, container queries from CSS, and the `transition` shorthand with `animation-delay`.
+- Scrolling boxes scroll sideways, a focused scroller pages with Space, and `scroll-m*`, `scroll-p*`, `overscroll-*`, `snap-*` and `overflow-anchor` work. A side given to `scrollIntoView` as `margin` or `padding` replaces the class for that side.
+- Grids accept `auto-fill`, `auto-fit` and named areas and lines; `w-min`, `w-max`, `w-fit`, `safe` alignment, `vmin` and `vmax` work.
+- `background-clip` boxes, percentage and large radii, repeating and sized radial gradients, `tabular-nums`, and `decoration-double`, `-wavy`, `-dotted` and `-dashed` on terminals that support them and in pixel text.
+- Logical edges and text alignment follow the reading direction, and checkbox, switch and radio rows mirror right to left.
+- `notify` rings the bell where the terminal shows no notification (`bell` setting, on by default).
+- `useTerminalProgress()` and `terminalProgress` on the app report progress to the terminal.
+- `withTerminal` on the app and `useApp()` gives the terminal to another program, such as `$EDITOR` or a pager, and draws the app again when it is done.
+- `useProgramStatusSupport()` and `programStatusSupport` on the app ask the terminal whether it keeps the status a program reports with `OSC 7501`.
+- `useTerminalColors()` and `terminalColors` on the app read the terminal's own foreground, background and first sixteen palette colours.
+- `writeSequence` on the app and `useApp()` sends the app's own OSC strings in order with frames.
+- `setMouseReporting` on the app and `useApp()` hands the mouse back to the terminal and takes it again while the app runs.
+- Split-footer options `footerAnchor`, `footerMaxHeight`, `exitFooter`, `shellIntegration`, `resizeScrollback` and `resizeScrollbackLimit`, a footer one row high, `<Scrollback mark>`, and `setWorkingDirectory` on `useApp()`.
+- `TerminalSurface` has `onTitle`, `onBell`, `onClipboardWrite` and `onError`, scrolls back with the wheel, and tells its program whether the app is light or dark.
+- `useClipboard().read({ localHelper: true })` asks a program of the local machine (`wl-paste`, `xclip`, `pbpaste`, PowerShell) where the terminal offers no clipboard read.
+- `select()` and `setSelectionRange(start, end)` on the ref of an input select its text.
+- `ref.focus({ preventScroll: true })`, `scrollTo` and `scrollBy` on both axes, `autoFocus` on HTML elements, and `terminalSafe` for text from outside.
+- `useFocusRequest` moves focus by element `id`, and `isFocusVisible` turns on when the user switches to the keys.
+- `assessThemeContrast(theme)` checks the colour pairs of a theme.
+- Pointer events report held `buttons` and a `clickCount`; `onDoubleClick`, `onContextMenu` and `onAuxClick` are new; press and key events have `shiftKey`, `ctrlKey`, `altKey` and `metaKey`, and hover events `pointerType`.
+- Where the terminal reports the mouse in pixels (mode 1016), sliders, colour areas and small targets follow the pointer within a cell, and pointer events carry `columnFraction` and `rowFraction`.
+- In a text field a click places the caret, a drag selects, a double click selects a word and a triple click a line, and typing replaces the selection. Ctrl+click extends a selection, and the wheel scrolls a `TextArea`.
+- `onPaste` on an input receives the whole paste before it is inserted and can take it over; `onInputCut` reports text a field or the 4 MiB paste limit dropped, with a default notice; `rawPaste` keeps a field's pasted text as it arrived.
+- In terminals that take pointer shapes, the pointer is a hand over a link or button, a beam over a text field and "not allowed" over a disabled control; every `cursor-*` class sets it.
+- `SYTUI_SHIFT_CLICK=1` asks the terminal for Shift+click, which otherwise stays with the terminal's own selection.
+- Key events carry `shortcutKey`, the key to compare with your own shortcuts: the US key at the pressed position when a modifier other than Shift is held on a non-Latin layout.
+- `SYTUI_ESCAPE_TIMEOUT_MS` sets how long a lone Escape waits for the rest of a key sequence, for slow SSH links.
+- The terminal window's focus is followed: `onFocus` receives its reports, `notify` stays quiet while the window has the focus (`always: true` sends anyway), animations slow down in a background window, and hover ends when it loses the focus.
+- On Windows the mouse and bracketed paste are requested by default, and an app follows a window resize in Windows Terminal and WezTerm.
+- A guide with three complete apps: a to-do list, a chat and a dashboard.
 
 ### Changed
 
-- Tailwind breakpoints use two columns per rem: `sm:` starts at 80 columns and `md:` at 96.
+- `sytui dev` keeps state across saves with Fast Refresh, stays up after an error or a native crash, and keeps the running app when an edit has a syntax error. It limits V8's young generation to use less memory.
+- `run(<StrictMode>…)` runs effects twice on the first mount.
+- Text, links, code and bold or italic runs in a paragraph, list item, heading, table cell or `div` wrap together word by word, and copying keeps the space between styled words.
+- Borders of 2px or more are heavy lines on cells, touching cell borders join, cell shadows end in half cells, and linear gradients show two colours per cell.
+- `translate` moves boxes by whole cells on cell terminals.
+- A transition takes its own duration, delay and curve per property, `linear()` and overshooting curves work, and it starts when its first frame is drawn.
+- A closing `Sheet` stays until its slide has ended, on cell terminals too.
 - `inline-block`, `inline-flex`, `inline-grid` and `w-fit` are as wide as their content.
-- An upper-case letter in a key binding or key event means Shift plus the letter, so `g g` and `G` are different commands. A binding on `g` no longer fires for Shift+G.
-- A keymap in which one route is a prefix of another, such as `ctrl+k` beside `ctrl+k ctrl+s`, fails to compile and names both commands. Pass `prefixConflicts: "diagnose"` to keep it.
-- A keymap is refused for an unknown key name and for `ctrl-k`, `C-k` or `^k`; the error names the command and the key. `plus` names the `+` key, `ctrl` works in object form and a command may have no keys. `run()` refuses an option it does not have, and the error code `SYTUI_KEYMAP_PARSE_FAILED` is gone.
-- `mod` in a binding is Ctrl on Linux and Windows and Command (`super`) on macOS, where many
-  terminals keep Command for themselves. It was `meta`.
-- `app.setKeymap` accepts a keymap with another chord time-out and applies it at once;
-  `SYTUI_KEYMAP_TIMING_CHANGED` is gone. A time-out of `0` waits for the next stroke.
-  `transportTimeoutMs` now defaults to 1000 ms instead of following `timeoutMs`.
-- Enter on a collection item that has an action runs only the action; it no longer also selects
-  the item.
-- `ToggleButtonGroup` is one Tab stop and the arrow keys move between its buttons. In single
-  mode it is a `radiogroup` of `radio`s.
+- Every `<textarea>` and `TextArea` without a set width is twenty columns wide, within its container.
+- A closed `Select` steps through its options with Left and Right, and Space opens it after a typed letter unless it continues an option's name.
+- An empty required date or colour field is judged only after an edit.
+- Lists scroll to their focused row only when the keys or the program move focus; hovering scrolls nothing.
+- `ToggleButtonGroup` is one Tab stop and the arrow keys move between its buttons. In single mode it is a `radiogroup` of `radio`s.
+- Table rows are compact, and a table is one Tab stop whose arrow keys reach controls in cells.
 - Tab into a list whose selection follows focus selects the focused item when nothing is selected.
 - Ctrl+Space toggles the focused collection item in the selection.
-- Markdown links are not Tab stops when the document has no `onOpenLink`.
-- Tab in an open menu closes it and moves on; in an open select it also chooses the focused
-  option.
-- Bracketed paste and the enhanced keyboard flags are on whenever the app owns input, also with mouse
-  tracking off.
-- Pasted text is normalised (line endings become LF, control characters are removed, single-line
-  inputs take line breaks as spaces), one paste may be 4 MiB, and malformed UTF-8 arrives as U+FFFD.
-- `parsePastedPaths` reads Windows, UNC and escaped forms correctly, and `receivePaste` reads one
-  unquoted path per line when the files exist.
-- Selected text takes the theme's `--color-selection` and `--color-selection-foreground` colors,
-  on cells and on pixels, and keeps bold and italic. Inverse video is used only without colors.
-- `THIRD-PARTY-NOTICES` carries the licence texts of the syntax grammars built into the native
-  module, and the CJK font licence opens with its copyright line.
-- One name per key: Shift+Tab is `Tab` with `shift` (no `Previous`), and keypad keys carry their
-  main names (`Enter`, `ArrowLeft`, `7`) with `location: "numpad"` (no `kp-` names, except
-  `kp-begin`).
-- A string `className` on a library component now adds to its default classes instead of replacing
-  them. To replace them, pass a function (`className={() => "..."}`);
-  `python3 scripts/string-classes.py SRC --fix`, from the SyTUI repository, rewrites a source tree to
-  keep its screens as they were.
-- Controls of one size now share one height and are lower on pixel terminals. `Input` is a box around
-  its text field. The sizes are named `small`, `default`, `large` and `icon`, which
-  replace `sm`, `md` and `lg`.
-- A positioned box now paints above its plain siblings, as in a browser. A fill written before its
-  text now covers the text; give the text `relative` to keep it on top.
-- A fixed width or height now shrinks in a row or column that is too small, as in a browser; add
-  `shrink-0` to keep it.
-- An app ended by an error now prints why and exits with status 1. An app that relied on ignoring
-  such failures now sees them.
-- `advanced.interrupts.enabled: false` no longer turns off the handling of uncaught errors.
-- An error in an event handler no longer ends the app.
-- A second `run()` on a terminal that already has an app throws.
-- On the alternate screen, stdout writes are now held and printed after the app leaves it. An app
-  that writes its own escape codes needs `advanced.externalOutputMode: "passthrough"`.
-- `NO_COLOR` now removes colour only: borders stay Unicode unless ASCII is asked for, and an
-  explicit colour setting outranks it.
-- `contrast-more:` and `contrast-less:` follow a contrast preference and no longer match under
-  `NO_COLOR`; `forced-colors:` still does.
-- `SYTUI_REDUCED_MOTION`, `SYTUI_CONTRAST`, `SYTUI_COLOR_SCHEME` and the macOS or GNOME
-  accessibility settings are honoured.
-- A clipboard write receipt says whether the terminal is known to take it (`acceptance`:
-  `expected` or `unconfirmed`), and `CodeBlock`'s copy button reads Sent or reports failure instead
-  of Copied. `copyLabel` and `copyIcon` receive that state instead of a boolean. Konsole is no longer
-  counted as taking OSC 52.
-- The first Tab or Shift+Tab on a control that has never shown `focus-visible`, such as the one
-  that holds focus at start, shows it there and moves nothing; the next one moves on.
-- Breaking: in split-footer mode, mouse capture defaults to `"passthrough"`.
-- Breaking: `"main-screen"` is refused with a visible message before the terminal is touched.
-- `type="password"` on `Input` and `<input>` draws bullets, copies nothing and keeps the value out of the accessibility tree; it was drawn in clear text before.
-- Breaking: the unused extension manifest and stylesheet packet are gone.
-- `ctrl+k` in a keymap means Ctrl+K, whatever the letter's case.
-- Table rows are compact, and a table is one Tab stop whose arrow keys reach controls in cells.
 - Selectable menu items also run their action.
+- Markdown links are not Tab stops when the document has no `onOpenLink`.
+- Tab in an open menu closes it and moves on; in an open select it also chooses the focused option.
+- The first Tab or Shift+Tab on a control that has never shown `focus-visible`, such as the one that holds focus at start, shows it there and moves nothing; the next one moves on.
+- `app.setKeymap` accepts a keymap with another chord time-out and applies it at once. A time-out of `0` waits for the next stroke.
+- `ctrl+k` in a keymap means Ctrl+K, whatever the letter's case, `plus` names the `+` key, `ctrl` works in object form and a command may have no keys.
+- Bracketed paste and the enhanced keyboard flags are on whenever the app owns input, also with mouse tracking off.
+- Pasted text is normalised (line endings become LF, control characters are removed, single-line inputs take line breaks as spaces and lose surrounding ones), one paste may be 4 MiB, and malformed UTF-8 arrives as U+FFFD.
+- `parsePastedPaths` reads Windows, UNC and escaped forms correctly, and `receivePaste` reads one unquoted path per line when the files exist.
+- Selected text takes the theme's `--color-selection` and `--color-selection-foreground` colours, on cells and on pixels, and keeps bold and italic. Inverse video is used only without colours.
+- `type="password"` on `Input` and `<input>` draws bullets, copies nothing and keeps the value out of the accessibility tree; it was drawn in clear text before.
+- `NO_COLOR` removes colour only: borders stay Unicode unless ASCII is asked for, and an explicit colour setting outranks it.
+- `contrast-more:` and `contrast-less:` follow a contrast preference and no longer match under `NO_COLOR`; `forced-colors:` still does.
+- `SYTUI_REDUCED_MOTION`, `SYTUI_CONTRAST`, `SYTUI_COLOR_SCHEME` and the macOS or GNOME accessibility settings are honoured.
+- A clipboard write receipt says whether the terminal is known to take it (`acceptance`: `expected` or `unconfirmed`), and `CodeBlock`'s copy button reads Sent or reports failure instead of Copied. Konsole is no longer counted as taking OSC 52.
 - The external editor has no time limit unless one is set.
-- `sytui dev` limits V8's young generation to use less memory.
+- A slider thumb shows on its track in the showcase Nord, Gruvbox and High contrast themes, which have new border colours.
+- `THIRD-PARTY-NOTICES` carries the licence texts of the syntax grammars built into the native module, and the CJK font licence opens with its copyright line.
 
 ### Fixed
 
@@ -274,9 +241,7 @@ All notable changes to SyTUI are documented here. The format follows
 - A label inside a field is lifted only on terminals that draw pixels.
 - The border colour of the showcase light, Solarized Light and Dracula themes reaches 3 to 1 on the
   page and on a card.
-- `assessStyleContrast` also reads `#rgb`, `rgb()` and `oklch()` colours and mixes a translucent
-  text colour over the background; when it cannot compute a ratio, `readable` is now `null` instead
-  of `true`. New `assessThemeContrast(theme)` checks the colour pairs of a theme.
+- `assessStyleContrast` also reads `#rgb`, `rgb()`, `oklch()` and `color-mix()` in `srgb` or `oklab`, and mixes a translucent text colour over the background.
 - A missing or self-referencing `var()` in a `@theme` passed as `tailwind.theme` now leaves that
   colour at its default.
 - Text copied from a selection is the source text: tabs stay tabs, a soft-wrapped line is one line
@@ -312,8 +277,7 @@ All notable changes to SyTUI are documented here. The format follows
 - A tag's remove button removes only that tag.
 - Live region text is announced once, when it changes; toggle buttons report whether they are
   pressed.
-- Split footer no longer erases earlier terminal output when it starts or leaves its first footer in
-  history.
+- Split footer no longer erases earlier terminal output when it starts or leaves its first footer in history, and growing, shrinking or resizing no longer erases scrollback lines or leaves old footer rows behind.
 - Tall menus, lists and popovers stay inside the window and scroll to the focused item.
 - Overlays stack in the order they opened, and a closing modal ignores keys.
 - Tab and arrow keys work in popovers and in controls placed inside a `Toolbar`.
@@ -337,6 +301,50 @@ All notable changes to SyTUI are documented here. The format follows
   pixels.
 - Tabs no longer collapse, large corner radii are honoured, and translucent borders paint evenly.
 - Copied selections leave out drawn lines.
+- Text wraps where a browser does, long words in HTML elements break, and Thai, Lao, Khmer and Burmese wrap between words.
+- Arabic, Hebrew and Hindi text keeps all its letters; direction marks and zero-width spaces take no cell.
+- Text cut through an emoji, control characters in labels and oversized text or boxes no longer end the app; a text over 65,536 bytes is replaced by a notice.
+- An emoji that a terminal draws narrower than expected no longer leaves old characters beside it.
+- Photos are shown upright, and a picture that cannot be decoded says why beside its alt text and calls `onError`.
+- Images with empty alt text print nothing on terminals without graphics.
+- Translucent pictures and drawings keep their opacity on cells.
+- Pictures and drawings stay in place when something opens or closes over them, and only what changed is sent.
+- After a terminal resize, text or surfaces drawn as pictures no longer stay in their plain cell form in a busy app.
+- With the tmux opt-in, a terminal that shows no pictures gets cells, and pictures are sent again when one that does attaches.
+- Typing, hovering and moving focus in large apps does work only for the elements that changed, and keys are handled before the next frame.
+- Popups are placed in the frame that opens or moves them, and at the drawn position of a translated trigger.
+- A large picture is sent over several frames, so a key no longer waits for the whole upload.
+- Scrolling on terminals without pictures sends far fewer bytes.
+- The window margin takes the page's background, and the margin colour and cursor shape are put back on exit.
+- Replies meant for an earlier program are not taken as the terminal's answers at start or after `fg`, and keys typed ahead are kept.
+- On a slow SSH link, quitting or suspending no longer leaves the terminal's answer at the shell prompt.
+- The caret keeps its colour after a theme change.
+- Links refuse addresses that open another host or hide characters, and forged terminal replies typed into input are ignored.
+- Titles and notifications are ASCII under GNU screen, and `FORCE_COLOR=3` gives 24-bit colour there.
+- C1 controls from captured output above a split footer are treated as their escape forms.
+- A program in an embedded terminal can no longer stall the app with terminal queries or end itself with endless combining marks.
+- Content that overflows a nested box can be scrolled to, and a long unwrapped line scrolls sideways to its end.
+- Reversed rows and columns that do not scroll keep their items in place when one overflows.
+- A menu escapes a clipped box that is not its containing block, and a fixed box without insets stays still while content around it scrolls.
+- Gradients mix in the named colour space as a browser does; off-centre radial and conic gradients draw centred instead of nothing; `bg-clip-text` headings stay readable.
+- A state stacked inside a variant with a media query, such as `group-hover:focus:`, is no longer refused.
+- A negative scale is reported as unsupported instead of hiding the box.
+- Text stays readable against its background on 16-colour terminals, and a changed selection colour repaints the selection.
+- Tall text can be selected from any row it covers.
+- Copying keeps list markers, and table rows copy with a tab between cells and without drawn rules.
+- `normal-case`, `not-italic` and `break-normal` override inherited styles.
+- Cell layout uses the terminal's real cell size when the terminal answers no query.
+- `useEnvironment().graphics.renderer` says what frames are laid out for, also over SSH.
+- Dragging at the edge of a list keeps scrolling, and dragging over a horizontal list or between items keeps one drop target.
+- An HTML element with `autoFocus` in a `Modal` or `Sheet` keeps focus over `initialFocus`.
+- A small pending button shows its spinner on terminals without graphics.
+- A size on a `Select`'s trigger `Button` sizes the trigger, and a coloured child of a focused filled control takes the fill's text colour.
+- The focus ring of a filled `Button` shows on cells and on pixels.
+- With pixel graphics, a popover's arrow points from outside the popover.
+- An async `app.interaction` dispatch that finishes after the app was asked to close rejects.
+- Ctrl+C after a plain click on text interrupts the app; an invisible selection of one cell no longer
+  takes it.
+- Warnings of the native engine about a class name the class string it came from.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 

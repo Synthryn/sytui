@@ -38,7 +38,7 @@ impl InputParser {
                     && parsed
                         .parameters
                         .first()
-                        .is_some_and(|parameter| matches!(parameter, Some(1016 | 2026 | 2031 | 5522)))
+                        .is_some_and(|parameter| matches!(parameter, Some(69 | 1016 | 2026 | 2031 | 5522)))
                     && parsed.subparameters.iter().all(|field| field.len() == 1)
         );
         self.abort_pending();
@@ -385,8 +385,22 @@ impl InputParser {
         self.emit(events, InputEvent::Text(text));
     }
 
+    /// Take the next `bytes` of the stream as input that waited before any question was asked: a
+    /// reply that begins among them is dropped, keys and pasted text are kept.
+    pub fn disown_waiting_replies(&mut self, bytes: u64) {
+        self.own_replies_from = self.stream_offset.saturating_add(bytes);
+    }
+
+    /// How many of the bytes given to [`Self::disown_waiting_replies`] are still to come.
+    #[must_use]
+    pub const fn waiting_bytes(&self) -> u64 {
+        self.own_replies_from.saturating_sub(self.stream_offset)
+    }
+
     pub(super) fn emit(&self, events: &mut Vec<TerminalInputEvent>, event: InputEvent) {
-        if events.len() < self.limits.max_events_per_feed {
+        let disowned = matches!(event, InputEvent::Reply { .. })
+            && self.sequence_start_offset.is_some_and(|start| start < self.own_replies_from);
+        if !disowned && events.len() < self.limits.max_events_per_feed {
             events.push(TerminalInputEvent {
                 session_generation: self.session_generation,
                 route_generation: self.route_generation.clone(),

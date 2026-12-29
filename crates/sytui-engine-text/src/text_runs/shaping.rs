@@ -426,6 +426,7 @@ impl LayoutState {
             row: self.row,
             column: self.column,
             width,
+            rows: 1,
             text: Arc::from(text),
             source_start: atom.source_start,
             source_end: atom.source_end,

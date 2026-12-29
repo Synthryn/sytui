@@ -72,15 +72,21 @@ fn equal_corner_radii_collapse_to_the_shared_radius_and_full_clamps() {
 }
 
 #[test]
-fn a_percentage_radius_needs_geometry_and_is_reported() {
-    let percent = declaration(
-        "border-top-left-radius",
-        LoweredValue::Length(Length::Expr(LengthExpr::Sum(LengthSum {
-            percent: 50.0,
-            ..LengthSum::default()
-        }))),
-    );
-    let projection = project_winners([&percent].into_iter());
+fn a_percentage_radius_is_retained_for_layout_and_a_mixed_sum_is_reported() {
+    let radius = |px| {
+        declaration(
+            "border-top-left-radius",
+            LoweredValue::Length(Length::Expr(LengthExpr::Sum(LengthSum {
+                px,
+                percent: 50.0,
+                ..LengthSum::default()
+            }))),
+        )
+    };
+    let projection = project_winners([&radius(0.0)].into_iter());
+    assert_eq!(text(&projection, "radiusTopLeft").as_deref(), Some("50%"));
+
+    let projection = project_winners([&radius(4.0)].into_iter());
     assert!(projection.styles.is_empty());
     assert_eq!(projection.unretained.len(), 1);
     assert_eq!(projection.unretained[0].1, "border-top-left-radius");
@@ -135,7 +141,12 @@ fn gradients_project_stops_direction_and_shape() {
     assert_eq!(text(&projection, "gradientShape").as_deref(), Some("linear"));
 
     let radial = |at| Gradient {
-        kind: GradientKind::Radial(RadialShape { circle: false, extent: "farthest-corner", at }),
+        kind: GradientKind::Radial(RadialShape {
+            circle: false,
+            extent: "farthest-corner",
+            size: None,
+            at,
+        }),
         space: InterpolationSpace::Srgb,
         stops: stops.clone(),
     };
@@ -150,6 +161,20 @@ fn gradients_project_stops_direction_and_shape() {
     assert_eq!(text(&projection, "gradientShape").as_deref(), Some("radial"));
     assert!(projection.unretained.is_empty());
     assert_eq!(projection.limits[0].2.id, "SYTUI_LIMIT_ENGINE_GRADIENT_CENTER");
+
+    // A circle or a side extent is retained; the default ellipse to the corners needs nothing.
+    for (circle, extent, size) in [
+        (true, "farthest-corner", Some("circle farthest-corner")),
+        (false, "closest-side", Some("ellipse closest-side")),
+        (false, "closest-corner", None),
+    ] {
+        let mut gradient = radial((50.0, 50.0));
+        gradient.kind =
+            GradientKind::Radial(RadialShape { circle, extent, size: None, at: (50.0, 50.0) });
+        let declared = declaration("background-image", LoweredValue::Gradient(Some(gradient)));
+        let projection = project_winners([&declared].into_iter());
+        assert_eq!(text(&projection, "gradientRadius").as_deref(), size);
+    }
 
     let none = declaration("background-image", LoweredValue::Gradient(None));
     let projection = project_winners([&none].into_iter());
@@ -456,6 +481,29 @@ fn a_decoration_line_the_terminal_cannot_draw_is_reported() {
     }
     for words in ["none", "underline", "underline line-through"] {
         assert_eq!(line(words).unretained.len(), 0, "{words}");
+    }
+}
+
+#[test]
+fn a_decoration_style_shapes_the_underline_and_draws_no_line_of_its_own() {
+    let emphasis = |winners: &[(&'static str, &'static str)]| {
+        let winners: Vec<_> = winners
+            .iter()
+            .map(|(key, word)| declaration(key, LoweredValue::Keyword(word)))
+            .collect();
+        text(&project_winners(winners.iter()), "emphasis")
+    };
+    let line = ("text-decoration", "underline");
+    for (style, word) in [
+        ("solid", "underline"),
+        ("double", "underline-double"),
+        ("wavy", "underline-wavy"),
+        ("dotted", "underline-dotted"),
+        ("dashed", "underline-dashed"),
+    ] {
+        let style = ("text-decoration-style", style);
+        assert_eq!(emphasis(&[line, style]).as_deref(), Some(word));
+        assert_eq!(emphasis(&[style]), None, "{word}");
     }
 }
 

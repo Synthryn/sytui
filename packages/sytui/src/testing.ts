@@ -23,7 +23,7 @@ import {
   type TimerDriver,
 } from "./runtime/timers.ts";
 import type { ScrollFeel } from "./direct-scroll.ts";
-import type { TailwindCompilerOptions } from "./tailwind/compiler.ts";
+import type { AppTailwindOptions } from "./tailwind/compiler.ts";
 import type { SytuiTheme } from "./public-types.ts";
 import type { StyleEnvironment } from "./public-types-style.ts";
 import { createScreen, frameText, type Screen } from "./testing-screen.ts";
@@ -60,8 +60,8 @@ export interface RenderOptions {
   readonly theme?: SytuiTheme;
   /** Fail on unsupported utility tokens instead of dropping them with a warning. */
   readonly strictUtilities?: boolean;
-  /** The application's own Tailwind `@theme` and `@custom-variant` entries. */
-  readonly tailwind?: TailwindCompilerOptions;
+  /** The application's own Tailwind `@theme` and `@custom-variant` entries, and `preflight`. */
+  readonly tailwind?: AppTailwindOptions;
   /**
    * Terminal preferences and capabilities feeding `dark:`, `motion-*:`, `pointer-*:`,
    * `forced-colors:` and similar variants. The harness draws 256 colours unless `colorDepth` asks

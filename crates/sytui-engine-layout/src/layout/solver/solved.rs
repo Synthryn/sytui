@@ -191,6 +191,12 @@ impl LayoutTree {
         Ok(self.layout_of(self.entry(id)?.node))
     }
 
+    /// The columns the lines of a text leaf were measured at, which may be more than it has.
+    pub(crate) fn line_width(&self, id: u64) -> Result<i64, LayoutError> {
+        let layout = self.layout_by_id(id)?;
+        Ok(cells(layout.scrollable_overflow_rect.right() - layout.padding.left))
+    }
+
     pub(super) fn entry(&self, id: u64) -> Result<&Entry, LayoutError> {
         self.entries.get(&id).ok_or_else(|| LayoutError::invalid("layout node is not mirrored"))
     }

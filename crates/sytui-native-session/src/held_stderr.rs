@@ -26,20 +26,32 @@ const LIMIT: u64 = 1_048_576;
 const FILE_LIMIT: u64 = 8 * LIMIT;
 const TRIM_INTERVAL: Duration = Duration::from_secs(2);
 
-// The restore bytes go out first: the shell may already be drawing its next prompt. It turns back on
-// what raw mode turns off, and only while the terminal still has no `isig`, which every raw mode
-// clears and no shell prompt does, so a prompt's own settings are left alone. `stty` from a
-// background group needs `SIGTTOU` ignored. Lines end in CR LF in case that fails.
+// The restore bytes go out first: the shell may already be drawing its next prompt. Then the held
+// bytes, their lines ending in CR LF in case the line mode stays as it is.
+//
+// The line mode is touched only where no shell's line editor can be waiting for input: the app
+// shared its process group with its parent (a script or a package runner, not a job-control shell's
+// own job) and that group still has the terminal after the parent had time to end too. A shell
+// owns the modes of its prompt, and zsh's runs with `isig` off, like raw mode. Then what raw mode
+// turns off comes back, if the terminal still has no `isig`. `stty` from a background group needs
+// `SIGTTOU` ignored.
 // shortcut: these are the usual line settings, not the user's saved ones; save the settings before
 // raw mode if that matters.
 const WATCHER: &str = r#"
 read -r _
 trap '' TTOU
 printf '%s' "$HELD_RESTORE"
-case "$(stty -a <&1)" in
-  *-isig*) stty brkint icrnl ixon opost isig icanon iexten echo <&1 ;;
-esac
 tail -c "$HELD_LIMIT" <&2 2>/dev/null | sed "s/\$/$(printf '\r')/"
+[ -n "$HELD_GROUP" ] || exit 0
+sleep 0.5
+# The pipe is done with. `stty` asks its standard input, and inside `$(…)` standard output is no
+# longer the terminal.
+exec <&1
+foreground=$(ps -o tpgid= -p $$)
+[ "${foreground##* }" = "$HELD_GROUP" ] || exit 0
+case "$(stty -a)" in
+  *-isig*) stty brkint icrnl ixon opost isig icanon iexten echo ;;
+esac
 "#;
 
 struct Held {
@@ -108,12 +120,24 @@ fn watch(restore: String, terminal: OwnedFd, held: Stdio) -> io::Result<Child> {
         .env("LC_ALL", "C")
         .env("HELD_LIMIT", LIMIT.to_string())
         .env("HELD_RESTORE", restore)
+        .env("HELD_GROUP", group_shared_with_parent())
         .stdin(Stdio::piped())
         .stdout(terminal)
         .stderr(held)
         // Signals sent to the app's process group must not take the held bytes with them.
         .process_group(0)
         .spawn()
+}
+
+/// This process's group when its parent is in it too, else nothing: a group of its own is a job
+/// that a shell puts in the foreground and takes the terminal back from.
+fn group_shared_with_parent() -> String {
+    let own = rustix::process::getpgrp();
+    let parent = rustix::process::getppid();
+    match parent.and_then(|parent| rustix::process::getpgid(Some(parent)).ok()) {
+        Some(group) if group == own => own.as_raw_nonzero().to_string(),
+        _ => String::new(),
+    }
 }
 
 /// Killed before its pipe closes, so that it never takes an orderly release for a crash.

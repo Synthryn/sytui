@@ -3,6 +3,7 @@
 use std::sync::atomic::AtomicBool;
 
 use super::ahead::AskedAhead;
+use super::identity::colors_may_have_changed;
 use super::{
     Arc, BindingError, BindingResult, CapabilityEvidence, DEVICE_ATTRIBUTES_QUERY, GeometryProbe,
     GeometryProbeKind, GraphicsEncoding, KittyFrameEnvelope, KittyGraphicsProbe,
@@ -573,10 +574,16 @@ impl NativeTerminal {
         if self.may_change_default_colors(record) {
             self.ask_default_colors()?;
         }
-        let scaled = self.identity.draws_scaled_text();
+        if colors_may_have_changed(record) {
+            self.restate_cursor_color()?;
+        }
+        let drawn = |identity: &sytui_terminal::TerminalIdentity| {
+            (identity.draws_scaled_text(), identity.draws_styled_underlines())
+        };
+        let before = drawn(&self.identity);
         if self.identity.observe(record) {
-            // A host repaints on this count: the frames so far asked for text sizing.
-            if scaled != self.identity.draws_scaled_text() {
+            // A host repaints on this count: the frames so far were written for the old answer.
+            if before != drawn(&self.identity) {
                 self.graphics_reupload_generation += 1;
             }
             self.apply_terminal_identity()?;
@@ -747,31 +754,33 @@ impl NativeTerminal {
         self.ask_again_on_resume = true;
     }
 
-    pub(in super::super) fn ask_dropped_probes_after_resume(&mut self) {
-        self.arm_colors_again();
-        if !core::mem::take(&mut self.ask_again_on_resume) {
-            return;
-        }
+    /// Forgets every question asked so far, answered or not. The same question is refused within
+    /// one route generation until then, because a late answer could settle the wrong one.
+    pub(in crate::terminal) fn forget_asked_probes(&mut self) -> BindingResult<()> {
         self.unanswered_da1_probes.clear();
         let at_ms = self.probe_now_ms();
         let restarted = match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => session.restart_probes(at_ms),
             NativeTerminalBackend::Injected { session, .. } => session.restart_probes(at_ms),
         };
-        let asked = restarted
-            .map_err(|error| {
-                BindingError::invalid_state(format!(
-                    "native graphics probe restart failed: {error}"
-                ))
-            })
-            .and_then(|_| {
-                // Its device-attributes reply comes last, so without one the answers were lost too.
-                if self.identity.device_attributes().is_none() {
-                    self.identity_asked = false;
-                    self.ask_terminal_identity()?;
-                }
-                self.restart_graphics_probes()
-            });
+        restarted.map(|_| ()).map_err(|error| {
+            BindingError::invalid_state(format!("native graphics probe restart failed: {error}"))
+        })
+    }
+
+    pub(in super::super) fn ask_dropped_probes_after_resume(&mut self) {
+        self.arm_colors_again();
+        if !core::mem::take(&mut self.ask_again_on_resume) {
+            return;
+        }
+        let asked = self.forget_asked_probes().and_then(|()| {
+            // Its device-attributes reply comes last, so without one the answers were lost too.
+            if self.identity.device_attributes().is_none() {
+                self.identity_asked = false;
+                self.ask_terminal_identity()?;
+            }
+            self.restart_graphics_probes()
+        });
         if let Err(error) = asked {
             self.disable_graphics_probes_after(&error);
         }

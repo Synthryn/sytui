@@ -1,3 +1,4 @@
+import { BORDER_CLASS_NAME, PAGE_CLASS_NAME } from "../jsx/class-names.ts";
 import { withComponentTheme } from "./default-compiler.ts";
 import { tailwindSource, type TailwindCompilerOptions } from "./compiler.ts";
 import { officialCompiler } from "./official.ts";
@@ -25,7 +26,9 @@ export async function compileTailwindSnapshot(
   classes: readonly string[],
 ): Promise<TailwindSnapshot> {
   const { source, key } = tailwindSource(withComponentTheme(options));
-  const candidates = [...new Set(classes.flatMap((entry) => entry.split(/\s+/u)))].filter(
+  // The classes `preflight` adds: no application source spells them, so no scan of it finds them.
+  const all = [PAGE_CLASS_NAME, BORDER_CLASS_NAME, ...classes];
+  const candidates = [...new Set(all.flatMap((entry) => entry.split(/\s+/u)))].filter(
     (token) => token !== "",
   );
   const official = await officialCompiler(source);

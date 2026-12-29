@@ -211,3 +211,25 @@ fn a_state_restyle_of_pointer_events_rebuilds_the_hit_regions() {
     session.dispose_handle().assert_value("dispose");
     assert_ne!(closed, open, "the button on top stopped taking the click");
 }
+
+#[test]
+fn the_end_of_a_line_scrolled_into_view_takes_the_click() {
+    let mut scene = vec![
+        Mutation::CreateView { handle: handle(2), parent: handle(1) },
+        style(2, "width", PropertyValue::Integer(4)),
+        style(2, "height", PropertyValue::Integer(1)),
+        style(2, "overflow-x", PropertyValue::Text(text("scroll"))),
+        Mutation::SetProperty {
+            handle: handle(2),
+            name: text("offsetColumn"),
+            value: PropertyValue::Integer(5),
+        },
+        Mutation::CreateView { handle: handle(3), parent: handle(2) },
+        style(3, "width", PropertyValue::Integer(4)),
+        label(4, 3, "0123456789"),
+    ];
+    scene.push(style(4, "white-space", PropertyValue::Text(text("nowrap"))));
+    let (painted, hit) = painted_and_hit(scene, 4);
+    assert_eq!(painted, "9004", "the text shows past the box it is in");
+    assert_eq!(hit, painted);
+}

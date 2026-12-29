@@ -22,6 +22,7 @@ pub(crate) struct SolveOutput {
     pub(crate) fingerprints: IdMap<(u64, u64), u64>,
     pub(crate) counts: IdMap<(u64, u64), usize>,
     pub(crate) sticky: IdSet<(u64, u64)>,
+    pub(crate) unscrolled: IdSet<u64>,
     pub(crate) inherited_clips: IdMap<u64, Option<LayoutRect>>,
     pub(crate) containing_blocks: IdMap<u64, Option<ContainingBlock>>,
 }

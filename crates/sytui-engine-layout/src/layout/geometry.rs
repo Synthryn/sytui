@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use super::context::SolveContext;
 use super::helpers::{
-    clip_for_axes, intersect, is_visible, overflow_axes, padding_clip_rect, scroll_axes,
-    scrollbar_gutters, user_scroll_axes,
+    clip_for_axes, intersect, is_visible, overflow_axes, overflow_escapes, padding_clip_rect,
+    scroll_axes, scrollbar_gutters, shown_rect, user_scroll_axes,
 };
 use super::limits::LayoutError;
 use super::model::{
@@ -27,7 +27,10 @@ pub(crate) fn rect_of(node_box: NodeBox) -> Result<LayoutRect, LayoutError> {
 }
 
 impl SolveContext<'_, '_> {
+    /// The boxes of `node`, placed at `node_box`. The content box of text is as wide as its longest
+    /// line where scrolling can show the end of that; the border box keeps its size.
     pub(crate) fn node_geometry(
+        &self,
         node: &LayoutNode,
         node_box: NodeBox,
         inherited_clip: Option<LayoutRect>,
@@ -50,9 +53,19 @@ impl SolveContext<'_, '_> {
             width: (node_box.width - horizontal).max(0),
             height: (node_box.height - vertical).max(0),
         };
+        let content = NodeBox { width: content.width.max(self.line_width(node)?), ..content };
         let content_rect = rect_of(content)?;
-        let clipped_rect = intersect(inherited_clip, rect);
+        let clipped_rect = intersect(inherited_clip, shown_rect(rect, content_rect));
         Ok(NodeGeometry { rect, content_rect, clipped_rect, content })
+    }
+
+    /// The columns the longest line of `node` takes in a box that scrolls sideways; zero for
+    /// anything but text that may leave its box.
+    fn line_width(&self, node: &LayoutNode) -> Result<i64, LayoutError> {
+        if !self.scrolls_columns || node.text.is_none() || !overflow_escapes(node).0 {
+            return Ok(0);
+        }
+        self.tree.line_width(node.id)
     }
 
     /// A box whose only child fills its content box's rows surrounds what that child centres, so it
@@ -83,7 +96,7 @@ impl SolveContext<'_, '_> {
         let NodePlacement { owner_id, inherited_clip, containing_block } = placement;
         self.inherited_clips.insert(node.id, inherited_clip);
         self.containing_blocks.insert(node.id, containing_block);
-        let geometry = Self::node_geometry(node, node_box, inherited_clip)?;
+        let geometry = self.node_geometry(node, node_box, inherited_clip)?;
         let source_order = self.placements.len();
         if self.fragments.contains_key(&node.id) {
             Arc::make_mut(&mut self.fragments).remove(&node.id);
@@ -124,13 +137,20 @@ impl SolveContext<'_, '_> {
         };
         let axes = scroll_axes(node);
         let is_port = axes.columns || axes.rows;
+        let past_block = self.past_block;
+        if node.position != LayoutPosition::Static || containing_block.is_none() {
+            self.past_block = None;
+        } else if is_port {
+            self.past_block = Some(past_block.unwrap_or_default());
+        }
         let scrolls_columns = self.scrolls_columns;
         if is_port {
-            self.scrolls_columns = user_scroll_axes(node).columns;
+            self.scrolls_columns = axes.columns;
             self.scrollports.push(geometry.content);
         }
         let placed =
             self.place_children(node, node_box, &geometry, child_clip, absolute_containing_block);
+        self.past_block = past_block;
         self.scrolls_columns = scrolls_columns;
         if is_port {
             self.scrollports.pop();

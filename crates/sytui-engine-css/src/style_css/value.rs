@@ -122,8 +122,19 @@ pub struct RadialShape {
     pub circle: bool,
     /// Ending-shape extent keyword (`farthest-corner` default).
     pub extent: &'static str,
+    /// Explicit horizontal and vertical radius, which replaces the extent.
+    pub size: Option<[RadialRadius; 2]>,
     /// Centre as `(x, y)` percentages of the box.
     pub at: (f64, f64),
+}
+
+/// One explicit radius of a radial gradient.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum RadialRadius {
+    /// CSS pixels.
+    Px(f64),
+    /// Percent of the box along the radius's own axis.
+    Percent(f64),
 }
 
 /// Conic gradient geometry.

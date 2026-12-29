@@ -35,5 +35,5 @@ pub fn css_color(text: &str) -> Option<Rgba> {
 pub use value::{
     Color, ConicShape, Diagnostic, Gradient, GradientKind, GradientStop, InterpolationSpace,
     Length, LengthExpr, LengthSum, LinearDirection, LoweredDeclaration, LoweredSet, LoweredValue,
-    RadialShape, Reason, Rgba, Shadow, ThemeVariables,
+    RadialRadius, RadialShape, Reason, Rgba, Shadow, ThemeVariables,
 };

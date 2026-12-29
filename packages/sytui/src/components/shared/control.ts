@@ -53,7 +53,7 @@ const PADDING: Readonly<Record<ControlSize, string>> = {
  */
 export const focusRing = ({ drawing, size }: Control): string =>
   drawing === "cells" && size === "small"
-    ? "data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[focus-visible]:**:text-ring-foreground data-[focus-visible]:**:data-[slot=keyboard]:bg-transparent data-[hovered]:data-[focus-visible]:bg-ring data-[hovered]:data-[focus-visible]:text-ring-foreground data-[selected]:data-[focus-visible]:bg-ring data-[selected]:data-[focus-visible]:text-ring-foreground data-[focus-visible]:underline"
+    ? "data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[focus-visible]:**:text-ring-foreground data-[focus-visible]:**:data-[slot=keyboard]:bg-ring data-[hovered]:data-[focus-visible]:bg-ring data-[hovered]:data-[focus-visible]:text-ring-foreground data-[selected]:data-[focus-visible]:bg-ring data-[selected]:data-[focus-visible]:text-ring-foreground data-[focus-visible]:underline"
     : `data-[focus-visible]:ring-2 data-[focus-visible]:ring-ring${
         // On cells the ring is drawn on the control's own fill, so a filled one rings in its text colour.
         drawing === "cells" ? " data-[selected]:data-[focus-visible]:ring-primary-foreground" : ""
@@ -113,26 +113,27 @@ const FIELD_FOCUS: Readonly<
     pixels: "focus:inset-ring-2 focus:inset-ring-ring",
     oneRow:
       "focus:bg-ring focus:text-ring-foreground focus:underline data-[hovered]:focus:bg-ring data-[hovered]:focus:text-ring-foreground",
-    tall: "focus:border-ring data-[hovered]:focus:border-ring data-[invalid]:focus:border-ring data-[invalid]:focus:bg-destructive/25",
+    tall: "focus:bg-clip-padding focus:border-ring data-[hovered]:focus:border-ring data-[invalid]:focus:border-ring data-[invalid]:focus:bg-destructive/25",
   },
   "focus-within": {
     pixels: "focus-within:inset-ring-2 focus-within:inset-ring-ring",
     oneRow:
       "focus-within:bg-ring focus-within:text-ring-foreground focus-within:underline data-[hovered]:focus-within:bg-ring data-[hovered]:focus-within:text-ring-foreground",
-    tall: "focus-within:border-ring data-[hovered]:focus-within:border-ring data-[invalid]:focus-within:border-ring data-[invalid]:focus-within:bg-destructive/25",
+    tall: "focus-within:bg-clip-padding focus-within:border-ring data-[hovered]:focus-within:border-ring data-[invalid]:focus-within:border-ring data-[invalid]:focus-within:bg-destructive/25",
   },
   "data-[focus-visible]": {
     pixels: "data-[focus-visible]:inset-ring-2 data-[focus-visible]:inset-ring-ring",
     oneRow:
       "data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[focus-visible]:underline data-[hovered]:data-[focus-visible]:bg-ring data-[hovered]:data-[focus-visible]:text-ring-foreground",
-    tall: "data-[focus-visible]:border-ring data-[hovered]:data-[focus-visible]:border-ring data-[invalid]:data-[focus-visible]:border-ring data-[invalid]:data-[focus-visible]:bg-destructive/25",
+    tall: "data-[focus-visible]:bg-clip-padding data-[focus-visible]:border-ring data-[hovered]:data-[focus-visible]:border-ring data-[invalid]:data-[focus-visible]:border-ring data-[invalid]:data-[focus-visible]:bg-destructive/25",
   },
 };
 
 /**
  * How a field shows its edge, always inside its box, so that a field is painted exactly as tall as a button.
  * With pixels the edge is an inner ring. On cells an outline runs through the middle of the outer cells and
- * would look smaller than a filled button, so there a field is a fill, and only the focused one shows its border.
+ * would look smaller than a filled button, so there a field is a fill with a border of the same colour. Only a
+ * focused or invalid one shows its border line, and its fill then stops inside that line.
  * A pressed one takes a tint of the primary colour: in several themes the accent is the fill itself.
  * A disabled field there is an outline without a fill: a placeholder is already dim, so dim text alone would not show it.
  */
@@ -144,7 +145,7 @@ export function fieldOutline({ drawing, size }: Control, focus: FieldFocus): str
   if (size === "small")
     return `bg-secondary text-secondary-foreground forced-colors:border-x forced-colors:border-border data-[hovered]:bg-hover data-[hovered]:text-foreground data-[pressed]:bg-primary/30 data-[pressed]:text-foreground data-[readonly]:bg-muted data-[readonly]:text-foreground data-[disabled]:bg-transparent data-[invalid]:bg-destructive data-[invalid]:text-destructive-foreground data-[invalid]:data-[readonly]:bg-destructive data-[invalid]:data-[readonly]:text-destructive-foreground data-[disabled]:text-muted-foreground data-[invalid]:data-[disabled]:bg-transparent data-[invalid]:data-[disabled]:text-muted-foreground ${focused.oneRow}`;
   // Focus owns the border; an invalid field that has it shows its error in the fill.
-  return `bg-secondary text-secondary-foreground border border-secondary data-[hovered]:bg-hover data-[hovered]:text-foreground data-[hovered]:border-hover data-[pressed]:bg-primary/30 data-[pressed]:text-foreground data-[pressed]:border-primary/30 data-[readonly]:bg-muted data-[readonly]:text-foreground data-[readonly]:border-muted data-[disabled]:bg-transparent data-[disabled]:border-border data-[invalid]:border-destructive data-[invalid]:data-[readonly]:border-destructive data-[disabled]:text-muted-foreground data-[invalid]:data-[disabled]:border-border data-[invalid]:data-[disabled]:text-muted-foreground ${focused.tall}`;
+  return `bg-secondary text-secondary-foreground border border-secondary data-[hovered]:bg-hover data-[hovered]:text-foreground data-[hovered]:border-hover data-[pressed]:bg-primary/30 data-[pressed]:text-foreground data-[pressed]:border-primary/30 data-[readonly]:bg-muted data-[readonly]:text-foreground data-[readonly]:border-muted data-[disabled]:bg-transparent data-[disabled]:border-border data-[invalid]:bg-clip-padding data-[invalid]:border-destructive data-[invalid]:data-[readonly]:border-destructive data-[disabled]:text-muted-foreground data-[invalid]:data-[disabled]:border-border data-[invalid]:data-[disabled]:text-muted-foreground ${focused.tall}`;
 }
 
 /** Padding of a field: on cells the border already takes a column on each side. */

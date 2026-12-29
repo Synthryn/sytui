@@ -10,8 +10,9 @@ mod style_program_paint_common;
 use style_program_paint_common::{engine_for, handle, record, text};
 
 use sytui_engine::{
-    Engine, FocusGeometry, LayoutPlacement, LayoutRect, LayoutResult, LayoutViewport, ScrollAxis,
-    ScrollCommand, ScrollFeelConfig, ScrollIntent,
+    Engine, FocusGeometry, FramePipelineOptions, LayoutPlacement, LayoutRect, LayoutResult,
+    LayoutViewport, ScreenPoint, ScreenSelection, ScrollAxis, ScrollCommand, ScrollFeelConfig,
+    ScrollIntent,
 };
 use sytui_protocol::{
     CURRENT_PROTOCOL_REVISION, Mutation, MutationBatch, PropertyValue, TransactionId,
@@ -138,6 +139,15 @@ impl Page {
         for request in self.engine.rest_scrolled(scrolled, &layout) {
             self.set(request.container, request.axis, request.offset);
         }
+    }
+
+    /// What the first row of the screen shows on cells.
+    fn first_row(&mut self) -> String {
+        let columns = u16::try_from(self.viewport.columns).expect("columns");
+        let frame = self.engine.commit_frame(columns).expect("frame");
+        let row: String =
+            (0..columns).map(|at| frame.screen().text_at(0, at.into()).unwrap_or(" ")).collect();
+        row.trim_end().to_owned()
     }
 
     fn column(&self, id: u64) -> u32 {
@@ -571,10 +581,14 @@ fn a_fixed_box_with_insets_stays_when_its_parent_moves() {
     assert_eq!((page.rect(parent).1, page.rect(fixed)), (3, (10, 10, 8, 1)));
 }
 
-/// A line of 20 columns in a view of 10, below as many boxes as `wrappers` has.
-fn long_line(wrappers: &[Css<'_>]) -> (Page, u64, u64) {
+/// A line of 20 columns with `css` in a view of 10, inside as many boxes as `wrappers` has.
+fn long_line(wrappers: &[Css<'_>], css: Css<'_>) -> (Page, u64, u64) {
+    line_in("auto", wrappers, css)
+}
+
+fn line_in(overflow: &str, wrappers: &[Css<'_>], css: Css<'_>) -> (Page, u64, u64) {
     let mut scene = Scene::default();
-    let view = [("display", "block"), ("width", "80px"), ("overflow-x", "auto")];
+    let view = [("display", "block"), ("width", "80px"), ("overflow", overflow)];
     let port = scene.add(1, &[&view[..], &[("white-space", "nowrap")]].concat());
     let parent = wrappers.iter().fold(port, |parent, css| scene.add(parent, css));
     let line = 500;
@@ -584,20 +598,44 @@ fn long_line(wrappers: &[Css<'_>]) -> (Page, u64, u64) {
         text: text("0123456789abcdefghij"),
     });
     scene.operations.push(Mutation::Append { parent: handle(parent), child: handle(line) });
+    scene.operations.push(Mutation::SetProperty {
+        handle: handle(line),
+        name: text("selectable"),
+        value: PropertyValue::Bool(true),
+    });
+    if !css.is_empty() {
+        scene.packets.push(record(1500, "line", css));
+        scene.attached.push((line, [1500]));
+    }
     (scene.build(), port, line)
 }
 
 #[test]
-fn a_line_longer_than_its_box_can_be_scrolled_to_its_end() {
+fn a_line_longer_than_its_box_shows_and_is_selected_to_its_end() {
     let block: Css<'_> = &[("display", "block")];
     let column: Css<'_> = &[("display", "flex"), ("flex-direction", "column")];
+    let bare: Css<'_> = &[];
+    let styled: Css<'_> = &[("flex-shrink", "0"), ("color", "#ff0000")];
     for wrappers in [&[] as &[Css<'_>], &[&[]], &[block], &[column, block]] {
-        let (mut page, port, line) = long_line(wrappers);
-        assert_eq!(page.placement(port).scroll_extent.width, 20, "{wrappers:?}");
-        page.set(port, ScrollAxis::Columns, 99);
-        assert_eq!(page.column(port), 10, "{wrappers:?}");
-        let rect = page.rect(line);
-        assert_eq!((rect.0, rect.2), (-10, 20), "{wrappers:?}");
+        for css in [bare, styled] {
+            let (mut page, port, line) = long_line(wrappers, css);
+            assert_eq!(page.placement(port).scroll_extent.width, 20, "{wrappers:?}");
+            for (offset, shown) in [(4, "456789abcd"), (10, "abcdefghij")] {
+                page.set(port, ScrollAxis::Columns, offset);
+                let x = -i32::try_from(offset).expect("offset");
+                assert_eq!(cells(page.placement(line).content_rect), (x, 0, 20, 1));
+                assert_eq!(page.rect(line), (x, 0, 10, 1), "the box keeps its width");
+                assert_eq!(page.clipped(line), Some((0, 0, 10, 1)), "{wrappers:?}");
+                let row = ScreenSelection::new(ScreenPoint::new(0, 0), ScreenPoint::new(0, 39));
+                let columns = u16::try_from(VIEWPORT.columns).expect("columns");
+                let options = FramePipelineOptions::new(columns).with_selection(Some(row));
+                let frame = page.engine.commit_frame_with_options(options).expect("frame");
+                let seen: String =
+                    (0..40).map(|at| frame.screen().text_at(0, at).unwrap_or(" ")).collect();
+                assert_eq!(seen.trim_end(), shown, "{wrappers:?} {css:?}");
+                assert_eq!(frame.screen().copy_selection(row).trim_end(), shown);
+            }
+        }
     }
 }
 
@@ -608,7 +646,7 @@ fn what_a_box_hides_or_cuts_adds_nothing_to_the_scroller_around_it() {
     let cut: Css<'_> =
         &[("display", "block"), ("overflow", "hidden"), ("text-overflow", "ellipsis")];
     for wrapper in [hidden, clipped, cut] {
-        let (page, port, _) = long_line(&[wrapper]);
+        let (page, port, _) = long_line(&[wrapper], &[]);
         assert_eq!(page.placement(port).scroll_extent.width, 10, "{wrapper:?}");
     }
 }
@@ -630,4 +668,80 @@ fn a_box_deep_in_a_scroller_can_be_scrolled_to() {
         value: program,
     }]);
     assert_eq!(page.placement(port).scroll_extent.width, 80);
+}
+
+#[test]
+fn a_scroller_leaves_out_the_absolute_boxes_it_does_not_contain() {
+    let badge = [("position", "absolute"), ("left", "320px"), ("top", "320px")];
+    let badge = [&badge[..], &[("width", "16px"), ("height", "16px")]].concat();
+    // The badge is a child of the scroller, or of a row in a list in it.
+    for deep in [false, true] {
+        for contained in [false, true] {
+            let mut scene = Scene::default();
+            let frame = scene.add(1, &[("position", "relative"), ("height", "480px")]);
+            let own = if contained { "relative" } else { "static" };
+            let view = [("display", "flex"), ("flex-direction", "column"), ("overflow", "auto")];
+            let size = [("width", "160px"), ("height", "80px"), ("position", own)];
+            let port = scene.add(frame, &[&view[..], &size].concat());
+            let list = scene.add(port, &[("display", "flex"), ("flex-direction", "column")]);
+            let rows = scene.rows(list, 20, ROW);
+            scene.add(rows[3], &[("width", "240px"), ("height", "16px"), ("flex-shrink", "0")]);
+            let badge = scene.add(if deep { rows[3] } else { port }, &badge);
+            let mut page = scene.build();
+            let label = format!("deep: {deep}, contained: {contained}");
+            if !contained {
+                assert_eq!(page.placement(port).scroll_extent.width, 30, "{label}");
+            }
+            assert_eq!(page.rect(badge), (40, 20, 2, 1), "{label}");
+            for (columns, rows_by) in [(0, 2), (0, 5), (6, 5), (6, 0)] {
+                page.set(port, ScrollAxis::Columns, columns);
+                page.set(port, ScrollAxis::Rows, rows_by);
+                let (x, y) =
+                    (i32::try_from(columns).expect("x"), i32::try_from(rows_by).expect("y"));
+                let moved = if contained { (40 - x, 20 - y) } else { (40, 20) };
+                let at = page.rect(badge);
+                assert_eq!((at.0, at.1), moved, "{label} at {columns}, {rows_by}");
+                assert_eq!((page.rect(rows[0]).0, page.rect(rows[0]).1), (-x, -y), "{label}");
+            }
+        }
+    }
+}
+
+#[test]
+fn an_absolute_box_that_a_scroller_does_not_move_follows_its_containing_block() {
+    let mut scene = Scene::default();
+    let frame =
+        scene.add(1, &[("position", "relative"), ("height", "160px"), ("flex-shrink", "0")]);
+    let port = scene.add(frame, &[("overflow-y", "auto"), ("height", "80px")]);
+    let rows = scene.rows(port, 20, ROW);
+    let badge = [("position", "absolute"), ("top", "0px"), ("width", "16px"), ("height", "16px")];
+    let badge = scene.add(rows[1], &badge);
+    let mut page = scene.build();
+    page.set(port, ScrollAxis::Rows, 3);
+    assert_eq!(page.rect(badge).1, 0);
+    prepend(&mut page, 1, frame, 2);
+    assert_eq!((page.rect(frame).1, page.rect(badge).1), (2, 2));
+    page.set(port, ScrollAxis::Rows, 5);
+    assert_eq!(page.rect(badge).1, 2);
+}
+
+#[test]
+fn a_box_that_hides_its_overflow_cuts_a_long_line_at_its_edge() {
+    let nested: Css<'_> = &[("display", "block")];
+    let bold: Css<'_> = &[("font-weight", "700")];
+    let (direct, inside): (&[Css<'_>], &[Css<'_>]) = (&[], &[nested]);
+    let scenes = [("hidden", direct), ("hidden", inside), ("auto", direct), ("auto", inside)];
+    for (overflow, wrappers) in scenes {
+        for css in [&[] as Css<'_>, bold] {
+            let (mut page, port, line) = line_in(overflow, wrappers, css);
+            let label = format!("{overflow} {wrappers:?} {css:?}");
+            assert_eq!(page.clipped(line), Some((0, 0, 10, 1)), "{label}");
+            assert_eq!(page.first_row(), "0123456789", "{label}");
+            // The second frame takes the line from the first.
+            page.resize(VIEWPORT.columns);
+            assert_eq!(page.first_row(), "0123456789", "{label}, again");
+            page.set(port, ScrollAxis::Columns, 10);
+            assert_eq!(page.first_row(), "abcdefghij", "{label}, scrolled");
+        }
+    }
 }

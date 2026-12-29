@@ -255,6 +255,9 @@ pub struct RoundedRect {
     /// The ring's top, right, bottom and left widths where they differ; `stroke` is then the
     /// widest of them.
     pub side_widths: Option<[u32; 4]>,
+    /// Which of the ring's top, right, bottom and left sides are painted; the sides of one ring
+    /// meet on the lines from the box's corners to the inner corners.
+    pub sides: [bool; 4],
     /// Whether a cell renderer draws a stroked ring's lines from ASCII only.
     pub ascii_lines: bool,
     /// The line style a cell renderer draws the ring with.
@@ -278,10 +281,11 @@ impl RoundedRect {
             fill,
             stroke: 0,
             side_widths: None,
+            sides: [true; 4],
             ascii_lines: false,
             line_style: BorderLineStyle::Solid,
             outline: false,
-            cell_caps: CornerRadii { top_left: 0, top_right: 0, bottom_right: 0, bottom_left: 0 },
+            cell_caps: CornerRadii::uniform(0),
             stacking: StackingMetadata { z_index: 0, order: 0, context: false },
         }
     }
@@ -327,6 +331,14 @@ impl RoundedRect {
         self
     }
 
+    /// Paint only these sides of a ring of unequal widths, as for a border whose sides differ in
+    /// colour.
+    #[must_use]
+    pub const fn with_sides(mut self, sides: [bool; 4]) -> Self {
+        self.sides = sides;
+        self
+    }
+
     /// Draw a stroked ring's cell lines from ASCII only.
     #[must_use]
     pub const fn with_ascii_lines(mut self) -> Self {
@@ -365,6 +377,14 @@ pub enum GradientShape {
     /// A CSS radial gradient: an ellipse centered in `bounds` that reaches its farthest
     /// corners.
     Radial,
+    /// A radial gradient centred in `bounds` whose stops run out to an ellipse of these radii,
+    /// in the units of `bounds`.
+    Ellipse {
+        /// Horizontal radius.
+        radius_x: u32,
+        /// Vertical radius.
+        radius_y: u32,
+    },
     /// A CSS conic gradient centered in `bounds`: stops run clockwise through one full turn,
     /// starting `from` whole degrees clockwise from straight up.
     Conic {

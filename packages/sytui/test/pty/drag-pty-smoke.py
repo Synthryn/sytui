@@ -409,47 +409,61 @@ def fork_owned_pty(child_main):
 
 
 def cleanup_owned_child(child, master):
+    """End the app's process group, reap it and close the terminal's master side."""
     try:
-        try:
-            status = child_exit_status(child)
-        except ChildProcessError:
+        if not stop_owned_group(child):
             return
-        try:
-            os.killpg(child, signal.SIGTERM)
-        except ProcessLookupError:
-            pass
-        except PermissionError:
-            # Some POSIX hosts reject signals to a group containing only its exited leader.
-            if status is None:
-                raise
-        deadline = time.monotonic() + 0.5
-        while time.monotonic() < deadline:
-            if status is None:
-                try:
-                    status = child_exit_status(child)
-                except ChildProcessError:
-                    return
-            time.sleep(0.01)
-        try:
-            os.killpg(child, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        except PermissionError:
-            if status is None:
-                raise
-        # SIGKILL cannot be ignored: block until the group is reaped, however slow the host.
-        reaped_leader = False
-        while True:
-            try:
-                waited, _ = os.waitpid(-child, 0)
-            except ChildProcessError:
-                if reaped_leader:
-                    return
-                raise
-            if waited == child:
-                reaped_leader = True
     finally:
+        # Closed before the reap: a killed process stays in its exit while its terminal holds
+        # output that nobody reads, and only closing the master releases it.
         os.close(master)
+    reap_owned_group(child)
+
+
+def stop_owned_group(child):
+    """Signal the group until it must end; False if the leader was already reaped."""
+    try:
+        status = child_exit_status(child)
+    except ChildProcessError:
+        return False
+    try:
+        os.killpg(child, signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+    except PermissionError:
+        # Some POSIX hosts reject signals to a group containing only its exited leader.
+        if status is None:
+            raise
+    deadline = time.monotonic() + 0.5
+    while time.monotonic() < deadline:
+        if status is None:
+            try:
+                status = child_exit_status(child)
+            except ChildProcessError:
+                return False
+        time.sleep(0.01)
+    try:
+        os.killpg(child, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    except PermissionError:
+        if status is None:
+            raise
+    return True
+
+
+def reap_owned_group(child):
+    # SIGKILL cannot be ignored: block until the group is reaped, however slow the host.
+    reaped_leader = False
+    while True:
+        try:
+            waited, _ = os.waitpid(-child, 0)
+        except ChildProcessError:
+            if reaped_leader:
+                return
+            raise
+        if waited == child:
+            reaped_leader = True
 
 
 def reap_owned_child(child):

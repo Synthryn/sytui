@@ -43,7 +43,7 @@ export function createBackendWatch(
 interface BackendRepaintOptions {
   readonly bridge: Readonly<{
     readonly disposed: boolean;
-    readonly session: NativeSessionHandle | null;
+    readonly session: Pick<NativeSessionHandle, "terminalObservation"> | null;
     readonly whenIdle: () => Promise<void>;
     readonly forceNativeFullFrameAfterNextRoot: () => void;
   }>;
@@ -62,6 +62,17 @@ function paintedForCurrentRoute(observed: NativeTerminalObservation): boolean {
   );
 }
 
+/**
+ * The route and what the screen was painted for. The route alone does not do: it can leave and
+ * return between two looks, while a frame drawn in between stays on the screen.
+ */
+function routeState(observed: NativeTerminalObservation): string {
+  const { renderBackend, graphicsReuploadGeneration } = observed;
+  const painted = observed.paintedBackend ?? "";
+  const reuploads = observed.paintedReuploadGeneration ?? "";
+  return `${renderBackend} ${graphicsReuploadGeneration} ${painted} ${reuploads}`;
+}
+
 /** Repaints the page in full when the native route changed and no frame has painted it since. */
 export function createBackendRepaint({
   bridge,
@@ -75,20 +86,20 @@ export function createBackendRepaint({
   // A session starts on cells with no reuploads: the first frame is painted before any startup
   // probe reply is read, so the proof that follows (a backend or generation change) repaints it.
   let renderedBackend: NativeRenderBackend = "cell";
-  let renderedReuploads = "0";
+  let seen = "cell 0  ";
   let repaint: Promise<void> | null = null;
   const check = (): void => {
     const session = bridge.session;
     if (bridge.disposed || session === null || app.snapshot.state !== "active") return;
     const observed = session.terminalObservation?.call(session) ?? null;
     if (observed === null) return;
-    const { renderBackend: backend, graphicsReuploadGeneration: reuploads } = observed;
     onObserved(observed);
     // A change during a repaint is looked at again when that repaint has settled.
     if (repaint !== null) return;
-    if (backend === renderedBackend && reuploads === renderedReuploads) return;
-    renderedBackend = backend;
-    renderedReuploads = reuploads;
+    const state = routeState(observed);
+    if (state === seen) return;
+    renderedBackend = observed.renderBackend;
+    seen = state;
     if (paintedForCurrentRoute(observed)) return;
     repaint = bridge
       .whenIdle()

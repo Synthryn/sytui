@@ -38,6 +38,8 @@ pub(super) struct PlacementPaint {
     pub(super) hidden: bool,
     /// How far this box's device pixels left the cell grid (pixel route only).
     pub(super) moved: Moved,
+    /// The corners, clockwise from the top-left, that a line break cuts square.
+    pub(super) cut_corners: [bool; 4],
     /// Resolved once every record exists.
     pub(super) levels: super::stacking::StackLevels,
 }
@@ -71,6 +73,7 @@ impl PlacementPaint {
                 bounds,
                 style: self.style.on_line(index == 0, index == last),
                 parts: None,
+                cut_corners: [index != 0, index != last, index != last, index != 0],
                 ..self.clone()
             }
         };

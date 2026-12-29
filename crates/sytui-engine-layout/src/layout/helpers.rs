@@ -6,6 +6,17 @@ use super::model::{
 };
 use super::style::LayoutDisplay;
 
+/// The cells a box shows in where nothing clips it: its border box, and its text past the right
+/// edge of that.
+pub(crate) fn shown_rect(rect: LayoutRect, content: LayoutRect) -> LayoutRect {
+    let past =
+        i64::from(content.x) + i64::from(content.width) - i64::from(rect.x) - i64::from(rect.width);
+    if content.width == 0 || past <= 0 {
+        return rect;
+    }
+    LayoutRect { width: rect.width.saturating_add(u32::try_from(past).unwrap_or(u32::MAX)), ..rect }
+}
+
 pub(crate) fn intersect(left: Option<LayoutRect>, right: LayoutRect) -> Option<LayoutRect> {
     let left = left?;
     let right_edge = i64::from(right.x) + i64::from(right.width);
@@ -353,6 +364,24 @@ pub(crate) fn padding_clip_rect(content: LayoutRect, node: &LayoutNode) -> Layou
             .unwrap_or(u32::MAX),
         height: u32::try_from((i64::from(clamp(bottom)) - i64::from(top)).max(0))
             .unwrap_or(u32::MAX),
+    }
+}
+
+impl LayoutNode {
+    /// The clip the boxes inside this node take: `inherited` narrowed by its overflow, when its
+    /// content box is at `content`.
+    #[must_use]
+    pub fn child_clip(
+        &self,
+        content: LayoutRect,
+        inherited: Option<LayoutRect>,
+    ) -> Option<LayoutRect> {
+        clip_for_axes(
+            inherited,
+            padding_clip_rect(content, self),
+            overflow_axes(self),
+            scrollbar_gutters(self) != (0, 0),
+        )
     }
 }
 

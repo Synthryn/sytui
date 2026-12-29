@@ -33,3 +33,29 @@ describe("a finished selection when the next frame arrives", () => {
     expect(selection.snapshot.hasSelection).toBe(false);
   });
 });
+
+describe("text drawn two rows tall", () => {
+  const heading = {
+    ...frame(["head", "", "body", ""]),
+    spans: frame(["head", "", "body", ""]).spans.map((span) => ({
+      ...span,
+      rows: span.row === 0 ? 2 : 1,
+    })),
+  };
+
+  it.each([0, 1])("is selected by a drag along its row %i", (row) => {
+    const selection = new TextSelectionController({ active: true });
+    selection.setFrame(heading);
+    const press = selection.dispatchPointer({ column: 0, row, action: "press" });
+    selection.dispatchPointer({ column: 3, row, action: "move" });
+    selection.dispatchPointer({ column: 3, row, action: "release" });
+    expect(press.handled).toBe(true);
+    expect(selection.snapshot.selectedText).toBe("head");
+  });
+
+  it("does not reach the blank row below other text", () => {
+    const selection = new TextSelectionController({ active: true });
+    selection.setFrame(heading);
+    expect(selection.dispatchPointer({ column: 0, row: 3, action: "press" }).handled).toBe(false);
+  });
+});

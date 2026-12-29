@@ -693,3 +693,59 @@ fn centred_and_end_aligned_sans_text_sit_at_their_exact_share_of_the_box() {
         assert!(edge.abs_diff(want) <= 2, "{align}: ink {ink:?} against {want}");
     }
 }
+
+#[test]
+fn inherited_tabular_figures_are_drawn_at_one_width() {
+    // The bar after ten digits ends where their advances put it.
+    let right_edge = |label: &str, extra: &[(&str, PropertyValue)]| {
+        let mut styles = vec![white(), ("fontFamily", text("sans"))];
+        styles.extend_from_slice(extra);
+        let mut engine = labelled_card(label, &styles);
+        let frame = frame(&mut engine);
+        ink_box(text_surface(&frame)).expect("ink").2
+    };
+    let tabular: &[(&str, PropertyValue)] = &[("fontVariantNumeric", text("tabular-nums"))];
+    assert_ne!(right_edge("1111111111|", &[]), right_edge("0000000000|", &[]));
+    assert_eq!(right_edge("1111111111|", tabular), right_edge("0000000000|", tabular));
+}
+
+#[test]
+fn a_line_scrolled_past_its_box_is_drawn_to_its_end() {
+    use sytui_protocol::{
+        BoundedText, CURRENT_PROTOCOL_REVISION, MAX_TEXT_BYTES, Mutation, MutationBatch,
+        TransactionId,
+    };
+
+    let name = |value: &str| BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("name");
+    let mut engine = labelled_card("Hello", &[("overflow-x", text("scroll")), white()]);
+    let mutations = vec![
+        Mutation::SetProperty { handle: handle(2), name: name("text"), value: text("") },
+        Mutation::SetProperty {
+            handle: handle(2),
+            name: name("offsetColumn"),
+            value: PropertyValue::Integer(12),
+        },
+        Mutation::CreateText {
+            handle: handle(3),
+            parent: handle(2),
+            text: name("MMMMMMMMMMMMMMMMMMMMMMMM"),
+        },
+        Mutation::Append { parent: handle(2), child: handle(3) },
+        style(handle(3), "width", PropertyValue::Integer(12)),
+        style(handle(3), "white-space", text("nowrap")),
+        style(handle(3), "fontFamily", text("mono")),
+        style(handle(3), "opacity", PropertyValue::Integer(128)),
+        Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") },
+    ];
+    let batch = MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations).expect("batch");
+    engine.apply_batch(&batch).expect("batch applies");
+    let frame = frame(&mut engine);
+    assert_eq!(held(&frame), "MMMMMMMMMMMM");
+    let surface = text_surface(&frame);
+    let inked = |cell: u32| {
+        (cell * CELL.0..(cell + 1) * CELL.0)
+            .any(|x| (0..CELL.1).any(|y| pixel(surface, x, y)[3] > 0))
+    };
+    assert_eq!(surface.width(), 12 * CELL.0);
+    assert!((0..12).all(inked), "every letter in view has ink");
+}

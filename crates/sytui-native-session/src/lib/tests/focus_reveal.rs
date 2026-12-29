@@ -1,25 +1,25 @@
 use super::{prelude::*, support::*};
 
-fn text(value: &str) -> BoundedText {
+pub(super) fn text(value: &str) -> BoundedText {
     BoundedText::try_from_str(value, MAX_TEXT_BYTES).assert_value("text")
 }
 
-fn style(node: u64, name: &str, value: PropertyValue) -> Mutation {
+pub(super) fn style(node: u64, name: &str, value: PropertyValue) -> Mutation {
     Mutation::SetStyle { handle: handle(node), name: text(name), value }
 }
 
-fn size(node: u64, width: i64, height: i64) -> [Mutation; 2] {
+pub(super) fn size(node: u64, width: i64, height: i64) -> [Mutation; 2] {
     [
         style(node, "width", PropertyValue::Integer(width)),
         style(node, "height", PropertyValue::Integer(height)),
     ]
 }
 
-fn column(node: u64) -> Mutation {
+pub(super) fn column(node: u64) -> Mutation {
     style(node, "direction", PropertyValue::Text(text("column")))
 }
 
-fn scroll(node: u64) -> Mutation {
+pub(super) fn scroll(node: u64) -> Mutation {
     style(node, "overflow", PropertyValue::Text(text("scroll")))
 }
 
@@ -78,7 +78,10 @@ fn touch(transaction: u64) -> Vec<u8> {
     )
 }
 
-fn context(focused: Option<u64>, reveal_focus: Option<bool>) -> crate::NativeCommitContext {
+pub(super) fn context(
+    focused: Option<u64>,
+    reveal_focus: Option<bool>,
+) -> crate::NativeCommitContext {
     let style_states = focused.map(|node| {
         vec![crate::NativeStyleStateEvidence {
             node: node.to_string(),
@@ -129,7 +132,7 @@ fn context(focused: Option<u64>, reveal_focus: Option<bool>) -> crate::NativeCom
     }
 }
 
-fn commit(
+pub(super) fn commit(
     session: &NativeSession,
     bytes: &[u8],
     context: crate::NativeCommitContext,
@@ -478,4 +481,127 @@ fn a_revealed_focus_comes_to_rest_at_a_snapping_row() {
     assert_eq!(offset_rows(&revealed, 2), 6);
     assert!(on_screen(&revealed, 10));
     session.dispose_handle().assert_value("dispose");
+}
+
+/// A 10x6 root whose second box is a 10x3 scroll area of ten one-row children, moved by
+/// `translate` (`x_px x_percent x_ch y_px y_percent y_ch`).
+fn translate_scroll_area(transaction: u64, translate: &str) -> Vec<u8> {
+    let moved = style(2, "translate", PropertyValue::Text(text(translate)));
+    if transaction > 1 {
+        return wire(transaction, vec![moved]);
+    }
+    let mut operations = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        Mutation::CreateView { handle: handle(2), parent: handle(1) },
+        column(1),
+        column(2),
+        scroll(2),
+        moved,
+    ];
+    operations.extend(size(1, 10, 6));
+    operations.extend(size(2, 10, 3));
+    for row in 3..=12 {
+        operations.push(Mutation::CreateView { handle: handle(row), parent: handle(2) });
+        operations.extend(size(row, 10, 1));
+    }
+    wire(transaction, operations)
+}
+
+/// Checks the anchor of the scroll area against the boxes of the same frame, as the host does,
+/// and returns the child row it names.
+fn anchored_row(applied: &crate::NativeAppliedCommit) -> Option<u64> {
+    let find = |node: u64| {
+        applied
+            .geometry
+            .placements
+            .iter()
+            .find(|placement| placement.node.0 == node)
+            .assert_value("placement")
+    };
+    let owner = find(2);
+    let anchor = owner.visible_child_anchor.as_ref()?;
+    let child = find(anchor.child.node.0);
+    assert!(child.visible);
+    assert_eq!(
+        i64::from(child.rect.row) + i64::from(anchor.intra_child_row),
+        i64::from(owner.content_rect.row) + i64::from(anchor.viewport_row),
+    );
+    Some(anchor.child.node.0)
+}
+
+#[test]
+fn a_translated_scroll_area_anchors_to_the_boxes_it_shows() {
+    let session = NativeSession::with_event_limit(16);
+    // In place, then moving down until only its first row, then nothing, is on screen; then
+    // partly and wholly above and left of the screen.
+    let steps = [
+        ("0 0 0 0 0 0", Some(3)),
+        ("0 0 0 16 0 0", Some(3)),
+        ("0 0 0 80 0 0", Some(3)),
+        ("0 0 0 200 0 0", None),
+        ("0 0 0 -16 0 0", Some(4)),
+        ("0 0 0 -200 0 0", None),
+        ("0 -100 0 0 0 0", None),
+        ("0 -50 0 0 0 0", Some(3)),
+    ];
+    for (transaction, (translate, row)) in (1..).zip(steps) {
+        let bytes = translate_scroll_area(transaction, translate);
+        let applied = commit(&session, &bytes, context(None, None));
+        assert_eq!(anchored_row(&applied), row, "{translate}");
+    }
+    session.dispose_handle().assert_value("dispose");
+}
+
+#[test]
+fn a_scroll_area_translated_off_screen_still_reveals_and_keeps_its_offset() {
+    // Wholly below the screen, and with only its first two rows on it.
+    for translate in ["0 0 0 200 0 0", "0 0 0 64 0 0"] {
+        let bytes = translate_scroll_area(1, translate);
+        let session = NativeSession::with_event_limit(16);
+        commit(&session, &bytes, context(None, None));
+        let revealed = commit(&session, &touch(2), immediate(context(Some(12), Some(true))));
+        assert_eq!(offset_rows(&revealed, 2), 7, "{translate}");
+        let row = (translate == "0 0 0 64 0 0").then_some(10);
+        assert_eq!(anchored_row(&revealed), row, "{translate}");
+        let back = translate_scroll_area(3, "0 0 0 0 0 0");
+        let shown = commit(&session, &back, context(Some(12), None));
+        assert_eq!(offset_rows(&shown, 2), 7, "{translate}");
+        assert_eq!(anchored_row(&shown), Some(10), "{translate}");
+        session.dispose_handle().assert_value("dispose");
+    }
+}
+
+#[test]
+fn sticky_and_fixed_boxes_move_with_a_translated_scroll_area() {
+    // Where each box of a scrolled area with a sticky and a fixed child is drawn.
+    let boxes = |translate: &str| {
+        let session = NativeSession::with_event_limit(16);
+        commit(&session, &translate_scroll_area(1, translate), context(None, None));
+        let position = |node, value| {
+            [
+                style(node, "position", PropertyValue::Text(text(value))),
+                style(node, "top", PropertyValue::Integer(0)),
+            ]
+        };
+        let mut operations = position(3, "sticky").to_vec();
+        operations.extend(position(4, "fixed"));
+        commit(&session, &wire(2, operations), context(None, None));
+        let applied = commit(&session, &touch(3), immediate(context(Some(9), Some(true))));
+        assert!(offset_rows(&applied, 2) > 0);
+        let rects = applied
+            .geometry
+            .placements
+            .iter()
+            .filter(|placement| (2..=12).contains(&placement.node.0))
+            .map(|placement| (placement.node.0, placement.rect.column, placement.rect.row))
+            .collect::<Vec<_>>();
+        session.dispose_handle().assert_value("dispose");
+        rects
+    };
+    let placed = boxes("0 0 0 0 0 0");
+    let moved = boxes("0 0 2 32 0 0");
+    assert_eq!(
+        moved,
+        placed.iter().map(|(node, column, row)| (*node, column + 2, row + 2)).collect::<Vec<_>>(),
+    );
 }

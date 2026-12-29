@@ -88,8 +88,8 @@ const transition = (ms: number): CSSProperties => ({
  * its new place (already on its first commit when a same-named element is placed; no transition,
  * and by `visibility`, since a translucent box makes the engine draw everything behind it as one
  * image), which the host does not draw once it told the element its place; shown at the old place;
- * then, once that frame is out, back at no offset over `duration`. Cell terminals ignore translate
- * and scale, so there it simply appears in its place.
+ * then, once that frame is out, back at no offset over `duration`. Cell terminals move it by whole
+ * cells and ignore the scale.
  */
 export function SharedElement(props: SharedElementProps): ReactElement {
   const element = useHandleRef();

@@ -31,6 +31,7 @@ export function normalizeSelection(
   return anchor === null || extent === null ? null : Object.freeze({ anchor, extent });
 }
 
+/** The cell a point selects from: inside the frame, and for tall text in the row that holds it. */
 export function checkedPoint(
   point: TextSelectionPoint,
   frame: TextSelectionFrame | null,
@@ -43,10 +44,14 @@ export function checkedPoint(
     frame === null
   )
     return null;
-  return Object.freeze({
-    column: Math.min(Math.max(0, point.column), frame.columns - 1),
-    row: Math.min(Math.max(0, point.row), frame.rows - 1),
-  });
+  const column = Math.min(Math.max(0, point.column), frame.columns - 1);
+  const row = Math.min(Math.max(0, point.row), frame.rows - 1);
+  // The last span at or above the point is the one drawn over it.
+  const over = frame.spans.findLast(
+    (span) => span.row <= row && column >= span.column && column < span.column + span.width,
+  );
+  const covered = over !== undefined && row < over.row + (over.rows ?? 1);
+  return Object.freeze({ column, row: covered ? over.row : row });
 }
 
 export function validPointer(input: TextSelectionPointerInput): boolean {

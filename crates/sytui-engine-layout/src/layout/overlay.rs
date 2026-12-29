@@ -1,5 +1,7 @@
 //! Overlay projection: retained overlay roots, translation and presentation of solved results.
 
+use super::helpers::IdMap;
+use super::work::LayoutShift;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::context::SolveContext;
@@ -181,6 +183,7 @@ impl SolveContext<'_, '_> {
         overlays: &[LayoutOverlay],
         viewport_clip: Option<LayoutRect>,
         root: &LayoutNode,
+        shifts: &IdMap<u64, LayoutShift>,
     ) -> Result<(), LayoutError> {
         let mut owners = BTreeMap::new();
         let mut origins = BTreeMap::new();
@@ -196,6 +199,7 @@ impl SolveContext<'_, '_> {
             overlays,
             |id| owners.get(&id).and_then(|owner| self.placements.get(owner.placement)),
             viewport_clip.unwrap_or_default(),
+            shifts,
         )?;
         for overlay in overlays {
             let owner = owners

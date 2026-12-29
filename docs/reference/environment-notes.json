@@ -110,6 +110,11 @@
       "default": "unset",
       "effect": "Color depth evidence."
     },
+    "FORCE_COLOR": {
+      "values": "`3`; other values are ignored",
+      "default": "unset",
+      "effect": "States that the terminal shows 24-bit colour, also under GNU screen."
+    },
     "TERM_PROGRAM": {
       "values": "terminal program name",
       "default": "unset",
