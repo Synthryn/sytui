@@ -59,12 +59,12 @@ use sytui_engine_layout::{
     LayoutLimits, LayoutMargin, LayoutNode, LayoutOverflow, LayoutOverflowWrap, LayoutOverlay,
     LayoutOverlayGeometry, LayoutPlacement, LayoutPosition, LayoutPositionInsets, LayoutRect,
     LayoutRequest, LayoutResult, LayoutScrollAxes, LayoutScrollIntent, LayoutScrollSnap,
-    LayoutSize, LayoutSnapAlign, LayoutText, LayoutTextPolicy, LayoutTextTransform, LayoutTextWrap,
-    LayoutViewport, LayoutVisibleChildAnchor, LayoutWhiteSpace, LayoutWordBreak, LayoutWorkStats,
-    LineMeasure, MAX_HIT_REGIONS, MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_GRID_TRACKS,
-    MAX_LAYOUT_NODES, MAX_LAYOUT_TOTAL_NODES, MappingBase, PERCENT_BASIS_POINTS_PER_HUNDRED,
-    PixelDimensions, ScrollAxis, ScrollCommand, ScrollFeel, ScrollOffsetRequest, ScrollRevealMove,
-    TextMeasure, paint_text, single_line_advance,
+    LayoutShift, LayoutSize, LayoutSnapAlign, LayoutText, LayoutTextPolicy, LayoutTextTransform,
+    LayoutTextWrap, LayoutViewport, LayoutVisibleChildAnchor, LayoutWhiteSpace, LayoutWordBreak,
+    LayoutWorkStats, LineMeasure, MAX_HIT_REGIONS, MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION,
+    MAX_LAYOUT_GRID_TRACKS, MAX_LAYOUT_NODES, MAX_LAYOUT_TOTAL_NODES, MappingBase,
+    PERCENT_BASIS_POINTS_PER_HUNDRED, PixelDimensions, ScrollAxis, ScrollCommand, ScrollFeel,
+    ScrollOffsetRequest, ScrollRevealMove, TextMeasure, paint_text, single_line_advance,
 };
 #[cfg(test)]
 use sytui_engine_paint::*;

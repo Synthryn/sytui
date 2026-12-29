@@ -1,5 +1,6 @@
 mod authoring;
 mod basic;
+mod cell_translate;
 mod class_residency;
 mod deferred_uploads;
 mod document_bench;

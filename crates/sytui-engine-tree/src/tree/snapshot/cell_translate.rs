@@ -7,8 +7,9 @@ use std::collections::BTreeMap;
 
 use sytui_protocol::{NodeId, PropertyValue};
 
-use super::{LayoutResult, LayoutViewport};
-use crate::{EngineState, LayoutRect};
+use super::LayoutResult;
+use crate::tree::RetainedNode;
+use crate::{EngineState, LayoutPlacement, LayoutPosition, LayoutRect, LayoutShift};
 
 /// A logical cell in CSS pixels.
 const CELL_WIDTH: f64 = 8.0;
@@ -16,13 +17,14 @@ const CELL_HEIGHT: f64 = 16.0;
 /// Far past any terminal, and far from overflow.
 const LIMIT: f64 = 100_000.0;
 
-/// The cells one placement moves by; `owner_clip` is set when its inherited clip is the overflow
-/// of a box that moved, which then moves with it.
+/// Where one placement inside a translated box ends up.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct CellOffset {
     index: usize,
     own: (i32, i32),
-    clip: (i32, i32),
+    clip: Option<LayoutRect>,
+    /// Kept out of sight whatever its clip, as the source of an overlay is.
+    hidden: bool,
 }
 
 /// Half a cell stays where layout put it: a one-row box centred by `-50%` keeps its row.
@@ -44,14 +46,6 @@ fn own(value: &PropertyValue, rect: LayoutRect) -> (i32, i32) {
     (cells(x), cells(y))
 }
 
-fn contains(outer: LayoutRect, inner: LayoutRect) -> bool {
-    let end = |start: i32, length: u32| i64::from(start) + i64::from(length);
-    inner.x >= outer.x
-        && inner.y >= outer.y
-        && end(inner.x, inner.width) <= end(outer.x, outer.width)
-        && end(inner.y, inner.height) <= end(outer.y, outer.height)
-}
-
 fn shifted(rect: LayoutRect, (x, y): (i32, i32)) -> LayoutRect {
     LayoutRect { x: rect.x.saturating_add(x), y: rect.y.saturating_add(y), ..rect }
 }
@@ -67,17 +61,40 @@ fn intersection(a: LayoutRect, b: LayoutRect) -> Option<LayoutRect> {
     Some(LayoutRect { x, y, width, height })
 }
 
-fn viewport_rect(viewport: LayoutViewport) -> LayoutRect {
-    LayoutRect { x: 0, y: 0, width: viewport.columns, height: viewport.rows }
-}
-
-/// What the boxes inside a node inherit from it.
+/// What the boxes inside a moved node inherit from it.
 #[derive(Clone, Copy)]
 struct Moved {
     by: (i32, i32),
-    /// The layout box of the nearest box that moved itself.
-    owner: LayoutRect,
+    child_clip: Option<LayoutRect>,
+    /// Whether it holds the absolutely positioned boxes below it.
+    positioned: bool,
     overlay: bool,
+}
+
+/// The clip of a box inside a translated one: what its container, moved, now gives it, or the
+/// solved clip when the container did not move.
+fn clip_of(
+    state: &EngineState,
+    moved: &BTreeMap<NodeId, Moved>,
+    (node, position): (&RetainedNode, LayoutPosition),
+    placement: &LayoutPlacement,
+) -> Option<LayoutRect> {
+    if position == LayoutPosition::Fixed {
+        return placement.inherited_clip;
+    }
+    let mut at = node.parent;
+    while let Some(id) = at {
+        let Some(container) =
+            moved.get(&id).filter(|container| !placement.is_overlay || container.overlay)
+        else {
+            break;
+        };
+        at = state.nodes.get(&id).and_then(|node| node.parent);
+        if position != LayoutPosition::Absolute || container.positioned || at.is_none() {
+            return container.child_clip;
+        }
+    }
+    placement.inherited_clip
 }
 
 /// The placements of `result` that a `translate` moves.
@@ -93,7 +110,6 @@ pub(crate) fn cell_offsets(state: &EngineState, result: &LayoutResult) -> Vec<Ce
     if !translated {
         return Vec::new();
     }
-    let viewport = viewport_rect(result.viewport);
     let mut moved = BTreeMap::<NodeId, Moved>::new();
     let mut offsets = Vec::new();
     for (index, placement) in result.placements.iter().enumerate() {
@@ -102,25 +118,26 @@ pub(crate) fn cell_offsets(state: &EngineState, result: &LayoutResult) -> Vec<Ce
         let inherited = node
             .parent
             .and_then(|parent| moved.get(&parent))
-            .copied()
             .filter(|inherited| !placement.is_overlay || inherited.overlay);
         let step = node.styles.get("translate").map_or((0, 0), |value| own(value, placement.rect));
+        if step == (0, 0) && inherited.is_none() {
+            continue;
+        }
         let above = inherited.map_or((0, 0), |inherited| inherited.by);
         let by = (above.0.saturating_add(step.0), above.1.saturating_add(step.1));
-        let clip_moves = inherited
-            .zip(placement.inherited_clip)
-            .is_some_and(|(inherited, clip)| clip != viewport && contains(inherited.owner, clip));
-        let owner = if step == (0, 0) {
-            inherited.map(|inherited| inherited.owner)
-        } else {
-            Some(placement.rect)
-        };
-        if let Some(owner) = owner {
-            moved.insert(id, Moved { by, owner, overlay: placement.is_overlay });
-        }
-        if by != (0, 0) || (clip_moves && above != (0, 0)) {
-            let clip = if clip_moves { above } else { (0, 0) };
-            offsets.push(CellOffset { index, own: by, clip });
+        let layout = state.layout_cache.node(id.get(), placement.generation);
+        let position = layout.map_or(LayoutPosition::Static, |layout| layout.position);
+        let clip = clip_of(state, &moved, (node, position), placement);
+        let child_clip = layout
+            .map_or(clip, |layout| layout.child_clip(shifted(placement.content_rect, by), clip));
+        let positioned = position != LayoutPosition::Static;
+        moved.insert(id, Moved { by, child_clip, positioned, overlay: placement.is_overlay });
+        if by != (0, 0) || clip != placement.inherited_clip {
+            let hidden = !placement.visible
+                && placement
+                    .inherited_clip
+                    .is_some_and(|clip| intersection(clip, placement.rect).is_some());
+            offsets.push(CellOffset { index, own: by, clip, hidden });
         }
     }
     offsets
@@ -131,19 +148,38 @@ pub(crate) fn moved(mut result: LayoutResult, offsets: &[CellOffset]) -> LayoutR
     if offsets.is_empty() {
         return result;
     }
-    let viewport = viewport_rect(result.viewport);
     for offset in offsets {
         let Some(placement) = result.placements.get_mut(offset.index) else { continue };
         placement.rect = shifted(placement.rect, offset.own);
         placement.content_rect = shifted(placement.content_rect, offset.own);
-        if offset.clip != (0, 0) {
-            placement.inherited_clip = placement
-                .inherited_clip
-                .and_then(|clip| intersection(shifted(clip, offset.clip), viewport));
-        }
-        placement.clipped_rect =
-            placement.inherited_clip.and_then(|clip| intersection(clip, placement.rect));
+        placement.inherited_clip = offset.clip;
+        placement.clipped_rect = offset
+            .clip
+            .filter(|_| !offset.hidden)
+            .and_then(|clip| intersection(clip, placement.rect));
         placement.visible = placement.clipped_rect.is_some();
     }
     result
+}
+
+/// Where the boxes `offsets` moved are drawn, for the overlays placed against them. The copy of
+/// a box in an overlay speaks for it, moved or not.
+pub(crate) fn shifts<'a>(
+    result: &'a LayoutResult,
+    offsets: &'a [CellOffset],
+) -> impl Iterator<Item = (u64, Option<LayoutShift>)> + 'a {
+    let mut pending = offsets.iter().peekable();
+    result.placements.iter().enumerate().filter_map(move |(index, placement)| {
+        let offset = pending.next_if(|offset| offset.index == index);
+        if offset.is_none() && !placement.is_overlay {
+            return None;
+        }
+        let node = placement.paint_source_id()?;
+        let shift = offset.map(|offset| LayoutShift {
+            columns: offset.own.0,
+            rows: offset.own.1,
+            visible: placement.visible,
+        });
+        Some((node, shift))
+    })
 }

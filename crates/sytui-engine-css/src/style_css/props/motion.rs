@@ -153,6 +153,9 @@ pub(super) fn timing_text(tokens: &[Tok]) -> Res<String> {
             let [x1, y1, x2, y2] = points.as_slice() else {
                 return invalid("cubic-bezier takes four numbers");
             };
+            if ![x1, x2].iter().all(|x| (0.0..=1.0).contains(*x)) {
+                return invalid("cubic-bezier takes times within 0..=1");
+            }
             Ok(format!("cubic-bezier({x1},{y1},{x2},{y2})"))
         }
         [Tok::Func(name, args)] if name == "steps" => {
@@ -166,7 +169,8 @@ pub(super) fn timing_text(tokens: &[Tok]) -> Res<String> {
                 Some([Tok::Ident(word)]) if word == "jump-both" => "both",
                 Some(_) => return invalid("unknown step position"),
             };
-            if count.fract() != 0.0 || count < if position == "none" { 2.0 } else { 1.0 } {
+            let least = if position == "none" { 2.0 } else { 1.0 };
+            if count.fract() != 0.0 || !(least..=f64::from(u16::MAX)).contains(&count) {
                 return invalid("steps() takes a whole number of steps, at least 2 with jump-none");
             }
             Ok(format!("steps({count},{position})"))

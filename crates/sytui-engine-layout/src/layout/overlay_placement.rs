@@ -1,5 +1,7 @@
 //! Where placed overlays go: beside an anchor, inset from an owner or viewport, or as an arrow.
 
+use super::helpers::IdMap;
+use super::work::LayoutShift;
 use std::collections::BTreeMap;
 
 use super::limits::LayoutError;
@@ -112,6 +114,7 @@ pub(super) fn placed_origins<'a>(
     overlays: &[LayoutOverlay],
     natural: impl Fn(u64) -> Option<&'a LayoutPlacement>,
     viewport: LayoutRect,
+    shifts: &IdMap<u64, LayoutShift>,
 ) -> Result<BTreeMap<u64, (i32, i32)>, LayoutError> {
     let mut rules = BTreeMap::new();
     let mut root_of = BTreeMap::new();
@@ -124,6 +127,7 @@ pub(super) fn placed_origins<'a>(
     let mut solver = Solver {
         rules: &rules,
         natural,
+        shifts,
         root_of,
         viewport: viewport.into(),
         origins: BTreeMap::new(),
@@ -144,6 +148,7 @@ fn coordinate(value: i64) -> Result<i32, LayoutError> {
 struct Solver<'a, F> {
     rules: &'a BTreeMap<u64, LayoutOverlayRule>,
     natural: F,
+    shifts: &'a IdMap<u64, LayoutShift>,
     /// The overlay root each projected node belongs to.
     root_of: BTreeMap<u64, u64>,
     viewport: Cells,
@@ -174,7 +179,11 @@ impl<'a, F: Fn(u64) -> Option<&'a LayoutPlacement>> Solver<'_, F> {
 
     /// A node's box as it is presented: inside another overlay it moves with that one.
     fn rect(&mut self, node: u64) -> Result<Cells, LayoutError> {
-        let rect = self.natural(node)?;
+        let mut rect = self.natural(node)?;
+        if let Some(shift) = self.shifts.get(&node) {
+            rect.x += i64::from(shift.columns);
+            rect.y += i64::from(shift.rows);
+        }
         let Some(root) = self.root_of.get(&node).copied() else { return Ok(rect) };
         let own = self.natural(root)?;
         let (x, y) = self.origin(root)?;
@@ -184,7 +193,10 @@ impl<'a, F: Fn(u64) -> Option<&'a LayoutPlacement>> Solver<'_, F> {
     /// Whether a node is inside the clip of its scroll containers.
     fn shown(&self, node: u64) -> bool {
         self.root_of.contains_key(&node)
-            || (self.natural)(node).is_none_or(|placement| placement.visible)
+            || self.shifts.get(&node).map_or_else(
+                || (self.natural)(node).is_none_or(|placement| placement.visible),
+                |shift| shift.visible,
+            )
     }
 
     fn solve(&mut self, root: u64) -> Result<Origin, LayoutError> {

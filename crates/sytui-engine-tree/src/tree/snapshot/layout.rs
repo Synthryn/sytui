@@ -6,6 +6,7 @@ use super::{
     LayoutMapper, LayoutOverlay, LayoutRequest, LayoutResult, LayoutViewport,
     LayoutVisibleChildAnchor, LayoutWorkStats,
 };
+use crate::LayoutOverlayGeometry;
 
 impl Engine {
     /// Builds the layout request for the visible retained roots.
@@ -125,9 +126,23 @@ impl Engine {
         viewport: LayoutViewport,
         overlays: Vec<LayoutOverlay>,
     ) -> Result<LayoutResult, LayoutError> {
-        let result = self.settle_containers(|engine| {
-            engine.solve_layout_with_overlays(viewport, overlays.clone())
-        })?;
+        let mut solve =
+            |engine: &mut Self| engine.solve_layout_with_overlays(viewport, overlays.clone());
+        let result = self.settle_containers(&mut solve)?;
+        let result = self.translate_cells(result)?;
+        let placed = overlays
+            .iter()
+            .any(|overlay| matches!(overlay.geometry, LayoutOverlayGeometry::Placed { .. }));
+        // A popup opens against its anchor where that is drawn, which only the solve before
+        // this one could tell.
+        let changed = placed && {
+            let shifts = cell_translate::shifts(&result, &self.state.cell_offsets);
+            self.state.layout_cache.set_shifts(shifts)
+        };
+        if !changed {
+            return Ok(result);
+        }
+        let result = solve(self)?;
         self.translate_cells(result)
     }
 

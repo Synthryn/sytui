@@ -221,16 +221,15 @@ describe("SharedElement and SelectionIndicator", () => {
     expect(styles.some(isStyled)).toBe(false);
   });
 
-  it("moves at once on the cell route, whatever time passes", async () => {
+  it("glides by whole cells on the cell route", async () => {
     const view = await mount(tabs(), { columns: 30, rows: 4, painted: true });
     await view.user.press(view.getByRole("tab", { name: "Bravo" }));
     await eventually(() => expect(settled()?.transitionDuration).toBe("200ms"));
-    const arrived = painted(view);
-    expect(arrived).toBe(bar(8, 7));
-    for (const step of [1, 100, 200]) {
-      await view.user.advanceTime(step);
-      expect(painted(view)).toBe(arrived);
-    }
+    expect(painted(view)).toBe(bar(0, 7));
+    await view.user.advanceTime(100);
+    expect(painted(view)).toBe(bar(4, 7));
+    await view.user.advanceTime(200);
+    expect(painted(view)).toBe(bar(8, 7));
   });
 
   it("is in place at once under reduced motion", async () => {
@@ -270,6 +269,7 @@ describe("SharedElement and SelectionIndicator", () => {
       view.cellAt(0, columnOf(view.getByRole("radio", { name }))).background !== null;
     expect([at("left"), at("right")]).toEqual([true, false]);
     await view.user.press(view.getByRole("radio", { name: "right" }));
+    await view.user.advanceTime(400);
     await eventually(() => expect([at("left"), at("right")]).toEqual([false, true]));
   });
 
@@ -286,6 +286,7 @@ describe("SharedElement and SelectionIndicator", () => {
     expect(painted(view, 0).includes("#")).toBe(true);
     expect(painted(view, 2).includes("#")).toBe(false);
     await view.user.press(view.getByRole("radio", { name: "large" }));
+    await view.user.advanceTime(400);
     await eventually(() => expect(painted(view, 2).includes("#")).toBe(true));
     expect(painted(view, 0).includes("#")).toBe(false);
   });
