@@ -21,7 +21,8 @@ export interface UseTypeSelectProps {
 export interface TypeSelectResult {
   /**
    * Feed key events to it (from `useKeyboard`): returns whether the key was typeahead's. A key
-   * that was not is left to run on; a handled Space inside a word is not a press.
+   * that was not is left to run on. A Space that continues the typed text of an item is
+   * typeahead's, not a press.
    */
   typeSelectProps: { onKeyDown?: (event: KeyboardEvent) => boolean };
 }
@@ -63,12 +64,21 @@ export function useTypeSelect(props: UseTypeSelectProps): TypeSelectResult {
     ) {
       return false;
     }
-    if (character === " " && state.text.trim().length > 0) event.preventDefault();
-    state.text += character;
+    const text = state.text + character;
     const key =
-      keyboardDelegate.getKeyForSearch?.(state.text, selectionManager.focusedKey) ??
-      keyboardDelegate.getKeyForSearch?.(state.text) ??
+      keyboardDelegate.getKeyForSearch?.(text, selectionManager.focusedKey) ??
+      keyboardDelegate.getKeyForSearch?.(text) ??
       null;
+    if (character === " ") {
+      // No item goes on with a space here: the word is over and Space presses.
+      if (key === null) {
+        state.text = "";
+        state.timer?.cancel();
+        return false;
+      }
+      event.preventDefault();
+    }
+    state.text = text;
     if (key !== null) {
       selectionManager.setFocusedKey(key);
       onTypeSelect?.(key);

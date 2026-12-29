@@ -5,7 +5,7 @@ import { ColorThumbHostContext, type ColorThumbHost } from "../color-thumb/color
 import {
   atFraction,
   channelStops,
-  gradientClass,
+  linearGradient,
   hexOf,
   percent,
   type Color,
@@ -146,12 +146,13 @@ function gradientRows(
   { xChannel, yChannel }: ColorAreaState["channels"],
   mirrored: boolean,
 ): ReactElement[] {
-  const direction = mirrored ? "to_left" : "to_right";
+  const direction = mirrored ? "to left" : "to right";
   return Array.from({ length: ROWS }, (_, row) => {
     const rowColor = atFraction(color, yChannel, 1 - row / (ROWS - 1));
     return createElement("div", {
       key: row,
-      className: `h-[16px] w-full ${gradientClass(direction, channelStops(rowColor, xChannel))}`,
+      className: "h-[16px] w-full",
+      style: { backgroundImage: linearGradient(direction, channelStops(rowColor, xChannel)) },
     });
   });
 }

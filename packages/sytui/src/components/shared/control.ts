@@ -101,6 +101,33 @@ export function useControl(own: ControlSize | undefined): Control {
   return { size, drawing, box, radius, padding: PADDING[size] };
 }
 
+/** The state of a field that shows its focus: its own, or that of the input inside its box. */
+export type FieldFocus = "focus" | "focus-within" | "data-[focus-visible]";
+
+/** The classes of a field's edge under focus, spelled whole so that a scan of the source finds them. */
+const FIELD_FOCUS: Readonly<
+  Record<FieldFocus, Readonly<Record<"pixels" | "oneRow" | "tall", string>>>
+> = {
+  focus: {
+    pixels: "focus:inset-ring-2 focus:inset-ring-ring",
+    oneRow:
+      "focus:bg-ring focus:text-ring-foreground focus:underline data-[hovered]:focus:bg-ring data-[hovered]:focus:text-ring-foreground",
+    tall: "focus:border-ring data-[hovered]:focus:border-ring data-[invalid]:focus:border-ring data-[invalid]:focus:bg-destructive/25",
+  },
+  "focus-within": {
+    pixels: "focus-within:inset-ring-2 focus-within:inset-ring-ring",
+    oneRow:
+      "focus-within:bg-ring focus-within:text-ring-foreground focus-within:underline data-[hovered]:focus-within:bg-ring data-[hovered]:focus-within:text-ring-foreground",
+    tall: "focus-within:border-ring data-[hovered]:focus-within:border-ring data-[invalid]:focus-within:border-ring data-[invalid]:focus-within:bg-destructive/25",
+  },
+  "data-[focus-visible]": {
+    pixels: "data-[focus-visible]:inset-ring-2 data-[focus-visible]:inset-ring-ring",
+    oneRow:
+      "data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[focus-visible]:underline data-[hovered]:data-[focus-visible]:bg-ring data-[hovered]:data-[focus-visible]:text-ring-foreground",
+    tall: "data-[focus-visible]:border-ring data-[hovered]:data-[focus-visible]:border-ring data-[invalid]:data-[focus-visible]:border-ring data-[invalid]:data-[focus-visible]:bg-destructive/25",
+  },
+};
+
 /**
  * How a field shows its edge, always inside its box, so that a field is painted exactly as tall as a button.
  * With pixels the edge is an inner ring. On cells an outline runs through the middle of the outer cells and
@@ -108,17 +135,15 @@ export function useControl(own: ControlSize | undefined): Control {
  * A pressed one takes a tint of the primary colour: in several themes the accent is the fill itself.
  * A disabled field there is an outline without a fill: a placeholder is already dim, so dim text alone would not show it.
  */
-export function fieldOutline(
-  { drawing, size }: Control,
-  focus: "focus" | "focus-within" | "data-[focus-visible]",
-): string {
+export function fieldOutline({ drawing, size }: Control, focus: FieldFocus): string {
+  const focused = FIELD_FOCUS[focus];
   if (drawing !== "cells") {
-    return `inset-ring-1 inset-ring-border data-[hovered]:bg-hover data-[pressed]:bg-accent data-[readonly]:bg-muted data-[readonly]:inset-ring-border/50 ${focus}:inset-ring-2 ${focus}:inset-ring-ring data-[disabled]:inset-ring-border/50 data-[invalid]:inset-ring-destructive data-[invalid]:data-[readonly]:inset-ring-destructive data-[disabled]:text-muted-foreground data-[invalid]:data-[disabled]:inset-ring-border/50 data-[invalid]:data-[disabled]:text-muted-foreground`;
+    return `inset-ring-1 inset-ring-border data-[hovered]:bg-hover data-[pressed]:bg-accent data-[readonly]:bg-muted data-[readonly]:inset-ring-border/50 data-[disabled]:inset-ring-border/50 data-[invalid]:inset-ring-destructive data-[invalid]:data-[readonly]:inset-ring-destructive data-[disabled]:text-muted-foreground data-[invalid]:data-[disabled]:inset-ring-border/50 data-[invalid]:data-[disabled]:text-muted-foreground ${focused.pixels}`;
   }
   if (size === "small")
-    return `data-[hovered]:${focus}:bg-ring data-[hovered]:${focus}:text-ring-foreground bg-secondary text-secondary-foreground forced-colors:border-x forced-colors:border-border data-[hovered]:bg-hover data-[hovered]:text-foreground data-[pressed]:bg-primary/30 data-[pressed]:text-foreground data-[readonly]:bg-muted data-[readonly]:text-foreground ${focus}:bg-ring ${focus}:text-ring-foreground ${focus}:underline data-[disabled]:bg-transparent data-[invalid]:bg-destructive data-[invalid]:text-destructive-foreground data-[invalid]:data-[readonly]:bg-destructive data-[invalid]:data-[readonly]:text-destructive-foreground data-[disabled]:text-muted-foreground data-[invalid]:data-[disabled]:bg-transparent data-[invalid]:data-[disabled]:text-muted-foreground`;
+    return `bg-secondary text-secondary-foreground forced-colors:border-x forced-colors:border-border data-[hovered]:bg-hover data-[hovered]:text-foreground data-[pressed]:bg-primary/30 data-[pressed]:text-foreground data-[readonly]:bg-muted data-[readonly]:text-foreground data-[disabled]:bg-transparent data-[invalid]:bg-destructive data-[invalid]:text-destructive-foreground data-[invalid]:data-[readonly]:bg-destructive data-[invalid]:data-[readonly]:text-destructive-foreground data-[disabled]:text-muted-foreground data-[invalid]:data-[disabled]:bg-transparent data-[invalid]:data-[disabled]:text-muted-foreground ${focused.oneRow}`;
   // Focus owns the border; an invalid field that has it shows its error in the fill.
-  return `data-[hovered]:${focus}:border-ring bg-secondary text-secondary-foreground border border-secondary data-[hovered]:bg-hover data-[hovered]:text-foreground data-[hovered]:border-hover data-[pressed]:bg-primary/30 data-[pressed]:text-foreground data-[pressed]:border-primary/30 data-[readonly]:bg-muted data-[readonly]:text-foreground data-[readonly]:border-muted ${focus}:border-ring data-[disabled]:bg-transparent data-[disabled]:border-border data-[invalid]:border-destructive data-[invalid]:data-[readonly]:border-destructive data-[invalid]:${focus}:border-ring data-[invalid]:${focus}:bg-destructive/25 data-[disabled]:text-muted-foreground data-[invalid]:data-[disabled]:border-border data-[invalid]:data-[disabled]:text-muted-foreground`;
+  return `bg-secondary text-secondary-foreground border border-secondary data-[hovered]:bg-hover data-[hovered]:text-foreground data-[hovered]:border-hover data-[pressed]:bg-primary/30 data-[pressed]:text-foreground data-[pressed]:border-primary/30 data-[readonly]:bg-muted data-[readonly]:text-foreground data-[readonly]:border-muted data-[disabled]:bg-transparent data-[disabled]:border-border data-[invalid]:border-destructive data-[invalid]:data-[readonly]:border-destructive data-[disabled]:text-muted-foreground data-[invalid]:data-[disabled]:border-border data-[invalid]:data-[disabled]:text-muted-foreground ${focused.tall}`;
 }
 
 /** Padding of a field: on cells the border already takes a column on each side. */

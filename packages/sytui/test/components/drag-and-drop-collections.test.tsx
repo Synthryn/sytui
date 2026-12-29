@@ -1,6 +1,6 @@
 import { createElement as h, useState, type ReactElement } from "react";
 import type { Key } from "react-stately";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Button } from "../../src/components/button/index.ts";
 import { GridList, GridListItem } from "../../src/components/grid-list/index.ts";
 import { ListBox, ListBoxItem } from "../../src/components/list-box/index.ts";
@@ -232,6 +232,47 @@ describe("drag and drop in Tree, Table and windowed lists", () => {
     expect(labels(view)).toContain("Insert before n7");
     await view.user.pointer({ column: 2, row: 4, action: "up" });
     expect(dropped).toEqual(["before n7"]);
+  });
+});
+
+function Long({ log }: { log: string[] }): ReactElement {
+  const { dragAndDropHooks } = useDragAndDrop({
+    getItems: (keys) => [...keys].map((key) => ({ "text/plain": String(key) })),
+    onReorder: ({ target }) => log.push(`${target.dropPosition} ${String(target.key)}`),
+  });
+  return h(
+    ListBox,
+    { "aria-label": "Rows", dragAndDropHooks, className: "h-full w-full overflow-y-auto" },
+    ...Array.from({ length: 60 }, (_, index) =>
+      h(ListBoxItem, { id: `n${String(index)}`, key: index }, `n${String(index)}`),
+    ),
+  );
+}
+
+describe("drag and drop past the visible rows", () => {
+  afterEach(unmountAll);
+
+  it("shows the target of a keyboard drag, also after End, Home and a page", async () => {
+    const log: string[] = [];
+    const view = await mount(h(Long, { log }), { columns: 20, rows: 8 });
+    await view.user.keyboard("{Tab}{Tab}{Alt+Enter}");
+    await view.user.keyboard("{End}");
+    view.getByText("n59");
+    await view.user.keyboard("{Home}");
+    view.getByText("n1");
+    await view.user.keyboard("{PageDown}{PageDown}");
+    await view.user.keyboard("{Enter}");
+    expect(log).toHaveLength(1);
+    expect(log[0]).toMatch(/^before n1[2-9]$/u);
+  });
+
+  it("scrolls on while the pointer is held at the edge", async () => {
+    const view = await mount(h(Long, { log: [] }), { columns: 20, rows: 8 });
+    await view.user.pointer({ column: 2, row: 0, action: "down" });
+    await view.user.pointer({ column: 2, row: 2, action: "move" });
+    await view.user.pointer({ column: 2, row: 7, action: "move" });
+    await vi.waitFor(() => expect(view.frame()).toContain("n20"), { timeout: 3000 });
+    await view.user.keyboard("{Escape}");
   });
 });
 
