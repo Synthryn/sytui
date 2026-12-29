@@ -217,9 +217,11 @@ function createDirectClassPolicy(
   compiler: TailwindCompiler,
   strict: boolean | undefined,
   requestFrame: () => void,
+  declareVariables: (names: readonly string[]) => void,
 ): ReturnType<typeof createClassPolicy> {
   return createClassPolicy({
     compiler,
+    declareVariables,
     encode: encodeProgramRecord,
     requestFrame,
     ...(strict === undefined ? {} : { strict }),
@@ -243,6 +245,7 @@ function createCompilerSlot(tailwind: TailwindCompilerOptions | undefined) {
     compileClasses: (source) => active().compileClasses(source),
     prime: (sources) => active().prime(sources),
     compileInline: (source) => active().compileInline(source),
+    themeVariables: (names) => active().themeVariables(names),
     retain: (source) => active().retain(source),
     release: (source) => active().release(source),
     takeRetired: () => active().takeRetired(),
@@ -445,11 +448,11 @@ function createDeferredRenderer({
 function componentSchemeOn(
   root: DirectRoot,
   { density, theme }: DirectAppAssemblyOptions,
-  sheet: WebStylesheet | null,
-  themeCss: string,
+  { sheet, source }: ReturnType<typeof themedOptions>,
+  compiler: TailwindCompiler,
 ): ReturnType<typeof createComponentScheme> {
   return createComponentScheme(
-    themeCss,
+    source,
     {
       set: (scopeId, parentScopeId, variables) =>
         root.setThemeScope(scopeId, parentScopeId, variables),
@@ -461,6 +464,7 @@ function componentSchemeOn(
       ...(scheme === "dark" ? sheet?.dark : {}),
       ...(theme === undefined ? {} : appThemeVariables(theme, scheme)),
     }),
+    (names) => compiler.themeVariables(names),
   );
 }
 
@@ -554,6 +558,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
       compilers.compiler,
       options.strictUtilities,
       signals.requestFrame,
+      (names) => componentScheme.declare(names),
     ),
     interactionGraph: graph,
     gate: {
@@ -562,7 +567,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     },
   });
   env.attach(root);
-  const componentScheme = componentSchemeOn(root, options, themed.sheet, themed.source);
+  const componentScheme = componentSchemeOn(root, options, themed, compilers.compiler);
   const themeHost = createThemeScopeHost(componentScheme);
   const requestFrame = (): void => queueMicrotask(signals.notify);
   hostLink.onFocusRequest(requestFrame);
