@@ -194,10 +194,14 @@ export function useVirtualCollection<T>(
   return { views, model, itemLayout: model, scrollProps, viewport, scrollToRow, scrollToKey };
 }
 
-/** An author's `className` must not stop the host scrolling, or rows around the window stay blank. */
+/**
+ * A windowed list scrolls: neither a list's own clipping class nor an author's `className` may
+ * stop the host scrolling, or rows around the window stay blank.
+ */
 export function scrollable<P extends { className?: string | undefined }>(resolved: P): P {
   const { className } = resolved;
-  if (className !== undefined && /(^|\s)overflow(-y)?-/.test(className)) return resolved;
+  if (className !== undefined && /(^|\s)overflow(-y)?-(auto|scroll)($|\s)/.test(className))
+    return resolved;
   return { ...resolved, className: `${className ?? ""} overflow-y-auto`.trim() };
 }
 

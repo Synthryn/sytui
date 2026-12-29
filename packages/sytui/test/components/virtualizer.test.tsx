@@ -34,6 +34,7 @@ import {
   type VirtualView,
 } from "../../src/components/shared/virtualizer/index.ts";
 import { render, type RenderResult } from "../../src/testing.ts";
+import { ListBox, ListBoxItem } from "../../src/components/list-box/index.ts";
 
 interface Row {
   readonly id: string;
@@ -150,6 +151,25 @@ describe("virtualizer in cells", () => {
     expect(api.current?.virtual.model.contentHeight).toBe(10_000);
     expect(api.current?.virtual.model.positionOf("r5")).toEqual({ y: 5, height: 1 });
     expect(api.current?.virtual.model.positionOf("nope")).toBeNull();
+  });
+
+  it("scrolls a ListBox by wheel, its own clipping class and all", async () => {
+    mounted = await render(
+      createElement(
+        Virtualizer,
+        null,
+        createElement(ListBox<{ id: string }>, {
+          "aria-label": "Lines",
+          className: "h-[8lh]",
+          items: Array.from({ length: 100 }, (_, index) => ({ id: `line ${String(index)}` })),
+          children: (item) => createElement(ListBoxItem, { id: item.id }, item.id),
+        }),
+      ),
+      { columns: 30, rows: 10 },
+    );
+    await mounted.user.scroll(mounted.getByText("line 3"), 3);
+    await tick();
+    expect(mounted.frame().split("\n")[0]?.trim()).toBe("line 3");
   });
 
   it("lands 200 wheel notches in one tick on the right row without rendering each, and back", async () => {
