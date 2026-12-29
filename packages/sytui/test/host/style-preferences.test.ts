@@ -54,6 +54,14 @@ describe("preference switches", () => {
     ).toBe(false);
   });
 
+  it("draws with ASCII and holds still for a screen reader", () => {
+    vi.stubEnv("SYTUI_SCREEN_READER", "1");
+    expect(resolveStyleEnvironment({ environment: terminal })).toMatchObject({
+      ascii: true,
+      reducedMotion: true,
+    });
+  });
+
   it("name the variable when a value is wrong", () => {
     vi.stubEnv("SYTUI_CONTRAST", "high");
     expect(() => resolveStyleEnvironment({ environment: terminal })).toThrow("SYTUI_CONTRAST");
