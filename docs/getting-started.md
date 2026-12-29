@@ -10,9 +10,9 @@ This page covers install, a first app and tests; every component has its own pag
 ## Requirements
 
 - Node.js 22.22.1+ (22.x), 24.15+ (24.x) or 26
-- React 19.3 or newer
-- macOS or Linux with glibc 2.28 or newer (arm64 or x64), Linux with musl such as Alpine (x64),
-  or Windows (x64).
+- React 19.3 or newer (below 20)
+- macOS or Linux with glibc 2.28 or newer, the same floor as Node (arm64 or x64), Linux with musl
+  such as Alpine (x64), or Windows (x64). On an older Linux the app fails to load the native module.
 - A terminal. Kitty graphics terminals (such as Kitty and Ghostty) get the
   graphical route; any other terminal gets the cell route with the same layout.
 
@@ -20,7 +20,7 @@ This page covers install, a first app and tests; every component has its own pag
 
 Behind tmux SyTUI stays on the cell route, because tmux re-renders the screen and does not
 forward Kitty graphics by default. To opt in, when the outer terminal supports Kitty graphics
-(Kitty, Ghostty, WezTerm), enable passthrough in `~/.tmux.conf` and declare the route:
+(Kitty or Ghostty), enable passthrough in `~/.tmux.conf` and declare the route:
 
 ```tmux
 set -g allow-passthrough all
@@ -37,7 +37,7 @@ Replace `xterm-kitty` with the outer terminal's `TERM` if it differs.
 <!-- docs-example: skip -->
 
 ```ts
-run(<App />, { renderer: "kitty" }); // or SYTUI_GRAPHICS=kitty / SYTUI_RENDERER=kitty
+await run(<App />, { renderer: "kitty" }).waitUntilExit(); // or SYTUI_GRAPHICS=kitty
 ```
 
 The opt-in skips the capability probes (tmux types a reply into the focused pane, which may belong
@@ -64,46 +64,75 @@ starter. It refuses to overwrite a non-empty directory:
 npx @synthryn/sytui starter ./my-terminal-app
 ```
 
-## A first app
+## TypeScript
 
-Set the JSX runtime in `tsconfig.json`:
+The project is an ES module, needs React's and Node's types, and takes its JSX runtime from SyTUI:
+
+```sh
+npm pkg set type=module
+npm i -D typescript @types/react @types/node esbuild
+```
+
+`tsconfig.json`:
 
 ```json
 {
   "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2023"],
+    "types": ["node"],
     "jsx": "react-jsx",
     "jsxImportSource": "@synthryn/sytui",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
-    "strict": true
-  }
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true
+  },
+  "include": ["src"]
+}
+```
+
+Without `"dom"` in `lib`, keep `skipLibCheck`.
+
+## A first app
+
+`src/app.tsx`:
+
+```tsx
+import { useState } from "react";
+import { Button } from "@synthryn/sytui";
+
+export function App() {
+  const [count, setCount] = useState(0);
+  return (
+    <div className="flex flex-col gap-1 p-1 bg-background text-foreground">
+      <span className="font-bold text-primary">Counter</span>
+      <span>{`count: ${count}`}</span>
+      <Button onPress={() => setCount((value) => value + 1)}>Add one</Button>
+    </div>
+  );
 }
 ```
 
 `src/main.tsx`:
 
 ```tsx
-import { useState } from "react";
-import { Button, run } from "@synthryn/sytui";
-
-function App() {
-  const [count, setCount] = useState(0);
-  return (
-    <div className="flex flex-col gap-1 p-1">
-      <span className="font-bold text-primary">Counter</span>
-      <span>{`count: ${count}`}</span>
-      <Button
-        className="px-2 bg-muted text-foreground data-[hovered]:bg-border data-[focus-visible]:underline"
-        onPress={() => setCount((value) => value + 1)}
-      >
-        Add one
-      </Button>
-    </div>
-  );
-}
+import { run } from "@synthryn/sytui";
+import { App } from "./app.js";
 
 await run(<App />).waitUntilExit();
 ```
+
+```sh
+npx sytui dev src/main.tsx   # run it; Ctrl+C quits
+npx tsc                      # type-check
+```
+
+The colours on the root matter with Kitty graphics: text in the terminal's own default colour stays in
+the terminal's font, because the engine is never told that colour. The first frame draws in character
+cells while SyTUI asks the terminal about graphics, and repaints in pixels when the answer arrives.
+`SYTUI_LOG=info` records each route change as `sytui.terminal.route`.
 
 `run` starts the app, owns the terminal (raw mode, signals, restore on exit),
 and returns a handle. Leave with `handle.exit()` or `useApp().exit()` from
@@ -120,6 +149,10 @@ Classes with no terminal meaning are dropped with a diagnostic;
 and `@custom-variant` rules with the `tailwind` option of `run`. `ThemeProvider`
 switches theme variables (the showcase uses `bg-background`, `text-primary` and
 other semantic tokens for dark and light).
+
+Lengths are cells, not pixels: one spacing step is half a column (`w-60` is 30 columns) and `rem`
+is 2 columns by 1 row. Controls are sized by `size`, not by padding: see
+[size, width and words](guides/sizing.md).
 
 As in a browser, `flex-col` and `gap-*` only act on a flex or grid container: write
 `flex flex-col gap-1`. With `SYTUI_LOG=warn` a class that does nothing is logged as
@@ -148,6 +181,10 @@ DatePicker and more. They ship default styles; a `className` on any part adds to
 [size, width and words](guides/sizing.md)), with state exposed as `data-*` attributes and render props. Every component is
 documented on its showcase page with props, keyboard map, accessibility notes
 and a demo.
+
+At start the first element that can take focus has it without showing it: the first Tab or Shift+Tab
+shows it there and moves nothing. Give the field the person types in `autoFocus`. A `Markdown`
+document is focusable so it can be copied; pass `copyable={false}` where it should not take focus.
 
 ## Develop with `sytui dev`
 
@@ -188,7 +225,7 @@ pnpm run showcase
 ```
 
 In the app, the filter field has focus at start: type a name (or its CamelCase
-initials, `tg` for ToggleButtonGroup) and press Enter. `pnpm run showcase:fresh`
+initials, `tbg` for ToggleButtonGroup) and press Enter. `pnpm run showcase:fresh`
 rebuilds everything first.
 
 To open a page directly, name it, with a theme and a route if you like:
@@ -213,7 +250,7 @@ drives keyboard, pointer, resize and time.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { render } from "@synthryn/sytui/testing";
-import { App } from "./app.tsx";
+import { App } from "./app.js";
 
 test("counts presses", async () => {
   const view = await render(<App />, { columns: 40, rows: 10 });
@@ -229,12 +266,17 @@ test("counts presses", async () => {
 });
 ```
 
+Save it as `src/app.test.tsx` and run `npx sytui test`. It bundles the `*.test.*` files with
+`esbuild` and runs them with `node --test`. More in [testing in CI](guides/testing-ci.md).
+
 Motion runs on the native clock, which only moves when you call
 `user.advanceTime(ms)`, so transition and animation tests are deterministic.
 
 ## Next steps
 
 - Read [the public API guide](guides/api.md) for lifecycle and component usage.
+- Coming from [Ink](guides/from-ink.md) or from [the web](guides/from-web.md)? Read what differs.
+- When something looks wrong, see [debugging](guides/debugging.md).
 - Read the [support matrix](reference/stability.md) before relying on a terminal route.
 - To change SyTUI itself, see [development](development.md) and
   [architecture](architecture.md).

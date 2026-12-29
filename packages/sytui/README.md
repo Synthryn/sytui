@@ -28,10 +28,11 @@ await run(<span className="font-bold text-primary">hello</span>).waitUntilExit()
 ```sh
 npx sytui starter ./my-terminal-app   # generate a starter app in an empty directory
 npx sytui dev src/main.tsx            # run an app and reload it on changes
+npx sytui test                        # bundle and run *.test.ts(x) files
 ```
 
 `sytui dev` needs `esbuild` in your project for `.ts`, `.tsx` and `.jsx` entries, or `react-refresh` and
-`oxc-transform`, which also keep component state across saves.
+`oxc-transform`, which also keep component state across saves. `sytui test` needs `esbuild`.
 
 ## Documentation
 

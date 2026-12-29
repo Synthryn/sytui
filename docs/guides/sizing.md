@@ -54,12 +54,12 @@ export const wrong = <Button className="h-[4rem] px-[6ch] items-start">Save</But
 Every control takes the same names and gives them the same height, so a button, a field, a select
 and a tab of one size line up.
 
-| `size`      | Rows where Kitty draws pixels | Rows on plain cells |
-| ----------- | ----------------------------- | ------------------- |
-| `"small"`   | 1                             | 1                   |
-| `"default"` | 2                             | 3                   |
-| `"large"`   | 3                             | 3                   |
-| `"icon"`    | 2, four columns wide          | 3, seven wide       |
+| `size`      | Kitty graphics | Kitty with `text: "terminal"` | Plain cells |
+| ----------- | -------------- | ----------------------------- | ----------- |
+| `"small"`   | 1              | 1                             | 1           |
+| `"default"` | 2              | 2 (plus 1 row of margin)      | 3           |
+| `"large"`   | 3              | 3                             | 3           |
+| `"icon"`    | 2              | 2 (plus 1 row of margin)      | 3           |
 
 On plain cells `default` and `large` differ only in the space beside the words.
 
@@ -135,4 +135,8 @@ The function also receives the state and `defaultClassName`.
 ## Words
 
 Put the words inside the control, and name a field with a `Label`. A button centres its words. Where
-they should start at the left, say `justify-start text-start`.
+they should start at the left, say `justify-start`.
+
+Text has one body size. With Kitty graphics it is drawn smaller than a web page's 16 px body text
+usually looks, because a row is as high as the terminal's font makes it: there is no text size
+setting, so change the terminal's font size. `text-lg` and up take two or more rows.

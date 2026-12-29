@@ -39,13 +39,10 @@ import { Button, run } from "@synthryn/sytui";
 function Counter() {
   const [count, setCount] = useState(0);
   return (
-    <div className="flex flex-col gap-1 p-1">
+    <div className="flex flex-col gap-1 p-1 bg-background text-foreground">
       <span className="font-bold text-primary">Counter</span>
       <span>{`count: ${count}`}</span>
-      <Button
-        className="w-fit px-2 bg-muted text-foreground data-[hovered]:bg-border data-[focus-visible]:underline"
-        onPress={() => setCount((value) => value + 1)}
-      >
+      <Button className="w-fit" onPress={() => setCount((value) => value + 1)}>
         Add one
       </Button>
     </div>
@@ -60,9 +57,9 @@ npm i -D esbuild
 npx sytui dev counter.tsx
 ```
 
-`sytui dev` runs the entry and picks up every change (install `react-refresh` and `oxc-transform` to keep state across saves). Press Tab then Enter to count, or
-click the button; Ctrl+C quits. For type checking, set `"jsx": "react-jsx"` and
-`"jsxImportSource": "@synthryn/sytui"` in `tsconfig.json`.
+`sytui dev` runs the entry and picks up every change (install `react-refresh` and `oxc-transform` to keep state across saves). Press Enter to count, or click the
+button; the first Tab only shows where focus is. Ctrl+C quits. For type checking and tests, follow
+[getting started](docs/getting-started.md).
 
 ## What is in it
 
@@ -86,7 +83,8 @@ _Searching and switching pages in terminal cells._
 | ![DatePicker documentation page with a live demo and source](docs/public/media/date-picker.png) | ![Account settings form with profile fields](docs/public/media/settings-form.png) |
 
 A terminal cannot do everything a browser can (blur, blending, some utilities). See
-[limitations](docs/limitations.md).
+[limitations](docs/limitations.md) and [the CSS you can write](docs/guides/css.md). Coming from
+[Ink](docs/guides/from-ink.md) or [the web](docs/guides/from-web.md)? Read what differs.
 
 `pnpm run showcase` runs the component demo from a checkout.
 

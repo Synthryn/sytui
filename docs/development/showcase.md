@@ -14,9 +14,9 @@ The page is a component name; the theme ids are `dark`, `light`, `nord`, `dracul
 
 ## Navigation
 
-- The sidebar is grouped by `ComponentDoc.group`. Below 48 columns the sidebar and the page take
+- The sidebar is grouped by `ComponentDoc.group`. Below 110 columns the sidebar and the page take
   turns behind a Menu button.
-- The filter field is focused at start. Type a name, its CamelCase initials (`tg` is
+- The filter field is focused at start. Type a name, its CamelCase initials (`tbg` is
   ToggleButtonGroup) or part of it, then Enter opens the first match: every component takes at most
   two letters and Enter. Click, or Tab, arrows and Enter, also work.
 - Each page shows the description, live demos, props, keyboard map, accessibility notes, render

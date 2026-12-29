@@ -5,7 +5,7 @@
 - Node.js 22.22.1+, 24.15+ or 26.
 - pnpm 12. `corepack enable` picks up the version pinned in `package.json`
   (on Node 26, install Corepack first: `npm install -g corepack`).
-- Rust 1.100.1 with exactly `rustfmt` and `clippy`:
+- Rust 1.100.1 with at least `rustfmt` and `clippy`:
 
   ```sh
   rustup toolchain install 1.100.1 --profile minimal --component clippy,rustfmt
