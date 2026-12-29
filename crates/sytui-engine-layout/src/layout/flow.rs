@@ -3,11 +3,11 @@
 use std::collections::BTreeMap;
 
 use super::context::SolveContext;
-use super::helpers::{IdMap, reversed_axes, scroll_axes};
+use super::helpers::{IdMap, fills_its_box, overflow_escapes, reversed_axes, scroll_axes};
 use super::limits::LayoutError;
 use super::model::{
     LayoutAxis, LayoutInset, LayoutNode, LayoutPlacement, LayoutPosition, LayoutRect, LayoutScroll,
-    LayoutVisibleChildAnchor, PERCENT_BASIS_POINTS_PER_HUNDRED,
+    LayoutScrollAxes, LayoutVisibleChildAnchor, PERCENT_BASIS_POINTS_PER_HUNDRED,
 };
 use super::overlay::StaticPosition;
 use super::paths::node_at_path;
@@ -79,7 +79,15 @@ fn shift_of(shifts: &[(usize, i32)], index: usize) -> i32 {
     shifts.binary_search_by_key(&index, |shift| shift.0).map_or(0, |found| shifts[found].1)
 }
 
+/// Whether `child` is text of its parent's own, which has no box to keep: it is as wide as its
+/// lines.
+fn is_bare_text(child: &LayoutNode) -> bool {
+    child.text.as_ref().is_some_and(|text| text.policy.inline) && !fills_its_box(child)
+}
+
 impl ChildPlans {
+    /// Note where `child` sits. In a box that scrolls sideways, `whole_lines` makes text as wide
+    /// as its longest line, so that scrolling shows the end of it.
     fn plan(
         &mut self,
         index: usize,
@@ -87,11 +95,17 @@ impl ChildPlans {
         solved: SolvedBox,
         node_box: NodeBox,
         content: NodeBox,
+        whole_lines: bool,
     ) {
+        let [top, mut right, bottom, left] = solved.reach;
+        let mut width = solved.width;
+        if whole_lines && right > 0 && is_bare_text(child) {
+            width += std::mem::take(&mut right);
+        }
         let child_box = NodeBox {
             x: node_box.x + solved.x,
             y: node_box.y + solved.y,
-            width: solved.width,
+            width,
             height: solved.height,
         };
         let relative =
@@ -107,14 +121,30 @@ impl ChildPlans {
         if child.text.is_some() && solved.column_error != 0.0 {
             self.column_shifts.push((index, if solved.column_error > 0.0 { -32 } else { 32 }));
         }
-        if matches!(child.position, LayoutPosition::Absolute | LayoutPosition::Fixed) {
-            self.bounds.include_absolute(relative);
-        } else {
+        let (columns, rows) = overflow_escapes(child);
+        let (top, bottom) = if rows { (top, bottom) } else { (0, 0) };
+        let (right, left) = if columns { (right, left) } else { (0, 0) };
+        self.bounds.include_reach(relative, [top, right, bottom, left]);
+        if !matches!(child.position, LayoutPosition::Absolute | LayoutPosition::Fixed) {
             self.bounds.include(relative, solved.margin);
         }
         if let Some(slot) = self.boxes.get_mut(index) {
             *slot = Some(child_box);
         }
+    }
+}
+
+/// The box the sticky children of a box may travel in: its scrolled extent when it scrolls; any
+/// other content box already carries the shifts of the scroll containers above it.
+fn sticky_block(content: NodeBox, axes: LayoutScrollAxes, scroll: &ScrollGeometry) -> NodeBox {
+    if !axes.columns && !axes.rows {
+        return content;
+    }
+    NodeBox {
+        x: content.x - i64::from(scroll.offset.columns),
+        y: content.y - i64::from(scroll.offset.rows),
+        width: i64::from(scroll.extent.width),
+        height: i64::from(scroll.extent.height),
     }
 }
 
@@ -149,6 +179,8 @@ impl SolveContext<'_, '_> {
         let child_containing_block =
             (NodeBox { x: block.x - shift_x, y: block.y - shift_y, ..block }, block_clip);
         let prior_children = self.prior_children(node);
+        let scrolled = self.scrolled;
+        self.scrolled = (scrolled.0 + shift_x, scrolled.1 + shift_y);
         // Runs of children no change touched are copied whole from the previous result.
         let reusable = stacked.as_ref().filter(|stacked| {
             stacked.origin_whole
@@ -165,7 +197,7 @@ impl SolveContext<'_, '_> {
                 continue;
             }
             if child.is_viewport_rooted() {
-                let flow = StaticPosition::after(node, index, &plans, content);
+                let flow = StaticPosition::after(node, index, &plans, content).moved(scrolled);
                 self.place_overlay_root(child, node.id, flow)?;
                 index += 1;
                 continue;
@@ -194,19 +226,7 @@ impl SolveContext<'_, '_> {
             });
             let mut placed = NodeBox { x: planned.x - shift_x, y: planned.y - shift_y, ..planned };
             if child.position == LayoutPosition::Sticky {
-                // A scroll container's children live in its scrolled extent; any other parent's
-                // content box already carries the shifts of the scroll containers above it.
-                let block = if axes.columns || axes.rows {
-                    NodeBox {
-                        x: content.x - i64::from(scroll_geometry.offset.columns),
-                        y: content.y - i64::from(scroll_geometry.offset.rows),
-                        width: i64::from(scroll_geometry.extent.width),
-                        height: i64::from(scroll_geometry.extent.height),
-                    }
-                } else {
-                    content
-                };
-                placed = self.stick(child, placed, block);
+                placed = self.stick(child, placed, sticky_block(content, axes, &scroll_geometry));
             }
             self.prior_node =
                 prior_children.and_then(|prior| prior.get(index)).map(|prior| &**prior);
@@ -231,6 +251,7 @@ impl SolveContext<'_, '_> {
             }
             index += 1;
         }
+        self.scrolled = scrolled;
         if let Some(stacked) = stacked {
             self.tree.note_origin(node.id, stacked.origin_now_whole);
         }
@@ -260,7 +281,7 @@ impl SolveContext<'_, '_> {
             let frame = self.tree.layout_by_id(node.id)?;
             for (index, (child, layout)) in node.children.iter().zip(view.layouts).enumerate() {
                 let solved = LayoutTree::box_of(layout, origin, Some(frame));
-                plans.plan(index, child, solved, node_box, content);
+                plans.plan(index, child, solved, node_box, content, self.scrolls_columns);
             }
             let whole = origin.x.fract() == 0.0 && origin.y.fract() == 0.0;
             plans.stacked = Some(StackedChildren {
@@ -284,7 +305,7 @@ impl SolveContext<'_, '_> {
             } else {
                 self.tree.solved_below(child.id, origin)?
             };
-            plans.plan(index, child, solved, node_box, content);
+            plans.plan(index, child, solved, node_box, content, self.scrolls_columns);
         }
         Ok(plans)
     }
@@ -344,19 +365,26 @@ impl SolveContext<'_, '_> {
         // Nothing scrolls back to what lies before the main start, which is the far edge of a
         // reversed container.
         let reversed = reversed_axes(node);
-        if !reversed.columns {
+        if reversed.columns {
+            bounds.max_x = content.width;
+        } else {
             bounds.min_x = 0;
         }
-        if !reversed.rows {
+        if reversed.rows {
+            bounds.max_y = content.height;
+        } else {
             bounds.min_y = 0;
         }
         let mut geometry =
             bounds.geometry(node.scroll, content.width, content.height, scroll_axes(node))?;
-        if self.scroll_intents.contains(&(node.id, node.generation)) {
-            return Ok(geometry);
-        }
-        if reversed.columns && self.rests_at_main_start(node, LayoutAxis::Row) {
+        // An axis the host has just scrolled stands where it was told to.
+        let named =
+            self.scroll_intents.get(&(node.id, node.generation)).copied().unwrap_or_default();
+        if reversed.columns && !named.columns && self.rests_at_main_start(node, LayoutAxis::Row) {
             geometry.offset.columns = geometry.extent.width.saturating_sub(geometry.viewport.width);
+        }
+        if named.rows {
+            return Ok(geometry);
         }
         if reversed.rows && self.rests_at_main_start(node, LayoutAxis::Column) {
             geometry.offset.rows = geometry.extent.height.saturating_sub(geometry.viewport.height);

@@ -115,6 +115,7 @@ impl SolveContext<'_, '_> {
             scroll_axes: scroll_axes(node),
             user_scroll_axes: user_scroll_axes(node),
             scroll_style: node.scroll_style,
+            padding: node.padding,
             visible: is_visible(geometry.clipped_rect),
             is_overlay: false,
             cell_fallback: node.cell_fallback,
@@ -138,11 +139,14 @@ impl SolveContext<'_, '_> {
         };
         let axes = scroll_axes(node);
         let is_port = axes.columns || axes.rows;
+        let scrolls_columns = self.scrolls_columns;
         if is_port {
+            self.scrolls_columns = user_scroll_axes(node).columns;
             self.scrollports.push(geometry.content);
         }
         let placed =
             self.place_children(node, node_box, &geometry, child_clip, absolute_containing_block);
+        self.scrolls_columns = scrolls_columns;
         if is_port {
             self.scrollports.pop();
         }
@@ -182,8 +186,15 @@ impl ScrollBounds {
         );
     }
 
-    pub(crate) fn include_absolute(&mut self, child: NodeBox) {
-        self.include_box(child.x, child.y, child.x + child.width, child.y + child.height);
+    /// Include a border box (relative to the content origin) and what reaches past its top,
+    /// right, bottom and left edge.
+    pub(crate) fn include_reach(&mut self, child: NodeBox, [top, right, bottom, left]: [i64; 4]) {
+        self.include_box(
+            child.x - left,
+            child.y - top,
+            child.x + child.width + right,
+            child.y + child.height + bottom,
+        );
     }
 
     fn include_box(&mut self, left: i64, top: i64, right: i64, bottom: i64) {

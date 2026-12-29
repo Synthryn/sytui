@@ -7,6 +7,7 @@ import {
 } from "./native-geometry-visible-anchor.ts";
 import type {
   NativeGeometryRect,
+  NativeGeometrySides,
   NativeGeometryTarget,
   NativeGeometryWitness,
   NativeGeometryPlacement,
@@ -486,6 +487,50 @@ function nativeGeometryPlacementFields(
   };
 }
 
+function nativeGeometrySides(
+  value: unknown,
+  label: string,
+  artifactPath: string,
+  fail: NativeGeometryFailure,
+): NativeGeometrySides {
+  if (isRecord(value)) {
+    const { top, right, bottom, left } = value;
+    if (isInt32(top) && isInt32(right) && isInt32(bottom) && isInt32(left)) {
+      return Object.freeze({ top, right, bottom, left });
+    }
+  }
+  throw fail(`the artifact returned a malformed native ${label}`, artifactPath);
+}
+
+/** The scroll styles a placement has; a style it does not have adds no key. */
+function nativeGeometryScrollStyles(
+  value: NativeGeometryRecord,
+  artifactPath: string,
+  index: number,
+  fail: NativeGeometryFailure,
+): Pick<NativeGeometryPlacement, "scrollMargin" | "scrollPadding" | "scrollLocked"> {
+  const label = `geometry placement ${index} scroll`;
+  const margin = value.scrollMargin ?? null;
+  const padding = value.scrollPadding ?? null;
+  const locked = value.scrollLocked ?? null;
+  const columns = isRecord(locked) ? locked.columns : undefined;
+  const rows = isRecord(locked) ? locked.rows : undefined;
+  if (locked !== null && (typeof columns !== "boolean" || typeof rows !== "boolean")) {
+    throw fail(`the artifact returned malformed native ${label} locks`, artifactPath);
+  }
+  return {
+    ...(margin === null
+      ? {}
+      : { scrollMargin: nativeGeometrySides(margin, `${label} margin`, artifactPath, fail) }),
+    ...(padding === null
+      ? {}
+      : { scrollPadding: nativeGeometrySides(padding, `${label} padding`, artifactPath, fail) }),
+    ...(typeof columns === "boolean" && typeof rows === "boolean"
+      ? { scrollLocked: Object.freeze({ columns, rows }) }
+      : {}),
+  };
+}
+
 function nativeGeometryPlacement(
   value: unknown,
   artifactPath: string,
@@ -590,6 +635,7 @@ function nativeGeometryPlacement(
                 ),
         }),
     ...(visibleChildAnchor === undefined ? {} : { visibleChildAnchor }),
+    ...nativeGeometryScrollStyles(value, artifactPath, index, fail),
   });
 }
 

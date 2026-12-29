@@ -159,13 +159,19 @@ impl Engine {
         self.state.scroll_feel.run(commands, &layout.placements, reduced_motion, now)
     }
 
-    /// Where the containers the host itself scrolled come to rest in the solved `layout`.
+    /// Where snapping containers come to rest in the solved `layout`: those in `ports`, which
+    /// the host itself scrolled, and those whose boxes the layout moved.
     pub fn rest_scrolled(
         &mut self,
         ports: &[(u64, crate::ScrollAxis)],
         layout: &crate::LayoutResult,
     ) -> Vec<crate::ScrollOffsetRequest> {
         self.state.scroll_feel.rest(ports, &layout.placements)
+    }
+
+    /// Remember where snapping containers stand in the `layout` a commit ends with.
+    pub fn note_scroll_standing(&mut self, layout: &crate::LayoutResult) {
+        self.state.scroll_feel.note_standing(&layout.placements);
     }
 
     /// Turns a focus reveal already applied into glides; false when it stays as made.

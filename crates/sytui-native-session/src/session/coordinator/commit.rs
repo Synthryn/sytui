@@ -243,7 +243,6 @@ fn take_style_diagnostics(candidate: &mut Engine) -> Vec<crate::NativeStyleDiagn
     candidate.take_style_diagnostics().into_iter().map(crate::NativeStyleDiagnostic::from).collect()
 }
 
-#[expect(clippy::too_many_lines, reason = "one commit is one ordered pipeline")]
 pub(in crate::session) fn apply_pending_commit(
     candidate: &mut Engine,
     pending: &mut PendingCommit,
@@ -270,6 +269,7 @@ pub(in crate::session) fn apply_pending_commit(
         layout = reveal_focused_node(candidate, pending, transaction, layout, rich_budget)?;
     }
     layout = scroll::link_thumbs(candidate, pending, transaction, layout, rich_budget)?;
+    candidate.note_scroll_standing(&layout);
     let solves_after = candidate.layout_work_stats();
     let solved_nothing = solves_after.solves > solves_before.solves
         && solves_after.solves - solves_before.solves

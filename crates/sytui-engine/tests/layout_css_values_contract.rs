@@ -125,6 +125,18 @@ fn named_areas_lines_and_negative_lines_place_items() {
 }
 
 #[test]
+fn the_names_of_areas_and_lines_keep_their_case_and_keywords_ignore_it() {
+    let columns = |template, item: (&str, &str)| {
+        inside(&[GRID, ("grid-template-columns", "64px 1fr"), template], &[(&[item, ROW], "")])[0]
+    };
+    let areas = ("grid-template-areas", "'main sideBar'");
+    assert_eq!(columns(areas, ("grid-area", "sideBar")).0, 8);
+    assert_eq!(columns(areas, ("grid-column", "SPAN 2")).2, 40);
+    let lines = ("grid-template-columns", "[Side] 64px [Main] 1fr");
+    assert_eq!(columns(lines, ("grid-column-start", "Main")).0, 8);
+}
+
+#[test]
 fn an_area_row_that_names_nothing_still_counts() {
     // Line -1 is the end of the third column although no area reaches it.
     let boxes = inside(
@@ -208,6 +220,46 @@ fn a_size_names_its_content() {
         heights(&[("max-height", "max-content"), ("height", "160px"), ("width", "32px")]),
         2
     );
+}
+
+#[test]
+fn a_bound_named_after_the_content_holds_below_another() {
+    let inner = [("display", "block"), ("width", "0px"), ("min-width", "fit-content")];
+    for outer in [
+        &[("width", "0px"), ("min-width", "fit-content")] as Css<'_>,
+        &[("width", "calc(100% - 64px)")],
+        &[("width", "0px"), ("min-width", "max-content")],
+    ] {
+        let boxes = solve(&[
+            Node(0, &[("display", "block"), ("width", "320px")], ""),
+            Node(1, &[&[("display", "block")], outer].concat(), ""),
+            Node(2, &inner, "dddd eeee"),
+        ]);
+        assert_eq!(boxes[2].2, 9, "{outer:?}");
+        assert!(boxes[1].2 >= 9, "{outer:?}");
+    }
+}
+
+#[test]
+fn a_fitted_bound_takes_the_room_its_box_has() {
+    let text = "aaaa bbbb cccc dddd eeee ffff gggg";
+    let bound = [("width", "0px"), ("min-width", "fit-content")];
+    let columns = ("grid-template-columns", "repeat(2, minmax(0, 1fr))");
+    assert_eq!(inside(&[GRID, columns], &[(&bound, text)])[0].2, 20);
+    let absolute = [&bound[..], &[("position", "absolute"), ("left", "160px")]].concat();
+    assert_eq!(inside(&[("position", "relative")], &[(&absolute, text)])[0], (20, 0, 20, 2));
+}
+
+#[test]
+fn a_share_of_a_height_named_after_the_content_is_automatic() {
+    for name in ["fit-content", "min-content", "max-content"] {
+        let boxes = solve(&[
+            Node(0, &[FLEX, ("flex-direction", "column"), ("height", "192px")], ""),
+            Node(1, &[("display", "block"), ("height", name), ("width", "32px")], ""),
+            Node(2, &[("height", "calc(100% - 16px)")], "aaaa bbbb"),
+        ]);
+        assert_eq!((boxes[1].3, boxes[2].3), (2, 2), "{name}");
+    }
 }
 
 #[test]

@@ -5,7 +5,7 @@
 //! is a plain stack (see [`parent_fits`] and [`item_fits`]) the solver keeps each child's solved
 //! layout instead and attaches to the runtime only the children that changed, with one spacer
 //! as tall as each run of unchanged children between them. The spacers keep every changed
-//! child where the full column would put it. After the solve the new layouts are read back and
+//! child where the full column would put it, and overflow as far as the children they replace. After the solve the new layouts are read back and
 //! the unchanged children below a changed one move by its change of height.
 //!
 //! The result must equal the full solve, so a column is stacked only while that holds, and the
@@ -13,16 +13,21 @@
 //! the size it had, nothing in it shrank, and every layout read is a whole number of cells. A
 //! failed check releases every stack and solves again with all children attached.
 
-use taffy::prelude::{Dimension, Layout, NodeId, Size, Style};
+use std::rc::Rc;
 
-use super::super::helpers::overflow_axes;
+use taffy::prelude::{AlignItems, Dimension, Layout, NodeId, Size, Style};
+
+use super::super::helpers::{overflow_axes, overflow_escapes};
 use super::super::limits::LayoutError;
 use super::super::model::{
     LayoutAlign, LayoutAxis, LayoutInset, LayoutJustify, LayoutLength, LayoutNode, LayoutPosition,
+    LayoutSize,
 };
 use super::super::reuse::holds_inline_run;
 use super::super::style::{LayoutContentSizes, LayoutDisplay};
-use super::{Entry, LayoutTree, ParentContext};
+use super::convert::columns;
+use super::solved::overhang;
+use super::{Entry, LayoutTree, Leaf, ParentContext};
 
 /// Children a stack keeps attached in one solve; more are solved with the whole column.
 const MAX_ATTACHED: usize = 8;
@@ -128,6 +133,57 @@ fn layout_is_exact(layout: &Layout) -> bool {
     [layout.location.y, layout.size.height, layout.margin.top, layout.margin.bottom]
         .into_iter()
         .all(whole)
+}
+
+/// The part of [`overhang`] that counts as overflow of the column `child` is in.
+fn escaping(child: &LayoutNode, layout: &Layout) -> [f32; 4] {
+    let past = overhang(layout);
+    if past.iter().all(|cells| *cells <= 0.0) {
+        return past;
+    }
+    let (columns, rows) = overflow_escapes(child);
+    let keep = |escapes: bool, cells: f32| if escapes { cells } else { 0.0 };
+    let [top, right, bottom, left] = past;
+    [keep(rows, top), keep(columns, right), keep(rows, bottom), keep(columns, left)]
+}
+
+/// Whether nothing of `child` reaches past its own top or the left side of its column: a spacer
+/// can only reach past its right and bottom edge in its place.
+fn starts_within(child: &LayoutNode, layout: &Layout) -> bool {
+    let [top, _, _, left] = escaping(child, layout);
+    top <= 0.0 && layout.location.x - left >= 0.0
+}
+
+/// The box a spacer stands for: the height of a run of children, and how far right and down of
+/// its top left corner their content reaches.
+struct Run {
+    height: f32,
+    reach: Size<f32>,
+}
+
+impl Run {
+    fn of(children: &[Rc<LayoutNode>], layouts: &[Layout], column: &Layout) -> Self {
+        let (Some(first), Some(last)) = (layouts.first(), layouts.last()) else {
+            return Self { height: 0.0, reach: Size::ZERO };
+        };
+        let top = outer_top(first);
+        let start = column.border.left + column.padding.left;
+        let mut reach = Size::ZERO;
+        for (child, layout) in children.iter().zip(layouts) {
+            let [_, right, bottom, _] = escaping(child, layout);
+            reach.width = (layout.location.x + layout.size.width + right - start).max(reach.width);
+            reach.height =
+                (layout.location.y + layout.size.height + bottom - top).max(reach.height);
+        }
+        Self { height: outer_bottom(last) - top, reach }
+    }
+}
+
+/// Whether `column` scrolls, and so shares none of its children's overflow with the boxes
+/// around it.
+fn keeps_overflow(column: &LayoutNode) -> bool {
+    let (horizontal, vertical) = overflow_axes(column);
+    horizontal.contains() || vertical.contains()
 }
 
 /// The width a column's children are laid out in.
@@ -281,6 +337,7 @@ impl LayoutTree {
         let Some(entry) = self.entries.get(&node.id) else { return Ok(()) };
         let Some(stack) = entry.stack.as_deref() else { return Ok(()) };
         let column = entry.node;
+        let solved = *self.layout_of(column);
         // Each run of unchanged children is as tall as it was, gaps within it included.
         let mut runs = Vec::new();
         let mut next = 0;
@@ -291,28 +348,22 @@ impl LayoutTree {
             next = *index + 1;
         }
         let tail = next..kids.len();
-        let mut heights = Vec::with_capacity(resynced.len() + 1);
-        let run_of = |range: &std::ops::Range<usize>| {
-            let first = stack.layouts.get(range.start).map(outer_top);
-            let last = stack.layouts.get(range.end - 1).map(outer_bottom);
-            first.zip(last).map_or(0.0, |(first, last)| last - first)
-        };
-        for run in &runs {
-            heights.push(run_of(run));
-        }
         if !tail.is_empty() {
-            heights.push(run_of(&tail));
+            runs.push(tail);
         }
+        let mut runs = runs
+            .into_iter()
+            .map(|run| Run::of(&node.children[run.clone()], &stack.layouts[run], &solved))
+            .collect::<Vec<_>>()
+            .into_iter();
         let mut spacers = stack.spacers.clone();
         let previous = stack.compact.clone();
-        let mut list = Vec::with_capacity(heights.len() + resynced.len());
+        let mut list = Vec::with_capacity(runs.len() + resynced.len());
         let mut used = 0;
-        let mut heights = heights.into_iter();
         let mut next = 0;
         for index in resynced {
-            if *index > next {
-                let height = heights.next().unwrap_or(0.0);
-                list.push(self.spacer(&mut spacers, used, height)?);
+            if let Some(run) = (*index > next).then(|| runs.next()).flatten() {
+                list.push(self.spacer(&mut spacers, used, &run)?);
                 used += 1;
             }
             if let Some(kid) = kids.get(*index) {
@@ -320,9 +371,8 @@ impl LayoutTree {
             }
             next = *index + 1;
         }
-        if next < kids.len() {
-            let height = heights.next().unwrap_or(0.0);
-            list.push(self.spacer(&mut spacers, used, height)?);
+        if let Some(run) = runs.next() {
+            list.push(self.spacer(&mut spacers, used, &run)?);
         }
         if previous.as_ref() != Some(&list) {
             Self::runtime(self.tree.set_children(column, &list))?;
@@ -340,26 +390,36 @@ impl LayoutTree {
         Ok(())
     }
 
-    /// The `used`th spacer of a stack, made as tall as `height`.
+    /// The `used`th spacer of a stack, made to stand for `run`.
     fn spacer(
         &mut self,
         spacers: &mut Vec<NodeId>,
         used: usize,
-        height: f32,
+        run: &Run,
     ) -> Result<NodeId, LayoutError> {
         let style = Style {
-            size: Size { width: Dimension::auto(), height: Dimension::length(height) },
+            size: Size { width: Dimension::length(0.0), height: Dimension::length(run.height) },
+            align_self: Some(AlignItems::START),
             flex_grow: 0.0,
             flex_shrink: 0.0,
             ..Style::default()
         };
+        // What a leaf measures beyond its size is its overflow.
+        let whole = |value: f32| u32::try_from(columns(value)).unwrap_or(u32::MAX);
+        let leaf = Leaf::sized(LayoutSize {
+            width: whole(run.reach.width),
+            height: whole(run.reach.height),
+        });
         if let Some(spacer) = spacers.get(used).copied() {
             if Self::runtime(self.tree.style(spacer))? != &style {
                 Self::runtime(self.tree.set_style(spacer, style))?;
             }
+            if self.tree.get_node_context(spacer) != Some(&leaf) {
+                Self::runtime(self.tree.set_node_context(spacer, Some(leaf)))?;
+            }
             return Ok(spacer);
         }
-        let spacer = Self::runtime(self.tree.new_leaf(style))?;
+        let spacer = Self::runtime(self.tree.new_leaf_with_context(style, leaf))?;
         spacers.push(spacer);
         Ok(spacer)
     }
@@ -448,6 +508,10 @@ impl LayoutTree {
         if inner_width(&column) != stack.inner_width {
             return false;
         }
+        let (Some(source), Some(cache)) = (entry.source.as_ref(), entry.kid_cache.as_ref()) else {
+            return false;
+        };
+        let keeps = keeps_overflow(source);
         let walked = stack.epoch == self.epoch && stack.attached.is_some();
         let mut layouts = None;
         if walked {
@@ -458,7 +522,9 @@ impl LayoutTree {
                 let Some(kid) = entry.kids.get(index) else { return false };
                 let fresh = *self.tree.unrounded_layout(*kid);
                 let Some(old) = fresh_layouts.get(index).copied() else { return false };
-                if !layout_is_exact(&fresh) {
+                let within = keeps
+                    || cache.sources.get(index).is_some_and(|child| starts_within(child, &fresh));
+                if !within || !layout_is_exact(&fresh) {
                     return false;
                 }
                 shift(&mut fresh_layouts, next..index, moved);
@@ -511,6 +577,12 @@ impl LayoutTree {
         let column = *self.layout_of(entry.node);
         let kids = entry.kids.clone();
         let stackable = fits
+            && (keeps_overflow(source)
+                || cache
+                    .sources
+                    .iter()
+                    .zip(&layouts)
+                    .all(|(child, layout)| starts_within(child, layout)))
             && layouts.iter().all(layout_is_exact)
             && (shrinkers == 0 || fits_without_shrinking(&layouts, &column))
             && layouts.windows(2).all(|pair| outer_top(&pair[1]) >= outer_bottom(&pair[0]));

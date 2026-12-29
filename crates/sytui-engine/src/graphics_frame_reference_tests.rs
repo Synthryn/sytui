@@ -260,6 +260,7 @@ fn pixel_scroll_projection_preserves_negative_destination_and_current_clip() {
             scroll_axes: LayoutScrollAxes::default(),
             user_scroll_axes: LayoutScrollAxes::default(),
             scroll_style: LayoutScrollStyle::default(),
+            padding: crate::LayoutInsets::default(),
             visible: true,
             is_overlay: false,
             cell_fallback: false,

@@ -14,7 +14,7 @@ mod snap;
 
 pub use axis::ScrollAxis;
 use axis::clamp_offset;
-use snap::{Heading, snapped};
+use snap::{Heading, Rest, nearest, rests, snapped};
 
 /// Rows a lone wheel notch moves, like a browser.
 pub const DEFAULT_NOTCH_ROWS: u32 = 3;
@@ -142,6 +142,17 @@ struct WheelBurst {
 /// One axis of one container.
 type Port = (u64, ScrollAxis);
 
+/// Where a snapping container stood, and among which boxes.
+#[derive(Clone, Debug)]
+struct Standing {
+    port: u32,
+    reach: u32,
+    /// The boxes it snaps to, each with the offset it rests at.
+    rests: Vec<(u64, u32)>,
+    /// The box it stood at.
+    at: Option<u64>,
+}
+
 /// Wheel policy, glides and the recent container of one engine.
 #[derive(Clone, Debug, Default)]
 pub struct ScrollFeel {
@@ -151,6 +162,8 @@ pub struct ScrollFeel {
     glides: BTreeMap<Port, Glide>,
     /// Snapping containers the wheel moved, and when they come to rest.
     settling: BTreeMap<Port, u64>,
+    /// Where each snapping container stood after the last commit.
+    standing: BTreeMap<Port, Standing>,
     /// Time between the frames of a glide on the route that carries it; 0 keeps the default.
     frame_micros: u64,
 }
@@ -399,7 +412,10 @@ impl ScrollFeel {
             ScrollIntent::To { .. } => Some(Heading::Any),
             _ => Some(Heading::from(base, offset)),
         };
-        if let Some(heading) = heading {
+        // A step against the end it stands at goes nowhere, to no other box either.
+        if let Some(heading) = heading
+            && (offset != base || heading == Heading::Any)
+        {
             offset = snapped(scene.placements, &scene.index, placement, axis, offset, heading);
         }
         if offset == base {
@@ -432,32 +448,83 @@ impl ScrollFeel {
         }
     }
 
-    /// The offsets at which the containers the host itself scrolled come to rest: a jump to a row
-    /// of a snapping container lands on the nearest box it snaps to.
+    /// The offsets at which snapping containers come to rest: those in `ports`, which something
+    /// else has just scrolled, at the box nearest to where they are; any other at the box it stood
+    /// at, once its own size or the boxes in it have changed.
     pub fn rest(
         &mut self,
         ports: &[(u64, ScrollAxis)],
         placements: &[LayoutPlacement],
     ) -> Vec<ScrollOffsetRequest> {
-        let snapping = |(container, axis): &(u64, ScrollAxis)| {
-            placements
-                .iter()
-                .find(|placement| placement.id == *container && !placement.is_overlay)
-                .filter(|placement| axis.snaps(placement))
-                .map(|placement| (*axis, placement))
-        };
-        let ports: Vec<_> = ports.iter().filter_map(snapping).collect();
-        if ports.is_empty() {
+        let containers = snapping(placements);
+        if containers.is_empty() {
+            self.standing.clear();
             return Vec::new();
         }
         let index = index(placements);
-        ports
-            .into_iter()
-            .filter_map(|(axis, placement)| {
-                self.settling.remove(&(placement.id, axis));
-                rest_request(placements, &index, placement, axis)
-            })
-            .collect()
+        let mut requests = Vec::new();
+        for (axis, placement) in containers {
+            let port = (placement.id, axis);
+            let scrolled = ports.contains(&port);
+            if scrolled {
+                self.settling.remove(&port);
+            } else if self.is_moving(port) {
+                continue;
+            }
+            let rests = rests(placements, &index, placement, axis);
+            let before = self.standing.get(&port);
+            if !scrolled && before.is_some_and(|before| before.is_among(&rests, placement, axis)) {
+                continue;
+            }
+            let current = axis.offset(placement);
+            let kept = before.and_then(|before| before.at).filter(|_| !scrolled);
+            let offset = rests.iter().find(|rest| Some(rest.id) == kept).map_or_else(
+                || nearest(&rests, placement, axis, current, Heading::Any),
+                |rest| rest.offset,
+            );
+            let standing = Standing::new(&rests, placement, axis, offset, kept);
+            self.standing.insert(port, standing);
+            if offset != current {
+                requests.push(ScrollOffsetRequest {
+                    container: placement.id,
+                    generation: placement.generation,
+                    axis,
+                    offset,
+                });
+            }
+        }
+        requests
+    }
+
+    /// Remember where the snapping containers stand at the end of a commit, for [`Self::rest`].
+    pub fn note_standing(&mut self, placements: &[LayoutPlacement]) {
+        let containers = snapping(placements);
+        self.standing.retain(|port, _| {
+            containers.iter().any(|(axis, placement)| (placement.id, *axis) == *port)
+        });
+        if containers.is_empty() {
+            return;
+        }
+        let index = index(placements);
+        for (axis, placement) in containers {
+            let port = (placement.id, axis);
+            if self.is_moving(port) {
+                // On its way to another box.
+                if let Some(standing) = self.standing.get_mut(&port) {
+                    standing.at = None;
+                }
+                continue;
+            }
+            let rests = rests(placements, &index, placement, axis);
+            let before = self.standing.get(&port).and_then(|standing| standing.at);
+            let standing = Standing::new(&rests, placement, axis, axis.offset(placement), before);
+            self.standing.insert(port, standing);
+        }
+    }
+
+    /// Whether a glide moves this axis of a container, or the wheel has just done so.
+    fn is_moving(&self, port: Port) -> bool {
+        self.glides.contains_key(&port) || self.settling.contains_key(&port)
     }
 
     /// Turns a focus reveal the engine already applied into glides from where the containers stood.
@@ -551,6 +618,48 @@ impl ScrollFeel {
             }
         }
         requests
+    }
+}
+
+/// The containers that snap, with each axis they snap along.
+fn snapping(placements: &[LayoutPlacement]) -> Vec<(ScrollAxis, &LayoutPlacement)> {
+    placements
+        .iter()
+        .filter(|placement| !placement.is_overlay)
+        .flat_map(|placement| {
+            [ScrollAxis::Rows, ScrollAxis::Columns]
+                .into_iter()
+                .filter(|axis| axis.snaps(placement))
+                .map(move |axis| (axis, placement))
+        })
+        .collect()
+}
+
+impl Standing {
+    /// `container` at `offset`; `before` is the box it stood at, which keeps it where several
+    /// boxes rest at the same offset.
+    fn new(
+        rests: &[Rest],
+        container: &LayoutPlacement,
+        axis: ScrollAxis,
+        offset: u32,
+        before: Option<u64>,
+    ) -> Self {
+        let here = || rests.iter().filter(|rest| rest.offset == offset).map(|rest| rest.id);
+        Self {
+            port: axis.port(container),
+            reach: axis.reach(container),
+            rests: rests.iter().map(|rest| (rest.id, rest.offset)).collect(),
+            at: here().find(|id| Some(*id) == before).or_else(|| here().next()),
+        }
+    }
+
+    /// Whether `container` still has the size it had, and `rests` where they were.
+    fn is_among(&self, rests: &[Rest], container: &LayoutPlacement, axis: ScrollAxis) -> bool {
+        self.port == axis.port(container)
+            && self.reach == axis.reach(container)
+            && self.rests.len() == rests.len()
+            && self.rests.iter().zip(rests).all(|(old, new)| *old == (new.id, new.offset))
     }
 }
 

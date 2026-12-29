@@ -48,7 +48,7 @@ pub(super) use keys::*;
 use style_lowering::StyleLowering;
 pub(crate) use text::*;
 
-const PROPERTY_OFFSET_COLUMN: &str = "offsetColumn";
+pub(crate) const PROPERTY_OFFSET_COLUMN: &str = "offsetColumn";
 pub(crate) const PROPERTY_OFFSET_ROW: &str = "offsetRow";
 const PROPERTY_OVERLAY: &str = "overlay";
 const PROPERTY_SCROLLBAR_WIDTH: &str = "scrollbarWidth";

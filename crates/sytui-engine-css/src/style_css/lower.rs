@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use super::{
     contract::{Declaration, ProgramRecord},
     props::{DISCRETE_DROPPED, lower_property},
-    tokens::{Tok, Vars, tokenize},
+    tokens::{Tok, Vars, fold_case, tokenize},
     value::{
         Diagnostic, Fail, LoweredDeclaration, LoweredSet, LoweredValue, Reason, ThemeVariables,
     },
@@ -82,7 +82,9 @@ fn lower_one(
             detail: "background-image: url() needs the graphics protocol".to_owned(),
         });
     }
-    let tokens = vars.substitute(tokenize(declaration.value)?)?;
+    let property = declaration.property.to_ascii_lowercase();
+    let mut tokens = vars.substitute(tokenize(declaration.value)?)?;
+    fold_case(&mut tokens, &property);
     if let [Tok::Ident(word)] = tokens.as_slice()
         && CSS_WIDE.contains(&word.as_str())
     {
@@ -91,7 +93,7 @@ fn lower_one(
             detail: format!("CSS-wide keyword `{word}` has no terminal cascade meaning"),
         });
     }
-    lower_property(&declaration.property.to_ascii_lowercase(), &tokens)
+    lower_property(&property, &tokens)
 }
 
 /// Lower every non-custom declaration of one candidate set.

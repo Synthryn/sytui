@@ -24,7 +24,9 @@ pub use supports::supports_query;
 /// `None` where it is not one concrete colour.
 #[must_use]
 pub fn css_color(text: &str) -> Option<Rgba> {
-    match color::parse_color(&tokens::tokenize(text).ok()?).ok()? {
+    let mut tokens = tokens::tokenize(text).ok()?;
+    tokens::fold_case(&mut tokens, "color");
+    match color::parse_color(&tokens).ok()? {
         Color::Rgba(color) => Some(color),
         Color::CurrentColor { .. } => None,
     }

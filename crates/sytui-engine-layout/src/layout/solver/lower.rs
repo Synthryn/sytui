@@ -10,7 +10,7 @@ use taffy::{
     RepetitionCount,
 };
 
-use super::super::helpers::{authored_overflow, overflow_axes};
+use super::super::helpers::{authored_overflow, fills_its_box, overflow_axes};
 use super::super::model::{
     LayoutAxis, LayoutJustify, LayoutLength, LayoutNode, LayoutOverflow, LayoutPosition,
     LayoutViewport,
@@ -45,6 +45,10 @@ pub(super) fn lower_style(
     };
     style.overflow =
         Point { x: runtime(computed_x, authored_x), y: runtime(computed_y, authored_y) };
+    if fills_its_box(node) && !computed_x.contains() && !computed_y.contains() {
+        style.overflow =
+            Point { x: overflow(LayoutOverflow::Clip), y: overflow(LayoutOverflow::Clip) };
+    }
     style.scrollbar_width = float(node.scrollbar_width);
     style.position = match node.position {
         LayoutPosition::Static => Position::Static,

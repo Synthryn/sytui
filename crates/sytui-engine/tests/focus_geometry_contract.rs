@@ -26,6 +26,7 @@ fn placement(
         scroll_axes: LayoutScrollAxes { columns: true, rows: true },
         user_scroll_axes: LayoutScrollAxes { columns: true, rows: true },
         scroll_style: sytui_engine::LayoutScrollStyle::default(),
+        padding: sytui_engine::LayoutInsets::default(),
         visible: true,
         is_overlay: false,
         cell_fallback: false,

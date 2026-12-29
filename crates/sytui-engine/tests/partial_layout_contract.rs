@@ -77,7 +77,7 @@ fn scroll_intent_count_is_bounded_before_stale_intent_filtering() {
     let request = LayoutRequest::new(LayoutViewport { columns: 1, rows: 1 }, LayoutNode::new(1));
     let mut cache = LayoutCache::new();
 
-    let at_limit = [LayoutScrollIntent::new(2, 1)];
+    let at_limit = [LayoutScrollIntent::new(2, 1, sytui_engine::ScrollAxis::Rows)];
     let result = adapter
         .solve_incremental_with_scroll_intents(&request, &mut cache, &[], &at_limit)
         .expect("maximum stale intents are admitted");
@@ -85,7 +85,10 @@ fn scroll_intent_count_is_bounded_before_stale_intent_filtering() {
     assert!(cache.has_result());
     let before = cache.stats();
 
-    let over_limit = [LayoutScrollIntent::new(2, 1), LayoutScrollIntent::new(3, 1)];
+    let over_limit = [
+        LayoutScrollIntent::new(2, 1, sytui_engine::ScrollAxis::Rows),
+        LayoutScrollIntent::new(3, 1, sytui_engine::ScrollAxis::Rows),
+    ];
     let error = adapter
         .solve_incremental_with_scroll_intents(&request, &mut cache, &[], &over_limit)
         .expect_err("oversized stale intents fail before allocation");

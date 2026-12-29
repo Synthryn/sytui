@@ -1,7 +1,7 @@
 //! Solve context: per-node scratch maps, reuse inputs and style fingerprints for one solve.
 
 use std::cell::Cell;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::helpers::{
     IdMap, IdSet, fingerprint_bool, fingerprint_hashed, fingerprint_i32, fingerprint_insets,
@@ -15,8 +15,8 @@ use super::limits::LayoutLimits;
 use super::measurement::IntrinsicMeasurementCache;
 use super::model::{
     LayoutCondition, LayoutInset, LayoutInsets, LayoutLength, LayoutNode, LayoutPlacement,
-    LayoutPosition, LayoutPositionInsets, LayoutRect, LayoutViewport, MAX_FLEX_WEIGHT,
-    MAX_PERCENT_BASIS_POINTS,
+    LayoutPosition, LayoutPositionInsets, LayoutRect, LayoutScrollAxes, LayoutViewport,
+    MAX_FLEX_WEIGHT, MAX_PERCENT_BASIS_POINTS,
 };
 use super::overlay_model::{LayoutOverlay, LayoutOverlayGeometry};
 use super::solver::LayoutTree;
@@ -90,7 +90,7 @@ impl Clone for ScratchSlot {
 pub(crate) struct ReuseInputs<'previous> {
     pub(crate) previous: Option<&'previous LayoutSnapshot>,
     pub(crate) dirty_ids: &'previous BTreeSet<u64>,
-    pub(crate) scroll_intents: &'previous BTreeSet<(u64, u64)>,
+    pub(crate) scroll_intents: &'previous BTreeMap<(u64, u64), LayoutScrollAxes>,
     pub(crate) allow_reuse: bool,
     /// Whether the tree keeps the previous solve's topology and no scroll intent is pending, so
     /// the subtrees it left unchanged can be skipped.
@@ -112,11 +112,15 @@ pub(crate) struct SolveContext<'cache, 'previous> {
     pub(crate) tree: &'cache mut LayoutTree,
     pub(crate) previous: Option<&'previous LayoutSnapshot>,
     pub(crate) dirty_ids: &'previous BTreeSet<u64>,
-    pub(crate) scroll_intents: &'previous BTreeSet<(u64, u64)>,
+    pub(crate) scroll_intents: &'previous BTreeMap<(u64, u64), LayoutScrollAxes>,
     pub(crate) allow_reuse: bool,
     pub(crate) measurement_visits: usize,
     /// Content boxes of the scroll containers enclosing the node being placed, innermost last.
     pub(crate) scrollports: Vec<NodeBox>,
+    /// Whether a person can scroll the innermost of them sideways.
+    pub(crate) scrolls_columns: bool,
+    /// Columns and rows the scroll containers around the node being placed have moved it by.
+    pub(crate) scrolled: (i64, i64),
     pub(crate) subtree_fingerprints: IdMap<(u64, u64), u64>,
     pub(crate) subtree_counts: IdMap<(u64, u64), usize>,
     pub(crate) subtree_dirty: IdMap<(u64, u64), bool>,
@@ -213,6 +217,8 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             work: SolveWork::default(),
             prior_node: None,
             scrollports: Vec::new(),
+            scrolls_columns: false,
+            scrolled: (0, 0),
         })
     }
 

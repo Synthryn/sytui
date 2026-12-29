@@ -60,6 +60,24 @@ struct Leaf {
     run: LayoutSize,
 }
 
+impl Leaf {
+    /// A leaf of no request node that measures `size`.
+    fn sized(size: LayoutSize) -> Self {
+        Self {
+            id: 0,
+            generation: 0,
+            depth: 0,
+            content_revision: 0,
+            profile: 0,
+            intrinsic: Some(size),
+            baseline: None,
+            text: None,
+            is_run: false,
+            run: LayoutSize::default(),
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 struct Entry {
     node: NodeId,
@@ -145,6 +163,8 @@ pub(crate) struct SolvedBox {
     /// half column a centred box is left with.
     pub(crate) column_error: f32,
     pub(crate) margin: [i64; 4],
+    /// How far the content reaches past the top, right, bottom and left edge of the box.
+    pub(crate) reach: [i64; 4],
 }
 
 #[derive(Clone, Debug)]

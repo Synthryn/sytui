@@ -47,6 +47,9 @@ describe("shiftPlacement", () => {
         backdrop: true,
         modalScope: target,
         visibleChildAnchor: Object.freeze({ child: target, intraChildRow: 1, viewportRow: 0 }),
+        scrollMargin: Object.freeze({ top: 1, right: 0, bottom: -1, left: 0 }),
+        scrollPadding: Object.freeze({ top: 2, right: 0, bottom: 0, left: 0 }),
+        scrollLocked: Object.freeze({ columns: false, rows: true }),
       },
       { rect: outer, contentRect: inner, clippedRect: clip },
     );

@@ -8,6 +8,7 @@ use super::style::{
     LayoutAspectRatio, LayoutAutoMargin, LayoutCalc, LayoutContentSizes, LayoutDisplay, LayoutGrid,
     LayoutGridArea, LayoutInline, LayoutMargin, LayoutPercentBounds, LayoutText,
 };
+use crate::ScrollAxis;
 use sytui_protocol::MAX_NESTING_DEPTH;
 
 /// Default node bound, shared with hit geometry: 5,000 four-node rows plus headroom.
@@ -283,13 +284,15 @@ pub struct LayoutScroll {
     pub rows: u32,
 }
 
-/// One explicit scroll request for a retained node generation.
+/// One explicit scroll request for one axis of a retained node generation.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct LayoutScrollIntent {
     /// Stable SyTUI-local identity of the scroll owner.
     pub node_id: u64,
     /// Generation paired with `node_id` when the intent was emitted.
     pub generation: u64,
+    /// The axis whose offset was set.
+    pub axis: ScrollAxis,
 }
 
 /// One visible direct-child anchor emitted by a committed scroll layout.
@@ -315,8 +318,8 @@ pub struct LayoutVisibleChildAnchor {
 impl LayoutScrollIntent {
     /// Construct a generation-keyed scroll intent.
     #[must_use]
-    pub const fn new(node_id: u64, generation: u64) -> Self {
-        Self { node_id, generation }
+    pub const fn new(node_id: u64, generation: u64, axis: ScrollAxis) -> Self {
+        Self { node_id, generation, axis }
     }
 }
 
@@ -679,6 +682,8 @@ pub struct LayoutPlacement {
     pub user_scroll_axes: LayoutScrollAxes,
     /// How the box scrolls and is scrolled to.
     pub scroll_style: LayoutScrollStyle,
+    /// The box's own padding, which shows its content as it scrolls through.
+    pub padding: LayoutInsets,
     /// Whether the clipped rectangle contains at least one cell.
     pub visible: bool,
     /// Whether this placement came from the explicit overlay list.

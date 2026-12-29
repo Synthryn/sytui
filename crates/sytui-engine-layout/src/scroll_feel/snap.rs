@@ -24,8 +24,9 @@ impl Heading {
 }
 
 /// One box a container snaps to, as offsets of the container.
-struct Rest {
-    offset: u32,
+pub(super) struct Rest {
+    pub(super) id: u64,
+    pub(super) offset: u32,
     /// The offsets at which a box longer than the container fills it.
     fills: Option<(i64, i64)>,
 }
@@ -42,7 +43,17 @@ pub(super) fn snapped(
     if !axis.snaps(container) {
         return wanted;
     }
-    let rests: Vec<Rest> = placements
+    nearest(&rests(placements, index, container, axis), container, axis, wanted, heading)
+}
+
+/// The boxes `container` snaps to along `axis`.
+pub(super) fn rests(
+    placements: &[LayoutPlacement],
+    index: &Index<'_>,
+    container: &LayoutPlacement,
+    axis: ScrollAxis,
+) -> Vec<Rest> {
+    placements
         .iter()
         .filter(|placement| !placement.is_overlay)
         .filter_map(|placement| {
@@ -53,30 +64,40 @@ pub(super) fn snapped(
             snaps_in(index, placement, container.id)
                 .then(|| rest(container, placement, axis, align))
         })
-        .collect();
+        .collect()
+}
+
+/// `wanted`, or the offset of the box in `rests` that wins from there.
+pub(super) fn nearest(
+    rests: &[Rest],
+    container: &LayoutPlacement,
+    axis: ScrollAxis,
+    wanted: u32,
+    heading: Heading,
+) -> u32 {
     let at = i64::from(wanted);
     if rests.iter().filter_map(|rest| rest.fills).any(|(from, to)| (from..=to).contains(&at)) {
         return wanted;
     }
-    let nearest = |keep: &dyn Fn(u32) -> bool| {
+    let closest_to = |keep: &dyn Fn(u32) -> bool| {
         rests
             .iter()
             .map(|rest| rest.offset)
             .filter(|offset| keep(*offset))
             .min_by_key(|offset| (offset.abs_diff(wanted), *offset))
     };
-    let Some(closest) = nearest(&|_| true) else { return wanted };
-    if !container.scroll_style.snap.mandatory {
-        let near = i64::from(closest.abs_diff(wanted)) * PROXIMITY_SHARE
-            <= i64::from(axis.port(container));
-        return if near { closest } else { wanted };
-    }
     let onward = match heading {
-        Heading::Forward(base) if closest <= base => nearest(&|offset| offset > base),
-        Heading::Back(base) if closest >= base => nearest(&|offset| offset < base),
-        _ => None,
+        Heading::Forward(base) => closest_to(&|offset| offset > base),
+        Heading::Back(base) => closest_to(&|offset| offset < base),
+        Heading::Any => closest_to(&|_| true),
     };
-    onward.unwrap_or(closest)
+    if container.scroll_style.snap.mandatory {
+        return onward.or_else(|| closest_to(&|_| true)).unwrap_or(wanted);
+    }
+    let near = |offset: &u32| {
+        i64::from(offset.abs_diff(wanted)) * PROXIMITY_SHARE <= i64::from(axis.port(container))
+    };
+    onward.filter(near).unwrap_or(wanted)
 }
 
 /// Whether the scroll container nearest around `placement` is `container`.
@@ -102,6 +123,8 @@ fn rest(
     align: LayoutSnapAlign,
 ) -> Rest {
     let (margin, padding) = (placement.scroll_style.margin, container.scroll_style.padding);
+    // Boxes come to rest against the padding box, less the scroll padding.
+    let own = container.padding;
     let (start, length, port_start, before, after, lead, trail) = match axis {
         ScrollAxis::Rows => (
             placement.rect.y,
@@ -109,8 +132,8 @@ fn rest(
             container.content_rect.y,
             margin.top,
             margin.bottom,
-            padding.top,
-            padding.bottom,
+            i64::from(padding.top) - i64::from(own.top),
+            i64::from(padding.bottom) - i64::from(own.bottom),
         ),
         ScrollAxis::Columns => (
             placement.rect.x,
@@ -118,20 +141,21 @@ fn rest(
             container.content_rect.x,
             margin.left,
             margin.right,
-            padding.left,
-            padding.right,
+            i64::from(padding.left) - i64::from(own.left),
+            i64::from(padding.right) - i64::from(own.right),
         ),
     };
     let origin = i64::from(start) - i64::from(port_start) + i64::from(axis.offset(container));
-    let from = origin - i64::from(before) - i64::from(lead);
-    let to = origin + i64::from(length) + i64::from(after) + i64::from(trail)
-        - i64::from(axis.port(container));
+    let from = origin - i64::from(before) - lead;
+    let to =
+        origin + i64::from(length) + i64::from(after) + trail - i64::from(axis.port(container));
     let offset = match align {
         LayoutSnapAlign::Start => from,
         LayoutSnapAlign::Center => (from + to).div_euclid(2),
         LayoutSnapAlign::End => to,
     };
     Rest {
+        id: placement.id,
         offset: clamp_offset(offset, axis.reach(container)),
         fills: (to > from).then_some((from, to)),
     }
