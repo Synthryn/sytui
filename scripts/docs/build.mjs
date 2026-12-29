@@ -1,4 +1,5 @@
 // Builds the VitePress site in web/ from docs/ and the generated component and reference pages.
+// The npm package ships the same pages and llms.txt (scripts/release/npm-stage.mjs).
 // `--dev` serves it and restages on edits. The site tooling is its own package:
 // `pnpm --dir web install`.
 import { spawn, spawnSync } from "node:child_process";
@@ -131,13 +132,14 @@ const INTRO = `# SyTUI
 - Alpha. Install with \`npm i @synthryn/sytui react\`; set \`jsx\` to \`react-jsx\` and \`jsxImportSource\` to \`@synthryn/sytui\` in tsconfig.json.
 - Start an app with \`await run(<App />).waitUntilExit()\`, importing \`run\` and components from \`@synthryn/sytui\`.
 - On the Kitty route text is proportional (sans) and \`font-mono\` keeps text on the cell grid; the cell route has one font and one size, so text sizes and font families have no effect there.
-- Style every part with \`className\`; the showcase (\`pnpm run showcase\`) shows every component live.
+- Style every part with \`className\`; the repository's showcase (\`pnpm run showcase\`) shows every component live.
 `;
 
 // https://llmstxt.org
-function llmsTxt(sections, pages) {
+function llmsTxt(sections, pages, under) {
   const nav = navPages(sections);
-  const line = ({ title, path }) => `- [${title}](${path}): ${summary(pages[path] ?? "") || title}`;
+  const line = ({ title, path }) =>
+    `- [${title}](${under}${path}): ${summary(pages[path] ?? "") || title}`;
   const components = nav.filter((page) => page.path.startsWith("components/"));
   const docs = nav.filter(
     (page) => !page.path.startsWith("components/") && page.group !== "Contributing",
@@ -160,14 +162,15 @@ function llmsTxt(sections, pages) {
 export const sidebarJson = (sections) =>
   JSON.stringify(sections, (key, value) => (key === "link" ? `/${value}` : value));
 
-export function writeAgentFiles(siteDir, sections, pages) {
+/** The Markdown pages under `under`, the agent skill and the index of both, written into `siteDir`. */
+export function writeAgentFiles(siteDir, sections, pages, under = "") {
   const put = (path, text) => {
     mkdirSync(dirname(join(siteDir, path)), { recursive: true });
     writeFileSync(join(siteDir, path), text);
   };
-  for (const [path, text] of Object.entries(pages)) put(path, text);
+  for (const [path, text] of Object.entries(pages)) put(`${under}${path}`, text);
   put(SKILL, readFileSync(join(ROOT, SKILL), "utf8"));
-  put("llms.txt", llmsTxt(sections, pages));
+  put("llms.txt", llmsTxt(sections, pages, under));
 }
 
 export async function stageSite() {
