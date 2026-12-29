@@ -197,3 +197,26 @@ fn a_padding_box_background_leaves_the_border_cells_unfilled() {
         assert_eq!(colors(&frame, 1, 1).1, blue, "{clip:?}");
     }
 }
+
+#[test]
+fn a_radial_extent_stays_round_on_cells_unless_it_is_an_ellipse() {
+    let color = |red, blue| StylePaintColor::Rgba { red, green: 0, blue, alpha: 255 };
+    let red = AnsiColor::TrueColor { red: 255, green: 0, blue: 0 };
+    let blue = AnsiColor::TrueColor { red: 0, green: 0, blue: 255 };
+    // Eight cells by two is 64 by 32 pixels: the circle reaches two columns, the ellipse four.
+    for (size_of_stops, second_column) in
+        [("circle closest-side", blue), ("ellipse closest-side", red)]
+    {
+        let stops = [(0, color(255, 0)), (10_000, color(255, 0)), (10_000, color(0, 255))];
+        let mut mutations = vec![
+            view(handle(2), handle(1)),
+            style(handle(2), "gradient", gradient(&stops)),
+            style(handle(2), "gradientShape", word("radial")),
+            style(handle(2), "gradientRadius", word(size_of_stops)),
+        ];
+        mutations.extend(size(handle(2), 8, 2));
+        let frame = screen(mutations, AnsiColorDepth::TrueColor);
+        assert_eq!(colors(&frame, 0, 3).1, red, "{size_of_stops}");
+        assert_eq!(colors(&frame, 0, 1).1, second_column, "{size_of_stops}");
+    }
+}

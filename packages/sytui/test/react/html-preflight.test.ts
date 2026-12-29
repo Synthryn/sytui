@@ -60,4 +60,36 @@ describe("preflight", () => {
     expect(rootPrograms(true)).toBe(1);
     expect(rootPrograms(false)).toBe(0);
   });
+
+  it("attaches the page colours when the compiler learns them after the first commit", () => {
+    let programs: readonly number[] = [];
+    let learned = new Set<string>();
+    const harness = createHarness({
+      preflight: true,
+      classPolicy: {
+        get dirty() {
+          return learned.size > 0;
+        },
+        knows: () => true,
+        prime: () => {},
+        admit: () => programs,
+        admitInline: () => [],
+        report: () => {},
+        release: () => {},
+        releaseInline: () => {},
+        flush: () => {
+          const changed = learned;
+          learned = new Set();
+          return { register: [], retire: [], changed };
+        },
+      },
+    });
+    harness.root.render(createElement("view", null));
+    harness.root.flush();
+    decode(harness.take());
+    programs = [7];
+    learned = new Set(["bg-background text-foreground"]);
+    const attached = decode(harness.take()).filter((op) => op.kind === "attach-programs");
+    expect(attached.map((op) => op.programIds)).toEqual([[7]]);
+  });
 });

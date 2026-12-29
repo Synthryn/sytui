@@ -162,6 +162,20 @@ fn gradients_project_stops_direction_and_shape() {
     assert!(projection.unretained.is_empty());
     assert_eq!(projection.limits[0].2.id, "SYTUI_LIMIT_ENGINE_GRADIENT_CENTER");
 
+    // A circle or a side extent is retained; the default ellipse to the corners needs nothing.
+    for (circle, extent, size) in [
+        (true, "farthest-corner", Some("circle farthest-corner")),
+        (false, "closest-side", Some("ellipse closest-side")),
+        (false, "closest-corner", None),
+    ] {
+        let mut gradient = radial((50.0, 50.0));
+        gradient.kind =
+            GradientKind::Radial(RadialShape { circle, extent, size: None, at: (50.0, 50.0) });
+        let declared = declaration("background-image", LoweredValue::Gradient(Some(gradient)));
+        let projection = project_winners([&declared].into_iter());
+        assert_eq!(text(&projection, "gradientRadius").as_deref(), size);
+    }
+
     let none = declaration("background-image", LoweredValue::Gradient(None));
     let projection = project_winners([&none].into_iter());
     assert_eq!(projection.styles.get("gradient"), Some(&PropertyValue::Gradient(None)));

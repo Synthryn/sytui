@@ -113,6 +113,11 @@ function appendClassNameValue(value: unknown, tokens: string[], depth: number): 
 /** Separates class lists of rising priority: in `"w-fit px-4 | w-24"` the right side wins. */
 export const OVERRIDES = "|";
 
+/** The page colours of the screen under `preflight`, as Tailwind's reset gives `body`. */
+export const PAGE_CLASS_NAME = "bg-background text-foreground";
+/** The border colour of every HTML tag under `preflight`. */
+export const BORDER_CLASS_NAME = "border-border";
+
 /**
  * Joins class lists so that a later one wins over an earlier one wherever both set the same thing,
  * whatever order the stylesheet has them in. `cn("w-fit px-4", "w-24")` is 24 wide and keeps its padding.

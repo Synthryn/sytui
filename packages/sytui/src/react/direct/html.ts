@@ -1,5 +1,5 @@
 import { isValidElement } from "react";
-import { OVERRIDES } from "../../jsx/class-names.ts";
+import { BORDER_CLASS_NAME, OVERRIDES } from "../../jsx/class-names.ts";
 import { ReactHostError } from "../host-props.ts";
 
 type Props = Readonly<Record<string, unknown>>;
@@ -226,7 +226,7 @@ function classListsOf(
     .filter(Boolean)
     .join(" ");
   // Its own list: every default and every class of the author names a colour over it.
-  const border = preflight ? "border-border" : "";
+  const border = preflight ? BORDER_CLASS_NAME : "";
   return [border, defaults, author, hidden ? "hidden" : ""].filter(Boolean).join(` ${OVERRIDES} `);
 }
 

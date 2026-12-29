@@ -113,14 +113,10 @@ impl<'a> Projector<'a> {
                             &limits::GRADIENT_CENTER,
                         ));
                     }
-                    if let GradientKind::Radial(RadialShape { size: Some(size), .. }) = lowered.kind
-                    {
-                        let [across, down] = size.map(|radius| match radius {
-                            RadialRadius::Px(px) => format!("{px}px"),
-                            RadialRadius::Percent(percent) => format!("{percent}%"),
-                        });
+                    if let GradientKind::Radial(radial) = lowered.kind {
                         out.styles.extend(
-                            text(format!("{across} {down}"))
+                            radial_size(radial)
+                                .and_then(text)
                                 .map(|v| ("gradientRadius".to_owned(), v)),
                         );
                     }
@@ -231,4 +227,20 @@ impl<'a> Projector<'a> {
         }
         out.limits.push((program_id, key, &limits::CLIP_TEXT));
     }
+}
+
+/// The retained size of a radial gradient: two explicit radii, or its shape and extent keyword.
+/// Nothing for the default ellipse to the corners, which a centred closest-corner also is.
+fn radial_size(radial: RadialShape) -> Option<String> {
+    if let Some(size) = radial.size {
+        let [across, down] = size.map(|radius| match radius {
+            RadialRadius::Px(px) => format!("{px}px"),
+            RadialRadius::Percent(percent) => format!("{percent}%"),
+        });
+        return Some(format!("{across} {down}"));
+    }
+    if radial.circle {
+        return Some(format!("circle {}", radial.extent));
+    }
+    radial.extent.ends_with("-side").then(|| format!("ellipse {}", radial.extent))
 }

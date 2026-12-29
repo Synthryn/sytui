@@ -24,7 +24,7 @@ async function pair(snapshotOptions = options) {
   const tailwind = withComponentTheme(options);
   const warm = await createTailwindCompiler({ ...tailwind, snapshot });
   const live = await createTailwindCompiler(tailwind);
-  live.prime(covered); // rule order is a property of the cumulative sheet
+  live.prime(snapshot.candidates); // rule order is a property of the cumulative sheet
   return { snapshot, warm, live };
 }
 
@@ -73,6 +73,13 @@ async function workersDuring<T>(run: () => Promise<T>): Promise<{ result: T; wor
 }
 
 describe("precompiled Tailwind snapshot", () => {
+  it("holds the classes preflight adds, which no scan of an application finds", async () => {
+    const { candidates } = await compileTailwindSnapshot(options, covered);
+    expect(candidates).toEqual(
+      expect.arrayContaining(["bg-background", "text-foreground", "border-border"]),
+    );
+  });
+
   it("lets a process with nothing left to do exit after the worker built a missed class", async ({
     signal,
   }) => {

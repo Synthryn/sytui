@@ -236,3 +236,33 @@ fn an_explicit_radial_size_ends_the_stops_at_that_radius() {
     assert_eq!(pixel(&disc, 26, 16), [0, 0, 255, 255]);
     assert_eq!(pixel(&disc, 16, 5), [0, 0, 255, 255]);
 }
+
+#[test]
+fn a_radial_extent_ends_the_stops_at_the_sides_or_corners() {
+    let color = |red, blue| StylePaintColor::Rgba { red, green: 0, blue, alpha: 255 };
+    let stops = [(0, color(255, 0)), (10_000, color(255, 0)), (10_000, color(0, 255))];
+    let stops = stops
+        .map(|(position, color)| StyleGradientStop::new(position, color).expect("stop"))
+        .to_vec();
+    let gradient = PropertyValue::Gradient(Some(StyleGradientValue::new(stops).expect("gradient")));
+    // The box is 32 by 16 pixels about (16, 8); red ends at the shape's edge.
+    let (red, blue) = ([255, 0, 0, 255], [0, 0, 255, 255]);
+    for (size, beside, corner) in [
+        ("circle closest-side", blue, blue),
+        ("circle farthest-side", red, blue),
+        ("circle farthest-corner", red, red),
+        ("ellipse closest-side", red, blue),
+    ] {
+        let surface = render_box(
+            1,
+            &[
+                ("gradient", gradient.clone()),
+                ("gradientShape", text("radial")),
+                ("gradientRadius", text(size)),
+            ],
+        );
+        assert_eq!(pixel(&surface, 16, 8), red, "{size}");
+        assert_eq!(pixel(&surface, 26, 8), beside, "{size}");
+        assert_eq!(pixel(&surface, 31, 15), corner, "{size}");
+    }
+}

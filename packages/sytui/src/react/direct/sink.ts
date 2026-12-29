@@ -3,6 +3,7 @@ import type { SliceHandle, SliceMutation, SlicePropertyValue } from "../../jsx/i
 import { StyleEvidenceMap, styleEvidenceOf } from "./style-evidence.ts";
 import { MAX_CHILDREN, MAX_DEPTH, ReactHostError, shownText, validateText } from "../host-props.ts";
 import { PROGRAM_LIMITS } from "../../jsx/program-slice.ts";
+import { PAGE_CLASS_NAME } from "../../jsx/class-names.ts";
 import { sameIds } from "./classes.ts";
 import { sealCommit, rootOperations } from "./commit.ts";
 import type {
@@ -127,8 +128,7 @@ export class DirectSink {
 
   constructor(options: DirectSinkOptions) {
     this.#options = options;
-    // Preflight gives the screen the theme's page colours, as its reset does `body`.
-    const page = options.preflight ? { className: "bg-background text-foreground" } : {};
+    const page = options.preflight ? { className: PAGE_CLASS_NAME } : {};
     this.root = createInstance(options.nodeAllocator, "#root", "view", page, null);
   }
 
@@ -754,7 +754,7 @@ export class DirectSink {
    * `null`): their program ids moved with the official rule order, or their theme scope changed.
    */
   #resync(from: DirectInstance, sources: ReadonlySet<string> | null): void {
-    if (from.kind !== "scope" && from.emitted && from !== this.root) {
+    if (from.kind !== "scope" && from.emitted) {
       if (sources === null || sources.has(from.classes)) this.#syncClasses(from, true);
     }
     for (const child of from.children) this.#resync(child, sources);
