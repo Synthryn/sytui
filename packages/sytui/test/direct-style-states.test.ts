@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DirectContextCache } from "../src/direct-style-states.ts";
 import type { DirectStyleEvidence } from "../src/react/index.ts";
 import { StyleEvidenceMap } from "../src/react/direct/style-evidence.ts";
@@ -46,6 +46,137 @@ function randomWrite(live: StyleEvidenceMap, next: () => number, label: string):
   if (next() >= 0.35) live.set(node, evidenceOf(label));
   else live.delete(node);
 }
+
+/** Deterministic numbers in [0, 1), so a failing walk replays. */
+function numbers(start: number): () => number {
+  let seed = start;
+  return () => {
+    seed = (seed * 1_664_525 + 1_013_904_223) % 4_294_967_296;
+    return seed / 4_294_967_296;
+  };
+}
+
+type Scene = ReturnType<typeof scene>;
+
+/** `count` bound nodes in a random tree, plus an unbound live node (`count` + 1) under node 1. */
+function treeScene(count: number, next: () => number): Scene {
+  const ids = Array.from({ length: count }, (_, index) => BigInt(index + 1));
+  const parents = ids.map((childId, index) => ({
+    childId,
+    parentId: index === 0 ? null : (ids.at(Math.floor(next() * index)) ?? null),
+  }));
+  return {
+    ...artifacts(),
+    targets: ids.map((id) => target(id)),
+    focusOrder: ids,
+    focusScopes: [{ id: "root", nodeIds: ids }],
+    parents: [...parents, { childId: BigInt(count + 1), parentId: 1n }],
+  };
+}
+
+function pathTo(tree: Scene, node: bigint | null): bigint[] {
+  const path: bigint[] = [];
+  for (let at = node; at !== null;) {
+    path.push(at);
+    const child = at;
+    at = tree.parents.find((entry) => entry.childId === child)?.parentId ?? null;
+  }
+  return path;
+}
+
+type Pointed = Parameters<DirectContextCache["styleStates"]>[2];
+
+function pointed(
+  tree: Scene,
+  focused: bigint | null,
+  hovered: bigint | null,
+  active: bigint | null,
+): Pointed {
+  return { focused, focusVisible: true, hovered, active, focusWithin: pathTo(tree, focused) };
+}
+
+function withSelected(tree: Scene, selected: bigint | null): Scene {
+  const nodes = tree.targets.map(({ nodeId }) => ({
+    id: nodeId.toString(10),
+    parentId: null,
+    role: "generic" as const,
+    name: "",
+    description: null,
+    value: null,
+    state: { checked: null, disabled: false, expanded: null, selected: nodeId === selected },
+    relationships: [],
+    actions: [],
+    textRange: null,
+    bounds: null,
+    redacted: false,
+  }));
+  return { ...tree, accessibility: { ...tree.accessibility, nodes } };
+}
+
+function derive(
+  cache: DirectContextCache,
+  tree: Scene,
+  nodes: Pointed,
+  evidence: StyleEvidenceMap,
+) {
+  return cache.styleStates(
+    cache.bindings(tree, generationOf),
+    tree,
+    nodes,
+    evidence,
+    generationOf,
+    5n,
+  );
+}
+
+/** Moves pointer and focus, and now and then a selection and the evidence, one step at a time. */
+function* walk(tree: Scene, live: StyleEvidenceMap, next: () => number) {
+  const pick = (): bigint | null =>
+    next() < 0.25 ? null : BigInt(1 + Math.floor(next() * (COUNT + 1)));
+  let shown = tree;
+  for (let step = 0; step < 40; step += 1) {
+    if (next() < 0.3) shown = withSelected(tree, pick());
+    if (next() < 0.3) live.set(BigInt(1 + Math.floor(next() * COUNT)), evidenceOf(`v${step}`));
+    yield { step, shown, nodes: pointed(tree, pick(), pick(), pick()) };
+  }
+}
+
+/** Moves focus from node 2 to node 3 and hover to node 4 in a tree of `count` nodes. */
+function moveFocusIn(count: number) {
+  const flat = treeScene(count, () => 0);
+  const live = evidenceMap();
+  const cache = new DirectContextCache();
+  derive(cache, flat, pointed(flat, 2n, null, null), live);
+  const reads = vi.spyOn(live, "get");
+  const states = derive(cache, flat, pointed(flat, 3n, 4n, null), live);
+  return { states, derived: reads.mock.calls.length };
+}
+
+describe("moved focus, hover and press", () => {
+  it("derives random trees exactly as a fresh build does", () => {
+    for (let seed = 1; seed <= 20; seed += 1) {
+      const next = numbers(seed);
+      const tree = treeScene(COUNT, next);
+      const live = evidenceMap([[BigInt(COUNT + 1), evidenceOf("loose")]]);
+      const cache = new DirectContextCache();
+      for (const { step, shown, nodes } of walk(tree, live, next)) {
+        expect(derive(cache, shown, nodes, live), `seed ${seed}, step ${step}`).toEqual(
+          derive(new DirectContextCache(), shown, nodes, evidenceMap(live)),
+        );
+      }
+    }
+  });
+
+  it("derives the same number of nodes for a moved focus at any tree size", () => {
+    const small = moveFocusIn(100);
+    const large = moveFocusIn(1_000);
+    expect(large.states[1]).toMatchObject({ focus: false, focusWithin: false });
+    expect(large.states[2]).toMatchObject({ focus: true, focusWithin: true });
+    expect(large.states[3]).toMatchObject({ hover: true });
+    expect(large.derived).toBe(small.derived);
+    expect(large.derived).toBeLessThan(6);
+  });
+});
 
 describe("direct style states", () => {
   const shared = evidenceOf("same");
@@ -113,11 +244,7 @@ describe("direct style states", () => {
       [900n, evidenceOf("loose")],
     ]);
     statesOf(cache, live, snapshot);
-    let seed = 11;
-    const next = (): number => {
-      seed = (seed * 1_664_525 + 1_013_904_223) % 4_294_967_296;
-      return seed / 4_294_967_296;
-    };
+    const next = numbers(11);
     for (let step = 0; step < 300; step += 1) {
       for (let write = 0; write < 1 + Math.floor(next() * 3); write += 1) {
         randomWrite(live, next, `v${step}-${write}`);
