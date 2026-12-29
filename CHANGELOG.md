@@ -40,6 +40,8 @@ All notable changes to SyTUI are documented here. The format follows
 - In split-footer mode, mouse capture defaults to `"passthrough"`. Set `advanced.mouseCapture` to take the mouse.
 - `file:` addresses are no longer written as links. Set `SYTUI_FILE_LINKS=1` to link local files.
 - `assessStyleContrast` returns `readable: null` instead of `true` when it cannot compute a ratio. Handle `null`.
+- Ctrl+Z suspends a full app when no handler takes the key; a focused text field keeps it for undo.
+  Handle the key and call `preventDefault()` to keep the app in the foreground.
 
 ### Added
 
@@ -102,6 +104,7 @@ All notable changes to SyTUI are documented here. The format follows
 - `SYTUI_ESCAPE_TIMEOUT_MS` sets how long a lone Escape waits for the rest of a key sequence, for slow SSH links.
 - The terminal window's focus is followed: `onFocus` receives its reports, `notify` stays quiet while the window has the focus (`always: true` sends anyway), animations slow down in a background window, and hover ends when it loses the focus.
 - On Windows the mouse and bracketed paste are requested by default, and an app follows a window resize in Windows Terminal and WezTerm.
+- A guide with three complete apps: a to-do list, a chat and a dashboard.
 
 ### Changed
 
@@ -339,6 +342,9 @@ All notable changes to SyTUI are documented here. The format follows
 - The focus ring of a filled `Button` shows on cells and on pixels.
 - With pixel graphics, a popover's arrow points from outside the popover.
 - An async `app.interaction` dispatch that finishes after the app was asked to close rejects.
+- Ctrl+C after a plain click on text interrupts the app; an invisible selection of one cell no longer
+  takes it.
+- Warnings of the native engine about a class name the class string it came from.
 
 ## [0.1.0-alpha.1](https://github.com/Synthryn/sytui/releases/tag/v0.1.0-alpha.1) - 2026-12-23
 

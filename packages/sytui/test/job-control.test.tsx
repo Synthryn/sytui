@@ -225,6 +225,20 @@ describe("sytui job-control lifecycle", () => {
       createElement(Input, { "aria-label": "name", autoFocus: true }),
       0,
     ],
+    [
+      "leaves Ctrl+Z to a key handler that prevents the default",
+      createElement(
+        "button",
+        { autoFocus: true, onKeyDown: (event: KeyboardEvent) => event.preventDefault() },
+        "own",
+      ),
+      0,
+    ],
+    [
+      "suspends when a key handler only watches",
+      createElement("button", { autoFocus: true, onKeyDown: () => undefined }, "watch"),
+      1,
+    ],
   ])("%s", async (_name, element, stops) => {
     const input = new TestInput();
     const processHooks = new TestProcessHooks();
