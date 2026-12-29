@@ -102,6 +102,8 @@ pub enum InterpolationSpace {
     Oklab,
     /// Interpolate in the Oklch color space (`in oklch`).
     Oklch,
+    /// Interpolate in HSL (`in hsl`).
+    Hsl,
 }
 
 /// Linear gradient direction.

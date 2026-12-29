@@ -525,8 +525,8 @@ fn close_link(output: &mut String, open: &mut u32) {
     }
 }
 
-/// Write a patch's cells. A concealed patch writes blanks: Kitty ignores SGR 8
-/// and would draw the glyphs a second time over the surface that shows them.
+/// Write a patch's cells. A concealed patch writes blanks rather than relying on SGR 8, which not
+/// every terminal honours: the glyphs would show a second time over the surface that draws them.
 ///
 /// Visible text is written as exactly `width` columns. A proportional layout seats several narrow
 /// letters in one cell, gives a wide letter two, and gives a double-width character one when its

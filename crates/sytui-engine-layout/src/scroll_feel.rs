@@ -120,6 +120,8 @@ pub struct ScrollFeel {
     wheel: Option<(u64, i32, u64, u32)>,
     recent: Option<(u64, u8)>,
     glides: BTreeMap<u64, Glide>,
+    /// Time between the frames of a glide on the route that carries it; 0 keeps the default.
+    frame_micros: u64,
 }
 
 /// Easing of a glide: starts fast and settles, as permille of the distance for permille of the time.
@@ -189,6 +191,11 @@ impl ScrollFeel {
         self.config = config;
     }
 
+    /// Pace the frames of a glide at `micros`, for a route that cannot carry every frame.
+    pub fn set_frame_micros(&mut self, micros: u64) {
+        self.frame_micros = micros;
+    }
+
     /// Whether a glide is still moving something.
     #[must_use]
     pub fn is_active(&self) -> bool {
@@ -198,7 +205,8 @@ impl ScrollFeel {
     /// Delay until the next step while a glide runs; `None` when nothing moves.
     #[must_use]
     pub fn wake_delay_micros(&self) -> Option<u64> {
-        self.is_active().then_some(GLIDE_FRAME_MICROS)
+        let frame = if self.frame_micros == 0 { GLIDE_FRAME_MICROS } else { self.frame_micros };
+        self.is_active().then_some(frame)
     }
 
     /// The rows a wheel report moves: a notch after a pause or a reversal, nothing for the rest of
@@ -587,6 +595,8 @@ mod tests {
         let started = feel.run(&[command(ScrollIntent::Page(1))], &list(0), false, 0);
         assert!(started.is_empty(), "the glide's own step moves the first row");
         assert_eq!(feel.wake_delay_micros(), Some(GLIDE_FRAME_MICROS));
+        feel.set_frame_micros(50_000);
+        assert_eq!(feel.wake_delay_micros(), Some(50_000), "a slow route paces the glide");
         let tops = glide_tops(&mut feel, 0, 10);
         assert_eq!(tops.last(), Some(&9));
         assert!(tops.windows(2).all(|pair| pair[0] <= pair[1]));

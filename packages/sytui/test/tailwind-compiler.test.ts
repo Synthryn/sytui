@@ -146,6 +146,27 @@ describe("condition mapping", () => {
     ]);
   });
 
+  it("maps a state stacked inside a variant that opens a media query", () => {
+    expect(tw.compileClasses("group-hover:focus:flex").unsupported).toEqual([]);
+    expect(conditionsOf(tw, "group-hover:focus:flex")).toContainEqual({
+      kind: "state",
+      name: "focus",
+    });
+  });
+
+  it("matches every element with :not(svg)", () => {
+    expect(conditionsOf(tw, "[&:not(svg)]:flex")).toEqual([
+      { kind: "not", inner: { kind: "or", children: [] } },
+    ]);
+  });
+
+  it("maps nth-* to An+B steps, counted from either end", () => {
+    expect(conditionsOf(tw, "nth-3:flex")).toEqual([{ kind: "state", name: "nth(0,3)" }]);
+    expect(conditionsOf(tw, "nth-[3n+1]:flex")).toEqual([{ kind: "state", name: "nth(3,1)" }]);
+    expect(conditionsOf(tw, "nth-[-n+2]:flex")).toEqual([{ kind: "state", name: "nth(-1,2)" }]);
+    expect(conditionsOf(tw, "nth-last-2:flex")).toEqual([{ kind: "state", name: "nth-last(0,2)" }]);
+  });
+
   it("maps pseudo-class states, including the structural ones", () => {
     const states: Record<string, string> = {
       "first:flex": "first",

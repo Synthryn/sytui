@@ -101,7 +101,9 @@ function isSelectorList(selector: string): boolean {
 }
 
 function resolveSelector(rule: TreeRule): string {
-  const parent = rule.parent;
+  let parent = rule.parent;
+  // Nesting reaches through at-rules: `&:focus` inside `&:hover { @media (hover) {` is one selector.
+  while (parent?.type === "atrule") parent = parent.parent;
   if (parent?.type !== "rule") return rule.selector;
   const outer = resolveSelector(parent);
   if (isSelectorList(outer) || isSelectorList(rule.selector)) return rule.selector;

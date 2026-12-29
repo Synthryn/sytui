@@ -222,6 +222,25 @@ fn structural_states_derive_from_sibling_position() {
 }
 
 #[test]
+fn nth_counts_element_siblings_from_either_end() {
+    let mut engine = family();
+    // Children 2, 3 and 4 of node 1.
+    let matching = |engine: &mut StyleConditionEngine, name: &str| {
+        [2, 3, 4].into_iter().filter(|id| active(engine, *id, &state(name))).collect::<Vec<_>>()
+    };
+    for (name, expected) in [
+        ("nth(0,2)", vec![3]),
+        ("nth(2,1)", vec![2, 4]),
+        ("nth(1,2)", vec![3, 4]),
+        ("nth(-1,2)", vec![2, 3]),
+        ("nth-last(0,1)", vec![4]),
+        ("nth-last(1,2)", vec![2, 3]),
+    ] {
+        assert_eq!(matching(&mut engine, name), expected, "{name}");
+    }
+}
+
+#[test]
 fn attributes_match_present_equal_and_whitespace_token_inclusion() {
     let mut engine = family();
     let mut e = ConditionNodeEvidence::new();
@@ -237,6 +256,11 @@ fn attributes_match_present_equal_and_whitespace_token_inclusion() {
         (attr("aria", "checked", "equal", "false"), false),
         (attr("aria", "checked", "includes", "true"), true),
         (attr("aria", "pressed", "present", ""), false),
+        (attr("data", "variant", "prefix", "prim"), true),
+        (attr("data", "variant", "suffix", "large"), true),
+        (attr("data", "variant", "substring", "ry  la"), true),
+        (attr("data", "variant", "prefix", "large"), false),
+        (attr("data", "variant", "substring", ""), false),
         (attr("data", "variant", "equal", "primary"), false),
         (attr("data", "variant", "equal", "primary  large"), true),
         (attr("data", "variant", "includes", "large"), true),
@@ -263,7 +287,7 @@ fn unsupported_contract_spellings_are_inactive_with_diagnostics() {
     for condition in [
         state("nonsense"),
         Condition::Attr { namespace: "role", name: "x", op: "present", value: "" },
-        Condition::Attr { namespace: "aria", name: "x", op: "prefix", value: "" },
+        Condition::Attr { namespace: "aria", name: "x", op: "dashmatch", value: "" },
         media("orientation", 1),
         Condition::Relation { relation: "sibling", name: "", inner: Box::new(state("hover")) },
     ] {

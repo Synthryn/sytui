@@ -371,5 +371,5 @@ pixels, so `cell:h-3 pixel:h-2` follows the route, also when it changes during a
 | `marker:text-red-500` | rejected | rejected | ENGINE `SYTUI_LIMIT_ENGINE_PSEUDO_ELEMENTS` |  |
 | `file:p-2` | rejected | rejected | ENGINE `SYTUI_LIMIT_ENGINE_PSEUDO_ELEMENTS` |  |
 | `inert` | rejected | rejected | UNKNOWN `SYTUI_LIMIT_UNKNOWN_FAMILIES` |  |
-| `nth-3:bg-red-500` | rejected | rejected | ENGINE `SYTUI_LIMIT_ENGINE_NTH_CHILD` |  |
+| `nth-of-type-3:bg-red-500` | rejected | rejected | ENGINE `SYTUI_LIMIT_ENGINE_NTH_OF_TYPE` |  |
 | `landscape:hidden` | works | works |  |  |

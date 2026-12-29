@@ -8,7 +8,7 @@ export interface Node {
   readonly [key: string]: unknown;
 }
 
-export interface RuleContext {
+interface RuleContext {
   report(finding: { readonly node: Node; readonly message: string }): void;
   readonly sourceCode: { getText(node: Node): string };
 }
@@ -40,7 +40,7 @@ export const rule = (description: string, create: Rule["create"]): Rule => ({
     }),
 });
 
-export function isNode(value: unknown): value is Node {
+function isNode(value: unknown): value is Node {
   return typeof value === "object" && value !== null && "type" in value;
 }
 
@@ -77,7 +77,7 @@ export function tagOf(open: Node | undefined): string | undefined {
 }
 
 /** A piece of class text written in the source, and the node to report it on. */
-export interface ClassText {
+interface ClassText {
   readonly node: Node;
   readonly text: string;
 }

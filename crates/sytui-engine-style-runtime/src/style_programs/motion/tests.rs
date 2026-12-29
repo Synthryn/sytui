@@ -177,6 +177,7 @@ fn a_linear_spin_wakes_only_at_each_quarter_turn() {
             properties: Vec::new(),
             timing: MotionTiming::new(0),
             animation: Some((Keyframes::Spin, timing)),
+            advance_ms: 0,
         },
         authored: BTreeMap::new(),
         tracks: BTreeMap::new(),
@@ -251,4 +252,18 @@ fn a_fade_on_cells_wakes_less_often_than_on_pixels() {
     assert_eq!(motion.wake_delay(|_| true), Some(FRAME_MICROS));
     motion.set_cell_frames(true);
     assert_eq!(motion.wake_delay(|_| true), Some(100_000));
+}
+
+#[test]
+fn an_animation_delay_overrides_the_shorthand_and_a_negative_one_starts_part_way() {
+    let pulse = |delay: i64| {
+        let mut declared = animation("pulse|1000|linear|0|0");
+        declared.push(("animation-delay", LoweredValue::Integer(delay)));
+        let mut motion = ProgramMotion { now_micros: 2_000_000, ..ProgramMotion::default() };
+        let mut styles = BTreeMap::new();
+        motion.restyle(node(), &declared, false, &mut styles, &BTreeMap::new());
+        styles.get("opacity").cloned()
+    };
+    assert_eq!(pulse(200), None, "nothing plays before the delay is over");
+    assert_eq!(pulse(-500), Some(PropertyValue::Integer(127)), "half way through at once");
 }

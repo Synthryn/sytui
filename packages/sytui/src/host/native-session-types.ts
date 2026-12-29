@@ -170,7 +170,7 @@ export interface HeldStderr {
 }
 
 /** What `validatePrograms` found wrong with one declaration of a class. */
-export interface NativeClassFinding {
+interface NativeClassFinding {
   readonly candidate: string;
   readonly code: string;
   readonly reason: string;

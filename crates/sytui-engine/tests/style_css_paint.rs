@@ -445,11 +445,13 @@ fn tailwind_gradient_candidate_set_resolves_variables_across_programs() -> TestR
     let gradient = grad(&set)?;
     assert_eq!(gradient.kind, GradientKind::Linear(LinearDirection::Angle(90.0)));
     assert_eq!(gradient.space, InterpolationSpace::Oklab);
-    assert_eq!(gradient.stops.len(), 2);
-    assert_eq!(gradient.stops[0].position.to_bits(), 0.0_f64.to_bits());
-    assert_eq!(gradient.stops[1].position.to_bits(), 100.0_f64.to_bits());
-    let Color::Rgba(first) = gradient.stops[0].color else { return Err("stop 0".into()) };
-    let Color::Rgba(last) = gradient.stops[1].color else { return Err("stop 1".into()) };
+    // The oklab mix is baked: the two named stops at the ends and the steps between them.
+    assert_eq!(gradient.stops.len(), 9);
+    let [first, .., last] = gradient.stops.as_slice() else { return Err("stops".into()) };
+    assert_eq!((first.position.to_bits(), last.position), (0.0_f64.to_bits(), 100.0));
+    let (Color::Rgba(first), Color::Rgba(last)) = (first.color, last.color) else {
+        return Err("stop colours".into());
+    };
     assert_close(first, [0xfb, 0x2c, 0x36, 255], 1);
     assert_close(last, [0x2b, 0x7f, 0xff, 255], 1);
 
@@ -458,7 +460,8 @@ fn tailwind_gradient_candidate_set_resolves_variables_across_programs() -> TestR
 
     let set = lower_programs(&[&utility, &to], None);
     let gradient = grad(&set)?;
-    assert_eq!(gradient.stops[0].color, black(0));
+    // A transparent start takes the visible hue, as a premultiplied mix does.
+    assert_eq!(gradient.stops[0].color, Color::Rgba(Rgba { r: 0x2b, g: 0x7f, b: 0xff, a: 0 }));
     Ok(())
 }
 
@@ -546,7 +549,6 @@ fn gradient_rejections() {
         ("linear-gradient(to middle, red, blue)", Reason::InvalidValue),
         ("linear-gradient(to top top, red, blue)", Reason::InvalidValue),
         ("linear-gradient(in lab, red, blue)", Reason::UnsupportedValue),
-        ("linear-gradient(in oklch longer hue, red, blue)", Reason::UnsupportedValue),
         ("linear-gradient(red 1% 2% 3%, blue)", Reason::InvalidValue),
         ("linear-gradient(nope, blue)", Reason::UnsupportedValue),
         ("radial-gradient(10px 20px at center, red, blue)", Reason::UnsupportedValue),
@@ -625,4 +627,55 @@ fn filters_lower_colour_functions_and_report_route_limited_effects() -> TestResu
     let set = lower(&[("transition-behavior", "normal")]);
     assert!(set.declarations.is_empty() && set.diagnostics.is_empty());
     Ok(())
+}
+
+#[test]
+fn gradient_mixes_like_a_browser_and_is_cut_at_the_ends_of_its_line() -> TestResult {
+    let stops = |css: &str| -> Result<Vec<(u8, u8, u8, u8, f64)>, Box<dyn std::error::Error>> {
+        let set = lower(&[("background-image", css)]);
+        Ok(grad(&set)?
+            .stops
+            .iter()
+            .filter_map(|stop| match stop.color {
+                Color::Rgba(c) => Some((c.r, c.g, c.b, c.a, stop.position)),
+                Color::CurrentColor { .. } => None,
+            })
+            .collect())
+    };
+    // Plain sRGB between opaque colours needs no extra stops.
+    assert_eq!(stops("linear-gradient(red, blue)")?.len(), 2);
+    // Fading out keeps the hue all the way.
+    let fade = stops("linear-gradient(red, transparent)")?;
+    assert!(fade.iter().all(|s| s.0 == 255 && s.1 == 0 && s.2 == 0), "{fade:?}");
+    assert_eq!(fade.last().map(|s| (s.3, s.4)), Some((0, 100.0)));
+    // In oklab the middle of black to white is darker than the sRGB grey of 128.
+    let grey = stops("linear-gradient(in oklab, black, white)")?;
+    assert_eq!(grey.iter().find(|s| (s.4 - 50.0).abs() < 0.1).map(|s| s.0), Some(99));
+    // The long way round from red to blue passes green.
+    let long = stops("linear-gradient(in hsl longer hue, red, blue)")?;
+    assert!(long.iter().any(|s| s.0 == 0 && s.1 == 255), "{long:?}");
+    let cut = stops("linear-gradient(black -100%, white 100%)")?;
+    assert_eq!((cut[0].0, cut[0].4), (128, 0.0));
+    // Tailwind writes negative angles as `calc(45deg * -1)`.
+    let set = lower(&[("background-image", "linear-gradient(calc(45deg * -1), red, blue)")]);
+    assert_eq!(grad(&set)?.kind, GradientKind::Linear(LinearDirection::Angle(315.0)));
+    Ok(())
+}
+
+#[test]
+fn transition_shorthand_expands_when_its_items_share_one_timing() {
+    let set = lower(&[("transition", "color 200ms linear, opacity 200ms linear 0ms")]);
+    let values: Vec<_> = set.declarations.iter().map(|d| (d.key, d.value.clone())).collect();
+    assert_eq!(
+        values,
+        [
+            ("transition-property", LoweredValue::Text("color,opacity".to_owned())),
+            ("transition-duration", LoweredValue::Integer(200)),
+            ("transition-delay", LoweredValue::Integer(0)),
+            ("transition-timing-function", LoweredValue::Text("linear".to_owned())),
+        ]
+    );
+    let set = lower(&[("transition", "color 100ms, opacity 400ms")]);
+    assert!(set.declarations.is_empty());
+    assert_eq!(set.diagnostics.len(), 1);
 }

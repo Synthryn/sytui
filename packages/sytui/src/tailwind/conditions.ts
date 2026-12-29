@@ -116,6 +116,13 @@ function directionOf(arg: Complex): Condition | undefined {
   return { kind: "attr", namespace: "html", name: "dir", op: "equal", value };
 }
 
+const PARTIAL_MATCHES: Record<string, "includes" | "prefix" | "suffix" | "substring"> = {
+  "~=": "includes",
+  "^=": "prefix",
+  "$=": "suffix",
+  "*=": "substring",
+};
+
 function attrConditions(s: Extract<Simple, { t: "attr" }>): Condition[] {
   const namespace = s.name.startsWith("aria-") ? "aria" : s.name.startsWith("data-") ? "data" : "";
   if (s.name === "open" && s.op === "") return [{ kind: "state", name: "expanded" }];
@@ -123,8 +130,27 @@ function attrConditions(s: Extract<Simple, { t: "attr" }>): Condition[] {
   const name = s.name.slice(namespace.length + 1);
   if (s.op === "") return [{ kind: "attr", namespace, name, op: "present", value: "" }];
   if (s.op === "=") return [{ kind: "attr", namespace, name, op: "equal", value: s.value }];
-  if (s.op === "~=") return [{ kind: "attr", namespace, name, op: "includes", value: s.value }];
+  const op = PARTIAL_MATCHES[s.op];
+  if (op !== undefined) return [{ kind: "attr", namespace, name, op, value: s.value }];
   return unsupported(`attribute operator ${s.op}`);
+}
+
+const AN_PLUS_B = /^(?:([+-]?\d*)n(?:\s*([+-])\s*(\d+))?|([+-]?\d+))$/u;
+
+/** `:nth-child(odd | even | B | An+B)` and its `-last-` form; `of <selector>` is not matched. */
+function nthCondition(s: Extract<Simple, { t: "pseudo" }>): Condition {
+  const arg = s.raw.trim().toLowerCase();
+  const fromEnd = s.name === "nth-last-child";
+  if (!fromEnd && (arg === "odd" || arg === "even")) return { kind: "state", name: arg };
+  const spelled = arg === "odd" ? "2n+1" : arg === "even" ? "2n" : arg;
+  const match = AN_PLUS_B.exec(spelled);
+  if (match === null) return unsupported(`:${s.name}(${arg})`);
+  const [, step, sign, offset, lone] = match;
+  const a =
+    step === undefined ? 0 : step === "" || step === "+" ? 1 : step === "-" ? -1 : Number(step);
+  const b = lone === undefined ? Number(`${sign ?? ""}${offset ?? 0}`) : Number(lone);
+  if (Math.abs(a) > 999999 || Math.abs(b) > 999999) return unsupported(`:${s.name}(${arg})`);
+  return { kind: "state", name: `${fromEnd ? "nth-last" : "nth"}(${a},${b})` };
 }
 
 function pseudoConditions(s: Extract<Simple, { t: "pseudo" }>, owner: string): Condition[] {
@@ -138,7 +164,7 @@ function pseudoConditions(s: Extract<Simple, { t: "pseudo" }>, owner: string): C
   }
   if (s.name === "has") return [hasConditions(s.args, owner)];
   if (s.name === "not") return [{ kind: "not", inner: argConditions(s.args, owner) }];
-  if (s.name === "nth-child") return nthChildConditions(s.raw);
+  if (s.name === "nth-child" || s.name === "nth-last-child") return [nthCondition(s)];
   return unsupported(`:${s.name}`);
 }
 
@@ -158,14 +184,8 @@ function plainPseudoConditions(s: Extract<Simple, { t: "pseudo" }>): Condition[]
       { kind: "state", name: "last" },
     ];
   }
-  if (s.name === "nth-child") return nthChildConditions(s.raw);
+  if (s.name === "nth-child" || s.name === "nth-last-child") return [nthCondition(s)];
   return unsupported(`:${s.name}`);
-}
-
-function nthChildConditions(raw: string): Condition[] {
-  const arg = raw.trim().toLowerCase();
-  if (arg === "odd" || arg === "even") return [{ kind: "state", name: arg }];
-  return unsupported(`:nth-child(${arg})`);
 }
 
 function simpleConditions(s: Simple, owner: string): Condition[] {
@@ -189,6 +209,10 @@ function simpleConditions(s: Simple, owner: string): Condition[] {
 }
 
 function compoundConditions(compound: Compound, owner: string): Condition[] {
+  // No element is an `<svg>`, so a compound that names one is valid and matches nothing.
+  if (compound.some((s) => s.t === "type" && s.name === "svg")) {
+    return [{ kind: "or", children: [] }];
+  }
   return compound.flatMap((s) => simpleConditions(s, owner));
 }
 
@@ -215,10 +239,11 @@ function flatten(c: Complex): Complex {
     const last = inner.parts.at(-1);
     if (rest.length === 0) {
       inner.parts.forEach((p, i) => push(p, i === 0 ? left : inner.combs[i - 1]));
-    } else if (inner.parts.length > 1 && last?.length === 1 && last[0]?.t === "univ") {
-      // `.x:is(ANCESTOR *)`: the wrapped compound's own simples are the subject.
+    } else if (inner.parts.length > 1 && last !== undefined) {
+      // `.x:is(ANCESTOR *)` and `:is(ANCESTOR .x):focus`: the wrapped compound's own simples and
+      // the last wrapped one describe the same subject.
       inner.parts.slice(0, -1).forEach((p, i) => push(p, i === 0 ? left : inner.combs[i - 1]));
-      push(rest, inner.combs[inner.combs.length - 1]);
+      push([...last.filter((s) => s.t !== "univ"), ...rest], inner.combs.at(-1));
     } else {
       push(compound, left);
     }

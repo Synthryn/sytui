@@ -10,7 +10,7 @@ import {
   type VirtualFeedHandle,
 } from "@synthryn/sytui";
 
-export interface Message {
+interface Message {
   readonly id: number;
   readonly from: "you" | "assistant";
   readonly text: string;
@@ -25,7 +25,7 @@ export type ReplySource = (
 ) => () => void;
 
 /** The default source: echoes the prompt back one word every 60 ms. */
-export const echoReply: ReplySource = (prompt, chunk, done) => {
+const echoReply: ReplySource = (prompt, chunk, done) => {
   const words = `You said: ${prompt}. This answer streams one word at a time.`.split(" ");
   let next = 0;
   const timer = setInterval(() => {

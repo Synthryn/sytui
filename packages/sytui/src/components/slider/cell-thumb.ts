@@ -16,8 +16,8 @@ import { PARTIAL_BLOCKS } from "../shared/bar-track.ts";
 export const ThumbTravelContext = createContext<number | null>(null);
 
 /** What a side of the thumb shows: the fill, the disabled fill or the bare track. */
-export type ThumbSide = "fill" | "disabled-fill" | "track";
-export type ThumbTone = "foreground" | "ring";
+type ThumbSide = "fill" | "disabled-fill" | "track";
+type ThumbTone = "foreground" | "ring";
 
 /** The thumb colour behind a glyph of the side before it, which fills from the left. */
 const BEFORE: Readonly<Record<ThumbTone, Readonly<Record<ThumbSide, string>>>> = {

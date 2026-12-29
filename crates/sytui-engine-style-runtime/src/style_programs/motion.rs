@@ -66,6 +66,8 @@ struct Declared {
     properties: Vec<String>,
     timing: MotionTiming,
     animation: Option<(Keyframes, MotionTiming)>,
+    /// A negative animation delay: how far into its timeline the animation starts.
+    advance_ms: u32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -160,8 +162,14 @@ fn millis(value: &LoweredValue) -> u32 {
 
 impl Declared {
     fn parse(declarations: &[(&'static str, LoweredValue)], reduced: bool) -> Self {
-        let mut declared =
-            Self { properties: Vec::new(), timing: MotionTiming::new(0), animation: None };
+        let mut declared = Self {
+            properties: Vec::new(),
+            timing: MotionTiming::new(0),
+            animation: None,
+            advance_ms: 0,
+        };
+        let mut shorthand_delay = 0;
+        let mut animation_delay = None;
         for (key, value) in declarations {
             match (*key, value) {
                 ("transition-property", LoweredValue::Text(names)) => {
@@ -179,10 +187,20 @@ impl Declared {
                     }
                 }
                 ("animation", LoweredValue::Text(text)) => {
-                    declared.animation = Self::animation(text);
+                    if let Some((kind, timing, delay)) = Self::animation(text) {
+                        declared.animation = Some((kind, timing));
+                        shorthand_delay = delay;
+                    }
                 }
+                ("animation-delay", LoweredValue::Integer(ms)) => animation_delay = Some(*ms),
                 _ => {}
             }
+        }
+        if let Some((_, timing)) = &mut declared.animation {
+            let delay = animation_delay.unwrap_or(shorthand_delay).clamp(-32_768, 32_768);
+            let ahead = u32::try_from(delay.max(0)).unwrap_or(0);
+            *timing = timing.with_delay(ahead);
+            declared.advance_ms = u32::try_from(-delay.min(0)).unwrap_or(0);
         }
         if reduced {
             // Reduced motion: values change at once and keyframes never play.
@@ -199,7 +217,8 @@ impl Declared {
                 || self.timing.duration_ms() + self.timing.delay_ms() == 0)
     }
 
-    fn animation(text: &str) -> Option<(Keyframes, MotionTiming)> {
+    /// The keyframes and timing of an `animation` text, and its delay in milliseconds.
+    fn animation(text: &str) -> Option<(Keyframes, MotionTiming, i64)> {
         let mut parts = text.split('|');
         let kind = Keyframes::named(parts.next()?)?;
         let duration = parts.next()?.parse().ok()?;
@@ -208,9 +227,8 @@ impl Declared {
         let delay = parts.next()?.parse().ok()?;
         let repeat =
             if iterations == 0 { MotionRepeat::Infinite } else { MotionRepeat::Count(iterations) };
-        let timing =
-            MotionTiming::new(duration).with_delay(delay).with_easing(curve).with_repeat(repeat);
-        Some((kind, timing))
+        let timing = MotionTiming::new(duration).with_easing(curve).with_repeat(repeat);
+        Some((kind, timing, delay))
     }
 
     fn transitions(&self, key: &str) -> bool {
@@ -471,8 +489,9 @@ impl ProgramMotion {
             glyph: None,
             overlaid: false,
         });
-        let animated_before =
-            slot.declared.animation == declared.animation && slot.animation_start.is_some();
+        let animated_before = slot.declared.animation == declared.animation
+            && slot.declared.advance_ms == declared.advance_ms
+            && slot.animation_start.is_some();
         slot.declared = declared;
         for key in REMEMBERED {
             let target = styles.get(key).cloned();
@@ -502,7 +521,9 @@ impl ProgramMotion {
         }
         slot.animation_start = match (slot.declared.animation, animated_before) {
             (Some(_), true) => slot.animation_start,
-            (Some(_), false) => Some(now),
+            (Some(_), false) => {
+                Some(now.saturating_sub(u64::from(slot.declared.advance_ms) * 1_000))
+            }
             (None, _) => None,
         };
         let current = slot.shown(now);

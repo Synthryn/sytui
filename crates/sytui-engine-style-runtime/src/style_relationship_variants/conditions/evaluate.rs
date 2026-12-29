@@ -112,6 +112,9 @@ impl<'e> Walk<'e> {
     }
 
     fn state(&mut self, subject: NodeId, name: &str) -> Tri {
+        if let Some(nth) = Nth::parse(name) {
+            return self.nth(subject, nth);
+        }
         let Some(state) = ConditionState::parse(name) else {
             self.diagnose(ConditionDiagnosticCode::UnsupportedCondition, name);
             return Tri::Unknown;
@@ -156,6 +159,25 @@ impl<'e> Walk<'e> {
         })
     }
 
+    /// Whether the subject's place among its element siblings is `step * n + offset` for some
+    /// `n >= 0`.
+    fn nth(&mut self, subject: NodeId, nth: Nth) -> Tri {
+        self.deps.insert(Dep::Ancestry(subject));
+        // A root is its own only sibling.
+        let Some(parent) = self.engine.parent_of(subject) else {
+            return Tri::of(nth.holds(1));
+        };
+        self.deps.insert(Dep::Children(parent));
+        let siblings = self.engine.children_of(parent);
+        let mut elements =
+            siblings.iter().copied().filter(|id| *id == subject || !self.engine.is_text(*id));
+        let Some(position) = elements.position(|id| id == subject) else {
+            return Tri::Unknown;
+        };
+        let index = if nth.from_end { elements.count() } else { position };
+        Tri::of(i64::try_from(index).is_ok_and(|index| nth.holds(index + 1)))
+    }
+
     fn attribute(
         &mut self,
         subject: NodeId,
@@ -175,7 +197,7 @@ impl<'e> Walk<'e> {
                 return Tri::Unknown;
             }
         };
-        if !matches!(op, "present" | "equal" | "includes") {
+        if !matches!(op, "present" | "equal" | "includes" | "prefix" | "suffix" | "substring") {
             self.diagnose(ConditionDiagnosticCode::UnsupportedCondition, op);
             return Tri::Unknown;
         }
@@ -186,7 +208,12 @@ impl<'e> Walk<'e> {
         Tri::of(match op {
             "present" => true,
             "equal" => actual == value,
-            _ => !value.is_empty() && actual.split_ascii_whitespace().any(|token| token == value),
+            // As in CSS, an empty value matches no part of an attribute.
+            _ if value.is_empty() => false,
+            "prefix" => actual.starts_with(value),
+            "suffix" => actual.ends_with(value),
+            "substring" => actual.contains(value),
+            _ => actual.split_ascii_whitespace().any(|token| token == value),
         })
     }
 
@@ -365,5 +392,33 @@ impl<'e> Walk<'e> {
             stack.extend(children.into_iter().rev());
         }
         found
+    }
+}
+
+/// The contract spelling `nth(A,B)` / `nth-last(A,B)` of `:nth-child(An+B)` and its last form.
+#[derive(Clone, Copy)]
+struct Nth {
+    step: i64,
+    offset: i64,
+    from_end: bool,
+}
+
+impl Nth {
+    fn parse(name: &str) -> Option<Self> {
+        let (from_end, args) = match name.strip_prefix("nth-last(") {
+            Some(args) => (true, args),
+            None => (false, name.strip_prefix("nth(")?),
+        };
+        let (step, offset) = args.strip_suffix(')')?.split_once(',')?;
+        Some(Self { step: step.parse().ok()?, offset: offset.parse().ok()?, from_end })
+    }
+
+    /// `position` counts from 1.
+    const fn holds(self, position: i64) -> bool {
+        let distance = position.saturating_sub(self.offset);
+        if self.step == 0 {
+            return distance == 0;
+        }
+        distance % self.step == 0 && distance / self.step >= 0
     }
 }

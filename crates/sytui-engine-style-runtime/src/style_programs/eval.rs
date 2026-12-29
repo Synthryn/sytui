@@ -135,14 +135,12 @@ pub struct InheritedPrograms {
     pub applied: Vec<(NodeId, u32)>,
 }
 
-/// `@supports` verdicts of the cell route. Tailwind guards its `in oklab` gradient interpolation,
-/// `color-mix()` opacity and browser-specific property fallbacks behind these queries. The cell
-/// painters interpolate gradients in sRGB, so that guard is unsupported and the plain fallback
-/// applies. The `color-mix()` guard is supported: the fallback bakes the theme colour in at
-/// compile time (`color-mix(in srgb, #rrggbb 50%, transparent)`), while the guarded declaration
-/// keeps `var(--color-*)` and so tracks the active theme scope.
+/// `@supports` verdicts. Tailwind guards its `in oklab` gradient interpolation, `color-mix()`
+/// opacity and browser-specific property fallbacks behind these queries. Gradients and
+/// `color-mix()` are supported: a gradient's mix is baked into extra stops, and the guarded
+/// `color-mix()` declaration keeps `var(--color-*)` and so tracks the active theme scope.
 const NATIVE_SUPPORTS: [(&str, bool); 3] = [
-    ("(background-image: linear-gradient(in lab, red, red))", false),
+    ("(background-image: linear-gradient(in lab, red, red))", true),
     ("(color: color-mix(in lab, red, red))", true),
     (
         "((-webkit-hyphens: none) and (not (margin-trim: block))) or ((-moz-orient: inline) and (not (color:rgb(from red r g b))))",

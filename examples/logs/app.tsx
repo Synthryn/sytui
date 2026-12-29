@@ -3,7 +3,7 @@
 import { type ReactElement, useState } from "react";
 import { Input, Switch, TextField, VirtualFeed } from "@synthryn/sytui";
 
-export type Level = "info" | "warn" | "error";
+type Level = "info" | "warn" | "error";
 export interface LogLine {
   readonly id: number;
   readonly level: Level;

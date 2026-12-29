@@ -17,12 +17,12 @@ import type {
 import type { DirectInteractionGraph } from "./direct-interaction-graph.ts";
 
 /** What scrolling reads of an accepted commit. */
-export interface ScrollGeometry {
+interface ScrollGeometry {
   readonly geometry?: { readonly placements: readonly ScrollPlacement[] } | undefined;
 }
 
 /** A placement with what the commit says about scrolling it. */
-export type ScrollPlacement = NativeGeometryPlacement & {
+type ScrollPlacement = NativeGeometryPlacement & {
   /** The element's `scroll-m*` classes, in cells. */
   readonly scrollMargin?: Exclude<DirectScrollInsets, number> | undefined;
   /** The container's `scroll-p*` classes, in cells. */
@@ -32,7 +32,7 @@ export type ScrollPlacement = NativeGeometryPlacement & {
 };
 
 /** A move that shows an element: where one container goes on each axis it has to move. */
-export interface RevealMove {
+interface RevealMove {
   readonly scroller: bigint;
   readonly row?: number;
   readonly column?: number;
