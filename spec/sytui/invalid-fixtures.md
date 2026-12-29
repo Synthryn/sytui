@@ -1,6 +1,6 @@
 # SyTUI malformed boundary fixtures
 
-Contract: `sytui.core:0.15`
+Contract: `sytui.core:0.16`
 
 These vectors are rejected before canonical hashing. Diagnostics contain only
 stable codes, bounded structural paths, and actionable remedies; fixture
@@ -34,7 +34,6 @@ by the package test and do not have a JSON representation.
 | `dangling-accessibility-focus`          | `AccessibilitySnapshot` | `SYTUI_CROSS_REFERENCE_INVALID`  | value         |
 | `stale-scenario-capabilities`           | `Scenario`              | `SYTUI_CROSS_REFERENCE_INVALID`  | value         |
 | `invalid-benchmark-percentiles`         | `BenchmarkResult`       | `SYTUI_CROSS_REFERENCE_INVALID`  | value         |
-| `duplicate-capability-request`          | `ExtensionManifest`     | `SYTUI_CROSS_REFERENCE_INVALID`  | value         |
 | `untrusted-critical-manifest-feature`   | `ContractManifest`      | `SYTUI_HASH_MISMATCH`            | value         |
 | `terminal-control-in-unknown-field`     | `SceneSnapshot`         | `SYTUI_SCHEMA_VALIDATION_FAILED` | value         |
 | `direct-object-cycle`                   | `SceneSnapshot`         | `SYTUI_BOUNDARY_CYCLE`           | runtime-cycle |

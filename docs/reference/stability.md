@@ -62,7 +62,7 @@ features are capability-gated and fall back to classic input.
 
 ## Compatibility
 
-- The core contract is `sytui.core:0.15`, versioned independently of the package. Branch migration
+- The core contract is `sytui.core:0.16`, versioned independently of the package. Branch migration
   logic on its `major.minor`, never on a package patch number.
 - Every package of a release has the same version and pins the others exactly.
 - Unknown critical features are refused with a remedy; unknown optional capabilities are never

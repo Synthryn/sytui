@@ -30,7 +30,7 @@ const CORE_COMMON_DEFINITIONS = {
   ...COMMON_DEFINITIONS,
   ContractIdentity: object({
     contractId: literal("sytui.core"),
-    revision: literal("0.15"),
+    revision: literal("0.16"),
   }),
 };
 
@@ -204,5 +204,5 @@ export const CORE_SCHEMA: JsonSchemaDocument = document(
     FailureRecord: FAILURE_RECORD,
     TaskOutcome: TASK_OUTCOME,
   },
-  "0.15",
+  "0.16",
 );

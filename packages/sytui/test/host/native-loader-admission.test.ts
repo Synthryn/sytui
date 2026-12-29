@@ -61,7 +61,7 @@ describe("host native loader", () => {
       packageName: "@synthryn/sytui",
       contractId: "sytui.native.slice",
       contractRevision: "0.21",
-      specRevision: "0.15",
+      specRevision: "0.16",
       napiVersion: 4,
     });
     const currentCell = currentNativeArtifactCell();
