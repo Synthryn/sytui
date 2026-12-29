@@ -160,6 +160,28 @@ pub(super) fn border_line_styles(node: &crate::node::RetainedNode) -> [crate::Bo
     })
 }
 
+/// The line styles cells draw: a solid side authored 2 pixels wide or more is a heavy line,
+/// since every width takes one cell.
+pub(super) fn cell_line_styles(node: &crate::node::RetainedNode) -> [crate::BorderLineStyle; 4] {
+    let styles = border_line_styles(node);
+    let width = |key: &str| match node.styles.get(key) {
+        Some(PropertyValue::Integer(value)) => Some(*value),
+        _ => None,
+    };
+    std::array::from_fn(|index| {
+        let side = ["Top", "Right", "Bottom", "Left"][index];
+        let lower = ["top", "right", "bottom", "left"][index];
+        let authored = width(&format!("border{side}Width"))
+            .or_else(|| width(&format!("border-{lower}-width")))
+            .or_else(|| width("borderWidth"))
+            .or_else(|| width("border-width"));
+        match (styles[index], authored) {
+            (crate::BorderLineStyle::Solid, Some(2..)) => crate::BorderLineStyle::Heavy,
+            (style, _) => style,
+        }
+    })
+}
+
 /// The outline of a node in cells: a ring outside the border box that never changes layout.
 /// Widths and offsets are authored pixels, converted per axis by that axis's cell size.
 pub(super) fn outline_nodes(

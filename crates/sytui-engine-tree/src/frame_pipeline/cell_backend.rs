@@ -14,7 +14,7 @@ use crate::CellInterior;
 
 use super::{
     FramePipelineError, FrameWarning,
-    cell_border::{BorderBox, Joins, palette_style},
+    cell_border::{BorderBox, Joins, Line, join_touching, palette_style},
     cell_text::{CellSidecar, empty_surface_frame},
 };
 use crate::{
@@ -218,9 +218,11 @@ pub(super) fn lower_to_composite(
             false
         })
     });
+    let mut lines = Vec::new();
     for ((order, _), border) in borders {
         border.append(
             &mut surfaces,
+            &mut lines,
             order,
             layer_of(sidecar, order),
             profile,
@@ -229,6 +231,8 @@ pub(super) fn lower_to_composite(
             &mut Joins::new(),
         )?;
     }
+    join_touching(&mut lines);
+    push_lines(&mut surfaces, &mut lines, profile)?;
     if outlines.is_empty() && caps_drawn.is_empty() {
         return Ok(compose(columns, rows, &surfaces)?.with_warnings(warnings));
     }
@@ -256,6 +260,7 @@ pub(super) fn lower_to_composite(
     for ((order, _), border) in outlines {
         border.append(
             &mut surfaces,
+            &mut lines,
             order,
             layer_of(sidecar, order),
             profile,
@@ -264,6 +269,7 @@ pub(super) fn lower_to_composite(
             &mut joins,
         )?;
     }
+    push_lines(&mut surfaces, &mut lines, profile)?;
     for DrawnCap { cell, bounds, order, z_index, at_box, raised } in caps_drawn {
         match content_text(cell.x, cell.y) {
             None => surfaces.extend(at_box),
@@ -283,6 +289,18 @@ pub(super) fn lower_to_composite(
         }
     }
     Ok(compose(columns, rows, &surfaces)?.with_warnings(warnings))
+}
+
+/// Turn the gathered border lines into surfaces.
+fn push_lines(
+    surfaces: &mut Vec<PaintSurface>,
+    lines: &mut Vec<Line>,
+    profile: UnicodeProfile,
+) -> Result<(), FramePipelineError> {
+    for line in lines.drain(..) {
+        surfaces.push(line.surface(profile)?);
+    }
+    Ok(())
 }
 
 /// The surfaces of a cap cell and the box that owns it.

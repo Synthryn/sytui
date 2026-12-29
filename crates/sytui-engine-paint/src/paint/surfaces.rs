@@ -163,6 +163,8 @@ pub enum BorderLineStyle {
     Dotted,
     /// Two parallel lines.
     Double,
+    /// A continuous line of 2 CSS pixels or more.
+    Heavy,
 }
 
 /// A solid rectangle paint node.
