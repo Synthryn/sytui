@@ -5,6 +5,7 @@ import type {
   DateSegment as DateSegmentData,
   DateSegmentType,
 } from "react-stately/useDateFieldState";
+import { cn } from "../../jsx/class-names.ts";
 import { useFocusable } from "../shared/focus.ts";
 import { useHover } from "../shared/hover.ts";
 import { useLocale } from "../shared/i18n.ts";
@@ -48,14 +49,13 @@ export interface DateSegmentProps extends RenderProps<DateSegmentRenderProps> {
 }
 
 const DATE_SEGMENT_CLASS_NAME =
-  "inline text-foreground data-[hovered]:bg-hover data-[hovered]:text-foreground data-[placeholder]:text-muted-foreground data-[focused]:bg-ring data-[focused]:text-ring-foreground data-[invalid]:text-destructive data-[disabled]:text-muted-foreground data-[invalid]:data-[focused]:text-ring-foreground data-[invalid]:data-[disabled]:text-muted-foreground";
+  "text-foreground data-[hovered]:bg-hover data-[hovered]:text-foreground data-[placeholder]:text-muted-foreground data-[focused]:bg-ring data-[focused]:text-ring-foreground data-[invalid]:text-destructive data-[disabled]:text-muted-foreground data-[invalid]:data-[focused]:text-ring-foreground data-[invalid]:data-[disabled]:text-muted-foreground";
 
 /**
  * On the fill of a small field on cells the parts take the box's text colour (ring or invalid),
  * and the focused part is the ring pair reversed.
  */
-const FILLED_SEGMENT_CLASS_NAME =
-  "inline data-[focused]:bg-ring-foreground data-[focused]:text-ring";
+const FILLED_SEGMENT_CLASS_NAME = "data-[focused]:bg-ring-foreground data-[focused]:text-ring";
 
 /** What a screen reader says for the segment: the month by name, the hour as a time, "Empty" while unfilled. */
 function spokenValue(
@@ -136,7 +136,7 @@ export function DateSegment(props: DateSegmentProps): ReactElement {
     isReadOnly,
     isInvalid: state.isInvalid,
   };
-  const resolved = useRenderProps({
+  const rendered = useRenderProps({
     ...props,
     values,
     defaultClassName:
@@ -147,6 +147,8 @@ export function DateSegment(props: DateSegmentProps): ReactElement {
           : `${FILLED_SEGMENT_CLASS_NAME} data-[placeholder]:text-muted-foreground data-[hovered]:bg-hover`,
     defaultChildren: shownText,
   });
+  // On the line of the others whatever class the caller puts in place of the default.
+  const resolved = { ...rendered, className: cn("inline", rendered.className) };
   const valueText = spokenValue(segment, state.dateValue, locale, state.dateFormatter);
   if (!segment.isEditable) {
     return createElement(
