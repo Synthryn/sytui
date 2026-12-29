@@ -44,13 +44,6 @@ const initialState: StarterState = Object.freeze({
   status: "ready",
 });
 
-// role is accepted by the host but missing from the intrinsic element types.
-const ROLE = {
-  navigation: { role: "navigation" },
-  region: { role: "region" },
-  status: { role: "status" },
-};
-
 const CARD = "flex flex-col gap-1 p-1 bg-muted border border-border";
 const STATUS_TONE = {
   error: "text-destructive",
@@ -111,7 +104,7 @@ export function StarterApp(): ReactElement {
       className="flex flex-col gap-1 w-full h-full bg-background text-foreground"
     >
       <div
-        {...ROLE.navigation}
+        role="navigation"
         aria-label="starter navigation"
         className="flex flex-row gap-1 px-1 bg-muted"
       >
@@ -135,7 +128,7 @@ export function StarterApp(): ReactElement {
         </Tabs>
         <span className="text-muted-foreground min-[40ch]:hidden">left/right tabs</span>
         <span className="hidden text-muted-foreground min-[40ch]:block">left/right tabs · esc cancel</span>
-        <div {...ROLE.region} aria-label="task composer" className={CARD}>
+        <div role="region" aria-label="task composer" className={CARD}>
           <span className="text-primary font-bold">new task</span>
           <TextField
             aria-label="task name input"
@@ -152,15 +145,15 @@ export function StarterApp(): ReactElement {
             />
           </TextField>
           <div className="flex flex-row gap-1">
-            <Button className="px-2 bg-primary text-primary-foreground" onPress={submit}>
+            <Button onPress={submit}>
               add task
             </Button>
-            <Button className="px-2 bg-muted text-foreground border border-border" onPress={cancel}>
+            <Button variant="secondary" onPress={cancel}>
               cancel
             </Button>
           </div>
           {state.statusKind === "error" ? (
-            <span {...ROLE.status} aria-label="task name error" className="text-destructive">
+            <span role="status" aria-label="task name error" className="text-destructive">
               {state.status}
             </span>
           ) : null}
@@ -173,11 +166,11 @@ export function StarterApp(): ReactElement {
           </span>
         </div>
         <div
-          {...ROLE.region}
+          role="region"
           aria-label="dashboard cards"
           className="flex flex-col gap-1 min-[40ch]:flex-row"
         >
-          <div {...ROLE.region} aria-label="overview card" className={CARD + " min-[40ch]:flex-1"}>
+          <div role="region" aria-label="overview card" className={CARD + " min-[40ch]:flex-1"}>
             <span className="text-foreground font-bold">overview</span>
             <span className="text-muted-foreground">{activePanel}</span>
             <span className="text-success">
@@ -187,7 +180,7 @@ export function StarterApp(): ReactElement {
                 " tracked"}
             </span>
           </div>
-          <div {...ROLE.region} aria-label="activity card" className={CARD + " min-[40ch]:flex-1"}>
+          <div role="region" aria-label="activity card" className={CARD + " min-[40ch]:flex-1"}>
             <span className="text-foreground font-bold">activity</span>
             <span className="text-muted-foreground">
               {state.tasks.length === 0 ? "No activity yet." : "added " + state.tasks.at(-1)}
@@ -197,7 +190,7 @@ export function StarterApp(): ReactElement {
         </div>
       </div>
       <div
-        {...ROLE.status}
+        role="status"
         aria-label="starter status"
         className="flex flex-col px-1 bg-muted min-[40ch]:flex-row min-[40ch]:gap-2"
       >

@@ -67,7 +67,6 @@ export interface RunOptions extends SytuiAppOptions, SytuiConfig {
   readonly strictHandlers?: boolean;
 }
 
-/** The running application, returned synchronously by `run`. */
 /** Every option `run()` reads; the type check keeps the list complete. */
 const RUN_OPTION_NAMES: Readonly<Record<keyof RunOptions, true>> = {
   actionPolicy: true,
@@ -110,6 +109,7 @@ const RUN_OPTION_NAMES: Readonly<Record<keyof RunOptions, true>> = {
   theme: true,
 };
 
+/** The running application, returned synchronously by `run`. */
 export interface SytuiHandle {
   /** Close the application from outside the tree. Idempotent; settles `waitUntilExit`. */
   exit(): void;

@@ -7,7 +7,7 @@ import type { SytuiMultiplexer, SytuiNotificationSetting } from "../react/index.
 export interface SytuiLoggingConfig {
   /** Minimum level written; `off` (the default) writes nothing. */
   readonly level?: LogLevel | "off";
-  /** JSON-lines destination; defaults to `sytui-<pid>.jsonl` in the OS temp directory. */
+  /** JSON-lines destination; defaults to `sytui-<pid>.jsonl` in the user's state directory (the temp directory if that cannot be made). */
   readonly file?: string;
 }
 
