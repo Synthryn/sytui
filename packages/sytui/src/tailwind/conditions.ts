@@ -127,6 +127,24 @@ function attrConditions(s: Extract<Simple, { t: "attr" }>): Condition[] {
   return unsupported(`attribute operator ${s.op}`);
 }
 
+const AN_PLUS_B = /^(?:([+-]?\d*)n(?:\s*([+-])\s*(\d+))?|([+-]?\d+))$/u;
+
+/** `:nth-child(odd | even | B | An+B)` and its `-last-` form; `of <selector>` is not matched. */
+function nthCondition(s: Extract<Simple, { t: "pseudo" }>): Condition {
+  const arg = s.raw.trim().toLowerCase();
+  const fromEnd = s.name === "nth-last-child";
+  if (!fromEnd && (arg === "odd" || arg === "even")) return { kind: "state", name: arg };
+  const spelled = arg === "odd" ? "2n+1" : arg === "even" ? "2n" : arg;
+  const match = AN_PLUS_B.exec(spelled);
+  if (match === null) return unsupported(`:${s.name}(${arg})`);
+  const [, step, sign, offset, lone] = match;
+  const a =
+    step === undefined ? 0 : step === "" || step === "+" ? 1 : step === "-" ? -1 : Number(step);
+  const b = lone === undefined ? Number(`${sign ?? ""}${offset ?? 0}`) : Number(lone);
+  if (Math.abs(a) > 999999 || Math.abs(b) > 999999) return unsupported(`:${s.name}(${arg})`);
+  return { kind: "state", name: `${fromEnd ? "nth-last" : "nth"}(${a},${b})` };
+}
+
 function simpleConditions(s: Simple, owner: string): Condition[] {
   switch (s.t) {
     case "univ":
@@ -158,11 +176,7 @@ function simpleConditions(s: Simple, owner: string): Condition[] {
           { kind: "state", name: "last" },
         ];
       }
-      if (s.name === "nth-child") {
-        const arg = s.raw.trim().toLowerCase();
-        if (arg === "odd" || arg === "even") return [{ kind: "state", name: arg }];
-        return unsupported(`:nth-child(${arg})`);
-      }
+      if (s.name === "nth-child" || s.name === "nth-last-child") return [nthCondition(s)];
       if ((s.name === "is" || s.name === "where" || s.name === "matches") && s.args !== undefined) {
         // Tailwind's `ltr:`/`rtl:` list `:dir()` beside its `[dir]` fallbacks; `:dir()` is the nearest-wins one.
         const dir = s.args.map(directionOf).find((found) => found !== undefined);

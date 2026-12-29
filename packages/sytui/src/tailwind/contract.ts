@@ -52,6 +52,9 @@ export const STATES = [
   "odd",
   "even",
 ] as const;
+/** `:nth-child(An+B)` and `:nth-last-child(An+B)`, spelled `nth(A,B)` and `nth-last(A,B)`. */
+export type NthState = `${"nth" | "nth-last"}(${number},${number})`;
+const NTH_STATE = /^nth(?:-last)?\(-?\d{1,6},-?\d{1,6}\)$/u;
 /** group/peer match a marked ancestor/preceding sibling; the others match any such relative. */
 const RELATIONS = ["group", "peer", "ancestor", "child", "descendant"] as const;
 type Relation = (typeof RELATIONS)[number];
@@ -60,7 +63,7 @@ type Subject = (typeof SUBJECTS)[number];
 export type Condition =
   | { kind: "and" | "or"; children: readonly Condition[] }
   | { kind: "not"; inner: Condition }
-  | { kind: "state"; name: (typeof STATES)[number] }
+  | { kind: "state"; name: (typeof STATES)[number] | NthState }
   | {
       kind: "attr";
       namespace: "aria" | "data" | "html";
@@ -156,6 +159,9 @@ function choice<T extends string>(value: unknown, choices: readonly T[]): T {
   if (found === undefined) fail("tailwind_record.value");
   return found;
 }
+function isNthState(value: unknown): value is NthState {
+  return typeof value === "string" && NTH_STATE.test(value);
+}
 function condition(value: unknown, depth: number, budget: { nodes: number }): Condition {
   if (depth > RECORD_LIMITS.conditionDepth || ++budget.nodes > RECORD_LIMITS.conditionNodes)
     fail("tailwind_record.limit");
@@ -176,7 +182,10 @@ function condition(value: unknown, depth: number, budget: { nodes: number }): Co
       return { kind: "not", inner: condition(v.inner, depth + 1, budget) };
     case "state":
       keys(v, ["kind", "name"]);
-      return { kind: "state", name: choice(v.name, STATES) };
+      return {
+        kind: "state",
+        name: isNthState(v.name) ? v.name : choice(v.name, STATES),
+      };
     case "attr":
       keys(v, ["kind", "namespace", "name", "op", "value"]);
       return {

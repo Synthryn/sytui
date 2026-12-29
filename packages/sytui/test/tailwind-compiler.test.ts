@@ -146,6 +146,14 @@ describe("condition mapping", () => {
     ]);
   });
 
+  it("maps nth-* to An+B steps, counted from either end", () => {
+    const stateOf = (candidate: string) => conditionsOf(tw, candidate);
+    expect(stateOf("nth-3:flex")).toEqual([{ kind: "state", name: "nth(0,3)" }]);
+    expect(stateOf("nth-[3n+1]:flex")).toEqual([{ kind: "state", name: "nth(3,1)" }]);
+    expect(stateOf("nth-[-n+2]:flex")).toEqual([{ kind: "state", name: "nth(-1,2)" }]);
+    expect(stateOf("nth-last-2:flex")).toEqual([{ kind: "state", name: "nth-last(0,2)" }]);
+  });
+
   it("maps pseudo-class states, including the structural ones", () => {
     const states: Record<string, string> = {
       "first:flex": "first",

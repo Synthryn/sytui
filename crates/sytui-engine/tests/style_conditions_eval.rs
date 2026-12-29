@@ -222,6 +222,25 @@ fn structural_states_derive_from_sibling_position() {
 }
 
 #[test]
+fn nth_counts_element_siblings_from_either_end() {
+    let mut engine = family();
+    // Children 2, 3 and 4 of node 1.
+    let matching = |engine: &mut StyleConditionEngine, name: &str| {
+        [2, 3, 4].into_iter().filter(|id| active(engine, *id, &state(name))).collect::<Vec<_>>()
+    };
+    for (name, expected) in [
+        ("nth(0,2)", vec![3]),
+        ("nth(2,1)", vec![2, 4]),
+        ("nth(1,2)", vec![3, 4]),
+        ("nth(-1,2)", vec![2, 3]),
+        ("nth-last(0,1)", vec![4]),
+        ("nth-last(1,2)", vec![2, 3]),
+    ] {
+        assert_eq!(matching(&mut engine, name), expected, "{name}");
+    }
+}
+
+#[test]
 fn attributes_match_present_equal_and_whitespace_token_inclusion() {
     let mut engine = family();
     let mut e = ConditionNodeEvidence::new();
