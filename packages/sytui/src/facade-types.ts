@@ -8,6 +8,7 @@ import type {
   SytuiClipboard,
   SytuiNotify,
   SytuiProgramStatusSupport,
+  SytuiTerminalProgress,
   SytuiTerminalColorsRead,
   SytuiTerminalTitle,
   SytuiWriteSequence,
@@ -638,6 +639,8 @@ export interface SytuiApp<State> {
   readonly writeSequence: SytuiWriteSequence;
   /** Asks whether the terminal keeps program status (`OSC 7501`); `false` without a physical native terminal. */
   readonly programStatusSupport: SytuiProgramStatusSupport;
+  /** Progress on the terminal's tab or taskbar, on a physical native terminal; `null` removes it. */
+  readonly terminalProgress: SytuiTerminalProgress;
   /** The terminal's own colours, asked at each call; null when it cannot be asked or is silent. */
   readonly terminalColors: SytuiTerminalColorsRead;
   /** The application keymap published alongside scene bindings: the one set last. */

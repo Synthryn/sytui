@@ -30,6 +30,7 @@ export function bindInputBindingLifecycle<State>(
     terminalTitle: app.terminalTitle,
     writeSequence: app.writeSequence,
     programStatusSupport: app.programStatusSupport,
+    terminalProgress: app.terminalProgress,
     terminalColors: app.terminalColors,
     get styleEnvironment(): SytuiApp<State>["styleEnvironment"] {
       return app.styleEnvironment;

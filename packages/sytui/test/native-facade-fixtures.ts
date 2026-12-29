@@ -1,3 +1,4 @@
+import { UNAVAILABLE_TERMINAL_PROGRESS } from "../src/terminal-services/progress.ts";
 import { UNAVAILABLE_NOTIFY } from "../src/terminal-services/notify.ts";
 import { UNAVAILABLE_PROGRAM_STATUS_SUPPORT } from "../src/terminal-services/program-status.ts";
 import { UNAVAILABLE_TERMINAL_TITLE } from "../src/terminal-services/title.ts";
@@ -580,6 +581,7 @@ function appFixture(
     notify: UNAVAILABLE_NOTIFY,
     terminalTitle: UNAVAILABLE_TERMINAL_TITLE,
     writeSequence: UNAVAILABLE_WRITE_SEQUENCE,
+    terminalProgress: UNAVAILABLE_TERMINAL_PROGRESS,
     programStatusSupport: UNAVAILABLE_PROGRAM_STATUS_SUPPORT,
     terminalColors: UNAVAILABLE_TERMINAL_COLORS,
     clipboard: {

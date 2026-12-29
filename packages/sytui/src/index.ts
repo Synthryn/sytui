@@ -69,6 +69,7 @@ export {
   useRenderContext,
   useProgramStatusSupport,
   useTerminalColors,
+  useTerminalProgress,
   useTerminalTitle,
 } from "./react/root-context.ts";
 export type { AppControls, AppServices, ScrollbackMark } from "./react/root-context.ts";

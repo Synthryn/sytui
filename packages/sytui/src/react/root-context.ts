@@ -7,6 +7,7 @@ import type {
   SytuiEnvironment,
   SytuiNotify,
   SytuiProgramStatusSupport,
+  SytuiTerminalProgress,
   SytuiTerminalColorsRead,
   SytuiTerminalTitle,
   SytuiWriteSequence,
@@ -212,6 +213,7 @@ export interface AppServices extends AppControls {
   readonly terminalTitle: SytuiTerminalTitle;
   /** Whether the terminal keeps program status; false until the application is running. */
   readonly programStatusSupport: SytuiProgramStatusSupport;
+  readonly terminalProgress: SytuiTerminalProgress;
   /** The terminal's own colours; null until the application is running. */
   readonly terminalColors: SytuiTerminalColorsRead;
   /** The detected terminal environment; the same object while nothing detected has changed. */
@@ -318,6 +320,11 @@ export function useNotify(): SytuiNotify {
 /** The terminal window title of the running application; `null` restores the person's own. */
 export function useTerminalTitle(): SytuiTerminalTitle {
   return useAppServices("useTerminalTitle").terminalTitle;
+}
+
+/** Progress on the tab or taskbar of the running application's terminal; `null` removes it. */
+export function useTerminalProgress(): SytuiTerminalProgress {
+  return useAppServices("useTerminalProgress").terminalProgress;
 }
 
 /** Asks whether the terminal of the running application keeps program status (`OSC 7501`). */

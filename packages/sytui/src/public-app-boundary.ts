@@ -187,6 +187,7 @@ export function adaptPublicApp<State>(
     terminalTitle: app.terminalTitle,
     writeSequence: app.writeSequence,
     programStatusSupport: app.programStatusSupport,
+    terminalProgress: app.terminalProgress,
     terminalColors: app.terminalColors,
     get keymap(): SytuiApp<State>["keymap"] {
       return app.keymap;

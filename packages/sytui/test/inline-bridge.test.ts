@@ -30,6 +30,7 @@ function harness(retain: number, limit = text.length, marks: readonly Scrollback
   const reports: string[] = [];
   const screen: InlineScreen = {
     disturbances: () => disturbances,
+    placeFooter: () => undefined,
     report: (sequence) => {
       reports.push(sequence);
       return Promise.resolve();

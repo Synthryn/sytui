@@ -176,6 +176,7 @@ function recordedScreen(written: string[], setFooterRows: (rows: number) => void
       return Promise.resolve();
     },
     disturbances: () => 0,
+    placeFooter: () => undefined,
     report: () => Promise.resolve(),
     rewriteAbove: () => Promise.resolve(),
     clearScrollback: () => {
