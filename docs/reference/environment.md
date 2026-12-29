@@ -8,23 +8,30 @@ CI and release tooling (`SYTUI_TEST_*`, `SYTUI_QUAL_*`, `SYTUI_BENCH_*`, `SYTUI_
 | Variable | Read by | Values | Default | Effect |
 | --- | --- | --- | --- | --- |
 | `SYTUI_LOG` | typescript | `<level>[,file=<path>]`; level `error` to `trace`, or `off` | off | Writes JSONL diagnostics to the file, by default in the user state directory. The TypeScript side merges it with the app configuration and passes the result to the native session. |
-| `SYTUI_PROFILE` | typescript | `1`, `0`, or a frame budget in milliseconds | off | Turns the developer profiling overlay on. |
+| `SYTUI_PROFILE` | typescript | `1`, `0`, a frame budget in milliseconds, or `file=<path>` | off | Turns the developer profiling overlay on. |
+| `SYTUI_LINEAR` | - | `1` | off | Linear mode for terminal screen readers: nothing is drawn, and focus changes and live region text are written as plain lines. `run({ linear })` overrides it. |
 | `SYTUI_RENDERER` | typescript | `auto`, `cell`, `kitty` | `auto` | `cell` forces the cell renderer; `kitty` opts in to Kitty graphics behind tmux. The app configuration passes its own choice to its session. |
 | `SYTUI_ESCAPE_TIMEOUT_MS` | typescript | positive whole milliseconds | 50; 1000 where the Kitty keyboard protocol is on | How long a lone Escape byte waits for the rest of a key sequence. Raise it over a slow SSH link when arrow or function keys turn into Escape and letters. |
+| `SYTUI_FILE_LINKS` | rust, typescript | `1` | off: a `file:` address is plain text | Writes local `file:` addresses as links. A click then opens whatever the address names on the machine of the terminal. |
 | `SYTUI_SHIFT_CLICK` | rust, typescript | `1` | off: the terminal keeps Shift+click for its own selection | Asks the terminal to report Shift+click to the app (XTSHIFTESCAPE), so it extends a selection in a text field. Shift then no longer selects terminal text. xterm and Ghostty honour it; Kitty cannot be changed. |
 | `SYTUI_TEXT` | typescript | `pixel`, `terminal` | `pixel` | `terminal` draws all text with the terminal's font, also over Kitty graphics, which sends far fewer bytes over a slow link. |
 | `SYTUI_COLOR_SCHEME` | typescript | `dark`, `light` | what the terminal reports | Picks the colour scheme. `run()` and app options rank above it. |
 | `SYTUI_CONTRAST` | typescript | `more`, `less`, `no-preference` | the desktop setting, else no preference | Drives the `contrast-more:` and `contrast-less:` variants. |
 | `SYTUI_REDUCED_MOTION` | typescript | `1`, `0`, `true`, `false` | the desktop setting, else off | Stops animations; drives the `motion-reduce:` variant. |
+| `SYTUI_SCREEN_READER` | typescript | `1`, `0`, `true`, `false` | off | Draws every character as terminal text a screen reader can reach: the cell renderer, ASCII borders and icons, and no animations. |
 | `SYTUI_LOCALE` | typescript | BCP 47 tag | derived from `LC_ALL`, `LC_MESSAGES`, `LANG` | Locale components format with. |
-| `SYTUI_GRAPHICS` | rust | `kitty` | unset | Declares that the terminal behind tmux or Rex shows Kitty graphics. Rex stays on the cell renderer without it or `SYTUI_RENDERER=kitty`. |
+| `SYTUI_GRAPHICS` | rust, typescript | `kitty` | unset | Declares that the terminal behind tmux or Rex shows Kitty graphics. Rex stays on the cell renderer without it or `SYTUI_RENDERER=kitty`. |
 | `SYTUI_IMAGE_COLOR_SPACE` | rust | `srgb`, `display-p3` | Display P3 on Ghostty on macOS, otherwise sRGB | Color space of uploaded image samples. |
 | `SYTUI_DEV` | typescript | `1` | unset | Set by `sytui dev` on the app it restarts; apps can read it to know they run under the dev command. |
 | `SYTUI_DEVTOOLS` | typescript | `1` | unset | With `sytui dev`, `1` or a port connects react-devtools-core to the child. |
-| `NO_COLOR` | typescript | any non-empty value | unset | Disables color. |
+| `NO_COLOR` | typescript | any non-empty value | unset | Removes colour and, unless `SYTUI_RENDERER` is set, selects the cell renderer: pictures and pixel text are not drawn. |
 | `TERM` | rust, typescript | terminal name | unset | Capability evidence and terminal identity (`xterm-kitty`, `xterm-ghostty`, `foot`, `alacritty`, `wezterm`, `tmux*`, `screen*`); `TERM=dumb` disables control sequences. |
+| `TERMINFO` | typescript | path | unset | First terminfo directory searched to prove cursor addressing for `TERM`. |
+| `TERMINFO_DIRS` | typescript | colon-separated paths | unset | Terminfo directories searched after `TERMINFO` and `~/.terminfo`. |
 | `COLORTERM` | rust, typescript | `truecolor`, `24bit`, ... | unset | Color depth evidence. |
-| `TERM_PROGRAM` | rust | terminal program name | unset | Terminal identity evidence for capability decisions and `useEnvironment()`; `tmux` names the multiplexer, not the terminal; `rex` names Rex. |
+| `FORCE_COLOR` | rust | `3`; other values are ignored | unset | States that the terminal shows 24-bit colour, also under GNU screen. |
+| `TERM_PROGRAM` | rust, typescript | terminal program name | unset | Terminal identity evidence for capability decisions and `useEnvironment()`; `tmux` names the multiplexer, not the terminal; `rex` names Rex. |
+| `TERM_PROGRAM_VERSION` | typescript | version | unset | tmux version evidence: hyperlinks are forwarded from tmux 3.4. |
 | `LC_ALL` | rust, typescript | locale such as `de_DE.UTF-8` | unset | First choice for the locale and the character-set evidence. |
 | `LC_CTYPE` | rust | locale | unset | Character-set evidence. |
 | `LC_MESSAGES` | typescript | locale | unset | Locale fallback after `LC_ALL`. |
@@ -56,11 +63,11 @@ CI and release tooling (`SYTUI_TEST_*`, `SYTUI_QUAL_*`, `SYTUI_BENCH_*`, `SYTUI_
 | `WEZTERM_PANE` | - | non-empty | unset | Terminal identity evidence: WezTerm. |
 | `WEZTERM_EXECUTABLE` | - | path | unset | Terminal identity evidence: WezTerm. |
 | `ITERM_SESSION_ID` | - | non-empty | unset | Terminal identity evidence: iTerm2. |
-| `LC_TERMINAL` | - | terminal name | unset | `iTerm2` is terminal identity evidence for iTerm2, and survives SSH where `TERM_PROGRAM` does not. |
+| `LC_TERMINAL` | typescript | terminal name | unset | `iTerm2` is terminal identity evidence for iTerm2, and survives SSH where `TERM_PROGRAM` does not. |
 | `ALACRITTY_SOCKET` | - | path | unset | Terminal identity evidence: Alacritty. |
 | `WT_SESSION` | - | non-empty | unset | Terminal identity evidence: Windows Terminal; turns on 24-bit color, also inside WSL. |
 | `KONSOLE_VERSION` | - | version | unset | Terminal identity evidence: Konsole. |
-| `VTE_VERSION` | - | version | unset | Terminal identity evidence: a VTE terminal such as GNOME Terminal. |
+| `VTE_VERSION` | typescript | version | unset | Terminal identity evidence: a VTE terminal such as GNOME Terminal. |
 | `SYTUI_WRITE_RETRY_MS` | rust | milliseconds | no limit; 1500 at exit | How long a write waits for a terminal that takes no bytes; every drained byte renews the wait. Unset, frames, probes, setup and controls wait until the terminal reads again, and restoring at exit waits 1500. Set, it limits the first and can shorten the second, and a run that reaches it fails and restores the terminal. |
 | `WAYLAND_DISPLAY` | typescript | Wayland socket name | unset | Reads the clipboard with `wl-paste` when the terminal cannot answer. |
 | `DISPLAY` | typescript | X display name | unset | Reads the clipboard with `xclip` when the terminal cannot answer and `WAYLAND_DISPLAY` is unset. |

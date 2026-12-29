@@ -1,5 +1,11 @@
 [
   {
+    "code": "SYTUI_ACCESSIBILITY_NODE_LIMIT",
+    "area": "ACCESSIBILITY",
+    "file": "packages/sytui/src/direct-interaction-snapshot.ts",
+    "remedy": ""
+  },
+  {
     "code": "SYTUI_ADAPTER_INPUT_INVALID",
     "area": "ADAPTER",
     "file": "packages/sytui/src/adapters-internals.ts",
@@ -268,8 +274,8 @@
     "code": "SYTUI_CONFIG_TYPESCRIPT_UNSUPPORTED",
     "area": "CONFIG",
     "file": "packages/sytui/src/config/load.ts",
-    "message": "… could not be loaded: this runtime cannot run TypeScript config files",
-    "remedy": "run under Node 22.18+ or 24 (type stripping; erasable syntax only), tsx or bun, or rename the file to sytui.config.mjs"
+    "message": "… could not be loaded: it uses TypeScript that Node cannot strip (enum, namespace, parameter properties)${cause instanceof Error ? ",
+    "remedy": "use erasable TypeScript syntax only in the config file, or run under tsx or bun"
   },
   {
     "code": "SYTUI_CONTRACT_REVISION_UNSUPPORTED",
@@ -542,7 +548,7 @@
     "area": "IMAGE",
     "file": "crates/sytui-engine-tree/src/rich_media_diagnostics.rs",
     "message": "Image decoding failed; supply a bounded PNG or JPEG",
-    "remedy": ""
+    "remedy": "supply a bounded PNG or JPEG"
   },
   {
     "code": "SYTUI_INPUT_INVALID_TIMESTAMP",
@@ -640,17 +646,10 @@
     "remedy": ""
   },
   {
-    "code": "SYTUI_LIMIT_DESIGN_CARET_COLOR",
-    "area": "LIMIT",
-    "file": "crates/sytui-engine-style-runtime/src/style_programs/limits.rs",
-    "message": "the cell route keeps the terminal's own cursor colour; the Kitty route sets it while an input is focused",
-    "remedy": ""
-  },
-  {
     "code": "SYTUI_LIMIT_DESIGN_CELL_TRANSFORM",
     "area": "LIMIT",
     "file": "crates/sytui-engine-style-runtime/src/style_programs/limits.rs",
-    "message": "translate and scale move and resize a box by pixels; the cell route keeps the layout box, so they change nothing there, with or without a transition",
+    "message": "scale resizes a box by pixels; the cell route keeps the layout box, so it changes nothing there, with or without a transition",
     "remedy": ""
   },
   {
@@ -668,6 +667,13 @@
     "remedy": ""
   },
   {
+    "code": "SYTUI_LIMIT_ENGINE_CLIP_TEXT",
+    "area": "LIMIT",
+    "file": "crates/sytui-engine-style-runtime/src/style_programs/limits.rs",
+    "message": "a background cannot be cut to the shape of text; it is dropped and transparent text takes its first colour",
+    "remedy": ""
+  },
+  {
     "code": "SYTUI_LIMIT_ENGINE_CUSTOM_KEYFRAMES",
     "area": "LIMIT",
     "file": "crates/sytui-engine-style-runtime/src/style_programs/limits.rs",
@@ -679,6 +685,13 @@
     "area": "LIMIT",
     "file": "crates/sytui-engine-style-runtime/src/style_programs/limits.rs",
     "message": "a font size in %, vw, vh or ch needs the parent size, the viewport or the cell size when the style is read, so it is dropped",
+    "remedy": ""
+  },
+  {
+    "code": "SYTUI_LIMIT_ENGINE_GRADIENT_CENTER",
+    "area": "LIMIT",
+    "file": "crates/sytui-engine-style-runtime/src/style_programs/limits.rs",
+    "message": "radial and conic gradients are drawn around the centre of the box; the position after `at` changes nothing",
     "remedy": ""
   },
   {
@@ -754,114 +767,6 @@
     "area": "MODE",
     "file": "packages/sytui/src/host/mode-lease-acquisition.ts",
     "message": "surface-entry capacity",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_MOTION_DISABLED",
-    "area": "MOTION",
-    "file": "crates/sytui-engine-style/src/motion/validation.rs",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_MOTION_DUPLICATE",
-    "area": "MOTION",
-    "file": "crates/sytui-engine-style/src/motion/validation.rs",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_MOTION_INTERPOLATION_ARITHMETIC_OVERFLOW",
-    "area": "MOTION",
-    "file": "crates/sytui-engine-style/src/motion_interpolation/model.rs",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_MOTION_INTERPOLATION_BOUNDS_EXCEEDED",
-    "area": "MOTION",
-    "file": "crates/sytui-engine-style/src/motion_interpolation/model.rs",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_MOTION_INTERPOLATION_INVALID_PROGRESS",
-    "area": "MOTION",
-    "file": "crates/sytui-engine-style/src/motion_interpolation/model.rs",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_MOTION_INTERPOLATION_INVALID_TIMING",
-    "area": "MOTION",
-    "file": "crates/sytui-engine-style/src/motion_interpolation/model.rs",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_MOTION_INTERPOLATION_MISSING_VALUE",
-    "area": "MOTION",
-    "file": "crates/sytui-engine-style/src/motion_interpolation/model.rs",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_MOTION_INTERPOLATION_PROPERTY_MISMATCH",
-    "area": "MOTION",
-    "file": "crates/sytui-engine-style/src/motion_interpolation/model.rs",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_MOTION_INTERPOLATION_UNSUPPORTED_VALUE",
-    "area": "MOTION",
-    "file": "crates/sytui-engine-style/src/motion_interpolation/model.rs",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_MOTION_INTERPOLATION_VALUE_KIND_MISMATCH",
-    "area": "MOTION",
-    "file": "crates/sytui-engine-style/src/motion_interpolation/model.rs",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_MOTION_INVALID_VALUE",
-    "area": "MOTION",
-    "file": "crates/sytui-engine-style/src/motion/validation.rs",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_MOTION_LIMIT_EXCEEDED",
-    "area": "MOTION",
-    "file": "crates/sytui-engine-style/src/motion/validation.rs",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_MOTION_MISSING_KEYFRAMES",
-    "area": "MOTION",
-    "file": "crates/sytui-engine-style/src/motion/validation.rs",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_MOTION_NON_ANIMATABLE_PROPERTY",
-    "area": "MOTION",
-    "file": "crates/sytui-engine-style/src/motion/validation.rs",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_MOTION_SIMPLIFIED",
-    "area": "MOTION",
-    "file": "crates/sytui-engine-style/src/motion/validation.rs",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_MOTION_UNKNOWN_PROPERTY",
-    "area": "MOTION",
-    "file": "crates/sytui-engine-style/src/motion/validation.rs",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_MOTION_UNSUPPORTED_PROPERTY",
-    "area": "MOTION",
-    "file": "crates/sytui-engine-style/src/motion/validation.rs",
-    "remedy": ""
-  },
-  {
-    "code": "SYTUI_MOTION_VALUE_KIND_MISMATCH",
-    "area": "MOTION",
-    "file": "crates/sytui-engine-style/src/motion/validation.rs",
     "remedy": ""
   },
   {
@@ -1114,7 +1019,7 @@
     "code": "SYTUI_REACT_INCOMPATIBLE_VERSION",
     "area": "REACT",
     "file": "packages/sytui/src/react/compatibility.ts",
-    "remedy": "Install react@19.3.0 and react-reconciler@0.34.0, remove incompatible overrides, and reinstall sytui."
+    "remedy": ""
   },
   {
     "code": "SYTUI_REENTRANT_QUEUE_WAIT",
@@ -1320,6 +1225,13 @@
     "file": "packages/sytui/src/host/native-cell-opacity-error.ts",
     "message": "opacity below 100% cannot be represented by ANSI cells",
     "remedy": ""
+  },
+  {
+    "code": "SYTUI_THEME_INVALID",
+    "area": "THEME",
+    "file": "packages/sytui/src/direct-app-assembly.ts",
+    "message": "tailwind.theme is not valid CSS: … at line …, column …",
+    "remedy": "fix the CSS passed as tailwind.theme"
   },
   {
     "code": "SYTUI_THEME_UNRESOLVED",
