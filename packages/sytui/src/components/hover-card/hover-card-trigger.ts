@@ -95,8 +95,12 @@ export function HoverCardTrigger(given: HoverCardTriggerProps): ReactElement {
   });
   useEffect(() => () => timer.current?.cancel(), []);
   useEffect(() => {
-    if (!open.isOpen) dropCardHolds();
-    else if (isDisabled) dismiss();
+    if (!open.isOpen) {
+      // Closed by the app with focus inside: the popover hands the focus back to the trigger,
+      // which must count as a return and not as new keyboard focus.
+      if (holds.current.has("card-focus")) returning.current = true;
+      dropCardHolds();
+    } else if (isDisabled) dismiss();
   });
   useDismiss(triggerRef, { isOpen: open.isOpen, close: dismiss });
   const buttonOuter = useContext(ButtonContext);
@@ -119,7 +123,10 @@ export function HoverCardTrigger(given: HoverCardTriggerProps): ReactElement {
     cardProps: {
       onHoverStart: () => enter("card-hover"),
       onHoverEnd: () => leave("card-hover"),
-      onFocusWithin: () => enter("card-focus"),
+      // A press in the card focuses it without keeping it open once the pointer has left.
+      onFocusWithin: (event) => {
+        if (event.focusVisible === true) enter("card-focus");
+      },
       onBlurWithin: () => leave("card-focus"),
     },
   };

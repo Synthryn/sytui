@@ -1,5 +1,6 @@
 import { createContext, type RefObject } from "react";
 import type { DirectHandle } from "../../react/index.ts";
+import type { StateEvent } from "../shared/events.ts";
 
 export interface HoverCardTriggerValue {
   readonly isOpen: boolean;
@@ -11,7 +12,7 @@ export interface HoverCardTriggerValue {
   readonly cardProps: {
     readonly onHoverStart: () => void;
     readonly onHoverEnd: () => void;
-    readonly onFocusWithin: () => void;
+    readonly onFocusWithin: (event: StateEvent) => void;
     readonly onBlurWithin: () => void;
   };
 }
