@@ -22,7 +22,7 @@ Behind tmux SyTUI stays on the cell route, because tmux re-renders the screen an
 forward Kitty graphics by default. To opt in, when the outer terminal supports Kitty graphics
 (Kitty or Ghostty), enable passthrough in `~/.tmux.conf` and declare the route:
 
-```tmux
+```sh
 set -g allow-passthrough all
 set -as terminal-features ",xterm-kitty:RGB:usstyle"
 ```
