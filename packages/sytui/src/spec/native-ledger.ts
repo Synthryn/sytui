@@ -328,7 +328,7 @@ export const TRUSTED_NATIVE_SLICE_REVISION_LEDGER: NativeSliceRevisionLedger = O
       revision: SYTUI_NATIVE_SLICE_REVISION,
       specRevision: SYTUI_NATIVE_SLICE_SPEC_REVISION,
       protocolRevision: SYTUI_NATIVE_SLICE_PROTOCOL_REVISION,
-      manifestDigest: "917663a92d70abbb2cb603390fef0e739267a0554a46cb4ce84f73a6499464a6",
+      manifestDigest: "26a4fadf24b6620651f57cb753248ef50f5fd3f7cdd6026266bbe688d1a96093",
     }),
   ]),
 });
