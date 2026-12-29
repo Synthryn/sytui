@@ -1,4 +1,5 @@
 import type { HandlerErrorReporter } from "./handler-errors.ts";
+import { suspendWithRows } from "./host/captured-output.ts";
 import { appTerminalLoan } from "./app-terminal-loan.ts";
 import { createSelectionInputRelay } from "./selection-paint.ts";
 import { createNodeTerminalApp } from "./host/terminal-factory.ts";
@@ -394,7 +395,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
         jobControlOptions: request.jobControlOptions,
         jobControlSuspended: () => {
           callbacks[0]();
-          lease.session?.suspendTerminal?.();
+          suspendWithRows(lease.session);
         },
         onRead: (receipt) => {
           request.onRead?.(receipt);

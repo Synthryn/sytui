@@ -988,7 +988,7 @@ describe("SyTUI stdio terminal boundary", () => {
     });
     expect(terminal.handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
 
-    expect(() => output.write("\u001b[2J".repeat(20_000))).toThrow("post-transform byte limit");
+    expect(() => output.write("x\u001b[2J".repeat(20_000))).toThrow("post-transform byte limit");
     expect(terminal.handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
   });
 
