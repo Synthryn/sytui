@@ -34,6 +34,13 @@ describe("terminal model SGR", () => {
     expect(indexed?.style).toMatchObject({ foreground: "red", underlineColor: "ansi256:200" });
   });
 
+  it("reads a styled underline as an underline and 4:0 as its end", () => {
+    const [curly, off] = writes(`${ESC}[4:3ma${ESC}[4:0mb`);
+    expect(curly?.style.attributes).toEqual(["underline"]);
+    expect(off?.style.attributes).toEqual([]);
+    expect(() => writes(`${ESC}[4:9m`)).toThrow("malformed terminal model SGR parameter");
+  });
+
   it("drops the underline colour with SGR 59", () => {
     const [, after] = writes(`${ESC}[58;5;1ma${ESC}[39;49;59mb`);
     expect(after?.style.underlineColor).toBe("default");
