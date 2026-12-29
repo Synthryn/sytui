@@ -28,7 +28,7 @@ const items = <Props extends object>(
 
 const listed = (name: string) => ({ id: name, children: name });
 const scroller = (child: ReactNode): ReactElement =>
-  h("div", { className: "overflow-y-auto flex-col", style: { maxHeight: "6rem" } }, child);
+  h("div", { className: "overflow-y-auto flex flex-col", style: { maxHeight: "6rem" } }, child);
 const popup = (list: ReactElement): ReactElement => h(Popover, null, scroller(list));
 
 /** Each collection with the focus on an item, inside a box that scrolls. */
@@ -131,7 +131,7 @@ describe("a list that was rendered again", () => {
 
 /** Two rows each, so the last one in view is cut in half. */
 const TALL = NAMES.map((name) =>
-  h("div", { className: "flex-col" }, h("span", null, name), h("span", null, "more")),
+  h("div", { className: "flex flex-col" }, h("span", null, name), h("span", null, "more")),
 );
 
 const firstRow = (view: Mounted): string => view.frame().split("\n")[0]?.trim() ?? "";
@@ -158,7 +158,7 @@ describe("the pointer over a half-visible row", () => {
     ],
   ])("focuses it and scrolls nothing in %s", async (_name, list) => {
     const view = await mount(
-      h("div", { className: "overflow-y-auto flex-col", style: { height: "5lh" } }, list),
+      h("div", { className: "overflow-y-auto flex flex-col", style: { height: "5lh" } }, list),
       { columns: 40, rows: 12 },
     );
     await view.user.hover(view.getByText("item 2"));
@@ -176,7 +176,7 @@ describe("the pointer over a half-visible row", () => {
           {
             "aria-label": "l",
             shouldFocusOnHover: true,
-            className: "overflow-y-auto flex-col",
+            className: "overflow-y-auto flex flex-col",
             style: { height: "5lh" },
           },
           ...TALL.map((body, index) => h(ListBoxItem, { key: index, textValue: "x" }, body)),

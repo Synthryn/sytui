@@ -14,7 +14,7 @@ import {
 function tree(): ReactElement {
   return createElement(
     "view",
-    { className: "flex-col" },
+    { className: "flex flex-col" },
     createElement(Button, { size: "small" }, "first"),
     createElement(Button, { size: "small" }, "chosen field"),
     createElement(Button, { size: "small", isDisabled: true }, "disabled"),

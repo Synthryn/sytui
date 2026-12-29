@@ -29,7 +29,7 @@ const THEME = {
 } as const;
 
 const column = (...children: ReactElement[]): ReactElement =>
-  h("view", { className: "flex-col w-[30ch]" }, ...children);
+  h("view", { className: "flex flex-col w-[30ch]" }, ...children);
 
 /** Holds the focus, so that the fields before it are first measured without a ring. */
 const elsewhere = h(Button, { autoFocus: true }, "elsewhere");
@@ -284,10 +284,15 @@ describe("field size", () => {
       h(
         "view",
         { className: "flex flex-row w-[50ch]" },
-        h("view", { className: "flex-col w-[24ch]" }, select(), h("text", null, "below select")),
         h(
           "view",
-          { className: "flex-col w-[24ch]" },
+          { className: "flex flex-col w-[24ch]" },
+          select(),
+          h("text", null, "below select"),
+        ),
+        h(
+          "view",
+          { className: "flex flex-col w-[24ch]" },
           h(Input, { "aria-label": "Name", defaultValue: "name" }),
           h("text", null, "below input"),
         ),
