@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { fireAndReport } from "./runtime/promise-observation.ts";
-import { realpathSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseDevArguments, runDev, SytuiDevError } from "./dev.ts";
 import { parseTestArguments, runTests } from "./test-command.ts";
@@ -12,6 +12,7 @@ const USAGE =
   "usage: sytui starter <directory> [--name <package-name>]\n" +
   "       sytui dev <entry> [--watch <path>]... [--inspect[=<port>]] [-- <app arguments>]\n" +
   "       sytui test [<file>...] [-- <node --test options>]\n" +
+  "       sytui editor-css [--theme <file.css>]\n" +
   "       sytui --help\n" +
   "       sytui --version";
 
@@ -56,6 +57,18 @@ function reportTestFailure(cause: unknown): void {
     `sytui test: ${cause instanceof SytuiDevError ? cause.message : String(cause)}\n`,
   );
   process.exitCode = 1;
+}
+
+async function printEditorCss(arguments_: readonly string[]): Promise<void> {
+  const [flag, file, ...more] = arguments_;
+  if (flag !== undefined && (flag !== "--theme" || file === undefined || more.length > 0)) {
+    throw new SytuiDevError(`unknown editor-css arguments: ${arguments_.join(" ")}`);
+  }
+  // Loaded here: it brings the class compiler and the native addon.
+  const { editorCss } = await import("./editor-css.ts");
+  process.stdout.write(
+    await editorCss(file === undefined ? {} : { theme: readFileSync(file, "utf8") }),
+  );
 }
 
 function run(arguments_: readonly string[]): void {
@@ -110,6 +123,15 @@ function run(arguments_: readonly string[]): void {
     } catch (cause: unknown) {
       reportTestFailure(cause);
     }
+    return;
+  }
+  if (command === "editor-css") {
+    fireAndReport(printEditorCss(rest), (cause) => {
+      process.stderr.write(
+        `sytui editor-css: ${cause instanceof Error ? cause.message : String(cause)}\n`,
+      );
+      process.exitCode = 1;
+    });
     return;
   }
   if (command !== "starter") {

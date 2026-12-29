@@ -9,6 +9,7 @@ import { leadsWithLimitId, limitReason } from "../react/direct/class-limits.ts";
 import {
   createTailwindCompiler,
   tailwindSource,
+  type TailwindCompiler,
   type TailwindCompilerOptions,
 } from "../tailwind/compiler.ts";
 import { encodeProgramRecord } from "../tailwind/contract.ts";
@@ -25,6 +26,40 @@ export type ClassCheck = (classes: readonly string[]) => ReadonlyMap<string, Cla
 /** `group` and `peer` (optionally named) are markers: Tailwind emits no CSS for them. */
 const MARKER = /^(?:group|peer)(?:\/.+)?$/u;
 
+/** The verdicts of one compiler on `classes`; the classes it takes as they are have none. */
+export function judgeClasses(
+  compiler: TailwindCompiler,
+  classes: readonly string[],
+  names: readonly string[],
+): ReadonlyMap<string, ClassVerdict> {
+  // Absent only from an addon built before the check existed; unknown and unrepresentable classes
+  // are still found by the compiler then.
+  const validate = loadNativeBinding().validatePrograms;
+  const found = new Map<string, ClassVerdict>();
+  const { records, unknown, unsupported } = compiler.compileClasses(classes.join(" "));
+  for (const token of unknown) {
+    if (MARKER.test(token)) continue;
+    const near = nearest(token, names);
+    const hint = near === undefined ? "" : ` Did you mean "${near}"?`;
+    found.set(token, { kind: "refused", message: `"${token}" is not a class.${hint}` });
+  }
+  for (const { candidate, reason } of unsupported) {
+    found.set(candidate, {
+      kind: "refused",
+      message: `"${candidate}" cannot work in a terminal: ${limitReason(reason)}.`,
+    });
+  }
+  for (const { candidate, code, reason } of validate?.(records.map(encodeProgramRecord)) ?? []) {
+    const inert = leadsWithLimitId(code);
+    if (inert && found.get(candidate)?.kind === "refused") continue;
+    found.set(candidate, {
+      kind: inert ? "inert" : "refused",
+      message: `"${candidate}" ${inert ? "changes nothing" : "cannot work"}: ${reason}.`,
+    });
+  }
+  return found;
+}
+
 export async function createClassCheck(
   options: Pick<TailwindCompilerOptions, "theme" | "customVariants">,
 ): Promise<ClassCheck> {
@@ -32,39 +67,14 @@ export async function createClassCheck(
   const compiler = await createTailwindCompiler(themed);
   const system = await __unstable__loadDesignSystem(tailwindSource(themed).source, { base: "/" });
   const names = system.getClassList().map(([name]) => name);
-  // Absent only from an addon built before the check existed; unknown and unrepresentable classes
-  // are still found by the compiler then.
-  const validate = loadNativeBinding().validatePrograms;
   const seen = new Map<string, ClassVerdict | null>();
-
-  const judge = (fresh: readonly string[]): void => {
-    for (const token of fresh) seen.set(token, null);
-    const { records, unknown, unsupported } = compiler.compileClasses(fresh.join(" "));
-    for (const token of unknown) {
-      if (MARKER.test(token)) continue;
-      const near = nearest(token, names);
-      const hint = near === undefined ? "" : ` Did you mean "${near}"?`;
-      seen.set(token, { kind: "refused", message: `"${token}" is not a class.${hint}` });
-    }
-    for (const { candidate, reason } of unsupported) {
-      seen.set(candidate, {
-        kind: "refused",
-        message: `"${candidate}" cannot work in a terminal: ${limitReason(reason)}.`,
-      });
-    }
-    for (const { candidate, code, reason } of validate?.(records.map(encodeProgramRecord)) ?? []) {
-      const inert = leadsWithLimitId(code);
-      if (inert && seen.get(candidate)?.kind === "refused") continue;
-      seen.set(candidate, {
-        kind: inert ? "inert" : "refused",
-        message: `"${candidate}" ${inert ? "changes nothing" : "cannot work"}: ${reason}.`,
-      });
-    }
-  };
 
   return (classes) => {
     const fresh = [...new Set(classes.filter((token) => !seen.has(token)))];
-    if (fresh.length > 0) judge(fresh);
+    if (fresh.length > 0) {
+      const verdicts = judgeClasses(compiler, fresh, names);
+      for (const token of fresh) seen.set(token, verdicts.get(token) ?? null);
+    }
     const found = new Map<string, ClassVerdict>();
     for (const token of classes) {
       const verdict = seen.get(token);
