@@ -21,6 +21,8 @@ import {
   checkPropCount,
   classNameOf,
   emitCreateProperties,
+  emitMaskedValue,
+  TRUE,
   emitUpdateProperties,
   idKey,
   inputText,
@@ -261,6 +263,7 @@ export class DirectSink {
       previous,
       next,
       this.#operations,
+      this.#typed.get(instance),
     );
     if (previous.id !== next.id) {
       this.#unregisterId(instance, previous.id);
@@ -280,7 +283,9 @@ export class DirectSink {
     this.#typed.set(instance, value);
     instance.text = this.#syncText(instance, inputText(instance.props, value));
     this.#emitCaret(instance);
-    if (instance.emitted) this.#noteEvidence(instance);
+    if (!instance.emitted) return;
+    this.#noteEvidence(instance);
+    emitMaskedValue(instance.handle, instance.props, value, this.#operations);
   }
 
   /** Records the caret the host reports for an input; native offsets are bytes of its current value. */
@@ -611,11 +616,14 @@ export class DirectSink {
         before,
       });
     }
-    if (instance.type !== "#text") {
+    if (instance.type === "#text") {
+      // Sibling selectors skip loose text, which the engine cannot tell from a text element.
+      operations.push({ kind: "set-property", handle, name: "looseText", value: TRUE });
+    } else {
       this.#syncClasses(instance);
       this.#noteEvidence(instance);
       this.classContexts.set(handle.node, contextOf(instance));
-      emitCreateProperties(handle, kind, instance.props, operations);
+      emitCreateProperties(handle, kind, instance.props, operations, this.#typed.get(instance));
       this.#registerId(instance);
     }
     this.#mounted += 1;

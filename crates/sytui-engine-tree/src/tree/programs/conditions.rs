@@ -1,5 +1,7 @@
 //! Keeps the condition engine's topology and evidence in step with the retained tree.
 
+use sytui_protocol::PropertyValue;
+
 use super::{
     BTreeMap, BTreeSet, Condition, ConditionError, ConditionState, ConditionTarget, EngineResult,
     EngineState, HostHandle, Mutation, NodeId, NodeKind, ProgramRecord, ROOT_THEME_SCOPE,
@@ -54,7 +56,10 @@ impl EngineState {
     }
 
     fn mark_text_condition(&mut self, id: NodeId) {
-        if self.nodes.get(&id).is_some_and(|node| node.kind == NodeKind::Text) {
+        // A `span` or `p` is a text node too: only the host knows which ones are loose strings.
+        if self.nodes.get(&id).is_some_and(|node| {
+            node.properties.get("looseText") == Some(&PropertyValue::Bool(true))
+        }) {
             self.program_eval.conditions.mark_text(id);
         }
     }

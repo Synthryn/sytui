@@ -267,12 +267,28 @@ function takesPress(props: Props): boolean {
   );
 }
 
+/**
+ * The engine masks an input's `value` property, which a field with no `value` prop does not
+ * otherwise have.
+ */
+export function emitMaskedValue(
+  handle: SliceHandle,
+  props: Props,
+  typed: string | undefined,
+  operations: SliceMutation[],
+): void {
+  if (props.inputMask !== true || props.value !== undefined) return;
+  const value: SlicePropertyValue = { kind: "text", value: inputValue(props, typed) };
+  operations.push({ kind: "set-property", handle, name: "value", value });
+}
+
 /** Properties emitted when a node is created. */
 export function emitCreateProperties(
   handle: SliceHandle,
   kind: DirectKind,
   props: Props,
   operations: SliceMutation[],
+  typed?: string,
 ): void {
   for (const name of Object.keys(props)) {
     if (isReserved(kind, name)) continue;
@@ -287,11 +303,12 @@ export function emitCreateProperties(
   if (kind === "input") {
     operations.push({ kind: "set-property", handle, name: "inputFocused", value: FALSE });
     diffMaps(handle, new Map(), semanticProperties(props.semantics, props.inputMask), operations);
+    emitMaskedValue(handle, props, typed, operations);
   }
 }
 
 const FALSE: SlicePropertyValue = Object.freeze({ kind: "bool", value: false });
-const TRUE: SlicePropertyValue = Object.freeze({ kind: "bool", value: true });
+export const TRUE: SlicePropertyValue = Object.freeze({ kind: "bool", value: true });
 
 /**
  * Properties emitted for a prop change; shallow by reference, no clones.
@@ -305,6 +322,7 @@ export function emitUpdateProperties(
   previous: Props,
   next: Props,
   operations: SliceMutation[],
+  typed?: string,
 ): boolean {
   let changed = false;
   for (const name of Object.keys(next)) {
@@ -345,6 +363,13 @@ export function emitUpdateProperties(
       semanticProperties(next.semantics, next.inputMask),
       operations,
     );
+  }
+  if (kind === "input") {
+    const unmasked = previous.inputMask === true && next.inputMask !== true;
+    if (unmasked && previous.value === undefined && next.value === undefined) {
+      operations.push({ kind: "remove-property", handle, name: "value" });
+    }
+    emitMaskedValue(handle, next, typed, operations);
   }
   return changed;
 }
