@@ -1,6 +1,7 @@
 //! Retained style keys and the validation of the values retained rendering reads.
 
 use super::model::contains_rect;
+use super::radii::{corner_fractions, style_corner_radii, style_radius};
 use crate::SHADOW_KEYS;
 use crate::StyleUnitAxis;
 use crate::layout_mapping::PaintLengths;
@@ -52,40 +53,6 @@ pub(super) const STYLE_GRADIENT_DIRECTION: &str = "gradientDirection";
 pub(super) const STYLE_SHADOW_INSET: &str = "shadowInset";
 pub(super) const STYLE_GRADIENT_SHAPE: &str = "gradientShape";
 pub(super) const STYLE_TEXT_POLICY: &str = "textPolicy";
-
-/// The radii retained as a percentage of the box, as fractions of it, clockwise from the
-/// top-left; a corner's own radius overrides the box's.
-pub(super) fn corner_fractions(node: &crate::node::RetainedNode) -> [Option<f64>; 4] {
-    STYLE_CORNER_RADII.map(|key| {
-        match node.styles.get(key).or_else(|| node.styles.get(STYLE_RADIUS)) {
-            Some(PropertyValue::Text(value)) => {
-                let percent: f64 = value.as_str().strip_suffix('%')?.parse().ok()?;
-                Some(percent.clamp(0.0, 100_000.0) / 100.0)
-            }
-            _ => None,
-        }
-    })
-}
-
-/// A radius in logical pixels; zero for a percentage, which the lowering resolves on the box.
-fn style_radius(node: &crate::node::RetainedNode, key: &str) -> Result<u32, FramePipelineError> {
-    match node.styles.get(key) {
-        Some(PropertyValue::Text(value)) if value.as_str().ends_with('%') => Ok(0),
-        _ => style_u32(node, key),
-    }
-}
-
-fn style_corner_radii(
-    node: &crate::node::RetainedNode,
-) -> Result<[Option<u32>; 4], FramePipelineError> {
-    let mut radii = [None; 4];
-    for (radius, key) in radii.iter_mut().zip(STYLE_CORNER_RADII) {
-        if node.styles.contains_key(key) {
-            *radius = Some(style_radius(node, key)?);
-        }
-    }
-    Ok(radii)
-}
 
 /// Whether CSS `visibility` resolves to `hidden` for the node: the property inherits, so the
 /// nearest ancestor-or-self that authors it decides. A hidden box keeps its layout but paints
@@ -419,7 +386,10 @@ fn style_length(
     }
 }
 
-fn style_u32(node: &crate::node::RetainedNode, key: &str) -> Result<u32, FramePipelineError> {
+pub(super) fn style_u32(
+    node: &crate::node::RetainedNode,
+    key: &str,
+) -> Result<u32, FramePipelineError> {
     match node.styles.get(key) {
         None => Ok(0),
         Some(PropertyValue::Integer(value)) => {

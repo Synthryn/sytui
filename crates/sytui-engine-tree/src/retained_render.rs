@@ -10,6 +10,7 @@ pub(crate) mod image_producer;
 mod lowering;
 mod model;
 mod planning;
+mod radii;
 mod raster_cache;
 mod raster_key;
 mod rasterize;

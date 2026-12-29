@@ -13,7 +13,7 @@ pub(super) fn corner_radii(
     pixel: bool,
 ) -> crate::CornerRadii {
     let limit = bounds.width.min(bounds.height) / 2;
-    let fractions = super::super::validation::corner_fractions(node);
+    let fractions = super::super::radii::corner_fractions(node);
     let lengths = style.paint().radii().to_array();
     let [top_left, top_right, bottom_right, bottom_left] = std::array::from_fn(|corner| {
         let px = scale.px(lengths[corner].x);
@@ -44,7 +44,7 @@ pub(super) fn share(fraction: f64, length: u32) -> u32 {
 
 /// Which corners the node rounds, clockwise from the top-left, whatever the box fits them to.
 pub(super) fn rounded_corners(node: &crate::node::RetainedNode, style: &StyleIR) -> [bool; 4] {
-    let fractions = super::super::validation::corner_fractions(node);
+    let fractions = super::super::radii::corner_fractions(node);
     let lengths = style.paint().radii().to_array();
     std::array::from_fn(|corner| {
         fractions[corner].map_or(lengths[corner].x > 0, |fraction| fraction > 0.0)

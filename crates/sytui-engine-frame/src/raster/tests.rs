@@ -1,5 +1,5 @@
 use super::*;
-use crate::{Gradient, Shadow};
+use crate::{Gradient, GradientStop, Shadow};
 use sytui_engine_core::SaturatingFrom;
 use sytui_engine_paint::{CornerRadius, RoundedRect};
 
