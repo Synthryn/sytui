@@ -154,6 +154,15 @@ describe("condition mapping", () => {
     });
   });
 
+  it("accepts selectors that name svg and matches nothing with them", () => {
+    const result = tw.compileClasses("[&_svg]:flex [&>svg:not([class*='size-'])]:flex");
+    expect(result.unsupported).toEqual([]);
+    expect(result.records.map((record) => record.filter)).toEqual([
+      { kind: "and", children: [{ kind: "or", children: [] }] },
+      { kind: "and", children: [{ kind: "or", children: [] }] },
+    ]);
+  });
+
   it("maps nth-* to An+B steps, counted from either end", () => {
     expect(conditionsOf(tw, "nth-3:flex")).toEqual([{ kind: "state", name: "nth(0,3)" }]);
     expect(conditionsOf(tw, "nth-[3n+1]:flex")).toEqual([{ kind: "state", name: "nth(3,1)" }]);

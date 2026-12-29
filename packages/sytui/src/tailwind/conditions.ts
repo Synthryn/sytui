@@ -206,6 +206,10 @@ function pseudoConditions(s: Extract<Simple, { t: "pseudo" }>, owner: string): C
 }
 
 function compoundConditions(compound: Compound, owner: string): Condition[] {
+  // No element is an `<svg>`, so a compound that names one is valid and matches nothing.
+  if (compound.some((s) => s.t === "type" && s.name === "svg")) {
+    return [{ kind: "or", children: [] }];
+  }
   return compound.flatMap((s) => simpleConditions(s, owner));
 }
 
