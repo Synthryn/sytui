@@ -55,7 +55,7 @@ if (process.platform !== "win32") {
     "native artifact came from " + loaded.join(", ") + ", expected " + expectedRoot,
   );
 }
-process.stdout.write("sytui-runtime: " + (process.versions.bun === undefined ? "node" : "bun") + " " + process.version + " packed loader passed (" + expectedRoot + ")\n");
+process.stdout.write("sytui-runtime: " + ("Deno" in globalThis ? "deno" : process.versions.bun === undefined ? "node" : "bun") + " " + process.version + " packed loader passed (" + expectedRoot + ")\n");
 process.exit(0);
 `;
 
@@ -193,7 +193,9 @@ try {
         : join(modules, variant.nativePackage),
     );
     writeFileSync(join(consumerDirectory, "verify.mjs"), VERIFY_SOURCE);
-    const result = spawnSync(process.execPath, ["verify.mjs"], {
+    // Deno takes a script only after `run`, and grants it nothing by default.
+    const runArguments = "Deno" in globalThis ? ["run", "-A", "verify.mjs"] : ["verify.mjs"];
+    const result = spawnSync(process.execPath, runArguments, {
       cwd: consumerDirectory,
       stdio: "inherit",
       env: { ...process.env, SYTUI_TEST_EXPECTED_NATIVE_ROOT: expectedRoot },

@@ -35,17 +35,20 @@ const CARET_BLINK_EDGE = new RegExp(
 const clickAt = (column, row) => `\x1b[<0;${column};${row}M\x1b[<0;${column};${row}m`;
 // The showcase title is shaped pixel text on the Kitty route, so its first frame is also marked by
 // its first picture. The capability query, which is a graphics command too, must not count.
-const SHOWCASE_READY = `SyTUI showcase|${ESC}_G[^;${ESC}]*a=[Tp]`;
+const SHOWCASE_READY = `Overview|${ESC}_G[^;${ESC}]*a=[Tp]`;
+
+// The overview page has no sidebar: scenarios that click it start on the Button page.
+const SIDEBAR_APP = ["showcase/dist/main.js", "button"];
 
 // Sidebar rows of seven pages, each with a tag only that page's demo source shows.
 const BURST_PAGES = [
-  [17, "<Link"],
-  [18, "<MenuTrigger"],
-  [19, "<ToggleButton"],
-  [20, "<Toolbar"],
-  [24, "<Checkbox"],
-  [25, "<GridList"],
-  [26, "<ListBox "],
+  [8, "<Link"],
+  [9, "<MenuTrigger"],
+  [10, "<ToggleButton"],
+  [11, "<Toolbar"],
+  [14, "<Checkbox"],
+  [15, "<GridList"],
+  [16, "<ListBox "],
 ];
 
 // The command-graphics transmissions and placements that put a picture on screen (not the probe queries).
@@ -55,15 +58,15 @@ const PICTURE = new RegExp(`${ESC}_G[^;${ESC}]*a=[Tp]`, "u");
 // pictures, so a target named by a word also gives its cell at 150x45; a glyph is a cell on both routes.
 const SCENARIOS = {
   "showcase-tab": {
-    command: ["showcase/dist/main.js"],
+    command: SIDEBAR_APP,
     ready: SHOWCASE_READY,
     key: () => "\t",
   },
   // Alternates the "Button" and "Link" sidebar rows. The Button page has a spinner that keeps turning.
   "showcase-page": {
-    command: ["showcase/dist/main.js"],
+    command: SIDEBAR_APP,
     ready: SHOWCASE_READY,
-    key: (index, at) => clickAt(...(index % 2 === 0 ? at("Button", [5, 16]) : at("Link", [5, 17]))),
+    key: (index, at) => clickAt(...(index % 2 === 0 ? at("Link", [5, 8]) : at("Button", [5, 7]))),
   },
   // A page with nothing animated: what the showcase costs standing still.
   "showcase-idle": {
@@ -72,7 +75,7 @@ const SCENARIOS = {
     key: () => "\t",
   },
   "showcase-wheel": {
-    command: ["showcase/dist/main.js"],
+    command: SIDEBAR_APP,
     ready: SHOWCASE_READY,
     key: (index) => `\x1b[<${index % 8 < 4 ? 65 : 64};60;20M`,
   },
@@ -82,7 +85,7 @@ const SCENARIOS = {
     key: (index) => `\x1b[<${index % 2 === 0 ? 65 : 64};60;20M`.repeat(40),
   },
   "showcase-hover": {
-    command: ["showcase/dist/main.js"],
+    command: SIDEBAR_APP,
     ready: SHOWCASE_READY,
     key: (index) => `\x1b[<35;5;${7 + (index % 10)}M`,
   },
@@ -98,11 +101,7 @@ const SCENARIOS = {
     ready: SHOWCASE_READY,
     // The first press opens the list at its trigger.
     key: (index, at) =>
-      index === 0
-        ? clickAt(...at("Select an item", [75, 13]))
-        : (index - 1) % 4 < 2
-          ? "\x1b[B"
-          : "\x1b[A",
+      index === 0 ? clickAt(...at("Medium", [48, 17])) : index % 2 === 1 ? "\x1b[B" : "\x1b[A",
   },
   // Press on the plane left of its thumb, then each step sweeps across it in one read.
   "colorarea-drag": {
@@ -120,14 +119,16 @@ const SCENARIOS = {
   // Two Tabs move focus from the search field into the sidebar.
   // Seven page clicks in one second: how long until the screen settles, and how many of the pages
   // it drew on the way. No budget yet.
+  // Page text is cells only on the cell route, so that route is where pages can be told apart.
   "showcase-page-burst": {
-    command: ["showcase/dist/main.js"],
+    route: "cell",
+    command: SIDEBAR_APP,
     ready: SHOWCASE_READY,
     pages: BURST_PAGES,
     key: (index) => clickAt(5, BURST_PAGES[index][0]),
   },
   "showcase-arrow": {
-    command: ["showcase/dist/main.js"],
+    command: SIDEBAR_APP,
     ready: SHOWCASE_READY,
     key: (index) => (index === 0 ? "\t\t" : index % 12 < 6 ? "\x1b[B" : "\x1b[A"),
   },
@@ -135,6 +136,20 @@ const SCENARIOS = {
     command: ["scripts/bench/pty-latency/fixtures/counter.mjs"],
     ready: "count: ",
     key: () => "j",
+  },
+  "counter-tab": {
+    command: ["scripts/bench/pty-latency/fixtures/counter-tab.mjs"],
+    ready: "count",
+    key: () => "j",
+  },
+  // Page clicks over SSH: a 4 Mbit/s link, 25 ms each way. Output is read no faster than the link
+  // carries it, so an app that writes more than that waits, and the next answer is late.
+  "ssh-page": {
+    command: SIDEBAR_APP,
+    ready: SHOWCASE_READY,
+    env: { SSH_TTY: "/dev/pts/0" },
+    link: { bytesPerSecond: 500_000, delayMs: 25 },
+    key: (index, at) => clickAt(...(index % 2 === 0 ? at("Link", [5, 8]) : at("Button", [5, 7]))),
   },
   // First-frame cost with the Tailwind snapshot warm, the way a packed client starts.
   startup: {
@@ -177,7 +192,9 @@ const SCENARIOS = {
   "shared-element-swap": {
     command: ["showcase/dist/main.js", "shared-element-transition"],
     ready: SHOWCASE_READY,
-    key: (_, at) => clickAt(...at("Swap", [76, 18])),
+    // The example with the button stands below the fold of a 45-row terminal.
+    rows: 60,
+    key: (_, at) => clickAt(...at("Swap", [57, 45])),
   },
   "feed-10k": {
     command: ["scripts/bench/pty-latency/fixtures/feed-10k.mjs"],
@@ -329,7 +346,11 @@ function buildSteps(scenario, keys, idleSeconds) {
           at: index === 0 ? 0.05 : 1 / scenario.pages.length,
           send: (at) => scenario.key(index, at),
         }))),
-    { at: 0.05, quiet: 0.5, wait: 5, signal: "SIGINT" },
+    // A loaded machine can be silent for a second while it renders, so a page burst also waits for
+    // the last page to show.
+    scenario.pages === undefined
+      ? { at: 0.05, quiet: 0.5, wait: 5, signal: "SIGINT" }
+      : { at: 0.05, quiet: 0.5, wait: 15, untilPage: scenario.pages.at(-1)[1], signal: "SIGINT" },
   ];
 }
 
@@ -352,21 +373,47 @@ function waitFor(done, timeoutMs) {
   });
 }
 
-async function runSteps({ terminal, steps, silent, geometry, readyMarker, pages, replyDelayMs }) {
-  const drawn = new Set();
-  const nodePtyChunks = [];
-  const screen = createScreen(geometry.cols, geometry.rows);
+/** Holds the next read back for as long as `data` takes to cross the link. */
+function carry(terminal, data, { bytesPerSecond }) {
+  terminal.pause();
+  setTimeout(() => terminal.resume(), (Buffer.byteLength(data) / bytesPerSecond) * 1000);
+}
+
+/** `at` of a scenario's keys: where a named target stands, looked up once. */
+function createTargets(screen, cols, silent) {
   const found = new Map();
-  const at = (text, fixed) => {
+  return (text, fixed) => {
     if (!silent && fixed !== undefined) return fixed;
     if (!found.has(text)) {
-      const lines = screen.lines(0, geometry.cols);
+      const lines = screen.lines(0, cols);
       const row = lines.findIndex((line) => line.includes(text));
       if (row < 0) throw new Error(`no click target ${JSON.stringify(text)} on screen`);
       found.set(text, [lines[row].indexOf(text) + 1, row + 1]);
     }
     return found.get(text);
   };
+}
+
+/** A key reaches the app one way of the link late. */
+function send(terminal, input, link) {
+  if (link === undefined) terminal.write(input);
+  else setTimeout(() => terminal.write(input), link.delayMs);
+}
+
+async function runSteps({
+  terminal,
+  steps,
+  silent,
+  geometry,
+  readyMarker,
+  pages,
+  link,
+  replyDelayMs,
+}) {
+  const drawn = new Set();
+  const nodePtyChunks = [];
+  const screen = createScreen(geometry.cols, geometry.rows);
+  const at = createTargets(screen, geometry.cols, silent);
   const responder = createProbeResponder(geometry);
   const start = performance.now();
   const now = () => performance.now() - start;
@@ -380,6 +427,7 @@ async function runSteps({ terminal, steps, silent, geometry, readyMarker, pages,
   let readyChunk = -1;
   const readyPattern = new RegExp(readyMarker, "u");
   terminal.onData((data) => {
+    if (link !== undefined) carry(terminal, data, link);
     screen.feed(data, () => {});
     notePages(screen, geometry.cols, pages, drawn);
     pictured ||= PICTURE.test(seen.slice(-64) + data);
@@ -391,7 +439,9 @@ async function runSteps({ terminal, steps, silent, geometry, readyMarker, pages,
     if (readyChunk < 0 && readyPattern.test(seen)) readyChunk = nodePtyChunks.length - 1;
     if (!silent) {
       const reply = responder.feed(data);
-      if (reply !== "") setTimeout(() => terminal.write(reply), replyDelayMs);
+      // A reply crosses the link both ways.
+      const delayMs = replyDelayMs + 2 * (link?.delayMs ?? 0);
+      if (reply !== "") setTimeout(() => terminal.write(reply), delayMs);
     }
   });
   terminal.onExit((status) => {
@@ -422,6 +472,7 @@ async function runSteps({ terminal, steps, silent, geometry, readyMarker, pages,
         elapsed >= earliest &&
         (!step.output || lastOutput > lastStep) &&
         (!step.untilReady || readyChunk >= 0) &&
+        (!step.untilPage || drawn.has(step.untilPage)) &&
         elapsed - Math.max(lastOutput, lastStep) >= (step.quiet ?? 0) * 1000;
       if (ready || elapsed >= latest) break;
       await new Promise((resolve) => setTimeout(resolve, 2));
@@ -454,7 +505,7 @@ async function runSteps({ terminal, steps, silent, geometry, readyMarker, pages,
       terminal.kill(step.signal);
     } else if (step.send !== undefined) {
       sends.push(lastStep);
-      terminal.write(step.send(at));
+      send(terminal, step.send(at), link);
     }
   }
   await waitFor(() => exit !== null, 5000);
@@ -476,7 +527,8 @@ async function runSteps({ terminal, steps, silent, geometry, readyMarker, pages,
   };
 }
 
-function spawnSpinners(count) {
+function keepAwake(warm) {
+  const count = warm ? (os.availableParallelism() <= 4 ? 1 : 2) : 0;
   return Array.from({ length: count }, () =>
     spawn(process.execPath, ["-e", "for(;;);"], { stdio: "ignore" }),
   );
@@ -531,6 +583,8 @@ export async function measure({
 }) {
   const scenario = SCENARIOS[scenarioName];
   if (scenario === undefined) throw new Error(`unknown scenario: ${scenarioName}`);
+  route = scenario.route ?? route;
+  rows = scenario.rows ?? rows;
   if (route !== "cell" && route !== "kitty") throw new Error(`unknown route: ${route}`);
   const nodePty = await loadNodePty();
   if (nodePty === null) throw new Error("node-pty is unavailable");
@@ -551,13 +605,14 @@ export async function measure({
   });
   // After an idle gap the cores are asleep and the first work runs several times slower; spinning
   // helpers keep them awake, so a warm run times the app and a cold run times the wake-up too.
-  const helpers = warm ? spawnSpinners(os.availableParallelism() <= 4 ? 1 : 2) : [];
+  const helpers = keepAwake(warm);
   let measured;
   try {
     measured = await runSteps({
       terminal,
       readyMarker: scenario.ready,
       pages: scenario.pages,
+      link: scenario.link,
       steps: buildSteps(scenario, keys, idleSeconds),
       silent: route === "cell",
       replyDelayMs,

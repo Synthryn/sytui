@@ -4,7 +4,7 @@ Setup and the native build requirements are in [CONTRIBUTING.md](../CONTRIBUTING
 
 ## Building on Windows
 
-No Windows package is released, so build it from a checkout. You need the Node.js and Rust versions
+Releases carry a `win32-x64` package. To build one from a checkout you need the Node.js and Rust versions
 named in [CONTRIBUTING.md](../CONTRIBUTING.md) and the Visual Studio C++ build tools. In PowerShell:
 
 ```sh

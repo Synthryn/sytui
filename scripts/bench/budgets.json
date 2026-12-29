@@ -21,9 +21,32 @@
     "animation-transition-slow-link": { "keys": 1 },
     "select-spam": { "keys": 9 },
     "colorarea-drag": { "keys": 8, "profile": true },
-    "shared-element-swap": { "keys": 8, "profile": true }
+    "shared-element-swap": { "keys": 8, "profile": true },
+    "counter-tab": { "keys": 5 },
+    "ssh-page": { "keys": 10 }
   },
   "budgets": [
+    {
+      "scenario": "counter-tab",
+      "metric": "rssMb.max",
+      "max": 150,
+      "unit": "MB",
+      "label": "RSS peak (Counter with a tab and symbols in proportional text)"
+    },
+    {
+      "scenario": "ssh-page",
+      "metric": "firstByte.p95",
+      "max": 300,
+      "unit": "ms",
+      "label": "page click p95 to first byte (4 Mbit/s link, 25 ms each way)"
+    },
+    {
+      "scenario": "ssh-page",
+      "metric": "burstEnd.p95",
+      "max": 1000,
+      "unit": "ms",
+      "label": "page click p95 to the whole page (4 Mbit/s link, 25 ms each way)"
+    },
     {
       "scenario": "showcase-page",
       "metric": "firstByte.p50",

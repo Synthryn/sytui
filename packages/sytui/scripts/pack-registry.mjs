@@ -76,7 +76,9 @@ export function externalPackageDirectories(packageNames, entries = packageEntrie
         if (!entries.has(dependency))
           queue.push({
             name: dependency,
-            optional: field === "optionalDependencies",
+            optional:
+              field === "optionalDependencies" ||
+              manifest.peerDependenciesMeta?.[dependency]?.optional === true,
             fromDirectory: directory,
           });
       }

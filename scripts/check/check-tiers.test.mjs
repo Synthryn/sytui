@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { failedTests, failureTable } from "../ci/nightly-loop.mjs";
+import { PUBLISHED_CELLS } from "../release/npm-stage.mjs";
 import { SHARDS, TIER_NAMES, runTier, shardSteps, tierSteps } from "./check-tiers.mjs";
 
 const ROOT = join(import.meta.dirname, "../..");
@@ -312,10 +313,28 @@ void test("runs both runtimes' packed consumers in the declared CI job", () => {
     /if: matrix\.shard == 'runtime-bun'\n +run: npm install --global bun@1\.3\.\d+\n/u,
   );
   assert.match(full, /- \{ tier: heavy, shard: runtime-bun, /u);
+  assert.match(
+    full,
+    /if: matrix\.shard == 'runtime-deno'\n +run: npm install --global deno@\d+\.\d+\.\d+\n/u,
+  );
   const heavy = tierSteps("heavy").map(({ id }) => id);
+  assert.ok(heavy.includes("runtime-host-deno"));
   for (const runtime of ["node", "bun"]) {
     for (const consumer of ["host", "slice", "showcase"]) {
       assert.ok(heavy.includes(`runtime-${consumer}-${runtime}`), `${consumer} ${runtime}`);
+    }
+  }
+});
+
+// Publishing requires a tarball for every published cell, so a cell nothing builds blocks a release.
+void test("every publish workflow builds each published cell", () => {
+  for (const path of PUBLISH_WORKFLOWS) {
+    const workflow = readFileSync(path, "utf8");
+    for (const cell of PUBLISHED_CELLS) {
+      assert.ok(
+        workflow.includes(`- { cell: ${cell}, `) || workflow.includes(`name: npm-${cell}\n`),
+        `${path}: ${cell}`,
+      );
     }
   }
 });

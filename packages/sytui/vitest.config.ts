@@ -6,7 +6,16 @@ import {
   workspaceSourceAliases,
 } from "../../vitest.base.ts";
 
-const AREAS = ["spec", "core", "controllers", "jsx", "host", "react", "conformance"] as const;
+const AREAS = [
+  "spec",
+  "core",
+  "controllers",
+  "jsx",
+  "host",
+  "react",
+  "conformance",
+  "chrome",
+] as const;
 const TEST_FILES = ["test/**/*.test.ts", "test/**/*.test.tsx"];
 
 const controllersSuite = process.env.SYTUI_TEST_CONTROLLERS_SUITE;

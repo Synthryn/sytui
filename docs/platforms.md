@@ -1,7 +1,8 @@
 # Platforms
 
-Releases build native packages for four platforms: `@synthryn/sytui-darwin-arm64`, `-darwin-x64`,
-`-linux-x64-gnu` and `-linux-arm64-gnu`. Building a package is not testing it: this page says what
+Releases build native packages for six platforms: `@synthryn/sytui-darwin-arm64`, `-darwin-x64`,
+`-linux-x64-gnu`, `-linux-arm64-gnu`, `-linux-x64-musl` and `-win32-x64`. The GNU/Linux packages
+need glibc 2.28 or newer. Building a package is not testing it: this page says what
 has been run. "Read" means worked out from source code or documentation, not run.
 
 ## Native packages
@@ -10,10 +11,12 @@ has been run. "Read" means worked out from source code or documentation, not run
 | ----------------- | -------- | --------------------------------------------------- | ------------------------------------------------------------------ |
 | `linux-x64-gnu`   | Yes      | Unit, PTY, Node 22 and Bun runtime suites in CI     | Kitty 0.32.2 and 0.51.1 (X11, software GL), SSH to Debian 13, WSL2 |
 | `darwin-arm64`    | Yes      | By hand                                             | Kitty 0.49.2 and 0.51.1, Ghostty 1.3.1                             |
-| `darwin-x64`      | Yes      | Not checked                                         | None                                                               |
-| `linux-arm64-gnu` | Yes      | Not checked                                         | None                                                               |
-| Linux musl        | No       | Not checked                                         | None                                                               |
-| Windows (native)  | No       | A CI job builds and smoke-tests it; input by script | Windows Terminal, the classic console, WezTerm                     |
+| `darwin-x64`      | Yes      | Unit suite in the nightly build                     | None                                                               |
+| `linux-arm64-gnu` | Yes      | Unit suite in the nightly build                     | None                                                               |
+| `linux-x64-musl`  | Yes      | A frame on Alpine in the release and nightly builds | None                                                               |
+| `win32-x64`       | Yes      | A CI job builds and smoke-tests it; input by script | Windows Terminal, the classic console, WezTerm                     |
+| Linux arm64 musl  | No       | Not checked                                         | None                                                               |
+| Windows arm64     | No       | Not checked                                         | None                                                               |
 
 An untested platform may work or may not.
 

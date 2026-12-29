@@ -146,6 +146,13 @@ allow_attributes = "deny"
 default-features = false
 feature-policy = "opt-in"
 
+# The published modules: one optimisation unit over every crate, and no symbol table. Speed stays at
+# the default level.
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
+
 [profile.asan]
 inherits = "dev"
 # Level 1 shrinks the instrumented test binaries: at level 0 linking them needs

@@ -31,11 +31,13 @@ import { withNativeOptionalDependencies } from "../../packages/sytui/scripts/nat
 const ROOT = resolve(import.meta.dirname, "../..");
 const HOST = join(ROOT, "packages/sytui");
 const MAIN_NAME = "@synthryn/sytui";
-const PUBLISHED_CELLS = Object.freeze([
+export const PUBLISHED_CELLS = Object.freeze([
   "darwin-arm64",
   "darwin-x64",
   "linux-x64-gnu",
   "linux-arm64-gnu",
+  "linux-x64-musl",
+  "win32-x64",
 ]);
 const PROBE_TEXT = "consumer frame ok";
 

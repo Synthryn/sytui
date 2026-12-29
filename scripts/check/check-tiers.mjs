@@ -100,6 +100,7 @@ const OWN_STEPS = {
     step("native-artifact", pnpm("build"), {
       env: { SYTUI_NATIVE_VERIFY_REPRODUCIBLE: "1", SOURCE_DATE_EPOCH: "0" },
     }),
+    step("native-size", ["node", "scripts/check/native-size.mjs"]),
     // Every package build empties the showcase output, and the closure packs the showcase as built.
     step("showcase-build", ["pnpm", "--dir", "showcase", "run", "build"]),
     step("package-closure", pnpm("pack:closure", "dist/packaged-closure")),
@@ -127,6 +128,7 @@ const OWN_STEPS = {
         `pack:install:${runtime}`,
       ]),
     ]),
+    step("runtime-host-deno", ["pnpm", "--dir", "packages/sytui", "run", "runtime:smoke:deno"]),
     step("rust-sanitizer", sanitizerArgv(ASAN_WORKSPACE), {
       env: {
         ASAN_OPTIONS: "detect_leaks=1:halt_on_error=1:abort_on_error=1",
@@ -153,6 +155,8 @@ const OWN_STEPS = {
     ),
     step("rust-miri", ["bash", "scripts/check/miri.sh"]),
     step("node-memcheck", ["bash", "scripts/check/memcheck-node.sh"]),
+    // Reported only until figures recorded on the runner have proved stable.
+    step("instructions", ["node", "scripts/bench/check-instructions.mjs"], { advisory: true }),
     step("docs-build", pnpm("docs:build")),
     step("audit-npm", pnpm("audit:npm")),
     step("audit-cargo", pnpm("audit:cargo"), cargoTool("cargo-audit", "0.23.0")),
@@ -220,12 +224,19 @@ export const SHARDS = Object.freeze({
   "asan-doc-tests": asanShard(...ASAN_WORKSPACE, "--doc"),
   tsan: { steps: ["rust-tsan"] },
   miri: { steps: ["rust-miri"] },
-  memcheck: { needs: ["build"], steps: ["node-memcheck"] },
+  memcheck: { needs: ["build"], steps: ["node-memcheck", "instructions"] },
   artifact: {
-    steps: ["native-artifact", "showcase-build", "package-closure", "clean-consumer"],
+    steps: [
+      "native-artifact",
+      "native-size",
+      "showcase-build",
+      "package-closure",
+      "clean-consumer",
+    ],
   },
   "runtime-node": runtimeShard("node"),
   "runtime-bun": runtimeShard("bun"),
+  "runtime-deno": { needs: ["build"], steps: ["runtime-host-deno"] },
   "docs-audit": { steps: ["docs-build", "audit-npm", "audit-cargo"] },
 });
 

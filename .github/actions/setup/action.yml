@@ -11,6 +11,9 @@ inputs:
   gnu-closure:
     description: On Linux, extract the pinned manylinux producer closure that native builds require
     default: "true"
+  musl-closure:
+    description: On Linux, extract the pinned musl linker closure and add the musl standard library, for the linux-x64-musl cell
+    default: "false"
   cache:
     description: Restore and save the pnpm store cache. Release and nightly jobs turn it off so nothing a branch wrote can reach a published package.
     default: "true"
@@ -64,5 +67,22 @@ runs:
         docker rmi "$(cat "$RUNNER_TEMP/gnu-closure-image")" > /dev/null
         echo "SYTUI_GNU_TOOLCHAIN_ROOT=/opt/sytui-gnu-toolchain" >> "$GITHUB_ENV"
         echo "SYTUI_GNU_MACHINE=$arch-redhat-linux" >> "$GITHUB_ENV"
+    - if: inputs.musl-closure == 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        rustup target add --toolchain 1.100.1 x86_64-unknown-linux-musl
+        node -e '
+          const p = require("./packages/sytui/native-provenance-schema.json").build.cargo
+            .targetConfigurations["x86_64-unknown-linux-musl"].producer;
+          console.log(`${p.image} ${p.sourceRoot}`);
+        ' > "$RUNNER_TEMP/musl-closure"
+        read -r image source_root < "$RUNNER_TEMP/musl-closure"
+        container="$(docker create "$image" true)"
+        sudo install -d -o "$(id -u)" -g "$(id -g)" /opt/sytui-musl-toolchain
+        docker cp "$container:$source_root/." /opt/sytui-musl-toolchain
+        docker rm "$container" > /dev/null
+        docker rmi "$image" > /dev/null
+        echo "SYTUI_MUSL_TOOLCHAIN_ROOT=/opt/sytui-musl-toolchain" >> "$GITHUB_ENV"
     - shell: bash
       run: pnpm install --frozen-lockfile ${{ inputs.install-args }}
