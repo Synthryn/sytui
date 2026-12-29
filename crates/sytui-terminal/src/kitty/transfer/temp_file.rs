@@ -18,7 +18,7 @@ use std::{
 };
 
 /// Most files whose consumption is still awaited; further images travel in band.
-pub const MAX_PENDING_KITTY_TEMP_FILES: usize = 16;
+pub const MAX_PENDING_KITTY_TEMP_FILES: usize = 128;
 
 /// Substring Kitty requires in every `t=t` path.
 const REQUIRED_NAME_MARKER: &str = "tty-graphics-protocol";
