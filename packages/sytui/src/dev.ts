@@ -88,6 +88,8 @@ export interface SytuiDevSession {
 const OUT_DIRECTORY = ".sytui-dev";
 // SIGHUP: a closed terminal must still remove the output directory and stop the app.
 const STOP_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+// Comparable with file modification times.
+const wallClock = (): number => performance.timeOrigin + performance.now();
 const POLL_MS = 200;
 const KILL_GRACE_MS = 3000;
 const BUNDLED_EXTENSIONS = new Set([".ts", ".tsx", ".jsx", ".mts", ".cts"]);
@@ -403,7 +405,7 @@ class DevRunner {
 
   /** Build first: a failed build leaves the running app alone. */
   async #restart(): Promise<void> {
-    const since = Date.now();
+    const since = wallClock();
     const bundled = !this.#refresh && BUNDLED_EXTENSIONS.has(extname(this.#entry));
     const built = bundled
       ? await buildEntry(this.#entry, this.#outDirectory)
@@ -463,7 +465,7 @@ class DevRunner {
       this.#queue = this.#queue.then(() => this.#restart());
     } else if (!this.#sources.has(message.path)) {
       this.#sources.add(message.path);
-      const since = Date.now();
+      const since = wallClock();
       // The roots are read when its turn comes: an earlier message may still be adding one.
       this.#queue = this.#queue.then(() => this.#rebase([...this.#roots, message.path], since));
     }
@@ -471,20 +473,21 @@ class DevRunner {
 
   #onExit(spawned: ChildProcess, code: number | null, signal: NodeJS.Signals | null): void {
     if (this.#child !== spawned || this.#stopping) return;
-    // A clean exit or signal (e.g. Ctrl+C handled by the app) ends the session; a crash keeps
-    // the watcher alive so the next edit restarts the app.
-    if (code === 0 || signal !== null) {
-      this.#shutdown(code ?? 0);
+    // A clean exit, or a signal someone sends to stop it, ends the session. A crash, native ones
+    // included, keeps the watcher alive so the next edit restarts the app.
+    if (code === 0 || STOP_SIGNALS.some((stop) => stop === signal)) {
+      this.#shutdown(0);
       return;
     }
     this.#child = null;
     if (this.#refresh) {
       // A missing import is fixed by a file the app never loaded.
       this.#queue = this.#queue.then(() =>
-        this.#rebase([dirname(this.#entry), ...this.#watch, ...this.#sources], Date.now()),
+        this.#rebase([dirname(this.#entry), ...this.#watch, ...this.#sources], wallClock()),
       );
     }
-    this.#log(`sytui dev: app exited with code ${String(code)}; waiting for changes`);
+    const how = signal === null ? `exited with code ${String(code)}` : `was killed by ${signal}`;
+    this.#log(`sytui dev: app ${how}; waiting for changes`);
   }
 }
 

@@ -9,7 +9,7 @@ import { VERSION } from "./runtime/version.ts";
 
 const USAGE =
   "usage: sytui starter <directory> [--name <package-name>]\n" +
-  "       sytui dev <entry> [--watch <path>]... [-- <app arguments>]\n" +
+  "       sytui dev <entry> [--watch <path>]... [--inspect[=<port>]] [-- <app arguments>]\n" +
   "       sytui --help\n" +
   "       sytui --version";
 
@@ -59,6 +59,15 @@ function run(arguments_: readonly string[]): void {
     process.stdout.write(`${VERSION}\n`);
     return;
   }
+  // `sytui dev --help` and `sytui starter --help`; arguments after `--` belong to the app.
+  const own = rest.includes("--") ? rest.slice(0, rest.indexOf("--")) : rest;
+  if (
+    (command === "dev" || command === "starter") &&
+    own.some((a) => a === "--help" || a === "-h")
+  ) {
+    process.stdout.write(`${USAGE}\n`);
+    return;
+  }
   if (command === "dev") {
     try {
       const session = runDev(parseDevArguments(rest));
@@ -81,7 +90,8 @@ function run(arguments_: readonly string[]): void {
     return;
   }
   if (command !== "starter") {
-    process.stderr.write(`${USAGE}\n`);
+    const unknown = command === undefined ? "" : `sytui: unknown command: ${command}\n`;
+    process.stderr.write(`${unknown}${USAGE}\n`);
     process.exitCode = 1;
     return;
   }

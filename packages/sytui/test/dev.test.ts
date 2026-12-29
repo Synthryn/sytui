@@ -1,3 +1,4 @@
+import type { ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -142,5 +143,41 @@ describe("sytui dev session", () => {
     await eventually(() => expect(output).toContain("s1"));
     writeFileSync(entry, `console.log("s2"); setInterval(() => {}, 1000);\n`);
     await eventually(() => expect(output).toContain("s2"));
+  });
+
+  it("keeps the running app through data writes, a broken build and a native crash", async () => {
+    const directory = workspace();
+    const entry = join(directory, "app.ts");
+    writeFileSync(entry, `console.log("up"); setInterval(() => {}, 1000);\n`);
+    let starts = 0;
+    let output = "";
+    const lines: string[] = [];
+    let child: ChildProcess | undefined;
+    sessions.push(
+      runDev({
+        entry,
+        watch: [],
+        appArguments: [],
+        cwd: directory,
+        log: (line) => void lines.push(line),
+        onStart: (started) => {
+          starts += 1;
+          child = started;
+        },
+        onOutput: (_stream, chunk) => {
+          output += chunk;
+        },
+      }),
+    );
+    await eventually(() => expect(output).toContain("up"));
+
+    writeFileSync(join(directory, "state.json"), "{}");
+    writeFileSync(entry, `console.log("up";\n`);
+    await eventually(() => expect(lines.join("\n")).toMatch(/app\.ts:1:\d+/u));
+    expect(starts).toBe(1);
+    expect(child?.exitCode).toBeNull();
+
+    child?.kill("SIGABRT");
+    await eventually(() => expect(lines.join("\n")).toContain("was killed by SIGABRT"));
   });
 });
