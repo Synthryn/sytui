@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use sytui_engine::{
     AnsiCapabilities, AnsiColor, AnsiColorDepth, AnsiEncodeOptions, AnsiStyle, AnsiStyleTable,
-    CellRole, ScreenBuffer, TextLayoutOptions, TextRun, TextRunBuffer, TextStyle,
+    CellRole, ScreenBuffer, TextLayoutOptions, TextRun, TextRunBuffer, TextStyle, UnderlineSupport,
     default_unicode_profile, diff_frames, encode_frame_diff_with_options,
 };
 
@@ -79,7 +79,7 @@ fn options() -> AnsiEncodeOptions {
             synchronized_output: false,
             cursor: false,
             osc8: false,
-            styled_underlines: false,
+            underlines: UnderlineSupport::Straight,
         },
         styles,
         ..AnsiEncodeOptions::default()

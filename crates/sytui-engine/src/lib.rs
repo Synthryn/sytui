@@ -18,7 +18,7 @@ pub use sytui_engine_frame::{
     MAX_SCREEN_GLYPH_BYTES, MAX_SCREEN_ROWS, PaintSurface, PointerEvents, RenderCache,
     RenderCacheKey, RenderCacheStats, ScreenBuffer, ScreenBufferError, ScreenCell, ScreenGlyph,
     ScreenPoint, ScreenSelection, ScrollGrid, ScrollOffset, SelectionColors, UnderlineStyle,
-    VisualLayer, cell_background, compose, diff_frames, encode_frame_diff,
+    UnderlineSupport, VisualLayer, cell_background, compose, diff_frames, encode_frame_diff,
     encode_frame_diff_with_options,
 };
 pub use sytui_engine_graphics::{

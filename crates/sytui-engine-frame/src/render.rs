@@ -189,7 +189,6 @@ impl AnsiStyleTable {
 }
 
 /// Capabilities used while encoding a retained frame diff.
-#[expect(clippy::struct_excessive_bools, reason = "each capability is present or not on its own")]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct AnsiCapabilities {
     /// Color depth supported by the terminal.
@@ -200,9 +199,17 @@ pub struct AnsiCapabilities {
     pub cursor: bool,
     /// Whether OSC 8 hyperlinks are supported.
     pub osc8: bool,
-    /// Whether the terminal draws double, wavy, dotted and dashed underlines (SGR `4:n`). Any
-    /// other gets a straight one: some paint the text black, or slanted, on that attribute.
-    pub styled_underlines: bool,
+    /// Which underlines the terminal draws.
+    pub underlines: UnderlineSupport,
+}
+
+/// The underlines a terminal draws.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum UnderlineSupport {
+    /// Only a straight line; some paint the text black, or slanted, when asked for another.
+    Straight,
+    /// Double, wavy, dotted and dashed ones too (SGR `4:n`).
+    Styled,
 }
 
 impl AnsiCapabilities {
@@ -214,7 +221,7 @@ impl AnsiCapabilities {
             synchronized_output: true,
             cursor: true,
             osc8: true,
-            styled_underlines: true,
+            underlines: UnderlineSupport::Styled,
         }
     }
 
@@ -226,7 +233,7 @@ impl AnsiCapabilities {
             synchronized_output: false,
             cursor: false,
             osc8: false,
-            styled_underlines: false,
+            underlines: UnderlineSupport::Straight,
         }
     }
 }

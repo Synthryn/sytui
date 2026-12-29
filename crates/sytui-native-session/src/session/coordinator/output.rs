@@ -1,5 +1,7 @@
 //! Frame output options on the coordinator: profile, color depth and cursor admission.
 
+use sytui_engine::UnderlineSupport;
+
 use super::super::{
     AnsiCapabilities, AnsiColorDepth, BindingError, BindingResult, CommitContext,
     FramePipelineOptions, KittyFrameGeometry, LayoutResult, NativeTerminal, OutputProfileKind,
@@ -70,7 +72,11 @@ pub(in crate::session) fn frame_options(
         synchronized_output,
         cursor,
         osc8,
-        styled_underlines: terminal.draws_styled_underlines(),
+        underlines: if terminal.draws_styled_underlines() {
+            UnderlineSupport::Styled
+        } else {
+            UnderlineSupport::Straight
+        },
     };
     options.ansi.plain_output = plain_output;
     options.ansi.scroll_grid = terminal.scroll_grid();

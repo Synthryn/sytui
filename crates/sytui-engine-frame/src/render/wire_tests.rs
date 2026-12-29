@@ -3,8 +3,8 @@
 use super::{CompactColor, compact_style_from_parts};
 use crate::{
     AnsiColorDepth, AnsiEncodeOptions, CompositeFrame, FrameDiagnostics, FramePaintSnapshot,
-    FramePipelineOptions, PaintIR, PaintSurface, ScrollGrid, TextStyle, VisualLayer, compose,
-    default_unicode_profile, finish_frame,
+    FramePipelineOptions, PaintIR, PaintSurface, ScrollGrid, TextStyle, UnderlineSupport,
+    VisualLayer, compose, default_unicode_profile, finish_frame,
 };
 use sytui_engine_text::{TextLayoutOptions, TextRun, TextRunBuffer};
 
@@ -405,13 +405,14 @@ fn an_underline_style_reaches_only_a_terminal_that_draws_it() {
         ("underline", "\x1b[0;4;38;2;255;60;60;49ma"),
     ] {
         let style = compact_style_from_parts(Some(words), red, CompactColor::Default);
-        let written = |styled_underlines| {
+        let written = |underlines| {
             let mut options = AnsiEncodeOptions::default();
-            options.capabilities.styled_underlines = styled_underlines;
+            options.capabilities.underlines = underlines;
             wire(None, screen(&[String::from("a")], 1, style), options)
         };
-        assert!(written(true).contains(styled), "{words}: {:?}", written(true));
-        let straight = written(false);
+        let drawn = written(UnderlineSupport::Styled);
+        assert!(drawn.contains(styled), "{words}: {drawn:?}");
+        let straight = written(UnderlineSupport::Straight);
         assert!(straight.contains("4;38;2;255;60;60;49ma"), "{words}: {straight:?}");
         assert!(!straight.contains("4:"), "{words}: {straight:?}");
     }

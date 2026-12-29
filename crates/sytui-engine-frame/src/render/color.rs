@@ -1,4 +1,6 @@
-use super::{AnsiColor, AnsiColorDepth, AnsiEncodeOptions, AnsiStyle, UnderlineStyle};
+use super::{
+    AnsiColor, AnsiColorDepth, AnsiEncodeOptions, AnsiStyle, UnderlineStyle, UnderlineSupport,
+};
 
 pub(super) fn style_sequence(style: AnsiStyle, depth: AnsiColorDepth) -> String {
     let mut codes = vec![String::from("0")];
@@ -87,7 +89,9 @@ pub(super) fn ansi_patch_style(
     options: &AnsiEncodeOptions,
 ) -> AnsiStyle {
     let depth = options.capabilities.color_depth;
-    if !options.capabilities.styled_underlines || depth == AnsiColorDepth::Monochrome {
+    if options.capabilities.underlines == UnderlineSupport::Straight
+        || depth == AnsiColorDepth::Monochrome
+    {
         style.underline = style.underline.map(|_| UnderlineStyle::Solid);
     }
     if !selected {

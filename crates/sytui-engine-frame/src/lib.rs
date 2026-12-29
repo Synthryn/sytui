@@ -53,8 +53,8 @@ pub use raster::{RasterCanvas, RasterClipShape, clip_mask, shadow_effect_bounds}
 pub use render::{
     AnsiCapabilities, AnsiColor, AnsiColorDepth, AnsiEncodeError, AnsiEncodeOptions, AnsiEncoder,
     AnsiFrame, AnsiFrameSpan, AnsiStyle, AnsiStyleTable, COMPACT_STYLE_MARKER, CellBackground,
-    CompactColor, ScrollGrid, SelectionColors, UnderlineStyle, ansi_rgb, ansi_text_color,
-    cell_background, compact_color, compact_palette_style, compact_reverse_style,
+    CompactColor, ScrollGrid, SelectionColors, UnderlineStyle, UnderlineSupport, ansi_rgb,
+    ansi_text_color, cell_background, compact_color, compact_palette_style, compact_reverse_style,
     compact_rgb_style, compact_style_from_parts, encode_frame_diff, encode_frame_diff_with_options,
     property_text, text_scale, truecolor_rgba, with_text_scale2, without_text_scale,
 };

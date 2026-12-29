@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use sytui_engine::{
     AnsiCapabilities, AnsiColor, AnsiColorDepth, AnsiEncodeOptions, AnsiStyle, AnsiStyleTable,
     CellRole, ScreenBuffer, TextLayoutOptions, TextRun, TextRunBuffer, TextStyle, UnderlineStyle,
-    default_unicode_profile, diff_frames, encode_frame_diff_with_options,
+    UnderlineSupport, default_unicode_profile, diff_frames, encode_frame_diff_with_options,
 };
 
 /// A terminal that interprets cursor addressing, relative moves and SGR into the
@@ -133,7 +133,7 @@ fn options(styles: AnsiStyleTable) -> AnsiEncodeOptions {
             synchronized_output: true,
             cursor: true,
             osc8: false,
-            styled_underlines: true,
+            underlines: UnderlineSupport::Styled,
         },
         styles,
         ..AnsiEncodeOptions::default()

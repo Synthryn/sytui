@@ -10,8 +10,8 @@ use std::collections::BTreeMap;
 
 use sytui_engine::{
     AnsiCapabilities, AnsiColorDepth, AnsiEncodeOptions, AnsiStyle, AnsiStyleTable, ScreenBuffer,
-    TextLayoutOptions, TextRun, TextRunBuffer, TextStyle, default_unicode_profile, diff_frames,
-    encode_frame_diff_with_options, intern_link,
+    TextLayoutOptions, TextRun, TextRunBuffer, TextStyle, UnderlineSupport,
+    default_unicode_profile, diff_frames, encode_frame_diff_with_options, intern_link,
 };
 
 /// A terminal replay that records the link each printed cell was written under.
@@ -110,7 +110,7 @@ fn options(cursor: bool, osc8: bool) -> AnsiEncodeOptions {
             synchronized_output: false,
             cursor,
             osc8,
-            styled_underlines: false,
+            underlines: UnderlineSupport::Straight,
         },
         styles,
         ..AnsiEncodeOptions::default()
