@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 
 import { describe, expect, it, vi } from "vitest";
 import { generateSytuiStarter, type SytuiStarterOptions } from "../src/starter.ts";
+import plugin from "../src/lint.ts";
 import { VERSION } from "../src/runtime/version.ts";
 
 interface FsHooks {
@@ -68,6 +69,7 @@ describe("sytui starter", () => {
       expect(firstResult.files).toEqual([
         "package.json",
         "tsconfig.json",
+        ".oxlintrc.json",
         "README.md",
         "AGENTS.md",
         "CLAUDE.md",
@@ -82,6 +84,11 @@ describe("sytui starter", () => {
       expect(secondResult.files).toEqual(firstResult.files);
       expect(readGeneratedFiles(first, firstResult.files)).toEqual(
         readGeneratedFiles(second, secondResult.files),
+      );
+
+      // Every configured rule exists in the plugin, and the two agree on what is an error.
+      expect(readRecord(join(first, ".oxlintrc.json")).rules).toEqual(
+        plugin.configs.recommended.rules,
       );
 
       const manifest = readRecord(join(first, "package.json"));
@@ -166,7 +173,7 @@ describe("sytui starter", () => {
       const occupied = join(root, "occupied");
       const occupiedFile = join(occupied, "keep.txt");
       const result = generateSytuiStarter({ directory: occupied, name: "occupied" });
-      expect(result.files).toHaveLength(12);
+      expect(result.files).toHaveLength(13);
       fs.writeFileSync(occupiedFile, "keep\n");
       expect(() => generateSytuiStarter({ directory: occupied, name: "occupied" })).toThrowError(
         expect.objectContaining({ code: "starter-directory-not-empty" }),
@@ -239,7 +246,7 @@ describe("sytui starter", () => {
 
     try {
       const result = generateSytuiStarter({ directory: destination, name: "fallback" });
-      expect(result.files).toHaveLength(12);
+      expect(result.files).toHaveLength(13);
       expect(fs.existsSync(join(destination, "package.json"))).toBe(true);
     } finally {
       hooks.rename = undefined;

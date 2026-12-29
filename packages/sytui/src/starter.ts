@@ -367,10 +367,30 @@ function skillFiles(): readonly StarterFile[] {
     : [{ path: SKILL_PATH, contents: fs.readFileSync(source, "utf8") }];
 }
 
+/** `npm run lint`: the framework's own rules for classes and components a terminal cannot honour. */
+function lintConfig(): string {
+  const errors = ["known-class", "focus-lost", "keymap"];
+  const warnings = [
+    "inert-class",
+    "flex-needs-flex",
+    "text-in-one-line",
+    "no-inert-tag",
+    "use-component",
+    "no-control-height",
+    "one-size-per-row",
+    "name-controls",
+  ];
+  const rules: Record<string, "error" | "warn"> = {};
+  for (const name of errors) rules[`sytui/${name}`] = "error";
+  for (const name of warnings) rules[`sytui/${name}`] = "warn";
+  return `${JSON.stringify({ jsPlugins: ["@synthryn/sytui/lint"], rules }, null, 2)}\n`;
+}
+
 function starterFiles(packageName: string): readonly StarterFile[] {
   return Object.freeze([
     { path: "package.json", contents: packageManifest(packageName) },
     { path: "tsconfig.json", contents: projectTypeScriptConfig() },
+    { path: ".oxlintrc.json", contents: lintConfig() },
     { path: "README.md", contents: projectReadme(packageName) },
     { path: "AGENTS.md", contents: AGENT_NOTES },
     { path: "CLAUDE.md", contents: "@AGENTS.md\n" },
