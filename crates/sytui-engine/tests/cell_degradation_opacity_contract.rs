@@ -275,6 +275,29 @@ fn emphasis_on_a_container_reaches_the_text_inside_it() {
 }
 
 #[test]
+fn an_authored_normal_font_style_switches_an_inherited_italic_off() {
+    let has = |attributes: &[String], code: &str| attributes.iter().any(|value| value == code);
+    let upright = nested_text_attributes(Some("underline italic"), Some("not-italic"));
+    assert!(has(&upright, "4") && !has(&upright, "3"), "{upright:?}");
+}
+
+#[test]
+fn an_authored_normal_case_switches_an_inherited_transform_off() {
+    let mut mutations = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        Mutation::CreateView { handle: handle(2), parent: handle(1) },
+        Mutation::CreateText { handle: handle(3), parent: handle(2), text: bounded("Ab") },
+        Mutation::Append { parent: handle(2), child: handle(3) },
+        Mutation::Append { parent: handle(1), child: handle(2) },
+        style(handle(2), "text-transform", word("uppercase")),
+        style(handle(3), "text-transform", word("none")),
+    ];
+    mutations.extend(size(handle(1), 2, 1));
+    let (_, frame) = render(engine_for(mutations, 2, 1), 2, AnsiColorDepth::TrueColor);
+    assert_eq!(frame.screen().text_at(0, 1), Some("b"));
+}
+
+#[test]
 fn inherited_emphasis_follows_a_change_to_the_container() {
     let mutations = vec![
         Mutation::CreateRoot { handle: handle(1) },

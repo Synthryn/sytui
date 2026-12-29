@@ -10,8 +10,8 @@
 //!
 //! Emphasis (`RetainedNode::resolved_emphasis`) is the node's own words joined with its
 //! parent's: CSS inherits `font-weight` and `font-style`, and a `text-decoration` paints
-//! across every descendant. A retained style only names the emphasis that is on, so a
-//! descendant adds to what it inherits and cannot switch it off.
+//! across every descendant. A retained style names the emphasis that is on, so a descendant
+//! adds to what it inherits; `not-italic` and a light weight switch their part off.
 use super::{BTreeMap, DirtyFlags, EngineState, NodeGeneration, NodeId, PropertyValue};
 use crate::node::ResolvedType;
 use crate::style_css::{MAX_FILTER_FUNCTIONS, chain_text, parse_chain};
@@ -88,20 +88,27 @@ pub(crate) fn wants_text_scale(properties: &BTreeMap<String, PropertyValue>) -> 
     matches!(properties.get("textScale"), Some(PropertyValue::Integer(2)))
 }
 
+/// Marks an authored `font-style: normal`; it is not an emphasis itself.
+const UPRIGHT: &str = "not-italic";
+
 /// The emphasis of a node: its parent's words, then its own that the parent lacks.
 fn compose_emphasis(own: Option<&str>, parent: Option<&str>) -> Option<String> {
     match (own, parent) {
         (None, None) => None,
-        (Some(only), None) | (None, Some(only)) => Some(only.to_owned()),
-        (Some(own), Some(parent)) => {
-            let mut joined = parent.to_owned();
-            for word in own.split_ascii_whitespace() {
-                if !parent.split_ascii_whitespace().any(|inherited| inherited == word) {
-                    joined.push(' ');
-                    joined.push_str(word);
+        (None, Some(only)) => Some(only.to_owned()),
+        (Some(own), parent) => {
+            let upright = own.split_ascii_whitespace().any(|word| word == UPRIGHT);
+            let mut words: Vec<&str> = parent
+                .unwrap_or_default()
+                .split_ascii_whitespace()
+                .filter(|word| !(upright && *word == "italic"))
+                .collect();
+            for word in own.split_ascii_whitespace().filter(|word| *word != UPRIGHT) {
+                if !words.contains(&word) {
+                    words.push(word);
                 }
             }
-            Some(joined)
+            (!words.is_empty()).then(|| words.join(" "))
         }
     }
 }
@@ -120,39 +127,27 @@ fn compose_filter(own: Option<&str>, parent: Option<&str>) -> Option<String> {
     Some(joined)
 }
 
-/// The flow policy of a node: each inherited property it does not author comes from its parent.
+/// The flow policy of a node: each inherited property it does not author comes from its parent,
+/// and one it does author wins even when it is the default, as `normal-case` does.
 /// `truncate` and `line-clamp` stay with the node that authors them, except that a text child
 /// with no flow style of its own is the line they act on, so it takes its parent's.
 fn compose_flow(
     kind: NodeKind,
+    styles: &BTreeMap<String, PropertyValue>,
     own: LayoutTextPolicy,
     parent: Option<LayoutTextPolicy>,
 ) -> LayoutTextPolicy {
+    fn pick<T>(styles: &BTreeMap<String, PropertyValue>, key: &str, own: T, parent: T) -> T {
+        if styles.contains_key(key) { own } else { parent }
+    }
     let Some(parent) = parent else { return own };
-    let default = LayoutTextPolicy::default();
-    let bare = kind == NodeKind::Text && own == default;
+    let bare = kind == NodeKind::Text && own == LayoutTextPolicy::default();
     LayoutTextPolicy {
-        white_space: if own.white_space == default.white_space {
-            parent.white_space
-        } else {
-            own.white_space
-        },
-        wrap: if own.wrap == default.wrap { parent.wrap } else { own.wrap },
-        overflow_wrap: if own.overflow_wrap == default.overflow_wrap {
-            parent.overflow_wrap
-        } else {
-            own.overflow_wrap
-        },
-        word_break: if own.word_break == default.word_break {
-            parent.word_break
-        } else {
-            own.word_break
-        },
-        transform: if own.transform == default.transform {
-            parent.transform
-        } else {
-            own.transform
-        },
+        white_space: pick(styles, "white-space", own.white_space, parent.white_space),
+        wrap: pick(styles, "text-wrap", own.wrap, parent.wrap),
+        overflow_wrap: pick(styles, "overflow-wrap", own.overflow_wrap, parent.overflow_wrap),
+        word_break: pick(styles, "word-break", own.word_break, parent.word_break),
+        transform: pick(styles, "text-transform", own.transform, parent.transform),
         truncate: if bare { parent.truncate } else { own.truncate },
         line_clamp: if bare { parent.line_clamp } else { own.line_clamp },
         keep_edge_spaces: false,
@@ -213,6 +208,7 @@ impl EngineState {
             // A style the layout mapping refuses is reported there; here it inherits nothing.
             let flow = compose_flow(
                 node.kind,
+                &node.styles,
                 crate::layout_mapping::text_policy(&node.styles).unwrap_or_default(),
                 parent.map(|parent| parent.resolved_flow),
             );
