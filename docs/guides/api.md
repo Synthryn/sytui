@@ -453,7 +453,8 @@ supported. `SIGTSTP` and `SIGCONT` use the separate typed
 `jobControlSource` hook and are never inferred from process hooks. With
 `interrupts.jobControl: true`, `useApp().suspend()` restores the terminal and
 stops the process as Ctrl+Z does in a shell, for an app that binds its own
-suspend key; it throws without job control and on Windows. The whole process group
+suspend key. In a full app Ctrl+Z does the same when no handler takes the key, so
+a focused text field keeps it for undo. `suspend()` throws without job control and on Windows. The whole process group
 stops, so a package script that started the app stops with it. If the process cannot
 be stopped, the app takes the terminal back and keeps running.
 `useApp().repaint()` sets the terminal modes again and draws the whole screen,

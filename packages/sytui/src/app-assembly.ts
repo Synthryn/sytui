@@ -45,7 +45,7 @@ import {
 } from "./native-public-bridge.ts";
 import type { trackNativeRoot } from "./native-facade.ts";
 import { mirrorBoundInputFocusAfterInput } from "./input-focus-mirror.ts";
-import { hasUnclaimedRepaintKey } from "./screen-repaint.ts";
+import { hasUnclaimedControlKey } from "./screen-repaint.ts";
 import { createPublicInteraction } from "./public-interaction.ts";
 import {
   DEFAULT_FOOTER_HEIGHT,
@@ -67,6 +67,7 @@ import type * as PublicTypes from "./public-types.ts";
 import type { FrameSource, SourceAppOptions } from "./host-source.ts";
 import {
   requestSuspend,
+  suspendOnKey,
   resolveJobControlOptions,
   type JobControlOptions,
 } from "./job-control-boundary.ts";
@@ -376,6 +377,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
   const lease: { session: NativeSessionHandle | null } = { session: null };
   let refreshAfterNativeRead: (() => void) | null = null;
   let repaint: (() => void) | null = null;
+  const platform = request.advanced?.environment?.platform ?? process.platform;
   try {
     const assembled = assembleConfiguredPublicNodeApp(
       omitUndefinedFor<ConfiguredPublicNodeAssemblyRequest<State>>({
@@ -397,7 +399,9 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
         onRead: (receipt) => {
           request.onRead?.(receipt);
           refreshAfterNativeRead?.();
-          if (hasUnclaimedRepaintKey(receipt.routedReceipts)) repaint?.();
+          if (hasUnclaimedControlKey(receipt.routedReceipts, "l")) repaint?.();
+          if (hasUnclaimedControlKey(receipt.routedReceipts, "z"))
+            suspendOnKey(request.jobControlOptions, platform);
         },
         onStalledInterrupt: request.onStalledInterrupt,
         parserLimits: request.parserLimits,
@@ -426,11 +430,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
       request.interactionLifecycle,
       request.textSelection,
       nativeVectorGraphicsEvidence,
-      () =>
-        requestSuspend(
-          request.jobControlOptions,
-          request.advanced?.environment?.platform ?? process.platform,
-        ),
+      () => requestSuspend(request.jobControlOptions, platform),
       () => repaint?.(),
       request.ownsTextSelection,
       nativeSession.terminalOwnership === "native",
