@@ -40,6 +40,8 @@ Then check that labels sit in the middle of their controls as Kitty draws them (
 python3 scripts/qualification/kitty-centring.py          # --out DIR keeps the screenshots
 ```
 
+The nightly CI run does both under a virtual display.
+
 It measures the ink of each label in Kitty's own screenshot and fails when one is more than 1.5 px
 off the middle, when controls of one size differ in height, or when a fill has a hole.
 

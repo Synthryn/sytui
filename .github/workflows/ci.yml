@@ -299,6 +299,58 @@ jobs:
           SYTUI_RENDER_PROPERTY_SEEDS=5000 pnpm exec vitest run test/render-diff-repaint.test.tsx
           SYTUI_RENDER_PROPERTY_SEEDS=2000 node --test --test-timeout=3600000 test/render-diff-kitty-pty.test.mjs
 
+  # Only a real terminal draws: the pictures a real Kitty keeps, and where it puts each label's ink.
+  # The current release, pinned by checksum, on a virtual display with software GL.
+  kitty:
+    name: Real Kitty
+    needs: native
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      KITTY_VERSION: 0.51.1
+      KITTY_SHA256: d309be978f017dbdcccae175d281092fefe7c8bc64478fa620581604ab0b53c0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: native-linux-x64-gnu
+          path: packages/sytui/dist/native
+      - run: bash scripts/ci/hermetic.sh pnpm run build
+        env:
+          SYTUI_NATIVE_PREBUILT: "1"
+      - name: Install Kitty, a virtual display and Pillow
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes xvfb libgl1-mesa-dri fonts-dejavu-core python3-pil
+          curl -sSfL -o "$RUNNER_TEMP/kitty.txz" \
+            "https://github.com/kovidgoyal/kitty/releases/download/v$KITTY_VERSION/kitty-$KITTY_VERSION-x86_64.txz"
+          echo "$KITTY_SHA256  $RUNNER_TEMP/kitty.txz" | sha256sum --check
+          mkdir "$RUNNER_TEMP/kitty"
+          tar -xJf "$RUNNER_TEMP/kitty.txz" -C "$RUNNER_TEMP/kitty"
+      - name: Check the pictures Kitty keeps
+        run: >-
+          xvfb-run --auto-servernum --server-args="-screen 0 1600x1000x24"
+          python3 scripts/qualification/kitty-images.py
+          --kitty "$RUNNER_TEMP/kitty/bin/kitty" --out "$RUNNER_TEMP/kitty-images"
+      - name: Check that labels are centred as Kitty draws them
+        if: ${{ !cancelled() }}
+        run: >-
+          xvfb-run --auto-servernum --server-args="-screen 0 1600x1000x24"
+          python3 scripts/qualification/kitty-centring.py
+          --kitty "$RUNNER_TEMP/kitty/bin/kitty" --out "$RUNNER_TEMP/kitty-centring"
+      - name: Keep the recordings and photographs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kitty
+          path: ${{ runner.temp }}/kitty-*
+          if-no-files-found: ignore
+
   # Does SyPi's dev branch still type-check and build against this SyTUI? Not required by the gate:
   # a break on SyPi's side must not block SyTUI.
   downstream:
@@ -379,6 +431,7 @@ jobs:
         full,
         sanitizers,
         repeat,
+        kitty,
         heavy,
         docs-site,
       ]
