@@ -1,7 +1,8 @@
 //! Compact 64-bit cell styles lowered from host values.
 
 use super::{
-    AnsiColor, AnsiColorDepth, AnsiStyle, PropertyValue, TextStyle, nearest_ansi16, nearest_ansi256,
+    AnsiColor, AnsiColorDepth, AnsiStyle, PropertyValue, TextStyle, UnderlineStyle, nearest_ansi16,
+    nearest_ansi256,
 };
 
 /// Marker used for compact styles lowered directly from retained host values.
@@ -19,6 +20,12 @@ const COMPACT_UNDERLINE: u64 = 1 << 3;
 const COMPACT_INVERSE: u64 = 1 << 4;
 const COMPACT_CONCEAL: u64 = 1 << 5;
 const COMPACT_STRIKETHROUGH: u64 = 1 << 6;
+/// The number of SGR `4:n` for an underline that is not straight, above the background colour.
+const COMPACT_UNDERLINE_STYLE_SHIFT: u32 = 58;
+const COMPACT_UNDERLINE_STYLE_MASK: u64 = 7 << COMPACT_UNDERLINE_STYLE_SHIFT;
+/// Everything but the colours.
+const COMPACT_ATTRIBUTES: u64 =
+    ((1 << COMPACT_FOREGROUND_SHIFT) - 1) | COMPACT_UNDERLINE_STYLE_MASK;
 const COMPACT_BACKGROUND_SHIFT: u32 = 33;
 const COMPACT_BACKGROUND_MASK: u64 = COMPACT_COLOR_FIELD_MASK << COMPACT_BACKGROUND_SHIFT;
 const COMPACT_INDEXED_BACKGROUND_SHIFT: u32 = 17;
@@ -97,7 +104,10 @@ pub(crate) const fn concealed(style: TextStyle) -> TextStyle {
     } else if style.id() & COMPACT_STYLE_MARKER == 0 {
         style
     } else {
-        let rules = COMPACT_INVERSE | COMPACT_UNDERLINE | COMPACT_STRIKETHROUGH;
+        let rules = COMPACT_INVERSE
+            | COMPACT_UNDERLINE
+            | COMPACT_UNDERLINE_STYLE_MASK
+            | COMPACT_STRIKETHROUGH;
         style.with_id(style.id() & !rules | COMPACT_CONCEAL)
     }
 }
@@ -217,7 +227,7 @@ fn blend_compact_style(
     if foreground.is_default() && ansi.background == AnsiColor::Default {
         return style;
     }
-    let attributes = id & ((1 << COMPACT_FOREGROUND_SHIFT) - 1);
+    let attributes = id & COMPACT_ATTRIBUTES;
     style.with_id(
         COMPACT_STYLE_MARKER
             | attributes
@@ -296,6 +306,9 @@ pub(crate) fn inherit_compact_background(style: TextStyle, underlay: TextStyle) 
 
 fn compact_attributes(emphasis: Option<&str>) -> u64 {
     let mut attributes = 0;
+    let underline = |style: UnderlineStyle| {
+        COMPACT_UNDERLINE | u64::from(style.sgr()) << COMPACT_UNDERLINE_STYLE_SHIFT
+    };
     if let Some(emphasis) = emphasis {
         for value in emphasis.split_ascii_whitespace() {
             match value {
@@ -303,6 +316,10 @@ fn compact_attributes(emphasis: Option<&str>) -> u64 {
                 "dim" => attributes |= COMPACT_DIM,
                 "italic" => attributes |= COMPACT_ITALIC,
                 "underline" => attributes |= COMPACT_UNDERLINE,
+                "underline-double" => attributes |= underline(UnderlineStyle::Double),
+                "underline-wavy" => attributes |= underline(UnderlineStyle::Wavy),
+                "underline-dotted" => attributes |= underline(UnderlineStyle::Dotted),
+                "underline-dashed" => attributes |= underline(UnderlineStyle::Dashed),
                 "strikethrough" | "line-through" => attributes |= COMPACT_STRIKETHROUGH,
                 "reverse" | "inverse" => attributes |= COMPACT_INVERSE,
                 _ => {}
@@ -510,7 +527,7 @@ pub(crate) fn compact_style_class(style: TextStyle) -> CompactStyleClass {
 pub(super) fn with_foreground(style: TextStyle, index: u8) -> TextStyle {
     let id = style.id();
     let Some((background, _)) = compact_background(id) else { return style };
-    let attributes = id & ((1 << COMPACT_FOREGROUND_SHIFT) - 1);
+    let attributes = id & COMPACT_ATTRIBUTES;
     style.with_id(
         COMPACT_STYLE_MARKER
             | attributes
@@ -526,7 +543,7 @@ pub(crate) fn blank_look(style: TextStyle) -> Option<(AnsiColor, bool)> {
         return Some((AnsiColor::Default, false));
     }
     let decoded = compact_style(style.id())?;
-    (!decoded.reverse && !decoded.underline && !decoded.strikethrough)
+    (!decoded.reverse && decoded.underline.is_none() && !decoded.strikethrough)
         .then_some((decoded.background, decoded.conceal))
 }
 
@@ -547,7 +564,11 @@ pub(super) fn compact_style(id: u64) -> Option<AnsiStyle> {
         bold: id & COMPACT_BOLD != 0,
         dim: id & COMPACT_DIM != 0,
         italic: id & COMPACT_ITALIC != 0,
-        underline: id & COMPACT_UNDERLINE != 0,
+        underline: (id & COMPACT_UNDERLINE != 0).then(|| {
+            UnderlineStyle::from_sgr(
+                (id & COMPACT_UNDERLINE_STYLE_MASK) >> COMPACT_UNDERLINE_STYLE_SHIFT,
+            )
+        }),
         reverse: id & COMPACT_INVERSE != 0,
         strikethrough: id & COMPACT_STRIKETHROUGH != 0,
         conceal: id & COMPACT_CONCEAL != 0,

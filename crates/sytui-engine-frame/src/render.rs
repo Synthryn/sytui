@@ -13,8 +13,8 @@ mod compact;
 mod encode;
 pub use color::ansi_rgb;
 use color::{
-    ansi_patch_style, color_code, nearest_ansi16, nearest_ansi256, readable_pair, sgr,
-    style_sequence,
+    ansi_patch_style, color_code, nearest_ansi16, nearest_ansi256, push_underline_style,
+    readable_pair, sgr, style_sequence,
 };
 pub use compact::*;
 mod readable;
@@ -67,6 +67,45 @@ pub enum AnsiColor {
     },
 }
 
+/// The line `text-decoration-style` asks for under the text.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum UnderlineStyle {
+    /// One straight line.
+    Solid,
+    /// Two straight lines.
+    Double,
+    /// A wave.
+    Wavy,
+    /// Dots.
+    Dotted,
+    /// Dashes.
+    Dashed,
+}
+
+impl UnderlineStyle {
+    /// The number `n` of the SGR attribute `4:n`.
+    #[must_use]
+    pub const fn sgr(self) -> u8 {
+        match self {
+            Self::Solid => 1,
+            Self::Double => 2,
+            Self::Wavy => 3,
+            Self::Dotted => 4,
+            Self::Dashed => 5,
+        }
+    }
+
+    const fn from_sgr(number: u64) -> Self {
+        match number {
+            2 => Self::Double,
+            3 => Self::Wavy,
+            4 => Self::Dotted,
+            5 => Self::Dashed,
+            _ => Self::Solid,
+        }
+    }
+}
+
 /// Style attributes emitted for one retained text style.
 #[expect(
     clippy::struct_excessive_bools,
@@ -80,8 +119,8 @@ pub struct AnsiStyle {
     pub dim: bool,
     /// Whether italic text is active.
     pub italic: bool,
-    /// Whether underlined text is active.
-    pub underline: bool,
+    /// The line under the text, if any.
+    pub underline: Option<UnderlineStyle>,
     /// Whether reverse video is active.
     pub reverse: bool,
     /// Whether struck-through text is active (SGR 9).
@@ -104,7 +143,7 @@ impl AnsiStyle {
             bold: false,
             dim: false,
             italic: false,
-            underline: false,
+            underline: None,
             reverse: false,
             strikethrough: false,
             conceal: false,
@@ -150,6 +189,7 @@ impl AnsiStyleTable {
 }
 
 /// Capabilities used while encoding a retained frame diff.
+#[expect(clippy::struct_excessive_bools, reason = "each capability is present or not on its own")]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct AnsiCapabilities {
     /// Color depth supported by the terminal.
@@ -160,6 +200,9 @@ pub struct AnsiCapabilities {
     pub cursor: bool,
     /// Whether OSC 8 hyperlinks are supported.
     pub osc8: bool,
+    /// Whether the terminal draws double, wavy, dotted and dashed underlines (SGR `4:n`). Any
+    /// other gets a straight one: some paint the text black, or slanted, on that attribute.
+    pub styled_underlines: bool,
 }
 
 impl AnsiCapabilities {
@@ -171,6 +214,7 @@ impl AnsiCapabilities {
             synchronized_output: true,
             cursor: true,
             osc8: true,
+            styled_underlines: true,
         }
     }
 
@@ -182,6 +226,7 @@ impl AnsiCapabilities {
             synchronized_output: false,
             cursor: false,
             osc8: false,
+            styled_underlines: false,
         }
     }
 }

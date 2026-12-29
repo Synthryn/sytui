@@ -116,6 +116,7 @@ fn cursorless_ansi_output_uses_text_positions_without_cursor_controls() {
             synchronized_output: false,
             cursor: false,
             osc8: false,
+            styled_underlines: false,
         },
         full_frame: true,
         ..AnsiEncodeOptions::default()
@@ -158,6 +159,7 @@ fn color_depth_and_cursor_capabilities_are_honored() {
             synchronized_output: false,
             cursor: true,
             osc8: false,
+            styled_underlines: false,
         },
         styles,
         ..AnsiEncodeOptions::default()
@@ -251,6 +253,7 @@ fn compact_truecolor_preserves_arbitrary_rgb_and_lowers_for_ansi256() {
                 synchronized_output: false,
                 cursor: true,
                 osc8: false,
+                styled_underlines: false,
             },
             ..AnsiEncodeOptions::default()
         },
@@ -285,6 +288,7 @@ fn styled_empty_cells_emit_background_colored_terminal_spaces() {
             synchronized_output: false,
             cursor: true,
             osc8: false,
+            styled_underlines: false,
         },
         ..AnsiEncodeOptions::default()
     };
@@ -326,6 +330,7 @@ fn opaque_fill_restores_background_after_clearing_underlying_text() {
             synchronized_output: false,
             cursor: true,
             osc8: false,
+            styled_underlines: false,
         },
         ..AnsiEncodeOptions::default()
     };
@@ -428,6 +433,7 @@ fn carried_cursor_and_style_reproduce_the_screen_exactly() {
             synchronized_output: true,
             cursor: true,
             osc8: false,
+            styled_underlines: false,
         },
         styles,
         ..AnsiEncodeOptions::default()

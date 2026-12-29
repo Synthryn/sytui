@@ -1,4 +1,4 @@
-use super::{AnsiColor, AnsiColorDepth, AnsiEncodeOptions, AnsiStyle};
+use super::{AnsiColor, AnsiColorDepth, AnsiEncodeOptions, AnsiStyle, UnderlineStyle};
 
 pub(super) fn style_sequence(style: AnsiStyle, depth: AnsiColorDepth) -> String {
     let mut codes = vec![String::from("0")];
@@ -11,7 +11,7 @@ pub(super) fn style_sequence(style: AnsiStyle, depth: AnsiColorDepth) -> String 
     if style.italic {
         codes.push(String::from("3"));
     }
-    if style.underline {
+    if style.underline.is_some() {
         codes.push(String::from("4"));
     }
     if style.reverse {
@@ -23,11 +23,31 @@ pub(super) fn style_sequence(style: AnsiStyle, depth: AnsiColorDepth) -> String 
     if style.conceal {
         codes.push(String::from("8"));
     }
+    let mut sequence = String::new();
+    push_underline_style(&mut sequence, &mut codes, style.underline);
     if depth != AnsiColorDepth::Monochrome {
         codes.push(color_code(style.foreground, false, depth));
         codes.push(color_code(style.background, true, depth));
     }
-    sgr(&codes)
+    sequence.push_str(&sgr(&codes));
+    sequence
+}
+
+/// Writes `codes` and then the style of an underline that is not straight. The colours must follow:
+/// a terminal that was trusted wrongly can paint the text black on this attribute, and a colour
+/// after it puts that right.
+pub(super) fn push_underline_style(
+    sequence: &mut String,
+    codes: &mut Vec<String>,
+    underline: Option<UnderlineStyle>,
+) {
+    if let Some(style) = underline.filter(|style| *style != UnderlineStyle::Solid) {
+        sequence.push_str(&sgr(codes));
+        codes.clear();
+        sequence.push_str("\x1b[4:");
+        sequence.push(char::from(b'0' + style.sgr()));
+        sequence.push('m');
+    }
 }
 
 /// Some terminals drop a style sequence with more parameters than this.
@@ -60,16 +80,19 @@ pub(super) fn draws_shapes(text: &str) -> bool {
 }
 
 /// A selected cell takes the selection pair and keeps bold and italic; without colors it is shown
-/// in reverse video.
+/// in reverse video. An underline the terminal cannot style is straight.
 pub(super) fn ansi_patch_style(
     mut style: AnsiStyle,
     selected: bool,
     options: &AnsiEncodeOptions,
 ) -> AnsiStyle {
+    let depth = options.capabilities.color_depth;
+    if !options.capabilities.styled_underlines || depth == AnsiColorDepth::Monochrome {
+        style.underline = style.underline.map(|_| UnderlineStyle::Solid);
+    }
     if !selected {
         return style;
     }
-    let depth = options.capabilities.color_depth;
     if depth == AnsiColorDepth::Monochrome {
         style.reverse = true;
         return style;

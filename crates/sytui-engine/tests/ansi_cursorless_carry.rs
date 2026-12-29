@@ -79,6 +79,7 @@ fn options() -> AnsiEncodeOptions {
             synchronized_output: false,
             cursor: false,
             osc8: false,
+            styled_underlines: false,
         },
         styles,
         ..AnsiEncodeOptions::default()

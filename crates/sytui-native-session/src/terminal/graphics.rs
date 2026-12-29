@@ -122,6 +122,11 @@ impl NativeTerminal {
         self.identity.draws_scaled_text()
     }
 
+    /// Whether the terminal draws an underline in the style `text-decoration-style` asks for.
+    pub(crate) fn draws_styled_underlines(&self) -> bool {
+        self.identity.draws_styled_underlines()
+    }
+
     pub(crate) fn graphics_route(&self) -> GraphicsRoute {
         GraphicsRoute {
             renders_kitty: self.renders_kitty_graphics(),

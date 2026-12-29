@@ -338,6 +338,10 @@ an authored `cellFallback` are text only and carry no margin labels.
 - The caret keeps to whole rows. On the Kitty route the text of an input with an even number of
   rows is centred between two of them, so the caret stands half a row above the text.
 - Underline and strike-through of sans text are drawn as rules in the text colour.
+- `decoration-double`, `decoration-wavy`, `decoration-dotted` and `decoration-dashed` show on cells
+  only where the terminal draws them: Kitty, Ghostty, Konsole, WezTerm, VS Code, the VTE terminals
+  and any that reports the style back when asked. Elsewhere, inside tmux included, the line is
+  straight.
 - Changing a sans string changes its surface's pixels, not its size when the cells it covers stay
   the same. On a terminal that proves at startup it replaces part of an uploaded image (Kitty
   frame edit, `a=f`), the changed surface takes over the image of the retiring surface it

@@ -314,7 +314,7 @@ fn inherited_emphasis_follows_a_change_to_the_container() {
             .commit_frame_with_options(options(2, AnsiColorDepth::TrueColor))
             .expect("cell frame");
         let style = frame.screen().cell(0, 0).expect("cell").style();
-        AnsiStyleTable::new().get(style).underline
+        AnsiStyleTable::new().get(style).underline.is_some()
     };
     assert!(!underlined(&mut engine));
     let restyle = |engine: &mut Engine, transaction: u64, emphasis: &str| {

@@ -137,7 +137,18 @@ fn alignment_decoration_and_transform() -> TestResult {
         let set = lower(&[("text-decoration-line", css)]);
         assert_eq!(value(&set, "text-decoration")?, &kw(expected), "{css}");
     }
-    for css in ["underline wavy", "red", "none underline", "blink"] {
+    for (css, line, style) in [
+        ("underline wavy", "underline", "wavy"),
+        ("dotted underline line-through", "underline line-through", "dotted"),
+        // The shorthand puts back what it does not name.
+        ("underline", "underline", "solid"),
+        ("none", "none", "solid"),
+    ] {
+        let set = lower(&[("text-decoration-style", "double"), ("text-decoration", css)]);
+        assert_eq!(value(&set, "text-decoration")?, &kw(line), "{css}");
+        assert_eq!(value(&set, "text-decoration-style")?, &kw(style), "{css}");
+    }
+    for css in ["red", "none underline", "blink", "underline wavy dotted"] {
         assert_eq!(lower(&[("text-decoration", css)]).diagnostics.len(), 1, "{css}");
     }
     for word in ["none", "uppercase", "lowercase", "capitalize"] {

@@ -98,10 +98,13 @@ fn compose_emphasis(own: Option<&str>, parent: Option<&str>) -> Option<String> {
         (None, Some(only)) => Some(only.to_owned()),
         (Some(own), parent) => {
             let upright = own.split_ascii_whitespace().any(|word| word == UPRIGHT);
+            // One line is drawn under the text, in the style the nearest node gave it.
+            let underlines = own.split_ascii_whitespace().any(|word| word.starts_with("underline"));
             let mut words: Vec<&str> = parent
                 .unwrap_or_default()
                 .split_ascii_whitespace()
                 .filter(|word| !(upright && *word == "italic"))
+                .filter(|word| !(underlines && word.starts_with("underline")))
                 .collect();
             for word in own.split_ascii_whitespace().filter(|word| *word != UPRIGHT) {
                 if !words.contains(&word) {

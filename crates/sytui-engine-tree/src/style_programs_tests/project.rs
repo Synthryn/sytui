@@ -460,6 +460,29 @@ fn a_decoration_line_the_terminal_cannot_draw_is_reported() {
 }
 
 #[test]
+fn a_decoration_style_shapes_the_underline_and_draws_no_line_of_its_own() {
+    let emphasis = |winners: &[(&'static str, &'static str)]| {
+        let winners: Vec<_> = winners
+            .iter()
+            .map(|(key, word)| declaration(key, LoweredValue::Keyword(word)))
+            .collect();
+        text(&project_winners(winners.iter()), "emphasis")
+    };
+    let line = ("text-decoration", "underline");
+    for (style, word) in [
+        ("solid", "underline"),
+        ("double", "underline-double"),
+        ("wavy", "underline-wavy"),
+        ("dotted", "underline-dotted"),
+        ("dashed", "underline-dashed"),
+    ] {
+        let style = ("text-decoration-style", style);
+        assert_eq!(emphasis(&[line, style]).as_deref(), Some(word));
+        assert_eq!(emphasis(&[style]), None, "{word}");
+    }
+}
+
+#[test]
 fn clip_text_keeps_gradient_headings_readable() {
     let gradient = Gradient {
         kind: GradientKind::Linear(LinearDirection::Angle(90.0)),

@@ -264,3 +264,26 @@ fn no_style_sequence_has_more_than_ten_parameters() {
     let ansi = wire(None, screen(&[String::from("a")], 1, style), AnsiEncodeOptions::default());
     assert!(ansi.contains("\x1b[0;1;3;38;2;1;2;3m\x1b[48;2;4;5;6ma"), "{ansi:?}");
 }
+
+#[test]
+fn an_underline_style_reaches_only_a_terminal_that_draws_it() {
+    let red = CompactColor::TrueColor { red: 255, green: 60, blue: 60 };
+    for (words, styled) in [
+        ("underline-double", "\x1b[0;4m\x1b[4:2m\x1b[38;2;255;60;60;49ma"),
+        ("bold underline-wavy", "\x1b[0;1;4m\x1b[4:3m\x1b[38;2;255;60;60;49ma"),
+        ("underline-dotted", "\x1b[0;4m\x1b[4:4m\x1b[38;2;255;60;60;49ma"),
+        ("underline-dashed", "\x1b[0;4m\x1b[4:5m\x1b[38;2;255;60;60;49ma"),
+        ("underline", "\x1b[0;4;38;2;255;60;60;49ma"),
+    ] {
+        let style = compact_style_from_parts(Some(words), red, CompactColor::Default);
+        let written = |styled_underlines| {
+            let mut options = AnsiEncodeOptions::default();
+            options.capabilities.styled_underlines = styled_underlines;
+            wire(None, screen(&[String::from("a")], 1, style), options)
+        };
+        assert!(written(true).contains(styled), "{words}: {:?}", written(true));
+        let straight = written(false);
+        assert!(straight.contains("4;38;2;255;60;60;49ma"), "{words}: {straight:?}");
+        assert!(!straight.contains("4:"), "{words}: {straight:?}");
+    }
+}

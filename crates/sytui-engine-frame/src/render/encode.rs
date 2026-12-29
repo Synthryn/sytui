@@ -7,7 +7,7 @@ use super::{
     AnsiStyle, BEGIN_SYNCHRONIZED_OUTPUT, CARET_SHAPE_BAR, CARET_SHAPE_DEFAULT, CLEAR_AND_HOME,
     DiffOperation, END_LINK, END_SYNCHRONIZED_OUTPUT, FrameDiff, HIDE_CURSOR, RESET_STYLE,
     SHOW_CURSOR, SpanPatch, SpanReplacement, StyleSpanReplacement, ansi_patch_style, color_code,
-    fmt, readable_pair, sgr, style_sequence, text_scale,
+    fmt, push_underline_style, readable_pair, sgr, style_sequence, text_scale,
 };
 
 /// Encode a frame diff with default ANSI capabilities.
@@ -734,7 +734,7 @@ fn style_delta(active: AnsiStyle, target: AnsiStyle, depth: AnsiColorDepth) -> S
     }
     for (was, now, on, off) in [
         (active.italic, target.italic, "3", "23"),
-        (active.underline, target.underline, "4", "24"),
+        (active.underline.is_some(), target.underline.is_some(), "4", "24"),
         (active.reverse, target.reverse, "7", "27"),
         (active.strikethrough, target.strikethrough, "9", "29"),
         (active.conceal, target.conceal, "8", "28"),
@@ -743,18 +743,31 @@ fn style_delta(active: AnsiStyle, target: AnsiStyle, depth: AnsiColorDepth) -> S
             codes.push(String::from(if now { on } else { off }));
         }
     }
+    let mut delta = String::new();
+    let restyled = target.underline.is_some_and(|style| active.underline != Some(style));
+    if restyled {
+        if active.underline.is_some() {
+            codes.push(String::from("4"));
+        }
+        push_underline_style(&mut delta, &mut codes, target.underline);
+    }
+    // An underline style takes the colours with it.
+    let recolored = !delta.is_empty();
     if depth != AnsiColorDepth::Monochrome {
         for (was, now, background) in [
             (active.foreground, target.foreground, false),
             (active.background, target.background, true),
         ] {
             let code = color_code(now, background, depth);
-            if was != now && code != color_code(was, background, depth) {
+            if recolored || (was != now && code != color_code(was, background, depth)) {
                 codes.push(code);
             }
         }
     }
-    if codes.is_empty() { String::new() } else { sgr(&codes) }
+    if !codes.is_empty() {
+        delta.push_str(&sgr(&codes));
+    }
+    delta
 }
 
 /// OSC 12 sets the cursor colour; OSC 112 returns it to the terminal's configured one.

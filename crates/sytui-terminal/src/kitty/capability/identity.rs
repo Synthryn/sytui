@@ -32,8 +32,8 @@ const PIXEL_MOUSE: u8 = 2;
 pub struct IdentityQuestions {
     /// The Sixel size and graphics feature questions.
     pub graphics: bool,
-    /// The DECRQSS questions: whether a 24-bit colour is kept, and the cursor shape in use, so
-    /// that leaving can put it back.
+    /// The DECRQSS questions: whether a 24-bit colour and a wavy underline are kept, and the
+    /// cursor shape in use, so that leaving can put it back.
     pub settings: bool,
     /// Draw one scaled cell at the top left corner and ask where the cursor went. Only for a
     /// screen the application is about to paint over.
@@ -60,6 +60,8 @@ pub struct TerminalIdentity {
     /// Set by an answer to the pointer shape question.
     answered_shapes: Option<PointerShapeNames>,
     true_color: bool,
+    /// Whether a wavy underline came back; `None` until an answer proves either.
+    wavy_underline: Option<bool>,
     cursor_shape: Option<u8>,
     text_sizing: TextSizing,
     default_foreground: Option<[u8; 3]>,
@@ -76,6 +78,11 @@ const FEATURE_KEYS: [&str; 2] = ["e=T,U=1", "e=p,z=-1"];
 
 /// Set a 24-bit colour, ask which attributes are set (DECRQSS), and reset them.
 const TRUE_COLOR_QUERY: &[u8] = b"\x1b[38;2;1;2;3m\x1bP$qm\x1b\\\x1b[m";
+
+/// Set bold and a wavy underline and ask which attributes are set. The bold shows that the answer
+/// tells the truth: xterm.js answers `0` whatever is set. Asked apart from the colour, which some
+/// terminals replace on this underline.
+const WAVY_UNDERLINE_QUERY: &[u8] = b"\x1b[1m\x1b[4:3m\x1bP$qm\x1b\\\x1b[m";
 
 /// Ask the default foreground and background (OSC 10 and 11).
 pub const DEFAULT_COLORS_QUERY: &[u8] = b"\x1b]10;?\x1b\\\x1b]11;?\x1b\\";
@@ -109,6 +116,7 @@ impl TerminalIdentity {
         query.extend_from_slice(PIXEL_MOUSE_QUERY);
         if questions.settings {
             query.extend_from_slice(TRUE_COLOR_QUERY);
+            query.extend_from_slice(WAVY_UNDERLINE_QUERY);
             query.extend_from_slice(CURSOR_SHAPE_QUERY);
         }
         if questions.text_sizing {
@@ -146,7 +154,16 @@ impl TerminalIdentity {
             InputReplyKind::Dcs if command.starts_with("1$r") => {
                 // The parser split the attributes at their first `;`.
                 let attributes = format!("{};{payload}", &command[3..]);
-                self.true_color |= attributes.contains("38:2") || attributes.contains("38;2");
+                if attributes.contains("38:2") || attributes.contains("38;2") {
+                    self.true_color = true;
+                    return true;
+                }
+                let has = |wanted| {
+                    attributes.split(';').any(|part| part.trim_end_matches('m') == wanted)
+                };
+                if has("1") {
+                    self.wavy_underline = Some(has("4:3"));
+                }
                 true
             }
             InputReplyKind::Dcs => {
@@ -255,6 +272,17 @@ impl TerminalIdentity {
             || self
                 .version()
                 .is_some_and(|version| KNOWN.iter().any(|name| version.starts_with(name)))
+    }
+
+    /// Whether the terminal draws double, wavy, dotted and dashed underlines (SGR `4:n`). A
+    /// terminal that did not report the wavy one it was given back is trusted by name.
+    #[must_use]
+    pub fn draws_styled_underlines(&self) -> bool {
+        const KNOWN: [&str; 6] = ["kitty(", "ghostty", "VTE(", "Konsole", "WezTerm", "xterm.js("];
+        self.wavy_underline.unwrap_or_else(|| {
+            self.version()
+                .is_some_and(|version| KNOWN.iter().any(|name| version.starts_with(name)))
+        })
     }
 
     /// Whether the terminal may draw text sizing (OSC 66). The cursor position after a scaled
@@ -585,6 +613,30 @@ mod identity_tests {
         assert!(asked.ends_with("\x1bP$q q\x1b\\"), "{asked:?}");
         let plain = String::from_utf8(identity.query(IdentityQuestions::default())).expect("ascii");
         assert!(!plain.contains("$q"), "{plain:?}");
+    }
+
+    #[test]
+    fn an_underline_style_is_used_only_where_the_terminal_draws_it() {
+        for (replies, drawn) in [
+            // Recorded: the answer to bold with a wavy underline, after the version.
+            (&b"\x1bP>|kitty(0.32.2)\x1b\\\x1bP1$r22;1;4:3m\x1b\\"[..], true),
+            (b"\x1bP>|foot(1.16.2)\x1b\\\x1bP1$r0;1;4m\x1b\\", false),
+            (b"\x1bP>|XTerm(390)\x1b\\\x1bP1$r0;1;90m\x1b\\", false),
+            (b"\x1bP>|mlterm(3.9.3)\x1b\\\x1bP1$r0;1;3;4m\x1b\\", false),
+            (b"\x1bP>|VTE(7600)\x1b\\\x1bP0$r\x1b\\", true),
+            (b"\x1bP>|xterm.js(6.1.0-beta.304)\x1b\\\x1bP1$r0m\x1b\\", true),
+            (b"\x1bP>|tmux 3.4\x1b\\", false),
+            (b"", false),
+            // An answer outranks a name, in either order, and the colour's answer proves nothing.
+            (b"\x1bP1$r0;1m\x1b\\\x1bP>|kitty(0.10.0)\x1b\\", false),
+            (b"\x1bP1$r0;38;2;1;2;3m\x1b\\", false),
+            (b"\x1bP1$r0;1;4:3m\x1b\\\x1bP1$r0;38;2;1;2;3m\x1b\\", true),
+        ] {
+            let mut identity = TerminalIdentity::default();
+            observe(&mut identity, replies);
+            let shown = String::from_utf8_lossy(replies);
+            assert_eq!(identity.draws_styled_underlines(), drawn, "{shown:?}");
+        }
     }
 
     #[test]
