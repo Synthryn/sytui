@@ -119,13 +119,13 @@ describe("hex colour field", () => {
 
   it("leaves the colour alone for Shift with Home or End, which select text", async () => {
     const view = await mount(hexField({ defaultValue: "#336699" }), { columns: 40, rows: 8 });
-    await view.user.keyboard("{Tab}{Shift>}{Home}{End}{/Shift}");
+    await view.user.keyboard("{Shift>}{Home}{End}{/Shift}");
     expect(textbox(view)).toBe("#336699");
   });
 
   it("goes to the ends with End and Home, and steps with the page keys and the wheel", async () => {
     const view = await mount(hexField({ defaultValue: "#000010" }), { columns: 40, rows: 8 });
-    await view.user.keyboard("{Tab}{End}");
+    await view.user.keyboard("{End}");
     expect(textbox(view)).toBe("#FFFFFF");
     await view.user.keyboard("{Home}");
     expect(textbox(view)).toBe("#000000");
@@ -137,7 +137,7 @@ describe("hex colour field", () => {
 
   it("asks for a value after a required one is emptied, not after tabbing through", async () => {
     const view = await mount(hexField({ isRequired: true }), { columns: 60, rows: 10 });
-    await view.user.keyboard("{Tab}{Tab}");
+    await view.user.keyboard("{Tab}");
     expect(view.frame()).not.toContain(MESSAGE);
     await view.user.keyboard("{Shift>}{Tab}{/Shift}");
     await view.user.keyboard("a");

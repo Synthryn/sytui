@@ -171,16 +171,24 @@ describe.each(CASES)("$name isRequired", ({ build }) => {
     });
   });
 
-  it("native: leaving an empty field shows the message before any submit", async () => {
-    const view = await mount(
-      inLocale(
-        "en-US",
-        h("view", { className: "flex-col" }, h(Button, null, "next"), build("native", false)),
-      ),
-      SIZE,
+  const beside = (): ReactElement =>
+    inLocale(
+      "en-US",
+      h("view", { className: "flex-col" }, h(Button, null, "next"), build("native", false)),
     );
+
+  it("native: leaving a field that was emptied again shows the message before any submit", async () => {
+    const view = await mount(beside(), SIZE);
+    await view.user.keyboard("1");
+    await view.user.keyboard("{Backspace}");
     expect(view.frame()).not.toContain(MESSAGES["en-US"]);
     await view.user.press(view.getByText("next"));
     expect(view.frame()).toContain(MESSAGES["en-US"]);
+  });
+
+  it("native: leaving an untouched empty field shows no message", async () => {
+    const view = await mount(beside(), SIZE);
+    await view.user.press(view.getByText("next"));
+    expect(view.frame()).not.toContain(MESSAGES["en-US"]);
   });
 });

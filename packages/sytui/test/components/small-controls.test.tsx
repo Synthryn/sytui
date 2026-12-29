@@ -198,9 +198,9 @@ describe("Tag chip, keycap, toggle, breadcrumbs", () => {
       ),
       OPTIONS,
     );
-    const text = view.getByText("Ada");
-    const remove = view.getByText("×");
-    expect(remove.row).toBe(text.row);
+    // One cell parts the sign from the label, so the screen reads the chip as one phrase.
+    const chip = view.getByText("Ada ×");
+    expect(view.getByRole("button", { name: "Remove" }).row).toBe(chip.row);
     const line = String(
       view
         .frame()
