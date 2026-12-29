@@ -242,6 +242,8 @@ export function mapSelectors(
   const refused: string[] = [];
   for (const complex of list) {
     if (list.length > 1 && !mentions(complex, candidate)) continue;
+    // A terminal tree holds no svg element: a selector that needs one matches nothing.
+    if (complex.parts.some((compound) => compound.some(isSvg))) continue;
     try {
       const one = mapComplex(complex, candidate);
       if (one !== undefined) mapped.push(one);
@@ -252,6 +254,8 @@ export function mapSelectors(
   }
   return { mapped, refused };
 }
+
+const isSvg = (simple: Simple): boolean => simple.t === "type" && simple.name === "svg";
 
 function mentions(complex: Complex, candidate: string): boolean {
   return complex.parts.some((compound) =>
