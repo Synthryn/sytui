@@ -26,6 +26,7 @@ const SEMANTIC_TOKENS: Readonly<Record<string, readonly string[]>> = {
   focus: ["ring", "sidebar-ring"],
   border: ["border", "input", "sidebar-border"],
   success: ["success"],
+  warning: ["warning"],
   danger: ["destructive"],
 };
 

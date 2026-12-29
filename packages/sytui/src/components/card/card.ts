@@ -6,7 +6,8 @@ export interface CardProps {
   children?: ReactNode;
 }
 
-const part = (name: string, tag: "div" | "span", defaultClassName: string) => {
+/** A styled element with `data-slot`; a `className` string adds to its classes and a function replaces them. */
+export const part = (name: string, tag: "div" | "span", defaultClassName: string) => {
   const Part = ({ className, children }: CardProps): ReactElement => {
     const resolved = useRenderProps({ className, children, values: {}, defaultClassName });
     return createElement(tag, toIntrinsicProps({ ...resolved, "data-slot": name }));

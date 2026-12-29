@@ -17,7 +17,7 @@ import type { OverlayTriggerState } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
 import type { PlacementSide } from "../../overlay-placement.ts";
 import { focusNext, focusPrevious, getFocused } from "../../direct-focus.ts";
-import type { KeyboardEvent, LayoutEvent } from "../shared/events.ts";
+import type { KeyboardEvent, LayoutEvent, StateEvent } from "../shared/events.ts";
 import { tabStop, useFocusManagerRef, useFocusScope } from "../shared/focus-scope.ts";
 import { isWithin } from "../shared/list-collection.ts";
 import { useOverlay } from "../shared/overlay/use-overlay.ts";
@@ -75,6 +75,11 @@ export interface PopoverProps extends RenderProps<PopoverRenderProps> {
   isKeyboardDismissDisabled?: boolean;
   "aria-label"?: string;
   "aria-labelledby"?: string;
+  /** The pointer entered or left the popover; focus entered or left it. */
+  onHoverStart?: (event: StateEvent) => void;
+  onHoverEnd?: (event: StateEvent) => void;
+  onFocusWithin?: (event: StateEvent) => void;
+  onBlurWithin?: (event: StateEvent) => void;
   slot?: string | null;
   ref?: Ref<DirectHandle>;
 }
@@ -199,6 +204,10 @@ function PopoverOverlay(props: PopoverOverlayProps): ReactElement {
         ...(tabDismiss === null ? scopeProps : { onKeyDownCapture: onTab }),
         ...(isExiting ? { onKeyDownCapture: swallowKey } : {}),
         onLayoutChange,
+        onHoverStart: props.onHoverStart,
+        onHoverEnd: props.onHoverEnd,
+        onFocusWithin: props.onFocusWithin,
+        onBlurWithin: props.onBlurWithin,
         ...(holdsFocus ? { tabIndex: -1 } : {}),
         layer: "popover",
         role: "group",
