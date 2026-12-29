@@ -75,7 +75,7 @@ const doc: ComponentDoc = {
     },
     {
       name: "size",
-      type: '"small" | "default" | "large" | "icon"',
+      type: '"small" | "default" | "large"',
       default: '"default"',
       description:
         "Height: small is one row, default two rows as pixels and three as characters, large three.",

@@ -20,7 +20,7 @@ import {
   type SelectionGlyphSet,
   type SelectionInteractionProps,
 } from "../shared/selection-control.ts";
-import { useDrawing, useAsciiOnly } from "../../react/root-context.ts";
+import { useAscii, useDrawing } from "../../react/root-context.ts";
 import { mirrorRow, useLocale } from "../shared/i18n.ts";
 
 export interface CheckboxRenderProps extends RenderValues {
@@ -72,7 +72,7 @@ export const CheckboxContext = createSlotContext<CheckboxProps, DirectHandle>();
 export const CheckboxGroupStateContext = createContext<CheckboxGroupState | null>(null);
 
 const CHECKBOX_CLASS_NAME =
-  "flex flex-row items-center gap-1 text-foreground data-[focus-visible]:underline data-[invalid]:text-destructive data-[disabled]:text-muted-foreground";
+  "flex flex-row items-center gap-1 text-foreground data-[focus-visible]:underline data-[invalid]:text-destructive data-[disabled]:text-muted-foreground data-[invalid]:data-[disabled]:text-muted-foreground";
 
 /** A box of a group is the group's value; only a box on its own is a field. */
 function useCheckboxFormField(input: {
@@ -159,8 +159,8 @@ export function Checkbox(props: CheckboxProps): ReactElement {
     isRequired,
   };
   const drawing = useDrawing();
-  const asciiOnly = useAsciiOnly();
-  const glyphSet = merged.glyphs ?? (asciiOnly ? "ascii" : "unicode");
+  const ascii = useAscii();
+  const glyphSet = merged.glyphs ?? (ascii ? "ascii" : "unicode");
   const glyphs = SELECTION_GLYPHS[glyphSet];
   const glyph = isIndeterminate
     ? glyphs.checkboxMixed

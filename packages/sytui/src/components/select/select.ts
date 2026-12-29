@@ -335,7 +335,7 @@ export function Select(props: SelectProps): ReactElement {
     // The trigger is a field: the value on the left, whatever follows it (an arrow) at the right edge.
     look: cn(
       `gap-2 min-w-[12ch] ${fieldBox(control, "data-[focus-visible]")}`,
-      isInvalid && (control.drawing === "cells" ? "border-destructive" : "inset-ring-destructive"),
+      isInvalid && invalidLook(control),
     ),
   };
   const valueProps: SelectValueProps = {
@@ -354,6 +354,8 @@ export function Select(props: SelectProps): ReactElement {
     style: popoverStyle,
   };
   const listBoxProps: ListBoxProps<never> = {
+    // A popup with a minimum width does not stretch its list by itself.
+    className: "w-full",
     autoFocus: state.focusStrategy ?? true,
     shouldFocusWrap: true,
     escapeKeyBehavior: "none",
@@ -409,6 +411,14 @@ export function Select(props: SelectProps): ReactElement {
       children: createElement("div", toIntrinsicProps({ id: merged.id, ...resolved, ref })),
     }),
   );
+}
+
+/** Focus keeps the border on a tall cell field and the error moves into the fill; one row has only its fill. */
+function invalidLook({ drawing, size }: ReturnType<typeof useControl>): string {
+  if (drawing !== "cells") return "inset-ring-destructive";
+  return size === "small"
+    ? "bg-destructive text-destructive-foreground data-[focus-visible]:underline"
+    : "border-destructive data-[focus-visible]:border-ring data-[focus-visible]:bg-destructive/25";
 }
 
 function widthOf(handle: RefObject<DirectHandle | null>): number | undefined {

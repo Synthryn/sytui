@@ -1,0 +1,346 @@
+import {
+  createContext,
+  createElement,
+  useContext,
+  useId,
+  useState,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+} from "react";
+import { cn } from "../../jsx/class-names.ts";
+import type { DirectHandle } from "../../react/index.ts";
+import { Button, type ButtonProps } from "../button/button.ts";
+import { ScrollPanel } from "../scroll-panel/scroll-panel.ts";
+import { Separator } from "../separator/separator.ts";
+import { focusRing, useControl, type ControlSize } from "../shared/control.ts";
+import type { PressEvent } from "../shared/events.ts";
+import { useFocusable } from "../shared/focus.ts";
+import { useHover } from "../shared/hover.ts";
+import { usePress } from "../shared/press.ts";
+import {
+  toIntrinsicProps,
+  useRenderProps,
+  type RenderProps,
+  type RenderValues,
+} from "../shared/props-render.ts";
+import { useRefProp } from "../shared/utils.ts";
+
+export interface SidebarState {
+  readonly isExpanded: boolean;
+  readonly setExpanded: (isExpanded: boolean) => void;
+  readonly toggle: () => void;
+}
+
+export interface SidebarProviderProps {
+  isExpanded?: boolean;
+  /** Default `true`. */
+  defaultExpanded?: boolean;
+  onExpandedChange?: (isExpanded: boolean) => void;
+  /** Adds to the classes of the row that holds the sidebar and the content beside it. */
+  className?: string;
+  children?: ReactNode;
+}
+
+export interface SidebarRenderProps extends RenderValues {
+  isExpanded: boolean;
+  state: "expanded" | "collapsed";
+}
+
+export interface SidebarProps extends RenderProps<SidebarRenderProps> {
+  id?: string;
+  /** The edge it stands on. Default `"left"`. */
+  side?: "left" | "right";
+  /**
+   * What collapsing does: `"offcanvas"` (the default) takes it off the screen, `"icon"` leaves a
+   * rail of the items' icons, `"none"` keeps it open.
+   */
+  collapsible?: "offcanvas" | "icon" | "none";
+  /** Default `"Sidebar"`. */
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
+  ref?: Ref<DirectHandle>;
+}
+
+export interface SidebarSectionProps {
+  id?: string;
+  /** Adds to the look. */
+  className?: string;
+  children?: ReactNode;
+  ref?: Ref<DirectHandle>;
+}
+
+export interface SidebarItemRenderProps extends RenderValues {
+  isHovered: boolean;
+  isPressed: boolean;
+  isFocused: boolean;
+  isFocusVisible: boolean;
+  isDisabled: boolean;
+  /** `aria-current` marks this item. */
+  isCurrent: boolean;
+  /** The sidebar is a rail of icons. */
+  isIconOnly: boolean;
+}
+
+export interface SidebarItemProps extends RenderProps<SidebarItemRenderProps> {
+  id?: string;
+  /** Stands before the label, and alone on a collapsed `"icon"` sidebar. */
+  icon?: ReactNode;
+  /** The item's name when the children are not a string: a rail shows and announces it. */
+  textValue?: string;
+  /** Marks the item as the current location (`"page"`, `"step"`, ...); `"false"` unmarks it. */
+  "aria-current"?: string;
+  "aria-label"?: string;
+  isDisabled?: boolean;
+  autoFocus?: boolean;
+  /** Default `"small"`: one row. */
+  size?: ControlSize;
+  onPress?: (event: PressEvent) => void;
+  ref?: Ref<DirectHandle>;
+}
+
+interface SidebarContextValue extends SidebarState {
+  /** Where `SidebarTrigger`'s target is. */
+  readonly sidebarId: string;
+}
+
+const ProviderContext = createContext<SidebarContextValue | null>(null);
+/** `true` on a sidebar collapsed to its icons. */
+const IconOnlyContext = createContext(false);
+const GroupLabelContext = createContext<string | undefined>(undefined);
+
+/** Whether the sidebar is open, and how to open or close it. */
+export function useSidebar(): SidebarState {
+  return useProvider("useSidebar");
+}
+
+function useProvider(part: string): SidebarContextValue {
+  const value = useContext(ProviderContext);
+  if (value === null) throw new Error(`${part} must be used inside a SidebarProvider`);
+  return value;
+}
+
+/** Holds whether the `Sidebar` is open, for it, its `SidebarTrigger` and the content beside it. */
+export function SidebarProvider(props: SidebarProviderProps): ReactElement {
+  const [own, setOwn] = useState(props.defaultExpanded ?? true);
+  const isExpanded = props.isExpanded ?? own;
+  const sidebarId = useId();
+  const setExpanded = (next: boolean): void => {
+    if (next === isExpanded) return;
+    setOwn(next);
+    props.onExpandedChange?.(next);
+  };
+  return createElement(
+    ProviderContext.Provider,
+    { value: { isExpanded, setExpanded, toggle: () => setExpanded(!isExpanded), sidebarId } },
+    createElement(
+      "div",
+      { className: cn("flex flex-row w-full h-full min-h-0", props.className) },
+      props.children,
+    ),
+  );
+}
+
+const SIDEBAR_CLASS_NAME =
+  "flex flex-col shrink-0 h-full min-h-0 gap-1 bg-sidebar text-sidebar-foreground border-sidebar-border";
+
+/** A column of navigation beside the content: header, scrolling content and footer. */
+export function Sidebar(props: SidebarProps): ReactElement {
+  const { side = "left", collapsible = "offcanvas" } = props;
+  const provider = useProvider("Sidebar");
+  const isExpanded = collapsible === "none" || provider.isExpanded;
+  const isIconOnly = !isExpanded && collapsible === "icon";
+  const state = isExpanded ? "expanded" : "collapsed";
+  const resolved = useRenderProps({
+    ...props,
+    values: { isExpanded, state },
+    defaultClassName: `${SIDEBAR_CLASS_NAME} ${isIconOnly ? "w-[8ch]" : "w-[28ch]"} ${side === "left" ? "border-r" : "border-l order-last"}`,
+  });
+  const refProp = useRefProp(props);
+  // Off the screen it stays mounted, so what it holds keeps its state.
+  const isHidden = !isExpanded && collapsible === "offcanvas";
+  return createElement(
+    IconOnlyContext.Provider,
+    { value: isIconOnly },
+    createElement(
+      "div",
+      toIntrinsicProps({
+        "aria-labelledby": props["aria-labelledby"],
+        "aria-label": props["aria-label"] ?? "Sidebar",
+        "data-side": side,
+        "data-collapsible": isExpanded ? undefined : collapsible,
+        ...resolved,
+        className: isHidden ? cn(resolved.className, "hidden") : resolved.className,
+        id: props.id ?? provider.sidebarId,
+        role: "navigation",
+        ...refProp,
+      }),
+    ),
+  );
+}
+
+function section(props: SidebarSectionProps, base: string): ReactElement {
+  return createElement("div", toIntrinsicProps({ ...props, className: cn(base, props.className) }));
+}
+
+export function SidebarHeader(props: SidebarSectionProps): ReactElement {
+  return section(props, "flex flex-col shrink-0 px-1");
+}
+
+export function SidebarFooter(props: SidebarSectionProps): ReactElement {
+  return section(props, "flex flex-col shrink-0 px-1");
+}
+
+/** The area beside the sidebar. */
+export function SidebarInset(props: SidebarSectionProps): ReactElement {
+  return section(props, "flex flex-col flex-1 min-w-0 min-h-0");
+}
+
+/** The middle of the sidebar, which scrolls when its groups do not fit. */
+export function SidebarContent(props: SidebarSectionProps): ReactElement {
+  const refProp = useRefProp(props);
+  return createElement(
+    ScrollPanel,
+    { className: cn("gap-1 px-1", props.className), ...(refProp.ref ? { ref: refProp.ref } : {}) },
+    props.children,
+  );
+}
+
+/** Items that belong together, named by their `SidebarGroupLabel`. */
+export function SidebarGroup(props: SidebarSectionProps): ReactElement {
+  const labelId = useId();
+  return createElement(
+    GroupLabelContext.Provider,
+    { value: labelId },
+    createElement(
+      "div",
+      toIntrinsicProps({
+        ...props,
+        role: "group",
+        "aria-labelledby": labelId,
+        className: cn("flex flex-col shrink-0", props.className),
+      }),
+    ),
+  );
+}
+
+/** The heading of a `SidebarGroup`; a rail of icons has no room for it. */
+export function SidebarGroupLabel(props: SidebarSectionProps): ReactElement {
+  const labelId = useContext(GroupLabelContext);
+  const isIconOnly = useContext(IconOnlyContext);
+  return createElement(
+    "span",
+    toIntrinsicProps({
+      ...props,
+      id: props.id ?? labelId,
+      className: cn(
+        "truncate px-1 text-muted-foreground",
+        props.className,
+        isIconOnly ? "hidden" : undefined,
+      ),
+    }),
+  );
+}
+
+export function SidebarSeparator(props: { className?: string }): ReactElement {
+  return createElement(Separator, {
+    className: cn("border-sidebar-border shrink-0", props.className),
+  });
+}
+
+/** Opens and closes the sidebar. It may stand anywhere inside the `SidebarProvider`. */
+export function SidebarTrigger(props: ButtonProps): ReactElement {
+  const { isExpanded, toggle } = useProvider("SidebarTrigger");
+  return createElement(Button, {
+    variant: "quiet",
+    size: "small",
+    "aria-label": "Toggle Sidebar",
+    children: "≡",
+    ...props,
+    "aria-expanded": isExpanded,
+    onPress: (event: PressEvent) => {
+      props.onPress?.(event);
+      toggle();
+    },
+  });
+}
+
+const ITEM_CLASS_NAME =
+  "flex shrink-0 flex-row items-center justify-start gap-1 w-full min-w-0 overflow-hidden text-start text-sidebar-foreground data-[hovered]:bg-sidebar-accent data-[hovered]:text-sidebar-accent-foreground data-[pressed]:bg-sidebar-accent data-[current]:bg-sidebar-accent data-[current]:text-sidebar-accent-foreground data-[current]:font-bold data-[disabled]:text-muted-foreground";
+
+/** A row of the sidebar that does something when pressed; `aria-current` marks where the user is. */
+export function SidebarItem(props: SidebarItemProps): ReactElement {
+  const { isDisabled = false } = props;
+  const isIconOnly = useContext(IconOnlyContext);
+  const current = props["aria-current"];
+  const isCurrent = current !== undefined && current !== "false";
+  const { hoverProps, isHovered } = useHover({ isDisabled });
+  const { pressProps, isPressed } = usePress({
+    isDisabled,
+    ...(props.onPress === undefined ? {} : { onPress: props.onPress }),
+  });
+  const { ref: outer } = useRefProp(props);
+  const { focusableProps, ref, isFocused, isFocusVisible } = useFocusable({
+    isDisabled,
+    autoFocus: props.autoFocus === true,
+    ref: outer,
+  });
+  const control = useControl(props.size ?? "small");
+  const values: SidebarItemRenderProps = {
+    isHovered,
+    isPressed,
+    isFocused,
+    isFocusVisible,
+    isDisabled,
+    isCurrent,
+    isSelected: isCurrent,
+    isIconOnly,
+  };
+  const resolved = useRenderProps({
+    ...props,
+    values,
+    defaultClassName: cn(
+      ITEM_CLASS_NAME,
+      focusRing(control),
+      control.box,
+      isIconOnly ? "justify-center px-0" : "px-1",
+    ),
+  });
+  const name =
+    props.textValue ?? (typeof resolved.children === "string" ? resolved.children : undefined);
+  const content = isIconOnly
+    ? // Without an icon the rail shows the first letter of the name.
+      createElement("span", null, props.icon ?? Array.from(name ?? "")[0])
+    : [
+        props.icon === undefined
+          ? null
+          : createElement("span", { key: "icon", className: "shrink-0" }, props.icon),
+        typeof resolved.children === "string"
+          ? createElement(
+              "span",
+              { key: "label", className: "truncate min-w-0 flex-1" },
+              resolved.children,
+            )
+          : createElement(
+              "div",
+              { key: "label", className: "flex flex-row min-w-0 flex-1" },
+              resolved.children,
+            ),
+      ];
+  return createElement(
+    "div",
+    toIntrinsicProps({
+      id: props.id,
+      "aria-current": current,
+      "aria-label": props["aria-label"] ?? (isIconOnly ? name : undefined),
+      ...(isCurrent ? { "data-current": "true" } : {}),
+      ...resolved,
+      children: content,
+      ...hoverProps,
+      ...pressProps,
+      ...focusableProps,
+      role: "button",
+      ref,
+    }),
+  );
+}

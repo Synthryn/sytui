@@ -40,10 +40,21 @@ describe("selection marks", () => {
     expect(drawn(checkboxMark(off, false, "pixels"))).toContain('" "');
   });
 
-  it("rings a focused pixel mark wide enough to be seen around a 16 px box", () => {
+  it("rings a focused pixel mark inside and outside its box", () => {
     const state = { isSelected: false, isDisabled: false, isInvalid: false, isFocusVisible: true };
     for (const mark of [checkboxMark(state, false, "pixels"), radioMark(state, "pixels")]) {
-      expect(classOf(mark)).toContain("ring-4");
+      // The outer half is painted over where a row sits against its neighbour.
+      expect(classOf(mark)).toContain("ring-2 ring-ring inset-ring-2 inset-ring-ring");
     }
+  });
+
+  it.each([
+    ["disabled", { isSelected: false, isDisabled: true, isInvalid: false }],
+    ["disabled and invalid", { isSelected: false, isDisabled: true, isInvalid: true }],
+    ["invalid", { isSelected: false, isDisabled: false, isInvalid: true }],
+    ["read-only", { isSelected: false, isDisabled: false, isInvalid: false, isReadOnly: true }],
+  ])("keeps the outline of an empty %s pixel box", (_name, state) => {
+    expect(classOf(checkboxMark(state, false, "pixels"))).toContain("inset-ring-1");
+    expect(classOf(radioMark(state, "pixels"))).toContain("inset-ring-1");
   });
 });

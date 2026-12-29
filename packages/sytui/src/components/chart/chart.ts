@@ -1,4 +1,4 @@
-import { useAsciiOnly } from "../../react/root-context.ts";
+import { useAscii } from "../../react/root-context.ts";
 import { omitUndefined } from "../../runtime/optional.ts";
 import { createElement, useState, type ReactElement, type ReactNode, type Ref } from "react";
 import type { LayoutEvent } from "../shared/events.ts";
@@ -248,8 +248,8 @@ export function Chart(props: ChartProps): ReactElement {
   const state = model.state;
   const status = statusText(state, emptyLabel, invalidLabel);
   const mode = props.mode ?? "blocks";
-  const asciiOnly = useAsciiOnly();
-  const glyphs = props.unicodeProfile ?? (asciiOnly ? "ascii" : undefined);
+  const ascii = useAscii();
+  const glyphs = props.unicodeProfile ?? (ascii ? "ascii" : undefined);
   const height = props.height ?? (mode === "rows" ? 1 : DEFAULT_PLOT_HEIGHT);
   const plotCells = Number.isInteger(height) && height >= 1 && height <= MAX_CANVAS_CELLS;
   const authored = props.cellFallback !== undefined;

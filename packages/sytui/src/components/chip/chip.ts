@@ -1,0 +1,86 @@
+import { createElement, type ReactElement, type ReactNode } from "react";
+import { Button } from "../button/button.ts";
+import { Icon } from "../icon/icon.ts";
+import { CENTRED, focusRing, useControl } from "../shared/control.ts";
+import type { PressEvent } from "../shared/events.ts";
+import { useLocale } from "../shared/i18n.ts";
+import {
+  toIntrinsicProps,
+  useRenderProps,
+  type ClassNameProp,
+  type RenderValues,
+} from "../shared/props-render.ts";
+import { defineStrings } from "../shared/strings.ts";
+
+const chipString = defineStrings("chip", {
+  en: { remove: "Remove" },
+  de: { remove: "Entfernen" },
+  ja: { remove: "削除" },
+  he: { remove: "הסר" },
+});
+
+export interface ChipRenderProps extends RenderValues {
+  isDisabled: boolean;
+}
+
+export interface ChipProps {
+  className?: ClassNameProp<ChipRenderProps>;
+  /** The label. */
+  children?: ReactNode;
+  isDisabled?: boolean;
+  /** Makes the label pressable. */
+  onPress?: (event: PressEvent) => void;
+  /** Adds a remove button after the label. */
+  onRemove?: () => void;
+}
+
+const CHIP = `${CENTRED} h-4 w-fit rounded-full bg-secondary text-secondary-foreground data-[disabled]:bg-muted data-[disabled]:text-muted-foreground`;
+/** A pressable piece of a chip: the label, or the remove button. */
+const PRESSABLE = `${CENTRED} h-4 rounded-full data-[hovered]:bg-hover data-[hovered]:text-foreground data-[pressed]:bg-accent data-[pressed]:text-accent-foreground`;
+
+/** A compact labelled mark, one row high: a filter, an attachment, a picked value. */
+export function Chip({
+  className,
+  children,
+  isDisabled = false,
+  onPress,
+  onRemove,
+}: ChipProps): ReactElement {
+  const ring = focusRing(useControl("small"));
+  const { locale } = useLocale();
+  const resolved = useRenderProps<ChipRenderProps>({
+    className,
+    children,
+    values: { isDisabled },
+    defaultClassName: CHIP,
+  });
+  const label =
+    onPress === undefined
+      ? createElement("span", { className: "grow px-2 text-center" }, resolved.children)
+      : createElement(Button, {
+          slot: null,
+          isDisabled,
+          onPress,
+          look: `${PRESSABLE} grow px-2 ${ring}`,
+          children: resolved.children,
+        });
+  const remove = chipString(locale, "remove");
+  return createElement(
+    "div",
+    toIntrinsicProps({ ...resolved, children: undefined, "data-slot": "chip" }),
+    label,
+    onRemove === undefined
+      ? null
+      : createElement(
+          Button,
+          {
+            slot: null,
+            isDisabled,
+            onPress: onRemove,
+            "aria-label": typeof children === "string" ? `${remove} ${children}` : remove,
+            look: `${PRESSABLE} pr-2 ${ring}`,
+          },
+          createElement(Icon, { name: "close" }),
+        ),
+  );
+}

@@ -5,14 +5,16 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-import { THEMES } from "../../../showcase/src/theme.ts";
+import { completeTheme, THEMES } from "../../../showcase/src/theme.ts";
 import { DEFAULT_COMPONENT_THEME, LIGHT_COMPONENT_THEME } from "../src/components/shared/tokens.ts";
 import { assessStyleContrast, assessThemeContrast } from "../src/core/style-contrast.ts";
 
 const themes: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "default-dark": DEFAULT_COMPONENT_THEME,
   "default-light": LIGHT_COMPONENT_THEME,
-  ...Object.fromEntries(Object.entries(THEMES).map(([name, theme]) => [name, theme])),
+  ...Object.fromEntries(
+    Object.entries(THEMES).map(([name, tokens]) => [name, completeTheme(tokens)]),
+  ),
 };
 
 /** Failures kept on purpose, as `theme foreground/background`, each with its reason. */

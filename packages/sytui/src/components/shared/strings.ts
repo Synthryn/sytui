@@ -3,6 +3,7 @@ import type { DateSegmentType } from "react-stately/useDateFieldState";
 /** The words the built-in components show or announce, by component. */
 export interface SytuiStringTables {
   calendar: "previous" | "next";
+  chip: "remove";
   comboBox: "showSuggestions";
   datePicker: "calendar";
   dateRangePicker: "startDate" | "endDate";
@@ -29,6 +30,7 @@ export interface SytuiStringTables {
   errorBoundary: "failed" | "retry";
   image: "name" | "loading" | "pending" | "error" | "failed";
   numberField: "increase" | "decrease";
+  pagination: "label" | "previous" | "next" | "page";
   terminalSurface: "loading" | "failed" | "exited" | "unsupported" | "closed";
   table: "select" | "selectAll";
   tagGroup: "remove";

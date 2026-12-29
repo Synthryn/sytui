@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+import { logEvent } from "../../core/logging.ts";
 import { useDrawing, type Drawing } from "../../react/root-context.ts";
 
 /**
@@ -6,6 +7,9 @@ import { useDrawing, type Drawing } from "../../react/root-context.ts";
  * height, so a button, a field, a select and a tab of one size always line up.
  */
 export type ControlSize = "small" | "default" | "large" | "icon";
+
+/** The sizes of a control that holds text of any length: `icon` is a square for one glyph. */
+export type TextSize = Exclude<ControlSize, "icon">;
 
 /**
  * The one table of heights. Nothing else in the library names a row.
@@ -73,10 +77,25 @@ export interface Control {
   readonly padding: string;
 }
 
+const warned = new Set<string>();
+
+/** `size`, or `default` for a name the library does not have, which only untyped code can pass. */
+function knownSize(size: ControlSize): ControlSize {
+  if (Object.hasOwn(PADDING, size)) return size;
+  if (!warned.has(size)) {
+    warned.add(size);
+    logEvent("warn", "sytui.control.unknown-size", {
+      size,
+      expected: Object.keys(PADDING).join(", "),
+    });
+  }
+  return "default";
+}
+
 export function useControl(own: ControlSize | undefined): Control {
   const inherited = useContext(ControlSizeContext);
   const drawing = useDrawing();
-  const size = own ?? inherited ?? "default";
+  const size = knownSize(own ?? inherited ?? "default");
   const box = BOX[drawing][size];
   const radius = size === "small" ? "rounded" : "rounded-md";
   return { size, drawing, box, radius, padding: PADDING[size] };
@@ -94,11 +113,12 @@ export function fieldOutline(
   focus: "focus" | "focus-within" | "data-[focus-visible]",
 ): string {
   if (drawing !== "cells") {
-    return `inset-ring-1 inset-ring-border data-[hovered]:bg-hover data-[pressed]:bg-accent data-[readonly]:bg-muted data-[readonly]:inset-ring-border/50 ${focus}:inset-ring-2 ${focus}:inset-ring-ring data-[disabled]:inset-ring-border/50 data-[invalid]:inset-ring-destructive data-[disabled]:text-muted-foreground data-[invalid]:data-[disabled]:inset-ring-border/50 data-[invalid]:data-[disabled]:text-muted-foreground`;
+    return `inset-ring-1 inset-ring-border data-[hovered]:bg-hover data-[pressed]:bg-accent data-[readonly]:bg-muted data-[readonly]:inset-ring-border/50 ${focus}:inset-ring-2 ${focus}:inset-ring-ring data-[disabled]:inset-ring-border/50 data-[invalid]:inset-ring-destructive data-[invalid]:data-[readonly]:inset-ring-destructive data-[disabled]:text-muted-foreground data-[invalid]:data-[disabled]:inset-ring-border/50 data-[invalid]:data-[disabled]:text-muted-foreground`;
   }
   if (size === "small")
-    return `data-[hovered]:${focus}:bg-ring data-[hovered]:${focus}:text-ring-foreground bg-secondary text-secondary-foreground forced-colors:border-x forced-colors:border-border data-[hovered]:bg-hover data-[hovered]:text-foreground data-[pressed]:bg-primary/30 data-[pressed]:text-foreground data-[readonly]:bg-muted data-[readonly]:text-foreground ${focus}:bg-ring ${focus}:text-ring-foreground ${focus}:underline data-[disabled]:bg-transparent data-[invalid]:bg-destructive data-[invalid]:text-destructive-foreground data-[disabled]:text-muted-foreground data-[invalid]:data-[disabled]:bg-transparent data-[invalid]:data-[disabled]:text-muted-foreground`;
-  return `data-[hovered]:${focus}:border-ring bg-secondary text-secondary-foreground border border-secondary data-[hovered]:bg-hover data-[hovered]:text-foreground data-[hovered]:border-hover data-[pressed]:bg-primary/30 data-[pressed]:text-foreground data-[pressed]:border-primary/30 data-[readonly]:bg-muted data-[readonly]:text-foreground data-[readonly]:border-muted ${focus}:border-ring data-[disabled]:bg-transparent data-[disabled]:border-border data-[invalid]:border-destructive data-[disabled]:text-muted-foreground data-[invalid]:data-[disabled]:border-border data-[invalid]:data-[disabled]:text-muted-foreground`;
+    return `data-[hovered]:${focus}:bg-ring data-[hovered]:${focus}:text-ring-foreground bg-secondary text-secondary-foreground forced-colors:border-x forced-colors:border-border data-[hovered]:bg-hover data-[hovered]:text-foreground data-[pressed]:bg-primary/30 data-[pressed]:text-foreground data-[readonly]:bg-muted data-[readonly]:text-foreground ${focus}:bg-ring ${focus}:text-ring-foreground ${focus}:underline data-[disabled]:bg-transparent data-[invalid]:bg-destructive data-[invalid]:text-destructive-foreground data-[invalid]:data-[readonly]:bg-destructive data-[invalid]:data-[readonly]:text-destructive-foreground data-[disabled]:text-muted-foreground data-[invalid]:data-[disabled]:bg-transparent data-[invalid]:data-[disabled]:text-muted-foreground`;
+  // Focus owns the border; an invalid field that has it shows its error in the fill.
+  return `data-[hovered]:${focus}:border-ring bg-secondary text-secondary-foreground border border-secondary data-[hovered]:bg-hover data-[hovered]:text-foreground data-[hovered]:border-hover data-[pressed]:bg-primary/30 data-[pressed]:text-foreground data-[pressed]:border-primary/30 data-[readonly]:bg-muted data-[readonly]:text-foreground data-[readonly]:border-muted ${focus}:border-ring data-[disabled]:bg-transparent data-[disabled]:border-border data-[invalid]:border-destructive data-[invalid]:data-[readonly]:border-destructive data-[invalid]:${focus}:border-ring data-[invalid]:${focus}:bg-destructive/25 data-[disabled]:text-muted-foreground data-[invalid]:data-[disabled]:border-border data-[invalid]:data-[disabled]:text-muted-foreground`;
 }
 
 /** Padding of a field: on cells the border already takes a column on each side. */

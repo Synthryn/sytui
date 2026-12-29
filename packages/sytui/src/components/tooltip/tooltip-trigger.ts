@@ -42,7 +42,7 @@ export interface TooltipTriggerComponentProps extends Omit<TooltipTriggerProps, 
   children?: ReactNode;
 }
 
-type TriggerProps = Pick<
+export type TriggerProps = Pick<
   ButtonProps,
   "id" | "aria-describedby" | "onHoverStart" | "onHoverEnd" | "onFocus" | "onBlur" | "onPressStart"
 > & { ref?: ButtonProps["ref"] };
@@ -54,7 +54,7 @@ function isSlotted<Value>(value: SlottedValue<Value> | Value): value is SlottedV
 }
 
 /** `extra` merged under whatever a trigger context above (a `DialogTrigger`, a `Dialog`) already gives its buttons. */
-function mergeTrigger<Props extends TriggerProps>(
+export function mergeTrigger<Props extends TriggerProps>(
   outer: ContextValue<Props, DirectHandle>,
   extra: Props,
 ): ContextValue<Props, DirectHandle> {
@@ -72,7 +72,10 @@ function mergeTrigger<Props extends TriggerProps>(
 }
 
 /** Escape closes an open tooltip wherever focus is; scrolling what holds its trigger does too. */
-function useDismiss(triggerRef: RefObject<DirectHandle | null>, state: TooltipTriggerState): void {
+export function useDismiss(
+  triggerRef: RefObject<DirectHandle | null>,
+  state: Pick<TooltipTriggerState, "isOpen" | "close">,
+): void {
   useEffect(() => {
     const handle = triggerRef.current;
     const instance = !state.isOpen || handle === null ? undefined : instanceOfHandle(handle);

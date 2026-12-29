@@ -233,7 +233,8 @@ export function CommandPalette(given: CommandPaletteProps): ReactElement {
       { className: classes.modal },
       createElement(Dialog, {
         "aria-label": props.title ?? paletteString(locale, "title"),
-        className: "flex flex-col",
+        // The palette pads its own parts: the dialog's padding on top would double it.
+        className: () => "flex flex-col",
         children: ({ close }) => createElement(PaletteBody, { ...props, close }),
       }),
     ),

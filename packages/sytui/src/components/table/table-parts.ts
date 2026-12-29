@@ -1,4 +1,4 @@
-import { useAsciiOnly } from "../../react/root-context.ts";
+import { useAscii } from "../../react/root-context.ts";
 import { cn } from "../../jsx/class-names.ts";
 import * as React from "react";
 import {
@@ -255,7 +255,7 @@ const ASCII_SORT_ARROWS = { ascending: "^", descending: "v" } as const;
 function HeaderCell(props: HeaderCellProps): ReactElement {
   const { node, manager } = props;
   const { locale, direction: writing } = useLocale();
-  const sortArrows = useAsciiOnly() ? ASCII_SORT_ARROWS : SORT_ARROWS;
+  const sortArrows = useAscii() ? ASCII_SORT_ARROWS : SORT_ARROWS;
   const columnProps = propsOf<ColumnProps>(node);
   const selection = isSelectionCell(node);
   const isLeaf = node.type === "column" && !node.hasChildNodes;

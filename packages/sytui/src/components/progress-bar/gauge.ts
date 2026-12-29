@@ -1,4 +1,4 @@
-import { useAsciiOnly } from "../../react/root-context.ts";
+import { useAscii } from "../../react/root-context.ts";
 import { createElement, useMemo, type ReactElement, type ReactNode, type Ref } from "react";
 import type { DirectHandle } from "../../react/index.ts";
 import { LABEL_IN_ROW_CLASS_NAME, LabelContext } from "../label/label.ts";
@@ -88,8 +88,8 @@ export function Gauge(
     ...refProp,
   });
   const values: GaugeRenderProps = { percentage, valueText, isIndeterminate: indeterminate };
-  const asciiOnly = useAsciiOnly();
-  const glyphs = props.glyphs ?? (asciiOnly ? "ascii" : "block");
+  const ascii = useAscii();
+  const glyphs = props.glyphs ?? (ascii ? "ascii" : "block");
   const pixel = usePixelRoute() && glyphs !== "ascii";
   const barWidth = props.barWidth ?? 20;
   const bar = useMemo<BarValue>(

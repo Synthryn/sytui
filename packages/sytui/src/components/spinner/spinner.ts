@@ -1,4 +1,4 @@
-import { useAsciiOnly } from "../../react/root-context.ts";
+import { useAscii } from "../../react/root-context.ts";
 import { useLocale } from "../shared/i18n.ts";
 import { defineStrings } from "../shared/strings.ts";
 import { createElement, type ReactElement, type ReactNode, type Ref } from "react";
@@ -8,11 +8,10 @@ import { forwardedAttributes, toIntrinsicProps, useRenderProps } from "../shared
 import { useMotionFrame } from "../shared/motion.ts";
 
 const FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"] as const;
-
 const ASCII_FRAMES = ["|", "/", "-", "\\"] as const;
 
 function useFrameGlyph(): { glyph: string | undefined; probe: ReactNode } {
-  const frames = useAsciiOnly() ? ASCII_FRAMES : FRAMES;
+  const frames = useAscii() ? ASCII_FRAMES : FRAMES;
   const { frame, probe } = useMotionFrame(true);
   return { glyph: frames[frame % frames.length], probe };
 }

@@ -31,8 +31,9 @@ function rankName(docName: string, query: string): number | null {
     query.at(-1) === name.at(-1) &&
     subsequence(query, name)
   ) {
-    // A four-letter name such as Tabs is nearly spelled by its edges, so they name it outright.
-    return name.length === 4 ? -1 : 1;
+    // A four-letter name such as Tabs is nearly spelled by its edges, so they name it outright,
+    // behind only a name whose initials they are (`cp` is ColorPicker before Chip).
+    return name.length === 4 ? -0.5 : 1;
   }
   if (words.some((word) => word.startsWith(query))) return 2;
   if (name.includes(query) || (query.length > 1 && query === finals)) return 3;

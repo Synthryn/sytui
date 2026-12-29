@@ -1,0 +1,363 @@
+import {
+  Children,
+  createContext,
+  createElement,
+  isValidElement,
+  useContext,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+} from "react";
+import type { DirectHandle } from "../../react/index.ts";
+import { Separator } from "../separator/separator.ts";
+import type { KeyboardEvent, PointerEvent } from "../shared/events.ts";
+import { useFocusable } from "../shared/focus.ts";
+import { useHover } from "../shared/hover.ts";
+import { useLocale } from "../shared/i18n.ts";
+import {
+  toIntrinsicProps,
+  useRenderProps,
+  type RenderProps,
+  type RenderValues,
+} from "../shared/props-render.ts";
+import { HIT_SLOP } from "../shared/sizing.ts";
+import { useEvent, useKeyedHandles, useMergedRefs, useRefProp } from "../shared/utils.ts";
+
+type Orientation = "horizontal" | "vertical";
+
+export interface ResizablePanelGroupRenderProps extends RenderValues {
+  orientation: Orientation;
+}
+
+export interface ResizablePanelGroupProps extends Omit<
+  RenderProps<ResizablePanelGroupRenderProps>,
+  "children"
+> {
+  id?: string;
+  /** `ResizablePanel`s and `ResizableHandle`s, directly. */
+  children?: ReactNode;
+  /** How the panels are laid out: `"horizontal"` (side by side, the default) or `"vertical"`. */
+  orientation?: Orientation;
+  /** The size of every panel in percent, after a resize by the user. */
+  onLayout?: (sizes: number[]) => void;
+  /** Percentage points one arrow key moves a handle. Default 10. */
+  keyboardResizeBy?: number;
+  ref?: Ref<DirectHandle>;
+}
+
+export interface ResizablePanelRenderProps extends RenderValues {
+  /** The panel's share of the group, in percent. */
+  size: number;
+}
+
+export interface ResizablePanelProps extends RenderProps<ResizablePanelRenderProps> {
+  id?: string;
+  /** Percent of the group. Panels without one share what is left equally. */
+  defaultSize?: number;
+  /** Percent of the group. Default 0. */
+  minSize?: number;
+  /** Percent of the group. Default 100. */
+  maxSize?: number;
+  ref?: Ref<DirectHandle>;
+}
+
+export interface ResizableHandleRenderProps extends RenderValues {
+  /** The direction of the line: across the group's layout. */
+  orientation: Orientation;
+  isHovered: boolean;
+  isDragging: boolean;
+  isFocused: boolean;
+  isFocusVisible: boolean;
+  isDisabled: boolean;
+}
+
+export interface ResizableHandleProps extends RenderProps<ResizableHandleRenderProps> {
+  id?: string;
+  /** Draws a grip in the middle of the line. */
+  withHandle?: boolean;
+  isDisabled?: boolean;
+  /** Default `"Resize panels"`. */
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
+  "aria-describedby"?: string;
+  ref?: Ref<DirectHandle>;
+}
+
+interface GroupValue {
+  readonly orientation: Orientation;
+  readonly sizes: readonly number[];
+  readonly keyboardResizeBy: number;
+  readonly panelId: (index: number) => string;
+  readonly panelRef: (index: number) => Ref<DirectHandle>;
+  readonly panel: (index: number) => DirectHandle | undefined;
+  /** The range the panel before handle `index` can take. */
+  readonly range: (index: number) => readonly [number, number];
+  /** Gives the panel before handle `index` this size; the panel after takes the difference. */
+  readonly resize: (index: number, size: number) => void;
+}
+
+const GroupContext = createContext<GroupValue | null>(null);
+/** A panel's place among the panels, or for a handle the place of the panel before it. */
+const PlaceContext = createContext(-1);
+
+function useGroup(part: string): GroupValue {
+  const group = useContext(GroupContext);
+  if (group === null) throw new Error(`${part} must be rendered inside a ResizablePanelGroup`);
+  return group;
+}
+
+/** Panels without a `defaultSize` share the rest; the whole is scaled to 100. */
+function initialSizes(panels: readonly ResizablePanelProps[]): number[] {
+  const given = panels.reduce((sum, panel) => sum + (panel.defaultSize ?? 0), 0);
+  const open = panels.filter((panel) => panel.defaultSize === undefined).length;
+  const share = open === 0 ? 0 : Math.max(0, 100 - given) / open;
+  const sizes = panels.map((panel) => panel.defaultSize ?? share);
+  const total = sizes.reduce((sum, size) => sum + size, 0);
+  return total === 0 ? sizes : sizes.map((size) => (size * 100) / total);
+}
+
+const GROUP_CLASS_NAMES = {
+  horizontal: "flex flex-row w-full h-full min-w-0 min-h-0",
+  vertical: "flex flex-col w-full h-full min-w-0 min-h-0",
+} as const;
+
+/**
+ * Panels that share a row or a column, with a `ResizableHandle` between two of them to move the
+ * edge by pointer or keys. The panels and handles are its direct children.
+ */
+export function ResizablePanelGroup(props: ResizablePanelGroupProps): ReactElement {
+  const { orientation = "horizontal", keyboardResizeBy = 10, onLayout } = props;
+  const base = useId();
+  const { handles, refOf } = useKeyedHandles();
+  const panels: ResizablePanelProps[] = [];
+  const keys: string[] = [];
+  const placed = Children.toArray(props.children).map((child) => {
+    if (!isValidElement(child)) return child;
+    if (isElementOf(child, ResizablePanel)) {
+      panels.push(child.props);
+      keys.push(child.key ?? "");
+    } else if (child.type !== ResizableHandle) {
+      return child;
+    }
+    const place = panels.length - 1;
+    return createElement(PlaceContext.Provider, { key: child.key, value: place }, child);
+  });
+  const signature = keys.join(" ");
+  const [stored, setStored] = useState(() => ({ signature, sizes: initialSizes(panels) }));
+  // Panels came or went: the sizes start over from their defaults.
+  const sizes = stored.signature === signature ? stored.sizes : initialSizes(panels);
+  if (stored.signature !== signature) setStored({ signature, sizes });
+  const range = (index: number): readonly [number, number] => {
+    const before = panels[index];
+    const after = panels[index + 1];
+    const own = sizes[index];
+    const next = sizes[index + 1];
+    if (before === undefined || after === undefined || own === undefined || next === undefined)
+      return [0, 0];
+    const total = own + next;
+    const low = Math.max(before.minSize ?? 0, total - (after.maxSize ?? 100));
+    const high = Math.min(before.maxSize ?? 100, total - (after.minSize ?? 0));
+    return [Math.max(0, Math.min(low, total)), Math.max(0, Math.min(high, total))];
+  };
+  const group: GroupValue = {
+    orientation,
+    sizes,
+    keyboardResizeBy,
+    panelId: (index) => panels[index]?.id ?? `${base}-panel-${String(index)}`,
+    panelRef: refOf,
+    panel: (index) => handles.get(index),
+    range,
+    resize: (index, size) => {
+      const own = sizes[index];
+      const next = sizes[index + 1];
+      if (own === undefined || next === undefined) return;
+      const [low, high] = range(index);
+      const clamped = Math.max(low, Math.min(high, size));
+      if (Math.abs(clamped - own) < 0.001) return;
+      const resized = sizes.with(index, clamped).with(index + 1, own + next - clamped);
+      setStored({ signature, sizes: resized });
+      onLayout?.(resized);
+    },
+  };
+  const resolved = useRenderProps({
+    ...props,
+    values: { orientation },
+    defaultClassName: GROUP_CLASS_NAMES[orientation],
+    children: placed,
+  });
+  const refProp = useRefProp(props);
+  return createElement(
+    GroupContext.Provider,
+    { value: group },
+    createElement("div", toIntrinsicProps({ id: props.id, ...resolved, ...refProp })),
+  );
+}
+
+function isElementOf(
+  element: ReactElement,
+  type: typeof ResizablePanel,
+): element is ReactElement<ResizablePanelProps> {
+  return element.type === type;
+}
+
+/** One share of a `ResizablePanelGroup`. */
+export function ResizablePanel(props: ResizablePanelProps): ReactElement {
+  const group = useGroup("ResizablePanel");
+  const index = useContext(PlaceContext);
+  const size = group.sizes[index] ?? 0;
+  const ref = useMergedRefs<DirectHandle>(group.panelRef(index), useRefProp(props).ref);
+  const resolved = useRenderProps({
+    ...props,
+    values: { size },
+    defaultClassName: "flex flex-col min-w-0 min-h-0 overflow-hidden",
+  });
+  // The layout takes whole flex weights: hundredths of a percent.
+  const style = { flexGrow: Math.round(size * 100), flexShrink: 1, flexBasis: "0px" };
+  return createElement(
+    "div",
+    toIntrinsicProps({
+      ...resolved,
+      id: group.panelId(index),
+      style: { ...style, ...resolved.style },
+      ref,
+    }),
+  );
+}
+
+/** By the direction of the line: the handle runs along it. */
+const HANDLE_CLASS_NAMES = {
+  horizontal: "flex flex-row shrink-0 items-center self-stretch",
+  vertical: "flex flex-col shrink-0 items-center self-stretch",
+} as const;
+
+/** The line between two panels: a `separator` that moves with the pointer and the arrow keys. */
+export function ResizableHandle(props: ResizableHandleProps): ReactElement {
+  const group = useGroup("ResizableHandle");
+  const index = useContext(PlaceContext);
+  const { direction } = useLocale();
+  const [low, high] = group.range(index);
+  const size = group.sizes[index] ?? 0;
+  // A handle without a panel on each side moves nothing.
+  const isDisabled = props.isDisabled === true || index < 0 || group.sizes[index + 1] === undefined;
+  const horizontal = group.orientation === "horizontal";
+  const line: Orientation = horizontal ? "vertical" : "horizontal";
+  const sign = horizontal && direction === "rtl" ? -1 : 1;
+
+  const onKeyDown = (event: KeyboardEvent): void => {
+    const modified = event.modifiers.some((key) => ["ctrl", "alt", "meta", "super"].includes(key));
+    const grow = horizontal ? (sign === 1 ? "ArrowRight" : "ArrowLeft") : "ArrowDown";
+    const shrink = horizontal ? (sign === 1 ? "ArrowLeft" : "ArrowRight") : "ArrowUp";
+    let target: number | null = null;
+    if (event.key === grow) target = size + group.keyboardResizeBy;
+    else if (event.key === shrink) target = size - group.keyboardResizeBy;
+    else if (event.key === "Home") target = low;
+    else if (event.key === "End") target = high;
+    if (modified || isDisabled || target === null) {
+      event.continuePropagation();
+      return;
+    }
+    event.preventDefault();
+    group.resize(index, target);
+  };
+  const { ref: outer } = useRefProp(props);
+  const { focusableProps, ref, handle, isFocused, isFocusVisible } = useFocusable({
+    isDisabled,
+    onKeyDown,
+    ref: outer,
+  });
+  const { hoverProps, isHovered } = useHover({ isDisabled });
+
+  /** Where the drag began: the pointer's cell, the size before it, and percent per cell. */
+  const grab = useRef<{ cell: number; size: number; perCell: number } | null>(null);
+  const [isDragging, setDragging] = useState(false);
+  const cellOf = (event: PointerEvent): number => (horizontal ? event.column : event.row);
+  const lengthOf = (panel: number): number => {
+    const rect = group.panel(panel)?.getRect();
+    return (horizontal ? rect?.width : rect?.height) ?? 0;
+  };
+  const onPointerDown = useEvent((event: PointerEvent): void => {
+    if (isDisabled || event.button !== "primary") return;
+    const cells = lengthOf(index) + lengthOf(index + 1);
+    if (cells <= 0) return;
+    const total = size + (group.sizes[index + 1] ?? 0);
+    grab.current = { cell: cellOf(event), size, perCell: total / cells };
+    handle.current?.focus();
+    setDragging(true);
+  });
+  const onPointerMove = useEvent((event: PointerEvent): void => {
+    const from = grab.current;
+    if (from === null) return;
+    group.resize(index, from.size + (cellOf(event) - from.cell) * sign * from.perCell);
+  });
+  const release = useEvent((): void => {
+    grab.current = null;
+    setDragging(false);
+  });
+  const onPointerUp = useEvent((event: PointerEvent): void => {
+    onPointerMove(event);
+    release();
+  });
+  useLayoutEffect(() => {
+    if (isDisabled) release();
+  }, [isDisabled, release]);
+
+  const values: ResizableHandleRenderProps = {
+    orientation: line,
+    isHovered,
+    isDragging,
+    isFocused,
+    isFocusVisible,
+    isDisabled,
+  };
+  const lit = isFocusVisible || isHovered || isDragging;
+  const rule = createElement(Separator, {
+    orientation: line,
+    ...(lit ? { className: "border-ring" } : {}),
+  });
+  // Half of the line, stretched so the `Separator` inside fills it.
+  const half = horizontal ? "flex flex-row flex-1 min-h-0" : "flex flex-col flex-1 min-w-0";
+  // The grip also marks keyboard focus where there is no colour to show it.
+  const glyph = isFocusVisible ? "◆" : props.withHandle === true ? (horizontal ? "┃" : "━") : null;
+  const grip =
+    glyph === null
+      ? null
+      : createElement("span", { className: lit ? "text-ring" : "text-muted-foreground" }, glyph);
+  const resolved = useRenderProps({
+    ...props,
+    values,
+    defaultClassName: HANDLE_CLASS_NAMES[line],
+    defaultChildren: [
+      createElement("div", { key: "start", className: half }, rule),
+      grip === null ? null : createElement("div", { key: "grip" }, grip),
+      createElement("div", { key: "end", className: half }, rule),
+    ],
+  });
+  return createElement(
+    "div",
+    toIntrinsicProps({
+      id: props.id,
+      "aria-labelledby": props["aria-labelledby"],
+      "aria-describedby": props["aria-describedby"],
+      "aria-label": props["aria-label"] ?? "Resize panels",
+      hitSlop: HIT_SLOP,
+      ...resolved,
+      ...focusableProps,
+      ...hoverProps,
+      onPointerDown,
+      onPointerMove,
+      onPointerUp,
+      onPointerCancel: release,
+      role: "separator",
+      "aria-orientation": line,
+      "aria-valuenow": Math.round(size),
+      "aria-valuemin": Math.round(low),
+      "aria-valuemax": Math.round(high),
+      "aria-controls": group.panelId(index),
+      ref,
+    }),
+  );
+}

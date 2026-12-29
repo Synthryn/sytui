@@ -148,6 +148,8 @@ export interface UseSelectionRootInput<Values extends RenderValues> {
   marker?: string | undefined;
   /** Tells a `SelectionIndicator` among the children whether the control is selected. */
   isSelected?: boolean;
+  /** The corner class a `SelectionIndicator` follows. */
+  indicatorRadius?: string;
 }
 
 /** `marker` is decoration after the label, outside the text that names the control. */
@@ -210,7 +212,7 @@ export function useSelectionRoot<Values extends RenderValues>(
         ? {}
         : {
             className: isolated(resolved.className),
-            children: selectionScope(input.isSelected, resolved.children),
+            children: selectionScope(input.isSelected, resolved.children, input.indicatorRadius),
           }),
       ref: control.ref,
     }),

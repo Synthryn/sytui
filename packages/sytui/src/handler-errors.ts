@@ -1,5 +1,15 @@
 import { logEvent } from "./core/logging.ts";
 
+/** What was thrown, as text: `String` itself throws for an object without a usable conversion. */
+export function errorText(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  try {
+    return String(error);
+  } catch {
+    return "[unprintable error]";
+  }
+}
+
 /** Takes what an event handler threw, or rejected with, so the app keeps running. */
 export type HandlerErrorReporter = (error: unknown) => void;
 
@@ -8,7 +18,7 @@ export function handlerErrorReporter(
 ): HandlerErrorReporter {
   return (error) => {
     logEvent("error", "sytui.handler.error", {
-      message: error instanceof Error ? error.message : String(error),
+      message: errorText(error),
     });
     try {
       onError?.(error);

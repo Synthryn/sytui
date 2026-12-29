@@ -37,6 +37,7 @@ import {
 } from "../shared/props-render.ts";
 import { DEFAULT_SLOT, provide, Provider } from "../shared/slots.ts";
 import { defineStrings } from "../shared/strings.ts";
+import { EMPTY_CLASS_NAME } from "../shared/row.ts";
 import { useMergedRefs } from "../shared/utils.ts";
 import { GRID_LIST_ITEM_CLASS_NAME, type GridListItemProps } from "./grid-list-item.ts";
 
@@ -252,7 +253,11 @@ function GridListView<T>(props: { props: GridListProps<T>; state: ListState<T> }
       createElement(
         "div",
         { key: "empty", role: "row" },
-        createElement("div", { role: "gridcell" }, content(merged.renderEmptyState(values))),
+        createElement(
+          "div",
+          { role: "gridcell", className: EMPTY_CLASS_NAME },
+          content(merged.renderEmptyState(values)),
+        ),
       ),
     );
   }

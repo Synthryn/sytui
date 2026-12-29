@@ -44,6 +44,7 @@ import {
   Provider,
   useContextProps,
 } from "../shared/slots.ts";
+import { emptyRow } from "../shared/row.ts";
 import { useMergedRefs, useEvent } from "../shared/utils.ts";
 import {
   VirtualRows,
@@ -95,7 +96,7 @@ export const ListStateContext = createContext<ListState<unknown> | null>(null);
 
 const LIST_BOX_CLASS_NAME = {
   vertical: "flex flex-col min-w-[20ch] rounded-lg bg-card overflow-hidden",
-  horizontal: "flex flex-row gap-1",
+  horizontal: "flex flex-row gap-1 rounded-lg bg-card",
 };
 
 /**
@@ -308,9 +309,7 @@ function ListBoxBody<T>(
       );
     }
   }
-  if (isEmpty && merged.renderEmptyState !== undefined) {
-    nodes.push(createElement("div", { key: "empty" }, content(merged.renderEmptyState(values))));
-  }
+  if (isEmpty) nodes.push(...emptyRow(content(merged.renderEmptyState?.(values))));
   return createElement(
     "div",
     toIntrinsicProps({

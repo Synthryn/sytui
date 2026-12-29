@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import type { Key } from "react-stately";
-import { useAsciiOnly } from "../../react/root-context.ts";
+import { useAscii } from "../../react/root-context.ts";
 import type { KeyboardEvent, PointerEvent } from "../shared/events.ts";
 import { useHover } from "../shared/hover.ts";
 import { useLocale } from "../shared/i18n.ts";
@@ -54,7 +54,7 @@ const COLUMN_RESIZER_CLASS_NAME =
 export function ColumnResizer(props: ColumnResizerProps): ReactElement {
   const column = useContext(ColumnResizeContext);
   if (column === null) throw new Error("A <ColumnResizer> goes inside a <Column>.");
-  const ascii = useAsciiOnly();
+  const ascii = useAscii();
   const { direction } = useLocale();
   const drag = useRef<{ readonly column: number; readonly width: number } | null>(null);
   const [isResizing, setResizing] = useState(false);

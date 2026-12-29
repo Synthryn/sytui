@@ -85,13 +85,20 @@ const OFFSCREEN: Readonly<Record<SheetSide, CSSProperties>> = {
  * The motion engine never transitions a first evaluation, so the panel is committed off its edge
  * and released a turn later. A cell terminal ignores translate: the panel just appears.
  */
-const SLIDE_MS = 200;
+/** The default of `--motion-dialog-out`: how long the closed panel stays mounted to slide away. */
+const EXIT_MS = 150;
 
-const SLIDE: CSSProperties = {
+const SLIDE_IN: CSSProperties = {
   translate: "0px 0px",
   transitionProperty: "translate",
-  transitionDuration: `${SLIDE_MS}ms`,
-  transitionTimingFunction: "ease-out",
+  transitionDuration: "var(--motion-dialog-in)",
+  transitionTimingFunction: "var(--ease-enter)",
+};
+
+const SLIDE_OUT: CSSProperties = {
+  ...SLIDE_IN,
+  transitionDuration: "var(--motion-dialog-out)",
+  transitionTimingFunction: "var(--ease-exit)",
 };
 
 const SHEET_CLASS_NAME = "flex flex-col overflow-y-auto border-border bg-card text-foreground";
@@ -110,7 +117,11 @@ function SheetPanel(props: SheetProps): ReactElement {
     ...props,
     values,
     defaultClassName: `${SHEET_CLASS_NAME} ${SIZE_CLASS_NAMES[side]} ${EDGE_CLASS_NAMES[side]}`,
-    defaultStyle: isExiting ? { ...SLIDE, ...OFFSCREEN[side] } : entered ? SLIDE : OFFSCREEN[side],
+    defaultStyle: isExiting
+      ? { ...SLIDE_OUT, ...OFFSCREEN[side] }
+      : entered
+        ? SLIDE_IN
+        : OFFSCREEN[side],
   });
   const ref = useMergedRefProp(surface, props);
   return createElement(
@@ -141,7 +152,7 @@ export function Sheet(props: SheetProps): ReactElement | null {
       initialFocus: props.initialFocus,
       invokerId: props.invokerId,
       // Cells ignore translate, so there is no slide to wait for.
-      exitDuration: pixel ? SLIDE_MS : 0,
+      exitDuration: pixel ? EXIT_MS : 0,
       className: OVERLAY_CLASS_NAMES[props.side ?? "right"],
     }),
     createElement(SheetPanel, props),

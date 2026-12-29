@@ -1,10 +1,10 @@
+import { cn } from "../../jsx/class-names.ts";
 import { createContext, createElement, useContext, type ReactElement } from "react";
 import { useLocale } from "./i18n.ts";
 import { percent } from "./color.ts";
 import { usePixelRoute } from "./route.ts";
-import { cn } from "../../jsx/class-names.ts";
 import { useMotionFrame } from "./motion.ts";
-import { useNoColor } from "../../react/root-context.ts";
+import { useAscii, useNoColor } from "../../react/root-context.ts";
 
 /** The glyphs of 1/8 to 7/8 of a cell, filling from the left. */
 export const PARTIAL_BLOCKS = ["▏", "▎", "▍", "▌", "▋", "▊", "▉"] as const;
@@ -56,14 +56,15 @@ export interface BarTrackProps {
   id?: string;
   /** Adds to the track colour classes. */
   className?: string;
-  /** Replaces the fill colour classes. */
+  /** Adds to the fill colour classes. */
   fillClassName?: string;
 }
 
-/** `border` keeps the unfilled part visible on the page and on a card in both themes. */
+// The border tone, not the muted one: the empty part has to show where the bar ends.
 const BAR_TRACK_CLASS_NAME = "bg-border";
 const BAR_FILL_CLASS_NAME = "text-primary bg-border";
-const ASCII_REST_CLASS_NAME = "text-muted-foreground";
+const ASCII_FILL_CLASS_NAME = "font-mono text-primary";
+const ASCII_REST_CLASS_NAME = "font-mono text-muted-foreground";
 /** The fill colour behind a glyph of the track colour: the first cell of a segment between columns. */
 const BAR_LEAD_CLASS_NAME = "text-border bg-primary";
 /** Eighths of a cell the indeterminate segment slides each motion frame: half a cell. */
@@ -124,7 +125,7 @@ function slidingSegment(
  */
 export function BarTrack(props: BarTrackProps): ReactElement {
   const { percentage, barWidth, glyphs } = useContext(BarContext);
-  const ascii = glyphs === "ascii";
+  const ascii = useAscii() || glyphs === "ascii";
   const rtl = useLocale().direction === "rtl";
   const pixel = usePixelRoute() && !ascii;
   const segment = Math.max(1, Math.floor(barWidth / 4));
@@ -140,8 +141,19 @@ export function BarTrack(props: BarTrackProps): ReactElement {
     props.fillClassName === undefined;
   const { before, between } = slideAt(frame, barWidth - segment, smooth);
   if (pixel) {
-    const start = percentage === undefined ? before / barWidth : 0;
-    const span = percentage === undefined ? segment / barWidth : percentage / 100;
+    // Layout rounds widths to whole cells, so a value is painted by scaling a full-width fill.
+    const extent =
+      percentage === undefined
+        ? {
+            [rtl ? "right" : "left"]: percent(before / barWidth),
+            width: percent(segment / barWidth),
+          }
+        : {
+            left: "0%",
+            width: "100%",
+            scale: `${String(percentage / 100)} 1`,
+            transformOrigin: rtl ? "100% 50%" : "0% 50%",
+          };
     return createElement(
       "div",
       {
@@ -153,11 +165,19 @@ export function BarTrack(props: BarTrackProps): ReactElement {
         "div",
         { className: PIXEL_RAIL_CLASS_NAME },
         createElement("div", {
-          className: `absolute top-0 left-0 right-0 bottom-0 rounded-full ${cn(BAR_TRACK_CLASS_NAME, props.className)}`,
+          className: cn(
+            "absolute top-0 left-0 right-0 bottom-0 rounded-full",
+            BAR_TRACK_CLASS_NAME,
+            props.className,
+          ),
         }),
         createElement("div", {
-          className: `absolute top-0 h-full rounded-full ${props.fillClassName ?? PIXEL_FILL_CLASS_NAME}`,
-          style: { [rtl ? "right" : "left"]: percent(start), width: percent(span) },
+          className: cn(
+            "absolute top-0 h-full rounded-full",
+            PIXEL_FILL_CLASS_NAME,
+            props.fillClassName,
+          ),
+          style: extent,
         }),
       ),
       probe,
@@ -175,17 +195,13 @@ export function BarTrack(props: BarTrackProps): ReactElement {
         }
       : rtl && !ascii
         ? wholeCells(percentage / 100, barWidth)
-        : trackGlyphs(percentage / 100, barWidth, glyphs);
+        : trackGlyphs(percentage / 100, barWidth, ascii ? "ascii" : "block");
   const lead = percentage === undefined ? (ascii ? "-" : " ").repeat(before) : "";
-  const trackClass = cn(BAR_TRACK_CLASS_NAME, props.className);
-  const restClass = ascii ? ASCII_REST_CLASS_NAME : trackClass;
+  const restClass = cn(ascii ? ASCII_REST_CLASS_NAME : BAR_TRACK_CLASS_NAME, props.className);
+  const fillClass = cn(ascii ? ASCII_FILL_CLASS_NAME : BAR_FILL_CLASS_NAME, props.fillClassName);
   const parts = [
     createElement("span", { key: "lead", className: restClass }, lead),
-    createElement(
-      "span",
-      { key: "fill", className: props.fillClassName ?? BAR_FILL_CLASS_NAME },
-      filled,
-    ),
+    createElement("span", { key: "fill", className: fillClass }, filled),
     createElement("span", { key: "rest", className: restClass }, rest),
   ];
   return createElement(

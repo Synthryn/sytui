@@ -1,4 +1,4 @@
-import { useAsciiOnly, useNoColor } from "../../react/root-context.ts";
+import { useAscii, useNoColor } from "../../react/root-context.ts";
 import {
   createContext,
   createElement,
@@ -262,12 +262,12 @@ export function SliderTrack(props: SliderTrackProps): ReactElement {
   const ref = useMergedRefProp<DirectHandle>(handle, props);
   // Only a plain cell track in colour draws its thumb between columns: the sides of it are known colours.
   const noColor = useNoColor();
-  const asciiOnly = useAsciiOnly();
+  const ascii = useAscii();
   const fine =
     !pixelRoute &&
     horizontal &&
     !noColor &&
-    !asciiOnly &&
+    !ascii &&
     paint === undefined &&
     props.className === undefined &&
     props.style === undefined;
@@ -399,7 +399,7 @@ export function SliderThumb(props: SliderThumbProps): ReactElement {
   });
   const { hoverProps, isHovered } = useHover({ isDisabled });
   const pixel = usePixelRoute() && paint === undefined;
-  const asciiOnly = useAsciiOnly();
+  const ascii = useAscii();
   const values: SliderThumbRenderProps = {
     orientation,
     isHovered,
@@ -414,7 +414,7 @@ export function SliderThumb(props: SliderThumbProps): ReactElement {
     defaultClassName: pixel ? PIXEL_THUMB_CLASS_NAME : SLIDER_THUMB_CLASS_NAME,
     defaultChildren: pixel
       ? null
-      : thumbGlyph({ horizontal, isFocusVisible, ascii: asciiOnly, noColor }),
+      : thumbGlyph({ horizontal, isFocusVisible, ascii: ascii, noColor }),
   });
   const { position, split } = useThumbPlacement({
     state,
@@ -425,7 +425,7 @@ export function SliderThumb(props: SliderThumbProps): ReactElement {
     tone: thumbTone(values),
     // The default look only: an author's class or content keeps to whole cells.
     plain:
-      !asciiOnly &&
+      !ascii &&
       props.className === undefined &&
       props.children === undefined &&
       props.style === undefined,

@@ -1,5 +1,5 @@
 import { useValueField } from "../form/use-value-field.ts";
-import { useDrawing, useAsciiOnly } from "../../react/root-context.ts";
+import { useAscii, useDrawing } from "../../react/root-context.ts";
 import { createElement, type ReactElement, type Ref } from "react";
 import { switchMark } from "../shared/selection-marks.ts";
 import { useToggleState } from "../shared/lazy-stately.ts";
@@ -95,8 +95,8 @@ export function Switch(props: SwitchProps): ReactElement {
     isReadOnly,
   };
   const drawing = useDrawing();
-  const asciiOnly = useAsciiOnly();
-  const glyphSet = merged.glyphs ?? (asciiOnly ? "ascii" : "unicode");
+  const ascii = useAscii();
+  const glyphSet = merged.glyphs ?? (ascii ? "ascii" : "unicode");
   const glyphs = SELECTION_GLYPHS[glyphSet];
   const tone = isDisabled
     ? "text-muted-foreground"

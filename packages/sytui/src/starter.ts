@@ -315,6 +315,9 @@ const AGENT_NOTES = `# Notes for coding agents
 This app is built with SyTUI. Before writing UI code, read
 \`node_modules/@synthryn/sytui/skills/sytui/SKILL.md\`. The guides are in
 \`node_modules/@synthryn/sytui/docs/\`.
+
+Unlike a web page, the first focusable element has focus at start without showing it: the first Tab
+or Shift+Tab shows it there and moves nothing. Count that press in tests.
 `;
 
 function starterFiles(packageName: string): readonly StarterFile[] {

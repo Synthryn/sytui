@@ -11,7 +11,8 @@ export interface CardProps {
   ref?: Ref<DirectHandle>;
 }
 
-const part = (name: string, tag: "div" | "span", defaultClassName: string) => {
+/** A styled element with `data-slot`; a `className` string adds to its classes and a function replaces them. */
+export const part = (name: string, tag: "div" | "span", defaultClassName: string) => {
   const Part = (props: CardProps): ReactElement => {
     const { className, children } = props;
     const refProp = useRefProp(props);

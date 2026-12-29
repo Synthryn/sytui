@@ -98,6 +98,16 @@ import modalDoc from "./modal/modal.doc.tsx";
 import modalOverlayDoc from "./modal/modal-overlay.doc.tsx";
 import dialogTriggerDoc from "./popover/dialog-trigger.doc.tsx";
 import sheetDoc from "./sheet/sheet.doc.tsx";
+import chipDoc from "./chip/chip.doc.tsx";
+import noticeDoc from "./notice/notice.doc.tsx";
+import emptyStateDoc from "./empty-state/empty-state.doc.tsx";
+import resizablePanesDoc from "./resizable-panes/resizable-panes.doc.tsx";
+import sidebarDoc from "./sidebar/sidebar.doc.tsx";
+import tokenFieldDoc from "./token-field/token-field.doc.tsx";
+import tokenInputDoc from "./token-field/token-input.doc.tsx";
+import hoverCardDoc from "./hover-card/hover-card.doc.tsx";
+import hoverCardTriggerDoc from "./hover-card/hover-card-trigger.doc.tsx";
+import paginationDoc from "./pagination/pagination.doc.tsx";
 import toastRegionDoc from "./toast/toast-region.doc.tsx";
 import toastDoc from "./toast/toast.doc.tsx";
 import tooltipTriggerDoc from "./tooltip/tooltip-trigger.doc.tsx";
@@ -201,6 +211,14 @@ export const COMPONENT_DOCS: readonly ComponentDoc[] = [
   withParts(tooltipDoc, tooltipTriggerDoc),
   withParts(treeDoc, treeItemDoc, treeItemContentDoc),
   withParts(tableDoc, tableHeaderDoc, columnDoc, tableBodyDoc, rowDoc, cellDoc),
+  chipDoc,
+  noticeDoc,
+  emptyStateDoc,
+  resizablePanesDoc,
+  sidebarDoc,
+  withParts(tokenFieldDoc, tokenInputDoc),
+  withParts(hoverCardDoc, hoverCardTriggerDoc),
+  paginationDoc,
   selectionIndicatorDoc,
   withParts(sharedElementTransitionDoc, sharedElementDoc),
   virtualFeedDoc,

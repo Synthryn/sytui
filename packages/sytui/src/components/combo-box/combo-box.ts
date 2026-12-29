@@ -462,6 +462,7 @@ export function ComboBox(props: ComboBoxProps): ReactElement {
     isRequired: merged.isRequired === true,
   });
   const listBoxProps: ListBoxProps<never> = omitUndefined({
+    className: "w-full",
     id: listId,
     autoFocus: state.focusStrategy ?? false,
     escapeKeyBehavior: "none",
@@ -469,10 +470,9 @@ export function ComboBox(props: ComboBoxProps): ReactElement {
       ? { "aria-labelledby": naming["aria-labelledby"] }
       : { "aria-label": naming["aria-label"] }),
   });
-  const values = renderValues(merged, state, validation);
   const resolved = useRenderProps({
     ...merged,
-    values,
+    values: renderValues(merged, state, validation),
     defaultClassName: COMBO_BOX_CLASS_NAME,
   });
   return createElement(

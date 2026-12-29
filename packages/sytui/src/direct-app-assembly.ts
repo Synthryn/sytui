@@ -36,6 +36,7 @@ import { runExitSaves } from "./core/exit-saves.ts";
 import { logEvent } from "./core/logging.ts";
 import {
   containHandlerErrors,
+  errorText,
   handlerErrorReporter,
   type HandlerErrorReporter,
 } from "./handler-errors.ts";
@@ -503,11 +504,11 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
   const { ascii, defaultFocusTarget, focusedNode, graph, style } = hostLink;
   const env = createDirectEnvironment({
     ...environmentOptions(options),
-    ascii: () => style().styleEnvironment?.ascii === true,
     noColor: () => {
       const { styleEnvironment } = style();
       return styleEnvironment?.noColor === true || styleEnvironment?.colorDepth === "monochrome";
     },
+    ascii,
   });
 
   const profiler = options.profile === undefined ? undefined : new FrameProfiler(options.profile);
@@ -516,7 +517,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     onError: signals.fail,
     onHandledError: (error) => {
       logEvent("warn", "sytui.react.error-handled", {
-        message: error instanceof Error ? error.message : String(error),
+        message: errorText(error),
       });
     },
     nodeAllocator,

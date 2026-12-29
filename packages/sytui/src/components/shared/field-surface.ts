@@ -5,11 +5,11 @@ import {
   fieldOutline,
   fieldPadding,
   type Control,
-  type ControlSize,
+  type TextSize,
 } from "./control.ts";
 
 /** The size names every control takes; see `control.ts`. */
-export type FieldSize = ControlSize;
+export type FieldSize = TextSize;
 
 /** The size a `Group` or `Toolbar` gives the controls in it. */
 export const FieldSizeContext = ControlSizeContext;

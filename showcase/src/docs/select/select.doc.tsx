@@ -187,7 +187,7 @@ const doc: ComponentDoc = {
     },
     {
       name: "size",
-      type: '"small" | "default" | "large" | "icon"',
+      type: '"small" | "default" | "large"',
       default: '"default"',
       description:
         "Height of the trigger Button: small is one row, default two rows as pixels and three as characters, large three. A className on the Button is added to these classes, so a height class such as h-12 overrides the height.",

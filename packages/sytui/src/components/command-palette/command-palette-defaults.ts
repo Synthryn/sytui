@@ -1,3 +1,4 @@
+import { ROW_STATES } from "../shared/row.ts";
 import { defineStrings } from "../shared/strings.ts";
 
 /** The classes of every element a `CommandPalette` draws; each is replaceable through `classes`. */
@@ -57,13 +58,13 @@ export const COMMAND_PALETTE_CLASSES: CommandPaletteClasses = Object.freeze({
   dialog: "flex flex-col gap-1 p-1",
   input: "w-full",
   list: "flex flex-col max-h-48 overflow-y-auto",
-  item: "flex flex-row gap-1 px-2 rounded-md text-foreground data-[hovered]:bg-hover data-[pressed]:bg-secondary data-[pressed]:text-secondary-foreground data-[focus-visible]:bg-ring data-[hovered]:data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[disabled]:text-muted-foreground",
+  item: `flex flex-row gap-1 px-2 rounded-md ${ROW_STATES}`,
   header: "text-muted-foreground px-2 pt-1",
   label: "flex flex-row flex-1",
   match: "font-bold underline",
   description: "text-muted-foreground",
   owner: "text-muted-foreground italic",
-  shortcut: "rounded-md bg-muted px-2 text-muted-foreground",
+  shortcut: "rounded-md bg-muted px-2 text-center text-muted-foreground",
   empty: "text-muted-foreground px-2",
   status: "text-muted-foreground italic px-2",
   hints: "text-muted-foreground px-2",

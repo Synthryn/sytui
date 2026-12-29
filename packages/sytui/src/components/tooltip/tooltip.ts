@@ -58,7 +58,8 @@ export interface TooltipProps extends RenderProps<TooltipRenderProps>, OverlayTr
 
 export const TooltipContext = createSlotContext<TooltipProps, DirectHandle>();
 
-const TOOLTIP_CLASS_NAME = "flex max-w-[40ch] px-2 rounded-md bg-muted text-foreground";
+const TOOLTIP_CLASS_NAME =
+  "flex justify-center max-w-[40ch] px-2 rounded-md bg-muted text-center text-foreground";
 
 const HOST_PROPS = [
   "layer",

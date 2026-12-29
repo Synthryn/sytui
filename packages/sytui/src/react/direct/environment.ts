@@ -22,7 +22,7 @@ export interface DirectEnvironmentOptions {
   readonly app?: AppServices;
   /** Whether the host draws without colour; read at render time, since the host binds late. */
   readonly noColor?: () => boolean;
-  /** Whether the host draws ASCII only, read like `noColor`. */
+  /** Whether the host draws ASCII glyphs only; read like `noColor`. */
   readonly ascii?: () => boolean;
 }
 
