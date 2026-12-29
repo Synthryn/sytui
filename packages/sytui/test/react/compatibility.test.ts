@@ -32,12 +32,14 @@ describe("React runtime compatibility", () => {
     ["19.3.0", "0.34.1", "SyTUI needs react-reconciler 0.34.0, found 0.34.1."],
     [null, null, "SyTUI needs React 19.3.0 or newer (below 20), found null."],
   ])("rejects react %s / reconciler %s and says what it found", (react, reconciler, message) => {
+    const wanted = message.includes("react-reconciler")
+      ? "react-reconciler@0.34.0"
+      : "react@19.3.0";
     expect(() => assertReactCompatibility(react, reconciler)).toThrowError(
       expect.objectContaining({
         code: "SYTUI_REACT_INCOMPATIBLE_VERSION",
         message,
-        remedy:
-          "Install react@19.3.0 and react-reconciler@0.34.0, remove incompatible overrides, and reinstall @synthryn/sytui.",
+        remedy: `Install ${wanted}, remove incompatible overrides, and reinstall @synthryn/sytui.`,
       }),
     );
   });
@@ -96,7 +98,7 @@ describe("React runtime compatibility", () => {
         import assert from "node:assert/strict";
         await assert.rejects(import("@synthryn/sytui"), (error) => {
           assert.equal(error.code, "SYTUI_REACT_INCOMPATIBLE_VERSION");
-          assert.match(error.remedy, /Install react@19\\.3\\.0 and react-reconciler@0\\.34\\.0/u);
+          assert.match(error.remedy, /Install react@19\\.3\\.0/u);
           return true;
         });
       `,

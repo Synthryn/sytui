@@ -15,7 +15,7 @@ const MAINTAINER_ONLY = /^SYTUI_(?:TEST|QUAL|BENCH)_/u;
 const NAME = String.raw`[A-Z][A-Z0-9_]+`;
 const ENV_READS = [
   new RegExp(String.raw`\b(?:process\.env|env|#env)\.(${NAME})\b`, "gu"),
-  new RegExp(String.raw`\benv\[\s*"(${NAME})"`, "gu"),
+  new RegExp(String.raw`\benv(?:ironment)?\[\s*"(${NAME})"`, "gu"),
   new RegExp(
     String.raw`\b(?:environmentValue|environmentSet|readEnvironmentValue|hasAmbientValue)\(\s*"(${NAME})"`,
     "gu",
