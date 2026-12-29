@@ -8,6 +8,7 @@ import {
   type Ref,
 } from "react";
 import type { DirectHandle } from "../../react/index.ts";
+import { cn } from "../../jsx/class-names.ts";
 import { ColorSliderStateContext } from "../color-slider/color-slider.ts";
 import { contrastOf, hexOf, THUMB_FOCUS_GLYPH, THUMB_GLYPH, type Color } from "../shared/color.ts";
 import type { KeyboardEvent } from "../shared/events.ts";
@@ -76,7 +77,7 @@ function SliderColorThumb(options: { props: ColorThumbProps; color: Color }): Re
     className: (values) =>
       typeof className === "function"
         ? className({ ...values, color })
-        : (className ?? COLOR_THUMB_CLASS_NAME),
+        : cn(COLOR_THUMB_CLASS_NAME, className),
     style: (values) => ({
       ...thumbStyle(color, values.isFocusVisible),
       ...(typeof style === "function" ? style({ ...values, color }) : style),
