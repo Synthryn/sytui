@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { render, type RenderResult, type TestHandle } from "@synthryn/sytui/testing";
 import { componentThemeCss } from "@synthryn/sytui";
 import { COMPONENT_DOCS } from "../src/docs/docs-registry.ts";
+import { ENTRIES, Showcase } from "../src/index.tsx";
 import type { AxisValue, StateAxes, StateValue } from "../src/docs/shared/axes.ts";
 
 /** Rows of one control of each size on the cell route. */
@@ -124,9 +125,7 @@ async function draw(axes: StateAxes, size: AxisValue) {
     },
   );
   mounted.push(view);
-  const controls = CONTROLS.flatMap((role) => view.queryAllByRole(role)).filter(
-    (control) => control.bounds !== null,
-  );
+  const { controls, triggers, lines } = read(view);
   const drawn: Drawn[] = cells.map((cell) => {
     const found = view.getByTestId(cell.id);
     const box = boxOf(found);
@@ -138,10 +137,7 @@ async function draw(axes: StateAxes, size: AxisValue) {
       controls: controls.filter((control) => inside(box, boxOf(control))),
     };
   });
-  const triggers = new Set(
-    view.queryAllByRole("button", { expanded: true }).map((button) => button.nodeId),
-  );
-  return { view, drawn, triggers, lines: view.frame().split("\n") };
+  return { view, drawn, triggers, lines };
 }
 
 /** Why a label of a taller control is not in its middle; `null` when it is. */
@@ -175,10 +171,15 @@ function offCentre(
   return null;
 }
 
-/** The label a control shows when it is only a part of its name. */
+/**
+ * The label a control shows when it stops in the middle of its name, or at an ellipsis. A name from
+ * `aria-label` says more than the label, so a whole word of it counts as a whole label.
+ */
 function cut(control: TestHandle, lines: readonly string[]): string | null {
+  if (!LABELLED.some((role) => role === control.role)) return null;
   const box = boxOf(control);
-  const name = (control.name ?? "").replace(/\s+/gu, "");
+  const words = (control.name ?? "").split(/\s+/u);
+  const name = words.join("");
   const shown = lines
     .slice(box.row, box.row + box.height)
     .map((line) =>
@@ -189,12 +190,43 @@ function cut(control: TestHandle, lines: readonly string[]): string | null {
     )
     .join("")
     .replace(/\s+/gu, "");
-  if (name === "" || shown.includes(name)) return null;
   const ellipsis = shown.indexOf("…");
   const shortened = ellipsis > 0 && name.startsWith(shown.slice(0, ellipsis));
-  return shortened || (shown.length > 1 && name.includes(shown))
+  const stopped =
+    shown.length > 1 &&
+    name.startsWith(shown) &&
+    !words.some((_word, at) => words.slice(0, at + 1).join("") === shown);
+  return shortened || stopped
     ? `${control.role ?? ""} "${control.name ?? ""}" shows "${shown}"`
     : null;
+}
+
+/** Cut labels, labels off their middle and controls painted over each other. */
+function misplaced(
+  controls: readonly TestHandle[],
+  lines: readonly string[],
+  triggers: ReadonlySet<string | null>,
+): string[] {
+  return controls.flatMap((control, at) => [
+    ...[cut(control, lines), offCentre(control, lines, triggers)].filter((fault) => fault !== null),
+    ...controls
+      .slice(at + 1)
+      .filter((other) => overlaps(boxOf(control), boxOf(other)))
+      .map((other) => `${control.name ?? ""} covers ${other.name ?? ""}`),
+  ]);
+}
+
+/** The controls on screen and the frame they are read from. */
+function read(view: RenderResult) {
+  return {
+    controls: CONTROLS.flatMap((role) => view.queryAllByRole(role)).filter(
+      (control) => control.bounds !== null,
+    ),
+    triggers: new Set(
+      view.queryAllByRole("button", { expanded: true }).map((button) => button.nodeId),
+    ),
+    lines: view.frame().split("\n"),
+  };
 }
 
 const pages = COMPONENT_DOCS.flatMap((doc) =>
@@ -208,17 +240,7 @@ describe.each(pages)("%s", (_name, axes) => {
       const { drawn, lines, triggers } = await draw(axes, size);
       const faults = drawn.flatMap((cell) => [
         ...lost(cell.text, cell.unbound).map((word) => `${cell.id}: "${word}" is not shown`),
-        ...cell.controls.flatMap((control) =>
-          [cut(control, lines), offCentre(control, lines, triggers)]
-            .filter((fault) => fault !== null)
-            .map((fault) => `${cell.id}: ${fault}`),
-        ),
-        ...cell.controls.flatMap((control, at) =>
-          cell.controls
-            .slice(at + 1)
-            .filter((other) => overlaps(boxOf(control), boxOf(other)))
-            .map((other) => `${cell.id}: ${control.name ?? ""} covers ${other.name ?? ""}`),
-        ),
+        ...misplaced(cell.controls, lines, triggers).map((fault) => `${cell.id}: ${fault}`),
       ]);
       expect(faults).toEqual([]);
     },
@@ -265,4 +287,21 @@ describe("one height per size name", () => {
     expect(counts, JSON.stringify(units)).toEqual(counts.map(() => counts[0]));
     expect(counts[0]).toMatch(/^([^=]+=[1-9]\d*( |$))+$/u);
   });
+});
+
+describe.each([40, 80, 150])("every page at %i columns", (columns) => {
+  it.each(ENTRIES.map((entry) => [entry.name, entry.slug] as const))(
+    "%s: cuts and covers no control, and centres its labels",
+    async (_name, slug) => {
+      const view = await render(<Showcase renderer="cell" initialSlug={slug} />, {
+        columns,
+        // Tall enough that no control is half scrolled out of the page.
+        rows: 400,
+        tailwind: { theme: componentThemeCss() },
+      });
+      mounted.push(view);
+      const { controls, triggers, lines } = read(view);
+      expect(misplaced(controls, lines, triggers)).toEqual([]);
+    },
+  );
 });

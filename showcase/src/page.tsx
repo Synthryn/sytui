@@ -431,6 +431,12 @@ const VIEWS = [
 ] as const;
 type View = (typeof VIEWS)[number]["id"];
 
+/** A page this narrow has no room for the last tab's whole name. */
+const SHORT_TABS_BELOW = 44;
+const SHORT_VIEWS = VIEWS.map((view) =>
+  view.id === "access" ? { id: view.id, label: "Keys" } : view,
+);
+
 /** The tabs of a page: a line under the chosen one with pixels, a fill on cells. */
 export function PageTabs<Id extends string>(props: {
   label: string;
@@ -529,7 +535,12 @@ export function DocPage({
           title={doc.name}
           description={doc.description}
         />
-        <PageTabs label={`${doc.name} views`} tabs={VIEWS} value={view} onChange={setView} />
+        <PageTabs
+          label={`${doc.name} views`}
+          tabs={width < SHORT_TABS_BELOW ? SHORT_VIEWS : VIEWS}
+          value={view}
+          onChange={setView}
+        />
         {view === "preview" ? <Preview doc={doc} clipboard={clipboard} /> : null}
         {view === "code" ? <Sources doc={doc} clipboard={clipboard} /> : null}
         {view === "props" ? <Reference doc={doc} /> : null}
