@@ -178,11 +178,11 @@ fn raster_groups(
     order: &PaintOrder<'_>,
     budget: GraphicsBudget,
 ) -> Vec<(RasterKey, Result<Option<RgbaSurface>, FramePipelineError>)> {
+    // Asked once per process: on Linux every call reads the cgroup files again.
+    static HARDWARE: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
     let paint = |(key, group, bounds, holes): &Independent<'_, '_>| {
         (*key, raster_graphics_group(group, *bounds, order, budget, None, holes))
     };
-    // Asked once per process: on Linux every call reads the cgroup files again.
-    static HARDWARE: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
     let mut workers = groups.len().min(MAX_RASTER_WORKERS);
     if workers > 1 {
         workers = workers.min(*HARDWARE.get_or_init(|| {
@@ -207,7 +207,7 @@ fn raster_groups(
         for _ in 0..workers {
             let thread = std::thread::Builder::new().name(String::from("sytui-raster"));
             // A thread the system refuses leaves its share to the others.
-            let Ok(handle) = thread.spawn_scoped(scope, &work) else { break };
+            let Ok(handle) = thread.spawn_scoped(scope, work) else { break };
             handles.push(handle);
         }
         let mut results = Vec::with_capacity(groups.len());

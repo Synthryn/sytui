@@ -2,10 +2,10 @@
 
 use super::{
     AnsiColorDepth, CellSidecar, Edges, FramePipelineError, Lowering, MIN_SHADOW_ALPHA, PaintColor,
-    PaintRect, PaintSurface, PaletteColor, Rgb, Scope, TextLayoutOptions, TextRun, TextRunBuffer,
-    TextStyle, UnicodeProfile, adopt, composite_clip, edges, intersect, layer_of, note_unfaded,
-    paint_rect, palette_style, rgb_background, rgb_foreground, sample_gradient, sample_gradient_at,
-    shade, surround,
+    PaintRect, PaintSurface, PaletteColor, Rgb, Scope, TextExtent, TextLayoutOptions, TextRun,
+    TextRunBuffer, TextStyle, UnicodeProfile, adopt, composite_clip, edges, intersect, layer_of,
+    note_unfaded, paint_rect, palette_style, rgb_background, rgb_foreground, sample_gradient,
+    sample_gradient_at, shade, surround,
 };
 
 /// A cell coloured in two parts by a block glyph.
@@ -24,6 +24,15 @@ pub(super) struct Half {
 
 impl Half {
     /// Append what draws this cell; `covered` says text sits there.
+    /// Whether text is drawn above this cell: it keeps the cell whole, and so do the blanks
+    /// between its words.
+    pub(super) fn below(&self, texts: &[TextExtent]) -> bool {
+        texts.iter().any(|text| {
+            (text.z_index, text.order) > (self.z_index, self.order)
+                && intersect(text.cells, self.cell) == Some(self.cell)
+        })
+    }
+
     pub(super) fn surfaces(
         &self,
         sidecar: &CellSidecar,

@@ -313,8 +313,24 @@ pub(crate) fn diff_screens(
     if !blocks.is_empty() {
         operations = skip_scaled_blocks(operations, &blocks);
     }
-    let first_change = usize::from(resized);
-    operations[first_change..].sort_by_key(|operation| {
+    order_operations(&mut operations[usize::from(resized)..], shifted_wide_span);
+
+    merge_adjacent_style_runs(&mut operations);
+    Ok(FrameDiff {
+        columns,
+        rows,
+        operations,
+        cursor: next_cursor,
+        cursor_was_visible,
+        caret_changed: false,
+        cursor_color: None,
+        previous_cursor_color: None,
+    })
+}
+
+/// Order the changes row by row; where a wide glyph moved, old spans are cleared first.
+fn order_operations(operations: &mut [DiffOperation], shifted_wide_span: bool) {
+    operations.sort_by_key(|operation| {
         if shifted_wide_span {
             match operation {
                 DiffOperation::Resize { .. } => (0, 0, 0),
@@ -335,18 +351,6 @@ pub(crate) fn diff_screens(
             }
         }
     });
-
-    merge_adjacent_style_runs(&mut operations);
-    Ok(FrameDiff {
-        columns,
-        rows,
-        operations,
-        cursor: next_cursor,
-        cursor_was_visible,
-        caret_changed: false,
-        cursor_color: None,
-        previous_cursor_color: None,
-    })
 }
 
 /// Whether the cells under the old and new span at `column` show the same blanks in both screens. A concealed glyph is

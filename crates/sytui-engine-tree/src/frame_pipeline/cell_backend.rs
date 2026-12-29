@@ -211,31 +211,8 @@ pub(super) fn lower_to_composite(
     let Lowering {
         mut surfaces, borders, caps_drawn, halves, text_extents, depth, warnings, ..
     } = lowering;
-    let (mut outlines, mut borders): (Vec<_>, Vec<_>) =
-        borders.into_iter().partition(|(_, border)| border.yields_to_content());
-    // A ring or outline around a bordered box merges into the border: one frame, ring-coloured.
-    outlines.retain(|((order, _), ring)| {
-        let framed = borders.iter_mut().find(|((at, _), border)| at == order && border.is_frame());
-        framed.is_none_or(|(_, border)| {
-            border.absorb(ring);
-            false
-        })
-    });
     let mut lines = Vec::new();
-    for ((order, _), border) in borders {
-        border.append(
-            &mut surfaces,
-            &mut lines,
-            order,
-            layer_of(sidecar, order),
-            profile,
-            depth,
-            &|_| false,
-            &mut Joins::new(),
-        )?;
-    }
-    join_touching(&mut lines);
-    push_lines(&mut surfaces, &mut lines, profile)?;
+    let outlines = push_borders(borders, &mut surfaces, &mut lines, (sidecar, profile, depth))?;
     if outlines.is_empty() && caps_drawn.is_empty() && halves.is_empty() {
         return Ok(compose(columns, rows, &surfaces)?.with_warnings(warnings));
     }
@@ -292,15 +269,47 @@ pub(super) fn lower_to_composite(
         }
     }
     for half in halves {
-        // Text drawn above keeps its cell whole, and so do the blanks between its words.
-        let text_above = text_extents.iter().any(|text| {
-            (text.z_index, text.order) > (half.z_index, half.order)
-                && intersect(text.cells, half.cell) == Some(half.cell)
-        });
-        let covered = text_above || holds_glyph(half.cell.x, half.cell.y);
+        let covered = half.below(&text_extents) || holds_glyph(half.cell.x, half.cell.y);
         half.surfaces(sidecar, profile, depth, covered, &mut surfaces)?;
     }
     Ok(compose(columns, rows, &surfaces)?.with_warnings(warnings))
+}
+
+/// A box's border by paint order, and whether it is a ring around the box.
+type BorderEntry = ((u64, bool), BorderBox);
+
+/// Draw the boxes' own borders, touching ones joined, and hand back the rings and outlines.
+fn push_borders(
+    borders: BTreeMap<(u64, bool), BorderBox>,
+    surfaces: &mut Vec<PaintSurface>,
+    lines: &mut Vec<Line>,
+    (sidecar, profile, depth): (&CellSidecar, UnicodeProfile, AnsiColorDepth),
+) -> Result<Vec<BorderEntry>, FramePipelineError> {
+    let (mut outlines, mut borders): (Vec<_>, Vec<_>) =
+        borders.into_iter().partition(|(_, border)| border.yields_to_content());
+    // A ring or outline around a bordered box merges into the border: one frame, ring-coloured.
+    outlines.retain(|((order, _), ring)| {
+        let framed = borders.iter_mut().find(|((at, _), border)| at == order && border.is_frame());
+        framed.is_none_or(|(_, border)| {
+            border.absorb(ring);
+            false
+        })
+    });
+    for ((order, _), border) in borders {
+        border.append(
+            surfaces,
+            lines,
+            order,
+            layer_of(sidecar, order),
+            profile,
+            depth,
+            &|_| false,
+            &mut Joins::new(),
+        )?;
+    }
+    join_touching(lines);
+    push_lines(surfaces, lines, profile)?;
+    Ok(outlines)
 }
 
 /// Turn the gathered border lines into surfaces.

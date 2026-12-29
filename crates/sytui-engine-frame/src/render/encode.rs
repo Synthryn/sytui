@@ -554,7 +554,7 @@ fn push_sized_text(output: &mut String, text: &str) {
     let profile = sytui_engine_text::default_unicode_profile();
     for cluster in sytui_engine_text::segment_utf8(text.as_bytes(), profile).clusters() {
         let width = cluster.width.clamp(1, 7);
-        let _ = write!(output, "\x1b]66;s=2:w={width};{}\x1b\\", cluster.text);
+        _ = write!(output, "\x1b]66;s=2:w={width};{}\x1b\\", cluster.text);
     }
 }
 

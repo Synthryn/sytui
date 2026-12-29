@@ -357,7 +357,6 @@ pub struct CompositeFrame {
     screen: ScreenBuffer,
     cursor: Option<CursorLocation>,
     warnings: Vec<crate::FrameWarning>,
-    /// The colours the selected cells were written in.
     selection_colors: crate::SelectionColors,
 }
 
@@ -369,8 +368,7 @@ impl CompositeFrame {
         self
     }
 
-    /// Record the colours this frame's selected cells are written in; whether `previous`
-    /// wrote them in others.
+    /// Records the selection colours; true when `previous` wrote selected cells in others.
     pub(crate) fn restyles_selection(
         &mut self,
         colors: crate::SelectionColors,

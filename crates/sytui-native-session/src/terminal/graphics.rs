@@ -216,15 +216,14 @@ impl NativeTerminal {
                 .trusted_graphics_evidence()
                 .and_then(|evidence| evidence.geometry.observed.cell_dimensions),
         };
-        let (width, height) = match answered {
-            Some(cell) => (cell.width, cell.height),
-            None => {
-                let report = self.window_report()?;
-                (
-                    u32::from(report.width.checked_div(report.columns)?),
-                    u32::from(report.height.checked_div(report.rows)?),
-                )
-            }
+        let (width, height) = if let Some(cell) = answered {
+            (cell.width, cell.height)
+        } else {
+            let report = self.window_report()?;
+            (
+                u32::from(report.width.checked_div(report.columns)?),
+                u32::from(report.height.checked_div(report.rows)?),
+            )
         };
         sytui_engine::PixelDimensions::try_new(width, height).ok()
     }
