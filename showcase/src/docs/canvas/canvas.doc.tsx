@@ -34,13 +34,7 @@ const shapes = [
 ] as const;
 
 const Demo = () => (
-  <Canvas
-    width={48}
-    height={12}
-    alt="A sun setting behind three ranges of hills"
-    shapes={shapes}
-    cellFallback="[a sun setting behind three ranges of hills]"
-  />
+  <Canvas width={48} height={12} alt="A sun setting behind three ranges of hills" shapes={shapes} />
 );
 // #endregion
 
@@ -49,7 +43,7 @@ const doc: ComponentDoc = {
   slug: "canvas",
   group: "Media",
   description:
-    "Vector shapes in a box of terminal cells: anti-aliased pixels on a Kitty graphics terminal, author text everywhere else.",
+    "Vector shapes in a box of terminal cells: anti-aliased pixels on a Kitty graphics terminal, block glyphs everywhere else.",
   Demo,
   props: [
     { name: "id", type: "string", description: "Element id." },
@@ -58,7 +52,7 @@ const doc: ComponentDoc = {
     {
       name: "alt",
       type: "string",
-      description: "Accessible name; the cell text without `cellFallback`.",
+      description: "Accessible name; printed where the shapes cannot be drawn.",
     },
     {
       name: "shapes",
@@ -69,8 +63,8 @@ const doc: ComponentDoc = {
     {
       name: "cellFallback",
       type: "ReactNode",
-      default: "alt",
-      description: "What the cell route shows in place of the pixels.",
+      default: "the shapes as blocks",
+      description: "What a terminal without graphics shows in place of the pixels.",
     },
     {
       name: "className",
@@ -131,7 +125,6 @@ const Demo = () => (
     height={12}
     alt="A sun setting behind three ranges of hills"
     shapes={shapes}
-    cellFallback="[a sun setting behind three ranges of hills]"
   />
 );`,
 };

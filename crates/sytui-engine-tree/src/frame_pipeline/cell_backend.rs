@@ -26,6 +26,7 @@ use crate::{
 };
 
 mod behind;
+mod blocks;
 mod caps;
 mod sample;
 mod shading;
@@ -642,14 +643,7 @@ impl Lowering<'_> {
                 }
             }
             PaintNode::Custom(custom) => self.custom(order, z_index, scope, custom)?,
-            PaintNode::Image(image) => {
-                // Without alt text the author's own fallback subtree draws in this box.
-                if !self.raster_orders.contains(&order)
-                    && let Some(alt) = &image.alt
-                {
-                    self.summary(order, z_index, scope, image.bounds, alt, TextStyle::default())?;
-                }
-            }
+            PaintNode::Image(image) => self.picture(order, z_index, scope, image)?,
             PaintNode::Shadow(shadow) => self.shadow(order, z_index, scope, shadow),
             PaintNode::CellSurface(_)
             | PaintNode::Clip(_)

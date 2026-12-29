@@ -112,7 +112,10 @@ export interface ImageBounds {
 
 export interface ImageProps extends Omit<RenderProps<ImageRenderProps>, "children"> {
   id?: string;
-  /** Accessible name, and the cell-route text when there is no `cellFallback`. */
+  /**
+   * Accessible name. A terminal without graphics or colour prints it where it cannot draw the
+   * picture as blocks.
+   */
   alt: string;
   /** The box the image occupies; layout is the same on the graphics and the cell route. */
   bounds: ImageBounds;
@@ -135,7 +138,7 @@ export interface ImageProps extends Omit<RenderProps<ImageRenderProps>, "childre
    * decoder rejects. Giving it decodes each new source once more.
    */
   onError?: (message: string) => void;
-  /** What the cell route shows in place of the pixels. Default: `alt`. */
+  /** What a terminal without graphics shows in place of the pixels. Default: a block picture. */
   cellFallback?: ReactNode;
   "aria-describedby"?: string;
   ref?: Ref<DirectHandle>;
@@ -224,8 +227,9 @@ function admittedSource(source: ImageProps["source"]): {
 
 /**
  * A raster image in a box of terminal cells. A graphics terminal draws the pixels (Kitty
- * graphics); every other route draws `cellFallback`. The native engine decodes the bytes and
- * chooses the route; this component only retains the intent.
+ * graphics); every other route draws `cellFallback`, or without one the picture in block glyphs.
+ * The native engine decodes the bytes and chooses the route; this component only retains the
+ * intent.
  */
 export function Image(props: ImageProps): ReactElement {
   const { loading = false, fit = "contain" } = props;
@@ -243,6 +247,8 @@ export function Image(props: ImageProps): ReactElement {
   useDecodeReport(source, rejected, props.onError);
   const error = props.error ?? rejected;
   const failed = typeof error === "string" && error.trim().length > 0;
+  // Without one of these the engine draws the decoded picture itself.
+  const replaced = failed || loading || source === undefined || props.cellFallback !== undefined;
   const placeholder = failed
     ? safeText(
         props.errorLabel,
@@ -290,6 +296,6 @@ export function Image(props: ImageProps): ReactElement {
         source === undefined || loading || failed ? undefined : sourceBytes(source.data),
       "image.crop": crop === undefined ? undefined : cropBytes(crop),
     },
-    cellFallback(placeholder),
+    replaced ? cellFallback(placeholder) : undefined,
   );
 }
