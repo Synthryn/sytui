@@ -146,6 +146,14 @@ describe("condition mapping", () => {
     ]);
   });
 
+  it("maps a state stacked inside a variant that opens a media query", () => {
+    expect(tw.compileClasses("group-hover:focus:flex").unsupported).toEqual([]);
+    expect(conditionsOf(tw, "group-hover:focus:flex")).toContainEqual({
+      kind: "state",
+      name: "focus",
+    });
+  });
+
   it("maps nth-* to An+B steps, counted from either end", () => {
     expect(conditionsOf(tw, "nth-3:flex")).toEqual([{ kind: "state", name: "nth(0,3)" }]);
     expect(conditionsOf(tw, "nth-[3n+1]:flex")).toEqual([{ kind: "state", name: "nth(3,1)" }]);

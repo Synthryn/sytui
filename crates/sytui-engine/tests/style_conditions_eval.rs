@@ -256,6 +256,11 @@ fn attributes_match_present_equal_and_whitespace_token_inclusion() {
         (attr("aria", "checked", "equal", "false"), false),
         (attr("aria", "checked", "includes", "true"), true),
         (attr("aria", "pressed", "present", ""), false),
+        (attr("data", "variant", "prefix", "prim"), true),
+        (attr("data", "variant", "suffix", "large"), true),
+        (attr("data", "variant", "substring", "ry  la"), true),
+        (attr("data", "variant", "prefix", "large"), false),
+        (attr("data", "variant", "substring", ""), false),
         (attr("data", "variant", "equal", "primary"), false),
         (attr("data", "variant", "equal", "primary  large"), true),
         (attr("data", "variant", "includes", "large"), true),
@@ -282,7 +287,7 @@ fn unsupported_contract_spellings_are_inactive_with_diagnostics() {
     for condition in [
         state("nonsense"),
         Condition::Attr { namespace: "role", name: "x", op: "present", value: "" },
-        Condition::Attr { namespace: "aria", name: "x", op: "prefix", value: "" },
+        Condition::Attr { namespace: "aria", name: "x", op: "dashmatch", value: "" },
         media("orientation", 1),
         Condition::Relation { relation: "sibling", name: "", inner: Box::new(state("hover")) },
     ] {

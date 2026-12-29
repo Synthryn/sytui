@@ -116,6 +116,13 @@ function directionOf(arg: Complex): Condition | undefined {
   return { kind: "attr", namespace: "html", name: "dir", op: "equal", value };
 }
 
+const PARTIAL_MATCHES: Record<string, "includes" | "prefix" | "suffix" | "substring"> = {
+  "~=": "includes",
+  "^=": "prefix",
+  "$=": "suffix",
+  "*=": "substring",
+};
+
 function attrConditions(s: Extract<Simple, { t: "attr" }>): Condition[] {
   const namespace = s.name.startsWith("aria-") ? "aria" : s.name.startsWith("data-") ? "data" : "";
   if (s.name === "open" && s.op === "") return [{ kind: "state", name: "expanded" }];
@@ -123,7 +130,8 @@ function attrConditions(s: Extract<Simple, { t: "attr" }>): Condition[] {
   const name = s.name.slice(namespace.length + 1);
   if (s.op === "") return [{ kind: "attr", namespace, name, op: "present", value: "" }];
   if (s.op === "=") return [{ kind: "attr", namespace, name, op: "equal", value: s.value }];
-  if (s.op === "~=") return [{ kind: "attr", namespace, name, op: "includes", value: s.value }];
+  const op = PARTIAL_MATCHES[s.op];
+  if (op !== undefined) return [{ kind: "attr", namespace, name, op, value: s.value }];
   return unsupported(`attribute operator ${s.op}`);
 }
 
@@ -224,10 +232,11 @@ function flatten(c: Complex): Complex {
     const last = inner.parts.at(-1);
     if (rest.length === 0) {
       inner.parts.forEach((p, i) => push(p, i === 0 ? left : inner.combs[i - 1]));
-    } else if (inner.parts.length > 1 && last?.length === 1 && last[0]?.t === "univ") {
-      // `.x:is(ANCESTOR *)`: the wrapped compound's own simples are the subject.
+    } else if (inner.parts.length > 1 && last !== undefined) {
+      // `.x:is(ANCESTOR *)` and `:is(ANCESTOR .x):focus`: the wrapped compound's own simples and
+      // the last wrapped one describe the same subject.
       inner.parts.slice(0, -1).forEach((p, i) => push(p, i === 0 ? left : inner.combs[i - 1]));
-      push(rest, inner.combs[inner.combs.length - 1]);
+      push([...last.filter((s) => s.t !== "univ"), ...rest], inner.combs.at(-1));
     } else {
       push(compound, left);
     }

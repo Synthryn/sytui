@@ -197,7 +197,7 @@ impl<'e> Walk<'e> {
                 return Tri::Unknown;
             }
         };
-        if !matches!(op, "present" | "equal" | "includes") {
+        if !matches!(op, "present" | "equal" | "includes" | "prefix" | "suffix" | "substring") {
             self.diagnose(ConditionDiagnosticCode::UnsupportedCondition, op);
             return Tri::Unknown;
         }
@@ -208,7 +208,12 @@ impl<'e> Walk<'e> {
         Tri::of(match op {
             "present" => true,
             "equal" => actual == value,
-            _ => !value.is_empty() && actual.split_ascii_whitespace().any(|token| token == value),
+            // As in CSS, an empty value matches no part of an attribute.
+            _ if value.is_empty() => false,
+            "prefix" => actual.starts_with(value),
+            "suffix" => actual.ends_with(value),
+            "substring" => actual.contains(value),
+            _ => actual.split_ascii_whitespace().any(|token| token == value),
         })
     }
 

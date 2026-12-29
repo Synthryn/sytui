@@ -262,7 +262,14 @@ impl<'a> Reader<'a> {
             4 => Condition::Attr {
                 namespace: self.choice(&["aria", "data", "html"])?,
                 name: self.text()?,
-                op: self.choice(&["present", "equal", "includes"])?,
+                op: self.choice(&[
+                    "present",
+                    "equal",
+                    "includes",
+                    "prefix",
+                    "suffix",
+                    "substring",
+                ])?,
                 value: self.text()?,
             },
             5 => Condition::Relation {

@@ -101,7 +101,9 @@ function isSelectorList(selector: string): boolean {
 }
 
 function resolveSelector(rule: TreeRule): string {
-  const parent = rule.parent;
+  let parent = rule.parent;
+  // Nesting reaches through at-rules: `&:focus` inside `&:hover { @media (hover) {` is one selector.
+  while (parent?.type === "atrule") parent = parent.parent;
   if (parent?.type !== "rule") return rule.selector;
   const outer = resolveSelector(parent);
   if (isSelectorList(outer) || isSelectorList(rule.selector)) return rule.selector;
@@ -190,7 +192,8 @@ function conditional(rule: TreeRule): boolean {
 
 const ROOT_SELECTORS = new Set([":root", ":host", ":root, :host", "html"]);
 /** At-rules whose blocks are not style rules of the page. */
-const NOT_STYLE_RULES = /^(?:theme|utility|custom-variant|property|font-face|(?:-\w+-)?keyframes)$/u;
+const NOT_STYLE_RULES =
+  /^(?:theme|utility|custom-variant|property|font-face|(?:-\w+-)?keyframes)$/u;
 
 /**
  * Rules of a hand-written sheet that no element can match, because nothing in them names a class.

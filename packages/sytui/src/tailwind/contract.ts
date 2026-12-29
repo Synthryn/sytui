@@ -60,6 +60,15 @@ const RELATIONS = ["group", "peer", "ancestor", "child", "descendant"] as const;
 type Relation = (typeof RELATIONS)[number];
 const SUBJECTS = ["self", "child", "descendant"] as const;
 type Subject = (typeof SUBJECTS)[number];
+const ATTRIBUTE_OPERATORS = [
+  "present",
+  "equal",
+  "includes",
+  "prefix",
+  "suffix",
+  "substring",
+] as const;
+type AttributeOperator = (typeof ATTRIBUTE_OPERATORS)[number];
 export type Condition =
   | { kind: "and" | "or"; children: readonly Condition[] }
   | { kind: "not"; inner: Condition }
@@ -68,7 +77,7 @@ export type Condition =
       kind: "attr";
       namespace: "aria" | "data" | "html";
       name: string;
-      op: "present" | "equal" | "includes";
+      op: AttributeOperator;
       value: string;
     }
   | { kind: "relation"; relation: Relation; name: string; inner: Condition }
@@ -192,7 +201,7 @@ function condition(value: unknown, depth: number, budget: { nodes: number }): Co
         kind: "attr",
         namespace: choice(v.namespace, ["aria", "data", "html"]),
         name: text(v.name),
-        op: choice(v.op, ["present", "equal", "includes"]),
+        op: choice(v.op, ATTRIBUTE_OPERATORS),
         value: text(v.value),
       };
     case "relation":
