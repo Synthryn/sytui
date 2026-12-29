@@ -115,7 +115,8 @@ impl KittyFramePlan {
     /// screen-sized surface can reach the terminal in pieces the upload budget
     /// admits one frame at a time, however wide or tall the window is. A flat
     /// image over one tile's bytes is cut as well: a window scrim then costs so
-    /// little that it fits the frame that opens a dialog.
+    /// little that it fits the frame that opens a dialog. So is an image that costs more on the
+    /// terminal link than one frame may send, like a large picture.
     ///
     /// Only images drawn 1:1 and uncropped are split: a tile is then the same
     /// rectangle of the destination. Tile 0 keeps the original identities and
@@ -125,7 +126,7 @@ impl KittyFramePlan {
     /// copy, so a uniform surface costs one tile of residency, not a screen.
     /// Anything else is left for validation to reject as a limit.
     pub fn split_oversized_resources(&mut self) {
-        let band_budget = crate::MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES / 4;
+        const MAX_BAND_BYTES: usize = crate::MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES / 4;
         let cell_width = self.geometry.cell_width.max(1);
         let cell_height = self.geometry.cell_height.max(1);
         let width_cap = crate::MAX_GRAPHICS_RESOURCE_DIMENSION / cell_width * cell_width;
@@ -140,6 +141,11 @@ impl KittyFramePlan {
             let row_bytes = (resource.width as usize).saturating_mul(4);
             let tile_width = resource.width.min(width_cap);
             let tile_row_bytes = (tile_width as usize).saturating_mul(4);
+            // The estimate never exceeds the pixel bytes, so a smaller image needs no look.
+            let costly = resource.rgba.len() > MAX_FRAME_TRANSFER_BYTES
+                && transfer_estimate(&resource, MAX_FRAME_TRANSFER_BYTES)
+                    > MAX_FRAME_TRANSFER_BYTES;
+            let band_budget = if costly { MAX_FRAME_TRANSFER_BYTES } else { MAX_BAND_BYTES };
             let tile_height = u32::try_from(
                 (band_budget / tile_row_bytes.max(1)) / cell_height as usize * cell_height as usize,
             )
@@ -148,8 +154,8 @@ impl KittyFramePlan {
             let oversized = resource.rgba.len() > crate::MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES
                 || resource.width > crate::MAX_GRAPHICS_RESOURCE_DIMENSION
                 || resource.height > crate::MAX_GRAPHICS_RESOURCE_DIMENSION;
-            let repeats = resource.rgba.len() > band_budget && is_uniform(&resource.rgba);
-            let splittable = (oversized || repeats)
+            let repeats = resource.rgba.len() > MAX_BAND_BYTES && is_uniform(&resource.rgba);
+            let splittable = (oversized || repeats || costly)
                 && tile_width > 0
                 && tile_height > 0
                 && resource.rgba.len() == row_bytes * resource.height as usize
@@ -216,6 +222,36 @@ impl KittyFramePlan {
         }
         self.placements = placements;
     }
+}
+
+/// Bytes one frame may send over the terminal link for images: more would keep a key pressed
+/// meanwhile waiting for the whole transfer.
+pub(super) const MAX_FRAME_TRANSFER_BYTES: usize = 512 * 1024;
+
+/// What the image costs on the terminal link, compressed and in base64, or a number above `limit`
+/// once it costs more: a pixel like the one left of it or above it is nearly free, any other
+/// takes about four bytes.
+pub(super) fn transfer_estimate(resource: &KittyFrameResource, limit: usize) -> usize {
+    let (pixels, _) = resource.rgba.as_chunks::<4>();
+    let width = (resource.width as usize).max(1);
+    let mut above: &[[u8; 4]] = &[];
+    let mut estimate = 0;
+    for row in pixels.chunks(width) {
+        let lefts = std::iter::once(None).chain(row.iter().map(Some));
+        let aboves = above.iter().map(Some).chain(std::iter::repeat(None));
+        let new = row
+            .iter()
+            .zip(lefts)
+            .zip(aboves)
+            .filter(|((pixel, left), up)| *left != Some(*pixel) && *up != Some(*pixel))
+            .count();
+        estimate += new * 4;
+        if estimate > limit {
+            break;
+        }
+        above = row;
+    }
+    estimate
 }
 
 /// Whether every pixel of the RGBA bytes is the same.

@@ -604,7 +604,7 @@ fn dialog_plan(flat_scrim: bool) -> KittyFramePlan {
         resource.width = destination.width;
         resource.height = destination.height;
         resource.rgba = (0..destination.width * destination.height * 4)
-            .map(|at| u8::try_from(at % 241).unwrap_or(0))
+            .map(|at| u8::try_from(at % (destination.width * 4) % 241).unwrap_or(0))
             .collect();
         plan.resources.push(resource);
         let mut placement = plan.placements[0];
