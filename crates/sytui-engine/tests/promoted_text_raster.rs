@@ -693,3 +693,18 @@ fn centred_and_end_aligned_sans_text_sit_at_their_exact_share_of_the_box() {
         assert!(edge.abs_diff(want) <= 2, "{align}: ink {ink:?} against {want}");
     }
 }
+
+#[test]
+fn inherited_tabular_figures_are_drawn_at_one_width() {
+    // The bar after ten digits ends where their advances put it.
+    let right_edge = |label: &str, extra: &[(&str, PropertyValue)]| {
+        let mut styles = vec![white(), ("fontFamily", text("sans"))];
+        styles.extend_from_slice(extra);
+        let mut engine = labelled_card(label, &styles);
+        let frame = frame(&mut engine);
+        ink_box(text_surface(&frame)).expect("ink").2
+    };
+    let tabular: &[(&str, PropertyValue)] = &[("fontVariantNumeric", text("tabular-nums"))];
+    assert_ne!(right_edge("1111111111|", &[]), right_edge("0000000000|", &[]));
+    assert_eq!(right_edge("1111111111|", tabular), right_edge("0000000000|", tabular));
+}

@@ -37,6 +37,10 @@ fn compose_type(
         },
         weight: integer("fontWeight").or_else(|| parent.and_then(|parent| parent.weight)),
         family: word("fontFamily").or_else(|| parent.and_then(|parent| parent.family.clone())),
+        tabular_figures: word("fontVariantNumeric").map_or_else(
+            || parent.is_some_and(|parent| parent.tabular_figures),
+            |variant| variant == "tabular-nums",
+        ),
         align: word("text-align")
             .or_else(|| word("textAlign"))
             .or_else(|| parent.and_then(|parent| parent.align.clone())),

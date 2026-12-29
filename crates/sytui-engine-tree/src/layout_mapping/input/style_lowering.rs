@@ -579,6 +579,7 @@ impl LayoutMapper {
                 // size scales the text measurement instead.
                 | "fontWeight"
                 | "fontFamily"
+                | "fontVariantNumeric"
                 | "fontSize"
                 | "fontPx"
                 | "textShadow"

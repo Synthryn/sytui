@@ -234,7 +234,12 @@ pub(crate) fn font_request(
         }
         _ => FontFamily::Mono,
     };
-    FontRequest { family, weight, italic: style.italic }
+    FontRequest {
+        family,
+        weight,
+        italic: style.italic,
+        tabular_figures: node.resolved_type.tabular_figures,
+    }
 }
 
 /// Whether the node's text uses typography terminal cells cannot draw: a family other than
