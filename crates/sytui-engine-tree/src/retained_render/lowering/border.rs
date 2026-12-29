@@ -171,26 +171,28 @@ pub(super) fn border_line_styles(node: &crate::node::RetainedNode) -> [crate::Bo
     })
 }
 
-/// The line styles cells draw: a solid side authored 2 pixels wide or more is a heavy line,
+/// The line styles cells draw: a solid side 2 logical pixels wide or more is a heavy line,
 /// since every width takes one cell.
-pub(super) fn cell_line_styles(node: &crate::node::RetainedNode) -> [crate::BorderLineStyle; 4] {
-    let styles = border_line_styles(node);
-    let width = |key: &str| match node.styles.get(key) {
-        Some(PropertyValue::Integer(value)) => Some(*value),
-        _ => None,
-    };
-    std::array::from_fn(|index| {
-        let side = ["Top", "Right", "Bottom", "Left"][index];
-        let lower = ["top", "right", "bottom", "left"][index];
-        let authored = width(&format!("border{side}Width"))
-            .or_else(|| width(&format!("border-{lower}-width")))
-            .or_else(|| width("borderWidth"))
-            .or_else(|| width("border-width"));
-        match (styles[index], authored) {
-            (crate::BorderLineStyle::Solid, Some(2..)) => crate::BorderLineStyle::Heavy,
-            (style, _) => style,
+pub(super) fn cell_line_styles(
+    node: &crate::node::RetainedNode,
+) -> Result<[crate::BorderLineStyle; 4], crate::FramePipelineError> {
+    // Widths resolve over a one-pixel cell, which leaves them in logical pixels.
+    let pixels = crate::layout_mapping::PaintLengths::new(
+        crate::layout_mapping::LayoutMapper::new(crate::LayoutLimits::default()),
+        crate::LayoutViewport { columns: 1, rows: 1 },
+        None,
+        true,
+    );
+    let none = crate::LayoutInsets { top: 0, right: 0, bottom: 0, left: 0 };
+    let widths = super::super::validation::style_border_widths(node, &pixels, none)?;
+    let widths = [widths.top, widths.right, widths.bottom, widths.left];
+    let mut styles = border_line_styles(node);
+    for (style, width) in styles.iter_mut().zip(widths) {
+        if *style == crate::BorderLineStyle::Solid && width >= 2 {
+            *style = crate::BorderLineStyle::Heavy;
         }
-    })
+    }
+    Ok(styles)
 }
 
 /// The outline of a node in cells: a ring outside the border box that never changes layout.

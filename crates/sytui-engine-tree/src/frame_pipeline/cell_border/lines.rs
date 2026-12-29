@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use super::{FramePipelineError, offset};
 use crate::{
     EngineError, LayoutRect, PaintSurface, TextLayoutOptions, TextRun, TextRunBuffer, TextStyle,
-    UnicodeProfile, VisualLayer,
+    UnicodeProfile, VisualLayer, compose,
 };
 
 /// The line glyph each cell holds from the rings drawn so far, so a later ring joins it.
@@ -172,15 +172,63 @@ fn partly_covers(a: LayoutRect, b: LayoutRect) -> bool {
         && !(within(bx, ax) && within(by, ay))
 }
 
+/// An arm a line cell would grow towards the line glyph in the neighbouring cell.
+struct Arm {
+    line: usize,
+    step: usize,
+    arm: u8,
+    neighbour: (i32, i32),
+    glyph: char,
+}
+
 /// Give each line cell an arm towards a neighbouring cell of the same colour whose line points
-/// at it, so a rule meets the frame around it in a tee.
-pub(in super::super) fn join_touching(lines: &mut [Line]) {
+/// at it, so a rule meets the frame around it in a tee. A line hidden under what `surfaces` paint
+/// there is not joined to.
+pub(in super::super) fn join_touching(
+    lines: &mut [Line],
+    surfaces: &mut Vec<PaintSurface>,
+    (columns, rows): (usize, usize),
+    profile: UnicodeProfile,
+) -> Result<(), FramePipelineError> {
+    let arms_wanted = touching(lines);
+    if arms_wanted.is_empty() {
+        return Ok(());
+    }
+    let drawn = surfaces.len();
+    for line in lines.iter() {
+        surfaces.push(line.surface(profile)?);
+    }
+    let composed = compose(columns, rows, surfaces);
+    surfaces.truncate(drawn);
+    let composed = composed?;
+    let visible = |arm: &&Arm| {
+        let (x, y) = arm.neighbour;
+        let (Ok(column), Ok(row)) = (usize::try_from(x), usize::try_from(y)) else { return false };
+        composed.screen().text_at(row, column).is_some_and(|text| text.chars().eq([arm.glyph]))
+    };
+    let mut masks = BTreeMap::new();
+    for arm in arms_wanted.iter().filter(visible) {
+        *masks.entry((arm.line, arm.step)).or_insert(0) |= arm.arm;
+    }
+    for ((line, step), added) in masks {
+        let glyph = &mut lines[line].glyphs[step];
+        let Some((own, heavy)) = arms(*glyph) else { continue };
+        if let Some(joined) = junction(own | added, heavy) {
+            *glyph = joined;
+        }
+    }
+    Ok(())
+}
+
+/// The arms neighbouring lines of one colour call for.
+fn touching(lines: &[Line]) -> Vec<Arm> {
+    let mut wanted = Vec::new();
     // One box never needs a junction of its own.
     if lines.windows(2).all(|pair| pair[0].bounds == pair[1].bounds) {
-        return;
+        return wanted;
     }
     let mut held = BTreeMap::new();
-    for line in lines.iter() {
+    for line in lines {
         let clip = line.clip;
         for (cell, glyph) in line.cells().zip(&line.glyphs) {
             let Some((x, y)) = cell else { continue };
@@ -193,37 +241,27 @@ pub(in super::super) fn join_touching(lines: &mut [Line]) {
             }
         }
     }
-    for line in lines {
-        let changed: Vec<(usize, char)> = line
-            .cells()
-            .zip(&line.glyphs)
-            .enumerate()
-            .filter_map(|(step, (cell, glyph))| {
-                let (x, y) = cell?;
-                held.get(&(x, y))?;
-                let (own, heavy) = arms(*glyph)?;
-                // Each side: the step to the neighbour, my arm and the arm pointing back.
-                let mask = [(0, -1, 1, 4), (1, 0, 2, 8), (0, 1, 4, 1), (-1, 0, 8, 2)]
-                    .into_iter()
-                    .fold(own, |mask, (dx, dy, mine, theirs)| {
-                        let neighbour =
-                            x.checked_add(dx).zip(y.checked_add(dy)).and_then(|at| held.get(&at));
-                        match neighbour {
-                            Some((other, style, bounds))
-                                if *style == line.style
-                                    && arms(*other).is_some_and(|(a, _)| a & theirs != 0)
-                                    && !partly_covers(*bounds, line.bounds) =>
-                            {
-                                mask | mine
-                            }
-                            _ => mask,
-                        }
-                    });
-                (mask != own).then(|| junction(mask, heavy)).flatten().map(|glyph| (step, glyph))
-            })
-            .collect();
-        for (step, glyph) in changed {
-            line.glyphs[step] = glyph;
+    for (index, line) in lines.iter().enumerate() {
+        for (step, (cell, glyph)) in line.cells().zip(&line.glyphs).enumerate() {
+            let Some((x, y)) = cell else { continue };
+            if !held.contains_key(&(x, y)) {
+                continue;
+            }
+            let Some((own, _)) = arms(*glyph) else { continue };
+            // Each side: the step to the neighbour, my arm and the arm pointing back.
+            for (dx, dy, mine, theirs) in [(0, -1, 1, 4), (1, 0, 2, 8), (0, 1, 4, 1), (-1, 0, 8, 2)]
+            {
+                let Some(at) = x.checked_add(dx).zip(y.checked_add(dy)) else { continue };
+                let Some((other, style, bounds)) = held.get(&at) else { continue };
+                if own & mine == 0
+                    && *style == line.style
+                    && arms(*other).is_some_and(|(back, _)| back & theirs != 0)
+                    && !partly_covers(*bounds, line.bounds)
+                {
+                    wanted.push(Arm { line: index, step, arm: mine, neighbour: at, glyph: *other });
+                }
+            }
         }
     }
+    wanted
 }

@@ -23,16 +23,16 @@ pub(super) struct Half {
 }
 
 impl Half {
-    /// Append what draws this cell; `covered` says text sits there.
-    /// Whether text is drawn above this cell: it keeps the cell whole, and so do the blanks
-    /// between its words.
+    /// Whether text is drawn in this cell, at this paint order or above it: it keeps the cell
+    /// whole, and so do the blanks between its words.
     pub(super) fn below(&self, texts: &[TextExtent]) -> bool {
         texts.iter().any(|text| {
-            (text.z_index, text.order) > (self.z_index, self.order)
+            (text.z_index, text.order) >= (self.z_index, self.order)
                 && intersect(text.cells, self.cell) == Some(self.cell)
         })
     }
 
+    /// Append what draws this cell; `covered` says text sits there.
     pub(super) fn surfaces(
         &self,
         sidecar: &CellSidecar,
@@ -414,6 +414,8 @@ impl Lowering<'_> {
                     visible = None;
                 } else if let Some(color) = visible {
                     self.backdrop.paint(cell, color);
+                    // A whole cell of a layer above hides the rim of one below.
+                    self.halves.retain(|half| half.order != order || half.cell != cell);
                 }
                 run = match (run, visible) {
                     (Some((cells, color)), Some(next)) if color == next => {

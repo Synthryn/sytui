@@ -156,6 +156,12 @@ impl Engine {
         self.state.has_cell_fallback_node() || self.state.has_picture_node()
     }
 
+    /// Set whether graphics draw this terminal's frames. Limits of the cell route are reported
+    /// where they do not, though the cell size is known.
+    pub const fn set_pixel_route(&mut self, pixel_route: bool) {
+        self.state.pixel_route = pixel_route;
+    }
+
     /// Set whether committed frames draw display typography as pixels.
     ///
     /// Only a graphics route with proven placement can show pixel text; a host may also turn it

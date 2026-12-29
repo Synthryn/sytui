@@ -176,7 +176,7 @@ impl EngineState {
             |program_id| candidate_of(parsed, inherited, program_id),
             diagnostics,
             projection,
-            self.cell_pixel_metrics.is_some(),
+            self.cell_pixel_metrics.is_some() && self.pixel_route,
         );
     }
 
