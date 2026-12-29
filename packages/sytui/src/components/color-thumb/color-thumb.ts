@@ -13,6 +13,7 @@ import { contrastOf, hexOf, THUMB_FOCUS_GLYPH, THUMB_GLYPH, type Color } from ".
 import type { KeyboardEvent } from "../shared/events.ts";
 import { useFocusable } from "../shared/focus.ts";
 import { useHover } from "../shared/hover.ts";
+import { usePixelRoute } from "../shared/route.ts";
 import {
   useRenderProps,
   toIntrinsicProps,
@@ -42,6 +43,19 @@ export interface ColorThumbProps extends RenderProps<ColorThumbRenderProps> {
 /** The thumb cell is painted in the colour it picks, so it only needs a weight when it is held. */
 const COLOR_THUMB_CLASS_NAME = "data-[dragging]:font-bold data-[focus-visible]:font-bold";
 
+/**
+ * With pixels the thumb is a round dot of the colour in a light rim, with the Slider thumb's focus
+ * ring; on cells it is a glyph on the colour.
+ */
+const PIXEL_COLOR_THUMB_CLASS_NAME =
+  "w-[16px] h-[16px] rounded-full ring-2 ring-foreground data-[focus-visible]:ring-4 data-[focus-visible]:ring-ring";
+
+/** The glyph of a cell thumb; a vertical track is two cells wide, so there it takes both. */
+function thumbContent(isFocusVisible: boolean, vertical: boolean): string {
+  const glyph = isFocusVisible ? THUMB_FOCUS_GLYPH : THUMB_GLYPH;
+  return vertical ? glyph.repeat(2) : glyph;
+}
+
 /** What a `ColorArea` tells its `ColorThumb`: where it sits, how it is named and what its keys do. */
 export interface ColorThumbHost {
   /** The colour under the thumb; it fills the thumb's cell. */
@@ -59,8 +73,9 @@ export interface ColorThumbHost {
 
 export const ColorThumbHostContext = createContext<ColorThumbHost | null>(null);
 
-/** The colour under the thumb fills its cell; keyboard focus swaps the two, which changes the whole cell. */
-function thumbStyle(color: Color, isFocusVisible: boolean): CSSProperties {
+/** The colour under the thumb fills it; on cells keyboard focus swaps the two, which changes the whole cell. */
+function thumbStyle(color: Color, isFocusVisible: boolean, pixel: boolean): CSSProperties {
+  if (pixel) return { backgroundColor: hexOf(color) };
   return isFocusVisible
     ? { backgroundColor: contrastOf(color), color: hexOf(color) }
     : { backgroundColor: hexOf(color), color: contrastOf(color) };
@@ -69,6 +84,7 @@ function thumbStyle(color: Color, isFocusVisible: boolean): CSSProperties {
 function SliderColorThumb(options: { props: ColorThumbProps; color: Color }): ReactElement {
   const { props, color } = options;
   const { className, style, children } = props;
+  const pixel = usePixelRoute();
   return createElement(SliderThumb, {
     ...(props.id === undefined ? {} : { id: props.id }),
     ...(props["aria-label"] === undefined ? {} : { "aria-label": props["aria-label"] }),
@@ -76,13 +92,15 @@ function SliderColorThumb(options: { props: ColorThumbProps; color: Color }): Re
     className: (values) =>
       typeof className === "function"
         ? className({ ...values, color })
-        : (className ?? COLOR_THUMB_CLASS_NAME),
+        : (className ?? (pixel ? PIXEL_COLOR_THUMB_CLASS_NAME : COLOR_THUMB_CLASS_NAME)),
     style: (values) => ({
-      ...thumbStyle(color, values.isFocusVisible),
+      ...thumbStyle(color, values.isFocusVisible, pixel),
       ...(typeof style === "function" ? style({ ...values, color }) : style),
     }),
     children: (values) => {
-      const glyph = values.isFocusVisible ? THUMB_FOCUS_GLYPH : THUMB_GLYPH;
+      const glyph = pixel
+        ? null
+        : thumbContent(values.isFocusVisible, values.orientation === "vertical");
       return typeof children === "function"
         ? children({ ...values, color, defaultChildren: glyph })
         : (children ?? glyph);
@@ -100,6 +118,7 @@ function HostColorThumb(options: { props: ColorThumbProps; host: ColorThumbHost 
     ref: external,
   });
   const { hoverProps, isHovered } = useHover({ isDisabled });
+  const pixel = usePixelRoute();
   const values: ColorThumbRenderProps = {
     isHovered,
     isDragging: host.isDragging,
@@ -111,8 +130,8 @@ function HostColorThumb(options: { props: ColorThumbProps; host: ColorThumbHost 
   const resolved = useRenderProps({
     ...props,
     values,
-    defaultClassName: COLOR_THUMB_CLASS_NAME,
-    defaultChildren: isFocusVisible ? THUMB_FOCUS_GLYPH : THUMB_GLYPH,
+    defaultClassName: pixel ? PIXEL_COLOR_THUMB_CLASS_NAME : COLOR_THUMB_CLASS_NAME,
+    defaultChildren: pixel ? null : thumbContent(isFocusVisible, false),
   });
   return createElement(
     "div",
@@ -122,7 +141,7 @@ function HostColorThumb(options: { props: ColorThumbProps; host: ColorThumbHost 
       ...props,
       ...resolved,
       className: `absolute ${resolved.className ?? ""}`,
-      style: { ...thumbStyle(color, isFocusVisible), ...resolved.style, ...host.position },
+      style: { ...thumbStyle(color, isFocusVisible, pixel), ...resolved.style, ...host.position },
       ...focusableProps,
       ...hoverProps,
       ref,

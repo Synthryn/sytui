@@ -52,6 +52,14 @@ function overBlack(color: Color, fraction: number): string {
   return `#${part(16)}${part(8)}${part(0)}`;
 }
 
+/** The channels of `color` laid at its own alpha over the grey `under`. */
+export function overGrey(color: Color, under: number): [number, number, number] {
+  const alpha = color.getChannelValue("alpha");
+  const part = (shift: number): number =>
+    Math.round(channelOf(color, shift) * alpha + under * (1 - alpha));
+  return [part(16), part(8), part(0)];
+}
+
 /** Stops per gradient: hue passes through six primaries, the other channels bend at most once. */
 const HUE_STOPS = 13;
 const OTHER_STOPS = 5;

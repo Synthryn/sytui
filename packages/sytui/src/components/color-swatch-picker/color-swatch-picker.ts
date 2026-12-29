@@ -15,11 +15,12 @@ import { ColorSwatch } from "../color-swatch/color-swatch.ts";
 import { sameColor, toColor, type Color, type ColorValue } from "../shared/color.ts";
 import type { KeyboardEvent } from "../shared/events.ts";
 import { useFocusable } from "../shared/focus.ts";
-import { useFocusManagerRef } from "../shared/focus-scope.ts";
+import { useFocusManagerRef, type FocusManager } from "../shared/focus-scope.ts";
 import { useHover } from "../shared/hover.ts";
 import { mirrorRow, useLocale } from "../shared/i18n.ts";
 import { useKeyboard } from "../shared/keyboard.ts";
 import { usePress } from "../shared/press.ts";
+import { usePixelRoute } from "../shared/route.ts";
 import {
   useRenderProps,
   toIntrinsicProps,
@@ -75,6 +76,19 @@ const PickerStateContext = createContext<PickerState | null>(null);
 
 const keyOf = (color: Color): string => color.toString("hexa");
 
+/** Focuses the swatch drawn above or below the focused one; none there leaves the focus. */
+function focusInColumn(focus: FocusManager, down: 1 | -1): void {
+  const from = focus.getFocused()?.getRect();
+  if (from === null || from === undefined) return;
+  const accept = (handle: DirectHandle): boolean => {
+    const rect = handle.getRect();
+    return rect !== null && rect.column === from.column && (rect.row - from.row) * down > 0;
+  };
+  // In reading order the first match each way is the nearest row.
+  if (down === 1) focus.focusNext({ accept });
+  else focus.focusPrevious({ accept });
+}
+
 /**
  * A single choice among colour swatches: a `listbox` of `ColorSwatchPickerItem`s. One Tab stop;
  * the arrow keys move focus between swatches, and Enter or Space (or a click) picks one.
@@ -102,6 +116,12 @@ export function ColorSwatchPicker(props: ColorSwatchPickerProps): ReactElement {
       event.continuePropagation();
       if (event.modifiers.length > 0) return;
       const rtl = direction === "rtl";
+      // Wrapped swatches stand in rows, so Up and Down go to the one above or below.
+      if (layout === "grid" && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+        event.preventDefault();
+        focusInColumn(focus, event.key === "ArrowDown" ? 1 : -1);
+        return;
+      }
       const forward = event.key === (rtl ? "ArrowLeft" : "ArrowRight") || event.key === "ArrowDown";
       const backward = event.key === (rtl ? "ArrowRight" : "ArrowLeft") || event.key === "ArrowUp";
       if (forward || backward) {
@@ -170,6 +190,10 @@ export interface ColorSwatchPickerItemProps extends RenderProps<ColorSwatchPicke
 const COLOR_SWATCH_PICKER_ITEM_CLASS_NAME =
   "flex px-[8px] rounded-lg data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[disabled]:[opacity:0.4]";
 
+/** With pixels the focus is the shared ring round the swatch, not a fill behind it. */
+const PIXEL_ITEM_CLASS_NAME =
+  "flex mx-[8px] rounded-md data-[focus-visible]:ring-2 data-[focus-visible]:ring-ring data-[disabled]:[opacity:0.4]";
+
 /** An odd number of cells wide, so the one-cell dot has a middle cell to sit in. */
 const SWATCH_CLASS_NAME = "w-[3ch] h-[16px] flex items-center justify-center";
 
@@ -211,16 +235,17 @@ export function ColorSwatchPickerItem(props: ColorSwatchPickerItemProps): ReactE
     isDisabled,
     color,
   };
+  const pixel = usePixelRoute();
   const swatch = createElement(ColorSwatch, {
     slot: null,
     color,
-    className: SWATCH_CLASS_NAME,
+    className: pixel ? `${SWATCH_CLASS_NAME} rounded-md` : SWATCH_CLASS_NAME,
     children: isSelected ? "●" : undefined,
   });
   const resolved = useRenderProps({
     ...props,
     values,
-    defaultClassName: COLOR_SWATCH_PICKER_ITEM_CLASS_NAME,
+    defaultClassName: pixel ? PIXEL_ITEM_CLASS_NAME : COLOR_SWATCH_PICKER_ITEM_CLASS_NAME,
     defaultChildren: swatch,
   });
   const own = props["aria-label"];

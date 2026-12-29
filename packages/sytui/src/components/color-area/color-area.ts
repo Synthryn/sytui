@@ -16,6 +16,7 @@ import {
 import type { KeyboardEvent, PointerEvent } from "../shared/events.ts";
 import { useHover } from "../shared/hover.ts";
 import { useLocale } from "../shared/i18n.ts";
+import { usePixelRoute } from "../shared/route.ts";
 import {
   useRenderProps,
   toIntrinsicProps,
@@ -63,7 +64,8 @@ export const ColorAreaContext = createSlotContext<ColorAreaProps, DirectHandle>(
 export const ColorAreaStateContext = createContext<ColorAreaState | null>(null);
 
 /** Up to thirty-two cells wide (less where the parent is narrower) and twelve tall. */
-const COLOR_AREA_CLASS_NAME = "relative flex-col w-full max-w-[256px] h-[192px]";
+const COLOR_AREA_CLASS_NAME =
+  "relative flex flex-col w-full max-w-[256px] h-[192px] data-[disabled]:[opacity:0.4]";
 
 /** One gradient per row: the area is as fine as its rows and as its columns' cells. */
 const ROWS = 12;
@@ -314,13 +316,14 @@ export function ColorArea(props: ColorAreaProps): ReactElement {
     defaultClassName: COLOR_AREA_CLASS_NAME,
   });
   const surface = useGradientSurface(color, state.channels, mirrored, label);
-  // Thumbs sit in a box one cell smaller than the area: 100% is the last cell, not past it.
+  const inset = usePixelRoute() ? 16 : 8;
+  // Thumbs sit in a box one thumb smaller than the area: 100% is the last position, not past it.
   const thumbsBox = createElement(
     "div",
     {
       className: mirrored
-        ? "absolute top-0 left-[8px] right-0 bottom-[16px]"
-        : "absolute top-0 left-0 right-[8px] bottom-[16px]",
+        ? `absolute top-0 left-[${String(inset)}px] right-0 bottom-[16px]`
+        : `absolute top-0 left-0 right-[${String(inset)}px] bottom-[16px]`,
     },
     createElement(ColorThumbHostContext.Provider, { value: host }, resolved.children),
   );
@@ -335,6 +338,7 @@ export function ColorArea(props: ColorAreaProps): ReactElement {
         ...hoverProps,
         "aria-label": label,
         role: "group",
+        isDisabled: isDisabled ? true : undefined,
         onPointerDown,
         onPointerMove,
         onPointerUp: release,
