@@ -159,7 +159,8 @@ impl Engine {
     /// Set whether graphics draw this terminal's frames. Limits of the cell route are reported
     /// where they do not, though the cell size is known.
     pub const fn set_pixel_route(&mut self, pixel_route: bool) {
-        self.state.pixel_route = pixel_route;
+        self.state.frame_route =
+            if pixel_route { super::FrameRoute::Graphics } else { super::FrameRoute::Cells };
     }
 
     /// Set whether committed frames draw display typography as pixels.

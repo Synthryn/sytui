@@ -55,7 +55,7 @@ fn absolute(node: HostHandle, top: i64, columns: i64, rows: i64) -> Vec<Mutation
     mutations
 }
 
-fn bordered(node: HostHandle, width: PropertyValue) -> Vec<Mutation> {
+fn bordered(node: HostHandle, width: &PropertyValue) -> Vec<Mutation> {
     let mut mutations = vec![style(node, "border", word("white"))];
     for side in ["top", "right", "bottom", "left"] {
         mutations.push(style(node, &format!("border-{side}-width"), width.clone()));
@@ -83,7 +83,7 @@ fn an_outline_line_stays_over_the_rim_of_the_same_boxs_shadow() {
 fn a_border_class_of_two_pixels_draws_a_heavy_line() {
     for (pixels, corner) in [(1, "┌"), (2, "┏")] {
         let mut mutations = vec![view(handle(2), handle(1))];
-        mutations.extend(bordered(handle(2), word(&format!("sum({pixels},0,0,0,0,0)"))));
+        mutations.extend(bordered(handle(2), &word(&format!("sum({pixels},0,0,0,0,0)"))));
         mutations.extend(size(handle(2), 6, 3));
         let frame = screen(mutations, AnsiColorDepth::TrueColor);
         assert_eq!(frame.screen().text_at(0, 0), Some(corner), "{pixels}px");
@@ -110,11 +110,11 @@ fn a_popover_takes_no_junction_from_the_borders_it_hides() {
     let mut mutations = Vec::new();
     for field in [handle(2), handle(3)] {
         mutations.push(view(field, handle(1)));
-        mutations.extend(bordered(field, int(1)));
+        mutations.extend(bordered(field, &int(1)));
         mutations.extend(size(field, 10, 3));
     }
     mutations.push(view(handle(4), handle(1)));
-    mutations.extend(bordered(handle(4), int(1)));
+    mutations.extend(bordered(handle(4), &int(1)));
     mutations.push(style(handle(4), "background", word("black")));
     mutations.extend(absolute(handle(4), 1, 10, 4));
     let frame = screen(mutations, AnsiColorDepth::TrueColor);

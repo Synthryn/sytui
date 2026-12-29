@@ -3,8 +3,9 @@
 mod handle_fixture;
 use handle_fixture::handle;
 use sytui_engine::{
-    CommittedFrame, Engine, FramePipelineOptions, GraphicsBudget, LayoutViewport, PaintColor,
-    PaintRect, Path, PathCommand as C, PathFill, PathFillRule, PixelDimensions, PixelGeometry,
+    AnsiCapabilities, AnsiColor, AnsiColorDepth, AnsiEncodeOptions, AnsiStyleTable, CommittedFrame,
+    Engine, FramePipelineOptions, GraphicsBudget, LayoutViewport, PaintColor, PaintRect, Path,
+    PathCommand as C, PathFill, PathFillRule, PixelDimensions, PixelGeometry,
     PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness, RasterPromotionProfile,
 };
 use sytui_protocol::{
@@ -208,6 +209,12 @@ fn cells(engine: &mut Engine) -> CommittedFrame {
     engine.commit_frame_with_options(FramePipelineOptions::new(8)).expect("cells")
 }
 
+/// The background of one composed cell.
+fn background(frame: &CommittedFrame, row: usize, column: usize) -> AnsiColor {
+    let cell = frame.screen().cell(row, column).expect("cell");
+    AnsiStyleTable::new().get(cell.style()).background
+}
+
 fn plain(frame: &CommittedFrame) -> String {
     let bytes = String::from_utf8_lossy(frame.ansi().bytes());
     let mut chars = bytes.chars();
@@ -298,7 +305,7 @@ fn image_in_group_opacity_composites_once_on_the_kitty_route() {
     assert_eq!(sample(&frame, 28, 8), Some([0, 0, 255, 128]));
     assert!(!plain(&frame).contains("ALT"), "{:?}", plain(&frame));
 
-    // Without graphics the same scene degrades to the alt text in its box; ANSI
+    // Without graphics the same scene is block cells faded once toward the backdrop; ANSI
     // cells need an opaque backdrop to represent the group at all.
     let mut backdrop = opacity;
     backdrop.push(Mutation::SetStyle {
@@ -307,7 +314,10 @@ fn image_in_group_opacity_composites_once_on_the_kitty_route() {
         value: PropertyValue::Text(text("truecolor:000000")),
     });
     let (mut engine, _) = scene(Rich::Image, Owner::Child, false, backdrop);
-    assert!(plain(&cells(&mut engine)).contains("ALT"));
+    let frame = cells(&mut engine);
+    assert!(!plain(&frame).contains("ALT"), "{:?}", plain(&frame));
+    assert_eq!(background(&frame, 0, 0), AnsiColor::TrueColor { red: 128, green: 0, blue: 0 });
+    assert_eq!(background(&frame, 0, 3), AnsiColor::TrueColor { red: 0, green: 0, blue: 128 });
 }
 
 #[test]
@@ -327,10 +337,30 @@ fn icon_and_canvas_pixels_stay_inside_their_shape_and_cells_stand_in_without_gra
     assert!(sample(&frame, 29, 29).is_none_or(|pixel| pixel[3] == 0));
     assert!(!plain(&frame).contains('√'));
 
-    for (rich, summary) in [(Rich::Canvas, "SUMMARY"), (Rich::Icon, "√")] {
-        let (mut engine, _) = scene(rich, Owner::Itself, false, vec![]);
-        assert!(plain(&cells(&mut engine)).contains(summary), "{rich:?}");
-    }
+    // Without graphics the canvas is block cells, inked inside the square only, and the icon
+    // its character.
+    let (mut engine, _) = scene(Rich::Canvas, Owner::Itself, false, vec![]);
+    let frame = cells(&mut engine);
+    assert!(!plain(&frame).contains("SUMMARY"), "{:?}", plain(&frame));
+    let glyph = |row, column| frame.screen().text_at(row, column).unwrap_or(" ");
+    // The square is the middle 16x16 of 32x32 px: the lower half of the upper cells it
+    // reaches, the upper half of the lower ones.
+    assert_eq!([glyph(0, 1), glyph(0, 2), glyph(1, 1), glyph(1, 2)], ["▄", "▄", "▀", "▀"]);
+    assert_eq!([glyph(0, 0), glyph(0, 3), glyph(1, 0), glyph(1, 3)], [" "; 4]);
+    let (mut engine, _) = scene(Rich::Icon, Owner::Itself, false, vec![]);
+    assert!(plain(&cells(&mut engine)).contains('√'));
+    // Blocks need colors: without them the canvas shows its summary.
+    let (mut engine, _) = scene(Rich::Canvas, Owner::Itself, false, vec![]);
+    engine.layout(VIEWPORT).expect("layout");
+    let options = FramePipelineOptions::new(8).with_ansi(AnsiEncodeOptions {
+        capabilities: AnsiCapabilities {
+            color_depth: AnsiColorDepth::Monochrome,
+            ..AnsiCapabilities::supported()
+        },
+        ..AnsiEncodeOptions::default()
+    });
+    let frame = engine.commit_frame_with_options(options).expect("cells");
+    assert!(plain(&frame).contains("SUMMARY"), "{:?}", plain(&frame));
 }
 
 #[test]

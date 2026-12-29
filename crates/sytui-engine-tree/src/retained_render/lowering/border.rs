@@ -183,8 +183,8 @@ pub(super) fn cell_line_styles(
         None,
         true,
     );
-    let none = crate::LayoutInsets { top: 0, right: 0, bottom: 0, left: 0 };
-    let widths = super::super::validation::style_border_widths(node, &pixels, none)?;
+    let zero = crate::LayoutInsets { top: 0, right: 0, bottom: 0, left: 0 };
+    let widths = super::super::validation::style_border_widths(node, &pixels, zero)?;
     let widths = [widths.top, widths.right, widths.bottom, widths.left];
     let mut styles = border_line_styles(node);
     for (style, width) in styles.iter_mut().zip(widths) {

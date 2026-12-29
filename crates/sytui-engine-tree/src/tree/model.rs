@@ -232,7 +232,7 @@ impl EngineState {
             cell_pixel_metrics: None,
             default_colors: [None; 2],
             pixel_text: true,
-            pixel_route: true,
+            frame_route: super::FrameRoute::Graphics,
             text_sizing: super::TextSizing::Off,
             render_cache: RenderCache::default(),
             last_composite: None,

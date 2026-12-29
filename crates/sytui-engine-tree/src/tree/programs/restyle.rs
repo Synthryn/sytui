@@ -176,7 +176,8 @@ impl EngineState {
             |program_id| candidate_of(parsed, inherited, program_id),
             diagnostics,
             projection,
-            self.cell_pixel_metrics.is_some() && self.pixel_route,
+            self.cell_pixel_metrics.is_some()
+                && self.frame_route == crate::tree::FrameRoute::Graphics,
         );
     }
 

@@ -3,9 +3,10 @@
 mod handle_fixture;
 use handle_fixture::handle;
 use sytui_engine::{
-    CommittedFrame, Engine, FramePipelineOptions, LayoutViewport, PaintNode, PaintRect,
-    PixelDimensions, PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration,
-    PixelGeometryWitness, RasterPromotionProfile,
+    AnsiCapabilities, AnsiColor, AnsiColorDepth, AnsiEncodeOptions, AnsiStyleTable, CommittedFrame,
+    Engine, FramePipelineOptions, LayoutViewport, PaintNode, PaintRect, PixelDimensions,
+    PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness,
+    RasterPromotionProfile,
 };
 use sytui_protocol::{
     BoundedBytes, BoundedText, CURRENT_PROTOCOL_REVISION, MAX_TEXT_BYTES, Mutation, MutationBatch,
@@ -245,24 +246,38 @@ fn stacked_images_merge_into_one_placement() {
     assert_eq!(frame.graphics().resources().len(), 1);
 }
 
+/// The background of one composed cell.
+fn background(frame: &CommittedFrame, column: usize) -> AnsiColor {
+    let cell = frame.screen().cell(0, column).expect("cell");
+    AnsiStyleTable::new().get(cell.style()).background
+}
+
 #[test]
-fn cell_route_paints_alt_or_the_author_fallback_and_never_blank() {
-    for (profile, fallback, expected, absent) in [
-        (RasterPromotionProfile::unsupported(), None, "Pic", ""),
-        (RasterPromotionProfile::unsupported(), Some("FB"), "FB", "Pic"),
-    ] {
-        let mut engine = scene(&png(), Some("fill"), Some("Pic"), fallback);
-        let frame = kitty(&mut engine, profile);
-        assert_eq!(frame.graphics().placements(), []);
-        let text = plain(&frame);
-        assert!(text.contains(expected), "{text:?}");
-        assert!(absent.is_empty() || !text.contains(absent), "{text:?}");
-    }
-    // A cell-only commit (no pixel geometry) behaves the same way.
+fn cell_route_paints_blocks_or_the_author_fallback_and_alt_without_colors() {
+    let red = AnsiColor::TrueColor { red: 255, green: 0, blue: 0 };
+    let blue = AnsiColor::TrueColor { red: 0, green: 0, blue: 255 };
+    // Without graphics the picture is drawn in block cells: its red half, then its blue half.
+    let mut engine = scene(&png(), Some("fill"), Some("Pic"), None);
+    let frame = kitty(&mut engine, RasterPromotionProfile::unsupported());
+    assert_eq!(frame.graphics().placements(), []);
+    assert!(!plain(&frame).contains("Pic"), "{:?}", plain(&frame));
+    assert_eq!([background(&frame, 0), background(&frame, 3)], [red, blue]);
+    // The author's fallback takes the box instead.
+    let mut engine = scene(&png(), Some("fill"), Some("Pic"), Some("FB"));
+    let text = plain(&kitty(&mut engine, RasterPromotionProfile::unsupported()));
+    assert!(text.contains("FB") && !text.contains("Pic"), "{text:?}");
+    // Blocks need colors: without them the replacement text says more.
     let mut engine = scene(&png(), None, Some("Pic"), None);
     engine.layout(LayoutViewport { columns: 8, rows: 4 }).expect("layout");
-    let frame = engine.commit_frame_with_options(FramePipelineOptions::new(8)).expect("cells");
-    assert!(plain(&frame).contains("Pic"));
+    let options = FramePipelineOptions::new(8).with_ansi(AnsiEncodeOptions {
+        capabilities: AnsiCapabilities {
+            color_depth: AnsiColorDepth::Monochrome,
+            ..AnsiCapabilities::supported()
+        },
+        ..AnsiEncodeOptions::default()
+    });
+    let frame = engine.commit_frame_with_options(options).expect("cells");
+    assert!(plain(&frame).contains("Pic"), "{:?}", plain(&frame));
 }
 
 #[test]

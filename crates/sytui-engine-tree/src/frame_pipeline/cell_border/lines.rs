@@ -176,7 +176,7 @@ fn partly_covers(a: LayoutRect, b: LayoutRect) -> bool {
 struct Arm {
     line: usize,
     step: usize,
-    arm: u8,
+    bit: u8,
     neighbour: (i32, i32),
     glyph: char,
 }
@@ -208,7 +208,7 @@ pub(in super::super) fn join_touching(
     };
     let mut masks = BTreeMap::new();
     for arm in arms_wanted.iter().filter(visible) {
-        *masks.entry((arm.line, arm.step)).or_insert(0) |= arm.arm;
+        *masks.entry((arm.line, arm.step)).or_insert(0) |= arm.bit;
     }
     for ((line, step), added) in masks {
         let glyph = &mut lines[line].glyphs[step];
@@ -258,7 +258,7 @@ fn touching(lines: &[Line]) -> Vec<Arm> {
                     && arms(*other).is_some_and(|(back, _)| back & theirs != 0)
                     && !partly_covers(*bounds, line.bounds)
                 {
-                    wanted.push(Arm { line: index, step, arm: mine, neighbour: at, glyph: *other });
+                    wanted.push(Arm { line: index, step, bit: mine, neighbour: at, glyph: *other });
                 }
             }
         }

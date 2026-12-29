@@ -34,7 +34,7 @@ use sample::{
     Edges, composite_clip, edges, intersect, layer_of, layout_rect, mul255, paint_rect,
     rgb_background, rgb_foreground, sample_gradient, sample_gradient_at, surround, within,
 };
-use shading::Half;
+use shading::{Canvas, Half, push_halves};
 
 type Rgb = (u8, u8, u8);
 
@@ -223,20 +223,10 @@ pub(super) fn lower_to_composite(
     let mut lines = Vec::new();
     let target = (sidecar, profile, depth);
     let outlines = push_borders(borders, &mut surfaces, &mut lines, (columns, rows), target)?;
-    let finish = |surfaces: &[PaintSurface]| -> Result<CompositeFrame, FramePipelineError> {
-        let mut frame = compose(columns, rows, surfaces)?.with_warnings(warnings);
-        if depth == AnsiColorDepth::Ansi16 {
-            frame.keep_text_readable(|row, column| {
-                let cell =
-                    PaintRect::new(i32::try_from(column).ok()?, i32::try_from(row).ok()?, 1, 1);
-                backdrop.at(cell)
-            });
-        }
-        Ok(frame)
-    };
+    let canvas = Canvas { columns, rows, depth, backdrop };
     if outlines.is_empty() && caps_drawn.is_empty() {
         push_halves(&mut surfaces, halves, &text_extents, target)?;
-        return finish(&surfaces);
+        return canvas.finish(&surfaces, warnings);
     }
     // Rings, outlines and caps are decoration: CSS never draws them over content text. The
     // content is composed first, and a decoration yields the cells (a ring side, a cap) that hold
@@ -292,20 +282,7 @@ pub(super) fn lower_to_composite(
             Some(_) => {}
         }
     }
-    finish(&surfaces)
-}
-
-/// Draw the cells coloured by halves; text painted at or above them keeps its cell whole.
-fn push_halves(
-    surfaces: &mut Vec<PaintSurface>,
-    halves: Vec<Half>,
-    texts: &[TextExtent],
-    (sidecar, profile, depth): (&CellSidecar, UnicodeProfile, AnsiColorDepth),
-) -> Result<(), FramePipelineError> {
-    for half in halves {
-        half.surfaces(sidecar, profile, depth, half.below(texts), surfaces)?;
-    }
-    Ok(())
+    canvas.finish(&surfaces, warnings)
 }
 
 /// A box's border by paint order, and whether it is a ring around the box.

@@ -182,7 +182,7 @@ fn rejects_unknown_keys_and_malformed_typed_values() {
 }
 
 #[test]
-fn rejects_out_of_bounds_percent_and_integer_values() {
+fn rejects_an_out_of_bounds_percentage_and_cuts_a_length_to_the_largest_dimension() {
     let styles = BTreeMap::from([(String::from(STYLE_WIDTH), text("percent:100001"))]);
     let mut node = LayoutNode::new(2);
     assert_eq!(
@@ -190,11 +190,21 @@ fn rejects_out_of_bounds_percent_and_integer_values() {
         LayoutMappingErrorKind::LimitExceeded
     );
 
-    let styles = BTreeMap::from([(String::from(STYLE_GAP), PropertyValue::Integer(21))]);
-    assert_eq!(
-        mapper().map_styles_for_parent(&styles, &mut node, LayoutAxis::Row).unwrap_err().kind,
-        LayoutMappingErrorKind::LimitExceeded
-    );
+    // The mapper admits dimensions up to 20.
+    for (authored, mapped) in [(20, 20), (21, 20), (i64::from(u32::MAX), 20)] {
+        let styles = BTreeMap::from([(String::from(STYLE_GAP), PropertyValue::Integer(authored))]);
+        let mut node = LayoutNode::new(2);
+        mapper().map_styles_for_parent(&styles, &mut node, LayoutAxis::Row).expect("maps");
+        assert_eq!(node.gap, mapped, "gap {authored}");
+    }
+    for refused in [-1, i64::from(u32::MAX) + 1] {
+        let styles = BTreeMap::from([(String::from(STYLE_GAP), PropertyValue::Integer(refused))]);
+        assert_eq!(
+            mapper().map_styles_for_parent(&styles, &mut node, LayoutAxis::Row).unwrap_err().kind,
+            LayoutMappingErrorKind::InvalidInput,
+            "gap {refused}"
+        );
+    }
 }
 
 #[test]
