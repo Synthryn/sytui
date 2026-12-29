@@ -1,6 +1,6 @@
 import { createElement, useCallback, useContext, useRef, type ReactElement, type Ref } from "react";
 import { useControlledState } from "react-stately/useControlledState";
-import type { DirectHandle } from "../../react/index.ts";
+import type { DirectHandle, DirectWheelEvent } from "../../react/index.ts";
 import type { DirectInputCutEvent, DirectPasteEvent } from "../../direct-event-types.ts";
 import type { KeyboardEvent, StateEvent } from "../shared/events.ts";
 import { useFocusable } from "../shared/focus.ts";
@@ -53,6 +53,8 @@ export interface InputProps extends RenderProps<InputRenderProps> {
   onBlur?: (event: StateEvent) => void;
   onFocusChange?: (isFocused: boolean) => void;
   onKeyDown?: (event: KeyboardEvent) => void;
+  /** A wheel report over the input; the input claims it, so forward it with `event.scroll` to scroll. */
+  onWheel?: (event: DirectWheelEvent) => void;
   /** The whole pasted text, before it is inserted; `preventDefault()` takes the paste over. */
   onPaste?: (event: DirectPasteEvent) => void;
   /** Part of a paste or an insertion did not fit; `preventDefault()` withholds the default notice. */

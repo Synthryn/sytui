@@ -17,6 +17,7 @@ import {
 import { formatterFor } from "../calendar/calendar-shared.ts";
 import {
   DateInputFocusContext,
+  DateStepTargetContext,
   FilledDateInputContext,
   useDateFieldStateOf,
 } from "./date-field-shared.ts";
@@ -97,6 +98,7 @@ export function DateSegment(props: DateSegmentProps): ReactElement {
     .replaceAll(/[\u061c\u200e\u200f\u2066-\u2069]/gu, "")
     .replaceAll("\u202f", " ");
   const beside = useContext(DateRowContext);
+  const stepTarget = useContext(DateStepTargetContext);
   const editing: SegmentEditing = {
     moveBeside: (right) =>
       beside !== null && handle.current !== null && beside(handle.current, right),
@@ -114,6 +116,9 @@ export function DateSegment(props: DateSegmentProps): ReactElement {
   const { focusableProps, ref, handle, isFocused, isFocusVisible } = useFocusable({
     isDisabled: isDisabled || !segment.isEditable,
     onKeyDown: (event) => handleSegmentKey(editing, event),
+    onFocus: () => {
+      if (handle.current !== null) stepTarget?.(type, handle.current);
+    },
     onBlur: () => clearEntered(editing),
     ...refProp,
   });

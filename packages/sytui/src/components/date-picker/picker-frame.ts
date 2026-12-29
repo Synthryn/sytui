@@ -1,3 +1,4 @@
+import { useEditedSinceFocus } from "../date-field/edited-since-focus.ts";
 import { CompactCalendarContext } from "../calendar/calendar-shared.ts";
 import * as React from "react";
 import { FIELD_STACK } from "../shared/spacing.ts";
@@ -178,6 +179,25 @@ function usePickerKeys(state: PickerState, isBlocked: boolean): KeyboardResult {
   return useKeyboard({ onKeyDown });
 }
 
+/** Focus within the picker; leaving it for good shows a held-back error. */
+function usePickerFocus(input: PickerFrameInput) {
+  const { state, entries } = input;
+  const [within, setWithin] = useState(false);
+  const edits = useEditedSinceFocus(entries.map((entry) => entry.value).join("|"));
+  const onFocusWithin = useEvent(() => {
+    setWithin(true);
+    edits.enter();
+  });
+  const onBlurWithin = useEvent(() => {
+    setWithin(false);
+    // The calendar holds focus while open.
+    if (state.isOpen) return;
+    const edited = edits.leave();
+    if (edited || entries.some((entry) => entry.value !== "")) state.commitValidation();
+  });
+  return { within, onFocusWithin, onBlurWithin };
+}
+
 /**
  * The element of a date or range picker: a root `view` around its `Label`, `Group` (the inputs and
  * the calendar `Button`), description, `FieldError` and `Popover`. It names and describes the
@@ -197,13 +217,7 @@ export function PickerFrame(input: PickerFrameInput): ReactElement {
   const buttonId = useId();
   const groupId = useId();
   const isInvalid = state.displayValidation.isInvalid;
-  const [within, setWithin] = useState(false);
-  const onFocusWithin = useEvent(() => setWithin(true));
-  const onBlurWithin = useEvent(() => {
-    setWithin(false);
-    // The calendar holds focus while open; leaving the picker for good is what shows a held-back error.
-    if (!state.isOpen) state.commitValidation();
-  });
+  const { within, onFocusWithin, onBlurWithin } = usePickerFocus(input);
   const autoFocus = React.useEffectEvent(() => {
     if (props.autoFocus === true && !isDisabled) segments.focusFirst();
   });

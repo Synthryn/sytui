@@ -37,6 +37,7 @@ import {
 } from "./date-field-shared.ts";
 import { DateSegment } from "./date-segment.ts";
 import { DateRowContext, focusBeside, leftToRightRuns } from "./date-runs.ts";
+import { useEditedSinceFocus } from "./edited-since-focus.ts";
 
 export interface DateInputRenderProps extends RenderValues {
   isHovered: boolean;
@@ -128,11 +129,18 @@ function DateInputRow(props: DateInputRowProps): ReactElement {
   const focus = useContext(DateInputPeersContext) ?? ownFocus;
   const { hoverProps, isHovered } = useHover({ isDisabled: state.isDisabled });
   const [within, setWithin] = useState(false);
-  const onFocusWithin = useEvent(() => setWithin(true));
+  const edits = useEditedSinceFocus(
+    state.segments.map((segment) => (segment.isPlaceholder ? "" : segment.text)).join("|"),
+  );
+  const onFocusWithin = useEvent(() => {
+    setWithin(true);
+    edits.enter();
+  });
   const onBlurWithin = useEvent(() => {
     setWithin(false);
+    const edited = edits.leave();
     state.confirmPlaceholder();
-    state.commitValidation();
+    if (edited || state.value !== null) state.commitValidation();
   });
   const values: DateInputRenderProps = {
     isHovered,
