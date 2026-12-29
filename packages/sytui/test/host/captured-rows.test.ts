@@ -88,7 +88,7 @@ describe("clears queued for the area above a footer", () => {
 
     // A write the full queue refuses is fine; nothing after it may fail for it.
     const refused = [0, 1, 2].flatMap(() => thrownBy(() => void output.write(clears)));
-    expect(refused).toEqual(refused.map(() => expect.any(RangeError)));
+    expect(refused).toEqual(refused.map((): unknown => expect.any(RangeError)));
     await captured.writeFrame(textBytes("first frame"));
     output.write("later line\n");
     await captured.writeFrame(textBytes("second frame"));
