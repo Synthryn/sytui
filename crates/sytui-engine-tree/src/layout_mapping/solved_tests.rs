@@ -15,6 +15,15 @@ fn solve(
     columns: u32,
     views: &[(u64, u64, &[(&str, &str)])],
 ) -> BTreeMap<u64, (i32, i32, u32, u32)> {
+    solve_with(columns, views, |_, _| {})
+}
+
+/// [`solve`] with a last word on each node before it is mapped.
+fn solve_with(
+    columns: u32,
+    views: &[(u64, u64, &[(&str, &str)])],
+    adjust: impl Fn(u64, &mut RetainedNode),
+) -> BTreeMap<u64, (i32, i32, u32, u32)> {
     let session = SessionId::new(1).expect("session");
     let generation = NodeGeneration::new(1).expect("generation");
     let handle = |id| HostHandle::new(session, NodeId::new(id).expect("node"), generation);
@@ -29,6 +38,7 @@ fn solve(
             let value = BoundedText::try_from_str(value, sytui_protocol::MAX_TEXT_BYTES);
             node.styles.insert(key.into(), PropertyValue::Text(value.expect("style text")));
         }
+        adjust(id, &mut node);
         let child = NodeId::new(id).expect("node");
         nodes.get_mut(&parent).expect("parent first").children.push(child);
         nodes.insert(child, node);
@@ -100,5 +110,38 @@ fn a_keyword_width_shrinks_a_block_box_to_its_content() {
             ],
         );
         assert_eq!(rects[&3].2, 8, "{keyword}");
+    }
+}
+
+#[test]
+fn a_text_area_nothing_sizes_does_not_follow_its_value() {
+    for (direction, align) in [("row", "stretch"), ("column", "start"), ("column", "stretch")] {
+        let rects = solve_with(
+            40,
+            &[
+                (
+                    2,
+                    0,
+                    &[
+                        ("width", "sum(0,0,0,0,0,30)"),
+                        ("flexDirection", direction),
+                        ("alignItems", align),
+                    ],
+                ),
+                (3, 2, &[]),
+            ],
+            |id, node| {
+                if id == 3 {
+                    node.kind = NodeKind::Text;
+                    let value =
+                        BoundedText::try_from_str(&"word ".repeat(40), 1000).expect("value");
+                    node.text = Some(value.as_str().into());
+                    node.properties.insert("value".into(), PropertyValue::Text(value));
+                    node.properties.insert("inputWrap".into(), PropertyValue::Bool(true));
+                }
+            },
+        );
+        let width = if direction == "column" && align == "stretch" { 30 } else { 8 };
+        assert_eq!(rects[&3].2, width, "{direction} {align}");
     }
 }
