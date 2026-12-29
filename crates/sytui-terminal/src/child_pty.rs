@@ -18,6 +18,12 @@ const CHILD_PTY_WAITER_CHECKS: usize = 2;
 /// Output events one poll consumes at most, so a child that never stops writing cannot hold the
 /// caller; the bounded channel then stalls the child until the next poll.
 const CHILD_PTY_POLL_EVENTS: usize = 32;
+/// The most output one poll takes in; the host's thread draws and reads input between polls.
+const CHILD_PTY_POLL_BYTES: usize = 256 * 1024;
+/// The most terminal questions one poll answers.
+const CHILD_PTY_POLL_REPLIES: usize = 64;
+/// Replies are dropped once this much input waits for a child that does not read it.
+const MAX_CHILD_PTY_QUEUED_REPLY_BYTES: usize = 4 * 1024;
 /// Polls (10 ms apart) a hung-up process group gets before SIGKILL.
 #[cfg(unix)]
 const CHILD_PTY_HANGUP_CHECKS: u32 = 25;

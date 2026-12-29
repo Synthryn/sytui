@@ -8,10 +8,10 @@ use crate::{
 };
 
 use super::{
-    ChildVtCell, ChildVtModel, ChildVtModelError, ChildVtModelLimits, ChildVtScreen,
-    ChildVtScreenKind, MAX_CHILD_VT_BYTES, MAX_CHILD_VT_CELLS, MAX_CHILD_VT_COLUMNS,
-    MAX_CHILD_VT_MODES, MAX_CHILD_VT_ROWS, MAX_CHILD_VT_SCROLLBACK, MAX_CHILD_VT_STYLE_PARAMS,
-    MAX_CHILD_VT_STYLES, MAX_CHILD_VT_TEXT_BYTES,
+    ChildVtModel, ChildVtModelError, ChildVtModelLimits, ChildVtScreenKind, MAX_CHILD_VT_BYTES,
+    MAX_CHILD_VT_CELLS, MAX_CHILD_VT_COLUMNS, MAX_CHILD_VT_MODES, MAX_CHILD_VT_ROWS,
+    MAX_CHILD_VT_SCROLLBACK, MAX_CHILD_VT_STYLE_PARAMS, MAX_CHILD_VT_STYLES,
+    MAX_CHILD_VT_TEXT_BYTES,
     model::{AUTOWRAP_MODE, AdmissionCursor, ORIGIN_MODE},
     parsing::merge_style,
     tabs::TabStops,
@@ -47,7 +47,7 @@ impl ChildVtModel {
     pub(super) fn preflight(
         &self,
         operations: &[ChildVtOperation],
-    ) -> Result<(), ChildVtModelError> {
+    ) -> Result<(usize, usize), ChildVtModelError> {
         let mut state = Admission::new(self);
         for operation in operations {
             self.admit_operation(&mut state, operation)?;
@@ -76,7 +76,7 @@ impl ChildVtModel {
                 maximum: self.limits.max_bytes,
             });
         }
-        Ok(())
+        Ok((state.potential_cells, actual))
     }
 
     fn admit_operation(
@@ -442,26 +442,8 @@ pub(super) fn one_based(value: u32, bound: usize) -> usize {
     as_usize(value).saturating_sub(1).min(bound - 1)
 }
 
-fn cells_bytes(cells: &[ChildVtCell]) -> usize {
-    cells.iter().filter_map(ChildVtCell::text).map(str::len).fold(0, usize::saturating_add)
-}
-
 pub(super) fn text_payload_bytes(text: &str) -> usize {
     text.chars().filter(|character| !character.is_control()).map(char::len_utf8).sum()
-}
-
-pub(super) fn screens_totals(primary: &ChildVtScreen, alternate: &ChildVtScreen) -> (usize, usize) {
-    let mut cells: usize = 0;
-    let mut bytes: usize = 0;
-    for screen in [primary, alternate] {
-        cells = cells.saturating_add(screen.cells.len());
-        bytes = bytes.saturating_add(cells_bytes(&screen.cells));
-        for row in screen.scrollback.iter() {
-            cells = cells.saturating_add(row.len());
-            bytes = bytes.saturating_add(cells_bytes(row));
-        }
-    }
-    (cells, bytes)
 }
 
 fn validate_mode(mode: ChildVtMode) -> Result<(), ChildVtModelError> {

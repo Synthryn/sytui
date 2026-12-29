@@ -2,13 +2,16 @@
 //!
 //! The answers are written to the child's own PTY; they never go to the parent terminal.
 
-use unicode_segmentation::UnicodeSegmentation;
-
+use super::MAX_CHILD_PTY_QUEUED_REPLY_BYTES;
 use super::lifecycle::ChildPty;
-use crate::{ChildVtFeed, ChildVtModel, ChildVtModelError, ChildVtOperation, ChildVtReport};
+use crate::{ChildVtFeed, ChildVtModelError, ChildVtOperation, ChildVtReport};
+
+/// No answer is longer: a cursor position of two five-digit numbers.
+const MAX_REPLY_BYTES: usize = 16;
 
 impl ChildPty {
-    /// Applies `feed` to the model in order, answering each report with the screen as it is then.
+    /// Applies `feed` to the model in order, answering each report with the screen as it is then,
+    /// as far as this poll's replies go.
     pub(super) fn apply_feed_answering(
         &mut self,
         feed: &ChildVtFeed,
@@ -16,7 +19,14 @@ impl ChildPty {
         let mut start = 0;
         for (index, operation) in feed.operations.iter().enumerate() {
             let ChildVtOperation::Report(report) = operation else { continue };
-            apply_in_parts(&mut self.model, &feed.operations[start..index])?;
+            // A child that asks faster than it reads goes without some answers.
+            if self.replies_left == 0
+                || self.input_pending.len() + MAX_REPLY_BYTES > MAX_CHILD_PTY_QUEUED_REPLY_BYTES
+            {
+                break;
+            }
+            self.replies_left -= 1;
+            self.model.apply_operations(&feed.operations[start..index])?;
             start = index + 1;
             let reply = self.reply_to(*report);
             // Best effort: a child that stops reading its input loses the answer, not the session.
@@ -24,7 +34,7 @@ impl ChildPty {
                 break;
             }
         }
-        apply_in_parts(&mut self.model, &feed.operations[start..])
+        self.model.apply_operations(&feed.operations[start..])
     }
 
     /// Sets the colour scheme the child is told when it asks; dark until this is called.
@@ -45,37 +55,4 @@ impl ChildPty {
             }
         }
     }
-}
-
-/// Applies `operations`, in halves when their estimated size is over the byte limit.
-///
-/// The model costs every row a batch scrolls at the widest row it holds, so one row of long
-/// clusters can put a batch over the limit that fits easily. Smaller parts are costed again from
-/// what is really retained; a part that cannot be divided reports the limit.
-fn apply_in_parts(
-    model: &mut ChildVtModel,
-    operations: &[ChildVtOperation],
-) -> Result<(), ChildVtModelError> {
-    let error = match model.apply_operations(operations) {
-        Err(error @ ChildVtModelError::ByteLimitExceeded { .. }) => error,
-        result => return result,
-    };
-    if let [ChildVtOperation::Text(text)] = operations {
-        let clusters = text.graphemes(true).count();
-        let Some((middle, _)) = text.grapheme_indices(true).nth(clusters / 2) else {
-            return Err(error);
-        };
-        if middle == 0 {
-            return Err(error);
-        }
-        let (first, second) = text.split_at(middle);
-        apply_in_parts(model, &[ChildVtOperation::Text(first.into())])?;
-        return apply_in_parts(model, &[ChildVtOperation::Text(second.into())]);
-    }
-    if operations.len() < 2 {
-        return Err(error);
-    }
-    let (first, second) = operations.split_at(operations.len() / 2);
-    apply_in_parts(model, first)?;
-    apply_in_parts(model, second)
 }

@@ -19,7 +19,8 @@ use super::{
     model::{AUTOWRAP_MODE, ORIGIN_MODE, SavedCursor},
     parsing::merge_style,
     tabs::TabStops,
-    validation::{as_usize, checked_dimensions, one_based, screens_totals},
+    totals::screens_totals,
+    validation::{as_usize, checked_dimensions, one_based},
 };
 
 impl ChildVtScreen {
@@ -78,6 +79,11 @@ impl ChildVtScreen {
     }
 }
 
+/// The most text one cell keeps; further marks are dropped. The longest emoji sequences are
+/// about 40 bytes and stacked Indic or Tibetan clusters less, while a child can repeat one mark
+/// without end. A full row of such cells still fits one text of the host (64 KiB).
+const MAX_CELL_TEXT_BYTES: usize = 64;
+
 impl ChildVtModel {
     /// Apply one typed child operation without forwarding it anywhere.
     ///
@@ -121,14 +127,17 @@ impl ChildVtModel {
                 maximum: MAX_CHILD_VT_OPERATIONS,
             });
         }
-        self.preflight(operations)?;
+        if operations.is_empty() {
+            return Ok(());
+        }
+        let (cells, bytes) = match self.preflight(operations) {
+            Ok(bounds) => bounds,
+            Err(error) => self.admit_recounted(operations, error)?,
+        };
         for operation in operations {
             self.apply_unchecked(operation);
         }
-        // Once per batch: totals are a scan of every retained cell, too much to repeat per grapheme.
-        self.recount();
-        debug_assert!(self.retained_cells <= self.limits.max_cells);
-        debug_assert!(self.retained_bytes <= self.limits.max_bytes);
+        (self.retained_cells, self.retained_bytes) = (cells, bytes);
         Ok(())
     }
 
@@ -280,7 +289,7 @@ impl ChildVtModel {
         let head = cell_index(row, screen.columns, column);
         let cells = Arc::make_mut(&mut screen.cells);
         cells[head] = ChildVtCell {
-            text: Some(grapheme.to_owned()),
+            text: Some(grapheme[..grapheme.floor_char_boundary(MAX_CELL_TEXT_BYTES)].to_owned()),
             style,
             role: ChildVtCellRole::Head { width },
         };
@@ -340,7 +349,12 @@ impl ChildVtModel {
         let index = cell_index(row, self.columns(), head_column);
         let screen = self.active_mut();
         if let Some(text) = Arc::make_mut(&mut screen.cells)[index].text.as_mut() {
-            text.push_str(grapheme);
+            for mark in grapheme.chars() {
+                if text.len().saturating_add(mark.len_utf8()) > MAX_CELL_TEXT_BYTES {
+                    break;
+                }
+                text.push(mark);
+            }
         }
     }
 
@@ -687,27 +701,6 @@ impl ChildVtModel {
             self.alternate.clear(ChildVtStyleId(0), true);
         }
         self.active = target;
-        self.recount();
-    }
-
-    pub(super) fn recount(&mut self) {
-        (self.retained_cells, self.retained_bytes) = screens_totals(&self.primary, &self.alternate);
-    }
-
-    pub(super) fn admit_totals(&self) -> Result<(), ChildVtModelError> {
-        if self.retained_cells > self.limits.max_cells {
-            return Err(ChildVtModelError::CellLimitExceeded {
-                actual: self.retained_cells,
-                maximum: self.limits.max_cells,
-            });
-        }
-        if self.retained_bytes > self.limits.max_bytes {
-            return Err(ChildVtModelError::ByteLimitExceeded {
-                actual: self.retained_bytes,
-                maximum: self.limits.max_bytes,
-            });
-        }
-        Ok(())
     }
 }
 

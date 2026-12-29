@@ -24,6 +24,9 @@ mod styles;
 mod tabs;
 #[cfg(test)]
 mod tests;
+pub(crate) mod totals;
+#[cfg(test)]
+mod totals_tests;
 mod validation;
 
 pub use model::{
