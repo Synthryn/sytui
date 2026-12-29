@@ -36,8 +36,11 @@ const WATCHER: &str = r#"
 read -r _
 trap '' TTOU
 printf '%s' "$HELD_RESTORE"
-case "$(stty -a <&1)" in
-  *-isig*) stty brkint icrnl ixon opost isig icanon iexten echo <&1 ;;
+# The pipe is done with. `stty` asks its standard input, and inside `$(…)` standard output is no
+# longer the terminal.
+exec <&1
+case "$(stty -a)" in
+  *-isig*) stty brkint icrnl ixon opost isig icanon iexten echo ;;
 esac
 tail -c "$HELD_LIMIT" <&2 2>/dev/null | sed "s/\$/$(printf '\r')/"
 "#;
