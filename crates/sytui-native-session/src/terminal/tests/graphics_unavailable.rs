@@ -11,9 +11,9 @@ fn pass_time(terminal: &mut NativeTerminal) -> bool {
 }
 
 #[test]
-fn pixels_are_pending_while_the_start_up_proof_runs() {
+fn the_first_frame_is_held_while_the_start_up_proof_runs() {
     let terminal = NativeTerminal::new_probing_for_test();
-    assert_eq!(terminal.observation().graphics_proof, "open");
+    assert_eq!(terminal.observation().graphics_proof, "holding");
 }
 
 #[test]
@@ -46,6 +46,8 @@ fn a_lost_route_stays_pending_until_the_first_new_question_fails() {
     terminal
         .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
         .expect("trusted test evidence");
+    let painted = terminal.graphics_route();
+    terminal.note_painted_frame(painted, true);
     terminal
         .retain_runtime_kitty_frame(
             &sytui_terminal::KittyFrameEnvelope::new(b"\x1b_Ga=t,i=1;payload\x1b\\".to_vec()),
