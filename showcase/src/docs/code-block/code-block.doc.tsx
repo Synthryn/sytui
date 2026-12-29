@@ -84,9 +84,9 @@ const doc: ComponentDoc = {
     },
     {
       name: "copyIcon",
-      type: "(state: CodeCopyState) => string",
+      type: "(state: CodeCopyState) => ReactNode",
       description:
-        "The icon before the label: a copy glyph, then a check once copied or sent. Return an empty string for none.",
+        "The icon before the label: by default the copy icon on pixels and nothing on cells, then a check once copied or sent. Return an empty string for none.",
     },
     {
       name: "onCopy",

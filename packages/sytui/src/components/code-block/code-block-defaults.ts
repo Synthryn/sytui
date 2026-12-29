@@ -1,3 +1,6 @@
+import { createElement, type ReactNode } from "react";
+import { Icon } from "../icon/index.ts";
+import { usePixelRoute } from "../shared/route.ts";
 import type { HighlightClass } from "../../jsx/index.ts";
 import { defineStrings } from "../shared/strings.ts";
 
@@ -48,8 +51,8 @@ export interface CodeBlockDefaults {
    * to take clipboard writes, `sent` where it only may.
    */
   readonly copyLabel: (state: CodeCopyState, locale?: string) => string;
-  /** The icon before the copy label, drawn in its own run so the label keeps the interface face; `""` for none. */
-  readonly copyIcon: (state: CodeCopyState) => string;
+  /** The icon before the copy label: text is drawn in its own run so the label keeps the interface face; `""` for none. */
+  readonly copyIcon: (state: CodeCopyState) => ReactNode;
   /** How long the copy button reads as copied, in milliseconds. */
   readonly copiedForMs: number;
   /** The number of the first line in the gutter. */
@@ -138,6 +141,20 @@ const codeString = defineStrings("codeBlock", {
   },
 });
 
+const COPY_SIGNS = {
+  idle: ["copy", ""],
+  copied: ["check", "√"],
+  sent: ["check", "√"],
+  failed: ["close", "×"],
+} as const;
+
+/** The bundled icon on pixels. Cells have no clear copy character, so the label stands alone. */
+function CopySign({ state }: { readonly state: CodeCopyState }): ReactNode {
+  const [name, text] = COPY_SIGNS[state];
+  if (usePixelRoute()) return createElement(Icon, { name });
+  return text === "" ? null : createElement("span", null, text);
+}
+
 export const CODE_BLOCK_DEFAULTS: CodeBlockDefaults = Object.freeze({
   lineNumbers: false,
   wrap: false,
@@ -145,7 +162,7 @@ export const CODE_BLOCK_DEFAULTS: CodeBlockDefaults = Object.freeze({
   copyButton: false,
   copyLabel: (state: CodeCopyState, locale = "en") =>
     codeString(locale, state === "idle" ? "copy" : state),
-  copyIcon: (state: CodeCopyState) => (state === "idle" ? "◘" : state === "failed" ? "×" : "√"),
+  copyIcon: (state: CodeCopyState) => createElement(CopySign, { state }),
   copiedForMs: 2000,
   firstLineNumber: 1,
   maxLines: 500,

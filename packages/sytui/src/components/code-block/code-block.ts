@@ -1,4 +1,12 @@
-import { createElement, useEffect, useReducer, useState, type ReactElement, type Ref } from "react";
+import {
+  createElement,
+  useEffect,
+  useReducer,
+  useState,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+} from "react";
 import { useOptionalClipboard, useRenderContext, type DirectHandle } from "../../react/index.ts";
 import { Button } from "../button/index.ts";
 import { startTimer } from "../../runtime/timers.ts";
@@ -142,14 +150,16 @@ function codeLine(
 }
 
 /** The copy button: an icon in its own run (so the label keeps the interface face) and the label, which is also its name. */
-function copyControl(label: string, icon: string, onPress: () => void): ReactElement {
+function copyControl(label: string, icon: ReactNode, onPress: () => void): ReactElement {
   return createElement(
     Button,
     { key: "copy", size: "small", variant: "secondary", onPress, "aria-label": label },
     createElement(
       "div",
       { className: "flex flex-row items-center gap-1" },
-      icon === "" ? null : createElement("span", { key: "icon" }, icon),
+      typeof icon === "string" && icon !== ""
+        ? createElement("span", { key: "icon" }, icon)
+        : icon || null,
       createElement("span", { key: "text" }, label),
     ),
   );
