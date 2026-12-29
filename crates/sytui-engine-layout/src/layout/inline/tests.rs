@@ -2,7 +2,9 @@
 
 use std::rc::Rc;
 
-use super::super::model::{LayoutInsets, LayoutLength, LayoutNode, LayoutPosition, LayoutRect};
+use super::super::model::{
+    LayoutInsets, LayoutLength, LayoutNode, LayoutOverflow, LayoutPosition, LayoutRect,
+};
 use super::super::style::{
     LayoutDisplay, LayoutOverflowWrap, LayoutText, LayoutTextWrap, LayoutWhiteSpace,
     LayoutWordBreak, LineMeasure, TextMeasure,
@@ -382,6 +384,31 @@ fn a_moved_or_kept_line_keeps_its_parts() {
         let kept = adapter.solve_incremental(&request, &mut cache, &[dirty]).expect("next");
         assert_eq!(kept, LayoutAdapter::new().solve(&request).expect("fresh"));
     }
+}
+
+#[test]
+fn a_line_that_does_not_wrap_is_as_wide_as_its_text_in_a_box_that_scrolls_sideways() {
+    let mut line = block(vec![
+        with_policy(text(2, "aaaa bbbb "), |policy| policy.white_space = LayoutWhiteSpace::NoWrap),
+        span(
+            3,
+            vec![with_policy(text(4, "cccc dddd"), |policy| {
+                policy.white_space = LayoutWhiteSpace::NoWrap;
+            })],
+        ),
+    ]);
+    line.inline_flow.policy.white_space = LayoutWhiteSpace::NoWrap;
+    let mut scroller = LayoutNode::new(50);
+    scroller.display = LayoutDisplay::Block;
+    scroller.width = LayoutLength::fixed(12);
+    scroller.overflow = LayoutOverflow::Scroll;
+    scroller.push_child(line);
+    let result = solve(scroller, 40);
+    // 10 columns, then 9: the last starts inside the 12 columns of the box and ends past them.
+    let last = rect(&result, 4);
+    assert_eq!((last.x, last.width, last.height), (10, 9, 1));
+    let scroller = result.placements.iter().find(|placement| placement.id == 50).expect("scroller");
+    assert_eq!(scroller.scroll_extent.width, 19);
 }
 
 #[test]
