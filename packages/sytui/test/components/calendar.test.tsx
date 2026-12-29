@@ -377,6 +377,14 @@ describe("Calendar", () => {
     expect(await paint(chosen)).not.toBe(unpicked);
   });
 
+  it("still marks the chosen day while disabled", async () => {
+    const view = await mount(
+      calendar({ isDisabled: true, defaultValue: new CalendarDate(2026, 6, 10) }),
+      { columns: 40, rows: 26, painted: true },
+    );
+    expect(view.cell("10").background).not.toEqual(view.cell("11").background);
+  });
+
   it("ignores every key and press while disabled", async () => {
     const changes: unknown[] = [];
     const view = await open({ isDisabled: true, onChange: (value) => changes.push(value) });
