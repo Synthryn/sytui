@@ -173,6 +173,44 @@ pub struct ProgramRecord<'a> {
     /// Provenance of the program.
     pub source: Source<'a>,
 }
+/// The named states of a condition; the only other states are the `nth` forms.
+const STATES: [&str; 21] = [
+    "hover",
+    "focus",
+    "focus-visible",
+    "focus-within",
+    "active",
+    "disabled",
+    "selected",
+    "checked",
+    "expanded",
+    "visited",
+    "required",
+    "invalid",
+    "valid",
+    "optional",
+    "user-invalid",
+    "user-valid",
+    "empty",
+    "first",
+    "last",
+    "odd",
+    "even",
+];
+
+/// `nth(A,B)` or `nth-last(A,B)`, with `A` and `B` of at most six digits each.
+fn is_nth(text: &str) -> bool {
+    let number = |text: &str| {
+        let digits = text.strip_prefix('-').unwrap_or(text);
+        (1..=6).contains(&digits.len()) && digits.bytes().all(|byte| byte.is_ascii_digit())
+    };
+    text.strip_prefix("nth(")
+        .or_else(|| text.strip_prefix("nth-last("))
+        .and_then(|rest| rest.strip_suffix(')'))
+        .and_then(|rest| rest.split_once(','))
+        .is_some_and(|(step, offset)| number(step) && number(offset))
+}
+
 struct Reader<'a> {
     bytes: &'a [u8],
     offset: usize,
@@ -214,6 +252,13 @@ impl<'a> Reader<'a> {
         }
         Ok(text)
     }
+    fn state(&mut self) -> Result<&'a str> {
+        let text = self.text()?;
+        if !STATES.contains(&text) && !is_nth(text) {
+            return Err(ContractError::Value);
+        }
+        Ok(text)
+    }
     fn boolean(&mut self) -> Result<bool> {
         match self.byte()? {
             0 => Ok(false),
@@ -236,29 +281,7 @@ impl<'a> Reader<'a> {
                 if kind == 0 { Condition::And(children) } else { Condition::Or(children) }
             }
             2 => Condition::Not(Box::new(self.condition(depth + 1)?)),
-            3 => Condition::State(self.choice(&[
-                "hover",
-                "focus",
-                "focus-visible",
-                "focus-within",
-                "active",
-                "disabled",
-                "selected",
-                "checked",
-                "expanded",
-                "visited",
-                "required",
-                "invalid",
-                "valid",
-                "optional",
-                "user-invalid",
-                "user-valid",
-                "empty",
-                "first",
-                "last",
-                "odd",
-                "even",
-            ])?),
+            3 => Condition::State(self.state()?),
             4 => Condition::Attr {
                 namespace: self.choice(&["aria", "data", "html"])?,
                 name: self.text()?,
