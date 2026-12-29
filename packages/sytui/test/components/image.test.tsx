@@ -51,8 +51,15 @@ describe("Image", () => {
     expect(authored.frame()).not.toContain("Swatch");
     expect(authored.frame()).not.toContain("Image");
     await authored.unmount();
-    const plain = await mount(h(Image, { alt: "Swatch", bounds, source }));
+    const plain = await mount(h(Image, { alt: "Swatch", bounds, source }), { painted: true });
     expect(plain.frame()).not.toContain("Swatch");
+    // The 2:1 picture is contained in columns 2 to 13: a red half, a blue half, empty sides.
+    const red = plain.cellAt(1, 4).background;
+    const blue = plain.cellAt(1, 11).background;
+    expect(red).not.toBeNull();
+    expect(blue).not.toBeNull();
+    expect(red).not.toBe(blue);
+    expect(plain.cellAt(1, 0).background).toBeNull();
   });
 
   it("publishes a named region and shows loading and error text without pixels", async () => {

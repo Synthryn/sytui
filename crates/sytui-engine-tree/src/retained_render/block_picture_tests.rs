@@ -3,7 +3,7 @@ use sytui_protocol::{
     NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
 };
 
-use crate::{Engine, LayoutViewport};
+use crate::{Engine, FramePipelineOptions, LayoutViewport};
 
 fn handle(node: u64) -> HostHandle {
     HostHandle::new(
@@ -29,8 +29,8 @@ fn square(side: i32) -> Vec<u8> {
     bytes
 }
 
-/// The first row of a 4x1 canvas whose drawing is `shapes`.
-fn drawn(shapes: &[u8]) -> String {
+/// An engine holding a 4x1 canvas whose drawing is `shapes`.
+fn canvas_of(shapes: &[u8]) -> Engine {
     let (root, canvas) = (handle(1), handle(2));
     let style = |property: &str, value: i64| Mutation::SetStyle {
         handle: canvas,
@@ -67,7 +67,13 @@ fn drawn(shapes: &[u8]) -> String {
         )
         .expect("batch applies");
     engine.layout(LayoutViewport { columns: 8, rows: 1 }).expect("layout");
-    let frame = engine.commit_frame(8).expect("frame");
+    engine
+}
+
+/// The canvas's row of the next frame.
+fn row(engine: &mut Engine, graphics_pending: bool) -> String {
+    let options = FramePipelineOptions { graphics_pending, ..FramePipelineOptions::new(8) };
+    let frame = engine.commit_frame_with_options(options).expect("frame");
     let screen = frame.composite().screen();
     (0..4).map(|column| screen.text_at(0, column).unwrap_or(" ")).collect()
 }
@@ -79,4 +85,23 @@ fn a_canvas_without_graphics_is_drawn_as_blocks_and_an_empty_one_says_its_name()
     // At 12 wide it inks the whole first cell, drawn as its background, and half of the second.
     assert_eq!(drawn(&square(12)), " ▌  ");
     assert_eq!(drawn(&[1, 0, 0]), "art ");
+}
+
+fn drawn(shapes: &[u8]) -> String {
+    row(&mut canvas_of(shapes), false)
+}
+
+#[test]
+fn a_canvas_stays_blank_while_graphics_are_being_proved() {
+    let mut engine = canvas_of(&square(8));
+    assert!(engine.has_cell_fallbacks(), "a repaint follows the proof");
+    assert_eq!(row(&mut engine, true), "    ");
+    assert_eq!(row(&mut engine, false), "▀   ");
+}
+
+#[test]
+fn a_faint_drawing_stays_on_cells() {
+    let mut faint = square(8);
+    faint[7] = 32;
+    assert_eq!(drawn(&faint), "▀   ");
 }

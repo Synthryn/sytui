@@ -99,6 +99,13 @@ impl EngineState {
         self.nodes.cell_fallbacks().next().is_some()
     }
 
+    /// Whether any node is a picture or a canvas, which cells draw as blocks.
+    pub(crate) fn has_picture_node(&self) -> bool {
+        self.nodes.values().any(|node| {
+            [IMAGE_SOURCE, CANVAS_PATHS].iter().any(|name| node.properties.contains_key(*name))
+        })
+    }
+
     pub(crate) fn has_cell_fallback(&self, id: NodeId) -> bool {
         self.nodes.get(&id).is_some_and(|node| {
             node.children.iter().any(|child| {

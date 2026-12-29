@@ -20,8 +20,9 @@ const SAMPLE_HEIGHT: u32 = CELL_HEIGHT / CELL_SAMPLES;
 const MAX_CELLS: u32 = 65_536;
 /// Source pixels read along one side of a sample: a photograph is averaged, not read whole.
 const TAPS: u32 = 8;
-/// The mean alpha at which a sample of a drawing counts as inked. A line one logical pixel wide
-/// is widened to a sample first, so it passes wherever it falls.
+/// The share of a sample, out of 255, that paint must cover to count as inked, however
+/// translucent the paint is. A line one logical pixel wide is widened to a sample first, so it
+/// passes wherever it falls.
 const INK: u32 = 48;
 /// The least stroke width that is visible at this resolution, in 24.8 logical pixels.
 const MIN_STROKE: i32 = 4 * 256;
@@ -190,22 +191,27 @@ pub(super) fn of_paths(
     })
 }
 
-/// One sample of a drawing: its colour at full strength where enough of it is inked, else nothing.
+/// One sample of a drawing: the colour and mean opacity of its inked pixels where enough of it
+/// is inked, else nothing.
 fn ink(pixels: &[u8], width: u32, (column, row): (u32, u32)) -> [u8; 4] {
     let (mut color, mut alpha) = ([0_u32; 3], 0_u32);
+    let (mut inked, mut peak) = (0_u32, 0_u32);
     for y in row * SAMPLE_HEIGHT..(row + 1) * SAMPLE_HEIGHT {
         let start = (y as usize * width as usize + (column * SAMPLE_WIDTH) as usize) * 4;
         let Some(line) = pixels.get(start..start + SAMPLE_WIDTH as usize * 4) else { continue };
-        for pixel in line.as_chunks::<4>().0 {
+        for pixel in line.as_chunks::<4>().0.iter().filter(|pixel| pixel[3] != 0) {
+            inked += 1;
+            peak = peak.max(u32::from(pixel[3]));
             for (sum, channel) in color.iter_mut().zip(pixel) {
                 *sum += u32::from(*channel) * u32::from(pixel[3]);
             }
             alpha += u32::from(pixel[3]);
         }
     }
-    if alpha < INK * SAMPLE_WIDTH * SAMPLE_HEIGHT {
+    if alpha == 0 || alpha * 255 < INK * SAMPLE_WIDTH * SAMPLE_HEIGHT * peak {
         return [0; 4];
     }
     let channel = |sum: u32| u8::try_from((sum + alpha / 2) / alpha).unwrap_or(u8::MAX);
-    [channel(color[0]), channel(color[1]), channel(color[2]), u8::MAX]
+    let mean = u8::try_from((alpha + inked / 2) / inked).unwrap_or(u8::MAX);
+    [channel(color[0]), channel(color[1]), channel(color[2]), mean]
 }

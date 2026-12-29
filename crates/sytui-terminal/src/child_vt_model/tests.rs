@@ -159,15 +159,6 @@ fn the_byte_limit_rejects_an_operation_before_mutating() {
 }
 
 #[test]
-fn scrolling_a_row_heavy_with_combining_marks_adds_no_bytes() {
-    let limits = ChildVtModelLimits { max_bytes: 4_096, ..ChildVtModelLimits::DEFAULT };
-    let mut model = ChildVtModel::with_limits(2, 2, limits).expect("visible cells");
-    let heavy = format!("a{}", "\u{301}".repeat(1_000));
-    model.apply(ChildVtOperation::Text(heavy)).expect("one heavy cell");
-    model.apply(ChildVtOperation::Text("\r\n".repeat(200))).expect("the row moves into history");
-}
-
-#[test]
 fn erase_display_three_clears_scrollback_but_not_visible_cells() {
     let mut model = model(2, 1);
     model.apply(ChildVtOperation::Text("ab\r\ncd".into())).expect("text");

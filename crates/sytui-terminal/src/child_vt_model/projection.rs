@@ -2,6 +2,7 @@
 
 use std::{collections::VecDeque, sync::Arc};
 
+use super::totals::screens_totals;
 use crate::ChildVtStyle;
 
 use super::{
@@ -276,8 +277,8 @@ impl ChildVtModel {
 
     /// Return total retained UTF-8 cell payload bytes.
     #[must_use]
-    pub const fn retained_bytes(&self) -> usize {
-        self.retained_bytes
+    pub fn retained_bytes(&self) -> usize {
+        screens_totals(&self.primary, &self.alternate).1
     }
 
     /// Return active cells in row-major order.

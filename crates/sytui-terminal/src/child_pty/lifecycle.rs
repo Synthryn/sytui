@@ -24,7 +24,9 @@ use super::validation::{
     ChildPtyError, ChildPtyExit, ChildPtyOptions, ChildPtyPoll, ChildPtySnapshot, ChildPtyState,
     ChildPtyStopReason, MAX_CHILD_PTY_DIAGNOSTICS,
 };
-use super::{CHILD_PTY_POLL_EVENTS, CHILD_PTY_POLL_INTERVAL};
+use super::{
+    CHILD_PTY_POLL_BYTES, CHILD_PTY_POLL_EVENTS, CHILD_PTY_POLL_INTERVAL, CHILD_PTY_POLL_REPLIES,
+};
 #[cfg(test)]
 use super::{TEST_CONSTRUCTION_SERIAL_HELD, hold_test_construction_serial};
 
@@ -133,6 +135,8 @@ pub struct ChildPty {
     pub(super) input_pending: Vec<u8>,
     pub(super) input_backpressured: bool,
     pub(super) input_poisoned: bool,
+    /// Terminal questions this poll still answers.
+    pub(super) replies_left: usize,
     pub(super) light_scheme: bool,
 }
 
@@ -283,6 +287,7 @@ impl ChildPty {
             input_pending: Vec::new(),
             input_backpressured: false,
             input_poisoned: false,
+            replies_left: CHILD_PTY_POLL_REPLIES,
             light_scheme: false,
         })
     }
@@ -340,12 +345,15 @@ impl ChildPty {
             return Ok(ChildPtyPoll { state: self.state, ..ChildPtyPoll::default() });
         }
         let mut progress = ChildPtyPoll { state: self.state, ..ChildPtyPoll::default() };
+        self.replies_left = CHILD_PTY_POLL_REPLIES;
         while let Some(event) = self.receiver.as_ref().map(Receiver::try_recv) {
             match event {
                 Ok(event) => {
                     progress.events = progress.events.saturating_add(1);
                     self.handle_event(event, &mut progress)?;
-                    if progress.events >= CHILD_PTY_POLL_EVENTS {
+                    if progress.events >= CHILD_PTY_POLL_EVENTS
+                        || progress.output_bytes >= CHILD_PTY_POLL_BYTES
+                    {
                         break;
                     }
                 }

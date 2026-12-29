@@ -147,10 +147,11 @@ impl Engine {
         self.state.render_cache.clear();
     }
 
-    /// Whether any node is a cell-fallback container.
+    /// Whether cells show a stand-in for any graphics: a cell-fallback container, a picture or a
+    /// canvas. Such a stand-in stays blank while graphics are being proved.
     #[must_use]
     pub fn has_cell_fallbacks(&self) -> bool {
-        self.state.has_cell_fallback_node()
+        self.state.has_cell_fallback_node() || self.state.has_picture_node()
     }
 
     /// Set whether committed frames draw display typography as pixels.

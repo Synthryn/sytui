@@ -11,38 +11,41 @@ use crate::{DecodedImage, Image};
 /// lower right 8.
 const QUADRANTS: [char; 16] =
     [' ', '▘', '▝', '▀', '▖', '▌', '▞', '▛', '▗', '▚', '▐', '▜', '▄', '▙', '▟', '█'];
-/// A sample less opaque than this shows what is behind the picture.
-const SOLID: u8 = 128;
+/// A sample less opaque than this is left out. Fainter paint blends over the colour behind the
+/// picture; with no such colour it shows as authored, like other translucent paint on cells.
+const FAINT: u8 = 16;
+/// One sample: its colour and opacity.
+type Shade = (Rgb, u8);
 
 /// One cell of a block picture: the glyph, its colour and the colour around it.
 #[derive(Clone, Copy)]
 struct Block {
     glyph: char,
-    ink: Option<Rgb>,
-    ground: Option<Rgb>,
+    ink: Option<Shade>,
+    ground: Option<Shade>,
 }
 
 fn luma((red, green, blue): Rgb) -> u32 {
     (u32::from(red) * 299 + u32::from(green) * 587 + u32::from(blue) * 114) / 1000
 }
 
-fn mean(samples: &[Option<Rgb>; 4], mask: usize) -> Rgb {
-    let (mut sum, mut count) = ([0_u32; 3], 0_u32);
+fn mean(samples: &[Option<Shade>; 4], mask: usize) -> Shade {
+    let (mut sum, mut count) = ([0_u32; 4], 0_u32);
     for (index, sample) in samples.iter().enumerate() {
-        if let Some((red, green, blue)) = sample.filter(|_| mask & (1 << index) != 0) {
-            for (total, channel) in sum.iter_mut().zip([red, green, blue]) {
+        if let Some(((red, green, blue), alpha)) = sample.filter(|_| mask & (1 << index) != 0) {
+            for (total, channel) in sum.iter_mut().zip([red, green, blue, alpha]) {
                 *total += u32::from(channel);
             }
             count += 1;
         }
     }
     let channel = |total: u32| u8::try_from((total + count / 2) / count.max(1)).unwrap_or(u8::MAX);
-    (channel(sum[0]), channel(sum[1]), channel(sum[2]))
+    ((channel(sum[0]), channel(sum[1]), channel(sum[2])), channel(sum[3]))
 }
 
 /// The cell that shows `samples` best with two colours: a partly transparent cell inks its solid
 /// quarters, a solid one splits its quarters at their mean brightness.
-fn block(samples: &[Option<Rgb>; 4]) -> Option<Block> {
+fn block(samples: &[Option<Shade>; 4]) -> Option<Block> {
     let solid = samples
         .iter()
         .enumerate()
@@ -57,9 +60,9 @@ fn block(samples: &[Option<Rgb>; 4]) -> Option<Block> {
             ground: None,
         });
     }
-    let total: u32 = samples.iter().flatten().map(|color| luma(*color)).sum();
+    let total: u32 = samples.iter().flatten().map(|(color, _)| luma(*color)).sum();
     let bright = samples.iter().enumerate().fold(0, |mask, (index, sample)| {
-        mask | usize::from(sample.is_some_and(|color| luma(color) * 4 > total)) << index
+        mask | usize::from(sample.is_some_and(|(color, _)| luma(color) * 4 > total)) << index
     });
     if bright == 0 {
         return Some(Block { glyph: ' ', ink: None, ground: Some(mean(samples, solid)) });
@@ -71,14 +74,14 @@ fn block(samples: &[Option<Rgb>; 4]) -> Option<Block> {
     })
 }
 
-fn samples(picture: &DecodedImage, column: u32, row: u32) -> [Option<Rgb>; 4] {
+fn samples(picture: &DecodedImage, column: u32, row: u32) -> [Option<Shade>; 4] {
     std::array::from_fn(|quarter| {
         let quarter = u32::try_from(quarter).unwrap_or(0);
         let x = column * CELL_SAMPLES + quarter % CELL_SAMPLES;
         let y = row * CELL_SAMPLES + quarter / CELL_SAMPLES;
         let at = (y as usize * picture.width as usize + x as usize) * 4;
         match picture.rgba.get(at..at + 4) {
-            Some(&[red, green, blue, alpha]) if alpha >= SOLID => Some((red, green, blue)),
+            Some(&[red, green, blue, alpha]) if alpha >= FAINT => Some(((red, green, blue), alpha)),
             _ => None,
         }
     })
@@ -93,6 +96,10 @@ impl Lowering<'_> {
         image: &Image,
     ) -> Result<(), FramePipelineError> {
         if self.raster_orders.contains(&order) {
+            return Ok(());
+        }
+        // While graphics are being proved the box stays blank, so the blocks do not flash.
+        if self.sidecar.graphics_pending {
             return Ok(());
         }
         // Colours carry a block picture: without them the replacement text says more.
@@ -150,12 +157,13 @@ impl Lowering<'_> {
         Ok(())
     }
 
-    /// The glyph and packed colours of one block, faded by the groups around it.
+    /// The glyph and packed colours of one block, faded by its samples and the groups around it.
     fn block_style(&mut self, scope: &Scope, cell: PaintRect, block: Block) -> (char, TextStyle) {
         let behind = self.under(cell);
-        let shown = |color: Option<Rgb>| {
-            color
-                .and_then(|color| shade(scope, behind, color, u8::MAX).map(|shaded| shaded.visible))
+        let shown = |shade_of: Option<Shade>| {
+            shade_of.and_then(|(color, alpha)| {
+                shade(scope, behind, color, alpha).map(|shaded| shaded.visible)
+            })
         };
         let (ink, ground) = (shown(block.ink), shown(block.ground));
         let ink = ink.map(|color| rgb_foreground(color, self.depth));

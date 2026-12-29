@@ -45,6 +45,8 @@ pub(crate) struct CellSidecar {
     overlay_layers: BTreeMap<u64, VisualLayer>,
     overflowing: BTreeSet<u64>,
     pub(super) hidden_fallback_orders: BTreeSet<u64>,
+    /// Pictures leave their boxes blank while the terminal is still proving graphics.
+    pub(super) graphics_pending: bool,
     pub(super) icon_cells: BTreeMap<u64, (crate::PaintRect, Option<String>, TextStyle)>,
 }
 
