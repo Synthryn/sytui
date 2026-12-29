@@ -15,8 +15,8 @@ const CONDITION_LIMITS: readonly (readonly [RegExp, string])[] = [
     "SYTUI_LIMIT_ENGINE_PSEUDO_ELEMENTS (ENGINE): pseudo-elements have no node to style",
   ],
   [
-    /^:nth-child/u,
-    "SYTUI_LIMIT_ENGINE_NTH_CHILD (ENGINE): only first:, last:, odd: and even: match by position",
+    /^:(?:nth-(?:last-)?|first-|last-|only-)of-type/u,
+    "SYTUI_LIMIT_ENGINE_NTH_OF_TYPE (ENGINE): element types are not tracked, so *-of-type: variants cannot match",
   ],
   [
     /^@media print/u,

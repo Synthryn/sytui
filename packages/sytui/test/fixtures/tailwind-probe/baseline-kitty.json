@@ -203,6 +203,6 @@
   "marker:text-red-500": "rejected",
   "file:p-2": "rejected",
   "inert": "rejected",
-  "nth-3:bg-red-500": "rejected",
+  "nth-of-type-3:bg-red-500": "rejected",
   "landscape:hidden": "works"
 }

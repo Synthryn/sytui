@@ -89,7 +89,7 @@ const EXPECTED: Readonly<Record<string, string>> = {
   "appearance-none": "SYTUI_LIMIT_DESIGN_WEB_HINT",
   "placeholder:text-red-500": "SYTUI_LIMIT_ENGINE_PSEUDO_ELEMENTS",
   "selection:bg-red-500": "SYTUI_LIMIT_ENGINE_PSEUDO_ELEMENTS",
-  "nth-3:bg-red-500": "SYTUI_LIMIT_ENGINE_NTH_CHILD",
+  "nth-of-type-3:bg-red-500": "SYTUI_LIMIT_ENGINE_NTH_OF_TYPE",
   "starting:opacity-0": "SYTUI_LIMIT_ENGINE_MOTION_STARTING",
   "transition-discrete": "SYTUI_LIMIT_ENGINE_TRANSITION_BEHAVIOR",
   "marker:text-red-500": "SYTUI_LIMIT_ENGINE_PSEUDO_ELEMENTS",
@@ -100,6 +100,7 @@ const EXPECTED: Readonly<Record<string, string>> = {
   "rotate-x-12": "SYTUI_LIMIT_ENGINE_TRANSFORM",
   "bg-[url(/x.png)]": "SYTUI_LIMIT_CELL_IMAGE_BACKGROUND",
   "[mask-type:luminance]": "SYTUI_LIMIT_NO_TERMINAL_FEATURE",
+  "bg-[radial-gradient(at_25%_25%,red,blue)]": "SYTUI_LIMIT_ENGINE_GRADIENT_CENTER",
 };
 
 /**
@@ -111,6 +112,7 @@ const NOT_RAISED: Readonly<Record<string, string>> = {
   SYTUI_LIMIT_HIT_TARGET: "component behaviour, no declaration",
   SYTUI_LIMIT_HIT_OVERLAP: "component behaviour, no declaration",
   SYTUI_LIMIT_ENGINE_VIRTUAL_ROWS: "list behaviour, no declaration",
+  SYTUI_LIMIT_ENGINE_CLIP_TEXT: "takes a gradient and bg-clip-text on one node, not one class",
   SYTUI_LIMIT_ENGINE_EFFECTS:
     "the same declarations as CELL_FILTER and CELL_BLEND, which name them",
   SYTUI_LIMIT_ENGINE_TEXT_STYLE: "the same declarations as CELL_TEXT_STYLE, which names them",

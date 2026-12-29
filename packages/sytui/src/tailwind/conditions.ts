@@ -158,40 +158,43 @@ function simpleConditions(s: Simple, owner: string): Condition[] {
       return unsupported(`${s.t} selector`);
     case "attr":
       return attrConditions(s);
-    case "pseudo": {
-      if (s.element) return unsupported(`pseudo-element ::${s.name}`);
-      const state = STATE_BY_PSEUDO[s.name];
-      if (state !== undefined && s.args === undefined) return [{ kind: "state", name: state }];
-      // `:enabled` is every node without the disabled state; `:only-child` is both ends at once.
-      if (s.name === "enabled" && s.args === undefined) {
-        return [{ kind: "not", inner: { kind: "state", name: "disabled" } }];
-      }
-      if ((s.name === "read-only" || s.name === "placeholder-shown") && s.args === undefined) {
-        const name = s.name === "read-only" ? "html-readonly" : "html-placeholder-shown";
-        return [{ kind: "attr", namespace: "aria", name, op: "equal", value: "true" }];
-      }
-      if (s.name === "only-child" && s.args === undefined) {
-        return [
-          { kind: "state", name: "first" },
-          { kind: "state", name: "last" },
-        ];
-      }
-      if (s.name === "nth-child" || s.name === "nth-last-child") return [nthCondition(s)];
-      if ((s.name === "is" || s.name === "where" || s.name === "matches") && s.args !== undefined) {
-        // Tailwind's `ltr:`/`rtl:` list `:dir()` beside its `[dir]` fallbacks; `:dir()` is the nearest-wins one.
-        const dir = s.args.map(directionOf).find((found) => found !== undefined);
-        if (dir !== undefined) return [dir];
-        return [argConditions(s.args, owner)];
-      }
-      if (s.name === "has" && s.args !== undefined) return [hasConditions(s.args, owner)];
-      if (s.name === "not" && s.args !== undefined) {
-        return [{ kind: "not", inner: argConditions(s.args, owner) }];
-      }
-      return unsupported(`:${s.name}`);
-    }
+    case "pseudo":
+      return pseudoConditions(s, owner);
     default:
       return unreachable(s);
   }
+}
+
+function pseudoConditions(s: Extract<Simple, { t: "pseudo" }>, owner: string): Condition[] {
+  if (s.element) return unsupported(`pseudo-element ::${s.name}`);
+  const state = STATE_BY_PSEUDO[s.name];
+  if (state !== undefined && s.args === undefined) return [{ kind: "state", name: state }];
+  // `:enabled` is every node without the disabled state; `:only-child` is both ends at once.
+  if (s.name === "enabled" && s.args === undefined) {
+    return [{ kind: "not", inner: { kind: "state", name: "disabled" } }];
+  }
+  if ((s.name === "read-only" || s.name === "placeholder-shown") && s.args === undefined) {
+    const name = s.name === "read-only" ? "html-readonly" : "html-placeholder-shown";
+    return [{ kind: "attr", namespace: "aria", name, op: "equal", value: "true" }];
+  }
+  if (s.name === "only-child" && s.args === undefined) {
+    return [
+      { kind: "state", name: "first" },
+      { kind: "state", name: "last" },
+    ];
+  }
+  if (s.name === "nth-child" || s.name === "nth-last-child") return [nthCondition(s)];
+  if ((s.name === "is" || s.name === "where" || s.name === "matches") && s.args !== undefined) {
+    // Tailwind's `ltr:`/`rtl:` list `:dir()` beside its `[dir]` fallbacks; `:dir()` is the nearest-wins one.
+    const dir = s.args.map(directionOf).find((found) => found !== undefined);
+    if (dir !== undefined) return [dir];
+    return [argConditions(s.args, owner)];
+  }
+  if (s.name === "has" && s.args !== undefined) return [hasConditions(s.args, owner)];
+  if (s.name === "not" && s.args !== undefined) {
+    return [{ kind: "not", inner: argConditions(s.args, owner) }];
+  }
+  return unsupported(`:${s.name}`);
 }
 
 function compoundConditions(compound: Compound, owner: string): Condition[] {
