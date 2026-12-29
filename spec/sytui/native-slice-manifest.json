@@ -308,7 +308,8 @@
           "hitRegions": 65536,
           "removedPlacements": 65536,
           "removedHitRegions": 65536,
-          "shifts": 65536
+          "shifts": 65536,
+          "scrollStyles": 65536
         },
         "placement": {
           "words": 43,
@@ -385,6 +386,25 @@
         "shift": {
           "words": 4,
           "layout": ["start:u32", "count:u32", "columns:i32", "rows:i32"]
+        },
+        "scrollStyle": {
+          "words": 10,
+          "flags": {
+            "scrollLocked.columns": 0,
+            "scrollLocked.rows": 1
+          },
+          "layout": [
+            "placementIndex:u32",
+            "flags:flags",
+            "scrollMargin.top:i32",
+            "scrollMargin.right:i32",
+            "scrollMargin.bottom:i32",
+            "scrollMargin.left:i32",
+            "scrollPadding.top:i32",
+            "scrollPadding.right:i32",
+            "scrollPadding.bottom:i32",
+            "scrollPadding.left:i32"
+          ]
         }
       }
     }

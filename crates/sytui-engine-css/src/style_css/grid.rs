@@ -50,31 +50,36 @@ fn track(tok: &Tok, bound: Bound) -> Res<String> {
             Ok(format!("minmax({}, {})", track(min, Bound::Min)?, track(max, Bound::Max)?))
         }
         Tok::Func(name, _) if name == "minmax" => invalid("minmax() cannot nest"),
-        Tok::Func(name, _) if name == "fit-content" => {
-            unsupported("fit-content() tracks are not lowered; use max-content or minmax()")
-        }
-        other => match parse_length(std::slice::from_ref(other), UNSIGNED)? {
-            Length::Expr(LengthExpr::Sum(sum))
-                if sum.vw == 0.0
-                    && sum.vh == 0.0
-                    && sum.em == 0.0
-                    && [sum.px, sum.percent, sum.ch]
-                        .iter()
-                        .filter(|part| **part != 0.0)
-                        .count()
-                        <= 1 =>
-            {
-                Ok(if sum.percent != 0.0 {
-                    format!("{}%", format_number(sum.percent))
-                } else if sum.ch != 0.0 {
-                    format!("{}ch", format_number(sum.ch))
-                } else {
-                    format!("{}px", format_number(sum.px))
-                })
+        Tok::Func(name, args) if name == "fit-content" => {
+            if bound != Bound::Single {
+                return invalid("fit-content() is a track size of its own, not a minmax() bound");
             }
-            _ => unsupported("track sizes accept one of px/rem, ch or a percentage, not a mix"),
-        },
+            Ok(format!("fit-content({})", fixed_track(args)?))
+        }
+        other => fixed_track(std::slice::from_ref(other)),
     }
+}
+
+/// A track length: one unit, since a list keeps each track as a word.
+fn fixed_track(tokens: &[Tok]) -> Res<String> {
+    let mix = || unsupported("a track size takes one unit or a percentage, not a mix");
+    let Length::Expr(LengthExpr::Sum(sum)) = parse_length(tokens, UNSIGNED)? else {
+        return mix();
+    };
+    let parts = [
+        (sum.px, "px"),
+        (sum.percent, "%"),
+        (sum.vw, "vw"),
+        (sum.vh, "vh"),
+        (sum.em, "em"),
+        (sum.ch, "ch"),
+    ];
+    let mut used = parts.into_iter().filter(|(value, _)| *value != 0.0);
+    let (value, unit) = used.next().unwrap_or((0.0, "px"));
+    if used.next().is_some() {
+        return mix();
+    }
+    Ok(format!("{}{unit}", format_number(value)))
 }
 
 fn single(tokens: &[Tok]) -> Option<&Tok> {
@@ -84,7 +89,57 @@ fn single(tokens: &[Tok]) -> Option<&Tok> {
     }
 }
 
-/// Lower a track list. `template` additionally admits `none` and one level of `repeat()`.
+/// `[a b]` line names, lowered as written.
+fn line_names(names: &[Tok]) -> Res<String> {
+    let words: Res<Vec<&str>> = names
+        .iter()
+        .map(|name| match name {
+            Tok::Ident(word) if !matches!(word.as_str(), "span" | "auto") => Ok(word.as_str()),
+            _ => invalid("a line name is an identifier other than span or auto"),
+        })
+        .collect();
+    Ok(format!("[{}]", words?.join(" ")))
+}
+
+/// Whether a lowered track has a definite side, which auto repetition needs to count itself.
+fn has_fixed_side(track: &str) -> bool {
+    let fixed = |side: &str| {
+        ["%", "px", "ch", "em", "vw", "vh"].into_iter().any(|unit| side.ends_with(unit))
+    };
+    match track.strip_prefix("minmax(").and_then(|rest| rest.strip_suffix(')')) {
+        Some(sides) => sides.split(", ").any(fixed),
+        None => fixed(track),
+    }
+}
+
+/// Tracks of a list or repeat group, with what auto repetition has to know about them.
+#[derive(Default)]
+struct Tracks {
+    words: Vec<String>,
+    count: usize,
+    all_fixed: bool,
+}
+
+impl Tracks {
+    fn new() -> Self {
+        Self { words: Vec::new(), count: 0, all_fixed: true }
+    }
+
+    fn push(&mut self, tok: &Tok) -> Res<()> {
+        if let Tok::Bracket(names) = tok {
+            self.words.push(line_names(names)?);
+        } else {
+            let text = track(tok, Bound::Single)?;
+            self.all_fixed &= has_fixed_side(&text);
+            self.words.push(text);
+            self.count += 1;
+        }
+        Ok(())
+    }
+}
+
+/// Lower a track list. `template` additionally admits `none`, line names and one level of
+/// `repeat()`.
 pub(super) fn parse_tracks(tokens: &[Tok], template: bool) -> Res<String> {
     if tokens.is_empty() {
         return invalid("missing track list");
@@ -92,31 +147,57 @@ pub(super) fn parse_tracks(tokens: &[Tok], template: bool) -> Res<String> {
     if template && matches!(tokens, [Tok::Ident(none)] if none == "none") {
         return Ok("none".to_owned());
     }
-    let mut out = Vec::new();
+    let mut out = Tracks::new();
     let mut expanded = 0_usize;
+    let mut auto = false;
     for tok in tokens {
         match tok {
             Tok::Func(name, args) if name == "repeat" => {
                 if !template {
                     return invalid("repeat() is not allowed in an implicit track list");
                 }
-                let (count, text, inner) = repeat(args)?;
-                expanded += count * inner;
-                out.push(text);
+                let (count, inner) = repeat(args)?;
+                let label = match count {
+                    Count::Times(count) => {
+                        expanded += count * inner.count;
+                        count.to_string()
+                    }
+                    Count::Auto(word) => {
+                        if auto {
+                            return invalid("a track list takes one auto repeat()");
+                        }
+                        auto = true;
+                        expanded += inner.count;
+                        word.to_owned()
+                    }
+                };
+                out.all_fixed &= inner.all_fixed;
+                out.words.push(format!("repeat({label}, {})", inner.words.join(" ")));
+            }
+            Tok::Bracket(_) if !template => {
+                return invalid("line names are not allowed in an implicit track list");
             }
             other => {
-                out.push(track(other, Bound::Single)?);
-                expanded += 1;
+                out.push(other)?;
+                expanded += usize::from(!matches!(other, Tok::Bracket(_)));
             }
         }
         if expanded > MAX_TRACKS {
             return fail(Reason::LimitExceeded, "track list expands to more than 256 tracks");
         }
     }
-    Ok(out.join(" "))
+    if auto && !out.all_fixed {
+        return invalid("auto-fill and auto-fit need a fixed size on every track");
+    }
+    Ok(out.words.join(" "))
 }
 
-fn repeat(args: &[Tok]) -> Res<(usize, String, usize)> {
+enum Count<'a> {
+    Times(usize),
+    Auto(&'a str),
+}
+
+fn repeat(args: &[Tok]) -> Res<(Count<'_>, Tracks)> {
     let at = args.iter().position(|tok| matches!(tok, Tok::Comma));
     let Some(at) = at else { return invalid("repeat() takes a count and a track list") };
     let count = match &args[..at] {
@@ -127,26 +208,147 @@ fn repeat(args: &[Tok]) -> Res<(usize, String, usize)> {
                 reason = "bounded integral count"
             )]
             let count = *value as usize;
-            count
+            Count::Times(count)
         }
-        [Tok::Ident(word)] if word.starts_with("auto-") => {
-            return unsupported(
-                "repeat(auto-fill|auto-fit) needs the container size; use an explicit count",
-            );
+        [Tok::Ident(word)] if matches!(word.as_str(), "auto-fill" | "auto-fit") => {
+            Count::Auto(word)
         }
         [Tok::Num(_)] => {
             return fail(Reason::LimitExceeded, "repeat count must be an integer within 1..=256");
         }
-        _ => return invalid("repeat() count must be a positive integer"),
+        _ => return invalid("repeat() count must be a positive integer, auto-fill or auto-fit"),
     };
-    let list = &args[at + 1..];
-    if list.is_empty() {
+    let mut inner = Tracks::new();
+    for tok in &args[at + 1..] {
+        inner.push(tok)?;
+    }
+    if inner.count == 0 {
         return invalid("repeat() needs at least one track");
     }
-    let inner: Res<Vec<String>> = list.iter().map(|tok| track(tok, Bound::Single)).collect();
-    let inner = inner?;
-    let text = format!("repeat({count}, {})", inner.join(" "));
-    Ok((count, text, inner.len()))
+    Ok((count, inner))
+}
+
+/// Lower `grid-template-areas` to its quoted rows.
+pub(super) fn parse_areas(tokens: &[Tok]) -> Res<String> {
+    if matches!(tokens, [Tok::Ident(none)] if none == "none") {
+        return Ok("none".to_owned());
+    }
+    let mut rows: Vec<Vec<&str>> = Vec::with_capacity(tokens.len());
+    for tok in tokens {
+        let Tok::Str(row) = tok else { return invalid("grid-template-areas is a list of strings") };
+        let cells: Vec<&str> = row.split_whitespace().collect();
+        if cells.is_empty() || rows.first().is_some_and(|first| first.len() != cells.len()) {
+            return invalid("every area row needs the same number of cells");
+        }
+        if cells.len() > MAX_TRACKS || rows.len() == MAX_TRACKS {
+            return fail(Reason::LimitExceeded, "grid-template-areas exceeds 256 tracks");
+        }
+        rows.push(cells);
+    }
+    if rows.is_empty() {
+        return invalid("missing grid-template-areas");
+    }
+    // Each name must fill one rectangle: the bounding box of its cells holds nothing else.
+    let mut bounds = std::collections::BTreeMap::<&str, ([usize; 4], usize)>::new();
+    for (y, row) in rows.iter().enumerate() {
+        for (x, &name) in row.iter().enumerate() {
+            if name.bytes().all(|byte| byte == b'.') {
+                continue;
+            }
+            let ([top, bottom, left, right], cells) =
+                bounds.entry(name).or_insert(([y, y, x, x], 0));
+            (*top, *bottom) = ((*top).min(y), (*bottom).max(y));
+            (*left, *right) = ((*left).min(x), (*right).max(x));
+            *cells += 1;
+        }
+    }
+    if bounds.values().any(|([top, bottom, left, right], cells)| {
+        (bottom - top + 1) * (right - left + 1) != *cells
+    }) {
+        return invalid("a named grid area must be a rectangle");
+    }
+    Ok(rows.iter().map(|row| format!("\"{}\"", row.join(" "))).collect::<Vec<_>>().join(" "))
+}
+
+/// Lower the `grid-template` shorthand to rows, columns and areas: `none`, `<rows> / <columns>`,
+/// or `[<names>? <string> <size>? <names>?]+ [/ <columns>]?`.
+pub(super) fn parse_grid_template(tokens: &[Tok]) -> Res<[String; 3]> {
+    if matches!(tokens, [Tok::Ident(none)] if none == "none") {
+        return Ok(["none", "none", "none"].map(str::to_owned));
+    }
+    let mut parts = tokens.split(|tok| matches!(tok, Tok::Slash));
+    let (Some(rows), columns, None) = (parts.next(), parts.next(), parts.next()) else {
+        return invalid("grid-template takes `<rows> / <columns>`");
+    };
+    if !rows.iter().any(|tok| matches!(tok, Tok::Str(_))) {
+        let Some(columns) = columns else {
+            return invalid("grid-template needs `/ <columns>` after its rows");
+        };
+        return Ok([parse_tracks(rows, true)?, parse_tracks(columns, true)?, "none".to_owned()]);
+    }
+    let auto = Tok::Ident("auto".to_owned());
+    let mut areas = Vec::new();
+    let mut tracks: Vec<Tok> = Vec::with_capacity(rows.len());
+    let mut sized = true;
+    for tok in rows {
+        match tok {
+            Tok::Str(_) => {
+                if !sized {
+                    tracks.push(auto.clone());
+                }
+                areas.push(tok.clone());
+                sized = false;
+            }
+            Tok::Bracket(_) => {
+                if !sized {
+                    tracks.push(auto.clone());
+                    sized = true;
+                }
+                tracks.push(tok.clone());
+            }
+            _ if sized => return invalid("grid-template takes one size after each area row"),
+            size => {
+                tracks.push(size.clone());
+                sized = true;
+            }
+        }
+    }
+    if !sized {
+        tracks.push(auto);
+    }
+    let columns = columns.map_or_else(|| Ok("none".to_owned()), |list| parse_tracks(list, true))?;
+    Ok([parse_tracks(&tracks, true)?, columns, parse_areas(&areas)?])
+}
+
+/// Lower `grid-area`: `<row-start> / <column-start> / <row-end> / <column-end>`.
+pub(super) fn parse_area(tokens: &[Tok]) -> Res<[String; 4]> {
+    let parts: Vec<&[Tok]> = tokens.split(|tok| matches!(tok, Tok::Slash)).collect();
+    if parts.len() > 4 {
+        return invalid("grid-area takes up to four lines");
+    }
+    let mut lines: [String; 4] = Default::default();
+    for (index, line) in lines.iter_mut().enumerate() {
+        *line = match parts.get(index) {
+            Some(part) => parse_placement(part)?,
+            // An omitted line repeats the custom name of its opposite, else is auto.
+            None => omitted_line(&parts, index.saturating_sub(if index == 1 { 1 } else { 2 })),
+        };
+    }
+    Ok(lines)
+}
+
+/// The value an omitted placement takes from the part it mirrors.
+fn omitted_line(parts: &[&[Tok]], from: usize) -> String {
+    let from = parts.get(from).or_else(|| parts.first());
+    match from {
+        Some([Tok::Ident(word)]) if word != "auto" => word.clone(),
+        _ => "auto".to_owned(),
+    }
+}
+
+/// The end of a `grid-row` / `grid-column` that wrote only its start.
+pub(super) fn omitted_end(start: &[Tok]) -> String {
+    omitted_line(&[start], 0)
 }
 
 /// Lower `grid-auto-flow`.
@@ -179,7 +381,16 @@ fn line(value: f64) -> Res<i64> {
     Ok(value as i64)
 }
 
-/// Lower one grid placement value (`auto`, line, or `span N`).
+/// A `<custom-ident>` naming a line or an area.
+fn custom_name(word: &str) -> Res<&str> {
+    if matches!(word, "auto" | "span") {
+        invalid("expected auto, a line number or name, or `span N`")
+    } else {
+        Ok(word)
+    }
+}
+
+/// Lower one grid placement value: `auto`, a line number or name, or a span.
 pub(super) fn parse_placement(tokens: &[Tok]) -> Res<String> {
     match tokens {
         [Tok::Ident(word)] if word == "auto" => Ok("auto".to_owned()),
@@ -189,16 +400,30 @@ pub(super) fn parse_placement(tokens: &[Tok]) -> Res<String> {
             [Tok::Num(value), Tok::Star, Tok::Num(sign)] => Ok(line(value * sign)?.to_string()),
             _ => invalid("a grid line calc() is a number times -1"),
         },
-        [Tok::Ident(word), Tok::Num(value)] if word == "span" => {
-            if *value < 1.0 {
+        [Tok::Ident(word)] => Ok(custom_name(word)?.to_owned()),
+        [Tok::Ident(word), rest @ ..] if word == "span" => {
+            let (count, name) = match rest {
+                [Tok::Num(count)] => (Some(*count), None),
+                [Tok::Ident(name)] => (None, Some(custom_name(name)?)),
+                [Tok::Num(count), Tok::Ident(name)] | [Tok::Ident(name), Tok::Num(count)] => {
+                    (Some(*count), Some(custom_name(name)?))
+                }
+                _ => return invalid("span takes a count, a line name, or both"),
+            };
+            if count.is_some_and(|count| count < 1.0) {
                 return invalid("span must be a positive integer");
             }
-            Ok(format!("span {}", line(*value)?))
+            let count = count.map(line).transpose()?;
+            Ok(match (count, name) {
+                (Some(count), Some(name)) => format!("span {count} {name}"),
+                (Some(count), None) => format!("span {count}"),
+                (None, name) => format!("span {}", name.unwrap_or_default()),
+            })
         }
-        [Tok::Ident(word)] | [Tok::Ident(word), _] => unsupported(format!(
-            "named grid line or area `{word}` is not lowered; use numeric lines or span"
-        )),
-        _ => invalid("expected auto, a line number, or `span N`"),
+        [Tok::Num(value), Tok::Ident(name)] | [Tok::Ident(name), Tok::Num(value)] => {
+            Ok(format!("{} {}", custom_name(name)?, line(*value)?))
+        }
+        _ => invalid("expected auto, a line number or name, or `span N`"),
     }
 }
 

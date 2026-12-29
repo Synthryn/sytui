@@ -1,6 +1,6 @@
 import { createElement, type ReactElement, type Ref } from "react";
 import type { DirectHandle } from "../../react/index.ts";
-import { boundedCells, cells } from "../shared/cell-fallback.ts";
+import { boundedCells, columnsWide, rowsHigh } from "../shared/cell-fallback.ts";
 import {
   toIntrinsicProps,
   useRenderProps,
@@ -82,7 +82,7 @@ export function Icon(props: IconProps): ReactElement {
         "aria-label": props.label,
         "aria-hidden": props.label === undefined ? true : undefined,
         children: undefined,
-        style: { ...resolved.style, width: cells(rows * 2), height: cells(rows) },
+        style: { ...resolved.style, width: columnsWide(rows * 2), height: rowsHigh(rows) },
       },
       RAW_PROPS,
     ),

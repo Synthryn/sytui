@@ -153,24 +153,35 @@ impl LayoutMapper {
         }
     }
 
-    pub(super) fn tracks(
+    pub(super) fn template(
         value: &PropertyValue,
         key: &str,
         context: &StyleResolutionContext,
         axis: StyleUnitAxis,
         containing_available: KnownAxes,
-        implicit: bool,
-    ) -> Result<Vec<crate::LayoutGridTrack>, LayoutMappingError> {
-        let text = text_of(value, key)?;
-        let tracks = lowered::parse_tracks(
-            text,
+    ) -> Result<crate::LayoutGridTemplate, LayoutMappingError> {
+        lowered::parse_template(
+            text_of(value, key)?,
             &Basis::new(context, axis, containing_available).lenient(),
             crate::MAX_LAYOUT_GRID_TRACKS,
-        )?;
-        if implicit && text == "none" {
-            return Err(LayoutMappingError::invalid(format!("style {key:?} cannot be none")));
+        )
+    }
+
+    /// `grid-auto-rows` / `grid-auto-columns`: tracks only.
+    pub(super) fn implicit_tracks(
+        value: &PropertyValue,
+        key: &str,
+        context: &StyleResolutionContext,
+        axis: StyleUnitAxis,
+        containing_available: KnownAxes,
+    ) -> Result<Vec<crate::LayoutGridTrack>, LayoutMappingError> {
+        let template = Self::template(value, key, context, axis, containing_available)?;
+        if template.tracks.is_empty() || template.repeat.is_some() || !template.names.is_empty() {
+            return Err(LayoutMappingError::invalid(format!(
+                "style {key:?} takes track sizes only"
+            )));
         }
-        Ok(tracks)
+        Ok(template.tracks)
     }
 
     fn text_measurement(

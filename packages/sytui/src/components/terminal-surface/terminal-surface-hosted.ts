@@ -14,7 +14,7 @@ import type {
   DirectPointerEvent,
 } from "../../direct-event-types.ts";
 import { useRenderContext, type DirectWheelEvent } from "../../react/index.ts";
-import { cells } from "../shared/cell-fallback.ts";
+import { columnsWide, rowsHigh } from "../shared/cell-fallback.ts";
 import { useContentStable, useEvent } from "../shared/utils.ts";
 import {
   encodeChildKey,
@@ -237,7 +237,7 @@ export function screenRows(screen: ChildScreen): ReactElement[] {
       {
         key: row,
         className: "flex flex-row",
-        style: { height: cells(1), width: cells(screen.columns) },
+        style: { height: rowsHigh(1), width: columnsWide(screen.columns) },
       },
       line.map((run, index) =>
         createElement(

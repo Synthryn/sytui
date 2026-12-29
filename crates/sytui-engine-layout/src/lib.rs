@@ -22,27 +22,30 @@ pub use interaction_rect::{InteractionRect, MAX_HIT_REGIONS};
 pub use layout::{
     IntrinsicMeasurementCache, IntrinsicMeasurementLimits, IntrinsicMeasurementStats,
     LayoutAdapter, LayoutAlign, LayoutAspectRatio, LayoutAutoMargin, LayoutAxis, LayoutCache,
-    LayoutCalc, LayoutCalcLength, LayoutCalcProperty, LayoutCondition, LayoutDisplay, LayoutError,
-    LayoutErrorKind, LayoutGrid, LayoutGridArea, LayoutGridBound, LayoutGridFlow, LayoutGridLine,
-    LayoutGridTrack, LayoutInset, LayoutInsets, LayoutJustify, LayoutLength, LayoutLimits,
-    LayoutMargin, LayoutNode, LayoutOverflow, LayoutOverflowWrap, LayoutOverlay,
-    LayoutOverlayAlign, LayoutOverlayGeometry, LayoutOverlayInset, LayoutOverlayRule,
-    LayoutOverlaySide, LayoutPercentBounds, LayoutPlacement, LayoutPlacements, LayoutPosition,
-    LayoutPositionInsets, LayoutRect, LayoutRequest, LayoutResult, LayoutScroll, LayoutScrollAxes,
-    LayoutScrollIntent, LayoutSize, LayoutText, LayoutTextPolicy, LayoutTextTransform,
-    LayoutTextWrap, LayoutViewport, LayoutVisibleChildAnchor, LayoutWhiteSpace, LayoutWordBreak,
-    LayoutWorkStats, LineMeasure, MAX_INTRINSIC_DEPTH, MAX_INTRINSIC_ENTRIES, MAX_INTRINSIC_VISITS,
-    MAX_INTRINSIC_WEIGHT, MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES,
-    PERCENT_BASIS_POINTS_PER_HUNDRED, PixelDimensions, TextMeasure,
+    LayoutCalc, LayoutCalcLength, LayoutCalcProperty, LayoutCondition, LayoutContentSize,
+    LayoutContentSizes, LayoutDisplay, LayoutError, LayoutErrorKind, LayoutGrid, LayoutGridArea,
+    LayoutGridAreas, LayoutGridBound, LayoutGridFlow, LayoutGridLine, LayoutGridNamedArea,
+    LayoutGridRepeat, LayoutGridTemplate, LayoutGridTrack, LayoutInset, LayoutInsets,
+    LayoutJustify, LayoutLength, LayoutLimits, LayoutMargin, LayoutNode, LayoutOverflow,
+    LayoutOverflowWrap, LayoutOverlay, LayoutOverlayAlign, LayoutOverlayGeometry,
+    LayoutOverlayInset, LayoutOverlayRule, LayoutOverlaySide, LayoutPercentBounds, LayoutPlacement,
+    LayoutPlacements, LayoutPosition, LayoutPositionInsets, LayoutRect, LayoutRequest,
+    LayoutResult, LayoutScroll, LayoutScrollAxes, LayoutScrollIntent, LayoutSize, LayoutText,
+    LayoutTextPolicy, LayoutTextTransform, LayoutTextWrap, LayoutViewport,
+    LayoutVisibleChildAnchor, LayoutWhiteSpace, LayoutWordBreak, LayoutWorkStats, LineMeasure,
+    MAX_INTRINSIC_DEPTH, MAX_INTRINSIC_ENTRIES, MAX_INTRINSIC_VISITS, MAX_INTRINSIC_WEIGHT,
+    MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES, PERCENT_BASIS_POINTS_PER_HUNDRED,
+    PixelDimensions, TextMeasure,
 };
 pub use responsive_variant::{MAX_RESPONSIVE_VARIANT_NAME_BYTES, ResponsiveRange};
 pub use scroll_feel::{
     DEFAULT_NOTCH_ROWS, GLIDE_FRAME_MICROS, MAX_SCROLL_COMMANDS, MIN_GLIDE_ROWS, NOTCH_GAP_MICROS,
-    ScrollCommand, ScrollFeel, ScrollFeelConfig, ScrollIntent, ScrollRevealMove, ScrollRowRequest,
-    ease_out_cubic, glide_duration_micros,
+    ScrollAxis, ScrollCommand, ScrollFeel, ScrollFeelConfig, ScrollIntent, ScrollOffsetRequest,
+    ScrollRevealMove, ease_out_cubic, glide_duration_micros,
 };
 
 pub use layout::{
-    LayoutInline, MAX_LAYOUT_GRID_TRACKS, MAX_LAYOUT_TOTAL_NODES, MappingBase, paint_text,
+    LayoutInline, LayoutScrollMargin, LayoutScrollPadding, LayoutScrollSnap, LayoutScrollStyle,
+    LayoutSnapAlign, MAX_LAYOUT_GRID_TRACKS, MAX_LAYOUT_TOTAL_NODES, MappingBase, paint_text,
     single_line_advance,
 };

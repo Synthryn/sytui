@@ -189,7 +189,7 @@ fn a_zero_basis_row_stays_between_its_insets() {
 fn a_zero_basis_row_stays_in_its_grid_cell() {
     let result = solve_in(20, |root| {
         root.display = LayoutDisplay::Grid;
-        root.grid.columns = vec![LayoutGridTrack::fixed(10), LayoutGridTrack::fixed(10)];
+        root.grid.columns.tracks = vec![LayoutGridTrack::fixed(10), LayoutGridTrack::fixed(10)];
         root.push_child(wide_tabs(2));
         root.push_child(label(3, "beside"));
     });
@@ -210,4 +210,23 @@ fn a_content_sized_wrapper_is_as_wide_as_its_zero_basis_row() {
         let widths = [2, 3, 4].map(|id| rect_of(&result, id).width);
         assert_eq!(widths, [expected + 2, expected, expected], "{columns} columns");
     }
+}
+
+#[test]
+fn a_fallback_row_of_equal_shares_fills_the_box_it_stands_in_for() {
+    let result = solve_in(60, |root| {
+        let mut picture = LayoutNode::new(2);
+        picture.width = LayoutLength::fixed(30);
+        picture.height = LayoutLength::fixed(3);
+        let mut fallback = LayoutNode::new(3);
+        fallback.cell_fallback = true;
+        fallback.direction = LayoutAxis::Row;
+        let mut share = grow_from_zero(4);
+        share.push_child(label(5, "alt"));
+        fallback.push_child(share);
+        picture.push_child(fallback);
+        root.push_child(picture);
+    });
+    let boxes = [3, 4].map(|id| rect_of(&result, id));
+    assert_eq!(boxes.map(|rect| (rect.width, rect.height)), [(30, 3), (30, 3)]);
 }

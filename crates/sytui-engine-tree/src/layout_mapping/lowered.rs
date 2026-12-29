@@ -5,18 +5,18 @@
 //! measured cell size of the property's axis and rounded once, with
 //! `q(0) = 0` and `q(x) = sign(x) * max(1, floor(|x| + 1/2))` for every nonzero
 //! result. Padding, margin and gap may round otherwise
-//! ([`SpacingRounding`]). Percentages resolve against the property's containing basis in cells
-//! and viewport units against the viewport in cells, so neither is converted
-//! from pixels a second time.
+//! ([`SpacingRounding`]). Percentages resolve against the property's containing basis in cells.
+//! `vw` and `ch` are lengths of columns and `vh` of rows, wherever they are written.
 
-use crate::{
-    LayoutAspectRatio, LayoutCalcLength, LayoutGridArea, LayoutGridBound, LayoutGridFlow,
-    LayoutGridLine, LayoutGridTrack,
-};
+use crate::{LayoutAspectRatio, LayoutCalcLength};
 use crate::{SpacingRounding, StyleResolutionContext, StyleUnitAxis};
 
 use super::LayoutMappingError;
 use super::model::KnownAxes;
+
+mod grid;
+
+pub(super) use grid::{parse_areas, parse_flow, parse_line, parse_template, set_line};
 
 /// Fixed-point scale of decoded components (five decimals, like the lowered encoding).
 const SCALE: i128 = 100_000;
@@ -24,7 +24,7 @@ const MAX_DEPTH: usize = 8;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Expr {
-    /// `px, percent, vw, vh, em, ch`, scaled by [`SCALE`]; `ch` is whole cells.
+    /// `px, percent, vw, vh, em, ch`, scaled by [`SCALE`]; `ch` counts columns.
     Sum([i128; 6]),
     Min(Vec<Expr>),
     Max(Vec<Expr>),
@@ -155,12 +155,17 @@ impl Reader<'_> {
 
 /// Axis resolution inputs.
 pub(super) struct Basis {
-    /// Logical pixels per cell on the property's axis.
+    /// Units per cell on the property's axis.
     metric: i128,
     /// Containing content size on the property's axis, in cells.
     percent_of: Option<i128>,
+    /// Viewport size in cells.
     columns: i128,
     rows: i128,
+    /// Units per column and per row.
+    cell: (i128, i128),
+    /// Units per logical pixel.
+    per_pixel: i128,
     rounding: SpacingRounding,
     /// Whether `min()` and `max()` skip a part whose percentage basis is unknown.
     lenient: bool,
@@ -172,11 +177,12 @@ impl Basis {
         axis: StyleUnitAxis,
         containing_available: KnownAxes,
     ) -> Self {
-        let metric = context
-            .pixel_metrics
-            .map_or_else(|| axis.fallback_pixel_metric(), |metrics| axis.pixel_metric(metrics));
+        let cell = context.cell_metrics();
+        let metric = |axis| i128::from(cell.along(axis).max(1));
         Self {
-            metric: i128::from(metric.max(1)),
+            metric: metric(axis),
+            cell: (metric(StyleUnitAxis::Width), metric(StyleUnitAxis::Height)),
+            per_pixel: i128::from(cell.per_pixel()),
             percent_of: containing_available
                 .on(axis)
                 .then(|| i128::from(axis.select(context.containing))),
@@ -213,8 +219,10 @@ impl Basis {
 fn evaluate(expr: &Expr, basis: &Basis) -> Option<i128> {
     match expr {
         Expr::Sum([px, percent, vw, vh, em, ch]) => {
-            let mut total = (px + em * 16) / basis.metric + ch;
-            total += vw * basis.columns / 100 + vh * basis.rows / 100;
+            let columns = ch + vw * basis.columns / 100;
+            let rows = vh * basis.rows / 100;
+            let pixels = (px + em * 16) * basis.per_pixel;
+            let mut total = (pixels + columns * basis.cell.0 + rows * basis.cell.1) / basis.metric;
             if *percent != 0 {
                 total += percent * basis.percent_of? / 100;
             }
@@ -343,14 +351,8 @@ pub(super) fn aspect_ratio(
     let (width, height) = text.split_once('/').ok_or_else(invalid)?;
     let (width, height): (u64, u64) =
         (width.parse().map_err(|_| invalid())?, height.parse().map_err(|_| invalid())?);
-    let metric = |axis: StyleUnitAxis| {
-        u64::from(
-            context
-                .pixel_metrics
-                .map_or_else(|| axis.fallback_pixel_metric(), |metrics| axis.pixel_metric(metrics))
-                .max(1),
-        )
-    };
+    let cell = context.cell_metrics();
+    let metric = |axis| u64::from(cell.along(axis).max(1));
     let width = width.checked_mul(metric(StyleUnitAxis::Height)).ok_or_else(invalid)?;
     let height = height.checked_mul(metric(StyleUnitAxis::Width)).ok_or_else(invalid)?;
     if width == 0 || height == 0 {
@@ -359,173 +361,26 @@ pub(super) fn aspect_ratio(
     Ok(Some(LayoutAspectRatio { width, height }))
 }
 
-fn track_bound(word: &str, basis: &Basis, min_side: bool) -> Option<LayoutGridBound> {
-    Some(match word {
-        "auto" => LayoutGridBound::Auto,
-        "min-content" => LayoutGridBound::MinContent,
-        "max-content" => LayoutGridBound::MaxContent,
-        _ if word.ends_with("fr") && !min_side => {
-            let value = word.trim_end_matches("fr").parse::<f64>().ok()?;
-            #[expect(
-                clippy::cast_possible_truncation,
-                clippy::cast_sign_loss,
-                reason = "bounded positive weight in thousandths"
-            )]
-            let milli = (value * 1000.0).round() as u32;
-            LayoutGridBound::Fr(milli)
-        }
-        _ if word.ends_with("px") => {
-            let value = word.trim_end_matches("px").parse::<f64>().ok()?;
-            #[expect(clippy::cast_possible_truncation, reason = "bounded track pixels")]
-            let scaled = (value * 100_000.0).round() as i128;
-            let cells = quantize(scaled / basis.metric, SpacingRounding::Up);
-            LayoutGridBound::Fixed(u32::try_from(cells.max(0)).ok()?)
-        }
-        // One cell on either axis, as in every other length.
-        _ if word.ends_with("ch") => {
-            let value = word.trim_end_matches("ch").parse::<f64>().ok()?;
-            #[expect(
-                clippy::cast_possible_truncation,
-                clippy::cast_sign_loss,
-                reason = "a saturating non-negative cell count"
-            )]
-            let cells = value.max(0.0).ceil() as u32;
-            LayoutGridBound::Fixed(cells)
-        }
-        _ if word.ends_with('%') => {
-            let value = word.trim_end_matches('%').parse::<f64>().ok()?;
-            #[expect(
-                clippy::cast_possible_truncation,
-                clippy::cast_sign_loss,
-                reason = "bounded percentage in basis points"
-            )]
-            let points = (value * 100.0).round() as u32;
-            LayoutGridBound::Percent(points)
-        }
-        _ => return None,
-    })
-}
-
-fn one_track(text: &str, basis: &Basis) -> Option<LayoutGridTrack> {
-    if let Some(inner) = text.strip_prefix("minmax(").and_then(|rest| rest.strip_suffix(')')) {
-        let (min, max) = inner.split_once(',')?;
-        return Some(LayoutGridTrack::minmax(
-            track_bound(min.trim(), basis, true)?,
-            track_bound(max.trim(), basis, false)?,
-        ));
-    }
-    let bound = track_bound(text, basis, false)?;
-    Some(match bound {
-        LayoutGridBound::Fr(milli) => LayoutGridTrack::fr(milli),
-        other => LayoutGridTrack { min: other, max: other },
-    })
-}
-
-/// Split on top-level spaces (not inside parentheses).
-fn top_level_words(text: &str) -> Vec<&str> {
-    let mut words = Vec::new();
-    let (mut depth, mut start) = (0_usize, 0_usize);
-    for (index, byte) in text.bytes().enumerate() {
-        match byte {
-            b'(' => depth += 1,
-            b')' => depth = depth.saturating_sub(1),
-            b' ' if depth == 0 => {
-                if index > start {
-                    words.push(&text[start..index]);
-                }
-                start = index + 1;
-            }
-            _ => {}
-        }
-    }
-    if start < text.len() {
-        words.push(&text[start..]);
-    }
-    words
-}
-
-/// Decode a lowered track list (`none`, space-separated tracks, `repeat(n, ...)`) to expanded tracks.
-pub(super) fn parse_tracks(
-    text: &str,
-    basis: &Basis,
-    limit: usize,
-) -> Result<Vec<LayoutGridTrack>, LayoutMappingError> {
-    let invalid = || LayoutMappingError::invalid(format!("unsupported grid track list {text:?}"));
-    if text == "none" {
-        return Ok(Vec::new());
-    }
-    let mut tracks = Vec::new();
-    for word in top_level_words(text) {
-        if let Some(inner) = word.strip_prefix("repeat(").and_then(|rest| rest.strip_suffix(')')) {
-            let (count, list) = inner.split_once(',').ok_or_else(invalid)?;
-            let count: usize = count.trim().parse().map_err(|_| invalid())?;
-            let mut group = Vec::new();
-            for part in top_level_words(list.trim()) {
-                group.push(one_track(part, basis).ok_or_else(invalid)?);
-            }
-            for _ in 0..count {
-                tracks.extend(group.iter().copied());
-                if tracks.len() > limit {
-                    return Err(LayoutMappingError::limit("grid track list exceeds 256 tracks"));
-                }
-            }
-        } else {
-            tracks.push(one_track(word, basis).ok_or_else(invalid)?);
-        }
-        if tracks.len() > limit {
-            return Err(LayoutMappingError::limit("grid track list exceeds 256 tracks"));
-        }
-    }
-    Ok(tracks)
-}
-
-pub(super) fn parse_line(text: &str) -> Result<LayoutGridLine, LayoutMappingError> {
-    let invalid = || LayoutMappingError::invalid(format!("unsupported grid placement {text:?}"));
-    if text == "auto" {
-        return Ok(LayoutGridLine::Auto);
-    }
-    if let Some(span) = text.strip_prefix("span ") {
-        return span.trim().parse().map(LayoutGridLine::Span).map_err(|_| invalid());
-    }
-    text.parse().map(LayoutGridLine::Line).map_err(|_| invalid())
-}
-
-pub(super) fn parse_flow(text: &str) -> Result<LayoutGridFlow, LayoutMappingError> {
-    let mut flow = LayoutGridFlow::default();
-    for word in text.split(' ') {
-        match word {
-            "row" => {}
-            "column" => flow.column = true,
-            "dense" => flow.dense = true,
-            _ => {
-                return Err(LayoutMappingError::invalid(format!(
-                    "unsupported grid-auto-flow {text:?}"
-                )));
-            }
-        }
-    }
-    Ok(flow)
-}
-
-/// Apply one placement key to `area`.
-pub(super) fn set_line(area: &mut LayoutGridArea, key: &str, line: LayoutGridLine) {
-    match key {
-        "grid-column-start" => area.column_start = line,
-        "grid-column-end" => area.column_end = line,
-        "grid-row-start" => area.row_start = line,
-        _ => area.row_end = line,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn basis(metric: i128, percent_of: Option<i128>) -> Basis {
+        Basis {
+            metric,
+            percent_of,
+            columns: 80,
+            rows: 24,
+            cell: (metric, 16),
+            per_pixel: 1,
+            rounding: SpacingRounding::Up,
+            lenient: false,
+        }
+    }
+
+    /// Cells of a width on columns of `metric` pixels.
     fn cells(text: &str, metric: i128) -> Resolved {
-        let rounding = SpacingRounding::Up;
-        let basis =
-            Basis { metric, percent_of: Some(40), columns: 80, rows: 24, rounding, lenient: false };
-        resolve(&parse(text).expect("lowered length"), &basis)
+        resolve(&parse(text).expect("lowered length"), &basis(metric, Some(40)))
     }
 
     #[test]
@@ -566,16 +421,19 @@ mod tests {
         assert_eq!(cells("sum(8,0,0,0,0,2)", 8), Resolved::Cells(3));
     }
 
-    /// Virtualizer spacers are written in `ch`, exact at every observed cell height; `em` quantises
-    /// through the metric and drifts.
+    /// At 8x16 cells and a viewport of 120x44, as Chrome gives them: `10vh` is 70 px wide,
+    /// `10vw` 96 px high and `6ch` 48 px high.
     #[test]
-    fn ch_spacers_are_exact_at_every_cell_height_and_em_is_not() {
-        for metric in [16, 19, 21] {
-            assert_eq!(cells("sum(0,0,0,0,0,10000)", metric), Resolved::Cells(10_000));
-        }
-        assert_eq!(cells("sum(0,0,0,0,10000,0)", 16), Resolved::Cells(10_000));
-        assert_eq!(cells("sum(0,0,0,0,10000,0)", 19), Resolved::Cells(8_421));
-        assert_eq!(cells("sum(0,0,0,0,10000,0)", 21), Resolved::Cells(7_619));
+    fn viewport_and_character_units_convert_between_the_axes() {
+        let on = |text: &str, metric: i128| {
+            let basis = Basis { columns: 120, rows: 44, cell: (8, 16), ..basis(metric, None) };
+            resolve(&parse(text).expect("lowered length"), &basis)
+        };
+        assert_eq!(on("sum(0,0,0,10,0,0)", 8), Resolved::Cells(9));
+        assert_eq!(on("sum(0,0,10,0,0,0)", 16), Resolved::Cells(6));
+        assert_eq!(on("sum(0,0,0,0,0,6)", 16), Resolved::Cells(3));
+        assert_eq!(on("sum(0,0,10,0,0,0)", 8), Resolved::Cells(12));
+        assert_eq!(on("sum(0,0,0,50,0,0)", 16), Resolved::Cells(22));
     }
 
     #[test]
@@ -589,15 +447,7 @@ mod tests {
     fn an_unknown_percentage_leaves_a_bound_alone_and_is_zero_for_padding() {
         let text = "min(sum(160,0,0,0,0,0),sum(0,5,0,0,0,0))";
         let parsed = parse(text).expect("lowered length");
-        let rounding = SpacingRounding::Up;
-        let unknown = || Basis {
-            metric: 8,
-            percent_of: None,
-            columns: 80,
-            rows: 24,
-            rounding,
-            lenient: false,
-        };
+        let unknown = || basis(8, None);
         assert_eq!(resolve(&parsed, &unknown()), Resolved::Unknown);
         assert_eq!(resolve(&parsed, &unknown().lenient()), Resolved::Cells(20));
         assert_eq!(resolve(&parsed, &unknown().or_zero()), Resolved::Cells(0));

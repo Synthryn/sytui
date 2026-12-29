@@ -14,7 +14,7 @@ import {
   type TerminalSurfaceControllerLike,
   type TerminalSurfaceState,
 } from "./terminal-surface-types.ts";
-import { boundedCells, cells, safeText } from "../shared/cell-fallback.ts";
+import { boundedCells, columnsWide, rowsHigh, safeText } from "../shared/cell-fallback.ts";
 import {
   screenRows,
   useHostedChild,
@@ -129,7 +129,7 @@ function frameRows(frame: CellSurfaceFrame, from: number, to: number, key: strin
         {
           key: `${key}${String(row)}`,
           className: "flex flex-row",
-          style: { height: cells(1), width: cells(frame.columns) },
+          style: { height: rowsHigh(1), width: columnsWide(frame.columns) },
         },
         rowSegments(frame, row, spans).map((segment, index) =>
           createElement(
@@ -147,7 +147,7 @@ function frameRows(frame: CellSurfaceFrame, from: number, to: number, key: strin
 function textRow(text: string, key: string): ReactElement {
   return createElement(
     "div",
-    { key, className: "flex-row", style: { height: cells(1) } },
+    { key, className: "flex-row", style: { height: rowsHigh(1) } },
     createElement("span", { className: "font-mono" }, text),
   );
 }
@@ -310,7 +310,7 @@ export function TerminalSurface(props: TerminalSurfaceProps): ReactElement {
         "aria-valuetext": valueText(state, frame, history),
         "aria-disabled": !shown,
         children: undefined,
-        style: { ...resolved.style, width: cells(columns), height: cells(rows) },
+        style: { ...resolved.style, width: columnsWide(columns), height: rowsHigh(rows) },
       }),
       alt: label,
       protocol: surface?.protocol ?? TERMINAL_SURFACE_PROTOCOL,

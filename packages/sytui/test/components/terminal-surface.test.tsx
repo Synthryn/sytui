@@ -100,7 +100,7 @@ describe("TerminalSurface", () => {
     expect(surface?.kind).toBe("custom-surface");
     expect(surface?.emitted).toBe(true);
     expect(surface?.props.protocol).toBe("sytui.child-vt/0.1");
-    expect(surface?.props.style).toMatchObject({ width: "12ch", height: "3ch" });
+    expect(surface?.props.style).toMatchObject({ width: "12ch", height: "3lh" });
     const styles = mountedInstances().map((instance) => JSON.stringify(instance.props.style));
     expect(styles).toContainEqual(expect.stringContaining('"color":"red"'));
     expect(spokenValue(view, "region", "shell")).toBe("running 10x2");

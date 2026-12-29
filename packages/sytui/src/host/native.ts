@@ -64,7 +64,7 @@ export type {
   NativeGeometryVisibleChildAnchor,
   NativeGeometryWitness,
   NativeInteractionGeometry,
-} from "./native-geometry.ts";
+} from "./native-geometry-model.ts";
 export type { NativeCommitContext } from "./native-context.ts";
 export type {
   NativeFrameCell,

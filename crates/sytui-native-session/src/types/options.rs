@@ -201,8 +201,11 @@ pub struct NativeScrollCommand {
     pub kind: String,
     /// Native node under the pointer or holding focus; `to` names the container itself.
     pub node: String,
-    /// Rows of a `wheel` or `line`, pages of a `page`, the row of a `to`.
+    /// Rows of a `wheel` or `line`, pages of a `page`, the row of a `to` (a negative one is the
+    /// first row); columns when `axis` is `x`.
     pub amount: Option<i32>,
+    /// `x` moves columns; absent moves rows.
+    pub axis: Option<String>,
     /// Whether a `to` glides.
     pub smooth: Option<bool>,
     /// Milliseconds on the host's monotonic clock when the report was seen.

@@ -3,12 +3,13 @@
 use std::collections::BTreeMap;
 
 use super::context::SolveContext;
-use super::helpers::{IdMap, overflow_axes, scroll_axes};
+use super::helpers::{IdMap, reversed_axes, scroll_axes};
 use super::limits::LayoutError;
 use super::model::{
-    LayoutInset, LayoutNode, LayoutOverflow, LayoutPlacement, LayoutPosition, LayoutRect,
+    LayoutAxis, LayoutInset, LayoutNode, LayoutPlacement, LayoutPosition, LayoutRect, LayoutScroll,
     LayoutVisibleChildAnchor, PERCENT_BASIS_POINTS_PER_HUNDRED,
 };
+use super::overlay::StaticPosition;
 use super::paths::node_at_path;
 use super::reuse::Run;
 use super::solver::{LayoutTree, SolvedBox};
@@ -164,7 +165,8 @@ impl SolveContext<'_, '_> {
                 continue;
             }
             if child.is_viewport_rooted() {
-                self.place_overlay_root(child, node.id)?;
+                let flow = StaticPosition::after(node, index, &plans, content);
+                self.place_overlay_root(child, node.id, flow)?;
                 index += 1;
                 continue;
             }
@@ -339,21 +341,25 @@ impl SolveContext<'_, '_> {
         content: NodeBox,
         mut bounds: ScrollBounds,
     ) -> Result<ScrollGeometry, LayoutError> {
-        // The scrollport is the padding box: overflow before the content origin stays put while it
-        // sits inside the leading padding, and only the part beyond it becomes scrollable.
-        bounds.min_x = (bounds.min_x + i64::from(node.padding.left)).min(0);
-        bounds.min_y = (bounds.min_y + i64::from(node.padding.top)).min(0);
-        // A hidden or clipped box cannot be scrolled back to what lies before its origin.
-        let (overflow_x, overflow_y) = overflow_axes(node);
-        if overflow_x != LayoutOverflow::Scroll {
+        // Nothing scrolls back to what lies before the main start, which is the far edge of a
+        // reversed container.
+        let reversed = reversed_axes(node);
+        if !reversed.columns {
             bounds.min_x = 0;
         }
-        if overflow_y != LayoutOverflow::Scroll {
+        if !reversed.rows {
             bounds.min_y = 0;
         }
         let mut geometry =
             bounds.geometry(node.scroll, content.width, content.height, scroll_axes(node))?;
         if self.scroll_intents.contains(&(node.id, node.generation)) {
+            return Ok(geometry);
+        }
+        if reversed.columns && self.rests_at_main_start(node, LayoutAxis::Row) {
+            geometry.offset.columns = geometry.extent.width.saturating_sub(geometry.viewport.width);
+        }
+        if reversed.rows && self.rests_at_main_start(node, LayoutAxis::Column) {
+            geometry.offset.rows = geometry.extent.height.saturating_sub(geometry.viewport.height);
             return Ok(geometry);
         }
         // Keep the previous visible child row fixed unless the prior layout was at its end.
@@ -389,6 +395,26 @@ impl SolveContext<'_, '_> {
         Ok(geometry)
     }
 
+    /// Whether a reversed container opens now or still shows its main start, the far edge.
+    fn rests_at_main_start(&self, node: &LayoutNode, axis: LayoutAxis) -> bool {
+        let along = |scroll: LayoutScroll| match axis {
+            LayoutAxis::Row => scroll.columns,
+            LayoutAxis::Column => scroll.rows,
+        };
+        let shown = self.previous.and_then(|previous| {
+            let path = previous.node_paths.get(&(node.id, node.generation))?;
+            let prior = node_at_path(&previous.request.root, path)?;
+            Some((prior, previous_placement(previous, prior)?))
+        });
+        let Some((prior, owner)) = shown else { return along(node.scroll) == 0 };
+        let (extent, port) = match axis {
+            LayoutAxis::Row => (owner.scroll_extent.width, owner.content_rect.width),
+            LayoutAxis::Column => (owner.scroll_extent.height, owner.content_rect.height),
+        };
+        along(prior.scroll) == along(node.scroll)
+            && along(owner.scroll_offset) >= extent.saturating_sub(port)
+    }
+
     fn previous_scroll_anchor(&self, node: &LayoutNode) -> Option<ScrollAnchor> {
         let previous = self.previous?;
         let path = previous.node_paths.get(&(node.id, node.generation))?;
@@ -409,7 +435,7 @@ impl SolveContext<'_, '_> {
         }
         // CSS scroll anchoring is suppressed at the scroll origin: content that grows above the
         // first visible child leaves a container at its start instead of pushing it down.
-        if previous_owner.scroll_offset.rows == 0 {
+        if previous_owner.scroll_offset.rows == 0 || node.scroll_style.unanchored {
             return None;
         }
 
@@ -486,7 +512,10 @@ pub(super) fn committed_scroll_anchors(
                     node.children.iter().filter_map(|child| {
                         // A sticky child keeps its screen row while the content moves under it, so it
                         // cannot tell how far the content moved: never anchor to it.
-                        if !child.is_in_flow() || child.position == LayoutPosition::Sticky {
+                        if !child.is_in_flow()
+                            || child.position == LayoutPosition::Sticky
+                            || child.scroll_style.unanchored
+                        {
                             return None;
                         }
                         let placement = placement_of(child.id)?;

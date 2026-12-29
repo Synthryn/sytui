@@ -121,8 +121,8 @@ impl Engine {
         }
     }
 
-    /// Set the measured cell size that resolves pixel-derived lengths; `None` restores the 8x16
-    /// fallback. A change drops the retained layout.
+    /// Set the measured cell size frames draw pixels on; `None` where they draw cells only. A
+    /// change drops the retained layout.
     pub fn set_cell_pixel_metrics(&mut self, metrics: Option<crate::PixelDimensions>) {
         if self.state.cell_pixel_metrics == metrics {
             return;
@@ -132,6 +132,17 @@ impl Engine {
         self.state.hit_style_revision += 1;
         self.state.layout_cache.clear_snapshot();
         self.state.render_cache.clear();
+    }
+
+    /// Set the cell size the terminal's window size gives. It resolves lengths where frames draw
+    /// cells only; `None` assumes 8x16 pixels there. A change drops the retained layout.
+    pub fn set_reported_cell_size(&mut self, cell: Option<crate::PixelDimensions>) {
+        let before = self.state.layout_cell();
+        self.state.reported_cell = cell;
+        if self.state.layout_cell() != before {
+            self.state.layout_cache.clear_snapshot();
+            self.state.render_cache.clear();
+        }
     }
 
     /// Set the terminal's default foreground and background, which text drawn as pixels uses where

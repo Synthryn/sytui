@@ -611,6 +611,8 @@ pub(super) fn parse_justify(value: &PropertyValue) -> Result<LayoutJustify, Layo
             "start" => Ok(LayoutJustify::Start),
             "center" => Ok(LayoutJustify::Center),
             "end" => Ok(LayoutJustify::End),
+            "safe center" => Ok(LayoutJustify::SafeCenter),
+            "safe end" => Ok(LayoutJustify::SafeEnd),
             "space-between" => Ok(LayoutJustify::SpaceBetween),
             "space-around" => Ok(LayoutJustify::SpaceAround),
             "space-evenly" => Ok(LayoutJustify::SpaceEvenly),
@@ -628,6 +630,8 @@ pub(super) fn parse_align(value: &PropertyValue) -> Result<LayoutAlign, LayoutMa
             "start" => Ok(LayoutAlign::Start),
             "center" => Ok(LayoutAlign::Center),
             "end" => Ok(LayoutAlign::End),
+            "safe center" => Ok(LayoutAlign::SafeCenter),
+            "safe end" => Ok(LayoutAlign::SafeEnd),
             "stretch" => Ok(LayoutAlign::Stretch),
             "baseline" => Ok(LayoutAlign::Baseline),
             _ => Err(LayoutMappingError::invalid(
@@ -658,6 +662,8 @@ pub(super) fn parse_align_content(
             "start" => Ok(LayoutAlign::Start),
             "center" => Ok(LayoutAlign::Center),
             "end" => Ok(LayoutAlign::End),
+            "safe center" => Ok(LayoutAlign::SafeCenter),
+            "safe end" => Ok(LayoutAlign::SafeEnd),
             "stretch" => Ok(LayoutAlign::Stretch),
             "baseline" => Ok(LayoutAlign::Baseline),
             "space-between" => Ok(LayoutAlign::SpaceBetween),
@@ -754,7 +760,8 @@ impl PaintLengths {
             return self.cells(value, key, axis);
         }
         let mut context = self.context;
-        context.pixel_metrics = crate::PixelDimensions::try_new(1, 1).ok();
+        context.pixel_metrics =
+            crate::PixelDimensions::try_new(1, 1).ok().map(crate::CellMetrics::whole);
         self.mapper.cells(value, key, &context, axis, self.containing_available)
     }
 

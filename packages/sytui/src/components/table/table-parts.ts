@@ -415,7 +415,7 @@ export function HeaderRow(props: HeaderRowProps): ReactElement {
       ),
       style: {
         position: "sticky",
-        top: `${String(top)}ch`,
+        top: `${String(top)}lh`,
         zIndex: 1,
         // The windowed layout gives the header exactly its rows; a border would take one of them.
         ...(height === null

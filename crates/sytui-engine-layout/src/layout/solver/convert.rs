@@ -1,9 +1,9 @@
 use super::{
     AlignContent, AlignItems, Dimension, GridPlacement, JustifyContent, LayoutAlign,
-    LayoutAspectRatio, LayoutGridBound, LayoutGridLine, LayoutGridTrack, LayoutInset,
-    LayoutJustify, LayoutLength, LayoutOverflow, LengthPercentage, LengthPercentageAuto,
-    MaxTrackSizingFunction, MinTrackSizingFunction, Overflow, PERCENT_BASIS_POINTS_PER_HUNDRED,
-    TaffyGridLine, TrackSizingFunction,
+    LayoutAspectRatio, LayoutContentSize, LayoutGridBound, LayoutGridLine, LayoutGridTrack,
+    LayoutInset, LayoutJustify, LayoutLength, LayoutOverflow, LengthPercentage,
+    LengthPercentageAuto, MaxTrackSizingFunction, MinTrackSizingFunction, Overflow,
+    PERCENT_BASIS_POINTS_PER_HUNDRED, TaffyGridLine, TrackSizingFunction,
 };
 
 #[expect(
@@ -55,6 +55,19 @@ pub(super) fn dimension(value: LayoutLength) -> Dimension {
     }
 }
 
+/// `length`, unless the property names a content size.
+pub(super) fn content_dimension(
+    length: LayoutLength,
+    content: Option<LayoutContentSize>,
+) -> Dimension {
+    match content {
+        Some(LayoutContentSize::Min) => Dimension::min_content(),
+        Some(LayoutContentSize::Max) => Dimension::max_content(),
+        Some(LayoutContentSize::Fit) => Dimension::fit_content(),
+        None => dimension(length),
+    }
+}
+
 #[expect(
     clippy::cast_precision_loss,
     clippy::cast_possible_truncation,
@@ -101,6 +114,8 @@ pub(super) fn item_alignment(value: LayoutAlign) -> AlignItems {
         LayoutAlign::Start => AlignItems::FLEX_START,
         LayoutAlign::Center => AlignItems::CENTER,
         LayoutAlign::End => AlignItems::FLEX_END,
+        LayoutAlign::SafeCenter => AlignItems::SAFE_CENTER,
+        LayoutAlign::SafeEnd => AlignItems::SAFE_FLEX_END,
         LayoutAlign::Baseline => AlignItems::BASELINE,
         LayoutAlign::Stretch
         | LayoutAlign::SpaceBetween
@@ -114,6 +129,8 @@ pub(super) fn content_alignment(value: LayoutAlign) -> AlignContent {
         LayoutAlign::Start | LayoutAlign::Baseline => AlignContent::FLEX_START,
         LayoutAlign::Center => AlignContent::CENTER,
         LayoutAlign::End => AlignContent::FLEX_END,
+        LayoutAlign::SafeCenter => AlignContent::SAFE_CENTER,
+        LayoutAlign::SafeEnd => AlignContent::SAFE_FLEX_END,
         LayoutAlign::Stretch => AlignContent::STRETCH,
         LayoutAlign::SpaceBetween => AlignContent::SPACE_BETWEEN,
         LayoutAlign::SpaceAround => AlignContent::SPACE_AROUND,
@@ -129,13 +146,18 @@ pub(super) fn justification(value: LayoutJustify) -> JustifyContent {
         LayoutJustify::SpaceBetween => JustifyContent::SPACE_BETWEEN,
         LayoutJustify::SpaceAround => JustifyContent::SPACE_AROUND,
         LayoutJustify::SpaceEvenly => JustifyContent::SPACE_EVENLY,
+        LayoutJustify::SafeCenter => JustifyContent::SAFE_CENTER,
+        LayoutJustify::SafeEnd => JustifyContent::SAFE_FLEX_END,
         LayoutJustify::Stretch => JustifyContent::STRETCH,
     }
 }
 
 fn track_min(bound: LayoutGridBound) -> MinTrackSizingFunction {
     match bound {
-        LayoutGridBound::Auto | LayoutGridBound::Fr(_) => MinTrackSizingFunction::auto(),
+        LayoutGridBound::Auto
+        | LayoutGridBound::Fr(_)
+        | LayoutGridBound::FitContent(_)
+        | LayoutGridBound::FitContentPercent(_) => MinTrackSizingFunction::auto(),
         LayoutGridBound::MinContent => MinTrackSizingFunction::min_content(),
         LayoutGridBound::MaxContent => MinTrackSizingFunction::max_content(),
         LayoutGridBound::Fixed(cells) => MinTrackSizingFunction::length(float(cells)),
@@ -150,6 +172,10 @@ fn track_max(bound: LayoutGridBound) -> MaxTrackSizingFunction {
         LayoutGridBound::MaxContent => MaxTrackSizingFunction::max_content(),
         LayoutGridBound::Fixed(cells) => MaxTrackSizingFunction::length(float(cells)),
         LayoutGridBound::Percent(points) => MaxTrackSizingFunction::percent(percent(points)),
+        LayoutGridBound::FitContent(cells) => MaxTrackSizingFunction::fit_content_px(float(cells)),
+        LayoutGridBound::FitContentPercent(points) => {
+            MaxTrackSizingFunction::fit_content_percent(percent(points))
+        }
         LayoutGridBound::Fr(milli) => MaxTrackSizingFunction::fr(float(milli) / 1000.0),
     }
 }
@@ -158,21 +184,34 @@ pub(super) fn track(track: LayoutGridTrack) -> TrackSizingFunction {
     TrackSizingFunction { min: track_min(track.min), max: track_max(track.max) }
 }
 
-pub(super) fn placement(line: LayoutGridLine) -> GridPlacement {
+pub(super) fn placement(line: &LayoutGridLine) -> GridPlacement {
     match line {
         LayoutGridLine::Auto => GridPlacement::Auto,
-        LayoutGridLine::Line(index) => {
+        &LayoutGridLine::Line(index) => {
             GridPlacement::from_line_index(i16::try_from(index).unwrap_or(i16::MAX))
         }
-        LayoutGridLine::Span(count) => {
+        &LayoutGridLine::Span(count) => {
             GridPlacement::Span(u16::try_from(count).unwrap_or(u16::MAX))
+        }
+        LayoutGridLine::Named(name, index) => GridPlacement::NamedLine(
+            name.as_ref().into(),
+            i16::try_from(*index).unwrap_or(i16::MAX),
+        ),
+        &LayoutGridLine::NamedSpan(ref name, count) => {
+            GridPlacement::NamedSpan(name.as_ref().into(), u16::try_from(count).unwrap_or(u16::MAX))
         }
     }
 }
 
-pub(super) fn root_dimension(length: LayoutLength, viewport: u32) -> Dimension {
+pub(super) fn root_dimension(
+    length: LayoutLength,
+    content: Option<LayoutContentSize>,
+    viewport: u32,
+) -> Dimension {
     match length {
-        LayoutLength::Auto | LayoutLength::Flex { .. } => Dimension::length(float(viewport)),
-        other => dimension(other),
+        LayoutLength::Auto | LayoutLength::Flex { .. } if content.is_none() => {
+            Dimension::length(float(viewport))
+        }
+        other => content_dimension(other, content),
     }
 }

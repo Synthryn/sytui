@@ -4,6 +4,7 @@ use super::model::{
     LayoutAlign, LayoutAxis, LayoutInset, LayoutInsets, LayoutJustify, LayoutLength, LayoutNode,
     LayoutOverflow, LayoutPosition, LayoutPositionInsets, LayoutRect, LayoutScrollAxes,
 };
+use super::style::LayoutDisplay;
 
 pub(crate) fn intersect(left: Option<LayoutRect>, right: LayoutRect) -> Option<LayoutRect> {
     let left = left?;
@@ -187,6 +188,8 @@ pub(crate) fn fingerprint_layout_justify(hash: &mut u64, justify: LayoutJustify)
             LayoutJustify::SpaceAround => 4,
             LayoutJustify::SpaceEvenly => 5,
             LayoutJustify::Stretch => 6,
+            LayoutJustify::SafeCenter => 7,
+            LayoutJustify::SafeEnd => 8,
         },
     );
 }
@@ -203,6 +206,8 @@ pub(crate) fn fingerprint_layout_align(hash: &mut u64, align: LayoutAlign) {
             LayoutAlign::SpaceBetween => 5,
             LayoutAlign::SpaceAround => 6,
             LayoutAlign::SpaceEvenly => 7,
+            LayoutAlign::SafeCenter => 8,
+            LayoutAlign::SafeEnd => 9,
         },
     );
 }
@@ -248,8 +253,41 @@ pub(crate) fn fingerprint_layout_length(hash: &mut u64, length: LayoutLength) {
     }
 }
 
-pub(crate) fn overflow_axes(node: &LayoutNode) -> (LayoutOverflow, LayoutOverflow) {
+pub(crate) fn authored_overflow(node: &LayoutNode) -> (LayoutOverflow, LayoutOverflow) {
     (node.overflow_x.unwrap_or(node.overflow), node.overflow_y.unwrap_or(node.overflow))
+}
+
+/// The overflow of each axis as CSS computes it: beside an axis that scrolls or hides, `visible`
+/// scrolls once its content is too long and `clip` hides.
+pub(crate) fn overflow_axes(node: &LayoutNode) -> (LayoutOverflow, LayoutOverflow) {
+    let (horizontal, vertical) = authored_overflow(node);
+    if !horizontal.contains() && !vertical.contains() {
+        return (horizontal, vertical);
+    }
+    let computed = |overflow| match overflow {
+        LayoutOverflow::Visible => LayoutOverflow::Scroll,
+        LayoutOverflow::Clip => LayoutOverflow::Hidden,
+        LayoutOverflow::Hidden | LayoutOverflow::Scroll => overflow,
+    };
+    (computed(horizontal), computed(vertical))
+}
+
+/// The axes a person can scroll.
+pub(crate) fn user_scroll_axes(node: &LayoutNode) -> LayoutScrollAxes {
+    let (horizontal, vertical) = overflow_axes(node);
+    LayoutScrollAxes {
+        columns: horizontal == LayoutOverflow::Scroll,
+        rows: vertical == LayoutOverflow::Scroll,
+    }
+}
+
+/// The axes whose main start is their far edge: such a container opens scrolled to that edge.
+pub(crate) fn reversed_axes(node: &LayoutNode) -> LayoutScrollAxes {
+    let reversed = node.reverse && node.display == LayoutDisplay::Flex;
+    LayoutScrollAxes {
+        columns: reversed && node.direction == LayoutAxis::Row,
+        rows: reversed && node.direction == LayoutAxis::Column,
+    }
 }
 
 pub(crate) fn scroll_axes(node: &LayoutNode) -> LayoutScrollAxes {
@@ -264,7 +302,7 @@ pub(crate) fn scroll_axes(node: &LayoutNode) -> LayoutScrollAxes {
 }
 
 pub(crate) fn scrollbar_gutters(node: &LayoutNode) -> (u32, u32) {
-    let (horizontal, vertical) = overflow_axes(node);
+    let (horizontal, vertical) = authored_overflow(node);
     (
         if vertical.reserves_scrollbar() { node.scrollbar_width } else { 0 },
         if horizontal.reserves_scrollbar() { node.scrollbar_width } else { 0 },

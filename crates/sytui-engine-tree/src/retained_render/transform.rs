@@ -102,7 +102,7 @@ fn own(
     let [sx, sy] = numbers::<SCALE_NUMBERS>(node, "scale").unwrap_or([1.0; SCALE_NUMBERS]);
     let (width, height) = (f64::from(bounds.width), f64::from(bounds.height));
     let tx = scale.device(x_px) + x_percent / 100.0 * width + x_ch * f64::from(cell.0);
-    let ty = scale.device(y_px) + y_percent / 100.0 * height + y_ch * f64::from(cell.1);
+    let ty = scale.device(y_px) + y_percent / 100.0 * height + y_ch * f64::from(cell.0);
     let (cx, cy) = (f64::from(bounds.x) + width / 2.0, f64::from(bounds.y) + height / 2.0);
     Affine { sx, sy, tx: cx - sx * cx + tx, ty: cy - sy * cy + ty }
 }

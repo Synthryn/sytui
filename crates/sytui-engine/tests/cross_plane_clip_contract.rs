@@ -30,6 +30,8 @@ fn placement() -> LayoutPlacement {
         scroll_extent: LayoutSize { width: 4, height: 2 },
         scroll_offset: LayoutScroll::default(),
         scroll_axes: sytui_engine::LayoutScrollAxes::default(),
+        user_scroll_axes: sytui_engine::LayoutScrollAxes::default(),
+        scroll_style: sytui_engine::LayoutScrollStyle::default(),
         visible: true,
         is_overlay: false,
         cell_fallback: false,

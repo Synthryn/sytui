@@ -25,7 +25,7 @@ describe("Canvas", () => {
     expect(canvas.kind).toBe("view");
     expect(canvas.props["canvas.paths"]).toBeInstanceOf(Uint8Array);
     expect(canvas.props["canvas.alt"]).toBe("Box");
-    expect(canvas.props.style).toMatchObject({ width: "16ch", height: "3ch" });
+    expect(canvas.props.style).toMatchObject({ width: "16ch", height: "3lh" });
   });
 
   it("draws the author fallback on the cell route, or the shapes as blocks", async () => {

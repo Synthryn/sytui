@@ -307,12 +307,12 @@ describe("virtualizer in cells", () => {
 });
 
 describe("layouts", () => {
-  it("spacers are written in ch, the one unit that is exactly one cell at every cell size", () => {
+  it("spacers are written in lh, the one unit that is exactly one row at every cell size", () => {
     expect((spacer("k", 9_999).props as { style: unknown }).style).toEqual({
-      height: "9999ch",
+      height: "9999lh",
       flexShrink: 0,
     });
-    expect(cellHeight(3)).toEqual({ height: "3ch", flexShrink: 0 });
+    expect(cellHeight(3)).toEqual({ height: "3lh", flexShrink: 0 });
   });
 
   it("ListLayout positions items and sections from rowHeight, headingHeight and padding", async () => {

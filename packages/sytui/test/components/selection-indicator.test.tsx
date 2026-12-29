@@ -149,7 +149,7 @@ describe("SharedElement and SelectionIndicator", () => {
   it("offsets a box back to where another was: centre to centre, size ratio", () => {
     const from = { column: 2, row: 1, width: 8, height: 1 };
     const to = { column: 20, row: 3, width: 4, height: 1 };
-    expect(offsetStyle(from, to)).toEqual({ translate: "-16ch -2ch", scale: "2 1" });
+    expect(offsetStyle(from, to)).toEqual({ translate: "-16ch -2lh", scale: "2 1" });
     expect(offsetStyle(from, { ...to, width: 0, height: 0 })).toMatchObject({ scale: "1 1" });
   });
 
@@ -170,7 +170,7 @@ describe("SharedElement and SelectionIndicator", () => {
     const back = columnOf(alpha) - columnOf(bravo);
     expect(shifted).toMatchObject({
       visibility: "visible",
-      translate: `${back}ch 0ch`,
+      translate: `${back}ch 0lh`,
       scale: "1 1",
       transitionProperty: "translate, scale",
       transitionDuration: "1ms",

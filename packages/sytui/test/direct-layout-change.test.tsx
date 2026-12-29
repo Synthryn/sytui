@@ -106,15 +106,15 @@ describe("cell lengths", () => {
     mounted = null;
   });
 
-  it("lays out 10,000ch and 10,000em as 10,000 rows", async () => {
-    const held: { ch: DirectHandle | null; em: DirectHandle | null } = { ch: null, em: null };
+  it("lays out 10,000lh and 10,000em as 10,000 rows", async () => {
+    const held: { lh: DirectHandle | null; em: DirectHandle | null } = { lh: null, em: null };
     await mount(
       createElement(
         "view",
         { className: "overflow-y-auto" },
         createElement("view", {
-          ref: (node: DirectHandle | null) => (held.ch = node),
-          style: { height: "10000ch", flexShrink: 0 },
+          ref: (node: DirectHandle | null) => (held.lh = node),
+          style: { height: "10000lh", flexShrink: 0 },
         }),
         createElement("view", {
           ref: (node: DirectHandle | null) => (held.em = node),
@@ -122,7 +122,7 @@ describe("cell lengths", () => {
         }),
       ),
     );
-    expect(held.ch?.getRect()?.height).toBe(10_000);
+    expect(held.lh?.getRect()?.height).toBe(10_000);
     expect(held.em?.getRect()?.height).toBe(10_000);
   });
 });

@@ -20,7 +20,7 @@ import type {
   NativeGeometryPlacement,
   NativeGeometryWitness,
   NativeInteractionGeometry,
-} from "../../src/host/native-geometry.ts";
+} from "../../src/host/native-geometry-model.ts";
 import { spyOnRegistryReplacements } from "../support/spies.ts";
 import { adoptRenderProjection } from "../../src/host/native-interaction-projection.ts";
 import {

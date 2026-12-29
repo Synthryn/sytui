@@ -25,7 +25,8 @@ use super::model::{
     LayoutSize, LayoutViewport, PERCENT_BASIS_POINTS_PER_HUNDRED,
 };
 use super::style::{
-    LayoutAspectRatio, LayoutDisplay, LayoutGridBound, LayoutGridLine, LayoutGridTrack, LayoutText,
+    LayoutAspectRatio, LayoutContentSize, LayoutDisplay, LayoutGridBound, LayoutGridLine,
+    LayoutGridTrack, LayoutText,
 };
 
 mod convert;
@@ -176,7 +177,7 @@ pub(crate) struct LayoutTree {
 }
 
 fn parent_context(node: &LayoutNode) -> ParentContext {
-    let (horizontal, vertical) = super::helpers::overflow_axes(node);
+    let (horizontal, vertical) = super::helpers::authored_overflow(node);
     ParentContext {
         flex: node.display == LayoutDisplay::Flex,
         block: node.display == LayoutDisplay::Block,
@@ -187,38 +188,6 @@ fn parent_context(node: &LayoutNode) -> ParentContext {
         }
         .contains(),
         align: node.align,
-    }
-}
-
-/// Whether a node has measured first-line baseline evidence. Items without it
-/// align to the cross start instead of synthesizing a baseline from their bottom
-/// edge, which has no meaning for terminal cells.
-///
-/// The scan is O(depth) per baseline-aligned item.
-pub(super) fn baseline_evidence(node: &LayoutNode) -> bool {
-    if node.baseline.is_some() {
-        return true;
-    }
-    if node.wrap || node.children.is_empty() {
-        return false;
-    }
-    let is_row = node.direction == LayoutAxis::Row;
-    let simple = |align: LayoutAlign| {
-        matches!(align, LayoutAlign::Start | LayoutAlign::Stretch | LayoutAlign::Baseline)
-    };
-    if node.reverse
-        || !matches!(node.justify, LayoutJustify::Start | LayoutJustify::Stretch)
-        || (is_row && !simple(node.align))
-    {
-        return false;
-    }
-    let mut flow = node.children.iter().filter(|child| child.is_in_flow());
-    if is_row {
-        let children: Vec<&LayoutNode> = flow.map(|child| &**child).collect();
-        children.iter().all(|child| simple(child.align_self.unwrap_or(node.align)))
-            && children.iter().any(|child| baseline_evidence(child))
-    } else {
-        flow.next().is_some_and(|child| baseline_evidence(child))
     }
 }
 

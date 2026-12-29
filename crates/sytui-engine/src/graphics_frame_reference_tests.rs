@@ -258,6 +258,8 @@ fn pixel_scroll_projection_preserves_negative_destination_and_current_clip() {
             scroll_extent: LayoutSize { width: 8, height: 1 },
             scroll_offset: LayoutScroll::default(),
             scroll_axes: LayoutScrollAxes::default(),
+            user_scroll_axes: LayoutScrollAxes::default(),
+            scroll_style: LayoutScrollStyle::default(),
             visible: true,
             is_overlay: false,
             cell_fallback: false,

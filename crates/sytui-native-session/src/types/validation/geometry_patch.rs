@@ -6,7 +6,10 @@ use super::super::{
     NativeGeometryPlacement, NativeGeometryTarget, NativeGeometryVisibleChildAnchor,
     NativeGeometryWitness, NativeId, NativeInteractionGeometry,
 };
-use super::geometry::{native_geometry_rect, native_scroll_extent, native_scroll_offset};
+use super::geometry::{
+    native_geometry_rect, native_scroll_extent, native_scroll_locked, native_scroll_margin,
+    native_scroll_offset, native_scroll_padding,
+};
 use super::geometry_shift::{optional_shifted_by, rect_shift};
 
 /// The anchors of the scroll owners at these positions, replacing the ones the owners held.
@@ -116,6 +119,9 @@ impl NativeInteractionGeometry {
                 placement.scroll_extent = native_scroll_extent(new);
                 placement.scroll_offset = native_scroll_offset(new);
                 placement.visible = new.visible;
+                placement.scroll_margin = native_scroll_margin(new);
+                placement.scroll_padding = native_scroll_padding(new);
+                placement.scroll_locked = native_scroll_locked(new);
                 if anchor.is_some() {
                     placement.visible_child_anchor = anchor;
                 }
@@ -225,17 +231,24 @@ fn is_shift(new: &LayoutPlacement, old: &NativeGeometryPlacement) -> bool {
     let clipped = new.clipped_rect.map(native_geometry_rect);
     optional_shifted_by(Some(&old.content_rect), Some(&native_geometry_rect(new.content_rect)), by)
         && optional_shifted_by(old.clipped_rect.as_ref(), clipped.as_ref(), by)
-        && native_scroll_extent(new) == old.scroll_extent
-        && native_scroll_offset(new) == old.scroll_offset
+        && same_scroll(new, old)
         && new.visible == old.visible
+}
+
+/// Whether `new` scrolls, and is scrolled to, as `old` records.
+fn same_scroll(new: &LayoutPlacement, old: &NativeGeometryPlacement) -> bool {
+    native_scroll_extent(new) == old.scroll_extent
+        && native_scroll_offset(new) == old.scroll_offset
+        && native_scroll_margin(new) == old.scroll_margin
+        && native_scroll_padding(new) == old.scroll_padding
+        && native_scroll_locked(new) == old.scroll_locked
 }
 
 fn same_geometry(new: &LayoutPlacement, old: &NativeGeometryPlacement) -> bool {
     native_geometry_rect(new.rect) == old.rect
         && native_geometry_rect(new.content_rect) == old.content_rect
         && new.clipped_rect.map(native_geometry_rect) == old.clipped_rect
-        && native_scroll_extent(new) == old.scroll_extent
-        && native_scroll_offset(new) == old.scroll_offset
+        && same_scroll(new, old)
         && new.visible == old.visible
 }
 

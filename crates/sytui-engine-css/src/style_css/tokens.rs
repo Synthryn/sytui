@@ -21,6 +21,7 @@ pub(super) enum Tok {
     Str(String),
     Func(String, Vec<Tok>),
     Paren(Vec<Tok>),
+    Bracket(Vec<Tok>),
     Comma,
     Slash,
     Plus,
@@ -156,7 +157,11 @@ impl Lexer<'_> {
             b'+' => Ok(self.single(Tok::Plus)),
             b'(' => {
                 self.at += 1;
-                Ok(Tok::Paren(self.sequence(depth + 1)?))
+                Ok(Tok::Paren(self.sequence(depth + 1, b')')?))
+            }
+            b'[' => {
+                self.at += 1;
+                Ok(Tok::Bracket(self.sequence(depth + 1, b']')?))
             }
             b'#' => {
                 self.at += 1;
@@ -195,7 +200,7 @@ impl Lexer<'_> {
                 };
                 if self.peek(0) == Some(b'(') {
                     self.at += 1;
-                    return Ok(Tok::Func(name, self.sequence(depth + 1)?));
+                    return Ok(Tok::Func(name, self.sequence(depth + 1, b')')?));
                 }
                 Ok(Tok::Ident(name))
             }
@@ -208,18 +213,18 @@ impl Lexer<'_> {
         tok
     }
 
-    /// Tokens up to the matching `)` (consumed) or end of input at depth zero.
-    fn sequence(&mut self, depth: usize) -> Res<Vec<Tok>> {
+    /// Tokens up to the matching `close` (consumed) or end of input at depth zero.
+    fn sequence(&mut self, depth: usize, close: u8) -> Res<Vec<Tok>> {
         let mut out = Vec::new();
         loop {
             self.skip_space()?;
             match self.peek(0) {
                 None if depth == 0 => return Ok(out),
-                Some(b')') if depth > 0 => {
+                Some(byte) if byte == close && depth > 0 => {
                     self.at += 1;
                     return Ok(out);
                 }
-                Some(b')') | None => return invalid("unbalanced parenthesis"),
+                Some(b')' | b']') | None => return invalid("unbalanced parenthesis"),
                 Some(_) => out.push(self.token(depth)?),
             }
         }
@@ -231,7 +236,7 @@ pub(super) fn tokenize(text: &str) -> Res<Vec<Tok>> {
     if text.len() > MAX_TEXT_BYTES {
         return fail(Reason::LimitExceeded, "value exceeds 8192 bytes");
     }
-    Lexer { bytes: text.as_bytes(), text, at: 0, count: 0 }.sequence(0)
+    Lexer { bytes: text.as_bytes(), text, at: 0, count: 0 }.sequence(0, b')')
 }
 
 /// Resolved custom-property environment for one candidate set.

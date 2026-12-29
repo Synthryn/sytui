@@ -1,9 +1,11 @@
 use std::sync::{Arc, OnceLock};
 
 use super::helpers::{
-    fingerprint_bool, fingerprint_i32, fingerprint_option_u64, fingerprint_rect, fingerprint_u64,
+    fingerprint_bool, fingerprint_hashed, fingerprint_i32, fingerprint_option_u64,
+    fingerprint_rect, fingerprint_u64,
 };
 use super::model::LayoutPlacement;
+use super::scroll_style::LayoutScrollStyle;
 
 /// Placements in preorder/source order.
 ///
@@ -114,6 +116,11 @@ fn placement_digest(placement: &LayoutPlacement) -> u64 {
     fingerprint_u64(&mut lanes[3], u64::from(placement.scroll_offset.rows));
     fingerprint_bool(&mut lanes[0], placement.scroll_axes.columns);
     fingerprint_bool(&mut lanes[0], placement.scroll_axes.rows);
+    fingerprint_bool(&mut lanes[0], placement.user_scroll_axes.columns);
+    fingerprint_bool(&mut lanes[0], placement.user_scroll_axes.rows);
+    if placement.scroll_style != LayoutScrollStyle::default() {
+        fingerprint_hashed(&mut lanes[0], &placement.scroll_style);
+    }
     fingerprint_bool(&mut lanes[0], placement.visible);
     fingerprint_bool(&mut lanes[0], placement.is_overlay);
     fingerprint_bool(&mut lanes[0], placement.cell_fallback);

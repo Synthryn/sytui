@@ -623,6 +623,8 @@ fn placement_batch_resolves_at_the_layout_limit_without_rescans() {
             scroll_extent: LayoutSize { width: 1, height: 1 },
             scroll_offset: LayoutScroll::default(),
             scroll_axes: crate::LayoutScrollAxes::default(),
+            user_scroll_axes: crate::LayoutScrollAxes::default(),
+            scroll_style: crate::LayoutScrollStyle::default(),
             visible: true,
             is_overlay: false,
             cell_fallback: false,

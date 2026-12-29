@@ -1,23 +1,23 @@
 //! Lowers a node's style map into layout properties, one key group at a time.
 
-use crate::{LayoutCalc, LayoutCalcProperty};
+use crate::{LayoutCalc, LayoutCalcProperty, LayoutContentSize, LayoutContentSizes};
 
 use super::{
-    Arc, BTreeMap, KnownAxes, LayoutAlign, LayoutAxis, LayoutInset, LayoutLength, LayoutMapper,
+    Arc, BTreeMap, KnownAxes, LayoutAxis, LayoutInset, LayoutLength, LayoutMapper,
     LayoutMappingError, LayoutNode, LayoutOverflow, LayoutPositionInsets, LayoutText,
-    LayoutTextPolicy, PropertyValue, STYLE_ALIGN, STYLE_ALIGN_CONTENT, STYLE_ALIGN_ITEMS,
-    STYLE_ALIGN_SELF, STYLE_BORDER_BOTTOM_WIDTH, STYLE_BORDER_BOTTOM_WIDTH_CLASS,
-    STYLE_BORDER_LEFT_WIDTH, STYLE_BORDER_LEFT_WIDTH_CLASS, STYLE_BORDER_RIGHT_WIDTH,
-    STYLE_BORDER_RIGHT_WIDTH_CLASS, STYLE_BORDER_TOP_WIDTH, STYLE_BORDER_TOP_WIDTH_CLASS,
-    STYLE_BORDER_WIDTH, STYLE_BORDER_WIDTH_CLASS, STYLE_BOTTOM, STYLE_COLUMN_GAP, STYLE_DIRECTION,
-    STYLE_FLEX_BASIS, STYLE_FLEX_DIRECTION, STYLE_FLEX_GROW, STYLE_FLEX_SHRINK, STYLE_FLEX_WRAP,
-    STYLE_GAP, STYLE_HEIGHT, STYLE_INSET, STYLE_INSET_BLOCK, STYLE_INSET_INLINE, STYLE_JUSTIFY,
-    STYLE_JUSTIFY_CONTENT, STYLE_LEFT, STYLE_MARGIN, STYLE_MAX_HEIGHT, STYLE_MAX_WIDTH,
-    STYLE_MIN_HEIGHT, STYLE_MIN_WIDTH, STYLE_OVERFLOW, STYLE_OVERFLOW_X, STYLE_OVERFLOW_Y,
-    STYLE_PADDING, STYLE_PADDING_BLOCK, STYLE_PADDING_BOTTOM, STYLE_PADDING_INLINE,
-    STYLE_PADDING_LEFT, STYLE_PADDING_RIGHT, STYLE_PADDING_TOP, STYLE_POSITION, STYLE_REVERSE,
-    STYLE_RIGHT, STYLE_ROW_GAP, STYLE_SCROLLBAR_WIDTH, STYLE_TOP, STYLE_WIDTH,
-    StyleResolutionContext, StyleUnitAxis, apply_text_policy, lowered, parse_align,
+    LayoutTextPolicy, MarginSide, PropertyValue, STYLE_ALIGN, STYLE_ALIGN_CONTENT,
+    STYLE_ALIGN_ITEMS, STYLE_ALIGN_SELF, STYLE_BORDER_BOTTOM_WIDTH,
+    STYLE_BORDER_BOTTOM_WIDTH_CLASS, STYLE_BORDER_LEFT_WIDTH, STYLE_BORDER_LEFT_WIDTH_CLASS,
+    STYLE_BORDER_RIGHT_WIDTH, STYLE_BORDER_RIGHT_WIDTH_CLASS, STYLE_BORDER_TOP_WIDTH,
+    STYLE_BORDER_TOP_WIDTH_CLASS, STYLE_BORDER_WIDTH, STYLE_BORDER_WIDTH_CLASS, STYLE_BOTTOM,
+    STYLE_COLUMN_GAP, STYLE_DIRECTION, STYLE_FLEX_BASIS, STYLE_FLEX_DIRECTION, STYLE_FLEX_GROW,
+    STYLE_FLEX_SHRINK, STYLE_FLEX_WRAP, STYLE_GAP, STYLE_HEIGHT, STYLE_INSET, STYLE_INSET_BLOCK,
+    STYLE_INSET_INLINE, STYLE_JUSTIFY, STYLE_JUSTIFY_CONTENT, STYLE_LEFT, STYLE_MARGIN,
+    STYLE_MAX_HEIGHT, STYLE_MAX_WIDTH, STYLE_MIN_HEIGHT, STYLE_MIN_WIDTH, STYLE_OVERFLOW,
+    STYLE_OVERFLOW_X, STYLE_OVERFLOW_Y, STYLE_PADDING, STYLE_PADDING_BLOCK, STYLE_PADDING_BOTTOM,
+    STYLE_PADDING_INLINE, STYLE_PADDING_LEFT, STYLE_PADDING_RIGHT, STYLE_PADDING_TOP,
+    STYLE_POSITION, STYLE_REVERSE, STYLE_RIGHT, STYLE_ROW_GAP, STYLE_SCROLLBAR_WIDTH, STYLE_TOP,
+    STYLE_WIDTH, StyleResolutionContext, StyleUnitAxis, apply_text_policy, lowered, parse_align,
     parse_align_content, parse_align_self, parse_bool, parse_box_sizing, parse_direction,
     parse_display, parse_flex_direction, parse_flex_wrap, parse_justify, parse_overflow,
     parse_position, parse_text_align, set_margin, text_of, uniform_insets,
@@ -45,9 +45,6 @@ pub(super) struct StyleLowering<'a> {
     overflow_x: Option<LayoutOverflow>,
     overflow_y: Option<LayoutOverflow>,
     gap: Option<u32>,
-    content_width: bool,
-    /// Whether the parent stretches its children across a column.
-    pub(super) parent_stretches: bool,
     row_gap: Option<u32>,
     column_gap: Option<u32>,
     policy: LayoutTextPolicy,
@@ -79,12 +76,36 @@ impl<'a> StyleLowering<'a> {
             overflow_x: None,
             overflow_y: None,
             gap: None,
-            content_width: false,
-            parent_stretches: true,
             row_gap: None,
             column_gap: None,
             policy: LayoutTextPolicy::default(),
         }
+    }
+}
+
+/// Where the content size of the size property `key` is kept.
+fn content_size_slot<'a>(
+    sizes: &'a mut LayoutContentSizes,
+    key: &str,
+) -> Option<&'a mut Option<LayoutContentSize>> {
+    Some(match key {
+        STYLE_WIDTH => &mut sizes.width,
+        STYLE_HEIGHT => &mut sizes.height,
+        STYLE_MIN_WIDTH | "min-width" => &mut sizes.min_width,
+        STYLE_MAX_WIDTH | "max-width" => &mut sizes.max_width,
+        STYLE_MIN_HEIGHT | "min-height" => &mut sizes.min_height,
+        STYLE_MAX_HEIGHT | "max-height" => &mut sizes.max_height,
+        _ => return None,
+    })
+}
+
+fn content_size(value: &PropertyValue) -> Option<LayoutContentSize> {
+    let PropertyValue::Text(value) = value else { return None };
+    match value.as_str() {
+        "min-content" => Some(LayoutContentSize::Min),
+        "max-content" => Some(LayoutContentSize::Max),
+        "fit-content" => Some(LayoutContentSize::Fit),
+        _ => None,
     }
 }
 
@@ -107,6 +128,16 @@ impl LayoutMapper {
         axis: StyleUnitAxis,
     ) -> Result<u32, LayoutMappingError> {
         self.cells(value, key, low.context, axis, low.containing_available)
+    }
+
+    pub(super) fn margin_on(
+        &self,
+        value: &PropertyValue,
+        key: &str,
+        low: &StyleLowering<'_>,
+        axis: StyleUnitAxis,
+    ) -> Result<MarginSide, LayoutMappingError> {
+        self.margin_side(value, key, low.context, axis, low.containing_available)
     }
 
     /// Record every length the solver has to finish, in the order the values themselves apply.
@@ -211,17 +242,8 @@ impl LayoutMapper {
         let basis = lowered::Basis::new(context, axis, available);
         // Columns of the containing width in cells of this axis.
         let scale = if vertical {
-            let metric = |axis: StyleUnitAxis| {
-                i128::from(
-                    context
-                        .pixel_metrics
-                        .map_or_else(
-                            || axis.fallback_pixel_metric(),
-                            |metrics| axis.pixel_metric(metrics),
-                        )
-                        .max(1),
-                )
-            };
+            let cell = context.cell_metrics();
+            let metric = |axis| i128::from(cell.along(axis).max(1));
             (metric(StyleUnitAxis::Width), metric(StyleUnitAxis::Height))
         } else {
             (1, 1)
@@ -297,6 +319,7 @@ impl LayoutMapper {
             }
             STYLE_FLEX_BASIS | "flexBasis" => {
                 let axis = if low.parent_axis == LayoutAxis::Row { Width } else { Height };
+                node.content_sizes.flex_basis = content_size(value);
                 node.flex_basis =
                     self.flex_basis(value, key, low.context, low.containing_available, axis)?;
             }
@@ -318,6 +341,9 @@ impl LayoutMapper {
         low: &mut StyleLowering<'_>,
     ) -> Result<bool, LayoutMappingError> {
         use StyleUnitAxis::{Height, Width};
+        if let Some(slot) = content_size_slot(&mut node.content_sizes, key) {
+            *slot = content_size(value);
+        }
         match key {
             STYLE_HEIGHT => node.height = self.length_on(value, key, low, Height)?,
             STYLE_MIN_HEIGHT | "min-height" => {
@@ -396,21 +422,7 @@ impl LayoutMapper {
             STYLE_BORDER_LEFT_WIDTH | STYLE_BORDER_LEFT_WIDTH_CLASS => {
                 low.border_left = Some(self.cells_on(value, key, low, Width)?);
             }
-            STYLE_WIDTH => {
-                low.content_width = low.parent_axis == LayoutAxis::Column
-                    && matches!(
-                        value,
-                        PropertyValue::Text(text)
-                            if matches!(text.as_str(), "fit-content" | "max-content" | "min-content")
-                    );
-                // Outside a flex column the same three keywords shrink a block box to its content.
-                node.shrink_to_fit |= matches!(
-                    value,
-                    PropertyValue::Text(text)
-                        if matches!(text.as_str(), "fit-content" | "max-content" | "min-content")
-                );
-                node.width = self.length_on(value, key, low, Width)?;
-            }
+            STYLE_WIDTH => node.width = self.length_on(value, key, low, Width)?,
             STYLE_MARGIN | "margin-top" | "margin-right" | "margin-bottom" | "margin-left" => {
                 let (axis, sides): (_, &[usize]) = match key {
                     "margin-top" => (Height, &[0]),
@@ -419,8 +431,7 @@ impl LayoutMapper {
                     "margin-left" => (Width, &[3]),
                     _ => (Width, &[0, 1, 2, 3]),
                 };
-                let side =
-                    self.margin_side(value, key, low.context, axis, low.containing_available)?;
+                let side = self.margin_on(value, key, low, axis)?;
                 for index in sides {
                     set_margin(node, *index, side);
                 }
@@ -454,17 +465,20 @@ impl LayoutMapper {
         let (context, available) = (low.context, low.containing_available);
         match key {
             "grid-template-columns" => {
-                node.grid.columns = Self::tracks(value, key, context, Width, available, false)?;
+                node.grid.columns = Self::template(value, key, context, Width, available)?;
             }
             "grid-template-rows" => {
-                node.grid.rows = Self::tracks(value, key, context, Height, available, false)?;
+                node.grid.rows = Self::template(value, key, context, Height, available)?;
             }
             "grid-auto-columns" => {
-                node.grid.auto_columns = Self::tracks(value, key, context, Width, available, true)?;
+                node.grid.auto_columns =
+                    Self::implicit_tracks(value, key, context, Width, available)?;
             }
             "grid-auto-rows" => {
-                node.grid.auto_rows = Self::tracks(value, key, context, Height, available, true)?;
+                node.grid.auto_rows =
+                    Self::implicit_tracks(value, key, context, Height, available)?;
             }
+            "grid-template-areas" => node.grid.areas = lowered::parse_areas(text_of(value, key)?)?,
             "grid-auto-flow" => node.grid.flow = lowered::parse_flow(text_of(value, key)?)?,
             "grid-column-start" | "grid-column-end" | "grid-row-start" | "grid-row-end" => {
                 lowered::set_line(
@@ -591,7 +605,6 @@ impl LayoutMapper {
             overflow_x,
             overflow_y,
             gap,
-            content_width,
             row_gap,
             column_gap,
             policy,
@@ -635,11 +648,6 @@ impl LayoutMapper {
         }
         if let Some(value) = border_left {
             node.border.left = value;
-        }
-        // A content-sized width is not `auto`: in a column it does not stretch
-        // across the container, as in CSS.
-        if content_width && pending.parent_stretches && node.align_self.is_none() {
-            node.align_self = Some(LayoutAlign::Start);
         }
         if row_gap.is_some() || column_gap.is_some() {
             let shorthand = gap.unwrap_or(node.gap);

@@ -127,16 +127,25 @@ impl Engine {
         self.state.scroll_feel.is_active()
     }
 
-    /// Runs `commands` over the solved `layout` and returns the rows to set at once, at the
+    /// Runs `commands` over the solved `layout` and returns the offsets to set at once, at the
     /// motion clock's reading.
     pub fn run_scroll_commands(
         &mut self,
         commands: &[crate::ScrollCommand],
         layout: &crate::LayoutResult,
         reduced_motion: bool,
-    ) -> Vec<crate::ScrollRowRequest> {
+    ) -> Vec<crate::ScrollOffsetRequest> {
         let now = self.state.program_eval.motion.now_micros;
         self.state.scroll_feel.run(commands, &layout.placements, reduced_motion, now)
+    }
+
+    /// Where the containers the host itself scrolled come to rest in the solved `layout`.
+    pub fn rest_scrolled(
+        &mut self,
+        ports: &[(u64, crate::ScrollAxis)],
+        layout: &crate::LayoutResult,
+    ) -> Vec<crate::ScrollOffsetRequest> {
+        self.state.scroll_feel.rest(ports, &layout.placements)
     }
 
     /// Turns a focus reveal already applied into glides; false when it stays as made.
@@ -154,7 +163,7 @@ impl Engine {
         &mut self,
         layout: &crate::LayoutResult,
         reduced_motion: bool,
-    ) -> Vec<crate::ScrollRowRequest> {
+    ) -> Vec<crate::ScrollOffsetRequest> {
         let now = self.state.program_eval.motion.now_micros;
         self.state.scroll_feel.step(&layout.placements, reduced_motion, now)
     }
@@ -206,6 +215,12 @@ impl Engine {
 }
 
 impl EngineState {
+    /// The cell size that resolves lengths, the same on both routes; `None` keeps the 8x16
+    /// fallback.
+    pub(crate) fn layout_cell(&self) -> Option<crate::PixelDimensions> {
+        self.cell_pixel_metrics.or(self.reported_cell)
+    }
+
     /// The device cell the display fonts lay text out on; `None` where cells draw all text.
     pub(crate) fn display_font_cell(&self) -> Option<crate::PixelDimensions> {
         self.cell_pixel_metrics.filter(|_| self.pixel_text)
@@ -230,6 +245,7 @@ impl EngineState {
             layout_revision: 0,
             last_callback: None,
             cell_pixel_metrics: None,
+            reported_cell: None,
             default_colors: [None; 2],
             pixel_text: true,
             text_sizing: super::TextSizing::Off,

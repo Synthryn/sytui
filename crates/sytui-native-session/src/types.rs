@@ -21,12 +21,14 @@ pub use frame_inspection::{
     NativeFrameInspectionRead, NativeFrameInspectionWitness, NativeFrameLayoutObservation,
     NativeFrameProducerInspection,
 };
+pub use geometry_model::NativeGeometryAxes;
 pub use geometry_model::NativeGeometryHitRegion;
 pub use geometry_model::NativeGeometryMask;
 pub use geometry_model::NativeGeometryPacked;
 pub use geometry_model::NativeGeometryPlacement;
 pub use geometry_model::NativeGeometryRect;
 pub use geometry_model::NativeGeometryScroll;
+pub use geometry_model::NativeGeometrySides;
 pub use geometry_model::NativeGeometrySize;
 pub use geometry_model::NativeGeometryTarget;
 pub use geometry_model::NativeGeometryVisibleChildAnchor;

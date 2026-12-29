@@ -294,7 +294,7 @@ impl EngineState {
         let columns = viewport.map(|viewport| viewport.columns);
         // An unmeasured cell is assumed 1:2.
         let (cell_width, cell_height) = self
-            .cell_pixel_metrics
+            .layout_cell()
             .map_or((1, 2), |cell| (u64::from(cell.width()), u64::from(cell.height())));
         let portrait = viewport.map(|viewport| {
             u64::from(viewport.columns) * cell_width < u64::from(viewport.rows) * cell_height

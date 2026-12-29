@@ -38,6 +38,8 @@ fn placement(
         scroll_extent: LayoutSize { width: rect.width, height: rect.height },
         scroll_offset: LayoutScroll::default(),
         scroll_axes: LayoutScrollAxes::default(),
+        user_scroll_axes: LayoutScrollAxes::default(),
+        scroll_style: sytui_engine::LayoutScrollStyle::default(),
         visible: clipped.is_some(),
         is_overlay: false,
         cell_fallback: false,

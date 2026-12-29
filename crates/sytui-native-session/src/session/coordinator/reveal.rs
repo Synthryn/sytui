@@ -10,7 +10,7 @@ use sytui_protocol::{
 use super::super::types::ViewportSnapshot;
 use super::super::{BindingError, BindingResult, CommitContext, PendingCommit};
 
-const OFFSET_COLUMN: &str = "offsetColumn";
+pub(super) const OFFSET_COLUMN: &str = "offsetColumn";
 pub(super) const OFFSET_ROW: &str = "offsetRow";
 
 pub(in crate::session) fn solve_layout(

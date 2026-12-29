@@ -6,7 +6,7 @@ import type { NativeArtifactIdentity } from "./native-artifact-identity.ts";
 import type { NativeSelectionOptions } from "./native-artifact.ts";
 import type { NativeCommitContext } from "./native-context.ts";
 import type { NativeFrameSnapshot } from "./native-frame.ts";
-import type { NativeInteractionGeometry } from "./native-geometry.ts";
+import type { NativeInteractionGeometry } from "./native-geometry-model.ts";
 import type {
   NativeFrameInspectionQuery,
   NativeFrameInspectionRead,

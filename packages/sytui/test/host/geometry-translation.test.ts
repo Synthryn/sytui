@@ -4,7 +4,7 @@ import { shiftPlacement } from "../../src/host/geometry-translation.ts";
 import type {
   NativeGeometryPlacement,
   NativeGeometryRect,
-} from "../../src/host/native-geometry.ts";
+} from "../../src/host/native-geometry-model.ts";
 
 const rect = (column: number, row: number, width = 6, height = 2): NativeGeometryRect =>
   Object.freeze({ column, row, width, height });

@@ -13,6 +13,7 @@ mod paths;
 mod pixel_dimensions;
 mod placements;
 mod reuse;
+mod scroll_style;
 mod solver;
 mod style;
 mod text_flow;
@@ -40,13 +41,17 @@ pub use overlay_placement::{
 };
 pub use pixel_dimensions::PixelDimensions;
 pub use placements::LayoutPlacements;
+pub use scroll_style::{
+    LayoutScrollMargin, LayoutScrollPadding, LayoutScrollSnap, LayoutScrollStyle, LayoutSnapAlign,
+};
 pub use style::MAX_LAYOUT_GRID_TRACKS;
 pub use style::{
     LayoutAspectRatio, LayoutAutoMargin, LayoutCalc, LayoutCalcLength, LayoutCalcProperty,
-    LayoutDisplay, LayoutGrid, LayoutGridArea, LayoutGridBound, LayoutGridFlow, LayoutGridLine,
-    LayoutGridTrack, LayoutInline, LayoutMargin, LayoutOverflowWrap, LayoutPercentBounds,
-    LayoutText, LayoutTextPolicy, LayoutTextTransform, LayoutTextWrap, LayoutWhiteSpace,
-    LayoutWordBreak, LineMeasure, TextMeasure,
+    LayoutContentSize, LayoutContentSizes, LayoutDisplay, LayoutGrid, LayoutGridArea,
+    LayoutGridAreas, LayoutGridBound, LayoutGridFlow, LayoutGridLine, LayoutGridNamedArea,
+    LayoutGridRepeat, LayoutGridTemplate, LayoutGridTrack, LayoutInline, LayoutMargin,
+    LayoutOverflowWrap, LayoutPercentBounds, LayoutText, LayoutTextPolicy, LayoutTextTransform,
+    LayoutTextWrap, LayoutWhiteSpace, LayoutWordBreak, LineMeasure, TextMeasure,
 };
 pub use text_flow::{paint_text, single_line_advance};
 pub use work::MappingBase;

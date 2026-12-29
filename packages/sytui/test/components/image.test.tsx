@@ -35,7 +35,7 @@ describe("Image", () => {
     expect(image.props["image.fit"]).toBe("cover");
     expect(image.props["image.alt"]).toBe("Swatch");
     expect(image.props["image.crop"]).toBeInstanceOf(Uint8Array);
-    expect(image.props.style).toMatchObject({ width: "16ch", height: "3ch" });
+    expect(image.props.style).toMatchObject({ width: "16ch", height: "3lh" });
   });
 
   it("retains nearest-neighbour scaling only when asked for pixelated rendering", async () => {

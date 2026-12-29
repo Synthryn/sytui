@@ -23,7 +23,7 @@ import {
   type ChartSeriesInput,
 } from "./chart-model.ts";
 import { Canvas, MAX_CANVAS_CELLS } from "../canvas/canvas.ts";
-import { boundedCells, cells, safeText } from "../shared/cell-fallback.ts";
+import { boundedCells, columnsWide, rowsHigh, safeText } from "../shared/cell-fallback.ts";
 import {
   toIntrinsicProps,
   useRenderProps,
@@ -175,9 +175,9 @@ function chartLabels(labels: readonly ChartCanvasLabel[]): ReactElement {
           key: index,
           className: `absolute flex flex-row ${LABEL_ALIGN[label.align ?? "start"]}`,
           style: {
-            left: cells(label.column),
+            left: columnsWide(label.column),
             top: `${String(label.row * 16)}px`,
-            width: cells(textWidth(label.text)),
+            width: columnsWide(textWidth(label.text)),
           },
         },
         createElement(
@@ -215,7 +215,7 @@ function paintedPlot(
   );
   return createElement(
     "div",
-    { className: "relative", style: { width: cells(width), height: cells(height) } },
+    { className: "relative", style: { width: columnsWide(width), height: rowsHigh(height) } },
     createElement(Canvas, {
       alt: box.label,
       width,
@@ -305,7 +305,7 @@ export function Chart(props: ChartProps): ReactElement {
           "div",
           {
             className: "flex flex-row items-center justify-center text-muted-foreground",
-            style: { height: cells(height) },
+            style: { height: rowsHigh(height) },
           },
           createElement("span", null, status),
         );

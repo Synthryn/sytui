@@ -202,18 +202,18 @@ export function scrollable<P extends { className?: string | undefined }>(resolve
 }
 
 /**
- * `ch` is one cell at every cell size. The size is in the key because a spacer that shrinks under
+ * `lh` is one row at every cell size. The size is in the key because a spacer that shrinks under
  * the viewport would anchor the scroll and clamp the offset; a new node anchors nothing.
  */
 export function spacer(key: string, rows: number): ReactElement {
   return createElement("div", {
     key: `${key}:${rows}`,
-    style: { height: `${rows}ch`, flexShrink: 0 },
+    style: { height: `${rows}lh`, flexShrink: 0 },
   });
 }
 
 export function cellHeight(rows: number): { readonly height: string; readonly flexShrink: 0 } {
-  return { height: `${rows}ch`, flexShrink: 0 };
+  return { height: `${rows}lh`, flexShrink: 0 };
 }
 
 export interface VirtualRowsProps<T> {

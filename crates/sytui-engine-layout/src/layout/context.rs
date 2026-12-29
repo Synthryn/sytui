@@ -403,6 +403,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         fingerprint_option_u32(&mut hash, node.percent_bounds.max_width);
         fingerprint_option_u32(&mut hash, node.percent_bounds.min_height);
         fingerprint_option_u32(&mut hash, node.percent_bounds.max_height);
+        fingerprint_hashed(&mut hash, &node.content_sizes);
         fingerprint_hashed(&mut hash, &node.calc);
         fingerprint_style_fields(&mut hash, node);
         fingerprint_insets(&mut hash, node.padding);
@@ -423,6 +424,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         fingerprint_u64(&mut hash, u64::from(node.scrollbar_width));
         fingerprint_u64(&mut hash, u64::from(node.scroll.columns));
         fingerprint_u64(&mut hash, u64::from(node.scroll.rows));
+        fingerprint_hashed(&mut hash, &node.scroll_style);
         match node.intrinsic {
             Some(size) => {
                 fingerprint_u64(&mut hash, 1);
@@ -600,8 +602,8 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             }
         }
         for (label, tracks) in [
-            ("grid columns", &node.grid.columns),
-            ("grid rows", &node.grid.rows),
+            ("grid columns", &node.grid.columns.tracks),
+            ("grid rows", &node.grid.rows.tracks),
             ("grid auto columns", &node.grid.auto_columns),
             ("grid auto rows", &node.grid.auto_rows),
         ] {
@@ -611,8 +613,13 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             for track in tracks {
                 for bound in [track.min, track.max] {
                     match bound {
-                        LayoutGridBound::Fixed(value) => self.validate_dimension(value, label)?,
-                        LayoutGridBound::Percent(value) if value > MAX_PERCENT_BASIS_POINTS => {
+                        LayoutGridBound::Fixed(value) | LayoutGridBound::FitContent(value) => {
+                            self.validate_dimension(value, label)?;
+                        }
+                        LayoutGridBound::Percent(value)
+                        | LayoutGridBound::FitContentPercent(value)
+                            if value > MAX_PERCENT_BASIS_POINTS =>
+                        {
                             return Err(LayoutError::invalid(
                                 "grid track percentage exceeds 1000%",
                             ));
@@ -627,13 +634,17 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
                 }
             }
         }
-        let area = node.grid_area;
-        for line in [area.column_start, area.column_end, area.row_start, area.row_end] {
+        let area = &node.grid_area;
+        for line in [&area.column_start, &area.column_end, &area.row_start, &area.row_end] {
             let limit = i64::try_from(MAX_LAYOUT_GRID_TRACKS).unwrap_or(i64::MAX);
-            let magnitude = match line {
+            let magnitude = match *line {
                 LayoutGridLine::Auto => 0,
-                LayoutGridLine::Line(value) => i64::from(value).abs(),
-                LayoutGridLine::Span(value) => i64::from(value),
+                LayoutGridLine::Line(value) | LayoutGridLine::Named(_, value) => {
+                    i64::from(value).abs()
+                }
+                LayoutGridLine::Span(value) | LayoutGridLine::NamedSpan(_, value) => {
+                    i64::from(value)
+                }
             };
             if magnitude > limit
                 || matches!(line, LayoutGridLine::Line(0) | LayoutGridLine::Span(0))

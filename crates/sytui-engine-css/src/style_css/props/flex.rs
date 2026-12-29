@@ -131,10 +131,49 @@ pub(super) fn justify_item(word: &str) -> Res<&'static str> {
     })
 }
 
-pub(super) fn word(tokens: &[Tok]) -> Res<&str> {
+/// One alignment: a keyword, `safe` or `unsafe` before a position, or `first baseline`.
+///
+/// `safe` keeps an overflowing box at its start, which only a centred or end-aligned one leaves.
+pub(super) fn aligned(tokens: &[Tok], keyword: fn(&str) -> Res<&'static str>) -> Res<&'static str> {
+    let positioned = |word: &str| match keyword(word)? {
+        place @ ("start" | "center" | "end") => Ok(place),
+        _ => invalid("`safe` and `unsafe` take start, center or end"),
+    };
     match tokens {
-        [Tok::Ident(word)] => Ok(word),
-        _ => invalid("expected a single keyword"),
+        [Tok::Ident(word)] => keyword(word),
+        [Tok::Ident(first), Tok::Ident(baseline)] if baseline == "baseline" => {
+            match first.as_str() {
+                "first" => keyword(baseline),
+                "last" => unsupported(
+                    "`last baseline` is not supported: only the first line of a box has a baseline",
+                ),
+                _ => invalid("`baseline` takes `first` or `last` before it"),
+            }
+        }
+        [Tok::Ident(safety), Tok::Ident(word)] if safety == "unsafe" => positioned(word),
+        [Tok::Ident(safety), Tok::Ident(word)] if safety == "safe" => Ok(match positioned(word)? {
+            "center" => "safe center",
+            "end" => "safe end",
+            start => start,
+        }),
+        _ => invalid("an alignment is one keyword, or `safe` or `unsafe` and a position"),
+    }
+}
+
+/// The two alignments of a `place-*` value; the second repeats the first when it is left out.
+fn halves(tokens: &[Tok]) -> Res<(&[Tok], &[Tok])> {
+    let split = match tokens {
+        [Tok::Ident(word), _, ..]
+            if matches!(word.as_str(), "safe" | "unsafe" | "first" | "last") =>
+        {
+            2
+        }
+        _ => 1,
+    };
+    match tokens.split_at_checked(split) {
+        Some((first, [])) => Ok((first, first)),
+        Some((first, second)) => Ok((first, second)),
+        None => invalid("place-* takes one or two alignments"),
     }
 }
 
@@ -144,14 +183,10 @@ pub(super) fn place(
     first: fn(&str) -> Res<&'static str>,
     second: fn(&str) -> Res<&'static str>,
 ) -> Res<Fields> {
-    let (a, b) = match tokens {
-        [one] => (one, one),
-        [a, b] => (a, b),
-        _ => return invalid("place-* takes one or two keywords"),
-    };
+    let (a, b) = halves(tokens)?;
     Ok(vec![
-        (keys[0], LoweredValue::Keyword(first(word(std::slice::from_ref(a))?)?)),
-        (keys[1], LoweredValue::Keyword(second(word(std::slice::from_ref(b))?)?)),
+        (keys[0], LoweredValue::Keyword(aligned(a, first)?)),
+        (keys[1], LoweredValue::Keyword(aligned(b, second)?)),
     ])
 }
 

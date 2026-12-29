@@ -5,18 +5,23 @@ use taffy::prelude::{
     AlignItems, BoxSizing, Dimension, Display, FlexDirection, FlexWrap, GridAutoFlow,
     JustifyContent, LengthPercentageAuto, Position, Rect, Size, Style,
 };
-use taffy::{GridTemplateComponent, Line};
+use taffy::{
+    GridTemplateArea, GridTemplateAreas, GridTemplateComponent, GridTemplateRepetition, Line,
+    RepetitionCount,
+};
 
+use super::super::helpers::{authored_overflow, overflow_axes};
 use super::super::model::{
-    LayoutAlign, LayoutAxis, LayoutJustify, LayoutLength, LayoutNode, LayoutPosition,
+    LayoutAxis, LayoutJustify, LayoutLength, LayoutNode, LayoutOverflow, LayoutPosition,
     LayoutViewport,
 };
 use super::super::style::LayoutDisplay;
+use super::super::{LayoutGridAreas, LayoutGridTemplate, LayoutGridTrack};
+use super::ParentContext;
 use super::convert::{
-    aspect_ratio, bound, content_alignment, dimension, float, inset, item_alignment, justification,
-    length, margin, overflow, placement, root_dimension, track,
+    aspect_ratio, bound, content_alignment, content_dimension, dimension, float, inset,
+    item_alignment, justification, length, margin, overflow, placement, root_dimension, track,
 };
-use super::{ParentContext, baseline_evidence};
 
 /// Lower one retained node to its runtime style.
 pub(super) fn lower_style(
@@ -32,8 +37,14 @@ pub(super) fn lower_style(
     };
     let mut style = Style { display, ..Style::default() };
     style.box_sizing = if node.content_box { BoxSizing::ContentBox } else { BoxSizing::BorderBox };
-    let (overflow_x, overflow_y) = super::super::helpers::overflow_axes(node);
-    style.overflow = Point { x: overflow(overflow_x), y: overflow(overflow_y) };
+    let (computed_x, computed_y) = overflow_axes(node);
+    let (authored_x, authored_y) = authored_overflow(node);
+    // Only an axis authored to scroll keeps room for its scrollbar.
+    let runtime = |computed: LayoutOverflow, authored| {
+        overflow(if computed == authored { computed } else { LayoutOverflow::Hidden })
+    };
+    style.overflow =
+        Point { x: runtime(computed_x, authored_x), y: runtime(computed_y, authored_y) };
     style.scrollbar_width = float(node.scrollbar_width);
     style.position = match node.position {
         LayoutPosition::Static => Position::Static,
@@ -55,7 +66,11 @@ pub(super) fn lower_style(
             bottom: inset(node.inset.bottom),
         }
     };
-    style.size = Size { width: dimension(node.width), height: dimension(node.height) };
+    let content = node.content_sizes;
+    style.size = Size {
+        width: content_dimension(node.width, content.width),
+        height: content_dimension(node.height, content.height),
+    };
     style.aspect_ratio = node.aspect_ratio.map(aspect_ratio);
     let percent_bounds = node.percent_bounds;
     style.min_size = Size {
@@ -95,10 +110,6 @@ pub(super) fn lower_style(
     lower_grid(&mut style, node);
 
     lower_flex_item(&mut style, node, parent);
-    if node.align_self.unwrap_or(parent.align) == LayoutAlign::Baseline && !baseline_evidence(node)
-    {
-        style.align_self = Some(AlignItems::FLEX_START);
-    }
 
     lower_root_or_intrinsic(&mut style, node, root);
     style
@@ -127,21 +138,54 @@ fn lower_box_model(style: &mut Style, node: &LayoutNode) {
         Size { width: length(node.resolved_column_gap()), height: length(node.resolved_row_gap()) };
 }
 
+type Template = (Vec<GridTemplateComponent<String>>, Vec<Vec<String>>);
+
+/// Taffy's track components and line names of one axis.
+fn template(axis: &LayoutGridTemplate) -> Template {
+    let single = |value: &LayoutGridTrack| GridTemplateComponent::Single(track(*value));
+    let mut components = Vec::with_capacity(axis.tracks.len());
+    match &axis.repeat {
+        Some(repeat) => {
+            let end = repeat.start + repeat.len;
+            components.extend(axis.tracks[..repeat.start].iter().map(single));
+            components.push(GridTemplateComponent::Repeat(GridTemplateRepetition {
+                count: if repeat.fit {
+                    RepetitionCount::AutoFit
+                } else {
+                    RepetitionCount::AutoFill
+                },
+                tracks: axis.tracks[repeat.start..end].iter().copied().map(track).collect(),
+                line_names: repeat.names.clone(),
+            }));
+            components.extend(axis.tracks[end..].iter().map(single));
+        }
+        None => components.extend(axis.tracks.iter().map(single)),
+    }
+    (components, axis.names.clone())
+}
+
+fn grid_areas(areas: &LayoutGridAreas) -> GridTemplateAreas<String> {
+    GridTemplateAreas {
+        areas: areas
+            .named
+            .iter()
+            .map(|area| GridTemplateArea {
+                name: area.name.clone(),
+                row_start: area.row_start,
+                row_end: area.row_end,
+                column_start: area.column_start,
+                column_end: area.column_end,
+            })
+            .collect(),
+        row_count: areas.rows,
+        column_count: areas.columns,
+    }
+}
+
 fn lower_grid(style: &mut Style, node: &LayoutNode) {
-    style.grid_template_columns = node
-        .grid
-        .columns
-        .iter()
-        .copied()
-        .map(|value| GridTemplateComponent::Single(track(value)))
-        .collect();
-    style.grid_template_rows = node
-        .grid
-        .rows
-        .iter()
-        .copied()
-        .map(|value| GridTemplateComponent::Single(track(value)))
-        .collect();
+    (style.grid_template_columns, style.grid_template_column_names) = template(&node.grid.columns);
+    (style.grid_template_rows, style.grid_template_row_names) = template(&node.grid.rows);
+    style.grid_template_areas = (node.grid.areas.rows > 0).then(|| grid_areas(&node.grid.areas));
     style.grid_auto_columns = node.grid.auto_columns.iter().copied().map(track).collect();
     style.grid_auto_rows = node.grid.auto_rows.iter().copied().map(track).collect();
     style.grid_auto_flow = match (node.grid.flow.column, node.grid.flow.dense) {
@@ -151,11 +195,13 @@ fn lower_grid(style: &mut Style, node: &LayoutNode) {
         (true, true) => GridAutoFlow::ColumnDense,
     };
     style.grid_column = Line {
-        start: placement(node.grid_area.column_start),
-        end: placement(node.grid_area.column_end),
+        start: placement(&node.grid_area.column_start),
+        end: placement(&node.grid_area.column_end),
     };
-    style.grid_row =
-        Line { start: placement(node.grid_area.row_start), end: placement(node.grid_area.row_end) };
+    style.grid_row = Line {
+        start: placement(&node.grid_area.row_start),
+        end: placement(&node.grid_area.row_end),
+    };
 }
 
 fn lower_root_or_intrinsic(style: &mut Style, node: &LayoutNode, root: Option<LayoutViewport>) {
@@ -163,11 +209,11 @@ fn lower_root_or_intrinsic(style: &mut Style, node: &LayoutNode, root: Option<La
         // The root always fills the viewport unless it authors another size, and
         // never offsets itself by its own margin.
         style.size = Size {
-            width: root_dimension(node.width, viewport.columns),
+            width: root_dimension(node.width, node.content_sizes.width, viewport.columns),
             height: if node.fit_height {
                 Dimension::auto()
             } else {
-                root_dimension(node.height, viewport.rows)
+                root_dimension(node.height, node.content_sizes.height, viewport.rows)
             },
         };
         if node.fit_height {
@@ -205,13 +251,14 @@ fn lower_flex_item(style: &mut Style, node: &LayoutNode, parent: ParentContext) 
         LayoutLength::Flex { grow, shrink } => (grow, shrink),
         _ => (0, 0),
     };
-    style.flex_basis = if node.flex_basis == LayoutLength::Auto {
+    let basis_content = node.content_sizes.flex_basis;
+    style.flex_basis = if node.flex_basis == LayoutLength::Auto && basis_content.is_none() {
         match main_length {
             LayoutLength::Flex { .. } => Dimension::auto(),
             other => dimension(other),
         }
     } else {
-        dimension(node.flex_basis)
+        content_dimension(node.flex_basis, basis_content)
     };
     let grow = if node.flex_grow == 0 { flex_length_grow } else { node.flex_grow };
     let mut shrink = if matches!(main_length, LayoutLength::Flex { .. })
@@ -226,7 +273,7 @@ fn lower_flex_item(style: &mut Style, node: &LayoutNode, parent: ParentContext) 
         style.flex_shrink = 0.0;
         return;
     }
-    let (child_x, child_y) = super::super::helpers::overflow_axes(node);
+    let (child_x, child_y) = overflow_axes(node);
     let child_scrolls_main = match parent.axis {
         LayoutAxis::Row => child_x,
         LayoutAxis::Column => child_y,

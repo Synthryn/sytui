@@ -58,6 +58,14 @@ impl NativeTerminal {
         })
     }
 
+    /// The cell size the kernel's window size gives; `None` where it states no pixels.
+    pub(crate) fn reported_cell_pixels(&self) -> Option<sytui_engine::PixelDimensions> {
+        let report = self.window_report()?;
+        let width = report.width.checked_div(report.columns)?;
+        let height = report.height.checked_div(report.rows)?;
+        sytui_engine::PixelDimensions::try_new(width.into(), height.into()).ok()
+    }
+
     pub(super) fn window_report(&self) -> Option<WindowReport> {
         match &self.backend {
             #[cfg(unix)]

@@ -17,14 +17,15 @@ pub(super) enum Calc {
 const PX_PER_REM: f64 = 16.0;
 
 /// Convert a dimension to a length sum; `None` when the unit is not a length.
-pub(super) fn dimension(value: f64, unit: &str) -> Option<LengthSum> {
+pub(super) fn dimension(value: f64, unit: &str) -> Option<LengthExpr> {
     let mut sum = LengthSum::default();
     match unit {
         "px" => sum.px = value,
-        "rem" => sum.px = value * PX_PER_REM,
+        // A line is one row, which is one rem high whatever the font.
+        "rem" | "lh" | "rlh" => sum.px = value * PX_PER_REM,
         "em" => sum.em = value,
-        // A terminal line is one cell high and a character is one cell wide.
-        "ch" | "lh" | "rlh" => sum.ch = value,
+        // A character is one column wide.
+        "ch" => sum.ch = value,
         "vw" | "svw" | "lvw" | "dvw" | "vi" => sum.vw = value,
         "vh" | "svh" | "lvh" | "dvh" | "vb" => sum.vh = value,
         "in" => sum.px = value * 96.0,
@@ -33,9 +34,18 @@ pub(super) fn dimension(value: f64, unit: &str) -> Option<LengthSum> {
         "q" => sum.px = value * 96.0 / 101.6,
         "pt" => sum.px = value * 4.0 / 3.0,
         "pc" => sum.px = value * 16.0,
+        "vmin" | "svmin" | "lvmin" | "dvmin" | "vmax" | "svmax" | "lvmax" | "dvmax" => {
+            let sides = vec![
+                LengthExpr::Sum(LengthSum { vw: 1.0, ..sum }),
+                LengthExpr::Sum(LengthSum { vh: 1.0, ..sum }),
+            ];
+            let side =
+                if unit.ends_with("min") { LengthExpr::Min(sides) } else { LengthExpr::Max(sides) };
+            return Some(scale(side, value));
+        }
         _ => return None,
     }
-    Some(sum)
+    Some(LengthExpr::Sum(sum))
 }
 
 pub(super) fn percent(value: f64) -> LengthSum {
@@ -281,7 +291,7 @@ impl Parser<'_> {
             Tok::Pct(value) => Ok(Calc::Len(LengthExpr::Sum(percent(*value)))),
             Tok::Dim(value, unit) => dimension(*value, unit).map_or_else(
                 || unsupported(format!("`{unit}` is not a length unit")),
-                |sum| Ok(Calc::Len(LengthExpr::Sum(sum))),
+                |length| Ok(Calc::Len(length)),
             ),
             Tok::Ident(name) => match name.as_str() {
                 "infinity" => Ok(Calc::Num(f64::INFINITY)),

@@ -270,10 +270,11 @@ fn a_box_out_of_flow_does_not_follow_the_half_row() {
         let frame = kitty_frame(&mut engine);
         surfaces(&frame).into_iter().filter(|surface| surface.2 == 96).collect::<Vec<_>>()
     };
-    // Its own row and no more; half a row down it would touch two.
-    assert_eq!(covering("absolute"), vec![(80, 16, 96, 16)]);
-    // On the viewport nothing moved it, so it stays cells.
-    assert_eq!(covering("fixed"), vec![]);
+    // Its own row and no more; half a row down it would touch two. Without insets either stands
+    // where the flow would put it.
+    for position in ["absolute", "fixed"] {
+        assert_eq!(covering(position), vec![(80, 16, 96, 16)], "{position}");
+    }
 }
 
 #[test]

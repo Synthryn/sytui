@@ -160,10 +160,7 @@ pub(crate) fn for_property(property: &str) -> Option<&'static Limit> {
         | "table-layout"
         | "border-collapse"
         | "clip-path"
-        | "scroll-snap-type"
-        | "scroll-snap-align"
         | "scroll-snap-stop"
-        | "overscroll-behavior"
         | "scroll-behavior"
         | "-webkit-hyphens"
         | "hyphens" => &WEB_LAYOUT,

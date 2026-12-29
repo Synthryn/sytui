@@ -15,7 +15,7 @@ impl Engine {
     pub fn layout_request(&self, viewport: LayoutViewport) -> Result<LayoutRequest, LayoutError> {
         let limits = self.state.layout_limits();
         let root = LayoutMapper::new(limits)
-            .with_pixel_metrics(self.state.cell_pixel_metrics)
+            .with_pixel_metrics(self.state.layout_cell())
             .with_display_fonts(
                 std::rc::Rc::clone(&self.text_fonts),
                 self.state.display_font_cell(),
@@ -115,7 +115,7 @@ impl Engine {
     ) -> Result<LayoutResult, LayoutError> {
         let limits = self.state.layout_limits();
         let (root, mapped_nodes) = LayoutMapper::new(limits)
-            .with_pixel_metrics(self.state.cell_pixel_metrics)
+            .with_pixel_metrics(self.state.layout_cell())
             .with_display_fonts(
                 std::rc::Rc::clone(&self.text_fonts),
                 self.state.display_font_cell(),

@@ -233,6 +233,7 @@ fn wheel(node: u64, delta: i32, at_millis: f64) -> crate::NativeScrollCommand {
         kind: String::from("wheel"),
         node: node.to_string(),
         amount: Some(delta),
+        axis: None,
         smooth: None,
         at_millis,
         scope: None,
@@ -373,5 +374,90 @@ fn a_thumb_naming_no_container_is_not_placed() {
     let first = commit(&session, &thumb_scene(false, "missing"), context(None, None));
     // Unlinked, the thumb is never given rows (linked, the same scene gives it `(0, 1)`).
     assert_eq!(thumb(&first), (0, 0));
+    session.dispose_handle().assert_value("dispose");
+}
+
+fn placed(applied: &crate::NativeAppliedCommit, node: u64) -> &crate::NativeGeometryPlacement {
+    let node = node.to_string();
+    let mut placements = applied.geometry.placements.iter();
+    placements.find(|placement| placement.node == node).assert_value("placement")
+}
+
+fn command(kind: &str, amount: i32) -> crate::NativeScrollCommand {
+    let kind = String::from(kind);
+    crate::NativeScrollCommand { kind, axis: Some(String::from("x")), ..wheel(2, amount, 0.0) }
+}
+
+/// A 10x1 row (2) of ten 4-column boxes with `overflow-x` as given.
+fn row_scene(overflow: &str) -> Vec<u8> {
+    let mut operations = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        Mutation::CreateView { handle: handle(2), parent: handle(1) },
+        column(1),
+        style(2, "direction", PropertyValue::Text(text("row"))),
+        style(2, "overflow-x", PropertyValue::Text(text(overflow))),
+    ];
+    operations.extend(size(1, 10, 6));
+    operations.extend(size(2, 10, 1));
+    for item in 3..=12 {
+        operations.push(Mutation::CreateView { handle: handle(item), parent: handle(2) });
+        operations.extend(size(item, 4, 1));
+        operations.push(style(item, "flex-shrink", PropertyValue::Integer(0)));
+    }
+    wire(1, operations)
+}
+
+#[test]
+fn commands_with_the_x_axis_move_columns_within_the_content() {
+    let session = NativeSession::with_event_limit(4);
+    commit(&session, &row_scene("scroll"), context(None, None));
+    let still = || immediate(context(None, None));
+    let mut transaction = 1;
+    for (kind, amount, columns) in
+        [("line", 3, 3), ("page", 1, 12), ("end", 0, 30), ("to", -5, 0), ("to", 99, 30)]
+    {
+        transaction += 1;
+        let commands = vec![command(kind, amount)];
+        let applied = commit(&session, &touch(transaction), scrolling(still(), commands));
+        let offset = placed(&applied, 2).scroll_offset;
+        assert_eq!((offset.columns, offset.rows), (columns, 0), "{kind} {amount}");
+    }
+    session.dispose_handle().assert_value("dispose");
+}
+
+#[test]
+fn geometry_names_the_axes_only_a_script_can_scroll() {
+    for (overflow, locked) in [("hidden", true), ("scroll", false)] {
+        let session = NativeSession::with_event_limit(4);
+        let applied = commit(&session, &row_scene(overflow), context(None, None));
+        let axes = placed(&applied, 2).scroll_locked.unwrap_or_default();
+        assert_eq!((axes.columns, axes.rows), (locked, false), "{overflow}");
+        session.dispose_handle().assert_value("dispose");
+    }
+}
+
+#[test]
+fn an_offset_the_host_sets_comes_to_rest_at_a_snapping_row() {
+    let session = NativeSession::with_event_limit(4);
+    commit(&session, &single_owner_scene(), context(None, None));
+    let snap = |node, name, value| style(node, name, PropertyValue::Text(text(value)));
+    let applied = commit(
+        &session,
+        &wire(
+            2,
+            vec![
+                snap(2, "scroll-snap-type", "y mandatory"),
+                snap(3, "scroll-snap-align", "start none"),
+                snap(8, "scroll-snap-align", "start none"),
+                Mutation::SetProperty {
+                    handle: handle(2),
+                    name: text("offsetRow"),
+                    value: PropertyValue::Integer(4),
+                },
+            ],
+        ),
+        context(None, None),
+    );
+    assert_eq!(offset_rows(&applied, 2), 5);
     session.dispose_handle().assert_value("dispose");
 }

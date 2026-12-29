@@ -190,6 +190,36 @@ pub struct NativeGeometryPlacement {
     pub modal_scope: Option<NativeGeometryTarget>,
     /// One visible direct-child anchor for a vertically scrollable placement.
     pub visible_child_anchor: Option<NativeGeometryVisibleChildAnchor>,
+    /// Cells around the placement that show with it when it is scrolled to, when authored.
+    pub scroll_margin: Option<NativeGeometrySides>,
+    /// Cells at the edges of this container that nothing is aligned into, when authored.
+    pub scroll_padding: Option<NativeGeometrySides>,
+    /// Axes that overflow but that the wheel and the keys leave alone, when there are any.
+    pub scroll_locked: Option<NativeGeometryAxes>,
+}
+
+/// Cells on each side of a box.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "napi", napi(object))]
+pub struct NativeGeometrySides {
+    /// Rows above.
+    pub top: i32,
+    /// Columns to the right.
+    pub right: i32,
+    /// Rows below.
+    pub bottom: i32,
+    /// Columns to the left.
+    pub left: i32,
+}
+
+/// One flag for each axis.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "napi", napi(object))]
+pub struct NativeGeometryAxes {
+    /// Left and right.
+    pub columns: bool,
+    /// Up and down.
+    pub rows: bool,
 }
 
 /// Native hit geometry derived from one applied layout solve.
@@ -344,7 +374,8 @@ pub struct NativeInteractionGeometry {
 /// generation, owner, native node, native owner, rect, content rect, clipped rect
 /// (column, row, width, height each), scroll extent (width, height), scroll offset
 /// (columns, rows), z-index, source order, modal scope and anchor child (node,
-/// generation, native node each), intra-child row, viewport row.
+/// generation, native node each), intra-child row, viewport row. The few placements with scroll
+/// styles have a record in `scroll_styles` too.
 ///
 /// A hit region is 42 words: flags (bit 0 clip rect, 1 owner span, 2 visible,
 /// 3 backdrop, 4 modal scope, 5 `pointer-events: none`, 6 disabled, 7 rounded mask),
@@ -374,4 +405,8 @@ pub struct NativeGeometryPacked {
     /// region that is invisible in the baseline and now, and differs only in its rectangles, is
     /// not among the changed ones either: its position is only sent once it can be hit.
     pub shifts: Vec<u32>,
+    /// Scroll styles of placements in this message, ten words each: the position of the placement
+    /// among the records above, flags (bit 0 columns locked, 1 rows locked), then scroll margin
+    /// and scroll padding (top, right, bottom, left as `i32` bits each).
+    pub scroll_styles: Vec<u32>,
 }

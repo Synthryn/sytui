@@ -4,17 +4,21 @@ import {
   MAX_NATIVE_GEOMETRY_HIT_REGIONS,
   MAX_NATIVE_GEOMETRY_PLACEMENTS,
   type NativeGeometryFailure,
-  type NativeGeometryHitRegion,
-  type NativeGeometryPlacement,
-  type NativeGeometryRect,
-  type NativeGeometryTarget,
 } from "./native-geometry.ts";
+import type {
+  NativeGeometryHitRegion,
+  NativeGeometryPlacement,
+  NativeGeometryRect,
+  NativeGeometrySides,
+  NativeGeometryTarget,
+} from "./native-geometry-model.ts";
 import { isRecord } from "../runtime/guards.ts";
 
 // The record layouts are documented on `NativeGeometryPacked` in the native session crate.
 const PLACEMENT_WORDS = 43;
 const HIT_REGION_WORDS = 42;
 const SHIFT_WORDS = 4;
+const SCROLL_STYLE_WORDS = 10;
 
 /** The entries of one drained geometry, decoded from their packed records. */
 export interface NativeGeometryPackedEntries {
@@ -162,6 +166,44 @@ function placementAt(records: PackedRecords, at: number): NativeGeometryPlacemen
   });
 }
 
+function sidesAt(records: PackedRecords, at: number): NativeGeometrySides {
+  return Object.freeze({
+    top: records.word(at) | 0,
+    right: records.word(at + 1) | 0,
+    bottom: records.word(at + 2) | 0,
+    left: records.word(at + 3) | 0,
+  });
+}
+
+const hasSides = ({ top, right, bottom, left }: NativeGeometrySides): boolean =>
+  top !== 0 || right !== 0 || bottom !== 0 || left !== 0;
+
+/** Adds the scroll styles to the few placements that have any. */
+function applyScrollStyles(records: PackedRecords, placements: NativeGeometryPlacement[]): void {
+  for (let at = 0; at < records.words.length; at += SCROLL_STYLE_WORDS) {
+    const index = records.word(at);
+    const placement = placements[index];
+    if (placement === undefined) throw records.invalid("name an unknown placement");
+    const locked = records.word(at + 1);
+    if (locked > 3) throw records.invalid("hold unknown flags");
+    const scrollMargin = sidesAt(records, at + 2);
+    const scrollPadding = sidesAt(records, at + 6);
+    placements[index] = Object.freeze({
+      ...placement,
+      ...(hasSides(scrollMargin) ? { scrollMargin } : {}),
+      ...(hasSides(scrollPadding) ? { scrollPadding } : {}),
+      ...(locked === 0
+        ? {}
+        : {
+            scrollLocked: Object.freeze({
+              columns: (locked & 1) !== 0,
+              rows: (locked & 2) !== 0,
+            }),
+          }),
+    });
+  }
+}
+
 function hitRegionAt(
   records: PackedRecords,
   at: number,
@@ -260,6 +302,16 @@ export function unpackNativeGeometry(
   const placements: NativeGeometryPlacement[] = [];
   for (let at = 0; at < placementRecords.words.length; at += PLACEMENT_WORDS) {
     placements.push(placementAt(placementRecords, at));
+  }
+  // Absent when no placement of the message has scroll styles.
+  if (value.scrollStyles !== undefined) {
+    const styles = table(
+      value.scrollStyles,
+      SCROLL_STYLE_WORDS,
+      MAX_NATIVE_GEOMETRY_PLACEMENTS,
+      "native geometry scroll styles",
+    );
+    applyScrollStyles(styles, placements);
   }
   const regionRecords = table(
     value.hitRegions,

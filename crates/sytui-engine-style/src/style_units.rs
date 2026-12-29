@@ -47,23 +47,58 @@ impl StyleUnitAxis {
             Self::Height => size.height,
         }
     }
+}
 
-    /// Return the observed cell metric for this axis.
+/// The size of one cell in fractions of a logical pixel.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct CellMetrics {
+    width: u32,
+    height: u32,
+    per_pixel: u32,
+}
+
+impl CellMetrics {
+    /// The cell assumed where none was measured: 8 by 16 logical pixels.
+    pub const FALLBACK: Self = Self {
+        width: FALLBACK_CELL_WIDTH_PIXELS,
+        height: FALLBACK_CELL_HEIGHT_PIXELS,
+        per_pixel: 1,
+    };
+
+    /// A cell of whole logical pixels.
     #[must_use]
-    pub const fn pixel_metric(self, metrics: PixelDimensions) -> u32 {
-        match self {
-            Self::Width => metrics.width(),
-            Self::Height => metrics.height(),
+    pub const fn whole(size: PixelDimensions) -> Self {
+        Self { width: size.width(), height: size.height(), per_pixel: 1 }
+    }
+
+    /// A cell 16 logical pixels high with the proportions of the measured `device` cell, so a
+    /// layout does not shrink where cells hold more device pixels.
+    #[must_use]
+    pub fn proportioned(device: PixelDimensions) -> Self {
+        const PER_PIXEL: u32 = 1024;
+        let height = FALLBACK_CELL_HEIGHT_PIXELS * PER_PIXEL;
+        let (across, down) = (u64::from(device.width()), u64::from(device.height().max(1)));
+        let width = (across * u64::from(height) + down / 2) / down;
+        Self {
+            width: u32::try_from(width.max(1)).unwrap_or(u32::MAX),
+            height,
+            per_pixel: PER_PIXEL,
         }
     }
 
-    /// Return the fallback cell metric (8x16 logical pixels) for this axis.
+    /// The cell's extent along `axis`, in units of [`Self::per_pixel`].
     #[must_use]
-    pub const fn fallback_pixel_metric(self) -> u32 {
-        match self {
-            Self::Width => FALLBACK_CELL_WIDTH_PIXELS,
-            Self::Height => FALLBACK_CELL_HEIGHT_PIXELS,
+    pub const fn along(self, axis: StyleUnitAxis) -> u32 {
+        match axis {
+            StyleUnitAxis::Width => self.width,
+            StyleUnitAxis::Height => self.height,
         }
+    }
+
+    /// How many units make one logical pixel.
+    #[must_use]
+    pub const fn per_pixel(self) -> u32 {
+        self.per_pixel
     }
 }
 
@@ -497,8 +532,8 @@ pub struct StyleResolutionContext {
     pub container: Option<LayoutSize>,
     /// Measured intrinsic size for the current node, when available.
     pub intrinsic: Option<LayoutSize>,
-    /// Observed native pixel dimensions of one terminal cell.
-    pub pixel_metrics: Option<PixelDimensions>,
+    /// The measured size of one terminal cell.
+    pub pixel_metrics: Option<CellMetrics>,
     /// The density of the node's theme scope.
     pub spacing: SpacingRounding,
 }
@@ -541,10 +576,22 @@ impl StyleResolutionContext {
         Self { intrinsic: Some(intrinsic), ..self }
     }
 
-    /// Attach observed terminal cell pixel dimensions.
+    /// Attach a cell of whole logical pixels.
     #[must_use]
     pub const fn with_pixel_metrics(self, pixel_metrics: PixelDimensions) -> Self {
-        Self { pixel_metrics: Some(pixel_metrics), ..self }
+        self.with_cell_metrics(CellMetrics::whole(pixel_metrics))
+    }
+
+    /// Attach the measured size of a cell.
+    #[must_use]
+    pub const fn with_cell_metrics(self, cell: CellMetrics) -> Self {
+        Self { pixel_metrics: Some(cell), ..self }
+    }
+
+    /// The measured size of a cell, or the one assumed.
+    #[must_use]
+    pub fn cell_metrics(&self) -> CellMetrics {
+        self.pixel_metrics.unwrap_or(CellMetrics::FALLBACK)
     }
 
     /// Return the viewport as a two-dimensional layout size.
