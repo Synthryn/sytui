@@ -70,67 +70,75 @@ for (const mode of ["full-screen", "split-footer"]) {
   );
 }
 
-void test(
-  "a suspend waits for the terminal's last answer, so the shell never receives it",
+for (const { route, delay, environment } of [
+  { route: "a network hop", delay: 60, environment: {} },
   {
-    skip:
-      nodePty === null
-        ? "node-pty unavailable"
-        : process.platform === "win32"
-          ? "no job control"
-          : false,
+    route: "a slow SSH link",
+    delay: 500,
+    environment: { SSH_CONNECTION: "192.0.2.1 50000 192.0.2.2 22" },
   },
-  async (t) => {
-    const terminal = nodePty.spawn(
-      "bash",
-      jobControlShell([process.execPath, join(PTY_ROOT, "suspend-key-app.mjs")]),
-      {
-        cols: 100,
-        rows: 30,
-        cwd: PTY_ROOT,
-        env: { ...process.env, TERM: "xterm-256color" },
-        name: "xterm-256color",
-      },
-    );
-    const model = createTerminalModel(100, 30);
-    const screen = () => model.snapshot().join("\n");
-    let output = "";
-    let suspending = false;
-    let answered = false;
-    let exit = null;
-    terminal.onExit((result) => {
-      exit = result;
-    });
-    terminal.onData((chunk) => {
-      model.replay(chunk);
-      if (!suspending) return;
-      output += chunk;
-      if (answered || !output.includes("\x1b[5n")) return;
-      answered = true;
-      // A terminal a network hop away.
-      setTimeout(() => terminal.write("\x1b[0n"), 60);
-    });
-    try {
-      await until(t.signal, () => screen().includes("presses 0"), screen);
-      const pid = Number(/pid (\d+)/.exec(screen())[1]);
-      suspending = true;
-      terminal.write("z");
-      await until(t.signal, () => exit !== null || stopped(pid), screen);
-      assert.equal(exit, null, "the app exited instead of stopping");
-      assert.ok(answered, "the suspend ends with a status question");
-      // Whatever the terminal line echoes comes back before this does.
-      terminal.write("prompt");
-      await until(
-        t.signal,
-        () => output.includes("prompt"),
-        () => JSON.stringify(output),
+]) {
+  void test(
+    `a suspend waits for the last answer over ${route}, so the shell never receives it`,
+    {
+      skip:
+        nodePty === null
+          ? "node-pty unavailable"
+          : process.platform === "win32"
+            ? "no job control"
+            : false,
+    },
+    async (t) => {
+      const terminal = nodePty.spawn(
+        "bash",
+        jobControlShell([process.execPath, join(PTY_ROOT, "suspend-key-app.mjs")]),
+        {
+          cols: 100,
+          rows: 30,
+          cwd: PTY_ROOT,
+          env: { ...process.env, ...environment, TERM: "xterm-256color" },
+          name: "xterm-256color",
+        },
       );
-      assert.ok(
-        !output.includes("^[[0n"),
-        `the answer reached the shell: ${JSON.stringify(output)}`,
-      );
-    } finally {
-      if (exit === null) terminal.kill("SIGKILL");
-    }
-  },
-);
+      const model = createTerminalModel(100, 30);
+      const screen = () => model.snapshot().join("\n");
+      let output = "";
+      let suspending = false;
+      let answered = false;
+      let exit = null;
+      terminal.onExit((result) => {
+        exit = result;
+      });
+      terminal.onData((chunk) => {
+        model.replay(chunk);
+        if (!suspending) return;
+        output += chunk;
+        if (answered || !output.includes("\x1b[5n")) return;
+        answered = true;
+        setTimeout(() => terminal.write("\x1b[0n"), delay);
+      });
+      try {
+        await until(t.signal, () => screen().includes("presses 0"), screen);
+        const pid = Number(/pid (\d+)/.exec(screen())[1]);
+        suspending = true;
+        terminal.write("z");
+        await until(t.signal, () => exit !== null || stopped(pid), screen);
+        assert.equal(exit, null, "the app exited instead of stopping");
+        assert.ok(answered, "the suspend ends with a status question");
+        // Whatever the terminal line echoes comes back before this does.
+        terminal.write("prompt");
+        await until(
+          t.signal,
+          () => output.includes("prompt"),
+          () => JSON.stringify(output),
+        );
+        assert.ok(
+          !output.includes("^[[0n"),
+          `the answer reached the shell: ${JSON.stringify(output)}`,
+        );
+      } finally {
+        if (exit === null) terminal.kill("SIGKILL");
+      }
+    },
+  );
+}

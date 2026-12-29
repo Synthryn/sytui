@@ -53,7 +53,7 @@ import {
   useContextProps,
 } from "../shared/slots.ts";
 import { defineStrings } from "../shared/strings.ts";
-import { useControl } from "../shared/control.ts";
+import type { Control } from "../shared/control.ts";
 import { cn } from "../../jsx/class-names.ts";
 import { useMergedRefs, useDirtyFlag, useEvent, useHandleRef } from "../shared/utils.ts";
 import { SelectStateContext } from "./select-state.ts";
@@ -328,15 +328,17 @@ export function Select(props: SelectProps): ReactElement {
   const { ref: fieldRef, ...naming } = field.fieldProps;
   const controlRef = useMergedRefs<DirectHandle>(triggerRef, fieldRef);
   const trigger = useSelectTrigger({ merged, state, triggerId, valueId, controlRef, naming });
-  const control = useControl(merged.size);
   const { isInvalid } = validation.displayValidation;
   const triggerProps: typeof trigger = {
     ...trigger,
     // The trigger is a field: the value on the left, whatever follows it (an arrow) at the right edge.
-    look: cn(
-      `gap-2 min-w-[12ch] ${fieldBox(control, "data-[focus-visible]")}`,
-      isInvalid && invalidLook(control),
-    ),
+    ...(merged.size === undefined ? {} : { size: merged.size }),
+    // The box follows the size in force on the trigger: its own, else the Select's.
+    look: (control) =>
+      cn(
+        `gap-2 min-w-[12ch] ${fieldBox(control, "data-[focus-visible]")}`,
+        isInvalid && invalidLook(control),
+      ),
   };
   const valueProps: SelectValueProps = {
     id: valueId,
@@ -414,7 +416,7 @@ export function Select(props: SelectProps): ReactElement {
 }
 
 /** Focus keeps the border on a tall cell field and the error moves into the fill; one row has only its fill. */
-function invalidLook({ drawing, size }: ReturnType<typeof useControl>): string {
+function invalidLook({ drawing, size }: Control): string {
   if (drawing !== "cells") return "inset-ring-destructive";
   return size === "small"
     ? "bg-destructive text-destructive-foreground data-[focus-visible]:bg-destructive data-[focus-visible]:text-destructive-foreground data-[hovered]:data-[focus-visible]:bg-destructive data-[hovered]:data-[focus-visible]:text-destructive-foreground data-[focus-visible]:underline"

@@ -50,4 +50,22 @@ describe("CSS colour forms", () => {
     expect(styleContrastRatio("#000000", "hsla(270deg, 50%, 40%, 1)")).toBe(ratio);
     expect(styleContrastRatio("oklab(1 0 0)", "#000000")).toBe(21);
   });
+
+  it.each([
+    ["color-mix(in srgb, #fff 25%, #000)", "#404040"],
+    ["color-mix(in srgb, #ff0000, rgb(0, 0, 255))", "#800080"],
+    ["color-mix(in oklab, #fff, #000)", "oklch(0.5 0 0)"],
+    ["color-mix(in oklab, rebeccapurple 100%, #fff 0%)", "#663399"],
+    // Mixing with `transparent` keeps the colour and lowers its alpha.
+    ["color-mix(in oklab, #fff 50%, transparent)", "#ffffff80"],
+  ])("reads %s as %s", (mixed, plain) => {
+    expect(styleContrastRatio(mixed, "#000000")).toBeCloseTo(
+      Number(styleContrastRatio(plain, "#000000")),
+      1,
+    );
+  });
+
+  it("does not compute a color-mix() in another colour space", () => {
+    expect(styleContrastRatio("color-mix(in oklch, #fff, #000)", "#000000")).toBeNull();
+  });
 });
