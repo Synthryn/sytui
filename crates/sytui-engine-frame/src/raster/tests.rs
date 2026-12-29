@@ -1,5 +1,6 @@
 use super::*;
 use crate::{Gradient, Shadow};
+use sytui_engine_core::SaturatingFrom;
 use sytui_engine_paint::{CornerRadius, RoundedRect};
 
 const WHITE: PaintColor = PaintColor::rgb(255, 255, 255);
@@ -336,6 +337,26 @@ fn a_dashed_side_leaves_gaps_and_a_double_ring_keeps_its_middle_clear() {
     let surface = render(bounds, &PaintNode::RoundedRect(double), &[]);
     let column: Vec<u8> = (0..4).map(|x| pixel(&surface, x, 8)[3]).collect();
     assert_eq!(column, [255, 0, 255, 0]);
+}
+
+#[test]
+fn a_dashed_rounded_ring_is_cut_into_dashes_along_its_curve() {
+    let bounds = PaintRect::new(0, 0, 40, 40);
+    let ring = RoundedRect::new(bounds, 20, WHITE)
+        .with_stroke(2)
+        .with_line_style(sytui_engine_paint::BorderLineStyle::Dashed);
+    let surface = render(bounds, &PaintNode::RoundedRect(ring), &[]);
+    // Once round the stroke's centre line, radius 19 about the middle of the box.
+    let around: Vec<bool> = (0..360_u16)
+        .map(|degree| {
+            let (sin, cos) = f32::from(degree).to_radians().sin_cos();
+            let at = |value: f32| u32::saturating_from(19.0_f32.mul_add(value, 20.0).floor());
+            pixel(&surface, at(cos), at(sin))[3] > 128
+        })
+        .collect();
+    let dashes = (0..360).filter(|&at| around[at] && !around[(at + 359) % 360]).count();
+    assert!(dashes >= 6, "{dashes} dashes");
+    assert_eq!(pixel(&surface, 20, 20), [0; 4]);
 }
 
 #[test]
