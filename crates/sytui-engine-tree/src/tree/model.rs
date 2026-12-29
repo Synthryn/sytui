@@ -299,6 +299,7 @@ impl EngineState {
             style_state_changed: false,
             hit_style_revision: 0,
             cell_offsets: Vec::new(),
+            cell_anchors: Vec::new(),
             style_theme: StyleTheme::tailwind_palette(),
             style_capture: None,
             authoring: crate::StyleAuthoringState::default(),
