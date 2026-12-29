@@ -23,6 +23,7 @@ import type {
 } from "./contract.ts";
 import { createDirectHostMethods, type DirectHostContext } from "./host-config.ts";
 import { collectComponentTimings, type ComponentTiming } from "./fiber-timings.ts";
+import { classStringNaming, contextOf } from "./class-origin.ts";
 import { DirectSink } from "./sink.ts";
 import type { StyleEvidenceMap } from "./style-evidence.ts";
 
@@ -403,8 +404,12 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
     styleEvidence: sink.styleEvidence,
     reportStyleDiagnostics: (problems: readonly NativeStyleProblem[]): void => {
       for (const { handle, candidate: token, ...rest } of problems) {
-        const context = sink.classContexts.get(BigInt(handle)) ?? UNKNOWN_CONTEXT;
-        classPolicy.report({ token, ...rest }, context);
+        const node = sink.classNodes.get(BigInt(handle));
+        const source = node === undefined ? undefined : classStringNaming(node, token);
+        classPolicy.report(
+          { token, ...rest, ...(source === undefined ? {} : { source }) },
+          node === undefined ? UNKNOWN_CONTEXT : contextOf(node),
+        );
       }
     },
 
