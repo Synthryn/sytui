@@ -2,7 +2,7 @@ import { devRoot } from "./react/dev-root.ts";
 import { environmentValue } from "./env/env.ts";
 import { observeRejection } from "./runtime/promise-observation.ts";
 import { inspect } from "node:util";
-import { createElement, type ReactNode } from "react";
+import { createElement, isValidElement, type ReactNode, StrictMode } from "react";
 import { resolveTheme } from "./core/style-theme.ts";
 import type { StyleTheme } from "./core/style-types.ts";
 import { NativeMutationTransactionAllocator } from "./host/native-motion-transaction.ts";
@@ -364,6 +364,22 @@ function assemblyEvents(
   return profiler === undefined ? events : profileEvents(events, profiler);
 }
 
+/**
+ * True when the element, or one reached through the first child of each, is `<StrictMode>`.
+ * React double-invokes effects on the first mount only when StrictMode is outermost, and the
+ * framework's providers surround the app.
+ */
+function asksStrict(element: ReactNode): boolean {
+  let node: unknown = element;
+  while (isValidElement<{ readonly children?: ReactNode }>(node)) {
+    if (node.type === StrictMode) return true;
+    const { children } = node.props;
+    const first: unknown = Array.isArray(children) ? children[0] : children;
+    node = first;
+  }
+  return false;
+}
+
 /** Renders trees once the compiler exists and the host's first frame has named the viewport. */
 function createDeferredRenderer({
   env,
@@ -392,7 +408,8 @@ function createDeferredRenderer({
           environmentValue("SYTUI_DEV") === "1" ? devRoot(element) : element,
         ),
       );
-      root.render(profiler === undefined ? tree : profiledTree(tree, profiler, root));
+      const shown = profiler === undefined ? tree : profiledTree(tree, profiler, root);
+      root.render(asksStrict(element) ? createElement(StrictMode, null, shown) : shown);
     });
   const renderHeld = (): void => {
     if (!viewportKnown || !compilers.isReady()) return;
