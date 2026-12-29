@@ -234,7 +234,7 @@ export function renderRegressions(regressions) {
   return regressions
     .map((r) =>
       r.limit === undefined
-        ? `FAIL  frame bench ${r.name}: no baseline row (record it with --write-baseline)`
+        ? `FAIL  frame bench ${r.name}: no baseline row (on the baseline machine, record it with: node scripts/bench/check-budgets.mjs --write-baseline)`
         : `FAIL  frame bench ${r.name} ${r.what}: ${cell(r.now)} > ${cell(r.limit)} (baseline ${cell(r.before)})`,
     )
     .join("\n");
