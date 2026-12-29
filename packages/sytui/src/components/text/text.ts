@@ -1,6 +1,8 @@
 import { createElement, type ReactElement, type Ref } from "react";
 import type { DirectHandle } from "../../react/index.ts";
 import { useFieldSlot } from "../shared/field.ts";
+import { usePixelRoute } from "../shared/route.ts";
+import { FIELD_HELP_DROP_CLASS_NAME } from "../shared/spacing.ts";
 import {
   useRenderProps,
   toIntrinsicProps,
@@ -32,11 +34,14 @@ export const TEXT_CLASS_NAME = "text-foreground";
 export function Text(props: TextProps): ReactElement {
   const [merged, ref] = useContextProps(props, TextContext);
   const slot = merged.slot === "description" || merged.slot === "errorMessage" ? merged.slot : null;
-  useFieldSlot(slot);
+  const { field } = useFieldSlot(slot);
+  const pixel = usePixelRoute();
+  const colour = (slot === null ? undefined : SLOT_CLASS_NAMES[slot]) ?? TEXT_CLASS_NAME;
   const resolved = useRenderProps({
     ...merged,
     values: {},
-    defaultClassName: (slot === null ? undefined : SLOT_CLASS_NAMES[slot]) ?? TEXT_CLASS_NAME,
+    defaultClassName:
+      slot !== null && field !== null && pixel ? `${colour} ${FIELD_HELP_DROP_CLASS_NAME}` : colour,
   });
   return createElement("span", toIntrinsicProps({ ...merged, ...resolved, ref }, ["selectable"]));
 }

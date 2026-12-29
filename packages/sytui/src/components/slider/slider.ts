@@ -67,7 +67,7 @@ const SLIDER_TRACK_CLASS_NAME = "w-full h-[16px] bg-muted";
 const SLIDER_VERTICAL_TRACK_CLASS_NAME = "w-[16px] h-[128px] bg-border";
 const SLIDER_THUMB_CLASS_NAME =
   "text-foreground data-[hovered]:text-ring data-[dragging]:text-ring data-[focus-visible]:text-ring data-[disabled]:text-muted-foreground";
-const SLIDER_OUTPUT_CLASS_NAME = "text-foreground";
+const SLIDER_OUTPUT_CLASS_NAME = "text-foreground text-end";
 
 /**
  * On the Kitty route paint-time scaling makes the rail thin and the thumb round: layout is in whole

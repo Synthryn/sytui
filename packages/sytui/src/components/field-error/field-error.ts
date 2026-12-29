@@ -1,6 +1,8 @@
 import { createContext, createElement, useContext, type ReactElement, type Ref } from "react";
 import type { DirectHandle } from "../../react/index.ts";
 import { useFieldSlot } from "../shared/field.ts";
+import { usePixelRoute } from "../shared/route.ts";
+import { FIELD_HELP_DROP_CLASS_NAME } from "../shared/spacing.ts";
 import {
   useRenderProps,
   toIntrinsicProps,
@@ -31,7 +33,8 @@ export const FIELD_ERROR_CLASS_NAME = "text-destructive";
 /** The error of an invalid field: a polite live `status` that describes the control. Renders nothing while valid. */
 export function FieldError(props: FieldErrorProps): ReactElement | null {
   const validation = useContext(FieldErrorContext);
-  const { id } = useFieldSlot(validation?.isInvalid === true ? "errorMessage" : null);
+  const pixel = usePixelRoute();
+  const { id, field } = useFieldSlot(validation?.isInvalid === true ? "errorMessage" : null);
   const values: FieldErrorRenderProps = {
     isInvalid: validation?.isInvalid === true,
     validationErrors: validation?.validationErrors ?? [],
@@ -39,7 +42,10 @@ export function FieldError(props: FieldErrorProps): ReactElement | null {
   const resolved = useRenderProps({
     ...props,
     values,
-    defaultClassName: FIELD_ERROR_CLASS_NAME,
+    defaultClassName:
+      field !== null && pixel
+        ? `${FIELD_ERROR_CLASS_NAME} ${FIELD_HELP_DROP_CLASS_NAME}`
+        : FIELD_ERROR_CLASS_NAME,
     defaultChildren: values.validationErrors.join(" "),
   });
   if (!values.isInvalid) return null;
