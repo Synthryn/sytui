@@ -139,6 +139,9 @@ fn maps_display_and_rejects_unsupported_display_values() {
     mapper().map_styles_for_parent(&styles, &mut node, LayoutAxis::Row).expect("grid display maps");
     assert_eq!(node.display, crate::LayoutDisplay::Grid);
     let styles = BTreeMap::from([(String::from("display"), text("inline"))]);
+    mapper().map_styles_for_parent(&styles, &mut node, LayoutAxis::Row).expect("inline maps");
+    assert_eq!(node.display, crate::LayoutDisplay::Inline);
+    let styles = BTreeMap::from([(String::from("display"), text("contents"))]);
     assert_eq!(
         mapper().map_styles_for_parent(&styles, &mut node, LayoutAxis::Row).unwrap_err().kind,
         LayoutMappingErrorKind::InvalidInput

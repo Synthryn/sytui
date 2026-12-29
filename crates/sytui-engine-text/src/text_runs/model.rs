@@ -75,7 +75,7 @@ pub struct TextRun {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 enum TextRunSource {
-    SelfText { tracked: bool, breaks: Vec<(usize, usize)> },
+    SelfText { tracked: bool, skipped: usize, breaks: Vec<(usize, usize)> },
     Mapped { text: Vec<u8>, ranges: Vec<SourceMapRange> },
 }
 
@@ -135,26 +135,28 @@ impl TextRun {
             text: admit(text)?,
             style,
             selectable: true,
-            source: TextRunSource::SelfText { tracked, breaks: Vec::new() },
+            source: TextRunSource::SelfText { tracked, skipped: 0, breaks: Vec::new() },
             source_owner: None,
         })
     }
 
-    /// Name the line breaks of the text that wrapping made: each is the byte offset of a newline
-    /// and how many UTF-16 units of the source it stands for (none for a cut word, one for a
-    /// swallowed blank), in ascending order. Source offsets then count the source, not the wraps.
+    /// Name what laying out lines did to the blanks of the source: how many UTF-16 units it
+    /// dropped before the text, and each character of the text that stands for other than its own
+    /// length of the source (none for the break of a cut word, several for a collapsed run of
+    /// blanks), by ascending byte offset. Source offsets then count the source, not the lines.
     #[must_use]
-    pub fn with_soft_breaks(mut self, soft: Vec<(usize, usize)>) -> Self {
-        if let TextRunSource::SelfText { breaks, .. } = &mut self.source {
-            *breaks = soft;
+    pub fn with_source_blanks(mut self, before: usize, blanks: Vec<(usize, usize)>) -> Self {
+        if let TextRunSource::SelfText { skipped, breaks, .. } = &mut self.source {
+            *skipped = before;
+            *breaks = blanks;
         }
         self
     }
 
-    pub(super) fn soft_breaks(&self) -> &[(usize, usize)] {
+    pub(super) fn source_blanks(&self) -> (usize, &[(usize, usize)]) {
         match &self.source {
-            TextRunSource::SelfText { breaks, .. } => breaks,
-            TextRunSource::Mapped { .. } => &[],
+            TextRunSource::SelfText { skipped, breaks, .. } => (*skipped, breaks),
+            TextRunSource::Mapped { .. } => (0, &[]),
         }
     }
 
@@ -201,9 +203,9 @@ impl TextRun {
 
     pub(super) fn source_utf16_length(&self) -> Result<usize, TextRunError> {
         match &self.source {
-            TextRunSource::SelfText { breaks, .. } => {
+            TextRunSource::SelfText { skipped, breaks, .. } => {
                 let drawn = crate::unicode::decode_utf8(&self.text).text.encode_utf16().count();
-                Ok(breaks.iter().fold(drawn, |length, &(_, units)| {
+                Ok(breaks.iter().fold(drawn.saturating_add(*skipped), |length, &(_, units)| {
                     length.saturating_sub(1).saturating_add(units)
                 }))
             }

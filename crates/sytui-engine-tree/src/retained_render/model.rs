@@ -25,6 +25,8 @@ impl Moved {
 #[derive(Clone, Debug)]
 pub(super) struct PlacementPaint {
     pub(super) placement: crate::LayoutPlacement,
+    /// The parts of an inline box or text on the lines it shares.
+    pub(super) parts: Option<std::sync::Arc<[crate::InlineFragment]>>,
     pub(super) node_id: NodeId,
     pub(super) style: StyleIR,
     pub(super) bounds: PaintRect,
@@ -38,6 +40,42 @@ pub(super) struct PlacementPaint {
     pub(super) moved: Moved,
     /// Resolved once every record exists.
     pub(super) levels: super::stacking::StackLevels,
+}
+
+impl PlacementPaint {
+    /// The boxes an inline box draws its background, border and shadow on when it is on several
+    /// lines, one for each; empty for any other box.
+    pub(super) fn line_boxes(&self) -> Vec<Self> {
+        let parts = match self.parts.as_deref() {
+            Some(parts) if parts.len() > 1 => parts,
+            _ => return Vec::new(),
+        };
+        let rect = self.placement.rect;
+        // The box may have moved or grown with a transform since its layout.
+        let along = |start: i32, cells: u32, length: u32, of: u32| {
+            let offset = u64::from(cells) * u64::from(length) / u64::from(of.max(1));
+            start.saturating_add(i32::try_from(offset).unwrap_or(i32::MAX))
+        };
+        let last = parts.len() - 1;
+        let on_line = |(index, part): (usize, &crate::InlineFragment)| {
+            let x = |cells| along(self.bounds.x, cells, self.bounds.width, rect.width);
+            let y = |cells| along(self.bounds.y, cells, self.bounds.height, rect.height);
+            let (left, top) = (x(part.x), y(part.y));
+            let bounds = PaintRect::new(
+                left,
+                top,
+                x(part.x + part.width).abs_diff(left),
+                y(part.y + part.height).abs_diff(top),
+            );
+            Self {
+                bounds,
+                style: self.style.on_line(index == 0, index == last),
+                parts: None,
+                ..self.clone()
+            }
+        };
+        parts.iter().enumerate().map(on_line).collect()
+    }
 }
 
 /// Converts authored paint lengths (radius, border, shadow) to device pixels.

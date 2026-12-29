@@ -6,7 +6,8 @@ use super::super::measurement::{IntrinsicMeasurementCache, IntrinsicMeasurementK
 use super::super::model::LayoutSize;
 use super::super::text_flow;
 use super::Leaf;
-use super::convert::{columns, float};
+use super::convert::float;
+use super::inline::whole_columns;
 
 fn space_code(space: AvailableSpace) -> u64 {
     match space {
@@ -38,10 +39,9 @@ fn shape_code(leaf: &Leaf) -> u64 {
         mix(u64::from(text.size));
         mix(text.measure.as_ref().map_or(0, |measure| measure.0.key()));
     }
-    if leaf.is_run {
+    if let Some(content) = &leaf.inline {
         mix(3);
-        mix(u64::from(leaf.run.width));
-        mix(u64::from(leaf.run.height));
+        mix(content.key());
     }
     hash
 }
@@ -71,26 +71,22 @@ impl Measure<'_> {
         if let Some(size) = self.cache.get(&key) {
             return size;
         }
-        let size = if let Some(text) = &leaf.text {
-            // `known` is the border box; `available` already holds the content box of it (padding,
-            // border and scrollbar gutter taken off), which is the width the text wraps in.
-            let width = match available.width {
-                // Down to whole cells: rounding the box's two edges can leave it one cell
-                // narrower than its solved width, and a line wrapped wider loses its end.
-                AvailableSpace::Definite(value) => Some(columns((value + 0.01).floor())),
-                AvailableSpace::MinContent => Some(0),
-                AvailableSpace::MaxContent => None,
-            };
+        // `known` is the border box; `available` already holds the content box of it (padding,
+        // border and scrollbar gutter taken off), which is the width the text wraps in.
+        let room = match available.width {
+            AvailableSpace::Definite(value) => Some(whole_columns(value)),
+            AvailableSpace::MinContent => Some(0),
+            AvailableSpace::MaxContent => None,
+        };
+        let size = if let Some(content) = &leaf.inline {
+            let (width, height) = content.measure(room.unwrap_or(usize::MAX));
+            LayoutSize { width, height }
+        } else if let Some(text) = &leaf.text {
             // A display size lays text out as if each cell were `size` cells; proportional text
             // is measured in layout cells already and only its rows are `size` tall.
             let size = text.size.max(1);
             let scale = if text.measure.is_some() { 1 } else { size };
-            // A run of a longer line is one unbroken line in the box it rounds to, though that
-            // can be narrower than its text; it breaks only where the line itself is too narrow.
-            let run_columns = usize::try_from(leaf.run.width).unwrap_or(usize::MAX);
-            let whole = leaf.is_run && width.is_none_or(|width| width == 0 || width >= run_columns);
-            let columns =
-                width.filter(|_| !whole).map_or(usize::MAX, |width| width / scale as usize);
+            let columns = room.map_or(usize::MAX, |room| room / scale as usize);
             let (width, height) =
                 text_flow::measure(&text.content, &text.policy, columns, text.measure.as_ref());
             let cells = |value: usize, scale: u32| {
@@ -100,7 +96,6 @@ impl Measure<'_> {
         } else {
             leaf.intrinsic.unwrap_or_default()
         };
-        let size = if leaf.is_run && size.height == leaf.run.height { leaf.run } else { size };
         self.cache.insert(&key, size, 1);
         size
     }

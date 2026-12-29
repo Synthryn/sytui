@@ -29,6 +29,9 @@ pub enum LayoutDisplay {
     Block,
     /// Grid container laid out from [`LayoutGrid`].
     Grid,
+    /// An inline box: in a block container its content flows with the text around it. Anywhere
+    /// else, and around a block, it lays its children out as [`Self::Block`] does.
+    Inline,
     /// No box at all: the subtree is neither laid out, painted nor hit-tested,
     /// but keeps zero-sized placements so node identity survives.
     None,
@@ -356,7 +359,8 @@ pub struct LayoutGrid {
     pub flow: LayoutGridFlow,
 }
 
-/// `white-space` keyword. `Unauthored` preserves newlines and spaces and wraps lines.
+/// `white-space` keyword. `Unauthored` preserves newlines and spaces and wraps lines; text that
+/// shares its lines with other inline content collapses like `Normal`.
 #[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub enum LayoutWhiteSpace {
     /// Unauthored: preserve, wrap.
@@ -445,15 +449,18 @@ pub struct LayoutTextPolicy {
     pub truncate: bool,
     /// `line-clamp`: at most this many rows, last row ellipsized.
     pub line_clamp: Option<u32>,
-    /// A run of a longer line: its leading and trailing spaces are part of that line, not
-    /// trimmed as the ends of a block of text are.
-    pub keep_edge_spaces: bool,
     /// The content of its parent box rather than a box of its own: where words may break it
     /// shrinks below its longest word, so a long token breaks at the parent's width.
     pub inline: bool,
 }
 
 impl LayoutTextPolicy {
+    /// Whether the text ends in an ellipsis where its box does.
+    #[must_use]
+    pub const fn cuts(&self) -> bool {
+        self.truncate || self.line_clamp.is_some()
+    }
+
     /// Whether any flow property was authored; unauthored text keeps its measured intrinsic size.
     #[must_use]
     pub fn is_authored(&self) -> bool {
@@ -489,25 +496,6 @@ impl std::hash::Hash for TextMeasure {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         self.0.key().hash(state);
     }
-}
-
-/// A proportional text leaf's place in a line of consecutive runs laid out as one: the runs are
-/// cells wide by cumulative rounding, and each is drawn at its exact shaped offset.
-///
-/// A run's box ends where the line so far rounds to; its glyphs start where the line so far
-/// ends exactly, so no gap or overlap accumulates from rounding each run up to whole cells.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub struct LayoutInline {
-    /// The first run of the line; every run of one line shares it.
-    pub group: u64,
-    /// Exact advance of the runs before this one, in 64ths of a cell.
-    pub before: u32,
-    /// Exact advance of this run, in 64ths of a cell.
-    pub advance: u32,
-    /// Cells this run's single row reserves.
-    pub columns: u32,
-    /// Cells tall that single row is; a taller measure means the run wrapped and is laid out alone.
-    pub height: u32,
 }
 
 /// Text content whose height depends on the available width.

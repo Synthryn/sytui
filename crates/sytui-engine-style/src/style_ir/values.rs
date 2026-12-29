@@ -333,6 +333,28 @@ impl StylePaint {
         Ok(self)
     }
 
+    /// The paint of the part of an inline box that is on one line: only its `first` part has the
+    /// left border and corners, and only its `last` the right ones, as `box-decoration-break:
+    /// slice` cuts them.
+    #[must_use]
+    pub fn on_line(mut self, first: bool, last: bool) -> Self {
+        let crate::CornerRadii { top_left, top_right, bottom_right, bottom_left } = self.radii();
+        let kept = |radius: u32, keep: bool| Some(if keep { radius } else { 0 });
+        self.corner_radii = [
+            kept(top_left, first),
+            kept(top_right, last),
+            kept(bottom_right, last),
+            kept(bottom_left, first),
+        ];
+        if !first {
+            self.border.widths.left = 0;
+        }
+        if !last {
+            self.border.widths.right = 0;
+        }
+        self
+    }
+
     /// Whether the shadow paints inside the box (CSS `inset`).
     #[must_use]
     pub const fn shadow_inset(&self) -> bool {

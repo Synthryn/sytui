@@ -41,7 +41,13 @@ pub(super) fn build_paint_nodes(
         ))
     })?;
     let bounds = record.bounds;
-    let radii = device_radii(&record.style, bounds, record.scale);
+    let lines = record.line_boxes();
+    // A box on several lines is no shape to clip its content to.
+    let radii = if lines.is_empty() {
+        device_radii(&record.style, bounds, record.scale)
+    } else {
+        crate::CornerRadii::default()
+    };
     let order = u64::try_from(record.placement.source_order).unwrap_or(u64::MAX);
     let cell = state.cell_pixel_metrics.map_or((8, 16), |cell| (cell.width(), cell.height()));
     let paint = NodePaint {
@@ -53,13 +59,26 @@ pub(super) fn build_paint_nodes(
         content: StackingMetadata::new(record.levels.content, order, false),
         cell,
     };
-    let (outer, inner, cell_ring) = paint.shadow_layers();
     let mut body = RichPaintNodes::new();
-    paint.push_fill(&mut body, rich_budget)?;
-    for inset_shadow in inner {
-        body.push(inset_shadow, rich_budget)?;
+    let (mut outer, mut outlines) = (Vec::new(), Vec::new());
+    let mut decorate = |paint: &NodePaint<'_>| -> Result<(), FramePipelineError> {
+        let (shadows, inner, cell_ring) = paint.shadow_layers();
+        outer.extend(shadows);
+        paint.push_fill(&mut body, rich_budget)?;
+        for inset_shadow in inner {
+            body.push(inset_shadow, rich_budget)?;
+        }
+        paint.push_decorations(cell_ring, &mut body, rich_budget)?;
+        outlines.extend(paint.outline_layer(cell_ring));
+        Ok(())
+    };
+    if lines.is_empty() {
+        decorate(&paint)?;
     }
-    paint.push_decorations(cell_ring, &mut body, rich_budget)?;
+    for line in &lines {
+        let radii = device_radii(&line.style, line.bounds, line.scale);
+        decorate(&NodePaint { record: line, radii, ..paint })?;
+    }
     paint.push_content(&mut body, rich_budget)?;
     paint.push_text(arcs, &mut body, rich_budget)?;
     if let Some(child_indices) = children.get(&record.placement.id) {
@@ -76,7 +95,6 @@ pub(super) fn build_paint_nodes(
             arcs.pop();
         }
     }
-    let outlines = paint.outline_layer(cell_ring);
     if body.nodes.is_empty() && outer.is_empty() && outlines.is_empty() {
         return Ok(RichPaintNodes::new());
     }

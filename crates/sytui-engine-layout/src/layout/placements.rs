@@ -1,11 +1,15 @@
 use std::sync::{Arc, OnceLock};
 
 use super::helpers::{
-    fingerprint_bool, fingerprint_hashed, fingerprint_i32, fingerprint_option_u64,
+    IdMap, fingerprint_bool, fingerprint_hashed, fingerprint_i32, fingerprint_option_u64,
     fingerprint_rect, fingerprint_u64,
 };
+use super::inline::InlineFragment;
 use super::model::LayoutPlacement;
 use super::scroll_style::LayoutScrollStyle;
+
+/// The parts of each inline box or text leaf, one per line it is on, by node.
+pub(crate) type Fragments = Arc<IdMap<u64, Arc<[InlineFragment]>>>;
 
 /// Placements in preorder/source order.
 ///
@@ -16,6 +20,8 @@ use super::scroll_style::LayoutScrollStyle;
 #[derive(Clone, Debug, Default)]
 pub struct LayoutPlacements {
     items: Arc<Vec<LayoutPlacement>>,
+    /// The parts of inline boxes and of the text leaves that flow with them.
+    fragments: Fragments,
     digest: Arc<OnceLock<u64>>,
 }
 
@@ -27,8 +33,27 @@ impl LayoutPlacements {
             for placement in self.items.iter() {
                 fingerprint_u64(&mut hash, placement_digest(placement));
             }
+            // The map has no order of its own.
+            let parts = self.fragments.iter().map(fragments_digest).fold(0, u64::wrapping_add);
+            fingerprint_u64(&mut hash, parts);
             hash
         })
+    }
+
+    pub(super) fn with_fragments(self, fragments: Fragments) -> Self {
+        Self { fragments, digest: Arc::default(), ..self }
+    }
+
+    pub(super) const fn all_fragments(&self) -> &Fragments {
+        &self.fragments
+    }
+
+    /// The parts of a node that flows in the lines of its block, one per line, or none for a box
+    /// or a text of its own. A node that no line shows, such as one past the last line of
+    /// `line-clamp`, has an empty list.
+    #[must_use]
+    pub fn fragments(&self, id: u64) -> Option<&Arc<[InlineFragment]>> {
+        self.fragments.get(&id)
     }
 
     /// The array when nothing else shares it, so its allocation can serve the next solve.
@@ -39,13 +64,13 @@ impl LayoutPlacements {
     /// Whether both hold the very same array.
     #[must_use]
     pub fn shares_array_with(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.items, &other.items)
+        Arc::ptr_eq(&self.items, &other.items) && Arc::ptr_eq(&self.fragments, &other.fragments)
     }
 }
 
 impl From<Vec<LayoutPlacement>> for LayoutPlacements {
     fn from(items: Vec<LayoutPlacement>) -> Self {
-        Self { items: Arc::new(items), digest: Arc::default() }
+        Self { items: Arc::new(items), ..Self::default() }
     }
 }
 
@@ -88,11 +113,18 @@ impl<'placements> IntoIterator for &'placements LayoutPlacements {
 
 impl PartialEq for LayoutPlacements {
     fn eq(&self, other: &Self) -> bool {
-        self.shares_array_with(other) || self.items == other.items
+        self.shares_array_with(other)
+            || (self.items == other.items && self.fragments == other.fragments)
     }
 }
 
 impl Eq for LayoutPlacements {}
+
+fn fragments_digest((id, parts): (&u64, &Arc<[InlineFragment]>)) -> u64 {
+    let mut hash = *id;
+    fingerprint_hashed(&mut hash, parts);
+    hash
+}
 
 /// One placement's digest. Four independent chains keep its multiplies, and those of the
 /// placements after it, in flight together instead of serializing every word.
@@ -124,7 +156,6 @@ fn placement_digest(placement: &LayoutPlacement) -> u64 {
     fingerprint_bool(&mut lanes[0], placement.visible);
     fingerprint_bool(&mut lanes[0], placement.is_overlay);
     fingerprint_bool(&mut lanes[0], placement.cell_fallback);
-    fingerprint_i32(&mut lanes[2], placement.text_lead.unwrap_or(i32::MIN));
     fingerprint_i32(&mut lanes[2], placement.paint_lift);
     fingerprint_i32(&mut lanes[2], placement.column_shift);
     fingerprint_i32(&mut lanes[2], placement.row_shift);

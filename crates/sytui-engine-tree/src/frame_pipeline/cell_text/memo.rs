@@ -6,14 +6,15 @@ use std::sync::Arc;
 use super::FramePipelineError;
 use crate::node::RetainedNode;
 use crate::retained_render::ProportionalText;
-use crate::{LayoutPlacement, PixelDimensions, TextFrame, UnicodeProfile};
+use crate::{InlineFragment, LayoutPlacement, PixelDimensions, TextFrame, UnicodeProfile};
 
 /// Everything besides the node that decides a placement's shaped text.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 struct Shape {
     width: u32,
     height: u32,
-    lead: Option<i32>,
+    /// Its parts on the lines it shares.
+    parts: Option<Arc<[InlineFragment]>>,
     visible: bool,
     profile: UnicodeProfile,
     cell: Option<PixelDimensions>,
@@ -60,7 +61,7 @@ impl FrameMemo {
     pub(super) fn frame(
         &mut self,
         node: &Arc<RetainedNode>,
-        placement: &LayoutPlacement,
+        (placement, parts): (&LayoutPlacement, Option<&Arc<[InlineFragment]>>),
         (visible, profile, proportional): (bool, UnicodeProfile, Option<&ProportionalText>),
         shape_text: impl FnOnce() -> Result<Option<TextFrame>, FramePipelineError>,
     ) -> Result<Option<TextFrame>, FramePipelineError> {
@@ -68,7 +69,7 @@ impl FrameMemo {
         let shape = Shape {
             width: placement.content_rect.width,
             height: placement.content_rect.height,
-            lead: placement.text_lead,
+            parts: parts.cloned(),
             visible,
             profile,
             cell: proportional.map(ProportionalText::cell),

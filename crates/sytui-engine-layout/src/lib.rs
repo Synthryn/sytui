@@ -45,7 +45,7 @@ pub use scroll_feel::{
 };
 
 pub use layout::{
-    LayoutInline, LayoutScrollMargin, LayoutScrollPadding, LayoutScrollSnap, LayoutScrollStyle,
-    LayoutSnapAlign, MAX_LAYOUT_GRID_TRACKS, MAX_LAYOUT_TOTAL_NODES, MappingBase, paint_text,
-    single_line_advance,
+    InlineFragment, LayoutInlineFlow, LayoutScrollMargin, LayoutScrollPadding, LayoutScrollSnap,
+    LayoutScrollStyle, LayoutSnapAlign, LayoutTextAlign, MAX_LAYOUT_GRID_TRACKS,
+    MAX_LAYOUT_TOTAL_NODES, MappingBase, paint_text,
 };

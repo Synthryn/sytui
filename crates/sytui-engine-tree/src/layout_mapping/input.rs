@@ -7,14 +7,13 @@ use sytui_protocol::{NodeId, PropertyValue};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use crate::LayoutInline;
 use crate::node::{NodeKind, RetainedNode};
 use crate::tree::EngineState;
 use crate::{
-    LayoutAlign, LayoutAutoMargin, LayoutAxis, LayoutDisplay, LayoutInset, LayoutJustify,
+    LayoutAlign, LayoutAutoMargin, LayoutAxis, LayoutDisplay, LayoutInlineFlow, LayoutInset,
     LayoutLength, LayoutMargin, LayoutNode, LayoutOverflow, LayoutOverflowWrap, LayoutPosition,
-    LayoutPositionInsets, LayoutSize, LayoutText, LayoutTextPolicy, LayoutTextTransform,
-    LayoutTextWrap, LayoutViewport, LayoutWhiteSpace, LayoutWordBreak,
+    LayoutPositionInsets, LayoutSize, LayoutText, LayoutTextAlign, LayoutTextPolicy,
+    LayoutTextTransform, LayoutTextWrap, LayoutViewport, LayoutWhiteSpace, LayoutWordBreak,
     PERCENT_BASIS_POINTS_PER_HUNDRED,
 };
 use crate::{
@@ -37,7 +36,6 @@ use super::{LayoutMappingError, SYNTHETIC_LAYOUT_ROOT_ID};
 use crate::MappingBase;
 use text_row::{is_input, keep_a_text_row, wraps};
 
-mod inline;
 mod keys;
 mod measure;
 mod scroll;
@@ -302,8 +300,6 @@ impl LayoutMapper {
                 (previous.reuse, (&*previous.node.children), children_same_context)
             }),
         )?;
-        self.join_inline_runs(state, measurements, &mut node);
-        align_flow(retained, &mut node);
         Ok(Rc::new(node))
     }
 
@@ -322,6 +318,10 @@ impl LayoutMapper {
         is_overlay: bool,
     ) -> Result<LayoutNode, LayoutMappingError> {
         let mut node = LayoutNode::new(id.get());
+        if flows_by_default(retained) && !is_input(retained) {
+            // The text of an element is inline until a style says otherwise.
+            node.display = LayoutDisplay::Inline;
+        }
         node.generation = retained.handle.generation().get();
         node.content_revision =
             retained.dirty.layout_revision().max(retained.dirty.text_revision());
@@ -383,7 +383,19 @@ impl LayoutMapper {
             node.flex_shrink = 0;
         }
         let authored = node.text.take();
-        node.text = self.element_text(retained, authored.as_ref());
+        node.text =
+            self.element_text(retained, authored.as_ref(), context.auto_width == AutoWidth::Block);
+        if matches!(node.display, LayoutDisplay::Block | LayoutDisplay::Inline) {
+            node.inline_flow = LayoutInlineFlow {
+                policy: retained.resolved_flow,
+                align: match retained.resolved_type.align.as_deref() {
+                    Some("center") => LayoutTextAlign::Center,
+                    Some("end") => LayoutTextAlign::End,
+                    _ => LayoutTextAlign::Start,
+                },
+                ascii: retained.resolved_ascii,
+            };
+        }
         node.cell_fallback = crate::rich_media::is_cell_fallback(&retained.properties);
         if is_overlay {
             node.overlay = true;
@@ -409,10 +421,12 @@ impl LayoutMapper {
     }
 
     /// The text a childless element lays out: `authored` carries the policy of its own styles.
+    /// `in_block` is whether its parent makes lines of its content.
     fn element_text(
         &self,
         retained: &RetainedNode,
         authored: Option<&LayoutText>,
+        in_block: bool,
     ) -> Option<LayoutText> {
         let flows = flows_by_default(retained);
         if !retained.children.is_empty() || !(flows || authored.is_some()) {
@@ -425,10 +439,19 @@ impl LayoutMapper {
             content: Arc::from(content),
             policy: match authored {
                 Some(authored) if !flows => authored.policy,
-                _ => LayoutTextPolicy {
-                    inline: retained.styles.is_empty() && retained.class_source.is_empty(),
-                    ..retained.resolved_flow
-                },
+                _ => {
+                    let inline = retained.styles.is_empty() && retained.class_source.is_empty();
+                    // The block cuts its lines itself, whatever elements they are made of.
+                    let cut_by_block =
+                        in_block && !inline && !authored.is_some_and(|text| text.policy.cuts());
+                    let flow = retained.resolved_flow;
+                    LayoutTextPolicy {
+                        inline,
+                        truncate: flow.truncate && !cut_by_block,
+                        line_clamp: flow.line_clamp.filter(|_| !cut_by_block),
+                        ..flow
+                    }
+                }
             },
             size: self.text_size(retained),
             measure: self.text_measure(retained),
@@ -528,25 +551,5 @@ impl LayoutMapper {
         }
         self.finish_styles(styles, node, &low);
         Ok(())
-    }
-}
-
-/// A wrapping row without gaps is inline flow (`p`, `td`, a heading): `text-align` places its
-/// boxes on the line, as it places words in a browser.
-fn align_flow(retained: &RetainedNode, node: &mut LayoutNode) {
-    if node.display != LayoutDisplay::Flex
-        || node.direction != LayoutAxis::Row
-        || !node.wrap
-        || node.reverse
-        || node.gap != 0
-        || node.column_gap != 0
-        || !matches!(node.justify, LayoutJustify::Start | LayoutJustify::Stretch)
-    {
-        return;
-    }
-    match retained.resolved_type.align.as_deref() {
-        Some("center") => node.justify = LayoutJustify::Center,
-        Some("end") => node.justify = LayoutJustify::End,
-        _ => {}
     }
 }

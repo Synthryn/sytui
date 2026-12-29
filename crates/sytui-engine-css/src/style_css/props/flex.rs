@@ -52,14 +52,13 @@ pub(super) fn flex_weight(key: &'static str, tokens: &[Tok]) -> Res<Fields> {
     one(key, LoweredValue::Number(weight))
 }
 
-/// `inline` and `flow-root` have no inline formatting context in cells and map to `block`.
-/// The inline box kinds keep their name: in a block parent they shrink to their content.
+/// `flow-root` maps to `block`, which never shares a formatting context with its parent.
 pub(super) const DISPLAY: &[(&str, &str)] = &[
     ("block", "block"),
     ("flex", "flex"),
     ("grid", "grid"),
     ("none", "none"),
-    ("inline", "block"),
+    ("inline", "inline"),
     ("inline-block", "inline-block"),
     ("inline-flex", "inline-flex"),
     ("inline-grid", "inline-grid"),

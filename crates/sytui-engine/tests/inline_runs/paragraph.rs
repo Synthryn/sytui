@@ -41,11 +41,11 @@ const LINK: [Word; 13] = [
     Word::Plain("which keep going."),
 ];
 
-/// The paragraph as the markdown renderer lays it out: a plain word is a text child of the wrapped
-/// row, a link is a box around its text, a word with a chip is a row of its parts. Returns the engine and the id of each word.
+/// The paragraph with an element for each word: a plain word is a text child of the block, a link
+/// is an inline element around its text, a word with a chip one around its parts. Returns the engine and the id of each word.
 fn paragraph(words: &[Word], columns: u16) -> (Engine, Vec<u64>) {
     let mut ids = Vec::new();
-    let engine = wide(columns, true, |row| {
+    let engine = wide(columns, |row| {
         let mut next = 10;
         let mut mutations = Vec::new();
         for word in words {
@@ -58,14 +58,14 @@ fn paragraph(words: &[Word], columns: u16) -> (Engine, Vec<u64>) {
                 Word::Linked(label) => {
                     let div = handle(next);
                     mutations.push(Mutation::CreateView { handle: div, parent: row });
-                    mutations.push(style(div, "flex-direction", text("row")));
+                    mutations.push(style(div, "display", text("inline")));
                     mutations.extend(sans(handle(next + 1), div, label, "pre"));
                     next += 2;
                 }
                 Word::Chip(chip, after) => {
                     let div = handle(next);
                     mutations.push(Mutation::CreateView { handle: div, parent: row });
-                    mutations.push(style(div, "flex-direction", text("row")));
+                    mutations.push(style(div, "display", text("inline")));
                     mutations.extend(sans(handle(next + 1), div, chip, "pre"));
                     mutations.push(style(handle(next + 1), "fontFamily", text("mono")));
                     for side in ["padding-left", "padding-right"] {
@@ -135,19 +135,17 @@ fn a_code_chip_is_its_characters_and_its_padding_with_the_punctuation_flush_agai
 
 const PATH: &str = "/Users/someone/projects/very/long/path/to/some/deeply/nested/file-name.tsx";
 
-/// The markdown renderer's word row around a chip as long as a path: the row, the chip, and the
-/// comma that touches it, with the shrink and break styles the renderer gives a chip.
+/// An inline element around a chip as long as a path and the comma that touches it, with the break
+/// style the markdown renderer gives a chip.
 fn path_chip(columns: u16) -> Vec<LayoutPlacement> {
-    let mut engine = wide(columns, true, |row| {
+    let mut engine = wide(columns, |row| {
         let div = handle(10);
         let mut mutations = vec![
             Mutation::CreateView { handle: div, parent: row },
-            style(div, "flex-direction", text("row")),
-            style(div, "min-width", PropertyValue::Integer(0)),
+            style(div, "display", text("inline")),
         ];
         mutations.extend(sans(handle(11), div, PATH, "normal"));
         mutations.push(style(handle(11), "fontFamily", text("mono")));
-        mutations.push(style(handle(11), "min-width", PropertyValue::Integer(0)));
         mutations.push(style(handle(11), "overflow-wrap", text("break-word")));
         for side in ["padding-left", "padding-right"] {
             mutations.push(style(handle(11), side, PropertyValue::Integer(1)));

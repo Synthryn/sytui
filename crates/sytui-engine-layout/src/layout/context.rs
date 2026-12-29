@@ -2,6 +2,7 @@
 
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use super::helpers::{
     IdMap, IdSet, fingerprint_bool, fingerprint_hashed, fingerprint_i32, fingerprint_insets,
@@ -19,6 +20,7 @@ use super::model::{
     MAX_FLEX_WEIGHT, MAX_PERCENT_BASIS_POINTS,
 };
 use super::overlay_model::{LayoutOverlay, LayoutOverlayGeometry};
+use super::placements::Fragments;
 use super::solver::LayoutTree;
 use super::style::{LayoutGridBound, LayoutGridLine, MAX_LAYOUT_GRID_TRACKS};
 use super::types::{ContainingBlock, NodeBox, SolveWork};
@@ -39,7 +41,7 @@ fn fingerprint_style_fields(hash: &mut u64, node: &LayoutNode) {
     fingerprint_layout_align(hash, node.justify_items);
     fingerprint_option_layout_align(hash, node.justify_self);
     fingerprint_hashed(hash, &node.text);
-    fingerprint_hashed(hash, &node.inline);
+    fingerprint_hashed(hash, &node.inline_flow);
 }
 
 /// Per-node maps a solve fills for every node; retained so a steady-state solve reuses their
@@ -97,14 +99,6 @@ pub(crate) struct ReuseInputs<'previous> {
     pub(crate) skipping: bool,
 }
 
-/// Where the line a group of inline runs is on began: the first run's box and exact offset.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct InlineLine {
-    pub(crate) top: i64,
-    pub(crate) left: i64,
-    pub(crate) before: u32,
-}
-
 pub(crate) struct SolveContext<'cache, 'previous> {
     pub(crate) limits: LayoutLimits,
     pub(crate) viewport: LayoutViewport,
@@ -135,8 +129,9 @@ pub(crate) struct SolveContext<'cache, 'previous> {
     pub(crate) seen: IdSet<u64>,
     pub(crate) node_count: usize,
     pub(crate) placements: Vec<LayoutPlacement>,
-    /// The line each inline run group is currently on, while its runs are placed.
-    pub(crate) inline_lines: std::collections::BTreeMap<u64, InlineLine>,
+    /// The parts of the inline nodes: those placed so far, and in a skipping solve those of the
+    /// previous result until their node is placed anew.
+    pub(crate) fragments: Fragments,
     pub(crate) work: SolveWork,
     /// The previous solve's node at this child's position under its parent, set just before the
     /// child is placed so reuse can confirm an unchanged subtree by identity.
@@ -213,7 +208,12 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             seen,
             node_count: 0,
             placements: reserved,
-            inline_lines: std::collections::BTreeMap::new(),
+            fragments: reuse
+                .previous
+                .filter(|_| skipping)
+                .map_or_else(Fragments::default, |previous| {
+                    Arc::clone(previous.result.placements.all_fragments())
+                }),
             work: SolveWork::default(),
             prior_node: None,
             scrollports: Vec::new(),

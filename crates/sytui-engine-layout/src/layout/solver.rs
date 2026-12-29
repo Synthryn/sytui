@@ -18,6 +18,7 @@ use taffy::style::Overflow;
 use taffy::{Baselines, compute_leaf_layout, style_helpers::TaffyGridLine};
 
 use super::helpers::{IdMap, IdSet};
+use super::inline::{InlineContent, segments};
 use super::limits::LayoutError;
 use super::measurement::IntrinsicMeasurementCache;
 use super::model::{
@@ -30,12 +31,14 @@ use super::style::{
 };
 
 mod convert;
+mod inline;
 mod lower;
 mod measure;
 mod refine;
 mod solved;
 mod stack;
 use convert::float;
+pub(crate) use inline::InlineKid;
 use lower::lower_style;
 use measure::Measure;
 use refine::Refine;
@@ -54,10 +57,8 @@ struct Leaf {
     intrinsic: Option<LayoutSize>,
     baseline: Option<u32>,
     text: Option<LayoutText>,
-    is_run: bool,
-    /// The row a run reserves; zero otherwise. Not an `Option`: the optimizer compares the height
-    /// before the tag, and Memcheck reports reading a height that was never set.
-    run: LayoutSize,
+    /// The inline-level children of a block that share lines, measured as one paragraph.
+    inline: Option<Rc<InlineContent>>,
 }
 
 impl Leaf {
@@ -72,8 +73,7 @@ impl Leaf {
             intrinsic: Some(size),
             baseline: None,
             text: None,
-            is_run: false,
-            run: LayoutSize::default(),
+            inline: None,
         }
     }
 }
@@ -194,13 +194,17 @@ pub(crate) struct LayoutTree {
     culprit: Option<u64>,
     /// Display fallback subtrees the walk is inside; they are solved apart and never stacked.
     no_stack: usize,
+    /// The groups of inline-level children of each block container that has any.
+    inline: IdMap<u64, Vec<InlineKid>>,
+    /// Those with an atomic box in a group.
+    atom_holders: IdSet<u64>,
 }
 
 fn parent_context(node: &LayoutNode) -> ParentContext {
     let (horizontal, vertical) = super::helpers::authored_overflow(node);
     ParentContext {
         flex: node.display == LayoutDisplay::Flex,
-        block: node.display == LayoutDisplay::Block,
+        block: matches!(node.display, LayoutDisplay::Block | LayoutDisplay::Inline),
         axis: node.direction,
         scrolls_main: match node.direction {
             LayoutAxis::Row => horizontal,
@@ -235,6 +239,8 @@ impl LayoutTree {
             candidates: Vec::new(),
             culprit: None,
             no_stack: 0,
+            inline: IdMap::default(),
+            atom_holders: IdSet::default(),
         })
     }
 
@@ -303,6 +309,7 @@ impl LayoutTree {
             .collect();
         for id in stale {
             self.refined.remove(&id);
+            self.forget_inline(id)?;
             if let Some(mut entry) = self.entries.remove(&id) {
                 self.forget_stack(id, &mut entry)?;
                 Self::runtime(self.tree.remove(entry.node))?;
@@ -324,6 +331,10 @@ impl LayoutTree {
         overlays_before: usize,
         visited: &mut usize,
     ) -> Result<SyncedKids, LayoutError> {
+        if let Some(segments) = segments(node) {
+            return self.sync_segments(node, segments, own, depth, visited);
+        }
+        self.forget_inline(node.id)?;
         let mut order: Vec<&Rc<LayoutNode>> = node.children.iter().collect();
         let sorted = order.iter().any(|child| child.order != 0);
         if sorted {
@@ -366,19 +377,9 @@ impl LayoutTree {
                 resynced.push(index);
             }
             let before = *visited;
-            let fallback = child.cell_fallback;
-            self.no_stack += usize::from(fallback);
-            let synced = self.sync_node(child, Some(child), own, depth + 1, None, visited);
-            self.no_stack -= usize::from(fallback);
-            let id = synced?;
-            if child.is_viewport_rooted() {
-                self.overlays.push(id);
-                plain = false;
-            } else if !child.cell_fallback {
-                kids.push(id);
-            } else {
-                plain = false;
-            }
+            let kid = self.sync_child(child, own, depth, visited)?;
+            plain &= kid.is_some();
+            kids.extend(kid);
             if let Some(cache) = cache.as_mut() {
                 if let (Some(source), Some(subtree)) =
                     (cache.sources.get_mut(index), cache.subtrees.get_mut(index))
@@ -404,6 +405,27 @@ impl LayoutTree {
             None
         };
         Ok(SyncedKids { kids, prior_kids, resynced, kid_cache })
+    }
+
+    /// Mirror one child and what is below it; returns its runtime node unless it is laid out
+    /// outside `node`, in the viewport or as a display fallback.
+    fn sync_child(
+        &mut self,
+        child: &Rc<LayoutNode>,
+        own: ParentContext,
+        depth: usize,
+        visited: &mut usize,
+    ) -> Result<Option<NodeId>, LayoutError> {
+        let fallback = child.cell_fallback;
+        self.no_stack += usize::from(fallback);
+        let synced = self.sync_node(child, Some(child), own, depth + 1, None, visited);
+        self.no_stack -= usize::from(fallback);
+        let id = synced?;
+        if child.is_viewport_rooted() {
+            self.overlays.push(id);
+            return Ok(None);
+        }
+        Ok((!fallback).then_some(id))
     }
 
     #[expect(clippy::too_many_lines, reason = "one walk step mirrors a node whole")]
@@ -453,11 +475,7 @@ impl LayoutTree {
             intrinsic: node.intrinsic,
             baseline: node.baseline,
             text: node.text.clone(),
-            is_run: node.inline.is_some(),
-            run: node.inline.map_or(LayoutSize::default(), |inline| LayoutSize {
-                width: inline.columns,
-                height: inline.height,
-            }),
+            inline: None,
         });
         let epoch = self.epoch;
         if let Some(entry) =
@@ -565,12 +583,12 @@ impl LayoutTree {
     ) -> Result<usize, LayoutError> {
         self.solved_root = root;
         let mut measure = Measure { cache, visits: 0, error: None };
-        self.solve_refined(root, available, &mut measure)?;
+        self.solve_with_atoms(root, available, &mut measure)?;
         if root == self.frame && measure.error.is_none() && !self.finish_stacks() {
             // A stack no longer equals the full solve: solve again with every child attached.
             let culprit = self.culprit.take();
             self.release_stacks(culprit)?;
-            self.solve_refined(root, available, &mut measure)?;
+            self.solve_with_atoms(root, available, &mut measure)?;
             self.finish_stacks();
         }
         match measure.error {

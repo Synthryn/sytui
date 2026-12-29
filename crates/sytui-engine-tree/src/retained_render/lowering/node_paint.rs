@@ -353,10 +353,10 @@ impl NodePaint<'_> {
         let resource =
             PaintResourceRef::native_text(node.handle.node().get(), node.handle.generation().get())
                 .map_err(|error| FramePipelineError::Graphics(error.into()))?;
-        // The ink of a run of a longer line may reach a cell past its box on either side; the
+        // The ink of text on a shared line may reach a cell past its box on either side; the
         // cell paint list counts cells, not pixels, and draws no ink.
         let overhang = if record.pixel {
-            super::super::text::run_overhang(state, node, &record.placement, self.cell.0)
+            super::super::text::run_overhang(state, node, record.parts.as_deref(), self.cell.0)
         } else {
             0
         };

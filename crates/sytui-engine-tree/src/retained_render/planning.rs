@@ -216,7 +216,7 @@ fn placement_record(
     placement: &crate::LayoutPlacement,
     rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
 ) -> Result<Option<(PlacementPaint, bool)>, FramePipelineError> {
-    let RecordContext { state, geometry, fallbacks, .. } = context;
+    let RecordContext { state, layout, geometry, fallbacks, .. } = context;
     let geometry = *geometry;
     // A placement clipped away paints nothing; deciding that first spares its node lookups.
     if placement.clipped_rect.is_none() {
@@ -310,6 +310,7 @@ fn placement_record(
             hidden: is_hidden(&state.nodes, node),
             moved: super::model::Moved::No,
             placement: *placement,
+            parts: layout.placements.fragments(placement.id).cloned(),
             node_id,
             style,
             bounds,

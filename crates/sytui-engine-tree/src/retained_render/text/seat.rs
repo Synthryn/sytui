@@ -1,0 +1,159 @@
+//! Where the runs of a text sit in the pixels of its box.
+
+use sytui_engine_core::SaturatingFrom;
+
+use super::Run;
+use crate::layout_mapping::proportional_request;
+use crate::retained_render::transform::inherited_scale;
+use crate::{EngineState, InlineFragment, LayoutPlacement, NativeTextAnchor, TextFrame};
+
+/// How the glyphs of a text fill the cells of its frame.
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(super) enum Face {
+    /// Each run takes the width its glyphs were shaped to.
+    Shaped,
+    /// A run takes the cells of its characters.
+    Cells,
+    /// Each character is centred in its own cells.
+    PerCell,
+}
+
+/// The grid the runs of one text are seated on.
+pub(super) struct RunGrid<'a> {
+    pub(super) node: &'a crate::node::RetainedNode,
+    pub(super) anchor: &'a NativeTextAnchor,
+    pub(super) placement: &'a LayoutPlacement,
+    pub(super) frame: &'a TextFrame,
+    pub(super) parts: Option<&'a [InlineFragment]>,
+    /// See [`run_overhang`].
+    pub(super) overhang: i64,
+    pub(super) layout_cell: (i64, i64),
+    /// The cell a column and a row of the frame stand for: larger than a layout cell when a
+    /// display size is drawn a glyph a cell.
+    pub(super) cell: (i64, i64),
+    pub(super) scale: (f32, f32),
+    pub(super) face: Face,
+}
+
+/// Where one run goes, in device pixels.
+pub(super) struct RunSeat {
+    /// The left edge of its first cell.
+    pub(super) left: i64,
+    pub(super) top: i64,
+    /// How far right of `left` its glyphs start.
+    pub(super) inset: i64,
+    /// The width its glyphs may take.
+    pub(super) room: f32,
+}
+
+impl RunGrid<'_> {
+    pub(super) fn across(&self, value: i64) -> i64 {
+        i64::saturating_from((f32::saturating_from(value) * self.scale.0).round())
+    }
+
+    pub(super) fn down(&self, value: i64) -> i64 {
+        i64::saturating_from((f32::saturating_from(value) * self.scale.1).round())
+    }
+
+    /// Seat `run`, whose glyphs are `wide` pixels wide.
+    pub(super) fn seat(&self, run: &Run, wide: f32) -> RunSeat {
+        let bounds = self.anchor.bounds;
+        let column = i64::try_from(run.column).unwrap_or(0) * self.cell.0;
+        let row = i64::try_from(run.row).unwrap_or(0);
+        let (part_x, top) = self.part_origin(run).unwrap_or((0, row * self.cell.1));
+        let left = i64::from(bounds.x) + self.overhang + self.across(part_x + column);
+        let top = i64::from(bounds.y) + self.down(top);
+        let cells = f32::saturating_from(run.width) * f32::saturating_from(self.cell.0);
+        let room = cells * self.scale.0;
+        let (inset, room) = match (self.face, self.parts) {
+            (Face::PerCell, _) => (i64::saturating_from(((room - wide) / 2.0).round()), wide),
+            (Face::Cells, _) => (0, room),
+            // Drawn whole where the line puts it, past its box by what rounding left.
+            (Face::Shaped, Some(parts)) => {
+                (self.across(lead_pixels(part_on_row(parts, row), self.cell.0)), wide)
+            }
+            // Its box is its shaped width, not a cell per character.
+            (Face::Shaped, None) => {
+                let free = i64::from(bounds.x) + i64::from(bounds.width) - left;
+                let inset = aligned_inset(self.node, self.anchor, wide, (self.frame, run))
+                    .map_or(0, |px| px - self.across(column));
+                (inset, f32::saturating_from(free))
+            }
+        };
+        RunSeat { left, top, inset, room }
+    }
+
+    /// Where the part `run` is starts in the content of its text, in layout pixels, when the frame
+    /// has a row for each part.
+    fn part_origin(&self, run: &Run) -> Option<(i64, i64)> {
+        if self.cell == self.layout_cell {
+            return None;
+        }
+        let part = self.parts?.get(run.row)?;
+        let edge = self.placement.content_rect.x.abs_diff(self.placement.rect.x);
+        let across = i64::from((part.x + part.inset).saturating_sub(edge));
+        Some((across * self.layout_cell.0, i64::from(part.y) * self.layout_cell.1))
+    }
+}
+
+/// The part that has `row` of the text's box.
+fn part_on_row(parts: &[InlineFragment], row: i64) -> Option<&InlineFragment> {
+    parts.iter().find(|part| {
+        let top = i64::from(part.y);
+        (top..top + i64::from(part.height)).contains(&row)
+    })
+}
+
+/// Pixels a line of `wide` sits in from the start of its anchor's box when the node centres or
+/// end-aligns it. The box holds whole cells, so layout seats an aligned line to the cell; the
+/// line's own width is not whole cells, and the slack is what alignment splits. Only the sole run
+/// of a row is aligned: any other run is drawn where layout seated it.
+fn aligned_inset(
+    node: &crate::node::RetainedNode,
+    anchor: &NativeTextAnchor,
+    wide: f32,
+    (frame, run): (&TextFrame, &Run),
+) -> Option<i64> {
+    // `runs` joins the touching spans of a row, so the row holds one run when its spans touch.
+    let mut row: Vec<_> = frame.spans().iter().filter(|span| span.row() == run.row).collect();
+    row.sort_by_key(|span| span.column());
+    let lone = row.windows(2).all(|pair| pair[0].column() + pair[0].width() == pair[1].column());
+    let slack = f32::saturating_from(anchor.bounds.width) - wide;
+    (lone && slack > 0.0).then_some(())?;
+    Some(i64::saturating_from((slack * align_share(node)?).round()))
+}
+
+/// The share of its slack a line sits in from the box's start: half for `text-center`, all of
+/// it for `text-end`; `None` for start-aligned text, which keeps the cell grid.
+pub(super) fn align_share(node: &crate::node::RetainedNode) -> Option<f32> {
+    match node.resolved_type.align.as_deref() {
+        Some("center") => Some(0.5),
+        Some("end") => Some(1.0),
+        _ => None,
+    }
+}
+
+/// Device pixels the anchor of text on shared lines reaches past each side of its box: where a line
+/// rounded the box's edges the ink runs up to a cell outside them. Zero for any other text.
+pub(in crate::retained_render) fn run_overhang(
+    state: &EngineState,
+    node: &crate::node::RetainedNode,
+    parts: Option<&[InlineFragment]>,
+    cell_width: u32,
+) -> i32 {
+    if parts.is_none() || proportional_request(node, state.foreground_known()).is_none() {
+        return 0;
+    }
+    let (scale_x, _) = inherited_scale(state, node);
+    i32::saturating_from((f32::saturating_from(cell_width) * scale_x).round())
+}
+
+/// Device pixels from its first cell that text on a shared line starts, given the lead of its part
+/// in 64ths of a cell.
+fn lead_pixels(part: Option<&InlineFragment>, cell_width: i64) -> i64 {
+    part.map_or(0, |part| {
+        i64::saturating_from(
+            (f32::saturating_from(part.lead) / 64.0 * f32::saturating_from(cell_width)).round(),
+        )
+    })
+}

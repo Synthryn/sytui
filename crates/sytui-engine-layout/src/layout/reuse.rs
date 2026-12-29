@@ -1,6 +1,7 @@
 //! Reuse of the previous solve's placements for subtrees that did not change, moved or not.
 
 use std::rc::Rc;
+use std::sync::Arc;
 
 use super::context::SolveContext;
 use super::helpers::{intersect, is_visible};
@@ -9,11 +10,6 @@ use super::model::{LayoutNode, LayoutPlacement, LayoutRect};
 use super::paths::node_at_path;
 use super::types::{ContainingBlock, NodeBox, NodeGeometry, NodePlacement};
 use super::work::LayoutSnapshot;
-
-/// Whether `node` is an inline run or a chain of boxes that hold nothing but one.
-pub(super) fn holds_inline_run(node: &LayoutNode) -> bool {
-    node.inline.is_some() || matches!(node.children.as_slice(), [only] if holds_inline_run(only))
-}
 
 /// `rect` moved by `shift`, or `None` when it leaves the coordinate range.
 fn translated(rect: LayoutRect, shift: (i64, i64)) -> Option<LayoutRect> {
@@ -136,9 +132,10 @@ impl SolveContext<'_, '_> {
         shift: (i64, i64),
     ) -> bool {
         if shift != (0, 0) {
-            return self.copy_translated(previous, previous_placements, clip, shift);
-        }
-        if previous_placements
+            if !self.copy_translated(previous, previous_placements, clip, shift) {
+                return false;
+            }
+        } else if previous_placements
             .first()
             .is_some_and(|first| first.source_order == self.placements.len())
         {
@@ -150,6 +147,14 @@ impl SolveContext<'_, '_> {
                 copied.source_order = self.placements.len();
                 self.placements.push(copied);
             }
+        }
+        // A skipping solve began with the parts of every node.
+        let known = previous.result.placements.all_fragments();
+        if !self.skipping && !known.is_empty() {
+            let kept = previous_placements
+                .iter()
+                .filter_map(|old| Some((old.id, Arc::clone(known.get(&old.id)?))));
+            Arc::make_mut(&mut self.fragments).extend(kept);
         }
         true
     }
@@ -174,10 +179,6 @@ impl SolveContext<'_, '_> {
     ) -> Result<bool, LayoutError> {
         let prior = self.prior_node.take();
         if !self.allow_reuse {
-            return Ok(false);
-        }
-        // A run's lead depends on its siblings, which this subtree's fingerprint does not cover.
-        if holds_inline_run(node) {
             return Ok(false);
         }
         let Some(previous) = self.previous else {

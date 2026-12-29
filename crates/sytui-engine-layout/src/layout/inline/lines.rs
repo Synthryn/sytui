@@ -1,0 +1,452 @@
+//! Breaks inline content into lines and seats every piece of a line on its cells.
+
+use std::borrow::Cow;
+use std::rc::Rc;
+
+use sytui_engine_core::SaturatingFrom;
+
+use super::super::style::LayoutTextWrap;
+use super::super::text_flow::{self, WORD_BREAK_AFTER, chunk_ends, ellipsize, fewest_columns};
+use super::LayoutTextAlign;
+use super::content::{InlineContent, Item, Token};
+use crate::default_unicode_profile;
+
+/// A hair of slack that keeps an exact fit from breaking or taking a whole extra cell.
+const HAIR: f32 = 1e-3;
+
+/// One piece of a line: a token, with the text it shows and where it starts.
+#[derive(Clone, Debug)]
+pub(super) struct Piece {
+    pub(super) token: Token,
+    /// The text shown in place of the token's own when the line was cut. An element's edge past
+    /// the cut shows nothing.
+    pub(super) cut: Option<Rc<str>>,
+    /// Exact start, in cells from the content's left edge.
+    pub(super) start: f32,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Line {
+    pub(super) pieces: Vec<Piece>,
+    /// Exact end of its last piece.
+    pub(super) end: f32,
+    /// Whole columns its pieces cover, wherever `text-align` moved them.
+    pub(super) columns: u32,
+    /// Rows above and below the bottom of the row its text sits on.
+    pub(super) above: u32,
+    pub(super) below: u32,
+}
+
+impl Line {
+    pub(super) const fn height(&self) -> u32 {
+        self.above + self.below
+    }
+}
+
+/// Whole columns a line that ends at `end` covers.
+fn columns_to(end: f32) -> u32 {
+    u32::saturating_from(f64::from(end - HAIR).ceil().max(0.0))
+}
+
+/// The line being filled.
+#[derive(Default)]
+struct Open {
+    tokens: Vec<Token>,
+    at: f32,
+}
+
+/// Breaks the content for one width.
+struct Breaker<'a> {
+    content: &'a InlineContent,
+    columns: usize,
+    room: f32,
+    lines: Vec<Vec<Token>>,
+    line: Open,
+}
+
+impl InlineContent {
+    /// The columns and rows the lines take when `columns` are available; none takes the fewest
+    /// columns that cut no word its author does not let be cut.
+    pub(crate) fn measure(&self, columns: usize) -> (u32, u32) {
+        let columns = if columns == 0 { self.fewest_columns() } else { columns };
+        let lines = self.lines(columns);
+        (
+            lines.iter().map(|line| line.columns).max().unwrap_or(0),
+            lines.iter().map(Line::height).sum(),
+        )
+    }
+
+    /// The lines at `columns`, clamped, cut and aligned as the block asks.
+    pub(crate) fn lines(&self, columns: usize) -> Rc<[Line]> {
+        if let Some((_, lines)) = self.laid.borrow().iter().find(|(at, _)| *at == columns) {
+            return Rc::clone(lines);
+        }
+        let mut broken = self.broken(columns);
+        if self.flow.policy.wrap == LayoutTextWrap::Balance {
+            broken = fewest_columns(self.fewest_columns(), columns, broken, |narrower| {
+                self.broken(narrower)
+            });
+        }
+        let clamp = self.flow.policy.line_clamp.and_then(|rows| usize::try_from(rows).ok());
+        let hidden = clamp.is_some_and(|rows| broken.len() > rows);
+        if let Some(rows) = clamp {
+            broken.truncate(rows);
+        }
+        let last = broken.len().saturating_sub(1);
+        let lines: Rc<[Line]> = broken
+            .into_iter()
+            .enumerate()
+            .map(|(index, tokens)| {
+                let mut line = self.seated(&tokens);
+                let marked = self.flow.policy.truncate || (clamp.is_some() && index == last);
+                if marked && ((hidden && index == last) || line.columns as usize > columns) {
+                    self.cut(&mut line, columns);
+                }
+                line.columns = columns_to(line.end);
+                self.align(&mut line, columns);
+                line
+            })
+            .collect();
+        let mut laid = self.laid.borrow_mut();
+        // A solve asks for the narrowest, the widest and the final width.
+        if laid.len() == 3 {
+            laid.remove(0);
+        }
+        laid.push((columns, Rc::clone(&lines)));
+        lines
+    }
+
+    /// The width of the widest piece no line can end inside.
+    fn fewest_columns(&self) -> usize {
+        let mut widest = 1.0_f32;
+        for word in &self.words {
+            let mut at = 0.0;
+            for token in self.trimmed(&self.tokens[word.tokens.clone()]) {
+                match token {
+                    Token::Text { item, .. }
+                        if self.items[item].shrinks() && self.wraps_lines() =>
+                    {
+                        widest = widest.max(at + 1.0);
+                        at = 0.0;
+                    }
+                    _ => at = self.after(at, token),
+                }
+            }
+            widest = widest.max(at);
+        }
+        usize::saturating_from(f64::from(widest - HAIR).ceil())
+    }
+
+    /// The tokens of each line when a line holds `columns`.
+    fn broken(&self, columns: usize) -> Vec<Vec<Token>> {
+        let mut breaker = Breaker {
+            content: self,
+            columns,
+            room: f32::saturating_from(columns) + HAIR,
+            lines: Vec::new(),
+            line: Open::default(),
+        };
+        for word in &self.words {
+            breaker.word(&self.tokens[word.tokens.clone()]);
+            if word.ends_line {
+                breaker.end_line(false);
+            }
+        }
+        // What is left without a width, such as a line break at the very end, opens no line.
+        if breaker.line.at > 0.0 || breaker.lines.is_empty() {
+            breaker.end_line(false);
+        } else if let Some(last) = breaker.lines.last_mut() {
+            last.append(&mut breaker.line.tokens);
+        }
+        breaker.lines
+    }
+
+    fn text_of(&self, token: Token) -> &str {
+        match token {
+            Token::Text { start, end, .. } => &self.text[start..end],
+            _ => "",
+        }
+    }
+
+    /// `tokens` without the spaces they end in.
+    fn trimmed(&self, tokens: &[Token]) -> Vec<Token> {
+        let mut kept = tokens.to_vec();
+        self.trim(&mut kept, |_| true);
+        kept
+    }
+
+    /// Take the spaces off the end of a line, as far as `goes` allows for the text they are in.
+    fn trim(&self, tokens: &mut Vec<Token>, goes: impl Fn(&Item) -> bool) {
+        for index in (0..tokens.len()).rev() {
+            match tokens[index] {
+                Token::Open(_) | Token::Close(_) => {}
+                Token::Atom(_) => return,
+                Token::Text { item, start, end } => {
+                    if !goes(&self.items[item]) {
+                        return;
+                    }
+                    let kept = self.text[start..end].trim_end_matches(' ').len();
+                    if kept > 0 {
+                        tokens[index] = Token::Text { item, start, end: start + kept };
+                        return;
+                    }
+                    tokens.remove(index);
+                }
+            }
+        }
+    }
+
+    /// Where `token` starts when the tokens before it end at `at`. Text the terminal draws in
+    /// cells, and any box, starts on a whole cell.
+    fn before(&self, at: f32, token: Token) -> f32 {
+        let whole = match token {
+            Token::Open(item) => self.items[item].edge.0 > 0,
+            Token::Close(_) => false,
+            Token::Atom(_) => true,
+            Token::Text { item, .. } => self.items[item].measure.is_none(),
+        };
+        if whole { (at - HAIR).ceil() } else { at }
+    }
+
+    fn width_at(&self, at: f32, token: Token, text: &str) -> f32 {
+        let signed = |cells: i32| {
+            if cells < 0 {
+                -f32::saturating_from(cells.unsigned_abs())
+            } else {
+                f32::saturating_from(cells.unsigned_abs())
+            }
+        };
+        let cells = |cells: u32| f32::saturating_from(cells);
+        match token {
+            Token::Open(item) => signed(self.items[item].margin.0) + cells(self.items[item].edge.0),
+            Token::Close(item) => {
+                cells(self.items[item].edge.1) + signed(self.items[item].margin.1)
+            }
+            Token::Atom(item) => {
+                let Item { atom, margin, .. } = &self.items[item];
+                cells(atom.unwrap_or_default().size.width) + signed(margin.0) + signed(margin.1)
+            }
+            Token::Text { item, .. } => {
+                let item = &self.items[item];
+                match &item.measure {
+                    Some(measure) => measure.0.advance(text),
+                    None => {
+                        cells(item.size) * {
+                            f32::saturating_from(text_flow::cells(&without_tabs(text, at)))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Where the line is after `token`, which its last token left at `at`.
+    fn after(&self, at: f32, token: Token) -> f32 {
+        let start = self.before(at, token);
+        start + self.width_at(start, token, self.text_of(token))
+    }
+
+    /// The pieces of one line, each text whole, with where they start.
+    fn seated(&self, tokens: &[Token]) -> Line {
+        let mut line = Line { pieces: Vec::new(), end: 0.0, columns: 0, above: 1, below: 0 };
+        for &token in tokens {
+            if let (
+                Token::Text { item, end, .. },
+                Some(Piece { token: Token::Text { item: held, end: held_end, .. }, start, .. }),
+            ) = (token, line.pieces.last_mut())
+                && *held == item
+            {
+                *held_end = end;
+                let start = *start;
+                let whole = line.pieces[line.pieces.len() - 1].token;
+                line.end = start + self.width_at(start, whole, self.text_of(whole));
+                continue;
+            }
+            let start = self.before(line.end, token);
+            line.end = start + self.width_at(start, token, self.text_of(token));
+            line.pieces.push(Piece { token, cut: None, start });
+        }
+        self.set_height(&mut line);
+        line.columns = columns_to(line.end);
+        line
+    }
+
+    fn set_height(&self, line: &mut Line) {
+        (line.above, line.below) =
+            line.pieces.iter().fold((1, 0), |(above, below), piece| match piece.token {
+                Token::Text { item, .. } => (above.max(self.items[item].size), below),
+                Token::Atom(item) => {
+                    let atom = self.items[item].atom.unwrap_or_default();
+                    (above.max(atom.rows_above()), below.max(atom.rows_below()))
+                }
+                Token::Open(_) | Token::Close(_) => (above, below),
+            });
+    }
+
+    /// End the line with an ellipsis inside `columns`: in the text that crosses the edge, or the
+    /// last text before a box that does.
+    fn cut(&self, line: &mut Line, columns: usize) {
+        let marker = if self.flow.ascii { "..." } else { "\u{2026}" };
+        let room = f32::saturating_from(columns) + HAIR;
+        for index in (0..line.pieces.len()).rev() {
+            let (token, start) = (line.pieces[index].token, line.pieces[index].start);
+            let Token::Text { item, .. } = token else { continue };
+            let left = room - start;
+            // The marker follows a letter, unless there is no text before it to follow.
+            let first =
+                !line.pieces[..index].iter().any(|piece| matches!(piece.token, Token::Text { .. }));
+            let needed = self.width_at(start, token, marker) + if first { 0.0 } else { 1.0 };
+            if left < needed {
+                continue;
+            }
+            let item = &self.items[item];
+            let scale = if item.measure.is_some() { 1 } else { item.size as usize };
+            let columns = usize::saturating_from(f64::from(left).floor()) / scale;
+            let shown =
+                ellipsize(self.text_of(token), columns, marker, true, item.measure.as_ref());
+            line.end = start + self.width_at(start, token, &shown);
+            line.pieces[index].cut = Some(shown.into());
+            // Elements past the cut still open and close, without a width.
+            let hidden = line.pieces.split_off(index + 1);
+            let edges = hidden
+                .into_iter()
+                .filter(|piece| matches!(piece.token, Token::Open(_) | Token::Close(_)))
+                .map(|piece| Piece { cut: Some("".into()), start: line.end, ..piece });
+            line.pieces.extend(edges);
+            self.set_height(line);
+            return;
+        }
+    }
+
+    /// Move the line right by its share of the free room: exactly where shaped text allows it,
+    /// to the cell before it where the line holds anything that sits on whole cells.
+    fn align(&self, line: &mut Line, columns: usize) {
+        let free = f32::saturating_from(columns) - line.end;
+        let share = match self.flow.align {
+            LayoutTextAlign::Start => return,
+            LayoutTextAlign::Center => free / 2.0,
+            LayoutTextAlign::End => free,
+        };
+        // An unbounded width has no edge to align to.
+        if free <= 0.0 || columns >= crate::MAX_LINE_COLUMNS {
+            return;
+        }
+        let shaped = line.pieces.iter().all(|piece| match piece.token {
+            Token::Text { item, .. } => self.items[item].measure.is_some(),
+            Token::Open(item) | Token::Close(item) => self.items[item].edge == (0, 0),
+            Token::Atom(_) => false,
+        });
+        let by = if shaped { share } else { (share + HAIR).floor() };
+        line.end += by;
+        for piece in &mut line.pieces {
+            piece.start += by;
+        }
+    }
+}
+
+/// `text`, which starts `at` cells into its line, with blanks up to the next stop for each tab.
+pub(super) fn without_tabs(text: &str, at: f32) -> Cow<'_, str> {
+    if !text.contains('\t') {
+        return Cow::Borrowed(text);
+    }
+    let stop = default_unicode_profile().tab_size.max(1);
+    let start = usize::saturating_from(f64::from(at).max(0.0));
+    let mut shown = String::with_capacity(text.len() + stop);
+    let mut column = start;
+    for (index, piece) in text.split('\t').enumerate() {
+        if index > 0 {
+            let blanks = stop - column % stop;
+            shown.extend(std::iter::repeat_n(' ', blanks));
+            column += blanks;
+        }
+        shown.push_str(piece);
+        column += text_flow::cells(piece);
+    }
+    Cow::Owned(shown)
+}
+
+impl Breaker<'_> {
+    fn end_line(&mut self, wrapped: bool) {
+        let mut tokens = std::mem::take(&mut self.line).tokens;
+        self.content.trim(&mut tokens, |item| wrapped || item.collapses());
+        self.lines.push(tokens);
+    }
+
+    fn push(&mut self, token: Token) {
+        self.line.at = self.content.after(self.line.at, token);
+        self.line.tokens.push(token);
+    }
+
+    /// Whether anything that takes room is on the line.
+    fn has_content(&self) -> bool {
+        self.line.tokens.iter().any(|token| matches!(token, Token::Text { .. } | Token::Atom(_)))
+    }
+
+    fn end_of(&self, tokens: &[Token]) -> f32 {
+        let trimmed = self.content.trimmed(tokens);
+        trimmed.into_iter().fold(self.line.at, |at, token| self.content.after(at, token))
+    }
+
+    fn fills_lines(&self, tokens: &[Token]) -> bool {
+        tokens.iter().any(|token| {
+            matches!(token, Token::Text { item, .. } if self.content.items[*item].fills_lines())
+        })
+    }
+
+    /// Put a word on the line, or on the next one when only that has the room. A word no line
+    /// holds is cut where its text may be, and overflows elsewhere.
+    fn word(&mut self, tokens: &[Token]) {
+        if self.content.wraps_lines() && self.end_of(tokens) > self.room {
+            let fills = self.fills_lines(tokens);
+            if self.has_content() && !fills {
+                self.end_line(true);
+            }
+            if fills || self.end_of(tokens) > self.room {
+                for &token in tokens {
+                    self.cut(token);
+                }
+                return;
+            }
+        }
+        for &token in tokens {
+            self.push(token);
+        }
+    }
+
+    /// Put one token of a word wider than a line on as many lines as it needs.
+    fn cut(&mut self, token: Token) {
+        let content = self.content;
+        let Token::Text { item: index, start, end } = token else {
+            self.push(token);
+            return;
+        };
+        let item = &content.items[index];
+        let text = &content.text[start..end];
+        let shown = text.trim_end_matches(' ');
+        let from = content.before(self.line.at, token);
+        let fits = |at: f32| at + content.width_at(at, token, shown) <= self.room;
+        if !item.cuts() || shown.is_empty() || fits(from) {
+            self.push(token);
+            return;
+        }
+        let scale = if item.measure.is_some() { 1 } else { item.size as usize };
+        let left = usize::saturating_from(f64::from(self.room - from).floor().max(0.0)) / scale;
+        let break_after: &[char] = if item.fills_lines() { &[] } else { &WORD_BREAK_AFTER };
+        // A line that has something on it leaves the first letter to the next one.
+        let first = if self.has_content() { left } else { left.max(1) };
+        let columns = self.columns / scale;
+        let mut at = start;
+        for cut in chunk_ends(shown, first, columns, break_after, item.measure.as_ref()) {
+            if at > start || cut == 0 {
+                self.end_line(true);
+            }
+            if cut > 0 {
+                self.push(Token::Text { item: index, start: at, end: start + cut });
+                at = start + cut;
+            }
+        }
+        if at < end {
+            self.push(Token::Text { item: index, start: at, end });
+        }
+    }
+}

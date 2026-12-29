@@ -1,0 +1,302 @@
+//! Mirrors inline content into the runtime tree: one measured leaf per group of inline-level
+//! children, and each atomic box as a root of its own, solved before the lines that hold it.
+
+use std::rc::Rc;
+
+use taffy::Point;
+use taffy::prelude::{AvailableSpace, NodeId, Size, Style};
+
+use super::super::inline::{Atom, InlineContent, Level, Segment, level};
+use super::super::limits::LayoutError;
+use super::super::model::{LayoutLength, LayoutNode, LayoutSize};
+use super::convert::{columns, float};
+use super::measure::Measure;
+use super::{FRAME, LayoutTree, Leaf, ParentContext, SolvedBox, SyncedKids};
+
+/// Times the lines may be solved again because a box on them had to fit their width.
+const MAX_FITS: usize = 3;
+
+/// An atomic box on the lines of a group.
+#[derive(Clone, Debug)]
+struct AtomKid {
+    id: u64,
+    /// Whether its width is a share of the line's.
+    share: bool,
+    /// The basis points of the line's width it may at most take.
+    limit: Option<u32>,
+    /// Its width when nothing bounds it.
+    natural: f32,
+    /// The width it was last solved in; none when that was its natural one.
+    fitted: Option<f32>,
+    atom: Atom,
+}
+
+/// One group of inline-level children of a block container.
+#[derive(Clone, Debug)]
+pub(crate) struct InlineKid {
+    node: NodeId,
+    leaf: Leaf,
+    content: Rc<InlineContent>,
+    /// The children it holds, by their index in the container.
+    pub(crate) children: Vec<usize>,
+    atoms: Vec<AtomKid>,
+}
+
+fn holds_text(node: &LayoutNode) -> bool {
+    node.text.is_some() || node.children.iter().any(|child| holds_text(child))
+}
+
+/// The boxes at or below `child` that are laid out on their own: atomic boxes, outside other
+/// atomic boxes, and what has no box.
+fn boxes_of<'a>(child: &'a Rc<LayoutNode>, out: &mut Vec<&'a Rc<LayoutNode>>) {
+    match level(child) {
+        Level::Atomic | Level::OutOfFlow => out.push(child),
+        Level::Span => child.children.iter().for_each(|child| boxes_of(child, out)),
+        Level::Block | Level::Text => {}
+    }
+}
+
+impl AtomKid {
+    fn of(node: &LayoutNode, known: Option<&Self>) -> Self {
+        let rows = |cells: i32| u32::try_from(cells).unwrap_or(0);
+        Self {
+            id: node.id,
+            share: matches!(node.width, LayoutLength::Percent(_)),
+            limit: node.percent_bounds.max_width,
+            natural: known.map_or(0.0, |known| known.natural),
+            fitted: known.and_then(|known| known.fitted),
+            atom: Atom {
+                size: known.map_or(LayoutSize::default(), |known| known.atom.size),
+                // The text inside sits on the line; the frame below it hangs under.
+                below: if holds_text(node) { node.border.bottom + node.padding.bottom } else { 0 },
+                margin: (rows(node.margin.top), rows(node.margin.bottom)),
+            },
+        }
+    }
+
+    /// The width the box has to be solved in on a line of `room`; none for its natural one.
+    fn bound(&self, room: f32) -> Option<f32> {
+        let limit = self.limit.map_or(room, |points| room * float(points) / 10_000.0);
+        (self.share || self.natural > room.min(limit)).then_some(room)
+    }
+}
+
+impl LayoutTree {
+    /// Mirror the children of a block container that shares lines between them.
+    pub(super) fn sync_segments(
+        &mut self,
+        node: &LayoutNode,
+        segments: Vec<Segment>,
+        own: ParentContext,
+        depth: usize,
+        visited: &mut usize,
+    ) -> Result<SyncedKids, LayoutError> {
+        let mut held = self.inline.remove(&node.id).unwrap_or_default().into_iter();
+        let mut groups = Vec::new();
+        let mut kids = Vec::with_capacity(segments.len());
+        for segment in segments {
+            match segment {
+                Segment::Child(index) => {
+                    let child = &node.children[index];
+                    kids.extend(self.sync_child(child, own, depth, visited)?);
+                }
+                Segment::Group(children) => {
+                    let group = self.sync_group(node, children, held.next(), depth, visited)?;
+                    kids.push(group.node);
+                    groups.push(group);
+                }
+            }
+        }
+        for stale in held {
+            Self::runtime(self.tree.remove(stale.node))?;
+        }
+        if groups.iter().any(|group| !group.atoms.is_empty()) {
+            self.atom_holders.insert(node.id);
+        } else {
+            self.atom_holders.remove(&node.id);
+        }
+        self.inline.insert(node.id, groups);
+        Ok(SyncedKids { kids, prior_kids: None, resynced: None, kid_cache: None })
+    }
+
+    fn sync_group(
+        &mut self,
+        node: &LayoutNode,
+        children: Vec<usize>,
+        held: Option<InlineKid>,
+        depth: usize,
+        visited: &mut usize,
+    ) -> Result<InlineKid, LayoutError> {
+        let mut boxes = Vec::new();
+        for index in &children {
+            boxes_of(&node.children[*index], &mut boxes);
+        }
+        let mut atoms: Vec<AtomKid> = Vec::with_capacity(boxes.len());
+        for child in boxes {
+            // Its columns are solved apart from the frame, so they are never stacked.
+            self.no_stack += 1;
+            let synced = self.sync_node(child, Some(child), FRAME, depth + 1, None, visited);
+            self.no_stack -= 1;
+            synced?;
+            if level(child) == Level::Atomic {
+                // Until it is solved the box keeps the size it had: an unchanged line stays.
+                let known =
+                    held.iter().flat_map(|held| &held.atoms).find(|atom| atom.id == child.id);
+                atoms.push(AtomKid::of(child, known));
+            }
+        }
+        let atom_of = |child: &LayoutNode| {
+            atoms.iter().find(|atom| atom.id == child.id).map_or(Atom::default(), |atom| atom.atom)
+        };
+        let content = Rc::new(InlineContent::new(
+            node.inline_flow,
+            children.iter().map(|index| &*node.children[*index]),
+            &atom_of,
+        ));
+        let leaf = Leaf {
+            id: node.id,
+            generation: node.generation,
+            depth: depth + 1,
+            baseline: Some(0),
+            intrinsic: None,
+            inline: Some(Rc::clone(&content)),
+            ..Leaf::sized(LayoutSize::default())
+        };
+        let runtime = if let Some(held) = held {
+            if held.leaf != leaf {
+                Self::runtime(self.tree.set_node_context(held.node, Some(leaf.clone())))?;
+            }
+            held.node
+        } else {
+            let style = Style { display: taffy::Display::Block, ..Style::default() };
+            Self::runtime(self.tree.new_leaf_with_context(style, leaf.clone()))?
+        };
+        Ok(InlineKid { node: runtime, leaf, content, children, atoms })
+    }
+
+    /// Drop the groups of a container that no longer has any.
+    pub(super) fn forget_inline(&mut self, id: u64) -> Result<(), LayoutError> {
+        self.atom_holders.remove(&id);
+        for group in self.inline.remove(&id).unwrap_or_default() {
+            Self::runtime(self.tree.remove(group.node))?;
+        }
+        Ok(())
+    }
+
+    /// Solve `root` with the boxes on its lines: those first, at the width their content asks
+    /// for, then again those a line has no room for.
+    pub(super) fn solve_with_atoms(
+        &mut self,
+        root: NodeId,
+        available: Size<AvailableSpace>,
+        measure: &mut Measure<'_>,
+    ) -> Result<(), LayoutError> {
+        let mut holders: Vec<(usize, u64)> = self
+            .atom_holders
+            .iter()
+            .filter_map(|id| Some((self.entries.get(id)?.depth, *id)))
+            .collect();
+        holders.sort_unstable();
+        // A box can hold lines with boxes of their own, which are sized first.
+        for (_, id) in holders.iter().rev() {
+            self.fit_atoms(*id, false, measure)?;
+        }
+        self.solve_refined(root, available, measure)?;
+        for _ in 0..MAX_FITS {
+            let mut changed = false;
+            for (_, id) in &holders {
+                changed |= self.fit_atoms(*id, true, measure)?;
+            }
+            if !changed {
+                break;
+            }
+            self.solve_refined(root, available, measure)?;
+        }
+        Ok(())
+    }
+
+    /// Solve the atomic boxes on the lines of `id` that changed at their natural width, or once
+    /// the lines have a width (`bounded`) those that a line of it bounds. Returns whether a size
+    /// changed.
+    fn fit_atoms(
+        &mut self,
+        id: u64,
+        bounded: bool,
+        measure: &mut Measure<'_>,
+    ) -> Result<bool, LayoutError> {
+        let mut changed = false;
+        for index in 0..self.inline.get(&id).map_or(0, Vec::len) {
+            let Some(group) = self.inline.get(&id).and_then(|groups| groups.get(index)) else {
+                continue;
+            };
+            let runtime = group.node;
+            // Lines in a subtree that is solved apart have no width yet.
+            if group.atoms.is_empty() || (bounded && Self::runtime(self.tree.dirty(runtime))?) {
+                continue;
+            }
+            let room = self.layout_of(runtime).size.width;
+            let mut atoms = group.atoms.clone();
+            for atom in &mut atoms {
+                let Some(node) = self.entries.get(&atom.id).map(|entry| entry.node) else {
+                    continue;
+                };
+                let fitted = if bounded { atom.bound(room) } else { None };
+                let current = !Self::runtime(self.tree.dirty(node))?;
+                if current && (!bounded || fitted == atom.fitted) {
+                    continue;
+                }
+                let width = fitted.map_or(AvailableSpace::MaxContent, AvailableSpace::Definite);
+                let space = Size { width, height: AvailableSpace::MaxContent };
+                self.solve_refined(node, space, measure)?;
+                let size = self.layout_of(node).size;
+                if fitted.is_none() {
+                    atom.natural = size.width;
+                }
+                atom.fitted = fitted;
+                let whole = |cells: f32| u32::try_from(columns(cells.ceil())).unwrap_or(u32::MAX);
+                atom.atom.size =
+                    LayoutSize { width: whole(size.width), height: whole(size.height) };
+            }
+            let Some(group) = self.inline.get_mut(&id).and_then(|groups| groups.get_mut(index))
+            else {
+                continue;
+            };
+            let sized = atoms.iter().zip(&group.atoms).any(|(new, old)| new.atom != old.atom);
+            group.atoms = atoms;
+            if sized {
+                let found =
+                    |id: u64| group.atoms.iter().find(|atom| atom.id == id).map(|atom| atom.atom);
+                group.content = Rc::new(group.content.with_atoms(&found));
+                group.leaf.inline = Some(Rc::clone(&group.content));
+                let leaf = group.leaf.clone();
+                Self::runtime(self.tree.set_node_context(runtime, Some(leaf)))?;
+                changed = true;
+            }
+        }
+        Ok(changed)
+    }
+
+    /// The groups of inline-level children of `id`.
+    pub(crate) fn inline_groups(&self, id: u64) -> &[InlineKid] {
+        self.inline.get(&id).map_or(&[], Vec::as_slice)
+    }
+
+    /// The solved box of a group of `container`, whose border box sits at `origin`, with its
+    /// content and the whole columns its lines were made for.
+    pub(crate) fn solved_group(
+        &self,
+        container: u64,
+        group: &InlineKid,
+        origin: Point<f32>,
+    ) -> Result<(SolvedBox, Rc<InlineContent>, usize), LayoutError> {
+        let layout = self.layout_of(group.node);
+        let solved = Self::box_of(layout, origin, Some(self.layout_by_id(container)?));
+        Ok((solved, Rc::clone(&group.content), whole_columns(layout.size.width)))
+    }
+}
+
+/// The whole cells of a width: rounding a box's two edges can leave it one cell narrower than
+/// it was solved, and a line made for more would lose its end.
+pub(super) fn whole_columns(width: f32) -> usize {
+    columns((width + 0.01).floor())
+}

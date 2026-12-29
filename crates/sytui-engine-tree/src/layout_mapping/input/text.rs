@@ -119,11 +119,12 @@ pub(super) fn parse_display(
         "block" => Ok((LayoutDisplay::Block, false)),
         "grid" => Ok((LayoutDisplay::Grid, false)),
         "none" => Ok((LayoutDisplay::None, false)),
+        "inline" => Ok((LayoutDisplay::Inline, false)),
         "inline-flex" => Ok((LayoutDisplay::Flex, true)),
         "inline-block" => Ok((LayoutDisplay::Block, true)),
         "inline-grid" => Ok((LayoutDisplay::Grid, true)),
         other => Err(LayoutMappingError::invalid(format!(
-            "display must be block, flex, grid, or none, not {other:?}"
+            "display must be block, inline, flex, grid, or none, not {other:?}"
         ))),
     }
 }
