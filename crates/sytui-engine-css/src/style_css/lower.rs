@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use super::{
     contract::{Declaration, ProgramRecord},
-    props::lower_property,
+    props::{DISCRETE_DROPPED, lower_property},
     tokens::{Tok, Vars, tokenize},
     value::{
         Diagnostic, Fail, LoweredDeclaration, LoweredSet, LoweredValue, Reason, ThemeVariables,
@@ -103,8 +103,9 @@ fn lower_one(
 /// overriding `customPropertyDefaults` but never a variable declared by the set itself.
 ///
 /// Every declaration either appears in [`LoweredSet::declarations`] (shorthands expand to
-/// several entries) or yields exactly one [`Diagnostic`]; a `filter` whose colour functions lower
-/// but which also names `blur()`/`drop-shadow()` does both (route-limited).
+/// several entries) or yields exactly one [`Diagnostic`]. Two do both (route-limited): a `filter`
+/// whose colour functions lower but which also names `blur()`/`drop-shadow()`, and a `transition`
+/// shorthand that says `allow-discrete`.
 #[must_use]
 pub fn lower_programs(
     programs: &[&ProgramRecord<'_>],
@@ -137,6 +138,16 @@ pub fn lower_programs(
             match lower_one(&mut vars, declaration) {
                 Ok(fields) => {
                     for (key, value) in fields {
+                        if key == "transition-behavior" {
+                            set.diagnostics.push(Diagnostic::new(
+                                program.program_id,
+                                key,
+                                "allow-discrete",
+                                Reason::RouteLimited,
+                                DISCRETE_DROPPED.to_owned(),
+                            ));
+                            continue;
+                        }
                         if let LoweredValue::Filter(list) = &value
                             && !list.limited.is_empty()
                         {

@@ -2,7 +2,8 @@
 //! native decode from the spec layout proves that decode is lossless.
 use std::{error::Error, fs, path::Path};
 use sytui_engine::style_css::contract::{
-    Condition, ContractError, MAX_PACKET_BYTES, ProgramRecord, Subject, decode_program_record,
+    Condition, ContractError, MAX_PACKET_BYTES, ProgramRecord, Source, Subject,
+    decode_program_record,
 };
 
 fn put_u32(out: &mut Vec<u8>, value: u32) {
@@ -246,4 +247,33 @@ fn subject_and_filter_are_validated() -> std::result::Result<(), Box<dyn Error>>
     let record = decode_program_record(&packet)?;
     assert!(matches!(record.filter, Condition::Relation { relation: "ancestor", .. }));
     Ok(())
+}
+
+#[test]
+fn every_state_the_compiler_sends_is_decoded_and_malformed_ones_are_not() {
+    let packet = |state: &'static str| {
+        encode_record(&ProgramRecord {
+            program_id: 1,
+            origin: "class",
+            candidate: "x",
+            declarations: Vec::new(),
+            conditions: Condition::State(state),
+            subject: Subject::Own,
+            filter: Condition::And(Vec::new()),
+            custom_property_defaults: Vec::new(),
+            source: Source { compiler: "tailwindcss@4.3.5", stylesheet: "s", selector: ".x" },
+        })
+    };
+    let states = "hover focus focus-visible focus-within active disabled selected checked expanded \
+                  visited required invalid valid optional user-invalid user-valid empty first last \
+                  odd even nth(0,3) nth(2,1) nth-last(0,2) nth-last(-999999,999999)";
+    for state in states.split_whitespace() {
+        assert_eq!(
+            decode_program_record(&packet(state)).map(|record| record.conditions),
+            Ok(Condition::State(state)),
+        );
+    }
+    for state in ["nth(1)", "nth(1234567,0)", "nth(1,+2)", "nth(,2)", "nth-of-type(1,0)", "open"] {
+        assert_eq!(decode_program_record(&packet(state)), Err(ContractError::Value), "{state}");
+    }
 }

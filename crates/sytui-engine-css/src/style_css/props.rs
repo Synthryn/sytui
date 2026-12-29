@@ -490,6 +490,10 @@ fn lower_paint(property: &str, tokens: &[Tok]) -> Res<Fields> {
     }
 }
 
+/// Why `allow-discrete` is reported.
+pub(super) const DISCRETE_DROPPED: &str =
+    "transition-behavior: allow-discrete is accepted and dropped";
+
 /// Transitions, animation, transforms and the route-limited effects.
 fn lower_motion(property: &str, tokens: &[Tok]) -> Res<Fields> {
     match property {
@@ -503,7 +507,7 @@ fn lower_motion(property: &str, tokens: &[Tok]) -> Res<Fields> {
             tokens.iter().all(|token| {
                 matches!(token, Tok::Ident(word) if word == "normal") || matches!(token, Tok::Comma)
             }),
-            "transition-behavior: allow-discrete is accepted and dropped",
+            DISCRETE_DROPPED,
         ),
         "transition" => transition_shorthand(tokens),
         "animation" => animation(tokens),

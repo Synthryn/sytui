@@ -479,3 +479,16 @@ fn clip_text_keeps_gradient_headings_readable() {
     assert_eq!(text(&projection, "foreground").as_deref(), Some("truecolor:ff0000"));
     assert_eq!(projection.limits[0].2.id, "SYTUI_LIMIT_ENGINE_CLIP_TEXT");
 }
+
+#[test]
+fn clip_text_over_a_solid_colour_paints_the_text_in_it_and_no_block() {
+    let winners = [
+        declaration("background-color", LoweredValue::Color(rgba(255, 0, 0, 255))),
+        declaration("background-clip", LoweredValue::Keyword("text")),
+        declaration("color", LoweredValue::Color(rgba(0, 0, 0, 0))),
+    ];
+    let projection = project_winners(winners.iter());
+    assert!(!projection.styles.contains_key("background"));
+    assert_eq!(text(&projection, "foreground").as_deref(), Some("truecolor:ff0000"));
+    assert_eq!(projection.limits[0].2.id, "SYTUI_LIMIT_ENGINE_CLIP_TEXT");
+}

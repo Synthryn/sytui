@@ -654,6 +654,11 @@ fn gradient_mixes_like_a_browser_and_is_cut_at_the_ends_of_its_line() -> TestRes
     // The long way round from red to blue passes green.
     let long = stops("linear-gradient(in hsl longer hue, red, blue)")?;
     assert!(long.iter().any(|s| s.0 == 0 && s.1 == 255), "{long:?}");
+    // Equal colours the long way go the whole circle, through pure yellow, green and blue.
+    let wheel = stops("conic-gradient(in hsl longer hue, red, red)")?;
+    for colour in [(255, 255, 0), (0, 255, 0), (0, 0, 255)] {
+        assert!(wheel.iter().any(|s| (s.0, s.1, s.2) == colour), "{colour:?} in {wheel:?}");
+    }
     let cut = stops("linear-gradient(black -100%, white 100%)")?;
     assert_eq!((cut[0].0, cut[0].4), (128, 0.0));
     // Tailwind writes negative angles as `calc(45deg * -1)`.
@@ -678,4 +683,22 @@ fn transition_shorthand_expands_when_its_items_share_one_timing() {
     let set = lower(&[("transition", "color 100ms, opacity 400ms")]);
     assert!(set.declarations.is_empty());
     assert_eq!(set.diagnostics.len(), 1);
+}
+
+#[test]
+fn shorthands_reset_their_delay_and_keep_their_names_next_to_keywords() {
+    let fields = |css: (&str, &str)| -> Vec<(&str, LoweredValue)> {
+        lower(&[css]).declarations.into_iter().map(|d| (d.key, d.value)).collect()
+    };
+    assert_eq!(
+        fields(("animation", "pulse 1s linear infinite")),
+        [
+            ("animation", LoweredValue::Text("pulse|1000|linear|0".to_owned())),
+            ("animation-delay", LoweredValue::Integer(0)),
+        ]
+    );
+    let set = lower(&[("transition", "opacity 200ms allow-discrete, color 200ms normal")]);
+    assert_eq!(set.declarations[0].value, LoweredValue::Text("opacity,color".to_owned()));
+    assert_eq!(set.diagnostics[0].property, "transition-behavior");
+    assert_eq!(set.diagnostics[0].reason, Reason::RouteLimited);
 }
