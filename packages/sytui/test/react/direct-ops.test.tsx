@@ -121,6 +121,8 @@ describe("direct renderer operation streams", () => {
       "create-view n2 in n1",
       'create-text n3 in n2 "a1"',
       'create-text n4 in n2 "raw"',
+      // Only a loose string says so: the engine does not count it as an element sibling.
+      "prop n4 looseText=true",
       "commit 1",
     ]);
   });

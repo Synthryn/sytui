@@ -47,22 +47,28 @@ describe("HTML element vocabulary", () => {
       "prop n3 role=heading",
       "prop n3 aria-level=1",
       'create-text n4 in n3 "Title"',
+      "prop n4 looseText=true",
       "create-view n5 in n2",
       'create-text n6 in n5 "Hello "',
+      "prop n6 looseText=true",
       "create-view n7 in n5",
       'create-text n8 in n7 "bold"',
+      "prop n8 looseText=true",
       'create-text n9 in n5 " world"',
+      "prop n9 looseText=true",
       "create-view n10 in n2",
       "prop n10 role=list",
       "create-view n11 in n10",
       "prop n11 role=listitem",
       'create-text n12 in n11 "one"',
+      "prop n12 looseText=true",
       "create-view n13 in n2",
       "prop n13 role=button",
       "prop n13 tabIndex=0",
       "prop n13 isDisabled=true",
       "prop n13 actionable=true",
       'create-text n14 in n13 "Go"',
+      "prop n14 looseText=true",
       'create-text n15 in n2 "x"',
       "prop n15 value=x",
       "prop n15 aria-required=false",
@@ -71,6 +77,7 @@ describe("HTML element vocabulary", () => {
       "create-view n16 in n2",
       "prop n16 role=dialog",
       'create-text n17 in n16 "closed"',
+      "prop n17 looseText=true",
       'create-text n18 in n2 "[#####-----] 50%"',
       "prop n18 role=progressbar",
       "prop n18 aria-valuenow=1",
@@ -112,10 +119,10 @@ describe("HTML element vocabulary", () => {
   );
 });
 
-describe("evidence for required:, optional: and open:", () => {
-  const evidence = (type: string, props: Record<string, unknown>) =>
-    styleEvidenceOf(hostElementOf(type, props).props);
+const evidence = (type: string, props: Record<string, unknown>) =>
+  styleEvidenceOf(hostElementOf(type, props).props);
 
+describe("evidence for required:, optional: and open:", () => {
   it("says whether an input or textarea is required", () => {
     expect(evidence("input", { required: true })?.aria).toContainEqual({
       key: "required",
