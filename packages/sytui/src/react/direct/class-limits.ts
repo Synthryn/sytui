@@ -24,7 +24,7 @@ const CONDITION_LIMITS: readonly (readonly [RegExp, string])[] = [
   ],
   [
     /^@starting-style/u,
-    "SYTUI_LIMIT_ENGINE_MOTION_STARTING (ENGINE): starting styles are rejected on the cell route",
+    "SYTUI_LIMIT_ENGINE_MOTION_STARTING (ENGINE): starting styles are rejected on both routes",
   ],
 ];
 
