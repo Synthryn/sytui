@@ -7,6 +7,9 @@ import {
   type SytuiProcessFailureEvent,
   type SytuiProcessHooks,
   type SytuiProcessSignal,
+  Input,
+  run,
+  Text,
 } from "../src/index.ts";
 import { createSourceApp } from "../src/host-app.ts";
 import { runSourceApp } from "../src/host-run.ts";
@@ -213,5 +216,40 @@ describe("sytui job-control lifecycle", () => {
     await app.start();
     expect(() => app.suspend()).toThrow(/job-control boundary/u);
     await app.close();
+  });
+
+  it.each([
+    ["suspends on Ctrl+Z that no handler takes", createElement(Text, null, "idle"), 1],
+    [
+      "leaves Ctrl+Z to a focused text field for undo",
+      createElement(Input, { "aria-label": "name", autoFocus: true }),
+      0,
+    ],
+  ])("%s", async (_name, element, stops) => {
+    const input = new TestInput();
+    const processHooks = new TestProcessHooks();
+    const stop = vi.fn<() => void>();
+    const read = vi.fn<() => void>();
+    const handle = run(element, {
+      advanced: {
+        ...appOptions(input, new TestOutput(), {
+          enabled: false,
+          jobControl: true,
+          jobControlSource: processHooks,
+          jobControlStop: stop,
+          process: processHooks,
+        }).advanced,
+        onRead: read,
+      },
+    });
+    await handle.whenIdle();
+    await waitForInput(input);
+    input.emit("data", Buffer.from("\u001a"));
+    await eventually(() => expect(read).toHaveBeenCalled());
+    expect(stop).toHaveBeenCalledTimes(stops);
+    processHooks.emit("SIGCONT");
+    await handle.whenIdle();
+    handle.exit();
+    await handle.waitUntilExit();
   });
 });

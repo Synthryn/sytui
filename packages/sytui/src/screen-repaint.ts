@@ -53,9 +53,13 @@ export class ScreenRepaint {
   }
 }
 
-/** Ctrl+L asks for a repaint, as in a shell, unless a handler took the key. */
-export function hasUnclaimedRepaintKey(
+/**
+ * Whether Ctrl with `letter` arrived and no handler took it: the keys a shell acts on, Ctrl+L
+ * (repaint) and Ctrl+Z (suspend).
+ */
+export function hasUnclaimedControlKey(
   receipts: readonly InputInteractionReceipt[] | undefined,
+  letter: "l" | "z",
 ): boolean {
   return (
     receipts?.some(
@@ -63,7 +67,7 @@ export function hasUnclaimedRepaintKey(
         !handled &&
         event.type === "key" &&
         event.eventType !== "release" &&
-        shortcutKey(event).toLowerCase() === "l" &&
+        shortcutKey(event).toLowerCase() === letter &&
         event.modifiers.length === 1 &&
         event.modifiers[0] === "ctrl",
     ) ?? false
