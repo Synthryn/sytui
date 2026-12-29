@@ -3,7 +3,7 @@ use sytui_terminal::{
     TerminalInputEvent,
 };
 
-use super::super::{GraphicsRoute, NativeTerminal};
+use super::super::{GraphicsRoute, NativeGraphicsRoute, NativeTerminal};
 
 fn reply(
     terminal: &NativeTerminal,
@@ -291,6 +291,19 @@ fn the_first_frame_waits_for_the_startup_probes_at_most_the_ceiling() {
     assert!(terminal.holds_first_frame());
     terminal.set_runtime_kitty_time_for_test(now + 150);
     assert!(!terminal.holds_first_frame(), "a silent terminal gets its page");
+
+    // Over SSH an answer takes a round trip, which the replies measure.
+    let mut terminal = NativeTerminal::new_probing_on_route_for_test(NativeGraphicsRoute::Ssh);
+    let now = terminal.runtime_kitty_clock.now_ms();
+    terminal.set_runtime_kitty_time_for_test(now);
+    assert!(terminal.holds_first_frame());
+    terminal.set_runtime_kitty_time_for_test(now + 599);
+    assert!(terminal.holds_first_frame());
+    terminal.probe_round_trip_ms = 300;
+    terminal.set_runtime_kitty_time_for_test(now + 1_199);
+    assert!(terminal.holds_first_frame());
+    terminal.set_runtime_kitty_time_for_test(now + 1_200);
+    assert!(!terminal.holds_first_frame());
 
     let mut terminal = NativeTerminal::new_probing_for_test();
     let route = terminal.graphics_route();

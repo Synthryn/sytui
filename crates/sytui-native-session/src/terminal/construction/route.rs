@@ -36,11 +36,15 @@ impl NativeTerminal {
         matches!(self.graphics_route, crate::terminal::NativeGraphicsRoute::Direct)
     }
 
-    /// Whether the first commit still waits for the startup probes, at most
-    /// [`FIRST_FRAME_HOLD_MS`](super::super::FIRST_FRAME_HOLD_MS) from the first time it asked.
+    /// Whether the first commit still waits for the startup probes, so that the screen is painted
+    /// once, also over SSH: at most [`Self::first_frame_hold_ms`] from the first time it asked.
     pub(crate) fn holds_first_frame(&self) -> bool {
         if self.painted_route.is_some()
-            || !self.graphics_hold_allowed()
+            || !matches!(
+                self.graphics_route,
+                crate::terminal::NativeGraphicsRoute::Direct
+                    | crate::terminal::NativeGraphicsRoute::Ssh
+            )
             || !self.startup_probe_in_flight()
         {
             return false;
@@ -48,7 +52,20 @@ impl NativeTerminal {
         let now = self.runtime_kitty_clock.now_ms();
         let since = self.first_frame_held_ms.get().unwrap_or(now);
         self.first_frame_held_ms.set(Some(since));
-        now.saturating_sub(since) < super::super::FIRST_FRAME_HOLD_MS
+        now.saturating_sub(since) < self.first_frame_hold_ms()
+    }
+
+    /// Four round trips of the slowest reply so far: the cursor, the batch and the proof's stages.
+    fn first_frame_hold_ms(&self) -> u64 {
+        let unmeasured = self.probe_round_trip_ms == 0
+            && self.graphics_route == crate::terminal::NativeGraphicsRoute::Ssh;
+        let base = if unmeasured {
+            super::super::UNMEASURED_SSH_HOLD_MS
+        } else {
+            super::super::FIRST_FRAME_HOLD_MS
+        };
+        base.max(self.probe_round_trip_ms.saturating_mul(4))
+            .min(super::super::MAX_FIRST_FRAME_HOLD_MS)
     }
 
     /// Whether the static proof's image sits on the terminal between its transmission and its

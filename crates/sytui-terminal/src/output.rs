@@ -10,9 +10,11 @@ pub(crate) const RESET_STYLE: &[u8] = b"\x1b[0m";
 pub(crate) const END_SYNCHRONIZED_OUTPUT: &[u8] = b"\x1b[?2026l";
 pub(crate) const SHOW_CURSOR: &[u8] = b"\x1b[?25h";
 /// OSC 112: return the terminal's cursor colour to its configured default.
+/// OSC 111: return the background to the colour the terminal is configured with.
+pub(crate) const RESET_BACKGROUND_COLOR: &[u8] = b"\x1b]111\x1b\\";
 pub(crate) const RESET_CURSOR_COLOR: &[u8] = b"\x1b]112\x1b\\";
 /// DECSCUSR 0: return the cursor to the shape the terminal is configured with.
-pub(crate) const RESET_CURSOR_SHAPE: &[u8] = b"\x1b[0 q";
+pub(crate) const RESET_CURSOR_SHAPE: [u8; 5] = *b"\x1b[0 q";
 /// DECSTBM without parameters: the scroll region is the whole screen again.
 pub(crate) const RESET_SCROLL_REGION: &[u8] = b"\x1b[r";
 pub(crate) const STRING_TERMINATOR: &[u8] = b"\x1b\\";
@@ -83,8 +85,13 @@ pub(crate) struct OutputState {
     cursor_colored: bool,
     /// A DECSCUSR chose a cursor shape and no `CSI 0 SP q` has restored the default.
     cursor_shaped: bool,
+    /// A DECSCUSR chose a shape at some time and the one found at start is not written back yet:
+    /// `CSI 0 SP q` alone gives the configured shape, which may be another one.
+    cursor_reshaped: bool,
     /// A DECSTBM set a scroll region and no `CSI r` has reset it.
     scroll_region: bool,
+    /// An OSC 11 set the terminal's background and no OSC 111 has reset it.
+    background_colored: bool,
     /// The first bytes of the OSC string being read: enough to tell OSC 12 from OSC 112.
     osc_head: [u8; 4],
     osc_len: u8,
@@ -154,6 +161,20 @@ impl OutputState {
         self.cursor_shaped
     }
 
+    pub(crate) const fn cursor_reshaped(self) -> bool {
+        self.cursor_reshaped
+    }
+
+    /// The shape the terminal showed before was written back.
+    pub(crate) const fn cursor_shape_restored(&mut self) {
+        self.cursor_shaped = false;
+        self.cursor_reshaped = false;
+    }
+
+    pub(crate) const fn background_colored(self) -> bool {
+        self.background_colored
+    }
+
     pub(crate) const fn scroll_region(self) -> bool {
         self.scroll_region
     }
@@ -172,6 +193,7 @@ impl OutputState {
             || self.cursor_hidden
             || self.cursor_colored
             || self.cursor_shaped
+            || self.background_colored
             || self.scroll_region
             || self.style_dirty
             || self.cleanup_required
@@ -183,6 +205,7 @@ impl OutputState {
             && !self.cursor_hidden
             && !self.cursor_colored
             && !self.cursor_shaped
+            && !self.background_colored
             && !self.scroll_region
             && !self.style_dirty
         {
@@ -249,6 +272,10 @@ impl OutputState {
             self.cursor_colored = true;
         } else if head.starts_with(b"112") {
             self.cursor_colored = false;
+        } else if head.starts_with(b"11;#") {
+            self.background_colored = true;
+        } else if head.starts_with(b"111") {
+            self.background_colored = false;
         }
     }
 
@@ -274,6 +301,7 @@ impl OutputState {
                 self.cursor_shaped = false;
             } else if (b'1'..=b'6').any(|digit| csi.is(&[digit, b' '])) {
                 self.cursor_shaped = true;
+                self.cursor_reshaped = true;
             }
         }
     }

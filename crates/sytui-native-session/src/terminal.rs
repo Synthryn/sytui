@@ -11,6 +11,7 @@ mod cursor;
 mod graphics;
 mod io;
 mod loss;
+mod margin;
 mod output;
 mod restoration;
 mod runtime;
@@ -291,9 +292,12 @@ const PENDING_FRAME_WINDOW_MS: u64 = 100;
 
 /// The longest the first commit waits for the startup probes, so that the screen is painted once,
 /// on what they prove and between frame marks.
-// shortcut: the queries still go out one at a time and the ceiling is the same over SSH; batch them
-// and scale it by the round trip if a slow link should paint once too.
+/// Once a reply has shown the round trip, the hold covers the few that a proof takes.
 const FIRST_FRAME_HOLD_MS: u64 = 150;
+/// The hold over SSH while no reply has shown how long the link takes.
+const UNMEASURED_SSH_HOLD_MS: u64 = 600;
+/// A page never waits longer than this for the probes.
+const MAX_FIRST_FRAME_HOLD_MS: u64 = 1_500;
 
 #[expect(
     clippy::struct_excessive_bools,
@@ -366,6 +370,10 @@ pub(super) struct NativeTerminal {
     colors_again_ms: Option<u64>,
     /// The terminal prints APC commands as text, so no graphics question is written to it.
     prints_apc: bool,
+    /// The background set around the grid, `None` while the terminal shows its own.
+    margin_colour: Option<[u8; 3]>,
+    /// The app draws on the alternate screen, which it paints over whole.
+    draws_own_screen: bool,
     /// GNU screen hands DCS queries to the terminal around it, whose answer is not screen's own.
     dcs_passes_through: bool,
     /// The user declared that pictures show behind tmux or Rex.

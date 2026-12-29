@@ -191,7 +191,6 @@ pub struct RestoreIntent {
 pub(super) struct SuspendedInputModes {
     pub(super) focus_reporting: bool,
     pub(super) color_scheme_reports: bool,
-    pub(super) enhanced_keyboard: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -259,10 +258,9 @@ pub(super) const RETRY_OUTPUT: u16 = 1 << 2;
 pub(super) const RETRY_MOUSE_TRACKING: u16 = 1 << 3;
 pub(super) const RETRY_SGR_MOUSE: u16 = 1 << 4;
 pub(super) const RETRY_FOCUS_REPORTING: u16 = 1 << 5;
-pub(super) const RETRY_ENHANCED_KEYBOARD: u16 = 1 << 6;
-pub(super) const RETRY_COLOR_SCHEME_REPORTS: u16 = 1 << 7;
-pub(super) const RETRY_INPUT_LEASE: u16 = 1 << 8;
-pub(super) const RETRY_POINTER_SHAPE: u16 = 1 << 9;
+pub(super) const RETRY_COLOR_SCHEME_REPORTS: u16 = 1 << 6;
+pub(super) const RETRY_INPUT_LEASE: u16 = 1 << 7;
+pub(super) const RETRY_POINTER_SHAPE: u16 = 1 << 8;
 pub(super) const MAX_PROBE_INPUT_QUEUE: usize = 512;
 pub(super) const MAX_PROBE_INPUT_RECORD_BYTES: usize = 16_384;
 pub(super) const MAX_PROBE_INPUT_BYTES: usize = 1_048_576;
@@ -460,7 +458,8 @@ pub struct TerminalSession<IO: TerminalIo, PLATFORM: TerminalPlatform> {
     pub(super) focus_reporting: bool,
     pub(super) color_scheme_reports: bool,
     pub(super) pixel_mouse: bool,
-    pub(super) enhanced_keyboard: bool,
+    /// The DECSCUSR number of the cursor shape the terminal showed before the app drew.
+    pub(super) reported_cursor_shape: Option<u8>,
     /// The OSC 22 name the terminal holds; empty while it shows its own pointer.
     pub(super) pointer_shape: &'static str,
     pub(super) control_retry: u16,

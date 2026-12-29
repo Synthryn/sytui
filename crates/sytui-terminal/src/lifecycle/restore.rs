@@ -1,16 +1,16 @@
 //! Mouse mode acquisition, release and terminal restoration.
 
 use super::model::{
-    LifecycleState, Operation, RETRY_COLOR_SCHEME_REPORTS, RETRY_CURSOR, RETRY_ENHANCED_KEYBOARD,
-    RETRY_FOCUS_REPORTING, RETRY_INPUT_LEASE, RETRY_MOUSE_TRACKING, RETRY_OUTPUT, RETRY_SGR_MOUSE,
+    LifecycleState, Operation, RETRY_COLOR_SCHEME_REPORTS, RETRY_CURSOR, RETRY_FOCUS_REPORTING,
+    RETRY_INPUT_LEASE, RETRY_MOUSE_TRACKING, RETRY_OUTPUT, RETRY_SGR_MOUSE,
     RETRY_SYNCHRONIZED_OUTPUT, RestoreError, RestoreOutcome, SessionError, SuspendSnapshot,
     SuspendedInputModes, TerminalSession,
 };
 use super::mouse_encoding::mouse_tracking_bytes;
 use crate::config::shift_click_reported;
 use crate::output::{
-    END_SYNCHRONIZED_OUTPUT, PendingControl, RESET_CURSOR_COLOR, RESET_CURSOR_SHAPE, RESET_SCROLL_REGION, RESET_STYLE,
-    SHOW_CURSOR, STRING_TERMINATOR,
+    END_SYNCHRONIZED_OUTPUT, PendingControl, RESET_BACKGROUND_COLOR, RESET_CURSOR_COLOR,
+    RESET_CURSOR_SHAPE, RESET_SCROLL_REGION, RESET_STYLE, SHOW_CURSOR, STRING_TERMINATOR,
 };
 use crate::{PlatformError, TerminalIo, TerminalIoError, TerminalPlatform};
 
@@ -33,12 +33,6 @@ const FOCUS_REPORTING_DISABLE: &[u8] = b"\x1b[?1004l";
 /// Reports of a changed light or dark preference (`?2031h` / `?2031l`).
 const COLOR_SCHEME_REPORTS_ENABLE: &[u8] = b"\x1b[?2031h";
 const COLOR_SCHEME_REPORTS_DISABLE: &[u8] = b"\x1b[?2031l";
-/// Kitty keyboard progressive enhancement push: disambiguate (1) + event types (2) +
-/// alternate keys (4), restored by popping the pushed stack frame (`CSI < u`).
-const ENHANCED_KEYBOARD_PUSH: &[u8] = b"\x1b[>7u";
-const ENHANCED_KEYBOARD_POP: &[u8] = b"\x1b[<u";
-/// Sets the pushed flags in place, so a replay never leaves a second frame to pop.
-const ENHANCED_KEYBOARD_SET: &[u8] = b"\x1b[=7;1u";
 /// The alternate screen as each platform enters it: only POSIX also owns alternate scroll.
 const ALTERNATE_SCREEN_REPLAY: &[u8] =
     if cfg!(windows) { b"\x1b[?1049h" } else { b"\x1b[?1049h\x1b[?1007h" };
@@ -92,28 +86,6 @@ where
         self.set_focus_reporting(false)
     }
 
-    /// Pushes Kitty CSI u progressive keyboard enhancement flags (disambiguate,
-    /// event types, and alternate keys) onto the terminal's flag stack.
-    /// Release, suspend, and restore are guaranteed to pop the stack (`CSI < u`).
-    ///
-    /// # Errors
-    ///
-    /// Returns [`SessionError::Platform`] for headless sessions, or an IO error
-    /// when the control write fails.
-    pub fn acquire_enhanced_keyboard(&mut self) -> Result<(), SessionError> {
-        self.set_enhanced_keyboard(true)
-    }
-
-    /// Pops the Kitty keyboard enhancement frame pushed by [`Self::acquire_enhanced_keyboard`].
-    ///
-    /// # Errors
-    ///
-    /// Returns [`SessionError::Platform`] for headless sessions, or an IO error
-    /// when the control write fails.
-    pub fn release_enhanced_keyboard(&mut self) -> Result<(), SessionError> {
-        self.set_enhanced_keyboard(false)
-    }
-
     /// Asks the terminal to report a changed light or dark preference (`CSI ? 2031 h`).
     /// Release, suspend, and restore switch the reports off.
     ///
@@ -163,36 +135,6 @@ where
                     self.focus_reporting = self.focus_reporting || enabled;
                 }
                 self.control_retry |= RETRY_FOCUS_REPORTING;
-                Err(SessionError::Io(error.error))
-            }
-        }
-    }
-
-    fn set_enhanced_keyboard(&mut self, enabled: bool) -> Result<(), SessionError> {
-        if !self.physical_mode_session {
-            return Err(SessionError::Platform(PlatformError::Unsupported));
-        }
-        self.ensure_control_ready(Operation::Write, RETRY_ENHANCED_KEYBOARD)?;
-        if self.enhanced_keyboard == enabled && self.control_retry & RETRY_ENHANCED_KEYBOARD == 0 {
-            return Ok(());
-        }
-        let bytes = if enabled { ENHANCED_KEYBOARD_PUSH } else { ENHANCED_KEYBOARD_POP };
-        match self.write_control_for(bytes, enabled) {
-            Ok(()) => {
-                self.enhanced_keyboard = enabled;
-                self.control_retry &= !RETRY_ENHANCED_KEYBOARD;
-                Ok(())
-            }
-            Err(error) => {
-                // A push the terminal never fully saw must not be popped later: that would pop
-                // a frame some other program pushed. A pop is retried once any of it was sent.
-                let sent = if enabled { error.accepted == bytes.len() } else { error.accepted > 0 };
-                if sent {
-                    self.enhanced_keyboard = self.enhanced_keyboard || enabled;
-                }
-                if !enabled || sent {
-                    self.control_retry |= RETRY_ENHANCED_KEYBOARD;
-                }
                 Err(SessionError::Io(error.error))
             }
         }
@@ -279,7 +221,6 @@ where
             (self.input_lease, self.input_lease_bytes(true)),
             (self.focus_reporting, FOCUS_REPORTING_ENABLE),
             (self.color_scheme_reports, COLOR_SCHEME_REPORTS_ENABLE),
-            (self.enhanced_keyboard, ENHANCED_KEYBOARD_SET),
         ]
         .into_iter()
         .filter(|(held, _)| *held)
@@ -459,7 +400,7 @@ where
     pub fn suspend(&mut self) -> Result<RestoreOutcome, RestoreError> {
         if self.suspend_snapshot.is_none() && self.state != LifecycleState::Restored {
             let (mouse_tracking, sgr_mouse) = self.pending_mouse_modes();
-            let (focus_reporting, enhanced_keyboard) = self.pending_input_modes();
+            let focus_reporting = self.pending_focus_reporting();
             self.suspend_snapshot = Some(SuspendSnapshot {
                 intent: self.pending_restore_intent(),
                 mouse_modes: (mouse_tracking, sgr_mouse),
@@ -467,7 +408,6 @@ where
                 input_modes: SuspendedInputModes {
                     focus_reporting,
                     color_scheme_reports: self.pending_color_scheme_reports(),
-                    enhanced_keyboard,
                 },
                 output_fenced: self.output_fenced,
             });
@@ -521,13 +461,12 @@ where
 
         let remaining = self.pending_restore_intent();
         let (mouse_tracking, sgr_mouse) = self.pending_mouse_modes();
-        let (focus_reporting, enhanced_keyboard) = self.pending_input_modes();
+        let focus_reporting = self.pending_focus_reporting();
         if remaining.is_empty()
             && !mouse_tracking
             && !sgr_mouse
             && !focus_reporting
             && !self.pending_color_scheme_reports()
-            && !enhanced_keyboard
             && !self.pending_pointer_shape()
             && !self.pending_input_lease()
             && !self.output.needs_cleanup()
@@ -576,18 +515,6 @@ where
     // Lease cleanup belongs to session restoration, not recoverable frame cleanup.
     fn cleanup_mouse_modes(&mut self) -> Result<(), TerminalIoError> {
         self.reset_pointer_shape()?;
-        if self.enhanced_keyboard || self.control_retry & RETRY_ENHANCED_KEYBOARD != 0 {
-            match self.write_control(ENHANCED_KEYBOARD_POP) {
-                Ok(()) => {
-                    self.enhanced_keyboard = false;
-                    self.control_retry &= !RETRY_ENHANCED_KEYBOARD;
-                }
-                Err(error) => {
-                    self.control_retry |= RETRY_ENHANCED_KEYBOARD;
-                    return Err(error.error);
-                }
-            }
-        }
         if self.pending_color_scheme_reports() {
             match self.write_control(COLOR_SCHEME_REPORTS_DISABLE) {
                 Ok(()) => {
@@ -702,7 +629,9 @@ where
         let had_active_control = self.output.synchronized_output()
             || self.output.cursor_hidden()
             || self.output.cursor_colored()
+            || self.output.background_colored()
             || self.output.cursor_shaped()
+            || (self.reported_cursor_shape.is_some() && self.output.cursor_reshaped())
             || self.output.scroll_region()
             || self.intent.synchronized_output
             || self.intent.cursor_hidden
@@ -740,6 +669,12 @@ where
                 }
             }
         }
+        if self.output.background_colored()
+            && let Err(error) = self.write_control(RESET_BACKGROUND_COLOR)
+        {
+            self.control_retry |= RETRY_OUTPUT;
+            return Err(error.error);
+        }
         if self.output.cursor_colored()
             && let Err(error) = self.write_control(RESET_CURSOR_COLOR)
         {
@@ -747,10 +682,18 @@ where
             return Err(error.error);
         }
         if self.output.cursor_shaped()
-            && let Err(error) = self.write_control(RESET_CURSOR_SHAPE)
+            || (self.reported_cursor_shape.is_some() && self.output.cursor_reshaped())
         {
-            self.control_retry |= RETRY_OUTPUT;
-            return Err(error.error);
+            // The shape the terminal named at start, else the one it is configured with.
+            let reset = match self.reported_cursor_shape {
+                Some(shape) => [0x1b, b'[', b'0' + shape, b' ', b'q'],
+                None => RESET_CURSOR_SHAPE,
+            };
+            if let Err(error) = self.write_control(&reset) {
+                self.control_retry |= RETRY_OUTPUT;
+                return Err(error.error);
+            }
+            self.output.cursor_shape_restored();
         }
         // A frame cut short inside a scroll region would leave the shell scrolling in a strip.
         if self.output.scroll_region()

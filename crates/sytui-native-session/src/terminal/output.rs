@@ -96,6 +96,8 @@ impl NativeTerminal {
     pub(crate) fn suspend(&mut self, cancel: &AtomicBool) -> BindingResult<()> {
         self.write_split_footer_exit(true, cancel)?;
         self.drop_open_probes_for_suspend();
+        // The session resets the terminal's background; the repaint after resuming sets it again.
+        self.margin_colour = None;
         self.await_status_answers_before_release();
         self.ask_closing_question_before_release();
         let result = match &mut self.backend {
@@ -413,7 +415,9 @@ impl NativeTerminal {
         if !self.released {
             // Freeing the images must never hold up the restore: a terminal that stopped
             // reading keeps them, and its own quota takes them back.
-            let _ = self.remove_images_before_close(&cancel);
+            if let Err(error) = self.remove_images_before_close(&cancel) {
+                tracing::debug!(event = "sytui.terminal.images-kept", reason = error.message());
+            }
             self.await_status_answers_before_release();
             // Without it an answer still on the way is typed into the shell.
             self.ask_closing_question_before_release();

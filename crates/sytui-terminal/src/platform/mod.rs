@@ -558,11 +558,12 @@ fn capabilities_from_environment_values(
         && terminal_type.as_deref().is_some_and(|term| term != "dumb" && term != "unknown");
     let color_depth = if !vt_output {
         None
-    } else if environment.color_host != ColorHost::GnuScreen
-        && (environment.color_terminal.is_some_and(is_truecolor_declaration)
-            || environment.color_host == ColorHost::WindowsTerminal
-            || terminal_type.as_deref().is_some_and(is_truecolor_terminal_name)
-            || environment.terminfo_truecolor)
+    } else if environment.color_host == ColorHost::ForcedTrueColor
+        || (environment.color_host != ColorHost::GnuScreen
+            && (environment.color_terminal.is_some_and(is_truecolor_declaration)
+                || environment.color_host == ColorHost::WindowsTerminal
+                || terminal_type.as_deref().is_some_and(is_truecolor_terminal_name)
+                || environment.terminfo_truecolor))
     {
         Some(TerminalColorDepth::TrueColor)
     } else if terminal_type.as_deref().is_some_and(|term| term.contains("256color")) {

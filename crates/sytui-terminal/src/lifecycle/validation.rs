@@ -2,10 +2,9 @@
 
 use super::model::{
     LifecycleState, MAX_PROBE_INPUT_BYTES, MAX_PROBE_INPUT_QUEUE, MAX_PROBE_INPUT_RECORD_BYTES,
-    Operation, RETRY_COLOR_SCHEME_REPORTS, RETRY_CURSOR, RETRY_ENHANCED_KEYBOARD,
-    RETRY_FOCUS_REPORTING, RETRY_INPUT_LEASE, RETRY_MOUSE_TRACKING, RETRY_SGR_MOUSE,
-    RETRY_SYNCHRONIZED_OUTPUT, RestoreIntent, SessionError, TerminalSession, WritePolicy,
-    WriteReceipt,
+    Operation, RETRY_COLOR_SCHEME_REPORTS, RETRY_CURSOR, RETRY_FOCUS_REPORTING, RETRY_INPUT_LEASE,
+    RETRY_MOUSE_TRACKING, RETRY_SGR_MOUSE, RETRY_SYNCHRONIZED_OUTPUT, RestoreIntent, SessionError,
+    TerminalSession, WritePolicy, WriteReceipt,
 };
 use crate::{
     Key, ProbeEvent, ProbeLimitError, ProbeRequest, ProbeSpec, ProbeStart, ProbeToken, TerminalIo,
@@ -459,11 +458,8 @@ where
         self.color_scheme_reports || self.control_retry & RETRY_COLOR_SCHEME_REPORTS != 0
     }
 
-    pub(super) const fn pending_input_modes(&self) -> (bool, bool) {
-        (
-            self.focus_reporting || self.control_retry & RETRY_FOCUS_REPORTING != 0,
-            self.enhanced_keyboard || self.control_retry & RETRY_ENHANCED_KEYBOARD != 0,
-        )
+    pub(super) const fn pending_focus_reporting(&self) -> bool {
+        self.focus_reporting || self.control_retry & RETRY_FOCUS_REPORTING != 0
     }
 }
 

@@ -143,6 +143,10 @@ pub(crate) fn write_commit_output(
         );
         return Err(error);
     }
+    if let Err(error) = runtime.terminal.follow_margin_colour(frame.screen(), cancel) {
+        // The next frame tries again; the page itself is written.
+        tracing::debug!(event = "sytui.terminal.margin-colour", reason = error.message());
+    }
     match runtime.terminal.take_output(usize::MAX) {
         Ok(output) => {
             // The first frame clears the screen without the host asking for a full frame. It can

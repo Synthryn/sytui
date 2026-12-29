@@ -312,6 +312,21 @@ fn restore_resets_a_cursor_shape_the_frames_set() {
 }
 
 #[test]
+fn restore_writes_back_the_cursor_shape_the_terminal_named_and_resets_its_background() {
+    let io = FakeTerminalIo::default();
+    let platform = FakeTerminalPlatform::default();
+    let mut session = TerminalSession::open(io, platform).expect("fake platform opens");
+    session.set_reported_cursor_shape(2);
+    // The frames choose a bar and give it back with `CSI 0 SP q`, which is not the shape found.
+    session.write_frame(b"\x1b[6 q\x1b[0 q\x1b]11;#101418\x1b\\").expect("frame");
+    let written = session.io().output().len();
+    session.restore().expect("restore");
+    let restored = String::from_utf8_lossy(&session.io().output()[written..]);
+    assert!(restored.contains("\x1b[2 q"), "{restored:?}");
+    assert!(restored.contains("\x1b]111\x1b\\"), "{restored:?}");
+}
+
+#[test]
 fn restore_releases_a_scroll_region_a_cut_frame_left() {
     let released = |frame: &[u8]| {
         let io = FakeTerminalIo::default();
