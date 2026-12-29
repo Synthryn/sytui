@@ -209,8 +209,10 @@ export class BottomFooter implements FooterLayout {
   }
 
   leave(geometry: TerminalScreenGeometry, clear: boolean): string {
-    // Nothing drawn yet: the rows at the foot are still the shell's.
-    if (!this.#placed) return "\u001b[0m\u001b[?6l\u001b[r";
+    // Nothing drawn here: the rows are the shell's, or a native footer's. Resetting the scroll
+    // region would send the cursor home.
+    if (!this.#placed) return "";
+    this.#placed = false;
     const spare = this.#spare;
     this.#spare = 0;
     const top = geometry.renderOffset - spare + 1;

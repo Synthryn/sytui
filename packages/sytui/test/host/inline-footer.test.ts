@@ -495,7 +495,9 @@ describe("inline split-footer", () => {
     terminal.handle.placeFooter({ anchorCursor: false, clearOnExit: true });
     expect(terminal.handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
     flush();
-    expect(view.lines().at(-1)).toBe("s9");
+    // What is written next still follows the shell's last character.
+    view.apply(textBytes("|"));
+    expect(view.lines().at(-1)).toBe("s9|");
   });
 
   it("appends output logged on the process terminal above a cursor footer", async () => {
