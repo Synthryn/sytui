@@ -4,6 +4,9 @@ import type { FocusManager } from "../shared/focus-scope.ts";
 
 import type { DirectHandle } from "../../react/index.ts";
 
+/** Tells a date picker that one of its inputs was edited, also where its value stayed empty. */
+export const DateInputEditedContext = createContext<(() => void) | null>(null);
+
 /** Keeps the part of a `DateField` or `TimeField` that held focus last: what its steppers act on. */
 export const DateStepTargetContext = createContext<
   ((type: DateSegmentType, handle: DirectHandle) => void) | null

@@ -9,6 +9,8 @@ import {
 } from "../../src/components/color-swatch-picker/index.ts";
 import { ColorSwatch } from "../../src/components/color-swatch/index.ts";
 import { DateField, DateInput } from "../../src/components/date-field/index.ts";
+import { DatePicker } from "../../src/components/date-picker/index.ts";
+import { Group } from "../../src/components/group/group.ts";
 import { FieldError } from "../../src/components/field-error/field-error.ts";
 import { Input } from "../../src/components/text-field/input.ts";
 import { getFocused } from "../../src/direct-focus.ts";
@@ -87,8 +89,39 @@ describe("required date field", () => {
   });
 });
 
+describe("required date picker", () => {
+  afterEach(unmountAll);
+
+  it("reports a date left unfinished", async () => {
+    const view = await mount(
+      h(
+        "view",
+        { className: "flex-col" },
+        h(
+          DatePicker<DateValue>,
+          { "aria-label": "Date", isRequired: true },
+          h(Group, null, h(DateInput)),
+          h(FieldError),
+        ),
+        h(Button, null, "after"),
+      ),
+      { columns: 60, rows: 12 },
+    );
+    await view.user.keyboard("{Tab}");
+    await view.user.keyboard("1");
+    await view.user.keyboard("{Tab}{Tab}{Tab}{Tab}");
+    expect(view.frame()).toContain(MESSAGE);
+  });
+});
+
 describe("hex colour field", () => {
   afterEach(unmountAll);
+
+  it("leaves the colour alone for Shift with Home or End, which select text", async () => {
+    const view = await mount(hexField({ defaultValue: "#336699" }), { columns: 40, rows: 8 });
+    await view.user.keyboard("{Tab}{Shift>}{Home}{End}{/Shift}");
+    expect(textbox(view)).toBe("#336699");
+  });
 
   it("goes to the ends with End and Home, and steps with the page keys and the wheel", async () => {
     const view = await mount(hexField({ defaultValue: "#000010" }), { columns: 40, rows: 8 });
@@ -139,6 +172,30 @@ describe("colour swatches", () => {
     expect(focused()).toBe(second);
     await view.user.keyboard("{ArrowDown}");
     expect(focused()).toBe(below);
+  });
+
+  it("checks a translucent swatch across its whole width", async () => {
+    const view = await mount(h(ColorSwatch, { color: "#ff000080", className: "w-full" }), {
+      columns: 80,
+      rows: 3,
+      painted: true,
+    });
+    expect(view.cellAt(0, 70).background).not.toEqual(view.cellAt(0, 71).background);
+  });
+
+  it("moves down into a shorter centred row", async () => {
+    const view = await mount(
+      h(
+        ColorSwatchPicker,
+        { "aria-label": "Colour", className: "justify-center" },
+        ...colors.slice(0, 5).map((color) => h(ColorSwatchPickerItem, { key: color, color })),
+      ),
+      { columns: 15, rows: 10 },
+    );
+    await view.user.keyboard("{Tab}");
+    const first = focused();
+    await view.user.keyboard("{ArrowDown}");
+    expect(focused()).not.toBe(first);
   });
 
   it("shows a translucent colour over two shades", async () => {

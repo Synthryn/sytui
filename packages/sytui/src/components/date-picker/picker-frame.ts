@@ -8,6 +8,7 @@ import {
   useId,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type ReactElement,
   type Ref,
@@ -15,7 +16,7 @@ import {
 import { instanceOfHandle, type DirectHandle } from "../../react/index.ts";
 import type { OverlayTriggerState } from "react-stately";
 import { ButtonContext, type ButtonProps } from "../button/button.ts";
-import { DateInputPeersContext } from "../date-field/date-field-shared.ts";
+import { DateInputEditedContext, DateInputPeersContext } from "../date-field/date-field-shared.ts";
 import { DialogContext, type DialogProps } from "../dialog/dialog.ts";
 import { FieldErrorContext } from "../field-error/field-error.ts";
 import { FormStateContext, useFormField, type ValidationBehavior } from "../form/form-context.ts";
@@ -190,6 +191,11 @@ function usePickerFocus(input: PickerFrameInput) {
   const { state, entries } = input;
   const [within, setWithin] = useState(false);
   const edits = useEditedSinceFocus(entries.map((entry) => entry.value).join("|"));
+  // An unfinished date leaves the values empty, so the inputs report their own edits.
+  const typed = useRef(false);
+  const onInputEdited = useEvent(() => {
+    typed.current = true;
+  });
   const onFocusWithin = useEvent(() => {
     setWithin(true);
     edits.enter();
@@ -198,10 +204,11 @@ function usePickerFocus(input: PickerFrameInput) {
     setWithin(false);
     // The calendar holds focus while open.
     if (state.isOpen) return;
-    const edited = edits.leave();
+    const edited = edits.leave() || typed.current;
+    typed.current = false;
     if (edited || entries.some((entry) => entry.value !== "")) state.commitValidation();
   });
-  return { within, onFocusWithin, onBlurWithin };
+  return { within, onFocusWithin, onBlurWithin, onInputEdited };
 }
 
 /**
@@ -223,7 +230,7 @@ export function PickerFrame(input: PickerFrameInput): ReactElement {
   const buttonId = useId();
   const groupId = useId();
   const isInvalid = state.displayValidation.isInvalid;
-  const { within, onFocusWithin, onBlurWithin } = usePickerFocus(input);
+  const { within, onFocusWithin, onBlurWithin, onInputEdited } = usePickerFocus(input);
   const autoFocus = React.useEffectEvent(() => {
     if (props.autoFocus === true && !isDisabled) segments.focusFirst();
   });
@@ -316,6 +323,7 @@ export function PickerFrame(input: PickerFrameInput): ReactElement {
           provide(PopoverContext, popoverProps),
           provide(DialogContext, dialogProps),
           provide(CompactCalendarContext, true),
+          provide(DateInputEditedContext, onInputEdited),
           ...provided,
         ],
         children: createElement(

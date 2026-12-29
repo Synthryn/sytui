@@ -31,6 +31,7 @@ import { DateFieldContext, useDateFieldOf } from "./date-field.ts";
 import {
   DateFieldStateContext,
   DateInputFocusContext,
+  DateInputEditedContext,
   DateInputPeersContext,
   FilledDateInputContext,
   useDateFieldStateOf,
@@ -136,9 +137,11 @@ function DateInputRow(props: DateInputRowProps): ReactElement {
     setWithin(true);
     edits.enter();
   });
+  const tellPicker = useContext(DateInputEditedContext);
   const onBlurWithin = useEvent(() => {
     setWithin(false);
     const edited = edits.leave();
+    if (edited) tellPicker?.();
     state.confirmPlaceholder();
     if (edited || state.value !== null) state.commitValidation();
   });

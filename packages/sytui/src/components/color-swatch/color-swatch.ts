@@ -1,4 +1,5 @@
-import { createElement, useMemo, type ReactElement, type Ref } from "react";
+import { createElement, useMemo, useState, type ReactElement, type Ref } from "react";
+import type { LayoutEvent } from "../shared/events.ts";
 import type { DirectHandle } from "../../react/index.ts";
 import {
   contrastOf,
@@ -46,8 +47,8 @@ const CHECKERS = [204, 102] as const;
 /** Image pixels per check, and checks across and down: square checks on a 16px swatch. */
 const CHECK_PIXELS = 8;
 const CHECKS = 4;
-/** Cell stripes drawn before clipping: wider than any swatch is made. */
-const CELL_STRIPES = 64;
+/** Cell stripes drawn until the swatch is measured: the default width. */
+const CELL_STRIPES = 2;
 
 function checkerImage(color: Color): Uint8Array {
   const size = CHECK_PIXELS * CHECKS;
@@ -70,6 +71,7 @@ const hexByte = (value: number): string => value.toString(16).padStart(2, "0").t
  */
 function Checkers({ color }: { color: Color }): ReactElement {
   const picture = useMemo(() => checkerImage(color), [color]);
+  const [columns, setColumns] = useState(CELL_STRIPES);
   const shades = CHECKERS.map((grey) => `#${overGrey(color, grey).map(hexByte).join("")}`);
   return createElement(
     "div",
@@ -79,11 +81,12 @@ function Checkers({ color }: { color: Color }): ReactElement {
       "image.source": picture,
       "image.fit": "fill",
       "image.alt": "",
+      onLayoutChange: (event: LayoutEvent): void => setColumns(Math.ceil(event.rect.width)),
     },
     createElement(
       "div",
       { cellFallback: true, className: "flex flex-row w-full h-full overflow-hidden" },
-      Array.from({ length: CELL_STRIPES }, (_, index) =>
+      Array.from({ length: columns }, (_, index) =>
         createElement("div", {
           key: index,
           className: "w-[1ch] h-full shrink-0",

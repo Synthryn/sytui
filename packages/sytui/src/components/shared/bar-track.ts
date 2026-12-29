@@ -4,6 +4,7 @@ import { percent } from "./color.ts";
 import { usePixelRoute } from "./route.ts";
 import { cn } from "../../jsx/class-names.ts";
 import { useMotionFrame } from "./motion.ts";
+import { useNoColor } from "../../react/root-context.ts";
 
 /** The glyphs of 1/8 to 7/8 of a cell, filling from the left. */
 export const PARTIAL_BLOCKS = ["▏", "▎", "▍", "▌", "▋", "▊", "▉"] as const;
@@ -128,8 +129,15 @@ export function BarTrack(props: BarTrackProps): ReactElement {
   const pixel = usePixelRoute() && !ascii;
   const segment = Math.max(1, Math.floor(barWidth / 4));
   const { frame, probe } = useMotionFrame(percentage === undefined);
+  // The glyphs between columns need colour and fill from the left only.
+  const noColor = useNoColor();
   const smooth =
-    !ascii && !pixel && props.className === undefined && props.fillClassName === undefined;
+    !ascii &&
+    !pixel &&
+    !rtl &&
+    !noColor &&
+    props.className === undefined &&
+    props.fillClassName === undefined;
   const { before, between } = slideAt(frame, barWidth - segment, smooth);
   if (pixel) {
     const start = percentage === undefined ? before / barWidth : 0;

@@ -376,6 +376,27 @@ describe("Slider", () => {
     expect(thumbColumns(view).length).toBeLessThanOrEqual(2);
   });
 
+  it("moves the thumb to a press on the cell beside the one it is drawn on", async () => {
+    const { view, rect } = await open({ defaultValue: 31 }, 30);
+    const { column, row } = rect();
+    // 31% of 29 columns is 8.99: the thumb is drawn on column 9 alone.
+    await view.user.pointer({ column: column + 8, row, action: "down" });
+    await view.user.pointer({ column: column + 8, row, action: "up" });
+    expect(value(view)).toBe("28");
+  });
+
+  it("keeps an inline style on a thumb between columns", async () => {
+    const view = await mount(
+      h(
+        Slider,
+        { "aria-label": "Volume", defaultValue: 1 },
+        h(SliderTrack, null, h(SliderThumb, { style: { color: "#ff0000" } })),
+      ),
+      { columns: 21, rows: 4, painted: true },
+    );
+    expect(view.cell("█").foreground).toBe(196);
+  });
+
   it("moves the thumb by an eighth of a cell for a step smaller than a column", async () => {
     const { view } = await open({ defaultValue: 0 }, 21);
     await view.user.keyboard("{Tab}{ArrowRight}");
