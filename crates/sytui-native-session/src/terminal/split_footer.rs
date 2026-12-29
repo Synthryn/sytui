@@ -53,6 +53,9 @@ pub(crate) struct SplitFooter {
     placed: Option<(u16, u16)>,
     /// Whether the footer's top row is known to be `terminal rows - footer rows`.
     at_bottom: bool,
+    /// Blank rows under a footer that was at the foot until the terminal rewrapped it, for the
+    /// rows laid out again after the frame at the new width.
+    below: Option<u16>,
     /// Rows written above since the footer was placed under the cursor; once they cover the area
     /// above it, the footer is at the foot.
     pushed: usize,
@@ -92,6 +95,12 @@ impl SplitFooter {
             bytes::to_top(out, self.cursor.row);
         }
         self.cursor = Cell::default();
+    }
+
+    /// Blank rows between the footer and the foot of the screen, when it is known to have been
+    /// there.
+    fn foot_gap(&self) -> Option<u16> {
+        if self.at_bottom { Some(0) } else { self.below }
     }
 
     /// Screen rows the terminal makes of the footer's first `rows` rows at `columns`.
@@ -135,6 +144,10 @@ impl SplitFooter {
             Some((_, old_rows)) => {
                 let was_at_bottom = self.at_bottom;
                 let taken = self.reflowed(self.height(old_rows), columns);
+                self.below = self
+                    .foot_gap()
+                    .filter(|_| self.settings.rebuilds && old_rows == rows)
+                    .map(|below| below.saturating_add(taken).saturating_sub(height));
                 self.home_after_resize(out, columns);
                 out.extend_from_slice(b"\x1b[0m");
                 out.extend_from_slice(CLEAR_BELOW);
@@ -155,6 +168,7 @@ impl SplitFooter {
                 self.cursor = Cell::default();
                 self.pushed = 0;
                 self.spare = 0;
+                self.below = None;
                 self.repaint = true;
             }
         }
@@ -215,6 +229,7 @@ impl SplitFooter {
         self.settle(&mut out, size);
         self.home(&mut out, size.1);
         self.settings.rows = rows;
+        self.below = self.below.map(|below| below.saturating_add(before).saturating_sub(after));
         out.extend_from_slice(b"\x1b[0m");
         bytes::erase(&mut out, before, &self.background);
         self.painted.clear();
@@ -264,6 +279,7 @@ impl SplitFooter {
             let bottom = self.at_bottom || !self.settings.anchor_cursor;
             bytes::reserve(&mut out, height, bottom);
             self.at_bottom = bottom;
+            self.below = None;
             let written = u16::try_from(heights.iter().sum::<usize>()).unwrap_or(u16::MAX);
             self.spare = self.spare.saturating_sub(written);
             self.painted.clear();
@@ -288,7 +304,11 @@ impl SplitFooter {
                 self.spare = self.spare.saturating_sub(u16::try_from(count).unwrap_or(u16::MAX));
                 start = end;
             }
-            self.pushed = self.pushed.saturating_add(heights.iter().sum::<usize>());
+            let inserted = heights.iter().sum::<usize>();
+            self.below = self
+                .below
+                .map(|below| below.saturating_sub(u16::try_from(inserted).unwrap_or(u16::MAX)));
+            self.pushed = self.pushed.saturating_add(inserted);
             self.at_bottom |= self.pushed >= room;
         }
         out.extend_from_slice(b"\x1b[0m");
@@ -319,9 +339,11 @@ impl SplitFooter {
         };
         let erase = count(replaced);
         let moved = self.placed.filter(|&placed| placed != size);
-        // Screen rows the footer takes before it is drawn again.
-        let taken =
-            moved.map_or(height, |(_, old_rows)| self.reflowed(self.height(old_rows), columns));
+        let foot_gap = self.foot_gap();
+        // Screen rows from the footer's top that are its own or blank before it is drawn again.
+        let taken = moved
+            .map_or(height, |(_, old_rows)| self.reflowed(self.height(old_rows), columns))
+            .saturating_add(foot_gap.unwrap_or(0));
         let above = erase + usize::from(self.spare);
         if above + usize::from(taken) > usize::from(rows) || count(fresh) > room {
             let mut out = self.clear_scrollback(size);
@@ -329,7 +351,6 @@ impl SplitFooter {
             return out;
         }
         let mut out = BEGIN_SYNCHRONIZED.to_vec();
-        let was_at_bottom = self.at_bottom;
         match self.placed {
             Some(_) if moved.is_some() => self.home_after_resize(&mut out, columns),
             Some(_) => self.home(&mut out, rows),
@@ -341,13 +362,13 @@ impl SplitFooter {
         out.extend_from_slice(CLEAR_BELOW);
         bytes::print_lines(&mut out, fresh, &self.background);
         let bottom = !self.settings.anchor_cursor;
-        // Fewer or shorter rows than before leave blank ones above a footer at the foot.
-        let gap = if bottom && was_at_bottom {
+        // Fewer or shorter rows than before leave blank ones: above a footer that goes back to
+        // the foot, under one that stays where the rows end.
+        let freed = foot_gap.map(|_| {
             let freed = above + usize::from(taken.saturating_sub(height));
             u16::try_from(freed.saturating_sub(count(fresh))).unwrap_or(u16::MAX)
-        } else {
-            0
-        };
+        });
+        let gap = if bottom { freed.unwrap_or(0) } else { 0 };
         self.spare = 0;
         if self.freed_rows == FreedRows::Unscrolled {
             unscroll(&mut out, gap);
@@ -355,7 +376,8 @@ impl SplitFooter {
             self.spare = gap.min(rows - height);
         }
         bytes::reserve(&mut out, height, bottom);
-        self.at_bottom = bottom;
+        self.at_bottom = bottom || freed == Some(0);
+        self.below = freed.filter(|_| !bottom);
         self.cursor = Cell::default();
         self.painted.clear();
         self.repaint = true;
@@ -373,6 +395,7 @@ impl SplitFooter {
         self.placed = Some(size);
         self.pushed = 0;
         self.at_bottom = bottom;
+        self.below = None;
         self.cursor = Cell::default();
         self.painted.clear();
         self.spare = 0;
@@ -407,6 +430,7 @@ impl SplitFooter {
         }
         // Whatever borrows the terminal next draws here, so the footer is placed afresh.
         self.placed = None;
+        self.below = None;
         self.spare = 0;
         self.interrupted = true;
         out
