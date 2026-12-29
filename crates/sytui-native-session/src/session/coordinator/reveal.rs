@@ -1,6 +1,6 @@
 use sytui_engine::{
     Engine, FocusGeometry, FocusScrollAdjustment, LayoutNode, LayoutResult, MAX_FOCUS_DEPTH,
-    RichStyleBudget, ScrollRevealMove, StyleLocalStateKey,
+    RichStyleBudget, ScrollAxis, ScrollRevealMove, StyleLocalStateKey,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
@@ -40,6 +40,7 @@ pub(super) fn reveal_focused_node(
         return Ok(layout);
     };
     let mut moved: Vec<ScrollRevealMove> = Vec::new();
+    let mut ports = Vec::new();
     for _ in 0..MAX_FOCUS_DEPTH {
         let Ok(mut adjustments) = FocusGeometry::scroll_into_view(&layout.placements, target)
         else {
@@ -53,12 +54,38 @@ pub(super) fn reveal_focused_node(
         }
         for adjustment in &adjustments {
             record_move(&mut moved, adjustment);
+            for (axis, delta) in [
+                (ScrollAxis::Rows, adjustment.delta.rows),
+                (ScrollAxis::Columns, adjustment.delta.columns),
+            ] {
+                if delta != 0 {
+                    ports.push((adjustment.container_id, axis));
+                }
+            }
         }
         let batch = reveal_batch(candidate, &layout, &adjustments, transaction)?;
         candidate.apply_batch_in_place_with_rich_budget(&batch, rich_budget).map_err(|error| {
             BindingError::invalid_input(format!("native focus reveal was rejected: {error}"))
         })?;
         layout = solve_layout(candidate, pending.viewport, &pending.context)?;
+    }
+    if !ports.is_empty() {
+        let resting = candidate.rest_scrolled(&ports, &layout);
+        for request in resting.iter().filter(|request| request.axis == ScrollAxis::Rows) {
+            if let Some(movement) =
+                moved.iter_mut().find(|movement| movement.container == request.container)
+            {
+                movement.to = request.offset;
+            }
+        }
+        layout = super::scroll::apply_requests(
+            candidate,
+            pending,
+            transaction,
+            layout,
+            &resting,
+            rich_budget,
+        )?;
     }
     // The engine glides from where the containers stood, so the first step rewinds the reveal.
     if !moved.is_empty()

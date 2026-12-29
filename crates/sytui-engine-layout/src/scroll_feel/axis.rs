@@ -3,7 +3,7 @@
 use crate::LayoutPlacement;
 
 /// The axis a gesture moves.
-#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum ScrollAxis {
     /// Up and down.
     #[default]

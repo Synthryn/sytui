@@ -292,23 +292,28 @@ impl EngineState {
             } else {
                 0
             };
-            let result: EngineResult<()> = (|| {
-                self.pending_scroll_intents
-                    .remove(&LayoutScrollIntent::new(child.get(), node.handle.generation().get()));
-                self.handles
-                    .as_mut()
-                    .ok_or_else(|| EngineError::internal("retained handle arena disappeared"))?
-                    .release(node.handle)?;
-                if self
-                    .style_evidence
-                    .get(*child)
-                    .is_some_and(|(generation, _)| *generation == node.handle.generation().get())
-                {
-                    self.style_evidence.remove(*child);
-                    self.style_state_source = None;
-                }
-                Ok(())
-            })();
+            let result: EngineResult<()> =
+                (|| {
+                    for axis in [crate::ScrollAxis::Rows, crate::ScrollAxis::Columns] {
+                        let generation = node.handle.generation().get();
+                        self.pending_scroll_intents.remove(&LayoutScrollIntent::new(
+                            child.get(),
+                            generation,
+                            axis,
+                        ));
+                    }
+                    self.handles
+                        .as_mut()
+                        .ok_or_else(|| EngineError::internal("retained handle arena disappeared"))?
+                        .release(node.handle)?;
+                    if self.style_evidence.get(*child).is_some_and(|(generation, _)| {
+                        *generation == node.handle.generation().get()
+                    }) {
+                        self.style_evidence.remove(*child);
+                        self.style_state_source = None;
+                    }
+                    Ok(())
+                })();
             drop(node);
             crate::release_rich(budget, bytes)?;
             result?;

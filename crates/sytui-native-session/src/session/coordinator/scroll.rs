@@ -6,7 +6,7 @@ use sytui_protocol::{HostHandle, Mutation, MutationBatch, NodeGeneration, NodeId
 use super::super::{BindingError, BindingResult, PendingCommit};
 use super::reveal::{OFFSET_COLUMN, OFFSET_ROW, commit_batch, set_offset, solve_layout};
 
-/// Brings the containers the host scrolled to rest, then hands the commit's gestures to the engine
+/// Brings the containers the host scrolled or the layout moved to rest, then hands the commit's gestures to the engine
 /// and applies the offsets it chose.
 pub(super) fn run_gestures(
     candidate: &mut Engine,
@@ -58,7 +58,7 @@ pub(super) fn step_glides(
     apply_requests(candidate, pending, transaction, layout, &requests, rich_budget)
 }
 
-fn apply_requests(
+pub(super) fn apply_requests(
     candidate: &mut Engine,
     pending: &PendingCommit,
     transaction: u64,

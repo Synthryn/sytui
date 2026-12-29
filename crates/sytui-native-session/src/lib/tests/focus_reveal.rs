@@ -461,3 +461,21 @@ fn an_offset_the_host_sets_comes_to_rest_at_a_snapping_row() {
     assert_eq!(offset_rows(&applied, 2), 5);
     session.dispose_handle().assert_value("dispose");
 }
+
+#[test]
+fn a_revealed_focus_comes_to_rest_at_a_snapping_row() {
+    let session = NativeSession::with_event_limit(4);
+    commit(&session, &single_owner_scene(), context(None, None));
+    let snap = |node, name, value| style(node, name, PropertyValue::Text(text(value)));
+    let snapping = vec![
+        snap(2, "scroll-snap-type", "y mandatory"),
+        snap(3, "scroll-snap-align", "start none"),
+        snap(9, "scroll-snap-align", "start none"),
+    ];
+    commit(&session, &wire(2, snapping), context(None, None));
+    // The eighth row needs an offset of 5; the nearest box starts at 6 and shows it too.
+    let revealed = commit(&session, &touch(3), immediate(context(Some(10), Some(true))));
+    assert_eq!(offset_rows(&revealed, 2), 6);
+    assert!(on_screen(&revealed, 10));
+    session.dispose_handle().assert_value("dispose");
+}

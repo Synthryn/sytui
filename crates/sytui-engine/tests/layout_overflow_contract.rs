@@ -355,12 +355,15 @@ fn scroll_extent_includes_reverse_leading_overflow() {
 }
 
 #[test]
-fn horizontal_leading_overflow_is_normalized_for_reverse_justify_modes() {
-    // A reversed box opens at its main start, the far edge.
-    for justify in [LayoutJustify::Start, LayoutJustify::Center, LayoutJustify::End] {
-        for (offset, expected_x) in [(0, -3), (3, -3)] {
+fn horizontal_overflow_of_a_reversed_box_is_reachable_up_to_its_main_start() {
+    // A reversed box opens at its main start, the far edge, and what is justified past that edge
+    // cannot be scrolled to.
+    for (justify, expected_x) in
+        [(LayoutJustify::Start, -4), (LayoutJustify::Center, -2), (LayoutJustify::End, 0)]
+    {
+        for offset in [0, 4] {
             let mut child = LayoutNode::new(2);
-            child.width = LayoutLength::fixed(8);
+            child.width = LayoutLength::fixed(9);
             child.height = LayoutLength::fixed(1);
 
             let mut scroll_root = root(vec![child], 5, 1);
@@ -374,7 +377,7 @@ fn horizontal_leading_overflow_is_normalized_for_reverse_justify_modes() {
 
             assert_eq!(
                 placement(&result, 2).rect,
-                sytui_engine::LayoutRect { x: expected_x, y: 0, width: 8, height: 1 }
+                sytui_engine::LayoutRect { x: expected_x, y: 0, width: 9, height: 1 }
             );
             assert_eq!(
                 placement(&result, 2).clipped_rect,
@@ -385,13 +388,16 @@ fn horizontal_leading_overflow_is_normalized_for_reverse_justify_modes() {
 }
 
 #[test]
-fn vertical_leading_overflow_is_normalized_for_reverse_justify_modes() {
-    // A reversed box opens at its main start, the far edge.
-    for justify in [LayoutJustify::Start, LayoutJustify::Center, LayoutJustify::End] {
-        for (offset, expected_y) in [(0, -3), (3, -3)] {
+fn vertical_overflow_of_a_reversed_box_is_reachable_up_to_its_main_start() {
+    // A reversed box opens at its main start, the far edge, and what is justified past that edge
+    // cannot be scrolled to.
+    for (justify, expected_y) in
+        [(LayoutJustify::Start, -4), (LayoutJustify::Center, -2), (LayoutJustify::End, 0)]
+    {
+        for offset in [0, 4] {
             let mut child = LayoutNode::new(2);
             child.width = LayoutLength::fixed(1);
-            child.height = LayoutLength::fixed(8);
+            child.height = LayoutLength::fixed(9);
 
             let mut scroll_root = LayoutNode::new(1);
             scroll_root.direction = LayoutAxis::Column;
@@ -408,7 +414,7 @@ fn vertical_leading_overflow_is_normalized_for_reverse_justify_modes() {
 
             assert_eq!(
                 placement(&result, 2).rect,
-                sytui_engine::LayoutRect { x: 0, y: expected_y, width: 1, height: 8 }
+                sytui_engine::LayoutRect { x: 0, y: expected_y, width: 1, height: 9 }
             );
             assert_eq!(
                 placement(&result, 2).clipped_rect,

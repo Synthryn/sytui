@@ -10,8 +10,8 @@ mod style_program_paint_common;
 use style_program_paint_common::{engine_for, handle, record, text};
 
 use sytui_engine::{
-    Engine, LayoutPlacement, LayoutRect, LayoutResult, LayoutViewport, ScrollAxis, ScrollCommand,
-    ScrollFeelConfig, ScrollIntent,
+    Engine, FocusGeometry, LayoutPlacement, LayoutRect, LayoutResult, LayoutViewport, ScrollAxis,
+    ScrollCommand, ScrollFeelConfig, ScrollIntent,
 };
 use sytui_protocol::{
     CURRENT_PROTOCOL_REVISION, Mutation, MutationBatch, PropertyValue, TransactionId,
@@ -75,13 +75,14 @@ impl Scene {
             engine_for(self.packets, operations, &attached, VIEWPORT.columns, VIEWPORT.rows);
         engine.scroll_feel().configure(ScrollFeelConfig { notch_rows: 1, animate: false });
         let layout = engine.layout(VIEWPORT).expect("layout");
-        Page { engine, layout, transaction: 1, at_micros: 0 }
+        Page { engine, layout, viewport: VIEWPORT, transaction: 1, at_micros: 0 }
     }
 }
 
 struct Page {
     engine: Engine,
     layout: LayoutResult,
+    viewport: LayoutViewport,
     transaction: u64,
     at_micros: u64,
 }
@@ -93,7 +94,15 @@ impl Page {
         operations.push(Mutation::Commit { transaction });
         let batch = MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations).expect("batch");
         self.engine.apply_batch(&batch).expect("batch applies");
-        self.layout = self.engine.layout(VIEWPORT).expect("layout");
+        self.layout = self.engine.layout(self.viewport).expect("layout");
+    }
+
+    /// Ends a commit and lays the scene out on a screen `columns` wide.
+    fn resize(&mut self, columns: u32) {
+        self.engine.note_scroll_standing(&self.layout);
+        self.viewport.columns = columns;
+        self.layout = self.engine.layout(self.viewport).expect("layout");
+        self.rest(&[]);
     }
 
     fn set(&mut self, id: u64, axis: ScrollAxis, offset: u32) {
@@ -120,11 +129,19 @@ impl Page {
     /// `scrollTo` of the script: the offset, then where the container comes to rest.
     fn scroll_to(&mut self, id: u64, offset: u32) -> u32 {
         self.set(id, ScrollAxis::Rows, offset);
+        self.rest(&[(id, ScrollAxis::Rows)]);
+        self.offset(id)
+    }
+
+    fn rest(&mut self, scrolled: &[(u64, ScrollAxis)]) {
         let layout = self.layout.clone();
-        for request in self.engine.rest_scrolled(&[(id, ScrollAxis::Rows)], &layout) {
+        for request in self.engine.rest_scrolled(scrolled, &layout) {
             self.set(request.container, request.axis, request.offset);
         }
-        self.offset(id)
+    }
+
+    fn column(&self, id: u64) -> u32 {
+        self.placement(id).scroll_offset.columns
     }
 
     fn placement(&self, id: u64) -> &LayoutPlacement {
@@ -302,6 +319,62 @@ fn a_line_key_in_a_snapping_scroller_goes_on_to_the_next_box() {
 }
 
 #[test]
+fn a_line_key_against_the_end_it_stands_at_goes_nowhere() {
+    let (mut page, port, rows) = snap_list("y mandatory", "start");
+    page.gesture(rows[0], ScrollAxis::Rows, ScrollIntent::Line(-1));
+    assert_eq!(page.offset(port), 0);
+}
+
+#[test]
+fn a_line_key_leaves_a_box_the_scroller_only_snaps_to_nearby() {
+    // Boxes of 3 rows in a view of 5, which pulls from one row away.
+    let (mut page, port, rows) = snap_list("y proximity", "start");
+    for offset in [1, 3, 4, 6] {
+        page.gesture(rows[0], ScrollAxis::Rows, ScrollIntent::Line(1));
+        assert_eq!(page.offset(port), offset);
+    }
+}
+
+#[test]
+fn a_carousel_keeps_its_slide_when_the_screen_changes_size() {
+    let mut scene = Scene::default();
+    let port = scene.port(&[
+        ("flex-direction", "row"),
+        ("width", "50%"),
+        ("overflow-x", "auto"),
+        ("scroll-snap-type", "x mandatory"),
+    ]);
+    let slide = [("width", "100%"), ("flex-shrink", "0"), ("scroll-snap-align", "start")];
+    let slides = scene.rows(port, 5, &slide);
+    let mut page = scene.build();
+    page.set(port, ScrollAxis::Columns, 120);
+    assert_eq!(page.rect(slides[2]).0, 4);
+    page.resize(80);
+    assert_eq!((page.rect(slides[2]).0, page.column(port)), (4, 80));
+}
+
+#[test]
+fn boxes_come_to_rest_against_the_padding_box() {
+    for (scroll_padding, rest) in [("0px", 22), ("16px", 20)] {
+        let mut scene = Scene::default();
+        let port = scene.port(&[
+            ("flex-direction", "row"),
+            ("overflow-x", "auto"),
+            ("padding-left", "16px"),
+            ("padding-right", "16px"),
+            ("scroll-padding-left", scroll_padding),
+            ("scroll-snap-type", "x mandatory"),
+        ]);
+        let card = [("width", "80px"), ("flex-shrink", "0"), ("scroll-snap-align", "start")];
+        scene.rows(port, 10, &card);
+        let mut page = scene.build();
+        page.set(port, ScrollAxis::Columns, 19);
+        page.rest(&[(port, ScrollAxis::Columns)]);
+        assert_eq!(page.column(port), rest, "scroll-padding: {scroll_padding}");
+    }
+}
+
+#[test]
 fn the_wheel_comes_to_rest_at_a_box_once_it_is_still() {
     let (mut page, port, rows) = snap_list("y mandatory", "start");
     page.gesture(rows[0], ScrollAxis::Rows, ScrollIntent::Wheel(2));
@@ -423,4 +496,77 @@ fn a_fixed_box_without_insets_stays_where_the_flow_would_put_it() {
     );
     let fixed = scene.add(column, &[("position", "fixed"), ("width", "64px"), ("height", "32px")]);
     assert_eq!(scene.build().rect(fixed), (16, 4, 8, 2));
+}
+
+#[test]
+fn a_reversed_row_that_does_not_scroll_keeps_its_items_at_its_far_edge() {
+    let row = [("display", "flex"), ("flex-direction", "row-reverse"), ("width", "80px")];
+    let mut scene = Scene::default();
+    let crowded = scene.add(1, &row);
+    let items = scene.rows(crowded, 2, &[("width", "64px"), ("flex-shrink", "0")]);
+    let badged = scene.add(1, &[&row[..], &[("position", "relative")]].concat());
+    let label = scene.add(badged, &[("width", "32px"), ("height", "16px")]);
+    let badge = scene.add(
+        badged,
+        &[("position", "absolute"), ("left", "-16px"), ("width", "16px"), ("height", "16px")],
+    );
+    let page = scene.build();
+    assert_eq!((page.rect(items[0]).0, page.rect(items[1]).0), (2, -6));
+    assert_eq!((page.rect(label).0, page.rect(badge).0), (6, -2));
+    assert_eq!(FocusGeometry::scroll_into_view(&page.layout.placements, label), Ok(Vec::new()));
+}
+
+#[test]
+fn what_lies_past_the_newest_row_of_a_reversed_scroller_is_out_of_reach() {
+    let mut scene = Scene::default();
+    let port = scene.port(&[
+        ("position", "relative"),
+        ("flex-direction", "column-reverse"),
+        ("overflow-y", "auto"),
+    ]);
+    let rows = scene.rows(port, 20, ROW);
+    scene.add(port, &[("position", "absolute"), ("top", "160px"), ("height", "32px")]);
+    assert_eq!(scene.build().rect(rows[0]).1, 5);
+}
+
+#[test]
+fn a_reversed_row_goes_to_the_column_it_is_told_and_keeps_it_when_the_rows_move() {
+    let scene = || {
+        let mut scene = Scene::default();
+        let port = scene.port(&[("flex-direction", "row-reverse"), ("overflow", "auto")]);
+        scene.rows(port, 10, &[("width", "64px"), ("height", "320px"), ("flex-shrink", "0")]);
+        (scene.build(), port)
+    };
+    let (mut page, port) = scene();
+    assert_eq!(page.column(port), 48);
+    page.set(port, ScrollAxis::Columns, 0);
+    assert_eq!(page.column(port), 0);
+    let (mut page, port) = scene();
+    page.set(port, ScrollAxis::Rows, 4);
+    assert_eq!((page.column(port), page.offset(port)), (48, 4));
+}
+
+#[test]
+fn scrolling_does_not_move_a_fixed_box_without_insets() {
+    let mut scene = Scene::default();
+    let port = scene.port(&[("overflow-y", "auto")]);
+    scene.rows(port, 2, ROW);
+    let wrapper = scene.add(port, &[("height", "160px"), ("flex-shrink", "0")]);
+    let fixed = scene.add(wrapper, &[("position", "fixed"), ("width", "64px"), ("height", "16px")]);
+    let mut page = scene.build();
+    assert_eq!(page.rect(fixed), (4, 3, 8, 1));
+    page.set(port, ScrollAxis::Rows, 2);
+    assert_eq!((page.rect(wrapper).1, page.rect(fixed)), (1, (4, 3, 8, 1)));
+}
+
+#[test]
+fn a_fixed_box_with_insets_stays_when_its_parent_moves() {
+    let mut scene = Scene::default();
+    let outer = scene.add(1, &[("position", "relative"), ("flex-shrink", "0")]);
+    let parent = scene.add(outer, &[("height", "32px")]);
+    let place = [("position", "fixed"), ("top", "160px"), ("left", "80px")];
+    let fixed = scene.add(parent, &[&place[..], &[("width", "64px"), ("height", "16px")]].concat());
+    let mut page = scene.build();
+    prepend(&mut page, 1, outer, 3);
+    assert_eq!((page.rect(parent).1, page.rect(fixed)), (3, (10, 10, 8, 1)));
 }

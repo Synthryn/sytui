@@ -7,7 +7,7 @@ use super::helpers::{IdMap, reversed_axes, scroll_axes};
 use super::limits::LayoutError;
 use super::model::{
     LayoutAxis, LayoutInset, LayoutNode, LayoutPlacement, LayoutPosition, LayoutRect, LayoutScroll,
-    LayoutVisibleChildAnchor, PERCENT_BASIS_POINTS_PER_HUNDRED,
+    LayoutScrollAxes, LayoutVisibleChildAnchor, PERCENT_BASIS_POINTS_PER_HUNDRED,
 };
 use super::overlay::StaticPosition;
 use super::paths::node_at_path;
@@ -118,6 +118,20 @@ impl ChildPlans {
     }
 }
 
+/// The box the sticky children of a box may travel in: its scrolled extent when it scrolls; any
+/// other content box already carries the shifts of the scroll containers above it.
+fn sticky_block(content: NodeBox, axes: LayoutScrollAxes, scroll: &ScrollGeometry) -> NodeBox {
+    if !axes.columns && !axes.rows {
+        return content;
+    }
+    NodeBox {
+        x: content.x - i64::from(scroll.offset.columns),
+        y: content.y - i64::from(scroll.offset.rows),
+        width: i64::from(scroll.extent.width),
+        height: i64::from(scroll.extent.height),
+    }
+}
+
 impl SolveContext<'_, '_> {
     /// Place every child of `node` from the mirrored runtime layout.
     ///
@@ -149,6 +163,8 @@ impl SolveContext<'_, '_> {
         let child_containing_block =
             (NodeBox { x: block.x - shift_x, y: block.y - shift_y, ..block }, block_clip);
         let prior_children = self.prior_children(node);
+        let scrolled = self.scrolled;
+        self.scrolled = (scrolled.0 + shift_x, scrolled.1 + shift_y);
         // Runs of children no change touched are copied whole from the previous result.
         let reusable = stacked.as_ref().filter(|stacked| {
             stacked.origin_whole
@@ -165,7 +181,7 @@ impl SolveContext<'_, '_> {
                 continue;
             }
             if child.is_viewport_rooted() {
-                let flow = StaticPosition::after(node, index, &plans, content);
+                let flow = StaticPosition::after(node, index, &plans, content).moved(scrolled);
                 self.place_overlay_root(child, node.id, flow)?;
                 index += 1;
                 continue;
@@ -194,19 +210,7 @@ impl SolveContext<'_, '_> {
             });
             let mut placed = NodeBox { x: planned.x - shift_x, y: planned.y - shift_y, ..planned };
             if child.position == LayoutPosition::Sticky {
-                // A scroll container's children live in its scrolled extent; any other parent's
-                // content box already carries the shifts of the scroll containers above it.
-                let block = if axes.columns || axes.rows {
-                    NodeBox {
-                        x: content.x - i64::from(scroll_geometry.offset.columns),
-                        y: content.y - i64::from(scroll_geometry.offset.rows),
-                        width: i64::from(scroll_geometry.extent.width),
-                        height: i64::from(scroll_geometry.extent.height),
-                    }
-                } else {
-                    content
-                };
-                placed = self.stick(child, placed, block);
+                placed = self.stick(child, placed, sticky_block(content, axes, &scroll_geometry));
             }
             self.prior_node =
                 prior_children.and_then(|prior| prior.get(index)).map(|prior| &**prior);
@@ -231,6 +235,7 @@ impl SolveContext<'_, '_> {
             }
             index += 1;
         }
+        self.scrolled = scrolled;
         if let Some(stacked) = stacked {
             self.tree.note_origin(node.id, stacked.origin_now_whole);
         }
@@ -344,19 +349,26 @@ impl SolveContext<'_, '_> {
         // Nothing scrolls back to what lies before the main start, which is the far edge of a
         // reversed container.
         let reversed = reversed_axes(node);
-        if !reversed.columns {
+        if reversed.columns {
+            bounds.max_x = content.width;
+        } else {
             bounds.min_x = 0;
         }
-        if !reversed.rows {
+        if reversed.rows {
+            bounds.max_y = content.height;
+        } else {
             bounds.min_y = 0;
         }
         let mut geometry =
             bounds.geometry(node.scroll, content.width, content.height, scroll_axes(node))?;
-        if self.scroll_intents.contains(&(node.id, node.generation)) {
-            return Ok(geometry);
-        }
-        if reversed.columns && self.rests_at_main_start(node, LayoutAxis::Row) {
+        // An axis the host has just scrolled stands where it was told to.
+        let named =
+            self.scroll_intents.get(&(node.id, node.generation)).copied().unwrap_or_default();
+        if reversed.columns && !named.columns && self.rests_at_main_start(node, LayoutAxis::Row) {
             geometry.offset.columns = geometry.extent.width.saturating_sub(geometry.viewport.width);
+        }
+        if named.rows {
+            return Ok(geometry);
         }
         if reversed.rows && self.rests_at_main_start(node, LayoutAxis::Column) {
             geometry.offset.rows = geometry.extent.height.saturating_sub(geometry.viewport.height);

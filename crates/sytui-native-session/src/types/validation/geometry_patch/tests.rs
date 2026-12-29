@@ -40,6 +40,7 @@ fn placement(
         scroll_axes: LayoutScrollAxes::default(),
         user_scroll_axes: LayoutScrollAxes::default(),
         scroll_style: sytui_engine::LayoutScrollStyle::default(),
+        padding: sytui_engine::LayoutInsets::default(),
         visible: clipped.is_some(),
         is_overlay: false,
         cell_fallback: false,

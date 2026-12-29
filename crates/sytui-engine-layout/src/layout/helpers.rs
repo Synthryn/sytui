@@ -281,12 +281,14 @@ pub(crate) fn user_scroll_axes(node: &LayoutNode) -> LayoutScrollAxes {
     }
 }
 
-/// The axes whose main start is their far edge: such a container opens scrolled to that edge.
+/// The scrolling axes whose main start is their far edge: such a container opens scrolled to
+/// that edge.
 pub(crate) fn reversed_axes(node: &LayoutNode) -> LayoutScrollAxes {
     let reversed = node.reverse && node.display == LayoutDisplay::Flex;
+    let scrolls = scroll_axes(node);
     LayoutScrollAxes {
-        columns: reversed && node.direction == LayoutAxis::Row,
-        rows: reversed && node.direction == LayoutAxis::Column,
+        columns: reversed && node.direction == LayoutAxis::Row && scrolls.columns,
+        rows: reversed && node.direction == LayoutAxis::Column && scrolls.rows,
     }
 }
 

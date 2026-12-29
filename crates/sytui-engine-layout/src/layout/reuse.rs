@@ -78,7 +78,8 @@ impl SolveContext<'_, '_> {
     /// container moves every box of an unchanged subtree alike, and each placement then differs
     /// from its earlier self by the shift and the clip it meets. `false`, with nothing appended,
     /// when a descendant has a clip of its own (its clip would not move by the shift alone), is
-    /// an overlay, or has no containing block recorded.
+    /// placed in the viewport (it does not move with its parent), or has no containing block
+    /// recorded.
     fn copy_translated(
         &mut self,
         previous: &LayoutSnapshot,
@@ -109,8 +110,12 @@ impl SolveContext<'_, '_> {
             copied.clipped_rect = clipped_rect;
             copied.visible = is_visible(clipped_rect);
             copied.source_order = self.placements.len();
-            let Some(block) = previous.containing_blocks.get(&old.id).copied() else {
-                // No block recorded: the subtree is placed anew, which rewrites what was added.
+            let rooted = |block: &Option<ContainingBlock>| {
+                block.is_none() && !old.cell_fallback && self.placements.len() > first
+            };
+            let recorded = previous.containing_blocks.get(&old.id).copied();
+            let Some(block) = recorded.filter(|block| !rooted(block)) else {
+                // The subtree is placed anew, which rewrites what was added.
                 self.placements.truncate(first);
                 return false;
             };

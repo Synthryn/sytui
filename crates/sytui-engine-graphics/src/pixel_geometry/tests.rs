@@ -20,6 +20,7 @@ fn placement(id: u64, rect: LayoutRect) -> LayoutPlacement {
         scroll_axes: crate::LayoutScrollAxes::default(),
         user_scroll_axes: crate::LayoutScrollAxes::default(),
         scroll_style: crate::LayoutScrollStyle::default(),
+        padding: crate::LayoutInsets::default(),
         visible: rect.width > 0 && rect.height > 0,
         is_overlay: false,
         cell_fallback: false,

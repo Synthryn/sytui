@@ -8,8 +8,8 @@ use super::helpers::{
 };
 use super::limits::LayoutError;
 use super::model::{
-    LayoutAlign, LayoutAxis, LayoutInset, LayoutJustify, LayoutNode, LayoutPlacement, LayoutRect,
-    LayoutRequest, LayoutResult, LayoutScroll, LayoutScrollAxes, LayoutSize,
+    LayoutAlign, LayoutAxis, LayoutInset, LayoutInsets, LayoutJustify, LayoutNode, LayoutPlacement,
+    LayoutRect, LayoutRequest, LayoutResult, LayoutScroll, LayoutScrollAxes, LayoutSize,
 };
 use super::overlay_model::{LayoutOverlay, LayoutOverlayGeometry};
 use super::overlay_placement::placed_origins;
@@ -40,6 +40,13 @@ impl<'a> StaticPosition<'a> {
             Some(at.y + at.height + i64::from(child.margin.bottom))
         });
         Self { parent, content, below }
+    }
+
+    /// The position `by` cells further right and down.
+    pub(super) fn moved(self, by: (i64, i64)) -> Self {
+        let content =
+            NodeBox { x: self.content.x + by.0, y: self.content.y + by.1, ..self.content };
+        Self { content, below: self.below.map(|below| below + by.1), ..self }
     }
 }
 
@@ -149,6 +156,8 @@ impl SolveContext<'_, '_> {
                 node_box.y = flow.y(node, node_box.height);
             }
         }
+        // The scrolling around it does not move it.
+        let scrolled = std::mem::take(&mut self.scrolled);
         self.place_or_reuse(
             node,
             node_box,
@@ -162,7 +171,9 @@ impl SolveContext<'_, '_> {
                 }),
                 containing_block: None,
             },
-        )
+        )?;
+        self.scrolled = scrolled;
+        Ok(())
     }
 
     pub(crate) fn place_overlays(
@@ -248,6 +259,7 @@ impl SolveContext<'_, '_> {
                         scroll_axes: LayoutScrollAxes::default(),
                         user_scroll_axes: LayoutScrollAxes::default(),
                         scroll_style: LayoutScrollStyle::default(),
+                        padding: LayoutInsets::default(),
                         visible: is_visible(clipped_rect),
                         is_overlay: true,
                         cell_fallback: false,

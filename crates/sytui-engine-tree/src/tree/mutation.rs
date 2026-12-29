@@ -10,7 +10,7 @@ use super::{
     StyleLocalVariantContext, StyleProgram, StyleProgramId,
 };
 use crate::RichStyleBudget;
-use crate::layout_mapping::PROPERTY_OFFSET_ROW;
+use crate::layout_mapping::{PROPERTY_OFFSET_COLUMN, PROPERTY_OFFSET_ROW};
 use crate::{RichStyleMeasure, release_rich};
 
 mod operations;
@@ -197,11 +197,15 @@ impl EngineState {
             self.invalidate_intrinsic_before(operation);
             self.forget_deleted_programs(operation);
             let scroll_intent = match operation {
-                Mutation::SetProperty { handle, name, .. }
-                    if name.as_str() == PROPERTY_OFFSET_ROW =>
-                {
-                    Some(LayoutScrollIntent::new(handle.node().get(), handle.generation().get()))
+                Mutation::SetProperty { handle, name, .. } => match name.as_str() {
+                    PROPERTY_OFFSET_ROW => Some(crate::ScrollAxis::Rows),
+                    PROPERTY_OFFSET_COLUMN => Some(crate::ScrollAxis::Columns),
+                    _ => None,
                 }
+                .map(|axis| {
+                    let (node, generation) = (handle.node().get(), handle.generation().get());
+                    LayoutScrollIntent::new(node, generation, axis)
+                }),
                 _ => None,
             };
             let changed = self.apply_operation(operation, budget)?;

@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 use std::cell::RefCell;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -14,14 +14,15 @@ use super::limits::{
 };
 use super::measurement::IntrinsicMeasurementCache;
 use super::model::{
-    LayoutCondition, LayoutPlacement, LayoutRect, LayoutRequest, LayoutResult, LayoutScrollIntent,
-    LayoutViewport, LayoutVisibleChildAnchor,
+    LayoutCondition, LayoutPlacement, LayoutRect, LayoutRequest, LayoutResult, LayoutScrollAxes,
+    LayoutScrollIntent, LayoutViewport, LayoutVisibleChildAnchor,
 };
 use super::overlay::presentation_result;
 use super::paths::{build_node_paths, build_placement_ranges};
 use super::solver::LayoutTree;
 use super::types::{ContainingBlock, NodeBox, NodePlacement, SolveOutput, SolveWork};
 use super::work::{LayoutCache, LayoutSnapshot};
+use crate::ScrollAxis;
 
 /// Solves layout requests within fixed limits.
 #[derive(Clone, Debug)]
@@ -34,7 +35,7 @@ struct ValidatedDirtyIds {
     ids: BTreeSet<u64>,
     node_count: usize,
     stable_topology: bool,
-    scroll_intents: BTreeSet<(u64, u64)>,
+    scroll_intents: ScrollIntents,
 }
 
 impl LayoutAdapter {
@@ -96,7 +97,7 @@ impl LayoutAdapter {
             ReuseInputs {
                 previous: None,
                 dirty_ids: &BTreeSet::new(),
-                scroll_intents: &BTreeSet::new(),
+                scroll_intents: &ScrollIntents::new(),
                 allow_reuse: false,
                 skipping: false,
             },
@@ -190,20 +191,20 @@ impl LayoutAdapter {
         measurement_cache: &mut IntrinsicMeasurementCache,
         scratch: &mut SolveScratch,
     ) -> Result<LayoutResult, LayoutError> {
-        if scroll_intents.len() > self.limits.max_nodes {
-            return Err(LayoutError::limit(
-                "layout scroll intent count",
-                scroll_intents.len(),
-                self.limits.max_nodes,
-            ));
-        }
         if scroll_intents.is_empty()
             && !dirty_ids.is_empty()
             && let Some(result) = layout_cache.unchanged_result_for_dirty(&request, dirty_ids)
         {
             return Ok(result);
         }
-        let requested_scroll_intents = requested_scroll_intent_set(scroll_intents)?;
+        let requested_scroll_intents = requested_scroll_axes(scroll_intents)?;
+        if requested_scroll_intents.len() > self.limits.max_nodes {
+            return Err(LayoutError::limit(
+                "layout scroll intent count",
+                requested_scroll_intents.len(),
+                self.limits.max_nodes,
+            ));
+        }
         let ValidatedDirtyIds {
             ids: mut dirty_ids,
             node_count: validated_nodes,
@@ -216,7 +217,7 @@ impl LayoutAdapter {
             layout_cache.snapshot.as_ref(),
             &mut scratch.admitted,
         )?;
-        dirty_ids.extend(active_scroll_intents.iter().map(|(id, _)| *id));
+        dirty_ids.extend(active_scroll_intents.keys().map(|(id, _)| *id));
         if dirty_ids.is_empty()
             && let Some(result) = layout_cache.no_op_result_for_request(&request, validated_nodes)
         {
@@ -290,7 +291,7 @@ impl LayoutAdapter {
         &self,
         request: &LayoutRequest,
         dirty_ids: &[u64],
-        requested_scroll_intents: &BTreeSet<(u64, u64)>,
+        requested_scroll_intents: &ScrollIntents,
         previous: Option<&LayoutSnapshot>,
         admitted_ids: &mut IdSet<u64>,
     ) -> Result<ValidatedDirtyIds, LayoutError> {
@@ -358,7 +359,7 @@ impl LayoutAdapter {
         &self,
         request: &LayoutRequest,
         dirty_ids: &[u64],
-        requested_scroll_intents: &BTreeSet<(u64, u64)>,
+        requested_scroll_intents: &ScrollIntents,
         previous: Option<&LayoutSnapshot>,
         skipping: Option<&LayoutSnapshot>,
         admitted_ids: &mut IdSet<u64>,
@@ -367,7 +368,7 @@ impl LayoutAdapter {
         let previous_root = previous.map(|snapshot| &snapshot.request.root);
 
         admitted_ids.clear();
-        let mut active_scroll_intents = BTreeSet::new();
+        let mut active_scroll_intents = ScrollIntents::new();
         let mut stack = vec![(&request.root, previous_root, 0_usize)];
         let mut admitted_nodes = 0_usize;
         // Stable preorder identities keep the prior path and placement-range maps valid.
@@ -423,8 +424,8 @@ impl LayoutAdapter {
                 )));
             }
             let identity = (node.id, node.generation);
-            if requested_scroll_intents.contains(&identity) {
-                active_scroll_intents.insert(identity);
+            if let Some(axes) = requested_scroll_intents.get(&identity) {
+                active_scroll_intents.insert(identity, *axes);
             }
 
             let child_depth = depth.saturating_add(1);
@@ -518,15 +519,22 @@ impl LayoutAdapter {
     }
 }
 
-fn requested_scroll_intent_set(
+/// The axes the host scrolled, by node and generation.
+type ScrollIntents = BTreeMap<(u64, u64), LayoutScrollAxes>;
+
+fn requested_scroll_axes(
     scroll_intents: &[LayoutScrollIntent],
-) -> Result<BTreeSet<(u64, u64)>, LayoutError> {
-    let mut requested = BTreeSet::new();
+) -> Result<ScrollIntents, LayoutError> {
+    let mut requested = ScrollIntents::new();
     for intent in scroll_intents {
         if intent.node_id == 0 || intent.generation == 0 {
             return Err(LayoutError::invalid("layout scroll intent identities must be non-zero"));
         }
-        requested.insert((intent.node_id, intent.generation));
+        let axes = requested.entry((intent.node_id, intent.generation)).or_default();
+        match intent.axis {
+            ScrollAxis::Rows => axes.rows = true,
+            ScrollAxis::Columns => axes.columns = true,
+        }
     }
     Ok(requested)
 }

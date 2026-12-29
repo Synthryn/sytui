@@ -268,6 +268,7 @@ pub(in crate::session) fn apply_pending_commit(
         layout = reveal_focused_node(candidate, pending, transaction, layout, rich_budget)?;
     }
     layout = scroll::link_thumbs(candidate, pending, transaction, layout, rich_budget)?;
+    candidate.note_scroll_standing(&layout);
     let solves_after = candidate.layout_work_stats();
     let solved_nothing = solves_after.solves > solves_before.solves
         && solves_after.solves - solves_before.solves

@@ -244,7 +244,7 @@ fn explicit_scroll_intent_reapplies_authored_offset_after_measured_anchor() {
             &reflow,
             &mut cache,
             &[],
-            &[LayoutScrollIntent::new(1, 1)],
+            &[LayoutScrollIntent::new(1, 1, sytui_engine::ScrollAxis::Rows)],
         )
         .expect("explicit scroll intent reapplies authored offset");
     assert_eq!(explicit.placements[0].scroll_offset.rows, 10);
@@ -273,7 +273,7 @@ fn stale_scroll_intent_generation_does_not_override_the_retained_anchor() {
             &reflow,
             &mut cache,
             &[],
-            &[LayoutScrollIntent::new(1, 2)],
+            &[LayoutScrollIntent::new(1, 2, sytui_engine::ScrollAxis::Rows)],
         )
         .expect("stale generation is ignored");
     assert_eq!(stale.placements[0].scroll_offset.rows, 5);

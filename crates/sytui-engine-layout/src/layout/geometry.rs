@@ -115,6 +115,7 @@ impl SolveContext<'_, '_> {
             scroll_axes: scroll_axes(node),
             user_scroll_axes: user_scroll_axes(node),
             scroll_style: node.scroll_style,
+            padding: node.padding,
             visible: is_visible(geometry.clipped_rect),
             is_overlay: false,
             cell_fallback: node.cell_fallback,
