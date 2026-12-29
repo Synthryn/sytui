@@ -581,7 +581,8 @@ pointer), `ring-foreground` (text on a focused row), `success` (added lines,
 positive marks) and `scrim` (the layer dimming the page behind a modal; its alpha is the
 dimming, default `#000000cc`). `--radius` and one set of motion defaults
 (`--default-transition-duration`, `--ease-enter`, `--ease-exit`, `--ease-move`
-and the `--motion-*` durations) come with them.
+and the `--motion-*` durations) come with them. A `Sheet` slides with `--motion-dialog-in` and
+`--motion-dialog-out`; the other motion variables are for your own classes.
 `accent` tints a selected row so its text and
 checkbox stay readable. Every token has a dark default without any setup; your
 own `@theme` comes after the defaults and wins. `componentThemeCss` returns an

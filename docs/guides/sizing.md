@@ -82,6 +82,11 @@ Spacing takes whole rows and columns, so a small step such as `gap-1`, `py-1` or
 one row or column. For a denser screen, the `density: "nearest"` option of `run()` rounds to the
 nearest cell instead, and those steps add nothing.
 
+## Stacked fields
+
+On cells the focus ring of a three-row field is drawn in the row above and below it as well. Leave two free rows
+between stacked tall controls so that their rings do not run into each other.
+
 ## Width
 
 A button is as wide as its words. `className="w-full"` makes it fill its parent; `w-[20ch]` makes
