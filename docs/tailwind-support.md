@@ -36,7 +36,7 @@ A row that sits in a status without a cause fails the generator.
 The probe detects a change; `fidelity.ts` says, for the twenty most used classes, whether the
 change is exact or approximate. Other rows marked `works` are not graded for fidelity.
 
-- Cell route: 150 works, 8 approximate, 1 partial, 27 no effect, 20 rejected, 2 n/a.
+- Cell route: 152 works, 8 approximate, 1 partial, 25 no effect, 20 rejected, 2 n/a.
 - Kitty route: 166 works, 2 approximate, 2 partial, 12 no effect, 24 rejected, 2 n/a.
 
 ## Spacing
@@ -121,7 +121,7 @@ same: `px-0.5`, `px-1` and `px-2` (one column), `px-3` and `px-4` (two), `px-5` 
 | `z-10` | works | works |  |  |
 | `fixed` | works | works |  |  |
 | `sticky` | works | works |  |  |
-| `translate-x-2` | no effect | works | Cell: DESIGN `SYTUI_LIMIT_DESIGN_CELL_TRANSFORM` |  |
+| `translate-x-2` | works | works |  |  |
 | `isolate` | no effect | no effect | Cell: HARD `SYTUI_LIMIT_CELL_BLEND`; Kitty: ENGINE `SYTUI_LIMIT_ENGINE_EFFECTS` | Cell: isolation (only affects blending) has no cell representation. |
 
 ## Display/overflow
@@ -244,7 +244,7 @@ box; `shadow-2xl` is narrower, as its negative spread makes it. Measured on the 
 | `scale-105` | no effect | works | Cell: DESIGN `SYTUI_LIMIT_DESIGN_CELL_TRANSFORM` |  |
 | `hover:scale-105` | no effect | works | Cell: DESIGN `SYTUI_LIMIT_DESIGN_CELL_TRANSFORM` |  |
 | `rotate-45` | rejected | rejected | ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` |  |
-| `translate-y-1` | no effect | works | Cell: DESIGN `SYTUI_LIMIT_DESIGN_CELL_TRANSFORM` |  |
+| `translate-y-1` | no effect | works | Cell: DESIGN `SYTUI_LIMIT_CELL_QUANTIZATION` |  |
 | `skew-x-3` | rejected | rejected | ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` |  |
 | `origin-center` | rejected | rejected | ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` |  |
 | `transform-gpu` | rejected | rejected | ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` |  |
@@ -358,7 +358,7 @@ pixels, so `cell:h-3 pixel:h-2` follows the route, also when it changes during a
 | --- | --- | --- | --- | --- |
 | `!p-4` | works | works |  |  |
 | `p-4!` | works | works |  |  |
-| `-translate-x-2` | no effect | works | Cell: DESIGN `SYTUI_LIMIT_DESIGN_CELL_TRANSFORM` |  |
+| `-translate-x-2` | works | works |  |  |
 | `*:p-2` | works | works |  |  |
 | `**:text-sm` | no effect | partial | Cell: DESIGN `SYTUI_LIMIT_CELL_TEXT_STYLE`; Kitty: UNKNOWN `SYTUI_LIMIT_UNKNOWN_STATE_PROBE` | Cell: font-size is accepted without effect on the cell route. |
 
