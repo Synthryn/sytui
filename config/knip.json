@@ -17,7 +17,12 @@
         "src/core/tailwind-colors.ts!"
       ],
       "project": ["src/**/*.{ts,tsx}!"],
-      "ignoreDependencies": ["@sytui-test/native-jsx", "tw-animate-css"]
+      "ignoreDependencies": [
+        "@sytui-test/native-jsx",
+        "tw-animate-css",
+        "oxc-transform",
+        "react-refresh"
+      ]
     },
     "showcase": {
       "project": ["**/*.{ts,tsx}"]
