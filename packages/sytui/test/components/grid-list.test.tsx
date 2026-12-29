@@ -201,6 +201,28 @@ describe("GridList", () => {
     expect(actions).toEqual(["a", "b", "b"]);
   });
 
+  it("runs the action on a double click in replace mode, but not on a row's button", async () => {
+    const actions: Key[] = [];
+    const view = await mountList(
+      h(
+        GridList,
+        {
+          "aria-label": "Fruit",
+          selectionMode: "single",
+          selectionBehavior: "replace",
+          onAction: (key) => actions.push(key),
+        },
+        ...rows(),
+      ),
+    );
+    await view.user.press(view.getByText("Banana"));
+    expect(actions).toEqual([]);
+    await view.user.dblClick(view.getByRole("button", { name: "Open Cherry" }));
+    expect(actions).toEqual([]);
+    await view.user.dblClick(view.getByText("Banana"));
+    expect(actions).toEqual(["banana"]);
+  });
+
   it("renders renderEmptyState while empty", async () => {
     const view = await mountList(
       h(GridList, {

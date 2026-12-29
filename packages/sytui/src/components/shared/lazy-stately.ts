@@ -1,4 +1,5 @@
 import { createRequire } from "node:module";
+import { useFocusAfterRemoval } from "./collections/use-focus-after-removal.ts";
 import type * as DateLibraryModule from "@internationalized/date";
 import type { CalendarDate, DayOfWeek } from "@internationalized/date";
 import type * as StatelyModule from "react-stately";
@@ -122,8 +123,11 @@ export const useSubmenuTriggerState: (typeof StatelyModule)["useSubmenuTriggerSt
   stately("useSubmenuTriggerState").useSubmenuTriggerState(...args);
 export const useTabListState: (typeof StatelyModule)["useTabListState"] = (...args) =>
   stately("useTabListState").useTabListState(...args);
-export const useTableState: (typeof StatelyModule)["useTableState"] = (...args) =>
-  stately("useTableState").useTableState(...args);
+export const useTableState: (typeof StatelyModule)["useTableState"] = (...args) => {
+  const state = stately("useTableState").useTableState(...args);
+  useFocusAfterRemoval(state);
+  return state;
+};
 export const useTimeFieldState: (typeof StatelyModule)["useTimeFieldState"] = (...args) =>
   stately("useTimeFieldState").useTimeFieldState(...args);
 export const useToggleGroupState: (typeof StatelyModule)["useToggleGroupState"] = (...args) =>
@@ -132,8 +136,11 @@ export const useToggleState: (typeof StatelyModule)["useToggleState"] = (...args
   stately("useToggleState").useToggleState(...args);
 export const useTooltipTriggerState: (typeof StatelyModule)["useTooltipTriggerState"] = (...args) =>
   stately("useTooltipTriggerState").useTooltipTriggerState(...args);
-export const useTreeState: (typeof StatelyModule)["useTreeState"] = (...args) =>
-  stately("useTreeState").useTreeState(...args);
+export const useTreeState: (typeof StatelyModule)["useTreeState"] = (...args) => {
+  const state = stately("useTreeState").useTreeState(...args);
+  useFocusAfterRemoval(state);
+  return state;
+};
 export const parseColor: Modules["react-stately/Color"]["parseColor"] = (...args) =>
   statelyColor().parseColor(...args);
 

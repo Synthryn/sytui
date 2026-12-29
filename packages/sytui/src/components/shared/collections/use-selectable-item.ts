@@ -1,6 +1,7 @@
 import * as React from "react";
 import { useContext, useEffect, useRef, type Ref } from "react";
 import type { Key } from "react-stately";
+import { getFocused } from "../../../direct-focus.ts";
 import type { DirectHandle } from "../../../react/index.ts";
 import type { KeyboardEvent, PressEvent } from "../events.ts";
 import { useFocusable } from "../focus.ts";
@@ -117,6 +118,21 @@ function useVirtualPress(
   press: () => void,
 ): void {
   useEffect(() => (virtual === null ? undefined : holdSlot(virtual.press, press)));
+}
+
+/**
+ * As on the web, a double click runs the action a press leaves to Enter. One on a control inside
+ * the item focused that control, not the item (`handle`, null with virtual focus), and is its own.
+ */
+function doubleClickProps(
+  handle: { readonly current: DirectHandle | null } | null,
+  act: () => void,
+): { onDoubleClick: () => void } {
+  return {
+    onDoubleClick: () => {
+      if (handle === null || getFocused() === handle.current) act();
+    },
+  };
 }
 
 /**
@@ -240,6 +256,9 @@ export function useSelectableItem(props: UseSelectableItemProps): SelectableItem
       ...(virtual === null ? {} : { id: virtualItemId(virtual.idPrefix, key) }),
       ...(shouldUseVirtualFocus ? { focusable: false } : {}),
       ...pressProps,
+      ...(allowsActions && allowsSelection && replaces && !alongside
+        ? doubleClickProps(shouldUseVirtualFocus ? null : focusable.handle, act)
+        : {}),
     },
     ref: focusable.ref,
     isPressed,
