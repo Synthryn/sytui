@@ -91,7 +91,8 @@ impl TextFrame {
             }
         }
         let mut grid = CellGrid::new(columns, rows)?;
-        for span in &spans {
+        for span in &mut spans {
+            span.rows = u8::try_from(row_scale).unwrap_or(u8::MAX);
             grid.write_span(span)?;
         }
         Ok(Self { columns, rows, spans: Arc::new(spans), grid: Arc::new(grid), cursor })
@@ -121,6 +122,7 @@ impl TextFrame {
                     row: span.row * factor,
                     column: span.column * factor,
                     width: span.width * factor,
+                    rows: u8::try_from(factor).unwrap_or(u8::MAX),
                     glyph: span.glyph.restyled(style),
                     style,
                     ..span.clone()

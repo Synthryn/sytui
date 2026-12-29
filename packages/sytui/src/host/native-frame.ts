@@ -8,6 +8,8 @@ export interface NativeFrameSpan {
   readonly row: number;
   readonly column: number;
   readonly width: number;
+  /** Rows the drawn text covers, from `row` down. Default: 1. */
+  readonly rows?: number;
   readonly text: string;
   readonly styleId: string;
   readonly sourceStart: number | null;
@@ -353,6 +355,7 @@ function nativeFrameSpan(
     artifactPath,
   );
   const width = value.width;
+  const spanRows = value.rows ?? 1;
   const text = value.text;
   const styleId = nativeFrameUint64(
     value.styleId ?? "0",
@@ -388,6 +391,8 @@ function nativeFrameSpan(
     !isSafeCount(width) ||
     width < 1 ||
     width > columns - column ||
+    !isSafeCount(spanRows) ||
+    spanRows < 1 ||
     typeof text !== "string" ||
     text.length < 1 ||
     text.length > MAX_NATIVE_FRAME_SPAN_TEXT ||
@@ -407,6 +412,7 @@ function nativeFrameSpan(
     row,
     column,
     width,
+    rows: spanRows,
     text,
     styleId,
     sourceStart,

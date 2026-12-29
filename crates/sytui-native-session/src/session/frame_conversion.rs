@@ -70,13 +70,14 @@ impl RetainedNativeFrame {
         column < self.header.columns && row < self.header.rows
     }
 
-    /// Whether one cell shows selectable text, read from the screen without building the tables.
+    /// Whether one cell shows selectable text, in any row of tall text; read from the screen
+    /// without building the tables.
     pub(crate) fn selectable_at(&self, column: u32, row: u32) -> bool {
         let (Ok(row), Ok(column)) = (usize::try_from(row), usize::try_from(column)) else {
             return false;
         };
         self.screen
-            .cell(row, column)
+            .cell(self.screen.text_row(row, column), column)
             .is_some_and(|cell| cell.role() != CellRole::Empty && cell.selectable())
     }
 

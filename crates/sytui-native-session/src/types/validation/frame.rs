@@ -185,6 +185,7 @@ fn native_frame_span(
         row,
         column,
         width,
+        rows: u32::from(cell.rows()),
         text: glyph.text().to_string(),
         style_id: native_frame_style_id(cell),
         source_start,

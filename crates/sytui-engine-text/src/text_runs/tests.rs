@@ -16,6 +16,7 @@ fn narrow_span(column: usize, glyph: GlyphId) -> CellSpan {
         row: 0,
         column,
         width: 1,
+        rows: 1,
         text: Arc::from("x"),
         source_start: column,
         source_end: column + 1,
