@@ -511,15 +511,14 @@ impl GraphicsFramePlan {
         self.text_raster_coverage.insert(text_order, (placement_source_order, self.revision));
     }
 
-    /// Whether the text anchor with this placement order is drawn into a
-    /// visible raster placement of this revision, so cells must not draw it.
+    /// Whether the text anchor with this placement order is drawn into a raster
+    /// placement of this revision, so cells must not draw it. A transform may have moved
+    /// that placement out of the window: cells would show the text where layout put it.
     #[must_use]
     pub fn has_text_raster_coverage(&self, text_order: u64) -> bool {
         self.text_raster_coverage.get(&text_order).is_some_and(|(source_order, revision)| {
             *revision == self.revision
-                && self.placements.iter().any(|placement| {
-                    placement.source_order() == *source_order && placement.is_visible()
-                })
+                && self.placements.iter().any(|placement| placement.source_order() == *source_order)
         })
     }
 
@@ -528,9 +527,7 @@ impl GraphicsFramePlan {
     pub fn has_opacity_raster_coverage(&self, opacity_order: u64) -> bool {
         self.opacity_raster_coverage.get(&opacity_order).is_some_and(|(source_order, revision)| {
             *revision == self.revision
-                && self.placements.iter().any(|placement| {
-                    placement.source_order() == *source_order && placement.is_visible()
-                })
+                && self.placements.iter().any(|placement| placement.source_order() == *source_order)
         })
     }
 
@@ -555,9 +552,7 @@ impl GraphicsFramePlan {
     pub fn has_raster_coverage(&self, order: u64) -> bool {
         self.raster_coverage.get(&order).is_some_and(|(source_order, revision)| {
             *revision == self.revision
-                && self.placements.iter().any(|placement| {
-                    placement.source_order() == *source_order && placement.is_visible()
-                })
+                && self.placements.iter().any(|placement| placement.source_order() == *source_order)
         })
     }
 
