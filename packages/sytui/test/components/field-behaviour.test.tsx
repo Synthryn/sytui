@@ -2,6 +2,8 @@ import { createElement as h } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Button } from "../../src/components/button/index.ts";
 import { Checkbox } from "../../src/components/checkbox/index.ts";
+import { GridList, GridListItem } from "../../src/components/grid-list/index.ts";
+import { NumberField } from "../../src/components/number-field/index.ts";
 import { Spinner } from "../../src/components/spinner/index.ts";
 import {
   Cell,
@@ -84,5 +86,37 @@ describe("fields and lists", () => {
     );
     expect(view.frame()).toContain("[x]");
     expect(view.frame()).not.toMatch(/\P{ASCII}/u);
+  });
+});
+
+describe("pointer", () => {
+  afterEach(unmountAll);
+
+  it("steps a focused number field under the wheel", async () => {
+    const onChange = vi.fn<(value: number) => void>();
+    const view = await mount(
+      h(
+        NumberField,
+        { "aria-label": "count", defaultValue: 5, onChange },
+        h(Input, { autoFocus: true }),
+      ),
+      SIZE,
+    );
+    await view.user.scroll(view.getByRole("spinbutton"), -1);
+    expect(onChange.mock.calls.at(-1)?.[0]).toBe(6);
+  });
+
+  it("runs a grid row's action on a double click in replace mode", async () => {
+    const onAction = vi.fn<(key: string | number) => void>();
+    const view = await mount(
+      h(
+        GridList,
+        { "aria-label": "files", selectionMode: "single", selectionBehavior: "replace", onAction },
+        h(GridListItem, { id: "notes" }, "notes"),
+      ),
+      SIZE,
+    );
+    await view.user.dblClick(view.getByText("notes"));
+    expect(onAction).toHaveBeenCalledWith("notes");
   });
 });

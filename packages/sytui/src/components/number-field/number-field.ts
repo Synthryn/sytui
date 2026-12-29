@@ -5,7 +5,7 @@ import { useValueField } from "../form/use-value-field.ts";
 import { omitUndefined } from "../../runtime/optional.ts";
 import { FIELD_STACK } from "../shared/spacing.ts";
 import { createElement, useState, type ReactElement, type Ref } from "react";
-import type { DirectHandle } from "../../react/index.ts";
+import type { DirectHandle, DirectWheelEvent } from "../../react/index.ts";
 import { useNumberFieldState } from "../shared/lazy-stately.ts";
 import { FieldContext, useField } from "../shared/field.ts";
 import {
@@ -329,6 +329,15 @@ export function NumberField(props: NumberFieldProps): ReactElement {
           ...resolved,
           onFocusWithin,
           onBlurWithin,
+          // A focused field steps under the wheel; an unfocused one lets the page scroll.
+          ...(within && !isDisabled && !isReadOnly
+            ? {
+                onWheel: (event: DirectWheelEvent) => {
+                  if (event.deltaRow < 0) state.increment();
+                  else if (event.deltaRow > 0) state.decrement();
+                },
+              }
+            : {}),
           ref,
         }),
       ),
