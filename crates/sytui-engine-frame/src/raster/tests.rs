@@ -320,3 +320,20 @@ fn a_surface_keeps_opaque_pixels_and_straightens_translucent_ones() {
     assert!(red.abs_diff(200) <= 2 && green.abs_diff(100) <= 2 && blue.abs_diff(50) <= 2);
     assert_eq!(pixel(&surface, 2, 0), [0; 4]);
 }
+
+#[test]
+fn a_dashed_side_leaves_gaps_and_a_double_ring_keeps_its_middle_clear() {
+    let bounds = PaintRect::new(0, 0, 16, 16);
+    let dashed = RoundedRect::new(PaintRect::new(0, 0, 16, 1), 0, WHITE)
+        .with_line_style(sytui_engine_paint::BorderLineStyle::Dashed);
+    let surface = render(bounds, &PaintNode::RoundedRect(dashed), &[]);
+    let row: Vec<bool> = (0..8).map(|x| pixel(&surface, x, 0)[3] > 0).collect();
+    assert_eq!(row, [true, true, true, false, false, false, true, true]);
+
+    let double = RoundedRect::new(bounds, 0, WHITE)
+        .with_stroke(3)
+        .with_line_style(sytui_engine_paint::BorderLineStyle::Double);
+    let surface = render(bounds, &PaintNode::RoundedRect(double), &[]);
+    let column: Vec<u8> = (0..4).map(|x| pixel(&surface, x, 8)[3]).collect();
+    assert_eq!(column, [255, 0, 255, 0]);
+}

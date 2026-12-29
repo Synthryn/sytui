@@ -15,10 +15,13 @@ use crate::{
     PaintClipSpace, PaintColor, PaintNode, PaintPoint, PaintRect, PaintTransform, RgbaSurface,
 };
 
+use sytui_engine_paint::BorderLineStyle;
+
 mod image;
 mod path;
 mod resample;
 mod shadow;
+mod strokes;
 use shadow::{finish_shadow_mask, padded_shadow_mask};
 
 #[cfg(test)]
@@ -58,9 +61,14 @@ impl RasterCanvas {
             PaintNode::Rect(rect) => {
                 self.fill_shape(rect.bounds, CornerRadii::default(), 0, rect.fill, mask)
             }
-            PaintNode::RoundedRect(rect) => {
-                self.fill_shape(rect.bounds, rect.radii, rect.stroke, rect.fill, mask)
-            }
+            PaintNode::RoundedRect(rect) => match rect.line_style {
+                BorderLineStyle::Solid | BorderLineStyle::Heavy => {
+                    self.fill_shape(rect.bounds, rect.radii, rect.stroke, rect.fill, mask)
+                }
+                BorderLineStyle::Dashed | BorderLineStyle::Dotted | BorderLineStyle::Double => {
+                    self.draw_line_style(rect, mask)
+                }
+            },
             PaintNode::Gradient(gradient) => self.fill_gradient(gradient, mask),
             PaintNode::Path(path) => self.draw_path(path, mask),
             PaintNode::Image(image) => self.draw_image(image, mask),

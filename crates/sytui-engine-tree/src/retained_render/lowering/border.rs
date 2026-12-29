@@ -31,24 +31,30 @@ pub(super) fn border_nodes(
     let color = style.paint().border().color();
     let widths = style.paint().border().widths();
     let radii = device_radii(style, bounds, scale);
-    // Pixels: a solid border is paint at its CSS width, flush with the box edge, each side in its
-    // own colour.
+    // Pixels: a border is paint at its CSS width, flush with the box edge, each side in its own
+    // colour and line style.
     if let Some(colors) = pixel_colors {
         let one = colors.iter().all(|side| *side == colors[0]);
-        let same =
-            widths.top == widths.right && widths.top == widths.bottom && widths.top == widths.left;
+        let same = widths.top == widths.right
+            && widths.top == widths.bottom
+            && widths.top == widths.left
+            && line_styles.iter().all(|line| *line == line_styles[0]);
         if one && same {
             let ring = crate::RoundedRect::new(bounds, 0, colors[0])
                 .with_radii(radii)
-                .with_stroke(scale.px(widths.top));
+                .with_stroke(scale.px(widths.top))
+                .with_line_style(line_styles[0]);
             return vec![PaintNode::RoundedRect(ring).with_stacking(stacking)];
         }
         let edges: Vec<PaintNode> = border_rects(style, bounds, scale)
             .into_iter()
             .map(|(side, edge)| {
                 let color = colors[edge_index(side)];
-                PaintNode::RoundedRect(crate::RoundedRect::new(edge, 0, color))
-                    .with_stacking(stacking)
+                let line = line_styles[edge_index(side)];
+                PaintNode::RoundedRect(
+                    crate::RoundedRect::new(edge, 0, color).with_line_style(line),
+                )
+                .with_stacking(stacking)
             })
             .collect();
         if radii.is_zero() || edges.is_empty() {
@@ -102,16 +108,13 @@ pub(super) fn border_nodes(
         .collect()
 }
 
-/// The side colours of a border the pixel route paints itself: every line solid, at least one side
-/// visible. Dashed, dotted and double lines stay cell glyphs.
+/// The side colours of a border the pixel route paints itself: at least one side visible.
 pub(super) fn pixel_border_colors(
     node: &crate::node::RetainedNode,
     style: &StyleIR,
 ) -> Option<[crate::PaintColor; 4]> {
     let widths = style.paint().border().widths();
-    if [widths.top, widths.right, widths.bottom, widths.left] == [0; 4]
-        || border_line_styles(node).iter().any(|line| *line != crate::BorderLineStyle::Solid)
-    {
+    if [widths.top, widths.right, widths.bottom, widths.left] == [0; 4] {
         return None;
     }
     let colors = ["top", "right", "bottom", "left"].map(|side| {
