@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createStdioTerminal, createStdioTerminalHandle } from "../../src/host/index.ts";
 
+import { StdioInputFraming } from "../../src/host/stdio-framing.ts";
 import { inputArrivalRanges } from "../../src/host/stdio-utils.ts";
 import {
   OPEN_PLAN,
@@ -279,6 +280,28 @@ describe("SyTUI stdio terminal boundary", () => {
       { start: 2 * wheel.byteLength, end: 3 * wheel.byteLength, sequenceStartArrival: 3n },
     ]);
     expect(handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
+  });
+
+  it("splits a queue the app handles slowly, and joins it again once reads are quick", async () => {
+    let now = 0;
+    const framing = new StdioInputFraming({ now: () => now });
+    const arrow = textBytes("\u001b[B");
+    const queue = (count: number): void => {
+      for (let index = 0; index < count; index += 1) framing.acceptChunk(arrow, "open");
+    };
+    const read = async (handlingMs: number): Promise<number> => {
+      const bytes = requireInputBytes(await framing.read("open")).byteLength;
+      now += handlingMs;
+      return bytes;
+    };
+    queue(300);
+    // 900 bytes took a second, so a tenth of a second is worth 90.
+    expect(await read(1_000)).toBe(900);
+    queue(300);
+    expect(await read(80)).toBe(90);
+    expect(await read(10)).toBe(180);
+    expect(await read(10)).toBe(360);
+    expect(await read(10)).toBe(270);
   });
 
   it("reads resize dimensions from a proxied output without installing a global listener", async () => {

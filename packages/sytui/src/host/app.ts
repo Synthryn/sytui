@@ -10,7 +10,12 @@ import {
   toAppError,
 } from "./app-error.ts";
 import { DeferredInputRenderSlot } from "./app-deferred-input-render.ts";
-import { renderInputFrame, retryAfterNativeAbort, runRenderSeries } from "./app-render-series.ts";
+import {
+  renderInputFrame,
+  restFor,
+  retryAfterNativeAbort,
+  runRenderSeries,
+} from "./app-render-series.ts";
 import { isNativeOutputAbortCancellation } from "./native-output.ts";
 import {
   registerTerminalPresentationRender,
@@ -661,6 +666,8 @@ export class TerminalApp {
   private requestRenderSeries(): Promise<NodeHostWriteReceipt | null> {
     return runRenderSeries({
       render: () => this.enqueueRender(() => this.requestRenderOnce()),
+      owesRerun: () => this.#requestRenderRerun,
+      rest: restFor,
       takeRerun: () => {
         const rerun = this.#requestRenderRerun;
         this.#requestRenderRerun = false;

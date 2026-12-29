@@ -1,4 +1,4 @@
-import { startImmediate } from "../runtime/timers.ts";
+import { startImmediate, startEngineTimer } from "../runtime/timers.ts";
 import { isNativeOutputAbortCancellation } from "./native-output.ts";
 
 /**
@@ -60,8 +60,30 @@ export function renderInputFrame<Event, Output>(
   );
 }
 
+/** The shortest and longest rest between two frames of a sustained stream. */
+const MIN_FRAME_REST_MS = 16;
+const MAX_FRAME_REST_MS = 100;
+
+/**
+ * How long a stream rests after a frame that took `costMs`: as long as the frame, so input finds
+ * the app free at least half the time, within bounds a reader does not notice.
+ */
+export function frameRest(costMs: number): number {
+  return Math.min(MAX_FRAME_REST_MS, Math.max(MIN_FRAME_REST_MS, costMs));
+}
+
+export function restFor(delayMs: number): Promise<void> {
+  return new Promise((resolve) => {
+    startEngineTimer(resolve, delayMs);
+  });
+}
+
 export interface RenderSeries<Output> {
   readonly render: () => Promise<Output>;
+  /** Whether a rerun is requested; a frame drawn for input meanwhile takes the request with it. */
+  readonly owesRerun: () => boolean;
+  /** Waits between the frames of a sustained stream, outside the render queue. */
+  readonly rest: (delayMs: number) => Promise<void>;
   /** Consume the rerun request; it is not asked once the cap is reached. */
   readonly takeRerun: () => boolean;
   /** The series ended; returns whether a rerun request is still pending. */
@@ -72,18 +94,27 @@ export interface RenderSeries<Output> {
 
 /**
  * Render a frame, then one more for each rerun request taken meanwhile, up to
- * the series cap. The invalidation a capped series leaves pending continues in
+ * the series cap. The first rerun follows at once: it is the layout a mounted tree settles into.
+ * Later ones are a stream, whose frames rest in between so that input is handled first. The invalidation a capped series leaves pending continues in
  * a new series once the event loop has turned, so waiters and input run.
  */
 export async function runRenderSeries<Output>(series: RenderSeries<Output>): Promise<Output> {
   let output = await series.render();
+  let rest = 0;
   for (
     let frames = 1;
-    frames < MAX_REQUEST_RENDER_SERIES_FRAMES && series.takeRerun();
+    frames < MAX_REQUEST_RENDER_SERIES_FRAMES && series.owesRerun();
     frames += 1
   ) {
+    if (rest > 0) await series.rest(rest);
+    if (!series.takeRerun()) break;
+    const started = performance.now();
     output = await series.render();
+    rest = frameRest(performance.now() - started);
   }
-  if (series.retire()) startImmediate(series.resume);
+  if (series.retire()) {
+    if (rest > 0) await series.rest(rest);
+    startImmediate(series.resume);
+  }
   return output;
 }

@@ -26,6 +26,9 @@ import type { StdioHandleState } from "./stdio-lifecycle.ts";
 const MAX_QUEUED_READS = 16_384;
 // Below the native admission bound even at one event per byte.
 const MAX_MERGED_READ_BYTES = 4_096;
+const MIN_MERGED_READ_BYTES = 64;
+/** The longest one read may keep the app from drawing: queued input is split so frames show between. */
+const READ_HANDLING_BUDGET_MS = 100;
 const INPUT_QUEUE_OVERFLOW_REASON = "stdio input queue capacity exceeded";
 
 type PendingRead = (result: NodeTerminalHandleReadResult) => void;
@@ -42,6 +45,9 @@ export class StdioInputFraming {
   #startupResizeConsumed = false;
   #nextSequenceStartArrival = 1n;
   readonly #clock: NodeHostClock | undefined;
+  #mergeLimit = MAX_MERGED_READ_BYTES;
+  /** The read the app is handling: when it was handed out and its size. */
+  #handling: { readonly since: number; readonly bytes: number } | null = null;
 
   constructor(clock?: NodeHostClock) {
     this.#clock = clock;
@@ -75,6 +81,7 @@ export class StdioInputFraming {
     if (state !== "open") {
       return Promise.resolve({ outcome: "unavailable", reason: "stdio terminal handle is closed" });
     }
+    this.#fitMergeLimit();
     const queued = this.#queuedReads.shift();
     if (queued !== undefined) {
       if (this.#queuedResizeIndex >= 0) this.#queuedResizeIndex -= 1;
@@ -95,12 +102,32 @@ export class StdioInputFraming {
           if (this.#queuedResizeIndex >= 0) this.#queuedResizeIndex += 1;
         }
       }
-      return Promise.resolve({ outcome: "input", input: this.#withQueuedInput(queued) });
+      const input = this.#withQueuedInput(queued);
+      const since = this.#arrivalTime();
+      if (since !== undefined) this.#handling = { since, bytes: input.byteLength };
+      return Promise.resolve({ outcome: "input", input });
     }
     if (this.#eof) return Promise.resolve({ outcome: "eof" });
     return new Promise<NodeTerminalHandleReadResult>((resolve) => {
       this.#pendingReads.push(resolve);
     });
+  }
+
+  /**
+   * The app asks for the next read once it handled the last one, before the frame that shows it:
+   * a read that took too long makes the next one smaller, a quick one lets it grow back.
+   */
+  #fitMergeLimit(): void {
+    const handled = this.#handling;
+    this.#handling = null;
+    const now = handled === null ? undefined : this.#arrivalTime();
+    if (handled === null || now === undefined) return;
+    const elapsed = now - handled.since;
+    const limit =
+      elapsed > READ_HANDLING_BUDGET_MS
+        ? Math.floor((handled.bytes * READ_HANDLING_BUDGET_MS) / elapsed)
+        : this.#mergeLimit * 2;
+    this.#mergeLimit = Math.min(MAX_MERGED_READ_BYTES, Math.max(MIN_MERGED_READ_BYTES, limit));
   }
 
   /**
@@ -115,7 +142,7 @@ export class StdioInputFraming {
       let next = this.#queuedReads[0];
       next?.outcome === "input" &&
       isInputRemainderEmpty(next.remainder) &&
-      bytes + next.input.byteLength <= MAX_MERGED_READ_BYTES;
+      bytes + next.input.byteLength <= this.#mergeLimit;
       next = this.#queuedReads[0]
     ) {
       this.#queuedReads.shift();
