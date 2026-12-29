@@ -64,12 +64,17 @@ export interface ButtonRenderProps extends RenderValues {
 
 type ButtonVariant = "primary" | "secondary" | "destructive" | "quiet";
 
-/** On cells the focus ring of a box lies on the button's fill, where the ring colour can vanish. */
+/**
+ * The focus ring of a filled button. On cells it lies on the fill, where the ring colour can vanish.
+ * With pixels a ring in a colour near the fill would read as a larger button, so a gap parts them.
+ */
 function filledRing({ drawing, size }: Control, variant: ButtonVariant | undefined): string {
-  if (drawing !== "cells" || size === "small") return "";
-  if (variant === "destructive") return " data-[focus-visible]:ring-destructive-foreground";
-  return variant === "secondary" || variant === "quiet"
-    ? ""
+  if (variant === "secondary" || variant === "quiet") return "";
+  if (drawing !== "cells")
+    return " data-[focus-visible]:ring-offset-2 data-[focus-visible]:ring-offset-background";
+  if (size === "small") return "";
+  return variant === "destructive"
+    ? " data-[focus-visible]:ring-destructive-foreground"
     : " data-[focus-visible]:ring-primary-foreground";
 }
 

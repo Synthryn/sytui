@@ -2,6 +2,7 @@ import { omitUndefined } from "../../runtime/optional.ts";
 import {
   useLayoutEffect,
   createContext,
+  useCallback,
   createElement,
   useContext,
   useEffect,
@@ -16,6 +17,7 @@ import { useOverlayTriggerState } from "../shared/lazy-stately.ts";
 import type { OverlayTriggerState } from "react-stately";
 import type { DirectHandle } from "../../react/index.ts";
 import type { PlacementSide } from "../../overlay-placement.ts";
+import { useDrawing } from "../../react/root-context.ts";
 import { focusNext, focusPrevious, getFocused } from "../../direct-focus.ts";
 import type { KeyboardEvent, LayoutEvent, StateEvent } from "../shared/events.ts";
 import { tabStop, useFocusManagerRef, useFocusScope } from "../shared/focus-scope.ts";
@@ -93,7 +95,7 @@ const POPOVER_CLASS_NAME =
 /** What an `OverlayArrow` reads from its popover or tooltip. */
 export interface ArrowPlacement {
   placement: PlacementSide;
-  /** Set by an overlay with no border to put the arrow on: it then keeps a gap for it. */
+  /** Set by an overlay that may keep the arrow off its border: it is told that it has one. */
   register?: () => () => void;
 }
 
@@ -188,7 +190,18 @@ function PopoverOverlay(props: PopoverOverlayProps): ReactElement {
     values,
     defaultClassName: POPOVER_CLASS_NAME,
   });
-  const arrow = useMemo(() => ({ placement: position.placement }), [position.placement]);
+  // With pixels the border is a thin line, and a glyph in its cell reads as inside the box: the
+  // arrow then takes the free cell between the popover and its trigger.
+  const [hasArrow, setArrow] = useState(false);
+  const registerArrow = useCallback(() => {
+    setArrow(true);
+    return () => setArrow(false);
+  }, []);
+  const outside = useDrawing() !== "cells" && hasArrow;
+  const arrow = useMemo(
+    () => ({ placement: position.placement, register: registerArrow }),
+    [position.placement, registerArrow],
+  );
   return createElement(
     "overlay",
     toIntrinsicProps(
@@ -213,6 +226,7 @@ function PopoverOverlay(props: PopoverOverlayProps): ReactElement {
         role: "group",
         "data-placement": position.placement,
         "data-trigger": props.trigger,
+        "data-arrow-gap": outside,
         ref,
       },
       HOST_PROPS,
@@ -268,9 +282,10 @@ const POINTERS: Readonly<Record<PlacementSide, string>> = {
 };
 
 /**
- * A glyph on the popover's border that points at the trigger. It takes no layout space and assumes
- * the popover has a one-cell border (the default). The overlay plan places it from the trigger and
- * the popover's final rectangle, so it appears in the frame that presents the popover.
+ * A glyph that points at the trigger. It takes no layout space. On cells it lies on the popover's
+ * border and assumes that border is one cell (the default); with pixels it stands between the
+ * popover and the trigger. The overlay plan places it from the trigger and the popover's final
+ * rectangle, so it appears in the frame that presents the popover.
  */
 export function OverlayArrow(props: OverlayArrowProps): ReactElement | null {
   const refProp = useRefProp(props);
