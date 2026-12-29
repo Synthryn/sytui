@@ -6,6 +6,7 @@ import {
   renameSync,
   writeFileSync,
 } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 
@@ -14,16 +15,25 @@ function privateToUser(file: string): boolean {
   const uid = process.getuid?.();
   if (uid === undefined) return inLocalAppData(file);
   const stats = lstatSync(file, { throwIfNoEntry: false });
-  const directory = lstatSync(dirname(file), { throwIfNoEntry: false });
   return (
     stats !== undefined &&
-    directory !== undefined &&
     stats.isFile() &&
     stats.uid === uid &&
     (stats.mode & 0o077) === 0 &&
-    directory.isDirectory() &&
-    directory.uid === uid &&
-    (directory.mode & 0o022) === 0
+    privateDirectory(dirname(file))
+  );
+}
+
+/** Whether only this user can put files into `directory`. */
+function privateDirectory(directory: string): boolean {
+  const uid = process.getuid?.();
+  if (uid === undefined) {
+    const local = join(homedir(), "AppData", "Local");
+    return isInside(local, directory) || realpathSync.native(directory) === local;
+  }
+  const stats = lstatSync(directory, { throwIfNoEntry: false });
+  return (
+    stats !== undefined && stats.isDirectory() && stats.uid === uid && (stats.mode & 0o022) === 0
   );
 }
 
@@ -71,10 +81,17 @@ export function readPrivateFile(
   return undefined;
 }
 
-/** Replaces `file` atomically with `body`, readable by this user only; creates the directory (`0700`). */
+/**
+ * Replaces `file` atomically with `body`, readable by this user only; creates the directory
+ * (`0700`). Throws, writing nothing, where others could write into the directory.
+ */
 export function writePrivateFile(file: string, body: string): void {
-  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-  const temporary = `${file}.${process.pid}.tmp`;
-  writeFileSync(temporary, body, { mode: 0o600 });
+  const directory = dirname(file);
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  if (!privateDirectory(directory)) {
+    throw new Error(`${file} is not written: ${directory} is not this user's alone`);
+  }
+  const temporary = `${file}.${randomUUID()}.tmp`;
+  writeFileSync(temporary, body, { mode: 0o600, flag: "wx" });
   renameSync(temporary, file);
 }

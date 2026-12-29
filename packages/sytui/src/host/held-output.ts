@@ -61,6 +61,8 @@ export function releaseHeldOutput(): void {
 }
 
 let stderr: HeldStderr | null = null;
+/** Whether descriptor 2 was moved away from the terminal, not only watched. */
+let moved = false;
 let alternate = false;
 /** What standard error held or was sent while the terminal was lent. */
 const keptStderr = new HeldBytes();
@@ -104,7 +106,7 @@ export function holdStderr(alternateScreen: boolean): void {
     const held = loadNativeBinding().heldStderr;
     const modes = shiftClickSetting() ? `\u001b[>0s${RESTORE_MODES}` : RESTORE_MODES;
     const leave = alternate ? `${modes}\u001b[?1049l` : modes;
-    const moved = held?.hold(leave) === true;
+    moved = held?.hold(leave) === true;
     // Kept even when nothing moved: the release also ends the watch for a crash.
     stderr = held ?? null;
     if (moved) redirectStreamWrites();
@@ -188,7 +190,7 @@ function takeStderr(): void {
   const held = stderr;
   if (held === null) return;
   stderr = null;
-  restoreStreamWrites();
+  if (moved) restoreStreamWrites();
   try {
     const text = held.release();
     if (text !== null && text !== "") keptStderr.add(Buffer.from(text));
@@ -201,7 +203,8 @@ function takeStderr(): void {
 export function lendStderr(): void {
   if (stderr === null) return;
   takeStderr();
-  keepStreamWrites();
+  // A standard error that was never moved, such as a file, goes on as it was.
+  if (moved) keepStreamWrites();
 }
 
 /** Give descriptor 2 back and print what was written to it; call once the terminal is restored. */
@@ -228,7 +231,7 @@ export function writeAll(descriptor: number, bytes: Uint8Array): void {
 
 // Escape sequences other than colors, and control characters.
 const NOT_A_ROW = new RegExp(
-  String.raw`\u001b(?!\[[0-9;:]*m)(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)|.)|[\u0000-\u001a\u001c-\u001f\u007f]`,
+  String.raw`\u001b(?!\[[0-9;:]*m)(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)|.)|[\u0000-\u001a\u001c-\u001f\u007f-\u009f]`,
   "g",
 );
 
