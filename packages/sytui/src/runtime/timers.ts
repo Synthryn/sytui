@@ -43,6 +43,8 @@ export function startEngineTimer(
 // that no work is left. These holds do it instead, until something waits for that.
 const processHolds = new Set<ReturnType<typeof setTimeout>>();
 let draining = 0;
+// A test releases the holds too, but keeps drawing: only a run that waits to end stops its frames.
+let idleWaits = 0;
 let wakes = 0;
 
 /** Keep the process alive for a native session; returns the release. */
@@ -58,7 +60,7 @@ export function holdProcess(): () => void {
 
 /** Whether a redirected run is waiting to end: animation frames would hold it open for ever. */
 export function awaitingProcessIdle(): boolean {
-  return draining > 0;
+  return idleWaits > 0;
 }
 
 /** Stop native sessions from keeping the process alive until the returned call. */
@@ -99,12 +101,14 @@ function whenSessionsQuiet(idle: () => void): Timer {
 export function whenProcessIdle(idle: () => void): Timer {
   if (process.versions["bun"] !== undefined) return whenSessionsQuiet(idle);
   const release = releaseSessionHolds();
+  idleWaits += 1;
   let seen = -1;
   let done = false;
   const cancel = () => {
     if (done) return;
     done = true;
     process.off("beforeExit", onBeforeExit);
+    idleWaits -= 1;
     release();
   };
   const onBeforeExit = () => {
