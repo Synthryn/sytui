@@ -524,11 +524,8 @@ export class CapturedOutput {
    */
   #aboveFooter(bytes: Uint8Array): Uint8Array {
     if (this.#screen.screenMode !== "split-footer") return bytes;
-    return this.#capturedParser.transform(
-      bytes,
-      null,
-      MAX_CAPTURED_OUTPUT_BYTES - this.#capturedBytes,
-    );
+    // Held rows and a lent terminal's output are not queued, so the queue's limit is not theirs.
+    return this.#capturedParser.transform(bytes, null, Number.MAX_SAFE_INTEGER);
   }
 
   #releaseDeferredCallbacks(): void {
