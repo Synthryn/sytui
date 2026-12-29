@@ -288,3 +288,16 @@ fn a_moved_hover_visits_the_same_nodes_at_any_tree_size() {
         visits
     });
 }
+
+#[test]
+fn a_new_node_does_not_look_for_callbacks_in_a_tree_without_any() {
+    let mut presented = Presented::list(SMALL);
+    let visits = presented.commit(
+        context(SMALL, None),
+        vec![
+            Mutation::CreateView { handle: handle(900_000), parent: handle(1) },
+            Mutation::Append { parent: handle(1), child: handle(900_000) },
+        ],
+    );
+    assert_eq!(visits.routes, 0);
+}

@@ -205,6 +205,29 @@ impl Engine {
         self.state.cell_pixel_metrics
     }
 
+    /// Whether a node may hold a callback token: `false` once means no walk can find one.
+    #[must_use]
+    pub const fn callbacks_registered(&self) -> bool {
+        self.state.callbacks_registered
+    }
+
+    /// Hits, misses and evictions of the shaped-line memo, the glyph atlas and the raster cache
+    /// since this engine and the ones it was cloned from started.
+    #[must_use]
+    pub fn pixel_cache_stats(&self) -> crate::PixelCacheStats {
+        let raster = self.raster_cache.borrow().stats();
+        let (lines, glyphs) = self.text_fonts.borrow().cache_counters();
+        crate::PixelCacheStats {
+            lines,
+            glyphs,
+            rasters: crate::CacheCounters {
+                hits: raster.hits as u64,
+                misses: raster.rasters as u64,
+                evictions: raster.evictions as u64,
+            },
+        }
+    }
+
     /// Return raster-cache counters and current bounded residency.
     #[must_use]
     pub fn raster_cache_stats(&self) -> crate::RasterCacheStats {

@@ -74,6 +74,7 @@ pub use style_registry::{
     NativeStyleRegistrySnapshot, NativeStyleSemanticColor, NativeStyleShadow, NativeStyleUtility,
     NativeStyleValueType, NativeStyleVariant, NativeStyleVariantSource,
 };
+pub use sytui_engine::{CacheCounters, PixelCacheStats};
 pub use terminal::NativeMouseModeRestoreStatus;
 #[cfg(all(test, feature = "napi"))]
 pub(crate) use terminal::{OutputDelayHook, RestorationHook};

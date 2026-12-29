@@ -241,6 +241,7 @@ impl EngineState {
             return Ok(false);
         }
         node.callback = Some(callback);
+        self.callbacks_registered = true;
         Ok(true)
     }
 

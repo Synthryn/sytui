@@ -10,6 +10,8 @@ use crate::session::types::lock_state;
 use std::sync::{Arc, Condvar, Mutex, atomic::AtomicBool};
 use std::time::{Duration, Instant};
 
+use sytui_engine::{CommittedFrame, Engine};
+
 use super::super::types::{OutputRecord, PendingCommit, SessionState, ViewportSnapshot};
 use super::super::{
     CommitContext, CommittedFrameError, DEFAULT_OUTPUT_BYTES, commit_frame_for, solve_layout,
@@ -23,9 +25,9 @@ use crate::BindingError;
 
 /// Pause between follow-up frames: about one display frame.
 const DEFERRED_UPLOAD_DELAY: Duration = Duration::from_millis(16);
-/// Every follow-up admits at least one more image, so this bounds a scene to
-/// far more resident surfaces than the terminal budget can hold.
-const MAX_DEFERRED_UPLOAD_FRAMES: u32 = 64;
+/// Every follow-up admits at least one more image, and a frame carries at least half of what it
+/// may send while more is owed: enough for the most pixels the terminal budget holds.
+const MAX_DEFERRED_UPLOAD_FRAMES: u32 = 384;
 
 pub(crate) struct DeferredUploads {
     context: CommitContext,
@@ -154,29 +156,16 @@ fn follow_up_frame(
         return Step::End;
     }
     let mut rich_budget = RichExecutionBudget::new(state, 0);
-    let Ok(mut candidate) = runtime.engine.try_clone_rich(&mut rich_budget) else {
+    let Ok(mut candidate) = runtime.engine.try_fork_rich_for_commit(&mut rich_budget) else {
         return Step::Retry;
     };
-    candidate.set_pixel_text(runtime.terminal.draws_pixel_text());
-    candidate.set_text_sizing(
-        runtime.terminal.draws_scaled_text() && text_sizing_enabled(&deferred.context),
-    );
-    let Ok(layout) = solve_layout(&mut candidate, deferred.viewport, &deferred.context) else {
-        return Step::Retry;
-    };
-    let Ok((frame, _)) = commit_frame_for(
-        &mut candidate,
-        &runtime.terminal,
-        deferred.viewport.columns,
-        &deferred.context,
-        &layout,
-        &mut rich_budget,
-    ) else {
-        return Step::Retry;
-    };
-    let Ok(charge) =
-        lock_state(state).and_then(|guard| rich_budget.prepare_candidate(&guard, &candidate))
-    else {
+    let composed =
+        compose_follow_up(&mut candidate, runtime, deferred, &mut rich_budget).and_then(|frame| {
+            let guard = lock_state(state).ok()?;
+            Some((frame, rich_budget.prepare_candidate(&guard, &candidate).ok()?))
+        });
+    let Some((frame, charge)) = composed else {
+        runtime.engine.reclaim_layout(candidate);
         return Step::Retry;
     };
     // The verdict this frame was composed under: surfaces still on cells need another frame.
@@ -192,7 +181,10 @@ fn follow_up_frame(
     refresh_native_graphics_evidence(state, runtime);
     match written {
         Ok(_) => {}
-        Err(CommittedFrameError::Preparation(_)) => return Step::Retry,
+        Err(CommittedFrameError::Preparation(_)) => {
+            runtime.engine.reclaim_layout(candidate);
+            return Step::Retry;
+        }
         Err(CommittedFrameError::Output(error)) => {
             #[expect(
                 clippy::let_underscore_must_use,
@@ -239,6 +231,30 @@ fn follow_up_frame(
     )]
     let _ = notifier.dispatch_held();
     Step::Wrote(composed_deferred)
+}
+
+/// The committed scene drawn again by `candidate`, or `None` when it cannot be drawn now.
+fn compose_follow_up(
+    candidate: &mut Engine,
+    runtime: &WorkerRuntime,
+    deferred: &DeferredUploads,
+    rich_budget: &mut RichExecutionBudget,
+) -> Option<CommittedFrame> {
+    candidate.set_pixel_text(runtime.terminal.draws_pixel_text());
+    candidate.set_text_sizing(
+        runtime.terminal.draws_scaled_text() && text_sizing_enabled(&deferred.context),
+    );
+    let layout = solve_layout(candidate, deferred.viewport, &deferred.context).ok()?;
+    let (frame, _) = commit_frame_for(
+        candidate,
+        &runtime.terminal,
+        deferred.viewport.columns,
+        &deferred.context,
+        &layout,
+        rich_budget,
+    )
+    .ok()?;
+    Some(frame)
 }
 
 /// Writing records uploads in the terminal model, so a frame the session cannot queue would

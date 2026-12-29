@@ -63,6 +63,44 @@ pub struct NativeCompletionReceipt {
     pub scheduling_micros: String,
     /// Sum of the eight phases.
     pub total_micros: String,
+    /// Bytes this commit's frame sent to the terminal.
+    pub output_bytes: String,
+    /// Pixel cache counters since the session started, read after this frame.
+    pub caches: NativePixelCacheStats,
+}
+
+/// How the shaped-line memo, the glyph atlas and the raster cache were used.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[napi(object)]
+pub struct NativePixelCacheStats {
+    /// Lines of text already shaped.
+    pub lines: NativeCacheCounters,
+    /// Glyphs already rasterized.
+    pub glyphs: NativeCacheCounters,
+    /// Surfaces already rasterized.
+    pub rasters: NativeCacheCounters,
+}
+
+/// Decimal strings like the phases.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[napi(object)]
+pub struct NativeCacheCounters {
+    /// Lookups that found their entry.
+    pub hits: String,
+    /// Lookups that had to build it.
+    pub misses: String,
+    /// Entries dropped to stay within the bounds.
+    pub evictions: String,
+}
+
+impl From<core::CacheCounters> for NativeCacheCounters {
+    fn from(counters: core::CacheCounters) -> Self {
+        Self {
+            hits: counters.hits.to_string(),
+            misses: counters.misses.to_string(),
+            evictions: counters.evictions.to_string(),
+        }
+    }
 }
 
 impl From<core::NativeWorkerCompletionReceipt> for NativeCompletionReceipt {
@@ -77,6 +115,12 @@ impl From<core::NativeWorkerCompletionReceipt> for NativeCompletionReceipt {
             receipt_micros: receipt.receipt_micros.to_string(),
             scheduling_micros: receipt.scheduling_micros.to_string(),
             total_micros: receipt.total_micros().to_string(),
+            output_bytes: receipt.output_bytes.to_string(),
+            caches: NativePixelCacheStats {
+                lines: receipt.caches.lines.into(),
+                glyphs: receipt.caches.glyphs.into(),
+                rasters: receipt.caches.rasters.into(),
+            },
         }
     }
 }

@@ -394,8 +394,9 @@ nothing is installed: no React `Profiler`, no timer, no log line.
   (top by self ms: `name`, `renders`, `self_ms`; self times need a development
   React build), `ops`, `nodes`, `encoded_bytes` and `native` (the
   completion-receipt stages: apply, style, layout, composition, damage, output,
-  receipt, scheduling). `output_bytes` is `null` until the native receipt
-  reports it.
+  receipt, scheduling), `output_bytes` (what the frame sent to the terminal) and
+  `caches` (hits, misses and evictions of shaped lines, glyphs and drawn surfaces
+  since the start).
 - `sytui.profile.slow` (warn) when a frame exceeds `budgetMs` (default 16),
   naming its top components and op counts.
 - On exit, after the terminal is restored, `sytui.profile.summary` (p50/p95/max

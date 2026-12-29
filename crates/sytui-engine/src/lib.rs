@@ -40,12 +40,12 @@ pub use sytui_engine_layout::{
     LayoutAlign, LayoutAutoMargin, LayoutAxis, LayoutCache, LayoutCondition, LayoutDisplay,
     LayoutErrorKind, LayoutGridArea, LayoutGridLine, LayoutGridTrack, LayoutInset, LayoutInsets,
     LayoutJustify, LayoutLength, LayoutLimits, LayoutNode, LayoutOverflow, LayoutOverlay,
-    LayoutPlacement, LayoutPlacements, LayoutPosition, LayoutPositionInsets, LayoutRect,
-    LayoutRequest, LayoutResult, LayoutScroll, LayoutScrollAxes, LayoutScrollIntent, LayoutSize,
-    LayoutText, LayoutTextPolicy, LayoutViewport, LayoutVisibleChildAnchor, LayoutWhiteSpace,
-    LayoutWorkStats, MAX_FOCUS_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES, MAX_SCROLL_COMMANDS,
-    PixelDimensions, ScrollCommand, ScrollFeelConfig, ScrollIntent, ScrollRevealMove,
-    ScrollRowRequest,
+    LayoutOverlayAlign, LayoutOverlayInset, LayoutOverlayRule, LayoutOverlaySide, LayoutPlacement,
+    LayoutPlacements, LayoutPosition, LayoutPositionInsets, LayoutRect, LayoutRequest,
+    LayoutResult, LayoutScroll, LayoutScrollAxes, LayoutScrollIntent, LayoutSize, LayoutText,
+    LayoutTextPolicy, LayoutViewport, LayoutVisibleChildAnchor, LayoutWhiteSpace, LayoutWorkStats,
+    MAX_FOCUS_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES, MAX_SCROLL_COMMANDS, PixelDimensions,
+    ScrollCommand, ScrollFeelConfig, ScrollIntent, ScrollRevealMove, ScrollRowRequest,
 };
 pub use sytui_engine_paint::{
     CURRENT_CUSTOM_PAINT_REVISION, CellSurface, Clip, CornerRadii, CustomPaintCapability,
@@ -130,7 +130,8 @@ pub use sytui_engine_text::{
     truncate_text, try_segment_utf8, unicode_profile, wrap_row_count, wrap_text, wrap_window,
 };
 pub use sytui_engine_tree::{
-    Engine, NodeKind, NodeSnapshotRef, ScrollThumbEdit, StyleClassCapture,
+    CacheCounters, Engine, NodeKind, NodeSnapshotRef, PixelCacheStats, ScrollThumbEdit,
+    StyleClassCapture,
 };
 
 pub use sytui_engine_css::style_css;

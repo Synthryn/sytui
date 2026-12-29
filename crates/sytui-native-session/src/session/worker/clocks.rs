@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use sytui_engine::{FramePhase, FramePhaseNanos};
+use sytui_engine::{FramePhase, FramePhaseNanos, PixelCacheStats};
 
 #[cfg(feature = "napi")]
 use super::super::MonotonicClock;
@@ -85,7 +85,8 @@ impl NativeReadyPublicationClock {
     }
 }
 
-/// Fixed-size worker completion evidence: elapsed microseconds per commit phase.
+/// Fixed-size worker completion evidence: elapsed microseconds per commit phase, the bytes the
+/// frame wrote and how the pixel caches were used.
 ///
 /// The phases come from one engine frame-phase trace with a single active
 /// phase at a time, so they partition the measured worker commit path: no
@@ -108,10 +109,15 @@ pub struct NativeWorkerCompletionReceipt {
     pub receipt_micros: u64,
     /// Output-queue waits, publication, and ready signaling.
     pub scheduling_micros: u64,
+    /// Bytes this commit's frame sent to the terminal.
+    pub output_bytes: u64,
+    /// Pixel cache counters since the session started, read after this frame.
+    pub caches: PixelCacheStats,
 }
 
 impl NativeWorkerCompletionReceipt {
-    pub(crate) fn from_nanos(nanos: FramePhaseNanos) -> Self {
+    /// The same frame with the phase durations of `nanos`.
+    pub(crate) fn with_phases(self, nanos: FramePhaseNanos) -> Self {
         let micros = |phase| nanos.get(phase) / 1_000;
         Self {
             apply_micros: micros(FramePhase::Apply),
@@ -122,6 +128,7 @@ impl NativeWorkerCompletionReceipt {
             output_micros: micros(FramePhase::Output),
             receipt_micros: micros(FramePhase::Receipt),
             scheduling_micros: micros(FramePhase::Scheduling),
+            ..self
         }
     }
 

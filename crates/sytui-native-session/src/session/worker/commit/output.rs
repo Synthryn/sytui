@@ -79,6 +79,7 @@ fn submit_frame(
     }
 }
 
+/// Returns the output the host has to drain and the number of bytes the terminal was sent.
 pub(crate) fn write_commit_output(
     state: &Arc<Mutex<SessionState>>,
     signal: &Arc<Condvar>,
@@ -87,7 +88,7 @@ pub(crate) fn write_commit_output(
     frame: &sytui_engine::CommittedFrame,
     cancel: &Arc<AtomicBool>,
     context: CommitOutputContext,
-) -> Result<Vec<u8>, BindingError> {
+) -> Result<(Vec<u8>, usize), BindingError> {
     let route = runtime.terminal.graphics_route();
     let (write_result, expected_bytes) = submit_frame(runtime, frame, cancel, context);
     refresh_native_graphics_evidence(state, runtime);
@@ -158,7 +159,7 @@ pub(crate) fn write_commit_output(
             if runtime.terminal.note_painted_frame(route, complete) {
                 publish_terminal_observation(state, runtime);
             }
-            Ok(output)
+            Ok((output, receipt.bytes))
         }
         Err(error) => {
             publish_output_failure(

@@ -469,6 +469,30 @@ export interface NativeCompletionReceipt {
 /**
  * Non-fatal notice that the latest frame rendered a styling choice approximately
  * (for example group opacity over the terminal's unknown default background).
+  /** Bytes the commit's frame sent to the terminal; null on artifacts that do not count them. */
+  readonly outputBytes: number | null;
+  /** Read after the frame; null on artifacts that do not count them. */
+  readonly caches: NativePixelCaches | null;
+}
+
+/** How a cache was used since the session started. */
+export interface NativeCacheCounters {
+  /** Lookups that found their entry. */
+  readonly hits: number;
+  /** Lookups that had to build it. */
+  readonly misses: number;
+  /** Entries dropped to stay within the bounds. */
+  readonly evictions: number;
+}
+
+/** The caches that text and surfaces drawn as pixels go through. */
+export interface NativePixelCaches {
+  /** Lines of text already shaped. */
+  readonly lines: NativeCacheCounters;
+  /** Glyphs already rasterized. */
+  readonly glyphs: NativeCacheCounters;
+  /** Surfaces already rasterized. */
+  readonly rasters: NativeCacheCounters;
  */
 export interface NativeFrameWarning {
   readonly code: string;

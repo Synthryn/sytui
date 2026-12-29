@@ -10,7 +10,7 @@ mod shaping;
 #[cfg(test)]
 mod tests;
 
-pub use atlas::{GlyphAtlas, RasterText, rasterize};
+pub use atlas::{CacheCounters, GlyphAtlas, RasterText, rasterize};
 pub use fonts::{
     FontError, FontFamily, FontRequest, FontSystem, LoadedFace, bundled_covers, pixels_draw,
 };

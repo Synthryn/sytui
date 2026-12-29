@@ -42,6 +42,12 @@ const wireReceipt = {
   receiptMicros: "7",
   schedulingMicros: "8",
   totalMicros: "90",
+  outputBytes: "1234",
+  caches: {
+    lines: { hits: "1", misses: "2", evictions: "3" },
+    glyphs: { hits: "4", misses: "5", evictions: "6" },
+    rasters: { hits: "7", misses: "8", evictions: "9" },
+  },
 };
 
 describe("native completion receipt adapter", () => {
@@ -57,6 +63,12 @@ describe("native completion receipt adapter", () => {
       receiptMicros: 7,
       schedulingMicros: 8,
       totalMicros: 90,
+      outputBytes: 1234,
+      caches: {
+        lines: { hits: 1, misses: 2, evictions: 3 },
+        glyphs: { hits: 4, misses: 5, evictions: 6 },
+        rasters: { hits: 7, misses: 8, evictions: 9 },
+      },
     });
     expect(Object.isFrozen(receipt)).toBe(true);
   });
@@ -71,6 +83,7 @@ describe("native completion receipt adapter", () => {
     ["a total that is not the phase sum", { ...wireReceipt, totalMicros: "91" }],
     ["a number instead of a decimal string", { ...wireReceipt, styleMicros: 20 }],
     ["a negative duration", { ...wireReceipt, schedulingMicros: "-5" }],
+    ["a counter that is not a count", { ...wireReceipt, caches: { lines: { hits: "x" } } }],
     ["a missing phase", { ...wireReceipt, damageMicros: undefined }],
     ["a non-object", "69"],
   ])("rejects %s instead of publishing it", (_name, value) => {

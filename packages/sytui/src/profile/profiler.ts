@@ -1,5 +1,6 @@
 import type { SliceMutation } from "../jsx/index.ts";
 import type { ComponentTiming } from "../react/index.ts";
+import type { NativeCompletionReceipt, NativePixelCaches } from "../host/index.ts";
 import {
   appendLogRecord,
   logFilePath,
@@ -15,19 +16,7 @@ export type FrameTrigger = "key" | "pointer" | "resize" | "state";
 /** The native completion receipt methods of a session. */
 interface ProfiledSession {
   readonly enableCompletionReceipts?: () => void;
-  readonly completionReceipt?: (transaction: string) => NativePhases | null;
-}
-
-interface NativePhases {
-  readonly applyMicros: number;
-  readonly styleMicros: number;
-  readonly layoutMicros: number;
-  readonly compositionMicros: number;
-  readonly damageMicros: number;
-  readonly outputMicros: number;
-  readonly receiptMicros: number;
-  readonly schedulingMicros: number;
-  readonly totalMicros: number;
+  readonly completionReceipt?: (transaction: string) => NativeCompletionReceipt | null;
 }
 
 interface FrameRecord {
@@ -235,7 +224,7 @@ export class FrameProfiler {
     const done = this.#pending.get(key);
     if (done === undefined) return;
     this.#pending.delete(key);
-    let receipt: NativePhases | null = null;
+    let receipt: NativeCompletionReceipt | null = null;
     try {
       receipt = this.#session?.completionReceipt?.(transaction) ?? null;
     } catch (error: unknown) {
@@ -306,7 +295,11 @@ export class FrameProfiler {
     }
   }
 
-  #emit(record: FrameRecord, receipt: NativePhases | null, appliedAt: number | null): void {
+  #emit(
+    record: FrameRecord,
+    receipt: NativeCompletionReceipt | null,
+    appliedAt: number | null,
+  ): void {
     const jsMs = record.publishedAt - record.startedAt;
     const totalMs = appliedAt === null ? null : appliedAt - record.startedAt;
     const frameMs = totalMs ?? jsMs;
@@ -339,7 +332,8 @@ export class FrameProfiler {
       nodes: record.nodes,
       encoded_bytes: record.encodedBytes,
       native: receipt === null ? null : nativeFields(receipt),
-      output_bytes: null,
+      output_bytes: receipt?.outputBytes ?? null,
+      caches: receipt === null || receipt.caches === null ? null : cacheFields(receipt.caches),
     });
     if (frameMs > this.options.budgetMs) {
       this.#write("warn", "sytui.profile.slow", {
@@ -369,7 +363,7 @@ function componentFields(component: ComponentTiming): LogValue {
   return { name: component.name, renders: component.renders, self_ms: round(component.selfMs) };
 }
 
-function nativeFields(receipt: NativePhases): LogValue {
+function nativeFields(receipt: NativeCompletionReceipt): LogValue {
   return {
     apply_ms: micros(receipt.applyMicros),
     style_ms: micros(receipt.styleMicros),
@@ -381,6 +375,11 @@ function nativeFields(receipt: NativePhases): LogValue {
     scheduling_ms: micros(receipt.schedulingMicros),
     total_ms: micros(receipt.totalMicros),
   };
+}
+
+/** Counters since the session started: a frame's own share is the difference to the one before. */
+function cacheFields({ lines, glyphs, rasters }: NativePixelCaches): LogValue {
+  return { lines: { ...lines }, glyphs: { ...glyphs }, rasters: { ...rasters } };
 }
 
 function formatSummary(summary: ProfileSummary): string {

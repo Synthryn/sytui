@@ -172,6 +172,8 @@ fn receipts_carry_all_eight_phases_and_total_their_sum() {
     ];
     assert_eq!(receipt.total_micros(), phases.iter().sum::<u64>());
     assert!(receipt.total_micros() > 0, "a cold commit takes measurable time: {phases:?}");
+    let output = session.drain_output_handle(u32::MAX).assert_value("output");
+    assert_eq!(receipt.output_bytes, output.len() as u64);
 }
 
 #[test]

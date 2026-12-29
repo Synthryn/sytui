@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use super::raster_key::RasterKey;
-use crate::GraphicsFrameResource;
+use crate::{CacheCounters, GraphicsFrameResource};
 
 /// Decoded bytes the cache may retain across frames.
 pub(crate) const RASTER_CACHE_MAX_BYTES: usize = 32 * 1024 * 1024;
@@ -21,6 +21,17 @@ pub struct RasterCacheStats {
     pub entries: usize,
     /// Decoded RGBA bytes currently resident.
     pub bytes: usize,
+}
+
+/// The counters of the caches that text and surfaces drawn as pixels go through.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct PixelCacheStats {
+    /// Lines of text already shaped.
+    pub lines: CacheCounters,
+    /// Glyphs already rasterized.
+    pub glyphs: CacheCounters,
+    /// Surfaces already rasterized.
+    pub rasters: CacheCounters,
 }
 
 /// What rasterizing one group produced.
