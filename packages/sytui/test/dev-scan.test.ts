@@ -43,7 +43,8 @@ describe("dev source snapshots", () => {
 
   it("ignores dependency, git and output directories and sees no change when idle", async () => {
     const directory = tree();
-    for (const name of ["node_modules", ".git", ".sytui-dev", "dist", "coverage"]) mkdirSync(join(directory, name));
+    for (const name of ["node_modules", ".git", ".sytui-dev", "dist", "coverage"])
+      mkdirSync(join(directory, name));
     expect(
       await changed(directory, () => {
         for (const name of ["node_modules", ".git", ".sytui-dev", "dist", "coverage"])

@@ -136,17 +136,20 @@ describe("hit target", () => {
     const log: string[] = [];
     const view = await mount(
       around(
-        h("div", { className: "px-4" },
         h(
-          Button,
-          {
-            variant: "quiet",
-            size: "small",
-            "aria-label": "Close",
-            onPress: () => log.push("press"),
-          },
-          "x",
-        )),
+          "div",
+          { className: "px-4" },
+          h(
+            Button,
+            {
+              variant: "quiet",
+              size: "small",
+              "aria-label": "Close",
+              onPress: () => log.push("press"),
+            },
+            "x",
+          ),
+        ),
       ),
       { painted: true, tailwind: { theme: componentThemeCss() } },
     );

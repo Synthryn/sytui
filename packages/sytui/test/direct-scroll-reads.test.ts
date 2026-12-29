@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { createDirectScroll } from "../src/direct-scroll.ts";
+import { createDirectScroll, type DirectScroll } from "../src/direct-scroll.ts";
+import { createFixture } from "./direct-events-helpers.ts";
+
+const wheelTimes = (scroll: DirectScroll): number[] =>
+  (scroll.take()?.commands ?? []).map((command) => command.atMillis);
 
 describe("wheel report times", () => {
   it("gives one read one time and spreads a backlog by whole notches", async () => {
@@ -8,7 +12,7 @@ describe("wheel report times", () => {
       .spyOn(performance, "eventLoopUtilization")
       .mockReturnValue({ idle: 0, active: 0, utilization: 0 });
     const scroll = createDirectScroll({
-      graph: { topModal: () => undefined } as never,
+      graph: createFixture().graph,
       feel: { now: () => now },
     });
     const read = async (reports: number): Promise<number[]> => {
@@ -17,7 +21,7 @@ describe("wheel report times", () => {
         now += 5;
       }
       await Promise.resolve();
-      return (scroll.take()?.commands ?? []).map((command) => command.atMillis);
+      return wheelTimes(scroll);
     };
 
     // Routing each report takes longer than the native burst window.
@@ -27,7 +31,8 @@ describe("wheel report times", () => {
     const times = await read(6);
     expect(new Set(times.slice(0, 3)).size).toBe(1);
     expect(new Set(times.slice(3)).size).toBe(1);
-    expect(times[3]! - times[0]!).toBeGreaterThan(100);
+    const [first, , , fourth] = times;
+    expect(Number(fourth) - Number(first)).toBeGreaterThan(100);
     loop.mockRestore();
   });
 });

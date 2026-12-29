@@ -88,7 +88,7 @@ describe("notify routes", () => {
   it("splits a long Kitty body at 2048 bytes and names the application", async () => {
     const { notify, written } = notifier({ KITTY_WINDOW_ID: "1" });
     await notify({ title: "t", body: "é".repeat(1500), id: "n1", appName: "Sy" });
-    const chunks = (written[0] ?? "").split("\x1b\\").filter(Boolean);
+    const chunks = written.join("").split("\x1b\\").filter(Boolean);
     expect(chunks[0]).toBe("\x1b]99;i=n1:d=0:u=1:o=unfocused:f=U3k=;t");
     expect(chunks.slice(1).map((chunk) => chunk.split(";").at(-1))).toEqual([
       "é".repeat(1024),

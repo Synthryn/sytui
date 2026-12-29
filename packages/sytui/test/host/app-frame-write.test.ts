@@ -8,10 +8,8 @@ describe("a failed terminal write", () => {
       cause: new Error("write EPIPE"),
     });
     const host = { write: () => Promise.reject(cause) };
-    const write = writeAppFrame(host as never, {} as never);
-    await expect(write).rejects.toMatchObject({
-      message: expect.stringContaining("write EPIPE"),
-      cause,
-    });
+    const write = writeAppFrame(host, null);
+    await expect(write).rejects.toThrow("write EPIPE");
+    await expect(write).rejects.toHaveProperty("cause", cause);
   });
 });

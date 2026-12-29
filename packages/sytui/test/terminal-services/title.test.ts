@@ -1,4 +1,4 @@
-import { writeSync } from "node:fs";
+import type * as FileSystem from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import {
   nativeTerminalTitle,
@@ -9,10 +9,35 @@ import { terminalSafe } from "../../src/terminal-services/terminal-safe.ts";
 
 const text = (bytes: Uint8Array): string => Buffer.from(bytes).toString("utf8");
 
+/** What reached a file descriptor synchronously, as on the way out of the process. */
+const synchronous = vi.hoisted((): [number, string][] => []);
+
 vi.mock("node:fs", async (original) => ({
-  ...(await original<typeof import("node:fs")>()),
-  writeSync: vi.fn(() => 0),
+  ...(await original<typeof FileSystem>()),
+  writeSync: vi.fn<(fd: number, data: Uint8Array) => number>((fd, data) => {
+    synchronous.push([fd, Buffer.from(data).toString()]);
+    return 0;
+  }),
 }));
+
+/** A terminal that can be lent: writes after that are dropped. */
+function lendable() {
+  let lent = false;
+  const write = <Value>(send: () => Promise<Value>, dropped: Value): Promise<Value> =>
+    lent ? Promise.resolve(dropped) : send();
+  return {
+    lend: (): void => {
+      lent = true;
+    },
+    gate: {
+      get lent() {
+        return lent;
+      },
+      write: <Value>(send: () => Promise<Value>, _accepted: unknown, dropped: Value) =>
+        write(send, dropped),
+    },
+  };
+}
 
 function titled(failure?: string, environment?: Record<string, string>) {
   const written: string[] = [];
@@ -124,23 +149,14 @@ describe("hostile text written to a terminal", () => {
 
 describe("closing while another program has the terminal", () => {
   it("still puts the person's title back", async () => {
-    let lent = false;
+    const terminal = lendable();
     const title = nativeTerminalTitle({
       session: { writeTerminalSequence: () => Promise.resolve() },
-      gate: {
-        get lent() {
-          return lent;
-        },
-        write: (send, _accepted, dropped) => (lent ? Promise.resolve(dropped) : send()),
-      },
+      gate: terminal.gate,
     });
     await title.terminalTitle("editing");
-    lent = true;
+    terminal.lend();
     await title.restore();
-    const [fd, bytes] = vi.mocked(writeSync).mock.calls.at(-1) ?? [];
-    expect([fd, Buffer.from(bytes as unknown as Uint8Array).toString()]).toEqual([
-      1,
-      "\x1b]2;\x07\x1b[23;2t",
-    ]);
+    expect(synchronous.at(-1)).toEqual([1, "\x1b]2;\x07\x1b[23;2t"]);
   });
 });

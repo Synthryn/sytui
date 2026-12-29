@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { DirectInteractionGraph } from "../src/direct-interaction-graph.ts";
 import { createDirectScroll } from "../src/direct-scroll.ts";
+import { createFixture } from "./direct-events-helpers.ts";
 
-const graph = { topModal: () => undefined } as unknown as DirectInteractionGraph;
+const { graph } = createFixture();
 
 describe("wheel report times", () => {
   it("stamps a report with when it arrived, not when it was handled", () => {

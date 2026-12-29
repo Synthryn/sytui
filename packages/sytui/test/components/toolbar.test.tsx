@@ -91,9 +91,7 @@ describe("Toolbar", () => {
     expect(await focusAfter(view, "{Tab}{Tab}")).toBe("a");
     expect(await focusAfter(view, "{ArrowRight}")).toBe("c");
     await view.user.keyboard("{Enter}");
-    expect(view.accessibility().nodes.find((node) => node.name === "c")?.state?.pressed).toBe(
-      true,
-    );
+    expect(view.accessibility().nodes.find((node) => node.name === "c")?.state?.pressed).toBe(true);
   });
 
   it("leaves arrow keys alone in a text input and lets other keys reach ancestors", async () => {

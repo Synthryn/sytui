@@ -7,6 +7,12 @@ import { runDev, type SytuiDevSession } from "../src/dev.ts";
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 const TESTING = pathToFileURL(join(HERE, "../src/testing.ts")).href;
 
+function found(pattern: RegExp, output: string): RegExpMatchArray {
+  const match = pattern.exec(output);
+  if (match === null) throw new Error(output);
+  return match;
+}
+
 describe("sytui dev with Fast Refresh", () => {
   let directory = "";
   let session: SytuiDevSession | undefined;
@@ -56,14 +62,7 @@ export function Counter() {
       onOutput: (_stream, chunk) => (output += chunk),
     });
     const see = (pattern: RegExp): Promise<RegExpMatchArray> =>
-      vi.waitFor(
-        () => {
-          const match = pattern.exec(output);
-          if (match === null) throw new Error(output);
-          return match;
-        },
-        { timeout: 15_000 },
-      );
+      vi.waitFor(() => found(pattern, output), { timeout: 15_000 });
 
     const born = (await see(/"one (\d+)"/u))[1];
     edit('"one"', '"two"');

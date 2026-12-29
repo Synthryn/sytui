@@ -25,7 +25,7 @@ describe("password inputs", () => {
     const app = await render(element);
     expect(app.frame()).toContain("•••••••");
     expect(app.frame()).not.toContain("hunter2");
-    app.unmount();
+    await app.unmount();
   });
 
   it("copies and cuts nothing, and counts one cell per grapheme", () => {

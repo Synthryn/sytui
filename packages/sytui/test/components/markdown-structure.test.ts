@@ -1,10 +1,4 @@
-import {
-  Children,
-  createElement,
-  isValidElement,
-  type ReactElement,
-  type ReactNode,
-} from "react";
+import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 import { loadNativeMarkup } from "../../src/host/index.ts";
 import { CodeBlock } from "../../src/components/code-block/index.ts";

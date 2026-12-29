@@ -98,6 +98,24 @@ function exitProcess() {
   return fs.written.filter(({ text }) => text.includes("\u001b[?1049l"));
 }
 
+/** The object whose `write` a capture accepts as the stream's own. */
+function stdoutPrototype(): typeof process.stdout {
+  const prototype: unknown = Object.getPrototypeOf(process.stdout);
+  if (!isStdout(prototype)) throw new Error("stdout has no writable prototype");
+  return prototype;
+}
+
+function isStdout(value: unknown): value is typeof process.stdout {
+  return typeof value === "object" && value !== null && "write" in value;
+}
+
+/** A write the stream takes at once. */
+function acknowledge(...args: unknown[]): boolean {
+  const done = args.at(-1);
+  if (typeof done === "function") queueMicrotask(() => void Reflect.apply(done, undefined, []));
+  return true;
+}
+
 describe("lending the terminal", () => {
   const opened: StdioTerminal[] = [];
   const open = (options?: Partial<StdioTerminalOptions>) => {
@@ -208,13 +226,7 @@ describe("lending the terminal", () => {
   });
 
   it("prints inline lines still waiting for a frame when the process exits", async () => {
-    const stdout = vi
-      .spyOn(Object.getPrototypeOf(process.stdout) as typeof process.stdout, "write")
-      .mockImplementation((...args: unknown[]) => {
-        const done = args.at(-1);
-        if (typeof done === "function") queueMicrotask(() => done());
-        return true;
-      });
+    const stdout = vi.spyOn(stdoutPrototype(), "write").mockImplementation(acknowledge);
     const restoreTTY = pretendStdoutIsTTY();
     try {
       const terminal = createStdioTerminal({

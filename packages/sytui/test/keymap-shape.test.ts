@@ -17,9 +17,8 @@ describe("a keymap of the wrong shape", () => {
   );
 
   it("names the command whose keys are missing", () => {
-    expect(compile([{ id: "app.save", title: "Save", source: "app" }])).toMatchObject({
-      ok: false,
-      error: { received: expect.arrayContaining(["app.save"]) },
-    });
+    const result = compile([{ id: "app.save", title: "Save", source: "app" }]);
+    expect(result).toMatchObject({ ok: false });
+    expect(result).toHaveProperty("error.received", expect.arrayContaining(["app.save"]));
   });
 });

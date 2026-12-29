@@ -12,7 +12,7 @@ does not touch the pinned stable toolchain or the workspace lints.
 | `markdown`       | `sytui_engine_markup::parse`, `diff`                                                                                             | Model output, files                                                             |
 | `highlight`      | `sytui_engine_markup::highlight`                                                                                                 | Model output, files                                                             |
 | `image_decode`   | `sytui_engine_text::decode_image` with the default limits                                                                        | Image files and attachments                                                     |
-| `protocol`       | `MutationBatch::decode`, `EventBatch::decode`, `decode_style_authoring`, `canvas_path::decode`                                    | The JS side of the native boundary                                              |
+| `protocol`       | `MutationBatch::decode`, `EventBatch::decode`, `decode_style_authoring`, `canvas_path::decode`                                   | The JS side of the native boundary                                              |
 | `text_flow`      | `sytui_engine_layout::paint_text`                                                                                                | Any text on screen                                                              |
 
 ```sh

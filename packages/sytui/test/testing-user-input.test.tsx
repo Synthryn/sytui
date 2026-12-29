@@ -7,11 +7,6 @@ import { Button } from "../src/components/button/index.ts";
 
 let view: RenderResult | undefined;
 
-afterEach(async () => {
-  await view?.unmount();
-  view = undefined;
-});
-
 function Later() {
   const [text, setText] = useState("waiting");
   useEffect(() => {
@@ -38,7 +33,15 @@ function Keys() {
   );
 }
 
+const held = (): number =>
+  process.getActiveResourcesInfo().filter((kind) => kind === "Timeout").length;
+
 describe("testing: waiting and input", () => {
+  afterEach(async () => {
+    await view?.unmount();
+    view = undefined;
+  });
+
   it("waits in real time for what a timer brings", async () => {
     view = await render(<Later />);
     await expect(view.findByText("arrived")).resolves.toMatchObject({ row: 0 });
@@ -84,11 +87,12 @@ describe("testing: waiting and input", () => {
     await expect(user.type("a{Enter}")).rejects.toThrow(/user\.keyboard\("\{Enter\}"\)/u);
     await expect(user.keyboard("Enter")).rejects.toThrow(/write \{Enter\}/u);
     await expect(user.pointer({ target, action: "drag" })).rejects.toThrow(/needs `to`/u);
-    await expect(user.pointer({ target, ...{ buton: "middle" } })).rejects.toThrow(/buton/u);
+    // Not a literal, so the misspelt option reaches the runtime check.
+    const misspelt = { target, buton: "middle" };
+    await expect(user.pointer(misspelt)).rejects.toThrow(/buton/u);
   });
 
   it("does not keep the process alive for an app that was never unmounted", async () => {
-    const held = () => process.getActiveResourcesInfo().filter((kind) => kind === "Timeout").length;
     const before = held();
     view = await render(<span>left mounted</span>);
     expect(held()).toBe(before);

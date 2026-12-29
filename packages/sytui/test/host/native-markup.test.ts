@@ -113,7 +113,7 @@ describe("native markup shim", () => {
     const { provider } = shim({ imageError: () => reasons.shift() });
     expect(provider.imageError?.(new Uint8Array(4))).toBe("corrupt image");
     expect(provider.imageError?.(new Uint8Array(4))).toBeUndefined();
-    expect(shim({}).provider.imageError).toBeUndefined();
+    expect(typeof shim({}).provider.imageError).toBe("undefined");
   });
 
   it("returns the validated window and refuses a wrong line count or an unknown class", () => {
