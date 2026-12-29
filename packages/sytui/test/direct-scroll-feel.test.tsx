@@ -39,7 +39,11 @@ async function unmountList(): Promise<void> {
 const VIEW_ROWS = 10;
 const lines = (count: number): ReactElement[] =>
   Array.from({ length: count }, (_, index) =>
-    createElement("text", { key: index }, `row${String(index).padStart(2, "0")}`),
+    createElement(
+      "text",
+      { key: index, className: "block" },
+      `row${String(index).padStart(2, "0")}`,
+    ),
   );
 
 /** The index of the line at the top of the view: the button is line 0, `rowNN` is line NN + 1. */

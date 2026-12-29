@@ -339,6 +339,6 @@ export function Chart(props: ChartProps): ReactElement {
     }),
     painted
       ? paintedPlot(model, props, { label, width, height, marginTop }, fallback, labelled)
-      : (props.cellFallback ?? notice ?? spans),
+      : (props.cellFallback ?? notice ?? fallback),
   );
 }

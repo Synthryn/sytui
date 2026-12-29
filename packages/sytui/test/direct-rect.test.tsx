@@ -17,7 +17,7 @@ describe("ref.getRect()", () => {
     mounted = await render(
       createElement(
         "view",
-        { className: "flex-col" },
+        { className: "flex flex-col" },
         createElement("text", null, "above"),
         createElement(
           "view",
@@ -43,8 +43,10 @@ describe("ref.getRect()", () => {
     const tree = (lines: number): ReactElement =>
       createElement(
         "view",
-        { className: "flex-col" },
-        ...Array.from({ length: lines }, (_, index) => createElement("text", { key: index }, "x")),
+        { className: "flex flex-col" },
+        ...Array.from({ length: lines }, (_, index) =>
+          createElement("text", { key: index, className: "block" }, "x"),
+        ),
         createElement(
           "view",
           {
