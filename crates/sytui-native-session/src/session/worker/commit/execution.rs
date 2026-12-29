@@ -85,6 +85,8 @@ pub(super) struct CommitExecution<'a> {
     pub(super) applied_resident_bytes: usize,
     pub(super) completed_event_bytes: usize,
     pub(super) observable_text_bytes: usize,
+    /// Whether the frame is written without a decision of the host.
+    presented: bool,
 }
 
 impl<'a> CommitExecution<'a> {
@@ -92,7 +94,7 @@ impl<'a> CommitExecution<'a> {
     pub(super) fn render(
         reporter: CommitReporter<'a>,
         runtime: &mut WorkerRuntime,
-        pending: PendingCommit,
+        mut pending: PendingCommit,
         mut rich_budget: RichExecutionBudget,
         mut completion: Option<FramePhaseTrace>,
     ) -> Option<Self> {
@@ -126,10 +128,12 @@ impl<'a> CommitExecution<'a> {
                 .as_ref()
                 .map(|(context, geometry)| (context.as_ref(), geometry)),
         };
+        let presented = !crate::lock::lock(reporter.state).deferred_presentation
+            || !may_be_refused(&pending, prior_geometry.as_ref().map(|(context, _)| &**context));
         candidate.set_motion_clock(crate::lock::lock(reporter.state).motion_clock.now_micros());
         let applied = apply_pending_commit(
             &mut candidate,
-            &pending,
+            &mut pending,
             &runtime.terminal,
             runtime.focused_node,
             previous,
@@ -137,7 +141,7 @@ impl<'a> CommitExecution<'a> {
             &mut completion,
         );
         let (
-            event,
+            mut event,
             frame,
             observables,
             input_dispatcher,
@@ -146,6 +150,9 @@ impl<'a> CommitExecution<'a> {
             cursor_requires_physical_proof,
             shared_geometry,
         ) = reporter.report(applied)?;
+        if let Some(applied) = event.applied.as_mut() {
+            applied.presented = presented;
+        }
         let candidate_charge =
             reporter.report(prepare_candidate_charge(&rich_budget, reporter.state, &candidate))?;
         let observable_text_bytes = observables.text_bytes();
@@ -171,6 +178,7 @@ impl<'a> CommitExecution<'a> {
             applied_resident_bytes,
             completed_event_bytes,
             observable_text_bytes,
+            presented,
         })
     }
 
@@ -229,8 +237,11 @@ impl<'a> CommitExecution<'a> {
     }
 
     pub(super) fn await_presentation(&mut self, runtime: &mut WorkerRuntime) -> PresentationStep {
+        if self.presented {
+            return PresentationStep::Immediate;
+        }
         let reporter = self.reporter;
-        let Ok(deferred) = publish_prepared_presentation(
+        if publish_prepared_presentation(
             reporter.state,
             reporter.signal,
             reporter.notifier,
@@ -238,11 +249,10 @@ impl<'a> CommitExecution<'a> {
             reporter.transaction,
             self.completed_event_bytes,
             self.applied_resident_bytes,
-        ) else {
+        )
+        .is_err()
+        {
             return PresentationStep::Aborted;
-        };
-        if !deferred {
-            return PresentationStep::Immediate;
         }
         // The host takes about a frame's worth of work to decide, so the part of the write that
         // needs no decision is done in that wait instead of after it. A frame already decided
@@ -303,6 +313,23 @@ impl<'a> CommitExecution<'a> {
         )]
         let _ = reply.send(result);
     }
+}
+
+/// Whether the host may refuse the frame once it has seen its layout. Only then is its answer
+/// worth waiting for: a new root, whose layout effects run first and which a newer root may
+/// replace, another viewport, a press or a selection that the layout may end, and the frame after
+/// a refused one. Scrolling, hovering, focus and animation repeat a root the host accepted.
+fn may_be_refused(pending: &PendingCommit, prior: Option<&CommitContext>) -> bool {
+    let context = &pending.context;
+    let Some(prior) = prior else { return true };
+    prior.root_epoch != context.root_epoch
+        || prior.session_generation != context.session_generation
+        || (prior.columns, prior.rows) != (context.columns, context.rows)
+        || context.full_frame
+        || prior.selection.is_some()
+        || context.selection.is_some()
+        || pending.batch.operations().len() > 1
+        || context.style_states.iter().any(|(_, state)| state.active == Some(true))
 }
 
 /// The presented engine's last commit is the one whose geometry a text-only commit can share.

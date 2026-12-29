@@ -168,11 +168,11 @@ impl Presented {
         let terminal =
             NativeTerminal::new_injected(COLUMNS, ROWS, 4 * 1024 * 1024).expect("terminal");
         let context = context(rows, None);
-        let pending = pending(1, context.clone(), operations);
+        let mut pending = pending(1, context.clone(), operations);
         let previous = PreviousReceipt { authority: None, dispatcher: None, geometry: None };
         let applied = apply_pending_commit(
             &mut engine,
-            &pending,
+            &mut pending,
             &terminal,
             None,
             previous,
@@ -196,7 +196,7 @@ impl Presented {
     /// The nodes visited to commit `operations` under `context`.
     fn commit(&mut self, context: CommitContext, operations: Vec<Mutation>) -> StageVisits {
         self.transaction += 1;
-        let pending = pending(self.transaction, context.clone(), operations);
+        let mut pending = pending(self.transaction, context.clone(), operations);
         let mut candidate = self.engine.fork_for_commit();
         let previous = PreviousReceipt {
             authority: Some(&self.authority),
@@ -206,7 +206,7 @@ impl Presented {
         let _ = take_visits();
         let applied = apply_pending_commit(
             &mut candidate,
-            &pending,
+            &mut pending,
             &self.terminal,
             self.focused,
             previous,

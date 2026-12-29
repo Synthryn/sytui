@@ -93,8 +93,6 @@ export class DirectSink {
 
   /** Overlay instances currently emitted, for the host to plan their placement. */
   readonly overlays = new Set<DirectInstance>();
-  /** Host scroll requests so far: a scroll moves what an overlay is anchored to without any commit of the tree. */
-  scrollRequests = 0;
   /** Attribute, group, peer and container evidence of the emitted nodes, by native node id. */
   readonly styleEvidence = new StyleEvidenceMap();
   /** Who each emitted node's class diagnostics are attributed to, by native node id. */
@@ -174,13 +172,13 @@ export class DirectSink {
     return createInstance(this.#options.nodeAllocator, "#text", "text", {}, text);
   }
 
+  /** Whether React makes no child fibers for these props. */
+  ownsText(type: string, props: Props): boolean {
     // React asks this while it renders, for updates as well as mounts: the last chance to learn
     // every new class of a commit before the first of them is admitted.
     const className = classNameOf(props);
     if (className !== "" && !this.#options.classPolicy.knows(className))
       this.#unprimed.add(className);
-  /** Whether React makes no child fibers for these props. */
-  ownsText(type: string, props: Props): boolean {
     return type === "text" && isTextContent(props.children);
   }
 
@@ -356,7 +354,6 @@ export class DirectSink {
   /** Sets the scroll row the host chose (wheel, keys); it outlives re-renders until the author changes `offsetRow`. */
   scrollTo(instance: DirectInstance, row: number): void {
     if (!instance.emitted || instance.hidden || !Number.isSafeInteger(row) || row < 0) return;
-    this.scrollRequests += 1;
     this.#operations.push({
       kind: "set-property",
       handle: instance.handle,

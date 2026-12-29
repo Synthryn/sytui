@@ -63,7 +63,6 @@ export function profileEvents(events: DirectInputHooks, profiler: FrameProfiler)
     get selectionScroller() {
       return events.selectionScroller;
     },
-    scrollMoved: () => events.scrollMoved(),
     pointerHeld: () => events.pointerHeld(),
     pointerFocus: () => events.pointerFocus(),
   };

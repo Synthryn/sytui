@@ -5,7 +5,6 @@ import type {
 import type { DirectCommit, DirectRoot, NativeStyleProblem } from "./react/index.ts";
 import type { DirectEnvironment } from "./react/direct/environment.ts";
 import type { DirectFramePublisher } from "./direct-frame-publisher.ts";
-import { directOverlayRequest } from "./direct-overlay-followup.ts";
 import { predictedFocus } from "./direct-style-states.ts";
 import type { DirectInputHooks } from "./direct-event-types.ts";
 import type { SytuiRenderRoot } from "./facade-types.ts";
@@ -180,16 +179,7 @@ export function createDirectFrameSource(options: DirectFrameSourceOptions): Fram
       emptyCommit: () => publisher.emptyCommit(),
       generationOf: () => 1n,
       defaultFocusTarget: options.defaultFocusTarget,
-      overlays: () =>
-        root.overlays.size === 0
-          ? []
-          : [
-              directOverlayRequest({
-                roots: root.overlays,
-                handles: root.handles,
-                scrollRequests: root.scrollRequests(),
-              }),
-            ],
+      overlays: () => ({ roots: root.overlays, handles: root.handles }),
       styleNodes: () => events.styleNodes(),
       testIdOf: options.testIdOf,
       sourceTextOf: options.sourceTextOf,

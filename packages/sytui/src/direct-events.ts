@@ -279,10 +279,6 @@ class Events implements DirectInputHooks {
     return this.#scroll.selectionScroller;
   }
 
-  scrollMoved(): boolean {
-    return this.#scroll.scrolled().length > 0;
-  }
-
   pointerHeld(): boolean {
     return this.#lastAt.size > 0;
   }

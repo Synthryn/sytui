@@ -95,6 +95,7 @@ fn overlay_scene() -> Vec<u8> {
 fn overlay_list() -> Vec<NativeOverlay> {
     vec![
         NativeOverlay {
+            placement: None,
             kind: String::from("rectangle"),
             id: String::from("90"),
             owner: String::from("4"),
@@ -108,6 +109,7 @@ fn overlay_list() -> Vec<NativeOverlay> {
             backdrop: Some(false),
         },
         NativeOverlay {
+            placement: None,
             kind: String::from("rectangle"),
             id: String::from("93"),
             owner: String::from("7"),
@@ -121,6 +123,7 @@ fn overlay_list() -> Vec<NativeOverlay> {
             backdrop: Some(true),
         },
         NativeOverlay {
+            placement: None,
             kind: String::from("rectangle"),
             id: String::from("91"),
             owner: String::from("5"),
@@ -134,6 +137,7 @@ fn overlay_list() -> Vec<NativeOverlay> {
             backdrop: Some(false),
         },
         NativeOverlay {
+            placement: None,
             kind: String::from("rectangle"),
             id: String::from("92"),
             owner: String::from("6"),

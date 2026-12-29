@@ -224,6 +224,41 @@ pub struct NativeTargetBinding {
     pub generation: String,
 }
 
+/// Where a retained overlay root goes, solved in the layout of the commit that carries it.
+/// Distances are cells.
+#[derive(Debug, Clone, Default)]
+#[cfg_attr(feature = "napi", napi(object))]
+pub struct NativeOverlayPlacement {
+    /// `anchored`, `within` or `arrow`.
+    pub kind: String,
+    /// The anchor, or for `within` the owner; the viewport when absent.
+    pub node: Option<String>,
+    /// For `arrow`, the overlay root it belongs to.
+    pub overlay: Option<String>,
+    /// `top`, `bottom`, `left` or `right` of the anchor.
+    pub side: Option<String>,
+    /// `start`, `center` or `end` along the other axis.
+    pub align: Option<String>,
+    /// Between the anchor and the overlay.
+    pub offset: Option<i32>,
+    /// Along the other axis.
+    pub cross_offset: Option<i32>,
+    /// Whether the opposite side is used when the preferred one overflows and has less room.
+    pub flip: Option<bool>,
+    /// Kept free at each viewport edge.
+    pub padding: Option<i32>,
+    /// From the owner's left edge.
+    pub left: Option<u32>,
+    /// From the owner's top edge.
+    pub top: Option<u32>,
+    /// From the owner's right edge.
+    pub right: Option<u32>,
+    /// From the owner's bottom edge.
+    pub bottom: Option<u32>,
+    /// Whether an arrow takes the free cell beside the overlay instead of its border.
+    pub gap: Option<bool>,
+}
+
 /// A bounded overlay placement solved by the native layout engine.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "napi", napi(object))]
@@ -250,4 +285,7 @@ pub struct NativeOverlay {
     pub retained_root: Option<String>,
     /// Explicit stacking evidence identifying a passive backdrop.
     pub backdrop: Option<bool>,
+    /// On the entry whose owner is the retained root: where every entry of that root goes, in
+    /// place of `x` and `y`.
+    pub placement: Option<NativeOverlayPlacement>,
 }

@@ -8,6 +8,7 @@ mod measurement;
 mod model;
 mod overlay;
 mod overlay_model;
+mod overlay_placement;
 mod paths;
 mod pixel_dimensions;
 mod placements;
@@ -34,6 +35,9 @@ pub use model::{
     MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES, PERCENT_BASIS_POINTS_PER_HUNDRED,
 };
 pub use overlay_model::{LayoutOverlay, LayoutOverlayGeometry};
+pub use overlay_placement::{
+    LayoutOverlayAlign, LayoutOverlayInset, LayoutOverlayRule, LayoutOverlaySide,
+};
 pub use pixel_dimensions::PixelDimensions;
 pub use placements::LayoutPlacements;
 pub use style::MAX_LAYOUT_GRID_TRACKS;

@@ -183,6 +183,7 @@ fn overlays(dismissed: bool, modal_x: i32) -> Option<Vec<NativeOverlay>> {
     (!dismissed).then(|| {
         vec![
             NativeOverlay {
+                placement: None,
                 kind: String::from("rectangle"),
                 id: String::from("90"),
                 owner: String::from("5"),
@@ -196,6 +197,7 @@ fn overlays(dismissed: bool, modal_x: i32) -> Option<Vec<NativeOverlay>> {
                 backdrop: Some(true),
             },
             NativeOverlay {
+                placement: None,
                 kind: String::from("rectangle"),
                 id: String::from("91"),
                 owner: String::from("6"),

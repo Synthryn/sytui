@@ -128,7 +128,8 @@ impl Engine {
                 self.state.layout_cache.mapping_base(viewport, dirty_ids),
             )
             .map_err(LayoutError::from)?;
-        let request = LayoutRequest { viewport, root, conditions: Vec::new(), overlays };
+        let mut request = LayoutRequest { viewport, root, conditions: Vec::new(), overlays };
+        request.drop_overlays_without_layout();
         let scroll_intents = self.state.pending_scroll_intents.iter().copied().collect::<Vec<_>>();
         let result = LayoutAdapter::with_limits_and_measurement_limits(
             limits,
@@ -241,7 +242,6 @@ impl Engine {
         fork
     }
 
-    /// Clear the previous layout result and force the next solve to rebuild.
     /// Take back what [`Self::fork_for_commit`] moved into `fork`, which is dropped
     /// instead of adopted. A fork that changed what the layout is made of keeps it: the next
     /// solve rebuilds.
@@ -257,6 +257,7 @@ impl Engine {
         self.state.layout_revision = fork.state.layout_revision;
     }
 
+    /// Clear the previous layout result and force the next solve to rebuild.
     pub fn clear_layout_cache(&mut self) {
         self.state.layout_cache.clear();
         self.state.layout_revision = 0;

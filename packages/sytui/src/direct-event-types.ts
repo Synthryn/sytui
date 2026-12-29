@@ -69,8 +69,6 @@ export interface DirectInputHooks {
   takeScroll(): NativeScrollInput | undefined;
   /** The scroll areas a selection drag can scroll, once a commit has been accepted. */
   readonly selectionScroller?: TextSelectionScroller | undefined;
-  /** Whether the last accepted commit moved a scroll offset. */
-  scrollMoved(): boolean;
   /** Whether a pointer is down: pressed and not yet released or cancelled. */
   pointerHeld(): boolean;
   /** The node a pointer press focused and focus has not left since: under the pointer already, so never scrolled into view. */

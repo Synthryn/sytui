@@ -18,13 +18,6 @@ import type {
   UIElement,
 } from "./public-types.ts";
 
-/** What the facade plans overlays from after a natural commit: the direct tree's own overlays. */
-export interface DirectOverlayRequest {
-  readonly kind: "direct";
-  readonly overlays: DirectOverlays;
-  readonly key: string;
-}
-
 /** What the running application tells its direct React source once the host exists. */
 export interface DirectHostBindings {
   /** The host's focused native node. */
@@ -58,8 +51,8 @@ export interface DirectFrameHost {
   generationOf(node: bigint): bigint;
   /** The application's preferred initial focus target, null when it has none. */
   defaultFocusTarget(): bigint | null;
-  /** The overlays currently mounted, which the facade plans after each natural commit. */
-  overlays(): readonly DirectOverlayRequest[];
+  /** The overlays currently mounted; every commit says where they go. */
+  overlays(): DirectOverlays;
   /** The attribute and marker evidence of every direct node that has some, by native node id. */
   styleEvidence(): StyleEvidenceMap;
   /** Attributes the native evaluator's refused declarations to their components; strict policies throw the first. */
@@ -84,7 +77,7 @@ export interface DirectFrameHost {
 /** One frame's native mutations, ready for `commitWithContext`; the facade sends them once. */
 export interface DirectFramePayload {
   encoded: Uint8Array;
-  /** Whether the frame carries native changes; a frame without any can reuse the overlays of the one before. */
+  /** Whether the frame carries native changes. */
   changed: boolean;
   /** The facade sets this when it hands the mutations to the native session; a repeat of the frame carries none. */
   submitted: boolean;

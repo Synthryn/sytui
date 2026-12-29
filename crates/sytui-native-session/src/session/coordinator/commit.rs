@@ -256,7 +256,7 @@ fn take_style_diagnostics(candidate: &mut Engine) -> Vec<crate::NativeStyleDiagn
 #[expect(clippy::too_many_lines, reason = "one commit is one ordered pipeline")]
 pub(in crate::session) fn apply_pending_commit(
     candidate: &mut Engine,
-    pending: &PendingCommit,
+    pending: &mut PendingCommit,
     terminal: &NativeTerminal,
     previous_focused_node: Option<HostHandle>,
     previous: PreviousReceipt<'_>,
@@ -272,6 +272,8 @@ pub(in crate::session) fn apply_pending_commit(
     }
     let solves_before = candidate.layout_work_stats();
     let mut layout = solve_layout(candidate, pending.viewport, &pending.context)?;
+    pending.context.keep_presented_overlays(&layout);
+    let pending = &*pending;
     layout = scroll::run_gestures(candidate, pending, transaction, layout, rich_budget)?;
     layout = scroll::step_glides(candidate, pending, transaction, layout, rich_budget)?;
     if pending.context.reveal_focus {

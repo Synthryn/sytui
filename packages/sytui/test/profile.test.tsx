@@ -127,7 +127,6 @@ function stubHooks(): DirectInputHooks {
     focusAhead: () => undefined,
     blurCovered: () => undefined,
     takeScroll: () => undefined,
-    scrollMoved: () => false,
     pointerHeld: () => false,
     pointerFocus: () => null,
     styleNodes: () => ({ hovered: null, active: null }),
@@ -295,13 +294,13 @@ describe("developer profiling", () => {
       outputMicros: 6000,
       receiptMicros: 7000,
       schedulingMicros: 8000,
+      totalMicros: 36000,
       outputBytes: 1234,
       caches: {
         lines: { hits: 1, misses: 2, evictions: 3 },
         glyphs: { hits: 4, misses: 5, evictions: 6 },
         rasters: { hits: 7, misses: 8, evictions: 9 },
       },
-      totalMicros: 36000,
     }));
     const enableCompletionReceipts = vi.fn<() => void>();
     profiler.attachSession({ enableCompletionReceipts, completionReceipt });
@@ -328,9 +327,9 @@ describe("developer profiling", () => {
         receipt_ms: 7,
         scheduling_ms: 8,
         total_ms: 36,
+      },
       output_bytes: 1234,
       caches: { glyphs: { hits: 4, misses: 5, evictions: 6 }, rasters: { evictions: 9 } },
-      },
     });
     expect(frame?.["total_ms"]).toEqual(expect.any(Number));
     const summary = profiler.finish();

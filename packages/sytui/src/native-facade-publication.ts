@@ -84,14 +84,12 @@ export function publishAcknowledgedNativeCommit(options: {
   /** Defer publication while the host still owns the prepared render lease. */
   readonly deferPublicationUntilCommit?: boolean;
   readonly interaction: InputInteractionHost | undefined;
-  readonly onNativeOverlayFollowup?: (pending: NativeFacadePendingCommit) => void;
   readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit) => void;
   readonly onPublished: (commit: NativeCommitEvidence) => void;
   readonly pendingCommits: Map<string, NativeFacadePendingCommit>;
   readonly pendingPublications: NativeFacadePendingPublication[];
   readonly routeBridge: NativeInteractionRouteBridge | null;
   readonly reportFailure?: ((error: unknown) => void) | undefined;
-  readonly skipNativeOverlayFollowup?: boolean;
 }): void {
   const { acknowledgement } = options;
   if (!acknowledgement.accepted) throw new Error("native session rejected an admitted commit");
@@ -110,15 +108,6 @@ export function publishAcknowledgedNativeCommit(options: {
     throw new Error("native applied commit witness does not match its acknowledgement");
   }
   const evidence = acknowledgedNativeEvidence(pending, pending.artifacts, applied);
-  const overlayFollowup =
-    options.skipNativeOverlayFollowup === true ? null : pending.nativeOverlayFollowup?.(applied);
-  if (overlayFollowup !== null && overlayFollowup !== undefined) {
-    if (options.onNativeOverlayFollowup === undefined) {
-      throw new Error("native overlay follow-up has no admission queue");
-    }
-    options.onNativeOverlayFollowup(overlayFollowup);
-    return;
-  }
   retainRootProjection(options.interaction, pending, applied, evidence, options.routeBridge);
   options.onAcceptedAppliedCommit?.(
     Object.freeze({

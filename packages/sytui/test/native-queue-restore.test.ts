@@ -38,15 +38,10 @@ vi.mock("../src/direct-style-states.ts", () => ({
 }));
 const handle = { session: 1n, node: 9n, generation: 1n };
 
-function entry(
-  rootEpoch: string,
-  restore?: () => void,
-  overlay = false,
-): NativeFacadePendingCommit {
+function entry(rootEpoch: string, restore?: () => void): NativeFacadePendingCommit {
   return {
     context: { rootEpoch },
     ...(restore === undefined ? {} : { direct: { restore } }),
-    ...(overlay ? { nativeOverlayFollowup: () => null } : {}),
   } as unknown as NativeFacadePendingCommit;
 }
 
@@ -65,22 +60,6 @@ describe("discarding never-admitted queued commits", () => {
     expect(other).not.toHaveBeenCalled();
     expect(queue).toHaveLength(1);
     expect(queue[0]?.context.rootEpoch).toBe("8");
-  });
-});
-
-describe("forcing a full native frame", () => {
-  it("restores the direct frame of a queued overlay follow-up and keeps other entries", () => {
-    const restored = vi.fn<() => void>();
-    const kept = vi.fn<() => void>();
-    const queue = [entry("7", restored, true), entry("7", kept)];
-    const reconciler = createNativeFacadeReconciler({
-      pendingCommitQueue: queue,
-      setNativeRootEpoch: vi.fn<(epoch: bigint) => void>(),
-    } as unknown as NativeFacadeReconcilerOptions<unknown>);
-    reconciler.forceNativeFullFrame();
-    expect(restored).toHaveBeenCalledOnce();
-    expect(kept).not.toHaveBeenCalled();
-    expect(queue).toHaveLength(1);
   });
 });
 
@@ -130,11 +109,10 @@ describe("a later empty commit of an already admitted direct frame", () => {
           emptyCommit: () => new Uint8Array([1]),
           events: {
             takeScroll: () => undefined,
-            scrollMoved: () => false,
             pointerHeld: () => false,
             pointerFocus: () => null,
           },
-          overlays: () => [],
+          overlays: () => ({ roots: [], handles: new Map() }),
           styleNodes: () => ({}),
           styleEvidence: () => ({}),
           generationOf: () => 1n,
@@ -162,7 +140,6 @@ describe("other paths that drop never-admitted queued frames", () => {
       { epoch: 7n } as never,
       {
         abortedRootEpochs: new Set(),
-        discardOverlayFollowups: vi.fn<() => void>(),
         output: { removeRootEpoch: vi.fn<() => void>() },
         onNativeRootAborted: undefined,
         pendingCommitQueue: queue,

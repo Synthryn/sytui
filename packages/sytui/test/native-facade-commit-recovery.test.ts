@@ -40,7 +40,6 @@ import {
   FakeNativeSession,
   FramedFakeNativeSession,
   requireNativeOutputWatermark,
-  overlayNodes,
 } from "./native-facade-fake-session.ts";
 
 import { requireArtifactPreparation, requireError, overlayTree } from "./native-facade-support.ts";
@@ -307,155 +306,6 @@ describe("native public facade bridge", () => {
     expect(cleared.styleStates).toEqual([{ node: "2", generation: "7", focus: false }]);
   });
 
-  it("discards a superseded natural overlay output before publishing it", async () => {
-    const { context, applied } = appliedRootCommit();
-    const pending: NativeFacadePendingCommit = Object.freeze({
-      artifacts: nativeInteractionArtifacts(),
-      bytes: Uint8Array.of(1),
-      context,
-      nativeOverlayFollowup: () => {
-        throw new Error("a superseded overlay must not be rebuilt");
-      },
-    });
-    const pendingCommits = new Map([["1", pending]]);
-    const currentArtifacts = Object.freeze({
-      ...nativeInteractionArtifacts(),
-      sceneRevision: "2",
-    });
-    const queued: Array<{ readonly discard: boolean; readonly watermark: NativeOutputWatermark }> =
-      [];
-    const output = {
-      removeRootEpoch: vi.fn<(rootEpoch: string) => void>(),
-      queue: vi.fn<
-        (
-          watermark: NativeOutputWatermark,
-          discard?: boolean,
-        ) => Promise<{ readonly watermarkSettled: boolean }>
-      >((watermark, discard = false) => {
-        queued.push({ discard, watermark });
-        return Promise.resolve({ watermarkSettled: true });
-      }),
-      settle: vi.fn<(watermark?: NativeOutputWatermark) => void>(),
-      remember: vi.fn<(watermark: NativeOutputWatermark) => void>(),
-    };
-    const aborted: Array<{ readonly frame: string; readonly rootEpoch: string }> = [];
-    const followups: NativeFacadePendingCommit[] = [];
-    const superseded = vi.fn<() => void>();
-    const correlations = vi.fn<(watermark: NativeOutputWatermark) => void>();
-    const published = vi.fn<(commit: NativeCommitEvidence) => void>();
-    const recoveryTransactions = new Set(["1"]);
-
-    await handleNativeFacadeCommitAcknowledged({
-      acknowledgement: { accepted: true, transaction: "1" },
-      applied,
-      abortedRootEpochs: new Set(),
-      pendingCommits,
-      output,
-      onNativeOutputCorrelation: correlations,
-      onNativeRootAborted: (correlation) => aborted.push(correlation),
-      disposed: () => false,
-      failure: () => null,
-      currentArtifacts,
-      deferPublicationUntilCommit: false,
-      interaction: undefined,
-      onNativeOverlaySuperseded: superseded,
-      onPublished: published,
-      onNativeOverlayFollowup: (followup) => followups.push(followup),
-      pendingPublications: [],
-      routeBridge: null,
-      nativeRecoveryTransactions: recoveryTransactions,
-      recoverableOutputFailure: () => null,
-      clearRecoverableOutputFailure: vi.fn<() => void>(),
-    });
-
-    expect(queued).toEqual([
-      {
-        discard: true,
-        watermark: { transaction: "1", frame: "frame-1", rootEpoch: "1" },
-      },
-    ]);
-    expect(aborted).toEqual([{ frame: "frame-1", rootEpoch: "1" }]);
-    expect(superseded).toHaveBeenCalledOnce();
-    expect(correlations).not.toHaveBeenCalled();
-    expect(followups).toEqual([]);
-    expect(published).not.toHaveBeenCalled();
-    expect(pendingCommits).toEqual(new Map());
-    expect(recoveryTransactions).toEqual(new Set());
-  });
-
-  it("rechecks an overlay drain when its root aborts while output is pending", async () => {
-    const { context, applied } = appliedRootCommit();
-    const pending = Object.freeze({
-      artifacts: nativeInteractionArtifacts(),
-      bytes: Uint8Array.of(1),
-      context,
-      nativeOverlayFollowup: () =>
-        Object.freeze({
-          artifacts: nativeInteractionArtifacts(),
-          bytes: Uint8Array.of(2),
-          context: { ...context, sceneRevision: "2" },
-        }),
-    }) satisfies NativeFacadePendingCommit;
-    const pendingCommits = new Map([["1", pending]]);
-    const abortedRootEpochs = new Set<string>();
-    const outputStarted = Promise.withResolvers<void>();
-    const releaseOutput = Promise.withResolvers<void>();
-    const queued: Array<{ readonly discard: boolean; readonly watermark: NativeOutputWatermark }> =
-      [];
-    const output = {
-      removeRootEpoch: vi.fn<(rootEpoch: string) => void>(),
-      queue: vi.fn<
-        (
-          watermark: NativeOutputWatermark,
-          discard?: boolean,
-        ) => Promise<{ readonly watermarkSettled: boolean }>
-      >(async (watermark, discard = false) => {
-        queued.push({ discard, watermark });
-        outputStarted.resolve();
-        await releaseOutput.promise;
-        return { watermarkSettled: true };
-      }),
-      settle: vi.fn<(watermark?: NativeOutputWatermark) => void>(),
-      remember: vi.fn<(watermark: NativeOutputWatermark) => void>(),
-    };
-    const canceled: Array<{ readonly frame: string; readonly rootEpoch: string }> = [];
-    const followups: NativeFacadePendingCommit[] = [];
-
-    const handling = handleNativeFacadeCommitAcknowledged({
-      acknowledgement: { accepted: true, transaction: "1" },
-      applied,
-      abortedRootEpochs,
-      pendingCommits,
-      output,
-      onNativeOutputCorrelation: undefined,
-      onNativeRootAborted: (correlation) => canceled.push(correlation),
-      disposed: () => false,
-      failure: () => null,
-      currentArtifacts: nativeInteractionArtifacts(),
-      deferPublicationUntilCommit: false,
-      interaction: undefined,
-      onNativeOverlayFollowup: (followup) => followups.push(followup),
-      onPublished: vi.fn<(commit: NativeCommitEvidence) => void>(),
-      pendingPublications: [],
-      routeBridge: null,
-      nativeRecoveryTransactions: new Set(["1"]),
-      recoverableOutputFailure: () => null,
-      clearRecoverableOutputFailure: vi.fn<() => void>(),
-    });
-
-    await outputStarted.promise;
-    abortedRootEpochs.add("1");
-    releaseOutput.resolve();
-    await handling;
-
-    expect(queued).toHaveLength(1);
-    expect(queued[0]?.discard).toBe(true);
-    expect(output.removeRootEpoch).toHaveBeenCalledWith("1");
-    expect(canceled).toEqual([{ frame: "frame-1", rootEpoch: "1" }]);
-    expect(followups).toEqual([]);
-    expect(pendingCommits).toEqual(new Map());
-  });
-
   it("continues discarding an aborted commit when its cancellation observer throws", async () => {
     const { context, applied } = appliedRootCommit();
     const pending = Object.freeze({ bytes: Uint8Array.of(1), context });
@@ -531,11 +381,10 @@ describe("native public facade bridge", () => {
     expect(pendingCommits).toEqual(new Map([["1", pending]]));
   });
 
-  it("diffs an admitted overlay follow-up against the presented frame", async () => {
+  it("places overlays in the commit that changes the tree, once per change", async () => {
     const viewport = { columns: 20, rows: 4 };
     const fixture = directSource({ current: null }, overlayTree("background"), viewport);
     const session = new FakeNativeSession();
-    session.placedNodes = () => overlayNodes(fixture.source);
     const writes: Uint8Array[] = [];
     const bridge = createNativeFacadeBridge({
       ...fixture,
@@ -549,49 +398,22 @@ describe("native public facade bridge", () => {
 
     await fixture.ready;
     await bridge.start();
-
-    expect(session.contexts).toHaveLength(2);
-    expect(session.contexts[0]?.fullFrame).not.toBe(true);
-    expect(session.contexts[1]?.fullFrame).not.toBe(true);
+    expect(session.contexts).toHaveLength(1);
     expect(writes).toHaveLength(1);
-    await bridge.dispose();
-  });
 
-  it("reuses a stable admitted overlay plan for an incremental background update", async () => {
-    const viewport = { columns: 20, rows: 4 };
-    const fixture = directSource({ current: null }, overlayTree("background"), viewport);
-    const session = new FakeNativeSession();
-    session.placedNodes = () => overlayNodes(fixture.source);
-    const writes: Uint8Array[] = [];
-    const bridge = createNativeFacadeBridge({
-      ...fixture,
-      viewport,
-      sessionFactory: () => session,
-      onOutput: (bytes) => {
-        writes.push(new Uint8Array(bytes));
-        return nativeOutputReceipt(bytes, writes.length);
-      },
-    });
-
-    await fixture.ready;
-    await bridge.start();
     fixture.commit(overlayTree("background updated"));
     await bridge.whenIdle();
+    expect(session.contexts).toHaveLength(2);
 
-    // The direct path never reuses the plan across a frame that changed the tree (its mutations
-    // may move overlay roots), so the background update is followed by a fresh follow-up commit
-    // that must re-admit the same plan: initial, plan, update, plan again.
-    expect(session.contexts).toHaveLength(4);
-    for (const context of session.contexts) expect(context.fullFrame).not.toBe(true);
-    expect(session.contexts[2]?.overlays).toBeUndefined();
-    expect(session.contexts[3]?.overlays).toEqual(session.contexts[1]?.overlays);
-    expect(session.commits[2]).not.toEqual(session.commits[1]);
-
-    // A frame that changes nothing keeps the admitted plan: no further follow-up is issued.
     fixture.commit();
     await bridge.whenIdle();
-    expect(session.contexts).toHaveLength(5);
-    expect(session.contexts[4]?.overlays).toEqual(session.contexts[1]?.overlays);
+    expect(session.contexts).toHaveLength(3);
+    const [first, ...later] = session.contexts;
+    const root = first?.overlays?.[0];
+    expect(root).toMatchObject({ kind: "retained", owner: "4", retainedRoot: "4" });
+    expect(root).toHaveProperty("placement", { kind: "within" });
+    expect(later.map((context) => context.overlays)).toEqual([first?.overlays, first?.overlays]);
+    expect(session.contexts.some((context) => context.fullFrame === true)).toBe(false);
     await bridge.dispose();
   });
 

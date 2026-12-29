@@ -8,10 +8,11 @@ use super::helpers::{
 };
 use super::limits::LayoutError;
 use super::model::{
-    LayoutNode, LayoutPlacement, LayoutRect, LayoutResult, LayoutScroll, LayoutScrollAxes,
-    LayoutSize,
+    LayoutNode, LayoutPlacement, LayoutRect, LayoutRequest, LayoutResult, LayoutScroll,
+    LayoutScrollAxes, LayoutSize,
 };
 use super::overlay_model::{LayoutOverlay, LayoutOverlayGeometry};
+use super::overlay_placement::placed_origins;
 use super::types::{NodeBox, NodePlacement};
 
 struct RetainedOwner<'node> {
@@ -60,6 +61,11 @@ impl SolveContext<'_, '_> {
                 }
             }
         }
+        let placed = placed_origins(
+            overlays,
+            |id| owners.get(&id).and_then(|owner| self.placements.get(owner.placement)),
+            viewport_clip.unwrap_or_default(),
+        )?;
         for overlay in overlays {
             let owner = owners
                 .get(&overlay.owner_id)
@@ -76,7 +82,14 @@ impl SolveContext<'_, '_> {
                     ))
                 })?;
             let placement = match overlay.geometry {
-                LayoutOverlayGeometry::Retained { root_id, x, y } => {
+                LayoutOverlayGeometry::Retained { root_id, .. }
+                | LayoutOverlayGeometry::Placed { root_id, .. } => {
+                    let (x, y) = match overlay.geometry {
+                        LayoutOverlayGeometry::Retained { x, y, .. } => (x, y),
+                        _ => placed.get(&root_id).copied().ok_or_else(|| {
+                            LayoutError::invalid("placed overlay root has no origin")
+                        })?,
+                    };
                     if origins.insert(root_id, (x, y)).is_some_and(|origin| origin != (x, y)) {
                         return Err(LayoutError::invalid(
                             "retained overlay root has conflicting projection origins",
@@ -128,6 +141,28 @@ impl SolveContext<'_, '_> {
             self.placements.push(placement);
         }
         Ok(())
+    }
+}
+
+impl LayoutRequest {
+    /// Drop the placed overlays whose owner this request does not lay out, such as a run of a
+    /// text that is laid out as one.
+    pub fn drop_overlays_without_layout(&mut self) {
+        let mut missing: BTreeSet<u64> = self
+            .overlays
+            .iter()
+            .filter(|overlay| matches!(overlay.geometry, LayoutOverlayGeometry::Placed { .. }))
+            .map(|overlay| overlay.owner_id)
+            .collect();
+        let mut stack = vec![&self.root];
+        while let Some(node) = stack.pop() {
+            if missing.is_empty() {
+                return;
+            }
+            missing.remove(&node.id);
+            stack.extend(node.children.iter().map(|child| &**child));
+        }
+        self.overlays.retain(|overlay| !missing.contains(&overlay.owner_id));
     }
 }
 
