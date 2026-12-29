@@ -9,7 +9,7 @@ use super::model::{
 use super::mouse_encoding::mouse_tracking_bytes;
 use crate::config::shift_click_reported;
 use crate::output::{
-    END_SYNCHRONIZED_OUTPUT, PendingControl, RESET_CURSOR_COLOR, RESET_CURSOR_SHAPE, RESET_STYLE,
+    END_SYNCHRONIZED_OUTPUT, PendingControl, RESET_CURSOR_COLOR, RESET_CURSOR_SHAPE, RESET_SCROLL_REGION, RESET_STYLE,
     SHOW_CURSOR, STRING_TERMINATOR,
 };
 use crate::{PlatformError, TerminalIo, TerminalIoError, TerminalPlatform};
@@ -703,6 +703,7 @@ where
             || self.output.cursor_hidden()
             || self.output.cursor_colored()
             || self.output.cursor_shaped()
+            || self.output.scroll_region()
             || self.intent.synchronized_output
             || self.intent.cursor_hidden
             || self.control_retry & (RETRY_SYNCHRONIZED_OUTPUT | RETRY_CURSOR) != 0;
@@ -747,6 +748,13 @@ where
         }
         if self.output.cursor_shaped()
             && let Err(error) = self.write_control(RESET_CURSOR_SHAPE)
+        {
+            self.control_retry |= RETRY_OUTPUT;
+            return Err(error.error);
+        }
+        // A frame cut short inside a scroll region would leave the shell scrolling in a strip.
+        if self.output.scroll_region()
+            && let Err(error) = self.write_control(RESET_SCROLL_REGION)
         {
             self.control_retry |= RETRY_OUTPUT;
             return Err(error.error);

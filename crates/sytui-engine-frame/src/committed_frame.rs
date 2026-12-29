@@ -308,6 +308,10 @@ pub fn finish_frame(
             diff_frames(None, screen)?
         } else if previous.is_some_and(|frame| frame.shares_screen_with(&composite)) {
             crate::FrameDiff::no_op(screen.columns(), screen.rows())
+        } else if options.ansi.scroll_grid.is_some_and(|(columns, rows)| {
+            (usize::from(columns), usize::from(rows)) == (screen.columns(), screen.rows())
+        }) {
+            crate::frame_diff::diff_frames_scrolling(previous_screen, screen)?
         } else {
             diff_frames(previous_screen, screen)?
         }

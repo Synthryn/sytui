@@ -312,6 +312,21 @@ fn restore_resets_a_cursor_shape_the_frames_set() {
 }
 
 #[test]
+fn restore_releases_a_scroll_region_a_cut_frame_left() {
+    let released = |frame: &[u8]| {
+        let io = FakeTerminalIo::default();
+        let platform = FakeTerminalPlatform::default();
+        let mut session = TerminalSession::open(io, platform).expect("fake platform opens");
+        session.write_frame(frame).expect("frame");
+        let written = session.io().output().len();
+        session.restore().expect("restore");
+        String::from_utf8_lossy(&session.io().output()[written..]).contains("\x1b[r")
+    };
+    assert!(released(b"\x1b[2;39r\x1b[2;1H"));
+    assert!(!released(b"\x1b[2;39r\x1b[2;1H\x1b[1M\x1b[r"));
+}
+
+#[test]
 fn restore_leaves_the_cursor_shape_alone_once_a_frame_reset_it() {
     let io = FakeTerminalIo::default();
     let platform = FakeTerminalPlatform::default();

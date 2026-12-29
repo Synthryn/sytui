@@ -267,9 +267,9 @@ fn a_page_replays_to_the_cell_model_in_few_bytes() {
     let change_bytes = replay(Some(&first), &second, &options, &mut terminal);
     assert_eq!(visible(&terminal), expected(&second, &styles), "page change replays to the model");
 
-    assert_eq!(first_bytes, 3893, "first frame size");
+    assert_eq!(first_bytes, 3911, "first frame size");
     // Unchanged cells are skipped: the label diff costs far less than any full repaint.
-    assert_eq!(change_bytes, 120, "page change size");
+    assert_eq!(change_bytes, 122, "page change size");
 }
 
 #[test]
@@ -301,7 +301,7 @@ fn full_repaint_of_a_new_page_stays_run_coalesced() {
     let bytes = replay(Some(&first), &swapped, &options, &mut terminal);
     assert_eq!(visible(&terminal), expected(&swapped, &styles));
 
-    assert_eq!(bytes, 2982, "full repaint size");
+    assert_eq!(bytes, 2984, "full repaint size");
 }
 
 #[test]
@@ -363,7 +363,7 @@ fn adjacent_box_drawing_shares_one_cursor_move_and_one_style() {
             .expect("encode");
     assert_eq!(
         frame.as_str(),
-        "\x1b[?2026h\x1b[1;1H\x1b[0;38;2;46;46;55;48;2;22;22;26m╭────╮\x1b[0m\x1b[?2026l"
+        "\x1b[?2026h\x1b[1;1H\x1b[0;38;2;46;46;55m\x1b[48;2;22;22;26m╭────╮\x1b[0m\x1b[?2026l"
     );
 }
 
@@ -380,6 +380,6 @@ fn a_gap_on_the_same_row_uses_a_relative_move() {
     .expect("encode");
     assert_eq!(
         frame.as_str(),
-        "\x1b[?2026h\x1b[1;1H\x1b[0;38;2;216;216;222;48;2;22;22;26mX\x1b[4CY\x1b[0m\x1b[?2026l"
+        "\x1b[?2026h\x1b[1;1H\x1b[0;38;2;216;216;222m\x1b[48;2;22;22;26mX\x1b[4CY\x1b[0m\x1b[?2026l"
     );
 }

@@ -2,7 +2,9 @@
 
 use std::fmt;
 
-use crate::{AnsiColor, CellRole, GlyphId, ScreenBuffer, ScreenBufferError, TextStyle};
+use crate::{
+    AnsiColor, CellRole, GlyphId, ScreenBuffer, ScreenBufferError, TextStyle, scroll::ScrollShift,
+};
 
 /// Maximum number of operations admitted in one frame diff.
 pub const MAX_FRAME_DIFF_OPERATIONS: usize = crate::MAX_SCREEN_CELLS.saturating_mul(2);
@@ -77,6 +79,7 @@ pub struct FrameDiff {
     caret_changed: bool,
     cursor_color: Option<[u8; 3]>,
     previous_cursor_color: Option<[u8; 3]>,
+    scroll: Option<ScrollShift>,
 }
 
 impl FrameDiff {
@@ -90,7 +93,13 @@ impl FrameDiff {
             caret_changed: false,
             cursor_color: None,
             previous_cursor_color: None,
+            scroll: None,
         }
+    }
+
+    /// The rows the terminal moves before the operations are written.
+    pub(crate) const fn scroll(&self) -> Option<ScrollShift> {
+        self.scroll
     }
 
     /// Where the terminal cursor belongs once the frame is drawn: the caret cell, if any.
@@ -175,7 +184,7 @@ impl FrameDiff {
     /// Return whether applying this diff changes no cells.
     #[must_use]
     pub fn is_noop(&self) -> bool {
-        self.operations.is_empty()
+        self.operations.is_empty() && self.scroll.is_none()
     }
 
     /// Return the number of operations.
@@ -219,7 +228,21 @@ impl From<ScreenBufferError> for FrameDiffError {
     }
 }
 
-/// Compute a sparse, span-atomic diff from `previous` to `next`.
+/// Like [`diff_frames`], but lets the terminal move a block of rows that only changed place.
+/// The terminal must show `previous` over its whole screen, at the size of the frames.
+pub(crate) fn diff_frames_scrolling(
+    previous: Option<&ScreenBuffer>,
+    next: &ScreenBuffer,
+) -> Result<FrameDiff, FrameDiffError> {
+    let shift = previous.and_then(|previous| {
+        crate::scroll::detect_shift(previous, next).map(|shift| (previous.scrolled(shift), shift))
+    });
+    let Some((shown, shift)) = shift else { return diff_frames(previous, next) };
+    Ok(FrameDiff { scroll: Some(shift), ..diff_frames(Some(&shown), next)? })
+}
+
+/// Compute a sparse, span-atomic diff from `previous` to `next`. A span that shows the same
+/// text in the same style where it was is unchanged, whatever source it came from.
 ///
 /// # Errors
 ///
@@ -236,8 +259,10 @@ pub fn diff_frames(
         operations.push(DiffOperation::Resize { columns, rows });
     }
 
+    // A resized screen is drawn afresh: nothing of the previous one is comparable.
+    let kept = previous.filter(|_| !resized);
     let mut starts = Vec::new();
-    if let Some(previous) = previous.filter(|_| !resized) {
+    if let Some(previous) = kept {
         collect_span_starts(previous, &mut starts);
     }
     collect_span_starts(next, &mut starts);
@@ -260,34 +285,34 @@ pub fn diff_frames(
             (Some(CellRole::Continuation { .. }), Some(CellRole::Head))
                 | (Some(CellRole::Head), Some(CellRole::Continuation { .. }))
         );
-        let old = previous.filter(|_| !resized).and_then(|screen| span_patch(screen, row, column));
-        let new = span_patch(next, row, column);
-        if new.as_ref().is_some_and(|patch| patch.cursor) {
+        let old = kept.and_then(|screen| span_look(screen, row, column));
+        let new = span_look(next, row, column);
+        if new.is_some_and(|span| span.cursor) {
             next_cursor = Some((row, column));
         }
-        cursor_was_visible |= old.as_ref().is_some_and(|patch| patch.cursor);
-        if old.as_ref() == new.as_ref() {
+        cursor_was_visible |= old.is_some_and(|span| span.cursor);
+        if old == new {
             continue;
         }
         if previous
             .filter(|_| !resized)
-            .is_some_and(|previous| same_blanks(previous, next, row, column, [&old, &new]))
+            .is_some_and(|previous| same_blanks(previous, next, row, column, [old, new]))
         {
             continue;
         }
         // A cleared span that becomes a styled fill is repainted by the style run, so
         // clearing it first would only draw every cell twice.
-        if let (Some(old), None) = (old.as_ref(), new.as_ref())
+        if let (Some(old), None) = (old, new)
             && !old.cursor
-            && is_covered_by_style_fill(previous.filter(|_| !resized), next, row, column, old.width)
+            && is_covered_by_style_fill(kept, next, row, column, old.width)
         {
             continue;
         }
         operations.push(DiffOperation::ReplaceSpan(SpanReplacement {
             row,
             column,
-            old_width: old.as_ref().map_or(0, |patch| patch.width),
-            new,
+            old_width: old.map_or(0, |span| span.width),
+            new: span_patch(next, row, column),
         }));
         if operations.len() > MAX_FRAME_DIFF_OPERATIONS {
             return Err(FrameDiffError::OperationLimitExceeded {
@@ -297,33 +322,12 @@ pub fn diff_frames(
         }
     }
 
-    collect_style_replacements(previous.filter(|_| !resized), next, &mut operations)?;
+    collect_style_replacements(kept, next, &mut operations)?;
     let blocks = scaled_block_tails(next);
     if !blocks.is_empty() {
         operations = skip_scaled_blocks(operations, &blocks);
     }
-    let first_change = usize::from(resized);
-    operations[first_change..].sort_by_key(|operation| {
-        if shifted_wide_span {
-            match operation {
-                DiffOperation::Resize { .. } => (0, 0, 0),
-                DiffOperation::ReplaceSpan(replacement) => {
-                    (replacement.row, usize::from(replacement.new.is_some()), replacement.column)
-                }
-                DiffOperation::ReplaceStyle(replacement) => {
-                    (replacement.row, 2, replacement.column)
-                }
-            }
-        } else {
-            match operation {
-                DiffOperation::Resize { .. } => (0, 0, 0),
-                DiffOperation::ReplaceSpan(replacement) => (replacement.row, replacement.column, 0),
-                DiffOperation::ReplaceStyle(replacement) => {
-                    (replacement.row, replacement.column, 1)
-                }
-            }
-        }
-    });
+    order_operations(&mut operations[usize::from(resized)..], shifted_wide_span);
 
     merge_adjacent_style_runs(&mut operations);
     Ok(FrameDiff {
@@ -335,7 +339,24 @@ pub fn diff_frames(
         caret_changed: false,
         cursor_color: None,
         previous_cursor_color: None,
+        scroll: None,
     })
+}
+
+/// Row by row, left to right. Where a wide span moved by one cell, a row's clearing writes go
+/// before its new spans and its fills after them.
+fn order_operations(operations: &mut [DiffOperation], shifted_wide_span: bool) {
+    operations.sort_by_key(|operation| match operation {
+        DiffOperation::Resize { .. } => (0, 0, 0),
+        DiffOperation::ReplaceSpan(replacement) if shifted_wide_span => {
+            (replacement.row, usize::from(replacement.new.is_some()), replacement.column)
+        }
+        DiffOperation::ReplaceStyle(replacement) if shifted_wide_span => {
+            (replacement.row, 2, replacement.column)
+        }
+        DiffOperation::ReplaceSpan(replacement) => (replacement.row, replacement.column, 0),
+        DiffOperation::ReplaceStyle(replacement) => (replacement.row, replacement.column, 1),
+    });
 }
 
 /// Whether the cells under the old and new span at `column` show the same blanks in both screens. A concealed glyph is
@@ -346,9 +367,9 @@ fn same_blanks(
     next: &ScreenBuffer,
     row: usize,
     column: usize,
-    patches: [&Option<SpanPatch>; 2],
+    spans: [Option<SpanLook<'_>>; 2],
 ) -> bool {
-    let width = patches.into_iter().flatten().map(|patch| patch.width).max().unwrap_or(1);
+    let width = spans.into_iter().flatten().map(|span| span.width).max().unwrap_or(1);
     let same = |mut cells: std::ops::Range<usize>| {
         cells.all(|cell| {
             blank_background(previous, row, cell)
@@ -368,7 +389,7 @@ fn same_blanks(
                 Some(CellRole::Continuation { head_column }) => head_column,
                 _ => cell,
             };
-            let span = span_patch(screen, row, head).map_or(1, |span| span.width);
+            let span = span_look(screen, row, head).map_or(1, |span| span.width);
             first = first.min(head);
             last = last.max(head.saturating_add(span));
         }
@@ -481,7 +502,7 @@ fn changed_fill_style(
     };
     let head = next.cell(row, head_column)?;
     let kept = previous.filter(|previous| {
-        span_patch(previous, row, head_column) == span_patch(next, row, head_column)
+        span_look(previous, row, head_column) == span_look(next, row, head_column)
     });
     // An unchanged span is not written again, so only this cell's own change repaints it.
     let shown = match kept {
@@ -582,20 +603,41 @@ fn collect_span_starts(screen: &ScreenBuffer, starts: &mut Vec<(usize, usize)>) 
     }
 }
 
-fn span_patch(screen: &ScreenBuffer, row: usize, column: usize) -> Option<SpanPatch> {
+/// What the terminal shows for one span.
+#[derive(Clone, Copy, PartialEq)]
+struct SpanLook<'screen> {
+    text: &'screen str,
+    width: usize,
+    style: TextStyle,
+    selected: bool,
+    cursor: bool,
+}
+
+fn span_look(screen: &ScreenBuffer, row: usize, column: usize) -> Option<SpanLook<'_>> {
     let cell = screen.cell(row, column)?;
     // Continuations belong to a head at another column and cannot anchor a patch.
     if cell.role() != CellRole::Head {
         return None;
     }
-    let glyph_id = cell.glyph_id()?;
-    let glyph = screen.glyph(glyph_id)?;
-    Some(SpanPatch {
-        glyph_id,
-        text: glyph.text().into(),
+    let glyph = screen.glyph(cell.glyph_id()?)?;
+    Some(SpanLook {
+        text: glyph.text(),
         width: glyph.width(),
         style: cell.style(),
         selected: cell.selected(),
         cursor: cell.cursor(),
+    })
+}
+
+fn span_patch(screen: &ScreenBuffer, row: usize, column: usize) -> Option<SpanPatch> {
+    let glyph_id = screen.cell(row, column)?.glyph_id()?;
+    let span = span_look(screen, row, column)?;
+    Some(SpanPatch {
+        glyph_id,
+        text: span.text.into(),
+        width: span.width,
+        style: span.style,
+        selected: span.selected,
+        cursor: span.cursor,
     })
 }

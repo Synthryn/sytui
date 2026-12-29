@@ -167,6 +167,26 @@ impl ScreenBuffer {
             && self.storage.shares(&other.storage)
     }
 
+    /// The screen a terminal shows after moving the rows of `shift`: the rows left behind are
+    /// blank. Only for comparing with the next frame; glyph reference counts stay as they were.
+    #[must_use]
+    pub(crate) fn scrolled(&self, shift: crate::scroll::ScrollShift) -> Self {
+        let mut shown = self.clone();
+        let columns = self.columns;
+        for row in shift.top..shift.bottom {
+            let source = row
+                .checked_add_signed(shift.lines)
+                .filter(|source| (shift.top..shift.bottom).contains(source));
+            let target = &mut shown.storage.cells[row * columns..(row + 1) * columns];
+            match source {
+                Some(source) => target
+                    .copy_from_slice(&self.storage.cells[source * columns..(source + 1) * columns]),
+                None => target.fill(ScreenCell::empty()),
+            }
+        }
+        shown
+    }
+
     /// Return the number of cells in the screen.
     #[must_use]
     pub fn cell_count(&self) -> usize {

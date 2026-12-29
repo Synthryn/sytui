@@ -10,6 +10,7 @@ mod raster;
 mod render;
 mod render_cache;
 mod screen;
+mod scroll;
 
 use sytui_engine_core::{EngineError, EngineResult, RichStyleMeasure, Span, Stage};
 use sytui_engine_graphics::{

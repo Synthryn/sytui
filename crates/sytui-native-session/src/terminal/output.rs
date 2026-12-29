@@ -279,6 +279,25 @@ impl NativeTerminal {
         })
     }
 
+    /// The screen's size when the next cell frame may move rows with the terminal's own commands:
+    /// it owns the whole alternate screen and no picture lies on it. A split footer shares the
+    /// screen with the shell's history.
+    pub(crate) fn scroll_grid(&self) -> Option<(u16, u16)> {
+        let intent = match &self.backend {
+            NativeTerminalBackend::Physical { session, .. } => session.restore_intent(),
+            NativeTerminalBackend::Injected { session, .. } => session.restore_intent(),
+        };
+        let owned = intent.alternate_screen
+            && self.footer_region().is_none()
+            && !self.renders_kitty_graphics()
+            && !self.has_graphics_state()
+            && !self.static_probe_image_resident();
+        owned.then(|| {
+            let size = self.session_size();
+            (size.columns, size.rows)
+        })
+    }
+
     pub(crate) fn resize(&mut self, columns: u16, rows: u16) -> BindingResult<TerminalSize> {
         if columns == 0 || rows == 0 {
             return Err(BindingError::invalid_input("native terminal dimensions must be non-zero"));

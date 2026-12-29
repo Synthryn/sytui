@@ -67,6 +67,7 @@ pub(in crate::session) fn frame_options(
     options.ansi.full_frame = context.full_frame;
     options.ansi.capabilities = AnsiCapabilities { color_depth, synchronized_output, cursor, osc8 };
     options.ansi.plain_output = plain_output;
+    options.ansi.scroll_grid = terminal.scroll_grid();
     options.ansi.maximum_bytes = terminal.maximum_output()?;
     Ok(options)
 }
