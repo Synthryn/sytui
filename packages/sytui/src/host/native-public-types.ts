@@ -243,6 +243,8 @@ export interface NativeAppliedCommit {
   readonly ansiSpans?: readonly NativeAnsiSpan[];
   /** Microseconds until the next frame a transition or animation needs; absent when idle. */
   readonly motionWakeDelayMicros?: string;
+  /** The nodes marked `data-exiting` whose transitions are over or never started. */
+  readonly settledExits?: readonly string[];
 }
 
 export interface NativeSceneNodeSnapshot {

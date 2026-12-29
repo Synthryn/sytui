@@ -9,7 +9,9 @@ mod style_fixture;
 use graphics_transform_common::*;
 
 use std::collections::BTreeSet;
-use sytui_engine::{CommittedFrame, Engine, GraphicsDeferral, GraphicsFramePlan, LayoutViewport};
+use sytui_engine::{
+    CommittedFrame, Engine, GraphicsDeferral, GraphicsFramePlan, LayoutResult, LayoutViewport,
+};
 use sytui_protocol::{
     BoundedText, HostHandle, MAX_TEXT_BYTES, Mutation, PropertyValue, StylePaintColor,
     StyleShadowValue,
@@ -106,21 +108,59 @@ fn a_zero_scale_paints_nothing() {
     );
 }
 
+fn cell_frame(engine: &mut Engine) -> (CommittedFrame, LayoutResult) {
+    engine.set_pixel_route(false);
+    let viewport = LayoutViewport { columns: u32::from(COLUMNS), rows: u32::from(ROWS) };
+    let layout = engine.layout(viewport).expect("layout");
+    (engine.commit_frame(COLUMNS).expect("cell frame"), layout)
+}
+
+fn placed(layout: &LayoutResult, id: u64) -> (i32, i32, bool) {
+    let placement = layout.placements.iter().find(|placement| placement.id == id).expect("placed");
+    (placement.rect.x, placement.rect.y, placement.visible)
+}
+
 #[test]
-fn the_cell_route_keeps_the_layout_box() {
-    // The rounded card and the flat one.
+fn the_cell_route_translates_a_box_and_its_content_by_whole_cells() {
+    // Two columns right is where a spacer two columns wider would put the card.
     for build in [scene, flat_scene] {
-        let cells = |card_styles: &[(&str, &str)]| {
-            let mut engine = build(card_styles);
-            let viewport = LayoutViewport { columns: u32::from(COLUMNS), rows: u32::from(ROWS) };
-            engine.layout(viewport).expect("layout");
-            engine.commit_frame(COLUMNS).expect("cell frame")
-        };
-        let plain = cells(&[]);
-        let moved = cells(&[("translate", "24 0 0 0 0 0"), ("scale", "2 2")]);
-        assert_eq!(plain.ansi().as_str(), moved.ansi().as_str());
-        assert_eq!(plain.screen(), moved.screen());
+        let mut wider = build(&[]);
+        amend(&mut wider, vec![style(handle(2), "width", PropertyValue::Integer(12))]);
+        let (moved, _) = cell_frame(&mut build(&[("translate", "16 0 0 0 0 0")]));
+        assert_eq!(moved.screen(), cell_frame(&mut wider).0.screen());
     }
+    let mut engine = scene_with_child(&[("translate", "0 -50 0 16 0 0")], true);
+    let (_, layout) = cell_frame(&mut engine);
+    assert_eq!(placed(&layout, 3), (6, 1, true), "-50% of eight columns, 16px of rows");
+    assert_eq!(placed(&layout, 4), (6, 1, true), "the child goes with its box");
+}
+
+#[test]
+fn half_a_cell_and_scale_leave_a_box_on_its_cells() {
+    let (plain, _) = cell_frame(&mut scene(&[]));
+    let (same, _) = cell_frame(&mut scene(&[("translate", "4 0 0 8 0 0"), ("scale", "2 2")]));
+    assert_eq!(plain.screen(), same.screen());
+}
+
+#[test]
+fn a_box_translated_past_the_viewport_is_not_visible() {
+    let (_, layout) = cell_frame(&mut scene(&[("translate", "0 300 0 0 0 0")]));
+    assert_eq!(placed(&layout, 3), (34, 0, false));
+}
+
+#[test]
+fn an_exiting_box_with_nothing_to_play_is_settled() {
+    let mut engine = scene(&[]);
+    assert!(engine.settled_exits().is_empty());
+    amend(
+        &mut engine,
+        vec![Mutation::SetProperty {
+            handle: handle(3),
+            name: BoundedText::try_from_str("data-exiting", 64).expect("name"),
+            value: PropertyValue::Bool(true),
+        }],
+    );
+    assert_eq!(engine.settled_exits(), [handle(3).node()]);
 }
 
 #[test]

@@ -44,7 +44,91 @@ pub(super) fn signed_time_ms(tokens: &[Tok]) -> Res<i64> {
     Ok(ms.round() as i64)
 }
 
-/// Canonical timing text: a named curve, `cubic-bezier(x1,y1,x2,y2)` or `steps(n,start|end)`.
+/// One time as a number, several as a comma list kept as text.
+fn time_field(key: &'static str, times: &[i64]) -> (&'static str, LoweredValue) {
+    let value = match times {
+        [only] => LoweredValue::Integer(*only),
+        _ => LoweredValue::Text(times.iter().map(i64::to_string).collect::<Vec<_>>().join(",")),
+    };
+    (key, value)
+}
+
+/// `transition-duration` and `transition-delay`: a comma list of times, one per property.
+pub(super) fn transition_times(key: &'static str, tokens: &[Tok]) -> Res<Fields> {
+    let times = split_commas(tokens).into_iter().map(time_ms).collect::<Res<Vec<_>>>()?;
+    if times.is_empty() {
+        return invalid("expected a time such as 150ms or 0.2s");
+    }
+    Ok(vec![time_field(key, &times)])
+}
+
+/// `transition-timing-function`: a comma list of curves, joined with `;` because a curve's own
+/// text holds commas.
+pub(super) fn timing_function(tokens: &[Tok]) -> Res<Fields> {
+    let curves = split_commas(tokens).into_iter().map(timing_text).collect::<Res<Vec<_>>>()?;
+    if curves.is_empty() {
+        return invalid("expected a timing function");
+    }
+    one("transition-timing-function", LoweredValue::Text(curves.join(";")))
+}
+
+/// `linear()` stops as `output input` pairs. A missing input is 0 at the start, 1 at the end and
+/// spread evenly between its neighbours; none goes back.
+fn linear_text(args: &[Tok]) -> Res<String> {
+    let mut points: Vec<(f64, Option<f64>)> = Vec::new();
+    for group in split_commas(args) {
+        let (mut output, mut inputs) = (None, Vec::new());
+        for token in group {
+            match token {
+                Tok::Num(value) if output.is_none() => output = Some(*value),
+                Tok::Pct(value) => inputs.push(*value / 100.0),
+                _ => return invalid("a linear() stop is a number and up to two percentages"),
+            }
+        }
+        let Some(output) = output else { return invalid("a linear() stop needs a number") };
+        match inputs.as_slice() {
+            [] => points.push((output, None)),
+            [_] | [_, _] => points.extend(inputs.iter().map(|input| (output, Some(*input)))),
+            _ => return invalid("a linear() stop takes at most two percentages"),
+        }
+    }
+    if points.len() < 2 {
+        return invalid("linear() takes at least two stops");
+    }
+    let last = points.len() - 1;
+    points[0].1.get_or_insert(0.0);
+    let mut reached = f64::MIN;
+    for (_, input) in &mut points {
+        if let Some(input) = input {
+            reached = input.max(reached);
+            *input = reached;
+        }
+    }
+    points[last].1.get_or_insert(reached.max(1.0));
+    let mut inputs: Vec<f64> = Vec::with_capacity(points.len());
+    for (index, (_, input)) in points.iter().enumerate() {
+        let input = input.unwrap_or_else(|| {
+            let before = inputs.last().copied().unwrap_or(0.0);
+            let mut ahead = points[index..].iter().enumerate();
+            let (gap, next) = ahead
+                .find_map(|(gap, (_, input))| input.map(|input| (gap, input)))
+                .unwrap_or((1, 1.0));
+            #[expect(clippy::cast_precision_loss, reason = "a handful of stops")]
+            let step = (next - before) / (gap + 1) as f64;
+            before + step
+        });
+        inputs.push(input);
+    }
+    let pairs: Vec<String> = points
+        .iter()
+        .zip(&inputs)
+        .map(|((output, _), input)| format!("{output} {input}"))
+        .collect();
+    Ok(format!("linear({})", pairs.join(",")))
+}
+
+/// Canonical timing text: a named curve, `cubic-bezier(x1,y1,x2,y2)`,
+/// `steps(n,start|end|none|both)` or `linear(output input,…)`.
 pub(super) fn timing_text(tokens: &[Tok]) -> Res<String> {
     match tokens {
         [Tok::Ident(word)]
@@ -78,11 +162,17 @@ pub(super) fn timing_text(tokens: &[Tok]) -> Res<String> {
                 None => "end",
                 Some([Tok::Ident(word)]) if word == "start" || word == "jump-start" => "start",
                 Some([Tok::Ident(word)]) if word == "end" || word == "jump-end" => "end",
-                Some(_) => return unsupported("this step position is not built; use start or end"),
+                Some([Tok::Ident(word)]) if word == "jump-none" => "none",
+                Some([Tok::Ident(word)]) if word == "jump-both" => "both",
+                Some(_) => return invalid("unknown step position"),
             };
+            if count.fract() != 0.0 || count < if position == "none" { 2.0 } else { 1.0 } {
+                return invalid("steps() takes a whole number of steps, at least 2 with jump-none");
+            }
             Ok(format!("steps({count},{position})"))
         }
-        _ => unsupported("timing function is not a bounded named curve, cubic-bezier or steps"),
+        [Tok::Func(name, args)] if name == "linear" => linear_text(args),
+        _ => unsupported("timing function is not a named curve, cubic-bezier, steps or linear"),
     }
 }
 
@@ -146,16 +236,16 @@ pub(super) fn animation(tokens: &[Tok]) -> Res<Fields> {
     ])
 }
 
-/// `transition` shorthand: a comma list of `[property] [duration] [timing] [delay] [behavior]`. An
-/// element has one timing, so items whose timings differ are refused instead of played wrongly.
-/// `allow-discrete` comes out as a `transition-behavior` field, which lowering reports and drops.
+/// `transition` shorthand: a comma list of `[property] [duration] [timing] [delay] [behavior]`,
+/// each item with its own timing. `allow-discrete` comes out as a `transition-behavior` field,
+/// which lowering reports and drops.
 pub(super) fn transition_shorthand(tokens: &[Tok]) -> Res<Fields> {
     if is_none(tokens) {
         return one("transition-property", LoweredValue::Keyword("none"));
     }
     let mut names = Vec::new();
+    let (mut durations, mut delays, mut curves) = (Vec::new(), Vec::new(), Vec::new());
     let mut discrete = false;
-    let mut shared: Option<(i64, i64, String)> = None;
     for group in split_commas(tokens) {
         let (mut name, mut timing, mut times) = ("all".to_owned(), "ease".to_owned(), Vec::new());
         for token in group {
@@ -172,22 +262,29 @@ pub(super) fn transition_shorthand(tokens: &[Tok]) -> Res<Fields> {
                 _ => return invalid("unexpected token in transition"),
             }
         }
-        let item =
-            (times.first().copied().unwrap_or(0), times.get(1).copied().unwrap_or(0), timing);
-        if shared.as_ref().is_some_and(|other| *other != item) {
-            return unsupported(
-                "the transitions of one element share one duration, delay and curve",
-            );
-        }
-        shared = Some(item);
+        durations.push(times.first().copied().unwrap_or(0));
+        delays.push(times.get(1).copied().unwrap_or(0));
+        curves.push(timing);
         names.push(name);
     }
-    let Some((duration, delay, timing)) = shared else { return invalid("empty transition") };
+    if names.is_empty() {
+        return invalid("empty transition");
+    }
+    // One value stands for every property.
+    if durations.windows(2).all(|pair| pair[0] == pair[1]) {
+        durations.truncate(1);
+    }
+    if delays.windows(2).all(|pair| pair[0] == pair[1]) {
+        delays.truncate(1);
+    }
+    if curves.windows(2).all(|pair| pair[0] == pair[1]) {
+        curves.truncate(1);
+    }
     let mut fields = vec![
         ("transition-property", LoweredValue::Text(names.join(","))),
-        ("transition-duration", LoweredValue::Integer(duration)),
-        ("transition-delay", LoweredValue::Integer(delay)),
-        ("transition-timing-function", LoweredValue::Text(timing)),
+        time_field("transition-duration", &durations),
+        time_field("transition-delay", &delays),
+        ("transition-timing-function", LoweredValue::Text(curves.join(";"))),
     ];
     if discrete {
         fields.push(("transition-behavior", LoweredValue::Keyword("allow-discrete")));

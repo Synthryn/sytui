@@ -1,5 +1,5 @@
 import { createElement as h, type CSSProperties, type ReactElement } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { DirectHandle, DirectRect } from "../../src/react/index.ts";
 import { Button } from "../../src/components/button/index.ts";
 import { Dialog } from "../../src/components/dialog/index.ts";
@@ -7,14 +7,12 @@ import { DialogTrigger } from "../../src/components/popover/index.ts";
 import { Sheet, type SheetSide } from "../../src/components/sheet/index.ts";
 import { getFocused } from "../../src/direct-focus.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
-import { PixelRouteContext } from "../../src/components/shared/route.ts";
 
 const SIZE = { columns: 40, rows: 14 };
 
-/** Runs the pending slide (0 ms) or exit (200 ms) timer and commits what it set. */
-async function elapse(view: Mounted, element: ReactElement): Promise<void> {
-  vi.advanceTimersByTime(200);
-  await view.rerender(element);
+/** Runs the pending slide and lets the panel's transition end on the motion clock. */
+async function elapse(view: Mounted): Promise<void> {
+  await view.user.advanceTime(400);
 }
 
 function page(
@@ -46,13 +44,7 @@ function page(
 }
 
 describe("Sheet", () => {
-  beforeEach(() => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  });
-  afterEach(async () => {
-    vi.useRealTimers();
-    await unmountAll();
-  });
+  afterEach(unmountAll);
 
   it.each([
     ["left", { column: 0, row: 0, width: SIZE.columns / 2, height: SIZE.rows }],
@@ -63,6 +55,7 @@ describe("Sheet", () => {
     const refs: { panel?: DirectHandle | null } = {};
     const view = await mount(page(side, refs, []), SIZE);
     await view.user.press(view.getByText("open"));
+    await elapse(view);
     expect(panelRect(refs)).toMatchObject(expected);
   });
 
@@ -92,7 +85,7 @@ describe("Sheet", () => {
       );
     const view = await mount(sheet(), SIZE);
     await view.user.press(view.getByText("open"));
-    await elapse(view, sheet());
+    await elapse(view);
     expect(styles[0]).toEqual({ translate: from });
     expect(styles.at(-1)).toMatchObject({
       translate: "0px 0px",
@@ -104,6 +97,7 @@ describe("Sheet", () => {
     const refs: { panel?: DirectHandle | null } = {};
     const view = await mount(page(undefined, refs, []), SIZE);
     await view.user.press(view.getByText("open"));
+    await elapse(view);
     const rect = panelRect(refs);
     expect(rect.column + rect.width).toBe(SIZE.columns);
   });
@@ -121,12 +115,12 @@ describe("Sheet", () => {
     await view.user.press(underlay);
     expect(log).toEqual([]);
     await view.user.keyboard("{Escape}");
-    await elapse(view, element);
+    await elapse(view);
     expect(view.queryByText("Close")).toBeNull();
     expect(getFocused()?.id).toBe("open");
     await view.user.keyboard("{Enter}");
     await view.user.press(view.getByText("Close"));
-    await elapse(view, element);
+    await elapse(view);
     expect(view.queryByText("Close")).toBeNull();
   });
 
@@ -168,7 +162,7 @@ describe("Sheet", () => {
     const view = await mount(element, SIZE);
     await view.user.press(view.getByText("open"));
     await view.user.pointer({ column: 1, row: 8 });
-    await elapse(view, element);
+    await elapse(view);
     expect(view.queryByText("Close")).toBeNull();
   });
 
@@ -179,40 +173,73 @@ describe("Sheet", () => {
     ["bottom", "0px 100%"],
   ] as const)("slides back out through the %s edge on close, then unmounts", async (side, to) => {
     const seen: { exiting: boolean; style: CSSProperties | undefined }[] = [];
-    // Only the pixel route draws the slide; cells close at once.
     const sheet = (): ReactElement =>
       h(
-        PixelRouteContext.Provider,
-        { value: true },
+        DialogTrigger,
+        null,
+        h(Button, { id: "open" }, "open"),
         h(
-          DialogTrigger,
-          null,
-          h(Button, { id: "open" }, "open"),
-          h(
-            Sheet,
-            {
-              side,
-              style: ({ isExiting, defaultStyle }) => {
-                seen.push({ exiting: isExiting, style: defaultStyle });
-                return { ...defaultStyle };
-              },
+          Sheet,
+          {
+            side,
+            style: ({ isExiting, defaultStyle }) => {
+              seen.push({ exiting: isExiting, style: defaultStyle });
+              return { ...defaultStyle };
             },
-            h(Dialog, { "aria-label": "Panel" }, h(Button, { slot: "close" }, "Close")),
-          ),
+          },
+          h(Dialog, { "aria-label": "Panel" }, h(Button, { slot: "close" }, "Close")),
         ),
       );
     const view = await mount(sheet(), SIZE);
     await view.user.press(view.getByText("open"));
-    await elapse(view, sheet());
+    await elapse(view);
     expect(seen.at(-1)?.style?.translate).toBe("0px 0px");
     expect(seen.some((entry) => entry.exiting)).toBe(false);
     await view.user.press(view.getByText("Close"));
     const exit = seen.find((entry) => entry.exiting);
     expect(exit?.style).toMatchObject({ translate: to, transitionProperty: "translate" });
-    await elapse(view, sheet());
+    await elapse(view);
+    expect(view.queryByText("Close")).toBeNull();
+  });
+
+  it("stays mounted until a longer way out than the theme's default has ended", async () => {
+    const view = await mount(slowExit(), SIZE);
+    await view.user.press(view.getByText("open"));
+    await elapse(view);
+    await view.user.press(view.getByText("Close"));
+    await view.user.advanceTime(450);
+    expect(view.queryByText("Close")).not.toBeNull();
+    await view.user.advanceTime(300);
+    expect(view.queryByText("Close")).toBeNull();
+  });
+
+  it("is removed at once with reduced motion", async () => {
+    const view = await mount(slowExit(), { ...SIZE, styleEnvironment: { reducedMotion: true } });
+    await view.user.press(view.getByText("open"));
+    await view.user.advanceTime(0);
+    await view.user.press(view.getByText("Close"));
+    await view.user.advanceTime(0);
     expect(view.queryByText("Close")).toBeNull();
   });
 });
+
+function slowExit(): ReactElement {
+  return h(
+    DialogTrigger,
+    null,
+    h(Button, { id: "open" }, "open"),
+    h(
+      Sheet,
+      {
+        style: ({ isExiting, defaultStyle }) => ({
+          ...defaultStyle,
+          ...(isExiting ? { transitionDuration: "600ms" } : {}),
+        }),
+      },
+      h(Dialog, { "aria-label": "Panel" }, h(Button, { slot: "close" }, "Close")),
+    ),
+  );
+}
 
 function panelRect(refs: { panel?: DirectHandle | null }): DirectRect {
   const found = refs.panel?.getRect();

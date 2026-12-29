@@ -3,8 +3,7 @@ use std::collections::BTreeMap;
 use sytui_protocol::{NodeId, PropertyValue};
 
 use super::{
-    Declared, FRAME_MICROS, Keyframes, MotionEasing, MotionRepeat, MotionTiming, NodeMotion,
-    ProgramMotion, Shown,
+    Curve, Declared, FRAME_MICROS, Keyframes, MotionRepeat, NodeMotion, ProgramMotion, Shown, Timed,
 };
 use crate::style_css::LoweredValue;
 
@@ -169,14 +168,12 @@ fn bounce_hops_one_row_for_the_first_and_last_quarter() {
 
 #[test]
 fn a_linear_spin_wakes_only_at_each_quarter_turn() {
-    let timing = MotionTiming::new(1000)
-        .with_easing(MotionEasing::Linear)
-        .with_repeat(MotionRepeat::Infinite);
+    let mut timing = Timed::new(1000, 0, Curve::LINEAR);
+    timing.timing = timing.timing.with_repeat(MotionRepeat::Infinite);
     let mut state = NodeMotion {
         declared: Declared {
-            properties: Vec::new(),
-            timing: MotionTiming::new(0),
-            animation: Some((Keyframes::Spin, timing)),
+            transitions: Vec::new(),
+            animation: Some((Keyframes::Spin, timing.clone())),
             advance_ms: 0,
         },
         authored: BTreeMap::new(),
@@ -267,4 +264,98 @@ fn a_delayed_animation_waits_and_a_negative_delay_starts_part_way() {
     };
     assert_eq!(pulse(200), None, "nothing plays before the delay is over");
     assert_eq!(pulse(-500), Some(PropertyValue::Integer(127)), "half way through at once");
+}
+
+/// A node with `opacity` or `translate` going from its initial value to the given one at time 0.
+fn started(declared: &Declarations, key: &str, to: PropertyValue) -> ProgramMotion {
+    let mut motion = ProgramMotion::default();
+    motion.restyle(node(), declared, false, &mut BTreeMap::new(), &BTreeMap::new());
+    motion.restyle(node(), declared, false, &mut styled(key, to), &BTreeMap::new());
+    motion
+}
+
+fn at(motion: &mut ProgramMotion, micros: u64, key: &str) -> Option<PropertyValue> {
+    motion.now_micros = micros;
+    shown(&motion.frames()[0].1, key)
+}
+
+fn text_value(value: &str) -> PropertyValue {
+    PropertyValue::Text(sytui_protocol::BoundedText::try_from_str(value, 64).expect("text"))
+}
+
+#[test]
+fn a_transition_clock_starts_at_the_first_frame_drawn_with_it() {
+    let declared = transition("opacity", 100, "linear");
+    let mut motion = started(&declared, "opacity", PropertyValue::Integer(0));
+    motion.frame_drawn(80_000);
+    assert!(motion.transitioning(node()));
+    assert_eq!(at(&mut motion, 130_000, "opacity"), Some(PropertyValue::Integer(128)));
+    motion.frame_drawn(150_000);
+    assert_eq!(at(&mut motion, 180_000, "opacity"), Some(PropertyValue::Integer(0)), "ran once");
+    assert!(!motion.transitioning(node()), "over");
+}
+
+#[test]
+fn each_property_transitions_with_its_own_duration_delay_and_curve() {
+    let declared = vec![
+        ("transition-property", LoweredValue::Text("opacity,background-color".to_owned())),
+        ("transition-duration", LoweredValue::Text("100,400".to_owned())),
+        ("transition-timing-function", LoweredValue::Text("linear".to_owned())),
+    ];
+    let mut motion = ProgramMotion::default();
+    let mut styles = styled("background", color("000000"));
+    motion.restyle(node(), &declared, false, &mut styles, &BTreeMap::new());
+    let before = styles.clone();
+    let mut styles = styled("background", color("ffffff"));
+    styles.insert("opacity".to_owned(), PropertyValue::Integer(0));
+    motion.restyle(node(), &declared, false, &mut styles, &before);
+    motion.now_micros = 100_000;
+    let frames = motion.frames();
+    assert_eq!(shown(&frames[0].1, "opacity"), Some(PropertyValue::Integer(0)));
+    assert_eq!(shown(&frames[0].1, "background"), Some(color("3f3f3f")));
+}
+
+#[test]
+fn linear_points_and_jump_steps_shape_the_progress() {
+    let fade = |timing: &str, micros: u64| {
+        let declared = transition("opacity", 100, timing);
+        let mut motion = started(&declared, "opacity", PropertyValue::Integer(0));
+        at(&mut motion, micros, "opacity")
+    };
+    let alpha = |value| Some(PropertyValue::Integer(value));
+    assert_eq!(fade("linear(0 0,1 0.25,1 1)", 50_000), alpha(0));
+    assert_eq!(fade("linear(0 0,0.5 0.5,0.5 1)", 75_000), alpha(128));
+    assert_eq!(fade("steps(3,none)", 10_000), alpha(255), "holds the start");
+    assert_eq!(fade("steps(3,none)", 80_000), alpha(0), "reaches the end early");
+    assert_eq!(fade("steps(2,both)", 10_000), alpha(171), "leaves the start at once");
+}
+
+#[test]
+fn an_overshooting_curve_takes_a_translation_past_its_end_but_not_a_colour() {
+    let declared = transition("translate", 100, "cubic-bezier(0.5,2,0.5,1)");
+    let mut motion = started(&declared, "translate", text_value("10 0 0 0 0 0"));
+    let Some(PropertyValue::Text(value)) = at(&mut motion, 60_000, "translate") else {
+        panic!("a translation")
+    };
+    let x: f64 = value.as_str().split(' ').next().and_then(|x| x.parse().ok()).expect("x");
+    assert!(x > 10.0, "{x}");
+}
+
+#[test]
+fn a_scale_has_no_track_on_cells() {
+    let declared = transition("scale", 100, "linear");
+    let mut motion = ProgramMotion::default();
+    motion.set_cell_frames(true);
+    motion.restyle(node(), &declared, false, &mut BTreeMap::new(), &BTreeMap::new());
+    let mut styles = styled("scale", text_value("2 2"));
+    motion.restyle(node(), &declared, false, &mut styles, &BTreeMap::new());
+    assert_eq!(styles.get("scale"), Some(&text_value("2 2")));
+    assert_eq!(motion.wake_delay(|_| true), None);
+}
+
+#[test]
+fn a_box_moving_in_from_out_of_sight_keeps_the_clock_running() {
+    let declared = transition("translate", 100, "linear");
+    let motion = started(&declared, "translate", text_value("10 0 0 0 0 0"));
+    assert_eq!(motion.wake_delay(|_| false), Some(FRAME_MICROS));
 }

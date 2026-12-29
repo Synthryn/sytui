@@ -26,7 +26,8 @@ use flex::{
     justify_content, justify_item, overflow_value, place,
 };
 use motion::{
-    animation, signed_time_ms, time_ms, timing_text, transition_property, transition_shorthand,
+    animation, signed_time_ms, timing_function, transition_property, transition_shorthand,
+    transition_times,
 };
 use scroll::scrolling;
 
@@ -518,10 +519,8 @@ pub(super) const DISCRETE_DROPPED: &str =
 fn lower_motion(property: &str, tokens: &[Tok]) -> Res<Fields> {
     match property {
         "transition-property" => transition_property(tokens),
-        "transition-duration" => {
-            one("transition-duration", LoweredValue::Integer(time_ms(tokens)?))
-        }
-        "transition-delay" => one("transition-delay", LoweredValue::Integer(time_ms(tokens)?)),
+        "transition-duration" => transition_times("transition-duration", tokens),
+        "transition-delay" => transition_times("transition-delay", tokens),
         "transition-timing-function" => timing_function(tokens),
         "transition-behavior" => route_limited(
             tokens.iter().all(|token| {
@@ -562,14 +561,6 @@ fn overflow_pair(tokens: &[Tok]) -> Res<Fields> {
         ("overflow-x", LoweredValue::Keyword(overflow_value(std::slice::from_ref(x))?)),
         ("overflow-y", LoweredValue::Keyword(overflow_value(std::slice::from_ref(y))?)),
     ])
-}
-
-fn timing_function(tokens: &[Tok]) -> Res<Fields> {
-    let groups = split_commas(tokens);
-    let Some(first) = groups.first() else {
-        return invalid("expected a timing function");
-    };
-    one("transition-timing-function", LoweredValue::Text(timing_text(first)?))
 }
 
 /// `none`, or a value `var()` emptied (invalid at computed-value time, so the initial value).

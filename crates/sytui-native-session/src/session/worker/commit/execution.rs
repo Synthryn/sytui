@@ -150,6 +150,7 @@ impl<'a> CommitExecution<'a> {
             cursor_requires_physical_proof,
             shared_geometry,
         ) = reporter.report(applied)?;
+        candidate.motion_frame_drawn(crate::lock::lock(reporter.state).motion_clock.now_micros());
         if let Some(applied) = event.applied.as_mut() {
             applied.presented = presented;
         }

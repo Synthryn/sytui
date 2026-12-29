@@ -668,7 +668,7 @@ fn gradient_mixes_like_a_browser_and_is_cut_at_the_ends_of_its_line() -> TestRes
 }
 
 #[test]
-fn transition_shorthand_expands_when_its_items_share_one_timing() {
+fn transition_shorthand_gives_each_property_its_own_timing() {
     let set = lower(&[("transition", "color 200ms linear, opacity 200ms linear 0ms")]);
     let values: Vec<_> = set.declarations.iter().map(|d| (d.key, d.value.clone())).collect();
     assert_eq!(
@@ -680,9 +680,34 @@ fn transition_shorthand_expands_when_its_items_share_one_timing() {
             ("transition-timing-function", LoweredValue::Text("linear".to_owned())),
         ]
     );
-    let set = lower(&[("transition", "color 100ms, opacity 400ms")]);
-    assert!(set.declarations.is_empty());
-    assert_eq!(set.diagnostics.len(), 1);
+    let fields = |css: (&str, &str)| -> Vec<(&str, LoweredValue)> {
+        lower(&[css]).declarations.into_iter().map(|d| (d.key, d.value)).collect()
+    };
+    let text = |value: &str| LoweredValue::Text(value.to_owned());
+    assert_eq!(
+        fields(("transition", "color 100ms, opacity 400ms steps(2, jump-both) 50ms")),
+        [
+            ("transition-property", text("color,opacity")),
+            ("transition-duration", text("100,400")),
+            ("transition-delay", text("0,50")),
+            ("transition-timing-function", text("ease;steps(2,both)")),
+        ]
+    );
+    assert_eq!(
+        fields(("transition-duration", "100ms, .4s")),
+        [("transition-duration", text("100,400"))]
+    );
+    // Missing positions spread evenly, and a second percentage holds the output.
+    assert_eq!(
+        fields(("transition-timing-function", "linear(0, 0.5 25% 75%, 1), linear(0, 0.2, 1)")),
+        [(
+            "transition-timing-function",
+            text("linear(0 0,0.5 0.25,0.5 0.75,1 1);linear(0 0,0.2 0.5,1 1)")
+        )]
+    );
+    assert!(
+        lower(&[("transition-timing-function", "steps(1, jump-none)")]).declarations.is_empty()
+    );
 }
 
 #[test]

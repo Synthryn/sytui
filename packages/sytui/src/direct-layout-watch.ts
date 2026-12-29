@@ -8,7 +8,7 @@ import {
   type DirectScrollInfo,
 } from "./react/index.ts";
 
-/** Fires `onLayoutChange` and `onScroll` on the elements that watch for them. */
+/** Fires `onLayoutChange`, `onScroll` and `onExitSettled` on the elements that watch for them. */
 export class LayoutWatch {
   readonly #graph: DirectInteractionGraph;
   readonly #scroll: DirectScroll;
@@ -28,8 +28,13 @@ export class LayoutWatch {
     this.#batch = batch;
   }
 
-  /** Once per accepted commit, `onLayoutChange` on each watcher whose placement or scroll state differs from what it last saw. */
-  fire(): void {
+  /**
+   * Once per accepted commit, `onLayoutChange` on each watcher whose placement or scroll state
+   * differs from what it last saw, and `onExitSettled` on each node `settled` names: the engine
+   * has nothing left to play on it.
+   */
+  fire(settled: readonly string[] = []): void {
+    for (const node of settled) this.#finishExit(BigInt(node));
     const watchers = this.#graph.layoutWatchers();
     for (const seen of [this.#seenLayouts, this.#seenOffsets]) {
       for (const node of seen.keys()) {
@@ -64,6 +69,12 @@ export class LayoutWatch {
       }
       this.#fireScroll(node, instance, scroll, contentRect);
     }
+  }
+
+  #finishExit(node: bigint): void {
+    const instance = this.#graph.resolve(node);
+    const handler = instance === undefined ? null : propFunction(instance, "onExitSettled");
+    if (handler !== null) this.#batch(() => handler(undefined));
   }
 
   /** `onScroll` when Rust moved the element since the last accepted commit; the first sight only records the offset. */

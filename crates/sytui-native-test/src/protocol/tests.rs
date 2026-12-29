@@ -336,6 +336,7 @@ fn applied_identity(geometry_hash: &str) -> NativeAppliedCommit {
         },
         ansi_spans: Vec::new(),
         motion_wake_delay_micros: None,
+        settled_exits: Vec::new(),
     }
 }
 

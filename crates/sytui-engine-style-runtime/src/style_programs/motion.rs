@@ -4,7 +4,8 @@
 //! Time is injected ([`ProgramMotion::now_micros`]), and [`ProgramMotion::wake_delay`] is `None`
 //! when nothing plays, so an idle session schedules no work.
 use std::collections::BTreeMap;
-use sytui_engine_core::SaturatingFrom;
+
+mod easing;
 
 use sytui_protocol::{BoundedText, NodeId, PropertyValue};
 
@@ -14,6 +15,7 @@ use crate::{
     MOTION_PROGRESS_MAX, MotionEasing, MotionRepeat, MotionTimelinePhase, MotionTiming,
     sample_motion_timing,
 };
+use easing::Curve;
 
 /// Target cadence of animated frames (the native frame clock), in microseconds.
 const FRAME_MICROS: u64 = 16_000;
@@ -62,12 +64,39 @@ pub(super) fn plays_from_a_class(animation: &str) -> bool {
 
 #[derive(Clone, Debug, PartialEq)]
 struct Declared {
-    /// CSS names; `all` matches every transitioned property.
-    properties: Vec<String>,
-    timing: MotionTiming,
-    animation: Option<(Keyframes, MotionTiming)>,
+    /// One per `transition-property` entry: the CSS name (`all` matches every transitioned
+    /// property) with its own duration, delay and curve.
+    transitions: Vec<(String, Timed)>,
+    animation: Option<(Keyframes, Timed)>,
     /// A negative animation delay: how far into its timeline the animation starts.
     advance_ms: u32,
+}
+
+/// A timeline and the curve it is eased by; the timeline itself runs linearly.
+#[derive(Clone, Debug, PartialEq)]
+struct Timed {
+    timing: MotionTiming,
+    curve: Curve,
+}
+
+impl Timed {
+    fn new(duration_ms: u32, delay_ms: u32, curve: Curve) -> Self {
+        let timing =
+            MotionTiming::new(duration_ms).with_delay(delay_ms).with_easing(MotionEasing::Linear);
+        Self { timing, curve }
+    }
+
+    /// The phase and eased progress (which a curve may take outside `0..=1`) after `elapsed_ms`;
+    /// `None` when the timing is outside what the scheduler samples.
+    fn sample(&self, elapsed_ms: u64) -> Option<(MotionTimelinePhase, bool, f64)> {
+        let sample = sample_motion_timing(self.timing, elapsed_ms, false).ok()?;
+        let linear = f64::from(sample.eased_progress()) / f64::from(MOTION_PROGRESS_MAX);
+        Some((sample.phase(), sample.is_terminal(), self.curve.at(linear)))
+    }
+
+    fn total_ms(&self) -> u32 {
+        self.timing.duration_ms() + self.timing.delay_ms()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -83,7 +112,9 @@ struct Track {
     from: Value,
     to: Value,
     start: u64,
-    timing: MotionTiming,
+    timed: Timed,
+    /// No frame shows it yet: its clock starts when the first one is drawn.
+    undrawn: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -132,106 +163,94 @@ pub struct Shown {
     pub glyph: Option<char>,
 }
 
-fn easing(text: &str) -> Option<MotionEasing> {
-    if let Some(args) = text.strip_prefix("cubic-bezier(").and_then(|rest| rest.strip_suffix(')')) {
-        let points: Vec<f64> = args.split(',').filter_map(|part| part.parse().ok()).collect();
-        let [x1, y1, x2, y2] = points.as_slice() else { return None };
-        #[expect(clippy::cast_possible_truncation, reason = "clamped before the cast")]
-        let basis = |value: &f64| (value.clamp(-1.0, 2.0) * 10_000.0).round() as i16;
-        return MotionEasing::cubic_bezier(basis(x1), basis(y1), basis(x2), basis(y2)).ok();
-    }
-    if let Some(args) = text.strip_prefix("steps(").and_then(|rest| rest.strip_suffix(')')) {
-        let (count, position) = args.split_once(',')?;
-        let count: f64 = count.parse().ok()?;
-        return MotionEasing::steps(
-            u16::saturating_from(count.clamp(1.0, 4096.0)),
-            position == "start",
-        )
-        .ok();
-    }
-    text.parse().ok()
-}
-
-fn millis(value: &LoweredValue) -> u32 {
+/// The times of a lowered `transition-duration` or `transition-delay`: one number, or a comma
+/// list kept as text.
+fn times(value: &LoweredValue) -> Vec<u32> {
+    let bounded = |ms: i64| u32::try_from(ms.clamp(0, 32_768)).unwrap_or(0);
     match value {
-        #[expect(clippy::cast_sign_loss, reason = "lowered 0..=32768")]
-        LoweredValue::Integer(ms) => (*ms).clamp(0, 32_768) as u32,
-        _ => 0,
+        LoweredValue::Integer(ms) => vec![bounded(*ms)],
+        LoweredValue::Text(list) => {
+            list.split(',').filter_map(|part| part.parse().ok()).map(bounded).collect()
+        }
+        _ => Vec::new(),
     }
 }
 
 impl Declared {
     fn parse(declarations: &[(&'static str, LoweredValue)], reduced: bool) -> Self {
-        let mut declared = Self {
-            properties: Vec::new(),
-            timing: MotionTiming::new(0),
-            animation: None,
-            advance_ms: 0,
-        };
+        let mut names = Vec::new();
+        let (mut durations, mut delays, mut curves) = (Vec::new(), Vec::new(), Vec::new());
+        let mut animation = None;
         let mut animation_delay = 0;
         for (key, value) in declarations {
             match (*key, value) {
-                ("transition-property", LoweredValue::Text(names)) => {
-                    declared.properties = names.split(',').map(str::to_owned).collect();
+                ("transition-property", LoweredValue::Text(list)) => {
+                    names = list.split(',').collect();
                 }
-                ("transition-duration", value) => {
-                    declared.timing = declared.timing.with_duration(millis(value));
-                }
-                ("transition-delay", value) => {
-                    declared.timing = declared.timing.with_delay(millis(value));
-                }
-                ("transition-timing-function", LoweredValue::Text(text)) => {
-                    if let Some(curve) = easing(text) {
-                        declared.timing = declared.timing.with_easing(curve);
-                    }
+                ("transition-property", _) => names.clear(),
+                ("transition-duration", value) => durations = times(value),
+                ("transition-delay", value) => delays = times(value),
+                ("transition-timing-function", LoweredValue::Text(list)) => {
+                    curves = list.split(';').filter_map(Curve::parse).collect();
                 }
                 ("animation", LoweredValue::Text(text)) => {
-                    if let Some(animation) = Self::animation(text) {
-                        declared.animation = Some(animation);
-                    }
+                    animation = Self::animation(text).or(animation);
                 }
                 ("animation-delay", LoweredValue::Integer(ms)) => animation_delay = *ms,
                 _ => {}
             }
         }
-        if let Some((_, timing)) = &mut declared.animation {
+        let mut advance_ms = 0;
+        if let Some((_, timed)) = &mut animation {
             let delay = animation_delay.clamp(-32_768, 32_768);
             let ahead = u32::try_from(delay.max(0)).unwrap_or(0);
-            *timing = timing.with_delay(ahead);
-            declared.advance_ms = u32::try_from(-delay.min(0)).unwrap_or(0);
+            timed.timing = timed.timing.with_delay(ahead);
+            advance_ms = u32::try_from(-delay.min(0)).unwrap_or(0);
         }
+        // A list shorter than the properties repeats, as CSS has it.
+        let at = |list: &[u32], index: usize| list.iter().cycle().nth(index).copied().unwrap_or(0);
+        let mut transitions: Vec<(String, Timed)> = names
+            .iter()
+            .enumerate()
+            .map(|(index, name)| {
+                let curve = curves.iter().cycle().nth(index).cloned().unwrap_or(Curve::EASE);
+                let timed = Timed::new(at(&durations, index), at(&delays, index), curve);
+                ((*name).to_owned(), timed)
+            })
+            .collect();
         if reduced {
             // Reduced motion: values change at once and keyframes never play.
-            declared.properties.clear();
-            declared.animation = None;
+            transitions.clear();
+            animation = None;
         }
-        declared
+        Self { transitions, animation, advance_ms }
     }
 
     /// Whether nothing is declared that could ever play.
     fn inert(&self) -> bool {
-        self.animation.is_none()
-            && (self.properties.is_empty()
-                || self.timing.duration_ms() + self.timing.delay_ms() == 0)
+        self.animation.is_none() && self.transitions.iter().all(|(_, timed)| timed.total_ms() == 0)
     }
 
     /// The keyframes and timing of an `animation` text.
-    fn animation(text: &str) -> Option<(Keyframes, MotionTiming)> {
+    fn animation(text: &str) -> Option<(Keyframes, Timed)> {
         let mut parts = text.split('|');
         let kind = Keyframes::named(parts.next()?)?;
         let duration = parts.next()?.parse().ok()?;
-        let curve = easing(parts.next()?)?;
+        let curve = Curve::parse(parts.next()?)?;
         let iterations: u32 = parts.next()?.parse().ok()?;
         let repeat =
             if iterations == 0 { MotionRepeat::Infinite } else { MotionRepeat::Count(iterations) };
-        let timing = MotionTiming::new(duration).with_easing(curve).with_repeat(repeat);
-        Some((kind, timing))
+        let mut timed = Timed::new(duration, 0, curve);
+        timed.timing = timed.timing.with_repeat(repeat);
+        Some((kind, timed))
     }
 
-    fn transitions(&self, key: &str) -> bool {
-        TRANSITIONED.iter().any(|(css, retained)| {
-            *retained == key && self.properties.iter().any(|name| name == css || name == "all")
-        })
+    /// The timing the retained `key` transitions with: the last entry naming it wins.
+    fn transition(&self, key: &str) -> Option<&Timed> {
+        let (css, _) = TRANSITIONED.iter().find(|(_, retained)| *retained == key)?;
+        let (_, timed) =
+            self.transitions.iter().rev().find(|(name, _)| name == css || name == "all")?;
+        (timed.total_ms() > 0).then_some(timed)
     }
 }
 
@@ -268,40 +287,51 @@ fn endpoint(key: &str, value: Option<&PropertyValue>) -> Option<Value> {
     }
 }
 
-fn mix(from: u8, to: u8, progress: u32) -> u8 {
+/// Channels stop at their ends where a curve overshoots.
+fn mix(from: u8, to: u8, progress: f64) -> u8 {
+    let max = i64::from(MOTION_PROGRESS_MAX);
+    #[expect(clippy::cast_possible_truncation, reason = "eased progress is a small number")]
+    let basis = (progress * f64::from(MOTION_PROGRESS_MAX)).round() as i64;
     let (from, to) = (i64::from(from), i64::from(to));
-    let value = from + (to - from) * i64::from(progress) / i64::from(MOTION_PROGRESS_MAX);
+    let value = from + (to - from) * basis / max;
     u8::try_from(value.clamp(0, 255)).unwrap_or(u8::MAX)
 }
 
 impl Track {
-    /// The value now and whether the track is finished.
     /// The timing of the track that replaces this one with `to`. A change back to where this
     /// one started takes only as long as the part already played, as CSS shortens a reversal.
-    fn reversed(&self, to: &Value, timing: MotionTiming, now: u64) -> MotionTiming {
+    fn reversed(&self, to: &Value, timed: &Timed, now: u64) -> Timed {
+        let mut timed = timed.clone();
         if *to != self.from {
-            return timing;
+            return timed;
         }
         let elapsed_ms = now.saturating_sub(self.start) / 1_000;
-        let Ok(sample) = sample_motion_timing(self.timing, elapsed_ms, false) else {
-            return timing;
+        let Some((_, _, progress)) = self.timed.sample(elapsed_ms) else {
+            return timed;
         };
-        let played = u64::from(sample.eased_progress()).min(u64::from(MOTION_PROGRESS_MAX));
-        let duration = u64::from(timing.duration_ms()) * played / u64::from(MOTION_PROGRESS_MAX);
-        MotionTiming::new(u32::try_from(duration).unwrap_or(timing.duration_ms()))
-            .with_delay(timing.delay_ms())
-            .with_easing(timing.easing())
+        let duration = f64::from(timed.timing.duration_ms()) * progress.clamp(0.0, 1.0);
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "at most the declared duration"
+        )]
+        let duration = duration as u32;
+        timed.timing = Timed::new(duration, timed.timing.delay_ms(), Curve::LINEAR).timing;
+        timed
     }
 
+    /// The value now and whether the track is finished.
     fn sample(&self, now: u64) -> (Value, bool) {
         let elapsed_ms = now.saturating_sub(self.start) / 1_000;
-        let Ok(sample) = sample_motion_timing(self.timing, elapsed_ms, false) else {
+        let Some((phase, terminal, progress)) = self.timed.sample(elapsed_ms) else {
             return (self.to.clone(), true);
         };
-        if sample.phase() == MotionTimelinePhase::BeforeDelay {
+        if phase == MotionTimelinePhase::BeforeDelay {
             return (self.from.clone(), false);
         }
-        let progress = u32::from(sample.eased_progress());
+        if terminal {
+            return (self.to.clone(), true);
+        }
         let value = match (&self.from, &self.to) {
             (Value::Alpha(from), Value::Alpha(to)) => Value::Alpha(mix(*from, *to, progress)),
             (Value::Color(from), Value::Color(to)) => {
@@ -316,16 +346,11 @@ impl Track {
                 })
             }
             (Value::Numbers(from), Value::Numbers(to)) => Value::Numbers(
-                from.iter()
-                    .zip(to)
-                    .map(|(from, to)| {
-                        from + (to - from) * f64::from(progress) / f64::from(MOTION_PROGRESS_MAX)
-                    })
-                    .collect(),
+                from.iter().zip(to).map(|(from, to)| from + (to - from) * progress).collect(),
             ),
             _ => self.to.clone(),
         };
-        (value, sample.is_terminal())
+        (value, false)
     }
 }
 
@@ -350,13 +375,19 @@ impl NodeMotion {
     /// Fraction in basis points of the keyframe timeline, or `None` before it starts or after
     /// it ends without fill.
     fn animation_progress(&self, now: u64) -> Option<(Keyframes, u32)> {
-        let (kind, timing) = self.declared.animation?;
+        let (kind, timed) = self.declared.animation.as_ref()?;
         let elapsed = self.animation_elapsed(now)?;
-        let sample = sample_motion_timing(timing, elapsed / 1_000, false).ok()?;
-        if sample.phase() == MotionTimelinePhase::BeforeDelay || sample.is_terminal() {
+        let (phase, terminal, progress) = timed.sample(elapsed / 1_000)?;
+        if phase == MotionTimelinePhase::BeforeDelay || terminal {
             return None;
         }
-        Some((kind, u32::from(sample.eased_progress())))
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "clamped to 0..=1 first"
+        )]
+        let progress = (progress.clamp(0.0, 1.0) * f64::from(MOTION_PROGRESS_MAX)).round() as u32;
+        Some((*kind, progress))
     }
 
     /// Microseconds into the keyframe animation at `now`. A negative delay counts as time already
@@ -368,26 +399,25 @@ impl NodeMotion {
 
     /// Whether keyframes still play at `now` (a delay counts: the first frame is coming).
     fn animation_live(&self, now: u64) -> bool {
-        let (Some((_, timing)), Some(elapsed)) =
-            (self.declared.animation, self.animation_elapsed(now))
+        let (Some((_, timed)), Some(elapsed)) =
+            (self.declared.animation.as_ref(), self.animation_elapsed(now))
         else {
             return false;
         };
-        sample_motion_timing(timing, elapsed / 1_000, false)
-            .is_ok_and(|sample| !sample.is_terminal())
+        timed.sample(elapsed / 1_000).is_some_and(|(_, terminal, _)| !terminal)
     }
 
     /// Delay to the next visible change of a live keyframe animation. A linear spin shows one of
     /// four glyphs, so it only needs a frame at each quarter turn; anything else runs per frame.
     fn animation_wake(&self, now: u64, frame_micros: u64) -> u64 {
-        let (Some((Keyframes::Spin, timing)), Some(elapsed)) =
-            (self.declared.animation, self.animation_elapsed(now))
+        let (Some((Keyframes::Spin, timed)), Some(elapsed)) =
+            (self.declared.animation.as_ref(), self.animation_elapsed(now))
         else {
             return frame_micros;
         };
-        let quarter = u64::from(timing.duration_ms()) * 250;
-        let delay = u64::from(timing.delay_ms()) * 1_000;
-        if timing.easing() != MotionEasing::Linear || quarter == 0 || elapsed < delay {
+        let quarter = u64::from(timed.timing.duration_ms()) * 250;
+        let delay = u64::from(timed.timing.delay_ms()) * 1_000;
+        if timed.curve != Curve::LINEAR || quarter == 0 || elapsed < delay {
             return frame_micros;
         }
         // The millisecond margin keeps the wake past the boundary after the sampler truncates.
@@ -500,33 +530,40 @@ impl ProgramMotion {
         for key in REMEMBERED {
             let target = styles.get(key).cloned();
             let before = slot.authored.get(key).cloned();
-            if target != before && !first && slot.declared.transitions(key) {
-                let from = endpoint(key, shown.get(key));
-                let to = endpoint(key, target.as_ref());
-                if let (Some(from), Some(to)) = (from, to) {
-                    if from == to {
-                        slot.tracks.remove(key);
-                    } else {
-                        let timing = slot.declared.timing;
-                        let timing = slot
-                            .tracks
-                            .get(key)
-                            .map_or(timing, |turned| turned.reversed(&to, timing, now));
-                        slot.tracks.insert(key, Track { from, to, start: now, timing });
+            // Cells ignore `scale`, so a track of it would only wake the session.
+            let timed =
+                slot.declared.transition(key).filter(|_| !(self.cell_frames && key == "scale"));
+            match timed {
+                Some(timed) if target != before && !first => {
+                    let from = endpoint(key, shown.get(key));
+                    let to = endpoint(key, target.as_ref());
+                    if let (Some(from), Some(to)) = (from, to) {
+                        if from == to {
+                            slot.tracks.remove(key);
+                        } else {
+                            let timed = slot.tracks.get(key).map_or_else(
+                                || timed.clone(),
+                                |turned| turned.reversed(&to, timed, now),
+                            );
+                            let track = Track { from, to, start: now, timed, undrawn: true };
+                            slot.tracks.insert(key, track);
+                        }
                     }
                 }
-            } else if !slot.declared.transitions(key) {
-                slot.tracks.remove(key);
+                Some(_) => {}
+                None => {
+                    slot.tracks.remove(key);
+                }
             }
             match target {
                 Some(value) => slot.authored.insert(key, value),
                 None => slot.authored.remove(key),
             };
         }
-        slot.animation_start = match (slot.declared.animation, animated_before) {
-            (Some(_), true) => slot.animation_start,
-            (Some(_), false) => Some(now),
-            (None, _) => None,
+        slot.animation_start = match (slot.declared.animation.is_some(), animated_before) {
+            (true, true) => slot.animation_start,
+            (true, false) => Some(now),
+            (false, _) => None,
         };
         let current = slot.shown(now);
         for (key, value) in current.styles {
@@ -535,6 +572,22 @@ impl ProgramMotion {
                 None => styles.remove(key),
             };
         }
+    }
+
+    /// A frame that shows the last restyle has been drawn at `now`: the transitions it is the
+    /// first to show start here, so a slow frame does not eat their first steps.
+    pub fn frame_drawn(&mut self, now: u64) {
+        for motion in self.nodes.values_mut() {
+            for track in motion.tracks.values_mut().filter(|track| track.undrawn) {
+                track.start = track.start.max(now);
+                track.undrawn = false;
+            }
+        }
+    }
+
+    /// Whether a transition of `node` has not ended yet.
+    pub fn transitioning(&self, node: NodeId) -> bool {
+        self.nodes.get(&node).is_some_and(|motion| !motion.tracks.is_empty())
     }
 
     /// Whether no node declares motion.
@@ -613,11 +666,12 @@ impl ProgramMotion {
 
     /// Delay until the next frame while anything visible plays; `None` when the session is idle.
     /// A node `visible` rejects (scrolled out, clipped, hidden) schedules nothing: its state
-    /// follows the clock, so the next commit that shows it samples it where it stands.
+    /// follows the clock, so the next commit that shows it samples it where it stands. A moving
+    /// box is the exception: it may be out of sight only because it has not arrived yet.
     pub fn wake_delay(&self, visible: impl Fn(NodeId) -> bool) -> Option<u64> {
         self.nodes
             .iter()
-            .filter(|(node, _)| visible(**node))
+            .filter(|(node, motion)| motion.tracks.contains_key("translate") || visible(**node))
             .filter_map(|(_, motion)| {
                 if !motion.tracks.is_empty() {
                     return Some(self.pace(CELL_TRANSITION_MICROS));

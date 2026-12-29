@@ -12,9 +12,12 @@ use super::{
     TextSizing,
 };
 
+mod cell_translate;
 mod commit;
 mod detached;
 mod layout;
+
+pub(crate) use cell_translate::CellOffset;
 
 /// The retained record of a presented frame, see [`Engine::frame_baseline`].
 #[derive(Clone, Debug)]
@@ -430,6 +433,7 @@ impl EngineState {
         (self.layout_revision == self.revision)
             .then(|| self.layout_cache.result_for_columns(columns))
             .flatten()
+            .map(|result| cell_translate::moved(result, &self.cell_offsets))
     }
 
     pub(super) fn replace_hit_regions(&mut self, regions: Vec<HitRegion>) -> EngineResult<bool> {

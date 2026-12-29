@@ -88,7 +88,7 @@ const doc: ComponentDoc = {
     states: [],
     notes: [
       "A Sheet is a modal: the page below is inert.",
-      "The default panel is half the viewport deep. It slides in from its edge and back out on close (cell terminals show it at once).",
+      "The default panel is half the viewport deep. It slides in from its edge and back out on close, by whole cells on cell terminals.",
     ],
   },
   source: `const Demo = () => (

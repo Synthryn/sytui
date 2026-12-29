@@ -1,5 +1,6 @@
 //! Layout solving over the retained tree, and the commit fork that reuses layout state.
 
+use super::cell_translate;
 use super::{
     BTreeMap, CommittedFrame, Engine, IntrinsicMeasurementStats, LayoutAdapter, LayoutError,
     LayoutMapper, LayoutOverlay, LayoutRequest, LayoutResult, LayoutViewport,
@@ -32,7 +33,22 @@ impl Engine {
     ///
     /// Returns an error when retained nodes or the viewport violate layout bounds.
     pub fn layout(&mut self, viewport: LayoutViewport) -> Result<LayoutResult, LayoutError> {
-        self.settle_containers(|engine| engine.solve_layout(viewport))
+        let result = self.settle_containers(|engine| engine.solve_layout(viewport))?;
+        Ok(self.translate_cells(result))
+    }
+
+    /// Moves what the cell route translates; a change of those moves changes what a pointer hits.
+    fn translate_cells(&mut self, result: LayoutResult) -> LayoutResult {
+        let offsets = if self.state.frame_route == crate::tree::FrameRoute::Cells {
+            cell_translate::cell_offsets(&self.state, &result)
+        } else {
+            Vec::new()
+        };
+        if offsets != self.state.cell_offsets {
+            self.state.hit_style_revision += 1;
+            self.state.cell_offsets = offsets;
+        }
+        cell_translate::moved(result, &self.state.cell_offsets)
     }
 
     /// Re-solve while measured `@container` widths change the program styles that depend on them.
@@ -91,9 +107,10 @@ impl Engine {
         viewport: LayoutViewport,
         overlays: Vec<LayoutOverlay>,
     ) -> Result<LayoutResult, LayoutError> {
-        self.settle_containers(|engine| {
+        let result = self.settle_containers(|engine| {
             engine.solve_layout_with_overlays(viewport, overlays.clone())
-        })
+        })?;
+        Ok(self.translate_cells(result))
     }
 
     fn solve_layout_with_overlays(
@@ -211,7 +228,15 @@ impl Engine {
         {
             return None;
         }
-        self.state.layout_cache.visible_scroll_anchors_for_result(layout)
+        if self.state.cell_offsets.is_empty() {
+            return self.state.layout_cache.visible_scroll_anchors_for_result(layout);
+        }
+        // The cache holds the boxes where layout put them.
+        let columns = u16::try_from(layout.viewport.columns).ok()?;
+        let solved = self.state.layout_cache.result_for_columns(columns)?;
+        (cell_translate::moved(solved.clone(), &self.state.cell_offsets) == *layout)
+            .then(|| self.state.layout_cache.visible_scroll_anchors_for_result(&solved))
+            .flatten()
     }
 
     /// Return the level each placement of `layout` paints its box at, in placement order.

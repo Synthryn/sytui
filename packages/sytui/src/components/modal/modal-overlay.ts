@@ -13,7 +13,12 @@ import { useOverlayTriggerState } from "../shared/lazy-stately.ts";
 import type { OverlayTriggerProps, OverlayTriggerState } from "react-stately";
 import { getFocused } from "../../direct-focus.ts";
 import type { LayoutEvent } from "../shared/events.ts";
-import { swallowKey, useEntering, useExitPresence } from "../shared/overlay/use-presence.ts";
+import {
+  swallowKey,
+  useEntering,
+  useExitPresence,
+  type ExitAfter,
+} from "../shared/overlay/use-presence.ts";
 import { AutoFocusClaimContext } from "../shared/focus.ts";
 import { tabStop, useFocusManagerRef, useFocusScope } from "../shared/focus-scope.ts";
 import { useOverlay } from "../shared/overlay/use-overlay.ts";
@@ -71,14 +76,18 @@ const MODAL_OVERLAY_CLASS_NAME = "w-full h-full flex flex-col items-center justi
  */
 export const ModalSurfaceContext = createContext<RefObject<DirectHandle | null> | null>(null);
 
-/** True in the surface of a modal overlay that has closed and waits out its `exitDuration`. */
+/** True in the surface of a modal overlay that has closed and waits to be removed. */
 export const ModalExitingContext = createContext(false);
+
+/** Removes a modal overlay that waits for its panel's transition; the panel calls it. */
+export const ModalFinishExitContext = createContext<() => void>(() => undefined);
 
 const HOST_PROPS = ["layer", "invokerId"];
 
 interface OverlayInnerProps extends ModalOverlayProps {
   state: OverlayTriggerState;
   isExiting: boolean;
+  finishExit: () => void;
 }
 
 /** Whether `inner` is `outer` or inside it. */
@@ -169,6 +178,7 @@ function ModalOverlayInner(props: OverlayInnerProps): ReactElement {
           provide(OverlayTriggerStateContext, state),
           provide(OverlayModalContext, true),
           provide(ModalExitingContext, props.isExiting),
+          provide(ModalFinishExitContext, props.finishExit),
           provide(ModalSurfaceContext, surface),
           provide(AutoFocusClaimContext, claimFocus),
           ...overlayReset(),
@@ -188,14 +198,30 @@ function ModalOverlayInner(props: OverlayInnerProps): ReactElement {
  * by `isOpen`, or by the enclosing `DialogTrigger`.
  */
 export function ModalOverlay(props: ModalOverlayProps): ReactElement | null {
+  return useModalOverlay(props, undefined);
+}
+
+/**
+ * A `ModalOverlay`'s element. `exit` replaces `exitDuration` for a surface of the library that
+ * leaves by its own transition and reports the end through `ModalFinishExitContext`.
+ */
+export function useModalOverlay(
+  props: ModalOverlayProps,
+  exit: ExitAfter | undefined,
+): ReactElement | null {
   const [merged, ref] = useContextProps(props, ModalContext);
   const contextState = useContext(OverlayTriggerStateContext);
   const localState = useOverlayTriggerState(merged);
   const own = merged.isOpen !== undefined || merged.defaultOpen !== undefined;
   const state = own || contextState === null ? localState : contextState;
-  const { exitDuration = 0 } = merged;
-  const { isPresent, isExiting } = useExitPresence(state.isOpen, exitDuration);
+  const { isPresent, isExiting, finishExit } = useExitPresence(
+    state.isOpen,
+    exit ?? merged.exitDuration ?? 0,
+  );
   return isPresent
-    ? createElement(ModalOverlayInner, omitUndefined({ ...merged, state, ref, isExiting }))
+    ? createElement(
+        ModalOverlayInner,
+        omitUndefined({ ...merged, state, ref, isExiting, finishExit }),
+      )
     : null;
 }
