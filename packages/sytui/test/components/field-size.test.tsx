@@ -310,6 +310,21 @@ describe("field size", () => {
     expect(view.getByText("Apple").text).toContain("Apple");
   });
 
+  it("a size on the Select's trigger Button sizes the trigger", async () => {
+    const view = await mount(
+      column(
+        h(
+          Select,
+          { "aria-label": "Fruit" },
+          h(Button, { size: "small" }, h(SelectValue)),
+          h(Popover, null, h(ListBox, null, h(ListBoxItem, { id: "apple" }, "Apple"))),
+        ),
+        h("text", null, "after"),
+      ),
+    );
+    expect(view.getByText("after").row).toBe(1);
+  });
+
   it("a small Select is one row, and a className function on its Button replaces the field styling", async () => {
     const small = await mount(column(select({ size: "small" }), h("text", null, "after")));
     expect(small.getByText("after").row).toBe(1);

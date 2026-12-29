@@ -67,10 +67,10 @@ type ButtonVariant = "primary" | "secondary" | "destructive" | "quiet";
 /** On cells the focus ring of a box lies on the button's fill, where the ring colour can vanish. */
 function filledRing({ drawing, size }: Control, variant: ButtonVariant | undefined): string {
   if (drawing !== "cells" || size === "small") return "";
-  if (variant === "destructive") return " data-[focus-visible]:ring-destructive-foreground";
+  if (variant === "destructive") return "data-[focus-visible]:ring-destructive-foreground";
   return variant === "secondary" || variant === "quiet"
     ? ""
-    : " data-[focus-visible]:ring-primary-foreground";
+    : "data-[focus-visible]:ring-primary-foreground";
 }
 
 /** `small`, `default`, `large` or `icon`: the same heights as every other control. */
@@ -113,8 +113,11 @@ export interface ButtonProps extends RenderProps<ButtonRenderProps> {
   onKeyDown?: (event: KeyboardEvent) => void;
   onKeyUp?: (event: KeyboardEvent) => void;
   slot?: string | null;
-  /** The classes a control built on `Button` (a select's trigger) starts from instead of `Button`'s own; `className` adds to them. */
-  look?: string;
+  /**
+   * The classes a control built on `Button` (a select's trigger) starts from instead of `Button`'s
+   * own; `className` adds to them. A function gets the box of the button's size.
+   */
+  look?: string | ((control: Control) => string);
   ref?: Ref<DirectHandle> | undefined;
 }
 
@@ -177,20 +180,21 @@ export function Button(props: ButtonProps): ReactElement {
   };
   // A button inside the box of a field fits between its borders.
   const inField = useContext(FieldGroupContext);
-  const control = useControl(merged.size ?? (inField ? "small" : undefined));
+  const fieldSize = inField && merged.look === undefined ? "small" : undefined;
+  const control = useControl(merged.size ?? fieldSize);
   // A quiet small button draws only its glyph, so it centres on the cross axis of a taller row.
   const placement = control.size === "small" && merged.variant === "quiet" ? " self-center" : "";
-  // A trigger's own `size` still counts over the look its parent gave it.
-  const look =
-    merged.look !== undefined && props.size !== undefined
-      ? cn(merged.look, control.box, control.padding)
-      : merged.look;
+  const look = typeof merged.look === "function" ? merged.look(control) : merged.look;
   const resolved = useRenderProps({
     ...merged,
     values,
     defaultClassName:
       look ??
-      `${buttonVariants({ variant: merged.variant })} ${focusRing(control)}${filledRing(control, merged.variant)} ${control.box} ${control.padding}${placement}${isPending ? " relative" : ""}`,
+      cn(
+        `${buttonVariants({ variant: merged.variant })} ${focusRing(control)} ${control.box} ${control.padding}${placement}${isPending ? " relative" : ""}`,
+        // Joined through `cn` so that it wins over the ring colour of `focusRing`.
+        filledRing(control, merged.variant),
+      ),
   });
   const { children, ...rest } = resolved;
   // The brackets stand a gap away from the label.
