@@ -359,7 +359,7 @@ pub struct NativeSemanticTextRange {
 pub struct NativeSemanticNodeSnapshot {
     /// Actions the node supports.
     pub actions: Vec<String>,
-    /// Bounds of the node, when it has any.
+    /// Cells of the surface the node shows; none while it is hidden or scrolled out of view.
     pub bounds: Option<NativeGeometryRect>,
     /// Accessible description, when set.
     pub description: Option<String>,

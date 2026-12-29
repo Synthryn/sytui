@@ -3,6 +3,7 @@
 #[cfg(feature = "napi")]
 use super::Function;
 use super::input::native_hit_test_receipt;
+use super::semantic_observables::place_semantics;
 #[cfg(test)]
 use super::types::CompletedInput;
 use super::types::{
@@ -403,6 +404,7 @@ impl NativeSession {
         }
         Ok(state.last_applied_commit.as_ref().map(|applied| {
             let mut snapshot = applied.observables.to_native();
+            place_semantics(&mut snapshot.semantic_snapshot, &applied.applied.geometry);
             snapshot.input.clone_from(&state.last_input_observation);
             snapshot.events.clone_from(&state.last_event_observations);
             snapshot
