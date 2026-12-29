@@ -57,6 +57,10 @@ npm i @synthryn/sytui react
 The native engine comes as a prebuilt package for your platform; see [Platforms](platforms.md).
 To build SyTUI from a checkout instead, see the [contributing guide](../CONTRIBUTING.md).
 
+Yarn 4.19.0 installed the package from a local tarball and drew a test screen with both of its
+linkers (Plug'n'Play and `node-modules`), on macOS arm64 with Node 22. Installing from the registry
+with Yarn, including its minimum-age setting for new releases, is not tested.
+
 To start from a working app (theme, tabs, a text field, responsive cards and a test), generate the
 starter. It refuses to overwrite a non-empty directory:
 
