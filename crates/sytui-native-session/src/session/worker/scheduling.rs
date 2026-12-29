@@ -357,6 +357,20 @@ const fn control_kind(command: &NativeTerminalControl) -> WorkerOperationKind {
     }
 }
 
+fn take_terminal_back(
+    state: &Mutex<SessionState>,
+    runtime: &mut WorkerRuntime,
+) -> BindingResult<()> {
+    runtime.terminal.resume()?;
+    crate::lock::lock(state)
+        .input_parser
+        .disown_waiting_replies(runtime.terminal.input_before_questions());
+    // The borrower drew over the screen: the next frame must be complete.
+    runtime.reset_frame_baselines();
+    refresh_pointer_shape(runtime);
+    Ok(())
+}
+
 #[expect(
     clippy::too_many_arguments,
     reason = "The serialized terminal control needs worker, cancellation, completion, and accounting context."
@@ -415,11 +429,7 @@ fn execute_terminal_control(
                 // A suspend that timed out was withdrawn: the terminal was never given back.
                 NativeTerminalControl::Suspend { suspended: false, .. } => {
                     if std::mem::take(&mut runtime.terminal_released) {
-                        runtime.terminal.resume().inspect(|()| {
-                            // The borrower drew over the screen: the next frame must be complete.
-                            runtime.reset_frame_baselines();
-                            refresh_pointer_shape(runtime);
-                        })
+                        take_terminal_back(state, runtime)
                     } else {
                         Ok(())
                     }

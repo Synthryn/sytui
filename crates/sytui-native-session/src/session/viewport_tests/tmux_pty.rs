@@ -7,7 +7,7 @@ use super::*;
 #[test]
 pub(super) fn tmux_opt_in_emits_wrapped_placeholder_graphics_without_probes()
 -> Result<(), Box<dyn std::error::Error>> {
-    let output = run_tmux_opt_in_child()?;
+    let output = run_tmux_opt_in_child(None)?;
     let master = &output.master;
     assert!(output.stderr.contains("TMUX_COMMIT:ok"), "{}", output.stderr);
     assert!(
@@ -36,8 +36,64 @@ pub(super) fn tmux_opt_in_emits_wrapped_placeholder_graphics_without_probes()
     Ok(())
 }
 
+/// The opt-in cannot know the terminal around tmux. One that shows no placeholders gets cells, and
+/// no question is sent through tmux, whose reply another pane would receive.
 #[cfg(any(target_os = "macos", target_os = "linux"))]
-pub(super) fn run_tmux_opt_in_child() -> Result<CursorChallengeRun, Box<dyn std::error::Error>> {
+#[test]
+fn tmux_opt_in_draws_cells_around_a_terminal_without_pictures()
+-> Result<(), Box<dyn std::error::Error>> {
+    for (terminal, pictures) in [("XTerm(390)", false), ("", false), ("kitty(0.49.0)", true)] {
+        let output = run_tmux_opt_in_child(Some(terminal))?;
+        // Cells need the host's word that the cursor can be placed, which this child never gives.
+        let drawn = output.stderr.contains("TMUX_COMMIT:ok");
+        assert_eq!(drawn, pictures, "{terminal:?}: {}", output.stderr);
+        for graphics in ["\x1bPtmux;", "\u{10EEEE}"] {
+            let found = find_bytes(&output.master, graphics.as_bytes()).is_some();
+            assert_eq!(found, pictures, "{terminal:?}: {graphics:?}");
+        }
+        assert!(find_bytes(&output.master, b"a=q").is_none(), "{terminal:?} was asked");
+    }
+    Ok(())
+}
+
+/// A directory holding a `tmux` that shows this pane on one client, attached a minute ago.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn tmux_showing_the_pane_on(terminal: &str) -> Result<TestDirectory, std::io::Error> {
+    use std::os::unix::fs::PermissionsExt;
+
+    let name = format!("sytui-tmux-{}-{}", std::process::id(), terminal.len());
+    let directory = TestDirectory(std::env::temp_dir().join(name));
+    std::fs::create_dir(&directory.0)?;
+    let command = directory.0.join("tmux");
+    std::fs::write(
+        &command,
+        format!(
+            "#!/bin/sh\necho '1798574060 3.8a all'\n\
+             echo '0 RGB,title /dev/ttys1 1798574000 xterm-256color {terminal}'\n"
+        ),
+    )?;
+    std::fs::set_permissions(&command, std::fs::Permissions::from_mode(0o755))?;
+    Ok(directory)
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+struct TestDirectory(std::path::PathBuf);
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+impl Drop for TestDirectory {
+    fn drop(&mut self) {
+        #[expect(
+            clippy::let_underscore_must_use,
+            reason = "best-effort cleanup; no caller can act on a failure"
+        )]
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub(super) fn run_tmux_opt_in_child(
+    terminal: Option<&str>,
+) -> Result<CursorChallengeRun, Box<dyn std::error::Error>> {
     use super::mouse_mode::open_pty;
     use rustix::termios::{Winsize, tcsetwinsize};
     use std::io::Read;
@@ -50,8 +106,10 @@ pub(super) fn run_tmux_opt_in_child() -> Result<CursorChallengeRun, Box<dyn std:
     let child_stdout = slave.try_clone()?;
     let master_file = std::fs::File::from(master);
 
+    let tmux = terminal.map(tmux_showing_the_pane_on).transpose()?;
     let mut child = Command::new(std::env::current_exe()?)
         .args(["--exact", CHILD_TEST, "--quiet"])
+        .envs(tmux.as_ref().map(|directory| ("PATH", &directory.0)))
         .env("SYTUI_TEST_TMUX_CHILD", "1")
         .env("TERM", "xterm-256color")
         .env("TMUX", "/tmp/tmux-test/default,1,0")

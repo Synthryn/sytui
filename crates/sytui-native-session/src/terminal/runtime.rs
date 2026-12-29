@@ -95,16 +95,16 @@ pub(crate) fn monotonic_now_ms() -> u64 {
     u64::try_from(process_origin().elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
-/// Whether standard input holds bytes nobody has read.
+/// How many bytes standard input holds that nobody has read.
 #[cfg(unix)]
-fn terminal_input_waiting() -> bool {
-    rustix::io::ioctl_fionread(rustix::stdio::stdin()).is_ok_and(|bytes| bytes > 0)
+fn terminal_input_waiting() -> u64 {
+    rustix::io::ioctl_fionread(rustix::stdio::stdin()).unwrap_or(0)
 }
 
 /// Console input is not counted on Windows yet; the late-wake rule still applies there.
 #[cfg(not(unix))]
-fn terminal_input_waiting() -> bool {
-    false
+const fn terminal_input_waiting() -> u64 {
+    0
 }
 
 #[derive(Clone, Debug)]
@@ -244,6 +244,7 @@ impl NativeTerminal {
             self.next_probe_deadline(),
             self.pending_frame_deadline(),
             self.colors_again_ms.map(|due| Duration::from_millis(due.saturating_sub(now))),
+            self.tmux_clients_due_ms().map(|due| Duration::from_millis(due.saturating_sub(now))),
         ]
         .into_iter()
         .flatten()
@@ -255,6 +256,7 @@ impl NativeTerminal {
     pub(crate) fn poll_runtime_kitty_replies_now(&mut self) -> BindingResult<()> {
         self.poll_overdue_probe_deadline();
         self.ask_due_default_colors()?;
+        self.check_due_tmux_clients();
         self.retry_lost_graphics();
         if self.reply_may_be_unread() {
             return Ok(());
@@ -292,7 +294,21 @@ impl NativeTerminal {
         if self.test_input_waiting {
             return true;
         }
-        matches!(self.backend, NativeTerminalBackend::Physical { .. }) && terminal_input_waiting()
+        matches!(self.backend, NativeTerminalBackend::Physical { .. })
+            && terminal_input_waiting() > 0
+    }
+
+    /// Notes what waits on the terminal before this run's first question goes out: a reply in it
+    /// answers another program.
+    pub(super) fn note_input_before_questions(&mut self) {
+        if matches!(self.backend, NativeTerminalBackend::Physical { .. }) {
+            self.input_before_questions = terminal_input_waiting();
+        }
+    }
+
+    /// How many bytes of input came before the questions of this opening or resume.
+    pub(crate) const fn input_before_questions(&self) -> u64 {
+        self.input_before_questions
     }
 
     /// The worker slept from `asked_at_ms` and wanted to sleep for `wait`. Waking much later means

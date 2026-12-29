@@ -122,6 +122,7 @@ impl NativeTerminal {
             BindingError::invalid_state(format!("native terminal resume failed: {error}"))
         })?;
         self.released = false;
+        self.note_input_before_questions();
         self.displace_split_footer();
         // The shell drew over the screen meanwhile: the next frame must reach the terminal even
         // when its bytes equal the last ones written.
@@ -139,6 +140,7 @@ impl NativeTerminal {
             NativeTerminalBackend::Physical { session, .. } => session.mode_replay(),
             NativeTerminalBackend::Injected { session, .. } => session.mode_replay(),
         };
+        self.expect_tmux_clients();
         // Whatever overwrote the screen may have taken the background too.
         self.margin_colour = None;
         if !modes.is_empty() {
@@ -337,6 +339,7 @@ impl NativeTerminal {
             self.clear_runtime_kitty_frames();
             self.graphics.invalidate_cell_cache();
             self.resize_generation = self.resize_generation.saturating_add(1);
+            self.expect_tmux_clients();
             self.install_declared_graphics();
             #[cfg(test)]
             if self.test_graphics {

@@ -387,6 +387,7 @@ pub(crate) fn initialize_physical_input_parser(
             BindingError::internal("native input timeout configuration is invalid")
                 .with_source(&cause)
         })?;
+    parser.disown_waiting_replies(terminal.input_before_questions());
     guard.input_parser = parser;
     Ok(())
 }

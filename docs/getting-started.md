@@ -41,12 +41,13 @@ await run(<App />, { renderer: "kitty" }).waitUntilExit(); // or SYTUI_GRAPHICS=
 ```
 
 The opt-in skips the capability probes (tmux types a reply into the focused pane, which may belong
-to another program) and draws images with Kitty Unicode placeholders wrapped in tmux passthrough. If the
-outer terminal does not support Kitty graphics, leave it off. Mosh and Zellij always use cells.
+to another program) and draws images with Kitty Unicode placeholders wrapped in tmux passthrough. Mosh
+and Zellij always use cells.
 
-At start SyTUI asks tmux whether the images can arrive. It uses cells when `allow-passthrough` is
-off, when an attached client has no true colour (neither the `RGB` feature nor `Tc`), or when a
-control-mode client (`tmux -CC`) is attached. With `SYTUI_DEV=1`, the app prints the reason when it exits.
+SyTUI asks tmux whether the images can arrive, at start and again after a resize or an attach. It uses
+cells when `allow-passthrough` is off, when an attached client has no true colour (neither the `RGB`
+feature nor `Tc`), when a control-mode client (`tmux -CC`) is attached, and, with tmux 3.3 or newer, when
+an attached terminal is one that shows no such images or never told tmux its name. With `SYTUI_DEV=1`, the app prints the reason when it exits.
 
 ## Install
 

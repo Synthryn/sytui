@@ -25,6 +25,8 @@ pub struct InputParser {
     pub(super) current_byte_offset: u64,
     pub(super) sequence_start_offset: Option<u64>,
     pub(super) event_sequence_offsets: Vec<(usize, u64)>,
+    /// Replies that begin before this stream offset answer another program.
+    pub(super) own_replies_from: u64,
     /// Whether the terminal holds the keyboard flags that tell Escape apart from a prefix.
     keys_disambiguated: bool,
     pub(super) sequence_started_at: Option<u64>,
@@ -195,6 +197,7 @@ impl InputParser {
             current_byte_offset: 0,
             sequence_start_offset: None,
             event_sequence_offsets: Vec::new(),
+            own_replies_from: 0,
             keys_disambiguated: false,
             sequence_started_at: None,
             sequence_bytes: 0,
@@ -611,6 +614,7 @@ impl InputParser {
         self.emit_composition_cancel(&mut events);
         self.session_generation = self.session_generation.saturating_add(1);
         route_generation.clone_into(&mut self.route_generation);
+        self.own_replies_from = self.waiting_bytes();
         self.stream_offset = 0;
         self.released_escape = None;
         self.current_byte_offset = 0;

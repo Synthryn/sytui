@@ -33,7 +33,7 @@ mod windows;
 
 #[cfg(unix)]
 pub use posix::{PhysicalTerminal, PhysicalTerminalIo, PhysicalTerminalPlatform};
-pub use tmux::tmux_graphics_refusal;
+pub use tmux::tmux_graphics;
 #[cfg(not(any(unix, windows)))]
 pub use unsupported::{PhysicalTerminal, PhysicalTerminalIo, PhysicalTerminalPlatform};
 #[cfg(windows)]
