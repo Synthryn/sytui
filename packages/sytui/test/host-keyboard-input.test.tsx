@@ -12,6 +12,12 @@ async function mount(element: ReactElement): Promise<RenderResult> {
   mounted = await render(element, { columns: 30, rows: 10 });
   return mounted;
 }
+/** Bytes as the terminal would send them, for keys `user.keyboard` cannot spell. */
+function feedRaw(input: unknown, bytes: string): void {
+  if (!(input instanceof TestInputStream)) throw new TypeError("no terminal input was fed yet");
+  input.feed(bytes);
+}
+
 const focusedId = (): string | null => getFocused()?.id ?? null;
 
 /** A keydown handler that cancels the default of the keys `when` accepts, then runs `then`. */
@@ -97,9 +103,7 @@ describe("host keyboard input", () => {
     await user.keyboard("{Tab}");
     seen.length = 0;
     // Keypad 1 and the main row's 1, in the Kitty keyboard protocol.
-    const [input] = feed.mock.contexts;
-    expect(input).toBeInstanceOf(TestInputStream);
-    Reflect.apply(TestInputStream.prototype.feed, input, ["\x1b[57400u\x1b[49u"]);
+    feedRaw(feed.mock.contexts[0], "\x1b[57400u\x1b[49u");
     await vi.waitFor(() => expect(seen).toEqual([3, 0]));
   });
 
