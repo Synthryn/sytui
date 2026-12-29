@@ -331,6 +331,7 @@ impl CommitContext {
                 .map(native_ansi_span)
                 .collect::<BindingResult<Vec<_>>>()?,
             motion_wake_delay_micros: None,
+            settled_exits: Vec::new(),
         })
     }
 }

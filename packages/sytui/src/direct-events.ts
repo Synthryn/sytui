@@ -225,7 +225,7 @@ class Events implements DirectInputHooks {
     this.#graph.flushFocus();
     if (this.#input.sync()) this.#requestFrame?.();
     if (commit !== null) this.#graph.observeCommit();
-    this.#layouts.fire();
+    this.#layouts.fire(commit?.settledExits);
     this.#follow.accept();
   }
 

@@ -7,6 +7,10 @@ use super::{
     StyleCatalog, StyleDynamicClassCompiler, StyleProgram, StyleProgramId, StyleTheme,
 };
 
+fn exiting(node: &crate::node::RetainedNode) -> bool {
+    node.properties.contains_key("data-exiting")
+}
+
 impl Default for EngineState {
     fn default() -> Self {
         Self::new(Limits::default(), crate::MAX_LAYOUT_NODES)
@@ -81,6 +85,20 @@ impl Engine {
         self.state.scroll_feel.set_frame_micros(micros);
     }
 
+    /// A frame showing the last batch has been drawn at `now_micros`: the transitions it shows
+    /// first start their clocks here.
+    pub fn motion_frame_drawn(&mut self, now_micros: u64) {
+        self.state.program_eval.motion.frame_drawn(now_micros);
+    }
+
+    /// The nodes marked `data-exiting` whose transitions are over, or never started.
+    #[must_use]
+    pub fn settled_exits(&self) -> Vec<NodeId> {
+        let motion = &self.state.program_eval.motion;
+        let exiting = self.state.nodes.iter().filter(|(_, node)| exiting(node));
+        exiting.map(|(id, _)| *id).filter(|id| !motion.transitioning(*id)).collect()
+    }
+
     /// Say whether frames are drawn as cells, which paces fades and loops down.
     pub fn set_motion_cell_frames(&mut self, cells: bool) {
         self.state.program_eval.motion.set_cell_frames(cells);
@@ -92,7 +110,9 @@ impl Engine {
     #[must_use]
     pub fn motion_wake_delay_micros(&self, visible: impl Fn(NodeId) -> bool) -> Option<u64> {
         let scroll = self.state.scroll_feel.wake_delay_micros();
-        match (self.state.program_eval.motion.wake_delay(visible), scroll) {
+        // A box waiting to be removed keeps its clock wherever it is.
+        let seen = |id| visible(id) || self.state.nodes.get(&id).is_some_and(|node| exiting(node));
+        match (self.state.program_eval.motion.wake_delay(seen), scroll) {
             (Some(style), Some(scroll)) => Some(style.min(scroll)),
             (style, scroll) => style.or(scroll),
         }
@@ -272,6 +292,7 @@ impl EngineState {
             style_context_changed: false,
             style_state_changed: false,
             hit_style_revision: 0,
+            cell_offsets: Vec::new(),
             style_theme: StyleTheme::tailwind_palette(),
             style_capture: None,
             authoring: crate::StyleAuthoringState::default(),

@@ -316,6 +316,8 @@ pub(in crate::session) fn apply_pending_commit(
                 .any(|placement| placement.id == node.get() && placement.visible)
         })
         .map(|micros| micros.to_string());
+    applied.settled_exits =
+        candidate.settled_exits().into_iter().map(|node| node.get().to_string()).collect();
     event.applied = Some(applied);
     let focused_node =
         committed_focus(candidate, &pending.context.style_states, previous_focused_node)?;

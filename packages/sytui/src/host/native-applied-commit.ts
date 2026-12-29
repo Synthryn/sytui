@@ -50,6 +50,7 @@ export function nativeAppliedCommit(
       artifactPath,
     );
   }
+  const settledExits = nodeIds(value.settledExits, artifactPath, invalidArtifact);
   const geometry =
     geometryAssembler === undefined
       ? parseNativeGeometry(value.geometry, artifactPath, invalidArtifact)
@@ -71,9 +72,26 @@ export function nativeAppliedCommit(
     ...(typeof frame === "string" && frame.length > 0 ? { frame } : {}),
     ...(ansiSpans === undefined ? {} : { ansiSpans }),
     ...(typeof motionWake === "string" ? { motionWakeDelayMicros: motionWake } : {}),
+    ...(settledExits.length === 0 ? {} : { settledExits }),
     ...(geometry === null ? {} : { geometry }),
     ...(nativeFrame === null ? {} : { nativeFrame }),
   });
+}
+
+function isNodeId(value: unknown): value is string {
+  return typeof value === "string" && /^[1-9]\d*$/u.test(value);
+}
+
+function nodeIds(
+  value: unknown,
+  artifactPath: string,
+  invalidArtifact: NativeArtifactFailure,
+): readonly string[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || !value.every(isNodeId)) {
+    throw invalidArtifact("the artifact returned malformed settled exits", artifactPath);
+  }
+  return value;
 }
 
 function isPositiveCount(value: unknown): value is number {

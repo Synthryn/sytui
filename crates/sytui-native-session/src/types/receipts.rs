@@ -110,6 +110,9 @@ pub struct NativeAppliedCommit {
     /// Microseconds until the next frame a transition or animation needs; absent when nothing
     /// plays, so the host schedules no work.
     pub motion_wake_delay_micros: Option<String>,
+    /// The nodes marked `data-exiting` whose transitions are over or never started, as decimal
+    /// identifiers.
+    pub settled_exits: Vec<String>,
 }
 
 /// A bounded byte range from one commit-framed native output record.

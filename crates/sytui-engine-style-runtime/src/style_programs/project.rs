@@ -462,7 +462,7 @@ impl<'a> Projector<'a> {
         match &declaration.value {
             LoweredValue::Keyword(word) => self.retain_keyword(key, word),
             LoweredValue::Text(value) => {
-                if matches!(key, "translate" | "scale") {
+                if key == "scale" {
                     self.out.limits.push((declaration.program_id, key, &limits::CELL_TRANSFORM));
                 }
                 Retention::Pair(match key {
@@ -480,7 +480,7 @@ impl<'a> Projector<'a> {
                 | "grid-row-end"
                 | "scroll-snap-type"
                 | "scroll-snap-align"
-                // Moved and scaled by the pixel route only; cells ignore them.
+                // `translate` moves whole cells on the cell route; `scale` is the pixel route's.
                 | "translate"
                 | "scale" => text(value).map(|retained| (key, retained)),
                 _ => None,

@@ -82,7 +82,7 @@ pub(crate) const COLOR_UTILITY: Limit = limit(
 pub(crate) const CELL_TRANSFORM: Limit = cell_only(limit(
     "SYTUI_LIMIT_DESIGN_CELL_TRANSFORM",
     "DESIGN",
-    "translate and scale move and resize a box by pixels; the cell route keeps the layout box, so they change nothing there, with or without a transition",
+    "scale resizes a box by pixels; the cell route keeps the layout box, so it changes nothing there, with or without a transition",
 ));
 pub(crate) const CUSTOM_KEYFRAMES: Limit = limit(
     "SYTUI_LIMIT_ENGINE_CUSTOM_KEYFRAMES",
