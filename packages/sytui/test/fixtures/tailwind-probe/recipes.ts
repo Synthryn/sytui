@@ -297,20 +297,23 @@ const stepped = async (mounted: Actor): Promise<void> => {
   await mounted.user.keyboard("{ArrowRight}");
 };
 
-/** A box two children and a bit wide, each child a snap point. */
-const snapScene = (strictness: string): Scene =>
+/**
+ * A scrolling row of snap points. A key scrolls one column on from the first of them, and a box that
+ * snaps rests on the next one: a near snap only within a third of its own width.
+ */
+const snapScene = (box: string, kid: string): Scene =>
   probeScene({
-    probe: cx("flex w-[160px] h-[64px] overflow-x-auto bg-blue-600", strictness),
-    kid: "shrink-0 w-[96px] h-[16px] snap-start font-mono",
+    probe: cx("flex h-[64px] overflow-x-auto bg-blue-600", box),
+    kid: cx("shrink-0 h-[16px] snap-start font-mono", kid),
   });
 
 /** Scenes that need more than a probe with three children. */
 function customScene(row: Row): { scene: Scene; control?: string } | null {
   switch (row.className) {
     case "snap-x":
-      return { scene: snapScene("") };
+      return { scene: snapScene("w-[96px]", "w-[40px]") };
     case "snap-mandatory":
-      return { scene: snapScene("snap-x") };
+      return { scene: snapScene("w-[160px] snap-x", "w-[96px]") };
     case "min-w-0":
       return {
         scene: probeScene({
@@ -577,7 +580,7 @@ export function recipe(row: Row): Recipe {
   }
   // `sticky` needs the scrolled state; it is static otherwise.
   if (row.className === "sticky") variant = { act: scrolled };
-  // Snapping only shows after a scroll, and a near snap goes back to where it started.
+  // Snapping only shows after a scroll.
   if (name.startsWith("snap-")) variant = { activeOnly: true, act: stepped };
   if (row.className === "pointer-coarse:p-4") variant = { activeOnly: true };
   if (row.className === "pointer-events-none") variant = { activeOnly: true, act: click };
