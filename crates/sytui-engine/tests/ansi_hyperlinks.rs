@@ -61,7 +61,8 @@ impl Terminal {
                                 other => body.push(other),
                             }
                         }
-                        let target = body.strip_prefix("8;;").expect("only OSC 8 is expected");
+                        let target = body.strip_prefix("8;").and_then(|rest| rest.split_once(';'));
+                        let (_, target) = target.expect("only OSC 8 is expected");
                         link = (!target.is_empty()).then(|| target.to_owned());
                     }
                     other => unreachable!("unexpected escape {other:?}"),
@@ -125,6 +126,11 @@ fn encode(
     encode_frame_diff_with_options(&diff, options).expect("frame").as_str().to_owned()
 }
 
+/// The bytes that open the link to `url`.
+fn open(url: &str) -> String {
+    format!("\x1b]8;id={};{url}\x1b\\", intern_link(url).expect("safe link"))
+}
+
 const A: &str = "https://a.test/";
 const B: &str = "mailto:b@b.test";
 
@@ -133,8 +139,8 @@ fn positioned_run_is_wrapped_and_closed() {
     let after = screen(&[("see ", None), ("docs", Some(A)), (" now", None)], 20);
     let output = encode(None, &after, &options(true, true));
 
-    assert_eq!(output.matches(&format!("\x1b]8;;{A}\x1b\\")).count(), 1, "{output:?}");
-    assert!(output.contains(&format!("\x1b]8;;{A}\x1b\\docs\x1b]8;;\x1b\\")), "{output:?}");
+    assert_eq!(output.matches(&open(A)).count(), 1, "{output:?}");
+    assert!(output.contains(&format!("{}docs\x1b]8;;\x1b\\", open(A))), "{output:?}");
     let mut terminal = Terminal::default();
     assert_eq!(terminal.feed(&output, true), None, "no link leaks past the frame");
     assert_eq!(terminal.linked(0), "docs");
@@ -167,7 +173,7 @@ fn a_diff_inside_a_link_reopens_and_closes_it() {
     assert_eq!(terminal.feed(&first, true), None);
     let patch = encode(Some(&before), &after, &options(true, true));
     assert_eq!(terminal.feed(&patch, true), None, "{patch:?}");
-    assert!(patch.contains(&format!("\x1b]8;;{A}\x1b\\X")), "{patch:?}");
+    assert!(patch.contains(&format!("{}X", open(A))), "{patch:?}");
     assert_eq!(terminal.cells[&(0, 4)].0, 'X');
     assert_eq!(terminal.cells[&(0, 4)].1.as_deref(), Some(A));
     assert_eq!(terminal.linked(0), "hXme");

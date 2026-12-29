@@ -12,7 +12,7 @@ import {
   factoryOptions,
 } from "./host/terminal-factory-support.ts";
 
-const OPEN = "\u001b]8;;https://example.test/\u001b\\";
+const OPEN = /\u001b\]8;(?:id=\d+)?;https:\/\/example\.test\/\u001b\\/u;
 
 /** What a terminal with these variables receives for a link: the host's own profile and evidence, the engine's bytes. */
 async function linkOutput(
@@ -78,8 +78,8 @@ describe("hyperlinks by terminal", () => {
   });
 
   it("writes OSC 8 for Kitty and Ghostty", async () => {
-    expect(await linkOutput({ KITTY_WINDOW_ID: "1", TERM: "xterm-kitty" })).toContain(OPEN);
-    expect(await linkOutput({ TERM_PROGRAM: "ghostty", TERM: "xterm-ghostty" })).toContain(OPEN);
+    expect(await linkOutput({ KITTY_WINDOW_ID: "1", TERM: "xterm-kitty" })).toMatch(OPEN);
+    expect(await linkOutput({ TERM_PROGRAM: "ghostty", TERM: "xterm-ghostty" })).toMatch(OPEN);
   });
 
   it("writes only the label for a plain or unknown terminal", async () => {
@@ -92,7 +92,7 @@ describe("hyperlinks by terminal", () => {
   });
 
   it("obeys the force setting in both directions", async () => {
-    expect(await linkOutput({ TERM: "xterm-256color" }, true)).toContain(OPEN);
+    expect(await linkOutput({ TERM: "xterm-256color" }, true)).toMatch(OPEN);
     const forcedOff = await linkOutput({ KITTY_WINDOW_ID: "1", TERM: "xterm-kitty" }, false);
     expect(forcedOff).toContain("docs");
     expect(forcedOff).not.toContain("\u001b]8;");
