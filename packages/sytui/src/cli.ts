@@ -53,16 +53,14 @@ function parseStarterArguments(arguments_: readonly string[]): SytuiStarterOptio
 }
 
 function reportTestFailure(cause: unknown): void {
-  process.stderr.write(
-    `sytui test: ${cause instanceof SytuiDevError ? cause.message : String(cause)}\n`,
-  );
+  process.stderr.write(`sytui test: ${cause instanceof Error ? cause.message : String(cause)}\n`);
   process.exitCode = 1;
 }
 
 async function printEditorCss(arguments_: readonly string[]): Promise<void> {
   const [flag, file, ...more] = arguments_;
   if (flag !== undefined && (flag !== "--theme" || file === undefined || more.length > 0)) {
-    throw new SytuiDevError(`unknown editor-css arguments: ${arguments_.join(" ")}`);
+    throw new Error(`unknown editor-css arguments: ${arguments_.join(" ")}\n${USAGE}`);
   }
   // Loaded here: it brings the class compiler and the native addon.
   const { editorCss } = await import("./editor-css.ts");
@@ -84,7 +82,7 @@ function run(arguments_: readonly string[]): void {
   // `sytui dev --help` and `sytui starter --help`; arguments after `--` belong to the app.
   const own = rest.includes("--") ? rest.slice(0, rest.indexOf("--")) : rest;
   if (
-    (command === "dev" || command === "starter") &&
+    ["dev", "starter", "test", "editor-css"].includes(command ?? "") &&
     own.some((a) => a === "--help" || a === "-h")
   ) {
     process.stdout.write(`${USAGE}\n`);

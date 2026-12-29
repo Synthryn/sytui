@@ -4,8 +4,9 @@ import { spawn } from "node:child_process";
 import { rmdirSync, rmSync } from "node:fs";
 import { dirname, extname, join, resolve as resolvePath } from "node:path";
 import { snapshotTree } from "./dev-scan.ts";
-import { buildEntry, OUT_DIRECTORY, SytuiDevError } from "./dev.ts";
+import { buildEntry, OUT_DIRECTORY } from "./dev.ts";
 
+const TEST_USAGE = "usage: sytui test [<file>...] [-- <node --test options>]";
 const TEST_FILE = /\.test\.[mc]?[jt]sx?$/u;
 const BUNDLED = new Set([".ts", ".tsx", ".jsx", ".mts", ".cts"]);
 
@@ -28,7 +29,7 @@ export function parseTestArguments(arguments_: readonly string[]): SytuiTestArgu
   const separator = arguments_.indexOf("--");
   const files = separator < 0 ? arguments_ : arguments_.slice(0, separator);
   const option = files.find((file) => file.startsWith("-"));
-  if (option !== undefined) throw new SytuiDevError(`unknown test option: ${option}`);
+  if (option !== undefined) throw new Error(`unknown test option: ${option}\n${TEST_USAGE}`);
   return { files, nodeArguments: separator < 0 ? [] : arguments_.slice(separator + 1) };
 }
 
@@ -49,7 +50,7 @@ export async function runTests(options: SytuiTestOptions): Promise<number> {
     options.files.length > 0
       ? options.files.map((file) => resolvePath(cwd, file))
       : [...(await snapshotTree([cwd])).keys()].filter((path) => TEST_FILE.test(path)).toSorted();
-  if (sources.length === 0) throw new SytuiDevError(`no *.test.* files under ${cwd}`);
+  if (sources.length === 0) throw new Error(`no *.test.* files under ${cwd}`);
   const outDirectories: string[] = [];
   try {
     const files: string[] = [];
@@ -65,7 +66,7 @@ export async function runTests(options: SytuiTestOptions): Promise<number> {
       );
       outDirectories.push(outDirectory);
       const built = await buildEntry(source, outDirectory);
-      if (typeof built === "string") throw new SytuiDevError(`${source}: ${built}`);
+      if (typeof built === "string") throw new Error(`${source}: ${built}`);
       files.push(built.file);
     }
     return await runNode([...options.nodeArguments, ...files], cwd, options);

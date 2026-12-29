@@ -33,4 +33,20 @@ describe("sytui cli", () => {
       rmSync(root, { force: true, recursive: true });
     }
   });
+
+  it.each(["test", "editor-css"])("prints help for `%s --help`", (command) => {
+    const result = spawnSync(
+      process.execPath,
+      [
+        "--import",
+        import.meta.resolve("tsx"),
+        fileURLToPath(new URL("../src/cli.ts", import.meta.url)),
+        command,
+        "--help",
+      ],
+      { encoding: "utf8" },
+    );
+    expect(result.stdout).toContain(`sytui ${command}`);
+    expect(result.status).toBe(0);
+  });
 });
