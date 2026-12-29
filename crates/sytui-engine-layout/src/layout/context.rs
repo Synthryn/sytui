@@ -121,6 +121,11 @@ pub(crate) struct SolveContext<'cache, 'previous> {
     pub(crate) scrolls_columns: bool,
     /// Columns and rows the scroll containers around the node being placed have moved it by.
     pub(crate) scrolled: (i64, i64),
+    /// How far the scroll containers inside the absolute containing block of the node's children
+    /// move them; `None` without such a container. Absolute children stay where they are.
+    pub(crate) past_block: Option<(i64, i64)>,
+    /// Absolute boxes with a scroll container between them and their containing block.
+    pub(crate) unscrolled: IdSet<u64>,
     pub(crate) subtree_fingerprints: IdMap<(u64, u64), u64>,
     pub(crate) subtree_counts: IdMap<(u64, u64), usize>,
     pub(crate) subtree_dirty: IdMap<(u64, u64), bool>,
@@ -219,6 +224,8 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             scrollports: Vec::new(),
             scrolls_columns: false,
             scrolled: (0, 0),
+            past_block: None,
+            unscrolled: IdSet::default(),
         })
     }
 

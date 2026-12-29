@@ -156,6 +156,12 @@ impl SolveContext<'_, '_> {
         };
         let axes = scroll_axes(node);
         let is_port = axes.columns || axes.rows;
+        let past_block = self.past_block;
+        if node.position != LayoutPosition::Static || containing_block.is_none() {
+            self.past_block = None;
+        } else if is_port {
+            self.past_block = Some(past_block.unwrap_or_default());
+        }
         let scrolls_columns = self.scrolls_columns;
         if is_port {
             self.scrolls_columns = axes.columns;
@@ -163,6 +169,7 @@ impl SolveContext<'_, '_> {
         }
         let placed =
             self.place_children(node, node_box, &geometry, child_clip, absolute_containing_block);
+        self.past_block = past_block;
         self.scrolls_columns = scrolls_columns;
         if is_port {
             self.scrollports.pop();

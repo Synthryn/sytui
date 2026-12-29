@@ -24,7 +24,7 @@ fn translated(rect: LayoutRect, shift: (i64, i64)) -> Option<LayoutRect> {
     })
 }
 
-const fn translated_box(node_box: NodeBox, shift: (i64, i64)) -> NodeBox {
+pub(super) const fn translated_box(node_box: NodeBox, shift: (i64, i64)) -> NodeBox {
     NodeBox { x: node_box.x + shift.0, y: node_box.y + shift.1, ..node_box }
 }
 
@@ -135,6 +135,11 @@ impl SolveContext<'_, '_> {
         clip: Option<LayoutRect>,
         shift: (i64, i64),
     ) -> bool {
+        if !previous.unscrolled.is_empty()
+            && previous_placements.iter().any(|old| previous.unscrolled.contains(&old.id))
+        {
+            return false;
+        }
         if shift != (0, 0) {
             return self.copy_translated(previous, previous_placements, clip, shift);
         }

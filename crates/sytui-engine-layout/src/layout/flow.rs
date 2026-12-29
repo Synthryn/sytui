@@ -11,7 +11,7 @@ use super::model::{
 };
 use super::overlay::StaticPosition;
 use super::paths::node_at_path;
-use super::reuse::Run;
+use super::reuse::{Run, translated_box};
 use super::solver::{LayoutTree, SolvedBox};
 use super::types::{
     ContainingBlock, NodeBox, NodeGeometry, NodePlacement, ScrollBounds, ScrollGeometry,
@@ -80,6 +80,8 @@ fn shift_of(shifts: &[(usize, i32)], index: usize) -> i32 {
 }
 
 impl ChildPlans {
+    /// Note where `child` sits and how far it reaches. An absolute child adds to what can be
+    /// scrolled to only when `scrolls_absolute`: when its containing block scrolls it.
     fn plan(
         &mut self,
         index: usize,
@@ -87,6 +89,7 @@ impl ChildPlans {
         solved: SolvedBox,
         node_box: NodeBox,
         content: NodeBox,
+        scrolls_absolute: bool,
     ) {
         let child_box = NodeBox {
             x: node_box.x + solved.x,
@@ -111,7 +114,9 @@ impl ChildPlans {
         let (columns, rows) = overflow_escapes(child);
         let (top, bottom) = if rows { (top, bottom) } else { (0, 0) };
         let (right, left) = if columns { (right, left) } else { (0, 0) };
-        self.bounds.include_reach(relative, [top, right, bottom, left]);
+        if scrolls_absolute || child.position != LayoutPosition::Absolute {
+            self.bounds.include_reach(relative, [top, right, bottom, left]);
+        }
         if !matches!(child.position, LayoutPosition::Absolute | LayoutPosition::Fixed) {
             self.bounds.include(relative, solved.margin);
         }
@@ -168,6 +173,7 @@ impl SolveContext<'_, '_> {
         let prior_children = self.prior_children(node);
         let scrolled = self.scrolled;
         self.scrolled = (scrolled.0 + shift_x, scrolled.1 + shift_y);
+        self.past_block = self.past_block.map(|past| (past.0 + shift_x, past.1 + shift_y));
         // Runs of children no change touched are copied whole from the previous result.
         let reusable = stacked.as_ref().filter(|stacked| {
             stacked.origin_whole
@@ -215,6 +221,8 @@ impl SolveContext<'_, '_> {
             if child.position == LayoutPosition::Sticky {
                 placed = self.stick(child, placed, sticky_block(content, axes, &scroll_geometry));
             }
+            let child_block;
+            (placed, child_block) = self.unscroll(child, placed, child_containing_block);
             self.prior_node =
                 prior_children.and_then(|prior| prior.get(index)).map(|prior| &**prior);
             let at = self.placements.len();
@@ -228,7 +236,7 @@ impl SolveContext<'_, '_> {
                     } else {
                         child_clip
                     },
-                    containing_block: Some(child_containing_block),
+                    containing_block: Some(child_block),
                 },
             )?;
             // A reused subtree has the shift its old place had.
@@ -243,6 +251,22 @@ impl SolveContext<'_, '_> {
             self.tree.note_origin(node.id, stacked.origin_now_whole);
         }
         Ok((scroll_geometry, row_error.paint_lift()))
+    }
+
+    /// `placed` and its containing block without the scrolling around `child` that its containing
+    /// block is outside of; both as they are for anything but such an absolute box.
+    fn unscroll(
+        &mut self,
+        child: &LayoutNode,
+        placed: NodeBox,
+        (block, clip): ContainingBlock,
+    ) -> (NodeBox, ContainingBlock) {
+        let Some(past) = self.past_block.filter(|_| child.position == LayoutPosition::Absolute)
+        else {
+            return (placed, (block, clip));
+        };
+        self.unscrolled.insert(child.id);
+        (translated_box(placed, past), (translated_box(block, past), clip))
     }
 
     /// Where each child of `node` sits before scrolling, from the mirrored runtime layout, and
@@ -268,7 +292,7 @@ impl SolveContext<'_, '_> {
             let frame = self.tree.layout_by_id(node.id)?;
             for (index, (child, layout)) in node.children.iter().zip(view.layouts).enumerate() {
                 let solved = LayoutTree::box_of(layout, origin, Some(frame));
-                plans.plan(index, child, solved, node_box, content);
+                plans.plan(index, child, solved, node_box, content, self.past_block.is_none());
             }
             let whole = origin.x.fract() == 0.0 && origin.y.fract() == 0.0;
             plans.stacked = Some(StackedChildren {
@@ -292,7 +316,7 @@ impl SolveContext<'_, '_> {
             } else {
                 self.tree.solved_below(child.id, origin)?
             };
-            plans.plan(index, child, solved, node_box, content);
+            plans.plan(index, child, solved, node_box, content, self.past_block.is_none());
         }
         Ok(plans)
     }

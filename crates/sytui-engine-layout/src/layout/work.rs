@@ -247,6 +247,9 @@ pub(crate) struct LayoutSnapshot {
     /// Nodes with a sticky box at or below them: their placement depends on a scrollport, so
     /// they are never copied from an earlier solve.
     pub(crate) sticky: IdSet<(u64, u64)>,
+    /// Absolute boxes that do not move with a scroll container around them: a subtree that holds
+    /// one is never copied from an earlier solve.
+    pub(crate) unscrolled: IdSet<u64>,
     pub(crate) node_paths: Arc<IdMap<(u64, u64), Vec<usize>>>,
     pub(crate) placement_ranges: Arc<IdMap<u64, (usize, usize)>>,
     pub(crate) visible_scroll_anchors: Vec<LayoutVisibleChildAnchor>,

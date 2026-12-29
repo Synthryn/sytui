@@ -656,3 +656,58 @@ fn a_box_deep_in_a_scroller_can_be_scrolled_to() {
     }]);
     assert_eq!(page.placement(port).scroll_extent.width, 80);
 }
+
+#[test]
+fn a_scroller_leaves_out_the_absolute_boxes_it_does_not_contain() {
+    let badge = [("position", "absolute"), ("left", "320px"), ("top", "320px")];
+    let badge = [&badge[..], &[("width", "16px"), ("height", "16px")]].concat();
+    // The badge is a child of the scroller, or of a row in a list in it.
+    for deep in [false, true] {
+        for contained in [false, true] {
+            let mut scene = Scene::default();
+            let frame = scene.add(1, &[("position", "relative"), ("height", "480px")]);
+            let own = if contained { "relative" } else { "static" };
+            let view = [("display", "flex"), ("flex-direction", "column"), ("overflow", "auto")];
+            let size = [("width", "160px"), ("height", "80px"), ("position", own)];
+            let port = scene.add(frame, &[&view[..], &size].concat());
+            let list = scene.add(port, &[("display", "flex"), ("flex-direction", "column")]);
+            let rows = scene.rows(list, 20, ROW);
+            scene.add(rows[3], &[("width", "240px"), ("height", "16px"), ("flex-shrink", "0")]);
+            let badge = scene.add(if deep { rows[3] } else { port }, &badge);
+            let mut page = scene.build();
+            let label = format!("deep: {deep}, contained: {contained}");
+            if !contained {
+                assert_eq!(page.placement(port).scroll_extent.width, 30, "{label}");
+            }
+            assert_eq!(page.rect(badge), (40, 20, 2, 1), "{label}");
+            for (columns, rows_by) in [(0, 2), (0, 5), (6, 5), (6, 0)] {
+                page.set(port, ScrollAxis::Columns, columns);
+                page.set(port, ScrollAxis::Rows, rows_by);
+                let (x, y) =
+                    (i32::try_from(columns).expect("x"), i32::try_from(rows_by).expect("y"));
+                let moved = if contained { (40 - x, 20 - y) } else { (40, 20) };
+                let at = page.rect(badge);
+                assert_eq!((at.0, at.1), moved, "{label} at {columns}, {rows_by}");
+                assert_eq!((page.rect(rows[0]).0, page.rect(rows[0]).1), (-x, -y), "{label}");
+            }
+        }
+    }
+}
+
+#[test]
+fn an_absolute_box_that_a_scroller_does_not_move_follows_its_containing_block() {
+    let mut scene = Scene::default();
+    let frame =
+        scene.add(1, &[("position", "relative"), ("height", "160px"), ("flex-shrink", "0")]);
+    let port = scene.add(frame, &[("overflow-y", "auto"), ("height", "80px")]);
+    let rows = scene.rows(port, 20, ROW);
+    let badge = [("position", "absolute"), ("top", "0px"), ("width", "16px"), ("height", "16px")];
+    let badge = scene.add(rows[1], &badge);
+    let mut page = scene.build();
+    page.set(port, ScrollAxis::Rows, 3);
+    assert_eq!(page.rect(badge).1, 0);
+    prepend(&mut page, 1, frame, 2);
+    assert_eq!((page.rect(frame).1, page.rect(badge).1), (2, 2));
+    page.set(port, ScrollAxis::Rows, 5);
+    assert_eq!(page.rect(badge).1, 2);
+}
