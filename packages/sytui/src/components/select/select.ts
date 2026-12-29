@@ -7,7 +7,6 @@ import {
   useId,
   useMemo,
   type ReactElement,
-  type ReactNode,
   type Ref,
   type RefObject,
 } from "react";
@@ -41,6 +40,7 @@ import { useLocale } from "../shared/i18n.ts";
 import {
   toIntrinsicProps,
   useRenderProps,
+  type ChildrenProp,
   type ClassNameProp,
   type RenderValues,
   type StyleProp,
@@ -69,8 +69,11 @@ export interface SelectRenderProps extends RenderValues {
 
 export interface SelectProps {
   id?: string;
-  /** A `Label`, the trigger `Button` holding a `SelectValue`, and the `Popover` with the `ListBox` of the options. */
-  children?: ReactNode;
+  /**
+   * A `Label`, the trigger `Button` holding a `SelectValue`, and the `Popover` with the `ListBox`
+   * of the options; or a function of the select's state that returns them.
+   */
+  children?: ChildrenProp<SelectRenderProps>;
   className?: ClassNameProp<SelectRenderProps>;
   style?: StyleProp<SelectRenderProps>;
   /** The selected key (controlled); null for none. */
@@ -285,14 +288,14 @@ function useSelectValidation(
 /**
  * A labelled choice of one option from a popup list: compose `Label`, a `Button` with a
  * `SelectValue`, `Text slot="description"`, `FieldError` and a `Popover` holding a `ListBox`
- * (a literal element: the select builds its items from it). Enter, Space, a press, ArrowDown and
- * ArrowUp open the list; typing on the closed trigger selects the matching option. Focus returns
+ * (a literal element, also in what a function child returns: the select builds its items from it).
+ * Enter, Space, a press, ArrowDown and ArrowUp open the list; typing on the closed trigger selects the matching option. Focus returns
  * to the trigger when the list closes; the selected key joins `Form`'s data under `name`.
  */
 export function Select(props: SelectProps): ReactElement {
   const [merged, ref] = useContextProps(props, SelectContext);
   const { locale } = useLocale();
-  const listBox = findListBox(merged.children);
+  const listBox = findListBox(readChildren(merged));
   if (listBox === undefined) {
     throw new Error("A Select needs a ListBox among its children (inside its Popover)");
   }
@@ -411,6 +414,23 @@ export function Select(props: SelectProps): ReactElement {
       children: createElement("div", toIntrinsicProps({ id: merged.id, ...resolved, ref })),
     }),
   );
+}
+
+/**
+ * The elements the items are read from. A function child is asked before the items, and so the
+ * state, exist: it gets the state the props give.
+ */
+function readChildren(merged: SelectProps): unknown {
+  const { children } = merged;
+  if (typeof children !== "function") return children;
+  return children({
+    isOpen: merged.isOpen ?? merged.defaultOpen ?? false,
+    isDisabled: merged.isDisabled === true,
+    isInvalid: merged.isInvalid === true,
+    isRequired: merged.isRequired === true,
+    isFocused: false,
+    defaultChildren: undefined,
+  });
 }
 
 /** Focus keeps the border on a tall cell field and the error moves into the fill; one row has only its fill. */

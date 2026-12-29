@@ -206,6 +206,59 @@ describe("Select", () => {
     expect(getFocused()?.id).toBe("trigger");
   });
 
+  it("Space after a typed letter opens the list; inside a name it is typed", async () => {
+    const view = await mount(page(), SIZE);
+    await pressKeys(view, "{Tab}", "{Tab}", "b", " ");
+    expect(view.queryByRole("listbox")).not.toBeNull();
+  });
+
+  it("types a Space that goes on with the name of an option", async () => {
+    const named = await mount(
+      h(
+        Select,
+        { "aria-label": "City" },
+        h(Button, { id: "trigger" }, h(SelectValue)),
+        h(
+          Popover,
+          null,
+          h(
+            ListBox,
+            null,
+            h(ListBoxItem, { id: "newark" }, "New Ark"),
+            h(ListBoxItem, { id: "york" }, "New York"),
+          ),
+        ),
+      ),
+      SIZE,
+    );
+    await pressKeys(named, "{Tab}", "{Tab}", "n", "e", "w", " ", "y");
+    expect(named.queryByRole("listbox")).toBeNull();
+    expect(named.frame()).toContain("New York");
+  });
+
+  it("takes a function child, which follows the open state", async () => {
+    const view = await mount(
+      h(Select, {
+        "aria-label": "Fruit",
+        children: ({ isOpen }) =>
+          h(
+            "view",
+            { className: "flex-col" },
+            h(Button, { id: "trigger" }, h(SelectValue)),
+            h("text", null, `open:${String(isOpen)}`),
+            h(Popover, null, h(ListBox, null, h(ListBoxItem, { id: "apple" }, "Apple"))),
+          ),
+      }),
+      SIZE,
+    );
+    expect(view.frame()).toContain("open:false");
+    await pressKeys(view, "{Tab}", "{Tab}", "{Enter}");
+    expect(view.frame()).toContain("open:true");
+    await pressKeys(view, "{Enter}");
+    expect(view.frame()).toContain("open:false");
+    expect(view.frame()).toContain("Apple");
+  });
+
   it("the trigger name follows the label, and a label press focuses it", async () => {
     const view = await mount(page(), SIZE);
     await view.user.press(view.getByText("beside"));
