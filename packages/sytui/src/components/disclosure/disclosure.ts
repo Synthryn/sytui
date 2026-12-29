@@ -33,7 +33,9 @@ export interface DisclosureRenderProps extends RenderValues {
 export interface DisclosureProps extends RenderProps<DisclosureRenderProps> {
   /** The key a `DisclosureGroup` tracks this disclosure by. */
   id?: Key;
+  /** Ignored in a `DisclosureGroup`, which opens its sections by `expandedKeys`. */
   isExpanded?: boolean;
+  /** Ignored in a `DisclosureGroup`: name the section in its `defaultExpandedKeys`. */
   defaultExpanded?: boolean;
   onExpandedChange?: (isExpanded: boolean) => void;
   isDisabled?: boolean;

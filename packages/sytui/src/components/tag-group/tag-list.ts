@@ -36,7 +36,7 @@ import { defineStrings } from "../shared/strings.ts";
 import { useMergedRefs } from "../shared/utils.ts";
 import { TagGroupContext, type TagGroupValue } from "./tag-group.ts";
 import { TAG_CLASS_NAME, type TagProps } from "./tag.ts";
-import { focusRing, useControl } from "../shared/control.ts";
+import { focusRing, useControl, type ControlSize } from "../shared/control.ts";
 
 export interface TagListRenderProps extends RenderValues {
   isEmpty: boolean;
@@ -69,6 +69,7 @@ function TagRow(props: {
   itemRef: Ref<DirectHandle>;
   onFocusedLayout: () => void;
   remove: ((key: Key) => void) | undefined;
+  size: ControlSize | undefined;
   /** The remove button takes its own tag, whatever is selected. */
   removeOne: ((key: Key) => void) | undefined;
 }): ReactElement {
@@ -77,7 +78,7 @@ function TagRow(props: {
   const tagProps = propsOf<TagProps>(node);
   const row = useRef<DirectHandle | null>(null);
   const ref = useMergedRefs<DirectHandle>(row, props.itemRef);
-  const control = useControl(undefined);
+  const control = useControl(props.size);
   // A pill's ring on cells lies on its own fill, so over the primary of a selected tag it takes the label's colour.
   const selectedRing =
     control.drawing === "cells"
@@ -95,7 +96,7 @@ function TagRow(props: {
       if (!isWithin(getFocused(), row.current)) row.current?.focus();
     },
     defaultClassName: mirrorRow(
-      `${TAG_CLASS_NAME} ${focusRing(control)} ${control.box} ${control.padding} rounded-full${selectedRing}`,
+      `${TAG_CLASS_NAME} ${focusRing(control)} ${control.box.replace(` ${control.radius}`, "")} ${control.padding} rounded-full${selectedRing}`,
       direction,
     ),
   });
@@ -108,6 +109,8 @@ function TagRow(props: {
       remove: {
         variant: "quiet",
         size: "small",
+        // The tag's own padding and gap already space the sign.
+        className: "px-0",
         excludeFromTabOrder: true,
         "aria-label": label,
         isDisabled: item.values.isDisabled || remove === undefined,
@@ -214,6 +217,7 @@ function TagListView<T>(props: {
         itemRef: behavior.itemRef(node.key),
         onFocusedLayout: behavior.onFocusedLayout,
         remove,
+        size: settings.size,
         removeOne: onRemove === undefined ? undefined : (key) => onRemove(new Set([key])),
       }),
     );

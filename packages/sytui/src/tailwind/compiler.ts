@@ -163,14 +163,18 @@ interface CachedString {
 function appTheme(theme: string): string {
   const bare = theme.replaceAll(/\/\*[\s\S]*?\*\//g, "");
   // Both take away the class names the library's components are written with.
-  const breaking = /@(?:import|theme)\b[^;{]*\bprefix\([^)]*\)|(?<![\w-])--\*\s*:\s*initial/.exec(bare);
+  const breaking = /@(?:import|theme)\b[^;{]*\bprefix\([^)]*\)|(?<![\w-])--\*\s*:\s*initial/.exec(
+    bare,
+  );
   if (breaking !== null) {
     throw new RangeError(
       `tailwind.theme cannot use "${breaking[0]}": the classes of SyTUI's components would stop resolving`,
     );
   }
-  const own = bare
-    .replaceAll(/@import\s+(?:url\()?["']tailwindcss(?:\/[\w.-]+)?["']\)?[^;]*;/g, "");
+  const own = bare.replaceAll(
+    /@import\s+(?:url\()?["']tailwindcss(?:\/[\w.-]+)?["']\)?[^;]*;/g,
+    "",
+  );
   const unsupported = /@(?:import|plugin|config)\s[^;{]*/.exec(own);
   if (unsupported !== null) {
     throw new RangeError(

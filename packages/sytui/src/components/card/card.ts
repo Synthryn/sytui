@@ -1,15 +1,32 @@
-import { createElement, type ReactElement, type ReactNode } from "react";
-import { toIntrinsicProps, useRenderProps } from "../shared/props-render.ts";
+import { createElement, type ReactElement, type ReactNode, type Ref } from "react";
+import type { DirectHandle } from "../../react/index.ts";
+import { useRefProp } from "../shared/utils.ts";
+import { forwardedAttributes, toIntrinsicProps, useRenderProps } from "../shared/props-render.ts";
 
 export interface CardProps {
+  id?: string;
   className?: string;
   children?: ReactNode;
+  "aria-label"?: string;
+  ref?: Ref<DirectHandle>;
 }
 
 const part = (name: string, tag: "div" | "span", defaultClassName: string) => {
-  const Part = ({ className, children }: CardProps): ReactElement => {
+  const Part = (props: CardProps): ReactElement => {
+    const { className, children } = props;
+    const refProp = useRefProp(props);
     const resolved = useRenderProps({ className, children, values: {}, defaultClassName });
-    return createElement(tag, toIntrinsicProps({ ...resolved, "data-slot": name }));
+    return createElement(
+      tag,
+      toIntrinsicProps({
+        ...forwardedAttributes(props),
+        id: props.id,
+        "aria-label": props["aria-label"],
+        ...resolved,
+        ...refProp,
+        "data-slot": name,
+      }),
+    );
   };
   Part.displayName = name;
   return Part;

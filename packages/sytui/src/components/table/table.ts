@@ -56,6 +56,7 @@ import {
   SELECTION_SIZING,
   rowKeyOf,
   sizingOf,
+  withHeaderMinimum,
   type Sizing,
   type TableCollectionOf,
 } from "./table-collection.ts";
@@ -73,9 +74,13 @@ export interface TableRenderProps extends RenderValues {
   isFocusWithin: boolean;
 }
 
+export type TableSize = "small" | "default" | "large";
+
 export interface TableProps
   extends Omit<ListCollectionProps<never>, "children" | "items">, ListBehaviorProps {
   id?: string;
+  /** The height of the rows: `small` drops the lines between them, `large` adds a row above and below. Default `"default"`. */
+  size?: TableSize;
   children?: ReactNode;
   /** The column the rows are sorted by, and the direction. The table does not sort: sort the rows. */
   sortDescriptor?: SortDescriptor;
@@ -116,7 +121,7 @@ function sizingsOf(collection: TableCollectionOf<object>): readonly Sizing[] {
   return collection.columns.map((column) =>
     propsOf<{ isSelectionCell?: boolean }>(column).isSelectionCell === true
       ? SELECTION_SIZING
-      : sizingOf(propsOf<ColumnProps>(column)),
+      : withHeaderMinimum(sizingOf(propsOf<ColumnProps>(column)), column.textValue),
   );
 }
 
@@ -198,9 +203,6 @@ function TableContent(
   const sizings = useMemo(() => sizingsOf(collection), [collection]);
   const body = propsOf<TableBodyProps>(collection.body);
   const isEmpty = collection.size === 0;
-  const hasSelectionColumn =
-    propsOf<{ isSelectionCell?: boolean }>(collection.columns[0] ?? collection.body)
-      .isSelectionCell === true;
   const values: TableRenderProps = {
     isEmpty,
     isDropTarget: dnd.target?.type === "root",
@@ -230,6 +232,7 @@ function TableContent(
       // With no rows the header is what Tab reaches.
       tabStopKey: behavior.tabStopKey ?? collection.columns[0]?.key ?? null,
       className: props.headerClassName,
+      size: merged.size ?? "default",
       sizings,
       sortDescriptor: state.sortDescriptor,
       sort,
@@ -245,7 +248,8 @@ function TableContent(
       signature: `${rowSignature(state.selectionManager, node.key, hasFocus)}|${String(dnd.isDragging(node.key))}${String(dnd.isDropOn(node.key))}`,
       focusedKey: hasFocus ? focusedKey : null,
       tabStopKey: tabRow === node.key ? behavior.tabStopKey : null,
-      rowText: hasSelectionColumn ? (collection.getTextValue?.(node.key) ?? "") : "",
+      rowText: collection.getTextValue?.(node.key) ?? "",
+      size: merged.size ?? "default",
       sizings,
       onAction: merged.onRowAction === undefined ? undefined : onAction,
       rowRef: behavior.rowRef(node.key),

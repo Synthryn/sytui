@@ -1,3 +1,4 @@
+import { useAsciiOnly } from "../../react/root-context.ts";
 import { cn } from "../../jsx/class-names.ts";
 import * as React from "react";
 import {
@@ -33,6 +34,7 @@ import {
 } from "./cell.ts";
 import { COLUMN_CLASS_NAME, type ColumnProps, type ColumnRenderProps } from "./column.ts";
 import { ROW_CLASS_NAME, type RowProps } from "./row.ts";
+import type { TableSize } from "./table.ts";
 import { TABLE_HEADER_CLASS_NAME } from "./table-header.ts";
 import { cellStyle, columnSpan, columnStart, type Sizing } from "./table-collection.ts";
 
@@ -158,7 +160,15 @@ function TableCell(props: CellViewProps): ReactElement {
   );
 }
 
+/** What a table's size changes of its rows; the header keeps its line. */
+const ROW_SIZE: Readonly<Record<TableSize, string>> = {
+  small: "border-b-0",
+  default: "",
+  large: "py-4",
+};
+
 export interface RowViewProps {
+  size: TableSize;
   node: Node<unknown>;
   manager: CollectionSelectionManager;
   /** What a row reads from the manager besides its node; an unchanged signature skips the render. */
@@ -186,7 +196,7 @@ export const TableRow = memo(function TableRow(props: RowViewProps): ReactElemen
     isTabStop: props.tabStopKey === node.key,
     onAction: props.onAction,
     ref: props.rowRef,
-    defaultClassName: mirrorRow(ROW_CLASS_NAME, direction),
+    defaultClassName: cn(mirrorRow(ROW_CLASS_NAME, direction), ROW_SIZE[props.size]),
     dnd:
       dnd?.enabled === true
         ? {
@@ -237,9 +247,13 @@ interface HeaderCellProps {
   sort: (column: Key) => void;
 }
 
+const SORT_ARROWS = { ascending: "▲", descending: "▼" } as const;
+const ASCII_SORT_ARROWS = { ascending: "^", descending: "v" } as const;
+
 function HeaderCell(props: HeaderCellProps): ReactElement {
   const { node, manager } = props;
   const { locale } = useLocale();
+  const sortArrows = useAsciiOnly() ? ASCII_SORT_ARROWS : SORT_ARROWS;
   const columnProps = propsOf<ColumnProps>(node);
   const selection = isSelectionCell(node);
   const isLeaf = node.type === "column" && !node.hasChildNodes;
@@ -300,7 +314,7 @@ function HeaderCell(props: HeaderCellProps): ReactElement {
           "div",
           { className: "flex flex-row gap-1" },
           createElement("span", null, children),
-          createElement("span", { "aria-hidden": true }, direction === "ascending" ? "▲" : "▼"),
+          createElement("span", { "aria-hidden": true }, sortArrows[direction]),
         )
       : children;
   const contexts = [
@@ -339,6 +353,7 @@ function HeaderCell(props: HeaderCellProps): ReactElement {
 
 export interface HeaderRowProps extends Omit<HeaderCellProps, "node" | "isTabStop"> {
   className: string | undefined;
+  size: TableSize;
   node: Node<unknown>;
   tabStopKey: Key | null;
   /** Rows of a windowed header row; null in a table that renders every row. */
@@ -349,12 +364,19 @@ export interface HeaderRowProps extends Omit<HeaderCellProps, "node" | "isTabSto
 
 export function HeaderRow(props: HeaderRowProps): ReactElement {
   const { direction } = useLocale();
-  const { node, height, top, tabStopKey, className, ...rest } = props;
+  const { node, height, top, tabStopKey, className, size, ...rest } = props;
   return createElement(
     "div",
     toIntrinsicProps({
       role: "row",
-      className: cn(mirrorRow(TABLE_HEADER_CLASS_NAME, direction), className),
+      // A windowed header stays over rows that scroll under it, so only it needs a fill: elsewhere the
+      // table shows what it lies on.
+      className: cn(
+        mirrorRow(TABLE_HEADER_CLASS_NAME, direction),
+        size === "large" && "py-4",
+        height !== null && "bg-background",
+        className,
+      ),
       style: {
         position: "sticky",
         top: `${String(top)}ch`,

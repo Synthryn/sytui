@@ -144,15 +144,26 @@ export interface UseSelectionRootInput<Values extends RenderValues> {
   indicator: ReactNode;
   control: SelectionControl;
   state: Record<string, unknown>;
+  /** Shown after the label, such as the sign of a required field. */
+  marker?: string | undefined;
   /** Tells a `SelectionIndicator` among the children whether the control is selected. */
   isSelected?: boolean;
 }
 
-function labelContent(children: ReactNode, id: string): ReactElement {
-  if (typeof children === "string" || typeof children === "number") {
-    return createElement("span", { key: "label", id }, String(children));
-  }
-  return createElement("div", { key: "label", id }, children);
+/** `marker` is decoration after the label, outside the text that names the control. */
+function labelContent(children: ReactNode, id: string, marker: string | undefined): ReactElement {
+  const label =
+    typeof children === "string" || typeof children === "number"
+      ? createElement("span", { key: "label", id }, String(children))
+      : createElement("div", { key: "label", id }, children);
+  return marker === undefined
+    ? label
+    : createElement(
+        "div",
+        { key: "label", className: "flex flex-row" },
+        label,
+        createElement("span", { "aria-hidden": true }, marker),
+      );
 }
 
 /**
@@ -178,7 +189,7 @@ export function useSelectionRoot<Values extends RenderValues>(
     children: draws
       ? children
       : hasContent
-        ? [input.indicator, labelContent(children, labelProps.id)]
+        ? [input.indicator, labelContent(children, labelProps.id, input.marker)]
         : input.indicator,
     values,
     defaultClassName: input.defaultClassName,

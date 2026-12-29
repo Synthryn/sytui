@@ -1,3 +1,4 @@
+import type { ControlSize } from "../shared/control.ts";
 import { watchHandlerProps } from "../../handler-errors.ts";
 import { FIELD_STACK } from "../shared/spacing.ts";
 import { createContext, createElement, type ReactElement, type Ref } from "react";
@@ -22,6 +23,8 @@ type GroupSelectionProps = Omit<ListCollectionProps<never>, keyof CollectionSour
 export interface TagGroupProps
   extends GroupSelectionProps, ListBehaviorProps, RenderProps<TagGroupRenderProps> {
   id?: string;
+  /** The size of the tags, as of every other control. Default: the enclosing `Group`'s, else `"default"`. */
+  size?: ControlSize;
   /** Runs with the keys to remove: Backspace or Delete on a tag (every selected tag when it is selected), or its `Button slot="remove"`. Without it tags cannot be removed. */
   onRemove?: (keys: Set<Key>) => void;
   "aria-label"?: string;

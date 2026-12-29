@@ -1,3 +1,4 @@
+import { forwardedAttributes } from "../shared/props-render.ts";
 import {
   createContext,
   createElement,
@@ -155,6 +156,7 @@ export function ScrollPanel(props: ScrollPanelProps): ReactElement {
     createElement(
       "div",
       {
+        ...forwardedAttributes(props),
         key: "scroller",
         className: cn("flex flex-col flex-1 min-w-0 min-h-0 overflow-y-auto", className),
         scrollId,

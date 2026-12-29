@@ -1,3 +1,4 @@
+import { useAsciiOnly } from "../../react/root-context.ts";
 import {
   createContext,
   createElement,
@@ -83,8 +84,9 @@ const PIXEL_THUMB_CLASS_NAME =
 const THUMB_GLYPH = "█";
 // Focus on cells takes a hollower glyph: the cell around it changes from the thumb's colour to the background.
 const FOCUS_THUMB_GLYPH = "◆";
-const thumbGlyph = (horizontal: boolean, isFocusVisible: boolean): string => {
-  const glyph = isFocusVisible ? FOCUS_THUMB_GLYPH : THUMB_GLYPH;
+const thumbGlyph = (horizontal: boolean, isFocusVisible: boolean, ascii: boolean): string => {
+  const [plain, focused] = ascii ? ["#", "@"] : [THUMB_GLYPH, FOCUS_THUMB_GLYPH];
+  const glyph = isFocusVisible ? focused : plain;
   return horizontal ? glyph : glyph.repeat(2);
 };
 
@@ -451,6 +453,7 @@ export function SliderThumb(props: SliderThumbProps): ReactElement {
   });
   const { hoverProps, isHovered } = useHover({ isDisabled });
   const pixel = usePixelRoute() && paint === undefined;
+  const asciiOnly = useAsciiOnly();
   const values: SliderThumbRenderProps = {
     orientation,
     isHovered,
@@ -463,7 +466,7 @@ export function SliderThumb(props: SliderThumbProps): ReactElement {
     ...props,
     values,
     defaultClassName: pixel ? PIXEL_THUMB_CLASS_NAME : SLIDER_THUMB_CLASS_NAME,
-    defaultChildren: pixel ? null : thumbGlyph(horizontal, values.isFocusVisible),
+    defaultChildren: pixel ? null : thumbGlyph(horizontal, values.isFocusVisible, asciiOnly),
   });
   const along = state.getThumbPercent(index);
   const position = horizontal

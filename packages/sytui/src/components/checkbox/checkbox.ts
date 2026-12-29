@@ -1,5 +1,6 @@
 import type { ToggleState } from "react-stately/useToggleState";
 import type { FormValidation } from "../form/form-validation.ts";
+import { REQUIRED_MARKER } from "../label/label.ts";
 import { useValueField } from "../form/use-value-field.ts";
 import type { ValidationBehavior } from "../form/form-context.ts";
 import { omitUndefined } from "../../runtime/optional.ts";
@@ -19,7 +20,7 @@ import {
   type SelectionGlyphSet,
   type SelectionInteractionProps,
 } from "../shared/selection-control.ts";
-import { useDrawing } from "../../react/root-context.ts";
+import { useDrawing, useAsciiOnly } from "../../react/root-context.ts";
 import { mirrorRow, useLocale } from "../shared/i18n.ts";
 
 export interface CheckboxRenderProps extends RenderValues {
@@ -157,7 +158,9 @@ export function Checkbox(props: CheckboxProps): ReactElement {
     isRequired,
   };
   const drawing = useDrawing();
-  const glyphs = SELECTION_GLYPHS[merged.glyphs ?? "unicode"];
+  const asciiOnly = useAsciiOnly();
+  const glyphSet = merged.glyphs ?? (asciiOnly ? "ascii" : "unicode");
+  const glyphs = SELECTION_GLYPHS[glyphSet];
   const glyph = isIndeterminate
     ? glyphs.checkboxMixed
     : isSelected
@@ -177,10 +180,11 @@ export function Checkbox(props: CheckboxProps): ReactElement {
     values,
     defaultClassName: mirrorRow(CHECKBOX_CLASS_NAME, direction),
     indicator:
-      merged.glyphs === "ascii"
+      glyphSet === "ascii"
         ? createElement("span", { key: "indicator", className: tone }, glyph)
         : checkboxMark(values, isIndeterminate, drawing),
     control,
+    marker: merged.isRequired === true ? REQUIRED_MARKER : undefined,
     state: {
       // The host publishes a boolean `checked`; "mixed" is kept for the React tree and style evidence.
       "aria-checked": isIndeterminate ? "mixed" : isSelected,

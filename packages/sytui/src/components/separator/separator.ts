@@ -24,9 +24,10 @@ export interface SeparatorProps extends Omit<RenderProps<SeparatorRenderProps>, 
 
 export const SeparatorContext = createSlotContext<SeparatorProps, DirectHandle>();
 
+/** A border lies on the edge of its cell; on pixels the line is painted in the middle of it. */
 export const SEPARATOR_CLASS_NAMES = {
-  horizontal: "w-full border-t border-border",
-  vertical: "self-stretch border-l border-border",
+  horizontal: "w-full border-t border-border pixel:translate-y-[7px]",
+  vertical: "self-stretch border-l border-border pixel:translate-x-[3px]",
 } as const;
 
 /** A rule between groups of content. */

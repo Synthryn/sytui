@@ -2,7 +2,7 @@ import type { ReactElement, ReactNode } from "react";
 import { defineTableItem, tablePartials, type TableNodes } from "./table-build.ts";
 
 export interface TableHeaderProps<Column = object> {
-  /** Utilities added to the header row. */
+  /** Utilities added to the header row. In a table that scrolls by its own classes, give it a background. */
   className?: string;
   /** The objects `children` renders as columns, when it is a function. */
   columns?: Iterable<Column>;
@@ -10,8 +10,7 @@ export interface TableHeaderProps<Column = object> {
   children?: ReactNode | ((column: Column) => ReactNode);
 }
 
-export const TABLE_HEADER_CLASS_NAME =
-  "flex flex-row border-b border-border bg-background text-muted-foreground";
+export const TABLE_HEADER_CLASS_NAME = "flex flex-row border-b border-border text-muted-foreground";
 
 function* headerNodes(props: TableHeaderProps<never>, context: { columns: unknown[] }): TableNodes {
   // Rows read the leaf columns from the context while the builder visits them; a rebuild starts over.

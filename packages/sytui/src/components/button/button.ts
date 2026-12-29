@@ -1,3 +1,4 @@
+import { FieldGroupContext } from "../shared/field-surface.ts";
 import { createElement, useContext, type ReactElement, type ReactNode, type Ref } from "react";
 import { SpinnerGlyph } from "../spinner/spinner.ts";
 import { useNoColorBrackets } from "../shared/no-color-brackets.ts";
@@ -24,11 +25,28 @@ import {
 } from "../shared/props-render.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
 
+/**
+ * `children` with neighbouring strings and numbers joined, so that the gap between icon and label
+ * does not also split a label written as `Step {n}`, as a browser's anonymous flex item would not.
+ */
+function joinedText(children: ReactNode): ReactNode {
+  if (!Array.isArray(children)) return children;
+  const out: ReactNode[] = [];
+  for (const child of children as readonly ReactNode[]) {
+    const last = out.at(-1);
+    const text = typeof child === "string" || typeof child === "number";
+    if (text && (typeof last === "string" || typeof last === "number")) {
+      out[out.length - 1] = `${String(last)}${String(child)}`;
+    } else out.push(child);
+  }
+  return out;
+}
+
 /** A pending button keeps its label and width: the spinner turns just before the label, in the padding. */
 function pendingContent(label: ReactNode): ReactNode {
   return createElement(
     "div",
-    { className: "relative flex flex-row items-center justify-center" },
+    { className: "relative flex flex-row items-center justify-center gap-2" },
     createElement(SpinnerGlyph, { className: "absolute right-full mr-px" }),
     label,
   );
@@ -76,6 +94,8 @@ export interface ButtonProps extends RenderProps<ButtonRenderProps> {
   "aria-describedby"?: string;
   /** Set by a trigger (menu, select) while its popup is open. */
   "aria-expanded"?: boolean;
+  /** Set by a read-only select's trigger. */
+  "aria-readonly"?: boolean;
   "aria-haspopup"?: "menu" | "listbox" | "dialog" | boolean;
   /** `"combobox"` for a select's trigger. */
   role?: "button" | "combobox";
@@ -105,15 +125,15 @@ const STATES =
 
 /** The look of a button by variant (theme tokens only); height and padding come from `useControl`. */
 const buttonVariants = variants({
-  base: `${CENTRED} w-fit ${STATES}`,
+  base: `${CENTRED} w-fit gap-2 ${STATES}`,
   variants: {
     variant: {
       primary:
-        "bg-primary text-primary-foreground data-[hovered]:bg-primary/80 data-[hovered]:text-primary-foreground data-[pressed]:bg-secondary data-[pressed]:text-secondary-foreground",
+        "bg-primary text-primary-foreground data-[hovered]:bg-primary/80 data-[hovered]:text-primary-foreground data-[pressed]:bg-primary/60 data-[pressed]:text-primary-foreground",
       secondary:
         "bg-secondary text-secondary-foreground data-[hovered]:bg-hover data-[hovered]:text-foreground data-[pressed]:bg-secondary/60 data-[pressed]:text-secondary-foreground",
       destructive:
-        "bg-destructive text-destructive-foreground forced-colors:underline data-[hovered]:bg-destructive/87 data-[hovered]:text-destructive-foreground data-[pressed]:bg-secondary data-[pressed]:text-secondary-foreground",
+        "bg-destructive text-destructive-foreground forced-colors:underline data-[hovered]:bg-destructive/87 data-[hovered]:text-destructive-foreground data-[pressed]:bg-destructive/70 data-[pressed]:text-destructive-foreground",
       quiet:
         "text-foreground data-[disabled]:bg-transparent data-[hovered]:bg-hover data-[pressed]:bg-secondary data-[pressed]:text-secondary-foreground",
     },
@@ -154,7 +174,9 @@ export function Button(props: ButtonProps): ReactElement {
     isDisabled,
     isPending,
   };
-  const control = useControl(merged.size);
+  // A button inside the box of a field fits between its borders.
+  const inField = useContext(FieldGroupContext);
+  const control = useControl(merged.size ?? (inField ? "small" : undefined));
   // A quiet small button draws only its glyph, so it centres on the cross axis of a taller row.
   const placement = control.size === "small" && merged.variant === "quiet" ? " self-center" : "";
   const resolved = useRenderProps({
@@ -165,7 +187,8 @@ export function Button(props: ButtonProps): ReactElement {
       `${buttonVariants({ variant: merged.variant })} ${focusRing(control)}${filledRing(control, merged.variant)} ${control.box} ${control.padding}${placement}${isPending ? " relative" : ""}`,
   });
   const { children, ...rest } = resolved;
-  const labelled = useNoColorBrackets(children);
+  // The brackets stand a gap away from the label.
+  const labelled = useNoColorBrackets(joinedText(children), "");
   return createElement(
     "div",
     toIntrinsicProps({
@@ -174,6 +197,7 @@ export function Button(props: ButtonProps): ReactElement {
       "aria-labelledby": merged["aria-labelledby"],
       "aria-describedby": merged["aria-describedby"],
       "aria-expanded": merged["aria-expanded"],
+      "aria-readonly": merged["aria-readonly"],
       "aria-haspopup": merged["aria-haspopup"],
       hitSlop: HIT_SLOP,
       ...(isPending ? { "aria-disabled": "true", "aria-busy": "true" } : {}),

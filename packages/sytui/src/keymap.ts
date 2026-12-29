@@ -508,7 +508,7 @@ function publicFailure(code: string, operation: string, cause: unknown): PublicR
       code,
       operation,
       expected: Object.freeze(["a bounded keymap value"]),
-      received: Object.freeze([cause instanceof Error ? "an Error value" : "an invalid value"]),
+      received: Object.freeze([cause instanceof Error ? cause.message : "an invalid value"]),
       remedy: "repair the keymap input and retry",
       severity: "error" as const,
       redacted: true as const,

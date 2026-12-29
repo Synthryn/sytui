@@ -19,7 +19,7 @@ import {
 import type { KeyboardEvent, PressEvent, StateEvent } from "../shared/events.ts";
 import type { RenderProps, RenderValues } from "../shared/props-render.ts";
 import { mirrorRow, useLocale } from "../shared/i18n.ts";
-import { useDrawing } from "../../react/root-context.ts";
+import { useDrawing, useAsciiOnly } from "../../react/root-context.ts";
 import { createSlotContext, useContextProps } from "../shared/slots.ts";
 import { chain } from "../shared/utils.ts";
 
@@ -133,7 +133,9 @@ export function Radio(props: RadioProps): ReactElement {
     isRequired: state.isRequired,
   };
   const drawing = useDrawing();
-  const glyphs = SELECTION_GLYPHS[merged.glyphs ?? "unicode"];
+  const asciiOnly = useAsciiOnly();
+  const glyphSet = merged.glyphs ?? (asciiOnly ? "ascii" : "unicode");
+  const glyphs = SELECTION_GLYPHS[glyphSet];
   const tone = isDisabled
     ? "text-muted-foreground"
     : state.isInvalid
@@ -148,7 +150,7 @@ export function Radio(props: RadioProps): ReactElement {
     values,
     defaultClassName: mirrorRow(RADIO_CLASS_NAME, direction),
     indicator:
-      merged.glyphs === "ascii"
+      glyphSet === "ascii"
         ? createElement(
             "span",
             { key: "indicator", className: tone },
