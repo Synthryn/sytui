@@ -63,6 +63,24 @@ export const FormContext = createSlotContext<FormProps, DirectHandle>();
 const FORM_CLASS_NAME = FORM_STACK;
 
 /**
+ * The field highest on screen, leftmost in a row. Fields register as they mount, which is not the
+ * order they show in once one mounts later; one without a placement comes after the placed ones.
+ */
+function topmost(fields: readonly FormField[]): FormField | undefined {
+  let first = fields[0];
+  let at = first?.element?.()?.getRect() ?? null;
+  for (const field of fields.slice(1)) {
+    const rect = field.element?.()?.getRect() ?? null;
+    if (rect === null) continue;
+    if (at === null || rect.row < at.row || (rect.row === at.row && rect.column < at.column)) {
+      first = field;
+      at = rect;
+    }
+  }
+  return first;
+}
+
+/**
  * Groups fields. Enter in a `TextField` or `SearchField` submits it; `FormStateContext` lets any
  * control submit or reset it. `TextField`, `TextArea`, `SearchField`, `ComboBox`, `Select` and
  * the date and time fields and pickers register with it; `NumberField`, `Checkbox`, `RadioGroup`
@@ -88,7 +106,7 @@ export function Form(props: FormProps): ReactElement {
           validationErrors: errors,
         })),
       });
-      invalid[0]?.field.focus();
+      topmost(invalid.map((result) => result.field))?.focus();
       return;
     }
     const data: Record<string, FormValue> = {};

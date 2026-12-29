@@ -182,8 +182,9 @@ function useNumberFormField(input: {
   isReadOnly: boolean;
   isRequired: boolean;
   focus: () => void;
+  element: () => DirectHandle | null;
 }): FormValidation {
-  const { merged, state, isDisabled, isReadOnly, isRequired, focus } = input;
+  const { merged, state, isDisabled, isReadOnly, isRequired, focus, element } = input;
   return useValueField({
     name: merged.name,
     validationBehavior: merged.validationBehavior,
@@ -202,6 +203,7 @@ function useNumberFormField(input: {
       state.resetValidation();
     },
     focus,
+    element,
   });
 }
 
@@ -231,6 +233,7 @@ export function NumberField(props: NumberFieldProps): ReactElement {
     isReadOnly,
     isRequired,
     focus: () => context.focusControl(),
+    element: () => context.controlElement(),
   });
   const validation = validity.isInvalid ? validity : state.displayValidation;
   const isInvalid = merged.isInvalid === true || validation.isInvalid;

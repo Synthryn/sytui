@@ -18,6 +18,8 @@ export interface FieldContextValue {
   readonly ids: Readonly<Record<FieldSlot, string>>;
   register(slot: FieldSlot): () => void;
   readonly focusControl: () => void;
+  /** The element of the control, once it mounted. */
+  readonly controlElement: () => DirectHandle | null;
 }
 
 export const FieldContext = createContext<FieldContextValue | null>(null);
@@ -102,7 +104,11 @@ export function useField(props: UseFieldProps = {}): FieldResult {
     return () => setPresent((before) => ({ ...before, [slot]: before[slot] - 1 }));
   }, []);
   const focusControl = useCallback(() => control.current?.focus(), []);
-  const context = useMemo(() => ({ ids, register, focusControl }), [ids, register, focusControl]);
+  const controlElement = useCallback(() => control.current, []);
+  const context = useMemo(
+    () => ({ ids, register, focusControl, controlElement }),
+    [ids, register, focusControl, controlElement],
+  );
   const fieldProps = namingProps(props, present.label > 0 ? ids.label : undefined);
   const describedby = [
     props["aria-describedby"],

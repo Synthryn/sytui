@@ -83,6 +83,7 @@ export function Switch(props: SwitchProps): ReactElement {
       if (merged.isSelected === undefined) toggle.setSelected(toggle.defaultSelected);
     },
     focus: () => control.handle.current?.focus(),
+    element: () => control.handle.current,
   });
   const values: SwitchRenderProps = {
     isSelected,

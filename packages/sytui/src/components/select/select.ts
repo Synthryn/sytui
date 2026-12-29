@@ -232,6 +232,7 @@ function useSelectValidation(
   state: SelectState<unknown>,
   takeDirty: () => boolean,
   focus: () => void,
+  element: () => DirectHandle | null,
 ): FormValidationState {
   const form = useContext(FormStateContext);
   const behavior = merged.validationBehavior ?? form?.validationBehavior ?? "native";
@@ -276,6 +277,7 @@ function useSelectValidation(
       validation.resetValidation();
     },
     focus,
+    element,
   });
   return validation;
 }
@@ -313,7 +315,13 @@ export function Select(props: SelectProps): ReactElement {
     }),
   );
   const field = useField({ ...merged, ref: undefined });
-  const validation = useSelectValidation(merged, state, takeDirty, field.context.focusControl);
+  const validation = useSelectValidation(
+    merged,
+    state,
+    takeDirty,
+    field.context.focusControl,
+    () => triggerRef.current,
+  );
   const triggerId = useId();
   const valueId = useId();
   const triggerRef = useHandleRef();

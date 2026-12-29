@@ -1,7 +1,8 @@
-import { createElement as h } from "react";
+import { createElement as h, type ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Button } from "../../src/components/button/index.ts";
 import { Checkbox } from "../../src/components/checkbox/index.ts";
+import { Form } from "../../src/components/form/index.ts";
 import { GridList, GridListItem } from "../../src/components/grid-list/index.ts";
 import { NumberField } from "../../src/components/number-field/index.ts";
 import { Spinner } from "../../src/components/spinner/index.ts";
@@ -13,7 +14,7 @@ import {
   TableBody,
   TableHeader,
 } from "../../src/components/table/index.ts";
-import { Input } from "../../src/components/text-field/index.ts";
+import { Input, TextField } from "../../src/components/text-field/index.ts";
 import { getFocused } from "../../src/direct-focus.ts";
 import { mount, unmountAll } from "./support.ts";
 
@@ -118,5 +119,22 @@ describe("pointer", () => {
     );
     await view.user.dblClick(view.getByText("notes"));
     expect(onAction).toHaveBeenCalledWith("notes");
+  });
+});
+
+describe("form", () => {
+  afterEach(unmountAll);
+
+  it("focuses the topmost invalid field, even one that mounted later", async () => {
+    const field = (name: string): ReactElement =>
+      h(TextField, { key: name, "aria-label": name, name, isRequired: true }, h(Input, null));
+    const form = (names: readonly string[]): ReactElement =>
+      h(Form, { "aria-label": "order" }, names.map(field));
+    const view = await mount(form(["lower"]), SIZE);
+    await view.rerender(form(["upper", "lower"]));
+    await view.user.keyboard("{Tab}{Tab}{Enter}");
+    await view.user.keyboard("typed");
+    const typed = view.accessibility().nodes.filter((node) => node.value === "typed");
+    expect(typed.map((node) => node.name)).toEqual(["upper"]);
   });
 });

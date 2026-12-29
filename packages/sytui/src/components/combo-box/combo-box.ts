@@ -254,6 +254,7 @@ function useComboBoxValidation(
   state: ComboBoxState<unknown>,
   takeDirty: () => boolean,
   focus: () => void,
+  element: () => DirectHandle | null,
 ): FormValidationState {
   const form = useContext(FormStateContext);
   const behavior = merged.validationBehavior ?? form?.validationBehavior ?? "native";
@@ -299,6 +300,7 @@ function useComboBoxValidation(
       validation.resetValidation();
     },
     focus,
+    element,
   });
   return validation;
 }
@@ -420,7 +422,13 @@ export function ComboBox(props: ComboBoxProps): ReactElement {
     }),
   );
   const field = useField({ ...merged, ref: undefined });
-  const validation = useComboBoxValidation(merged, state, takeDirty, field.context.focusControl);
+  const validation = useComboBoxValidation(
+    merged,
+    state,
+    takeDirty,
+    field.context.focusControl,
+    () => inputRef.current,
+  );
   const inputId = useId();
   const listId = useId();
   const virtual = useMemo(() => createVirtualFocus(listId), [listId]);

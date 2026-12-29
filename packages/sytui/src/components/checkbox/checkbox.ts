@@ -98,6 +98,7 @@ function useCheckboxFormField(input: {
       if (merged.isSelected === undefined) toggle.setSelected(toggle.defaultSelected);
     },
     focus: () => control.handle.current?.focus(),
+    element: () => control.handle.current,
   });
 }
 

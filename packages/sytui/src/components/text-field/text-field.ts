@@ -160,7 +160,11 @@ export function useFieldRoot(options: {
 export function TextField(props: TextFieldProps): ReactElement {
   const [merged, ref] = useContextProps(props, TextFieldContext);
   const field = useField({ ...merged, ref: undefined });
-  const state = useTextFieldState({ ...merged, focus: field.context.focusControl });
+  const state = useTextFieldState({
+    ...merged,
+    focus: field.context.focusControl,
+    element: field.context.controlElement,
+  });
   const input = fieldInputProps(merged, state, field);
   const onKeyDown = input.onKeyDown;
   return useFieldRoot({
