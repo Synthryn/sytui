@@ -20,12 +20,16 @@ const themes: Readonly<Record<string, Readonly<Record<string, string>>>> = {
 /** Failures kept on purpose, as `theme foreground/background`, each with its reason. */
 const ALLOWED: Readonly<Record<string, string>> = {};
 
-/** Class files whose fills carry no text, so a fill says nothing about the text on it. */
+/**
+ * Class files whose fills carry no text, so a fill says nothing about the text on it. A thumb between
+ * two columns is block glyphs: shapes, whose one edge that matters is checked on its own below.
+ */
 const NO_TEXT: ReadonlySet<string> = new Set([
   "modal/modal-overlay.ts",
   "selection-indicator/selection-indicator.ts",
   "shared/bar-track.ts",
   "shared/selection-marks.ts",
+  "slider/cell-thumb.ts",
   "slider/slider.ts",
 ]);
 
@@ -192,6 +196,10 @@ describe("built-in theme contrast", () => {
         .filter(({ id }) => ALLOWED[id] === undefined),
     );
     expect(failing).toEqual([]);
+  });
+
+  it("stands the slider thumb apart from its track, where the value is read", () => {
+    expect(themesBelow("--color-foreground", "--color-border", 3)).toEqual([]);
   });
 
   it("tells a focused primary control from an unfocused one", () => {
