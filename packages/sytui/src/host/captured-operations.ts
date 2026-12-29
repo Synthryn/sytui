@@ -4,6 +4,19 @@ import type { TerminalScreenGeometry } from "./screen.ts";
 
 export type WriteCallback = (error?: Error) => void;
 
+export const MAX_CAPTURED_OUTPUT_BYTES = 4_194_304;
+const MAX_CAPTURED_WRITES = 1_024;
+
+/** Refuse a write that would take the queue past its limits. */
+export function assertCapacity(writes: number, held: number, bytes: number): void {
+  if (writes >= MAX_CAPTURED_WRITES) {
+    throw new RangeError("stdio captured output exceeds its write limit");
+  }
+  if (bytes > MAX_CAPTURED_OUTPUT_BYTES - held) {
+    throw new RangeError("stdio captured output exceeds its post-transform byte limit");
+  }
+}
+
 export interface OutputOperation {
   readonly bytes: Uint8Array;
   readonly callbacks: readonly WriteCallback[];

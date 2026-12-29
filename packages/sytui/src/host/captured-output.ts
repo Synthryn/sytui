@@ -9,7 +9,9 @@ import {
 import { encode, toCapturedBytes } from "./captured-bytes.ts";
 import {
   asOutputError,
+  assertCapacity,
   callbackValue,
+  MAX_CAPTURED_OUTPUT_BYTES,
   createOperation,
   inheritedWrite,
   operationResult,
@@ -28,9 +30,6 @@ import {
 import { concatBytes } from "./stdio-utils.ts";
 
 type CapturedWrite = (...arguments_: unknown[]) => boolean;
-
-const MAX_CAPTURED_OUTPUT_BYTES = 4_194_304;
-const MAX_CAPTURED_WRITES = 1_024;
 
 interface OutputEvents {
   on(event: string, listener: (...arguments_: unknown[]) => void): unknown;
@@ -212,7 +211,7 @@ export class CapturedOutput {
     if (this.#failure !== null) throw this.#failure;
     if (this.#closed || this.#restoreAfterSettle !== null)
       throw new Error("stdio output is closing");
-    this.#assertCapacity(bytes.byteLength);
+    assertCapacity(this.#capturedWrites, this.#capturedBytes, bytes.byteLength);
     this.#canvas = completeFrameBackground(bytes) ?? this.#canvas;
     const safe = this.#frameParser.transform(
       bytes,
@@ -309,7 +308,7 @@ export class CapturedOutput {
     if (this.#failure !== null) throw this.#failure;
     if (this.#closed || this.#restoreAfterSettle !== null)
       throw new Error("stdio output is closing");
-    this.#assertCapacity(size);
+    assertCapacity(this.#capturedWrites, this.#capturedBytes, size);
     this.#flushCaptured();
     // Terminals without synchronized output ignore the mode, so the wrap is always safe.
     const build = (geometry: TerminalScreenGeometry): Uint8Array => {
@@ -405,7 +404,7 @@ export class CapturedOutput {
     this.#held.add(encode(plainRow(this.#partialRow)));
     this.#partialRow = "";
     const lent = this.#lentWrites.take();
-    if (lent !== null) this.#held.add(lent);
+    if (lent !== null) this.#held.add(this.#aboveFooter(lent));
     const bytes = this.#held.take();
     if (bytes !== null) write(bytes);
   }
@@ -417,7 +416,7 @@ export class CapturedOutput {
     }
     if (this.#failure !== null) throw this.#failure;
     if (this.#closed) throw new Error("stdio output is closed");
-    this.#assertCapacity(bytes.byteLength);
+    assertCapacity(this.#capturedWrites, this.#capturedBytes, bytes.byteLength);
     this.#capturedBytes += bytes.byteLength;
     this.#capturedWrites += 1;
     const operation = createOperation(
@@ -488,17 +487,13 @@ export class CapturedOutput {
       return true;
     }
     if (holding) {
-      if (typeof this.#route === "function") this.#sendRows(bytes);
-      else this.#held.add(bytes);
+      if (typeof this.#route === "function") this.#sendRows(this.#aboveFooter(bytes));
+      else this.#held.add(this.#aboveFooter(bytes));
       if (callback !== undefined) queueMicrotask(() => callback());
       return true;
     }
-    this.#assertCapacity(bytes.byteLength);
-    const safe = this.#capturedParser.transform(
-      bytes,
-      null,
-      MAX_CAPTURED_OUTPUT_BYTES - this.#capturedBytes,
-    );
+    assertCapacity(this.#capturedWrites, this.#capturedBytes, bytes.byteLength);
+    const safe = this.#aboveFooter(bytes);
     // Retain logical controls; expand geometry-dependent erases only at dispatch.
     const geometry = this.#geometry();
     new RegionSafeOutput().transform(
@@ -518,13 +513,17 @@ export class CapturedOutput {
     return !this.#waitingForDrain;
   }
 
-  #assertCapacity(bytes: number): void {
-    if (this.#capturedWrites >= MAX_CAPTURED_WRITES) {
-      throw new RangeError("stdio captured output exceeds its write limit");
-    }
-    if (bytes > MAX_CAPTURED_OUTPUT_BYTES - this.#capturedBytes) {
-      throw new RangeError("stdio captured output exceeds its post-transform byte limit");
-    }
+  /**
+   * What others write reaches a split footer's screen with only the controls that stay in the area
+   * above it. Any other screen is left before held writes are printed, so they stay as written.
+   */
+  #aboveFooter(bytes: Uint8Array): Uint8Array {
+    if (this.#screen.screenMode !== "split-footer") return bytes;
+    return this.#capturedParser.transform(
+      bytes,
+      null,
+      MAX_CAPTURED_OUTPUT_BYTES - this.#capturedBytes,
+    );
   }
 
   #releaseDeferredCallbacks(): void {
