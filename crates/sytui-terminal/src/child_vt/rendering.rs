@@ -47,8 +47,8 @@ impl ChildVtParser {
         }
         match final_byte {
             b'A' => self.cursor_one(params, ChildVtCursor::Up, result),
-            b'B' => self.cursor_one(params, ChildVtCursor::Down, result),
-            b'C' => self.cursor_one(params, ChildVtCursor::Right, result),
+            b'B' | b'e' => self.cursor_one(params, ChildVtCursor::Down, result),
+            b'C' | b'a' => self.cursor_one(params, ChildVtCursor::Right, result),
             b'D' => self.cursor_one(params, ChildVtCursor::Left, result),
             b'E' => self.cursor_one(params, ChildVtCursor::NextLine, result),
             b'F' => self.cursor_one(params, ChildVtCursor::PreviousLine, result),
