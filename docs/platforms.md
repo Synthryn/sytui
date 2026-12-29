@@ -42,31 +42,31 @@ The route (Kitty graphics or cells) is chosen from what the terminal answers, wi
 by name: Rex and xterm.js (VS Code) get cells, and so does Apple Terminal. Rows dated 2026-12-23 and 2026-12-24 are measurement runs made before this release; later
 changes to the route have not been re-run on them.
 
-| Terminal and host                               | Route          | Result                                                                                                   |
-| ----------------------------------------------- | -------------- | -------------------------------------------------------------------------------------------------------- |
-| Kitty 0.32.2 and 0.51.1, Linux, 2026-12-23      | Kitty graphics | Photographed. Scaled text (`textSizing`) needs Kitty 0.40.0 or newer.                                    |
-| Kitty 0.49.2, macOS arm64                       | Kitty graphics | Images upload, draw and clean up; pixels checked.                                                        |
-| Kitty 0.51.1, macOS arm64, 2026-12-25           | Kitty graphics | Chat, a sheet and a font zoom keep their pictures.                                                       |
-| Ghostty 1.3.1, macOS arm64                      | Kitty graphics | Same checks as Kitty 0.49.2.                                                                             |
-| Ghostty 1.4.0, macOS arm64                      | Not checked    | Keeps its pictures after a delete (measured); SyTUI's own drawing in it was not run.                     |
-| SSH session to Debian 13 (Node 22.22.1)         | Kitty graphics | Images draw and clean up after a resize; the cell fallback works.                                        |
-| Konsole 23.08.5                                 | Cell           | Measured: it fails the proof.                                                                            |
-| WezTerm 20240203 on Windows 11, over SSH        | Cell           | It answers the graphics question but not the placement proof. The app ran elsewhere.                     |
-| WezTerm 20240203 through the old Windows ConPTY | Cell           | The graphics question is dropped on its way out.                                                         |
-| WezTerm nightly, WSL2, 2026-12-24               | Cell           | Does not answer placements.                                                                              |
-| WezTerm nightly on Windows 11, 2026-12-26       | Cell           | Pictures were tried and left off: fast typing drove its memory to about 4 GB and froze its window.       |
-| Rex, WSL2, 2026-12-24                           | Cell           | Cells by rule; pixels drew correctly when asked for.                                                     |
-| Windows Terminal 1.25 and conhost, 2026-12-24   | Cell           | Measured from WSL2.                                                                                      |
-| VS Code terminal, default settings              | Cell           | Complete page.                                                                                           |
-| VS Code terminal with images on                 | Cell           | Cells by rule: it hides the text beside pictures.                                                        |
-| Apple Terminal                                  | Cell           | No pictures, no frame marks, and it prints picture commands as text. Set `SYTUI_RENDERER=cell`.          |
-| tmux (3.4, 3.7c, next-3.9)                      | Cell           | No graphics by default. The opt-in is experimental: see below.                                           |
-| Zellij 0.45.1 and 0.46.1                        | Cell           | Cells are correct. 0.46.1 accepts placements but not frame edits; SyTUI uses cells in Zellij either way. |
-| GNU screen 4.9.1 and 5.0.2                      | Cell           | 4.9.1 is unreadable; 5.0.2 is readable, and correct with one setting.                                    |
-| mosh 1.4.0                                      | Cell           | Correct page in 256 colours, also after resizes.                                                         |
-| dtach                                           | Kitty graphics | Passes everything through; the page is black after a reattach.                                           |
-| iTerm2                                          | Not checked    | Read: expected to take the pixel route.                                                                  |
-| Any other terminal                              | Not checked    | SyTUI asks it and uses cells unless it proves the graphics route.                                        |
+| Terminal and host                               | Route          | Result                                                                                                                                    |
+| ----------------------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Kitty 0.32.2 and 0.51.1, Linux, 2026-12-23      | Kitty graphics | Photographed. Scaled text (`textSizing`) needs Kitty 0.40.0 or newer.                                                                     |
+| Kitty 0.49.2, macOS arm64                       | Kitty graphics | Images upload, draw and clean up; pixels checked.                                                                                         |
+| Kitty 0.51.1, macOS arm64, 2026-12-25           | Kitty graphics | Chat, a sheet and a font zoom keep their pictures.                                                                                        |
+| Ghostty 1.3.1, macOS arm64                      | Kitty graphics | Same checks as Kitty 0.49.2.                                                                                                              |
+| Ghostty 1.4.0, macOS arm64, 2026-12-24          | Kitty graphics | Draws, and takes images through temporary files. Pictures were lost after a dragged window edge or a smaller text size; not re-run since. |
+| SSH session to Debian 13 (Node 22.22.1)         | Kitty graphics | Images draw and clean up after a resize; the cell fallback works.                                                                         |
+| Konsole 23.08.5                                 | Cell           | Measured: it fails the proof.                                                                                                             |
+| WezTerm 20240203 on Windows 11, over SSH        | Cell           | It answers the graphics question but not the placement proof. The app ran elsewhere.                                                      |
+| WezTerm 20240203 through the old Windows ConPTY | Cell           | The graphics question is dropped on its way out.                                                                                          |
+| WezTerm nightly, WSL2, 2026-12-24               | Cell           | Does not answer placements.                                                                                                               |
+| WezTerm nightly on Windows 11, 2026-12-26       | Cell           | Pictures were tried and left off: fast typing drove its memory to about 4 GB and froze its window.                                        |
+| Rex, WSL2, 2026-12-24                           | Cell           | Cells by rule; pixels drew correctly when asked for.                                                                                      |
+| Windows Terminal 1.25 and conhost, 2026-12-24   | Cell           | Measured from WSL2.                                                                                                                       |
+| VS Code terminal, default settings              | Cell           | Complete page.                                                                                                                            |
+| VS Code terminal with images on                 | Cell           | Cells by rule: it hides the text beside pictures.                                                                                         |
+| Apple Terminal 2.15, macOS, 2026-12-24          | Cell           | Usable on cells; icons showed as boxes. It prints picture commands as text, so SyTUI sends it none (from the code, not re-run).           |
+| tmux (3.4, 3.7c, next-3.9)                      | Cell           | No graphics by default. The opt-in is experimental: see below.                                                                            |
+| Zellij 0.45.1 and 0.46.1                        | Cell           | Cells are correct. 0.46.1 accepts placements but not frame edits; SyTUI uses cells in Zellij either way.                                  |
+| GNU screen 4.9.1 and 5.0.2                      | Cell           | 4.9.1 is unreadable; 5.0.2 is readable, and correct with one setting.                                                                     |
+| mosh 1.4.0                                      | Cell           | Correct page in 256 colours, also after resizes.                                                                                          |
+| dtach                                           | Kitty graphics | Passes everything through; the page is black after a reattach.                                                                            |
+| iTerm2                                          | Not checked    | Read: expected to take the pixel route.                                                                                                   |
+| Any other terminal                              | Not checked    | SyTUI asks it and uses cells unless it proves the graphics route.                                                                         |
 
 tmux can opt in to Kitty graphics (see [Getting started](getting-started.md#tmux)). Measured with
 the opt-in: replies can be typed into the neighbouring pane, pixels are lost when the page changes

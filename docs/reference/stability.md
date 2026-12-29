@@ -11,8 +11,8 @@ internal paths and repository `dist` directories are not part of the contract.
 - Node.js `>=22.22.1 <23 || >=24.15.0 <25 || >=26.0.0 <27`. 22.22.1 is the minimum because its
   `Intl.Segmenter` carries the Unicode 17 data the text rules need.
 - Bun `>=1.3 <2`, through the same Node-API addon.
-- Rendering needs the native addon. Release packages target macOS and glibc Linux, arm64 and x64. Windows is
-  not supported. No consumer needs a Go, Wasm or accessibility library.
+- Rendering needs the native addon. Release packages target macOS and glibc Linux (arm64 and x64),
+  musl Linux (x64) and Windows (x64). No consumer needs a Go, Wasm or accessibility library.
 - React 19.3 or newer, with `jsxImportSource: "@synthryn/sytui"`.
 
 What has been run on each platform and terminal is in [Platforms](../platforms.md).
@@ -25,7 +25,7 @@ sequence is safe.
 | Route                        | Behaviour                                                                                                                             |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | Direct POSIX TTY             | Raw mode; alternate screen, bracketed paste, cursor and mouse when the route permits them.                                            |
-| Windows                      | Not supported: no native package is released.                                                                                         |
+| Windows console              | Raw mode, alternate screen, mouse and bracketed paste on cells. A killed process leaves them as they were set.                        |
 | Pipe, redirected, non-TTY    | Plain, control-free output. No raw or interactive modes.                                                                              |
 | `TERM=dumb`                  | Plain output.                                                                                                                         |
 | `tmux`, `zellij`, `screen`   | Conservative: optional mouse and bracketed paste stay off unless evidence enables them. Test your multiplexer before relying on them. |
@@ -50,8 +50,9 @@ features are capability-gated and fall back to classic input.
   running. `strictHandlers: true` lets it end the app. `<ErrorBoundary>` keeps a render or effect
   error to its subtree.
 - One app per terminal: a second `run()` on the same output throws until the first has exited.
-- `process.exit()` in a running app restores the terminal. `SIGKILL` cannot be handled: run
-  `reset` afterwards.
+- `process.exit()` in a running app restores the terminal. The app cannot handle `SIGKILL` itself. On
+  Linux and macOS a helper process restores the terminal; where that is not enough, run `reset`.
+  On Windows nothing restores the console: see [Platforms](../platforms.md#the-windows-console).
 - One application owns one terminal. Do not nest raw-mode or alternate-screen owners.
 - Every exit path shares one close operation that restores modes in reverse order and reports
   failures.
