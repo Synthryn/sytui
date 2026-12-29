@@ -46,7 +46,7 @@ const FIELD_LABEL_LIFT_CLASS_NAME = "-translate-y-[5px]";
 export const LABEL_IN_ROW_CLASS_NAME = "translate-y-0";
 
 /** What a required field's label ends in; a `text` holds only text, so the marker is plain characters in the label's own colour. */
-const REQUIRED_MARKER = " *";
+export const REQUIRED_MARKER = " *";
 
 /** The visible name of a field: a `text` that names the control through `aria-labelledby`. */
 export function Label(props: LabelProps): ReactElement {

@@ -497,7 +497,7 @@ function resolveConfiguredKeymap(
   if (compiled.ok) return compiled.value;
   throw new SytuiAppError({
     code: compiled.error.code,
-    message: compiled.error.received.join(", "),
+    message: `The keymap is refused: expected ${compiled.error.expected.join(", ")}; got ${compiled.error.received.join(", ")}.`,
     remedy: compiled.error.remedy,
     cause: compiled.error.expected.join(", "),
   });

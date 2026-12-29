@@ -1,3 +1,5 @@
+import { KeyScroll } from "./direct-key-scroll.ts";
+import { DirectWheel } from "./direct-wheel.ts";
 import type {
   InputInteractionReceipt,
   InputErrorEvent,
@@ -16,12 +18,10 @@ import {
   resetTerminalFocus,
 } from "./runtime/terminal-focus.ts";
 import {
-  instanceOfHandle,
   publicInstanceOf,
-  type DirectHandle,
   type DirectInstance,
   type DirectScrollIntoViewOptions,
-  type DirectWheelEvent,
+  type DirectScrollPosition,
 } from "./react/index.ts";
 import type { DirectInteractionGraph } from "./direct-interaction-graph.ts";
 import type { CommandContext } from "./core/interaction-shared.ts";
@@ -104,13 +104,13 @@ class Events implements DirectInputHooks {
   readonly #input: DirectInput;
   readonly #scroll: DirectScroll;
   readonly #layouts: LayoutWatch;
-  /** The last routed wheel report, while a command claimed it. */
-  #claimedWheel: NativePointer | null = null;
+  readonly #wheel: DirectWheel;
+  readonly #keyScroll: KeyScroll;
   #keyboardFocus = false;
   /** Elements that have had the focus while keyboard focus showed. */
   readonly #revealed = new WeakSet<DirectInstance>();
   #unannounced: bigint | null = null;
-  readonly #scrollTo: (instance: DirectInstance, row: number, smooth: boolean) => void;
+  readonly #scrollTo: (instance: DirectInstance, to: DirectScrollPosition, smooth: boolean) => void;
   /** `scrollIntoView` calls for elements no accepted commit had placed yet, by native node. */
   readonly #unplaced = new Map<bigint, DirectScrollIntoViewOptions>();
 
@@ -154,6 +154,13 @@ class Events implements DirectInputHooks {
         this.#setStyleNodes(node, this.#styleActive);
       },
     });
+    this.#keyScroll = new KeyScroll(this.#scroll, () => this.#graph.focusedNode());
+    this.#wheel = new DirectWheel({
+      scroll: this.#scroll,
+      input: this.#input,
+      receiver: (node, names) => this.#pointerReceiver(node, names),
+      batch: this.#batch,
+    });
     this.#presses = new PointerPresses({
       graph: options.graph,
       rect: (node) => this.#scroll.rect(node),
@@ -162,10 +169,22 @@ class Events implements DirectInputHooks {
     });
     options.graph.bindGeometry((node) => this.#scroll.rect(node));
     options.subscribeCommits?.(() => this.#input.sync());
-    const scrollTo = (instance: DirectInstance, row: number, smooth: boolean): void => {
-      if (smooth && this.#scroll.scrollContainer(instance.handle.node, row, true)) return;
-      this.#scroll.cancel(instance.handle.node);
-      options.scrollTo?.(instance, row);
+    const scrollTo = (
+      instance: DirectInstance,
+      to: DirectScrollPosition,
+      smooth: boolean,
+    ): void => {
+      const { node } = instance.handle;
+      const moves = [
+        [to.row, undefined],
+        [to.column, "x"],
+      ] as const;
+      for (const [offset, axis] of moves) {
+        if (offset === undefined) continue;
+        if (smooth && this.#scroll.scrollContainer(node, offset, true, axis)) continue;
+        this.#scroll.cancel(node, axis);
+        options.scrollTo?.(instance, offset, axis);
+      }
     };
     this.#scrollTo = scrollTo;
     options.graph.bindScroll(
@@ -178,13 +197,15 @@ class Events implements DirectInputHooks {
     );
   }
 
-  /** Moves the container `instance` is in; false while the last accepted commit has not placed it. */
+  /** Moves the containers `instance` is in; false while the last accepted commit has not placed it. */
   #reveal(instance: DirectInstance, options: DirectScrollIntoViewOptions): boolean {
-    const found = this.#scroll.reveal(instance.handle.node, options);
-    if (found === "unplaced") return false;
-    const scroller = found === null ? undefined : this.#graph.resolve(found.scroller);
-    if (found !== null && scroller !== undefined) {
-      this.#scrollTo(scroller, found.row, options.smooth === true);
+    const moves = this.#scroll.reveal(instance.handle.node, options);
+    if (moves === "unplaced") return false;
+    for (const move of moves) {
+      const scroller = this.#graph.resolve(move.scroller);
+      if (scroller !== undefined) {
+        this.#scrollTo(scroller, move, options.smooth === true);
+      }
     }
     return true;
   }
@@ -513,7 +534,7 @@ class Events implements DirectInputHooks {
         this.#input.key(input, insertText)) ||
       reveals ||
       this.#tab(input) ||
-      this.#scrollByKey(input, target);
+      this.#keyScroll.key(input, target);
     // A consumed key skips the post-route hook, which is where focus moves made by handlers publish.
     if (consumed) this.syncFocus();
     return consumed;
@@ -603,7 +624,12 @@ class Events implements DirectInputHooks {
     }
     if (kept === event.text && this.#chordPending()) return false;
     const inserted = kept.length > 0 && this.#input.text({ ...event, text: kept });
-    const consumed = kept !== event.text || inserted;
+    // The space bar arrives as text; outside a field it pages the focused scroller.
+    const paged =
+      !inserted &&
+      kept === " " &&
+      this.#keyScroll.key({ key: " ", modifiers: [], phase: "press" }, target);
+    const consumed = kept !== event.text || inserted || paged;
     if (consumed) this.syncFocus();
     return consumed;
   }
@@ -613,21 +639,15 @@ class Events implements DirectInputHooks {
     if (this.#keyboardFocus || tabDirection(input) === null || this.#chordPending()) return false;
     const node = this.#graph.focusedNode();
     const target = this.#focusTarget();
-    return target !== undefined && target.handle.node === node && !this.#revealed.has(target);
+    // A text field shows its caret from the start, so Tab moves on from it at once.
+    if (target === undefined || target.kind === "input") return false;
+    return target.handle.node === node && !this.#revealed.has(target);
   }
 
   /** Tab and Shift+Tab, when elements kept out of the tab order mean native focus movement would land on them. */
   #tab(input: NativeKey): boolean {
     const direction = tabDirection(input);
     return direction !== null && tabStep(this.#graph, direction === "forward");
-  }
-
-  /** Navigation keys scroll the container around the focused node, unless the node edits text with them. */
-  #scrollByKey(input: NativeKey, target: DirectInstance): boolean {
-    if (input.phase === "release" || input.modifiers.length > 0 || target.kind === "input") {
-      return false;
-    }
-    return this.#scroll.key(target.handle.node, input.key);
   }
 
   #hover(node: bigint | null): void {
@@ -680,40 +700,6 @@ class Events implements DirectInputHooks {
     this.#fire(instance, "onPressStart", "pressstart", "keyboard");
     this.#fire(instance, "onPressEnd", "pressend", "keyboard");
     this.#fire(instance, "onPress", "press", "keyboard");
-  }
-
-  /**
-   * An unclaimed wheel scrolls what is under it; a refused report keeps the last claim there.
-   */
-  #scrollByWheel(input: NativePointer, receipt: InputInteractionReceipt | null): void {
-    if (receipt !== null) this.#claimedWheel = (receipt.command ?? null) === null ? null : input;
-    const claimed = this.#claimedWheel;
-    if (
-      input.target === null ||
-      input.deltaRow === 0 ||
-      (claimed !== null && claimed.column === input.column && claimed.row === input.row)
-    ) {
-      return;
-    }
-    const receiver = this.#pointerReceiver(input.target, ["onWheel"]);
-    const handler = receiver === null ? null : propFunction(receiver, "onWheel");
-    if (receiver !== null && handler !== null) {
-      const event: DirectWheelEvent = Object.freeze({
-        type: "wheel",
-        deltaRow: input.deltaRow,
-        modifiers: input.modifiers,
-        target: publicInstanceOf(receiver),
-        scroll: (scroller: DirectHandle): void => {
-          const instance = instanceOfHandle(scroller);
-          if (instance !== undefined)
-            this.#scroll.wheel(instance.handle.node, input.deltaRow, input.at);
-        },
-      });
-      if (!isDisabled(receiver)) this.#batch(() => handler(event));
-      return;
-    }
-    if (!this.#input.wheel(input.target, input.deltaRow))
-      this.#scroll.wheel(input.target, input.deltaRow, input.at);
   }
 
   /** The press picks and captures the receiver; later reports of that pointer follow it. */
@@ -798,7 +784,10 @@ class Events implements DirectInputHooks {
     this.#follow.afterKey = false;
     // A button added to or lifted from a held one changes nothing but the set of held buttons.
     if (this.#held.chorded(input)) return;
-    if (input.phase === "press") this.#pointerFocus = this.#graph.focusedNode();
+    if (input.phase === "press") {
+      this.#pointerFocus = this.#graph.focusedNode();
+      this.#keyScroll.press(input.target);
+    }
     // A move that names no held button after a press: the terminal lost the release.
     if (input.phase === "move" && input.button === "none") this.#cancelPointer(input.pointer);
     const swallowed = this.#observe(input);
@@ -807,7 +796,7 @@ class Events implements DirectInputHooks {
     if (receipt !== null) this.#follow.pointerAt = input;
     if (input.phase !== "wheel") {
       if (receipt !== null) this.#hover(input.target);
-    } else this.#scrollByWheel(input, receipt);
+    } else this.#wheel.route(input, receipt);
     if (swallowed) return;
     if (input.phase === "press") this.#clicks.press(input, this.#clock?.());
     const last = this.#lastAt.get(input.pointer);
@@ -877,7 +866,8 @@ class Events implements DirectInputHooks {
     const last = this.#lastAt.get(pointer);
     this.#lastAt.delete(pointer);
     this.#consumed.delete(pointer);
-    if (last !== undefined) this.#pointerEvents({ ...last, phase: "cancel", deltaRow: 0 });
+    if (last !== undefined)
+      this.#pointerEvents({ ...last, phase: "cancel", deltaRow: 0, deltaColumn: 0 });
     else this.#captured.delete(pointer);
     this.#presses.end(pointer, false, null);
     this.#setStyleNodes(this.#styleHover, null);

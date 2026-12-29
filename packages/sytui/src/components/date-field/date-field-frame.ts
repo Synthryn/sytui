@@ -146,6 +146,7 @@ export function DateFieldFrame(input: DateFieldFrameInput): ReactElement {
     focus: () => {
       if (group.root.current !== null) focusFirst(group.root.current);
     },
+    element: () => group.root.current,
   });
   const values: DateFieldRenderProps = {
     isFocusWithin: group.isFocusWithin,

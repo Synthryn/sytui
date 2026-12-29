@@ -242,7 +242,7 @@ function lengthOf(size: ColumnStaticSize | undefined): string | undefined {
 }
 
 export function sizingOf(props: ColumnProps): Sizing {
-  const { width } = props;
+  const width = props.width ?? props.defaultWidth;
   const minWidth = lengthOf(props.minWidth);
   const maxWidth = lengthOf(props.maxWidth);
   if (width === undefined) return { ...FILL, minWidth, maxWidth };
@@ -254,6 +254,19 @@ export function sizingOf(props: ColumnProps): Sizing {
   if (text.endsWith("fr")) return { ...FILL, fr: amount, minWidth, maxWidth };
   if (text.endsWith("%")) return { cells: 0, percent: amount, fr: 0, minWidth, maxWidth };
   return { cells: amount, percent: 0, fr: 0, minWidth, maxWidth };
+}
+
+/**
+ * A growing column is never narrower than its header's text and padding, up to this many cells, so a
+ * table squeezed by its neighbours keeps its names readable.
+ */
+const HEADER_MINIMUM_CELLS = 12;
+
+/** `sizing` with that minimum, unless the column says its own. */
+export function withHeaderMinimum(sizing: Sizing, header: string): Sizing {
+  if (sizing.fr === 0 || sizing.minWidth !== undefined || header === "") return sizing;
+  const cells = Math.min(HEADER_MINIMUM_CELLS, header.length + 2);
+  return { ...sizing, minWidth: `${String(cells)}ch` };
 }
 
 export const SELECTION_SIZING: Sizing = {

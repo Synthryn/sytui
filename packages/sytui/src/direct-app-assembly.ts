@@ -351,8 +351,8 @@ function assemblyEvents(
     setInputCaret: (instance, caret) => root.setInputCaret(instance, caret),
     subscribeCommits: (listener) => root.subscribe(listener),
     onStyleNodes: requestFrame,
-    scrollTo: (instance, row) => {
-      root.scrollTo(instance, row);
+    scrollTo: (instance, offset, axis) => {
+      root.scrollTo(instance, offset, axis);
       requestFrame();
     },
     requestFrame,
@@ -503,6 +503,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
   const { ascii, defaultFocusTarget, focusedNode, graph, style } = hostLink;
   const env = createDirectEnvironment({
     ...environmentOptions(options),
+    ascii: () => style().styleEnvironment?.ascii === true,
     noColor: () => {
       const { styleEnvironment } = style();
       return styleEnvironment?.noColor === true || styleEnvironment?.colorDepth === "monochrome";

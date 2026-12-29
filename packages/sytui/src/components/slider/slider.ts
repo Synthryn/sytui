@@ -1,3 +1,4 @@
+import { useAsciiOnly } from "../../react/root-context.ts";
 import {
   createContext,
   createElement,
@@ -83,8 +84,11 @@ const PIXEL_THUMB_CLASS_NAME =
   "w-[16px] h-[16px] rounded-full bg-foreground scale-75 data-[hovered]:bg-ring data-[dragging]:bg-primary data-[focus-visible]:ring-4 data-[focus-visible]:ring-ring data-[disabled]:bg-muted-foreground";
 
 const THUMB_GLYPH = "█";
-const thumbGlyph = (horizontal: boolean): string =>
-  horizontal ? THUMB_GLYPH : THUMB_GLYPH.repeat(2);
+const thumbGlyph = (horizontal: boolean, isFocusVisible: boolean, ascii: boolean): string => {
+  const asciiGlyph = isFocusVisible ? "@" : "#";
+  const glyph = ascii ? asciiGlyph : THUMB_GLYPH;
+  return horizontal ? glyph : glyph.repeat(2);
+};
 
 interface SliderParts {
   state: SliderState;
@@ -247,7 +251,9 @@ export function SliderTrack(props: SliderTrackProps): ReactElement {
   const handle = useRef<DirectHandle | null>(null);
   const ref = useMergedRefProp<DirectHandle>(handle, props);
   // Only a plain cell track draws its thumb between columns: the sides of it are known colours.
-  const fine = !pixelRoute && horizontal && paint === undefined && props.className === undefined;
+  const asciiOnly = useAsciiOnly();
+  const fine =
+    !pixelRoute && !asciiOnly && horizontal && paint === undefined && props.className === undefined;
   const [travel, setTravel] = useState<number | null>(null);
   const { hoverProps, isHovered } = useHover({ isDisabled });
 
@@ -376,6 +382,7 @@ export function SliderThumb(props: SliderThumbProps): ReactElement {
   });
   const { hoverProps, isHovered } = useHover({ isDisabled });
   const pixel = usePixelRoute() && paint === undefined;
+  const asciiOnly = useAsciiOnly();
   const values: SliderThumbRenderProps = {
     orientation,
     isHovered,
@@ -388,7 +395,7 @@ export function SliderThumb(props: SliderThumbProps): ReactElement {
     ...props,
     values,
     defaultClassName: pixel ? PIXEL_THUMB_CLASS_NAME : SLIDER_THUMB_CLASS_NAME,
-    defaultChildren: pixel ? null : thumbGlyph(horizontal),
+    defaultChildren: pixel ? null : thumbGlyph(horizontal, isFocusVisible, asciiOnly),
   });
   const { position, split } = useThumbPlacement({
     state,
@@ -398,7 +405,7 @@ export function SliderThumb(props: SliderThumbProps): ReactElement {
     isSliderDisabled: sliderDisabled,
     tone: thumbTone(values),
     // The default look only: an author's class or content keeps to whole cells.
-    plain: props.className === undefined && props.children === undefined,
+    plain: props.className === undefined && props.children === undefined && !asciiOnly,
   });
   const own = props["aria-label"];
   const naming =

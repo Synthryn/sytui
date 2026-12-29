@@ -79,6 +79,7 @@ export function CheckboxGroup(props: CheckboxGroupProps): ReactElement {
     focus: () => {
       if (group.root.current !== null) focusFirst(group.root.current);
     },
+    element: () => group.root.current,
   });
   const isInvalid = state.isInvalid || validity.isInvalid;
   const { validationErrors } = validity;

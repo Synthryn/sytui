@@ -5,7 +5,7 @@ import { useValueField } from "../form/use-value-field.ts";
 import { omitUndefined } from "../../runtime/optional.ts";
 import { FIELD_STACK } from "../shared/spacing.ts";
 import { createElement, useState, type ReactElement, type Ref } from "react";
-import type { DirectHandle } from "../../react/index.ts";
+import type { DirectHandle, DirectWheelEvent } from "../../react/index.ts";
 import { useNumberFieldState } from "../shared/lazy-stately.ts";
 import { FieldContext, useField } from "../shared/field.ts";
 import {
@@ -167,6 +167,38 @@ function pageStepOf(
   return step ?? (format?.style === "percent" ? 0.01 : 1);
 }
 
+function stepperProps(
+  repeat: StepperRepeat,
+  label: string,
+  glyph: string,
+  isDisabled: boolean,
+): ButtonProps {
+  return {
+    ...repeat,
+    variant: "quiet",
+    className: "text-inherit",
+    size: "small",
+    "aria-label": label,
+    children: glyph,
+    isDisabled,
+    excludeFromTabOrder: true,
+  };
+}
+
+/** A focused field steps under the wheel; an unfocused one lets the page scroll. */
+function wheelSteps(
+  state: NumberFieldState,
+  steps: boolean,
+): { onWheel?: (event: DirectWheelEvent) => void } {
+  if (!steps) return {};
+  return {
+    onWheel: (event) => {
+      if (event.deltaRow < 0) state.increment();
+      else if (event.deltaRow > 0) state.decrement();
+    },
+  };
+}
+
 function useFocusWithin() {
   const [within, setWithin] = useState(false);
   const onFocusWithin = useEvent(() => setWithin(true));
@@ -182,8 +214,9 @@ function useNumberFormField(input: {
   isReadOnly: boolean;
   isRequired: boolean;
   focus: () => void;
+  element: () => DirectHandle | null;
 }): FormValidation {
-  const { merged, state, isDisabled, isReadOnly, isRequired, focus } = input;
+  const { merged, state, isDisabled, isReadOnly, isRequired, focus, element } = input;
   return useValueField({
     name: merged.name,
     validationBehavior: merged.validationBehavior,
@@ -202,6 +235,7 @@ function useNumberFormField(input: {
       state.resetValidation();
     },
     focus,
+    element,
   });
 }
 
@@ -231,6 +265,7 @@ export function NumberField(props: NumberFieldProps): ReactElement {
     isReadOnly,
     isRequired,
     focus: () => context.focusControl(),
+    element: () => context.controlElement(),
   });
   const validation = validity.isInvalid ? validity : state.displayValidation;
   const isInvalid = merged.isInvalid === true || validation.isInvalid;
@@ -280,21 +315,6 @@ export function NumberField(props: NumberFieldProps): ReactElement {
     },
     isDisabled: isDisabled || !state.canDecrement,
   });
-  const stepper = (
-    repeat: StepperRepeat,
-    label: string,
-    glyph: string,
-    can: boolean,
-  ): ButtonProps => ({
-    ...repeat,
-    variant: "quiet",
-    className: "text-inherit",
-    size: "small",
-    "aria-label": label,
-    children: glyph,
-    isDisabled: isDisabled || !can,
-    excludeFromTabOrder: true,
-  });
   return createElement(
     FieldContext.Provider,
     { value: context },
@@ -317,8 +337,18 @@ export function NumberField(props: NumberFieldProps): ReactElement {
         provide(ButtonContext, {
           slots: {
             [DEFAULT_SLOT]: {},
-            increment: stepper(increase, numberString(locale, "increase"), "+", state.canIncrement),
-            decrement: stepper(decrease, numberString(locale, "decrease"), "-", state.canDecrement),
+            increment: stepperProps(
+              increase,
+              numberString(locale, "increase"),
+              "+",
+              isDisabled || !state.canIncrement,
+            ),
+            decrement: stepperProps(
+              decrease,
+              numberString(locale, "decrease"),
+              "-",
+              isDisabled || !state.canDecrement,
+            ),
           },
         }),
       ],
@@ -329,6 +359,7 @@ export function NumberField(props: NumberFieldProps): ReactElement {
           ...resolved,
           onFocusWithin,
           onBlurWithin,
+          ...wheelSteps(state, within && !isDisabled && !isReadOnly),
           ref,
         }),
       ),

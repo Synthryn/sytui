@@ -10,6 +10,7 @@ import {
 } from "../shared/props-render.ts";
 import { TabsContext } from "./tabs.ts";
 import { useRefProp } from "../shared/utils.ts";
+import { useDrawing, type Drawing } from "../../react/root-context.ts";
 
 export type TabPanelRenderProps = RenderValues;
 
@@ -20,6 +21,12 @@ export interface TabPanelProps extends RenderProps<TabPanelRenderProps> {
 }
 
 const TAB_PANEL_CLASS_NAME = "flex flex-col";
+/** Beside vertical tabs the first line of the panel stands level with the first tab's text. */
+const BESIDE_CLASS_NAME: Readonly<Record<Drawing, string>> = {
+  pixels: "pt-2",
+  mixed: "pt-4",
+  cells: "pt-4",
+};
 
 /** Mounted only while its tab is selected. */
 export function TabPanel(props: TabPanelProps): ReactElement | null {
@@ -27,10 +34,14 @@ export function TabPanel(props: TabPanelProps): ReactElement | null {
   const tabs = useContext(TabsContext);
   if (tabs === null) throw new Error("A TabPanel belongs inside Tabs");
   const { selectedKey } = tabs;
+  const drawing = useDrawing();
   const { children, ...rest } = useRenderProps({
     ...props,
     values: {},
-    defaultClassName: TAB_PANEL_CLASS_NAME,
+    defaultClassName:
+      tabs.orientation === "vertical"
+        ? `${TAB_PANEL_CLASS_NAME} ${BESIDE_CLASS_NAME[drawing]}`
+        : TAB_PANEL_CLASS_NAME,
   });
   if (selectedKey === null || (props.id !== undefined && props.id !== selectedKey)) return null;
   return createElement(

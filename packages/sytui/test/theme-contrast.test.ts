@@ -198,6 +198,11 @@ describe("built-in theme contrast", () => {
     expect(themesBelow("--color-foreground", "--color-secondary", 4.5)).toEqual([]);
   });
 
+  it("shows a hover on the page and on a card", () => {
+    expect(themesBelow("--color-hover", "--color-background", 1.1)).toEqual([]);
+    expect(themesBelow("--color-hover", "--color-card", 1.1)).toEqual([]);
+  });
+
   it("holds for every state of the component default classes", () => {
     expect(Object.fromEntries(failingStates())).toEqual({});
   });

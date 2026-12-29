@@ -40,7 +40,7 @@ describe("normalizePaste", () => {
     expect(normalizePaste("a\u0000b\u007fc\u009bd", false)).toBe("abcd");
     expect(normalizePaste("x\u001b[201~rm -rf /\r", false)).toBe("xrm -rf /\n");
     expect(normalizePaste("é 👨‍👩‍👧 é 中文", false)).toBe("é 👨‍👩‍👧 é 中文");
-    expect(normalizePaste("two\r\nlines\n", true)).toBe("two lines ");
+    expect(normalizePaste("two\r\nlines\n", true)).toBe("two lines");
   });
 });
 
@@ -52,8 +52,8 @@ describe("pasting into an input", () => {
     const { paste } = await mount({ onPaste, onSubmit, onChange });
     paste("rm -rf /\r\n");
 
-    expect(onPaste.mock.calls[0]?.[0]).toMatchObject({ text: "rm -rf / " });
-    expect(onChange.mock.calls.at(-1)?.[0]).toBe("rm -rf / ");
+    expect(onPaste.mock.calls[0]?.[0]).toMatchObject({ text: "rm -rf /" });
+    expect(onChange.mock.calls.at(-1)?.[0]).toBe("rm -rf /");
     expect(onSubmit).not.toHaveBeenCalled();
   });
 

@@ -53,8 +53,10 @@ export interface NativeScrollCommand {
   readonly kind: "wheel" | "line" | "page" | "home" | "end" | "to";
   /** Native node under the pointer or holding focus; `to` names the container itself. */
   readonly node: string;
-  /** Rows of a `wheel` or `line`, pages of a `page`, the row of a `to`. */
+  /** Rows of a `wheel` or `line`, pages of a `page`, the row of a `to`; columns on `axis: "x"`. */
   readonly amount?: number;
+  /** Moves along columns; `home` and `end` then go to the first and last column. Absent: rows. */
+  readonly axis?: "x";
   /** Whether a `to` glides. */
   readonly smooth?: boolean;
   /** Milliseconds on the host's monotonic clock when the gesture was seen. */

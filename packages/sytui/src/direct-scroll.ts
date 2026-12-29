@@ -1,5 +1,4 @@
 import type {
-  NativeAppliedCommit,
   NativeGeometryPlacement,
   NativeScrollCommand,
   NativeScrollInput,
@@ -17,8 +16,30 @@ import type {
 } from "./controllers/text-selection-scroll.ts";
 import type { DirectInteractionGraph } from "./direct-interaction-graph.ts";
 
+/** What scrolling reads of an accepted commit. */
+export interface ScrollGeometry {
+  readonly geometry?: { readonly placements: readonly ScrollPlacement[] } | undefined;
+}
+
+/** A placement with what the commit says about scrolling it. */
+export type ScrollPlacement = NativeGeometryPlacement & {
+  /** The element's `scroll-m*` classes, in cells. */
+  readonly scrollMargin?: Exclude<DirectScrollInsets, number> | undefined;
+  /** The container's `scroll-p*` classes, in cells. */
+  readonly scrollPadding?: Exclude<DirectScrollInsets, number> | undefined;
+  /** Axes that `overflow: hidden` overflows: only a move to an offset scrolls them. */
+  readonly scrollLocked?: { readonly columns: boolean; readonly rows: boolean } | undefined;
+};
+
+/** A move that shows an element: where one container goes on each axis it has to move. */
+export interface RevealMove {
+  readonly scroller: bigint;
+  readonly row?: number;
+  readonly column?: number;
+}
+
 export interface DirectScrollOptions {
-  readonly graph: DirectInteractionGraph;
+  readonly graph: Pick<DirectInteractionGraph, "topModal">;
   /** Asks for the frame that carries queued gestures to Rust, which owns container choice, rows and glides. */
   readonly requestFrame?: () => void;
   readonly feel?: ScrollFeel;
@@ -43,26 +64,22 @@ const NOTCH_REPORTS = 3;
 
 export interface DirectScroll {
   /** Records the accepted commit's geometry, the only source of scroll extents and offsets. */
-  accept(commit: NativeAppliedCommit | null): void;
-  /** The containers whose scroll row the last accepted commit moved: what was planned from their rows is stale. */
+  accept(commit: ScrollGeometry | null): void;
+  /** The containers whose scroll offset the last accepted commit moved: what was planned from their rows is stale. */
   scrolled(): readonly string[];
-  /** Queues a wheel report of `delta` rows over `node`; Rust picks the container, the notch and the glide. */
-  wheel(node: bigint, delta: number, at?: number): void;
+  /** Queues a wheel report of `delta` rows (columns on `axis: "x"`) over `node`; Rust picks the container, the notch and the glide. */
+  wheel(node: bigint, delta: number, at?: number, axis?: "x"): void;
   /** Queues the scroll a plain navigation key performs from `node`; false when the key is no scroll key or no container at or above `node` can move that way, so it stays free. */
   key(node: bigint, key: string): boolean;
-  /** Queues a move of exactly the container `node` to `row`, gliding when `smooth`; false when `node` is not a placed container that can move there. */
-  scrollContainer(node: bigint, row: number, smooth: boolean): boolean;
+  /** Queues a move of exactly the container `node` to the row (the column on `axis: "x"`) `offset`, gliding when `smooth`; false when `node` is not a placed container that can move there. */
+  scrollContainer(node: bigint, offset: number, smooth: boolean, axis?: "x"): boolean;
   /**
-   * Where `node` shows in the nearest container that can scroll, from the last accepted commit:
-   * that container and the row to move it to, null when nothing needs to move (or no container can),
-   * "unplaced" when the commit did not place `node`.
+   * The moves that show `node`, from the last accepted commit: each scrolling container around it,
+   * innermost first, with where to move it; "unplaced" when the commit did not place `node`.
    */
-  reveal(
-    node: bigint,
-    options: DirectScrollIntoViewOptions,
-  ): { readonly scroller: bigint; readonly row: number } | null | "unplaced";
-  /** Drops the queued moves of exactly the container `node`: a plain `scrollTo` supersedes them. */
-  cancel(node: bigint): void;
+  reveal(node: bigint, options: DirectScrollIntoViewOptions): readonly RevealMove[] | "unplaced";
+  /** Drops the queued moves of exactly the container `node` along `axis`: a plain `scrollTo` supersedes them. */
+  cancel(node: bigint, axis?: "x"): void;
   /** Hands the queued gestures (and the configured feel) to the next commit context; undefined when there is nothing to say. */
   take(): NativeScrollInput | undefined;
   /** The border box of a node in the last accepted commit, or null when that commit did not place it. */
@@ -78,14 +95,20 @@ export interface DirectScroll {
 }
 
 /** What a plain navigation key asks of a container; semantic events say `ArrowDown`, parser records `down`. */
-function keyCommand(
-  key: string,
-): { readonly kind: "line" | "page" | "home" | "end"; readonly amount: number } | null {
+function keyCommand(key: string): {
+  readonly kind: "line" | "page" | "home" | "end";
+  readonly amount: number;
+  readonly axis?: "x";
+} | null {
   switch (key.toLowerCase().replace(/^arrow/u, "")) {
     case "up":
       return { kind: "line", amount: -1 };
     case "down":
       return { kind: "line", amount: 1 };
+    case "left":
+      return { kind: "line", amount: -1, axis: "x" };
+    case "right":
+      return { kind: "line", amount: 1, axis: "x" };
     case "pageup":
       return { kind: "page", amount: -1 };
     case "pagedown":
@@ -100,14 +123,14 @@ function keyCommand(
 }
 
 class Scroll implements DirectScroll {
-  readonly #graph: DirectInteractionGraph;
+  readonly #graph: Pick<DirectInteractionGraph, "topModal">;
   readonly #requestFrame: (() => void) | undefined;
   readonly #feel: ScrollFeel | undefined;
   readonly #now: () => number;
   readonly #gestureClock: (() => number) | undefined;
-  #placements: readonly NativeGeometryPlacement[] = [];
+  #placements: readonly ScrollPlacement[] = [];
   /** Built on the first read of a commit: reads are rare next to commits. */
-  #index: ReadonlyMap<string, NativeGeometryPlacement> | null = null;
+  #index: ReadonlyMap<string, ScrollPlacement> | null = null;
   #commands: NativeScrollCommand[] = [];
   /** When wheel reports were last handed to a commit, and how long the event loop had idled then. */
   #wheeled: { readonly at: number; readonly idle: number } | undefined;
@@ -148,7 +171,7 @@ class Scroll implements DirectScroll {
     this.#gestureClock = options.feel?.now;
   }
 
-  accept(commit: NativeAppliedCommit | null): void {
+  accept(commit: ScrollGeometry | null): void {
     const placements = commit?.geometry?.placements ?? [];
     this.#scrolled = scrolledNodes(this.#placements, placements);
     this.#placements = placements;
@@ -159,9 +182,9 @@ class Scroll implements DirectScroll {
     return this.#scrolled;
   }
 
-  cancel(node: bigint): void {
+  cancel(node: bigint, axis?: "x"): void {
     this.#commands = this.#commands.filter(
-      (command) => command.kind !== "to" || command.node !== String(node),
+      (command) => command.kind !== "to" || command.node !== String(node) || command.axis !== axis,
     );
   }
 
@@ -241,71 +264,76 @@ class Scroll implements DirectScroll {
   }
 
   /** `at` is when the report arrived; a clock the host supplies counts alone. */
-  wheel(node: bigint, delta: number, at?: number): void {
-    this.#queue({ kind: "wheel", node: String(node), amount: delta }, at);
+  wheel(node: bigint, delta: number, at?: number, axis?: "x"): void {
+    this.#queue(
+      { kind: "wheel", node: String(node), amount: delta, ...(axis === undefined ? {} : { axis }) },
+      at,
+    );
   }
 
   key(node: bigint, key: string): boolean {
     const command = keyCommand(key);
     if (command === null) return false;
     const heading = command.kind === "home" ? -1 : command.kind === "end" ? 1 : command.amount;
-    if (!this.#canMove(String(node), heading)) return false;
+    let { axis } = command;
+    if (!this.#canMove(String(node), heading, axis)) {
+      // Home and End cross a container that only scrolls sideways.
+      const ends = command.kind === "home" || command.kind === "end";
+      if (!ends || !this.#canMove(String(node), heading, "x")) return false;
+      axis = "x";
+    }
     this.#queue({
       kind: command.kind,
       node: String(node),
       ...(command.kind === "home" || command.kind === "end" ? {} : { amount: command.amount }),
+      ...(axis === undefined ? {} : { axis }),
     });
     return true;
   }
 
-  scrollContainer(node: bigint, row: number, smooth: boolean): boolean {
+  scrollContainer(node: bigint, offset: number, smooth: boolean, axis?: "x"): boolean {
     const placement = this.#lookup().get(String(node));
-    if (placement === undefined || maxRow(placement) === 0) return false;
-    this.#queue({ kind: "to", node: String(node), amount: Math.max(0, row), smooth });
+    if (placement === undefined || reach(placement, axis) === 0) return false;
+    this.#queue({
+      kind: "to",
+      node: String(node),
+      amount: Math.max(0, offset),
+      smooth,
+      ...(axis === undefined ? {} : { axis }),
+    });
     return true;
   }
 
-  reveal(
-    node: bigint,
-    options: DirectScrollIntoViewOptions,
-  ): { readonly scroller: bigint; readonly row: number } | null | "unplaced" {
+  reveal(node: bigint, options: DirectScrollIntoViewOptions): readonly RevealMove[] | "unplaced" {
     const index = this.#lookup();
     const target = index.get(String(node));
     if (target === undefined) return "unplaced";
     const seen = new Set<string>([target.nativeNode]);
-    let port = target.nativeOwner === null ? undefined : index.get(target.nativeOwner);
-    while (port !== undefined && !seen.has(port.nativeNode) && maxRow(port) === 0) {
+    const moves: RevealMove[] = [];
+    // Where the target will stand once the inner containers have moved.
+    let { row, column } = target.rect;
+    for (
+      let port = target.nativeOwner === null ? undefined : index.get(target.nativeOwner);
+      port !== undefined && !seen.has(port.nativeNode);
+      port = port.nativeOwner === null ? undefined : index.get(port.nativeOwner)
+    ) {
       seen.add(port.nativeNode);
-      port = port.nativeOwner === null ? undefined : index.get(port.nativeOwner);
+      const down = revealRows(port, row, target, options);
+      const across = revealColumns(port, column, target, options);
+      if (down === null && across === null) continue;
+      moves.push({
+        scroller: BigInt(port.nativeNode),
+        ...(down === null ? {} : { row: down }),
+        ...(across === null ? {} : { column: across }),
+      });
+      if (down !== null) row -= down - port.scrollOffset.rows;
+      if (across !== null) column -= across - port.scrollOffset.columns;
     }
-    if (port === undefined || seen.has(port.nativeNode)) return null;
-    const offset = port.scrollOffset.rows;
-    const height = port.contentRect.height;
-    const margin = insets(options.scrollMargin);
-    const padding = insets(options.scrollPadding);
-    // Rows inside the scrolled content; the rect of a placed element already carries the offset.
-    const top = target.rect.row - port.contentRect.row + offset - margin.top;
-    const bottom = top + margin.top + target.rect.height + margin.bottom;
-    const start = top - padding.top;
-    const end = bottom - height + padding.bottom;
-    const block = options.block ?? "start";
-    let row: number;
-    if (block === "start") row = start;
-    else if (block === "end") row = end;
-    else if (block === "center") row = Math.floor((top + bottom - height) / 2);
-    else if (bottom - top > height - padding.top - padding.bottom) {
-      // Taller than the port: untouched while it covers the port, else its start comes into view.
-      if (top <= offset + padding.top && bottom >= offset + height - padding.bottom) return null;
-      row = start;
-    } else if (top < offset + padding.top) row = start;
-    else if (bottom > offset + height - padding.bottom) row = end;
-    else return null;
-    row = Math.min(Math.max(0, row), maxRow(port));
-    return row === offset ? null : { scroller: BigInt(port.nativeNode), row };
+    return moves;
   }
 
   /** Whether a container at or above `node`, inside the open modal, has room to move toward `heading`. */
-  #canMove(node: string, heading: number): boolean {
+  #canMove(node: string, heading: number, axis: "x" | undefined): boolean {
     const index = this.#lookup();
     const modal = this.#graph.topModal()?.handle.node;
     const seen = new Set<string>();
@@ -315,8 +343,10 @@ class Scroll implements DirectScroll {
       at = at.nativeOwner === null ? undefined : index.get(at.nativeOwner)
     ) {
       seen.add(at.nativeNode);
-      const max = maxRow(at);
-      if (max > 0 && (heading < 0 ? at.scrollOffset.rows > 0 : at.scrollOffset.rows < max)) {
+      const locked = axis === "x" ? at.scrollLocked?.columns : at.scrollLocked?.rows;
+      const max = locked === true ? 0 : reach(at, axis);
+      const offset = axis === "x" ? at.scrollOffset.columns : at.scrollOffset.rows;
+      if (max > 0 && (heading < 0 ? offset > 0 : offset < max)) {
         return true;
       }
       if (modal !== undefined && at.nativeNode === String(modal)) return false;
@@ -350,23 +380,27 @@ class Scroll implements DirectScroll {
     return this.#readAt;
   }
 
-  #lookup(): ReadonlyMap<string, NativeGeometryPlacement> {
+  #lookup(): ReadonlyMap<string, ScrollPlacement> {
     this.#index ??= new Map(this.#placements.map((placement) => [placement.nativeNode, placement]));
     return this.#index;
   }
 }
 
 /**
- * The nodes of placements present in both commits whose scroll row changed. A commit that replaced a
+ * The nodes of placements present in both commits whose scroll offset changed. A commit that replaced a
  * few placements of the last one is compared at those positions alone.
  */
 function scrolledNodes(
-  before: readonly NativeGeometryPlacement[],
-  after: readonly NativeGeometryPlacement[],
+  before: readonly ScrollPlacement[],
+  after: readonly ScrollPlacement[],
 ): readonly string[] {
   const moved: string[] = [];
   const compare = (known: NativeGeometryPlacement | undefined, next: NativeGeometryPlacement) => {
-    if (known !== undefined && known.scrollOffset.rows !== next.scrollOffset.rows) {
+    if (
+      known !== undefined &&
+      (known.scrollOffset.rows !== next.scrollOffset.rows ||
+        known.scrollOffset.columns !== next.scrollOffset.columns)
+    ) {
       moved.push(next.nativeNode);
     }
   };
@@ -383,13 +417,109 @@ function scrolledNodes(
   return moved;
 }
 
-function insets(value: DirectScrollInsets | undefined): { top: number; bottom: number } {
-  const [top, bottom] =
-    typeof value === "object" ? [value.top ?? 0, value.bottom ?? 0] : [value ?? 0, value ?? 0];
-  return { top: Math.max(0, Math.round(top)), bottom: Math.max(0, Math.round(bottom)) };
+/** One axis of a reveal: the element's span on screen inside a container's content box. */
+interface Span {
+  readonly at: number;
+  readonly length: number;
+  readonly port: number;
+  readonly view: number;
+  readonly offset: number;
+  readonly max: number;
+  readonly margin: readonly [number, number];
+  readonly padding: readonly [number, number];
+  readonly align: "start" | "center" | "end" | "nearest";
 }
 
-function maxRow(placement: NativeGeometryPlacement): number {
+/** The offset that shows the span; null when the container need not move. */
+function revealOffset(span: Span): number | null {
+  const { offset, view, align } = span;
+  const [before, after] = span.padding;
+  // Cells inside the scrolled content; the rect of a placed element already carries the offset.
+  const near = span.at - span.port + offset - span.margin[0];
+  const far = near + span.margin[0] + span.length + span.margin[1];
+  const start = near - before;
+  const end = far - view + after;
+  let to: number;
+  if (align === "start") to = start;
+  else if (align === "end") to = end;
+  else if (align === "center") to = Math.floor((near + far - view) / 2);
+  else if (far - near > view - before - after) {
+    // Larger than the port: untouched while it covers the port, else its start comes into view.
+    if (near <= offset + before && far >= offset + view - after) return null;
+    to = start;
+  } else if (near < offset + before) to = start;
+  else if (far > offset + view - after) to = end;
+  else return null;
+  to = Math.min(Math.max(0, to), span.max);
+  return to === offset ? null : to;
+}
+
+function revealRows(
+  port: ScrollPlacement,
+  at: number,
+  target: ScrollPlacement,
+  options: DirectScrollIntoViewOptions,
+): number | null {
+  const max = maxRow(port);
+  if (max === 0) return null;
+  const margin = insets(options.scrollMargin, target.scrollMargin);
+  const padding = insets(options.scrollPadding, port.scrollPadding);
+  return revealOffset({
+    at,
+    length: target.rect.height,
+    port: port.contentRect.row,
+    view: port.contentRect.height,
+    offset: port.scrollOffset.rows,
+    max,
+    margin: [margin.top, margin.bottom],
+    padding: [padding.top, padding.bottom],
+    align: options.block ?? "start",
+  });
+}
+
+function revealColumns(
+  port: ScrollPlacement,
+  at: number,
+  target: ScrollPlacement,
+  options: DirectScrollIntoViewOptions,
+): number | null {
+  const max = reach(port, "x");
+  if (max === 0) return null;
+  const margin = insets(options.scrollMargin, target.scrollMargin);
+  const padding = insets(options.scrollPadding, port.scrollPadding);
+  return revealOffset({
+    at,
+    length: target.rect.width,
+    port: port.contentRect.column,
+    view: port.contentRect.width,
+    offset: port.scrollOffset.columns,
+    max,
+    margin: [margin.left, margin.right],
+    padding: [padding.left, padding.right],
+    align: options.inline ?? "nearest",
+  });
+}
+
+/** The cells on each side: the caller's plus those of the element's own classes. */
+function insets(
+  value: DirectScrollInsets | undefined,
+  own: Exclude<DirectScrollInsets, number> | undefined,
+): { top: number; right: number; bottom: number; left: number } {
+  const side = (name: "top" | "right" | "bottom" | "left"): number => {
+    const given = typeof value === "object" ? (value[name] ?? 0) : (value ?? 0);
+    return Math.max(0, Math.round(given)) + (own?.[name] ?? 0);
+  };
+  return { top: side("top"), right: side("right"), bottom: side("bottom"), left: side("left") };
+}
+
+/** The furthest a container can be scrolled along `axis`. */
+function reach(placement: NativeGeometryPlacement, axis: "x" | undefined): number {
+  return axis === "x"
+    ? Math.max(0, placement.scrollExtent.width - placement.contentRect.width)
+    : maxRow(placement);
+}
+
+function maxRow(placement: ScrollPlacement): number {
   return Math.max(0, placement.scrollExtent.height - placement.contentRect.height);
 }
 

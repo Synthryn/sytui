@@ -85,6 +85,8 @@ export interface SelectProps {
   /** The height and side padding of the trigger's default styling. */
   size?: FieldSize;
   isDisabled?: boolean;
+  /** The choice shows and submits, but cannot be changed: the list does not open. */
+  isReadOnly?: boolean;
   isRequired?: boolean;
   isInvalid?: boolean;
   /** Returns the error message(s) of an invalid selection; nothing or `true` when valid. */
@@ -150,11 +152,14 @@ function useSelectTrigger(
   const { typeSelectProps } = useTypeSelect({
     keyboardDelegate: delegate,
     selectionManager: { focusedKey: selectedKey, setFocusedKey: () => undefined },
-    onTypeSelect: (key) => state.setSelectedKey(key),
+    onTypeSelect: (key) => {
+      if (merged.isReadOnly !== true) state.setSelectedKey(key);
+    },
   });
 
   // The list mounts with its focus target already chosen, so the popover focuses that item when it is placed.
   const openList = (strategy: "first" | "last" | null, toggle: boolean): void => {
+    if (merged.isReadOnly === true) return;
     const key =
       strategy === "last" ? delegate.getLastKey?.() : (selectedKey ?? delegate.getFirstKey?.());
     if (!state.isOpen && key !== undefined) state.selectionManager.setFocusedKey(key);
@@ -177,6 +182,7 @@ function useSelectTrigger(
       ? {}
       : { "aria-describedby": naming["aria-describedby"] }),
     isDisabled: merged.isDisabled === true,
+    ...(merged.isReadOnly === true ? { "data-readonly": "true", "aria-readonly": true } : {}),
     ...(merged.autoFocus === undefined ? {} : { autoFocus: merged.autoFocus }),
     onPress: (event: PressEvent) =>
       openList(event.pointerType === "keyboard" ? "first" : null, true),
@@ -198,7 +204,7 @@ function useSelectTrigger(
       if (key === "arrowdown" || key === "arrowup") {
         event.preventDefault();
         openList(key === "arrowdown" ? "first" : "last", false);
-      } else if (key === "arrowleft" || key === "arrowright") {
+      } else if (merged.isReadOnly !== true && (key === "arrowleft" || key === "arrowright")) {
         event.preventDefault();
         stepSelection(state, key === "arrowleft" ? "getKeyBefore" : "getKeyAfter");
       } else if (typeSelectProps.onKeyDown?.(event) !== true) event.continuePropagation();
@@ -226,6 +232,7 @@ function useSelectValidation(
   state: SelectState<unknown>,
   takeDirty: () => boolean,
   focus: () => void,
+  control: { readonly current: DirectHandle | null },
 ): FormValidationState {
   const form = useContext(FormStateContext);
   const behavior = merged.validationBehavior ?? form?.validationBehavior ?? "native";
@@ -257,6 +264,7 @@ function useSelectValidation(
   useFormField(form, {
     name: merged.name,
     isDisabled: merged.isDisabled === true,
+    isReadOnly: merged.isReadOnly === true,
     validationBehavior: behavior,
     value: () => value,
     commit: () => {
@@ -269,6 +277,7 @@ function useSelectValidation(
       validation.resetValidation();
     },
     focus,
+    element: () => control.current,
   });
   return validation;
 }
@@ -306,10 +315,16 @@ export function Select(props: SelectProps): ReactElement {
     }),
   );
   const field = useField({ ...merged, ref: undefined });
-  const validation = useSelectValidation(merged, state, takeDirty, field.context.focusControl);
+  const triggerRef = useHandleRef();
+  const validation = useSelectValidation(
+    merged,
+    state,
+    takeDirty,
+    field.context.focusControl,
+    triggerRef,
+  );
   const triggerId = useId();
   const valueId = useId();
-  const triggerRef = useHandleRef();
   const { ref: fieldRef, ...naming } = field.fieldProps;
   const controlRef = useMergedRefs<DirectHandle>(triggerRef, fieldRef);
   const trigger = useSelectTrigger({ merged, state, triggerId, valueId, controlRef, naming });

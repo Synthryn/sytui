@@ -51,7 +51,11 @@ export function SearchField(props: SearchFieldProps): ReactElement {
   const { locale } = useLocale();
   const [merged, ref] = useContextProps(props, SearchFieldContext);
   const field = useField({ ...merged, ref: undefined });
-  const state = useTextFieldState({ ...merged, focus: field.context.focusControl });
+  const state = useTextFieldState({
+    ...merged,
+    focus: field.context.focusControl,
+    element: field.context.controlElement,
+  });
   const input = fieldInputProps(merged, state, field);
   const editable = merged.isDisabled !== true && merged.isReadOnly !== true;
   const clear = (): void => {

@@ -25,6 +25,7 @@ import {
 import { isTabStop } from "../../direct-interaction-props.ts";
 import { focusReveals } from "../../direct-event-records.ts";
 import type { DirectKeyEvent } from "../../direct-event-types.ts";
+import { forwardedAttributes } from "./props-render.ts";
 import { isWithin } from "./list-collection.ts";
 import { useMergedRefProp } from "./utils.ts";
 
@@ -189,6 +190,7 @@ export function FocusScope(props: FocusScopeProps): ReactElement {
     createElement(
       "div",
       {
+        ...forwardedAttributes(props),
         ref,
         ...(props.className === undefined ? {} : { className: props.className }),
         ...(props.style === undefined ? {} : { style: props.style }),

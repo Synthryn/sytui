@@ -1,3 +1,4 @@
+import type { DirectHandle } from "../../react/index.ts";
 import { useContext, useEffect, useRef } from "react";
 import { useValidationBehavior } from "../date-field/date-field-frame.ts";
 import { requiredString } from "../date-field/required-validation.ts";
@@ -28,6 +29,7 @@ export interface ValueFieldInput extends ValueFieldProps {
   onCommit?: () => void;
   reset: () => void;
   focus: () => void;
+  element: () => DirectHandle | null;
 }
 
 /** Takes a control that is no text field into the enclosing `Form`, like a named native control. */
@@ -75,6 +77,7 @@ export function useValueField(input: ValueFieldInput): FormValidation {
       validation.resetValidation();
     },
     focus: input.focus,
+    element: input.element,
   });
   return validation.displayValidation;
 }

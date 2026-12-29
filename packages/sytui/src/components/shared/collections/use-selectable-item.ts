@@ -240,6 +240,8 @@ export function useSelectableItem(props: UseSelectableItemProps): SelectableItem
       ...(virtual === null ? {} : { id: virtualItemId(virtual.idPrefix, key) }),
       ...(shouldUseVirtualFocus ? { focusable: false } : {}),
       ...pressProps,
+      // In replace mode a press selects; the second click of a double click acts, as in a file list.
+      ...(replaces && allowsSelection && hasAction ? { onDoubleClick: act } : {}),
     },
     ref: focusable.ref,
     isPressed,

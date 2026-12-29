@@ -11,6 +11,7 @@ import {
   type DirectRect,
   type DirectScrollInfo,
   type DirectScrollIntoViewOptions,
+  type DirectScrollPosition,
   type InteractionGraph,
   publicInstanceOf,
   unbindInstanceFocus,
@@ -59,7 +60,7 @@ export interface DirectInteractionGraph
   /** Where `ref.getScroll()` and `ref.scrollTo(row)` go: the accepted commits' scroll state and the root's scroll operation. */
   bindScroll(
     scrollOf: (node: bigint) => DirectScrollInfo | null,
-    scrollTo: (instance: DirectInstance, row: number, smooth: boolean) => void,
+    scrollTo: (instance: DirectInstance, to: DirectScrollPosition, smooth: boolean) => void,
     scrollIntoView: (instance: DirectInstance, options: DirectScrollIntoViewOptions) => void,
   ): void;
   bindSelection(select: (instance: DirectInstance, start: number, end: number) => void): void;
@@ -124,7 +125,8 @@ class Graph implements DirectInteractionGraph {
   #builtFrom: bigint | null | undefined;
   #rectOf: (node: bigint) => DirectRect | null = () => null;
   #scrollOf: (node: bigint) => DirectScrollInfo | null = () => null;
-  #scrollTo: (instance: DirectInstance, row: number, smooth: boolean) => void = () => {};
+  #scrollTo: (instance: DirectInstance, to: DirectScrollPosition, smooth: boolean) => void =
+    () => {};
   #scrollIntoView: (instance: DirectInstance, options: DirectScrollIntoViewOptions) => void =
     () => {};
   #select: (instance: DirectInstance, start: number, end: number) => void = () => {};
@@ -208,7 +210,7 @@ class Graph implements DirectInteractionGraph {
 
   bindScroll(
     scrollOf: (node: bigint) => DirectScrollInfo | null,
-    scrollTo: (instance: DirectInstance, row: number, smooth: boolean) => void,
+    scrollTo: (instance: DirectInstance, to: DirectScrollPosition, smooth: boolean) => void,
     scrollIntoView: (instance: DirectInstance, options: DirectScrollIntoViewOptions) => void,
   ): void {
     this.#scrollOf = scrollOf;
@@ -343,7 +345,8 @@ class Graph implements DirectInteractionGraph {
       },
       rect: (): DirectRect | null => this.#rectOf(node),
       scroll: (): DirectScrollInfo | null => this.#scrollOf(node),
-      scrollTo: (row: number, smooth: boolean): void => this.#scrollTo(instance, row, smooth),
+      scrollTo: (to: DirectScrollPosition, smooth: boolean): void =>
+        this.#scrollTo(instance, to, smooth),
       scrollIntoView: (options): void => this.#scrollIntoView(instance, options),
       setSelection: (start, end): void => this.#select(instance, start, end),
       host: this,

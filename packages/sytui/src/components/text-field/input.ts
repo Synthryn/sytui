@@ -1,3 +1,4 @@
+import { cn } from "../../jsx/class-names.ts";
 import { createElement, useCallback, useContext, useRef, type ReactElement, type Ref } from "react";
 import { useControlledState } from "react-stately/useControlledState";
 import type { DirectHandle, DirectWheelEvent } from "../../react/index.ts";
@@ -42,6 +43,8 @@ export interface InputProps extends RenderProps<InputRenderProps> {
   /** `password` draws bullets for the value and keeps it out of copies and the accessibility tree. */
   type?: "text" | "password";
   placeholder?: string;
+  /** The most UTF-16 units typing and pasting can make the value; a longer value set by the app stays. */
+  maxLength?: number;
   isDisabled?: boolean;
   isReadOnly?: boolean;
   isRequired?: boolean;
@@ -96,6 +99,7 @@ const INPUT_EXTRA = [
   "wordWrap",
   "readOnly",
   "inputMask",
+  "maxLength",
 ] as const;
 
 /** Keys the handler ignores must still reach ancestors (Escape, shortcuts, Tab). */
@@ -184,10 +188,13 @@ function useInputParts(
   const resolved = useRenderProps({
     ...props,
     values,
-    // The placeholder is the input's own text: muted, unless the focus fill has to carry it.
+    // The placeholder is the input's own text: muted, unless the fill of a focused or invalid box
+    // has to carry it.
     defaultClassName:
-      value === "" && props.placeholder !== undefined && !(options.focusFills && isFocused)
-        ? `${options.defaultClassName ?? ""} text-muted-foreground`
+      value === "" &&
+      props.placeholder !== undefined &&
+      !(options.focusFills && (isFocused || isInvalid))
+        ? cn(options.defaultClassName, "text-muted-foreground")
         : options.defaultClassName,
     hasCaret: true,
   });

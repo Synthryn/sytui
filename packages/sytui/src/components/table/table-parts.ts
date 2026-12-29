@@ -1,3 +1,4 @@
+import { useAsciiOnly } from "../../react/root-context.ts";
 import { cn } from "../../jsx/class-names.ts";
 import * as React from "react";
 import {
@@ -32,7 +33,9 @@ import {
   type CellRenderProps,
 } from "./cell.ts";
 import { COLUMN_CLASS_NAME, type ColumnProps, type ColumnRenderProps } from "./column.ts";
+import { ColumnResizeContext, headerResizing, type ColumnResize } from "./column-resizer.ts";
 import { ROW_CLASS_NAME, type RowProps } from "./row.ts";
+import type { TableSize } from "./table.ts";
 import { TABLE_HEADER_CLASS_NAME } from "./table-header.ts";
 import { cellStyle, columnSpan, columnStart, type Sizing } from "./table-collection.ts";
 
@@ -158,7 +161,15 @@ function TableCell(props: CellViewProps): ReactElement {
   );
 }
 
+/** What a table's size changes of its rows; the header keeps its line. */
+const ROW_SIZE: Readonly<Record<TableSize, string>> = {
+  small: "border-b-0",
+  default: "",
+  large: "py-4",
+};
+
 export interface RowViewProps {
+  size: TableSize;
   node: Node<unknown>;
   manager: CollectionSelectionManager;
   /** What a row reads from the manager besides its node; an unchanged signature skips the render. */
@@ -186,7 +197,7 @@ export const TableRow = memo(function TableRow(props: RowViewProps): ReactElemen
     isTabStop: props.tabStopKey === node.key,
     onAction: props.onAction,
     ref: props.rowRef,
-    defaultClassName: mirrorRow(ROW_CLASS_NAME, direction),
+    defaultClassName: cn(mirrorRow(ROW_CLASS_NAME, direction), ROW_SIZE[props.size]),
     dnd:
       dnd?.enabled === true
         ? {
@@ -235,11 +246,16 @@ interface HeaderCellProps {
   sizings: readonly Sizing[];
   sortDescriptor: SortDescriptor | null;
   sort: (column: Key) => void;
+  resize: (column: Key, cells: number, min: unknown, max: unknown) => void;
 }
+
+const SORT_ARROWS = { ascending: "▲", descending: "▼" } as const;
+const ASCII_SORT_ARROWS = { ascending: "^", descending: "v" } as const;
 
 function HeaderCell(props: HeaderCellProps): ReactElement {
   const { node, manager } = props;
-  const { locale } = useLocale();
+  const { locale, direction: writing } = useLocale();
+  const sortArrows = useAsciiOnly() ? ASCII_SORT_ARROWS : SORT_ARROWS;
   const columnProps = propsOf<ColumnProps>(node);
   const selection = isSelectionCell(node);
   const isLeaf = node.type === "column" && !node.hasChildNodes;
@@ -247,10 +263,24 @@ function HeaderCell(props: HeaderCellProps): ReactElement {
   const direction =
     props.sortDescriptor?.column === node.key ? props.sortDescriptor.direction : undefined;
   const select = selection && manager.selectionMode === "multiple";
+  const column: ColumnResize = {
+    label: node.textValue,
+    width: () => focusable.handle.current?.getRect()?.width ?? null,
+    resize: (cells) => {
+      props.resize(node.key, cells, columnProps.minWidth, columnProps.maxWidth);
+    },
+  };
+  // A header with a `ColumnResizer` beside its text.
+  const { resizers, onKeyDown } = headerResizing(
+    typeof columnProps.children === "function" ? null : columnProps.children,
+    column,
+    writing,
+  );
   const focusable = useFocusable({
     isDisabled: !isLeaf,
     excludeFromTabOrder: !props.isTabStop,
     onFocus: () => manager.setFocusedKey(node.key),
+    onKeyDown,
   });
   const { hoverProps, isHovered } = useHover({ isDisabled: !allowsSorting });
   const { pressProps, isPressed } = usePress({
@@ -292,17 +322,18 @@ function HeaderCell(props: HeaderCellProps): ReactElement {
   });
   const { className, style, children, ...data } = resolved;
   // A sorted text header shows its direction; a render-function header draws its own from `sortDirection`.
+  const text = resizers.length > 0 ? node.textValue : children;
   const marked =
     direction !== undefined &&
     typeof columnProps.children !== "function" &&
-    typeof children === "string"
+    typeof text === "string"
       ? createElement(
           "div",
           { className: "flex flex-row gap-1" },
-          createElement("span", null, children),
-          createElement("span", { "aria-hidden": true }, direction === "ascending" ? "▲" : "▼"),
+          createElement("span", null, text),
+          createElement("span", { "aria-hidden": true }, sortArrows[direction]),
         )
-      : children;
+      : text;
   const contexts = [
     provide(CheckboxContext, {
       slots: {
@@ -333,12 +364,16 @@ function HeaderCell(props: HeaderCellProps): ReactElement {
       Provider,
       { values: contexts },
       select ? createElement(Checkbox, { slot: "selection" }) : content(marked),
+      resizers.length === 0
+        ? null
+        : createElement(ColumnResizeContext, { value: column }, ...resizers),
     ),
   );
 }
 
 export interface HeaderRowProps extends Omit<HeaderCellProps, "node" | "isTabStop"> {
   className: string | undefined;
+  size: TableSize;
   node: Node<unknown>;
   tabStopKey: Key | null;
   /** Rows of a windowed header row; null in a table that renders every row. */
@@ -349,12 +384,19 @@ export interface HeaderRowProps extends Omit<HeaderCellProps, "node" | "isTabSto
 
 export function HeaderRow(props: HeaderRowProps): ReactElement {
   const { direction } = useLocale();
-  const { node, height, top, tabStopKey, className, ...rest } = props;
+  const { node, height, top, tabStopKey, className, size, ...rest } = props;
   return createElement(
     "div",
     toIntrinsicProps({
       role: "row",
-      className: cn(mirrorRow(TABLE_HEADER_CLASS_NAME, direction), className),
+      // A windowed header stays over rows that scroll under it, so only it needs a fill: elsewhere the
+      // table shows what it lies on.
+      className: cn(
+        mirrorRow(TABLE_HEADER_CLASS_NAME, direction),
+        size === "large" && "py-4",
+        height !== null && "bg-background",
+        className,
+      ),
       style: {
         position: "sticky",
         top: `${String(top)}ch`,

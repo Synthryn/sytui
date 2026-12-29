@@ -1,3 +1,4 @@
+import type { DirectHandle } from "../../react/index.ts";
 import { createContext, useLayoutEffect, useMemo, useRef } from "react";
 
 /** How a field reports invalidity: `"native"` holds it back until the user commits (blur, Enter, submit) and blocks submit; `"aria"` shows it live and never blocks submit. */
@@ -22,6 +23,8 @@ export interface FormField {
   /** Restores the field's default value and clears its validation. */
   readonly reset: () => void;
   readonly focus: () => void;
+  /** Where the field's control is; an invalid submit focuses the topmost one. */
+  readonly element?: () => DirectHandle | null;
 }
 
 /** What fields read from their `Form` (`useContext(FormStateContext)`); also how a control outside a field triggers submit/reset. */
@@ -60,6 +63,7 @@ export function useFormField(form: FormStateValue | null, field: FormField): voi
       commit: () => latest.current.commit(),
       reset: () => latest.current.reset(),
       focus: () => latest.current.focus(),
+      element: () => latest.current.element?.() ?? null,
     }),
     [],
   );

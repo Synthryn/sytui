@@ -1,3 +1,4 @@
+import { useAsciiOnly } from "../../react/root-context.ts";
 import { watchHandlerProps } from "../../handler-errors.ts";
 import { omitUndefined } from "../../runtime/optional.ts";
 import { createElement, type ReactElement, type ReactNode, type Ref } from "react";
@@ -99,9 +100,10 @@ export function Breadcrumbs<T = object>(given: BreadcrumbsProps<T>): ReactElemen
     values: {},
     defaultClassName: mirrorRow(BREADCRUMBS_CLASS_NAME, direction),
   });
+  const asciiOnly = useAsciiOnly();
   const { children: _children, ...rest } = resolved;
   const nodes = [...state.collection].filter((node) => node.type === "item");
-  const separator = props.separator ?? "›";
+  const separator = props.separator ?? (asciiOnly ? ">" : "›");
   const steps: ReactNode[] = [];
   nodes.forEach((node, index) => {
     const isCurrent = index === nodes.length - 1;

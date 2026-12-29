@@ -496,15 +496,21 @@ class Input implements DirectInput {
     }
     const before = controller.snapshot.value;
     const { cursor, selectionStart, selectionEnd } = controller.snapshot;
-    const { fitted, droppedBytes } = fittingInsertion(
-      command,
-      before.slice(0, selectionStart) + before.slice(selectionEnd),
-    );
+    const retained = before.slice(0, selectionStart) + before.slice(selectionEnd);
+    const { maxLength } = instance.props;
+    const within =
+      typeof maxLength === "number" ? withinLength(command, maxLength - retained.length) : null;
+    // A field at its own `maxLength` says nothing by default, as a browser; its handler is told.
+    if (within !== null && within.droppedBytes > 0) {
+      const cut = { droppedBytes: within.droppedBytes, limitBytes: DIRECT_INPUT_MAX_BYTES };
+      reportInputCut(instance, { ...cut, maxLength: Number(maxLength) }, this.#batch, undefined);
+    }
+    const { fitted, droppedBytes } = fittingInsertion(within?.fitted ?? command, retained);
     if (droppedBytes > 0) {
       const cut = { droppedBytes, limitBytes: DIRECT_INPUT_MAX_BYTES };
       reportInputCut(instance, cut, this.#batch, this.#notify);
     }
-    if (fitted === null) {
+    if (fitted === null || (within !== null && within.fitted === null)) {
       this.#publish(instance, controller);
       return true;
     }
@@ -555,6 +561,30 @@ export const DIRECT_INPUT_MAX_BYTES = 16_384;
  * `command` with the text it inserts cut to the room `retained` leaves, at a whole character, and
  * the bytes that left out; `fitted` is null when nothing fits. A large paste keeps its beginning.
  */
+function insertedText(command: SytuiControllerInput): string | null {
+  if (command.kind !== "command" || typeof command.text !== "string") return null;
+  const inserts = command.commandId === "input.insert" || command.commandId === "input.paste";
+  return inserts ? command.text : null;
+}
+
+/** An insertion cut to `room` UTF-16 units at a character boundary; `fitted` is null when none fits. */
+function withinLength(
+  command: SytuiControllerInput,
+  room: number,
+): { readonly fitted: SytuiControllerInput | null; readonly droppedBytes: number } | null {
+  const text = insertedText(command);
+  if (text === null || command.kind !== "command" || text.length <= room) return null;
+  let end = 0;
+  for (const character of text) {
+    if (end + character.length > room) break;
+    end += character.length;
+  }
+  return {
+    fitted: end === 0 ? null : { ...command, text: text.slice(0, end) },
+    droppedBytes: Buffer.byteLength(text.slice(end)),
+  };
+}
+
 function fittingInsertion(
   command: SytuiControllerInput,
   retained: string,

@@ -1,7 +1,7 @@
 import { useState, type ReactElement } from "react";
 import type { SortDescriptor } from "react-stately";
 import type { ComponentDoc } from "../shared/doc.ts";
-import { Cell, Column, Row, Table, TableBody, TableHeader } from "@synthryn/sytui";
+import { Cell, Column, ColumnResizer, Row, Table, TableBody, TableHeader } from "@synthryn/sytui";
 
 // #region demo
 function SortableSizes(): ReactElement {
@@ -82,6 +82,26 @@ const WidthsAndAGroup = () => (
 );
 // #endregion
 
+// #region variant: Resizable columns
+const ResizableColumns = () => (
+  <Table aria-label="Files">
+    <TableHeader>
+      <Column id="name" isRowHeader defaultWidth={16}>
+        Name
+        <ColumnResizer />
+      </Column>
+      <Column id="kind">Kind</Column>
+    </TableHeader>
+    <TableBody>
+      <Row id="a">
+        <Cell>notes.md</Cell>
+        <Cell>Markdown</Cell>
+      </Row>
+    </TableBody>
+  </Table>
+);
+// #endregion
+
 const doc: ComponentDoc = {
   name: "Column",
   slug: "column",
@@ -136,6 +156,27 @@ const doc: ComponentDoc = {
   </Table>
 );`,
     },
+    {
+      title: "Resizable columns",
+      Demo: ResizableColumns,
+      source: `const ResizableColumns = () => (
+  <Table aria-label="Files">
+    <TableHeader>
+      <Column id="name" isRowHeader defaultWidth={16}>
+        Name
+        <ColumnResizer />
+      </Column>
+      <Column id="kind">Kind</Column>
+    </TableHeader>
+    <TableBody>
+      <Row id="a">
+        <Cell>notes.md</Cell>
+        <Cell>Markdown</Cell>
+      </Row>
+    </TableBody>
+  </Table>
+);`,
+    },
   ],
   props: [
     {
@@ -171,6 +212,11 @@ const doc: ComponentDoc = {
       type: "number | `${number}%` | `${number}fr`",
       default: '"1fr"',
       description: "Terminal cells, a percentage of the table, or a share of the free space.",
+    },
+    {
+      name: "defaultWidth",
+      type: "number | `${number}%` | `${number}fr`",
+      description: "The width until the user resizes the column with a ColumnResizer.",
     },
     {
       name: "minWidth",
@@ -232,7 +278,7 @@ const doc: ComponentDoc = {
     states: ["sort"],
     notes: [
       "A sortable header publishes `aria-sort`; the snapshot carries `sort` as `ascending` or `descending` and omits it for `none`.",
-      "Resizing a column is not supported in Alpha: there is no `ColumnResizer`.",
+      "A `ColumnResizer` in the header resizes by drag; with the header focused, Shift+ArrowLeft and Shift+ArrowRight do the same a cell at a time. Table `onResize` reports the widths.",
     ],
   },
   source: `function SortableSizes(): ReactElement {

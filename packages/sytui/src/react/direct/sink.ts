@@ -349,15 +349,15 @@ export class DirectSink {
     }
   }
 
-  /** Sets the scroll row the host chose (wheel, keys); it outlives re-renders until the author changes `offsetRow`. */
-  scrollTo(instance: DirectInstance, row: number): void {
-    if (!instance.emitted || instance.hidden || !Number.isSafeInteger(row) || row < 0) return;
+  /** Sets the scroll row or column the host chose; it outlives re-renders until the author changes `offsetRow`/`offsetColumn`. */
+  scrollTo(instance: DirectInstance, offset: number, axis?: "x"): void {
+    if (!instance.emitted || instance.hidden || !Number.isSafeInteger(offset)) return;
     this.scrollRequests += 1;
     this.#operations.push({
       kind: "set-property",
       handle: instance.handle,
-      name: "offsetRow",
-      value: integer(row),
+      name: axis === "x" ? "offsetColumn" : "offsetRow",
+      value: integer(Math.max(0, offset)),
     });
   }
 

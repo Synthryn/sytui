@@ -1,3 +1,4 @@
+import type { DirectHandle } from "../../react/index.ts";
 import { useContext, useRef } from "react";
 import { useControlledState } from "react-stately/useControlledState";
 import type { KeyboardEvent, StateEvent } from "../shared/events.ts";
@@ -24,6 +25,7 @@ export interface TextFieldStateProps {
   validationBehavior?: ValidationBehavior | undefined;
   name?: string | undefined;
   focus: () => void;
+  element: () => DirectHandle | null;
 }
 
 export interface TextFieldState {
@@ -102,6 +104,7 @@ export function useTextFieldState(props: TextFieldStateProps): TextFieldState {
       validation.resetValidation();
     },
     focus: props.focus,
+    element: props.element,
   });
   return {
     value,

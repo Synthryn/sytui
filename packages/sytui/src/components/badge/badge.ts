@@ -1,5 +1,7 @@
-import { createElement, type ReactElement, type ReactNode } from "react";
-import { toIntrinsicProps, useRenderProps } from "../shared/props-render.ts";
+import { createElement, type ReactElement, type ReactNode, type Ref } from "react";
+import type { DirectHandle } from "../../react/index.ts";
+import { useRefProp } from "../shared/utils.ts";
+import { forwardedAttributes, toIntrinsicProps, useRenderProps } from "../shared/props-render.ts";
 import { variants, type VariantProps } from "../shared/variants.ts";
 import { CENTRED } from "../shared/control.ts";
 
@@ -10,24 +12,40 @@ const badge = variants({
       default: "bg-primary text-primary-foreground",
       secondary: "bg-secondary text-secondary-foreground",
       destructive: "bg-destructive text-destructive-foreground",
-      outline: "bg-muted text-foreground",
+      // One row of cells has no room for a border, so there the muted text without a fill marks it.
+      outline:
+        "text-foreground cell:text-muted-foreground pixel:inset-ring-1 pixel:inset-ring-border",
     },
   },
   defaults: { variant: "default" },
 });
 
 export interface BadgeProps extends VariantProps<typeof badge> {
+  id?: string;
   className?: string;
   children?: ReactNode;
+  "aria-label"?: string;
+  ref?: Ref<DirectHandle>;
 }
 
 /** A short status word. It is read, not pressed. */
-export function Badge({ variant, className, children }: BadgeProps): ReactElement {
+export function Badge(props: BadgeProps): ReactElement {
+  const { variant, className, children } = props;
+  const refProp = useRefProp(props);
   const resolved = useRenderProps({
     className,
     children,
     values: {},
     defaultClassName: badge({ variant }),
   });
-  return createElement("div", toIntrinsicProps({ ...resolved }));
+  return createElement(
+    "div",
+    toIntrinsicProps({
+      ...forwardedAttributes(props),
+      id: props.id,
+      "aria-label": props["aria-label"],
+      ...resolved,
+      ...refProp,
+    }),
+  );
 }

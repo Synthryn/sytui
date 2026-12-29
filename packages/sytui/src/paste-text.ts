@@ -16,13 +16,16 @@ export function normalizePaste(text: string, singleLine: boolean): string {
     .replaceAll("\u001b[201~", "")
     .replace(/\r\n?/g, "\n")
     .replace(CONTROLS, "");
-  return singleLine ? clean.replace(/\n+/g, " ") : clean;
+  // A line break around the text would leave a space nobody sees in a one-line value.
+  return singleLine ? clean.replace(/^\n+|\n+$/g, "").replace(/\n+/g, " ") : clean;
 }
 
 /** What an input could not take. */
 export interface InputCut {
   readonly droppedBytes: number;
   readonly limitBytes: number;
+  /** Set when the field's own `maxLength` refused the text. */
+  readonly maxLength?: number;
 }
 
 /** Raises `onInputCut` on `target`, then shows the default notice unless the handler prevented it. */

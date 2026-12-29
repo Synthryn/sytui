@@ -31,8 +31,10 @@ export interface ColumnProps extends RenderProps<ColumnRenderProps> {
   /** The cells of this column name their row (typeahead matches them, and a selection checkbox is labelled with them). Default: the first column. */
   isRowHeader?: boolean;
   allowsSorting?: boolean;
-  /** Default `"1fr"`. */
+  /** The column stays at this width. */
   width?: ColumnSize;
+  /** The width until the user resizes the column. Default `"1fr"`. */
+  defaultWidth?: ColumnSize;
   /** Cells the column is never narrower than. */
   minWidth?: ColumnStaticSize;
   /** Cells a fixed-width column is never wider than. */
@@ -42,6 +44,13 @@ export interface ColumnProps extends RenderProps<ColumnRenderProps> {
 export const COLUMN_CLASS_NAME =
   "flex flex-row items-center px-2 overflow-hidden text-muted-foreground data-[hovered]:bg-hover data-[hovered]:text-foreground data-[pressed]:bg-secondary data-[pressed]:text-secondary-foreground data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground";
 
+/** The text of a header, also one that has a resizer beside it. */
+function textOf(rendered: unknown): string | undefined {
+  const parts = Array.isArray(rendered) ? rendered : [rendered];
+  const text = parts.filter((part) => typeof part === "string").join("");
+  return text === "" ? undefined : text;
+}
+
 function* columnNodes(props: ColumnProps, context: object): TableNodes {
   const nested =
     props.title === undefined || typeof props.children === "function"
@@ -50,8 +59,7 @@ function* columnNodes(props: ColumnProps, context: object): TableNodes {
           (element) => element.type === Column,
         );
   const rendered = props.title ?? props.children;
-  const text =
-    props.textValue ?? (typeof rendered === "string" && rendered !== "" ? rendered : undefined);
+  const text = props.textValue ?? textOf(rendered);
   let built: readonly Node<unknown>[] = [];
   // A leaf column registers its node so rows know which cells to expect, also when it is reused from the cache.
   const register = (target: unknown): void => {
