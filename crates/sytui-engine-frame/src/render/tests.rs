@@ -333,3 +333,36 @@ fn reduced_colors_never_use_the_entries_a_terminal_theme_replaces() {
         assert_eq!(nearest_ansi256(color), index, "{color:?}");
     }
 }
+
+#[test]
+fn a_new_selection_colour_writes_the_selected_cells_again() {
+    use crate::{AnsiEncodeOptions, ScreenPoint, ScreenSelection, SelectionColors};
+    let composite = || {
+        let run = TextRun::new("ab", crate::TextStyle::default()).expect("run");
+        let frame = TextRunBuffer::new(&[run], default_unicode_profile())
+            .expect("buffer")
+            .layout(2, TextLayoutOptions::default())
+            .expect("frame");
+        let mut frame =
+            compose(2, 1, &[PaintSurface::new(frame, VisualLayer::Content, 0)]).expect("composite");
+        let first = ScreenPoint::new(0, 0);
+        frame.apply_selection(Some(ScreenSelection::new(first, first)));
+        frame
+    };
+    let mut before = composite();
+    let mut after = composite();
+    let options = AnsiEncodeOptions {
+        selection_colors: SelectionColors {
+            background: crate::AnsiColor::TrueColor { red: 1, green: 2, blue: 3 },
+            ..SelectionColors::default()
+        },
+        ..AnsiEncodeOptions::default()
+    };
+    assert!(!before.restyles_selection(SelectionColors::default(), None));
+    let recolored = after.restyles_selection(options.selection_colors, Some(&before));
+    let diff = crate::frame_diff::diff_screens(Some(before.screen()), after.screen(), recolored)
+        .expect("diff");
+    let ansi = crate::encode_frame_diff_with_options(&diff, &options).expect("ansi");
+    assert!(ansi.as_str().contains("48;2;1;2;3"), "{:?}", ansi.as_str());
+    assert!(!ansi.as_str().contains('b'), "the cell outside the selection stays");
+}

@@ -228,6 +228,16 @@ pub fn diff_frames(
     previous: Option<&ScreenBuffer>,
     next: &ScreenBuffer,
 ) -> Result<FrameDiff, FrameDiffError> {
+    diff_screens(previous, next, false)
+}
+
+/// [`diff_frames`], writing the selected spans again when `recolored_selection`: the cells hold
+/// no selection colour, so a new pair changes none of them.
+pub(crate) fn diff_screens(
+    previous: Option<&ScreenBuffer>,
+    next: &ScreenBuffer,
+    recolored_selection: bool,
+) -> Result<FrameDiff, FrameDiffError> {
     let (columns, rows) = (next.columns(), next.rows());
     let resized =
         previous.is_some_and(|screen| screen.columns() != columns || screen.rows() != rows);
@@ -266,7 +276,8 @@ pub fn diff_frames(
             next_cursor = Some((row, column));
         }
         cursor_was_visible |= old.as_ref().is_some_and(|patch| patch.cursor);
-        if old.as_ref() == new.as_ref() {
+        let repaint = recolored_selection && new.as_ref().is_some_and(|patch| patch.selected);
+        if !repaint && old.as_ref() == new.as_ref() {
             continue;
         }
         if previous
