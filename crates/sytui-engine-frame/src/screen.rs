@@ -7,7 +7,7 @@ use std::{
     sync::Arc,
 };
 
-use crate::{CellRole, CellSpan, GlyphId, TextCell, TextFrame, TextStyle};
+use crate::{CellRole, CellSpan, GlyphId, TextFrame, TextStyle};
 
 mod cell;
 pub use cell::*;
@@ -177,10 +177,10 @@ impl ScreenBuffer {
             let source = row
                 .checked_add_signed(shift.lines)
                 .filter(|source| (shift.top..shift.bottom).contains(source));
-            let target = &mut shown.storage.cells[row * columns..(row + 1) * columns];
+            let block = |row: usize| row * columns + shift.left..row * columns + shift.right;
+            let target = &mut shown.storage.cells[block(row)];
             match source {
-                Some(source) => target
-                    .copy_from_slice(&self.storage.cells[source * columns..(source + 1) * columns]),
+                Some(source) => target.copy_from_slice(&self.storage.cells[block(source)]),
                 None => target.fill(ScreenCell::empty()),
             }
         }
@@ -203,6 +203,21 @@ impl ScreenBuffer {
     #[must_use]
     pub fn cell(&self, row: usize, column: usize) -> Option<ScreenCell> {
         self.index(row, column).and_then(|index| self.storage.cells.get(index).copied())
+    }
+
+    /// The row holding the text drawn over a cell. Tall text has cells only in its first row, so
+    /// the blank cells below belong to it; any other cell belongs to its own row.
+    #[must_use]
+    pub fn text_row(&self, row: usize, column: usize) -> usize {
+        (0..=row)
+            .rev()
+            .take(usize::from(u8::MAX))
+            .find_map(|above| {
+                let cell = self.cell(above, column)?;
+                (cell.role != CellRole::Empty).then_some((above, usize::from(cell.rows)))
+            })
+            .filter(|(above, rows)| above + rows > row)
+            .map_or(row, |(above, _)| above)
     }
 
     /// Resolve a retained glyph identity.
@@ -492,6 +507,7 @@ impl ScreenBuffer {
                 renderer_selected: false,
                 selectable: glyph_input.selectable,
                 cursor: span.cursor(),
+                rows: span.rows(),
             };
             if let Some(glyph) = self.storage.glyphs.get_mut(glyph_index).and_then(Option::as_mut) {
                 glyph.references = glyph.references.saturating_add(1);
@@ -776,19 +792,4 @@ fn checked_dimensions(columns: usize, rows: usize) -> Result<usize, ScreenBuffer
         });
     }
     Ok(count)
-}
-
-impl From<&TextCell> for ScreenCell {
-    fn from(cell: &TextCell) -> Self {
-        Self {
-            glyph: cell.glyph_id(),
-            style: cell.style(),
-            role: cell.role(),
-            selected: cell.selected(),
-            source_selected: cell.selected(),
-            renderer_selected: false,
-            selectable: cell.selectable(),
-            cursor: cell.cursor(),
-        }
-    }
 }

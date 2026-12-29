@@ -3,6 +3,7 @@
 use std::sync::atomic::AtomicBool;
 
 use super::ahead::AskedAhead;
+use super::identity::colors_may_have_changed;
 use super::{
     Arc, BindingError, BindingResult, CapabilityEvidence, DEVICE_ATTRIBUTES_QUERY, GeometryProbe,
     GeometryProbeKind, GraphicsEncoding, KittyFrameEnvelope, KittyGraphicsProbe,
@@ -573,10 +574,16 @@ impl NativeTerminal {
         if self.may_change_default_colors(record) {
             self.ask_default_colors()?;
         }
-        let scaled = self.identity.draws_scaled_text();
+        if colors_may_have_changed(record) {
+            self.restate_cursor_color()?;
+        }
+        let drawn = |identity: &sytui_terminal::TerminalIdentity| {
+            (identity.draws_scaled_text(), identity.draws_styled_underlines())
+        };
+        let before = drawn(&self.identity);
         if self.identity.observe(record) {
-            // A host repaints on this count: the frames so far asked for text sizing.
-            if scaled != self.identity.draws_scaled_text() {
+            // A host repaints on this count: the frames so far were written for the old answer.
+            if before != drawn(&self.identity) {
                 self.graphics_reupload_generation += 1;
             }
             self.apply_terminal_identity()?;

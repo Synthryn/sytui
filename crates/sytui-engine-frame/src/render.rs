@@ -13,8 +13,8 @@ mod compact;
 mod encode;
 pub use color::ansi_rgb;
 use color::{
-    ansi_patch_style, color_code, nearest_ansi16, nearest_ansi256, readable_pair, sgr,
-    style_sequence,
+    ansi_patch_style, color_code, nearest_ansi16, nearest_ansi256, push_underline_style,
+    readable_pair, sgr, style_sequence,
 };
 pub use compact::*;
 mod readable;
@@ -67,6 +67,45 @@ pub enum AnsiColor {
     },
 }
 
+/// The line `text-decoration-style` asks for under the text.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum UnderlineStyle {
+    /// One straight line.
+    Solid,
+    /// Two straight lines.
+    Double,
+    /// A wave.
+    Wavy,
+    /// Dots.
+    Dotted,
+    /// Dashes.
+    Dashed,
+}
+
+impl UnderlineStyle {
+    /// The number `n` of the SGR attribute `4:n`.
+    #[must_use]
+    pub const fn sgr(self) -> u8 {
+        match self {
+            Self::Solid => 1,
+            Self::Double => 2,
+            Self::Wavy => 3,
+            Self::Dotted => 4,
+            Self::Dashed => 5,
+        }
+    }
+
+    const fn from_sgr(number: u64) -> Self {
+        match number {
+            2 => Self::Double,
+            3 => Self::Wavy,
+            4 => Self::Dotted,
+            5 => Self::Dashed,
+            _ => Self::Solid,
+        }
+    }
+}
+
 /// Style attributes emitted for one retained text style.
 #[expect(
     clippy::struct_excessive_bools,
@@ -80,8 +119,8 @@ pub struct AnsiStyle {
     pub dim: bool,
     /// Whether italic text is active.
     pub italic: bool,
-    /// Whether underlined text is active.
-    pub underline: bool,
+    /// The line under the text, if any.
+    pub underline: Option<UnderlineStyle>,
     /// Whether reverse video is active.
     pub reverse: bool,
     /// Whether struck-through text is active (SGR 9).
@@ -104,7 +143,7 @@ impl AnsiStyle {
             bold: false,
             dim: false,
             italic: false,
-            underline: false,
+            underline: None,
             reverse: false,
             strikethrough: false,
             conceal: false,
@@ -160,6 +199,17 @@ pub struct AnsiCapabilities {
     pub cursor: bool,
     /// Whether OSC 8 hyperlinks are supported.
     pub osc8: bool,
+    /// Which underlines the terminal draws.
+    pub underlines: UnderlineSupport,
+}
+
+/// The underlines a terminal draws.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum UnderlineSupport {
+    /// Only a straight line; some paint the text black, or slanted, when asked for another.
+    Straight,
+    /// Double, wavy, dotted and dashed ones too (SGR `4:n`).
+    Styled,
 }
 
 impl AnsiCapabilities {
@@ -171,6 +221,7 @@ impl AnsiCapabilities {
             synchronized_output: true,
             cursor: true,
             osc8: true,
+            underlines: UnderlineSupport::Styled,
         }
     }
 
@@ -182,6 +233,7 @@ impl AnsiCapabilities {
             synchronized_output: false,
             cursor: false,
             osc8: false,
+            underlines: UnderlineSupport::Straight,
         }
     }
 }
@@ -211,9 +263,21 @@ pub struct AnsiEncodeOptions {
     /// The size of the terminal's screen when the frame owns all of it, on the alternate screen
     /// and with no picture on it: a frame of exactly this size lets the terminal move rows that
     /// only changed place instead of writing them again. `None` never scrolls.
-    pub scroll_grid: Option<(u16, u16)>,
+    pub scroll_grid: Option<ScrollGrid>,
     /// Maximum encoded bytes admitted for this operation.
     pub maximum_bytes: usize,
+}
+
+/// A screen whose rows the terminal can move itself.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ScrollGrid {
+    /// Columns of the terminal's screen.
+    pub columns: u16,
+    /// Rows of the terminal's screen.
+    pub rows: u16,
+    /// Whether the terminal has left and right margins (DEC private mode 69), so that a pane moves
+    /// without what stands beside it.
+    pub side_margins: bool,
 }
 
 /// The background and text colors selected cells take.

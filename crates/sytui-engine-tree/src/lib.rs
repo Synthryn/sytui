@@ -28,8 +28,8 @@ use sytui_engine_frame::{
     FramePaintSnapshot, FramePhase, FramePhaseTrace, FramePipelineError, FramePipelineOptions,
     FrameProducerInspection, FrameWarning, HitRegion, HitTestIndex, HitTestResult,
     MAX_SCREEN_MEMORY_BYTES, PaintSurface, RasterCanvas, RasterClipShape, RenderCache,
-    RenderCacheKey, RenderCacheStats, ScreenSelection, SelectionColors, Veil, VisualLayer,
-    ansi_rgb, ansi_text_color, clip_mask, compact_color, compact_palette_style,
+    RenderCacheKey, RenderCacheStats, ScreenSelection, SelectionColors, UnderlineStyle, Veil,
+    VisualLayer, ansi_rgb, ansi_text_color, clip_mask, compact_color, compact_palette_style,
     compact_reverse_style, compact_rgb_style, compact_style_from_parts, compose, finish_frame,
     property_text, shadow_effect_bounds, truecolor_rgba, with_text_scale2, without_text_scale,
 };

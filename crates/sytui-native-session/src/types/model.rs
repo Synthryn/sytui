@@ -212,6 +212,8 @@ pub struct NativeFrameSpan {
     pub column: u32,
     /// Width in terminal cells.
     pub width: u32,
+    /// Rows the drawn grapheme covers, from its own row down.
+    pub rows: u32,
     /// Grapheme text.
     pub text: String,
     /// Identifier of the style the grapheme is painted with.

@@ -527,3 +527,40 @@ fn a_device_status_answer_is_a_reply() {
         "{events:?}"
     );
 }
+
+#[test]
+fn a_reply_that_began_before_the_first_question_is_dropped_wherever_it_ends() {
+    let waiting = b"a\x1b[?62;4cb\x1b_Gi=48,p=25;OK\x1b\\";
+    for split in 0..=waiting.len() {
+        let mut parser = InputParser::new();
+        parser.disown_waiting_replies(split as u64);
+        let mut events = feed(&mut parser, waiting, 1);
+        events.extend(feed(&mut parser, REPLY, 2));
+        // A reply counts from its first byte on.
+        let old = [(1, "c"), (10, "Gi=48,p=25")]
+            .into_iter()
+            .filter(|(start, _)| split <= *start)
+            .map(|(_, command)| command);
+        let commands = events.iter().filter_map(|event| match event {
+            InputEvent::Reply { command, .. } => Some(command.as_str()),
+            _ => None,
+        });
+        assert!(commands.eq(old.chain(["Gi=48,p=25"])), "{split}: {events:?}");
+        let typed = events.iter().filter_map(|event| match event {
+            InputEvent::Text(text) => Some(text.as_str()),
+            _ => None,
+        });
+        assert_eq!(typed.collect::<String>(), "ab", "{split}");
+        assert_eq!(parser.waiting_bytes(), 0);
+    }
+}
+
+#[test]
+fn a_new_route_still_owes_the_waiting_bytes_it_has_not_read() {
+    let mut parser = InputParser::new();
+    parser.disown_waiting_replies(REPLY.len() as u64 + 1);
+    assert_eq!(feed(&mut parser, b"a", 1), [text("a")]);
+    parser.begin_route("next", 2);
+    assert_eq!(feed(&mut parser, REPLY, 3), []);
+    assert_eq!(feed(&mut parser, REPLY, 4), [reply()]);
+}

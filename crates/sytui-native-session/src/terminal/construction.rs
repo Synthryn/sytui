@@ -74,9 +74,11 @@ impl NativeTerminal {
         let graphics_route = NativeGraphicsRoute::from_process_environment(renderer);
         match PhysicalTerminal::open() {
             Ok(physical) => {
-                let tmux_refusal = (graphics_route == NativeGraphicsRoute::TmuxKitty)
-                    .then(crate::config::tmux_graphics_refusal)
-                    .flatten();
+                let tmux_declared = graphics_route == NativeGraphicsRoute::TmuxKitty;
+                let tmux_refusal = tmux_declared
+                    .then(crate::config::tmux_graphics)
+                    .flatten()
+                    .and_then(Result::err);
                 let graphics_route =
                     tmux_refusal.map_or(graphics_route, |_| NativeGraphicsRoute::Multiplexer);
                 let mut terminal = Self::from_physical(
@@ -97,6 +99,9 @@ impl NativeTerminal {
                         terminal.behind_tmux
                             || crate::config::term().as_deref() == Some("xterm-kitty"),
                     );
+                if tmux_declared {
+                    terminal.declare_tmux_graphics();
+                }
                 if let Some(reason) = tmux_refusal {
                     terminal.note_graphics_lost(reason);
                 }
@@ -186,6 +191,7 @@ impl NativeTerminal {
         terminal.dcs_passes_through = crate::config::is_present("STY");
         terminal.draws_own_screen = split_footer.is_none();
         terminal.inside_pane = terminal.dcs_passes_through || crate::config::is_present("ZELLIJ");
+        terminal.note_input_before_questions();
         if let Err(error) = terminal.start_real_graphics_probes() {
             terminal.disable_graphics_probes_after(&error);
         }
@@ -249,6 +255,8 @@ impl NativeTerminal {
             runtime_kitty_clock,
             reply_grace_until_ms: 0,
             observed_at_ms: None,
+            declared_tmux: super::tmux::DeclaredTmux::default(),
+            input_before_questions: 0,
             probe_time_floor_ms: 0,
             graphics_uploads_in_flight: 0,
             geometry_probe: None,

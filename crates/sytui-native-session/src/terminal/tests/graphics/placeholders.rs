@@ -312,6 +312,46 @@ fn removing_another_placement_leaves_the_cells_of_a_title_drawn_as_an_image_alon
     assert!(!removed.contains("i=1,p=1,d=i"), "{removed:?}");
 }
 
+/// The terminal attached last has none of the images an earlier one was sent.
+#[test]
+fn images_are_sent_again_once_every_terminal_around_tmux_shows_them() {
+    let frame = shadowed_label_frame("Hi");
+    let mut terminal =
+        NativeTerminal::new_probing_on_route_for_test(NativeGraphicsRoute::TmuxKitty);
+    terminal.behind_tmux = true;
+    terminal.resize(4, 1).expect("size of the frame");
+    let generation =
+        sytui_terminal::ProbeGeneration::new(7, "kitty".to_owned()).expect("generation");
+    terminal.bind_host_route_witness(None, &generation).expect("new generation");
+    let write = |terminal: &mut NativeTerminal| {
+        terminal
+            .write_committed_graphics_frame_checked(
+                frame.ansi().bytes(),
+                Some(frame.graphics()),
+                Some(frame.screen()),
+                8,
+                &AtomicBool::new(false),
+                false,
+            )
+            .expect("frame");
+        String::from_utf8(terminal.take_output(usize::MAX).expect("output")).expect("utf8")
+    };
+    let drawn = |output: &str| (output.contains("a=t"), output.contains('\u{10EEEE}'));
+
+    assert_eq!(drawn(&write(&mut terminal)), (true, true));
+    terminal.follow_tmux_clients(Some(Err("a terminal without pictures")));
+    let cells = write(&mut terminal);
+    assert_eq!(drawn(&cells), (false, false), "{cells:?}");
+    assert_eq!(cells.matches("\x1b_G").count(), cells.matches("\x1b\x1b_G").count(), "{cells:?}");
+    terminal.follow_tmux_clients(Some(Ok(())));
+    assert_eq!(drawn(&write(&mut terminal)), (true, true));
+
+    terminal.replay_modes(&AtomicBool::new(false)).expect("attach of another terminal");
+    let again = write(&mut terminal);
+    assert_eq!(drawn(&again), (true, true));
+    assert_eq!(again.matches("\x1b_G").count(), again.matches("\x1b\x1b_G").count(), "{again:?}");
+}
+
 /// tmux stays on cells unless the user opts in; the opt-in never reaches
 /// other multiplexers or Mosh, and never turns on probing.
 #[test]

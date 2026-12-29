@@ -66,10 +66,11 @@ pub(crate) fn file_links_opt_in() -> bool {
     std::env::var_os("SYTUI_FILE_LINKS").is_some_and(|value| value == "1")
 }
 
-/// Why the tmux server around this process cannot carry images, if it says so.
-pub(crate) fn tmux_graphics_refusal() -> Option<&'static str> {
+/// Whether the tmux server around this process carries images to the terminals attached to it, or
+/// what stands in the way; `None` when it does not say.
+pub(crate) fn tmux_graphics() -> Option<Result<(), &'static str>> {
     let pane = std::env::var("TMUX_PANE").ok();
-    sytui_terminal::tmux_graphics_refusal(&std::env::var("TMUX").ok()?, pane.as_deref())
+    sytui_terminal::tmux_graphics(&std::env::var("TMUX").ok()?, pane.as_deref())
 }
 
 /// `SYTUI_IMAGE_COLOR_SPACE`: `srgb` or `display-p3`.

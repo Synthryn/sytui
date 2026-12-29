@@ -19,6 +19,7 @@ pub struct ScreenCell {
     pub(super) renderer_selected: bool,
     pub(super) selectable: bool,
     pub(super) cursor: bool,
+    pub(super) rows: u8,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -107,6 +108,7 @@ impl ScreenCell {
             renderer_selected: false,
             selectable: false,
             cursor: false,
+            rows: 1,
         }
     }
 
@@ -144,6 +146,12 @@ impl ScreenCell {
     #[must_use]
     pub const fn selectable(self) -> bool {
         self.selectable
+    }
+
+    /// Return the number of rows the drawn grapheme covers, from this one down.
+    #[must_use]
+    pub const fn rows(self) -> u8 {
+        self.rows
     }
 
     /// Return whether this cell carries a cursor marker.
@@ -324,3 +332,33 @@ impl fmt::Display for ScreenBufferError {
 }
 
 impl std::error::Error for ScreenBufferError {}
+
+#[cfg(test)]
+mod tests {
+    use crate::{ScreenBuffer, TextFrame, TextStyle, default_unicode_profile};
+    use sytui_engine_text::{TextAlign, TextLayoutOptions, TextRun, TextRunBuffer};
+
+    fn frame(value: &str) -> TextFrame {
+        let run = TextRun::new(value, TextStyle::default()).expect("run");
+        TextRunBuffer::new(&[run], default_unicode_profile())
+            .expect("text buffer")
+            .layout(4, TextLayoutOptions::default())
+            .expect("text frame")
+    }
+
+    #[test]
+    fn a_cell_below_tall_text_belongs_to_the_row_that_holds_the_text() {
+        let tall = frame("ab\ncd")
+            .proportional(4, 2, TextAlign::Start, None, false, &mut |_, offsets| {
+                Some((0_u8..).take(offsets.len()).map(f32::from).collect())
+            })
+            .expect("tall frame");
+        let rows = |frame: &TextFrame, column| {
+            let screen = ScreenBuffer::from_frame(frame).expect("screen");
+            (0..4).map(|row| screen.text_row(row, column)).collect::<Vec<_>>()
+        };
+        assert_eq!(rows(&tall, 0), [0, 0, 2, 2]);
+        assert_eq!(rows(&tall, 3), [0, 1, 2, 3], "past the end of the text");
+        assert_eq!(rows(&frame("ab\n\ncd\n"), 0), [0, 1, 2, 3], "one row tall");
+    }
+}

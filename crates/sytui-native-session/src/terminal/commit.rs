@@ -492,6 +492,7 @@ fn push_glyph_write(
     style: sytui_engine::AnsiStyle,
 ) {
     use core::fmt::Write as _;
+    use sytui_engine::UnderlineStyle;
 
     let single = cell.glyph_id().and_then(|id| screen.glyph(id)).is_some_and(|glyph| {
         glyph.width() == 1 && matches!(cell.role(), sytui_engine::CellRole::Head)
@@ -508,12 +509,19 @@ fn push_glyph_write(
         (style.bold, "1;"),
         (style.dim, "2;"),
         (style.italic, "3;"),
-        (style.underline, "4;"),
+        (style.underline.is_some(), "4;"),
         (style.strikethrough, "9;"),
     ] {
         if on {
             writes.push_str(code);
         }
+    }
+    // Only terminals that draw every underline style show placeholders, and tmux draws a straight
+    // line where the terminal around it has no other.
+    if let Some(underline) = style.underline.filter(|line| *line != UnderlineStyle::Solid) {
+        writes.push_str("4:");
+        writes.push(char::from(b'0' + underline.sgr()));
+        writes.push(';');
     }
     #[expect(
         clippy::let_underscore_must_use,

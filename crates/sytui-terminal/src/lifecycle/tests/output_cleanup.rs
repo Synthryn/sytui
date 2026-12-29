@@ -335,10 +335,13 @@ fn restore_releases_a_scroll_region_a_cut_frame_left() {
         session.write_frame(frame).expect("frame");
         let written = session.io().output().len();
         session.restore().expect("restore");
-        String::from_utf8_lossy(&session.io().output()[written..]).contains("\x1b[r")
+        let restored = String::from_utf8_lossy(&session.io().output()[written..]).into_owned();
+        (restored.contains("\x1b[r"), restored.contains("\x1b[?69l"))
     };
-    assert!(released(b"\x1b[2;39r\x1b[2;1H"));
-    assert!(!released(b"\x1b[2;39r\x1b[2;1H\x1b[1M\x1b[r"));
+    assert_eq!(released(b"\x1b[2;39r\x1b[2;1H"), (true, false));
+    assert_eq!(released(b"\x1b[2;39r\x1b[2;1H\x1b[1M\x1b[r"), (false, false));
+    assert_eq!(released(b"\x1b[2;39r\x1b[?69h\x1b[20;80s"), (true, true));
+    assert_eq!(released(b"\x1b[?69h\x1b[20;80s\x1b[1S\x1b[?69l"), (false, false));
 }
 
 #[test]

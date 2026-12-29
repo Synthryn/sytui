@@ -17,6 +17,8 @@ pub(crate) const RESET_CURSOR_COLOR: &[u8] = b"\x1b]112\x1b\\";
 pub(crate) const RESET_CURSOR_SHAPE: [u8; 5] = *b"\x1b[0 q";
 /// DECSTBM without parameters: the scroll region is the whole screen again.
 pub(crate) const RESET_SCROLL_REGION: &[u8] = b"\x1b[r";
+/// DEC private mode 69 off: no left and right margins.
+pub(crate) const RESET_SIDE_MARGINS: &[u8] = b"\x1b[?69l";
 pub(crate) const STRING_TERMINATOR: &[u8] = b"\x1b\\";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -83,6 +85,8 @@ pub(crate) struct OutputState {
     cursor_hidden: bool,
     /// An OSC 12 set the cursor colour and no OSC 112 has reset it.
     cursor_colored: bool,
+    /// That colour as `#rrggbb`, when it was given in this form.
+    cursor_color: Option<[u8; 7]>,
     /// A DECSCUSR chose a cursor shape and no `CSI 0 SP q` has restored the default.
     cursor_shaped: bool,
     /// A DECSCUSR chose a shape at some time and the one found at start is not written back yet:
@@ -90,10 +94,13 @@ pub(crate) struct OutputState {
     cursor_reshaped: bool,
     /// A DECSTBM set a scroll region and no `CSI r` has reset it.
     scroll_region: bool,
+    /// Left and right margins were switched on (DEC private mode 69) and not off again.
+    side_margins: bool,
     /// An OSC 11 set the terminal's background and no OSC 111 has reset it.
     background_colored: bool,
-    /// The first bytes of the OSC string being read: enough to tell OSC 12 from OSC 112.
-    osc_head: [u8; 4],
+    /// The first bytes of the OSC string being read: enough for `12;#rrggbb` and to see that more
+    /// follows.
+    osc_head: [u8; 11],
     osc_len: u8,
     style_dirty: bool,
     cleanup_required: bool,
@@ -157,6 +164,10 @@ impl OutputState {
         self.cursor_colored
     }
 
+    pub(crate) const fn cursor_color(self) -> Option<[u8; 7]> {
+        self.cursor_color
+    }
+
     pub(crate) const fn cursor_shaped(self) -> bool {
         self.cursor_shaped
     }
@@ -179,6 +190,10 @@ impl OutputState {
         self.scroll_region
     }
 
+    pub(crate) const fn side_margins(self) -> bool {
+        self.side_margins
+    }
+
     pub(crate) const fn style_dirty(self) -> bool {
         self.style_dirty
     }
@@ -195,6 +210,7 @@ impl OutputState {
             || self.cursor_shaped
             || self.background_colored
             || self.scroll_region
+            || self.side_margins
             || self.style_dirty
             || self.cleanup_required
     }
@@ -207,6 +223,7 @@ impl OutputState {
             && !self.cursor_shaped
             && !self.background_colored
             && !self.scroll_region
+            && !self.side_margins
             && !self.style_dirty
         {
             self.cleanup_required = false;
@@ -268,10 +285,16 @@ impl OutputState {
 
     fn finish_osc(&mut self) {
         let head = &self.osc_head[..usize::from(self.osc_len)];
-        if head.starts_with(b"12;") {
+        // An `ESC \` leaves its ESC behind the value.
+        let head = head.strip_suffix(&[ESC]).unwrap_or(head);
+        if let Some(color) = head.strip_prefix(b"12;") {
             self.cursor_colored = true;
+            self.cursor_color = color.try_into().ok().filter(|color: &[u8; 7]| {
+                color[0] == b'#' && color[1..].iter().all(u8::is_ascii_hexdigit)
+            });
         } else if head.starts_with(b"112") {
             self.cursor_colored = false;
+            self.cursor_color = None;
         } else if head.starts_with(b"11;#") {
             self.background_colored = true;
         } else if head.starts_with(b"111") {
@@ -284,6 +307,8 @@ impl OutputState {
             self.synchronized_output = final_byte == b'h';
         } else if csi.is(b"?25") && matches!(final_byte, b'h' | b'l') {
             self.cursor_hidden = final_byte == b'l';
+        } else if csi.is(b"?69") && matches!(final_byte, b'h' | b'l') {
+            self.side_margins = final_byte == b'h';
         }
 
         // `CSI > 4 ; 1 m` and its kin set keyboard modes, not colors.

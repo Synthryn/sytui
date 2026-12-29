@@ -10,7 +10,8 @@ use super::mouse_encoding::mouse_tracking_bytes;
 use crate::config::shift_click_reported;
 use crate::output::{
     END_SYNCHRONIZED_OUTPUT, PendingControl, RESET_BACKGROUND_COLOR, RESET_CURSOR_COLOR,
-    RESET_CURSOR_SHAPE, RESET_SCROLL_REGION, RESET_STYLE, SHOW_CURSOR, STRING_TERMINATOR,
+    RESET_CURSOR_SHAPE, RESET_SCROLL_REGION, RESET_SIDE_MARGINS, RESET_STYLE, SHOW_CURSOR,
+    STRING_TERMINATOR,
 };
 use crate::{PlatformError, TerminalIo, TerminalIoError, TerminalPlatform};
 
@@ -227,6 +228,14 @@ where
         .flat_map(|(_, bytes)| bytes.iter().copied())
         .chain(self.pointer_shape_replay())
         .collect()
+    }
+
+    /// The control that gives the cursor the `#rrggbb` colour it was last given (OSC 12); `None`
+    /// while it has the terminal's own.
+    #[must_use]
+    pub fn cursor_color_sequence(&self) -> Option<Vec<u8>> {
+        let color = self.output.cursor_color()?;
+        Some([b"\x1b]12;", &color[..], STRING_TERMINATOR].concat())
     }
 
     pub(super) fn set_mouse_modes(
@@ -633,6 +642,7 @@ where
             || self.output.cursor_shaped()
             || (self.reported_cursor_shape.is_some() && self.output.cursor_reshaped())
             || self.output.scroll_region()
+            || self.output.side_margins()
             || self.intent.synchronized_output
             || self.intent.cursor_hidden
             || self.control_retry & (RETRY_SYNCHRONIZED_OUTPUT | RETRY_CURSOR) != 0;
@@ -696,11 +706,14 @@ where
             self.output.cursor_shape_restored();
         }
         // A frame cut short inside a scroll region would leave the shell scrolling in a strip.
-        if self.output.scroll_region()
-            && let Err(error) = self.write_control(RESET_SCROLL_REGION)
-        {
-            self.control_retry |= RETRY_OUTPUT;
-            return Err(error.error);
+        for (left_set, reset) in [
+            (self.output.side_margins(), RESET_SIDE_MARGINS),
+            (self.output.scroll_region(), RESET_SCROLL_REGION),
+        ] {
+            if left_set && let Err(error) = self.write_control(reset) {
+                self.control_retry |= RETRY_OUTPUT;
+                return Err(error.error);
+            }
         }
         if had_pending_control || had_active_control {
             self.output.mark_cleanup_complete();

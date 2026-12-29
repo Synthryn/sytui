@@ -25,10 +25,12 @@ use crate::{
     ScreenSelection, SelectionColors, ShapeError, ShapedText, TextFrame, pixels_draw, rasterize,
 };
 mod fonts;
+mod rules;
 mod selection;
 
 use fonts::fitted_size;
 pub(crate) use fonts::{LineStyle, ProportionalText, ShapedLine, TextFonts};
+use rules::{Rules, draw_rules};
 
 /// Logical pixels of one cell's height; shaped text is fitted to it and
 /// scaled by the device's pixels per cell height.
@@ -62,13 +64,6 @@ fn baseline_y(top: i64, height: i64, shaped: &ShapedText, device_scale: f32) -> 
     let (top, height) = (f32::saturating_from(top), f32::saturating_from(height));
     top + (height - (shaped.ascent() + shaped.descent()) * device_scale) / 2.0
         + shaped.ascent() * device_scale
-}
-
-/// The lines pixel text carries that cells would have drawn.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-struct Rules {
-    underline: bool,
-    strikethrough: bool,
 }
 
 /// How one text node is drawn as pixels.
@@ -641,28 +636,6 @@ fn draw_shadow(
 
 fn shape_error(error: &ShapeError) -> FramePipelineError {
     FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
-}
-
-/// Draw the underline and strike-through the cells would have drawn under pixel glyphs:
-/// `baseline` is the glyph baseline row and `left`, `across` the span of the run.
-fn draw_rules(
-    canvas: &mut RasterCanvas,
-    paint: &TextPaint,
-    shaped: &ShapedText,
-    device_scale: f32,
-    (left, baseline, across): (i64, i64, i64),
-    mask: Option<&Mask>,
-) -> Result<(), FramePipelineError> {
-    let thickness = i64::saturating_from(device_scale.round()).max(1);
-    for (drawn, below) in [
-        (paint.rules.underline, i64::saturating_from((device_scale * 1.5).round()).max(1)),
-        (paint.rules.strikethrough, -i64::saturating_from(shaped.ascent() * device_scale * 0.3)),
-    ] {
-        if drawn {
-            fill_run_cells(canvas, paint.color, (left, baseline + below, across, thickness), mask)?;
-        }
-    }
-    Ok(())
 }
 
 struct Run {

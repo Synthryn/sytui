@@ -425,6 +425,7 @@ impl NativeSession {
                         .with_source(&cause)
                 })?;
             parser.set_mouse_encoding(state.input_parser.mouse_encoding());
+            parser.disown_waiting_replies(state.input_parser.waiting_bytes());
             let next_native_route_generation =
                 state.next_native_route_generation.checked_add(1).ok_or_else(|| {
                     BindingError::invalid_state("native graphics route generation exhausted")

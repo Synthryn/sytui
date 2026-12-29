@@ -322,6 +322,8 @@ struct Projector<'a> {
     drop_shadows: Vec<&'a Shadow>,
     emphasis: [bool; 6],
     has_emphasis: bool,
+    /// The emphasis word of an underline that is not straight.
+    underline: Option<&'static str>,
     /// `font-style: normal` was authored, which switches an inherited italic off.
     upright: bool,
     corners: [Option<i64>; 4],
@@ -572,6 +574,16 @@ impl<'a> Projector<'a> {
                 }
                 return Retention::Handled;
             }
+            "text-decoration-style" => {
+                self.underline = match word {
+                    "double" => Some("underline-double"),
+                    "wavy" => Some("underline-wavy"),
+                    "dotted" => Some("underline-dotted"),
+                    "dashed" => Some("underline-dashed"),
+                    _ => None,
+                };
+                return Retention::Handled;
+            }
             "z-index" => text(word).map(|value| ("z-index", value)),
             "line-clamp" => Some(("line-clamp", PropertyValue::Integer(0))),
             _ => keyword_key(key).zip(text(word)),
@@ -621,13 +633,19 @@ impl<'a> Projector<'a> {
             }
         }
         if self.has_emphasis {
-            let words: Vec<&str> =
-                ["bold", "italic", "underline", "strikethrough", "dim", "inverse"]
-                    .into_iter()
-                    .zip(self.emphasis)
-                    .filter_map(|(w, on)| on.then_some(w))
-                    .chain(self.upright.then_some("not-italic"))
-                    .collect();
+            let words: Vec<&str> = [
+                "bold",
+                "italic",
+                self.underline.unwrap_or("underline"),
+                "strikethrough",
+                "dim",
+                "inverse",
+            ]
+            .into_iter()
+            .zip(self.emphasis)
+            .filter_map(|(w, on)| on.then_some(w))
+            .chain(self.upright.then_some("not-italic"))
+            .collect();
             if !words.is_empty()
                 && let Some(value) = text(words.join(" "))
             {
