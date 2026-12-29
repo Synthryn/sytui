@@ -40,10 +40,12 @@ async function screen(preflight: boolean) {
   });
   mounted.push(result);
   const at = (text: string): { row: number; column: number; cell: VirtualCell } => {
-    const { row, column } = result.screen.getByText(text, { exact: false });
-    if (row === null || column === null) {
+    // A handle's own column is the middle of the text; its bounds start where the text does.
+    const { bounds } = result.screen.getByText(text, { exact: false });
+    if (bounds === null) {
       throw new Error(`${text} is not painted:\n${result.frame()}`);
     }
+    const { row, column } = bounds;
     return { row, column, cell: result.screen.cellAt(column, row) };
   };
   /** The colour of the left border glyph of the box holding `text`. */
