@@ -248,16 +248,43 @@ fn text_scale_bit_shares_no_bits_with_attributes_or_colors() {
 }
 
 #[test]
-fn a_cluster_the_terminal_draws_nothing_for_still_paints_its_cell() {
-    // A zero-width space owns a cell, but printing it neither paints that cell nor advances.
-    for invisible in ["\u{200b}", "\u{ad}", "\u{2060}"] {
+fn an_emoji_some_terminals_draw_narrow_leaves_no_old_cell_beside_it() {
+    let before = compose(4, 1, &[PaintSurface::new(frame("abcd", 4), VisualLayer::Content, 0)])
+        .expect("before");
+    let after = compose(
+        4,
+        1,
+        &[PaintSurface::new(frame("\u{2764}\u{fe0f}cd", 4), VisualLayer::Content, 0)],
+    )
+    .expect("after");
+    let diff = crate::diff_frames(Some(before.screen()), after.screen()).expect("diff");
+
+    let ansi = crate::encode_frame_diff(&diff).expect("encode");
+
+    assert!(ansi.as_str().contains("  \x1b[2D\u{2764}\u{fe0f}"), "{:?}", ansi.as_str());
+}
+
+#[test]
+fn a_soft_hyphen_the_terminal_draws_nothing_for_still_paints_its_cell() {
+    let surface = PaintSurface::new(frame("a\u{ad}b", 3), VisualLayer::Content, 0);
+    let composite = compose(3, 1, &[surface]).expect("composite");
+    let diff = crate::diff_frames(None, composite.screen()).expect("diff");
+
+    let ansi = crate::encode_frame_diff(&diff).expect("ansi");
+
+    assert!(!ansi.as_str().contains('\u{ad}'), "{:?}", ansi.as_str());
+    assert_eq!(terminal_row(ansi.as_str(), 3), "a b", "{:?}", ansi.as_str());
+}
+
+#[test]
+fn a_character_that_draws_nothing_takes_no_cell() {
+    for invisible in ["\u{200b}", "\u{2060}"] {
         let text = format!("a{invisible}b");
-        let surface = PaintSurface::new(frame(&text, 3), VisualLayer::Content, 0);
-        let composite = compose(3, 1, &[surface]).expect("composite");
+        let surface = PaintSurface::new(frame(&text, 2), VisualLayer::Content, 0);
+        let composite = compose(2, 1, &[surface]).expect("composite");
         let diff = crate::diff_frames(None, composite.screen()).expect("diff");
         let ansi = crate::encode_frame_diff(&diff).expect("ansi");
-        assert!(!ansi.as_str().contains(invisible), "{:?}", ansi.as_str());
-        assert_eq!(terminal_row(ansi.as_str(), 3), "a b", "{:?}", ansi.as_str());
+        assert_eq!(terminal_row(ansi.as_str(), 2), "ab", "{:?}", ansi.as_str());
     }
 }
 

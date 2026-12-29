@@ -284,6 +284,11 @@ fn encode_replacement(
         let style = ansi_patch_style(options.styles.get(patch.style), patch.selected, options);
         write_style(context.output.output, &mut carry.pen, style, depth);
         write_link(context.output.output, &mut carry.link, patch_link(options, patch, style));
+        if !style.conceal && terminals_disagree_on_width(&patch.text, patch.width) {
+            // A terminal that draws it narrower would keep old cells beside it: blank them first.
+            push_blanks(context.output.output, patch.width);
+            context.output.output.push_str(&format!("\x1b[{}D", patch.width));
+        }
         let byte_start = context.output.output.len();
         push_patch_text(context.output.output, patch, style);
         let byte_end = context.output.output.len();
@@ -578,6 +583,12 @@ fn push_fitting_clusters(output: &mut String, text: &str, width: usize) {
 /// be painted as a blank or it keeps whatever the terminal held there.
 fn draws_nothing(text: &str) -> bool {
     !text.is_ascii() && sytui_engine_text::default_unicode_profile().cell_width(text) == 0
+}
+
+/// Whether some terminals draw `text` narrower than its cells: an emoji the variation selector
+/// widens, or one joined from several.
+fn terminals_disagree_on_width(text: &str, width: usize) -> bool {
+    width > 1 && !text.is_ascii() && text.contains(['\u{fe0f}', '\u{200d}'])
 }
 
 /// Whether printing `text` leaves the cursor exactly `width` cells to the right on every terminal.
