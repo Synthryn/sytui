@@ -157,7 +157,11 @@ export function DateSegment(props: DateSegmentProps): ReactElement {
   // The caret sits after the text of the focused segment, on its own text node.
   const children =
     typeof resolved.children === "string" && resolved.children !== ""
-      ? createElement("span", { inputFocused: isFocused && !isDisabled }, resolved.children)
+      ? createElement(
+          "span",
+          { className: "inline", inputFocused: isFocused && !isDisabled },
+          resolved.children,
+        )
       : resolved.children;
   return createElement(
     "div",

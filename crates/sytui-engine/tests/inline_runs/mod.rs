@@ -245,6 +245,33 @@ fn graphemes_of_runs_sit_on_the_cells_the_same_text_in_one_run_gives_them() {
     }
 }
 
+#[test]
+fn editable_text_on_a_line_keeps_its_graphemes_and_its_caret() {
+    // A date: each part is text with a caret of its own, on the line of the others.
+    let runs = LINES[1];
+    let plain = row_cells(&frame(&mut row(runs)));
+    let mut engine = row(runs);
+    let mut mutations = Vec::new();
+    for index in [0, 2, 4] {
+        let part = handle(50 + index);
+        mutations.push(style(part, "display", text("inline")));
+        mutations.push(Mutation::SetProperty {
+            handle: part,
+            name: bounded("inputFocused"),
+            value: PropertyValue::Bool(index == 2),
+        });
+    }
+    mutations.push(Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") });
+    let batch = MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations).expect("batch");
+    engine.apply_batch(&batch).expect("batch applies");
+    let day = text_of(&placements(&mut engine), runs, 2);
+    let drawn = frame(&mut engine);
+    assert_eq!(row_cells(&drawn), plain);
+    // The box ends with the text, so the caret after "10" stands on its last cell.
+    let caret = drawn.composite().cursor().expect("caret of the focused part");
+    assert_eq!((caret.row(), i64::try_from(caret.column()).expect("column")), (0, right(&day) - 1));
+}
+
 /// The ink the text surfaces of a frame lay down: the coverage of every pixel, which moving a
 /// glyph by a fraction of a pixel leaves as it was.
 fn ink(frame: &CommittedFrame) -> usize {

@@ -267,11 +267,10 @@ pub(crate) fn shared_rows(
     let shown = shared_line_text(parts);
     let widest = crate::layout_mapping::text_cells(&shown).map_or(1, |(widest, _)| widest);
     let run = painted_run(node, text, Some(&shown))?;
-    Ok(TextRunBuffer::new(&[run], profile)?.layout_with_alignment(
-        widest.clamp(1, crate::MAX_LINE_COLUMNS),
-        TextLayoutOptions::default(),
-        TextAlign::Start,
-    )?)
+    let buffer = TextRunBuffer::new(&[run], profile)?;
+    let options = input_layout_options(node, text, buffer.source_length())?;
+    let width = widest.clamp(1, crate::MAX_LINE_COLUMNS);
+    Ok(buffer.layout_with_alignment(width, options, TextAlign::Start)?)
 }
 
 /// The text of a node that shares its lines, each part on the cells its line gave it.

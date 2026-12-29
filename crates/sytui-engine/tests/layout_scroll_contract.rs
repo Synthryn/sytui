@@ -617,14 +617,15 @@ fn a_line_longer_than_its_box_shows_and_is_selected_to_its_end() {
     let bare: Css<'_> = &[];
     let styled: Css<'_> = &[("flex-shrink", "0"), ("color", "#ff0000")];
     for wrappers in [&[] as &[Css<'_>], &[&[]], &[block], &[column, block]] {
-        for css in [bare, styled] {
+        // Styled text is an inline box, as wide as what it holds; bare text is the line of its block.
+        for (css, width) in [(bare, 10), (styled, 20)] {
             let (mut page, port, line) = long_line(wrappers, css);
             assert_eq!(page.placement(port).scroll_extent.width, 20, "{wrappers:?}");
             for (offset, shown) in [(4, "456789abcd"), (10, "abcdefghij")] {
                 page.set(port, ScrollAxis::Columns, offset);
                 let x = -i32::try_from(offset).expect("offset");
                 assert_eq!(cells(page.placement(line).content_rect), (x, 0, 20, 1));
-                assert_eq!(page.rect(line), (x, 0, 10, 1), "the box keeps its width");
+                assert_eq!(page.rect(line), (x, 0, width, 1), "{wrappers:?} {css:?}");
                 assert_eq!(page.clipped(line), Some((0, 0, 10, 1)), "{wrappers:?}");
                 let row = ScreenSelection::new(ScreenPoint::new(0, 0), ScreenPoint::new(0, 39));
                 let columns = u16::try_from(VIEWPORT.columns).expect("columns");

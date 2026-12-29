@@ -127,6 +127,7 @@ impl TextFrame {
             by_row[span.row].push(span);
         }
         let mut spans = Vec::with_capacity(self.spans.len());
+        let mut cursor = None;
         for (row, row_spans) in by_row.iter_mut().enumerate() {
             let Some(seat) = seats
                 .get(row / row_scale)
@@ -140,6 +141,12 @@ impl TextFrame {
             let placed = positions
                 .as_deref_mut()
                 .and_then(|positions| Row::new(row_spans, room, Some(seat.lead), positions));
+            if let Some(location) = self.cursor.filter(|cursor| cursor.row == row) {
+                let column = placed.as_ref().map_or(location.column, |placed| {
+                    placed.cursor_column(row_spans, location.column)
+                });
+                cursor = Some(location.translated(at, (seat.column + column).min(columns - 1)));
+            }
             if let Some(placed) = placed {
                 placed.append(row_spans, at, seat.column, &mut spans);
                 continue;
@@ -156,7 +163,7 @@ impl TextFrame {
         for span in &spans {
             grid.write_span(span)?;
         }
-        Ok(Self { columns, rows, spans: Arc::new(spans), grid: Arc::new(grid), cursor: None })
+        Ok(Self { columns, rows, spans: Arc::new(spans), grid: Arc::new(grid), cursor })
     }
 
     /// Stretch the frame to `factor` times the cells in each direction: every grapheme takes

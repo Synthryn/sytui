@@ -602,6 +602,20 @@ fn text_on_shared_lines_seats_its_graphemes_where_the_whole_line_puts_them() {
 }
 
 #[test]
+fn a_caret_in_text_on_shared_lines_moves_with_the_letter_it_stands_before() {
+    // After the first "W" of the second row, which starts on column 3, 0.4 cells early: 4.6.
+    let options = TextLayoutOptions {
+        cursor: Some(TextCursor::new(5, CursorShape::Bar, true)),
+        ..TextLayoutOptions::default()
+    };
+    let frame = unit_frame("WiW\nWiW", 16, options);
+    let seats = [seat(0, 0, 0.6), seat(2, 3, -0.4)];
+    let seated = frame.seated((8, 3), 1, &seats, Some(&mut shaped())).expect("seated");
+    let caret = seated.cursor().expect("caret");
+    assert_eq!((caret.row(), caret.column()), (2, 5));
+}
+
+#[test]
 fn text_on_a_shared_line_is_not_scaled_down_where_it_runs_past_its_box() {
     // Rounding left its box a cell short of 4.9: the letters keep their places and the cells
     // past the box go to the last one, instead of every position shrinking.
