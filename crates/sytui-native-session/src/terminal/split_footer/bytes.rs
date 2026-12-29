@@ -113,7 +113,8 @@ pub(super) fn screen_rows(line: &str, columns: u16) -> usize {
             Some('[') => _ = characters.find(|next| ('@'..='~').contains(next)),
             // A command string (link, mark) ends at BEL or `ESC \`.
             Some(']') => {
-                if characters.find(|next| matches!(next, '\x07' | '\x1b')) == Some('\x1b') {
+                let end = characters.find(|next| matches!(next, '\x07' | '\x1b'));
+                if end == Some('\x1b') {
                     characters.next();
                 }
             }

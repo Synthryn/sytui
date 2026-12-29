@@ -153,8 +153,7 @@ fn scheme_reply(light: Option<bool>) -> Vec<u8> {
     let feed = child.parser.feed(b"\x1b[?996n");
     child.apply_feed_answering(&feed).expect("answer the scheme request");
     child.cancel().expect("cancel input PTY");
-    let sent = bytes.lock().expect("recorded bytes").clone();
-    sent
+    bytes.lock().expect("recorded bytes").clone()
 }
 
 #[test]

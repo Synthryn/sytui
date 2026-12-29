@@ -21,6 +21,12 @@ pub(in crate::terminal) struct AskedAhead {
     fence: Option<u64>,
 }
 
+/// A question already written.
+pub(super) struct OnTheWire {
+    /// The number of the DA1 request that went out behind it, when it got its own.
+    fence: Option<u64>,
+}
+
 impl AskedAhead {
     /// An answer went missing, so the later ones may have passed unheard: ask those again.
     pub(super) fn ask_again(&mut self) {
@@ -37,14 +43,13 @@ impl AskedAhead {
         self.kitty.take()
     }
 
-    /// Whether `query` is the next one on the wire, so that it must not be written again; the
-    /// inner value numbers the DA1 request that went out behind it.
-    pub(super) fn take(&mut self, query: &[u8]) -> Option<Option<u64>> {
+    /// Whether `query` is the next one on the wire, so that it must not be written again.
+    pub(super) fn take(&mut self, query: &[u8]) -> Option<OnTheWire> {
         if self.queries.front().is_some_and(|asked| asked == query) {
             self.queries.pop_front();
             let fence = self.fence;
             self.fence = fence.map(|number| number + 1);
-            return Some(fence);
+            return Some(OnTheWire { fence });
         }
         self.queries.clear();
         None
@@ -59,7 +64,7 @@ impl NativeTerminal {
         query: &[u8],
         settles: Option<sytui_terminal::ProbeToken>,
     ) -> bool {
-        let Some(fence) = self.asked_ahead.take(query) else { return false };
+        let Some(OnTheWire { fence }) = self.asked_ahead.take(query) else { return false };
         let oldest = self.da1_requests_sent - self.unanswered_da1_probes.len() as u64;
         if let Some(open) = fence
             .and_then(|number| number.checked_sub(oldest))
