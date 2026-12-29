@@ -69,7 +69,7 @@ export function unlocked(lockfile, tarballs) {
   return Object.keys(tarballs).filter((name) => name !== MAIN_NAME && !lockfile.includes(name));
 }
 
-function consumer(tarballs, extra, files, use) {
+function consumer(tarballs, extra, files, check) {
   const directory = mkdtempSync(join(tmpdir(), "sytui-package-manager-"));
   try {
     const manifest = {
@@ -82,7 +82,7 @@ function consumer(tarballs, extra, files, use) {
     writeFileSync(join(directory, "package.json"), JSON.stringify(manifest));
     writeFileSync(join(directory, "probe.mjs"), PROBE);
     for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
-    use(directory);
+    check(directory);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -92,7 +92,7 @@ function consumer(tarballs, extra, files, use) {
 const natives = (tarballs) =>
   Object.fromEntries(Object.entries(tarballs).filter(([name]) => name !== MAIN_NAME));
 
-function pnpmProject(tarballs, use) {
+function pnpmProject(tarballs, check) {
   const overrides = Object.entries(natives(tarballs))
     .map(([name, file]) => `  ${JSON.stringify(name)}: ${JSON.stringify(file)}\n`)
     .join("");
@@ -102,7 +102,7 @@ function pnpmProject(tarballs, use) {
     { "pnpm-workspace.yaml": `overrides:\n${overrides}` },
     (directory) => {
       succeed("corepack", ["pnpm", "install", "--ignore-scripts"], directory);
-      use(directory);
+      check(directory);
     },
   );
 }
