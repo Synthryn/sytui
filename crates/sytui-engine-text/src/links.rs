@@ -1,6 +1,7 @@
 //! Interned hyperlink targets: cells carry a small id, never the URL.
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Once, PoisonError};
 
 /// Longest link target admitted, in bytes.
@@ -17,6 +18,15 @@ struct LinkTable {
 }
 
 static LINKS: Mutex<LinkTable> = Mutex::new(LinkTable { urls: Vec::new(), ids: BTreeMap::new() });
+
+/// Local files are opt-in: a click opens whatever the address names on this machine.
+static FILE_LINKS: AtomicBool = AtomicBool::new(false);
+
+/// Let [`intern_link`] accept local `file` addresses, or refuse them again. The host that reads
+/// the user's configuration decides.
+pub fn set_file_links(allowed: bool) {
+    FILE_LINKS.store(allowed, Ordering::Relaxed);
+}
 
 /// Characters Unicode lets a renderer draw as nothing (`Default_Ignorable_Code_Point`).
 const fn is_ignorable(character: char) -> bool {
@@ -94,10 +104,7 @@ fn is_safe(url: &str, file_links: bool) -> bool {
 /// Intern `url` and return its non-zero id, or `None` when the target is unsafe or the table is full.
 #[must_use]
 pub fn intern_link(url: &str) -> Option<u32> {
-    // Local files are opt-in: a click opens whatever the address names on this machine.
-    let file_links = url.get(..5).is_some_and(|scheme| scheme.eq_ignore_ascii_case("file:"))
-        && std::env::var_os("SYTUI_FILE_LINKS").is_some_and(|value| value == "1");
-    if !is_safe(url, file_links) {
+    if !is_safe(url, FILE_LINKS.load(Ordering::Relaxed)) {
         return None;
     }
     let mut table = LINKS.lock().unwrap_or_else(PoisonError::into_inner);

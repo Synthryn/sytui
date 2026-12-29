@@ -126,7 +126,8 @@ pub use sytui_engine_text::{
     TextLayoutOptions, TextRun, TextRunBuffer, TextRunError, TextSelection, TextStyle,
     UnicodeClusterKind, UnicodeProfile, WrapWindowRequest, WrapWindowRow, decode_image,
     default_unicode_profile, hard_bound, intern_link, rasterize, segment_utf8, segment_utf8_at,
-    truncate_text, try_segment_utf8, unicode_profile, wrap_row_count, wrap_text, wrap_window,
+    set_file_links, truncate_text, try_segment_utf8, unicode_profile, wrap_row_count, wrap_text,
+    wrap_window,
 };
 pub use sytui_engine_tree::{
     Engine, NodeKind, NodeSnapshotRef, ScrollThumbEdit, StyleClassCapture,

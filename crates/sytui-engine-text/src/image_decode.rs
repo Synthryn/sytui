@@ -310,7 +310,7 @@ fn orient(
     let (out_width, out_height) = if orientation >= 5 { (height, width) } else { (width, height) };
     let (columns, rows) = (width as usize, height as usize);
     let mut turned = buffer(rgba.len())?;
-    for (index, pixel) in turned.chunks_exact_mut(4).enumerate() {
+    for (index, pixel) in turned.as_chunks_mut::<4>().0.iter_mut().enumerate() {
         let (x, y) = (index % out_width as usize, index / out_width as usize);
         let (column, row) = match orientation {
             2 => (columns - 1 - x, y),

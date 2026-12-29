@@ -14,6 +14,7 @@ mod break_data_ranges_1;
 mod break_data_ranges_2;
 mod break_rules;
 mod break_types;
+mod dictionary;
 mod window;
 mod wrapping;
 
@@ -225,8 +226,9 @@ mod property_tests;
 
 use break_classification::classify_boundaries;
 
-/// Split one logical line at its line-break opportunities (UAX #14), trailing spaces staying with
-/// the piece before them. As in browsers, a line does not end after a slash; nor at a soft
+/// Split one logical line at its line-break opportunities (UAX #14).
+///
+/// Trailing spaces stay with the piece before them. As in browsers, a line does not end after a slash; nor at a soft
 /// hyphen, which would not show. With `keep_all` (`word-break: keep-all`) only spaces and CJK
 /// punctuation end a piece.
 #[must_use]
