@@ -100,6 +100,7 @@ const OWN_STEPS = {
     step("native-artifact", pnpm("build"), {
       env: { SYTUI_NATIVE_VERIFY_REPRODUCIBLE: "1", SOURCE_DATE_EPOCH: "0" },
     }),
+    step("native-size", ["node", "scripts/check/native-size.mjs"]),
     // Every package build empties the showcase output, and the closure packs the showcase as built.
     step("showcase-build", ["pnpm", "--dir", "showcase", "run", "build"]),
     step("package-closure", pnpm("pack:closure", "dist/packaged-closure")),
@@ -222,7 +223,13 @@ export const SHARDS = Object.freeze({
   miri: { steps: ["rust-miri"] },
   memcheck: { needs: ["build"], steps: ["node-memcheck"] },
   artifact: {
-    steps: ["native-artifact", "showcase-build", "package-closure", "clean-consumer"],
+    steps: [
+      "native-artifact",
+      "native-size",
+      "showcase-build",
+      "package-closure",
+      "clean-consumer",
+    ],
   },
   "runtime-node": runtimeShard("node"),
   "runtime-bun": runtimeShard("bun"),
