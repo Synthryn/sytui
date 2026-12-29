@@ -96,7 +96,6 @@ impl NativeTerminal {
     pub(crate) fn suspend(&mut self, cancel: &AtomicBool) -> BindingResult<()> {
         self.write_split_footer_exit(true, cancel)?;
         self.drop_open_probes_for_suspend();
-        self.await_status_answers_before_release();
         self.ask_closing_question_before_release();
         let result = match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => session.suspend(),
@@ -395,7 +394,6 @@ impl NativeTerminal {
             // Freeing the images must never hold up the restore: a terminal that stopped
             // reading keeps them, and its own quota takes them back.
             let _ = self.remove_images_before_close(&cancel);
-            self.await_status_answers_before_release();
             // Without it an answer still on the way is typed into the shell.
             self.ask_closing_question_before_release();
         }

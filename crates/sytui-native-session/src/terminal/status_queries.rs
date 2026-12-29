@@ -9,8 +9,9 @@ use super::{NativeTerminal, RUNTIME_KITTY_GIVE_UP_MS};
 
 /// How much later than the quickest answer seen an answer may be before animation frames wait.
 const ANSWER_SLACK_MS: u64 = 200;
-/// The longest that leaving raw mode waits for answers still on the way.
-const EXIT_REPLY_LIMIT_MS: u64 = 1_000;
+/// The longest that leaving raw mode waits for an answer from a slow route. The wait ends with the
+/// answer, so only a terminal that stays silent costs all of it.
+const SLOW_ROUTE_EXIT_WAIT: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum StatusQueryOwner {
@@ -132,13 +133,6 @@ impl StatusQueries {
             until_ms: self.open.back()?.submitted_at.saturating_add(RUNTIME_KITTY_GIVE_UP_MS),
         })
     }
-
-    fn exit_wait(&self, now_ms: u64) -> Option<Duration> {
-        let answer_ms = self.quickest_answer_ms.unwrap_or(0).saturating_add(ANSWER_SLACK_MS);
-        let due = self.open.back()?.submitted_at.saturating_add(answer_ms);
-        let wait = due.saturating_sub(now_ms).min(EXIT_REPLY_LIMIT_MS);
-        (wait > 0).then(|| Duration::from_millis(wait))
-    }
 }
 
 impl NativeTerminal {
@@ -164,27 +158,18 @@ impl NativeTerminal {
         if self.paces_motion { self.status_queries.hold() } else { None }
     }
 
-    /// Lets answers still on the way arrive before the shell could read them as typed text.
-    pub(super) fn await_status_answers_before_release(&mut self) {
-        if !self.paces_motion {
-            return;
-        }
-        let Some(wait) = self.status_queries.exit_wait(self.runtime_now_ms()) else {
-            return;
-        };
-        if let super::NativeTerminalBackend::Physical { session, .. } = &mut self.backend {
-            session.expect_replies_within(wait);
-        }
-    }
-
-    /// Ends a suspend with a question of its own, so no owed answer is typed into the shell. A
-    /// terminal that never answered one is not asked.
+    /// Ends a suspend or exit with a question of its own, so no owed answer is typed into the
+    /// shell: answers come in order. A terminal that never answered one is not asked.
     pub(super) fn ask_closing_question_before_release(&mut self) {
         if !self.vt_controls_allowed || self.status_queries.silent {
             return;
         }
         let earlier = self.status_queries.open.len();
+        let slow_route = self.paces_motion;
         if let super::NativeTerminalBackend::Physical { session, .. } = &mut self.backend {
+            if slow_route {
+                session.expect_replies_within(SLOW_ROUTE_EXIT_WAIT);
+            }
             session.ask_closing_question(earlier);
         }
     }
