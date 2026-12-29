@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { Duplex, Writable } from "node:stream";
+import { assert, describe, expect, it, vi } from "vitest";
 import { at } from "../../src/runtime/indexed.ts";
 import { createStdioTerminal } from "../../src/host/index.ts";
+import { lendStdioTerminal } from "../../src/host/stdio.ts";
 import { CLOSE_PLAN, FakeInput, FakeOutput, OPEN_PLAN, textBytes } from "./stdio-support.ts";
 
 /** A scrolling terminal: scroll regions, origin mode and scrollback, enough for footer bytes. */
@@ -39,7 +41,14 @@ class ScrollingTerminal {
         index += 2 + end;
       } else if (character === "\n") this.lineFeed();
       else if (character === "\r") this.column = 0;
-      else if (this.column < this.columns) at(this.screen, this.row)[this.column++] = character;
+      else {
+        // A character past the last column goes to the next row.
+        if (this.column >= this.columns) {
+          this.column = 0;
+          this.lineFeed();
+        }
+        at(this.screen, this.row)[this.column++] = character;
+      }
     }
   }
 
@@ -130,6 +139,29 @@ const backgroundBefore = (text: string, marker: RegExp): string[] =>
   [...text.matchAll(marker)].map(
     (match) => [...text.slice(0, match.index).matchAll(SGR)].at(-1)?.[0] ?? "",
   );
+
+/** A shell that has printed two lines and left the cursor on the third row. */
+function underPrompt(exitFooter: "keep" | "clear") {
+  const inline = setup();
+  inline.terminal.handle.placeFooter({ anchorCursor: true, clearOnExit: exitFooter === "clear" });
+  inline.view.apply(textBytes("$ one\r\n$ two\r\n"));
+  return inline;
+}
+
+/** `process.stdout` writing into `writes`, as a terminal, through the method it inherits. */
+function recordStdout(writes: string[]): void {
+  const owner = [Duplex.prototype, Writable.prototype].find(
+    (prototype) =>
+      Object.hasOwn(prototype, "write") && process.stdout instanceof prototype.constructor,
+  );
+  assert(owner !== undefined);
+  vi.spyOn(owner, "write").mockImplementation(function record(chunk, ...rest: unknown[]) {
+    writes.push(Buffer.from(chunk).toString());
+    for (const done of rest) if (typeof done === "function") Reflect.apply(done, undefined, []);
+    return true;
+  });
+  Object.defineProperty(process.stdout, "isTTY", { configurable: true, value: true });
+}
 
 describe("inline split-footer", () => {
   it("writeAbove appends at the region bottom and scrolls older rows into scrollback", async () => {
@@ -290,14 +322,6 @@ describe("inline split-footer", () => {
     expect(written).toContain("\u001b[10;1H\n");
   });
 
-  /** A shell that has printed two lines and left the cursor on the third row. */
-  function underPrompt(exitFooter: "keep" | "clear") {
-    const inline = setup();
-    inline.terminal.handle.placeFooter({ anchorCursor: true, clearOnExit: exitFooter === "clear" });
-    inline.view.apply(textBytes("$ one\r\n$ two\r\n"));
-    return inline;
-  }
-
   it("starts a cursor footer under the prompt and keeps rows above it in order", async () => {
     const { terminal, view, flush, frame } = underPrompt("keep");
     await frame("\u001b[2J\u001b[Hf1\u001b[2;1Hf2\u001b[3;1Hf3");
@@ -310,8 +334,18 @@ describe("inline split-footer", () => {
     await terminal.handle.writeAbove(["r3", "r4", "r5", "r6", "r7"]);
     flush();
     expect(committed(view)).toEqual([
-      ...["$ one", "$ two", "r1", "r2", "r3", "r4", "r5", "r6", "r7"],
-      ...["f1", "f2", "f3"],
+      "$ one",
+      "$ two",
+      "r1",
+      "r2",
+      "r3",
+      "r4",
+      "r5",
+      "r6",
+      "r7",
+      "f1",
+      "f2",
+      "f3",
     ]);
   });
 
@@ -345,5 +379,81 @@ describe("inline split-footer", () => {
     const written = output.writes.slice(before).map((bytes) => new TextDecoder().decode(bytes));
     expect(written.join("")).not.toContain("\u001b[3J");
     expect(committed(view).slice(-4)).toEqual(["r5", "r6", "new7", "new8"]);
+  });
+
+  it("lays taller rows out again above a bottom footer without losing any", async () => {
+    const { terminal, view, frame } = setup();
+    await terminal.handle.writeAbove(["r1", "r2"]);
+    await frame("f1", "f2", "f3");
+    await terminal.handle.rewriteAbove(["r1", "r2"], ["n1", "n2", "n3", "n4"], 0);
+    await frame("g1", "g2", "g3");
+    expect(committed(view)).toEqual(["n1", "n2", "n3", "n4", "g1", "g2", "g3"]);
+  });
+
+  it("counts the rows a wrapped line takes above a cursor footer", async () => {
+    const { terminal, view, flush, frame } = underPrompt("keep");
+    await frame("\u001b[2J\u001b[Hf1\u001b[2;1Hf2\u001b[3;1Hf3");
+    await terminal.handle.writeAbove(["x".repeat(45)]);
+    flush();
+    expect(view.lines().slice(2, 8)).toEqual([
+      "x".repeat(20),
+      "x".repeat(20),
+      "xxxxx",
+      "f1",
+      "f2",
+      "f3",
+    ]);
+  });
+
+  it("takes rows again for a cursor footer after the terminal was lent", async () => {
+    const { terminal, view, flush, frame } = underPrompt("keep");
+    await frame("\u001b[2J\u001b[Hf1\u001b[2;1Hf2\u001b[3;1Hf3");
+    const idle = vi.fn<() => void>();
+    const hooks = { suspend: idle, resume: idle, stop: idle };
+    const loan = await lendStdioTerminal(terminal.handle, hooks);
+    flush();
+    view.apply(textBytes(`${"\r\n".repeat(12)}done\r\n`));
+    loan.end();
+    await frame("\u001b[2J\u001b[Hg1\u001b[2;1Hg2\u001b[3;1Hg3");
+    expect(view.lines().slice(-4)).toEqual(["done", "g1", "g2", "g3"]);
+  });
+
+  it("erases nothing of the shell's when it closes before its first frame", () => {
+    const { terminal, view, flush } = setup();
+    view.apply(textBytes(Array.from({ length: 10 }, (_, line) => `s${line}`).join("\r\n")));
+    terminal.handle.placeFooter({ anchorCursor: false, clearOnExit: true });
+    expect(terminal.handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
+    flush();
+    expect(view.lines().at(-1)).toBe("s9");
+  });
+
+  it("appends output logged on the process terminal above a cursor footer", async () => {
+    const writes: string[] = [];
+    recordStdout(writes);
+    const terminal = createStdioTerminal({
+      input: new FakeInput(),
+      output: process.stdout,
+      screenMode: "split-footer",
+      footerHeight: 3,
+      dimensions: { columns: 20, rows: 10 },
+    });
+    try {
+      // The order of an app's start: the footer is placed, then the terminal opened.
+      terminal.handle.placeFooter({ anchorCursor: true, clearOnExit: false });
+      expect(terminal.handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
+      const opening = writes.length;
+      await terminal.sink.write(textBytes("\u001b[2J\u001b[Hf1"), 0);
+      process.stdout.write("logged\n");
+      await terminal.handle.writeAbove(["after"]);
+      const view = new ScrollingTerminal(20, 10);
+      view.apply(textBytes(writes.slice(0, opening).join("")));
+      view.apply(textBytes(`$ one\r\n${writes.slice(opening).join("")}`));
+      expect(view.lines().slice(0, 4)).toEqual(["$ one", "logged", "after", "f1"]);
+    } finally {
+      expect(await terminal.handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
+      vi.restoreAllMocks();
+      // A test worker's standard output has no `isTTY` of its own.
+      Reflect.deleteProperty(process.stdout, "isTTY");
+    }
   });
 });

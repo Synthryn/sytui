@@ -71,6 +71,10 @@ export class StdioOutputIo {
     return this.#capturedOutput.rewriteAbove(replaced, rows, kept);
   }
 
+  displaceFooter(): void {
+    this.#capturedOutput.displaceFooter();
+  }
+
   placeFooter(options: { readonly anchorCursor: boolean; readonly clearOnExit: boolean }): void {
     this.#capturedOutput.placeFooter(options);
   }

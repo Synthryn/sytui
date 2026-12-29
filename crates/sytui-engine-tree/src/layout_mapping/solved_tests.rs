@@ -114,34 +114,25 @@ fn a_keyword_width_shrinks_a_block_box_to_its_content() {
 }
 
 #[test]
-fn a_text_area_nothing_sizes_does_not_follow_its_value() {
-    for (direction, align) in [("row", "stretch"), ("column", "start"), ("column", "stretch")] {
-        let rects = solve_with(
-            40,
-            &[
-                (
-                    2,
-                    0,
-                    &[
-                        ("width", "sum(0,0,0,0,0,30)"),
-                        ("flexDirection", direction),
-                        ("alignItems", align),
-                    ],
-                ),
-                (3, 2, &[]),
-            ],
-            |id, node| {
+fn a_text_area_nothing_sizes_is_twenty_columns_within_its_container() {
+    for container in [30, 10] {
+        for (direction, align) in [("row", "stretch"), ("column", "start"), ("column", "stretch")] {
+            let cells = format!("sum(0,0,0,0,0,{container})");
+            let styles =
+                [("width", cells.as_str()), ("flexDirection", direction), ("alignItems", align)];
+            let rects = solve_with(40, &[(2, 0, &styles), (3, 2, &[])], |id, node| {
                 if id == 3 {
                     node.kind = NodeKind::Text;
-                    let value =
-                        BoundedText::try_from_str(&"word ".repeat(40), 1000).expect("value");
+                    let value = BoundedText::try_from_str(&"word ".repeat(40), 1000);
+                    let value = value.expect("value");
                     node.text = Some(value.as_str().into());
                     node.properties.insert("value".into(), PropertyValue::Text(value));
                     node.properties.insert("inputWrap".into(), PropertyValue::Bool(true));
                 }
-            },
-        );
-        let width = if direction == "column" && align == "stretch" { 30 } else { 8 };
-        assert_eq!(rects[&3].2, width, "{direction} {align}");
+            });
+            let stretched = direction == "column" && align == "stretch";
+            let width = if stretched { container } else { container.min(20) };
+            assert_eq!(rects[&3].2, width, "{direction} {align} in {container}");
+        }
     }
 }

@@ -183,8 +183,12 @@ impl SplitFooter {
         self.settle(&mut out, size);
         let height = self.height(size.1);
         let room = usize::from(size.1 - height);
-        if room == 0 {
-            // The footer fills the screen: print over it and place it again below.
+        // A long line wraps: rows are counted as the screen takes them.
+        let heights: Vec<usize> =
+            lines.iter().map(|line| bytes::screen_rows(line, size.0)).collect();
+        if room == 0 || heights.iter().any(|&taken| taken > room) {
+            // The footer fills the screen, or one line is taller than the area above: print over
+            // the footer and place it again below.
             self.home(&mut out, size.1);
             out.extend_from_slice(b"\x1b[0m");
             out.extend_from_slice(CLEAR_BELOW);
@@ -192,11 +196,18 @@ impl SplitFooter {
             bytes::reserve(&mut out, height, !self.settings.anchor_cursor);
             self.repaint = true;
         } else {
-            for chunk in lines.chunks(room) {
+            let mut start = 0;
+            while start < lines.len() {
+                let (mut end, mut count) = (start, 0);
+                while end < lines.len() && count + heights[end] <= room {
+                    count += heights[end];
+                    end += 1;
+                }
                 self.home(&mut out, size.1);
-                bytes::insert_above(&mut out, chunk, height, &self.background);
+                bytes::insert_above(&mut out, &lines[start..end], count, height, &self.background);
+                start = end;
             }
-            self.pushed = self.pushed.saturating_add(lines.len());
+            self.pushed = self.pushed.saturating_add(heights.iter().sum::<usize>());
             self.at_bottom |= self.pushed >= room;
         }
         out.extend_from_slice(b"\x1b[0m");

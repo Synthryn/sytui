@@ -3,7 +3,9 @@ import { assert, describe, expect, it, vi } from "vitest";
 import {
   HeldBytes,
   holdStderr,
+  lendStderr,
   MAX_HELD_BYTES,
+  plainRow,
   releaseStderr,
 } from "../../src/host/held-output.ts";
 
@@ -53,5 +55,25 @@ describe("holdStderr on Windows", () => {
       Object.defineProperty(process.stderr, "isTTY", { configurable: true, value: tty?.value });
     }
     expect(Object.hasOwn(process.stderr, "write")).toBe(false);
+  });
+});
+
+describe("lendStderr", () => {
+  it("leaves a standard error that was never moved alone", () => {
+    try {
+      holdStderr(true);
+      lendStderr();
+      expect(Object.hasOwn(process.stderr, "write")).toBe(false);
+    } finally {
+      releaseStderr();
+    }
+  });
+});
+
+describe("plainRow", () => {
+  it("removes the eight-bit controls as it does the escape sequences", () => {
+    expect(plainRow("a\u009b2Jb\u009d0;title\u009cc \u001b[31mred")).toBe(
+      "a2Jb0;titlec \u001b[31mred",
+    );
   });
 });

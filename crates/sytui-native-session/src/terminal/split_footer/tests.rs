@@ -97,4 +97,14 @@ mod split_footer {
         terminal.rewrite_above(&rows, &rows, 0, &AtomicBool::new(false)).expect("rewrite");
         assert!(written(&mut terminal).contains("\x1b[2J\x1b[3J"));
     }
+
+    #[test]
+    fn a_wrapped_line_takes_the_screen_rows_it_needs_above_the_footer() {
+        let mut terminal = footer(SplitFooterSettings { rows: ROWS, ..Default::default() });
+        first_write(&mut terminal);
+        // Twenty-five columns on ten.
+        terminal.write_above(&["x".repeat(25)], &AtomicBool::new(false)).expect("write above");
+        let output = written(&mut terminal);
+        assert!(output.contains("\x1b[3L"), "{output:?}");
+    }
 }
