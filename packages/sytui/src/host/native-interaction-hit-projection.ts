@@ -103,7 +103,7 @@ export function projectedHitRegion(
   }
   // A steady frame: native geometry repeats what the published record says, so nothing is rebuilt.
   if (original !== undefined && repeatsOriginal(region, original)) return original;
-  const derived =
+  const derived: ArtifactRegion =
     original ??
     Object.freeze({
       targetId: targetWitness.node,
