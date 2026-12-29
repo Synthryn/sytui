@@ -130,11 +130,11 @@ const buttonVariants = variants({
   variants: {
     variant: {
       primary:
-        "bg-primary text-primary-foreground data-[hovered]:bg-primary/80 data-[hovered]:text-primary-foreground data-[pressed]:bg-primary/60 data-[pressed]:text-primary-foreground",
+        "bg-primary text-primary-foreground data-[hovered]:bg-primary/80 data-[hovered]:text-primary-foreground data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[pressed]:brightness-75",
       secondary:
         "bg-secondary text-secondary-foreground data-[hovered]:bg-hover data-[hovered]:text-foreground data-[pressed]:bg-secondary/60 data-[pressed]:text-secondary-foreground",
       destructive:
-        "bg-destructive text-destructive-foreground forced-colors:underline data-[hovered]:bg-destructive/87 data-[hovered]:text-destructive-foreground data-[pressed]:bg-destructive/70 data-[pressed]:text-destructive-foreground",
+        "bg-destructive text-destructive-foreground forced-colors:underline data-[hovered]:bg-destructive/87 data-[hovered]:text-destructive-foreground data-[pressed]:bg-destructive data-[pressed]:text-destructive-foreground data-[pressed]:brightness-75",
       quiet:
         "text-foreground data-[disabled]:bg-transparent data-[hovered]:bg-hover data-[pressed]:bg-secondary data-[pressed]:text-secondary-foreground",
     },
