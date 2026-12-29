@@ -281,6 +281,17 @@ fn an_offset_shadow_covers_the_cells_its_offset_uncovers() {
         assert_eq!(rim(2, column), (Some("\u{2580}"), black), "row 2, column {column}");
     }
     assert_eq!(rim(2, 4), (Some("\u{2598}"), black));
+    // Half and quarter blocks are in every terminal font; the octants of Unicode 16 are not.
+    let octants = '\u{1cd00}'..='\u{1cde5}';
+    for row in 0..4 {
+        for column in 0..6 {
+            let text = frame.screen().text_at(row, column).unwrap_or(" ");
+            assert!(
+                !text.chars().any(|drawn| octants.contains(&drawn)),
+                "{row},{column}: {text:?}"
+            );
+        }
+    }
     for (row, column) in [(0, 4), (2, 0), (3, 3), (1, 5)] {
         assert_eq!(background(row, column), AnsiColor::Default, "outside {row},{column}");
     }
