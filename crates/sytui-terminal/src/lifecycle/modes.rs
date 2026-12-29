@@ -106,7 +106,6 @@ where
             focus_reporting: false,
             color_scheme_reports: false,
             pixel_mouse: false,
-            enhanced_keyboard: false,
             pointer_shape: "",
             control_retry: 0,
             control_retry_deadline_ms: super::model::DEFAULT_CONTROL_RETRY_DEADLINE_MS,
@@ -220,7 +219,6 @@ where
             focus_reporting: false,
             color_scheme_reports: false,
             pixel_mouse: false,
-            enhanced_keyboard: false,
             pointer_shape: "",
             control_retry: 0,
             control_retry_deadline_ms: super::model::DEFAULT_CONTROL_RETRY_DEADLINE_MS,
@@ -637,9 +635,6 @@ where
         }
         if snapshot.input_modes.color_scheme_reports {
             self.acquire_color_scheme_reports()?;
-        }
-        if snapshot.input_modes.enhanced_keyboard {
-            self.acquire_enhanced_keyboard()?;
         }
         if snapshot.input_lease {
             self.acquire_input_lease()?;

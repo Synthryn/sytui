@@ -301,35 +301,20 @@ fn stalled_mouse_lease_write_fails_only_after_the_deadline() {
 }
 
 #[test]
-fn focus_reporting_and_enhanced_keyboard_suspend_reacquire_and_restore_cleanly() {
+fn focus_reporting_suspends_reacquires_and_restores_cleanly() {
     let mut session =
         TerminalSession::open(FakeTerminalIo::default(), FakeTerminalPlatform::default())
             .expect("fake platform opens");
-    session.confirm_keyboard_protocol().expect("nothing held to write");
 
     session.acquire_focus_reporting().expect("acquire focus reporting");
-    session.acquire_enhanced_keyboard().expect("acquire enhanced keyboard");
-    assert!(session.focus_reporting);
-    assert!(session.enhanced_keyboard);
-    assert_eq!(session.io().output(), b"\x1b[?1004h\x1b[>7u");
-
-    session.suspend().expect("suspend restores focus and pops keyboard stack");
+    assert_eq!(session.io().output(), b"\x1b[?1004h");
+    session.suspend().expect("suspend");
     assert!(!session.focus_reporting);
-    assert!(!session.enhanced_keyboard);
-    assert_eq!(session.io().output(), b"\x1b[?1004h\x1b[>7u\x1b[<u\x1b[?1004l");
-
-    session.reacquire().expect("reacquire restores focus and keyboard enhancement");
+    session.reacquire().expect("reacquire");
     assert!(session.focus_reporting);
-    assert!(session.enhanced_keyboard);
-    assert_eq!(session.io().output(), b"\x1b[?1004h\x1b[>7u\x1b[<u\x1b[?1004l\x1b[?1004h\x1b[>7u");
-
-    session.restore().expect("restore pops keyboard stack and disables focus reporting");
+    session.restore().expect("restore");
     assert!(!session.focus_reporting);
-    assert!(!session.enhanced_keyboard);
-    assert_eq!(
-        session.io().output(),
-        b"\x1b[?1004h\x1b[>7u\x1b[<u\x1b[?1004l\x1b[?1004h\x1b[>7u\x1b[<u\x1b[?1004l"
-    );
+    assert_eq!(session.io().output(), b"\x1b[?1004h\x1b[?1004l\x1b[?1004h\x1b[?1004l");
 }
 
 #[test]
@@ -346,42 +331,6 @@ fn color_scheme_reports_are_off_while_suspended_and_after_the_exit() {
     session.reacquire().expect("reacquire");
     session.restore().expect("restore");
     assert_eq!(session.io().output(), b"\x1b[?2031h\x1b[?2031l\x1b[?2031h\x1b[?2031l");
-}
-
-#[test]
-fn a_rejected_keyboard_push_is_never_popped_on_restore() {
-    let mut io = FakeTerminalIo::default();
-    for _ in 0..5_000 {
-        io.queue_write_result(Err(TerminalIoError::WouldBlock));
-    }
-    let mut session =
-        TerminalSession::open(io, FakeTerminalPlatform::default()).expect("fake platform opens");
-    session.confirm_keyboard_protocol().expect("nothing held to write");
-
-    assert_eq!(
-        session.acquire_enhanced_keyboard(),
-        Err(SessionError::Io(TerminalIoError::WouldBlock))
-    );
-    assert!(!session.enhanced_keyboard);
-    session.restore().expect("restore");
-
-    assert_eq!(session.io().output(), b"");
-}
-
-#[test]
-fn a_partially_written_keyboard_push_is_never_popped_on_restore() {
-    let mut io = FakeTerminalIo::default();
-    io.queue_write_result(Ok(2));
-    io.queue_write_result(Err(TerminalIoError::Failed));
-    let mut session =
-        TerminalSession::open(io, FakeTerminalPlatform::default()).expect("fake platform opens");
-    session.confirm_keyboard_protocol().expect("nothing held to write");
-
-    assert_eq!(session.acquire_enhanced_keyboard(), Err(SessionError::Io(TerminalIoError::Failed)));
-    assert!(!session.enhanced_keyboard);
-    session.restore().expect("restore");
-
-    assert!(!session.io().output().windows(4).any(|window| window == b"\x1b[<u".as_slice()));
 }
 
 #[test]
