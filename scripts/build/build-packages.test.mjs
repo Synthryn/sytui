@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
-import { buildPackages } from "./build-packages.mjs";
+import { assertFontsEmbeddedOnce, buildPackages } from "./build-packages.mjs";
 
 const SENTINELS = [
   "packages/sytui/dist/index.js",
@@ -39,6 +39,19 @@ function snapshot(root) {
 }
 
 export function registerBuildPackageTests() {
+  void test("refuses a native library that embeds a bundled font twice", () => {
+    const root = fixture();
+    try {
+      write(root, "crates/sytui-engine-text/assets/fonts/face.ttf", "FONT");
+      write(root, "packages/sytui/dist/native/addon.node", "code FONT code");
+      assert.doesNotThrow(() => assertFontsEmbeddedOnce(root));
+      write(root, "packages/sytui/dist/native/addon.node", "code FONT code FONT");
+      assert.throws(() => assertFontsEmbeddedOnce(root), /face\.ttf more than once/u);
+    } finally {
+      rmSync(root, { force: true, recursive: true });
+    }
+  });
+
   void test("preflights every package script before cleaning outputs", () => {
     for (const scripts of [{}, { build: 7 }, { build: " \t" }]) {
       const root = fixture({ scripts });

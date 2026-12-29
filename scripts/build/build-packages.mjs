@@ -181,6 +181,21 @@ export function buildPackages({
   process.stdout.write("build: all packages complete\n");
 }
 
+// A bundled face linked in twice grows the library by megabytes without changing what it does.
+export function assertFontsEmbeddedOnce(root = ROOT) {
+  const addonPath = join(root, "packages/sytui/dist/native/addon.node");
+  const fonts = join(root, "crates/sytui-engine-text/assets/fonts");
+  if (!existsSync(addonPath) || !existsSync(fonts)) return;
+  const addon = readFileSync(addonPath);
+  for (const name of readdirSync(fonts).filter((file) => /\.[ot]tf$/u.test(file))) {
+    const font = readFileSync(join(fonts, name));
+    const first = addon.indexOf(font);
+    if (first !== -1 && addon.indexOf(font, first + font.length) !== -1) {
+      throw new Error(`the native library embeds ${name} more than once: ${addonPath}`);
+    }
+  }
+}
+
 // Inputs are fingerprinted before the build and compared after it, so edits during a build fail.
 export function buildAndRecordPackages({
   root = ROOT,
@@ -191,6 +206,7 @@ export function buildAndRecordPackages({
   syncPackageNotices(root);
   const preparedInputs = capturePreparedInputs(root);
   buildPackages({ root, execute });
+  assertFontsEmbeddedOnce(root);
   stage(root);
   recordPreparedOutputs(root, preparedInputs);
 }
