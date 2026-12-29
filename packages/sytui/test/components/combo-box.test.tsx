@@ -192,7 +192,7 @@ describe("ComboBox", () => {
     expect(text()).toBe("Banana");
     await view.user.type("x");
     expect(nodeOf(view, "combobox")?.state?.expanded).toBe(false);
-    await view.user.type("{Backspace}");
+    await view.user.keyboard("{Backspace}");
     await pressKeys(view, "{ArrowDown}");
     await view.user.keyboard("{Escape}");
     expect(names(view, "option")).toEqual([]);

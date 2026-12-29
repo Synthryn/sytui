@@ -61,12 +61,12 @@ describe("flow text wrapping", () => {
     },
   );
 
-  it("overflows a token longer than the box, and breaks it at the box edge under break-words", async () => {
+  it("breaks a token longer than the box at the box edge, and lets it overflow under break-normal", async () => {
     const token = "abcdefghijklmnopqrstuvwxyz ok";
-    const whole = await rowsOf(h("div", { className: "w-[10ch]" }, h("p", null, token)));
+    const whole = await rowsOf(h("div", { className: "w-[10ch]" }, h("p", { className: "break-normal" }, token)));
     expect(widest(whole)).toBeGreaterThan(10);
     const broken = await rowsOf(
-      h("div", { className: "w-[10ch]" }, h("p", { className: "break-words" }, token)),
+      h("div", { className: "w-[10ch]" }, h("p", null, token)),
     );
     expect(widest(broken)).toBeLessThanOrEqual(10);
     expect(broken.join("")).toContain("abcdefghij");

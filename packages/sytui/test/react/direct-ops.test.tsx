@@ -84,6 +84,7 @@ describe("direct renderer operation streams", () => {
       'create-text n5 in n2 "name"',
       "prop n5 value=",
       "prop n5 placeholder=name",
+      "prop n5 aria-required=false",
       "prop n5 inputFocused=false",
       "prop n5 semanticRole=textbox",
       "prop n5 semanticName=Name",
@@ -373,15 +374,10 @@ describe("direct renderer operation streams", () => {
 describe("direct renderer limits and errors", () => {
   it("rejects elements inside text, depth beyond the limit and too many properties", () => {
     const h = createHarness();
-    h.root.render(
-      <span>
-        <span>nested</span>
-        {"x"}
-      </span>,
-    );
+    h.root.render(createElement("text", null, createElement("text", null, "nested"), "x"));
     h.take();
     expect(String(h.errors[0])).toContain(
-      "<span> holds text only and cannot contain <span>. Put them side by side in a <p> or <div>.",
+      "<text> holds text only and cannot contain <text>. Put them side by side in a <p> or <div>.",
     );
 
     const deep = createHarness();

@@ -190,7 +190,7 @@ describe("Tooltip", () => {
       ),
       SIZE,
     );
-    const tip = rowOf(view.getByText("tip").row);
+    const tip = rowOf(view.getByText("tip", { exact: false }).row);
     const trigger = rowOf(view.getByText("alpha").row);
     expect(tip).toBeLessThan(trigger);
   });

@@ -176,7 +176,7 @@ describe("spacing scale", () => {
     expect(boxOf("listbox").row - 1).toBe(group.row + group.height + POPUP_OFFSET);
   });
 
-  it("a table row is three rows tall; its text, button and checkbox share one row above its rule", async () => {
+  it("a table row is one line; its text, button and checkbox share it above its rule", async () => {
     const view = await mount(
       column(
         h(
@@ -203,8 +203,8 @@ describe("spacing scale", () => {
     );
     const [row] = boxes("row").slice(1);
     const [button] = boxes("button");
-    // The rule takes the third row; one row of content centred in the two left keeps the upper one.
-    expect(row?.height).toBe(3);
+    // One row of content, and the row's rule below it.
+    expect(row?.height).toBe(2);
     expect(button).toMatchObject({ row: row?.row, height: 1 });
     expect(view.getByText("Notes").row).toBe(row?.row);
     const [checkbox] = boxes("checkbox").slice(1);

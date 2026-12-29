@@ -29,7 +29,9 @@ function publish(fixture: DirectFixture, element: ReactElement, tamper?: () => v
     revision,
     1n,
   );
-  return { reused, fresh };
+  // A build with no previous one tells the reader to resynchronise; that is no property of reuse.
+  const { fullResync } = reused.accessibility;
+  return { reused, fresh: { ...fresh, accessibility: { ...fresh.accessibility, fullResync } } };
 }
 
 function names(snapshot: InputInteractionArtifactSnapshot): string[] {

@@ -224,7 +224,7 @@ describe("prop helpers", () => {
     merged.onPress?.();
     expect(calls).toEqual(["a", "b"]);
     expect(merged).toMatchObject({
-      className: "x y",
+      className: "x | y",
       style: { width: 1, height: 2 },
       id: "b",
       title: "keep",

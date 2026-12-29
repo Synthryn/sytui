@@ -388,6 +388,7 @@ describe("terminal environment", () => {
           emitted: true as const,
           route: "osc9" as const,
           wrap: "tmux" as const,
+          bell: false,
           acceptance: "unconfirmed" as const,
         });
       },

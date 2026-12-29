@@ -136,6 +136,7 @@ describe("hit target", () => {
     const log: string[] = [];
     const view = await mount(
       around(
+        h("div", { className: "px-4" },
         h(
           Button,
           {
@@ -145,7 +146,7 @@ describe("hit target", () => {
             onPress: () => log.push("press"),
           },
           "x",
-        ),
+        )),
       ),
       { painted: true, tailwind: { theme: componentThemeCss() } },
     );

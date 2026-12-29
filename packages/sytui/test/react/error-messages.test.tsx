@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import { createElement, type ReactElement } from "react";
 import { describe, expect, it } from "vitest";
 import { adaptPublicFailure } from "../../src/error-boundary.ts";
 import { SytuiAppError } from "../../src/errors.ts";
@@ -9,11 +9,8 @@ function BrokenPanel(): ReactElement {
 }
 
 function Badge(): ReactElement {
-  return (
-    <span>
-      <span>new</span>
-    </span>
-  );
+  // The host's own text element: a `span` holding elements becomes a box.
+  return createElement("text", null, createElement("text", null, "new"));
 }
 
 describe("what a component failure tells its author", () => {
@@ -35,7 +32,7 @@ describe("what a component failure tells its author", () => {
     const h = createHarness();
     h.root.render(<Badge />);
     expect(String(h.errors[0])).toMatch(
-      /<span> \(in .*Badge\) holds text only and cannot contain <span> \(in .*Badge\)\. Put them side by side/u,
+      /<text> \(in .*Badge\) holds text only and cannot contain <text> \(in .*Badge\)\. Put them side by side/u,
     );
   });
 });

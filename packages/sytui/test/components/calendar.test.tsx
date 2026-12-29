@@ -7,7 +7,7 @@ import {
   getDayOfWeek,
   type DateValue,
 } from "@internationalized/date";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   Calendar,
   CalendarCell,
@@ -362,6 +362,9 @@ describe("Calendar", () => {
   });
 
   it("shows today as selected once it is picked", async () => {
+    // Mid-month, so its number is not also printed for a day of the month before or after.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 5, 15, 12) });
+    onTestFinished(() => void vi.useRealTimers());
     const chosen = today(getLocalTimeZone());
     const paint = async (value: CalendarDate | null) => {
       const view = await mount(calendar({ defaultValue: value, defaultFocusedValue: chosen }), {

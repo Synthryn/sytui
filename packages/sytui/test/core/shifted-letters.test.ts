@@ -11,6 +11,7 @@ describe("upper-case letters in bindings", () => {
       ]),
     ).toMatchObject({ ok: true });
     expect(parseKeySequence("G")).toEqual(parseKeySequence("shift+g"));
-    expect(parseKeySequence("ctrl+K")).toEqual(parseKeySequence("ctrl+shift+k"));
+    // Written with a modifier, the case of the letter does not matter.
+    expect(parseKeySequence("ctrl+K")).toEqual(parseKeySequence("ctrl+k"));
   });
 });

@@ -1,4 +1,10 @@
-import { Children, isValidElement, type ReactElement, type ReactNode } from "react";
+import {
+  Children,
+  createElement,
+  isValidElement,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { describe, expect, it } from "vitest";
 import { loadNativeMarkup } from "../../src/host/index.ts";
 import { CodeBlock } from "../../src/components/code-block/index.ts";
@@ -12,6 +18,7 @@ import {
   renderBlock,
   type MarkdownRenderOptions,
 } from "../../src/components/markdown/markdown-render.ts";
+import { createFixture } from "../direct-events-helpers.ts";
 
 const markup = (() => {
   const provider = loadNativeMarkup();
@@ -33,6 +40,34 @@ function build(source: string, options: Partial<MarkdownRenderOptions> = {}): Re
     .parseMarkdown(source)
     .map((node, index) => renderBlock(node, index, merged))
     .filter((element): element is ReactElement => element !== null);
+}
+
+type Component = (props: unknown) => ReactElement;
+
+const isComponent = (type: unknown): type is Component => typeof type === "function";
+
+/**
+ * What a component element renders, so far laid out `width` columns wide when one is given. A table
+ * is a component: it stacks its cells once it learns its width.
+ */
+function expanded(element: ReactElement | undefined, width?: number): ReactElement {
+  const { type, props } = present(element);
+  if (!isComponent(type)) throw new Error("expected a component element");
+  const fixture = createFixture();
+  let output: ReactElement | undefined;
+  const Probe = (): null => {
+    output = type(props);
+    return null;
+  };
+  fixture.root.render(createElement(Probe));
+  fixture.root.take();
+  if (width !== undefined) {
+    const { onLayoutChange } = propsOf(output);
+    if (!isComponent(onLayoutChange)) throw new Error("expected a layout listener");
+    fixture.root.flushSync(() => onLayoutChange({ contentRect: { width } }));
+    fixture.root.take();
+  }
+  return present(output);
 }
 
 type Props = Record<string, unknown> & { readonly children?: ReactNode };
@@ -204,7 +239,8 @@ describe("Markdown element structure", () => {
   });
 
   it("draws a table with a header row and per-column alignment classes", () => {
-    const [table] = build("| a | b |\n|:-:|--:|\n| 1 | 2 |");
+    const [element] = build("| a | b |\n|:-:|--:|\n| 1 | 2 |");
+    const table = expanded(element);
     expect(table?.type).toBe("table");
     const [thead, tbody] = elementsOf(table);
     expect([thead?.type, tbody?.type]).toEqual(["thead", "tbody"]);
@@ -257,7 +293,11 @@ describe("Markdown customization", () => {
   it("lets every key of the class map be replaced and observes each replacement in the tree", () => {
     const marked = markedClasses();
     const seen = new Set<string>();
-    for (const element of build(EVERYTHING, { classes: marked })) {
+    const elements = build(EVERYTHING, { classes: marked });
+    // A table renders its own rows, and other rows once it is too narrow for its columns.
+    const tables = elements.filter((element) => "node" in propsOf(element));
+    const drawn = tables.flatMap((table) => [expanded(table), expanded(table, 1)]);
+    for (const element of [...elements, ...drawn]) {
       walk(element, (el) => {
         for (const name of classNamesOf(el)) seen.add(name);
       });

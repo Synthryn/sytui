@@ -1,4 +1,4 @@
-import { createContext, createElement as h, type ReactElement } from "react";
+import { createContext, createElement as h, useState, type ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   FieldContext,
@@ -13,6 +13,7 @@ import {
   type SlottedContextValue,
   type UseFieldProps,
 } from "../../src/components/shared/index.ts";
+import { Button } from "../../src/components/button/button.ts";
 import { FieldError, FieldErrorContext } from "../../src/components/field-error/field-error.ts";
 import { Label, LabelContext } from "../../src/components/label/label.ts";
 import { Text, TextContext } from "../../src/components/text/text.ts";
@@ -59,6 +60,17 @@ function DemoField({
   );
 }
 
+/** A valid field that turns invalid when its button is pressed. */
+function TurnsInvalid(): ReactElement {
+  const [invalid, setInvalid] = useState(false);
+  return h(
+    "div",
+    null,
+    h(DemoField, { invalid }),
+    h(Button, { onPress: () => setInvalid(true) }, "check"),
+  );
+}
+
 describe("useField", () => {
   afterEach(unmountAll);
 
@@ -89,7 +101,9 @@ describe("useField", () => {
   });
 
   it("describes the control by the error while the field is invalid, as a polite status", async () => {
-    const view = await mount(h(DemoField, { invalid: true }));
+    const view = await mount(h(TurnsInvalid));
+    // Live text is announced by the frame in which it appears.
+    await view.user.press(view.getByRole("button", { name: "check" }));
     const nodes = view.accessibility().nodes;
     const input = nodes.find((node) => node.role === "textbox");
     expect(input?.description).toBe("We never share it Too short");

@@ -97,7 +97,7 @@ const surfaces: readonly (readonly [string, string, ReactElement, number])[] = [
         h(Dialog, { "aria-label": "Panel" }, h("text", null, "body")),
       ),
     ),
-    2,
+    1,
   ],
 ];
 

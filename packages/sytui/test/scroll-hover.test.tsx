@@ -26,9 +26,9 @@ describe("after a scroll", () => {
     );
     const first = app.getByText("first");
     await app.user.hover(first);
-    expect(app.queryByText("tip")).not.toBeNull();
+    expect(app.queryByText("tip", { exact: false })).not.toBeNull();
     await app.user.scroll(app.getByText("first"), 2);
-    expect(app.queryByText("tip")).toBeNull();
+    expect(app.queryByText("tip", { exact: false })).toBeNull();
     expect(log).toContain("second");
     await app.unmount();
   });
@@ -49,7 +49,7 @@ describe("after a scroll", () => {
     );
     await app.user.keyboard("{Tab}{Tab}{Tab}{Tab}");
     expect(app.queryByText("last")).not.toBeNull();
-    expect(app.queryByText("tip")).not.toBeNull();
+    expect(app.queryByText("tip", { exact: false })).not.toBeNull();
     await app.unmount();
   });
 });

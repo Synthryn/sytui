@@ -30,19 +30,19 @@ describe("OSC 52 write", () => {
 describe("notification sequences", () => {
   it("osc99 sends a title chunk then a body chunk with the urgency", () => {
     expect(text(encodeNotification("osc99", fields))).toBe(
-      "\x1b]99;i=n1:d=0:u=1;Build\x1b\\\x1b]99;i=n1:d=1:p=body;done\x1b\\",
+      "\x1b]99;i=n1:d=0:u=1:o=unfocused;Build\x1b\\\x1b]99;i=n1:d=1:p=body;done\x1b\\",
     );
     expect(text(encodeNotification("osc99", { ...fields, urgency: "critical" }))).toContain(
-      "i=n1:d=0:u=2;",
+      "i=n1:d=0:u=2:o=unfocused;",
     );
     expect(text(encodeNotification("osc99", { ...fields, urgency: "low" }))).toContain(
-      "i=n1:d=0:u=0;",
+      "i=n1:d=0:u=0:o=unfocused;",
     );
   });
 
   it("osc99 sends one chunk without a body", () => {
     expect(text(encodeNotification("osc99", { ...fields, body: "" }))).toBe(
-      "\x1b]99;i=n1:u=1;Build\x1b\\",
+      "\x1b]99;i=n1:u=1:o=unfocused;Build\x1b\\",
     );
   });
 
@@ -89,7 +89,7 @@ describe("multiplexer passthrough", () => {
   it("doubles every escape of a two-chunk Kitty notification for tmux", () => {
     const wrapped = text(wrapForMultiplexer(encodeNotification("osc99", fields), "tmux"));
     expect(wrapped).toBe(
-      "\x1bPtmux;\x1b\x1b]99;i=n1:d=0:u=1;Build\x1b\x1b\\\x1b\x1b]99;i=n1:d=1:p=body;done\x1b\x1b\\\x1b\\",
+      "\x1bPtmux;\x1b\x1b]99;i=n1:d=0:u=1:o=unfocused;Build\x1b\x1b\\\x1b\x1b]99;i=n1:d=1:p=body;done\x1b\x1b\\\x1b\\",
     );
   });
 

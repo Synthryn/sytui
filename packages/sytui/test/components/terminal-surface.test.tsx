@@ -184,9 +184,9 @@ describe("TerminalSurface", () => {
     expect(view.frame()).not.toContain("x ");
   });
 
-  it("rejects a box outside 1 to 512 cells", () => {
-    expect(() => TerminalSurface({ columns: 0 })).toThrow("columns");
-    expect(() => TerminalSurface({ rows: 513 })).toThrow("rows");
+  it("rejects a box outside 1 to 512 cells", async () => {
+    await expect(mount(h(TerminalSurface, { columns: 0 }))).rejects.toThrow("columns");
+    await expect(mount(h(TerminalSurface, { rows: 513 }))).rejects.toThrow("rows");
   });
 
   it("documents a shell session whose frame the CellFrame contract accepts", async () => {

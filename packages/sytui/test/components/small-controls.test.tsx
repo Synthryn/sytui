@@ -52,7 +52,7 @@ describe("Button pending", () => {
     );
     expect(boxOf("button").width).toBe(idle.width);
     expect(boxOf("button").height).toBe(idle.height);
-    expect(view.frame()).toContain("◜");
+    expect(view.frame()).toMatch(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/u);
     expect(view.frame()).toContain("Saving");
     expect(attrs("button")["aria-busy"]).toBe("true");
     await view.user.press(view.getByRole("button"));

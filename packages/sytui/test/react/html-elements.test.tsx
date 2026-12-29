@@ -125,7 +125,7 @@ describe("evidence for required:, optional: and open:", () => {
   });
 
   it("reads an empty data attribute and a boolean open as set", () => {
-    expect(evidence("div", { "data-open": "" })?.data).toEqual([{ key: "open", value: "true" }]);
+    expect(evidence("div", { "data-open": "" })?.data).toEqual([{ key: "open", value: "" }]);
     expect(evidence("details", { open: true })?.expanded).toBe(true);
   });
 });

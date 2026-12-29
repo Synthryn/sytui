@@ -91,7 +91,7 @@ describe("Toolbar", () => {
     expect(await focusAfter(view, "{Tab}{Tab}")).toBe("a");
     expect(await focusAfter(view, "{ArrowRight}")).toBe("c");
     await view.user.keyboard("{Enter}");
-    expect(view.accessibility().nodes.find((node) => node.name === "c")?.state?.selected).toBe(
+    expect(view.accessibility().nodes.find((node) => node.name === "c")?.state?.pressed).toBe(
       true,
     );
   });

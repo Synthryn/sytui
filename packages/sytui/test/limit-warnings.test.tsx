@@ -100,6 +100,7 @@ const EXPECTED: Readonly<Record<string, string>> = {
   "rotate-x-12": "SYTUI_LIMIT_ENGINE_TRANSFORM",
   "bg-[url(/x.png)]": "SYTUI_LIMIT_CELL_IMAGE_BACKGROUND",
   "[mask-type:luminance]": "SYTUI_LIMIT_NO_TERMINAL_FEATURE",
+  "hover:rotate-45": "SYTUI_LIMIT_ENGINE_TRANSFORM",
 };
 
 /**
@@ -129,7 +130,6 @@ const QUIET: Readonly<Record<string, string>> = {
   isolate: "kept: it forms a stacking context; only its blending part is lost",
   "snap-mandatory": "declares a variable only; snap-x and snap-y, which read it, warn",
   "supports-[display:grid]:flex": "a condition the engine evaluates; nothing is dropped",
-  "hover:rotate-45": "a conditional program is lowered, and warns, once its condition holds",
 };
 
 describe("limitation warnings", () => {

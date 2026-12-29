@@ -8,13 +8,10 @@ import { mount, unmountAll, type Mounted } from "./support.ts";
 
 /** Controls Tab and the arrow keys do not stop on, each with the key that does their work. */
 const KEYBOARD_ELSEWHERE: readonly (readonly [slug: string, control: RegExp, key: string])[] = [
-  ["cell", /^checkbox "Select /u, "Space on the row"],
   ["combo-box", /^button "Show suggestions"/u, "ArrowDown in the input"],
   ["number-field", /^button "(?:De|In)crease"/u, "ArrowDown / ArrowUp in the input"],
-  ["row", /^checkbox "Select /u, "Space on the row"],
   ["search-field", /^button "Clear search"/u, "Escape in the input"],
   ["table", /^checkbox "Select all"/u, "Control+A on a row"],
-  ["table", /^checkbox "Select /u, "Space on the row"],
   ["tag", /^button "Remove /u, "Delete on the tag"],
   ["tree", /^button "(?:Expand|Collapse)"/u, "ArrowRight / ArrowLeft on the row"],
   ["tree-item-content", /^button "Expand"/u, "ArrowRight on the row"],
@@ -121,6 +118,14 @@ async function walk(view: Mounted, targets: readonly DirectHandle[]) {
 
 const used = new Set<object>();
 
+/** A grid cell holding one control hands its focus to that control, as in the ARIA grid pattern. */
+function handsOn(target: DirectHandle, reached: ReadonlySet<DirectHandle>): boolean {
+  return (
+    instanceOfHandle(target)?.props["role"] === "gridcell" &&
+    [...reached].some((handle) => within(handle, target))
+  );
+}
+
 /** The controls of `slug` that keys never reach and no listed key covers. */
 async function sweepKeyboard(slug: string, Demo: ComponentType) {
   const view = await mount(h(Demo), SIZE);
@@ -128,7 +133,7 @@ async function sweepKeyboard(slug: string, Demo: ComponentType) {
   if (targets.length === 0) return { closed: true, unreached: [] };
   const { reached, closed } = await walk(view, targets);
   const unreached = targets
-    .filter((target) => !reached.has(target))
+    .filter((target) => !reached.has(target) && !handsOn(target, reached))
     .map(describeControl)
     .filter((name) => {
       const entry = KEYBOARD_ELSEWHERE.find(([at, match]) => at === slug && match.test(name));
