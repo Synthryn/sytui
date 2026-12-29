@@ -1,5 +1,5 @@
 import { createElement as h, type ReactElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   Sidebar,
   SidebarContent,
@@ -12,6 +12,10 @@ import {
   type SidebarProps,
   type SidebarProviderProps,
 } from "../../src/components/sidebar/index.ts";
+import { I18nProvider } from "../../src/components/shared/i18n.ts";
+import { ThemeProvider } from "../../src/theme-provider/index.ts";
+import { latestFocusHost, type DirectInstance } from "../../src/react/index.ts";
+import type { VirtualCell } from "../../src/testing-virtual-screen.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 
 const app = (
@@ -59,6 +63,32 @@ const lineOf = (view: Mounted, text: string): string =>
     .split("\n")
     .find((line) => line.includes(text)) ?? "";
 
+/** The background of the first item once the keyboard has focused it, under the given tokens. */
+async function focusedFill(variables: Record<string, string>): Promise<VirtualCell["background"]> {
+  const view = await mount(h(ThemeProvider, { theme: variables }, app()), {
+    columns: 60,
+    rows: 14,
+    painted: true,
+  });
+  await view.user.keyboard("{Tab}{Tab}");
+  const { background } = view.cell("An inbox");
+  await unmountAll();
+  return background;
+}
+
+/** The props of every element of the mounted tree. */
+function publishedProps(): Readonly<Record<string, unknown>>[] {
+  const all = (instance: DirectInstance): DirectInstance[] => [
+    instance,
+    ...instance.children.flatMap(all),
+  ];
+  const roots = latestFocusHost()?.roots();
+  if (roots === undefined) throw new Error("nothing is mounted");
+  return roots.flatMap(all).map((entry) => entry.props);
+}
+
+const failing: () => unknown = async () => Promise.reject(new Error("no"));
+
 describe("Sidebar", () => {
   afterEach(unmountAll);
 
@@ -66,7 +96,7 @@ describe("Sidebar", () => {
     const view = await open();
     expect(node(view, "navigation", "Sidebar")).toBeDefined();
     expect(node(view, "group", "Workspace")).toBeDefined();
-    expect(node(view, "button", "⌂Home")?.state.current).toBe("page");
+    expect(node(view, "button", "Home")?.state.current).toBe("page");
   });
 
   it("keeps a long item on one row", async () => {
@@ -123,5 +153,70 @@ describe("Sidebar", () => {
     const view = await open({ side: "right" });
     expect(lineOf(view, "Page body").indexOf("Page body")).toBe(0);
     expect(view.frame()).toContain("Home");
+  });
+
+  it("tells the hovered current item from another hovered item", async () => {
+    const view = await mount(app(), { columns: 60, rows: 14, painted: true });
+    await view.user.hover(view.getByText("An inbox", { exact: false }));
+    const other = view.cell("An inbox").background;
+    await view.user.hover(view.getByText("Home", { exact: false }));
+    expect(view.cell("Home").background).not.toEqual(other);
+  });
+
+  it("fills a focused item with the sidebar's ring colour", async () => {
+    expect(await focusedFill({ "--color-sidebar-ring": "#ff0000" })).not.toEqual(
+      await focusedFill({}),
+    );
+  });
+
+  it("mirrors its rows in a right-to-left locale", async () => {
+    const view = await mount(h(I18nProvider, { locale: "he-IL" }, app()), {
+      columns: 60,
+      rows: 14,
+    });
+    const line = lineOf(view, "Home");
+    expect(line.indexOf("Home")).toBeLessThan(line.indexOf("⌂"));
+  });
+
+  it("names itself in the locale's language and draws its trigger in ASCII", async () => {
+    const view = await mount(h(I18nProvider, { locale: "de-DE" }, app()), {
+      columns: 60,
+      rows: 14,
+      styleEnvironment: { ascii: true },
+    });
+    expect(node(view, "navigation", "Seitenleiste")).toBeDefined();
+    expect(node(view, "button", "Seitenleiste umschalten")).toBeDefined();
+    expect(view.frame()).not.toContain("≡");
+  });
+
+  it("points its trigger at each sidebar by an id of its own", async () => {
+    await mount(
+      h(
+        SidebarProvider,
+        null,
+        h(Sidebar, { "aria-label": "One" }),
+        h(Sidebar, { "aria-label": "Two", side: "right" }),
+        h(SidebarTrigger),
+      ),
+      { columns: 80, rows: 6 },
+    );
+    const published = publishedProps();
+    const ids = ["One", "Two"].map(
+      (name) => published.find((props) => props["aria-label"] === name)?.["id"],
+    );
+    expect(new Set(ids).size).toBe(2);
+    const trigger = published.find((props) => props["aria-label"] === "Toggle Sidebar");
+    expect(trigger?.["aria-controls"]).toBe(ids.join(" "));
+  });
+
+  it("reports an onExpandedChange that rejects", async () => {
+    const errors: unknown[] = [];
+    const view = await mount(app({}, { onExpandedChange: failing }), {
+      columns: 60,
+      rows: 14,
+      onError: (error) => errors.push(error),
+    });
+    await view.user.press(view.getByRole("button", { name: "Toggle Sidebar" }));
+    await vi.waitFor(() => expect(errors).toHaveLength(1));
   });
 });

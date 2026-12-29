@@ -4,6 +4,8 @@ import type { DateSegmentType } from "react-stately/useDateFieldState";
 export interface SytuiStringTables {
   calendar: "previous" | "next";
   chip: "remove";
+  resizablePanes: "handle";
+  sidebar: "label" | "toggle";
   comboBox: "showSuggestions";
   datePicker: "calendar";
   dateRangePicker: "startDate" | "endDate";

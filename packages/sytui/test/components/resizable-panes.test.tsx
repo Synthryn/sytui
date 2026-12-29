@@ -1,5 +1,5 @@
 import { createElement as h, type ReactElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ResizableHandle,
   ResizablePanel,
@@ -8,6 +8,8 @@ import {
   type ResizablePanelGroupProps,
   type ResizablePanelProps,
 } from "../../src/components/resizable-panes/index.ts";
+import { I18nProvider } from "../../src/components/shared/i18n.ts";
+import { find } from "./centering-support.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 
 const panes = (
@@ -44,6 +46,8 @@ const rightColumn = (view: Mounted): number =>
 /** 40 cells for the two panels and one for the handle. */
 const open = (...parts: Parameters<typeof panes>) =>
   mount(panes(...parts), { columns: 41, rows: 10 });
+
+const failing: () => unknown = async () => Promise.reject(new Error("no"));
 
 describe("ResizablePanelGroup", () => {
   afterEach(unmountAll);
@@ -110,5 +114,39 @@ describe("ResizablePanelGroup", () => {
     await view.user.pointer({ column: 20, row: 3, action: "down" });
     await view.user.pointer({ column: 5, row: 3, action: "up" });
     expect(separator(view).value).toBe("50");
+  });
+
+  it("lays the panels out from the right in a right-to-left locale", async () => {
+    const view = await mount(h(I18nProvider, { locale: "he-IL" }, panes()), {
+      columns: 41,
+      rows: 10,
+    });
+    expect(find(view, "right").column).toBeLessThan(find(view, "left").column);
+  });
+
+  it("holds the initial sizes to the panels' limits", async () => {
+    const view = await open({}, { defaultSize: 80, maxSize: 50 });
+    expect(separator(view).value).toBe("50");
+    expect(rightColumn(view)).toBe(21);
+  });
+
+  it("reports an onLayout that rejects", async () => {
+    const errors: unknown[] = [];
+    const view = await mount(panes({ onLayout: failing }), {
+      columns: 41,
+      rows: 10,
+      onError: (error) => errors.push(error),
+    });
+    await view.user.keyboard("{Tab}{ArrowRight}");
+    await vi.waitFor(() => expect(errors).toHaveLength(1));
+  });
+
+  it("draws the handle in ASCII and names it in the locale's language", async () => {
+    const view = await mount(
+      h(I18nProvider, { locale: "de-DE" }, panes({}, {}, { withHandle: true })),
+      { columns: 41, rows: 10, styleEnvironment: { ascii: true } },
+    );
+    expect(view.frame()).not.toContain("┃");
+    expect(separator(view).name).toBe("Bereiche anpassen");
   });
 });
