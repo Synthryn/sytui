@@ -176,3 +176,33 @@ fn every_frame_with_a_focused_input_ends_with_the_cursor_on_the_caret_cell() {
         }
     }
 }
+
+#[test]
+fn a_caret_colour_is_said_again_when_the_terminal_may_have_replaced_it() {
+    const CARET: &str = "\x1b]12;#ff8800\x1b\\";
+    let mut terminal = NativeTerminal::new_probing_for_test();
+    let cancel = AtomicBool::new(false);
+    let mut written_after = |frame: &[u8], input: &[u8]| {
+        terminal.write_frame(frame, 8, &cancel).expect("frame");
+        let _frame = terminal.take_output(1 << 20).expect("output");
+        super::probes::answer_with(&mut terminal, input);
+        String::from_utf8(terminal.take_output(1 << 20).expect("output")).expect("ascii")
+    };
+    let caret = CARET.as_bytes();
+    for (frame, input, restated) in [
+        (&b"no caret"[..], &b"\x1b[I"[..], false),
+        (caret, b"\x1b[I", true),
+        (caret, b"\x1b[?997;2n", true),
+        (caret, b"\x1b[O", false),
+        (caret, b"x", false),
+        (b"\x1b]12;red\x07", b"\x1b[I", false),
+        (b"\x1b]12;#ff88001\x07", b"\x1b[I", false),
+        (caret, b"\x1b[I", true),
+        // The caret left the page and the terminal's own colour is back.
+        (b"\x1b]112\x1b\\", b"\x1b[I", false),
+    ] {
+        let written = written_after(frame, input);
+        let case = format!("{:?} after {:?}", String::from_utf8_lossy(input), frame);
+        assert_eq!(written.contains(CARET), restated, "{case}: {written:?}");
+    }
+}

@@ -3,6 +3,7 @@
 use std::sync::atomic::AtomicBool;
 
 use super::ahead::AskedAhead;
+use super::identity::colors_may_have_changed;
 use super::{
     Arc, BindingError, BindingResult, CapabilityEvidence, DEVICE_ATTRIBUTES_QUERY, GeometryProbe,
     GeometryProbeKind, GraphicsEncoding, KittyFrameEnvelope, KittyGraphicsProbe,
@@ -572,6 +573,9 @@ impl NativeTerminal {
         let da1_for = if is_device_attributes(record) { self.take_da1() } else { None };
         if self.may_change_default_colors(record) {
             self.ask_default_colors()?;
+        }
+        if colors_may_have_changed(record) {
+            self.restate_cursor_color()?;
         }
         let scaled = self.identity.draws_scaled_text();
         if self.identity.observe(record) {

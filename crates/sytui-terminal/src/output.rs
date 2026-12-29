@@ -83,6 +83,8 @@ pub(crate) struct OutputState {
     cursor_hidden: bool,
     /// An OSC 12 set the cursor colour and no OSC 112 has reset it.
     cursor_colored: bool,
+    /// That colour as `#rrggbb`, when it was given in this form.
+    cursor_color: Option<[u8; 7]>,
     /// A DECSCUSR chose a cursor shape and no `CSI 0 SP q` has restored the default.
     cursor_shaped: bool,
     /// A DECSCUSR chose a shape at some time and the one found at start is not written back yet:
@@ -92,8 +94,9 @@ pub(crate) struct OutputState {
     scroll_region: bool,
     /// An OSC 11 set the terminal's background and no OSC 111 has reset it.
     background_colored: bool,
-    /// The first bytes of the OSC string being read: enough to tell OSC 12 from OSC 112.
-    osc_head: [u8; 4],
+    /// The first bytes of the OSC string being read: enough for `12;#rrggbb` and to see that more
+    /// follows.
+    osc_head: [u8; 11],
     osc_len: u8,
     style_dirty: bool,
     cleanup_required: bool,
@@ -155,6 +158,10 @@ impl OutputState {
 
     pub(crate) const fn cursor_colored(self) -> bool {
         self.cursor_colored
+    }
+
+    pub(crate) const fn cursor_color(self) -> Option<[u8; 7]> {
+        self.cursor_color
     }
 
     pub(crate) const fn cursor_shaped(self) -> bool {
@@ -268,10 +275,16 @@ impl OutputState {
 
     fn finish_osc(&mut self) {
         let head = &self.osc_head[..usize::from(self.osc_len)];
-        if head.starts_with(b"12;") {
+        // An `ESC \` leaves its ESC behind the value.
+        let head = head.strip_suffix(&[ESC]).unwrap_or(head);
+        if let Some(color) = head.strip_prefix(b"12;") {
             self.cursor_colored = true;
+            self.cursor_color = color.try_into().ok().filter(|color: &[u8; 7]| {
+                color[0] == b'#' && color[1..].iter().all(u8::is_ascii_hexdigit)
+            });
         } else if head.starts_with(b"112") {
             self.cursor_colored = false;
+            self.cursor_color = None;
         } else if head.starts_with(b"11;#") {
             self.background_colored = true;
         } else if head.starts_with(b"111") {

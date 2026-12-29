@@ -229,6 +229,14 @@ where
         .collect()
     }
 
+    /// The control that gives the cursor the `#rrggbb` colour it was last given (OSC 12); `None`
+    /// while it has the terminal's own.
+    #[must_use]
+    pub fn cursor_color_sequence(&self) -> Option<Vec<u8>> {
+        let color = self.output.cursor_color()?;
+        Some([b"\x1b]12;", &color[..], STRING_TERMINATOR].concat())
+    }
+
     pub(super) fn set_mouse_modes(
         &mut self,
         tracking: bool,
