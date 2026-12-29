@@ -225,12 +225,14 @@ mod conformance;
 mod property_tests;
 
 use break_classification::classify_boundaries;
+use break_rules::line_break_class;
+use break_types::BreakClass;
 
 /// Split one logical line at its line-break opportunities (UAX #14).
 ///
 /// Trailing spaces stay with the piece before them. As in browsers, a line does not end after a slash; nor at a soft
-/// hyphen, which would not show. With `keep_all` (`word-break: keep-all`) only spaces and CJK
-/// punctuation end a piece.
+/// hyphen, which would not show. With `keep_all` (`word-break: keep-all`) only spaces, CJK
+/// punctuation and the words a dictionary finds end a piece.
 #[must_use]
 pub fn break_segments(line: &str, profile: UnicodeProfile, keep_all: bool) -> Vec<&str> {
     let segmented = crate::unicode::segment_utf8(line.as_bytes(), profile);
@@ -238,12 +240,14 @@ pub fn break_segments(line: &str, profile: UnicodeProfile, keep_all: bool) -> Ve
     let boundaries = classify_boundaries(clusters);
     let mut pieces = Vec::new();
     let mut start = 0;
-    for (cluster, boundary) in clusters.iter().zip(boundaries) {
+    let complex = |cluster| line_break_class(cluster) == BreakClass::SA;
+    for (index, (cluster, boundary)) in clusters.iter().zip(boundaries).enumerate() {
         let text = cluster.text.as_str();
         let allowed = boundary != LineBreakOpportunity::Prohibited
             && !matches!(text, "/" | "\u{ad}")
             && (!keep_all
-                || matches!(text, " " | "\u{3001}" | "\u{3002}" | "\u{ff0c}" | "\u{ff0e}"));
+                || matches!(text, " " | "\u{3001}" | "\u{3002}" | "\u{ff0c}" | "\u{ff0e}")
+                || (complex(cluster) && clusters.get(index + 1).is_some_and(complex)));
         if allowed && cluster.source_end < line.len() {
             pieces.push(&line[start..cluster.source_end]);
             start = cluster.source_end;

@@ -30,12 +30,15 @@ pub(super) fn allow_word_breaks(
                 .skip_while(|offset| *offset == 0)
                 .peekable();
             let mut end = 0;
+            let mut lettered = false;
             for (index, cluster) in run.iter().enumerate().take(length - 1) {
                 end += cluster.text.len();
                 while words.next_if(|offset| *offset < end).is_some() {}
-                // A word neither starts at a combining mark nor ends with a mark that has no letter.
+                // A word neither starts at a combining mark nor consists of marks alone. Burmese
+                // vowel signs are clusters of their own and do end words.
                 let marks = |at: usize| is_mark_category(infos[start + at].code_point);
-                if words.peek() == Some(&end) && !marks(index) && !marks(index + 1) {
+                lettered |= !marks(index);
+                if words.peek() == Some(&end) && lettered && !marks(index + 1) {
                     boundaries[start + index] = LineBreakOpportunity::Allowed;
                 }
             }
@@ -68,9 +71,14 @@ mod tests {
     }
 
     #[test]
-    fn keep_all_and_other_scripts_are_untouched() {
+    fn burmese_words_end_after_their_vowel_signs() {
+        assert_eq!(pieces("မြန်မာစာမြန်မာစာမြန်မာစာ"), ["မြန်မာ", "စာ", "မြန်မာ", "စာ", "မြန်မာ", "စာ"]);
+    }
+
+    #[test]
+    fn keep_all_keeps_dictionary_breaks_and_other_scripts_are_untouched() {
         let profile = default_unicode_profile();
-        assert_eq!(break_segments("ภาษาไทย", profile, true), ["ภาษาไทย"]);
+        assert_eq!(break_segments("ภาษาไทย", profile, true), ["ภาษา", "ไทย"]);
         assert_eq!(pieces("alphabet"), ["alphabet"]);
     }
 }
