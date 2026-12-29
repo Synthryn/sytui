@@ -120,12 +120,11 @@ function arrowOf(key: string, delegate: KeyboardDelegate, direction: "ltr" | "rt
 }
 
 function handleArrow(context: KeyContext, arrow: Arrow, event: KeyboardEvent): boolean {
-  const { manager, delegate } = context;
   if (!arrow.supported || (arrow.vertical ? !context.vertical : !context.horizontal)) return false;
   event.preventDefault();
   let next: Key | null = null;
   for (let steps = takeKeyRun(event); steps > 0; steps -= 1) {
-    const reached = arrowStep(context, arrow, next ?? manager.focusedKey);
+    const reached = arrowStep(context, arrow, next ?? context.manager.focusedKey);
     if (reached === null) break;
     next = reached;
   }
@@ -169,8 +168,8 @@ function handleEdgeOrPage(context: KeyContext, key: string, event: KeyboardEvent
     target = page(focused);
     if (target === undefined) return false;
     for (let steps = takeKeyRun(event); steps > 1 && target !== null; steps -= 1) {
-      const next = page(target) ?? null;
-      if (next === null) break;
+      const next = page(target);
+      if (next === null || next === undefined) break;
       target = next;
     }
   }

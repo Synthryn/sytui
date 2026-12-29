@@ -362,3 +362,20 @@ export function leftBehind(
   }
   return left;
 }
+
+/** The hovered and the pressed node of the `hover:` and `active:` styles once `input` was routed. */
+export function styleNodesAfter(
+  input: NativePointer,
+  receipt: InputInteractionReceipt | null,
+  before: Readonly<{ hovered: bigint | null; active: bigint | null }>,
+): { hovered: bigint | null; active: bigint | null } {
+  const ends = input.phase === "release" || input.phase === "cancel";
+  // A release whose route failed still ends the press.
+  if (receipt === null) return { hovered: before.hovered, active: ends ? null : before.active };
+  let { hovered, active } = before;
+  if (!receipt.terminalFocused) hovered = null;
+  else if (receipt.pointer !== null) hovered = receipt.pointer.targetId;
+  if (input.phase === "press") active = receipt.pointer?.targetId ?? receipt.targetId;
+  else if (ends) active = null;
+  return { hovered, active };
+}

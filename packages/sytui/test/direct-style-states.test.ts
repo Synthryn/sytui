@@ -56,12 +56,14 @@ function numbers(start: number): () => number {
   };
 }
 
-type Scene = ReturnType<typeof scene>;
+type Scene = Omit<ReturnType<typeof scene>, "parents"> & {
+  readonly parents: readonly { readonly childId: bigint; readonly parentId: bigint | null }[];
+};
 
 /** `count` bound nodes in a random tree, plus an unbound live node (`count` + 1) under node 1. */
 function treeScene(count: number, next: () => number): Scene {
   const ids = Array.from({ length: count }, (_, index) => BigInt(index + 1));
-  const parents = ids.map((childId, index) => ({
+  const parents = ids.map((childId, index): { childId: bigint; parentId: bigint | null } => ({
     childId,
     parentId: index === 0 ? null : (ids.at(Math.floor(next() * index)) ?? null),
   }));
@@ -99,7 +101,7 @@ function withSelected(tree: Scene, selected: bigint | null): Scene {
   const nodes = tree.targets.map(({ nodeId }) => ({
     id: nodeId.toString(10),
     parentId: null,
-    role: "generic" as const,
+    role: "listitem" as const,
     name: "",
     description: null,
     value: null,

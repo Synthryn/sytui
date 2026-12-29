@@ -1,8 +1,9 @@
+import { createElement as h } from "react";
 import { describe, expect, it } from "vitest";
 import type { KeyRun } from "../src/direct-event-records.ts";
 import { getFocused } from "../src/direct-focus.ts";
 import { HarnessItem, HarnessListBox } from "./components/collections-harness.ts";
-import { createFixture, h } from "./direct-events-helpers.ts";
+import { createFixture } from "./direct-events-helpers.ts";
 
 const COUNT = 30;
 

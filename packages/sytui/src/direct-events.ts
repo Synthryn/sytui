@@ -43,6 +43,7 @@ import {
   focusReveals,
   type KeyRun,
   scopeDismissals,
+  styleNodesAfter,
   keyOfRecord,
   pointerOf,
   pointerOfRecord,
@@ -715,19 +716,9 @@ class Events implements DirectInputHooks {
 
   /** Hover owner and pressed node as the host lowering reads them from the pointer receipts. */
   #trackStyleNodes(input: NativePointer, receipt: InputInteractionReceipt | null): void {
-    if (receipt === null) {
-      // A release whose route failed still ends the press.
-      if (input.phase === "release" || input.phase === "cancel")
-        this.#setStyleNodes(this.#styleHover, null);
-      return;
-    }
-    let hover = this.#styleHover;
-    if (!receipt.terminalFocused) hover = null;
-    else if (receipt.pointer !== null) hover = receipt.pointer.targetId;
-    let active = this.#styleActive;
-    if (input.phase === "press") active = receipt.pointer?.targetId ?? receipt.targetId;
-    else if (input.phase === "release" || input.phase === "cancel") active = null;
-    this.#setStyleNodes(hover, active);
+    const before = { hovered: this.#styleHover, active: this.#styleActive };
+    const { hovered, active } = styleNodesAfter(input, receipt, before);
+    this.#setStyleNodes(hovered, active);
   }
 
   #setStyleNodes(hover: bigint | null, active: bigint | null): void {

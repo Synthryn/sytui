@@ -35,24 +35,23 @@ function selfInvalidatingApp(invalidations: number) {
 function stream(reruns: number, rested: (series: { owed: number }) => void = () => undefined) {
   const state = { owed: reruns };
   const log: string[] = [];
-  const done = runRenderSeries({
-    render: async () => {
-      log.push("frame");
-    },
+  const series = {
+    render: () => Promise.resolve(void log.push("frame")),
     owesRerun: () => state.owed > 0,
     takeRerun: () => {
       const owed = state.owed > 0;
       state.owed = Math.max(0, state.owed - 1);
       return owed;
     },
-    rest: async () => {
-      log.push("rest");
-      rested(state);
-    },
     retire: () => false,
     resume: () => undefined,
-  });
-  return done.then(() => log);
+  };
+  const rest = (): Promise<void> => {
+    log.push("rest");
+    rested(state);
+    return Promise.resolve();
+  };
+  return runRenderSeries(series, rest).then(() => log);
 }
 
 describe("frames of a stream", () => {
