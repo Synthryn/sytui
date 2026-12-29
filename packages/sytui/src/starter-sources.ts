@@ -237,7 +237,7 @@ export default defineConfig({
 export function starterTestSource(): string {
   return String.raw`import assert from "node:assert/strict";
 import test from "node:test";
-import { render } from "@synthryn/sytui/testing";
+import { expectUsable, render } from "@synthryn/sytui/testing";
 import { STARTER_THEME, StarterApp } from "./app.js";
 
 test("starter stays polished and interactive at wide and narrow viewports", async () => {
@@ -251,6 +251,8 @@ test("starter stays polished and interactive at wide and narrow viewports", asyn
     assert.ok(getByRole("status", { name: "starter status" }));
     assert.ok(getByRole("textbox", { name: "task name input" }));
     assert.match(frame(), /sytui \/ starter/u);
+    // Every control can be reached, shows its focus and keeps its label whole.
+    await expectUsable(app);
 
     await user.press(getByRole("tab", { name: "activity" }));
     assert.match(frame(), /viewing activity/u);
