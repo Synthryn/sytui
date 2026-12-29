@@ -228,7 +228,8 @@ describe("sytui job-control lifecycle", () => {
   ])("%s", async (_name, element, stops) => {
     const input = new TestInput();
     const processHooks = new TestProcessHooks();
-    const stop = vi.fn<() => void>();
+    // A continued process takes the terminal back before anything else runs.
+    const stop = vi.fn<() => void>(() => processHooks.emit("SIGCONT"));
     const read = vi.fn<() => void>();
     const handle = run(element, {
       advanced: {
@@ -247,7 +248,6 @@ describe("sytui job-control lifecycle", () => {
     input.emit("data", Buffer.from("\u001a"));
     await eventually(() => expect(read).toHaveBeenCalled());
     expect(stop).toHaveBeenCalledTimes(stops);
-    processHooks.emit("SIGCONT");
     await handle.whenIdle();
     handle.exit();
     await handle.waitUntilExit();

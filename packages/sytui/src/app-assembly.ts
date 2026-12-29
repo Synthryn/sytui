@@ -377,7 +377,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
   const lease: { session: NativeSessionHandle | null } = { session: null };
   let refreshAfterNativeRead: (() => void) | null = null;
   let repaint: (() => void) | null = null;
-  let suspendForKey: (() => void) | null = null;
+  const platform = request.advanced?.environment?.platform ?? process.platform;
   try {
     const assembled = assembleConfiguredPublicNodeApp(
       omitUndefinedFor<ConfiguredPublicNodeAssemblyRequest<State>>({
@@ -400,7 +400,8 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
           request.onRead?.(receipt);
           refreshAfterNativeRead?.();
           if (hasUnclaimedControlKey(receipt.routedReceipts, "l")) repaint?.();
-          if (hasUnclaimedControlKey(receipt.routedReceipts, "z")) suspendForKey?.();
+          if (hasUnclaimedControlKey(receipt.routedReceipts, "z"))
+            suspendOnKey(request.jobControlOptions, platform);
         },
         onStalledInterrupt: request.onStalledInterrupt,
         parserLimits: request.parserLimits,
@@ -429,11 +430,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
       request.interactionLifecycle,
       request.textSelection,
       nativeVectorGraphicsEvidence,
-      () =>
-        requestSuspend(
-          request.jobControlOptions,
-          request.advanced?.environment?.platform ?? process.platform,
-        ),
+      () => requestSuspend(request.jobControlOptions, platform),
       () => repaint?.(),
       request.ownsTextSelection,
       nativeSession.terminalOwnership === "native",
@@ -469,8 +466,6 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
     if (loan !== undefined) loan.beforeRepaint = nativeApp.forceNativeFullFrameAfterNextRoot;
     refreshAfterNativeRead = nativeApp.refreshAfterNativeRead;
     repaint = nativeApp.repaint;
-    const platform = request.advanced?.environment?.platform ?? process.platform;
-    suspendForKey = () => suspendOnKey(request.jobControlOptions, platform);
     return Object.freeze({ app: nativeApp.app, resize: nativeApp.resize });
   } catch (cause: unknown) {
     try {
