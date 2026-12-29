@@ -26,6 +26,16 @@ function vectorGraphicsEvidenceFor(
 }
 
 describe("public terminal capability inspection", () => {
+  it("reads no answers from a disposed session instead of throwing over the first failure", () => {
+    const evidence = createNativeVectorGraphicsEvidenceSource(ledger());
+    const disposed = (): never => {
+      throw new Error("native session is already disposed");
+    };
+    expect(() => evidence.bindSession({ terminalObservation: disposed })).not.toThrow();
+    expect(() => evidence.refresh()).not.toThrow();
+    expect(evidence.replies()).toBeNull();
+  });
+
   it("projects observed, unsupported, and unknown states without host records", () => {
     const capabilities = ledger();
     capabilities.observe({

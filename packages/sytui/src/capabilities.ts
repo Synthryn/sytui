@@ -119,7 +119,13 @@ export function terminalReplies(capabilities: object): SytuiTerminalReplies | nu
 }
 
 function readReplies(session: NativeGraphicsEvidenceSession | null): SytuiTerminalReplies | null {
-  const observation = session?.terminalObservation?.();
+  let observation: ReturnType<NonNullable<NativeSessionHandle["terminalObservation"]>> | undefined;
+  try {
+    observation = session?.terminalObservation?.();
+  } catch {
+    // A session disposed by an earlier failure has no answers; that failure is the one to report.
+    return null;
+  }
   if (!observation) return null;
   const replies = {
     version: observation.terminalVersion ?? null,
