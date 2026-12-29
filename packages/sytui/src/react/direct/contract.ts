@@ -34,7 +34,7 @@ export interface ClassProblem {
   /** Present when the native evaluator refused one declaration of the candidate. */
   readonly property?: string;
   readonly value?: string;
-  /** Present when the compiler refused it while admitting this class string. */
+  /** The class string holding the token; absent for a token of no class string. */
   readonly source?: string;
 }
 

@@ -4,10 +4,10 @@ import { StyleEvidenceMap, styleEvidenceOf } from "./style-evidence.ts";
 import { MAX_CHILDREN, MAX_DEPTH, ReactHostError, shownText, validateText } from "../host-props.ts";
 import { PROGRAM_LIMITS } from "../../jsx/program-slice.ts";
 import { PAGE_CLASS_NAME } from "../../jsx/class-names.ts";
+import { contextOf } from "./class-origin.ts";
 import { sameIds } from "./classes.ts";
 import { sealCommit, rootOperations } from "./commit.ts";
 import type {
-  ClassContext,
   ClassPolicy,
   DirectCommit,
   DirectInputCaret,
@@ -102,8 +102,8 @@ export class DirectSink {
   readonly overlays = new Set<DirectInstance>();
   /** Attribute, group, peer and container evidence of the emitted nodes, by native node id. */
   readonly styleEvidence = new StyleEvidenceMap();
-  /** Who each emitted node's class diagnostics are attributed to, by native node id. */
-  readonly classContexts = new Map<bigint, ClassContext>();
+  /** The emitted elements the native evaluator may raise diagnostics about, by native node id. */
+  readonly classNodes = new Map<bigint, DirectInstance>();
   readonly #options: DirectSinkOptions;
 
   #operations: SliceMutation[] = [];
@@ -632,7 +632,7 @@ export class DirectSink {
     } else {
       this.#syncClasses(instance);
       this.#noteEvidence(instance);
-      this.classContexts.set(handle.node, contextOf(instance));
+      this.classNodes.set(handle.node, instance);
       emitCreateProperties(handle, kind, instance.props, operations, this.#typed.get(instance));
       this.#registerId(instance);
     }
@@ -653,7 +653,7 @@ export class DirectSink {
     this.#stamp += 1;
     instance.placed = this.#stamp;
     this.styleEvidence.delete(instance.handle.node);
-    this.classContexts.delete(instance.handle.node);
+    this.classNodes.delete(instance.handle.node);
     this.#unmounted += 1;
     this.#unregisterId(instance, instance.props.id);
     this.#options.interactionGraph?.unmount(instance);
@@ -788,12 +788,4 @@ export class DirectSink {
     const key = idKey(id);
     if (key !== null && this.handles.get(key) === instance.handle) this.handles.delete(key);
   }
-}
-
-function contextOf(instance: DirectInstance): ClassContext {
-  return {
-    component: instance.type,
-    element: instance.kind,
-    owner: instance.owner,
-  };
 }

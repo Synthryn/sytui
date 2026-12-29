@@ -14,6 +14,7 @@ export const DOCUMENTS = Object.freeze([
   "docs/getting-started.md",
   "docs/guides/api.md",
   "docs/guides/product-guide.md",
+  "docs/guides/worked-apps.md",
   "docs/guides/sizing.md",
   "docs/guides/markdown.md",
   "docs/guides/css.md",

@@ -42,7 +42,7 @@ per route.
 
 - [Getting started](getting-started.md): install, a first app, tests.
 - [How SyTUI works](concepts.md): components, engine and routes.
-- Guides: [product guide](guides/product-guide.md), [API](guides/api.md),
+- Guides: [three worked apps](guides/worked-apps.md), [product guide](guides/product-guide.md), [API](guides/api.md),
   [size, width and words](guides/sizing.md), [slow links](guides/slow-links.md),
   [debugging](guides/debugging.md), [testing in CI](guides/testing-ci.md),
   [running programs](guides/running-programs.md),
