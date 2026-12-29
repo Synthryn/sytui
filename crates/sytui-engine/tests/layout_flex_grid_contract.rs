@@ -6,8 +6,9 @@
 use std::sync::Arc;
 use sytui_engine::{
     LayoutAdapter, LayoutAlign, LayoutAutoMargin, LayoutAxis, LayoutDisplay, LayoutGridArea,
-    LayoutGridLine, LayoutGridTrack, LayoutInset, LayoutLength, LayoutNode, LayoutPosition,
-    LayoutRect, LayoutRequest, LayoutText, LayoutTextPolicy, LayoutViewport, LayoutWhiteSpace,
+    LayoutGridAreas, LayoutGridLine, LayoutGridNamedArea, LayoutGridRepeat, LayoutGridTrack,
+    LayoutInset, LayoutLength, LayoutNode, LayoutPosition, LayoutRect, LayoutRequest, LayoutText,
+    LayoutTextPolicy, LayoutViewport, LayoutWhiteSpace,
 };
 
 fn solve(root: LayoutNode, columns: u32, rows: u32) -> Vec<(u64, LayoutRect)> {
@@ -120,8 +121,8 @@ fn absolute_insets_and_display_none() {
 fn grid_three_columns_with_span_and_gaps() {
     let mut grid = boxed(1, 14, 7);
     grid.display = LayoutDisplay::Grid;
-    grid.grid.columns = vec![LayoutGridTrack::fr(1000); 3];
-    grid.grid.rows = vec![LayoutGridTrack::fixed(2); 2];
+    grid.grid.columns.tracks = vec![LayoutGridTrack::fr(1000); 3];
+    grid.grid.rows.tracks = vec![LayoutGridTrack::fixed(2); 2];
     grid.column_gap = 1;
     grid.row_gap = 1;
     let mut a = LayoutNode::new(2);
@@ -155,4 +156,39 @@ fn text_policy_controls_wrapping_height() {
     assert_eq!(rect_of(&r, 2).height, 2);
     assert_eq!(rect_of(&r, 3).height, 1);
     assert_eq!(rect_of(&r, 4).height, 1);
+}
+
+#[test]
+fn grid_areas_named_lines_and_auto_repeat_place_items() {
+    let mut grid = boxed(1, 30, 4);
+    grid.display = LayoutDisplay::Grid;
+    grid.grid.rows.tracks = vec![LayoutGridTrack::fixed(1); 2];
+    grid.grid.columns.tracks = vec![LayoutGridTrack::fixed(8)];
+    grid.grid.columns.repeat =
+        Some(LayoutGridRepeat { start: 0, len: 1, fit: false, names: vec![] });
+    grid.grid.areas = LayoutGridAreas {
+        named: vec![LayoutGridNamedArea {
+            name: "side".into(),
+            row_start: 1,
+            row_end: 3,
+            column_start: 2,
+            column_end: 3,
+        }],
+        rows: 2,
+        columns: 2,
+    };
+    let named = |name: &str| LayoutGridLine::Named(name.into(), 0);
+    let mut side = LayoutNode::new(2);
+    side.grid_area = LayoutGridArea {
+        row_start: named("side"),
+        column_start: named("side"),
+        row_end: named("side"),
+        column_end: named("side"),
+    };
+    grid.set_children(vec![side, LayoutNode::new(3), LayoutNode::new(4), LayoutNode::new(5)]);
+    let r = solve(grid, 30, 4);
+    assert_eq!(rect_of(&r, 2), rect(8, 0, 8, 2));
+    assert_eq!(rect_of(&r, 3), rect(0, 0, 8, 1));
+    assert_eq!(rect_of(&r, 4), rect(16, 0, 8, 1));
+    assert_eq!(rect_of(&r, 5), rect(0, 1, 8, 1));
 }

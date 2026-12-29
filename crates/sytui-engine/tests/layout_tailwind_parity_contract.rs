@@ -111,9 +111,9 @@ fn a_ch_track_is_that_many_cells_wide() {
 #[test]
 fn line_height_units_are_one_row() {
     let height = |value: &str| solve(&[], &[("height", value)]).3;
-    assert_eq!(height("sum(0,0,0,0,0,1)"), 1, "h-lh");
-    assert_eq!(height("sum(0,0,0,0,0,2)"), 2, "h-[2lh]");
-    let min = solve(&[], &[("height", "sum(0,0,0,0,0,1)"), ("min-height", "sum(0,0,0,0,0,3)")]);
+    assert_eq!(height("sum(16,0,0,0,0,0)"), 1, "h-lh");
+    assert_eq!(height("sum(32,0,0,0,0,0)"), 2, "h-[2lh]");
+    let min = solve(&[], &[("height", "sum(16,0,0,0,0,0)"), ("min-height", "sum(48,0,0,0,0,0)")]);
     assert_eq!(min.3, 3, "min-h-[3lh]");
 }
 
@@ -126,6 +126,6 @@ fn root_percentages_resolve_against_the_viewport() {
     assert_eq!(view(&[("width", "sum(0,100,0,0,0,-4)")]).2, 16, "w-[calc(100%-4ch)]");
     assert_eq!(view(&[("width", "sum(0,50,0,0,0,2)")]).2, 12, "w-[calc(50%+2ch)]");
     assert_eq!(view(&[("height", "sum(0,50,0,0,0,0)")]).3, 4, "h-[50%]");
-    assert_eq!(view(&[("height", "sum(0,100,0,0,0,-2)")]).3, 6, "h-[calc(100%-2lh)]");
+    assert_eq!(view(&[("height", "sum(-32,100,0,0,0,0)")]).3, 6, "h-[calc(100%-2lh)]");
     assert_eq!(solve_root(&[("width", "sum(0,100,0,0,0,-4)")]).2, 16, "the root itself");
 }

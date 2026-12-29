@@ -77,7 +77,7 @@ pub(super) fn parse_length(tokens: &[Tok], rule: LenRule) -> Res<Length> {
         [Tok::Num(_)] => return invalid("a non-zero number needs a length unit"),
         [Tok::Pct(value)] => LengthExpr::Sum(math::percent(*value)),
         [Tok::Dim(value, unit)] => match math::dimension(*value, unit) {
-            Some(sum) => LengthExpr::Sum(sum),
+            Some(length) => length,
             None => return unsupported(format!("`{unit}` is not a supported length unit")),
         },
         tokens if math::is_math(tokens) => match math::evaluate(tokens)? {

@@ -266,7 +266,7 @@ fn baseline_align_self_forms_a_baseline_group_independently() {
 }
 
 #[test]
-fn baseline_alignment_falls_back_to_cross_start_without_evidence() {
+fn a_box_without_text_aligns_by_its_bottom_edge() {
     let mut text = LayoutNode::new(2).with_baseline(1);
     text.width = LayoutLength::fixed(2);
     text.height = LayoutLength::fixed(2);
@@ -278,9 +278,9 @@ fn baseline_alignment_falls_back_to_cross_start_without_evidence() {
     root.align = LayoutAlign::Baseline;
     let result = LayoutAdapter::new()
         .solve(&LayoutRequest::new(LayoutViewport { columns: 8, rows: 4 }, root))
-        .expect("baseline fallback should solve");
+        .expect("baseline alignment should solve");
 
-    assert_eq!(placement(&result, 2).rect.y, 0);
+    assert_eq!(placement(&result, 2).rect.y, 2);
     assert_eq!(placement(&result, 3).rect.y, 0);
 }
 
@@ -398,7 +398,7 @@ fn wrap_reverse_withholds_baseline_evidence_in_the_reversed_physical_axis() {
 }
 
 #[test]
-fn nested_center_or_end_align_self_withholds_unsafe_container_baseline() {
+fn a_nested_row_passes_on_the_baseline_of_its_first_item() {
     let mut inner = LayoutNode::new(3).with_baseline(1);
     inner.width = LayoutLength::fixed(2);
     inner.height = LayoutLength::fixed(1);
@@ -419,10 +419,11 @@ fn nested_center_or_end_align_self_withholds_unsafe_container_baseline() {
     root.align = LayoutAlign::Baseline;
     let result = LayoutAdapter::new()
         .solve(&LayoutRequest::new(LayoutViewport { columns: 4, rows: 3 }, root))
-        .expect("nested baseline fallback should solve");
+        .expect("nested baseline should solve");
 
     assert_eq!(placement(&result, 2).rect.y, 0);
-    assert_eq!(placement(&result, 4).rect.y, 0);
+    // The text line of the inner item ends at row 3 and that of the sibling at row 2.
+    assert_eq!(placement(&result, 4).rect.y, 1);
     assert_eq!(placement(&result, 3).rect.y, 2);
 }
 

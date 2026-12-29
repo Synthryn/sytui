@@ -5,6 +5,10 @@
 //!   A parent as wide as its content keeps the width it had with the child at `auto`, as in CSS.
 //! - A shrink-wrapped row of `flex-basis: 0` items: the runtime adds up the bases, where CSS
 //!   takes the row's max-content width.
+//! - Minimum and maximum sizes taken from the content: the runtime bounds a box by lengths only,
+//!   so the box is measured and the length written back.
+//! - The height of a box as wide as its content in a column: the runtime takes it at the
+//!   column's width.
 //!
 //! Every solve starts from the lowered styles again, so it equals a solve of a fresh tree.
 //! Subtrees a stacked column has detached keep what their last solve gave them.
@@ -12,13 +16,16 @@
 use std::sync::Arc;
 
 use taffy::prelude::{
-    AlignItems, AvailableSpace, Dimension, Display, FlexDirection, LengthPercentage,
-    LengthPercentageAuto, NodeId, Position, Size, Style,
+    AlignItems, AvailableSpace, BoxSizing, Dimension, Display, FlexDirection, LengthPercentage,
+    LengthPercentageAuto, NodeId, Position, Rect, Size, Style,
 };
 
 use super::super::limits::LayoutError;
 use super::super::model::{LayoutAxis, LayoutLength, LayoutNode, LayoutPosition};
-use super::super::style::{LayoutCalc, LayoutCalcLength, LayoutCalcProperty, LayoutDisplay};
+use super::super::style::{
+    LayoutCalc, LayoutCalcLength, LayoutCalcProperty, LayoutContentSize, LayoutContentSizes,
+    LayoutDisplay,
+};
 use super::{LayoutTree, Measure};
 
 /// Writes back before giving up: one per level of `calc()` nested inside `calc()`.
@@ -29,6 +36,10 @@ const MAX_PASSES: usize = 4;
 pub(super) struct Refine {
     calc: Option<Arc<[LayoutCalc]>>,
     row: bool,
+    /// Bounds taken from the content.
+    bounds: LayoutContentSizes,
+    /// Whether the width is the content's narrowest or widest.
+    content_width: bool,
     /// Whether a length of a child in flow is a share of this node's width.
     holds_calc: bool,
 }
@@ -45,7 +56,21 @@ impl Refine {
             let sticky = node.position == LayoutPosition::Sticky;
             node.calc.iter().filter(|calc| !(sticky && is_inset(calc.property))).cloned().collect()
         });
-        (row || holds_calc || calc.is_some()).then_some(Self { calc, row, holds_calc })
+        let bounds = LayoutContentSizes {
+            width: None,
+            height: None,
+            flex_basis: None,
+            ..node.content_sizes
+        };
+        let content_width = matches!(
+            node.content_sizes.width,
+            Some(LayoutContentSize::Min | LayoutContentSize::Max)
+        );
+        (row || holds_calc
+            || calc.is_some()
+            || content_width
+            || bounds != LayoutContentSizes::default())
+        .then_some(Self { calc, row, bounds, content_width, holds_calc })
     }
 
     fn calc(&self) -> &[LayoutCalc] {
@@ -77,6 +102,7 @@ fn is_zero_basis_row(node: &LayoutNode) -> bool {
         && node.direction == LayoutAxis::Row
         && !node.wrap
         && node.width == LayoutLength::Auto
+        && node.content_sizes.width != Some(LayoutContentSize::Min)
         && node.children.iter().any(|child| {
             child.flex_grow > 0
                 && matches!(child.flex_basis, LayoutLength::Fixed(0) | LayoutLength::Percent(0))
@@ -260,7 +286,10 @@ impl LayoutTree {
         let mut targets = Vec::new();
         for (id, refine) in &self.refined {
             let Some(entry) = self.entries.get(id) else { continue };
-            let Some(depth) = self.depth_below(root, entry.node) else { continue };
+            // The root's own style says what this solve fills.
+            let Some(depth) = self.depth_below(root, entry.node).filter(|depth| *depth > 0) else {
+                continue;
+            };
             targets.push(Target {
                 id: *id,
                 node: entry.node,
@@ -422,6 +451,10 @@ impl LayoutTree {
         // Its cell is known to the runtime alone.
         if container.display == Display::Grid
             && (container.grid_template_columns.len() > 1
+                || matches!(
+                    container.grid_template_columns.first(),
+                    Some(taffy::GridTemplateComponent::Repeat(_))
+                )
                 || style.justify_self.unwrap_or(container.justify_items) == AlignItems::STRETCH)
         {
             return Ok(None);
@@ -458,12 +491,14 @@ impl LayoutTree {
         let style = self.style_of(target.node)?;
         let container = self.style_of(parent)?;
         // Already sized, or sized by its share of a line.
-        if !style.size.width.is_auto()
+        let whole = style.size.width == Dimension::max_content();
+        if !(whole || style.size.width.is_auto() || style.size.width == Dimension::fit_content())
             || (container.display == Display::Flex && is_row(container) && style.flex_grow > 0.0)
         {
             return Ok(false);
         }
-        let Some(available) = self.room(root, target.node)? else { return Ok(false) };
+        let available = if whole { Some(f32::INFINITY) } else { self.room(root, target.node)? };
+        let Some(available) = available else { return Ok(false) };
         let width = self.layout_of(target.node).size.width;
         // A row that already fills what it may has nothing to gain.
         if width >= available {
@@ -485,6 +520,131 @@ impl LayoutTree {
         Ok(true)
     }
 
+    /// The border box `node` takes in `available` with no size or bounds of its own, or with
+    /// `width` as its width. Its subtree is left to be solved again.
+    fn content_size(
+        &mut self,
+        node: NodeId,
+        width: Option<f32>,
+        available: AvailableSpace,
+        measure: &mut Measure<'_>,
+    ) -> Result<Size<f32>, LayoutError> {
+        let lowered = self.style_of(node)?.clone();
+        let mut style = lowered.clone();
+        style.size = Size::auto();
+        style.min_size = Size::auto();
+        style.max_size = Size::auto();
+        style.position = Position::Relative;
+        style.margin = Rect::zero();
+        if let Some(width) = width {
+            style.box_sizing = BoxSizing::BorderBox;
+            style.size.width = Dimension::length(width);
+        }
+        Self::runtime(self.tree.set_style(node, style))?;
+        let space = Size { width: available, height: AvailableSpace::MaxContent };
+        self.solve_runtime(node, space, measure)?;
+        let size = self.layout_of(node).size;
+        Self::runtime(self.tree.set_style(node, lowered))?;
+        Ok(size)
+    }
+
+    /// Write the width bounds a node takes from its content.
+    fn bound_width(
+        &mut self,
+        target: &Target,
+        measure: &mut Measure<'_>,
+    ) -> Result<bool, LayoutError> {
+        let LayoutContentSizes { min_width, max_width, .. } = target.refine.bounds;
+        let Some(parent) = self.tree.parent(target.node) else { return Ok(false) };
+        if min_width.is_none() && max_width.is_none() {
+            return Ok(false);
+        }
+        let edges = self.box_edges(target.node)?.width;
+        let margin = self.layout_of(target.node).margin;
+        let room = self.inner_size(parent).width - margin.left - margin.right;
+        let bounds = [min_width, max_width].into_iter().flatten();
+        let measures =
+            |size| bounds.clone().any(|bound| bound == size || bound == LayoutContentSize::Fit);
+        let (narrow, wide) = (measures(LayoutContentSize::Min), measures(LayoutContentSize::Max));
+        let mut width = |node, space| -> Result<f32, LayoutError> {
+            Ok(self.content_size(node, None, space, measure)?.width)
+        };
+        let least = if narrow { width(target.node, AvailableSpace::MinContent)? } else { 0.0 };
+        let most = if wide { width(target.node, AvailableSpace::MaxContent)? } else { 0.0 };
+        let cells = |bound| {
+            let border_box = match bound {
+                LayoutContentSize::Min => least,
+                LayoutContentSize::Max => most,
+                LayoutContentSize::Fit => most.min(room.max(least)),
+            };
+            LengthPercentageAuto::length(border_box - edges)
+        };
+        let mut style = self.style_of(target.node)?.clone();
+        if let Some(bound) = min_width {
+            style.min_size.width = cells(bound);
+        }
+        if let Some(bound) = max_width {
+            style.max_size.width = cells(bound);
+        }
+        self.set_if_changed(target.node, style)?;
+        Ok(true)
+    }
+
+    /// Write the height bounds a node takes from its content at the width it was solved to.
+    fn bound_height(
+        &mut self,
+        target: &Target,
+        measure: &mut Measure<'_>,
+    ) -> Result<bool, LayoutError> {
+        let LayoutContentSizes { min_height, max_height, .. } = target.refine.bounds;
+        if min_height.is_none() && max_height.is_none() {
+            return Ok(false);
+        }
+        let edges = self.box_edges(target.node)?.height;
+        let width = self.layout_of(target.node).size.width;
+        let space = AvailableSpace::Definite(width);
+        let height = self.content_size(target.node, Some(width), space, measure)?.height;
+        // A block is as high as its content whichever of the three keywords is written.
+        let bound = LengthPercentageAuto::length(height - edges);
+        let mut style = self.style_of(target.node)?.clone();
+        if min_height.is_some() {
+            style.min_size.height = bound;
+        }
+        if max_height.is_some() {
+            style.max_size.height = bound;
+        }
+        self.set_if_changed(target.node, style)?;
+        Ok(true)
+    }
+
+    /// Fix the boxes of a column that are as wide as their content at the width they were solved
+    /// to, which their height then follows.
+    fn settle_content_widths(&mut self, targets: &[Target]) -> Result<bool, LayoutError> {
+        let mut changed = false;
+        for target in targets.iter().filter(|target| target.refine.content_width) {
+            let Some(parent) = self.tree.parent(target.node) else { continue };
+            let container = self.style_of(parent)?;
+            if container.display != Display::Flex || is_row(container) {
+                continue;
+            }
+            let edges = self.box_edges(target.node)?.width;
+            let mut style = self.style_of(target.node)?.clone();
+            style.size.width = Dimension::length(self.layout_of(target.node).size.width - edges);
+            changed |= self.set_if_changed(target.node, style)?;
+        }
+        Ok(changed)
+    }
+
+    /// What a length of `node` leaves out of its border box: padding and border in the content
+    /// box model, nothing otherwise.
+    fn box_edges(&self, node: NodeId) -> Result<Size<f32>, LayoutError> {
+        if self.style_of(node)?.box_sizing == BoxSizing::BorderBox {
+            return Ok(Size::ZERO);
+        }
+        let layout = self.layout_of(node);
+        Ok((layout.padding + layout.border).sum_axes())
+    }
+
     /// Solve `root`, then resolve what depended on the solve until nothing moves.
     pub(super) fn solve_refined(
         &mut self,
@@ -499,6 +659,7 @@ impl LayoutTree {
         self.solve_runtime(root, available, measure)?;
         // Nodes whose width comes from content, directly or through `calc()` of such a parent.
         let mut content_sized = Vec::new();
+        let mut bounded = Vec::new();
         for pass in 0..MAX_PASSES {
             let mut changed = Vec::new();
             for target in &targets {
@@ -514,6 +675,14 @@ impl LayoutTree {
                 {
                     continue;
                 }
+                if first && self.bound_width(target, measure)? {
+                    changed.push(target.node);
+                } else if !bounded.contains(&target.node) {
+                    bounded.push(target.node);
+                    if self.bound_height(target, measure)? {
+                        changed.push(target.node);
+                    }
+                }
                 if target.refine.sizes(LayoutCalcProperty::Width)
                     && self.tree.parent(target.node).is_some_and(|at| content_sized.contains(&at))
                     && !content_sized.contains(&target.node)
@@ -528,7 +697,7 @@ impl LayoutTree {
                     content_sized.push(target.node);
                 }
             }
-            if changed.is_empty() {
+            if changed.is_empty() && !self.settle_content_widths(&targets)? {
                 break;
             }
             self.solve_runtime(root, available, measure)?;

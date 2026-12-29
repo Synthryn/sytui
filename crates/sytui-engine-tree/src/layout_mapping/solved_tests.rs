@@ -10,11 +10,11 @@ use crate::node::RetainedNode;
 use crate::tree::EngineState;
 use crate::{LayoutAdapter, LayoutCache, LayoutLimits, LayoutRequest, LayoutViewport, NodeKind};
 
+/// A view: its id, its parent's id and its declarations.
+type View<'a> = (u64, u64, &'a [(&'a str, &'a str)]);
+
 /// Views as `(id, parent, styles)`, parents first; `parent` 0 is the root, node 1.
-fn solve(
-    columns: u32,
-    views: &[(u64, u64, &[(&str, &str)])],
-) -> BTreeMap<u64, (i32, i32, u32, u32)> {
+fn solve(columns: u32, views: &[View<'_>]) -> BTreeMap<u64, (i32, i32, u32, u32)> {
     let session = SessionId::new(1).expect("session");
     let generation = NodeGeneration::new(1).expect("generation");
     let handle = |id| HostHandle::new(session, NodeId::new(id).expect("node"), generation);
@@ -58,7 +58,7 @@ fn solve(
 fn lengths_with_a_percentage_in_a_flexed_pane_follow_the_solved_width() {
     let ch = |cells: i32| format!("sum(0,0,0,0,0,{cells})");
     let (forty, ten, two, zero) = (ch(40), ch(10), ch(2), ch(0));
-    let row = ("height", "sum(0,0,0,0,0,1)");
+    let row = ("height", "sum(16,0,0,0,0,0)");
     let rects = solve(
         40,
         &[
@@ -96,7 +96,7 @@ fn a_keyword_width_shrinks_a_block_box_to_its_content() {
             &[
                 (2, 0, &[("display", "block")]),
                 (3, 2, &[("width", keyword), ("display", "block")]),
-                (4, 3, &[("width", "sum(0,0,0,0,0,8)"), ("height", "sum(0,0,0,0,0,1)")]),
+                (4, 3, &[("width", "sum(0,0,0,0,0,8)"), ("height", "sum(16,0,0,0,0,0)")]),
             ],
         );
         assert_eq!(rects[&3].2, 8, "{keyword}");

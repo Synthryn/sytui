@@ -176,7 +176,7 @@ fn grid_templates_are_canonical_and_bounded() -> TestResult {
         ("repeat(257, 1fr)", Reason::LimitExceeded),
         ("repeat(200, 1fr 1fr)", Reason::LimitExceeded),
         ("repeat(0, 1fr)", Reason::LimitExceeded),
-        ("repeat(auto-fill, 100px)", Reason::UnsupportedValue),
+        ("repeat(auto-fill, 1fr)", Reason::InvalidValue),
         ("repeat(2, repeat(2, 1fr))", Reason::InvalidValue),
         ("-1fr", Reason::InvalidValue),
         ("0fr", Reason::InvalidValue),
@@ -185,8 +185,7 @@ fn grid_templates_are_canonical_and_bounded() -> TestResult {
         ("-10px", Reason::InvalidValue),
         ("calc(100% - 10px)", Reason::UnsupportedValue),
         ("calc(4ch + 10px)", Reason::UnsupportedValue),
-        ("10vw", Reason::UnsupportedValue),
-        ("fit-content(10px)", Reason::UnsupportedValue),
+        ("minmax(1px, fit-content(10px))", Reason::InvalidValue),
         ("subgrid", Reason::UnsupportedValue),
         ("foo", Reason::UnsupportedValue),
     ];
@@ -241,7 +240,7 @@ fn grid_auto_flow_and_placement() -> TestResult {
     assert_eq!(value(&set, "grid-column-start")?, &text("2"));
     assert_eq!(value(&set, "grid-row-end")?, &text("span 3"));
 
-    for css in ["0", "span 0", "257", "-257", "span 257", "1.5", "named", "1 / 2 / 3", "span"] {
+    for css in ["0", "span 0", "257", "-257", "span 257", "1.5", "span auto", "1 / 2 / 3", "span"] {
         let set = lower(&[("grid-column", css)]);
         assert_eq!(set.diagnostics.len(), 1, "{css}");
         assert!(set.declarations.is_empty(), "{css}");
@@ -421,7 +420,7 @@ fn math_rejections_cover_type_errors_and_bounds() {
         ("clamp(1px, 2px)", Reason::InvalidValue),
         ("min(1px, 2)", Reason::InvalidValue),
         ("calc(10px * 1e9)", Reason::LimitExceeded),
-        ("2000000px", Reason::LimitExceeded),
+        ("20000000px", Reason::LimitExceeded),
         ("calc(infinity * 1px)", Reason::LimitExceeded),
         ("sin(1)", Reason::InvalidValue),
         ("5", Reason::InvalidValue),
@@ -556,11 +555,76 @@ fn cascade_metadata_is_carried_through_shorthand_expansion() {
 
 #[test]
 fn line_height_units_lower_to_one_row_each() -> TestResult {
-    for (css, rows) in [("2lh", "2ch"), ("1rlh", "1ch"), ("calc(100% - 3lh)", "calc(100% - 3ch)")] {
+    for (css, rows) in
+        [("2lh", "32px"), ("1rlh", "1rem"), ("calc(100% - 3lh)", "calc(100% - 3rem)")]
+    {
         let set = lower(&[("height", css)]);
         assert!(set.diagnostics.is_empty(), "{css}: {:?}", set.diagnostics);
         assert_eq!(value(&set, "height")?, value(&lower(&[("height", rows)]), "height")?, "{css}");
     }
     assert_eq!(value(&lower(&[("justify-content", "normal")]), "justify-content")?, &kw("stretch"));
+    Ok(())
+}
+
+#[test]
+fn grid_names_areas_and_auto_repeat_lower() -> TestResult {
+    let set = lower(&[("grid-template-columns", "[edge] repeat(auto-fill, [col] 100px) [end]")]);
+    assert_eq!(
+        value(&set, "grid-template-columns")?,
+        &text("[edge] repeat(auto-fill, [col] 100px) [end]")
+    );
+    let set = lower(&[("grid-template-areas", "'head head' 'side .'")]);
+    assert_eq!(value(&set, "grid-template-areas")?, &text("\"head head\" \"side .\""));
+    let set = lower(&[("grid-area", "main")]);
+    for key in ["grid-row-start", "grid-column-start", "grid-row-end", "grid-column-end"] {
+        assert_eq!(value(&set, key)?, &text("main"), "{key}");
+    }
+    let set = lower(&[("grid-column", "col 2 / span 2 col")]);
+    assert_eq!(value(&set, "grid-column-start")?, &text("col 2"));
+    assert_eq!(value(&set, "grid-column-end")?, &text("span 2 col"));
+    let set = lower(&[("grid-template", "[top] 'head head' 32px 'side .' [end] / 64px 1fr")]);
+    assert_eq!(value(&set, "grid-template-rows")?, &text("[top] 32px auto [end]"));
+    assert_eq!(value(&set, "grid-template-columns")?, &text("64px 1fr"));
+    assert_eq!(value(&set, "grid-template-areas")?, &text("\"head head\" \"side .\""));
+    let set = lower(&[("grid-template", "32px 1fr / fit-content(64px) 10vw")]);
+    assert_eq!(value(&set, "grid-template-rows")?, &text("32px 1fr"));
+    assert_eq!(value(&set, "grid-template-columns")?, &text("fit-content(64px) 10vw"));
+    assert_eq!(value(&set, "grid-template-areas")?, &text("none"));
+    for areas in ["'a b' 'b a'", "'a' 'a a'"] {
+        assert_eq!(lower(&[("grid-template-areas", areas)]).diagnostics.len(), 1, "{areas}");
+    }
+    Ok(())
+}
+
+#[test]
+fn safe_alignment_and_first_baseline_lower_and_last_baseline_is_named() -> TestResult {
+    for (property, css, lowered) in [
+        ("justify-content", "safe center", "safe center"),
+        ("align-items", "safe flex-end", "safe end"),
+        ("align-self", "safe start", "start"),
+        ("justify-items", "unsafe center", "center"),
+        ("align-items", "first baseline", "baseline"),
+    ] {
+        assert_eq!(value(&lower(&[(property, css)]), property)?, &kw(lowered), "{property}: {css}");
+    }
+    let set = lower(&[("place-items", "safe center end")]);
+    assert_eq!(value(&set, "align-items")?, &kw("safe center"));
+    assert_eq!(value(&set, "justify-items")?, &kw("end"));
+    let set = lower(&[("align-items", "last baseline")]);
+    assert!(set.diagnostics[0].detail.contains("last baseline"), "{:?}", set.diagnostics);
+    Ok(())
+}
+
+#[test]
+fn vmin_and_vmax_take_the_smaller_and_the_larger_side() -> TestResult {
+    for (css, same) in [
+        ("10vmin", "min(10vw, 10vh)"),
+        ("10vmax", "max(10vw, 10vh)"),
+        ("calc(100vmin - 1rem)", "min(100vw - 1rem, 100vh - 1rem)"),
+    ] {
+        let set = lower(&[("width", css)]);
+        assert!(set.diagnostics.is_empty(), "{css}: {:?}", set.diagnostics);
+        assert_eq!(value(&set, "width")?, value(&lower(&[("width", same)]), "width")?, "{css}");
+    }
     Ok(())
 }

@@ -9,7 +9,7 @@ use super::filter::FilterList;
 pub type ThemeVariables<'a> = &'a dyn Fn(&str) -> Option<String>;
 
 /// Bound for any finite numeric component retained by a lowered value.
-pub(super) const MAX_COMPONENT: f64 = 1_000_000.0;
+pub(super) const MAX_COMPONENT: f64 = 16_000_000.0;
 /// Maximum nodes of one `min()`/`max()`/`clamp()` tree.
 pub(super) const MAX_EXPR_NODES: usize = 32;
 /// Maximum nesting of one `min()`/`max()`/`clamp()` tree.

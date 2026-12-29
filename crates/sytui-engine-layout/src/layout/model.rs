@@ -4,8 +4,8 @@ use super::helpers::fingerprint_u64;
 use super::overlay_model::LayoutOverlay;
 use super::placements::LayoutPlacements;
 use super::style::{
-    LayoutAspectRatio, LayoutAutoMargin, LayoutCalc, LayoutDisplay, LayoutGrid, LayoutGridArea,
-    LayoutInline, LayoutMargin, LayoutPercentBounds, LayoutText,
+    LayoutAspectRatio, LayoutAutoMargin, LayoutCalc, LayoutContentSizes, LayoutDisplay, LayoutGrid,
+    LayoutGridArea, LayoutInline, LayoutMargin, LayoutPercentBounds, LayoutText,
 };
 use sytui_protocol::MAX_NESTING_DEPTH;
 
@@ -55,6 +55,10 @@ pub enum LayoutJustify {
     SpaceAround,
     /// Place equal space between and around children.
     SpaceEvenly,
+    /// Center, or start where the content overflows.
+    SafeCenter,
+    /// Pack at the trailing edge, or start where the content overflows.
+    SafeEnd,
 }
 
 /// Cross-axis alignment for a layout container.
@@ -71,9 +75,8 @@ pub enum LayoutAlign {
     Stretch,
     /// Align measured first-line baselines of child content.
     ///
-    /// Children without safe baseline evidence, reversed wrapped cross axes,
-    /// and baseline alignment on a column's horizontal cross axis use
-    /// cross-start fallback.
+    /// A child without text is aligned by its bottom edge. Reversed wrapped cross axes and
+    /// a column's horizontal cross axis use the cross-start edge.
     Baseline,
     /// Distribute cross-axis lines with space between them.
     SpaceBetween,
@@ -81,6 +84,10 @@ pub enum LayoutAlign {
     SpaceAround,
     /// Distribute cross-axis lines with space evenly around them.
     SpaceEvenly,
+    /// Center, or start where the content overflows.
+    SafeCenter,
+    /// Pack at the trailing edge, or start where the content overflows.
+    SafeEnd,
 }
 
 /// Overflow policy for a layout node's content box.
@@ -380,6 +387,8 @@ pub struct LayoutNode {
     pub max_height: Option<u32>,
     /// Percentage bounds that take the place of the fixed bounds above.
     pub percent_bounds: LayoutPercentBounds,
+    /// Sizes and bounds taken from the content instead of a length.
+    pub content_sizes: LayoutContentSizes,
     /// Lengths whose percentage basis is known only after the solve.
     pub calc: Vec<LayoutCalc>,
     /// Outer insets in signed cells; negative values overlap neighbours.
@@ -426,7 +435,7 @@ pub struct LayoutNode {
     pub align_content: LayoutAlign,
     /// Optional per-node cross-axis alignment override.
     pub align_self: Option<LayoutAlign>,
-    /// An inline box or `w-fit`: in a block parent its automatic width follows its content.
+    /// An inline box: in a block parent its automatic width follows its content.
     pub shrink_to_fit: bool,
     /// Whether this retained node is admitted as an intrinsically sized overlay source.
     pub overlay: bool,
@@ -459,8 +468,7 @@ pub struct LayoutNode {
     /// A value is present only when the measurement source has an explicit,
     /// cell-safe baseline. Text measurement uses the first terminal row as
     /// the baseline for both single-line and multiline text. Non-text and
-    /// opaque measurements leave this unset and use cross-start fallback for
-    /// baseline alignment.
+    /// opaque measurements leave this unset; their bottom edge is the baseline.
     pub baseline: Option<u32>,
     /// Children in retained source order; shared so an unchanged subtree is reused by pointer.
     pub children: Vec<std::rc::Rc<LayoutNode>>,
@@ -483,6 +491,12 @@ impl LayoutNode {
     /// Append one child.
     pub fn push_child(&mut self, child: Self) {
         self.children.push(std::rc::Rc::new(child));
+    }
+
+    /// Whether `width` is `auto`, which fills or shrinks by the rules of the parent.
+    #[must_use]
+    pub fn has_auto_width(&self) -> bool {
+        self.width == LayoutLength::Auto && self.content_sizes.width.is_none()
     }
 
     /// Create a node with safe, intrinsic defaults.
@@ -510,6 +524,7 @@ impl LayoutNode {
             min_height: None,
             max_height: None,
             percent_bounds: LayoutPercentBounds::default(),
+            content_sizes: LayoutContentSizes::default(),
             calc: Vec::new(),
             margin: LayoutMargin::default(),
             margin_auto: LayoutAutoMargin::default(),

@@ -158,6 +158,36 @@ pub struct LayoutPercentBounds {
     pub max_height: Option<u32>,
 }
 
+/// A size taken from the content of a box.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
+pub enum LayoutContentSize {
+    /// `min-content`: as narrow as the content can wrap.
+    Min,
+    /// `max-content`: as wide as the content is without wrapping.
+    Max,
+    /// `fit-content`: `max-content`, up to the space there is and at least `min-content`.
+    Fit,
+}
+
+/// The size properties a node gives as a content size; the length beside each is then `Auto`.
+#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
+pub struct LayoutContentSizes {
+    /// `width`.
+    pub width: Option<LayoutContentSize>,
+    /// `height`.
+    pub height: Option<LayoutContentSize>,
+    /// `flex-basis`.
+    pub flex_basis: Option<LayoutContentSize>,
+    /// `min-width`.
+    pub min_width: Option<LayoutContentSize>,
+    /// `max-width`.
+    pub max_width: Option<LayoutContentSize>,
+    /// `min-height`.
+    pub min_height: Option<LayoutContentSize>,
+    /// `max-height`.
+    pub max_height: Option<LayoutContentSize>,
+}
+
 /// One bound of a grid track.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub enum LayoutGridBound {
@@ -173,6 +203,10 @@ pub enum LayoutGridBound {
     Percent(u32),
     /// Flexible weight in thousandths of `fr`.
     Fr(u32),
+    /// `fit-content(<cells>)`: the content size, up to this many cells.
+    FitContent(u32),
+    /// `fit-content(<percentage>)` in basis points.
+    FitContentPercent(u32),
 }
 
 /// A grid track: `minmax(min, max)`; a plain size is `min == max` except
@@ -215,7 +249,7 @@ impl LayoutGridTrack {
 }
 
 /// One grid line reference.
-#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
+#[derive(Clone, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub enum LayoutGridLine {
     /// Automatic placement.
     #[default]
@@ -224,10 +258,14 @@ pub enum LayoutGridLine {
     Line(i32),
     /// Span this many tracks.
     Span(u32),
+    /// A named line or area edge; `0` when no index is written.
+    Named(Box<str>, i32),
+    /// Span up to the nth line of this name.
+    NamedSpan(Box<str>, u32),
 }
 
 /// Grid item placement on both axes.
-#[derive(Clone, Copy, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
+#[derive(Clone, Debug, Default, Eq, Ord, PartialEq, PartialOrd, Hash)]
 pub struct LayoutGridArea {
     /// `grid-column-start`.
     pub column_start: LayoutGridLine,
@@ -248,13 +286,68 @@ pub struct LayoutGridFlow {
     pub dense: bool,
 }
 
-/// Grid container tracks. Templates are fully expanded by lowering.
+/// `repeat(auto-fill | auto-fit, ...)`: one copy of the group sits in the flat track list and the
+/// solver repeats it to fit the container.
+#[derive(Clone, Debug, Default, Eq, Hash, PartialEq)]
+pub struct LayoutGridRepeat {
+    /// Index of the first track of the group.
+    pub start: usize,
+    /// Tracks in the group.
+    pub len: usize,
+    /// `auto-fit`: collapse repetitions that hold no item.
+    pub fit: bool,
+    /// Line names inside one repetition: empty, or one set per line (`len + 1`).
+    pub names: Vec<Vec<String>>,
+}
+
+/// One rectangle named by `grid-template-areas`, in 1-based grid lines.
+#[derive(Clone, Debug, Default, Eq, Hash, PartialEq)]
+pub struct LayoutGridNamedArea {
+    /// Area name.
+    pub name: String,
+    /// First row line.
+    pub row_start: u16,
+    /// Last row line.
+    pub row_end: u16,
+    /// First column line.
+    pub column_start: u16,
+    /// Last column line.
+    pub column_end: u16,
+}
+
+/// `grid-template-areas`: the named rectangles and the grid they are drawn on, whose last rows
+/// and columns may name nothing.
+#[derive(Clone, Debug, Default, Eq, Hash, PartialEq)]
+pub struct LayoutGridAreas {
+    /// Every named rectangle.
+    pub named: Vec<LayoutGridNamedArea>,
+    /// Rows written.
+    pub rows: u16,
+    /// Columns written.
+    pub columns: u16,
+}
+
+/// The template of one grid axis.
+#[derive(Clone, Debug, Default, Eq, Hash, PartialEq)]
+pub struct LayoutGridTemplate {
+    /// Explicit tracks; integer repeats are expanded.
+    pub tracks: Vec<LayoutGridTrack>,
+    /// Line names: empty when no line is named, else one set per line of the template, where an
+    /// auto repeat counts as one track.
+    pub names: Vec<Vec<String>>,
+    /// The auto-repeated group, if any.
+    pub repeat: Option<LayoutGridRepeat>,
+}
+
+/// Grid container tracks. Integer repeats are expanded by lowering.
 #[derive(Clone, Debug, Default, Eq, Hash, PartialEq)]
 pub struct LayoutGrid {
-    /// Explicit column tracks.
-    pub columns: Vec<LayoutGridTrack>,
-    /// Explicit row tracks.
-    pub rows: Vec<LayoutGridTrack>,
+    /// `grid-template-columns`.
+    pub columns: LayoutGridTemplate,
+    /// `grid-template-rows`.
+    pub rows: LayoutGridTemplate,
+    /// `grid-template-areas`.
+    pub areas: LayoutGridAreas,
     /// Implicit column track cycle.
     pub auto_columns: Vec<LayoutGridTrack>,
     /// Implicit row track cycle.

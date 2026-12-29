@@ -21,7 +21,7 @@ use super::super::model::{
     LayoutAlign, LayoutAxis, LayoutInset, LayoutJustify, LayoutLength, LayoutNode, LayoutPosition,
 };
 use super::super::reuse::holds_inline_run;
-use super::super::style::LayoutDisplay;
+use super::super::style::{LayoutContentSizes, LayoutDisplay};
 use super::{Entry, LayoutTree, ParentContext};
 
 /// Children a stack keeps attached in one solve; more are solved with the whole column.
@@ -179,6 +179,7 @@ pub(super) fn item_fits(child: &LayoutNode, parent: &LayoutNode) -> bool {
         && bounds.max_width.is_none()
         && child.min_height.is_none()
         && child.max_height.is_none()
+        && child.content_sizes == LayoutContentSizes::default()
         && bounds.min_height.is_none()
         && bounds.max_height.is_none()
         && !overflow_axes(child).1.contains()

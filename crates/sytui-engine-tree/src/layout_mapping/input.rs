@@ -138,7 +138,6 @@ impl LayoutMapper {
             MappingContext {
                 depth: 0,
                 parent_axis: root.direction,
-                parent_align: LayoutAlign::Stretch,
                 containing: Containing::viewport(viewport),
                 auto_width: AutoWidth::Content,
                 container: None,
@@ -292,7 +291,6 @@ impl LayoutMapper {
             MappingContext {
                 depth: context.depth + 1,
                 parent_axis: node.direction,
-                parent_align: node.align,
                 containing: child_containing,
                 auto_width: AutoWidth::of(&node),
                 container: child_container,
@@ -347,7 +345,7 @@ impl LayoutMapper {
         self.map_styles_for_parent_with_context(
             &retained.styles,
             &mut node,
-            (context.parent_axis, context.parent_align),
+            context.parent_axis,
             &style_context,
             containing.axes(),
         )?;
@@ -370,7 +368,7 @@ impl LayoutMapper {
                 || retained.children.iter().any(|child| {
                     state.nodes.get(child).is_some_and(|node| node.kind == NodeKind::View)
                 }))
-            && matches!(node.width, LayoutLength::Auto)
+            && node.has_auto_width()
         {
             // A retained root is a block-level box of the screen: an auto width (authored or
             // not) fills it, so percentages of descendants resolve against the viewport.
@@ -380,43 +378,12 @@ impl LayoutMapper {
             node.flex_shrink = 0;
         }
         let authored = node.text.take();
-        let flows = flows_by_default(retained);
-        node.text = if retained.children.is_empty() && (flows || authored.is_some()) {
-            // Empty element text takes no row; an authored style keeps its line.
-            Self::node_text(retained)
-                .filter(|content| authored.is_some() || !content.is_empty())
-                .map(|content| LayoutText {
-                    content: Arc::from(content),
-                    policy: match authored {
-                        Some(ref authored) if !flows => authored.policy,
-                        _ => LayoutTextPolicy {
-                            inline: retained.styles.is_empty() && retained.class_source.is_empty(),
-                            ..retained.resolved_flow
-                        },
-                    },
-                    size: self.text_size(retained),
-                    measure: self.text_measure(retained),
-                })
-        } else {
-            None
-        };
+        node.text = self.element_text(retained, authored.as_ref());
         node.cell_fallback = crate::rich_media::is_cell_fallback(&retained.properties);
         if is_overlay {
             node.overlay = true;
         }
-        node.scroll.columns = self.property_dimension(
-            &retained.properties,
-            PROPERTY_OFFSET_COLUMN,
-            node.scroll.columns,
-        )?;
-        node.scroll.rows =
-            self.property_dimension(&retained.properties, PROPERTY_OFFSET_ROW, node.scroll.rows)?;
-        node.follow_end = retained
-            .properties
-            .get(PROPERTY_FOLLOW_END)
-            .map(|value| parse_bool(value, PROPERTY_FOLLOW_END))
-            .transpose()?
-            .unwrap_or(false);
+        self.map_scroll_offsets(retained, &mut node)?;
         if retained
             .properties
             .get(PROPERTY_DETACHED)
@@ -434,6 +401,54 @@ impl LayoutMapper {
         self.map_thumb(retained, &mut node)?;
         Self::map_baseline(retained, &mut node, measured)?;
         Ok(node)
+    }
+
+    /// The text a childless element lays out: `authored` carries the policy of its own styles.
+    fn element_text(
+        &self,
+        retained: &RetainedNode,
+        authored: Option<&LayoutText>,
+    ) -> Option<LayoutText> {
+        let flows = flows_by_default(retained);
+        if !retained.children.is_empty() || !(flows || authored.is_some()) {
+            return None;
+        }
+        // Empty element text takes no row; an authored style keeps its line.
+        let content = Self::node_text(retained)
+            .filter(|content| authored.is_some() || !content.is_empty())?;
+        Some(LayoutText {
+            content: Arc::from(content),
+            policy: match authored {
+                Some(authored) if !flows => authored.policy,
+                _ => LayoutTextPolicy {
+                    inline: retained.styles.is_empty() && retained.class_source.is_empty(),
+                    ..retained.resolved_flow
+                },
+            },
+            size: self.text_size(retained),
+            measure: self.text_measure(retained),
+        })
+    }
+
+    fn map_scroll_offsets(
+        &self,
+        retained: &RetainedNode,
+        node: &mut LayoutNode,
+    ) -> Result<(), LayoutMappingError> {
+        node.scroll.columns = self.property_dimension(
+            &retained.properties,
+            PROPERTY_OFFSET_COLUMN,
+            node.scroll.columns,
+        )?;
+        node.scroll.rows =
+            self.property_dimension(&retained.properties, PROPERTY_OFFSET_ROW, node.scroll.rows)?;
+        node.follow_end = retained
+            .properties
+            .get(PROPERTY_FOLLOW_END)
+            .map(|value| parse_bool(value, PROPERTY_FOLLOW_END))
+            .transpose()?
+            .unwrap_or(false);
+        Ok(())
     }
 
     /// A grid item's percentage refers to its area, which only the solver knows.
@@ -477,7 +492,7 @@ impl LayoutMapper {
         self.map_styles_for_parent_with_context(
             styles,
             node,
-            (parent_axis, LayoutAlign::Stretch),
+            parent_axis,
             &StyleResolutionContext::default(),
             KnownAxes::BOTH,
         )
@@ -487,12 +502,11 @@ impl LayoutMapper {
         &self,
         styles: &BTreeMap<String, PropertyValue>,
         node: &mut LayoutNode,
-        (parent_axis, parent_align): (LayoutAxis, LayoutAlign),
+        parent_axis: LayoutAxis,
         context: &StyleResolutionContext,
         containing_available: KnownAxes,
     ) -> Result<(), LayoutMappingError> {
         let mut low = StyleLowering::new(context, parent_axis, containing_available);
-        low.parent_stretches = parent_align == LayoutAlign::Stretch;
         for (key, value) in styles {
             let key = key.as_str();
             let handled = self.lower_placement_key(key, value, node, &mut low)?

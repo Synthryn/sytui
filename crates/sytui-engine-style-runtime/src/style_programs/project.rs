@@ -533,6 +533,7 @@ impl<'a> Projector<'a> {
                 "aspect-ratio"
                 | "grid-template-columns"
                 | "grid-template-rows"
+                | "grid-template-areas"
                 | "grid-auto-columns"
                 | "grid-auto-rows"
                 | "grid-auto-flow"

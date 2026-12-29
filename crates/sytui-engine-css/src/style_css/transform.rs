@@ -10,7 +10,7 @@ const MAX_SCALE: f64 = 100.0;
 const IDENTITY_TRANSLATE: &str = "0 0 0 0 0 0";
 
 /// `translate` and `scale` are retained as numbers for the pixel (Kitty) route, which moves and
-/// scales boxes; the cell route ignores both. `translate` is `px percent ch` for x then y.
+/// scales boxes; the cell route ignores both. `translate` is `px percent ch` for x then y, where a `ch` is one column on both axes.
 pub(super) fn translate(tokens: &[Tok]) -> Res<LoweredValue> {
     let (x, y) = match tokens {
         [Tok::Ident(word)] if word == "none" => {

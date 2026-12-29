@@ -76,8 +76,6 @@ pub(super) struct MeasuredIntrinsic {
 pub(super) struct MappingContext {
     pub(super) depth: usize,
     pub(super) parent_axis: LayoutAxis,
-    /// The parent's `align-items`, which places a content-sized child unless it is `stretch`.
-    pub(super) parent_align: LayoutAlign,
     pub(super) containing: Containing,
     /// How the parent sizes a child whose width is `auto`.
     pub(super) auto_width: AutoWidth,

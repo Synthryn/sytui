@@ -128,6 +128,8 @@ fn write_layout(writer: &mut CanonicalWriter, value: StyleLayout) {
         LayoutJustify::SpaceAround => 4,
         LayoutJustify::SpaceEvenly => 5,
         LayoutJustify::Stretch => 6,
+        LayoutJustify::SafeCenter => 7,
+        LayoutJustify::SafeEnd => 8,
     });
     writer.u8(match value.align {
         LayoutAlign::Start => 0,
@@ -138,6 +140,8 @@ fn write_layout(writer: &mut CanonicalWriter, value: StyleLayout) {
         LayoutAlign::SpaceBetween => 5,
         LayoutAlign::SpaceAround => 6,
         LayoutAlign::SpaceEvenly => 7,
+        LayoutAlign::SafeCenter => 8,
+        LayoutAlign::SafeEnd => 9,
     });
 }
 

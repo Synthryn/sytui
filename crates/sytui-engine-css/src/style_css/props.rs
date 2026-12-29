@@ -2,7 +2,10 @@
 use super::{
     color::parse_color,
     filter::parse_filter,
-    grid::{parse_auto_flow, parse_placement, parse_tracks},
+    grid::{
+        omitted_end, parse_area, parse_areas, parse_auto_flow, parse_grid_template,
+        parse_placement, parse_tracks,
+    },
     length::{
         LenRule, MAX_SIZE, RADIUS, SIGNED_AUTO, SIGNED_NO_PERCENT, SIZE, UNSIGNED,
         UNSIGNED_NO_PERCENT, parse_length,
@@ -18,8 +21,8 @@ mod flex;
 mod motion;
 use boxes::{BORDER_STYLES, border_width_value, box_lower, box_property, radius};
 use flex::{
-    DISPLAY, align_content, align_items, flex_shorthand, flex_weight, gap, gap_value,
-    justify_content, justify_item, overflow_value, place, word,
+    DISPLAY, align_content, align_items, aligned, flex_shorthand, flex_weight, gap, gap_value,
+    justify_content, justify_item, overflow_value, place,
 };
 use motion::{animation, time_ms, timing_text, transition_property};
 
@@ -273,22 +276,26 @@ fn lower_flex_grid(property: &str, tokens: &[Tok]) -> Res<Fields> {
         "flex-basis" => length("flex-basis", tokens, SIZE),
         "order" => one("order", LoweredValue::Integer(integer(tokens, -MAX_Z_INDEX, MAX_Z_INDEX)?)),
         "justify-content" => {
-            one("justify-content", LoweredValue::Keyword(justify_content(word(tokens)?)?))
+            one("justify-content", LoweredValue::Keyword(aligned(tokens, justify_content)?))
         }
-        "align-items" => one("align-items", LoweredValue::Keyword(align_items(word(tokens)?)?)),
+        "align-items" => one("align-items", LoweredValue::Keyword(aligned(tokens, align_items)?)),
         "justify-items" => {
-            one("justify-items", LoweredValue::Keyword(justify_item(word(tokens)?)?))
+            one("justify-items", LoweredValue::Keyword(aligned(tokens, justify_item)?))
         }
-        "justify-self" => match word(tokens)? {
-            "auto" => one("justify-self", LoweredValue::Keyword("auto")),
-            other => one("justify-self", LoweredValue::Keyword(justify_item(other)?)),
+        "justify-self" => match tokens {
+            [Tok::Ident(auto)] if auto == "auto" => {
+                one("justify-self", LoweredValue::Keyword("auto"))
+            }
+            _ => one("justify-self", LoweredValue::Keyword(aligned(tokens, justify_item)?)),
         },
-        "align-self" => match word(tokens)? {
-            "auto" => one("align-self", LoweredValue::Keyword("auto")),
-            other => one("align-self", LoweredValue::Keyword(align_items(other)?)),
+        "align-self" => match tokens {
+            [Tok::Ident(auto)] if auto == "auto" => {
+                one("align-self", LoweredValue::Keyword("auto"))
+            }
+            _ => one("align-self", LoweredValue::Keyword(aligned(tokens, align_items)?)),
         },
         "align-content" => {
-            one("align-content", LoweredValue::Keyword(align_content(word(tokens)?)?))
+            one("align-content", LoweredValue::Keyword(aligned(tokens, align_content)?))
         }
         "place-content" => {
             place(["align-content", "justify-content"], tokens, align_content, justify_content)
@@ -312,6 +319,17 @@ fn lower_flex_grid(property: &str, tokens: &[Tok]) -> Res<Fields> {
             one("grid-auto-columns", LoweredValue::Text(parse_tracks(tokens, false)?))
         }
         "grid-auto-rows" => one("grid-auto-rows", LoweredValue::Text(parse_tracks(tokens, false)?)),
+        "grid-template-areas" => {
+            one("grid-template-areas", LoweredValue::Text(parse_areas(tokens)?))
+        }
+        "grid-template" => {
+            let keys = ["grid-template-rows", "grid-template-columns", "grid-template-areas"];
+            Ok(keys.into_iter().zip(parse_grid_template(tokens)?.map(LoweredValue::Text)).collect())
+        }
+        "grid-area" => {
+            let keys = ["grid-row-start", "grid-column-start", "grid-row-end", "grid-column-end"];
+            Ok(keys.into_iter().zip(parse_area(tokens)?.map(LoweredValue::Text)).collect())
+        }
         "grid-auto-flow" => one("grid-auto-flow", LoweredValue::Text(parse_auto_flow(tokens)?)),
         "grid-column" => placement_pair(["grid-column-start", "grid-column-end"], tokens),
         "grid-row" => placement_pair(["grid-row-start", "grid-row-end"], tokens),
@@ -617,7 +635,7 @@ fn placement_pair(keys: [&'static str; 2], tokens: &[Tok]) -> Res<Fields> {
     let start_text = parse_placement(start)?;
     let end_text = match end {
         Some(end) => parse_placement(end)?,
-        None => "auto".to_owned(),
+        None => omitted_end(start),
     };
     Ok(vec![(keys[0], LoweredValue::Text(start_text)), (keys[1], LoweredValue::Text(end_text))])
 }
