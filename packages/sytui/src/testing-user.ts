@@ -56,7 +56,9 @@ export interface User {
   scroll: (target: TestHandle, rows: number) => Promise<void>;
   /**
    * Move the native motion clock forward and render the frame at the new time. The clock only
-   * moves through this call, so transitions and animations are deterministic.
+   * moves through this call, so transitions and animations are deterministic. Component timers
+   * (tooltip and hover delays, exit transitions, type-ahead) that fall due within the span run at
+   * their time; they also keep running on the real clock.
    */
   advanceTime: (milliseconds: number) => Promise<void>;
   /** Change the terminal size and let the app reflow. */
@@ -298,7 +300,7 @@ export function createUser(
   output: { emit(event: string): boolean; columns: number; rows: number },
   settle: () => Promise<void>,
   clock: {
-    advanceClock: (millis: number) => void;
+    advance: (millis: number, settle: () => Promise<void>) => Promise<void>;
     frame: () => Promise<void>;
     /** Separates this pointer action from the last, so two calls are never one double click. */
     nextGesture: () => void;
@@ -396,7 +398,7 @@ export function createUser(
       if (!Number.isSafeInteger(milliseconds) || milliseconds < 0 || milliseconds > MAX_U32) {
         throw new Error("user.advanceTime: milliseconds must be a non-negative integer");
       }
-      clock.advanceClock(milliseconds);
+      await clock.advance(milliseconds, settle);
       await clock.frame();
       await settle();
     },

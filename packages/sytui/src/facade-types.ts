@@ -560,6 +560,10 @@ export interface SytuiFrameNode {
   readonly state: PublicTypes.SytuiAccessibilityNode["state"] | null;
   /** The visible cells on the surface, clipped by scroll owners; null when nothing of it is visible. */
   readonly bounds: PublicTypes.SytuiInteractionRect | null;
+  /** The border box on the surface as laid out, also where it is scrolled or clipped out of view. */
+  readonly rect: PublicTypes.SytuiInteractionRect;
+  /** The box inside the border and padding, as laid out. */
+  readonly contentRect: PublicTypes.SytuiInteractionRect;
   readonly focused: boolean;
   /** The pointer is over the element or a descendant of it, like CSS `:hover`. */
   readonly hovered: boolean;

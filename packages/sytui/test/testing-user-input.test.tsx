@@ -117,6 +117,27 @@ describe("testing: waiting and input", () => {
     expect(view.queryByTestId("missing")).toBeNull();
   });
 
+  it("gives the laid-out and content boxes, also of what is scrolled out of view", async () => {
+    view = await render(
+      <div className="flex flex-col h-[2lh] overflow-y-auto">
+        <div data-testid="padded" className="px-[1ch] shrink-0 h-[2lh] w-[8ch]">
+          in
+        </div>
+        <div data-testid="below" className="shrink-0 h-[1lh] w-[4ch]">
+          out
+        </div>
+      </div>,
+    );
+    expect(view.getByTestId("padded")).toMatchObject({
+      rect: { column: 0, row: 0, width: 8, height: 2 },
+      contentRect: { column: 1, row: 0, width: 6, height: 2 },
+    });
+    expect(view.getByTestId("below")).toMatchObject({
+      bounds: null,
+      rect: { column: 0, row: 2, width: 4, height: 1 },
+    });
+  });
+
   it("writes the screen with its colours as ANSI and HTML, at the asked colour depth", async () => {
     view = await render(<span className="font-bold text-[#123456]">a&lt;b</span>, {
       styleEnvironment: { colorDepth: "truecolor" },
