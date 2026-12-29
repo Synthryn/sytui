@@ -18,7 +18,15 @@ const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const repositoryRoot = resolve(packageRoot, "../..");
 const localRuntimePackages = Object.freeze(["@synthryn/sytui"]);
 const directoryName = (name) => name.replace("@synthryn/", "");
-const toolPackages = Object.freeze(["typescript", "@types/node", "@types/react"]);
+const toolPackages = Object.freeze([
+  "typescript",
+  "@types/node",
+  "@types/react",
+  "esbuild",
+  "oxc-transform",
+  "oxlint",
+  "react-refresh",
+]);
 const bunAvailable = commandAvailable("bun");
 const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
 const pnpmCommand = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
