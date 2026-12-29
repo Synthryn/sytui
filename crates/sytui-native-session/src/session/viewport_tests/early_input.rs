@@ -36,7 +36,7 @@ fn run_child(early: &[u8]) -> Result<String, Box<dyn std::error::Error>> {
     // Before the app exists, while the terminal is still the shell's.
     master.write_all(early)?;
     let mut command = Command::new(std::env::current_exe()?);
-    command.args(["--exact", CHILD_TEST, "--quiet"]);
+    command.args(["--exact", CHILD_TEST, "--quiet", "--nocapture"]);
     for name in [
         "TMUX",
         "ZELLIJ",
@@ -98,55 +98,28 @@ fn run_child(early: &[u8]) -> Result<String, Box<dyn std::error::Error>> {
 }
 
 #[test]
-#[expect(
-    clippy::exit,
-    reason = "The child exits before libtest observes its intentionally exiting PTY."
-)]
 fn early_input_child() {
-    if crate::config::test_variable("SYTUI_TEST_EARLY_CHILD").is_none() {
-        return;
+    if crate::config::test_variable("SYTUI_TEST_EARLY_CHILD").is_some() {
+        eprintln!("{}", settled_start().expect("a settled start"));
     }
-    let (code, message) = match settled_start() {
-        Ok(start) => (0, start),
-        Err(error) => (1, format!("EARLY_CHILD_ERROR: {error}\n")),
-    };
-    #[expect(
-        clippy::let_underscore_must_use,
-        reason = "the parent asserts on this line; a failed write has no recovery path"
-    )]
-    let _ = rustix::io::write(rustix::stdio::stderr(), message.as_bytes());
-    std::process::exit(code);
 }
 
 /// Colour depth, version and device attributes once the terminal has answered, and the text the
 /// host was given.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "The PTY child polls its nonblocking terminal for real OS input."
-)]
 fn settled_start() -> Result<String, String> {
-    use std::io::Read;
+    use rustix::event::{PollFd, PollFlags, poll};
 
     let message = |error: crate::BindingError| error.message().to_owned();
     let session = Arc::new(NativeSession::with_event_limit_and_physical_terminal(64));
     let input = Arc::clone(&session);
     std::thread::spawn(move || {
         let mut chunk = [0_u8; 256];
-        let mut stdin = std::io::stdin();
-        loop {
-            match stdin.read(&mut chunk) {
-                Ok(0) => break,
-                Ok(count) => {
-                    if input.feed_input_handle(&chunk[..count]).is_err() {
-                        break;
-                    }
-                }
-                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                    // Kept as a sleep: nonblocking stdin has no readiness signal in this child
-                    // process, and the loop ends when the parent closes the terminal.
-                    std::thread::sleep(std::time::Duration::from_millis(5));
-                }
-                Err(_) => break,
+        let stdin = rustix::stdio::stdin();
+        while poll(&mut [PollFd::new(&stdin, PollFlags::IN)], None).is_ok() {
+            match rustix::io::read(stdin, &mut chunk) {
+                Ok(count @ 1..) if input.feed_input_handle(&chunk[..count]).is_ok() => {}
+                Err(rustix::io::Errno::AGAIN) => {}
+                _ => break,
             }
         }
     });
@@ -164,7 +137,7 @@ fn settled_start() -> Result<String, String> {
         .filter_map(|event| event.text)
         .collect::<String>();
     Ok(format!(
-        "{} {} {} [{text}]\n",
+        "{} {} {} [{text}]",
         start.color_depth.unwrap_or_default(),
         start.terminal_version.unwrap_or_default(),
         start.device_attributes.unwrap_or_default(),

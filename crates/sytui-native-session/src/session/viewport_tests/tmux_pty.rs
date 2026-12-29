@@ -82,11 +82,7 @@ struct TestDirectory(std::path::PathBuf);
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 impl Drop for TestDirectory {
     fn drop(&mut self) {
-        #[expect(
-            clippy::let_underscore_must_use,
-            reason = "best-effort cleanup; no caller can act on a failure"
-        )]
-        let _ = std::fs::remove_dir_all(&self.0);
+        drop(std::fs::remove_dir_all(&self.0));
     }
 }
 
