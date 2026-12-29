@@ -55,17 +55,16 @@ export function Counter() {
       onStart: () => (starts += 1),
       onOutput: (_stream, chunk) => (output += chunk),
     });
-    const see = (pattern: RegExp): Promise<RegExpMatchArray> =>
+    const see = (pattern: RegExp): Promise<string> =>
       vi.waitFor(
         () => {
-          const match = pattern.exec(output);
-          if (match === null) throw new Error(output);
-          return match;
+          expect(output).toMatch(pattern);
+          return String(pattern.exec(output)?.[1]);
         },
         { timeout: 15_000 },
       );
 
-    const born = (await see(/"one (\d+)"/u))[1];
+    const born = await see(/"one (\d+)"/u);
     edit('"one"', '"two"');
     await see(new RegExp(`"two ${born}"`, "u"));
     edit("return createElement", "return createElement(");
@@ -75,4 +74,49 @@ export function Counter() {
     await see(new RegExp(`"three ${born}"`, "u"));
     expect(starts).toBe(1);
   }, 60_000);
+
+  it("applies the good files of a batch once the broken one is fixed", async () => {
+    directory = mkdtempSync(join(HERE, ".dev-refresh-"));
+    const part = (name: string, component: string, label: string): void =>
+      writeFileSync(
+        join(directory, name),
+        `import { createElement } from "react";
+export const ${component} = () => createElement("span", null, "${label}");
+`,
+      );
+    writeFileSync(
+      join(directory, "app.ts"),
+      `import { createElement } from "react";
+import { render } from ${JSON.stringify(TESTING)};
+import { A } from "./a";
+import { B } from "./b";
+const view = await render(createElement("div", null, createElement(A), createElement(B)));
+let last = "";
+setInterval(() => {
+  const text = view.screen.queryAllByText(/./).map((match) => match.text).join("|");
+  if (text !== last) console.log(JSON.stringify((last = text)));
+}, 20);
+`,
+    );
+    part("a.ts", "A", "a=1");
+    part("b.ts", "B", "b=1");
+    let output = "";
+    session = runDev({
+      entry: "app.ts",
+      watch: [],
+      appArguments: [],
+      cwd: directory,
+      log: (line) => void (output += line),
+      onOutput: (_stream, chunk) => (output += chunk),
+    });
+    const seeBoth = (pattern: RegExp): Promise<void> =>
+      vi.waitFor(() => expect(output).toMatch(pattern), { timeout: 30_000 });
+
+    await seeBoth(/b=1/u);
+    part("a.ts", "A", "a=2");
+    writeFileSync(join(directory, "b.ts"), "export const B = (;\n");
+    await seeBoth(/update failed/u);
+    part("b.ts", "B", "b=3");
+    await seeBoth(/a=2[^\n]*b=3/u);
+  }, 90_000);
 });

@@ -170,12 +170,14 @@ function startRefresh(entry: string): (paths: readonly string[]) => Promise<void
   });
 
   let refreshes = 0;
+  // Files of an update that failed: the next one applies them along with its own.
+  const unapplied = new Set<string>();
   return async (paths) => {
-    const queue = [...paths];
+    const queue = [...new Set([...unapplied, ...paths])];
     const seen = new Set(queue);
     try {
       // A broken file keeps the running app, also where the edit needs a restart.
-      for (const path of paths) if (loaded.has(path) && existsSync(path)) transform(path);
+      for (const path of queue) if (loaded.has(path) && existsSync(path)) transform(path);
       // The array grows while it is walked: an importer of a non-component module is added.
       for (const path of queue) {
         if (path === entry || !loaded.has(path)) {
@@ -197,11 +199,13 @@ function startRefresh(entry: string): (paths: readonly string[]) => Promise<void
         }
       }
     } catch (error: unknown) {
+      for (const path of seen) unapplied.add(path);
       const text = `update failed, the old version is running\n${String(error)}`;
       setDevStatus(text);
       send({ type: "failed", text });
       return;
     }
+    unapplied.clear();
     setDevStatus(null);
     runtime.performReactRefresh();
     refreshes += 1;
