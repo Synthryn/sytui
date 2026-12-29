@@ -59,9 +59,11 @@ export function generateSytuiStarter(options: SytuiStarterOptions): SytuiStarter
   const packageName = validateProjectName(options.name ?? nameFromDirectory(directory));
   ensureEmptyDirectory(directory);
   const files = [...starterFiles(packageName), ...skillFiles()];
+  // A repository may be a mount point, or sit where its parent cannot be written.
+  const repository = holdsRepository(directory);
   let stagingDirectory: string;
   try {
-    stagingDirectory = createStagingDirectory(directory);
+    stagingDirectory = createStagingDirectory(directory, repository);
   } catch (cause: unknown) {
     throw new SytuiStarterError(
       "starter-write-failed",
@@ -73,7 +75,7 @@ export function generateSytuiStarter(options: SytuiStarterOptions): SytuiStarter
 
   try {
     for (const file of files) writeStarterFile(stagingDirectory, file);
-    if (holdsRepository(directory)) publishBesideRepository(directory, stagingDirectory);
+    if (repository) publishBesideRepository(directory, stagingDirectory);
     else commitStagedFiles(directory, stagingDirectory);
   } catch (cause: unknown) {
     cleanupStagingDirectory(stagingDirectory);
@@ -167,20 +169,34 @@ function holdsRepository(directory: string): boolean {
   return fs.existsSync(join(directory, ".git"));
 }
 
-/** A folder that is already a repository keeps its `.git`: the files move in one by one. */
+/**
+ * A folder that is already a repository keeps its `.git`: the files move in one by one, and a
+ * failure takes the ones already moved out again.
+ */
 function publishBesideRepository(directory: string, stagingDirectory: string): void {
-  for (const name of fs.readdirSync(stagingDirectory)) {
-    const target = join(directory, name);
-    if (fs.existsSync(target)) {
-      throw destinationConflictError(directory, "non-empty-directory", new Error(target));
+  const moved: string[] = [];
+  try {
+    for (const name of fs.readdirSync(stagingDirectory)) {
+      const target = join(directory, name);
+      if (fs.existsSync(target)) {
+        throw destinationConflictError(directory, "non-empty-directory", new Error(target));
+      }
+      fs.renameSync(join(stagingDirectory, name), target);
+      moved.push(target);
     }
-    fs.renameSync(join(stagingDirectory, name), target);
+    fs.rmdirSync(stagingDirectory);
+  } catch (cause: unknown) {
+    for (const path of moved) fs.rmSync(path, { force: true, recursive: true });
+    throw cause;
   }
-  fs.rmdirSync(stagingDirectory);
 }
 
-function createStagingDirectory(directory: string): string {
-  return fs.mkdtempSync(join(dirname(directory), `.${basename(directory)}.sytui-starter-`));
+/** Beside the destination, so it can be renamed over it; inside a repository, which stays. */
+function createStagingDirectory(directory: string, repository: boolean): string {
+  const prefix = repository
+    ? join(directory, ".sytui-starter-")
+    : join(dirname(directory), `.${basename(directory)}.sytui-starter-`);
+  return fs.mkdtempSync(prefix);
 }
 
 function commitStagedFiles(directory: string, stagingDirectory: string): void {

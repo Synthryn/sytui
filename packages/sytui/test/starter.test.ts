@@ -159,6 +159,44 @@ describe("sytui starter", () => {
     }
   });
 
+  it("fills a repository whose parent cannot be written", () => {
+    const root = temporaryRoot();
+    const repository = join(root, "mounted");
+    fs.mkdirSync(join(repository, ".git"), { recursive: true });
+    fs.chmodSync(root, 0o500);
+    try {
+      const result = generateSytuiStarter({ directory: repository });
+      expect(fs.readdirSync(repository).toSorted()).toEqual(
+        [
+          ...new Set([".git", ...result.files.map((file) => file.replace(/\/.*$/u, ""))]),
+        ].toSorted(),
+      );
+    } finally {
+      fs.chmodSync(root, 0o700);
+      cleanup(root);
+    }
+  });
+
+  it("leaves a repository as it was when a file cannot be moved in", () => {
+    const root = temporaryRoot();
+    const repository = join(root, "interrupted");
+    fs.mkdirSync(join(repository, ".git"), { recursive: true });
+    let renames = 0;
+    hooks.rename = () => {
+      renames += 1;
+      throwAtWrite(renames, 3);
+    };
+    try {
+      expect(() => generateSytuiStarter({ directory: repository })).toThrowError(
+        expect.objectContaining({ code: "starter-write-failed" }),
+      );
+      expect(fs.readdirSync(repository)).toEqual([".git"]);
+    } finally {
+      hooks.rename = undefined;
+      cleanup(root);
+    }
+  });
+
   it("rejects traversal, invalid names, and non-empty destinations", () => {
     const root = temporaryRoot();
     try {
