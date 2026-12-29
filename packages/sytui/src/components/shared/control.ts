@@ -48,11 +48,12 @@ const PADDING: Readonly<Record<ControlSize, string>> = {
 
 /**
  * Keyboard focus of a box-shaped control: a ring around it. One row of cells has no room for a ring, so it fills.
- * The `selected` pair keeps a selected control's focus from being painted over by its own fill.
+ * The `selected` pair keeps a selected control's focus from being painted over by its own fill, and
+ * what is inside takes the fill's text colour: a colour of its own may not be readable on it.
  */
 export const focusRing = ({ drawing, size }: Control): string =>
   drawing === "cells" && size === "small"
-    ? "data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[hovered]:data-[focus-visible]:bg-ring data-[hovered]:data-[focus-visible]:text-ring-foreground data-[selected]:data-[focus-visible]:bg-ring data-[selected]:data-[focus-visible]:text-ring-foreground data-[focus-visible]:underline"
+    ? "data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[focus-visible]:**:text-ring-foreground data-[focus-visible]:**:data-[slot=keyboard]:bg-transparent data-[hovered]:data-[focus-visible]:bg-ring data-[hovered]:data-[focus-visible]:text-ring-foreground data-[selected]:data-[focus-visible]:bg-ring data-[selected]:data-[focus-visible]:text-ring-foreground data-[focus-visible]:underline"
     : `data-[focus-visible]:ring-2 data-[focus-visible]:ring-ring${
         // On cells the ring is drawn on the control's own fill, so a filled one rings in its text colour.
         drawing === "cells" ? " data-[selected]:data-[focus-visible]:ring-primary-foreground" : ""

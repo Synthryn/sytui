@@ -10,6 +10,7 @@ import { NumberField } from "../../src/components/number-field/index.ts";
 import { Popover } from "../../src/components/popover/popover.ts";
 import { Select, SelectValue } from "../../src/components/select/index.ts";
 import { Input } from "../../src/components/text-field/input.ts";
+import { Keyboard } from "../../src/components/keyboard/keyboard.ts";
 import { TextArea } from "../../src/components/text-area/text-area.ts";
 import { mount, unmountAll } from "./support.ts";
 
@@ -17,7 +18,7 @@ const THEME = {
   painted: true,
   tailwind: {
     theme:
-      "@theme { --color-primary: #0000ff; --color-primary-foreground: #ffff00; --color-destructive: #ff0000; --color-destructive-foreground: #00ffff; --color-ring: #00ff00; --color-ring-foreground: #000000; --color-muted-foreground: #777777; }",
+      "@theme { --color-primary: #0000ff; --color-primary-foreground: #ffff00; --color-destructive: #ff0000; --color-destructive-foreground: #00ffff; --color-ring: #00ff00; --color-ring-foreground: #000000; --color-muted-foreground: #777777; --color-success: #00aa00; }",
   },
 } as const;
 
@@ -45,6 +46,29 @@ describe("focus and state colours on filled controls on cells", () => {
     await view.user.keyboard("{Tab}");
     const drop = view.cellAt(Number(view.getByText("Drop").row), 0);
     expect(drop.foreground).toEqual(view.cell("Drop").foreground);
+  });
+
+  it("gives a coloured child of a focused one-row button the focus fill's text colour", async () => {
+    const view = await mount(
+      column(
+        h(
+          Button,
+          { size: "small" },
+          h("span", { className: "text-success" }, "ready"),
+          h("span", null, "label"),
+          h(Keyboard, null, "k"),
+        ),
+        h(Button, { size: "small" }, "Next"),
+      ),
+      THEME,
+    );
+    const green = view.cell("ready").foreground;
+    await view.user.keyboard("{Tab}");
+    expect(view.cell("ready").foreground).not.toEqual(green);
+    expect(view.cell("ready").foreground).toEqual(view.cell("label").foreground);
+    expect(view.cell("k").background).toEqual(view.cell("label").background);
+    await view.user.keyboard("{Tab}");
+    expect(view.cell("ready").foreground).toEqual(green);
   });
 
   it("marks the edited part of a small date field and keeps the others in the box's colour", async () => {
