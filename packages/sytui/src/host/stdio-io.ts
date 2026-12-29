@@ -1,6 +1,7 @@
 import { shiftClickSetting } from "../env/env.ts";
 import { startImmediate } from "../runtime/timers.ts";
-import { CapturedOutput, createOutputWriter } from "./captured-output.ts";
+import { createOutputWriter } from "./captured-operation.ts";
+import { CapturedOutput } from "./captured-output.ts";
 import { ModeLeaseManager, type ModeController, type ModeLeaseError } from "./mode-lease.ts";
 import { fromTerminalMode, toTerminalMode, type StdioTerminalMode } from "./stdio-mode.ts";
 import { concatBytes, describeCause, modeReportError, streamIsRaw } from "./stdio-utils.ts";

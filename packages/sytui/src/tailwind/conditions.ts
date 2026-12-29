@@ -127,6 +127,47 @@ function attrConditions(s: Extract<Simple, { t: "attr" }>): Condition[] {
   return unsupported(`attribute operator ${s.op}`);
 }
 
+function pseudoConditions(s: Extract<Simple, { t: "pseudo" }>, owner: string): Condition[] {
+  if (s.element) return unsupported(`pseudo-element ::${s.name}`);
+  if (s.args === undefined) return plainPseudoConditions(s);
+  if (s.name === "is" || s.name === "where" || s.name === "matches") {
+    // Tailwind's `ltr:`/`rtl:` list `:dir()` beside its `[dir]` fallbacks; `:dir()` is the nearest-wins one.
+    const dir = s.args.map(directionOf).find((found) => found !== undefined);
+    if (dir !== undefined) return [dir];
+    return [argConditions(s.args, owner)];
+  }
+  if (s.name === "has") return [hasConditions(s.args, owner)];
+  if (s.name === "not") return [{ kind: "not", inner: argConditions(s.args, owner) }];
+  if (s.name === "nth-child") return nthChildConditions(s.raw);
+  return unsupported(`:${s.name}`);
+}
+
+/** A pseudo-class written without an argument list. */
+function plainPseudoConditions(s: Extract<Simple, { t: "pseudo" }>): Condition[] {
+  const state = STATE_BY_PSEUDO[s.name];
+  if (state !== undefined) return [{ kind: "state", name: state }];
+  // `:enabled` is every node without the disabled state; `:only-child` is both ends at once.
+  if (s.name === "enabled") return [{ kind: "not", inner: { kind: "state", name: "disabled" } }];
+  if (s.name === "read-only" || s.name === "placeholder-shown") {
+    const name = s.name === "read-only" ? "html-readonly" : "html-placeholder-shown";
+    return [{ kind: "attr", namespace: "aria", name, op: "equal", value: "true" }];
+  }
+  if (s.name === "only-child") {
+    return [
+      { kind: "state", name: "first" },
+      { kind: "state", name: "last" },
+    ];
+  }
+  if (s.name === "nth-child") return nthChildConditions(s.raw);
+  return unsupported(`:${s.name}`);
+}
+
+function nthChildConditions(raw: string): Condition[] {
+  const arg = raw.trim().toLowerCase();
+  if (arg === "odd" || arg === "even") return [{ kind: "state", name: arg }];
+  return unsupported(`:nth-child(${arg})`);
+}
+
 function simpleConditions(s: Simple, owner: string): Condition[] {
   switch (s.t) {
     case "univ":
@@ -140,41 +181,8 @@ function simpleConditions(s: Simple, owner: string): Condition[] {
       return unsupported(`${s.t} selector`);
     case "attr":
       return attrConditions(s);
-    case "pseudo": {
-      if (s.element) return unsupported(`pseudo-element ::${s.name}`);
-      const state = STATE_BY_PSEUDO[s.name];
-      if (state !== undefined && s.args === undefined) return [{ kind: "state", name: state }];
-      // `:enabled` is every node without the disabled state; `:only-child` is both ends at once.
-      if (s.name === "enabled" && s.args === undefined) {
-        return [{ kind: "not", inner: { kind: "state", name: "disabled" } }];
-      }
-      if ((s.name === "read-only" || s.name === "placeholder-shown") && s.args === undefined) {
-        const name = s.name === "read-only" ? "html-readonly" : "html-placeholder-shown";
-        return [{ kind: "attr", namespace: "aria", name, op: "equal", value: "true" }];
-      }
-      if (s.name === "only-child" && s.args === undefined) {
-        return [
-          { kind: "state", name: "first" },
-          { kind: "state", name: "last" },
-        ];
-      }
-      if (s.name === "nth-child") {
-        const arg = s.raw.trim().toLowerCase();
-        if (arg === "odd" || arg === "even") return [{ kind: "state", name: arg }];
-        return unsupported(`:nth-child(${arg})`);
-      }
-      if ((s.name === "is" || s.name === "where" || s.name === "matches") && s.args !== undefined) {
-        // Tailwind's `ltr:`/`rtl:` list `:dir()` beside its `[dir]` fallbacks; `:dir()` is the nearest-wins one.
-        const dir = s.args.map(directionOf).find((found) => found !== undefined);
-        if (dir !== undefined) return [dir];
-        return [argConditions(s.args, owner)];
-      }
-      if (s.name === "has" && s.args !== undefined) return [hasConditions(s.args, owner)];
-      if (s.name === "not" && s.args !== undefined) {
-        return [{ kind: "not", inner: argConditions(s.args, owner) }];
-      }
-      return unsupported(`:${s.name}`);
-    }
+    case "pseudo":
+      return pseudoConditions(s, owner);
     default:
       return unreachable(s);
   }

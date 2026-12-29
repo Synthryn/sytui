@@ -84,6 +84,8 @@ export function attachNativeFacade<State>(
     runStart.open();
     activeRuns += 1;
   };
+  const closeAs = (kind: "close" | "dispose") =>
+    closeWithBridge(app, bridge, kind, activeRuns > 0, runStart.pending(), reportedNativeFailure);
   const environment = (): SytuiEnvironment => detectEnvironment({ capabilities: app.capabilities });
   const terminal = gatedTerminal(app, bridge);
   const title = nativeTerminalTitle(terminal, environment);
@@ -151,15 +153,7 @@ export function attachNativeFacade<State>(
         if (activeRuns === 0) runStart.clear();
       }
     },
-    close: async () =>
-      closeWithBridge(
-        app,
-        bridge,
-        "close",
-        activeRuns > 0,
-        runStart.pending(),
-        reportedNativeFailure,
-      ),
+    close: async () => closeAs("close"),
     invalidate: async () => {
       try {
         bridge.prepare();
@@ -179,15 +173,7 @@ export function attachNativeFacade<State>(
         await observeNativeFailure(closeAfterFailure(app, bridge, cause));
       }
     },
-    dispose: async () =>
-      closeWithBridge(
-        app,
-        bridge,
-        "dispose",
-        activeRuns > 0,
-        runStart.pending(),
-        reportedNativeFailure,
-      ),
+    dispose: async () => closeAs("dispose"),
   });
   return shareAppTerminalLoan(app, facade);
 }

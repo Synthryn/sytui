@@ -22,10 +22,18 @@ import {
   type TerminalScreenOptions,
 } from "./screen.ts";
 import { concatBytes } from "./stdio-utils.ts";
-
-type OutputWrite = (bytes: Uint8Array, callback?: WriteCallback) => boolean;
-type CapturedWrite = (...arguments_: unknown[]) => boolean;
-type WriteCallback = (error?: Error) => void;
+import {
+  asOutputError,
+  callbackValue,
+  createOperation,
+  inheritedWrite,
+  isOutputWriteMethod,
+  operationResult,
+  type CapturedWrite,
+  type OutputOperation,
+  type OutputWrite,
+  type WriteCallback,
+} from "./captured-operation.ts";
 
 const MAX_CAPTURED_OUTPUT_BYTES = 4_194_304;
 const MAX_CAPTURED_WRITES = 1_024;
@@ -35,43 +43,7 @@ interface OutputEvents {
   removeListener(event: string, listener: (...arguments_: unknown[]) => void): unknown;
 }
 
-interface OutputOperation {
-  readonly bytes: Uint8Array;
-  readonly callbacks: readonly WriteCallback[];
-  readonly capturedBytes: number;
-  readonly retainedWrites: number;
-  readonly kind: "captured" | "frame" | "control" | "composed";
-  /** Requested footer height when the operation was queued; its bytes are laid out for it. */
-  readonly footerHeight: number;
-  /** Builds the final bytes from the dispatch-time geometry, for operations that move the screen. */
-  readonly compose: ((geometry: TerminalScreenGeometry) => Uint8Array) | undefined;
-  callbackSettled: boolean;
-  returned: boolean;
-  drained: boolean;
-  done: boolean;
-  error: Error | undefined;
-  resolve: (() => void) | undefined;
-  reject: ((error: Error) => void) | undefined;
-}
-
-type OutputWriteMethod = (...arguments_: unknown[]) => unknown;
 const CAPTURE_LEASES = new WeakMap<object, symbol>();
-
-export function createOutputWriter(output: object): OutputWrite {
-  const value = Reflect.get(output, "write") as unknown;
-  if (!isOutputWriteMethod(value)) throw new TypeError("stdio output must be writable");
-  return (bytes: Uint8Array, callback?: WriteCallback): boolean => {
-    const result = Reflect.apply(
-      value,
-      output,
-      callback === undefined ? [bytes] : [bytes, callback],
-    );
-    if (typeof result !== "boolean") {
-      throw new TypeError("stdio output write must return boolean");
-    }
-    return result;
-  };
-}
 
 export type CaptureRoute = (rows: readonly string[]) => void | Promise<void>;
 
@@ -831,69 +803,6 @@ export class CapturedOutput {
       throw new Error("stdio output is already owned or its writer provenance is invalid");
     }
   }
-}
-
-function createOperation(
-  bytes: Uint8Array,
-  callbacks: readonly WriteCallback[],
-  capturedBytes: number,
-  retainedWrites: number,
-  kind: OutputOperation["kind"],
-  footerHeight: number,
-  compose?: OutputOperation["compose"],
-): OutputOperation {
-  return {
-    bytes,
-    callbacks,
-    capturedBytes,
-    retainedWrites,
-    kind,
-    footerHeight,
-    compose,
-    callbackSettled: false,
-    returned: false,
-    drained: false,
-    done: false,
-    error: undefined,
-    resolve: undefined,
-    reject: undefined,
-  };
-}
-
-function operationResult(operation: OutputOperation): boolean | Promise<void> {
-  if (operation.error !== undefined) throw operation.error;
-  if (operation.done) return true;
-  const { promise, resolve, reject } = Promise.withResolvers<void>();
-  operation.resolve = resolve;
-  operation.reject = reject;
-  return promise;
-}
-
-function callbackValue(first: unknown, second: unknown): WriteCallback | undefined {
-  const callback =
-    typeof first === "function" ? first : typeof second === "function" ? second : null;
-  if (callback === null) return undefined;
-  return (error?: Error): void => {
-    Reflect.apply(callback, undefined, error === undefined ? [] : [error]);
-  };
-}
-
-function inheritedWrite(output: object): unknown {
-  let prototype = Reflect.getPrototypeOf(output);
-  while (prototype !== null) {
-    const descriptor = Object.getOwnPropertyDescriptor(prototype, "write");
-    if (descriptor !== undefined) return descriptor.value;
-    prototype = Reflect.getPrototypeOf(prototype);
-  }
-  return undefined;
-}
-
-function isOutputWriteMethod(value: unknown): value is OutputWriteMethod {
-  return typeof value === "function";
-}
-
-function asOutputError(cause: unknown, fallback: string): Error {
-  return cause instanceof Error ? cause : new Error(fallback);
 }
 
 /** The capture holding the process's own stdout, and where a split footer sends its rows. */
