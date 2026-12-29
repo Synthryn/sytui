@@ -14,6 +14,7 @@ mod break_data_ranges_1;
 mod break_data_ranges_2;
 mod break_rules;
 mod break_types;
+mod dictionary;
 mod window;
 mod wrapping;
 

@@ -16,13 +16,16 @@ use super::{
         is_unresolved_quote_boundary, is_word, is_word_initial_hyphen,
     },
     break_types::{BreakClass, BreakContext, BreakInfo},
+    dictionary::allow_word_breaks,
 };
 
 pub(super) fn classify_boundaries(clusters: &[UnicodeCluster]) -> Vec<LineBreakOpportunity> {
     let context = build_break_context(clusters);
-    (0..clusters.len().saturating_sub(1))
+    let mut boundaries: Vec<LineBreakOpportunity> = (0..clusters.len().saturating_sub(1))
         .map(|index| classify_boundary(clusters, index, &context))
-        .collect()
+        .collect();
+    allow_word_breaks(clusters, &context.infos, &mut boundaries);
+    boundaries
 }
 
 /// The two clusters around one boundary and everything the rules read about them.
