@@ -113,10 +113,19 @@ function helperFailure(reason: "exit" | "size" | "time"): ClipboardOutcome {
   };
 }
 
+/** The names plain text goes by; `xclip` and `xsel` copies are often only the X11 ones. */
+const TEXT_TYPES = ["text/plain", "text/plain;charset=utf-8", "UTF8_STRING", "STRING"];
+
+/** A requested type, and the name the clipboard holds it under. */
+type Offer = readonly [mime: string, held: string];
+
 /** The types to ask a helper for: those requested that the clipboard says it holds. */
-function offered(listing: Uint8Array, requested: readonly string[]): readonly string[] {
+function offered(listing: Uint8Array, requested: readonly string[]): readonly Offer[] {
   const held = new Set(Buffer.from(listing).toString("utf8").split(/\r?\n/u));
-  return requested.filter((type) => held.has(type));
+  return requested.flatMap((mime) => {
+    const name = (mime === "text/plain" ? TEXT_TYPES : [mime]).find((type) => held.has(type));
+    return name === undefined ? [] : [[mime, name] as const];
+  });
 }
 
 /** Read the clipboard of this machine with `wl-paste`, `xclip`, `pbpaste` or PowerShell. */
@@ -134,7 +143,9 @@ export function localClipboardHelper(
         message: "no local clipboard helper reads this selection here",
       };
     }
-    let types: readonly string[] = mimeTypes.filter((type) => type === "text/plain");
+    let types: readonly Offer[] = mimeTypes
+      .filter((type) => type === "text/plain")
+      .map((type) => [type, type] as const);
     if (helper.list !== undefined) {
       const listing = await run(helper.list, env, MAX_LIST_BYTES, timeoutMs);
       if ("failed" in listing) return helperFailure(listing.failed);
@@ -142,8 +153,8 @@ export function localClipboardHelper(
     }
     const items: { mime: string; bytes: Uint8Array }[] = [];
     let total = 0;
-    for (const mime of types.slice(0, maxItems)) {
-      const read = await run(helper.read(mime), env, maxBytes - total, timeoutMs);
+    for (const [mime, held] of types.slice(0, maxItems)) {
+      const read = await run(helper.read(held), env, maxBytes - total, timeoutMs);
       if ("failed" in read) return helperFailure(read.failed);
       if (read.bytes.length === 0) continue;
       total += read.bytes.length;

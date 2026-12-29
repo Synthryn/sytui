@@ -173,6 +173,14 @@ All notable changes to SyTUI are documented here. The format follows
 
 ### Fixed
 
+- Notifications: none is sent while you are typing in a terminal that reports no focus, a long or
+  non-ASCII one arrives whole inside GNU screen, and closing the app during `withTerminal` still
+  puts your window title back.
+- The clipboard helper reads text copied by `xclip` or `xsel`, and a clipboard read can name the
+  application in the terminal's permission prompt (`appName`).
+- A selection is copied by default inside tmux.
+- Split-footer rows that have not reached the terminal are printed when the process exits.
+
 - Bar charts start at zero, place series side by side and hang negative bars below zero. Value ticks
   are evenly labelled, and series differ in colour and mark on cells.
 - Date and time fields respond to clicks on their whole box, and right-to-left dates, times and

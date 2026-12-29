@@ -105,6 +105,8 @@ export interface SytuiClipboardItem {
 }
 
 export interface SytuiClipboardReadOptions {
+  /** The name the terminal shows when it asks the person for permission. */
+  readonly appName?: string;
   /**
    * Where the terminal offers no read, ask a helper program of this machine: `wl-paste`, `xclip`,
    * `pbpaste` or PowerShell. Never used over SSH or Mosh. Default false.
@@ -237,7 +239,10 @@ export interface SytuiNotifyOptions {
   readonly bell?: boolean;
   /** The application's name, shown by the Kitty notification protocol (`osc99`) only. */
   readonly appName?: string;
-  /** Send even while the terminal window reports it has the focus. Default false. */
+  /**
+   * Send even while the person is at this window: it reports the focus, or, where no report has
+   * come, a key or click arrived in the last ten seconds. Default false.
+   */
   readonly always?: boolean;
 }
 

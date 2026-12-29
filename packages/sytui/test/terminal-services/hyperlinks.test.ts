@@ -17,6 +17,7 @@ const enabled = (variables: Variables, setting: boolean | "auto" = "auto"): bool
 describe("hyperlinksEnabled", () => {
   it.each<readonly [string, Variables]>([
     ["Kitty", { KITTY_WINDOW_ID: "1" }],
+    ["Alacritty", { ALACRITTY_SOCKET: "/tmp/a.sock" }],
     ["Kitty over SSH", { TERM: "xterm-kitty", SSH_TTY: "/dev/pts/1" }],
     ["Ghostty", { TERM_PROGRAM: "ghostty" }],
     ["WezTerm", { TERM_PROGRAM: "WezTerm" }],

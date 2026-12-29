@@ -98,7 +98,7 @@ describe("application-written terminal sequences", () => {
           return Promise.resolve();
         },
       },
-      gate: { write: (send) => returned.promise.then(send) },
+      gate: { lent: true, write: (send) => returned.promise.then(send) },
     });
     const receipt = write(PROGRESS);
     await Promise.resolve();

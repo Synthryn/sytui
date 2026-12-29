@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { writeSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
 import {
   nativeTerminalTitle,
   UNAVAILABLE_TERMINAL_TITLE,
@@ -7,6 +8,11 @@ import { detectEnvironment } from "../../src/terminal-services/environment.ts";
 import { terminalSafe } from "../../src/terminal-services/terminal-safe.ts";
 
 const text = (bytes: Uint8Array): string => Buffer.from(bytes).toString("utf8");
+
+vi.mock("node:fs", async (original) => ({
+  ...(await original<typeof import("node:fs")>()),
+  writeSync: vi.fn(() => 0),
+}));
 
 function titled(failure?: string, environment?: Record<string, string>) {
   const written: string[] = [];
@@ -59,7 +65,11 @@ describe("terminal title", () => {
     await terminalTitle("t");
     await restore();
     await terminalTitle("u");
-    expect(written).toEqual(["\x1b[22;2t\x1b]2;t\x07", "\x1b]2;\x07\x1b[23;2t", "\x1b[22;2t\x1b]2;u\x07"]);
+    expect(written).toEqual([
+      "\x1b[22;2t\x1b]2;t\x07",
+      "\x1b]2;\x07\x1b[23;2t",
+      "\x1b[22;2t\x1b]2;u\x07",
+    ]);
   });
 
   it("restores WezTerm by name, and restores on process exit only while pushed", async () => {
@@ -109,5 +119,28 @@ describe("hostile text written to a terminal", () => {
 
   it("removes every control but newline and tab from text an app writes itself", () => {
     expect(terminalSafe("a\u001b[31mb\u009b2J\r\n\tc\u0000\u007f")).toBe("a[31mb2J\n\tc");
+  });
+});
+
+describe("closing while another program has the terminal", () => {
+  it("still puts the person's title back", async () => {
+    let lent = false;
+    const title = nativeTerminalTitle({
+      session: { writeTerminalSequence: () => Promise.resolve() },
+      gate: {
+        get lent() {
+          return lent;
+        },
+        write: (send, _accepted, dropped) => (lent ? Promise.resolve(dropped) : send()),
+      },
+    });
+    await title.terminalTitle("editing");
+    lent = true;
+    await title.restore();
+    const [fd, bytes] = vi.mocked(writeSync).mock.calls.at(-1) ?? [];
+    expect([fd, Buffer.from(bytes as unknown as Uint8Array).toString()]).toEqual([
+      1,
+      "\x1b]2;\x07\x1b[23;2t",
+    ]);
   });
 });

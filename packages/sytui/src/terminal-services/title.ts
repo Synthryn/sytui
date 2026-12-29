@@ -79,5 +79,15 @@ export function nativeTerminalTitle(
     if (push) setPushed(false);
     return refused(outcome.available ? "failed" : "unavailable", outcome.message);
   };
-  return { terminalTitle, restore: async () => void (await pop()) };
+  const restore = async (): Promise<void> => {
+    // A write that waits for the loan to end is dropped when the app closes during it, so the
+    // person's title is put back straight away.
+    if (pushed && bridge.gate?.lent === true) {
+      setPushed(false);
+      atExit();
+      return;
+    }
+    await pop();
+  };
+  return { terminalTitle, restore };
 }

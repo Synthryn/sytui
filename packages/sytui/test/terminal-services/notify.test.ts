@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { detectEnvironment } from "../../src/terminal-services/environment.ts";
 import { nativeNotify, UNAVAILABLE_NOTIFY } from "../../src/terminal-services/notify.ts";
+import {
+  noteTerminalInput,
+  reportTerminalFocus,
+  resetTerminalFocus,
+} from "../../src/runtime/terminal-focus.ts";
 import type { SytuiNotifyOptions } from "../../src/capabilities.ts";
 
 const text = (bytes: Uint8Array): string => Buffer.from(bytes).toString("utf8");
@@ -33,7 +38,9 @@ describe("notify routes", () => {
       bell: false,
       acceptance: "unconfirmed",
     });
-    expect(written).toEqual(["\x1b]99;i=n1:d=0:u=2;Build\x1b\\\x1b]99;i=n1:d=1:p=body;done\x1b\\"]);
+    expect(written).toEqual([
+      "\x1b]99;i=n1:d=0:u=2:o=unfocused;Build\x1b\\\x1b]99;i=n1:d=1:p=body;done\x1b\\",
+    ]);
   });
 
   it.each([
@@ -59,7 +66,9 @@ describe("notify routes", () => {
       route: "osc99",
       wrap: "tmux",
     });
-    expect(written).toEqual(["\x1bPtmux;\x1b\x1b]99;i=n1:u=1;Build\x1b\x1b\\\x1b\\\x07"]);
+    expect(written).toEqual([
+      "\x1bPtmux;\x1b\x1b]99;i=n1:u=1:o=unfocused;Build\x1b\x1b\\\x1b\\\x07",
+    ]);
   });
 
   it("wraps for screen and reports the wrap", async () => {
@@ -72,7 +81,7 @@ describe("notify routes", () => {
     const { notify, written } = notifier({ STY: "1", KITTY_WINDOW_ID: "1" });
     await notify(message);
     expect(written).toEqual([
-      "\x1bP\x1b]99;i=n1:d=0:u=1:e=1;QnVpbGQ=\x07\x1b]99;i=n1:d=1:p=body:e=1;ZG9uZQ==\x07\x1b\\",
+      "\x1bP\x1b]99;i=n1:d=0:u=1:o=unfocused:e=1;QnVpbGQ=\x07\x1b]99;i=n1:d=1:p=body:e=1;ZG9uZQ==\x07\x1b\\",
     ]);
   });
 
@@ -80,7 +89,7 @@ describe("notify routes", () => {
     const { notify, written } = notifier({ KITTY_WINDOW_ID: "1" });
     await notify({ title: "t", body: "é".repeat(1500), id: "n1", appName: "Sy" });
     const chunks = (written[0] ?? "").split("\x1b\\").filter(Boolean);
-    expect(chunks[0]).toBe("\x1b]99;i=n1:d=0:u=1:f=U3k=;t");
+    expect(chunks[0]).toBe("\x1b]99;i=n1:d=0:u=1:o=unfocused:f=U3k=;t");
     expect(chunks.slice(1).map((chunk) => chunk.split(";").at(-1))).toEqual([
       "é".repeat(1024),
       "é".repeat(476),
@@ -122,6 +131,19 @@ describe("notify routes", () => {
       reason: "unsupported",
     });
     expect([...apple.written, ...mosh.written]).toEqual([]);
+  });
+});
+
+describe("notify while the person is here", () => {
+  it("counts a recent key press as focus where the terminal reports none", async () => {
+    const { notify, written } = notifier({ KITTY_WINDOW_ID: "1" });
+    noteTerminalInput();
+    await expect(notify(message)).resolves.toMatchObject({ emitted: false, reason: "focused" });
+    await expect(notify({ ...message, always: true })).resolves.toMatchObject({ emitted: true });
+    expect(written[0]).not.toContain("o=unfocused");
+    reportTerminalFocus(false);
+    await expect(notify(message)).resolves.toMatchObject({ emitted: true });
+    resetTerminalFocus();
   });
 });
 

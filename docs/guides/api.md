@@ -237,7 +237,14 @@ commands. `prefixConflicts: "diagnose"` keeps the overlap and reports it in
 import { compileKeymap, run, useAction } from "@synthryn/sytui";
 
 const keymap = compileKeymap(
-  [{ id: "palette.open", title: "open palette", source: "application", keys: "g g" }],
+  [
+    {
+      id: "palette.open",
+      title: "open palette",
+      source: "application",
+      keys: "g g",
+    },
+  ],
   { timeoutMs: 1_000 },
 );
 if (!keymap.ok) throw new Error(keymap.error.code);
@@ -266,7 +273,9 @@ const onCommand = (invocation: SytuiCommandInvocation): void => {
   }
 };
 
-await run(<span>ready</span>, { interactionOptions: { onCommand } }).waitUntilExit();
+await run(<span>ready</span>, {
+  interactionOptions: { onCommand },
+}).waitUntilExit();
 ```
 
 Use observers only for cross-cutting logging or an embedding that owns the
@@ -459,7 +468,9 @@ function EditButton({ file }: { readonly file: string }) {
   const app = useApp();
   const edit = () =>
     app.withTerminal(async () => {
-      const editor = spawn(process.env.EDITOR ?? "vi", [file], { stdio: "inherit" });
+      const editor = spawn(process.env.EDITOR ?? "vi", [file], {
+        stdio: "inherit",
+      });
       await once(editor, "close");
     });
   return <button onClick={edit}>Edit</button>;
@@ -596,7 +607,9 @@ const theme = `${componentThemeCss({ "--color-primary": "#56d6c9" })}
   --color-success: #57d88a;
 }`;
 
-await run(<span className="text-success">ready</span>, { tailwind: { theme } }).waitUntilExit();
+await run(<span className="text-success">ready</span>, {
+  tailwind: { theme },
+}).waitUntilExit();
 ```
 
 The app-wide `theme` option of `run` sets the matching component tokens at the
@@ -620,7 +633,9 @@ import { readFileSync } from "node:fs";
 import { run } from "@synthryn/sytui";
 
 const theme = readFileSync("globals.css", "utf8");
-await run(<span className="bg-popover">menu</span>, { tailwind: { theme } }).waitUntilExit();
+await run(<span className="bg-popover">menu</span>, {
+  tailwind: { theme },
+}).waitUntilExit();
 ```
 
 ### Light and dark terminals
@@ -854,7 +869,9 @@ export function Status() {
   );
 }
 
-export const outsideReact = detectEnvironment({ environment: { TERM_PROGRAM: "ghostty" } });
+export const outsideReact = detectEnvironment({
+  environment: { TERM_PROGRAM: "ghostty" },
+});
 ```
 
 ### `useEnvironment()`
@@ -891,7 +908,7 @@ change, so a memoized child sees it. `subscribe` is the same signal for code out
 | `keyboardProtocol`  | `kitty`, `legacy`, `unknown`                                                                                                           | Inferred from the terminal; tmux, screen and Mosh are `legacy`. No probe reply reaches TypeScript, so this is never `observed`.                                                                                                                             |
 | `superKey`          | `unbound-only`, `unavailable`, `unknown`                                                                                               | `unbound-only`: Super/Cmd chords arrive through the Kitty keyboard protocol except the ones the terminal binds itself. See [Limitations](../limitations.md#super-and-cmd).                                                                                  |
 | `clipboard`         | `osc52`, `unavailable`, `unknown`                                                                                                      | The `clipboard` capability when observed; otherwise a per-terminal table.                                                                                                                                                                                   |
-| `notifications`     | `osc99`, `osc9`, `osc777`, `none`                                                                                                      | Kitty reads OSC 99; Ghostty, WezTerm, iTerm2 and Rex read OSC 9; foot and Windows Terminal (1.26) read OSC 777; Apple Terminal, VS Code and Mosh have none. Unidentified terminals fall back to OSC 777 (`unknown`).                                                 |
+| `notifications`     | `osc99`, `osc9`, `osc777`, `none`                                                                                                      | Kitty reads OSC 99; Ghostty, WezTerm, iTerm2 and Rex read OSC 9; foot and Windows Terminal (1.26) read OSC 777; Apple Terminal, VS Code and Mosh have none. Unidentified terminals fall back to OSC 777 (`unknown`).                                        |
 
 ### `useClipboard()`
 
@@ -956,7 +973,10 @@ export function Attach(props: { readonly onFile: (name: string, bytes: Uint8Arra
       tabIndex={0}
       onPaste={(event) => {
         void clipboard
-          .receivePaste(event.text, { maxBytes: 4 * 1024 * 1024, mimeTypes: ["image/png"] })
+          .receivePaste(event.text, {
+            maxBytes: 4 * 1024 * 1024,
+            mimeTypes: ["image/png"],
+          })
           .then((receipt) => {
             if (!receipt.ok) return;
             for (const file of receipt.files) {
@@ -979,6 +999,8 @@ Options of `read` and `receivePaste`:
 | Option             | Default                                         | Meaning                                                                   |
 | ------------------ | ----------------------------------------------- | ------------------------------------------------------------------------- |
 | `mimeTypes`        | PNG, JPEG, WebP, GIF images and `text/uri-list` | The types to ask for.                                                     |
+| `appName`          | `Terminal app`                                  | The name the terminal shows when it asks for permission.                  |
+| `appName`          | `Terminal app`                                  | The name the terminal shows when it asks for permission.                  |
 | `maxBytes`         | 8 MiB                                           | Most decoded bytes across all items; more is `SYTUI_CLIPBOARD_TOO_LARGE`. |
 | `maxItems`         | 16                                              | Most items; more is `SYTUI_CLIPBOARD_TOO_LARGE`.                          |
 | `timeoutMs`        | 15000                                           | Wait for the terminal, including the time it asks the user.               |
@@ -1030,6 +1052,14 @@ forces `bell`, `osc99`, `osc9` or `osc777`, or turns notifications `off`:
 | `osc9`   | `ESC ] 9 ; <title>: <body> BEL` (a space before a leading digit)                                 | not carried         |
 | `osc777` | `ESC ] 777 ; notify ; <title> ; <body> BEL` (a `;` in the title becomes `,`)                     | not carried         |
 | `bell`   | `BEL`                                                                                            | not carried         |
+
+While the person is at this window nothing is sent (`focused`) unless `always` is set: the terminal
+reports the focus, or, where no report has come, a key or click arrived in the last ten seconds. The
+Kitty form also says to show it only when the window has no focus.
+
+While the person is at this window nothing is sent (`focused`) unless `always` is set: the terminal
+reports the focus, or, where no report has come, a key or click arrived in the last ten seconds. The
+Kitty form also says to show it only when the window has no focus.
 
 A Kitty title or body over 2,048 bytes is split into several chunks, `appName` is sent as its
 application name, and inside screen the text is sent as base64 and the chunks end with BEL.

@@ -102,6 +102,8 @@ export interface NotificationFields {
   readonly title: string;
   readonly body: string;
   readonly urgency: SytuiNotificationUrgency;
+  /** Show it even while the terminal window has the focus. */
+  readonly always?: boolean;
   readonly id: string;
   /** Only the Kitty protocol carries it. */
   readonly appName?: string | undefined;
@@ -131,7 +133,8 @@ export function encodeNotification(
     ];
     const application =
       fields.appName === undefined ? "" : `:f=${Buffer.from(fields.appName).toString("base64")}`;
-    const head = `:u=${URGENCY_CODE[fields.urgency]}${application}`;
+    const occasion = fields.always ? "" : ":o=unfocused";
+    const head = `:u=${URGENCY_CODE[fields.urgency]}${occasion}${application}`;
     return ENCODER.encode(
       chunks
         .map(({ text, part }, index) => {

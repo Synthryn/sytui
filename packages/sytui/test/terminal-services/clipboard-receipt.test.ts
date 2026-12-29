@@ -107,6 +107,19 @@ describe("local clipboard helper", () => {
           ok: true,
           items: [{ mime: "image/png", bytes: Buffer.from("0123456789") }],
         });
+        // An xclip or xsel copy offers only the X11 text names.
+        writeFileSync(
+          xclip,
+          '#!/bin/sh\ncase "$5" in TARGETS) printf "TARGETS\\nUTF8_STRING\\n";; UTF8_STRING) printf held;; esac\n',
+        );
+        expect(await helper({ ...request, mimeTypes: ["text/plain"] })).toEqual({
+          ok: true,
+          items: [{ mime: "text/plain", bytes: Buffer.from("held") }],
+        });
+        writeFileSync(
+          xclip,
+          '#!/bin/sh\nif [ -n "$HANG" ]; then exec sleep 30; fi\ncase "$5" in TARGETS) printf "TARGETS\\nimage/png\\n";; *) printf 0123456789;; esac\n',
+        );
         expect(await helper({ ...request, maxBytes: 4 })).toMatchObject({
           code: "SYTUI_CLIPBOARD_TOO_LARGE",
         });

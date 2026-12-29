@@ -15,9 +15,23 @@ export function reportTerminalFocus(value: boolean): void {
   for (const listener of listeners) listener(value);
 }
 
+/** How long a key press or click stands for a focus report a terminal never sent. */
+const INPUT_MEANS_FOCUS_MS = 10_000;
+let lastInput: number | null = null;
+
+/** A key press or click reached the app, so the person is at this window. */
+export function noteTerminalInput(): void {
+  lastInput = performance.now();
+}
+
+export function typedRecently(): boolean {
+  return lastInput !== null && performance.now() - lastInput < INPUT_MEANS_FOCUS_MS;
+}
+
 /** A new app starts with no report. */
 export function resetTerminalFocus(): void {
   focused = null;
+  lastInput = null;
 }
 
 export function onTerminalFocusChange(listener: (focused: boolean) => void): () => void {
