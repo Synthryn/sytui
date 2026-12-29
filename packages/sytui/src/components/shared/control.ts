@@ -52,7 +52,7 @@ const PADDING: Readonly<Record<ControlSize, string>> = {
  */
 export const focusRing = ({ drawing, size }: Control): string =>
   drawing === "cells" && size === "small"
-    ? "data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[selected]:data-[focus-visible]:bg-ring data-[selected]:data-[focus-visible]:text-ring-foreground data-[focus-visible]:underline"
+    ? "data-[focus-visible]:bg-ring data-[focus-visible]:text-ring-foreground data-[hovered]:data-[focus-visible]:bg-ring data-[hovered]:data-[focus-visible]:text-ring-foreground data-[selected]:data-[focus-visible]:bg-ring data-[selected]:data-[focus-visible]:text-ring-foreground data-[focus-visible]:underline"
     : `data-[focus-visible]:ring-2 data-[focus-visible]:ring-ring${
         // On cells the ring is drawn on the control's own fill, so a filled one rings in its text colour.
         drawing === "cells" ? " data-[selected]:data-[focus-visible]:ring-primary-foreground" : ""

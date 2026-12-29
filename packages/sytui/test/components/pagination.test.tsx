@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Pagination } from "../../src/components/pagination/index.ts";
 import { pageItems } from "../../src/components/pagination/page-items.ts";
 import { I18nProvider } from "../../src/components/shared/i18n.ts";
+import { focusedText } from "./list-support.ts";
 import { mount, unmountAll, type Mounted } from "./support.ts";
 
 const current = (view: Mounted): (string | undefined)[] =>
@@ -70,5 +71,30 @@ describe("Pagination", () => {
     const view = await mount(h(I18nProvider, { locale: "de-DE" }, h(Pagination, { pageCount: 3 })));
     view.getByRole("navigation", { name: "Seitennummerierung" });
     expect(view.getByText("Weiter", { exact: false }).text).toContain("Weiter");
+  });
+
+  it("keeps the focus on the end page when an arrow reaches it", async () => {
+    const view = await mount(h(Pagination, { pageCount: 2 }), { painted: true });
+    // The first Tab shows the focus on page 1; page 2 and Next follow.
+    await view.user.keyboard("{Tab}{Tab}{Tab}");
+    await view.user.keyboard("{Enter}");
+    expect(current(view)).toEqual(["Page 2"]);
+    expect(focusedText()).toBe("2");
+  });
+
+  it("keeps the current page's fill under the pointer", async () => {
+    const view = await mount(h(Pagination, { pageCount: 3 }), { painted: true });
+    await view.user.hover(view.getByText("2"));
+    const other = view.cell("2").background;
+    await view.user.hover(view.getByText("1"));
+    expect(view.cell("1").background).not.toEqual(other);
+  });
+
+  it("uses no drawing glyph that ASCII lacks", async () => {
+    const view = await mount(h(Pagination, { pageCount: 20 }), {
+      styleEnvironment: { ascii: true },
+    });
+    expect(view.frame()).toContain("...");
+    expect(view.frame()).not.toMatch(/[‹›…]/u);
   });
 });

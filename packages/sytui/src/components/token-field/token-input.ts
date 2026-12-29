@@ -3,10 +3,12 @@ import type { Key } from "react-stately";
 import { omitUndefined } from "../../runtime/optional.ts";
 import { Button } from "../button/button.ts";
 import { FormStateContext } from "../form/form-context.ts";
-import { ControlSizeContext, useControl, type ControlSize } from "../shared/control.ts";
+import { Icon } from "../icon/icon.ts";
+import { ControlSizeContext, useControl, type TextSize } from "../shared/control.ts";
 import type { KeyboardEvent, PointerEvent } from "../shared/events.ts";
 import { FieldGroupContext, fieldBox } from "../shared/field-surface.ts";
 import { useHover } from "../shared/hover.ts";
+import { mirrorRow, useLocale } from "../shared/i18n.ts";
 import {
   toIntrinsicProps,
   useRenderProps,
@@ -36,7 +38,7 @@ export interface TokenInputProps extends Pick<
   id?: string;
   placeholder?: string;
   /** The height of the box while its tokens fit one line; it grows as they wrap. */
-  size?: ControlSize;
+  size?: TextSize;
   autoFocus?: boolean;
 }
 
@@ -65,7 +67,9 @@ function TokenList(props: { state: TokenFieldState }): ReactElement {
           Tag,
           { id: token.id, textValue: token.id, className: "max-w-full" },
           createElement("span", { className: "truncate" }, token.id),
-          removable ? createElement(Button, { slot: "remove" }, "×") : null,
+          removable
+            ? createElement(Button, { slot: "remove" }, createElement(Icon, { name: "close" }))
+            : null,
         ),
     }),
   );
@@ -77,6 +81,8 @@ export function TokenInput(props: TokenInputProps): ReactElement {
   if (state === null) throw new Error("A TokenInput belongs inside a TokenField");
   const form = useContext(FormStateContext);
   const control = useControl(props.size);
+  const { direction } = useLocale();
+  const [typing, setTyping] = useState(false);
   const tags = useHandleRef();
   const [within, setWithin] = useState(false);
   const { hoverProps, isHovered } = useHover({ isDisabled: state.isDisabled });
@@ -90,10 +96,16 @@ export function TokenInput(props: TokenInputProps): ReactElement {
     isRequired,
   };
   const box = control.box.replace(/(?<=^| )h-/u, "min-h-");
+  // One row of cells fills for focus only while the text has it: a focused token shows its own. The
+  // box itself is never focused, so the other focus variant draws nothing on it.
+  const textAway = control.drawing === "cells" && control.size === "small" && !typing;
   const resolved = useRenderProps({
     ...props,
     values,
-    defaultClassName: `${fieldBox({ ...control, box }, "focus-within")} flex-wrap gap-1 min-w-[12ch]`,
+    defaultClassName: mirrorRow(
+      `${fieldBox({ ...control, box }, textAway ? "data-[focus-visible]" : "focus-within")} flex flex-row flex-wrap gap-1 min-w-[12ch]`,
+      direction,
+    ),
     hasCaret: true,
   });
   const onKeyDown = (event: KeyboardEvent): void => {
@@ -122,6 +134,8 @@ export function TokenInput(props: TokenInputProps): ReactElement {
   });
   const onFocusWithin = useEvent(() => setWithin(true));
   const onBlurWithin = useEvent(() => setWithin(false));
+  const onTextFocus = useEvent(() => setTyping(true));
+  const onTextBlur = useEvent(() => setTyping(false));
   return createElement(
     "div",
     toIntrinsicProps({
@@ -153,6 +167,8 @@ export function TokenInput(props: TokenInputProps): ReactElement {
           value: state.draft,
           onChange: state.edit,
           onKeyDown,
+          onFocus: onTextFocus,
+          onBlur: onTextBlur,
           isDisabled,
           isReadOnly,
           isRequired,
