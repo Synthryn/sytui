@@ -521,6 +521,7 @@ export function createDirectAppAssembly(options: DirectAppAssemblyOptions): Dire
     nodeAllocator,
     transactionAllocator,
     ascii,
+    onTextCut: (message) => logEvent("warn", "sytui.react.text-over-limit", { message }),
     ...(options.fitHeight === undefined ? {} : { fitHeight: options.fitHeight }),
     classPolicy: createDirectClassPolicy(
       compilers.compiler,

@@ -1,7 +1,7 @@
 import type { SliceHandle, SliceMutation, SlicePropertyValue } from "../../jsx/index.ts";
 
 import { StyleEvidenceMap, styleEvidenceOf } from "./style-evidence.ts";
-import { MAX_CHILDREN, MAX_DEPTH, ReactHostError, validateText } from "../host-props.ts";
+import { MAX_CHILDREN, MAX_DEPTH, ReactHostError, shownText, validateText } from "../host-props.ts";
 import { PROGRAM_LIMITS } from "../../jsx/program-slice.ts";
 import { sameIds } from "./classes.ts";
 import { sealCommit } from "./commit.ts";
@@ -48,6 +48,8 @@ export interface DirectSinkOptions {
   readonly fitHeight?: boolean | undefined;
   /** Read when the root is created: an ASCII style environment sets `glyphProfile: ascii` on it, so every engine glyph below draws ASCII. */
   readonly ascii?: (() => boolean) | undefined;
+  /** Told why a text was replaced by a notice. */
+  readonly onTextCut: (message: string) => void;
 }
 
 const ACCESSIBLE_PROPS = [
@@ -158,7 +160,7 @@ export class DirectSink {
       throw new ReactHostError("a theme scope needs a nonzero uint32 scopeId");
     }
     let text: string | null = null;
-    if (kind === "text") text = textOfChildren(props.children);
+    if (kind === "text") text = textOfChildren(props.children, this.#options.onTextCut);
     else if (kind === "input") text = inputText(props);
     const className = classNameOf(props);
     if (className !== "") this.#unprimed.add(className);
@@ -166,8 +168,8 @@ export class DirectSink {
   }
 
   createText(text: string): DirectInstance {
-    validateText(text);
-    return createInstance(this.#options.nodeAllocator, "#text", "text", {}, text);
+    const shown = shownText(text, this.#options.onTextCut);
+    return createInstance(this.#options.nodeAllocator, "#text", "text", {}, shown);
   }
 
   /** Whether React makes no child fibers for these props. */
@@ -246,7 +248,10 @@ export class DirectSink {
     }
     checkPropCount(next);
     if (instance.kind === "text")
-      instance.text = this.#syncText(instance, textOfChildren(next.children));
+      instance.text = this.#syncText(
+        instance,
+        textOfChildren(next.children, this.#options.onTextCut),
+      );
     else if (instance.kind === "input") {
       instance.text = this.#syncText(instance, inputText(next, this.#typed.get(instance)));
       this.#emitCaret(instance);
@@ -357,8 +362,7 @@ export class DirectSink {
   }
 
   updateText(instance: DirectInstance, text: string): void {
-    validateText(text);
-    instance.text = this.#syncText(instance, text);
+    instance.text = this.#syncText(instance, shownText(text, this.#options.onTextCut));
   }
 
   hide(instance: DirectInstance): void {

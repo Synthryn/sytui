@@ -1,5 +1,11 @@
 import type { SliceHandle, SliceMutation, SlicePropertyValue } from "../../jsx/index.ts";
-import { MAX_PROPS, MAX_STRING_LENGTH, ReactHostError, validateText } from "../host-props.ts";
+import {
+  MAX_PROPS,
+  MAX_STRING_LENGTH,
+  ReactHostError,
+  shownText,
+  validateText,
+} from "../host-props.ts";
 import type { DirectKind } from "./contract.ts";
 
 type Props = Readonly<Record<string, unknown>>;
@@ -41,19 +47,15 @@ export function checkPropCount(props: Props): void {
 }
 
 /** The native text of a `text` element: string/number children, or a flat array of them. */
-export function textOfChildren(children: unknown): string {
-  if (typeof children === "string") {
-    validateText(children);
-    return children;
-  }
+export function textOfChildren(children: unknown, cut: (message: string) => void): string {
+  if (typeof children === "string") return shownText(children, cut);
   if (typeof children === "number") return String(children);
   if (!Array.isArray(children)) return "";
   let text = "";
   for (const child of children as readonly unknown[]) {
     if (typeof child === "string" || typeof child === "number") text += String(child);
   }
-  validateText(text);
-  return text;
+  return shownText(text, cut);
 }
 
 /** React creates no child fibers for these children, so the host element owns the text. */
