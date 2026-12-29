@@ -48,13 +48,13 @@ const TABLE: ReadonlyMap<string, Entry> = new Map<string, Entry>([
   ["legend", flow("font-bold")],
   ["ul", block("", { role: "list" })],
   ["ol", block("", { role: "list" })],
-  ["li", prose("pl-2", { role: "listitem" })],
+  ["li", prose("", { role: "listitem" })],
   ["table", block("flex flex-col", { role: "table" })],
   ["thead", block("flex flex-col", { role: "rowgroup" })],
   ["tbody", block("flex flex-col", { role: "rowgroup" })],
   ["tfoot", block("flex flex-col", { role: "rowgroup" })],
-  ["tr", block("flex flex-row gap-1", { role: "row" })],
-  ["th", prose("flex-1 font-bold", { role: "columnheader" })],
+  ["tr", block("flex flex-row", { role: "row" })],
+  ["th", prose("flex-1", { role: "columnheader" })],
   ["td", prose("flex-1", { role: "cell" })],
   ["details", block("", { role: "group" })],
   ["summary", prose("font-bold")],
@@ -70,7 +70,7 @@ const TABLE: ReadonlyMap<string, Entry> = new Map<string, Entry>([
   ["h4", prose("font-bold", { role: "heading", "aria-level": 4 })],
   ["h5", prose("font-bold", { role: "heading", "aria-level": 5 })],
   ["h6", prose("font-bold", { role: "heading", "aria-level": 6 })],
-  ["a", prose("underline", { role: "link" })],
+  ["a", prose("", { role: "link" })],
   ["button", flow("", { role: "button", ...focusable })],
   ["strong", flow("font-bold")],
   ["b", flow("font-bold")],
@@ -79,10 +79,10 @@ const TABLE: ReadonlyMap<string, Entry> = new Map<string, Entry>([
   ["u", flow("underline")],
   ["s", flow("line-through")],
   ["small", flow("text-muted-foreground")],
-  ["mark", flow("bg-accent text-accent-foreground")],
-  ["code", flow("bg-muted px-1")],
+  ["mark", flow()],
+  ["code", flow()],
   ["pre", block("bg-muted px-1")],
-  ["kbd", flow("border px-1")],
+  ["kbd", flow()],
   ["hr", block("w-full border-t", { role: "separator" })],
   ["br", block("w-full")],
   ["img", { host: "text", className: "", props: { role: "img" } }],
@@ -90,6 +90,17 @@ const TABLE: ReadonlyMap<string, Entry> = new Map<string, Entry>([
   ["meter", { host: "text", className: "", props: { role: "meter" } }],
   ["input", { host: "input", className: "" }],
   ["textarea", { host: "input", className: "", props: { multiline: true } }],
+]);
+
+/** The default look of tags a browser's reset leaves plain; `preflight` drops it. */
+const LOOKS: ReadonlyMap<string, string> = new Map([
+  ["a", "underline"],
+  ["li", "pl-2"],
+  ["tr", "gap-1"],
+  ["th", "font-bold"],
+  ["mark", "bg-accent text-accent-foreground"],
+  ["code", "bg-muted px-1"],
+  ["kbd", "border px-1"],
 ]);
 
 /** Elements that need a browser engine. Each throws, naming the SyTUI component that does the job. */
@@ -162,9 +173,10 @@ export interface HostElement {
  * Lowers an HTML tag to the host element the renderer draws. Tags are a lookup, not a DOM: every
  * element becomes a `view` (strings inside become text) except `span` (unless it holds an element), `img`, `progress` and
  * `meter`, the text leaves that hold strings only, and `input`/`textarea`, which are the host
- * input. Any other type is returned unchanged.
+ * input. Any other type is returned unchanged. With `preflight` the tags take no default look and
+ * their borders the theme's border colour, as under Tailwind's reset.
  */
-export function hostElementOf(type: string, props: Props): HostElement {
+export function hostElementOf(type: string, props: Props, preflight = false): HostElement {
   const rejected = REJECTED.get(type);
   if (rejected !== undefined) {
     throw new ReactHostError(`<${type}> needs a browser engine and is not supported: ${rejected}.`);
@@ -174,9 +186,11 @@ export function hostElementOf(type: string, props: Props): HostElement {
   // React never mutates a props object, and the host config asks about the same one several times
   // per update (text ownership, create or update, the previous props of the next update).
   const known = LOWERED.get(props);
-  if (known !== undefined && known.source === type) return known.element;
-  const element = lower(type, props, entry);
-  LOWERED.set(props, { source: type, element });
+  if (known !== undefined && known.source === type && known.preflight === preflight) {
+    return known.element;
+  }
+  const element = lower(type, props, entry, preflight);
+  LOWERED.set(props, { source: type, preflight, element });
   return element;
 }
 
@@ -188,9 +202,35 @@ function holdsElement(children: unknown): boolean {
   return isValidElement(children) && typeof children.type === "string";
 }
 
-const LOWERED = new WeakMap<Props, { readonly source: string; readonly element: HostElement }>();
+interface Lowered {
+  readonly source: string;
+  readonly preflight: boolean;
+  readonly element: HostElement;
+}
 
-function lower(type: string, props: Props, entry: Entry): HostElement {
+const LOWERED = new WeakMap<Props, Lowered>();
+
+/** The element's class lists, later ones over earlier ones. */
+function classListsOf(
+  type: string,
+  props: Props,
+  entry: Entry,
+  preflight: boolean,
+  hidden: boolean,
+): string {
+  const author = typeof props.className === "string" ? props.className : "";
+  // The tag's defaults never beat the author's class, as in a browser.
+  const unwrapped = entry.className.startsWith(FLOW) && NOWRAP.test(author);
+  const look = preflight ? "" : (LOOKS.get(type) ?? "");
+  const defaults = [entry.className, look, unwrapped ? "flex-nowrap" : ""]
+    .filter(Boolean)
+    .join(" ");
+  // Its own list: every default and every class of the author names a colour over it.
+  const border = preflight ? "border-border" : "";
+  return [border, defaults, author, hidden ? "hidden" : ""].filter(Boolean).join(` ${OVERRIDES} `);
+}
+
+function lower(type: string, props: Props, entry: Entry, preflight: boolean): HostElement {
   const out: Record<string, unknown> = { ...entry.props };
   const bar = type === "progress" || type === "meter";
   for (const [name, value] of Object.entries(props)) {
@@ -214,13 +254,7 @@ function lower(type: string, props: Props, entry: Entry): HostElement {
 
   const hidden = props.hidden === true || (type === "dialog" && props.open !== true);
   delete out.hidden;
-  const author = typeof props.className === "string" ? props.className : "";
-  // The tag's defaults never beat the author's class, as in a browser.
-  const unwrapped = entry.className.startsWith(FLOW) && NOWRAP.test(author);
-  const defaults = unwrapped ? `${entry.className} flex-nowrap` : entry.className;
-  const className = [defaults, author, hidden ? "hidden" : ""]
-    .filter(Boolean)
-    .join(` ${OVERRIDES} `);
+  const className = classListsOf(type, props, entry, preflight, hidden);
   if (className === "") delete out.className;
   else out.className = className;
 

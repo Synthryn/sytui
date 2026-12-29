@@ -68,6 +68,16 @@ export interface TailwindCompilerOptions {
   readonly snapshotFile?: string;
 }
 
+/** The `tailwind` option of an app: the compiler's options and the page reset. */
+export interface AppTailwindOptions extends TailwindCompilerOptions {
+  /**
+   * Lower HTML tags as under Tailwind's reset: `a`, `kbd`, `li`, `tr`, `th`, `code` and `mark`
+   * take no default look, borders take the theme's border colour, and the screen takes the
+   * theme's background and text colour. Default `false`.
+   */
+  readonly preflight?: boolean;
+}
+
 interface UnsupportedCandidate {
   readonly candidate: string;
   readonly reason: string;
