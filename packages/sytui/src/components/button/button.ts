@@ -43,12 +43,17 @@ function joinedText(children: ReactNode): ReactNode {
   return out;
 }
 
-/** A pending button keeps its label and width: the spinner turns just before the label, in the padding. */
-function pendingContent(label: ReactNode): ReactNode {
+/**
+ * A pending button keeps its label and width: the spinner turns just before the label, in the padding.
+ * `tight`: that padding is one column, so the spinner leaves no gap before the label.
+ */
+function pendingContent(label: ReactNode, tight: boolean): ReactNode {
   return createElement(
     "div",
     { className: "relative flex flex-row items-center justify-center gap-2" },
-    createElement(SpinnerGlyph, { className: "absolute right-full mr-px" }),
+    createElement(SpinnerGlyph, {
+      className: tight ? "absolute right-full" : "absolute right-full mr-px",
+    }),
     label,
   );
 }
@@ -185,6 +190,9 @@ export function Button(props: ButtonProps): ReactElement {
   const control = useControl(merged.size ?? fieldSize);
   // A quiet small button draws only its glyph, so it centres on the cross axis of a taller row.
   const placement = control.size === "small" && merged.variant === "quiet" ? " self-center" : "";
+  // A small button on cells has one column of padding: a pending one gives it to the spinner, not the cap.
+  const tight = control.size === "small" && control.drawing === "cells";
+  const pending = isPending ? ` relative${tight ? " rounded-none" : ""}` : "";
   const look = typeof merged.look === "function" ? merged.look(control) : merged.look;
   const resolved = useRenderProps({
     ...merged,
@@ -192,7 +200,7 @@ export function Button(props: ButtonProps): ReactElement {
     defaultClassName:
       look ??
       cn(
-        `${buttonVariants({ variant: merged.variant })} ${focusRing(control)} ${control.box} ${control.padding}${placement}${isPending ? " relative" : ""}`,
+        `${buttonVariants({ variant: merged.variant })} ${focusRing(control)} ${control.box} ${control.padding}${placement}${pending}`,
         // Joined through `cn` so that it wins over the ring colour of `focusRing`.
         filledRing(control, merged.variant),
       ),
@@ -220,6 +228,6 @@ export function Button(props: ButtonProps): ReactElement {
       role: merged.role ?? "button",
       ref: focusRef,
     }),
-    isPending ? pendingContent(labelled) : labelled,
+    isPending ? pendingContent(labelled, tight) : labelled,
   );
 }

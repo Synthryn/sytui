@@ -204,9 +204,8 @@ describe("appearance", () => {
 
   it("opens the theme dropdown and picks a theme from the keyboard", async () => {
     const view = await mount(100, 60);
-    // The first Tab shows the focus on the field, the next one reaches the theme.
     await view.user.press(view.getByRole("searchbox", { name: "Search components" }));
-    await view.user.keyboard("{Tab}{Tab}{Enter}");
+    await view.user.keyboard("{Tab}{Enter}");
     expect(view.queryByRole("option", { name: "Gruvbox" })).not.toBeNull();
     await view.user.keyboard("{ArrowDown}{Enter}");
     expect(view.queryByRole("option", { name: "Gruvbox" })).toBeNull();

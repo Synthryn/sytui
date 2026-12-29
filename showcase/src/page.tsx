@@ -431,10 +431,17 @@ const VIEWS = [
 ] as const;
 type View = (typeof VIEWS)[number]["id"];
 
+/** A page this narrow has no room for the last tab's whole name, which stays its accessible name. */
+const SHORT_TABS_BELOW = 44;
+const SHORT_VIEWS = VIEWS.map((view) =>
+  view.id === "access" ? { id: view.id, label: "Keys", name: view.label } : view,
+);
+
 /** The tabs of a page: a line under the chosen one with pixels, a fill on cells. */
 export function PageTabs<Id extends string>(props: {
   label: string;
-  tabs: readonly { readonly id: Id; readonly label: string }[];
+  /** `name`: what the tab is called when the label is a short form of it. */
+  tabs: readonly { readonly id: Id; readonly label: string; readonly name?: string }[];
   value: Id;
   onChange: (id: Id) => void;
 }): ReactElement {
@@ -455,6 +462,7 @@ export function PageTabs<Id extends string>(props: {
               key={tab.id}
               id={tab.id}
               textValue={tab.label}
+              {...(tab.name === undefined ? {} : { "aria-label": tab.name })}
               className={
                 pixels
                   ? "px-4 text-muted-foreground data-[hovered]:bg-transparent data-[hovered]:text-foreground data-[selected]:bg-transparent data-[selected]:text-foreground data-[selected]:font-medium"
@@ -529,7 +537,12 @@ export function DocPage({
           title={doc.name}
           description={doc.description}
         />
-        <PageTabs label={`${doc.name} views`} tabs={VIEWS} value={view} onChange={setView} />
+        <PageTabs
+          label={`${doc.name} views`}
+          tabs={width < SHORT_TABS_BELOW ? SHORT_VIEWS : VIEWS}
+          value={view}
+          onChange={setView}
+        />
         {view === "preview" ? <Preview doc={doc} clipboard={clipboard} /> : null}
         {view === "code" ? <Sources doc={doc} clipboard={clipboard} /> : null}
         {view === "props" ? <Reference doc={doc} /> : null}

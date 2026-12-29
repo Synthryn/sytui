@@ -34,7 +34,7 @@ const doc: ComponentDoc = {
       { id: "default", label: "Default" },
       { id: "large", label: "Large" },
     ],
-    cell: 40,
+    cell: 56,
     draw: (_row, size, props) => (
       <Pagination
         {...props}
