@@ -84,6 +84,7 @@ describe("sytui public facade", () => {
       "styleEnvironment",
       "suspend",
       "terminalColors",
+      "terminalProgress",
       "terminalTitle",
       "textSelection",
       "whenIdle",

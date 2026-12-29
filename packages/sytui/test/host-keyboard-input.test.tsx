@@ -1,8 +1,9 @@
 import { createElement as h, useState, type ReactElement } from "react";
 import type { DirectHandle } from "../src/react/index.ts";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { getFocused } from "../src/direct-focus.ts";
 import { render, type RenderResult } from "../src/testing.ts";
+import { TestInputStream } from "../src/testing-streams.ts";
 
 type KeyEvent = { key: string; modifiers: readonly string[]; preventDefault(): void };
 
@@ -80,6 +81,25 @@ describe("host keyboard input", () => {
   afterEach(async () => {
     await mounted?.unmount();
     mounted = null;
+    vi.restoreAllMocks();
+  });
+
+  it("says on the event whether a key came from the numeric keypad", async () => {
+    const seen: number[] = [];
+    const feed = vi.spyOn(TestInputStream.prototype, "feed");
+    const { user } = await mount(
+      h("view", {
+        focusable: true,
+        className: "h-1 w-10",
+        onKeyDown: (event: { location: number }) => seen.push(event.location),
+      }),
+    );
+    await user.keyboard("{Tab}");
+    seen.length = 0;
+    // Keypad 1 and the main row's 1, in the Kitty keyboard protocol.
+    const input = feed.mock.contexts[0];
+    input?.feed("\x1b[57400u\x1b[49u");
+    await vi.waitFor(() => expect(seen).toEqual([3, 0]));
   });
 
   it("routes a printable key through onKeyDown before press, and preventDefault cancels the press", async () => {

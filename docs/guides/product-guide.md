@@ -74,7 +74,7 @@ function Builds() {
           </Row>
         </TableBody>
       </Table>
-      <Button className="px-2 bg-muted text-foreground" onPress={() => setStatus("loading")}>
+      <Button variant="secondary" onPress={() => setStatus("loading")}>
         retry
       </Button>
     </div>

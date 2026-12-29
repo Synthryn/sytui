@@ -546,7 +546,7 @@ function Card({ busy }: { readonly busy: boolean }) {
       <span className={cx("text-muted-foreground", busy && "underline")}>
         {busy ? "running" : "idle"}
       </span>
-      <Button className="px-2 bg-primary text-primary-foreground data-[hovered]:underline">
+      <Button className="data-[hovered]:underline">
         start
       </Button>
     </div>

@@ -30,6 +30,7 @@ function handled(event: DirectKeyEvent, run: (event: KeyboardEvent) => unknown):
     altKey: event.altKey,
     metaKey: event.metaKey,
     repeat: event.repeat,
+    location: event.location,
     target: event.target,
     currentTarget: event.currentTarget,
     get defaultPrevented() {

@@ -139,6 +139,12 @@ export function withDefaultNativeSession(
 ): SytuiAdvancedAppOptions | undefined {
   const skipped = nativeSessionSkipReason(advanced);
   if (skipped !== null) {
+    // Such a terminal is drawn once, at the end, so a person watching is told why nothing shows.
+    if (skipped === "TERM=dumb") {
+      process.stdout.write(
+        "This terminal cannot show a live screen; the last one is printed when the app ends.\n",
+      );
+    }
     logEvent("info", "sytui.native.session-skipped", { reason: skipped });
     return advanced;
   }
