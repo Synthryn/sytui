@@ -227,6 +227,13 @@ fn a_linear_gradient_program_is_sampled_per_cell() {
 /// The least alpha a cell shadow composites at, so a faint shadow survives quantization.
 const MIN_SHADOW_ALPHA: u8 = 64;
 
+/// The cell shows the upper half block in `ink` over the white backdrop.
+fn assert_half(frame: &CommittedFrame, row: usize, column: usize, ink: AnsiColor) {
+    assert_eq!(frame.screen().text_at(row, column), Some("\u{2580}"), "({row}, {column})");
+    assert_eq!(foreground(frame, row, column), ink, "({row}, {column})");
+    assert_eq!(background(frame, row, column), rgb(WHITE), "({row}, {column})");
+}
+
 #[test]
 fn shadow_md_retains_its_first_layer_and_paints_the_row_its_offset_uncovers() {
     let mut scene = boxed(6, 3);
@@ -249,8 +256,9 @@ fn shadow_md_retains_its_first_layer_and_paints_the_row_its_offset_uncovers() {
     let shade =
         composite((0, 0, 0), composite((0, 0, 0), WHITE, MIN_SHADOW_ALPHA), MIN_SHADOW_ALPHA);
     assert_eq!(shade, (143, 143, 143), "independent arithmetic");
+    // The rim is half a row: the upper half block in the shade over what is behind.
     for column in 0..6 {
-        assert_eq!(background(&frame, 3, column), rgb(shade), "shadow row, column {column}");
+        assert_half(&frame, 3, column, rgb(shade));
     }
     assert_eq!(background(&frame, 3, 6), rgb(WHITE), "right of the shadow");
     assert_eq!(background(&frame, 4, 0), rgb(WHITE), "below the shadow");
@@ -269,7 +277,7 @@ fn shadow_lg_and_a_translucent_colour_composite_below_the_box() {
     );
     let shade = rgb((143, 143, 143));
     for column in 2..8 {
-        assert_eq!(background(&frame, 5, column), shade, "shadow row, column {column}");
+        assert_half(&frame, 5, column, shade);
     }
     assert_eq!(background(&frame, 5, 1), rgb(WHITE));
     assert_eq!(background(&frame, 5, 8), rgb(WHITE));
@@ -281,6 +289,6 @@ fn shadow_lg_and_a_translucent_colour_composite_below_the_box() {
     let blended = composite(BLUE_500, WHITE, 128);
     assert_eq!(blended, (149, 191, 255), "independent arithmetic");
     for column in 2..8 {
-        assert_eq!(background(&frame, 5, column), rgb(blended), "column {column}");
+        assert_half(&frame, 5, column, rgb(blended));
     }
 }

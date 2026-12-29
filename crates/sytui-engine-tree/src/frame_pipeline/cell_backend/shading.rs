@@ -244,7 +244,7 @@ impl Lowering<'_> {
                 let shaded = shaded.map(|shaded| shaded.visible);
                 if let Some(color) = shaded {
                     self.backdrop.paint(PaintRect::new(x, y, 1, 1), color);
-                    if gradient.cell_blocks {
+                    if gradient.cell_blocks && gradient.shape == crate::GradientShape::Line {
                         self.halve_gradient(order, z_index, scope, gradient, (x, y), behind);
                     }
                 }
@@ -400,6 +400,8 @@ impl Lowering<'_> {
                         order,
                         z_index,
                     });
+                    // A second layer composites over the first all the same.
+                    self.backdrop.paint(cell, color);
                     visible = None;
                 } else if let Some(color) = visible {
                     self.backdrop.paint(cell, color);
