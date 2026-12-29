@@ -1,6 +1,6 @@
 use super::*;
 use crate::{Gradient, Shadow};
-use sytui_engine_paint::RoundedRect;
+use sytui_engine_paint::{CornerRadius, RoundedRect};
 
 const WHITE: PaintColor = PaintColor::rgb(255, 255, 255);
 
@@ -61,7 +61,7 @@ fn inner_aligned_borders_keep_holes_and_saturate_at_large_widths() {
 fn independent_corners_and_square_offscreen_fills_keep_their_geometry() {
     let mut radii = CornerRadii::uniform(0);
     // Corner order is top-left, top-right, bottom-right, bottom-left.
-    radii.top_left = 4;
+    radii.top_left = CornerRadius { x: 4, y: 4 };
     let node = PaintNode::RoundedRect(
         RoundedRect::new(PaintRect::new(-2, -2, 8, 8), 0, WHITE).with_radii(radii),
     );

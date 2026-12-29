@@ -716,7 +716,9 @@ fn a_repeating_gradient_tiles_its_period_over_the_line() -> Result<(), String> {
     for (start, color) in [(0.0, red), (25.0, blue), (50.0, red), (75.0, blue)] {
         for at in [start, start + 25.0] {
             assert!(
-                stops.iter().any(|stop| stop.position == at && stop.color == color),
+                stops
+                    .iter()
+                    .any(|stop| stop.position.total_cmp(&at).is_eq() && stop.color == color),
                 "{at} {stops:?}"
             );
         }

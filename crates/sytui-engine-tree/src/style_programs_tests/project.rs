@@ -72,15 +72,21 @@ fn equal_corner_radii_collapse_to_the_shared_radius_and_full_clamps() {
 }
 
 #[test]
-fn a_percentage_radius_needs_geometry_and_is_reported() {
-    let percent = declaration(
-        "border-top-left-radius",
-        LoweredValue::Length(Length::Expr(LengthExpr::Sum(LengthSum {
-            percent: 50.0,
-            ..LengthSum::default()
-        }))),
-    );
-    let projection = project_winners([&percent].into_iter());
+fn a_percentage_radius_is_retained_for_layout_and_a_mixed_sum_is_reported() {
+    let radius = |px| {
+        declaration(
+            "border-top-left-radius",
+            LoweredValue::Length(Length::Expr(LengthExpr::Sum(LengthSum {
+                px,
+                percent: 50.0,
+                ..LengthSum::default()
+            }))),
+        )
+    };
+    let projection = project_winners([&radius(0.0)].into_iter());
+    assert_eq!(text(&projection, "radiusTopLeft").as_deref(), Some("50%"));
+
+    let projection = project_winners([&radius(4.0)].into_iter());
     assert!(projection.styles.is_empty());
     assert_eq!(projection.unretained.len(), 1);
     assert_eq!(projection.unretained[0].1, "border-top-left-radius");

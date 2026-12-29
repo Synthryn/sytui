@@ -247,9 +247,8 @@ impl NodePaint<'_> {
             // a rounded rect without arcs.
             // A cell box has no sub-cell arc, so its rounded corners become block caps
             // on the authored corners, which the radii may fit to nothing on a short box.
-            let caps = crate::CornerRadii::circles(
-                rounded_corners(self.node, style).map(|round| u32::from(round)),
-            );
+            let caps =
+                crate::CornerRadii::circles(rounded_corners(self.node, style).map(u32::from));
             let capped = !record.pixel && !clipped && !self.node.resolved_ascii && !caps.is_zero();
             // Border and fill share one paint order, and the cell layer leaves an order that holds a
             // rounded rect to the image. So a box with a pixel border puts its fill there too.
