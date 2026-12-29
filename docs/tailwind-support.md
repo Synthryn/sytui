@@ -36,8 +36,8 @@ A row that sits in a status without a cause fails the generator.
 The probe detects a change; `fidelity.ts` says, for the twenty most used classes, whether the
 change is exact or approximate. Other rows marked `works` are not graded for fidelity.
 
-- Cell route: 147 works, 8 approximate, 1 partial, 29 no effect, 21 rejected, 2 n/a.
-- Kitty route: 164 works, 2 approximate, 2 partial, 13 no effect, 25 rejected, 2 n/a.
+- Cell route: 150 works, 8 approximate, 1 partial, 27 no effect, 20 rejected, 2 n/a.
+- Kitty route: 166 works, 2 approximate, 2 partial, 12 no effect, 24 rejected, 2 n/a.
 
 ## Spacing
 
@@ -47,6 +47,10 @@ cell): measured on a bordered box, `py-1` to `py-4` all add one row above and on
 half a column: `px-1` and `px-2` add one column, `px-4` two. Setting `@theme { --spacing: 0.5rem }` makes
 `px-N` and `gap-N` exactly N columns and `py-N` exactly N/2 rows (`py-4` adds two rows above and two below,
 `px-4` four columns). It also works on a subtree: `style={{ "--spacing": "0.5rem" }}`.
+
+Padding rounds to the nearest whole cell and a half goes up, so on cells these steps look the
+same: `px-0.5`, `px-1` and `px-2` (one column), `px-3` and `px-4` (two), `px-5` and `px-6`
+(three); `py-0.5` to `py-5` (one row), `py-6` and `py-8` (two), `py-10` and `py-12` (three).
 
 | Utility | Cell route | Kitty route | Cause | Note |
 | --- | --- | --- | --- | --- |
@@ -174,6 +178,10 @@ half a column: `px-1` and `px-2` add one column, `px-4` two. Setting `@theme { -
 
 ## Borders/radius
 
+On cells a border is one line glyph, so these look the same on a bordered box: every width from
+`border-2` to `border-8` (heavy lines; `border` is light); every ring width from `ring-1` to
+`ring-8`; every radius from `rounded-xs` to `rounded-full`. Measured on the cell route only.
+
 | Utility | Cell route | Kitty route | Cause | Note |
 | --- | --- | --- | --- | --- |
 | `border` | approximate | works | Cell: DESIGN `SYTUI_LIMIT_CELL_QUANTIZATION` | Cell: The cell route draws a square border as a one-cell line glyph. |
@@ -192,10 +200,13 @@ half a column: `px-1` and `px-2` add one column, `px-4` two. Setting `@theme { -
 
 ## Effects
 
+On cells every shadow size from `shadow-xs` to `shadow-lg` looks the same on a small bordered
+box; `shadow-2xl` is narrower, as its negative spread makes it. Measured on the cell route only.
+
 | Utility | Cell route | Kitty route | Cause | Note |
 | --- | --- | --- | --- | --- |
 | `shadow` | works | works |  |  |
-| `shadow-lg` | approximate | works | Cell: DESIGN `SYTUI_LIMIT_CELL_QUANTIZATION` | Cell: The cell route shifts the box by whole cells at no less than 25% alpha. |
+| `shadow-lg` | approximate | works | Cell: DESIGN `SYTUI_LIMIT_CELL_QUANTIZATION` | Cell: The cell route draws the shadow as a half row under the box, in a quantised shade. |
 | `shadow-blue-500/50` | works | works |  |  |
 | `inset-shadow-sm` | works | works |  |  |
 | `opacity-50` | works | works |  |  |
@@ -241,6 +252,9 @@ half a column: `px-1` and `px-2` add one column, `px-4` two. Setting `@theme { -
 | `rotate-x-12` | rejected | rejected | ENGINE `SYTUI_LIMIT_ENGINE_TRANSFORM` |  |
 
 ## Transitions
+
+Five properties animate: `color`, `background-color`, `opacity`, `translate` and `scale`. A
+change of any other property applies at once, also under `transition-all`.
 
 | Utility | Cell route | Kitty route | Cause | Note |
 | --- | --- | --- | --- | --- |
@@ -355,8 +369,8 @@ pixels, so `cell:h-3 pixel:h-2` follows the route, also when it changes during a
 | `columns-2` | rejected | rejected | ENGINE `SYTUI_LIMIT_ENGINE_WEB_LAYOUT` |  |
 | `float-right` | rejected | rejected | ENGINE `SYTUI_LIMIT_ENGINE_WEB_LAYOUT` |  |
 | `object-cover` | rejected | rejected | ENGINE `SYTUI_LIMIT_ENGINE_WEB_LAYOUT` |  |
-| `snap-x` | rejected | rejected | ENGINE `SYTUI_LIMIT_ENGINE_WEB_LAYOUT` |  |
-| `snap-mandatory` | no effect | no effect | ENGINE `SYTUI_LIMIT_ENGINE_WEB_LAYOUT` |  |
+| `snap-x` | works | works |  |  |
+| `snap-mandatory` | works | works |  |  |
 | `select-none` | no effect | no effect | DESIGN `SYTUI_LIMIT_DESIGN_WEB_HINT` |  |
 | `pointer-events-none` | works | works |  |  |
 | `list-disc` | rejected | rejected | ENGINE `SYTUI_LIMIT_ENGINE_WEB_LAYOUT` |  |

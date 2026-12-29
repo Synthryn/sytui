@@ -153,12 +153,12 @@ const CATEGORY_NOTES = {
   ],
   "Borders/radius": [
     "On cells a border is one line glyph, so these look the same on a bordered box: every width from",
-    "`border` to `border-8`; every ring width from `ring-1` to `ring-8`; every radius from",
-    "`rounded-xs` to `rounded-full`. Measured on the cell route only.",
+    "`border-2` to `border-8` (heavy lines; `border` is light); every ring width from `ring-1` to",
+    "`ring-8`; every radius from `rounded-xs` to `rounded-full`. Measured on the cell route only.",
   ],
   Effects: [
-    "On cells every shadow size from `shadow-xs` to `shadow-2xl` looks the same on a small bordered",
-    "box. Measured on the cell route only.",
+    "On cells every shadow size from `shadow-xs` to `shadow-lg` looks the same on a small bordered",
+    "box; `shadow-2xl` is narrower, as its negative spread makes it. Measured on the cell route only.",
   ],
   Transitions: [
     "Five properties animate: `color`, `background-color`, `opacity`, `translate` and `scale`. A",

@@ -112,8 +112,6 @@ export const limitIds: Readonly<Record<string, string>> = {
   "columns-2": WEB_LAYOUT,
   "float-right": WEB_LAYOUT,
   "object-cover": WEB_LAYOUT,
-  "snap-x": WEB_LAYOUT,
-  "snap-mandatory": WEB_LAYOUT,
   "list-disc": WEB_LAYOUT,
   "table-fixed": WEB_LAYOUT,
   "sr-only": WEB_LAYOUT,
