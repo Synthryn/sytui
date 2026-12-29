@@ -352,7 +352,7 @@ export function useListItem(input: ListItemInput): ListItem {
       ...input.dnd?.hostProps,
       onLayoutChange: both(
         selectable.isFocused ? input.onFocusedLayout : undefined,
-        input.dnd?.hostProps["onLayoutChange"] as (() => void) | undefined,
+        handlerOf(input.dnd?.hostProps["onLayoutChange"]),
       ),
     },
     ref: selectable.ref,
@@ -444,6 +444,9 @@ export function propsOf<Props extends object>(node: Node<unknown>): Props {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the builder stored the element's own props on the node
   return (typeof props === "object" && props !== null ? watchHandlerProps(props) : {}) as Props;
 }
+
+const isHandler = (value: unknown): value is () => void => typeof value === "function";
+const handlerOf = (value: unknown) => (isHandler(value) ? value : undefined);
 
 function itemKeys<Item>(collection: ListState<Item>["collection"]): Key[] {
   const keys: Key[] = [];

@@ -402,11 +402,11 @@ function markupProvider(
   return {
     markup: nativeMarkupProvider(
       {
-        markdownParse: (request) => Reflect.apply(markdownParse, undefined, [request]),
-        highlightCode: (request) => Reflect.apply(highlightCode, undefined, [request]),
-        diffText: (request) => Reflect.apply(diffText, undefined, [request]),
+        markdownParse: (request): unknown => Reflect.apply(markdownParse, undefined, [request]),
+        highlightCode: (request): unknown => Reflect.apply(highlightCode, undefined, [request]),
+        diffText: (request): unknown => Reflect.apply(diffText, undefined, [request]),
         ...(typeof imageError === "function"
-          ? { imageError: (data) => Reflect.apply(imageError, undefined, [data]) }
+          ? { imageError: (data): unknown => Reflect.apply(imageError, undefined, [data]) }
           : {}),
       },
       artifactPath,

@@ -41,10 +41,16 @@ interface Transform {
     options: Record<string, unknown>,
   ) => {
     readonly code: string;
-    readonly map?: object;
+    readonly map?: { readonly mappings: string };
     readonly errors: readonly TransformError[];
   };
 }
+
+const isRefreshRuntime = (value: unknown): value is RefreshRuntime =>
+  isRecord(value) && typeof value["performReactRefresh"] === "function";
+
+const isTransform = (value: unknown): value is Transform =>
+  isRecord(value) && typeof value["transformSync"] === "function";
 
 const APP_EXTENSIONS = [".tsx", ".ts", ".jsx", ".mts", ".cts"];
 const RESOLVE_SUFFIXES = [".ts", ".tsx", ".jsx", ".js", "/index.ts", "/index.tsx", "/index.js"];
@@ -71,8 +77,12 @@ function transformFailure(path: string, source: string, error: TransformError): 
 /** Install the module hooks; returns what applies a set of changed files. */
 function startRefresh(entry: string): (paths: readonly string[]) => Promise<void> {
   const fromApp = nodeModule.createRequire(entry);
-  const runtime = fromApp("react-refresh/runtime") as RefreshRuntime;
-  const { transformSync } = fromApp("oxc-transform") as Transform;
+  const runtime: unknown = fromApp("react-refresh/runtime");
+  const transform: unknown = fromApp("oxc-transform");
+  if (!isRefreshRuntime(runtime) || !isTransform(transform)) {
+    throw new TypeError("sytui dev needs a react-refresh and an oxc-transform it can drive");
+  }
+  const { transformSync } = transform;
   runtime.injectIntoGlobalHook(globalThis);
   Reflect.set(globalThis, Symbol.for("sytui.dev.refresh"), runtime);
 
@@ -135,7 +145,7 @@ function startRefresh(entry: string): (paths: readonly string[]) => Promise<void
       const prelude =
         `const $RefreshReg$ = (type, name) => globalThis[Symbol.for("sytui.dev.refresh")].register(type, ${JSON.stringify(`${path} `)} + name); ` +
         `const $RefreshSig$ = () => globalThis[Symbol.for("sytui.dev.refresh")].createSignatureFunctionForTransform();\n`;
-      const map = result.map as { mappings: string } | undefined;
+      const { map } = result;
       const inline =
         map === undefined
           ? ""

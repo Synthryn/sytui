@@ -196,12 +196,15 @@ function settled(source: string): string {
   return UNDECIDED.test(source.slice(start)) ? source.slice(0, start) : source;
 }
 
+const isClassName = (key: string): key is keyof MarkdownClasses =>
+  Object.hasOwn(MARKDOWN_CLASSES, key);
+
 const CELL_CLASSES: MarkdownClasses = {
   ...MARKDOWN_CLASSES,
   ...Object.fromEntries(
-    HEADING_CELL_CLASS.map((cell, index) => {
-      const key = `heading${index + 1}` as keyof MarkdownClasses;
-      return [key, cn(MARKDOWN_CLASSES[key], cell)];
+    HEADING_CELL_CLASS.flatMap((cell, index) => {
+      const key = `heading${String(index + 1)}`;
+      return isClassName(key) ? [[key, cn(MARKDOWN_CLASSES[key], cell)]] : [];
     }),
   ),
 };

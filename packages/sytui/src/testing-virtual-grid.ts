@@ -30,13 +30,16 @@ const ATTRIBUTES: Readonly<Record<number, Partial<CellStyle>>> = {
 };
 
 /** The first of the eight palette colours each parameter range sets. */
-const PALETTE: readonly (readonly [first: number, layer: "foreground" | "background", color: number])[] =
-  [
-    [30, "foreground", 0],
-    [40, "background", 0],
-    [90, "foreground", 8],
-    [100, "background", 8],
-  ];
+const PALETTE: readonly (readonly [
+  first: number,
+  layer: "foreground" | "background",
+  color: number,
+])[] = [
+  [30, "foreground", 0],
+  [40, "background", 0],
+  [90, "foreground", 8],
+  [100, "background", 8],
+];
 
 function styled(style: CellStyle, parameters: readonly number[]): CellStyle {
   let next = style;

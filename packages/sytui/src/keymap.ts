@@ -229,6 +229,8 @@ function toCoreInput(input: PublicTypes.SytuiKeymapInput): CoreKeymapInput {
   });
 }
 
+const isKeyList = (keys: unknown): keys is readonly string[] => Array.isArray(keys);
+
 function toCoreCommandSpec(spec: PublicTypes.SytuiKeymapCommandSpec): CoreKeymapCommandSpec {
   const contextPredicate = spec.contextPredicate;
   const result: CoreKeymapCommandSpec = {
@@ -236,7 +238,7 @@ function toCoreCommandSpec(spec: PublicTypes.SytuiKeymapCommandSpec): CoreKeymap
     title: spec.title,
     source: spec.source,
     // A missing or mistyped `keys` goes through as it is: the core names the command.
-    keys: Array.isArray(spec.keys) ? Object.freeze([...spec.keys]) : (spec.keys as string),
+    keys: isKeyList(spec.keys) ? Object.freeze([...spec.keys]) : spec.keys,
     ...(spec.actionId === undefined ? {} : { actionId: spec.actionId }),
     ...(spec.layer === undefined ? {} : { layer: spec.layer }),
     ...(spec.focusScopeId === undefined ? {} : { focusScopeId: spec.focusScopeId }),
