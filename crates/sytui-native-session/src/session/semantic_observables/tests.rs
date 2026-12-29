@@ -225,7 +225,7 @@ fn text_updates_patch_to_exactly_the_rebuilt_snapshot() {
         ],
     )
     .expect("batch");
-    assert_eq!(patchable_batch(&batch), Some(PatchableBatch::Text));
+    assert!(patches_observables(&batch));
     engine.apply_batch(&batch).expect("batch applies");
 
     let patched =
@@ -239,7 +239,7 @@ fn text_updates_patch_to_exactly_the_rebuilt_snapshot() {
 
 #[test]
 fn batches_that_change_observables_are_not_patchable() {
-    let kind = |other: Mutation| {
+    let patches = |other: Mutation| {
         let batch = MutationBatch::new(
             CURRENT_PROTOCOL_REVISION,
             vec![
@@ -249,34 +249,75 @@ fn batches_that_change_observables_are_not_patchable() {
             ],
         )
         .expect("batch");
-        patchable_batch(&batch)
+        patches_observables(&batch)
     };
     let property = |name: &str| Mutation::SetProperty {
         handle: handle(3),
         name: bounded_text(name),
         value: PropertyValue::Integer(1),
     };
-    assert_eq!(kind(property("offsetRow")), Some(PatchableBatch::Layout));
-    assert_eq!(
-        kind(Mutation::RetirePrograms { program_ids: vec![1] }),
-        Some(PatchableBatch::Layout)
+    for name in ["offsetRow", "value", "inputCursor", "inputSelectionEnd", "inputFocused"] {
+        assert!(patches(property(name)), "{name}");
+    }
+    assert!(patches(Mutation::RemoveProperty {
+        handle: handle(3),
+        name: bounded_text("inputCursor"),
+    }));
+    assert!(patches(Mutation::RetirePrograms { program_ids: vec![1] }));
+    // Any other property may be a role, a name, a route, a hit state or the cell fallback mark.
+    for name in ["semanticRole", "semanticValue", "disabled", "hitSlop", "cellFallback"] {
+        assert!(!patches(property(name)), "{name}");
+    }
+    assert!(!patches(Mutation::SetStyleClasses { handle: handle(3), source: bounded_text("p-1") }));
+    assert!(!patches(Mutation::SetStyle {
+        handle: handle(3),
+        name: bounded_text("focusable"),
+        value: PropertyValue::Bool(true),
+    }));
+}
+
+#[test]
+fn typing_patches_the_value_and_its_projection_to_exactly_the_rebuilt_snapshot() {
+    let text_property = |name: &str, value: &str| Mutation::SetProperty {
+        handle: handle(2),
+        name: bounded_text(name),
+        value: PropertyValue::Text(bounded_text(value)),
+    };
+    let mut engine = Engine::new();
+    apply(
+        &mut engine,
+        vec![
+            Mutation::CreateRoot { handle: handle(1) },
+            Mutation::CreateText { handle: handle(2), parent: handle(1), text: bounded_text("a") },
+            text_property("semanticRole", "textbox"),
+            text_property("semanticName", "Search"),
+            text_property("value", "a"),
+        ],
+        1,
     );
-    // Any other property may be a role, a name, a route or the cell fallback mark.
-    assert_eq!(kind(property("semanticRole")), None);
-    assert_eq!(
-        kind(Mutation::RemoveProperty { handle: handle(3), name: bounded_text("offsetRow") }),
-        None
-    );
-    assert_eq!(
-        kind(Mutation::SetStyleClasses { handle: handle(3), source: bounded_text("p-1") }),
-        None
-    );
-    assert_eq!(
-        kind(Mutation::SetStyle {
-            handle: handle(3),
-            name: bounded_text("focusable"),
-            value: PropertyValue::Bool(true),
-        }),
-        None
-    );
+    let context = CommitContext::default();
+    let mut held = authority_snapshot(&engine, 1, &context, None).expect("snapshot");
+    // The second step changes the value while the drawn text stays, as a masked field does.
+    for (transaction, shown, value) in [(2, "ab", "ab"), (3, "ab", "abc"), (4, "", "")] {
+        let batch = MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::SetText { handle: handle(2), text: bounded_text(shown) },
+                text_property("value", value),
+                Mutation::Commit { transaction: TransactionId::new(transaction).expect("id") },
+            ],
+        )
+        .expect("batch");
+        assert!(patches_observables(&batch));
+        engine.apply_batch(&batch).expect("batch applies");
+        held = held
+            .patched(&engine, transaction, &context, None)
+            .expect("patch")
+            .expect("typing is patchable");
+        let rebuilt = authority_snapshot(&engine, transaction, &context, None).expect("rebuilt");
+        assert_eq!(format!("{:?}", held.to_native()), format!("{:?}", rebuilt.to_native()));
+        assert_eq!(held.to_native().semantic_snapshot.nodes[0].value.as_deref(), Some(value));
+        assert_eq!(held.text_bytes(), held.recount_text_bytes());
+        assert_eq!(held.text_bytes(), rebuilt.text_bytes());
+    }
 }

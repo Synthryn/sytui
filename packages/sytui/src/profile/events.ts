@@ -30,14 +30,14 @@ export function profileEvents(events: DirectInputHooks, profiler: FrameProfiler)
       }
       return events.preRouteEvent(event);
     },
-    preRouteRecord: (record) => {
+    preRouteRecord: (record, run) => {
       const trigger = recordTrigger(record);
       if (trigger !== null) profiler.input(trigger);
       const { event } = record;
       if (event.type === "key" && (event.eventType ?? "press") === "press") {
         if (profiler.handleKey(event.key, event.modifiers)) return true;
       }
-      return events.preRouteRecord(record);
+      return events.preRouteRecord(record, run);
     },
     capturesInterrupt: () => events.capturesInterrupt(),
     preRouteKey: (event) => {
@@ -63,7 +63,6 @@ export function profileEvents(events: DirectInputHooks, profiler: FrameProfiler)
     get selectionScroller() {
       return events.selectionScroller;
     },
-    scrollMoved: () => events.scrollMoved(),
     pointerHeld: () => events.pointerHeld(),
     pointerFocus: () => events.pointerFocus(),
   };

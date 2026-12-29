@@ -646,3 +646,27 @@ fn bounded_commit_drain_handler_replacement_dispose_corpus_has_no_panics() {
         assert!(result.is_ok(), "interleaving {sequence} panicked");
     }
 }
+
+#[test]
+fn a_host_that_does_not_drain_is_woken_once_for_all_outcomes() {
+    const OUTCOMES: usize = 40;
+    let session = NativeSession::with_event_limit(64);
+    let wake_count = Arc::new(AtomicU64::new(0));
+    session.replace_test_wake_handler(Arc::clone(&wake_count)).expect("wake handler installs");
+    // The first work of a session may also announce its drawing route.
+    session.commit_handle(&root_batch(1)).expect("root accepted");
+    drain_ready_events(&session, 1);
+    session.feed_input_handle(b"x").expect("input accepted");
+    wait_for_ready_input_count(&session, 1);
+    wait_for_wake_count(&wake_count, 2);
+    let woken = wake_count.load(Ordering::Acquire);
+    for _ in 1..OUTCOMES {
+        session.feed_input_handle(b"x").expect("input accepted");
+    }
+    wait_for_ready_input_count(&session, OUTCOMES);
+    assert_eq!(wake_count.load(Ordering::Acquire), woken);
+
+    drain_ready_input(&session, 40);
+    session.feed_input_handle(b"x").expect("input accepted");
+    wait_for_wake_count(&wake_count, woken + 1);
+}

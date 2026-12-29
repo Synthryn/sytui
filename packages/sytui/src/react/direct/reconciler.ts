@@ -146,10 +146,8 @@ export interface DirectRoot extends DirectCommitSource {
   /** Moves a `view` or `scroll-area` to an absolute scroll row; the layout clamps it to the content. */
   scrollTo(instance: DirectInstance, offset: number, axis?: "x"): void;
 
-  /** Overlay instances currently emitted; the host plans their placement after each natural commit. */
+  /** Overlay instances currently emitted; every commit says where they go. */
   readonly overlays: ReadonlySet<DirectInstance>;
-  /** How many scroll requests the host has made; overlay plans anchored in a scrolled container are stale once it moves. */
-  scrollRequests(): number;
   /** The native handle of every emitted node with an `id` prop, by that id (decimal text). Live. */
   readonly handles: ReadonlyMap<string, SliceHandle>;
 
@@ -175,6 +173,7 @@ interface OpaqueRoot {
 
 const NO_CLASSES: ClassPolicy = Object.freeze({
   prime: (): void => undefined,
+  knows: (): boolean => true,
   admit: (): readonly number[] => [],
   admitInline: (): readonly number[] => [],
   releaseInline: (): void => undefined,
@@ -397,7 +396,6 @@ export function createDirectRoot(options: DirectRootOptions): DirectRoot {
 
   return Object.freeze({
     overlays: sink.overlays,
-    scrollRequests: () => sink.scrollRequests,
     handles: sink.handles,
     styleEvidence: sink.styleEvidence,
     reportStyleDiagnostics: (problems: readonly NativeStyleProblem[]): void => {

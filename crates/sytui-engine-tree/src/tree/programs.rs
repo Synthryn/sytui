@@ -7,19 +7,22 @@ use super::{
     mutation::rebuild_styles, rich_residency::rich_map_bytes,
 };
 use crate::{
-    ConditionError, ConditionState, ConditionTarget, FLEX_ONLY_PROPERTIES, InheritedPrograms,
-    OwnedProgramRecord, ROOT_THEME_SCOPE, RichStyleBudget, RichStyleMeasure,
-    StyleRelationshipMutation, ThemeScopeId, cascade_rank, condition_evidence, project_winners,
-    release_rich, reserve_rich,
+    ConditionError, ConditionState, ConditionTarget, InheritedPrograms, OwnedProgramRecord,
+    ROOT_THEME_SCOPE, RichStyleBudget, RichStyleMeasure, StyleRelationshipMutation, ThemeScopeId,
+    VisitStage, cascade_rank, condition_evidence, count_visits, project_winners, release_rich,
+    reserve_rich,
     style_css::{
-        LoweredDeclaration, LoweredSet, Reason,
+        LoweredDeclaration, Reason,
         contract::{Condition, ProgramRecord, Subject},
         declared_custom_properties, lower_programs,
     },
 };
 
 mod conditions;
+mod resolved;
 mod restyle;
+
+pub(super) use resolved::ResolvedStyleCache;
 
 fn condition_error(error: ConditionError) -> EngineError {
     EngineError::invalid_state(error.code())
@@ -157,7 +160,7 @@ impl EngineState {
             // Nothing consumes the topology yet: rebuild it when programs first attach.
             self.program_eval.topology_stale |= !self.program_eval.topology_log.is_empty();
             self.program_eval.topology_log.clear();
-            self.program_eval.evidence_synced &= !self.style_state_changed;
+            self.program_eval.evidence_synced &= self.style_evidence.take_unfed().is_empty();
             self.programs.take_restyle();
             return Ok(());
         }
@@ -165,9 +168,10 @@ impl EngineState {
         let mut forced = self.programs.take_restyle();
         let mut dirty = BTreeSet::new();
         let mut rebuilt = self.program_eval.topology_stale;
+        let mut moved = false;
         if !rebuilt && !self.program_eval.topology_log.is_empty() {
             match self.replay_condition_topology(&mut dirty, &mut forced) {
-                Ok(()) => self.program_eval.evidence_synced = false,
+                Ok(()) => moved = true,
                 // The incremental topology is unusable: start over from the retained tree.
                 Err(_) => rebuilt = true,
             }
@@ -175,11 +179,11 @@ impl EngineState {
         if rebuilt {
             self.rebuild_condition_topology()?;
             dirty.clear();
-            forced.extend(self.program_eval.projected.iter().copied());
+            forced.extend(self.program_eval.projected.iter().map(|(id, ())| *id));
             forced.extend(self.programs.attached_nodes());
         }
         self.feed_condition_environment(&mut dirty, new_frame)?;
-        if rebuilt || !self.program_eval.evidence_synced || self.style_state_changed {
+        if moved || !self.program_eval.evidence_synced || self.style_evidence.has_unfed() {
             self.feed_condition_evidence(&mut dirty)?;
         }
         // A node whose targeting programs changed restyles everything they reach, before and after.
@@ -239,20 +243,18 @@ impl EngineState {
         if !self.programs.any_attached() {
             return Ok(false);
         }
-        let containers: BTreeSet<u64> = self
-            .style_state_evidence
-            .iter()
-            .filter(|(_, (_, context))| context.container().is_some())
-            .map(|(id, _)| id.get())
-            .chain(self.program_eval.css_containers.keys().map(|id| id.get()))
-            .collect();
+        let reported = self.style_evidence.containers();
+        let styled = &self.program_eval.css_containers;
         let mut measured = BTreeMap::new();
-        for placement in &result.placements {
-            if containers.contains(&placement.id)
-                && !placement.is_overlay
-                && let Ok(node) = NodeId::new(placement.id)
-            {
-                measured.insert(node, placement.content_rect.width);
+        if !(reported.is_empty() && styled.is_empty()) {
+            count_visits(VisitStage::Containers, result.placements.len());
+            for placement in &result.placements {
+                if !placement.is_overlay
+                    && let Ok(node) = NodeId::new(placement.id)
+                    && (reported.contains(&node) || styled.contains_key(&node))
+                {
+                    measured.insert(node, placement.content_rect.width);
+                }
             }
         }
         if measured == self.program_eval.container_fed {

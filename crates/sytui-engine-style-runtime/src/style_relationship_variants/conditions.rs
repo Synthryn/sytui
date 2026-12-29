@@ -377,3 +377,28 @@ pub(super) enum ConditionDependency {
     /// Native `@supports` verdict for one query.
     Supports(String),
 }
+
+impl ConditionDependency {
+    /// The node the item belongs to; `None` for the viewport and the environment.
+    const fn node(&self) -> Option<NodeId> {
+        match self {
+            Self::Evidence(node)
+            | Self::State(node, _)
+            | Self::Attribute(node, _, _)
+            | Self::Marker(node)
+            | Self::Children(node)
+            | Self::Ancestry(node)
+            | Self::ContainerColumns(node) => Some(*node),
+            Self::Columns
+            | Self::Environment
+            | Self::ReducedMotion
+            | Self::Dark
+            | Self::HoverCapable
+            | Self::Orientation
+            | Self::Grid
+            | Self::ForcedColors
+            | Self::Contrast
+            | Self::Supports(_) => None,
+        }
+    }
+}

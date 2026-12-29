@@ -8,9 +8,7 @@ use sytui_protocol::{
 };
 
 use super::super::types::ViewportSnapshot;
-use super::super::{
-    BindingError, BindingResult, CommitContext, PendingCommit, collect_scene_handles,
-};
+use super::super::{BindingError, BindingResult, CommitContext, PendingCommit};
 
 const OFFSET_COLUMN: &str = "offsetColumn";
 pub(super) const OFFSET_ROW: &str = "offsetRow";
@@ -118,10 +116,9 @@ fn reveal_batch(
     adjustments: &[FocusScrollAdjustment],
     transaction: u64,
 ) -> BindingResult<MutationBatch> {
-    let handles = collect_scene_handles(candidate)?;
     let mut operations = Vec::with_capacity(adjustments.len() * 2 + 1);
     for adjustment in adjustments {
-        let handle = owner_handle(&handles, layout, adjustment.container_id)?;
+        let handle = owner_handle(candidate, layout, adjustment.container_id)?;
         if adjustment.delta.rows != 0 {
             operations.push(set_offset(handle, OFFSET_ROW, adjustment.requested_offset.rows)?);
         }
@@ -151,7 +148,7 @@ pub(super) fn commit_batch(
 }
 
 fn owner_handle(
-    handles: &[HostHandle],
+    engine: &Engine,
     layout: &LayoutResult,
     container_id: u64,
 ) -> BindingResult<HostHandle> {
@@ -161,12 +158,8 @@ fn owner_handle(
         .find(|placement| placement.id == container_id && !placement.is_overlay)
         .map(|placement| placement.generation)
         .ok_or_else(|| BindingError::internal("focus scroll owner has no retained placement"))?;
-    handles
-        .iter()
-        .copied()
-        .find(|handle| {
-            handle.node().get() == container_id && handle.generation().get() == generation
-        })
+    engine
+        .scene_handle(container_id, generation)
         .ok_or_else(|| BindingError::internal("focus scroll owner is not a live retained node"))
 }
 

@@ -9,6 +9,23 @@ use super::{
     condition_evidence,
 };
 use crate::SpacingRounding;
+use crate::{
+    ConditionNodeEvidence, StyleLocalStateKey, StyleLocalVariantContext, VisitStage, count_visits,
+};
+
+/// The states an ancestor takes from a descendant, in the order of `ProgramEval::state_owners`.
+const LIFTED_STATES: [ConditionState; 3] =
+    [ConditionState::Hover, ConditionState::Active, ConditionState::FocusWithin];
+
+/// What the node with `context` as its own evidence lifts, in the order of [`LIFTED_STATES`].
+fn lifted_from(context: &StyleLocalVariantContext) -> [bool; 3] {
+    let on = |key| context.state(key) == Some(true);
+    [
+        on(StyleLocalStateKey::Hover),
+        on(StyleLocalStateKey::Active),
+        on(StyleLocalStateKey::Focus) || on(StyleLocalStateKey::FocusWithin),
+    ]
+}
 
 impl EngineState {
     pub(super) fn rebuild_condition_topology(&mut self) -> EngineResult<()> {
@@ -154,95 +171,117 @@ impl EngineState {
             }
             for id in deleted_subtree {
                 self.program_eval.forget_node(id);
+                self.style_evidence.feed_again(id);
                 forced.remove(&id);
             }
         }
         Ok(())
     }
 
+    /// Give the condition engine the evidence that changed since it last read any: of the nodes
+    /// whose own evidence or container name changed, and of those that gained or lost a state
+    /// lifted from a descendant. Reading everything is the same work with every node changed.
     pub(super) fn feed_condition_evidence(
         &mut self,
         dirty: &mut BTreeSet<ConditionTarget>,
     ) -> EngineResult<()> {
-        let mut next = sytui_engine_core::ChunkedMap::default();
-        for (node, (_, context)) in &self.style_state_evidence {
-            next.insert(*node, condition_evidence(context).map_err(condition_error)?);
+        let mut changed = self.style_evidence.take_unfed();
+        if !self.program_eval.evidence_synced {
+            changed.extend(self.style_evidence.ids());
+            changed.extend(self.program_eval.css_containers.keys());
+            changed.extend(self.program_eval.fed.iter().map(|(id, _)| *id));
+            self.program_eval.state_owners.clear();
         }
-        for (node, name) in &self.program_eval.css_containers {
-            let mut evidence = next.get(node).cloned().unwrap_or_default();
-            evidence.add_container(name).map_err(condition_error)?;
-            next.insert(*node, evidence);
+        for node in &changed {
+            let own = self.style_evidence.get(*node).map(|(_, context)| lifted_from(context));
+            match own.filter(|states| states.contains(&true)) {
+                Some(states) => self.program_eval.state_owners.insert(*node, states),
+                None => self.program_eval.state_owners.remove(node),
+            };
         }
-        // CSS `:hover`, `:active` and `:focus-within` also match every ancestor of the owner.
-        let owners: Vec<(NodeId, [bool; 3])> = next
-            .iter()
-            .map(|(id, e)| {
-                (
-                    *id,
-                    [
-                        e.state(ConditionState::Hover),
-                        e.state(ConditionState::Active),
-                        e.state(ConditionState::Focus) || e.state(ConditionState::FocusWithin),
-                    ],
-                )
-            })
-            .filter(|(_, flags)| flags.iter().any(|flag| *flag))
-            .collect();
-        for (owner, flags) in owners {
-            let mut at = self.nodes.get(&owner).and_then(|n| n.parent);
-            while let Some(ancestor) = at {
-                if let Some(evidence) = next.get_mut(&ancestor) {
-                    for (flag, state) in flags.iter().zip([
-                        ConditionState::Hover,
-                        ConditionState::Active,
-                        ConditionState::FocusWithin,
-                    ]) {
-                        if *flag {
-                            evidence.set_state(state, true).map_err(condition_error)?;
-                        }
-                    }
-                }
-                at = self.nodes.get(&ancestor).and_then(|n| n.parent);
-            }
-            if flags[2]
-                && let Some(evidence) = next.get_mut(&owner)
-            {
-                evidence.set_state(ConditionState::FocusWithin, true).map_err(condition_error)?;
+        let lifted = self.lifted_states();
+        count_visits(VisitStage::Evidence, changed.len() + lifted.len());
+        let before = std::mem::take(&mut self.program_eval.lifted_states);
+        for node in before.keys().chain(lifted.keys()) {
+            if before.get(node) != lifted.get(node) {
+                changed.insert(*node);
             }
         }
-        for (node, evidence) in &next {
-            if self.program_eval.fed.get(node) == Some(evidence) {
-                continue;
-            }
-            let Some(handle) = self.nodes.get(node).map(|n| n.handle) else { continue };
-            let relation = RelationshipNode::new(handle.node(), handle.generation());
-            let invalidation = self
-                .program_eval
-                .conditions
-                .set_evidence(relation, evidence.clone())
-                .map_err(condition_error)?;
-            dirty.extend(invalidation.dirty);
+        self.program_eval.lifted_states = lifted;
+        for node in changed {
+            self.feed_node_evidence(node, dirty)?;
         }
-        let removed: Vec<NodeId> = self
-            .program_eval
-            .fed
-            .iter()
-            .map(|(node, _)| *node)
-            .filter(|node| !next.contains_key(node))
-            .collect();
-        for node in removed {
-            if let Some(handle) = self.nodes.get(&node).map(|n| n.handle) {
-                let relation = RelationshipNode::new(handle.node(), handle.generation());
-                let invalidation = self
-                    .program_eval
-                    .conditions
-                    .clear_evidence(relation)
-                    .map_err(condition_error)?;
-                dirty.extend(invalidation.dirty);
-            }
-        }
-        self.program_eval.fed = next;
         self.program_eval.evidence_synced = true;
+        Ok(())
+    }
+
+    /// CSS `:hover`, `:active` and `:focus-within` also match every ancestor of their owner, and
+    /// `:focus-within` the owner itself.
+    fn lifted_states(&self) -> BTreeMap<NodeId, [bool; 3]> {
+        let mut lifted: BTreeMap<NodeId, [bool; 3]> = BTreeMap::new();
+        for (owner, states) in &self.program_eval.state_owners {
+            if states[2] {
+                lifted.entry(*owner).or_default()[2] = true;
+            }
+            let mut at = self.nodes.get(owner).and_then(|node| node.parent);
+            while let Some(ancestor) = at {
+                let held = lifted.entry(ancestor).or_default();
+                for (held, state) in held.iter_mut().zip(states) {
+                    *held |= state;
+                }
+                at = self.nodes.get(&ancestor).and_then(|node| node.parent);
+            }
+        }
+        lifted
+    }
+
+    /// The evidence `node` has now, or `None` when nothing reports any for it.
+    fn node_evidence(&self, node: NodeId) -> EngineResult<Option<ConditionNodeEvidence>> {
+        let own = self.style_evidence.get(node);
+        let container = self.program_eval.css_containers.get(&node);
+        if own.is_none() && container.is_none() {
+            return Ok(None);
+        }
+        let mut evidence = own
+            .map(|(_, context)| condition_evidence(context))
+            .transpose()
+            .map_err(condition_error)?
+            .unwrap_or_default();
+        if let Some(name) = container {
+            evidence.add_container(name).map_err(condition_error)?;
+        }
+        let lifted = self.program_eval.lifted_states.get(&node).copied().unwrap_or_default();
+        for (state, on) in LIFTED_STATES.into_iter().zip(lifted) {
+            if on {
+                evidence.set_state(state, true).map_err(condition_error)?;
+            }
+        }
+        Ok(Some(evidence))
+    }
+
+    fn feed_node_evidence(
+        &mut self,
+        node: NodeId,
+        dirty: &mut BTreeSet<ConditionTarget>,
+    ) -> EngineResult<()> {
+        let Some(handle) = self.nodes.get(&node).map(|retained| retained.handle) else {
+            self.program_eval.fed.remove(&node);
+            return Ok(());
+        };
+        let relation = RelationshipNode::new(handle.node(), handle.generation());
+        let evidence = self.node_evidence(node)?;
+        let eval = &mut self.program_eval;
+        if eval.fed.get(&node) == evidence.as_ref() {
+            return Ok(());
+        }
+        let invalidation = if let Some(evidence) = evidence {
+            eval.fed.insert(node, evidence.clone());
+            eval.conditions.set_evidence(relation, evidence)
+        } else {
+            eval.fed.remove(&node);
+            eval.conditions.clear_evidence(relation)
+        };
+        dirty.extend(invalidation.map_err(condition_error)?.dirty);
         Ok(())
     }
 

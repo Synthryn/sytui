@@ -102,7 +102,17 @@ function walk(
   options: DirectFocusMoveOptions,
 ): DirectInstance | null {
   const scope = root === null ? activeScope(host) : { roots: [root], skip: false };
-  const all = focusables(scope.roots, scope.skip);
+  return step(host, focusables(scope.roots, scope.skip), forward, from, options);
+}
+
+/** The element a move from the focused one (or from an end) lands on among `all`, in tree order. */
+function step(
+  host: DirectFocusHost,
+  all: readonly DirectInstance[],
+  forward: boolean,
+  from: "focused" | "end",
+  options: DirectFocusMoveOptions,
+): DirectInstance | null {
   const { accept, wrap = false } = options;
   const take = (instance: DirectInstance): boolean =>
     accept === undefined || accept(publicInstanceOf(instance));
@@ -110,9 +120,9 @@ function walk(
   const at = from === "end" || current === undefined ? -1 : all.indexOf(current);
   // Position -1 starts a forward walk before the first element and a backward walk after the last.
   const start = at < 0 ? (forward ? -1 : all.length) : at;
-  const step = forward ? 1 : -1;
+  const direction = forward ? 1 : -1;
   for (let count = 1; count <= all.length; count += 1) {
-    let index = start + step * count;
+    let index = start + direction * count;
     const outside = index < 0 || index >= all.length;
     if (outside && !wrap) return null;
     index = ((index % all.length) + all.length) % all.length;
@@ -191,8 +201,9 @@ export function tabStep(host: DirectFocusHost, forward: boolean): boolean {
   const current = host.focused();
   if (current === undefined) return false;
   const scope = activeScope(host);
-  if (focusables(scope.roots, scope.skip).every(isTabStop)) return false;
-  const found = walk(host, null, forward, "focused", {
+  const all = focusables(scope.roots, scope.skip);
+  if (all.every(isTabStop)) return false;
+  const found = step(host, all, forward, "focused", {
     wrap: true,
     accept: (handle) => {
       const instance = instanceOfHandle(handle);

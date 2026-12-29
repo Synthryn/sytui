@@ -168,6 +168,13 @@ export interface DirectFocusHost {
   focused(): DirectInstance | undefined;
   /** Observes every pointer report, in subscription order, ahead of the elements; returns the unsubscribe. */
   subscribePointer(listener: (event: DirectPointerObservation) => void): () => void;
+  /**
+   * Tells `listener` where `instance` is first placed, before the frame that places it is drawn:
+   * what it changes in the tree is drawn instead. Returns the unsubscribe.
+   */
+  awaitPlace(instance: DirectInstance, listener: (rect: DirectRect) => void): () => void;
+  /** Observes every commit that reached the terminal; returns the unsubscribe. */
+  subscribeCommit(listener: () => void): () => void;
   /** Observes every container that scrolled, after the commit that moved it; returns the unsubscribe. */
   subscribeScroll(listener: (scrolled: DirectInstance) => void): () => void;
   /** Observes every key stroke, in subscription order, ahead of the elements; returns the unsubscribe. */

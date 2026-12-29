@@ -65,8 +65,11 @@ pub struct StyleDiagnostic {
 pub struct ProgramStyleStats {
     /// Conditions evaluated since the engine was created.
     pub condition_evaluations: u64,
-    /// Node style recomputations (lowering + cascade + projection).
+    /// Node style recomputations.
     pub node_restyles: u64,
+    /// Restyles that lowered, cascaded and projected their programs; the others took the
+    /// result of a node with the same programs and variables.
+    pub resolutions: u64,
 }
 
 pub(crate) const CODE_NOT_RETAINED: &str = "SYTUI_STYLE_NOT_RETAINED";
@@ -170,6 +173,11 @@ pub struct ProgramEval {
     pub evidence_synced: bool,
     /// Evidence last fed for each node.
     pub fed: sytui_engine_core::ChunkedMap<ConditionNodeEvidence>,
+    /// Nodes whose own evidence is hovered, active or holds focus, in that order. CSS lifts
+    /// these to every ancestor.
+    pub state_owners: BTreeMap<NodeId, [bool; 3]>,
+    /// The hover, active and focus-within `state_owners` lift to each node, as last fed.
+    pub lifted_states: BTreeMap<NodeId, [bool; 3]>,
     /// Terminal environment the conditions evaluate against.
     pub environment: ProgramEnvironment,
     /// Environment and viewport last fed to the condition engine.
@@ -186,7 +194,7 @@ pub struct ProgramEval {
     pub evaluated: sytui_engine_core::ChunkedMap<BTreeSet<u32>>,
     /// Owners with attached child/descendant-targeting programs; `true` when any targets all
     /// descendants rather than only children.
-    pub targeting: BTreeMap<NodeId, bool>,
+    pub targeting: sytui_engine_core::ChunkedMap<bool>,
     /// Per targeted node: the filters evaluated for it and the `(owner, program)` pairs applied.
     pub inherited: sytui_engine_core::ChunkedMap<InheritedPrograms>,
     /// Theme scope last seen for each node.
@@ -194,7 +202,7 @@ pub struct ProgramEval {
     /// Custom properties each node's active programs declare, inherited by its descendants.
     pub custom_properties: sytui_engine_core::ChunkedMap<BTreeMap<String, String>>,
     /// Nodes whose styles have been projected.
-    pub projected: BTreeSet<NodeId>,
+    pub projected: sytui_engine_core::ChunkedMap<()>,
     /// Colour and opacity transitions and keyframe animations of the nodes that declare them.
     pub motion: super::ProgramMotion,
     seen: BTreeSet<(u32, String)>,
@@ -214,6 +222,8 @@ impl Default for ProgramEval {
             topology_log: Vec::new(),
             evidence_synced: false,
             fed: sytui_engine_core::ChunkedMap::default(),
+            state_owners: BTreeMap::new(),
+            lifted_states: BTreeMap::new(),
             environment: ProgramEnvironment::default(),
             environment_fed: None,
             container_columns: BTreeMap::new(),
@@ -221,11 +231,11 @@ impl Default for ProgramEval {
             css_containers: BTreeMap::new(),
             outcomes: ConditionOutcomes::default(),
             evaluated: sytui_engine_core::ChunkedMap::default(),
-            targeting: BTreeMap::new(),
+            targeting: sytui_engine_core::ChunkedMap::default(),
             inherited: sytui_engine_core::ChunkedMap::default(),
             scope_seen: sytui_engine_core::ChunkedMap::default(),
             custom_properties: sytui_engine_core::ChunkedMap::default(),
-            projected: BTreeSet::new(),
+            projected: sytui_engine_core::ChunkedMap::default(),
             motion: super::ProgramMotion::default(),
             seen: BTreeSet::new(),
             refusals_checked: BTreeSet::new(),
@@ -243,6 +253,8 @@ impl ProgramEval {
         self.topology_log.clear();
         self.evidence_synced = false;
         self.fed.clear();
+        self.state_owners.clear();
+        self.lifted_states.clear();
         self.environment_fed = None;
         self.container_fed.clear();
         self.outcomes.clear();
@@ -255,6 +267,8 @@ impl ProgramEval {
     /// is fed and evaluated from scratch.
     pub fn forget_node(&mut self, node: NodeId) {
         self.fed.remove(&node);
+        self.state_owners.remove(&node);
+        self.lifted_states.remove(&node);
         self.evaluated.remove(&node);
         self.outcomes.remove_node(node);
         self.container_fed.remove(&node);

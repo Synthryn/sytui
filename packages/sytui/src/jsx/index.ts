@@ -54,9 +54,8 @@ export type {
   CustomSurfaceSnapshotMap,
   CustomSurfaceStyle,
 } from "../core/custom-surface.ts";
-export { buildNativeOverlayPlan, normalizeNativeOverlayGeometry } from "./native-overlay.ts";
+export { normalizeNativeOverlayGeometry } from "./native-overlay.ts";
 export type {
-  NativeOverlayAdmission,
   NativeOverlayDescriptor,
   NativeOverlayGeometry,
   NativeOverlayGeometryHitRegion,
@@ -66,9 +65,8 @@ export type {
   NativeOverlayGeometrySize,
   NativeOverlayGeometryTarget,
   NativeOverlayGeometryWitness,
-  NativeOverlayNaturalCommit,
+  NativeOverlayPlacement,
   NativeOverlayPlan,
-  NativeOverlayRequest,
 } from "./native-overlay.ts";
 export type { InputSelection, InputSelectionViewport } from "./input-selection.ts";
 export { decodeSliceMutationCommit, encodeSliceMutationCommit } from "./host-identity-commit.ts";

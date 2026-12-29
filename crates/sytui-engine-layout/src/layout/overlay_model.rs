@@ -1,4 +1,5 @@
 use super::model::LayoutRect;
+use super::overlay_placement::LayoutOverlayRule;
 
 /// Geometry supplied for an explicit rectangle or a retained subtree projection.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -18,6 +19,13 @@ pub enum LayoutOverlayGeometry {
         x: i32,
         /// Vertical origin of the root.
         y: i32,
+    },
+    /// Projection of a retained overlay root that every solve places by its rule.
+    Placed {
+        /// Identifier of the retained overlay root node.
+        root_id: u64,
+        /// Where the root goes.
+        rule: LayoutOverlayRule,
     },
 }
 
@@ -65,12 +73,26 @@ impl LayoutOverlay {
         Self { id, owner_id, geometry: LayoutOverlayGeometry::Retained { root_id, x, y }, z_index }
     }
 
+    /// Project a retained owner with its root placed by `rule`. Every overlay of one root carries
+    /// the same rule; one whose owner has no layout is left out of the solve.
+    #[must_use]
+    pub const fn placed(
+        id: u64,
+        owner_id: u64,
+        root_id: u64,
+        rule: LayoutOverlayRule,
+        z_index: i32,
+    ) -> Self {
+        Self { id, owner_id, geometry: LayoutOverlayGeometry::Placed { root_id, rule }, z_index }
+    }
+
     /// Return the retained root for native projection commands.
     #[must_use]
     pub const fn retained_root_id(&self) -> Option<u64> {
         match self.geometry {
             LayoutOverlayGeometry::Rectangle { .. } => None,
-            LayoutOverlayGeometry::Retained { root_id, .. } => Some(root_id),
+            LayoutOverlayGeometry::Retained { root_id, .. }
+            | LayoutOverlayGeometry::Placed { root_id, .. } => Some(root_id),
         }
     }
 }

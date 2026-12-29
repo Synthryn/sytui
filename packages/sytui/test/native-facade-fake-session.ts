@@ -12,9 +12,7 @@ import {
   type NativeInputAdmission,
 } from "../src/host/index.ts";
 import { decodeSliceMutationCommit } from "../src/jsx/index.ts";
-import type { DirectInstance } from "../src/react/index.ts";
 import type { UIElement } from "../src/public-types.ts";
-import type { FrameSource } from "../src/host-source.ts";
 
 export const element: UIElement = Object.freeze({
   kind: "view",
@@ -36,18 +34,6 @@ export function requireNativeOutputWatermark(
 ): NativeOutputWatermark {
   if (watermark === undefined) throw new Error("native output watermark missing");
   return watermark;
-}
-
-export function overlayNodes(source: FrameSource<null>): string[] {
-  const nodes: string[] = [];
-  const visit = (instance: DirectInstance): void => {
-    nodes.push(instance.handle.node.toString(10));
-    for (const child of instance.children) visit(child);
-  };
-  for (const request of source.direct.overlays()) {
-    for (const root of request.overlays.roots) visit(root);
-  }
-  return nodes;
 }
 
 /** The mutation transaction a real native session would admit: the batch's terminal commit. */
@@ -79,8 +65,6 @@ export class FakeNativeSession implements NativeSessionHandle {
     | ((transaction: string, context: NativeCommitContext) => NativeFrameSnapshot)
     | null = null;
   reuseCommitTransactions = false;
-  /** Native nodes the reported geometry places beyond the target bindings (an overlay plan needs its roots placed). */
-  placedNodes: () => readonly string[] = () => [];
   delayNextCommit = false;
   failNextDrainWithRecovery = false;
   disposeError: Error | null = null;
@@ -214,11 +198,7 @@ export class FakeNativeSession implements NativeSessionHandle {
       nativeNode,
       generation,
     }));
-    const extra = this.placedNodes().map((nativeNode) => ({
-      nativeNode,
-      generation: "1",
-    }));
-    const placements = [...bound, ...extra].map((binding, index) => {
+    const placements = bound.map((binding, index) => {
       const rect = { column: 0, row: index, width: 1, height: 1 };
       return {
         node: binding.nativeNode,

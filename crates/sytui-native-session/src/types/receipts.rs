@@ -97,6 +97,8 @@ pub struct NativeAppliedCommit {
     pub rows: u32,
     /// Rows the committed frame occupies: below `rows` when the root fits its content.
     pub content_rows: u32,
+    /// Whether the frame is written without waiting for a presentation decision.
+    pub presented: bool,
     /// Logical frame identity from the admitted context.
     pub frame: String,
     /// Layout evidence of the applied frame.

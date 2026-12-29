@@ -5,7 +5,9 @@ use std::{
     collections::{BTreeMap, BTreeSet},
 };
 
-use super::super::model::{KittyFramePlacement, KittyFramePlan, is_uniform};
+use super::super::model::{
+    KittyFramePlacement, KittyFramePlan, MAX_FRAME_TRANSFER_BYTES, is_uniform, transfer_estimate,
+};
 use super::KittyFrameBridge;
 use super::coverage::with_covered_surfaces;
 
@@ -109,6 +111,7 @@ impl KittyFrameBridge {
             MAX_FRAME_UPLOAD_BYTES
         };
         let mut upload_bytes = 0;
+        let mut transfer_left = MAX_FRAME_TRANSFER_BYTES;
         let mut resident_bytes = 0;
         let mut admitted = BTreeSet::new();
         for resource in resources {
@@ -118,14 +121,23 @@ impl KittyFrameBridge {
             } else {
                 resource.rgba.len()
             };
+            // The first image always goes, so a frame of an image above the limit makes progress.
+            let first = transfer_left == MAX_FRAME_TRANSFER_BYTES;
+            let transfer = if upload == 0 || self.resource_budget.file_uploads {
+                0
+            } else {
+                transfer_estimate(resource, transfer_left)
+            };
             if (upload > 0 && self.resource_budget.uploads_held)
                 || upload > upload_budget.saturating_sub(upload_bytes)
+                || (!first && transfer > transfer_left)
                 || resource.rgba.len() > self.resource_budget.quota.saturating_sub(resident_bytes)
                 || admitted.len() >= self.images.limits().max_residencies
             {
                 continue;
             }
             upload_bytes += upload;
+            transfer_left = transfer_left.saturating_sub(transfer);
             resident_bytes += resource.rgba.len();
             admitted.insert(key);
         }

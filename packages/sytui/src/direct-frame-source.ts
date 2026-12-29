@@ -1,16 +1,17 @@
 import type {
   InputInteractionArtifactSnapshot,
+  NativeGeometryPlacement,
   NativeMutationTransactionAllocator,
 } from "./host/index.ts";
 import type { DirectCommit, DirectRoot, NativeStyleProblem } from "./react/index.ts";
 import type { DirectEnvironment } from "./react/direct/environment.ts";
 import type { DirectFramePublisher } from "./direct-frame-publisher.ts";
-import { directOverlayRequest } from "./direct-overlay-followup.ts";
 import { predictedFocus } from "./direct-style-states.ts";
 import type { DirectInputHooks } from "./direct-event-types.ts";
 import type { SytuiRenderRoot } from "./facade-types.ts";
 import type { TextSelectionSourceLookup } from "./controllers/text-selection-source.ts";
 import type { DirectHostBindings, FrameSource } from "./host-source.ts";
+import type { RenderLayoutEffects } from "./host/render-layout-effects.ts";
 import type * as PublicTypes from "./public-types.ts";
 import type { FrameProfiler } from "./profile/index.ts";
 
@@ -61,6 +62,11 @@ export interface DirectFrameSourceOptions {
   readonly testIdOf: (node: bigint) => string | undefined;
   readonly sourceTextOf: TextSelectionSourceLookup;
 
+  /** Tells the elements that wait for their first place, each inside `batch`. */
+  readonly tellArrivals: (
+    placements: readonly NativeGeometryPlacement[],
+    batch: (run: () => void) => void,
+  ) => void;
   readonly bind: (host: DirectHostBindings) => void;
   readonly prepare: () => Promise<void>;
   /** The host's render context was adopted, before the frame renders against it. */
@@ -69,6 +75,20 @@ export interface DirectFrameSourceOptions {
   readonly dispose: () => void;
   /** Present only when profiling. */
   readonly profiler?: FrameProfiler | undefined;
+}
+
+/** Tells the waiting elements their place, and whether React committed because of it. */
+function layoutEffects({ root, env, tellArrivals }: DirectFrameSourceOptions): RenderLayoutEffects {
+  return (geometry) => {
+    let changed = false;
+    const stop = root.subscribe(() => (changed = true));
+    try {
+      tellArrivals(geometry?.placements ?? [], (run) => env.flushSync(run));
+    } finally {
+      stop();
+    }
+    return changed;
+  };
 }
 
 /** The frame source the host drives: it flushes React, then stages the commit `renderRoot` publishes. */
@@ -180,16 +200,7 @@ export function createDirectFrameSource(options: DirectFrameSourceOptions): Fram
       emptyCommit: () => publisher.emptyCommit(),
       generationOf: () => 1n,
       defaultFocusTarget: options.defaultFocusTarget,
-      overlays: () =>
-        root.overlays.size === 0
-          ? []
-          : [
-              directOverlayRequest({
-                roots: root.overlays,
-                handles: root.handles,
-                scrollRequests: root.scrollRequests(),
-              }),
-            ],
+      overlays: () => ({ roots: root.overlays, handles: root.handles }),
       styleNodes: () => events.styleNodes(),
       testIdOf: options.testIdOf,
       sourceTextOf: options.sourceTextOf,
@@ -199,6 +210,7 @@ export function createDirectFrameSource(options: DirectFrameSourceOptions): Fram
       renderRoot: options.renderRoot,
       events,
       profile: options.profiler,
+      layoutEffects: layoutEffects(options),
       bind: options.bind,
       prepare: options.prepare,
     }),

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { frameRest, runRenderSeries } from "../../src/host/app-render-series.ts";
 import { createTerminalApp } from "../../src/host/index.ts";
 import { fixture, resource } from "./app-fixture.ts";
 import { frame } from "./frame-fixture.ts";
@@ -29,6 +30,47 @@ function selfInvalidatingApp(invalidations: number) {
   });
   return { app, renders: () => renderCount };
 }
+
+/** A stream that asks for `reruns` more frames; `rested` runs in every rest. */
+function stream(reruns: number, rested: (series: { owed: number }) => void = () => undefined) {
+  const state = { owed: reruns };
+  const log: string[] = [];
+  const series = {
+    render: () => Promise.resolve(void log.push("frame")),
+    owesRerun: () => state.owed > 0,
+    takeRerun: () => {
+      const owed = state.owed > 0;
+      state.owed = Math.max(0, state.owed - 1);
+      return owed;
+    },
+    retire: () => false,
+    resume: () => undefined,
+  };
+  const rest = (): Promise<void> => {
+    log.push("rest");
+    rested(state);
+    return Promise.resolve();
+  };
+  return runRenderSeries(series, rest).then(() => log);
+}
+
+describe("frames of a stream", () => {
+  it("follow the first at once and rest from then on", async () => {
+    expect(await stream(1)).toEqual(["frame", "frame"]);
+    expect(await stream(3)).toEqual(["frame", "frame", "rest", "frame", "rest", "frame"]);
+  });
+
+  it("are not drawn again when an input frame showed them during the rest", async () => {
+    const log = await stream(2, (state) => {
+      state.owed = 0;
+    });
+    expect(log).toEqual(["frame", "frame", "rest"]);
+  });
+
+  it("rest as long as the last one took, within bounds", () => {
+    expect([1, 40, 900].map(frameRest)).toEqual([16, 40, 100]);
+  });
+});
 
 describe("terminal app render request series", () => {
   it("settles a request while the render keeps invalidating itself", async () => {

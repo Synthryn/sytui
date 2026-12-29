@@ -661,6 +661,7 @@ export class TerminalApp {
   private requestRenderSeries(): Promise<NodeHostWriteReceipt | null> {
     return runRenderSeries({
       render: () => this.enqueueRender(() => this.requestRenderOnce()),
+      owesRerun: () => this.#requestRenderRerun,
       takeRerun: () => {
         const rerun = this.#requestRenderRerun;
         this.#requestRenderRerun = false;

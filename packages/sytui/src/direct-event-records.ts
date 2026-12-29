@@ -54,6 +54,68 @@ export const scopeDismissals = new WeakSet<object>();
 /** Tab strokes that only show where the keyboard already is: nothing may move focus for them. */
 export const focusReveals = new WeakSet<object>();
 
+/**
+ * Equal strokes of a held key that waited together. The first is delivered with the run; a handler
+ * that can move by several steps takes all of them at once, else each is delivered on its own.
+ */
+export interface KeyRun {
+  readonly count: number;
+  taken: boolean;
+}
+
+const keyRuns = new WeakMap<object, KeyRun>();
+
+export function attachKeyRun(event: object, run: KeyRun): void {
+  keyRuns.set(event, run);
+}
+
+/** Gives the event a handler receives in place of `from` the run `from` was delivered with. */
+export function passKeyRun(from: object, to: object): void {
+  const run = keyRuns.get(from);
+  if (run !== undefined) keyRuns.set(to, run);
+}
+
+/** The strokes `event` stands for once the caller handles them all; 1 for a stroke on its own. */
+export function takeKeyRun(event: object): number {
+  const run = keyRuns.get(event);
+  if (run === undefined) return 1;
+  run.taken = true;
+  return run.count;
+}
+
+const HELD_KEYS: ReadonlySet<string> = new Set([
+  "arrowdown",
+  "arrowleft",
+  "arrowright",
+  "arrowup",
+  "down",
+  "left",
+  "pagedown",
+  "pageup",
+  "right",
+  "up",
+]);
+
+function heldKey(record: NativeInputRecord): string | null {
+  const { event } = record;
+  if (event.type !== "key" || event.eventType === "release") return null;
+  if (event.modifiers.some((modifier) => modifier !== "shift")) return null;
+  const key = event.key.toLowerCase();
+  return HELD_KEYS.has(key) ? `${event.modifiers.length}${key}` : null;
+}
+
+/** How many records from `start` on are the same arrow or page key, held. */
+export function keyRunLength(records: readonly NativeInputRecord[], start: number): number {
+  const first = records[start];
+  const key = first === undefined ? null : heldKey(first);
+  if (key === null) return 1;
+  let end = start + 1;
+  for (let next = records[end]; next !== undefined && heldKey(next) === key; next = records[end]) {
+    end += 1;
+  }
+  return end - start;
+}
+
 export class KeyEvent implements DirectKeyEvent, PropagatingEvent {
   readonly type: "keydown" | "keyup";
   readonly key: string;
@@ -307,4 +369,21 @@ export function leftBehind(
     if (!stays.has(at)) left.push(at);
   }
   return left;
+}
+
+/** The hovered and the pressed node of the `hover:` and `active:` styles once `input` was routed. */
+export function styleNodesAfter(
+  input: NativePointer,
+  receipt: InputInteractionReceipt | null,
+  before: Readonly<{ hovered: bigint | null; active: bigint | null }>,
+): { hovered: bigint | null; active: bigint | null } {
+  const ends = input.phase === "release" || input.phase === "cancel";
+  // A release whose route failed still ends the press.
+  if (receipt === null) return { hovered: before.hovered, active: ends ? null : before.active };
+  let { hovered, active } = before;
+  if (!receipt.terminalFocused) hovered = null;
+  else if (receipt.pointer !== null) hovered = receipt.pointer.targetId;
+  if (input.phase === "press") active = receipt.pointer?.targetId ?? receipt.targetId;
+  else if (ends) active = null;
+  return { hovered, active };
 }

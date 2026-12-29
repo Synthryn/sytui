@@ -43,6 +43,16 @@ function Leaf(): ReactElement {
   return <span className="same">{value}</span>;
 }
 
+function coloredRows(color: string): ReactElement {
+  return (
+    <div className="p-1">
+      <span className={`${color}-1`}>a</span>
+      <span className={`${color}-2`}>b</span>
+      <span className={`${color}-3`}>c</span>
+    </div>
+  );
+}
+
 describe("direct renderer operation streams", () => {
   it("primes the class strings of one commit (React creates children first) together before the first admit", () => {
     const { policy, primed } = scriptedPolicy();
@@ -56,6 +66,17 @@ describe("direct renderer operation streams", () => {
     );
     h.take();
     expect(primed).toEqual([["font-bold", "p-2", "p-1"]]);
+  });
+
+  it("primes every new class of an update together, and none that is already mounted", () => {
+    const { policy, primed } = scriptedPolicy();
+    const h = createHarness({ classPolicy: policy });
+    h.root.render(coloredRows("red"));
+    h.take();
+    primed.length = 0;
+    h.root.render(coloredRows("blue"));
+    h.take();
+    expect(primed).toEqual([["blue-1", "blue-2", "blue-3"]]);
   });
 
   it("mounts a tree parents-first with classes, properties and an explicit id", () => {

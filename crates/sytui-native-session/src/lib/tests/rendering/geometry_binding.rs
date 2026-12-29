@@ -115,6 +115,7 @@ fn modal_overlay_context() -> crate::NativeCommitContext {
         target_bindings: Some(vec![target_binding(9001, 1, 1), target_binding(9002, 2, 1)]),
         overlays: Some(vec![
             crate::NativeOverlay {
+                placement: None,
                 kind: String::from("rectangle"),
                 id: String::from("100"),
                 owner: String::from("1"),
@@ -128,6 +129,7 @@ fn modal_overlay_context() -> crate::NativeCommitContext {
                 backdrop: Some(false),
             },
             crate::NativeOverlay {
+                placement: None,
                 kind: String::from("rectangle"),
                 id: String::from("101"),
                 owner: String::from("2"),

@@ -128,6 +128,8 @@ impl Engine {
             return;
         }
         self.state.cell_pixel_metrics = metrics;
+        // Hit slop is a pixel size, so the regions it grows cover other cells now.
+        self.state.hit_style_revision += 1;
         self.state.layout_cache.clear_snapshot();
         self.state.render_cache.clear();
     }
@@ -202,6 +204,29 @@ impl Engine {
     #[must_use]
     pub fn cell_pixel_metrics(&self) -> Option<crate::PixelDimensions> {
         self.state.cell_pixel_metrics
+    }
+
+    /// Whether a node may hold a callback token: `false` once means no walk can find one.
+    #[must_use]
+    pub const fn callbacks_registered(&self) -> bool {
+        self.state.last_callback.is_some()
+    }
+
+    /// Hits, misses and evictions of the shaped-line memo, the glyph atlas and the raster cache
+    /// since this engine and the ones it was cloned from started.
+    #[must_use]
+    pub fn pixel_cache_stats(&self) -> crate::PixelCacheStats {
+        let raster = self.raster_cache.borrow().stats();
+        let (lines, glyphs) = self.text_fonts.borrow().cache_counters();
+        crate::PixelCacheStats {
+            lines,
+            glyphs,
+            rasters: crate::CacheCounters {
+                hits: raster.hits as u64,
+                misses: raster.rasters as u64,
+                evictions: raster.evictions as u64,
+            },
+        }
     }
 
     /// Return raster-cache counters and current bounded residency.

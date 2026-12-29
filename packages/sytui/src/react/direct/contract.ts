@@ -56,6 +56,8 @@ export interface ClassFlush {
 export interface ClassPolicy {
   /** Class strings about to be admitted in one commit; lets the compiler build their sheet once. */
   prime(sources: readonly string[]): void;
+  /** Whether `source` is attached to a mounted node, so nothing of it is new. */
+  knows(source: string): boolean;
   /** The program ids of `source`, pinned until the matching `release`. */
   admit(source: string, context: ClassContext): readonly number[];
   /** Serialized inline declarations, pinned until the matching `releaseInline`. */

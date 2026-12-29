@@ -57,6 +57,8 @@ function diff<Entry extends object>(
   if (next === previous.list) {
     return { changed: [], removed: [], retained: previous };
   }
+  const same = sameEntries(previous, next, keyOf);
+  if (same !== null) return same;
   const byKey = new Map<string, Entry>();
   const changed: Entry[] = [];
   for (const entry of next) {
@@ -69,6 +71,26 @@ function diff<Entry extends object>(
   const removed: string[] = [];
   for (const key of previous.byKey.keys()) if (!byKey.has(key)) removed.push(key);
   return { changed, removed, retained: { list: next, byKey } };
+}
+
+/** The difference when `next` holds the keys of `previous` in the same order: its map is kept while no entry changed. */
+function sameEntries<Entry extends object>(
+  previous: Retained<Entry>,
+  next: readonly Entry[],
+  keyOf: (entry: Entry) => unknown,
+): Diff<Entry> | null {
+  if (next.length !== previous.list.length) return null;
+  const changed: Entry[] = [];
+  for (const [index, entry] of next.entries()) {
+    const old = previous.list[index];
+    if (old === entry) continue;
+    if (old === undefined || keyOf(old) !== keyOf(entry)) return null;
+    if (!sameNativeData(old, entry)) changed.push(entry);
+  }
+  if (changed.length === 0) return { changed, removed: [], retained: previous };
+  const byKey = new Map(previous.byKey);
+  for (const entry of changed) byKey.set(String(keyOf(entry)), entry);
+  return { changed, removed: [], retained: { list: next, byKey } };
 }
 
 function retain<Entry extends object>(

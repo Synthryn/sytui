@@ -322,7 +322,7 @@ class Session implements TailwindCompiler {
       entry.branches = branches;
       entry.selectors = refs.map((r) => r.selector);
       this.materialize(entry);
-      for (const record of entry.records) validateProgramRecord(record);
+      entry.records = entry.records.map(validateProgramRecord);
     } catch (error) {
       if (error instanceof UnsupportedError) entry = this.hold(name, "unsupported", error.message);
       else if (error instanceof RecordContractError)

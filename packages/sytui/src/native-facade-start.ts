@@ -661,7 +661,7 @@ function createNativeFacadeStartOrchestrator<State>(
       },
     ),
     onCommitAcknowledged: (acknowledgement, _reason, applied, kind, submission) => {
-      context.output.prepare(acknowledgement.transaction);
+      context.output.prepare(applied);
       const acknowledgedScene = context.pendingCommits.get(acknowledgement.transaction);
       return handleNativeFacadeCommitAcknowledged(
         omitUndefinedFor({
@@ -688,11 +688,8 @@ function createNativeFacadeStartOrchestrator<State>(
           pendingCommitQueue: context.pendingCommitQueue,
           deferPublicationUntilCommit: context.preparedRootCommit() !== null,
           interaction: context.interaction,
-          onNativeOverlaySuperseded: () => context.getNativeReconciler()?.forceNativeFullFrame(),
           onPublished: context.setLastNativeCommit,
           reportFailure: context.recordError,
-          onNativeOverlayFollowup: (pending) =>
-            context.getNativeReconciler()?.queueNativeOverlayFollowup(pending),
           pendingPublications: context.pendingNativePublications,
           routeBridge: context.getNativeRouteBridge(),
           nativeRecoveryTransactions: context.nativeRecovery,

@@ -43,6 +43,7 @@ import {
   resolvePublicTerminalPolicy,
   type PublicAppAssemblyRequest,
 } from "./app-assembly.ts";
+import { bindRenderLayoutEffects } from "./host/render-layout-effects.ts";
 import { disposeNativeSessionWithRetry } from "./host/native-session-dispose.ts";
 import { withDefaultNativeSession } from "./native-public-bridge.ts";
 import { observeRenderFeedback } from "./feedback-loop-source.ts";
@@ -145,6 +146,16 @@ function bindDirectHost<State>(
       styleEnvironment: assemblyState.assembled?.app.styleEnvironment,
     }),
   });
+}
+
+/** Makes `interaction` the application's, and has it tell new elements their place before a frame is drawn. */
+function adoptInteraction<State>(
+  state: FacadeState<State>,
+  interaction: NonNullable<FacadeState<State>["current"]>,
+  direct: DirectFrameHost,
+): void {
+  state.current = interaction;
+  bindRenderLayoutEffects(interaction, direct.layoutEffects);
 }
 
 /** An accepted commit is also a publication: focus moves it made reach `onFocus`/`onBlur`. */
@@ -431,7 +442,7 @@ export function createSourceAppInternal<State>(
       onNativeResize: (columns, rows) => nativeResize?.(columns, rows),
       textSelection,
     });
-    interactionState.current = interactionAssembly.publicInteraction;
+    adoptInteraction(interactionState, interactionAssembly.publicInteraction, source.direct);
     const acceptedCommit = directAcceptedCommit(source.direct, measured, options.inline);
     const { app: attachedApp, resize } = assemblePublicApp({
       advanced,

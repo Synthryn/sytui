@@ -9,7 +9,9 @@ use std::rc::Rc;
 use sytui_engine_core::SaturatingFrom;
 
 use super::LOGICAL_CELL_HEIGHT;
-use crate::{FontRequest, FontSystem, GlyphAtlas, PixelDimensions, ShapeError, ShapedText};
+use crate::{
+    CacheCounters, FontRequest, FontSystem, GlyphAtlas, PixelDimensions, ShapeError, ShapedText,
+};
 use crate::{LineMeasure, TextMeasure};
 
 /// Loaded on first use so engines that never promote text pay nothing.
@@ -21,6 +23,7 @@ pub(crate) struct TextFonts {
     /// on every solve and frame.
     lines: HashMap<u64, HashMap<Box<str>, Rc<ShapedLine>>>,
     cached_lines: usize,
+    line_counters: CacheCounters,
 }
 
 /// Entries one engine remembers before starting over.
@@ -50,6 +53,11 @@ pub(crate) struct ShapedLine {
 }
 
 impl TextFonts {
+    /// The counters of the shaped-line memo and of the glyph atlas.
+    pub(crate) fn cache_counters(&self) -> (CacheCounters, CacheCounters) {
+        (self.line_counters, self.atlas.counters())
+    }
+
     pub(super) fn parts(&mut self) -> (&mut FontSystem, &mut GlyphAtlas) {
         (self.system.get_or_insert_with(open_fonts), &mut self.atlas)
     }
@@ -61,13 +69,16 @@ impl TextFonts {
         style: &LineStyle,
     ) -> Result<Rc<ShapedLine>, ShapeError> {
         if let Some(line) = self.lines.get(&style.key).and_then(|lines| lines.get(text)) {
+            self.line_counters.hits += 1;
             return Ok(Rc::clone(line));
         }
+        self.line_counters.misses += 1;
         let system = self.system.get_or_insert_with(open_fonts);
         let fitted = fitted_size(system, &style.request, LOGICAL_CELL_HEIGHT * style.glyph)?;
         let shaped = system.shape(text, &style.request, fitted, &[])?;
         let line = Rc::new(ShapedLine { fitted, shaped });
         if self.cached_lines >= LINE_MEMO_ENTRIES {
+            self.line_counters.evictions += self.cached_lines as u64;
             self.lines.clear();
             self.cached_lines = 0;
         }

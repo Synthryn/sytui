@@ -1,9 +1,12 @@
 mod admission;
 mod commit;
+mod geometry;
 mod motion;
 mod orchestration;
 mod output;
 mod reveal;
+#[cfg(test)]
+mod scale_tests;
 mod scroll;
 mod state;
 mod validation;
@@ -13,7 +16,8 @@ pub(super) use admission::assemble_input;
 pub(super) use commit::committed_focus;
 #[cfg(all(test, feature = "napi"))]
 pub(super) use commit::style_cache_color_depth;
-pub(super) use commit::{PreviousReceipt, apply_pending_commit, commit_frame_for};
+pub(super) use commit::{apply_pending_commit, commit_frame_for};
+pub(super) use geometry::PreviousReceipt;
 #[cfg(any(feature = "napi", test))]
 pub(super) use orchestration::{WakeHandlerReleaseError, release_wake_handler};
 #[cfg(all(test, feature = "napi"))]

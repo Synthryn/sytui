@@ -41,7 +41,7 @@ pub(crate) use planning::{PlannedRasters, build_retained_paint, derive_graphics_
 pub(crate) const LOGICAL_PIXELS_PER_CELL_HEIGHT: u32 =
     model::LengthScale::LOGICAL_PIXELS_PER_CELL_HEIGHT;
 pub(crate) use raster_cache::RasterCache;
-pub use raster_cache::RasterCacheStats;
+pub use raster_cache::{PixelCacheStats, RasterCacheStats};
 pub(crate) use rasterize::RasterResources;
 pub(crate) use stacking::box_levels;
 pub(crate) use text::{

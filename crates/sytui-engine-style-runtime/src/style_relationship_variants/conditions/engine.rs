@@ -2,6 +2,7 @@
 
 use crate::ContrastPreference;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use sytui_protocol::NodeId;
 
@@ -77,6 +78,95 @@ pub(super) struct Environment {
     supports: BTreeMap<String, bool>,
 }
 
+/// What each target's last evaluation read, and who read each item. Both are grouped by node in
+/// shared chunks, so a clone shares them and an edit copies only what it touches.
+#[derive(Clone, Debug, Default)]
+struct Dependencies {
+    /// Reads by the target's node.
+    targets: sytui_engine_core::ChunkedMap<BTreeMap<ConditionTarget, BTreeSet<Dep>>>,
+    /// Readers of the items that belong to a node, by that node.
+    of_nodes: sytui_engine_core::ChunkedMap<Readers>,
+    /// Readers of the viewport and environment items.
+    of_environment: Readers,
+}
+
+/// The targets that read each item.
+type Readers = BTreeMap<Dep, Arc<BTreeSet<ConditionTarget>>>;
+
+impl Dependencies {
+    fn readers(&self, dep: &Dep) -> Option<&BTreeSet<ConditionTarget>> {
+        let readers = match dep.node() {
+            Some(node) => self.of_nodes.get(&node)?,
+            None => &self.of_environment,
+        };
+        readers.get(dep).map(|targets| &**targets)
+    }
+
+    /// Record that `target` reads exactly `deps`; no reads forgets it.
+    fn install(&mut self, target: ConditionTarget, deps: BTreeSet<Dep>) {
+        let id = target.node.id();
+        if self.targets.get(&id).and_then(|own| own.get(&target)).is_some_and(|old| *old == deps) {
+            return;
+        }
+        let old = self.take_target(&target).unwrap_or_default();
+        for dep in old.difference(&deps) {
+            self.forget_reader(dep, &target);
+        }
+        for dep in deps.difference(&old) {
+            let readers = match dep.node() {
+                Some(node) => {
+                    if !self.of_nodes.contains_key(&node) {
+                        self.of_nodes.insert(node, Readers::new());
+                    }
+                    self.of_nodes.get_mut(&node)
+                }
+                None => Some(&mut self.of_environment),
+            };
+            if let Some(readers) = readers {
+                Arc::make_mut(readers.entry(dep.clone()).or_default()).insert(target);
+            }
+        }
+        if deps.is_empty() {
+            return;
+        }
+        if let Some(own) = self.targets.get_mut(&id) {
+            own.insert(target, deps);
+        } else {
+            self.targets.insert(id, BTreeMap::from([(target, deps)]));
+        }
+    }
+
+    fn take_target(&mut self, target: &ConditionTarget) -> Option<BTreeSet<Dep>> {
+        let id = target.node.id();
+        self.targets.get(&id)?.get(target)?;
+        let own = self.targets.get_mut(&id)?;
+        let deps = own.remove(target);
+        if own.is_empty() {
+            self.targets.remove(&id);
+        }
+        deps
+    }
+
+    fn forget_reader(&mut self, dep: &Dep, target: &ConditionTarget) {
+        let node = dep.node();
+        let readers = match node {
+            Some(node) => self.of_nodes.get_mut(&node),
+            None => Some(&mut self.of_environment),
+        };
+        let Some(readers) = readers else { return };
+        if let Some(targets) = readers.get_mut(dep) {
+            let targets = Arc::make_mut(targets);
+            targets.remove(target);
+            if targets.is_empty() {
+                readers.remove(dep);
+            }
+        }
+        if let Some(node) = node.filter(|_| readers.is_empty()) {
+            self.of_nodes.remove(&node);
+        }
+    }
+}
+
 /// Condition evaluator with committed-evidence storage and reverse dependencies.
 #[derive(Clone, Debug, Default)]
 pub struct StyleConditionEngine {
@@ -85,8 +175,7 @@ pub struct StyleConditionEngine {
     environment: Environment,
     generation: u64,
     frame: u64,
-    targets: BTreeMap<ConditionTarget, BTreeSet<Dep>>,
-    reverse: BTreeMap<Dep, BTreeSet<ConditionTarget>>,
+    dependencies: Dependencies,
     dependent_visits: usize,
 }
 
@@ -508,7 +597,7 @@ impl StyleConditionEngine {
         let result = walk.eval(target.node.id(), condition);
         let (deps, diagnostics) = (walk.deps, walk.diagnostics);
         let dependencies = deps.len();
-        self.install(target, deps);
+        self.dependencies.install(target, deps);
         Ok(ConditionOutcome {
             active: result == Tri::True,
             unknown: result == Tri::Unknown,
@@ -520,34 +609,21 @@ impl StyleConditionEngine {
 
     /// Drop one target's dependencies (program detached).
     pub fn release(&mut self, target: ConditionTarget) {
-        self.install(target, BTreeSet::new());
+        self.dependencies.install(target, BTreeSet::new());
     }
 
     fn release_node_targets(&mut self, node: RelationshipNode) {
-        let lo = ConditionTarget { node, program_id: 0, filter: false };
-        let hi = ConditionTarget { node, program_id: u32::MAX, filter: true };
-        let owned: Vec<_> = self.targets.range(lo..=hi).map(|(target, _)| *target).collect();
+        let owned: Vec<_> = self
+            .dependencies
+            .targets
+            .get(&node.id())
+            .into_iter()
+            .flat_map(BTreeMap::keys)
+            .filter(|target| target.node == node)
+            .copied()
+            .collect();
         for target in owned {
             self.release(target);
-        }
-    }
-
-    fn install(&mut self, target: ConditionTarget, deps: BTreeSet<Dep>) {
-        let old = if deps.is_empty() {
-            self.targets.remove(&target)
-        } else {
-            self.targets.insert(target, deps.clone())
-        };
-        for dep in old.into_iter().flatten() {
-            if let Some(set) = self.reverse.get_mut(&dep) {
-                set.remove(&target);
-                if set.is_empty() {
-                    self.reverse.remove(&dep);
-                }
-            }
-        }
-        for dep in deps {
-            self.reverse.entry(dep).or_default().insert(target);
         }
     }
 
@@ -557,7 +633,7 @@ impl StyleConditionEngine {
         let mut changed = false;
         for dep in deps {
             changed = true;
-            if let Some(targets) = self.reverse.get(&dep) {
+            if let Some(targets) = self.dependencies.readers(&dep) {
                 self.dependent_visits += targets.len();
                 dirty.extend(targets.iter().copied());
             }

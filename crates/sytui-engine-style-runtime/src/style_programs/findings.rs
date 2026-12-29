@@ -3,7 +3,7 @@
 use sytui_protocol::{HostHandle, NodeGeneration, NodeId, SessionId};
 
 use super::{ProgramEval, Projection, StyleDiagnostic, project_winners};
-use crate::style_css::{LoweredSet, Reason, contract::decode_program_record, lower_programs};
+use crate::style_css::{Diagnostic, Reason, contract::decode_program_record, lower_programs};
 use crate::{EngineError, EngineResult};
 
 impl ProgramEval {
@@ -13,11 +13,11 @@ impl ProgramEval {
         &mut self,
         handle: HostHandle,
         candidate_of: impl Fn(u32) -> &'c str,
-        set: &LoweredSet,
-        projection: &mut Projection,
+        diagnostics: &[Diagnostic],
+        projection: &Projection,
         pixel_route: bool,
     ) {
-        for diagnostic in &set.diagnostics {
+        for diagnostic in diagnostics {
             self.report_lowering(handle, candidate_of(diagnostic.program_id), diagnostic.clone());
         }
         for (program_id, key, limit) in &projection.limits {
@@ -34,8 +34,14 @@ impl ProgramEval {
             }
             self.report_limit(handle, candidate, *program_id, key, limit);
         }
-        for (program_id, key, value) in std::mem::take(&mut projection.unretained) {
-            self.report_unretained(handle, candidate_of(program_id), program_id, key, value);
+        for (program_id, key, value) in &projection.unretained {
+            self.report_unretained(
+                handle,
+                candidate_of(*program_id),
+                *program_id,
+                key,
+                value.clone(),
+            );
         }
     }
 }
@@ -69,7 +75,7 @@ pub fn validate_programs<'p>(
         if record.declarations.iter().any(|declaration| declaration.value.contains("var(")) {
             projection.unretained.clear();
         }
-        eval.report_findings(handle, |_| record.candidate, &set, &mut projection, true);
+        eval.report_findings(handle, |_| record.candidate, &set.diagnostics, &projection, true);
     }
     Ok(eval.diagnostics)
 }

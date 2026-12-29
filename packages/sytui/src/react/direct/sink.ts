@@ -97,8 +97,6 @@ export class DirectSink {
 
   /** Overlay instances currently emitted, for the host to plan their placement. */
   readonly overlays = new Set<DirectInstance>();
-  /** Host scroll requests so far: a scroll moves what an overlay is anchored to without any commit of the tree. */
-  scrollRequests = 0;
   /** Attribute, group, peer and container evidence of the emitted nodes, by native node id. */
   readonly styleEvidence = new StyleEvidenceMap();
   /** Who each emitted node's class diagnostics are attributed to, by native node id. */
@@ -121,7 +119,7 @@ export class DirectSink {
   /** The caret the host last reported per input, and the `input*` properties sent for it. */
   readonly #carets = new WeakMap<DirectInstance, DirectInputCaret>();
   readonly #sentCarets = new WeakMap<DirectInstance, Map<string, SlicePropertyValue>>();
-  /** Class strings of instances created since the last prime: the compiler builds them in one pass. */
+  /** Class strings rendered since the last prime: the compiler builds them in one pass. */
   readonly #unprimed = new Set<string>();
   #disposed = false;
 
@@ -165,7 +163,11 @@ export class DirectSink {
     if (kind === "text") text = textOfChildren(props.children, this.#options.onTextCut);
     else if (kind === "input") text = inputText(props);
     const className = classNameOf(props);
-    if (className !== "") this.#unprimed.add(className);
+    if (className !== "") {
+      // React asked `ownsText` parents first; the sheet takes the order of creation, children first.
+      this.#unprimed.delete(className);
+      this.#unprimed.add(className);
+    }
     return createInstance(this.#options.nodeAllocator, type, kind, props, text, owner, tag);
   }
 
@@ -176,6 +178,11 @@ export class DirectSink {
 
   /** Whether React makes no child fibers for these props. */
   ownsText(type: string, props: Props): boolean {
+    // React asks this while it renders, for updates as well as mounts: the last chance to learn
+    // every new class of a commit before the first of them is admitted.
+    const className = classNameOf(props);
+    if (className !== "" && !this.#options.classPolicy.knows(className))
+      this.#unprimed.add(className);
     return type === "text" && isTextContent(props.children);
   }
 
@@ -357,7 +364,6 @@ export class DirectSink {
   /** Sets the scroll row or column the host chose; it outlives re-renders until the author changes `offsetRow`/`offsetColumn`. */
   scrollTo(instance: DirectInstance, offset: number, axis?: "x"): void {
     if (!instance.emitted || instance.hidden || !Number.isSafeInteger(offset)) return;
-    this.scrollRequests += 1;
     this.#operations.push({
       kind: "set-property",
       handle: instance.handle,

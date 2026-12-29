@@ -43,7 +43,8 @@ export function createDirectHostMethods(sink: DirectSink) {
       return false;
     },
     shouldSetTextContent(type: string, props: Props): boolean {
-      return sink.ownsText(hostElementOf(type, props).type, props);
+      const host = hostElementOf(type, props);
+      return sink.ownsText(host.type, host.props);
     },
     getRootHostContext(): DirectHostContext {
       return HOST_CONTEXT;

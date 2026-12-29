@@ -1,5 +1,10 @@
 import type { NativeSessionReceiverGuard } from "./native-loaded-session.ts";
-import type { NativeCompletionReceipt, NativeSessionHandle } from "./native-public-types.ts";
+import type {
+  NativeCacheCounters,
+  NativeCompletionReceipt,
+  NativePixelCaches,
+  NativeSessionHandle,
+} from "./native-public-types.ts";
 
 type NativeArtifactError = (message: string, artifactPath: string) => Error;
 
@@ -45,7 +50,7 @@ function nativeCompletionReceipt(
     throw invalidArtifact("the artifact returned an invalid completion receipt", artifactPath);
   }
   const phase = (name: string): number =>
-    phaseMicros(Reflect.get(value, name), artifactPath, invalidArtifact);
+    decimalCount(Reflect.get(value, name), artifactPath, invalidArtifact);
   const receipt: NativeCompletionReceipt = {
     applyMicros: phase("applyMicros"),
     styleMicros: phase("styleMicros"),
@@ -56,6 +61,8 @@ function nativeCompletionReceipt(
     receiptMicros: phase("receiptMicros"),
     schedulingMicros: phase("schedulingMicros"),
     totalMicros: phase("totalMicros"),
+    outputBytes: Reflect.get(value, "outputBytes") === undefined ? null : phase("outputBytes"),
+    caches: pixelCaches(Reflect.get(value, "caches"), artifactPath, invalidArtifact),
   };
   const phaseSum =
     receipt.applyMicros +
@@ -72,7 +79,33 @@ function nativeCompletionReceipt(
   return Object.freeze(receipt);
 }
 
-function phaseMicros(
+function pixelCaches(
+  value: unknown,
+  artifactPath: string,
+  invalidArtifact: NativeArtifactError,
+): NativePixelCaches | null {
+  if (value === undefined) return null;
+  const member = (from: unknown, name: string): unknown => {
+    if (typeof from === "object" && from !== null) return Reflect.get(from, name);
+    throw invalidArtifact("the artifact returned an invalid completion receipt", artifactPath);
+  };
+  const counters = (name: string): NativeCacheCounters => {
+    const count = (field: string): number =>
+      decimalCount(member(member(value, name), field), artifactPath, invalidArtifact);
+    return Object.freeze({
+      hits: count("hits"),
+      misses: count("misses"),
+      evictions: count("evictions"),
+    });
+  };
+  return Object.freeze({
+    lines: counters("lines"),
+    glyphs: counters("glyphs"),
+    rasters: counters("rasters"),
+  });
+}
+
+function decimalCount(
   raw: unknown,
   artifactPath: string,
   invalidArtifact: NativeArtifactError,

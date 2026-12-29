@@ -1,4 +1,5 @@
 import type { AccessibilitySnapshot } from "../spec/index.ts";
+import type { NativeOverlayPlacement } from "../jsx/index.ts";
 
 import type { InputCompositionPhase, InputEvent, InputSignal } from "./input-types.ts";
 import type { NativeArtifactIdentity } from "./native-artifact-identity.ts";
@@ -213,6 +214,8 @@ export type NativeOverlay = NativeOverlayBase &
         readonly kind: "retained";
         /** Native overlay root whose current geometry is projected at x/y. */
         readonly retainedRoot: string;
+        /** On the entry whose owner is that root: a rule the engine solves in place of x/y, for all its entries. */
+        readonly placement?: NativeOverlayPlacement;
       }>
   );
 
@@ -229,6 +232,8 @@ export interface NativeAppliedCommit {
    * footer reads it to size itself.
    */
   readonly contentRows?: number;
+  /** Whether the frame is already written: nothing could refuse it, so no `presentCommit` answers for it. */
+  readonly presented?: boolean;
   /** Logical frame identity from the commit context, not a host chunk counter. */
   readonly frame?: string;
   readonly geometry?: NativeInteractionGeometry;
@@ -464,6 +469,30 @@ export interface NativeCompletionReceipt {
   /** Output-queue waits, publication, and ready signaling. */
   readonly schedulingMicros: number;
   readonly totalMicros: number;
+  /** Bytes the commit's frame sent to the terminal; null on artifacts that do not count them. */
+  readonly outputBytes: number | null;
+  /** Read after the frame; null on artifacts that do not count them. */
+  readonly caches: NativePixelCaches | null;
+}
+
+/** How a cache was used since the session started. */
+export interface NativeCacheCounters {
+  /** Lookups that found their entry. */
+  readonly hits: number;
+  /** Lookups that had to build it. */
+  readonly misses: number;
+  /** Entries dropped to stay within the bounds. */
+  readonly evictions: number;
+}
+
+/** The caches that text and surfaces drawn as pixels go through. */
+export interface NativePixelCaches {
+  /** Lines of text already shaped. */
+  readonly lines: NativeCacheCounters;
+  /** Glyphs already rasterized. */
+  readonly glyphs: NativeCacheCounters;
+  /** Surfaces already rasterized. */
+  readonly rasters: NativeCacheCounters;
 }
 
 /**

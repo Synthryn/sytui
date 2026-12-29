@@ -259,12 +259,10 @@ describe("direct overlay host", () => {
     expect(mounted.frame()).not.toContain("popover");
   });
 
-  // Cancelling the aborted root must not rebuild a frame against the failed facade, which would
-  // surface a stale-transaction error instead of the anchor failure.
   it("rejects a missing anchor", async () => {
     await expect(
       render(h("overlay", { layer: "popover", anchorId: "nothing" }, h("text", null, "x")), SIZE),
-    ).rejects.toThrow("native commit admission observer failed");
+    ).rejects.toThrow("references a missing anchor");
   });
 });
 

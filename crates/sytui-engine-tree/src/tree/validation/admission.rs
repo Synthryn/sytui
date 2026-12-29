@@ -8,6 +8,7 @@ use super::{
     SYNTHETIC_LAYOUT_ROOT_ID, StyleCatalog, StyleProgram, StyleRelationshipKind,
     StyleRelationshipPredicate,
 };
+use crate::{VisitStage, count_visits};
 
 impl EngineState {
     pub(in super::super) fn relationship_predicate_active(
@@ -32,9 +33,7 @@ impl EngineState {
         match predicate {
             crate::StyleLocalVariantPredicate::State(state) => self.state_active(node, *state),
             crate::StyleLocalVariantPredicate::Data { key, value } => {
-                self.style_state_evidence
-                    .get(&node)
-                    .and_then(|(_, evidence)| evidence.data_state(key))
+                self.style_evidence.get(node).and_then(|(_, evidence)| evidence.data_state(key))
                     == Some(value.as_str())
             }
         }
@@ -46,7 +45,7 @@ impl EngineState {
         key: &str,
         value: &str,
     ) -> bool {
-        self.style_state_evidence.get(&node).and_then(|(_, evidence)| evidence.data_state(key))
+        self.style_evidence.get(node).and_then(|(_, evidence)| evidence.data_state(key))
             == Some(value)
     }
 
@@ -55,6 +54,10 @@ impl EngineState {
         overlays: &[LayoutOverlay],
     ) -> Result<(), LayoutError> {
         for overlay in overlays {
+            // A solve leaves out a placed overlay whose owner has no layout.
+            if matches!(overlay.geometry, crate::LayoutOverlayGeometry::Placed { .. }) {
+                continue;
+            }
             if overlay.owner_id == SYNTHETIC_LAYOUT_ROOT_ID {
                 return Err(LayoutError::mapped(
                     crate::LayoutErrorKind::InvalidInput,
@@ -158,6 +161,7 @@ impl EngineState {
     }
 
     pub(in super::super) fn validate_invariants(&self) -> EngineResult<()> {
+        count_visits(VisitStage::Invariants, self.nodes.len());
         self.validate_cell_fallbacks()?;
         self.validate_media_residency()?;
         let mut reachable = BTreeSet::new();

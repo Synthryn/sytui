@@ -21,7 +21,6 @@ export interface NativeFacadeRootAbortOptions {
   readonly matchesContext?: (context: NativeCommitContext) => boolean;
   readonly invalidateAuthority?: () => boolean;
   readonly abortedRootEpochs: Set<string>;
-  readonly discardOverlayFollowups: (rootEpoch: string | bigint) => void;
   readonly output: { readonly removeRootEpoch: (rootEpoch: string) => void };
   readonly onNativeRootAborted:
     | ((correlation: { readonly frame: string; readonly rootEpoch: string }) => void)
@@ -57,7 +56,6 @@ export function abortNativeFacadeRootCommit(
   runRootAbortCleanup(failures, () =>
     rememberAbortedRootEpoch(options.abortedRootEpochs, commit.epoch),
   );
-  runRootAbortCleanup(failures, () => options.discardOverlayFollowups(commit.epoch));
   runRootAbortCleanup(failures, () => options.output.removeRootEpoch(rootEpoch));
   discardRootAbortPendingState(commit, rootEpoch, options, failures);
   for (const [transaction, pending] of options.pendingCommits) {

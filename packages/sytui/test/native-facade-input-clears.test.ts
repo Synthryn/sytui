@@ -13,7 +13,7 @@ import {
 } from "../src/host/index.ts";
 import { decodeSliceMutationBatch } from "../src/jsx/index.ts";
 import { directSource, nativeOutputReceipt } from "./native-facade-fixtures.ts";
-import { FakeNativeSession, overlayNodes } from "./native-facade-fake-session.ts";
+import { FakeNativeSession } from "./native-facade-fake-session.ts";
 import { createNativeFacadeBridge } from "../src/native-facade.ts";
 import type { NativeRootCommit } from "../src/native-root.ts";
 
@@ -138,12 +138,11 @@ describe("native facade input overlay clearing", () => {
     { name: "full-width", overlay: "w-full h-[48px]", input: "w-full h-[16px]" },
     { name: "fraction", overlay: "w-full h-[48px]", input: "flex-1 h-[16px]" },
   ])(
-    "keeps a $name single-line input edit incremental with the overlay plan re-admitted",
+    "keeps a $name single-line input edit incremental and its overlays in the same commit",
     async ({ overlay, input }) => {
       const scene = inputIn(overlay, input);
       const fixture = directSource({ current: null }, scene(""), viewport);
       const session = new FakeNativeSession();
-      session.placedNodes = () => overlayNodes(fixture.source);
       const bridge = createNativeFacadeBridge({
         ...fixture,
         viewport,
@@ -155,12 +154,10 @@ describe("native facade input overlay clearing", () => {
       fixture.commit(scene("a"));
       await bridge.whenIdle();
 
-      // The edit changes the tree, so the direct path re-issues the overlay plan after it.
-      expect(session.contexts.length).toBeGreaterThan(0);
+      expect(session.contexts).toHaveLength(2);
       for (const context of session.contexts) expect(context.fullFrame).not.toBe(true);
-      const planned = session.contexts.filter((context) => context.overlays !== undefined);
-      expect(planned.length).toBeGreaterThanOrEqual(2);
-      expect(planned.at(-1)?.overlays).toEqual(planned[0]?.overlays);
+      expect(session.contexts[0]?.overlays).toBeDefined();
+      expect(session.contexts[1]?.overlays).toEqual(session.contexts[0]?.overlays);
       const operations = session.commits.flatMap(
         (commit) => decodeSliceMutationBatch(commit).operations,
       );

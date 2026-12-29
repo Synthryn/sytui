@@ -50,6 +50,17 @@ struct Entry {
     used: u64,
 }
 
+/// How a cache was used since it was created.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct CacheCounters {
+    /// Lookups that found their entry.
+    pub hits: u64,
+    /// Lookups that had to build it.
+    pub misses: u64,
+    /// Entries dropped to stay within the bounds.
+    pub evictions: u64,
+}
+
 /// Bounded cache of glyph coverage bitmaps keyed by
 /// `(face, glyph, logical size, device scale, subpixel phase)`.
 #[expect(
@@ -61,7 +72,7 @@ pub struct GlyphAtlas {
     bytes: usize,
     budget: usize,
     tick: u64,
-    rasterized: u64,
+    counters: CacheCounters,
 }
 
 impl Default for GlyphAtlas {
@@ -74,7 +85,13 @@ impl GlyphAtlas {
     /// Atlas that evicts least-recently-used glyphs above `budget` bytes.
     #[must_use]
     pub fn with_budget(budget: usize) -> Self {
-        Self { entries: HashMap::new(), bytes: 0, budget, tick: 0, rasterized: 0 }
+        Self {
+            entries: HashMap::new(),
+            bytes: 0,
+            budget,
+            tick: 0,
+            counters: CacheCounters::default(),
+        }
     }
 
     /// Number of cached glyph bitmaps.
@@ -92,18 +109,25 @@ impl GlyphAtlas {
     /// Glyph outlines rasterized since creation (cache misses).
     #[must_use]
     pub fn rasterized(&self) -> u64 {
-        self.rasterized
+        self.counters.misses
+    }
+
+    /// How often a glyph was found, rasterized and dropped since creation.
+    #[must_use]
+    pub const fn counters(&self) -> CacheCounters {
+        self.counters
     }
 
     fn get(&mut self, key: GlyphKey, face: &LoadedFace, px: f32) -> Arc<GlyphBitmap> {
         self.tick += 1;
         if let Some(entry) = self.entries.get_mut(&key) {
             entry.used = self.tick;
+            self.counters.hits += 1;
             return Arc::clone(&entry.bitmap);
         }
         let bitmap =
             Arc::new(raster_glyph(face, key.glyph, px, f32::from(key.phase) / f32::from(PHASES)));
-        self.rasterized += 1;
+        self.counters.misses += 1;
         self.bytes += bitmap.pixels.len();
         self.entries.insert(key, Entry { bitmap: Arc::clone(&bitmap), used: self.tick });
         self.evict(key);
@@ -121,6 +145,7 @@ impl GlyphAtlas {
             let Some(oldest) = oldest else { break };
             if let Some(entry) = self.entries.remove(&oldest) {
                 self.bytes -= entry.bitmap.pixels.len();
+                self.counters.evictions += 1;
             }
         }
     }

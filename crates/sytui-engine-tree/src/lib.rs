@@ -16,8 +16,8 @@ mod tree;
 use sytui_engine_core::{
     BTREE_NODE_ALLOCATION_FLOOR, Chunk, ChunkedMap, DirtyFlags, DirtyState, EngineError,
     EngineErrorKind, EngineResult, GraphicsResourceContentHash, HandleArena, InvalidationRevision,
-    RichStyleBudget, RichStyleMeasure, RichStyleScope, Span, Stage, release_rich, reserve_rich,
-    reserve_rich_vector, vector_bytes,
+    RichStyleBudget, RichStyleMeasure, RichStyleScope, Span, Stage, VisitStage, count_visits,
+    release_rich, reserve_rich, reserve_rich_vector, vector_bytes,
 };
 use sytui_engine_css::style_css;
 #[cfg(test)]
@@ -55,14 +55,14 @@ use sytui_engine_layout::{
     LayoutCalc, LayoutCalcLength, LayoutCalcProperty, LayoutDisplay, LayoutError, LayoutErrorKind,
     LayoutGridArea, LayoutGridBound, LayoutGridFlow, LayoutGridLine, LayoutGridTrack, LayoutInline,
     LayoutInset, LayoutInsets, LayoutJustify, LayoutLength, LayoutLimits, LayoutMargin, LayoutNode,
-    LayoutOverflow, LayoutOverflowWrap, LayoutOverlay, LayoutPlacement, LayoutPosition,
-    LayoutPositionInsets, LayoutRect, LayoutRequest, LayoutResult, LayoutScrollIntent, LayoutSize,
-    LayoutText, LayoutTextPolicy, LayoutTextTransform, LayoutTextWrap, LayoutViewport,
-    LayoutVisibleChildAnchor, LayoutWhiteSpace, LayoutWordBreak, LayoutWorkStats, LineMeasure,
-    MAX_HIT_REGIONS, MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_GRID_TRACKS,
-    MAX_LAYOUT_NODES, MAX_LAYOUT_TOTAL_NODES, MappingBase, PERCENT_BASIS_POINTS_PER_HUNDRED,
-    PixelDimensions, ScrollCommand, ScrollFeel, ScrollRevealMove, ScrollRowRequest, TextMeasure,
-    paint_text, single_line_advance,
+    LayoutOverflow, LayoutOverflowWrap, LayoutOverlay, LayoutOverlayGeometry, LayoutPlacement,
+    LayoutPosition, LayoutPositionInsets, LayoutRect, LayoutRequest, LayoutResult,
+    LayoutScrollIntent, LayoutSize, LayoutText, LayoutTextPolicy, LayoutTextTransform,
+    LayoutTextWrap, LayoutViewport, LayoutVisibleChildAnchor, LayoutWhiteSpace, LayoutWordBreak,
+    LayoutWorkStats, LineMeasure, MAX_HIT_REGIONS, MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION,
+    MAX_LAYOUT_GRID_TRACKS, MAX_LAYOUT_NODES, MAX_LAYOUT_TOTAL_NODES, MappingBase,
+    PERCENT_BASIS_POINTS_PER_HUNDRED, PixelDimensions, ScrollCommand, ScrollFeel, ScrollRevealMove,
+    ScrollRowRequest, TextMeasure, paint_text, single_line_advance,
 };
 #[cfg(test)]
 use sytui_engine_paint::*;
@@ -89,20 +89,21 @@ use sytui_engine_style::{
     StyleCatalogIdentity, StyleColorDepth, StyleError, StyleIR, StyleLayout, StyleLength,
     StyleLocalStateKey, StyleLocalVariantContext, StyleLocalVariantPredicate, StylePaint,
     StylePropertyId, StyleResolutionContext, StyleSemanticColor, StyleTheme, StyleUnitAxis,
-    StyleUnitErrorKind, StyleValue, StyleValueProvenance, ThemeScopeId, UtilityVariantPrefix,
-    btree_entry_bytes, canonical_style_catalog, tokenize_utility_list,
+    StyleUnitErrorKind, StyleValue, StyleValueProvenance, ThemeRead, ThemeScopeId,
+    UtilityVariantPrefix, btree_entry_bytes, canonical_style_catalog, tokenize_utility_list,
 };
 #[cfg(test)]
 use sytui_engine_style_runtime::*;
 use sytui_engine_style_runtime::{
-    ConditionError, ConditionState, ConditionTarget, FLEX_ONLY_PROPERTIES, InheritedPrograms,
-    MAX_CONTAINER_UPDATES_PER_FRAME, MAX_STYLE_PROGRAMS, OwnedProgramRecord, ProgramEnvironment,
-    ProgramEval, ProgramStore, ProgramStyleStats, RelationshipNode, SHADOW_KEYS,
-    StyleAuthoringContext, StyleAuthoringNode, StyleAuthoringState, StyleAuthoringTheme,
-    StyleCacheContext, StyleCacheNodeIdentity, StyleDiagnostic, StyleDynamicClassCompiler,
-    StyleProgram, StyleProgramId, StyleRelationshipKind, StyleRelationshipMutation,
-    StyleRelationshipPredicate, activate_prefix, cascade_rank, compile_style_authoring,
-    compile_style_relationship_variants, condition_evidence, project_winners,
+    ConditionError, ConditionNodeEvidence, ConditionState, ConditionTarget, FLEX_ONLY_PROPERTIES,
+    InheritedPrograms, MAX_CONTAINER_UPDATES_PER_FRAME, MAX_STYLE_PROGRAMS, OwnedProgramRecord,
+    ProgramEnvironment, ProgramEval, ProgramStore, ProgramStyleStats, RelationshipNode,
+    SHADOW_KEYS, StyleAuthoringContext, StyleAuthoringNode, StyleAuthoringState,
+    StyleAuthoringTheme, StyleCacheContext, StyleCacheNodeIdentity, StyleDiagnostic,
+    StyleDynamicClassCompiler, StyleProgram, StyleProgramId, StyleRelationshipKind,
+    StyleRelationshipMutation, StyleRelationshipPredicate, activate_prefix, cascade_rank,
+    compile_style_authoring, compile_style_relationship_variants, condition_evidence,
+    project_winners,
 };
 use sytui_engine_text::{
     CellGrid, CellSpan, CursorShape, DecodedImage, FontFamily, FontRequest, FontSystem, GlyphAtlas,
@@ -115,9 +116,10 @@ use sytui_engine_text::{
 };
 
 pub use node::{NodeKind, NodeSnapshot, NodeSnapshotRef};
-pub use retained_render::RasterCacheStats;
+pub use retained_render::{PixelCacheStats, RasterCacheStats};
 pub use rich_media_diagnostics::RichMediaDiagnostic;
 pub use scroll_thumb::ScrollThumbEdit;
+pub use sytui_engine_text::CacheCounters;
 pub use tree::{Engine, FrameBaseline, StyleClassCapture, StyleClassProducer, StyleMergeProducer};
 
 // For sibling crates only; `sytui-engine` does not re-export these.

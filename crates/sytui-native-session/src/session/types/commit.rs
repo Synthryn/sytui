@@ -2,7 +2,7 @@
 
 use super::super::{
     AnsiColorDepth, BTreeSet, BindingError, BindingResult, DEFAULT_COLUMNS, DEFAULT_ROWS,
-    LayoutOverlay, LayoutViewport, MAX_STYLE_DATA_STATE_ENTRIES, NativeAnsiSpan,
+    LayoutOverlay, LayoutResult, LayoutViewport, MAX_STYLE_DATA_STATE_ENTRIES, NativeAnsiSpan,
     NativeAppliedCommit, NativeCapabilitySnapshot, NativeCommitContext, NativeFrameSnapshot,
     NativeInteractionGeometry, NativeOutputProfile, NativeStyleStateEvidence, NativeTerminalModes,
     NativeTextSelection, ScreenPoint, ScreenSelection, StyleCacheNodeIdentity, StyleLocalStateKey,
@@ -14,11 +14,14 @@ use super::{
     MAX_TARGET_BINDINGS,
 };
 use crate::NativeGeometryWitness;
+use std::collections::BTreeMap;
 use std::sync::Arc;
-use sytui_engine::ContrastPreference;
+use sytui_engine::{ContrastPreference, LayoutOverlayRule};
 use sytui_terminal::CapabilityEvidence;
 
+mod overlay_rules;
 mod parsing;
+use overlay_rules::parse_overlay_rules;
 pub(crate) use parsing::*;
 
 /// State of the pending input deadline for an incomplete sequence.
@@ -261,6 +264,23 @@ impl CommitContext {
         Ok((context, next_base))
     }
 
+    /// Forget the overlays a solve left out, so that the rest line up with its placements.
+    pub(crate) fn keep_presented_overlays(&mut self, layout: &LayoutResult) {
+        if layout.placements.iter().rev().take_while(|placement| placement.is_overlay).count()
+            == self.overlays.len()
+        {
+            return;
+        }
+        let presented = layout
+            .placements
+            .iter()
+            .filter(|placement| placement.is_overlay)
+            .map(|placement| placement.id)
+            .collect::<BTreeSet<_>>();
+        self.overlays.retain(|overlay| presented.contains(&overlay.id));
+        self.overlay_backdrops.retain(|id| presented.contains(id));
+    }
+
     pub(crate) fn geometry_witness(&self, transaction: u64, rows: u32) -> NativeGeometryWitness {
         NativeGeometryWitness {
             transaction: transaction.to_string(),
@@ -302,6 +322,7 @@ impl CommitContext {
             columns: u32::from(self.columns),
             rows: u32::from(self.rows),
             content_rows,
+            presented: false,
             frame: self.frame.clone().unwrap_or_else(|| native_frame.frame_hash.clone()),
             geometry,
             native_frame,
@@ -522,13 +543,14 @@ fn parse_context_overlays(
             "commit context overlays exceed the bounded overlay limit",
         ));
     }
+    let rules = parse_overlay_rules(&overlays)?;
     let mut overlay_ids = std::collections::BTreeSet::new();
     let mut overlay_backdrops = BTreeSet::new();
     let overlays = overlays
         .into_iter()
         .map(|input| {
             let backdrop = input.backdrop.unwrap_or(false);
-            let overlay = parse_layout_overlay(&input)?;
+            let overlay = parse_layout_overlay(&input, &rules)?;
             if !overlay_ids.insert(overlay.id) {
                 return Err(BindingError::invalid_input(
                     "commit context overlays contain duplicate IDs",
@@ -548,7 +570,10 @@ fn parse_context_overlays(
     Ok((overlays, overlay_backdrops))
 }
 
-fn parse_layout_overlay(value: &crate::NativeOverlay) -> BindingResult<LayoutOverlay> {
+fn parse_layout_overlay(
+    value: &crate::NativeOverlay,
+    rules: &BTreeMap<u64, LayoutOverlayRule>,
+) -> BindingResult<LayoutOverlay> {
     let id = parse_binding_id(&value.id, "overlay ID", false)?;
     let owner = parse_binding_id(&value.owner, "overlay owner", false)?;
     match (
@@ -576,7 +601,10 @@ fn parse_layout_overlay(value: &crate::NativeOverlay) -> BindingResult<LayoutOve
         }
         ("retained", Some(root), None, None, None) => {
             let root = parse_binding_id(root, "retained overlay root", false)?;
-            Ok(LayoutOverlay::retained(id, owner, root, value.x, value.y, value.z_index))
+            Ok(match rules.get(&root) {
+                Some(rule) => LayoutOverlay::placed(id, owner, root, *rule, value.z_index),
+                None => LayoutOverlay::retained(id, owner, root, value.x, value.y, value.z_index),
+            })
         }
         _ => Err(BindingError::invalid_input(
             "overlay commands require either rectangle dimensions and clipping or a retained root origin",

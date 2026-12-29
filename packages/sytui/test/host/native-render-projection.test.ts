@@ -158,7 +158,7 @@ async function renderedFrame(
     source,
     staged,
   );
-  const projected = await layout.projected;
+  const { artifacts: projected } = await layout.projected;
   const second = host.prepareArtifacts(projected);
   if (!second.ok) throw new Error(second.error.remedy);
   adoptRenderProjection(host, projected, second.value.artifacts);

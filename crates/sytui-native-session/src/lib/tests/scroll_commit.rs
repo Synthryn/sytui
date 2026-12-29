@@ -182,6 +182,25 @@ fn scroll_only_commit_patches_the_authority_snapshot_and_still_moves_the_geometr
 }
 
 #[test]
+fn semantic_bounds_are_the_cells_a_node_shows_now() {
+    let (session, _) = started();
+    let shown = |session: &NativeSession| {
+        let snapshot = session.authority_snapshot_handle().assert_value("query");
+        let nodes = snapshot.assert_value("snapshot").semantic_snapshot.nodes;
+        nodes
+            .into_iter()
+            .map(|node| (node.id, node.bounds.map(|bounds| (bounds.row, bounds.height))))
+            .collect::<Vec<_>>()
+    };
+    let row = |id: &str, bounds| (id.to_owned(), bounds);
+    assert_eq!(shown(&session), [row("2", Some((0, 1))), row("3", Some((1, 1))), row("4", None)]);
+    let scrolled = commit(&session, &wire(2, vec![offset_row(1)]), None);
+    assert!(scrolled.patched, "a scroll offset rebuilds no observables");
+    assert_eq!(shown(&session), [row("2", None), row("3", Some((0, 1))), row("4", Some((1, 1)))]);
+    session.dispose_handle().assert_value("dispose");
+}
+
+#[test]
 fn scroll_commit_that_also_changes_semantics_rebuilds_the_authority_snapshot() {
     let (session, built) = started();
     let changed = commit_checked(&session, 2, vec![offset_row(1), role(PROGRAMS)], None);

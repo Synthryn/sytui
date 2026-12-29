@@ -32,6 +32,8 @@ use std::sync::atomic::AtomicBool;
 
 pub(super) struct WrittenFrame {
     output: Vec<u8>,
+    /// Bytes sent to the terminal, also when they are not returned in `output`.
+    written_bytes: usize,
     deferred_cells: usize,
     reserved_bytes: usize,
 }
@@ -55,6 +57,8 @@ struct FrameOutcome {
     applied_resident_bytes: usize,
     revision: u64,
     warnings: Vec<NativeFrameWarning>,
+    /// The part of the completion receipt that is not a duration.
+    costs: NativeWorkerCompletionReceipt,
 }
 
 impl CommitExecution<'_> {
@@ -95,10 +99,10 @@ impl CommitExecution<'_> {
             },
         );
         match output_result {
-            Ok(output) => {
+            Ok((output, written_bytes)) => {
                 runtime.encoded_color_depth =
                     Some(frame_color_depth(&runtime.terminal, &self.pending.context));
-                Some(WrittenFrame { output, deferred_cells, reserved_bytes })
+                Some(WrittenFrame { output, written_bytes, deferred_cells, reserved_bytes })
             }
             Err(error) => {
                 release_reserved_completed_event(reporter.state, reporter.signal, reserved_bytes);
@@ -122,6 +126,11 @@ impl CommitExecution<'_> {
             trace.enter(FramePhase::Scheduling);
         }
         let reserved_bytes = written.reserved_bytes;
+        let costs = NativeWorkerCompletionReceipt {
+            output_bytes: written.written_bytes as u64,
+            caches: self.candidate.pixel_cache_stats(),
+            ..NativeWorkerCompletionReceipt::default()
+        };
         let Some(plan) = PublicationPlan::new(
             reporter,
             self.pending,
@@ -160,6 +169,7 @@ impl CommitExecution<'_> {
             applied_resident_bytes: self.applied_resident_bytes,
             revision: self.frame.revision(),
             warnings: plan.warnings,
+            costs,
         }
         .record(&mut guard, self.completion.as_ref());
         if let Some(applied) = self.applied_witness {
@@ -288,7 +298,7 @@ impl FrameOutcome {
             guard.record_completion_receipt(
                 self.transaction,
                 WorkerCompletionReceiptState {
-                    receipt: NativeWorkerCompletionReceipt::from_nanos(trace.finish()),
+                    receipt: self.costs.with_phases(trace.finish()),
                     ready_signaled: false,
                     ready_publication_micros: None,
                 },
@@ -439,7 +449,10 @@ fn notify_commit_published(
         };
         {
             let mut guard = crate::lock::lock(state);
-            let receipt = NativeWorkerCompletionReceipt::from_nanos(trace.finish());
+            let recorded = guard.worker_completion_receipts.get(&reporter.transaction);
+            let receipt = recorded
+                .map_or_else(Default::default, |state| state.receipt)
+                .with_phases(trace.finish());
             log_frame_commit(reporter.transaction, &receipt);
             if let Some(state) = guard.worker_completion_receipts.get_mut(&reporter.transaction) {
                 state.receipt = receipt;

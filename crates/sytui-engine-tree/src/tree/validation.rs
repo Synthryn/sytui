@@ -90,24 +90,19 @@ impl EngineState {
         }
         let mut changed = false;
         for ((identity, context), id) in evidence.iter().zip(ids) {
-            let same = self.style_state_evidence.get(&id).is_some_and(|(generation, known)| {
+            let same = self.style_evidence.get(id).is_some_and(|(generation, known)| {
                 *generation == identity.generation && known == context
             });
             if !same {
-                self.style_state_evidence.insert(id, (identity.generation, context.clone()));
-                self.style_evidence_touched.push(id);
+                self.style_evidence.insert(id, identity.generation, context.clone());
                 changed = true;
             }
         }
-        if seen.len() != self.style_state_evidence.len() {
-            let gone: Vec<NodeId> = self
-                .style_state_evidence
-                .iter()
-                .map(|(id, _)| *id)
-                .filter(|id| !seen.contains(&id.get()))
-                .collect();
+        if seen.len() != self.style_evidence.len() {
+            let gone: Vec<NodeId> =
+                self.style_evidence.ids().filter(|id| !seen.contains(&id.get())).collect();
             for id in gone {
-                self.style_state_evidence.remove(&id);
+                self.style_evidence.remove(id);
             }
             changed = true;
         }
@@ -247,25 +242,16 @@ impl EngineState {
         if !(self.style_context_changed || self.style_state_changed) {
             return;
         }
-        let is_stale = |node_id: &NodeId, generation: u64| {
-            self.nodes.get(node_id).is_none_or(|node| node.handle.generation().get() != generation)
-        };
-        let stale: Vec<NodeId> = self
-            .style_evidence_touched
-            .iter()
-            .filter(|node_id| {
-                self.style_state_evidence
-                    .get(node_id)
-                    .is_some_and(|(generation, _)| is_stale(node_id, *generation))
-            })
-            .copied()
-            .collect();
-        self.style_evidence_touched.clear();
-        if !stale.is_empty() {
-            self.style_state_source = None;
-        }
-        for node_id in stale {
-            self.style_state_evidence.remove(&node_id);
+        for node_id in self.style_evidence.take_unchecked() {
+            let stale = self.style_evidence.get(node_id).is_some_and(|(generation, _)| {
+                self.nodes
+                    .get(&node_id)
+                    .is_none_or(|node| node.handle.generation().get() != *generation)
+            });
+            if stale {
+                self.style_state_source = None;
+                self.style_evidence.remove(node_id);
+            }
         }
     }
 
@@ -285,7 +271,7 @@ impl EngineState {
             .with_state(identity, generation)
             .with_relationship(relationship, generation)
             .without_relationship_states();
-        if let Some((evidence_generation, evidence)) = self.style_state_evidence.get(&node_id) {
+        if let Some((evidence_generation, evidence)) = self.style_evidence.get(node_id) {
             if *evidence_generation != generation {
                 return Err(EngineError::invalid_input(
                     "style state evidence references a stale node generation",
@@ -345,7 +331,7 @@ impl EngineState {
         let mut present = false;
         for source in sources {
             present = true;
-            let evidence = self.style_state_evidence.get(&source).map(|(_, value)| value);
+            let evidence = self.style_evidence.get(source).map(|(_, value)| value);
             for (index, state) in StyleLocalStateKey::ALL.into_iter().enumerate() {
                 let observed = evidence.and_then(|value| {
                     if state == StyleLocalStateKey::Hover
@@ -368,7 +354,7 @@ impl EngineState {
     }
 
     pub(super) fn state_active(&self, node_id: NodeId, state: StyleLocalStateKey) -> bool {
-        let Some((_, evidence)) = self.style_state_evidence.get(&node_id) else {
+        let Some((_, evidence)) = self.style_evidence.get(node_id) else {
             return false;
         };
         evidence.state(state) == Some(true)

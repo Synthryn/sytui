@@ -21,7 +21,7 @@ use super::super::{
 };
 use super::input::bound_target_handle;
 use crate::{BindingError, BindingResult, TargetBinding};
-use sytui_engine::Engine;
+use sytui_engine::{Engine, VisitStage, count_visits};
 use sytui_protocol::{HostHandle, SemanticEvent as ProtocolSemanticEvent};
 
 #[derive(Clone)]
@@ -145,7 +145,11 @@ impl NativeInputDispatcher {
     ) -> BindingResult<Self> {
         let mut native = Self::new();
         native.target_bindings = std::sync::Arc::clone(target_bindings);
+        if !engine.callbacks_registered() {
+            return Ok(native);
+        }
         let handles = collect_scene_handles(engine)?;
+        count_visits(VisitStage::Routes, handles.len());
         for handle in handles {
             let node = engine.node_ref(handle).map_err(|error| {
                 BindingError::internal(format!("native callback registration failed: {error}"))

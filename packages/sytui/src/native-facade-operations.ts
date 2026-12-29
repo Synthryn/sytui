@@ -684,8 +684,6 @@ export class NativeFacadeOperations<State> {
         return true;
       },
       abortedRootEpochs: runtime.abortedRootEpochs,
-      discardOverlayFollowups: (rootEpoch) =>
-        runtime.nativeReconciler?.discardNativeOverlayFollowups(rootEpoch),
       output: runtime.output,
       onNativeRootAborted: runtime.onNativeRootAborted,
       cancelledCorrelations: runtime.cancelledNativeRootCorrelations,
