@@ -89,6 +89,22 @@ impl Inline {
         self.drain();
     }
 
+    /// Lay `lines` out again over themselves, clearing the scrollback when they left the screen.
+    fn rewrite(&mut self, lines: &[String]) {
+        self.terminal.rewrite_above(lines, lines, 0, &AtomicBool::new(false)).expect("rewrite");
+        let output = self.terminal.take_output(usize::MAX).expect("output");
+        self.screen.apply(&output);
+        if output.windows(4).any(|bytes| bytes == b"\x1b[3J") {
+            self.written = lines.to_vec();
+            self.placements.clear();
+        }
+    }
+
+    fn assert_footer_at_the_foot(&self) {
+        let visible = self.screen.visible();
+        assert!(visible.last().is_some_and(|line| line.starts_with(FOOTER)), "{visible:#?}");
+    }
+
     /// A complete frame of `rows` rows, with the caret on `caret` or hidden.
     fn paint(&mut self, rows: u16, caret: Option<u16>) {
         let mut frame = "\x1b[2J\x1b[H".to_owned();
@@ -420,4 +436,28 @@ fn a_rewrite_after_resuming_leaves_the_scrollback_alone() {
         inline.paint(3, None);
         inline.check();
     });
+}
+
+/// An app in rebuild mode paints at the new width before it lays its written rows out again.
+#[test]
+fn a_rewrite_after_the_frame_at_a_new_width_leaves_every_line_once() {
+    // Enough lines that some have left the screen, and few enough that all stay on it.
+    for (count, to) in [(3, 20), (3, 60), (9, 20), (9, 60), (14, 20), (14, 60)] {
+        each(|inline| {
+            inline.terminal.split_footer.as_mut().expect("footer").settings.rebuilds = true;
+            inline.write(count);
+            for columns in [to, COLUMNS, to] {
+                inline.resize(columns, ROWS);
+                inline.paint(3, None);
+                let replaced = inline.written[inline.written.len() - usize::from(count)..].to_vec();
+                inline.rewrite(&replaced);
+                inline.paint(3, None);
+                inline.check();
+                inline.assert_one_footer();
+                if !inline.anchor_cursor {
+                    inline.assert_footer_at_the_foot();
+                }
+            }
+        });
+    }
 }

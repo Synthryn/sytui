@@ -16,8 +16,10 @@ export interface FooterLayout {
   /** Rows appended above the footer, scrolling older rows into scrollback. */
   above(rows: readonly string[], geometry: TerminalScreenGeometry, canvas: string): string;
   /**
-   * `rows` in place of the `replaced` rows right above the footer; `null` when not all of them
-   * are still on screen. After another writer used the terminal nothing is changed.
+   * `rows` in place of the `replaced` rows right above the footer; `null` when they cannot be
+   * reached: not all of them are still on screen, or the width changed, so the terminal rewrapped
+   * the footer's rows by an amount the host cannot know. After another writer used the terminal
+   * nothing is changed.
    */
   rewrite(
     replaced: readonly string[],
@@ -112,6 +114,8 @@ function printed(rows: readonly string[], canvas: string): string {
 export class BottomFooter implements FooterLayout {
   readonly #screen: () => TerminalScreenOptions;
   #placed = false;
+  /** The width the rows above were last laid out for. */
+  #columns: number | null = null;
   /** Rows a shorter footer freed: written rows and a taller footer take them first. */
   #spare = 0;
   /** Another writer used the terminal since the last clear. */
@@ -131,6 +135,7 @@ export class BottomFooter implements FooterLayout {
   place(geometry: TerminalScreenGeometry): string {
     if (this.#placed) return "";
     this.#placed = true;
+    this.#columns ??= geometry.terminalWidth;
     return `\u001b[0m\u001b[${geometry.terminalHeight};1H${"\n".repeat(geometry.effectiveFooterHeight)}`;
   }
 
@@ -190,6 +195,7 @@ export class BottomFooter implements FooterLayout {
     canvas: string,
   ): string | null {
     if (this.#interrupted) return "";
+    if (this.#columns !== geometry.terminalWidth) return null;
     if (!rewriteFits(replaced, rows, geometry, this.#spare)) return null;
     const columns = Math.max(1, geometry.terminalWidth);
     const taken = (lines: readonly string[]): number =>
@@ -202,15 +208,18 @@ export class BottomFooter implements FooterLayout {
     return `\u001b[0m\u001b[r\u001b[${top};1H${canvas}\u001b[J${printed(rows, canvas)}${reserve}\u001b[0m`;
   }
 
-  clear(_geometry: TerminalScreenGeometry, canvas: string): string {
+  clear(geometry: TerminalScreenGeometry, canvas: string): string {
     this.#interrupted = false;
+    this.#columns = geometry.terminalWidth;
     this.#spare = 0;
     return `\u001b[0m\u001b[r${canvas}\u001b[2J\u001b[3J\u001b[H\u001b[0m`;
   }
 
   leave(geometry: TerminalScreenGeometry, clear: boolean): string {
-    // Nothing drawn yet: the rows at the foot are still the shell's.
-    if (!this.#placed) return "\u001b[0m\u001b[?6l\u001b[r";
+    // Nothing drawn here: the rows are the shell's, or a native footer's. Resetting the scroll
+    // region would send the cursor home.
+    if (!this.#placed) return "";
+    this.#placed = false;
     const spare = this.#spare;
     this.#spare = 0;
     const top = geometry.renderOffset - spare + 1;
@@ -231,6 +240,8 @@ const CURSOR_MOVES = new RegExp(String.raw`\u001b\[([0-9;]*)([ABH])`, "gu");
 export class CursorFooter implements FooterLayout {
   /** Terminal columns and rows of the last operation; `null` until the footer is on screen. */
   #size: { readonly columns: number; readonly rows: number } | null = null;
+  /** The width the rows above were last laid out for. */
+  #columns: number | null = null;
 
   /** Another writer used the terminal since the last clear. */
   #interrupted = false;
@@ -245,6 +256,7 @@ export class CursorFooter implements FooterLayout {
     const size = this.#size;
     if (size?.columns === columns && size.rows === rows) return "";
     this.#size = { columns, rows };
+    this.#columns ??= columns;
     // Spaces to the last column wrap to a new line only when the cursor was not at the first.
     const start =
       size === null ? `\u001b[0m${" ".repeat(Math.max(0, columns - 1))}\r` : "\r\u001b[0m\u001b[J";
@@ -324,6 +336,7 @@ export class CursorFooter implements FooterLayout {
     canvas: string,
   ): string | null {
     if (this.#interrupted) return "";
+    if (this.#columns !== geometry.terminalWidth) return null;
     if (!rewriteFits(replaced, rows, geometry, 0)) return null;
     const columns = Math.max(1, geometry.terminalWidth);
     const erase = replaced.reduce((sum, line) => sum + screenRows(line, columns), 0);
@@ -333,6 +346,7 @@ export class CursorFooter implements FooterLayout {
 
   clear(geometry: TerminalScreenGeometry, canvas: string): string {
     this.#interrupted = false;
+    this.#columns = geometry.terminalWidth;
     this.#size = { columns: geometry.terminalWidth, rows: geometry.terminalHeight };
     return `\u001b[0m${canvas}\u001b[2J\u001b[3J\u001b[H${this.#reserve(geometry.effectiveFooterHeight)}\u001b[0m`;
   }

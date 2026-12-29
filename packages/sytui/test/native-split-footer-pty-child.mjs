@@ -1,37 +1,43 @@
-import { writeSync } from "node:fs";
 import process from "node:process";
-
-import { createNativeSession } from "../dist/host/index.js";
-import { createHostedApp } from "../dist/host-internal.js";
 import { createElement as h } from "react";
 
-// A native-owned split-footer app: it prints two finished rows above the footer, grows the
-// footer, then leaves with the footer on screen.
-const FOOTER_ROWS = 3;
-const session = createNativeSession({ headless: false, splitFooterRows: FOOTER_ROWS });
-const app = createHostedApp({
+import { run, Scrollback, useApp } from "../dist/index.js";
+
+// A split-footer app with two finished rows above a footer of FOOTER_ROWS rows. SIGUSR2 makes it
+// leave the terminal the way ENDING names.
+const rows = Number(process.env.FOOTER_ROWS);
+const footer = Array.from({ length: rows }, (_, row) =>
+  h("span", { key: row }, row === 0 ? `footer 0 pid ${process.pid}` : `footer ${row}`),
+);
+let suspend = () => undefined;
+function App() {
+  const app = useApp();
+  suspend = () => app.suspend();
+  return h(
+    "div",
+    { className: "flex flex-col w-full" },
+    h(Scrollback, { items: ["item one", "item two"] }, (item) => h("div", { key: item }, item)),
+    h("div", { className: "flex flex-col" }, footer),
+  );
+}
+const app = run(h(App), {
   advanced: {
-    nativeSession: session,
+    interrupts: { jobControl: true },
     screenMode: "split-footer",
-    footerHeight: FOOTER_ROWS,
-    environment: {
-      dimensions: { columns: process.stdout.columns, rows: process.stdout.rows },
-      inputIsTTY: true,
-      noColor: false,
-      outputIsTTY: true,
-      platform: process.platform,
-      rawModeAvailable: true,
-      route: "direct",
-      term: process.env.TERM ?? "xterm-256color",
-      capabilities: { cursor: true, mouse: true, route: "direct" },
-    },
+    footerHeight: "auto",
+    footerAnchor: process.env.ANCHOR,
+    exitFooter: process.env.EXIT_FOOTER,
   },
-  element: h("text", null, "footer-ready"),
 });
-const running = app.run();
-await app.start();
-await session.writeAbove(["above-one", "above-two"]);
-await app.whenIdle();
-await app.close();
-await running;
-writeSync(1, "SYTUI_SPLIT_EXIT:closed\n");
+process.on("SIGUSR2", () => {
+  if (process.env.ENDING === "suspend") {
+    process.removeAllListeners("SIGUSR2");
+    process.on("SIGUSR2", () => app.exit());
+    suspend();
+  } else if (process.env.ENDING === "error") {
+    setImmediate(() => {
+      throw new Error("app failed");
+    });
+  } else app.exit();
+});
+await app.waitUntilExit();
