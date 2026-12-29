@@ -9,9 +9,15 @@ const SAVE = new RegExp(String.raw`\x1b([78])`, "gu");
  * A scripted Kitty-class terminal. `feed(text)` returns the reply bytes for every
  * complete query in stream order and keeps an unfinished APC for the next call.
  * It tracks the cursor through DECSC/DECRC/CUP so `CSI 6n` is answered with the
- * position the app moved to.
+ * position the app moved to. `statusAnswers: false` leaves `CSI 5n` unanswered.
  */
-export function createProbeResponder({ cols, rows, cellPixelWidth, cellPixelHeight }) {
+export function createProbeResponder({
+  cols,
+  rows,
+  cellPixelWidth,
+  cellPixelHeight,
+  statusAnswers = true,
+}) {
   const images = new Set();
   let pending = "";
   let cursor = [1, 1];
@@ -83,6 +89,8 @@ export function createProbeResponder({ cols, rows, cellPixelWidth, cellPixelHeig
       replies.push(`\x1b[?${params};2$y`);
     } else if (final === "u" && prefix === "?") {
       replies.push("\x1b[?0u");
+    } else if (final === "n" && params === "5" && statusAnswers) {
+      replies.push("\x1b[0n");
     } else if (final === "n" && params === "6") {
       replies.push(`\x1b[${cursor[0]};${cursor[1]}R`);
     }
