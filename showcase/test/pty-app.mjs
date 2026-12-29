@@ -11,6 +11,9 @@ export const COLUMNS = 100;
 export const ROWS = 32;
 const nodePty = await loadGuardedNodePty();
 
+/** The start page's heading: on screen once the first frame is drawn. */
+export const START_HEADING = "Components for terminal apps";
+
 /** Written once by every terminal session the app starts. */
 export const ALT_ON = "\u001b[?1049h";
 
@@ -165,6 +168,19 @@ export function launch(
       await settled(0, 100);
     }
   };
+  /**
+   * Opens a page through the search field, on the cell route: types `query` and presses Enter once
+   * the list offers `title` as the chosen result.
+   */
+  const open = async (query, title) => {
+    for (const key of query) terminal.write(key);
+    await eventually(() => {
+      const shown = screen();
+      if (!shown.includes("Enter opens") || !shown.includes(`▐${title}`))
+        throw new Error(`the search never offered ${title}: ${shown}`);
+    });
+    terminal.write("\r");
+  };
   const clickShown = (text) => {
     const rows = snapshot();
     const row = rows.findIndex((line) => line.includes(text));
@@ -217,6 +233,7 @@ export function launch(
     pace,
     stable,
     keys,
+    open,
     click,
     scrollAndClick,
     quit,

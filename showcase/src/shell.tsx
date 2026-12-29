@@ -225,6 +225,7 @@ export function TopBar(props: {
           variant="secondary"
           aria-label="Menu"
           onPress={props.toggleMenu}
+          onKeyDown={props.navKey}
         >
           <Icon name="menu" />
         </Button>

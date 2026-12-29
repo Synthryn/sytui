@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { launch, skip } from "./pty-app.mjs";
+import { launch, skip, START_HEADING } from "./pty-app.mjs";
 
-async function openPage(signal, name, ready) {
+async function openPage(signal, query, title, ready) {
   const cells = new Map();
   const app = launch(signal, { COLORTERM: "truecolor" }, null, undefined, {
     onCell: (cell) => cells.set(`${cell.row}:${cell.column}`, cell),
   });
-  await app.until("Actions");
-  await app.keys([...name, "\r"]);
+  await app.until(START_HEADING);
+  await app.open(query, title);
   await app.until(ready);
   const rows = () => app.screen().split("\n");
   const rowCells = (row, columns) =>
@@ -26,11 +26,11 @@ void test(
   "the Text page replays through the terminal model with truecolor text",
   { skip },
   async (t) => {
-    const { app, rows, rowCells } = await openPage(t.signal, "text", "text-base");
+    const { app, rows, rowCells } = await openPage(t.signal, "text", "Text", "Release notes");
     // The words can be on screen before their colours: retry until the frame is whole.
     await app.eventually(() => {
       const lines = rows();
-      const row = lines.findIndex((line) => line.includes("text-base"));
+      const row = lines.findIndex((line) => line.includes("Release notes"));
       const letter = rowCells(row, lines[row].length).find((cell) => cell.character === "t");
       assert.ok(letter?.style.foreground.startsWith("truecolor:"), "the text has a 24-bit colour");
       assert.ok(!letter.style.attributes.includes("strikethrough"));
@@ -43,7 +43,12 @@ void test(
   "the ColorArea page replays through the terminal model with a gradient of cells",
   { skip },
   async (t) => {
-    const { app, cells } = await openPage(t.signal, "colorarea", "Changes two channels");
+    const { app, cells } = await openPage(
+      t.signal,
+      "colorarea",
+      "ColorArea",
+      "Changes two channels",
+    );
     await app.eventually(() =>
       assert.ok(
         truecolorBackgrounds([...cells.values()]).length >= 20,
@@ -58,7 +63,7 @@ void test(
   "the ColorSlider page replays through the terminal model with a gradient track",
   { skip },
   async (t) => {
-    const { app, rows, rowCells } = await openPage(t.signal, "colorslider", "Hue");
+    const { app, rows, rowCells } = await openPage(t.signal, "colorslider", "ColorSlider", "Hue");
     await app.eventually(() => {
       const lines = rows();
       const row = lines.findIndex((line) => line.includes("\u25c6"));

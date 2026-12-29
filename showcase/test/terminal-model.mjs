@@ -21,6 +21,10 @@ export function createTerminalModel(columns, rows, observer) {
   let column = 0;
   let row = 0;
   let savedCursor = { column: 0, row: 0 };
+  // The rows that insert and delete line move, inclusive.
+  let region = { top: 0, bottom: height - 1 };
+  // The style each cell of a row was painted with, so a moved row can be observed again.
+  const painted = new WeakMap();
   let pendingEscape = "";
   const decoder = new TextDecoder();
   const paint = { ...PLAIN };
@@ -38,6 +42,7 @@ export function createTerminalModel(columns, rows, observer) {
     height = nextHeight;
     column = Math.min(column, width - 1);
     row = Math.min(row, height - 1);
+    region = { top: 0, bottom: height - 1 };
   }
 
   function replay(value) {
@@ -70,6 +75,10 @@ export function createTerminalModel(columns, rows, observer) {
             break;
           }
           index = cursor;
+        } else if (text[index + 1] === "7" || text[index + 1] === "8") {
+          if (text[index + 1] === "7") savedCursor = { column, row };
+          else ({ column, row } = savedCursor);
+          index += 2;
         } else {
           const escapeEnd = consumeEscape(text, index + 1);
           if (escapeEnd === null) {
@@ -149,6 +158,7 @@ export function createTerminalModel(columns, rows, observer) {
           alternateActive = true;
           column = 0;
           row = 0;
+          region = { top: 0, bottom: height - 1 };
           observeEraseScreen(alternate);
         } else {
           if (alternateActive) lastAlternate = copyScreen(alternate);
@@ -157,6 +167,20 @@ export function createTerminalModel(columns, rows, observer) {
           row = 0;
         }
       }
+      return;
+    }
+    if (final === "r" && !privateMode) {
+      const top = (values[0] || 1) - 1;
+      const bottom = Math.min(height, values[1] || height) - 1;
+      if (top < bottom) {
+        region = { top, bottom };
+        column = 0;
+        row = 0;
+      }
+      return;
+    }
+    if (final === "L" || final === "M") {
+      moveLines(final, values[0] || 1);
       return;
     }
     if (final === "J") {
@@ -210,6 +234,36 @@ export function createTerminalModel(columns, rows, observer) {
     }
   }
 
+  /** Insert (`L`) or delete (`M`) lines at the cursor row, within the scroll region. */
+  function moveLines(final, amount) {
+    if (row < region.top || row > region.bottom) return;
+    const screen = currentScreen();
+    const count = Math.min(amount, region.bottom - row + 1);
+    const blanks = blankScreen(width, count);
+    if (final === "M") {
+      screen.splice(row, count);
+      screen.splice(region.bottom - count + 1, 0, ...blanks);
+    } else {
+      screen.splice(region.bottom - count + 1, count);
+      screen.splice(row, 0, ...blanks);
+    }
+    column = 0;
+    observeRows(screen, row, region.bottom);
+  }
+
+  function observeRows(screen, first, last) {
+    if (observer?.onCell === undefined) return;
+    for (let cellRow = first; cellRow <= last; cellRow += 1) {
+      const line = screen[cellRow];
+      const styles = painted.get(line);
+      for (let cellColumn = 0; cellColumn < width; cellColumn += 1) {
+        const style = styles?.[cellColumn] ?? paintedStyle(PLAIN);
+        const kind = styles?.[cellColumn] === undefined ? "erase" : "write";
+        observeCell(kind, cellRow, cellColumn, line[cellColumn], style);
+      }
+    }
+  }
+
   function eraseDisplay(mode) {
     const screen = currentScreen();
     if (mode === 2 || mode === 3) {
@@ -251,28 +305,12 @@ export function createTerminalModel(columns, rows, observer) {
     }
   }
 
-  function observeCell(kind, cellRow, cellColumn, character) {
-    observer?.onCell?.(
-      Object.freeze({
-        kind,
-        column: cellColumn,
-        row: cellRow,
-        character,
-        style: Object.freeze({
-          foreground: paint.foreground,
-          background: paint.background,
-          attributes: Object.freeze([
-            ...(paint.bold ? ["bold"] : []),
-            ...(paint.dim ? ["dim"] : []),
-            ...(paint.italic ? ["italic"] : []),
-            ...(paint.underline ? ["underline"] : []),
-            ...(paint.strikethrough ? ["strikethrough"] : []),
-            ...(paint.inverse ? ["inverse"] : []),
-          ]),
-          underlineColor: paint.underlineColor,
-        }),
-      }),
-    );
+  function observeCell(kind, cellRow, cellColumn, character, style = paintedStyle(paint)) {
+    if (observer?.onCell === undefined) return;
+    const line = currentScreen()[cellRow];
+    if (!painted.has(line)) painted.set(line, []);
+    painted.get(line)[cellColumn] = style;
+    observer.onCell(Object.freeze({ kind, column: cellColumn, row: cellRow, character, style }));
   }
 
   function observeCells(kind, cellRow, start, end) {
@@ -357,6 +395,22 @@ export function createTerminalModel(columns, rows, observer) {
       return copyScreen(lastAlternate ?? currentScreen());
     },
   };
+}
+
+function paintedStyle(paint) {
+  return Object.freeze({
+    foreground: paint.foreground,
+    background: paint.background,
+    attributes: Object.freeze([
+      ...(paint.bold ? ["bold"] : []),
+      ...(paint.dim ? ["dim"] : []),
+      ...(paint.italic ? ["italic"] : []),
+      ...(paint.underline ? ["underline"] : []),
+      ...(paint.strikethrough ? ["strikethrough"] : []),
+      ...(paint.inverse ? ["inverse"] : []),
+    ]),
+    underlineColor: paint.underlineColor,
+  });
 }
 
 function parseSgrParameter(parameter) {
