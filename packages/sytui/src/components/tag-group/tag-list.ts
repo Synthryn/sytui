@@ -238,6 +238,8 @@ function TagListView<T>(props: {
       "aria-multiselectable": settings.selectionMode === "multiple" ? true : undefined,
       ...rest,
       ...behavior.collectionProps,
+      // With no tags left the group is still a Tab stop, so focus has somewhere to be.
+      ...(isEmpty ? { tabIndex: 0 } : {}),
       onKeyDown,
       role: "grid",
       ref: behavior.rootRef,

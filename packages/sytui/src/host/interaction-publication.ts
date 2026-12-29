@@ -37,6 +37,9 @@ const NO_FOCUS_INTENT: PublicationFocusIntent = Object.freeze({
   fallback: null,
 });
 
+/** The focus order each registry last published: where a removed target stood. */
+const published = new WeakMap<InputInteractionRegistries, readonly bigint[]>();
+
 export function applyArtifactRegistries(
   registries: InputInteractionRegistries,
   artifacts: InputInteractionArtifactSnapshot,
@@ -54,6 +57,8 @@ export function applyArtifactRegistries(
       previousFocusedNodeId === null
         ? null
         : (registries.dispatcher.getTarget(previousFocusedNodeId)?.parentId ?? null);
+    const previousOrder = published.get(registries) ?? [];
+    published.set(registries, artifacts.focusOrder);
     const previousModalScopeIds = registries.focus.state.modalScopeIds;
     // The dispatcher indexes the published targets by node, so a question costs one lookup.
     const enabled = (nodeId: bigint): boolean => {
@@ -93,7 +98,7 @@ export function applyArtifactRegistries(
       previousFocusedNodeId,
       enabled,
       modalStackChanged,
-      previousParentId,
+      { parentId: previousParentId, order: previousOrder },
       wasFocusable,
       intent,
       outcome,
@@ -122,7 +127,7 @@ function reconcileFocus(
   previousFocusedNodeId: bigint | null,
   enabled: (nodeId: bigint) => boolean,
   modalStackChanged: boolean,
-  previousParentId: bigint | null,
+  before: { readonly parentId: bigint | null; readonly order: readonly bigint[] },
   wasFocusable: ReadonlySet<bigint>,
   intent: PublicationFocusIntent,
   outcome: PublicationFocusOutcome,
@@ -171,19 +176,21 @@ function reconcileFocus(
     return success(true);
   }
 
-  // A virtual collection replaces its focused row when its window moves; keep focus in that
-  // collection instead of jumping to the first focusable node. Only a roving collection
-  // (one focusable row: the active one) names an unambiguous replacement.
+  // A removed or replaced target hands focus to its neighbour under the same parent, not to the
+  // first control of the application.
   const siblings =
-    previousParentId === null
+    before.parentId === null
       ? []
       : artifacts.focusOrder.filter(
           (nodeId) =>
             eligible(nodeId) &&
             artifacts.targets.find((target) => target.nodeId === nodeId)?.parentId ===
-              previousParentId,
+              before.parentId,
         );
-  const sibling = siblings.length === 1 ? siblings[0] : undefined;
+  const sibling =
+    siblings.length === 1
+      ? siblings[0]
+      : neighbour(before.order, previousFocusedNodeId, new Set(siblings));
   const candidate = sibling ?? fallbackTarget(intent, artifacts, eligible);
   if (sibling === undefined && candidate !== intent.defaultTarget) {
     outcome.genericFallback = candidate;
@@ -191,6 +198,18 @@ function reconcileFocus(
   const focused = registries.focus.focus(candidate);
   if (!focused.ok) return focused;
   return success(true);
+}
+
+/** The first of `among` after `removed` in `order`, else the last one before it. */
+function neighbour(
+  order: readonly bigint[],
+  removed: bigint | null,
+  among: ReadonlySet<bigint>,
+): bigint | undefined {
+  const at = removed === null ? -1 : order.indexOf(removed);
+  if (at < 0) return undefined;
+  const after = order.slice(at + 1).find((nodeId) => among.has(nodeId));
+  return after ?? order.slice(0, at).findLast((nodeId) => among.has(nodeId));
 }
 
 /** Whether the valid target FocusManager holds after the scopes changed keeps focus. */

@@ -1,3 +1,4 @@
+import { cn } from "../../jsx/class-names.ts";
 import { FieldGroupContext } from "../shared/field-surface.ts";
 import { createElement, useContext, type ReactElement, type ReactNode, type Ref } from "react";
 import { SpinnerGlyph } from "../spinner/spinner.ts";
@@ -179,11 +180,16 @@ export function Button(props: ButtonProps): ReactElement {
   const control = useControl(merged.size ?? (inField ? "small" : undefined));
   // A quiet small button draws only its glyph, so it centres on the cross axis of a taller row.
   const placement = control.size === "small" && merged.variant === "quiet" ? " self-center" : "";
+  // A trigger's own `size` still counts over the look its parent gave it.
+  const look =
+    merged.look !== undefined && props.size !== undefined
+      ? cn(merged.look, control.box, control.padding)
+      : merged.look;
   const resolved = useRenderProps({
     ...merged,
     values,
     defaultClassName:
-      merged.look ??
+      look ??
       `${buttonVariants({ variant: merged.variant })} ${focusRing(control)}${filledRing(control, merged.variant)} ${control.box} ${control.padding}${placement}${isPending ? " relative" : ""}`,
   });
   const { children, ...rest } = resolved;
