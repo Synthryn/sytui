@@ -87,24 +87,40 @@ export const keymapRule: Rule = rule("a keymap that cannot work", (context) => {
       message: `This keymap does not compile: expected ${compiled.error.expected.join(", ")}; got ${compiled.error.received.filter(Boolean).join(", ")}.`,
     });
   };
+  // The local names of the framework's `run` and `render`, whose options hold a keymap.
+  const starters = new Set<string>();
+  const checkOptions = (options: Node | undefined): void => {
+    const properties = list(options, "properties");
+    const own = (name: string): Node | undefined =>
+      child(
+        properties.find((property) => nameOf(child(property, "key")) === name),
+        "value",
+      );
+    const keymap = own("keymap");
+    // `keymapOptions` beside it may allow overlaps.
+    if (keymap?.type === "ArrayExpression" || keymap?.type === "ObjectExpression") {
+      check(keymap, own("keymapOptions"));
+    }
+  };
   return {
+    ImportDeclaration(node) {
+      const source = child(node, "source")?.value;
+      if (source !== "@synthryn/sytui" && source !== "@synthryn/sytui/testing") return;
+      for (const specifier of list(node, "specifiers")) {
+        const imported = nameOf(child(specifier, "imported"));
+        const local = nameOf(child(specifier, "local"));
+        if ((imported === "run" || imported === "render") && local !== undefined) {
+          starters.add(local);
+        }
+      }
+    },
     CallExpression(node) {
       const callee = child(node, "callee");
       const name = nameOf(callee?.type === "MemberExpression" ? child(callee, "property") : callee);
-      if (name === undefined || !COMPILERS.has(name)) return;
+      if (name === undefined) return;
       const [input, options] = list(node, "arguments");
-      check(input, options);
-    },
-    Property(node) {
-      // The `keymap` of `run` options; `keymapOptions` beside it may allow overlaps.
-      if (nameOf(child(node, "key")) !== "keymap") return;
-      const beside = list(node.parent ?? undefined, "properties").find(
-        (property) => nameOf(child(property, "key")) === "keymapOptions",
-      );
-      const value = child(node, "value");
-      if (value?.type === "ArrayExpression" || value?.type === "ObjectExpression") {
-        check(value, child(beside, "value"));
-      }
+      if (callee?.type !== "MemberExpression" && starters.has(name)) checkOptions(options);
+      else if (COMPILERS.has(name)) check(input, options);
     },
   };
 });

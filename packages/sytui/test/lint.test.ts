@@ -84,6 +84,25 @@ describe("lint plugin", () => {
     expect(findings.map((finding) => finding.message).join("")).not.toMatch(/\p{Cc}/u);
   });
 
+  it("reads no half class out of a concatenation and no keymap out of other objects", () => {
+    const { findings } = lint(
+      "unrelated",
+      `const tone = "primary";
+      export const a = <div className={"flex bg-" + tone + " p-1"} />;
+      export const config = { keymap: {} };`,
+    );
+    expect(findings).toEqual([]);
+  });
+
+  it("checks the keymap handed to run", () => {
+    const { findings } = lint(
+      "started",
+      `import { run as start } from "@synthryn/sytui";
+      start(<div />, { keymap: [{ id: "a", title: "A", source: "application", keys: "ctrl-k" }] });`,
+    );
+    expect(rulesOf(findings)).toEqual(["keymap"]);
+  });
+
   it("reports the habits that do not work in a terminal", () => {
     const { findings } = lint(
       "habits",

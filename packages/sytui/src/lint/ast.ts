@@ -124,8 +124,7 @@ function collect(node: Node | undefined, out: ClassValue): void {
       if (node.operator !== "&&") collect(child(node, "left"), out);
       return collect(child(node, "right"), out);
     case "BinaryExpression":
-      collect(child(node, "left"), out);
-      return collect(child(node, "right"), out);
+      return collectJoined(node, out);
     case "ArrayExpression":
       for (const element of list(node, "elements")) collect(element, out);
       return;
@@ -146,6 +145,39 @@ function collectReturned(body: Node | undefined, out: ClassValue): void {
   out.dynamic = true;
   for (const statement of list(body, "body")) {
     if (statement.type === "ReturnStatement") collect(child(statement, "argument"), out);
+  }
+}
+
+const operands = (node: Node | undefined): readonly (Node | undefined)[] =>
+  node?.type === "BinaryExpression" && node.operator === "+"
+    ? [...operands(child(node, "left")), ...operands(child(node, "right"))]
+    : [node];
+
+/** `a + b`: literals side by side are one string; a word glued to any other operand is not read. */
+function collectJoined(node: Node, out: ClassValue): void {
+  if (node.operator !== "+") return;
+  const runs: { node: Node; text: string; before: boolean; after: boolean }[] = [];
+  let open = false;
+  let glued = false;
+  for (const part of operands(node)) {
+    const last = runs.at(-1);
+    if (part?.type === "Literal" && typeof part.value === "string") {
+      if (open && last !== undefined) last.text += part.value;
+      else runs.push({ node: part, text: part.value, before: glued, after: false });
+      open = true;
+      continue;
+    }
+    if (open && last !== undefined) last.after = true;
+    open = false;
+    glued = true;
+    out.dynamic = true;
+    collect(part, out);
+  }
+  for (const run of runs) {
+    let { text } = run;
+    if (run.before) text = text.replace(/^\S+/u, "");
+    if (run.after) text = text.replace(/\S+$/u, "");
+    out.texts.push({ node: run.node, text });
   }
 }
 
