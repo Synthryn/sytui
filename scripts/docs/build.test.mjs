@@ -14,7 +14,7 @@ import {
 } from "./build.mjs";
 import { checkErrorCodes, loadErrorCodes, scanErrorCodes } from "./error-codes.mjs";
 import { navPages } from "./nav.mjs";
-import { loadNotes, scanEnvironment } from "./reference.mjs";
+import { loadNotes, scanEnvironment, renderErrorCodes } from "./reference.mjs";
 import { slug } from "./slug.mjs";
 
 const map = siteMap(["architecture.md", "development.md", "getting-started.md", "guides/api.md"]);
@@ -109,6 +109,20 @@ void test("the error-code list is current and a code without cause and fix fails
     checkErrorCodes({ ...notes, errorExplanations: rest }).join("\n"),
     /SYTUI_BOUNDARY_CYCLE .* has no cause and fix/u,
   );
+});
+
+void test("every error code is on one page that the index links", () => {
+  const codes = loadErrorCodes();
+  const { "reference/error-codes.md": index, ...areas } = renderErrorCodes(
+    codes,
+    loadNotes().errorExplanations,
+  );
+  for (const path of Object.keys(areas))
+    assert.ok(index.includes(`(${path.slice("reference/".length)})`), path);
+  const listed = Object.values(areas)
+    .join("\n")
+    .match(/(?<=<a id=")[a-z0-9_]+(?="><\/a>)/gu);
+  assert.deepEqual(listed.toSorted(), codes.map((entry) => entry.code.toLowerCase()).toSorted());
 });
 
 void test("llms.txt lists every nav page once and every link resolves in the built site", async (t) => {
