@@ -117,6 +117,8 @@ pub(crate) struct SolveContext<'cache, 'previous> {
     pub(crate) measurement_visits: usize,
     /// Content boxes of the scroll containers enclosing the node being placed, innermost last.
     pub(crate) scrollports: Vec<NodeBox>,
+    /// Whether a person can scroll the innermost of them sideways.
+    pub(crate) scrolls_columns: bool,
     /// Columns and rows the scroll containers around the node being placed have moved it by.
     pub(crate) scrolled: (i64, i64),
     pub(crate) subtree_fingerprints: IdMap<(u64, u64), u64>,
@@ -215,6 +217,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             work: SolveWork::default(),
             prior_node: None,
             scrollports: Vec::new(),
+            scrolls_columns: false,
             scrolled: (0, 0),
         })
     }

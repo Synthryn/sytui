@@ -241,7 +241,6 @@ fn take_style_diagnostics(candidate: &mut Engine) -> Vec<crate::NativeStyleDiagn
     candidate.take_style_diagnostics().into_iter().map(crate::NativeStyleDiagnostic::from).collect()
 }
 
-#[expect(clippy::too_many_lines, reason = "one commit is one ordered pipeline")]
 pub(in crate::session) fn apply_pending_commit(
     candidate: &mut Engine,
     pending: &mut PendingCommit,

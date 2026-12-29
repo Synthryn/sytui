@@ -570,3 +570,64 @@ fn a_fixed_box_with_insets_stays_when_its_parent_moves() {
     prepend(&mut page, 1, outer, 3);
     assert_eq!((page.rect(parent).1, page.rect(fixed)), (3, (10, 10, 8, 1)));
 }
+
+/// A line of 20 columns in a view of 10, below as many boxes as `wrappers` has.
+fn long_line(wrappers: &[Css<'_>]) -> (Page, u64, u64) {
+    let mut scene = Scene::default();
+    let view = [("display", "block"), ("width", "80px"), ("overflow-x", "auto")];
+    let port = scene.add(1, &[&view[..], &[("white-space", "nowrap")]].concat());
+    let parent = wrappers.iter().fold(port, |parent, css| scene.add(parent, css));
+    let line = 500;
+    scene.operations.push(Mutation::CreateText {
+        handle: handle(line),
+        parent: handle(parent),
+        text: text("0123456789abcdefghij"),
+    });
+    scene.operations.push(Mutation::Append { parent: handle(parent), child: handle(line) });
+    (scene.build(), port, line)
+}
+
+#[test]
+fn a_line_longer_than_its_box_can_be_scrolled_to_its_end() {
+    let block: Css<'_> = &[("display", "block")];
+    let column: Css<'_> = &[("display", "flex"), ("flex-direction", "column")];
+    for wrappers in [&[] as &[Css<'_>], &[&[]], &[block], &[column, block]] {
+        let (mut page, port, line) = long_line(wrappers);
+        assert_eq!(page.placement(port).scroll_extent.width, 20, "{wrappers:?}");
+        page.set(port, ScrollAxis::Columns, 99);
+        assert_eq!(page.column(port), 10, "{wrappers:?}");
+        let rect = page.rect(line);
+        assert_eq!((rect.0, rect.2), (-10, 20), "{wrappers:?}");
+    }
+}
+
+#[test]
+fn what_a_box_hides_or_cuts_adds_nothing_to_the_scroller_around_it() {
+    let hidden: Css<'_> = &[("display", "block"), ("overflow", "hidden")];
+    let clipped: Css<'_> = &[("display", "block"), ("overflow-x", "clip")];
+    let cut: Css<'_> =
+        &[("display", "block"), ("overflow", "hidden"), ("text-overflow", "ellipsis")];
+    for wrapper in [hidden, clipped, cut] {
+        let (page, port, _) = long_line(&[wrapper]);
+        assert_eq!(page.placement(port).scroll_extent.width, 10, "{wrapper:?}");
+    }
+}
+
+#[test]
+fn a_box_deep_in_a_scroller_can_be_scrolled_to() {
+    let mut scene = Scene::default();
+    let port = scene.port(&[("overflow", "auto")]);
+    let list = scene.add(port, &[("display", "flex"), ("flex-direction", "column")]);
+    let rows = scene.rows(list, 3, &[("height", "16px"), ("flex-shrink", "0")]);
+    scene.add(rows[1], &[("width", "640px"), ("height", "16px"), ("flex-shrink", "0")]);
+    let mut page = scene.build();
+    assert_eq!(page.placement(port).scroll_extent.width, 80);
+    // The list solves only the row that changes; the wide one above it still counts.
+    let program = PropertyValue::Integer(2);
+    page.apply(vec![Mutation::SetStyle {
+        handle: handle(rows[2]),
+        name: text("height"),
+        value: program,
+    }]);
+    assert_eq!(page.placement(port).scroll_extent.width, 80);
+}

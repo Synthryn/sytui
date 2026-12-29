@@ -272,6 +272,25 @@ pub(crate) fn overflow_axes(node: &LayoutNode) -> (LayoutOverflow, LayoutOverflo
     (computed(horizontal), computed(vertical))
 }
 
+/// Whether what a leaf shows is cut or scaled into its box, so none of it overflows: pictures,
+/// and text that ends in an ellipsis.
+pub(crate) fn fills_its_box(node: &LayoutNode) -> bool {
+    node.children.is_empty()
+        && node
+            .text
+            .as_ref()
+            .is_none_or(|text| text.policy.truncate || text.policy.line_clamp.is_some())
+}
+
+/// The axes, columns first, on which what overflows `node` counts as overflow of its parent.
+pub(crate) fn overflow_escapes(node: &LayoutNode) -> (bool, bool) {
+    let (horizontal, vertical) = overflow_axes(node);
+    if fills_its_box(node) || horizontal.contains() || vertical.contains() {
+        return (false, false);
+    }
+    (horizontal == LayoutOverflow::Visible, vertical == LayoutOverflow::Visible)
+}
+
 /// The axes a person can scroll.
 pub(crate) fn user_scroll_axes(node: &LayoutNode) -> LayoutScrollAxes {
     let (horizontal, vertical) = overflow_axes(node);

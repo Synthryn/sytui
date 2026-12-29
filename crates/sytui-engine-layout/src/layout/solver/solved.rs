@@ -43,6 +43,18 @@ fn row_below(parent: f32, layout: &Layout, frame: Option<&Layout>) -> f32 {
     }
 }
 
+/// How far the content of `layout` reaches past the top, right, bottom and left edge of its box.
+pub(super) fn overhang(layout: &Layout) -> [f32; 4] {
+    let content = layout.scrollable_overflow_rect;
+    let past = |cells: f32| if cells > 1e-3 { cells } else { 0.0 };
+    [
+        past(-(content.top() + layout.border.top)),
+        past(content.right() + layout.border.left - layout.size.width),
+        past(content.bottom() + layout.border.top - layout.size.height),
+        past(-(content.left() + layout.border.left)),
+    ]
+}
+
 impl LayoutTree {
     /// The lowest row a viewport-rooted node reaches in the last solve, so a root that fits its
     /// content still offers an open overlay the rows it was laid out in.
@@ -191,11 +203,23 @@ impl LayoutTree {
         let top = nearest_row(y);
         let column = nearest(x) - nearest(parent.x);
         let column_error = column - layout.location.x;
+        let (right, bottom) = (x + layout.size.width, y + layout.size.height);
+        let reach = overhang(layout);
+        let reach = if reach.iter().all(|cells| *cells <= 0.0) {
+            [0; 4]
+        } else {
+            [
+                cells(top - nearest_row(y - reach[0])),
+                cells(nearest(right + reach[1]) - nearest(right)),
+                cells(nearest_row(bottom + reach[2]) - nearest_row(bottom)),
+                cells(nearest(x) - nearest(x - reach[3])),
+            ]
+        };
         SolvedBox {
             x: cells(column),
             y: cells(row),
-            width: cells(nearest(x + layout.size.width) - nearest(x)),
-            height: cells(nearest_row(y + layout.size.height) - top),
+            width: cells(nearest(right) - nearest(x)),
+            height: cells(nearest_row(bottom) - top),
             row_error: row - layout.location.y,
             half_row: frame.is_some_and(|frame| centred_on_half_row(frame, layout)),
             column_error: if (column_error.abs() - 0.5).abs() < 1e-3 { column_error } else { 0.0 },
@@ -205,6 +229,7 @@ impl LayoutTree {
                 cells(layout.margin.bottom),
                 cells(layout.margin.left),
             ],
+            reach,
         }
     }
 }
