@@ -180,27 +180,41 @@ impl<'a> Projector<'a> {
         }
     }
 
-    /// `background-clip: text` cannot cut a background to glyphs: the gradient is dropped, and
-    /// transparent text takes its first visible colour so it stays readable.
+    /// `background-clip: text` cannot cut a background to glyphs: the gradient and the colour
+    /// behind it are dropped, and transparent text takes the first visible one so it stays
+    /// readable.
     pub(super) fn clip_to_text(&mut self) {
         let Some((program_id, key)) = self.clip_text else { return };
         let out = &mut self.out;
-        let Some(PropertyValue::Gradient(Some(value))) = out.styles.remove("gradient") else {
-            return;
+        let gradient = match out.styles.get("gradient") {
+            Some(PropertyValue::Gradient(Some(_))) => out.styles.remove("gradient"),
+            _ => None,
         };
-        out.styles.remove("gradientShape");
-        out.styles.remove("gradientDirection");
-        if out.styles.get("foreground") != text("transparent").as_ref() {
+        if gradient.is_some() {
+            out.styles.remove("gradientShape");
+            out.styles.remove("gradientDirection");
+        }
+        let background = out.styles.remove("background");
+        if gradient.is_none() && background.is_none() {
             return;
         }
-        let visible = value.stops().iter().find_map(|stop| match stop.color() {
-            StylePaintColor::Rgba { red: r, green: g, blue: b, alpha } if alpha > 0 => {
-                Some(Rgba { r, g, b, a: u8::MAX })
+        if out.styles.get("foreground") == text("transparent").as_ref() {
+            let stop = match &gradient {
+                Some(PropertyValue::Gradient(Some(value))) => {
+                    value.stops().iter().find_map(|stop| match stop.color() {
+                        StylePaintColor::Rgba { red: r, green: g, blue: b, alpha } if alpha > 0 => {
+                            text(rgba_text(Rgba { r, g, b, a: u8::MAX }))
+                        }
+                        _ => None,
+                    })
+                }
+                _ => None,
+            };
+            if let Some(value) =
+                stop.or_else(|| background.filter(|v| Some(v) != text("transparent").as_ref()))
+            {
+                out.styles.insert("foreground".to_owned(), value);
             }
-            _ => None,
-        });
-        if let Some(value) = visible.and_then(|color| text(rgba_text(color))) {
-            out.styles.insert("foreground".to_owned(), value);
         }
         out.limits.push((program_id, key, &limits::CLIP_TEXT));
     }

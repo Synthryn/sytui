@@ -72,7 +72,7 @@ pub(crate) const GRADIENT_CENTER: Limit = limit(
 pub(crate) const CLIP_TEXT: Limit = limit(
     "SYTUI_LIMIT_ENGINE_CLIP_TEXT",
     "ENGINE",
-    "a background cannot be cut to the shape of text; the gradient is dropped and transparent text takes its first colour",
+    "a background cannot be cut to the shape of text; it is dropped and transparent text takes its first colour",
 );
 pub(crate) const COLOR_UTILITY: Limit = limit(
     "SYTUI_LIMIT_UNKNOWN_COLOR_UTILITIES",

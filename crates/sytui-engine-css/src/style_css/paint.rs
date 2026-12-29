@@ -83,18 +83,26 @@ pub(super) fn parse_gradient(tokens: &[Tok]) -> Res<Option<Gradient>> {
 
 /// Steps each mixed segment is cut into.
 const SUB_STEPS: u32 = 8;
+/// Steps for a hue method that can go most of the way round the circle: one every 10 degrees of a
+/// full turn, which includes the corners of the HSL hexagon.
+const ARC_STEPS: u32 = 36;
 
 /// Painters mix neighbouring stops straight in sRGB. Add the stops that make that come out as a
 /// browser's mix (in the gradient's space, premultiplied), and cut the line at 0% and 100% with the
 /// colour it has there.
 fn bake(stops: &[GradientStop], space: InterpolationSpace, hue: &str) -> Vec<GradientStop> {
+    let polar = matches!(space, InterpolationSpace::Oklch | InterpolationSpace::Hsl);
+    // `longer` goes the whole circle between two equal hues.
+    let turns = polar && hue == "longer";
     let mixes = |a: &Color, b: &Color| match (a, b) {
-        (Color::Rgba(a), Color::Rgba(b)) if a != b => {
+        (Color::Rgba(a), Color::Rgba(b)) if a != b || turns => {
             (space != InterpolationSpace::Srgb || a.a != b.a).then_some((*a, *b))
         }
         _ => None,
     };
-    let cuts = if stops.len() * SUB_STEPS as usize <= MAX_GRADIENT_STOPS { SUB_STEPS } else { 1 };
+    let wanted = if polar && hue != "shorter" { ARC_STEPS } else { SUB_STEPS };
+    let room = u32::try_from(MAX_GRADIENT_STOPS / stops.len().max(1)).unwrap_or(1).max(1);
+    let cuts = wanted.min(room);
     let mut out: Vec<GradientStop> = Vec::with_capacity(stops.len());
     let mut push = |stop: GradientStop| {
         if out.last() != Some(&stop) && out.len() < MAX_GRADIENT_STOPS {
