@@ -565,7 +565,7 @@ function hasPixel(surfaces, matches) {
 const near = (value, target) => Math.abs(value - target) <= 6;
 // The first series of a chart is drawn in the first series colour, bars and lines alike.
 const isFirstSeries = ([r, g, b, a]) => a === 255 && near(r, 99) && near(g, 102) && near(b, 241);
-const isSecondSeries = ([r, g, b, a]) => a === 255 && near(r, 45) && near(g, 212) && near(b, 191);
+const isSecondSeries = ([r, g, b, a]) => a === 255 && near(r, 12) && near(g, 142) && near(b, 130);
 const isRed = ([r, g, b, a]) => a === 255 && r > 200 && g < 60 && b < 60;
 const isBlue = ([r, g, b, a]) => a === 255 && b > 200 && r < 60 && g < 60;
 const isGreen = ([r, g, b, a]) => a === 255 && g > 200 && r < 60 && b < 60;
@@ -580,11 +580,15 @@ const APC_PATTERN = new RegExp(String.raw`${ESCAPE}_G[^${ESCAPE}]*${ESCAPE}\\`, 
 const CSI_PATTERN = new RegExp(String.raw`${ESCAPE}\[[0-?]*[ -/]*[@-~]`, "gu");
 const SAVE_RESTORE_PATTERN = new RegExp(`${ESCAPE}[78=>]`, "gu");
 const OSC_PATTERN = new RegExp(`${ESCAPE}\\][^\\u0007${ESCAPE}]*(?:\\u0007|${ESCAPE}\\\\)`, "gu");
+// DECRQSS, the two questions a session asks: the attributes set (is 24-bit colour kept) and the
+// cursor shape.
+const DECRQSS_PATTERN = new RegExp(String.raw`${ESCAPE}P\$q(?:m| q)${ESCAPE}\\`, "gu");
 
 function visibleText(output) {
   return output
     .replaceAll(APC_PATTERN, "")
     .replaceAll(OSC_PATTERN, "")
+    .replaceAll(DECRQSS_PATTERN, "")
     .replaceAll(CSI_PATTERN, "")
     .replaceAll(SAVE_RESTORE_PATTERN, "");
 }

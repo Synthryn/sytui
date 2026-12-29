@@ -19,7 +19,16 @@ const ESC = String.fromCharCode(27);
 
 function start(t, command, env = {}) {
   assert.ok(nodePty, "node-pty is required");
-  const { NO_COLOR: _noColor, TMUX: _tmux, SSH_CONNECTION: _ssh, ...inherited } = process.env;
+  // A multiplexer route never proves an unknown terminal, so none may come from the invoking shell.
+  const {
+    NO_COLOR: _noColor,
+    TMUX: _tmux,
+    SSH_CONNECTION: _ssh,
+    REX_BLOCK: _rexBlock,
+    REX_SERVER: _rexServer,
+    REX_SESSION: _rexSession,
+    ...inherited
+  } = process.env;
   const terminal = nodePty.spawn("sh", ["-c", command], {
     cols: 60,
     rows: 10,
