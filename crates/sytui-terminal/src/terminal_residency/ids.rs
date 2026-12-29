@@ -101,6 +101,7 @@ impl TerminalImageResidencyLedger {
         if let Some(entry) = self.entries.remove(&key) {
             self.by_id.remove(&entry.image_id);
             release_kitty_runtime_image_id(entry.image_id);
+            self.forget_generation(key.resource_id());
         }
     }
 }

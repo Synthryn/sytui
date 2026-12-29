@@ -1,8 +1,8 @@
 //! Construction and admission of the terminal image residency ledger.
 
-use std::{collections::BTreeMap, sync::Arc};
+use std::collections::BTreeMap;
 
-use crate::{GraphicsResourceKey, KittyFormat};
+use crate::{GraphicsResourceId, GraphicsResourceKey, KittyFormat};
 
 use super::{
     ids::TerminalImageResidencyKey,
@@ -62,7 +62,7 @@ impl TerminalImageResidencyLedger {
             limits,
             entries: BTreeMap::new(),
             by_id: BTreeMap::new(),
-            active_resources: Arc::default(),
+            active_resources: BTreeMap::new(),
             session_generation,
             id_exhausted: false,
         }
@@ -179,12 +179,19 @@ impl TerminalImageResidencyLedger {
         self.entries.insert(key, entry);
         self.by_id.insert(entry.image_id, key);
         self.record_generation(resource);
+        self.forget_generation(old.resource_id());
         Ok(self.snapshot(key, entry))
     }
 
     fn record_generation(&mut self, resource: GraphicsResourceKey) {
-        if self.active_resources.get(&resource.id()) != Some(&resource) {
-            Arc::make_mut(&mut self.active_resources).insert(resource.id(), resource);
+        self.active_resources.insert(resource.id(), resource);
+    }
+
+    /// Drop the generation record of `id` once no residency of it is left, so the record does
+    /// not grow with every picture ever shown.
+    pub(super) fn forget_generation(&mut self, id: GraphicsResourceId) {
+        if !self.entries.keys().any(|key| key.resource_id() == id) {
+            self.active_resources.remove(&id);
         }
     }
 

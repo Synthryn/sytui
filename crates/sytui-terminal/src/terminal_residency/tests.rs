@@ -127,30 +127,21 @@ fn remove_reclaims_lost_residency_without_accepting_stale_token() {
 }
 
 #[test]
-fn removing_new_generation_keeps_resource_generation_high_water() {
+fn a_picture_that_is_gone_leaves_no_record_behind() {
     let mut resources = resource_ledger();
-    let old = resource(&mut resources, 1, &[1, 2, 3, 4]);
     let mut ledger = TerminalImageResidencyLedger::new();
-    let old_image = ledger.upload(old, KittyFormat::Rgba).expect("old image");
-    let old_lost = ledger.mark_lost(old_image).expect("old lost");
-    ledger.remove(old_lost).expect("old remove");
-    let new = resources
-        .replace(GraphicsResourceInput::new(
-            GraphicsResourceId::new(1).expect("resource id"),
-            GraphicsResourceKind::Media,
-            GraphicsEncoding::RawRgba,
-            1,
-            1,
-            &[5, 6, 7, 8],
-        ))
-        .expect("replacement");
-    let new_image = ledger.upload(new, KittyFormat::Rgba).expect("new image");
-    let new_lost = ledger.mark_lost(new_image).expect("new lost");
-    ledger.remove(new_lost).expect("new remove");
-    assert!(matches!(
-        ledger.upload(old, KittyFormat::Rgba),
-        Err(TerminalImageResidencyError::StaleGeneration { .. })
-    ));
+    for id in 1..=3 {
+        let key = resource(&mut resources, id, &[1, 2, 3, 4]);
+        let image = ledger.upload(key, KittyFormat::Rgba).expect("image");
+        let lost = ledger.mark_lost(image).expect("lost");
+        ledger.remove(lost).expect("remove");
+    }
+    let first = resource(&mut resources, 4, &[1, 2, 3, 4]);
+    let second = resource(&mut resources, 5, &[5, 6, 7, 8]);
+    let image = ledger.upload(first, KittyFormat::Rgba).expect("image");
+    let confirmed = ledger.confirm(image).expect("confirm");
+    ledger.adopt(confirmed, second).expect("adopt");
+    assert_eq!(ledger.active_resources.keys().map(|id| id.get()).collect::<Vec<_>>(), [5]);
 }
 
 #[test]
