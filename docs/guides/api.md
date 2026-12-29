@@ -1241,13 +1241,16 @@ terminal streams and resolves once the first frame is settled. It returns
 frame and accessibility snapshot: `getBy*`, `queryBy*`, `findBy*`, `getAllBy*`,
 `queryAllBy*` and `findAllBy*` for `Text`, `Role` and `TestId` (`data-testid`), `focused()` for the node with
 keyboard focus, and `cellAt(column, row)` for a cell's text, colours and attributes. A
-match carries `bounds`, the cells it covers. `findBy*` and `waitFor(callback,
+match carries `bounds`, the cells it covers; a `TestId` match also carries `rect` and
+`contentRect`, its boxes as laid out, also where it is scrolled out of view. `findBy*` and `waitFor(callback,
 { timeout, interval })` wait in real time (1000 ms by default), so they also see what a
 timer or I/O brings.
 
 `user` offers `press`, `type`, `keyboard("{Shift+Enter}")`, `paste`, `pointer`, `hover`,
 `dblClick`, `tripleClick`, `scroll`, `feed` (raw input bytes), `advanceTime` and
-`resize`; each resolves once the frame has settled. `type` refuses key names and
+`resize`; each resolves once the frame has settled. `advanceTime(ms)` moves the motion
+clock and runs the component timers (hover delays, exit transitions, type-ahead) that
+fall due within that time. `type` refuses key names and
 `keyboard` refuses a bare key name, so neither is written out as text by mistake.
 `pointer({ target, action, button })` takes `button: "primary"` (the default),
 `"middle"` or `"secondary"`, so `button: "secondary"` simulates a right-click.
@@ -1259,8 +1262,8 @@ holds keys, and `action: "tap"` taps. `render` also takes `keymap`, `keymapOptio
 `expectUsable(view)` tabs through the view and fails on a control without a name, one that shows no
 focus or cannot be reached, and similar faults. `npx sytui test` runs `*.test.ts(x)` files; see
 [testing in CI](testing-ci.md). The testing API publishes a
-frame before layout callbacks run; under `run()` they may not have run yet when a key
-arrives, so do not rely on that order. An app left mounted by a failed test does not keep
+frame before its layout callbacks run; `run()` on a terminal runs them before the frame
+is published, so do not rely on that order. An app left mounted by a failed test does not keep
 the process alive, but `unmount()` it in a `finally` block.
 
 ```tsx
@@ -1296,6 +1299,9 @@ import { generateSytuiStarter } from "@synthryn/sytui/starter";
 generateSytuiStarter({ directory: "./my-terminal-app" });
 ```
 
+`template: "chat"`, `"logs"` or `"settings"` writes that example app and its test in place of the
+tabbed one.
+
 The generated `src/app.tsx` is one React component built from `@synthryn/sytui`: an
 inline `componentThemeCss` theme, overview/activity `Tabs`, a `TextField` and
 `Button`s, and responsive split cards laid out with Tailwind classes; `main.tsx`
@@ -1310,7 +1316,7 @@ SyTUI lint rules, `AGENTS.md`, `CLAUDE.md`, the agent skill in `.claude/skills/s
 
 | Command                                                               | What it does                                       |
 | --------------------------------------------------------------------- | -------------------------------------------------- |
-| `sytui starter <directory> [--name <package-name>]`                   | Writes the starter project.                        |
+| `sytui starter <directory> [--name <name>] [--template <template>]`   | Writes the starter project.                        |
 | `sytui dev <entry> [--watch <path>]... [--inspect[=<port>]] [-- ...]` | Runs an app and reloads it on changes.             |
 | `sytui test [<file>...] [-- <node --test options>]`                   | Bundles and runs test files.                       |
 | `sytui editor-css [--theme <file.css>]`                               | Prints a stylesheet for Tailwind class completion. |

@@ -140,3 +140,14 @@ void test("llms.txt lists every nav page once and every link resolves in the bui
   assert.equal(links.length, nav.length + 1);
   assert.ok(links.includes("skills/sytui/SKILL.md"));
 });
+
+void test("the package layout puts the pages under docs/ and every llms.txt link resolves", async (t) => {
+  const { pages, sections } = await stageSite();
+  const root = mkdtempSync(join(tmpdir(), "llms-package-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  writeAgentFiles(root, sections, pages, "docs/");
+  const text = readFileSync(join(root, "llms.txt"), "utf8");
+  const links = [...text.matchAll(/^- \[[^\]]+\]\(([^)]+)\): /gmu)].map((m) => m[1]);
+  assert.ok(links.includes("docs/getting-started.md"));
+  for (const link of links) assert.ok(existsSync(join(root, link)), `${link} is missing`);
+});

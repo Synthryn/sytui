@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { countDifferences, profileCounts } from "./check-counts.mjs";
+import { countDifferences, profileCounts, staleReport } from "./check-counts.mjs";
 
 void test("a second paint per key is a difference; output bytes get two percent", () => {
   const accepted = { counter: { frames: 11, outputBytes: 1000 } };
@@ -51,4 +51,10 @@ void test("profile records add up per frame", () => {
     reactCommits: 2,
     rendered: 4,
   });
+});
+
+void test("a stale counts file is reported with the command that accepts the new values", () => {
+  const report = staleReport(["counter frames: 11 -> 21"]);
+  assert.match(report, /^counts: counter frames: 11 -> 21$/mu);
+  assert.match(report, /counts\.json does not match this build.*pnpm run check:counts --write/u);
 });

@@ -85,8 +85,9 @@ function stagedManifest(manifest, { registry, source, natives = [] }) {
   return withNativeOptionalDependencies(staged, natives, manifest.version);
 }
 
-// `extras` are repository directories that ship in the package under the same name.
-function pack(directory, out, options, { exclude, extras = [] } = {}) {
+// `extras` are repository directories that ship in the package under the same name; `generate`
+// writes further files into the staged copy and names them.
+function pack(directory, out, options, { exclude, extras = [], generate } = {}) {
   const work = mkdtempSync(join(tmpdir(), "sytui-npm-stage-"));
   try {
     cpSync(directory, work, {
@@ -94,9 +95,10 @@ function pack(directory, out, options, { exclude, extras = [] } = {}) {
       filter: (path) => !path.endsWith(`${sep}node_modules`) && path !== exclude,
     });
     for (const name of extras) cpSync(join(ROOT, name), join(work, name), { recursive: true });
+    const added = [...extras, ...(generate?.(work) ?? [])];
     const manifestPath = join(work, "package.json");
     const staged = stagedManifest(readJson(manifestPath), options);
-    if (extras.length > 0) staged.files = [...staged.files, ...extras];
+    if (added.length > 0) staged.files = [...staged.files, ...added];
     writeFileSync(manifestPath, `${JSON.stringify(staged, null, 2)}\n`);
     // npm 10 reports an array, npm 12 an object keyed by package name.
     const [{ filename }] = Object.values(
@@ -147,7 +149,7 @@ export function stageNatives(out, options, root = ROOT) {
   for (const cell of cells) pack(join(root, "native", cell), out, options);
 }
 
-function stageMain(out, { requireAll, ...options }) {
+async function stageMain(out, { requireAll, ...options }) {
   const { version } = readJson(join(HOST, "package.json"));
   const cells = PUBLISHED_CELLS.filter((cell) =>
     existsSync(join(out, tarballName(nativeName(cell), version))),
@@ -160,6 +162,9 @@ function stageMain(out, { requireAll, ...options }) {
     throw new Error("the TypeScript output is missing; run `pnpm run build:typescript` first");
   }
   syncPackageNotices(ROOT);
+  // Loaded here: the documentation build needs esbuild, which staging the natives does not.
+  const { stageSite, writeAgentFiles } = await import("../docs/build.mjs");
+  const { pages, sections } = await stageSite();
   // Binaries ship in the platform packages only.
   pack(
     HOST,
@@ -167,8 +172,13 @@ function stageMain(out, { requireAll, ...options }) {
     { ...options, natives: cells.map(nativeName) },
     {
       exclude: join(HOST, "dist/native"),
-      // The skill names these paths, so an agent finds them in node_modules.
-      extras: ["docs", "skills"],
+      // The skill and the starter's agent notes name these paths, so an agent finds them in
+      // node_modules; `sytui starter --template` copies the examples.
+      extras: ["skills", "examples"],
+      generate: (work) => {
+        writeAgentFiles(work, sections, pages, "docs/");
+        return ["docs", "llms.txt"];
+      },
     },
   );
 }
@@ -278,7 +288,8 @@ if (
     mkdirSync(out, { recursive: true });
     const manifest = { registry: option("registry"), source: option("source") };
     if (command === "natives") stageNatives(out, manifest);
-    else if (command === "main") stageMain(out, { ...manifest, requireAll: flag("require-all") });
+    else if (command === "main")
+      await stageMain(out, { ...manifest, requireAll: flag("require-all") });
     else if (command === "verify") verify(out);
     else if (command === "publish") {
       publish(out, {

@@ -122,6 +122,16 @@ function frameCounts() {
   return rows;
 }
 
+/** What a failed run prints: each difference, then the command that accepts the new values. */
+export function staleReport(differences) {
+  const lines = differences.map((difference) => `counts: ${difference}`);
+  lines.push(
+    "counts: scripts/bench/counts.json does not match this build. If the change is meant, " +
+      "accept it with: pnpm run check:counts --write",
+  );
+  return `${lines.join("\n")}\n`;
+}
+
 async function main() {
   const { values } = parseArgs({ options: { write: { type: "boolean", default: false } } });
   const measured = frameCounts();
@@ -135,9 +145,8 @@ async function main() {
   const differences = countDifferences(measured, accepted.counts, {
     sameHost: accepted.machine.platform === host.platform,
   });
-  for (const difference of differences) process.stderr.write(`counts: ${difference}\n`);
   if (differences.length > 0) {
-    process.stderr.write("counts: if the change is meant, accept it with --write\n");
+    process.stderr.write(staleReport(differences));
     process.exitCode = 1;
   }
 }

@@ -26,7 +26,7 @@ What is checked where:
 
 - Counts (frames, operations, nodes, encoded bytes, renders, keys answered) do not depend on the
   machine's speed. `pnpm run check:counts` compares them with `scripts/bench/counts.json`; the
-  medium check tier reports a difference without failing.
+  medium check tier fails on a difference; `pnpm run check:counts --write` accepts new values.
 - Times are judged only on the machine named in `budgets.json`, at a load average of at most 1.0.
 - Memory is judged on the highest of five starts, idle CPU on the median, on every machine.
 
