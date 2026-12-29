@@ -283,7 +283,8 @@ export function Chart(props: ChartProps): ReactElement {
           ...barRows(model, props, width, suffix),
           ...(state === "filtered" ? [filteredLabel] : []),
         ]));
-  const fallback = props.cellFallback ?? createElement("div", { className: "flex-col" }, ...spans);
+  const fallback =
+    props.cellFallback ?? createElement("div", { className: "flex flex-col" }, ...spans);
   const painted =
     drawn && plot !== undefined && model.series.some((series) => series.validPointCount > 0);
   const summary = safeText(

@@ -594,9 +594,7 @@ fn write_link(output: &mut String, open: &mut u32, want: u32) {
     }
     close_link(output, open);
     if let Some(target) = sytui_engine_text::link_target(want) {
-        output.push_str(&format!("\x1b]8;id={want};"));
-        output.push_str(&target);
-        output.push_str("\x1b\\");
+        output.extend(["\x1b]8;id=", &want.to_string(), ";", &target, "\x1b\\"]);
         *open = want;
     }
 }
