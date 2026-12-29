@@ -8,6 +8,7 @@ import { sequence, toReact } from "./support/render-property/generator.mjs";
 import { until } from "./support/until.mjs";
 
 const seeds = Number(process.env.SYTUI_RENDER_PROPERTY_SEEDS);
+const first = Number(process.env.SYTUI_RENDER_PROPERTY_FIRST_SEED);
 let publish = () => undefined;
 let committed = () => undefined;
 function Screen() {
@@ -77,7 +78,7 @@ const resize = async ([columns, rows]) => {
 // The first frame paints before the graphics probes answer.
 await wait(() => existsSync(process.env.SYTUI_TEST_PHASE_GATE));
 await app.whenIdle();
-for (let seed = 1; seed <= seeds; seed += 1) {
+for (let seed = first; seed < first + seeds; seed += 1) {
   const { size, steps } = sequence(seed, { components: true, input: false, steps: 6 });
   await resize(size);
   for (const [index, step] of steps.entries()) {

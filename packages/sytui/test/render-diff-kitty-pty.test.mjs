@@ -20,6 +20,7 @@ import { ptySupport } from "./pty/node-pty-test-helper.mjs";
 import { Model, compare } from "./support/render-property/model.mjs";
 
 const SEEDS = Number(process.env.SYTUI_RENDER_PROPERTY_SEEDS ?? 200);
+const FIRST = Number(process.env.SYTUI_RENDER_PROPERTY_FIRST_SEED ?? 1);
 const CELL = { cw: 8, ch: 16 };
 const MARK = "\u001b]7777;";
 // Picture data is left out: a report needs the text, the placements and their order.
@@ -62,6 +63,7 @@ test(
           COLORTERM: "truecolor",
           SYTUI_TEST_PHASE_GATE: gate,
           SYTUI_RENDER_PROPERTY_SEEDS: String(SEEDS),
+          SYTUI_RENDER_PROPERTY_FIRST_SEED: String(FIRST),
         },
       },
     );
