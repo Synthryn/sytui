@@ -1,5 +1,10 @@
 import { writeSync } from "node:fs";
-import { releaseHeldOutput, RESTORE_MODES, terminalLent } from "./host/held-output.ts";
+import {
+  LEAVE_ALTERNATE_SCREEN,
+  releaseHeldOutput,
+  RESTORE_MODES,
+  terminalLent,
+} from "./host/held-output.ts";
 import { restoreNativeConsole } from "./host/native-loader.ts";
 
 /**
@@ -20,7 +25,7 @@ export function guardTerminalUntilExit(alternateScreen: boolean): () => void {
       // A lent terminal already has its modes back, and belongs to whoever has it.
       // Leaving a screen that was never entered would move the cursor of an inline app.
       if (!terminalLent()) {
-        writeSync(1, alternateScreen ? `${RESTORE_MODES}\u001b[?1049l` : RESTORE_MODES);
+        writeSync(1, alternateScreen ? `${RESTORE_MODES}${LEAVE_ALTERNATE_SCREEN}` : RESTORE_MODES);
       }
     } catch {
       // The terminal is gone, and the process is ending.

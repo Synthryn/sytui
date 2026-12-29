@@ -372,6 +372,8 @@ pub(super) struct NativeTerminal {
     prints_apc: bool,
     /// The background set around the grid, `None` while the terminal shows its own.
     margin_colour: Option<[u8; 3]>,
+    /// Zellij or GNU screen is in between, where a background colours a pane and not the margin.
+    inside_pane: bool,
     /// The app draws on the alternate screen, which it paints over whole.
     draws_own_screen: bool,
     /// GNU screen hands DCS queries to the terminal around it, whose answer is not screen's own.

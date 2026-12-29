@@ -140,6 +140,8 @@ impl NativeTerminal {
             NativeTerminalBackend::Physical { session, .. } => session.mode_replay(),
             NativeTerminalBackend::Injected { session, .. } => session.mode_replay(),
         };
+        // Whatever overwrote the screen may have taken the background too.
+        self.margin_colour = None;
         if !modes.is_empty() {
             self.write_control_sequence(&modes, cancel)?;
         }
@@ -173,8 +175,14 @@ impl NativeTerminal {
                 "native terminal control sequences are disabled for this terminal",
             ));
         }
-        let envelope = KittyFrameEnvelope::new(bytes.to_vec());
-        self.write_envelope(&envelope, None, bytes.len().max(1), cancel).map(|_| ())
+        // A question for the background colour must reach the terminal's own, not the margin's.
+        let bytes = if bytes.windows(6).any(|window| window == b"\x1b]11;?") {
+            self.around_own_background(bytes.to_vec())
+        } else {
+            bytes.to_vec()
+        };
+        let envelope = KittyFrameEnvelope::new(bytes);
+        self.write_envelope(&envelope, None, envelope.len().max(1), cancel).map(|_| ())
     }
 
     /// Write one envelope. A physical terminal that stopped draining is waited for until it
@@ -219,6 +227,10 @@ impl NativeTerminal {
                     cancel.load(Ordering::Acquire)
                 }),
         };
+        if result.is_err() {
+            // Cleaning up after a failed write resets the background: the next frame sets it again.
+            self.margin_colour = None;
+        }
         let output_fenced = match &self.backend {
             NativeTerminalBackend::Physical { session, .. } => session.output_is_fenced(),
             NativeTerminalBackend::Injected { session, .. } => session.output_is_fenced(),

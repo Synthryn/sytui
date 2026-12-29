@@ -5,20 +5,46 @@ import { guardTerminalUntilExit } from "../src/terminal-exit-guard.ts";
 const gone = vi.hoisted(() => (): never => {
   throw new Error("the console is gone");
 });
+const write = vi.hoisted(() => vi.fn<(descriptor: number, text: string) => void>());
 vi.mock("node:fs", async (importOriginal) => ({
   ...(await importOriginal<typeof NodeFs>()),
-  writeSync: gone,
+  writeSync: write,
 }));
 vi.mock("../src/host/native-loader.ts", () => ({ restoreNativeConsole: gone }));
+
+/** The listener `guardTerminalUntilExit` would run when the process exits. */
+function exitRestore(alternateScreen: boolean): NodeJS.ExitListener | undefined {
+  const before = process.listeners("exit");
+  const release = guardTerminalUntilExit(alternateScreen);
+  const [restore] = process.listeners("exit").filter((listener) => !before.includes(listener));
+  release();
+  return restore;
+}
+
+/** What the listener writes to the terminal. */
+function restored(alternateScreen: boolean): string {
+  write.mockReset();
+  exitRestore(alternateScreen)?.call(process, 0);
+  return write.mock.calls
+    .filter(([descriptor]) => descriptor === 1)
+    .map(([, text]) => text)
+    .join("");
+}
 
 describe("the exit guard", () => {
   // A listener that throws skips the later ones and changes the exit code.
   it("lets the exit go on when neither the restore nor its report can be written", () => {
-    const before = process.listeners("exit");
-    const release = guardTerminalUntilExit(true);
-    const [restore] = process.listeners("exit").filter((listener) => !before.includes(listener));
-    release();
+    write.mockImplementation(gone);
+    const restore = exitRestore(true);
     expect(restore).toBeTypeOf("function");
     expect(() => restore?.call(process, 0)).not.toThrow();
+  });
+
+  // Freeing the scroll region homes the cursor, which would move an inline app's.
+  it("gives back the background, and the scroll region only on the alternate screen", () => {
+    const inline = restored(false);
+    expect(inline).toContain("\u001b]111\u001b\\");
+    expect(inline).not.toContain("\u001b[r");
+    expect(restored(true)).toContain("\u001b[r\u001b[?1049l");
   });
 });
