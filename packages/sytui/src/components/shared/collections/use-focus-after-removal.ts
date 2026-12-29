@@ -41,9 +41,16 @@ export function useFocusAfterRemoval<T>(state: {
         ? gone
         : old.getItem(gone.parentKey);
     if (row === null || collection.getItem(row.key) !== null) return;
-    const next = neighbour(old, row.key, (key) => {
-      return collection.getItem(key)?.type === "item" && !manager.isDisabled(key);
-    });
+    const takes = (key: Key): boolean =>
+      collection.getItem(key)?.type === "item" && !manager.isDisabled(key);
+    // A row hidden by collapsing its branch is not removed: the branch itself takes the focus.
+    for (let up = row.parentKey ?? null; up !== null; up = old.getItem(up)?.parentKey ?? null) {
+      if (takes(up)) {
+        manager.setFocusedKey(up);
+        return;
+      }
+    }
+    const next = neighbour(old, row.key, takes);
     if (next === null || row === gone) {
       manager.setFocusedKey(next);
       return;
