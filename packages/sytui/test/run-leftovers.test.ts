@@ -16,7 +16,12 @@ function streams(isTTY: boolean) {
     isTTY,
     columns: 30,
     rows: 4,
-    write: (_bytes: Uint8Array, done?: () => void): boolean => {
+    write: (
+      _bytes: string | Uint8Array,
+      encoding?: string | (() => void),
+      callback?: () => void,
+    ): boolean => {
+      const done = typeof encoding === "function" ? encoding : callback;
       done?.();
       return true;
     },

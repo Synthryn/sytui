@@ -43,7 +43,7 @@ describe("focus and state colours on filled controls on cells", () => {
     await view.user.keyboard("{Tab}");
     expect(view.cellAt(0, 0).foreground).toEqual(view.cell("Go").foreground);
     await view.user.keyboard("{Tab}");
-    const drop = view.cellAt(view.getByText("Drop").row, 0);
+    const drop = view.cellAt(Number(view.getByText("Drop").row), 0);
     expect(drop.foreground).toEqual(view.cell("Drop").foreground);
   });
 
