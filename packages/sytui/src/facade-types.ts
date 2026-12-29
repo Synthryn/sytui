@@ -8,6 +8,7 @@ import type {
   SytuiClipboard,
   SytuiNotify,
   SytuiProgramStatusSupport,
+  SytuiTerminalProgress,
   SytuiTerminalColorsRead,
   SytuiTerminalTitle,
   SytuiWriteSequence,
@@ -392,12 +393,12 @@ export interface SytuiAdvancedAppOptions {
   readonly footerMaxHeight?: number;
   /**
    * Where a split footer starts: at the `"bottom"` of the screen (default), or under the shell
-   * prompt at the `"cursor"`. Needs native terminal ownership, as on a real terminal.
+   * prompt at the `"cursor"`.
    */
   readonly footerAnchor?: "bottom" | "cursor";
   /**
    * Whether the footer stays on screen when a split-footer app exits (`"keep"`, default, painted
-   * once without selection) or is erased (`"clear"`). Needs native terminal ownership.
+   * once without selection) or is erased (`"clear"`).
    */
   readonly exitFooter?: "keep" | "clear";
   /**
@@ -641,6 +642,8 @@ export interface SytuiApp<State> {
   readonly writeSequence: SytuiWriteSequence;
   /** Asks whether the terminal keeps program status (`OSC 7501`); `false` without a physical native terminal. */
   readonly programStatusSupport: SytuiProgramStatusSupport;
+  /** Progress on the terminal's tab or taskbar, on a physical native terminal; `null` removes it. */
+  readonly terminalProgress: SytuiTerminalProgress;
   /** The terminal's own colours, asked at each call; null when it cannot be asked or is silent. */
   readonly terminalColors: SytuiTerminalColorsRead;
   /** The application keymap published alongside scene bindings: the one set last. */

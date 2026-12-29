@@ -1,5 +1,6 @@
 import { selectAttestedProvenanceCell } from "./native-artifact-identity.ts";
 import type { ProvenanceRecord } from "./native-provenance.ts";
+import { processReport } from "./process-report.ts";
 import { isRecord } from "../runtime/guards.ts";
 
 type GlibcFailure = (
@@ -24,7 +25,7 @@ function compareVersions(left: string, right: string): number | null {
 
 function runtimeGlibcVersion(): string | null {
   try {
-    const report: unknown = process.report?.getReport();
+    const report = processReport();
     const header = isRecord(report) ? report.header : null;
     return isRecord(header) && typeof header.glibcVersionRuntime === "string"
       ? header.glibcVersionRuntime

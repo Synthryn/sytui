@@ -129,6 +129,8 @@ export interface DirectKeyEvent extends DirectModifierKeys {
   readonly text: string | null;
   readonly modifiers: readonly InputModifier[];
   readonly repeat: boolean;
+  /** As `KeyboardEvent.location`: 3 for a key on the numeric keypad, otherwise 0. */
+  readonly location: number;
   readonly target: DirectHandle;
   readonly currentTarget: DirectHandle;
   readonly defaultPrevented: boolean;

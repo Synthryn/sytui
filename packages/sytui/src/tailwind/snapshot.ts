@@ -50,7 +50,9 @@ export function parseTailwindSnapshot(text: string): TailwindSnapshot {
 /** The snapshot a previous run saved in `file`, or undefined when there is none the user alone could have written. */
 export function readSnapshotFile(file: string): TailwindSnapshot | undefined {
   try {
-    const text = readPrivateFile(file);
+    const text = readPrivateFile(file, (reason) =>
+      logSuppressedFailure("sytui.tailwind.snapshot-file-refused", reason),
+    );
     return text === undefined ? undefined : parseTailwindSnapshot(text);
   } catch (error: unknown) {
     // A damaged file only costs a live compile; the run saves a fresh one.

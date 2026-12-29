@@ -52,9 +52,23 @@ export function identityProvesContent(file: string): boolean {
   return process.getuid !== undefined || isInside(homedir(), file);
 }
 
-/** The text of a cache file only this user can have written, or undefined when absent or not private. */
-export function readPrivateFile(file: string): string | undefined {
-  return privateToUser(file) ? readFileSync(file, "utf8") : undefined;
+/**
+ * The text of a cache file only this user can have written, or undefined when absent or not private;
+ * `refused` is told why a file that is there was not read.
+ */
+export function readPrivateFile(
+  file: string,
+  refused?: (reason: Error) => void,
+): string | undefined {
+  if (privateToUser(file)) return readFileSync(file, "utf8");
+  if (lstatSync(file, { throwIfNoEntry: false }) !== undefined) {
+    refused?.(
+      new Error(
+        `${file} is ignored: only this user may own and write it, and its directory must not be writable by others (on Windows it must be inside AppData\\Local)`,
+      ),
+    );
+  }
+  return undefined;
 }
 
 /** Replaces `file` atomically with `body`, readable by this user only; creates the directory (`0700`). */

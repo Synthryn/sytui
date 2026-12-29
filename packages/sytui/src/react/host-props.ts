@@ -16,6 +16,19 @@ export class ReactHostError extends Error {
   }
 }
 
+/**
+ * The text an element draws. One over the byte limit is replaced by a notice and reported, so the
+ * rest of the screen still draws; values and styles are not replaced, see {@link validateText}.
+ */
+export function shownText(value: string, cut: (message: string) => void): string {
+  if (value.length * 3 <= SLICE_MAX_TEXT_BYTES) return value;
+  const bytes = Buffer.byteLength(value, "utf8");
+  if (bytes <= SLICE_MAX_TEXT_BYTES) return value;
+  const message = `one text element holds at most ${SLICE_MAX_TEXT_BYTES} bytes, this one has ${bytes}; split it`;
+  cut(message);
+  return `[text not shown: ${message}]`;
+}
+
 export function validateText(value: string): void {
   if (value.length > MAX_STRING_LENGTH) throw new ReactHostError("text exceeds the adapter limit");
   // Refused here, while React builds the element, an error boundary can catch it; the encoder's own check runs after the commit.

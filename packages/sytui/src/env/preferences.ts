@@ -86,6 +86,17 @@ export async function querySystemPreferences(
     ]);
     reduced = animations === "false";
     more = contrast === "true";
+  } else if (platform === "win32") {
+    // The two "Show animations" and "Contrast themes" switches, as the desktop reports them.
+    const answer = await run("powershell.exe", [
+      "-NoProfile",
+      "-NonInteractive",
+      "-Command",
+      'Add-Type -AssemblyName PresentationFramework; $p=[System.Windows.SystemParameters]; "$($p::ClientAreaAnimation) $($p::HighContrast)"',
+    ]);
+    const [animations, contrast] = answer.split(/\s+/u);
+    reduced = animations === "False";
+    more = contrast === "True";
   }
   return { ...(reduced ? { reducedMotion: true } : {}), ...(more ? { contrast: "more" } : {}) };
 }

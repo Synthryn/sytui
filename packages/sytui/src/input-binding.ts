@@ -381,7 +381,7 @@ function installAsyncInputHandlers(
         (event.sourceKeyEvent === undefined ? undefined : keyBindings.get(event.sourceKeyEvent)) ??
         focusedInputBinding(getInputBindings(), getArtifacts(), getFocusedNodeId());
       clipboardLifecycle.synchronize(event.routeGeneration, binding);
-      const existingResult = await existing?.onTextAsync?.(event);
+      const existingResult = await (existing?.onTextAsync ?? existing?.onText)?.(event);
       return (
         existingResult === true ||
         (binding !== undefined &&
@@ -397,7 +397,7 @@ function installAsyncInputHandlers(
     options.onPasteAsync = async (event) => {
       const binding = focusedInputBinding(getInputBindings(), getArtifacts(), getFocusedNodeId());
       clipboardLifecycle.synchronize(event.routeGeneration, binding);
-      const existingResult = await existing?.onPasteAsync?.(event);
+      const existingResult = await (existing?.onPasteAsync ?? existing?.onPaste)?.(event);
       return (
         existingResult === true ||
         (binding !== undefined &&

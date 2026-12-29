@@ -1,54 +1,39 @@
-import { Component, createElement, type ReactNode } from "react";
+import { createElement, type ReactNode } from "react";
 import { describe, expect, it } from "vitest";
 
 import { createDirectRoot } from "../src/react/index.ts";
 
 const LONG = "x".repeat(65_537);
 
-class Boundary extends Component<{ readonly children: ReactNode }, { error: string | null }> {
-  override state: { error: string | null } = { error: null };
-  static getDerivedStateFromError(error: Error): { error: string } {
-    return { error: error.message };
-  }
-  override render(): ReactNode {
-    return this.state.error === null
-      ? this.props.children
-      : createElement("text", null, `notice: ${this.state.error}`);
-  }
-}
-
-function render(element: ReactNode): { readonly errors: unknown[]; readonly text: string } {
+function render(element: ReactNode): { readonly cut: string[]; readonly text: string } {
   let node = 1n;
-  const errors: unknown[] = [];
+  const cut: string[] = [];
   const root = createDirectRoot({
     nodeAllocator: { next: () => ({ session: 1n, node: node++, generation: 1n }) },
     transactionAllocator: { allocate: () => node++ },
-    onError: (error) => {
-      errors.push(error);
-    },
+    onTextCut: (message) => cut.push(message),
   });
-  let text = "";
-  try {
-    root.render(element);
-    text = JSON.stringify(root.take(), (_key, value: unknown) =>
-      typeof value === "bigint" ? String(value) : value,
-    );
-  } catch (error) {
-    errors.push(error);
-  }
-  return { errors, text };
+  root.render(element);
+  const text = JSON.stringify(root.take(), (_key, value: unknown) =>
+    typeof value === "bigint" ? String(value) : value,
+  );
+  return { cut, text };
 }
 
 describe("a text over the byte limit", () => {
-  const message = "one text element holds at most 65536 bytes, this one has 65537";
-
-  it("is caught by an error boundary, which draws its fallback", () => {
-    const { text } = render(createElement(Boundary, null, createElement("text", null, LONG)));
-    expect(text).toContain(`notice: ${message}`);
-  });
-
-  it("names the limit where no boundary catches it", () => {
-    const { errors } = render(createElement("text", null, LONG));
-    expect(errors.map(String).join("\n")).toContain(message);
+  it("is replaced by a notice that names the limit, and the rest still draws", () => {
+    const message = "one text element holds at most 65536 bytes, this one has 65537";
+    const { cut, text } = render(
+      createElement(
+        "view",
+        null,
+        createElement("text", null, LONG),
+        createElement("text", null, "kept"),
+      ),
+    );
+    expect(text).toContain(`[text not shown: ${message}; split it]`);
+    expect(text).toContain("kept");
+    expect(text).not.toContain(LONG);
+    expect(cut).toEqual([`${message}; split it`]);
   });
 });

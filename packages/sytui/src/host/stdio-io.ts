@@ -1,6 +1,7 @@
 import { shiftClickSetting } from "../env/env.ts";
 import { startImmediate } from "../runtime/timers.ts";
-import { CapturedOutput, createOutputWriter } from "./captured-output.ts";
+import { CapturedOutput } from "./captured-output.ts";
+import { createOutputWriter } from "./captured-writer.ts";
 import { ModeLeaseManager, type ModeController, type ModeLeaseError } from "./mode-lease.ts";
 import { fromTerminalMode, toTerminalMode, type StdioTerminalMode } from "./stdio-mode.ts";
 import { concatBytes, describeCause, modeReportError, streamIsRaw } from "./stdio-utils.ts";
@@ -64,6 +65,14 @@ export class StdioOutputIo {
 
   writeAbove(rows: readonly string[]): Promise<void> {
     return this.#capturedOutput.writeAbove(rows);
+  }
+
+  rewriteAbove(replaced: readonly string[], rows: readonly string[], kept: number): Promise<void> {
+    return this.#capturedOutput.rewriteAbove(replaced, rows, kept);
+  }
+
+  placeFooter(options: { readonly anchorCursor: boolean; readonly clearOnExit: boolean }): void {
+    this.#capturedOutput.placeFooter(options);
   }
 
   report(sequence: Uint8Array): void {

@@ -1,0 +1,54 @@
+import { describe, expect, it } from "vitest";
+import { detectEnvironment } from "../../src/terminal-services/environment.ts";
+import { nativeTerminalProgress } from "../../src/terminal-services/progress.ts";
+
+function progressOn(environment: Readonly<Record<string, string>>) {
+  const written: string[] = [];
+  const progress = nativeTerminalProgress(
+    {
+      session: {
+        writeTerminalSequence: (sequence: Uint8Array): Promise<void> => {
+          written.push(Buffer.from(sequence).toString("utf8"));
+          return Promise.resolve();
+        },
+      },
+    },
+    () => detectEnvironment({ environment }),
+  );
+  return { ...progress, written };
+}
+
+const GHOSTTY = { TERM: "xterm-ghostty" };
+
+describe("terminal progress", () => {
+  it("writes a percentage with its state, and removes it once", async () => {
+    const { terminalProgress, restore, written } = progressOn(GHOSTTY);
+    await terminalProgress({ value: 3, max: 4 });
+    await terminalProgress({ value: 2, state: "error" });
+    await terminalProgress({});
+    await terminalProgress(null);
+    await restore();
+    expect(written).toEqual([
+      "\x1b]9;4;1;75\x07",
+      "\x1b]9;4;2;100\x07",
+      "\x1b]9;4;3;\x07",
+      "\x1b]9;4;0;\x07",
+    ]);
+  });
+
+  it("removes shown progress when the app closes", async () => {
+    const { terminalProgress, restore, written } = progressOn(GHOSTTY);
+    await terminalProgress({ value: 0.5 });
+    await restore();
+    expect(written).toEqual(["\x1b]9;4;1;50\x07", "\x1b]9;4;0;\x07"]);
+  });
+
+  it("writes nothing to a terminal that would show a notification instead", async () => {
+    const { terminalProgress, written } = progressOn({ TERM: "xterm-kitty" });
+    expect(await terminalProgress({ value: 1 })).toMatchObject({
+      set: false,
+      reason: "unsupported",
+    });
+    expect(written).toEqual([]);
+  });
+});

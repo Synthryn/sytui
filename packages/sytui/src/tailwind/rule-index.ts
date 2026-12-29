@@ -190,7 +190,8 @@ function conditional(rule: TreeRule): boolean {
 
 const ROOT_SELECTORS = new Set([":root", ":host", ":root, :host", "html"]);
 /** At-rules whose blocks are not style rules of the page. */
-const NOT_STYLE_RULES = /^(?:theme|utility|custom-variant|property|font-face|(?:-\w+-)?keyframes)$/u;
+const NOT_STYLE_RULES =
+  /^(?:theme|utility|custom-variant|property|font-face|(?:-\w+-)?keyframes)$/u;
 
 /**
  * Rules of a hand-written sheet that no element can match, because nothing in them names a class.

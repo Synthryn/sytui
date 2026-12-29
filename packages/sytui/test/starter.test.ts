@@ -202,7 +202,7 @@ describe("sytui starter", () => {
     try {
       const cases: readonly [SytuiStarterOptions, string][] = [
         [{ directory: join(root, "name-escape"), name: "../escape" }, "starter-path-traversal"],
-        [{ directory: join(root, "bad name") }, "starter-invalid-name"],
+        [{ directory: join(root, "123") }, "starter-invalid-name"],
       ];
       for (const [options, code] of cases) {
         expect(() => generateSytuiStarter(options)).toThrowError(expect.objectContaining({ code }));

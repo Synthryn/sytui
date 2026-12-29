@@ -18,6 +18,11 @@ export function bindNativeInlineScreen(inline: InlineScreen, session: NativeInli
 /** Inline split-footer controls: a resizable live footer under rows committed to scrollback. */
 export interface InlineScreen {
   /**
+   * Where the footer starts and what it leaves behind, for a terminal the host writes itself. A
+   * native session takes the same from its own settings.
+   */
+  placeFooter(options: { readonly anchorCursor: boolean; readonly clearOnExit: boolean }): void;
+  /**
    * Change the footer height, clamped to the terminal. Growing pushes the bottom rows above into
    * scrollback; shrinking clears the freed rows. The next frame is a complete one at the new size.
    */
@@ -57,6 +62,9 @@ export function createInlineScreen<State, Root>(
   let disturbances = 0;
   const inline: InlineScreen = Object.freeze({
     disturbances: (): number => disturbances,
+    placeFooter(options: { readonly anchorCursor: boolean; readonly clearOnExit: boolean }): void {
+      stdio?.handle.placeFooter(options);
+    },
     async setFooterRows(rows: number): Promise<void> {
       if (rows < session.snapshot.requestedFooterHeight) disturbances += 1;
       if (native === null) {
@@ -86,12 +94,9 @@ export function createInlineScreen<State, Root>(
       rows: readonly string[],
       kept: number,
     ): Promise<void> {
-      if (native === null) {
-        await handle().clearScrollback();
-        await handle().writeAbove(rows);
-      } else {
-        await (native.rewriteAbove?.(replaced, rows, kept) ?? unsupported("rewriteAbove"));
-      }
+      await (native === null
+        ? handle().rewriteAbove(replaced, rows, kept)
+        : (native.rewriteAbove?.(replaced, rows, kept) ?? unsupported("rewriteAbove")));
       // Either way the rows under the footer moved, so the next frame must be complete.
       session.invalidateBaseline();
       app.repaintInFull();

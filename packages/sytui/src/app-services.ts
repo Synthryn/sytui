@@ -49,6 +49,7 @@ export function createAppServices(request: {
       started().notify({ ...request.notifications(), ...notification }),
     terminalTitle: async (title) => started().terminalTitle(title),
     writeSequence: async (sequence) => started().writeSequence(sequence),
+    terminalProgress: async (progress) => started().terminalProgress(progress),
     programStatusSupport: async () => started().programStatusSupport(),
     terminalColors: async () => started().terminalColors(),
     onTerminalReply: (reply) =>

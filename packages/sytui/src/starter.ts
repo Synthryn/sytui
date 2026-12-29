@@ -56,7 +56,7 @@ const PROJECT_NAME_PATTERN = /^[a-z][a-z0-9-]{0,62}$/u;
 /** Generate a fresh TSX application without downloading packages or touching a non-empty directory. */
 export function generateSytuiStarter(options: SytuiStarterOptions): SytuiStarterResult {
   const directory = validateDirectory(options.directory);
-  const packageName = validateProjectName(options.name ?? nameFromDirectory(directory));
+  const packageName = validateProjectName(options.name ?? nameFromDirectory(basename(directory)));
   ensureEmptyDirectory(directory);
   const files = [...starterFiles(packageName), ...skillFiles()];
   // A repository may be a mount point, or sit where its parent cannot be written.
@@ -65,12 +65,7 @@ export function generateSytuiStarter(options: SytuiStarterOptions): SytuiStarter
   try {
     stagingDirectory = createStagingDirectory(directory, repository);
   } catch (cause: unknown) {
-    throw new SytuiStarterError(
-      "starter-write-failed",
-      `could not prepare the starter in ${directory}`,
-      "choose an empty writable directory and run the starter again",
-      cause,
-    );
+    throw writeFailure(`could not prepare the starter in ${directory}`, cause);
   }
 
   try {
@@ -80,12 +75,7 @@ export function generateSytuiStarter(options: SytuiStarterOptions): SytuiStarter
   } catch (cause: unknown) {
     cleanupStagingDirectory(stagingDirectory);
     if (cause instanceof SytuiStarterError) throw cause;
-    throw new SytuiStarterError(
-      "starter-write-failed",
-      `could not write the starter in ${directory}`,
-      "choose an empty writable directory and run the starter again",
-      cause,
-    );
+    throw writeFailure(`could not write the starter in ${directory}`, cause);
   }
 
   return Object.freeze({
@@ -93,6 +83,26 @@ export function generateSytuiStarter(options: SytuiStarterOptions): SytuiStarter
     packageName,
     files: Object.freeze(files.map((file) => file.path)),
   });
+}
+
+function writeFailure(message: string, cause: unknown): SytuiStarterError {
+  return new SytuiStarterError(
+    "starter-write-failed",
+    message,
+    "choose an empty writable directory and run the starter again",
+    cause,
+  );
+}
+
+/** A directory name as a package name: `My_App` is `my-app`. */
+function nameFromDirectory(directory: string): string {
+  const slug = directory
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/gu, "-")
+    .replace(/^[^a-z]+/u, "")
+    .slice(0, 63)
+    .replace(/-$/u, "");
+  return slug === "" ? directory : slug;
 }
 
 /** Familiar short alias for callers embedding the starter generator. */
@@ -117,11 +127,6 @@ function validateDirectory(value: string): string {
   return directory;
 }
 
-/** `My_App` names the package `my-app`; anything else invalid is refused by the name check. */
-function nameFromDirectory(directory: string): string {
-  return basename(directory).toLowerCase().replaceAll("_", "-");
-}
-
 function validateProjectName(value: string): string {
   if (typeof value !== "string" || !PROJECT_NAME_PATTERN.test(value)) {
     const traversal = typeof value === "string" && /\.\.|[/\\]/u.test(value);
@@ -134,6 +139,7 @@ function validateProjectName(value: string): string {
   return value;
 }
 
+/** Refuse a destination that holds files; a fresh `git init` is not one. */
 function ensureEmptyDirectory(directory: string): void {
   try {
     if (!fs.existsSync(directory)) {

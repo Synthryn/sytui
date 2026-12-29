@@ -155,12 +155,12 @@ function adaptPublicInteraction<State>(app: SytuiApp<State>): SytuiApp<State>["i
   } satisfies SytuiApp<State>["interaction"]);
 }
 
+function noop(): void {}
+
 /**
  * The public view of an assembled app, with host failures and receipts adapted.
  * `start` and `run` wait for the direct source's `prepare` before the first frame.
  */
-function noop(): void {}
-
 export function adaptPublicApp<State>(
   app: SytuiApp<State>,
   direct?: Pick<DirectFrameHost, "prepare">,
@@ -187,6 +187,7 @@ export function adaptPublicApp<State>(
     terminalTitle: app.terminalTitle,
     writeSequence: app.writeSequence,
     programStatusSupport: app.programStatusSupport,
+    terminalProgress: app.terminalProgress,
     terminalColors: app.terminalColors,
     get keymap(): SytuiApp<State>["keymap"] {
       return app.keymap;

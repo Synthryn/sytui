@@ -284,6 +284,16 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
     return this.#outputIo.writeAbove(rows);
   }
 
+  /** Lay rows written above out again, keeping the scrollback while they are still on screen. */
+  rewriteAbove(replaced: readonly string[], rows: readonly string[], kept: number): Promise<void> {
+    return this.#outputIo.rewriteAbove(replaced, rows, kept);
+  }
+
+  /** Where the split footer starts and what it leaves behind; set before the first write. */
+  placeFooter(options: { readonly anchorCursor: boolean; readonly clearOnExit: boolean }): void {
+    this.#outputIo.placeFooter(options);
+  }
+
   /** Send a sequence that draws nothing, in order with the other writes. */
   report(sequence: Uint8Array): void {
     this.#outputIo.report(sequence);

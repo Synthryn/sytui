@@ -58,13 +58,6 @@ function onRow(bytes: Uint8Array, row: number): Uint8Array {
   return encode(`\u001b[${row};1H${moved}\u001b[0m`);
 }
 
-/** Scroll what is on screen up by the footer's rows, so a footer put there erases nothing. */
-export function footerPlacement(geometry: TerminalScreenGeometry): Uint8Array {
-  return encode(
-    `\u001b[0m\u001b[${geometry.terminalHeight};1H${"\n".repeat(geometry.effectiveFooterHeight)}`,
-  );
-}
-
 export function encode(value: string): Uint8Array {
   return new TextEncoder().encode(value);
 }
