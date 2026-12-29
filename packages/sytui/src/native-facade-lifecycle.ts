@@ -11,7 +11,8 @@ import { nativeTerminalColors } from "./terminal-services/terminal-colors.ts";
 import { nativeTerminalTitle } from "./terminal-services/title.ts";
 import { nativeWriteSequence } from "./terminal-services/write-sequence.ts";
 import type { SequenceSessionSource } from "./terminal-services/send.ts";
-import type { SytuiApp, SytuiCloseReport } from "./facade-types.ts";
+import type { SytuiApp, SytuiCloseReport, SytuiInteraction } from "./facade-types.ts";
+import { interactionLifecycleError } from "./app-lifecycle.ts";
 import type { SytuiEnvironment } from "./capabilities.ts";
 import type { NativeFacadeBridge } from "./native-facade.ts";
 import { nativeFacadeDisposalStatus } from "./native-facade-disposal.ts";
@@ -107,8 +108,19 @@ export function attachNativeFacade<State>(
     runStart.open();
     activeRuns += 1;
   };
-  const closeAs = (kind: "close" | "dispose") =>
-    closeWithBridge(app, bridge, kind, activeRuns > 0, runStart.pending(), reportedNativeFailure);
+  // Aborted by the request itself: the teardown's own steps take as long as the terminal does.
+  const closeRequested = new AbortController();
+  const closeAs = (kind: "close" | "dispose") => {
+    closeRequested.abort();
+    return closeWithBridge(
+      app,
+      bridge,
+      kind,
+      activeRuns > 0,
+      runStart.pending(),
+      reportedNativeFailure,
+    );
+  };
   const environment = (): SytuiEnvironment => detectEnvironment({ capabilities: app.capabilities });
   const terminal = gatedTerminal(app, bridge);
   const marks = terminalMarks(terminal, environment);
@@ -117,7 +129,7 @@ export function attachNativeFacade<State>(
     get snapshot() {
       return app.snapshot;
     },
-    interaction: app.interaction,
+    interaction: refusedOnceClosing(app.interaction, closeRequested.signal),
     ...(app.textSelection === undefined ? {} : { textSelection: app.textSelection }),
     capabilities: app.capabilities,
     ...marks.members,
@@ -194,6 +206,34 @@ export function attachNativeFacade<State>(
     dispose: async () => closeAs("dispose"),
   });
   return shareAppTerminalLoan(app, facade);
+}
+
+/**
+ * An asynchronous dispatch that finishes after a close was asked for, such as the one whose
+ * callback asked, settles as a dispatch into a closed app: it rejects.
+ */
+function refusedOnceClosing(
+  interaction: SytuiInteraction,
+  closeRequested: AbortSignal,
+): SytuiInteraction {
+  const settle = async <Value>(dispatch: Promise<Value>): Promise<Value> => {
+    const value = await dispatch;
+    if (closeRequested.aborted) throw interactionLifecycleError();
+    return value;
+  };
+  return Object.freeze({
+    get artifacts() {
+      return interaction.artifacts;
+    },
+    get snapshot() {
+      return interaction.snapshot;
+    },
+    dispatch: (event) => interaction.dispatch(event),
+    dispatchAsync: (event) => settle(interaction.dispatchAsync(event)),
+    dispatchBatchAsync: (events) => settle(interaction.dispatchBatchAsync(events)),
+    focus: (nodeId) => interaction.focus(nodeId),
+    focusOnPublish: (nodeId) => interaction.focusOnPublish(nodeId),
+  } satisfies SytuiInteraction);
 }
 
 /** Held from the first run's admission until that run has started, so a close can wait for it. */
