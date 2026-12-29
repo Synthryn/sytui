@@ -85,7 +85,7 @@ export interface SytuiDevSession {
   readonly done: Promise<number>;
 }
 
-const OUT_DIRECTORY = ".sytui-dev";
+export const OUT_DIRECTORY = ".sytui-dev";
 // SIGHUP: a closed terminal must still remove the output directory and stop the app.
 const STOP_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 // Comparable with file modification times.

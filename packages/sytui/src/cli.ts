@@ -4,12 +4,14 @@ import { fireAndReport } from "./runtime/promise-observation.ts";
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseDevArguments, runDev, SytuiDevError } from "./dev.ts";
+import { parseTestArguments, runTests } from "./test-command.ts";
 import { generateSytuiStarter, SytuiStarterError, type SytuiStarterOptions } from "./starter.ts";
 import { VERSION } from "./runtime/version.ts";
 
 const USAGE =
   "usage: sytui starter <directory> [--name <package-name>]\n" +
   "       sytui dev <entry> [--watch <path>]... [--inspect[=<port>]] [-- <app arguments>]\n" +
+  "       sytui test [<file>...] [-- <node --test options>]\n" +
   "       sytui --help\n" +
   "       sytui --version";
 
@@ -49,6 +51,13 @@ function parseStarterArguments(arguments_: readonly string[]): SytuiStarterOptio
   return name === undefined ? { directory } : { directory, name };
 }
 
+function reportTestFailure(cause: unknown): void {
+  process.stderr.write(
+    `sytui test: ${cause instanceof SytuiDevError ? cause.message : String(cause)}\n`,
+  );
+  process.exitCode = 1;
+}
+
 function run(arguments_: readonly string[]): void {
   const [command, ...rest] = arguments_;
   if (command === "--help" || command === "-h") {
@@ -86,6 +95,20 @@ function run(arguments_: readonly string[]): void {
         `sytui dev: ${cause instanceof SytuiDevError ? cause.message : String(cause)}\n`,
       );
       process.exitCode = 1;
+    }
+    return;
+  }
+  if (command === "test") {
+    try {
+      fireAndReport(
+        runTests(parseTestArguments(rest)).then((code) => {
+          process.exitCode = code;
+          return code;
+        }),
+        reportTestFailure,
+      );
+    } catch (cause: unknown) {
+      reportTestFailure(cause);
     }
     return;
   }
