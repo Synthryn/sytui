@@ -400,7 +400,8 @@ above itself, and the alternate screen keeps the last 1 MiB and prints it after
 leaving. An app that writes its own escape codes needs `"passthrough"`, which is
 also the main screen's only mode. Stderr that goes to the same terminal is held
 the same way. On Windows only writes through `process.stderr` are held, so native output still reaches the console. If the process crashes or is killed while holding it, a helper
-process restores the terminal and prints the held text.
+process restores the terminal and prints the held text. A child program's standard output is not held: pipe
+it, or run the program inside `useApp().withTerminal`.
 Custom streams can set `advanced.remote` to avoid inheriting local terminal
 environment hints and must call the returned app's resize path when their
 dimensions change.
