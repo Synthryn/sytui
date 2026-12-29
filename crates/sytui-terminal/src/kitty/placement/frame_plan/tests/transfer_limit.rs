@@ -2,6 +2,20 @@ use super::*;
 
 const SIDE: u32 = 512;
 
+/// `pixels` opaque pixels of which none repeats its neighbour.
+fn noise(pixels: u32) -> Vec<u8> {
+    let mut seed = 1_u32;
+    (0..pixels)
+        .flat_map(|_| {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            let [red, green, blue, _] = seed.to_le_bytes();
+            [red, green, blue, 255]
+        })
+        .collect()
+}
+
 /// One picture of `SIDE` pixels squared in which no pixel repeats its neighbour: 1 MiB that
 /// compression does not shrink much.
 fn picture_plan() -> KittyFramePlan {
@@ -11,15 +25,7 @@ fn picture_plan() -> KittyFramePlan {
     plan.geometry.window_height = SIDE;
     plan.geometry.columns = u16::try_from(SIDE / 8).expect("columns");
     plan.geometry.rows = u16::try_from(SIDE / 16).expect("rows");
-    let mut seed = 1_u32;
-    let rgba = (0..SIDE * SIDE).flat_map(|_| {
-        seed ^= seed << 13;
-        seed ^= seed >> 17;
-        seed ^= seed << 5;
-        let [red, green, blue, _] = seed.to_le_bytes();
-        [red, green, blue, 255]
-    });
-    plan.resources[0].rgba = rgba.collect();
+    plan.resources[0].rgba = noise(SIDE * SIDE);
     (plan.resources[0].width, plan.resources[0].height) = (SIDE, SIDE);
     plan
 }
@@ -28,9 +34,7 @@ fn uploads(frame: &[u8]) -> usize {
     frame.windows(4).filter(|window| *window == b"a=t,").count()
 }
 
-#[test]
-fn a_picture_goes_out_over_several_frames_and_shows_once_whole() {
-    let (_, graphics) = proof();
+fn picture_geometry() -> TerminalTextGeometryCapabilities {
     let mut text = TerminalTextGeometryCapabilities::new(7);
     text.observe_cell_dimensions(crate::CellDimensions::new(8, 16));
     text.observe_window_pixels(crate::WindowPixels::new(SIDE, SIDE));
@@ -39,6 +43,89 @@ fn a_picture_goes_out_over_several_frames_and_shows_once_whole() {
         reason = "the test asserts the resulting state, not the call result"
     )]
     let _ = text.reconcile_with_size(crate::TerminalSize::new(64, 32));
+    text
+}
+
+/// The picture as frame `frame` draws it: a few pixels in its first part differ in every frame,
+/// and with them the identity of the whole surface.
+fn animated_picture(frame: u64) -> KittyFramePlan {
+    let mut plan = picture_plan();
+    let shade = u8::try_from(frame).expect("few frames");
+    let id = 100 + frame;
+    let resource = &mut plan.resources[0];
+    (resource.id, resource.generation) = (id, id);
+    resource.rgba[4000..4016].copy_from_slice(&[shade, 7, 7, 255].repeat(4));
+    (plan.placements[0].resource_id, plan.placements[0].resource_generation) = (id, id);
+    plan.split_oversized_resources();
+    plan
+}
+
+/// The bytes of frames that each change the picture, all checked to show it whole in pixels.
+fn changing_frames(graphics: &KittyProbeCapabilities) -> Vec<Vec<u8>> {
+    let text = picture_geometry();
+    let mut bridge = KittyFrameBridge::new();
+    // The picture changes while it loads, too, and still becomes whole.
+    for frame in 0..2 {
+        (bridge, _) = bridge
+            .prepare(b"cells", &animated_picture(frame), Some(&text), Some(graphics))
+            .expect("loading frame");
+    }
+    let mut frames = Vec::new();
+    for frame in 2..6 {
+        let plan = animated_picture(frame);
+        assert_eq!(bridge.deferred_placement_count(&plan), 0, "frame {frame}");
+        let (next, envelope) =
+            bridge.prepare(b"cells", &plan, Some(&text), Some(graphics)).expect("changed frame");
+        assert_eq!(next.placement_tokens.len(), 2, "both parts show in frame {frame}");
+        bridge = next;
+        frames.push(envelope.as_bytes().to_vec());
+    }
+    frames
+}
+
+#[test]
+fn a_few_changed_pixels_of_a_split_picture_send_only_those() {
+    let (_, mut graphics) = proof();
+    graphics.frame_edit = CapabilityEvidenceRecord::new(
+        CapabilityEvidence::Supported,
+        CapabilityEvidenceSource::ProbeReply,
+        CapabilityConfidence::Confirmed,
+        7,
+        1,
+    );
+    for frame in changing_frames(&graphics) {
+        assert_eq!(uploads(&frame), 0);
+        assert!(frame.len() < 4096, "{} bytes", frame.len());
+    }
+}
+
+#[test]
+fn a_changed_split_picture_is_replaced_in_one_frame_where_it_cannot_be_edited() {
+    let (_, graphics) = proof();
+    for frame in changing_frames(&graphics) {
+        assert_eq!(uploads(&frame), 2);
+    }
+}
+
+#[test]
+fn a_wide_detailed_picture_with_tall_cells_is_cut_into_single_cell_rows() {
+    let (width, height) = (3840, 400);
+    let destination = ClipRect::new(0, 0, width, height);
+    let mut plan = bridge_plan(destination, Some(destination));
+    (plan.geometry.cell_width, plan.geometry.cell_height) = (20, 40);
+    (plan.geometry.window_width, plan.geometry.window_height) = (width, height);
+    (plan.geometry.columns, plan.geometry.rows) = (192, 10);
+    plan.resources[0].rgba = noise(width * height);
+    (plan.resources[0].width, plan.resources[0].height) = (width, height);
+    plan.split_oversized_resources();
+    assert_eq!(plan.resources.len(), 10);
+    assert!(plan.resources.iter().all(|part| (part.width, part.height) == (3840, 40)));
+}
+
+#[test]
+fn a_picture_goes_out_over_several_frames_and_shows_once_whole() {
+    let (_, graphics) = proof();
+    let text = picture_geometry();
     let mut plan = picture_plan();
     plan.split_oversized_resources();
     assert_eq!(plan.resources.len(), 2);

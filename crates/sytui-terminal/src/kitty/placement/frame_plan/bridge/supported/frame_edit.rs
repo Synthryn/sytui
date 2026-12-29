@@ -12,7 +12,7 @@ use super::{
     TerminalImageResidency, TransferLimits,
 };
 use crate::{
-    GraphicsEncoding, KittyFormat, KittyProbeCapabilities, KittyTransferFrame,
+    GraphicsEncoding, GraphicsResourceKey, KittyFormat, KittyProbeCapabilities, KittyTransferFrame,
     KittyTransferPayload, TerminalImageResidencyKey,
 };
 
@@ -24,6 +24,11 @@ const MERGE_ROW_GAP: u32 = 3;
 const MAX_REGIONS: usize = 8;
 /// Pairs of new and retiring images compared per frame; beyond this the rest upload whole.
 const MAX_COMPARISONS: usize = 256;
+/// Retiring images a new one is compared with to tell what changed in it.
+const MAX_REPLACED_CANDIDATES: usize = 16;
+
+/// Resources that leave the frame, by pixel width and height.
+pub(in super::super) type RetiringResources = BTreeMap<(u32, u32), Vec<GraphicsResourceKey>>;
 
 /// A pixel rectangle of an image.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -102,6 +107,47 @@ fn region_pixels(rgba: &[u8], width: u32, region: Region) -> Option<Vec<u8>> {
 }
 
 impl KittyFrameBridge {
+    /// The held resources that `wanted` no longer names.
+    pub(in super::super) fn retiring_resources(
+        &self,
+        wanted: &BTreeSet<(u64, u64)>,
+    ) -> RetiringResources {
+        let mut retiring = RetiringResources::new();
+        for (key, resource) in &self.resource_keys {
+            if !wanted.contains(key) {
+                let size = resource.dimensions();
+                retiring.entry((size.width, size.height)).or_default().push(*resource);
+            }
+        }
+        retiring
+    }
+
+    /// Take from `retiring` the resource of the same size that `resource` differs least from, and
+    /// return the bytes of the pixels that changed; `None` when it replaces none.
+    pub(in super::super) fn take_replaced(
+        &self,
+        resource: &KittyFrameResource,
+        retiring: &mut RetiringResources,
+    ) -> Option<usize> {
+        let candidates = retiring.get_mut(&(resource.width, resource.height))?;
+        let (bytes, at) = candidates
+            .iter()
+            .take(MAX_REPLACED_CANDIDATES)
+            .enumerate()
+            .filter_map(|(at, old)| {
+                let old = self.resources.bytes(*old).ok()?;
+                let regions = changed_regions(old, &resource.rgba, resource.width)?;
+                let bytes = regions
+                    .iter()
+                    .map(|region| region.width as usize * region.height as usize * 4)
+                    .sum::<usize>();
+                Some((bytes, at))
+            })
+            .min()?;
+        candidates.swap_remove(at);
+        Some(bytes)
+    }
+
     /// The new resources of `desired` a frame edits in place instead of uploading whole.
     pub(in super::super) fn edited_resources(
         &self,

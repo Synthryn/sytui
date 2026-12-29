@@ -146,11 +146,14 @@ impl KittyFramePlan {
                 && transfer_estimate(&resource, MAX_FRAME_TRANSFER_BYTES)
                     > MAX_FRAME_TRANSFER_BYTES;
             let band_budget = if costly { MAX_FRAME_TRANSFER_BYTES } else { MAX_BAND_BYTES };
-            let tile_height = u32::try_from(
-                (band_budget / tile_row_bytes.max(1)) / cell_height as usize * cell_height as usize,
-            )
-            .unwrap_or(u32::MAX)
-            .min(height_cap);
+            // A tile holds at least one row of cells, though that row of a wide picture may cost
+            // more than one frame should send.
+            let cell_row_bytes = tile_row_bytes.saturating_mul(cell_height as usize).max(1);
+            let cell_rows =
+                (band_budget / cell_row_bytes).max(usize::from(cell_row_bytes <= MAX_BAND_BYTES));
+            let tile_height = u32::try_from(cell_rows.saturating_mul(cell_height as usize))
+                .unwrap_or(u32::MAX)
+                .min(height_cap);
             let oversized = resource.rgba.len() > crate::MAX_GRAPHICS_RESOURCE_PAYLOAD_BYTES
                 || resource.width > crate::MAX_GRAPHICS_RESOURCE_DIMENSION
                 || resource.height > crate::MAX_GRAPHICS_RESOURCE_DIMENSION;
