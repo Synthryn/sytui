@@ -23,6 +23,8 @@ export function sidebar(componentGroups) {
         page("Product guide", "guides/product-guide.md"),
         page("Size, width and words", "guides/sizing.md"),
         page("Slow links", "guides/slow-links.md"),
+        page("Coming from Ink", "guides/from-ink.md"),
+        page("Coming from the web", "guides/from-web.md"),
       ],
     },
     {
@@ -34,6 +36,11 @@ export function sidebar(componentGroups) {
       items: [
         page("Public API", "guides/api.md"),
         page("Markdown, code and diffs", "guides/markdown.md"),
+        page("Debugging", "guides/debugging.md"),
+        page("Testing in CI", "guides/testing-ci.md"),
+        page("Running programs", "guides/running-programs.md"),
+        page("Updating from outside React", "guides/updating-from-outside.md"),
+        page("Serve an app over SSH", "guides/serving-over-ssh.md"),
         components,
         page("Error codes", "reference/error-codes.md"),
         page("Support and stability", "reference/stability.md"),
@@ -44,6 +51,7 @@ export function sidebar(componentGroups) {
       items: [
         page("Tailwind classes", "guides/api.md#styling-with-tailwind-classes"),
         page("Themes", "guides/api.md#themes"),
+        page("CSS you can write", "guides/css.md"),
         page("Tailwind support", "tailwind-support.md"),
         page("Limitations", "limitations.md"),
       ],
