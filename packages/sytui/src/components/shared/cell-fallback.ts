@@ -18,9 +18,14 @@ export function cellFallback(content: ReactNode): ReactElement {
   );
 }
 
-/** A size in terminal cells as the inline declaration the native layout reads (`ch` is one cell). */
-export function cells(count: number): string {
+/** A width of `count` columns, as the inline declaration the native layout reads. */
+export function columnsWide(count: number): string {
   return `${String(count)}ch`;
+}
+
+/** A height of `count` rows. */
+export function rowsHigh(count: number): string {
+  return `${String(count)}lh`;
 }
 
 /** An integer edge of 1..`maximum` cells, else a `RangeError` naming `label`. */

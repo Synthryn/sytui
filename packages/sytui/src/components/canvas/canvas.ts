@@ -1,7 +1,13 @@
 import { createElement, type ReactElement, type ReactNode, type Ref } from "react";
 import type { DirectHandle } from "../../react/index.ts";
 import { encodeCanvasShapes, type CanvasShape } from "../shared/canvas-codec.ts";
-import { boundedCells, cellFallback, cells, safeText } from "../shared/cell-fallback.ts";
+import {
+  boundedCells,
+  cellFallback,
+  columnsWide,
+  rowsHigh,
+  safeText,
+} from "../shared/cell-fallback.ts";
 import {
   toIntrinsicProps,
   useRenderProps,
@@ -61,7 +67,7 @@ export function Canvas(props: CanvasProps): ReactElement {
           role: "region",
           "aria-label": alt,
           children: undefined,
-          style: { ...resolved.style, width: cells(width), height: cells(height) },
+          style: { ...resolved.style, width: columnsWide(width), height: rowsHigh(height) },
         },
         RAW_PROPS,
       ),

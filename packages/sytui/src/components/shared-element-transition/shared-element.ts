@@ -52,7 +52,7 @@ export function offsetStyle(from: DirectRect, to: DirectRect): CSSProperties {
   const dy = from.row + from.height / 2 - (to.row + to.height / 2);
   const sx = to.width === 0 ? 1 : from.width / to.width;
   const sy = to.height === 0 ? 1 : from.height / to.height;
-  return { translate: `${dx}ch ${dy}ch`, scale: `${sx} ${sy}` };
+  return { translate: `${dx}ch ${dy}lh`, scale: `${sx} ${sy}` };
 }
 
 /**

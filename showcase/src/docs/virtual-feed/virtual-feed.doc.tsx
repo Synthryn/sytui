@@ -12,7 +12,7 @@ function Chat() {
   const feed = useRef<VirtualFeedHandle>(null);
   const [atTail, setAtTail] = useState(true);
   return (
-    <div className="flex flex-col h-[9ch] w-full">
+    <div className="flex flex-col h-[9lh] w-full">
       <VirtualFeed
         ref={feed}
         aria-label="Messages"
@@ -39,7 +39,7 @@ const OlderFirst = () => (
     initialPosition="head"
     followTail={false}
     overscan={2}
-    className="h-[6ch]"
+    className="h-[6lh]"
   />
 );
 // #endregion
@@ -65,7 +65,7 @@ const doc: ComponentDoc = {
     initialPosition="head"
     followTail={false}
     overscan={2}
-    className="h-[6ch]"
+    className="h-[6lh]"
   />
 );`,
     },
@@ -180,7 +180,7 @@ function Chat() {
   const feed = useRef<VirtualFeedHandle>(null);
   const [atTail, setAtTail] = useState(true);
   return (
-    <div className="flex flex-col h-[9ch] w-full">
+    <div className="flex flex-col h-[9lh] w-full">
       <VirtualFeed
         ref={feed}
         aria-label="Messages"

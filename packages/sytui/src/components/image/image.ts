@@ -15,7 +15,7 @@ import {
   MediaInputError,
   type MediaSource,
 } from "../shared/media-contract.ts";
-import { cellFallback, cells, safeText } from "../shared/cell-fallback.ts";
+import { cellFallback, columnsWide, rowsHigh, safeText } from "../shared/cell-fallback.ts";
 import {
   toIntrinsicProps,
   useRenderProps,
@@ -277,7 +277,11 @@ export function Image(props: ImageProps): ReactElement {
           role: "region",
           "aria-label": alt,
           children: undefined,
-          style: { ...resolved.style, width: cells(bounds.columns), height: cells(bounds.rows) },
+          style: {
+            ...resolved.style,
+            width: columnsWide(bounds.columns),
+            height: rowsHigh(bounds.rows),
+          },
         },
         RAW_PROPS,
       ),
