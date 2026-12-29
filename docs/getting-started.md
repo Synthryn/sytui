@@ -282,6 +282,7 @@ Motion runs on the native clock, which only moves when you call
 
 ## Next steps
 
+- Copy one of [three worked apps](guides/worked-apps.md): a to-do list, a chat and a dashboard.
 - Read [the public API guide](guides/api.md) for lifecycle and component usage.
 - Coming from [Ink](guides/from-ink.md) or from [the web](guides/from-web.md)? Read what differs.
 - When something looks wrong, see [debugging](guides/debugging.md).
