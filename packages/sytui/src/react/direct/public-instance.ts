@@ -51,6 +51,8 @@ export interface DirectWheelEvent {
   readonly type: "wheel";
   readonly deltaRow: number;
   readonly deltaColumn: number;
+  /** When the report arrived, in milliseconds; reports of one wheel notch arrive together. */
+  readonly timeStamp: number;
   /** Held modifiers, named as in pointer events. */
   readonly modifiers: readonly string[];
   readonly target: DirectHandle;

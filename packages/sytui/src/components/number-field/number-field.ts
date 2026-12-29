@@ -4,7 +4,7 @@ import type { ValidationBehavior } from "../form/form-context.ts";
 import { useValueField } from "../form/use-value-field.ts";
 import { omitUndefined } from "../../runtime/optional.ts";
 import { FIELD_STACK } from "../shared/spacing.ts";
-import { createElement, useState, type ReactElement, type Ref } from "react";
+import { createElement, useRef, useState, type ReactElement, type Ref } from "react";
 import type { DirectHandle, DirectWheelEvent } from "../../react/index.ts";
 import { useNumberFieldState } from "../shared/lazy-stately.ts";
 import { FieldContext, useField } from "../shared/field.ts";
@@ -185,18 +185,43 @@ function stepperProps(
   };
 }
 
-/** A focused field steps under the wheel; an unfocused one lets the page scroll. */
-function wheelSteps(
-  state: NumberFieldState,
+/** Wheel reports closer than this are one stream, as the host counts them. */
+const NOTCH_GAP_MS = 32;
+/** The most reports one notch sends (Ghostty sends three). */
+const NOTCH_REPORTS = 3;
+
+interface Notch {
+  readonly at: number;
+  readonly direction: number;
+  readonly reports: number;
+}
+
+/**
+ * A focused field steps once for each wheel notch; an unfocused one lets the page scroll, as does a
+ * sideways report.
+ */
+function useWheelSteps(
+  state: NumberState,
   steps: boolean,
 ): { onWheel?: (event: DirectWheelEvent) => void } {
-  if (!steps) return {};
-  return {
-    onWheel: (event) => {
-      if (event.deltaRow < 0) state.increment();
-      else if (event.deltaRow > 0) state.decrement();
-    },
-  };
+  const notch = useRef<Notch>({ at: 0, direction: 0, reports: 0 });
+  const onWheel = useEvent((event: DirectWheelEvent): void => {
+    const direction = Math.sign(event.deltaRow);
+    if (direction === 0) {
+      event.scroll(event.target);
+      return;
+    }
+    const last = notch.current;
+    const same =
+      direction === last.direction &&
+      event.timeStamp - last.at < NOTCH_GAP_MS &&
+      last.reports < NOTCH_REPORTS;
+    notch.current = { at: event.timeStamp, direction, reports: same ? last.reports + 1 : 1 };
+    if (same) return;
+    if (direction < 0) state.increment();
+    else state.decrement();
+  });
+  return steps ? { onWheel } : {};
 }
 
 function useFocusWithin() {
@@ -270,6 +295,7 @@ export function NumberField(props: NumberFieldProps): ReactElement {
   const validation = validity.isInvalid ? validity : state.displayValidation;
   const isInvalid = merged.isInvalid === true || validation.isInvalid;
   const { within, onFocusWithin, onBlurWithin } = useFocusWithin();
+  const wheel = useWheelSteps(state, within && !isDisabled && !isReadOnly);
   const values: NumberFieldRenderProps = {
     isFocusWithin: within && !isDisabled,
     isDisabled,
@@ -359,7 +385,7 @@ export function NumberField(props: NumberFieldProps): ReactElement {
           ...resolved,
           onFocusWithin,
           onBlurWithin,
-          ...wheelSteps(state, within && !isDisabled && !isReadOnly),
+          ...wheel,
           ref,
         }),
       ),

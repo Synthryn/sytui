@@ -277,9 +277,10 @@ class Scroll implements DirectScroll {
     const heading = command.kind === "home" ? -1 : command.kind === "end" ? 1 : command.amount;
     let { axis } = command;
     if (!this.#canMove(String(node), heading, axis)) {
-      // Home and End cross a container that only scrolls sideways.
+      // Home and End cross sideways only where nothing on the way scrolls rows.
       const ends = command.kind === "home" || command.kind === "end";
-      if (!ends || !this.#canMove(String(node), heading, "x")) return false;
+      const rows = this.#canMove(String(node), -1, axis) || this.#canMove(String(node), 1, axis);
+      if (!ends || rows || !this.#canMove(String(node), heading, "x")) return false;
       axis = "x";
     }
     this.#queue({
@@ -312,12 +313,16 @@ class Scroll implements DirectScroll {
     const moves: RevealMove[] = [];
     // Where the target will stand once the inner containers have moved.
     let { row, column } = target.rect;
+    // An overlay's owner is the element it was opened from, which stays where it is.
+    let inner = target.isOverlay;
     for (
       let port = target.nativeOwner === null ? undefined : index.get(target.nativeOwner);
       port !== undefined && !seen.has(port.nativeNode);
       port = port.nativeOwner === null ? undefined : index.get(port.nativeOwner)
     ) {
       seen.add(port.nativeNode);
+      if (inner) break;
+      inner = port.isOverlay;
       const down = revealRows(port, row, target, options);
       const across = revealColumns(port, column, target, options);
       if (down === null && across === null) continue;

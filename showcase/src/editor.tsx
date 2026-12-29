@@ -111,7 +111,8 @@ function HorizontalBar(props: {
         onPointerDown: (event: { readonly button: string; readonly localColumn: number }) => {
           if (event.button === "primary") moveTo(Math.round((event.localColumn / room) * hidden));
         },
-        onWheel: (event: DirectWheelEvent) => moveTo(left + Math.sign(event.deltaRow) * KEY_STEP),
+        onWheel: (event: DirectWheelEvent) =>
+          moveTo(left + Math.sign(event.deltaColumn || event.deltaRow) * KEY_STEP),
       }}
     >
       {`${"─".repeat(start)}${"━".repeat(size)}${"─".repeat(room - size - start)}`}

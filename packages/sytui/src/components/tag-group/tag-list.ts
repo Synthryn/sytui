@@ -2,6 +2,7 @@ import { omitUndefined } from "../../runtime/optional.ts";
 import {
   createElement,
   useContext,
+  useLayoutEffect,
   useRef,
   type ReactElement,
   type ReactNode,
@@ -33,7 +34,7 @@ import {
 } from "../shared/props-render.ts";
 import { DEFAULT_SLOT, provide, Provider } from "../shared/slots.ts";
 import { defineStrings } from "../shared/strings.ts";
-import { useMergedRefs } from "../shared/utils.ts";
+import { useHandleRef, useMergedRefs } from "../shared/utils.ts";
 import { TagGroupContext, type TagGroupValue } from "./tag-group.ts";
 import { TAG_CLASS_NAME, type TagProps } from "./tag.ts";
 import { focusRing, useControl, type ControlSize } from "../shared/control.ts";
@@ -143,6 +144,21 @@ function TagRow(props: {
   );
 }
 
+/** Removing the last tag while it holds focus leaves the focus on the list. */
+function useFocusWhenEmptied(
+  ref: Ref<DirectHandle> | undefined,
+  isEmpty: boolean,
+  isFocused: boolean,
+): Ref<DirectHandle> | undefined {
+  const root = useHandleRef();
+  const held = useRef(false);
+  useLayoutEffect(() => {
+    if (isEmpty && held.current) root.current?.focus();
+    held.current = !isEmpty && isFocused;
+  });
+  return useMergedRefs<DirectHandle>(root, ref);
+}
+
 function TagListView<T>(props: {
   props: TagListProps<T>;
   state: ListState<T>;
@@ -222,6 +238,7 @@ function TagListView<T>(props: {
       }),
     );
   }
+  const rootRef = useFocusWhenEmptied(behavior.rootRef, isEmpty, manager.isFocused);
   if (isEmpty && merged.renderEmptyState !== undefined) {
     tags.push(
       createElement(
@@ -242,7 +259,7 @@ function TagListView<T>(props: {
       ...(isEmpty ? { tabIndex: 0 } : {}),
       onKeyDown,
       role: "grid",
-      ref: behavior.rootRef,
+      ref: rootRef,
     }),
     ...tags,
   );
