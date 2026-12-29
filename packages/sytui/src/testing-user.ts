@@ -49,8 +49,11 @@ export interface User {
   dblClick: (target: TestHandle) => Promise<void>;
   tripleClick: (target: TestHandle) => Promise<void>;
   hover: (target: TestHandle) => Promise<void>;
-  /** Wheel over the target: one notch per row, positive scrolls down and negative scrolls up. */
-  scroll: (target: TestHandle, rows: number) => Promise<void>;
+  /**
+   * Wheel over the target: one notch per row, positive scrolls down and negative scrolls up, then
+   * one sideways notch per column, positive to the right.
+   */
+  scroll: (target: TestHandle, rows: number, columns?: number) => Promise<void>;
   /**
    * Move the native motion clock forward and render the frame at the new time. The clock only
    * moves through this call, so transitions and animations are deterministic.
@@ -242,9 +245,9 @@ function mouse(
   return `\u001b[<${code};${at}${action === "down" ? "M" : "m"}`;
 }
 
-/** SGR wheel report (64 up, 65 down) for a zero-based cell. */
-function wheel(down: boolean, column: number, row: number): string {
-  return `\u001b[<${down ? "65" : "64"};${String(column + 1)};${String(row + 1)}M`;
+/** One SGR wheel report (64 up, 65 down, 66 left, 67 right) for a zero-based cell. */
+function wheel(button: 64 | 65 | 66 | 67, column: number, row: number): string {
+  return `\u001b[<${String(button)};${String(column + 1)};${String(row + 1)}M`;
 }
 
 function cellOf(input: Pick<PointerInput, "target" | "column" | "row">): {
@@ -378,10 +381,15 @@ export function createUser(
     dblClick: (target: TestHandle) => pointer({ target, clickCount: 2 }),
     tripleClick: (target: TestHandle) => pointer({ target, clickCount: 3 }),
     hover: (target: TestHandle) => pointer({ target, action: "move" }),
-    scroll: async (target: TestHandle, rows: number) => {
-      if (!Number.isSafeInteger(rows)) throw new Error("user.scroll: rows must be an integer");
+    scroll: async (target: TestHandle, rows: number, columns = 0) => {
+      if (!Number.isSafeInteger(rows) || !Number.isSafeInteger(columns)) {
+        throw new Error("user.scroll: rows and columns must be integers");
+      }
       const { column, row } = cellOf({ target });
-      await send(wheel(rows > 0, column, row).repeat(Math.abs(rows)));
+      await send(
+        wheel(rows > 0 ? 65 : 64, column, row).repeat(Math.abs(rows)) +
+          wheel(columns > 0 ? 67 : 66, column, row).repeat(Math.abs(columns)),
+      );
     },
     advanceTime: async (milliseconds: number) => {
       if (!Number.isSafeInteger(milliseconds) || milliseconds < 0 || milliseconds > MAX_U32) {

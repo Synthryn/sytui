@@ -46,6 +46,19 @@ describe("testing: waiting and input", () => {
     await waitFor(() => expect(view?.frame()).toBe("arrived"));
   });
 
+  it("scrolls sideways by the columns it is given", async () => {
+    view = await render(
+      <div role="region" aria-label="Line" className="w-[10ch] overflow-x-auto whitespace-nowrap">
+        <span className="shrink-0">0123456789abcdefghij</span>
+      </div>,
+    );
+    const line = view.getByRole("region", { name: "Line" });
+    await view.user.scroll(line, 0, 4);
+    await waitFor(() => expect(view?.frame()).toBe("456789abcd"));
+    await view.user.scroll(line, 0, -3);
+    await waitFor(() => expect(view?.frame()).toBe("123456789a"));
+  });
+
   it("sends modified editing keys and function keys", async () => {
     view = await render(<Keys />, { columns: 100 });
     await view.user.keyboard("{Shift+Enter}{Ctrl+Enter}{F1}{F3}{Insert}{Shift+Space}");
