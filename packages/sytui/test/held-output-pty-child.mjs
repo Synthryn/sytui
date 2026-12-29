@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from "node:child_process";
 import { error as logError, log } from "node:console";
+import { writeSync } from "node:fs";
 import process from "node:process";
 import { createElement, useEffect } from "react";
 import { run, useApp } from "@synthryn/sytui";
@@ -9,6 +10,15 @@ const mode = process.env.SYTUI_TEST_HELD;
 function Screen() {
   const app = useApp();
   useEffect(() => {
+    // Started again after a kill: report the line mode once the watcher has long had its turn.
+    if (mode === "restarted") {
+      setTimeout(() => {
+        const { stdout } = spawnSync("stty", ["-a"], { stdio: ["inherit", "pipe", "ignore"] });
+        writeSync(1, `\u001b]9;sytui-tty:${stdout.toString("base64")}\u0007`);
+        app.exit();
+      }, 1000);
+      return;
+    }
     setTimeout(() => {
       if (mode === "oom") {
         const kept = [];
