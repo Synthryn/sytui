@@ -7,7 +7,7 @@ import { styleContrastRatio } from "../src/core/style-contrast.ts";
 import { createHostedApp } from "../src/react-app.ts";
 import { at } from "../src/runtime/indexed.ts";
 import { ThemeProvider } from "../src/theme-provider/index.ts";
-import { createVirtualScreen } from "./host/virtual-screen.ts";
+import { createVirtualScreen } from "../src/testing-virtual-screen.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.ts";
 
 /** shadcn/ui's stock stylesheet, as its CLI writes it. */

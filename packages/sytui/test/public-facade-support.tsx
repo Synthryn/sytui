@@ -2,7 +2,7 @@ import { createElement, type ReactElement } from "react";
 
 import { useRenderContext } from "../src/react/index.ts";
 
-import { createVirtualScreen } from "./host/virtual-screen.ts";
+import { createVirtualScreen } from "../src/testing-virtual-screen.ts";
 
 import type { TestOutput } from "./public-facade-fixtures.ts";
 

@@ -1,4 +1,6 @@
-import { at } from "../../src/runtime/indexed.ts";
+import { graphemeMetrics } from "./controllers/text-input-graphemes.ts";
+import { at } from "./runtime/indexed.ts";
+
 export interface VirtualCell {
   readonly text: string;
   readonly inverse: boolean;
@@ -25,6 +27,10 @@ export interface VirtualScreen {
   snapshot(): VirtualScreenSnapshot;
 }
 
+// C0, DEL and C1 controls end a run of text.
+const PRINTABLE = /[^\u0000-\u001f\u007f-\u009f]+/y;
+
+/** The cells a terminal would show after reading the bytes SyTUI writes. */
 export function createVirtualScreen(columns: number, rows: number): VirtualScreen {
   if (!Number.isSafeInteger(columns) || columns <= 0)
     throw new RangeError("columns must be positive");
@@ -84,13 +90,28 @@ export function createVirtualScreen(columns: number, rows: number): VirtualScree
         continue;
       }
       if (character >= " " && character !== "\u007f") {
-        if (cursorColumn < columns)
-          at(cells, cursorRow)[cursorColumn] = { text: character, ...style };
-        cursorColumn = Math.min(columns, cursorColumn + 1);
+        PRINTABLE.lastIndex = index;
+        const run = PRINTABLE.exec(pending)?.[0] ?? character;
+        print(run);
+        index += run.length;
+        continue;
       }
       index += 1;
     }
     pending = pending.slice(index);
+  };
+
+  /** Place each grapheme in its cells; the second cell of a wide one holds no text. */
+  const print = (run: string): void => {
+    const { boundaries, widths } = graphemeMetrics(run);
+    widths.forEach((width, index) => {
+      const text = run.slice(boundaries[index], boundaries[index + 1]);
+      for (let cell = 0; cell < width; cell += 1) {
+        if (cursorColumn < columns)
+          at(cells, cursorRow)[cursorColumn] = { text: cell === 0 ? text : "", ...style };
+        cursorColumn = Math.min(columns, cursorColumn + 1);
+      }
+    });
   };
 
   const applyEscape = (text: string, start: number): number | null => {

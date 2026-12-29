@@ -78,7 +78,7 @@
     "SYTUI_DEVTOOLS": {
       "values": "`1`",
       "default": "unset",
-      "effect": "With `sytui dev`, connects react-devtools-core to the child."
+      "effect": "With `sytui dev`, `1` or a port connects react-devtools-core to the child."
     },
     "NO_COLOR": {
       "values": "any non-empty value",

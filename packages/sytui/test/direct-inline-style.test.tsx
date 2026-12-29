@@ -7,7 +7,7 @@ import {
   createNativeTestHarness,
   type NativeTestDrain,
 } from "./support/conformance/native-harness.ts";
-import { createVirtualScreen } from "./host/virtual-screen.ts";
+import { createVirtualScreen } from "../src/testing-virtual-screen.ts";
 import { createHarness, decode } from "./react/direct-helpers.ts";
 import { inlineStyleOf } from "../src/react/direct/props.ts";
 import { createTailwindCompiler } from "../src/tailwind/compiler.ts";

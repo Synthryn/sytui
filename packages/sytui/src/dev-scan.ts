@@ -5,6 +5,10 @@ const IGNORED_NAMES: Record<string, true> = {
   node_modules: true,
   ".git": true,
   ".sytui-dev": true,
+  dist: true,
+  build: true,
+  target: true,
+  coverage: true,
 };
 
 /** Path to a change token (modification time, size and inode) for every file under the roots. */
@@ -45,8 +49,10 @@ export async function snapshotTree(roots: readonly string[]): Promise<TreeSnapsh
   return into;
 }
 
-export function snapshotsDiffer(before: TreeSnapshot, after: TreeSnapshot): boolean {
-  if (before.size !== after.size) return true;
-  for (const [path, token] of after) if (before.get(path) !== token) return true;
-  return false;
+/** The paths that were added, removed or rewritten between two snapshots. */
+export function changedPaths(before: TreeSnapshot, after: TreeSnapshot): string[] {
+  const changed: string[] = [];
+  for (const [path, token] of after) if (before.get(path) !== token) changed.push(path);
+  for (const path of before.keys()) if (!after.has(path)) changed.push(path);
+  return changed;
 }

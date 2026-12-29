@@ -1,5 +1,7 @@
 import type { SytuiApp } from "./facade-types.ts";
 import type { SytuiAccessibilityNode } from "./public-types-frame.ts";
+import type { VirtualCell as TerminalCell } from "./testing-virtual-screen.ts";
+import { waitFor, type WaitForOptions } from "./testing-wait.ts";
 
 /** A string matches the whole trimmed text unless `exact` is false; a RegExp tests it. */
 export type TextMatcher = string | RegExp;
@@ -87,12 +89,25 @@ export interface TestHandle {
   readonly text: string;
   readonly column: number | null;
   readonly row: number | null;
+  /** The cells the match covers; null when it is not visible. */
+  readonly bounds: Readonly<{ column: number; row: number; width: number; height: number }> | null;
 }
 
 export interface Screen {
   getByText: (text: TextMatcher, options?: TextQueryOptions) => TestHandle;
   queryByText: (text: TextMatcher, options?: TextQueryOptions) => TestHandle | null;
-  findByText: (text: TextMatcher, options?: TextQueryOptions) => Promise<TestHandle>;
+  findByText: (
+    text: TextMatcher,
+    options?: TextQueryOptions,
+    waitOptions?: WaitForOptions,
+  ) => Promise<TestHandle>;
+  getAllByText: (text: TextMatcher, options?: TextQueryOptions) => TestHandle[];
+  queryAllByText: (text: TextMatcher, options?: TextQueryOptions) => TestHandle[];
+  findAllByText: (
+    text: TextMatcher,
+    options?: TextQueryOptions,
+    waitOptions?: WaitForOptions,
+  ) => Promise<TestHandle[]>;
   getByRole: (role: SytuiAccessibilityNode["role"], options?: RoleQueryOptions) => TestHandle;
   queryByRole: (
     role: SytuiAccessibilityNode["role"],
@@ -101,7 +116,22 @@ export interface Screen {
   findByRole: (
     role: SytuiAccessibilityNode["role"],
     options?: RoleQueryOptions,
+    waitOptions?: WaitForOptions,
   ) => Promise<TestHandle>;
+  getAllByRole: (role: SytuiAccessibilityNode["role"], options?: RoleQueryOptions) => TestHandle[];
+  queryAllByRole: (
+    role: SytuiAccessibilityNode["role"],
+    options?: RoleQueryOptions,
+  ) => TestHandle[];
+  findAllByRole: (
+    role: SytuiAccessibilityNode["role"],
+    options?: RoleQueryOptions,
+    waitOptions?: WaitForOptions,
+  ) => Promise<TestHandle[]>;
+  /** The node that holds keyboard focus, or null. */
+  focused: () => TestHandle | null;
+  /** What the terminal shows in one cell: its text, colours and attributes. */
+  cellAt: (column: number, row: number) => TerminalCell;
 }
 
 interface Span {
@@ -110,8 +140,6 @@ interface Span {
   readonly width: number;
   readonly text: string;
 }
-
-const FIND_ATTEMPTS = 20;
 
 /** Cells of text more than this far apart are separate items, not one phrase. */
 const MAX_PHRASE_GAP = 1;
@@ -189,49 +217,35 @@ function within(
   );
 }
 
-function queryText(
+function queryAllText(
   app: SytuiApp<null>,
   text: TextMatcher,
   options: TextQueryOptions = {},
-): TestHandle | null {
-  const found = runsOf(app).filter((span) => matches(span.text, text, options.exact ?? true));
-  if (found.length > 1) {
-    throw new Error(`screen: text ${describe(text)} matched ${String(found.length)} places`);
-  }
-  const span = found[0];
-  if (span === undefined) return null;
-  return Object.freeze({
-    nodeId: null,
-    role: null,
-    name: null,
-    text: span.text.trim(),
-    ...center(span),
-  });
+): TestHandle[] {
+  return runsOf(app)
+    .filter((span) => matches(span.text, text, options.exact ?? true))
+    .map((span) =>
+      Object.freeze({
+        nodeId: null,
+        role: null,
+        name: null,
+        text: span.text.trim(),
+        bounds: Object.freeze({ column: span.column, row: span.row, width: span.width, height: 1 }),
+        ...center(span),
+      }),
+    );
 }
 
-function queryRole(
+function nodeHandle(
   app: SytuiApp<null>,
-  role: SytuiAccessibilityNode["role"],
-  options: RoleQueryOptions = {},
-): TestHandle | null {
-  const nodes = app.interaction.artifacts?.accessibility.nodes ?? [];
-  const found = nodes.filter(
-    (node) =>
-      node.role === role &&
-      (options.name === undefined || matches(node.name, options.name, true)) &&
-      stateMatches(node, options, nodes),
-  );
-  const label = roleLabel(role, options);
-  if (found.length > 1) {
-    throw new Error(`screen: ${String(found.length)} ${label} accessibility nodes found`);
-  }
-  const node = found[0];
-  if (node === undefined) return null;
+  node: SytuiAccessibilityNode,
+  runs: readonly Span[],
+): TestHandle {
   const rect = app.interaction.artifacts?.hitRegions.find(
     (region) => region.visible && String(region.targetId) === node.id,
   )?.rect;
   // Search only inside the node's rectangle: another element may show the same words.
-  const span = runsOf(app).find(
+  const span = runs.find(
     (candidate) =>
       candidate.text.trim() === node.name.trim() && (rect === undefined || within(rect, candidate)),
   );
@@ -249,45 +263,112 @@ function queryRole(
     text: node.name,
     column: at?.column ?? null,
     row: at?.row ?? null,
+    bounds:
+      rect === undefined
+        ? null
+        : Object.freeze({
+            column: rect.column,
+            row: rect.row,
+            width: rect.width,
+            height: rect.height,
+          }),
   });
+}
+
+function queryAllRole(
+  app: SytuiApp<null>,
+  role: SytuiAccessibilityNode["role"],
+  options: RoleQueryOptions = {},
+): TestHandle[] {
+  const nodes = app.interaction.artifacts?.accessibility.nodes ?? [];
+  const found = nodes.filter(
+    (node) =>
+      node.role === role &&
+      (options.name === undefined || matches(node.name, options.name, true)) &&
+      stateMatches(node, options, nodes),
+  );
+  const runs = runsOf(app);
+  return found.map((node) => nodeHandle(app, node, runs));
+}
+
+function focusedHandle(app: SytuiApp<null>): TestHandle | null {
+  const accessibility = app.interaction.artifacts?.accessibility;
+  const node = accessibility?.nodes.find(({ id }) => id === accessibility.focusedNodeId);
+  return node === undefined ? null : nodeHandle(app, node, runsOf(app));
 }
 
 function roleLabel(role: SytuiAccessibilityNode["role"], options: RoleQueryOptions = {}): string {
   return `${role}${options.name === undefined ? "" : ` named ${describe(options.name)}`}`;
 }
 
-const get =
-  <Args extends unknown[]>(
-    query: (...args: Args) => TestHandle | null,
-    describeArgs: (...args: Args) => string,
-  ) =>
-  (...args: Args): TestHandle => {
-    const handle = query(...args);
-    if (handle === null) throw new Error(`screen: ${describeArgs(...args)} not found`);
+/** The `queryBy`, `getBy`, `getAllBy` and `find` variants of one query, as Testing Library has them. */
+function queries<Matcher, Options>(
+  queryAll: (matcher: Matcher, options?: Options) => TestHandle[],
+  label: (matcher: Matcher, options?: Options) => string,
+  settle: () => Promise<void>,
+) {
+  const queryBy = (matcher: Matcher, options?: Options): TestHandle | null => {
+    const found = queryAll(matcher, options);
+    if (found.length > 1) {
+      throw new Error(
+        `screen: ${label(matcher, options)} matched ${String(found.length)} places; use an AllBy query`,
+      );
+    }
+    return found[0] ?? null;
+  };
+  const missing = (matcher: Matcher, options?: Options): Error =>
+    new Error(`screen: ${label(matcher, options)} not found`);
+  const getBy = (matcher: Matcher, options?: Options): TestHandle => {
+    const handle = queryBy(matcher, options);
+    if (handle === null) throw missing(matcher, options);
     return handle;
   };
+  const getAllBy = (matcher: Matcher, options?: Options): TestHandle[] => {
+    const found = queryAll(matcher, options);
+    if (found.length === 0) throw missing(matcher, options);
+    return found;
+  };
+  const find = <Result>(get: () => Result, waitOptions?: WaitForOptions): Promise<Result> =>
+    waitFor(async () => {
+      await settle();
+      return get();
+    }, waitOptions);
+  return {
+    queryBy,
+    getBy,
+    getAllBy,
+    findBy: (matcher: Matcher, options?: Options, waitOptions?: WaitForOptions) =>
+      find(() => getBy(matcher, options), waitOptions),
+    findAllBy: (matcher: Matcher, options?: Options, waitOptions?: WaitForOptions) =>
+      find(() => getAllBy(matcher, options), waitOptions),
+  };
+}
 
-export function createScreen(app: SytuiApp<null>, settle: () => Promise<void>): Screen {
-  const find =
-    <Args extends unknown[]>(query: (...args: Args) => TestHandle | null, label: string) =>
-    async (...args: Args): Promise<TestHandle> => {
-      for (let attempt = 0; attempt < FIND_ATTEMPTS; attempt += 1) {
-        const handle = query(...args);
-        if (handle !== null) return handle;
-        await settle();
-      }
-      throw new Error(`screen: ${label} not found after waiting`);
-    };
-  const text = (matcher: TextMatcher, options?: TextQueryOptions) =>
-    queryText(app, matcher, options);
-  const role = (name: SytuiAccessibilityNode["role"], options?: RoleQueryOptions) =>
-    queryRole(app, name, options);
+export function createScreen(
+  app: SytuiApp<null>,
+  settle: () => Promise<void>,
+  cellAt: Screen["cellAt"],
+): Screen {
+  const allText = (matcher: TextMatcher, options?: TextQueryOptions) =>
+    queryAllText(app, matcher, options);
+  const allRole = (name: SytuiAccessibilityNode["role"], options?: RoleQueryOptions) =>
+    queryAllRole(app, name, options);
+  const text = queries(allText, (matcher) => `text ${describe(matcher)}`, settle);
+  const role = queries(allRole, roleLabel, settle);
   return Object.freeze({
-    queryByText: text,
-    getByText: get(text, (matcher) => `text ${describe(matcher)}`),
-    findByText: find(text, "text"),
-    queryByRole: role,
-    getByRole: get(role, roleLabel),
-    findByRole: find(role, "role"),
+    queryByText: text.queryBy,
+    getByText: text.getBy,
+    findByText: text.findBy,
+    queryAllByText: allText,
+    getAllByText: text.getAllBy,
+    findAllByText: text.findAllBy,
+    queryByRole: role.queryBy,
+    getByRole: role.getBy,
+    findByRole: role.findBy,
+    queryAllByRole: allRole,
+    getAllByRole: role.getAllBy,
+    findAllByRole: role.findAllBy,
+    focused: () => focusedHandle(app),
+    cellAt,
   });
 }

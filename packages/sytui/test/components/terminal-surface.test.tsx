@@ -2,7 +2,7 @@ import assert from "node:assert";
 import { createElement as h, isValidElement, type ReactElement } from "react";
 import { describe, expect, it } from "vitest";
 import type { CellSurfaceFrame } from "../../src/core/cell-surface.ts";
-import type { VirtualCell } from "../host/virtual-screen.ts";
+import type { VirtualCell } from "../../src/testing-virtual-screen.ts";
 import { validateContractValue } from "../../src/spec/index.ts";
 import { TerminalSurface } from "../../src/components/index.ts";
 import doc from "../../../../showcase/src/docs/terminal-surface/terminal-surface.doc.tsx";

@@ -146,8 +146,8 @@ document:
   focus. Use `Select`, `Disclosure` and the field components for those
   behaviours; the tags are the primitives.
 - `dialog` is hidden unless `open`; use `Dialog` and `Modal` for a real dialog.
-- `input` has no `type` variants (checkbox, password); use `Checkbox` and
-  `TextField`.
+- `input type="password"` draws bullets and keeps the value out of copies and the
+  accessibility tree. `input` has no `checkbox` type; use `Checkbox`.
 
 These elements need a browser engine and throw an error that names the tag and
 the component to use: `script`, `style`, `iframe`, `video`, `audio`, `canvas`
@@ -607,6 +607,10 @@ the theme's `text` and `surface` unless the theme names it.
 A `ring` color set anywhere without `ring-foreground` gets black or white text,
 whichever reads better on it.
 
+Styles come from class names. A rule in `tailwind.theme` whose selector has none is logged at
+start as `sytui.tailwind.rule-never-applies`, with its selector and line. `prefix(...)` and
+`--*: initial` are refused, because the built-in components would lose their classes.
+
 ### A web stylesheet
 
 `tailwind.theme` and a provider's `theme` also take a shadcn/ui `globals.css` as
@@ -737,9 +741,9 @@ reflows inside whatever pane holds it:
 </aside>
 ```
 
-A `rem` of the breakpoint is one column: `@xs` is 20 cells, `@sm` 24, `@md` 28, `@lg` 32, `@xl` 36,
-and a bound is inclusive (`@md` applies at 28 cells). The viewport variants `sm:` (40 cells), `md:`
-(48), `lg:` (64) still measure the terminal. Name a container with `@container/name` and address it with `@md/name:`.
+A `rem` of the breakpoint is two columns: `@xs` is 40 cells, `@sm` 48, `@md` 56, `@lg` 64, `@xl` 72,
+and a bound is inclusive (`@md` applies at 56 cells). The viewport variants `sm:` (80 cells), `md:`
+(96), `lg:` (128) still measure the terminal. Name a container with `@container/name` and address it with `@md/name:`.
 
 ## Configuration
 
@@ -1160,16 +1164,25 @@ different heights that grow while they stream, is a `VirtualFeed`.
 `render(element, { columns, rows, tailwind, strictUtilities })` from
 `@synthryn/sytui/testing` mounts the tree on a real native session behind scripted
 terminal streams and resolves once the first frame is settled. It returns
-`user`, `screen`, the `getBy*`, `queryBy*` and `findBy*` queries (text and role
-over the live frame and accessibility snapshot), `rerender`, `unmount` and
-`frame()`. `user` offers `press`, `type`, `keyboard("{Enter}")`, `pointer`,
-`hover`, `scroll`, `advanceTime` and `resize`; each resolves once the frame has
-settled. `pointer({ target, action, button })` takes `button: "primary"`
-(the default), `"middle"` or `"secondary"`, so `button: "secondary"` simulates a
-right-click. `action: "drag"` with `to` drags, `clickCount` double- or triple-clicks and
-`modifiers` holds keys. The testing API publishes a frame before layout callbacks run;
-under `run()` they may not have run yet when a key arrives, so do not rely on that order.
-Always `unmount()` in a `finally` block.
+`user`, `screen`, `rerender`, `unmount`, `frame()` and the screen queries, over the live
+frame and accessibility snapshot: `getBy*`, `queryBy*`, `findBy*`, `getAllBy*`,
+`queryAllBy*` and `findAllBy*` for `Text` and `Role`, `focused()` for the node with
+keyboard focus, and `cellAt(column, row)` for a cell's text, colours and attributes. A
+match carries `bounds`, the cells it covers. `findBy*` and `waitFor(callback,
+{ timeout, interval })` wait in real time (1000 ms by default), so they also see what a
+timer or I/O brings.
+
+`user` offers `press`, `type`, `keyboard("{Shift+Enter}")`, `paste`, `pointer`, `hover`,
+`dblClick`, `tripleClick`, `scroll`, `feed` (raw input bytes), `advanceTime` and
+`resize`; each resolves once the frame has settled. `type` refuses key names and
+`keyboard` refuses a bare key name, so neither is written out as text by mistake.
+`pointer({ target, action, button })` takes `button: "primary"` (the default),
+`"middle"` or `"secondary"`, so `button: "secondary"` simulates a right-click.
+`action: "drag"` with `to` drags, `clickCount` double- or triple-clicks and `modifiers`
+holds keys. `render` also takes `keymap` and `keymapOptions`. The testing API publishes a
+frame before layout callbacks run; under `run()` they may not have run yet when a key
+arrives, so do not rely on that order. An app left mounted by a failed test does not keep
+the process alive, but `unmount()` it in a `finally` block.
 
 ```tsx
 import assert from "node:assert/strict";

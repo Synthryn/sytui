@@ -1,5 +1,10 @@
 import { EventEmitter } from "node:events";
 import type { SytuiInputStream, SytuiOutputStream } from "./facade-types.ts";
+import {
+  createVirtualScreen,
+  type VirtualCell,
+  type VirtualScreen,
+} from "./testing-virtual-screen.ts";
 
 /** A scripted terminal input: `feed` plays bytes the application reads like keystrokes. */
 export class TestInputStream extends EventEmitter implements SytuiInputStream {
@@ -44,7 +49,29 @@ export class TestOutputStream extends EventEmitter implements SytuiOutputStream 
     this.rows = rows;
   }
 
+  /** Everything written, for `screen.cellAt`; dropped on a size change, which repaints it all. */
+  #written: unknown[] = [];
+  #screen: VirtualScreen | null = null;
+  #size = "";
+
+  cellAt(column: number, row: number): VirtualCell {
+    const size = `${String(this.columns)}x${String(this.rows)}`;
+    if (this.#screen === null || size !== this.#size) {
+      this.#screen = createVirtualScreen(this.columns, this.rows);
+      this.#size = size;
+    }
+    for (const chunk of this.#written.splice(0)) {
+      this.#screen.apply(chunk instanceof Uint8Array ? chunk : Buffer.from(String(chunk)));
+    }
+    const cell = this.#screen.snapshot().cells[row]?.[column];
+    if (cell === undefined) {
+      throw new Error(`screen.cellAt: no cell at column ${String(column)}, row ${String(row)}`);
+    }
+    return cell;
+  }
+
   write(...arguments_: unknown[]): boolean {
+    this.#written.push(arguments_[0]);
     // Split-footer output waits for write callbacks, as a real stream invokes them.
     const callback = arguments_.findLast((argument) => typeof argument === "function");
     if (typeof callback === "function") {

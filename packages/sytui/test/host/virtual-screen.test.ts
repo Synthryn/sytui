@@ -1,7 +1,7 @@
 import { at } from "../../src/runtime/indexed.ts";
 import { describe, expect, it } from "vitest";
 
-import { createVirtualScreen } from "./virtual-screen.ts";
+import { createVirtualScreen } from "../../src/testing-virtual-screen.ts";
 
 const encoder = new TextEncoder();
 

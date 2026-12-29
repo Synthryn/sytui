@@ -7,7 +7,7 @@ import {
   type VirtualCell,
   type VirtualScreen,
   type VirtualScreenSnapshot,
-} from "../host/virtual-screen.ts";
+} from "../../src/testing-virtual-screen.ts";
 import * as host from "../../src/host-app.ts";
 import type { SytuiApp, SytuiAppOptions } from "../../src/facade-types.ts";
 import { render, type RenderOptions, type RenderResult } from "../../src/testing.ts";

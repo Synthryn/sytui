@@ -152,26 +152,29 @@ and a demo.
 ## Develop with `sytui dev`
 
 ```sh
-npx sytui dev src/main.tsx [--watch ../shared] [-- <app arguments>]
+npx sytui dev src/main.tsx [--watch ../shared] [--inspect[=<port>]] [-- <app arguments>]
 ```
 
-`sytui dev` runs the entry under Node with `--enable-source-maps` and `--max-semi-space-size=4`, watches the
-entry's directory (plus any `--watch` path) and restarts the app on every
-change. The old process gets `SIGTERM`, so `run()` restores the terminal before
-the new one starts. Ctrl+C ends the session; so does the app exiting cleanly.
-A crash or a failed build keeps the watcher alive until the next edit.
+`sytui dev` runs the entry under Node with `--enable-source-maps` and `--max-semi-space-size=4` and watches
+the files the app is built from, plus any `--watch` path. Ctrl+C ends the session; so does the app exiting
+cleanly. A crash or a failed build keeps the watcher alive until the next edit. The app sees `SYTUI_DEV=1`:
+an error thrown while rendering shows on screen instead of ending the app, and a failed update or build is
+printed over the top of the running app with its file and line.
 
-`.ts`, `.tsx` and `.jsx` entries are bundled with `esbuild` (automatic JSX,
-`@synthryn/sytui` as the import source, packages external, linked source maps) into
-`.sytui-dev/` beside the entry, so stack traces point at your source lines.
-`esbuild` is resolved from your project and is not a dependency of `@synthryn/sytui`;
-install it (`npm i -D esbuild`) to use TypeScript or JSX entries. Plain `.js` and
-`.mjs` entries run as they are.
+With `react-refresh` and `oxc-transform` installed (`npm i -D react-refresh oxc-transform`), saving a `.ts`
+or `.tsx` file updates the running app and keeps its component state. As in React Refresh, state survives in
+files that export only components; a change to the entry, or to a file that no component file imports,
+restarts the app. Module hooks run your source directly, so `tsconfig` `paths` are not applied.
 
-`SYTUI_DEVTOOLS=1 npx sytui dev src/main.tsx` connects the app to a running
-React DevTools standalone UI when `react-devtools-core` is installed
-(`npm i -D react-devtools-core`); without it a notice is printed and the app
-starts normally. The app sees `SYTUI_DEV=1`.
+Without those two packages, `.ts`, `.tsx` and `.jsx` entries are bundled with `esbuild`
+(`npm i -D esbuild`; automatic JSX, `@synthryn/sytui` as the import source, packages external) into
+`.sytui-dev/` beside the entry and the app restarts on each change. The old process gets `SIGTERM`, so
+`run()` restores the terminal before the new one starts. Plain `.js` and `.mjs` entries run as they are.
+
+`--inspect` is passed to the app process only, so a debugger attaches to your app and not to the watcher.
+`SYTUI_DEVTOOLS=1 npx sytui dev src/main.tsx` connects the app to a running React DevTools standalone UI when
+`react-devtools-core` is installed (`npm i -D react-devtools-core`); set it to a port number to use another
+port than 8097.
 
 ## Run the showcase
 

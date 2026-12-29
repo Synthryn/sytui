@@ -61,6 +61,16 @@ export function awaitingProcessIdle(): boolean {
   return draining > 0;
 }
 
+/** Stop native sessions from keeping the process alive until the returned call. */
+export function releaseSessionHolds(): () => void {
+  draining += 1;
+  for (const handle of processHolds) handle.unref();
+  return () => {
+    draining -= 1;
+    if (draining === 0) for (const handle of processHolds) handle.ref();
+  };
+}
+
 /** A native session woke: it may still change the screen. */
 export function noteNativeWake(): void {
   wakes += 1;
@@ -88,16 +98,14 @@ function whenSessionsQuiet(idle: () => void): Timer {
 /** Run `idle` once no work is left in the process but native sessions that stay quiet. */
 export function whenProcessIdle(idle: () => void): Timer {
   if (process.versions["bun"] !== undefined) return whenSessionsQuiet(idle);
-  draining += 1;
-  for (const handle of processHolds) handle.unref();
+  const release = releaseSessionHolds();
   let seen = -1;
   let done = false;
   const cancel = () => {
     if (done) return;
     done = true;
     process.off("beforeExit", onBeforeExit);
-    draining -= 1;
-    if (draining === 0) for (const handle of processHolds) handle.ref();
+    release();
   };
   const onBeforeExit = () => {
     if (seen === wakes) {
