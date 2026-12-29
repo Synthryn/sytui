@@ -33,7 +33,6 @@ export type SshRemoteSessionErrorCode =
   | "SYTUI_SSH_MODES_IN_USE"
   | "SYTUI_SSH_PARSER_IN_USE"
   | "SYTUI_SSH_PAYLOAD_LIMIT"
-  | "SYTUI_SSH_RESIZE_UNAVAILABLE"
   | "SYTUI_SSH_ROUTE_STALE"
   | "SYTUI_SSH_STREAM_IN_USE"
   | "SYTUI_SSH_TRANSPORT_FAILURE";
@@ -83,10 +82,6 @@ const SSH_ERROR_SUMMARIES: Readonly<
   SYTUI_SSH_PAYLOAD_LIMIT: Object.freeze({
     expected: `at most ${MAX_SSH_INPUT_BYTES} input bytes per remote stream chunk`,
     remedy: "split the remote stream chunk before feeding the session",
-  }),
-  SYTUI_SSH_RESIZE_UNAVAILABLE: Object.freeze({
-    expected: "a caller-owned remote resize transport",
-    remedy: "provide a resize transport or handle the local-only receipt",
   }),
   SYTUI_SSH_ROUTE_STALE: Object.freeze({
     expected: "the current SSH route generation",

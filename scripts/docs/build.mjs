@@ -180,7 +180,7 @@ export async function stageSite() {
   const { docs, groups } = await loadRegistry();
   Object.assign(pages, renderPages(docs, groups));
   pages["reference/environment.md"] = renderEnvironment(environmentTable(notes));
-  pages["reference/error-codes.md"] = renderErrorCodes(codes, notes.errorExplanations);
+  Object.assign(pages, renderErrorCodes(codes, notes.errorExplanations));
   const members = groups
     .map((group) => [group, docs.filter((doc) => doc.group === group)])
     .filter(([, list]) => list.length > 0);

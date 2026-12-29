@@ -15,20 +15,21 @@ accessibility notes.
 attributes (`data-[hovered]:`, `data-[focus-visible]:`, `data-[selected]:`) and
 render props. Compound components compose from their parts, as in React Aria.
 
-| Group         | Components                                                                                                                                                                                  |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Typography    | `CodeBlock`, `DiffView`, `Heading`, `Keyboard`, `Markdown`, `Text`                                                                                                                          |
-| Actions       | `Button`, `Link`, `ToggleButton`, `ToggleButtonGroup`, `Toolbar`, `Menu`, `MenuItem`, `MenuSection`, `MenuTrigger`, `SubmenuTrigger`                                                        |
-| Text input    | `TextField`, `Input`, `TextArea`, `SearchField`, `ComboBox`, `Autocomplete`                                                                                                                 |
-| Number        | `NumberField`, `Slider`                                                                                                                                                                     |
-| Forms         | `Form`, `Label`, `FieldError`                                                                                                                                                               |
-| Selection     | `Select`, `SelectValue`, `ListBox`, `GridList`, `Table`, `Tree`, `Checkbox`, `CheckboxGroup`, `Radio`, `RadioGroup`, `Switch`, `TagGroup`, `Tag`                                            |
-| Navigation    | `Tabs`, `TabList`, `Tab`, `TabPanel`, `Breadcrumbs`, `Breadcrumb`                                                                                                                           |
-| Layout        | `CommandPalette`, `Dialog`, `DialogTrigger`, `Modal`, `ModalOverlay`, `Popover`, `Sheet`, `Tooltip`, `TooltipTrigger`, `Disclosure`, `DisclosureGroup`, `Group`, `VirtualFeed`, `Separator` |
-| Status        | `Meter`, `ProgressBar`, `Toast`, `ToastRegion`                                                                                                                                              |
-| Date and time | `Calendar`, `RangeCalendar`, `DateField`, `TimeField`, `DatePicker`, `DateRangePicker`                                                                                                      |
-| Color         | `ColorArea`, `ColorField`, `ColorPicker`, `ColorSlider`, `ColorSwatch`, `ColorSwatchPicker`                                                                                                 |
-| Media         | `Image`, `Chart`, `Canvas`, `TerminalSurface`                                                                                                                                               |
+| Group         | Components                                                                                                                                                                           |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Typography    | `CodeBlock`, `DiffView`, `Heading`, `Icon`, `Keyboard`, `Markdown`, `Text`                                                                                                           |
+| Actions       | `Button`, `Link`, `ToggleButton`, `ToggleButtonGroup`, `Toolbar`, `Menu`, `MenuItem`, `MenuSection`, `MenuTrigger`, `SubmenuTrigger`, `ContextMenuTrigger`                           |
+| Text input    | `TextField`, `Input`, `TextArea`, `SearchField`, `ComboBox`, `Autocomplete`, `TokenField`, `TokenInput`                                                                              |
+| Number        | `NumberField`, `Slider`                                                                                                                                                              |
+| Forms         | `Form`, `Label`, `FieldError`                                                                                                                                                        |
+| Selection     | `Select`, `SelectValue`, `ListBox`, `GridList`, `Table`, `Tree`, `Checkbox`, `CheckboxGroup`, `Radio`, `RadioGroup`, `Switch`, `TagGroup`, `Tag`                                     |
+| Navigation    | `Tabs`, `TabList`, `Tab`, `TabPanel`, `Breadcrumbs`, `Breadcrumb`, `Sidebar`, `SidebarProvider`, `Pagination`                                                                        |
+| Layout        | `Card`, `Group`, `ScrollPanel`, `ResizablePanelGroup`, `ResizablePanel`, `ResizableHandle`, `Separator`, `Disclosure`, `DisclosureGroup`, `VirtualFeed`, `Virtualizer`, `Scrollback` |
+| Overlays      | `CommandPalette`, `Dialog`, `DialogTrigger`, `Modal`, `ModalOverlay`, `Popover`, `Sheet`, `Tooltip`, `TooltipTrigger`, `HoverCard`, `HoverCardTrigger`                               |
+| Status        | `Badge`, `Chip`, `Notice`, `EmptyState`, `Spinner`, `Skeleton`, `Meter`, `ProgressBar`, `Toast`, `ToastRegion`, `ErrorBoundary`                                                      |
+| Date and time | `Calendar`, `RangeCalendar`, `DateField`, `TimeField`, `DatePicker`, `DateRangePicker`                                                                                               |
+| Color         | `ColorArea`, `ColorField`, `ColorPicker`, `ColorSlider`, `ColorSwatch`, `ColorSwatchPicker`                                                                                          |
+| Media         | `Image`, `Chart`, `Canvas`, `TerminalSurface`                                                                                                                                        |
 
 HTML tags (`div`, `span`, `p`, ...) are the intrinsics for everything the
 components do not cover. A disabled, pending or invalid control keeps its
@@ -84,6 +85,7 @@ function Builds() {
 await run(<Builds />).waitUntilExit();
 ```
 
+The status is a placeholder: set it from your own loader, and start that loader in `onPress`.
 Test the same recipe at 120, 80, 40 and 20 columns with `user.resize`. `run`
 owns the process boundary and its default interrupt policy.
 

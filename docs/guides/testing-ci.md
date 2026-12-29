@@ -1,0 +1,49 @@
+# Testing in CI
+
+`render` from `@synthryn/sytui/testing` needs no terminal: it runs the native engine behind scripted
+streams, so tests run in an ordinary CI job on a [supported platform](../platforms.md). The
+[testing section](api.md#testing) lists the queries and user events.
+
+## Three recipes
+
+**Behaviour.** Find controls by role and name, act, and read the result.
+
+```tsx
+import assert from "node:assert/strict";
+import test from "node:test";
+import { expectUsable, render } from "@synthryn/sytui/testing";
+import { App } from "./app.js";
+
+test("counts presses", async () => {
+  const view = await render(<App />, { columns: 40, rows: 10 });
+  try {
+    await view.user.press(view.getByRole("button", { name: "Add one" }));
+    assert.match(view.frame(), /count: 1/u);
+    await expectUsable(view);
+  } finally {
+    await view.unmount();
+  }
+});
+```
+
+**Narrow and wide.** Render, then `await view.user.resize(20, 10)` and assert what must still be
+there.
+
+**Golden screens.** Compare `view.frame()` with a checked-in text file, and keep `view.html()` as a
+build artifact so a reviewer can see the colours.
+
+```sh
+npx sytui test                                  # every *.test.* file
+npx sytui test src/app.test.tsx -- --test-reporter=spec
+```
+
+## Five rules
+
+1. Do not sleep. Use `findByRole`, `waitFor`, or `user.advanceTime` for motion.
+2. Give `columns` and `rows`; do not depend on the default.
+3. Unset `NO_COLOR`, `COLORTERM` and `SYTUI_*` in the job, so that a runner's variables cannot change
+   a frame.
+4. Assert what a person can read or operate. A golden screen changes with every restyle, so keep few.
+5. Always `unmount()` in a `finally` block.
+
+The testing route is cells. What Kitty graphics draws is not tested by these tests.

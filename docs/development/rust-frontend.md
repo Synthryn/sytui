@@ -13,17 +13,17 @@ store closures, start callback workers, or invoke application code:
 ```rust
 use sytui_frontend::{CallbackToken, SemanticDispatcher, SemanticEvent};
 
-# fn example(event: SemanticEvent) -> Result<(), Box<dyn std::error::Error>> {
-let dispatcher = SemanticDispatcher::new();
-let token = CallbackToken::new(7)?;
-let _handle = dispatcher.register_with_token(token, |event| {
-    assert!(matches!(event, SemanticEvent::Command { .. }));
-})?;
+fn example(event: SemanticEvent) -> Result<(), Box<dyn std::error::Error>> {
+    let dispatcher = SemanticDispatcher::new();
+    let token = CallbackToken::new(7)?;
+    let _handle = dispatcher.register_with_token(token, |event| {
+        assert!(matches!(event, SemanticEvent::Command { .. }));
+    })?;
 
-let outcome = dispatcher.dispatch_event(event)?;
-assert!(outcome.is_dispatched());
-# Ok(())
-# }
+    let outcome = dispatcher.dispatch_event(event)?;
+    assert!(outcome.is_dispatched());
+    Ok(())
+}
 ```
 
 `CallbackBinding` registrations route key and command tokens, and also route

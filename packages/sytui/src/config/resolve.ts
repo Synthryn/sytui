@@ -84,7 +84,11 @@ export function configFromEnvironment(env: Environment): SytuiConfig {
       layer.profile = { enabled: true, file: profile.slice(5) };
     else if (/^\d+(?:\.\d+)?$/u.test(profile) && Number(profile) > 0) {
       layer.profile = { enabled: true, budgetMs: Number(profile) };
-    } else throw configError("SYTUI_PROFILE", "expected 1, 0, or a frame budget in milliseconds");
+    } else
+      throw configError(
+        "SYTUI_PROFILE",
+        "expected 1, 0, a frame budget in milliseconds, or file=<path>",
+      );
   }
   const tag = env.SYTUI_LOCALE;
   if (tag !== undefined && tag !== "") {

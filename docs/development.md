@@ -128,7 +128,8 @@ pnpm run docs:examples:check   # type-checks the ts/tsx blocks in the guides
 pnpm run docs:reference:check  # environment variables and error codes match the source
 ```
 
-`pnpm run docs:reference:write` regenerates `docs/reference/error-codes.json`; a new environment
+`pnpm run docs:reference:write` regenerates `docs/reference/error-codes.json` and the pages made from
+it (`error-codes.md`, `errors/`); a new environment
 variable needs a description in `docs/reference/environment-notes.json`. Navigation is in
 `scripts/docs/nav.mjs`.
 

@@ -16,6 +16,14 @@ export const DOCUMENTS = Object.freeze([
   "docs/guides/product-guide.md",
   "docs/guides/sizing.md",
   "docs/guides/markdown.md",
+  "docs/guides/css.md",
+  "docs/guides/testing-ci.md",
+  "docs/guides/running-programs.md",
+  "docs/guides/updating-from-outside.md",
+  "docs/guides/serving-over-ssh.md",
+  "docs/guides/from-ink.md",
+  "docs/guides/from-web.md",
+  "README.md",
   "skills/sytui/SKILL.md",
 ]);
 

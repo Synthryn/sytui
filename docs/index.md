@@ -43,7 +43,12 @@ per route.
 - [Getting started](getting-started.md): install, a first app, tests.
 - [How SyTUI works](concepts.md): components, engine and routes.
 - Guides: [product guide](guides/product-guide.md), [API](guides/api.md),
-  [size, width and words](guides/sizing.md), [slow links](guides/slow-links.md).
+  [size, width and words](guides/sizing.md), [slow links](guides/slow-links.md),
+  [debugging](guides/debugging.md), [testing in CI](guides/testing-ci.md),
+  [running programs](guides/running-programs.md),
+  [updating from outside React](guides/updating-from-outside.md),
+  [serving over SSH](guides/serving-over-ssh.md), [the CSS you can write](guides/css.md).
+- Coming [from Ink](guides/from-ink.md) or [from the web](guides/from-web.md).
 - [Platforms](platforms.md): which platforms and terminals have been built, tested and recorded.
 - [Threat model](threat-model.md): what leaves your machine, what is trusted and the known limits.
 - Reference: [environment variables](reference/environment.md), [error codes](reference/error-codes.md).

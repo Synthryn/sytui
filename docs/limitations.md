@@ -64,6 +64,10 @@ by terminal and font, for example 10 x 22 or 17 x 37 pixels. A `px` length
 therefore covers a different number of cells on different terminals (a 48 px target is 2 rows at
 37 px, 3 rows at 16 px). Design with cell counts and `ch` and row units, not pixel counts.
 
+Where the terminal reports its cell size, a row counts as 16 logical pixels and a column as
+`16 × cell width / cell height`, rounded: usually 7, 8 or 9, by the font. So `w-24` (96 px) is 14, 12
+or 11 columns. Without a reported size a column is 8.
+
 ## Engine gaps (possible on the Kitty route, not built)
 
 | Id                                       | Utilities                                                                                                                  | State                                                                                                                                                                                                                                                                                                                                                                             |
@@ -74,8 +78,8 @@ therefore covers a different number of cells on different terminals (a 48 px tar
 | `SYTUI_LIMIT_ENGINE_TRANSITION_BEHAVIOR` | `transition-discrete`                                                                                                      | `transition-behavior` is accepted and dropped: a discrete property such as the border style switches at once, even with a transition running. Measured on both routes.                                                                                                                                                                                                            |
 | `SYTUI_LIMIT_ENGINE_CUSTOM_KEYFRAMES`    | `animate-[name_...]`, `animate-<custom>`                                                                                   | A class plays only the animations `spin`, `ping`, `pulse` and `bounce`. Any other animation name has no keyframes the style engine reads, even when the app defines `@keyframes` in its Tailwind theme, so it plays nothing on either route; the declaration is kept and the development warning names this id.                                                                   |
 | `SYTUI_LIMIT_ENGINE_GRADIENT_CENTER`     | `bg-radial-[at_...]`, `bg-[conic-gradient(at_...)]`                                                                        | Radial and conic gradients are drawn around the centre of the box, on both routes; the development warning names this id.                                                                                                                                                                                                                                                         |
-| `SYTUI_LIMIT_ENGINE_CLIP_TEXT`           | `bg-clip-text`                                                                                                             | A background cannot be cut to the shape of text. A gradient or colour behind it is dropped, and `text-transparent` text takes its first colour; the development warning names this id.                                                                                                                                                                                                              |
-| `SYTUI_LIMIT_ENGINE_MOTION_STARTING`     | `starting:*`                                                                                                               | Rejected on the cell route.                                                                                                                                                                                                                                                                                                                                                       |
+| `SYTUI_LIMIT_ENGINE_CLIP_TEXT`           | `bg-clip-text`                                                                                                             | A background cannot be cut to the shape of text. A gradient or colour behind it is dropped, and `text-transparent` text takes its first colour; the development warning names this id.                                                                                                                                                                                            |
+| `SYTUI_LIMIT_ENGINE_MOTION_STARTING`     | `starting:*`                                                                                                               | Rejected on both routes.                                                                                                                                                                                                                                                                                                                                                          |
 | `SYTUI_LIMIT_ENGINE_VIRTUAL_ROWS`        | Virtualized lists (`Virtualizer`)                                                                                          | Rows are a whole number of cells high; content past 32,768 rows is unreachable (logged once as `sytui.virtualizer.row-limit`) and keys stop at the last reachable item; rows that wrap or vary in height need `VirtualFeed`, which also has no such ceiling, because its scroll container holds only the mounted window. The input parser takes about 250 wheel reports per read. |
 | `SYTUI_LIMIT_ENGINE_FONT_SIZE_UNIT`      | `text-[5vw]`, `text-[50%]`, `text-[2vh]`                                                                                   | A font size in `%`, `vw`, `vh` or `ch` (alone or inside `min()`, `max()`, `clamp()`) needs the parent size, the viewport or the cell size when the style is read; it is dropped with a warning. Use `px`, `rem` or a named size.                                                                                                                                                  |
 | `SYTUI_LIMIT_ENGINE_WEB_LAYOUT`          | `columns-*`, `float-*`, `object-*`, `list-*`, `table-*`, `snap-*`, `sr-only`, `hyphens-*`, `overscroll-*`, `scroll-smooth` | Browser layout and scroll features the engine does not build. Dropped with a warning.                                                                                                                                                                                                                                                                                             |
@@ -94,8 +98,8 @@ therefore covers a different number of cells on different terminals (a 48 px tar
 
 ## Platform and protocol
 
-- **Platforms.** Native packages are built for macOS (arm64, x64) and Linux glibc (x64,
-  arm64). The terminal test matrix is incomplete: see [Platforms](platforms.md) for the
+- **Platforms.** Native packages are built for macOS (arm64, x64), Linux glibc (arm64, x64), Linux
+  musl (x64) and Windows (x64). The terminal test matrix is incomplete: see [Platforms](platforms.md) for the
   evidence per platform and terminal.
 - **Rex and xterm.js (VS Code).** Both answer the graphics query but hide text beside pictures, so
   they stay on cells. In a local Rex window `SYTUI_GRAPHICS=kitty` asks for pixels.
@@ -117,6 +121,10 @@ therefore covers a different number of cells on different terminals (a 48 px tar
 Shortcuts match the US key at the pressed position only where the terminal reports it (Kitty
 keyboard protocol). Punctuation shortcuts such as Ctrl+/ still follow the typed character, so on a
 Russian layout they do not fire. Plain letters such as `j` and `k` are matched as typed.
+
+On macOS, Option types characters unless the terminal is told to send it as Alt (Kitty
+`macos_option_as_alt`, Ghostty `macos-option-as-alt`, iTerm2 "Left Option key: Esc+"). Not tested
+here. Without it, `alt+` chords do not arrive.
 
 ### Super and Cmd
 
@@ -168,6 +176,20 @@ Hyper is still refused before command matching: handle the raw key event instead
   single message, so the title and body are joined. A terminal that reads none of the sequences
   ignores them; Apple Terminal, VS Code and Mosh are treated as having none and get the bell.
   Windows Terminal shows a notification only from 1.26 on with a setting SyTUI cannot read.
+
+## Text drawn as pixels
+
+On the Kitty route sans text is drawn as pictures, so the terminal's own selection, search and copy
+(its Shift+drag, its scrollback search, its hint and URL tools) do not find it. The app's own
+selection and copy work, because they read the source text. Set `SYTUI_TEXT=terminal` to draw all
+text as real terminal text.
+
+## Fonts
+
+The package's engine carries Inter (with italic), JetBrains Mono (with italic), and subsets of Noto
+Sans SC, Noto Sans Arabic and Noto Color Emoji; they are used for text drawn as pixels. A named
+`font-family` is looked up in the user's and the system's fonts. Which scripts the bundled subsets
+cover is not listed or tested. Text in cells uses the terminal's fonts.
 
 ## Behaviour notes
 

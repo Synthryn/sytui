@@ -88,7 +88,7 @@ the app's `textSelection` controller sees.
 <CodeBlock language="ts" code={source} lineNumbers highlightLines={[3, [7, 9]]} />
 ```
 
-The engine highlights about fifty languages through TextMate grammars (`syntect` with the
+The engine highlights more than two hundred languages through TextMate grammars (`syntect` with the
 `two-face` grammar set, pure Rust). A language is a name or an alias: `ts`, `tsx`, `js`,
 `python`, `go`, `rust`, `sh`, `yml` and so on; an unknown name draws plain text. Each run
 gets a token class (`keyword`, `string`, `comment`, `number`, `function`, `type`, `tag`,
@@ -106,11 +106,20 @@ window far into a huge input shows plain text for the render that cannot reach i
 
 ## DiffView
 
-<!-- docs-example: skip -->
+```tsx
+import { DiffView } from "@synthryn/sytui";
+
+export const Patch = ({ gitDiff }: { readonly gitDiff: string }) => (
+  <DiffView patch={gitDiff} mode="split" />
+);
+```
 
 ```tsx
-<DiffView patch={gitDiff} mode="split" />
-<DiffView oldText={before} newText={after} fileName="app.ts" />
+import { DiffView } from "@synthryn/sytui";
+
+export const Change = ({ before, after }: { readonly before: string; readonly after: string }) => (
+  <DiffView oldText={before} newText={after} fileName="app.ts" />
+);
 ```
 
 `DiffView` draws a unified diff as one element per row: an optional file row, an `@@` hunk row,

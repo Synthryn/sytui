@@ -5,6 +5,9 @@ Tailwind classes, rendered by a Rust engine that prefers Kitty graphics and
 falls back to terminal cells with the same layout. TypeScript authors the tree
 and handles events; Rust owns everything that draws.
 
+In file and type names, "direct" (`direct-*.ts`, the direct root) means the path on which React
+drives the native engine's own tree, without a JavaScript renderer in between.
+
 ## Layers
 
 ```text
@@ -82,6 +85,19 @@ no JavaScript restyle. Classes with no terminal meaning are reported, or reject
 in strict mode. The record contract is versioned; the compatibility claims live
 in the Tailwind coverage tests under `packages/sytui/test/core/`.
 
+## Why no browser style engine
+
+SyTUI computes styles with its own engine. No browser engine or DOM is embedded, and the stopping
+point is the style engine: a browser's one (Stylo, from Firefox and Servo) may serve as a referee in
+tests, but it is not part of the product. It would add many crates and megabytes to the native
+library, minutes to a clean build and frequent breaking releases. Ask again only when all five hold:
+
+1. Plain CSS written by users is a product goal.
+2. Every difference between the two engines is explained, for element states too.
+3. Container queries work without a private patch.
+4. The added size and build time are acceptable.
+5. Someone owns an update every few weeks.
+
 ## Kitty-first rendering with cell fallback
 
 The engine builds one layout and one `PaintList` and derives output from it.
@@ -103,7 +119,7 @@ The engine builds one layout and one `PaintList` and derives output from it.
   64 MiB image quota is exceeded the larger visible images are the ones left to
   cells. Where the terminal keeps an image with no visible placement, the image of
   content that left the frame stays within that quota, after live images, so that
-  reopening it uploads nothing. cells. Only a frame where nothing fits falls back to cells as a whole. Copy,
+  reopening it uploads nothing. Only a frame where nothing fits falls back to cells as a whole. Copy,
   search and the accessibility text always read source text, never pixels.
 
 ## Motion clock

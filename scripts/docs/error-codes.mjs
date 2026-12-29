@@ -12,10 +12,10 @@ const LIMITATIONS_PATH = "docs/limitations.md";
 
 // A string literal in any of the three quotes; an inner quote of another kind belongs to the text.
 const TEXT = String.raw`(["'\x60])((?:\\.|(?!\1)[^\\\n])+)\1`;
-// Raised only where an app cannot reach it: the internal SSH session host, and the theme checks of
-// the class route that no JavaScript sends.
+// Raised only where an app cannot reach it: the internal SSH session host, the theme checks of the
+// class route that no JavaScript sends, and the keyframe timelines that no JavaScript compiles.
 const UNREACHABLE =
-  /^SYTUI_(?:SSH_|THEME_(?:CYCLE|DEPTH_EXCEEDED|SCHEMA_MISMATCH|UNKNOWN_PROPERTY)$)/u;
+  /^SYTUI_(?:SSH_|MOTION_|THEME_(?:CYCLE|DEPTH_EXCEEDED|SCHEMA_MISMATCH|UNKNOWN_PROPERTY)$)/u;
 // A member of a type union: it names a code and raises nothing.
 const UNION_MEMBER = /^\s*\|\s*"SYTUI_[A-Z0-9_]+";?\s*$/u;
 

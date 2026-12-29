@@ -25,7 +25,7 @@ Data can still leave through these routes:
 - **The clipboard.** Copying sends the text to the terminal (OSC 52) or to the tmux paste buffer. Selecting text can copy
   it too (`copyOnSelect`, `auto` by default).
 - **Notifications and the window title.** Their text goes to the terminal, which may show it outside the window.
-- **Programs you start** through the `<Terminal>` element have whatever network access your user has.
+- **Programs you start** through `TerminalSurface` have whatever network access your user has.
 - **`sytui dev` with `SYTUI_DEVTOOLS=1`** loads `react-devtools-core` from your project and connects it to a DevTools
   server, by default on this machine. Do not use it with data you would not show in DevTools.
 
@@ -35,10 +35,12 @@ Data can still leave through these routes:
   also adds a hook to the tmux server while it runs, so that an attaching client gets a redraw.
 - `/usr/bin/tput`, to read terminal capabilities.
 - `defaults` on macOS and `gsettings` on Linux, to read accessibility preferences.
-- `/bin/sh`, to print held error output if the app dies, and to kill a `<Terminal>` child that ignores a hangup.
-- `sytui dev` builds and runs your project's code, with your project's `esbuild`.
+- `/bin/sh`, to print held error output if the app dies, and to kill a `TerminalSurface` child that ignores a hangup.
+- `ps`, when job control is on, to find the processes to stop with the app.
+- `wl-paste`, `xclip`, `pbpaste` or PowerShell, only when a clipboard read passes `localHelper: true`.
+- `sytui dev` and `sytui test` build and run your project's code, with your project's `esbuild`.
 
-A `<Terminal>` child **inherits your app's whole environment**, including any keys or tokens in it. Only the variables
+A `TerminalSurface` child **inherits your app's whole environment**, including any keys or tokens in it. Only the variables
 that identify the outer terminal are changed. Its title, clipboard, link and other string control sequences are
 discarded and do not reach your terminal.
 
@@ -47,6 +49,8 @@ discarded and do not reach your terminal.
 - **Logs**, only when `SYTUI_LOG` or the app configuration asks. The default place is your user's state directory, the
   file is created for you alone, and a symbolic link at the path is refused (not on Windows). A log can contain text written to stderr during a run, so read it before you share it.
 - **A style cache**, readable by you alone and ignored if another user could have written it.
+- **Stored unmasked:** held error output, as it was written; profile records, with component names
+  and timings; and in the log, besides metadata, any text written to stderr during a run.
 - **Temporary files** for held error output and, on some graphics routes, for passing images to the terminal.
 
 ## Text from outside
@@ -86,6 +90,11 @@ asked to approve, clean it first.
   ([issue 3](https://github.com/Synthryn/sytui/issues/3)).
 - **The native add-on's checksum ships in the same package.** It catches a damaged install, not a package that someone
   replaced.
+
+## Serving over SSH
+
+An app served to other people runs their keystrokes in your process or in a process of yours. See
+[Serve an app over SSH](guides/serving-over-ssh.md).
 
 ## Reporting
 

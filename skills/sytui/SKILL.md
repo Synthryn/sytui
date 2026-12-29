@@ -9,7 +9,7 @@ SyTUI renders React components styled with Tailwind v4 classes in the terminal. 
 
 ## Install
 
-The package is `@synthryn/sytui`, an alpha; install it with `npm i @synthryn/sytui react` (React 19.3 or newer). macOS and glibc Linux, arm64 and x64; no Windows. Node must be 22.22.1+ (22.x), 24.15+ (24.x) or 26.
+The package is `@synthryn/sytui`, an alpha; install it with `npm i @synthryn/sytui react` (React 19.3 or newer). Native packages: macOS and glibc Linux (arm64, x64), musl Linux (x64) and Windows (x64). Node must be 22.22.1+ (22.x), 24.15+ (24.x) or 26.
 
 ## Set up and write an app
 
@@ -37,9 +37,7 @@ function App() {
     <div className="flex flex-col gap-1 p-1">
       <span className="font-bold text-primary">Counter</span>
       <span>{`count: ${count}`}</span>
-      <Button className="px-2 bg-muted text-foreground" onPress={() => setCount((n) => n + 1)}>
-        Add one
-      </Button>
+      <Button onPress={() => setCount((n) => n + 1)}>Add one</Button>
     </div>
   );
 }
@@ -47,15 +45,16 @@ function App() {
 await run(<App />).waitUntilExit();
 ```
 
-`run` owns the terminal (raw mode, signals, restore on exit) and returns a handle `{ exit(), waitUntilExit(), whenIdle(), rerender(element) }`. Do not start a second owner of raw mode, signals or stdin inside the app. Leave with `handle.exit()` or `useApp().exit()`.
+`run` owns the terminal (raw mode, signals, restore on exit) and returns a handle with `exit()`, `waitUntilExit()`, `whenIdle()`, `rerender(element)` and `setKeymap(keymap)`. Do not start a second owner of raw mode, signals or stdin inside the app. Leave with `handle.exit()` or `useApp().exit()`.
 
-Import everything for application code from `@synthryn/sytui` (and `@synthryn/sytui/testing` in tests); there are no other subpaths for app code.
+Import everything for application code from `@synthryn/sytui` (and `@synthryn/sytui/testing` in tests); there are no other subpaths for app code. `@synthryn/sytui/lint` is the lint plugin, for oxlint and ESLint.
 
 ## Elements and components
 
 - Primitives are HTML tags: blocks (`div`, `section`, `nav`, `ul`, `table`, `tr`, ...), flow text (`p`, `h1`-`h6`, `a`, `button`, `label`, `code`, `kbd`, ...), text leaves (`span`, `img`, `progress`, `meter`), inputs (`input`, `textarea`), and `hr`/`br`. There is no DOM or browser layout; `className` utilities decide the rest.
 - A string may sit directly inside any container. Text leaves (`span`) hold text only.
-- `@synthryn/sytui` also exports React Aria-shaped components: `Button`, `ToggleButton`, `TextField`, `Select`, `ComboBox`, `Menu`, `Dialog`, `Popover`, `Tabs`, `Table`, `Tree`, `Calendar`, `DatePicker` and more. They are unstyled: style each part with `className` and the `data-*` state attributes (`data-[hovered]:`, `data-[focus-visible]:`). Import them by name from `@synthryn/sytui`: `import { Select } from "@synthryn/sytui"`.
+- `@synthryn/sytui` also exports React Aria-shaped components: `Button`, `ToggleButton`, `TextField`, `Select`, `ComboBox`, `Menu`, `Dialog`, `Popover`, `Tabs`, `Table`, `Tree`, `Calendar`, `DatePicker` and more. Use them instead of building your own. They come finished: colours, size and focus ring need no classes. Import them by name from `@synthryn/sytui`: `import { Select } from "@synthryn/sytui"`.
+- A string `className` adds to a part's look and wins only where both set the same thing. A function `className` replaces the look; it receives the state and `defaultClassName`. State is also on `data-*` attributes (`data-[hovered]:`, `data-[focus-visible]:`, `data-[selected]:`).
 - Give controls an accessible name with `aria-label` or a `Label` child.
 - Focus differs from the web: at start the first focusable element already has focus without showing it, and the first Tab or Shift+Tab shows it there and moves nothing. Count that press in tests.
 
@@ -75,7 +74,18 @@ Import everything for application code from `@synthryn/sytui` (and `@synthryn/sy
 
 ### Control sizes
 
-Vertical padding comes in whole rows. `Button`, text fields, selects and pickers take `size`: `"sm"` (one row), `"md"` (the default, three rows) or `"lg"` (five rows). Keep controls that sit in one row at the same size so they share a height. Buttons inside another control default to `"sm"`.
+Controls take `size`: `"small"`, `"default"`, `"large"` or `"icon"` (a square for one glyph). Controls of one size name share one height, so use the same name for controls in one row. Heights in rows:
+
+| `size`      | Kitty graphics | Plain cells |
+| ----------- | -------------- | ----------- |
+| `"small"`   | 1              | 1           |
+| `"default"` | 2              | 3           |
+| `"large"`   | 3              | 3           |
+| `"icon"`    | 2              | 3           |
+
+Text fields, selects, pickers, `Toolbar` and `Group` take `small`, `default` and `large`, not `icon`. Buttons inside a field's box default to `"small"`. Do not give a control padding or a height; give it `w-full` or a width. Emphasis is `variant` on `Button`: `"primary"`, `"secondary"`, `"destructive"` or `"quiet"`.
+
+ASCII terminals (`TERM=dumb`, or `styleEnvironment.ascii`) get ASCII symbols from the components themselves; app code does nothing.
 
 ## Test
 
@@ -83,7 +93,7 @@ Vertical padding comes in whole rows. `Button`, text fields, selects and pickers
 
 ```tsx
 import { render } from "@synthryn/sytui/testing";
-import { App } from "./app.tsx";
+import { App } from "./app.js";
 
 const view = await render(<App />, { columns: 40, rows: 10 });
 try {
@@ -93,10 +103,10 @@ try {
 }
 ```
 
-Motion runs on a native clock that only moves with `user.advanceTime(ms)`.
+Motion runs on a native clock that only moves with `user.advanceTime(ms)`. `npx sytui test` bundles `*.test.ts(x)` files and runs them with `node --test`; it needs `esbuild` in the project. `expectUsable(view)` from the testing entry checks that controls are named, visible and reachable.
 
 ## See and read more
 
 - To see every component live with props, keyboard map and source, run `pnpm run showcase` from a SyTUI checkout (`pnpm run showcase DatePicker --light --cell` opens one page on a route).
 - Site index for agents: `llms.txt` at the docs site root, with a Markdown copy of every page.
-- In the repository: `docs/getting-started.md`, `docs/guides/api.md`, `docs/guides/product-guide.md`, `docs/tailwind-support.md`, `docs/limitations.md`.
+- In the package (`node_modules/@synthryn/sytui/docs/`) and in the repository (`docs/`): `getting-started.md`, `guides/api.md`, `guides/product-guide.md`, `guides/sizing.md`, `guides/css.md`, `guides/debugging.md`, `tailwind-support.md`, `limitations.md`.

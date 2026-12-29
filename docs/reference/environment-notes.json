@@ -6,7 +6,7 @@
       "effect": "Writes JSONL diagnostics to the file, by default in the user state directory. The TypeScript side merges it with the app configuration and passes the result to the native session."
     },
     "SYTUI_PROFILE": {
-      "values": "`1`, `0`, or a frame budget in milliseconds",
+      "values": "`1`, `0`, a frame budget in milliseconds, or `file=<path>`",
       "default": "off",
       "effect": "Turns the developer profiling overlay on."
     },
@@ -88,12 +88,22 @@
     "NO_COLOR": {
       "values": "any non-empty value",
       "default": "unset",
-      "effect": "Disables color."
+      "effect": "Removes colour and, unless `SYTUI_RENDERER` is set, selects the cell renderer: pictures and pixel text are not drawn."
     },
     "TERM": {
       "values": "terminal name",
       "default": "unset",
       "effect": "Capability evidence and terminal identity (`xterm-kitty`, `xterm-ghostty`, `foot`, `alacritty`, `wezterm`, `tmux*`, `screen*`); `TERM=dumb` disables control sequences."
+    },
+    "TERMINFO": {
+      "values": "path",
+      "default": "unset",
+      "effect": "First terminfo directory searched to prove cursor addressing for `TERM`."
+    },
+    "TERMINFO_DIRS": {
+      "values": "colon-separated paths",
+      "default": "unset",
+      "effect": "Terminfo directories searched after `TERMINFO` and `~/.terminfo`."
     },
     "COLORTERM": {
       "values": "`truecolor`, `24bit`, ...",
@@ -104,6 +114,11 @@
       "values": "terminal program name",
       "default": "unset",
       "effect": "Terminal identity evidence for capability decisions and `useEnvironment()`; `tmux` names the multiplexer, not the terminal; `rex` names Rex."
+    },
+    "TERM_PROGRAM_VERSION": {
+      "values": "version",
+      "default": "unset",
+      "effect": "tmux version evidence: hyperlinks are forwarded from tmux 3.4."
     },
     "LC_ALL": {
       "values": "locale such as `de_DE.UTF-8`",
@@ -302,6 +317,14 @@
     }
   },
   "errorExplanations": {
+    "SYTUI_REACT_INCOMPATIBLE_VERSION": {
+      "cause": "The installed React is older than 19.3.0 or not 19, or react-reconciler is not 0.34.0.",
+      "fix": "Install the version the message asks for, remove incompatible overrides, and reinstall @synthryn/sytui."
+    },
+    "SYTUI_ACCESSIBILITY_NODE_LIMIT": {
+      "cause": "A frame has more than 4,096 accessibility nodes; the ones past the limit are not published.",
+      "fix": "Put long lists in a Virtualizer or VirtualFeed."
+    },
     "SYTUI_ADAPTER_INPUT_INVALID": {
       "cause": "An adapter call received a malformed or oversized input object.",
       "fix": "Pass a complete, bounded input of the documented shape."
@@ -657,78 +680,6 @@
     "SYTUI_MODE_LIMIT_EXCEEDED": {
       "cause": "Too many mode leases are held at once.",
       "fix": "Release an existing mode lease before acquiring another."
-    },
-    "SYTUI_MOTION_DISABLED": {
-      "cause": "Motion is turned off for this app or by reduced-motion.",
-      "fix": "None needed; enable motion to see the animation."
-    },
-    "SYTUI_MOTION_DUPLICATE": {
-      "cause": "Two animations or keyframes use the same name or offset.",
-      "fix": "Give each a unique name or offset."
-    },
-    "SYTUI_MOTION_INTERPOLATION_ARITHMETIC_OVERFLOW": {
-      "cause": "Interpolating between two values overflowed.",
-      "fix": "Use values closer together."
-    },
-    "SYTUI_MOTION_INTERPOLATION_BOUNDS_EXCEEDED": {
-      "cause": "An interpolated value left its allowed bounds.",
-      "fix": "Keep values within the property's range."
-    },
-    "SYTUI_MOTION_INTERPOLATION_INVALID_PROGRESS": {
-      "cause": "Animation progress is not a finite number.",
-      "fix": "Pass finite progress, normally between 0 and 1."
-    },
-    "SYTUI_MOTION_INTERPOLATION_INVALID_TIMING": {
-      "cause": "Duration, delay or iteration count is invalid.",
-      "fix": "Use finite, non-negative timings."
-    },
-    "SYTUI_MOTION_INTERPOLATION_MISSING_VALUE": {
-      "cause": "A keyframe is missing a value the animation needs.",
-      "fix": "Provide a value in every keyframe that animates the property."
-    },
-    "SYTUI_MOTION_INTERPOLATION_PROPERTY_MISMATCH": {
-      "cause": "The two keyframe values belong to different properties.",
-      "fix": "Animate one property per track."
-    },
-    "SYTUI_MOTION_INTERPOLATION_UNSUPPORTED_VALUE": {
-      "cause": "The value cannot be interpolated.",
-      "fix": "Animate a numeric or colour value instead."
-    },
-    "SYTUI_MOTION_INTERPOLATION_VALUE_KIND_MISMATCH": {
-      "cause": "The from and to values are of different kinds (for example length and colour).",
-      "fix": "Use the same kind of value in both keyframes."
-    },
-    "SYTUI_MOTION_INVALID_VALUE": {
-      "cause": "A motion value is malformed.",
-      "fix": "Correct the value; see the motion page."
-    },
-    "SYTUI_MOTION_LIMIT_EXCEEDED": {
-      "cause": "The animation has more keyframes, tracks or animations than allowed.",
-      "fix": "Reduce their number."
-    },
-    "SYTUI_MOTION_MISSING_KEYFRAMES": {
-      "cause": "An animation is defined with no keyframes.",
-      "fix": "Add at least two keyframes."
-    },
-    "SYTUI_MOTION_NON_ANIMATABLE_PROPERTY": {
-      "cause": "The property cannot be animated.",
-      "fix": "Animate a different property."
-    },
-    "SYTUI_MOTION_SIMPLIFIED": {
-      "cause": "The animation was simplified because the terminal cannot show it fully.",
-      "fix": "None needed; see the motion page for what is simplified."
-    },
-    "SYTUI_MOTION_UNKNOWN_PROPERTY": {
-      "cause": "The animated property name is not known.",
-      "fix": "Check the spelling."
-    },
-    "SYTUI_MOTION_UNSUPPORTED_PROPERTY": {
-      "cause": "The property is known but not animatable in a terminal.",
-      "fix": "Animate a supported property; see the motion page."
-    },
-    "SYTUI_MOTION_VALUE_KIND_MISMATCH": {
-      "cause": "A keyframe value does not match the kind the property expects.",
-      "fix": "Use the kind of value the property takes."
     },
     "SYTUI_NAPI_INTERNAL": {
       "cause": "The native addon hit an internal error.",

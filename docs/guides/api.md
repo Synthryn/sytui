@@ -11,6 +11,7 @@ SyTUI is alpha; see [getting started](../getting-started.md#install) to install 
 | `@synthryn/sytui/testing` | `render` and `user`: deterministic component tests (test files only)       |
 | `@synthryn/sytui/starter` | The deterministic starter generator                                        |
 | `@synthryn/sytui/bundler` | `writeRuntimeAssets`, for bundled applications                             |
+| `@synthryn/sytui/lint`    | The lint plugin for oxlint and ESLint ([below](#command-line-and-lint))    |
 
 Set `jsx` to `"react-jsx"` and `jsxImportSource` to `"@synthryn/sytui"` in the consumer
 project's `tsconfig.json`; TypeScript selects the React runtime without
@@ -41,8 +42,8 @@ are not supported.
 
 ## Application lifecycle
 
-`run(element, options)` from `@synthryn/sytui` returns a handle
-`{ exit(), waitUntilExit(), whenIdle(), rerender(element) }`. It owns one persistent React
+`run(element, options)` from `@synthryn/sytui` returns a handle with `exit()`, `waitUntilExit()`,
+`whenIdle()`, `rerender(element)`, `setKeymap(keymap)`, `id` and `config`. It owns one persistent React
 root; exiting unmounts it and releases effects and action registrations. A
 construction failure also unmounts the root and rejects `waitUntilExit()`.
 React hooks own application state.
@@ -60,7 +61,9 @@ The in-app exit is `useApp().exit()` from `@synthryn/sytui`; the handle's `exit(
 does the same from outside the tree. Both are idempotent and settle
 `waitUntilExit()` once the terminal is restored. `useApp()` throws outside an
 application started with `run`. `rerender(element)` replaces the tree;
-components that stay mounted keep their state.
+components that stay mounted keep their state. `setKeymap(keymap)` replaces the application keymap
+without remounting (`null` removes it), `id` is `RunOptions.id` or a generated one, unique among the
+running apps, and `config` is a promise of the merged [configuration](#configuration).
 
 `whenIdle()` resolves once every frame requested so far is painted and the
 input it triggered is handled, and at once for an app that already closed.
@@ -108,7 +111,9 @@ box (otherwise it overflows). These classes on a box reach the text inside it, a
 
 Props: `className`, `id`, `style`, `hidden`, `disabled`, `tabIndex`, `role`,
 `aria-*`, `data-*`, `title`, `href`, `src`, `alt`, `type`, `name`, `value`,
-`defaultValue`, `checked`, `placeholder`. Events: `onClick`, `onKeyDown`,
+`defaultValue`, `checked`, `placeholder`, and on `span` `selectable`, which lets the pointer select
+its text. White space in text is kept as written: spaces, tabs and newlines are not collapsed as HTML
+collapses them. Events: `onClick`, `onKeyDown`,
 `onKeyUp`, `onFocus`, `onBlur`, `onFocusWithin`, `onBlurWithin`, `onChange`, `onInput`, `onSubmit`,
 `onMouseEnter`, `onMouseLeave`, `onHoverStart`, `onHoverEnd`, `onPointerDown`,
 `onPointerMove`, `onPointerUp`, `onPointerCancel`, `onLayoutChange` and
@@ -130,7 +135,9 @@ document:
   `onSubmit` runs when Enter is pressed inside the form and receives
   `{ type: "submit", target }`.
 - Key events carry `key`, `text`, `modifiers` and `repeat`; call `preventDefault`
-  as in the DOM.
+  as in the DOM. `modifiers` is a list of `"shift"`, `"alt"`, `"ctrl"`, `"meta"`, `"super"` and
+  `"hyper"` (`ctrl`, not `control`); there is no `shiftKey`. `shortcutKey` is the key to compare with a
+  shortcut: the US key when Ctrl or Alt is held on a non-Latin layout.
 - `onFocus` and `onBlur` fire on the element that gains or loses focus only; they do not
   bubble. For a container that wants to know when focus enters or leaves anything inside it
   (the DOM's `focusin`/`focusout`, or a region of a focus cycle) use `onFocusWithin` and
@@ -168,13 +175,14 @@ callbacks such as `onPress`, `onChange` and `onSelectionChange`. Every component
 keyboard map, accessibility notes and a demo (`pnpm run showcase`).
 
 Components that need a name for assistive technology take `aria-label` or a
-`Label` child; tests query by that role and name.
+`Label` child; tests query by that role and name. The [product guide](product-guide.md#components)
+lists every component.
 
 `Button` takes `size`: `"small"` (one row), `"default"` (two rows as pixels, three
 as characters), `"large"` (three rows) or `"icon"` (default height, for one
 glyph); the type is `ButtonSize`.
-Text fields, selects and pickers take the same sizes (`FieldSize`), so controls
-side by side in one row share a height. List rows (`ListBoxItem`, `MenuItem`)
+Text fields, selects and pickers take `"small"`, `"default"` and `"large"` (`FieldSize`; no
+`"icon"`), and controls of one size name share a height. List rows (`ListBoxItem`, `MenuItem`)
 are one row; their 48 px pointer target comes from hit slop. A `Group` draws the box of a compound field (an input with a
 button beside it) and gives its `size` to the input inside it; buttons inside
 another control default to `"small"`.
@@ -227,7 +235,7 @@ where a command has to work in any terminal.
 
 Multi-stroke routes accept spaces or `>` between strokes and use the bounded
 `keymapOptions.timeoutMs` setting (default 1000 ms, at most 60000; `0` waits for the next stroke).
-`app.setKeymap` applies a new time-out at once. Equal-precedence conflicts fail compilation;
+`setKeymap` applies a new time-out at once. Equal-precedence conflicts fail compilation;
 a route that is a prefix of another,
 such as `ctrl+k` beside `ctrl+k ctrl+s`, also fails compilation and names both
 commands. `prefixConflicts: "diagnose"` keeps the overlap and reports it in
@@ -334,6 +342,11 @@ send them. A pre-edit is limited to 16,384 UTF-16 units.
 
 ### Pointer and touch input
 
+Terminals keep Shift+click and Shift+drag for their own text selection. In a text field or on
+selectable text Ctrl+click extends the selection, and in a list it extends a multiple selection.
+`SYTUI_SHIFT_CLICK=1` asks the terminal to report Shift+click to the app instead (xterm and Ghostty
+do; Kitty does not).
+
 `SytuiInputMouseEvent` is the compatibility spelling for all cell-based
 pointer input. Host-native samples may carry `device`, `pointerId`,
 `isPrimary`, `contactCount` and `contactPolicy`; the facade fills omissions as
@@ -352,6 +365,9 @@ leaves process-signal ownership with the embedding application, which then owns
 the complete terminal lifecycle; set `advanced.interrupts.enabled` to `false`
 only when the caller also handles Ctrl-C input. `enabled: false` leaves the
 handling of uncaught errors on; `failures: false` turns it off.
+
+A `SytuiAppError` is bounded and has credential-like strings redacted; its `message` and `cause` can
+still hold file paths, so read one before sharing it.
 
 An error that ends the app is printed after the terminal is restored, and the
 process exits with status 1. A caller of `waitUntilExit()` receives a render,
@@ -402,6 +418,7 @@ also the main screen's only mode. Stderr that goes to the same terminal is held
 the same way. On Windows only writes through `process.stderr` are held, so native output still reaches the console. If the process crashes or is killed while holding it, a helper
 process restores the terminal and prints the held text. A child program's standard output is not held: pipe
 it, or run the program inside `useApp().withTerminal`.
+[Serve an app over SSH](serving-over-ssh.md) describes what injected streams need.
 Custom streams can set `advanced.remote` to avoid inheriting local terminal
 environment hints and must call the returned app's resize path when their
 dimensions change.
@@ -678,7 +695,7 @@ import {
 } from "@synthryn/sytui";
 
 const options = {};
-const classStrings = ["p-4 text-fg", "bg-surface rounded-md"];
+const classStrings = ["p-4 text-foreground", "bg-muted rounded-md"];
 
 // Build time: the same `tailwind` options as `run`, plus every class string the app draws.
 const built = await compileTailwindSnapshot(options, classStrings);
@@ -687,7 +704,7 @@ writeFileSync(`snapshots/${built.key}.json`, JSON.stringify(built));
 // Start time: load the file named after the current configuration, if there is one.
 const file = `snapshots/${tailwindSnapshotKey(options)}.json`;
 const snapshot = existsSync(file) ? parseTailwindSnapshot(readFileSync(file, "utf8")) : undefined;
-await run(<span className="p-4 text-fg">ready</span>, {
+await run(<span className="p-4 text-foreground">ready</span>, {
   tailwind: { ...options, ...(snapshot && { snapshot }) },
 }).waitUntilExit();
 ```
@@ -765,6 +782,7 @@ export default defineConfig({
   strictUtilities: true,
   renderer: "auto", // auto | kitty | cell
   text: "pixel", // pixel | terminal (terminal: all text uses the terminal's font, also over Kitty graphics)
+  locale: "de-DE", // BCP 47; components format with it. Default: from LC_ALL, LC_MESSAGES, LANG
   colorDepth: "truecolor", // monochrome | ansi16 | ansi256 | truecolor
   colorScheme: "auto", // auto | dark | light (auto follows the terminal's background)
   frameBudgetMs: 16,
@@ -779,10 +797,13 @@ export default defineConfig({
 
 Precedence per setting: the `run()` argument, then `SYTUI_LOG`
 (`<level>[,file=<path>]`), `SYTUI_PROFILE` (`1`, `0` or a budget in ms),
-`SYTUI_RENDERER`, `SYTUI_TEXT` and `SYTUI_COLOR_SCHEME`, then the file, then defaults.
-`TERM` and `COLORTERM` are always respected. `NO_COLOR` removes colour and nothing else: borders
-stay Unicode (ASCII comes from `styleEnvironment.ascii` or a `dumb` terminal), and a configured
-`colorDepth` with colour, or `styleEnvironment.noColor: false`, outranks it.
+`SYTUI_RENDERER`, `SYTUI_TEXT`, `SYTUI_COLOR_SCHEME` and `SYTUI_LOCALE`, then the file, then
+defaults. `SYTUI_PROFILE` also takes `file=<path>`.
+`TERM` and `COLORTERM` are always respected. `NO_COLOR` removes colour and, unless `SYTUI_RENDERER`
+is set, selects the cell renderer: pictures and pixel text are not drawn, because the Kitty route
+would still paint the authored colours of images and surfaces. Borders stay Unicode (ASCII comes from
+`styleEnvironment.ascii` or a `dumb` terminal), and a configured `colorDepth` with colour, or
+`styleEnvironment.noColor: false`, keeps colour.
 
 Reduced motion and contrast come from `styleEnvironment.reducedMotion` and
 `styleEnvironment.contrast` (`more`, `less` or `no-preference`), then `SYTUI_REDUCED_MOTION`
@@ -813,7 +834,8 @@ Unset, images are sent as sRGB, except in Ghostty on macOS
 (`TERM_PROGRAM=ghostty`), which shows image samples as Display P3 while its
 cells are sRGB: there they are sent as Display P3 so an image colour matches
 the cell beside it. Set `srgb` when Ghostty itself runs with
-`window-colorspace = display-p3`.
+`window-colorspace = display-p3`. Over SSH the app usually does not see `TERM_PROGRAM`: with
+Ghostty on a Mac at the near end, set `SYTUI_IMAGE_COLOR_SPACE=display-p3` on the remote side.
 
 A terminal that stops reading (a sleeping laptop, a stalled SSH link, output paused with Ctrl+S)
 pauses the app and never ends it. Frames, probe queries and terminal controls wait while the
@@ -894,7 +916,7 @@ change, so a memoized child sees it. `subscribe` is the same signal for code out
 | `terminal`          | `kitty`, `ghostty`, `wezterm`, `iterm`, `apple`, `alacritty`, `foot`, `vte`, `konsole`, `windows-terminal`, `vscode`, `rex`, `unknown` | `TERM_PROGRAM`, then a terminal's own variables (`KITTY_WINDOW_ID`, `GHOSTTY_RESOURCES_DIR`, `WEZTERM_PANE`, `ITERM_SESSION_ID`, `REX_BLOCK`, ...), then `LC_TERMINAL`, then `TERM`. Declared only when nothing could have carried it over.                 |
 | `graphics.route`    | `direct`, `ssh`, `multiplexer`, `mosh`, `tmux-kitty`, `cell-override`                                                                  | The route the native session selects, from the same variables.                                                                                                                                                                                              |
 | `graphics.renderer` | `kitty`, `cell`, `unknown`                                                                                                             | Observed from the `images` capability when the session has proof; otherwise the route and the terminal decide.                                                                                                                                              |
-| `keyboardProtocol`  | `kitty`, `legacy`, `unknown`                                                                                                           | Inferred from the terminal; tmux, screen and Mosh are `legacy`. No probe reply reaches TypeScript, so this is never `observed`.                                                                                                                             |
+| `keyboardProtocol`  | `kitty`, `legacy`, `unknown`                                                                                                           | `observed` as `kitty` once the terminal answers the keyboard query; until then inferred from the terminal, with tmux, screen and Mosh `legacy`.                                                                                                             |
 | `superKey`          | `unbound-only`, `unavailable`, `unknown`                                                                                               | `unbound-only`: Super/Cmd chords arrive through the Kitty keyboard protocol except the ones the terminal binds itself. See [Limitations](../limitations.md#super-and-cmd).                                                                                  |
 | `clipboard`         | `osc52`, `unavailable`, `unknown`                                                                                                      | The `clipboard` capability when observed; otherwise a per-terminal table.                                                                                                                                                                                   |
 | `notifications`     | `osc99`, `osc9`, `osc777`, `none`                                                                                                      | Kitty reads OSC 99; Ghostty, WezTerm, iTerm2 and Rex read OSC 9; foot and Windows Terminal (1.26) read OSC 777; Apple Terminal, VS Code and Mosh have none. Unidentified terminals fall back to OSC 777 (`unknown`).                                        |
@@ -1067,6 +1089,15 @@ title also saves the person's own on the terminal's title stack (`ESC [ 22 ; 2 t
 by hand in such a terminal is lost. The sequence is
 never wrapped for tmux or screen, which read it as the pane title.
 
+### `useTerminalProgress()`
+
+`progress({ value, max, state })` shows progress on the terminal's tab or taskbar (`OSC 9 ; 4`) and
+`progress(null)` removes it, as does closing the app. Without `value` it is indeterminate; `max` is 1
+by default; `state` is `"normal"`, `"paused"` or `"error"`. It resolves to `{ set: true }` or
+`{ set: false, reason, message }` with `reason` one of `invalid`, `unavailable`, `failed`,
+`unsupported`. Only terminals known to draw it get the sequence (Ghostty, Windows Terminal, iTerm2 3.6
+and newer), because others show a notification instead.
+
 ### `useApp().writeSequence(sequence)`
 
 `writeSequence` (also on the app) sends the app's own OSC strings, such as progress (`OSC 9;4`) or
@@ -1115,8 +1146,8 @@ export function TerminalTheme({ children }: { readonly children: ReactNode }) {
       if (stale || colors === null) return;
       const { foreground, background, palette } = colors;
       setTheme({
-        ...(foreground && { "--color-text": foreground }),
-        ...(background && { "--color-surface": background }),
+        ...(foreground && { "--color-foreground": foreground }),
+        ...(background && { "--color-background": background }),
         ...(palette && { "--color-accent": palette[4] ?? "" }),
       });
     });
@@ -1143,6 +1174,7 @@ likely to meet:
 | Width or height of one box    | 32,768 cells          |
 | Text held by one `Input`      | 16,384 bytes of UTF-8 |
 | Accessibility nodes           | 4,096                 |
+| Elements mounted in one app   | 65,536                |
 
 A `span` whose text is over its limit draws a notice naming the limit instead, and the notice is
 logged; the rest of the screen draws.
@@ -1164,6 +1196,42 @@ and the app ends with an error naming the bound, so show long content through `V
 window of it, not as one element. A conversation of any length, with items of
 different heights that grow while they stream, is a `VirtualFeed`.
 
+## VirtualFeed
+
+`VirtualFeed` is a scroll view of items with different heights, such as a conversation: only the items
+near the viewport are mounted, and it follows the newest item while you are at the end.
+
+| Prop                                   | Default  | What it does                                                          |
+| -------------------------------------- | -------- | --------------------------------------------------------------------- |
+| `items`, `getKey`, `renderItem`        | required | The whole list, oldest first; a stable key; one item's element.       |
+| `followTail`                           | `true`   | Keep following the end while the viewport is at it.                   |
+| `initialPosition`                      | `"tail"` | Open at the newest item (`"tail"`) or the oldest (`"head"`).          |
+| `overscan`                             | 1        | Pages kept mounted above and below the viewport.                      |
+| `estimatedItemHeight`, `initialItems`  | 4, 24    | Rows assumed, and items mounted, before the layout is known.          |
+| `onStartReached`                       |          | Near the oldest item: load an older page and prepend it.              |
+| `onTailChange`, `onLeaveTail`          |          | The viewport reached or left the end.                                 |
+| `onVisibleRangeChange`                 |          | The items in view changed.                                            |
+| `className`, `id`, `aria-label`, `ref` |          | The ref has `jumpToTail`, `scrollToIndex`, `scrollBy` and `isAtTail`. |
+
+```tsx
+import { VirtualFeed } from "@synthryn/sytui";
+
+interface Message {
+  readonly id: string;
+  readonly text: string;
+}
+
+export const Chat = ({ messages }: { readonly messages: readonly Message[] }) => (
+  <VirtualFeed
+    aria-label="conversation"
+    className="h-full"
+    items={messages}
+    getKey={(message) => message.id}
+    renderItem={(message) => <p>{message.text}</p>}
+  />
+);
+```
+
 ## Testing
 
 `render(element, { columns, rows, tailwind, strictUtilities })` from
@@ -1171,7 +1239,7 @@ different heights that grow while they stream, is a `VirtualFeed`.
 terminal streams and resolves once the first frame is settled. It returns
 `user`, `screen`, `rerender`, `unmount`, `frame()` and the screen queries, over the live
 frame and accessibility snapshot: `getBy*`, `queryBy*`, `findBy*`, `getAllBy*`,
-`queryAllBy*` and `findAllBy*` for `Text` and `Role`, `focused()` for the node with
+`queryAllBy*` and `findAllBy*` for `Text`, `Role` and `TestId` (`data-testid`), `focused()` for the node with
 keyboard focus, and `cellAt(column, row)` for a cell's text, colours and attributes. A
 match carries `bounds`, the cells it covers. `findBy*` and `waitFor(callback,
 { timeout, interval })` wait in real time (1000 ms by default), so they also see what a
@@ -1184,7 +1252,13 @@ timer or I/O brings.
 `pointer({ target, action, button })` takes `button: "primary"` (the default),
 `"middle"` or `"secondary"`, so `button: "secondary"` simulates a right-click.
 `action: "drag"` with `to` drags, `clickCount` double- or triple-clicks and `modifiers`
-holds keys. `render` also takes `keymap` and `keymapOptions`. The testing API publishes a
+holds keys, and `action: "tap"` taps. `render` also takes `keymap`, `keymapOptions`, `theme`,
+`styleEnvironment` (`colorDepth: "truecolor"` for exact colours), `scrollFeel`, `onError`, and
+`screenMode: "split-footer"` with `footerHeight` and `footerMaxHeight` (read `view.scrollback()` and
+`view.footerRows()`). `view.ansi()` and `view.html()` give the frame with its colours.
+`expectUsable(view)` tabs through the view and fails on a control without a name, one that shows no
+focus or cannot be reached, and similar faults. `npx sytui test` runs `*.test.ts(x)` files; see
+[testing in CI](testing-ci.md). The testing API publishes a
 frame before layout callbacks run; under `run()` they may not have run yet when a key
 arrives, so do not rely on that order. An app left mounted by a failed test does not keep
 the process alive, but `unmount()` it in a `finally` block.
@@ -1212,8 +1286,8 @@ try {
 ## Starter generator
 
 The `@synthryn/sytui/starter` subpath exposes `generateSytuiStarter` and its alias
-`createSytuiStarter`. Both write a fixed, strict project file set to a new
-empty directory and return the generated file list. They never install
+`createSytuiStarter`. Both write a fixed, strict project file set to a new or
+empty directory (a folder that holds only `.git` counts as empty) and return the generated file list. They never install
 packages, overwrite existing files or publish anything:
 
 ```ts
@@ -1228,7 +1302,23 @@ inline `componentThemeCss` theme, overview/activity `Tabs`, a `TextField` and
 passes the element and the theme to `run`. The generated test uses `render` and
 `user` from `@synthryn/sytui/testing` and exercises role/name queries, keyboard and
 pointer routes, and 120x24/80x24/40x18/20x18 resizes. A `sytui.config.ts`
-documents the project settings (see Configuration). See [getting started](../getting-started.md) to install it.
+documents the project settings (see Configuration). The project also gets `.oxlintrc.json` with the
+SyTUI lint rules, `AGENTS.md`, `CLAUDE.md`, the agent skill in `.claude/skills/sytui/`, and `dev`,
+`lint` and `check` scripts. See [getting started](../getting-started.md) to install SyTUI.
+
+## Command line and lint
+
+| Command                                                               | What it does                                       |
+| --------------------------------------------------------------------- | -------------------------------------------------- |
+| `sytui starter <directory> [--name <package-name>]`                   | Writes the starter project.                        |
+| `sytui dev <entry> [--watch <path>]... [--inspect[=<port>]] [-- ...]` | Runs an app and reloads it on changes.             |
+| `sytui test [<file>...] [-- <node --test options>]`                   | Bundles and runs test files.                       |
+| `sytui editor-css [--theme <file.css>]`                               | Prints a stylesheet for Tailwind class completion. |
+| `sytui --help`, `sytui --version`                                     | Usage and version.                                 |
+
+`@synthryn/sytui/lint` is a plugin for oxlint (`jsPlugins`) and ESLint (`configs.recommended`). It
+reports classes a terminal cannot honour and component mistakes; an app with its own `@theme`
+default-exports `createPlugin({ theme })` from a plugin file of its own.
 
 ## Advanced options
 
@@ -1275,5 +1365,6 @@ not accepted as high-level terminal options.
 - `<Scrollback items={items}>{(item, index) => node}</Scrollback>` writes each finished item above the footer once, in order, at the full terminal width; it then leaves the live tree. `items` is append-only: changing or removing an item that was already written has no effect. Outside split-footer the items render in normal flow.
 - `useApp().clearScrollback()` clears the screen and scrollback and repaints the footer. It rejects outside split-footer.
 - Resizing preserves the scrollback already written. With `advanced.resizeScrollback: "rebuild"`, a width change clears the screen and scrollback and writes the most recent `<Scrollback>` items again, laid out at the new width, then repaints the footer. `advanced.resizeScrollbackLimit` caps the items kept and replayed (default 500); older items stay cleared. A height-only change never rebuilds, and `clearScrollback()` drops the kept items.
-- A clean exit leaves the footer on screen.
+- A clean exit leaves the footer on screen; `advanced.exitFooter: "clear"` erases it.
+- `advanced.footerAnchor: "cursor"` starts the footer under the shell prompt instead of at the bottom.
 - On a Kitty-graphics terminal the footer takes the same pixel route as full-screen mode (rounded fills, rings, half-row lifts). Its images sit at the footer rows and are removed before the footer resizes, rows are written above it or scrollback is cleared, so none reaches scrollback. Cells-only terminals draw the footer from cells.
