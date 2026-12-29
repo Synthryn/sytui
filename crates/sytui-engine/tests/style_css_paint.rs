@@ -661,3 +661,21 @@ fn gradient_mixes_like_a_browser_and_is_cut_at_the_ends_of_its_line() -> TestRes
     assert_eq!(grad(&set)?.kind, GradientKind::Linear(LinearDirection::Angle(315.0)));
     Ok(())
 }
+
+#[test]
+fn transition_shorthand_expands_when_its_items_share_one_timing() {
+    let set = lower(&[("transition", "color 200ms linear, opacity 200ms linear 0ms")]);
+    let values: Vec<_> = set.declarations.iter().map(|d| (d.key, d.value.clone())).collect();
+    assert_eq!(
+        values,
+        [
+            ("transition-property", LoweredValue::Text("color,opacity".to_owned())),
+            ("transition-duration", LoweredValue::Integer(200)),
+            ("transition-delay", LoweredValue::Integer(0)),
+            ("transition-timing-function", LoweredValue::Text("linear".to_owned())),
+        ]
+    );
+    let set = lower(&[("transition", "color 100ms, opacity 400ms")]);
+    assert!(set.declarations.is_empty());
+    assert_eq!(set.diagnostics.len(), 1);
+}

@@ -356,7 +356,7 @@ impl<'a> Projector<'a> {
             self.clip_text = Some((declaration.program_id, key));
             return true;
         }
-        if key.starts_with("transition-") || key == "animation" {
+        if key.starts_with("transition-") || key.starts_with("animation") {
             if let LoweredValue::Text(animation) = &declaration.value
                 && !super::motion::plays_from_a_class(animation)
             {

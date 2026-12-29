@@ -21,7 +21,9 @@ use flex::{
     DISPLAY, align_content, align_items, flex_shorthand, flex_weight, gap, gap_value,
     justify_content, justify_item, overflow_value, place, word,
 };
-use motion::{animation, time_ms, timing_text, transition_property};
+use motion::{
+    animation, signed_time_ms, time_ms, timing_text, transition_property, transition_shorthand,
+};
 
 pub(super) type Fields = Vec<(&'static str, LoweredValue)>;
 
@@ -503,7 +505,9 @@ fn lower_motion(property: &str, tokens: &[Tok]) -> Res<Fields> {
             }),
             "transition-behavior: allow-discrete is accepted and dropped",
         ),
+        "transition" => transition_shorthand(tokens),
         "animation" => animation(tokens),
+        "animation-delay" => one("animation-delay", LoweredValue::Integer(signed_time_ms(tokens)?)),
         "translate" => one("translate", super::transform::translate(tokens)?),
         "scale" => one("scale", super::transform::scale(tokens)?),
         "filter" => one("filter", LoweredValue::Filter(parse_filter(tokens)?)),

@@ -19,6 +19,15 @@ pub(super) fn transition_property(tokens: &[Tok]) -> Res<Fields> {
 
 /// The first `<time>` of a list, in whole milliseconds (`0..=32768`, the motion contract bound).
 pub(super) fn time_ms(tokens: &[Tok]) -> Res<i64> {
+    let ms = signed_time_ms(tokens)?;
+    if ms < 0 {
+        return invalid("time is outside 0..=32768ms");
+    }
+    Ok(ms)
+}
+
+/// A `<time>` that may be negative, as an animation delay is.
+pub(super) fn signed_time_ms(tokens: &[Tok]) -> Res<i64> {
     let groups = split_commas(tokens);
     let Some(&[Tok::Dim(value, ref unit)]) = groups.first().copied() else {
         return invalid("expected a time such as 150ms or 0.2s");
@@ -28,10 +37,10 @@ pub(super) fn time_ms(tokens: &[Tok]) -> Res<i64> {
         "s" => value * 1000.0,
         _ => return invalid("a time uses the ms or s unit"),
     };
-    if !ms.is_finite() || !(0.0..=32_768.0).contains(&ms) {
+    if !ms.is_finite() || !(-32_768.0..=32_768.0).contains(&ms) {
         return invalid("time is outside 0..=32768ms");
     }
-    #[expect(clippy::cast_possible_truncation, reason = "bounded to 0..=32768 above")]
+    #[expect(clippy::cast_possible_truncation, reason = "bounded to -32768..=32768 above")]
     Ok(ms.round() as i64)
 }
 
@@ -92,7 +101,9 @@ pub(super) fn animation(tokens: &[Tok]) -> Res<Fields> {
     let mut at = 0;
     while at < group.len() {
         match &group[at] {
-            Tok::Dim(..) => times.push(time_ms(&group[at..=at])?),
+            // The first time is the duration, which cannot be negative; the second is the delay.
+            Tok::Dim(..) if times.is_empty() => times.push(time_ms(&group[at..=at])?),
+            Tok::Dim(..) => times.push(signed_time_ms(&group[at..=at])?),
             Tok::Num(count) => {
                 #[expect(clippy::cast_possible_truncation, reason = "clamped before the cast")]
                 {
@@ -126,4 +137,45 @@ pub(super) fn animation(tokens: &[Tok]) -> Res<Fields> {
     let duration = times.first().copied().unwrap_or(0);
     let delay = times.get(1).copied().unwrap_or(0);
     one("animation", LoweredValue::Text(format!("{name}|{duration}|{timing}|{iterations}|{delay}")))
+}
+
+/// `transition` shorthand: a comma list of `[property] [duration] [timing] [delay]`. An element
+/// has one timing, so items whose timings differ are refused instead of played wrongly.
+pub(super) fn transition_shorthand(tokens: &[Tok]) -> Res<Fields> {
+    if is_none(tokens) {
+        return one("transition-property", LoweredValue::Keyword("none"));
+    }
+    let mut names = Vec::new();
+    let mut shared: Option<(i64, i64, String)> = None;
+    for group in split_commas(tokens) {
+        let (mut name, mut timing, mut times) = ("all".to_owned(), "ease".to_owned(), Vec::new());
+        for token in group {
+            let token = std::slice::from_ref(token);
+            match token {
+                [Tok::Dim(..)] => times.push(time_ms(token)?),
+                [Tok::Func(..)] => timing = timing_text(token)?,
+                [Tok::Ident(word)] => match timing_text(token) {
+                    Ok(curve) => timing = curve,
+                    Err(_) => name.clone_from(word),
+                },
+                _ => return invalid("unexpected token in transition"),
+            }
+        }
+        let item =
+            (times.first().copied().unwrap_or(0), times.get(1).copied().unwrap_or(0), timing);
+        if shared.as_ref().is_some_and(|other| *other != item) {
+            return unsupported(
+                "the transitions of one element share one duration, delay and curve",
+            );
+        }
+        shared = Some(item);
+        names.push(name);
+    }
+    let Some((duration, delay, timing)) = shared else { return invalid("empty transition") };
+    Ok(vec![
+        ("transition-property", LoweredValue::Text(names.join(","))),
+        ("transition-duration", LoweredValue::Integer(duration)),
+        ("transition-delay", LoweredValue::Integer(delay)),
+        ("transition-timing-function", LoweredValue::Text(timing)),
+    ])
 }
